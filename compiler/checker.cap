@@ -7770,12 +7770,14 @@ bool lb_source(string f) {
 // any other value is copied and points nowhere.
 bool lb_ref_type(Type t) {
     if (t.k == TY_OPT && t.args.len() > 0) { return lb_ref_type(t.args[0]); }
-    return t.k == TY_STRUCT || t.k == TY_LIST || t.k == TY_MAP || t.k == TY_ENUM || t.k == TY_ERR;
+    return t.k == TY_STRUCT || t.k == TY_LIST || t.k == TY_MAP || t.k == TY_ENUM || t.k == TY_BBUF || t.k == TY_ERR;
 }
 
 bool lb_collection(Type t) {
     if (t.k == TY_OPT && t.args.len() > 0) { return lb_collection(t.args[0]); }
-    return t.k == TY_LIST || t.k == TY_MAP;
+    // A ByteBuffer is an object whose contents change, like a list's: what is pushed into it
+    // carries its label in, and what is read from it (at, len, freeze) carries the label out.
+    return t.k == TY_LIST || t.k == TY_MAP || t.k == TY_BBUF;
 }
 
 LbVal lb_call(LbState s, Node fnode, List<LbVal> args, Node at) {
@@ -7951,6 +7953,11 @@ LbVal lb_expr_inner(LbState s, Node e) {
         List<LbVal> args = new List<LbVal>();
         for (int i = 0; i < e.kids.len(); i += 1) { args.push(lb_expr(s, e.kids[i])); }
         if (let g = c.fns.get(e.s)) { return lb_call(s, g, args, e); }
+        if ((e.s == "ByteBuffer.push" || e.s == "ByteBuffer.set" || e.s == "ByteBuffer.append") && args.len() > 1) {
+            // What is put in a buffer, and the position it is put at, become part of its contents.
+            for (int i = 1; i < args.len(); i += 1) { lb_store(s, args[0], ".[]", args[i], e); }
+            return lb_none();
+        }
         int b = 0;
         for (int i = 0; i < args.len(); i += 1) {
             b = b | args[i].bits;

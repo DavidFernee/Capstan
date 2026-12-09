@@ -5,6 +5,7 @@
 const string MAGIC = "\0PNG";
 const Bytes HEADER = bytes("CAP" + "\0\n");
 struct Packet { Bytes body; int kind; }
+public struct Banner { Bytes text; }
 struct Box<T> { T v; }
 enum Result<T, E> { Ok(T value), Err(E error) }
 
@@ -117,6 +118,12 @@ int main() {
     println(show(boxed.v) + " " + int_to_str(held.v.len()));
     fn(Bytes) -> int total = |Bytes b| -> int { return sum(b); };
     println(int_to_str(total(png)));
+    // D1: a public struct holds Bytes the program itself wrote, built through a buffer too
+    ByteBuffer own = byte_buffer(4);
+    own.append(bytes("hi"));
+    own.push(33);
+    Banner banner = new Banner{text: own.freeze()};
+    println(show(banner.text));
     List<int> three = new List<int>();
     three.push(10); three.push(20); three.push(30);
     match (prefix(three)) {

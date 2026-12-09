@@ -1,0 +1,14 @@
+// expect: Blob is public, so its contents may be served to anyone, but this puts data from outside the program into it
+// spec: types.bytes decl.struct
+// D1 (L1): the label follows the bytes through a ByteBuffer: read a byte at a time from input,
+// pushed, frozen, and the result is still data from outside the program.
+public struct Blob { Bytes data; }
+int main() {
+    if (let t = read_line(100)) {
+        ByteBuffer buf = byte_buffer(16);
+        for (int i = 0; i < t.len(); i += 1) { buf.push(t.at(i)); }
+        Blob b = new Blob{data: buf.freeze()};
+        println(int_to_str(b.data.len()));
+    }
+    return 0;
+}
