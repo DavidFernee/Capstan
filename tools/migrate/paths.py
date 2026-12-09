@@ -10,7 +10,9 @@ The mechanical part of the migration, in the manner of tools/migrate/add_exports
     `dir_write_html`, `dir_write_log` and `dir_write_csv`; the body is
     wrapped in one `if (let cwd = host_start_directory("RIGHTS")) { ... }` whose rights are those
     the rewritten calls need;
-  - `host_directory(a[i], r)`, where `a` holds `args(...)`, becomes `host_arg_directory(i, r)`.
+  - `host_directory(a[i], r)`, where `a` holds `args(...)`, becomes `host_arg_directory(i, r)`;
+  - `read_file(a[i], n)` and `write_file(a[i], data)` become an operation on `arg_name(i)` beneath
+    `host_arg_parent(i, ...)`, set up on the line before the statement.
 
 A literal is rewritten only if validate_path() accepts it (the same rule the compiler applies, taken
 from stage 0). Everything else is listed, not changed: calls in helper functions (which need a
@@ -176,6 +178,26 @@ def migrate(path: str, write: bool):
             continue
         a0 = text[spans[0][0]:spans[0][1]]
         v = literal_value(a0)
+        m = re.fullmatch(r"\s*([A-Za-z_]\w*)\[(\d+)\]\s*", a0)
+        if v is None and m and m.group(1) in args_vars and in_root:
+            # The operator's file argument: its directory and its name, by position.
+            k = m.group(2)
+            a1 = text[spans[1][0]:spans[1][1]].strip()
+            ls = text.rfind("\n", 0, start) + 1
+            indent = re.match(r"[ \t]*", text[ls:]).group(0)
+            if name in READS:
+                pre = (f"Tainted? arg_file_{k} = none;\n{indent}if (let arg_dir_{k} = host_arg_parent({k}, \"read\")) {{ "
+                       f"if (let arg_name_{k} = arg_name({k})) {{ arg_file_{k} = dir_read(arg_dir_{k}, arg_name_{k}, {a1}); }} }}\n{indent}")
+                edits.append((ls + len(indent), ls + len(indent), pre))
+                edits.append((start, close + 1, f"arg_file_{k}"))
+            else:
+                sink = {"write_file": "dir_write", "write_html_file": "dir_write_html", "write_log_file": "dir_write_log",
+                        "write_csv_file": "dir_write_csv"}[name]
+                pre = (f"int arg_wrote_{k} = -1;\n{indent}if (let arg_dir_{k} = host_arg_parent({k}, \"write,create\")) {{ "
+                       f"if (let arg_name_{k} = arg_name({k})) {{ arg_wrote_{k} = {sink}(arg_dir_{k}, arg_name_{k}, {a1}); }} }}\n{indent}")
+                edits.append((ls + len(indent), ls + len(indent), pre))
+                edits.append((start, close + 1, f"(arg_wrote_{k} == 0)"))
+            continue
         if v is None:
             notes.append(f"{where}: {name}({a0.strip()}, ...) in {fname}(): a computed path; validate it or take a RelPath")
             continue

@@ -71,14 +71,35 @@ int main() {
         if (again[i] != encoded[i]) { return 17; }
     }
 
+    // Each output is an operator's file argument: its directory and its name (SINK-TYPES-PATHS-V0.1).
     List<string> a = arguments;
-    if (a.len() > 0 && !png_write(a[0], multi)) { return 18; }
-    if (a.len() > 1 && png_write(a[1], over)) { return 19; }
+    if (a.len() > 0) {
+        bool ok = false;
+        if (let d = host_arg_parent(0, "write,create")) { if (let n = arg_name(0)) { ok = png_write(d, n, multi); } }
+        if (!ok) { return 18; }
+    }
+    if (a.len() > 1) {
+        bool ok = false;
+        if (let d = host_arg_parent(1, "write,create")) { if (let n = arg_name(1)) { ok = png_write(d, n, over); } }
+        if (ok) { return 19; }
+    }
     List<int> all_bytes = new List<int>();
     for (int i = 0; i < 256; i += 1) { all_bytes.push(i); }
-    if (a.len() > 2 && !write_file(a[2], bytes_text(all_bytes))) { return 20; }
-    if (a.len() > 3 && !png_write(a[3], gallery)) { return 21; }
-    if (a.len() > 4 && !png_write(a[4], near_limit)) { return 22; }
+    if (a.len() > 2) {
+        int wrote = -1;
+        if (let d = host_arg_parent(2, "write,create")) { if (let n = arg_name(2)) { wrote = dir_write(d, n, bytes_text(all_bytes)); } }
+        if (wrote != 0) { return 20; }
+    }
+    if (a.len() > 3) {
+        bool ok = false;
+        if (let d = host_arg_parent(3, "write,create")) { if (let n = arg_name(3)) { ok = png_write(d, n, gallery); } }
+        if (!ok) { return 21; }
+    }
+    if (a.len() > 4) {
+        bool ok = false;
+        if (let d = host_arg_parent(4, "write,create")) { if (let n = arg_name(4)) { ok = png_write(d, n, near_limit); } }
+        if (!ok) { return 22; }
+    }
     println("png budget: 23 assertions");
     return 0;
 }

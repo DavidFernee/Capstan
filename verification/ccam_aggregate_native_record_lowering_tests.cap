@@ -10,11 +10,19 @@ AGSourceFunction? ag_nv_test_source(string text) {
     return ag_nv_checked_entry(ctx, declarations);
 }
 
-bool ag_nv_test_write(AGImage image, string path) {
-    if (!image.ok || image.bytes.len() > 65536) { return false; }
-    string data = "";
-    for (int i = 0; i < image.bytes.len(); i += 1) { data = data + char_str(image.bytes[i]); }
-    return write_file(path, data);
+// Writes into a Directory the test opened, which is closed here (SINK-TYPES-PATHS-V0.1).
+bool ag_nv_test_write(Directory? out, AGImage image, RelPath path) {
+    if (let d = out) {
+        bool ok = false;
+        if (image.ok && image.bytes.len() <= 65536) {
+            string data = "";
+            for (int i = 0; i < image.bytes.len(); i += 1) { data = data + char_str(image.bytes[i]); }
+            ok = dir_write(d, path, data) == 0;
+        }
+        host_close(d);
+        return ok;
+    }
+    return false;
 }
 
 AGBlockInstruction ag_nv_test_ins(int opcode, int kind, int a, int b, int c) {
@@ -53,19 +61,19 @@ test "checked source record loop compiles to direct ELF and agrees with candidat
         assert(stack.ok);
         assert(ag_sealed_invoke(sealed.program, stack.stack, 0, new List<int>(), 0) == "");
         assert(ccam_aggregate_read(stack.stack.active, 0, AG_SCHEMA_INT).value.int_value == 23);
-        assert(ag_nv_test_write(ag_nv_compile(entry.function, 1024), "build/ccam-native-record-loop.elf"));
-        assert(ag_nv_test_write(ag_nv_compile(entry.function, 1), "build/ccam-native-record-fuel.elf"));
+        assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(entry.function, 1024), "build/ccam-native-record-loop.elf"));
+        assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(entry.function, 1), "build/ccam-native-record-fuel.elf"));
     } else { assert(false); }
 }
 
 test "candidate native arithmetic admits signed extrema and explicit arithmetic traps" {
-    assert(ag_nv_test_write(ag_nv_compile(ag_nv_test_arith(AG_OP_ADD, CCAM_I64_MIN, 0), 4), "build/ccam-native-record-min.elf"));
-    assert(ag_nv_test_write(ag_nv_compile(ag_nv_test_arith(AG_OP_DIV, -7, 3), 4), "build/ccam-native-record-div.elf"));
-    assert(ag_nv_test_write(ag_nv_compile(ag_nv_test_arith(AG_OP_REM, CCAM_I64_MIN, -1), 4), "build/ccam-native-record-rem.elf"));
-    assert(ag_nv_test_write(ag_nv_compile(ag_nv_test_arith(AG_OP_ADD, CCAM_I64_MAX, 1), 4), "build/ccam-native-record-overflow.elf"));
-    assert(ag_nv_test_write(ag_nv_compile(ag_nv_test_arith(AG_OP_DIV, CCAM_I64_MIN, -1), 4), "build/ccam-native-record-divoverflow.elf"));
-    assert(ag_nv_test_write(ag_nv_compile(ag_nv_test_arith(AG_OP_DIV, 1, 0), 4), "build/ccam-native-record-divzero.elf"));
-    assert(ag_nv_test_write(ag_nv_compile(ag_nv_test_arith(AG_OP_REM, -7, 3), 4), "build/ccam-native-record-negative-rem.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(ag_nv_test_arith(AG_OP_ADD, CCAM_I64_MIN, 0), 4), "build/ccam-native-record-min.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(ag_nv_test_arith(AG_OP_DIV, -7, 3), 4), "build/ccam-native-record-div.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(ag_nv_test_arith(AG_OP_REM, CCAM_I64_MIN, -1), 4), "build/ccam-native-record-rem.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(ag_nv_test_arith(AG_OP_ADD, CCAM_I64_MAX, 1), 4), "build/ccam-native-record-overflow.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(ag_nv_test_arith(AG_OP_DIV, CCAM_I64_MIN, -1), 4), "build/ccam-native-record-divoverflow.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(ag_nv_test_arith(AG_OP_DIV, 1, 0), 4), "build/ccam-native-record-divzero.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(ag_nv_test_arith(AG_OP_REM, -7, 3), 4), "build/ccam-native-record-negative-rem.elf"));
 }
 
 test "candidate native admission rejects invalid budgets and unsupported source" {
@@ -230,9 +238,9 @@ test "candidate native mixed layout admission rejects contradictions and wrong f
     assert(!conflict.ok && conflict.bytes.len() == 0);
     AGImage field = ag_nv_compile(ag_nv_test_mixed_graph(false, false, true), 100);
     assert(!field.ok && field.bytes.len() == 0);
-    assert(ag_nv_test_write(ag_nv_compile(ag_nv_test_mixed_graph(false, false, false), 100),
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(ag_nv_test_mixed_graph(false, false, false), 100),
         "build/ccam-native-record-mixed-valid.elf"));
-    assert(ag_nv_test_write(ag_nv_compile(ag_nv_test_mixed_graph(false, true, false), 100),
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(ag_nv_test_mixed_graph(false, true, false), 100),
         "build/ccam-native-record-mixed-mismatch.elf"));
 }
 
@@ -384,7 +392,7 @@ test "candidate native reference list rejects wrong nominal payload before store
     List<int> returns = new List<int>(); returns.push(2);
     AGFunction f = new AGFunction{signature: new AGCallSignature{parameters: new List<int>(), result_kind: AG_SCHEMA_INT},
         kinds: kinds, blocks: blocks, returns: returns};
-    assert(ag_nv_test_write(ag_nv_compile(f, 100), "build/ccam-native-record-list-reference-mismatch.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(f, 100), "build/ccam-native-record-list-reference-mismatch.elf"));
 }
 
 test "candidate native optionals distinguish absent from present zero and false" {
@@ -436,11 +444,11 @@ test "candidate native optional tag partition and wrong descriptor rejection" {
     assert(ag_nv_optional_tag(8195) == 1023 && ag_nv_optional_tag(10001) == 1025);
     assert(ag_nv_optional_tag(11020) == 2044 && ag_nv_optional_tag(11021) == 0);
     assert(ag_nv_ref_list_tag(-1023) == 3068 && ag_nv_ref_list_tag(-1024) == 0);
-    assert(ag_nv_test_write(ag_nv_compile(ag_nv_test_optional_graph(8193, 8193, false), 100),
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(ag_nv_test_optional_graph(8193, 8193, false), 100),
         "build/ccam-native-record-opt-absent.elf"));
-    assert(ag_nv_test_write(ag_nv_compile(ag_nv_test_optional_graph(8193, 8193, true), 100),
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(ag_nv_test_optional_graph(8193, 8193, true), 100),
         "build/ccam-native-record-opt-unwrap-none.elf"));
-    assert(ag_nv_test_write(ag_nv_compile(ag_nv_test_optional_graph(8193, 8194, false), 100),
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(ag_nv_test_optional_graph(8193, 8194, false), 100),
         "build/ccam-native-record-opt-mismatch.elf"));
     assert(!ag_nv_compile(ag_nv_test_optional_graph(11021, 11021, false), 100).ok);
 }

@@ -95,44 +95,49 @@ int run(WaylandWindow w, Font font, Font bold, bool dark, int exit_after_ms, int
 }
 
 int main() {
-    List<string> a = args(8, 64, 256);
-    bool dark = false;
-    int exit_after_ms = 0;
-    int width = 640;
-    int height = 480;
-    for (int i = 0; i < a.len(); i += 1) {
-        if (a[i] == "--size" && i + 2 < a.len()) {
-            if (let w = validate_range(taint(a[i + 1]), 64, 4096)) {
-                if (let h = validate_range(taint(a[i + 2]), 64, 4096)) {
-                    width = w;
-                    height = h;
-                }
-            }
-        }
-        if (a[i] == "--dark") { dark = true; }
-        if (a[i] == "--exit-after" && i + 1 < a.len()) {
-            if (let ms = validate_int(taint(a[i + 1]))) { exit_after_ms = ms; }
-        }
-    }
-    Font? regular = none;
-    Font? bold = none;
-    if (let r = read_file("lib/shroud/fonts/DejaVuSans-Latin.ttf", 16777216)) { regular = font_load(r); }
-    if (let b = read_file("lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf", 16777216)) { bold = font_load(b); }
-    if (let f = regular) {
-        if (let fb = bold) {
-            if (let conn = host_display()) {
-                if (let shm = host_shm(268435456)) {
-                    if (let clock = host_clock()) {
-                        return run(wayland_window(conn, shm, clock), f, fb, dark, exit_after_ms, width, height);
+    if (let cwd = host_start_directory("read")) {
+        List<string> a = args(8, 64, 256);
+        bool dark = false;
+        int exit_after_ms = 0;
+        int width = 640;
+        int height = 480;
+        for (int i = 0; i < a.len(); i += 1) {
+            if (a[i] == "--size" && i + 2 < a.len()) {
+                if (let w = validate_range(taint(a[i + 1]), 64, 4096)) {
+                    if (let h = validate_range(taint(a[i + 2]), 64, 4096)) {
+                        width = w;
+                        height = h;
                     }
                 }
-                println("no shared memory or monotonic clock");
+            }
+            if (a[i] == "--dark") { dark = true; }
+            if (a[i] == "--exit-after" && i + 1 < a.len()) {
+                if (let ms = validate_int(taint(a[i + 1]))) { exit_after_ms = ms; }
+            }
+        }
+        Font? regular = none;
+        Font? bold = none;
+        if (let r = dir_read(cwd, "lib/shroud/fonts/DejaVuSans-Latin.ttf", 16777216)) { regular = font_load(r); }
+        if (let b = dir_read(cwd, "lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf", 16777216)) { bold = font_load(b); }
+        if (let f = regular) {
+            if (let fb = bold) {
+                if (let conn = host_display()) {
+                    if (let shm = host_shm(268435456)) {
+                        if (let clock = host_clock()) {
+                            return run(wayland_window(conn, shm, clock), f, fb, dark, exit_after_ms, width, height);
+                        }
+                    }
+                    println("no shared memory or monotonic clock");
+                    return 1;
+                }
+                println("no Wayland display: run inside a Wayland session (WAYLAND_DISPLAY)");
                 return 1;
             }
-            println("no Wayland display: run inside a Wayland session (WAYLAND_DISPLAY)");
-            return 1;
         }
+        println("could not load the fonts; run from the repository root");
+        return 1;
+    } else {
+        println("cannot open the start directory");
+        return 1;
     }
-    println("could not load the fonts; run from the repository root");
-    return 1;
 }

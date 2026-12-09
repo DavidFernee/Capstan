@@ -34,6 +34,14 @@ export void native_usage() {
     println("usage: capstan native --direct --direct-aggregate --root /workspace -o output [--direct-steps N] [--strict] [--release] [--keep-checks] file.cap...");
 }
 
+// The output file: its name beneath the directory that holds it, never through a link.
+int native_write(Directory? dir, PathName? name, string data) {
+    if (let d = dir) {
+        if (let n = name) { return dir_write(d, n, data); }
+    }
+    return -1;
+}
+
 int main() {
     List<string> arguments = args(4096, 4096, 16777216);
     Ctx context = new Ctx{
@@ -48,6 +56,8 @@ int main() {
     int max_steps = AG_NV_MAX_FUEL;
     string output_path = "";
     string workspace_root = "";
+    int root_at = -1;
+    int out_at = -1;
     List<string> source_paths = new List<string>();
     for (int i = 0; i < arguments.len(); i += 1) {
         string arg = arguments[i];
@@ -81,6 +91,7 @@ int main() {
                 return 2;
             }
             workspace_root = arguments[i + 1];
+            root_at = i + 1;
             i += 1;
         } else if (arg == "-o") {
             if (i + 1 >= arguments.len()) {
@@ -88,6 +99,7 @@ int main() {
                 return 2;
             }
             output_path = arguments[i + 1];
+            out_at = i + 1;
             i += 1;
         } else {
             source_paths.push(arg);
@@ -108,9 +120,13 @@ int main() {
             return 2;
         }
     }
-    int workspace = workspace_open(workspace_root);
-    if (workspace < 0) {
-        println("capstan native: cannot open a symlink-free workspace root or kernel lacks openat2");
+    // The workspace and the output are the operator's arguments, opened by position: sources
+    // are read beneath the workspace Directory, never through a link (SINK-TYPES-PATHS-V0.1).
+    Directory? opened = host_arg_directory(root_at, "read");
+    Directory? out_dir = host_arg_parent(out_at, "write,create");
+    PathName? out_name = arg_name(out_at);
+    if (let _w = opened) {} else {
+        println("capstan native: cannot open the workspace root");
         return 2;
     }
 
@@ -149,7 +165,11 @@ int main() {
         int remaining = MAX_TOTAL_SOURCE_BYTES - budget.source_bytes;
         int file_limit = MAX_SOURCE_BYTES;
         if (remaining < file_limit) { file_limit = remaining; }
-        if (let source = workspace_read_file(workspace, path, file_limit)) {
+        Tainted? loaded = none;
+        if (let w = opened) {
+            if (let rel = validate_path(path)) { loaded = dir_read(w, rel, file_limit); }
+        }
+        if (let source = loaded) {
             budget.source_bytes += source.len();
             context.sources.push(source);
             if (seachest_copy_differs(path, source)) {
@@ -195,7 +215,7 @@ int main() {
             }
         }
     }
-    workspace_close(workspace);
+    if (let w = opened) { host_close(w); }
     if (error_count(context) > 0) {
         print_diags(context);
         return 1;
@@ -223,7 +243,7 @@ int main() {
     for (int i = 0; i < image.bytes.len(); i += 1) {
         bytes.push(char_str(image.bytes[i]));
     }
-    if (!write_file(output_path, join(bytes, ""))) {
+    if (native_write(out_dir, out_name, join(bytes, "")) != 0) {
         println("capstan native: cannot write candidate ELF file");
         return 1;
     }

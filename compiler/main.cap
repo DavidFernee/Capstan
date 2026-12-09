@@ -55,9 +55,17 @@ bool std_name_ok(string name) {
     return true;
 }
 
-// The source text of path: a file, or a file of the compiler's built-in copy of Seachest
-// (compiler/seachest_embed.cap) when path is in SEACHEST_EMBED_DIR.
-Tainted? read_source(string path, int limit) {
+// A source file (SINK-TYPES-PATHS-V0.1 section 5.4): the name the compiler reports and keys it
+// by, as before, and where it is read: rel beneath root. A file named on the command line is
+// its own name beneath the directory that holds it (host_arg_parent); an import is beneath the
+// root of the file that imports it; a standard-library module is beneath the --stdlib directory.
+// No source is reached by a string.
+export struct Source { Directory? root; RelPath? rel; string name; }
+
+// The source text of s: a file, or a file of the compiler's built-in copy of Seachest
+// (compiler/seachest_embed.cap) when its name is in SEACHEST_EMBED_DIR.
+Tainted? read_source(Source s, int limit) {
+    string path = s.name;
     int pre = SEACHEST_EMBED_DIR.len();
     if (path.len() > pre && path.slice(0, pre) == SEACHEST_EMBED_DIR) {
         if (let text = seachest_embedded(path.slice(pre, path.len()))) {
@@ -65,7 +73,24 @@ Tainted? read_source(string path, int limit) {
         }
         return none;
     }
-    return read_file(path, limit);
+    if (let d = s.root) {
+        if (let r = s.rel) { return dir_read(d, r, limit); }
+    }
+    return none;
+}
+
+// The file spec beneath the directory of `from` (an import, or Seachest's builtins.cap beside its
+// api.cap): the same root, and a path that the runtime checks again; spec is already a relative
+// path with no '..' (import_path_ok).
+Source source_beside(Source from, string spec) {
+    RelPath? rel = none;
+    if (let r = from.rel) { rel = validate_path(dir_of(path_text(r)) + spec); }
+    return new Source{root: from.root, rel: rel, name: dir_of(from.name) + spec};
+}
+
+// A source known by its name only, until main opens it (or one that is not read from disk).
+Source no_source(string name) {
+    return new Source{root: none, rel: none, name: name};
 }
 
 // True if any declaration calls a hash or password builtin that the program does not
@@ -151,6 +176,12 @@ int main() {
     string rt_path = "";
     string stdlib = "";
     string map_path = "";
+    // Positions in args() of each file the operator names, opened below by position.
+    int out_at = -1;
+    int rt_at = -1;
+    int std_at = -1;
+    int map_at = -1;
+    List<int> path_at = new List<int>();
     bool kernel = false;
     bool net_ipv4 = false;
     List<string> prefix_old = new List<string>();
@@ -179,6 +210,7 @@ int main() {
         } else if (arg == "--map") {
             if (i + 1 < a.len()) {
                 map_path = a[i + 1];
+                map_at = i + 1;
                 i += 1;
             }
         } else if (arg == "--path-prefix-map") {
@@ -209,20 +241,24 @@ int main() {
                 return 2;
             }
             stdlib = a[i + 1];
+            std_at = i + 1;
             if (stdlib.at(stdlib.len() - 1) != '/') { stdlib = stdlib + "/"; }
             i += 1;
         } else if (arg == "--rt") {
             if (i + 1 < a.len()) {
                 rt_path = a[i + 1];
+                rt_at = i + 1;
                 i += 1;
             }
         } else if (arg == "-o") {
             if (i + 1 < a.len()) {
                 out = a[i + 1];
+                out_at = i + 1;
                 i += 1;
             }
         } else {
             paths.push(arg);
+            path_at.push(i);
         }
     }
     if (paths.len() == 0) {
@@ -243,6 +279,7 @@ int main() {
             return 2;
         }
         paths.push(rt_path);
+        path_at.push(rt_at);
     }
     if (cmd != "check" && out == "") {
         println("capstanc: " + cmd + " needs -o out.c");
@@ -250,13 +287,39 @@ int main() {
     }
     // compile returns before the output is joined and written, so its syntax tree and
     // checker are unreachable by then: the collector can reclaim them for the output.
+    // Every file the compiler reads or writes is one the operator named on its command line,
+    // opened here by position: the sources and --rt for reading, the --stdlib directory for
+    // reading, and -o and --map for writing (SINK-TYPES-PATHS-V0.1 section 5.4). A last name
+    // that is a link is never followed (-o out.c, where out.c is a link, is refused).
+    List<Source> sources = new List<Source>();
+    for (int k = 0; k < paths.len(); k += 1) {
+        Source src = no_source(paths[k]);
+        if (let d = host_arg_parent(path_at[k], "read")) {
+            src.root = d;
+            if (let n = arg_name(path_at[k])) { src.rel = n; }
+        }
+        sources.push(src);
+    }
+    Directory? std_dir = none;
+    if (std_at >= 0) { std_dir = host_arg_directory(std_at, "read"); }
+    Source map_file = no_source(map_path);
+    if (map_at >= 0) {
+        if (let d = host_arg_parent(map_at, "write,create")) {
+            map_file.root = d;
+            if (let n = arg_name(map_at)) { map_file.rel = n; }
+        }
+    }
     Emitted em = new Emitted{parts: new List<string>()};
-    int status = compile(ctx, cmd, paths, rt_path, map_path, prefix_old, prefix_new, kernel, stdlib, net_ipv4, em);
+    int status = compile(ctx, cmd, sources, rt_path, map_file, prefix_old, prefix_new, kernel, stdlib, std_dir, net_ipv4, em);
     if (status != 0 || cmd == "check") { return status; }
     string data = "";
     if (em.parts.len() == 1) { data = em.parts[0]; } else { data = join(em.parts, ""); }
     em.parts = new List<string>();
-    if (!write_file(out, data)) {
+    int wrote = -1;
+    if (let d = host_arg_parent(out_at, "write,create")) {
+        if (let n = arg_name(out_at)) { wrote = dir_write(d, n, data); }
+    }
+    if (wrote != 0) {
         println("capstanc: cannot write " + out);
         return 1;
     }
@@ -312,11 +375,12 @@ string name_or_dot(string p) {
 
 // Load, check and generate code for paths. Diagnostics go to standard output; the result
 // goes into em, for main to write. 0 on success.
-export int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, string map_path, List<string> prefix_old, List<string> prefix_new, bool kernel, string stdlib, bool net_ipv4, Emitted em) {
+export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Source map_file, List<string> prefix_old, List<string> prefix_new, bool kernel, string stdlib, Directory? std_dir, bool net_ipv4, Emitted em) {
     CompileBudget budget = new_compile_budget();
     List<Node> decls = new List<Node>();
     Map<int> loaded = new Map<int>();
-    List<string> queue = new List<string>();
+    List<Source> queue = new List<Source>();
+    List<Source> read = new List<Source>();
     List<int> from_file = new List<int>();
     List<int> from_line = new List<int>();
     for (int q = 0; q < paths.len(); q += 1) {
@@ -336,7 +400,12 @@ export int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, stri
                 if (bp == "!") {
                     report(ctx, 0, 0, true, "CWE-494", "the program loads Seachest's api.cap from two different lib/seachest/ directories; load one copy of Seachest");
                 } else if (bp != "") {
-                    queue.push(bp);
+                    // Seachest's builtins.cap: embedded, or beside the api.cap that was loaded.
+                    Source bs = no_source(bp);
+                    for (int r = 0; r < read.len(); r += 1) {
+                        if (read[r].name == dir_of(bp) + "api.cap") { bs = source_beside(read[r], "builtins.cap"); }
+                    }
+                    queue.push(bs);
                     from_file.push(-1);
                     from_line.push(0);
                 }
@@ -344,12 +413,14 @@ export int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, stri
             continue;
         }
         if (budget.exhausted) { break; }
-        string path = queue[qi];
+        Source here = queue[qi];
+        string path = here.name;
         int ofile = from_file[qi];
         int oline = from_line[qi];
         qi += 1;
         if (loaded.has(path)) { continue; }
         loaded.set(path, 1);
+        read.push(here);
         int index = ctx.files.len();
         ctx.files.push(path);
         if (budget.files >= MAX_IMPORT_FILES) {
@@ -362,7 +433,7 @@ export int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, stri
         int remaining = MAX_TOTAL_SOURCE_BYTES - budget.source_bytes;
         int file_limit = MAX_SOURCE_BYTES;
         if (remaining < file_limit) { file_limit = remaining; }
-        if (let src = read_source(path, file_limit)) {
+        if (let src = read_source(here, file_limit)) {
             budget.source_bytes += src.len();
             ctx.sources.push(src);
             if (seachest_copy_differs(path, src)) {
@@ -386,13 +457,14 @@ export int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, stri
                         } else if (stdlib == "") {
                             error_at(ctx, d, "", "import std needs the standard library's directory: run through bin/capstan, or pass --stdlib DIR");
                         } else {
-                            queue.push(stdlib + name + ".cap");
+                            RelPath? module = validate_path(name + ".cap");
+                            queue.push(new Source{root: std_dir, rel: module, name: stdlib + name + ".cap"});
                             from_file.push(index);
                             from_line.push(d.line);
                         }
                     } else if (d.k == N_IMPORT) {
                         if (import_path_ok(d.s)) {
-                            queue.push(dir_of(path) + d.s);
+                            queue.push(source_beside(here, d.s));
                             from_file.push(index);
                             from_line.push(d.line);
                         } else {
@@ -433,7 +505,7 @@ export int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, stri
         }
         List<string> names = new List<string>();
         for (int f2 = 0; f2 < ctx.files.len(); f2 += 1) { names.push(recorded_name(ctx.files[f2], prefix_old, prefix_new)); }
-        if (let image = native_generate(c, decls, rt_file, map_path, names, kernel)) {
+        if (let image = native_generate(c, decls, rt_file, map_file.name, map_file.root, map_file.rel, names, kernel)) {
             em.parts.push(image);
             return 0;
         }

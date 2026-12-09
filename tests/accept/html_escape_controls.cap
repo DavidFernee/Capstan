@@ -4,16 +4,22 @@
 int main() {
     Tainted t = taint("a") + taint_char(27) + taint("$Bb") + taint_char(1) + taint("c") + taint_char(127) + taint("d\te");
     Html page = "<p>" + escape_html(t) + "</p>";
-    if (!write_html_file("/tmp/capstan-html-escape-controls.html", page)) { return 1; }
-    if (let back = read_file("/tmp/capstan-html-escape-controls.html", 4096)) {
-        int controls = 0;
-        int replacements = 0;
-        for (int i = 0; i < back.len(); i += 1) {
-            int c = back.at(i);
-            if ((c < 32 && c != 9) || c == 127) { controls += 1; }
-            if (c == 0xEF && i + 2 < back.len() && back.at(i + 1) == 0xBF && back.at(i + 2) == 0xBD) { replacements += 1; }
+    Directory? made = host_temp_directory();
+    if (let scratch = made) {
+        if (dir_write_html(scratch, "html-escape-controls.html", page) != 0) { return 1; }
+        if (let back = dir_read(scratch, "html-escape-controls.html", 4096)) {
+            int controls = 0;
+            int replacements = 0;
+            for (int i = 0; i < back.len(); i += 1) {
+                int c = back.at(i);
+                if ((c < 32 && c != 9) || c == 127) { controls += 1; }
+                if (c == 0xEF && i + 2 < back.len() && back.at(i + 1) == 0xBF && back.at(i + 2) == 0xBD) { replacements += 1; }
+            }
+            println("controls " + int_to_str(controls) + ", replacements " + int_to_str(replacements) + ", length " + int_to_str(back.len()));
         }
-        println("controls " + int_to_str(controls) + ", replacements " + int_to_str(replacements) + ", length " + int_to_str(back.len()));
+        int gone = dir_remove(scratch, "html-escape-controls.html");
+        host_close(scratch);
+        if (gone != 0) { return 1; }
     }
     return 0;
 }

@@ -520,9 +520,11 @@ bool ccam_x64_contains(string value, string needle) {
     return false;
 }
 
+// Writes into a Directory the test opened, which is closed here (SINK-TYPES-PATHS-V0.1).
 bool ccam_x64_write_test_program(
+    Directory? out,
     string source_text,
-    string output_path,
+    RelPath output_path,
     int max_steps,
     int max_depth
 ) {
@@ -547,107 +549,128 @@ bool ccam_x64_write_test_program(
     CCAMNativeResult native = ccam_x64_emit_linux_elf(
         lowered.functions, lowered.entry_function, max_steps, max_depth);
     if (!native.ok) { return false; }
-    return write_file(output_path, native.assembly);
+    if (let d = out) {
+        bool ok = dir_write(d, output_path, native.assembly) == 0;
+        host_close(d);
+        return ok;
+    }
+    return false;
 }
 
 test "CCAM x86-64 backend emits freestanding checked native assembly" {
-    Ctx context = new Ctx{
-        files: new List<string>(),
-        sources: new List<Tainted>(),
-        diags: new List<Diag>(),
-        release: false,
-        strict: false,
-        keep_checks: false, seachest_tests: false
-    };
-    context.files.push("native-x64.cap");
-    Tainted source = taint("int add(int left, int right) { return left + right; } int main() { return add(19, 23); }");
-    context.sources.push(source);
-    List<Token> tokens = lex(context, source, 0);
-    List<Node> declarations = parse_program(context, tokens);
-    Checker checker = new_checker(context);
-    check_program(checker, declarations, true);
-    assert(error_count(context) == 0);
-    CCAMLoweringResult lowered = ccam_lower_checked_program(declarations);
-    assert(lowered.ok);
-    CCAMNativeResult native = ccam_x64_emit_linux_elf(
-        lowered.functions, lowered.entry_function, 100, 16);
-    assert(native.ok && native.error == "");
-    assert(ccam_x64_contains(native.assembly, ".globl _start"));
-    assert(ccam_x64_contains(native.assembly, "call " + ccam_x64_function_label(lowered.entry_function)));
-    assert(ccam_x64_contains(native.assembly, "call cap_fn_0"));
-    assert(ccam_x64_contains(native.assembly, "syscall"));
-    assert(ccam_x64_contains(native.assembly, "cap_max_steps: .quad 100"));
-    assert(ccam_x64_contains(native.assembly, "cap_max_depth: .quad 16"));
-    assert(ccam_x64_contains(native.assembly, "movq $9, %rax"));
-    assert(ccam_x64_contains(native.assembly, "movq $10, %rax"));
-    assert(ccam_x64_contains(native.assembly, "movq cap_stack_base(%rip), %rdi"));
-    assert(ccam_x64_contains(native.assembly, "addq $4096, %rdi"));
-    assert(ccam_x64_contains(native.assembly, "cap_stack_base: .zero 8"));
-    assert(ccam_x64_contains(native.assembly, "cap_stack_bytes: .quad "));
-    assert(ccam_x64_contains(native.assembly, ".Lcap_trap_stack_allocation"));
-    assert(!ccam_x64_contains(native.assembly, "#include"));
-    assert(!ccam_x64_contains(native.assembly, "capstan_rt"));
-    assert(write_file("build/ccam-native-x64.s", native.assembly));
+    if (let cwd = host_start_directory("write,create")) {
+        Ctx context = new Ctx{
+            files: new List<string>(),
+            sources: new List<Tainted>(),
+            diags: new List<Diag>(),
+            release: false,
+            strict: false,
+            keep_checks: false, seachest_tests: false
+        };
+        context.files.push("native-x64.cap");
+        Tainted source = taint("int add(int left, int right) { return left + right; } int main() { return add(19, 23); }");
+        context.sources.push(source);
+        List<Token> tokens = lex(context, source, 0);
+        List<Node> declarations = parse_program(context, tokens);
+        Checker checker = new_checker(context);
+        check_program(checker, declarations, true);
+        assert(error_count(context) == 0);
+        CCAMLoweringResult lowered = ccam_lower_checked_program(declarations);
+        assert(lowered.ok);
+        CCAMNativeResult native = ccam_x64_emit_linux_elf(
+            lowered.functions, lowered.entry_function, 100, 16);
+        assert(native.ok && native.error == "");
+        assert(ccam_x64_contains(native.assembly, ".globl _start"));
+        assert(ccam_x64_contains(native.assembly, "call " + ccam_x64_function_label(lowered.entry_function)));
+        assert(ccam_x64_contains(native.assembly, "call cap_fn_0"));
+        assert(ccam_x64_contains(native.assembly, "syscall"));
+        assert(ccam_x64_contains(native.assembly, "cap_max_steps: .quad 100"));
+        assert(ccam_x64_contains(native.assembly, "cap_max_depth: .quad 16"));
+        assert(ccam_x64_contains(native.assembly, "movq $9, %rax"));
+        assert(ccam_x64_contains(native.assembly, "movq $10, %rax"));
+        assert(ccam_x64_contains(native.assembly, "movq cap_stack_base(%rip), %rdi"));
+        assert(ccam_x64_contains(native.assembly, "addq $4096, %rdi"));
+        assert(ccam_x64_contains(native.assembly, "cap_stack_base: .zero 8"));
+        assert(ccam_x64_contains(native.assembly, "cap_stack_bytes: .quad "));
+        assert(ccam_x64_contains(native.assembly, ".Lcap_trap_stack_allocation"));
+        assert(!ccam_x64_contains(native.assembly, "#include"));
+        assert(!ccam_x64_contains(native.assembly, "capstan_rt"));
+        assert((dir_write(cwd, "build/ccam-native-x64.s", native.assembly) == 0));
+    } else {
+        assert(false);
+    }
 }
 
 test "CCAM x86-64 backend emits loop and conditional control flow" {
     assert(ccam_x64_write_test_program(
+        host_start_directory("write,create"),
         "int main() { int value = 0; while (value < 42) { value += 6; } if (value == 42) { return value; } return 0; }",
         "build/ccam-native-x64-loop.s", 1000, 16));
 }
 
 test "CCAM x86-64 backend executes bounded recursive calls on its own stack" {
     assert(ccam_x64_write_test_program(
+        host_start_directory("write,create"),
         "int countdown(int value) { if (value < 1) { return 42; } return countdown(value - 1); } int main() { return countdown(8); }",
         "build/ccam-native-x64-recursion.s", 1000, 16));
 }
 
 test "CCAM x86-64 backend emits checked overflow and division traps" {
     assert(ccam_x64_write_test_program(
+        host_start_directory("write,create"),
         "int main() { return 9223372036854775807 + 1; }",
         "build/ccam-native-x64-overflow.s", 100, 16));
     assert(ccam_x64_write_test_program(
+        host_start_directory("write,create"),
         "int main() { int numerator = 1; int denominator = 0; return numerator / denominator; }",
         "build/ccam-native-x64-divzero.s", 100, 16));
     assert(ccam_x64_write_test_program(
+        host_start_directory("write,create"),
         "int main() { int minimum = -9223372036854775807 - 1; return minimum / -1; }",
         "build/ccam-native-x64-div-overflow.s", 100, 16));
 }
 
 test "CCAM x86-64 remainder preserves INT64_MIN modulo negative one" {
     assert(ccam_x64_write_test_program(
+        host_start_directory("write,create"),
         "int main() { int minimum = -9223372036854775807 - 1; return minimum % -1; }",
         "build/ccam-native-x64-rem-min.s", 100, 16));
 }
 
 test "CCAM x86-64 backend emits step and call-depth guards" {
     assert(ccam_x64_write_test_program(
+        host_start_directory("write,create"),
         "int main() { return 42; }",
         "build/ccam-native-x64-step-limit.s", 0, 16));
     assert(ccam_x64_write_test_program(
+        host_start_directory("write,create"),
         "int recurse(int value) { return recurse(value); } int main() { return recurse(1); }",
         "build/ccam-native-x64-depth-limit.s", 100, 1));
 }
 
 test "CCAM x86-64 backend preserves uninitialised register traps" {
-    List<int> register_types = new List<int>();
-    register_types.push(CCAM_TYPE_INT);
-    List<CCAMInstruction> instructions = new List<CCAMInstruction>();
-    CCAMInstruction ret = ccam_instruction(CCAM_OP_RET);
-    ret.lhs = 0;
-    instructions.push(ret);
-    List<CCAMFunction> functions = new List<CCAMFunction>();
-    functions.push(new CCAMFunction{
-        name: "main",
-        register_types: register_types,
-        parameter_count: 0,
-        return_type: CCAM_RETURN_INT,
-        instructions: instructions,
-        call_sites: new List<CCAMCallSite>()
-        });
-    CCAMNativeResult native = ccam_x64_emit_linux_elf(functions, 0, 100, 16);
-    assert(native.ok);
-    assert(write_file("build/ccam-native-x64-uninitialised.s", native.assembly));
+    if (let cwd = host_start_directory("write,create")) {
+        List<int> register_types = new List<int>();
+        register_types.push(CCAM_TYPE_INT);
+        List<CCAMInstruction> instructions = new List<CCAMInstruction>();
+        CCAMInstruction ret = ccam_instruction(CCAM_OP_RET);
+        ret.lhs = 0;
+        instructions.push(ret);
+        List<CCAMFunction> functions = new List<CCAMFunction>();
+        functions.push(new CCAMFunction{
+            name: "main",
+            register_types: register_types,
+            parameter_count: 0,
+            return_type: CCAM_RETURN_INT,
+            instructions: instructions,
+            call_sites: new List<CCAMCallSite>()
+            });
+        CCAMNativeResult native = ccam_x64_emit_linux_elf(functions, 0, 100, 16);
+        assert(native.ok);
+        assert((dir_write(cwd, "build/ccam-native-x64-uninitialised.s", native.assembly) == 0));
+    } else {
+        assert(false);
+    }
 }
 
 test "CCAM x86-64 backend bounds native instruction expansion" {
@@ -687,18 +710,21 @@ test "CCAM x86-64 backend rejects unsupported argument counts" {
 
 test "CCAM x86-64 backend emits freestanding Hello World output" {
     assert(ccam_x64_write_test_program(
+        host_start_directory("write,create"),
         "int main() { print(\"Hello, \"); println(\"World!\"); return 0; }",
         "build/ccam-native-x64-hello.s", 100, 16));
 }
 
 test "CCAM x86-64 backend preserves NUL and UTF-8 output bytes" {
     assert(ccam_x64_write_test_program(
+        host_start_directory("write,create"),
         "int main() { print(\"A" + char_str(92) + "0éB\"); return 0; }",
         "build/ccam-native-x64-output-bytes.s", 100, 16));
 }
 
 test "CCAM x86-64 backend enforces dynamic output budget" {
     assert(ccam_x64_write_test_program(
+        host_start_directory("write,create"),
         "int main() { int i = 0; while (i < 65537) { print(\"xxxxxxxxxxxxxxxx\"); i += 1; } return 0; }",
         "build/ccam-native-x64-output-limit.s", 10000000, 16));
 }

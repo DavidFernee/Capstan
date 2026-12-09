@@ -59,36 +59,47 @@ View view_of(Model m) {
 }
 
 int main() {
-    List<string> args0 = args(1, 4096, 4096);
-    string out = "/tmp";
-    if (args0.len() > 0) { out = args0[0]; }
+    if (let cwd = host_start_directory("read")) {
+        List<string> args0 = args(1, 4096, 4096);
+        // The output directory: the operator's argument, or the start directory (SINK-TYPES-PATHS-V0.1:
+        // no fixed root such as /tmp).
+        Directory? out_dir = none;
+        if (args0.len() > 0) { out_dir = host_arg_directory(0, "write,create"); } else { out_dir = host_start_directory("write,create"); }
 
-    Font? regular = none;
-    Font? bold = none;
-    if (let r = read_file("lib/shroud/fonts/DejaVuSans-Latin.ttf", 16777216)) { regular = font_load(r); }
-    if (let b = read_file("lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf", 16777216)) { bold = font_load(b); }
-    if (let f = regular) {
-        if (let fb = bold) {
-            Model m = new Model{project: "Capstan", file: "examples/patient_records.cap", status: "A0 prototype · headless PNG · static navigation · no commands executed"};
-            Ui ui = new_ui(f, fb, light_theme(), 1100, 720, 256);
-            ui.render(view_of(m), 1000);
-            if (!png_write(out + "/anchor.png", ui.pixmap)) { println("could not write Anchor preview"); return 1; }
-            if (let tree = a11y_tree(ui)) {
-                if (!write_file(out + "/anchor-a11y.json", a11y_json(tree) + "\n")) { println("could not write accessibility tree"); return 1; }
+        Font? regular = none;
+        Font? bold = none;
+        if (let r = dir_read(cwd, "lib/shroud/fonts/DejaVuSans-Latin.ttf", 16777216)) { regular = font_load(r); }
+        if (let b = dir_read(cwd, "lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf", 16777216)) { bold = font_load(b); }
+        if (let f = regular) {
+            if (let fb = bold) {
+              if (let out = out_dir) {
+                Model m = new Model{project: "Capstan", file: "examples/patient_records.cap", status: "A0 prototype · headless PNG · static navigation · no commands executed"};
+                Ui ui = new_ui(f, fb, light_theme(), 1100, 720, 256);
+                ui.render(view_of(m), 1000);
+                if (!png_write(out, "anchor.png", ui.pixmap)) { println("could not write Anchor preview"); return 1; }
+                if (let tree = a11y_tree(ui)) {
+                    if (dir_write(out, "anchor-a11y.json", a11y_json(tree) + "\n") != 0) { println("could not write accessibility tree"); return 1; }
+                }
+                List<string> problems = a11y_problems(ui);
+                for (int i = 0; i < problems.len(); i += 1) { println("accessibility: " + problems[i]); }
+
+                Ui dark = new_ui(f, fb, dark_theme(), 1100, 720, 256);
+                dark.render(view_of(m), 1000);
+                if (!png_write(out, "anchor-dark.png", dark.pixmap)) { println("could not write dark Anchor preview"); return 1; }
+                List<string> dark_problems = a11y_problems(dark);
+                for (int j = 0; j < dark_problems.len(); j += 1) { println("accessibility: " + dark_problems[j]); }
+
+                println("Anchor A0 rendered in light and dark themes to the output directory");
+                return 0;
+              }
+              println("cannot open the output directory");
+              return 1;
             }
-            List<string> problems = a11y_problems(ui);
-            for (int i = 0; i < problems.len(); i += 1) { println("accessibility: " + problems[i]); }
-
-            Ui dark = new_ui(f, fb, dark_theme(), 1100, 720, 256);
-            dark.render(view_of(m), 1000);
-            if (!png_write(out + "/anchor-dark.png", dark.pixmap)) { println("could not write dark Anchor preview"); return 1; }
-            List<string> dark_problems = a11y_problems(dark);
-            for (int j = 0; j < dark_problems.len(); j += 1) { println("accessibility: " + dark_problems[j]); }
-
-            println("Anchor A0 rendered in light and dark themes to " + out);
-            return 0;
         }
+        println("could not load Shroud fonts; run from the repository root");
+        return 1;
+    } else {
+        println("cannot open the start directory");
+        return 1;
     }
-    println("could not load Shroud fonts; run from the repository root");
-    return 1;
 }

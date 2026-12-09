@@ -10,7 +10,13 @@ int main() {
     int total = 0;
     for (int f = 0; f < files.len(); f += 1) {
         ctx.files.push(files[f]);
-        if (let src = read_file(files[f], MAX_SOURCE_BYTES)) {
+        // Each file is the operator's argument: its directory and its name (SINK-TYPES-PATHS-V0.1).
+        Tainted? read = none;
+        if (let d = host_arg_parent(f, "read")) {
+            if (let name = arg_name(f)) { read = dir_read(d, name, MAX_SOURCE_BYTES); }
+            host_close(d);
+        }
+        if (let src = read) {
             ctx.sources.push(src);
             List<Token> toks = lex_bounded(ctx, src, f, budget);
             println("== " + files[f] + " " + int_to_str(src.len()) + " bytes, " + int_to_str(toks.len()) + " tokens");

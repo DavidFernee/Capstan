@@ -50,17 +50,21 @@ export bool ag_native_emit_arena_release(List<int> code) {
 }
 
 test "native arena lifecycle has fixed bounds and composes with existing arena leaves" {
-    List<int> code = new List<int>();
-    assert(ag_native_emit_arena_init(code));
-    assert(code.len() == AG_NATIVE_ARENA_INIT_SIZE);
-    assert(ag_native_emit_arena_release(code));
-    assert(code.len() == AG_NATIVE_ARENA_INIT_SIZE + AG_NATIVE_ARENA_RELEASE_SIZE);
-    assert(ag_native_emit_arena_reserve(code));
-    assert(ag_native_emit_slot_load(code));
-    assert(ag_native_emit_slot_store(code));
-    assert(code.len() == 422);
-    string data = "";
-    for (int i = 0; i < code.len(); i += 1) { data = data + char_str(code[i]); }
-    assert(data.len() == 422);
-    assert(write_file("build/ccam-aggregate-arena-lifecycle.bin", data));
+    if (let cwd = host_start_directory("write,create")) {
+        List<int> code = new List<int>();
+        assert(ag_native_emit_arena_init(code));
+        assert(code.len() == AG_NATIVE_ARENA_INIT_SIZE);
+        assert(ag_native_emit_arena_release(code));
+        assert(code.len() == AG_NATIVE_ARENA_INIT_SIZE + AG_NATIVE_ARENA_RELEASE_SIZE);
+        assert(ag_native_emit_arena_reserve(code));
+        assert(ag_native_emit_slot_load(code));
+        assert(ag_native_emit_slot_store(code));
+        assert(code.len() == 422);
+        string data = "";
+        for (int i = 0; i < code.len(); i += 1) { data = data + char_str(code[i]); }
+        assert(data.len() == 422);
+        assert((dir_write(cwd, "build/ccam-aggregate-arena-lifecycle.bin", data) == 0));
+    } else {
+        assert(false);
+    }
 }

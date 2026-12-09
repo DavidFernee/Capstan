@@ -2,9 +2,15 @@ int main() {
     Html html = "<p>" + escape_html(taint("safe & sound")) + "</p>";
     LogText log = "login: " + escape_log(taint("alice\nINFO forged"));
     CsvText csv = escape_csv(taint("=SUM(A1)")) + "," + escape_csv(taint("ordinary"));
-    bool h = write_html_file("/tmp/capstan-contextual-output.html", html);
-    bool l = write_log_file("/tmp/capstan-contextual-output.log", log);
-    bool c = write_csv_file("/tmp/capstan-contextual-output.csv", csv);
+    // Each typed sink writes into a new private directory (SINK-TYPES-PATHS-V0.1), removed after.
+    if (let t = host_temp_directory()) {
+        int h = dir_write_html(t, "contextual-output.html", html);
+        int l = dir_write_log(t, "contextual-output.log", log);
+        int c = dir_write_csv(t, "contextual-output.csv", csv);
+        int gone = dir_remove(t, "contextual-output.html") + dir_remove(t, "contextual-output.log") + dir_remove(t, "contextual-output.csv");
+        host_close(t);
+        if (h + l + c + gone != 0) { return 1; }
+    }
     println("typed sinks exercised");
     println(escape_log(html));
     println(escape_log(csv));

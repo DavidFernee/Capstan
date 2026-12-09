@@ -3917,7 +3917,7 @@ bool nx_omitted(NGen g, Node d) {
     return d.k == N_FN && d.file == g.rt_file && !g.c.net_ipv4 && d.s.len() > 8 && d.s.slice(0, 8) == "rt_net4_";
 }
 
-export string? native_generate(Checker c, List<Node> decls, int rt_file, string map_path, List<string> file_names, bool kernel) {
+export string? native_generate(Checker c, List<Node> decls, int rt_file, string map_path, Directory? map_dir, RelPath? map_rel, List<string> file_names, bool kernel) {
     NGen g = new NGen{c: c, rt_file: rt_file, code: new List<int>(), data: new List<int>(),
         lab_pos: new List<int>(), fix_at: new List<int>(), fix_lab: new List<int>(),
         fn_lab: new Map<int>(), rt_lab: new Map<int>(), lits: new Map<int>(), globals: new Map<int>(),
@@ -4024,7 +4024,12 @@ export string? native_generate(Checker c, List<Node> decls, int rt_file, string 
         entry = g.k_entry;
     }
     if (any_seachest) { nx_seal_seachest(g, sealed_data_start, entry); }
-    if (map_path != "" && !write_file(map_path, native_symbol_map(g))) {
+    // The symbol map is a file the operator named (--map), opened by main (SINK-TYPES-PATHS-V0.1).
+    int map_written = -1;
+    if (let md = map_dir) {
+        if (let mr = map_rel) { map_written = dir_write(md, mr, native_symbol_map(g)); }
+    }
+    if (map_path != "" && map_written != 0) {
         report(c.ctx, 0, 0, true, "", "cannot write the symbol map " + map_path);
         return none;
     }

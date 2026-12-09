@@ -47,25 +47,33 @@ export bool ag_nv_emit_stdout_tag(List<int> b, int tag) {
 bool ag_nv_emit_stdout(List<int> b) { return ag_nv_emit_stdout_tag(b, 4096); }
 
 test "candidate native stdout leaf and private guard emit exact extent" {
-    List<int> b = new List<int>();
-    assert(ag_nv_emit_stdout(b));
-    assert(b.len() == 382);
-    string data = "";
-    for (int i = 0; i < b.len(); i += 1) { data = data + char_str(b[i]); }
-    assert(write_file("build/ccam-native-stdout.bin", data));
+    if (let cwd = host_start_directory("write,create")) {
+        List<int> b = new List<int>();
+        assert(ag_nv_emit_stdout(b));
+        assert(b.len() == 382);
+        string data = "";
+        for (int i = 0; i < b.len(); i += 1) { data = data + char_str(b[i]); }
+        assert((dir_write(cwd, "build/ccam-native-stdout.bin", data) == 0));
+    } else {
+        assert(false);
+    }
 }
 test "candidate nominal LogText stdout differs only by exact tag" {
-    List<int> trusted = new List<int>();
-    List<int> log = new List<int>();
-    assert(ag_nv_emit_stdout(trusted) && ag_nv_emit_stdout_tag(log, 2046));
-    assert(log.len() == 382 && trusted.len() == log.len());
-    assert(!ag_nv_emit_stdout_tag(log, 2045) && log.len() == 382);
-    string data = "";
-    int changed = 0;
-    for (int i = 0; i < log.len(); i += 1) {
-        if (log[i] != trusted[i]) { changed += 1; }
-        data = data + char_str(log[i]);
+    if (let cwd = host_start_directory("write,create")) {
+        List<int> trusted = new List<int>();
+        List<int> log = new List<int>();
+        assert(ag_nv_emit_stdout(trusted) && ag_nv_emit_stdout_tag(log, 2046));
+        assert(log.len() == 382 && trusted.len() == log.len());
+        assert(!ag_nv_emit_stdout_tag(log, 2045) && log.len() == 382);
+        string data = "";
+        int changed = 0;
+        for (int i = 0; i < log.len(); i += 1) {
+            if (log[i] != trusted[i]) { changed += 1; }
+            data = data + char_str(log[i]);
+        }
+        assert(changed == 2);
+        assert((dir_write(cwd, "build/ccam-native-stdout-log.bin", data) == 0));
+    } else {
+        assert(false);
     }
-    assert(changed == 2);
-    assert(write_file("build/ccam-native-stdout-log.bin", data));
 }

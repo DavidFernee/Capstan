@@ -2,9 +2,14 @@
 // spec: types.html builtins.escapers
 // CWE-79: '</titlex>' does not end a title element, so the later '</title>' does, and the script after it runs.
 int main() {
-    if (let t = read_line(65536)) {
-        Html page = "<title></titlex><p title=\"</title><script>" + escape_html(t) + "\"></script>";
-        bool ok = write_html_file("p.html", page);
+    if (let cwd = host_start_directory("write,create")) {
+        if (let t = read_line(65536)) {
+            Html page = "<title></titlex><p title=\"</title><script>" + escape_html(t) + "\"></script>";
+            bool ok = (dir_write_html(cwd, "p.html", page) == 0);
+        }
+        return 0;
+    } else {
+        println("cannot open the start directory");
+        return 1;
     }
-    return 0;
 }

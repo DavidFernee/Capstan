@@ -53,34 +53,42 @@ void aldis_mobile_update(AldisMobile m, Msg msg) {
 }
 
 int main() {
-    List<string> a = args(1, 4096, 4096);
-    string dir = ".";
-    if (a.len() > 0) { dir = a[0]; }
-    if (let r = read_file("lib/shroud/fonts/DejaVuSans-Latin.ttf", 16777216)) {
-        if (let b = read_file("lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf", 16777216)) {
-            if (let f = font_load(r)) {
-                if (let fb = font_load(b)) {
-                    Ui ui = new_ui(f, fb, light_theme(), 390, 780, 256);
-                    AldisMobile m = new AldisMobile{screen: 0, draft: taint("")};
-                    for (int i = 0; i < 5; i += 1) {
-                        m.screen = i;
-                        ui.render(aldis_mobile_view(m), 1000 + i * 1000);
-                        List<string> problems = a11y_problems(ui);
-                        for (int j = 0; j < problems.len(); j += 1) {
-                            println($"screen {i}: " + problems[j]);
+    if (let cwd = host_start_directory("read")) {
+        List<string> a = args(1, 4096, 4096);
+        // The output directory: the operator's argument, or the start directory (SINK-TYPES-PATHS-V0.1).
+        Directory? out = none;
+        if (a.len() > 0) { out = host_arg_directory(0, "write,create"); } else { out = host_start_directory("write,create"); }
+        if (let r = dir_read(cwd, "lib/shroud/fonts/DejaVuSans-Latin.ttf", 16777216)) {
+            if (let b = dir_read(cwd, "lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf", 16777216)) {
+                if (let f = font_load(r)) {
+                    if (let fb = font_load(b)) {
+                        Ui ui = new_ui(f, fb, light_theme(), 390, 780, 256);
+                        AldisMobile m = new AldisMobile{screen: 0, draft: taint("")};
+                        for (int i = 0; i < 5; i += 1) {
+                            m.screen = i;
+                            ui.render(aldis_mobile_view(m), 1000 + i * 1000);
+                            List<string> problems = a11y_problems(ui);
+                            for (int j = 0; j < problems.len(); j += 1) {
+                                println($"screen {i}: " + problems[j]);
+                            }
+                            if (problems.len() != 0) { return 1; }
+                            string name = $"aldis-mobile-{i}.png";
+                            bool ok = false;
+                            if (let dir = out) { if (let p = validate_name(name)) { ok = png_write(dir, p, ui.pixmap); } }
+                            if (!ok) {
+                                println("could not write " + name);
+                                return 1;
+                            }
                         }
-                        if (problems.len() != 0) { return 1; }
-                        string path = dir + $"/aldis-mobile-{i}.png";
-                        if (!png_write(path, ui.pixmap)) {
-                            println("could not write " + path);
-                            return 1;
-                        }
+                        return 0;
                     }
-                    return 0;
                 }
             }
         }
+        println("could not load the fonts; run from the repository root");
+        return 1;
+    } else {
+        println("cannot open the start directory");
+        return 1;
     }
-    println("could not load the fonts; run from the repository root");
-    return 1;
 }

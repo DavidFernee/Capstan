@@ -2,9 +2,14 @@
 // spec: types.html builtins.escapers
 // escape_html() leaves spaces and '=' alone, so an unquoted attribute value can add an event handler.
 int main() {
-    if (let t = read_line(1048576)) {
-        bool ok = write_file("p.html", "<img src=" + escape_html(t) + ">");
-        if (!ok) { println("write failed"); }
+    if (let cwd = host_start_directory("write,create")) {
+        if (let t = read_line(1048576)) {
+            bool ok = (dir_write(cwd, "p.html", "<img src=" + escape_html(t) + ">") == 0);
+            if (!ok) { println("write failed"); }
+        }
+        return 0;
+    } else {
+        println("cannot open the start directory");
+        return 1;
     }
-    return 0;
 }

@@ -65,16 +65,20 @@ export bool ag_native_emit_guarded_record_access(List<int> code, bool store) {
 }
 
 test "native guarded record access emits bounded private membership guards" {
-    List<int> code = new List<int>();
-    assert(ag_native_emit_scalar_record_alloc(code));
-    assert(ag_native_emit_guarded_record_access(code, false));
-    assert(code.len() == 498);
-    assert(code[137] == 232 && code[138] == 178);
-    assert(ag_native_emit_guarded_record_access(code, true));
-    assert(code.len() == 873);
-    assert(code[498] == 232 && code[499] == 192);
-    string data = "";
-    for (int i = 0; i < code.len(); i += 1) { data = data + char_str(code[i]); }
-    assert(data.len() == 873);
-    assert(write_file("build/ccam-aggregate-native-record-boundary.bin", data));
+    if (let cwd = host_start_directory("write,create")) {
+        List<int> code = new List<int>();
+        assert(ag_native_emit_scalar_record_alloc(code));
+        assert(ag_native_emit_guarded_record_access(code, false));
+        assert(code.len() == 498);
+        assert(code[137] == 232 && code[138] == 178);
+        assert(ag_native_emit_guarded_record_access(code, true));
+        assert(code.len() == 873);
+        assert(code[498] == 232 && code[499] == 192);
+        string data = "";
+        for (int i = 0; i < code.len(); i += 1) { data = data + char_str(code[i]); }
+        assert(data.len() == 873);
+        assert((dir_write(cwd, "build/ccam-aggregate-native-record-boundary.bin", data) == 0));
+    } else {
+        assert(false);
+    }
 }
