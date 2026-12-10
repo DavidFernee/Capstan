@@ -113,6 +113,11 @@ export const int N_IMPL = 65;       // impl I<A> for X { ... }: s = I, ty = X, N
 export const int EXPORTED = -1;
 export const int N_TRY = 66;        // e? on a Result (V0.5 §5); rewritten into a match before checking
 export const int N_CLOSURE = 67;    // |T a, ...| -> R { ... }: N_PARAM kids (n of them), then the body block (V0.5 §7)
+// A termination measure (docs/proposals/TERMINATION-V0.1.md): `decreases M` or `decreases (M1, M2, ...)`
+// after a loop's `)` or a function's parameter list. Its kids are the components, compared
+// lexicographically; it hangs from the loop's or function's `dec`, never from `kids`, so passes that
+// walk the tree do not see it as code. Measures produce no code.
+export const int N_DECREASES = 68;
 
 export struct Node {
     int k;
@@ -126,6 +131,7 @@ export struct Node {
     int file;
     List<Node> kids;
     Type? ty;           // declared type (declarations) or computed type (expressions)
+    Node? dec;          // N_WHILE, N_FOR, N_FN: the written termination measure (N_DECREASES), if any
 }
 
 // Count a parsed tree iteratively so malformed or adversarial trees cannot make
@@ -299,7 +305,7 @@ export Type mk_wrap(int k, Type inner) {
 }
 
 export Node mk_node(int k, int file, int line) {
-    return new Node{k: k, s: "", s2: "", s3: "", n: 0, binding_id: 0, line: line, col: 0, file: file, kids: new List<Node>(), ty: none};
+    return new Node{k: k, s: "", s2: "", s3: "", n: 0, binding_id: 0, line: line, col: 0, file: file, kids: new List<Node>(), ty: none, dec: none};
 }
 
 // Edit distance, for "did you mean" suggestions.

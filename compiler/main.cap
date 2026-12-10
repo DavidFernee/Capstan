@@ -1,6 +1,8 @@
 // Capstan compiler: command-line driver.
 //
-//   capstanc check  [--strict] [--release] file.cap...
+//   capstanc check  [--strict] [--release] [--termination] file.cap...
+//                   (--termination also prints every loop and recursive call cycle with the
+//                   measure that proves it terminates, or "unproved": compiler/termination.cap)
 //   capstanc build  -o out.c [--strict] [--release] file.cap...
 //   capstanc test   -o out.c [--strict] file.cap...
 //   capstanc native -o program --rt lib/native/rt.cap [--map symbols.txt] [--path-prefix-map OLD=NEW]...
@@ -128,6 +130,7 @@ string dir_of(string path) {
 export void usage() {
     println("Capstan " + VERSION);
     println("usage: capstanc (check|build|test) [-o out.c] [--strict] [--release] [--keep-checks] [--stdlib DIR] [--net-ipv4] file.cap...");
+    println("       capstanc check --termination [--strict] [--release] [--stdlib DIR] file.cap...");
     println("       capstanc native -o program --rt lib/native/rt.cap [--map symbols.txt] [--path-prefix-map OLD=NEW]... [--kernel] [--strict] [--release] [--net-ipv4] file.cap...");
 }
 
@@ -153,6 +156,7 @@ int main() {
     string map_path = "";
     bool kernel = false;
     bool net_ipv4 = false;
+    bool termination = false;
     List<string> prefix_old = new List<string>();
     List<string> prefix_new = new List<string>();
     List<string> paths = new List<string>();
@@ -174,6 +178,8 @@ int main() {
             net_ipv4 = true;
         } else if (arg == "--kernel") {
             kernel = true;
+        } else if (arg == "--termination") {
+            termination = true;
         } else if (arg == "--keep-checks") {
             ctx.keep_checks = true;
         } else if (arg == "--map") {
@@ -229,6 +235,10 @@ int main() {
         usage();
         return 2;
     }
+    if (termination && cmd != "check") {
+        println("capstanc: --termination applies to check only");
+        return 2;
+    }
     if (cmd != "native" && kernel) {
         println("capstanc: --kernel applies to native only");
         return 2;
@@ -251,7 +261,9 @@ int main() {
     // compile returns before the output is joined and written, so its syntax tree and
     // checker are unreachable by then: the collector can reclaim them for the output.
     Emitted em = new Emitted{parts: new List<string>()};
-    int status = compile(ctx, cmd, paths, rt_path, map_path, prefix_old, prefix_new, kernel, stdlib, net_ipv4, em);
+    string mode = cmd;
+    if (termination) { mode = "termination"; }
+    int status = compile(ctx, mode, paths, rt_path, map_path, prefix_old, prefix_new, kernel, stdlib, net_ipv4, em);
     if (status != 0 || cmd == "check") { return status; }
     string data = "";
     if (em.parts.len() == 1) { data = em.parts[0]; } else { data = join(em.parts, ""); }
@@ -423,6 +435,10 @@ export int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, stri
     if (errors > 0) {
         println(int_to_str(errors) + " error(s); no code generated");
         return 1;
+    }
+    if (cmd == "termination") {
+        termination_report(c, decls);
+        return 0;
     }
     if (cmd == "check") { return 0; }
 

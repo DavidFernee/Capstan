@@ -1,0 +1,162 @@
+// spec: stmt.termination
+// The termination report (`capstanc check --termination`): every loop and recursive call cycle,
+// with the measure that proves it terminates, or "unproved" and why. report.out is the expected
+// report. Each "unproved" case below is unproved for a reason: most of them do not terminate, or
+// terminate only for some inputs, and the rest need reasoning the analysis does not do yet.
+const int MAX_DEPTH = 64;
+
+struct Box { int n; }
+
+int helper(List<int> xs) { return xs.len(); }
+
+// proved: a written measure, and one inferred from the condition
+int sum_to(int n) {
+    int total = 0;
+    int i = 0;
+    while (i < n) decreases n - i {
+        total += i;
+        i += 1;
+    }
+    int k = n;
+    while (k > 0) { k -= 1; }
+    return total + k;
+}
+
+// proved: lengths, a fresh list that nothing else can reach, and immutable strings
+int lengths(string s) {
+    List<int> stack = new List<int>();
+    for (int i = 0; i < s.len(); i += 1) { stack.push(helper(stack)); }
+    while (stack.len() > 0) { stack.pop(); }
+    int t = 0;
+    for (int j = 0; j < s.len(); j += 1) { t += helper(stack); }
+    return t;
+}
+
+// proved: no path returns to the head of the loop
+int first(List<int> xs) {
+    while (true) {
+        if (xs.len() > 0) { return xs[0]; }
+        break;
+    }
+    return 0;
+}
+
+// unproved: the loop never ends (y moves away from 0)
+int spin(int x) {
+    int y = x;
+    while (y != 0) { y += 1; }
+    return y;
+}
+
+// unproved: another name for the list grows it
+void alias_list(List<int> xs) {
+    List<int> ys = xs;
+    while (xs.len() > 0) {
+        xs.pop();
+        ys.push(1);
+        ys.push(2);
+    }
+}
+
+// unproved: another name for the struct raises the field
+void alias_field(Box b) {
+    Box b2 = b;
+    while (b.n > 0) {
+        b.n -= 1;
+        b2.n += 5;
+    }
+}
+
+// unproved: the path through `continue` makes no progress
+int skip(int n) {
+    int i = 0;
+    while (i < n) {
+        if (i == 3) { continue; }
+        i += 1;
+    }
+    return i;
+}
+
+// unproved: x += 2 can overflow when n is near the largest int (O3)
+int twice(int n) {
+    int x = 0;
+    while (x < n) { x += 2; }
+    return x;
+}
+
+// unproved: helper could grow xs through another name (a range for would be proved)
+int calls(List<int> xs) {
+    int t = 0;
+    for (int i = 0; i < xs.len(); i += 1) { t += helper(xs); }
+    for (int j in 0..xs.len()) { t += helper(xs); }
+    return t;
+}
+
+// unproved: the written measure is not lowered on every path (O2)
+int wrong(int n) {
+    int i = 0;
+    while (i < n) decreases n - i {
+        if (i % 2 == 0) { i += 1; }
+    }
+    return i;
+}
+
+// proved: inferred from a guard, a written lexicographic measure, a depth bound
+int fact(int n) {
+    if (n <= 1) { return 1; }
+    return n * fact(n - 1);
+}
+
+int ackermann(int m, int n) decreases (m, n) {
+    if (m <= 0) { return n + 1; }
+    if (n <= 0) { return ackermann(m - 1, 1); }
+    return ackermann(m - 1, ackermann(m, n - 1));
+}
+
+int walk(int depth) {
+    if (depth >= MAX_DEPTH) { return depth; }
+    return walk(depth + 1);
+}
+
+bool even2(int n) decreases n {
+    if (n <= 0) { return true; }
+    return odd2(n - 1);
+}
+
+bool odd2(int n) decreases n {
+    if (n <= 0) { return false; }
+    return even2(n - 1);
+}
+
+// unproved: mutual recursion with no measures; a measure that is not bounded below (R1);
+// a parameter the body assigns
+bool is_even(int n) {
+    if (n == 0) { return true; }
+    return is_odd(n - 1);
+}
+
+bool is_odd(int n) {
+    if (n == 0) { return false; }
+    return is_even(n - 1);
+}
+
+int up(int n) decreases n {
+    return up(n + 1);
+}
+
+int reset(int n) decreases n {
+    if (n <= 0) { return 0; }
+    n = n + 1;
+    return reset(n - 1);
+}
+
+int main() {
+    List<int> xs = new List<int>();
+    xs.push(1);
+    alias_list(new List<int>());
+    alias_field(new Box{n: 0});
+    int r = sum_to(3) + lengths("ab") + first(xs) + spin(0) + skip(0) + twice(1) + calls(xs) + wrong(0);
+    if (is_even(4) && even2(2)) { r += fact(3) + ackermann(1, 1) + walk(60) + up(0) + reset(0); }
+    println(int_to_str(r));
+    return 0;
+}

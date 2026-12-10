@@ -14,7 +14,7 @@ The stable core of the language (the part that will not change before 1.0) is sp
   Java (`0xFFFFFFFFFFFFFFFF` is `-1`, `0x8000000000000000` is the smallest int).
 - Character literals: `'a'`, `'\n'`, `'\''`; they are `int` values 0–255.
 - String literals: `"..."` with escapes `\n \t \r \0 \\ \" \'`. Strings are byte sequences.
-- Keywords: `struct const if else while for return break continue true false none new let protected policy public private opaque linear lockable locking lock_order route test authorize assert_denied assert_granted`.
+- Keywords: `struct const if else while for return break continue true false none new let protected policy public private opaque linear lockable locking lock_order route test authorize assert_denied assert_granted decreases`.
 
 ## Types
 
@@ -396,6 +396,38 @@ These are language-level semantics. They do not prescribe a particular collector
 `return expr;`, `break;`, `continue;`, and expression statements (calls only).
 Braces are required around every body.
 
+### Termination (not yet stable)
+
+Every loop and every recursion is to carry a termination argument that the compiler checks
+(D16; design and decisions T1 to T10 in
+[TERMINATION-V0.1.md](proposals/TERMINATION-V0.1.md)). The rule is being introduced in stages
+(T8). Today the syntax exists and the compiler reports, without refusing anything:
+
+- **`decreases M`** after a loop's `)` or a function's (or method's) parameter list, before the
+  block: `while (i < n) decreases n - i { ... }`, `int ackermann(int m, int n) decreases (m, n)
+  { ... }`. `M` is an `int`, or a parenthesised tuple of two or more ints compared
+  lexicographically. It may use integer literals, locals and parameters in scope (only
+  parameters and constants, for a function), constants, fields, `len()`, `at()` and
+  `+ - * / %`, and calls nothing (O4): the compiler reads it and never runs it, so it produces
+  no code. A measure that is not an int, or that calls a function, is an error (CWE-835 on a
+  loop, CWE-674 on a function). Interface signatures and closures take no measure.
+- **The range `for`:** `for (int i in a..b) { ... }` runs `i` from `a` up to `b - 1`. `a` and
+  then `b` are evaluated once, before the first iteration, so the body cannot move the bound;
+  an empty range (`a >= b`) runs no iteration. `i` cannot be assigned in the body (CWE-835), so
+  the loop needs no measure. `continue` and `break` work as in any `for`. `..` and the word
+  `in` appear only here.
+- **`capstanc check --termination`** (also `capstan check --termination`) prints, after a
+  successful check, one line for each loop and each recursive call cycle of the program,
+  `file:line:col: termination: KIND: proved|unproved: DETAIL`, then a summary. A measure is
+  inferred where the condition gives one (`x < E` gives `E - x`; `xs.len() > 0` gives
+  `xs.len()`) or, for a function on its own, from a guard at its recursive calls (`if (n <= 1)
+  return ...;` before `f(n - 1)`); a written measure is checked. "unproved" says which
+  obligation failed (O1 bounded below, O2 lowered on every path back to the head, O3 no
+  overflow in the steps; R1 and R2 for recursion). The report never fails the build.
+- **Ratchet:** `tools/termination/ratchet.py` runs the report over the repository's programs;
+  the test suite fails if more loops or cycles are unproved than
+  `tools/termination/baseline.txt` allows.
+
 ## Expressions
 
 Precedence from low to high: `||`, `&&`, `== !=`, `< <= > >=`, `+ -`, `* / %`, unary `! - ~`,
@@ -722,7 +754,7 @@ Warnings are errors under `--strict`. Names starting with `_` are exempt from th
 ## Compiler modes
 
 ```
-capstanc check [--strict] [--release] files...
+capstanc check [--strict] [--release] [--termination] files...
 capstanc build -o out.c [--strict] [--release] files...
 capstanc test  -o out.c [--strict] files...
 ```
@@ -826,6 +858,7 @@ When the language gains a feature, add its area here and its tests together.
 | `stmt.control` | `if`, `while`, `for`, `break`, `continue` |
 | `stmt.assign` | assignment and compound assignment, `++`, `--` |
 | `stmt.match` | `match`, exhaustiveness, bindings |
+| `stmt.termination` | `decreases` measures, the range `for`, the termination report (not yet stable) |
 | `expr.operators` | operators and precedence |
 | `expr.order` | strict left-to-right evaluation |
 | `expr.short_circuit` | `&&`/`||` suppress a trapping RHS when the result is already determined |

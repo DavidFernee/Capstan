@@ -17,6 +17,7 @@ version 1.0. Where their syntax appears in the grammar (§A.7) it is marked. The
 | Modules | `import`, how names are resolved between source files, `export` beyond the fact stated in §7.1, private fields and `opaque` structs |
 | Authorisation | `policy`, `protected`, `authorize`, `Grant`, `access`, `route`, `sensitive` and `public` declarations, and the tests `test`, `assert_denied` and `assert_granted` |
 | Linear and lockable structs | `linear`, `lockable`, `locking`, `lock_order`, `destroy` and `take` |
+| Termination | `decreases` measures on loops and functions, the range `for (int i in a..b)`, and the termination report (`capstanc check --termination`); the rule that every loop and recursion terminates is being introduced in stages |
 | Hashing, passwords and cryptography | `hash`, `hash_password`, their verifiers and the cryptographic module |
 | Other built-in functions | `exit`, `assert`, `join`, `to_text` called by name, and every built-in function not listed in §14 |
 | Interpolation of other types | holes of an interpolated string whose type is not `int`, `bool` or `string` |

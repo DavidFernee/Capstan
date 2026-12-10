@@ -30,7 +30,7 @@ FLAGS = ["-O0", "--coverage", "-std=gnu11", "-w", "-I" + RT]
 # tools/assurance/test_mutation_campaign.py fails if this list and the Makefile's differ.
 SOURCES = ("compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap", "compiler/ranges.cap",
            "compiler/codegen.cap", "compiler/native.cap", "compiler/seachest_embed.cap", "lib/seachest/sha256.cap",
-           "compiler/seachest_pin.cap", "compiler/main.cap")
+           "compiler/seachest_pin.cap", "compiler/termination.cap", "compiler/main.cap")
 SRC = [os.path.join(ROOT, f) for f in SOURCES]
 SELF = ["--seachest-tests"]
 # The front end alone (everything before the native backend), as the language server is built.

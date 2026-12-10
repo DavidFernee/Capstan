@@ -92,8 +92,9 @@ grammar and can be used as a name elsewhere, subject to the constraints on decla
 
 NOTE The keywords `protected`, `policy`, `public`, `opaque`, `test`, `authorize`,
 `assert_denied`, `assert_granted`, `sensitive`, `route`, `linear`, `lockable`, `locking`,
-`lock_order` and `import` belong to features that are not yet stable. They are reserved: a
-conforming program cannot use them as names.
+`lock_order`, `import` and `decreases` belong to features that are not yet stable. They are
+reserved: a conforming program cannot use them as names. So does the punctuator `..` and the
+contextual word `in`, which appear only in a range `for`.
 
 ## 5.5 Literals
 

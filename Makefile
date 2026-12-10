@@ -5,7 +5,7 @@ HARDEN_FLAGS = -fstack-protector-strong -fPIE -fno-optimize-sibling-calls
 ifeq ($(shell uname -s),Linux)
 HARDEN_FLAGS += -pie -D_FORTIFY_SOURCE=2
 endif
-SRC      = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/native.cap compiler/seachest_embed.cap lib/seachest/sha256.cap compiler/seachest_pin.cap compiler/main.cap
+SRC      = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/native.cap compiler/seachest_embed.cap lib/seachest/sha256.cap compiler/seachest_pin.cap compiler/termination.cap compiler/main.cap
 RT       = runtime/capstan_rt.h runtime/capstan_gc.h
 
 .PHONY: all bootstrap native fmt lsp test clean

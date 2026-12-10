@@ -37,12 +37,12 @@ keyword         = 'struct' | 'const' | 'if' | 'else' | 'while' | 'for' | 'return
                 | 'case' | 'import' | 'private'
                 | 'protected' | 'policy' | 'public' | 'opaque' | 'test' | 'authorize'
                 | 'assert_denied' | 'assert_granted' | 'sensitive' | 'route' | 'linear'
-                | 'lockable' | 'locking' | 'lock_order' ;
+                | 'lockable' | 'locking' | 'lock_order' | 'decreases' ;
 identifier      = ? a word of at most 255 bytes that is not a keyword ? ;
 
 (* Words with a meaning in one position of the syntactic grammar. They are identifiers. *)
 contextual-word = 'export' | 'interface' | 'impl' | 'fn' | 'int' | 'bool' | 'string' | 'void'
-                | 'List' | 'Map' | 'std' | 'take' | 'access' | 'load' | 'handle' ;
+                | 'List' | 'Map' | 'std' | 'take' | 'access' | 'load' | 'handle' | 'in' ;
 
 decimal-literal = digit { digit } ;
 hex-literal     = '0' ( 'x' | 'X' ) hex-digit { hex-digit } ;
@@ -60,7 +60,7 @@ hole-open       = '{' ;
 hole-close      = '}' ;
 interp-close    = '"' ;
 
-punctuator      = '&&' | '||' | '==' | '!=' | '<=' | '>=' | '+=' | '-=' | '++' | '--' | '<<'
+punctuator      = '&&' | '||' | '==' | '!=' | '<=' | '>=' | '+=' | '-=' | '++' | '--' | '<<' | '..'
                 | '{' | '}' | '(' | ')' | '[' | ']' | ';' | ',' | '.' | ':' | '?' | '<' | '>'
                 | '=' | '+' | '-' | '*' | '/' | '%' | '!' | '&' | '|' | '^' | '~' ;
 
@@ -91,7 +91,7 @@ declaration     = [ 'export' ] struct-declaration
 struct-declaration    = [ struct-modifiers ] 'struct' identifier [ type-parameters ]
                         '{' { field-declaration | method-declaration } '}' ;
 field-declaration     = [ field-modifier ] type identifier ';' ;
-method-declaration    = type identifier parameters block ;
+method-declaration    = type identifier parameters [ decreases-clause ] block ;
 
 enum-declaration      = [ enum-modifier ] 'enum' identifier [ type-parameters ]
                         '{' variant { ',' variant } '}' ;
@@ -100,7 +100,8 @@ payload-field         = type identifier ;
 
 constant-declaration  = 'const' type identifier '=' expression ';' ;
 
-function-declaration  = [ protected-clause ] type identifier [ type-parameters ] parameters block ;
+function-declaration  = [ protected-clause ] type identifier [ type-parameters ] parameters
+                        [ decreases-clause ] block ;
 parameters            = '(' [ parameter { ',' parameter } ] ')' ;
 parameter             = [ parameter-modifier ] type identifier ;
 
@@ -113,7 +114,7 @@ type-arguments        = '<' type { ',' type } '>' ;
 interface-declaration = 'interface' identifier [ type-parameters ] '{' { method-signature } '}' ;
 method-signature      = type identifier method-parameters ';' ;
 impl-declaration      = 'impl' identifier [ type-arguments ] 'for' type '{' { impl-method } '}' ;
-impl-method           = type identifier method-parameters block ;
+impl-method           = type identifier method-parameters [ decreases-clause ] block ;
 method-parameters     = '(' [ [ receiver-modifier ] parameter { ',' parameter } ] ')' ;
 
 (* ---- A.4 Types (clause 6) ---- *)
@@ -147,8 +148,9 @@ increment             = expression ( '++' | '--' ) ;
 
 if-statement    = 'if' '(' [ 'let' identifier '=' ] expression ')' block
                   [ 'else' ( if-statement | block ) ] ;
-while-statement = 'while' '(' expression ')' block ;
-for-statement   = 'for' '(' simple-statement ';' expression ';' simple-statement ')' block ;
+while-statement = 'while' '(' expression ')' [ decreases-clause ] block ;
+for-statement   = 'for' '(' simple-statement ';' expression ';' simple-statement ')'
+                  [ decreases-clause ] block ;
 match-statement = 'match' '(' expression ')' '{' { case-clause } [ else-clause ] '}' ;
 case-clause     = 'case' identifier [ '(' identifier { ',' identifier } ')' ] block ;
 else-clause     = 'else' block ;
@@ -224,7 +226,12 @@ route-declaration     = 'route' identifier string-literal [ 'public' ] 'policy' 
                         'load' identifier 'handle' identifier ';' ;
 lock-order-declaration = 'lock_order' identifier { '<' identifier } ';' ;
 unstable-statement    = 'locking' '(' expression ')' block
-                      | ( 'assert_denied' | 'assert_granted' ) identifier arguments ';' ;
+                      | ( 'assert_denied' | 'assert_granted' ) identifier arguments ';'
+                      | range-for-statement ;
+(* Termination (docs/proposals/TERMINATION-V0.1.md): a measure on a loop or a function, and the
+   range for, whose bounds are evaluated once. *)
+decreases-clause      = 'decreases' ( expression | '(' expression ',' expression { ',' expression } ')' ) ;
+range-for-statement   = 'for' '(' 'int' identifier 'in' expression '..' expression ')' block ;
 unstable-expression   = 'authorize' identifier arguments
                       | html-literal ;
 html-literal          = html-open { html-text | hole-open expression { ',' expression } hole-close } html-close ;

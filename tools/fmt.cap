@@ -77,6 +77,7 @@ export bool is_keyword(string w) {
     kws.push("assert_denied"); kws.push("assert_granted");
     kws.push("enum"); kws.push("match"); kws.push("case"); kws.push("import"); kws.push("sensitive"); kws.push("route");
     kws.push("linear"); kws.push("lockable"); kws.push("locking"); kws.push("lock_order");
+    kws.push("decreases");
     for (int i = 0; i < kws.len(); i += 1) {
         if (kws[i] == w) { return true; }
     }
@@ -173,6 +174,7 @@ bool scan_op(Scan s) {
     two.push("<="); two.push(">="); two.push("+="); two.push("-=");
     two.push("++"); two.push("--"); two.push("<<");
     two.push("->");   // a function type's or closure's result (`fn(int) -> int`, `|int x| -> int`)
+    two.push("..");   // a range: `for (int i in 0..n)`
     for (int i = 0; i < two.len(); i += 1) {
         string op = two[i];
         if (c == op.at(0) && d == op.at(1)) {
@@ -391,6 +393,13 @@ bool value_end(Layout f, int j) {
     if (j < 0) { return false; }
     Tok t = f.toks[j];
     if (t.k == K_NUM || t.k == K_STR) { return true; }
+    if (t.k == K_WORD && t.op == "in") {
+        // `for (int i in -3..n)`: here `in` introduces the range, so a '-' after it is unary
+        int a = code_before(f, j);
+        int b = code_before(f, a);
+        int c = code_before(f, b);
+        if (c >= 0 && f.toks[a].k == K_WORD && f.toks[b].op == "int" && f.toks[c].op == "(") { return false; }
+    }
     if (t.k == K_WORD) { return !is_keyword(t.op) || t.op == "true" || t.op == "false" || t.op == "none"; }
     if (t.k == K_OP) { return t.op == ")" || t.op == "]" || f.roles[j] == R_POSTFIX || f.roles[j] == R_STRUCT_CLOSE; }
     return false;
@@ -488,7 +497,7 @@ int indent_for(Layout f, int i) {
 
 bool glues(int a, int b) {
     if ((is_alpha(a) || is_digit(a)) && (is_alpha(b) || is_digit(b))) { return true; }
-    string pairs = "&&||==!=<=>=+=-=++--//*/->";
+    string pairs = "&&||==!=<=>=+=-=++--//*/->..";
     for (int i = 0; i + 1 < pairs.len(); i += 2) {
         if (a == pairs.at(i) && b == pairs.at(i + 1)) { return true; }
     }
@@ -513,13 +522,13 @@ export int spacing(Layout f, int ai, int bi) {
     string x = a.op;
     string y = b.op;
     int n = 1;
-    if (b.k == K_OP && (y == "," || y == ";" || y == ")" || y == "]" || y == "." || y == "?" || y == ":")) {
+    if (b.k == K_OP && (y == "," || y == ";" || y == ")" || y == "]" || y == "." || y == "?" || y == ":" || y == "..")) {
         n = 0;
     } else if (rb == R_POSTFIX || rb == R_GEN_OPEN || rb == R_GEN_CLOSE || rb == R_STRUCT_OPEN || rb == R_STRUCT_CLOSE || rb == R_SHIFT_TAIL || rb == R_CLO_CLOSE) {
         n = 0;
     } else if (ra == R_GEN_OPEN || ra == R_UNARY || ra == R_STRUCT_OPEN || ra == R_CLO_OPEN) {
         n = 0;
-    } else if (a.k == K_OP && (x == "." || x == "(" || x == "[" || x == "!" || x == "~")) {
+    } else if (a.k == K_OP && (x == "." || x == ".." || x == "(" || x == "[" || x == "!" || x == "~")) {
         n = 0;
     } else if (b.k == K_OP && y == "}" && x == "{") {
         n = 0;

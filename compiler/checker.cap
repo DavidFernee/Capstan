@@ -29,6 +29,7 @@ export struct Checker {
     int next_binding_id;        // unique within this checked compilation
     string fn_name;             // the function being checked; "" in tests and policies
     List<Node> held;            // K1.2: paths whose lock is held (enclosing locking blocks)
+    List<string> range_vars;    // the variables of the enclosing range for loops, which cannot be assigned
 }
 
 export Type ty_of(Node n) {
@@ -3199,7 +3200,9 @@ void check_stmt(Checker c, Node s) {
         Type dt = ty_of(s);
         check_type(c, s, dt, false);
         Type vt = check_expr(c, s.kids[0]);
-        expect_type(c, text_value(s, 0, dt), vt, dt, "initialiser of '" + s.s + "'");
+        string what = "initialiser of '" + s.s + "'";
+        if (s.s.len() > 6 && s.s.slice(0, 6) == "$range") { what = "bound of a range for"; }
+        expect_type(c, text_value(s, 0, dt), vt, dt, what);
         check_hardcoded(c, s, s.s, s.kids[0]);
         declare(c, s, s.s, dt);
         return;
@@ -3210,6 +3213,10 @@ void check_stmt(Checker c, Node s) {
         Type rv = check_expr(c, s.kids[1]);
         if (!lvalue_ok(target)) {
             error_at(c.ctx, s, "", "cannot assign to this expression");
+            return;
+        }
+        if (target.k == N_VAR && is_range_var(c, target.s)) {
+            error_at(c.ctx, s, "CWE-835", "'" + target.s + "' is the variable of a range for and cannot be assigned: the loop's bound depends on it moving by one each time; use a while loop with a decreases measure");
             return;
         }
         if (target.k == N_VAR && is_const_param(c, target.s)) {
@@ -3316,6 +3323,7 @@ void check_stmt(Checker c, Node s) {
     }
     if (k == N_WHILE) {
         expect_type(c, s, check_expr(c, s.kids[0]), mk_type(TY_BOOL), "while condition");
+        if (let wd = s.dec) { check_measure(c, wd, "CWE-835"); }
         c.loops += 1;
         check_block(c, s.kids[1]);
         c.loops -= 1;
@@ -3326,9 +3334,12 @@ void check_stmt(Checker c, Node s) {
         check_stmt(c, s.kids[0]);
         expect_type(c, s, check_expr(c, s.kids[1]), mk_type(TY_BOOL), "for condition");
         check_stmt(c, s.kids[2]);
+        if (let fd = s.dec) { check_measure(c, fd, "CWE-835"); }
+        if (s.n == 1) { c.range_vars.push(s.kids[0].s); }
         c.loops += 1;
         check_block(c, s.kids[3]);
         c.loops -= 1;
+        if (s.n == 1) { c.range_vars.pop(); }
         pop_scope(c);
         return;
     }
@@ -3435,6 +3446,46 @@ void check_match(Checker c, Node s) {
             s.n = 1;
         }
     }
+}
+
+// ---- termination measures (docs/proposals/TERMINATION-V0.1.md, O4) ---------------------------
+// Each component of a `decreases` measure is an int expression that the compiler reads and never
+// runs: it may use integer literals, locals and parameters in scope (only parameters and constants,
+// for a function's), constants, fields, len(), at() and + - * / %, and calls nothing.
+void check_measure(Checker c, Node d, string cwe) {
+    for (int i = 0; i < d.kids.len(); i += 1) {
+        Node m = d.kids[i];
+        Type t = check_expr(c, m);
+        if (t.k != TY_ERR && t.k != TY_INT) {
+            error_at(c.ctx, m, cwe, "a termination measure is an int, or a tuple of ints compared lexicographically; this is " + type_str(t));
+        } else if (!measure_pure(m, 0)) {
+            error_at(c.ctx, m, cwe, "a termination measure may use only integers, locals, parameters, constants, fields, len(), at() and + - * / %: the compiler reads it and never runs it, so it calls nothing");
+        }
+    }
+}
+
+bool measure_pure(Node e, int depth) {
+    if (depth > 64) { return false; }
+    if (e.k == N_INT || e.k == N_VAR) { return true; }
+    if (e.k == N_BIN) {
+        if (e.s != "+" && e.s != "-" && e.s != "*" && e.s != "/" && e.s != "%") { return false; }
+        return measure_pure(e.kids[0], depth + 1) && measure_pure(e.kids[1], depth + 1);
+    }
+    if (e.k == N_NEG || e.k == N_GETF) { return e.kids.len() == 1 && measure_pure(e.kids[0], depth + 1); }
+    if (e.k == N_METHOD && (e.s == "len" || e.s == "at")) {
+        for (int i = 0; i < e.kids.len(); i += 1) {
+            if (!measure_pure(e.kids[i], depth + 1)) { return false; }
+        }
+        return true;
+    }
+    return false;
+}
+
+bool is_range_var(Checker c, string name) {
+    for (int i = 0; i < c.range_vars.len(); i += 1) {
+        if (c.range_vars[i] == name) { return true; }
+    }
+    return false;
 }
 
 // Does this statement always end in a return?
@@ -3547,7 +3598,7 @@ export Checker new_checker(Ctx ctx) {
         scopes: new List<Map<Type>>(), depth: 0, ret: mk_type(TY_VOID), loops: 0,
         in_test: false, in_policy: false, denials: new Map<int>(), asserts: 0,
         used: new List<Map<int>>(), decl_at: new List<Map<Node>>(), enums: new Map<Node>(), privileged: false, next_binding_id: 1, fn_name: "",
-        held: new List<Node>()
+        held: new List<Node>(), range_vars: new List<string>()
     };
 }
 
@@ -3683,6 +3734,7 @@ void check_fn(Checker c, Node f) {
     c.fn_name = f.s;
     push_scope(c);
     bind_params(c, f);
+    if (let fdec = f.dec) { check_measure(c, fdec, "CWE-674"); }
     Node body = f.kids[f.n];
     check_block(c, body);
     pop_scope(c);
@@ -3858,11 +3910,13 @@ void vis_node(Ctx ctx, Map<Node> named, VisScope sc, Node n, int depth) {
             if (n.kids[p].k == N_PARAM) { n.kids[p].s = vis_declare_typed(ctx, named, sc, n.kids[p]); }
         }
         vis_kids(ctx, named, sc, n, 0, depth);
+        if (let fd = n.dec) { vis_node(ctx, named, sc, fd, depth + 1); }
         vis_leave(sc, mark);
         return;
     }
     if (n.k == N_BLOCK || n.k == N_FOR || n.k == N_TEST) {
         vis_kids(ctx, named, sc, n, 0, depth);
+        if (let ld = n.dec) { vis_node(ctx, named, sc, ld, depth + 1); }
         vis_leave(sc, mark);
         return;
     }
@@ -3912,6 +3966,7 @@ void vis_node(Ctx ctx, Map<Node> named, VisScope sc, Node n, int depth) {
         return;
     }
     vis_kids(ctx, named, sc, n, 0, depth);
+    if (let wd = n.dec) { vis_node(ctx, named, sc, wd, depth + 1); }
 }
 
 // ---- an exported declaration exposes no private type ---------------------------------
@@ -4281,6 +4336,7 @@ Node subst_node(Mono m, Node n, List<string> names, List<Type> args) {
         if (kid.k == N_TYPEARG && kid.s != "") { continue; }
         out.kids.push(subst_node(m, kid, names, args));
     }
+    if (let d = n.dec) { out.dec = subst_node(m, d, names, args); }
     return out;
 }
 

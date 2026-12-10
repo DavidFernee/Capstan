@@ -23,9 +23,9 @@ KEYWORDS = {
     "struct", "const", "if", "else", "while", "for", "return", "break", "continue",
     "true", "false", "none", "new", "let", "protected", "policy", "public", "test",
     "authorize", "assert_denied", "assert_granted", "enum", "match", "case", "import", "sensitive", "route",
-    "linear", "lockable", "locking", "lock_order", "opaque",
+    "linear", "lockable", "locking", "lock_order", "opaque", "decreases",
 }
-PUNCT = ["&&", "||", "==", "!=", "<=", ">=", "+=", "-=", "++", "--", "<<",
+PUNCT = ["&&", "||", "==", "!=", "<=", ">=", "+=", "-=", "++", "--", "<<", "..",
          "{", "}", "(", ")", "[", "]", ";", ",", ".", ":", "?", "<", ">", "=",
          "+", "-", "*", "/", "%", "!", "&", "|", "^", "~"]
 TYPE_WORDS = {"int", "bool", "string", "void", "Tainted", "Secret", "Url"}
@@ -454,6 +454,7 @@ class Parser:
                 self.parse_type()
                 mname = self.ident()
                 ps = self.params()
+                self.measure()
                 self.pending.append(("fn", f"{target}__{mname}", ps, self.block()))
             self.eat("}")
             return ("skip",)
@@ -494,6 +495,7 @@ class Parser:
                 fname = self.ident()
                 if self.at("("):
                     ps = ["self"] + self.params()
+                    self.measure()
                     self.pending.append(("fn", f"{name}__{fname}", ps, self.block()))
                     continue
                 fields.append(fname)
@@ -530,7 +532,24 @@ class Parser:
             LOG_FNS.add(name)
             self.next_ret_log = True
         ps = self.params()
+        self.measure()
         return ("fn", name, ps, self.block())
+
+    def measure(self):
+        """A termination measure (`decreases M` or `decreases (M1, M2)`) is for the compiler's
+        termination report and produces no code: stage 0 skips it, up to the block's '{'."""
+        if not self.at("decreases"):
+            return
+        self.p += 1
+        depth = 0
+        while not (depth == 0 and self.at("{")):
+            if self.peek().kind == "eof":
+                self.eat("{")
+            if self.at("(") or self.at("["):
+                depth += 1
+            elif self.at(")") or self.at("]"):
+                depth -= 1
+            self.p += 1
 
     # -- statements --
     def block(self):
@@ -600,14 +619,26 @@ class Parser:
             self.eat("(")
             c = self.expr()
             self.eat(")")
+            self.measure()
             return ("while", c, self.block())
         if self.at("for"):
             self.p += 1
             self.eat("(")
+            if self.peek().kind == "id" and self.peek(1).kind == "id" and self.peek(2).kind == "id" and self.peek(2).text == "in":
+                # for (int i in a..b): a, then b, evaluated once
+                self.p += 1
+                var = self.ident()
+                self.p += 1
+                lo = self.expr()
+                self.eat("..")
+                hi = self.expr()
+                self.eat(")")
+                return ("rangefor", var, lo, hi, self.block())
             init = self.simple_stmt()
             c = self.expr()
             self.eat(";")
             step = self.simple_stmt(end=")")
+            self.measure()
             return ("for", init, c, step, self.block())
         if self.at("return"):
             self.p += 1
@@ -1746,6 +1777,19 @@ class Gen:
             self.loops.append(None)
             self.scoped(ind + 1, s[2])
             self.loops.pop()
+        elif k == "rangefor":
+            lo, hi = self.fresh(), self.fresh()
+            self.emit(ind, f"{lo} = {self.e(s[2])}")
+            self.emit(ind, f"{hi} = {self.e(s[3])}")
+            self.scopes.append({s[1]})
+            self.emit(ind, f"u_{s[1]} = {lo}")
+            self.emit(ind, f"while u_{s[1]} < {hi}:")
+            step = ("assign", ("var", s[1]), "+=", ("int", 1))
+            self.loops.append(step)
+            self.scoped(ind + 1, s[4])
+            self.loops.pop()
+            self.stmt(ind + 1, step)
+            self.scopes.pop()
         elif k == "for":
             self.scopes.append(set())
             self.stmt(ind, s[1])

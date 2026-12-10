@@ -1,0 +1,1267 @@
+// Capstan compiler: the termination report (docs/proposals/TERMINATION-V0.1.md).
+//
+//   capstanc check --termination file.cap...
+//
+// Stage 2 of the rollout (T8): after checking, every loop and every recursive component of the
+// checked program (instances, impl methods and closures included, each as its own function) is
+// printed with the measure that proves it terminates, or "unproved" and why. Nothing is refused
+// yet: a later stage makes an unproved loop or cycle an error (CWE-835, CWE-674).
+//
+// Loops (O1 to O4 in the proposal):
+// - A range for (`for (int i in a..b)`) terminates by construction: its bound is evaluated once and
+//   the checker refuses any assignment to its variable, so `bound - i` falls by one each time.
+// - Any other loop needs a measure M: the written one (`decreases M`), or else the first candidate
+//   that the condition suggests (`x < E` gives `E - x`, `xs.len() > 0` gives `xs.len()`, ...).
+//   O1: wherever the condition holds, M >= 0 (shown from the condition's comparisons; a length is
+//   never negative). O2: every path from the head of the loop back to it (the end of the body or a
+//   `continue`, then the step) lowers M by at least 1. O3: the decrease does not rely on an
+//   operation that would stop the program by overflowing. O4 (M calls nothing) is the checker's.
+// - A loop none of whose paths leads back to its head runs at most once.
+//
+// The progress analysis behind O2 normalises M to a linear form over locals, fields reached from
+// locals, and lengths, and follows each path through the body, keeping for every term the interval
+// by which it can have changed. It is conservative everywhere it is not exact:
+// - ints are values, so only an assignment changes a local; a call to user code may change any
+//   field or any list's length (through an alias), and a builtin may change those it is passed;
+// - an inner loop that can move a term the wrong way makes it unbounded in that direction;
+// - a branch takes the union of its arms; `break` and `return` end a path that needs no decrease.
+//
+// Recursion (R1 to R3): the call graph of the checked program is split into strongly connected
+// components. A component with a cycle needs a measure on every function, all of one length; a
+// function on its own may instead have one inferred from a fact at its recursive calls
+// (`if (n <= 0) return ...;` before `f(n - 1)` gives `n`; `if (depth > MAX) ...` before
+// `f(depth + 1)` gives `MAX - depth`). R1: at every recursive call the caller's measure is >= 0,
+// shown from the conditions that hold there (enclosing ifs and loops, and earlier `if (c)` statements
+// that leave the block). R2: the callee's measure of the arguments is lexicographically below the
+// caller's, by a constant. A measure over a parameter that the body assigns is not used.
+//
+// The report never changes the program and never fails the build. Its own work is bounded: each
+// walk is limited in depth, and every sum it forms saturates at TM_INF.
+
+const int TM_INF = 4611686018427387904;     // 2^62: a change this large is taken as unbounded
+const int TM_SMALL = 4294967296;            // 2^32: steps and offsets at most this large are "small"
+const int TM_DEPTH = 2000;                  // deeper syntax than this is not analysed
+
+// sum coefs[i] * terms[i] + k. A term is "v:x" (a local or parameter), "f:x.a.b" (a field reached
+// from a local) or "len:x.a" (the length of a list or string reached from a local).
+struct TmLin {
+    List<string> terms;
+    List<int> coefs;
+    int k;
+    bool ok;
+}
+
+// A lower bound the condition gives: lin >= min.
+struct TmBound {
+    TmLin lin;
+    int min;
+}
+
+// The change of each tracked term along the paths reaching a point; live is false when none does.
+struct TmSt {
+    bool live;
+    List<int> lo;
+    List<int> hi;
+}
+
+// What the paths of one loop's body leave behind: those that `continue` and those that `break`.
+struct TmLoopAcc {
+    TmSt cont;
+    TmSt brk;
+}
+
+// A recursive call: caller and callee (indexes into fnodes), the arguments, and the conditions
+// known to hold at the call (cond[i] is true when truth[i]).
+struct TmSite {
+    int from;
+    int to;
+    Node call;
+    List<Node> cond;
+    List<bool> truth;
+}
+
+struct Tm {
+    Ctx ctx;
+    Map<int> constv;            // int constants with a known value
+    Map<int> fn_index;          // function or policy name -> index into fnodes
+    List<Node> fnodes;
+    Map<int> locals;            // names declared in the function being analysed
+    Map<int> assigned;          // locals of that function assigned after their declaration
+    Map<int> fresh;             // its local lists that nothing else can reach (see tm_find_fresh)
+    Map<string> list_keys;      // "len:" terms of lists -> the list's type
+    List<string> lines;         // the report, one entry per loop or component
+    Map<int> line_at;           // location key -> index into lines
+    List<bool> line_proved;
+    List<int> line_kind;        // 0 loop, 1 recursive component
+}
+
+// ---- linear forms ---------------------------------------------------------------------------
+
+TmLin tm_lin() {
+    return new TmLin{terms: new List<string>(), coefs: new List<int>(), k: 0, ok: true};
+}
+
+TmLin tm_bad() {
+    TmLin l = tm_lin();
+    l.ok = false;
+    return l;
+}
+
+int tm_add(int a, int b) {
+    if (a >= TM_INF || b >= TM_INF) { return TM_INF; }
+    if (a <= 0 - TM_INF || b <= 0 - TM_INF) { return 0 - TM_INF; }
+    int s = a + b;
+    if (s >= TM_INF) { return TM_INF; }
+    if (s <= 0 - TM_INF) { return 0 - TM_INF; }
+    return s;
+}
+
+int tm_mul(int a, int c) {
+    if (a == 0 || c == 0) { return 0; }
+    if (!mul_fits(a, c)) {
+        if ((a > 0) == (c > 0)) { return TM_INF; }
+        return 0 - TM_INF;
+    }
+    int p = a * c;
+    if (p >= TM_INF) { return TM_INF; }
+    if (p <= 0 - TM_INF) { return 0 - TM_INF; }
+    return p;
+}
+
+int tm_min(int a, int b) {
+    if (a < b) { return a; }
+    return b;
+}
+
+int tm_max(int a, int b) {
+    if (a > b) { return a; }
+    return b;
+}
+
+void tm_lin_term(TmLin l, string key, int c) {
+    for (int i = 0; i < l.terms.len(); i += 1) {
+        if (l.terms[i] == key) {
+            l.coefs[i] = tm_add(l.coefs[i], c);
+            if (l.coefs[i] >= TM_INF || l.coefs[i] <= 0 - TM_INF) { l.ok = false; }
+            return;
+        }
+    }
+    l.terms.push(key);
+    l.coefs.push(c);
+}
+
+// a + sign * b
+TmLin tm_lin_sum(TmLin a, TmLin b, int sign) {
+    TmLin r = tm_lin();
+    r.ok = a.ok && b.ok;
+    for (int i = 0; i < a.terms.len(); i += 1) { tm_lin_term(r, a.terms[i], a.coefs[i]); }
+    for (int j = 0; j < b.terms.len(); j += 1) { tm_lin_term(r, b.terms[j], tm_mul(b.coefs[j], sign)); }
+    r.k = tm_add(a.k, tm_mul(b.k, sign));
+    if (r.k >= TM_INF || r.k <= 0 - TM_INF) { r.ok = false; }
+    return r;
+}
+
+TmLin tm_lin_scale(TmLin a, int c) {
+    TmLin r = tm_lin();
+    r.ok = a.ok;
+    for (int i = 0; i < a.terms.len(); i += 1) { tm_lin_term(r, a.terms[i], tm_mul(a.coefs[i], c)); }
+    r.k = tm_mul(a.k, c);
+    if (r.k >= TM_INF || r.k <= 0 - TM_INF) { r.ok = false; }
+    return r;
+}
+
+// The terms with a coefficient other than 0.
+int tm_live_terms(TmLin l) {
+    int n = 0;
+    for (int i = 0; i < l.coefs.len(); i += 1) {
+        if (l.coefs[i] != 0) { n += 1; }
+    }
+    return n;
+}
+
+bool tm_is_len(string key) { return key.len() > 4 && key.slice(0, 4) == "len:"; }
+
+// The path of a local, or of a field reached from one: "p", "p.toks"; "" for anything else.
+string tm_path(Tm t, Node e, int depth) {
+    if (depth > 64) { return ""; }
+    if (e.k == N_VAR && !t.constv.has(e.s)) { return e.s; }
+    if (e.k == N_GETF && e.kids.len() == 1) {
+        string base = tm_path(t, e.kids[0], depth + 1);
+        if (base == "") { return ""; }
+        return base + "." + e.s;
+    }
+    return "";
+}
+
+TmLin tm_lin_of(Tm t, Node e, int depth) {
+    if (depth > 64) { return tm_bad(); }
+    if (e.k == N_INT) {
+        TmLin l = tm_lin();
+        l.k = e.n;
+        if (e.n >= TM_INF || e.n <= 0 - TM_INF) { l.ok = false; }
+        return l;
+    }
+    if (e.k == N_VAR) {
+        if (!t.locals.has(e.s)) {
+            if (let v = t.constv.get(e.s)) {
+                TmLin cl = tm_lin();
+                cl.k = v;
+                return cl;
+            }
+        }
+        TmLin vl = tm_lin();
+        tm_lin_term(vl, "v:" + e.s, 1);
+        return vl;
+    }
+    if (e.k == N_GETF) {
+        string p = tm_path(t, e, 0);
+        if (p == "") { return tm_bad(); }
+        TmLin fl = tm_lin();
+        tm_lin_term(fl, "f:" + p, 1);
+        return fl;
+    }
+    if (e.k == N_METHOD && e.s == "len" && e.kids.len() == 1) {
+        string lp = tm_path(t, e.kids[0], 0);
+        if (lp == "") { return tm_bad(); }
+        TmLin ll = tm_lin();
+        tm_lin_term(ll, "len:" + lp, 1);
+        Type lt = ty_of(e.kids[0]);
+        if (lt.k == TY_LIST) { t.list_keys.set("len:" + lp, type_str(lt)); }
+        return ll;
+    }
+    if (e.k == N_NEG && e.kids.len() == 1) { return tm_lin_scale(tm_lin_of(t, e.kids[0], depth + 1), -1); }
+    if (e.k == N_BIN && e.kids.len() == 2) {
+        TmLin a = tm_lin_of(t, e.kids[0], depth + 1);
+        TmLin b = tm_lin_of(t, e.kids[1], depth + 1);
+        if (e.s == "+") { return tm_lin_sum(a, b, 1); }
+        if (e.s == "-") { return tm_lin_sum(a, b, -1); }
+        if (e.s == "*" && a.ok && b.ok) {
+            if (tm_live_terms(a) == 0) { return tm_lin_scale(b, a.k); }
+            if (tm_live_terms(b) == 0) { return tm_lin_scale(a, b.k); }
+        }
+    }
+    return tm_bad();
+}
+
+// The value of a constant expression, for `const int` declarations; none if it is not one.
+int? tm_const_value(Map<Node> consts, Node e, int depth) {
+    if (depth > 32) { return none; }
+    if (e.k == N_INT) { return e.n; }
+    if (e.k == N_NEG && e.kids.len() == 1) {
+        if (let v = tm_const_value(consts, e.kids[0], depth + 1)) {
+            if (v > 0 - TM_INF) { return 0 - v; }
+        }
+        return none;
+    }
+    if (e.k == N_VAR) {
+        if (let d = consts.get(e.s)) {
+            if (d.kids.len() == 1) { return tm_const_value(consts, d.kids[0], depth + 1); }
+        }
+        return none;
+    }
+    if (e.k == N_BIN && e.kids.len() == 2 && (e.s == "+" || e.s == "-" || e.s == "*")) {
+        if (let a = tm_const_value(consts, e.kids[0], depth + 1)) {
+            if (let b = tm_const_value(consts, e.kids[1], depth + 1)) {
+                int r = 0;
+                if (e.s == "+") { r = tm_add(a, b); }
+                if (e.s == "-") { r = tm_add(a, tm_mul(b, -1)); }
+                if (e.s == "*") { r = tm_mul(a, b); }
+                if (r >= TM_INF || r <= 0 - TM_INF) { return none; }
+                return r;
+            }
+        }
+    }
+    return none;
+}
+
+string tm_term_text(string key) {
+    string name = key.slice(2, key.len());
+    if (tm_is_len(key)) { name = key.slice(4, key.len()) + ".len()"; }
+    if (name.len() > 6 && name.slice(0, 6) == "$range") { return "bound"; }
+    return name;
+}
+
+string tm_lin_text(TmLin l) {
+    string out = "";
+    for (int pass = 0; pass < 2; pass += 1) {
+        for (int i = 0; i < l.terms.len(); i += 1) {
+            int c = l.coefs[i];
+            if (c == 0 || (pass == 0 && c < 0) || (pass == 1 && c > 0)) { continue; }
+            int mag = c;
+            if (mag < 0) { mag = 0 - mag; }
+            string term = tm_term_text(l.terms[i]);
+            if (mag != 1) { term = int_to_str(mag) + " * " + term; }
+            if (out == "") {
+                if (c < 0) { out = "-" + term; } else { out = term; }
+            } else if (c < 0) {
+                out = out + " - " + term;
+            } else {
+                out = out + " + " + term;
+            }
+        }
+    }
+    if (out == "") { return int_to_str(l.k); }
+    if (l.k > 0 && out.at(0) == '-') { return int_to_str(l.k) + " - " + out.slice(1, out.len()); }
+    if (l.k > 0) { return out + " + " + int_to_str(l.k); }
+    if (l.k < 0) { return out + " - " + int_to_str(0 - l.k); }
+    return out;
+}
+
+// ---- bounds from conditions -----------------------------------------------------------------
+
+void tm_bound_push(List<TmBound> out, TmLin hi, TmLin lo, int min) {
+    TmLin d = tm_lin_sum(hi, lo, -1);
+    if (d.ok) { out.push(new TmBound{lin: d, min: min}); }
+}
+
+// The lower bounds that hold when `c` evaluates to `truth`.
+void tm_bounds(Tm t, Node c, bool truth, List<TmBound> out, int depth) {
+    if (depth > 64) { return; }
+    if (c.k == N_NOT && c.kids.len() == 1) {
+        tm_bounds(t, c.kids[0], !truth, out, depth + 1);
+        return;
+    }
+    if (c.k != N_BIN || c.kids.len() != 2) { return; }
+    if ((c.s == "&&" && truth) || (c.s == "||" && !truth)) {
+        tm_bounds(t, c.kids[0], truth, out, depth + 1);
+        tm_bounds(t, c.kids[1], truth, out, depth + 1);
+        return;
+    }
+    string op = c.s;
+    if (!truth) {
+        if (op == "<") { op = ">="; } else if (op == "<=") { op = ">"; } else if (op == ">") { op = "<="; }
+        else if (op == ">=") { op = "<"; } else if (op == "!=") { op = "=="; } else { return; }
+    }
+    if (op != "<" && op != "<=" && op != ">" && op != ">=" && op != "==") { return; }
+    TmLin a = tm_lin_of(t, c.kids[0], 0);
+    TmLin b = tm_lin_of(t, c.kids[1], 0);
+    if (!a.ok || !b.ok) { return; }
+    if (op == "<") { tm_bound_push(out, b, a, 1); }
+    if (op == "<=") { tm_bound_push(out, b, a, 0); }
+    if (op == ">") { tm_bound_push(out, a, b, 1); }
+    if (op == ">=") { tm_bound_push(out, a, b, 0); }
+    if (op == "==") {
+        tm_bound_push(out, b, a, 0);
+        tm_bound_push(out, a, b, 0);
+    }
+}
+
+// m >= 0 follows from one of the bounds: m - lin is lengths with positive coefficients plus a
+// constant k, and k + min >= 0 (a length is never negative). With no bound, m itself must be such.
+int tm_nonneg_by(TmLin m, List<TmBound> bounds) {
+    if (!m.ok) { return -2; }
+    if (tm_nonneg_rest(m, 0)) { return -1; }
+    for (int i = 0; i < bounds.len(); i += 1) {
+        TmLin d = tm_lin_sum(m, bounds[i].lin, -1);
+        if (d.ok && tm_nonneg_rest(d, bounds[i].min)) { return i; }
+    }
+    return -2;
+}
+
+bool tm_nonneg_rest(TmLin d, int min) {
+    for (int i = 0; i < d.terms.len(); i += 1) {
+        if (d.coefs[i] < 0 || (d.coefs[i] > 0 && !tm_is_len(d.terms[i]))) { return false; }
+    }
+    return tm_add(d.k, min) >= 0;
+}
+
+// ---- the progress analysis ------------------------------------------------------------------
+
+TmSt tm_st(int n, bool live) {
+    TmSt s = new TmSt{live: live, lo: new List<int>(), hi: new List<int>()};
+    for (int i = 0; i < n; i += 1) {
+        s.lo.push(0);
+        s.hi.push(0);
+    }
+    return s;
+}
+
+TmSt tm_copy(TmSt s) {
+    TmSt r = new TmSt{live: s.live, lo: new List<int>(), hi: new List<int>()};
+    for (int i = 0; i < s.lo.len(); i += 1) {
+        r.lo.push(s.lo[i]);
+        r.hi.push(s.hi[i]);
+    }
+    return r;
+}
+
+TmSt tm_join(TmSt a, TmSt b) {
+    if (!a.live) { return tm_copy(b); }
+    if (!b.live) { return tm_copy(a); }
+    TmSt r = tm_copy(a);
+    for (int i = 0; i < r.lo.len(); i += 1) {
+        r.lo[i] = tm_min(a.lo[i], b.lo[i]);
+        r.hi[i] = tm_max(a.hi[i], b.hi[i]);
+    }
+    return r;
+}
+
+void tm_set(TmSt into, TmSt from) {
+    into.live = from.live;
+    for (int i = 0; i < into.lo.len(); i += 1) {
+        into.lo[i] = from.lo[i];
+        into.hi[i] = from.hi[i];
+    }
+}
+
+void tm_shift(TmSt s, int i, int lo, int hi) {
+    s.lo[i] = tm_add(s.lo[i], lo);
+    s.hi[i] = tm_add(s.hi[i], hi);
+}
+
+void tm_any(TmSt s, int i) {
+    s.lo[i] = 0 - TM_INF;
+    s.hi[i] = TM_INF;
+}
+
+// Is key the path p or below it ("v:p", "f:p.x", "len:p", "len:p.x")?
+bool tm_key_under(string key, string p) {
+    string body = key.slice(2, key.len());
+    if (tm_is_len(key)) { body = key.slice(4, key.len()); }
+    if (body == p) { return true; }
+    return body.len() > p.len() && body.slice(0, p.len()) == p && body.at(p.len()) == '.';
+}
+
+// The last field name of a key's path ("pos" for "f:p.pos"), or "" for a local.
+string tm_last_field(string key) {
+    int cut = -1;
+    for (int i = 0; i < key.len(); i += 1) {
+        if (key.at(i) == '.') { cut = i; }
+    }
+    if (cut < 0) { return ""; }
+    return key.slice(cut + 1, key.len());
+}
+
+// May code that does not name a key's path still change it? Locals ("v:") never: ints are values.
+// A string's length changes only by assignment. A list that is a fresh local is reachable only
+// through its name. Anything else (a field, a list that may have another name) may.
+bool tm_reachable(Tm t, string key) {
+    if (key.slice(0, 2) == "v:") { return false; }
+    if (tm_is_len(key)) {
+        if (!t.list_keys.has(key)) { return tm_last_field(key) != ""; }
+        return !t.fresh.has(key.slice(4, key.len()));
+    }
+    return true;
+}
+
+bool tm_scalar(Type ty) {
+    return ty.k == TY_INT || ty.k == TY_BOOL || ty.k == TY_STR || ty.k == TY_TAINT || ty.k == TY_SECRET
+        || ty.k == TY_HTML || ty.k == TY_LOG || ty.k == TY_CSV;
+}
+
+// The effects of evaluating e: list growth through push and pop, and what calls may change.
+void tm_effects(Tm t, List<string> keys, TmSt s, Node e, int depth) {
+    if (depth > TM_DEPTH || !s.live) { return; }
+    for (int k = 0; k < e.kids.len(); k += 1) { tm_effects(t, keys, s, e.kids[k], depth + 1); }
+    if (e.k == N_METHOD && e.kids.len() > 0 && ty_of(e.kids[0]).k == TY_LIST
+        && (e.s == "push" || e.s == "insert" || e.s == "pop" || e.s == "remove_at" || e.s == "clear")) {
+        string rp = tm_path(t, e.kids[0], 0);
+        string rty = type_str(ty_of(e.kids[0]));
+        bool rfresh = rp != "" && t.fresh.has(rp);
+        for (int i = 0; i < keys.len(); i += 1) {
+            if (!tm_is_len(keys[i])) { continue; }
+            if (rp != "" && keys[i] == "len:" + rp) {
+                if (e.s == "push" || e.s == "insert") { tm_shift(s, i, 1, 1); }
+                else if (e.s == "pop" || e.s == "remove_at") { tm_shift(s, i, -1, -1); }
+                else { tm_any(s, i); }
+            } else if (!rfresh && tm_reachable(t, keys[i])) {
+                // another name for the same list, if the types agree
+                if (let kty = t.list_keys.get(keys[i])) {
+                    if (kty == rty) { tm_any(s, i); }
+                }
+            }
+        }
+    }
+    if (e.k == N_CALL) {
+        bool user = t.fn_index.has(e.s);
+        bool shares = user;
+        for (int a = 0; a < e.kids.len() && !shares; a += 1) { shares = !tm_scalar(ty_of(e.kids[a])); }
+        if (shares) {
+            for (int i2 = 0; i2 < keys.len(); i2 += 1) {
+                if (tm_reachable(t, keys[i2])) { tm_any(s, i2); }
+            }
+        }
+    }
+}
+
+int tm_key_index(List<string> keys, string key) {
+    for (int i = 0; i < keys.len(); i += 1) {
+        if (keys[i] == key) { return i; }
+    }
+    return -1;
+}
+
+void tm_assign(Tm t, List<string> keys, TmSt s, Node st) {
+    Node target = st.kids[0];
+    tm_effects(t, keys, s, st.kids[1], 0);
+    for (int k = 0; k < target.kids.len(); k += 1) { tm_effects(t, keys, s, target.kids[k], 0); }
+    if (!s.live) { return; }
+    string tp = tm_path(t, target, 0);
+    if (tp == "") {
+        // a field written through an element or a call's result: any path to a field so named
+        if (target.k == N_GETF) {
+            for (int a = 0; a < keys.len(); a += 1) {
+                if (keys[a].slice(0, 2) != "v:" && tm_last_field(keys[a]) == target.s) { tm_any(s, a); }
+            }
+        }
+        return;
+    }
+    string own = "f:" + tp;
+    if (target.k == N_VAR) { own = "v:" + tp; }
+    for (int i = 0; i < keys.len(); i += 1) {
+        if (target.k == N_GETF && keys[i] != own && !tm_key_under(keys[i], tp) && keys[i].slice(0, 2) != "v:"
+            && tm_last_field(keys[i]) == target.s) {
+            // the same field reached by another name
+            tm_any(s, i);
+        } else if (keys[i] == own) {
+            TmLin rv = tm_lin_of(t, st.kids[1], 0);
+            if (st.s == "=") { rv = tm_lin_sum(rv, tm_lin_of(t, target, 0), -1); }
+            if (st.s == "-=") { rv = tm_lin_scale(rv, -1); }
+            if (rv.ok && tm_live_terms(rv) == 0) { tm_shift(s, i, rv.k, rv.k); } else { tm_any(s, i); }
+        } else if (tm_key_under(keys[i], tp)) {
+            tm_any(s, i);
+        }
+    }
+}
+
+bool tm_is_exit(Node st) {
+    return st.k == N_EXPR && st.kids.len() == 1 && st.kids[0].k == N_CALL && st.kids[0].s == "exit";
+}
+
+void tm_stmt(Tm t, List<string> keys, TmSt s, Node st, TmLoopAcc lp, int depth) {
+    if (!s.live) { return; }
+    if (depth > TM_DEPTH) {
+        for (int i = 0; i < keys.len(); i += 1) { tm_any(s, i); }
+        return;
+    }
+    int k = st.k;
+    if (k == N_BLOCK) {
+        for (int b = 0; b < st.kids.len() && s.live; b += 1) { tm_stmt(t, keys, s, st.kids[b], lp, depth + 1); }
+        return;
+    }
+    if (k == N_ASSIGN && st.kids.len() == 2) {
+        tm_assign(t, keys, s, st);
+        return;
+    }
+    if (k == N_RETURN) {
+        for (int r = 0; r < st.kids.len(); r += 1) { tm_effects(t, keys, s, st.kids[r], depth + 1); }
+        s.live = false;
+        return;
+    }
+    if (k == N_BREAK) {
+        lp.brk = tm_join(lp.brk, s);
+        s.live = false;
+        return;
+    }
+    if (k == N_CONTINUE) {
+        lp.cont = tm_join(lp.cont, s);
+        s.live = false;
+        return;
+    }
+    if (k == N_IF && st.kids.len() >= 2) {
+        tm_effects(t, keys, s, st.kids[0], depth + 1);
+        TmSt a = tm_copy(s);
+        tm_stmt(t, keys, a, st.kids[1], lp, depth + 1);
+        TmSt b = tm_copy(s);
+        if (st.kids.len() > 2) { tm_stmt(t, keys, b, st.kids[2], lp, depth + 1); }
+        tm_set(s, tm_join(a, b));
+        return;
+    }
+    if (k == N_LOCKING && st.kids.len() == 2) {
+        tm_effects(t, keys, s, st.kids[0], depth + 1);
+        tm_stmt(t, keys, s, st.kids[1], lp, depth + 1);
+        return;
+    }
+    if (k == N_MATCH && st.kids.len() > 0) {
+        tm_effects(t, keys, s, st.kids[0], depth + 1);
+        TmSt acc = tm_st(keys.len(), false);
+        if (st.n != 1) { acc = tm_copy(s); }
+        for (int c = 1; c < st.kids.len(); c += 1) {
+            Node cs = st.kids[c];
+            if (cs.kids.len() == 0) { continue; }
+            TmSt arm = tm_copy(s);
+            tm_stmt(t, keys, arm, cs.kids[cs.kids.len() - 1], lp, depth + 1);
+            acc = tm_join(acc, arm);
+        }
+        tm_set(s, acc);
+        return;
+    }
+    if (k == N_WHILE || k == N_FOR) {
+        tm_inner_loop(t, keys, s, st, depth);
+        return;
+    }
+    for (int e = 0; e < st.kids.len(); e += 1) { tm_effects(t, keys, s, st.kids[e], depth + 1); }
+    if (tm_is_exit(st)) { s.live = false; }
+}
+
+// One iteration of a loop: the change from the head back to the head, over the paths that get
+// there; acc collects the paths that leave by `break`.
+TmSt tm_iteration(Tm t, List<string> keys, Node loop, TmLoopAcc acc, int depth) {
+    TmSt s = tm_st(keys.len(), true);
+    Node cond = loop.kids[0];
+    Node body = loop.kids[1];
+    if (loop.k == N_FOR) {
+        cond = loop.kids[1];
+        body = loop.kids[3];
+    }
+    tm_effects(t, keys, s, cond, depth + 1);
+    tm_stmt(t, keys, s, body, acc, depth + 1);
+    TmSt it = tm_join(s, acc.cont);
+    if (loop.k == N_FOR && it.live) {
+        TmLoopAcc none_acc = new TmLoopAcc{cont: tm_st(keys.len(), false), brk: tm_st(keys.len(), false)};
+        tm_stmt(t, keys, it, loop.kids[2], none_acc, depth + 1);
+    }
+    return it;
+}
+
+// An inner loop runs any number of times: each term moves in the directions one iteration can move
+// it, without limit, plus what a last, broken-off iteration adds.
+void tm_inner_loop(Tm t, List<string> keys, TmSt s, Node loop, int depth) {
+    if (loop.k == N_FOR) { tm_stmt(t, keys, s, loop.kids[0], new TmLoopAcc{cont: tm_st(keys.len(), false), brk: tm_st(keys.len(), false)}, depth + 1); }
+    if (!s.live) { return; }
+    TmLoopAcc acc = new TmLoopAcc{cont: tm_st(keys.len(), false), brk: tm_st(keys.len(), false)};
+    TmSt it = tm_iteration(t, keys, loop, acc, depth);
+    for (int i = 0; i < keys.len(); i += 1) {
+        int lo = 0;
+        int hi = 0;
+        if (it.live && it.lo[i] < 0) { lo = 0 - TM_INF; }
+        if (it.live && it.hi[i] > 0) { hi = TM_INF; }
+        if (acc.brk.live) {
+            lo = tm_add(lo, tm_min(0, acc.brk.lo[i]));
+            hi = tm_add(hi, tm_max(0, acc.brk.hi[i]));
+        }
+        tm_shift(s, i, lo, hi);
+    }
+}
+
+int tm_count_assign(Tm t, Node n, string key, int depth) {
+    if (depth > TM_DEPTH) { return 1000; }
+    int c = 0;
+    if (n.k == N_ASSIGN && n.kids.len() == 2) {
+        string tp = tm_path(t, n.kids[0], 0);
+        string own = "f:" + tp;
+        if (n.kids[0].k == N_VAR) { own = "v:" + tp; }
+        if (tp != "" && own == key) { c += 1; }
+    }
+    for (int k = 0; k < n.kids.len(); k += 1) { c += tm_count_assign(t, n.kids[k], key, depth + 1); }
+    return c;
+}
+
+// The interval by which m changes in one iteration whose term changes are it.
+int tm_change_hi(TmLin m, List<string> keys, TmSt it) {
+    int hi = 0;
+    for (int i = 0; i < m.terms.len(); i += 1) {
+        int c = m.coefs[i];
+        if (c == 0) { continue; }
+        int j = tm_key_index(keys, m.terms[i]);
+        if (c > 0) { hi = tm_add(hi, tm_mul(it.hi[j], c)); } else { hi = tm_add(hi, tm_mul(it.lo[j], c)); }
+    }
+    return hi;
+}
+
+// O3: the terms that move do so by small steps, and either the bound beside them is small (lengths
+// and constants) or each moves by exactly one step of one, so it never passes the bound it is
+// compared with.
+string tm_overflow_check(Tm t, TmLin m, List<string> keys, TmSt it, TmBound? used, Node loop) {
+    for (int i = 0; i < m.terms.len(); i += 1) {
+        if (m.coefs[i] == 0 || tm_is_len(m.terms[i])) { continue; }
+        int j = tm_key_index(keys, m.terms[i]);
+        if (it.lo[j] == 0 && it.hi[j] == 0) { continue; }
+        bool small = it.lo[j] > 0 - TM_SMALL && it.hi[j] < TM_SMALL;
+        bool unit = (it.lo[j] == 1 && it.hi[j] == 1) || (it.lo[j] == -1 && it.hi[j] == -1);
+        if (unit && tm_count_assign(t, loop, m.terms[i], 0) == 1) { continue; }
+        bool small_bound = false;
+        if (let b = used) {
+            small_bound = b.lin.k > 0 - TM_SMALL && b.lin.k < TM_SMALL;
+            for (int q = 0; q < b.lin.terms.len(); q += 1) {
+                if (b.lin.coefs[q] != 0 && b.lin.terms[q] != m.terms[i] && !tm_is_len(b.lin.terms[q])) { small_bound = false; }
+            }
+        }
+        if (!(small && small_bound)) {
+            return "a step of " + tm_term_text(m.terms[i]) + " may overflow before the condition stops the loop (O3)";
+        }
+    }
+    return "";
+}
+
+void tm_record(Tm t, Node at, int kind, bool proved, string what, string detail) {
+    string file = "?";
+    if (at.file >= 0 && at.file < t.ctx.files.len()) { file = t.ctx.files[at.file]; }
+    string key = file + ":" + int_to_str(at.line) + ":" + int_to_str(at.col) + ":" + what;
+    string verdict = "unproved";
+    if (proved) { verdict = "proved"; }
+    string text = file + ":" + int_to_str(at.line) + ":" + int_to_str(at.col) + ": termination: " + what + ": " + verdict + ": " + detail;
+    if (let i = t.line_at.get(key)) {
+        // another instance of the same generic code: the weaker verdict stands
+        if (t.line_proved[i] && !proved) {
+            t.lines[i] = text;
+            t.line_proved[i] = false;
+        }
+        return;
+    }
+    t.line_at.set(key, t.lines.len());
+    t.lines.push(text);
+    t.line_proved.push(proved);
+    t.line_kind.push(kind);
+}
+
+void tm_loop(Tm t, Node loop) {
+    string what = "while";
+    Node cond = loop.kids[0];
+    if (loop.k == N_FOR) {
+        what = "for";
+        cond = loop.kids[1];
+        if (loop.n == 1) {
+            tm_record(t, loop, 0, true, "range for", "bound - " + loop.kids[0].s + ", evaluated once (range)");
+            return;
+        }
+    }
+    List<TmBound> bounds = new List<TmBound>();
+    tm_bounds(t, cond, true, bounds, 0);
+    List<TmLin> cands = new List<TmLin>();
+    bool written = false;
+    if (let d = loop.dec) {
+        written = true;
+        for (int c = 0; c < d.kids.len(); c += 1) { cands.push(tm_lin_of(t, d.kids[c], 0)); }
+    } else {
+        for (int b = 0; b < bounds.len(); b += 1) { cands.push(bounds[b].lin); }
+    }
+    List<string> keys = new List<string>();
+    for (int c2 = 0; c2 < cands.len(); c2 += 1) {
+        for (int q = 0; q < cands[c2].terms.len(); q += 1) {
+            if (tm_key_index(keys, cands[c2].terms[q]) < 0) { keys.push(cands[c2].terms[q]); }
+        }
+    }
+    TmLoopAcc acc = new TmLoopAcc{cont: tm_st(keys.len(), false), brk: tm_st(keys.len(), false)};
+    TmSt it = tm_iteration(t, keys, loop, acc, 0);
+    if (!it.live) {
+        tm_record(t, loop, 0, true, what, "no path returns to the head of the loop, so it runs at most once");
+        return;
+    }
+    if (written) {
+        tm_record_written(t, loop, what, cands, keys, it, bounds);
+        return;
+    }
+    string why = "no candidate measure: the condition compares nothing that could bound the loop; add `decreases E`";
+    for (int c3 = 0; c3 < cands.len(); c3 += 1) {
+        TmLin m = cands[c3];
+        int hi = tm_change_hi(m, keys, it);
+        if (hi > -1) {
+            why = "tried " + tm_lin_text(m) + ": not lowered by at least 1 on every path back to the head of the loop";
+            continue;
+        }
+        TmBound? used = none;
+        int bi = tm_nonneg_by(m, bounds);
+        if (bi >= 0) { used = bounds[bi]; }
+        string o3 = tm_overflow_check(t, m, keys, it, used, loop);
+        if (o3 != "") {
+            why = "tried " + tm_lin_text(m) + ": " + o3;
+            continue;
+        }
+        tm_record(t, loop, 0, true, what, "inferred measure " + tm_lin_text(m));
+        return;
+    }
+    tm_record(t, loop, 0, false, what, why);
+}
+
+void tm_record_written(Tm t, Node loop, string what, List<TmLin> comps, List<string> keys, TmSt it, List<TmBound> bounds) {
+    string shown = "";
+    for (int c = 0; c < comps.len(); c += 1) {
+        if (c > 0) { shown = shown + ", "; }
+        shown = shown + tm_lin_text(comps[c]);
+        if (!comps[c].ok) {
+            tm_record(t, loop, 0, false, what, "written measure: component " + int_to_str(c + 1) + " is not a sum of locals, fields and lengths times constants, which this analysis reads");
+            return;
+        }
+    }
+    if (comps.len() > 1) { shown = "(" + shown + ")"; }
+    // lexicographic: some component falls by at least 1 while none before it can rise
+    int decides = -1;
+    for (int d = 0; d < comps.len() && decides < 0; d += 1) {
+        int hi = tm_change_hi(comps[d], keys, it);
+        if (hi <= -1) {
+            decides = d;
+        } else if (hi > 0) {
+            tm_record(t, loop, 0, false, what, "written measure " + shown + ": component " + int_to_str(d + 1) + " may rise on a path back to the head of the loop (O2)");
+            return;
+        }
+    }
+    if (decides < 0) {
+        tm_record(t, loop, 0, false, what, "written measure " + shown + ": not lowered by at least 1 on every path back to the head of the loop (O2)");
+        return;
+    }
+    for (int e = 0; e <= decides; e += 1) {
+        int bi = tm_nonneg_by(comps[e], bounds);
+        if (bi < -1) {
+            tm_record(t, loop, 0, false, what, "written measure " + shown + ": " + tm_lin_text(comps[e]) + " is not shown to be >= 0 where the condition holds (O1)");
+            return;
+        }
+        TmBound? used = none;
+        if (bi >= 0) { used = bounds[bi]; }
+        string o3 = tm_overflow_check(t, comps[e], keys, it, used, loop);
+        if (o3 != "") {
+            tm_record(t, loop, 0, false, what, "written measure " + shown + ": " + o3);
+            return;
+        }
+    }
+    tm_record(t, loop, 0, true, what, "written measure " + shown);
+}
+
+// ---- walking the program --------------------------------------------------------------------
+
+void tm_collect_locals(Tm t, Node n, int depth) {
+    if (depth > TM_DEPTH) { return; }
+    if (n.k == N_DECL || n.k == N_PARAM) { t.locals.set(n.s, 1); }
+    if (n.k == N_IF && n.n == 1) { t.locals.set(n.s2, 1); }
+    if (n.k == N_ASSIGN && n.kids.len() == 2 && n.kids[0].k == N_VAR) { t.assigned.set(n.kids[0].s, 1); }
+    for (int k = 0; k < n.kids.len(); k += 1) { tm_collect_locals(t, n.kids[k], depth + 1); }
+}
+
+void tm_loops_in(Tm t, Node n, int depth) {
+    if (depth > TM_DEPTH) { return; }
+    if (n.k == N_WHILE || n.k == N_FOR) { tm_loop(t, n); }
+    for (int k = 0; k < n.kids.len(); k += 1) { tm_loops_in(t, n.kids[k], depth + 1); }
+}
+
+void tm_begin(Tm t, Node d) {
+    t.locals = new Map<int>();
+    t.assigned = new Map<int>();
+    t.fresh = new Map<int>();
+    t.list_keys = new Map<string>();
+    tm_collect_locals(t, d, 0);
+    Map<int> made = new Map<int>();
+    Map<int> leaked = new Map<int>();
+    tm_find_fresh(t, d, made, leaked, 0);
+    List<string> names = made.keys();
+    for (int i = 0; i < names.len(); i += 1) {
+        if (!leaked.has(names[i]) && !t.assigned.has(names[i])) { t.fresh.set(names[i], 1); }
+    }
+}
+
+// A fresh local list: declared as `new List<T>()`, never assigned, and named only as the receiver of
+// a method or as the list being indexed. No other name, field or call can reach it.
+void tm_find_fresh(Tm t, Node n, Map<int> made, Map<int> leaked, int depth) {
+    if (depth > TM_DEPTH) { return; }
+    if (n.k == N_DECL && n.kids.len() == 1 && n.kids[0].k == N_NEWLIST) { made.set(n.s, 1); }
+    int from = 0;
+    if ((n.k == N_METHOD || n.k == N_INDEX) && n.kids.len() > 0 && n.kids[0].k == N_VAR) { from = 1; }
+    if (n.k == N_VAR) { leaked.set(n.s, 1); }
+    for (int k = from; k < n.kids.len(); k += 1) { tm_find_fresh(t, n.kids[k], made, leaked, depth + 1); }
+}
+
+void tm_edges(Tm t, Node n, List<int> out, int depth) {
+    if (depth > TM_DEPTH) { return; }
+    if (n.k == N_CALL) {
+        if (let j = t.fn_index.get(n.s)) { out.push(j); }
+    }
+    if (n.k == N_AUTHORIZE) {
+        if (let pj = t.fn_index.get("policy:" + n.s)) { out.push(pj); }
+    }
+    for (int k = 0; k < n.kids.len(); k += 1) { tm_edges(t, n.kids[k], out, depth + 1); }
+}
+
+Node tm_body(Node f) {
+    if (f.kids.len() > f.n) { return f.kids[f.n]; }
+    return mk_node(N_BLOCK, f.file, f.line);
+}
+
+// Does control never continue past st?
+bool tm_never_falls(Node st) {
+    if (st.k == N_RETURN || st.k == N_BREAK || st.k == N_CONTINUE || tm_is_exit(st)) { return true; }
+    if (st.k == N_BLOCK) {
+        for (int i = 0; i < st.kids.len(); i += 1) {
+            if (tm_never_falls(st.kids[i])) { return true; }
+        }
+        return false;
+    }
+    if (st.k == N_IF && st.kids.len() > 2) { return tm_never_falls(st.kids[1]) && tm_never_falls(st.kids[2]); }
+    return false;
+}
+
+// The recursive calls in n (to members of comp), with the conditions that hold at each.
+void tm_sites(Tm t, Node n, int from, Map<int> comp, List<Node> cond, List<bool> truth, List<TmSite> out, int depth) {
+    if (depth > TM_DEPTH) { return; }
+    if (n.k == N_CALL) {
+        if (let j = t.fn_index.get(n.s)) {
+            if (comp.has(int_to_str(j))) {
+                List<Node> cc = new List<Node>();
+                List<bool> ct = new List<bool>();
+                for (int i = 0; i < cond.len(); i += 1) {
+                    cc.push(cond[i]);
+                    ct.push(truth[i]);
+                }
+                out.push(new TmSite{from: from, to: j, call: n, cond: cc, truth: ct});
+            }
+        }
+    }
+    if (n.k == N_AUTHORIZE) {
+        if (let pj = t.fn_index.get("policy:" + n.s)) {
+            if (comp.has(int_to_str(pj))) { out.push(new TmSite{from: from, to: pj, call: n, cond: new List<Node>(), truth: new List<bool>()}); }
+        }
+    }
+    if (n.k == N_IF && n.kids.len() >= 2 && n.n != 1) {
+        tm_sites(t, n.kids[0], from, comp, cond, truth, out, depth + 1);
+        cond.push(n.kids[0]);
+        truth.push(true);
+        tm_sites(t, n.kids[1], from, comp, cond, truth, out, depth + 1);
+        truth[truth.len() - 1] = false;
+        if (n.kids.len() > 2) { tm_sites(t, n.kids[2], from, comp, cond, truth, out, depth + 1); }
+        cond.pop();
+        truth.pop();
+        return;
+    }
+    if (n.k == N_WHILE) {
+        tm_sites(t, n.kids[0], from, comp, cond, truth, out, depth + 1);
+        cond.push(n.kids[0]);
+        truth.push(true);
+        tm_sites(t, n.kids[1], from, comp, cond, truth, out, depth + 1);
+        cond.pop();
+        truth.pop();
+        return;
+    }
+    if (n.k == N_BIN && (n.s == "&&" || n.s == "||") && n.kids.len() == 2) {
+        tm_sites(t, n.kids[0], from, comp, cond, truth, out, depth + 1);
+        cond.push(n.kids[0]);
+        truth.push(n.s == "&&");
+        tm_sites(t, n.kids[1], from, comp, cond, truth, out, depth + 1);
+        cond.pop();
+        truth.pop();
+        return;
+    }
+    if (n.k == N_BLOCK) {
+        int pushed = 0;
+        for (int b = 0; b < n.kids.len(); b += 1) {
+            Node st = n.kids[b];
+            tm_sites(t, st, from, comp, cond, truth, out, depth + 1);
+            // after `if (c) { ...leaves... }`, c is false; after `if (c) {...} else { ...leaves... }`, true
+            if (st.k == N_IF && st.n != 1 && st.kids.len() >= 2) {
+                if (tm_never_falls(st.kids[1]) && (st.kids.len() == 2 || !tm_never_falls(st.kids[2]))) {
+                    cond.push(st.kids[0]);
+                    truth.push(false);
+                    pushed += 1;
+                } else if (st.kids.len() > 2 && tm_never_falls(st.kids[2]) && !tm_never_falls(st.kids[1])) {
+                    cond.push(st.kids[0]);
+                    truth.push(true);
+                    pushed += 1;
+                }
+            }
+        }
+        for (int p = 0; p < pushed; p += 1) {
+            cond.pop();
+            truth.pop();
+        }
+        return;
+    }
+    for (int k = 0; k < n.kids.len(); k += 1) { tm_sites(t, n.kids[k], from, comp, cond, truth, out, depth + 1); }
+}
+
+// A condition is usable at a call if it reads only locals that are never assigned after their
+// declaration, and constants.
+bool tm_fixed_lin(Tm t, TmLin l) {
+    for (int i = 0; i < l.terms.len(); i += 1) {
+        if (l.coefs[i] == 0) { continue; }
+        string key = l.terms[i];
+        if (key.slice(0, 2) != "v:" || t.assigned.has(key.slice(2, key.len()))) { return false; }
+    }
+    return true;
+}
+
+List<TmBound> tm_site_bounds(Tm t, TmSite s) {
+    List<TmBound> raw = new List<TmBound>();
+    for (int i = 0; i < s.cond.len(); i += 1) { tm_bounds(t, s.cond[i], s.truth[i], raw, 0); }
+    List<TmBound> out = new List<TmBound>();
+    for (int j = 0; j < raw.len(); j += 1) {
+        if (tm_fixed_lin(t, raw[j].lin)) { out.push(raw[j]); }
+    }
+    return out;
+}
+
+// The callee's measure component, with its parameters replaced by the call's arguments.
+TmLin tm_subst(Tm t, TmLin m, Node callee, Node call) {
+    TmLin r = tm_lin();
+    r.k = m.k;
+    r.ok = m.ok;
+    for (int i = 0; i < m.terms.len(); i += 1) {
+        if (m.coefs[i] == 0) { continue; }
+        string key = m.terms[i];
+        bool done = false;
+        for (int p = 0; p < callee.n && p < call.kids.len() && !done; p += 1) {
+            string pn = callee.kids[p].s;
+            if (key == "v:" + pn) {
+                TmLin a = tm_lin_of(t, call.kids[p], 0);
+                TmLin sum = tm_lin_sum(r, tm_lin_scale(a, m.coefs[i]), 1);
+                r = sum;
+                done = true;
+            } else if (tm_key_under(key, pn)) {
+                string ap = tm_path(t, call.kids[p], 0);
+                if (ap == "") { return tm_bad(); }
+                string rest = key.slice(2, key.len());
+                string pre = key.slice(0, 2);
+                if (tm_is_len(key)) {
+                    rest = key.slice(4, key.len());
+                    pre = "len:";
+                }
+                tm_lin_term(r, pre + ap + rest.slice(pn.len(), rest.len()), m.coefs[i]);
+                done = true;
+            }
+        }
+        if (!done) { return tm_bad(); }
+    }
+    return r;
+}
+
+List<TmLin> tm_fn_measure(Tm t, Node f) {
+    tm_begin(t, f);
+    List<TmLin> out = new List<TmLin>();
+    if (let d = f.dec) {
+        for (int c = 0; c < d.kids.len(); c += 1) { out.push(tm_lin_of(t, d.kids[c], 0)); }
+    }
+    return out;
+}
+
+// R1 and R2 at every site, for the measures ms (indexed like members). "" when they hold.
+string tm_check_sites(Tm t, List<int> members, List<List<TmLin>> ms, List<TmSite> sites) {
+    for (int s = 0; s < sites.len(); s += 1) {
+        TmSite site = sites[s];
+        int fi = tm_member(members, site.from);
+        int gi = tm_member(members, site.to);
+        Node caller = t.fnodes[site.from];
+        Node callee = t.fnodes[site.to];
+        tm_begin(t, caller);
+        List<TmLin> mf = ms[fi];
+        List<TmLin> mg = ms[gi];
+        string where = "the call to " + callee.s + " at line " + int_to_str(site.call.line);
+        if (site.call.k == N_AUTHORIZE) { return "the cycle passes through policy " + callee.s + ", which cannot carry a measure"; }
+        for (int c = 0; c < mf.len(); c += 1) {
+            for (int q = 0; q < mf[c].terms.len(); q += 1) {
+                string key = mf[c].terms[q];
+                if (mf[c].coefs[q] != 0 && key.slice(0, 2) == "v:" && t.assigned.has(key.slice(2, key.len()))) {
+                    return caller.s + " assigns " + key.slice(2, key.len()) + ", which its measure reads";
+                }
+            }
+        }
+        List<TmBound> bounds = tm_site_bounds(t, site);
+        bool decreased = false;
+        for (int c2 = 0; c2 < mf.len() && !decreased; c2 += 1) {
+            if (tm_nonneg_by(mf[c2], bounds) < -1) {
+                return tm_lin_text(mf[c2]) + " is not shown to be >= 0 at " + where + " (R1)";
+            }
+            TmLin diff = tm_lin_sum(mf[c2], tm_subst(t, mg[c2], callee, site.call), -1);
+            if (!diff.ok || tm_live_terms(diff) != 0 || diff.k < 0) {
+                return "the measure does not fall at " + where + " (R2)";
+            }
+            if (diff.k >= 1) { decreased = true; }
+        }
+        if (!decreased) { return "the measure does not fall at " + where + " (R2)"; }
+    }
+    return "";
+}
+
+int tm_member(List<int> members, int f) {
+    for (int i = 0; i < members.len(); i += 1) {
+        if (members[i] == f) { return i; }
+    }
+    return 0;
+}
+
+void tm_component(Tm t, List<int> members) {
+    Map<int> comp = new Map<int>();
+    for (int i = 0; i < members.len(); i += 1) { comp.set(int_to_str(members[i]), 1); }
+    List<TmSite> sites = new List<TmSite>();
+    Node first = t.fnodes[members[0]];
+    string names = "";
+    for (int j = 0; j < members.len(); j += 1) {
+        Node f = t.fnodes[members[j]];
+        if (f.file < first.file || (f.file == first.file && f.line < first.line)) { first = f; }
+        if (j < 6) {
+            if (j > 0) { names = names + ", "; }
+            names = names + f.s;
+        }
+        tm_begin(t, f);
+        tm_sites(t, tm_body(f), members[j], comp, new List<Node>(), new List<bool>(), sites, 0);
+    }
+    if (members.len() > 6) { names = names + ", ... (" + int_to_str(members.len()) + " functions)"; }
+    string what = "recursion " + names;
+    List<List<TmLin>> ms = new List<List<TmLin>>();
+    int written = 0;
+    for (int m = 0; m < members.len(); m += 1) {
+        Node fm = t.fnodes[members[m]];
+        ms.push(tm_fn_measure(t, fm));
+        if (ms[m].len() > 0) { written += 1; }
+    }
+    if (written == members.len()) {
+        int arity = ms[0].len();
+        for (int a = 0; a < ms.len(); a += 1) {
+            if (ms[a].len() != arity) {
+                tm_record(t, first, 1, false, what, "the written measures differ in length; every function in a cycle needs a measure of the same length");
+                return;
+            }
+            for (int b = 0; b < ms[a].len(); b += 1) {
+                if (!ms[a][b].ok) {
+                    tm_record(t, first, 1, false, what, "written measure of " + t.fnodes[members[a]].s + " is not a sum of parameters times constants, which this analysis reads");
+                    return;
+                }
+            }
+        }
+        string why = tm_check_sites(t, members, ms, sites);
+        if (why == "") { tm_record(t, first, 1, true, what, "written measures"); } else { tm_record(t, first, 1, false, what, "written measures: " + why); }
+        return;
+    }
+    if (written > 0) {
+        tm_record(t, first, 1, false, what, "every function in the cycle needs a measure; only " + int_to_str(written) + " of " + int_to_str(members.len()) + " have one");
+        return;
+    }
+    if (members.len() > 1) {
+        tm_record(t, first, 1, false, what, "mutual recursion: add `decreases` to every function in the cycle");
+        return;
+    }
+    // one function: try the bounds its recursive calls are guarded by, then each int parameter
+    List<TmLin> cands = new List<TmLin>();
+    Node f1 = t.fnodes[members[0]];
+    tm_begin(t, f1);
+    for (int s = 0; s < sites.len(); s += 1) {
+        List<TmBound> bs = tm_site_bounds(t, sites[s]);
+        for (int q = 0; q < bs.len(); q += 1) { cands.push(bs[q].lin); }
+    }
+    for (int p = 0; p < f1.n && p < f1.kids.len(); p += 1) {
+        Type pt = ty_of(f1.kids[p]);
+        if (pt.k == TY_INT) {
+            TmLin pl = tm_lin();
+            tm_lin_term(pl, "v:" + f1.kids[p].s, 1);
+            cands.push(pl);
+        }
+    }
+    for (int c = 0; c < cands.len(); c += 1) {
+        if (tm_live_terms(cands[c]) == 0) { continue; }
+        List<List<TmLin>> one = new List<List<TmLin>>();
+        List<TmLin> m1 = new List<TmLin>();
+        m1.push(cands[c]);
+        one.push(m1);
+        if (tm_check_sites(t, members, one, sites) == "") {
+            tm_record(t, first, 1, true, what, "inferred measure " + tm_lin_text(cands[c]));
+            return;
+        }
+    }
+    tm_record(t, first, 1, false, what, "no measure found: add `decreases`, or a depth parameter that the recursive calls raise and a guard bounds");
+}
+
+// Tarjan's algorithm, iteratively, over the call graph.
+void tm_recursion(Tm t, List<List<int>> succ) {
+    int n = t.fnodes.len();
+    List<int> index = new List<int>();
+    List<int> low = new List<int>();
+    List<bool> on = new List<bool>();
+    for (int i = 0; i < n; i += 1) {
+        index.push(-1);
+        low.push(0);
+        on.push(false);
+    }
+    List<int> stack = new List<int>();
+    List<int> work = new List<int>();
+    List<int> next = new List<int>();
+    int counter = 0;
+    for (int root = 0; root < n; root += 1) {
+        if (index[root] >= 0) { continue; }
+        work.push(root);
+        next.push(0);
+        index[root] = counter;
+        low[root] = counter;
+        counter += 1;
+        stack.push(root);
+        on[root] = true;
+        while (work.len() > 0) {
+            int v = work[work.len() - 1];
+            int e = next[next.len() - 1];
+            if (e < succ[v].len()) {
+                next[next.len() - 1] = e + 1;
+                int w = succ[v][e];
+                if (index[w] < 0) {
+                    index[w] = counter;
+                    low[w] = counter;
+                    counter += 1;
+                    stack.push(w);
+                    on[w] = true;
+                    work.push(w);
+                    next.push(0);
+                } else if (on[w] && index[w] < low[v]) {
+                    low[v] = index[w];
+                }
+                continue;
+            }
+            work.pop();
+            next.pop();
+            if (work.len() > 0) {
+                int u = work[work.len() - 1];
+                if (low[v] < low[u]) { low[u] = low[v]; }
+            }
+            if (low[v] == index[v]) {
+                List<int> members = new List<int>();
+                bool more = true;
+                while (more && stack.len() > 0) {
+                    int x = stack[stack.len() - 1];
+                    stack.pop();
+                    on[x] = false;
+                    members.push(x);
+                    more = x != v;
+                }
+                bool cyclic = members.len() > 1;
+                for (int s = 0; s < succ[v].len() && !cyclic; s += 1) { cyclic = succ[v][s] == v; }
+                if (cyclic) { tm_component(t, members); }
+            }
+        }
+    }
+}
+
+export void termination_report(Checker c, List<Node> decls) {
+    Tm t = new Tm{ctx: c.ctx, constv: new Map<int>(), fn_index: new Map<int>(), fnodes: new List<Node>(),
+        locals: new Map<int>(), assigned: new Map<int>(), fresh: new Map<int>(), list_keys: new Map<string>(), lines: new List<string>(), line_at: new Map<int>(),
+        line_proved: new List<bool>(), line_kind: new List<int>()};
+    Map<Node> consts = new Map<Node>();
+    for (int i = 0; i < decls.len(); i += 1) {
+        if (decls[i].k == N_CONST) { consts.set(decls[i].s, decls[i]); }
+    }
+    for (int j = 0; j < decls.len(); j += 1) {
+        Node d = decls[j];
+        if (d.k == N_CONST && d.kids.len() == 1 && ty_of(d).k == TY_INT) {
+            if (let v = tm_const_value(consts, d.kids[0], 0)) { t.constv.set(d.s, v); }
+        }
+        if (d.k == N_FN && d.kids.len() > d.n) {
+            t.fn_index.set(d.s, t.fnodes.len());
+            t.fnodes.push(d);
+        }
+        if (d.k == N_POLICY && d.kids.len() > d.n) {
+            t.fn_index.set("policy:" + d.s, t.fnodes.len());
+            t.fnodes.push(d);
+        }
+    }
+    for (int k = 0; k < decls.len(); k += 1) {
+        Node d2 = decls[k];
+        if (d2.k == N_FN || d2.k == N_POLICY || d2.k == N_TEST) {
+            tm_begin(t, d2);
+            tm_loops_in(t, d2, 0);
+        }
+    }
+    List<List<int>> succ = new List<List<int>>();
+    for (int f = 0; f < t.fnodes.len(); f += 1) {
+        List<int> out = new List<int>();
+        tm_edges(t, tm_body(t.fnodes[f]), out, 0);
+        succ.push(out);
+    }
+    tm_recursion(t, succ);
+    int loops = 0;
+    int loops_proved = 0;
+    int comps = 0;
+    int comps_proved = 0;
+    for (int l = 0; l < t.lines.len(); l += 1) {
+        println(t.lines[l]);
+        if (t.line_kind[l] == 0) {
+            loops += 1;
+            if (t.line_proved[l]) { loops_proved += 1; }
+        } else {
+            comps += 1;
+            if (t.line_proved[l]) { comps_proved += 1; }
+        }
+    }
+    println("termination: " + int_to_str(loops) + " loops: " + int_to_str(loops_proved) + " proved, " + int_to_str(loops - loops_proved)
+        + " unproved; " + int_to_str(comps) + " recursive components: " + int_to_str(comps_proved) + " proved, " + int_to_str(comps - comps_proved) + " unproved");
+}

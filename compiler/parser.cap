@@ -717,6 +717,111 @@ Node parse_match(Parser p) {
     return m;
 }
 
+// ---- termination measures and the range for (docs/proposals/TERMINATION-V0.1.md) --------------
+
+// `decreases M` or `decreases (M1, M2, ...)`, after a loop's `)` or a function's parameters; none
+// when the clause is absent. A parenthesised list with a comma at its top level is a tuple, compared
+// lexicographically; anything else is one int expression, so `decreases (hi - lo) / 2` is one.
+Node? parse_measure(Parser p) {
+    if (!at(p, "decreases")) { return none; }
+    Node d = node_here(p, N_DECREASES);
+    advance(p);
+    if (at(p, "(") && measure_is_tuple(p)) {
+        advance(p);
+        d.kids.push(parse_expr(p));
+        while (at(p, ",") && !p.failed) {
+            advance(p);
+            d.kids.push(parse_expr(p));
+        }
+        expect(p, ")");
+    } else {
+        d.kids.push(parse_expr(p));
+    }
+    if (!at(p, "{")) { parse_fail(p, "expected '{' after the termination measure"); }
+    return d;
+}
+
+// Does the parenthesised group at the cursor have a comma at its own level? The scan stops at
+// the matching ')' or at the end of the tokens.
+bool measure_is_tuple(Parser p) {
+    int depth = 0;
+    for (int i = p.pos; i < p.toks.len(); i += 1) {
+        Token t = p.toks[i];
+        if (t.k == T_EOF) { return false; }
+        if (t.k == T_OP && (t.s == "(" || t.s == "[" || t.s == "{")) { depth += 1; }
+        if (t.k == T_OP && (t.s == ")" || t.s == "]" || t.s == "}")) {
+            depth -= 1;
+            if (depth == 0) { return false; }
+        }
+        if (t.k == T_OP && t.s == "," && depth == 1) { return true; }
+    }
+    return false;
+}
+
+// for (int i in a..b) B, after `for (`. The bounds are evaluated once, a before b, into hidden
+// locals; the loop is then for (int i = lo; i < hi; i += 1) B, marked (n = 1) so the checker
+// refuses any assignment to i. Its measure, hi - i, needs nothing to be known about B.
+Node parse_range_for(Parser p, Node fn) {
+    Node var = node_here(p, N_DECL);
+    Type vt = parse_type(p);
+    if (vt.k != TY_INT) {
+        parse_fail(p, "the variable of a range for is an int: for (int i in a..b)");
+        return fn;
+    }
+    var.ty = vt;
+    var.s = expect_ident(p);
+    advance(p);
+    Node lo = parse_expr(p);
+    expect(p, "..");
+    Node hi = parse_expr(p);
+    expect(p, ")");
+    if (at(p, "decreases")) {
+        parse_fail(p, "a range for needs no termination measure: its bound is evaluated once and its variable cannot be assigned");
+        return fn;
+    }
+    string tag = "$range" + int_to_str(fn.line) + "$" + int_to_str(fn.col);
+    Node block = mk_node(N_BLOCK, fn.file, fn.line);
+    block.col = fn.col;
+    block.kids.push(range_local(fn, tag + "$lo", lo));
+    block.kids.push(range_local(fn, tag + "$hi", hi));
+    var.kids.push(range_var(fn, tag + "$lo"));
+    fn.n = 1;
+    fn.kids.push(var);
+    Node cond = mk_node(N_BIN, fn.file, fn.line);
+    cond.col = fn.col;
+    cond.s = "<";
+    cond.kids.push(range_var(fn, var.s));
+    cond.kids.push(range_var(fn, tag + "$hi"));
+    fn.kids.push(cond);
+    Node step = mk_node(N_ASSIGN, fn.file, fn.line);
+    step.col = fn.col;
+    step.s = "+=";
+    step.kids.push(range_var(fn, var.s));
+    Node one = mk_node(N_INT, fn.file, fn.line);
+    one.n = 1;
+    step.kids.push(one);
+    fn.kids.push(step);
+    fn.kids.push(parse_block(p));
+    block.kids.push(fn);
+    return block;
+}
+
+Node range_local(Node at, string name, Node init) {
+    Node d = mk_node(N_DECL, at.file, at.line);
+    d.col = at.col;
+    d.s = name;
+    d.ty = mk_type(TY_INT);
+    d.kids.push(init);
+    return d;
+}
+
+Node range_var(Node at, string name) {
+    Node v = mk_node(N_VAR, at.file, at.line);
+    v.col = at.col;
+    v.s = name;
+    return v;
+}
+
 Node parse_stmt_inner(Parser p) {
     if (at(p, "{")) { return parse_block(p); }
     if (at(p, "match")) { return parse_match(p); }
@@ -760,6 +865,7 @@ Node parse_stmt_inner(Parser p) {
         expect(p, "(");
         wn.kids.push(parse_expr(p));
         expect(p, ")");
+        wn.dec = parse_measure(p);
         wn.kids.push(parse_block(p));
         return wn;
     }
@@ -767,10 +873,12 @@ Node parse_stmt_inner(Parser p) {
         Node fn = node_here(p, N_FOR);
         advance(p);
         expect(p, "(");
+        if (ahead(p, 0).k == T_ID && ahead(p, 1).k == T_ID && at_word(p, 2, "in")) { return parse_range_for(p, fn); }
         fn.kids.push(parse_simple(p, ";"));
         fn.kids.push(parse_expr(p));
         expect(p, ";");
         fn.kids.push(parse_simple(p, ")"));
+        fn.dec = parse_measure(p);
         fn.kids.push(parse_block(p));
         return fn;
     }
@@ -967,6 +1075,7 @@ Node parse_decl(Parser p) {
             mf.ty = parse_type(p);
             mf.s = expect_ident(p);
             parse_method_params(p, mf);
+            mf.dec = parse_measure(p);
             mf.kids.push(parse_block(p));
             im.kids.push(mf);
         }
@@ -1100,6 +1209,7 @@ Node parse_decl(Parser p) {
                 fn.kids.push(self);
                 fn.n = 1;
                 parse_params(p, fn);
+                fn.dec = parse_measure(p);
                 fn.kids.push(parse_block(p));
                 // A method of a generic struct is generic in the struct's parameters.
                 for (int mp = 0; mp < stp.len(); mp += 1) {
@@ -1197,6 +1307,7 @@ Node parse_decl(Parser p) {
     fn.s = expect_ident(p);
     List<Node> ftp = parse_type_params(p);
     parse_params(p, fn);
+    fn.dec = parse_measure(p);
     fn.kids.push(parse_block(p));
     for (int fp = 0; fp < ftp.len(); fp += 1) { fn.kids.push(ftp[fp]); }
     return fn;

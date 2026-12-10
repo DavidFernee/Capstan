@@ -51,7 +51,7 @@ WFLAGS="-O2 -std=gnu11 $HARDEN_FLAGS -Wall -Wextra -Werror -Wno-unused-function 
 SAN="-O1 -g -std=gnu11 $HARDEN_FLAGS -w -fsanitize=address,undefined -fno-sanitize-recover=all -I$ROOT/runtime"
 export ASAN_OPTIONS=detect_leaks=0:detect_stack_use_after_return=0
 PY="python3 -I"
-SRC=$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,native,seachest_embed}.cap "$ROOT"/lib/seachest/sha256.cap "$ROOT"/compiler/{seachest_pin,main}.cap)
+SRC=$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,native,seachest_embed}.cap "$ROOT"/lib/seachest/sha256.cap "$ROOT"/compiler/{seachest_pin,termination,main}.cap)
 # The compiler reaches Seachest's internals (its loader pins Seachest's files by SHA-256 and its
 # native backend seals Seachest's image), which only a build that says so may do.
 SRCF="--seachest-tests $SRC"
@@ -1298,6 +1298,17 @@ done
 "$C" build -o "$tmp/self_rg.c" $SRCF && proved=$(grep -o 'cap_[a-z_]*_proved(' "$tmp/self_rg.c" | wc -l | tr -d ' ')
 total=$(grep -oE 'cap_(add|sub|mul|div|mod|neg|list_get|list_set|blist_get|blist_set|str_at)(_proved)?\(' "$tmp/self_rg.c" | wc -l | tr -d ' ')
 ok "the compiler's own code: $proved of $total checks proved unnecessary"
+
+section "termination: measures, the range for and the report (docs/proposals/TERMINATION-V0.1.md)"
+# The report's verdicts on known loops and cycles: each "unproved" one there does not terminate, or
+# needs reasoning the analysis does not do yet (tests/termination/report.cap says which).
+out="$(cd "$ROOT" && "$C" check --termination tests/termination/report.cap 2>&1)"; code=$?
+if [[ $code -eq 0 ]] && diff -u "$ROOT/tests/termination/report.out" - <<<"$out" >"$tmp/diff"; then ok "termination report: $(tail -1 <<<"$out")"
+else bad "termination report" "exit $code"; head -20 "$tmp/diff"; fi
+if "$C" build --termination -o "$tmp/t.c" "$ROOT/tests/termination/report.cap" >"$tmp/log" 2>&1; then bad "--termination outside check" "accepted"
+elif grep -q "applies to check only" "$tmp/log"; then ok "--termination applies to check only"; else bad "--termination outside check" "$(head -1 "$tmp/log")"; fi
+# The ratchet: across the repository, no more loops or cycles unproved than the committed baseline.
+if out="$($PY "$ROOT/tools/termination/ratchet.py" "$C" 2>&1)"; then ok "$out"; else bad "termination ratchet" "$out"; fi
 
 section "conformance: output, stage-0 agreement, warning-free C"
 for f in "$ROOT"/tests/accept/*.cap "$ROOT"/tests/gc/*.cap; do

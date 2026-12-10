@@ -1,8 +1,9 @@
 # Termination v0.1: no infinite loop, no unbounded recursion
 
-**Status:** proposal for David's decision; nothing is implemented. Section 2 is a measurement of
-`main` at 9f2a52c1 (10 December 2026); sections 3 to 8 are a design. Decisions T1 to T10 in
-section 9 are open.
+**Status:** adopted (decisions at the end). Section 2 is a measurement of `main` at 9f2a52c1
+(10 December 2026); sections 3 to 8 are the design. Implemented so far (section 12): the syntax
+(`decreases`, the range `for`) and the termination report with its CI ratchet, T8 stages (1) and
+(2) without `while (let ...)`.
 **Direction it answers:** D16 in `docs/proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md` (PR #1044):
 infinite loops (CWE-835) and unbounded recursion (CWE-674) become inexpressible, language-wide.
 "Our design principle must always be to make vulnerabilities inexpressible." D16 asks first for a
@@ -543,3 +544,37 @@ tools/termination/run.sh --list W:c:worklist   # members of one class (also L:b:
 ## Decisions (David, 10 December 2026)
 
 All recommendations are adopted: T1 measures inferred where possible and every inferred measure printed; T2 add the range `for`; T3 built-in input sources only in v0.1; T4 structural recursion through depth parameters now, `acyclic` types later; T5 a constant depth bound per recursive component, enforced on the native backend; T6 a right but unprovable bound may end in an explicit stop, listed in a report like `trust()` or as a typed outcome; T7 no escape hatch; T8 the staged rollout in this document; T9 `exit()` never returns for the always-returns rule; T10 certificates for the HOL kernel later.
+
+## 12. Implementation status
+
+**Stages (1) and (2) of T8** (branch `lane/language/termination-syntax`):
+
+- `decreases M` and `decreases (M1, M2, ...)` after a loop's `)` and after the parameters of a
+  function, struct method or impl method (`compiler/parser.cap`; the measure hangs from the node's
+  `dec` field, never from its `kids`, so no pass walks it as code). The checker resolves its names
+  and requires each component to be an `int` that calls nothing (O4: CWE-835 on a loop, CWE-674 on
+  a function). Interface signatures and closures take no measure yet.
+- The range `for (int i in a..b)`: the parser lowers it to `{ int lo = a; int hi = b; for (int i =
+  lo; i < hi; i += 1) B }` with hidden locals, and marks the `for` so that the checker refuses any
+  assignment to `i`. Only an ascending step of 1 exists; `..=` and `step` (§3.2) do not yet.
+- Stage 0 skips measures and translates the range `for`; the formatter lays out both; the
+  language server needs no change (it is built from the compiler's front end).
+- `compiler/termination.cap`, run by `capstanc check --termination`, reports every loop and
+  recursive component: a range `for`; a loop no path of which returns to its head; a written or
+  inferred measure that meets O1 to O3; or "unproved" with the obligation that failed. Recursion:
+  Tarjan over the checked program's call graph (instances, impl methods, closures and dispatchers
+  are ordinary functions by then); written measures on every function in a component, or, for a
+  single function, one inferred from the guards at its recursive calls; R1 and R2 at every call.
+  It is a stand-alone analysis (linear forms and an interval of change per term), not yet built on
+  `compiler/ranges.cap`; aliasing is handled conservatively (any call may change any field or any
+  list that is not a fresh local; a mutation through another name of the same type, or of a field
+  with the same name, may change the measured one).
+- `tools/termination/ratchet.py` and `tools/termination/baseline.txt`: the CI ratchet. Today: 3,149
+  loops (1,962 proved, 1,187 unproved) and 223 recursive components (35 proved, 188 unproved), in
+  the 395 of 540 programs that check on their own. The largest unproved group is 863 `for` loops
+  whose bound reads a list's length while the body calls user code (the alias proviso of §2.2),
+  which the range `for` or the effect summaries of §4.4 remove.
+- T9: the always-returns rule already treated a statement `exit(...)` as not returning. The 11
+  unreachable self-calls in `tests/aldis` follow `fail(why)`, a user function that calls `exit`,
+  so removing them needs either a rule for functions that never return or a change to the tests;
+  those tests are built by concatenation and are not in the ratchet yet, so nothing was changed.

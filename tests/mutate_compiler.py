@@ -42,7 +42,7 @@ NAMES = ("ast", "lexer", "parser", "checker", "ranges", "codegen", "native", "ma
 # tools/assurance/test_mutation_campaign.py fails if this list and the Makefile's differ.
 SOURCES = ("compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap", "compiler/ranges.cap",
            "compiler/codegen.cap", "compiler/native.cap", "compiler/seachest_embed.cap", "lib/seachest/sha256.cap",
-           "compiler/seachest_pin.cap", "compiler/main.cap")
+           "compiler/seachest_pin.cap", "compiler/termination.cap", "compiler/main.cap")
 # The compiler reaches Seachest's internals, which only a build that says so may do (as in
 # the Makefile and tests/run.sh).
 SELF_FLAGS = ["--seachest-tests"]

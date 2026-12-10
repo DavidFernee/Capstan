@@ -13,7 +13,7 @@ SOURCE_FILES = (
     "compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap",
     "compiler/checker.cap", "compiler/ranges.cap", "compiler/codegen.cap", "compiler/native.cap",
     "compiler/seachest_embed.cap", "lib/seachest/sha256.cap", "compiler/seachest_pin.cap",
-    "compiler/main.cap",
+    "compiler/termination.cap", "compiler/main.cap",
 )
 
 def run(root, cli, output, *files):
