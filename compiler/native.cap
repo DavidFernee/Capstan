@@ -1018,7 +1018,7 @@ void emit_join(NGen g) {
 // if its header has the mark (bit 0, old) and not the remembered bit (bit 1), the routine
 // wb sets the bit and pushes the block on the mark stack, which holds the remembered set
 // between collections. The barrier is decided by the destination, never by the stored
-// value's type. The inline test preserves every register (flags excepted).
+// value's type. The inline test preserves every register but R10 (and the flags).
 // tests/gc/barrier_sites.py rejects any other store(g, ...) into the heap.
 export void store_heap(NGen g, int base, int disp, int src) {
     store(g, base, disp, src);
@@ -1030,21 +1030,20 @@ export void store_heap_obj(NGen g, int base, int disp, int src, int obj) {
     emit_barrier(g, obj);
 }
 
+// R10 is the barrier's scratch register: no generated code and no routine that stores
+// through store_heap keeps a value in R10 across a store (R10 is used only inside
+// emit_join, emit_mmap, the kernel routines and system calls).
 void emit_barrier(NGen g, int obj) {
     int skip = new_label(g);
-    int scratch = RAX;
-    if (obj == RAX) { scratch = RCX; }
-    push_r(g, scratch);
-    load(g, scratch, obj, -16);
-    alu_ri(g, 4, scratch, 3);
-    alu_ri(g, 7, scratch, 1);
+    load(g, R10, obj, -16);
+    alu_ri(g, 4, R10, 3);
+    alu_ri(g, 7, R10, 1);
     jcc_l(g, CC_NE, skip);
     push_r(g, RDI);
     mov_rr(g, RDI, obj);
     call_l(g, rt_label(g, "wb"));
     pop_r(g, RDI);
     bind(g, skip);
-    pop_r(g, scratch);
 }
 
 // wb: rdi = the payload of a marked block not yet remembered. Preserves every register.
@@ -2832,6 +2831,13 @@ void nx_assign(NGen g, Node s) {
         list_slot(g, "CWE-787", loc_of(s));
         tpop(g, RDX);
         // list_slot leaves the slot in rax and its offset in rcx: the storage is rax - rcx.
+        if (!nx_ref(tt) && s.file != g.rt_file) {
+            // Outside lib/native/rt.cap a list of integers or booleans has pointer-free
+            // storage (only rt.cap can turn a List<int> into a reference array,
+            // rt_list_set_refs): the destination needs no barrier.
+            store(g, RAX, 0, RDX);              // heap-store: atomic (an integer list's storage, user code)
+            return;
+        }
         mov_rr(g, R9, RAX);
         op_rr(g, 41, R9, RCX);
         store_heap_obj(g, RAX, 0, RDX, R9);
