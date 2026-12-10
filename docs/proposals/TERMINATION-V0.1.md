@@ -569,9 +569,9 @@ All recommendations are adopted: T1 measures inferred where possible and every i
   `compiler/ranges.cap`; aliasing is handled conservatively (any call may change any field or any
   list that is not a fresh local; a mutation through another name of the same type, or of a field
   with the same name, may change the measured one).
-- `tools/termination/ratchet.py` and `tools/termination/baseline.txt`: the CI ratchet. Today: 3,149
-  loops (1,962 proved, 1,187 unproved) and 223 recursive components (35 proved, 188 unproved), in
-  the 395 of 540 programs that check on their own. The largest unproved group is 863 `for` loops
+- `tools/termination/ratchet.py` and `tools/termination/baseline.txt`: the CI ratchet. Today: 3,231
+  loops (2,009 proved, 1,222 unproved) and 228 recursive components (38 proved, 190 unproved), in
+  the 412 of 558 programs that check on their own. The largest unproved group is 888 `for` loops
   whose bound reads a list's length while the body calls user code (the alias proviso of §2.2),
   which the range `for` or the effect summaries of §4.4 remove.
 - T9: the always-returns rule already treated a statement `exit(...)` as not returning. The 11

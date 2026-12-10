@@ -8,6 +8,6 @@
   cycle of the checked program with the measure that proves it terminates, inferred or written, or
   "unproved" and which obligation failed (O1 to O3, R1 and R2). It refuses nothing yet.
   `tools/termination/ratchet.py` runs it over the repository, and the test suite fails if more
-  loops or cycles are unproved than `tools/termination/baseline.txt` allows (today 1,187 of 3,149
-  loops and 188 of 223 cycles, in the 395 of 540 programs that check on their own; the 145 built
+  loops or cycles are unproved than `tools/termination/baseline.txt` allows (today 1,222 of 3,231
+  loops and 190 of 228 cycles, in the 412 of 558 programs that check on their own; the 146 built
   by concatenation, such as Shroud's, Aldis's and Seachest's tests, are not covered yet).
