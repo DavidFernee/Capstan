@@ -539,3 +539,7 @@ make bootstrap                      # build/capstanc
 tools/termination/run.sh            # the tables of section 2
 tools/termination/run.sh --list W:c:worklist   # members of one class (also L:b:step, R:direct, ...)
 ```
+
+## Decisions (David, 10 December 2026)
+
+All recommendations are adopted: T1 measures inferred where possible and every inferred measure printed; T2 add the range `for`; T3 built-in input sources only in v0.1; T4 structural recursion through depth parameters now, `acyclic` types later; T5 a constant depth bound per recursive component, enforced on the native backend; T6 a right but unprovable bound may end in an explicit stop, listed in a report like `trust()` or as a typed outcome; T7 no escape hatch; T8 the staged rollout in this document; T9 `exit()` never returns for the always-returns rule; T10 certificates for the HOL kernel later.
