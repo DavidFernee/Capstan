@@ -121,7 +121,7 @@ port closed) and `NET_UNREACHABLE` (-19, no route).
 
 | Builtin | Result | Meaning |
 |---|---|---|
-| `host_tcp(address, port, max_bytes, max_live, reach)`, `host_tcp4(...)` | `TcpAuthority?` | issuers, IPv6 and (only in a `--net-ipv4` build) IPv4, in `main` or a test only (CWE-250); `none` if the address is not canonical, its class is not `reach`, `port` is not 1..65535, `max_bytes` not 1..2^40, `max_live` not 1..64, or the platform has no support |
+| `host_tcp(address, max_bytes, max_live, reach)`, `host_tcp4(...)` | `TcpAuthority?` | issuers, IPv6 and (only in a `--net-ipv4` build) IPv4, in `main` or a test only (CWE-250). `address` is a `NetAddress` (address and port), made only by `net_address("...")` from a checked literal or `host_arg_address(i)` ([SINK-TYPES-NETWORK-V0.1.md](SINK-TYPES-NETWORK-V0.1.md)); `none` if its class is not `reach` or its family not the issuer's, `max_bytes` is not 1..2^40, `max_live` not 1..64, or the platform has no support |
 | `host_udp(...)`, `host_udp4(...)` | `UdpAuthority?` | the same, for UDP |
 | `net_deadline_after(clock, ms)`, `net_deadline_left_ms(d)` | `NetDeadline`, `int` | §4 |
 | `tcp_connect(auth, deadline)` | `TcpStream` | a connected stream, or a poisoned one whose `net_status` says why (holding no reservation) |

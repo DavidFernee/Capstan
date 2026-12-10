@@ -35,3 +35,11 @@
   called before an impl's; a program with both under one name is refused by stage 0, which
   cannot tell a direct call from one through a bound. A user function `run` is called instead
   of the builtin.
+- With Seachest membership and the CWE-694 local-name rule from `main`: Seachest's names keep
+  their spelling only for a file that is Seachest by its pinned text (`file_in_seachest`), not
+  by its path, in the compiler and in stage 0; one visibility test (`visible_from`, with the
+  Seachest files carried in the module table) serves name resolution, the exposure rule and
+  the uses the checker asks about again. A variable of a function type may not take the name
+  of its own file's function or policy, also where other files declare private ones of that
+  name (the checker looks it up under its module-scoped name; stage 0 resolves the name through
+  the file's own declarations instead of a program-wide table of function names).

@@ -1,0 +1,82 @@
+name: Specification site
+
+# Builds the stable-core specification (spec/) into a static site with tools/site/build.py and
+# publishes it with GitHub Pages. It runs only for commits on main, never for pull requests, so
+# the job that may publish never runs code that has not been merged.
+#
+# Pages must be enabled once by the repository's owner: Settings, Pages, Build and deployment,
+# Source: "GitHub Actions". Until then the build job fails with a message that says so.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'spec/**'
+      - 'tools/site/**'
+      - 'tools/spec/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time. A run that has started is allowed to finish, so a deployment is never
+# cut off half way; a newer commit waits for it.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the site
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check that the examples and the grammar are in order
+        run: |
+          python3 -I tests/spec/grammar_test.py
+          python3 -I tests/spec/examples_test.py
+
+      - name: Build
+        run: python3 -I tools/site/build.py --out _site
+
+      - name: Check the site
+        run: python3 -I tests/spec/site_test.py
+
+      - name: Ask whether Pages is enabled
+        id: pages
+        continue-on-error: true
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+      - name: Stop if Pages is not enabled
+        if: steps.pages.outcome != 'success'
+        run: |
+          echo "::error title=GitHub Pages is not enabled::Enable it in the repository's Settings, Pages, Build and deployment, Source: GitHub Actions. Then run this workflow again (Actions, Specification site, Run workflow)."
+          exit 1
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+
+  deploy:
+    name: Publish
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    # The only job that can publish. It checks out nothing and runs no code from the repository:
+    # it hands the artifact the build job made to Pages.
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

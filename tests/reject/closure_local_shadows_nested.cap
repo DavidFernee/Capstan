@@ -1,0 +1,11 @@
+// expect: error[CAP-SHADOW]: 'total' is already declared in an enclosing scope; shadowing is not allowed
+// spec: decl.closure
+// However deep: a closure inside a closure, reusing a name of the function around both.
+int main() {
+    int total = 1;
+    fn() -> int outer = || -> int {
+        fn(int) -> int inner = |int n| -> int { int total = n * 2; return total; };
+        return inner(2);
+    };
+    return outer() + total - 5;
+}

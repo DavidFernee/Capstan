@@ -1,0 +1,219 @@
+# 12 Statements
+
+## 12.1 Blocks
+
+### Syntax
+
+{{grammar: block statement simple-statement}}
+
+### Semantics
+
+A block executes its statements in order. A block is a scope: a variable declared in a block
+is in scope from the end of its declaration to the end of the block.
+
+Every body of an `if`, `while`, `for` or `match` statement is a block; the braces are required.
+
+## 12.2 Variable declarations and definite initialisation
+
+### Syntax
+
+{{grammar: variable-declaration}}
+
+### Constraints
+
+A variable declaration shall have an initialiser. The reference implementation reports its
+absence as `CWE-457`.
+
+The type shall not be `void`, and the initialiser shall be assignable to it (§6.1).
+
+The name shall not be the name of a variable, parameter or binding that is in scope at the
+declaration, nor the name of a constant: a declaration cannot hide another. The reference
+implementation reports the violation as `CAP-SHADOW`. Two blocks neither of which contains the
+other may declare variables of the same name.
+
+### Semantics
+
+A variable declaration evaluates the initialiser, creates a variable and stores the value in
+it. The scope of the variable begins after the declaration, so the initialiser cannot refer to
+the variable it initialises.
+
+Every variable therefore holds a value of its type from the moment it exists. The same holds
+for parameters (initialised by the call, §7.2), bindings (initialised by `if (let ...)`,
+§12.5, and by `match`, §12.7), constants (§7.3), fields (initialised by `new`, §13.4) and
+elements (which exist only once a value has been stored, §14.3 and §14.4). No expression can
+read a variable, field or element that has not been given a value.
+
+## 12.3 Assignment
+
+### Syntax
+
+{{grammar: assignment increment}}
+
+### Constraints
+
+The left-hand expression, the *target*, shall be
+
+- the name of a variable, parameter or binding (not of a constant, and, in a closure body, not
+  of a capture);
+- a field access `e.f` (§13.4); or
+- an index expression `e[i]` (§13.4).
+
+For `=`, the right-hand expression shall be assignable to the type of the target.
+
+For `+=`, the target and the right-hand expression shall both have type `int` or both have
+type `string`. For `-=` they shall both have type `int`. If the target of `+=` or `-=` is an
+index expression `e[i]`, then `e` shall be built only from names, field accesses and index
+expressions, and `i` and every index in `e` shall be a name or an integer literal.
+
+`t++` and `t--` are `t += 1` and `t -= 1`, and are subject to the same constraints. They are
+statements, not expressions.
+
+### Semantics
+
+`t = e` proceeds in this order:
+
+1. if `t` is `a.f`, `a` is evaluated; if `t` is `a[i]`, `a` and then `i` are evaluated;
+2. `e` is evaluated;
+3. the value is stored in the variable `t`, in field `f` of the object, or in element `i` of
+   the list. If `t` is `a[i]` and `i` is negative or not less than the length of the list at
+   this moment, the program stops with `CWE-787`.
+
+`t += e` and `t -= e` proceed in this order:
+
+1. the operand expressions of `t` are evaluated, once, as in step 1 above;
+2. the current value of `t` is read. If `t` is `a[i]` and `i` is out of range, the program
+   stops with `CWE-125`;
+3. `e` is evaluated;
+4. the result of `+` or `-` applied to the value read and the value of `e` is computed (§13.6);
+5. the result is stored, as in step 3 above.
+
+NOTE In step 5 the index is checked again, because evaluating `e` may have shortened the list.
+
+## 12.4 Expression statements
+
+### Constraints
+
+An expression used as a statement shall be a call: a function call, a call of a function
+value, or a method call (§13.4).
+
+### Semantics
+
+The expression is evaluated and its value, if it has one, is discarded.
+
+## 12.5 `if`
+
+### Syntax
+
+{{grammar: if-statement}}
+
+### Constraints
+
+Without `let`, the condition shall have type `bool`.
+
+With `let`, the expression shall have an optional type `T?`. The identifier is a *binding* of
+type `T`, subject to the constraint on names of §12.2, whose scope is the first block.
+
+### Semantics
+
+Without `let`: the condition is evaluated; if it is `true` the first block is executed,
+otherwise the `else` part, if there is one.
+
+With `let`: the expression is evaluated. If its value is not `none`, a variable for the binding
+is created holding that value, and the first block is executed. Otherwise the `else` part, if
+there is one, is executed.
+
+`else if` is an `else` part that is itself an `if` statement.
+
+## 12.6 Loops
+
+### Syntax
+
+{{grammar: while-statement for-statement break-statement continue-statement}}
+
+### Constraints
+
+The condition of a `while` or `for` statement shall have type `bool`.
+
+`break` and `continue` shall appear inside the block of a `while` or `for` statement.
+
+### Semantics
+
+`while (c) B` evaluates `c`; if it is `false` the statement is complete; otherwise it executes
+`B` and repeats.
+
+`for (init; c; step) B` executes `init` once, then behaves as `while (c)` with `B` followed by
+`step`. The whole statement is a scope: a variable declared by `init` is in scope in `c`,
+`step` and `B`, and nowhere else.
+
+`break` completes the innermost enclosing loop. `continue` ends the current execution of the
+innermost enclosing loop's block; in a `for` statement, `step` is then executed before the
+condition is evaluated again.
+
+## 12.7 `match`
+
+### Syntax
+
+{{grammar: match-statement case-clause else-clause}}
+
+### Constraints
+
+The subject, the expression after `match`, shall have an enum type (§7.5).
+
+Each `case` shall name a variant of that enum, and no two cases shall name the same variant. A
+case shall list as many identifiers as its variant's payload has fields. Each is a binding
+with the type of the corresponding field, subject to the constraint on names of §12.2, whose
+scope is the case's block.
+
+**Exhaustiveness.** Every variant of the enum shall be named by a case, unless the statement
+has an `else` clause. The reference implementation reports a violation as `CWE-478`.
+
+### Semantics
+
+The subject is evaluated once. If a case names the variant of its value, variables for that
+case's bindings are created holding the payload's values, in order, and the case's block is
+executed. Otherwise the block of the `else` clause is executed.
+
+Exactly one block is executed. There is no fall-through from one case to the next.
+
+## 12.8 `return`, and functions that always return
+
+### Syntax
+
+{{grammar: return-statement}}
+
+### Constraints
+
+The constraints on `return` are given with functions (§7.2) and closures (§11.2).
+
+A statement *always returns* if it is
+
+- a `return` statement;
+- a block containing a statement that always returns;
+- an `if` statement with an `else` part, both of whose branches always return;
+- a `while` statement whose condition is the literal `true` and whose block contains no `break`
+  that would complete it; or
+- a `match` statement that satisfies §12.7 and each of whose blocks always returns.
+
+NOTE This is a rule about the form of the program. A body that cannot in fact reach its end,
+but does not have one of these forms, is rejected (§7.2).
+
+### Semantics
+
+`return e;` evaluates `e` and completes the call of the enclosing function, method or closure
+with that value. `return;` completes it without a value.
+
+## 12.9 Examples
+
+{{example: stmt_control.cap}}
+
+{{example: stmt_match.cap}}
+
+{{example: stmt_assignment_order.cap}}
+
+{{example: stmt_field_assignment_order.cap}}
+
+{{example: reject/stmt_uninitialised.cap}}
+
+{{example: reject/stmt_shadow.cap}}
+
+{{example: reject/stmt_match_not_exhaustive.cap}}

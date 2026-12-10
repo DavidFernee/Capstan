@@ -1,0 +1,9 @@
+// expect: error[CWE-457]: the initialiser of constant 'TWICE' may read constant 'TABLE' before 'TABLE' has a value (through twice(), which calls a closure)
+// spec: decl.const decl.closure
+// A call through a function value does not say what it calls, so a closure is counted where it
+// is created: twice() creates one that reads TABLE, whoever ends up calling it.
+int apply(fn(int) -> int f, int x) { return f(x); }
+int twice() { return apply(|int x| x + TABLE.len(), 2); }
+const int TWICE = twice();
+const List<int> TABLE = new List<int>();
+int main() { return TWICE; }
