@@ -1301,7 +1301,8 @@ else bad "access witnesses" "$(head -3 "$tmp/log")"; fi
 # Deciding whether a policy can refuse takes bounded time, and running out of budget is an
 # error, never acceptance. A chain of 40 bool locals, each used twice by the next, took time
 # doubling with each local (26 s for 24) while every use re-read its definition; each case here
-# must be decided within 10 s (about 0.01 s is usual, 0.3 s for the one that uses up the budget).
+# must be decided within 10 s (about 0.01 s is usual, 0.1 s for one that uses up its budget,
+# 1.5 s for 30 that use up the compilation's).
 if out="$($PY - "$C" "$tmp/chain.cap" <<'PYEOF' 2>&1
 import subprocess, sys
 capstanc, path = sys.argv[1], sys.argv[2]

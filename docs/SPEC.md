@@ -734,9 +734,10 @@ claimed to provide that property.
     only returns true are all seen. An int at a constant offset (`x + 1`, `x - 2`) is that value
     moved, so `x + 1 > x` is decided too, and whether a symbolic map holds a key is a `bool` of
     its own. This analysis only ever refuses: a policy it cannot decide is left to the witness.
-    Its budget is 65,536 outcomes and 1,000,000 steps, and a policy over the budget is an error
-    in every build (`too complex to show it can refuse`): running out of budget is never
-    acceptance. Both steps run only on a program with no other errors.
+    Its budget is 65,536 outcomes and 250,000 steps (starting an outcome costs 32 of them, so
+    the budget bounds the time, about 0.1 s), and a policy over the budget is an error in every
+    build (`too complex to show it can refuse`): running out of budget is never acceptance. Both
+    steps run only on a program with no other errors.
   - All of this evaluation (the tests, the symbolic runs and the access clauses below) shares
     one budget of 5,000,000 steps per compilation, so that many policies cannot add up to an
     unbounded compile time or an unresponsive language server. Once it is spent nothing more is

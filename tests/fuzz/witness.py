@@ -195,7 +195,9 @@ def check_program(src, d, tally):
             return "the static analysis says P%d cannot refuse, but its denial test passes when run" % i, src
         tally["cannot refuse"] += 1
     for i in range(POLICIES):
-        if i in unshown:
+        # A policy refused as granting every request has no "not shown" message; its own denial
+        # test may still not have been evaluated (checked against the run above).
+        if i in unshown or (i in cannot_refuse and i not in granted):
             tally["not evaluated"] += 1
             continue
         said = "FAIL" if i in granted else "pass"

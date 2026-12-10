@@ -24,7 +24,7 @@
   locals that all end in true. The same evaluator runs the policy on symbolic arguments for every
   outcome of its comparisons (two operands are one variable with two or three values; an int at
   a constant offset is that value moved); locals are computed once, so a chain of 24 `bool`
-  locals that took 26 s, and 40 of them, now take 0.01 s. Over 65,536 outcomes or 1,000,000 steps
+  locals that took 26 s, and 40 of them, now take 0.01 s. Over 65,536 outcomes or 250,000 steps
   the policy is refused as too complex: running out of budget is never acceptance. Thirteen
   reject tests `policy_tautology_*.cap` and `policy_too_complex.cap`; the differential fuzzer
   `tests/fuzz/witness.py` compares the compiler's evaluation with built test programs, now also

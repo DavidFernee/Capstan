@@ -3686,8 +3686,9 @@ const int POL_UNKNOWN = 0;
 const int POL_CANNOT_REFUSE = 1;
 const int POL_TOO_COMPLEX = 2;
 const int LOGIC_MAX_OUTCOMES = 65536;
-const int LOGIC_MAX_STEPS = 1000000;
-const int LOGIC_MAX_LOOP = 64;      // turns of one loop on symbolic arguments
+const int LOGIC_MAX_STEPS = 250000;   // with LOGIC_RUN_STEPS a run, about 0.1 s; the language server re-checks on every edit
+const int LOGIC_MAX_LOOP = 64;        // turns of one loop on symbolic arguments
+const int LOGIC_RUN_STEPS = 32;       // what starting an outcome's run costs, so the budget bounds the time
 
 const int WV_BAD = 0;      // evaluation has stopped
 const int WV_INT = 1;
@@ -3754,6 +3755,7 @@ struct Wit {
     Map<string> atom_enum;   // symbolic enum value -> its enum
     // A constructed request (access_logic): when `model` is set, every symbolic int, string and
     // enum has the value given here, so the evaluation is a concrete one.
+    bool typed;              // record the types of symbolic values (access_logic, which constructs requests)
     bool model;
     Map<int> m_int;
     Map<WVal> m_eq;
@@ -3846,8 +3848,10 @@ WVal wit_sym(Wit w, Node at, string key) {
         }
         return wv(WV_BOOL, wit_var(w, "x" + key, 2, 0, wv(WV_BAD, 0), wv(WV_BAD, 0)));
     }
-    w.atom_ty.set(key, t.k);
-    if (t.k == TY_ENUM) { w.atom_enum.set(key, t.name); }
+    if (w.typed) {
+        w.atom_ty.set(key, t.k);
+        if (t.k == TY_ENUM) { w.atom_enum.set(key, t.name); }
+    }
     return wv_text(WV_SYM, 0, key);
 }
 
@@ -4343,7 +4347,7 @@ Wit new_wit(Checker c) {
         flow: WF_NEXT, ret: wv(WV_NONE, 0), denied: new Map<int>(), unshown: new Map<string>(), symbolic: false,
         sym: new Map<int>(), met: 0, choice: new List<int>(), sizes: new List<int>(), total: 0, spent: false,
         var_kind: new List<int>(), var_key: new List<string>(), var_a: new List<WVal>(), var_b: new List<WVal>(),
-        atom_ty: new Map<int>(), atom_enum: new Map<string>(), model: false,
+        atom_ty: new Map<int>(), atom_enum: new Map<string>(), typed: false, model: false,
         m_int: new Map<int>(), m_eq: new Map<WVal>(), m_bool: new Map<int>(), m_has: new Map<int>()};
 }
 
@@ -4368,6 +4372,7 @@ void wit_note_unshown(Wit w, Node n, int depth) {
 // Run every test's policy assertions. Called only on a program with no errors: every node is
 // typed and every name resolves.
 void wit_run_tests(Wit w, List<Node> decls) {
+    w.typed = false;
     for (int i = 0; i < decls.len(); i += 1) {
         Node t = decls[i];
         if (t.k != N_TEST || t.kids.len() == 0 || !has_policy_assertion(t.kids[0], 0)) { continue; }
@@ -4390,11 +4395,14 @@ void wit_run_tests(Wit w, List<Node> decls) {
 // variable that has a value left and forgets those after it.
 int policy_logic(Wit w, Node p) {
     w.symbolic = true;
+    w.typed = false;
     w.choice = new List<int>();
     w.sizes = new List<int>();
     int steps = 0;
     for (int runs = 0; runs < LOGIC_MAX_OUTCOMES && steps <= LOGIC_MAX_STEPS; runs += 1) {
         wit_reset(w);
+        w.steps = LOGIC_RUN_STEPS;
+        w.total += LOGIC_RUN_STEPS;
         List<WVal> args = new List<WVal>();
         for (int i = 0; i < p.n; i += 1) { args.push(wit_sym(w, p.kids[i], "$" + p.kids[i].s)); }
         int granted = wit_policy(w, p, p.s, args);
@@ -4629,12 +4637,15 @@ int access_logic(Wit w, Node d, Node cond) {
     if (w.spent) { return POL_TOO_COMPLEX; }
     w.symbolic = true;
     w.model = false;
+    w.typed = true;
     w.choice = new List<int>();
     w.sizes = new List<int>();
     int steps = 0;
     bool unshown = false;
     for (int runs = 0; runs < LOGIC_MAX_OUTCOMES && steps <= LOGIC_MAX_STEPS; runs += 1) {
         wit_reset(w);
+        w.steps = LOGIC_RUN_STEPS;
+        w.total += LOGIC_RUN_STEPS;
         for (int i = 0; i < d.n; i += 1) { wit_bind(w, d.kids[i].s, wit_sym(w, d.kids[i], "$" + d.kids[i].s)); }
         WVal v = wit_expr(w, cond);
         steps += w.steps;
