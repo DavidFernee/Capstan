@@ -44,6 +44,9 @@ UNICODE = {
     3: ["u-semicolon none -21", "u-grave none -21", "u-digits ok D", "u-letters none -24", "u-nfd none -21"],
     # "123" is the sole spelling of its key when ignorables are kept.
     4: ["u-semicolon none -24", "u-grave none -24", "u-digits ok D", "u-letters none -24", "u-nfd none -24"],
+    # The same, with the U+00AD probe failing as an I/O error would: a lookup that cannot say is
+    # never a miss (rv22 L2), so "123" is refused.
+    5: ["u-semicolon none -24", "u-grave none -24", "u-digits none -24", "u-letters none -24", "u-nfd none -24"],
 }
 ROOTS = ["arg-directory ok I", "arg-directory-of-file none", "arg-directory-out-of-range none",
          "arg-name file.txt", "arg-parent ok F", "arg-name-of-directory d", "start ok T",
@@ -76,10 +79,12 @@ def main():
         subprocess.run([capstanc, "build", "--strict", "-o", c, src], check=True)
         builds = []
         modes = (("C backend", 0), ("C backend, folding lookups", 1), ("C backend, search-only folding", 2),
-                 ("C backend, search-only ascii-ci", 3), ("C backend, search-only folding keeping ignorables", 4))
+                 ("C backend, search-only ascii-ci", 3), ("C backend, search-only folding keeping ignorables", 4),
+                 ("C backend, as 4 with a failing probe", 5))
         for label, mode in modes:
             exe = os.path.join(tmp, "n%d" % len(builds))
-            extra = ["-DCAP_FS_TEST_FOLD=%d" % mode] if mode else []
+            extra = ["-DCAP_FS_TEST_FOLD=%d" % min(mode, 4)] if mode else []
+            extra += ["-DCAP_FS_TEST_PROBE_FAIL"] if mode == 5 else []
             subprocess.run([cc, "-O2", "-std=gnu11", "-w"] + extra + ["-I" + os.path.join(root, "runtime"), c, "-o", exe], check=True)
             builds.append((label, [exe], mode))
         if sys.platform.startswith("linux") and os.uname().machine == "x86_64":

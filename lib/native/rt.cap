@@ -3084,11 +3084,20 @@ int rt_fs_may_fold(int dirfd) {
     return 1;
 }
 
-// The inode of name in dirfd (not following a link), or -1 if nothing answers to it.
+// The inode of name in dirfd (not following a link); -1 if nothing answers to it (ENOENT, and
+// only that); -2 if the lookup failed otherwise, which proves nothing.
 int rt_fs_ino(int dirfd, string name) {
     string st = rt_sys_stat(dirfd, name, 256);
-    if (rt_le(st, 0, 8) != 0) { return -1; }
+    int r = rt_le(st, 0, 8);
+    if (r == -2) { return -1; }
+    if (r != 0) { return -2; }
     return rt_le(st, 16, 8);
+}
+
+// cap_fs_probe_hits: the probe reaches the object, or the lookup cannot say (rv22 L2).
+bool rt_fs_probe_hits(int dirfd, string probe, int ino) {
+    int got = rt_fs_ino(dirfd, probe);
+    return got == ino || got == -2;
 }
 
 // cap_fs_exact: 0 if name, which reached the object with inode ino in dirfd (ino -1: nothing
@@ -3102,6 +3111,7 @@ int rt_fs_exact(int dirfd, string name, int ino_in) {
     int ino = ino_in;
     if (ino < 0) {
         ino = rt_fs_ino(dirfd, name);
+        if (ino == -2) { return -84; }
         if (ino < 0) { return 0; }
     }
     if (name.len() > 255) { return -84; }
@@ -3150,16 +3160,16 @@ int rt_fs_exact(int dirfd, string name, int ino_in) {
         }
         if (at < 0) { return 0; }
         string probe = name.slice(0, at) + char_str(name.at(at) ^ 32) + name.slice(at + 1, name.len());
-        if (rt_fs_ino(dirfd, probe) == ino) { return -84; }
+        if (rt_fs_probe_hits(dirfd, probe, ino)) { return -84; }
         return 0;
     }
     string certain = rt_fs_fold_probe(name, false);
     if (certain.len() > 0) {
-        if (rt_fs_ino(dirfd, certain) == ino) { return -84; }
+        if (rt_fs_probe_hits(dirfd, certain, ino)) { return -84; }
         return 0;
     }
     string soft = rt_fs_fold_probe(name, true);
-    if (soft.len() == 0 || rt_fs_ino(dirfd, soft) == ino) { return -84; }
+    if (soft.len() == 0 || rt_fs_probe_hits(dirfd, soft, ino)) { return -84; }
     if (rt_fs_sole_spelling(name)) { return 0; }
     return -84;
 }

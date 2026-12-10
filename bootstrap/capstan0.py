@@ -1032,9 +1032,15 @@ def _fs_may_fold(dirfd):
         return 2 if flags[0] & 0x40000000 else 0
     return 1
 def _fs_ino(dirfd, name):
-    # The inode name reaches in dirfd (not through a link), or None.
+    # cap_fs_ino: the inode name reaches in dirfd (not through a link); None if nothing answers to
+    # it (ENOENT, and only that); -1 if the lookup failed otherwise, which proves nothing.
     try: return os.stat(name, dir_fd=dirfd, follow_symlinks=False).st_ino
-    except OSError: return None
+    except FileNotFoundError: return None
+    except OSError: return -1
+def _fs_probe_misses(dirfd, probe, ino):
+    # not cap_fs_probe_hits: the probe finds nothing, or another object (rv22 L2).
+    got = _fs_ino(dirfd, probe)
+    return got != ino and got != -1
 def _fs_exact(dirfd, name, ino):
     # cap_fs_exact: True if name, which reached the object with inode ino in dirfd (None: nothing
     # yet), is the entry stored with exactly those bytes, or if nothing answers to it. Where the
@@ -1043,6 +1049,7 @@ def _fs_exact(dirfd, name, ino):
     if k == 0: return True
     if ino is None:
         ino = _fs_ino(dirfd, name)
+        if ino == -1: return False
         if ino is None: return True
     if len(name) > 255: return False
     try: lfd = os.open(b".", _FS_DIR, dir_fd=dirfd)
@@ -1059,11 +1066,11 @@ def _fs_exact(dirfd, name, ino):
         if at is None:
             at = next((i for i, c in enumerate(name) if (0xC0 <= c <= 0xDE and c != 0xD7) or (0xE0 <= c <= 0xFE and c != 0xF7)), None)
         if at is None: return True
-        return _fs_ino(dirfd, name[:at] + bytes([name[at] ^ 0x20]) + name[at + 1:]) != ino
+        return _fs_probe_misses(dirfd, name[:at] + bytes([name[at] ^ 0x20]) + name[at + 1:], ino)
     probe = _fs_fold_probe(name, False)
-    if probe is not None: return _fs_ino(dirfd, probe) != ino
+    if probe is not None: return _fs_probe_misses(dirfd, probe, ino)
     soft = _fs_fold_probe(name, True)
-    if soft is None or _fs_ino(dirfd, soft) == ino: return False
+    if soft is None or not _fs_probe_misses(dirfd, soft, ino): return False
     return _fs_sole_spelling(name)
 def _fs_exact_last(pdir, name):
     # cap_fs_exact_last: 0 if the last name may be acted on, or the error.

@@ -2728,12 +2728,26 @@ static int cap_fs_may_fold(int dirfd) {
 #endif
 }
 
-/* The inode that name reaches in dirfd (not through a link), or 0 if nothing answers to it. */
+/* The inode that name reaches in dirfd (not through a link); 0 if nothing answers to it (ENOENT,
+   and only that); CAP_FS_INO_UNKNOWN if the lookup failed otherwise, which proves nothing. */
+#define CAP_FS_INO_UNKNOWN ((ino_t)-1)
 static ino_t cap_fs_ino(int dirfd, const char *name) {
     struct stat st;
     char fold[NAME_MAX + 1];
-    if (fstatat(dirfd, CAP_FS_LOOKUP(dirfd, name, fold), &st, AT_SYMLINK_NOFOLLOW) != 0) return 0;
+#if defined(CAP_FS_TEST_PROBE_FAIL)
+    /* tests/fs/fs_names.py: the U+00AD probe fails as an I/O error would */
+    if (strstr(name, "\xC2\xAD") != NULL) { errno = EIO; return CAP_FS_INO_UNKNOWN; }
+#endif
+    if (fstatat(dirfd, CAP_FS_LOOKUP(dirfd, name, fold), &st, AT_SYMLINK_NOFOLLOW) != 0)
+        return errno == ENOENT ? 0 : CAP_FS_INO_UNKNOWN;
     return st.st_ino;
+}
+
+/* Whether a probe spelling reaches the object ino, or the lookup cannot say (rv22 L2): only a
+   probe that finds nothing (ENOENT) or another object is a miss. */
+static bool cap_fs_probe_hits(int dirfd, const char *probe, ino_t ino) {
+    ino_t got = cap_fs_ino(dirfd, probe);
+    return got == ino || got == CAP_FS_INO_UNKNOWN;
 }
 
 /* Whether name, which reached the object with inode ino in dirfd (ino 0: nothing yet), is the
@@ -2761,6 +2775,7 @@ static int cap_fs_exact(int dirfd, const char *name, ino_t ino) {
     if (k == 0) return 0;
     if (ino == 0) {
         ino = cap_fs_ino(dirfd, name);
+        if (ino == CAP_FS_INO_UNKNOWN) return EILSEQ;
         if (ino == 0) return 0;   /* nothing answers to the name: it may be made */
     }
     size_t n = strlen(name);
@@ -2793,11 +2808,11 @@ static int cap_fs_exact(int dirfd, const char *name, ino_t ino) {
         if (at == n) return 0;   /* nothing in it folds */
         memcpy(probe, name, n + 1);
         probe[at] = (char)(probe[at] ^ 0x20);
-        return cap_fs_ino(dirfd, probe) == ino ? EILSEQ : 0;
+        return cap_fs_probe_hits(dirfd, probe, ino) ? EILSEQ : 0;
     }
     if (cap_fs_fold_probe(name, (int64_t)n, false, probe))
-        return cap_fs_ino(dirfd, probe) == ino ? EILSEQ : 0;
-    if (!cap_fs_fold_probe(name, (int64_t)n, true, probe) || cap_fs_ino(dirfd, probe) == ino) return EILSEQ;
+        return cap_fs_probe_hits(dirfd, probe, ino) ? EILSEQ : 0;
+    if (!cap_fs_fold_probe(name, (int64_t)n, true, probe) || cap_fs_probe_hits(dirfd, probe, ino)) return EILSEQ;
     return cap_fs_sole_spelling(name, (int64_t)n) ? 0 : EILSEQ;
 }
 
