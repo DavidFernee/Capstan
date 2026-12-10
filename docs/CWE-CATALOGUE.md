@@ -1020,7 +1020,7 @@ Outside what program code can express. Where a lever is named, software written 
 | [915](https://cwe.mitre.org/data/definitions/915.html) | Improperly Controlled Modification of Dynamically-Determined Object Attributes | Inexpressible: no such construct or API exists |
 | [916](https://cwe.mitre.org/data/definitions/916.html) | Use of Password Hash With Insufficient Computational Effort | Prevented: rejected at compile time |
 | [917](https://cwe.mitre.org/data/definitions/917.html) | Improper Neutralization of Special Elements used in an Expression Language Statement | Inexpressible: no such construct or API exists |
-| [918](https://cwe.mitre.org/data/definitions/918.html) | Server-Side Request Forgery | Inexpressible: no such construct or API exists |
+| [918](https://cwe.mitre.org/data/definitions/918.html) | Server-Side Request Forgery | Prevented: rejected at compile time |
 | [943](https://cwe.mitre.org/data/definitions/943.html) | Improper Neutralization of Special Elements in Data Query Logic | Prevented: rejected at compile time |
 | [1007](https://cwe.mitre.org/data/definitions/1007.html) | Insufficient Visual Distinction of Homoglyphs Presented to User | Prevented: rejected at compile time |
 | [1021](https://cwe.mitre.org/data/definitions/1021.html) | Improper Restriction of Rendered UI Layers or Frames | Not applicable (yet) |
