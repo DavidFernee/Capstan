@@ -165,7 +165,7 @@ def agreement(exe):
     agreed = 0
     for flags, group in sorted(groups.items()):
         fl = flags.split()
-        s, _ = session(exe, {"strict": "--strict" in fl, "release": "--release" in fl})
+        s, _ = session(exe, {"strict": "--strict" in fl, "release": "--release" in fl, "privilegedTests": "--privileged-tests" in fl})
         for n, f in enumerate(group):
             with open(f, "rb") as fh:
                 data = fh.read()

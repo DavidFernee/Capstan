@@ -653,7 +653,10 @@ command line, and to no file they import (the native `--rt` file is not one of t
 compiler's own tests. The CSource tests (`tests/accept/csource*.cap`, `tests/reject/text_csource_*`
 and the other tests that build C, which say `// flags: --privileged-tests`), the generated programs
 of `tests/unit/csource_tokens.py`, the tests and CCAM verification programs that call
-`file_bytes()`, and the mutation campaign's mutant builds (a mutated module's text is not pinned).
+`file_bytes()`, and the mutation campaign's mutant builds (a mutated module's text is not pinned). The
+language server takes the same grant as the initialisation option `privilegedTests` (for the
+document it checks, never for its imports, never with `release`), so that `tests/lsp/sessions.py`
+can compare it with capstanc on those tests.
 Why a user program cannot turn it on:
 
 - it is a command-line option of the compiler and nothing else: no source text, pragma, import or
