@@ -58,6 +58,11 @@
   A = f(); const int B = 1 + 1;`), through a function, a method, a generic and a closure kept in a
   constant (reject tests `witness_const_through_*.cap`); and an assignment evaluates the target's
   receiver, then the old value of a compound assignment, then the right-hand side (L1).
+- Review rv31: tests are evaluated concretely even after an access block's clauses or a policy
+  were run symbolically (a test loop of more than 64 turns stopped and the policy was refused;
+  accept test `policy_witness_after_access.cap`); the search for uses of public policies refuses
+  code nested too deeply to search instead of skipping it; an enum value's payload in an access
+  condition is held to the access logic like the rest of the condition.
 - Decision (David, 10 December 2026): a policy must be shown able to refuse (the witness-of-refusal
   design of this PR), and access blocks that always grant (for example `read: w.name == w.name;`) are
   fixed in the same change, so an always-granting policy or access block is not expressible.

@@ -1258,7 +1258,7 @@ section "policy witnesses: the compiler's evaluation of denial tests agrees with
 # test passes; where it finds one granted, that test fails when run. A file the compiler refuses
 # cannot be built as it is, so its policies are rewritten as functions first
 # (tests/fuzz/policy_functions.py), which computes the same decisions.
-for f in "$ROOT/tests/accept/policy_witness.cap" "$ROOT/tests/accept/policy_witness_order.cap"; do
+for f in "$ROOT/tests/accept/policy_witness.cap" "$ROOT/tests/accept/policy_witness_order.cap" "$ROOT/tests/accept/policy_witness_after_access.cap"; do
   n="accept/$(basename "$f")"; want="$(grep -c '^test ' "$f")"
   if "$C" check --release "$f" >"$tmp/log" 2>&1 && "$C" test -o "$tmp/pw.c" "$f" >>"$tmp/log" 2>&1 && "$CC" $CFLAGS "$tmp/pw.c" -o "$tmp/pw" \
      && "$tmp/pw" >"$tmp/pwout" 2>&1 && grep -q "^$want test(s), 0 failed" "$tmp/pwout"; then ok "$n: every denial the compiler found is a test that passes"

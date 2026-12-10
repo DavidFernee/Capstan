@@ -4372,6 +4372,9 @@ void wit_note_unshown(Wit w, Node n, int depth) {
 // Run every test's policy assertions. Called only on a program with no errors: every node is
 // typed and every name resolves.
 void wit_run_tests(Wit w, List<Node> decls) {
+    // Concrete evaluation: access_logic and policy_logic leave the evaluator symbolic, and a
+    // symbolic run stops loops after LOGIC_MAX_LOOP turns.
+    w.symbolic = false;
     w.typed = false;
     for (int i = 0; i < decls.len(); i += 1) {
         Node t = decls[i];
@@ -10608,7 +10611,12 @@ void check_labels(Checker c, List<Node> decls) {
 // refused in a release build (as trust() is), and always gets an audit note.
 
 void public_policy_uses(Checker c, Node n, int depth) {
-    if (depth > 4000) { return; }
+    if (depth > 4000) {
+        // Fail closed: what is not checked is refused (the parser's nesting limit keeps this
+        // out of reach today).
+        error_at(c.ctx, n, "CWE-862", "this code nests too deeply to check for uses of public policies; simplify it");
+        return;
+    }
     if (n.k == N_AUTHORIZE || n.k == N_ASSERT_DENIED || n.k == N_ASSERT_GRANTED) {
         if (let q = c.policies.get(n.s)) {
             if (q.s2 == "public") { error_at(c.ctx, n, "CWE-862", "public policy '" + n.s + "' grants every request, so it may be named only by a route; use a policy that can refuse"); }
@@ -10658,7 +10666,16 @@ void check_public_policies(Checker c, List<Node> decls) {
 // Is e in the access logic? Its parameters are the names in params.
 string acc_problem(Checker c, Node e, Map<bool> params) {
     int k = e.k;
-    if (k == N_INT || k == N_BOOL || k == N_STR || k == N_ENUMVAL) { return ""; }
+    if (k == N_INT || k == N_BOOL || k == N_STR) { return ""; }
+    if (k == N_ENUMVAL) {
+        // An enum value's payload is held to the same rules as the rest of the condition.
+        if (is_fn_enum(e.s2)) { return "a function value is outside the access logic"; }
+        for (int i = 0; i < e.kids.len(); i += 1) {
+            string r = acc_problem(c, e.kids[i], params);
+            if (r != "") { return r; }
+        }
+        return "";
+    }
     if (k == N_VAR) {
         if (params.has(e.s)) { return ""; }
         return "'" + e.s + "' is not a parameter of the access block";
