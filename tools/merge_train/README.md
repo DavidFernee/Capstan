@@ -91,29 +91,43 @@ whenever any shard did not pass, so they are set aside with the shards they refl
   is not known good on `main` (its base had such jobs, or a debt is open) blames no one either:
   #1033 is told and the train closed.
 - *The debt is in the merge commit.* Landing under the rule writes a trailer into the merge
-  commit, in the same API call that merges: `Macos-Owed: ci.yml, anchor-smoke.yml`. `main` is
-  protected, so the record can be neither lost nor edited. Open debts are read from `main`'s
-  first-parent history (the last 50 first-parent commits); comments on #1033 only report. A
-  malformed trailer, or history that cannot be read, holds the trains and is reported once.
-- *At most one untested landing.* While a debt is open, or `main`'s tip has macOS jobs never
+  commit, in the same API call that merges, naming each workflow and the jobs waived in it:
+  `Macos-Owed: anchor-smoke.yml[anchor (macos-latest, clang)], ci.yml[test (macos-latest, clang,
+  rest)]`. `main` is protected, so the record can be neither lost nor edited; comments on #1033
+  only report.
+- *Only the tool's own merges count.* A trailer is trusted only on a commit with exactly the shape
+  the tool writes (title `Merge train #N: …`, then `Agent: Claude (review session)` and the
+  `Members:` list), two parents, and whose pull request on GitHub (`commits/<sha>/pulls`) is train
+  #N, merged as that commit, from a `train/*` branch whose head is the second parent, authored by
+  `DavidFernee` with the merge worker's body. A trailer anywhere else (a squash merge, a pull
+  request titled to look like one, any other merge) is ignored for debts and reported once.
+- *Which debt can be open.* A train lands only when no debt is open, and runs are serialised, so
+  when a train landed every older debt had been paid (and payment, a passing run, stays true).
+  Only the latest train landing on `main`'s first-parent line can therefore owe anything. Each run
+  walks back from `main`'s tip to it, through any direct merges, reading up to 20 pages of 100
+  commits; if it is not found, or its trailer is malformed, the trains hold and #1033 is told once.
+- *At most one untested landing.* While that debt is open, or `main`'s tip has macOS jobs never
   started or red, the tool builds and lands no train, so a macOS-only regression cannot land
-  repeatedly during an outage. A debt is paid once, for each workflow it names, a run of that
-  workflow on the debt's commit or a later commit on `main`'s first-parent line has every macOS
-  job concluded `success` (`skipped` does not count). Because no debt is incurred while one is
-  open, the walk back through history stops at the first paid debt.
-- *Paying it.* A workflow that runs on a push to `main` (`ci`) waits for its push run; one that
-  does not (anchor-smoke, portable-assurance) is dispatched on `main`. macOS jobs cancelled or
-  skipped again are re-run one by one (`actions/jobs/<id>/rerun`, at most twice, never the whole
-  run's failed jobs); then the workflow is dispatched, at most twice per debt (counted from
-  GitHub's `workflow_dispatch` runs on the debt's line). After that, if a dispatch or every re-run
-  request fails, or if a macOS job ran and failed, #1033 is told once and the hold stays until
-  macOS passes (by hand if need be).
+  repeatedly during an outage. The debt is paid once, for each workflow it names, a run of that
+  workflow on the landing or a later commit on `main`'s first-parent line has every macOS job
+  concluded `success` (`skipped` does not count) and includes every job that was waived (so a
+  shrunk matrix cannot pay).
+- *Paying it.* A workflow that runs on a push to `main` (`ci`) waits for its push run; if none
+  has started two hours after the landing (a skipped push run, say), it is dispatched instead.
+  One that does not run on push (anchor-smoke, portable-assurance) is dispatched on `main`.
+  macOS jobs cancelled or skipped again are re-run one by one (`actions/jobs/<id>/rerun`, at most
+  twice, never the whole run's failed jobs); then the workflow is dispatched, at most twice per
+  debt (counted from GitHub's `workflow_dispatch` runs on the debt's line). After that, if a
+  workflow cannot be dispatched, if a dispatch or every re-run request fails, or if a macOS job
+  ran and failed, #1033 is told once and the hold stays until macOS passes (by hand if need be).
 - *`main`'s tip.* Each run also looks at `main`'s tip. macOS jobs GitHub never started there are
   re-run one by one (at most twice; if spent or every request is refused, reported once), and a
   macOS job that ran and failed there is reported once. Either holds all trains until macOS passes.
-- *One run at a time.* An acting run takes an exclusive lock (`merge-train.lock` in the clone's
-  common git directory, shared by its worktrees) and exits if another run holds it, so two runs
-  cannot both pass the checks above and land. `--dry-run` takes no lock.
+- *One run at a time, on one worker.* An acting run takes an exclusive lock
+  (`merge-train.lock` in the clone's common git directory, shared by its worktrees) and exits if
+  another run holds it, so two runs cannot both pass the checks above and land. The lock is
+  local: **the tool must run on one worker machine only.** Two workers on different machines
+  could both land, breaking the invariant the debt check relies on. `--dry-run` takes no lock.
 
 **The train's own changes are mechanical.** Apart from the merges themselves, a train can carry two changes that no one reviewed. Both are made by the tool, and both stay mechanical:
 

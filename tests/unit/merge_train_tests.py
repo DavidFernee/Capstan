@@ -49,6 +49,22 @@ WORKFLOW_FILES = {
 }
 
 
+def train_merge(gh, c, n=100, owed=None, date=None):
+    """A merge commit c exactly as the tool makes it when it lands train #n, with the pull request
+    GitHub associates with it. owed: {workflow path: waived job names}."""
+    title, msg = mt.train_merge_message(n, [{"pr": 1, "sha": sha("1")}], owed)
+    head = "head-" + c
+    gh.commit_pulls[c] = [{"number": n, "merge_commit_sha": c, "user": {"login": "DavidFernee"},
+                           "head": {"ref": "train/2026-12-01-%d" % n, "sha": head},
+                           "body": mt.WORKER_PREFIX + " Merge train"}]
+    return {"sha": c, "message": title + "\n\n" + msg, "second": head, "date": date}
+
+
+HOL = "test (macos-latest, clang, hol)"
+CI = {".github/workflows/ci.yml": [HOL]}
+ANCHOR = {".github/workflows/anchor-smoke.yml": ["anchor (macos-latest, clang)"]}
+
+
 class FakeGitHub:
     """Answers the REST paths the tool uses from dictionaries; records every write."""
 
@@ -72,7 +88,8 @@ class FakeGitHub:
                               99: {"id": 99, "path": ".github/workflows/nodispatch.yml"}}
         self.run_jobs = {}      # workflow run id -> its Actions jobs
         self.fail_writes = ()   # path prefixes whose writes fail
-        self.history = None     # main's commits, newest first (default: main alone, no trailer)
+        self.history = None     # main's commits, newest first (default: main, a train landing)
+        self.commit_pulls = {}  # commit sha -> the pull requests GitHub associates with it
         self.workflow_files = dict(WORKFLOW_FILES)
 
     # reads
@@ -86,6 +103,8 @@ class FakeGitHub:
         if path.startswith("compare/"):
             a, b = path[len("compare/"):].split("...")
             return self.compares.get((a, b), {"status": "diverged", "commits": []})
+        if path.startswith("commits/") and path.endswith("/pulls"):
+            return self.commit_pulls.get(path.split("/")[1], [])
         if path.startswith("commits/"):
             return {"parents": []}
         if path.startswith("actions/jobs/"):
@@ -94,7 +113,9 @@ class FakeGitHub:
             return self.annotations[int(path.split("/")[1])]
         if path.startswith("commits?sha="):
             if self.history is None:
-                return [{"sha": self.main, "parents": [], "commit": {"message": "Initial"}}]
+                e = train_merge(self, self.main, n=50)
+                return [{"sha": self.main, "commit": {"message": e["message"]},
+                         "parents": [{"sha": "p" * 40}, {"sha": e["second"]}]}]
             return self.history
         if path.startswith("actions/workflows/") and "/runs?" in path:
             name = path.split("/")[2]
@@ -713,27 +734,43 @@ class MacosCapacity(unittest.TestCase):
         return [w for w in gh.writes if w[1] in ["issues/%d/comments" % m for m in members]]
 
     def history(self, gh, *commits):
-        """main's first-parent history, newest first: (sha, message) pairs, each the first parent
-        of the one before."""
-        gh.history = [{"sha": c, "commit": {"message": m},
-                       "parents": [{"sha": commits[i + 1][0]}] if i + 1 < len(commits) else []}
-                      for i, (c, m) in enumerate(commits)]
-        gh.main = commits[0][0]
+        """main's first-parent history, newest first: train_merge entries or (sha, message[,
+        second parent]) tuples, each the first parent of the one before."""
+        es = [c if isinstance(c, dict) else {"sha": c[0], "message": c[1],
+                                             "second": c[2] if len(c) > 2 else None} for c in commits]
+        gh.history = [{"sha": e["sha"],
+                       "commit": dict({"message": e["message"]},
+                                      **({"committer": {"date": e["date"]}} if e.get("date") else {})),
+                       "parents": ([{"sha": es[i + 1]["sha"]}] if i + 1 < len(es) else [{"sha": "0" * 40}])
+                       + ([{"sha": e["second"]}] if e.get("second") else [])}
+                      for i, e in enumerate(es)]
+        gh.main = es[0]["sha"]
 
-    def owes(self, names):
-        return "Merge train #100: #1, #2\n\nMembers:\n#1 at x\n\n%s: %s" % (mt.OWED_TRAILER, names)
+    def tm(self, gh, c, owed=None, n=100, date=None):
+        return train_merge(gh, c, n=n, owed=owed, date=date)
 
     def debts(self, gh):
         return mt.Run(gh, None, log=lambda *a: None).debts(gh.main)
 
     def test_parse_owed(self):
-        self.assertEqual(mt.parse_owed("x\n\nMacos-Owed: ci.yml, anchor-smoke.yml"),
-                         ([".github/workflows/anchor-smoke.yml", ".github/workflows/ci.yml"], None))
-        self.assertEqual(mt.parse_owed("no trailer"), ([], None))
-        for bad in ("Macos-Owed:", "Macos-Owed: ../etc/passwd", "Macos-Owed: ci.yml anchor.yml",
-                    "Macos-Owed: ci.yml,", "Macos-Owed: ci"):
-            self.assertEqual(mt.parse_owed(bad)[0], [])
+        owed = {".github/workflows/ci.yml": [HOL, "test (macos-latest, clang, rest)"],
+                ".github/workflows/anchor-smoke.yml": ["anchor (macos-latest, clang)"]}
+        text = mt.format_owed(owed)
+        self.assertEqual(text, "anchor-smoke.yml[anchor (macos-latest, clang)], "
+                               "ci.yml[test (macos-latest, clang, hol); test (macos-latest, clang, rest)]")
+        self.assertEqual(mt.parse_owed("x\n\nMacos-Owed: " + text), (owed, None))
+        self.assertEqual(mt.parse_owed("no trailer"), ({}, None))
+        for bad in ("Macos-Owed:", "Macos-Owed: ../etc/passwd[x]", "Macos-Owed: ci.yml",
+                    "Macos-Owed: ci.yml[a] anchor.yml[b]", "Macos-Owed: ci.yml[a],",
+                    "Macos-Owed: ci.yml[]", "Macos-Owed: ci.yml[a;b]", "Macos-Owed: ci[a]"):
+            self.assertEqual(mt.parse_owed(bad)[0], {})
             self.assertIsNotNone(mt.parse_owed(bad)[1], bad)
+        title, msg = mt.train_merge_message(7, [{"pr": 1, "sha": "a"}], CI)
+        commit = {"commit": {"message": title + "\n\n" + msg}, "parents": [{"sha": "p"}, {"sha": "h"}]}
+        self.assertEqual(mt.looks_like_train_merge(commit), 7)
+        self.assertIsNone(mt.looks_like_train_merge(dict(commit, parents=[{"sha": "p"}])))  # squash
+        self.assertIsNone(mt.looks_like_train_merge(
+            dict(commit, commit={"message": "Macos-Owed: ci.yml[x] (#5)\n\n" + msg})))
 
     def test_capacity_only_lands_with_the_debt_in_the_merge_commit_and_stops(self):
         gh, run = self.setup([1, 2], {"hol": "capacity", "native": "capacity", "rest": "capacity"})
@@ -742,9 +779,12 @@ class MacosCapacity(unittest.TestCase):
         run.run()
         put = [w for w in gh.writes if w[0] == "PUT"]
         self.assertEqual([w[1] for w in put], ["pulls/100/merge"])
-        # The debt is written by the call that merges, as a trailer of the merge commit.
-        self.assertTrue(put[0][2]["commit_message"].endswith("\n\nMacos-Owed: ci.yml"))
-        self.assertEqual(mt.parse_owed(put[0][2]["commit_message"]), ([".github/workflows/ci.yml"], None))
+        # The debt is written by the call that merges, as a trailer of the merge commit naming
+        # each waived job.
+        self.assertTrue(put[0][2]["commit_message"].endswith(
+            "\n\nMacos-Owed: ci.yml[test (macos-latest, clang, hol); test (macos-latest, clang, native); "
+            "test (macos-latest, clang, rest)]"))
+        self.assertEqual(put[0][2]["commit_title"], "Merge train #100: #1, #2")
         self.assertEqual(built, [])  # no next train in the same run
         notes = self.coord(gh)
         self.assertEqual(len(notes), 1)
@@ -764,7 +804,7 @@ class MacosCapacity(unittest.TestCase):
         gh.prs[101] = gh.prs.pop(100)
         gh.prs[101]["number"] = 101
         gh.prs[101]["body"] = gh.prs[101]["body"].replace(MAIN, L)
-        self.history(gh, (L, self.owes("ci.yml")), (MAIN, "before"))
+        self.history(gh, self.tm(gh, L, CI), self.tm(gh, MAIN, n=50))
         gh.checks_[L] = ([], [])
         CapacityChecks({"hol": "pending"}).install(gh, L)
         built = []
@@ -793,7 +833,7 @@ class MacosCapacity(unittest.TestCase):
         L = sha("L")
         p, cs = approved_pr(1, sha("1"))
         gh = FakeGitHub([p], {1: cs}, checks={sha("1"): (green(), [])})
-        self.history(gh, (L, self.owes("ci.yml")), (MAIN, "before"))
+        self.history(gh, self.tm(gh, L, CI), self.tm(gh, MAIN, n=50))
         CapacityChecks({}).install(gh, L)  # macOS passed on main
         logs = []
         mt.Run(gh, None, log=logs.append).run()
@@ -803,7 +843,7 @@ class MacosCapacity(unittest.TestCase):
     def test_skipped_macos_does_not_pay_a_debt(self):
         L = sha("L")
         gh = FakeGitHub(checks={})
-        self.history(gh, (L, self.owes("ci.yml")), (MAIN, "before"))
+        self.history(gh, self.tm(gh, L, CI), self.tm(gh, MAIN, n=50))
         c = CapacityChecks({}).install(gh, L)
         for j in gh.run_jobs[77]:
             j["conclusion"] = "skipped"
@@ -814,19 +854,21 @@ class MacosCapacity(unittest.TestCase):
         gh = FakeGitHub(checks={})
         # O is an older debt with no runs at all: the walk stops at L, which is paid, so O is
         # (by construction) never looked at.
-        self.history(gh, (T, "later"), (L, self.owes("ci.yml")), (O, self.owes("anchor-smoke.yml")))
+        self.history(gh, (T, "later"), self.tm(gh, L, CI), self.tm(gh, O, ANCHOR, n=90))
         CapacityChecks({"hol": "capacity"}, attempt=mt.MAX_RERUNS + 1).install(gh, L)
         CapacityChecks({}, run_id=80).install(gh, T)
         self.assertEqual(self.debts(gh), [])
         gh.runs.pop(T)
-        self.assertEqual(len(self.debts(gh)), 2)  # L unpaid: O is checked too
+        # L unpaid. O is older than the latest train landing (L), which could land only with O
+        # paid, so only L's debt can be open.
+        self.assertEqual(len(self.debts(gh)), 1)
 
     def test_debt_survives_comments(self):
         # Nothing on the coordination issue: the debt is read from the merge commit alone.
         L = sha("L")
         p, cs = approved_pr(1, sha("1"))
         gh = FakeGitHub([p], {1: cs}, checks={sha("1"): (green(), [])})
-        self.history(gh, (L, self.owes("anchor-smoke.yml")), (MAIN, "before"))
+        self.history(gh, self.tm(gh, L, ANCHOR), self.tm(gh, MAIN, n=50))
         CapacityChecks({}).install(gh, L)
         logs = []
         mt.Run(gh, None, log=logs.append).run()
@@ -836,7 +878,9 @@ class MacosCapacity(unittest.TestCase):
     def test_malformed_trailer_or_unreadable_history_holds(self):
         p, cs = approved_pr(1, sha("1"))
         gh = FakeGitHub([p], {1: cs}, checks={sha("1"): (green(), [])})
-        self.history(gh, (sha("L"), "x\n\nMacos-Owed: ci"), (MAIN, "before"))
+        bad = self.tm(gh, sha("L"))
+        bad["message"] += "\n\nMacos-Owed: ci"
+        self.history(gh, bad, self.tm(gh, MAIN, n=50))
         logs = []
         mt.Run(gh, None, log=logs.append).run()
         self.assertFalse(any("train plan" in l for l in logs))
@@ -851,7 +895,7 @@ class MacosCapacity(unittest.TestCase):
         L = sha("L")
         p, cs = approved_pr(1, sha("1"))
         gh = FakeGitHub([p], {1: cs}, checks={sha("1"): (green(), [])})
-        self.history(gh, (L, self.owes("ci.yml")), (MAIN, "before"))
+        self.history(gh, self.tm(gh, L, CI), self.tm(gh, MAIN, n=50))
         CapacityChecks({"native": "failure"}).install(gh, L)
         logs = []
         run = mt.Run(gh, None, log=logs.append)
@@ -869,12 +913,15 @@ class MacosCapacity(unittest.TestCase):
         gh, run = self.setup([1, 2], {}, anchor="capacity")
         run.run()
         put = [w for w in gh.writes if w[0] == "PUT"]
-        self.assertEqual(mt.parse_owed(put[0][2]["commit_message"]),
-                         ([".github/workflows/anchor-smoke.yml"], None))
+        self.assertEqual(mt.parse_owed(put[0][2]["commit_message"]), (ANCHOR, None))
         self.assertIn("`anchor (macos-latest, clang)`", self.coord(gh)[0])
         self.assertEqual(self.member_comments(gh, [1, 2]), [])
         # Next run: main is the merge commit; anchor-smoke has no run there: dispatch it.
-        self.history(gh, ("landed", put[0][2]["commit_message"]), (MAIN, "before"))
+        landed = self.tm(gh, "landed", ANCHOR)
+        self.assertEqual(mt.looks_like_train_merge(
+            {"commit": {"message": put[0][2]["commit_title"] + "\n\n" + put[0][2]["commit_message"]},
+             "parents": [{"sha": MAIN}, {"sha": sha("h")}]}), 100)
+        self.history(gh, landed, self.tm(gh, MAIN, n=50))
         CapacityChecks({}).install(gh, "landed")
         run.run()
         self.assertIn(("POST", "actions/workflows/anchor-smoke.yml/dispatches", {"ref": "main"}), gh.writes)
@@ -882,10 +929,99 @@ class MacosCapacity(unittest.TestCase):
         CapacityChecks({}, anchor="success", event="workflow_dispatch").install(gh, "landed")
         self.assertEqual(self.debts(gh), [])
 
+    def held(self, gh):
+        logs = []
+        mt.Run(gh, None, log=logs.append).run()
+        return not any("train plan" in l for l in logs)
+
+    def eligible(self, **kw):
+        p, cs = approved_pr(1, sha("1"))
+        return FakeGitHub([p], {1: cs}, checks={sha("1"): (green(), [])}, **kw)
+
+    def test_window_exhaustion_holds(self):
+        # No train landing within the pages read: hold and report, never forget a debt.
+        gh = self.eligible()
+        chain = [("%040x" % i, "direct merge %d" % i) for i in range(1, 2200)]
+        self.history(gh, *chain)
+        self.assertTrue(self.held(gh))
+        self.assertEqual(len([b for b in self.coord(gh) if "no merge-train landing found" in b]), 1)
+
+    def test_debt_survives_direct_merges(self):
+        L = sha("L")
+        gh = self.eligible()
+        chain = [("%040x" % i, "direct merge %d" % i) for i in range(1, 120)]
+        self.history(gh, *(chain + [self.tm(gh, L, ANCHOR), self.tm(gh, MAIN, n=50)]))
+        self.assertTrue(self.held(gh))
+        self.assertIn(("POST", "actions/workflows/anchor-smoke.yml/dispatches", {"ref": "main"}), gh.writes)
+
+    def test_forged_train_title_does_not_hide_a_real_debt(self):
+        # Above the real landing L (owing anchor-smoke): a merge whose message copies a train's,
+        # trailer included, but whose pull request is not a train; ci.yml passes on it.
+        L, F = sha("L"), sha("F")
+        gh = self.eligible()
+        forged = train_merge(gh, F, n=200, owed=CI)
+        gh.commit_pulls[F][0]["head"]["ref"] = "claude/innocent"
+        self.history(gh, forged, self.tm(gh, L, ANCHOR), self.tm(gh, MAIN, n=50))
+        CapacityChecks({}).install(gh, F)
+        self.assertTrue(self.held(gh))
+        self.assertIn(("POST", "actions/workflows/anchor-smoke.yml/dispatches", {"ref": "main"}), gh.writes)
+        self.assertEqual(len([b for b in self.coord(gh) if "is ignored for macOS debts" in b]), 1)
+        # The other ways a pull request can be passed off as a train: none is trusted.
+        for change in (lambda p: p.update(number=201), lambda p: p.update(merge_commit_sha=L),
+                       lambda p: p["head"].update(sha="other"), lambda p: p.update(body="**Codex:** x"),
+                       lambda p: p["user"].update(login="someone")):
+            forged = train_merge(gh, F, n=200, owed=CI)
+            change(gh.commit_pulls[F][0])
+            self.assertFalse(mt.Run(gh, None, log=lambda *a: None).trusted_train(
+                {"sha": F, "commit": {"message": forged["message"]},
+                 "parents": [{"sha": L}, {"sha": forged["second"]}]}))
+
+    def test_squash_message_trailer_is_ignored(self):
+        S = sha("S")
+        gh = self.eligible()
+        # A squash merge (one parent) whose message carries a trailer: not a debt, reported once.
+        self.history(gh, (S, "Fix things (#5)\n\nMacos-Owed: ci.yml[%s]" % HOL), self.tm(gh, MAIN, n=50))
+        self.assertFalse(self.held(gh))
+        self.assertEqual(len([b for b in self.coord(gh) if "is ignored for macOS debts" in b]), 1)
+
+    def test_trailer_on_a_non_train_merge_is_ignored(self):
+        M = sha("M")
+        gh = self.eligible()
+        self.history(gh, (M, "Merge pull request #5 from x/y\n\nMacos-Owed: ci.yml[%s]" % HOL, "h" * 40),
+                     self.tm(gh, MAIN, n=50))
+        self.assertFalse(self.held(gh))
+
+    def test_shrunk_matrix_does_not_pay(self):
+        L = sha("L")
+        gh = FakeGitHub(checks={})
+        owed = {".github/workflows/ci.yml": [HOL, "test (macos-latest, clang, gone)"]}
+        self.history(gh, self.tm(gh, L, owed), self.tm(gh, MAIN, n=50))
+        CapacityChecks({}).install(gh, L)   # every macOS job passed, but not the waived `gone`
+        self.assertEqual(len(self.debts(gh)), 1)
+        self.assertIn(("POST", "actions/workflows/ci.yml/dispatches", {"ref": "main"}), gh.writes)
+
+    def test_missing_push_run_waits_then_dispatches(self):
+        L = sha("L")
+        now = mt.datetime.datetime(2026, 12, 10, 12, 0, tzinfo=mt.datetime.timezone.utc)
+        for landed_at, dispatched in (("2026-12-10T11:00:00Z", False), ("2026-12-10T09:00:00Z", True)):
+            gh = FakeGitHub(checks={})
+            self.history(gh, self.tm(gh, L, CI, date=landed_at), self.tm(gh, MAIN, n=50))
+            gh.checks_[L] = ([], [])
+            why = mt.Run(gh, None, log=lambda *a: None, now=now).debts(L)
+            self.assertEqual(len(why), 1)
+            self.assertEqual(("POST", "actions/workflows/ci.yml/dispatches", {"ref": "main"}) in gh.writes,
+                             dispatched, landed_at)
+        # No workflow_dispatch either: reported once and held.
+        gh = FakeGitHub(checks={})
+        gh.workflow_files[".github/workflows/ci.yml"] = "on:\n  push:\n    branches: [main]\n"
+        self.history(gh, self.tm(gh, L, CI, date="2026-12-10T09:00:00Z"), self.tm(gh, MAIN, n=50))
+        self.assertEqual(len(mt.Run(gh, None, log=lambda *a: None, now=now).debts(L)), 1)
+        self.assertEqual(len([b for b in self.coord(gh) if "has no workflow_dispatch" in b]), 1)
+
     def test_failed_dispatch_is_reported_and_holds(self):
         L = sha("L")
         gh = FakeGitHub(checks={})
-        self.history(gh, (L, self.owes("anchor-smoke.yml")), (MAIN, "before"))
+        self.history(gh, self.tm(gh, L, ANCHOR), self.tm(gh, MAIN, n=50))
         CapacityChecks({}).install(gh, L)
         gh.fail_writes = ("actions/workflows/",)
         logs = []

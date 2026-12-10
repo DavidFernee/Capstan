@@ -221,13 +221,18 @@ MAX_DISPATCHES = 2     # workflow_dispatch attempts per workflow per untested la
 # or landed, so at most one landing is ever untested on macOS.
 OWED_TRAILER = "Macos-Owed"
 OWED_LINE = re.compile(r"^%s:(.*)$" % OWED_TRAILER, re.M)
-WORKFLOW_FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.ya?ml")
-HISTORY_WINDOW = 50    # first-parent commits of main read for debts (trains and direct merges)
-HISTORY_PAGES = 10     # at most this many pages of 100 commits to find them
+# `Macos-Owed: ci.yml[test (macos-latest, clang, rest); test (macos-latest, clang, hol)], ...`:
+# each workflow with the names of the jobs waived, so a run with a shrunk matrix cannot pay.
+OWED_ITEM = re.compile(r"([A-Za-z0-9][A-Za-z0-9._-]*\.ya?ml)\[([^\[\];\n]+(?:; [^\[\];\n]+)*)\]")
+JOB_NAME_OK = re.compile(r"[^\[\];\n]+")
+TRAIN_TITLE = re.compile(r"Merge train #(\d+): ")
+HISTORY_PAGES = 20     # pages of 100 commits read to find the latest train landing on main
+PUSH_RUN_GRACE = datetime.timedelta(hours=2)   # then a missing push run is dispatched instead
 MACOS_RED_MARKER = "<!-- merge-train-macos-red:{sha}:{what} -->"
 MACOS_UNRUN_MARKER = "<!-- merge-train-macos-unrun:{sha}:{what} -->"
 MACOS_DISPATCH_FAILED_MARKER = "<!-- merge-train-macos-dispatch-failed:{sha}:{path} -->"
 MACOS_RERUN_FAILED_MARKER = "<!-- merge-train-macos-rerun-failed:{sha}:{what} -->"
+MACOS_IGNORED_TRAILER_MARKER = "<!-- merge-train-macos-ignored-trailer:{sha} -->"
 MACOS_DEBT_UNREADABLE_MARKER = "<!-- merge-train-macos-debt-unreadable:{sha} -->"
 
 
@@ -307,16 +312,49 @@ def macos_jobs_result(run, jobs):
     return ("red", real) if real else ("cancelled", bad)
 
 
+def format_owed(waived_jobs):
+    """The `Macos-Owed:` trailer value for {workflow path: [waived job names]}."""
+    return ", ".join("%s[%s]" % (os.path.basename(p), "; ".join(sorted(set(n))))
+                     for p, n in sorted(waived_jobs.items()))
+
+
 def parse_owed(message):
-    """The workflow paths a merge commit's `Macos-Owed:` trailer owes, as (paths, error). A trailer
-    that does not name only workflow files is an error: the caller holds and reports."""
-    paths = []
+    """({workflow path: sorted waived job names}, error) from a commit message's `Macos-Owed:`
+    trailers. Anything that is not exactly the form format_owed writes is an error."""
+    out = {}
     for m in OWED_LINE.finditer(message or ""):
-        names = [x.strip() for x in m.group(1).split(",")]
-        if not names or any(not WORKFLOW_FILE.fullmatch(x) for x in names):
-            return [], "malformed %s trailer: %r" % (OWED_TRAILER, m.group(0)[:200])
-        paths += [".github/workflows/" + x for x in names]
-    return sorted(set(paths)), None
+        value = m.group(1).strip()
+        items = OWED_ITEM.findall(value)
+        if not items or ", ".join("%s[%s]" % it for it in items) != value:
+            return {}, "malformed %s trailer: %r" % (OWED_TRAILER, m.group(0)[:200])
+        for f, names in items:
+            out.setdefault(".github/workflows/" + f, set()).update(names.split("; "))
+    return {p: sorted(n) for p, n in out.items()}, None
+
+
+def train_merge_message(n, members, owed=None):
+    """(title, message) of the merge commit the tool makes when it lands train #n. The tool trusts
+    a `Macos-Owed:` trailer only on a commit of exactly this shape (and see Run.trusted_train)."""
+    title = "Merge train #%d: %s" % (n, ", ".join("#%d" % m["pr"] for m in members))
+    message = "%s\n\nMembers:\n%s" % (AGENT_TRAILER, "\n".join(
+        "#%d at %s" % (m["pr"], m["sha"]) for m in members))
+    if owed:
+        message += "\n\n%s: %s" % (OWED_TRAILER, format_owed(owed))
+    return title, message
+
+
+def looks_like_train_merge(commit):
+    """The train number if a commit's message has the shape train_merge_message writes and it has
+    two parents; else None. (Run.trusted_train also checks the pull request.)"""
+    msg = (commit.get("commit") or {}).get("message") or ""
+    title, _, rest = msg.partition("\n\n")
+    m = TRAIN_TITLE.match(title)
+    if not m or len(commit.get("parents") or []) != 2:
+        return None
+    lines = rest.split("\n")
+    if not lines or lines[0] != AGENT_TRAILER or lines[1:3] != ["", "Members:"]:
+        return None
+    return int(m.group(1))
 
 
 def first_parent_line(commits, tip):
@@ -963,12 +1001,14 @@ def build_train_locally(repo_dir, main_sha, members, log, regen=True):
 # The run
 
 class Run:
-    def __init__(self, gh, repo_dir, log=print, regen=True, today=None, wait_merged=60, batch=BATCH):
+    def __init__(self, gh, repo_dir, log=print, regen=True, today=None, wait_merged=60, batch=BATCH,
+                 now=None):
         if not 1 <= batch <= MAX_BATCH:
             raise ValueError("batch must be between 1 and %d" % MAX_BATCH)
         self.gh, self.repo_dir, self.log, self.regen = gh, repo_dir, log, regen
         self.batch = batch
         self.today = today or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+        self.now = now or datetime.datetime.now(datetime.timezone.utc)
         self.wait_merged = wait_merged
         self._paths, self._triggers = {}, {}
 
@@ -1020,8 +1060,9 @@ class Run:
                 errors.append("workflow of job %s: %s" % (job.get("id"), e))
                 continue
             push_main, dispatch = trig or (False, False)   # unknown triggers: not waivable
-            if push_main or dispatch:
-                waivable[rid] = dict(job, workflow_path=path, push_main=push_main)
+            name = next((r["name"] for r in runs if r.get("id") == rid), "")
+            if (push_main or dispatch) and JOB_NAME_OK.fullmatch(name):
+                waivable[rid] = dict(job, workflow_path=path, push_main=push_main, check_name=name)
             else:
                 # Nothing could test it on main afterwards: not waived; it fails as before.
                 self.log("  %s never started, but %s neither runs on a push to main nor has "
@@ -1131,14 +1172,13 @@ class Run:
                 ", ".join(failing), ", ".join("#%d" % m["pr"] for m in half)))
             return False, {"bisect_of": n, "prs": [m["pr"] for m in half]}
         # land
+        owed = {}
+        for x in j["waivable"].values():
+            owed.setdefault(x["workflow_path"], []).append(x["check_name"])
+        title, message = train_merge_message(n, state["members"], owed)
         r = self.gh.write("PUT", "pulls/%d/merge" % n, {
-            "merge_method": "merge", "sha": head,
-            "commit_title": "Merge train #%d: %s" % (n, ", ".join("#%d" % m["pr"] for m in state["members"])),
-            "commit_message": "%s\n\nMembers:\n%s%s" % (AGENT_TRAILER, "\n".join(
-                "#%d at %s" % (m["pr"], m["sha"]) for m in state["members"]),
-                ("\n\n%s: %s" % (OWED_TRAILER, ", ".join(sorted({
-                    os.path.basename(x["workflow_path"]) for x in j["waivable"].values()}))))
-                if waived else "")}, "merge train #%d at %s" % (n, head))
+            "merge_method": "merge", "sha": head, "commit_title": title, "commit_message": message},
+            "merge train #%d at %s" % (n, head))
         if self.gh.dry_run:
             return True, None
         self.log("  landed train #%d: %s" % (n, (r or {}).get("sha", "?")))
@@ -1149,7 +1189,7 @@ class Run:
         capacity_note = ""
         if waived:
             landed = (r or {}).get("sha") or "the landed commit"
-            owed = sorted({x["workflow_path"] for x in j["waivable"].values()})
+            owed = sorted(owed)
             capacity_note = (
                 "\n\nLanded under the macOS capacity rule (David, 10 December 2026): GitHub never "
                 "started %s on the train's commit `%s` (no hosted runner acquired them: cancelled "
@@ -1278,8 +1318,9 @@ class Run:
                       key=lambda r: r["id"], reverse=True)
 
     def run_macos(self, run):
+        """(macos_jobs_result, the names of the run's macOS jobs)."""
         jobs = self.gh.get("actions/runs/%d/jobs?per_page=100" % run["id"]).get("jobs", [])
-        return macos_jobs_result(run, jobs)
+        return macos_jobs_result(run, jobs), {x.get("name") for x in jobs if is_macos_job(x)}
 
     def rerun_jobs(self, jobs):
         """Re-run exactly these jobs (never a whole run's failed jobs, which could include a real
@@ -1303,6 +1344,13 @@ class Run:
         workflow_dispatch runs on the debt's line, so the count is GitHub's, not a comment's).
         Returns why the debt stays open."""
         done = sum(1 for r in runs if r.get("event") == "workflow_dispatch")
+        if not debt["dispatch"].get(path):
+            self.report_once(MACOS_UNRUN_MARKER.format(sha=debt["sha"], what=path),
+                             "%s macOS is untested on `main` for `%s` (owed by `%s`), and the workflow "
+                             "has no workflow_dispatch to run it there. No train is built or landed "
+                             "until macOS passes there; please run it by hand." % (
+                                 WORKER_PREFIX, path, debt["sha"]))
+            return "`%s` cannot be dispatched" % path
         if done >= MAX_DISPATCHES:
             self.report_once(MACOS_UNRUN_MARKER.format(sha=debt["sha"], what=path),
                              "%s macOS is still untested on `main` for `%s` (owed by `%s`): it was "
@@ -1323,22 +1371,23 @@ class Run:
         return "`%s` dispatched on main (attempt %d of %d)" % (path, done + 1, MAX_DISPATCHES)
 
     def settle(self, debt):
-        """Work towards paying one debt. None once, for every workflow it owes, a run on its
-        commit or a later commit on main's first-parent line has passed on macOS (every macOS job
-        `success`); else why not yet."""
+        """Work towards paying the debt. None once, for every workflow it owes, a run on its commit
+        or a later commit on main's first-parent line has every macOS job concluded `success` and
+        includes every job that was waived; else why not yet."""
         waiting = []
-        for path in debt["workflows"]:
+        for path, waived in sorted(debt["owed"].items()):
             runs = self.workflow_runs_on_line(path, debt["line"])
             results = []
             for run in runs[:5]:
-                res = self.run_macos(run)
-                results.append((run, res))
-                if res[0] == "green":
+                (res, jobs), names = self.run_macos(run)
+                if res == "green" and not set(waived) <= names:
+                    res, jobs = "incomplete", []   # a shrunk matrix: it did not run what was waived
+                results.append((res, jobs))
+                if res == "green":
                     break
-            if results and results[-1][1][0] == "green":
+            if results and results[-1][0] == "green":
                 continue
-            latest = results[0][1] if results else ("absent", [])
-            res, jobs = latest
+            res, jobs = results[0] if results else ("absent", [])
             if res == "pending":
                 waiting.append("`%s` pending" % path)
             elif res == "red":
@@ -1360,52 +1409,82 @@ class Run:
                     waiting.append("`%s` macOS re-run refused" % path)
                 else:
                     waiting.append(self.dispatch(debt, path, runs))
-            elif not runs and debt["push"].get(path):
+            elif not runs and debt["push"].get(path) and self.now - debt["date"] < PUSH_RUN_GRACE:
                 waiting.append("`%s` push run not yet started" % path)
-            else:   # no run (a dispatch-only workflow), or a run without macOS jobs
+            else:   # no run (dispatch-only, or a push run that never came), none with macOS, or
+                    # one whose matrix lacks a waived job
                 waiting.append(self.dispatch(debt, path, runs))
         if waiting:
             return "`%s` owes macOS: %s" % (debt["sha"][:12], "; ".join(waiting))
         return None
 
-    def debts(self, main_sha):
-        """Open debts, newest first, read from main's first-parent history. Each run of the tool
-        refuses to build or land while one is open, so once a debt is found paid, older ones were
-        paid before it was incurred: the walk stops there. Raises RuntimeError on a malformed
-        trailer or an unreadable history (the caller holds)."""
-        # The commits endpoint lists merged-in branches' commits too, so a page of 100 holds only a
-        # few first-parent commits: read on from the oldest one reached until the window is full.
-        commits, line, cur = [], [], main_sha
+    def trusted_train(self, commit):
+        """True only for a merge commit the tool made when it landed a train: the shape
+        train_merge_message writes, two parents, and GitHub's pull request for it is that train,
+        merged as this commit, from a train/* branch whose head is the second parent."""
+        n = looks_like_train_merge(commit)
+        if n is None:
+            return False
+        pulls = self.gh.get("commits/%s/pulls" % commit["sha"])
+        for p in pulls if isinstance(pulls, list) else []:
+            if (isinstance(p, dict) and p.get("number") == n and p.get("merge_commit_sha") == commit["sha"]
+                    and p["head"]["ref"].startswith("train/")
+                    and p["head"]["sha"] == commit["parents"][1]["sha"]
+                    and p["user"]["login"] == OWNER_LOGIN
+                    and (p.get("body") or "").lstrip().startswith(WORKER_PREFIX)):
+                return True
+        return False
+
+    def latest_train_landing(self, main_sha):
+        """(the latest trusted train merge commit on main's first-parent line, the first-parent
+        line from main's tip down to it). Raises RuntimeError if none is found within
+        HISTORY_PAGES pages: the caller holds (fail closed)."""
+        commits, line, cur, seen = [], [], main_sha, 0
         for _ in range(HISTORY_PAGES):
             commits += self.gh.get("commits?sha=%s&per_page=100" % cur)
-            before, line = len(line), first_parent_line(commits, main_sha)
-            if len(line) >= HISTORY_WINDOW or len(line) == before:
+            line = first_parent_line(commits, main_sha)
+            for i in range(seen, len(line)):
+                c = line[i]
+                msg = (c.get("commit") or {}).get("message") or ""
+                if self.trusted_train(c):
+                    return c, line[:i + 1]
+                if OWED_LINE.search(msg):
+                    # A trailer on anything else (a squash merge, a pull request's title, another
+                    # merge) is not a debt; say so once.
+                    self.report_once(MACOS_IGNORED_TRAILER_MARKER.format(sha=c["sha"]),
+                                     "%s Commit `%s` on `main` carries a `%s:` line but is not a merge "
+                                     "the merge train made, so it is ignored for macOS debts." % (
+                                         WORKER_PREFIX, c["sha"], OWED_TRAILER))
+            if len(line) == seen:
                 break
+            seen = len(line)
             parents = line[-1].get("parents") or []
             if not parents:
                 break
             cur = parents[0]["sha"]
-        if not line:
-            raise RuntimeError("main's history could not be read at %s" % main_sha)
-        line = line[:HISTORY_WINDOW]
-        out = []
-        for i, c in enumerate(line):
-            paths, err = parse_owed((c.get("commit") or {}).get("message"))
-            if err:
-                raise RuntimeError("commit %s: %s" % (c["sha"][:12], err))
-            if not paths:
-                continue
-            push = {}
-            for p in paths:
-                trig = self.triggers(p, c["sha"])
-                push[p] = bool(trig and trig[0])
-            debt = {"sha": c["sha"], "workflows": paths, "push": push,
-                    "line": {x["sha"] for x in line[:i + 1]}}
-            why = self.settle(debt)
-            if why is None:
-                break
-            out.append(why)
-        return out
+        raise RuntimeError("no merge-train landing found in the %d first-parent commits of main read "
+                           "(%d pages)" % (len(line), HISTORY_PAGES))
+
+    def debts(self, main_sha):
+        """The open macOS debt, if any, as a list of reasons. A train lands only when no debt is
+        open (and runs are serialised), so every debt older than the latest train landing was paid
+        when that train landed: only that landing's own trailer can be open. Raises RuntimeError
+        if the landing cannot be found or its trailer read (the caller holds)."""
+        landing, line = self.latest_train_landing(main_sha)
+        owed, err = parse_owed(landing["commit"]["message"])
+        if err:
+            raise RuntimeError("train merge %s: %s" % (landing["sha"][:12], err))
+        if not owed:
+            return []
+        trig = {p: self.triggers(p, landing["sha"]) for p in owed}
+        date = ((landing.get("commit") or {}).get("committer") or {}).get("date")
+        debt = {"sha": landing["sha"], "owed": owed, "line": {x["sha"] for x in line},
+                "push": {p: bool(t and t[0]) for p, t in trig.items()},
+                "dispatch": {p: bool(t and t[1]) for p, t in trig.items()},
+                "date": datetime.datetime.strptime(date, "%Y-%m-%dT%H:%M:%SZ").replace(
+                    tzinfo=datetime.timezone.utc) if date else self.now}
+        why = self.settle(debt)
+        return [why] if why else []
 
     def tend_macos(self, main_sha):
         """Each run: work on every open debt, and look at main's tip. Returns the reasons macOS is
