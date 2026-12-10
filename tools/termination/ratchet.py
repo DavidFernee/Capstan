@@ -10,7 +10,9 @@ Programs: every tracked .cap file that no other file imports (an import root), p
 compiler and the language server, which the Makefile builds by concatenating files. Each
 program is checked once with --stdlib lib/std and --seachest-tests; a program that does not
 check (a deliberately broken test, or a file that is only ever concatenated with others) is
-counted and skipped. Directories of deliberately malformed or refused programs are left out.
+skipped, and is ratcheted too: the baseline lists every skipped program, and the test fails if
+one that is not listed is skipped (making a program stop checking would otherwise lower the
+counts). Directories of deliberately malformed or refused programs are left out.
 A loop or cycle that several programs contain is counted once, by its location, and is
 unproved if any program leaves it unproved (instances of generic code can differ).
 
@@ -91,7 +93,7 @@ def run(capstanc):
         try:
             p = subprocess.run(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600)
         except subprocess.TimeoutExpired:
-            unchecked.append(prog[-1] + " (timed out)")
+            unchecked.append(prog[-1])
             continue
         if p.returncode != 0:
             unchecked.append(prog[-1])
@@ -123,22 +125,29 @@ def counts(verdicts):
 
 
 def read_baseline(path):
-    base = {}
+    base, skipped = {}, set()
     for line in open(path, encoding="utf-8"):
         line = line.split("#", 1)[0].strip()
         if line:
-            name, value = line.split()
-            base[name] = int(value)
-    return base
+            name, value = line.split(None, 1)
+            if name == "skipped":
+                skipped.add(value)
+            else:
+                base[name] = int(value)
+    return base, skipped
 
 
-def write_baseline(path, c):
+def write_baseline(path, c, unchecked):
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("# Termination ratchet (tools/termination/ratchet.py): the most loops and recursive\n"
                  "# call cycles that `capstanc check --termination` may leave unproved across the\n"
                  "# repository. The test fails if either count rises; lower them when they fall.\n")
         fh.write("unproved-loops %d\n" % c["unproved-loops"])
         fh.write("unproved-recursion %d\n" % c["unproved-recursion"])
+        fh.write("# Programs that do not check on their own and are not counted; none may be added.\n")
+        fh.write("unchecked %d\n" % len(unchecked))
+        for u in sorted(set(unchecked)):
+            fh.write("skipped %s\n" % u)
 
 
 def main():
@@ -159,12 +168,19 @@ def main():
     summary = ("%d loops, %d unproved; %d recursive components, %d unproved; %d programs did not check"
                % (c["loops"], c["unproved-loops"], c["recursion"], c["unproved-recursion"], len(unchecked)))
     if "--update" in args:
-        write_baseline(baseline, c)
+        write_baseline(baseline, c, unchecked)
         print("termination ratchet: baseline written: " + summary)
         return 0
-    base = read_baseline(baseline)
-    worse = [k for k in ("unproved-loops", "unproved-recursion") if c[k] > base.get(k, 0)]
-    better = [k for k in ("unproved-loops", "unproved-recursion") if c[k] < base.get(k, 0)]
+    base, skipped = read_baseline(baseline)
+    c["unchecked"] = len(unchecked)
+    names = ("unproved-loops", "unproved-recursion", "unchecked")
+    worse = [k for k in names if c[k] > base.get(k, 0)]
+    better = [k for k in names if c[k] < base.get(k, 0)]
+    new_skips = sorted(set(unchecked) - skipped)
+    if new_skips:
+        print("termination ratchet: %d program(s) no longer check on their own, so their loops would go "
+              "uncounted: %s" % (len(new_skips), ", ".join(new_skips[:10])))
+        return 1
     if worse:
         print("termination ratchet: more unproved than the baseline allows (%s): %s"
               % (", ".join("%s %d > %d" % (k, c[k], base[k]) for k in worse), summary))

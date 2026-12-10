@@ -5003,6 +5003,9 @@ void rewrite_iface_calls(Mono m, Node d, Map<Type> env, Node n, int depth) {
         }
     }
     for (int k = 0; k < n.kids.len(); k += 1) { rewrite_iface_calls(m, d, env, n.kids[k], depth + 1); }
+    // a termination measure names methods as code does, so a constraint's method resolves in it too
+    // (and is then refused there, as a call: O4)
+    if (let dm = n.dec) { rewrite_iface_calls(m, d, env, dm, depth + 1); }
     if (n.k != N_METHOD || n.kids.len() == 0) { return; }
     if (let rt = generic_recv_type(m, env, n.kids[0])) {
         if (rt.k != TY_STRUCT || rt.args.len() != 0) { return; }
@@ -6317,6 +6320,7 @@ void mono_stmt(Mono m, MonoEnv env, Node n, int depth) {
             mono_stmt(m, env, n.kids[2], depth + 1);
             mono_stmt(m, env, n.kids[3], depth + 1);
         }
+        mono_measure(m, env, n, depth);
         env.scopes.pop();
         return;
     }
@@ -6352,6 +6356,7 @@ void mono_stmt(Mono m, MonoEnv env, Node n, int depth) {
             if (kid.k == N_BLOCK) { mono_stmt(m, env, kid, depth + 1); }
             else { mono_expr(m, env, kid, none, depth + 1); }
         }
+        mono_measure(m, env, n, depth);
         return;
     }
     mono_expr(m, env, n, none, depth + 1);
@@ -6382,7 +6387,16 @@ void mono_decl(Mono m, Node d) {
             env_declare(env, prm.s, pt);
         }
     }
+    mono_measure(m, env, d, 0);
     for (int b = d.n; b < d.kids.len(); b += 1) { mono_stmt(m, env, d.kids[b], 1); }
+}
+
+// A loop's or function's termination measure is instantiated like the code around it, so that a
+// call in it (refused later, O4) is resolved first.
+void mono_measure(Mono m, MonoEnv env, Node n, int depth) {
+    if (let d = n.dec) {
+        for (int i = 0; i < d.kids.len(); i += 1) { mono_expr(m, env, d.kids[i], none, depth + 1); }
+    }
 }
 
 // Whether a declaration uses closures or function types (so the instantiation pass must run).

@@ -6,6 +6,8 @@
 const int MAX_DEPTH = 64;
 
 struct Box { int n; }
+struct In { int n; List<int> xs; }
+struct Out { In a; }
 
 int helper(List<int> xs) { return xs.len(); }
 
@@ -101,6 +103,68 @@ int wrong(int n) {
     return i;
 }
 
+// unproved (review rv26): pop() on an empty list changes nothing, and remove_at() lowers the length
+// only until it stops the program; neither loop ever ends normally
+void pop_forever() {
+    List<int> xs = new List<int>();
+    while (xs.len() >= 0) { xs.pop(); }
+}
+
+void remove_forever(List<int> xs) {
+    while (xs.len() >= 0) { xs.remove_at(0); }
+}
+
+// unproved (rv26): a write to field `a` by another name, or through a list element, replaces the
+// object the measure reads further down its path
+void nested_alias(Out p) {
+    Out q = p;
+    while (p.a.n > 0) {
+        p.a.n -= 1;
+        q.a = new In{n: 3, xs: new List<int>()};
+    }
+}
+
+void element_alias(Out p, List<Out> ps) {
+    while (p.a.n > 0) {
+        p.a.n -= 1;
+        ps[0].a = new In{n: 3, xs: new List<int>()};
+    }
+}
+
+void nested_len_alias(Out p) {
+    Out q = p;
+    while (p.a.xs.len() > 0) {
+        p.a.xs.pop();
+        In fresh = new In{n: 0, xs: new List<int>()};
+        fresh.xs.push(1);
+        q.a = fresh;
+    }
+}
+
+// unproved (rv26): against a bound that is not strict, a step of one ends only by the overflow stop
+// when n is the largest (or smallest) int (O3)
+int up_to(int n) {
+    int i = 0;
+    while (i <= n) { i += 1; }
+    return i;
+}
+
+int down_to(int n) {
+    int i = 0;
+    while (i >= n) decreases i - n { i -= 1; }
+    return i;
+}
+
+// proved: pop() under `len() > 0` does remove an element
+int drain(List<int> xs) {
+    int n = 0;
+    while (xs.len() > 0) {
+        xs.pop();
+        n += 1;
+    }
+    return n;
+}
+
 // proved: inferred from a guard, a written lexicographic measure, a depth bound
 int fact(int n) {
     if (n <= 1) { return 1; }
@@ -150,11 +214,24 @@ int reset(int n) decreases n {
     return reset(n - 1);
 }
 
+void r_extra(int v) { println(int_to_str(v)); }
+
 int main() {
     List<int> xs = new List<int>();
     xs.push(1);
     alias_list(new List<int>());
     alias_field(new Box{n: 0});
+    Out o = new Out{a: new In{n: 0, xs: new List<int>()}};
+    List<Out> os = new List<Out>();
+    os.push(o);
+    nested_alias(o);
+    element_alias(o, os);
+    nested_len_alias(o);
+    if (xs.len() > 5) {
+        pop_forever();
+        remove_forever(xs);
+    }
+    r_extra(up_to(2) + down_to(-2) + drain(new List<int>()));
     int r = sum_to(3) + lengths("ab") + first(xs) + spin(0) + skip(0) + twice(1) + calls(xs) + wrong(0);
     if (is_even(4) && even2(2)) { r += fact(3) + ackermann(1, 1) + walk(60) + up(0) + reset(0); }
     println(int_to_str(r));

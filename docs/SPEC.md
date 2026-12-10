@@ -519,7 +519,8 @@ Every loop and every recursion is to carry a termination argument that the compi
   overflow in the steps; R1 and R2 for recursion). The report never fails the build.
 - **Ratchet:** `tools/termination/ratchet.py` runs the report over the repository's programs;
   the test suite fails if more loops or cycles are unproved than
-  `tools/termination/baseline.txt` allows.
+  `tools/termination/baseline.txt` allows, or if a program not listed there stops checking.
+  Only checked code is reported: instances of generic functions, not uninstantiated ones.
 
 ## Expressions
 

@@ -89,6 +89,8 @@ struct Tm {
     Map<int> assigned;          // locals of that function assigned after their declaration
     Map<int> fresh;             // its local lists that nothing else can reach (see tm_find_fresh)
     Map<string> list_keys;      // "len:" terms of lists -> the list's type
+    Map<int> len_floor;         // while analysing the outermost loop's body: len >= floor at its head
+    bool floors;                // whether len_floor applies (not inside an inner loop)
     List<string> lines;         // the report, one entry per loop or component
     Map<int> line_at;           // location key -> index into lines
     List<bool> line_proved;
@@ -432,6 +434,28 @@ string tm_last_field(string key) {
     return key.slice(cut + 1, key.len());
 }
 
+// Is the list certainly not empty here? Its length at the head of the loop is at least the floor
+// the condition gives, and has fallen by at most -lo since.
+bool tm_nonempty(Tm t, string key, int lo) {
+    if (!t.floors) { return false; }
+    if (let f = t.len_floor.get(key)) { return tm_add(f, lo) >= 1; }
+    return false;
+}
+
+// Does the path of key pass through a field named f (at any position after its root)?
+bool tm_through_field(string key, string f) {
+    string body = key.slice(2, key.len());
+    if (tm_is_len(key)) { body = key.slice(4, key.len()); }
+    int start = -1;
+    for (int i = 0; i <= body.len(); i += 1) {
+        if (i == body.len() || body.at(i) == '.') {
+            if (start >= 0 && body.slice(start, i) == f) { return true; }
+            start = i + 1;
+        }
+    }
+    return false;
+}
+
 // May code that does not name a key's path still change it? Locals ("v:") never: ints are values.
 // A string's length changes only by assignment. A list that is a fresh local is reachable only
 // through its name. Anything else (a field, a list that may have another name) may.
@@ -461,9 +485,13 @@ void tm_effects(Tm t, List<string> keys, TmSt s, Node e, int depth) {
         for (int i = 0; i < keys.len(); i += 1) {
             if (!tm_is_len(keys[i])) { continue; }
             if (rp != "" && keys[i] == "len:" + rp) {
+                // spec 14.3: push adds one; insert adds one or stops; pop on an empty list returns
+                // none and changes nothing; remove_at removes one or stops, and a decrease that only
+                // a stop ends is no argument (O3), so neither counts as one; clear empties the list
                 if (e.s == "push" || e.s == "insert") { tm_shift(s, i, 1, 1); }
-                else if (e.s == "pop" || e.s == "remove_at") { tm_shift(s, i, -1, -1); }
-                else { tm_any(s, i); }
+                else if (e.s == "pop" && tm_nonempty(t, keys[i], s.lo[i])) { tm_shift(s, i, -1, -1); }
+                else if (e.s == "pop" || e.s == "remove_at") { tm_shift(s, i, -1, 0); }
+                else { tm_shift(s, i, 0 - TM_INF, 0); }
             } else if (!rfresh && tm_reachable(t, keys[i])) {
                 // another name for the same list, if the types agree
                 if (let kty = t.list_keys.get(keys[i])) {
@@ -501,7 +529,7 @@ void tm_assign(Tm t, List<string> keys, TmSt s, Node st) {
         // a field written through an element or a call's result: any path to a field so named
         if (target.k == N_GETF) {
             for (int a = 0; a < keys.len(); a += 1) {
-                if (keys[a].slice(0, 2) != "v:" && tm_last_field(keys[a]) == target.s) { tm_any(s, a); }
+                if (keys[a].slice(0, 2) != "v:" && tm_through_field(keys[a], target.s)) { tm_any(s, a); }
             }
         }
         return;
@@ -510,8 +538,8 @@ void tm_assign(Tm t, List<string> keys, TmSt s, Node st) {
     if (target.k == N_VAR) { own = "v:" + tp; }
     for (int i = 0; i < keys.len(); i += 1) {
         if (target.k == N_GETF && keys[i] != own && !tm_key_under(keys[i], tp) && keys[i].slice(0, 2) != "v:"
-            && tm_last_field(keys[i]) == target.s) {
-            // the same field reached by another name
+            && tm_through_field(keys[i], target.s)) {
+            // the same field reached by another name, here or further up the path
             tm_any(s, i);
         } else if (keys[i] == own) {
             TmLin rv = tm_lin_of(t, st.kids[1], 0);
@@ -617,6 +645,13 @@ TmSt tm_iteration(Tm t, List<string> keys, Node loop, TmLoopAcc acc, int depth) 
 // An inner loop runs any number of times: each term moves in the directions one iteration can move
 // it, without limit, plus what a last, broken-off iteration adds.
 void tm_inner_loop(Tm t, List<string> keys, TmSt s, Node loop, int depth) {
+    bool outer_floors = t.floors;
+    t.floors = false;
+    tm_inner_loop_body(t, keys, s, loop, depth);
+    t.floors = outer_floors;
+}
+
+void tm_inner_loop_body(Tm t, List<string> keys, TmSt s, Node loop, int depth) {
     if (loop.k == N_FOR) { tm_stmt(t, keys, s, loop.kids[0], new TmLoopAcc{cont: tm_st(keys.len(), false), brk: tm_st(keys.len(), false)}, depth + 1); }
     if (!s.live) { return; }
     TmLoopAcc acc = new TmLoopAcc{cont: tm_st(keys.len(), false), brk: tm_st(keys.len(), false)};
@@ -669,7 +704,7 @@ string tm_overflow_check(Tm t, TmLin m, List<string> keys, TmSt it, TmBound? use
         if (it.lo[j] == 0 && it.hi[j] == 0) { continue; }
         bool small = it.lo[j] > 0 - TM_SMALL && it.hi[j] < TM_SMALL;
         bool unit = (it.lo[j] == 1 && it.hi[j] == 1) || (it.lo[j] == -1 && it.hi[j] == -1);
-        if (unit && tm_count_assign(t, loop, m.terms[i], 0) == 1) { continue; }
+        if (unit && tm_count_assign(t, loop, m.terms[i], 0) == 1 && tm_unit_safe(t, loop, m.terms[i], it.lo[j], keys, it, used)) { continue; }
         bool small_bound = false;
         if (let b = used) {
             small_bound = b.lin.k > 0 - TM_SMALL && b.lin.k < TM_SMALL;
@@ -682,6 +717,28 @@ string tm_overflow_check(Tm t, TmLin m, List<string> keys, TmSt it, TmBound? use
         }
     }
     return "";
+}
+
+// A single step of one toward a strict bound (bound >= 1 before it) cannot overflow: the bound
+// holds the term at least one away from the other side, which does not move (lengths aside).
+bool tm_unit_safe(Tm t, Node loop, string term, int step, List<string> keys, TmSt it, TmBound? used) {
+    if (let b = used) {
+        if (b.min < 1) { return false; }
+        bool found = false;
+        for (int q = 0; q < b.lin.terms.len(); q += 1) {
+            int c = b.lin.coefs[q];
+            if (c == 0) { continue; }
+            if (b.lin.terms[q] == term) {
+                found = (c < 0 && step > 0) || (c > 0 && step < 0);
+                if (c != 1 && c != -1) { return false; }
+            } else if (!tm_is_len(b.lin.terms[q])) {
+                int j = tm_key_index(keys, b.lin.terms[q]);
+                if (j < 0 || it.lo[j] != 0 || it.hi[j] != 0 || tm_count_assign(t, loop, b.lin.terms[q], 0) != 0) { return false; }
+            }
+        }
+        return found;
+    }
+    return false;
 }
 
 void tm_record(Tm t, Node at, int kind, bool proved, string what, string detail) {
@@ -732,8 +789,19 @@ void tm_loop(Tm t, Node loop) {
             if (tm_key_index(keys, cands[c2].terms[q]) < 0) { keys.push(cands[c2].terms[q]); }
         }
     }
+    t.len_floor = new Map<int>();
+    for (int fb = 0; fb < bounds.len(); fb += 1) {
+        TmLin bl = bounds[fb].lin;
+        if (bl.terms.len() == 1 && bl.coefs[0] == 1 && tm_is_len(bl.terms[0])) {
+            int floor = tm_add(bounds[fb].min, 0 - bl.k);
+            if (let had = t.len_floor.get(bl.terms[0])) { floor = tm_max(floor, had); }
+            t.len_floor.set(bl.terms[0], floor);
+        }
+    }
     TmLoopAcc acc = new TmLoopAcc{cont: tm_st(keys.len(), false), brk: tm_st(keys.len(), false)};
+    t.floors = true;
     TmSt it = tm_iteration(t, keys, loop, acc, 0);
+    t.floors = false;
     if (!it.live) {
         tm_record(t, loop, 0, true, what, "no path returns to the head of the loop, so it runs at most once");
         return;
@@ -1214,7 +1282,7 @@ void tm_recursion(Tm t, List<List<int>> succ) {
 
 export void termination_report(Checker c, List<Node> decls) {
     Tm t = new Tm{ctx: c.ctx, constv: new Map<int>(), fn_index: new Map<int>(), fnodes: new List<Node>(),
-        locals: new Map<int>(), assigned: new Map<int>(), fresh: new Map<int>(), list_keys: new Map<string>(), lines: new List<string>(), line_at: new Map<int>(),
+        locals: new Map<int>(), assigned: new Map<int>(), fresh: new Map<int>(), list_keys: new Map<string>(), len_floor: new Map<int>(), floors: false, lines: new List<string>(), line_at: new Map<int>(),
         line_proved: new List<bool>(), line_kind: new List<int>()};
     Map<Node> consts = new Map<Node>();
     for (int i = 0; i < decls.len(); i += 1) {

@@ -569,9 +569,20 @@ All recommendations are adopted: T1 measures inferred where possible and every i
   `compiler/ranges.cap`; aliasing is handled conservatively (any call may change any field or any
   list that is not a fresh local; a mutation through another name of the same type, or of a field
   with the same name, may change the measured one).
-- `tools/termination/ratchet.py` and `tools/termination/baseline.txt`: the CI ratchet. Today: 3,231
-  loops (2,009 proved, 1,222 unproved) and 228 recursive components (38 proved, 190 unproved), in
-  the 412 of 558 programs that check on their own. The largest unproved group is 888 `for` loops
+- Only code that is checked is reported: an instance of a generic function, not the generic body
+  itself, so a generic function that nothing instantiates has no lines in the report.
+- List effects follow spec §14.3: `push` adds one and `insert` adds one or stops; `pop` removes one
+  only where the list is known not to be empty (from the condition, `len() > 0`), and otherwise
+  may change nothing; `remove_at` counts as no decrease, since it lowers the length only until it
+  stops the program (O3); `clear` may lower it by any amount. A write to a field `f`, by any name
+  or through a list element, may change every measured path that passes through a field `f`.
+  A step of one is exempt from the overflow check (O3) only against a strict bound that does not
+  move (`i < n`, not `i <= n`).
+- `tools/termination/ratchet.py` and `tools/termination/baseline.txt`: the CI ratchet, of three
+  numbers that may only fall: unproved loops, unproved recursive components, and programs that do
+  not check on their own (each listed; a newly skipped program fails the test). Today: 3,238
+  loops (1,985 proved, 1,253 unproved) and 228 recursive components (38 proved, 190 unproved), in
+  the 412 of 558 programs that check on their own. The largest unproved group is 891 `for` loops
   whose bound reads a list's length while the body calls user code (the alias proviso of §2.2),
   which the range `for` or the effect summaries of §4.4 remove.
 - T9: the always-returns rule already treated a statement `exit(...)` as not returning. The 11

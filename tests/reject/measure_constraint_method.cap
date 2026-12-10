@@ -1,0 +1,17 @@
+// expect: error[CWE-835]: a termination measure may use only integers
+// spec: stmt.termination decl.interface
+// A constraint's method resolves in a measure as in code, and is then refused there: it is a call
+// to an impl, which a measure may not make (O4).
+interface Sized<T> { int size(T self); }
+
+impl Sized<string> for string {
+    int size(string self) { return self.len(); }
+}
+
+int count<T: Sized<T>>(T x) {
+    int i = 0;
+    while (i < x.size()) decreases x.size() - i { i += 1; }
+    return i;
+}
+
+int main() { return count("abc") - 3; }
