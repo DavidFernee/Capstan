@@ -160,11 +160,17 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   released on every way out of the block, so a missing or unbalanced unlock cannot be written.
   Taking a lock already held on the same path is `error[CWE-833]`; reassigning the locked path
   inside its own section is `error[CWE-667]`; an empty section is warning `CWE-585`. Fields of a
-  lockable struct are plain values (`int`, `bool`, strings, enums) or other lockable structs, so
-  no reference to protected data leaves the lock. Methods take `locking (self)` like any other
+  lockable struct are plain values (`int`, `bool`, strings, `Tainted`), other lockable structs
+  (each has its own lock), optionals of these, or enums whose every payload is one of these,
+  recursively; this includes instances of generic enums such as `Result<int, string>`. Anything
+  else is `error[CWE-667]`: an ordinary struct, a collection, a function type (its closures can
+  capture references), or an enum or optional that carries one at any depth, since reading it
+  under the lock and matching on it outside would hand out a reference to protected data. So no
+  reference to protected data leaves the lock. Methods take `locking (self)` like any other
   code. Capstan has no threads yet: the lock has no run-time effect and the section compiles to
-  its body. Aliases are not tracked, so two names for one object are two paths (taking both can
-  still deadlock at run time).
+  its body. Aliases are not tracked, so two names for one object are two paths, but they cannot
+  be locked one inside the other: taking a lock while one of the same type is held, directly or
+  through a call, is `error[CWE-833]` (below), whichever names are used.
 - `lock_order Inode < Page < Stats;` declares the order in which locks of lockable types may be
   taken (K1.4). While a lock is held, another may be taken only if every held type is declared
   before it; this applies through calls and struct method calls too, since each function's
