@@ -1,0 +1,14 @@
+// expect: CWE-1341
+// spec: decl.linear
+// A for step runs after every iteration: a reference it releases is released again each time.
+import "linear/kref.cap";
+int step(Ref r, int i) {
+    put(r);
+    return i + 1;
+}
+int main() {
+    Obj o = new_obj();
+    Ref r = get(o);
+    for (int i = 0; i < 4; i = step(r, i)) {}
+    return 0;
+}

@@ -1,0 +1,13 @@
+// spec: decl.const
+// A negated literal is a literal constant: it has its value from the start, so a function that
+// an earlier constant's initialiser calls may read it. -1 is parsed as - applied to 1, and was
+// refused here (CWE-457) as if it were computed.
+int sentinel() { return NONE + LOWEST; }
+const int START = sentinel();
+const int NONE = -1;
+const int LOWEST = -0x7FFFFFFFFFFFFFFF;
+int main() {
+    println(int_to_str(START));
+    println(int_to_str(NONE));
+    return 0;
+}

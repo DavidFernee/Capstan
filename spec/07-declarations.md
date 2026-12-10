@@ -11,11 +11,21 @@
 Each struct, enum, interface, function and constant of a program has a name. No two of them
 shall have the same name, whatever their kinds and whichever source files declare them.
 
-No struct, enum, function or constant shall have the name of a built-in function, and no
-struct, enum, interface or type parameter shall have the name of a built-in type. §C.4 lists
-those names.
+No struct, enum, function or constant shall have the name of a built-in function. No struct,
+enum, interface, type parameter, function, constant, parameter, variable or binding shall have
+the name of a built-in type. §C.4 lists those names. A parameter, variable or binding of a
+function type shall not have the name of a function or of a built-in function either (§11.3);
+one of any other type may.
 
-NOTE The reference implementation reports a use of a built-in name as `CWE-694`.
+NOTE 1 The reference implementation reports a use of a built-in name as `CWE-694`.
+
+NOTE 2 A built-in type name is reserved for every kind of declaration because the syntax reads
+it as a type wherever a statement may begin. The name of a built-in function is not reserved
+for a variable that is not of a function type: such a variable cannot be called, so a call of
+the name is still the built-in function and the name alone is still the variable, and
+reserving the names would make every built-in function added later invalidate the programs
+that already use its name for a variable. This is a decision of the language, not an
+omission.
 
 ### Semantics
 
@@ -68,26 +78,37 @@ may reach is an implementation limit (§15.3).
 
 ### Constraints
 
-The type shall not be `void`. The expression shall be assignable to the type. The expression
-shall not refer to a constant declared later in the program text, or to the constant itself.
+The type shall not be `void`. The expression shall be assignable to the type.
+
+A constant is a *literal constant* if its type is `int` and its expression, parentheses
+aside, is a decimal, hexadecimal or character literal, or `-` applied to such a literal whose
+value is not *INT_MIN*; or if its type is `bool` and its expression, parentheses aside, is
+`true` or `false`.
+
+The expression of a constant shall not *reach* a constant that is not a literal constant and is
+declared later in the program text, or the constant itself. An expression reaches the constants
+it names, and those reached by the body of every function or method it calls, every closure it
+creates (§11.2), and every function those bodies call or closures they create, and so on. A
+call of a generic function or of an interface method calls the function that its type
+arguments designate (§8, §9). A call of a function value is not followed: the closure's body
+is counted where the closure is created.
 
 A constant shall not be the target of an assignment (§12.3).
 
 ### Semantics
 
-A constant is a variable whose scope is the whole program and whose value is set once. Before
-the entry point is called, the constants are initialised in the order of their declarations,
-each by evaluating its expression. An initialiser is an ordinary expression: it may call
-functions, and it may stop.
+A constant is a variable whose scope is the whole program and whose value is set once. A
+literal constant has its value from the start of the execution. Before the entry point is
+called, the other constants are initialised in the order of their declarations, each by
+evaluating its expression. An initialiser is an ordinary expression: it may call functions,
+and it may stop. By the constraint above, every constant it reads already has its value.
 
 A constant of a reference type always designates the same object; the object itself can be
 changed through it (§6.6).
 
-**Open issue.** An initialiser can call a function that reads a constant declared later in the
-program text, which has not been initialised when the function runs. This draft does not
-specify that execution, and §4.3 does not apply to it: it is the one place in the stable core
-where behaviour is not defined. A conforming program shall not do it. §E.1 records what the
-reference implementation does.
+NOTE The rule is decided on the program as written, before it runs: a call that could reach a
+later constant is a violation even if the execution never makes it. The reference
+implementation reports the violation as `CWE-457`.
 
 ## 7.4 Structs and methods
 
@@ -154,6 +175,18 @@ Execution of a program is specified in §15.
 
 {{example: decl_constants.cap}}
 
+{{example: decl_constant_literal.cap}}
+
+{{example: names_builtin_variable.cap}}
+
 {{example: reject/decl_missing_return.cap}}
 
 {{example: reject/decl_duplicate_name.cap}}
+
+{{example: reject/decl_const_read_early.cap}}
+
+{{example: reject/decl_builtin_type_name.cap}}
+
+{{example: reject/decl_trailing_comma.cap}}
+
+{{example: reject/decl_empty_lists.cap}}

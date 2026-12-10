@@ -106,10 +106,10 @@ def main():
         d = os.path.join(tmp, "tests", "net")
         os.makedirs(d)
         text = open(os.path.join(ROOT, "tests/net/sealed.cap")).read()
-        if text.count('host_udp("::1", ') != 2:
-            sys.exit('tests/net/sealed.cap: expected exactly two host_udp("::1", ...)')
+        if text.count('host_udp(peer_') != 2:
+            sys.exit('tests/net/sealed.cap: expected exactly two host_udp(peer_..., ...)')
         v4 = os.path.join(d, "sealed4.cap")
-        open(v4, "w").write(text.replace('host_udp("::1", ', 'host_udp4("127.0.0.1", '))
+        open(v4, "w").write(text.replace('host_udp(peer_', 'host_udp4(peer_'))
         plan = []
         if have6:
             plan += [(e, socket.AF_INET6) for e in builds(capstanc, cc, cflags, tmp, "tests/net/sealed.cap", "sealed")]
@@ -118,7 +118,8 @@ def main():
         for exe, family in plan:
             relay = Relay(family)
             try:
-                r = subprocess.run([exe, str(relay.ports[0]), str(relay.ports[1])], capture_output=True, text=True, timeout=60)
+                host = "[::1]" if family == socket.AF_INET6 else "127.0.0.1"
+                r = subprocess.run([exe, f"{host}:{relay.ports[0]}", f"{host}:{relay.ports[1]}"], capture_output=True, text=True, timeout=60)
             finally:
                 relay.close()
             if r.returncode != 0 or not r.stdout.startswith("ok sealed"):

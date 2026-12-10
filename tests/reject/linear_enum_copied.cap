@@ -1,0 +1,14 @@
+// expect: CWE-1341
+// spec: decl.linear
+// Copying a linear enum value is a move; the second copy releases it twice.
+import "linear/holder.cap";
+
+int main() {
+    Obj o = new_obj();
+    Got<Ref> a = acquire(o);
+    Got<Ref> b = a;
+    Got<Ref> c = a;
+    match (b) { case Ok(r) { put(r); } case Err(w) { println(w); } }
+    match (c) { case Ok(r) { put(r); } case Err(w) { println(w); } }
+    return 0;
+}
