@@ -153,7 +153,7 @@ def build(capstanc, cc, cflags, tmp, src, name, ipv4, libs=()):
         r = run([capstanc, "native", *extra, "-o", nexe, "--rt", "lib/native/rt.cap", *libs, src])
         if r.returncode != 0:
             sys.exit(f"{name}: the native backend did not build it:\n{r.stdout}{r.stderr}")
-        os.chmod(nexe, 0o755)
+        os.chmod(nexe, 0o700)
         out.append(("native", nexe))
     return out
 
@@ -195,10 +195,10 @@ def set_id(exes, tmp, cflags):
         return "set-ID not run (needs root)"
     if os.statvfs(tmp).f_flag & os.ST_NOSUID:
         return "set-ID not run (%s is mounted nosuid)" % tmp
-    os.chmod(tmp, 0o711)
+    os.chmod(tmp, 0o700)
     for backend, exe in exes:
         os.chown(exe, NOBODY, NOBODY)
-        os.chmod(exe, 0o6755)
+        os.chmod(exe, 0o6700)
         r = subprocess.run([exe, "[::1]:443", "-", "[2001:4860:4860::8888]:443", "-"], capture_output=True, text=True, timeout=60)
         if r.returncode != 0:
             sys.exit(f"{backend} issue, set-ID: the operator's address was not refused\n{r.stdout}{r.stderr}")
