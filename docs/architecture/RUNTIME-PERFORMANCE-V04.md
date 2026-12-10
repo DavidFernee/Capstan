@@ -20,9 +20,14 @@ builds), because wall time on that shared machine is noisy. The C reference is
 | alloc | 1,041 M | 1,041 M | 0.89 → 0.89 |
 | arrays | 232 M (push-filled) | 72 M (`new List<bool>(n + 1, false)`) | 3.23 → 1.01 |
 | arrays_push (the old program, kept) | 232 M | 205 M | 3.23 → 2.86 |
-| calls | 923 M | 739 M | 1.57 → 1.26 |
+| calls | 923 M | 739 M (476 M with section 9) | 1.57 → 1.26 (0.81) |
 | fib | 5 M | 5 M | 0.02 → 0.02 |
-| strings | 3,273 M | 1,906 M | 2.39 → 1.39 |
+| strings | 3,273 M | 1,906 M (1,498 M with section 9) | 2.39 → 1.39 (1.09) |
+
+Section 9 (`lane/runtime/perf-v04b`, stacked on this branch) follows David's decision of 11
+December 2026 (`docs/architecture/NATIVE-OPTIMISATION-TRACK.md`): every benchmark within 1.2× of
+C on the C backend. All five are now within it (arrays_push, kept as the old program, is not one
+of the five).
 
 Sections are numbered by the items of the task; they were done in the order 1, 3, 4, 2, 5, 7, 6,
 8. Each section's table gives the counts at the time of that change.
@@ -414,9 +419,109 @@ stops (`CWE-190`), on the C backend and stage 0. All other `expect-proved` count
 | after (four of the five checks proved) | 739 M | 1.26 |
 | every check removed (benchmark study's experiment, not sound) | 476 M | 0.81 |
 
-Not done: the final `split_sum(lo, mid) + split_sum(mid, hi)`. Bounding it needs a range for the
+Not done here (done in section 9): the final `split_sum(lo, mid) + split_sum(mid, hi)`. Bounding it needs a range for the
 function's result, and the result of a recursive sum grows with the depth; an interval fixpoint
 widens it to any value. It would need a bound such as "the result is at most 10 × (hi - lo)",
 which is a relational invariant this prover does not have. The study found that the gain is
 largely all-or-nothing for GCC (any reachable stop prevents its recursion-to-loop rewrite), which
 is why the remaining check still costs most of the gap.
+
+## 9. The last two benchmarks (David, 11 December 2026: within 1.2× of C, in v0.4)
+
+Stacked on `lane/runtime/perf-v04` as `lane/runtime/perf-v04b`. Counts are Ir from cachegrind as
+above; C is 587 M (calls) and 1,372 M (strings).
+
+| benchmark | before | after | ratio to C, before → after |
+|---|---|---|---|
+| calls | 739 M | 476 M | 1.26 → 0.81 |
+| strings | 1,906 M | 1,498 M | 1.39 → 1.09 |
+
+### 9.1 Function results (calls)
+
+The prover (`compiler/ranges.cap`, "function results") now finds two facts about the result of
+each function that receives parameter facts (not exported, no `$` in its name: the eligibility of
+section 8), with an `int` result:
+
+- **R(f), an interval** holding every value `f` returns: the union of the ranges of its `return`
+  expressions. A call's range is R(f); `digit(x) * 1000` with `int digit(int i) { return i % 10; }`
+  is proved.
+- **U(f), a proportional bound.** An interval alone cannot bound a recursive sum: each level adds
+  the result to itself, and a fixpoint widens it to any value (this is what section 8 left). U(f)
+  names two `int` parameters `a` and `b` and a range `[kl, kh]` with `kl <= 0 <= kh`, and says: every
+  call to `f` that returns has `d = b - a >= 1` and a result in `[kl * d, kh * d]`. It holds if
+  every `return e` in `f` is one of:
+  - a **telescoping sum**: `e` is a `+` of calls to `f` itself whose arguments in positions `a` and
+    `b` are fixed variables, with the sum of `(arg_b - arg_a)` over the calls exactly `b - a` (checked
+    as an equality of multisets of names: `sum(arg_b) + a == sum(arg_a) + b`). For `split_sum(lo,
+    mid) + split_sum(mid, hi)`, `(mid - lo) + (hi - mid) = hi - lo`. Each call returned, so it had
+    `d_i >= 1` and a result in `[kl * d_i, kh * d_i]`; the sum is in `[kl * d, kh * d]`, and `d`, a
+    sum of at least one `d_i`, is at least 1. No arithmetic is done on `d`: the identity is exact.
+  - a **base case**: `b - a >= 1` is known where the return is (a relational fact `a <= b - 1`, now
+    also learnt from a condition `x - y op c` between fixed variables: `hi - lo == 1` gives `lo <= hi
+    - 1` and `hi <= lo + 1`; the subtraction was exact or the program stopped), and `e`'s range lies
+    in `[kl, kh]`, which is then `kl * d <= kl <= e <= kh <= kh * d`.
+
+  At a call, `d <= dmax`, the largest `arg_b` less the smallest `arg_a`, so the result is in
+  `[kl * dmax, kh * dmax]` (a saturating product only loosens it), intersected with R(f).
+
+For `bench/calls.cap`, leaf's result is in 0..10 (R), so U(split_sum) is `[0, 10]` per unit of
+`hi - lo`; `hi - lo` is at most 2^48 (section 8's parameter facts), each recursive result is at
+most 10 × 2^48, and their sum fits: the last check is proved and GCC turns the recursion into its
+loop form, as in the benchmark study's unsound experiment (476 M there too).
+
+**Why it is sound.** R and U are assumptions made by the collection passes, like the parameter
+facts S, and checked by them: each `return` in code that may run records its range into R and, for
+U, which pairs `(a, b)` it allows and its range for `[kl, kh]`. They are used only once a pass, run
+under exactly the assumptions, records nothing else (`settle_results`, `same_facts`). Then they
+hold by induction on the order of events in any run: the first call outside S, or return outside R
+or U, would have been computed from earlier events, all inside the assumptions, which the pass's
+over-approximation covers. R and U, unlike S, start from "any value" and are replaced by what each
+pass records (a bound that grows is widened), so an early pass that did not yet know a callee's
+result does not stick. If they do not settle within `MAX_ROUNDS` passes, the passes are run again
+without them, exactly as before, so parameter facts are never lost to them.
+
+**Contract considered and not used.** A checked `returns in lo..hi` contract was the alternative if
+inference could not prove the sum. It is not needed, and would not have helped this benchmark: a
+check at every return is a reachable stop at every call, the same cost as the overflow check it
+replaces, and (as the study found) any reachable stop keeps GCC from rewriting the recursion. No
+language surface changes.
+
+Tests:
+
+- `tests/accept/ranges_results.cap` (`expect-proved: 29`): the binary split's final `+` proved;
+  kept where the result can be large or the rule does not apply: a base case that returns a
+  parameter (`grow`), three parts whose differences add up to more than `hi - lo` (`thrice`, which
+  grows as 3^depth), mutual recursion (`even_sum`/`odd_sum`), a base case with only `hi - lo <= 1`
+  known (`loose`), and an exported function. Same output with `--keep-checks`.
+- `tests/runtime/ranges_results_overflow.cap`: the base case returns a parameter; `grow(2^62,
+  2^62 + 4)` adds four values near 2^62 and stops with CWE-190 (C backend and stage 0).
+- `tests/accept/ranges_callers.cap` keeps its count (10): its leaf returns up to 7 × 2^48 + 3, so
+  the bound times `hi - lo` saturates and the final `+` stays checked. Its comment now says so.
+- Every other `expect-proved` count is unchanged.
+
+### 9.2 One allocation for `text + int_to_str(n)` (strings)
+
+Callgrind on `bench/strings.cap` (1,906 M) put 19% in the allocator and 6% in collection, for two
+strings per iteration: the digits of `int_to_str(i % 5003)` and the concatenation `"w" + ...`. The C
+backend now compiles `text + int_to_str(n)` (the builtin, exactly that shape) to
+`cap_str_concat_int(text, n, loc)`, which writes the digits into a buffer on the stack and allocates
+the result once. The checks are those of the two-step form: the operand's validity, the length sum
+(`cap_add`), and the allocation size. The left operand is still evaluated before the number. The
+native backend and stage 0 are unchanged (same results). Test: `tests/accept/concat_int_fused.cap`
+(zero, negative, the smallest and largest ints, an empty left side, evaluation order).
+
+| strings | Ir |
+|---|---|
+| before | 1,906 M |
+| fused concatenation | 1,498 M (1.09× C) |
+
+**Not done, because they did not help this benchmark:**
+
+- **Substring views** (a slice sharing its parent's bytes): `bench/strings.cap` makes no
+  substrings. A view would also need a parent pointer stored into a heap object, which the
+  generational collector's write barriers would have to cover, and a rule for secret pages (a view
+  must never outlive or copy out of a secret string). Left for when a benchmark or program needs it.
+- **Caching a string's SipHash in the string**: each key here is a fresh string, hashed once per
+  iteration (the get-then-set of section 2 already reuses the hash), so a cache is never hit. It
+  would also add a field to every string. SipHash stays, keyed per process.
+
