@@ -270,6 +270,32 @@ as its reference (`bench/arrays_push.c`), so the cost of `push` stays measured a
 | arrays, `new List<bool>(n + 1, false)` | 72 M | 72 M | 1.01 |
 | arrays_push (kept) | 205 M | 72 M | 2.86 |
 
+## 6. The benchmark gate runs the native backend too
+
+`bench/run.sh` (run by `tests/run.sh --full`) gated only the C backend, at 5× C by wall time.
+It now also builds every benchmark with the native backend (Linux x86-64 only; `NATIVE=0`
+skips it), requires the same output as the C reference, and gates each benchmark at its own
+limit. The native backend is 3 to 14 times slower than C by instruction count, so one shared
+limit would either fail today or catch nothing. Each limit is 1.5 times the worst wall-time ratio
+of two runs on 10 December 2026, rounded up to a half: the limits catch regressions and are not
+targets. A benchmark without a limit fails the gate, so a new benchmark must have one measured.
+The C backend's limit is unchanged.
+
+| benchmark | native Ir (ratio to C) | native wall ratio, run 1 / run 2 | limit |
+|---|---|---|---|
+| alloc | 8,174 M (6.97) | 4.36 / 4.49 | 7.0 |
+| arrays | 1,029 M (14.30) | 5.26 / 4.13 | 8.0 |
+| arrays_push | 1,029 M (14.30) | 5.41 / 5.96 | 9.0 |
+| calls | 2,351 M (4.01) | 4.93 / 5.22 | 8.0 |
+| fib | 1,018 M (3.39) | 4.36 / 4.57 | 7.0 |
+| strings | 18,391 M (13.46) | 11.90 / 12.93 | 20.0 |
+
+Wall ratios are lower than Ir ratios because the C programs' time includes start-up and page
+faults that both pay. The machine's load average was about 7 throughout, so these are noisy; a
+limit should be lowered when a quiet machine, or the native backend's progress, allows it, and
+never raised to make a run pass. `arrays` and `arrays_push` cost the same natively because
+`rt_list_new_filled` pushes in a loop.
+
 ## 7. Range prover: facts linking an index to a list's length
 
 The prover (`compiler/ranges.cap`) knew only intervals of fixed variables and the syntactic fact

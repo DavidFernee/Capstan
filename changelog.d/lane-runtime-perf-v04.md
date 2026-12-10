@@ -32,3 +32,7 @@
   gives `i <= x + off`; together they prove indexes such as the sieve's `composite[p]` with
   `p <= n` against `n + 1` elements. New tests show which accesses are proved and that an index
   one past the end keeps its check.
+- `bench/run.sh` also runs the native backend (Linux x86-64), checks its output and gates each
+  benchmark at its own limit: 1.5 times the worst wall-time ratio measured on 10 December 2026
+  (alloc 7, arrays 8, arrays_push 9, calls 8, fib 7, strings 20). The C backend's limit is
+  unchanged.
