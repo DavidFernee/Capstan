@@ -1,0 +1,109 @@
+# C runtime and C backend: v0.4 performance work
+
+**Status:** implemented on `lane/runtime/perf-v04`, item by item, in the order below.
+**Scope:** the C runtime (`runtime/capstan_rt.h`), the C backend's code generation and range
+prover, and the benchmark gate (`bench/run.sh`). The native backend is out of scope except for
+the gate (section 7).
+**Source:** the benchmark study of 10 December 2026 on `main` 7d822f19, which found the C backend
+at 0.89× (alloc), 1.57× (calls), 3.23× (arrays) and 2.39× (strings) of hand-written C by
+instruction count, against a target of 1.2×.
+
+Every measurement here is an instruction count (Ir) from `valgrind --tool=cachegrind
+--cache-sim=no` on the x86-64 cloud machine (GCC 13.3, `cc -O2 -std=gnu11`, as `bench/run.sh`
+builds), because wall time on that shared machine is noisy. The C reference is
+`cc -O2 bench/<name>.c`.
+
+## 1. SipHash: one clear at the end of the call, not six wipes
+
+### Decision (David, 10 December 2026)
+
+> Replace the six per-variable `cap_wipe` calls in `cap_siphash` with one clear at the end of the
+> call, **only** if a test proves it leaves strictly less key material behind than the current
+> wipes.
+
+### What was there
+
+Since #203, `cap_siphash` wiped `v0..v3`, `k0` and `k1` with `cap_wipe` before returning. Taking
+their addresses forced the whole SipHash state out of registers into memory on every round: half
+of the strings benchmark's instructions were in `cap_siphash`, and a third of them were the cost of
+the wipes. The wipes also did not do what they were for: they cleared the six variables' stack
+slots, but not the registers the state had passed through.
+
+### The test, written first
+
+`test_siphash_residue` in `tests/unit/test_runtime.c`, part of the runtime unit tests (`-O0`,
+`-O2`, `-O3` and ASan+UBSan in `tests/run.sh`):
+
+- The hash runs on a thread whose stack is a 256 KiB array the test owns, so every byte anything
+  wrote on that stack during the hash can be read afterwards: not just a window below the stack
+  pointer, and nothing overwritten by the scanning code.
+- Assembly placed directly after the call stores every general and vector register to a global
+  (x86-64: 16 + 16, AArch64: 31 + 32; Linux only, elsewhere the stack is checked alone).
+- A reference SipHash, run on the main thread after the join, records both key words and every
+  value the four state words take (after each assignment, so intermediate rotations count).
+- The test counts those words at every byte offset of the thread's stack and of the captured
+  registers, for ten hashes (SipHash-1-3 and -2-4; lengths 0, 7, 8, 37, 64), and requires zero.
+
+Two harness artefacts had to be removed before the counts meant anything. A new thread starts with
+its creator's registers, and ASan's thread start-up calls through the lazy-binding resolver, which
+saves the whole register file on the new stack: the reference's sorted words appeared there. So the
+reference now runs after the join, and the test clears the creating thread's caller-saved registers
+(with its own assembly, not the runtime's) just before `pthread_create`.
+
+### Results (key or state words found after ten hashes)
+
+| build | current wipes: stack | current wipes: registers | new clear: stack | new clear: registers |
+|---|---|---|---|---|
+| GCC 13 `-O0` | 0 | 2 | 0 | 0 |
+| GCC 13 `-O2` | 0 | 0 | 0 | 0 |
+| GCC 13 `-O3` | 0 | 45 | 0 | 0 |
+| GCC 13 ASan+UBSan (`-O1`) | 20 | 0 | 0 | 0 |
+| Clang 18 `-O0` | 0 | 4 | 0 | 0 |
+| Clang 18 `-O2` | 0 | 30 | 0 | 0 |
+| Clang 18 `-O3` | 0 | 30 | 0 | 0 |
+| **total** | **20** | **111** | **0** | **0** |
+
+The new code leaves nothing in every build measured and never more than the old one; the old one
+left key-derived words in six of the seven builds. In GCC `-O2` both leave none, so there it is a
+tie rather than strictly less. Clang's ASan runtime is not installed on the measuring machine, and
+there is no AArch64 machine available to this lane, so those two were not run (the AArch64 path was
+compiled and disassembled with `clang --target=aarch64-linux-gnu`). The test runs in CI on every
+platform the runtime unit tests run on.
+
+The test was checked for sensitivity: with the clearing area cut to 16 bytes it finds 20 state
+words on the stack at GCC `-O0`; with the register clearing removed it finds 2 to 30 in the
+registers in six of the seven builds.
+
+### Design
+
+- `cap_siphash_core` computes the hash. It takes no address, so the state stays in registers. It is
+  `noinline` (and `noclone` on GCC) and calls nothing.
+- `cap_siphash_clear(h)` runs straight after it at the same stack depth, so its frame lies over the
+  core's. It is `noinline` and not instrumented by ASan, whose redzones would leave bytes of its
+  frame unwritten. In one `asm volatile` it first zeroes every caller-saved general register and
+  every vector register (x86-64: `rax`..`r11`, `xmm0`..`xmm15`; AArch64: `x0`..`x17`, `v0`..`v31`),
+  then writes a 256-byte stack area from the zeroed vector register. The core's frame is at most
+  128 bytes in every build measured (8 to 48 bytes outside ASan), so the area is twice the largest.
+  Registers come first because a first call through the PLT (the fallback's `memset`) goes to the
+  resolver, which saves the whole register file on the stack. Callee-saved registers need nothing:
+  the core restores the caller's values into them before returning.
+- On other architectures (the conservative fallback) only the stack is cleared: `memset` of the
+  area followed by an empty `asm` with a memory clobber, so the store cannot be removed.
+- `cap_siphash` is a macro, `cap_siphash_clear(cap_siphash_core(...))`, so that no frame between
+  the caller and the two functions holds the key: an inline function's parameters are stack slots
+  at `-O0`. Its callers load the key from `cap_map_k0` and `cap_map_k1` at the call.
+
+What the clear does not cover: a signal delivered while the core runs saves its registers on the
+signal stack, and a debugger or a core dump can read anything. The process-global key itself stays
+in `cap_map_k0` and `cap_map_k1` for the life of the process, as before.
+
+### Cost
+
+| strings benchmark | Ir | ratio to C |
+|---|---|---|
+| six `cap_wipe` calls (main 7d822f19) | 3,273 M | 2.39 |
+| one clear, `memset` of 512 bytes (first version, `rep stos`) | 2,523 M | 1.84 |
+| one clear, 256 bytes from the vector register (shipped) | 2,451 M | 1.79 |
+| no wipe at all (benchmark study's experiment; not a candidate) | 2,206 M | 1.61 |
+
+The clear costs about 60 instructions per hash, against about 270 for the six wipes.

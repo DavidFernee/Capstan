@@ -565,7 +565,43 @@ static void (*cap_siphash_test_wipe_hook)(const void *, size_t) = NULL;
     v0 += v3; v3 = CAP_ROTL64(v3, 21); v3 ^= v0; \
     v2 += v1; v1 = CAP_ROTL64(v1, 17); v1 ^= v2; v2 = CAP_ROTL64(v2, 32); } while (0)
 
-static uint64_t cap_siphash(const unsigned char *in, size_t len, uint64_t k0, uint64_t k1, int c, int d) {
+/* Clearing the key-derived state (David's decision of 10 December 2026, recorded in
+   docs/architecture/RUNTIME-PERFORMANCE-V04.md, section 1). The state words v0..v3 and the key words are
+   key-derived even though the final hash is public. Until then each of the six was
+   wiped by cap_wipe on its own; taking their addresses kept the whole state in memory
+   for every round (a third of the strings benchmark) and still left copies in
+   registers, which tests/unit/test_runtime.c (test_siphash_residue) found at every
+   optimisation level. Now the hash runs in cap_siphash_core, which takes no address
+   and so keeps the state in registers, and cap_siphash_clear runs straight after it
+   at the same stack depth: it zeroes the registers a callee may leave values in, then
+   overwrites a stack area (CAP_SIPHASH_SCRUB bytes) twice as large as the core's
+   largest measured frame (128 bytes, GCC 13 with ASan; 8 to 48 bytes otherwise, GCC
+   13 and Clang 18 at -O0 to -O3).
+   cap_siphash is a macro rather than a function so that no frame between the caller
+   and the two holds a copy of the key: an inline function's parameters are stack
+   slots at -O0. Both are noinline so that the clearing frame lies over the hashing
+   one; the asm with a memory clobber keeps the stores from being removed, and the
+   clearing function is not instrumented by ASan, whose redzones would leave bytes of
+   its frame unwritten. The residue test fails if any key or state word is found
+   afterwards on the stack or in the registers. */
+#define CAP_SIPHASH_SCRUB 256
+#if defined(__clang__)
+#define CAP_SIPHASH_NOINLINE __attribute__((noinline))
+#else
+#define CAP_SIPHASH_NOINLINE __attribute__((noinline, noclone))
+#endif
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define CAP_SIPHASH_ASAN 1
+#endif
+#endif
+#if defined(__SANITIZE_ADDRESS__) || defined(CAP_SIPHASH_ASAN)
+#define CAP_SIPHASH_NO_ASAN __attribute__((no_sanitize_address))
+#else
+#define CAP_SIPHASH_NO_ASAN
+#endif
+
+static CAP_SIPHASH_NOINLINE uint64_t cap_siphash_core(const unsigned char *in, size_t len, uint64_t k0, uint64_t k1, int c, int d) {
     uint64_t v0 = 0x736f6d6570736575ULL ^ k0, v1 = 0x646f72616e646f6dULL ^ k1;
     uint64_t v2 = 0x6c7967656e657261ULL ^ k0, v3 = 0x7465646279746573ULL ^ k1;
     size_t full = len - len % 8;
@@ -583,34 +619,75 @@ static uint64_t cap_siphash(const unsigned char *in, size_t len, uint64_t k0, ui
     v0 ^= b;
     v2 ^= 0xff;
     for (int r = 0; r < d; r++) CAP_SIPROUND;
-    uint64_t result = v0 ^ v1 ^ v2 ^ v3;
-    /* These words are key-derived even though the final hash is public. */
-    cap_wipe(&v0, sizeof v0);
-#ifdef CAP_SIPHASH_TEST_HOOK
-    if (cap_siphash_test_wipe_hook) cap_siphash_test_wipe_hook(&v0, sizeof v0);
-#endif
-    cap_wipe(&v1, sizeof v1);
-#ifdef CAP_SIPHASH_TEST_HOOK
-    if (cap_siphash_test_wipe_hook) cap_siphash_test_wipe_hook(&v1, sizeof v1);
-#endif
-    cap_wipe(&v2, sizeof v2);
-#ifdef CAP_SIPHASH_TEST_HOOK
-    if (cap_siphash_test_wipe_hook) cap_siphash_test_wipe_hook(&v2, sizeof v2);
-#endif
-    cap_wipe(&v3, sizeof v3);
-#ifdef CAP_SIPHASH_TEST_HOOK
-    if (cap_siphash_test_wipe_hook) cap_siphash_test_wipe_hook(&v3, sizeof v3);
-#endif
-    cap_wipe(&k0, sizeof k0);
-#ifdef CAP_SIPHASH_TEST_HOOK
-    if (cap_siphash_test_wipe_hook) cap_siphash_test_wipe_hook(&k0, sizeof k0);
-#endif
-    cap_wipe(&k1, sizeof k1);
-#ifdef CAP_SIPHASH_TEST_HOOK
-    if (cap_siphash_test_wipe_hook) cap_siphash_test_wipe_hook(&k1, sizeof k1);
-#endif
-    return result;
+    return v0 ^ v1 ^ v2 ^ v3;
 }
+
+/* Returns h unchanged, after clearing the stack below the caller to CAP_SIPHASH_SCRUB
+   bytes and the caller-saved registers. Callee-saved registers need nothing: the core
+   restores the caller's values into them before it returns. */
+static CAP_SIPHASH_NOINLINE CAP_SIPHASH_NO_ASAN uint64_t cap_siphash_clear(uint64_t h) {
+    /* The registers are cleared before anything is called: a first call through the
+       PLT goes to the dynamic linker's resolver, which saves the whole register file
+       on the stack (the residue test found state words there, 1,200 bytes below the
+       caller, under ASan, until this came first). The area is then written from the
+       zeroed vector register in the same asm, which the compiler can neither remove
+       nor reorder; elsewhere a memset that the empty asm's memory clobber keeps. */
+    uint64_t area[CAP_SIPHASH_SCRUB / 8];
+#if defined(__x86_64__)
+    /* h is the only value carried; every other caller-saved register is cleared. */
+    __asm__ __volatile__(
+        "xorl %%eax, %%eax\n\txorl %%ecx, %%ecx\n\txorl %%edx, %%edx\n\txorl %%esi, %%esi\n\txorl %%edi, %%edi\n\t"
+        "xorl %%r8d, %%r8d\n\txorl %%r9d, %%r9d\n\txorl %%r10d, %%r10d\n\txorl %%r11d, %%r11d\n\t"
+        "pxor %%xmm0, %%xmm0\n\tpxor %%xmm1, %%xmm1\n\tpxor %%xmm2, %%xmm2\n\tpxor %%xmm3, %%xmm3\n\t"
+        "pxor %%xmm4, %%xmm4\n\tpxor %%xmm5, %%xmm5\n\tpxor %%xmm6, %%xmm6\n\tpxor %%xmm7, %%xmm7\n\t"
+        "pxor %%xmm8, %%xmm8\n\tpxor %%xmm9, %%xmm9\n\tpxor %%xmm10, %%xmm10\n\tpxor %%xmm11, %%xmm11\n\t"
+        "pxor %%xmm12, %%xmm12\n\tpxor %%xmm13, %%xmm13\n\tpxor %%xmm14, %%xmm14\n\tpxor %%xmm15, %%xmm15\n\t"
+        "movups %%xmm0, 0(%0)\n\t" "movups %%xmm0, 16(%0)\n\t" "movups %%xmm0, 32(%0)\n\t" "movups %%xmm0, 48(%0)\n\t"
+        "movups %%xmm0, 64(%0)\n\t" "movups %%xmm0, 80(%0)\n\t" "movups %%xmm0, 96(%0)\n\t" "movups %%xmm0, 112(%0)\n\t"
+        "movups %%xmm0, 128(%0)\n\t" "movups %%xmm0, 144(%0)\n\t" "movups %%xmm0, 160(%0)\n\t" "movups %%xmm0, 176(%0)\n\t"
+        "movups %%xmm0, 192(%0)\n\t" "movups %%xmm0, 208(%0)\n\t" "movups %%xmm0, 224(%0)\n\t" "movups %%xmm0, 240(%0)\n\t"
+        : : "r"(area) : "rax", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11",
+              "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7",
+              "xmm8", "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15", "memory");
+#elif defined(__aarch64__)
+    /* x0..x17 and all the vector registers are cleared: v8..v15 are callee-saved only
+       in their low halves, so the compiler saves and restores those around this and
+       the high halves are cleared. x18 is the platform register. */
+    __asm__ __volatile__(
+        "mov x0, xzr\n\tmov x1, xzr\n\tmov x2, xzr\n\tmov x3, xzr\n\tmov x4, xzr\n\tmov x5, xzr\n\tmov x6, xzr\n\t"
+        "mov x7, xzr\n\tmov x8, xzr\n\tmov x9, xzr\n\tmov x10, xzr\n\tmov x11, xzr\n\tmov x12, xzr\n\t"
+        "mov x13, xzr\n\tmov x14, xzr\n\tmov x15, xzr\n\tmov x16, xzr\n\tmov x17, xzr\n\t"
+        "movi v0.2d, #0\n\tmovi v1.2d, #0\n\tmovi v2.2d, #0\n\tmovi v3.2d, #0\n\t"
+        "movi v4.2d, #0\n\tmovi v5.2d, #0\n\tmovi v6.2d, #0\n\tmovi v7.2d, #0\n\t"
+        "movi v8.2d, #0\n\tmovi v9.2d, #0\n\tmovi v10.2d, #0\n\tmovi v11.2d, #0\n\t"
+        "movi v12.2d, #0\n\tmovi v13.2d, #0\n\tmovi v14.2d, #0\n\tmovi v15.2d, #0\n\t"
+        "movi v16.2d, #0\n\tmovi v17.2d, #0\n\tmovi v18.2d, #0\n\tmovi v19.2d, #0\n\t"
+        "movi v20.2d, #0\n\tmovi v21.2d, #0\n\tmovi v22.2d, #0\n\tmovi v23.2d, #0\n\t"
+        "movi v24.2d, #0\n\tmovi v25.2d, #0\n\tmovi v26.2d, #0\n\tmovi v27.2d, #0\n\t"
+        "movi v28.2d, #0\n\tmovi v29.2d, #0\n\tmovi v30.2d, #0\n\tmovi v31.2d, #0\n\t"
+        "stp q0, q0, [%0, #0]\n\t" "stp q0, q0, [%0, #32]\n\t" "stp q0, q0, [%0, #64]\n\t" "stp q0, q0, [%0, #96]\n\t"
+        "stp q0, q0, [%0, #128]\n\t" "stp q0, q0, [%0, #160]\n\t" "stp q0, q0, [%0, #192]\n\t" "stp q0, q0, [%0, #224]\n\t"
+        : : "r"(area) : "x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x9", "x10", "x11", "x12",
+              "x13", "x14", "x15", "x16", "x17",
+              "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7",
+              "v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15", "v16", "v17", "v18", "v19",
+              "v20", "v21", "v22", "v23", "v24", "v25", "v26", "v27", "v28", "v29", "v30", "v31", "memory");
+#else
+    /* Elsewhere only the stack is cleared (the conservative fallback); the residue
+       test checks registers only on x86-64 and AArch64 Linux. */
+    memset(area, 0, sizeof area);
+    __asm__ __volatile__("" : : "r"(area) : "memory");
+#endif
+#ifdef CAP_SIPHASH_TEST_HOOK
+    if (cap_siphash_test_wipe_hook) cap_siphash_test_wipe_hook(area, sizeof area);
+#endif
+    return h;
+}
+_Static_assert(CAP_SIPHASH_SCRUB == 256, "the clearing asm writes exactly 256 bytes");
+
+/* SipHash-c-d of in[0..len) under (k0, k1). A macro, so that no frame between the
+   caller and the two functions holds the key (see above). */
+#define cap_siphash(in, len, k0, k1, c, d) cap_siphash_clear(cap_siphash_core((in), (len), (k0), (k1), (c), (d)))
 
 static uint64_t cap_map_k0, cap_map_k1;
 static bool cap_map_keyed;

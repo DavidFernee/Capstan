@@ -41,8 +41,226 @@ static void test_siphash_wipe(void) {
     uint64_t got = cap_siphash(message, 0, k0, k1, 2, 4);
     cap_siphash_test_wipe_hook = NULL;
     CHECK(got == UINT64_C(0x726fdb47dd0e0e31));
-    CHECK(siphash_wipe_regions == 6);
+    /* One region since the decision of 10 December 2026: the clearing area that
+       cap_siphash_clear overwrites after the hash (test_siphash_residue checks that it
+       covers the hash's frame and that no key or state word survives). */
+    CHECK(siphash_wipe_regions == 1);
     CHECK(siphash_wipe_failures == 0);
+}
+
+/* SipHash residue. A SipHash state word is key-derived, so after a hash no copy of
+   the key or of any state word may be left in memory or registers that the caller can
+   later reach. The hash runs on a thread whose stack is an array we own, so every byte
+   it or anything it calls ever wrote to the stack can be read back afterwards; the
+   registers are captured by assembly placed directly after the call. A reference
+   implementation records every value the four state words take (after each assignment,
+   so intermediate rotations are included) and both key words; the test counts how many
+   of those words are found, at any byte offset, in the thread's stack and in the
+   captured registers. The reference runs on the main thread, never on the scanned stack.
+   Registers are captured on x86-64 and AArch64 Linux; elsewhere the stack is checked
+   alone. Set CAP_SIPRES_VERBOSE=1 to print the counts. */
+#include <pthread.h>
+#define SIPRES_STACK (256 * 1024)
+#define SIPRES_MAX_WORDS 4096
+static unsigned char sipres_stack[SIPRES_STACK] __attribute__((aligned(4096)));
+static uint64_t sipres_words[SIPRES_MAX_WORDS];
+static size_t sipres_nwords;
+static uint64_t sipres_k0, sipres_k1, sipres_result;
+static const unsigned char *sipres_msg;
+static size_t sipres_len;
+/* Captured registers: 16 general registers then 16 vector registers (x86-64), or 31
+   general registers then 32 vector registers (AArch64). */
+uint64_t capstan_sipres_regs[128] __asm__("capstan_sipres_regs") __attribute__((used));
+static int sipres_regs_captured;
+
+static void sipres_note(uint64_t w) {
+    if (sipres_nwords < SIPRES_MAX_WORDS) sipres_words[sipres_nwords++] = w;
+}
+
+#define SIPRES_ROUND do { \
+    v0 += v1; sipres_note(v0); v1 = CAP_ROTL64(v1, 13); sipres_note(v1); v1 ^= v0; sipres_note(v1); \
+    v0 = CAP_ROTL64(v0, 32); sipres_note(v0); \
+    v2 += v3; sipres_note(v2); v3 = CAP_ROTL64(v3, 16); sipres_note(v3); v3 ^= v2; sipres_note(v3); \
+    v0 += v3; sipres_note(v0); v3 = CAP_ROTL64(v3, 21); sipres_note(v3); v3 ^= v0; sipres_note(v3); \
+    v2 += v1; sipres_note(v2); v1 = CAP_ROTL64(v1, 17); sipres_note(v1); v1 ^= v2; sipres_note(v1); \
+    v2 = CAP_ROTL64(v2, 32); sipres_note(v2); } while (0)
+
+static uint64_t sipres_reference(const unsigned char *in, size_t len, uint64_t k0, uint64_t k1, int c, int d) {
+    sipres_note(k0); sipres_note(k1);
+    uint64_t v0 = 0x736f6d6570736575ULL ^ k0, v1 = 0x646f72616e646f6dULL ^ k1;
+    uint64_t v2 = 0x6c7967656e657261ULL ^ k0, v3 = 0x7465646279746573ULL ^ k1;
+    sipres_note(v0); sipres_note(v1); sipres_note(v2); sipres_note(v3);
+    size_t full = len - len % 8;
+    for (size_t i = 0; i < full; i += 8) {
+        uint64_t m = 0;
+        for (int j = 7; j >= 0; j--) m = (m << 8) | in[i + (size_t)j];
+        v3 ^= m; sipres_note(v3);
+        for (int r = 0; r < c; r++) SIPRES_ROUND;
+        v0 ^= m; sipres_note(v0);
+    }
+    uint64_t b = (uint64_t)len << 56;
+    for (size_t j = 0; j < len % 8; j++) b |= (uint64_t)in[full + j] << (8 * j);
+    v3 ^= b; sipres_note(v3);
+    for (int r = 0; r < c; r++) SIPRES_ROUND;
+    v0 ^= b; sipres_note(v0);
+    v2 ^= 0xff; sipres_note(v2);
+    for (int r = 0; r < d; r++) SIPRES_ROUND;
+    return v0 ^ v1 ^ v2 ^ v3;
+}
+
+static int sipres_cmp(const void *a, const void *b) {
+    uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
+    return x < y ? -1 : x > y;
+}
+
+#if defined(__linux__) && defined(__x86_64__)
+#define SIPRES_CAPTURE() do { __asm__ volatile( \
+    "movq %%rax, capstan_sipres_regs+0(%%rip)\n\t"   "movq %%rbx, capstan_sipres_regs+8(%%rip)\n\t" \
+    "movq %%rcx, capstan_sipres_regs+16(%%rip)\n\t"  "movq %%rdx, capstan_sipres_regs+24(%%rip)\n\t" \
+    "movq %%rsi, capstan_sipres_regs+32(%%rip)\n\t"  "movq %%rdi, capstan_sipres_regs+40(%%rip)\n\t" \
+    "movq %%rbp, capstan_sipres_regs+48(%%rip)\n\t"  "movq %%r8, capstan_sipres_regs+56(%%rip)\n\t" \
+    "movq %%r9, capstan_sipres_regs+64(%%rip)\n\t"   "movq %%r10, capstan_sipres_regs+72(%%rip)\n\t" \
+    "movq %%r11, capstan_sipres_regs+80(%%rip)\n\t"  "movq %%r12, capstan_sipres_regs+88(%%rip)\n\t" \
+    "movq %%r13, capstan_sipres_regs+96(%%rip)\n\t"  "movq %%r14, capstan_sipres_regs+104(%%rip)\n\t" \
+    "movq %%r15, capstan_sipres_regs+112(%%rip)\n\t" \
+    "movdqu %%xmm0, capstan_sipres_regs+128(%%rip)\n\t"  "movdqu %%xmm1, capstan_sipres_regs+144(%%rip)\n\t" \
+    "movdqu %%xmm2, capstan_sipres_regs+160(%%rip)\n\t"  "movdqu %%xmm3, capstan_sipres_regs+176(%%rip)\n\t" \
+    "movdqu %%xmm4, capstan_sipres_regs+192(%%rip)\n\t"  "movdqu %%xmm5, capstan_sipres_regs+208(%%rip)\n\t" \
+    "movdqu %%xmm6, capstan_sipres_regs+224(%%rip)\n\t"  "movdqu %%xmm7, capstan_sipres_regs+240(%%rip)\n\t" \
+    "movdqu %%xmm8, capstan_sipres_regs+256(%%rip)\n\t"  "movdqu %%xmm9, capstan_sipres_regs+272(%%rip)\n\t" \
+    "movdqu %%xmm10, capstan_sipres_regs+288(%%rip)\n\t" "movdqu %%xmm11, capstan_sipres_regs+304(%%rip)\n\t" \
+    "movdqu %%xmm12, capstan_sipres_regs+320(%%rip)\n\t" "movdqu %%xmm13, capstan_sipres_regs+336(%%rip)\n\t" \
+    "movdqu %%xmm14, capstan_sipres_regs+352(%%rip)\n\t" "movdqu %%xmm15, capstan_sipres_regs+368(%%rip)\n\t" \
+    ::: "memory"); sipres_regs_captured = 48; } while (0)
+#elif defined(__linux__) && defined(__aarch64__)
+#define SIPRES_CAPTURE() do { __asm__ volatile( \
+    "adrp x16, capstan_sipres_regs\n\t" "add x16, x16, :lo12:capstan_sipres_regs\n\t" \
+    "stp x0, x1, [x16, #0]\n\t"     "stp x2, x3, [x16, #16]\n\t"   "stp x4, x5, [x16, #32]\n\t" \
+    "stp x6, x7, [x16, #48]\n\t"    "stp x8, x9, [x16, #64]\n\t"   "stp x10, x11, [x16, #80]\n\t" \
+    "stp x12, x13, [x16, #96]\n\t"  "stp x14, x15, [x16, #112]\n\t" "stp x17, x18, [x16, #128]\n\t" \
+    "stp x19, x20, [x16, #144]\n\t" "stp x21, x22, [x16, #160]\n\t" "stp x23, x24, [x16, #176]\n\t" \
+    "stp x25, x26, [x16, #192]\n\t" "stp x27, x28, [x16, #208]\n\t" "stp x29, x30, [x16, #224]\n\t" \
+    "add x16, x16, #256\n\t" \
+    "stp q0, q1, [x16, #0]\n\t"     "stp q2, q3, [x16, #32]\n\t"   "stp q4, q5, [x16, #64]\n\t" \
+    "stp q6, q7, [x16, #96]\n\t"    "stp q8, q9, [x16, #128]\n\t"  "stp q10, q11, [x16, #160]\n\t" \
+    "stp q12, q13, [x16, #192]\n\t" "stp q14, q15, [x16, #224]\n\t" "stp q16, q17, [x16, #256]\n\t" \
+    "stp q18, q19, [x16, #288]\n\t" "stp q20, q21, [x16, #320]\n\t" "stp q22, q23, [x16, #352]\n\t" \
+    "stp q24, q25, [x16, #384]\n\t" "stp q26, q27, [x16, #416]\n\t" "stp q28, q29, [x16, #448]\n\t" \
+    "stp q30, q31, [x16, #480]\n\t" \
+    ::: "x16", "memory"); sipres_regs_captured = 96; } while (0)
+#else
+#define SIPRES_CAPTURE() do { sipres_regs_captured = 0; } while (0)
+#endif
+
+/* The test's own register clearing (not the runtime's, which is under test). */
+static __attribute__((noinline)) void sipres_clear_registers(void) {
+#if defined(__x86_64__)
+    __asm__ volatile(
+        "xorl %%eax, %%eax\n\txorl %%ecx, %%ecx\n\txorl %%edx, %%edx\n\txorl %%esi, %%esi\n\txorl %%edi, %%edi\n\t"
+        "xorl %%r8d, %%r8d\n\txorl %%r9d, %%r9d\n\txorl %%r10d, %%r10d\n\txorl %%r11d, %%r11d\n\t"
+        "pxor %%xmm0, %%xmm0\n\tpxor %%xmm1, %%xmm1\n\tpxor %%xmm2, %%xmm2\n\tpxor %%xmm3, %%xmm3\n\t"
+        "pxor %%xmm4, %%xmm4\n\tpxor %%xmm5, %%xmm5\n\tpxor %%xmm6, %%xmm6\n\tpxor %%xmm7, %%xmm7\n\t"
+        "pxor %%xmm8, %%xmm8\n\tpxor %%xmm9, %%xmm9\n\tpxor %%xmm10, %%xmm10\n\tpxor %%xmm11, %%xmm11\n\t"
+        "pxor %%xmm12, %%xmm12\n\tpxor %%xmm13, %%xmm13\n\tpxor %%xmm14, %%xmm14\n\tpxor %%xmm15, %%xmm15"
+        ::: "rax", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11",
+            "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7",
+            "xmm8", "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15", "memory");
+#elif defined(__aarch64__)
+    __asm__ volatile(
+        "mov x0, xzr\n\tmov x1, xzr\n\tmov x2, xzr\n\tmov x3, xzr\n\tmov x4, xzr\n\tmov x5, xzr\n\t"
+        "mov x6, xzr\n\tmov x7, xzr\n\tmov x8, xzr\n\tmov x9, xzr\n\tmov x10, xzr\n\tmov x11, xzr\n\t"
+        "mov x12, xzr\n\tmov x13, xzr\n\tmov x14, xzr\n\tmov x15, xzr\n\tmov x16, xzr\n\tmov x17, xzr\n\t"
+        "movi v0.2d, #0\n\tmovi v1.2d, #0\n\tmovi v2.2d, #0\n\tmovi v3.2d, #0\n\t"
+        "movi v4.2d, #0\n\tmovi v5.2d, #0\n\tmovi v6.2d, #0\n\tmovi v7.2d, #0\n\t"
+        "movi v16.2d, #0\n\tmovi v17.2d, #0\n\tmovi v18.2d, #0\n\tmovi v19.2d, #0\n\t"
+        "movi v20.2d, #0\n\tmovi v21.2d, #0\n\tmovi v22.2d, #0\n\tmovi v23.2d, #0\n\t"
+        "movi v24.2d, #0\n\tmovi v25.2d, #0\n\tmovi v26.2d, #0\n\tmovi v27.2d, #0\n\t"
+        "movi v28.2d, #0\n\tmovi v29.2d, #0\n\tmovi v30.2d, #0\n\tmovi v31.2d, #0"
+        ::: "x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x9", "x10", "x11", "x12",
+            "x13", "x14", "x15", "x16", "x17", "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7",
+            "v16", "v17", "v18", "v19", "v20", "v21", "v22", "v23", "v24", "v25", "v26", "v27",
+            "v28", "v29", "v30", "v31", "memory");
+#endif
+}
+
+/* The calls use the runtime's own pattern: the key is loaded from globals at the call,
+   as cap_hash_str loads cap_map_k0 and cap_map_k1, so no caller frame holds a copy. */
+static void *sipres_thread_13(void *arg) {
+    (void)arg;
+    sipres_result = cap_siphash(sipres_msg, sipres_len, sipres_k0, sipres_k1, 1, 3);
+    SIPRES_CAPTURE();
+    return NULL;
+}
+
+static void *sipres_thread_24(void *arg) {
+    (void)arg;
+    sipres_result = cap_siphash(sipres_msg, sipres_len, sipres_k0, sipres_k1, 2, 4);
+    SIPRES_CAPTURE();
+    return NULL;
+}
+
+static size_t sipres_count(const unsigned char *p, size_t n) {
+    size_t found = 0;
+    for (size_t off = 0; off + 8 <= n; off++) {
+        uint64_t w;
+        memcpy(&w, p + off, 8);
+        if (w != 0 && bsearch(&w, sipres_words, sipres_nwords, sizeof w, sipres_cmp)) found++;
+    }
+    return found;
+}
+
+/* One hash on the scanned stack; returns 0 if the thread could not run. */
+static int sipres_run(int c, size_t len, size_t *stack_found, size_t *reg_found) {
+    static unsigned char msg[64];
+    for (size_t i = 0; i < sizeof msg; i++) msg[i] = (unsigned char)(0x41 + i);
+    sipres_msg = msg;
+    sipres_len = len;
+    sipres_k0 = UINT64_C(0x9e3779b97f4a7c15);
+    sipres_k1 = UINT64_C(0xd1b54a32d192ed03);
+    memset(sipres_stack, 0, sizeof sipres_stack);
+    memset(capstan_sipres_regs, 0, sizeof capstan_sipres_regs);
+    pthread_attr_t attr;
+    pthread_t t;
+    if (pthread_attr_init(&attr) != 0) return 0;
+    if (pthread_attr_setstack(&attr, sipres_stack, sizeof sipres_stack) != 0) { pthread_attr_destroy(&attr); return 0; }
+    /* A new thread starts with the creating thread's registers, and its start-up code
+       (ASan's, through the lazy-binding resolver) saves the whole register file on its
+       stack. The reference is therefore computed only after the join, and the
+       caller-saved registers are cleared here, so that the only state words the scan
+       can find are ones the hash itself left. */
+    sipres_clear_registers();
+    int rc = pthread_create(&t, &attr, c == 1 ? sipres_thread_13 : sipres_thread_24, NULL);
+    pthread_attr_destroy(&attr);
+    if (rc != 0) return 0;
+    pthread_join(t, NULL);
+    sipres_nwords = 0;
+    uint64_t want = sipres_reference(msg, len, sipres_k0, sipres_k1, c, c == 1 ? 3 : 4);
+    qsort(sipres_words, sipres_nwords, sizeof sipres_words[0], sipres_cmp);
+    CHECK(sipres_result == want);
+    *stack_found = sipres_count(sipres_stack, sizeof sipres_stack);
+    *reg_found = sipres_count((const unsigned char *)capstan_sipres_regs, (size_t)sipres_regs_captured * 8);
+    return 1;
+}
+
+static void test_siphash_residue(void) {
+    const char *verbose = getenv("CAP_SIPRES_VERBOSE");
+    size_t lens[] = {0, 7, 8, 37, 64};
+    size_t stack_total = 0, reg_total = 0;
+    int runs = 0;
+    for (int c = 1; c <= 2; c++)
+        for (size_t i = 0; i < sizeof lens / sizeof lens[0]; i++) {
+            size_t s = 0, r = 0;
+            if (!sipres_run(c, lens[i], &s, &r)) continue;
+            runs++;
+            stack_total += s;
+            reg_total += r;
+            if (verbose) fprintf(stderr, "siphash residue c=%d len=%zu: stack %zu, registers %zu\n", c, lens[i], s, r);
+        }
+    if (verbose) fprintf(stderr, "siphash residue total over %d hashes: stack %zu, registers %zu (registers %s)\n",
+                         runs, stack_total, reg_total, sipres_regs_captured ? "captured" : "not captured on this platform");
+    CHECK(runs == 10);
+    CHECK(stack_total == 0);
+    CHECK(reg_total == 0);
 }
 
 static size_t secret_scratch_wipe_calls;
@@ -1549,6 +1767,7 @@ int main(void) {
     cap_files = unit_files;
     test_secret_scratch_lifecycle();
     test_siphash_wipe();
+    test_siphash_residue();
     test_list_growth_clears_old_storage();
     test_collector_clears_freed_blocks();
     test_validators();
