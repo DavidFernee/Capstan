@@ -11,6 +11,13 @@ python3 -I tools/merge_train/merge_train.py --dry-run              # also trial-
 python3 -I tools/merge_train/merge_train.py --batch 6              # act (one step per run)
 ```
 
+**Dependency:** PyYAML, pinned by hash in `tools/merge_train/requirements.txt`, to read workflow
+triggers. Install it into a virtual environment (`python3 -m venv .venv-mt && .venv-mt/bin/pip
+install --require-hashes --only-binary :all: -r tools/merge_train/requirements.txt`) and run the
+tool with `.venv-mt/bin/python -I`. Without it the tool still runs but waives no macOS job (it
+cannot tell whether `main` could test it). CI installs it on every platform and `tests/run.sh`
+runs the tests with the interpreter in `CAPSTAN_MERGE_TRAIN_PY` (default `python3`).
+
 Tests: `tests/unit/merge_train_tests.py`, which `tests/run.sh` runs. They use a fake GitHub and
 real git repositories in a temporary directory, and need no network.
 
@@ -60,6 +67,77 @@ Each run takes one step:
 | failed, several members | close it. The next train carries the first half (bisection), and the rest rejoin later in the usual order. |
 | failed, one member | the failure is that pull request's. Comment on it with the failing checks (and a marker that keeps it out until its head changes or the lead approves it again), tell #25, and close the train. |
 | only cancelled jobs | re-run them, at most twice, then wait |
+| everything passed except macOS jobs GitHub never started (below), and macOS is known good on `main` | land it with a `Macos-Owed:` trailer in the merge commit, tell #1033, and stop: no train is built or landed until macOS has passed on `main` |
+
+**macOS runner capacity** (David's rule of 10 December 2026). GitHub sometimes never starts a
+macOS job: no hosted runner acquires it, and after a while it ends `cancelled`. A train may land
+when the only jobs that did not pass are such macOS jobs, of any workflow (`ci`'s `test (macos-…,
+<cc>, <shard>)`, anchor-smoke's `anchor (macos-latest, clang)`, portable-assurance's `portable
+(macos-latest, clang)`), and every Linux job and every other check passed on the train's exact
+commit. The per-platform gates `test (<os>, <cc>)` fail (or are cancelled with the gate matrix)
+whenever any shard did not pass, so they are set aside with the shards they reflect.
+
+- *Strict detection.* A job counts only if its check run is `cancelled`, its Actions job
+  (`actions/jobs/<id>`) is `cancelled` with zero steps, no runner and a `macos` label, and its
+  check-run annotations (`check-runs/<id>/annotations`) include *The job was not acquired by
+  Runner of type hosted even after multiple attempts*. The notice *Due to capacity constraints,
+  jobs targeting macOS arm64 runners may experience longer queue times* alone is not enough: a job
+  cancelled by hand while queued carries it too. A macOS job that ran and failed, or was cancelled
+  after it started (superseded, or by hand), is never waved through: a failure is red as before,
+  and a cancellation is re-run (at most twice). If a lookup fails, the tool waits for the next
+  run rather than land or blame on a guess.
+- *Only if `main` can test it.* The job's workflow file, read at the train's commit and parsed as
+  YAML, must either run on every push to `main` (a `push` trigger with no `paths`/`paths-ignore`
+  filter, not for tags only, and either no branch filter, a `branches` list whose patterns match
+  `main`, or a `branches-ignore` list whose patterns do not) or have `workflow_dispatch`. Forms the
+  parser does not handle with certainty (negated patterns, both `branches` and `branches-ignore`,
+  a file that does not parse) count as neither. Otherwise the job is not waived and is handled as
+  before.
+- *Never a member's failure.* A train whose only problems are such cancellations is not failed:
+  no comment on a member, no failure marker, no bisection. A train of one that fails while macOS
+  is not known good on `main` (its base had such jobs, or a debt is open) blames no one either:
+  #1033 is told and the train closed.
+- *The debt is in the merge commit.* Landing under the rule writes a trailer into the merge
+  commit, in the same API call that merges, naming each workflow and the jobs waived in it:
+  `Macos-Owed: anchor-smoke.yml[anchor (macos-latest, clang)], ci.yml[test (macos-latest, clang,
+  rest)]`. `main` is protected, so the record can be neither lost nor edited; comments on #1033
+  only report.
+- *Only the tool's own merges count.* A trailer is trusted only on a commit with exactly the shape
+  the tool writes (title `Merge train #N: …`, then `Agent: Claude (review session)` and the
+  `Members:` list), two parents, and whose pull request on GitHub (`commits/<sha>/pulls`) is train
+  #N, merged as that commit, from a `train/*` branch of this repository whose head is the second
+  parent, authored by `DavidFernee` with the merge worker's body. A commit that has the train
+  shape, or carries a `Macos-Owed:` line, but cannot be verified (GitHub may not yet associate a
+  fresh landing with its pull request; or something imitates one) is never walked past for an
+  older landing, which could forget its debt: the trains hold and #1033 is told once, for a check
+  by hand.
+- *Which debt can be open.* A train lands only when no debt is open, and runs are serialised, so
+  when a train landed every older debt had been paid (and payment, a passing run, stays true).
+  Only the latest train landing on `main`'s first-parent line can therefore owe anything. Each run
+  walks back from `main`'s tip to it, through any direct merges, reading up to 20 pages of 100
+  commits; if it is not found, or its trailer is malformed, the trains hold and #1033 is told once.
+- *At most one untested landing.* While that debt is open, or `main`'s tip has macOS jobs never
+  started or red, the tool builds and lands no train, so a macOS-only regression cannot land
+  repeatedly during an outage. The debt is paid once, for each workflow it names, a run of that
+  workflow on the landing or a later commit on `main`'s first-parent line has every macOS job
+  concluded `success` (`skipped` does not count) and includes every job that was waived (so a
+  shrunk matrix cannot pay).
+- *Paying it.* A workflow that runs on a push to `main` (`ci`) waits for its push run; if none
+  has started two hours after the landing (a skipped push run, say), it is dispatched instead.
+  One that does not run on push (anchor-smoke, portable-assurance) is dispatched on `main`.
+  macOS jobs cancelled or skipped again are re-run one by one (`actions/jobs/<id>/rerun`, at most
+  twice, never the whole run's failed jobs); then the workflow is dispatched, at most twice per
+  debt (counted from GitHub's `workflow_dispatch` runs on the debt's line). After that, if a
+  workflow cannot be dispatched, if a dispatch or every re-run request fails, or if a macOS job
+  ran and failed, #1033 is told once and the hold stays until macOS passes (by hand if need be).
+- *`main`'s tip.* Each run also looks at `main`'s tip. macOS jobs GitHub never started there are
+  re-run one by one (at most twice; if spent or every request is refused, reported once), and a
+  macOS job that ran and failed there is reported once. Either holds all trains until macOS passes.
+- *One run at a time, on one worker.* An acting run takes an exclusive lock
+  (`merge-train.lock` in the clone's common git directory, shared by its worktrees) and exits if
+  another run holds it, so two runs cannot both pass the checks above and land. The lock is
+  local: **the tool must run on one worker machine only.** Two workers on different machines
+  could both land, breaking the invariant the debt check relies on. `--dry-run` takes no lock.
 
 **The train's own changes are mechanical.** Apart from the merges themselves, a train can carry two changes that no one reviewed. Both are made by the tool, and both stay mechanical:
 

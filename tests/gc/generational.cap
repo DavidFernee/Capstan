@@ -7,6 +7,8 @@
 struct Box { string name; Box? next; List<string> items; }
 enum Shape { Circle(string label), Square(Box box), Empty }
 struct Holder { Shape shape; int count; Map<string> names; }
+// An unboxed int? (two words) before a reference: the reference's offset counts them.
+struct Tally { int? best; List<int> hist; Box? owner; bool? seen; string note; }
 
 string label(Shape s) {
     match (s) {
@@ -25,6 +27,7 @@ int main() {
     Holder h = new Holder{shape: Shape.Circle("start"), count: 0, names: new Map<string>()};
     List<Box> boxes = new List<Box>();
     List<Shape> circles = new List<Shape>();
+    Tally t = new Tally{best: none, hist: new List<int>(), owner: none, seen: none, note: "start"};
     for (int i = 0; i < 200; i += 1) {
         string _junk = "junk " + int_to_str(i) + " " + int_to_str(i * i);
         b.name = "name" + int_to_str(i);
@@ -41,6 +44,12 @@ int main() {
         // The payload is the last allocation: the variant's block, allocated before it, may
         // have been promoted by then.
         circles.push(Shape.Circle("c" + int_to_str(i)));
+        t.best = i * 3;
+        t.hist.push(i);
+        if (t.hist.len() > 5) { t.hist[2] = i * 7; }
+        t.owner = fresh_box("own" + int_to_str(i));
+        t.seen = i % 2 == 0;
+        t.note = "note" + int_to_str(i);
         boxes.push(new Box{name: "lit" + int_to_str(i), next: fresh_box("in" + int_to_str(i)), items: new List<string>()});
         if (boxes.len() > 2) { boxes[1] = fresh_box("swap" + int_to_str(i)); }
     }
@@ -56,6 +65,9 @@ int main() {
     for (int k = 0; k < circles.len(); k += 1) {
         if (label(circles[k]) != "circle c" + int_to_str(k)) { bad += 1; }
     }
+    if (let b2 = t.best) { if (b2 != 597) { bad += 1; } } else { bad += 1; }
+    if (let o = t.owner) { if (o.name != "own199-6") { bad += 1; } } else { bad += 1; }
+    if (t.note != "note199" || t.hist[2] != 1393 || t.hist.len() != 200) { bad += 1; }
     println(label(h.shape) + " count " + int_to_str(h.count));
     println("items " + int_to_str(b.items.len()) + " " + b.items[0] + " " + b.items[1] + " " + b.items[2]);
     println("boxes " + int_to_str(boxes.len()) + " " + boxes[1].name + " errors " + int_to_str(bad));

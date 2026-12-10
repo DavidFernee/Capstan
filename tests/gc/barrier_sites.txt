@@ -23,21 +23,22 @@ cap_str_concat | memcpy:r->data | atomic | - | string storage is pointer-free
 cap_str_concat | memcpy:r->data+a->len | atomic | - | string storage is pointer-free
 cap_int_to_str | buf[] | stack | - | a local buffer or out-parameter
 cap_int_to_str | buf[] | stack | - | a local buffer or out-parameter
-cap_list_push | l->items | wb | l | the header takes the new storage
-cap_list_push | l->cap | scalar | - | capacity; the barrier on l follows
-cap_list_push | l->items[] | wb | l->items | the element
-cap_list_push | memcpy:ni | fresh | cap_alloc(bytes) | copy into the new storage, allocated just before
-cap_list_push | cap_gc_clear:l->items | null | - | clears the old storage to zero
+cap_list_append | l->items | wb | l | the header takes the new storage
+cap_list_append | l->cap | scalar | - | capacity; the barrier on l follows
+cap_list_append | l->items[] | wb | l->items | the element
+cap_list_append | memcpy:ni | fresh | cap_alloc(bytes) | copy into the new storage, allocated just before
+cap_list_append | cap_gc_clear:l->items | null | - | clears the old storage to zero
 cap_list_set | l->items[] | wb | l->items | the element
 cap_list_set_proved | l->items[] | wb | l->items | the element
 cap_list_pop_p | l->items[] | null | - | clears the popped slot
 cap_list_pop_i | l->items[] | null | - | clears the popped slot
+cap_list_pop_oi | l->items[] | null | - | clears the popped slot
 cap_list_clear | l->len | scalar | - | length
 cap_list_clear | memset:l->items | null | - | clears to zero
 cap_list_remove | l->items[] | wb | l->items | clears the vacated last slot; the barrier covers the move
 cap_list_remove | memmove:l->items+i | caller | - | moves elements within l->items; the barrier after the following store covers it
-cap_list_insert | l->items[] | wb | l->items | the element
-cap_list_insert | memmove:l->items+i+1 | caller | - | moves elements within l->items; the barrier after the following store covers it
+cap_list_insert_at | l->items[] | wb | l->items | the element
+cap_list_insert_at | memmove:l->items+i+1 | caller | - | moves elements within l->items; the barrier after the following store covers it
 cap_merge_sort | tmp[] | caller | - | scratch storage allocated by the caller with no allocation since
 cap_merge_sort | tmp[] | caller | - | scratch storage allocated by the caller with no allocation since
 cap_merge_sort | tmp[] | caller | - | scratch storage allocated by the caller with no allocation since
