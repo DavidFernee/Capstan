@@ -272,14 +272,51 @@ words to a per-heap record.
 
 | Claim | Evidence | Status |
 |---|---|---|
-| No minor frees an object a full mark reaches, on the runs tested | `CAPSTAN_GC_GEN_VERIFY` over the suite, fuzzers, bootstrap | test |
-| Every runtime store site is barriered or classified | `tests/gc/barrier_sites.py` | test |
-| Every generated store is barriered or fresh | `tests/gc/barrier_sites.py` on compiled corpus | test |
-| Sticky-mark minor collection is sound given (I) | executable model `verification/gc_model.cap` (generational transition) | model, not proof |
-| Allocator and GC abstract model, GC17 (single-thread isolation), `tests/native/checked_collector.py` | must be extended for minor collections and the remembered bit | owed |
+| No minor frees an object a full mark reaches, and (I) holds, on the runs tested | `CAPSTAN_GC_GEN_VERIFY=1` on the GC programs (stress 1, 3, 50), the compiler's self-compilation on both backends, and the suite (section 8) | test |
+| The verification mode catches a missing barrier | `tests/gc/gen_verify.py` (C: generated field store, list set, list growth, map update; -O0, -O3, -O3 -flto), `tests/gc/gen_verify_native.py` (native: field assignment, index store and map update, list push element and growth), `tests/unit/test_runtime.c` (sole-path and also-rooted cases) | test |
+| Every runtime store site is barriered or classified | `tests/gc/barrier_sites.py` (300 sites in `capstan_rt.h`; same basic block, transitive allocating calls) | test |
+| Every generator store is barriered, fresh or classified | `tests/gc/barrier_sites.py` (`codegen.cap` lint, 103 `store(g, ...)` sites in `native.cap`, every `->` store in the generated C of the compiler and corpus) | test |
+| Sticky-mark minor collection is safe given (I) | `verification/gc_generational_model.cap`: random mutator runs over an abstract heap check (I) and minor safety at every minor collection; negative controls drop barriers and must be caught | model, not proof |
+| Programs that fit with full collections fit with generations | full collections above half the heap limit; `tests/run.sh` runs the compiler at its full-only peak heap on both backends | test |
+| Native collector's raw memory is checked | `tests/native/checked_collector.py`, extended: the mark-clearing pass is a checked function with an injected fault of its own | test |
 
-No theorem about the generational collector is claimed. The abstract model's transactional
-collection must gain a minor transition (sticky marks, remembered set) with the property that
-a minor marks every object the full mark reaches when (I) holds; GC17 must cover the store
-log (no barrier runs during a collection); and the checked-collector test must inject a
-missing barrier and show that the verification mode stops the program.
+Owed, and not claimed: no theorem about the generational collector. The abstract GC model
+(`verification/gc_model.cap`) still describes a full collection only; a proof that a minor
+collection marks every object the full mark reaches when (I) holds would extend it with the
+transition `gc_generational_model.cap` exercises. GC17 (single-thread isolation) must cover
+the store log and the remembered set: no barrier runs during a collection, which holds today
+because the collector allocates nothing and runs no program code, but is not checked by a
+test of its own. Per-actor heaps (section 6) need the barrier to find the object's heap.
+
+
+
+## 8. Measurements
+
+Instructions executed (cachegrind `I refs`, which machine load does not change) and peak
+resident memory, x86-64 Linux, 10 December 2026. *base* is `origin/main` at 7d822f19 (full
+collections only, no barriers); *gen0* is this branch with `CAPSTAN_GC_GEN=0` (barriers
+present, every collection full); *gen1* is this branch as shipped. The self-compilation is
+the compiler compiling the compiler's sources to C (`build --seachest-tests`), run by the
+compiler each backend built. Wall times were taken on a machine shared with other jobs and
+are not reported.
+
+| Workload | base Ir | gen0 Ir | gen1 Ir | gen1 vs base | base RSS | gen1 RSS |
+|---|---|---|---|---|---|---|
+| C: self-compilation | 7.725 G | 8.009 G | 6.785 G | −12.2% | 76.7 MB | 83.7 MB (+9.2%) |
+| native: self-compilation | 35.27 G | 35.69 G | 28.24 G | −19.9% | 81.2 MB | 89.4 MB (+10.1%) |
+| C: bench/alloc | 1.060 G | 1.049 G | 1.047 G | −1.2% | 13.6 MB | 13.6 MB |
+| C: bench/arrays | 232.3 M | 232.3 M | 221.9 M | −4.5% | 15.5 MB | 15.5 MB |
+| C: bench/calls | 923.2 M | 923.2 M | 923.2 M | 0.0% | 13.6 MB | 13.7 MB |
+| C: bench/fib | 5.01 M | 5.03 M | 5.03 M | +0.4% | 13.6 MB | 13.7 MB |
+| C: bench/strings | 3.289 G | 3.288 G | 3.283 G | −0.2% | 14.7 MB | 15.2 MB |
+| native: bench/alloc | 8.174 G | 8.223 G | 8.476 G | +3.7% | 13.6 MB | 13.6 MB |
+| native: bench/arrays | 1.029 G | 1.055 G | 1.038 G | +0.9% | 131.3 MB | 131.3 MB |
+| native: bench/calls | 2.351 G | 2.352 G | 2.352 G | 0.0% | 13.6 MB | 13.6 MB |
+| native: bench/fib | 1.018 G | 1.019 G | 1.019 G | +0.1% | 13.6 MB | 13.7 MB |
+| native: bench/strings | 18.39 G | 18.41 G | 18.38 G | −0.1% | 13.6 MB | 13.6 MB |
+
+The barriers cost 3.7% (C) and 1.2% (native) of the self-compilation when every collection
+is full; generations save more than that. Peak memory stays within the bound of section 3
+(+9–10% against about +12.5%). `bench/alloc` keeps almost nothing alive (2.4 KB), so a full
+collection costs as little as a minor one and the native barrier's calls are pure overhead;
+before native literals evaluated their fields first (section 2) it cost +52%.
