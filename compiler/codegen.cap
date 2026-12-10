@@ -459,6 +459,9 @@ string gen_call(Gen g, Node e) {
     // test never fails; it stays as defence in depth.
     if (sb != "" && !g.c.fns.has(f)) {
         if (let bnode = g.c.fns.get(sb)) {
+            // Only Seachest's own builtins.cap may receive the call (the checker refuses the
+            // name elsewhere, CWE-494); anything else leaves C that cannot compile.
+            if (!file_in_seachest(g.c, bnode.file)) { return "(cap_seachest_builtin_not_pinned)"; }
             note_call(g.r, bnode, e);
             List<string> bcodes = new List<string>();
             List<bool> bsimple = new List<bool>();
@@ -1022,7 +1025,7 @@ List<string> generate_pass(Checker c, List<Node> decls, bool test_mode, Rg r) {
     for (int pass5 = 0; pass5 < 2; pass5 += 1) {
         for (int i5 = 0; i5 < decls.len(); i5 += 1) {
             Node d5 = decls[i5];
-            if (d5.k == N_CONST && !const_is_literal(d5) && const_in_seachest(g.c.ctx, d5) == (pass5 == 0)) {
+            if (d5.k == N_CONST && !const_is_literal(d5) && const_in_seachest(g.c, d5) == (pass5 == 0)) {
                 if (!is_scalar(ty_of(d5))) { emit(g, "cap_gc_root((void **)&g_" + d5.s + ");"); }
                 emit(g, "g_" + d5.s + " = " + coerce(gen_expr(g, d5.kids[0]), ty_of(d5.kids[0]), ty_of(d5)) + ";");
             }

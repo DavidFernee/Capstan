@@ -11,7 +11,7 @@ itself, and this file can be thrown away.
 
 Usage:  python3 capstan0.py out.py file1.cap [file2.cap ...]
 """
-import os, sys, stat, codecs
+import os, sys, stat, codecs, hashlib, re
 
 MAX_SOURCE_BYTES = 16 * 1024 * 1024
 MAX_IMPORT_FILES = 256
@@ -1586,18 +1586,68 @@ def _uses_try(t):
     return False
 
 
-def _in_seachest(path):
-    """compiler/checker.cap's path_in_seachest(): Seachest's functions are visible everywhere."""
+SEACHEST_BUILTIN_TARGETS = {"seachest_builtin_" + f for f in
+                            ("hash", "hash_verify", "hash_password", "verify_password", "needs_rehash")}
+SEACHEST_FILES = set()  # the loaded files that are part of Seachest (_seachest_member)
+_SEACHEST_PINS = None
+
+
+def _seachest_pins():
+    """Seachest's pinned SHA-256 for each of its file names, read from the compiler's own table
+    (compiler/seachest_embed.cap, seachest_pinned_sha256) beside this bootstrap."""
+    global _SEACHEST_PINS
+    if _SEACHEST_PINS is None:
+        table = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                             "compiler", "seachest_embed.cap")
+        try:
+            with open(table, encoding="latin-1") as f:
+                text = f.read()
+        except OSError:
+            text = ""
+        body = text.split("export string seachest_pinned_sha256(string name) {", 1)[-1].split("\n}", 1)[0] if text else ""
+        _SEACHEST_PINS = dict(re.findall(r'if \(name == "([a-z0-9_]+\.cap)"\) \{ return "([0-9a-f]{64})"; \}', body))
+    return _SEACHEST_PINS
+
+
+def _seachest_member(given, src):
+    """compiler/seachest_pin.cap's seachest_member(): a file is part of Seachest when its text is
+    exactly the text pinned for its name (the base name of the path it was given by), never
+    because of the directory it is in or how its path is spelt."""
+    pin = _seachest_pins().get(os.path.basename(given))
+    return pin is not None and hashlib.sha256(src.encode("latin-1")).hexdigest() == pin
+
+
+def _normal_path(path):
+    """compiler/checker.cap's normal_path(): "." dropped, each ".." removing the segment before."""
     parts = []
-    for seg in path.split("/"):
-        if seg == "." or seg == "":
-            continue
-        if seg == ".." and parts and parts[-1] != "..":
-            parts.pop()
-        else:
+    for i, seg in enumerate(path.split("/")):
+        if seg == "..":
+            if parts and parts[-1] not in ("..", ""):
+                parts.pop()
+            else:
+                parts.append(seg)
+        elif seg != "." and not (seg == "" and 0 < i < len(path.split("/")) - 1):
             parts.append(seg)
-    norm = "/".join(parts)
-    return norm.startswith("lib/seachest/") or "/lib/seachest/" in "/" + norm
+    return "/".join(parts)
+
+
+def _seachest_claimed(written):
+    """compiler/seachest_pin.cap's seachest_claimed(): the path, as written and normalised, lies
+    directly in a directory lib/seachest/."""
+    norm = _normal_path(written)
+    k = ("/" + norm).rfind("/lib/seachest/")
+    return k >= 0 and "/" not in ("/" + norm)[k + len("/lib/seachest/"):]
+
+
+def _pin_refusal(written, why):
+    return (f"{written}: error[CWE-494]: {_normal_path(written)} {why} but is not Seachest as this "
+            "compiler pins it (its text differs from the compiler's copy or SHA-256, or it is no "
+            "file of Seachest); a modified, substituted or added Seachest file is refused")
+
+
+def _in_seachest(path):
+    """compiler/checker.cap's file_in_seachest(): Seachest's functions are visible everywhere."""
+    return path in SEACHEST_FILES
 
 
 class Gen:
@@ -2044,8 +2094,11 @@ def main():
     out_path = argv[0]
     decls, queue, loaded = [], list(argv[1:]), set()
     budget = {"source_bytes": 0, "tokens": 0, "ast_nodes": 0}
+    queue = [(q, q) for q in queue]
+    required = []           # (real path, written path, why): files Seachest would run
     while queue:
-        path = os.path.realpath(queue.pop(0))
+        given, to_open = queue.pop(0)
+        path = os.path.realpath(to_open)
         if path in loaded:
             continue
         if len(loaded) >= MAX_IMPORT_FILES:
@@ -2057,6 +2110,16 @@ def main():
         file_limit = min(MAX_SOURCE_BYTES, remaining)
         src = _read_source_bounded(path, file_limit)
         budget["source_bytes"] += len(src)
+        member = _seachest_member(given, src)
+        if member:
+            SEACHEST_FILES.add(path)
+        elif _seachest_claimed(given):
+            # The compiler's loader refuses a file that takes Seachest's place (CWE-494).
+            raise SystemExit(_pin_refusal(given, "takes the place of a file of Seachest"))
+        if member and os.path.basename(given) == "api.cap":
+            beside = os.path.join(os.path.dirname(given), "builtins.cap")
+            required.append((os.path.realpath(os.path.join(os.path.dirname(path), "builtins.cap")), beside,
+                             f"is run by Seachest's {_normal_path(given)}"))
         try:
             parsed = Parser(lex(src, path, budget)).program()
         except RecursionError:
@@ -2070,7 +2133,7 @@ def main():
                 if not _std_name_ok(name):
                     raise SystemExit(f"{path}: a standard-library module name is lowercase "
                                      "letters, digits and '_' [CWE-22]")
-                queue.append(os.path.join(stdlib, name + ".cap"))
+                queue.append((os.path.join(stdlib, name + ".cap"),) * 2)
             elif declaration[0] == "import":
                 spec = declaration[1]
                 if not _import_path_ok(spec):
@@ -2079,7 +2142,19 @@ def main():
                         "[CWE-22]"
                     )
                 imported = os.path.join(os.path.dirname(path), spec)
-                queue.append(imported)
+                written = os.path.join(os.path.dirname(given), spec)
+                queue.append((written, imported))
+                if member:
+                    required.append((os.path.realpath(imported), written, f"is run by Seachest's {_normal_path(given)}"))
+    # As the compiler: a file Seachest would run must be Seachest, and only Seachest may declare
+    # a name of the hash builtins' (seachest_builtin_*), wherever the file is (CWE-494).
+    for real, written, why in required:
+        if real in loaded and real not in SEACHEST_FILES:
+            raise SystemExit(_pin_refusal(written, why))
+    for name, (home, _exported) in FN_FILES.items():
+        if name in SEACHEST_BUILTIN_TARGETS and home not in SEACHEST_FILES:
+            raise SystemExit(f"{home}: error[CWE-494]: '{name}' is a name of Seachest's hash and password "
+                             "builtins (lib/seachest/builtins.cap); only Seachest, as this compiler pins it, may declare it")
     with open(out_path, "w", encoding="latin-1") as f:
         try:
             text = Gen().program(decls)
