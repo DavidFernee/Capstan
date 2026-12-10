@@ -653,21 +653,6 @@ int rt_init_block(int block, int size, int desc) {
     return block + 16;
 }
 
-// Free the dead blocks from run up to (not including) stop.
-void rt_free_run(int run, int stop) {
-    if (stop - run >= 4096) {
-        rt_free_block(run, stop - run);
-        return;
-    }
-    int q = run;
-    while (q < stop) {
-        int size = rt_hword(q + 8);
-        if (size < 16 || size % 8 != 0) { rt_mem_fault("a corrupted block size", "CWE-787"); }
-        rt_free_block(q, size);
-        q += size;
-    }
-}
-
 // The size-class head address for a free block of this size.
 int rt_free_head(int size) {
     if (size <= RT_SMALL_BLOCK) { return rt_data_base() + RT_D_FREE + size; }
@@ -707,6 +692,8 @@ int rt_class_at_least(int size) {
 // (the small size classes first, then the best fit in the large list). Splitting keeps freed
 // memory usable for objects of any size; taking the smallest block that fits keeps the large
 // ones whole for the large requests (a list's backing array) that only they can serve.
+const int RT_REFILL = 256;
+
 int rt_take_free(int size) {
     if (size <= RT_SMALL_BLOCK) {
         int head = rt_free_head(size);
@@ -731,6 +718,31 @@ int rt_take_free(int size) {
             rt_set_word(RT_D_CLASSES, rt_word(RT_D_CLASSES) & ~wrapping_shl(1, (c >>> 3) - 1));
             c += 8;
         }
+        // No small block serves: take about RT_REFILL bytes from the large list at once
+        // and cut them into blocks of this size. The first is returned and the rest go on
+        // this size's list, where the allocator's fast path finds them, so the search of
+        // the large list is paid once for the group and not once for each block. The
+        // pieces are free blocks like any other: a request of another size can split one,
+        // and the next sweep joins those still free with their neighbours. If no large
+        // block holds the group, one block is taken as before. A group is cut only for a
+        // size that can stand as a free block: the guard excludes a 16-byte block (a bare
+        // header), which the heap never holds (rt_free_block and the sweep refuse one).
+        // The allocator never asks for one (every request native.cap emits has at least
+        // 8 payload bytes, so a block is at least RT_MIN_BLOCK), but emit_alloc would
+        // turn a request for no payload into one: that request is not cut into a group
+        // here, and the block it gets stops the next sweep.
+        int count = RT_REFILL / size;
+        if (count >= 2 && size >= RT_MIN_BLOCK) {
+            int group = rt_take_fit(rt_data_base() + RT_D_FREE, size * count);
+            if (group != 0) {
+                // rt_take_fit leaves up to 16 spare bytes in the block; the first piece keeps them.
+                int first = rt_hword(group + 8) - size * (count - 1);
+                if (first < size) { rt_mem_fault("a corrupted block size", "CWE-787"); }
+                for (int k = count - 2; k >= 0; k -= 1) { rt_free_block(group + first + size * k, size); }
+                rt_set_hword(group + 8, first);
+                return group;
+            }
+        }
     }
     return rt_take_fit(rt_data_base() + RT_D_FREE, size);
 }
@@ -744,15 +756,17 @@ const int RT_FIT_LOOK = 16;
 int rt_take_fit(int head, int size) {
     int best = 0;
     int best_prev = 0;
+    int best_size = 0;
     int prev = head;
     int cur = rt_link(head);
     int seen = 0;
     while (cur != 0 && seen < RT_FIT_LOOK) {
         int have = rt_hword(cur + 8);
         seen += 1;
-        if (have >= size && (best == 0 || have < rt_hword(best + 8))) {
+        if (have >= size && (best == 0 || have < best_size)) {
             best = cur;
             best_prev = prev;
+            best_size = have;
             if (have == size) { break; }
         }
         prev = cur + 16;
@@ -861,27 +875,84 @@ void rt_mark_word(int v, int stack) {
     rt_poke(stack, n + 1);
 }
 
-// Mark the references of one block.
+// Mark everything reachable from one marked block: its references, then the blocks on
+// the mark stack until it is empty. Run after the roots have been marked (rt_mark_word),
+// with block the last one popped. The loop marks each reference as rt_mark_word does,
+// with the same checks in the same order, and pops as rt_mark_pop does; the heap bounds,
+// the bitmap and the stack depth are read once and kept in locals, because a call per
+// reference and per block made up most of the marking time. Nothing else runs meanwhile,
+// so the depth is written back only at the end, when the stack is empty.
 void rt_trace(int block, int stack) {
     int d = rt_data_base();
     int base = rt_peek(d + RT_D_HEAP_BASE);
     int top = rt_peek(d + RT_D_HEAP);
     if (base == 0 || block < base || ((block - base) & 7) != 0 || block > top - 16 || top > rt_peek(d + RT_D_HEAP_END)) { rt_mem_fault("tracing a block outside the heap", "CWE-125"); }
+    if (stack != rt_peek(d + RT_D_MARKSTACK) || stack == 0) { rt_mem_fault("not the mark stack", "CWE-787"); }
+    int bitmap = rt_peek(d + RT_D_BITMAP);
+    int verify = rt_peek(d + RT_D_VERIFY);
+    int lowest = base + 16;
+    int depth = rt_peek(stack);
     int size = rt_peek(block + 8);
     if (size < 16 || size > top - block) { rt_mem_fault("tracing a block of corrupted size", "CWE-125"); }
     int desc = rt_peek(block) & ~1;
     int kind = rt_table(desc);
-    if (kind == RT_KIND_REFARRAY) {
-        int end = block + size - 8;
-        for (int at = block + 16; at <= end; at += 8) { rt_mark_word(rt_peek(at), stack); }
-    } else if (kind == RT_KIND_FIXED) {
-        int n = rt_table(desc + 8);
+    while (block != 0) {
+        // The reference words of this block: all of them, or those its layout names.
+        int n = 0;
+        if (kind == RT_KIND_REFARRAY) {
+            n = (size - 16) >>> 3;
+        } else if (kind == RT_KIND_FIXED) {
+            n = rt_table(desc + 8);
+        }
         for (int j = 0; j < n; j += 1) {
-            int off = 16 + 8 * rt_table(desc + 16 + 8 * j);
-            if (off < 16 || off > size - 8) { rt_mem_fault("a reference field outside its block", "CWE-125"); }
-            rt_mark_word(rt_peek(block + off), stack);
+            int off = 16 + 8 * j;
+            if (kind == RT_KIND_FIXED) {
+                // rt_table(desc) passed, so the aligned words above desc are in the
+                // compiler's tables as rt_table would require of them: it bounds a table
+                // address from below only, and desc + 16 + 8 * j cannot wrap to a lower
+                // one, because the addition is checked (an overflow stops the program).
+                // The count n comes from the same descriptor, and is not bounded here
+                // by the block's size: each offset read is checked against the block
+                // just below, as before, and a check of n for every block traced cost
+                // 0.9% of the instructions of a compilation (1.7% of a run that only
+                // collects).
+                off = 16 + 8 * rt_peek(desc + 16 + 8 * j);
+                if (off < 16 || off > size - 8) { rt_mem_fault("a reference field outside its block", "CWE-125"); }
+            }
+            // [block + off, block + off + 8) is inside the block, which is inside [base, top).
+            int v = rt_peek(block + off);
+            if (v >= lowest && v < top && ((v - base) & 7) == 0) {
+                // v - 16 is in [base, top), so its start bit is in the bitmap.
+                int index = (v - lowest) >>> 3;
+                int w = rt_peek(bitmap + 8 * (index >>> 6));
+                if (((w >>> (index & 63)) & 1) == 1) {
+                    int hdr = rt_peek(v - 16);
+                    if (hdr == RT_QUARANTINED) { rt_panic("collector freed a reachable object (CAPSTAN_GC_VERIFY)", "CWE-416", 0); }
+                    if ((hdr & 1) == 0) {
+                        rt_poke(v - 16, hdr | 1);
+                        if (depth < 0 || 16 * (depth + 1) > top - base) { rt_mem_fault("mark stack overflow", "CWE-787"); }
+                        rt_poke(stack + 8 + 8 * depth, v - 16);
+                        depth += 1;
+                    }
+                } else if (verify != 0) {
+                    rt_panic("collector found a reference into the middle of a block (CAPSTAN_GC_VERIFY)", "CWE-416", 0);
+                }
+            }
+        }
+        // The next block, as rt_mark_pop takes it; its bounds as checked above.
+        block = 0;
+        if (depth != 0) {
+            if (depth < 0 || 16 * depth > top - base) { rt_mem_fault("mark stack corrupted", "CWE-125"); }
+            depth -= 1;
+            block = rt_peek(stack + 8 + 8 * depth);
+            if (block < base || ((block - base) & 7) != 0 || block > top - 16) { rt_mem_fault("tracing a block outside the heap", "CWE-125"); }
+            size = rt_peek(block + 8);
+            if (size < 16 || size > top - block) { rt_mem_fault("tracing a block of corrupted size", "CWE-125"); }
+            desc = rt_peek(block) & ~1;
+            kind = rt_table(desc);
         }
     }
+    rt_poke(stack, 0);
 }
 
 // The safepoint record for a return address, or 0.
@@ -930,10 +1001,7 @@ void rt_gc_collect(int frame, int ret, int sp) {
         f = rt_stack_word(f);
     }
     int block = rt_mark_pop(stack);
-    while (block != 0) {
-        rt_trace(block, stack);
-        block = rt_mark_pop(stack);
-    }
+    if (block != 0) { rt_trace(block, stack); }
     rt_sweep();
     rt_set_word(RT_D_INGC, 0);
 }
@@ -961,18 +1029,48 @@ void rt_sweep() {
     }
     rt_check_sweep(base, end);
     int bitmap = rt_word(RT_D_BITMAP);
-    while (p < end) {
+    int heads = rt_data_base() + RT_D_FREE;
+    int classes = 0;
+    // A marked header is odd; the free descriptor must not look like one.
+    if ((free & 1) != 0) { rt_mem_fault("a corrupted free descriptor", "CWE-787"); }
+    while (end - p >= 16) {
         // p is a block start in [base, end): base and end were checked against the heap
-        // (rt_check_sweep), and each size is checked to stay within [p, end).
-        if (end - p < 16) { rt_mem_fault("a corrupted block size", "CWE-787"); }
+        // (rt_check_sweep), a header fits below end, and each size is checked to stay
+        // within [p, end). No block is smaller than RT_MIN_BLOCK, the bound the linking
+        // of a dead run below and rt_free_block use: a header and one payload word, which
+        // a free block needs for its link.
         int hdr = rt_peek(p);
         int size = rt_peek(p + 8);
-        if (size < 16 || (size & 7) != 0 || size > end - p) { rt_mem_fault("a corrupted block size", "CWE-787"); }
-        if (hdr != free && (hdr & 1) == 1) {
+        if (size < RT_MIN_BLOCK || (size & 7) != 0 || size > end - p) { rt_mem_fault("a corrupted block size", "CWE-787"); }
+        if ((hdr & 1) == 1) {
             rt_poke(p, hdr - 1);
             live += size;
             if (run != 0) {
-                rt_free_run(run, p);
+                // The dead blocks [run, p) go back on the free lists. A run of 4 KiB or
+                // more becomes one large block (rt_free_block). A shorter one keeps its
+                // blocks, linked here in address order exactly as rt_free_block links one:
+                // every block of the run was walked just above, so each lies in
+                // [base, end), which rt_check_sweep showed to be in the heap, and each
+                // size is checked again to stay within the run. The list heads are the
+                // fixed words RT_D_FREE + 24 .. RT_D_FREE + RT_SMALL_BLOCK and RT_D_FREE.
+                if (p - run >= 4096) {
+                    rt_free_block(run, p - run);
+                } else {
+                    int q = run;
+                    while (q < p) {
+                        int s = rt_peek(q + 8);
+                        if (s < RT_MIN_BLOCK || (s & 7) != 0 || s > p - q) { rt_mem_fault("a corrupted block size", "CWE-787"); }
+                        int head = heads;
+                        if (s <= RT_SMALL_BLOCK) {
+                            head = heads + s;
+                            classes = classes | wrapping_shl(1, (s >>> 3) - 1);
+                        }
+                        rt_poke(q, free);
+                        rt_poke(q + 16, rt_peek(head));
+                        rt_poke(head, q);
+                        q += s;
+                    }
+                }
                 run = 0;
             }
         } else {
@@ -988,6 +1086,8 @@ void rt_sweep() {
         }
         p += size;
     }
+    if (p != end) { rt_mem_fault("a corrupted block size", "CWE-787"); }
+    rt_set_word(RT_D_CLASSES, rt_word(RT_D_CLASSES) | classes);
     if (run != 0) { rt_set_word(RT_D_HEAP, run); }
     rt_set_word(RT_D_LIVE, live);
     // The next collection after max(4 MiB, live bytes) more allocation: the heap stays
@@ -1879,7 +1979,14 @@ void rt_map_compact(RtMap m) {
         rt_list_drop_last(m.hashes);
         rt_list_drop_last(m.slots);
     }
-    rt_map_reindex(m, m.index.len());
+    // cap_map_compact: a map far below its peak keeps a prefix of its index, halved while
+    // fewer than an eighth of the slots would be used (never below 16), so that a later
+    // compaction is not linear in the peak (CWE-407). The list keeps its storage.
+    int newcap = m.index.len();
+    while (newcap > 16 && w < newcap / 8) { newcap = newcap / 2; }
+    List<int> index = m.index;
+    while (index.len() > newcap) { rt_list_drop_last(index); }
+    rt_map_reindex(m, newcap);
 }
 
 // cap_map_keys: a new list of the live keys, in insertion order.
