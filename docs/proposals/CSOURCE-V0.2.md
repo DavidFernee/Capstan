@@ -575,3 +575,7 @@ A), the emitter no longer writes the `#define` either: `capstanc --net-ipv4` wri
 the C compiler is given `-DCAPSTAN_NET_IPV4=1` (`tests/net/` does). Without it the IPv4 calls do
 not exist and the program does not compile, so the switch fails closed. Under A the emitter could
 write the `#define` again.
+
+## 11. Decision (David, 10 December 2026, afternoon)
+
+Option A is adopted: only the compiler itself may write C. `CSource` and `write_c_file()` (and the other privileged constructors `c_source()`, `json_text()` and `file_bytes()` introduced with the path types) are a privilege of the compiler's own module set, identified by pinned content as Seachest membership is (PR #1050), never by a path or directory name. A test-only build flag lets the existing CSource tests run. The behaviour of generated C is then the compiler's responsibility, reviewed with the compiler.
