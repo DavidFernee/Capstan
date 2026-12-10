@@ -7789,15 +7789,17 @@ void check_locking(Checker c, Node s) {
 //                int, bool, an enum none of whose variants has a payload, an optional of these.
 //                A string literal is Static as an expression (sendable_expr), not as a type.
 //   Copy         deep-copied into the receiver's heap on send, aliasing and cycles preserved:
-//                every struct, an enum with payloads, List, Map, string, Tainted (label kept),
+//                every plain or public struct, an enum with payloads, List, Map, string, Tainted (label kept),
 //                Secret (into secret pages), Html, LogText, CsvText, NetAddress (an address,
 //                not an authority), whose every reachable part is Static or Copy.
-//   Move         consumed by the sender and handed over by identity, never copied: the host
+//   Move         handed over by identity, never copied (A10 must make the sender give it up;
+//                not yet checked, see docs/SPEC.md): the host
 //                authorities and owned host handles (D25), and an optional or an enum value
 //                carrying one directly. The linear runtime objects (Credit, Link, Reply, Budget)
 //                join this class when they exist (A10, A11).
-//   NotSendable  Grant (D25), function values (closures capture references), lockable and
-//                linear structs, a Move part reachable through a struct, List or Map (an alias of
+//   NotSendable  Grant (D25), function values (closures capture references), lockable, linear,
+//                opaque and sensitive structs, structs with private fields, Seachest's structs,
+//                a Move part reachable through a struct, List or Map (an alias of
 //                the container would keep the authority), anything containing one of these,
 //                and every type this function does not name: the default is NotSendable.
 // The class of a type is the join (Static < Copy < Move < NotSendable) over every type
@@ -7905,6 +7907,16 @@ void send_visit(SendWalk w, Type t, bool shared, string path, int depth) {
         if (w.seen.has(key)) { return; }
         w.seen.set(key, 1);
         if (let en = w.c.enums.get(t.name)) {
+            if ((en.s2 != "" && en.s2 != "public") || en.s3 != "") {
+                send_join(w, SEND_NOT, send_at(path, "the unclassified enum modifier of " + t.name));
+                return;
+            }
+            for (int v0 = 0; v0 < en.kids.len(); v0 += 1) {
+                if (en.kids[v0].k != N_VARIANT) {
+                    send_join(w, SEND_NOT, send_at(path, "the uninstantiated or unclassified enum " + t.name));
+                    return;
+                }
+            }
             bool payload = false;
             for (int v = 0; v < en.kids.len(); v += 1) {
                 Node vn = en.kids[v];
@@ -7929,6 +7941,43 @@ void send_visit(SendWalk w, Type t, bool shared, string path, int depth) {
                 if (st.n != 0) {
                     send_join(w, SEND_NOT, send_at(path, "the unclassified struct kind of " + t.name));
                     return;
+                }
+                // An opaque struct's module relies on there being one value (a DRBG state, a key's
+                // use count, a key it zeroises): a copy would duplicate it behind the module's back.
+                if (st.s3 == "opaque") {
+                    send_join(w, SEND_NOT, send_at(path, "the opaque struct " + t.name + ", whose module may rely on there being one copy"));
+                    return;
+                }
+                if (st.s3 != "") {
+                    send_join(w, SEND_NOT, send_at(path, "the unclassified struct modifier of " + t.name));
+                    return;
+                }
+                // Sensitive data is guarded by its access rules (CWE-863) where it is served; no rule
+                // yet says what holds at another actor, so it does not cross.
+                if (st.s2 == "sensitive") {
+                    send_join(w, SEND_NOT, send_at(path, "the sensitive struct " + t.name + ", whose access rules do not yet extend to another actor"));
+                    return;
+                }
+                if (st.s2 != "" && st.s2 != "public") {
+                    send_join(w, SEND_NOT, send_at(path, "the unclassified struct modifier of " + t.name));
+                    return;
+                }
+                // Seachest's state is the cryptographic module's own, opaque or not.
+                if (file_in_seachest(w.c, st.file)) {
+                    send_join(w, SEND_NOT, send_at(path, "the Seachest struct " + t.name + ", state of the cryptographic module"));
+                    return;
+                }
+                for (int f1 = 0; f1 < st.kids.len(); f1 += 1) {
+                    Node fd = st.kids[f1];
+                    if (fd.k != N_FIELD) {
+                        send_join(w, SEND_NOT, send_at(path, "the uninstantiated or unclassified struct " + t.name));
+                        return;
+                    }
+                    // A private field keeps an invariant of its module (as an opaque struct does).
+                    if (fd.s2 != "" || fd.s3 != "") {
+                        send_join(w, SEND_NOT, send_at(path, "the struct " + t.name + " with the private field " + fd.s + ", an invariant of its module"));
+                        return;
+                    }
                 }
                 send_join(w, SEND_COPY, "");
                 for (int f2 = 0; f2 < st.kids.len(); f2 += 1) {

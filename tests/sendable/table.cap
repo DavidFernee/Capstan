@@ -27,6 +27,13 @@ struct Link { Ring ring; Job? job; }
 enum Outer { Wraps(Inner i), Acts(Job j) }
 enum Inner { Back(Outer o), Stop }
 enum Option<T> { Some(T value), Nothing }
+opaque struct Meter { int uses; }
+struct Gauge { string label; Meter meter; }
+enum Reading { Metered(Meter m), Unmetered }
+sensitive struct Note { string owner; string text; }
+public struct Page { string title; }
+public enum Tone { Loud(int db), Quiet }
+struct Ledger { private int balance; string owner; }
 
 policy CanUse(User u) { return u.id > 0; }
 
@@ -103,7 +110,20 @@ void kinds(
     Option<Option<Job>> buried,                     // sendable: NotSendable (Option<Option<Job>>.Some.value: Option<Job>.Some.value: Job.Run.f: a function value
     Ring ring,                                      // sendable: NotSendable (Ring.link: Link.job: Job.Run.f: a function value
     Inner inner,                                    // sendable: NotSendable (Inner.Back.o: Outer.Acts.j: Job.Run.f: a function value
-    Outer outer                                     // sendable: NotSendable (Outer.Acts.j: Job.Run.f: a function value
+    Outer outer,                                    // sendable: NotSendable (Outer.Acts.j: Job.Run.f: a function value
+    Meter meter,                                    // sendable: NotSendable (the opaque struct Meter
+    Gauge gauge,                                    // sendable: NotSendable (Gauge.meter: the opaque struct Meter
+    List<Meter> meters,                             // sendable: NotSendable (List<Meter> element: the opaque struct Meter
+    Map<Gauge> gauges,                              // sendable: NotSendable (Map<Gauge> element: Gauge.meter: the opaque struct Meter
+    Meter? maybe_meter,                             // sendable: NotSendable (the opaque struct Meter
+    Result<Meter, string> metered,                  // sendable: NotSendable (Result<Meter, string>.Ok.value: the opaque struct Meter
+    Reading reading,                                // sendable: NotSendable (Reading.Metered.m: the opaque struct Meter
+    Pair<int, Meter> paired,                        // sendable: NotSendable (Pair<int, Meter>.second: the opaque struct Meter
+    Option<Pair<Meter, int>> nested_meter,          // sendable: NotSendable (Option<Pair<Meter, int>>.Some.value: Pair<Meter, int>.first: the opaque struct Meter
+    Note note,                                      // sendable: NotSendable (the sensitive struct Note
+    Page page,                                      // sendable: Copy
+    Tone tone,                                      // sendable: Copy
+    Ledger ledger                                   // sendable: NotSendable (the struct Ledger with the private field balance
 ) {
     println("kinds");
 }

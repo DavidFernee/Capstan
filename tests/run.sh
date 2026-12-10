@@ -1275,6 +1275,7 @@ done
 # `capstanc check --sendable`, against the table's `// sendable:` comments.
 section "sendable: the classification of every type kind (concurrency A4)"
 if out="$($PY "$ROOT/tests/sendable/run.py" "$C" "$ROOT/tests/sendable/table.cap" 2>&1)"; then ok "$out"; else bad "sendable classification" "$out"; fi
+if out="$($PY "$ROOT/tests/sendable/run.py" "$C" "$ROOT/tests/sendable/seachest/probe.cap" "$ROOT"/lib/seachest/*.cap 2>&1)"; then ok "$out (Seachest's types)"; else bad "sendable classification of Seachest's types" "$out"; fi
 if out="$("$C" build -o "$tmp/x.c" --sendable "$ROOT/tests/sendable/table.cap" 2>&1)"; then bad "sendable" "--sendable accepted outside check"
 elif grep -qF -- "--sendable applies to check only" <<<"$out"; then ok "--sendable applies to check only"
 else bad "sendable" "$out"; fi
