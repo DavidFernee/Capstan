@@ -29,7 +29,17 @@ export struct Checker {
     int next_binding_id;        // unique within this checked compilation
     string fn_name;             // the function being checked; "" in tests and policies
     List<Node> held;            // K1.2: paths whose lock is held (enclosing locking blocks)
+    Map<Node> fn_names;         // every function and policy as declared, generic ones included
+    List<bool> seachest_files;  // per file of ctx.files: part of Seachest (seachest_member, set by the loader)
     Map<string> display;        // generated instance name -> as written (Pair$int$bool -> Pair<int, bool>)
+}
+
+// True when file (an index into ctx.files) is part of Seachest, Capstan's cryptographic module.
+// The loader decides it from the module's pinned identity (compiler/seachest_pin.cap,
+// seachest_member: the file's text is the text pinned for its name), never from its path, and
+// stores it in seachest_files; a checker no loader told is Seachest-free.
+export bool file_in_seachest(Checker c, int file) {
+    return file >= 0 && file < c.seachest_files.len() && c.seachest_files[file];
 }
 
 export Type ty_of(Node n) {
@@ -103,6 +113,37 @@ export void declare(Checker c, Node at, string name, Type t) {
     if (c.const_types.has(name)) {
         error_at(c.ctx, at, "CAP-SHADOW", "'" + name + "' would shadow the constant of the same name");
         return;
+    }
+    // A call `name(...)` calls a variable of a function type called `name` if one is in scope,
+    // before any function or builtin: `fn(int) -> string to_text = ...;` took over the
+    // conversion of every interpolation hole below it, and any builtin, function or policy
+    // could be replaced the same way within a function, or by a parameter of the caller's
+    // choosing. So a parameter or variable of a function type cannot have such a name (a
+    // closure's copy of a captured variable is the same variable, reported where it is declared).
+    if (is_fn_enum(t.name) && at.s3 != "capture") {
+        string held = "";
+        // Only a function or policy this file can see counts: another file's private one cannot
+        // be called here by its name, so a local with that name is the only thing the name can
+        // call (decl.import: another file's private names are invisible, and locals may use them).
+        if (let pd = c.policies.get(name)) {
+            if (visible_from(c.seachest_files, pd, at.file)) { held = "a policy"; }
+        }
+        // c.fns holds the functions after instantiation, where a generic function is known
+        // only by its instances' names; fn_names holds every name as declared, so a variable
+        // cannot take the name of a generic function either (`esc(1)` with esc<T> declared
+        // called a parameter called esc).
+        if (let fd = c.fn_names.get(name)) {
+            if (visible_from(c.seachest_files, fd, at.file)) { held = "a function"; }
+        } else if (let fi = c.fns.get(name)) {
+            if (visible_from(c.seachest_files, fi, at.file)) { held = "a function"; }
+        }
+        List<string> bi = builtin_names();
+        for (int b = 0; b < bi.len(); b += 1) {
+            if (bi[b] == name) { held = "a builtin function"; }
+        }
+        if (held != "") {
+            error_at(c.ctx, at, "CWE-694", "'" + name + "' is " + held + "; a variable of a function type with that name would be called in its place, so choose another name");
+        }
     }
     // Assign a stable lexical identity to the declaration. Provenance analysis
     // must never key facts by source spelling: sibling blocks may reuse names.
@@ -179,7 +220,9 @@ bool contains_grant(Type t) {
 }
 
 export void mismatch(Checker c, Node at, Type from, Type to, string where) {
-    if (from.k == TY_TAINT && is_contextual_text(to)) {
+    if (to.k == TY_HOST && to.name == "NetAddress" && from.k != TY_OPT) {
+        error_at(c.ctx, at, "CWE-918", "a network address is a NetAddress, not " + type_str(from) + ", in " + where + "; write net_address(\"[...]:port\") with a literal, pick one from literals (net_pick), or take the operator's with host_arg_address(i) in main");
+    } else if (from.k == TY_TAINT && is_contextual_text(to)) {
         error_at(c.ctx, at, "CWE-20", "untrusted input must pass through the matching context escaper before " + where);
     } else if (from.k == TY_TAINT && to.k == TY_STR) {
         error_at(c.ctx, at, "CWE-20", "untrusted input (Tainted) used as a trusted string in " + where + "; pass it through a validator or escaper first");
@@ -341,6 +384,11 @@ Type check_enum_value(Checker c, Node e, int first) {
             if (v.s == e.s) {
                 List<Node> args = new List<Node>();
                 for (int j = first; j < e.kids.len(); j += 1) { args.push(e.kids[j]); }
+                if (e.k == N_METHOD && args.len() == 0 && v.kids.len() == 0) {
+                    // `E.A()` for a variant without values was accepted beside `E.A`.
+                    error_at(c.ctx, e, "", ename + "." + v.s + " holds no values: write " + ename + "." + v.s + ", without '()'");
+                    return mk_type(TY_ERR);
+                }
                 e.k = N_ENUMVAL;
                 e.s2 = ename;
                 e.n = i;
@@ -2109,11 +2157,11 @@ bool const_text(Checker c, Node e, int depth) {
 //   (seachest_internals_granted). So a program can reach the module only through api.cap,
 //   where the self-tests, the error state and the key handles are enforced. The hash and
 //   password builtins reach builtins.cap through code generation, not through a call the
-//   program wrote. Paths are normalised (".." and "." resolved) before they are matched.
-//   Code in a lib/seachest/ directory is part of the module only if its text is Seachest's
-//   own: the compiler refuses a lib/seachest/ file whose SHA-256 is not the one pinned for
-//   its name (compiler/seachest_pin.cap, seachest_copy_differs), so a modified or extra file cannot
-//   join the module. The module's validated boundary is its build (the pinned files of
+//   program wrote. Which files are Seachest is decided by the loader from the module's
+//   pinned identity, never from a file's path (file_in_seachest; compiler/seachest_pin.cap,
+//   seachest_member): a file is part of the module only if its text is the text pinned for its
+//   name, so a modified or extra file cannot join the module however its path is spelt, and the
+//   loader refuses one that takes Seachest's place or that Seachest would run (CWE-494). The module's validated boundary is its build (the pinned files of
 //   lib/seachest/) and its integrity test.
 void check_module_access(Checker c, Node use, Node decl, string what) {
     string kind = "function";
@@ -2123,21 +2171,21 @@ void check_module_access(Checker c, Node use, Node decl, string what) {
         error_at(c.ctx, use, "CAP-PRIVATE", what + " is private to " + c.ctx.files[decl.file]);
         return;
     }
-    string dp = c.ctx.files[decl.file];
-    if (decl.k == N_FN && seachest_test_service(dp, decl.s)) {
+    if (decl.k == N_FN && seachest_test_service(c, decl.file, decl.s)) {
         // Seachest's test services exist for its own tests: seachest_open_for_failure_test
         // corrupts self-tests on purpose and can put the whole process in the error state, and
         // the *_for_test indicators report what a build of the validated module would. Only a
         // build that passes --seachest-tests may call them, from its tests (CWE-489, debug code
         // in production). The rule follows the declaration (its file and name), not a message.
         string tp = c.ctx.files[use.file];
-        if (!path_in_seachest(tp) && !seachest_internals_granted(c, tp)) {
+        if (!file_in_seachest(c, use.file) && !seachest_internals_granted(c, tp)) {
             error_at(c.ctx, use, "CWE-489", decl.s + "() is for Seachest's own tests; build them with --seachest-tests");
         }
     }
-    if (path_in_seachest(dp) && dp.slice(dir_end(dp), dp.len()) != "api.cap") {
+    string dp = c.ctx.files[decl.file];
+    if (file_in_seachest(c, decl.file) && dp.slice(dir_end(dp), dp.len()) != "api.cap") {
         string up = c.ctx.files[use.file];
-        if (!path_in_seachest(up) && !seachest_internals_granted(c, up)) {
+        if (!file_in_seachest(c, use.file) && !seachest_internals_granted(c, up)) {
             error_at(c.ctx, use, "CWE-284", what + " is internal to Seachest, Capstan's cryptographic module; use the services in lib/seachest/api.cap");
         }
     }
@@ -2147,8 +2195,10 @@ void check_module_access(Checker c, Node use, Node decl, string what) {
 // (seachest_open_for_failure_test, seachest_approved_for_test,
 // seachest_builtins_approved_for_test). Not seachest_self_test or
 // seachest_open_known_answer_test, which are services of the module.
-bool seachest_test_service(string path, string name) {
-    if (!path_in_seachest(path) || path.slice(dir_end(path), path.len()) != "api.cap") { return false; }
+bool seachest_test_service(Checker c, int file, string name) {
+    if (!file_in_seachest(c, file)) { return false; }
+    string path = c.ctx.files[file];
+    if (path.slice(dir_end(path), path.len()) != "api.cap") { return false; }
     if (name.len() < 14 || name.slice(0, 9) != "seachest_" || name.slice(name.len() - 4, name.len()) != "test") { return false; }
     for (int i = 9; i + 5 <= name.len(); i += 1) {
         if (name.slice(i, i + 5) == "_for_") { return true; }
@@ -2208,8 +2258,10 @@ export string normal_path(string path) {
     return join(segs, "/");
 }
 
-// True for a source file in Seachest's directory, lib/seachest/ (the path as given on the
-// command line or reached by import).
+// True for a source file whose path, as given on the command line or reached by import, lies
+// in a directory lib/seachest/. Grants nothing: only the loader's refusal of a file that takes
+// Seachest's place uses it (compiler/seachest_pin.cap, seachest_copy_differs); membership of
+// the module is file_in_seachest.
 export bool path_in_seachest(string path) {
     return path_in_dir(path, "lib/seachest/");
 }
@@ -2262,6 +2314,7 @@ List<string> builtin_names() {
     b.push("net_deadline_after"); b.push("net_deadline_left_ms");
     b.push("host_tcp"); b.push("host_tcp4"); b.push("tcp_connect"); b.push("tcp_send"); b.push("tcp_receive"); b.push("net_status");
     b.push("host_udp"); b.push("host_udp4"); b.push("udp_open"); b.push("udp_send"); b.push("udp_receive");
+    b.push("net_address"); b.push("host_arg_address");
     return b;
 }
 
@@ -2524,25 +2577,75 @@ Type check_call(Checker c, Node e) {
         if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), "dir_error()"); }
         return mk_type(TY_INT);
     }
+    // Network addresses (docs/proposals/SINK-TYPES-NETWORK-V0.1.md, decision S4 of
+    // SINK-TYPES-V0.1): no string names a peer. A NetAddress is an address and a port, made only
+    // from a literal the compiler checks here or from the operator's command line, by position.
+    if (f == "net_address") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1) {
+            Node lit = e.kids[0];
+            if (lit.k != N_STR) {
+                error_at(c.ctx, lit, "CWE-918", "net_address() takes a string literal, so every peer the program can name is in its source; for the operator's choice use host_arg_address(i) in main, and to choose among literals by input use net_pick()");
+            } else {
+                string why = na_literal_error(lit.s, c.net_ipv4);
+                if (why != "") { error_at(c.ctx, lit, "CWE-918", "net_address(\"" + na_shown(lit.s) + "\"): " + why); }
+            }
+        }
+        return mk_named(TY_HOST, "NetAddress");
+    }
+    if (f == "host_arg_address") {
+        if (c.fn_name != "main" && !c.in_test) {
+            error_at(c.ctx, e, "CWE-250", "host_arg_address() carries the operator's choice of peer and may only be called in main or a test; pass the NetAddress to the code that needs it");
+        }
+        want_args(c, e, 0, 1, f);
+        if (n == 1) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "host_arg_address() argument position");
+            // Counted in every build, and never an error: the operator configuring a peer is
+            // the intended use (SINK-TYPES-NETWORK-V0.1 C9).
+            string which = "a computed position";
+            if (e.kids[0].k == N_INT) { which = "argument " + int_to_str(e.kids[0].n); }
+            report_at(c.ctx, e.file, e.line, e.col, false, "AUDIT", "network address chosen by the operator: host_arg_address(), " + which);
+        }
+        return mk_wrap(TY_OPT, mk_named(TY_HOST, "NetAddress"));
+    }
     if (f == "host_tcp" || f == "host_tcp4" || f == "host_udp" || f == "host_udp4") {
         // Issuer of network authority (docs/proposals/NETWORK-CLIENT-V0.1.md): main or a
         // test only, and the address class it grants must be a literal, visible in review.
         // IPv6 is the only family by default; IPv4 exists only in a --net-ipv4 build.
-        if ((f == "host_tcp4" || f == "host_udp4") && !c.net_ipv4) {
+        bool four = f == "host_tcp4" || f == "host_udp4";
+        if (four && !c.net_ipv4) {
             error_at(c.ctx, e, "", f + "() needs the IPv4 network family, which is not in this build: Capstan's network library is IPv6 only unless compiled with --net-ipv4 (Schooner allows no IPv4)");
         }
         if (c.fn_name != "main" && !c.in_test) {
             error_at(c.ctx, e, "CWE-250", f + "() issues network authority and may only be called in main or a test; pass the authority to the code that needs it");
         }
-        want_args(c, e, 0, 5, f);
-        if (n == 5) {
-            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), f + "() address");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), f + "() port");
-            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), f + "() byte budget");
-            expect_type(c, e, ty_of(e.kids[3]), mk_type(TY_INT), f + "() live-connection budget");
-            Node reach = e.kids[4];
-            if (reach.k != N_STR || (reach.s != "public" && reach.s != "private" && reach.s != "loopback")) {
+        want_args(c, e, 0, 4, f);
+        if (n == 4) {
+            expect_type(c, e.kids[0], ty_of(e.kids[0]), mk_named(TY_HOST, "NetAddress"), f + "() address");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), f + "() byte budget");
+            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), f + "() live-connection budget");
+            Node reach = e.kids[3];
+            bool reach_ok = reach.k == N_STR && (reach.s == "public" || reach.s == "private" || reach.s == "loopback");
+            if (!reach_ok) {
                 error_at(c.ctx, reach, "CWE-918", f + "() reach must be the literal \"public\", \"private\" or \"loopback\", so the address class it grants is fixed and visible in review");
+            }
+            // A literal address given directly: its family and class are known here, and an
+            // issuer that could never grant it is a mistake to report now (C4).
+            Node a0 = e.kids[0];
+            if (reach_ok && a0.k == N_CALL && a0.s == "net_address" && a0.kids.len() == 1 && a0.kids[0].k == N_STR
+                && na_literal_error(a0.kids[0].s, c.net_ipv4) == "") {
+                string fc = na_family_class(a0.kids[0].s, c.net_ipv4);
+                if (fc != "") {
+                    string fam = fc.slice(0, 1);
+                    string cls = fc.slice(1, fc.len());
+                    if (four && fam != "4") {
+                        error_at(c.ctx, a0, "CWE-918", f + "() grants IPv4 authority, and this address is IPv6; use " + f.slice(0, f.len() - 1) + "()");
+                    } else if (!four && fam != "6") {
+                        error_at(c.ctx, a0, "CWE-918", f + "() grants IPv6 authority, and this address is IPv4; use " + f + "4() in a --net-ipv4 build");
+                    } else if (cls != reach.s) {
+                        error_at(c.ctx, a0, "CWE-918", "this address is " + cls + ", and " + f + "() is asked for \"" + reach.s + "\": it would never be granted");
+                    }
+                }
             }
         }
         if (f == "host_udp" || f == "host_udp4") { return mk_wrap(TY_OPT, mk_named(TY_HOST, "UdpAuthority")); }
@@ -2631,6 +2734,9 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 1, f);
         if (n == 1 && ty_of(e.kids[0]).k != TY_HOST && ty_of(e.kids[0]).k != TY_ERR) {
             error_at(c.ctx, e, "", "host_close() expects a host handle, found " + type_str(ty_of(e.kids[0])));
+        }
+        if (n == 1 && ty_of(e.kids[0]).k == TY_HOST && ty_of(e.kids[0]).name == "NetAddress") {
+            error_at(c.ctx, e, "", "host_close() closes a resource, and a NetAddress holds none; close the authority made from it");
         }
         return mk_type(TY_VOID);
     }
@@ -2981,7 +3087,7 @@ Type check_call(Checker c, Node e) {
         // the SP 800-90B health tests and the module's error state.
         want_args(c, e, 0, 1, f);
         if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "os_random_bytes() count"); }
-        if (!path_in_seachest(c.ctx.files[e.file])) {
+        if (!file_in_seachest(c, e.file)) {
             error_at(c.ctx, e, "CWE-330", "os_random_bytes() is reserved for Seachest; draw random bytes with seachest_random() from lib/seachest/api.cap");
         }
         return mk_wrap(TY_LIST, mk_type(TY_INT));
@@ -2992,7 +3098,7 @@ Type check_call(Checker c, Node e) {
         // empty in a build without a sealed block (the C backend). Only Seachest may call
         // them.
         want_args(c, e, 0, 0, f);
-        if (!path_in_seachest(c.ctx.files[e.file])) {
+        if (!file_in_seachest(c, e.file)) {
             error_at(c.ctx, e, "CWE-284", f + "() is internal to Seachest");
         }
         return mk_wrap(TY_LIST, mk_type(TY_INT));
@@ -3007,7 +3113,7 @@ Type check_call(Checker c, Node e) {
         // a fine-grained timer by where it puts a file.
         want_args(c, e, 0, 0, f);
         string at = c.ctx.files[e.file];
-        bool source = path_in_seachest(at) && seachest_rel(at) == "jitter.cap";
+        bool source = file_in_seachest(c, e.file) && at.slice(dir_end(at), at.len()) == "jitter.cap";
         if (!source && !(c.ctx.seachest_tests && path_in_dir(at, "tests/seachest/"))) {
             error_at(c.ctx, e, "CWE-284", "seachest_clock_ns() is internal to Seachest");
         }
@@ -3024,7 +3130,7 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 1, f);
         if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "seachest_jitter_steps() steps"); }
         string at = c.ctx.files[e.file];
-        bool source = path_in_seachest(at) && seachest_rel(at) == "jitter.cap";
+        bool source = file_in_seachest(c, e.file) && at.slice(dir_end(at), at.len()) == "jitter.cap";
         if (!source && !(c.ctx.seachest_tests && path_in_dir(at, "tests/seachest/"))) {
             error_at(c.ctx, e, "CWE-284", "seachest_jitter_steps() is internal to Seachest");
         }
@@ -3037,7 +3143,7 @@ Type check_call(Checker c, Node e) {
         // its results as approved. The flag is known now, so the call becomes the constant:
         // every backend sees a plain true or false. Only Seachest may call it.
         want_args(c, e, 0, 0, f);
-        if (!path_in_seachest(c.ctx.files[e.file])) {
+        if (!file_in_seachest(c, e.file)) {
             error_at(c.ctx, e, "CWE-284", "seachest_test_build() is internal to Seachest");
         }
         e.k = N_BOOL;
@@ -3053,7 +3159,7 @@ Type check_call(Checker c, Node e) {
         // call it.
         want_args(c, e, 0, 1, f);
         if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "seachest_process_flags() bits"); }
-        if (!path_in_seachest(c.ctx.files[e.file])) {
+        if (!file_in_seachest(c, e.file)) {
             error_at(c.ctx, e, "CWE-284", "seachest_process_flags() is internal to Seachest");
         }
         return mk_type(TY_INT);
@@ -3067,7 +3173,7 @@ Type check_call(Checker c, Node e) {
             expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), "seachest_fail_closed() reason");
             expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "seachest_fail_closed() CWE");
         }
-        if (!path_in_seachest(c.ctx.files[e.file])) {
+        if (!file_in_seachest(c, e.file)) {
             error_at(c.ctx, e, "CWE-284", "seachest_fail_closed() is internal to Seachest");
         }
         return mk_type(TY_VOID);
@@ -3548,7 +3654,7 @@ export Checker new_checker(Ctx ctx) {
         scopes: new List<Map<Type>>(), depth: 0, ret: mk_type(TY_VOID), loops: 0,
         in_test: false, in_policy: false, denials: new Map<int>(), asserts: 0,
         used: new List<Map<int>>(), decl_at: new List<Map<Node>>(), enums: new Map<Node>(), privileged: false, next_binding_id: 1, fn_name: "",
-        held: new List<Node>(), display: new Map<string>()
+        held: new List<Node>(), fn_names: new Map<Node>(), seachest_files: new List<bool>(), display: new Map<string>()
     };
 }
 
@@ -3737,15 +3843,15 @@ bool is_exported(Node d) {
     return d.binding_id == EXPORTED;
 }
 
-bool visible_from(Ctx ctx, Node decl, int use_file) {
+bool visible_from(List<bool> seachest, Node decl, int use_file) {
     if (decl.file < 0 || use_file < 0 || decl.file == use_file || is_exported(decl)) { return true; }
-    if (decl.file < ctx.files.len() && path_in_seachest(ctx.files[decl.file])) { return true; }
+    if (decl.file < seachest.len() && seachest[decl.file]) { return true; }
     return false;
 }
 
-void need_visible(Ctx ctx, Map<Node> named, string name, Node at, string kind) {
+void need_visible(Ctx ctx, VisScope sc, Map<Node> named, string name, Node at, string kind) {
     if (let d = named.get(name)) {
-        if (!visible_from(ctx, d, at.file)) {
+        if (!visible_from(sc.seachest, d, at.file)) {
             error_at(ctx, at, "CAP-PRIVATE", kind + " '" + name + "' is private to " + ctx.files[d.file] + "; mark its declaration `export` to use it from another file");
         }
     }
@@ -3774,6 +3880,7 @@ struct VisScope {
     List<string> actual;
     List<string> tparams;
     Map<string> renamed;
+    List<bool> seachest;    // Checker.seachest_files
 }
 
 int vis_find(VisScope sc, string name) {
@@ -3795,7 +3902,7 @@ string vis_declare(Ctx ctx, Map<Node> named, VisScope sc, Node at, string name, 
     string actual = name;
     if (name != "self") {
         if (let d = named.get(name)) {
-            if (d.k == N_CONST && !visible_from(ctx, d, at.file)) {
+            if (d.k == N_CONST && !visible_from(sc.seachest, d, at.file)) {
                 actual = name + "$local";
                 sc.renamed.set(actual, name);
             }
@@ -3832,15 +3939,15 @@ void vis_leave(VisScope sc, int mark) {
 // (function types and their dispatchers, impl methods, placeholders) and belong to no file.
 bool private_elsewhere(Checker c, Node use, Node decl, string kind) {
     if (decl.s.len() > 0 && decl.s.at(0) == '$') { return false; }
-    if (decl.file < 0 || decl.file >= c.ctx.files.len() || visible_from(c.ctx, decl, use.file)) { return false; }
+    if (decl.file < 0 || decl.file >= c.ctx.files.len() || visible_from(c.seachest_files, decl, use.file)) { return false; }
     error_at(c.ctx, use, "CAP-PRIVATE", kind + " '" + decl.s + "' is private to " + c.ctx.files[decl.file] + "; mark its declaration `export` to use it from another file");
     return true;
 }
 
 void vis_type(Ctx ctx, Map<Node> named, VisScope sc, Type t, Node at, int depth) {
     if (depth > 64) { return; }
-    if ((t.k == TY_STRUCT || t.k == TY_ENUM) && !vis_tparam(sc, t.name)) { need_visible(ctx, named, t.name, at, "type"); }
-    if (t.k == TY_GRANT) { need_visible(ctx, named, t.name, at, "policy"); }
+    if ((t.k == TY_STRUCT || t.k == TY_ENUM) && !vis_tparam(sc, t.name)) { need_visible(ctx, sc, named, t.name, at, "type"); }
+    if (t.k == TY_GRANT) { need_visible(ctx, sc, named, t.name, at, "policy"); }
     for (int i = 0; i < t.args.len(); i += 1) { vis_type(ctx, named, sc, t.args[i], at, depth + 1); }
 }
 
@@ -3854,7 +3961,7 @@ void vis_node(Ctx ctx, Map<Node> named, VisScope sc, Node n, int depth) {
     int mark = sc.names.len();
     if (n.k == N_FN || n.k == N_POLICY || n.k == N_ACCESS || n.k == N_CLOSURE) {
         // parameters, then the body (an interface's signature has none)
-        if (n.k == N_FN && n.s2 != "") { need_visible(ctx, named, n.s2, n, "policy"); }
+        if (n.k == N_FN && n.s2 != "") { need_visible(ctx, sc, named, n.s2, n, "policy"); }
         for (int p = 0; p < n.n && p < n.kids.len(); p += 1) {
             if (n.kids[p].k == N_PARAM) { n.kids[p].s = vis_declare_typed(ctx, named, sc, n.kids[p]); }
         }
@@ -3894,22 +4001,22 @@ void vis_node(Ctx ctx, Map<Node> named, VisScope sc, Node n, int depth) {
         // that name; any other call is (check_module_access() asks again once calls are resolved).
         int callee = vis_find(sc, n.s);
         if (callee >= 0 && sc.kinds[callee] == VIS_CALLABLE) { n.s = sc.actual[callee]; }
-        else { need_visible(ctx, named, n.s, n, "function"); }
+        else { need_visible(ctx, sc, named, n.s, n, "function"); }
     }
-    if (n.k == N_NEW && !vis_tparam(sc, n.s)) { need_visible(ctx, named, n.s, n, "struct"); }
-    if (n.k == N_AUTHORIZE || n.k == N_ASSERT_DENIED || n.k == N_ASSERT_GRANTED) { need_visible(ctx, named, n.s, n, "policy"); }
+    if (n.k == N_NEW && !vis_tparam(sc, n.s)) { need_visible(ctx, sc, named, n.s, n, "struct"); }
+    if (n.k == N_AUTHORIZE || n.k == N_ASSERT_DENIED || n.k == N_ASSERT_GRANTED) { need_visible(ctx, sc, named, n.s, n, "policy"); }
     if (n.k == N_VAR) {
         int local = vis_find(sc, n.s);
         if (local >= 0) {
             n.s = sc.actual[local];
         } else if (let d = named.get(n.s)) {
-            if (d.k == N_CONST) { need_visible(ctx, named, n.s, n, "constant"); }
-            if (d.k == N_ENUM) { need_visible(ctx, named, n.s, n, "enum"); }
+            if (d.k == N_CONST) { need_visible(ctx, sc, named, n.s, n, "constant"); }
+            if (d.k == N_ENUM) { need_visible(ctx, sc, named, n.s, n, "enum"); }
         }
     }
-    if (n.k == N_IMPL) { need_visible(ctx, named, n.s, n, "interface"); }
+    if (n.k == N_IMPL) { need_visible(ctx, sc, named, n.s, n, "interface"); }
     if (n.k == N_ROUTE) {
-        for (int r = 0; r < n.kids.len(); r += 1) { need_visible(ctx, named, n.kids[r].s, n.kids[r], "route target"); }
+        for (int r = 0; r < n.kids.len(); r += 1) { need_visible(ctx, sc, named, n.kids[r].s, n.kids[r], "route target"); }
         return;
     }
     vis_kids(ctx, named, sc, n, 0, depth);
@@ -3925,17 +4032,17 @@ void vis_node(Ctx ctx, Map<Node> named, VisScope sc, Node n, int depth) {
 // its interface arguments name a private type). A type is looked through: `List<Vault>`,
 // `Vault?`, `Map<Vault>`, `Box<Vault>` and `fn(Vault) -> int` all name Vault. A type parameter
 // named like a private type is the parameter, not that type.
-bool vis_private_here(Ctx ctx, Map<Node> named, int file, string name) {
+bool vis_private_here(Ctx ctx, VisScope sc, Map<Node> named, int file, string name) {
     if (let d = named.get(name)) {
         return d.file == file && !is_exported(d) && (d.k == N_STRUCT || d.k == N_ENUM || d.k == N_INTERFACE)
-            && !(d.file < ctx.files.len() && path_in_seachest(ctx.files[d.file]));
+            && !(d.file < sc.seachest.len() && sc.seachest[d.file]);
     }
     return false;
 }
 
 bool vis_names_private(Ctx ctx, Map<Node> named, VisScope sc, int file, Type t, int depth) {
     if (depth > 64) { return false; }
-    if ((t.k == TY_STRUCT || t.k == TY_ENUM) && !vis_tparam(sc, t.name) && vis_private_here(ctx, named, file, t.name)) { return true; }
+    if ((t.k == TY_STRUCT || t.k == TY_ENUM) && !vis_tparam(sc, t.name) && vis_private_here(ctx, sc, named, file, t.name)) { return true; }
     for (int i = 0; i < t.args.len(); i += 1) {
         if (vis_names_private(ctx, named, sc, file, t.args[i], depth + 1)) { return true; }
     }
@@ -3944,7 +4051,7 @@ bool vis_names_private(Ctx ctx, Map<Node> named, VisScope sc, int file, Type t, 
 
 void vis_exposed_type(Ctx ctx, Map<Node> named, VisScope sc, Node owner, string shown, Type t, Node at, int depth) {
     if (depth > 64) { return; }
-    if ((t.k == TY_STRUCT || t.k == TY_ENUM) && !vis_tparam(sc, t.name) && vis_private_here(ctx, named, owner.file, t.name)) {
+    if ((t.k == TY_STRUCT || t.k == TY_ENUM) && !vis_tparam(sc, t.name) && vis_private_here(ctx, sc, named, owner.file, t.name)) {
         error_at(ctx, at, "CAP-PRIVATE", "exported '" + shown + "' exposes the private type '" + t.name + "'; export it too, or keep '" + shown + "' private");
     }
     for (int i = 0; i < t.args.len(); i += 1) { vis_exposed_type(ctx, named, sc, owner, shown, t.args[i], at, depth + 1); }
@@ -4081,7 +4188,9 @@ string leading_word(string s) {
 
 const int MAX_TYPE_KIND = 64;
 
-Map<int> builtin_type_names() {
+// The words the parser reads as a type where a type may stand: what type_str() calls each
+// builtin type kind, the host type names (is_host_type_name) and `Url`.
+Map<int> builtin_type_words() {
     Map<int> out = new Map<int>();
     for (int k = 1; k < MAX_TYPE_KIND; k += 1) {
         if (k == TY_STRUCT || k == TY_ENUM || k == TY_HOST) { continue; }   // named by the program or below
@@ -4089,10 +4198,20 @@ Map<int> builtin_type_names() {
         t.args.push(mk_named(TY_STRUCT, ""));
         string shown = leading_word(type_str(t));
         if (shown != "") { out.set(shown, 1); }
+    }
+    out.set("Url", 1);
+    return out;
+}
+
+Map<int> builtin_type_names() {
+    Map<int> out = builtin_type_words();
+    for (int k = 1; k < MAX_TYPE_KIND; k += 1) {
+        if (k == TY_STRUCT || k == TY_ENUM || k == TY_HOST) { continue; }
+        Type t = mk_named(k, "");
+        t.args.push(mk_named(TY_STRUCT, ""));
         string spelled = leading_word(mangle(t));
         if (spelled != "") { out.set(spelled, 1); }
     }
-    out.set("Url", 1);
     out.set("fn", 1);
     out.set("to", 1);
     return out;
@@ -4119,9 +4238,54 @@ void check_reserved_type_names(Ctx ctx, List<Node> decls) {
     }
 }
 
+// ---- builtin type names are reserved for functions, constants, parameters and variables ----
+// `int string(int bool) { return bool + 1; }` and `int List = 5;` compiled. The parser reads
+// such a word as a type wherever a statement may begin, so the same text meant different things
+// in different places: `string(x);` could not be written as a call at the start of a
+// statement, and `List < n` was a comparison or the start of a type depending on what followed.
+// So a builtin type's name is refused for a function, a policy, a constant, a parameter and a
+// variable, as it already is for a struct, an enum, an interface and a type parameter. The
+// words are builtin_type_words(), taken from the checker's own type tables: `Opt`, `fn` and
+// `to`, which only generated type names are spelled with, stay free for these (`fn` begins a
+// function type only before `(...) ->`, and the compiler's own code has variables called fn).
+// Checked on the program as written, before instantiation: functions, policies and constants;
+// parameters of functions, methods, interface and impl methods, policies, access blocks and
+// closures; variables declared by a statement, by if (let ...) and by a match case. Fields,
+// methods and enum variants are not: they are written only after a `.`, in a case or in an
+// initialiser, where no type can stand.
+void reserve_value_name(Ctx ctx, Map<int> types, Node at, string name, string what) {
+    if (types.has(name) || is_host_type_name(name)) {
+        error_at(ctx, at, "CWE-694", "'" + name + "' is a builtin type name and cannot name " + what + "; choose another name");
+    }
+}
+
+void check_reserved_value_names(Ctx ctx, List<Node> decls) {
+    Map<int> types = builtin_type_words();
+    List<Node> pending = new List<Node>();
+    for (int i = decls.len() - 1; i >= 0; i -= 1) {
+        Node d = decls[i];
+        if (d.k == N_FN) { reserve_value_name(ctx, types, d, d.s, "a function"); }
+        if (d.k == N_POLICY) { reserve_value_name(ctx, types, d, d.s, "a policy"); }
+        if (d.k == N_CONST) { reserve_value_name(ctx, types, d, d.s, "a constant"); }
+        pending.push(d);
+    }
+    while (pending.len() > 0) {
+        Node n = pending[pending.len() - 1];
+        pending.pop();
+        if (n.k == N_DECL) { reserve_value_name(ctx, types, n, n.s, "a variable"); }
+        if (n.k == N_IF && n.n == 1) { reserve_value_name(ctx, types, n, n.s2, "a variable"); }
+        for (int k = n.kids.len() - 1; k >= 0; k -= 1) {
+            Node kid = n.kids[k];
+            if (kid.k == N_PARAM && n.k == N_CASE) { reserve_value_name(ctx, types, kid, kid.s, "a variable"); }
+            else if (kid.k == N_PARAM) { reserve_value_name(ctx, types, kid, kid.s, "a parameter"); }
+            pending.push(kid);
+        }
+    }
+}
+
 // Returns how many of its errors are exposure errors (an exported declaration naming a private
 // type): the program is otherwise well formed, so check_program() goes on to check its uses too.
-int check_visibility(Ctx ctx, List<Node> decls, Map<string> renamed) {
+int check_visibility(Ctx ctx, List<bool> seachest, List<Node> decls, Map<string> renamed) {
     Map<Node> named = new Map<Node>();
     for (int i = 0; i < decls.len(); i += 1) {
         Node d = decls[i];
@@ -4130,7 +4294,7 @@ int check_visibility(Ctx ctx, List<Node> decls, Map<string> renamed) {
     }
     int exposures = 0;
     for (int j = 0; j < decls.len(); j += 1) {
-        VisScope sc = new VisScope{names: new List<string>(), kinds: new List<int>(), actual: new List<string>(), tparams: new List<string>(), renamed: renamed};
+        VisScope sc = new VisScope{names: new List<string>(), kinds: new List<int>(), actual: new List<string>(), tparams: new List<string>(), renamed: renamed, seachest: seachest};
         for (int t = 0; t < decls[j].kids.len(); t += 1) {
             if (decls[j].kids[t].k == N_TYPEARG && decls[j].kids[t].s != "") { sc.tparams.push(decls[j].kids[t].s); }
         }
@@ -4835,6 +4999,235 @@ bool resolve_dispatch(Mono m, Node call, List<Type> targs) {
     return true;
 }
 
+// ---- network address literals (docs/proposals/SINK-TYPES-NETWORK-V0.1.md) ---------------
+// The compiler's own run of the runtime's NetAddress grammar on a net_address() literal:
+// "[" RFC 5952 canonical IPv6 "]:" port, or dotted-quad IPv4 ":" port; a port is 1..65535 in
+// decimal with no sign or leading zero. Transcribed step for step from lib/native/rt.cap
+// (rt_net_parse_ipv6, rt_net4_parse, rt_net_class6, rt_net4_class, rt_net_port), which
+// tests/net/address.py checks against this and against runtime/capstan_rt.h.
+
+int na_hex(int ch) {
+    if (ch >= 48 && ch <= 57) { return ch - 48; }
+    if (ch >= 97 && ch <= 102) { return ch - 87; }
+    return -1;
+}
+
+string na_hex_text(int v) {
+    string digits = "0123456789abcdef";
+    if (v == 0) { return "0"; }
+    string out = "";
+    int x = v;
+    while (x > 0) {
+        out = digits.slice(x % 16, x % 16 + 1) + out;
+        x = x / 16;
+    }
+    return out;
+}
+
+// The 16 bytes of canonical IPv6 text, or an empty list.
+List<int> na_parse6(string a) {
+    List<int> bad = new List<int>();
+    if (a.len() < 2 || a.len() > 39) { return bad; }
+    List<int> g = new List<int>();
+    int gap = -1;
+    int i = 0;
+    if (a.at(0) == 58) {
+        if (a.at(1) != 58) { return bad; }
+        gap = 0;
+        i = 2;
+    }
+    while (i < a.len()) {
+        if (g.len() >= 8) { return bad; }
+        int start = i;
+        int v = 0;
+        while (i < a.len() && i - start < 4 && na_hex(a.at(i)) >= 0) {
+            v = v * 16 + na_hex(a.at(i));
+            i += 1;
+        }
+        if (i == start) { return bad; }
+        g.push(v);
+        if (i == a.len()) { break; }
+        if (a.at(i) != 58) { return bad; }
+        i += 1;
+        if (i < a.len() && a.at(i) == 58) {
+            if (gap >= 0) { return bad; }
+            gap = g.len();
+            i += 1;
+        } else if (i == a.len()) {
+            return bad;
+        }
+    }
+    int n = g.len();
+    if (gap < 0 && n != 8) { return bad; }
+    if (gap >= 0 && n > 6) { return bad; }
+    List<int> full = new List<int>();
+    int k = 0;
+    for (int j = 0; j < 8; j += 1) {
+        if (gap >= 0 && j >= gap && j < gap + 8 - n) {
+            full.push(0);
+        } else {
+            full.push(g[k]);
+            k += 1;
+        }
+    }
+    int best = -1;
+    int blen = 1;
+    int j2 = 0;
+    while (j2 < 8) {
+        if (full[j2] != 0) {
+            j2 += 1;
+            continue;
+        }
+        int e = j2;
+        while (e < 8 && full[e] == 0) { e += 1; }
+        if (e - j2 > blen) {
+            best = j2;
+            blen = e - j2;
+        }
+        j2 = e;
+    }
+    string text = "";
+    int j3 = 0;
+    while (j3 < 8) {
+        if (j3 == best) {
+            text = text + "::";
+            j3 += blen;
+            continue;
+        }
+        if (j3 > 0 && j3 != best + blen) { text = text + ":"; }
+        text = text + na_hex_text(full[j3]);
+        j3 += 1;
+    }
+    if (text != a) { return bad; }
+    List<int> out = new List<int>();
+    for (int j4 = 0; j4 < 8; j4 += 1) {
+        out.push(full[j4] / 256);
+        out.push(full[j4] % 256);
+    }
+    return out;
+}
+
+// "loopback", "private", "public", or "" if never granted (an allowlist, as cap_net_class6).
+string na_class6(List<int> v) {
+    bool zero = true;
+    for (int j = 0; j < 15; j += 1) {
+        if (v[j] != 0) { zero = false; }
+    }
+    if (zero && v[15] == 1) { return "loopback"; }
+    // Metadata and credential services inside fc00::/7 (decision N2): fd00:ec2::254 (AWS
+    // instance metadata), fd00:ec2::23 (AWS EKS Pod Identity Agent), fd20:ce::254 (GCP metadata).
+    bool middle = true;
+    for (int m = 4; m < 14; m += 1) {
+        if (v[m] != 0) { middle = false; }
+    }
+    if (middle && v[0] == 253 && v[1] == 0 && v[2] == 14 && v[3] == 194
+        && ((v[14] == 2 && v[15] == 84) || (v[14] == 0 && v[15] == 35))) { return ""; }
+    if (middle && v[0] == 253 && v[1] == 32 && v[2] == 0 && v[3] == 206 && v[14] == 2 && v[15] == 84) { return ""; }
+    if ((v[0] & 254) == 252) { return "private"; }
+    if ((v[0] & 224) != 32) { return ""; }
+    if (v[0] == 32 && v[1] == 1 && v[2] <= 1) { return ""; }
+    if (v[0] == 32 && v[1] == 1 && v[2] == 13 && v[3] == 184) { return ""; }
+    if (v[0] == 32 && v[1] == 2) { return ""; }
+    if (v[0] == 63 && v[1] == 255 && v[2] < 16) { return ""; }
+    return "public";
+}
+
+// The 4 bytes of a strict dotted quad, or an empty list.
+List<int> na_parse4(string a) {
+    List<int> bad = new List<int>();
+    List<int> out = new List<int>();
+    int i = 0;
+    for (int part = 0; part < 4; part += 1) {
+        if (part > 0) {
+            if (i >= a.len() || a.at(i) != 46) { return bad; }
+            i += 1;
+        }
+        int start = i;
+        int o = 0;
+        while (i < a.len() && a.at(i) >= 48 && a.at(i) <= 57 && i - start < 3) {
+            o = o * 10 + a.at(i) - 48;
+            i += 1;
+        }
+        if (i == start || o > 255 || (i - start > 1 && a.at(start) == 48)) { return bad; }
+        out.push(o);
+    }
+    if (i != a.len()) { return bad; }
+    return out;
+}
+
+// As cap_net4_class, with the metadata services of decision N2.
+string na_class4(List<int> v) {
+    int a = v[0];
+    int b = v[1];
+    int c = v[2];
+    int d = v[3];
+    if ((a == 100 && b == 100 && c == 100 && d == 200) || (a == 168 && b == 63 && c == 129 && d == 16)) { return ""; }
+    if (a == 127) { return "loopback"; }
+    if (a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) || (a == 100 && b >= 64 && b <= 127)) { return "private"; }
+    if (a == 0 || a >= 224 || (a == 169 && b == 254) || (a == 192 && b == 0 && (c == 0 || c == 2))
+        || (a == 198 && (b == 18 || b == 19)) || (a == 198 && b == 51 && c == 100) || (a == 203 && b == 0 && c == 113)) { return ""; }
+    return "public";
+}
+
+// A port: 1..65535 in decimal, no sign, no leading zero; or -1.
+int na_port(string p) {
+    if (p.len() < 1 || p.len() > 5 || p.at(0) == 48) { return -1; }
+    int v = 0;
+    for (int i = 0; i < p.len(); i += 1) {
+        int ch = p.at(i);
+        if (ch < 48 || ch > 57) { return -1; }
+        v = v * 10 + ch - 48;
+    }
+    if (v > 65535) { return -1; }
+    return v;
+}
+
+// "6" or "4" for the family, then the class ("" if never granted); or "" if the text is not a
+// NetAddress at all. IPv4 is recognised whatever the build; na_literal_error() says whether
+// this build has it.
+string na_family_class(string text, bool ipv4) {
+    if (text.len() > 0 && text.at(0) == 91) {
+        int close = -1;
+        for (int i = 1; i < text.len() && close < 0; i += 1) {
+            if (text.at(i) == 93) { close = i; }
+        }
+        if (close < 0 || close + 1 >= text.len() || text.at(close + 1) != 58) { return ""; }
+        if (na_port(text.slice(close + 2, text.len())) < 0) { return ""; }
+        List<int> v6 = na_parse6(text.slice(1, close));
+        if (v6.len() != 16) { return ""; }
+        return "6" + na_class6(v6);
+    }
+    int colon = -1;
+    for (int i = 0; i < text.len() && colon < 0; i += 1) {
+        if (text.at(i) == 58) { colon = i; }
+    }
+    if (colon < 0 || na_port(text.slice(colon + 1, text.len())) < 0) { return ""; }
+    List<int> v4 = na_parse4(text.slice(0, colon));
+    if (v4.len() != 4) { return ""; }
+    return "4" + na_class4(v4);
+}
+
+// Why a net_address() literal is refused, or "" if it is a NetAddress of this build.
+string na_literal_error(string text, bool ipv4) {
+    string fc = na_family_class(text, ipv4);
+    if (fc == "") {
+        return "not a network address: write \"[\" canonical IPv6 (RFC 5952: lowercase, no leading zeros, :: for the longest run of zero groups) \"]:\" and a port 1..65535 with no leading zero, or in a --net-ipv4 build a dotted quad \":\" port";
+    }
+    if (fc.slice(0, 1) == "4" && !ipv4) {
+        return "an IPv4 address needs the IPv4 network family, which is not in this build (capstanc --net-ipv4; Schooner allows no IPv4)";
+    }
+    if (fc.len() == 1) {
+        return "this address is in no class any issuer grants (unspecified, link-local, multicast, documentation, IPv4 embedded in IPv6, one of the listed metadata and credential endpoints, ...), so it could never be reached";
+    }
+    return "";
+}
+
+// The literal as the diagnostic shows it: at most 64 bytes of the source's own (escaped) text.
+string na_shown(string s) {
+    if (s.len() > 64) { return s.slice(0, 64) + "..."; }
+    return s;
+}
+
 // ---- Result propagation: `?` (V0.5-DESIGN.md section 5) ------------------------
 // `e?` on a value of an instance of the generic enum `Result<T, E> { Ok(T value), Err(E error) }`
 // in a function returning `Result<U, E>` (the same E) is rewritten, before checking, into visible
@@ -5095,6 +5488,20 @@ void collect_names(Node n, Map<int> used, Map<int> declared, int depth) {
     for (int i = 0; i < n.kids.len(); i += 1) { collect_names(n.kids[i], used, declared, depth + 1); }
 }
 
+// The first node under root that declares name, as collect_names() finds declarations.
+Node? declaring_node(Node root, string name) {
+    List<Node> pending = new List<Node>();
+    pending.push(root);
+    while (pending.len() > 0) {
+        Node n = pending[pending.len() - 1];
+        pending.pop();
+        if ((n.k == N_DECL || n.k == N_PARAM) && n.s == name) { return n; }
+        if (n.k == N_IF && n.n == 1 && n.s2 == name) { return n; }
+        for (int i = n.kids.len() - 1; i >= 0; i -= 1) { pending.push(n.kids[i]); }
+    }
+    return none;
+}
+
 bool assigns_capture(Node n, Map<Type> caps, Mono m) {
     if (n.k == N_ASSIGN && n.kids.len() > 0 && n.kids[0].k == N_VAR && caps.has(n.kids[0].s)) {
         error_at(m.ctx, n.kids[0], "CAP-CLOSURE", "'" + n.kids[0].s + "' is captured by value; a closure cannot assign to it");
@@ -5149,6 +5556,18 @@ Type? mono_closure(Mono m, MonoEnv env, Node e, Type? expected) {
         declared.set(e.kids[q].s, 1);
     }
     collect_names(body, used, declared, 0);
+    // Nor may a variable declared in the closure's body, or in a closure nested in it: such a
+    // name was taken to be the closure's own, so the enclosing variable silently stopped being
+    // captured for the whole body, uses before the declaration included.
+    List<string> own = declared.keys();
+    for (int w = 0; w < own.len(); w += 1) {
+        if (let _enclosing = env_lookup(env, own[w])) {
+            Node where = e;
+            if (let dn = declaring_node(body, own[w])) { where = dn; }
+            error_at(m.ctx, where, "CAP-SHADOW", "'" + own[w] + "' is already declared in an enclosing scope; shadowing is not allowed");
+            return none;
+        }
+    }
     List<string> cap_names = new List<string>();
     List<Type> cap_types = new List<Type>();
     Map<Type> caps = new Map<Type>();
@@ -5185,6 +5604,7 @@ Type? mono_closure(Mono m, MonoEnv env, Node e, Type? expected) {
     for (int c = 0; c < cap_names.len(); c += 1) {
         Node cp = mk_node(N_PARAM, e.file, e.line);
         cp.s = cap_names[c];
+        cp.s3 = "capture";
         cp.ty = copy_type(cap_types[c]);
         fn.kids.push(cp);
     }
@@ -5598,7 +6018,8 @@ Type? mono_expr(Mono m, MonoEnv env, Node e, Type? expected, int depth) {
         return none;
     }
     if (k == N_CLOSURE) { return mono_closure(m, env, e, expected); }
-    if (k == N_CALL && !has_type_args(e)) {
+    // (Not the to_text of an interpolation hole, which is the builtin whatever is in scope.)
+    if (k == N_CALL && !has_type_args(e) && e.s3 != "hole") {
         if (let vt = env_lookup(env, e.s)) {
             Type cv = canon_type(m, vt);
             if (let fsig = m.fn_sigs.get(cv.name)) {
@@ -5761,7 +6182,12 @@ Type? mono_expr(Mono m, MonoEnv env, Node e, Type? expected, int depth) {
             if (mn == "slice") { return base; }
         }
         if (base.k == TY_LIST && base.args.len() == 1) {
-            if (mn == "pop" || mn == "remove_at") { return base.args[0]; }
+            // pop() yields T? (none for an empty list), as the checker types it; remove_at() yields T.
+            // With T for pop(), `if (let f = fs.pop())` gave f no type here, so a call f(...) of a
+            // binding of a function type was not recognised as one ("unknown function", or
+            // CAP-PRIVATE beside another file's private function of that name).
+            if (mn == "pop") { return mk_wrap(TY_OPT, base.args[0]); }
+            if (mn == "remove_at") { return base.args[0]; }
             return none;
         }
         if (base.k == TY_MAP && base.args.len() == 1) {
@@ -6045,18 +6471,253 @@ string display_names(string msg, Map<string> display) {
     return out + msg.slice(start, msg.len());
 }
 
+// ---- constants are read only once they have a value (CWE-457) ---------------------
+// Before main runs, the constants get their values one after another: Seachest's first, then
+// the program's in the order they are declared (the files in the order they are loaded). An
+// initialiser is ordinary code, so it may call functions, and a function may read any constant
+// by name: without a rule, one called from the initialiser of an earlier constant would read a
+// constant that has no value yet (0 for an int; for a struct, list or string the program ended
+// in an invalid access). So what an initialiser may reach is worked out here, and it may reach
+// only constants that already have a value:
+//   - a constant whose type is int or bool and whose initialiser is a literal has its value
+//     from the start (both backends and stage 0 build it into the program), so it may be read
+//     anywhere;
+//   - every other constant has a rank, its place in the order above, and the initialiser of a
+//     constant may read, itself or through any function it may call, only constants of a
+//     lower rank. That refuses a later constant and the constant itself, and so every cycle.
+// What a function may call is exact after instantiation: every call names its function
+// (methods, generic instances and interface methods are resolved by then), a protected
+// function also runs its policy, authorize and the test assertions run theirs, and a hash
+// builtin runs Seachest's function. A call through a function value is the one call whose
+// target is not known where it is written, so a closure is counted where it is created:
+// creating one counts as calling it. Every function value that exists while constants are
+// being initialised was created by code that an initialiser of the same or an earlier constant
+// reached, so what its body reads was checked against that constant, whose rank is no higher.
+struct ConstOrder {
+    Checker c;
+    Map<int> rank;            // a constant that is not a literal -> its place in the order
+    Map<int> late;            // function or policy -> the highest rank it may read
+    Map<string> late_const;   // ... the constant that has it
+    Map<string> late_via;     // ... and the function it is read through ("" if read by itself)
+}
+
+// A constant with its value from the start: an int or bool whose initialiser is a literal, or an
+// int whose initialiser is a negated literal that fits (`const int NONE = -1;`, which the parser
+// reads as - applied to 1). The native backend gives these their value in the image
+// (native_generate: const_ints, and the constant's data word), the C backend writes them as
+// static initialisers, and stage 0 assigns them before any other constant. -0x8000000000000000
+// does not fit: it is an ordinary initialiser that stops with CWE-190 when it is evaluated.
+export bool const_is_literal(Node d) {
+    if (d.k != N_CONST || d.kids.len() == 0) { return false; }
+    Type t = ty_of(d);
+    Node init = d.kids[0];
+    if (t.k == TY_INT && init.k == N_NEG && init.kids.len() == 1 && init.kids[0].k == N_INT) {
+        return init.kids[0].n != I64_MIN_LITERAL;
+    }
+    return (t.k == TY_INT && init.k == N_INT) || (t.k == TY_BOOL && init.k == N_BOOL);
+}
+
+const int I64_MIN_LITERAL = 0x8000000000000000;
+
+// The value of a constant for which const_is_literal() holds.
+export int const_literal_value(Node d) {
+    Node init = d.kids[0];
+    if (init.k == N_NEG) { return 0 - init.kids[0].n; }
+    return init.n;
+}
+
+// True for a constant of Seachest, which is initialised before the program's constants.
+// The hash and password builtins compile to calls of seachest_builtin_* functions, chosen by
+// name (seachest_builtin_fn), so a declaration of such a name outside Seachest would take them
+// over: a forged builtins.cap whose verify_password accepts every password. Only a file of
+// Seachest (file_in_seachest: its text is the pinned text) may declare one of those names
+// (seachest_builtin_hash, ..._verify_password, ...); elsewhere it is refused (CWE-494).
+void check_seachest_builtin_targets(Checker c, List<Node> decls) {
+    string pre = "seachest_builtin_";
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        bool target = d.s.len() > pre.len() && d.s.slice(0, pre.len()) == pre && seachest_builtin_fn(d.s.slice(pre.len(), d.s.len())) == d.s;
+        if (d.k != N_IMPORT && target && !file_in_seachest(c, d.file)) {
+            error_at(c.ctx, d, "CWE-494", "'" + d.s + "' is a name of Seachest's hash and password builtins (lib/seachest/builtins.cap); only Seachest, as this compiler pins it, may declare it");
+        }
+    }
+}
+
+export bool const_in_seachest(Checker c, Node d) {
+    return file_in_seachest(c, d.file);
+}
+
+// The function, policy or closure that evaluating n runs, or "" if n runs none of the program's.
+string co_target(ConstOrder o, Node n) {
+    if (n.k == N_CALL) {
+        // A call through a function value: its closures were counted where they were created.
+        if (n.s.len() > 6 && n.s.slice(0, 6) == "$apply") { return ""; }
+        if (o.c.fns.has(n.s)) { return n.s; }
+        string sb = seachest_builtin_fn(n.s);
+        if (sb != "" && o.c.fns.has(sb)) { return sb; }
+        return "";
+    }
+    if (n.k == N_ENUMVAL && is_fn_enum(n.s2)) {
+        if (let en = o.c.enums.get(n.s2)) {
+            if (n.n >= 0 && n.n < en.kids.len()) { return en.kids[n.n].s3; }
+        }
+        return "";
+    }
+    if ((n.k == N_AUTHORIZE || n.k == N_ASSERT_DENIED || n.k == N_ASSERT_GRANTED) && o.c.policies.has(n.s)) { return n.s; }
+    return "";
+}
+
+// The constants root reads by name and the places where it runs other code, without recursion.
+void co_scan(ConstOrder o, Node root, List<Node> reads, List<Node> calls) {
+    List<Node> pending = new List<Node>();
+    pending.push(root);
+    while (pending.len() > 0) {
+        Node n = pending[pending.len() - 1];
+        pending.pop();
+        if (n.k == N_VAR && n.n == 1 && o.rank.has(n.s)) { reads.push(n); }
+        if (co_target(o, n) != "") { calls.push(n); }
+        for (int i = n.kids.len() - 1; i >= 0; i -= 1) { pending.push(n.kids[i]); }
+    }
+}
+
+string co_show(string name) {
+    if (name.len() > 9 && name.slice(0, 9) == "$closure$") { return "a closure"; }
+    return name + "()";
+}
+
+// "f(), which calls g(), which calls h()": how the constant of late[name] is reached.
+string co_chain(ConstOrder o, string name) {
+    string out = co_show(name);
+    string at = name;
+    for (int hop = 0; hop < 6; hop += 1) {
+        string next = "";
+        if (let v = o.late_via.get(at)) { next = v; }
+        if (next == "") { return out; }
+        out = out + ", which calls " + co_show(next);
+        at = next;
+    }
+    return out + ", and so on";
+}
+
+void co_report(ConstOrder o, Node d, Node at, string name, string how) {
+    if (name == d.s) {
+        error_at(o.c.ctx, at, "CWE-457", "the initialiser of constant '" + d.s + "' may read '" + d.s + "' itself" + how + ": a constant has no value until its initialiser has finished");
+    } else {
+        error_at(o.c.ctx, at, "CWE-457", "the initialiser of constant '" + d.s + "' may read constant '" + name + "' before '" + name + "' has a value" + how + ": constants are initialised in the order they are declared, so declare '" + name + "' before '" + d.s + "'");
+    }
+}
+
+void check_const_order(Checker c, List<Node> decls) {
+    ConstOrder o = new ConstOrder{c: c, rank: new Map<int>(), late: new Map<int>(), late_const: new Map<string>(), late_via: new Map<string>()};
+    int ranked = 0;
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        if (d.k == N_CONST && !const_is_literal(d)) {
+            int r = i;
+            if (!const_in_seachest(c, d)) { r = i + decls.len(); }
+            o.rank.set(d.s, r);
+            ranked += 1;
+        }
+    }
+    if (ranked == 0) { return; }
+    // What each function reads by itself, and what it may call.
+    List<string> names = new List<string>();
+    List<List<string>> callees = new List<List<string>>();
+    for (int f = 0; f < decls.len(); f += 1) {
+        Node fd = decls[f];
+        if ((fd.k != N_FN && fd.k != N_POLICY) || fd.n >= fd.kids.len()) { continue; }
+        List<Node> reads = new List<Node>();
+        List<Node> calls = new List<Node>();
+        co_scan(o, fd.kids[fd.n], reads, calls);
+        for (int q = 0; q < reads.len(); q += 1) {
+            int rr = -1;
+            if (let r0 = o.rank.get(reads[q].s)) { rr = r0; }
+            int have = -1;
+            if (let h0 = o.late.get(fd.s)) { have = h0; }
+            if (rr > have) {
+                o.late.set(fd.s, rr);
+                o.late_const.set(fd.s, reads[q].s);
+                o.late_via.set(fd.s, "");
+            }
+        }
+        List<string> cs = new List<string>();
+        for (int k = 0; k < calls.len(); k += 1) { cs.push(co_target(o, calls[k])); }
+        // A protected function evaluates its policy again on entry.
+        if (fd.k == N_FN && fd.s2 != "" && c.policies.has(fd.s2)) { cs.push(fd.s2); }
+        names.push(fd.s);
+        callees.push(cs);
+    }
+    // A function may read what the functions it may call may read: to a fixed point.
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        for (int n = 0; n < names.len(); n += 1) {
+            int mine = -1;
+            if (let m0 = o.late.get(names[n])) { mine = m0; }
+            List<string> cl = callees[n];
+            for (int e = 0; e < cl.len(); e += 1) {
+                if (let theirs = o.late.get(cl[e])) {
+                    if (theirs > mine) {
+                        mine = theirs;
+                        o.late.set(names[n], theirs);
+                        if (let tc = o.late_const.get(cl[e])) { o.late_const.set(names[n], tc); }
+                        o.late_via.set(names[n], cl[e]);
+                        changed = true;
+                    }
+                }
+            }
+        }
+    }
+    for (int j = 0; j < decls.len(); j += 1) {
+        Node cd = decls[j];
+        if (cd.k != N_CONST || cd.kids.len() == 0) { continue; }
+        int own = -1;
+        if (let own0 = o.rank.get(cd.s)) { own = own0; }
+        if (own < 0) { continue; }
+        List<Node> creads = new List<Node>();
+        List<Node> ccalls = new List<Node>();
+        co_scan(o, cd.kids[0], creads, ccalls);
+        bool reported = false;
+        for (int a = 0; a < creads.len() && !reported; a += 1) {
+            if (let ar = o.rank.get(creads[a].s)) {
+                if (ar >= own) {
+                    co_report(o, cd, creads[a], creads[a].s, "");
+                    reported = true;
+                }
+            }
+        }
+        for (int b = 0; b < ccalls.len() && !reported; b += 1) {
+            string target = co_target(o, ccalls[b]);
+            if (let br = o.late.get(target)) {
+                if (br >= own) {
+                    string which = "";
+                    if (let bc = o.late_const.get(target)) { which = bc; }
+                    co_report(o, cd, ccalls[b], which, " (through " + co_chain(o, target) + ")");
+                    reported = true;
+                }
+            }
+        }
+    }
+}
+
 export void check_program(Checker c, List<Node> decls, bool need_main) {
     int first = c.ctx.diags.len();
+    for (int fi = 0; fi < decls.len(); fi += 1) {
+        if ((decls[fi].k == N_FN || decls[fi].k == N_POLICY) && decls[fi].s != "") { c.fn_names.set(decls[fi].s, decls[fi]); }
+    }
     check_reserved_type_names(c.ctx, decls);
+    check_reserved_value_names(c.ctx, decls);
+    check_seachest_builtin_targets(c, decls);
     check_unique_names(c.ctx, decls);
     // An exposure error (an exported declaration names a private type) leaves a program the
     // later passes can read, so they run and report every use of the exposed type from another
     // file as well (private_elsewhere()); after any other error here, nothing more is checked.
     Map<string> renamed = new Map<string>();
-    int exposures = check_visibility(c.ctx, decls, renamed);
+    int exposures = check_visibility(c.ctx, c.seachest_files, decls, renamed);
     if (error_count(c.ctx) > exposures) { return; }
     MonoResult mr = monomorphise(c.ctx, decls);
     if (error_count(c.ctx) == exposures) { check_concrete(c, decls, need_main); }
+    if (error_count(c.ctx) == exposures) { check_const_order(c, decls); }
     List<string> given = renamed.keys();
     for (int g = 0; g < given.len(); g += 1) {
         if (let written = renamed.get(given[g])) { mr.display.set(given[g], written); }
@@ -6095,7 +6756,14 @@ void check_concrete(Checker c, List<Node> decls, bool need_main) {
                     Type ft = ty_of(vn.kids[f]);
                     check_type(c, vn.kids[f], ft, false);
                     if (contains_grant(ft)) { error_at(c.ctx, vn.kids[f], "CWE-613", "grants cannot be stored in enum values"); }
-                    if (contains_linear(c, ft)) { error_at(c.ctx, vn.kids[f], "CWE-772", "linear values cannot be stored in enum values"); }
+                    // A2: a payload may hold a linear value; the enum is then itself linear (holds_linear).
+                    // A closure's environment is a payload of its function type's enum, and a closure
+                    // may run many times, so it never holds one.
+                    if (is_fn_enum(en.s) && contains_linear(c, ft)) {
+                        error_at(c.ctx, vn.kids[f], "CWE-772", "a closure cannot capture a linear value (" + type_str(ft) + "): it must be released exactly once, which a closure that may run many times cannot promise");
+                    } else if (linear_misplaced(c, ft)) {
+                        error_at(c.ctx, vn.kids[f], "CWE-772", "linear values cannot be kept in " + type_str(ft) + "; carry each one as its own payload");
+                    }
                 }
             }
         }
@@ -6117,8 +6785,12 @@ void check_concrete(Checker c, List<Node> decls, bool need_main) {
                         error_at(c.ctx, fd, "CWE-667", "a field of lockable struct " + d.s + " must be a plain value (int, bool, string or Tainted), another lockable struct, an optional of these, or an enum whose every payload is one of these, so no reference to the protected data can leave its lock; this field holds " + why);
                     }
                 }
-                if (contains_linear(c, ft)) {
-                    error_at(c.ctx, fd, "CWE-772", "linear values cannot be stored in struct fields: the checker tracks each one through local variables, parameters and return values only");
+                // A3: a field may hold a linear value only in a linear struct, so a value that contains
+                // a linear value is itself linear and is released exactly once.
+                if (linear_misplaced(c, ft)) {
+                    error_at(c.ctx, fd, "CWE-772", "linear values cannot be kept in " + type_str(ft) + "; hold each one in its own field");
+                } else if (holds_linear(c, ft) && d.n != 1) {
+                    error_at(c.ctx, fd, "CWE-772", "field '" + fd.s + "' holds a linear value (" + type_str(ft) + "), so struct " + d.s + " must be declared linear struct: a value that contains a linear value must itself be released exactly once");
                 }
                 if (seen.has(fd.s)) { error_at(c.ctx, fd, "", "duplicate field '" + fd.s + "'"); }
                 seen.set(fd.s, 1);
@@ -6207,7 +6879,7 @@ void check_concrete(Checker c, List<Node> decls, bool need_main) {
     }
 }
 
-// ---- linear resources (K1.1) --------------------------------------------------
+// ---- linear resources (K1.1, A2, A3) -------------------------------------------
 //
 // A `linear struct` stands for something that must be given back exactly once: a
 // reference count taken, a device enabled, a DMA mapping or an interrupt requested.
@@ -6218,23 +6890,37 @@ void check_concrete(Checker c, List<Node> decls, bool need_main) {
 //   - releasing one twice, or inside a loop that may run again, is error[CWE-1341];
 //   - using one after it has been released is error[CWE-672].
 // A value is released when it is moved: passed to a function parameter, returned,
-// or used to initialise or assign another variable. A method borrows its receiver, and so
-// does an interface method unless the interface marks the receiver `take`.
+// used to initialise or assign another variable, put in a field of a new linear struct
+// or in an enum value, or matched on. A method borrows its receiver, and so does an
+// interface method unless the interface marks the receiver `take`.
 // The module that declares the struct ends a value's life with destroy(v).
+//
+// Linearity is never lost (A2, A3). A value that contains a linear value is itself
+// linear: an enum with a variant whose payload holds one (Result<Ref, E>, Ref?, ...)
+// and a linear struct with a field that holds one. A field that holds a linear value
+// may be declared only in a linear struct, so a plain struct, list, map, constant or
+// closure never holds one, and neither does a generic instance (Box<Ref>, List<Ref>)
+// that would put one there. A match on a linear enum consumes it, and each case binds
+// the payload's linear values as new obligations; an else branch may not stand for a
+// variant that carries one. In the declaring module, `Ref r = h.f;` moves the linear
+// field f out of the variable h: h is then open, cannot be used as a whole, and is ended
+// by destroy(h) once every linear field has been moved out (or put back by assigning
+// it). destroy() of a value whose linear fields are still in it is refused.
 // The analysis is flow-sensitive and path-exact for if, match, loops, && and ||;
 // what it cannot prove (a value moved inside a loop, or on one branch only) does
-// not compile. Linear values live only in locals, parameters, results and
-// optionals: they cannot be stored in fields, collections, enum values or constants.
+// not compile. Generic code is checked once per instance, after instantiation.
 
 const int LIN_LIVE = 1;       // held: must be released before it goes out of scope
 const int LIN_GONE = 2;       // released or moved
 const int LIN_BORROWED = 3;   // a method's receiver: usable, never released here
 const int LIN_REPORTED = 4;   // inconsistent; already reported, no further errors
+const int LIN_OPEN = 5;       // a linear struct with a linear field moved out: only destroy() ends it
 
 export struct Lin {
     Checker c;
-    Map<int> st;               // binding id -> state, for linear bindings in scope
+    Map<int> st;               // binding id (or "id.field") -> state, for linear bindings in scope
     Map<Node> decl;            // binding id -> declaring node
+    Map<Type> lty;             // binding id -> type, for bindings whose node carries none (match payloads)
     List<int> order;           // bindings in scope, in declaration order
     List<int> loop_mark;       // order.len() at entry to each enclosing loop
     List<Map<int>> loop_entry; // binding states at entry to each enclosing loop
@@ -6248,12 +6934,35 @@ Node? linear_struct(Checker c, Type t) {
     return none;
 }
 
-bool is_linear(Checker c, Type t) {
+// Does a value of type t carry a linear value anywhere in it? Enums are followed through
+// their payloads; `seen` stops a recursive enum from being followed twice.
+bool linear_inside(Checker c, Type t, Map<int> seen) {
     if (let _st = linear_struct(c, t)) { return true; }
+    if (t.k == TY_ENUM && !seen.has(t.name)) {
+        seen.set(t.name, 1);
+        if (let en = c.enums.get(t.name)) {
+            for (int v = 0; v < en.kids.len(); v += 1) {
+                Node vn = en.kids[v];
+                for (int f = 0; f < vn.kids.len(); f += 1) {
+                    if (linear_inside(c, ty_of(vn.kids[f]), seen)) { return true; }
+                }
+            }
+        }
+    }
+    for (int i = 0; i < t.args.len(); i += 1) {
+        if (linear_inside(c, t.args[i], seen)) { return true; }
+    }
     return false;
 }
 
-// A type whose values carry a linear obligation: a linear struct or an optional one.
+// A linear struct, or an enum one of whose payloads carries a linear value (A2).
+bool is_linear(Checker c, Type t) {
+    if (let _st = linear_struct(c, t)) { return true; }
+    if (t.k == TY_ENUM) { return linear_inside(c, t, new Map<int>()); }
+    return false;
+}
+
+// A type whose values carry a linear obligation: a linear value or an optional one.
 bool holds_linear(Checker c, Type t) {
     if (is_linear(c, t)) { return true; }
     return t.k == TY_OPT && t.args.len() == 1 && is_linear(c, t.args[0]);
@@ -6267,13 +6976,28 @@ bool contains_linear(Checker c, Type t) {
     return false;
 }
 
-// Linear values may sit in a variable directly or as an optional, nowhere deeper.
+// Linear values may sit in a variable, field or payload directly or as an optional,
+// nowhere deeper: a list, map or other container could copy or drop them.
 bool linear_misplaced(Checker c, Type t) {
     if (holds_linear(c, t)) { return false; }
     return contains_linear(c, t);
 }
 
+// The fields of linear struct t that hold a linear value (A3).
+List<string> lin_fields(Checker c, Type t) {
+    List<string> out = new List<string>();
+    if (let st = linear_struct(c, t)) {
+        for (int i = 0; i < st.kids.len(); i += 1) {
+            Node fd = st.kids[i];
+            if (fd.k == N_FIELD && holds_linear(c, ty_of(fd))) { out.push(fd.s); }
+        }
+    }
+    return out;
+}
+
 string lin_key(int id) { return int_to_str(id); }
+
+string lin_fkey(int id, string field) { return int_to_str(id) + "." + field; }
 
 string lin_name(Node d) {
     if (d.k == N_IF) { return d.s2; }
@@ -6289,10 +7013,12 @@ Map<int> lin_copy(Map<int> m) {
     return out;
 }
 
-int lin_state(Lin l, int id) {
-    if (let v = l.st.get(lin_key(id))) { return v; }
+int lin_sget(Lin l, string key) {
+    if (let v = l.st.get(key)) { return v; }
     return 0;
 }
+
+int lin_state(Lin l, int id) { return lin_sget(l, lin_key(id)); }
 
 void lin_bind(Lin l, Node d, int state) {
     if (d.binding_id <= 0) { return; }
@@ -6302,7 +7028,10 @@ void lin_bind(Lin l, Node d, int state) {
     l.order.push(d.binding_id);
 }
 
-Type lin_type(Node d) {
+Type lin_type(Lin l, Node d) {
+    if (d.binding_id > 0) {
+        if (let t = l.lty.get(lin_key(d.binding_id))) { return t; }
+    }
     if (d.k == N_IF) {
         Type ot = ty_of(d.kids[0]);
         if (ot.args.len() == 1) { return ot.args[0]; }
@@ -6312,17 +7041,37 @@ Type lin_type(Node d) {
 
 string lin_desc(Lin l, int id) {
     if (let d = l.decl.get(lin_key(id))) {
-        return "linear value '" + lin_name(d) + "' (" + type_str(lin_type(d)) + ")";
+        return "linear value '" + lin_name(d) + "' (" + type_str(lin_type(l, d)) + ")";
     }
     return "linear value";
+}
+
+// Describe a state key: a binding ("12") or one of its linear fields ("12.f").
+string lin_kdesc(Lin l, string key) {
+    int dot = -1;
+    for (int i = 0; i < key.len(); i += 1) {
+        if (dot < 0 && key.slice(i, i + 1) == ".") { dot = i; }
+    }
+    if (dot < 0) {
+        if (let d = l.decl.get(key)) { return "linear value '" + lin_name(d) + "' (" + type_str(lin_type(l, d)) + ")"; }
+        return "";
+    }
+    if (let d2 = l.decl.get(key.slice(0, dot))) {
+        return "linear field '" + lin_name(d2) + "." + key.slice(dot + 1, key.len()) + "'";
+    }
+    return "";
 }
 
 // Report every binding declared since `mark` that is still held at `at`.
 void lin_held(Lin l, int mark, Node at, string where) {
     for (int i = l.order.len() - 1; i >= mark; i -= 1) {
         int id = l.order[i];
-        if (lin_state(l, id) == LIN_LIVE) {
+        int s = lin_state(l, id);
+        if (s == LIN_LIVE) {
             error_at(l.c.ctx, at, "CWE-772", lin_desc(l, id) + " is still held " + where + "; release it on every path");
+            l.st.set(lin_key(id), LIN_REPORTED);
+        } else if (s == LIN_OPEN) {
+            error_at(l.c.ctx, at, "CWE-772", lin_desc(l, id) + " is still held " + where + " (a linear field was moved out of it); end it with destroy() on every path");
             l.st.set(lin_key(id), LIN_REPORTED);
         }
     }
@@ -6332,7 +7081,34 @@ void lin_pop(Lin l, int mark) {
     while (l.order.len() > mark) {
         string key = lin_key(l.order[l.order.len() - 1]);
         l.st.remove(key);
+        List<string> ks = l.st.keys();
+        string prefix = key + ".";
+        for (int i = 0; i < ks.len(); i += 1) {
+            if (ks[i].len() > prefix.len() && ks[i].slice(0, prefix.len()) == prefix) { l.st.remove(ks[i]); }
+        }
         l.order.pop();
+    }
+}
+
+int lin_mget(Map<int> m, string key) {
+    if (let v = m.get(key)) { return v; }
+    return 0;
+}
+
+// The binding key of a field key ("12.f" -> "12"), or "" for a binding key.
+string lin_kparent(string key) {
+    for (int i = 0; i < key.len(); i += 1) {
+        if (key.slice(i, i + 1) == ".") { return key.slice(0, i); }
+    }
+    return "";
+}
+
+// Forget the field states of binding `id`: it is whole again, or gone.
+void lin_drop_fields(Lin l, int id) {
+    string prefix = lin_key(id) + ".";
+    List<string> ks = l.st.keys();
+    for (int i = 0; i < ks.len(); i += 1) {
+        if (ks[i].len() > prefix.len() && ks[i].slice(0, prefix.len()) == prefix) { l.st.remove(ks[i]); }
     }
 }
 
@@ -6344,13 +7120,68 @@ void lin_join(Lin l, Map<int> a, Map<int> b, Node at, string code, string what) 
         int vb = 0;
         if (let x = a.get(ks[i])) { va = x; }
         if (let y = b.get(ks[i])) { vb = y; }
+        string parent = lin_kparent(ks[i]);
+        if (parent != "" && !(lin_mget(a, parent) == LIN_OPEN && lin_mget(b, parent) == LIN_OPEN)) {
+            // A field's state matters only while its struct is open on both sides; otherwise
+            // the struct's own state differs (and is reported) or the field keys are stale.
+            continue;
+        }
         if (va != vb && va != LIN_REPORTED && vb != LIN_REPORTED) {
-            if (let d = l.decl.get(ks[i])) {
-                error_at(l.c.ctx, at, code, "linear value '" + lin_name(d) + "' (" + type_str(lin_type(d)) + ") is released " + what);
+            string dsc = lin_kdesc(l, ks[i]);
+            if (dsc != "") {
+                error_at(l.c.ctx, at, code, dsc + " is released " + what);
             }
             a.set(ks[i], LIN_REPORTED);
         }
     }
+}
+
+// Move the linear field `e` (h.f) out of the variable h (A3). Only the module that
+// declares h's linear struct may do so, as only it may destroy what is left.
+void lin_take_field(Lin l, Node e) {
+    Node root = e.kids[0];
+    if (root.k != N_VAR || root.binding_id <= 0) {
+        error_at(l.c.ctx, e, "CWE-772", "the linear field '" + e.s + "' can be moved out only of a variable that holds its linear struct, so that the rest of the struct is still released");
+        return;
+    }
+    if (let st = linear_struct(l.c, ty_of(root))) {
+        if (e.file != st.file) {
+            error_at(l.c.ctx, e, "CAP-PRIVATE", "only the module that declares linear struct " + st.s + " may move its linear field '" + e.s + "' out; release the struct with that module's function");
+            return;
+        }
+    } else {
+        error_at(l.c.ctx, e, "CWE-772", "the linear field '" + e.s + "' can be moved out only of a variable that holds its linear struct");
+        return;
+    }
+    int id = root.binding_id;
+    int rs = lin_state(l, id);
+    if (rs == LIN_REPORTED) { return; }
+    if (rs == LIN_BORROWED) {
+        error_at(l.c.ctx, e, "CWE-1341", "'" + root.s + "' is borrowed by this method, so its linear field '" + e.s + "' cannot be moved out; its owner releases it");
+        return;
+    }
+    if (rs == LIN_GONE) {
+        error_at(l.c.ctx, e, "CWE-672", lin_desc(l, id) + " is used after it was released");
+        l.st.set(lin_key(id), LIN_REPORTED);
+        return;
+    }
+    if (rs != LIN_LIVE && rs != LIN_OPEN) {
+        error_at(l.c.ctx, e, "CWE-772", "the linear field '" + e.s + "' of '" + root.s + "' cannot be moved out here");
+        return;
+    }
+    if (rs == LIN_LIVE) {
+        List<string> fs = lin_fields(l.c, ty_of(root));
+        for (int i = 0; i < fs.len(); i += 1) { l.st.set(lin_fkey(id, fs[i]), LIN_LIVE); }
+        l.st.set(lin_key(id), LIN_OPEN);
+    }
+    string fk = lin_fkey(id, e.s);
+    int fs0 = lin_sget(l, fk);
+    if (fs0 == LIN_GONE) {
+        error_at(l.c.ctx, e, "CWE-1341", "linear field '" + root.s + "." + e.s + "' is moved out twice");
+        l.st.set(fk, LIN_REPORTED);
+        return;
+    }
+    if (fs0 == LIN_LIVE) { l.st.set(fk, LIN_GONE); }
 }
 
 // The expression's value is moved: a linear variable named here is released.
@@ -6362,9 +7193,16 @@ void lin_move(Lin l, Node e) {
         } else if (s == LIN_GONE) {
             error_at(l.c.ctx, e, "CWE-1341", lin_desc(l, e.binding_id) + " is released twice: it was already released or moved");
             l.st.set(lin_key(e.binding_id), LIN_REPORTED);
+        } else if (s == LIN_OPEN) {
+            error_at(l.c.ctx, e, "CWE-672", lin_desc(l, e.binding_id) + " is used after a linear field was moved out of it; only destroy() can end it now");
+            l.st.set(lin_key(e.binding_id), LIN_REPORTED);
         } else if (s == LIN_BORROWED) {
             error_at(l.c.ctx, e, "CWE-1341", "'" + e.s + "' is borrowed by this method and cannot be released here; its owner releases it");
         }
+        return;
+    }
+    if (e.k == N_GETF && e.kids.len() == 1 && holds_linear(l.c, ty_of(e))) {
+        lin_take_field(l, e);
         return;
     }
     lin_parts(l, e);
@@ -6379,9 +7217,15 @@ void lin_use(Lin l, Node e) {
     }
     if (holds_linear(l.c, t)) {
         if (e.k == N_VAR) {
-            if (e.binding_id > 0 && lin_state(l, e.binding_id) == LIN_GONE) {
-                error_at(l.c.ctx, e, "CWE-672", lin_desc(l, e.binding_id) + " is used after it was released");
-                l.st.set(lin_key(e.binding_id), LIN_REPORTED);
+            if (e.binding_id > 0) {
+                int s = lin_state(l, e.binding_id);
+                if (s == LIN_GONE) {
+                    error_at(l.c.ctx, e, "CWE-672", lin_desc(l, e.binding_id) + " is used after it was released");
+                    l.st.set(lin_key(e.binding_id), LIN_REPORTED);
+                } else if (s == LIN_OPEN) {
+                    error_at(l.c.ctx, e, "CWE-672", lin_desc(l, e.binding_id) + " is used after a linear field was moved out of it; only destroy() can end it now");
+                    l.st.set(lin_key(e.binding_id), LIN_REPORTED);
+                }
             }
             return;
         }
@@ -6389,7 +7233,43 @@ void lin_use(Lin l, Node e) {
             error_at(l.c.ctx, e, "CWE-772", "the " + type_str(t) + " produced here is never released; hold it in a variable and release it");
         }
     }
+    if (e.k == N_GETF && e.kids.len() == 1 && holds_linear(l.c, ty_of(e.kids[0]))) {
+        // A plain field of a linear value is read; the value itself is not released.
+        Node root = e.kids[0];
+        if (root.k == N_VAR && root.binding_id > 0) {
+            if (lin_state(l, root.binding_id) == LIN_GONE) {
+                error_at(l.c.ctx, root, "CWE-672", lin_desc(l, root.binding_id) + " is used after it was released");
+                l.st.set(lin_key(root.binding_id), LIN_REPORTED);
+            }
+            return;
+        }
+        if (root.k == N_GETF) {
+            lin_borrow(l, root);
+            return;
+        }
+    }
     lin_parts(l, e);
+}
+
+// A method's receiver: borrowed, not released. A linear field (h.f, h.a.f) may be
+// borrowed while it is still in its struct.
+void lin_borrow(Lin l, Node e) {
+    if (e.k == N_GETF && e.kids.len() == 1 && holds_linear(l.c, ty_of(e))) {
+        Node root = e.kids[0];
+        if (root.k == N_VAR && root.binding_id > 0) {
+            int rs = lin_state(l, root.binding_id);
+            if (rs == LIN_GONE) {
+                error_at(l.c.ctx, root, "CWE-672", lin_desc(l, root.binding_id) + " is used after it was released");
+                l.st.set(lin_key(root.binding_id), LIN_REPORTED);
+            } else if (rs == LIN_OPEN && lin_sget(l, lin_fkey(root.binding_id, e.s)) == LIN_GONE) {
+                error_at(l.c.ctx, e, "CWE-672", "linear field '" + root.s + "." + e.s + "' is used after it was moved out");
+            }
+            return;
+        }
+        lin_borrow(l, root);
+        return;
+    }
+    lin_use(l, e);
 }
 
 bool lin_is_method(Checker c, string name) {
@@ -6407,18 +7287,50 @@ bool lin_is_method(Checker c, string name) {
     return false;
 }
 
+// A value placed in a new struct or enum value: moved if it holds a linear value.
+void lin_place(Lin l, Node e) {
+    if (holds_linear(l.c, ty_of(e))) { lin_move(l, e); } else { lin_use(l, e); }
+}
+
+// destroy(v): v's linear fields must already have been moved out (A3).
+void lin_destroy(Lin l, Node v) {
+    if (v.k == N_VAR && v.binding_id > 0) {
+        int s = lin_state(l, v.binding_id);
+        if (s == LIN_LIVE || s == LIN_OPEN) {
+            List<string> fs = lin_fields(l.c, ty_of(v));
+            for (int i = 0; i < fs.len(); i += 1) {
+                int fst = LIN_LIVE;
+                if (s == LIN_OPEN) { fst = lin_sget(l, lin_fkey(v.binding_id, fs[i])); }
+                if (fst == LIN_LIVE) {
+                    error_at(l.c.ctx, v, "CWE-772", "destroy(" + v.s + ") would drop its linear field '" + fs[i] + "'; move it out (" + fs[i] + " = " + v.s + "." + fs[i] + ") and release it first");
+                }
+            }
+            l.st.set(lin_key(v.binding_id), LIN_GONE);
+            lin_drop_fields(l, v.binding_id);
+            return;
+        }
+    }
+    lin_move(l, v);
+}
+
 void lin_parts(Lin l, Node e) {
     if (e.k == N_CALL) {
         if (let f = l.c.fns.get(e.s)) {
             bool method = lin_is_method(l.c, e.s);
             for (int i = 0; i < e.kids.len(); i += 1) {
                 bool consumed = i < f.n && holds_linear(l.c, ty_of(f.kids[i])) && !(method && i == 0);
-                if (consumed) { lin_move(l, e.kids[i]); } else { lin_use(l, e.kids[i]); }
+                if (consumed) {
+                    lin_move(l, e.kids[i]);
+                } else if (method && i == 0) {
+                    lin_borrow(l, e.kids[i]);
+                } else {
+                    lin_use(l, e.kids[i]);
+                }
             }
             return;
         }
         if (e.s == "destroy" && e.kids.len() == 1) {
-            lin_move(l, e.kids[0]);
+            lin_destroy(l, e.kids[0]);
             return;
         }
     }
@@ -6432,8 +7344,12 @@ void lin_parts(Lin l, Node e) {
     }
     if (e.k == N_NEW) {
         for (int j = 0; j < e.kids.len(); j += 1) {
-            if (e.kids[j].kids.len() > 0) { lin_use(l, e.kids[j].kids[0]); }
+            if (e.kids[j].kids.len() > 0) { lin_place(l, e.kids[j].kids[0]); }
         }
+        return;
+    }
+    if (e.k == N_ENUMVAL) {
+        for (int v = 0; v < e.kids.len(); v += 1) { lin_place(l, e.kids[v]); }
         return;
     }
     for (int k = 0; k < e.kids.len(); k += 1) { lin_use(l, e.kids[k]); }
@@ -6467,13 +7383,26 @@ void lin_loop_exit(Lin l, Node at, string how) {
     lin_join(l, l.loop_entry[depth - 1], l.st, at, "CWE-1341", "inside a loop that may run again; release it after the loop, or acquire and release it within each iteration");
 }
 
-bool lin_loop(Lin l, Node s, Node body, Node? step) {
+// The condition runs before every iteration, so it is analysed inside the loop: a
+// linear value it moves would be released again on the next iteration (CWE-1341).
+bool lin_loop(Lin l, Node s, Node cond, Node body, Node? step) {
     l.loop_mark.push(l.order.len());
     l.loop_entry.push(lin_copy(l.st));
+    lin_use(l, cond);
+    // The condition is also the way out of the loop, so it must leave every binding as it was.
+    lin_join(l, l.loop_entry[l.loop_entry.len() - 1], l.st, cond, "CWE-1341", "in the condition of a loop, which runs again before every iteration; release it before or after the loop");
     bool through = lin_block(l, body);
-    if (through) {
-        if (let st = step) { lin_stmt(l, st); }
-        lin_loop_exit(l, s, "end of the loop body");
+    if (through) { lin_loop_exit(l, s, "end of the loop body"); }
+    // A for loop's step runs after every iteration, whether the body ends or continues, and
+    // every path that reaches it (checked above and at each continue) leaves the bindings
+    // as they were on entry. So the step is analysed from the entry state, whatever the body
+    // does, and must leave every binding as it found it.
+    if (let st = step) {
+        Map<int> after = l.st;
+        l.st = lin_copy(l.loop_entry[l.loop_entry.len() - 1]);
+        lin_stmt(l, st);
+        lin_join(l, l.loop_entry[l.loop_entry.len() - 1], l.st, st, "CWE-1341", "in the step of a for loop, which runs again after every iteration; release it before or after the loop");
+        l.st = after;
     }
     // Every way out of the loop leaves its bindings as they were on entry; one
     // reported inside the loop is not reported again after it.
@@ -6481,6 +7410,40 @@ bool lin_loop(Lin l, Node s, Node body, Node? step) {
     l.loop_mark.pop();
     l.loop_entry.pop();
     return true;
+}
+
+// `h.f = v;` for a linear field: only into a field that was moved out of h (A3).
+void lin_assign_field(Lin l, Node s, Node target) {
+    lin_move(l, s.kids[1]);
+    Node root = target.kids[0];
+    if (root.k == N_VAR && root.binding_id > 0) {
+        int rs = lin_state(l, root.binding_id);
+        if (rs == LIN_REPORTED) { return; }
+        if (rs == LIN_BORROWED) {
+            error_at(l.c.ctx, s, "CWE-1341", "'" + root.s + "' is borrowed by this method, so its linear field '" + target.s + "' cannot be replaced");
+            return;
+        }
+        string fk = lin_fkey(root.binding_id, target.s);
+        if (rs == LIN_OPEN && lin_sget(l, fk) == LIN_GONE) {
+            l.st.set(fk, LIN_LIVE);
+            List<string> fs = lin_fields(l.c, ty_of(root));
+            bool whole = true;
+            for (int i = 0; i < fs.len(); i += 1) {
+                if (lin_sget(l, lin_fkey(root.binding_id, fs[i])) != LIN_LIVE) { whole = false; }
+            }
+            if (whole) {
+                l.st.set(lin_key(root.binding_id), LIN_LIVE);
+                lin_drop_fields(l, root.binding_id);
+            }
+            return;
+        }
+        if (rs == LIN_GONE) {
+            error_at(l.c.ctx, s, "CWE-672", lin_desc(l, root.binding_id) + " is used after it was released");
+            l.st.set(lin_key(root.binding_id), LIN_REPORTED);
+            return;
+        }
+    }
+    error_at(l.c.ctx, s, "CWE-772", "linear field '" + target.s + "' is overwritten while it may still hold a value; move it out of a variable and release it first");
 }
 
 bool lin_stmt(Lin l, Node s) {
@@ -6504,7 +7467,7 @@ bool lin_stmt(Lin l, Node s) {
         if (holds_linear(l.c, ty_of(target)) && target.k == N_VAR && target.binding_id > 0) {
             lin_move(l, s.kids[1]);
             int ts = lin_state(l, target.binding_id);
-            if (ts == LIN_LIVE) {
+            if (ts == LIN_LIVE || ts == LIN_OPEN) {
                 error_at(l.c.ctx, s, "CWE-772", lin_desc(l, target.binding_id) + " is overwritten while still held; release it first");
             } else if (ts == LIN_BORROWED) {
                 error_at(l.c.ctx, s, "CWE-1341", "'" + target.s + "' is borrowed by this method and cannot be replaced");
@@ -6513,13 +7476,22 @@ bool lin_stmt(Lin l, Node s) {
             l.st.set(lin_key(target.binding_id), LIN_LIVE);
             return true;
         }
+        if (holds_linear(l.c, ty_of(target)) && target.k == N_GETF && target.kids.len() == 1) {
+            lin_assign_field(l, s, target);
+            return true;
+        }
+        if (holds_linear(l.c, ty_of(target))) {
+            error_at(l.c.ctx, s, "CWE-772", "a linear value cannot be assigned here; hold it in a variable");
+            lin_move(l, s.kids[1]);
+            return true;
+        }
         lin_use(l, target);
         lin_use(l, s.kids[1]);
         return true;
     }
     if (k == N_EXPR) {
         if (lin_is_destroy(l, s)) {
-            lin_move(l, s.kids[0].kids[0]);
+            lin_destroy(l, s.kids[0].kids[0]);
             s.k = N_BLOCK;
             s.kids = new List<Node>();
             return true;
@@ -6561,15 +7533,13 @@ bool lin_stmt(Lin l, Node s) {
         return then_through || else_through;
     }
     if (k == N_WHILE) {
-        lin_use(l, s.kids[0]);
-        lin_loop(l, s, s.kids[1], none);
+        lin_loop(l, s, s.kids[0], s.kids[1], none);
         return !(s.kids[0].k == N_BOOL && s.kids[0].n == 1 && !breaks_out(s.kids[1]));
     }
     if (k == N_FOR) {
         int mark = l.order.len();
         lin_stmt(l, s.kids[0]);
-        lin_use(l, s.kids[1]);
-        lin_loop(l, s, s.kids[3], s.kids[2]);
+        lin_loop(l, s, s.kids[1], s.kids[3], s.kids[2]);
         lin_held(l, mark, s, "at the end of the loop");
         lin_pop(l, mark);
         return true;
@@ -6589,34 +7559,80 @@ bool lin_stmt(Lin l, Node s) {
         lin_loop_exit(l, s, "continue");
         return false;
     }
-    if (k == N_MATCH) {
-        lin_use(l, s.kids[0]);
-        Map<int> start = lin_copy(l.st);
-        Map<int>? joined = none;
-        for (int i = 1; i < s.kids.len(); i += 1) {
-            Node cs = s.kids[i];
-            l.st = lin_copy(start);
-            if (lin_block(l, cs.kids[cs.kids.len() - 1])) {
-                if (let j = joined) {
-                    lin_join(l, j, l.st, cs, "CWE-772", "in some cases of this match but not others; release it in every case or in none");
-                } else {
-                    joined = l.st;
-                }
-            }
-        }
-        if (let fin = joined) {
-            l.st = fin;
-            return true;
-        }
-        l.st = start;
-        return false;
-    }
+    if (k == N_MATCH) { return lin_match(l, s); }
     for (int a = 0; a < s.kids.len(); a += 1) { lin_use(l, s.kids[a]); }
     return true;
 }
 
+// A match on a linear enum consumes it (A2). Each case binds the linear values its
+// variant carries as new obligations, released in that case; an else branch may not
+// stand for a variant that carries one, as it has no name to release it by.
+bool lin_match(Lin l, Node s) {
+    Node scr = s.kids[0];
+    Type mt = ty_of(scr);
+    bool consume = holds_linear(l.c, mt);
+    if (consume) { lin_move(l, scr); } else { lin_use(l, scr); }
+    Node? en = none;
+    if (consume && mt.k == TY_ENUM) { en = l.c.enums.get(mt.name); }
+    Map<int> start = lin_copy(l.st);
+    Map<int>? joined = none;
+    for (int i = 1; i < s.kids.len(); i += 1) {
+        Node cs = s.kids[i];
+        l.st = lin_copy(start);
+        int mark = l.order.len();
+        if (let e = en) {
+            if (cs.n == 1) {
+                for (int v = 0; v < e.kids.len(); v += 1) {
+                    Node vn = e.kids[v];
+                    bool named = false;
+                    for (int j = 1; j < s.kids.len(); j += 1) {
+                        if (s.kids[j].n != 1 && s.kids[j].s == vn.s) { named = true; }
+                    }
+                    bool carries = false;
+                    for (int f = 0; f < vn.kids.len(); f += 1) {
+                        if (holds_linear(l.c, ty_of(vn.kids[f]))) { carries = true; }
+                    }
+                    if (!named && carries) {
+                        error_at(l.c.ctx, cs, "CWE-772", "the else branch of this match would drop the linear value carried by " + mt.name + "." + vn.s + "; handle " + vn.s + " in its own case and release it");
+                    }
+                }
+            } else {
+                for (int j2 = 0; j2 < e.kids.len(); j2 += 1) {
+                    Node vn2 = e.kids[j2];
+                    if (vn2.s == cs.s) {
+                        for (int b = 0; b < cs.kids.len() - 1 && b < vn2.kids.len(); b += 1) {
+                            Type pt = ty_of(vn2.kids[b]);
+                            Node bn = cs.kids[b];
+                            if (holds_linear(l.c, pt) && bn.binding_id > 0) {
+                                l.lty.set(lin_key(bn.binding_id), pt);
+                                lin_bind(l, bn, LIN_LIVE);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        bool through = lin_block(l, cs.kids[cs.kids.len() - 1]);
+        if (through) { lin_held(l, mark, cs, "at the end of this case"); }
+        lin_pop(l, mark);
+        if (through) {
+            if (let j = joined) {
+                lin_join(l, j, l.st, cs, "CWE-772", "in some cases of this match but not others; release it in every case or in none");
+            } else {
+                joined = l.st;
+            }
+        }
+    }
+    if (let fin = joined) {
+        l.st = fin;
+        return true;
+    }
+    l.st = start;
+    return false;
+}
+
 void lin_body(Checker c, Node owner, int nparams, Node body, bool method) {
-    Lin l = new Lin{c: c, st: new Map<int>(), decl: new Map<Node>(), order: new List<int>(),
+    Lin l = new Lin{c: c, st: new Map<int>(), decl: new Map<Node>(), lty: new Map<Type>(), order: new List<int>(),
         loop_mark: new List<int>(), loop_entry: new List<Map<int>>()};
     for (int i = 0; i < nparams; i += 1) {
         Node prm = owner.kids[i];
@@ -6774,8 +7790,8 @@ void check_locking(Checker c, Node s) {
 //                A string literal is Static as an expression (sendable_expr), not as a type.
 //   Copy         deep-copied into the receiver's heap on send, aliasing and cycles preserved:
 //                every struct, an enum with payloads, List, Map, string, Tainted (label kept),
-//                Secret (into secret pages), Html, LogText, CsvText, whose every reachable part
-//                is Static or Copy.
+//                Secret (into secret pages), Html, LogText, CsvText, NetAddress (an address,
+//                not an authority), whose every reachable part is Static or Copy.
 //   Move         consumed by the sender and handed over by identity, never copied: the host
 //                authorities and owned host handles (D25), and an optional or an enum value
 //                carrying one directly. The linear runtime objects (Credit, Link, Reply, Budget)
@@ -6807,8 +7823,9 @@ export string sendable_name(int cls) {
     return "NotSendable";
 }
 
-// The host handles the checker issues (TY_HOST): every one is an authority or an owned handle on
-// a host resource, so each moves (D25). A host type not named here is not sendable.
+// The host handles the checker issues (TY_HOST), other than NetAddress: every one is an authority
+// or an owned handle on a host resource, so each moves (D25). A host type named neither here nor
+// in send_visit is not sendable.
 bool host_moves(string name) {
     return name == "Directory" || name == "TcpAuthority" || name == "UdpAuthority" || name == "TcpStream"
         || name == "UdpChannel" || name == "NetDeadline" || name == "ShmAuthority" || name == "SharedMemory"
@@ -6856,7 +7873,11 @@ void send_visit(SendWalk w, Type t, bool shared, string path, int depth) {
         return;
     }
     if (k == TY_HOST) {
-        if (!host_moves(t.name)) {
+        if (t.name == "NetAddress") {
+            // An address and a port, holding no resource (host_close refuses one): a value, and
+            // its copy names the same peer from the same literal or operator argument.
+            send_join(w, SEND_COPY, "");
+        } else if (!host_moves(t.name)) {
             send_join(w, SEND_NOT, send_at(path, "the unclassified host type " + t.name));
         } else if (shared) {
             send_join(w, SEND_NOT, send_at(path, "the host authority " + t.name + " held in a struct or collection, which another name for the container would keep"));

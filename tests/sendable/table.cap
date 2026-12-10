@@ -39,6 +39,17 @@ T first_of<T>(List<T> items, T fallback) { // sendable: items: List<int>: Copy ;
 
 void release(Token t) { destroy(t); } // sendable: NotSendable (the linear struct Token
 
+void release_maybe(Token? t) { // sendable: NotSendable (the linear struct Token
+    if (let x = t) { release(x); }
+}
+
+void release_result(Result<Token, int> r) { // sendable: NotSendable (Result<Token, int>.Ok.value: the linear struct Token
+    match (r) {
+        case Ok(x) { release(x); }
+        case Err(_e) { println("no token"); }
+    }
+}
+
 protected(CanUse) void use(
     Grant<CanUse> g,                                // sendable: NotSendable (a grant
     User u                                          // sendable: Copy
@@ -84,6 +95,8 @@ void kinds(
     List<Directory> ld,                             // sendable: NotSendable (List<Directory> element: the host authority
     Pair<Directory, int> pd,                        // sendable: NotSendable
     Html hv,                                        // sendable: Copy
+    NetAddress addr,                                // sendable: Copy
+    TcpAuthority tcpa,                              // sendable: Move (TcpAuthority)
     Map<List<Result<Shape, Tree>>> nested,          // sendable: Copy
     Option<Map<Option<Pair<string, Colour>>>> deep, // sendable: Copy
     Option<Colour> plain,                           // sendable: Copy

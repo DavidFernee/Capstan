@@ -93,10 +93,15 @@ class Peer:
             self.s.close()
 
 
+def peer_text(family, port):
+    """The peer as a NetAddress argument (docs/proposals/SINK-TYPES-NETWORK-V0.1.md)."""
+    return f"[::1]:{port}" if family == socket.AF_INET6 else f"127.0.0.1:{port}"
+
+
 def scenario(exe, name, family, launcher=None):
     peer = Peer(name, family)
     try:
-        r = subprocess.run(([launcher] if launcher else []) + [exe, name, str(peer.port)], capture_output=True, text=True, timeout=30)
+        r = subprocess.run(([launcher] if launcher else []) + [exe, name, peer_text(family, peer.port)], capture_output=True, text=True, timeout=30)
     finally:
         peer.close()
     if r.returncode != 0 or not r.stdout.startswith("ok " + name):
@@ -130,10 +135,10 @@ def main():
         d = os.path.join(tmp, "tests", "net")
         os.makedirs(d)
         text = open(os.path.join(ROOT, "tests/net/udp_client.cap")).read()
-        if text.count('host_udp("::1", ') != 1:
-            sys.exit('tests/net/udp_client.cap: expected exactly one host_udp("::1", ...)')
+        if text.count('host_udp(peer, ') != 1:
+            sys.exit('tests/net/udp_client.cap: expected exactly one host_udp(peer, ...)')
         v4src = os.path.join(d, "udp_client4.cap")
-        open(v4src, "w").write(text.replace('host_udp("::1", ', 'host_udp4("127.0.0.1", '))
+        open(v4src, "w").write(text.replace('host_udp(peer, ', 'host_udp4(peer, '))
         six = build(capstanc, cc, cflags, tmp, "tests/net/udp_client.cap", "udp_client")
         four = build(capstanc, cc, cflags, tmp, v4src, "udp_client4", ["--net-ipv4"])
         launcher = seccomp_launcher(cc, tmp)

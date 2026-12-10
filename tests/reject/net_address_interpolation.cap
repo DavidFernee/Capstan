@@ -1,0 +1,12 @@
+// expect: CWE-918
+// spec: builtins.host
+// An interpolated literal is computed text: net_address() takes a literal only, so a port
+// chosen by input cannot be spliced into one.
+int main() {
+    if (let line = read_line(256)) {
+        if (let port = validate_range(line, 1, 65535)) {
+            if (let t = host_tcp(net_address($"[::1]:{port}"), 65536, 1, "loopback")) { host_close(t); }
+        }
+    }
+    return 0;
+}

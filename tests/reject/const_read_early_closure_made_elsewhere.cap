@@ -1,0 +1,9 @@
+// expect: error[CWE-457]: the initialiser of constant 'TWICE' may read constant 'TABLE' before 'TABLE' has a value (through make(), which calls a closure)
+// spec: decl.const decl.closure
+// The closure is created by one function the initialiser calls and called by another, through
+// a function value.
+fn(int) -> int make() { return |int x| x + TABLE.len(); }
+int apply(fn(int) -> int f, int x) { return f(x); }
+const int TWICE = apply(make(), 2);
+const List<int> TABLE = new List<int>();
+int main() { return TWICE; }

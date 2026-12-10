@@ -1,0 +1,13 @@
+// expect: error[CWE-457]: the initialiser of constant 'OPEN' may read constant 'ADMINS' before 'ADMINS' has a value (through allowed(), which calls IsAdmin())
+// spec: decl.const auth.policy
+// authorize runs the policy, and the policy is code like any other.
+struct User { string name; }
+policy IsAdmin(User u) { return ADMINS.len() > 0 && u.name == ADMINS[0]; }
+bool allowed() {
+    if (let _g = authorize IsAdmin(new User{name: "root"})) { return true; }
+    return false;
+}
+const bool OPEN = allowed();
+const List<string> ADMINS = new List<string>();
+test "denied" { assert_denied IsAdmin(new User{name: "guest"}); }
+int main() { if (OPEN) { return 1; } return 0; }
