@@ -1,0 +1,12 @@
+// expect: CWE-1341
+// spec: decl.linear
+// A linear enum value is given away by one call and then returned as well.
+import "linear/holder.cap";
+
+void keep(Got<Ref> g) { match (g) { case Ok(r) { put(r); } case Err(w) { println(w); } } }
+Got<Ref> twice(Obj o) {
+    Got<Ref> g = acquire(o);
+    keep(g);
+    return g;
+}
+int main() { keep(twice(new_obj())); return 0; }

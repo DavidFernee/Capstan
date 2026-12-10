@@ -96,8 +96,10 @@ The type of `e.f` is the field's type.
 type of `e[i]` is `T`. A string is not indexed with `[ ]` (§14.2).
 
 **Function call.** In `f(args)`, `f` shall be the name of a function (§7.2), a built-in
-function (§14.5) or a variable or parameter of a function type (§11.3); a variable in scope
-takes precedence over a function of the same name. There shall be as many arguments as
+function (§14.5) or a variable or parameter of a function type (§11.3). If a variable,
+parameter or binding of a function type named `f` is in scope, the call calls it; otherwise it
+calls the function or built-in function named `f`, even where a variable of another type named
+`f` is in scope. By §11.3 no name is both. There shall be as many arguments as
 parameters, each assignable to its parameter's type. The type of the call is the function's
 result type. A call whose result type is `void` shall appear only as an expression statement.
 `f<types>(args)` is specified in §8.3.

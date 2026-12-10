@@ -55,6 +55,11 @@ class Page(HTMLParser):
                 self.errors.append("has the attribute %s" % name)
         if tag == "a" and "href" in a:
             self.links.append(a["href"])
+        if tag == "pre" or (tag == "div" and a.get("class") == "table"):
+            if a.get("tabindex") != "0":
+                self.errors.append("has a scrolling block without keyboard access")
+            if a.get("role") != "region" or not a.get("aria-label"):
+                self.errors.append("has a focusable scrolling block without an accessible name")
         if tag == "img" and not a.get("alt"):
             self.errors.append("has an image without a text alternative")
         for name in LOADS.get(tag, []):
@@ -178,6 +183,10 @@ def main():
                 links += 1
                 target, _, frag = href.partition("#")
                 target = target or name
+                if target == "img/capstan-ecosystem-blueprint.png" and not frag:
+                    if not os.path.isfile(os.path.join(one, target)):
+                        errors.append("original brand board was not written")
+                    continue
                 if target not in pages:
                     errors.append("%s links to %s, which is not a page" % (name, href))
                 elif frag and frag not in pages[target].ids:
@@ -195,7 +204,7 @@ def main():
                 text = f.read()
             if "Working draft" not in text.split("</header>")[0]:
                 errors.append("%s does not say in its header that it is a working draft" % name)
-            for block in re.findall(r'<pre class="grammar[^"]*"><code>(.*?)</code></pre>', text, re.S):
+            for block in re.findall(r'<pre class="grammar[^"]*" tabindex="0"[^>]*><code>(.*?)</code></pre>', text, re.S):
                 for line in html_text(block).split("\n"):
                     longest = max(longest, len(line))
                     if len(line) > build.GRAMMAR_WIDTH:
@@ -211,6 +220,24 @@ def main():
         if re.search(r"url\(|@import|@font-face|expression\(", css):
             errors.append("style.css refers to another resource")
         worst = check_colours(css, errors)
+        # Additional fixed colour pairs used in the dark chart spread and its controls.
+        for fg, bg in (("#f5eedf", "#000b1d"), ("#e5bd76", "#000b1d"),
+                       ("#b8c9dc", "#000b1d"), ("#60ddf7", "#000b1d"),
+                       ("#000b1d", "#e5bd76"), ("#b8c9dc", "#031126"),
+                       ("#e5bd76", "#031126"), ("#60ddf7", "#031126")):
+            ratio = contrast(fg, bg)
+            worst = min(worst, ratio)
+            if ratio < 4.5:
+                errors.append("chart spread contrast %.2f for %s on %s" % (ratio, fg, bg))
+        if "assurance.html" not in pages:
+            errors.append("missing informative assurance register")
+        else:
+            register = open(os.path.join(one, "assurance.html"), encoding="utf-8").read()
+            if site.doc["verified_commit"] in ("042a197b", "042a197b70db0753b94041049351f499f6bd4944"):
+                if "042a197b70db0753b94041049351f499f6bd4944" not in register or "implementation open" not in register:
+                    errors.append("assurance snapshot lacks its pin or implementation limitation")
+            elif "Evidence refresh required" not in register:
+                errors.append("assurance snapshot must not claim an unreviewed edition")
         check_escaping(errors)
         total = sum(os.path.getsize(os.path.join(one, w)) for w in written)
     for e in errors[:60]:

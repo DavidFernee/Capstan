@@ -1,0 +1,18 @@
+// expect: CWE-1341
+// spec: decl.linear
+// A for step runs after every continue too: a body that always continues still releases the reference again each time (also possible before A2).
+import "linear/kref.cap";
+int stp(Ref r, int i) {
+    put(r);
+    return i + 1;
+}
+int main() {
+    Obj o = new_obj();
+    Ref r = get(o);
+    for (int i = 0; i < 4; i = stp(r, i)) {
+        continue;
+    }
+    put(r);
+    println($"count {o.count}");
+    return 0;
+}

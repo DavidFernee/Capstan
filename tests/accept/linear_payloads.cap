@@ -1,0 +1,173 @@
+// spec: decl.linear decl.try
+// A2 and A3: linear values in enum payloads and in the fields of linear structs. Every
+// reference taken is given back exactly once, through matches, ?, generic code, field moves
+// and nested enums, and the counts show it.
+
+struct Obj { string name; int count; int peak; }
+
+linear struct Ref {
+    Obj obj;
+    int count() { return self.obj.count; }
+}
+
+Obj new_obj(string name) { return new Obj{name: name, count: 0, peak: 0}; }
+
+Ref get(Obj o) {
+    o.count += 1;
+    if (o.count > o.peak) { o.peak = o.count; }
+    return new Ref{obj: o};
+}
+
+void put(Ref r) {
+    r.obj.count -= 1;
+    destroy(r);
+}
+
+enum Result<T, E> { Ok(T value), Err(E error) }
+
+// A fallible acquire: the reference comes back in the Ok payload.
+Result<Ref, string> acquire(Obj o, int limit) {
+    if (o.count >= limit) { return Result<Ref, string>.Err(o.name + " is busy"); }
+    return Result.Ok(get(o));
+}
+
+Result<Ref, string>? try_acquire(Obj o, int i) {
+    if (i == 0) { return none; }
+    return acquire(o, 1);
+}
+
+// ? moves the payload out on success and returns the error otherwise.
+Result<int, string> pair_count(Obj a, Obj b) {
+    Ref ra = acquire(a, 2)?;
+    match (acquire(b, 1)) {
+        case Ok(rb) {
+            int n = ra.count() + rb.count();
+            put(rb);
+            put(ra);
+            return Result.Ok(n);
+        }
+        case Err(why) {
+            put(ra);
+            return Result.Err(why);
+        }
+    }
+}
+
+// A linear struct that owns references (A3).
+linear struct Lease {
+    Ref main;
+    Ref? spare;
+    Result<Ref, string> extra;
+    int id;
+    int main_count() { return self.main.count(); }
+}
+
+Lease lease(Obj o, int id) {
+    if (id > 1) { return new Lease{main: get(o), spare: get(o), extra: acquire(o, 3), id: id}; }
+    return new Lease{main: get(o), spare: none, extra: acquire(o, 3), id: id};
+}
+
+// The only way to end a Lease: move each linear field out, release it, destroy the rest.
+void end_lease(Lease l) {
+    Ref m = l.main;
+    put(m);
+    if (let s = l.spare) { put(s); }
+    match (l.extra) {
+        case Ok(r) { put(r); }
+        case Err(why) { println("no extra: " + why); }
+    }
+    destroy(l);
+}
+
+// A field moved out and put back: the lease is whole again and can be passed on.
+Lease swap_main(Lease l, Obj o) {
+    Ref old = l.main;
+    put(old);
+    l.main = get(o);
+    return l;
+}
+
+// A field moved out and put back on one branch only: the lease is whole on both.
+Lease maybe_swap(Lease l, Ref keep, bool swap) {
+    if (swap) {
+        Ref old = l.main;
+        put(old);
+        l.main = keep;
+    } else {
+        put(keep);
+    }
+    return l;
+}
+
+// Generic code is checked for each instance: this one moves its argument exactly once.
+T pass<T>(T x) {
+    T y = x;
+    return y;
+}
+
+enum Slot { Full(Result<Ref, string> inner), Empty }
+
+int drain(Slot s) {
+    match (s) {
+        case Full(inner) {
+            match (inner) {
+                case Ok(r) {
+                    int n = r.count();
+                    put(r);
+                    return n;
+                }
+                case Err(_why) { return -1; }
+            }
+        }
+        case Empty { return 0; }
+    }
+}
+
+int main() {
+    Obj a = new_obj("a");
+    Obj b = new_obj("b");
+    match (pair_count(a, b)) {
+        case Ok(n) { println($"pair: {n}"); }
+        case Err(why) { println("pair: " + why); }
+    }
+    Ref hold = get(b);
+    match (pair_count(a, b)) {
+        case Ok(n) { println($"pair: {n}"); }
+        case Err(why) { println("pair: " + why); }
+    }
+    put(hold);
+    println($"after pairs: a={a.count} b={b.count}");
+
+    Lease l1 = lease(a, 1);
+    Lease l2 = pass(lease(b, 2));
+    println($"leases: {l1.main_count()} {l2.main_count()} ids {l1.id} {l2.id}");
+    l1 = swap_main(l1, b);
+    l1 = maybe_swap(l1, get(a), true);
+    l1 = maybe_swap(l1, get(a), false);
+    println($"swapped: a={a.count} b={b.count}");
+    end_lease(l2);
+    end_lease(l1);
+    println($"after leases: a={a.count} b={b.count}");
+
+    // Acquired and released in each iteration; an optional enum is unwrapped.
+    for (int i = 0; i < 3; i += 1) {
+        if (let got = try_acquire(a, i)) {
+            match (got) {
+                case Ok(r) { put(r); }
+                case Err(why) { println(why); }
+            }
+        }
+    }
+    // A step that only looks at a held reference, with a body that continues.
+    Ref seen = get(b);
+    int steps = 0;
+    for (int k = 0; k < 3; k = k + seen.count()) {
+        steps += 1;
+        if (k == 0) { continue; }
+    }
+    put(seen);
+    println($"steps: {steps}");
+    println($"drain: {drain(Slot.Full(acquire(a, 5)))} {drain(Slot.Empty)} {drain(Slot.Full(acquire(a, 0)))}");
+    println($"after all: a={a.count} b={b.count} peak a={a.peak} b={b.peak}");
+    return 0;
+}

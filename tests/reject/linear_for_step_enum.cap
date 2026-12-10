@@ -1,0 +1,19 @@
+// expect: CWE-1341
+// spec: decl.linear
+// A for step that consumes a linear enum consumes it again after every iteration.
+import "linear/holder.cap";
+int stp(Got<Ref> g, int i) {
+    match (g) {
+        case Ok(r) { put(r); }
+        case Err(_w) {}
+    }
+    return i + 1;
+}
+int main() {
+    Obj o = new_obj();
+    Got<Ref> g = acquire(o);
+    for (int i = 0; i < 4; i = stp(g, i)) {
+        continue;
+    }
+    return 0;
+}

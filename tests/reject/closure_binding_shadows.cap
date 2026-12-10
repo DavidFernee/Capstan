@@ -1,0 +1,15 @@
+// expect: error[CAP-SHADOW]: 'v' is already declared in an enclosing scope; shadowing is not allowed
+// spec: decl.closure types.optional
+// The same for a name bound by if (let ...) or by a match case inside the closure.
+int? pick(int n) {
+    if (n > 0) { return n; }
+    return none;
+}
+int main() {
+    int v = 1;
+    fn() -> int f = || -> int {
+        if (let v = pick(2)) { return v; }
+        return 0;
+    };
+    return f() + v - 3;
+}

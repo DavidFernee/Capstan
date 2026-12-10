@@ -30,8 +30,10 @@ that the stop prevents.
 | `CWE-787` | `xs.insert(i, v)` | *i* < 0 or *i* > the length of `xs` | §14.3 |
 | `CWE-704` | `char_str(c)` | *c* < 0 or *c* > 255 | §14.5 |
 
-NOTE `a - b` reports `CWE-191` whichever bound the difference passes: `INT_MAX - (-1)` stops
-with `CWE-191`, although the result would be too large, not too small.
+NOTE The identifier follows the operator, not the direction of the overflow: `a - b` reports
+`CWE-191` whichever bound the difference passes, so `INT_MAX - (-1)` stops with `CWE-191`,
+although the result would be too large, not too small. This is the language's rule, kept by
+decision: the stop of each operator has one identifier.
 
 ## B.3 Stops caused by resources
 
@@ -51,6 +53,6 @@ conforming program that uses only the stable core:
   a defect of the implementation;
 - `CWE-1284` and `CWE-20` are reported at start-up for an invalid value of an environment
   variable that configures the runtime (§C.3);
-- the identifier `test` is reported by the built-in function `assert`, and `CWE-367`,
+- `CWE-617` is also reported by the built-in function `assert`, and `CWE-367`,
   `CWE-639`, `CWE-863`, `CWE-789` (for limits on input) and `CWE-843` belong to features that
   are not yet stable.
