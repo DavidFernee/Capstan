@@ -13,6 +13,20 @@ Every measurement here is an instruction count (Ir) from `valgrind --tool=cacheg
 builds), because wall time on that shared machine is noisy. The C reference is
 `cc -O2 bench/<name>.c`.
 
+## Summary (C backend, instruction counts, after merging `main` with #1061)
+
+| benchmark | main 7d822f19 | this branch | ratio to C, before → after |
+|---|---|---|---|
+| alloc | 1,041 M | 1,041 M | 0.89 → 0.89 |
+| arrays | 232 M (push-filled) | 72 M (`new List<bool>(n + 1, false)`) | 3.23 → 1.01 |
+| arrays_push (the old program, kept) | 232 M | 205 M | 3.23 → 2.86 |
+| calls | 923 M | 739 M | 1.57 → 1.26 |
+| fib | 5 M | 5 M | 0.02 → 0.02 |
+| strings | 3,273 M | 1,906 M | 2.39 → 1.39 |
+
+Sections are numbered by the items of the task; they were done in the order 1, 3, 4, 2, 5, 7, 6,
+8. Each section's table gives the counts at the time of that change.
+
 ## 1. SipHash: one clear at the end of the call, not six wipes
 
 ### Decision (David, 10 December 2026)
