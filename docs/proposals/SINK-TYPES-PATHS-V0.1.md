@@ -669,3 +669,12 @@ has no mapping for at all, so not every `?` in a converted name can be prevented
 characters; a program that passes names to an "A" API must not. And the OEM code pages (437, 850
 and the others a console uses) are not in the published best-fit set, so their conversions are not
 derived here; they would be added the same way from pinned tables.
+
+*DBCS trail bytes (rv27, a follow-up, not refused).* In the double-byte code pages a character's
+second byte can be `0x5C` (`\`) or `0x2F` (`/`): in code page 932 `ソ` is `83 5C`. Windows' own "A"
+path functions read such names by character (`CharNextA`), but a program that scans the bytes
+itself splits the name there. The published tables give 50 such characters in 932, 127 in 936, 128
+in 950 and 91 in 1361 (none in 949), among them `α`, `十`, `予`, `功` and `ソ`, which ordinary
+Japanese, Chinese and Greek names use; refusing them would refuse those names, so this is left as
+a decision for David rather than done here. The derivation is cheap: `bestfit.py` already reads
+every WCTABLE entry, and the same generated-table route would carry the set.
