@@ -98,9 +98,12 @@ whenever any shard did not pass, so they are set aside with the shards they refl
 - *Only the tool's own merges count.* A trailer is trusted only on a commit with exactly the shape
   the tool writes (title `Merge train #N: …`, then `Agent: Claude (review session)` and the
   `Members:` list), two parents, and whose pull request on GitHub (`commits/<sha>/pulls`) is train
-  #N, merged as that commit, from a `train/*` branch whose head is the second parent, authored by
-  `DavidFernee` with the merge worker's body. A trailer anywhere else (a squash merge, a pull
-  request titled to look like one, any other merge) is ignored for debts and reported once.
+  #N, merged as that commit, from a `train/*` branch of this repository whose head is the second
+  parent, authored by `DavidFernee` with the merge worker's body. A commit that has the train
+  shape, or carries a `Macos-Owed:` line, but cannot be verified (GitHub may not yet associate a
+  fresh landing with its pull request; or something imitates one) is never walked past for an
+  older landing, which could forget its debt: the trains hold and #1033 is told once, for a check
+  by hand.
 - *Which debt can be open.* A train lands only when no debt is open, and runs are serialised, so
   when a train landed every older debt had been paid (and payment, a passing run, stays true).
   Only the latest train landing on `main`'s first-parent line can therefore owe anything. Each run

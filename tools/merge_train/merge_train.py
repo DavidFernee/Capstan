@@ -232,7 +232,6 @@ MACOS_RED_MARKER = "<!-- merge-train-macos-red:{sha}:{what} -->"
 MACOS_UNRUN_MARKER = "<!-- merge-train-macos-unrun:{sha}:{what} -->"
 MACOS_DISPATCH_FAILED_MARKER = "<!-- merge-train-macos-dispatch-failed:{sha}:{path} -->"
 MACOS_RERUN_FAILED_MARKER = "<!-- merge-train-macos-rerun-failed:{sha}:{what} -->"
-MACOS_IGNORED_TRAILER_MARKER = "<!-- merge-train-macos-ignored-trailer:{sha} -->"
 MACOS_DEBT_UNREADABLE_MARKER = "<!-- merge-train-macos-debt-unreadable:{sha} -->"
 
 
@@ -1221,7 +1220,7 @@ class Run:
             if r.get("conclusion") == "cancelled":
                 out.append(r["id"])
             elif r.get("conclusion") == "failure":
-                jobs = self.gh.get("actions/runs/%d/jobs?per_page=100" % r["id"]).get("jobs", [])
+                jobs = self.jobs_of(r["id"])
                 failed = [x for x in jobs if x.get("conclusion") not in OK_CONCLUSIONS | {"cancelled"}]
                 if all(GATE_JOB.fullmatch(x.get("name") or "") for x in failed):
                     out.append(r["id"])
@@ -1318,9 +1317,23 @@ class Run:
                       key=lambda r: r["id"], reverse=True)
 
     def run_macos(self, run):
-        """(macos_jobs_result, the names of the run's macOS jobs)."""
-        jobs = self.gh.get("actions/runs/%d/jobs?per_page=100" % run["id"]).get("jobs", [])
+        """(macos_jobs_result, the names of the run's macOS jobs). The names are the Actions job
+        names, which for jobs of the workflow itself equal their check-run names, as the waiver
+        recorded them. A job from a reusable workflow is named `caller / callee` in one and may
+        differ in the other: then a waived name is never found and the debt is not paid (fails
+        closed; tested)."""
+        jobs = self.jobs_of(run["id"])
         return macos_jobs_result(run, jobs), {x.get("name") for x in jobs if is_macos_job(x)}
+
+    def jobs_of(self, run_id):
+        """Every job of a workflow run's latest attempt (paginated)."""
+        jobs, page = [], 1
+        while True:
+            got = self.gh.get("actions/runs/%d/jobs?per_page=100&page=%d" % (run_id, page)).get("jobs", [])
+            jobs += got
+            if len(got) < 100 or page >= 10:
+                return jobs
+            page += 1
 
     def rerun_jobs(self, jobs):
         """Re-run exactly these jobs (never a whole run's failed jobs, which could include a real
@@ -1429,6 +1442,8 @@ class Run:
         for p in pulls if isinstance(pulls, list) else []:
             if (isinstance(p, dict) and p.get("number") == n and p.get("merge_commit_sha") == commit["sha"]
                     and p["head"]["ref"].startswith("train/")
+                    and ((p["head"].get("repo") or {}).get("full_name") or "")
+                    == ((p.get("base") or {}).get("repo") or {}).get("full_name") == self.gh.repo
                     and p["head"]["sha"] == commit["parents"][1]["sha"]
                     and p["user"]["login"] == OWNER_LOGIN
                     and (p.get("body") or "").lstrip().startswith(WORKER_PREFIX)):
@@ -1446,15 +1461,18 @@ class Run:
             for i in range(seen, len(line)):
                 c = line[i]
                 msg = (c.get("commit") or {}).get("message") or ""
-                if self.trusted_train(c):
+                shaped = looks_like_train_merge(c) is not None
+                if shaped and self.trusted_train(c):
                     return c, line[:i + 1]
-                if OWED_LINE.search(msg):
-                    # A trailer on anything else (a squash merge, a pull request's title, another
-                    # merge) is not a debt; say so once.
-                    self.report_once(MACOS_IGNORED_TRAILER_MARKER.format(sha=c["sha"]),
-                                     "%s Commit `%s` on `main` carries a `%s:` line but is not a merge "
-                                     "the merge train made, so it is ignored for macOS debts." % (
-                                         WORKER_PREFIX, c["sha"], OWED_TRAILER))
+                if shaped or OWED_LINE.search(msg):
+                    # Looks like a train landing, or carries a debt trailer, but cannot be verified
+                    # (GitHub's pull request lookup may lag a landing, or something imitates one).
+                    # Never skip it for an older landing: that could forget its debt. Hold.
+                    raise RuntimeError(
+                        "commit %s on main %s but is not verified as a merge the merge train made "
+                        "(its pull request on GitHub is not that train, or not yet associated); "
+                        "check it by hand" % (c["sha"], "looks like a train landing" if shaped
+                                              else "carries a %s: line" % OWED_TRAILER))
             if len(line) == seen:
                 break
             seen = len(line)

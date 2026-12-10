@@ -55,7 +55,9 @@ def train_merge(gh, c, n=100, owed=None, date=None):
     title, msg = mt.train_merge_message(n, [{"pr": 1, "sha": sha("1")}], owed)
     head = "head-" + c
     gh.commit_pulls[c] = [{"number": n, "merge_commit_sha": c, "user": {"login": "DavidFernee"},
-                           "head": {"ref": "train/2026-12-01-%d" % n, "sha": head},
+                           "head": {"ref": "train/2026-12-01-%d" % n, "sha": head,
+                                    "repo": {"full_name": mt.REPO}},
+                           "base": {"ref": "main", "repo": {"full_name": mt.REPO}},
                            "body": mt.WORKER_PREFIX + " Merge train"}]
     return {"sha": c, "message": title + "\n\n" + msg, "second": head, "date": date}
 
@@ -88,6 +90,7 @@ class FakeGitHub:
                               99: {"id": 99, "path": ".github/workflows/nodispatch.yml"}}
         self.run_jobs = {}      # workflow run id -> its Actions jobs
         self.fail_writes = ()   # path prefixes whose writes fail
+        self.repo = mt.REPO
         self.history = None     # main's commits, newest first (default: main, a train landing)
         self.commit_pulls = {}  # commit sha -> the pull requests GitHub associates with it
         self.workflow_files = dict(WORKFLOW_FILES)
@@ -122,7 +125,9 @@ class FakeGitHub:
             return {"workflow_runs": [dict(r, head_sha=h) for h, rs in self.runs.items() for r in rs
                                       if (r.get("path") or "").endswith("/" + name)]}
         if path.startswith("actions/runs/") and "/jobs" in path:
-            return {"jobs": self.run_jobs.get(int(path.split("/")[2]), [])}
+            page = int(mt.re.search(r"page=(\d+)", path.replace("per_page", "")).group(1)) \
+                if "&page=" in path else 1
+            return {"jobs": self.run_jobs.get(int(path.split("/")[2].split("?")[0]), [])[100 * (page - 1):100 * page]}
         if path.startswith("contents/"):
             f = path[len("contents/"):].split("?")[0]
             return {"encoding": "base64", "content": base64.b64encode(self.workflow_files[f].encode()).decode()}
@@ -963,33 +968,70 @@ class MacosCapacity(unittest.TestCase):
         gh.commit_pulls[F][0]["head"]["ref"] = "claude/innocent"
         self.history(gh, forged, self.tm(gh, L, ANCHOR), self.tm(gh, MAIN, n=50))
         CapacityChecks({}).install(gh, F)
+        # It cannot be verified, so it holds (reported once) rather than being skipped.
         self.assertTrue(self.held(gh))
-        self.assertIn(("POST", "actions/workflows/anchor-smoke.yml/dispatches", {"ref": "main"}), gh.writes)
-        self.assertEqual(len([b for b in self.coord(gh) if "is ignored for macOS debts" in b]), 1)
+        self.assertEqual(len([b for b in self.coord(gh) if "not verified as a merge the merge train made" in b]), 1)
         # The other ways a pull request can be passed off as a train: none is trusted.
         for change in (lambda p: p.update(number=201), lambda p: p.update(merge_commit_sha=L),
                        lambda p: p["head"].update(sha="other"), lambda p: p.update(body="**Codex:** x"),
-                       lambda p: p["user"].update(login="someone")):
+                       lambda p: p["user"].update(login="someone"),
+                       lambda p: p["head"].update(repo={"full_name": "fork/Capstan"})):
             forged = train_merge(gh, F, n=200, owed=CI)
             change(gh.commit_pulls[F][0])
             self.assertFalse(mt.Run(gh, None, log=lambda *a: None).trusted_train(
                 {"sha": F, "commit": {"message": forged["message"]},
                  "parents": [{"sha": L}, {"sha": forged["second"]}]}))
 
-    def test_squash_message_trailer_is_ignored(self):
+    def test_squash_message_trailer_holds(self):
+        # A squash merge (one parent) whose message carries a trailer is never a debt, and never
+        # skipped either: it holds and is reported once, to be checked by hand.
         S = sha("S")
         gh = self.eligible()
-        # A squash merge (one parent) whose message carries a trailer: not a debt, reported once.
         self.history(gh, (S, "Fix things (#5)\n\nMacos-Owed: ci.yml[%s]" % HOL), self.tm(gh, MAIN, n=50))
-        self.assertFalse(self.held(gh))
-        self.assertEqual(len([b for b in self.coord(gh) if "is ignored for macOS debts" in b]), 1)
+        self.assertTrue(self.held(gh))
+        self.assertTrue(self.held(gh))
+        self.assertEqual(len([b for b in self.coord(gh) if "carries a Macos-Owed: line" in b]), 1)
 
-    def test_trailer_on_a_non_train_merge_is_ignored(self):
+    def test_trailer_on_a_non_train_merge_holds(self):
         M = sha("M")
         gh = self.eligible()
         self.history(gh, (M, "Merge pull request #5 from x/y\n\nMacos-Owed: ci.yml[%s]" % HOL, "h" * 40),
                      self.tm(gh, MAIN, n=50))
+        self.assertTrue(self.held(gh))
+
+    def test_unverified_latest_landing_holds(self):
+        # Right after a landing GitHub may not yet associate the merge with its pull request: the
+        # landing L (owing anchor-smoke) must not be skipped for the older train O.
+        L, O = sha("L"), sha("O")
+        gh = self.eligible()
+        self.history(gh, self.tm(gh, L, ANCHOR, n=101), self.tm(gh, O, n=100))
+        gh.commit_pulls[L] = []
+        self.assertTrue(self.held(gh))
+        self.assertFalse(any(w[1].endswith("/dispatches") for w in gh.writes))
+        # A plain merge with no trailer and no train shape is walked past as before.
+        gh = self.eligible()
+        self.history(gh, (L, "Merge pull request #5 from x/y", "h" * 40), self.tm(gh, O, n=100))
         self.assertFalse(self.held(gh))
+
+    def test_jobs_are_paginated(self):
+        L = sha("L")
+        gh = FakeGitHub(checks={})
+        self.history(gh, self.tm(gh, L, CI), self.tm(gh, MAIN, n=50))
+        CapacityChecks({}).install(gh, L)
+        linux = [{"id": 5000 + i, "name": "lint %d" % i, "status": "completed", "conclusion": "success",
+                  "labels": ["ubuntu-latest"]} for i in range(150)]
+        gh.run_jobs[77] = linux + gh.run_jobs[77]   # the macOS jobs are on page 2
+        self.assertEqual(self.debts(gh), [])
+
+    def test_reusable_workflow_names_fail_closed(self):
+        # A waived check-run name that the Actions job names do not repeat (a reusable workflow's
+        # `caller / callee`) is never found, so the debt stays open.
+        L = sha("L")
+        gh = FakeGitHub(checks={})
+        owed = {".github/workflows/ci.yml": ["build / test (macos-latest, clang, hol)"]}
+        self.history(gh, self.tm(gh, L, owed), self.tm(gh, MAIN, n=50))
+        CapacityChecks({}).install(gh, L)
+        self.assertEqual(len(self.debts(gh)), 1)
 
     def test_shrunk_matrix_does_not_pay(self):
         L = sha("L")
