@@ -1,54 +1,108 @@
 // A1 candidate: little-endian instruction-word emission and B.VS fixups.
-// Every function validates completely before it mutates `out`: on false, `out`
-// is byte-for-byte unchanged (failure atomicity). `out` holds bytes 0..255 and
-// a whole number of 4-byte instruction words, at instruction offsets that are
-// multiples of 4 from the start of the buffer.
+//
+// `A64Code` is opaque: another file cannot reach its bytes, so the only words
+// in it are `A64Insn`s from encoder.cap and B.VS placeholders appended here.
+// No caller can write an arbitrary byte, a reserved word or a half word into
+// the buffer, and none can read the bytes out while a placeholder is still
+// unresolved (an unresolved placeholder branches to itself: an infinite loop).
+//
+// Every function validates completely before it mutates the buffer: on false or
+// none, the buffer is unchanged (failure atomicity). Instruction offsets are byte
+// offsets from the start of the buffer and are multiples of 4.
+export opaque struct A64Code {
+    List<int> bytes;   // each entry 0..255; a whole number of 4-byte words
+    int limit;         // maximum length in bytes; a positive multiple of 4
+    List<int> sites;   // offsets of B.VS placeholders appended, resolved or not
+    int pending;       // how many of them are still unresolved
+}
+
+// The B.VS placeholder: B.VS with imm19 = 0. Emitted before the target is known.
+int a64_bvs_placeholder() { return 0x54000006; }
+
+// An empty buffer that may hold at most `limit` bytes, or none unless `limit`
+// is a positive multiple of 4.
+export A64Code? a64_code(int limit) {
+    if (limit < 4 || limit % 4 != 0) { return none; }
+    return new A64Code{bytes: new List<int>(), limit: limit, sites: new List<int>(), pending: 0};
+}
+
+export int a64_code_len(A64Code c) { return c.bytes.len(); }
+
+export int a64_code_pending(A64Code c) { return c.pending; }
+
+void a64_put_word(A64Code c, int word) {
+    for (int i = 0; i < 4; i += 1) {
+        c.bytes.push((word >> (8 * i)) & 0xFF);
+    }
+}
+
+// Append one instruction, least significant byte first. Fails, leaving the
+// buffer unchanged, rather than exceed the limit.
+export bool a64_append(A64Code c, A64Insn insn) {
+    if (c.bytes.len() > c.limit - 4) { return false; }
+    a64_put_word(c, a64_word_of(insn));
+    return true;
+}
+
+// Append a B.VS placeholder whose target is not yet known. Returns its offset,
+// which a64_patch_bvs needs, or none if the buffer is full.
+export int? a64_append_bvs_placeholder(A64Code c) {
+    if (c.bytes.len() > c.limit - 4) { return none; }
+    int at = c.bytes.len();
+    a64_put_word(c, a64_bvs_placeholder());
+    c.sites.push(at);
+    c.pending += 1;
+    return at;
+}
 
 // The 32-bit word stored little-endian at `at`, or none if `at` is not a whole
-// aligned word inside `out` or any of its four entries is not a byte.
-int? a64_read_word(List<int> out, int at) {
-    if (at < 0 || at % 4 != 0 || out.len() < 4 || at > out.len() - 4) { return none; }
+// aligned word inside the buffer.
+export int? a64_read_word(A64Code c, int at) {
+    if (at < 0 || at % 4 != 0 || at > c.bytes.len() - 4) { return none; }
     int word = 0;
     for (int i = 3; i >= 0; i -= 1) {
-        int b = out[at + i];
-        if (b < 0 || b > 255) { return none; }
-        word = (word << 8) | b;
+        word = (word << 8) | c.bytes[at + i];
     }
     return word;
 }
 
-// Append one instruction word, least significant byte first. `limit` is the
-// maximum buffer length in bytes; the append fails rather than exceed it.
-bool a64_append_word(List<int> out, int word, int limit) {
-    if (word < 0 || word > 0xFFFFFFFF || limit < 4) { return false; }
-    if (out.len() % 4 != 0 || out.len() > limit - 4) { return false; }
-    for (int i = 0; i < 4; i += 1) {
-        out.push((word >> (8 * i)) & 0xFF);
-    }
-    return true;
-}
-
-// The B.VS placeholder: B.VS with imm19 = 0. Emitted before the target is known.
-// If it were ever executed unpatched it branches to itself (a hang on overflow),
-// never falls through into code that would publish an overflowed result.
-int a64_bvs_placeholder() { return 0x54000006; }
-
-// Resolve a B.VS placeholder at `at` to branch to the instruction at `target`.
-// Single assignment: only an unpatched placeholder is accepted, so a fixup can
-// never be silently redirected, and a zero displacement (which would leave it
-// indistinguishable from a placeholder) is refused. The target must be an
-// instruction already in the buffer.
-bool a64_patch_bvs(List<int> out, int at, int target) {
-    if (target < 0 || target % 4 != 0 || out.len() < 4 || target > out.len() - 4) { return false; }
-    if (target == at) { return false; }
-    if (let current = a64_read_word(out, at)) {
-        if (current != a64_bvs_placeholder()) { return false; }
-        if (let encoded = a64_bvs(target - at)) {
-            for (int i = 0; i < 4; i += 1) {
-                out[at + i] = (encoded >> (8 * i)) & 0xFF;
+// The index in `c.sites` of an unresolved placeholder at `at`, or -1.
+int a64_pending_site(A64Code c, int at) {
+    for (int i = 0; i < c.sites.len(); i += 1) {
+        if (c.sites[i] == at) {
+            if (let current = a64_read_word(c, at)) {
+                if (current == a64_bvs_placeholder()) { return i; }
             }
-            return true;
+            return -1;
         }
     }
+    return -1;
+}
+
+// Resolve the B.VS placeholder at `at` to branch to the instruction at `target`.
+// Single assignment: only a placeholder appended by a64_append_bvs_placeholder
+// and not yet resolved is accepted, so a fixup can never be silently redirected
+// and no other word can be rewritten. The target must be an instruction already
+// in the buffer, other than the placeholder itself.
+export bool a64_patch_bvs(A64Code c, int at, int target) {
+    if (target < 0 || target % 4 != 0 || target > c.bytes.len() - 4) { return false; }
+    if (a64_pending_site(c, at) < 0) { return false; }
+    if (let insn = a64_bvs(target - at)) {
+        int encoded = a64_word_of(insn);
+        for (int i = 0; i < 4; i += 1) {
+            c.bytes[at + i] = (encoded >> (8 * i)) & 0xFF;
+        }
+        c.pending -= 1;
+        return true;
+    }
     return false;
+}
+
+// A copy of the finished code, or none while any placeholder is unresolved.
+// Changing the copy does not change the buffer.
+export List<int>? a64_bytes(A64Code c) {
+    if (c.pending != 0) { return none; }
+    List<int> out = new List<int>();
+    for (int i = 0; i < c.bytes.len(); i += 1) { out.push(c.bytes[i]); }
+    return out;
 }

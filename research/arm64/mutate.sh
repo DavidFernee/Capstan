@@ -36,29 +36,38 @@ mutant encoder.cap 'imm > 65535' 'imm > 65536' "movz imm16 bound off by one"
 mutant encoder.cap '(hw << 21)' '(hw << 22)' "movz hw field position"
 mutant encoder.cap 'shift != 48' 'shift != 64' "movz shift set"
 mutant encoder.cap '0xAB000000' '0xAB200000' "adds base (extended-register form)"
-mutant encoder.cap '(rm << 16) | (rn << 5) | rd;' '(rn << 16) | (rm << 5) | rd;' "adds operand order"
+mutant encoder.cap '(rm << 16) | (rn << 5) | rd)' '(rn << 16) | (rm << 5) | rd)' "adds operand order"
 mutant encoder.cap '0xEB000000' '0xCB000000' "subs loses flag setting"
 mutant encoder.cap 'delta > 1048572' 'delta > 1048576' "b.vs upper limit"
 mutant encoder.cap 'delta < -1048576' 'delta < -1048580' "b.vs lower limit"
-mutant encoder.cap 'if (delta % 4 != 0) { return none; }' '' "b.vs alignment"
+mutant encoder.cap 'delta % 4 != 0 || ' '' "b.vs alignment"
+mutant encoder.cap ' || delta == 0' '' "b.vs zero displacement (branch to itself) accepted"
 mutant encoder.cap '0x54000006 |' '0x54000016 |' "b.vs becomes bc.vs"
 mutant encoder.cap '0x54000006 |' '0x54000007 |' "b.vs becomes b.vc"
 mutant encoder.cap '& 0x7FFFF' '& 0x3FFFF' "b.vs imm19 mask"
 mutant encoder.cap '0xD65F0000' '0xD61F0000' "ret becomes br"
 mutant bytes.cap '(word >> (8 * i))' '(word >> (8 * (3 - i)))' "big-endian emission"
-mutant bytes.cap 'out.len() > limit - 4' 'out.len() > limit' "limit overrun"
-mutant bytes.cap 'out.len() % 4 != 0 || ' '' "append alignment check"
-mutant bytes.cap 'word > 0xFFFFFFFF' 'word > 0x1FFFFFFFF' "append word upper bound"
-mutant bytes.cap 'word < 0 || ' '' "append word lower bound"
-mutant bytes.cap 'if (current != a64_bvs_placeholder()) { return false; }' '' "patch any word"
-mutant bytes.cap 'if (target == at) { return false; }' '' "zero displacement allowed"
-mutant bytes.cap 'target > out.len() - 4' 'target > out.len()' "target past end"
-mutant bytes.cap 'if (b < 0 || b > 255) { return none; }' '' "no byte-range check"
-mutant bytes.cap 'at % 4 != 0 || ' '' "site alignment check"
-mutant bytes.cap '(word << 8) | b' '(word << 8) | (b & 0x7F)' "read_word drops bit 7"
-mutant bytes.cap '    if (let current = a64_read_word(out, at)) {' \
-    '    if (at >= 0 && at + 4 <= out.len()) { out[at] = 6; }
-    if (let current = a64_read_word(out, at)) {' "mutation before validation"
+mutant bytes.cap 'if (c.bytes.len() > c.limit - 4) { return false; }' \
+    'if (c.bytes.len() > c.limit) { return false; }' "append limit overrun"
+mutant bytes.cap 'if (c.bytes.len() > c.limit - 4) { return none; }' \
+    'if (c.bytes.len() > c.limit) { return none; }' "placeholder limit overrun"
+mutant bytes.cap 'limit < 4 || ' '' "non-positive limit accepted"
+mutant bytes.cap 'limit % 4 != 0' 'limit % 2 != 0' "limit not a whole number of words"
+mutant bytes.cap 'if (a64_pending_site(c, at) < 0) { return false; }' '' "patch any word"
+mutant bytes.cap 'if (current == a64_bvs_placeholder()) { return i; }' 'return i;' "re-patch a resolved placeholder"
+mutant bytes.cap 'target > c.bytes.len() - 4' 'target > c.bytes.len()' "target past end"
+mutant bytes.cap 'at % 4 != 0 || ' '' "read_word alignment check"
+mutant bytes.cap '(word << 8) | c.bytes[at + i]' '(word << 8) | (c.bytes[at + i] & 0x7F)' "read_word drops bit 7"
+mutant bytes.cap '    if (a64_pending_site(c, at) < 0) { return false; }' \
+    '    if (at >= 0 && at < c.bytes.len()) { c.bytes[at] = 6; }
+    if (a64_pending_site(c, at) < 0) { return false; }' "mutation before validation"
+mutant bytes.cap 'c.sites.push(at);' '' "placeholder site not recorded"
+mutant bytes.cap 'c.pending += 1;' '' "placeholder not counted as pending"
+mutant bytes.cap 'c.pending -= 1;' '' "resolution not counted"
+mutant bytes.cap 'if (c.pending != 0) { return none; }' '' "bytes published with a placeholder unresolved"
+mutant bytes.cap 'if (c.pending != 0) { return none; }' \
+    'if (c.pending != 0) { return none; }
+    if (c.limit > 0) { return c.bytes; }' "bytes returned by reference, not copied"
 # A misaligned target always gives a displacement that is not a multiple of 4,
 # which a64_bvs rejects, so removing this check alone cannot change behaviour.
 mutant bytes.cap 'target % 4 != 0 || ' '' "target alignment check" equivalent
