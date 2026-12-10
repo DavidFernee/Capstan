@@ -102,7 +102,12 @@ def bf_images_ok(s: str) -> bool:
         stem = img.split(".")[0].rstrip(" ")
         if "".join(c.upper() if "a" <= c <= "z" else c for c in stem) in DEVICES:
             return False
-        if re.fullmatch(r"[^~]{1,6}~[1-9][0-9]{0,5}(\.[^.]{0,3})?", img):
+        # 8.3 alias: the part before the last '.' (all of it if none) is one to six characters
+        # without '~', '~', a digit 1-9 and up to five more digits; what follows the last '.' is
+        # at most three characters. So "a.b～1" is not one: its last '.' leaves "a" and "b~1".
+        base, _, ext = img.rpartition(".") if "." in img else (img, "", "")
+        # Lengths count characters: a character a code page cannot convert becomes one byte.
+        if re.fullmatch(r"[^~]{1,6}~[1-9][0-9]{0,5}", base) and len(ext) <= 3:
             return False
     return True
 DEVICES = {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"} | {p + d for p in ("COM", "LPT") for d in "0123456789¹²³"}
@@ -150,7 +155,7 @@ def corpus() -> list[bytes]:
              "a/b", "a//b", "/a", "a/", "a/./b", "a/../b", "Å", "Å", "Ω", "Ω", "Ａ", "\U0001f600",
              "\U0001f468‍\U0001f469", "x" * 255, "x" * 256, "é" * 127, "é" * 128, "/".join(["a"] * 2048),
              "/".join(["ab"] * 1366), "ＮＵＬ", "ＣＯＮ.txt", "ｃｏｍ１", "‐rf", "−x", "－x", "a‐b", "PROGRA～1", "ＡＢ～1.TXT",
-             "a☺b", "a⌂b", "ab⌂", "x＂y", "x＊y", "x＜y", "x？y", "x｜y", "¿x", "NUL～", "ab~1", "AB~1.TXT"]
+             "a☺b", "a⌂b", "ab⌂", "x＂y", "x＊y", "x＜y", "x？y", "x｜y", "¿x", "NUL～", "ab~1", "AB~1.TXT", "a.b～1", "a.b.～1", "ab～1.c.txt", "ｎｕｌ.c", "ſtuff", "a.jſ"]
     out += [w.encode("utf-8") for w in words]
     SPECIAL.extend(w.encode("utf-8") for w in words)
     pool = [cp for cp in range(0x300, 0x370)] + [0x0323, 0x0345, 0x05B0, 0x0E38, 0x302A, 0x3099, 0x309A, 0x1DCE, 0x0F71, 0x0F72, 0x0F74, 0x0F80]
@@ -159,6 +164,10 @@ def corpus() -> list[bytes]:
     pool += [ord(c) for c in "aeiouAEIOUnNcCsSzZ .-_/"] + [0x09C7, 0x09BE, 0x09D7, 0x0B47, 0x0B3E, 0x0B56, 0x0B57, 0x0BC6, 0x0BBE, 0x0BD7,
             0x0D46, 0x0D3E, 0x0D57, 0x0CC6, 0x0CC2, 0x0CD5, 0x0CD6, 0x1025, 0x102E, 0x304B, 0x0344, 0x0F73, 0x1E9B, 0x200C, 0x200D,
             0x00AD, 0x2060, 0xFEFF, 0x0378, 0xE000, 0x2028, 0x00A0, 0x212B, 0x2126, 0x1D15E, 0x1D165, 0x1D16E, 0x0958, 0x0915, 0x093C]
+    # D9's position rules, compared broadly: '~' and '-' look-alikes, fullwidth letters and digits,
+    # U+017F (which folds to 's'), and the ASCII they become.
+    pool += [0xFF5E, 0xFF0D, 0x2010, 0x2011, 0x2212, 0x017F, 0xFF2E, 0xFF35, 0xFF2C, 0xFF23, 0xFF2F, 0xFF4E, 0xFF55,
+             0xFF4C, 0xFF11, 0xFF19, 0x2081, 0xB9] + [ord(c) for c in "~-.NULCOMnul19 "]
     for _ in range(60000):
         out.append("".join(chr(r.choice(pool)) for _ in range(r.randint(1, 6))).encode("utf-8"))
     for _ in range(20000):

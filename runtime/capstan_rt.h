@@ -1715,7 +1715,12 @@ static bool cap_bf_images_ok(const unsigned char *b, int64_t n) {
         for (int64_t i = 0; i < m; i++) if (img[i] == '.') dot = i;
         int64_t base = dot < 0 ? m : dot, tilde = -1;
         for (int64_t i = 0; i < base; i++) if (img[i] == '~') tilde = i;
-        if (tilde >= 1 && tilde <= 6 && base - tilde >= 2 && base - tilde <= 7 && (dot < 0 || m - dot - 1 <= 3) &&
+        /* Lengths in characters, not bytes: a character a code page cannot convert becomes one
+           byte, its default character. */
+        int64_t pre = 0, ext = 0;
+        for (int64_t i = 0; i < tilde; i++) pre += (img[i] & 0xC0) != 0x80;
+        for (int64_t i = dot + 1; dot >= 0 && i < m; i++) ext += (img[i] & 0xC0) != 0x80;
+        if (tilde >= 1 && pre <= 6 && base - tilde >= 2 && base - tilde <= 7 && (dot < 0 || ext <= 3) &&
             img[tilde + 1] >= '1' && img[tilde + 1] <= '9') {
             bool digits = true;
             for (int64_t i = tilde + 1; i < base; i++) digits = digits && img[i] >= '0' && img[i] <= '9';

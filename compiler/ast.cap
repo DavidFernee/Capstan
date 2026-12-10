@@ -734,7 +734,19 @@ bool pn_bf_images_ok(string t, int s, int n) {
                     tildes += 1;
                 }
             }
-            if (tildes == 1 && tilde >= 1 && tilde <= 6 && base - tilde >= 2 && base - tilde <= 7 && (dot < 0 || m - dot - 1 <= 3)
+            // Lengths in characters, not bytes (a character a code page cannot convert becomes one
+            // byte, its default character).
+            int pre = 0;
+            for (int j = 0; j < tilde; j += 1) {
+                if ((img.at(j) & 0xC0) != 0x80) { pre += 1; }
+            }
+            int extn = 0;
+            if (dot >= 0) {
+                for (int j = dot + 1; j < m; j += 1) {
+                    if ((img.at(j) & 0xC0) != 0x80) { extn += 1; }
+                }
+            }
+            if (tildes == 1 && tilde >= 1 && pre <= 6 && base - tilde >= 2 && base - tilde <= 7 && (dot < 0 || extn <= 3)
                 && img.at(tilde + 1) >= '1' && img.at(tilde + 1) <= '9') {
                 bool digits = true;
                 for (int j = tilde + 1; j < base; j += 1) {

@@ -1954,7 +1954,9 @@ def _bf_images_ok(b):
         dot = img.rfind(b".")
         base = img if dot < 0 else img[:dot]
         tilde = base.rfind(b"~")
-        if 1 <= tilde <= 6 and 2 <= len(base) - tilde <= 7 and (dot < 0 or len(img) - dot - 1 <= 3) and \
+        # Lengths in characters, not bytes: an unconvertible character becomes one default byte.
+        chars = lambda bs: sum((c & 0xC0) != 0x80 for c in bs)
+        if 1 <= tilde and chars(base[:tilde]) <= 6 and 2 <= len(base) - tilde <= 7 and (dot < 0 or chars(img[dot + 1:]) <= 3) and \
                 0x31 <= base[tilde + 1] <= 0x39 and base[tilde + 1:].isdigit() and b"~" not in base[:tilde]:
             return False
     return True
