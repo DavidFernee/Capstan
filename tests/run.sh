@@ -571,6 +571,11 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/gc_model.cap" 2>&1)"; th
 else
   bad "precise GC reachability and transactional sweep model" "$out"
 fi
+if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/gc_generational_model.cap" 2>&1)"; then
+  ok "generational model: invariant (I) and minor-collection safety on random mutator runs, missing barriers detected"
+else
+  bad "generational collection model" "$out"
+fi
 
 section "Capstan-native verification: GC handles and immutable object layouts"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/gc_handle_model.cap" 2>&1)"; then
