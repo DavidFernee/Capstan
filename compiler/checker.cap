@@ -29,6 +29,7 @@ export struct Checker {
     int next_binding_id;        // unique within this checked compilation
     string fn_name;             // the function being checked; "" in tests and policies
     List<Node> held;            // K1.2: paths whose lock is held (enclosing locking blocks)
+    Map<Node> fn_names;         // every function and policy as declared, generic ones included
 }
 
 export Type ty_of(Node n) {
@@ -102,6 +103,37 @@ export void declare(Checker c, Node at, string name, Type t) {
     if (c.const_types.has(name)) {
         error_at(c.ctx, at, "CAP-SHADOW", "'" + name + "' would shadow the constant of the same name");
         return;
+    }
+    // A call `name(...)` calls a variable of a function type called `name` if one is in scope,
+    // before any function or builtin: `fn(int) -> string to_text = ...;` took over the
+    // conversion of every interpolation hole below it, and any builtin, function or policy
+    // could be replaced the same way within a function, or by a parameter of the caller's
+    // choosing. So a parameter or variable of a function type cannot have such a name (a
+    // closure's copy of a captured variable is the same variable, reported where it is declared).
+    if (is_fn_enum(t.name) && at.s3 != "capture") {
+        string held = "";
+        // Only a function or policy this file can see counts: another file's private one cannot
+        // be called here by its name, so a local with that name is the only thing the name can
+        // call (decl.import: another file's private names are invisible, and locals may use them).
+        if (let pd = c.policies.get(name)) {
+            if (visible_from(c.ctx, pd, at.file)) { held = "a policy"; }
+        }
+        // c.fns holds the functions after instantiation, where a generic function is known
+        // only by its instances' names; fn_names holds every name as declared, so a variable
+        // cannot take the name of a generic function either (`esc(1)` with esc<T> declared
+        // called a parameter called esc).
+        if (let fd = c.fn_names.get(name)) {
+            if (visible_from(c.ctx, fd, at.file)) { held = "a function"; }
+        } else if (let fi = c.fns.get(name)) {
+            if (visible_from(c.ctx, fi, at.file)) { held = "a function"; }
+        }
+        List<string> bi = builtin_names();
+        for (int b = 0; b < bi.len(); b += 1) {
+            if (bi[b] == name) { held = "a builtin function"; }
+        }
+        if (held != "") {
+            error_at(c.ctx, at, "CWE-694", "'" + name + "' is " + held + "; a variable of a function type with that name would be called in its place, so choose another name");
+        }
     }
     // Assign a stable lexical identity to the declaration. Provenance analysis
     // must never key facts by source spelling: sibling blocks may reuse names.
@@ -340,6 +372,11 @@ Type check_enum_value(Checker c, Node e, int first) {
             if (v.s == e.s) {
                 List<Node> args = new List<Node>();
                 for (int j = first; j < e.kids.len(); j += 1) { args.push(e.kids[j]); }
+                if (e.k == N_METHOD && args.len() == 0 && v.kids.len() == 0) {
+                    // `E.A()` for a variant without values was accepted beside `E.A`.
+                    error_at(c.ctx, e, "", ename + "." + v.s + " holds no values: write " + ename + "." + v.s + ", without '()'");
+                    return mk_type(TY_ERR);
+                }
                 e.k = N_ENUMVAL;
                 e.s2 = ename;
                 e.n = i;
@@ -3547,7 +3584,7 @@ export Checker new_checker(Ctx ctx) {
         scopes: new List<Map<Type>>(), depth: 0, ret: mk_type(TY_VOID), loops: 0,
         in_test: false, in_policy: false, denials: new Map<int>(), asserts: 0,
         used: new List<Map<int>>(), decl_at: new List<Map<Node>>(), enums: new Map<Node>(), privileged: false, next_binding_id: 1, fn_name: "",
-        held: new List<Node>()
+        held: new List<Node>(), fn_names: new Map<Node>()
     };
 }
 
@@ -4080,7 +4117,9 @@ string leading_word(string s) {
 
 const int MAX_TYPE_KIND = 64;
 
-Map<int> builtin_type_names() {
+// The words the parser reads as a type where a type may stand: what type_str() calls each
+// builtin type kind, the host type names (is_host_type_name) and `Url`.
+Map<int> builtin_type_words() {
     Map<int> out = new Map<int>();
     for (int k = 1; k < MAX_TYPE_KIND; k += 1) {
         if (k == TY_STRUCT || k == TY_ENUM || k == TY_HOST) { continue; }   // named by the program or below
@@ -4088,10 +4127,20 @@ Map<int> builtin_type_names() {
         t.args.push(mk_named(TY_STRUCT, ""));
         string shown = leading_word(type_str(t));
         if (shown != "") { out.set(shown, 1); }
+    }
+    out.set("Url", 1);
+    return out;
+}
+
+Map<int> builtin_type_names() {
+    Map<int> out = builtin_type_words();
+    for (int k = 1; k < MAX_TYPE_KIND; k += 1) {
+        if (k == TY_STRUCT || k == TY_ENUM || k == TY_HOST) { continue; }
+        Type t = mk_named(k, "");
+        t.args.push(mk_named(TY_STRUCT, ""));
         string spelled = leading_word(mangle(t));
         if (spelled != "") { out.set(spelled, 1); }
     }
-    out.set("Url", 1);
     out.set("fn", 1);
     out.set("to", 1);
     return out;
@@ -4114,6 +4163,51 @@ void check_reserved_type_names(Ctx ctx, List<Node> decls) {
             for (int a = 0; a < d.kids.len(); a += 1) {
                 if (d.kids[a].k == N_TYPEARG) { reserve_type_name(ctx, reserved, d.kids[a], d.kids[a].s, "a type parameter"); }
             }
+        }
+    }
+}
+
+// ---- builtin type names are reserved for functions, constants, parameters and variables ----
+// `int string(int bool) { return bool + 1; }` and `int List = 5;` compiled. The parser reads
+// such a word as a type wherever a statement may begin, so the same text meant different things
+// in different places: `string(x);` could not be written as a call at the start of a
+// statement, and `List < n` was a comparison or the start of a type depending on what followed.
+// So a builtin type's name is refused for a function, a policy, a constant, a parameter and a
+// variable, as it already is for a struct, an enum, an interface and a type parameter. The
+// words are builtin_type_words(), taken from the checker's own type tables: `Opt`, `fn` and
+// `to`, which only generated type names are spelled with, stay free for these (`fn` begins a
+// function type only before `(...) ->`, and the compiler's own code has variables called fn).
+// Checked on the program as written, before instantiation: functions, policies and constants;
+// parameters of functions, methods, interface and impl methods, policies, access blocks and
+// closures; variables declared by a statement, by if (let ...) and by a match case. Fields,
+// methods and enum variants are not: they are written only after a `.`, in a case or in an
+// initialiser, where no type can stand.
+void reserve_value_name(Ctx ctx, Map<int> types, Node at, string name, string what) {
+    if (types.has(name) || is_host_type_name(name)) {
+        error_at(ctx, at, "CWE-694", "'" + name + "' is a builtin type name and cannot name " + what + "; choose another name");
+    }
+}
+
+void check_reserved_value_names(Ctx ctx, List<Node> decls) {
+    Map<int> types = builtin_type_words();
+    List<Node> pending = new List<Node>();
+    for (int i = decls.len() - 1; i >= 0; i -= 1) {
+        Node d = decls[i];
+        if (d.k == N_FN) { reserve_value_name(ctx, types, d, d.s, "a function"); }
+        if (d.k == N_POLICY) { reserve_value_name(ctx, types, d, d.s, "a policy"); }
+        if (d.k == N_CONST) { reserve_value_name(ctx, types, d, d.s, "a constant"); }
+        pending.push(d);
+    }
+    while (pending.len() > 0) {
+        Node n = pending[pending.len() - 1];
+        pending.pop();
+        if (n.k == N_DECL) { reserve_value_name(ctx, types, n, n.s, "a variable"); }
+        if (n.k == N_IF && n.n == 1) { reserve_value_name(ctx, types, n, n.s2, "a variable"); }
+        for (int k = n.kids.len() - 1; k >= 0; k -= 1) {
+            Node kid = n.kids[k];
+            if (kid.k == N_PARAM && n.k == N_CASE) { reserve_value_name(ctx, types, kid, kid.s, "a variable"); }
+            else if (kid.k == N_PARAM) { reserve_value_name(ctx, types, kid, kid.s, "a parameter"); }
+            pending.push(kid);
         }
     }
 }
@@ -5094,6 +5188,20 @@ void collect_names(Node n, Map<int> used, Map<int> declared, int depth) {
     for (int i = 0; i < n.kids.len(); i += 1) { collect_names(n.kids[i], used, declared, depth + 1); }
 }
 
+// The first node under root that declares name, as collect_names() finds declarations.
+Node? declaring_node(Node root, string name) {
+    List<Node> pending = new List<Node>();
+    pending.push(root);
+    while (pending.len() > 0) {
+        Node n = pending[pending.len() - 1];
+        pending.pop();
+        if ((n.k == N_DECL || n.k == N_PARAM) && n.s == name) { return n; }
+        if (n.k == N_IF && n.n == 1 && n.s2 == name) { return n; }
+        for (int i = n.kids.len() - 1; i >= 0; i -= 1) { pending.push(n.kids[i]); }
+    }
+    return none;
+}
+
 bool assigns_capture(Node n, Map<Type> caps, Mono m) {
     if (n.k == N_ASSIGN && n.kids.len() > 0 && n.kids[0].k == N_VAR && caps.has(n.kids[0].s)) {
         error_at(m.ctx, n.kids[0], "CAP-CLOSURE", "'" + n.kids[0].s + "' is captured by value; a closure cannot assign to it");
@@ -5148,6 +5256,18 @@ Type? mono_closure(Mono m, MonoEnv env, Node e, Type? expected) {
         declared.set(e.kids[q].s, 1);
     }
     collect_names(body, used, declared, 0);
+    // Nor may a variable declared in the closure's body, or in a closure nested in it: such a
+    // name was taken to be the closure's own, so the enclosing variable silently stopped being
+    // captured for the whole body, uses before the declaration included.
+    List<string> own = declared.keys();
+    for (int w = 0; w < own.len(); w += 1) {
+        if (let _enclosing = env_lookup(env, own[w])) {
+            Node where = e;
+            if (let dn = declaring_node(body, own[w])) { where = dn; }
+            error_at(m.ctx, where, "CAP-SHADOW", "'" + own[w] + "' is already declared in an enclosing scope; shadowing is not allowed");
+            return none;
+        }
+    }
     List<string> cap_names = new List<string>();
     List<Type> cap_types = new List<Type>();
     Map<Type> caps = new Map<Type>();
@@ -5184,6 +5304,7 @@ Type? mono_closure(Mono m, MonoEnv env, Node e, Type? expected) {
     for (int c = 0; c < cap_names.len(); c += 1) {
         Node cp = mk_node(N_PARAM, e.file, e.line);
         cp.s = cap_names[c];
+        cp.s3 = "capture";
         cp.ty = copy_type(cap_types[c]);
         fn.kids.push(cp);
     }
@@ -5597,7 +5718,8 @@ Type? mono_expr(Mono m, MonoEnv env, Node e, Type? expected, int depth) {
         return none;
     }
     if (k == N_CLOSURE) { return mono_closure(m, env, e, expected); }
-    if (k == N_CALL && !has_type_args(e)) {
+    // (Not the to_text of an interpolation hole, which is the builtin whatever is in scope.)
+    if (k == N_CALL && !has_type_args(e) && e.s3 != "hole") {
         if (let vt = env_lookup(env, e.s)) {
             Type cv = canon_type(m, vt);
             if (let fsig = m.fn_sigs.get(cv.name)) {
@@ -5760,7 +5882,12 @@ Type? mono_expr(Mono m, MonoEnv env, Node e, Type? expected, int depth) {
             if (mn == "slice") { return base; }
         }
         if (base.k == TY_LIST && base.args.len() == 1) {
-            if (mn == "pop" || mn == "remove_at") { return base.args[0]; }
+            // pop() yields T? (none for an empty list), as the checker types it; remove_at() yields T.
+            // With T for pop(), `if (let f = fs.pop())` gave f no type here, so a call f(...) of a
+            // binding of a function type was not recognised as one ("unknown function", or
+            // CAP-PRIVATE beside another file's private function of that name).
+            if (mn == "pop") { return mk_wrap(TY_OPT, base.args[0]); }
+            if (mn == "remove_at") { return base.args[0]; }
             return none;
         }
         if (base.k == TY_MAP && base.args.len() == 1) {
@@ -6044,9 +6171,226 @@ string display_names(string msg, Map<string> display) {
     return out + msg.slice(start, msg.len());
 }
 
+// ---- constants are read only once they have a value (CWE-457) ---------------------
+// Before main runs, the constants get their values one after another: Seachest's first, then
+// the program's in the order they are declared (the files in the order they are loaded). An
+// initialiser is ordinary code, so it may call functions, and a function may read any constant
+// by name: without a rule, one called from the initialiser of an earlier constant would read a
+// constant that has no value yet (0 for an int; for a struct, list or string the program ended
+// in an invalid access). So what an initialiser may reach is worked out here, and it may reach
+// only constants that already have a value:
+//   - a constant whose type is int or bool and whose initialiser is a literal has its value
+//     from the start (both backends and stage 0 build it into the program), so it may be read
+//     anywhere;
+//   - every other constant has a rank, its place in the order above, and the initialiser of a
+//     constant may read, itself or through any function it may call, only constants of a
+//     lower rank. That refuses a later constant and the constant itself, and so every cycle.
+// What a function may call is exact after instantiation: every call names its function
+// (methods, generic instances and interface methods are resolved by then), a protected
+// function also runs its policy, authorize and the test assertions run theirs, and a hash
+// builtin runs Seachest's function. A call through a function value is the one call whose
+// target is not known where it is written, so a closure is counted where it is created:
+// creating one counts as calling it. Every function value that exists while constants are
+// being initialised was created by code that an initialiser of the same or an earlier constant
+// reached, so what its body reads was checked against that constant, whose rank is no higher.
+struct ConstOrder {
+    Checker c;
+    Map<int> rank;            // a constant that is not a literal -> its place in the order
+    Map<int> late;            // function or policy -> the highest rank it may read
+    Map<string> late_const;   // ... the constant that has it
+    Map<string> late_via;     // ... and the function it is read through ("" if read by itself)
+}
+
+// A constant with its value from the start: an int or bool whose initialiser is a literal, or an
+// int whose initialiser is a negated literal that fits (`const int NONE = -1;`, which the parser
+// reads as - applied to 1). The native backend gives these their value in the image
+// (native_generate: const_ints, and the constant's data word), the C backend writes them as
+// static initialisers, and stage 0 assigns them before any other constant. -0x8000000000000000
+// does not fit: it is an ordinary initialiser that stops with CWE-190 when it is evaluated.
+export bool const_is_literal(Node d) {
+    if (d.k != N_CONST || d.kids.len() == 0) { return false; }
+    Type t = ty_of(d);
+    Node init = d.kids[0];
+    if (t.k == TY_INT && init.k == N_NEG && init.kids.len() == 1 && init.kids[0].k == N_INT) {
+        return init.kids[0].n != I64_MIN_LITERAL;
+    }
+    return (t.k == TY_INT && init.k == N_INT) || (t.k == TY_BOOL && init.k == N_BOOL);
+}
+
+const int I64_MIN_LITERAL = 0x8000000000000000;
+
+// The value of a constant for which const_is_literal() holds.
+export int const_literal_value(Node d) {
+    Node init = d.kids[0];
+    if (init.k == N_NEG) { return 0 - init.kids[0].n; }
+    return init.n;
+}
+
+// True for a constant of Seachest, which is initialised before the program's constants.
+export bool const_in_seachest(Ctx ctx, Node d) {
+    return d.file >= 0 && d.file < ctx.files.len() && path_in_seachest(ctx.files[d.file]);
+}
+
+// The function, policy or closure that evaluating n runs, or "" if n runs none of the program's.
+string co_target(ConstOrder o, Node n) {
+    if (n.k == N_CALL) {
+        // A call through a function value: its closures were counted where they were created.
+        if (n.s.len() > 6 && n.s.slice(0, 6) == "$apply") { return ""; }
+        if (o.c.fns.has(n.s)) { return n.s; }
+        string sb = seachest_builtin_fn(n.s);
+        if (sb != "" && o.c.fns.has(sb)) { return sb; }
+        return "";
+    }
+    if (n.k == N_ENUMVAL && is_fn_enum(n.s2)) {
+        if (let en = o.c.enums.get(n.s2)) {
+            if (n.n >= 0 && n.n < en.kids.len()) { return en.kids[n.n].s3; }
+        }
+        return "";
+    }
+    if ((n.k == N_AUTHORIZE || n.k == N_ASSERT_DENIED || n.k == N_ASSERT_GRANTED) && o.c.policies.has(n.s)) { return n.s; }
+    return "";
+}
+
+// The constants root reads by name and the places where it runs other code, without recursion.
+void co_scan(ConstOrder o, Node root, List<Node> reads, List<Node> calls) {
+    List<Node> pending = new List<Node>();
+    pending.push(root);
+    while (pending.len() > 0) {
+        Node n = pending[pending.len() - 1];
+        pending.pop();
+        if (n.k == N_VAR && n.n == 1 && o.rank.has(n.s)) { reads.push(n); }
+        if (co_target(o, n) != "") { calls.push(n); }
+        for (int i = n.kids.len() - 1; i >= 0; i -= 1) { pending.push(n.kids[i]); }
+    }
+}
+
+string co_show(string name) {
+    if (name.len() > 9 && name.slice(0, 9) == "$closure$") { return "a closure"; }
+    return name + "()";
+}
+
+// "f(), which calls g(), which calls h()": how the constant of late[name] is reached.
+string co_chain(ConstOrder o, string name) {
+    string out = co_show(name);
+    string at = name;
+    for (int hop = 0; hop < 6; hop += 1) {
+        string next = "";
+        if (let v = o.late_via.get(at)) { next = v; }
+        if (next == "") { return out; }
+        out = out + ", which calls " + co_show(next);
+        at = next;
+    }
+    return out + ", and so on";
+}
+
+void co_report(ConstOrder o, Node d, Node at, string name, string how) {
+    if (name == d.s) {
+        error_at(o.c.ctx, at, "CWE-457", "the initialiser of constant '" + d.s + "' may read '" + d.s + "' itself" + how + ": a constant has no value until its initialiser has finished");
+    } else {
+        error_at(o.c.ctx, at, "CWE-457", "the initialiser of constant '" + d.s + "' may read constant '" + name + "' before '" + name + "' has a value" + how + ": constants are initialised in the order they are declared, so declare '" + name + "' before '" + d.s + "'");
+    }
+}
+
+void check_const_order(Checker c, List<Node> decls) {
+    ConstOrder o = new ConstOrder{c: c, rank: new Map<int>(), late: new Map<int>(), late_const: new Map<string>(), late_via: new Map<string>()};
+    int ranked = 0;
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        if (d.k == N_CONST && !const_is_literal(d)) {
+            int r = i;
+            if (!const_in_seachest(c.ctx, d)) { r = i + decls.len(); }
+            o.rank.set(d.s, r);
+            ranked += 1;
+        }
+    }
+    if (ranked == 0) { return; }
+    // What each function reads by itself, and what it may call.
+    List<string> names = new List<string>();
+    List<List<string>> callees = new List<List<string>>();
+    for (int f = 0; f < decls.len(); f += 1) {
+        Node fd = decls[f];
+        if ((fd.k != N_FN && fd.k != N_POLICY) || fd.n >= fd.kids.len()) { continue; }
+        List<Node> reads = new List<Node>();
+        List<Node> calls = new List<Node>();
+        co_scan(o, fd.kids[fd.n], reads, calls);
+        for (int q = 0; q < reads.len(); q += 1) {
+            int rr = -1;
+            if (let r0 = o.rank.get(reads[q].s)) { rr = r0; }
+            int have = -1;
+            if (let h0 = o.late.get(fd.s)) { have = h0; }
+            if (rr > have) {
+                o.late.set(fd.s, rr);
+                o.late_const.set(fd.s, reads[q].s);
+                o.late_via.set(fd.s, "");
+            }
+        }
+        List<string> cs = new List<string>();
+        for (int k = 0; k < calls.len(); k += 1) { cs.push(co_target(o, calls[k])); }
+        // A protected function evaluates its policy again on entry.
+        if (fd.k == N_FN && fd.s2 != "" && c.policies.has(fd.s2)) { cs.push(fd.s2); }
+        names.push(fd.s);
+        callees.push(cs);
+    }
+    // A function may read what the functions it may call may read: to a fixed point.
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        for (int n = 0; n < names.len(); n += 1) {
+            int mine = -1;
+            if (let m0 = o.late.get(names[n])) { mine = m0; }
+            List<string> cl = callees[n];
+            for (int e = 0; e < cl.len(); e += 1) {
+                if (let theirs = o.late.get(cl[e])) {
+                    if (theirs > mine) {
+                        mine = theirs;
+                        o.late.set(names[n], theirs);
+                        if (let tc = o.late_const.get(cl[e])) { o.late_const.set(names[n], tc); }
+                        o.late_via.set(names[n], cl[e]);
+                        changed = true;
+                    }
+                }
+            }
+        }
+    }
+    for (int j = 0; j < decls.len(); j += 1) {
+        Node cd = decls[j];
+        if (cd.k != N_CONST || cd.kids.len() == 0) { continue; }
+        int own = -1;
+        if (let own0 = o.rank.get(cd.s)) { own = own0; }
+        if (own < 0) { continue; }
+        List<Node> creads = new List<Node>();
+        List<Node> ccalls = new List<Node>();
+        co_scan(o, cd.kids[0], creads, ccalls);
+        bool reported = false;
+        for (int a = 0; a < creads.len() && !reported; a += 1) {
+            if (let ar = o.rank.get(creads[a].s)) {
+                if (ar >= own) {
+                    co_report(o, cd, creads[a], creads[a].s, "");
+                    reported = true;
+                }
+            }
+        }
+        for (int b = 0; b < ccalls.len() && !reported; b += 1) {
+            string target = co_target(o, ccalls[b]);
+            if (let br = o.late.get(target)) {
+                if (br >= own) {
+                    string which = "";
+                    if (let bc = o.late_const.get(target)) { which = bc; }
+                    co_report(o, cd, ccalls[b], which, " (through " + co_chain(o, target) + ")");
+                    reported = true;
+                }
+            }
+        }
+    }
+}
+
 export void check_program(Checker c, List<Node> decls, bool need_main) {
     int first = c.ctx.diags.len();
+    for (int fi = 0; fi < decls.len(); fi += 1) {
+        if ((decls[fi].k == N_FN || decls[fi].k == N_POLICY) && decls[fi].s != "") { c.fn_names.set(decls[fi].s, decls[fi]); }
+    }
     check_reserved_type_names(c.ctx, decls);
+    check_reserved_value_names(c.ctx, decls);
     check_unique_names(c.ctx, decls);
     // An exposure error (an exported declaration names a private type) leaves a program the
     // later passes can read, so they run and report every use of the exposed type from another
@@ -6056,6 +6400,7 @@ export void check_program(Checker c, List<Node> decls, bool need_main) {
     if (error_count(c.ctx) > exposures) { return; }
     MonoResult mr = monomorphise(c.ctx, decls);
     if (error_count(c.ctx) == exposures) { check_concrete(c, decls, need_main); }
+    if (error_count(c.ctx) == exposures) { check_const_order(c, decls); }
     List<string> given = renamed.keys();
     for (int g = 0; g < given.len(); g += 1) {
         if (let written = renamed.get(given[g])) { mr.display.set(given[g], written); }

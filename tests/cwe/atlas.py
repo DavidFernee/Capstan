@@ -121,6 +121,7 @@ SIZEOF = "int main() { string s = \"abc\"; int n = sizeof(s); return n; }"
 NULLLIT = "int main() { string s = null; return 0; }"
 ASSIGN_IN_COND = "int main() { int x = 0; if (x = 1) { return 1; } return 0; }"
 UNINIT = "int main() { int total; return total; }"
+CONST_EARLY = "struct S { int v; }\nint f() { return G.v; }\nconst int A = f();\nconst S G = new S{v: 5};\nint main() { return A; }"
 GLOBAL_MUT = "int hits = 0;\nint main() { hits = hits + 1; return hits; }"
 INCLUDE = "#include \"untrusted.h\"\nint main() { return 0; }"
 LAUNDER = '''string launder(Tainted t) {
@@ -175,6 +176,8 @@ add(401, "Missing release of memory after effective lifetime (leak)", "neutral",
 add(415, "Double free", "reject", FREE, "CWE-415")
 add(416, "Use after free", "reject", FREE, "CWE-415", "There is no free(); memory is reclaimed only when unreachable.")
 add(457, "Use of uninitialized variable", "reject", UNINIT, "CWE-457")
+add(457, "Use of uninitialized variable", "reject", CONST_EARLY, "CWE-457",
+    "A constant read before it has a value, through a function called from an earlier constant's initialiser: every initialiser may reach only constants that already have one.")
 add(466, "Return of pointer value outside of expected range", "absent", PTR)
 add(467, "Use of sizeof() on a pointer type", "absent", SIZEOF)
 add(468, "Incorrect pointer scaling", "absent", PTR_ARITH)

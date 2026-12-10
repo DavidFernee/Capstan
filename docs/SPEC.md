@@ -6,15 +6,25 @@ The stable core of the language (the part that will not change before 1.0) is sp
 
 - Comments: `// line` and `/* block */`.
 - Bidirectional text controls (U+202A–U+202E, U+2066–U+2069, U+200E, U+200F, U+061C), zero-width
-  characters (U+200B–U+200D, U+2060) and a byte-order mark after the first character are errors
-  anywhere in a source file, comments and strings included (CWE-1007, Trojan Source).
+  characters (U+200B–U+200D, U+2060) and a byte-order mark (U+FEFF) are errors anywhere in a
+  source file, comments and strings included (CWE-1007, Trojan Source). That includes a
+  byte-order mark at the very start of a file: Capstan source is UTF-8 without one.
 - Identifiers: `[A-Za-z_][A-Za-z0-9_]*`.
 - Integer literals: decimal, must fit in a signed 64-bit integer (otherwise a compile error);
   or hexadecimal, `0x` followed by up to 16 significant hex digits, which use all 64 bits as in
   Java (`0xFFFFFFFFFFFFFFFF` is `-1`, `0x8000000000000000` is the smallest int).
-- Character literals: `'a'`, `'\n'`, `'\''`; they are `int` values 0–255.
+- Character literals: `'a'`, `'\n'`, `'\''`; they are `int` values 0–255. One holds exactly one
+  byte or one escape; a quote and a line feed must be written as escapes (`'''` and a literal
+  broken across two lines are errors).
 - String literals: `"..."` with escapes `\n \t \r \0 \\ \" \'`. Strings are byte sequences.
 - Keywords: `struct const if else while for return break continue true false none new let protected policy public private opaque linear lockable locking lock_order route test authorize assert_denied assert_granted`.
+- Lists in the syntax have no trailing comma and are not empty where they stand for "one or
+  more": `f(1, 2,)`, `new P{x: 1,}`, `enum E { A, B, }`, `Pair<int, int,>` and `|int a,| a` are
+  syntax errors, and so are empty type arguments (`P<>`, `g<>(x)`), an empty payload
+  (`enum E { A() }`), empty bindings (`case A()`) and an enum with no variants (`enum E { }`).
+  A variant without values is written `E.A`, not `E.A()`. The arrow of a function type and of
+  a closure's result is the single symbol `->`, with no space in it. `new List<T>()` and
+  `new Map<T>()` take no `?`.
 
 ## Types
 
@@ -57,16 +67,56 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   so a dependency could swap a check for its own (CWE-694). `run` is the one exception for now,
   because the native test harness and a few examples and tests use it as a function name; a
   replaced `run` can start nothing, but its launcher checks no longer apply.
+- No parameter or variable of a function type may take the name of a builtin function (`run`
+  included), of a function (a generic one included) or of a policy (`error[CWE-694]`): a call
+  `name(...)` calls such a variable when one is in scope, so it would be called in their place.
+  This covers the parameters of functions and closures, declared variables, and the bindings of
+  `if (let ...)` and of a `match` case whose type is a function type. Only names the file can
+  see count: another file's private function cannot be called here by its name, so a local of
+  a function type may have it (and a call of the name is the local's). Stage 0, which has no
+  types, refuses a parameter or variable whose written type is a function type and stops
+  (CWE-694, status 101) where such a binding receives a function value. A variable of any other
+  type may share such a name (`List<string> args`, `string url`, `int hash`): it cannot be
+  called, so a call of the name is still the builtin or the function and the name alone is the
+  variable, and nothing is read two ways. Such names are deliberately not reserved: reserving
+  them would add no protection, and every builtin added later would break the programs that
+  already use its name for a variable.
 - No struct, enum, interface or type parameter may take a builtin type's name (`string`, `int`,
   `List`, `Map`, `Grant`, `Tainted`, `Secret`, `Html`, `Url`, `LogText`, `CsvText`, the host
   handle types, and `Opt`, `fn` and `to`, which generated names are spelled with):
   `error[CWE-694]`. The compiler takes the list from its own type tables, so a builtin type added
   later is reserved with it.
+- No function, policy, constant, parameter or variable may take a builtin type's name either
+  (`string`, `int`, `bool`, `void`, `List`, `Map`, `Grant`, `Tainted`, `Secret`, `Html`, `Url`,
+  `LogText`, `CsvText` and the host handle types; from the same tables): `error[CWE-694]`. The
+  parser reads such a word as a type wherever a statement may begin, so a function or variable
+  with one would mean different things in different places. This covers the parameters of
+  functions, methods, interface and impl methods, policies and closures, and the variables of a
+  declaration, `if (let ...)`, a `for` loop and a `match` case. `Opt`, `fn` and `to` stay
+  available for these, and fields, methods and enum variants may be spelled like a builtin type
+  or function: they are written only after a `.`, in a `case` or in an initialiser.
 - Top-level names are unique across the whole program: a struct, enum, interface, function,
   constant or policy name may be declared once, generic or not, exported or private, in whichever
   file. `private` limits who may refer to a name; it does not let another file declare the name
   again. A second declaration is an error ("declared more than once"), so a name always means one
   declaration, and a call can never be checked against one declaration and run another.
+- **Constants have a value before they are read.** Before `main` runs, the constants get their
+  values one after another: Seachest's own first, then the program's in the order they are
+  declared (the files in the order they are loaded: those named on the command line, then each
+  imported file where an import first names it). An `int` or `bool` constant whose initialiser
+  is a literal (`const int LIMIT = 100;`, `const int SEP = ',';`, `const bool DEBUG = false;`),
+  or an `int` constant whose initialiser is `-` applied to an integer literal
+  (`const int NONE = -1;`, but not `-0x8000000000000000`, whose negation overflows), has its
+  value from the start. The initialiser of any other constant is ordinary code and may
+  call functions, and it may read only constants that already have a value, whether it names
+  them or reaches them through anything it may call: functions, methods, instances of generics,
+  interface methods, policies (`authorize`, a protected function), the hash builtins, and
+  closures, which are counted where they are created (creating a closure counts as calling it,
+  so a call through a function value needs no rule of its own). Reaching a constant declared
+  later, or the constant being initialised, is `error[CWE-457]`, so no cycle among constants
+  compiles; an initialiser cannot name a later constant at all ("unknown variable"). No order
+  is decided at run time. The check is made on the whole program after instantiation, so the
+  functions an initialiser may reach are exactly the ones the compiled program can call.
 - `sensitive struct Record { ... }`: fields of a sensitive struct can only be read or changed
   in protected functions, policies and tests, so every path to the data needs a grant (CWE-862).
   Values can be created and passed around anywhere.
@@ -358,6 +408,10 @@ As in V0.5-DESIGN.md section 7:
   the reference for structs and collections (the object stays shared). Assigning to a captured
   variable inside the closure is an error. A closure cannot capture a `Grant` (CWE-613) or a
   linear value (CWE-772); captured `Tainted` and `Secret` values keep their types.
+- Names in a closure follow the rule of every other scope: neither a closure's parameter nor a
+  variable declared in its body (by a statement, `if (let ...)`, a `for` loop or a `match`
+  case, in the closure or in a closure nested in it) may reuse the name of a variable that is
+  in scope where the closure is written (`error[CAP-SHADOW]`).
 - A function value is called through a local variable or parameter, `f(x)`; there is no
   conversion from named functions or anything else, and function values cannot be compared
   (`==` and `!=` are `error[CAP-CLOSURE]`). **A function value can only be called.** A closure
@@ -403,7 +457,10 @@ then postfix `.field`, `.method(args)`, `[index]`.
 
 Integer arithmetic uses signed 64-bit two's-complement values. Addition,
 subtraction, multiplication and unary negation are checked; an unrepresentable
-result stops the program with CWE-190. Division truncates toward zero.
+result stops the program. The identifier reported follows the operator, the same
+in the C backend, the native backend and stage 0: CWE-191 for binary `-` (and
+`-=`, `--`), whichever way the result is out of range, and CWE-190 for `+`, `*`,
+unary `-`, `/` and `<<`. Division truncates toward zero.
 Remainder is defined by `a = q*b + r`, where `q` is that truncating quotient;
 a nonzero remainder has the sign of the dividend and `|r| < |b|`.
 Division or remainder by zero stops the program with CWE-369.
@@ -437,10 +494,18 @@ explicitly. Their meaning therefore never depends on precedence.
 - `$"Hello {name}, {count} new"` is an interpolated string: it means `"Hello " + to_text(name) + ", " + to_text(count) + " new"`,
   so every rule for `+` applies (interpolating `Tainted` yields `Tainted`, interpolating into `Html` stays `Html`, a `Secret`
   cannot be interpolated). `int` and `bool` are converted to text; `{{` and `}}` are literal braces.
+  Each hole holds exactly one expression, parsed on its own: what is written in a hole cannot
+  close, continue or add to the expression around it (`$"{1) + to_text(2}"` and `$"{a, b}"` are
+  syntax errors), and an empty hole is an error. The same holds for the holes of an `html"..."`
+  literal. The conversion of a hole is the builtin `to_text` itself: nothing a program declares
+  can stand in for it.
 - `+` adds `int`s or concatenates strings. If either string operand is `Tainted`, the result is `Tainted`. A contextual value (`Html`, `LogText`, `CsvText`) joined with trusted `string` or the same context preserves its context; mixed contexts and unescaped `Tainted` concatenation are rejected (CWE-116).
 - `==` and `!=` compare `int`, `bool` and strings. Structs and optionals cannot be compared.
 - `/` truncates toward zero. Division by zero stops the program (CWE-369).
 - **Evaluation is strictly left to right**, including function arguments.
+  An assignment evaluates its target's receiver (`a` in `a.f = e`), or its list and then its
+  index (`a[i] = e`), then the value, and then stores; an index out of range stops the program
+  after the value has been evaluated.
 
 ### Methods
 
@@ -694,6 +759,8 @@ claimed to provide that property.
   reports every independent syntax error; it stops after 50 (CWE-400). Nesting that is too deep
   ends parsing at once.
 - A program stopped by a runtime check exits with code 101.
+  A failed `assert()` (and a failed `assert_denied` or `assert_granted`) is such a stop and
+  reports CWE-617, in the C backend, the native backend and stage 0.
 - The compiler may leave out a check that it proves can never fail (range analysis); this
   never changes what a program does. `--keep-checks` keeps every check.
 

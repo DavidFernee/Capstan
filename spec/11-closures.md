@@ -55,12 +55,21 @@ In a call `f(args)` (§13.4) where `f` is a variable or parameter of a function 
 arguments shall be as many as the type has parameters and assignable to them. The type of the
 call is the result type.
 
+A parameter of a function or of a closure, a variable, or a binding of `if (let ...)` or of
+`match`, whose type is a function type, shall not have the name of a function (§7.2), generic
+or not, or of a built-in function (§C.4). The reference implementation reports the violation as
+`CWE-694`.
+
 A function value shall not be an operand of `==` or `!=` or the subject of `match`. The name
 of a declared function is not an expression: there is no conversion from a function (§7.2) to
 a function value.
 
-NOTE The reference implementation reports violations of the constraints of this clause as
-`CAP-CLOSURE`.
+NOTE 1 The reference implementation reports violations of the other constraints of this clause
+as `CAP-CLOSURE`.
+
+NOTE 2 A call `name(args)` calls a variable of that name if one is in scope (§13.4). Without the
+rule on names, a variable could take the place of a function or a built-in function, for the
+rest of a block or, as a parameter, at the caller's choice.
 
 ### Semantics
 
@@ -76,3 +85,9 @@ is called by first storing it in a variable.
 {{example: closures.cap}}
 
 {{example: reject/closures_assign_capture.cap}}
+
+{{example: reject/closures_shadow.cap}}
+
+{{example: reject/closures_builtin_name.cap}}
+
+{{example: reject/closures_function_name.cap}}

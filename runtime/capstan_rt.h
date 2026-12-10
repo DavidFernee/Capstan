@@ -86,8 +86,10 @@ static void *cap_alloc_atomic(size_t n) { return cap_gc_alloc(n, 1); }
 /* Memory for secrets: pointer-free, and zeroed when collected. */
 static void *cap_alloc_secret(size_t n) { return cap_gc_alloc(n, 2); }
 
+/* assert(), assert_denied and assert_granted: a reachable assertion that fails (CWE-617, the
+   identifier the compiler's warning for assert() outside a test cites). */
 static void cap_assert(bool ok, int64_t loc) {
-    if (!ok) cap_panic("assertion failed", "test", loc);
+    if (!ok) cap_panic("assertion failed", "CWE-617", loc);
 }
 
 /* ------------------------------------------------------------------ */

@@ -990,7 +990,12 @@ List<string> generate_pass(Checker c, List<Node> decls, bool test_mode, Rg r) {
     emit(g, "");
     for (int i4 = 0; i4 < decls.len(); i4 += 1) {
         Node d4 = decls[i4];
-        if (d4.k == N_CONST) { emit(g, "static " + ctype(ty_of(d4)) + " g_" + d4.s + ";"); }
+        // An int or bool constant with a literal value has it from the start, as in the native
+        // backend: code that runs while the other constants are initialised may read it.
+        if (d4.k == N_CONST && const_is_literal(d4) && d4.kids[0].k == N_NEG) {
+            emit(g, "static " + ctype(ty_of(d4)) + " g_" + d4.s + " = INT64_C(" + int_to_str(const_literal_value(d4)) + ");");
+        } else if (d4.k == N_CONST && const_is_literal(d4)) { emit(g, "static " + ctype(ty_of(d4)) + " g_" + d4.s + " = " + gen_expr(g, d4.kids[0]) + ";"); }
+        else if (d4.k == N_CONST) { emit(g, "static " + ctype(ty_of(d4)) + " g_" + d4.s + ";"); }
         if (d4.k == N_FN) { emit(g, fn_sig(d4) + ";"); }
         if (d4.k == N_POLICY) { emit(g, pol_sig(d4) + ";"); }
     }
@@ -1012,11 +1017,15 @@ List<string> generate_pass(Checker c, List<Node> decls, bool test_mode, Rg r) {
     emit(g, "");
     emit(g, "static void cap_init_globals(void) {");
     g.ind += 1;
-    for (int i5 = 0; i5 < decls.len(); i5 += 1) {
-        Node d5 = decls[i5];
-        if (d5.k == N_CONST) {
-            if (!is_scalar(ty_of(d5))) { emit(g, "cap_gc_root((void **)&g_" + d5.s + ");"); }
-            emit(g, "g_" + d5.s + " = " + coerce(gen_expr(g, d5.kids[0]), ty_of(d5.kids[0]), ty_of(d5)) + ";");
+    // The order the checker's rule is stated in (check_const_order) and the native backend
+    // uses: Seachest's constants, which the hash builtins read, then the program's as declared.
+    for (int pass5 = 0; pass5 < 2; pass5 += 1) {
+        for (int i5 = 0; i5 < decls.len(); i5 += 1) {
+            Node d5 = decls[i5];
+            if (d5.k == N_CONST && !const_is_literal(d5) && const_in_seachest(g.c.ctx, d5) == (pass5 == 0)) {
+                if (!is_scalar(ty_of(d5))) { emit(g, "cap_gc_root((void **)&g_" + d5.s + ");"); }
+                emit(g, "g_" + d5.s + " = " + coerce(gen_expr(g, d5.kids[0]), ty_of(d5.kids[0]), ty_of(d5)) + ";");
+            }
         }
     }
     g.ind -= 1;

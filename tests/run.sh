@@ -1242,6 +1242,30 @@ expect_reject() {   # dir label
 section "reject: vulnerabilities rejected at compile time"; expect_reject reject
 section "diagnostics: ordinary errors"; expect_reject diagnostics
 
+# A diagnostics or reject test that says `// stage0: refuses` is refused by stage 0 too, with a
+# message of its own and not a Python traceback: what the lexer and the parser refuse, stage 0
+# refuses, and so does what it can see without types (a variable with a written function type
+# named like a function or builtin, CWE-694). Its message must contain the test's expected
+# message, without the position, `error:`/`error[ID]:` and `, found '...'` the compiler adds; where
+# stage 0 words it differently, `// stage0: refuses: <text>` gives the text to look for instead.
+s0n=0; s0bad=0
+for f in $(grep -l '^// stage0: refuses' "$ROOT"/tests/diagnostics/*.cap "$ROOT"/tests/reject/*.cap); do
+  s0msg="$(sed -n 's|^// stage0: refuses: ||p' "$f" | head -1)"
+  [[ -n "$s0msg" ]] || s0msg="$(sed -n 's|^// expect: ||p' "$f" | head -1 | sed -E "s/^([0-9]+:[0-9]+: )?error(\[[A-Z]+-[0-9A-Z]+\])?: //; s/, found '[^']*'\$//")"
+  out="$($PY "$ROOT/bootstrap/capstan0.py" "$tmp/d0.py" "$f" 2>&1)"; code=$?
+  if [[ $code -eq 1 ]] && ! grep -q 'Traceback' <<<"$out" && [[ -n "$s0msg" ]] && grep -qF -- "$s0msg" <<<"$out"; then s0n=$((s0n+1))
+  else s0bad=1; bad "${f#$ROOT/tests/}" "stage 0: exit $code, expected '$s0msg': $(tail -1 <<<"$out")"; fi
+done
+(( s0bad )) || ok "stage 0 refuses the $s0n programs marked for it"
+# A reject test that says `// expect-stage0: <text>` is one stage 0 cannot refuse, having no types
+# (a binding of if (let ...) or of a case that holds a function): the program it translates must
+# stop with exit code 101 and that text before it can do what the compiler refused.
+for f in $(grep -l '^// expect-stage0: ' "$ROOT"/tests/reject/*.cap); do
+  s0want="$(sed -n 's|^// expect-stage0: ||p' "$f" | head -1)"
+  err="$($PY "$ROOT/bootstrap/capstan0.py" "$tmp/rj0.py" "$f" 2>&1 && $PY "$tmp/rj0.py" 2>&1 >/dev/null)"; code=$?
+  if [[ $code -eq 101 ]] && grep -qF -- "$s0want" <<<"$err"; then ok "${f#$ROOT/tests/}  (stage 0 stops: $s0want)"; else bad "${f#$ROOT/tests/}" "stage 0: exit $code: $err"; fi
+done
+
 section "recovery: every independent syntax error reported in one run"
 for f in "$ROOT"/tests/recovery/*.cap; do
   n="recovery/$(basename "$f")"
@@ -1272,6 +1296,13 @@ for f in "$ROOT"/tests/runtime/*.cap; do
   "$CC" $WFLAGS -Wno-infinite-recursion -Wno-for-loop-analysis "$tmp/r.c" -o "$tmp/r" 2>"$tmp/cc" || { bad "$n" "generated C has warnings or does not compile: $(head -2 "$tmp/cc")"; continue; }
   err="$(env $envs "$tmp/r" 2>&1 >/dev/null)"; code=$?
   if [[ $code -eq 101 ]] && grep -qF -- "$want" <<<"$err"; then ok "$n  ($want)"; else bad "$n" "exit $code: $err"; fi
+  # A test that also says `// expect-stage0: <text>` must stop the same way under stage 0:
+  # exit code 101 and that text (the CWE identifier) in the message.
+  s0want="$(sed -n 's|^// expect-stage0: ||p' "$f" | head -1)"
+  if [[ -n "$s0want" ]]; then
+    err="$($PY "$ROOT/bootstrap/capstan0.py" "$tmp/rs0.py" "$f" 2>&1 && $PY "$tmp/rs0.py" 2>&1 >/dev/null)"; code=$?
+    if [[ $code -eq 101 ]] && grep -qF -- "$s0want" <<<"$err"; then ok "$n  (stage 0: $s0want)"; else bad "$n" "stage 0: exit $code: $err"; fi
+  fi
 done
 # What the program printed before a stop reaches a pipe (fully buffered output), however it
 # stops: the stack guard's signal handler writes it out too, with write(2) alone.
@@ -1980,10 +2011,18 @@ section "limits"
 $PY -c "n=100000; open('$tmp/deep.cap','w').write('int main() { return ' + '('*n + '1' + ')'*n + '; }\n')"
 $PY -c "n=1000; open('$tmp/blocks.cap','w').write('int main() { ' + 'if (true) { '*n + '}'*n + ' return 0; }\n')"
 $PY -c "open('$tmp/long.cap','w').write('int main() { return ' + ' + '.join(['1']*50000) + '; }\n')"
-for t in deep blocks long; do
+$PY -c "n=100000; open('$tmp/types.cap','w').write('List<'*n + 'int' + '>'*n + ' f() { return f(); }\nint main() { return 0; }\n')"
+for t in deep blocks long types; do
   out="$("$C" check "$tmp/$t.cap" 2>&1)"; code=$?
   if [[ $code -eq 1 ]] && grep -q "CWE-674" <<<"$out"; then ok "$t nesting gives a diagnostic"; else bad "$t nesting" "exit $code"; fi
 done
+# Interpolated strings nested in each other's holes: a diagnostic from the compiler and from
+# stage 0 (which used to die with a RecursionError).
+$PY -c "n=3000; open('$tmp/interp.cap','w').write('int main() { println(' + '\$\"{'*n + '1' + '}\"'*n + '); return 0; }\n')"
+out="$("$C" check "$tmp/interp.cap" 2>&1)"; code=$?
+if [[ $code -eq 1 ]] && grep -q "CWE-674" <<<"$out"; then ok "interpolation nesting gives a diagnostic"; else bad "interpolation nesting" "exit $code"; fi
+out="$($PY "$ROOT/bootstrap/capstan0.py" "$tmp/interp0.py" "$tmp/interp.cap" 2>&1)"; code=$?
+if [[ $code -eq 1 ]] && grep -q "CWE-674" <<<"$out" && ! grep -q Traceback <<<"$out"; then ok "interpolation nesting gives a diagnostic in stage 0"; else bad "interpolation nesting (stage 0)" "exit $code: $(tail -1 <<<"$out")"; fi
 $PY -c "open('$tmp/wide.cap','w').write('int main() {\n' + ''.join('    int _v%d = %d;\n' % (i, i) for i in range(20000)) + '    return _v19999 - 19999;\n}\n')"
 if "$C" build -o "$tmp/wide.c" "$tmp/wide.cap" && "$CC" -O0 -std=gnu11 -w -I"$ROOT/runtime" "$tmp/wide.c" -o "$tmp/wide" && "$tmp/wide"; then ok "20,000-statement function"; else bad "wide" "failed"; fi
 

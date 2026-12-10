@@ -30,7 +30,10 @@ PUNCT = ["&&", "||", "==", "!=", "<=", ">=", "+=", "-=", "++", "--", "<<",
          "+", "-", "*", "/", "%", "!", "&", "|", "^", "~"]
 TYPE_WORDS = {"int", "bool", "string", "void", "Tainted", "Secret", "Url"}
 GENERIC_WORDS = {"List", "Map", "Grant", "Html"}
+I64MIN_T = -(1 << 63)   # the value stage 0's lexer gives 0x8000000000000000
 LOG_FNS = set()        # functions declared to return LogText (see Parser.log_vars)
+FN_VARS = []           # (name, file, line) of each parameter or variable with a written function type
+FN_FILES = {}          # function or policy name -> (its file, whether it is exported)
 
 
 class Tok:
@@ -82,6 +85,38 @@ class _BudgetedTokens(list):
         return self
 
 
+# Letters and digits are the ASCII ones, as in compiler/lexer.cap (is_alpha, is_digit). Python's
+# str.isalpha() and str.isdigit() also accept the Latin-1 letters and digits a source file decoded
+# as Latin-1 may hold, so stage 0 read `caf\xe9` as an identifier, which the compiler refuses.
+def _alpha(c): return ("a" <= c <= "z") or ("A" <= c <= "Z") or c == "_"
+def _digit(c): return "0" <= c <= "9"
+
+
+def _hole_end(src, j, where, what):
+    """The index of the '}' closing the hole whose '{' is at j, as compiler/lexer.cap finds it:
+    braces nest, a string literal inside the hole is skipped, and the hole ends on its line."""
+    depth, e, n = 1, j + 1, len(src)
+    while e < n and depth > 0:
+        d = src[e]
+        if d == "\n":
+            break
+        if d == '"':
+            e += 1
+            while e < n and src[e] != '"' and src[e] != "\n":
+                e += 2 if src[e] == "\\" else 1
+            if e >= n or src[e] == "\n":
+                break
+        elif d == "{":
+            depth += 1
+        elif d == "}":
+            depth -= 1
+        if depth > 0:
+            e += 1
+    if depth != 0:
+        raise SystemExit(f"{where}: unclosed {{ in {what}")
+    return e
+
+
 def lex(src, file, budget=None, account=True):
     if budget is None:
         budget = {"tokens": 0}
@@ -108,36 +143,38 @@ def lex(src, file, budget=None, account=True):
             # hole inside a tag (an attribute value), 1 for a child; only \" and \\ are escapes
             j, piece, in_tag, in_val = i + 5, [], False, False
             toks.append(Tok("id", "html_lit", line, file)); toks.append(Tok("op", "(", line, file))
-            while src[j] != '"':
+            while True:
+                if j >= n or src[j] == "\n":
+                    raise SystemExit(f"{file}:{line}: unterminated HTML literal (it must end on the line it starts)")
                 ch = src[j]
-                if ch == "\\" and src[j + 1] in '"\\':
+                if ch == '"':
+                    break
+                if ch == "\x01":
+                    raise SystemExit(f"{file}:{line}: control character in HTML literal")
+                if ch == "\\" and src[j + 1:j + 2] in ('"', "\\"):
                     piece.append(src[j + 1]); j += 2; continue
                 if ch in "{}" and src[j + 1:j + 2] == ch:
                     piece.append(ch); j += 2; continue
                 if ch == "{":
                     toks.append(Tok("str", "".join(piece), line, file)); piece = []
-                    depth, e = 1, j + 1
-                    while depth:
-                        if src[e] == '"':
-                            e += 1
-                            while src[e] != '"':
-                                e += 2 if src[e] == "\\" else 1
-                        elif src[e] == "{": depth += 1
-                        elif src[e] == "}": depth -= 1
-                        e += 1 if depth else 0
+                    e = _hole_end(src, j, f"{file}:{line}", "HTML literal")
                     toks += [Tok("op", ",", line, file), Tok("int", "0" if in_tag else "1", line, file), Tok("op", ",", line, file)]
+                    toks.append(Tok("op", "html{", line, file))     # a hole is one expression: see primary()
                     toks += lex(src[j + 1:e], file, budget, False)[:-1]
+                    toks.append(Tok("op", "$}", line, file))
                     toks.append(Tok("op", ",", line, file))
                     j = e + 1; continue
+                if ch == "}":
+                    raise SystemExit(f"{file}:{line}: unmatched }} in HTML literal; write }}}} for a literal brace")
                 if in_tag and ch == '"': in_val = not in_val
-                elif ch == "<" and not in_tag and src[j + 1:j + 2].isalpha(): in_tag = True
+                elif ch == "<" and not in_tag and _alpha(src[j + 1:j + 2] or " ") and src[j + 1] != "_": in_tag = True
                 elif ch == ">" and in_tag and not in_val: in_tag = False
                 piece.append(ch); j += 1
             toks.append(Tok("str", "".join(piece), line, file)); toks.append(Tok("op", ")", line, file))
             i = j + 1; continue
-        if c.isalpha() or c == "_":
+        if _alpha(c):
             j = i
-            while j < n and (src[j].isalnum() or src[j] == "_"):
+            while j < n and (_alpha(src[j]) or _digit(src[j])):
                 j += 1
             w = src[i:j]
             toks.append(Tok("kw" if w in KEYWORDS else "id", w, line, file))
@@ -146,15 +183,17 @@ def lex(src, file, budget=None, account=True):
             j = i + 2
             while j < n and src[j] in "0123456789abcdefABCDEF":
                 j += 1
-            if j == i + 2 or (j < n and (src[j].isalnum() or src[j] == "_")) or int(src[i + 2:j], 16) >= 1 << 64:
+            if j == i + 2 or (j < n and (_alpha(src[j]) or _digit(src[j]))) or int(src[i + 2:j], 16) >= 1 << 64:
                 raise SystemExit(f"{file}:{line}: malformed hexadecimal literal")
             v = int(src[i + 2:j], 16)
             toks.append(Tok("int", str(v - (1 << 64) if v >= 1 << 63 else v), line, file))
             i = j; continue
-        if c.isdigit():
+        if _digit(c):
             j = i
-            while j < n and src[j].isdigit():
+            while j < n and _digit(src[j]):
                 j += 1
+            if int(src[i:j]) > (1 << 63) - 1:
+                raise SystemExit(f"{file}:{line}: integer literal does not fit in 64 bits [CWE-190]")
             toks.append(Tok("int", src[i:j], line, file))
             i = j; continue
         if c == "'":
@@ -164,14 +203,18 @@ def lex(src, file, budget=None, account=True):
                     j += 1
                 j += 1
             ch = decode_escapes(src[i + 1:j].replace("\\'", "'"), f"{file}:{line}")
-            if len(ch) != 1:
+            if len(ch) != 1 or src[i + 1:j] == "\n":       # a line feed is written '\n', as in the compiler
                 raise SystemExit(f"{file}:{line}: bad character literal")
             toks.append(Tok("int", str(ord(ch)), line, file))
             i = j + 1; continue
         if c == "$" and src.startswith('$"', i):
             j, parts, k = i + 2, [], i + 2
             toks.append(Tok("op", "(", line, file)); toks.append(Tok("str", "", line, file))
-            while src[j] != '"':
+            while True:
+                if j >= n or src[j] == "\n":
+                    raise SystemExit(f"{file}:{line}: unterminated interpolated string")
+                if src[j] == '"':
+                    break
                 if src[j] == "\\":
                     j += 2; continue
                 if src[j] in "{}" and src[j + 1:j + 2] == src[j]:
@@ -181,19 +224,15 @@ def lex(src, file, budget=None, account=True):
                 if src[j] == "{":
                     if j > k:
                         toks.append(Tok("op", "+", line, file)); toks.append(Tok("str", decode_escapes(src[k:j], file), line, file))
-                    depth, e = 1, j + 1
-                    while depth:
-                        if src[e] == '"':
-                            e += 1
-                            while src[e] != '"':
-                                e += 2 if src[e] == "\\" else 1
-                        elif src[e] == "{": depth += 1
-                        elif src[e] == "}": depth -= 1
-                        e += 1 if depth else 0
-                    toks += [Tok("op", "+", line, file), Tok("id", "to_text", line, file), Tok("op", "(", line, file)]
+                    e = _hole_end(src, j, f"{file}:{line}", "interpolated string")
+                    # The hole's tokens go between two that no source can spell, and primary()
+                    # reads exactly one expression there (compiler/lexer.cap, HOLE_OPEN).
+                    toks += [Tok("op", "+", line, file), Tok("op", "${", line, file)]
                     toks += lex(src[j + 1:e], file, budget, False)[:-1]
-                    toks.append(Tok("op", ")", line, file))
+                    toks.append(Tok("op", "$}", line, file))
                     j = e + 1; k = j; continue
+                if src[j] == "}":
+                    raise SystemExit(f"{file}:{line}: unmatched }} in interpolated string; write }}}} for a literal brace")
                 j += 1
             if j > k:
                 toks.append(Tok("op", "+", line, file)); toks.append(Tok("str", decode_escapes(src[k:j], file), line, file))
@@ -204,9 +243,11 @@ def lex(src, file, budget=None, account=True):
             while j < n and src[j] != '"':
                 if src[j] == "\\":
                     j += 1
-                if src[j] == "\n":
+                if j >= n or src[j] == "\n":
                     raise SystemExit(f"{file}:{line}: newline in string literal")
                 j += 1
+            if j >= n:
+                raise SystemExit(f"{file}:{line}: unterminated string literal")
             toks.append(Tok("str", decode_escapes(src[i + 1:j], f"{file}:{line}"), line, file))
             i = j + 1; continue
         for p in PUNCT:
@@ -248,6 +289,27 @@ class Parser:
         self.p += 1
         return tk
 
+    def sep(self, close):
+        """Between two items of a list: a comma, and then another item (no trailing comma)."""
+        if self.at(close):
+            return
+        tk = self.eat(",")
+        if self.at(close):
+            raise SystemExit(f"{tk.file}:{tk.line}: expected another item after ',' (a list has no trailing comma)")
+
+    def arrow(self):
+        """'->': a '-' and the '>' right after it."""
+        tk = self.eat("-")
+        if not (self.at(">") and self.peek().pos == tk.pos + 1):
+            raise SystemExit(f"{tk.file}:{tk.line}: the arrow is written '->', with no space in it")
+        self.p += 1
+
+    def fn_var(self, ty, tk):
+        """Note a parameter or variable declared with a function type: Gen.program() refuses one
+        named like a function, policy or builtin, as the checker's declare() does (CWE-694)."""
+        if ty == "fn":
+            FN_VARS.append((tk.text, tk.file, tk.line))
+
     def ident(self):
         tk = self.peek()
         if tk.kind != "id":
@@ -262,9 +324,8 @@ class Parser:
             self.p += 1
             while not self.at(")"):
                 self.parse_type()
-                if not self.at(")"):
-                    self.eat(",")
-            self.eat(")"); self.eat("-"); self.eat(">")
+                self.sep(")")
+            self.eat(")"); self.arrow()
             self.parse_type()
         elif name in GENERIC_WORDS and (name != "Html" or self.at("<")):
             self.eat("<"); self.parse_type(); self.eat(">")
@@ -277,16 +338,20 @@ class Parser:
     # Generics are erased: stage 0 is untyped, so `Box<int>`, `first<int>(...)` and the type
     # parameters of `struct Box<T>` and `T first<T>(...)` are skipped (same rule as the parser).
     def skip_type_args(self):
-        self.eat("<")
+        tk = self.eat("<")
+        if self.at(">"):
+            raise SystemExit(f"{tk.file}:{tk.line}: type arguments need at least one type between '<' and '>'")
         while not self.at(">"):
             self.parse_type()
-            if not self.at(">"):
-                self.eat(",")
+            self.sep(">")
         self.eat(">")
 
     def skip_type_params(self):
         if self.at("<"):
             self.p += 1
+            if self.at(">"):
+                tk = self.peek()
+                raise SystemExit(f"{tk.file}:{tk.line}: a generic declaration needs at least one type parameter")
             while not self.at(">"):
                 self.ident()
                 if self.at(":"):           # constraints: T: I<T> + J
@@ -295,8 +360,7 @@ class Parser:
                     while self.at("+"):
                         self.p += 1
                         self.parse_type()
-                if not self.at(">"):
-                    self.eat(",")
+                self.sep(">")
             self.eat(">")
 
     def type_args_end(self, off):
@@ -350,7 +414,16 @@ class Parser:
     def program(self):
         out = []
         while self.peek().kind != "eof":
+            tk = self.peek()
+            exported = tk.kind == "id" and tk.text == "export"
             out.append(self.decl())
+            # Every function body records its file, a method's (Type__m, from self.pending) that of
+            # its struct or impl, so that a call in it is resolved against the names that file can
+            # see. Top-level names are unique in a program, so a name says which file it is from;
+            # a method is exported with an exported struct, as in compiler/parser.cap.
+            for d in [out[-1]] + self.pending:
+                if d[0] == "fn":
+                    FN_FILES[d[1]] = (tk.file, exported)
             out += self.pending
             self.pending = []
         return out
@@ -371,13 +444,13 @@ class Parser:
                 # uses in the body are marked, because print() leaves fixed text as written.
                 self.eat("const")
             ty = self.parse_type()
+            self.fn_var(ty, self.peek())
             ps.append(self.ident())
             if const:
                 self.cur_const.add(ps[-1])
             if ty == "LogText":
                 self.log_vars.add(ps[-1])
-            if not self.at(")"):
-                self.eat(",")
+            self.sep(")")
         self.eat(")")
         return ps
 
@@ -468,14 +541,17 @@ class Parser:
                 n = 0
                 if self.at("("):
                     self.p += 1
+                    if self.at(")"):
+                        raise SystemExit(f"{self.peek().file}:{self.peek().line}: a variant holds at least one value between '(' and ')'")
                     while not self.at(")"):
                         self.parse_type(); self.ident(); n += 1
-                        if not self.at(")"):
-                            self.eat(",")
+                        self.sep(")")
                     self.eat(")")
                 variants.append((v, n))
-                if not self.at("}"):
-                    self.eat(",")
+                self.sep("}")
+            if not variants:
+                tk = self.peek()
+                raise SystemExit(f"{tk.file}:{tk.line}: an enum has at least one variant, and {name} has none")
             self.eat("}")
             return ("enum", name, variants)
         # `public struct` (R3): skip `public` only when a struct declaration follows (`public policy` is below)
@@ -561,10 +637,11 @@ class Parser:
                 binds = []
                 if self.at("("):
                     self.p += 1
+                    if self.at(")"):
+                        raise SystemExit(f"{self.peek().file}:{self.peek().line}: a case binds at least one name between '(' and ')'")
                     while not self.at(")"):
                         binds.append(self.ident())
-                        if not self.at(")"):
-                            self.eat(",")
+                        self.sep(")")
                     self.eat(")")
                 cases.append((v, binds, self.block()))
             self.eat("}")
@@ -631,6 +708,7 @@ class Parser:
     def simple_stmt(self, end=";"):
         if self.is_decl_start():
             ty = self.parse_type()
+            self.fn_var(ty, self.peek())
             name = self.ident()
             self.eat("=")
             e = self.expr()
@@ -702,8 +780,7 @@ class Parser:
         a = []
         while not self.at(")"):
             a.append(self.expr())
-            if not self.at(")"):
-                self.eat(",")
+            self.sep(")")
         self.eat(")")
         return a
 
@@ -747,6 +824,17 @@ class Parser:
             e = self.expr()
             self.eat(")")
             return e
+        if self.at("${") or self.at("html{"):
+            # A hole of an interpolated string or an HTML literal: exactly one expression. In an
+            # interpolated string it is the builtin to_text of it (Gen.e never takes a builtin's
+            # name for a local).
+            interpolated = self.at("${")
+            self.p += 1
+            e = self.expr()
+            if not self.at("$}"):
+                raise SystemExit(f"{tk.file}:{tk.line}: a {{hole}} holds exactly one expression")
+            self.p += 1
+            return ("call", "to_text", [e]) if interpolated else e
         if self.at("new"):
             self.p += 1
             name = self.ident()
@@ -762,8 +850,7 @@ class Parser:
                 f = self.ident()
                 self.eat(":")
                 inits.append((f, self.expr()))
-                if not self.at("}"):
-                    self.eat(",")
+                self.sep("}")
             self.eat("}")
             return ("new", name, inits)
         if self.at("|") or self.at("||"):
@@ -773,13 +860,12 @@ class Parser:
             else:
                 self.p += 1
                 while not self.at("|"):
-                    self.parse_type()
+                    self.fn_var(self.parse_type(), self.peek())
                     params.append(self.ident())
-                    if not self.at("|"):
-                        self.eat(",")
+                    self.sep("|")
                 self.eat("|")
             if self.at("-") and self.at(">", 1):
-                self.p += 2
+                self.arrow()
                 self.parse_type()
             if self.at("{"):
                 body = self.block()
@@ -822,8 +908,10 @@ sys.setrecursionlimit(200000)
 I64MIN, I64MAX = -(1 << 63), (1 << 63) - 1
 def _panic(msg, cwe):
     sys.stderr.write("runtime check failed: %s [%s prevented]\n" % (msg, cwe)); sys.exit(101)
-def _chk(v):
-    if v < I64MIN or v > I64MAX: _panic("integer overflow", "CWE-190")
+def _chk(v, op="+", cwe="CWE-190"):
+    # The message and the identifier of the compiler's runtime (runtime/capstan_rt.h): the
+    # identifier follows the operator, CWE-191 for binary - and CWE-190 for every other.
+    if v < I64MIN or v > I64MAX: _panic("integer overflow in " + op, cwe)
     return v
 class _Fx(str):
     """Fixed text (a literal, a constant, a constant parameter) as a direct operand of `+`."""
@@ -849,23 +937,23 @@ def _aslog(v):
 def _auto_text(v):
     if isinstance(v, (bool, int)): return b_to_text(v)
     return _auto_log(v)
-def _sub(a, b): return _chk(a - b)
-def _mul(a, b): return _chk(a * b)
+def _sub(a, b): return _chk(a - b, "-", "CWE-191")
+def _mul(a, b): return _chk(a * b, "*")
 def _div(a, b):
     if b == 0: _panic("division by zero", "CWE-369")
     q = abs(a) // abs(b)
-    return _chk(q if (a >= 0) == (b >= 0) else -q)
+    return _chk(q if (a >= 0) == (b >= 0) else -q, "/")
 def _mod(a, b):
     if b == 0: _panic("division by zero", "CWE-369")
     return a - b * _div(a, b) if not (a == I64MIN and b == -1) else 0
-def _neg(a): return _chk(-a)
+def _neg(a): return _chk(-a, "unary -")
 def _signed(v):
     v &= (1 << 64) - 1
     return v - (1 << 64) if v >= 1 << 63 else v
 def _count(n):
     if n < 0 or n > 63: _panic("shift count outside 0..63", "CWE-1335")
     return n
-def _shl(a, n): return _chk(a << _count(n))
+def _shl(a, n): return _chk(a << _count(n), "<<")
 def _sar(a, n): return a >> _count(n)
 def _shr(a, n): return _signed((a & ((1 << 64) - 1)) >> _count(n))
 # destroy(r) ends a linear value (K1.1); the compiler removes the call, so it does nothing.
@@ -1283,7 +1371,7 @@ def b_args(max_count, max_arg_bytes, max_total_bytes):
 def b_exit(c): sys.stdout.flush(); sys.exit(c)
 def b_join(l, sep): return sep.join(l)
 def b_assert(c):
-    if not c: _panic("assertion failed", "test")
+    if not c: _panic("assertion failed", "CWE-617")
 _ID = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 def b_url(t):
     if not 0 < len(t) <= 2048 or any(ord(c) <= 32 or ord(c) >= 127 or c in "\"'<>\\`" for c in t): return None
@@ -1498,6 +1586,20 @@ def _uses_try(t):
     return False
 
 
+def _in_seachest(path):
+    """compiler/checker.cap's path_in_seachest(): Seachest's functions are visible everywhere."""
+    parts = []
+    for seg in path.split("/"):
+        if seg == "." or seg == "":
+            continue
+        if seg == ".." and parts and parts[-1] != "..":
+            parts.pop()
+        else:
+            parts.append(seg)
+    norm = "/".join(parts)
+    return norm.startswith("lib/seachest/") or "/lib/seachest/" in "/" + norm
+
+
 class Gen:
     def __init__(self):
         self.enums = set()
@@ -1507,6 +1609,8 @@ class Gen:
         self.loops = []
         self.scopes = [set()]   # names of locals in scope: a local may share an enum's name
         self.const_text = set() # constants whose value is fixed text
+        self.fns = set()        # the program's functions and policies
+        self.cur_file = None    # the file of the function being translated (None: a constant)
 
     def enum_ref(self, x):
         return x[0] == "var" and x[1] in self.enums and not any(x[1] in s for s in self.scopes)
@@ -1526,6 +1630,31 @@ class Gen:
             self.emit(ind + 1, "return _p.err")
         else:
             self.scoped(ind, stmts, params)
+
+    def visible(self, name, file):
+        """Whether a function or policy can be named from `file`: one of its own, or exported.
+        Another file's private names are invisible, and a local may use one (decl.import)."""
+        if name not in self.fns: return False
+        home, exported = FN_FILES[name]
+        return file is None or home == file or exported or _in_seachest(home)
+
+    def held(self, name, file):
+        """What a variable of a function type called `name`, declared in `file`, would take the
+        place of, as the checker's declare() words it, or "" when the name is free."""
+        if name in BUILTINS: return "a builtin function"
+        if self.visible(name, file): return "a function"
+        if self.visible("pol_" + name, file): return "a policy"
+        return ""
+
+    def bind_check(self, ind, name):
+        """A binding of if (let ...) or of a case has no written type, and stage 0 has none to
+        work out, so a binding named like a function, policy or builtin is checked when it is
+        bound: a function value there is the variable the checker refuses (CWE-694), and the
+        program stops before a call of that name could mean either."""
+        held = self.held(name, self.cur_file)
+        if held:
+            msg = f"'{name}' is {held}; a variable of a function type with that name would be called in its place"
+            self.emit(ind, f"if callable(u_{name}): _panic({msg!r}, 'CWE-694')")
 
     def fresh(self):
         self.tmp += 1
@@ -1576,6 +1705,8 @@ class Gen:
             return f"_idx({self.e(x[1])}, {self.e(x[2])})"
         if k == "method":
             if self.enum_ref(x[1]):
+                if not x[3]:
+                    raise SystemExit(f"stage0: {x[1][1]}.{x[2]} holds no values: write it without '()'")
                 return f"_Enum({x[2]!r}, [{', '.join(self.e(a) for a in x[3])}])"
             if x[2] in self.methods:
                 recv = self.e(x[1])
@@ -1590,10 +1721,17 @@ class Gen:
                     # (`box.get()`): the receiver is always a struct, so the built-in arm is dead.
                     builtin = "None"
                 return f"(_mcall({t}, {x[2]!r}{''.join(', ' + self.e(a) for a in x[3])}) if isinstance(({t} := {recv}), _Struct) else {builtin})"
+            if x[2] not in METHODS:
+                raise SystemExit(f"stage0: no function, method or builtin method '{x[2]}' for this call")
             return METHODS[x[2]](self.e(x[1]), [self.e(a) for a in x[3]])
         if k == "call":
-            if any(x[1] in sc for sc in self.scopes):
-                # A call through a local of function type.
+            if x[1] not in BUILTINS and not self.visible(x[1], self.cur_file) and any(x[1] in sc for sc in self.scopes):
+                # A call through a local of function type. The checker gives no such local the
+                # name of a builtin, or of a function or policy that its file can see, so a call
+                # of one of those names is never this, whatever a local of another type is called
+                # (a local `to_text` used to take over interpolation here too, and a string named
+                # like a function was called). Another file's private function is invisible here,
+                # so a local may have its name, and the call is the local's.
                 return f"u_{x[1]}({', '.join(self.e(a) for a in x[2])})"
             fn = ("b_" if x[1] in BUILTINS else "fn_") + x[1]
             if x[1] in ("print", "println") and len(x[2]) == 1:
@@ -1711,6 +1849,14 @@ class Gen:
                 return
             if op != "=":
                 rhs = self.e(("bin", op[0], tgt, s[3]))
+            if tgt[0] == "field":
+                # The receiver, then the value, as both backends do (compiler/codegen.cap and
+                # nx_assign in compiler/native.cap): Python alone would evaluate the right-hand
+                # side of `a.f = e` first.
+                receiver = self.fresh()
+                self.emit(ind, f"{receiver} = {self.e(tgt[1])}")
+                self.emit(ind, f"{receiver}.u_{tgt[2]} = {rhs}")
+                return
             if tgt[0] == "index":
                 self.emit(ind, f"_setidx({self.e(tgt[1])}, {self.e(tgt[2])}, {rhs})")
             else:
@@ -1734,6 +1880,7 @@ class Gen:
                 self.emit(ind, f"{t} = {self.e(cond[2])}")
                 self.emit(ind, f"if {t} is not None:")
                 self.emit(ind + 1, f"u_{cond[1]} = {t}")
+                self.bind_check(ind + 1, cond[1])
                 bound = (cond[1],)
             else:
                 self.emit(ind, f"if {self.e(cond)}:")
@@ -1766,6 +1913,7 @@ class Gen:
                     self.emit(ind, f"{'if' if first else 'elif'} {t}.v == {v!r}:")
                     for i, b in enumerate(binds):
                         self.emit(ind + 1, f"u_{b} = {t}.vals[{i}]")
+                        self.bind_check(ind + 1, b)
                 self.scoped(ind + 1, body, binds or ())
                 first = False
         else:
@@ -1773,7 +1921,17 @@ class Gen:
 
     def program(self, decls):
         self.enums = {d[1] for d in decls if d[0] == "enum"}
+        self.fns = {d[1] for d in decls if d[0] == "fn"}
         self.methods = {d[1].split("__", 1)[1] for d in decls if d[0] == "fn" and "__" in d[1]}
+        # A parameter or variable of a function type is called in place of a function, policy or
+        # builtin of the same name (the call `name(...)` above), so the checker refuses one with
+        # such a name, a generic function's included: stage 0 refuses it too, rather than
+        # calling the function where the compiled program would have called the variable.
+        for name, file, line in FN_VARS:
+            held = self.held(name, file)
+            if held:
+                raise SystemExit(f"{file}:{line}: error[CWE-694]: '{name}' is {held}; a variable of a "
+                                 "function type with that name would be called in its place, so choose another name")
         for d in decls:
             if d[0] == "struct":
                 fs = d[2]
@@ -1792,11 +1950,20 @@ class Gen:
                     self.const_text.add(d[1]); changed = True
         for d in decls:
             if d[0] == "fn":
+                self.cur_file = FN_FILES[d[1]][0]   # never None in a function body
                 self.emit(0, f"def fn_{d[1]}({', '.join('u_' + p for p in d[2])}):")
                 self.fn_body(1, d[3], d[2])
-        for d in decls:   # after the functions, so constant initialisers may call them
-            if d[0] == "const":
-                self.emit(0, f"u_{d[1]} = {self.e(d[2])}")
+        self.cur_file = None
+        # After the functions, so constant initialisers may call them. A constant whose value is
+        # an integer or Boolean literal has it from the start, as in the compiler's backends:
+        # a function called by another constant's initialiser may read it wherever it is declared.
+        # A negated integer literal that fits (-1, but not -0x8000000000000000) is one too.
+        literal = lambda d: (d[2][0] == "int" or (d[2][0] == "lit" and d[2][1] in ("True", "False"))
+                             or (d[2][0] == "neg" and d[2][1][0] == "int" and d[2][1][1] != I64MIN_T))
+        for first in (True, False):
+            for d in decls:
+                if d[0] == "const" and literal(d) == first:
+                    self.emit(0, f"u_{d[1]} = {self.e(d[2])}")
         self.emit(0, "if __name__ == '__main__':")
         self.emit(1, "_r = fn_main()")
         self.emit(1, "sys.stdout.flush()")
@@ -1890,7 +2057,11 @@ def main():
         file_limit = min(MAX_SOURCE_BYTES, remaining)
         src = _read_source_bounded(path, file_limit)
         budget["source_bytes"] += len(src)
-        parsed = Parser(lex(src, path, budget)).program()
+        try:
+            parsed = Parser(lex(src, path, budget)).program()
+        except RecursionError:
+            # Stage 0 parses by recursion; the compiler stops at a nesting depth of 1000.
+            raise SystemExit(f"{path}: nesting is too deep [CWE-674]")
         _charge_ast_nodes(parsed, budget, path)
         for declaration in parsed:
             decls.append(declaration)
@@ -1910,7 +2081,11 @@ def main():
                 imported = os.path.join(os.path.dirname(path), spec)
                 queue.append(imported)
     with open(out_path, "w", encoding="latin-1") as f:
-        f.write(Gen().program(decls))
+        try:
+            text = Gen().program(decls)
+        except RecursionError:
+            raise SystemExit(f"{out_path}: nesting is too deep [CWE-674]")
+        f.write(text)
 
 
 if __name__ == "__main__":
