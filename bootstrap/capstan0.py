@@ -840,7 +840,12 @@ class Parser:
             name = self.ident()
             if name in ("List", "Map"):
                 self.eat("<"); self.parse_type(); self.eat(">")
-                self.eat("("); self.eat(")")
+                self.eat("(")
+                if name == "List" and not self.at(")"):
+                    # new List<T>(n, v): n elements, each v (the size first).
+                    n = self.expr(); self.eat(","); v = self.expr(); self.eat(")")
+                    return ("newlist", n, v)
+                self.eat(")")
                 return ("lit", "[]" if name == "List" else "{}")
             if self.at("<"):
                 self.skip_type_args()
@@ -908,6 +913,10 @@ sys.setrecursionlimit(200000)
 I64MIN, I64MAX = -(1 << 63), (1 << 63) - 1
 def _panic(msg, cwe):
     sys.stderr.write("runtime check failed: %s [%s prevented]\n" % (msg, cwe)); sys.exit(101)
+def _new_list_filled(n, v):
+    # Stage 0 has no storage limit (E.2); a size no list could have stops as the compiler's does.
+    if n < 0 or n > (1 << 44): _panic("list size in new List<T>(n, v) is negative or exceeds the limit on one list", "CWE-789")
+    return [v] * n
 def _chk(v, op="+", cwe="CWE-190"):
     # The message and the identifier of the compiler's runtime (runtime/capstan_rt.h): the
     # identifier follows the operator, CWE-191 for binary - and CWE-190 for every other.
@@ -1716,6 +1725,8 @@ class Gen:
             return str(x[1])
         if k == "str":
             return ascii(x[1])
+        if k == "newlist":
+            return f"_new_list_filled({self.e(x[1])}, {self.e(x[2])})"
         if k == "lit":
             return x[1]
         if k == "var" or k == "cvar" or k == "lvar":

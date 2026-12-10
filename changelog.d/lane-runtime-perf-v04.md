@@ -21,3 +21,9 @@
   removal, compaction and re-indexing), otherwise it is an ordinary set; an ordinary insertion
   also reuses the empty slot its lookup found. The strings benchmark falls from 2,430 M to 1,906 M
   instructions (1.78× to 1.39× of C).
+- Language: `new List<T>(n, v)` makes a list of `n` elements, each `v` (`n` evaluated first); a
+  negative `n`, or one beyond the limit on one list, stops with CWE-789. Specified in `spec/`
+  (§6.7, §13.4, the grammar, Annex B, examples) and `docs/SPEC.md`, and implemented in both
+  backends and stage 0. `bench/arrays.cap` uses it, like for like with the C reference's
+  `calloc` (205 M to 72 M instructions, 1.01× of C); the push-filled program is kept as
+  `bench/arrays_push.cap`.

@@ -236,6 +236,16 @@ string gen_expr(Gen g, Node e) {
         return join(eparts, "");
     }
     if (k == N_NEWLIST) {
+        if (e.kids.len() == 2) {
+            // new List<T>(n, v): the size, then the element, evaluated in that order.
+            Type lt = ty_of(e);
+            Seq fs = operands(g, e, 0);
+            if (is_blist(lt)) {
+                return wrap(fs, "cap_blist_new_filled(" + fs.names[0] + ", " + fs.names[1] + ", " + loc(e) + ")");
+            }
+            Type le = lt.args[0];
+            return wrap(fs, "cap_list_new_filled(" + fs.names[0] + ", " + to_val(le, coerce(fs.names[1], ty_of(e.kids[1]), le)) + ", " + loc(e) + ")");
+        }
         if (is_blist(ty_of(e))) { return "cap_blist_new()"; }
         return "cap_list_new()";
     }

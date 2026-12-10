@@ -369,6 +369,24 @@ static inline void cap_list_push(CapList *l, CapVal v) {
     cap_list_push_slow(l, v);
 }
 
+/* new List<T>(n, v): a list of n elements, each v, allocated at its final size (the
+   collector's storage comes zeroed, so a zero v needs no stores). A negative n, or one
+   beyond the limit on one list, stops the program with CWE-789, as growth beyond the limit
+   does. */
+static CapList *cap_list_new_filled(int64_t n, CapVal v, int64_t loc) {
+    if (CAP_UNLIKELY(n < 0 || (uint64_t)n > (uint64_t)cap_rt_max_count(sizeof(CapVal), 0, loc)))
+        cap_panic("list size in new List<T>(n, v) is negative or exceeds the limit on one list", "CWE-789", loc);
+    CapList *l = cap_list_new();
+    if (n > 0) {
+        CapVal *items = (CapVal *)cap_alloc(cap_rt_checked_bytes((size_t)n, sizeof(CapVal), 0, loc));
+        if (v.i != 0) for (int64_t i = 0; i < n; i++) items[i] = v;
+        l->items = items;
+        l->cap = n;
+        l->len = n;
+    }
+    return l;
+}
+
 static inline CapVal cap_list_get(CapList *l, int64_t i, int64_t loc) {
     if (CAP_UNLIKELY((uint64_t)i >= (uint64_t)l->len)) cap_panic("list index out of bounds", "CWE-125", loc);
     return l->items[i];
@@ -488,6 +506,21 @@ static inline void cap_blist_push(CapBList *l, bool v) {
         return;
     }
     cap_blist_push_slow(l, v);
+}
+
+/* new List<bool>(n, v), as cap_list_new_filled. */
+static CapBList *cap_blist_new_filled(int64_t n, bool v, int64_t loc) {
+    if (CAP_UNLIKELY(n < 0 || (uint64_t)n > (uint64_t)cap_rt_max_count(sizeof(bool), 0, loc)))
+        cap_panic("list size in new List<T>(n, v) is negative or exceeds the limit on one list", "CWE-789", loc);
+    CapBList *l = cap_blist_new();
+    if (n > 0) {
+        bool *items = (bool *)cap_alloc_atomic(cap_rt_checked_bytes((size_t)n, sizeof(bool), 0, loc));
+        if (v) memset(items, 1, (size_t)n);
+        l->items = items;
+        l->cap = n;
+        l->len = n;
+    }
+    return l;
 }
 
 static inline bool cap_blist_get(CapBList *l, int64_t i, int64_t loc) {

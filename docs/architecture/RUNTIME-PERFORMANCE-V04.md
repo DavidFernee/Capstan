@@ -224,3 +224,48 @@ negative so that `len < cap` holds as unsigned, storage missing) and requires ea
 |---|---|---|---|
 | arrays | 232 M | 205 M | 3.23 → 2.86 |
 | alloc, calls, fib, strings | unchanged (1,041 M; 923 M; 5 M; 2,430 M) | unchanged | |
+
+## 5. A sized, filled list constructor
+
+The arrays benchmark compared unlike programs: the C reference gets its 5,000,001-byte array
+zeroed by `calloc`, and the Capstan version pushed `false` 5,000,001 times (half its
+instructions). The language had no way to make a list at a given size.
+
+### The construct
+
+`new List<T>(n, v)`: a new list of `n` elements, each `v`. Lists are stable core, so the change
+is specified in `spec/` (§6.7; §13.4 constraints and semantics; the grammar's `new-expression`;
+Annex B's `CWE-789` row; two examples) and in `docs/SPEC.md`:
+
+- `n` is an `int`, `v` is assignable to `T`; `n` is evaluated before `v`.
+- A negative `n`, or one beyond the implementation's limit on one list (§14.6), stops the
+  program with `CWE-789`, the identifier that growth beyond the limit already has. *Decision to
+  confirm (David):* a negative size uses `CWE-789` rather than a new identifier.
+- For a reference type every element refers to the same object (`v` is evaluated once).
+- `new Map<T>(...)` with arguments is refused.
+
+Implemented in the parser; the checker (type checking and monomorphisation now visit the two
+operands); the C backend (`cap_list_new_filled`, `cap_blist_new_filled`: one allocation at the
+final size, and no stores when `v` is zero, as the collector's storage is zeroed); the native
+backend (`rt_list_new_filled` in `lib/native/rt.cap`, which pushes in a loop: native speed is out
+of scope); and stage 0 (`bootstrap/capstan0.py`). The CCAM aggregate model accepts only the empty
+form, so the new form is refused there rather than mis-modelled.
+
+Tests: `tests/accept/list_filled.cap` (booleans, integers, strings, a struct shared by every
+element, length 0, evaluation order, 100,000 elements; the same output from the C backend, ASan
+with GC stress, the native backend and stage 0); `tests/runtime/list_filled_negative.cap` and
+`list_filled_too_large.cap` (both backends and stage 0 stop with `CWE-789`); three reject tests;
+`spec/examples/expr_list_filled.cap` and `stop_list_size.cap`. The spec grammar, example, site,
+signature and coverage tests pass.
+
+### The benchmark
+
+`bench/arrays.cap` now makes its list with `new List<bool>(n + 1, false)`, like for like with the
+C reference. The push-filled program is kept as `bench/arrays_push.cap`, with the same C program
+as its reference (`bench/arrays_push.c`), so the cost of `push` stays measured and gated.
+
+| benchmark | Ir | C Ir | ratio to C |
+|---|---|---|---|
+| arrays, push-filled (after section 4) | 205 M | 72 M | 2.86 |
+| arrays, `new List<bool>(n + 1, false)` | 72 M | 72 M | 1.01 |
+| arrays_push (kept) | 205 M | 72 M | 2.86 |

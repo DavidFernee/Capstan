@@ -41,7 +41,7 @@ decision: the stop of each operator has one identifier.
 |---|---|---|
 | `CWE-674` | the depth of active calls exceeds what the implementation supports | §15.3 |
 | `CWE-400` | the storage in use by the program would exceed the implementation's limit | §14.6 |
-| `CWE-789` | a single string, list or map would exceed the implementation's limit on the size of one | §14.6 |
+| `CWE-789` | a single string, list or map would exceed the implementation's limit on the size of one; or `new List<T>(n, v)` with `n` negative | §14.6, §13.4 |
 
 ## B.4 Other identifiers of the reference implementation (informative)
 
