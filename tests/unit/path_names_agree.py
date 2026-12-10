@@ -80,7 +80,31 @@ def stage0(b: bytes) -> str:
 # The rule as D4 states it, over unicodedata: an independent oracle.
 # Decision D9: what a Windows best-fit conversion maps to '/', '\\', '.' or ':' (the published
 # tables, as tools/unicode/bestfit.py reads them).
-BESTFIT = {0x00A5, 0x00B4, 0x0589, 0x2044, 0x20A9, 0x2215, 0x2216, 0x2236, 0xFF0E, 0xFF0F, 0xFF1A, 0xFF3C}
+# Read here from tools/unicode/bestfit-map.txt directly, not from the generated tables.
+BF_MAP: dict[int, dict[int, list[str]]] = {}
+for _line in open(os.path.join(ROOT, "tools/unicode/bestfit-map.txt"), encoding="ascii"):
+    if _line.startswith("#") or not _line.strip():
+        continue
+    _u, _b, _cps = _line.split()
+    BF_MAP.setdefault(int(_u, 16), {})[int(_b, 16)] = _cps.split(",")
+BESTFIT = {u for u, m in BF_MAP.items() if any(b < 0x20 or b == 0x7F or chr(b) in '"*/:<>?\\|.' for b in m)}
+BF_PAGES = sorted({c for m in BF_MAP.values() for cps in m.values() for c in cps})
+
+
+def bf_images_ok(s: str) -> bool:
+    """D9's positional rules on the best-fit image of s under each code page."""
+    for page in BF_PAGES:
+        img = "".join(next((chr(b) for b, cps in BF_MAP.get(ord(ch), {}).items() if page in cps), ch) if ord(ch) >= 0x80 else ch for ch in s)
+        if img == s:
+            continue
+        if img.startswith("-"):
+            return False
+        stem = img.split(".")[0].rstrip(" ")
+        if "".join(c.upper() if "a" <= c <= "z" else c for c in stem) in DEVICES:
+            return False
+        if re.fullmatch(r"[^~]{1,6}~[1-9][0-9]{0,5}(\.[^.]{0,3})?", img):
+            return False
+    return True
 DEVICES = {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"} | {p + d for p in ("COM", "LPT") for d in "0123456789¹²³"}
 
 
@@ -100,7 +124,7 @@ def oracle_name(b: bytes) -> bool:
     stem = s.split(".")[0].rstrip(" ")
     if "".join(c.upper() if "a" <= c <= "z" else c for c in stem) in DEVICES:
         return False
-    return unicodedata.is_normalized("NFC", s)
+    return unicodedata.is_normalized("NFC", s) and bf_images_ok(s)
 
 
 def oracle(b: bytes) -> str:
@@ -125,7 +149,8 @@ def corpus() -> list[bytes]:
              "が", "が", "̈́", "ཱི", "ཱི", "a:b", "a\\b", "a*", "a?", 'a"', "<a>", "a|b",
              "a/b", "a//b", "/a", "a/", "a/./b", "a/../b", "Å", "Å", "Ω", "Ω", "Ａ", "\U0001f600",
              "\U0001f468‍\U0001f469", "x" * 255, "x" * 256, "é" * 127, "é" * 128, "/".join(["a"] * 2048),
-             "/".join(["ab"] * 1366)]
+             "/".join(["ab"] * 1366), "ＮＵＬ", "ＣＯＮ.txt", "ｃｏｍ１", "‐rf", "−x", "－x", "a‐b", "PROGRA～1", "ＡＢ～1.TXT",
+             "a☺b", "a⌂b", "ab⌂", "x＂y", "x＊y", "x＜y", "x？y", "x｜y", "¿x", "NUL～", "ab~1", "AB~1.TXT"]
     out += [w.encode("utf-8") for w in words]
     SPECIAL.extend(w.encode("utf-8") for w in words)
     pool = [cp for cp in range(0x300, 0x370)] + [0x0323, 0x0345, 0x05B0, 0x0E38, 0x302A, 0x3099, 0x309A, 0x1DCE, 0x0F71, 0x0F72, 0x0F74, 0x0F80]

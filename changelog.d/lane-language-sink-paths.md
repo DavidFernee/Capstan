@@ -89,3 +89,9 @@
   literal that is not in NFC is reported as such, not as a Windows device name, and one that holds
   a best-fit character names it. Symlinked imports are refused, now noted with the compatibility
   notes.
+- D9 covers every byte a name may not hold (rv22): a character any published Windows best-fit
+  table turns into a control, `"`, `*`, `/`, `:`, `<`, `>`, `?`, `\`, `|` or `.` is refused (63
+  code points), and a name whose best-fit image under any code page begins with `-`, is a device
+  name (`ＮＵＬ`) or is an 8.3 alias (`PROGRA～1`) is refused, in all four implementations.
+  `tools/unicode/bestfit-map.txt` holds the derived conversions. OEM code pages are not in the
+  published set, and `?` is also a conversion's default character.

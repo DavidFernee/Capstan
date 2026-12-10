@@ -23,9 +23,14 @@ four letters, 24 bits, most significant first; see enc()):
   COMP     [a, b, cp]: the primary composites, sorted by (a, b): DECOMP entries of two code
            points whose composite is not excluded from composition
 
-ALLOWED also leaves out every character that a Windows best-fit ("A" API) conversion maps to
-'/', '\\', '.' or ':' (decision D9, the WorstFit attack): BESTFIT below, derived from the
-published tables by tools/unicode/bestfit.py.
+ALLOWED also leaves out every character that a Windows best-fit ("A" API) conversion turns into
+a byte D4 refuses anywhere (decision D9, the WorstFit attack): BF_REFUSED below, from
+tools/unicode/bestfit-map.txt, which tools/unicode/bestfit.py derives from the published tables.
+
+  BFMAP    [cp, byte, mask]: cp becomes the ASCII byte (two letters) under the code pages of mask
+           (three letters, bit k for BF_CODEPAGES[k]); the implementations check a name's image
+           under each code page against the positional rules (no leading '-', no device name, no
+           8.3 alias NAME~N)
 
 A second block, "BEGIN GENERATED unicode-fold" ... "END GENERATED unicode-fold", is written into
 the three runtimes only (the compiler does not look up names on a volume). It is the data of
@@ -69,17 +74,33 @@ import sys
 import unicodedata
 
 UCD_VERSION = "15.1.0"
-# Decision D9: the characters a Windows best-fit conversion maps to '/', '\\', '.' or ':', from
-# the best-fit tables Microsoft published at
-# https://www.unicode.org/Public/MAPPINGS/VENDORS/MICSFT/WindowsBestFit/ (bestfit874, 932, 936,
-# 949, 950, 1250 to 1258 and 1361.txt; tools/unicode/bestfit.py derives this list from them and
-# lists their SHA-256).
-BESTFIT = {
-    0x00A5: "\\ (932)", 0x00B4: "/ (1253)", 0x0589: ": (1250, 1252, 1254)", 0x2044: "/ (1250, 1252, 1254)",
-    0x20A9: "\\ (949, 1361)", 0x2215: "/ (1250, 1252, 1254)", 0x2216: "\\ (1250, 1252, 1254)",
-    0x2236: ": (1250, 1252, 1254)", 0xFF0E: ". (874, 1250-1258)", 0xFF0F: "/ (874, 1250-1258)",
-    0xFF1A: ": (874, 1250-1258)", 0xFF3C: "\\ (874, 1250-1258)",
-}
+# Decision D9: Windows best-fit. A program that converts a name with an "A" API turns a character
+# its code page lacks into a "best fit" (the WorstFit attack). tools/unicode/bestfit-map.txt holds
+# every conversion to an ASCII byte in Microsoft's published tables (tools/unicode/bestfit.py).
+# BF_REFUSED: a name may not hold a character that any table turns into a byte D4 refuses
+# anywhere in a name: a control (0x00 to 0x1F, 0x7F), '"', '*', '/', ':', '<', '>', '?', '\\',
+# '|', and '.', which would add an extension or make ".." (D9 as decided named '/', '\\', '.'
+# and ':'; review rv22 applied the same reasoning to every byte D4 refuses). The rules that
+# depend on position (no leading '-', no Windows device name, and no 8.3 alias "NAME~N") are
+# applied to the name's best-fit image under each code page, from BFMAP.
+BF_BAD = set(range(0x20)) | {0x7F} | set(b'"*/:<>?\\|.')
+BF_CODEPAGES = ["874", "932", "936", "949", "950", "1250", "1251", "1252", "1253", "1254", "1255", "1256",
+                "1257", "1258", "1361"]
+
+
+def bestfit_rows() -> list[tuple[int, int, int]]:
+    rows = []
+    for line in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "bestfit-map.txt"), encoding="ascii"):
+        if line.startswith("#") or not line.strip():
+            continue
+        u, b, cps = line.split()
+        rows.append((int(u, 16), int(b, 16), sum(1 << BF_CODEPAGES.index(c) for c in cps.split(","))))
+    return rows
+
+
+BF_REFUSED = {u for u, b, _ in bestfit_rows() if b in BF_BAD}
+
+
 # Default_Ignorable_Code_Point in DerivedCoreProperties-15.1.0.txt (Python's unicodedata does not
 # carry the property; this is the file's list, SHA-256
 # 690404353f79ab8bf54008862f6f29ac4ba870daa31d547f8f528a984496649f).
@@ -105,7 +126,7 @@ def tables() -> dict[str, str]:
     for cp in range(0x110000):
         c = chr(cp)
         cat = u.category(c)
-        if cat not in ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp") and not (cat == "Zs" and cp != 0x20) and cp not in BESTFIT:
+        if cat not in ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp") and not (cat == "Zs" and cp != 0x20) and cp not in BF_REFUSED:
             if allowed and allowed[-1][1] == cp - 1:
                 allowed[-1][1] = cp
             else:
@@ -124,11 +145,17 @@ def tables() -> dict[str, str]:
             assert 1 <= len(parts) <= 2, (hex(cp), d)
             decomp.append((cp, parts[0], parts[1] if len(parts) == 2 else 0))
     comp = sorted((a, b, cp) for cp, a, b in decomp if b and u.normalize("NFC", chr(cp)) == chr(cp))
+    # BFMAP: [cp, byte, mask] for each allowed code point some code page turns into a letter, a
+    # digit, '$', '-', ' ' or '~': all that the positional rules read in an image.
+    keep = set(b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789$- ~")
+    bfmap = sorted((cp, b, m) for cp, b, m in bestfit_rows() if cp not in BF_REFUSED and b in keep
+                   and any(lo <= cp <= hi for lo, hi in allowed))
     return {
         "ALLOWED": "".join(enc(lo) + enc(hi) for lo, hi in allowed),
         "CCC": "".join(enc(lo) + enc(hi) + enc(k, 2) for lo, hi, k in ccc),
         "DECOMP": "".join(enc(cp) + enc(a) + enc(b) for cp, a, b in decomp),
         "COMP": "".join(enc(a) + enc(b) + enc(cp) for a, b, cp in comp),
+        "BFMAP": "".join(enc(cp) + enc(b, 2) + enc(m, 3) for cp, b, m in bfmap),
     }
 
 

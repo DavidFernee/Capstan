@@ -633,3 +633,22 @@ the implementation: section 1.2's reproducers show they are not prevented today.
 - SINK-TYPES-V0.1 section 9, for types whose values are safe by construction.
 
 **D9 (David, 10 December 2026): Windows best-fit characters are refused.** In addition to the D4 categories, a name may not contain any character that a Windows best-fit ("A" API) conversion maps to `/`, `\`, `.` or `:` (the WorstFit attack), for example U+FF0F, U+FF3C, U+FF0E, U+FF1A, U+2215 and U+00A5. The set is generated from the Windows best-fit tables into the same pinned name tables as D4.
+
+*As implemented, extended after review rv22.* David decided D9 as "refuse characters Windows
+best-fit turns into path syntax"; review rv22 applied the same reasoning to every byte D4 refuses.
+From the 15 published tables (`bestfit874`, `932`, `936`, `949`, `950`, `1250`–`1258` and `1361`,
+pinned by SHA-256 in `tools/unicode/bestfit.py`, which writes `tools/unicode/bestfit-map.txt`):
+
+- refused anywhere in a name: every character that any table turns into a control (0x00–0x1F,
+  0x7F; code page 874 turns ☺, ◙, ♪, ← and others into 0x01–0x1F and ⌂ into 0x7F), `"`, `*`,
+  `/`, `:`, `<`, `>`, `?`, `\`, `|` or `.` (63 code points);
+- refused by position, on the name's best-fit image under each code page: an image that begins
+  with `-` (U+2010, U+2011, U+2212, U+FF0D, box-drawing characters and others), that is a Windows
+  device name (`ＮＵＬ`, `ＣＯＮ.txt`), or that is an 8.3 alias `NAME~N` produced by a `~`
+  look-alike (`PROGRA～1`). An image equal to the name is D4's business, not D9's.
+
+Two limits. `?` is also the default character a conversion writes for a character the code page
+has no mapping for at all, so not every `?` in a converted name can be prevented by refusing
+characters; a program that passes names to an "A" API must not. And the OEM code pages (437, 850
+and the others a console uses) are not in the published best-fit set, so their conversions are not
+derived here; they would be added the same way from pinned tables.
