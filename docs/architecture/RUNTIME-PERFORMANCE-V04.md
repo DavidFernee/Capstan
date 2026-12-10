@@ -352,3 +352,49 @@ Not done: a length established by a loop (`for (i = 0; i <= n; i++) xs.push(...)
 `xs.len() == n + 1`), which `bench/arrays_push.cap` would need. It requires proving that the loop
 body pushes exactly once per iteration on every path and that the loop ran to completion; the
 construction form covers the benchmark, so it is left for later.
+
+## 8. Calls: parameter ranges across calls (David, 10 December 2026: stays in v0.4)
+
+`bench/calls.cap` kept five overflow checks per call (`hi - lo` twice, `lo + mid`, the final `+`,
+and `i * 7 + 3` in `leaf`). The prover already derived parameter ranges from every call site,
+iterated to a fixpoint with widening (`note_call`, `grow`, `enter_body`). What it lacked:
+
+1. **The midpoint.** Interval arithmetic treats the two `lo`s in `lo + (hi - lo) / 2` as
+   independent, so with `lo, hi` in `[0, 2^48]` the midpoint got a negative lower bound, the
+   recursive call `split_sum(lo, mid)` widened `hi` to `I64_MIN`, and every check was lost. New rule
+   (`midpoint`): for a fixed `x`, any `y` and a literal `k >= 1`, `x + (y - x) / k` (either operand
+   order) lies between `x` and `y`. With `d = y - x` exact (or the program stopped), `d / k`
+   truncates toward zero, has `d`'s sign and `|d / k| <= |d|`, so `x + d / k` is between `x` and
+   `y`; `x` being fixed, both reads give the same value.
+2. **Division by a positive divisor of a dividend that may be negative** was `full()`. Truncating
+   division by `b > 0` is non-decreasing in the dividend and, for a fixed dividend, moves toward
+   zero as `b` grows, so the extremes are at the four corners; none overflows. The range property
+   test (`tests/unit/ranges_props.py`, 837,936 interval operations against exact arithmetic) still
+   finds every operation sound.
+3. **Who may receive caller-derived facts.** A function reachable other than by the calls the
+   compiler sees gets none (and is taken to run): an exported function or method
+   (`binding_id == EXPORTED`), and anything the compiler made or instantiated, whose name has `$`
+   (generic instances, interface implementations and dispatchers, closures). A top-level function
+   cannot be a value (only closures are, §6.10), so a call to it from a closure is a call the
+   compiler sees, with the closure's parameter as any value.
+
+Tests: `tests/accept/ranges_callers.cap` (`expect-proved: 10`): a private function called with
+0..9 is proved; the same body exported, a generic instance, and a function called only from a
+closure keep their checks although every call passes small values; the binary split is proved
+except its final `+`; a midpoint of an assigned variable keeps its checks. Removing either
+exclusion changes the count and fails the test. `tests/runtime/ranges_callers_overflow.cap`: a
+private function with one caller passing 0..4 and another passing `2^62` keeps its check and
+stops (`CWE-190`), on the C backend and stage 0. All other `expect-proved` counts are unchanged.
+
+| calls benchmark | Ir | ratio to C |
+|---|---|---|
+| before | 923 M | 1.57 |
+| after (four of the five checks proved) | 739 M | 1.26 |
+| every check removed (benchmark study's experiment, not sound) | 476 M | 0.81 |
+
+Not done: the final `split_sum(lo, mid) + split_sum(mid, hi)`. Bounding it needs a range for the
+function's result, and the result of a recursive sum grows with the depth; an interval fixpoint
+widens it to any value. It would need a bound such as "the result is at most 10 × (hi - lo)",
+which is a relational invariant this prover does not have. The study found that the gain is
+largely all-or-nothing for GCC (any reachable stop prevents its recursion-to-loop rewrite), which
+is why the remaining check still costs most of the gap.

@@ -36,3 +36,9 @@
   benchmark at its own limit: 1.5 times the worst wall-time ratio measured on 10 December 2026
   (alloc 7, arrays 8, arrays_push 9, calls 8, fib 7, strings 20). The C backend's limit is
   unchanged.
+- Range prover across calls: the midpoint `lo + (hi - lo) / k` is known to lie between `lo` and
+  `hi`, and division by a positive divisor has a range for any dividend, so a binary split's
+  parameter ranges stay bounded through the call-site fixpoint. Exported functions and anything
+  with a `$` name (generic instances, interface methods, closures) get no caller-derived facts.
+  `bench/calls.cap` falls from 923 M to 739 M instructions (1.57× to 1.26× of C); the final `+` of
+  two recursive results keeps its check.

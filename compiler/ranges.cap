@@ -217,10 +217,42 @@ export Iv range(Rg r, Node e) {
         Iv y = range(r, e.kids[0]);
         return iv(-1 - y.hi, -1 - y.lo);
     }
-    if (is_int_arith(e)) { return bin_range(e.s, range(r, e.kids[0]), range(r, e.kids[1])); }
+    if (is_int_arith(e)) {
+        Iv between = full();
+        if (midpoint(r, e, between)) { return between; }
+        return bin_range(e.s, range(r, e.kids[0]), range(r, e.kids[1]));
+    }
     if (e.k == N_METHOD && e.s == "len") { return iv(0, LEN_MAX); }
     if (e.k == N_METHOD && e.s == "at" && is_stringish(ty_of(e.kids[0]))) { return iv(0, 255); }
     return full();
+}
+
+// x + (y - x) / k (or (y - x) / k + x), x a fixed variable and k a literal >= 1, lies
+// between x and y: with d = y - x (exact, or the program stopped), d / k truncates toward
+// zero, so it has d's sign and |d / k| <= |d|, and x + d / k is between x and x + d = y.
+// x is fixed, so both reads of it give the same value. Sets out to the hull of x's and y's
+// ranges. Interval arithmetic alone loses this (it treats the two x's as independent),
+// which is what kept the midpoint of a binary split, and every check fed by it, unproved.
+bool midpoint(Rg r, Node e, Iv out) {
+    if (e.k != N_BIN || e.s != "+" || e.kids.len() != 2) { return false; }
+    Node x = e.kids[0];
+    Node q = e.kids[1];
+    if (q.k == N_VAR) {
+        x = e.kids[1];
+        q = e.kids[0];
+    }
+    if (!is_fixed(r, x) || q.k != N_BIN || q.s != "/" || q.kids.len() != 2) { return false; }
+    Node d = q.kids[0];
+    Node k = q.kids[1];
+    if (!is_literal(k) || literal_value(k, 0) < 1) { return false; }
+    if (d.k != N_BIN || d.s != "-" || d.kids.len() != 2) { return false; }
+    Node x2 = d.kids[1];
+    if (x2.k != N_VAR || x2.s != x.s || x2.n != x.n) { return false; }
+    Iv rx = range(r, x);
+    Iv ry = range(r, d.kids[0]);
+    out.lo = imin(rx.lo, ry.lo);
+    out.hi = imax(rx.hi, ry.hi);
+    return true;
 }
 
 // The interval of a op b, given that the (possibly checked) operation succeeded.
@@ -236,6 +268,12 @@ export Iv bin_range(string op, Iv a, Iv b) {
     }
     if (op == "/") {
         if (a.lo >= 0 && b.lo > 0) { return iv(a.lo / b.hi, a.hi / b.lo); }
+        // A positive divisor, any dividend: truncating division is non-decreasing in the
+        // dividend, and for a fixed dividend it moves toward 0 as the divisor grows, so the
+        // extremes are at the corners. No corner overflows (only / -1 can).
+        if (b.lo > 0) {
+            return iv(imin(a.lo / b.lo, a.lo / b.hi), imax(a.hi / b.lo, a.hi / b.hi));
+        }
         return full();
     }
     if (op == "&") {
@@ -690,6 +728,11 @@ List<Iv> join_ivs(List<Iv> a, List<Iv> b) {
     return out;
 }
 
+bool contains_dollar(string s) {
+    for (int i = 0; i < s.len(); i += 1) { if (s.at(i) == '$') { return true; } }
+    return false;
+}
+
 // The largest threshold at or below v, and the smallest at or above it.
 int widen_down(int v) {
     if (v >= 1) { return 1; }
@@ -758,6 +801,13 @@ export bool same_facts(Map<List<Iv>> a, Map<List<Iv>> b) {
 export void enter_body(Rg r, Node d) {
     r.reached = true;
     if (r.off || d.k != N_FN || d.s == "main") { return; }
+    // A function that can be reached other than by the calls seen here gets no facts from
+    // its callers (and is taken to run): an exported function or method, which other
+    // modules may call, and any function the compiler made or instantiated (a name with
+    // '$': generic instances, interface implementations and dispatchers, closures). A
+    // top-level function cannot be a value (only closures are), so a call to it from a
+    // closure is a call seen here, with the closure's parameters as any value.
+    if (d.binding_id == EXPORTED || contains_dollar(d.s)) { return; }
     if (let known = r.params.get(d.s)) {
         if (known.len() != d.n) { return; }
         for (int i = 0; i < d.n; i += 1) {
