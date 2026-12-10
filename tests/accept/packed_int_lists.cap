@@ -1,0 +1,103 @@
+// spec: types.list types.generic
+// Packed List<int>: every list operation gives the same results as any other list, in
+// ordinary code, through generic code instantiated at int, inside structs, maps and other
+// lists, and while the collector runs (the C backend keeps List<int> storage pointer-free).
+struct Hist { string name; List<int> counts; }
+struct Holder<T> { List<T> items; T last; }
+
+int sum<T>(List<T> xs, fn(T) -> int f) {
+    int total = 0;
+    for (int i = 0; i < xs.len(); i += 1) { total += f(xs[i]); }
+    return total;
+}
+
+List<T> reversed<T>(List<T> xs) {
+    List<T> out = new List<T>();
+    for (int i = xs.len() - 1; i >= 0; i -= 1) { out.push(xs[i]); }
+    return out;
+}
+
+void put<T>(List<T> xs, int at, T v) { xs.insert(at, v); }
+
+string show(List<int> xs) {
+    List<string> parts = new List<string>();
+    for (int i = 0; i < xs.len(); i += 1) { parts.push(int_to_str(xs[i])); }
+    return "[" + join(parts, ",") + "]";
+}
+
+int main() {
+    List<int> xs = new List<int>();
+    for (int i = 0; i < 10; i += 1) { xs.push(i * i - 20); }
+    println(show(xs));
+    xs[3] = 9223372036854775807;
+    xs[4] = -9223372036854775807 - 1;
+    xs[0] += 5;
+    xs[1] -= 3;
+    println(show(xs));
+    xs.insert(0, 77);
+    xs.insert(xs.len(), 88);
+    xs.insert(5, 55);
+    println(show(xs));
+    println(int_to_str(xs.remove_at(0)) + " " + int_to_str(xs.remove_at(xs.len() - 1)) + " " + int_to_str(xs.remove_at(4)));
+    println(show(xs));
+    xs.sort();
+    println(show(xs));
+    if (let last = xs.pop()) { println("popped " + int_to_str(last)); }
+    int? p = xs.pop();
+    if (let q = p) { println("then " + int_to_str(q)); }
+    println(int_to_str(xs.len()));
+    xs.clear();
+    println(int_to_str(xs.len()) + " " + show(xs));
+    if (let none_left = xs.pop()) { println("unexpected " + int_to_str(none_left)); } else { println("empty pop is none"); }
+    // Growth well past the first allocation, with strings allocated in between so that
+    // collections happen while the integer storage is live.
+    List<int> big = new List<int>();
+    List<string> noise = new List<string>();
+    for (int i = 0; i < 20000; i += 1) {
+        big.push(i * 7919 % 10007);
+        noise.push("n" + int_to_str(i));
+        if (noise.len() > 50) { noise.clear(); }
+    }
+    int check = 0;
+    for (int i = 0; i < big.len(); i += 1) { check = (check * 31 + big[i]) % 1000000007; }
+    println("big " + int_to_str(big.len()) + " " + int_to_str(check));
+    // Generic code instantiated at int, next to the same code at string.
+    println(int_to_str(sum(big, |int v| v % 3)));
+    List<int> rb = reversed(big);
+    println(show(reversed(xs)) + " " + int_to_str(rb.len()) + " " + int_to_str(rb[0]) + " " + int_to_str(rb[19999]));
+    List<int> small = new List<int>();
+    put(small, 0, 3);
+    put(small, 0, 1);
+    put(small, 1, 2);
+    println(show(reversed(small)));
+    List<string> words = new List<string>();
+    words.push("a");
+    words.push("bb");
+    put(words, 1, "ccc");
+    println(join(reversed(words), "/") + " " + int_to_str(sum(words, |string w| w.len())));
+    Holder<int> h = new Holder<int>{items: small, last: 0};
+    h.items.push(4);
+    h.last = h.items[h.items.len() - 1];
+    println(show(h.items) + " " + int_to_str(h.last));
+    // Lists of lists, lists in structs and in maps: the outer storage holds references.
+    List<List<int>> grid = new List<List<int>>();
+    for (int r = 0; r < 4; r += 1) {
+        List<int> row = new List<int>();
+        for (int c = 0; c < 5; c += 1) { row.push(r * 10 + c); }
+        grid.push(row);
+    }
+    grid[2][3] = -1;
+    grid[1].push(99);
+    println(show(grid[1]) + " " + show(grid[2]));
+    Hist hist = new Hist{name: "h", counts: new List<int>()};
+    for (int i = 0; i < 6; i += 1) { hist.counts.push(0); }
+    for (int i = 0; i < 100; i += 1) { int slot = i % 6; hist.counts[slot] = hist.counts[slot] + i; }
+    println(hist.name + " " + show(hist.counts));
+    Map<List<int>> m = new Map<List<int>>();
+    m.set("k", small);
+    if (let got = m.get("k")) {
+        got.push(5);
+        println(show(got) + " " + show(small));
+    }
+    return 0;
+}

@@ -67,6 +67,13 @@ bool is_blist(Type t) {
     return t.k == TY_LIST && t.args[0].k == TY_BOOL;
 }
 
+// List<int> is packed too: the same CapList with the same checks, its storage pointer-free
+// (cap_ilist_push in runtime/capstan_rt.h). Generic code is monomorphised before code
+// generation, so an instance at int is a List<int> here and gets the packed form.
+bool is_ilist(Type t) {
+    return t.k == TY_LIST && t.args[0].k == TY_INT;
+}
+
 bool is_scalar(Type t) {
     return t.k == TY_INT || t.k == TY_BOOL;
 }
@@ -313,7 +320,7 @@ string gen_method(Gen g, Node e) {
     simple.push(is_simple(e.kids[0]));
     for (int i = 1; i < e.kids.len(); i += 1) {
         string code = gen_expr(g, e.kids[i]);
-        if (rt.k == TY_LIST && m == "push" && !is_blist(rt)) { code = to_val(rt.args[0], coerce(code, ty_of(e.kids[i]), rt.args[0])); }
+        if (rt.k == TY_LIST && m == "push" && !is_blist(rt) && !is_ilist(rt)) { code = to_val(rt.args[0], coerce(code, ty_of(e.kids[i]), rt.args[0])); }
         if (rt.k == TY_MAP && m == "set" && i == 2) { code = to_val(rt.args[0], coerce(code, ty_of(e.kids[i]), rt.args[0])); }
         codes.push(code);
         simple.push(is_simple(e.kids[i]));
@@ -335,6 +342,10 @@ string gen_method(Gen g, Node e) {
         if (m == "clear") { return wrap(s, "cap_blist_clear(" + r + ")"); }
         if (m == "remove_at") { return wrap(s, "cap_blist_remove(" + call_list(s.names, 0, loc(e)) + ")"); }
         if (m == "insert") { return wrap(s, "cap_blist_insert(" + call_list(s.names, 0, loc(e)) + ")"); }
+    }
+    if (is_ilist(rt)) {
+        if (m == "push") { return wrap(s, "cap_ilist_push(" + call_list(s.names, 0, "") + ")"); }
+        if (m == "insert") { return wrap(s, "cap_ilist_insert(" + call_list(s.names, 0, loc(e)) + ")"); }
     }
     if (rt.k == TY_LIST && m == "push") { return wrap(s, "cap_list_push(" + call_list(s.names, 0, "") + ")"); }
     if (rt.k == TY_LIST) {

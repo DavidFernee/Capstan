@@ -328,7 +328,8 @@ static CapList *cap_list_new(void) {
     return (CapList *)cap_alloc(sizeof(CapList));
 }
 
-static inline void cap_list_push(CapList *l, CapVal v) {
+/* Append; `plain` (a constant at every call) says the list is a List<int>. */
+static inline void cap_list_append(CapList *l, CapVal v, int plain) {
     if (CAP_UNLIKELY(!l || l->len < 0 || l->cap < 0 || l->len > l->cap ||
                      (l->cap > 0 && !l->items)))
         cap_panic("invalid list length/capacity", "CWE-682", 0);
@@ -337,7 +338,7 @@ static inline void cap_list_push(CapList *l, CapVal v) {
             cap_panic("list length exceeds allocation limit", "CWE-789", 0);
         int64_t nc = cap_rt_growth_capacity(l->cap, l->len + 1, 8, sizeof(CapVal), 0, 0);
         size_t bytes = cap_rt_checked_bytes((size_t)nc, sizeof(CapVal), 0, 0);
-        CapVal *ni = (CapVal *)cap_alloc(bytes);
+        CapVal *ni = (CapVal *)(plain ? cap_alloc_atomic(bytes) : cap_alloc(bytes));
         if (l->len) {
             size_t used = cap_rt_checked_bytes((size_t)l->len, sizeof(CapVal), 0, 0);
             memcpy(ni, l->items, used);
@@ -350,6 +351,17 @@ static inline void cap_list_push(CapList *l, CapVal v) {
     }
     l->items[l->len++] = v;
 }
+
+static inline void cap_list_push(CapList *l, CapVal v) { cap_list_append(l, v, 0); }
+
+/* Packed List<int>: the elements are the same unboxed, contiguous int64 words as in any
+   list (CapVal), and the storage is allocated pointer-free, so the collector never scans
+   it, like the native runtime's integer arrays (compiler/native.cap, "Lists"). The
+   compiler uses these for every List<int> (generic code is monomorphised first, so an
+   instance at int uses them too); every other operation, and every check, is the one all
+   lists share. Storage from cap_list_push is scanned, which is always safe, so a runtime
+   routine that builds a List<int> some other way is merely slower. */
+static inline void cap_ilist_push(CapList *l, int64_t v) { cap_list_append(l, cap_vi(v), 1); }
 
 static inline CapVal cap_list_get(CapList *l, int64_t i, int64_t loc) {
     if (CAP_UNLIKELY((uint64_t)i >= (uint64_t)l->len)) cap_panic("list index out of bounds", "CWE-125", loc);
@@ -399,12 +411,14 @@ static CapVal cap_list_remove(CapList *l, int64_t i, int64_t loc) {
     return v;
 }
 
-static void cap_list_insert(CapList *l, int64_t i, CapVal v, int64_t loc) {
+static inline void cap_list_insert_at(CapList *l, int64_t i, CapVal v, int64_t loc, int plain) {
     if (CAP_UNLIKELY((uint64_t)i > (uint64_t)l->len)) cap_panic("list insert position out of bounds", "CWE-787", loc);
-    cap_list_push(l, v);
+    cap_list_append(l, v, plain);
     memmove(l->items + i + 1, l->items + i, sizeof(CapVal) * (size_t)(l->len - 1 - i));
     l->items[i] = v;
 }
+static void cap_list_insert(CapList *l, int64_t i, CapVal v, int64_t loc) { cap_list_insert_at(l, i, v, loc, 0); }
+static void cap_ilist_insert(CapList *l, int64_t i, int64_t v, int64_t loc) { cap_list_insert_at(l, i, cap_vi(v), loc, 1); }
 
 /* Stable merge sort, so equal elements keep their order on every platform. */
 static int cap_cmp_i(CapVal a, CapVal b) { return a.i < b.i ? -1 : a.i > b.i; }
