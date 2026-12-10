@@ -257,6 +257,14 @@ Annex B's `CWE-789` row; two examples) and in `docs/SPEC.md`:
   confirm (David):* a negative size uses `CWE-789` rather than a new identifier.
 - For a reference type every element refers to the same object (`v` is evaluated once).
 - `new Map<T>(...)` with arguments is refused.
+- The limit on `n` is 2^44 for every element type in the C runtime (`CAP_LIST_FILL_MAX`), the
+  native runtime and stage 0, recorded in Annex C.2 (review rv32: the C runtime first used its
+  general per-list limit, 2^45 words or 2^48 booleans, so `n = 2^44 + 1` stopped with CWE-789
+  on native and stage 0 but tried to allocate on C). A size within the limit that the heap
+  cannot hold stops with CWE-400 on all three; stage 0, which has no heap limit, turns Python's
+  `MemoryError` into that stop. `tests/runtime/list_filled_limit_over.cap` (booleans),
+  `list_filled_limit_over_int.cap` (packed integers) and `list_filled_limit_at.cap` (2^44 with a
+  32 MiB heap) check the boundary on the C backend, the native backend and stage 0.
 
 Implemented in the parser; the checker (type checking and monomorphisation now visit the two
 operands); the C backend (`cap_list_new_filled`, `cap_blist_new_filled`: one allocation at the

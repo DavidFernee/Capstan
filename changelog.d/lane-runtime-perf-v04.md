@@ -42,3 +42,6 @@
   with a `$` name (generic instances, interface methods, closures) get no caller-derived facts.
   `bench/calls.cap` falls from 923 M to 739 M instructions (1.57× to 1.26× of C); the final `+` of
   two recursive results keeps its check.
+- `new List<T>(n, v)` has the same limit on `n`, 2^44, in the C runtime, the native runtime and
+  stage 0 (Annex C.2), with boundary tests on all three; stage 0 stops with CWE-400 instead of a
+  Python `MemoryError` when the list does not fit.

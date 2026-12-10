@@ -914,9 +914,14 @@ I64MIN, I64MAX = -(1 << 63), (1 << 63) - 1
 def _panic(msg, cwe):
     sys.stderr.write("runtime check failed: %s [%s prevented]\n" % (msg, cwe)); sys.exit(101)
 def _new_list_filled(n, v):
-    # Stage 0 has no storage limit (E.2); a size no list could have stops as the compiler's does.
+    # The limit on n is 2^44, as in the C and native runtimes (CAP_LIST_FILL_MAX). Stage 0
+    # has no heap limit of its own (E.2): a size within the limit that Python cannot hold
+    # stops with CWE-400, as the compiled program stops at its heap limit.
     if n < 0 or n > (1 << 44): _panic("list size in new List<T>(n, v) is negative or exceeds the limit on one list", "CWE-789")
-    return [v] * n
+    try:
+        return [v] * n
+    except MemoryError:
+        _panic("memory limit exceeded (raise it with CAPSTAN_MAX_HEAP)", "CWE-400")
 def _chk(v, op="+", cwe="CWE-190"):
     # The message and the identifier of the compiler's runtime (runtime/capstan_rt.h): the
     # identifier follows the operator, CWE-191 for binary - and CWE-190 for every other.

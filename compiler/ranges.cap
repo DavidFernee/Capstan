@@ -461,6 +461,9 @@ export Snap snap(Rg r) {
     return new Snap{env: copy, facts: r.idx.len(), seq_ok: r.seq_ok, rels: copy_rel(r)};
 }
 
+// Restore takes the snapshot's fact lists themselves, not copies, so each snapshot must be
+// restored at most once (every caller restores the snapshot it took, once, as it leaves the
+// region): a second restore would share lists that the first one's later facts changed.
 export void restore(Rg r, Snap s) {
     r.env = s.env;
     List<string> ni = new List<string>();

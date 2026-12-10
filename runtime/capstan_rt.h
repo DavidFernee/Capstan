@@ -395,10 +395,15 @@ static inline void cap_ilist_push(CapList *l, int64_t v) { cap_list_append(l, ca
 
 /* new List<T>(n, v): a list of n elements, each v, allocated at its final size (the
    collector's storage comes zeroed, so a zero v needs no stores). A negative n, or one
-   beyond the limit on one list, stops the program with CWE-789, as growth beyond the limit
-   does. `plain`: a List<int>, whose storage is pointer-free (as cap_ilist_push makes it). */
+   above CAP_LIST_FILL_MAX, stops the program with CWE-789 before anything is allocated; a
+   size within it that the heap cannot hold stops with CWE-400, as any allocation does.
+   `plain`: a List<int>, whose storage is pointer-free (as cap_ilist_push makes it). */
+/* The limit on n in new List<T>(n, v), for every element type: 2^44, the native runtime's
+   limit on one list (lib/native/rt.cap, rt_list_new_filled) and stage 0's, so that the
+   three stop alike (tests/runtime/list_filled_limit_*.cap). */
+#define CAP_LIST_FILL_MAX ((int64_t)1 << 44)
 static CapList *cap_list_new_filled_k(int64_t n, CapVal v, int plain, int64_t loc) {
-    if (CAP_UNLIKELY(n < 0 || (uint64_t)n > (uint64_t)cap_rt_max_count(sizeof(CapVal), 0, loc)))
+    if (CAP_UNLIKELY(n < 0 || n > CAP_LIST_FILL_MAX))
         cap_panic("list size in new List<T>(n, v) is negative or exceeds the limit on one list", "CWE-789", loc);
     CapList *l = cap_list_new();
     if (n > 0) {
@@ -548,7 +553,7 @@ static inline void cap_blist_push(CapBList *l, bool v) {
 
 /* new List<bool>(n, v), as cap_list_new_filled. */
 static CapBList *cap_blist_new_filled(int64_t n, bool v, int64_t loc) {
-    if (CAP_UNLIKELY(n < 0 || (uint64_t)n > (uint64_t)cap_rt_max_count(sizeof(bool), 0, loc)))
+    if (CAP_UNLIKELY(n < 0 || n > CAP_LIST_FILL_MAX))
         cap_panic("list size in new List<T>(n, v) is negative or exceeds the limit on one list", "CWE-789", loc);
     CapBList *l = cap_blist_new();
     if (n > 0) {
