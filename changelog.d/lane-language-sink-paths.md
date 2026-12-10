@@ -99,3 +99,5 @@
   `.csv`, `.txt`, `.c` and the others SPEC lists): refused at compile time for a fixed name and with
   -25 at run time (rv22). Shroud's `png_write` writes only under `.png`, through the new
   `dir_write_png`.
+- Annex C states the address space a program needs before `main`: about 3 MiB with the C backend
+  and 4.5 MiB with the native backend, which stops below it with status 102 (rv22).
