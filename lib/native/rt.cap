@@ -3532,15 +3532,24 @@ string rt_dir_write_temp(int pdir, string data, int mode, List<int> err) {
 
 // cap_fs_ext_fits: the extension of rel's last name, without ASCII case, is one of exts (S2).
 bool rt_fs_ext_fits(string rel, string exts) {
+    int dots = 0;
     int dot = -1;
     for (int i = 0; i < rel.len(); i += 1) {
-        if (rel.at(i) == 46) { dot = i; }
-        if (rel.at(i) == 47) { dot = -1; }
+        if (rel.at(i) == 46) {
+            dots += 1;
+            dot = i;
+        }
+        if (rel.at(i) == 47) {
+            dots = 0;
+            dot = -1;
+        }
     }
-    if (dot < 0) { return false; }
+    if (exts == "!") { return dots == 0; }
+    if (dots != 1) { return false; }
     List<string> low = new List<string>();
     for (int i = dot + 1; i < rel.len(); i += 1) {
         int c = rel.at(i);
+        if (c >= 128) { return false; }
         if (c >= 'A' && c <= 'Z') { c = c + 32; }
         low.push(char_str(c));
     }
@@ -3567,17 +3576,21 @@ int rt_dir_write_log(RtHost d, string rel, string data) { return rt_dir_write_as
 int rt_dir_write_json(RtHost d, string rel, string data) { return rt_dir_write_as(d, rel, data, "json"); }
 int rt_dir_write_c(RtHost d, string rel, string data) { return rt_dir_write_as(d, rel, data, "c h"); }
 int rt_dir_write_png(RtHost d, string rel, string data) { return rt_dir_write_as(d, rel, data, "png"); }
-// cap_dir_write_bytes, cap_dir_create_bytes: Bytes never under a text format's extension.
-const string RT_FS_TEXT_EXTS = "html htm xhtml shtml svg svgz xml xsl xslt js mjs cjs css json jsonp csv tsv log txt md c h cc cpp hpp php asp aspx jsp";
-int rt_dir_write_bytes(RtHost d, string rel, string data) {
-    if (rt_dir_live(d) != 0) { return rt_dir_fail(d, -2); }
-    if (rt_fs_ext_fits(rel, RT_FS_TEXT_EXTS)) { return rt_dir_fail(d, -25); }
-    return rt_dir_write(d, rel, data);
-}
-int rt_dir_create_bytes(RtHost d, string rel, string data) {
-    if (rt_dir_live(d) != 0) { return rt_dir_fail(d, -2); }
-    if (rt_fs_ext_fits(rel, RT_FS_TEXT_EXTS)) { return rt_dir_fail(d, -25); }
-    return rt_dir_create(d, rel, data);
+int rt_dir_write_bin(RtHost d, string rel, string data) { return rt_dir_write_as(d, rel, data, "bin"); }
+int rt_dir_write_asm(RtHost d, string rel, string data) { return rt_dir_write_as(d, rel, data, "s"); }
+int rt_dir_write_cap(RtHost d, string rel, string data) { return rt_dir_write_as(d, rel, data, "cap"); }
+int rt_dir_write_exec(RtHost d, string rel, string data) { return rt_dir_write_as(d, rel, data, "!"); }
+// cap_arg_write: Bytes to the file the operator named as argument i.
+int rt_arg_write(int i, string data) {
+    if (let d = rt_host_arg_parent(i, "write,create")) {
+        if (let name = rt_arg_name(i)) {
+            int r = rt_dir_write(d, name, data);
+            rt_host_close(d);
+            return r;
+        }
+        rt_host_close(d);
+    }
+    return -1;
 }
 
 // cap_fs_place_new: give the temporary tmp in pdir the name name, which must not exist, never

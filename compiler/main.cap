@@ -317,25 +317,26 @@ int main() {
     Directory? std_dir = none;
     if (std_at >= 0) { std_dir = host_arg_directory(std_at, "read"); }
     Source map_file = no_source(map_path);
-    if (map_at >= 0) {
-        if (let d = host_arg_parent(map_at, "write,create")) {
-            map_file.root = d;
-            if (let n = arg_name(map_at)) { map_file.rel = n; }
-        }
-    }
-    Emitted em = new Emitted{parts: new List<string>()};
+    Emitted em = new Emitted{parts: new List<string>(), map: new List<string>()};
     int status = compile(ctx, cmd, sources, rt_path, map_file, kernel, stdlib, std_dir, net_ipv4, em);
     if (status != 0 || cmd == "check") { return status; }
     string data = "";
     if (em.parts.len() == 1) { data = em.parts[0]; } else { data = join(em.parts, ""); }
     em.parts = new List<string>();
-    int wrote = -1;
-    if (let d = host_arg_parent(out_at, "write,create")) {
-        // S2: a native executable is the code generator's Bytes; C is its CSource, written only
-        // to a name ending in .c or .h.
-        if (let n = arg_name(out_at)) {
-            if (cmd == "native") { wrote = dir_write(d, n, file_bytes(data)); } else { wrote = dir_write_c(d, n, c_source(data)); }
+    // The symbol map (--map) and a native executable are the code generator's Bytes, written to
+    // the files the operator named (arg_write); C is its CSource, written only to a name ending
+    // in .c or .h (S2).
+    if (map_at >= 0 && em.map.len() > 0) {
+        if (arg_write(map_at, file_bytes(em.map[0])) != 0) {
+            println("capstanc: cannot write the symbol map " + map_path);
+            return 1;
         }
+    }
+    int wrote = -1;
+    if (cmd == "native") {
+        wrote = arg_write(out_at, file_bytes(data));
+    } else if (let d = host_arg_parent(out_at, "write,create")) {
+        if (let n = arg_name(out_at)) { wrote = dir_write_c(d, n, c_source(data)); }
     }
     if (wrote != 0) {
         println("capstanc: cannot write " + out);
@@ -345,7 +346,7 @@ int main() {
 }
 
 // What compile produced: the output file's contents, in parts.
-export struct Emitted { List<string> parts; }
+export struct Emitted { List<string> parts; List<string> map; }
 
 // The name a native executable records for a source: path_text() of its RelPath, under std/ for
 // a standard-library module; a file of the compiler's own copy of Seachest by that name, which is
@@ -530,7 +531,7 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
         for (int f = 0; f < ctx.files.len(); f += 1) {
             if (ctx.files[f] == rt_path) { rt_file = f; }
         }
-        if (let image = native_generate(c, decls, rt_file, map_file.name, map_file.root, map_file.rel, names, kernel)) {
+        if (let image = native_generate(c, decls, rt_file, map_file.name, em.map, names, kernel)) {
             em.parts.push(image);
             return 0;
         }

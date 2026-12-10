@@ -101,3 +101,9 @@
   `dir_write_png`.
 - Annex C states the address space a program needs before `main`: about 3 MiB with the C backend
   and 4.5 MiB with the native backend, which stops below it with status 102 (rv22).
+- `Bytes` is written only by the writer of its maker's format (rv27, replacing the deny-list of
+  text extensions): `dir_write_png`, `dir_write_bin` (`.bin`, `.elf`), `dir_write_asm` (`.s`),
+  `dir_write_cap`, `dir_write_exec` (no `.`), or `arg_write(i, data)` for the file the operator
+  named; `dir_write` and `dir_create` refuse `Bytes`. Every typed writer requires exactly one `.`
+  in the last name and an ASCII extension, so `x.php.png` and look-alikes such as `a.jſ` are
+  refused. The compiler writes its executables and symbol maps with `arg_write`.

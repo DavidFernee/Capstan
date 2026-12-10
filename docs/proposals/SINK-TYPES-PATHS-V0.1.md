@@ -566,12 +566,24 @@ privileged, so that the change is one function and this table.
 | | | `tests/unit/native_direct_elf_vectors.cap`, `tests/unit/native_assurance_vectors.cap` | ELF test vectors |
 | | | `tests/io/input_and_files.cap`, `tests/shroud/png_budget.cap` | runtime tests that every byte value survives a write |
 
-None of the three accepts `Tainted`. Every call site is listed in the changelog of rv14 B2. Where `Bytes` may be written (rv22): never under a text
-format's extension (the list in SPEC and `fmt_text_extensions`), and Shroud's `png_write` only
-under `.png` (`dir_write_png`). Of the two rules the review offered, requiring each producing
-module's own extension is the stricter, but the compiler's native images and symbol maps have no
-extension of their own (the operator names them), so the deny-list of text extensions is the
-rule for `Bytes` in general and the PNG encoder is bound to its own.
+None of the three accepts `Tainted`. Every call site is listed in the changelog of rv14 B2. Where `Bytes` may be written (rv27, replacing rv22's deny-list of text
+extensions, which no list can complete: `phtml`, `php5`, `hta`, `svgz`, `jspx`, `ps1`, `cgi` and
+more were missing): only by the writer of its maker's format. `dir_write` and `dir_create` refuse
+`Bytes`; the writers are `dir_write_png` (`.png`: Shroud's `png_write`), `dir_write_bin` (`.bin`,
+`.elf`: CCAM and the byte-survival tests), `dir_write_asm` (`.s`: CCAM), `dir_write_cap` (`.cap`:
+the formatter), `dir_write_exec` (a name with no `.`: the ELF test vectors) and `arg_write(i, data)`
+for the file the operator named (the compiler's executables and `--map` symbol maps, and the native
+drivers), whose name the operator, not the program, chose. Every typed writer requires exactly one
+`.` in the last name, followed by ASCII equal, without ASCII case, to one of its extensions, so a
+name of two extensions (`x.php.png`) or a look-alike extension (`a.jſ`, `x.ｈｔｍｌ`) does not fit:
+no character outside ASCII equals one inside it, by case folding or by best fit, and D9 refuses
+every best-fit `.` in a name.
+
+*A rename race.* `dir_write` of an existing file checks the exact name and then renames over it:
+two steps. On a folding volume another process with write access to the directory may, between
+them, put an entry with another spelling in its place, which the rename then replaces. This is
+the race of section 4.3 (something with write authority inside the root can change which object a
+name means); it never reaches outside the root.
 
 ## 6. How this closes I05 F05, in the contract's terms
 

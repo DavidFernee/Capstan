@@ -24,7 +24,7 @@ void direct_vector(Directory directory, string name, List<int> types,
     CCAMDirectResult record = ccam_direct_elf_with_record(functions, 0, steps, true);
     if (!record.ok) { exit(1); }
     direct_write_vector(directory, name, image.bytes);
-    direct_write_vector(directory, name + ".record", record.bytes);
+    direct_write_vector(directory, name + "-record", record.bytes);
 
     // Report the reference fields independently of the emitted ELF.
     println(name + "\t" + machine.trap_code + "\t" + int_to_str(machine.halt_value) +
@@ -38,7 +38,7 @@ void direct_write_vector(Directory directory, string name, List<int> image) {
         bytes.push(char_str(image[i]));
     }
     int wrote = -1;
-    if (let path = validate_name(name)) { wrote = dir_write(directory, path, file_bytes(join(bytes, ""))); }
+    if (let path = validate_name(name)) { wrote = dir_write_exec(directory, path, file_bytes(join(bytes, ""))); }
     if (wrote != 0) { exit(1); }
 }
 

@@ -3229,19 +3229,25 @@ static int64_t cap_dir_write(CapHost *d, CapStr *rel, CapStr *data) {
 #endif
 }
 
-/* The typed writes (SINK-TYPES-V0.1, S2): each format is written only to a name whose
-   extension, the part after the last '.' of the last name, compared without ASCII case, is one
-   of its own (exts, separated by spaces), so that whoever chooses the name cannot choose how the
-   program's text is read (CWE-434). The checker refuses a fixed name that does not fit; this
-   refuses a validated one: HOST_FS_FORMAT_MISMATCH, and nothing is written. */
+/* The typed writes (SINK-TYPES-V0.1, S2, an allow-list since rv27): each format is written
+   only to a last name with exactly one '.', followed by ASCII that is, without ASCII case, one of
+   the format's extensions (exts, separated by spaces; "!" for an executable, a name with no
+   '.'), so that whoever chooses the name cannot choose how the program's text or bytes are read
+   (CWE-434): not x.php.png, not a.html.xyz, and not a look-alike of an extension (a.jſ,
+   x.ｈｔｍｌ), since no character outside ASCII equals one inside it by case folding, and D9 refuses
+   every best-fit '.' in a name. The checker refuses a fixed name that does not fit; this refuses
+   a validated one: HOST_FS_FORMAT_MISMATCH, and nothing is written. */
 static bool cap_fs_ext_fits(CapStr *rel, const char *exts) {
-    int64_t dot = -1;
+    int64_t start = 0, dots = 0, dot = -1;
     for (int64_t i = 0; i < rel->len; i++) {
-        if (rel->data[i] == '.') dot = i;
-        if (rel->data[i] == '/') dot = -1;
+        if (rel->data[i] == '/') { start = i + 1; dots = 0; dot = -1; }
+        else if (rel->data[i] == '.') { dots++; dot = i; }
     }
-    if (dot < 0) return false;
+    (void)start;
+    if (strcmp(exts, "!") == 0) return dots == 0;   /* an executable: no '.' at all */
+    if (dots != 1) return false;                     /* x.php.png, a.html.xyz */
     int64_t n = rel->len - dot - 1;
+    for (int64_t k = 0; k < n; k++) if ((unsigned char)rel->data[dot + 1 + k] >= 0x80) return false;   /* look-alikes */
     const char *e = exts;
     while (*e) {
         size_t w = strcspn(e, " ");
@@ -3270,18 +3276,23 @@ static int64_t cap_dir_write_log(CapHost *d, CapStr *rel, CapStr *data) { return
 static int64_t cap_dir_write_json(CapHost *d, CapStr *rel, CapStr *data) { return cap_dir_write_as(d, rel, data, "json"); }
 static int64_t cap_dir_write_c(CapHost *d, CapStr *rel, CapStr *data) { return cap_dir_write_as(d, rel, data, "c h"); }
 static int64_t cap_dir_write_png(CapHost *d, CapStr *rel, CapStr *data) { return cap_dir_write_as(d, rel, data, "png"); }
-/* Bytes is never written under a text format's extension (fmt_text_extensions in the checker). */
-static const char cap_fs_text_exts[] = "html htm xhtml shtml svg svgz xml xsl xslt js mjs cjs css json jsonp csv tsv log txt md c h cc cpp hpp php asp aspx jsp";
-static int64_t cap_dir_create(CapHost *d, CapStr *rel, CapStr *data);
-static int64_t cap_dir_write_bytes(CapHost *d, CapStr *rel, CapStr *data) {
-    if (cap_dir_live(d)) return cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY);
-    if (cap_fs_ext_fits(rel, cap_fs_text_exts)) return cap_dir_fail(d, CAP_HE_FS_FORMAT_MISMATCH);
-    return cap_dir_write(d, rel, data);
-}
-static int64_t cap_dir_create_bytes(CapHost *d, CapStr *rel, CapStr *data) {
-    if (cap_dir_live(d)) return cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY);
-    if (cap_fs_ext_fits(rel, cap_fs_text_exts)) return cap_dir_fail(d, CAP_HE_FS_FORMAT_MISMATCH);
-    return cap_dir_create(d, rel, data);
+static int64_t cap_dir_write_bin(CapHost *d, CapStr *rel, CapStr *data) { return cap_dir_write_as(d, rel, data, "bin"); }
+static int64_t cap_dir_write_asm(CapHost *d, CapStr *rel, CapStr *data) { return cap_dir_write_as(d, rel, data, "s"); }
+static int64_t cap_dir_write_cap(CapHost *d, CapStr *rel, CapStr *data) { return cap_dir_write_as(d, rel, data, "cap"); }
+static int64_t cap_dir_write_exec(CapHost *d, CapStr *rel, CapStr *data) { return cap_dir_write_as(d, rel, data, "!"); }
+static CapHost *cap_host_arg_parent(int64_t i, CapStr *rights);
+static CapStr *cap_arg_name(int64_t i);
+/* arg_write(i, data): Bytes to the file the operator named as argument i, beneath the directory
+   that holds it (host_arg_parent with write and create, arg_name), never through a link: the
+   operator chose the name, so no extension is required. 0 or a negative error. */
+static int64_t cap_arg_write(int64_t i, CapStr *data) {
+    CapStr *rights = cap_str_new("write,create", 12);
+    CapHost *d = cap_host_arg_parent(i, rights);
+    CapStr *name = cap_arg_name(i);
+    if (!d || !name) { if (d) cap_host_close(d); return CAP_HE_INVALID_ARGUMENT; }
+    int64_t r = cap_dir_write(d, name, data);
+    cap_host_close(d);
+    return r;
 }
 
 /* Create the regular file rel beneath d with exactly data, failing with

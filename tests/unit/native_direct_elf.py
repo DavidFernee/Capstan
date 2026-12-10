@@ -298,7 +298,7 @@ def compare_ccam_vectors(capstan, directory):
         image = directory / name
         image.chmod(0o700)
         assert run_case(image, directory / "oracle-result") == expected, row
-        record_image = directory / (name + ".record")
+        record_image = directory / (name + "-record")
         record_image.chmod(0o700)
         status, record = run_case(record_image, directory / "oracle-record")
         assert status == 0, (row, status, record)
@@ -317,7 +317,7 @@ def compare_ccam_vectors(capstan, directory):
     partial = directory / "partial-record"
     short_write = subprocess.run(
         ["bash", "-c", 'ulimit -f 1; exec "$1" 3>"$2"', "short-record",
-         directory / "max-record.record", partial],
+         directory / "max-record-record", partial],
         capture_output=True,
         timeout=5,
     )

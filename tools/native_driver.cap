@@ -36,14 +36,6 @@ export void native_usage() {
     println("usage: capstan-native --root /workspace -o output [--direct [--direct-steps N] [--direct-record]] [--strict] [--release] [--keep-checks] file.cap...");
 }
 
-// The output file: its name beneath the directory that holds it, never through a link.
-int native_write(Directory? dir, PathName? name, string data) {
-    if (let d = dir) {
-        if (let n = name) { return dir_write(d, n, file_bytes(data)); }
-    }
-    return -1;
-}
-
 int main() {
     List<Tainted> arguments = args(4096, 4096, 16777216);
     Ctx context = new Ctx{
@@ -130,8 +122,6 @@ int main() {
     // The workspace and the output are the operator's arguments, opened by position: sources
     // are read beneath the workspace Directory, never through a link (SINK-TYPES-PATHS-V0.1).
     Directory? opened = host_arg_directory(root_at, "read");
-    Directory? out_dir = host_arg_parent(out_at, "write,create");
-    PathName? out_name = arg_name(out_at);
     if (let _w = opened) {} else {
         println("capstan native: cannot open the workspace root");
         return 2;
@@ -268,7 +258,7 @@ int main() {
         for (int i = 0; i < image.bytes.len(); i += 1) {
             bytes.push(char_str(image.bytes[i]));
         }
-        if (native_write(out_dir, out_name, join(bytes, "")) != 0) {
+        if (arg_write(out_at, file_bytes(join(bytes, ""))) != 0) {
             println("capstan native: cannot write ELF file '" + output_path + "'");
             return 1;
         }
@@ -280,7 +270,7 @@ int main() {
         println("capstan native: backend rejected program: " + native.error);
         return 1;
     }
-    if (native_write(out_dir, out_name, native.assembly) != 0) {
+    if (arg_write(out_at, file_bytes(native.assembly)) != 0) {
         println("capstan native: cannot write assembly file '" + output_path + "'");
         return 1;
     }

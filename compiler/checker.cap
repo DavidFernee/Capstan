@@ -2504,39 +2504,43 @@ export string fmt_extensions(string f) {
     if (f == "dir_write_json") { return "json"; }
     if (f == "dir_write_c") { return "c h"; }
     if (f == "dir_write_png") { return "png"; }
+    if (f == "dir_write_bin") { return "bin"; }
+    if (f == "dir_write_asm") { return "s"; }
+    if (f == "dir_write_cap") { return "cap"; }
+    if (f == "dir_write_exec") { return "!"; }
     return "";
 }
 
-// The extensions of text formats, under which Bytes is never written (CWE-434): a browser, a
-// spreadsheet, a log viewer or a compiler would read the bytes as its own text. The runtimes hold
-// the same list (cap_fs_text_exts).
-export string fmt_text_extensions() {
-    return "html htm xhtml shtml svg svgz xml xsl xslt js mjs cjs css json jsonp csv tsv log txt md c h cc cpp hpp php asp aspx jsp";
-}
-
-// dir_write or dir_create of Bytes under a fixed name: not one of a text format.
-void fmt_check_bytes_name(Checker c, string f, Node at) {
-    if (let v = fixed_value(c, at, 0)) {
-        if (fmt_name_fits(v, fmt_text_extensions())) {
-            error_at(c.ctx, at, "CWE-434", f + "() writes Bytes, which is not written under the extension of a text format: \"" + display_path(v) + "\" would be read as text by whatever opens it (SINK-TYPES-V0.1, S2)");
+// Whether the path text v ends in a name of the format whose extensions are exts (rv27): the last
+// name has exactly one '.', and what follows it is ASCII and, without ASCII case, one of exts. So
+// x.php.png and a.html.xyz do not fit, and neither does a look-alike of an extension (a.jſ,
+// x.ｈｔｍｌ): no character outside ASCII equals one inside it, by case folding or by a Windows
+// best-fit conversion (whose '.' look-alikes D9 refuses in every name). exts "!" (an executable)
+// is a last name with no '.' at all.
+export bool fmt_name_fits(string v, string exts) {
+    int start = 0;
+    for (int i = 0; i < v.len(); i += 1) {
+        if (v.at(i) == '/') { start = i + 1; }
+    }
+    int dots = 0;
+    int dot = -1;
+    for (int i = start; i < v.len(); i += 1) {
+        if (v.at(i) == '.') {
+            dots += 1;
+            dot = i;
         }
     }
-}
-
-// Whether the path text v ends in a name whose extension is one of exts.
-export bool fmt_name_fits(string v, string exts) {
-    int dot = -1;
-    for (int i = 0; i < v.len(); i += 1) {
-        if (v.at(i) == '.') { dot = i; }
-        if (v.at(i) == '/') { dot = -1; }
+    if (exts == "!") { return dots == 0; }
+    if (dots != 1) { return false; }
+    for (int i = dot + 1; i < v.len(); i += 1) {
+        if (v.at(i) >= 0x80) { return false; }
     }
-    if (dot < 0) { return false; }
     string ext = lower(v.slice(dot + 1, v.len()));
-    int start = 0;
+    int from = 0;
     for (int i = 0; i <= exts.len(); i += 1) {
         if (i == exts.len() || exts.at(i) == ' ') {
-            if (exts.slice(start, i) == ext) { return true; }
-            start = i + 1;
+            if (exts.slice(from, i) == ext) { return true; }
+            from = i + 1;
         }
     }
     return false;
@@ -2547,7 +2551,9 @@ void fmt_check_literal_name(Checker c, string f, Node at) {
     if (let v = fixed_value(c, at, 0)) {
         string exts = fmt_extensions(f);
         if (exts != "" && !fmt_name_fits(v, exts)) {
-            error_at(c.ctx, at, "CWE-434", f + "() writes a file of its own format, and \"" + display_path(v) + "\" does not end in ." + join_words(exts, " or .") + " (SINK-TYPES-V0.1, S2)");
+            string want = "end in ." + join_words(exts, " or .") + " with no other '.' in its name";
+            if (exts == "!") { want = "be a name with no '.' (an executable)"; }
+            error_at(c.ctx, at, "CWE-434", f + "() writes a file of its own format, and \"" + display_path(v) + "\" does not " + want + " (SINK-TYPES-V0.1, S2)");
         }
     }
 }
@@ -2619,7 +2625,7 @@ List<string> builtin_names() {
     b.push("host_arg_parent"); b.push("arg_name"); b.push("dir_sub"); b.push("dir_read"); b.push("dir_write"); b.push("dir_create");
     b.push("dir_make"); b.push("dir_remove"); b.push("dir_write_html"); b.push("dir_write_log"); b.push("dir_write_csv"); b.push("dir_list"); b.push("dir_error");
     b.push("dir_write_json"); b.push("dir_write_c"); b.push("c_source"); b.push("json_text"); b.push("file_bytes");
-    b.push("path_name"); b.push("path_parent"); b.push("dir_remove_dir"); b.push("dir_write_png"); b.push("dir_write_bytes"); b.push("dir_create_bytes");
+    b.push("path_name"); b.push("path_parent"); b.push("dir_remove_dir"); b.push("dir_write_png"); b.push("dir_write_bin"); b.push("dir_write_asm"); b.push("dir_write_cap"); b.push("dir_write_exec"); b.push("arg_write");
     b.push("net_deadline_after"); b.push("net_deadline_left_ms");
     b.push("host_tcp"); b.push("host_tcp4"); b.push("tcp_connect"); b.push("tcp_send"); b.push("tcp_receive"); b.push("net_status");
     b.push("host_udp"); b.push("host_udp4"); b.push("udp_open"); b.push("udp_send"); b.push("udp_receive");
@@ -2864,6 +2870,21 @@ Type check_call(Checker c, Node e) {
         }
         return mk_wrap(TY_OPT, mk_named(TY_HOST, "Directory"));
     }
+    // arg_write(i, data): Bytes written to the file the operator named as command-line argument i
+    // (its directory as host_arg_parent gives it, and arg_name(i) beneath it): the operator, not
+    // the program, chose the name, so it is bound to no extension. Issues host authority, so main
+    // or a test only.
+    if (f == "arg_write") {
+        if (c.fn_name != "main" && !c.in_test) {
+            error_at(c.ctx, e, "CWE-250", "arg_write() writes the file the operator named and may only be called in main or a test");
+        }
+        want_args(c, e, 0, 2, f);
+        if (n == 2) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "arg_write() argument position");
+            expect_type(c, e.kids[1], ty_of(e.kids[1]), fmt_type("Bytes"), "arg_write() data");
+        }
+        return mk_type(TY_INT);
+    }
     if (f == "arg_name") {
         want_args(c, e, 0, 1, f);
         if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "arg_name() argument position"); }
@@ -2915,13 +2936,13 @@ Type check_call(Checker c, Node e) {
     // (a typed fragment only as a whole document), dir_write_csv CsvText, dir_write_log LogText,
     // dir_write_json JsonText and dir_write_c CSource. A name that is fixed text is checked here;
     // a validated name is checked by the runtime (HOST_FS_FORMAT_MISMATCH, -25).
-    // Bytes (binary data) names no text format, so it is never written under a text format's
-    // extension (fmt_text_extension: a page, a script, a style sheet, data, a log, source):
-    // refused at compile time for a fixed name and at run time otherwise (-25). dir_write and
-    // dir_create of Bytes become dir_write_bytes and dir_create_bytes, which check the name;
-    // dir_write_png takes Bytes only under .png.
+    // Bytes (binary data) is written only by the writer of its maker's format, bound to that
+    // format's extension (an allow-list, rv27): dir_write_png (.png), dir_write_bin (.bin),
+    // dir_write_asm (.s), dir_write_cap (.cap), dir_write_exec (a name with no '.') or
+    // arg_write (the file the operator named). dir_write and dir_create of Bytes are refused.
     if (f == "dir_write" || f == "dir_create" || f == "dir_write_html" || f == "dir_write_log" || f == "dir_write_csv"
-        || f == "dir_write_json" || f == "dir_write_c" || f == "dir_write_png" || f == "dir_write_bytes" || f == "dir_create_bytes") {
+        || f == "dir_write_json" || f == "dir_write_c" || f == "dir_write_png" || f == "dir_write_bin" || f == "dir_write_asm"
+        || f == "dir_write_cap" || f == "dir_write_exec") {
         want_args(c, e, 0, 3, f);
         if (n == 3) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), f + "() directory");
@@ -2936,12 +2957,8 @@ Type check_call(Checker c, Node e) {
             if (f == "dir_write_csv") { expected = mk_type(TY_CSV); }
             if (f == "dir_write_json") { expected = fmt_type("JsonText"); }
             if (f == "dir_write_c") { expected = fmt_type("CSource"); }
-            if (f == "dir_write_png" || f == "dir_write_bytes" || f == "dir_create_bytes") { expected = fmt_type("Bytes"); }
+            if (f == "dir_write_png" || f == "dir_write_bin" || f == "dir_write_asm" || f == "dir_write_cap" || f == "dir_write_exec") { expected = fmt_type("Bytes"); }
             bool generic = f == "dir_write" || f == "dir_create";
-            if (generic && wt.k == TY_FMT && wt.name == "Bytes") {
-                fmt_check_bytes_name(c, f, e.kids[1]);
-                e.s = f + "_bytes";
-            }
             if (mentions_deep(e.kids[2], 2)) {
                 error_at(c.ctx, e.kids[2], "CWE-256", "passwords must never be written out; store hash_password() of it instead");
             } else if (generic && is_contextual_text(wt)) {
@@ -2952,12 +2969,13 @@ Type check_call(Checker c, Node e) {
                 error_at(c.ctx, e.kids[2], "CWE-532", "a Secret cannot be written by " + f + "()");
             } else if (generic && wt.k == TY_STR && !const_text(c, e.kids[2], 0)) {
                 error_at(c.ctx, e.kids[2], "CWE-434", f + "() writes fixed text or Bytes; text computed at run time names no format, so whoever chooses the file's name chooses how it is read (escape_c() of input, written as evil.html, is a script). Write it with the sink of its format: dir_write_html, dir_write_csv, dir_write_log, dir_write_json or dir_write_c (SINK-TYPES-V0.1, S2)");
-            } else if (generic && !(wt.k == TY_STR || (wt.k == TY_FMT && wt.name == "Bytes") || wt.k == TY_ERR)) {
+            } else if (generic && wt.k == TY_FMT && wt.name == "Bytes") {
+                error_at(c.ctx, e.kids[2], "CWE-434", f + "() does not write Bytes: binary data is written by the writer of its format, bound to that format's extension (dir_write_png, dir_write_bin, dir_write_asm, dir_write_cap, dir_write_exec, or arg_write for the file the operator named), so no name can make a browser or an interpreter read it (SINK-TYPES-V0.1, S2)");
+            } else if (generic && !(wt.k == TY_STR || wt.k == TY_ERR)) {
                 expect_type(c, e.kids[2], wt, mk_type(TY_STR), f + "() data");
             } else if (!generic) {
                 expect_type(c, e.kids[2], wt, expected, f + "() data");
-                if (f == "dir_write_bytes" || f == "dir_create_bytes") { fmt_check_bytes_name(c, f, e.kids[1]); }
-                else { fmt_check_literal_name(c, f, e.kids[1]); }
+                fmt_check_literal_name(c, f, e.kids[1]);
             }
         }
         return mk_type(TY_INT);
@@ -3795,7 +3813,7 @@ void check_stmt(Checker c, Node s) {
         if (ex.k != N_CALL && ex.k != N_METHOD && et.k != TY_ERR) {
             error_at(c.ctx, s, "", "expression result is unused");
         }
-        if (ex.k == N_CALL && (ex.s == "dir_write" || ex.s == "dir_write_json" || ex.s == "dir_write_png" || ex.s == "dir_write_bytes" || ex.s == "dir_create_bytes" || ex.s == "dir_write_c" || ex.s == "dir_write_html" || ex.s == "dir_write_log" || ex.s == "dir_write_csv" || ex.s == "dir_create" || ex.s == "dir_make" || ex.s == "dir_remove" || ex.s == "dir_remove_dir")) {
+        if (ex.k == N_CALL && (ex.s == "dir_write" || ex.s == "dir_write_json" || ex.s == "dir_write_png" || ex.s == "dir_write_bin" || ex.s == "dir_write_asm" || ex.s == "dir_write_cap" || ex.s == "dir_write_exec" || ex.s == "arg_write" || ex.s == "dir_write_c" || ex.s == "dir_write_html" || ex.s == "dir_write_log" || ex.s == "dir_write_csv" || ex.s == "dir_create" || ex.s == "dir_make" || ex.s == "dir_remove" || ex.s == "dir_remove_dir")) {
             warn_at(c.ctx, s, "CWE-252", "result of " + ex.s + "() is ignored; a negative result means nothing was changed");
         }
         if (ex.k == N_CALL && ex.s == "stdout_write") {

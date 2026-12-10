@@ -2401,7 +2401,7 @@ string prelude_builtin(string f) {
     if (f == "dir_make") { return "rt_dir_make"; }
     if (f == "dir_remove") { return "rt_dir_remove"; }
     if (f == "dir_remove_dir") { return "rt_dir_remove_dir"; }
-    if (f == "dir_write_png" || f == "dir_write_bytes" || f == "dir_create_bytes") { return "rt_" + f; }
+    if (f == "dir_write_png" || f == "dir_write_bin" || f == "dir_write_asm" || f == "dir_write_cap" || f == "dir_write_exec" || f == "arg_write") { return "rt_" + f; }
     if (f == "dir_list") { return "rt_dir_list"; }
     if (f == "dir_error") { return "rt_dir_error"; }
     if (f == "display_send") { return "rt_display_send"; }
@@ -4042,7 +4042,7 @@ bool nx_omitted(NGen g, Node d) {
     return d.k == N_FN && d.file == g.rt_file && !g.c.net_ipv4 && d.s.len() > 8 && d.s.slice(0, 8) == "rt_net4_";
 }
 
-export string? native_generate(Checker c, List<Node> decls, int rt_file, string map_path, Directory? map_dir, RelPath? map_rel, List<string> file_names, bool kernel) {
+export string? native_generate(Checker c, List<Node> decls, int rt_file, string map_path, List<string> map_out, List<string> file_names, bool kernel) {
     NGen g = new NGen{c: c, rt_file: rt_file, code: new List<int>(), data: new List<int>(),
         lab_pos: new List<int>(), fix_at: new List<int>(), fix_lab: new List<int>(),
         fn_lab: new Map<int>(), rt_lab: new Map<int>(), lits: new Map<int>(), globals: new Map<int>(),
@@ -4154,15 +4154,8 @@ export string? native_generate(Checker c, List<Node> decls, int rt_file, string 
         entry = g.k_entry;
     }
     if (any_seachest) { nx_seal_seachest(g, sealed_data_start, entry); }
-    // The symbol map is a file the operator named (--map), opened by main (SINK-TYPES-PATHS-V0.1).
-    int map_written = -1;
-    if (let md = map_dir) {
-        if (let mr = map_rel) { map_written = dir_write(md, mr, file_bytes(native_symbol_map(g))); }
-    }
-    if (map_path != "" && map_written != 0) {
-        report(c.ctx, 0, 0, true, "", "cannot write the symbol map " + map_path);
-        return none;
-    }
+    // The symbol map is a file the operator named (--map): main writes it (arg_write, S2).
+    if (map_path != "") { map_out.push(native_symbol_map(g)); }
     return elf_image(g, entry);
 }
 
