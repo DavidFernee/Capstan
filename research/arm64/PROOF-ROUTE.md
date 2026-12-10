@@ -1,20 +1,23 @@
-# ARM64 proof route (proposal, for decision)
+# ARM64 proof route (decision record)
 
-**Status:** R1–R4 accepted by David on 8 December 2026, to be reviewed again later (section 8).
-Documentation only. No formal correctness claim is made for any ARM64 code.
-**Stacked on:** #921 (A0/A1). **Date:** 8 December 2026.
+**Status:** decided. David accepted R1–R4 on 8 December 2026, and confirmed them again on
+9 December 2026 ("R1-R4 are OK for now, we can revisit all of that as we go"). They stand, open to
+revision as the work proceeds (section 8). Documentation only. No formal correctness claim is made
+for any ARM64 code.
+**Stacked on:** #921 (A0/A1). **Written:** 8 December 2026; recorded as a decision 10 December 2026.
 
-## 1. Why decide this now
+## 1. Why it was decided now
 
 A0/A1 has five instruction forms, checked by exhaustive tests and by agreement with LLVM and GNU.
-A real backend needs a few hundred forms. Every form added before the proof route is fixed is a form
-whose encoding and meaning may later have to be re-derived against whatever model is chosen. Fixing
-the route at five forms costs little; fixing it at three hundred costs a great deal.
+A real backend needs a few hundred forms. Every form added before the proof route was fixed would
+have been a form whose encoding and meaning might later have to be re-derived against whatever model
+was chosen. Fixing the route at five forms cost little; fixing it at three hundred would have cost a
+great deal.
 
 ## 2. What the repository already decides
 
 - **Schooner's proof ISA is RISC-V** (decision D1, `docs/schooner/S0-SECURITY-THEOREM.md`, 2 Dec
-  2026). ARM64 is not being proposed as a replacement. It is a *product* target: Aldis on iOS and
+  2026). ARM64 does not replace it. It is a *product* target: Aldis on iOS and
   Android runs on ARM64 phones, so the native compiler needs an ARM64 backend whatever the kernel
   proofs target.
 - **Proofs are done in Capstan** (option A, RFC Amendment 2): a HOL proof kernel written in Capstan
@@ -35,9 +38,9 @@ the route at five forms costs little; fixing it at three hundred costs a great d
 | Arm Machine Readable Specification (AARCHMRS), open-source package | `Instructions.json`: every A64 encoding as fixed bits and named fields, assembly syntax, architectural conditions, links to operations; `Features.json`; `Registers.json` | Arm's BSD-licensed open-source subset (terms in the package's `docs/notice.html`, to be recorded on import). Quarterly releases; latest seen: `AARCHMRS_OPENSOURCE_A_profile_FAT-2026-09` |
 | Sail Arm models (`rems-project/sail-arm`) | Complete Armv9.4-A, Armv9.3-A and Armv8.5-A semantics, translated automatically from Arm's internal ASL (the source of the Arm ARM pseudocode). Sail generates a C emulator and Isabelle, HOL4 and Rocq definitions; a Lean 4 backend is in use in recent work | BSD 3-Clause Clear, by agreement with Arm |
 
-Neither loads into Capstan's HOL kernel as it stands. The choice below is how to connect them.
+Neither loads into Capstan's HOL kernel as it stands. The route below is how they are connected.
 
-## 4. Proposal: three layers, each tied to an authoritative source
+## 4. The route: three layers, each tied to an authoritative source
 
 ### L1 Encoding — from Arm's `Instructions.json`
 
@@ -80,13 +83,13 @@ This is the second-ISA cost that D1 already anticipated for RISC-V, paid for ARM
 | Option | For | Against |
 |---|---|---|
 | Hand-write everything, as for x86 today | Cheapest; method proven in this repo | Leaves CAP-ASM-001's shared-misreading gap open; tests against our own reading |
-| **Proposed: generate encodings from AARCHMRS; hand-write `a64m`; validate against Sail; Lean link later** | Authoritative at each layer; keeps proofs in Capstan; incremental | Two generators to maintain; the semantics link is testing until the Lean step lands |
+| **Chosen (R2, R3): generate encodings from AARCHMRS; hand-write `a64m`; validate against Sail; Lean link later** | Authoritative at each layer; keeps proofs in Capstan; incremental | Two generators to maintain; the semantics link is testing until the Lean step lands |
 | Translate Sail output wholesale into Capstan HOL | Most authoritative | The Armv9 model is very large; the translator becomes trusted; likely to strain the HOL replay budget. Revisit once the kernel can bear it |
 | Prove in HOL4, Isabelle or Rocq directly against Sail | Existing tooling (Islaris, s2n-bignum style) | Breaks option A (proofs in Capstan). Only if David revisits that decision |
 
 ## 6. Architecture profile
 
-Pin a target profile so that both the model and the encoder cover exactly what is used:
+A target profile is pinned (R4) so that both the model and the encoder cover exactly what is used:
 Armv8.0-A base A64 for code generation, with FEAT_PAuth (Armv8.3) and FEAT_BTI (Armv8.5) as
 hardening that the platform ABI may require. The Sail Armv8.5-A model covers both. Register x18 is
 never allocated (platform register on Apple targets; shadow call stack on Android). The profile is
@@ -105,7 +108,8 @@ recorded beside the pinned AARCHMRS and Sail versions as toolchain inputs.
 
 ## 8. Decisions
 
-Accepted by David on 8 December 2026, to be reviewed again later:
+David accepted R1–R4 on 8 December 2026 and confirmed them on 9 December 2026, to be revisited as
+the work proceeds. A change to any of them is recorded here, dated, with the decision it replaces.
 
 - **R1.** ARM64 is a product target for Aldis with its own compiler proof; RISC-V stays
   Schooner's proof ISA.
