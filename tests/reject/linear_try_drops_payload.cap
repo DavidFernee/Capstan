@@ -1,0 +1,21 @@
+// expect: CWE-772
+// spec: decl.linear decl.try
+// `e?;` drops the Ok payload, here a reference.
+import "linear/kref.cap";
+
+enum Result<T, E> { Ok(T value), Err(E error) }
+
+Result<Ref, string> acquire(Obj o) {
+    if (let r = try_get(o)) { return Result.Ok(r); }
+    return Result<Ref, string>.Err("busy");
+}
+
+Result<int, string> f(Obj o) {
+    acquire(o)?;
+    return Result.Ok(1);
+}
+
+int main() {
+    match (f(new_obj())) { case Ok(v) { return v; } case Err(w) { return 2; } }
+    return 0;
+}

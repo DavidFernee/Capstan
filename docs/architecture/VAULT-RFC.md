@@ -1,5 +1,13 @@
 # RFC: a default password vault library, with a measurable bar against Apple Passwords
 
+> **Amended 8 December 2026 (David; CRYPTOGRAPHIC-ADMISSIBILITY §1.2).** Capstan is passwordless,
+> and PBKDF2, HKDF and standalone HMAC are withdrawn. The master password, its PBKDF2 unlock KDF
+> (§4.1, P2, Q3) and HKDF in the key hierarchy are withdrawn: the vault unlocks with the
+> compulsory hardware factor, keys are derived with the one-step SHA-384 KDF of SP 800-56C, and
+> recovery uses approved key wrapping. FIDO2 `hmac-secret` remains admissible inside Shackle's CTAP2 implementation (Q18, answered 8 December), so the hardware factor stands. The
+> sections named keep their first text until the vault owner rewrites them; this note governs
+> where they differ.
+
 **Status:** proposed, 2 December 2026, as a companion to
 [AUTH-FORMS-RFC.md](AUTH-FORMS-RFC.md). Design only: this RFC adds no code. **It needs David's own
 approval.**
@@ -385,7 +393,7 @@ entries, then retire the hybrids without locking anyone out (§4.2).
 | P3 | AES-256-GCM, constant-time (no table lookups) | Missing |
 | P4 | HKDF-SHA-512 | Easy to build once SHA-512 exists |
 | P5 | ECDH and ECDSA on P-384 (and P-256), **and** ML-KEM-1024 and ML-DSA-87, all needed from the start because hybrid is the default (D3) | Missing |
-| P6 | CBOR/COSE parser; a FIDO2 (CTAP2) client for `hmac-secret`; a TPM or Secure Enclave interface | Missing; the hardware factor is compulsory, so these are V2 blockers |
+| P6 | CBOR/COSE parser; a FIDO2 (CTAP2) client for `hmac-secret`; a TPM or Secure Enclave interface | Owned by Shackle (SHACKLE-FIDO-RFC D5; Worker 4): its CBOR codec (SH1) and CTAP2.1 client with `hmac-secret`. Not yet complete; the hardware factor is compulsory, so these are V2 blockers |
 | P7 | Runtime zeroisation of `Secret` buffers, and secrets kept out of collector copies | Missing |
 | P8 | Shroud: list and detail views, clipboard with expiry, secure fields (present), PNG export (present), a native window (#725) | Partly present |
 | P9 | Local storage: an atomic, durable file write for the vault file | To confirm (Q6) |
@@ -397,7 +405,7 @@ entries, then retire the hybrids without locking anyone out (§4.2).
 |---|---|---|---|
 | V0 | This RFC approved | David; Worker 6 | Approval |
 | V1 | P1, P2, P3, P4, P5: SHA-512, PBKDF2-SHA-512, AES-256-GCM, HKDF, ECDH and ECDSA, ML-KEM-1024, ML-DSA-87, random `Secret` | Worker 3 (crypto and runtime); native-path lead for builtins | NIST CAVP/ACVP vectors (AES-GCM, SHA-2, HMAC, ECDSA, ECDH, ML-KEM, ML-DSA); hybrid tests that fail when either half is altered; differential tests across runtimes; constant-time review; independent review of each primitive |
-| V2 | Vault format, scheme table, key hierarchy, items, local file store, N-V4 checker-enforced secret egress (with AUTH-FORMS-RFC A13), **compulsory hardware factor** (P6: FIDO2 `hmac-secret` and/or TPM) | Worker 3; platform interfaces with the native-path lead | Format tests: tamper, swap, rollback within history, missing or short salt or nonce, table floors, refusal of excluded algorithms, `needs_reseal`; no unlock without the hardware factor; negative compile tests: a decrypted item cannot reach any sink other than its exact-origin autofill, the clipboard with expiry, or export |
+| V2 | Vault format, scheme table, key hierarchy, items, local file store, N-V4 checker-enforced secret egress (with AUTH-FORMS-RFC A13), **compulsory hardware factor** (P6: FIDO2 `hmac-secret` through Shackle, and/or TPM) | Worker 3; Shackle (Worker 4) for the hardware factor; platform interfaces with the native-path lead | Format tests: tamper, swap, rollback within history, missing or short salt or nonce, table floors, refusal of excluded algorithms, `needs_reseal`; no unlock without the hardware factor; negative compile tests: a decrypted item cannot reach any sink other than its exact-origin autofill, the clipboard with expiry, or export |
 | V3 | N-V1 daily unlock by hardware key with UV (master password only on a new device, after recovery, or every 14 days); Shroud vault app: create, unlock, lock, items, generator, copy with expiry, recovery kit PNG, export and import | Worker 4 (Shroud) | Accessibility and secure-field tests; recovery-kit round trip; daily unlock in one touch with UV (CI action count); the master password is requested exactly when the N-V1 rules say |
 | V4 | Anchor one-click: a working **local** vault app | Codex (Anchor) | A fresh project builds, runs and passes its generated tests |
 | V5 | Origin-exact autofill for Shroud apps; breach checking (range query) | Worker 3 and Worker 4 | Phishing corpus (A4); network-capture test (A3) |

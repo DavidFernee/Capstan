@@ -10,7 +10,9 @@ every word it prints, in both directions and against two unrelated toolchains:
                    --disassemble) and GNU objdump must decode to the intended
                    instruction and operands;
   3. rejections:   every input the encoder refuses that assembly syntax can
-                   express must also be refused by both assemblers.
+                   express must also be refused by both assemblers, except the
+                   policy refusals below, which the architecture allows and
+                   Capstan refuses on purpose; each must be refused by the encoder.
 
 External tools are verification oracles only; nothing here is a dependency of
 the compiler. Exit status 0 means every comparison agreed.
@@ -35,6 +37,11 @@ GNU_AS = os.environ.get("GNU_AS", "aarch64-linux-gnu-as")
 GNU_OBJCOPY = os.environ.get("GNU_OBJCOPY", "aarch64-linux-gnu-objcopy")
 GNU_OBJDUMP = os.environ.get("GNU_OBJDUMP", "aarch64-linux-gnu-objdump")
 TRIPLE = "aarch64-linux-gnu"
+
+# Encodings the architecture allows but Capstan refuses by design. B.VS with a
+# zero displacement branches to itself (an infinite loop on overflow) and is the
+# fixup placeholder's word, which only bytes.cap may emit (see encoder.cap).
+POLICY_REFUSALS = {("bvs", 0)}
 
 
 def run(cmd, **kw):
@@ -198,12 +205,17 @@ def main():
         os.chmod(exe, 0o700)
         dump = run([exe]).stdout.splitlines()
 
-        pos, neg = [], []
+        pos, neg, policy = [], [], set()
         for line in dump:
             parts = line.split()
             form, nums, word = parts[0], [int(x) for x in parts[1:-1]], parts[-1]
             case = tuple([form] + nums)
-            if word == "none":
+            if case in POLICY_REFUSALS:
+                if word != "none":
+                    print(f"FAIL encoder emitted a word Capstan refuses by policy: {line}")
+                    return 1
+                policy.add(case)
+            elif word == "none":
                 neg.append(case)
             else:
                 w = int(word)
@@ -211,7 +223,10 @@ def main():
                     print(f"FAIL encoder word out of range: {line}")
                     return 1
                 pos.append((case, w))
-        print(f"encoder cases: {len(pos)} positive, {len(neg)} rejected")
+        if policy != POLICY_REFUSALS:
+            print(f"FAIL policy refusals missing from the dump: {sorted(POLICY_REFUSALS - policy)}")
+            return 1
+        print(f"encoder cases: {len(pos)} positive, {len(neg)} rejected, {len(policy)} refused by policy")
 
         failures = 0
         # 1. Assemble the same instructions with both toolchains.

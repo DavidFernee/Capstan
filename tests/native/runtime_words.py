@@ -23,7 +23,7 @@ import tempfile
 
 DATA_BASE = 0x10000000   # native.cap NX_DATA_BASE
 CHARS = 64               # native.cap ND_CHARS: 256 one-byte strings of 16 bytes
-FIXED_END = 4984         # native.cap ND_FIXED_END
+FIXED_END = 4992         # native.cap ND_FIXED_END
 TEXT_BASE = 0x400000     # native.cap NX_TEXT_BASE
 PRESETS = (1, DATA_BASE + 8)
 # The words the backend sets at build time (native.cap nx_sealed_words): the file-name

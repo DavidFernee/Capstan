@@ -2,7 +2,7 @@
 
 const int MAX_NESTING = 1000;
 
-struct Parser {
+export struct Parser {
     List<Token> toks;
     int pos;
     Ctx ctx;
@@ -17,7 +17,7 @@ struct Parser {
 const int MAX_SYNTAX_ERRORS = 50;
 
 // Deeply nested input must produce a diagnostic, not exhaust the compiler's stack (CWE-674).
-bool enter(Parser p) {
+export bool enter(Parser p) {
     p.depth += 1;
     if (p.depth > MAX_NESTING) {
         parse_fail(p, "nesting is too deep (limit " + int_to_str(MAX_NESTING) + ") [CWE-674]");
@@ -31,11 +31,11 @@ void leave(Parser p) {
     p.depth -= 1;
 }
 
-Token cur(Parser p) {
+export Token cur(Parser p) {
     return p.toks[p.pos];
 }
 
-Token ahead(Parser p, int k) {
+export Token ahead(Parser p, int k) {
     int i = p.pos + k;
     if (i >= p.toks.len()) { i = p.toks.len() - 1; }
     return p.toks[i];
@@ -50,11 +50,17 @@ bool at_k(Parser p, int k, string s) {
     return (t.k == T_OP || t.k == T_KW) && t.s == s;
 }
 
-bool at(Parser p, string s) {
+export bool at(Parser p, string s) {
     return at_k(p, 0, s);
 }
 
-void advance(Parser p) {
+// A contextual word: an identifier spelled s (not reserved, so it stays usable as a name).
+bool at_word(Parser p, int k, string s) {
+    Token t = ahead(p, k);
+    return t.k == T_ID && t.s == s;
+}
+
+export void advance(Parser p) {
     if (!is_eof(p)) { p.pos += 1; }
 }
 
@@ -66,6 +72,8 @@ void parse_fail(Parser p, string msg) {
     if (!p.failed) {
         Token t = cur(p);
         string found = t.s;
+        if (t.k == T_OP && (t.s == HOLE_OPEN || t.s == HOLE_HTML)) { found = "{"; }
+        if (t.k == T_OP && t.s == HOLE_CLOSE) { found = "}"; }
         if (t.k == T_EOF) { found = "end of file"; }
         if (t.k == T_STR) { found = "a string literal"; }
         if (t.k == T_INT) { found = "a number"; }
@@ -128,8 +136,33 @@ void recover_declaration(Parser p) {
     p.failed = false;
 }
 
-void expect(Parser p, string s) {
+export void expect(Parser p, string s) {
     if (at(p, s)) { advance(p); } else { parse_fail(p, "expected '" + s + "'"); }
+}
+
+// Between two items of a list: a comma, and after the comma another item. A list has no
+// trailing comma (`f(1, 2,)` was accepted in every list, in the compiler and in stage 0).
+void list_sep(Parser p, string close) {
+    if (at(p, close)) { return; }
+    expect(p, ",");
+    if (at(p, close)) { parse_fail(p, "expected another item after ',' (a list has no trailing comma)"); }
+}
+
+// The arrow of a function type and of a closure's result is one symbol, '->': a '-' and the
+// '>' right after it, with no space between (`fn(int) - > int` was accepted).
+bool at_arrow(Parser p) {
+    return at(p, "-") && touching_gt(p, 1);
+}
+
+void expect_arrow(Parser p) {
+    if (at_arrow(p)) {
+        advance(p);
+        advance(p);
+    } else if (at(p, "-") && at_k(p, 1, ">")) {
+        parse_fail(p, "the arrow is written '->', with no space in it");
+    } else {
+        parse_fail(p, "expected '->'");
+    }
 }
 
 string expect_ident(Parser p) {
@@ -158,14 +191,104 @@ Node tok_node(int k, string s, Token t) {
 // ---- types ----------------------------------------------------------------
 
 bool is_type_word(string s) {
-    return s == "int" || s == "bool" || s == "string" || s == "void" || s == "Tainted" || s == "Secret" || s == "Html" || s == "LogText" || s == "CsvText" || is_host_type_name(s);
+    return s == "int" || s == "bool" || s == "string" || s == "void" || s == "Tainted" || s == "Secret" || s == "Html" || s == "Url" || s == "LogText" || s == "CsvText" || is_host_type_name(s);
 }
 
 bool is_generic_word(string s) {
     return s == "List" || s == "Map" || s == "Grant";
 }
 
-Type parse_type(Parser p) {
+// ---- generics -------------------------------------------------------------------
+// `struct Box<T> { ... }`, `T first<T>(List<T> xs) { ... }`, `Box<int>` and `first<int>(xs)`.
+// In an expression, `name<...>(` is a generic call only when the tokens between the brackets
+// can only be types: type words, identifiers beginning with a capital letter, `<`, `>`, `,`
+// and `?` (the rule C# uses). `f(a < b, c > (d))` stays two comparisons.
+
+bool type_token(Token t) {
+    if (t.k != T_ID) { return false; }
+    if (is_type_word(t.s)) { return true; }
+    int c = t.s.at(0);
+    return c >= 'A' && c <= 'Z';
+}
+
+// The offset just after the `>` closing a type-argument list that opens at offset `off`, or -1.
+int type_args_end(Parser p, int off) {
+    if (!at_k(p, off, "<")) { return -1; }
+    int depth = 0;
+    int i = off;
+    while (i < off + 64) {
+        Token t = ahead(p, i);
+        if (t.k == T_EOF) { return -1; }
+        if (at_k(p, i, "<")) {
+            depth += 1;
+        } else if (at_k(p, i, ">")) {
+            depth -= 1;
+            if (depth == 0) { return i + 1; }
+        } else if (!(at_k(p, i, ",") || at_k(p, i, "?") || type_token(t))) {
+            return -1;
+        }
+        i += 1;
+    }
+    return -1;
+}
+
+// Type arguments `<A, B>` as N_TYPEARG nodes carrying the types.
+void parse_type_args(Parser p, Node into) {
+    expect(p, "<");
+    if (at(p, ">")) { parse_fail(p, "type arguments need at least one type between '<' and '>'"); }
+    while (!at(p, ">") && !is_eof(p) && !p.failed) {
+        Node ta = node_here(p, N_TYPEARG);
+        ta.ty = parse_type(p);
+        into.kids.push(ta);
+        list_sep(p, ">");
+    }
+    expect(p, ">");
+}
+
+// Type parameters `<T, U>` of a generic declaration, as N_TYPEARG nodes carrying the names.
+List<Node> parse_type_params(Parser p) {
+    List<Node> out = new List<Node>();
+    if (!at(p, "<")) { return out; }
+    advance(p);
+    while (!at(p, ">") && !is_eof(p) && !p.failed) {
+        Node tp = node_here(p, N_TYPEARG);
+        tp.s = expect_ident(p);
+        // Constraints: `T: Comparable<T>` or `T: A + B` (V0.5-DESIGN.md section 3).
+        if (at(p, ":")) {
+            advance(p);
+            Node c0 = node_here(p, N_TYPEARG);
+            c0.ty = parse_type(p);
+            tp.kids.push(c0);
+            while (at(p, "+") && !p.failed) {
+                advance(p);
+                Node cn = node_here(p, N_TYPEARG);
+                cn.ty = parse_type(p);
+                tp.kids.push(cn);
+            }
+        }
+        out.push(tp);
+        if (out.len() > 8) {
+            parse_fail(p, "a generic declaration takes at most 8 type parameters");
+            return out;
+        }
+        list_sep(p, ">");
+    }
+    expect(p, ">");
+    if (out.len() == 0) { parse_fail(p, "a generic declaration needs at least one type parameter"); }
+    return out;
+}
+
+// A type nests in itself (List<List<...>>, fn(fn(...) -> ...) -> ...), so it counts towards the
+// nesting limit like an expression or a block: a type nested 100,000 deep used to run the
+// parser, and every later pass over the type, out of stack instead of giving a diagnostic.
+export Type parse_type(Parser p) {
+    if (!enter(p)) { return mk_type(TY_ERR); }
+    Type t = parse_type_inner(p);
+    leave(p);
+    return t;
+}
+
+Type parse_type_inner(Parser p) {
     string name = expect_ident(p);
     Type t = mk_type(TY_ERR);
     if (name == "int") { t = mk_type(TY_INT); }
@@ -174,7 +297,18 @@ Type parse_type(Parser p) {
     else if (name == "void") { t = mk_type(TY_VOID); }
     else if (name == "Tainted") { t = mk_type(TY_TAINT); }
     else if (name == "Secret") { t = mk_type(TY_SECRET); }
-    else if (name == "Html") { t = mk_type(TY_HTML); }
+    else if (name == "Html") {
+        t = mk_type(TY_HTML);
+        if (at(p, "<")) {
+            // Html<C>: a conforming fragment of content category C (docs/HTML-TYPED-TREE.md)
+            advance(p);
+            string cat = expect_ident(p);
+            expect(p, ">");
+            if (!is_html_category(cat)) { parse_fail(p, "unknown HTML content category '" + cat + "'; use one of " + html_category_list()); }
+            t = mk_named(TY_HTML, cat);
+        }
+    }
+    else if (name == "Url") { t = mk_named(TY_HTML, "Url"); }
     else if (name == "LogText") { t = mk_type(TY_LOG); }
     else if (name == "CsvText") { t = mk_type(TY_CSV); }
     else if (is_host_type_name(name)) { t = mk_named(TY_HOST, name); }
@@ -188,8 +322,29 @@ Type parse_type(Parser p) {
         string pol = expect_ident(p);
         expect(p, ">");
         t = mk_named(TY_GRANT, pol);
+    } else if (name == "fn" && at(p, "(")) {
+        // A function type `fn(int, string) -> bool` (V0.5-DESIGN.md section 7): the parameter
+        // types, then the result type last.
+        t = mk_named(TY_STRUCT, "fn");
+        advance(p);
+        while (!at(p, ")") && !is_eof(p) && !p.failed) {
+            t.args.push(parse_type(p));
+            list_sep(p, ")");
+        }
+        expect(p, ")");
+        expect_arrow(p);
+        t.args.push(parse_type(p));
     } else {
         t = mk_named(TY_STRUCT, name);
+        if (at(p, "<")) {
+            advance(p);
+            if (at(p, ">")) { parse_fail(p, "type arguments need at least one type between '<' and '>'"); }
+            while (!at(p, ">") && !is_eof(p) && !p.failed) {
+                t.args.push(parse_type(p));
+                list_sep(p, ">");
+            }
+            expect(p, ">");
+        }
     }
     if (at(p, "?")) {
         advance(p);
@@ -203,6 +358,24 @@ bool is_decl_start(Parser p) {
     if (t.k != T_ID) { return false; }
     if (is_type_word(t.s)) { return true; }
     if (is_generic_word(t.s) && at_k(p, 1, "<")) { return true; }
+    if (t.s == "fn" && at_k(p, 1, "(")) {
+        // fn(T...) -> R name: a function type, when ')' is followed by '->'.
+        int depth = 0;
+        int i = 1;
+        while (i < 128 && ahead(p, i).k != T_EOF) {
+            if (at_k(p, i, "(")) { depth += 1; }
+            if (at_k(p, i, ")")) {
+                depth -= 1;
+                if (depth == 0) { return at_k(p, i + 1, "-") && at_k(p, i + 2, ">"); }
+            }
+            i += 1;
+        }
+        return false;
+    }
+    if (at_k(p, 1, "<")) {
+        int end = type_args_end(p, 1);
+        if (end > 0 && (ahead(p, end).k == T_ID || (at_k(p, end, "?") && ahead(p, end + 1).k == T_ID))) { return true; }
+    }
     if (ahead(p, 1).k == T_ID) { return true; }
     if (at_k(p, 1, "?") && ahead(p, 2).k == T_ID) { return true; }
     return false;
@@ -213,7 +386,7 @@ bool is_decl_start(Parser p) {
 // Bitwise and shift operators may not be mixed with other operators without
 // parentheses (the checker enforces it, CWE-783), so their precedence only decides
 // how an unparenthesised mix is read for the error message.
-int precedence(string op) {
+export int precedence(string op) {
     if (op == "||") { return 1; }
     if (op == "&&") { return 2; }
     if (op == "==" || op == "!=") { return 3; }
@@ -307,7 +480,7 @@ void parse_args(Parser p, Node into) {
     expect(p, "(");
     while (!at(p, ")") && !is_eof(p)) {
         into.kids.push(parse_expr(p));
-        if (!at(p, ")")) { expect(p, ","); }
+        list_sep(p, ")");
     }
     expect(p, ")");
 }
@@ -338,6 +511,12 @@ Node parse_postfix(Parser p, Node base) {
             ix.kids.push(parse_expr(p));
             expect(p, "]");
             e = ix;
+        } else if (at(p, "?")) {
+            // Postfix `?` propagates a Result's Err (V0.5-DESIGN.md section 5).
+            Node tr = node_here(p, N_TRY);
+            advance(p);
+            tr.kids.push(e);
+            e = tr;
         } else {
             break;
         }
@@ -379,12 +558,37 @@ Node parse_primary(Parser p) {
         if (inner.k == N_BIN) { inner.s2 = "()"; }
         return inner;
     }
+    if (at(p, HOLE_OPEN) || at(p, HOLE_HTML)) {
+        // A hole of an interpolated string or an HTML literal: one complete expression, with
+        // nothing left over. In an interpolated string it is converted by the builtin to_text;
+        // the call is marked, so that it is the builtin whatever the name means around it.
+        bool interpolated = at(p, HOLE_OPEN);
+        Node hole = node_here(p, N_CALL);
+        advance(p);
+        Node held = parse_expr(p);
+        if (!at(p, HOLE_CLOSE)) {
+            parse_fail(p, "a {hole} holds exactly one expression: expected '}' after it");
+            return held;
+        }
+        advance(p);
+        if (!interpolated) { return held; }
+        hole.s = "to_text";
+        hole.s3 = "hole";
+        hole.kids.push(held);
+        return hole;
+    }
     if (at(p, "new")) {
         Node nw = node_here(p, N_NEW);
         advance(p);
         Token nt = cur(p);
         if (nt.k == T_ID && (nt.s == "List" || nt.s == "Map")) {
             Type ct = parse_type(p);
+            if (ct.k == TY_OPT && !p.failed) {
+                // `new List<int>?()` was accepted, with the type List<int>?.
+                p.pos -= 1;
+                parse_fail(p, "new makes a list or a map, which is never optional: expected '('");
+                return nw;
+            }
             expect(p, "(");
             expect(p, ")");
             if (nt.s == "List") { nw.k = N_NEWLIST; } else { nw.k = N_NEWMAP; }
@@ -392,6 +596,7 @@ Node parse_primary(Parser p) {
             return nw;
         }
         nw.s = expect_ident(p);
+        if (at(p, "<")) { parse_type_args(p, nw); }
         expect(p, "{");
         while (!at(p, "}") && !is_eof(p)) {
             Token ft = cur(p);
@@ -399,10 +604,42 @@ Node parse_primary(Parser p) {
             expect(p, ":");
             init.kids.push(parse_expr(p));
             nw.kids.push(init);
-            if (!at(p, "}")) { expect(p, ","); }
+            list_sep(p, "}");
         }
         expect(p, "}");
         return nw;
+    }
+    if (at(p, "|") || at(p, "||")) {
+        // A closure `|int x| x + offset`, `|int x| -> int { ... }` or `|| ...` (V0.5 section 7).
+        Node cl = node_here(p, N_CLOSURE);
+        if (at(p, "||")) {
+            advance(p);
+        } else {
+            advance(p);
+            while (!at(p, "|") && !is_eof(p) && !p.failed) {
+                Node prm = node_here(p, N_PARAM);
+                prm.ty = parse_type(p);
+                prm.s = expect_ident(p);
+                cl.kids.push(prm);
+                cl.n += 1;
+                list_sep(p, "|");
+            }
+            expect(p, "|");
+        }
+        if (at(p, "-") && at_k(p, 1, ">")) {
+            expect_arrow(p);
+            cl.ty = parse_type(p);
+        }
+        if (at(p, "{")) {
+            cl.kids.push(parse_block(p));
+        } else {
+            Node body = node_here(p, N_BLOCK);
+            Node ret = node_here(p, N_RETURN);
+            ret.kids.push(parse_expr(p));
+            body.kids.push(ret);
+            cl.kids.push(body);
+        }
+        return cl;
     }
     if (at(p, "authorize")) {
         Node az = node_here(p, N_AUTHORIZE);
@@ -413,6 +650,23 @@ Node parse_primary(Parser p) {
     }
     if (t.k == T_ID) {
         advance(p);
+        if (at(p, "<")) {
+            int end = type_args_end(p, 0);
+            if (end > 0 && at_k(p, end, ".")) {
+                // `Result<int, string>.Ok(1)`: a value of a generic enum's instance.
+                Node genum = tok_node(N_VAR, t.s, t);
+                parse_type_args(p, genum);
+                return genum;
+            }
+            if (end > 0 && at_k(p, end, "(")) {
+                Node gcall = tok_node(N_CALL, t.s, t);
+                Node holder = mk_node(N_BLOCK, t.file, t.line);
+                parse_type_args(p, holder);
+                parse_args(p, gcall);
+                for (int gi = 0; gi < holder.kids.len(); gi += 1) { gcall.kids.push(holder.kids[gi]); }
+                return gcall;
+            }
+        }
         if (at(p, "(")) {
             Node call = tok_node(N_CALL, t.s, t);
             parse_args(p, call);
@@ -509,11 +763,12 @@ Node parse_match(Parser p) {
             cs.s = expect_ident(p);
             if (at(p, "(")) {
                 advance(p);
+                if (at(p, ")")) { parse_fail(p, "a case binds at least one name between '(' and ')'; write 'case " + cs.s + "' for a variant without values"); }
                 while (!at(p, ")") && !is_eof(p)) {
                     Node b = node_here(p, N_PARAM);
                     b.s = expect_ident(p);
                     cs.kids.push(b);
-                    if (!at(p, ")")) { expect(p, ","); }
+                    list_sep(p, ")");
                 }
                 expect(p, ")");
             }
@@ -615,15 +870,44 @@ Node parse_stmt_inner(Parser p) {
 
 // ---- declarations -------------------------------------------------------------
 
-void parse_params(Parser p, Node into) {
-    expect(p, "(");
-    while (!at(p, ")") && !is_eof(p)) {
+// An interface method's parameters: the receiver may be marked `take`, meaning the method
+// consumes it; otherwise the method borrows it, as an ordinary method borrows `self`.
+void parse_method_params(Parser p, Node into) {
+    if (at(p, "(") && at_word(p, 1, "take") && ahead(p, 2).k == T_ID && !at_k(p, 3, ",") && !at_k(p, 3, ")")) {
+        advance(p);
+        advance(p);
         Node prm = node_here(p, N_PARAM);
+        prm.s3 = "take";
         prm.ty = parse_type(p);
         prm.s = expect_ident(p);
         into.kids.push(prm);
         into.n += 1;
-        if (!at(p, ")")) { expect(p, ","); }
+        list_sep(p, ")");
+        parse_params_rest(p, into);
+        return;
+    }
+    parse_params(p, into);
+}
+
+void parse_params(Parser p, Node into) {
+    expect(p, "(");
+    parse_params_rest(p, into);
+}
+
+void parse_params_rest(Parser p, Node into) {
+    while (!at(p, ")") && !is_eof(p)) {
+        Node prm = node_here(p, N_PARAM);
+        // `const string name`: the argument must be compile-time constant text (SPEC,
+        // "Constant parameters"). The checker enforces it at every call.
+        if (at(p, "const")) {
+            advance(p);
+            prm.s3 = "const";
+        }
+        prm.ty = parse_type(p);
+        prm.s = expect_ident(p);
+        into.kids.push(prm);
+        into.n += 1;
+        list_sep(p, ")");
     }
     expect(p, ")");
 }
@@ -662,18 +946,94 @@ Node parse_route(Parser p) {
 }
 
 Node parse_decl(Parser p) {
+    // `export`: the declaration may be used from other files (V0.5-DESIGN.md section 6); every
+    // other top-level declaration is private to its file. Read as a name.
+    if (at_word(p, 0, "export") && (ahead(p, 1).k == T_ID || ahead(p, 1).k == T_KW)) {
+        advance(p);
+        if (at(p, "private") || at_word(p, 0, "export")) {
+            parse_fail(p, "a declaration is either export or private");
+            return mk_node(N_BLOCK, cur(p).file, cur(p).line);
+        }
+        Node ed = parse_decl(p);
+        if (ed.k == N_IMPORT || ed.k == N_ROUTE || ed.k == N_TEST || ed.k == N_IMPL || ed.k == N_LOCK_ORDER) {
+            parse_fail(p, "only a struct, enum, interface, function, constant or policy can be exported");
+            return ed;
+        }
+        ed.binding_id = EXPORTED;
+        // A struct's methods (functions named Struct__method, waiting in p.extra) are exported
+        // with it: they are how other files use the struct, and their signatures are held to
+        // the rule for exported declarations.
+        if (ed.k == N_STRUCT) {
+            for (int xm = 0; xm < p.extra.len(); xm += 1) { p.extra[xm].binding_id = EXPORTED; }
+        }
+        return ed;
+    }
     if (at(p, "route")) { return parse_route(p); }
     if (at(p, "import")) {
         Node im = node_here(p, N_IMPORT);
         advance(p);
+        // T1: `import std "name";` names a module of the standard library. It is kept as
+        // "std:name": ':' can appear in no file import, so the two can never be confused, and a
+        // driver that does not know the std root refuses it as an invalid path (fail closed).
+        bool from_std = false;
+        Token root = cur(p);
+        if (root.k == T_ID && root.s == "std") {
+            from_std = true;
+            advance(p);
+        }
         Token path = cur(p);
         if (path.k != T_STR) {
             parse_fail(p, "expected the imported file name as a string");
             return im;
         }
         im.s = path.s;
+        if (from_std) { im.s = "std:" + path.s; }
         advance(p);
         expect(p, ";");
+        return im;
+    }
+    // `interface I<T> { R m(T self, ...); }` (V0.5-DESIGN.md section 3). Read as a name, so
+    // existing identifiers called `interface` keep working.
+    if (at_word(p, 0, "interface") && ahead(p, 1).k == T_ID && (at_k(p, 2, "<") || at_k(p, 2, "{"))) {
+        Node it = node_here(p, N_INTERFACE);
+        advance(p);
+        it.s = expect_ident(p);
+        List<Node> itp = parse_type_params(p);
+        for (int ip = 0; ip < itp.len(); ip += 1) { it.kids.push(itp[ip]); }
+        expect(p, "{");
+        while (!at(p, "}") && !is_eof(p) && !p.failed) {
+            Node sig = node_here(p, N_FN);
+            sig.ty = parse_type(p);
+            sig.s = expect_ident(p);
+            parse_method_params(p, sig);
+            expect(p, ";");
+            it.kids.push(sig);
+        }
+        expect(p, "}");
+        return it;
+    }
+    // `impl I<A> for X { methods }`.
+    if (at_word(p, 0, "impl") && ahead(p, 1).k == T_ID) {
+        Node im = node_here(p, N_IMPL);
+        advance(p);
+        im.s = expect_ident(p);
+        if (at(p, "<")) { parse_type_args(p, im); }
+        if (!at(p, "for")) {
+            parse_fail(p, "expected 'for' and the implementing type after impl " + im.s);
+            return im;
+        }
+        advance(p);
+        im.ty = parse_type(p);
+        expect(p, "{");
+        while (!at(p, "}") && !is_eof(p) && !p.failed) {
+            Node mf = node_here(p, N_FN);
+            mf.ty = parse_type(p);
+            mf.s = expect_ident(p);
+            parse_method_params(p, mf);
+            mf.kids.push(parse_block(p));
+            im.kids.push(mf);
+        }
+        expect(p, "}");
         return im;
     }
     if (at(p, "lock_order")) {
@@ -701,23 +1061,29 @@ Node parse_decl(Parser p) {
         }
         advance(p);
         en.s = expect_ident(p);
+        List<Node> etp = parse_type_params(p);
+        for (int ep = 0; ep < etp.len(); ep += 1) { en.kids.push(etp[ep]); }
         expect(p, "{");
+        // An enum has at least one variant, as the grammar says (spec/grammar.ebnf). The checker
+        // refused `enum E { }` only after parsing it, and named a generic one by its mangled name.
+        if (at(p, "}")) { parse_fail(p, "an enum has at least one variant, and " + en.s + " has none"); }
         while (!at(p, "}") && !is_eof(p)) {
             Node v = node_here(p, N_VARIANT);
             v.s = expect_ident(p);
             if (at(p, "(")) {
                 advance(p);
+                if (at(p, ")")) { parse_fail(p, "a variant holds at least one value between '(' and ')'; write '" + v.s + "' for a variant without values"); }
                 while (!at(p, ")") && !is_eof(p)) {
                     Node fd = node_here(p, N_FIELD);
                     fd.ty = parse_type(p);
                     fd.s = expect_ident(p);
                     v.kids.push(fd);
-                    if (!at(p, ")")) { expect(p, ","); }
+                    list_sep(p, ")");
                 }
                 expect(p, ")");
             }
             en.kids.push(v);
-            if (!at(p, "}")) { expect(p, ","); }
+            list_sep(p, "}");
         }
         expect(p, "}");
         return en;
@@ -771,6 +1137,8 @@ Node parse_decl(Parser p) {
         }
         expect(p, "struct");
         st.s = expect_ident(p);
+        List<Node> stp = parse_type_params(p);
+        for (int sp = 0; sp < stp.len(); sp += 1) { st.kids.push(stp[sp]); }
         expect(p, "{");
         while (!at(p, "}") && !is_eof(p)) {
             bool private_field = false;
@@ -794,11 +1162,20 @@ Node parse_decl(Parser p) {
                 fn.s = st.s + "__" + fd.s;
                 Node self = mk_node(N_PARAM, fd.file, fd.line);
                 self.s = "self";
-                self.ty = mk_named(TY_STRUCT, st.s);
+                Type self_ty = mk_named(TY_STRUCT, st.s);
+                self.ty = self_ty;
                 fn.kids.push(self);
                 fn.n = 1;
                 parse_params(p, fn);
                 fn.kids.push(parse_block(p));
+                // A method of a generic struct is generic in the struct's parameters.
+                for (int mp = 0; mp < stp.len(); mp += 1) {
+                    Node mtp = mk_node(N_TYPEARG, stp[mp].file, stp[mp].line);
+                    mtp.s = stp[mp].s;
+                    for (int mc = 0; mc < stp[mp].kids.len(); mc += 1) { mtp.kids.push(stp[mp].kids[mc]); }
+                    fn.kids.push(mtp);
+                    self_ty.args.push(mk_named(TY_STRUCT, stp[mp].s));
+                }
                 p.extra.push(fn);
             } else {
                 expect(p, ";");
@@ -854,6 +1231,27 @@ Node parse_decl(Parser p) {
         pn.ty = mk_type(TY_BOOL);
         return pn;
     }
+    // access S (params) { read: cond; write: cond; delete: cond; }: who may act on a sensitive
+    // struct (docs/architecture/AUTHORISATION-SPECS.md). "access" is read as a name, so it stays
+    // usable as an identifier elsewhere.
+    Token t0 = cur(p);
+    if (!private_decl && t0.k == T_ID && t0.s == "access" && ahead(p, 1).k == T_ID && at_k(p, 2, "(")) {
+        Node an = node_here(p, N_ACCESS);
+        advance(p);
+        an.s = expect_ident(p);
+        parse_params(p, an);
+        expect(p, "{");
+        while (!at(p, "}") && !is_eof(p)) {
+            Node rule = node_here(p, N_ACCESS_RULE);
+            rule.s = expect_ident(p);
+            expect(p, ":");
+            rule.kids.push(parse_expr(p));
+            expect(p, ";");
+            an.kids.push(rule);
+        }
+        expect(p, "}");
+        return an;
+    }
     Node fn = node_here(p, N_FN);
     if (private_decl) { fn.s3 = "private"; }
     if (at(p, "protected")) {
@@ -864,12 +1262,14 @@ Node parse_decl(Parser p) {
     }
     fn.ty = parse_type(p);
     fn.s = expect_ident(p);
+    List<Node> ftp = parse_type_params(p);
     parse_params(p, fn);
     fn.kids.push(parse_block(p));
+    for (int fp = 0; fp < ftp.len(); fp += 1) { fn.kids.push(ftp[fp]); }
     return fn;
 }
 
-List<Node> parse_program(Ctx ctx, List<Token> toks) {
+export List<Node> parse_program(Ctx ctx, List<Token> toks) {
     Parser p = new Parser{toks: toks, pos: 0, ctx: ctx, failed: false, depth: 0, extra: new List<Node>(), fail_pos: 0, errors: 0, fatal: false};
     List<Node> decls = new List<Node>();
     while (!is_eof(p)) {

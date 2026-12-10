@@ -1,0 +1,26 @@
+// Aldis: elliptic-curve key agreement, the one operation the library cannot yet perform.
+//
+// P4 needs ECDH P-384 static-static (DH1 = DH(IKdh_A, SPK_B)) and one ephemeral against three
+// keys (DH2..DH4 share EK_A); P5 needs ephemeral-ephemeral (DH(DHs, DHr)). Seachest's public
+// API offers ECDH only in KEM form, where every encapsulation makes and wipes its own
+// ephemeral key, and seachest_kem_decapsulate's derivation is not symmetric in the two public
+// keys, so neither gives both parties the same bytes. The service this function needs was
+// requested from the Seachest lane on the coordination issue (#25): seachest_key_agree, ECDH
+// between a held key and a validated peer public key through HKDF-SHA-384, with the two public
+// keys bound in canonical order.
+//
+// Until it exists, aldis_agree fails closed, so every handshake and ratchet step refuses
+// rather than run without its elliptic-curve contribution. The tests link a deterministic
+// test double from tests/aldis/agree_double.cap in place of this file; that double is not
+// cryptography and is never part of the library.
+//
+// Contract, for the real implementation and the double alike: given own (a SEACHEST_ECDH_P384
+// key pair), a peer public key (96 bytes, already validated by aldis_check_p384) and a
+// derivation label, return 48 bytes that the peer computes identically from its own key pair
+// and own's public key, or an error.
+
+export const string ALDIS_AGREE_MISSING = "ECDH P-384 key agreement is not available: Seachest has no seachest_key_agree service yet (requested on #25)";
+
+export AldisBytes aldis_agree(SeachestModule _m, SeachestKemKey _own, List<int> _peer_public, List<int> _info) {
+    return AldisBytes.Error(ALDIS_AGREE_MISSING);
+}

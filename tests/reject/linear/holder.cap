@@ -1,0 +1,27 @@
+// A linear struct that owns two linear references (A3), and a fallible acquire that
+// returns one in an enum payload (A2). Shared by the tests/reject/linear_*.cap programs.
+import "kref.cap";
+
+export enum Got<T> { Ok(T value), Err(string why) }
+
+export linear struct Pair {
+    Ref left;
+    Ref? right;
+    int tag;
+    int left_count() { return self.left.count(); }
+}
+
+export Pair pair(Obj o) { return new Pair{left: get(o), right: try_get(o), tag: 1}; }
+
+// Ends a Pair: each linear field is moved out and released, then what is left is destroyed.
+export void unpair(Pair p) {
+    Ref l = p.left;
+    put(l);
+    if (let r = p.right) { put(r); }
+    destroy(p);
+}
+
+export Got<Ref> acquire(Obj o) {
+    if (let r = try_get(o)) { return Got.Ok(r); }
+    return Got<Ref>.Err("busy");
+}

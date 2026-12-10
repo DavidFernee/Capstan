@@ -1,0 +1,41 @@
+// Generic structs, enums and functions; explicit and inferred type arguments.
+struct Pair<A, B> { A first; B second; }
+
+struct Stack<T> {
+    List<T> items;
+    void put(T v) { self.items.push(v); }
+    int size() { return self.items.len(); }
+}
+
+enum Option<T> { Some(T value), None }
+
+T first_or<T>(List<T> xs, T fallback) {
+    if (xs.len() == 0) { return fallback; }
+    return xs[0];
+}
+
+Option<T> last<T>(List<T> xs) {
+    if (xs.len() == 0) { return Option<T>.None; }
+    return Option.Some(xs[xs.len() - 1]);
+}
+
+int main() {
+    Pair<string, int> p = new Pair<string, int>{first: "one", second: 1};
+    Stack<string> s = new Stack<string>{items: new List<string>()};
+    s.put(p.first);
+    s.put("two");
+    println(int_to_str(s.size()));
+    println(first_or(s.items, "none"));                // first_or<string>, inferred
+    println(int_to_str(first_or<int>(new List<int>(), 42)));
+    Option<string> o = last(s.items);
+    match (o) {
+        case Some(v) { println(v); }
+        case None { println("empty"); }
+    }
+    Option<int> n = Option.None;                       // from the type required
+    match (n) {
+        case Some(v) { println(int_to_str(v)); }
+        case None { println("empty"); }
+    }
+    return 0;
+}

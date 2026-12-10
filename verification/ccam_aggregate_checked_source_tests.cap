@@ -191,7 +191,7 @@ test "checked aggregate arithmetic overflow preserves the caller destination" {
 
 test "candidate checked source lowers production AST worklist traversal with reduced record schema" {
     AGSourceModuleResult compiled = ag_source_test_compile(
-        "const int MAX_TOTAL_AST_NODES = 150000; " +
+        "const int MAX_TOTAL_AST_NODES = 250000; " +
         "struct CompileBudget { int ast_nodes; bool exhausted; } " +
         "struct Node { List<Node> kids; } " +
         "bool charge_ast_nodes(CompileBudget budget, List<Node> roots) { " +
@@ -221,7 +221,7 @@ test "candidate checked source lowers production AST worklist traversal with red
     CCAMHeapLayout budget_layout = new CCAMHeapLayout{type_id: 1, field_types: fields,
         field_ref_type_ids: new List<int>(), field_mutable: mutable_fields};
     assert(ccam_aggregate_alloc_record(machine, 0, budget_layout) == "");
-    assert(ccam_aggregate_write(machine, 4, ccam_heap_int(149999)) == "");
+    assert(ccam_aggregate_write(machine, 4, ccam_heap_int(249999)) == "");
     assert(ccam_aggregate_write(machine, 5, ccam_heap_bool(false)) == "");
     assert(ccam_aggregate_field_set(machine, 0, 1, 0, 4, AG_SCHEMA_INT) == "");
     assert(ccam_aggregate_field_set(machine, 0, 1, 1, 5, AG_SCHEMA_BOOL) == "");
@@ -243,7 +243,7 @@ test "candidate checked source lowers production AST worklist traversal with red
     assert(!ccam_aggregate_read(stack.stack.active, 5, AG_SCHEMA_BOOL).value.bool_value);
     CCAMAggregateValueResult budget = ccam_aggregate_read(machine, 0, AG_SCHEMA_REF);
     if (let reference = budget.value.reference) {
-        assert(ccam_heap_field_get(machine.heap, reference, 1, 0).value.int_value == 150000);
+        assert(ccam_heap_field_get(machine.heap, reference, 1, 0).value.int_value == 250000);
         assert(ccam_heap_field_get(machine.heap, reference, 1, 1).value.bool_value);
     } else { assert(false); }
 }

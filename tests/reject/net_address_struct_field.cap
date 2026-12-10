@@ -1,0 +1,13 @@
+// expect: CWE-918
+// spec: builtins.host
+// A configuration struct's string field is not an address.
+struct Config { string relay; }
+int main() {
+    if (let line = read_line(256)) {
+        if (let id = validate_ident(line)) {
+            Config c = new Config{relay: id};
+            if (let t = host_udp(c.relay, 65536, 1, "public")) { host_close(t); }
+        }
+    }
+    return 0;
+}

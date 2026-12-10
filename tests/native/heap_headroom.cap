@@ -1,0 +1,38 @@
+// A large block late in a run, under a heap limit (tests/run.sh runs this natively with
+// CAPSTAN_MAX_HEAP=28M). About 10 MiB stays live in small strings while garbage churns. A
+// heap allowed to grow to twice its live data whatever the limit would fill the limit with
+// small blocks and holes, and the collector does not move blocks: the 6 MiB string at the
+// end fits only if the top of the heap was kept free, so near the limit collections must
+// come sooner.
+int main() {
+    List<string> keep = new List<string>();
+    int checksum = 0;
+    for (int round = 0; round < 60; round += 1) {
+        List<string> scratch = new List<string>();
+        for (int i = 0; i < 4000; i += 1) {
+            string s = "row " + int_to_str(round) + "/" + int_to_str(i) + " ................................";
+            scratch.push(s);
+            if (i % 2 == 0 && keep.len() < 120000) { keep.push(s); }
+        }
+        checksum += scratch[round].len();
+    }
+    // More garbage, with one string in every 500 kept: live blocks all the way up the heap, so
+    // the heap's top never falls back and the holes below it stay small.
+    List<string> pins = new List<string>();
+    for (int round = 0; round < 200; round += 1) {
+        List<string> scratch = new List<string>();
+        for (int i = 0; i < 4000; i += 1) {
+            string g = "garbage " + int_to_str(round * 4000 + i) + " ........................";
+            scratch.push(g);
+            if (i % 500 == 0) { pins.push(g); }
+        }
+        checksum += scratch[round].len();
+    }
+    List<string> parts = new List<string>();
+    string block = "0123456789abcdef";
+    for (int d = 0; d < 12; d += 1) { block = block + block; }
+    for (int p = 0; p < 96; p += 1) { parts.push(block); }
+    string big = join(parts, "");
+    println("kept " + int_to_str(keep.len() + pins.len()) + " checksum " + int_to_str(checksum) + " big " + int_to_str(big.len()));
+    return 0;
+}

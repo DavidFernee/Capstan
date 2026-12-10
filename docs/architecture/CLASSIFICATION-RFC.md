@@ -31,6 +31,8 @@ The first scheme is the Australian Government's, as used by the ISM. Other natio
 | CL-D9 | The evidence pack uses ISM control identifiers and OSCAL. The project's ISM control library updates automatically from ASD's OSCAL releases (§7a). |
 | CL-D10 | Schooner itself runs in the ISM configuration for its classification. No operating-system control can be set below that level without first lowering the classification (§6a). |
 | CL-D11 | The Schooner Business Owner role may be held per machine or by an organisation for a whole fleet, provided either can be made secure (§6b sets the conditions). |
+| CL-D12 | (6 December 2026; D1 in PROTECTED-BY-DEFAULT §3a) **Every input is classified automatically.** Each input source gives its values a label: command-line arguments, standard input, environment variables, files, request bodies and database reads. There is no unlabelled input. Unless a source declares a higher level, its values take the project's level; only `declassify` can lower a label (§5.1). |
+| CL-D13 | (6 December 2026; D2 in PROTECTED-BY-DEFAULT §3a) **In Schooner, every file has a classification, and a file without one cannot exist.** The label is attached to every file-system object (including devices, pipes and sockets) when it is created, and Schooner refuses to create an object without one. A Capstan program's file read on Schooner takes the file's own label. |
 
 ## 3. The levels
 
@@ -64,6 +66,7 @@ The profile is a table in the compiler, not configuration. As with AUTH-FORMS-RF
 | RSA (verification only, ID-D7) | Modulus at least 2048 bits (ISM-0476) | At least 3072 bits (ISM-1765) | At least 3072 bits |
 | TLS | TLS 1.3 only, AES-GCM (ISM-1139, -1369) | — | — |
 | Web sign-in | Gangway, MFA compulsory, Tier 1 or Tier 2 | **Tier 2 only** (Mainmast with a hardware-held key); Tier 1 browsers refused | Tier 2 only |
+| Security keys and passkeys | ES256 (P-256) or ES384 (P-384) (ISM-1763 allows P-256 at SECRET) | — | **ES384 or ES512 authenticators only**; P-256 keys are refused at registration and sign-in, and users without one must buy one (David, 8 December 2026; ISM-1764). The CTAP2 PIN/UV protocol and `hmac-secret` use ECDH P-256 and SHA-256, so they are refused too (ISM-1762, -1768); TOP SECRET needs user verification and a vault hardware factor that avoid them, still to be designed by Shackle and the vault owner |
 | Sessions | Gangway's bounded defaults | Shorter idle and absolute lifetimes; no "remember me" | Shortest bounds; re-authentication for every sensitive action |
 | Audit | Gangway's audit events | Audit of every access to labelled data, impossible to switch off; audit sinks must be at the project's level | As SECRET, plus tamper-evident audit records |
 | Dependencies | Every dependency has an assurance bundle | A dependency must declare a classification at least as high as the project's | As SECRET |
@@ -79,7 +82,8 @@ Every source of data has a level, and values read from it carry that level:
 
 - **Bosun's Locker:** tables and columns declare a level. A `PROTECTED` column yields PROTECTED values.
 - **Topsail:** routes and API endpoints declare the level of what they accept. A request body on a PROTECTED endpoint is PROTECTED (and `Tainted`, as now).
-- **Files and host input:** a file handle or input channel is opened with a declared level. Undeclared input in a classified project is rejected at compile time.
+- **Files and host input:** a file handle or input channel may be opened with a declared level, which can be higher than the project's but never lower. *Amended for CL-D12 (6 December 2026):* undeclared input is no longer rejected; it is labelled at the project's level. This is equally safe, because labels only rise. On Schooner a file read takes the file's own classification (CL-D13), so no declaration is needed there.
+- **Values the program writes itself** (literals, constants) carry no label until combined with labelled data. `main`'s own outputs are at the project's level, so command-line tools need no change. The first implementation of these labels, for public routes and public types, merged in #897 (SPEC.md, "Behind a public route").
 - **Types:** `classified(PROTECTED) struct CaseFile { … }` sets a floor for every value of the type, whatever its source.
 
 This is the same idea as `Tainted`, which marks data by where it came from. The difference is that taint tracks *trust* while a label tracks *sensitivity*, so a value carries both independently. F1-LANGUAGE-CONTRACT §7 already warns against folding these into a single bit.

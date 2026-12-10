@@ -37,6 +37,15 @@ from concurrent.futures import ThreadPoolExecutor
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CC = os.environ.get("CC", "cc")
 NAMES = ("ast", "lexer", "parser", "checker", "ranges", "codegen", "native", "main")
+# Every source file of the compiler, in the Makefile's order (SRC): the modules above, which
+# are the ones read for mutation sites, and the Seachest files the compiler is built with.
+# tools/assurance/test_mutation_campaign.py fails if this list and the Makefile's differ.
+SOURCES = ("compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap", "compiler/ranges.cap",
+           "compiler/codegen.cap", "compiler/native.cap", "compiler/seachest_embed.cap", "lib/seachest/sha256.cap",
+           "compiler/seachest_pin.cap", "compiler/main.cap")
+# The compiler reaches Seachest's internals, which only a build that says so may do (as in
+# the Makefile and tests/run.sh).
+SELF_FLAGS = ["--seachest-tests"]
 RT = os.path.join(ROOT, "runtime")
 CF = ["-O1", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-Wno-unused-parameter", "-Wno-unused-variable",
       "-Wno-unused-but-set-variable", "-Wno-infinite-recursion", "-Wno-for-loop-analysis", "-I" + RT]   # as in tests/run.sh
@@ -94,7 +103,14 @@ INVENTORY_FILES = ("ast", "lexer", "parser", "checker", "ranges", "codegen", "na
 
 
 def _norm(line):
-    return " ".join(line.split("//")[0].split()) if not line.lstrip().startswith("//") else ""
+    if line.lstrip().startswith("//"):
+        return ""
+    words = line.split("//")[0].split()
+    # `export` (module visibility, V0.5 section 6) changes no behaviour, so a site's identity
+    # ignores it: adding it to a declaration does not turn the code near it into new code.
+    if words[:1] == ["export"]:
+        words = words[1:]
+    return " ".join(words)
 
 
 def _h(text):
@@ -302,8 +318,7 @@ def oracles(mc, d):
         want = expect(f, "expect-proved")
         if want is not None and len(re.findall(r"cap_[a-z_]*_proved\(", open(out).read())) != int(want):
             return f"{os.path.relpath(f, ROOT)} proves a different number of checks"
-    src = [os.path.join(ROOT, f"compiler/{n}.cap") for n in NAMES]
-    r = run([mc, "check", "--strict", "--release"] + src)
+    r = run([mc, "check", "--strict", "--release"] + SELF_FLAGS + compiler_sources())
     if r is None or r.returncode != 0:
         return "the compiler's own sources no longer pass --strict --release"
     for f in sorted(glob.glob(os.path.join(ROOT, "examples/*.cap"))):
@@ -326,6 +341,18 @@ def oracles(mc, d):
     return None
 
 
+def compiler_sources(srcdir=None):
+    """The compiler's source files in build order. With srcdir, the modules in NAMES are the
+    (mutated) copies there; the Seachest files are never mutated and stay in the tree, since
+    the compiler identifies them by their lib/seachest/ path."""
+    out = []
+    for rel in SOURCES:
+        name = os.path.basename(rel)[:-4]
+        own = srcdir is not None and rel.startswith("compiler/") and name in NAMES
+        out.append(os.path.join(srcdir, name + ".cap") if own else os.path.join(ROOT, rel))
+    return out
+
+
 def build_mutant(src_texts, target, mutation, d):
     start, end, rep, _ = mutation
     srcdir = os.path.join(d, "compiler")
@@ -335,7 +362,7 @@ def build_mutant(src_texts, target, mutation, d):
             text = text[:start] + rep + text[end:]
         open(os.path.join(srcdir, n + ".cap"), "w").write(text)
     c = os.path.join(d, "mutant.c")
-    r = run([os.path.join(ROOT, "build/capstanc"), "build", "-o", c] + [os.path.join(srcdir, n + ".cap") for n in NAMES], cwd=d)
+    r = run([os.path.join(ROOT, "build/capstanc"), "build"] + SELF_FLAGS + ["-o", c] + compiler_sources(srcdir), cwd=d)
     if r is None or r.returncode != 0:
         return None
     exe = os.path.join(d, "capstanc")

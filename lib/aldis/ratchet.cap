@@ -1,0 +1,888 @@
+// Aldis P5: the ratchet (research/aldis/drafts/p04-p05-session-setup-and-ratchet.md, "P5").
+//
+// A Double Ratchet over P-384 with SHA-384, with encrypted headers, plus a sparse ML-KEM-1024
+// ratchet whose epochs open at the first change of speaker after 50 messages or 24 hours, and
+// whose first epoch, Bob's first reply, encapsulates to Alice's identity KEM key.
+//
+//   root step   (RK', CK, NHK) = HKDF-SHA384(salt = RK, DH(DHs, DHr) || ss_pq, "Aldis-v1-P5-RK")
+//   chain step  MK = HMAC(CK, 0x01 || "Aldis-v1-P5-MK"), CK' = HMAC(CK, 0x02 || "Aldis-v1-P5-CK")
+//   message key AES-256 key = HKDF-SHA384(0^48, MK, "Aldis-v1-P5-AEAD")
+//   header      sealed under the header key HKs, associated data th = SHA-384(T) from P4
+//   body        sealed under the message key, associated data th || the sealed header
+//
+// Every function takes a session and returns a new one. On Error the session passed in is
+// untouched (P5.8): every change is made to a copy, which is committed only when the message
+// authenticates. On Ok the session passed in has been erased, its secrets wiped, and must be
+// dropped: forward secrecy depends on the old keys being gone.
+//
+// Sessions are created only by aldis_session_initiate (Alice) and aldis_session_respond (Bob,
+// once the initial message's first P5 message has authenticated). Every key field is an
+// optional, absent until derived, and every derivation refuses an absent key (P5.11).
+
+const int ALDIS_MAX_SKIP = 1000;                    // keys skipped in one chain
+const int ALDIS_MAX_STORED = 2000;                  // skipped keys kept per session
+export const int ALDIS_WINDOW_DEFAULT = 2592000;    // 30 days of online time, in seconds
+const int ALDIS_WINDOW_FIELD_MAX = 15552000;        // field mode: at most 180 days
+const int ALDIS_EPOCH_MESSAGES = 50;
+const int ALDIS_EPOCH_SECONDS = 86400;
+const int ALDIS_MAX_PLAINTEXT = 16000000;
+const int ALDIS_HK_LEN = 32;                // header keys are AES-256 keys
+
+const string ALDIS_LABEL_P5 = "Aldis-v1-P5";
+const string ALDIS_LABEL_P5_RK = "Aldis-v1-P5-RK";
+const string ALDIS_LABEL_P5_AEAD = "Aldis-v1-P5-AEAD";
+const string ALDIS_LABEL_P5_KEM = "Aldis-v1-P5-KEM";
+export const string ALDIS_LABEL_P5_HKA = "Aldis-v1-P5-HKA";
+export const string ALDIS_LABEL_P5_NHKB = "Aldis-v1-P5-NHKB";
+
+// A message key kept for a message that has not arrived yet.
+export struct AldisSkipped {
+    List<int> hk;       // the header key of its chain
+    int n;              // its number in that chain
+    List<int> mk;
+    int stored;         // online time when it was stored
+}
+
+export struct AldisSession {
+    List<int> th;               // SHA-384(T) of the P4 handshake
+    List<int>? rk;
+    List<int>? cks;
+    List<int>? ckr;
+    List<int>? hks;
+    List<int>? hkr;
+    List<int>? nhks;
+    List<int>? nhkr;
+    SeachestKemKey? dhs;        // own ratchet key pair
+    List<int>? dhs_pub;
+    bool dhs_owned;             // false while DHs is Bob's SPK, which other sessions share
+    List<int>? dhr;             // the peer's ratchet public key
+    int ns;
+    int nr;
+    int pn;
+    bool send_step;             // a root step with a fresh DHs is due before the next send
+    // The ML-KEM ratchet.
+    SeachestKemKey kem;         // own current ratchet KEM key pair
+    List<int> kem_pub;
+    SeachestKemKey? kem_prev;   // the previous one, until the peer is seen to use the current
+    List<int>? kem_prev_pub;
+    List<int>? peer_ek;         // the peer's latest ratchet encapsulation key
+    SeachestKemKey? ik_kem;     // Alice: her IKkem, until Bob's first reply has used it
+    List<int>? ik_kem_pub;
+    List<int>? peer_ik_kem;     // Bob: Alice's IKkem, until his first reply has used it
+    bool announce_ek;           // Alice: her first chain carries her ratchet encapsulation key
+    List<int>? epoch_ct;        // the epoch fields the current sending chain carries
+    List<int>? epoch_target;
+    int epoch_count;            // messages sent and received since the last epoch opened
+    int epoch_start;            // when it opened
+    List<AldisSkipped> skipped;
+    int window;                 // seconds of online time a skipped key is kept
+}
+
+export enum AldisRoot { Ok(List<int> rk, List<int> ck, List<int> nhk), Error(string reason) }
+export enum AldisSendResult { Ok(AldisSession session, List<int> message), Error(string reason) }
+export enum AldisReceiveMsgResult { Ok(AldisSession session, List<int> plaintext), Error(string reason) }
+
+// --- Derivations ---------------------------------------------------------------------------
+
+// The root step. ss_pq is the ML-KEM secret when an epoch opens with this step, absent otherwise.
+export AldisRoot aldis_root_step(SeachestModule m, List<int>? rk, List<int> dh, List<int>? ss_pq) {
+    if (let r = rk) {
+        if (r.len() != ALDIS_SK_LEN) { return AldisRoot.Error("P5: a root key has the wrong length"); }
+        if (dh.len() != ALDIS_DH_LEN) { return AldisRoot.Error("P5: an elliptic-curve contribution has the wrong length"); }
+        List<int> ikm = aldis_copy(dh);
+        if (let s = ss_pq) {
+            if (s.len() != ALDIS_SS_LEN) {
+                aldis_wipe(ikm);
+                return AldisRoot.Error("P5: an ML-KEM contribution has the wrong length");
+            }
+            aldis_put(ikm, s);
+        }
+        AldisBytes out = aldis_hkdf384(m, ikm, r, aldis_text(ALDIS_LABEL_P5_RK), ALDIS_SK_LEN + ALDIS_SK_LEN + ALDIS_HK_LEN);
+        aldis_wipe(ikm);
+        match (out) {
+            case Ok(b) {
+                AldisRoot res = AldisRoot.Ok(aldis_slice(b, 0, 48), aldis_slice(b, 48, 96), aldis_slice(b, 96, 128));
+                aldis_wipe(b);
+                return res;
+            }
+            case Error(why) { return AldisRoot.Error(why); }
+        }
+    }
+    return AldisRoot.Error("P5: no root key; nothing is derived from an unset key");
+}
+
+// The AES-256 key for one message. The specification also derives a 12-byte nonce from MK;
+// Seachest chooses every GCM IV itself (lib/aldis/README.md, decision A12).
+export AldisBytes aldis_message_key(SeachestModule m, List<int>? mk) {
+    if (let k = mk) {
+        if (k.len() != ALDIS_SK_LEN) { return AldisBytes.Error("P5: a message key has the wrong length"); }
+        return aldis_hkdf384(m, k, aldis_zeros(ALDIS_HASH), aldis_text(ALDIS_LABEL_P5_AEAD), 32);
+    }
+    return AldisBytes.Error("P5: no message key; nothing is derived from an unset key");
+}
+
+// The two initial header keys, from SK.
+export AldisBytes aldis_initial_header_key(SeachestModule m, List<int> sk, string label) {
+    return aldis_hkdf384(m, sk, aldis_zeros(ALDIS_HASH), aldis_text(label), ALDIS_HK_LEN);
+}
+
+private AldisBytes aldis_seal(SeachestModule m, List<int> key, List<int> ad, List<int> pt) {
+    match (seachest_aead_key_import(m, key)) {
+        case Ok(k, _a) {
+            match (seachest_aead_seal(m, k, ad, pt)) {
+                case Ok(sealed, _s) {
+                    seachest_aead_key_zeroise(k);
+                    return AldisBytes.Ok(sealed);
+                }
+                case Error(why) {
+                    seachest_aead_key_zeroise(k);
+                    return AldisBytes.Error("P5: sealing refused: " + why);
+                }
+            }
+        }
+        case Error(why) { return AldisBytes.Error("P5: AES-256 key refused: " + why); }
+    }
+}
+
+private AldisBytes aldis_open(SeachestModule m, List<int>? key, List<int> ad, List<int> sealed) {
+    if (let kb = key) {
+        match (seachest_aead_key_import(m, kb)) {
+            case Ok(k, _a) {
+                match (seachest_aead_open(m, k, ad, sealed)) {
+                    case Ok(pt, _o) {
+                        seachest_aead_key_zeroise(k);
+                        return AldisBytes.Ok(pt);
+                    }
+                    case Error(_why) {
+                        seachest_aead_key_zeroise(k);
+                        return AldisBytes.Error("P5: the message does not authenticate");
+                    }
+                }
+            }
+            case Error(why) { return AldisBytes.Error("P5: AES-256 key refused: " + why); }
+        }
+    }
+    return AldisBytes.Error("P5: no key");
+}
+
+// SHA-384 of an ML-KEM encapsulation key in its role: names the key an epoch encapsulated to.
+export AldisBytes aldis_kem_target(SeachestModule m, int role, List<int> ek) {
+    return aldis_sha384(m, aldis_enc(role, ek));
+}
+
+// --- Headers -----------------------------------------------------------------------------------
+
+export struct AldisHeader {
+    List<int> dh;
+    int pn;
+    int n;
+    List<int>? target;      // an epoch: the key encapsulated to,
+    List<int>? ct;          // the ciphertext,
+    List<int>? ek;          // and the sender's new ratchet encapsulation key (or Alice's first)
+}
+
+export List<int> aldis_header_encode(AldisHeader h) {
+    List<int> out = aldis_enc_label(ALDIS_LABEL_P5);
+    aldis_put(out, aldis_enc(ALDIS_TAG_RATCHET_PUB, h.dh));
+    aldis_put(out, aldis_enc(ALDIS_TAG_PN, aldis_u64(h.pn)));
+    aldis_put(out, aldis_enc(ALDIS_TAG_N, aldis_u64(h.n)));
+    if (let t = h.target) { aldis_put(out, aldis_enc(ALDIS_TAG_KEM_TARGET, t)); }
+    if (let c = h.ct) { aldis_put(out, aldis_enc(ALDIS_TAG_RATCHET_CT, c)); }
+    if (let e = h.ek) { aldis_put(out, aldis_enc(ALDIS_TAG_RATCHET_EK, e)); }
+    return out;
+}
+
+export enum AldisHeaderResult { Ok(AldisHeader h), Error(string reason) }
+
+export AldisHeaderResult aldis_header_decode(List<int> bytes) {
+    AldisReader r = aldis_reader(bytes);
+    aldis_take_label(r, ALDIS_LABEL_P5);
+    List<int> dh = aldis_take_key(r, ALDIS_TAG_RATCHET_PUB);
+    int pn = aldis_take_id(r, ALDIS_TAG_PN);
+    int n = aldis_take_id(r, ALDIS_TAG_N);
+    List<int>? target = none;
+    List<int>? ct = none;
+    List<int>? ek = none;
+    if (aldis_peek(r) == ALDIS_TAG_KEM_TARGET) {
+        target = aldis_take(r, ALDIS_TAG_KEM_TARGET, ALDIS_HASH, ALDIS_HASH);
+        ct = aldis_take_key(r, ALDIS_TAG_RATCHET_CT);
+        ek = aldis_take_key(r, ALDIS_TAG_RATCHET_EK);
+    } else if (aldis_peek(r) == ALDIS_TAG_RATCHET_EK) {
+        ek = aldis_take_key(r, ALDIS_TAG_RATCHET_EK);
+    }
+    if (!aldis_done(r)) { return AldisHeaderResult.Error("P5: malformed header"); }
+    return AldisHeaderResult.Ok(new AldisHeader{dh: dh, pn: pn, n: n, target: target, ct: ct, ek: ek});
+}
+
+// The wire form: enc(P5_MESSAGE-body) = enc(P5_HEADER, sealed header) || enc(P5_BODY, sealed body).
+List<int> aldis_wire_encode(List<int> sealed_header, List<int> sealed_body) {
+    return aldis_concat(aldis_enc(ALDIS_TAG_P5_HEADER, sealed_header), aldis_enc(ALDIS_TAG_P5_BODY, sealed_body));
+}
+
+// --- Session state helpers ---------------------------------------------------------------------
+
+private List<int>? aldis_opt_copy(List<int>? a) {
+    if (let x = a) { return aldis_copy(x); }
+    return none;
+}
+
+private bool aldis_present(List<int>? a) {
+    if (let _x = a) { return true; }
+    return false;
+}
+
+private void aldis_opt_wipe(List<int>? a) {
+    if (let x = a) { aldis_wipe(x); }
+}
+
+// A copy whose byte strings are its own, so the copy can be changed and the original erased or
+// kept independently. Key pairs are shared: they are never changed, only replaced.
+export AldisSession aldis_session_copy(AldisSession s) {
+    List<AldisSkipped> skipped = new List<AldisSkipped>();
+    for (int i = 0; i < s.skipped.len(); i += 1) {
+        AldisSkipped k = s.skipped[i];
+        skipped.push(new AldisSkipped{hk: aldis_copy(k.hk), n: k.n, mk: aldis_copy(k.mk), stored: k.stored});
+    }
+    return new AldisSession{th: aldis_copy(s.th), rk: aldis_opt_copy(s.rk), cks: aldis_opt_copy(s.cks), ckr: aldis_opt_copy(s.ckr),
+        hks: aldis_opt_copy(s.hks), hkr: aldis_opt_copy(s.hkr), nhks: aldis_opt_copy(s.nhks), nhkr: aldis_opt_copy(s.nhkr),
+        dhs: s.dhs, dhs_pub: aldis_opt_copy(s.dhs_pub), dhs_owned: s.dhs_owned, dhr: aldis_opt_copy(s.dhr),
+        ns: s.ns, nr: s.nr, pn: s.pn, send_step: s.send_step,
+        kem: s.kem, kem_pub: aldis_copy(s.kem_pub), kem_prev: s.kem_prev, kem_prev_pub: aldis_opt_copy(s.kem_prev_pub),
+        peer_ek: aldis_opt_copy(s.peer_ek), ik_kem: s.ik_kem, ik_kem_pub: aldis_opt_copy(s.ik_kem_pub), peer_ik_kem: aldis_opt_copy(s.peer_ik_kem),
+        announce_ek: s.announce_ek, epoch_ct: aldis_opt_copy(s.epoch_ct), epoch_target: aldis_opt_copy(s.epoch_target),
+        epoch_count: s.epoch_count, epoch_start: s.epoch_start, skipped: skipped, window: s.window};
+}
+
+// Wipe every secret byte string the session holds. Key pairs are zeroised by whoever replaces
+// them, since a copy may share them.
+private void aldis_session_wipe(AldisSession s) {
+    aldis_opt_wipe(s.rk);
+    aldis_opt_wipe(s.cks);
+    aldis_opt_wipe(s.ckr);
+    aldis_opt_wipe(s.hks);
+    aldis_opt_wipe(s.hkr);
+    aldis_opt_wipe(s.nhks);
+    aldis_opt_wipe(s.nhkr);
+    for (int i = 0; i < s.skipped.len(); i += 1) {
+        aldis_wipe(s.skipped[i].hk);
+        aldis_wipe(s.skipped[i].mk);
+    }
+}
+
+// The number of keys this session stores for late messages.
+export int aldis_session_stored(AldisSession s) {
+    return s.skipped.len();
+}
+
+// Keep skipped keys for `window` seconds of online time: the default 30 days, or up to 180 in
+// field mode. Returns the new session (the old one is erased), or an error for a window out of range.
+export enum AldisSessionResult { Ok(AldisSession session), Error(string reason) }
+
+export AldisSessionResult aldis_session_set_window(AldisSession s, int window) {
+    if (window < 0 || window > ALDIS_WINDOW_FIELD_MAX) { return AldisSessionResult.Error("P5: the late-message window is 0 to 180 days"); }
+    AldisSession c = aldis_session_copy(s);
+    c.window = window;
+    aldis_session_wipe(s);
+    return AldisSessionResult.Ok(c);
+}
+
+// Erase skipped keys older than the window, measured in online time.
+export AldisSession aldis_session_expire(AldisSession s, int online) {
+    AldisSession c = aldis_session_copy(s);
+    aldis_expire_in_place(c, online);
+    aldis_session_wipe(s);
+    return c;
+}
+
+private void aldis_expire_in_place(AldisSession c, int online) {
+    List<AldisSkipped> kept = new List<AldisSkipped>();
+    for (int i = 0; i < c.skipped.len(); i += 1) {
+        if (online - c.skipped[i].stored >= c.window) {
+            aldis_wipe(c.skipped[i].mk);
+        } else {
+            kept.push(c.skipped[i]);
+        }
+    }
+    c.skipped = kept;
+}
+
+// Store the keys of messages nr .. until-1 of the receiving chain, under its header key, and
+// advance the chain past them. Refuses a gap over ALDIS_MAX_SKIP. Drops the oldest stored keys
+// beyond ALDIS_MAX_STORED.
+private string aldis_skip(SeachestModule m, AldisSession c, int until, int online) {
+    if (until < c.nr) { return ""; }
+    if (until - c.nr > ALDIS_MAX_SKIP) { return "P5: too many skipped messages"; }
+    if (until == c.nr) { return ""; }
+    if (let hk = c.hkr) {
+        while (c.nr < until) {
+            match (aldis_chain_step(m, c.ckr)) {
+                case Ok(next, mk) {
+                    aldis_opt_wipe(c.ckr);
+                    c.ckr = next;
+                    c.skipped.push(new AldisSkipped{hk: aldis_copy(hk), n: c.nr, mk: mk, stored: online});
+                    c.nr = c.nr + 1;
+                }
+                case Error(why) { return why; }
+            }
+        }
+        while (c.skipped.len() > ALDIS_MAX_STORED) {
+            aldis_wipe(c.skipped[0].mk);
+            List<AldisSkipped> rest = new List<AldisSkipped>();
+            for (int i = 1; i < c.skipped.len(); i += 1) { rest.push(c.skipped[i]); }
+            c.skipped = rest;
+        }
+        return "";
+    }
+    return "P5: no receiving chain to skip in";
+}
+
+// --- Creating sessions -------------------------------------------------------------------------
+
+private AldisSession aldis_session_new(List<int> sk, List<int> th, SeachestKemKey kem, int now) {
+    return new AldisSession{th: aldis_copy(th), rk: aldis_copy(sk), cks: none, ckr: none, hks: none, hkr: none, nhks: none, nhkr: none,
+        dhs: none, dhs_pub: none, dhs_owned: false, dhr: none, ns: 0, nr: 0, pn: 0, send_step: false,
+        kem: kem, kem_pub: seachest_kem_public_key(kem), kem_prev: none, kem_prev_pub: none, peer_ek: none,
+        ik_kem: none, ik_kem_pub: none, peer_ik_kem: none, announce_ek: false, epoch_ct: none, epoch_target: none,
+        epoch_count: 0, epoch_start: now, skipped: new List<AldisSkipped>(), window: ALDIS_WINDOW_DEFAULT};
+}
+
+// Alice's session after P4: RK = SK, DHr = Bob's SPK, her own ratchet KEM key announced in her
+// first chain, and her IKkem kept to open Bob's first reply.
+export enum AldisInitiateSessionResult { Ok(AldisSession session, List<int> message), Error(string reason) }
+
+export AldisInitiateSessionResult aldis_session_initiate(SeachestModule m, AldisIdentity alice, AldisBundle bundle, int now, List<int> plaintext) {
+    match (aldis_p4_initiate(m, alice, bundle, now)) {
+        case Ok(init) {
+            match (seachest_kem_key_generate(m, SEACHEST_MLKEM_1024)) {
+                case Ok(kem, _a) {
+                    AldisSession s = aldis_session_new(init.sk, init.th, kem, now);
+                    s.dhr = aldis_copy(bundle.spk.key);
+                    s.send_step = true;
+                    s.ik_kem = alice.kem;
+                    s.ik_kem_pub = aldis_copy(alice.pub.kem.key);
+                    s.announce_ek = true;
+                    match (aldis_initial_header_key(m, init.sk, ALDIS_LABEL_P5_HKA)) {
+                        case Ok(hka) { s.nhks = hka; }
+                        case Error(why) { return AldisInitiateSessionResult.Error(why); }
+                    }
+                    match (aldis_initial_header_key(m, init.sk, ALDIS_LABEL_P5_NHKB)) {
+                        case Ok(nhkb) { s.nhkr = nhkb; }
+                        case Error(why) { return AldisInitiateSessionResult.Error(why); }
+                    }
+                    aldis_wipe(init.sk);
+                    match (aldis_encrypt(m, s, plaintext, now)) {
+                        case Ok(s2, first) { return AldisInitiateSessionResult.Ok(s2, aldis_p4_init_message(init.pub, first)); }
+                        case Error(why) { return AldisInitiateSessionResult.Error(why); }
+                    }
+                }
+                case Error(why) {
+                    aldis_wipe(init.sk);
+                    return AldisInitiateSessionResult.Error("P5: ML-KEM key generation refused: " + why);
+                }
+            }
+        }
+        case Error(why) { return AldisInitiateSessionResult.Error(why); }
+    }
+}
+
+// Bob's answer to an initial message: P4's receive, the session it implies, the first P5
+// message decrypted, and only then P4's accept. On Error the store is unchanged and no session
+// exists. On Ok the old store must be dropped. pending.pub.alice is returned so the caller can
+// check Alice's IKsig against key transparency before showing anything.
+export enum AldisRespondResult { Ok(AldisPrekeyStore store, AldisSession session, AldisPublicIdentity peer, List<int> plaintext), Error(string reason) }
+
+export AldisRespondResult aldis_session_respond(SeachestModule m, AldisPrekeyStore store, List<int> msg, int now, int online) {
+    match (aldis_p4_receive(m, store, msg, now)) {
+        case Ok(p) {
+            match (seachest_kem_key_generate(m, SEACHEST_MLKEM_1024)) {
+                case Ok(kem, _a) {
+                    AldisSession s = aldis_session_new(p.sk, p.th, kem, now);
+                    s.dhs = store.spk.key;
+                    s.dhs_pub = aldis_copy(store.spk.rec.key);
+                    s.dhs_owned = false;
+                    s.peer_ik_kem = aldis_copy(p.pub.alice.kem.key);
+                    match (aldis_initial_header_key(m, p.sk, ALDIS_LABEL_P5_NHKB)) {
+                        case Ok(nhkb) { s.nhks = nhkb; }
+                        case Error(why) {
+                            seachest_kem_key_zeroise(kem);
+                            return AldisRespondResult.Error(why);
+                        }
+                    }
+                    match (aldis_initial_header_key(m, p.sk, ALDIS_LABEL_P5_HKA)) {
+                        case Ok(hka) { s.nhkr = hka; }
+                        case Error(why) {
+                            seachest_kem_key_zeroise(kem);
+                            return AldisRespondResult.Error(why);
+                        }
+                    }
+                    aldis_wipe(p.sk);
+                    match (aldis_decrypt_first(m, s, p.first, now, online)) {
+                        case Ok(s2, pt) { return AldisRespondResult.Ok(aldis_p4_accept(store, p), s2, p.pub.alice, pt); }
+                        case Error(why) {
+                            seachest_kem_key_zeroise(kem);
+                            return AldisRespondResult.Error(why);
+                        }
+                    }
+                }
+                case Error(why) { return AldisRespondResult.Error("P5: ML-KEM key generation refused: " + why); }
+            }
+        }
+        case Error(why) { return AldisRespondResult.Error(why); }
+    }
+}
+
+// --- Sending ---------------------------------------------------------------------------------
+
+// Whether this send step opens a KEM epoch, and to which key.
+private bool aldis_epoch_due(AldisSession c, int now) {
+    if (let _ik = c.peer_ik_kem) { return true; }
+    if (let _ek = c.peer_ek) {
+        return c.epoch_count >= ALDIS_EPOCH_MESSAGES || now - c.epoch_start >= ALDIS_EPOCH_SECONDS;
+    }
+    return false;
+}
+
+// The root step with a fresh DHs, opening a KEM epoch when one is due. Changes c only.
+// made collects key pairs generated here (zeroised if the send fails); retire collects those
+// replaced (zeroised only once the send commits).
+private string aldis_send_step(SeachestModule m, AldisSession c, int now, List<SeachestKemKey> made, List<SeachestKemKey> retire) {
+    if (let dhr = c.dhr) {
+        match (seachest_kem_key_generate(m, SEACHEST_ECDH_P384)) {
+            case Ok(dhs, _a) {
+                made.push(dhs);
+                List<int>? ss = none;
+                c.epoch_ct = none;
+                c.epoch_target = none;
+                if (aldis_epoch_due(c, now)) {
+                    List<int> target_key = new List<int>();
+                    int role = ALDIS_TAG_RATCHET_EK;
+                    if (let ik = c.peer_ik_kem) {
+                        target_key = ik;
+                        role = ALDIS_TAG_IK_KEM;
+                    } else if (let ek = c.peer_ek) {
+                        target_key = ek;
+                    }
+                    match (seachest_kem_encapsulate(m, SEACHEST_MLKEM_1024, target_key, aldis_text(ALDIS_LABEL_P5_KEM), ALDIS_SS_LEN)) {
+                        case Ok(ct, secret, _e) {
+                            ss = secret;
+                            c.epoch_ct = ct;
+                        }
+                        case Error(why) { return "P5: ML-KEM encapsulation refused: " + why; }
+                    }
+                    match (aldis_kem_target(m, role, target_key)) {
+                        case Ok(t) { c.epoch_target = t; }
+                        case Error(why) { return why; }
+                    }
+                    match (seachest_kem_key_generate(m, SEACHEST_MLKEM_1024)) {
+                        case Ok(kem, _k) {
+                            made.push(kem);
+                            if (let older = c.kem_prev) { retire.push(older); }
+                            c.kem_prev = c.kem;
+                            c.kem_prev_pub = c.kem_pub;
+                            c.kem = kem;
+                            c.kem_pub = seachest_kem_public_key(kem);
+                        }
+                        case Error(why) { return "P5: ML-KEM key generation refused: " + why; }
+                    }
+                    c.peer_ik_kem = none;
+                    c.epoch_count = 0;
+                    c.epoch_start = now;
+                }
+                match (aldis_agree(m, dhs, dhr, aldis_text(ALDIS_LABEL_P5_RK))) {
+                    case Ok(dh) {
+                        AldisRoot root = aldis_root_step(m, c.rk, dh, ss);
+                        aldis_wipe(dh);
+                        aldis_opt_wipe(ss);
+                        match (root) {
+                            case Ok(rk, ck, nhk) {
+                                aldis_opt_wipe(c.rk);
+                                aldis_opt_wipe(c.cks);
+                                if (let old = c.dhs) {
+                                    if (c.dhs_owned) { retire.push(old); }
+                                }
+                                c.rk = rk;
+                                c.cks = ck;
+                                c.hks = c.nhks;
+                                c.nhks = nhk;
+                                c.pn = c.ns;
+                                c.ns = 0;
+                                c.dhs = dhs;
+                                c.dhs_pub = seachest_kem_public_key(dhs);
+                                c.dhs_owned = true;
+                                c.send_step = false;
+                                return "";
+                            }
+                            case Error(why) { return why; }
+                        }
+                    }
+                    case Error(why) {
+                        aldis_opt_wipe(ss);
+                        return why;
+                    }
+                }
+            }
+            case Error(why) { return "P5: P-384 key generation refused: " + why; }
+        }
+    }
+    return "P5: no peer ratchet key";
+}
+
+// Encrypt plaintext. now is the wall-clock time (for the 24-hour epoch rule).
+export AldisSendResult aldis_encrypt(SeachestModule m, AldisSession s, List<int> plaintext, int now) {
+    if (plaintext.len() > ALDIS_MAX_PLAINTEXT) { return AldisSendResult.Error("P5: the plaintext is too long"); }
+    AldisSession c = aldis_session_copy(s);
+    List<SeachestKemKey> made = new List<SeachestKemKey>();
+    List<SeachestKemKey> retire = new List<SeachestKemKey>();
+    if (c.send_step) {
+        string bad = aldis_send_step(m, c, now, made, retire);
+        if (bad != "") { return aldis_send_fail(c, made, bad); }
+    }
+    match (aldis_chain_step(m, c.cks)) {
+        case Ok(next, mk) {
+            AldisBytes key = aldis_message_key(m, mk);
+            aldis_wipe(mk);
+            aldis_opt_wipe(c.cks);
+            c.cks = next;
+            List<int>? announce = none;
+            if (c.announce_ek) { announce = c.kem_pub; }
+            if (let _ct = c.epoch_ct) { announce = c.kem_pub; }
+            List<int> dh_pub = new List<int>();
+            if (let dp = c.dhs_pub) { dh_pub = dp; }
+            AldisHeader h = new AldisHeader{dh: dh_pub, pn: c.pn, n: c.ns, target: c.epoch_target, ct: c.epoch_ct, ek: announce};
+            match (key) {
+                case Ok(k) {
+                    if (let hk = c.hks) {
+                        match (aldis_seal(m, hk, c.th, aldis_header_encode(h))) {
+                            case Ok(sealed_header) {
+                                match (aldis_seal(m, k, aldis_concat(c.th, sealed_header), plaintext)) {
+                                    case Ok(sealed_body) {
+                                        aldis_wipe(k);
+                                        c.ns = c.ns + 1;
+                                        c.epoch_count = c.epoch_count + 1;
+                                        // Commit: erase what the step replaced, and the old state.
+                                        for (int i = 0; i < retire.len(); i += 1) { seachest_kem_key_zeroise(retire[i]); }
+                                        aldis_session_wipe(s);
+                                        return AldisSendResult.Ok(c, aldis_wire_encode(sealed_header, sealed_body));
+                                    }
+                                    case Error(why) {
+                                        aldis_wipe(k);
+                                        return aldis_send_fail(c, made, why);
+                                    }
+                                }
+                            }
+                            case Error(why) {
+                                aldis_wipe(k);
+                                return aldis_send_fail(c, made, why);
+                            }
+                        }
+                    }
+                    aldis_wipe(k);
+                    return aldis_send_fail(c, made, "P5: no sending header key");
+                }
+                case Error(why) { return aldis_send_fail(c, made, why); }
+            }
+        }
+        case Error(why) { return aldis_send_fail(c, made, why); }
+    }
+}
+
+private AldisSendResult aldis_send_fail(AldisSession c, List<SeachestKemKey> made, string why) {
+    for (int i = 0; i < made.len(); i += 1) { seachest_kem_key_zeroise(made[i]); }
+    aldis_session_wipe(c);
+    return AldisSendResult.Error(why);
+}
+
+// --- Receiving -------------------------------------------------------------------------------
+
+enum AldisWire { Ok(List<int> header, List<int> body), Error(string reason) }
+
+private AldisWire aldis_wire_decode(List<int> msg) {
+    AldisReader r = aldis_reader(msg);
+    List<int> header = aldis_take(r, ALDIS_TAG_P5_HEADER, 28, ALDIS_MAX_FIELD);
+    List<int> body = aldis_take(r, ALDIS_TAG_P5_BODY, 28, ALDIS_MAX_FIELD);
+    if (!aldis_done(r)) { return AldisWire.Error("P5: malformed message"); }
+    return AldisWire.Ok(header, body);
+}
+
+private AldisHeaderResult aldis_open_header(SeachestModule m, List<int>? hk, List<int> th, List<int> sealed) {
+    match (aldis_open(m, hk, th, sealed)) {
+        case Ok(pt) { return aldis_header_decode(pt); }
+        case Error(why) { return AldisHeaderResult.Error(why); }
+    }
+}
+
+// Advance c's receiving chain to header.n, take that message key and open the body. Changes c.
+private AldisBytes aldis_open_in_chain(SeachestModule m, AldisSession c, AldisHeader h, List<int> sealed_header, List<int> body, int online) {
+    string bad = aldis_skip(m, c, h.n, online);
+    if (bad != "") { return AldisBytes.Error(bad); }
+    match (aldis_chain_step(m, c.ckr)) {
+        case Ok(next, mk) {
+            AldisBytes key = aldis_message_key(m, mk);
+            aldis_wipe(mk);
+            match (key) {
+                case Ok(k) {
+                    AldisBytes pt = aldis_open(m, k, aldis_concat(c.th, sealed_header), body);
+                    aldis_wipe(k);
+                    match (pt) {
+                        case Ok(_p) {
+                            aldis_opt_wipe(c.ckr);
+                            c.ckr = next;
+                            c.nr = h.n + 1;
+                        }
+                        case Error(_w) { aldis_wipe(next); }
+                    }
+                    return pt;
+                }
+                case Error(why) {
+                    aldis_wipe(next);
+                    return AldisBytes.Error(why);
+                }
+            }
+        }
+        case Error(why) { return AldisBytes.Error(why); }
+    }
+}
+
+// The receiving half of an elliptic-curve step, with the KEM epoch the header opens if any.
+// Changes c; adds to retire the KEM key pairs to zeroise once the message commits.
+private string aldis_receive_step(SeachestModule m, AldisSession c, AldisHeader h, int now, List<SeachestKemKey> retire) {
+    if (!aldis_check_p384(m, h.dh)) { return "P5: the peer's ratchet key is not a valid P-384 point"; }
+    List<int>? ss = none;
+    bool awaiting_ik = false;
+    if (let _ik = c.ik_kem) { awaiting_ik = true; }
+    if (let target = h.target) {
+        List<int> ct = new List<int>();
+        if (let cb = h.ct) { ct = cb; }
+        SeachestKemKey? dk = none;
+        bool used_ik = false;
+        bool used_current = false;
+        if (let ikp = c.ik_kem_pub) {
+            match (aldis_kem_target(m, ALDIS_TAG_IK_KEM, ikp)) {
+                case Ok(t) {
+                    if (aldis_same(t, target)) {
+                        dk = c.ik_kem;
+                        used_ik = true;
+                    }
+                }
+                case Error(why) { return why; }
+            }
+        }
+        if (awaiting_ik && !used_ik) { return "P5: the first reply does not encapsulate to the identity KEM key"; }
+        if (!used_ik) {
+            match (aldis_kem_target(m, ALDIS_TAG_RATCHET_EK, c.kem_pub)) {
+                case Ok(t) {
+                    if (aldis_same(t, target)) {
+                        dk = c.kem;
+                        used_current = true;
+                    }
+                }
+                case Error(why) { return why; }
+            }
+        }
+        if (!used_ik && !used_current) {
+            if (let pp = c.kem_prev_pub) {
+                match (aldis_kem_target(m, ALDIS_TAG_RATCHET_EK, pp)) {
+                    case Ok(t) {
+                        if (aldis_same(t, target)) { dk = c.kem_prev; }
+                    }
+                    case Error(why) { return why; }
+                }
+            }
+        }
+        if (let key = dk) {
+            match (seachest_kem_decapsulate(m, key, ct, aldis_text(ALDIS_LABEL_P5_KEM), ALDIS_SS_LEN)) {
+                case Ok(secret, _a) { ss = secret; }
+                case Error(why) { return "P5: ML-KEM decapsulation refused: " + why; }
+            }
+        } else {
+            return "P5: an epoch encapsulated to an unknown key";
+        }
+        if (let ek = h.ek) {
+            if (!aldis_check_mlkem(m, ek)) {
+                aldis_opt_wipe(ss);
+                return "P5: the peer's encapsulation key is not valid";
+            }
+            c.peer_ek = aldis_copy(ek);
+        }
+        if (used_ik) {
+            c.ik_kem = none;
+            c.ik_kem_pub = none;
+        }
+        if (used_current) {
+            // The peer has the current key, so the previous one is no longer needed.
+            if (let p = c.kem_prev) { retire.push(p); }
+            c.kem_prev = none;
+            c.kem_prev_pub = none;
+        }
+        c.epoch_count = 0;
+        c.epoch_start = now;
+    } else {
+        if (awaiting_ik) { return "P5: the first reply does not encapsulate to the identity KEM key"; }
+        // Only Alice's first chain announces a key without an epoch; once known it is not replaced.
+        if (let ek = h.ek) {
+            if (!aldis_present(c.peer_ek)) {
+                if (!aldis_check_mlkem(m, ek)) { return "P5: the peer's encapsulation key is not valid"; }
+                c.peer_ek = aldis_copy(ek);
+            }
+        }
+    }
+    SeachestKemKey? own = c.dhs;
+    if (let dhs = own) {
+        match (aldis_agree(m, dhs, h.dh, aldis_text(ALDIS_LABEL_P5_RK))) {
+            case Ok(dh) {
+                AldisRoot root = aldis_root_step(m, c.rk, dh, ss);
+                aldis_wipe(dh);
+                aldis_opt_wipe(ss);
+                match (root) {
+                    case Ok(rk, ck, nhk) {
+                        aldis_opt_wipe(c.rk);
+                        aldis_opt_wipe(c.ckr);
+                        aldis_opt_wipe(c.hkr);
+                        c.rk = rk;
+                        c.ckr = ck;
+                        c.hkr = c.nhkr;
+                        c.nhkr = nhk;
+                        c.dhr = aldis_copy(h.dh);
+                        c.nr = 0;
+                        c.send_step = true;
+                        // The peer has answered, so it has Alice's ratchet encapsulation key.
+                        c.announce_ek = false;
+                        return "";
+                    }
+                    case Error(why) { return why; }
+                }
+            }
+            case Error(why) {
+                aldis_opt_wipe(ss);
+                return why;
+            }
+        }
+    }
+    aldis_opt_wipe(ss);
+    return "P5: no own ratchet key";
+}
+
+// Decrypt a P5 message. now is wall-clock time (epochs); online is online time (the late-message
+// window). On Error, s is unchanged and nothing was learnt from the message.
+export AldisReceiveMsgResult aldis_decrypt(SeachestModule m, AldisSession s, List<int> msg, int now, int online) {
+    match (aldis_wire_decode(msg)) {
+        case Ok(sealed_header, body) { return aldis_decrypt_parts(m, s, sealed_header, body, now, online, false); }
+        case Error(why) { return AldisReceiveMsgResult.Error(why); }
+    }
+}
+
+// Bob's first message: as aldis_decrypt, but it must open a new chain and announce Alice's
+// ratchet encapsulation key.
+AldisReceiveMsgResult aldis_decrypt_first(SeachestModule m, AldisSession s, List<int> msg, int now, int online) {
+    match (aldis_wire_decode(msg)) {
+        case Ok(sealed_header, body) { return aldis_decrypt_parts(m, s, sealed_header, body, now, online, true); }
+        case Error(why) { return AldisReceiveMsgResult.Error(why); }
+    }
+}
+
+private AldisReceiveMsgResult aldis_commit(AldisSession s, AldisSession c, List<int> pt, List<SeachestKemKey> retire, int online) {
+    c.epoch_count = c.epoch_count + 1;
+    aldis_expire_in_place(c, online);
+    for (int i = 0; i < retire.len(); i += 1) { seachest_kem_key_zeroise(retire[i]); }
+    aldis_session_wipe(s);
+    return AldisReceiveMsgResult.Ok(c, pt);
+}
+
+private AldisReceiveMsgResult aldis_reject(AldisSession c, string why) {
+    aldis_session_wipe(c);
+    return AldisReceiveMsgResult.Error(why);
+}
+
+private int aldis_skipped_index(AldisSession s, List<int> hk, int n) {
+    for (int i = 0; i < s.skipped.len(); i += 1) {
+        if (s.skipped[i].n == n && aldis_same(s.skipped[i].hk, hk)) { return i; }
+    }
+    return -1;
+}
+
+// Open a message with the stored key at index at; on success the key is erased from the store.
+private AldisReceiveMsgResult aldis_open_skipped(SeachestModule m, AldisSession s, int at, List<int> sealed_header, List<int> body, List<SeachestKemKey> retire, int online) {
+    match (aldis_message_key(m, s.skipped[at].mk)) {
+        case Ok(k) {
+            AldisBytes pt = aldis_open(m, k, aldis_concat(s.th, sealed_header), body);
+            aldis_wipe(k);
+            match (pt) {
+                case Ok(p) {
+                    AldisSession c = aldis_session_copy(s);
+                    List<AldisSkipped> rest = new List<AldisSkipped>();
+                    for (int j = 0; j < c.skipped.len(); j += 1) {
+                        if (j == at) {
+                            aldis_wipe(c.skipped[j].mk);
+                        } else {
+                            rest.push(c.skipped[j]);
+                        }
+                    }
+                    c.skipped = rest;
+                    return aldis_commit(s, c, p, retire, online);
+                }
+                case Error(why) { return AldisReceiveMsgResult.Error(why); }
+            }
+        }
+        case Error(why) { return AldisReceiveMsgResult.Error(why); }
+    }
+}
+
+private AldisReceiveMsgResult aldis_decrypt_parts(SeachestModule m, AldisSession s, List<int> sealed_header, List<int> body, int now, int online, bool first) {
+    List<SeachestKemKey> retire = new List<SeachestKemKey>();
+    // 1. A message whose key was stored when it was skipped: try each stored chain's header key
+    // once, then look for the message's number under it.
+    if (!first) {
+        List<List<int>> tried = new List<List<int>>();
+        for (int i = 0; i < s.skipped.len(); i += 1) {
+            bool seen = false;
+            for (int t = 0; t < tried.len(); t += 1) {
+                if (aldis_same(tried[t], s.skipped[i].hk)) { seen = true; }
+            }
+            if (!seen) {
+                tried.push(s.skipped[i].hk);
+                match (aldis_open_header(m, s.skipped[i].hk, s.th, sealed_header)) {
+                    case Ok(h) {
+                        int at = aldis_skipped_index(s, s.skipped[i].hk, h.n);
+                        if (at >= 0) { return aldis_open_skipped(m, s, at, sealed_header, body, retire, online); }
+                    }
+                    case Error(_why) {}
+                }
+            }
+        }
+    }
+    // 2. The current receiving chain.
+    if (!first) {
+        match (aldis_open_header(m, s.hkr, s.th, sealed_header)) {
+            case Ok(h) {
+                if (h.n < s.nr) { return AldisReceiveMsgResult.Error("P5: a message already received, or whose key has expired"); }
+                AldisSession c = aldis_session_copy(s);
+                match (aldis_open_in_chain(m, c, h, sealed_header, body, online)) {
+                    case Ok(p) { return aldis_commit(s, c, p, retire, online); }
+                    case Error(why) { return aldis_reject(c, why); }
+                }
+            }
+            case Error(_why) {}
+        }
+    }
+    // 3. A new chain from the peer: an elliptic-curve step, perhaps opening a KEM epoch.
+    match (aldis_open_header(m, s.nhkr, s.th, sealed_header)) {
+        case Ok(h) {
+            AldisSession c = aldis_session_copy(s);
+            if (let _ck = c.ckr) {
+                string skipped = aldis_skip(m, c, h.pn, online);
+                if (skipped != "") { return aldis_reject(c, skipped); }
+            }
+            string bad = aldis_receive_step(m, c, h, now, retire);
+            if (bad != "") { return aldis_reject(c, bad); }
+            if (first && !aldis_present(c.peer_ek)) {
+                return aldis_reject(c, "P5: the initial message does not announce a ratchet encapsulation key");
+            }
+            match (aldis_open_in_chain(m, c, h, sealed_header, body, online)) {
+                case Ok(p) { return aldis_commit(s, c, p, retire, online); }
+                case Error(why) { return aldis_reject(c, why); }
+            }
+        }
+        case Error(_why) {}
+    }
+    return AldisReceiveMsgResult.Error("P5: the message does not authenticate in this session");
+}

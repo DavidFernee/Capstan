@@ -95,3 +95,20 @@ Not covered by Arm's package, and so not by this check: the decode pseudocode's 
 (imm19 sign-extended and scaled by 4, MOVZ shifting by `hw`×16, condition code 0110 meaning VS).
 LLVM and GNU cover those today; the Sail-validated `a64m` model (stage A5) is to cover them
 against Arm's pseudocode.
+
+## Re-run after the opaque-type change (2026-12-10)
+
+Same command and tool versions (LLVM 18.1.3; GNU Binutils 2.42, package `2.42-4ubuntu2.11`), on
+Ubuntu 24.04 x86-64 with the native compiler built from this branch merged with `main` at
+`a64ddee` (both fixpoints reached).
+
+| Check | Cases | Result |
+|---|---|---|
+| Assemble with LLVM / GNU as; compare bytes | 846,644 | all identical |
+| Disassemble with LLVM / GNU objdump; as intended | 846,644 | all agree |
+| Rejections also refused by both assemblers | 8 × 2 | all rejected |
+| Refusals by policy (encoder must refuse; assemblers accept) | 1 (`b.vs .+0`) | refused by the encoder |
+
+One case fewer than before: B.VS with a zero displacement is now refused by the encoder (a branch
+to itself, and the fixup placeholder's word). `oracle.py` lists it in `POLICY_REFUSALS` and fails if
+the encoder emits it or if the dump stops covering it.

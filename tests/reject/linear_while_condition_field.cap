@@ -1,0 +1,21 @@
+// expect: CWE-1341
+// spec: decl.linear
+// A while condition that moves a linear field out moves it again on every iteration.
+import "linear/kref.cap";
+linear struct Two { Ref a; int n; }
+bool eat(Ref r) {
+    put(r);
+    return true;
+}
+int main() {
+    Obj o = new_obj();
+    Two h = new Two{a: get(o), n: 1};
+    while (eat(h.a)) {
+        h.a = get(o);
+        break;
+    }
+    Ref x = h.a;
+    put(x);
+    destroy(h);
+    return 0;
+}

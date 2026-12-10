@@ -1,0 +1,320 @@
+// Watch tests (lib/watch/watch.cap). Run with
+//   bin/capstan test lib/std/chronometer.cap lib/watch/watch.cap tests/watch/watch_tests.cap
+// All on a deterministic test clock, so every result is exact.
+
+Duration ms(int n) {
+    if (let d = duration_ms(n)) { return d; }
+    return duration_zero();
+}
+
+TestClock tc() {
+    if (let t = test_clock(0)) { return t; }
+    return tc();
+}
+
+Watch mk(Clock c, int cap) {
+    if (let w = watch_new(c, cap)) { return w; }
+    return mk(c, 1);
+}
+
+// The next event as text, for exact comparisons.
+string ev(Watch w) {
+    match (w.next()) {
+        case Timer(_id, scope, tag) { return $"timer {tag} scope {scope}"; }
+        case Message(scope, tag, value) { return $"msg {tag}={value} scope {scope}"; }
+        case Cancelled(scope) { return $"cancelled {scope}"; }
+        case Idle { return "idle"; }
+    }
+}
+
+test "watch_new bounds the mailbox" {
+    TestClock t = tc();
+    if (let _a = watch_new(t.clock(), 0)) { assert(false); }
+    if (let _b = watch_new(t.clock(), WATCH_MAX_QUEUE + 1)) { assert(false); }
+    Watch w = mk(t.clock(), 1);
+    assert(ev(w) == "idle");
+    assert(w.wait_ms(500) == 500);
+    assert(w.wait_ms(-1) == 0);
+    assert(w.wait_ms(1000000) == 60000);
+}
+
+test "the mailbox is FIFO and bounded; a refused post queues nothing" {
+    TestClock t = tc();
+    Watch w = mk(t.clock(), 3);
+    assert(w.post(WATCH_ROOT, 1, 10) == WATCH_OK);
+    assert(w.post(WATCH_ROOT, 2, 20) == WATCH_OK);
+    assert(w.post(WATCH_ROOT, 3, 30) == WATCH_OK);
+    assert(w.post(WATCH_ROOT, 4, 40) == WATCH_FULL);
+    assert(w.queued() == 3);
+    assert(w.wait_ms(1000) == 0);
+    assert(ev(w) == "msg 1=10 scope 0");
+    assert(w.post(WATCH_ROOT, 5, 50) == WATCH_OK);
+    assert(ev(w) == "msg 2=20 scope 0");
+    assert(ev(w) == "msg 3=30 scope 0");
+    assert(ev(w) == "msg 5=50 scope 0");
+    assert(ev(w) == "idle");
+}
+
+test "the ring wraps many times without losing or reordering" {
+    TestClock t = tc();
+    Watch w = mk(t.clock(), 4);
+    int sent = 0;
+    int got = 0;
+    for (int round = 0; round < 50; round += 1) {
+        for (int k = 0; k < 3; k += 1) {
+            assert(w.post(WATCH_ROOT, 0, sent) == WATCH_OK);
+            sent += 1;
+        }
+        for (int k2 = 0; k2 < 3; k2 += 1) {
+            match (w.next()) {
+                case Message(_scope, _tag, value) { assert(value == got); got += 1; }
+                else { assert(false); }
+            }
+        }
+    }
+    assert(got == 150);
+}
+
+test "timers fire at their deadline, earliest first, ties in the order set" {
+    TestClock t = tc();
+    Watch w = mk(t.clock(), 4);
+    assert(w.after(WATCH_ROOT, ms(300), 3) > 0);
+    assert(w.after(WATCH_ROOT, ms(100), 1) > 0);
+    assert(w.after(WATCH_ROOT, ms(300), 4) > 0);
+    assert(w.after(WATCH_ROOT, ms(200), 2) > 0);
+    assert(w.wait_ms(60000) == 100);
+    assert(ev(w) == "idle");
+    assert(t.advance(ms(99)));
+    assert(w.wait_ms(60000) == 1);
+    assert(ev(w) == "idle");
+    assert(t.advance(ms(1)));
+    assert(w.wait_ms(60000) == 0);
+    assert(ev(w) == "timer 1 scope 0");
+    assert(ev(w) == "idle");
+    assert(t.advance(ms(500)));
+    assert(ev(w) == "timer 2 scope 0");
+    assert(ev(w) == "timer 3 scope 0");
+    assert(ev(w) == "timer 4 scope 0");
+    assert(ev(w) == "idle");
+    assert(w.pending_timers() == 0);
+}
+
+test "due timers come before queued messages" {
+    TestClock t = tc();
+    Watch w = mk(t.clock(), 4);
+    assert(w.post(WATCH_ROOT, 9, 9) == WATCH_OK);
+    assert(w.after(WATCH_ROOT, duration_zero(), 1) > 0);
+    assert(ev(w) == "timer 1 scope 0");
+    assert(ev(w) == "msg 9=9 scope 0");
+}
+
+test "a cancelled timer never fires; a fired one cannot be cancelled" {
+    TestClock t = tc();
+    Watch w = mk(t.clock(), 4);
+    int a = w.after(WATCH_ROOT, ms(10), 1);
+    int b = w.after(WATCH_ROOT, ms(10), 2);
+    assert(w.cancel_timer(a));
+    assert(!w.cancel_timer(a));
+    assert(!w.cancel_timer(0));
+    assert(!w.cancel_timer(-5));
+    assert(t.advance(ms(10)));
+    assert(ev(w) == "timer 2 scope 0");
+    assert(!w.cancel_timer(b));
+    assert(ev(w) == "idle");
+}
+
+test "the timer table is bounded" {
+    TestClock t = tc();
+    Watch w = mk(t.clock(), 1);
+    for (int i = 0; i < WATCH_MAX_TIMERS; i += 1) { assert(w.after(WATCH_ROOT, ms(5), i) > 0); }
+    assert(w.after(WATCH_ROOT, ms(5), -1) == WATCH_FULL);
+    assert(w.pending_timers() == WATCH_MAX_TIMERS);
+    assert(t.advance(ms(5)));
+    assert(ev(w) == "timer 0 scope 0");
+    assert(w.after(WATCH_ROOT, ms(5), -1) > 0);
+}
+
+test "cancelling a scope drops its timers and messages, keeps the rest in order, and tells once" {
+    TestClock t = tc();
+    Watch w = mk(t.clock(), 8);
+    int s = w.open_scope(WATCH_ROOT);
+    assert(s > 0);
+    assert(w.post(WATCH_ROOT, 1, 0) == WATCH_OK);
+    assert(w.post(s, 2, 0) == WATCH_OK);
+    assert(w.post(WATCH_ROOT, 3, 0) == WATCH_OK);
+    assert(w.post(s, 4, 0) == WATCH_OK);
+    assert(w.after(s, ms(1), 5) > 0);
+    assert(w.after(WATCH_ROOT, ms(1), 6) > 0);
+    assert(w.cancel(s) == 1);
+    assert(w.cancel(s) == 0);
+    assert(w.scope_cancelled(s));
+    assert(w.post(s, 7, 0) == WATCH_CANCELLED);
+    assert(w.after(s, ms(1), 8) == WATCH_CANCELLED);
+    assert(w.open_scope(s) == WATCH_CANCELLED);
+    assert(w.queued() == 2);
+    assert(w.pending_timers() == 1);
+    assert(!w.close_scope(s));      // its Cancelled event has not been delivered yet
+    assert(t.advance(ms(1)));
+    assert(ev(w) == $"cancelled {s}");
+    assert(ev(w) == "timer 6 scope 0");
+    assert(ev(w) == "msg 1=0 scope 0");
+    assert(ev(w) == "msg 3=0 scope 0");
+    assert(ev(w) == "idle");
+    assert(w.close_scope(s));
+    assert(!w.scope_open(s));
+    assert(w.post(s, 9, 0) == WATCH_NO_SCOPE);
+    assert(w.cancel(s) == 0);
+}
+
+test "cancellation reaches every scope inside, innermost reported first" {
+    TestClock t = tc();
+    Watch w = mk(t.clock(), 8);
+    int a = w.open_scope(WATCH_ROOT);
+    int b = w.open_scope(a);
+    int c = w.open_scope(b);
+    int d = w.open_scope(WATCH_ROOT);
+    assert(w.after(c, ms(1), 1) > 0);
+    assert(w.post(b, 2, 0) == WATCH_OK);
+    assert(w.post(d, 3, 0) == WATCH_OK);
+    assert(w.cancel(a) == 3);
+    assert(!w.scope_cancelled(d));
+    assert(ev(w) == $"cancelled {c}");
+    assert(ev(w) == $"cancelled {b}");
+    assert(ev(w) == $"cancelled {a}");
+    assert(ev(w) == $"msg 3=0 scope {d}");
+    assert(ev(w) == "idle");
+    // A scope closes only once everything inside it has closed.
+    assert(!w.close_scope(a));
+    assert(!w.close_scope(b));
+    assert(w.close_scope(c));
+    assert(w.close_scope(b));
+    assert(w.close_scope(a));
+    assert(w.close_scope(d));
+}
+
+test "a scope with work pending cannot close" {
+    TestClock t = tc();
+    Watch w = mk(t.clock(), 2);
+    int s = w.open_scope(WATCH_ROOT);
+    int id = w.after(s, ms(5), 1);
+    assert(!w.close_scope(s));
+    assert(w.cancel_timer(id));
+    assert(w.post(s, 1, 1) == WATCH_OK);
+    assert(!w.close_scope(s));
+    assert(ev(w) == $"msg 1=1 scope {s}");
+    assert(w.close_scope(s));
+    assert(!w.close_scope(WATCH_ROOT));
+    assert(w.cancel(WATCH_ROOT) == 0);
+}
+
+test "scope nesting and the scope table are bounded" {
+    TestClock t = tc();
+    Watch w = mk(t.clock(), 1);
+    int s = WATCH_ROOT;
+    for (int i = 0; i < WATCH_MAX_DEPTH; i += 1) {
+        s = w.open_scope(s);
+        assert(s > 0);
+    }
+    assert(w.open_scope(s) == WATCH_TOO_DEEP);
+    assert(w.open_scope(123456) == WATCH_NO_SCOPE);
+    Watch w2 = mk(t.clock(), 1);
+    for (int j = 0; j < WATCH_MAX_SCOPES; j += 1) { assert(w2.open_scope(WATCH_ROOT) > 0); }
+    assert(w2.open_scope(WATCH_ROOT) == WATCH_FULL);
+}
+
+test "a failed clock fires every timer (they are timeouts) and refuses new ones" {
+    TestClock t = tc();
+    Watch w = mk(t.clock(), 1);
+    assert(w.after(WATCH_ROOT, ms(1000), 1) > 0);
+    assert(w.after(WATCH_ROOT, ms(500), 2) > 0);
+    t.fail();
+    assert(w.wait_ms(60000) == 0);
+    assert(ev(w) == "timer 2 scope 0");
+    assert(ev(w) == "timer 1 scope 0");
+    assert(w.after(WATCH_ROOT, ms(1), 3) == WATCH_CLOCK_FAILED);
+}
+
+// ---- a deterministic stress test against the invariants, on pseudo-random operations
+
+int lcg(int x) { return (wrapping_add(wrapping_mul(x, 6364136223846793005), 1442695040888963407)) >>> 1; }
+
+test "random operations keep every invariant, and every message is accounted for (8 seeds x 3000 steps)" {
+    for (int seed = 1; seed <= 8; seed += 1) {
+        TestClock t = tc();
+        Watch w = mk(t.clock(), 6);
+        int x = seed;
+        // Per scope id (ids are small here): messages posted, delivered, dropped by cancel.
+        List<int> live_scopes = new List<int>();
+        int posted = 0;
+        int delivered = 0;
+        int next_value = 0;
+        int last_value = -1;
+        int dropped = 0;
+        for (int step = 0; step < 3000; step += 1) {
+            x = lcg(x);
+            int op = x % 9;
+            int pick = (x / 16) % 4;
+            int scope = WATCH_ROOT;
+            if (pick < live_scopes.len()) { scope = live_scopes[pick]; }
+            if (op == 0) {
+                if (live_scopes.len() < 4) {
+                    int s = w.open_scope(scope);
+                    if (s > 0) { live_scopes.push(s); }
+                }
+            } else if (op == 1 || op == 2) {
+                int r = w.post(scope, 0, next_value);
+                if (r == WATCH_OK) { posted += 1; next_value += 1; }
+                if (r == WATCH_CANCELLED) { assert(w.scope_cancelled(scope)); }
+                if (r == WATCH_FULL) { assert(w.queued() == 6); }
+            } else if (op == 3) {
+                int id = w.after(scope, ms((x / 64) % 50), 0);
+                assert(id > 0 || id == WATCH_CANCELLED || id == WATCH_FULL);
+            } else if (op == 4) {
+                if (scope != WATCH_ROOT && (x / 256) % 3 == 0) {
+                    int before = w.queued();
+                    w.cancel(scope);
+                    assert(w.queued() <= before);
+                    dropped += before - w.queued();
+                }
+            } else if (op == 5) {
+                assert(t.advance(ms((x / 64) % 30)));
+            } else {
+                // Drain one event and check it.
+                int waited = w.wait_ms(60000);
+                match (w.next()) {
+                    case Timer(_id, s2, _tag) {
+                        assert(waited == 0);
+                        assert(!w.scope_cancelled(s2));
+                    }
+                    case Message(s3, _tag2, value) {
+                        assert(waited == 0);
+                        assert(!w.scope_cancelled(s3));
+                        // One FIFO for all scopes; cancellation removes, never reorders.
+                        assert(value > last_value);
+                        last_value = value;
+                        delivered += 1;
+                    }
+                    case Cancelled(s4) {
+                        assert(waited == 0);
+                        assert(w.scope_cancelled(s4));
+                        // Close it if everything inside is done; then forget it.
+                        if (w.close_scope(s4)) {
+                            List<int> keep = new List<int>();
+                            for (int i = 0; i < live_scopes.len(); i += 1) {
+                                if (live_scopes[i] != s4) { keep.push(live_scopes[i]); }
+                            }
+                            live_scopes = keep;
+                        }
+                    }
+                    case Idle {
+                        assert(w.queued() == 0);
+                    }
+                }
+            }
+            assert(w.queued() >= 0 && w.queued() <= 6);
+            assert(w.pending_timers() <= WATCH_MAX_TIMERS);
+            // Conservation: every accepted message is delivered, dropped by a cancel, or queued.
+            assert(posted == delivered + dropped + w.queued());
+        }
+    }
+}

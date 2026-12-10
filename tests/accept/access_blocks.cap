@@ -1,0 +1,21 @@
+// spec: decl.route auth.policy
+// CWE-863: a program with routes states, for its sensitive struct, who may read, write and delete it.
+struct Request { string user; int id; }
+struct HomeArgs { string user; }
+public policy Anyone(string user) { return true; }
+HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
+public struct Page { string title; }
+Page home(string user) { return new Page{title: "Home"}; }
+route GET "/" public policy Anyone load load_home handle home;
+sensitive struct Note { string owner; string text; }
+struct Who { string name; }
+access Note(Who w, Note n) {
+    read: w.name == n.owner;
+    write: w.name == n.owner;
+    delete: false;
+}
+int main() {
+    Page p = home("ada");
+    println(p.title);
+    return 0;
+}

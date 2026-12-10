@@ -1,0 +1,152 @@
+// Aldis: the key schedule, as small total functions, each mirroring one HOL4 definition in
+// research/aldis/hol4/ so that it can later be proved against it.
+//
+//   aldis_p4_kdf     p4_sk's KDF (aldisP4Script.sml): SK from (DH1, DH2, DH3, DH4, ss) and the
+//                    transcript hash.
+//   aldis_chain_step G in aldisChainScript.sml: a chain key to (next chain key, message key).
+//   aldis_chain      chain G n c: n message keys and the chain key after them.
+//
+// Every function returns an enum with an Error variant and never partial output. A function
+// that needs a key takes it as an optional and refuses when it is absent, so no key is ever
+// derived from an unset or default value (P5.11; the 2026 uninitialised-chain-key attack).
+
+export const int ALDIS_SK_LEN = 48;       // SK and every root and chain key: the SHA-384 size
+export const int ALDIS_DH_LEN = 48;       // one elliptic-curve contribution (aldis_agree's output)
+export const int ALDIS_SS_LEN = 32;       // the ML-KEM-1024 contribution
+
+export const string ALDIS_LABEL_P4 = "Aldis-v1-P4";
+const string ALDIS_LABEL_P4_SK = "Aldis-v1-P4-SK";
+const string ALDIS_LABEL_P5_MK = "Aldis-v1-P5-MK";
+const string ALDIS_LABEL_P5_CK = "Aldis-v1-P5-CK";
+
+// SHA-384 of a transcript (or any public encoding).
+export AldisBytes aldis_sha384(SeachestModule m, List<int> data) {
+    match (seachest_digest(m, SEACHEST_SHA384, data)) {
+        case Ok(d, _approved) { return AldisBytes.Ok(d); }
+        case Error(why) { return AldisBytes.Error("SHA-384 refused: " + why); }
+    }
+}
+
+// HMAC-SHA-384(key, msg).
+AldisBytes aldis_hmac384(SeachestModule m, List<int> key, List<int> msg) {
+    match (seachest_mac_key_import(m, SEACHEST_SHA384, key)) {
+        case Ok(k, _ka) {
+            match (seachest_mac(m, k, msg)) {
+                case Ok(tag, _ta) {
+                    seachest_mac_key_zeroise(k);
+                    return AldisBytes.Ok(tag);
+                }
+                case Error(why) {
+                    seachest_mac_key_zeroise(k);
+                    return AldisBytes.Error("HMAC-SHA-384 refused: " + why);
+                }
+            }
+        }
+        case Error(why) { return AldisBytes.Error("HMAC-SHA-384 key refused: " + why); }
+    }
+}
+
+// HKDF-SHA-384(salt, ikm, info), length bytes.
+export AldisBytes aldis_hkdf384(SeachestModule m, List<int> ikm, List<int> salt, List<int> info, int length) {
+    match (seachest_hkdf(m, SEACHEST_SHA384, ikm, salt, info, length)) {
+        case Ok(out, _approved) { return AldisBytes.Ok(out); }
+        case Error(why) { return AldisBytes.Error("HKDF-SHA-384 refused: " + why); }
+    }
+}
+
+// --- P4 -----------------------------------------------------------------------------------------
+
+// p4_sk's KDF:
+//   SK = HKDF-SHA384(salt = 0^48, DH1 || DH2 || DH3 || DH4 || ss, "Aldis-v1-P4-SK" || th)
+// where th = SHA-384(T). DH4 is absent when Bob's bundle had no one-time prekey; the
+// transcript records that absence, so the shorter input cannot be confused with another
+// (lib/aldis/README.md, decision A3). ss, the ML-KEM contribution, is required: without it
+// there is no session key (P4.8, fail closed).
+export AldisBytes aldis_p4_kdf(SeachestModule m, List<int> dh1, List<int> dh2, List<int> dh3, List<int>? dh4, List<int>? ss, List<int> th) {
+    if (dh1.len() != ALDIS_DH_LEN || dh2.len() != ALDIS_DH_LEN || dh3.len() != ALDIS_DH_LEN) {
+        return AldisBytes.Error("P4: an elliptic-curve contribution has the wrong length");
+    }
+    if (th.len() != ALDIS_HASH) { return AldisBytes.Error("P4: the transcript hash has the wrong length"); }
+    List<int> ikm = aldis_concat(aldis_concat(dh1, dh2), dh3);
+    if (let d4 = dh4) {
+        if (d4.len() != ALDIS_DH_LEN) {
+            aldis_wipe(ikm);
+            return AldisBytes.Error("P4: the one-time prekey contribution has the wrong length");
+        }
+        aldis_put(ikm, d4);
+    }
+    if (let s = ss) {
+        if (s.len() != ALDIS_SS_LEN) {
+            aldis_wipe(ikm);
+            return AldisBytes.Error("P4: the ML-KEM contribution has the wrong length");
+        }
+        aldis_put(ikm, s);
+    } else {
+        aldis_wipe(ikm);
+        return AldisBytes.Error("P4: no ML-KEM contribution; there is no elliptic-curve-only session");
+    }
+    AldisBytes out = aldis_hkdf384(m, ikm, aldis_zeros(ALDIS_HASH), aldis_concat(aldis_text(ALDIS_LABEL_P4_SK), th), ALDIS_SK_LEN);
+    aldis_wipe(ikm);
+    return out;
+}
+
+// --- P5 symmetric chain ---------------------------------------------------------------------
+
+// One step of a chain key: G in aldisChainScript.sml, where FST is the next chain key and
+// SND the message key.
+//   MK  = HMAC-SHA384(CK, 0x01 || "Aldis-v1-P5-MK")
+//   CK' = HMAC-SHA384(CK, 0x02 || "Aldis-v1-P5-CK")
+export enum AldisStep { Ok(List<int> next, List<int> mk), Error(string reason) }
+
+export AldisStep aldis_chain_step(SeachestModule m, List<int>? ck) {
+    if (let c = ck) {
+        if (c.len() != ALDIS_SK_LEN) { return AldisStep.Error("P5: a chain key has the wrong length"); }
+        List<int> mk_in = new List<int>();
+        mk_in.push(0x01);
+        aldis_put(mk_in, aldis_text(ALDIS_LABEL_P5_MK));
+        List<int> ck_in = new List<int>();
+        ck_in.push(0x02);
+        aldis_put(ck_in, aldis_text(ALDIS_LABEL_P5_CK));
+        match (aldis_hmac384(m, c, mk_in)) {
+            case Ok(mk) {
+                match (aldis_hmac384(m, c, ck_in)) {
+                    case Ok(next) { return AldisStep.Ok(next, mk); }
+                    case Error(why) {
+                        aldis_wipe(mk);
+                        return AldisStep.Error(why);
+                    }
+                }
+            }
+            case Error(why) { return AldisStep.Error(why); }
+        }
+    }
+    return AldisStep.Error("P5: no chain key; nothing is derived from an unset key");
+}
+
+// chain G n c: the n message keys, in order, and the chain key after them. The intermediate
+// chain keys are wiped as soon as the next one exists.
+export enum AldisChain { Ok(List<List<int>> mks, List<int> ck), Error(string reason) }
+
+export AldisChain aldis_chain(SeachestModule m, int n, List<int>? ck) {
+    if (n < 0) { return AldisChain.Error("P5: a negative chain length"); }
+    if (let c0 = ck) {
+        List<List<int>> mks = new List<List<int>>();
+        List<int> c = aldis_copy(c0);
+        for (int i = 0; i < n; i += 1) {
+            match (aldis_chain_step(m, c)) {
+                case Ok(next, mk) {
+                    aldis_wipe(c);
+                    c = next;
+                    mks.push(mk);
+                }
+                case Error(why) {
+                    aldis_wipe(c);
+                    for (int j = 0; j < mks.len(); j += 1) { aldis_wipe(mks[j]); }
+                    return AldisChain.Error(why);
+                }
+            }
+        }
+        return AldisChain.Ok(mks, c);
+    }
+    return AldisChain.Error("P5: no chain key; nothing is derived from an unset key");
+}

@@ -1,0 +1,83 @@
+// Chronometer scenario, built by both backends (C and native) and compared with
+// scenario.out: a request with a 30-second timeout and a 7-day device embargo, on a test
+// clock, then the host monotonic, boot and wall clocks (only what the host guarantees is
+// printed; every host line starts with "host ").
+import std "chronometer";
+
+void show(string label, bool v) {
+    if (v) { println(label + ": yes"); } else { println(label + ": no"); }
+}
+
+int ms_or(Duration? d) {
+    if (let x = d) { return x.millis(); }
+    return -1;
+}
+
+int main() {
+    if (let t = test_clock(1000)) {
+        Clock c = t.clock();
+        if (let timeout = duration_seconds(30)) {
+            if (let week = duration_days(7)) {
+                if (let dl = deadline_in(c, timeout)) {
+                    if (let em = embargo_for(c, week)) {
+                        println($"wait {dl.wait_ms(c, 60000)} ms");
+                        show("expired", dl.expired(c));
+                        if (let step = duration_seconds(29)) { show("advanced 29 s", t.advance(step)); }
+                        println($"wait {dl.wait_ms(c, 60000)} ms");
+                        if (let step2 = duration_seconds(1)) { show("advanced 1 s", t.advance(step2)); }
+                        show("expired", dl.expired(c));
+                        println($"embargo left {ms_or(em.remaining(c))} ms");
+                        show("lifted", em.lifted(c));
+                        if (let rest = duration_ms(604770000)) { show("advanced rest of week", t.advance(rest)); }
+                        show("lifted", em.lifted(c));
+                        t.fail();
+                        show("lifted after failure", em.lifted(c));
+                        println($"embargo left {ms_or(em.remaining(c))} ms");
+                    }
+                }
+            }
+        }
+        println($"overflow day count gives {ms_or(duration_days(0x7FFFFFFFFFFFFFFF))}");
+        if (let big = duration_ms(CHRONO_MAX_DURATION_MS)) {
+            println($"max + max gives {ms_or(big.plus(big))}");
+            println($"max * 2 gives {ms_or(big.times(2))}");
+        }
+    }
+    if (let h = host_clock()) {
+        Clock hc = clock_monotonic(h);
+        if (let a = hc.now()) {
+            if (let b = hc.now()) {
+                show("host clock forwards", ms_or(b.since(a)) >= 0);
+            }
+            if (let tc = test_clock(a.reading_ms())) {
+                if (let x = tc.clock().now()) { show("host and test instants comparable", x.comparable(a)); }
+            }
+        }
+        if (let d = duration_seconds(60)) {
+            if (let dl2 = deadline_in(hc, d)) {
+                show("host deadline expired", dl2.expired(hc));
+                host_close(h);
+                show("host deadline expired after close", dl2.expired(hc));
+                show("host clock failed", hc.has_failed());
+            }
+        }
+    } else {
+        println("no host clock");
+    }
+    if (let b = host_boot_clock()) {
+        Clock bc = clock_boot(b);
+        if (let x = bc.now()) {
+            if (let y = bc.now()) { show("host boot clock forwards", ms_or(y.since(x)) >= 0); }
+        }
+        Accrual acc = accrual_resume(duration_zero());
+        show("host accrual starts at zero", ms_or(acc.observe(bc)) == 0);
+        host_close(b);
+        show("host accrual broken after close", ms_or(acc.observe(bc)) == -1 && acc.is_broken());
+    }
+    if (let w = host_wall_clock()) {
+        if (let now = wall_now(w)) { show("host wall clock after 2020", now.unix_ms_claimed() > 1600000000000); }
+        host_close(w);
+        if (let _gone = wall_now(w)) { println("host wall clock readable after close"); } else { println("host wall clock closed"); }
+    }
+    return 0;
+}

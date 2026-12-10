@@ -1,0 +1,25 @@
+// Closures capture by value; a captured reference still designates the shared object.
+struct Tally { int count; }
+
+int apply_twice(fn(int) -> int f, int x) { return f(f(x)); }
+
+fn(int) -> int adder(int amount) {
+    return |int x| x + amount;
+}
+
+int main() {
+    int step = 3;
+    Tally tally = new Tally{count: 0};
+    fn(int) -> int advance = |int x| -> int {
+        tally.count += 1;             // the object is shared
+        return x + step;              // step was copied when the closure was created
+    };
+    step = 1000;
+    println(int_to_str(apply_twice(advance, 1)));
+    println(int_to_str(tally.count));
+    fn(int) -> int add5 = adder(5);
+    println(int_to_str(add5(10)));
+    fn() -> string hello = || "hello";
+    println(hello());
+    return 0;
+}

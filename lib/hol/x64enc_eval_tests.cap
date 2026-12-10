@@ -3,20 +3,20 @@
 // places it and with the values its open fields resolve to (EVIDENCE.json), is exactly the 217
 // bytes the production compiler emitted for f.
 //
-//     |- ENC 4197741 4298093 (\k. 268441048) (\k. 268441024) (\k. 7) 4206784
-//            (FNC (n2w 268441080) (n2w 268435456) (n2w 4176) 4298093 3 tree 0) = [85; 72; ...]
+//     |- ENC 4198292 4351569 (\k. 268441176) (\k. 268441152) (\k. 7) 4207335
+//            (FNC (n2w 268441208) (n2w 268435456) (n2w 4176) 4351569 3 tree 0) = [85; 72; ...]
 //
-// B = 0x400d6d (f's address), so = 0x41956d (rt:stack_overflow), prt = 0x4030c0 (rt_panic), the
-// panic's message and CWE words 0x100015d8 and 0x100015c0 and its line 7, the frame descriptor
-// 0x100015f8, the data base 0x10000000 and the stack-limit offset 0x1050.
+// B = 0x400f94 (f's address), so = 0x426651 (rt:stack_overflow), prt = 0x4032e7 (rt_panic), the
+// panic's message and CWE words 0x10001658 and 0x10001640 and its line 7, the frame descriptor
+// 0x10001608, the data base 0x10000000 and the stack-limit offset 0x1050.
 
 import "x64enc_eval.cap";
 
 const string A871_TREE = "(SEQ (ASSIGN 0 (LIT (n2w 9223372036854775000))) (SEQ (ASSIGN 1 (LIT (n2w 800))) (SEQ (ASSIGN 2 (ADDE (VAR 0) (VAR 1))) (SEQ (IF (LTE (VAR 2) (LIT (n2w 0))) (RETURN (LIT (n2w 1))) SKIP) (RETURN (LIT (n2w 2)))))))";
-const string A871_BYTES = "554889e568f815001049c7c300000010493ba3501000000f82e38701004881ec180000000f1f44000048b8d8fcffffffffff7f488985f0ffffff48c7c020030000488985e8ffffff488b85f0ffffff50488b85e8ffffff4889c1584801c80f811f00000048c7c0d81500105048c7c0c01500105048c7c00700000050e8d22200000f0b488985e0ffffff488b85e0ffffff5048c7c0000000004889c1584839c80f9cc0480fb6c04885c00f841100000048c7c0010000004889ec5dc3e90000000048c7c0020000004889ec5dc348c7c0000000004889ec5dc3";
+const string A871_BYTES = "554889e5687816001049c7c300000010493ba3501000000f82a05602004881ec180000000f1f44000048b8d8fcffffffffff7f488985f0ffffff48c7c020030000488985e8ffffff488b85f0ffffff50488b85e8ffffff4889c1584801c80f811f00000048c7c0581600105048c7c0401600105048c7c00700000050e8d22200000f0b488985e0ffffff488b85e0ffffff5048c7c0000000004889c1584839c80f9cc0480fb6c04885c00f841100000048c7c0010000004889ec5dc3e90000000048c7c0020000004889ec5dc348c7c0000000004889ec5dc3";
 
 // The byte list's values as hex.
-string bytes_hex(HolTerm t) {
+export string bytes_hex(HolTerm t) {
     string d = "0123456789abcdef";
     string out = "";
     HolTerm cur = t;
@@ -39,20 +39,20 @@ test "the encoding of the model's code for the pinned function is the artifact's
     assert(v.err == "");
     E2E s = e2e_setup_from(e.x);
     List<string> p = new List<string>();
-    p.push("4197741");
-    p.push("4298093");
-    p.push("\\k. 268441048");
-    p.push("\\k. 268441024");
+    p.push("4198292");
+    p.push("4351569");
+    p.push("\\k. 268441176");
+    p.push("\\k. 268441152");
     p.push("\\k. 7");
-    p.push("4206784");
-    p.push("n2w 268441080");
+    p.push("4207335");
+    p.push("n2w 268441208");
     p.push("n2w 268435456");
     p.push("n2w 4176");
     Thm? th = xv_enc(v, s, "3", A871_TREE, p);
     if (v.err != "") { println("error: " + v.err); }
     assert(v.err == "");
     // exactly this statement, with no hypotheses
-    HolTerm want = atm(v.ctx, "ENC 4197741 4298093 (\\k. 268441048) (\\k. 268441024) (\\k. 7) 4206784 (FNC (n2w 268441080) (n2w 268435456) (n2w 4176) 4298093 3 " + A871_TREE + " 0)");
+    HolTerm want = atm(v.ctx, "ENC 4198292 4351569 (\\k. 268441176) (\\k. 268441152) (\\k. 7) 4207335 (FNC (n2w 268441208) (n2w 268435456) (n2w 4176) 4351569 3 " + A871_TREE + " 0)");
     bool exact = false;
     if (let t = th) {
         assert(hol_hyp_count(t) == 0);

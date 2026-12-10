@@ -1,0 +1,397 @@
+// Watch: a single-threaded event loop with timers, a bounded mailbox and cancellable scopes
+// (lane time, concurrency slice C1; design in docs/architecture/CONCURRENCY-C1-EVENT-LOOP.md).
+//
+// Build with lib/std/chronometer.cap. A program runs one Watch on its one thread:
+//
+//     while (running) {
+//         int wait = w.wait_ms(60000);       // how long the program may block
+//         ... block once, for at most `wait` ms: display_receive(conn, max, wait), or a
+//             network wait; turn what arrives into w.post(...) or handle it directly ...
+//         bool more = true;
+//         while (more) {
+//             match (w.next()) {
+//                 case Timer(id, scope, tag) { ... }
+//                 case Message(scope, tag, value) { ... }
+//                 case Cancelled(scope) { ... release what the scope held ... }
+//                 case Idle { more = false; }
+//             }
+//         }
+//     }
+//
+// What this gives (Tier 0 of the concurrency threat model: sequential, no shared-memory
+// concurrency). There is one thread, so there are no data races. Every handler runs to
+// completion, with no preemption. Every timer and message belongs to a scope. A scope can be
+// closed only once it is empty, and cancelling it cancels its descendants, drops their timers and
+// queued messages, and tells the program once per scope. The mailbox is bounded and FIFO.
+//
+// What it does not give: logical races between handlers are still possible, since the order of
+// events is up to the environment. A handler that runs long delays every other event: there is
+// no preemption and no fairness beyond the rules in next(). A timer is a timeout, so if the clock
+// fails every timer fires (fail closed for timeouts). Never use a Watch timer for a security
+// delay; use Chronometer's Embargo.
+//
+// Costs: timers and scopes are kept in bounded lists, so each operation does a linear scan of
+// at most WATCH_MAX_TIMERS or WATCH_MAX_SCOPES entries.
+
+export const int WATCH_MAX_TIMERS = 1024;
+export const int WATCH_MAX_SCOPES = 256;
+export const int WATCH_MAX_QUEUE = 4096;
+export const int WATCH_MAX_DEPTH = 16;
+
+// Results of post(), after() and open_scope() (negative), beside a positive id or 0.
+export const int WATCH_OK = 0;
+export const int WATCH_FULL = -1;          // mailbox, timer table or scope table at its bound
+export const int WATCH_CANCELLED = -2;     // the scope was cancelled
+export const int WATCH_NO_SCOPE = -3;      // no such scope, or it is closed
+export const int WATCH_TOO_DEEP = -4;      // scopes nest at most WATCH_MAX_DEPTH deep
+export const int WATCH_CLOCK_FAILED = -5;  // the clock failed, so no new timer can be set
+
+// The root scope: always open, never cancelled or closed.
+export const int WATCH_ROOT = 0;
+
+export enum WatchEvent {
+    Timer(int timer, int scope, int tag),
+    Message(int scope, int tag, int value),
+    Cancelled(int scope),
+    Idle
+}
+
+export struct WatchTimerSlot {
+    int id;         // 0 when the slot is free
+    int scope;
+    int tag;
+    int seq;        // insertion order, to break ties between equal deadlines
+    Deadline? due;
+}
+
+export struct WatchMsgSlot {
+    int scope;
+    int tag;
+    int value;
+}
+
+export struct WatchScopeSlot {
+    int id;         // 0 when the slot is free (the root is not stored)
+    int parent;
+    int depth;
+    bool cancelled;
+    bool notified;  // its Cancelled event has been delivered
+}
+
+export opaque struct Watch {
+    Clock clock;
+    List<WatchTimerSlot> timers;
+    List<WatchMsgSlot> ring;
+    int head;
+    int count;
+    int capacity;
+    List<WatchScopeSlot> scopes;
+    int next_id;
+    int next_seq;
+
+    // ---------------------------------------------------------------- scopes
+
+    // Opens a scope inside parent: its id (> 0), or a negative WATCH_* result.
+    int open_scope(int parent) {
+        int depth = 0;
+        if (parent != WATCH_ROOT) {
+            int pi = self.scope_index(parent);
+            if (pi < 0) { return WATCH_NO_SCOPE; }
+            if (self.scopes[pi].cancelled) { return WATCH_CANCELLED; }
+            depth = self.scopes[pi].depth;
+        }
+        if (depth + 1 > WATCH_MAX_DEPTH) { return WATCH_TOO_DEEP; }
+        for (int i = 0; i < self.scopes.len(); i += 1) {
+            if (self.scopes[i].id == 0) {
+                int id = self.fresh_id();
+                self.scopes[i] = new WatchScopeSlot{id: id, parent: parent, depth: depth + 1, cancelled: false, notified: false};
+                return id;
+            }
+        }
+        return WATCH_FULL;
+    }
+
+    // True if scope is open (the root, or opened and not yet closed). A cancelled scope stays
+    // open until it is closed.
+    bool scope_open(int scope) {
+        return scope == WATCH_ROOT || self.scope_index(scope) >= 0;
+    }
+
+    // True if scope or one of its ancestors has been cancelled.
+    bool scope_cancelled(int scope) {
+        if (scope == WATCH_ROOT) { return false; }
+        int i = self.scope_index(scope);
+        if (i < 0) { return false; }
+        return self.scopes[i].cancelled;
+    }
+
+    // Cancels scope and every scope inside it: their timers are dropped, their queued messages
+    // are discarded, and next() reports Cancelled once for each, innermost first. Returns the
+    // number of scopes newly cancelled (0 if already cancelled, closed, unknown or the root).
+    int cancel(int scope) {
+        if (scope == WATCH_ROOT) { return 0; }
+        int i = self.scope_index(scope);
+        if (i < 0 || self.scopes[i].cancelled) { return 0; }
+        int n = 0;
+        // Mark every open scope whose ancestor chain reaches `scope` (it included).
+        for (int j = 0; j < self.scopes.len(); j += 1) {
+            WatchScopeSlot s = self.scopes[j];
+            if (s.id != 0 && !s.cancelled && self.within(s.id, scope)) {
+                s.cancelled = true;
+                n += 1;
+            }
+        }
+        // Drop their timers.
+        for (int t = 0; t < self.timers.len(); t += 1) {
+            if (self.timers[t].id != 0 && self.scope_cancelled(self.timers[t].scope)) {
+                self.timers[t] = watch_free_timer();
+            }
+        }
+        // Discard their queued messages, keeping the others in order.
+        int kept = 0;
+        int k = 0;
+        while (k < self.count) {
+            WatchMsgSlot m = self.ring[(self.head + k) % self.capacity];
+            if (!self.scope_cancelled(m.scope)) {
+                self.ring[(self.head + kept) % self.capacity] = m;
+                kept += 1;
+            }
+            k += 1;
+        }
+        self.count = kept;
+        return n;
+    }
+
+    // Closes scope. Only an empty scope can close: no open scope inside it, no timer, no queued
+    // message, and if it was cancelled, its Cancelled event already delivered. True if closed.
+    bool close_scope(int scope) {
+        if (scope == WATCH_ROOT) { return false; }
+        int i = self.scope_index(scope);
+        if (i < 0) { return false; }
+        if (self.scopes[i].cancelled && !self.scopes[i].notified) { return false; }
+        for (int j = 0; j < self.scopes.len(); j += 1) {
+            if (self.scopes[j].id != 0 && self.scopes[j].parent == scope) { return false; }
+        }
+        for (int t = 0; t < self.timers.len(); t += 1) {
+            if (self.timers[t].id != 0 && self.timers[t].scope == scope) { return false; }
+        }
+        for (int k = 0; k < self.count; k += 1) {
+            if (self.ring[(self.head + k) % self.capacity].scope == scope) { return false; }
+        }
+        self.scopes[i] = watch_free_scope();
+        return true;
+    }
+
+    // ---------------------------------------------------------------- timers
+
+    // Sets a one-shot timer in scope, due d from now, carrying tag: its id (> 0), or a
+    // negative WATCH_* result.
+    int after(int scope, Duration d, int tag) {
+        int ok = self.usable(scope);
+        if (ok != WATCH_OK) { return ok; }
+        if (let due = deadline_in(self.clock, d)) {
+            for (int i = 0; i < self.timers.len(); i += 1) {
+                if (self.timers[i].id == 0) {
+                    int id = self.fresh_id();
+                    self.next_seq += 1;
+                    self.timers[i] = new WatchTimerSlot{id: id, scope: scope, tag: tag, seq: self.next_seq, due: due};
+                    return id;
+                }
+            }
+            return WATCH_FULL;
+        }
+        return WATCH_CLOCK_FAILED;
+    }
+
+    // Cancels a timer that has not fired. True if it was pending; false if it already fired,
+    // was cancelled, or never existed.
+    bool cancel_timer(int timer) {
+        if (timer <= 0) { return false; }
+        for (int i = 0; i < self.timers.len(); i += 1) {
+            if (self.timers[i].id == timer) {
+                self.timers[i] = watch_free_timer();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // The number of pending timers.
+    int pending_timers() {
+        int n = 0;
+        for (int i = 0; i < self.timers.len(); i += 1) {
+            if (self.timers[i].id != 0) { n += 1; }
+        }
+        return n;
+    }
+
+    // ---------------------------------------------------------------- mailbox
+
+    // Queues a message for scope. WATCH_OK once queued (delivery is FIFO); otherwise nothing is
+    // queued and the caller still has the message: WATCH_FULL, WATCH_CANCELLED or WATCH_NO_SCOPE.
+    int post(int scope, int tag, int value) {
+        int ok = self.usable(scope);
+        if (ok != WATCH_OK) { return ok; }
+        if (self.count >= self.capacity) { return WATCH_FULL; }
+        self.ring[(self.head + self.count) % self.capacity] = new WatchMsgSlot{scope: scope, tag: tag, value: value};
+        self.count += 1;
+        return WATCH_OK;
+    }
+
+    // The number of queued messages.
+    int queued() { return self.count; }
+
+    // ---------------------------------------------------------------- the loop
+
+    // The next event, without blocking. Cancellation notices come first (innermost scope
+    // first), then due timers (earliest deadline first, then the order they were set), then one
+    // queued message. Idle when there is nothing to do now.
+    WatchEvent next() {
+        int c = self.next_cancel_notice();
+        if (c >= 0) {
+            self.scopes[c].notified = true;
+            return WatchEvent.Cancelled(self.scopes[c].id);
+        }
+        int t = self.next_due_timer();
+        if (t >= 0) {
+            WatchTimerSlot fired = self.timers[t];
+            self.timers[t] = watch_free_timer();
+            return WatchEvent.Timer(fired.id, fired.scope, fired.tag);
+        }
+        if (self.count > 0) {
+            WatchMsgSlot m = self.ring[self.head];
+            self.head = (self.head + 1) % self.capacity;
+            self.count -= 1;
+            return WatchEvent.Message(m.scope, m.tag, m.value);
+        }
+        return WatchEvent.Idle;
+    }
+
+    // How long the program may block before next() has something, capped at cap_ms (clamped to
+    // 0 .. 60,000): 0 if an event is ready now. Block only this long, once, then drain next().
+    int wait_ms(int cap_ms) {
+        int cap = cap_ms;
+        if (cap < 0) { cap = 0; }
+        if (cap > 60000) { cap = 60000; }
+        if (self.count > 0 || self.next_cancel_notice() >= 0) { return 0; }
+        int best = cap;
+        for (int i = 0; i < self.timers.len(); i += 1) {
+            if (self.timers[i].id != 0) {
+                if (let due = self.timers[i].due) {
+                    int w = due.wait_ms(self.clock, best);
+                    if (w < best) { best = w; }
+                } else {
+                    return 0;
+                }
+            }
+        }
+        return best;
+    }
+
+    // The clock the loop runs on.
+    Clock loop_clock() { return self.clock; }
+
+    // ---------------------------------------------------------------- private helpers
+
+    int fresh_id() {
+        self.next_id += 1;
+        return self.next_id;
+    }
+
+    int scope_index(int scope) {
+        if (scope <= 0) { return -1; }
+        for (int i = 0; i < self.scopes.len(); i += 1) {
+            if (self.scopes[i].id == scope) { return i; }
+        }
+        return -1;
+    }
+
+    // True if scope is `ancestor` or lies inside it.
+    bool within(int scope, int ancestor) {
+        int s = scope;
+        int steps = 0;
+        while (s != WATCH_ROOT && steps <= WATCH_MAX_DEPTH) {
+            if (s == ancestor) { return true; }
+            int i = self.scope_index(s);
+            if (i < 0) { return false; }
+            s = self.scopes[i].parent;
+            steps += 1;
+        }
+        return ancestor == WATCH_ROOT;
+    }
+
+    int usable(int scope) {
+        if (scope == WATCH_ROOT) { return WATCH_OK; }
+        int i = self.scope_index(scope);
+        if (i < 0) { return WATCH_NO_SCOPE; }
+        if (self.scopes[i].cancelled) { return WATCH_CANCELLED; }
+        return WATCH_OK;
+    }
+
+    // The slot of a cancelled scope not yet reported whose inner scopes have all been
+    // reported (so the innermost come first), or -1.
+    int next_cancel_notice() {
+        for (int i = 0; i < self.scopes.len(); i += 1) {
+            WatchScopeSlot s = self.scopes[i];
+            if (s.id != 0 && s.cancelled && !s.notified) {
+                bool inner_waiting = false;
+                for (int j = 0; j < self.scopes.len(); j += 1) {
+                    WatchScopeSlot u = self.scopes[j];
+                    if (u.id != 0 && u.parent == s.id && u.cancelled && !u.notified) { inner_waiting = true; }
+                }
+                if (!inner_waiting) { return i; }
+            }
+        }
+        return -1;
+    }
+
+    // The slot of the due timer with the earliest deadline (ties: lowest seq), or -1.
+    int next_due_timer() {
+        int best = -1;
+        for (int i = 0; i < self.timers.len(); i += 1) {
+            WatchTimerSlot t = self.timers[i];
+            if (t.id != 0) {
+                if (let due = t.due) {
+                    if (due.expired(self.clock)) {
+                        if (best < 0 || self.fires_before(t, self.timers[best])) { best = i; }
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
+    bool fires_before(WatchTimerSlot a, WatchTimerSlot b) {
+        if (let da = a.due) {
+            if (let db = b.due) {
+                Instant ia = da.instant();
+                Instant ib = db.instant();
+                if (ia.before(ib)) { return true; }
+                if (ib.before(ia)) { return false; }
+            }
+        }
+        return a.seq < b.seq;
+    }
+}
+
+WatchTimerSlot watch_free_timer() {
+    return new WatchTimerSlot{id: 0, scope: 0, tag: 0, seq: 0, due: none};
+}
+
+WatchScopeSlot watch_free_scope() {
+    return new WatchScopeSlot{id: 0, parent: 0, depth: 0, cancelled: false, notified: false};
+}
+
+// A Watch on clock whose mailbox holds up to capacity messages (1 .. WATCH_MAX_QUEUE), or none.
+// All of its storage is allocated here, so later operations allocate only event values.
+export Watch? watch_new(Clock clock, int capacity) {
+    if (capacity < 1 || capacity > WATCH_MAX_QUEUE) { return none; }
+    List<WatchTimerSlot> timers = new List<WatchTimerSlot>();
+    for (int i = 0; i < WATCH_MAX_TIMERS; i += 1) { timers.push(watch_free_timer()); }
+    List<WatchMsgSlot> ring = new List<WatchMsgSlot>();
+    for (int j = 0; j < capacity; j += 1) { ring.push(new WatchMsgSlot{scope: 0, tag: 0, value: 0}); }
+    List<WatchScopeSlot> scopes = new List<WatchScopeSlot>();
+    for (int k = 0; k < WATCH_MAX_SCOPES; k += 1) { scopes.push(watch_free_scope()); }
+    return new Watch{clock: clock, timers: timers, ring: ring, head: 0, count: 0, capacity: capacity,
+        scopes: scopes, next_id: 0, next_seq: 0};
+}

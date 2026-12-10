@@ -5,7 +5,7 @@
 // operands), operands that might have side effects are evaluated into
 // temporaries first.
 
-struct Gen {
+export struct Gen {
     Checker c;
     List<string> out;
     int tmp;
@@ -16,24 +16,50 @@ struct Gen {
     int line_file;      // the file the last #line named, or -1
 }
 
-struct Seq {
+export struct Seq {
     string pre;
     List<string> names;
 }
 
-void emit(Gen g, string s) {
+export void emit(Gen g, string s) {
     List<string> pad = new List<string>();
     for (int i = 0; i < g.ind; i += 1) { pad.push("    "); }
     g.out.push(join(pad, "") + s + "\n");
 }
 
-string fresh(Gen g) {
+export string fresh(Gen g) {
     g.tmp += 1;
     return "_t" + int_to_str(g.tmp);
 }
 
-string loc(Node n) {
+export string loc(Node n) {
     return int_to_str(n.file * 1000000 + n.line);
+}
+
+// The C spelling of a Capstan name, to follow a prefix (`fn_`, `S_`, `E_`, `u_`, `v_`). A name a
+// program wrote is itself. A name the compiler made has '$' in it (checker.cap, "generated
+// names"), which ISO C does not allow in an identifier: it becomes `0`, then the name with each
+// `_` doubled and each `$` written `_S`. No program's name starts with a digit, and the escape
+// can be read back, so two different names never share a C identifier.
+export string cn(string name) {
+    bool generated = false;
+    for (int i = 0; i < name.len(); i += 1) {
+        if (name.at(i) == '$') { generated = true; }
+    }
+    if (!generated) { return name; }
+    List<string> parts = new List<string>();
+    parts.push("0");
+    int start = 0;
+    for (int j = 0; j < name.len(); j += 1) {
+        int c = name.at(j);
+        if (c == '$' || c == '_') {
+            parts.push(name.slice(start, j));
+            if (c == '$') { parts.push("_S"); } else { parts.push("__"); }
+            start = j + 1;
+        }
+    }
+    parts.push(name.slice(start, name.len()));
+    return join(parts, "");
 }
 
 // List<bool> uses the packed, one-byte-per-element representation.
@@ -45,13 +71,13 @@ bool is_scalar(Type t) {
     return t.k == TY_INT || t.k == TY_BOOL;
 }
 
-string ctype(Type t) {
+export string ctype(Type t) {
     int k = t.k;
     if (k == TY_INT) { return "int64_t"; }
     if (k == TY_BOOL) { return "bool"; }
     if (k == TY_STR || k == TY_TAINT || k == TY_SECRET || k == TY_HTML || k == TY_LOG || k == TY_CSV) { return "CapStr*"; }
-    if (k == TY_STRUCT) { return "S_" + t.name + "*"; }
-    if (k == TY_ENUM) { return "E_" + t.name + "*"; }
+    if (k == TY_STRUCT) { return "S_" + cn(t.name) + "*"; }
+    if (k == TY_ENUM) { return "E_" + cn(t.name) + "*"; }
     if (k == TY_LIST) {
         if (t.args[0].k == TY_BOOL) { return "CapBList*"; }
         return "CapList*";
@@ -114,7 +140,7 @@ Seq hoist(Gen g, List<string> codes, List<bool> simple) {
     return new Seq{pre: join(pre, ""), names: names};
 }
 
-string wrap(Seq s, string expr) {
+export string wrap(Seq s, string expr) {
     if (s.pre == "") { return expr; }
     return "({ " + s.pre + expr + "; })";
 }
@@ -127,7 +153,7 @@ string call_list(List<string> names, int from, string extra) {
 }
 
 // Generate all kids of `e` from index `first` as plain operands.
-Seq operands(Gen g, Node e, int first) {
+export Seq operands(Gen g, Node e, int first) {
     List<string> codes = new List<string>();
     List<bool> simple = new List<bool>();
     for (int i = first; i < e.kids.len(); i += 1) {
@@ -152,7 +178,7 @@ string gen_expr(Gen g, Node e) {
     if (k == N_NONE) { return "NULL"; }
     if (k == N_VAR) {
         if (e.n == 1) { return "g_" + e.s; }
-        return "u_" + e.s;
+        return "u_" + cn(e.s);
     }
     if (k == N_NOT) { return "(!(" + gen_expr(g, e.kids[0]) + "))"; }
     if (k == N_BNOT) { return "(~(" + gen_expr(g, e.kids[0]) + "))"; }
@@ -175,7 +201,7 @@ string gen_expr(Gen g, Node e) {
     if (k == N_CALL) { return gen_call(g, e); }
     if (k == N_NEW) {
         string t = fresh(g);
-        string sname = "S_" + e.s;
+        string sname = "S_" + cn(e.s);
         List<string> parts = new List<string>();
         parts.push("({ " + sname + " *" + t + " = (" + sname + " *)cap_alloc(sizeof(" + sname + ")); ");
         for (int i = 0; i < e.kids.len(); i += 1) {
@@ -188,14 +214,14 @@ string gen_expr(Gen g, Node e) {
         return join(parts, "");
     }
     if (k == N_ENUMVAL) {
-        string et = "E_" + e.s2;
+        string et = "E_" + cn(e.s2);
         string t2 = fresh(g);
         List<string> eparts = new List<string>();
         eparts.push("({ " + et + " *" + t2 + " = (" + et + " *)cap_alloc(sizeof(" + et + ")); " + t2 + "->tag = " + int_to_str(e.n) + "; ");
         if (let en = g.c.enums.get(e.s2)) {
             Node vn = en.kids[e.n];
             for (int a = 0; a < e.kids.len(); a += 1) {
-                eparts.push(t2 + "->v_" + vn.s + "_" + int_to_str(a) + " = " + coerce(gen_expr(g, e.kids[a]), ty_of(e.kids[a]), ty_of(vn.kids[a])) + "; ");
+                eparts.push(t2 + "->v_" + cn(vn.s) + "_" + int_to_str(a) + " = " + coerce(gen_expr(g, e.kids[a]), ty_of(e.kids[a]), ty_of(vn.kids[a])) + "; ");
             }
         }
         eparts.push(t2 + "; })");
@@ -352,13 +378,44 @@ string builtin_c(string f) {
     if (f == "host_shm") { return "cap_host_shm"; }
     if (f == "host_clock") { return "cap_host_clock"; }
     if (f == "host_close") { return "cap_host_close"; }
+    if (f == "host_directory") { return "cap_host_directory"; }
+    if (f == "dir_sub") { return "cap_dir_sub"; }
+    if (f == "dir_read") { return "cap_dir_read"; }
+    if (f == "dir_write") { return "cap_dir_write"; }
+    if (f == "dir_create") { return "cap_dir_create"; }
+    if (f == "dir_make") { return "cap_dir_make"; }
+    if (f == "dir_remove") { return "cap_dir_remove"; }
+    if (f == "dir_list") { return "cap_dir_list"; }
+    if (f == "dir_error") { return "cap_dir_error"; }
     if (f == "clock_now_ms") { return "cap_clock_now_ms"; }
+    if (f == "host_boot_clock") { return "cap_host_boot_clock"; }
+    if (f == "host_wall_clock") { return "cap_host_wall_clock"; }
+    if (f == "host_stdout") { return "cap_host_stdout"; }
+    if (f == "stdout_write") { return "cap_stdout_write"; }
+    if (f == "boot_clock_now_ms") { return "cap_boot_clock_now_ms"; }
+    if (f == "wall_clock_read") { return "cap_wall_clock_read"; }
     if (f == "display_send") { return "cap_display_send"; }
     if (f == "display_receive") { return "cap_display_receive"; }
     if (f == "display_status") { return "cap_display_status"; }
+    if (f == "url") { return "cap_url"; }
     if (f == "display_expect_fd") { return "cap_display_expect_fd"; }
     if (f == "display_read_fd") { return "cap_display_read_fd"; }
     if (f == "shm_create") { return "cap_shm_create"; }
+    if (f == "net_deadline_after") { return "cap_deadline_after"; }
+    if (f == "net_deadline_left_ms") { return "cap_deadline_left_ms"; }
+    if (f == "host_tcp") { return "cap_host_tcp"; }
+    if (f == "host_tcp4") { return "cap_host_tcp4"; }
+    if (f == "tcp_connect") { return "cap_tcp_connect"; }
+    if (f == "tcp_send") { return "cap_tcp_send"; }
+    if (f == "tcp_receive") { return "cap_tcp_receive"; }
+    if (f == "net_status") { return "cap_net_status"; }
+    if (f == "host_udp") { return "cap_host_udp"; }
+    if (f == "host_udp4") { return "cap_host_udp4"; }
+    if (f == "net_address") { return "cap_net_address"; }
+    if (f == "host_arg_address") { return "cap_host_arg_address"; }
+    if (f == "udp_open") { return "cap_udp_open"; }
+    if (f == "udp_send") { return "cap_udp_send"; }
+    if (f == "udp_receive") { return "cap_udp_receive"; }
     if (f == "shm_write_pixels") { return "cap_shm_write_pixels"; }
     if (f == "read_line") { return "cap_read_line_max"; }
     if (f == "read_bytes") { return "cap_read_bytes"; }
@@ -394,7 +451,7 @@ string builtin_c(string f) {
 }
 
 bool builtin_needs_loc(string f) {
-    return f == "char_str" || f == "join" || f == "assert" || f == "wrapping_shl" || f == "read_bytes" || f == "taint_char" || f == "workspace_read_file" || f == "read_file" || f == "read_line" || f == "args" || f == "secret_env" || f == "os_random_bytes" || f == "seachest_fail_closed" || f == "seachest_process_flags" || f == "seachest_jitter_steps";
+    return f == "char_str" || f == "join" || f == "assert" || f == "wrapping_shl" || f == "read_bytes" || f == "taint_char" || f == "workspace_read_file" || f == "dir_read" || f == "dir_list" || f == "read_file" || f == "read_line" || f == "args" || f == "secret_env" || f == "os_random_bytes" || f == "seachest_fail_closed" || f == "seachest_process_flags" || f == "seachest_jitter_steps";
 }
 
 string gen_call(Gen g, Node e) {
@@ -404,6 +461,9 @@ string gen_call(Gen g, Node e) {
     // test never fails; it stays as defence in depth.
     if (sb != "" && !g.c.fns.has(f)) {
         if (let bnode = g.c.fns.get(sb)) {
+            // Only Seachest's own builtins.cap may receive the call (the checker refuses the
+            // name elsewhere, CWE-494); anything else leaves C that cannot compile.
+            if (!file_in_seachest(g.c, bnode.file)) { return "(cap_seachest_builtin_not_pinned)"; }
             note_call(g.r, bnode, e);
             List<string> bcodes = new List<string>();
             List<bool> bsimple = new List<bool>();
@@ -412,7 +472,7 @@ string gen_call(Gen g, Node e) {
                 bsimple.push(is_simple(e.kids[bi]));
             }
             Seq bs = hoist(g, bcodes, bsimple);
-            return wrap(bs, "fn_" + sb + "(" + call_list(bs.names, 0, "") + ")");
+            return wrap(bs, "fn_" + cn(sb) + "(" + call_list(bs.names, 0, "") + ")");
         }
     }
     if (let fnode = g.c.fns.get(f)) {
@@ -424,7 +484,7 @@ string gen_call(Gen g, Node e) {
             simple.push(is_simple(e.kids[i]));
         }
         Seq s = hoist(g, codes, simple);
-        return wrap(s, "fn_" + f + "(" + call_list(s.names, 0, "") + ")");
+        return wrap(s, "fn_" + cn(f) + "(" + call_list(s.names, 0, "") + ")");
     }
     if (f == "trust" || f == "taint") { return gen_expr(g, e.kids[0]); }
     if (f == "to_text") {
@@ -489,7 +549,7 @@ string gen_unwrapped(Gen g, Node e) {
 string gen_simple(Gen g, Node s) {
     if (s.k == N_DECL) {
         Type dt = ty_of(s);
-        return ctype(dt) + " u_" + s.s + " = " + coerce(gen_expr(g, s.kids[0]), ty_of(s.kids[0]), dt);
+        return ctype(dt) + " u_" + cn(s.s) + " = " + coerce(gen_expr(g, s.kids[0]), ty_of(s.kids[0]), dt);
     }
     if (s.k == N_ASSIGN) {
         Node target = s.kids[0];
@@ -555,7 +615,7 @@ string gen_simple(Gen g, Node s) {
             // placeholder rather than reintroducing an unordered expression.
             return "cap_unreachable(" + loc(s) + ")";
         }
-        if (target.k == N_VAR) { return "u_" + target.s + " = " + rcode; }
+        if (target.k == N_VAR) { return "u_" + cn(target.s) + " = " + rcode; }
         if (target.k == N_GETF) {
             Node obj = target.kids[0];
             if (is_simple(obj) || is_simple(rhs)) {
@@ -654,7 +714,7 @@ void gen_stmt(Gen g, Node s) {
             g.ind += 1;
             Type inner = mk_type(TY_ERR);
             if (ot.k == TY_OPT) { inner = ot.args[0]; }
-            emit(g, ctype(inner) + " u_" + s.s2 + " = " + unwrap_opt(inner, t) + ";");
+            emit(g, ctype(inner) + " u_" + cn(s.s2) + " = " + unwrap_opt(inner, t) + ";");
             Snap bound_snap = snap(g.r);
             forget(g.r, s.s2);
             gen_block(g, s.kids[1]);
@@ -720,6 +780,8 @@ void gen_stmt(Gen g, Node s) {
         emit(g, ctype(mt) + " " + mv + " = " + gen_expr(g, s.kids[0]) + ";");
         if (let en = g.c.enums.get(mt.name)) {
             bool first = true;
+            // No cases: the dispatcher of a function type that has no closures.
+            if (s.kids.len() == 1) { emit(g, "cap_unreachable(" + loc(s) + ");"); }
             for (int i = 1; i < s.kids.len(); i += 1) {
                 Node cs = s.kids[i];
                 Node body = cs.kids[cs.kids.len() - 1];
@@ -734,7 +796,7 @@ void gen_stmt(Gen g, Node s) {
                     g.ind += 1;
                     Node vn = en.kids[tag];
                     for (int b = 0; b < cs.kids.len() - 1; b += 1) {
-                        emit(g, ctype(ty_of(vn.kids[b])) + " u_" + cs.kids[b].s + " = " + mv + "->v_" + vn.s + "_" + int_to_str(b) + ";");
+                        emit(g, ctype(ty_of(vn.kids[b])) + " u_" + cn(cs.kids[b].s) + " = " + mv + "->v_" + cn(vn.s) + "_" + int_to_str(b) + ";");
                         forget(g.r, cs.kids[b].s);
                     }
                     g.ind -= 1;
@@ -746,7 +808,7 @@ void gen_stmt(Gen g, Node s) {
                 first = false;
             }
             Node lastc = s.kids[s.kids.len() - 1];
-            if (lastc.n != 1) { emit(g, "else { cap_unreachable(" + loc(s) + "); }"); }
+            if (s.kids.len() > 1 && lastc.n != 1) { emit(g, "else { cap_unreachable(" + loc(s) + "); }"); }
         }
         g.ind -= 1;
         emit(g, "}");
@@ -770,13 +832,13 @@ string params_c(Node f) {
     if (f.n == 0) { return "void"; }
     List<string> ps = new List<string>();
     for (int i = 0; i < f.n; i += 1) {
-        ps.push(ctype(ty_of(f.kids[i])) + " u_" + f.kids[i].s);
+        ps.push(ctype(ty_of(f.kids[i])) + " u_" + cn(f.kids[i].s));
     }
     return join(ps, ", ");
 }
 
 string fn_sig(Node f) {
-    return "static " + ctype(ty_of(f)) + " fn_" + f.s + "(" + params_c(f) + ")";
+    return "static " + ctype(ty_of(f)) + " fn_" + cn(f.s) + "(" + params_c(f) + ")";
 }
 
 string pol_sig(Node p) {
@@ -805,8 +867,8 @@ string grant_value_equal(Gen g, Type t, string x, string y) {
                 string payload = "true";
                 for (int j = 0; j < variant.kids.len(); j += 1) {
                     Type ft = ty_of(variant.kids[j]);
-                    string xv = "(" + x + ")->v_" + variant.s + "_" + int_to_str(j);
-                    string yv = "(" + y + ")->v_" + variant.s + "_" + int_to_str(j);
+                    string xv = "(" + x + ")->v_" + cn(variant.s) + "_" + int_to_str(j);
+                    string yv = "(" + y + ")->v_" + cn(variant.s) + "_" + int_to_str(j);
                     payload = "(" + payload + " && " + grant_value_equal(g, ft, xv, yv) + ")";
                 }
                 equal += " && ((" + x + ")->tag != " + int_to_str(i) + " || " + payload + ")";
@@ -822,7 +884,7 @@ void gen_grant_checks(Gen g, Node f) {
     if (let pol = g.c.policies.get(f.s2)) {
         int id = 0;
         if (let pid = g.c.policy_ids.get(f.s2)) { id = pid; }
-        emit(g, "cap_grant_policy_check(u_" + f.kids[0].s + ", " + int_to_str(id) + ", " + loc(f) + ");");
+        emit(g, "cap_grant_policy_check(u_" + cn(f.kids[0].s) + ", " + int_to_str(id) + ", " + loc(f) + ");");
         for (int i = 1; i < f.n; i += 1) {
             Type pt = ty_of(f.kids[i]);
             int ordinal = 0;
@@ -843,15 +905,15 @@ void gen_grant_checks(Gen g, Node f) {
                     for (int j = 0; j < policy_index; j += 1) {
                         if (ty_of(pol.kids[j]).k == TY_STRUCT) { slot += 1; }
                     }
-                    emit(g, "cap_grant_check(u_" + f.kids[0].s + ", " + int_to_str(id) + ", " + int_to_str(slot) + ", (void *)u_" + f.kids[i].s + ", " + loc(f) + ");");
+                    emit(g, "cap_grant_check(u_" + cn(f.kids[0].s) + ", " + int_to_str(id) + ", " + int_to_str(slot) + ", (void *)u_" + cn(f.kids[i].s) + ", " + loc(f) + ");");
                 } else {
-                    string saved = "((CapPolArgs_" + f.s2 + " *)u_" + f.kids[0].s + "->args)->a" + int_to_str(policy_index);
-                    string equal = grant_value_equal(g, pt, "u_" + f.kids[i].s, saved);
+                    string saved = "((CapPolArgs_" + f.s2 + " *)u_" + cn(f.kids[0].s) + "->args)->a" + int_to_str(policy_index);
+                    string equal = grant_value_equal(g, pt, "u_" + cn(f.kids[i].s), saved);
                     emit(g, "if (!" + equal + ") cap_panic(\"grant used with a different policy argument value\", \"CWE-639\", " + loc(f) + ");");
                 }
             }
         }
-        emit(g, "cap_grant_recheck(u_" + f.kids[0].s + ", " + loc(f) + ");");
+        emit(g, "cap_grant_recheck(u_" + cn(f.kids[0].s) + ", " + loc(f) + ");");
     }
 }
 
@@ -865,7 +927,7 @@ string generate(Checker c, List<Node> decls, bool test_mode) {
 // The generated C, a line at a time. capstanc joins them only once the program's syntax
 // tree and checker are unreachable, so a self-compilation's peak heap holds either the
 // tree or the output text, not both (N5: within 64 MiB).
-List<string> generate_lines(Checker c, List<Node> decls, bool test_mode) {
+export List<string> generate_lines(Checker c, List<Node> decls, bool test_mode) {
     Map<List<Iv>> s = new Map<List<Iv>>();
     bool settled = false;
     int rounds = 0;
@@ -887,6 +949,8 @@ List<string> generate_lines(Checker c, List<Node> decls, bool test_mode) {
 List<string> generate_pass(Checker c, List<Node> decls, bool test_mode, Rg r) {
     Gen g = new Gen{c: c, out: new List<string>(), tmp: 0, ind: 0, ret: mk_type(TY_VOID), test_mode: test_mode, r: r, line_file: -1};
     emit(g, "/* Generated by the Capstan compiler. Do not edit. */");
+    // The IPv4 network family is compiled into the runtime only on request (capstanc --net-ipv4).
+    if (c.net_ipv4) { emit(g, "#define CAPSTAN_NET_IPV4 1"); }
     emit(g, "#include \"capstan_rt.h\"");
     emit(g, "");
     List<string> fnames = new List<string>();
@@ -896,19 +960,19 @@ List<string> generate_pass(Checker c, List<Node> decls, bool test_mode, Rg r) {
     emit(g, "static const char *cap_file_names[] = {" + join(fnames, ", ") + "};");
     emit(g, "");
     for (int i2 = 0; i2 < decls.len(); i2 += 1) {
-        if (decls[i2].k == N_STRUCT) { emit(g, "typedef struct S_" + decls[i2].s + " S_" + decls[i2].s + ";"); }
-        if (decls[i2].k == N_ENUM) { emit(g, "typedef struct E_" + decls[i2].s + " E_" + decls[i2].s + ";"); }
+        if (decls[i2].k == N_STRUCT) { emit(g, "typedef struct S_" + cn(decls[i2].s) + " S_" + cn(decls[i2].s) + ";"); }
+        if (decls[i2].k == N_ENUM) { emit(g, "typedef struct E_" + cn(decls[i2].s) + " E_" + cn(decls[i2].s) + ";"); }
     }
     for (int ie = 0; ie < decls.len(); ie += 1) {
         Node ed = decls[ie];
         if (ed.k == N_ENUM) {
-            emit(g, "struct E_" + ed.s + " {");
+            emit(g, "struct E_" + cn(ed.s) + " {");
             g.ind += 1;
             emit(g, "int64_t tag;");
             for (int v = 0; v < ed.kids.len(); v += 1) {
                 Node vn = ed.kids[v];
                 for (int f = 0; f < vn.kids.len(); f += 1) {
-                    emit(g, ctype(ty_of(vn.kids[f])) + " v_" + vn.s + "_" + int_to_str(f) + ";");
+                    emit(g, ctype(ty_of(vn.kids[f])) + " v_" + cn(vn.s) + "_" + int_to_str(f) + ";");
                 }
             }
             g.ind -= 1;
@@ -918,7 +982,7 @@ List<string> generate_pass(Checker c, List<Node> decls, bool test_mode, Rg r) {
     for (int i3 = 0; i3 < decls.len(); i3 += 1) {
         Node d = decls[i3];
         if (d.k == N_STRUCT) {
-            emit(g, "struct S_" + d.s + " {");
+            emit(g, "struct S_" + cn(d.s) + " {");
             g.ind += 1;
             for (int j = 0; j < d.kids.len(); j += 1) {
                 emit(g, ctype(ty_of(d.kids[j])) + " f_" + d.kids[j].s + ";");
@@ -931,7 +995,12 @@ List<string> generate_pass(Checker c, List<Node> decls, bool test_mode, Rg r) {
     emit(g, "");
     for (int i4 = 0; i4 < decls.len(); i4 += 1) {
         Node d4 = decls[i4];
-        if (d4.k == N_CONST) { emit(g, "static " + ctype(ty_of(d4)) + " g_" + d4.s + ";"); }
+        // An int or bool constant with a literal value has it from the start, as in the native
+        // backend: code that runs while the other constants are initialised may read it.
+        if (d4.k == N_CONST && const_is_literal(d4) && d4.kids[0].k == N_NEG) {
+            emit(g, "static " + ctype(ty_of(d4)) + " g_" + d4.s + " = INT64_C(" + int_to_str(const_literal_value(d4)) + ");");
+        } else if (d4.k == N_CONST && const_is_literal(d4)) { emit(g, "static " + ctype(ty_of(d4)) + " g_" + d4.s + " = " + gen_expr(g, d4.kids[0]) + ";"); }
+        else if (d4.k == N_CONST) { emit(g, "static " + ctype(ty_of(d4)) + " g_" + d4.s + ";"); }
         if (d4.k == N_FN) { emit(g, fn_sig(d4) + ";"); }
         if (d4.k == N_POLICY) { emit(g, pol_sig(d4) + ";"); }
     }
@@ -953,11 +1022,15 @@ List<string> generate_pass(Checker c, List<Node> decls, bool test_mode, Rg r) {
     emit(g, "");
     emit(g, "static void cap_init_globals(void) {");
     g.ind += 1;
-    for (int i5 = 0; i5 < decls.len(); i5 += 1) {
-        Node d5 = decls[i5];
-        if (d5.k == N_CONST) {
-            if (!is_scalar(ty_of(d5))) { emit(g, "cap_gc_root((void **)&g_" + d5.s + ");"); }
-            emit(g, "g_" + d5.s + " = " + coerce(gen_expr(g, d5.kids[0]), ty_of(d5.kids[0]), ty_of(d5)) + ";");
+    // The order the checker's rule is stated in (check_const_order) and the native backend
+    // uses: Seachest's constants, which the hash builtins read, then the program's as declared.
+    for (int pass5 = 0; pass5 < 2; pass5 += 1) {
+        for (int i5 = 0; i5 < decls.len(); i5 += 1) {
+            Node d5 = decls[i5];
+            if (d5.k == N_CONST && !const_is_literal(d5) && const_in_seachest(g.c, d5) == (pass5 == 0)) {
+                if (!is_scalar(ty_of(d5))) { emit(g, "cap_gc_root((void **)&g_" + d5.s + ");"); }
+                emit(g, "g_" + d5.s + " = " + coerce(gen_expr(g, d5.kids[0]), ty_of(d5.kids[0]), ty_of(d5)) + ";");
+            }
         }
     }
     g.ind -= 1;

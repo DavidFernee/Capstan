@@ -1,0 +1,66 @@
+// Aldis P5: known answers for the root step, the message key, the initial header keys, the
+// KEM target and the header encoding. tests/aldis/check.py recomputes every KAT_ constant with
+// its own Python model and fails if any differs.
+
+List<int> pat(int n, int v) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < n; i += 1) { out.push((v + 7 * i) & 0xFF); }
+    return out;
+}
+
+SeachestModule kat_module() {
+    return seachest_open_known_answer_test(pat(48, 13), pat(16, 14));
+}
+
+const string KAT_P5_ROOT = "b153c07665d3e8ada8731c5dde7bcdff31a7822a15cd182b0a6bb8a44c68665821784d5166e53172ca3d026c823d14f97a5872f60d40442cd9fe73828ccfabce1cb5fa6f1726c7cb68782e3163beb3eab835b1006388be8fd1142868962877beeea76c63057429234d087011e0522ea2d1fc10452ca1f9a9e1c05713d9d06f46";
+const string KAT_P5_ROOT_PQ = "55dea57a6a411016f098b62b0f6ff069d23638296fd0e408825245221ba089d18f243ffcd95330614d99384a9fae1bb27ace0b2183ba7753b68d2a96e23f168a77d86cd85cb168f76c0e62af9b88cced7e939ce89871df7a844adb98a21417d529589be17d1dc637e313f3799fd7d36d6a583111f361ce6de23f0705ea957912";
+const string KAT_P5_MESSAGE_KEY = "2727ea0ca2edd653a095a48106df47e6cfec503b46e93ad05435f9b468ea503b";
+const string KAT_P5_HKA = "053aefbb12c75d173af032db78d9b6c60558c668d7a811ecf604089ade5c927b";
+const string KAT_P5_NHKB = "f9cb98a8de64fcea26fb0d03c74450c0d8a1d1053045326e6831d5e4c636cefc";
+const string KAT_P5_KEM_TARGET = "966fbde01b4e265e6f9b408a2e33942b50d88040ac7c22f6ecc7e4c959174bfcaeb79aa7a4b8ac8c804d92bd83fed107";
+const string KAT_P5_HEADER = "ba73e539f24d81880b449228a5554f0397c7c9f29c13773513d2671cdd4e29f72eb1acc728a96153220ff11760c997e0";
+
+string root_hex(AldisRoot r) {
+    match (r) {
+        case Ok(rk, ck, nhk) { return aldis_hex(rk) + aldis_hex(ck) + aldis_hex(nhk); }
+        case Error(why) { return why; }
+    }
+}
+
+string bytes_hex(AldisBytes b) {
+    match (b) {
+        case Ok(x) { return aldis_hex(x); }
+        case Error(why) { return why; }
+    }
+}
+
+test "P5 root step without an epoch: (RK', CK, NHK)" {
+    SeachestModule m = kat_module();
+    List<int>? rk = pat(48, 1);
+    assert(root_hex(aldis_root_step(m, rk, pat(48, 2), none)) == KAT_P5_ROOT);
+}
+
+test "P5 root step opening an epoch: the ML-KEM secret mixed in" {
+    SeachestModule m = kat_module();
+    List<int>? rk = pat(48, 1);
+    List<int>? ss = pat(32, 3);
+    assert(root_hex(aldis_root_step(m, rk, pat(48, 2), ss)) == KAT_P5_ROOT_PQ);
+}
+
+test "P5 message key and initial header keys" {
+    SeachestModule m = kat_module();
+    List<int>? mk = pat(48, 4);
+    assert(bytes_hex(aldis_message_key(m, mk)) == KAT_P5_MESSAGE_KEY);
+    assert(bytes_hex(aldis_initial_header_key(m, pat(48, 5), ALDIS_LABEL_P5_HKA)) == KAT_P5_HKA);
+    assert(bytes_hex(aldis_initial_header_key(m, pat(48, 5), ALDIS_LABEL_P5_NHKB)) == KAT_P5_NHKB);
+}
+
+test "P5 KEM target and header encoding" {
+    SeachestModule m = kat_module();
+    assert(bytes_hex(aldis_kem_target(m, ALDIS_TAG_IK_KEM, pat(ALDIS_MLKEM_EK, 6))) == KAT_P5_KEM_TARGET);
+    List<int>? target = pat(48, 7);
+    List<int>? ct = pat(ALDIS_MLKEM_CT, 8);
+    List<int>? ek = pat(ALDIS_MLKEM_EK, 9);
+    AldisHeader h = new AldisHeader{dh: pat(96, 10), pn: 3, n: 1000, target: target, ct: ct, ek: ek};
+    assert(bytes_hex(aldis_sha384(m, aldis_header_encode(h))) == KAT_P5_HEADER);
+}

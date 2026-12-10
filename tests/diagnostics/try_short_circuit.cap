@@ -1,0 +1,13 @@
+// expect: on the right of && or || would run its operand even when that side is skipped
+// spec: decl.try
+// The right of && may not run: hoisting d(n)? ahead of the statement would run it when ok is false.
+enum Result<T, E> { Ok(T value), Err(E error) }
+Result<int, string> d(int c) {
+    if (c > 0) { return Result.Ok(c); }
+    return Result.Err("negative");
+}
+Result<int, string> f(bool ok, int n) {
+    if (ok && d(n)? > 5) { return Result.Ok(1); }
+    return Result.Ok(0);
+}
+int main() { return 0; }

@@ -7,7 +7,7 @@
 
 import "list.cap";
 
-struct ListRec {
+export struct ListRec {
     ListTheory lt;
     HolContext ctx;
     Thm? rel_def;
@@ -19,7 +19,7 @@ struct ListRec {
 }
 
 // NIL at the element type A (a bare "NIL" would parse with an unknown element type).
-HolTerm nil_at(HolContext ctx) {
+export HolTerm nil_at(HolContext ctx) {
     HolTerm eq = atm(ctx, "l = NIL");
     if (let n = hol_rand(eq)) { return n; }
     return eq;
@@ -27,7 +27,7 @@ HolTerm nil_at(HolContext ctx) {
 
 Thm? refl_nil(HolContext ctx) { return hol_refl(nil_at(ctx)); }
 
-void declare(HolContext ctx, string names, HolType ty) {
+export void declare(HolContext ctx, string names, HolType ty) {
     Tokens toks = tokenize(names);
     for (int i = 0; i < toks.toks.len(); i += 1) {
         ctx.var_names.push(toks.toks[i]);
@@ -35,10 +35,10 @@ void declare(HolContext ctx, string names, HolType ty) {
     }
 }
 
-ListRec list_rec() { return list_rec_from(list_theory()); }
+export ListRec list_rec() { return list_rec_from(list_theory()); }
 
 // List recursion over an existing list theory.
-ListRec list_rec_from(ListTheory lt) {
+export ListRec list_rec_from(ListTheory lt) {
     HolContext ctx = ctx_with_vars(lt.ctx);
     HolType lty = hol_type_of(atm(lt.ctx, "l"));
     HolType a = hol_ty_var("A");
@@ -187,7 +187,7 @@ Thm? list_rec_uniq(ListRec lr, Thm? inv0, Thm? invs) {
 }
 
 // The recursion theorem at result type ty, with e and f given.
-Thm? rec_at(ListRec lr, HolType ty, HolTerm e, HolTerm f) {
+export Thm? rec_at(ListRec lr, HolType ty, HolTerm e, HolTerm f) {
     List<string> names = new List<string>();
     names.push("B");
     List<HolType> tys = new List<HolType>();
@@ -199,7 +199,7 @@ Thm? rec_at(ListRec lr, HolType ty, HolTerm e, HolTerm f) {
 }
 
 // |- !l. P l by list induction, each case proved by rewriting with eqns (and the hypothesis).
-Thm? list_induct_rw(ListRec lr, List<Thm> eqns, HolTerm lam) {
+export Thm? list_induct_rw(ListRec lr, List<Thm> eqns, HolTerm lam) {
     HolContext ctx = lr.ctx;
     HolTerm h = atm(ctx, "h");
     HolTerm t = atm(ctx, "t");

@@ -1,0 +1,5 @@
+- **Native collector: less fragmentation.** The native compiler's self-compilation needed 61.6 MB of heap for 23 MB of live data, and typed HTML (#913) pushed it past the 64 MiB bound (N5).
+  - A small request now takes its exact size class, then the smallest non-empty larger class (found through a bitmap of non-empty classes), and only then the large list. Before, it split the first large block.
+  - The large list is best fit among its first 16 blocks, then first fit, so a request never fails while any free block could hold it.
+  - **Result:** peak heap 61.6 MB → 50.5 MB, output identical, about 15% slower. Coalescing small dead runs as well reached 47.8 MB but was twice as slow, so it was left out.
+  - The #871 evidence and theorem are re-pinned: `f` moves to 0x400d97, and its rel32 and data-address fields move with it. The evidence tool's parameter self-check no longer hard-codes the panic routine's address.

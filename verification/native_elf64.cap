@@ -2,21 +2,21 @@ import "native_binary_fields.cap";
 
 // Minimal static ET_EXEC for Linux x86-64, one read/execute PT_LOAD.
 // Payload is already encoded machine code, not untrusted executable input.
-struct NativeElfImage {
+export struct NativeElfImage {
     bool ok;
     List<int> bytes;
 }
-void native_elf_field(List<int> output, int value, int width) {
+export void native_elf_field(List<int> output, int value, int width) {
     NativeBinaryField field = native_binary_field(value, width);
     for (int i = 0; i < field.bytes.len(); i += 1) {
         output.push(field.bytes[i]);
     }
 }
-NativeElfImage native_elf64_image(List<int> code, int entry_offset) {
+export NativeElfImage native_elf64_image(List<int> code, int entry_offset) {
     return native_elf64_image_with_stack(code, entry_offset, false);
 }
 
-NativeElfImage native_elf64_image_with_stack(List<int> code, int entry_offset, bool nx_stack) {
+export NativeElfImage native_elf64_image_with_stack(List<int> code, int entry_offset, bool nx_stack) {
     List<int> output = new List<int>();
     int length = code.len();
     if (length < 1 || length > 1048576 || entry_offset < 0 || entry_offset >= length) {

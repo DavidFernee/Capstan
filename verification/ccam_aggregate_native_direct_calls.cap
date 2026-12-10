@@ -11,9 +11,9 @@ import "ccam_aggregate_sealed_program.cap";
 import "ccam_aggregate_native_process_argv.cap";
 
 // Explicit opt-in candidate profile; shared/sealed defaults stay 256.
-const int AG_NVC_MAX_FUNCTIONS = 512;
-const int AG_NVC_MAX_TOTAL_REGS = 32768;
-const int AG_NVC_MAX_DEPTH = 32;
+export const int AG_NVC_MAX_FUNCTIONS = 512;
+export const int AG_NVC_MAX_TOTAL_REGS = 32768;
+export const int AG_NVC_MAX_DEPTH = 32;
 
 bool ag_nvc_nominal_shape(int kind, int descriptor, List<int> layouts) {
     if (kind == AG_SCHEMA_REF) {
@@ -152,7 +152,7 @@ bool ag_nvc_function(AGNVContext c, List<AGFunction> functions,
 
 // Compatibility entry: coarse signatures cannot manufacture a nominal
 // reference contract. Ref-bearing modules must use the typed entry.
-AGImage ag_nvc_compile(List<AGFunction> functions, int entry, int fuel, int depth) {
+export AGImage ag_nvc_compile(List<AGFunction> functions, int entry, int fuel, int depth) {
     if (functions.len() > AG_NVC_MAX_FUNCTIONS) { return ag_nv_failure(); }
     List<AGNominalSignature> signatures = new List<AGNominalSignature>();
     for (int i = 0; i < functions.len(); i += 1) {
@@ -166,7 +166,7 @@ AGImage ag_nvc_compile(List<AGFunction> functions, int entry, int fuel, int dept
     return ag_nvc_compile_typed(functions, signatures, entry, fuel, depth);
 }
 
-AGImage ag_nvc_compile_typed(List<AGFunction> functions, List<AGNominalSignature> signatures,
+export AGImage ag_nvc_compile_typed(List<AGFunction> functions, List<AGNominalSignature> signatures,
     int entry, int fuel, int depth) {
     return ag_nvc_compile_entry(functions, signatures, entry, fuel, depth, false);
 }
@@ -178,7 +178,7 @@ AGImage ag_nvc_compile_process(List<AGFunction> functions, List<AGNominalSignatu
     return ag_nvc_compile_entry(functions, signatures, entry, fuel, depth, true);
 }
 
-AGImage ag_nvc_compile_entry(List<AGFunction> functions, List<AGNominalSignature> signatures,
+export AGImage ag_nvc_compile_entry(List<AGFunction> functions, List<AGNominalSignature> signatures,
     int entry, int fuel, int depth, bool process_args) {
     List<int> layouts = new List<int>();
     if (fuel < 1 || fuel > AG_NV_MAX_FUEL || depth < 1 || depth > AG_NVC_MAX_DEPTH ||

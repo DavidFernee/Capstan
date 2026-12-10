@@ -6,10 +6,10 @@
 import "ccam_core.cap";
 import "ccam_memory_reservation.cap";
 
-const int CCAM_MEM_MAX_REGIONS = 8;
-const int CCAM_MEM_MAX_BYTES = 4096;
+export const int CCAM_MEM_MAX_REGIONS = 8;
+export const int CCAM_MEM_MAX_BYTES = 4096;
 
-struct CCAMMemRegion {
+export struct CCAMMemRegion {
     bool open;
     int identity;
     int generation;
@@ -19,7 +19,7 @@ struct CCAMMemRegion {
     List<int> bytes;
 }
 
-struct CCAMMemManager {
+export struct CCAMMemManager {
     List<CCAMMemRegion> regions;
     int next_identity;
     int live_regions;
@@ -28,14 +28,14 @@ struct CCAMMemManager {
     int max_capacity;
 }
 
-struct CCAMMemCreateResult {
+export struct CCAMMemCreateResult {
     bool ok;
     CCAMMemManager manager;
     int identity;
     string error;
 }
 
-struct CCAMMemView {
+export struct CCAMMemView {
     int identity;
     int generation;
     int owner_frame;
@@ -45,7 +45,7 @@ struct CCAMMemView {
     int alignment;
 }
 
-struct CCAMMemResult {
+export struct CCAMMemResult {
     bool ok;
     CCAMMemManager manager;
     CCAMMemView view;
@@ -54,7 +54,7 @@ struct CCAMMemResult {
     string error;
 }
 
-CCAMMemManager ccam_mem_manager(int max_regions, int max_capacity) {
+export CCAMMemManager ccam_mem_manager(int max_regions, int max_capacity) {
     List<CCAMMemRegion> regions = new List<CCAMMemRegion>();
     return new CCAMMemManager{
         regions: regions, next_identity: 1,
@@ -93,7 +93,7 @@ int ccam_mem_find(CCAMMemManager manager, int identity) {
     return -1;
 }
 
-bool ccam_mem_manager_valid(CCAMMemManager manager) {
+export bool ccam_mem_manager_valid(CCAMMemManager manager) {
     if (manager.max_regions < 0 || manager.max_regions > CCAM_MEM_MAX_REGIONS ||
         manager.max_capacity < 0 || manager.max_capacity > CCAM_MEM_MAX_BYTES ||
         manager.regions.len() > manager.max_regions ||
@@ -136,7 +136,7 @@ bool ccam_mem_manager_valid(CCAMMemManager manager) {
         manager.next_identity > max_identity;
 }
 
-CCAMMemCreateResult ccam_mem_create(
+export CCAMMemCreateResult ccam_mem_create(
     CCAMMemManager manager, int owner_frame, int capacity,
     int fail_after_bytes
 ) {
@@ -234,7 +234,7 @@ CCAMMemCreateResult ccam_mem_create(
     };
 }
 
-CCAMMemResult ccam_mem_reserve(
+export CCAMMemResult ccam_mem_reserve(
     CCAMMemManager manager, int identity, int caller_frame,
     int count, int element_size, int alignment
 ) {
@@ -302,7 +302,7 @@ string ccam_mem_check(
     return "";
 }
 
-CCAMMemResult ccam_mem_store_bool(
+export CCAMMemResult ccam_mem_store_bool(
     CCAMMemManager manager, CCAMMemView view,
     int caller_frame, int index, bool value
 ) {
@@ -343,7 +343,7 @@ CCAMMemResult ccam_mem_load_bool(
     };
 }
 
-CCAMMemResult ccam_mem_store_i64(
+export CCAMMemResult ccam_mem_store_i64(
     CCAMMemManager manager, CCAMMemView view,
     int caller_frame, int index, int value
 ) {
@@ -377,7 +377,7 @@ CCAMMemResult ccam_mem_store_i64(
     };
 }
 
-CCAMMemResult ccam_mem_load_i64(
+export CCAMMemResult ccam_mem_load_i64(
     CCAMMemManager manager, CCAMMemView view,
     int caller_frame, int index
 ) {

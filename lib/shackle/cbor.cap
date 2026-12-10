@@ -26,22 +26,22 @@
 const int CBOR_MAX_BYTES = 65536;
 const int CBOR_MAX_ITEMS = 2048;
 const int CBOR_MAX_DEPTH = 4;          // containers nested inside the top item
-const int CBOR_MAX_MAP_PAIRS = 256;
-const int CBOR_MAX_ARRAY_ITEMS = 1024;
+export const int CBOR_MAX_MAP_PAIRS = 256;
+export const int CBOR_MAX_ARRAY_ITEMS = 1024;
 
-const int CBOR_UINT = 0;
-const int CBOR_NEGINT = 1;
-const int CBOR_BYTES = 2;
-const int CBOR_TEXT = 3;
-const int CBOR_ARRAY = 4;
-const int CBOR_MAP = 5;
-const int CBOR_FALSE = 6;
-const int CBOR_TRUE = 7;
-const int CBOR_NULL = 8;
+export const int CBOR_UINT = 0;
+export const int CBOR_NEGINT = 1;
+export const int CBOR_BYTES = 2;
+export const int CBOR_TEXT = 3;
+export const int CBOR_ARRAY = 4;
+export const int CBOR_MAP = 5;
+export const int CBOR_FALSE = 6;
+export const int CBOR_TRUE = 7;
+export const int CBOR_NULL = 8;
 
 // Opaque: only this module reads or builds a document, so a caller cannot mark a failed
 // document as good or index past a node; it navigates with the checked functions below.
-opaque struct CborDoc {
+export opaque struct CborDoc {
     bool ok;
     string error;
     Tainted src;
@@ -60,14 +60,14 @@ bool cbor_fail(CborDoc d, string why) {
     return false;
 }
 
-CborDoc cbor_empty(Tainted src) {
+export CborDoc cbor_empty(Tainted src) {
     return new CborDoc{ok: false, error: "", src: src, end_offset: 0, kinds: new List<int>(), values: new List<int>(), starts: new List<int>(), ends: new List<int>(), skips: new List<int>()};
 }
 
 // ---- decoding --------------------------------------------------------------------------
 
 // Strict UTF-8: no overlong forms, no surrogates, nothing above U+10FFFF.
-bool cbor_utf8_valid(Tainted s, int a, int b) {
+export bool cbor_utf8_valid(Tainted s, int a, int b) {
     int i = a;
     while (i < b) {
         int c = s.at(i);
@@ -275,58 +275,58 @@ CborDoc cbor_decode_span(Tainted bytes, int start, bool allow_trailing) {
 }
 
 // Decodes exactly one item filling the whole input.
-CborDoc cbor_decode(Tainted bytes) { return cbor_decode_span(bytes, 0, false); }
+export CborDoc cbor_decode(Tainted bytes) { return cbor_decode_span(bytes, 0, false); }
 
 // Decodes one item at start, allowing bytes after it; end_offset tells where it ended.
-CborDoc cbor_decode_prefix(Tainted bytes, int start) { return cbor_decode_span(bytes, start, true); }
+export CborDoc cbor_decode_prefix(Tainted bytes, int start) { return cbor_decode_span(bytes, start, true); }
 
 // ---- navigation (node 0 is the top item) --------------------------------------------------
 
-int cbor_kind(CborDoc d, int n) {
+export int cbor_kind(CborDoc d, int n) {
     if (!d.ok || n < 0 || n >= d.kinds.len()) { return -1; }
     return d.kinds[n];
 }
 
 // Whether the document decoded, and if not, why (a fixed message, never input text).
-bool cbor_ok(CborDoc d) { return d.ok; }
+export bool cbor_ok(CborDoc d) { return d.ok; }
 
-string cbor_error(CborDoc d) { return d.error; }
+export string cbor_error(CborDoc d) { return d.error; }
 
 // Where the top item ends, for cbor_decode_prefix (meaningful only when the document decoded).
-int cbor_end(CborDoc d) { return d.end_offset; }
+export int cbor_end(CborDoc d) { return d.end_offset; }
 
 // The checked accessors. Each checks that the document decoded, that n is a node and that the
 // node has the kind asked for, and gives none otherwise, so a missing map key (-1 from the
 // lookups below) or a node of another kind can never index out of range or be misread.
 
 // An integer node's value.
-int? cbor_get_int(CborDoc d, int n) {
+export int? cbor_get_int(CborDoc d, int n) {
     int k = cbor_kind(d, n);
     if (k != CBOR_UINT && k != CBOR_NEGINT) { return none; }
     return d.values[n];
 }
 
 // The number of items of an array, or of pairs of a map.
-int? cbor_get_count(CborDoc d, int n) {
+export int? cbor_get_count(CborDoc d, int n) {
     int k = cbor_kind(d, n);
     if (k != CBOR_ARRAY && k != CBOR_MAP) { return none; }
     return d.values[n];
 }
 
 // A byte string's bytes.
-Tainted? cbor_get_bytes(CborDoc d, int n) {
+export Tainted? cbor_get_bytes(CborDoc d, int n) {
     if (cbor_kind(d, n) != CBOR_BYTES) { return none; }
     return d.src.slice(d.starts[n], d.ends[n]);
 }
 
 // A text string's bytes (valid UTF-8, still untrusted).
-Tainted? cbor_get_text(CborDoc d, int n) {
+export Tainted? cbor_get_text(CborDoc d, int n) {
     if (cbor_kind(d, n) != CBOR_TEXT) { return none; }
     return d.src.slice(d.starts[n], d.ends[n]);
 }
 
 // The i-th item of an array, or -1.
-int cbor_array_item(CborDoc d, int n, int i) {
+export int cbor_array_item(CborDoc d, int n, int i) {
     if (cbor_kind(d, n) != CBOR_ARRAY || i < 0 || i >= d.values[n]) { return -1; }
     int c = n + 1;
     for (int k = 0; k < i; k += 1) { c = d.skips[c]; }
@@ -334,7 +334,7 @@ int cbor_array_item(CborDoc d, int n, int i) {
 }
 
 // The value for an integer key in a map, or -1.
-int cbor_map_int(CborDoc d, int n, int key) {
+export int cbor_map_int(CborDoc d, int n, int key) {
     if (cbor_kind(d, n) != CBOR_MAP) { return -1; }
     int c = n + 1;
     for (int k = 0; k < d.values[n]; k += 1) {
@@ -345,7 +345,7 @@ int cbor_map_int(CborDoc d, int n, int key) {
     return -1;
 }
 
-bool cbor_text_is(CborDoc d, int n, string want) {
+export bool cbor_text_is(CborDoc d, int n, string want) {
     if (cbor_kind(d, n) != CBOR_TEXT || d.ends[n] - d.starts[n] != want.len()) { return false; }
     for (int i = 0; i < want.len(); i += 1) {
         if (d.src.at(d.starts[n] + i) != want.at(i)) { return false; }
@@ -354,7 +354,7 @@ bool cbor_text_is(CborDoc d, int n, string want) {
 }
 
 // The value for a text key in a map, or -1.
-int cbor_map_text(CborDoc d, int n, string key) {
+export int cbor_map_text(CborDoc d, int n, string key) {
     if (cbor_kind(d, n) != CBOR_MAP) { return -1; }
     int c = n + 1;
     for (int k = 0; k < d.values[n]; k += 1) {
@@ -366,14 +366,14 @@ int cbor_map_text(CborDoc d, int n, string key) {
 }
 
 // The i-th key and value of a map (as node indices), or -1.
-int cbor_map_key(CborDoc d, int n, int i) {
+export int cbor_map_key(CborDoc d, int n, int i) {
     if (cbor_kind(d, n) != CBOR_MAP || i < 0 || i >= d.values[n]) { return -1; }
     int c = n + 1;
     for (int k = 0; k < i; k += 1) { c = d.skips[d.skips[c]]; }
     return c;
 }
 
-int cbor_map_value(CborDoc d, int n, int i) {
+export int cbor_map_value(CborDoc d, int n, int i) {
     int k = cbor_map_key(d, n, i);
     if (k < 0) { return -1; }
     return d.skips[k];
@@ -381,7 +381,7 @@ int cbor_map_value(CborDoc d, int n, int i) {
 
 // ---- encoding (CTAP2 canonical) ---------------------------------------------------------
 
-Tainted cbor_head(int major, int arg) {
+export Tainted cbor_head(int major, int arg) {
     // Lengths and the encoded form of integers are never negative. A negative argument (a
     // defect in the caller) gives 0xFF, a break code that every strict decoder rejects, so a
     // bad head can never decode as some other value (CWE-20). It fails closed in the output
@@ -408,16 +408,16 @@ Tainted cbor_head(int major, int arg) {
     return join(out, "");
 }
 
-Tainted cbor_enc_int(int v) {
+export Tainted cbor_enc_int(int v) {
     if (v >= 0) { return cbor_head(0, v); }
     return cbor_head(1, -1 - v);
 }
 
-Tainted cbor_enc_bytes(Tainted b) { return cbor_head(2, b.len()) + b; }
+export Tainted cbor_enc_bytes(Tainted b) { return cbor_head(2, b.len()) + b; }
 
 Tainted cbor_enc_text(string s) { return cbor_head(3, s.len()) + taint(s); }
 
-Tainted cbor_enc_bool(bool b) {
+export Tainted cbor_enc_bool(bool b) {
     if (b) { return taint_char(0xF5); }
     return taint_char(0xF4);
 }
@@ -427,7 +427,7 @@ Tainted cbor_enc_bool(bool b) {
 // depth, the total item count, the total size or the UTF-8 of text: those depend on the whole
 // document, so they are the caller's responsibility. No Shackle code calls the encoder yet;
 // the CTAP2 requests it is meant for are small fixed shapes well inside these limits.
-Tainted cbor_enc_array(List<Tainted> items) {
+export Tainted cbor_enc_array(List<Tainted> items) {
     if (items.len() > CBOR_MAX_ARRAY_ITEMS) { return taint_char(0xFF); }
     List<Tainted> out = new List<Tainted>();
     out.push(cbor_head(4, items.len()));
@@ -436,15 +436,15 @@ Tainted cbor_enc_array(List<Tainted> items) {
 }
 
 // A map under construction: encoded keys and values, sorted when finished.
-opaque struct CborMap {
+export opaque struct CborMap {
     List<Tainted> keys;
     List<Tainted> values;
     bool ok;
 }
 
-CborMap cbor_map() { return new CborMap{keys: new List<Tainted>(), values: new List<Tainted>(), ok: true}; }
+export CborMap cbor_map() { return new CborMap{keys: new List<Tainted>(), values: new List<Tainted>(), ok: true}; }
 
-void cbor_map_put(CborMap m, Tainted key, Tainted value) {
+export void cbor_map_put(CborMap m, Tainted key, Tainted value) {
     for (int i = 0; i < m.keys.len(); i += 1) {
         if (m.keys[i] == key) {
             m.ok = false;
@@ -454,7 +454,7 @@ void cbor_map_put(CborMap m, Tainted key, Tainted value) {
     m.values.push(value);
 }
 
-void cbor_put_int(CborMap m, int key, Tainted value) { cbor_map_put(m, cbor_enc_int(key), value); }
+export void cbor_put_int(CborMap m, int key, Tainted value) { cbor_map_put(m, cbor_enc_int(key), value); }
 
 void cbor_put_text(CborMap m, string key, Tainted value) { cbor_map_put(m, cbor_enc_text(key), value); }
 
@@ -469,7 +469,7 @@ bool cbor_key_before(Tainted a, Tainted b) {
 
 // The encoded map, or none if a key was given twice or there are more pairs than the decoder
 // accepts.
-Tainted? cbor_enc_map(CborMap m) {
+export Tainted? cbor_enc_map(CborMap m) {
     if (!m.ok || m.keys.len() > CBOR_MAX_MAP_PAIRS) { return none; }
     int n = m.keys.len();
     List<int> order = new List<int>();

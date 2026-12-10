@@ -1,0 +1,133 @@
+// spec: builtins.crypto
+// AES-256-CMAC and AES-GMAC through the public API. One line per case; check.py checks every
+// value against pyca/cryptography and every other line against what it must be.
+
+List<int> counting(int n, int start) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < n; i += 1) { out.push((start + 7 * i) & 0xFF); }
+    return out;
+}
+
+string hex(List<int> b) {
+    string digits = "0123456789abcdef";
+    string out = "";
+    for (int i = 0; i < b.len(); i += 1) { out = out + digits.slice(b[i] >>> 4, (b[i] >>> 4) + 1) + digits.slice(b[i] & 15, (b[i] & 15) + 1); }
+    return out;
+}
+
+string tf(bool b) {
+    if (b) { return "true"; }
+    return "false";
+}
+
+string bytes_line(SeachestBytes r) {
+    match (r) {
+        case Ok(b, a) { return hex(b) + " " + tf(a); }
+        case Error(why) { return "error " + why; }
+    }
+}
+
+string check_line(SeachestCheck r) {
+    match (r) {
+        case Ok(valid, a) { return tf(valid) + " " + tf(a); }
+        case Error(why) { return "error " + why; }
+    }
+}
+
+void main() {
+    SeachestModule m = seachest_open();
+    // CMAC under an imported key: messages of 0, 15, 16, 17, 32 and 1000 bytes (K1 and K2).
+    match (seachest_cmac_key_import(m, counting(32, 1))) {
+        case Ok(k, ka) {
+            println("cmac-import " + tf(ka));
+            List<int> lens = new List<int>();
+            lens.push(0); lens.push(15); lens.push(16); lens.push(17); lens.push(32); lens.push(1000);
+            for (int i = 0; i < lens.len(); i += 1) {
+                println("cmac-" + to_text(lens[i]) + " " + bytes_line(seachest_cmac(m, k, counting(lens[i], 9))));
+            }
+            match (seachest_cmac(m, k, counting(17, 9))) {
+                case Ok(tag, _a) {
+                    println("cmac-verify " + check_line(seachest_cmac_verify(m, k, counting(17, 9), tag)));
+                    List<int> bad = new List<int>();
+                    for (int j = 0; j < tag.len(); j += 1) { bad.push(tag[j]); }
+                    bad[15] = bad[15] ^ 0x80;
+                    println("cmac-verify-changed-tag " + check_line(seachest_cmac_verify(m, k, counting(17, 9), bad)));
+                    println("cmac-verify-changed-message " + check_line(seachest_cmac_verify(m, k, counting(17, 10), tag)));
+                    println("cmac-verify-short-tag " + check_line(seachest_cmac_verify(m, k, counting(17, 9), counting(15, 0))));
+                }
+                case Error(why) { println("cmac-verify error " + why); }
+            }
+            seachest_cmac_key_zeroise(k);
+            println("cmac-after-zeroise " + bytes_line(seachest_cmac(m, k, counting(17, 9))));
+        }
+        case Error(why) { println("cmac-import error " + why); }
+    }
+    match (seachest_cmac_key_import(m, counting(31, 1))) {
+        case Ok(_k, _a) { println("cmac-import-31 ACCEPTED"); }
+        case Error(why) { println("cmac-import-31 error " + why); }
+    }
+    match (seachest_cmac_key_generate(m)) {
+        case Ok(g, ga) {
+            match (seachest_cmac(m, g, counting(40, 3))) {
+                case Ok(tag, ta) { println("cmac-generated " + to_text(tag.len()) + " " + tf(ga) + " " + tf(ta) + " " + check_line(seachest_cmac_verify(m, g, counting(40, 3), tag))); }
+                case Error(why) { println("cmac-generated error " + why); }
+            }
+            SeachestModule other = seachest_open();
+            println("cmac-other-handle " + bytes_line(seachest_cmac(other, g, counting(4, 0))));
+        }
+        case Error(why) { println("cmac-generated error " + why); }
+    }
+    // GMAC: under a generated AEAD key (approved natively), the mac is IV || tag; it verifies
+    // and the changed cases do not. Under an imported key it works but is not approved.
+    match (seachest_aead_key_generate(m)) {
+        case Ok(ak, _a) {
+            match (seachest_gmac(m, ak, counting(50, 5))) {
+                case Ok(mac, ma) {
+                    println("gmac-generated " + to_text(mac.len()) + " " + tf(ma));
+                    println("gmac-verify " + check_line(seachest_gmac_verify(m, ak, counting(50, 5), mac)));
+                    List<int> bad = new List<int>();
+                    for (int j = 0; j < mac.len(); j += 1) { bad.push(mac[j]); }
+                    bad[27] = bad[27] ^ 1;
+                    println("gmac-verify-changed-tag " + check_line(seachest_gmac_verify(m, ak, counting(50, 5), bad)));
+                    bad[27] = bad[27] ^ 1;
+                    bad[0] = bad[0] ^ 1;
+                    println("gmac-verify-changed-iv " + check_line(seachest_gmac_verify(m, ak, counting(50, 5), bad)));
+                    println("gmac-verify-changed-message " + check_line(seachest_gmac_verify(m, ak, counting(50, 6), mac)));
+                    println("gmac-verify-short " + check_line(seachest_gmac_verify(m, ak, counting(50, 5), counting(27, 0))));
+                }
+                case Error(why) { println("gmac-generated error " + why); }
+            }
+        }
+        case Error(why) { println("gmac-generated error " + why); }
+    }
+    match (seachest_aead_key_import(m, counting(32, 2))) {
+        case Ok(ik, _a) {
+            match (seachest_gmac(m, ik, counting(20, 1))) {
+                case Ok(mac, ma) { println("gmac-imported " + hex(mac) + " " + tf(ma)); }
+                case Error(why) { println("gmac-imported error " + why); }
+            }
+        }
+        case Error(why) { println("gmac-imported error " + why); }
+    }
+    // A receiver's key from key establishment opens only: it verifies a GMAC, never makes one.
+    match (seachest_kem_key_generate(m, SEACHEST_KEM_HYBRID)) {
+        case Ok(r, _ka) {
+            match (seachest_kem_encapsulate_aead(m, SEACHEST_KEM_HYBRID, seachest_kem_public_key(r), counting(4, 0))) {
+                case Ok(ct, sk, _ea) {
+                    match (seachest_kem_decapsulate_aead(m, r, ct, counting(4, 0))) {
+                        case Ok(rk, _da) {
+                            println("gmac-receiver-makes " + bytes_line(seachest_gmac(m, rk, counting(8, 0))));
+                            match (seachest_gmac(m, sk, counting(8, 0))) {
+                                case Ok(mac, _x) { println("gmac-receiver-verifies " + check_line(seachest_gmac_verify(m, rk, counting(8, 0), mac))); }
+                                case Error(why) { println("gmac-receiver-verifies error " + why); }
+                            }
+                        }
+                        case Error(why) { println("gmac-receiver error " + why); }
+                    }
+                }
+                case Error(why) { println("gmac-receiver error " + why); }
+            }
+        }
+        case Error(why) { println("gmac-receiver error " + why); }
+    }
+}
