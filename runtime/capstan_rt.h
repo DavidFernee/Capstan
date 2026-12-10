@@ -3321,7 +3321,7 @@ static int64_t cap_dir_make(CapHost *d, CapStr *rel) {
     if (exact) { close(pdir); return cap_dir_fail(d, exact); }
     int made = mkdirat(pdir, name, 0755);
     int e = errno;
-    if (made == 0) made = fsync(pdir);
+    if (made == 0 && (made = fsync(pdir)) != 0) e = errno;   /* fsync's own error, not a stale one */
     close(pdir);
     if (made != 0) return cap_dir_fail(d, cap_dir_errno(e));
     d->live = 0;
@@ -3347,7 +3347,7 @@ static int64_t cap_dir_remove(CapHost *d, CapStr *rel) {
     if (!S_ISREG(st.st_mode)) { close(pdir); return cap_dir_fail(d, CAP_HE_FS_NOT_REGULAR); }
     int gone = unlinkat(pdir, name, 0);
     int e = errno;
-    if (gone == 0) gone = fsync(pdir);
+    if (gone == 0 && (gone = fsync(pdir)) != 0) e = errno;   /* fsync's own error, not a stale one */
     close(pdir);
     if (gone != 0) return cap_dir_fail(d, cap_dir_errno(e));
     d->live = 0;
@@ -3374,7 +3374,7 @@ static int64_t cap_dir_remove_dir(CapHost *d, CapStr *rel) {
     if (!S_ISDIR(st.st_mode)) { close(pdir); return cap_dir_fail(d, CAP_HE_FS_NOT_REGULAR); }
     int gone = unlinkat(pdir, name, AT_REMOVEDIR);
     int e = errno;
-    if (gone == 0) gone = fsync(pdir);
+    if (gone == 0 && (gone = fsync(pdir)) != 0) e = errno;   /* fsync's own error, not a stale one */
     close(pdir);
     if (gone != 0) return cap_dir_fail(d, cap_dir_errno(e));
     d->live = 0;
