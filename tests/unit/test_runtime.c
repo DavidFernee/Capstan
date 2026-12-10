@@ -909,6 +909,84 @@ static void test_map_invariants_once_per_operation(void) {
         }
 }
 
+/* A map probe (get-then-set with one hash and probe) is used only while it is current:
+   same map object, same key object, no insertion, removal, compaction or re-indexing
+   since. Every way of making it stale must give the same map as an ordinary set. */
+static int64_t probe_get(CapMap *m, const char *k) {
+    int64_t *v = cap_map_peek_i(m, cap_str_new(k, (int64_t)strlen(k)));
+    return v ? *v : -1;
+}
+static void test_map_probe(void) {
+    CapMapProbe p;
+    CapMap *m = cap_map_new();
+    CapStr *a = cap_str_new("a", 1), *b = cap_str_new("b", 1);
+    /* miss, then insert through the probe */
+    CHECK(cap_map_peek_i_probe(m, a, &p) == NULL);
+    cap_map_set_probe(m, a, cap_vi(1), &p);
+    CHECK(probe_get(m, "a") == 1 && m->len == 1);
+    /* hit, then update through the probe */
+    CHECK(*cap_map_peek_i_probe(m, a, &p) == 1);
+    cap_map_set_probe(m, a, cap_vi(2), &p);
+    CHECK(probe_get(m, "a") == 2 && m->len == 1);
+    /* hit, then the key is removed: the probe's entry is dead and must not be written */
+    CHECK(cap_map_peek_i_probe(m, a, &p) != NULL);
+    CHECK(cap_map_remove(m, a));
+    cap_map_set_probe(m, a, cap_vi(3), &p);
+    CHECK(probe_get(m, "a") == 3 && m->len == 1);
+    /* miss, then another key takes the slot the probe ended at */
+    CHECK(cap_map_peek_i_probe(m, b, &p) == NULL);
+    cap_map_set(m, b, cap_vi(9));
+    cap_map_set_probe(m, b, cap_vi(4), &p);
+    CHECK(probe_get(m, "b") == 4 && m->len == 2);
+    /* miss, then the index is rebuilt by growth */
+    CapStr *c = cap_str_new("c", 1);
+    CHECK(cap_map_peek_i_probe(m, c, &p) == NULL);
+    for (int i = 0; i < 100; i++) cap_map_set(m, cap_int_to_str(i), cap_vi(i));
+    cap_map_set_probe(m, c, cap_vi(5), &p);
+    CHECK(probe_get(m, "c") == 5 && m->len == 103);
+    /* hit, then compaction moves the entry */
+    CHECK(cap_map_peek_i_probe(m, c, &p) != NULL);
+    for (int i = 0; i < 100; i++) CHECK(cap_map_remove(m, cap_int_to_str(i)));
+    cap_map_set_probe(m, c, cap_vi(6), &p);
+    CHECK(probe_get(m, "c") == 6 && probe_get(m, "a") == 3 && probe_get(m, "b") == 4 && m->len == 3);
+    /* a different key object with the same text, and a different map: ordinary sets */
+    CHECK(cap_map_peek_i_probe(m, c, &p) != NULL);
+    cap_map_set_probe(m, cap_str_new("c", 1), cap_vi(7), &p);
+    CHECK(probe_get(m, "c") == 7 && m->len == 3);
+    CapMap *other = cap_map_new();
+    cap_map_set_probe(other, c, cap_vi(8), &p);
+    CHECK(probe_get(other, "c") == 8 && other->len == 1 && probe_get(m, "c") == 7);
+    /* Differential: random lookups through probes with random changes in between, against
+       the same operations on a second map with ordinary sets. */
+    CapMap *x = cap_map_new(), *y = cap_map_new();
+    CapStr *keys[40];
+    for (int i = 0; i < 40; i++) keys[i] = cap_int_to_str(i * 7919);
+    uint64_t r = 88172645463325252ULL;
+    int same = 1;
+    for (int step = 0; step < 200000 && same; step++) {
+        r ^= r << 13; r ^= r >> 7; r ^= r << 17;
+        CapStr *k = keys[r % 40], *k2 = keys[(r >> 8) % 40];
+        int64_t *got = cap_map_peek_i_probe(x, k, &p);
+        int64_t *want = cap_map_peek_i(y, k);
+        same = (got == NULL) == (want == NULL) && (!got || *got == *want);
+        int64_t nv = got ? *got + 1 : 1;
+        switch ((r >> 16) % 6) {
+        case 0: cap_map_set(x, k2, cap_vi(-1)); cap_map_set(y, k2, cap_vi(-1)); break;
+        case 1: cap_map_remove(x, k2); cap_map_remove(y, k2); break;
+        case 2: cap_map_remove(x, k); cap_map_remove(y, k); break;
+        default: break;
+        }
+        cap_map_set_probe(x, k, cap_vi(nv), &p);
+        cap_map_set(y, k, cap_vi(nv));
+        same = same && x->len == y->len;
+    }
+    for (int i = 0; same && i < 40; i++) {
+        int64_t *u = cap_map_peek_i(x, keys[i]), *v = cap_map_peek_i(y, keys[i]);
+        same = (u == NULL) == (v == NULL) && (!u || *u == *v);
+    }
+    CHECK(same);
+}
+
 /* Removal leaves a dead entry (constant time) until half the entries are dead; then the
    live ones are moved down in order. Whatever the internal state, the keys come back in
    insertion order, and removing every key costs time linear in their number. */
@@ -1862,6 +1940,7 @@ int main(void) {
     test_map_removal();
     test_map_invariants_once_per_operation();
     test_list_push_checks();
+    test_map_probe();
     test_collection_slot_clearing();
     test_arithmetic();
     scrub_stack(16);    /* the 100,000-key map from test_collections must not look live */

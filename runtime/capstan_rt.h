@@ -572,7 +572,24 @@ typedef struct CapMap {
     int64_t index_cap;
     int64_t used;       /* entries in use, live and dead: len <= used <= cap */
     uint64_t *hashes;   /* SipHash of each entry's key */
+    uint64_t version;   /* changed by every insertion, removal, compaction and re-indexing
+                           (anything that moves an entry or an index slot); a value update
+                           leaves it. A probe (CapMapProbe) is reused only while it holds. */
 } CapMap;
+
+/* One lookup's result, kept by the generated code for `if (let c = m.get(k))` so that a
+   later m.set(k, v) in either branch needs no second hash or probe (section 2 of
+   docs/architecture/RUNTIME-PERFORMANCE-V04.md). cap_map_set_probe uses it only if it
+   is for the same map object and the same key object and the map's version has not
+   changed since; otherwise it is an ordinary cap_map_set. */
+typedef struct CapMapProbe {
+    CapMap *map;
+    CapStr *key;
+    uint64_t version;
+    uint64_t hash;
+    int64_t pos;        /* the entry, or -1 */
+    int64_t slot;       /* if pos < 0: the empty index slot the probe ended at, or -1 */
+} CapMapProbe;
 
 /* Map keys are hashed with SipHash-1-3 under a random key chosen once per process
    (as Rust and Python do), so an attacker who chooses the keys cannot make them
@@ -863,20 +880,25 @@ static inline bool cap_map_invariants_hold(const CapMap *m) {
     return (uint64_t)m->used <= ic / 2;
 }
 
-/* The position of k (and, through slot, where the index points to it), or -1. h is k's hash. */
+/* The position of k, or -1; h is k's hash. Through slot: the index slot that points to k
+   if it was found, else the empty slot the probe ended at (-1 if the index is empty). */
 static int64_t cap_map_find_h(CapMap *m, CapStr *k, uint64_t h, int64_t *slot) {
     /* Validate the complete probe invariant before deriving an index or
        dereferencing any backing array. A corrupt index entry must not turn a
        lookup into an out-of-bounds read. */
     if (CAP_UNLIKELY(!m || !k || !cap_map_invariants_hold(m)))
         cap_panic("invalid map lookup invariants", "CWE-682", 0);
-    if (m->index_cap == 0) return -1;
+    if (m->index_cap == 0) { if (slot) *slot = -1; return -1; }
     uint64_t mask = (uint64_t)m->index_cap - 1;
     uint64_t used = (uint64_t)m->used;
     uint64_t s = h & mask;
     for (int64_t probes = 0; probes < m->index_cap; probes++) {
         int64_t entry = m->index[s];
-        if (entry == 0) return -1;
+        if (entry == 0) {
+            /* Not found: report where the probe ended, which is where an insertion goes. */
+            if (slot) *slot = (int64_t)s;
+            return -1;
+        }
         if (entry != -1) {
             /* 1 <= entry <= used, in one comparison: below 1 wraps to huge. */
             if (CAP_UNLIKELY((uint64_t)entry - 1 >= used))
@@ -924,12 +946,14 @@ static void cap_map_reindex(CapMap *m, int64_t newcap) {
     int64_t *new_index = (int64_t *)cap_alloc_atomic(bytes);
     m->index = new_index;
     m->index_cap = newcap;
+    m->version++;
     cap_map_fill_index(m);
 }
 
 /* Squeeze out the dead entries, keeping the live ones in order, and rebuild the index in
    place. Allocates nothing. */
 static void cap_map_compact(CapMap *m) {
+    m->version++;
     int64_t w = 0;
     for (int64_t r = 0; r < m->used; r++) {
         if (!m->keys[r]) continue;
@@ -953,19 +977,18 @@ static void cap_map_compact(CapMap *m) {
     }
 }
 
-static void cap_map_set(CapMap *m, CapStr *k, CapVal v) {
-    if (!k) cap_panic("invalid map lookup invariants", "CWE-682", 0);
-    uint64_t h = cap_hash_str(k);
-    int64_t pos = cap_map_find_h(m, k, h, NULL);
-    if (pos >= 0) { m->vals[pos] = v; return; }
+/* Insert k (not in the map; h is its hash) with value v. slot is the empty index slot a
+   lookup just ended at under the map's current version, or -1 to search for one. */
+static void cap_map_insert_h(CapMap *m, CapStr *k, CapVal v, uint64_t h, int64_t slot) {
 #ifdef CAP_MAP_VERIFY
-    /* cap_map_find_h checked all of this (and more) at the start of this operation, and
-       nothing has changed the map since. */
+    /* The operation's lookup checked all of this (and more) at its start, and nothing
+       has changed the map since. */
     if (CAP_UNLIKELY(m->len < 0 || m->cap < 0 || m->len > m->used || m->used > m->cap ||
                      m->index_cap < 0 ||
                      (m->index_cap != 0 && (m->index_cap & (m->index_cap - 1)) != 0)))
         cap_panic("invalid map length/capacity", "CWE-682", 0);
 #endif
+    m->version++;
     if (m->used == m->cap) {
         if (m->used == INT64_MAX)
             cap_panic("map length exceeds allocation limit", "CWE-789", 0);
@@ -1010,10 +1033,43 @@ static void cap_map_set(CapMap *m, CapStr *k, CapVal v) {
         m->used = new_used;
         m->len++;
         uint64_t mask = (uint64_t)m->index_cap - 1;
-        uint64_t s = h & mask;
+        /* The slot the lookup ended at is used only if it is in range and still empty;
+           otherwise the search is made again from the hash. */
+        uint64_t s = (slot >= 0 && slot < m->index_cap && m->index[slot] == 0) ? (uint64_t)slot : h & mask;
         while (m->index[s]) s = (s + 1) & mask;
         m->index[s] = m->used;
     }
+}
+
+static void cap_map_set(CapMap *m, CapStr *k, CapVal v) {
+    if (!k) cap_panic("invalid map lookup invariants", "CWE-682", 0);
+    uint64_t h = cap_hash_str(k);
+    int64_t slot = -1;
+    int64_t pos = cap_map_find_h(m, k, h, &slot);
+    if (pos >= 0) { m->vals[pos] = v; return; }
+    cap_map_insert_h(m, k, v, h, slot);
+}
+
+/* m.set(k, v) after the lookup recorded in p. The probe is used only for the same map
+   object, the same key object (strings are immutable, so the same object has the same
+   hash) and an unchanged version: no insertion, removal, compaction or re-indexing since,
+   so the entry is where it was and the slot is still the empty one the probe ended at.
+   The map's invariants are checked as at the start of any operation. Anything else is an
+   ordinary set. */
+static void cap_map_set_probe(CapMap *m, CapStr *k, CapVal v, CapMapProbe *p) {
+    if (!p || !m || !k || p->map != m || p->key != k || p->version != m->version) {
+        cap_map_set(m, k, v);
+        return;
+    }
+    if (CAP_UNLIKELY(!cap_map_invariants_hold(m)))
+        cap_panic("invalid map lookup invariants", "CWE-682", 0);
+    if (p->pos >= 0) {
+        if (CAP_UNLIKELY((uint64_t)p->pos >= (uint64_t)m->used))
+            cap_panic("map probe entry outside live range", "CWE-125", 0);
+        m->vals[p->pos] = v;
+        return;
+    }
+    cap_map_insert_h(m, k, v, p->hash, p->slot);
 }
 
 static bool cap_map_has(CapMap *m, CapStr *k) { return cap_map_find(m, k) >= 0; }
@@ -1035,6 +1091,21 @@ static int64_t *cap_map_peek_i(CapMap *m, CapStr *k) {
     return pos < 0 ? NULL : &m->vals[pos].i;
 }
 
+/* cap_map_peek_i, recording the lookup in p for cap_map_set_probe. */
+static int64_t *cap_map_peek_i_probe(CapMap *m, CapStr *k, CapMapProbe *p) {
+    if (!k) cap_panic("invalid map lookup invariants", "CWE-682", 0);
+    uint64_t h = cap_hash_str(k);
+    int64_t slot = -1;
+    int64_t pos = cap_map_find_h(m, k, h, &slot);
+    p->map = m;
+    p->key = k;
+    p->version = m->version;
+    p->hash = h;
+    p->pos = pos;
+    p->slot = slot;
+    return pos < 0 ? NULL : &m->vals[pos].i;
+}
+
 /* Remove a key, keeping the remaining keys in insertion order. Constant time, apart
    from the compaction that half the entries being dead brings on. */
 static bool cap_map_remove(CapMap *m, CapStr *k) {
@@ -1042,6 +1113,7 @@ static bool cap_map_remove(CapMap *m, CapStr *k) {
     int64_t slot = -1;
     int64_t pos = cap_map_find_h(m, k, cap_hash_str(k), &slot);
     if (pos < 0) return false;
+    m->version++;
     m->index[slot] = -1;
     /* Clear the traced slots: the key and value can be collected. */
     m->keys[pos] = NULL;

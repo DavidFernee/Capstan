@@ -15,3 +15,9 @@
   storage present, `0 <= len < cap`), and makes the full header check with growth out of line, so
   every corrupt header still stops the program. The arrays benchmark falls from 232 M to 205 M
   instructions.
+- Maps (C backend): `if (let c = m.get(k))` followed by `m.set(k, v)` in either branch now hashes
+  and probes once. The lookup is recorded in a probe on the stack, and the set uses it only for the
+  same map object, the same key object and an unchanged map version (bumped by every insertion,
+  removal, compaction and re-indexing), otherwise it is an ordinary set; an ordinary insertion
+  also reuses the empty slot its lookup found. The strings benchmark falls from 2,430 M to 1,906 M
+  instructions (1.78× to 1.39× of C).

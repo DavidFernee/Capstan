@@ -108,6 +108,70 @@ in `cap_map_k0` and `cap_map_k1` for the life of the process, as before.
 
 The clear costs about 60 instructions per hash, against about 270 for the six wipes.
 
+## 2. Map get-then-set: one hash, one probe
+
+`if (let c = freq.get(w)) { freq.set(w, c + 1); } else { freq.set(w, 1); }` compiled to
+`cap_map_peek_i` and then `cap_map_set`, and each hashed the key and probed the index: two hashes
+and two probes for one update.
+
+### The two designs, and why a probe record
+
+- **A runtime cache of the last probed slot** (a global holding map, key, hash and slot,
+  invalidated by any mutation and any collection). Rejected: it is process-global state shared by
+  every map, so it must be invalidated correctly from every place that changes any map or runs the
+  collector, and it would be wrong the day two threads use maps; a missed invalidation returns a
+  stale slot.
+- **A probe record the generated code keeps** (chosen). When the generator sees `if (let c =
+  m.get(k))` with `m` and `k` plain variables and an `int`/`bool` value type, it declares a
+  `CapMapProbe` local and calls `cap_map_peek_i_probe(m, k, &p)`, which records the map, the key
+  object, the map's `version`, the hash, the entry's position or (on a miss) the empty index slot
+  the probe ended at. A statement `m.set(k, v)` with the same two variables anywhere inside either
+  branch becomes `cap_map_set_probe(m, k, v, &p)`.
+
+### Why it cannot return a stale slot
+
+`cap_map_set_probe` uses the record only if all three hold; otherwise it is an ordinary
+`cap_map_set`:
+
+1. **Same map object** (`p.map == m`). If the variable was reassigned, or another map is passed, the
+   pointers differ. A map cannot be freed and another allocated at its address while the record
+   exists: the collector does not move objects and scans the stack conservatively, and the record
+   on the stack points at the map.
+2. **Same key object** (`p.key == k`). Strings are immutable, so the same object has the same text
+   and hash. A different object with equal text falls back (correct, just not faster).
+3. **Unchanged version** (`p.version == m->version`). `version` is a field of the map, incremented by
+   every operation that moves an entry or an index slot: insertion (`cap_map_insert_h`), removal,
+   compaction and re-indexing. A value update leaves it, as it moves nothing. So with the version
+   unchanged the entry is where the probe found it, and on a miss the slot it ended at is still
+   the first empty one on the key's probe path, which is exactly where an insertion goes. A
+   change through any alias, in any function, changes the version.
+
+The generator's matching is therefore only a choice of where to try; it is not trusted for
+correctness. The record is also checked as data: the position must be below `used`, and an
+insertion uses the slot only if it is in range and still empty, otherwise it searches again. The
+map's invariants are checked at the start of `cap_map_set_probe` as at the start of any operation
+(section 3).
+
+A plain `cap_map_set` also benefits: its lookup now reports the empty slot on a miss, so the
+insertion no longer walks the probe path a second time.
+
+### Tests
+
+- `test_map_probe` (unit): a probe made stale in each way (the key removed, another key inserted
+  into the slot, growth and re-indexing, compaction moving the entry, a different key object with
+  the same text, a different map) gives the same map as an ordinary set; and 200,000 random
+  lookups through probes, with random insertions and removals of the same or other keys in
+  between, agree with the same operations through ordinary sets.
+- `tests/accept/map_get_then_set.cap`: the same cases in Capstan, plus the map and key variables
+  reassigned inside the branch, nested lookups on one map and sets in a loop inside the branch. Its
+  output is identical with `main`'s compiler and runtime, under ASan with `CAPSTAN_GC_STRESS=3`,
+  and on the native backend (which does not use probes).
+
+| strings benchmark | Ir | ratio to C |
+|---|---|---|
+| before (after section 4) | 2,430 M | 1.78 |
+| after | 1,906 M | 1.39 |
+
 ## 3. Map invariants: once per operation
 
 The benchmark study read `cap_map_find_h` as validating the map's invariants on every probe. It did
