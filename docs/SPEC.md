@@ -147,8 +147,9 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   returning it, or using it to initialise or assign another variable. A method borrows its
   receiver (`self`) and cannot release it. Keeping a value past the end of its scope or a return,
   overwriting it, or discarding a call's result is `error[CWE-772]`; releasing it twice, or inside a
-  loop that may run again (in its body, in a `for` step, or in a `while` or `for` condition, which
-  runs before every iteration and is also the way out), is `error[CWE-1341]`; using it after release
+  loop that may run again (in its body; in a `for` step, which runs after every iteration, including
+  one that ends in `continue`; or in a `while` or `for` condition, which runs before every iteration
+  and is also the way out), is `error[CWE-1341]`; using it after release
   is `error[CWE-672]`. A
   value released on one branch of an `if`, `match`, `&&` or `||` but not the other does not
   compile. `T?` of a linear `T` is unwrapped with `if (let ...)`, which releases the optional.

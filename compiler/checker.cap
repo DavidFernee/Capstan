@@ -6726,9 +6726,17 @@ bool lin_loop(Lin l, Node s, Node cond, Node body, Node? step) {
     // The condition is also the way out of the loop, so it must leave every binding as it was.
     lin_join(l, l.loop_entry[l.loop_entry.len() - 1], l.st, cond, "CWE-1341", "in the condition of a loop, which runs again before every iteration; release it before or after the loop");
     bool through = lin_block(l, body);
-    if (through) {
-        if (let st = step) { lin_stmt(l, st); }
-        lin_loop_exit(l, s, "end of the loop body");
+    if (through) { lin_loop_exit(l, s, "end of the loop body"); }
+    // A for loop's step runs after every iteration, whether the body ends or continues, and
+    // every path that reaches it (checked above and at each continue) leaves the bindings
+    // as they were on entry. So the step is analysed from the entry state, whatever the body
+    // does, and must leave every binding as it found it.
+    if (let st = step) {
+        Map<int> after = l.st;
+        l.st = lin_copy(l.loop_entry[l.loop_entry.len() - 1]);
+        lin_stmt(l, st);
+        lin_join(l, l.loop_entry[l.loop_entry.len() - 1], l.st, st, "CWE-1341", "in the step of a for loop, which runs again after every iteration; release it before or after the loop");
+        l.st = after;
     }
     // Every way out of the loop leaves its bindings as they were on entry; one
     // reported inside the loop is not reported again after it.
