@@ -184,8 +184,11 @@ def runtime(capstanc, cc, cflags, tmp, ipv4):
     return exes, out
 
 
-def set_id(exes, tmp):
+def set_id(exes, tmp, cflags):
     """An operator's address is refused in a set-ID process."""
+    if any(f.startswith("-fsanitize") for f in cflags):
+        # LeakSanitizer stops with a fatal error at exit in a set-ID process; the plain run checks it.
+        return "set-ID not run under sanitizers"
     if os.geteuid() != 0 or not sys.platform.startswith("linux"):
         return "set-ID not run (needs root)"
     if os.statvfs(tmp).f_flag & os.ST_NOSUID:
@@ -221,7 +224,7 @@ def main():
         exes, out = runtime(capstanc, cc, cflags, tmp, False)
         _, out4 = runtime(capstanc, cc, cflags, tmp, True)
         pick(capstanc, cc, cflags, tmp)
-        sid = set_id(exes, tmp)
+        sid = set_id(exes, tmp, cflags)
         backends = " and ".join(b for b, _ in exes)
     print(f"net addresses: checker and runtime ({backends}) agree on {n6} texts without and {n4} with --net-ipv4 "
           f"({out}; {out4}); {r6 + r4} literal-against-reach verdicts; net_pick; {sid}")
