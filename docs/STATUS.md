@@ -20,7 +20,7 @@ proofs so far cover model compilers for a first subset of the language (expressi
 
 | Area | Position | Details |
 |---|---|---|
-| Language and checker | Self-hosting; security checks for the CWE classes listed; no generics or concurrency yet. Protected by default behind public routes: R1–R3, `public struct` and `public enum`, and alias-aware input labels (D1) (#885, #891, #893, #897, #900). Credentials refused in comments (CWE-615, #888); `validate_path` refuses segments that resolve to another file or a device (#890); every `Html` value is complete markup, checked against an HTML tokenizer and a differential test (CWE-79, #910) | [SPEC.md](SPEC.md), [CWE-COVERAGE.md](CWE-COVERAGE.md), [PROTECTED-BY-DEFAULT.md](architecture/PROTECTED-BY-DEFAULT.md) |
+| Language and checker | Self-hosting; security checks for the CWE classes listed. v0.5 abstraction is on `main` (10 December): generics, interfaces with static dispatch, module visibility with `export`, closures, `Result` and `?` (#953–#962, #972, #973, #1028). No concurrency yet: actors are decided (D1–D29, #1044) but not implemented; the single-threaded Watch event loop and linear values in enum payloads and fields are on `main` (#939, #1051). Sink types under way: the terminal as a sink (#999), constant parameters, `NetAddress` (#1052); paths and `run()` arguments in progress. Protected by default behind public routes: R1–R3, `public struct` and `public enum`, and alias-aware input labels (D1) (#885, #891, #893, #897, #900). Credentials refused in comments (CWE-615, #888); `validate_path` refuses segments that resolve to another file or a device (#890); every `Html` value is complete markup, checked against an HTML tokenizer and a differential test (CWE-79, #910) | [SPEC.md](SPEC.md), [CWE-COVERAGE.md](CWE-COVERAGE.md), [PROTECTED-BY-DEFAULT.md](architecture/PROTECTED-BY-DEFAULT.md) |
 | CWE Top 25 (2025) | Goal: all 25, for April 2027 (David, 7 December). The atlas counts 20 prevented; open are 22 (only through the audited `trust()`), 352 and 434 (need Topsail and Gangway), and 863 and 20 (to be claimed relative to a stated specification) | [CWE-TOP25-ASSURANCE-PLAN.md](CWE-TOP25-ASSURANCE-PLAN.md), [CWE-ATLAS.md](CWE-ATLAS.md), #861 |
 | Seachest (cryptographic module) | Written in Capstan, designed for FIPS 140-3 Level 1, implemented through stage L6, and the route for all cryptographic builtins. **Not validated:** no CAVP, ESV or CMVP certificate, and no laboratory assessment | [docs/seachest/README.md](seachest/README.md), [SEACHEST-CRYPTO-MODULE.md](architecture/SEACHEST-CRYPTO-MODULE.md) |
 | Helm and Schooner (operating system) | Helm H0-C: a kernel image the compiler writes alone (`capstanc native --kernel`) boots in QEMU with no third-party boot loader, runs Capstan code in 64-bit kernel mode and halts (#915), tested in CI on every pull request (#919); no user mode, isolation, interrupts or devices yet. Schooner is a design: the RFC suite merged in #909, with decisions approved on 7 December; nothing in it is implemented or proved | [HELM-H0C-BOOT.md](architecture/HELM-H0C-BOOT.md), [schooner/ARCHITECTURE.md](schooner/ARCHITECTURE.md) |
@@ -31,6 +31,13 @@ proofs so far cover model compilers for a first subset of the language (expressi
 | Shroud (GUI) | First native window on Linux (Wayland) through ten host-I/O compiler builtins, with no C shim, in both backends (#725, #728) | [SHROUD.md](SHROUD.md), [SHROUD-LINUX-HOST.md](SHROUD-LINUX-HOST.md) |
 | Lean *(1 December)* | Models of CCAM fragments and runtime properties. Role from now on: restate the key theorem statements independently | [formal/README.md](../formal/README.md) |
 | Executable models *(1 December)* | CCAM evaluator and aggregate/heap prototypes. Role: test oracle | `tools/ccam_eval.cap`, `verification/` |
+
+## Roadmap
+
+The versioned roadmap, with a dated status line for each milestone (10 December 2026), is in
+[DESIGN-MAP.md, section 4](DESIGN-MAP.md#4-delivery-status-and-roadmap): v0.1–v0.3 and v0.5 done,
+v0.4 mostly done, v0.6, v0.8 and v0.9 in progress, v0.7 designed (actors) with first slices on
+`main`, v0.10 and v1.0 proposed (the stable-core specification is a working draft).
 
 ## Governing decisions
 
