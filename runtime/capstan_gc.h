@@ -421,7 +421,7 @@ static void cap_gc_init(void) {
         cap_gc.stress = value;
     }
     if (getenv("CAPSTAN_GC_STATS")) { cap_gc.stats = 1; atexit(cap_gc_report); }
-    cap_gc.gen = 0;    /* off until the code generators emit barriers (the next commit) */
+    cap_gc.gen = 1;
     const char *gen = getenv("CAPSTAN_GC_GEN");
     if (gen) {
         if ((gen[0] != '0' && gen[0] != '1') || gen[1] != '\0')

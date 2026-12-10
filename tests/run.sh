@@ -2014,6 +2014,21 @@ if CAPSTAN_GC_STRESS=1 "$tmp/integ" | diff -q - "$ROOT/tests/gc/integrity.out" >
 "$C" build -o "$tmp/grant_roots.c" "$ROOT/tests/gc/grant_roots.cap" >/dev/null && "$CC" $CFLAGS "$tmp/grant_roots.c" -o "$tmp/grant_roots"
 if CAPSTAN_GC_STRESS=1 "$tmp/grant_roots" | diff -q - "$ROOT/tests/gc/grant_roots.out" >/dev/null; then ok "grant and policy arguments remain rooted under GC stress"; else bad "grant GC roots" "grant or policy arguments did not survive collection"; fi
 if CAPSTAN_GC_STRESS=1000 "$C" build -o "$tmp/gcself.c" $SRCF && "$C" build -o "$tmp/self.c" $SRCF && cmp -s "$tmp/gcself.c" "$tmp/self.c"; then ok "compiler output identical under GC stress"; else bad "gc self-compile" "output differs"; fi
+# Generational collection (docs/architecture/GENERATIONAL-GC.md): every store site is barriered
+# or classified, verification mode passes on the suite's GC programs and the compiler, and it
+# stops builds with one barrier removed.
+if out="$($PY "$ROOT/tests/gc/barrier_sites.py" --compiler "$C" 2>&1)"; then ok "$out"; else bad "write-barrier sites" "$out"; fi
+"$C" build -o "$tmp/gen.c" "$ROOT/tests/gc/generational.cap" >/dev/null && "$CC" $CFLAGS "$tmp/gen.c" -o "$tmp/gen"
+genok=1
+for st in 1 3 50; do
+  for prog in gen:generational integ:integrity grant_roots:grant_roots; do
+    CAPSTAN_GC_STRESS=$st CAPSTAN_GC_GEN_VERIFY=1 "$tmp/${prog%%:*}" 2>"$tmp/genv.err" | diff -q - "$ROOT/tests/gc/${prog#*:}.out" >/dev/null || { genok=0; bad "generational verify ${prog#*:} stress $st" "$(tail -2 "$tmp/genv.err")"; }
+  done
+done
+(( genok )) && ok "verification mode: GC programs pass with a minor collection checked against a full one (stress 1, 3, 50)"
+if out="$($PY "$ROOT/tests/gc/gen_verify.py" "$C" "$ROOT/runtime" "$CC" $HARDEN_FLAGS 2>&1)"; then ok "$out"; else bad "generational fault injection" "$out"; fi
+if CAPSTAN_GC_STRESS=1000 CAPSTAN_GC_GEN_VERIFY=1 "$C" build -o "$tmp/genself.c" $SRCF 2>"$tmp/genself.err" && cmp -s "$tmp/genself.c" "$tmp/self.c"; then ok "compiler output identical with every minor collection verified"; else bad "generational self-compile" "$(tail -2 "$tmp/genself.err")"; fi
+if CAPSTAN_GC_GEN=0 "$C" build -o "$tmp/nogen.c" $SRCF && cmp -s "$tmp/nogen.c" "$tmp/self.c"; then ok "compiler output identical with generational collection off"; else bad "CAPSTAN_GC_GEN=0 self-compile" "output differs"; fi
 
 section "limits"
 $PY -c "n=100000; open('$tmp/deep.cap','w').write('int main() { return ' + '('*n + '1' + ')'*n + '; }\n')"
