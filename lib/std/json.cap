@@ -1,18 +1,27 @@
-// std/json: a strict, bounded JSON parser and writer (stdlib lane, STDLIB-V06 P2). Needs std/core
-// (Result, Ordered), std/collections (Set, for duplicate member names) and std/utf8 (the one
-// UTF-8 validator and encoder in the library).
+// std/json: a strict, bounded JSON parser and writer (stdlib lane, STDLIB-V06 P2). Programs load
+// it with `import std "json";`. It imports std/core (Result, Ordered), std/collections (Set, for
+// duplicate member names) and std/utf8 (the one UTF-8 validator and encoder in the library).
 //
 //   jv_parse(t, limits)        Result<JsonValue, JsonError>: exactly one RFC 8259 value
 //   jv_limits()                defaults: 1 MiB input, depth 64, 100,000 values, 1 MiB per string
 //   jv_get(v, name)            an object member's value, or none
 //   jv_as_int(v)               a number that is a canonical integer in int range, or none
-//   jv_write(v)                compact JSON text for a value
+//   jv_write(v, limits)        Result<Tainted, JsonError>: compact JSON text for a value
 //
 // Strictness. The grammar is RFC 8259's and nothing more: no comments, trailing commas, single
 // quotes, NaN or Infinity, leading zeros, '+' signs or unquoted names. On top of it, the
 // interoperability profile of RFC 7493 (I-JSON): the text must be well-formed UTF-8, a \u escape
 // must not leave a lone surrogate, and duplicate member names are refused, since parsers that
 // disagree about which duplicate wins have been used to bypass validation (CWE-436).
+//
+// The writer holds what it writes to the same rules, because a JsonValue can also be built by a
+// program: a Number's text must be a number by the grammar above (or the text "1,\"admin\":true"
+// would be written as structure, CWE-74), strings and names must be well-formed UTF-8 (escape_json
+// would otherwise turn each bad byte into U+FFFD, so two different names could be written as one),
+// names in an object must be distinct, and the depth, value count and output size are bounded by
+// the limits, so a deeply nested or cyclic value (a List can be made to contain itself) is an
+// error, never unbounded recursion or output. What jv_write writes, jv_parse reads back under the
+// same limits.
 //
 // Bounds. Every limit is checked before the work it guards: total input bytes, nesting depth
 // (so recursion is bounded too), the number of values in the document, and the bytes of any one
@@ -25,6 +34,10 @@
 //
 // Numbers are kept as their source text (Capstan has no floating point); jv_as_int reads an
 // integer when there is one.
+
+import std "core";
+import std "collections";
+import std "utf8";
 
 // One JSON value.
 export enum JsonValue {
@@ -42,7 +55,8 @@ export struct JsonMember {
     JsonValue value;
 }
 
-// Why parsing stopped, and where (a byte offset into the input).
+// Why parsing or writing stopped, and where: for jv_parse a byte offset into the input, for
+// jv_write the number of values written before the one refused.
 export struct JsonError {
     int offset;
     string reason;
@@ -72,7 +86,7 @@ struct JvCursor {
     JsonLimits lim;
 }
 
-private Result < JsonValue, JsonError > jv_fail(JvCursor c, string why) {
+private Result<JsonValue, JsonError> jv_fail(JvCursor c, string why) {
     return Result.Err(new JsonError{offset: c.p, reason: why});
 }
 
@@ -110,26 +124,26 @@ private int jv_hex4(JvCursor c) {
 }
 
 // A string starting at the opening quote at c.p; the decoded bytes on success.
-private Result < Tainted, JsonError > jv_string(JvCursor c) {
+private Result<Tainted, JsonError> jv_string(JvCursor c) {
     c.p += 1;
     List<Tainted> parts = new List<Tainted>();
     int decoded = 0;
     int run = c.p;
     while (true) {
-        if (c.p >= c.src.len()) { return Result < Tainted, JsonError >.Err(new JsonError{offset: c.p, reason: "unterminated string"}); }
+        if (c.p >= c.src.len()) { return Result<Tainted, JsonError>.Err(new JsonError{offset: c.p, reason: "unterminated string"}); }
         int b = c.src.at(c.p);
         if (b == 34) {
             if (c.p > run) { parts.push(c.src.slice(run, c.p)); }
             c.p += 1;
-            return Result < Tainted, JsonError >.Ok(join(parts, ""));
+            return Result<Tainted, JsonError>.Ok(join(parts, ""));
         }
-        if (b < 0x20) { return Result < Tainted, JsonError >.Err(new JsonError{offset: c.p, reason: "control character in string"}); }
+        if (b < 0x20) { return Result<Tainted, JsonError>.Err(new JsonError{offset: c.p, reason: "control character in string"}); }
         if (b == 92) {
             if (c.p > run) {
                 parts.push(c.src.slice(run, c.p));
                 decoded += c.p - run;
             }
-            if (c.p + 1 >= c.src.len()) { return Result < Tainted, JsonError >.Err(new JsonError{offset: c.p, reason: "unterminated escape"}); }
+            if (c.p + 1 >= c.src.len()) { return Result<Tainted, JsonError>.Err(new JsonError{offset: c.p, reason: "unterminated escape"}); }
             int e = c.src.at(c.p + 1);
             int out = -1;
             // Escapes decode to the bytes pushed below; decoded counts them as they are pushed.
@@ -148,20 +162,20 @@ private Result < Tainted, JsonError > jv_string(JvCursor c) {
             } else if (e == 117) {
                 c.p += 2;
                 int u = jv_hex4(c);
-                if (u < 0) { return Result < Tainted, JsonError >.Err(new JsonError{offset: c.p, reason: "bad \\u escape"}); }
+                if (u < 0) { return Result<Tainted, JsonError>.Err(new JsonError{offset: c.p, reason: "bad \\u escape"}); }
                 c.p += 4;
                 if (u >= 0xDC00 && u <= 0xDFFF) {
-                    return Result < Tainted, JsonError >.Err(new JsonError{offset: c.p - 6, reason: "lone low surrogate"});
+                    return Result<Tainted, JsonError>.Err(new JsonError{offset: c.p - 6, reason: "lone low surrogate"});
                 }
                 if (u >= 0xD800 && u <= 0xDBFF) {
                     // A high surrogate must be followed by \u and a low surrogate.
                     if (c.p + 1 >= c.src.len() || c.src.at(c.p) != 92 || c.src.at(c.p + 1) != 117) {
-                        return Result < Tainted, JsonError >.Err(new JsonError{offset: c.p - 6, reason: "lone high surrogate"});
+                        return Result<Tainted, JsonError>.Err(new JsonError{offset: c.p - 6, reason: "lone high surrogate"});
                     }
                     c.p += 2;
                     int lo = jv_hex4(c);
                     if (lo < 0xDC00 || lo > 0xDFFF) {
-                        return Result < Tainted, JsonError >.Err(new JsonError{offset: c.p - 8, reason: "lone high surrogate"});
+                        return Result<Tainted, JsonError>.Err(new JsonError{offset: c.p - 8, reason: "lone high surrogate"});
                     }
                     c.p += 4;
                     u = 0x10000 + ((u - 0xD800) << 10) + (lo - 0xDC00);
@@ -170,10 +184,10 @@ private Result < Tainted, JsonError > jv_string(JvCursor c) {
                     parts.push(enc);
                     decoded += enc.len();
                 } else {
-                    return Result < Tainted, JsonError >.Err(new JsonError{offset: c.p, reason: "bad \\u escape"});
+                    return Result<Tainted, JsonError>.Err(new JsonError{offset: c.p, reason: "bad \\u escape"});
                 }
             } else {
-                return Result < Tainted, JsonError >.Err(new JsonError{offset: c.p, reason: "unknown escape"});
+                return Result<Tainted, JsonError>.Err(new JsonError{offset: c.p, reason: "unknown escape"});
             }
             run = c.p;
         } else {
@@ -183,13 +197,13 @@ private Result < Tainted, JsonError > jv_string(JvCursor c) {
             c.p += 1;
         }
         if (decoded + (c.p - run) > c.lim.max_string) {
-            return Result < Tainted, JsonError >.Err(new JsonError{offset: c.p, reason: "string too long"});
+            return Result<Tainted, JsonError>.Err(new JsonError{offset: c.p, reason: "string too long"});
         }
     }
 }
 
 // A number at c.p, by RFC 8259's grammar: -? (0 | [1-9][0-9]*) (. [0-9]+)? ([eE] [+-]? [0-9]+)?
-private Result < JsonValue, JsonError > jv_number(JvCursor c) {
+private Result<JsonValue, JsonError> jv_number(JvCursor c) {
     int start = c.p;
     int n = c.src.len();
     if (c.p < n && c.src.at(c.p) == 45) { c.p += 1; }
@@ -220,7 +234,7 @@ private Result < JsonValue, JsonError > jv_number(JvCursor c) {
 }
 
 // One value at c.p (after whitespace), at nesting depth.
-private Result < JsonValue, JsonError > jv_value(JvCursor c, int depth) {
+private Result<JsonValue, JsonError> jv_value(JvCursor c, int depth) {
     jv_ws(c);
     if (c.p >= c.src.len()) { return jv_fail(c, "expected a value"); }
     if (c.values == c.lim.max_values) { return jv_fail(c, "too many values"); }
@@ -242,7 +256,7 @@ private Result < JsonValue, JsonError > jv_value(JvCursor c, int depth) {
     return jv_fail(c, "unexpected character");
 }
 
-private Result < JsonValue, JsonError > jv_array(JvCursor c, int depth) {
+private Result<JsonValue, JsonError> jv_array(JvCursor c, int depth) {
     c.p += 1;
     List<JsonValue> items = new List<JsonValue>();
     jv_ws(c);
@@ -265,7 +279,7 @@ private Result < JsonValue, JsonError > jv_array(JvCursor c, int depth) {
     }
 }
 
-private Result < JsonValue, JsonError > jv_object(JvCursor c, int depth) {
+private Result<JsonValue, JsonError> jv_object(JvCursor c, int depth) {
     c.p += 1;
     List<JsonMember> members = new List<JsonMember>();
     jv_ws(c);
@@ -274,15 +288,17 @@ private Result < JsonValue, JsonError > jv_object(JvCursor c, int depth) {
         return Result.Ok(JsonValue.Obj(members));
     }
     // Names seen so far; the value budget bounds how many there can be.
-    if (let seen = coll_set_new < Tainted > (c.lim.max_values)) {
+    if (let seen = coll_set_new<Tainted>(c.lim.max_values)) {
         while (true) {
             jv_ws(c);
             if (c.p >= c.src.len() || c.src.at(c.p) != 34) { return jv_fail(c, "expected a member name"); }
             int at = c.p;
             Tainted name = jv_string(c)?;
-            if (seen.add(name) != SET_ADDED) {
+            SetAdd added = seen.add(name);
+            if (added == SetAdd.Present) {
                 return Result.Err(new JsonError{offset: at, reason: "duplicate member name"});
             }
+            if (added == SetAdd.Full) { return Result.Err(new JsonError{offset: at, reason: "too many values"}); }
             jv_ws(c);
             if (c.p >= c.src.len() || c.src.at(c.p) != 58) { return jv_fail(c, "expected ':'"); }
             c.p += 1;
@@ -302,14 +318,18 @@ private Result < JsonValue, JsonError > jv_object(JvCursor c, int depth) {
     return jv_fail(c, "bad limits");
 }
 
+// Whether limits are in range: every field at least 1, and bytes, depth and values within the
+// hard caps.
+private bool jv_limits_ok(JsonLimits limits) {
+    return limits.max_bytes >= 1 && limits.max_bytes <= JV_HARD_MAX_BYTES && limits.max_depth >= 1
+        && limits.max_depth <= JV_HARD_MAX_DEPTH && limits.max_values >= 1
+        && limits.max_values <= COLL_MAX_CAPACITY && limits.max_string >= 1;
+}
+
 // Parses t as exactly one JSON value, surrounded by optional whitespace, under limits.
-export Result < JsonValue, JsonError > jv_parse(Tainted t, JsonLimits limits) {
+export Result<JsonValue, JsonError> jv_parse(Tainted t, JsonLimits limits) {
     JvCursor c = new JvCursor{src: t, p: 0, values: 0, lim: limits};
-    if (limits.max_bytes < 1 || limits.max_bytes > JV_HARD_MAX_BYTES || limits.max_depth < 1
-        || limits.max_depth > JV_HARD_MAX_DEPTH || limits.max_values < 1 || limits.max_values > COLL_MAX_CAPACITY
-        || limits.max_string < 1) {
-        return jv_fail(c, "bad limits");
-    }
+    if (!jv_limits_ok(limits)) { return jv_fail(c, "bad limits"); }
     if (t.len() > limits.max_bytes) { return jv_fail(c, "input too long"); }
     // I-JSON (RFC 7493): the whole text must be well-formed UTF-8, checked once, up front.
     int bad = utf8_error_offset(t);
@@ -342,42 +362,96 @@ export int? jv_as_int(JsonValue v) {
     }
 }
 
-// The JSON string literal for s: escape_json's escaping, in quotes.
-private Tainted jv_quote(Tainted s) { return taint("\"" + escape_json(s) + "\""); }
+// The writer's output so far and its budgets (internal).
+struct JvWriter {
+    List<Tainted> out;
+    int bytes;
+    int values;
+    JsonLimits lim;
+}
 
-private void jv_emit(JsonValue v, List<Tainted> out) {
+private Result<int, JsonError> jv_wfail(JvWriter w, string why) {
+    return Result<int, JsonError>.Err(new JsonError{offset: w.values, reason: why});
+}
+
+// Appends t, or fails if the output would pass max_bytes.
+private Result<int, JsonError> jv_put(JvWriter w, Tainted t) {
+    if (t.len() > w.lim.max_bytes - w.bytes) { return jv_wfail(w, "output too long"); }
+    w.out.push(t);
+    w.bytes += t.len();
+    return Result<int, JsonError>.Ok(0);
+}
+
+// Appends the JSON string literal for s: well-formed UTF-8 of at most max_string bytes, escaped
+// as escape_json escapes it, in quotes.
+private Result<int, JsonError> jv_put_string(JvWriter w, Tainted s) {
+    if (s.len() > w.lim.max_string) { return jv_wfail(w, "string too long"); }
+    if (utf8_error_offset(s) >= 0) { return jv_wfail(w, "invalid UTF-8"); }
+    return jv_put(w, taint("\"" + escape_json(s) + "\""));
+}
+
+// Whether text is exactly one number by RFC 8259's grammar, within max_string bytes.
+private bool jv_is_number(Tainted text, JsonLimits lim) {
+    if (text.len() == 0) { return false; }
+    JvCursor c = new JvCursor{src: text, p: 0, values: 0, lim: lim};
+    match (jv_number(c)) {
+        case Ok(_v) { return c.p == text.len(); }
+        case Err(_e) { return false; }
+    }
+}
+
+private Result<int, JsonError> jv_emit(JvWriter w, JsonValue v, int depth) {
+    if (w.values == w.lim.max_values) { return jv_wfail(w, "too many values"); }
+    w.values += 1;
     match (v) {
-        case Null { out.push(taint("null")); }
+        case Null { return jv_put(w, taint("null")); }
         case Bool(b) {
-            if (b) { out.push(taint("true")); } else { out.push(taint("false")); }
+            if (b) { return jv_put(w, taint("true")); }
+            return jv_put(w, taint("false"));
         }
-        case Number(text) { out.push(text); }
-        case Str(s) { out.push(jv_quote(s)); }
+        case Number(text) {
+            if (!jv_is_number(text, w.lim)) { return jv_wfail(w, "not a JSON number"); }
+            return jv_put(w, text);
+        }
+        case Str(s) { return jv_put_string(w, s); }
         case Arr(items) {
-            out.push(taint("["));
+            if (depth == w.lim.max_depth) { return jv_wfail(w, "nested too deeply"); }
+            jv_put(w, taint("["))?;
             for (int i = 0; i < items.len(); i += 1) {
-                if (i > 0) { out.push(taint(",")); }
-                jv_emit(items[i], out);
+                if (i > 0) { jv_put(w, taint(","))?; }
+                jv_emit(w, items[i], depth + 1)?;
             }
-            out.push(taint("]"));
+            return jv_put(w, taint("]"));
         }
         case Obj(members) {
-            out.push(taint("{"));
-            for (int i = 0; i < members.len(); i += 1) {
-                if (i > 0) { out.push(taint(",")); }
-                out.push(jv_quote(members[i].name));
-                out.push(taint(":"));
-                jv_emit(members[i].value, out);
+            if (depth == w.lim.max_depth) { return jv_wfail(w, "nested too deeply"); }
+            jv_put(w, taint("{"))?;
+            if (let seen = coll_set_new<Tainted>(w.lim.max_values)) {
+                for (int i = 0; i < members.len(); i += 1) {
+                    if (i > 0) { jv_put(w, taint(","))?; }
+                    SetAdd added = seen.add(members[i].name);
+                    if (added == SetAdd.Present) { return jv_wfail(w, "duplicate member name"); }
+                    if (added == SetAdd.Full) { return jv_wfail(w, "too many values"); }
+                    jv_put_string(w, members[i].name)?;
+                    jv_put(w, taint(":"))?;
+                    jv_emit(w, members[i].value, depth + 1)?;
+                }
+                return jv_put(w, taint("}"));
             }
-            out.push(taint("}"));
+            return jv_wfail(w, "bad limits");
         }
     }
 }
 
-// Compact JSON text for v: members in order, strings escaped as escape_json escapes them.
-// Tainted, because v's strings and numbers usually came from untrusted input.
-export Tainted jv_write(JsonValue v) {
-    List<Tainted> out = new List<Tainted>();
-    jv_emit(v, out);
-    return join(out, "");
+// Compact JSON text for v under limits: members in order, strings escaped as escape_json escapes
+// them. An error if v breaks a rule jv_parse enforces (a Number that is not one, ill-formed UTF-8,
+// a duplicate member name) or a limit (depth, values, string or output bytes). Tainted, because
+// v's strings and numbers usually came from untrusted input.
+export Result<Tainted, JsonError> jv_write(JsonValue v, JsonLimits limits) {
+    JvWriter w = new JvWriter{out: new List<Tainted>(), bytes: 0, values: 0, lim: limits};
+    if (!jv_limits_ok(limits)) { return Result<Tainted, JsonError>.Err(new JsonError{offset: 0, reason: "bad limits"}); }
+    match (jv_emit(w, v, 0)) {
+        case Ok(_n) { return Result<Tainted, JsonError>.Ok(join(w.out, "")); }
+        case Err(e) { return Result<Tainted, JsonError>.Err(e); }
+    }
 }

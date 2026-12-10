@@ -1,14 +1,46 @@
 // Tests for lib/std/json.cap. Run with
-//   bin/capstan test --strict lib/std/core.cap lib/std/collections.cap lib/std/utf8.cap \
-//       lib/std/json.cap tests/std/json_tests.cap
+//   bin/capstan test --strict tests/std/json_tests.cap
 // tests/std/json_diff.py adds a differential comparison with a strict profile of Python's json.
+
+import std "core";
+import std "collections";
+import std "utf8";
+import std "json";
 
 // The compact rewrite of t, or "ERR <reason>".
 Tainted rt(string t) {
     match (jv_parse(taint(t), jv_limits())) {
-        case Ok(v) { return jv_write(v); }
+        case Ok(v) { return wr(v, jv_limits()); }
         case Err(e) { return taint("ERR " + e.reason); }
     }
+}
+
+// What jv_write writes for v under lim, or "ERR <reason>".
+Tainted wr(JsonValue v, JsonLimits lim) {
+    match (jv_write(v, lim)) {
+        case Ok(t) { return t; }
+        case Err(e) { return taint("ERR " + e.reason); }
+    }
+}
+
+// n arrays, each the only item of the one outside it, around null.
+JsonValue nest(int n) {
+    JsonValue v = JsonValue.Null;
+    for (int i = 0; i < n; i += 1) {
+        List<JsonValue> one = new List<JsonValue>();
+        one.push(v);
+        v = JsonValue.Arr(one);
+    }
+    return v;
+}
+
+JsonValue num(string t) { return JsonValue.Number(taint(t)); }
+
+JsonValue obj2(Tainted a, Tainted b) {
+    List<JsonMember> ms = new List<JsonMember>();
+    ms.push(new JsonMember{name: a, value: JsonValue.Null});
+    ms.push(new JsonMember{name: b, value: JsonValue.Null});
+    return JsonValue.Obj(ms);
 }
 
 // The reason t is refused, or "ok".
@@ -127,5 +159,64 @@ test "members, integers and errors are reachable" {
     match (jv_parse(taint("[1, x]"), jv_limits())) {
         case Ok(_v) { assert(false); }
         case Err(e) { assert(e.offset == 4); }
+    }
+}
+
+test "the writer refuses values a program built that jv_parse would refuse" {
+    JsonLimits d = jv_limits();
+    // A Number's text must be a number: otherwise it would be written as structure (CWE-74).
+    assert(wr(num("-12.5e+3"), d) == taint("-12.5e+3"));
+    assert(wr(num("1,\"admin\":true"), d) == taint("ERR not a JSON number"));
+    assert(wr(num(""), d) == taint("ERR not a JSON number"));
+    assert(wr(num("01"), d) == taint("ERR not a JSON number"));
+    assert(wr(num("1 "), d) == taint("ERR not a JSON number"));
+    assert(wr(num("NaN"), d) == taint("ERR not a JSON number"));
+    // Ill-formed UTF-8 is refused, not replaced: two different names must not be written as one.
+    assert(wr(JsonValue.Str(taint_char(0xFF)), d) == taint("ERR invalid UTF-8"));
+    assert(wr(obj2(taint_char(0xFF), taint_char(0xFE)), d) == taint("ERR invalid UTF-8"));
+    assert(wr(obj2(taint("a"), taint("a")), d) == taint("ERR duplicate member name"));
+    assert(wr(obj2(taint("a"), taint("b")), d) == taint("{\"a\":null,\"b\":null}"));
+}
+
+test "the writer is bounded: depth, values, string and output bytes, and cycles" {
+    JsonLimits d = jv_limits();
+    assert(wr(nest(64), d).len() == 64 * 2 + 4);
+    assert(wr(nest(65), d) == taint("ERR nested too deeply"));
+    // A list that contains itself is an error, not unbounded recursion.
+    List<JsonValue> xs = new List<JsonValue>();
+    JsonValue loop = JsonValue.Arr(xs);
+    xs.push(loop);
+    assert(wr(loop, d) == taint("ERR nested too deeply"));
+    JsonLimits small = new JsonLimits{max_bytes: 16, max_depth: 2, max_values: 4, max_string: 3};
+    List<JsonValue> four = new List<JsonValue>();
+    for (int i = 0; i < 3; i += 1) { four.push(JsonValue.Null); }
+    assert(wr(JsonValue.Arr(four), small) == taint("[null,null,null]"));   // 4 values, 16 bytes
+    four.push(JsonValue.Null);
+    assert(wr(JsonValue.Arr(four), small) == taint("ERR too many values"));
+    List<JsonValue> three = new List<JsonValue>();
+    for (int i = 0; i < 3; i += 1) { three.push(JsonValue.Str(taint("abc"))); }
+    assert(wr(JsonValue.Arr(three), small) == taint("ERR output too long"));  // 13 bytes, then 5 more
+    assert(wr(JsonValue.Str(taint("abcd")), small) == taint("ERR string too long"));
+    assert(wr(num("1234"), small) == taint("ERR not a JSON number"));
+    JsonLimits bad = new JsonLimits{max_bytes: 0, max_depth: 1, max_values: 1, max_string: 1};
+    assert(wr(JsonValue.Null, bad) == taint("ERR bad limits"));
+}
+
+test "what the writer writes, the parser reads back under the same limits" {
+    JsonLimits small = new JsonLimits{max_bytes: 16, max_depth: 2, max_values: 4, max_string: 3};
+    List<string> docs = new List<string>();
+    docs.push("[[1]]");
+    docs.push("[1,2,3]");
+    docs.push("\"abc\"");
+    docs.push("{\"a\":[1]}");
+    for (int i = 0; i < docs.len(); i += 1) {
+        match (jv_parse(taint(docs[i]), small)) {
+            case Ok(v) {
+                Tainted out = wr(v, small);
+                assert(out == taint(docs[i]));
+                assert(why(out, small) == "ok");
+            }
+            case Err(_e) { assert(false); }
+        }
     }
 }

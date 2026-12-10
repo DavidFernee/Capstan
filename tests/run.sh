@@ -672,7 +672,7 @@ else
 fi
 
 section "std/json: strict, bounded RFC 8259 / I-JSON parsing and writing (lib/std/)"
-if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/core.cap" "$ROOT/lib/std/collections.cap" "$ROOT/lib/std/utf8.cap" "$ROOT/lib/std/json.cap" "$ROOT/tests/std/json_tests.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/tests/std/json_tests.cap" 2>&1)"; then
   ok "std/json: $(tail -n 1 <<<"$out")"
 else
   bad "std/json tests" "$out"
