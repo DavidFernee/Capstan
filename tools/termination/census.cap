@@ -677,10 +677,12 @@ void define(Out o, Node d, string name, string kind) {
     for (int i = 0; i < d.kids.len(); i += 1) { walk(o, f, d.kids[i], 0); }
 }
 
-void census_file(Out o, string path) {
+// The source was read by main, beneath the directory the operator named it in: no file
+// operation takes a string (SINK-TYPES-PATHS-V0.1).
+void census_file(Out o, string path, Tainted? text) {
     Ctx ctx = new Ctx{files: new List<string>(), sources: new List<Tainted>(), diags: new List<Diag>(), release: false, strict: false, keep_checks: false, seachest_tests: false};
     ctx.files.push(path);
-    if (let src = read_file(path, MAX_SOURCE_BYTES)) {
+    if (let src = text) {
         ctx.sources.push(src);
         List<Token> toks = lex(ctx, src, 0);
         if (error_count(ctx) > 0) {
@@ -712,10 +714,16 @@ void census_file(Out o, string path) {
 }
 
 int main() {
-    List<string> a = args(4096, 4096, 16777216);
+    List<Tainted> a = args(4096, 4096, 16777216);
     for (int i = 0; i < a.len(); i += 1) {
-        Out o = new Out{file: a[i], lines: new List<string>()};
-        census_file(o, a[i]);
+        string path = escape_c(a[i]);
+        Tainted? text = none;
+        if (let d = host_arg_parent(i, "read")) {
+            if (let n = arg_name(i)) { text = dir_read(d, n, MAX_SOURCE_BYTES); }
+            host_close(d);
+        }
+        Out o = new Out{file: path, lines: new List<string>()};
+        census_file(o, path, text);
         for (int k = 0; k < o.lines.len(); k += 1) { println(o.lines[k]); }
     }
     return 0;
