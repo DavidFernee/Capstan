@@ -1572,6 +1572,15 @@ static int gen_young_allocated(void) {
     if (!pg) return 0;
     return pg->alloc[(a - (uintptr_t)pg->base) / pg->objsize];
 }
+static int gen_card_set(void) {
+    uintptr_t a = (uintptr_t)gen_holder->items;
+    CapPage *pg = cap_gc_page_of(a);
+    if (!pg) {
+        CapLarge *l = cap_gc_large_of(&cap_gc, a);
+        return l && l->dirty;
+    }
+    return pg->dirty[(a - (uintptr_t)pg->base) / pg->objsize];
+}
 static int gen_young_intact(void) {
     CapStr *y = (CapStr *)(gen_young ^ CAP_DISGUISE_GC);
     return gen_young_allocated() && y->len == 16 && memcmp(y->data, "young-object-xyz", 16) == 0;
@@ -1593,9 +1602,18 @@ static void test_gc_generational(void) {
         CHECK(gen_young_intact());
     }
     CHECK(cap_gc.minor_total == minors + 2);
-    gen_store_young(0);                        /* no barrier: the minor does not trace the holder */
+    /* Without the barrier the holder's storage is not remembered (its card stays clear), so
+       a minor collection would not trace it; with the barrier it is. Checked on the cards,
+       not by whether the young object is freed: a stale word on the conservatively scanned
+       stack may keep it either way (as under the sanitizers). */
+    gen_store_young(0);
+    cap_gc_wb_flush(&cap_gc);
+    CHECK(!gen_card_set());
+    gen_store_young(1);
+    cap_gc_wb_flush(&cap_gc);
+    CHECK(gen_card_set());
     gen_minor_clean();
-    CHECK(!gen_young_allocated());
+    CHECK(!gen_card_set());                     /* a collection clears every card */
     gen_holder->items[0] = cap_vp(NULL);    /* storing null needs no barrier */
     pid_t pid = fork();
     CHECK(pid >= 0);
