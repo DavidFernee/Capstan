@@ -86,3 +86,17 @@ jobs:
             echo "the AARCHMRS check did not reject the seeded ADDS defect as it must"; exit 1
           fi
           echo "the AARCHMRS check rejected the seeded defect, and only it, as it must"
+      - name: Self-test the AARCHMRS check against a truncated dump
+        run: |
+          set +e
+          python3 -I research/arm64/mrs_check.py --instructions build/aarchmrs/Instructions.json \
+            --capstanc build/capstanc-native --self-test-truncate 1000 > build/mrs_truncated.log 2>&1
+          status=$?
+          set -e
+          cat build/mrs_truncated.log
+          if [ "$status" -ne 1 ] \
+             || ! grep -qF "FAIL word count movz: 1000 words, expected 262744" build/mrs_truncated.log \
+             || ! grep -qF "FAIL word count: 1000 words in the dump, expected 846644" build/mrs_truncated.log; then
+            echo "the AARCHMRS check did not reject a truncated dump as it must"; exit 1
+          fi
+          echo "the AARCHMRS check rejected the truncated dump, as it must"

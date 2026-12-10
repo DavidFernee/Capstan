@@ -93,6 +93,10 @@ Seeded defects are each caught and named: an extended-register ADDS base decodes
 and since 10 December requires that it fail for that defect alone: every ADDS word decoded as
 `ADDS_64S_addsub_ext` and every other form still in agreement, not merely a non-zero exit status.
 
+**A short dump fails.** `mrs_check.py` requires exactly the number of words per form in the
+table above (`EXPECTED_WORDS`), so a truncated dump or a form that stops being covered fails rather
+than passing on fewer words; CI checks this on every run with a dump cut to 1,000 lines.
+
 **Missing or different input fails; it never skips.** `mrs_fetch.sh` exits non-zero if Arm's
 server cannot be reached or either digest differs, which fails the job before the check runs.
 `mrs_check.py` fails if `Instructions.json` is missing or is not the pinned file. Its

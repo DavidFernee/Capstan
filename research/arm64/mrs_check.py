@@ -57,6 +57,12 @@ FORMS = {
     "ret": ("RET_64R_branch_reg", ("Rn",), {}),
 }
 
+# Exactly how many words of each form oracle_dump.cap produces. A dump that is cut short, or a
+# form that silently stops being covered, fails the check instead of passing on fewer words.
+# MOVZ: 4 shifts x (65,536 immediates for x0 + 30 registers x 5 immediates); ADDS/SUBS: 31^3
+# register triples; B.VS: every multiple of 4 in -2^20 .. 2^20 - 4 except 0 (refused); RET: x0-x30.
+EXPECTED_WORDS = {"movz": 262744, "adds": 29791, "subs": 29791, "bvs": 524287, "ret": 31}
+
 TRUE, FALSE, MAYBE = 1, 0, 2
 
 
@@ -225,6 +231,8 @@ def main():
                     help="encoder source to check (the CI self-test passes a seeded-broken copy)")
     ap.add_argument("--allow-unpinned", action="store_true",
                     help="development only: run against a different release, and say so")
+    ap.add_argument("--self-test-truncate", type=int, default=None, metavar="N",
+                    help="self-test only: keep the first N lines of the dump; the check must fail")
     args = ap.parse_args()
 
     if args.allow_unpinned and (os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS")):
@@ -262,12 +270,23 @@ def main():
         dump = subprocess.run([exe], check=True, capture_output=True, text=True).stdout.splitlines()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+    if args.self_test_truncate is not None:
+        print(f"SELF-TEST dump truncated to its first {args.self_test_truncate} of {len(dump)} lines")
+        dump = dump[:args.self_test_truncate]
 
     cases = []
     for line in dump:
         parts = line.split()
         if parts[-1] != "none":
             cases.append((parts[0], [int(x) for x in parts[1:-1]], int(parts[-1])))
+
+    counts = {form: sum(1 for c in cases if c[0] == form) for form in FORMS}
+    if counts != EXPECTED_WORDS or len(cases) != sum(EXPECTED_WORDS.values()):
+        for form in FORMS:
+            if counts[form] != EXPECTED_WORDS[form]:
+                print(f"FAIL word count {form}: {counts[form]} words, expected {EXPECTED_WORDS[form]}")
+        print(f"FAIL word count: {len(cases)} words in the dump, expected {sum(EXPECTED_WORDS.values())}")
+        return 1
 
     # Per form, the candidates that could match any of its words: an encoding can only match
     # if it agrees with the form's fixed bits wherever both are fixed outside the operand bits.
