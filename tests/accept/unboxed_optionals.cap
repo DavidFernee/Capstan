@@ -1,0 +1,148 @@
+// spec: types.optional types.generic stmt.assign
+// int? and bool? in variables, fields, parameters, results, generic instances, enum
+// payloads and policy arguments: none and present values (including the extremes and
+// zero, which must not read as none), reassignment, if-let with else, and optionals
+// read from maps, popped from lists and returned by validators. Both backends store them
+// unboxed; the results must be exactly those of a boxed representation.
+struct Range { int lo; int? hi; bool? open; string name; int? step; }
+struct Slot<T> { T value; int? seen; }
+enum Reading { Value(int? v), Missing }
+
+string show(int? x) {
+    if (let v = x) { return "some(" + int_to_str(v) + ")"; }
+    return "none";
+}
+
+string showb(bool? x) {
+    if (let v = x) {
+        if (v) { return "yes"; }
+        return "no";
+    }
+    return "unknown";
+}
+
+int? pick(bool want, int v) {
+    if (want) { return v; }
+    return none;
+}
+
+int? same(int? x) { return x; }
+
+int? longest(List<string> xs) {
+    int? best = none;
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (let b = best) {
+            if (xs[i].len() > b) { best = xs[i].len(); }
+        } else {
+            best = xs[i].len();
+        }
+    }
+    return best;
+}
+
+T either<T>(bool first, T a, T b) {
+    if (first) { return a; }
+    return b;
+}
+
+string reading(Reading r) {
+    match (r) {
+        case Value(v) { return "value " + show(v); }
+        case Missing { return "missing"; }
+    }
+}
+
+int main() {
+    int? a = none;
+    int? b = 0;
+    int? c = 9223372036854775807;
+    int? d = -9223372036854775807 - 1;
+    println(show(a) + " " + show(b) + " " + show(c) + " " + show(d));
+    a = 5;
+    b = none;
+    c = a;
+    println(show(a) + " " + show(b) + " " + show(c));
+    a = none;
+    println(show(a) + " " + show(c));
+    if (let x = a) { println("unexpected " + int_to_str(x)); } else { println("a is none"); }
+    if (let y = c) { println("c holds " + int_to_str(y)); }
+    // Each assignment of a present value used to allocate a box.
+    int? last = none;
+    int total = 0;
+    for (int i = 0; i < 1000; i += 1) {
+        if (i % 3 == 0) { last = i; } else if (i % 7 == 0) { last = none; }
+        if (let l = last) { total += l; }
+    }
+    println("total " + int_to_str(total) + " last " + show(last));
+    println(show(pick(true, 0)) + " " + show(pick(false, 4)) + " " + show(same(none)) + " " + show(same(-3)));
+    List<string> words = new List<string>();
+    println(show(longest(words)));
+    words.push("ab");
+    words.push("abcd");
+    words.push("abc");
+    println(show(longest(words)));
+    // Fields.
+    Range r = new Range{lo: 1, hi: none, open: true, name: "r", step: 2};
+    println(r.name + " " + show(r.hi) + " " + showb(r.open) + " " + show(r.step));
+    r.hi = 10;
+    r.open = none;
+    r.step = none;
+    println(show(r.hi) + " " + showb(r.open) + " " + show(r.step));
+    r.hi = r.step;
+    r.step = r.lo;
+    println(show(r.hi) + " " + show(r.step));
+    if (let h = r.hi) { println("unexpected " + int_to_str(h)); } else { println("hi cleared"); }
+    if (let s = r.step) { println("step " + int_to_str(s)); }
+    List<Range> rs = new List<Range>();
+    for (int i = 0; i < 5; i += 1) {
+        int? hi = none;
+        if (i % 2 == 0) { hi = i * 10; }
+        rs.push(new Range{lo: i, hi: hi, open: i > 2, name: "r" + int_to_str(i), step: none});
+    }
+    for (int i = 0; i < rs.len(); i += 1) { println(rs[i].name + " " + show(rs[i].hi) + " " + showb(rs[i].open)); }
+    // bool? beside int?.
+    bool? flag = none;
+    println(showb(flag));
+    flag = false;
+    println(showb(flag));
+    flag = true;
+    println(showb(flag));
+    // Generic instances at int? and with an int? field.
+    int? g1 = either<int?>(true, 7, none);
+    int? g2 = either<int?>(false, 7, none);
+    println(show(g1) + " " + show(g2) + " " + show(either(false, a, c)));
+    Slot<int?> slot = new Slot<int?>{value: none, seen: 3};
+    println(show(slot.value) + " " + show(slot.seen));
+    slot.value = slot.seen;
+    slot.seen = none;
+    println(show(slot.value) + " " + show(slot.seen));
+    Slot<string> named = new Slot<string>{value: "n", seen: none};
+    named.seen = 0;
+    println(named.value + " " + show(named.seen));
+    // Enum payloads.
+    println(reading(Reading.Value(4)) + ", " + reading(Reading.Value(none)) + ", " + reading(Reading.Value(c)) + ", " + reading(Reading.Missing));
+    // From maps, lists and validators.
+    Map<int> m = new Map<int>();
+    m.set("zero", 0);
+    m.set("one", 1);
+    int? z = m.get("zero");
+    int? q = m.get("absent");
+    println(show(z) + " " + show(q) + " " + show(m.get("one")));
+    List<int> xs = new List<int>();
+    xs.push(0);
+    int? p1 = xs.pop();
+    int? p2 = xs.pop();
+    println(show(p1) + " " + show(p2));
+    List<bool> bs = new List<bool>();
+    bs.push(false);
+    bool? b1 = bs.pop();
+    bool? b2 = bs.pop();
+    println(showb(b1) + " " + showb(b2));
+    Map<bool> mb = new Map<bool>();
+    mb.set("f", false);
+    println(showb(mb.get("f")) + " " + showb(mb.get("t")));
+    int? v1 = validate_int(taint("42"));
+    int? v2 = validate_int(taint("4x2"));
+    println(show(v1) + " " + show(v2));
+    return 0;
+}

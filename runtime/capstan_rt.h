@@ -175,12 +175,23 @@ static inline int64_t cap_shl_proved(int64_t a, int64_t n, int64_t loc) { (void)
 static inline int64_t cap_sar_proved(int64_t a, int64_t n, int64_t loc) { (void)loc; return a < 0 ? ~(int64_t)((uint64_t)~a >> n) : (int64_t)((uint64_t)a >> n); }
 static inline int64_t cap_shr_proved(int64_t a, int64_t n, int64_t loc) { (void)loc; return cap_as_signed((uint64_t)a >> n); }
 
-/* Optional int/bool are boxed; none is NULL. */
+/* Boxed int/bool: the form some runtime routines still return an optional in
+   (cap_validate_int, cap_map_get_i); none is NULL. */
 static int64_t *cap_box_int(int64_t v) {
     int64_t *p = (int64_t *)cap_alloc_atomic(sizeof(int64_t));
     *p = v;
     return p;
 }
+
+/* Optional int and bool (int?, bool?) are unboxed: a value and a presence flag, held in
+   variables, fields, arguments and results like any scalar, with no allocation. `none`
+   is has == false, and its value is always 0. A bool? keeps 0 or 1 in v. The only way to
+   reach v is `if (let x = ...)`, which the compiler emits as a test of has. */
+typedef struct CapOptI { int64_t v; bool has; } CapOptI;
+#define CAP_OPT_NONE ((CapOptI){0, false})
+static inline CapOptI cap_opt_some(int64_t v) { CapOptI o; o.v = v; o.has = true; return o; }
+/* A boxed optional (NULL for none) read at once into the unboxed form. */
+static inline CapOptI cap_opt_unbox(const int64_t *p) { return p ? cap_opt_some(*p) : CAP_OPT_NONE; }
 
 /* ------------------------------------------------------------------ */
 /* Strings: immutable, length-prefixed, always bounds-checked          */
@@ -391,6 +402,15 @@ static int64_t *cap_list_pop_i(CapList *l) {
     return cap_box_int(value);
 }
 
+/* xs.pop() on a List<int>: the element, unboxed; the slot is cleared as in cap_list_pop_i. */
+static CapOptI cap_list_pop_oi(CapList *l) {
+    if (l->len == 0) return CAP_OPT_NONE;
+    int64_t last = --l->len;
+    int64_t value = l->items[last].i;
+    l->items[last] = cap_vi(0);
+    return cap_opt_some(value);
+}
+
 /* Unboxed form for `if (let v = xs.pop())`, read immediately (see cap_map_peek_i). */
 static int64_t *cap_list_pop_peek_i(CapList *l) {
     if (l->len == 0) return NULL;
@@ -492,6 +512,11 @@ static inline void cap_blist_set_proved(CapBList *l, int64_t i, bool v, int64_t 
 static int64_t *cap_blist_pop(CapBList *l) {
     if (l->len == 0) return NULL;
     return cap_box_int(l->items[--l->len]);
+}
+
+static CapOptI cap_blist_pop_o(CapBList *l) {
+    if (l->len == 0) return CAP_OPT_NONE;
+    return cap_opt_some(l->items[--l->len]);
 }
 
 static void cap_blist_clear(CapBList *l) { l->len = 0; }
@@ -906,6 +931,12 @@ static void *cap_map_get_p(CapMap *m, CapStr *k) {
 static int64_t *cap_map_get_i(CapMap *m, CapStr *k) {
     int64_t pos = cap_map_find(m, k);
     return pos < 0 ? NULL : cap_box_int(m->vals[pos].i);
+}
+
+/* m.get(k) on a Map<int> or Map<bool>: the value, unboxed. */
+static CapOptI cap_map_get_oi(CapMap *m, CapStr *k) {
+    int64_t pos = cap_map_find(m, k);
+    return pos < 0 ? CAP_OPT_NONE : cap_opt_some(m->vals[pos].i);
 }
 
 /* Unboxed form for `if (let v = m.get(k))`: a pointer into the entry itself, valid
