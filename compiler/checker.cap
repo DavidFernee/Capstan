@@ -31,6 +31,7 @@ export struct Checker {
     List<Node> held;            // K1.2: paths whose lock is held (enclosing locking blocks)
     Map<Node> fn_names;         // every function and policy as declared, generic ones included
     List<bool> seachest_files;  // per file of ctx.files: part of Seachest (seachest_member, set by the loader)
+    Map<string> display;        // generated instance name -> as written (Pair$int$bool -> Pair<int, bool>)
 }
 
 // True when file (an index into ctx.files) is part of Seachest, Capstan's cryptographic module.
@@ -3659,7 +3660,7 @@ export Checker new_checker(Ctx ctx) {
         scopes: new List<Map<Type>>(), depth: 0, ret: mk_type(TY_VOID), loops: 0,
         in_test: false, in_policy: false, denials: new Map<int>(), asserts: 0,
         used: new List<Map<int>>(), decl_at: new List<Map<Node>>(), enums: new Map<Node>(), privileged: false, next_binding_id: 1, fn_name: "",
-        held: new List<Node>(), fn_names: new Map<Node>(), seachest_files: new List<bool>()
+        held: new List<Node>(), fn_names: new Map<Node>(), seachest_files: new List<bool>(), display: new Map<string>()
     };
 }
 
@@ -6734,6 +6735,7 @@ export void check_program(Checker c, List<Node> decls, bool need_main) {
     for (int g = 0; g < given.len(); g += 1) {
         if (let written = renamed.get(given[g])) { mr.display.set(given[g], written); }
     }
+    c.display = mr.display;
     if (mr.display.keys().len() > 0) {
         for (int d = first; d < c.ctx.diags.len(); d += 1) {
             c.ctx.diags[d].msg = display_names(c.ctx.diags[d].msg, mr.display);
@@ -7789,6 +7791,278 @@ void check_locking(Checker c, Node s) {
         s.s = lt.name;
         s.s2 = "locking";
     }
+}
+
+// ---- sendable classification (concurrency A4) ---------------------------------
+//
+// Which values may cross from one actor to another, and how (docs/SPEC.md, "Concurrency: sendable
+// classification"; docs/proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md section 4.1, A4, with
+// David's decisions D1, D18, D24 and D25). Every type falls in exactly one class:
+//   Static       immutable and without identity, so the receiver may be given the same value:
+//                int, bool, an enum none of whose variants has a payload, an optional of these.
+//                A string literal is Static as an expression (sendable_expr), not as a type.
+//   Copy         deep-copied into the receiver's heap on send, aliasing and cycles preserved:
+//                every plain or public struct, an enum with payloads, List, Map, string, Tainted (label kept),
+//                Secret (into secret pages), Html, LogText, CsvText, NetAddress (an address,
+//                not an authority), whose every reachable part is Static or Copy.
+//   Move         handed over by identity, never copied (A10 must make the sender give it up;
+//                not yet checked, see docs/SPEC.md): the host
+//                authorities and owned host handles (D25), and an optional or an enum value
+//                carrying one directly. The linear runtime objects (Credit, Link, Reply, Budget)
+//                join this class when they exist (A10, A11).
+//   NotSendable  Grant (D25), function values (closures capture references), lockable, linear,
+//                opaque and sensitive structs, structs with private fields, Seachest's structs,
+//                a Move part reachable through a struct, List or Map (an alias of
+//                the container would keep the authority), anything containing one of these,
+//                and every type this function does not name: the default is NotSendable.
+// The class of a type is the join (Static < Copy < Move < NotSendable) over every type
+// reachable from it, so recursive types need no fixpoint: each reachable type, together with
+// whether it is reached through a mutable container, is visited once.
+// Only the checker uses this today; nothing is sent until actors exist (A9, A10). Stage 0
+// performs none of these checks.
+
+export const int SEND_STATIC = 1;
+export const int SEND_COPY = 2;
+export const int SEND_MOVE = 3;
+export const int SEND_NOT = 4;
+
+export struct Sendable {
+    int cls;
+    string why;     // NotSendable: what makes it so; Move: the part that moves; otherwise ""
+}
+
+export string sendable_name(int cls) {
+    if (cls == SEND_STATIC) { return "Static"; }
+    if (cls == SEND_COPY) { return "Copy"; }
+    if (cls == SEND_MOVE) { return "Move"; }
+    return "NotSendable";
+}
+
+// The host handles the checker issues (TY_HOST), other than NetAddress: every one is an authority
+// or an owned handle on a host resource, so each moves (D25). A host type named neither here nor
+// in send_visit is not sendable.
+bool host_moves(string name) {
+    return name == "Directory" || name == "TcpAuthority" || name == "UdpAuthority" || name == "TcpStream"
+        || name == "UdpChannel" || name == "NetDeadline" || name == "ShmAuthority" || name == "SharedMemory"
+        || name == "DisplayConnection" || name == "StandardOutput" || name == "MonotonicClock"
+        || name == "BootClock" || name == "WallClock";
+}
+
+struct SendWalk {
+    Checker c;
+    Map<int> seen;      // type text + whether reached through a mutable container
+    int cls;
+    string why;
+}
+
+void send_join(SendWalk w, int cls, string why) {
+    if (cls > w.cls) {
+        w.cls = cls;
+        w.why = why;
+    }
+}
+
+string send_at(string path, string what) {
+    if (path == "") { return what; }
+    return path + ": " + what;
+}
+
+// `shared`: reached through a struct, List or Map, whose other names the checker does not track.
+void send_visit(SendWalk w, Type t, bool shared, string path, int depth) {
+    if (w.cls == SEND_NOT) { return; }
+    if (depth > 64) {
+        send_join(w, SEND_NOT, send_at(path, "a type nested too deeply to classify"));
+        return;
+    }
+    int k = t.k;
+    if (k == TY_INT || k == TY_BOOL) {
+        send_join(w, SEND_STATIC, "");
+        return;
+    }
+    if (k == TY_STR || k == TY_TAINT || k == TY_SECRET || k == TY_HTML || k == TY_LOG || k == TY_CSV) {
+        send_join(w, SEND_COPY, "");
+        return;
+    }
+    if (k == TY_GRANT) {
+        send_join(w, SEND_NOT, send_at(path, "a grant, which never leaves the request that obtained it"));
+        return;
+    }
+    if (k == TY_HOST) {
+        if (t.name == "NetAddress") {
+            // An address and a port, holding no resource (host_close refuses one): a value, and
+            // its copy names the same peer from the same literal or operator argument.
+            send_join(w, SEND_COPY, "");
+        } else if (!host_moves(t.name)) {
+            send_join(w, SEND_NOT, send_at(path, "the unclassified host type " + t.name));
+        } else if (shared) {
+            send_join(w, SEND_NOT, send_at(path, "the host authority " + t.name + " held in a struct or collection, which another name for the container would keep"));
+        } else {
+            send_join(w, SEND_MOVE, t.name);
+        }
+        return;
+    }
+    if (k == TY_OPT && t.args.len() == 1) {
+        send_visit(w, t.args[0], shared, path, depth + 1);
+        return;
+    }
+    if ((k == TY_LIST || k == TY_MAP) && t.args.len() == 1) {
+        send_join(w, SEND_COPY, "");
+        send_visit(w, t.args[0], true, send_at(path, type_str(t) + " element"), depth + 1);
+        return;
+    }
+    if ((k == TY_ENUM || k == TY_STRUCT) && t.name.len() >= 3 && t.name.slice(0, 3) == "$fn") {
+        send_join(w, SEND_NOT, send_at(path, "a function value, whose closures can capture references"));
+        return;
+    }
+    if (k == TY_ENUM || k == TY_STRUCT) {
+        string key = t.name + "#e";
+        if (shared) { key = t.name + "#s"; }
+        if (w.seen.has(key)) { return; }
+        w.seen.set(key, 1);
+        if (let en = w.c.enums.get(t.name)) {
+            if ((en.s2 != "" && en.s2 != "public") || en.s3 != "") {
+                send_join(w, SEND_NOT, send_at(path, "the unclassified enum modifier of " + t.name));
+                return;
+            }
+            for (int v0 = 0; v0 < en.kids.len(); v0 += 1) {
+                if (en.kids[v0].k != N_VARIANT) {
+                    send_join(w, SEND_NOT, send_at(path, "the uninstantiated or unclassified enum " + t.name));
+                    return;
+                }
+            }
+            bool payload = false;
+            for (int v = 0; v < en.kids.len(); v += 1) {
+                Node vn = en.kids[v];
+                for (int f = 0; f < vn.kids.len(); f += 1) {
+                    payload = true;
+                    send_visit(w, ty_of(vn.kids[f]), shared, send_at(path, t.name + "." + vn.s + "." + vn.kids[f].s), depth + 1);
+                }
+            }
+            if (payload) { send_join(w, SEND_COPY, ""); } else { send_join(w, SEND_STATIC, ""); }
+            return;
+        }
+        if (k == TY_STRUCT) {
+            if (let st = w.c.structs.get(t.name)) {
+                if (st.n == 2) {
+                    send_join(w, SEND_NOT, send_at(path, "the lockable struct " + t.name));
+                    return;
+                }
+                if (st.n == 1) {
+                    send_join(w, SEND_NOT, send_at(path, "the linear struct " + t.name + ", a resource of the actor that holds it"));
+                    return;
+                }
+                if (st.n != 0) {
+                    send_join(w, SEND_NOT, send_at(path, "the unclassified struct kind of " + t.name));
+                    return;
+                }
+                // An opaque struct's module relies on there being one value (a DRBG state, a key's
+                // use count, a key it zeroises): a copy would duplicate it behind the module's back.
+                if (st.s3 == "opaque") {
+                    send_join(w, SEND_NOT, send_at(path, "the opaque struct " + t.name + ", whose module may rely on there being one copy"));
+                    return;
+                }
+                if (st.s3 != "") {
+                    send_join(w, SEND_NOT, send_at(path, "the unclassified struct modifier of " + t.name));
+                    return;
+                }
+                // Sensitive data is guarded by its access rules (CWE-863) where it is served; no rule
+                // yet says what holds at another actor, so it does not cross.
+                if (st.s2 == "sensitive") {
+                    send_join(w, SEND_NOT, send_at(path, "the sensitive struct " + t.name + ", whose access rules do not yet extend to another actor"));
+                    return;
+                }
+                if (st.s2 != "" && st.s2 != "public") {
+                    send_join(w, SEND_NOT, send_at(path, "the unclassified struct modifier of " + t.name));
+                    return;
+                }
+                // Seachest's state is the cryptographic module's own, opaque or not.
+                if (file_in_seachest(w.c, st.file)) {
+                    send_join(w, SEND_NOT, send_at(path, "the Seachest struct " + t.name + ", state of the cryptographic module"));
+                    return;
+                }
+                for (int f1 = 0; f1 < st.kids.len(); f1 += 1) {
+                    Node fd = st.kids[f1];
+                    if (fd.k != N_FIELD) {
+                        send_join(w, SEND_NOT, send_at(path, "the uninstantiated or unclassified struct " + t.name));
+                        return;
+                    }
+                    // A private field keeps an invariant of its module (as an opaque struct does).
+                    if (fd.s2 != "" || fd.s3 != "") {
+                        send_join(w, SEND_NOT, send_at(path, "the struct " + t.name + " with the private field " + fd.s + ", an invariant of its module"));
+                        return;
+                    }
+                }
+                send_join(w, SEND_COPY, "");
+                for (int f2 = 0; f2 < st.kids.len(); f2 += 1) {
+                    send_visit(w, ty_of(st.kids[f2]), true, send_at(path, t.name + "." + st.kids[f2].s), depth + 1);
+                }
+                return;
+            }
+        }
+    }
+    send_join(w, SEND_NOT, send_at(path, "the unclassified type " + type_str(t)));
+}
+
+// The class of a type, after instantiation: generic instances are concrete types here.
+export Sendable sendable_type(Checker c, Type t) {
+    SendWalk w = new SendWalk{c: c, seen: new Map<int>(), cls: 0, why: ""};
+    send_visit(w, t, false, "", 0);
+    if (w.cls == 0) { return new Sendable{cls: SEND_NOT, why: "nothing to classify"}; }
+    return new Sendable{cls: w.cls, why: w.why};
+}
+
+// The class of an expression's value. The type `string` is Copy: a string computed at run time
+// lives in the heap of the actor that made it (D24). A string literal is static data, so the
+// literal itself is Static; once stored in a variable or a field it is just a string.
+export Sendable sendable_expr(Checker c, Node e) {
+    if (e.k == N_STR && ty_of(e).k == TY_STR) { return new Sendable{cls: SEND_STATIC, why: "a string literal"}; }
+    return sendable_type(c, ty_of(e));
+}
+
+string sendable_text(Sendable s) {
+    if (s.why == "") { return sendable_name(s.cls); }
+    return sendable_name(s.cls) + " (" + s.why + ")";
+}
+
+// capstanc check --sendable: one line for every parameter and declared local of every function
+// and test, giving its type's class and, when it differs, its initialiser's. A query for tests
+// (tests/sendable/); the program is otherwise only checked.
+string sendable_line(Checker c, Node n) {
+    string at = "?";
+    if (n.file >= 0 && n.file < c.ctx.files.len()) { at = c.ctx.files[n.file]; }
+    Sendable st = sendable_type(c, ty_of(n));
+    string line = at + ":" + int_to_str(n.line) + ": sendable " + n.s + ": " + type_str(ty_of(n)) + ": " + sendable_text(st);
+    if (n.k == N_DECL && n.kids.len() > 0) {
+        Sendable se = sendable_expr(c, n.kids[0]);
+        if (se.cls != st.cls) { line = line + "; initialiser: " + sendable_text(se); }
+    }
+    // An instance's display form can name another instance (Option<Option$Job>).
+    for (int r = 0; r < 8; r += 1) { line = display_names(line, c.display); }
+    return line;
+}
+
+export List<string> sendable_report(Checker c, List<Node> decls) {
+    List<string> out = new List<string>();
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        // A function-type dispatcher ($apply$...) is the compiler's own, not the program's.
+        bool own = d.k == N_FN && d.s.len() >= 7 && d.s.slice(0, 7) == "$apply$";
+        List<Node> pending = new List<Node>();
+        if (d.k == N_FN && !own) {
+            for (int p = 0; p < d.n; p += 1) {
+                if (d.kids[p].s != "" && d.kids[p].s.at(0) != '$') { out.push(sendable_line(c, d.kids[p])); }
+            }
+            pending.push(d.kids[d.n]);
+        }
+        if (d.k == N_TEST) { pending.push(d.kids[0]); }
+        while (pending.len() > 0) {
+            Node n = pending[pending.len() - 1];
+            pending.pop();
+            if (n.k == N_DECL && n.s != "" && n.s.at(0) != '$') { out.push(sendable_line(c, n)); }
+            for (int k = n.kids.len() - 1; k >= 0; k -= 1) { pending.push(n.kids[k]); }
+        }
+    }
+    return out;
 }
 
 // ---- lock ordering (K1.4) ----------------------------------------------------

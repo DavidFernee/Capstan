@@ -6,7 +6,9 @@
 //
 // Design (docs/NATIVE-BACKEND.md):
 // - Every value is one 64-bit word: integers, booleans (0 or 1), and references
-//   to heap objects. none is 0; an optional int or bool is a reference to a box.
+//   to heap objects. none is 0; an optional int or bool is a reference to a box,
+//   except in local variables and struct fields, where it is unboxed into two words
+//   (presence flag and value; see nx_unboxed).
 // - Calls push their arguments left to right and the callee returns in rax; the
 //   caller removes the arguments. Expression temporaries live on the stack, so
 //   operands are evaluated left to right by construction.
@@ -153,6 +155,7 @@ export struct NGen {
     Map<int> globals;       // constant name -> data address
     List<string> vnames;
     List<int> vdisp;
+    List<int> vhas;          // 0, or the presence slot of an unboxed int?/bool? (vdisp: its value)
     List<int> scope_marks;
     int nslots;
     List<int> brk;
@@ -605,8 +608,11 @@ bool nx_ref(Type t) {
 int struct_desc(NGen g, string name) {
     List<int> o = new List<int>();
     if (let sd = g.c.structs.get(name)) {
+        int w = 0;
         for (int i = 0; i < sd.kids.len(); i += 1) {
-            if (nx_ref(ty_of(sd.kids[i]))) { o.push(i); }
+            Type ft = ty_of(sd.kids[i]);
+            if (nx_ref(ft) && !nx_unboxed(ft)) { o.push(w); }
+            w += field_words(ft);
         }
     }
     return desc_for(g, "struct:" + name, NK_FIXED, o);
@@ -2026,6 +2032,76 @@ export void unsupported(NGen g, Node at, string what) {
 
 bool nx_scalar(Type t) { return t.k == TY_INT || t.k == TY_BOOL; }
 
+// int? and bool? in local variables and struct fields are unboxed: a value word and a
+// presence word (0 or 1), neither a reference, so assigning a present value allocates
+// nothing. Parameters, results, enum payloads, constants and policy arguments keep the
+// one-word boxed form (none is 0); a value crossing between the forms is boxed or unboxed
+// at that point, so every program behaves exactly as before.
+bool nx_unboxed(Type t) { return t.k == TY_OPT && t.args.len() == 1 && nx_scalar(t.args[0]); }
+
+// Evaluate an int?, bool?, none, int or bool expression unboxed: the value in rax (0 for
+// none) and the presence flag in rdx. Nothing is allocated for none, a plain value or an
+// unboxed variable or field.
+void nx_opt(NGen g, Node e) {
+    Type t = ty_of(e);
+    if (e.k == N_NONE) {
+        mov_ri(g, RAX, 0);
+        mov_ri(g, RDX, 0);
+        return;
+    }
+    if (nx_scalar(t)) {
+        nx_expr(g, e);
+        mov_ri(g, RDX, 1);
+        return;
+    }
+    if (e.k == N_VAR && e.n != 1) {
+        int has = lookup_has(g, e.s);
+        if (has != 0) {
+            load(g, RAX, RBP, lookup_var(g, e.s));
+            load(g, RDX, RBP, has);
+            return;
+        }
+    }
+    if (e.k == N_GETF) {
+        string sname = ty_of(e.kids[0]).name;
+        int fi = field_index(g, sname, e.s);
+        if (fi >= 0 && field_unboxed(g, sname, e.s)) {
+            nx_expr(g, e.kids[0]);
+            load(g, RDX, RAX, 8 * fi);
+            load(g, RAX, RAX, 8 * fi + 8);
+            return;
+        }
+    }
+    // A boxed optional (none is 0): read the box at once.
+    nx_expr(g, e);
+    if (t.k == TY_NONE) { mov_ri(g, RAX, 0); }
+    int absent = new_label(g);
+    int done = new_label(g);
+    mov_ri(g, RDX, 0);
+    op_rr(g, 133, RAX, RAX);
+    jcc_l(g, CC_E, absent);
+    load(g, RAX, RAX, 0);
+    mov_ri(g, RDX, 1);
+    jmp_l(g, done);
+    bind(g, absent);
+    mov_ri(g, RAX, 0);
+    bind(g, done);
+}
+
+// The unboxed optional in rax (value) and rdx (presence) as a boxed one in rax: 0 for none.
+void nx_box_pair(NGen g) {
+    int absent = new_label(g);
+    int done = new_label(g);
+    op_rr(g, 133, RDX, RDX);
+    jcc_l(g, CC_E, absent);
+    tpush(g, false);
+    tcall_rt(g, "box", 1);
+    jmp_l(g, done);
+    bind(g, absent);
+    mov_ri(g, RAX, 0);
+    bind(g, done);
+}
+
 // Convert the value in rax from type `from` to type `to`.
 void coerce_rax(NGen g, Type from, Type to) {
     if (to.k == TY_OPT && from.k != TY_OPT && from.k != TY_NONE && nx_scalar(to.args[0])) {
@@ -2080,8 +2156,26 @@ int new_slot(NGen g, string name, bool ref) {
     int disp = 0 - 8 - 8 * g.nslots;
     g.vnames.push(name);
     g.vdisp.push(disp);
+    g.vhas.push(0);
     if (ref) { g.slot_refs.push(disp); }
     return disp;
+}
+
+// An unboxed int? or bool? variable: two slots that hold no references, the value (the
+// variable's vdisp) and the presence flag, 0 or 1 (its vhas). Returns the value slot.
+int new_pair(NGen g, string name) {
+    int has = new_slot(g, name + " has", false);
+    int disp = new_slot(g, name, false);
+    g.vhas[g.vhas.len() - 1] = has;
+    return disp;
+}
+
+// The presence slot of a variable, or 0 when it is not an unboxed pair.
+int lookup_has(NGen g, string name) {
+    for (int i = g.vnames.len() - 1; i >= 0; i -= 1) {
+        if (g.vnames[i] == name) { return g.vhas[i]; }
+    }
+    return 0;
 }
 
 export void open_scope(NGen g) { g.scope_marks.push(g.vnames.len()); }
@@ -2092,21 +2186,42 @@ export void close_scope(NGen g) {
     while (g.vnames.len() > mark) {
         g.vnames.pop();
         g.vdisp.pop();
+        g.vhas.pop();
     }
 }
 
+// Struct layout: one word per field, except an int? or bool? field, which is unboxed in two
+// words, the presence flag (0 or 1) and then the value; neither is a reference. field_index
+// is the field's first word.
 export int field_index(NGen g, string sname, string fname) {
     if (let sd = g.c.structs.get(sname)) {
+        int w = 0;
         for (int i = 0; i < sd.kids.len(); i += 1) {
-            if (sd.kids[i].s == fname) { return i; }
+            if (sd.kids[i].s == fname) { return w; }
+            w += field_words(ty_of(sd.kids[i]));
         }
     }
     return -1;
 }
 
+int field_words(Type t) {
+    if (nx_unboxed(t)) { return 2; }
+    return 1;
+}
+
+// The words a struct's fields take.
 export int field_count(NGen g, string sname) {
-    if (let sd = g.c.structs.get(sname)) { return sd.kids.len(); }
-    return 0;
+    int w = 0;
+    if (let sd = g.c.structs.get(sname)) {
+        for (int i = 0; i < sd.kids.len(); i += 1) { w += field_words(ty_of(sd.kids[i])); }
+    }
+    return w;
+}
+
+// Is the field an unboxed int? or bool?
+bool field_unboxed(NGen g, string sname, string fname) {
+    if (let ft = field_type(g.c, sname, fname)) { return nx_unboxed(ft); }
+    return false;
 }
 
 // Evaluate two operands: left in rax, right in rcx.
@@ -2577,8 +2692,13 @@ void nx_expr(NGen g, Node e) {
             }
         } else {
             int disp = lookup_var(g, e.s);
+            int has = lookup_has(g, e.s);
             if (disp == 0) {
                 unsupported(g, e, "the variable '" + e.s + "'");
+            } else if (has != 0) {
+                load(g, RAX, RBP, disp);
+                load(g, RDX, RBP, has);
+                nx_box_pair(g);
             } else {
                 load(g, RAX, RBP, disp);
             }
@@ -2603,6 +2723,10 @@ void nx_expr(NGen g, Node e) {
         nx_expr(g, e.kids[0]);
         if (fi < 0) {
             unsupported(g, e, "this field access");
+        } else if (field_unboxed(g, ot.name, e.s)) {
+            load(g, RDX, RAX, 8 * fi);
+            load(g, RAX, RAX, 8 * fi + 8);
+            nx_box_pair(g);
         } else {
             load(g, RAX, RAX, 8 * fi);
         }
@@ -2631,9 +2755,17 @@ void nx_expr(NGen g, Node e) {
             Node init = e.kids[i];
             Type ft = mk_type(TY_ERR);
             if (let fty = field_type(g.c, e.s, init.s)) { ft = fty; }
-            gen_coerced(g, init.kids[0], ft);
-            load(g, RDX, RSP, 0);
-            store(g, RDX, 8 * field_index(g, e.s, init.s), RAX);
+            int fw = field_index(g, e.s, init.s);
+            if (nx_unboxed(ft)) {
+                nx_opt(g, init.kids[0]);
+                load(g, RCX, RSP, 0);
+                store(g, RCX, 8 * fw, RDX);
+                store(g, RCX, 8 * fw + 8, RAX);
+            } else {
+                gen_coerced(g, init.kids[0], ft);
+                load(g, RDX, RSP, 0);
+                store(g, RDX, 8 * fw, RAX);
+            }
         }
         tpop(g, RAX);
     } else if (k == N_NEWLIST) {
@@ -2684,6 +2816,14 @@ void nx_assign(NGen g, Node s) {
             return;
         }
         int disp = lookup_var(g, target.s);
+        int has = lookup_has(g, target.s);
+        if (has != 0) {
+            // Optionals have no compound assignment (the checker refuses arithmetic on them).
+            nx_opt(g, rhs);
+            store(g, RBP, has, RDX);
+            store(g, RBP, disp, RAX);
+            return;
+        }
         if (compound) {
             load(g, RAX, RBP, disp);
             tpush(g, nx_ref(tt));
@@ -2701,6 +2841,13 @@ void nx_assign(NGen g, Node s) {
         int fi = field_index(g, ty_of(target.kids[0]).name, target.s);
         nx_expr(g, target.kids[0]);
         tpush(g, true);
+        if (field_unboxed(g, ty_of(target.kids[0]).name, target.s)) {
+            nx_opt(g, rhs);
+            tpop(g, RCX);
+            store(g, RCX, 8 * fi, RDX);
+            store(g, RCX, 8 * fi + 8, RAX);
+            return;
+        }
         if (compound) {
             load(g, RAX, RAX, 8 * fi);
             tpush(g, nx_ref(tt));
@@ -2765,6 +2912,13 @@ void nx_block(NGen g, Node b) {
 
 void nx_simple(NGen g, Node s) {
     if (s.k == N_DECL) {
+        if (nx_unboxed(ty_of(s))) {
+            nx_opt(g, s.kids[0]);
+            int vd = new_pair(g, s.s);
+            store(g, RBP, lookup_has(g, s.s), RDX);
+            store(g, RBP, vd, RAX);
+            return;
+        }
         gen_coerced(g, s.kids[0], ty_of(s));
         int disp = new_slot(g, s.s, nx_ref(ty_of(s)));
         store(g, RBP, disp, RAX);
@@ -2794,14 +2948,19 @@ void nx_stmt(NGen g, Node s) {
     } else if (k == N_IF) {
         int else_l = new_label(g);
         int end_l = new_label(g);
-        nx_expr(g, s.kids[0]);
-        op_rr(g, 133, RAX, RAX);
+        Type ot = ty_of(s.kids[0]);
+        bool scalar = s.n == 1 && nx_unboxed(ot);
+        if (scalar) {
+            // if (let v = e) on an int? or bool?: test the presence flag; nothing is boxed.
+            nx_opt(g, s.kids[0]);
+            op_rr(g, 133, RDX, RDX);
+        } else {
+            nx_expr(g, s.kids[0]);
+            op_rr(g, 133, RAX, RAX);
+        }
         jcc_l(g, CC_E, else_l);
         if (s.n == 1) {
-            Type ot = ty_of(s.kids[0]);
             open_scope(g);
-            bool scalar = ot.k == TY_OPT && nx_scalar(ot.args[0]);
-            if (scalar) { load(g, RAX, RAX, 0); }
             int disp = new_slot(g, s.s2, !scalar);
             store(g, RBP, disp, RAX);
             nx_block(g, s.kids[1]);
@@ -2870,12 +3029,14 @@ void nx_function(NGen g, Node f) {
     g.ret = ty_of(f);
     g.vnames = new List<string>();
     g.vdisp = new List<int>();
+    g.vhas = new List<int>();
     g.scope_marks = new List<int>();
     g.nslots = 0;
     g.slot_refs = new List<int>();
     for (int i = 0; i < f.n; i += 1) {
         g.vnames.push(f.kids[i].s);
         g.vdisp.push(arg_disp(i, f.n));
+        g.vhas.push(0);
         if (nx_ref(ty_of(f.kids[i]))) { g.slot_refs.push(arg_disp(i, f.n)); }
     }
     List<int> patches = frame_enter(g);
@@ -3506,6 +3667,7 @@ void emit_init_globals(NGen g, List<Node> decls, bool any_seachest) {
     bind(g, rt_label(g, "init_globals"));
     g.vnames = new List<string>();
     g.vdisp = new List<int>();
+    g.vhas = new List<int>();
     g.scope_marks = new List<int>();
     g.nslots = 0;
     g.slot_refs = new List<int>();
@@ -3533,6 +3695,7 @@ void emit_init_seachest_globals(NGen g, List<Node> decls) {
     bind(g, rt_label(g, "init_seachest_globals"));
     g.vnames = new List<string>();
     g.vdisp = new List<int>();
+    g.vhas = new List<int>();
     g.scope_marks = new List<int>();
     g.nslots = 0;
     g.slot_refs = new List<int>();
@@ -4002,7 +4165,7 @@ export string? native_generate(Checker c, List<Node> decls, int rt_file, string 
     NGen g = new NGen{c: c, rt_file: rt_file, code: new List<int>(), data: new List<int>(),
         lab_pos: new List<int>(), fix_at: new List<int>(), fix_lab: new List<int>(),
         fn_lab: new Map<int>(), rt_lab: new Map<int>(), lits: new Map<int>(), globals: new Map<int>(),
-        vnames: new List<string>(), vdisp: new List<int>(), scope_marks: new List<int>(), nslots: 0,
+        vnames: new List<string>(), vdisp: new List<int>(), vhas: new List<int>(), scope_marks: new List<int>(), nslots: 0,
         brk: new List<int>(), cont: new List<int>(), ret: mk_type(TY_VOID), failed: false, nfiles: 0,
         track: false, tstack: new List<bool>(), tmax: 0, sp_at: new List<int>(), sp_refs: new List<List<int>>(),
         slot_refs: new List<int>(), descs: new Map<int>(), roots: new List<int>(), const_ints: new Map<int>(),

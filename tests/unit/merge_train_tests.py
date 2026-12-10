@@ -15,6 +15,20 @@ SPEC = importlib.util.spec_from_file_location(
 mt = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(mt)
 
+
+
+def setUpModule():
+    # One clear failure instead of many confusing ones: the tool reads workflow triggers with
+    # PyYAML, and without it (by design) waives nothing.
+    try:
+        import yaml  # noqa: F401
+    except ImportError:
+        raise AssertionError("PyYAML is required: install tools/merge_train/requirements.txt "
+                             "(python3 -m venv .venv-mt && .venv-mt/bin/pip install --require-hashes "
+                             "--only-binary :all: -r tools/merge_train/requirements.txt), and run "
+                             "the tests with .venv-mt/bin/python")
+
+
 LEAD = mt.LEAD_PREFIX
 MAIN = "m" * 40
 

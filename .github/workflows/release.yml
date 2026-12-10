@@ -39,6 +39,13 @@ jobs:
         run: scripts/release-check.sh "${GITHUB_REF_NAME}"
       - name: Reproducibility report (fixpoint and checksums of build/stage2.c and build/stage3.c)
         run: scripts/repro.sh "reproducibility-${PLATFORM}.txt"
+      - name: Merge-train test dependency (PyYAML, pinned by hash)
+        # tools/merge_train reads workflow triggers with PyYAML, which macOS runners lack; its
+        # tests run with this interpreter (tests/run.sh, CAPSTAN_MERGE_TRAIN_PY).
+        run: |
+          python3 -m venv "${RUNNER_TEMP}/merge-train-venv"
+          "${RUNNER_TEMP}/merge-train-venv/bin/pip" install --quiet --require-hashes --only-binary :all: -r tools/merge_train/requirements.txt
+          echo "CAPSTAN_MERGE_TRAIN_PY=${RUNNER_TEMP}/merge-train-venv/bin/python" >> "${GITHUB_ENV}"
       - name: Full test suite (long fuzzing, sanitizers, benchmarks)
         run: |
           set -o pipefail
