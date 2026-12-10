@@ -1806,6 +1806,11 @@ PYEOF
     if CAPSTAN_GC_GEN=0 "$tmp/capn1" build -o "$tmp/capn-nogen.c" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn-nogen.c" "$tmp/capc-stage.c"; then
       ok "native compiler output identical with generational collection off"
     else bad "native CAPSTAN_GC_GEN=0" "output differs"; fi
+    ngpeak="$(CAPSTAN_GC_GEN=0 CAPSTAN_GC_STATS=1 "$tmp/capn1" build -o "$tmp/capn-gp.c" $SRCF 2>&1 >/dev/null | sed -n 's/.* peak_heap=\([0-9]*\).*/\1/p' | tail -1)"
+    if [[ -n "$ngpeak" ]] && CAPSTAN_GC_GEN=0 CAPSTAN_MAX_HEAP="$ngpeak" "$tmp/capn1" build -o "$tmp/capn-gl0.c" $SRCF >/dev/null 2>&1 &&
+       CAPSTAN_MAX_HEAP="$ngpeak" "$tmp/capn1" build -o "$tmp/capn-gl1.c" $SRCF >/dev/null 2>"$tmp/capn-gl.err" && cmp -s "$tmp/capn-gl1.c" "$tmp/capc-stage.c"; then
+      ok "native: generational collection fits the compiler within its full-collection peak heap ($(( ngpeak / 1048576 )) MiB)"
+    else bad "native generational heap limit" "limit ${ngpeak:-?}: $(tail -1 "$tmp/capn-gl.err")"; fi
     if (( FULL )); then
       if CAPSTAN_GC_STRESS=500 "$tmp/capn1" build -o "$tmp/capn-stress.c" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn-stress.c" "$tmp/capc-stage.c"; then
         ok "N5: the native compiler compiles itself collecting every 500 allocations, output identical"
@@ -2050,6 +2055,13 @@ done
 if out="$($PY "$ROOT/tests/gc/gen_verify.py" "$C" "$ROOT/runtime" "$CC" $HARDEN_FLAGS 2>&1)"; then ok "$out"; else bad "generational fault injection" "$out"; fi
 if CAPSTAN_GC_STRESS=1000 CAPSTAN_GC_GEN_VERIFY=1 "$C" build -o "$tmp/genself.c" $SRCF 2>"$tmp/genself.err" && cmp -s "$tmp/genself.c" "$tmp/self.c"; then ok "compiler output identical with every minor collection verified"; else bad "generational self-compile" "$(tail -2 "$tmp/genself.err")"; fi
 if CAPSTAN_GC_GEN=0 "$C" build -o "$tmp/nogen.c" $SRCF && cmp -s "$tmp/nogen.c" "$tmp/self.c"; then ok "compiler output identical with generational collection off"; else bad "CAPSTAN_GC_GEN=0 self-compile" "output differs"; fi
+# A program that fits under a heap limit with full collections fits with generations too:
+# the compiler, at exactly the peak heap of its full-collection self-compile.
+genpeak="$(CAPSTAN_GC_GEN=0 CAPSTAN_GC_STATS=1 "$C" build -o "$tmp/genpeak.c" $SRCF 2>&1 >/dev/null | sed -n 's/.* peak_heap=\([0-9]*\).*/\1/p')"
+if [[ -n "$genpeak" ]] && CAPSTAN_GC_GEN=0 CAPSTAN_MAX_HEAP="$genpeak" "$C" build -o "$tmp/genlim0.c" $SRCF >/dev/null 2>&1 &&
+   CAPSTAN_MAX_HEAP="$genpeak" "$C" build -o "$tmp/genlim1.c" $SRCF >/dev/null 2>"$tmp/genlim.err" && cmp -s "$tmp/genlim1.c" "$tmp/self.c"; then
+  ok "generational collection fits the compiler within its full-collection peak heap ($(( genpeak / 1048576 )) MiB)"
+else bad "generational heap limit" "limit ${genpeak:-?}: $(tail -1 "$tmp/genlim.err")"; fi
 
 section "limits"
 $PY -c "n=100000; open('$tmp/deep.cap','w').write('int main() { return ' + '('*n + '1' + ')'*n + '; }\n')"

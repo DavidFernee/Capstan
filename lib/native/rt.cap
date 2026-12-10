@@ -482,7 +482,8 @@ const int RT_D_FULL_TOTAL = 5032;
 const int RT_HDR_BITS = 7;      // header & ~RT_HDR_BITS is the descriptor
 const int RT_REMEMBERED = 2;
 const int RT_SAVED_MARK = 4;
-const int RT_FULL_EVERY = 8;
+const int RT_FULL_EVERY = 8;     // a full collection after this many minor ones,
+const int RT_OLD_GROWTH = 4;     // or once the old generation has grown by a quarter
 // CAPSTAN_GC_VERIFY: the header of a block the collector freed, which is never reused,
 // and the pattern its payload is filled with. Not a descriptor (those are addresses in the
 // data segment) and none of the three header bits set.
@@ -1045,17 +1046,24 @@ void rt_forget_remembered(int stack) {
 // Is a block with header hdr one the program can hold, rather than a free or quarantined one?
 bool rt_in_use(int hdr) { return hdr != rt_word(RT_D_FREE_DESC) && hdr != RT_QUARANTINED; }
 
-// A full collection starts from no marks.
+// A full collection starts from no marks. Walks the blocks as rt_sweep does, checking the
+// range once (rt_check_sweep) and each size inline: a call per block made this pass cost as
+// much as the rest of a collection.
 void rt_clear_marks() {
-    int p = rt_word(RT_D_HEAP_BASE);
-    int end = rt_word(RT_D_HEAP);
-    while (p < end) {
-        int hdr = rt_hword(p);
-        int size = rt_hword(p + 8);
-        if (size < 16 || (size & 7) != 0 || size > end - p) { rt_mem_fault("a corrupted block size", "CWE-787"); }
-        if (rt_in_use(hdr) && (hdr & 1) == 1) { rt_set_hword(p, hdr - 1); }
+    int lo = rt_word(RT_D_HEAP_BASE);
+    int hi = rt_word(RT_D_HEAP);
+    rt_check_sweep(lo, hi);
+    int free = rt_word(RT_D_FREE_DESC);
+    int p = lo;
+    while (hi - p >= 16) {
+        // p is a block start in [lo, hi), which rt_check_sweep showed to be in the heap.
+        int hdr = rt_peek(p);
+        int size = rt_peek(p + 8);
+        if (size < 16 || (size & 7) != 0 || size > hi - p) { rt_mem_fault("a corrupted block size", "CWE-787"); }
+        if ((hdr & 1) == 1 && hdr != free) { rt_poke(p, hdr - 1); }
         p += size;
     }
+    if (p != hi) { rt_mem_fault("a corrupted block size", "CWE-787"); }
 }
 
 // The young block a reference word refers to, or 0.
@@ -1139,17 +1147,23 @@ void rt_gc_collect(int frame, int ret, int sp, bool want_full) {
     int stack = rt_word(RT_D_MARKSTACK);
     if (stack == 0) { rt_mem_fault("not the mark stack", "CWE-787"); }
     int at_full = rt_word(RT_D_LIVE_AT_FULL);
-    bool full = want_full || rt_word(RT_D_GEN) == 0 || rt_word(RT_D_FULL_TOTAL) == 0
-        || rt_word(RT_D_MINORS) >= RT_FULL_EVERY || rt_word(RT_D_LIVE) > at_full + at_full / 2;
+    // Near the heap limit (more than half of it bumped) every collection is full, so old
+    // garbage never makes a program that fits with full collections exceed it (CWE-400).
+    int hbase = rt_word(RT_D_HEAP_BASE);
+    bool near_limit = rt_word(RT_D_HEAP) - hbase > (rt_word(RT_D_HEAP_END) - hbase) / 2;
+    bool full = want_full || near_limit || rt_word(RT_D_GEN) == 0 || rt_word(RT_D_FULL_TOTAL) == 0
+        || rt_word(RT_D_MINORS) >= RT_FULL_EVERY || rt_word(RT_D_LIVE) > at_full + at_full / RT_OLD_GROWTH;
     if (full) {
         rt_forget_remembered(stack);
-        rt_clear_marks();
+        if (rt_word(RT_D_GEN) != 0) { rt_clear_marks(); }
     } else if (rt_word(RT_D_GEN_VERIFY) != 0) {
         rt_verify_invariant();
     }
     rt_mark_roots(frame, ret, sp, stack);
     if (!full && rt_word(RT_D_GEN_VERIFY) != 0) { rt_verify_minor(frame, ret, sp, stack); }
-    rt_sweep();
+    // With generations off, marks are not sticky: the sweep clears them as it always did,
+    // and a full collection needs no pass of its own to clear them.
+    rt_sweep(rt_word(RT_D_GEN) == 0);
     if (full) {
         rt_set_word(RT_D_LIVE_AT_FULL, rt_word(RT_D_LIVE));
         rt_set_word(RT_D_MINORS, 0);
@@ -1157,6 +1171,14 @@ void rt_gc_collect(int frame, int ret, int sp, bool want_full) {
     } else {
         rt_set_word(RT_D_MINORS, rt_word(RT_D_MINORS) + 1);
         rt_set_word(RT_D_MINOR_TOTAL, rt_word(RT_D_MINOR_TOTAL) + 1);
+        // The peak bound (GENERATIONAL-GC.md §3): after a minor collection the next comes
+        // after as much allocation as was live at the last full one, not the live size
+        // now, which counts old garbage. Near the limit, sooner, as rt_sweep decides.
+        int room = at_full;
+        int left = (rt_word(RT_D_HEAP_END) - rt_word(RT_D_HEAP)) / 2;
+        if (room > left) { room = left; }
+        if (room < RT_MIN_TRIGGER) { room = RT_MIN_TRIGGER; }
+        rt_set_word(RT_D_TRIGGER, rt_word(RT_D_ALLOCATED) + room);
     }
     rt_set_word(RT_D_INGC, 0);
 }
@@ -1170,7 +1192,7 @@ void rt_check_sweep(int base, int end) {
 // (programs allocate the same sizes again, so exact-size reuse is the common case),
 // except that a run of 4 KiB or more becomes one large block any size can split. A run
 // that reaches the bump pointer gives its space back to it.
-void rt_sweep() {
+void rt_sweep(bool clear_marks) {
     int base = rt_word(RT_D_HEAP_BASE);
     int end = rt_word(RT_D_HEAP);
     int free = rt_word(RT_D_FREE_DESC);
@@ -1179,7 +1201,7 @@ void rt_sweep() {
     int run = 0;
     int p = base;
     if (rt_word(RT_D_VERIFY) != 0) {
-        rt_sweep_quarantine();
+        rt_sweep_quarantine(clear_marks);
         return;
     }
     rt_check_sweep(base, end);
@@ -1198,7 +1220,9 @@ void rt_sweep() {
         int size = rt_peek(p + 8);
         if (size < RT_MIN_BLOCK || (size & 7) != 0 || size > end - p) { rt_mem_fault("a corrupted block size", "CWE-787"); }
         if ((hdr & 1) == 1) {
-            // The mark stays: the block is old until the next full collection.
+            // The mark stays (the block is old until the next full collection), unless
+            // generations are off.
+            if (clear_marks) { rt_poke(p, hdr - 1); }
             live += size;
             if (run != 0) {
                 // The dead blocks [run, p) go back on the free lists. A run of 4 KiB or
@@ -1263,7 +1287,7 @@ void rt_sweep() {
 // a precise root, an earlier one missed a reference to it (rt_mark_word stops the
 // program); a program that reads one sees the pattern, which differential tests catch.
 // The heap only grows, so this is for tests, not production.
-void rt_sweep_quarantine() {
+void rt_sweep_quarantine(bool clear_marks) {
     int base = rt_word(RT_D_HEAP_BASE);
     int end = rt_word(RT_D_HEAP);
     int free = rt_word(RT_D_FREE_DESC);
@@ -1275,7 +1299,8 @@ void rt_sweep_quarantine() {
         if (size < 16 || size % 8 != 0) { rt_mem_fault("a corrupted block size", "CWE-787"); }
         if (hdr != free && hdr != RT_QUARANTINED) {
             if ((hdr & 1) == 1) {
-                live += size;      // the mark stays (sticky)
+                if (clear_marks) { rt_set_hword(p, hdr - 1); }   // sticky unless generations are off
+                live += size;
             } else {
                 rt_set_hword(p, RT_QUARANTINED);
                 for (int w = p + 16; w < p + size; w += 8) { rt_set_hword(w, RT_POISON); }

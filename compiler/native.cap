@@ -2718,20 +2718,26 @@ void nx_expr(NGen g, Node e) {
         int nf = field_count(g, e.s);
         int bytes = 8 * nf;
         if (bytes == 0) { bytes = 8; }
-        mov_ri(g, RDI, bytes);
-        mov_ri(g, RSI, struct_desc(g, e.s));
-        tcall_rt(g, "alloc", 0);
-        tpush(g, true);
-        for (int i = 0; i < e.kids.len(); i += 1) {
+        // The fields are evaluated first, in order, onto the stack, then the struct is
+        // allocated and filled: a literal is young when its fields are stored, so it does not
+        // keep the young objects it holds alive as an old object would until the next full
+        // collection. The stores still go through store_heap (GENERATIONAL-GC.md §4).
+        int nk = e.kids.len();
+        for (int i = 0; i < nk; i += 1) {
             Node init = e.kids[i];
             Type ft = mk_type(TY_ERR);
             if (let fty = field_type(g.c, e.s, init.s)) { ft = fty; }
             gen_coerced(g, init.kids[0], ft);
-            load(g, RDX, RSP, 0);
-            // The literal was allocated before its fields were evaluated: it may be old.
-            store_heap(g, RDX, 8 * field_index(g, e.s, init.s), RAX);
+            tpush(g, nx_ref(ft));
         }
-        tpop(g, RAX);
+        mov_ri(g, RDI, bytes);
+        mov_ri(g, RSI, struct_desc(g, e.s));
+        tcall_rt(g, "alloc", 0);
+        for (int i = 0; i < nk; i += 1) {
+            load(g, RCX, RSP, 8 * (nk - 1 - i));
+            store_heap(g, RAX, 8 * field_index(g, e.s, e.kids[i].s), RCX);
+        }
+        tdrop(g, nk);
     } else if (k == N_NEWLIST) {
         Type lt = ty_of(e);
         int refs = 0;
@@ -4229,18 +4235,22 @@ void nx_enum_value(NGen g, Node e) {
         for (int f = 0; f < vn.kids.len(); f += 1) {
             if (nx_ref(ty_of(vn.kids[f]))) { offs.push(1 + f); }
         }
+        // The payload first, then the block (as for struct literals, nx_expr N_NEW).
+        int na = e.kids.len();
+        for (int a = 0; a < na; a += 1) {
+            gen_coerced(g, e.kids[a], ty_of(vn.kids[a]));
+            tpush(g, nx_ref(ty_of(vn.kids[a])));
+        }
         mov_ri(g, RDI, 8 * enum_words(g, e.s2));
         mov_ri(g, RSI, desc_for(g, "enum:" + e.s2 + ":" + int_to_str(e.n), NK_FIXED, offs));
         tcall_rt(g, "alloc", 0);
         mov_ri(g, RCX, e.n);
         store(g, RAX, 0, RCX);                  // heap-store: scalar (tag of a block just allocated)
-        tpush(g, true);
-        for (int a = 0; a < e.kids.len(); a += 1) {
-            gen_coerced(g, e.kids[a], ty_of(vn.kids[a]));
-            load(g, RDX, RSP, 0);
-            store_heap(g, RDX, 8 * (1 + a), RAX);
+        for (int a = 0; a < na; a += 1) {
+            load(g, RCX, RSP, 8 * (na - 1 - a));
+            store_heap(g, RAX, 8 * (1 + a), RCX);
         }
-        tpop(g, RAX);
+        tdrop(g, na);
     } else {
         unsupported(g, e, "this enum value");
     }

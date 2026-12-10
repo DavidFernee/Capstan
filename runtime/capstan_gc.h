@@ -85,6 +85,7 @@
 #define CAP_KINDS 3          /* 0: may hold pointers, 1: pointer-free, 2: secret (pointer-free, wiped) */
 #define CAP_WB_LOG 1024      /* store-log entries before they are moved onto the cards */
 #define CAP_GC_FULL_EVERY 8  /* a full collection after this many minor ones */
+#define CAP_GC_OLD_GROWTH 4  /* ... or once the old generation has grown by a quarter */
 
 __attribute__((noreturn, cold, noinline)) static void cap_panic(const char *what, const char *cwe, int64_t loc);
 
@@ -1063,9 +1064,13 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
     if (h->nlarge) qsort(h->large, h->nlarge, sizeof(CapLarge), cap_gc_large_cmp);
     cap_gc_ptab_check();
     /* The first collection is full: it sets the old generation's size the policy uses. */
-    int full = request_full || !h->gen || !h->barriered || h->full_total == 0 ||
+    /* Near the heap limit (more than half of it in use) every collection is full: old
+       garbage and the fragmentation it leaves must never make a program that fits with
+       full collections stop with the limit exceeded (CWE-400). */
+    int near_limit = h->max_heap && h->heap > h->max_heap / 2;
+    int full = request_full || near_limit || !h->gen || !h->barriered || h->full_total == 0 ||
                h->minors_since_full >= CAP_GC_FULL_EVERY ||
-               h->live > cap_gc_saturating_add(h->live_at_full, h->live_at_full / 2);
+               h->live > cap_gc_saturating_add(h->live_at_full, h->live_at_full / CAP_GC_OLD_GROWTH);
     if (full) {
         h->wb_n = 0;
         h->wb_last = NULL;
@@ -1195,6 +1200,15 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
     } else {
         h->minors_since_full++;
         h->minor_total = cap_gc_saturating_add(h->minor_total, 1);
+    }
+    /* The peak bound (GENERATIONAL-GC.md §3): the next collection comes after as much new
+       allocation as the live size at the last full collection, not the live size now,
+       which counts old garbage; and the old generation may grow to 1 + 1/CAP_GC_OLD_GROWTH
+       of that size before a full collection. A full-only collector peaks near twice the
+       live size; this one near (2 + 1/CAP_GC_OLD_GROWTH) times it. */
+    {
+        size_t basis = h->live_at_full;
+        h->threshold = basis > CAP_MIN_THRESHOLD ? basis : CAP_MIN_THRESHOLD;
     }
     /* No young objects remain: the remembered set starts empty. */
     h->wb_n = 0;

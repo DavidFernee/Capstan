@@ -24,9 +24,6 @@ RT = os.path.join(ROOT, "lib", "native", "rt.cap")
 INJECTIONS = [
     ("field assignment", "        tpop(g, RDX);\n        store_heap(g, RDX, 8 * fi, RAX);",
      "        tpop(g, RDX);\n        store(g, RDX, 8 * fi, RAX);"),
-    ("struct literal field", "store_heap(g, RDX, 8 * field_index(g, e.s, init.s), RAX);",
-     "store(g, RDX, 8 * field_index(g, e.s, init.s), RAX);"),
-    ("enum payload", "store_heap(g, RDX, 8 * (1 + a), RAX);", "store(g, RDX, 8 * (1 + a), RAX);"),
     ("list element and map update (index store)", "store_heap_obj(g, RAX, 0, RDX, R9);", "store(g, RAX, 0, RDX);"),
     ("list push element", "store_heap_obj(g, RDX, 0, RCX, R9);", "store(g, RDX, 0, RCX);"),
     ("list push growth", "store_heap(g, R8, 16, RAX);", "store(g, R8, 16, RAX);"),

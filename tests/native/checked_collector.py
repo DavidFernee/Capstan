@@ -23,7 +23,7 @@ RAW_USERS = {
     "rt_mark_pop", "rt_mark_clear", "rt_table", "rt_stack_word", "rt_text_word",
     # hot paths, checked inline
     "rt_init_block", "rt_set_start", "rt_is_start", "rt_mark_word", "rt_trace",
-    "rt_safepoint", "rt_sweep",
+    "rt_safepoint", "rt_sweep", "rt_clear_marks",
 }
 
 PROGRAM = """
@@ -58,6 +58,10 @@ EXPECTED = "total 786696\n"
 
 # (name, text in rt.cap, replacement, environment, expected message)
 MUTATIONS = [
+    ("full collection's mark-clearing walk reads a size that is not a whole number of words",
+     "        int size = rt_peek(p + 8);\n        if (size < 16 || (size & 7) != 0 || size > hi - p) { rt_mem_fault(\"a corrupted block size\", \"CWE-787\"); }\n        if ((hdr & 1) == 1 && hdr != free)",
+     "        int size = rt_peek(p + 8) + 4;\n        if (size < 16 || (size & 7) != 0 || size > hi - p) { rt_mem_fault(\"a corrupted block size\", \"CWE-787\"); }\n        if ((hdr & 1) == 1 && hdr != free)",
+     {"CAPSTAN_GC_STRESS": "1"}, "a corrupted block size [CWE-787 prevented]"),
     ("block size corrupted by the allocator",
      "    rt_poke(block + 8, size);\n    rt_set_start(block, true);",
      "    rt_poke(block + 8, size + 1048576);\n    rt_set_start(block, true);",

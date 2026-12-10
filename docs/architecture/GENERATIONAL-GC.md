@@ -59,9 +59,14 @@ that call (review rv24 B5). An early return after a store needs its own barrier.
 between is a store into a young object, which a minor collection traces in full if it is
 reachable. The C code generator uses this for construction only, and arranges it explicitly:
 a struct or enum literal evaluates all its field expressions first, then allocates, then
-stores them (section 4). The native generator allocates a literal before evaluating its
-fields, so it has no fresh exemption: every store into a literal gets a barrier (rv24 B2).
-Any store into an object after a possible allocation gets a barrier.
+stores them (section 4). The native generator now does the same (fields onto the stack,
+then the block), but it keeps the barrier on every literal store all the same: it has no
+fresh exemption (rv24 B2), and the barrier's first test fails at once on a young block.
+Evaluating first matters for more than the barrier: a literal allocated first and promoted
+by a collection inside its own field expressions would, once stored into, keep every young
+object it holds alive until the next full collection, and on the allocation benchmark that
+nepotism cost half again the instructions of a full-only run. Any store into an object
+after a possible allocation gets a barrier.
 
 **Stores into pointer-free and secret objects need no barrier**: the collector never scans
 those objects, so what they hold is never a reference. The exemption is decided by the
@@ -97,11 +102,24 @@ store would go unrecorded: this is exactly the kind of mistake the verification 
 
 - A collection is full when generational collection is disabled (`CAPSTAN_GC_GEN=0`), when
   eight minors have run since the last full collection, when the bytes held by old objects
-  have grown by half since the last full collection, and whenever the heap limit is near
+  have grown by a quarter since the last full collection, when more than half of the heap
+  limit is in use, and whenever the heap limit is near
   (the paths that collect because an allocation would exceed `CAPSTAN_MAX_HEAP` always
   collect fully, so floating garbage never causes an out-of-memory stop that a full
   collection would have avoided).
-- Otherwise it is minor. The allocation threshold that triggers a collection is unchanged.
+- Otherwise it is minor. After a full collection the next comes, as before, after as much new
+  allocation as is live (at least 8 MiB in C, 4 MiB native); after a minor one, after as much
+  as was live at the last full collection, not as much as is marked now (which counts old
+  garbage).
+- **Peak bound.** With L the live size at the last full collection, a full-only collector's
+  heap peaks near 2L (L live plus L of new allocation). Here the old generation is at most
+  1.25 L before a full collection is forced, and new allocation between collections at most
+  L, so the heap peaks near 2.25 L: at most about 1.125 times the full-only peak, apart from
+  fragmentation, which no non-moving collector bounds. Above half of the heap limit every
+  collection is full, so near the limit the collector behaves as the full-only one, and
+  `tests/run.sh` checks on both backends that the compiler, which fits within the peak heap
+  of its full-only self-compilation, still fits there with generations on. Measured figures
+  are in section 8.
 - No program is stopped for exhaustion after only a minor collection: every path that would
   report the heap limit exceeded or out of memory runs a full collection first and decides
   on what is left after it (rv24 L3; in the native allocator the `collected` flag must not
