@@ -1,9 +1,9 @@
 # Termination v0.1: no infinite loop, no unbounded recursion
 
-**Status:** adopted (decisions at the end). Section 2 is a measurement of `main` at 9f2a52c1
-(10 December 2026); sections 3 to 8 are the design. Implemented so far (section 12): the syntax
-(`decreases`, the range `for`) and the termination report with its CI ratchet, T8 stages (1) and
-(2) without `while (let ...)`.
+**Status:** adopted. David accepted T1 to T10 on 10 December 2026 (see "Decisions" at the end).
+Section 2 is a measurement of `main` at 9f2a52c1 (10 December 2026); sections 3 to 8 are the design.
+Implemented so far (section 12): the syntax (`decreases`, the range `for`) and the termination
+report with its CI ratchet, T8 stages (1) and (2) without `while (let ...)`.
 **Direction it answers:** D16 in `docs/proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md` (PR #1044):
 infinite loops (CWE-835) and unbounded recursion (CWE-674) become inexpressible, language-wide.
 "Our design principle must always be to make vulnerabilities inexpressible." D16 asks first for a
