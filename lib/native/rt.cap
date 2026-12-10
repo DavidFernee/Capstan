@@ -3055,7 +3055,13 @@ string rt_sys_xfsgeom(int fd) { if (fd < 0) { return ""; } return ""; }
 // spelling by rules not known here (listed, or refused); 2 if it may fold as Linux's utf8
 // casefolding does (listed where it can be, otherwise the Unicode rule); 3 if it may fold ASCII
 // case, xfs ascii-ci (listed where it can be, otherwise probed). As in the C runtime.
+// tests/fs/fs_names.py only, in a copy of this file it builds with true: every directory may fold
+// as Linux's utf8 casefolding does and cannot be listed, and the U+00AD probe fails as an I/O error
+// would (the native counterpart of the C runtime's CAP_FS_TEST_PROBE_FAIL). False here.
+const bool RT_FS_TEST_PROBE_FAIL = false;
+
 int rt_fs_may_fold(int dirfd) {
+    if (RT_FS_TEST_PROBE_FAIL) { return 2; }
     string sf = rt_sys_fstatfs(dirfd);
     if (rt_le(sf, 0, 8) != 0) { return 1; }
     int t = rt_le(sf, 8, 8) & 4294967295;
@@ -3088,6 +3094,11 @@ int rt_fs_may_fold(int dirfd) {
 // The inode of name in dirfd (not following a link); -1 if nothing answers to it (ENOENT, and
 // only that); -2 if the lookup failed otherwise, which proves nothing.
 int rt_fs_ino(int dirfd, string name) {
+    if (RT_FS_TEST_PROBE_FAIL) {
+        for (int i = 0; i + 1 < name.len(); i += 1) {
+            if (name.at(i) == 0xC2 && name.at(i + 1) == 0xAD) { return -2; }
+        }
+    }
     string st = rt_sys_stat(dirfd, name, 256);
     int r = rt_le(st, 0, 8);
     if (r == -2) { return -1; }
@@ -3116,7 +3127,8 @@ int rt_fs_exact(int dirfd, string name, int ino_in) {
         if (ino < 0) { return 0; }
     }
     if (name.len() > 255) { return -84; }
-    int lfd = rt_sys_openat(dirfd, ".", 589824, 0);
+    int lfd = -1;
+    if (!RT_FS_TEST_PROBE_FAIL) { lfd = rt_sys_openat(dirfd, ".", 589824, 0); }
     if (lfd >= 0) {
         bool more = true;
         while (more) {

@@ -1085,11 +1085,16 @@ def _fs_errno(e):
     if n in (E.EFBIG, E.ENOSPC, E.EDQUOT, E.ENAMETOOLONG): return _HE_LIMIT
     if n == E.EILSEQ: return _HE_FS_NAME_COLLISION   # _fs_walk: not the stored name
     return _HE_PLATFORM
+# tests/fs/fs_names.py only, in a copy it writes with True: every directory may fold as Linux's
+# utf8 casefolding does and cannot be listed, and the U+00AD probe fails as an I/O error would
+# (the C runtime's CAP_FS_TEST_PROBE_FAIL). False here.
+_FS_TEST_PROBE_FAIL = False
 def _fs_may_fold(dirfd):
     # cap_fs_may_fold: 0 if the directory compares names by bytes; 1 if it may match another
     # spelling by rules not known here (listed, or refused); 2 if it may fold as Linux's utf8
     # casefolding does (listed where it can be, otherwise the Unicode rule); 3 if it may fold ASCII
     # case, xfs ascii-ci (listed where it can be, otherwise probed). As in the C runtime.
+    if _FS_TEST_PROBE_FAIL: return 2
     if not sys.platform.startswith("linux"): return 1
     import ctypes, fcntl, array
     buf = ctypes.create_string_buffer(256)
@@ -1122,6 +1127,7 @@ def _fs_may_fold(dirfd):
 def _fs_ino(dirfd, name):
     # cap_fs_ino: the inode name reaches in dirfd (not through a link); None if nothing answers to
     # it (ENOENT, and only that); -1 if the lookup failed otherwise, which proves nothing.
+    if _FS_TEST_PROBE_FAIL and b"\xc2\xad" in name: return -1
     try: return os.stat(name, dir_fd=dirfd, follow_symlinks=False).st_ino
     except FileNotFoundError: return None
     except OSError: return -1
@@ -1140,7 +1146,7 @@ def _fs_exact(dirfd, name, ino):
         if ino == -1: return False
         if ino is None: return True
     if len(name) > 255: return False
-    try: lfd = os.open(b".", _FS_DIR, dir_fd=dirfd)
+    try: lfd = None if _FS_TEST_PROBE_FAIL else os.open(b".", _FS_DIR, dir_fd=dirfd)
     except OSError: lfd = None
     if lfd is not None:
         try:

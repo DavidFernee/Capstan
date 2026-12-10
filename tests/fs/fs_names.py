@@ -47,6 +47,11 @@ UNICODE = {
     # The same, with the U+00AD probe failing as an I/O error would: a lookup that cannot say is
     # never a miss (rv22 L2), so "123" is refused.
     5: ["u-semicolon none -24", "u-grave none -24", "u-digits none -24", "u-letters none -24", "u-nfd none -24"],
+    # The native runtime and stage 0 built with their test switch on (RT_FS_TEST_PROBE_FAIL,
+    # _FS_TEST_PROBE_FAIL): every directory search-only and possibly folding, real lookups, and the
+    # U+00AD probe failing. "123" has no other probe and is refused; "abc" is proved exact by its
+    # case-swapped probe, which finds nothing.
+    6: ["u-semicolon none -21", "u-grave none -21", "u-digits none -24", "u-letters ok A", "u-nfd none -21"],
 }
 ROOTS = ["arg-directory ok I", "arg-directory-of-file none", "arg-directory-out-of-range none",
          "arg-name file.txt", "arg-parent ok F", "arg-name-of-directory d", "start ok T",
@@ -92,9 +97,22 @@ def main():
             subprocess.run([capstanc, "native", "--strict", "--rt", os.path.join(root, "lib", "native", "rt.cap"), "-o", nexe, src], check=True)
             os.chmod(nexe, 0o700)
             builds.append(("native backend", [nexe], 0))
+            rt = open(os.path.join(root, "lib", "native", "rt.cap")).read()
+            assert rt.count("const bool RT_FS_TEST_PROBE_FAIL = false;") == 1
+            frt = os.path.join(tmp, "rt-probe-fail.cap")
+            open(frt, "w").write(rt.replace("const bool RT_FS_TEST_PROBE_FAIL = false;", "const bool RT_FS_TEST_PROBE_FAIL = true;"))
+            fexe = os.path.join(tmp, "n-native-probe-fail")
+            subprocess.run([capstanc, "native", "--strict", "--rt", frt, "-o", fexe, src], check=True)
+            os.chmod(fexe, 0o700)
+            builds.append(("native backend, failing probe", [fexe], 6))
         s0 = os.path.join(tmp, "n0.py")
         subprocess.run([sys.executable, "-I", os.path.join(root, "bootstrap", "capstan0.py"), s0, src], check=True)
         builds.append(("stage 0", [sys.executable, "-I", s0], 0))
+        s0_src = open(s0).read()
+        assert s0_src.count("_FS_TEST_PROBE_FAIL = False") == 1
+        fs0 = os.path.join(tmp, "n0-probe-fail.py")
+        open(fs0, "w").write(s0_src.replace("_FS_TEST_PROBE_FAIL = False", "_FS_TEST_PROBE_FAIL = True"))
+        builds.append(("stage 0, failing probe", [sys.executable, "-I", fs0], 6))
         for k, (label, cmd, folding) in enumerate(builds):
             work = os.path.join(tmp, "w%d" % k)
             tree(work)
