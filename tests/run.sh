@@ -671,6 +671,19 @@ else
   bad "std/collections differential test" "$out"
 fi
 
+section "std/json: strict, bounded RFC 8259 / I-JSON parsing and writing (lib/std/)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/tests/std/json_tests.cap" 2>&1)"; then
+  ok "std/json: $(tail -n 1 <<<"$out")"
+else
+  bad "std/json tests" "$out"
+fi
+# shellcheck disable=SC2086  # coll_native is empty or one word
+if out="$(python3 -I "$ROOT/tests/std/json_diff.py" "$ROOT" $coll_native 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "std/json differential test" "$out"
+fi
+
 section "chronometer: monotonic clock, durations, deadlines and embargoes (lib/std/chronometer.cap)"
 if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/tests/chronometer/chronometer_tests.cap" 2>&1)"; then
   ok "chronometer: $(tail -n 1 <<<"$out")"
