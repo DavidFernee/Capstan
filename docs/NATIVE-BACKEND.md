@@ -55,10 +55,12 @@ programs and examples compile natively and behave identically").
 
 ## What a native program looks like
 
-- **Values.** Every value is one 64-bit word: integers, booleans (0 or 1), and
-  references to heap objects. `none` is 0; an optional `int` or `bool` refers to a box.
-  Strings are `[length][bytes][NUL]`; lists are `[length][capacity][items]`; a struct
-  is one word per field, in declaration order.
+- **Values.** Integers, booleans (0 or 1) and references to heap objects are one
+  64-bit word. Since #1061, scalar optionals (`int?` and `bool?`) in locals and struct
+  fields are two words (value and presence); parameters, results and payloads retain
+  the one-word boxed ABI, with `none` represented by 0 and conversions at boundaries.
+  Strings are `[length][bytes][NUL]`; lists are `[length][capacity][items]`;
+  struct fields follow declaration order, with two words for each scalar optional.
 - **Calls.** Arguments are pushed left to right; the result returns in `rax`; the
   caller removes the arguments. Temporaries live on the stack, so operands are always
   evaluated left to right, as the language requires.
