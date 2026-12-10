@@ -18,6 +18,11 @@ Each run does the following:
                       A train of one: the failure is that pull request's. Comment on it, and leave
                       it out until its head changes or the lead session approves it again.
        cancelled only re-run the cancelled jobs (at most twice), then wait.
+     macOS shard jobs that GitHub never started for want of a runner (cancelled, zero steps,
+     annotated "not acquired by Runner of type hosted") are set aside: if everything else passed,
+     the train lands, and #1033 is told which macOS jobs did not run. They are never a member's
+     failure. Each run also looks at main's tip: such macOS jobs there are re-run (at most twice),
+     and a macOS job that ran and failed there is reported on #1033.
   2. If no train is open (or one has just landed or closed), build the next: up to --batch eligible
      pull requests (default 6, at most 8), oldest approval first, each merged with --no-ff onto
      current main. One that
@@ -187,6 +192,83 @@ def checks_state(check_runs, statuses, required=REQUIRED_CHECKS):
     if not bad_status and all(r["conclusion"] == "cancelled" for r in bad):
         return "cancelled"
     return "red"
+
+
+# macOS capacity (David, 10 December 2026). GitHub sometimes never starts a macOS job: no hosted
+# runner acquires it, it ends `cancelled` with zero steps, and its check run carries the annotation
+# below. A train may land when the only jobs that did not pass are such macOS `ci` shard jobs and
+# every Linux shard and every other check passed on the train's commit; macOS then runs on `main`
+# (its push run), where the tool re-runs those jobs if capacity cancels them again and reports a
+# red macOS result on the coordination issue. Such a cancellation is never a member's failure.
+CAPACITY_ANNOTATION = "The job was not acquired by Runner of type hosted even after multiple attempts"
+SHARD_JOB = re.compile(r"test \(([^,()]+), ([^,()]+), ([^,()]+)\)")
+GATE_JOB = re.compile(r"test \(([^,()]+), ([^,()]+)\)")      # one per platform; fails unless every shard passed
+MACOS_SHARD_JOB = re.compile(r"test \((macos-[^,()]+), ([^,()]+), ([^,()]+)\)")
+MACOS_RED_MARKER = "<!-- merge-train-macos-red:{sha} -->"
+MACOS_UNRUN_MARKER = "<!-- merge-train-macos-unrun:{sha} -->"
+
+
+def job_id(check_run):
+    """The Actions job behind a check run (its id, which the details URL repeats)."""
+    m = re.search(r"/job/(\d+)", check_run.get("details_url") or "")
+    return int(m.group(1)) if m else check_run.get("id")
+
+
+def capacity_candidate(check_run):
+    """Worth asking the API about: a finished, cancelled macOS `ci` shard job."""
+    return (MACOS_SHARD_JOB.fullmatch(check_run.get("name") or "") is not None
+            and check_run.get("status") == "completed" and check_run.get("conclusion") == "cancelled")
+
+
+def is_capacity_cancelled(check_run, job, annotations):
+    """True only if GitHub never started this macOS shard job for want of a runner: cancelled, no
+    runner, zero steps, macOS labels, and the 'not acquired' annotation. A job cancelled by hand or
+    superseded after it started has steps or a runner; one that failed is not cancelled."""
+    if not capacity_candidate(check_run) or not isinstance(job, dict):
+        return False
+    if job.get("status") != "completed" or job.get("conclusion") != "cancelled":
+        return False
+    if job.get("steps") != [] or job.get("runner_name"):
+        return False
+    if not any(str(l).startswith("macos") for l in job.get("labels") or []):
+        return False
+    return any(CAPACITY_ANNOTATION in (a.get("message") or "") for a in annotations or [])
+
+
+def effective_runs(check_runs, capacity_ids):
+    """The check runs as the train judges them: (runs, waived job names).
+
+    Capacity-cancelled macOS shard jobs (ids in capacity_ids) are left out and named in waived.
+    The per-platform gates `test (<os>, <cc>)` fail (or are cancelled with the gate matrix)
+    whenever any shard did not pass, so when every shard that did not pass was cancelled, a failed
+    or cancelled gate says nothing of its own: it is dropped if every such shard was a capacity
+    cancellation, and counts as cancelled otherwise (a job cancelled by hand is re-run, never
+    landed and never blamed). A shard that failed keeps every gate as it is."""
+    shards = [r for r in check_runs if SHARD_JOB.fullmatch(r.get("name") or "")]
+    bad = [r for r in shards if r.get("status") == "completed" and r.get("conclusion") not in OK_CONCLUSIONS]
+    cap = [r for r in bad if r.get("id") in capacity_ids and capacity_candidate(r)]
+    explained = (bad and all(r.get("status") == "completed" for r in shards)
+                 and all(r["conclusion"] == "cancelled" for r in bad))
+    only_capacity = explained and len(cap) == len(bad)
+    out = []
+    for r in check_runs:
+        if any(r is c for c in cap):
+            continue
+        if (explained and GATE_JOB.fullmatch(r.get("name") or "") and r.get("status") == "completed"
+                and r.get("conclusion") in ("failure", "cancelled")):
+            if not only_capacity:
+                out.append(dict(r, conclusion="cancelled"))
+            continue
+        out.append(r)
+    return out, sorted(r["name"] for r in cap)
+
+
+def macos_failures(check_runs):
+    """macOS jobs (not the per-platform gates, which fail for any shard) that ran and did not pass."""
+    return sorted("%s (%s)" % (r["name"], r["conclusion"]) for r in check_runs
+                  if "(macos-" in (r.get("name") or "") and not GATE_JOB.fullmatch(r["name"])
+                  and r.get("status") == "completed"
+                  and r.get("conclusion") not in OK_CONCLUSIONS | {"cancelled"})
 
 
 def failing_checks(check_runs, statuses):
@@ -362,6 +444,26 @@ class GitHub:
 
     def comment(self, n, body):
         return self.write("POST", "issues/%d/comments" % n, {"body": body}, "comment on #%d" % n)
+
+
+def capacity_cancelled(gh, check_runs):
+    """({check run id: Actions job} for the capacity-cancelled macOS shard jobs, [errors]).
+
+    Asks the API only about cancelled macOS shard jobs. A lookup that fails is an error, so
+    that the caller neither lands nor blames on a guess."""
+    found, errors = {}, []
+    for r in check_runs:
+        if not capacity_candidate(r):
+            continue
+        try:
+            job = gh.get("actions/jobs/%d" % job_id(r))
+            notes = gh.get("check-runs/%d/annotations" % r["id"])
+        except (RuntimeError, KeyError, TypeError, ValueError) as e:
+            errors.append("%s: %s" % (r["name"], e))
+            continue
+        if is_capacity_cancelled(r, job, notes):
+            found[r["id"]] = job
+    return found, errors
 
 
 def merge_is_clean(repo_dir, commit, p1, p2):
@@ -778,14 +880,33 @@ class Run:
                 return False
         return True
 
+    def judge(self, sha):
+        """The checks of a commit, with macOS capacity cancellations set aside (effective_runs).
+        Returns a dict: runs and statuses as GitHub gives them, effective runs, state, waived job
+        names, the capacity-cancelled jobs by check run id, and lookup errors."""
+        runs, statuses = self.gh.checks(sha)
+        cap, errors = capacity_cancelled(self.gh, runs)
+        eff, waived = effective_runs(runs, set(cap))
+        return {"runs": runs, "statuses": statuses, "effective": eff, "waived": waived,
+                "capacity": cap, "errors": errors, "state": checks_state(eff, statuses)}
+
     def handle_train(self, train, main_sha):
         """Returns (done, next_members): done means stop this run; next_members forces the next
         train's membership (bisection)."""
         n, head = train["number"], train["head"]["sha"]
         state = decode_state(train.get("body"))
-        runs, statuses = self.gh.checks(head)
-        st = checks_state(runs, statuses)
-        missing = missing_train_platforms(runs)
+        j = self.judge(head)
+        if j["errors"]:
+            # Whether a cancelled macOS job was a capacity cancellation is unknown: neither land
+            # nor blame on a guess. The next run asks again.
+            self.log("train #%d: could not classify cancelled macOS jobs (%s); waiting" % (
+                n, "; ".join(j["errors"])))
+            return True, None
+        runs, statuses, st, waived = j["effective"], j["statuses"], j["state"], j["waived"]
+        if waived:
+            self.log("train #%d: macOS jobs GitHub never started (runner capacity): %s" % (
+                n, ", ".join(waived)))
+        missing = missing_train_platforms(j["runs"])
         if missing and st in ("green", "red", "cancelled"):
             # Every check that started has finished, but not every platform ran: the train was not
             # fully tested. Blame no pull request; close it so the next run builds afresh.
@@ -822,8 +943,8 @@ class Run:
             members = state["members"]
             if len(members) == 1:
                 m = members[0]
-                main_runs, main_statuses = self.gh.checks(state["base"])
-                main_st = checks_state(main_runs, main_statuses)
+                main_j = self.judge(state["base"])
+                main_st = "unknown" if main_j["errors"] else main_j["state"]
                 if main_st != "green":
                     # Don't blame a pull request for a base that is not itself known good.
                     self.gh.comment(COORDINATION_ISSUE, "%s Train #%d (#%d alone) failed, but `main` "
@@ -859,15 +980,29 @@ class Run:
         for pr in missing:
             self.gh.comment(pr, "%s Train #%d landed with this pull request's head, but GitHub does "
                             "not show it as merged. Please check it by hand." % (WORKER_PREFIX, n))
-        self.gh.comment(COORDINATION_ISSUE, "%s Landed train #%d: %s.%s" % (
+        capacity_note = ""
+        if waived:
+            capacity_note = (
+                "\n\nLanded under the macOS capacity rule (David, 10 December 2026): GitHub never "
+                "started %s on the train's commit `%s` (no hosted runner acquired them: cancelled "
+                "with zero steps, annotated \"%s\"). Every Linux shard and every other check "
+                "passed on that commit. macOS is now tested by the `ci` push run on `main` at `%s`; "
+                "the merge train re-runs its macOS jobs if capacity cancels them again, and reports "
+                "a red macOS result here, to be fixed like any other failure." % (
+                    ", ".join("`%s`" % w for w in waived), head, CAPACITY_ANNOTATION,
+                    (r or {}).get("sha", "the landed commit")))
+        self.gh.comment(COORDINATION_ISSUE, "%s Landed train #%d: %s.%s%s" % (
             WORKER_PREFIX, n, ", ".join("#%d" % m["pr"] for m in state["members"]),
-            (" Not shown as merged: %s." % ", ".join("#%d" % p for p in missing)) if missing else ""))
+            (" Not shown as merged: %s." % ", ".join("#%d" % p for p in missing)) if missing else "",
+            capacity_note))
         self.delete_branch(train["head"]["ref"])
         return False, None
 
     def cancelled_runs(self, sha):
         runs = self.gh.get("actions/runs?head_sha=%s&per_page=100" % sha)["workflow_runs"]
-        return [r["id"] for r in runs if r.get("conclusion") == "cancelled"
+        # Only called when every check that did not pass was cancelled (checks_state 'cancelled');
+        # a run whose per-platform gates failed because shards were cancelled ends 'failure'.
+        return [r["id"] for r in runs if r.get("conclusion") in ("cancelled", "failure")
                 and r.get("run_attempt", 1) <= MAX_RERUNS]
 
     def verify_merged(self, members):
@@ -893,10 +1028,10 @@ class Run:
         return order_candidates(cands)
 
     def build(self, main_sha, forced=None):
-        main_st = checks_state(*self.gh.checks(main_sha))
-        if main_st == "red":
+        j = self.judge(main_sha)
+        if j["state"] == "red":
             self.log("main %s is red (%s); no train until it is fixed" % (
-                main_sha[:12], ", ".join(failing_checks(*self.gh.checks(main_sha)))))
+                main_sha[:12], ", ".join(failing_checks(j["effective"], j["statuses"]))))
             return
         only = set(forced["prs"]) if forced else None
         cands = self.candidates(main_sha, only)
@@ -948,9 +1083,50 @@ class Run:
         finally:
             git(self.repo_dir, "worktree", "remove", "--force", wt, check=False)
 
+    def tend_main_macos(self, main_sha):
+        """The second half of the macOS capacity rule: macOS must run on `main`. If GitHub never
+        started macOS shard jobs on main's tip, re-run them (at most MAX_RERUNS attempts, then say
+        so on the coordination issue); if a macOS job on main's tip ran and failed, report it there.
+        Each report is made once per commit."""
+        j = self.judge(main_sha)
+        if j["errors"]:
+            self.log("main %s: could not classify cancelled macOS jobs (%s)" % (
+                main_sha[:12], "; ".join(j["errors"])))
+        red = macos_failures(j["runs"])
+        if red:
+            self.log("main %s: macOS is red: %s" % (main_sha[:12], ", ".join(red)))
+            self.report_once(MACOS_RED_MARKER.format(sha=main_sha),
+                             "%s macOS is red on `main` at `%s`: %s. Please fix it like any other "
+                             "failure on `main`." % (WORKER_PREFIX, main_sha, ", ".join(red)))
+        if not j["capacity"]:
+            return
+        names = sorted({r["name"] for r in j["runs"] if r.get("id") in j["capacity"]})
+        rerun = sorted({job["run_id"] for job in j["capacity"].values()
+                        if job.get("run_id") and job.get("run_attempt", 1) <= MAX_RERUNS})
+        if rerun:
+            self.log("main %s: GitHub never started %s; re-running" % (main_sha[:12], ", ".join(names)))
+            for rid in rerun:
+                self.gh.write("POST", "actions/runs/%d/rerun-failed-jobs" % rid, None,
+                              "re-run the macOS jobs of run %d on main" % rid)
+            return
+        self.log("main %s: GitHub never started %s after %d attempts" % (
+            main_sha[:12], ", ".join(names), MAX_RERUNS))
+        self.report_once(MACOS_UNRUN_MARKER.format(sha=main_sha),
+                         "%s GitHub has not started %s on `main` at `%s` after %d attempts (runner "
+                         "capacity), so macOS is untested there. Please re-run them by hand when "
+                         "macOS runners are available; later commits on `main` test macOS in their "
+                         "own push runs." % (WORKER_PREFIX, ", ".join("`%s`" % x for x in names),
+                                              main_sha, MAX_RERUNS))
+
+    def report_once(self, marker, text):
+        if any(marker in (c.get("body") or "") for c in self.gh.comments(COORDINATION_ISSUE)):
+            return
+        self.gh.comment(COORDINATION_ISSUE, text + "\n\n" + marker)
+
     def run(self):
         main_sha = self.main_sha()
         self.log("main is at %s" % main_sha[:12])
+        self.tend_main_macos(main_sha)
         trains = self.open_trains()
         forced = None
         if len(trains) > 1:
