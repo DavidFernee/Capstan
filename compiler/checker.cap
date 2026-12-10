@@ -6424,6 +6424,28 @@ void lin_pop(Lin l, int mark) {
     }
 }
 
+int lin_mget(Map<int> m, string key) {
+    if (let v = m.get(key)) { return v; }
+    return 0;
+}
+
+// The binding key of a field key ("12.f" -> "12"), or "" for a binding key.
+string lin_kparent(string key) {
+    for (int i = 0; i < key.len(); i += 1) {
+        if (key.slice(i, i + 1) == ".") { return key.slice(0, i); }
+    }
+    return "";
+}
+
+// Forget the field states of binding `id`: it is whole again, or gone.
+void lin_drop_fields(Lin l, int id) {
+    string prefix = lin_key(id) + ".";
+    List<string> ks = l.st.keys();
+    for (int i = 0; i < ks.len(); i += 1) {
+        if (ks[i].len() > prefix.len() && ks[i].slice(0, prefix.len()) == prefix) { l.st.remove(ks[i]); }
+    }
+}
+
 // Bindings whose state differs between `a` and `b`, compared over the keys of `a`.
 void lin_join(Lin l, Map<int> a, Map<int> b, Node at, string code, string what) {
     List<string> ks = a.keys();
@@ -6432,6 +6454,12 @@ void lin_join(Lin l, Map<int> a, Map<int> b, Node at, string code, string what) 
         int vb = 0;
         if (let x = a.get(ks[i])) { va = x; }
         if (let y = b.get(ks[i])) { vb = y; }
+        string parent = lin_kparent(ks[i]);
+        if (parent != "" && !(lin_mget(a, parent) == LIN_OPEN && lin_mget(b, parent) == LIN_OPEN)) {
+            // A field's state matters only while its struct is open on both sides; otherwise
+            // the struct's own state differs (and is reported) or the field keys are stale.
+            continue;
+        }
         if (va != vb && va != LIN_REPORTED && vb != LIN_REPORTED) {
             string dsc = lin_kdesc(l, ks[i]);
             if (dsc != "") {
@@ -6612,6 +6640,7 @@ void lin_destroy(Lin l, Node v) {
                 }
             }
             l.st.set(lin_key(v.binding_id), LIN_GONE);
+            lin_drop_fields(l, v.binding_id);
             return;
         }
     }
@@ -6688,9 +6717,14 @@ void lin_loop_exit(Lin l, Node at, string how) {
     lin_join(l, l.loop_entry[depth - 1], l.st, at, "CWE-1341", "inside a loop that may run again; release it after the loop, or acquire and release it within each iteration");
 }
 
-bool lin_loop(Lin l, Node s, Node body, Node? step) {
+// The condition runs before every iteration, so it is analysed inside the loop: a
+// linear value it moves would be released again on the next iteration (CWE-1341).
+bool lin_loop(Lin l, Node s, Node cond, Node body, Node? step) {
     l.loop_mark.push(l.order.len());
     l.loop_entry.push(lin_copy(l.st));
+    lin_use(l, cond);
+    // The condition is also the way out of the loop, so it must leave every binding as it was.
+    lin_join(l, l.loop_entry[l.loop_entry.len() - 1], l.st, cond, "CWE-1341", "in the condition of a loop, which runs again before every iteration; release it before or after the loop");
     bool through = lin_block(l, body);
     if (through) {
         if (let st = step) { lin_stmt(l, st); }
@@ -6723,7 +6757,10 @@ void lin_assign_field(Lin l, Node s, Node target) {
             for (int i = 0; i < fs.len(); i += 1) {
                 if (lin_sget(l, lin_fkey(root.binding_id, fs[i])) != LIN_LIVE) { whole = false; }
             }
-            if (whole) { l.st.set(lin_key(root.binding_id), LIN_LIVE); }
+            if (whole) {
+                l.st.set(lin_key(root.binding_id), LIN_LIVE);
+                lin_drop_fields(l, root.binding_id);
+            }
             return;
         }
         if (rs == LIN_GONE) {
@@ -6822,15 +6859,13 @@ bool lin_stmt(Lin l, Node s) {
         return then_through || else_through;
     }
     if (k == N_WHILE) {
-        lin_use(l, s.kids[0]);
-        lin_loop(l, s, s.kids[1], none);
+        lin_loop(l, s, s.kids[0], s.kids[1], none);
         return !(s.kids[0].k == N_BOOL && s.kids[0].n == 1 && !breaks_out(s.kids[1]));
     }
     if (k == N_FOR) {
         int mark = l.order.len();
         lin_stmt(l, s.kids[0]);
-        lin_use(l, s.kids[1]);
-        lin_loop(l, s, s.kids[3], s.kids[2]);
+        lin_loop(l, s, s.kids[1], s.kids[3], s.kids[2]);
         lin_held(l, mark, s, "at the end of the loop");
         lin_pop(l, mark);
         return true;

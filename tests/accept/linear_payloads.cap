@@ -87,6 +87,18 @@ Lease swap_main(Lease l, Obj o) {
     return l;
 }
 
+// A field moved out and put back on one branch only: the lease is whole on both.
+Lease maybe_swap(Lease l, Ref keep, bool swap) {
+    if (swap) {
+        Ref old = l.main;
+        put(old);
+        l.main = keep;
+    } else {
+        put(keep);
+    }
+    return l;
+}
+
 // Generic code is checked for each instance: this one moves its argument exactly once.
 T pass<T>(T x) {
     T y = x;
@@ -130,6 +142,8 @@ int main() {
     Lease l2 = pass(lease(b, 2));
     println($"leases: {l1.main_count()} {l2.main_count()} ids {l1.id} {l2.id}");
     l1 = swap_main(l1, b);
+    l1 = maybe_swap(l1, get(a), true);
+    l1 = maybe_swap(l1, get(a), false);
     println($"swapped: a={a.count} b={b.count}");
     end_lease(l2);
     end_lease(l1);
