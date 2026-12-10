@@ -20,10 +20,10 @@ Each run does the following:
        cancelled only re-run the cancelled jobs (at most twice), then wait.
      macOS jobs (of any workflow that main can run) that GitHub never started for want of a
      runner (cancelled, zero steps, annotated "not acquired by Runner of type hosted") are set
-     aside: if everything else passed, the train lands and the coordination issue records that
-     macOS is owed on main. They are never a member's failure. While macOS is owed, or main's tip
-     has macOS jobs never started or red, no train is built or landed (tend_macos): at most one
-     landing is ever untested on macOS.
+     aside: if everything else passed, the train lands, and its merge commit records the debt in
+     a `Macos-Owed:` trailer. They are never a member's failure. While a debt (read from main's
+     first-parent history) is open, or main's tip has macOS jobs never started or red, no train is
+     built or landed (tend_macos): at most one landing is ever untested on macOS.
   2. If no train is open (or one has just landed or closed), build the next: up to --batch eligible
      pull requests (default 6, at most 8), oldest approval first, each merged with --no-ff onto
      current main. One that
@@ -36,6 +36,8 @@ any branch other than its own train/* branches.
 import argparse
 import base64
 import datetime
+import fcntl
+import fnmatch
 import hashlib
 import json
 import os
@@ -169,7 +171,8 @@ TRAIN_SHARDS = ("hol", "hol2", "native", "rest", "rest2")  # ci.yml's shard matr
 
 def missing_train_platforms(check_runs):
     """The platforms whose `ci` test jobs are absent from a train's checks."""
-    names = {r["name"] for r in check_runs}
+    # A skipped shard did not test its platform, so it does not count as present.
+    names = {r["name"] for r in check_runs if r.get("conclusion") != "skipped"}
     # A gate under the old name counts only if it actually ran and passed (a skipped job would
     # otherwise stand in for a platform that never ran).
     gates = {r["name"] for r in check_runs if r.get("conclusion") == "success"}
@@ -210,40 +213,78 @@ GATE_JOB = re.compile(r"test \(([^,()]+), ([^,()]+)\)")      # one per platform;
 # about; the evidence (is_capacity_cancelled) decides.
 MACOS_JOB = re.compile(r"[^()]*\((macos-[^,()]+)(, [^,()]+)*\)")
 MAX_DISPATCHES = 2     # workflow_dispatch attempts per workflow per untested landing
-# An untested landing (a train landed past macOS jobs GitHub never started) is an obligation,
-# recorded on the coordination issue in the landing comment and closed by a later comment once
-# macOS has passed on `main` for every workflow concerned. While one is open no train is built
+# An untested landing (a train landed past macOS jobs GitHub never started) owes a macOS run on
+# `main` of each workflow concerned. The debt is recorded in the landing merge commit itself, as a
+# trailer written by the same API call that merges (`Macos-Owed: ci.yml, anchor-smoke.yml`), so it
+# cannot be lost or edited (main is protected). Open debts are read from main's first-parent
+# history; comments on the coordination issue only report. While a debt is open no train is built
 # or landed, so at most one landing is ever untested on macOS.
-OWED_MARKER = re.compile(r"<!-- merge-train-macos-owed: (\{.*?\}) -->")
-SETTLED_MARKER = "<!-- merge-train-macos-settled:{sha} -->"
-DISPATCH_MARKER = "<!-- merge-train-macos-dispatch:{sha}:{path} -->"
+OWED_TRAILER = "Macos-Owed"
+OWED_LINE = re.compile(r"^%s:(.*)$" % OWED_TRAILER, re.M)
+WORKFLOW_FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.ya?ml")
+HISTORY_WINDOW = 50    # first-parent commits of main read for debts (trains and direct merges)
+HISTORY_PAGES = 10     # at most this many pages of 100 commits to find them
 MACOS_RED_MARKER = "<!-- merge-train-macos-red:{sha}:{what} -->"
 MACOS_UNRUN_MARKER = "<!-- merge-train-macos-unrun:{sha}:{what} -->"
 MACOS_DISPATCH_FAILED_MARKER = "<!-- merge-train-macos-dispatch-failed:{sha}:{path} -->"
+MACOS_RERUN_FAILED_MARKER = "<!-- merge-train-macos-rerun-failed:{sha}:{what} -->"
+MACOS_DEBT_UNREADABLE_MARKER = "<!-- merge-train-macos-debt-unreadable:{sha} -->"
+
+
+def _branch_matches(patterns, branch="main"):
+    """Whether a GitHub branch filter list matches branch; None if it uses a form this does not
+    handle (negation, '+'), so the caller treats the workflow as unknown."""
+    if not isinstance(patterns, list) or not all(isinstance(p, str) for p in patterns):
+        return None
+    if any(p.startswith("!") or "+" in p for p in patterns):
+        return None
+    # GitHub's '*' does not match '/', '**' does; 'main' has no '/', so fnmatch's rules agree.
+    return any(fnmatch.fnmatchcase(branch, p) for p in patterns)
 
 
 def workflow_triggers(text):
-    """(runs on a push to main, has workflow_dispatch) for a workflow file's text. Read from the
-    `on:` block only (up to the first other top-level key)."""
-    m = re.search(r"^(on|\"on\"|'on')\s*:(.*?)(?=^[A-Za-z_\"'][^\n]*:|\Z)", text or "", re.M | re.S)
-    if not m:
-        return False, False
-    block = m.group(1) + ":" + m.group(2)
-    dispatch = re.search(r"\bworkflow_dispatch\b", block) is not None
-    push = re.search(r"(^|\s|\[|,)push\b(.*?)(?=^\s{2}[a-z_]+\s*:|\Z)", block, re.M | re.S)
-    push_main = False
-    if push:
-        body = push.group(2)
-        branches = re.search(r"\bbranches\s*:\s*(\[[^\]]*\]|(\n\s+-\s*[^\n]+)+)", body)
-        if branches is None:
-            # No branch filter: every branch push, unless the trigger is for tags only.
-            push_main = re.search(r"\btags\s*:", body) is None
-        else:
-            push_main = re.search(r"[\s\[,'\"-]main\b", branches.group(1)) is not None
-        # A path filter means a push to main does not always run it: not to be relied on.
-        if re.search(r"\bpaths(-ignore)?\s*:", body):
-            push_main = False
-    return push_main, dispatch
+    """(runs on every push to main, has workflow_dispatch) from a workflow file, or None if it
+    cannot be read with certainty (then nothing of it is waived). Parsed as YAML (PyYAML).
+
+    Push-on-main: a `push` trigger with no `paths`/`paths-ignore` filter, not for tags only, and
+    either no branch filter, a `branches` list matching `main`, or a `branches-ignore` list that
+    does not."""
+    try:
+        import yaml
+    except ImportError:
+        return None
+    try:
+        data = yaml.safe_load(text or "")
+    except Exception:   # any parse error: unknown
+        return None
+    if not isinstance(data, dict):
+        return None
+    on = data["on"] if "on" in data else data.get(True)   # YAML 1.1 reads a bare `on` as true
+    if isinstance(on, str):
+        on = {on: None}
+    elif isinstance(on, list) and all(isinstance(x, str) for x in on):
+        on = {x: None for x in on}
+    elif not isinstance(on, dict):
+        return None
+    dispatch = "workflow_dispatch" in on
+    if "push" not in on:
+        return False, dispatch
+    push = on["push"] if on["push"] is not None else {}
+    if not isinstance(push, dict):
+        return None
+    if "paths" in push or "paths-ignore" in push:
+        return False, dispatch
+    branches, ignore = push.get("branches"), push.get("branches-ignore")
+    if branches is not None and ignore is not None:
+        return None
+    if branches is None and ignore is None:
+        # Tags only (or tags-ignore only): branch pushes do not run it.
+        return ("tags" not in push and "tags-ignore" not in push), dispatch
+    if branches is not None:
+        m = _branch_matches(branches)
+        return (None if m is None else (m, dispatch))
+    m = _branch_matches(ignore)
+    return None if m is None else (not m, dispatch)
 
 
 def is_macos_job(job):
@@ -252,33 +293,41 @@ def is_macos_job(job):
 
 def macos_jobs_result(run, jobs):
     """How the macOS jobs of one workflow run stand: ('green' | 'pending' | 'red' | 'cancelled' |
-    'absent', the jobs concerned)."""
+    'absent', the jobs concerned). Green needs every macOS job to have concluded `success`: a
+    skipped job did not test macOS, so it counts with the cancelled ones (re-run, re-dispatch)."""
     mac = [j for j in jobs if is_macos_job(j)]
     if not mac:
         return ("pending" if (run or {}).get("status") != "completed" else "absent"), []
     if any(j.get("status") != "completed" for j in mac):
         return "pending", [j for j in mac if j.get("status") != "completed"]
-    bad = [j for j in mac if j.get("conclusion") not in OK_CONCLUSIONS]
+    bad = [j for j in mac if j.get("conclusion") != "success"]
     if not bad:
         return "green", []
-    real = [j for j in bad if j.get("conclusion") != "cancelled"]
+    real = [j for j in bad if j.get("conclusion") not in ("cancelled", "skipped")]
     return ("red", real) if real else ("cancelled", bad)
 
 
-def outstanding_owed(comments):
-    """The open untested landings recorded on the coordination issue, oldest first."""
-    owed, settled = [], set()
-    for c in comments:
-        if c["user"]["login"] != OWNER_LOGIN or not (c.get("body") or "").lstrip().startswith(WORKER_PREFIX):
-            continue
-        body = c.get("body") or ""
-        for m in OWED_MARKER.finditer(body):
-            try:
-                owed.append(json.loads(m.group(1)))
-            except ValueError:
-                pass
-        settled.update(re.findall(r"<!-- merge-train-macos-settled:(\S+?) -->", body))
-    return [o for o in owed if o.get("sha") not in settled]
+def parse_owed(message):
+    """The workflow paths a merge commit's `Macos-Owed:` trailer owes, as (paths, error). A trailer
+    that does not name only workflow files is an error: the caller holds and reports."""
+    paths = []
+    for m in OWED_LINE.finditer(message or ""):
+        names = [x.strip() for x in m.group(1).split(",")]
+        if not names or any(not WORKFLOW_FILE.fullmatch(x) for x in names):
+            return [], "malformed %s trailer: %r" % (OWED_TRAILER, m.group(0)[:200])
+        paths += [".github/workflows/" + x for x in names]
+    return sorted(set(paths)), None
+
+
+def first_parent_line(commits, tip):
+    """main's first-parent line from tip, oldest last, as far as the commits given reach."""
+    by_sha = {c["sha"]: c for c in commits}
+    line, cur = [], tip
+    while cur in by_sha and len(line) < len(by_sha):
+        line.append(by_sha[cur])
+        parents = by_sha[cur].get("parents") or []
+        cur = parents[0]["sha"] if parents else None
+    return line
 
 
 def job_id(check_run):
@@ -966,10 +1015,11 @@ class Run:
         for rid, job in cap.items():
             try:
                 path = self.workflow_path(job["run_id"])
-                push_main, dispatch = self.triggers(path, sha)
+                trig = self.triggers(path, sha)
             except (RuntimeError, KeyError, TypeError, ValueError) as e:
                 errors.append("workflow of job %s: %s" % (job.get("id"), e))
                 continue
+            push_main, dispatch = trig or (False, False)   # unknown triggers: not waivable
             if push_main or dispatch:
                 waivable[rid] = dict(job, workflow_path=path, push_main=push_main)
             else:
@@ -1084,8 +1134,11 @@ class Run:
         r = self.gh.write("PUT", "pulls/%d/merge" % n, {
             "merge_method": "merge", "sha": head,
             "commit_title": "Merge train #%d: %s" % (n, ", ".join("#%d" % m["pr"] for m in state["members"])),
-            "commit_message": "%s\n\nMembers:\n%s" % (AGENT_TRAILER, "\n".join(
-                "#%d at %s" % (m["pr"], m["sha"]) for m in state["members"]))}, "merge train #%d at %s" % (n, head))
+            "commit_message": "%s\n\nMembers:\n%s%s" % (AGENT_TRAILER, "\n".join(
+                "#%d at %s" % (m["pr"], m["sha"]) for m in state["members"]),
+                ("\n\n%s: %s" % (OWED_TRAILER, ", ".join(sorted({
+                    os.path.basename(x["workflow_path"]) for x in j["waivable"].values()}))))
+                if waived else "")}, "merge train #%d at %s" % (n, head))
         if self.gh.dry_run:
             return True, None
         self.log("  landed train #%d: %s" % (n, (r or {}).get("sha", "?")))
@@ -1095,28 +1148,19 @@ class Run:
                             "not show it as merged. Please check it by hand." % (WORKER_PREFIX, n))
         capacity_note = ""
         if waived:
-            landed = (r or {}).get("sha") or self.main_sha()
-            jobs = j["waivable"].values()
-            owed = {"sha": landed, "pr": n,
-                    "workflows": sorted({x["workflow_path"] for x in jobs}),
-                    "push": sorted({x["workflow_path"] for x in jobs if x["push_main"]})}
-            dispatch = [w for w in owed["workflows"] if w not in owed["push"]]
+            landed = (r or {}).get("sha") or "the landed commit"
+            owed = sorted({x["workflow_path"] for x in j["waivable"].values()})
             capacity_note = (
                 "\n\nLanded under the macOS capacity rule (David, 10 December 2026): GitHub never "
                 "started %s on the train's commit `%s` (no hosted runner acquired them: cancelled "
                 "with zero steps, annotated \"%s\"). Every Linux job and every other check "
-                "passed on that commit. macOS is untested on `main` at `%s` until %s; until then "
-                "the merge train builds and lands no train. It re-runs macOS jobs there that "
-                "capacity cancels again, and reports here a red macOS result (to be fixed like any "
-                "other failure) or macOS that still cannot run.\n\n%s" % (
+                "passed on that commit. The merge commit `%s` records in its `%s:` trailer that "
+                "macOS is owed on `main` for %s; until a run of each passes on macOS there, the "
+                "merge train builds and lands no train. It re-runs or dispatches them, and "
+                "reports here a red macOS result (to be fixed like any other failure) or macOS "
+                "that still cannot run." % (
                     ", ".join("`%s`" % w for w in waived), head, CAPACITY_ANNOTATION, landed,
-                    " and ".join(filter(None, [
-                        ("the push run of %s passes on macOS" % ", ".join("`%s`" % w for w in owed["push"]))
-                        if owed["push"] else "",
-                        ("%s, dispatched on `main`, pass%s on macOS" % (
-                            ", ".join("`%s`" % w for w in dispatch), "" if len(dispatch) > 1 else "es"))
-                        if dispatch else ""])),
-                    "<!-- merge-train-macos-owed: %s -->" % json.dumps(owed, sort_keys=True, separators=(",", ":"))))
+                    OWED_TRAILER, ", ".join("`%s`" % w for w in owed)))
         self.gh.comment(COORDINATION_ISSUE, "%s Landed train #%d: %s.%s%s" % (
             WORKER_PREFIX, n, ", ".join("#%d" % m["pr"] for m in state["members"]),
             (" Not shown as merged: %s." % ", ".join("#%d" % p for p in missing)) if missing else "",
@@ -1224,106 +1268,158 @@ class Run:
     # ------------------------------------------------------------------------------------------
     # macOS on main (the second half of the capacity rule)
 
-    def macos_result(self, sha, path):
-        """macos_jobs_result for the latest run of workflow `path` on commit sha, or ('absent', [])."""
-        runs = [r for r in self.gh.get("actions/runs?head_sha=%s&per_page=100" % sha)["workflow_runs"]
-                if (r.get("path") or "").split("@")[0] == path]
-        if not runs:
-            return "absent", []
-        run = max(runs, key=lambda r: r["id"])
+    def workflow_runs_on_line(self, path, line_shas):
+        """Runs of workflow `path` on `main` whose commit is on the given first-parent line,
+        newest first."""
+        runs = self.gh.get("actions/workflows/%s/runs?branch=main&per_page=100"
+                           % os.path.basename(path))["workflow_runs"]
+        return sorted((r for r in runs if r.get("head_sha") in line_shas
+                       and (r.get("path") or path).split("@")[0] == path),
+                      key=lambda r: r["id"], reverse=True)
+
+    def run_macos(self, run):
         jobs = self.gh.get("actions/runs/%d/jobs?per_page=100" % run["id"]).get("jobs", [])
         return macos_jobs_result(run, jobs)
 
     def rerun_jobs(self, jobs):
         """Re-run exactly these jobs (never a whole run's failed jobs, which could include a real
-        Linux failure). True if every one was re-run or is already running again; False if their
-        attempts are spent."""
+        Linux failure). 'rerun' if at least one re-run was accepted, 'failed' if every request
+        failed, 'spent' if their attempts are used up."""
         todo = [x for x in jobs if x.get("run_attempt", 1) <= MAX_RERUNS]
         if not todo:
-            return False
+            return "spent"
+        ok = 0
         for x in todo:
             try:
                 self.gh.write("POST", "actions/jobs/%d/rerun" % x["id"], None,
                               "re-run macOS job %s" % (x.get("name") or x["id"]))
+                ok += 1
             except RuntimeError as e:
-                # Typically the run is still in progress: wait for the next pass.
-                self.log("  could not re-run job %s yet: %s" % (x.get("name") or x["id"], e))
-        return True
+                self.log("  could not re-run job %s: %s" % (x.get("name") or x["id"], e))
+        return "rerun" if ok else "failed"
 
-    def dispatch(self, owed, path, comments_of_pr):
-        """Dispatch `path` on main for an untested landing, at most MAX_DISPATCHES times (counted
-        by markers on the landed train's pull request). Returns a reason it stays unresolved."""
-        marker = DISPATCH_MARKER.format(sha=owed["sha"], path=path)
-        done = sum((c.get("body") or "").count(marker) for c in comments_of_pr
-                   if c["user"]["login"] == OWNER_LOGIN)
+    def dispatch(self, debt, path, runs):
+        """Dispatch `path` on main for a debt, at most MAX_DISPATCHES times (counted from the
+        workflow_dispatch runs on the debt's line, so the count is GitHub's, not a comment's).
+        Returns why the debt stays open."""
+        done = sum(1 for r in runs if r.get("event") == "workflow_dispatch")
         if done >= MAX_DISPATCHES:
-            self.report_once(MACOS_UNRUN_MARKER.format(sha=owed["sha"], what=path),
-                             "%s macOS is still untested on `main` for train #%d (`%s`): `%s` was "
-                             "dispatched %d times without a macOS result. No train is built or landed "
-                             "until macOS passes there; please run it by hand when macOS runners are "
-                             "available." % (WORKER_PREFIX, owed["pr"], owed["sha"], path, done))
-            return "`%s` dispatched %d times without a macOS result" % (path, done)
+            self.report_once(MACOS_UNRUN_MARKER.format(sha=debt["sha"], what=path),
+                             "%s macOS is still untested on `main` for `%s` (owed by `%s`): it was "
+                             "dispatched %d times without a passing macOS result. No train is built "
+                             "or landed until macOS passes there; please run it by hand when macOS "
+                             "runners are available." % (WORKER_PREFIX, path, debt["sha"], done))
+            return "`%s` dispatched %d times without a passing macOS result" % (path, done)
         try:
             self.gh.write("POST", "actions/workflows/%s/dispatches" % os.path.basename(path),
                           {"ref": "main"}, "run %s on main for macOS" % path)
         except RuntimeError as e:
             self.log("  could not dispatch %s on main: %s" % (path, e))
-            self.report_once(MACOS_DISPATCH_FAILED_MARKER.format(sha=owed["sha"], path=path),
-                             "%s Could not dispatch `%s` on `main` to test macOS for train #%d "
-                             "(`%s`): %s. No train is built or landed until macOS passes there." % (
-                                 WORKER_PREFIX, path, owed["pr"], owed["sha"], str(e)[:300]))
+            self.report_once(MACOS_DISPATCH_FAILED_MARKER.format(sha=debt["sha"], path=path),
+                             "%s Could not dispatch `%s` on `main` to test macOS owed by `%s`: %s. "
+                             "No train is built or landed until macOS passes there." % (
+                                 WORKER_PREFIX, path, debt["sha"], str(e)[:300]))
             return "`%s` could not be dispatched" % path
-        self.gh.comment(owed["pr"], "%s Dispatched `%s` on `main` to test macOS (attempt %d of %d).\n\n%s" % (
-            WORKER_PREFIX, path, done + 1, MAX_DISPATCHES, marker))
-        return "`%s` dispatched on main" % path
+        return "`%s` dispatched on main (attempt %d of %d)" % (path, done + 1, MAX_DISPATCHES)
 
-    def settle(self, owed, main_sha):
-        """Work towards macOS coverage of one untested landing. None once every workflow has passed
-        on macOS at the landed commit or at main's tip (which contains it); else why not yet."""
+    def settle(self, debt):
+        """Work towards paying one debt. None once, for every workflow it owes, a run on its
+        commit or a later commit on main's first-parent line has passed on macOS (every macOS job
+        `success`); else why not yet."""
         waiting = []
-        pr_comments = None
-        for path in owed.get("workflows", []):
-            res, jobs = self.macos_result(owed["sha"], path)
-            if res != "green" and main_sha != owed["sha"]:
-                tip, tip_jobs = self.macos_result(main_sha, path)
-                if tip == "green" or res == "absent":
-                    res, jobs = tip, tip_jobs
-            if res == "green":
+        for path in debt["workflows"]:
+            runs = self.workflow_runs_on_line(path, debt["line"])
+            results = []
+            for run in runs[:5]:
+                res = self.run_macos(run)
+                results.append((run, res))
+                if res[0] == "green":
+                    break
+            if results and results[-1][1][0] == "green":
                 continue
+            latest = results[0][1] if results else ("absent", [])
+            res, jobs = latest
             if res == "pending":
                 waiting.append("`%s` pending" % path)
             elif res == "red":
                 names = ", ".join("%s (%s)" % (x.get("name"), x.get("conclusion")) for x in jobs)
-                self.report_once(MACOS_RED_MARKER.format(sha=owed["sha"], what=path),
-                                 "%s macOS is red on `main` for train #%d (`%s`, landed past macOS "
+                self.report_once(MACOS_RED_MARKER.format(sha=debt["sha"], what=path),
+                                 "%s macOS is red on `main` for `%s` (owed by `%s`, landed past macOS "
                                  "jobs GitHub never started): %s. No train is built or landed until it "
-                                 "is fixed." % (WORKER_PREFIX, owed["pr"], owed["sha"], names))
+                                 "is fixed." % (WORKER_PREFIX, path, debt["sha"], names))
                 waiting.append("`%s` red on macOS" % path)
-            elif res == "cancelled" and self.rerun_jobs(jobs):
-                waiting.append("`%s` macOS jobs re-run" % path)
-            elif res == "absent" and path in owed.get("push", []):
+            elif res == "cancelled":
+                rr = self.rerun_jobs(jobs)
+                if rr == "rerun":
+                    waiting.append("`%s` macOS jobs re-run" % path)
+                elif rr == "failed":
+                    self.report_once(MACOS_RERUN_FAILED_MARKER.format(sha=debt["sha"], what=path),
+                                     "%s Could not re-run the macOS jobs of `%s` on `main` (owed by "
+                                     "`%s`). No train is built or landed until macOS passes there." % (
+                                         WORKER_PREFIX, path, debt["sha"]))
+                    waiting.append("`%s` macOS re-run refused" % path)
+                else:
+                    waiting.append(self.dispatch(debt, path, runs))
+            elif not runs and debt["push"].get(path):
                 waiting.append("`%s` push run not yet started" % path)
-            else:  # absent (a dispatched workflow), or cancelled with its re-runs spent
-                if pr_comments is None:
-                    pr_comments = self.gh.comments(owed["pr"])
-                waiting.append(self.dispatch(owed, path, pr_comments))
+            else:   # no run (a dispatch-only workflow), or a run without macOS jobs
+                waiting.append(self.dispatch(debt, path, runs))
         if waiting:
-            return "train #%d (`%s`): %s" % (owed["pr"], owed["sha"][:12], "; ".join(waiting))
-        self.gh.comment(COORDINATION_ISSUE, "%s macOS has now passed on `main` for train #%d (`%s`), "
-                        "which landed past macOS jobs GitHub never started: %s. Trains resume.\n\n%s" % (
-                            WORKER_PREFIX, owed["pr"], owed["sha"],
-                            ", ".join("`%s`" % w for w in owed.get("workflows", [])),
-                            SETTLED_MARKER.format(sha=owed["sha"])))
+            return "`%s` owes macOS: %s" % (debt["sha"][:12], "; ".join(waiting))
         return None
 
+    def debts(self, main_sha):
+        """Open debts, newest first, read from main's first-parent history. Each run of the tool
+        refuses to build or land while one is open, so once a debt is found paid, older ones were
+        paid before it was incurred: the walk stops there. Raises RuntimeError on a malformed
+        trailer or an unreadable history (the caller holds)."""
+        # The commits endpoint lists merged-in branches' commits too, so a page of 100 holds only a
+        # few first-parent commits: read on from the oldest one reached until the window is full.
+        commits, line, cur = [], [], main_sha
+        for _ in range(HISTORY_PAGES):
+            commits += self.gh.get("commits?sha=%s&per_page=100" % cur)
+            before, line = len(line), first_parent_line(commits, main_sha)
+            if len(line) >= HISTORY_WINDOW or len(line) == before:
+                break
+            parents = line[-1].get("parents") or []
+            if not parents:
+                break
+            cur = parents[0]["sha"]
+        if not line:
+            raise RuntimeError("main's history could not be read at %s" % main_sha)
+        line = line[:HISTORY_WINDOW]
+        out = []
+        for i, c in enumerate(line):
+            paths, err = parse_owed((c.get("commit") or {}).get("message"))
+            if err:
+                raise RuntimeError("commit %s: %s" % (c["sha"][:12], err))
+            if not paths:
+                continue
+            push = {}
+            for p in paths:
+                trig = self.triggers(p, c["sha"])
+                push[p] = bool(trig and trig[0])
+            debt = {"sha": c["sha"], "workflows": paths, "push": push,
+                    "line": {x["sha"] for x in line[:i + 1]}}
+            why = self.settle(debt)
+            if why is None:
+                break
+            out.append(why)
+        return out
+
     def tend_macos(self, main_sha):
-        """Each run: work on every untested landing, and look at main's tip. Returns the reasons
-        macOS is not known good on main; while there are any, no train is built or landed."""
+        """Each run: work on every open debt, and look at main's tip. Returns the reasons macOS is
+        not known good on main; while there are any, no train is built or landed. Fails closed:
+        anything that cannot be read is a reason."""
         holds = []
-        for owed in outstanding_owed(self.gh.comments(COORDINATION_ISSUE)):
-            why = self.settle(owed, main_sha)
-            if why:
-                holds.append(why)
+        try:
+            holds += self.debts(main_sha)
+        except (RuntimeError, KeyError, TypeError, ValueError) as e:
+            self.report_once(MACOS_DEBT_UNREADABLE_MARKER.format(sha=main_sha),
+                             "%s Could not read the macOS debts of `main` at `%s` (%s), so no train "
+                             "is built or landed until they can be read." % (WORKER_PREFIX, main_sha,
+                                                                             str(e)[:300]))
+            holds.append("macOS debts unreadable: %s" % e)
         j = self.judge(main_sha)
         if j["errors"]:
             holds.append("cancelled macOS jobs on main's tip could not be classified (%s)" % "; ".join(j["errors"]))
@@ -1336,17 +1432,20 @@ class Run:
         if j["capacity"]:
             jobs = list(j["capacity"].values())
             names = ", ".join(sorted(x.get("name") or str(x["id"]) for x in jobs))
-            if self.rerun_jobs(jobs):
+            rr = self.rerun_jobs(jobs)
+            if rr == "rerun":
                 holds.append("main's tip: GitHub never started %s; re-run" % names)
             else:
                 self.report_once(MACOS_UNRUN_MARKER.format(sha=main_sha, what="tip"),
-                                 "%s GitHub has not started %s on `main` at `%s` after %d attempts "
-                                 "(runner capacity), so macOS is untested there. No train is built or "
-                                 "landed until it runs; please re-run them by hand when macOS runners "
-                                 "are available." % (WORKER_PREFIX, ", ".join(
-                                     "`%s`" % x for x in sorted(x.get("name") or "" for x in jobs)),
-                                     main_sha, MAX_RERUNS))
-                holds.append("main's tip: GitHub never started %s after %d attempts" % (names, MAX_RERUNS))
+                                 "%s GitHub has not started %s on `main` at `%s` (runner capacity)%s, "
+                                 "so macOS is untested there. No train is built or landed until it "
+                                 "runs; please re-run them by hand when macOS runners are available." % (
+                                     WORKER_PREFIX, ", ".join("`%s`" % x for x in sorted(
+                                         x.get("name") or "" for x in jobs)), main_sha,
+                                     " after %d attempts" % MAX_RERUNS if rr == "spent"
+                                     else " and its re-run was refused"))
+                holds.append("main's tip: GitHub never started %s (%s)" % (
+                    names, "attempts spent" if rr == "spent" else "re-run refused"))
         for h in holds:
             self.log("macOS hold: " + h)
         return holds
@@ -1389,12 +1488,36 @@ def main(argv=None):
         ap.error("--batch must be between 1 and %d" % MAX_BATCH)
     gh = GitHub(args.repo, dry_run=args.dry_run)
     repo_dir = None if (args.dry_run and args.no_local) else os.path.abspath(args.repo_dir)
+    lock = None
+    if not args.dry_run:
+        lock = acquire_lock(repo_dir)
+        if lock is None:
+            print("merge train: another run holds the lock; not running", file=sys.stderr)
+            return 1
     try:
         Run(gh, repo_dir, regen=not args.no_regen, batch=args.batch).run()
     except RuntimeError as e:
         print("merge train: %s" % e, file=sys.stderr)
         return 1
+    finally:
+        if lock is not None:
+            lock.close()
     return 0
+
+
+def acquire_lock(repo_dir):
+    """Serialise acting runs: an exclusive, non-blocking lock on a file in the clone's common git
+    directory (shared by its worktrees), held until the run ends. Two runs could otherwise both
+    pass tend_macos and land. Returns the open lock file, or None if another run holds it."""
+    common = git(repo_dir, "rev-parse", "--git-common-dir").stdout.strip()
+    path = os.path.join(repo_dir, common, "merge-train.lock")
+    f = open(path, "a+")
+    try:
+        fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return None
+    return f
 
 
 if __name__ == "__main__":
