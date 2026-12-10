@@ -1163,7 +1163,10 @@ if out="$($PY "$ROOT/tests/unit/grant_reference.py" 2>&1)"; then ok "$out"; else
 if out="$($PY "$ROOT/tests/unit/assurance_freshness.py" 2>&1)"; then ok "$out"; else bad "assurance evidence freshness" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/cwe_attempt_records.py" 2>&1)"; then ok "$out"; else bad "CWE attempt-record JSON output" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/run_shards.py" --self-test 2>&1)"; then ok "$out"; else bad "test shards" "$out"; fi
-if out="$($PY "$ROOT/tests/unit/merge_train_tests.py" 2>&1)" && grep -q '^OK' <<<"$out"; then ok "merge train tool: $(grep '^Ran ' <<<"$out")"; else bad "merge train tool" "$(tail -20 <<<"$out")"; fi
+# The merge-train tests need PyYAML (tools/merge_train/requirements.txt); CI installs it into a
+# virtual environment and names its interpreter here.
+MT_PY="${CAPSTAN_MERGE_TRAIN_PY:-python3} -I"
+if out="$($MT_PY "$ROOT/tests/unit/merge_train_tests.py" 2>&1)" && grep -q '^OK' <<<"$out"; then ok "merge train tool: $(grep '^Ran ' <<<"$out")"; else bad "merge train tool" "$(tail -20 <<<"$out")"; fi
 if out="$($PY "$ROOT/scripts/changelog.py" check 2>&1)"; then ok "$out"; else bad "changelog fragments" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/changelog_tests.py" 2>&1)" && grep -q '^OK' <<<"$out"; then ok "changelog fragment tool: $(grep '^Ran ' <<<"$out")"; else bad "changelog fragment tool" "$(tail -20 <<<"$out")"; fi
 section "private struct fields: module boundary and factory invariants"

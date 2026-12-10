@@ -11,6 +11,13 @@ python3 -I tools/merge_train/merge_train.py --dry-run              # also trial-
 python3 -I tools/merge_train/merge_train.py --batch 6              # act (one step per run)
 ```
 
+**Dependency:** PyYAML, pinned by hash in `tools/merge_train/requirements.txt`, to read workflow
+triggers. Install it into a virtual environment (`python3 -m venv .venv-mt && .venv-mt/bin/pip
+install --require-hashes --only-binary :all: -r tools/merge_train/requirements.txt`) and run the
+tool with `.venv-mt/bin/python -I`. Without it the tool still runs but waives no macOS job (it
+cannot tell whether `main` could test it). CI installs it on every platform and `tests/run.sh`
+runs the tests with the interpreter in `CAPSTAN_MERGE_TRAIN_PY` (default `python3`).
+
 Tests: `tests/unit/merge_train_tests.py`, which `tests/run.sh` runs. They use a fake GitHub and
 real git repositories in a temporary directory, and need no network.
 
