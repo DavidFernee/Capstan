@@ -1,0 +1,117 @@
+// spec: concurrency.sendable
+// The sendable classification (concurrency A4; docs/SPEC.md, "Concurrency: sendable
+// classification"), one row per type kind. tests/sendable/run.py checks every
+// `// sendable:` comment against `capstanc check --sendable`: each `;`-separated part must
+// appear in exactly one report line for that source line, and the line has no other report.
+// Nothing here runs: actors do not exist yet, and stage 0 performs no sendable checks.
+
+struct Point { int x; int y; }
+struct Named { string name; List<int> scores; Map<Point> places; }
+struct Node { int value; Node? next; }
+enum Colour { Red, Green, Blue }
+enum Shape { Circle(int r), Label(string text), Blank }
+enum Tree { Leaf, Branch(Tree left, Tree right) }
+enum Result<T, E> { Ok(T value), Err(E error) }
+struct Pair<A, B> { A first; B second; }
+struct Holder { fn(int) -> int act; }
+struct Deep { List<Pair<int, Holder?>> rows; }
+enum Job { Run(fn(int) -> int f), Idle }
+enum Expr { Num(int n), Call(string name, List<Expr> args), Apply(Job job) }
+struct Keeper { Directory dir; }
+enum Wrapped { Has(Keeper k), Without }
+lockable struct Counter { int n; }
+linear struct Token { int id; }
+struct User { int id; }
+struct Ring { Link? link; }
+struct Link { Ring ring; Job? job; }
+enum Outer { Wraps(Inner i), Acts(Job j) }
+enum Inner { Back(Outer o), Stop }
+enum Option<T> { Some(T value), Nothing }
+
+policy CanUse(User u) { return u.id > 0; }
+
+int twice(int n) { return n * 2; } // sendable: Static
+
+T first_of<T>(List<T> items, T fallback) { // sendable: items: List<int>: Copy ; fallback: int: Static ; items: List<Option<Directory>>: NotSendable ; fallback: Option<Directory>: Move (Directory)
+    if (items.len() > 0) { return items[0]; }
+    return fallback;
+}
+
+void release(Token t) { destroy(t); } // sendable: NotSendable (the linear struct Token
+
+protected(CanUse) void use(
+    Grant<CanUse> g,                                // sendable: NotSendable (a grant
+    User u                                          // sendable: Copy
+) {
+    println(int_to_str(u.id));
+}
+
+void kinds(
+    int i,                                          // sendable: Static
+    bool b,                                         // sendable: Static
+    int? oi,                                        // sendable: Static
+    Colour c,                                       // sendable: Static
+    Colour? oc,                                     // sendable: Static
+    string s,                                       // sendable: Copy
+    Tainted t,                                      // sendable: Copy
+    Secret k,                                       // sendable: Copy
+    LogText lt,                                     // sendable: Copy
+    CsvText ct,                                     // sendable: Copy
+    Point p,                                        // sendable: Copy
+    Named nm,                                       // sendable: Copy
+    List<int> li,                                   // sendable: Copy
+    List<List<string>> lls,                         // sendable: Copy
+    Map<Point> mp,                                  // sendable: Copy
+    Shape sh,                                       // sendable: Copy
+    Node n,                                         // sendable: Copy
+    Tree tr,                                        // sendable: Copy
+    Expr ok,                                        // sendable: NotSendable (Expr.Call.args: List<Expr> element: Expr.Apply.job: Job.Run.f: a function value
+    Result<int, string> r,                          // sendable: Copy
+    Pair<Colour, int?> pc,                          // sendable: Copy
+    Pair<List<Shape>, Map<Tree>> pg,                // sendable: Copy
+    fn(int) -> int f,                               // sendable: NotSendable (a function value
+    Holder h,                                       // sendable: NotSendable (Holder.act: a function value
+    Deep d,                                         // sendable: NotSendable (Deep.rows: List<Pair<int, Holder?>> element: Pair<int, Holder?>.second: Holder.act: a function value
+    Job j,                                          // sendable: NotSendable (Job.Run.f: a function value
+    Counter cn,                                     // sendable: NotSendable (the lockable struct Counter)
+    List<Counter> lc,                               // sendable: NotSendable (List<Counter> element: the lockable struct Counter)
+    Directory dir,                                  // sendable: Move (Directory)
+    Directory? odir,                                // sendable: Move (Directory)
+    Result<Directory, string> rdir,                 // sendable: Move (Directory)
+    Result<TcpStream, int>? rtcp,                   // sendable: Move (TcpStream)
+    Keeper kp,                                      // sendable: NotSendable (Keeper.dir: the host authority Directory held in a struct
+    Wrapped w,                                      // sendable: NotSendable (Wrapped.Has.k: Keeper.dir: the host authority Directory
+    List<Directory> ld,                             // sendable: NotSendable (List<Directory> element: the host authority
+    Pair<Directory, int> pd,                        // sendable: NotSendable
+    Html hv,                                        // sendable: Copy
+    Map<List<Result<Shape, Tree>>> nested,          // sendable: Copy
+    Option<Map<Option<Pair<string, Colour>>>> deep, // sendable: Copy
+    Option<Colour> plain,                           // sendable: Copy
+    Option<Option<Job>> buried,                     // sendable: NotSendable (Option<Option<Job>>.Some.value: Option<Job>.Some.value: Job.Run.f: a function value
+    Ring ring,                                      // sendable: NotSendable (Ring.link: Link.job: Job.Run.f: a function value
+    Inner inner,                                    // sendable: NotSendable (Inner.Back.o: Outer.Acts.j: Job.Run.f: a function value
+    Outer outer                                     // sendable: NotSendable (Outer.Acts.j: Job.Run.f: a function value
+) {
+    println("kinds");
+}
+
+int main() {
+    Token tok = new Token{id: 1};                   // sendable: NotSendable (the linear struct Token
+    release(tok);
+    string lit = "static text";                     // sendable: Copy; initialiser: Static (a string literal)
+    string computed = lit + "!";                    // sendable: Copy
+    string joined = $"n = {lit}";                   // sendable: Copy
+    Colour c = Colour.Red;                          // sendable: Static
+    fn(int) -> int f = |int n| -> int { return twice(n); }; // sendable: f: fn(int) -> int: NotSendable (a function value ; n: int: Static
+    println(computed + joined + int_to_str(f(3)));
+    if (c == Colour.Red) { println("red"); }
+    List<int> nums = new List<int>();               // sendable: Copy
+    println(int_to_str(first_of(nums, 7)));
+    List<Option<Directory>> dirs = new List<Option<Directory>>(); // sendable: NotSendable (List<Option<Directory>> element: Option<Directory>.Some.value: the host authority Directory held
+    match (first_of(dirs, Option<Directory>.Nothing)) {
+        case Some(_d) { println("a directory"); }
+        case Nothing { println("none"); }
+    }
+    return 0;
+}
+test "a user without an id is denied" { assert_denied CanUse(new User{id: 0}); }

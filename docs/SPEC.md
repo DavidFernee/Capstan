@@ -389,6 +389,49 @@ Struct values are intended to be references to heap objects, not inline copies o
 
 These are language-level semantics. They do not prescribe a particular collector or object layout. A runtime implementation must preserve them across allocation, collection, compiler lowering and native execution.
 
+## Concurrency: sendable classification
+
+**Status:** not yet stable. Part A4 of the concurrency plan
+(`docs/proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md` on `lane/runtime/concurrency-plan`, with
+David's decisions D1, D18, D24 and D25 of 10 December 2026). Capstan has no actors yet, so no
+value is ever sent: the checker computes the classification (`sendable_type`, `sendable_expr` in
+`compiler/checker.cap`) and `capstanc check --sendable` reports it, and nothing else uses it until
+actor declarations and sends (A9, A10) make it a rule. Nothing changes at run time. Stage 0
+(`bootstrap/capstan0.py`) performs none of these checks.
+
+Every type is in exactly one class. The class of a type is the join, in the order
+Static < Copy < Move < NotSendable, over every type reachable from it through fields, variant
+payloads, elements and optionals, after generic instantiation (a generic instance is classified
+as the concrete type it is). Each reachable type is visited once, so recursive types need no
+special rule. Anything not named below is NotSendable: the classification fails closed.
+
+| Class | On send | Types |
+|---|---|---|
+| Static | the receiver may be given the same value: it is immutable and has no identity | `int`, `bool`, an enum none of whose variants has a payload, an optional of these; a string literal as an expression |
+| Copy | deep-copied into the receiver's heap; aliasing and cycles inside the value preserved | every struct, an enum with payloads, `List<T>`, `Map<T>`, `string`, `Tainted` (label kept), `Secret` (copied into secret pages), `Html`, `LogText`, `CsvText`, provided every reachable part is Static or Copy |
+| Move | consumed by the sender and handed over by identity, never copied | the host authorities and owned host handles (`Directory`, `TcpAuthority`, `UdpAuthority`, `TcpStream`, `UdpChannel`, `NetDeadline`, `ShmAuthority`, `SharedMemory`, `DisplayConnection`, `StandardOutput`, `MonotonicClock`, `BootClock`, `WallClock`), and an optional or enum value carrying one directly (`Directory?`, `Result<TcpStream, E>`); the linear runtime objects `Credit`, `Link`, `Reply` and `Budget` when they exist |
+| NotSendable | refused | `Grant<P>`; function values (a closure can capture references); lockable and linear structs; a Move type reached through a struct, `List` or `Map` (another name for the container would keep the authority); any type containing one of these; any type this table does not name |
+
+- **Strings (D24).** The type `string` is Copy: a string computed at run time lives in the heap of
+  the actor that made it, and a type cannot say whether a value was computed. A string literal is
+  static data, so the literal expression is Static (`sendable_expr`); once stored in a variable,
+  field or collection it is just a `string`. A sender may therefore pass a literal without a copy,
+  and the copier (P3) may skip a string it finds in static data, but no rule relies on the
+  difference.
+- **Static values are never pointers into a sender's heap.** Today `int?` and every enum value are
+  allocated on the heap; P3 rebuilds such a value in the receiver (its tag or its integer) unless
+  it lives in static data, and P2 moves string literals' storage out of every actor heap.
+- **Move needs linear host handles.** Host handles are not yet linear in the checker; making them
+  linear (or refusing a send of one that is used afterwards) is a precondition of A10's send rule.
+  A user's `linear struct` is not Move: it stands for a resource of the actor that holds it.
+- **Closures.** A function value is NotSendable, whatever its closures capture.
+
+`capstanc check --sendable files...` checks the program and then prints, for every parameter and
+declared local of every function and test, one line
+`file:line: sendable name: type: Class (detail)`, with `; initialiser: Class (detail)` when the
+initialiser's class differs from the type's (a string literal). Generic functions report one line
+per instance. `tests/sendable/table.cap` lists every type kind with its expected class.
+
 ## Statements
 
 `T name = expr;`, `target = expr;`, `target += expr;`, `target -= expr;`, `if (cond) {...} else {...}`,
@@ -722,13 +765,15 @@ Warnings are errors under `--strict`. Names starting with `_` are exempt from th
 ## Compiler modes
 
 ```
-capstanc check [--strict] [--release] files...
+capstanc check [--strict] [--release] [--sendable] files...
 capstanc build -o out.c [--strict] [--release] files...
 capstanc test  -o out.c [--strict] files...
 ```
 
 `--strict` turns every warning into an error. `--release` makes missing policy tests errors.
 `--keep-checks` emits every run-time check, including those the range analysis proves unnecessary.
+`--sendable` (check only) also prints each parameter's and local's sendable class (see
+"Concurrency: sendable classification").
 
 ## Formatter
 
@@ -823,6 +868,7 @@ When the language gains a feature, add its area here and its tests together.
 | `decl.interface` | interfaces, impls, constraints and static dispatch |
 | `decl.try` | `Result` and `?` error propagation |
 | `decl.closure` | function types and closures |
+| `concurrency.sendable` | the sendable classification (not yet stable): Static, Copy, Move, NotSendable |
 | `stmt.control` | `if`, `while`, `for`, `break`, `continue` |
 | `stmt.assign` | assignment and compound assignment, `++`, `--` |
 | `stmt.match` | `match`, exhaustiveness, bindings |

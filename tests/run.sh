@@ -1242,6 +1242,14 @@ expect_reject() {   # dir label
 section "reject: vulnerabilities rejected at compile time"; expect_reject reject
 section "diagnostics: ordinary errors"; expect_reject diagnostics
 
+# Concurrency A4: the sendable class of every type kind (Static, Copy, Move, NotSendable), from
+# `capstanc check --sendable`, against the table's `// sendable:` comments.
+section "sendable: the classification of every type kind (concurrency A4)"
+if out="$($PY "$ROOT/tests/sendable/run.py" "$C" "$ROOT/tests/sendable/table.cap" 2>&1)"; then ok "$out"; else bad "sendable classification" "$out"; fi
+if out="$("$C" build -o "$tmp/x.c" --sendable "$ROOT/tests/sendable/table.cap" 2>&1)"; then bad "sendable" "--sendable accepted outside check"
+elif grep -qF -- "--sendable applies to check only" <<<"$out"; then ok "--sendable applies to check only"
+else bad "sendable" "$out"; fi
+
 section "recovery: every independent syntax error reported in one run"
 for f in "$ROOT"/tests/recovery/*.cap; do
   n="recovery/$(basename "$f")"
