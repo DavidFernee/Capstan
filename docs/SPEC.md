@@ -205,13 +205,42 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   returning it, or using it to initialise or assign another variable. A method borrows its
   receiver (`self`) and cannot release it. Keeping a value past the end of its scope or a return,
   overwriting it, or discarding a call's result is `error[CWE-772]`; releasing it twice, or inside a
-  loop that may run again, is `error[CWE-1341]`; using it after release is `error[CWE-672]`. A
+  loop that may run again (in its body; in a `for` step, which runs after every iteration, including
+  one that ends in `continue`; or in a `while` or `for` condition, which runs before every iteration
+  and is also the way out), is `error[CWE-1341]`; using it after release
+  is `error[CWE-672]`. A
   value released on one branch of an `if`, `match`, `&&` or `||` but not the other does not
   compile. `T?` of a linear `T` is unwrapped with `if (let ...)`, which releases the optional.
   Only the defining module may create a value with a struct literal or end one with the built-in
-  `destroy(v)`, which generates no code. Linear values live only in local variables, parameters,
-  results and optionals; struct fields, enum values, constants and collections cannot hold them.
-  This is a compile-time discipline: values remain collected references at run time.
+  `destroy(v)`, which generates no code. This is a compile-time discipline: values remain
+  collected references at run time, and stage 0 (`bootstrap/capstan0.py`) performs none of these
+  checks; it only runs programs the checker has accepted.
+- **Linearity is never lost (A2, A3).** A value that contains a linear value is itself linear and
+  follows every rule above: an enum one of whose variants carries a payload holding a linear
+  value (`Result<Ref, E>`, `Received<T>` with a linear `T`, a recursive `Chain`), and a linear
+  struct with a field holding one. A linear value may sit directly, or as `T?`, in a local
+  variable, parameter, result, enum payload or field of a **linear** struct, and nowhere else: a
+  field of a plain struct (declare the struct `linear struct` instead), a list or map, a
+  constant, a closure's captures (CWE-772), or a payload of a list type cannot hold one. A
+  generic instance that would put one there (`Box<Ref>` of a plain `struct Box<T>`,
+  `List<Result<Ref, E>>`) does not compile; generic bodies are checked again for each instance,
+  so one that copies, drops or keeps its `T` fails for a linear `T`. Linear enums carry values and
+  so cannot be compared; linear values cannot be printed.
+  - Putting a linear value in an enum value or a new linear struct (`Result.Ok(r)`,
+    `new Lease{main: r}`) moves it.
+  - A `match` on a linear enum consumes it. Each case binds the linear values its variant carries
+    as new obligations, released in that case like any local; an `else` branch may not stand for
+    a variant that carries one (CWE-772). `?` moves the `Ok` payload out (and `e?;` therefore
+    leaves an `Ok` payload unreleased and does not compile) and returns the `Err` payload.
+  - In the module that declares a linear struct, `Ref r = h.f;` (or passing, returning, matching
+    or `if (let ...)` on `h.f`) moves the linear field `f` out of the variable `h`. `h` is then
+    open: it cannot be used, passed or returned as a whole, moving the same field again is
+    CWE-1341, and it is ended by `destroy(h)` once every linear field has been moved out; assigning
+    `h.f = v` puts a moved field back, and when every field is back `h` is whole again.
+    `destroy(h)` while a linear field is still in it is refused (CWE-772), as are moving a field
+    out of a borrowed `self` (CWE-1341), out of a temporary, or in another module (`CAP-PRIVATE`),
+    and assigning a linear field that may still hold a value. Plain fields of `h` can be read, and
+    methods called on `h.f` borrow it, while `h.f` is still in `h`.
 - `lockable struct Stats { int rx; }` declares data guarded by its own lock (K1.2). Its fields
   can be read or changed only inside `locking (s) { ... }` on the same variable or field path
   `s`; anywhere else, including under another object's lock, is `error[CWE-667]`. The lock is
@@ -320,7 +349,8 @@ string s = first_of(names, "nobody");     // first_of<string>, inferred
   digit, so the two cannot meet); the native backend keeps the name. Every instance is then checked, and compiled by either backend, exactly as if
   it had been written by hand, so every rule in this reference applies to it: a type argument
   keeps its meaning (`Box<Tainted>` holds untrusted text, `Box<Secret>` a credential), a
-  `Grant` or a linear value cannot be stored through a type argument, and the modifiers of a
+  `Grant` cannot be stored through a type argument, a linear value only where it could be written
+  directly (an enum payload, a linear struct's field; see linear structs), and the modifiers of a
   generic struct (`sensitive`, `opaque`, `public`, `linear`, `lockable`, private fields) apply to
   every instance. An instance belongs to the file that declares the generic, for `private`.
 - **Checked once for every T.** Each generic is also checked with every type parameter standing
@@ -892,7 +922,7 @@ When the language gains a feature, add its area here and its tests together.
 | `decl.route` | route declarations: a policy, a loader and a protected handler (C1) |
 | `decl.method` | struct methods |
 | `decl.lockable` | lockable structs: fields reached only inside `locking`, self-deadlock, `lock_order` |
-| `decl.linear` | linear structs: released exactly once on every path, `destroy` |
+| `decl.linear` | linear structs: released exactly once on every path, `destroy`; linear enum payloads and fields |
 | `decl.import` | modules and import path rules |
 | `decl.generic` | generic structs and functions, instantiation and its limits |
 | `decl.interface` | interfaces, impls, constraints and static dispatch |
