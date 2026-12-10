@@ -60,12 +60,14 @@ Each run takes one step:
 | failed, several members | close it. The next train carries the first half (bisection), and the rest rejoin later in the usual order. |
 | failed, one member | the failure is that pull request's. Comment on it with the failing checks (and a marker that keeps it out until its head changes or the lead approves it again), tell #25, and close the train. |
 | only cancelled jobs | re-run them, at most twice, then wait |
-| everything passed except macOS shard jobs GitHub never started (below) | land it, and tell #1033 which macOS jobs did not run |
+| everything passed except macOS jobs GitHub never started (below) | land it, tell #1033 which macOS jobs did not run, and dispatch on `main` any of their workflows that `main`'s push does not run |
 
 **macOS runner capacity** (David's rule of 10 December 2026). GitHub sometimes never starts a
 macOS job: no hosted runner acquires it, and after a while it ends `cancelled`. A train may land
-when the only `ci` jobs that did not pass are such macOS shard jobs (`test (macos-…, <cc>,
-<shard>)`) and every Linux shard and every other check passed on the train's exact commit. The
+when the only jobs that did not pass are such macOS jobs, of any workflow (`ci`'s `test (macos-…,
+<cc>, <shard>)`, anchor-smoke's `anchor (macos-latest, clang)`, portable-assurance's `portable
+(macos-latest, clang)`), and every Linux job and every other check passed on the train's exact
+commit. The
 per-platform gates `test (<os>, <cc>)` fail (or are cancelled with the gate matrix) whenever any
 shard did not pass, so they are set aside with the shards they reflect.
 
@@ -81,8 +83,10 @@ shard did not pass, so they are set aside with the shards they reflect.
 - *Never a member's failure.* A train whose only problems are such cancellations is not failed:
   no comment on a member, no failure marker, no bisection.
 - *macOS on `main` afterwards.* The landing comment on #1033 names the macOS jobs that did not
-  run. Landing pushes to `main`, and `ci`'s push run on `main` tests all three platforms, so no
-  dispatch is needed. Each run of the tool looks at `main`'s tip: macOS shard jobs GitHub never
+  run. Landing pushes to `main`, and `ci`'s push run on `main` tests all three platforms. Other
+  workflows (anchor-smoke, portable-assurance) have no push trigger, so for a waived job of one of
+  them the tool dispatches that workflow on `main` (`workflow_dispatch`, which both have). Each run
+  of the tool looks at `main`'s tip: macOS jobs GitHub never
   started there are re-run (`rerun-failed-jobs`, at most twice; after that #1033 is told once that
   macOS is untested there), and a macOS job that ran and failed there is reported on #1033 once
   per commit, to be fixed like any other failure. A later commit on `main` tests macOS in its own
