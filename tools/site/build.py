@@ -32,6 +32,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "tools", "spec"))
 import ebnf  # noqa: E402
+sys.path.insert(0, HERE)
+import design  # noqa: E402
+import artwork  # noqa: E402
 
 CSP = "default-src 'none'; img-src 'self'; style-src 'self'"
 ARTWORK = [("assets/branding/Capstan-Ecosystem-Blueprint-Poster.png", "img/capstan-ecosystem-blueprint.png")]
@@ -242,7 +245,7 @@ class Site:
             if name not in self.grammar.productions:
                 raise BuildError("%s shows the production %s, which the grammar does not have" % (where, name))
             parts.append(self.production_html(self.grammar.productions[name], False))
-        return '<pre class="grammar"><code>%s</code></pre>' % "\n".join(parts)
+        return '<pre class="grammar" tabindex="0" role="region" aria-label="Grammar productions"><code>%s</code></pre>' % "\n".join(parts)
 
     def grammar_all(self):
         out, run, stable = [], [], True
@@ -251,7 +254,7 @@ class Site:
             if run:
                 cls = "grammar" if run[0][1] else "grammar unstable"
                 label = "" if run[0][1] else '<p class="badge">Not yet stable</p>'
-                out.append('%s<pre class="%s"><code>%s</code></pre>' % (label, cls, "\n".join(r[0] for r in run)))
+                out.append('%s<pre class="%s" tabindex="0" role="region" aria-label="Grammar productions"><code>%s</code></pre>' % (label, cls, "\n".join(r[0] for r in run)))
                 del run[:]
 
         first_comment = True
@@ -294,7 +297,7 @@ class Site:
         heads = dict(re.findall(r"^// (expect|stops|env|deviation|stage0): (.+)$", source, re.M))
         body = re.sub(r"^// (?:expect|stops|env|deviation|stage0): .+\n", "", source, flags=re.M)
         parts = ['<figure class="example"><figcaption>EXAMPLE <span class="file">%s</span></figcaption>' % esc(name),
-                 '<pre class="code"><code>%s</code></pre>' % esc(body.rstrip("\n"))]
+                 '<pre class="code" tabindex="0" role="region" aria-label="Example program"><code>%s</code></pre>' % esc(body.rstrip("\n"))]
         if name.startswith("reject/"):
             parts.append('<p class="outcome rejected">Rejected. The diagnostic contains: <code>%s</code></p>' % esc(heads.get("expect", "")))
         elif name.startswith("deviations/"):
@@ -307,7 +310,7 @@ class Site:
             except OSError:
                 raise BuildError("the example %s has no .out file" % name)
             if output:
-                parts.append('<p class="outcome">Output:</p><pre class="output"><code>%s</code></pre>' % esc(output.rstrip("\n")))
+                parts.append('<p class="outcome">Output:</p><pre class="output" tabindex="0" role="region" aria-label="Program output"><code>%s</code></pre>' % esc(output.rstrip("\n")))
             if "stops" in heads:
                 env = " (run with <code>%s</code>)" % esc(heads["env"]) if "env" in heads else ""
                 parts.append('<p class="outcome stops">Stops with <code>%s</code>%s.</p>' % (esc(heads["stops"]), env))
@@ -368,7 +371,7 @@ class Site:
                     j += 1
                 if j >= n:
                     raise BuildError("%s: unclosed code block" % where)
-                out.append('<pre class="code"><code>%s</code></pre>' % esc("\n".join(lines[i + 1:j])))
+                out.append('<pre class="code" tabindex="0" role="region" aria-label="Code"><code>%s</code></pre>' % esc("\n".join(lines[i + 1:j])))
                 i = j + 1
                 continue
             if line.startswith("|"):
@@ -381,7 +384,7 @@ class Site:
                     raise BuildError("%s: a table needs a header and a rule" % where)
                 head = "".join('<th scope="col">%s</th>' % self.inline(c, where) for c in rows[0])
                 body = "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % self.inline(c, where) for c in r) for r in rows[2:])
-                out.append('<div class="table"><table><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>' % (head, body))
+                out.append('<div class="table" tabindex="0" role="region" aria-label="Scrollable reference table"><table><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>' % (head, body))
                 i = j
                 continue
             m = re.match(r"(- |[0-9]+\. )", line)
@@ -436,13 +439,20 @@ class Site:
     def shell(self, title, main, current, prev=None, nxt=None):
         doc = self.doc
         nav = [("index.html", "Home"), ("contents.html", "Contents"), (self.grammar_page, "Grammar"),
-               (self.anchors["B"][0], "Stops"), ("not-yet-stable.html", "Not yet stable")]
+               (self.anchors["B"][0], "Stops"), ("assurance.html", "Assurance")]
         links = "".join('<li><a href="%s"%s>%s</a></li>' % (h, ' aria-current="page"' if h == current else "", esc(t)) for h, t in nav)
         pager = ""
         if prev or nxt:
             a = '<a rel="prev" href="%s"><span>Previous</span> %s</a>' % (prev["out"], esc(self.page_name(prev))) if prev else "<span></span>"
             b = '<a rel="next" href="%s"><span>Next</span> %s</a>' % (nxt["out"], esc(self.page_name(nxt))) if nxt else "<span></span>"
             pager = '<nav class="pager" aria-label="Previous and next page">%s%s</nav>' % (a, b)
+        main_class = "wrap"
+        if current == "index.html":
+            main_class += " landing"
+        elif current == "assurance.html":
+            main_class += " assurance-main"
+        elif '<nav class="local"' in main:
+            main_class += " reader-with-nav"
         return ("<!DOCTYPE html>\n"
                 '<html lang="en">\n<head>\n<meta charset="utf-8">\n'
                 '<meta http-equiv="Content-Security-Policy" content="%s">\n'
@@ -457,11 +467,14 @@ class Site:
                 '<span class="name">Capstan</span> <span class="what">Language Specification</span></a>'
                 '<p class="draft"><strong>Working draft</strong> not a standard</p>'
                 '<nav aria-label="Document"><ul>%s</ul></nav></div></header>\n'
-                '<main id="main" class="wrap">\n%s\n%s</main>\n'
+                '<main id="main" class="%s">\n%s\n%s</main>\n'
                 '<footer class="colophon"><div class="wrap"><p>%s: %s. Working draft of %s, verified against commit <code>%s</code>.</p>'
-                "<p>This document is not a standard and makes no claim to be one.</p></div></footer>\n"
+                "<p>This document is not a standard and makes no claim to be one.</p></div>"
+                '<nav class="wrap" aria-label="Additional reference"><a href="not-yet-stable.html">Not yet stable</a>'
+                '<a href="annex-e-deviations.html">Known deviations</a><a href="assurance.html">Assurance register</a>'
+                '<a href="img/capstan-ecosystem-blueprint.png">Original brand board</a></nav></footer>\n'
                 "</body>\n</html>\n"
-                % (esc(CSP), esc(title + " - " + doc["title"]) if title != doc["title"] else esc(title), links, main, pager,
+                % (esc(CSP), esc(title + " - " + doc["title"]) if title != doc["title"] else esc(title), links, main_class, main, pager,
                    esc(doc["title"]), esc(doc["subtitle"].lower()), esc(doc["date"]), esc(doc["verified_commit"])))
 
     def page_name(self, page):
@@ -502,8 +515,6 @@ class Site:
         with open(os.path.join(self.spec, "index.md"), encoding="utf-8") as f:
             text = f.read()
         page = {"file": "index.md", "text": text}
-        hero = ('<div class="hero"><img src="%s" alt="The Capstan ecosystem: a capstan wound with rope, the words '
-                'Capstan Ecosystem, Build, Isolate, Trust, and a schooner at sunset" width="1536" height="1024"></div>' % ARTWORK[0][1])
         meta = ('<dl class="meta"><div><dt>Document</dt><dd>The specification of the Capstan programming language</dd></div>'
                 '<div><dt>Status</dt><dd>%s; not a standard</dd></div><div><dt>Date</dt><dd>%s</dd></div>'
                 '<div><dt>Verified against</dt><dd>commit <code>%s</code></dd></div></dl>'
@@ -515,15 +526,12 @@ class Site:
             items.append('<li><a href="%s"><span class="num">%s</span> %s</a>%s</li>'
                          % (p["out"], esc(lab), self.inline(p["title"], "the home page"), status))
         inside = '<section class="inside"><h2>What is in this document</h2><ol>%s</ol></section>' % "".join(items)
-        start = ('<p class="actions"><a class="button" href="contents.html">Read the contents</a> '
-                 '<a class="button quiet" href="%s">Start at clause 1</a> '
-                 '<a class="button quiet" href="%s">The grammar</a></p>' % (self.pages[0]["out"], self.grammar_page))
-        main = '%s<article class="home"><p class="kicker">The language specification</p><h1>%s</h1>\n%s\n%s\n%s\n%s</article>' % (
-            hero, esc(doc["title"]), meta, self.body(page), inside, start)
+        main = design.home(esc(doc["title"]), meta, self.body(page), inside)
         return self.shell(doc["title"], main, "index.html")
 
     def build(self, out):
-        files = {"index.html": self.render_home(), "contents.html": self.render_contents()}
+        files = {"index.html": self.render_home(), "contents.html": self.render_contents(),
+                 "assurance.html": self.shell("Assurance register", design.assurance(self.doc), "assurance.html")}
         for i, page in enumerate(self.pages):
             if page["out"] in files:
                 raise BuildError("two pages would be written to %s" % page["out"])
@@ -537,6 +545,7 @@ class Site:
         shutil.copyfile(os.path.join(HERE, "style.css"), os.path.join(out, "style.css"))
         for src, dst in ARTWORK:
             shutil.copyfile(os.path.join(self.root, src), os.path.join(out, dst))
+        artwork.write_crops(os.path.join(out, ARTWORK[0][1]), os.path.join(out, "img"))
         # GitHub Pages: serve the files as they are, without running Jekyll over them.
         with open(os.path.join(out, ".nojekyll"), "w", encoding="utf-8") as f:
             f.write("")
