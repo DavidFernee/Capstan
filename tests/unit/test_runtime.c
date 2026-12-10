@@ -1579,6 +1579,7 @@ static int gen_young_intact(void) {
 static void test_gc_generational(void) {
     int saved = cap_gc.gen;
     cap_gc.gen = 1;
+    cap_gc.barriered = 1;     /* as cap_gc_init_barriered: these tests make their own barriers */
     cap_gc_root((void **)&gen_holder);
     gen_holder = cap_list_new();
     cap_list_push(gen_holder, cap_vp(NULL));
