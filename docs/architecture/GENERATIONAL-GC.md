@@ -127,6 +127,10 @@ store would go unrecorded: this is exactly the kind of mistake the verification 
 - Only a full collection clears marks. Every path that cleared a mark as part of sweeping
   (the C all-marked page shortcut, the per-slot clear, secret pages, large objects; the
   native sweep's `hdr - 1` and `rt_sweep_quarantine`) keeps it now (rv24 L6).
+- The constants: `CAP_GC_FULL_EVERY` / `RT_FULL_EVERY` = 8 minor collections,
+  `CAP_GC_OLD_GROWTH` / `RT_OLD_GROWTH` = 4 (a quarter), the half-limit rule, and in C a store
+  log of `CAP_WB_LOG` = 1,024 entries. They trade peak memory against collection work and are
+  not part of the language.
 - `CAPSTAN_GC_STRESS=N` keeps the same policy, so stress runs exercise minor collections.
 - `CAPSTAN_GC_STATS=1` reports minor and full counts separately.
 
