@@ -699,11 +699,13 @@ claimed to provide that property.
 - Policy analysis:
   - `return true;` without `public` is an error (CWE-862).
   - A policy must be able to refuse (CWE-863). Whether it can is undecidable in general, so the
-    guarantee is a witness, not an analysis of the policy's text: **a release build (`--release`
-    with `check`, `build`, `test` or `native`) is refused unless, for every non-public policy, the
-    compiler has itself evaluated at least one `assert_denied P(...)` of the program's tests and
-    found the request denied**, and no `assert_denied` it evaluated was found granted. One
-    request refused is exactly "this policy can refuse". The compiler runs each test's
+    guarantee is a witness, not an analysis of the policy's text: **every build (`check`,
+    `build`, `test` and `native`, with or without `--release`, and the language server) is
+    refused unless, for every non-public policy, the compiler has itself evaluated at least one
+    `assert_denied P(...)` of the program's tests and found the request denied**, and no
+    `assert_denied` it evaluated was found granted (David's decision of 10 December 2026: a
+    policy that can never refuse is an error in every build). One request refused is exactly
+    "this policy can refuse". The compiler runs each test's
     statements in order, up to the first assertion that fails or statement it cannot evaluate.
     It evaluates `int`, `bool` and string literals and constants; struct, enum, optional and
     list values; fields, indexing, `len` and `push`; `+ - * / %` where the result cannot stop
@@ -712,9 +714,14 @@ claimed to provide that property.
     unprotected functions and methods; `authorize`; and the two policy assertions, within
     200,000 steps a test and 48 nested calls. It does not evaluate builtins, maps, string
     operations other than `==`, `!=` and `len`, or function values. An `assert_denied` it could
-    not evaluate is not a witness: not being able to tell is never acceptance. Outside a
-    release build the same findings are warnings (`this assert_denied fails`, `policy 'P' is
-    not shown to refuse a request`), so they are errors under `--strict`.
+    not evaluate is not a witness: not being able to tell is never acceptance. An assignment
+    is evaluated in the order of generated code: the target's receiver, then for `+=` and `-=`
+    the old value, then the right-hand side. Constants are evaluated only once the program has
+    passed the rule that no initialiser reads a constant before it has a value (CWE-457), so
+    the compiler and the program give every constant the same value. Only tests that contain a
+    policy assertion are evaluated. The findings are errors (`this assert_denied fails`,
+    `policy 'P' is not shown to refuse a request`, `policy 'P' has no test showing a request
+    being denied`).
   - A policy that has no such witness is, in every build, also run by the same evaluator on
     symbolic arguments, once for every outcome of the comparisons it makes on them, and is an
     error (CWE-863, `grants every request whatever its arguments`) if every outcome returns
@@ -724,10 +731,22 @@ claimed to provide that property.
     on the arguments is a variable of its own; constants, locals, assignments, loops (64 turns)
     and calls to the program's own functions are simply evaluated, so `u.id == u.id ||
     d.owner == d.owner`, `a < b || b <= a`, a `const bool` that is true and a function that
-    only returns true are all seen. This analysis only ever refuses: a policy it cannot decide
-    is left to the witness. Its budget is 65,536 outcomes and 1,000,000 steps, and a policy
-    over the budget is an error in every build (`too complex to show it can refuse`): running
-    out of budget is never acceptance. Both steps run only on a program with no other errors.
+    only returns true are all seen. An int at a constant offset (`x + 1`, `x - 2`) is that value
+    moved, so `x + 1 > x` is decided too, and whether a symbolic map holds a key is a `bool` of
+    its own. This analysis only ever refuses: a policy it cannot decide is left to the witness.
+    Its budget is 65,536 outcomes and 1,000,000 steps, and a policy over the budget is an error
+    in every build (`too complex to show it can refuse`): running out of budget is never
+    acceptance. Both steps run only on a program with no other errors.
+  - All of this evaluation (the tests, the symbolic runs and the access clauses below) shares
+    one budget of 5,000,000 steps per compilation, so that many policies cannot add up to an
+    unbounded compile time or an unresponsive language server. Once it is spent nothing more is
+    evaluated, and every policy and access clause not yet shown to refuse is an error.
+  - A `public policy` grants every request (David's decisions of 10 December 2026). It is
+    allowed only on routes: it must be named by a `route ... public policy`, and naming it in
+    `authorize`, `assert_denied`, `assert_granted` or `protected(...)` is an error (CWE-862), as
+    is a public policy no route names. It is refused in a release build (CWE-862), as `trust()`
+    is, and it always gets an audit note (`warning[AUDIT]`, which `--strict` does not make an
+    error).
   - Nothing requires that a policy can grant: one that always refuses fails safe.
   - `Tainted` parameters are an error (CWE-807).
   - An ignored parameter is a warning (CWE-639).
@@ -799,10 +818,25 @@ claimed to provide that property.
   Protected handlers already hold a grant, and code reached only from `main` or a test is not
   affected (assumption A1: the operating system authenticates the user who runs `main`).
   The dispatch itself comes with the HTTP server (Topsail); until then routes are checked only.
-- Every non-public policy needs a test containing `assert_denied P(...)`. Without one it is a
-  warning, and an error under `--release`. Under `--release` the compiler also evaluates the
-  denial tests and needs one that it finds denied (see "Policy analysis" above), so a test that
-  exists but would fail, or that never reaches its `assert_denied`, does not satisfy the rule.
+- Every non-public policy needs a test containing `assert_denied P(...)`. Without one it is an
+  error (CAP-TEST) in every build. The compiler also evaluates the denial tests and needs one
+  that it finds denied (see "Policy analysis" above), so a test that exists but would fail, or
+  that never reaches its `assert_denied`, does not satisfy the rule.
+- `access S (User u, S d) { read: cond; write: cond; delete: cond; }` states who may act on the
+  `sensitive` struct `S` ([AUTHORISATION-SPECS](architecture/AUTHORISATION-SPECS.md)). Each
+  condition is in a small logic (comparisons, `&&`, `||`, `!`, `has()` on a `Map` field, fields
+  of the two parameters, literals and enum values, and adding or subtracting a literal) and must
+  be able to refuse, in every build (CWE-863). An access block has no tests, so the compiler
+  finds the witness itself: it runs the condition on symbolic arguments for every outcome of its
+  comparisons, and for an outcome that refuses it constructs a request with those outcomes (ints
+  that satisfy the comparisons' difference constraints, strings and enums from their
+  equalities, with an enum taking a variant without a payload, and map entries as chosen) and
+  evaluates the condition on it concretely. A refusal there is the witness. A condition true in
+  every outcome (`true`, `w.name == w.name`, `x == y || x != y`, `d.level + 1 > d.level`) is
+  refused as granting every request; one whose refusing outcomes describe no request (`a < b ||
+  b < c || c <= a`, or naming every variant of an enum) is refused as not shown to refuse; and
+  so is one over the budget. A literal `true` has no meaning of its own: a struct anyone may
+  read, write or delete is not sensitive.
 
 ## Memory and limits
 
@@ -858,9 +892,9 @@ Warnings are errors under `--strict`. Names starting with `_` are exempt from th
 | CWE-252 | result of `write_file()` ignored |
 | CWE-639 | policy ignores one of its parameters |
 | CAP-ROLE | policy compares against a string literal |
-| CAP-TEST | policy without a denial test (error under `--release`), or test that asserts nothing |
-| CWE-863 | (error in `--release`) an `assert_denied` the compiler evaluated and found granted, or a policy with no `assert_denied` the compiler evaluated and found denied |
-| AUDIT | use of `trust()` |
+| CAP-TEST | policy without a denial test (an error in every build), or test that asserts nothing |
+| CWE-863 | (an error in every build) an `assert_denied` the compiler evaluated and found granted, a policy with no `assert_denied` the compiler evaluated and found denied, or an access clause not shown to refuse |
+| AUDIT | use of `trust()`; a `public policy` (never made an error by `--strict`; refused under `--release`) |
 
 ## Compiler modes
 
@@ -870,11 +904,12 @@ capstanc build -o out.c [--strict] [--release] files...
 capstanc test  -o out.c [--strict] files...
 ```
 
-`--strict` turns every warning into an error. `--release` makes missing policy tests errors,
-requires for every non-public policy an `assert_denied` that the compiler has evaluated and found
-denied (CWE-863), and refuses `trust()` (CWE-20) and debug switches left on (CWE-489). The checks
-are made by `capstanc` itself for every command that takes `--release`, so no release artifact,
-C or native, is written for a program that fails them.
+`--strict` turns every warning into an error (except the audit note of a `public policy`).
+`--release` refuses `trust()` (CWE-20), every `public policy` (CWE-862) and debug switches left
+on (CWE-489). In every build, with or without `--release`, every non-public policy needs an
+`assert_denied` that the compiler has evaluated and found denied, and every access clause a
+request the compiler constructed and found refused (CWE-863). The checks are made by `capstanc`
+itself for every command, so no artifact, C or native, is written for a program that fails them.
 `--keep-checks` emits every run-time check, including those the range analysis proves unnecessary.
 
 ## Formatter

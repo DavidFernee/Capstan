@@ -1,0 +1,11 @@
+// expect: error[CWE-863]: access Doc.write grants every request whatever its arguments
+// spec: auth.policy
+// Whether a map holds a key is one bool, so a clause that asks both ways cannot refuse.
+sensitive struct Doc { int owner; Map<bool> editors; }
+struct User { int id; string name; }
+access Doc(User u, Doc d) {
+    read: u.id == d.owner;
+    write: d.editors.has(u.name) || !d.editors.has(u.name);
+    delete: false;
+}
+int main() { return 0; }
