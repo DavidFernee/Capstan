@@ -3282,7 +3282,7 @@ static int64_t cap_dir_write_log(CapHost *d, CapStr *rel, CapStr *data) { return
 static int64_t cap_dir_write_json(CapHost *d, CapStr *rel, CapStr *data) { return cap_dir_write_as(d, rel, data, "json"); }
 static int64_t cap_dir_write_c(CapHost *d, CapStr *rel, CapStr *data) { return cap_dir_write_as(d, rel, data, "c h"); }
 static int64_t cap_dir_write_png(CapHost *d, CapStr *rel, CapStr *data) { return cap_dir_write_as(d, rel, data, "png"); }
-static int64_t cap_dir_write_bin(CapHost *d, CapStr *rel, CapStr *data) { return cap_dir_write_as(d, rel, data, "bin"); }
+static int64_t cap_dir_write_bin(CapHost *d, CapStr *rel, CapStr *data) { return cap_dir_write_as(d, rel, data, "bin elf"); }
 static int64_t cap_dir_write_asm(CapHost *d, CapStr *rel, CapStr *data) { return cap_dir_write_as(d, rel, data, "s"); }
 static int64_t cap_dir_write_cap(CapHost *d, CapStr *rel, CapStr *data) { return cap_dir_write_as(d, rel, data, "cap"); }
 static int64_t cap_dir_write_exec(CapHost *d, CapStr *rel, CapStr *data) { return cap_dir_write_as(d, rel, data, "!"); }
