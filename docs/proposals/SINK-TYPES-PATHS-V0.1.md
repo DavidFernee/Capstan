@@ -559,10 +559,10 @@ rule and `fmt_constructor_allowed` are gone. In the integration with the sink-ty
 |---|---|---|---|
 | `json_text(s)` | `JsonText` | Shroud's `lib/shroud/a11y.cap`, and the compiler's own modules | `a11y_json_text()`: the accessibility tree, every value through `escape_json()` |
 | `file_bytes(s)` | `FileBytes` | the compiler's own modules | native images, the `--map` symbol map (`compiler/main.cap`) |
-| | | `tools/native_driver.cap`, `tools/native_aggregate_driver.cap`, `verification/ccam_native_x64.cap` | native images (the last is built into `bin/capstan native`'s driver) |
+| | | `tools/native_driver.cap`, `tools/native_aggregate_driver.cap`, and the verification modules built into them (`verification/ccam_native_x64.cap`, the CCAM aggregate programs the aggregate driver imports) | native images and CCAM output |
 | | | `tools/fmt.cap` | the operator's own source, rewritten after checking that only whitespace changed |
 | | | `lib/shroud/png.cap` | `png_write()`: PNG of a `Pixmap` |
-| | | tests only, with `--privileged-tests`: the other CCAM verification programs (`verification/`), `tests/unit/native_direct_elf_vectors.cap`, `tests/unit/native_assurance_vectors.cap`, `tests/io/input_and_files.cap`, `tests/shroud/png_budget.cap` | ELF test vectors, CCAM output and runtime tests that every byte value survives a write |
+| | | tests only, with `--privileged-tests`: the other CCAM verification programs that call it (`verification/`), `tests/unit/native_direct_elf_vectors.cap`, `tests/unit/native_assurance_vectors.cap`, `tests/io/input_and_files.cap`, `tests/shroud/png_budget.cap` | ELF test vectors, CCAM output and runtime tests that every byte value survives a write |
 
 Neither accepts `Tainted`. Every call site is listed in the changelog of rv14 B2. Where `FileBytes` may be written (rv27, replacing rv22's deny-list of text
 extensions, which no list can complete: `phtml`, `php5`, `hta`, `svgz`, `jspx`, `ps1`, `cgi` and

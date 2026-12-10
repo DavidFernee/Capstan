@@ -12,7 +12,25 @@ endif
 # module is privileged by its content, never by its path. PRIV_COMPILER is the compiler itself
 # (every privilege); the others are the encoders section 5.5 of SINK-TYPES-PATHS-V0.1 lists.
 PRIV_COMPILER   = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/native.cap compiler/seachest_embed.cap lib/seachest/sha256.cap compiler/seachest_pin.cap compiler/privileged_pin.cap compiler/main.cap
-PRIV_FILE_BYTES = tools/fmt.cap tools/native_driver.cap tools/native_aggregate_driver.cap verification/ccam_native_x64.cap lib/shroud/png.cap
+# The native drivers bin/capstan builds, and the verification modules built into them (the
+# aggregate driver imports the CCAM aggregate programs from ccam_aggregate_native_checked_entry.cap),
+# write native images and vectors with file_bytes().
+PRIV_FILE_BYTES = tools/fmt.cap tools/native_driver.cap tools/native_aggregate_driver.cap verification/ccam_native_x64.cap lib/shroud/png.cap \
+                  verification/ccam_aggregate_native_arena_lifecycle.cap \
+                  verification/ccam_aggregate_native_arena_reserve.cap \
+                  verification/ccam_aggregate_native_arena_slots.cap \
+                  verification/ccam_aggregate_native_join.cap \
+                  verification/ccam_aggregate_native_log_bridge.cap \
+                  verification/ccam_aggregate_native_log_escape.cap \
+                  verification/ccam_aggregate_native_process_argv.cap \
+                  verification/ccam_aggregate_native_record_boundary.cap \
+                  verification/ccam_aggregate_native_scalar_list.cap \
+                  verification/ccam_aggregate_native_scalar_record.cap \
+                  verification/ccam_aggregate_native_stdout.cap \
+                  verification/ccam_aggregate_native_string_conversion.cap \
+                  verification/ccam_aggregate_native_taint_validation.cap \
+                  verification/ccam_aggregate_native_tainted_list.cap \
+                  verification/ccam_aggregate_native_tainted_slice.cap
 PRIV_JSON_TEXT  = lib/shroud/a11y.cap
 PRIV_TABLE      = build/privileged_table.cap
 SRC      = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/native.cap compiler/seachest_embed.cap lib/seachest/sha256.cap compiler/seachest_pin.cap compiler/privileged_pin.cap build/privileged_table.cap compiler/main.cap
@@ -22,7 +40,7 @@ RT       = runtime/capstan_rt.h runtime/capstan_gc.h
 
 all: bootstrap fmt lsp
 
-$(PRIV_TABLE): tools/privileged_table.py $(PRIV_COMPILER) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT)
+$(PRIV_TABLE): Makefile tools/privileged_table.py $(PRIV_COMPILER) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT)
 	@mkdir -p build
 	python3 -I tools/privileged_table.py $@ --compiler $(PRIV_COMPILER) --file-bytes $(PRIV_FILE_BYTES) --json-text $(PRIV_JSON_TEXT)
 

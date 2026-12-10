@@ -60,6 +60,10 @@ pass=0; fail=0
 ok()  { pass=$((pass+1)); printf '  pass  %s\n' "$1"; }
 bad() { fail=$((fail+1)); printf '  FAIL  %s: %s\n' "$1" "$2"; }
 section() { echo; echo "== $1"; }
+# A test's own compiler flags, from its `// flags:` line: --release, --strict, and
+# --privileged-tests for the tests of what only the compiler's own modules may do (option A,
+# docs/proposals/CSOURCE-V0.2.md section 12).
+tflags() { sed -n 's|^// flags: ||p' "$1" | head -1; }
 
 # Shards. CI runs the pull-request suite as five parallel jobs: CAPSTAN_SHARD=hol, hol2, native, rest
 # or rest2.
@@ -1255,11 +1259,6 @@ for operation in len type; do
     bad "tainted cross-arena $operation build" "$(head -3 "$tmp/log")"
   fi
 done
-
-# A test's own compiler flags, from its `// flags:` line: --release, --strict, and
-# --privileged-tests for the tests of what only the compiler's own modules may do (option A,
-# docs/proposals/CSOURCE-V0.2.md section 12).
-tflags() { sed -n 's|^// flags: ||p' "$1" | head -1; }
 
 expect_reject() {   # dir label
   for f in "$ROOT"/tests/$1/*.cap; do

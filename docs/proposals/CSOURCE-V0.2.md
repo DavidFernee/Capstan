@@ -608,8 +608,10 @@ the result's type mentions `CSource`, and the program's own file may not.
 - `PRIV_COMPILER`, the compiler's own modules (exactly the Makefile's `SRC` without the table
   itself, which `tests/unit/privileged_modules.py` checks), with every privilege;
 - `PRIV_FILE_BYTES`: the formatter (`tools/fmt.cap`), the native drivers
-  (`tools/native_driver.cap`, `tools/native_aggregate_driver.cap`, and
-  `verification/ccam_native_x64.cap`, which `bin/capstan native` builds into its driver) and
+  (`tools/native_driver.cap`, `tools/native_aggregate_driver.cap`, and the verification modules
+  `bin/capstan native` builds into them: `verification/ccam_native_x64.cap`, and the fifteen CCAM
+  aggregate programs that `ccam_aggregate_native_checked_entry.cap` imports and that write their
+  output with `file_bytes()`) and
   Shroud's PNG encoder (`lib/shroud/png.cap`), with `file_bytes()` only;
 - `PRIV_JSON_TEXT`: Shroud's accessibility encoder (`lib/shroud/a11y.cap`), with `json_text()` only.
 
@@ -619,8 +621,8 @@ pinned for its one constructor, by the same mechanism, so that none needs its pa
 privilege away from them would remove Shroud's PNG and accessibility output, the formatter's
 write-back and the native drivers' output. Making them compiler-only is possible once S2's
 declared formats exist (`FileFormat<T>`, section 3.2 of the S2 design), and it is a question for
-David. The CCAM verification programs and the tests listed in 5.5 are tests. They are not pinned:
-they use the test flag below.
+David. The other CCAM verification programs that call `file_bytes()` and the tests listed in 5.5 are tests.
+They are not pinned: they use the test flag below.
 
 `tools/privileged_table.py` writes `build/privileged_table.cap` for every build. It is a module of
 `SRC`, compiled into the compiler. It holds each pinned text's SHA-256 with its privileges, and the
