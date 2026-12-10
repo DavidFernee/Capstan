@@ -50,14 +50,25 @@ The barrier runs *after* the store, not before: in `o.f = make()`, a collection 
 `make()` may promote `o`, and a barrier made before it would have been emptied by that
 collection.
 
-**Fresh objects need no barrier.** A store into an object allocated with no allocation in
-between is a store into a young object, which a minor collection traces in full if it is
-reachable. The code generators use this for construction only, and arrange it explicitly: a
-struct or enum literal evaluates all its field expressions first, then allocates, then stores
-them (section 4). Any store into an object after a possible allocation gets a barrier.
+The barrier follows **each** store, on the same object, before the next call that can
+allocate, not once at the end of a helper: `cap_map_set` stores into the key and value
+arrays and then grows the index, which allocates, so its barriers sit between the stores and
+that call (review rv24 B5). An early return after a store needs its own barrier.
 
-**Pointer-free and secret objects need no barrier**: the collector never scans them, so what
-they hold is never a reference.
+**Fresh objects (C backend only).** A store into an object allocated with no allocation in
+between is a store into a young object, which a minor collection traces in full if it is
+reachable. The C code generator uses this for construction only, and arranges it explicitly:
+a struct or enum literal evaluates all its field expressions first, then allocates, then
+stores them (section 4). The native generator allocates a literal before evaluating its
+fields, so it has no fresh exemption: every store into a literal gets a barrier (rv24 B2).
+Any store into an object after a possible allocation gets a barrier.
+
+**Stores into pointer-free and secret objects need no barrier**: the collector never scans
+those objects, so what they hold is never a reference. The exemption is decided by the
+**destination**, never by the stored value: storing a pointer *to* a fresh pointer-free or
+secret object into a scanned object (a boolean list's or map's header taking new storage,
+`cap_os_random_bytes` giving a list secret storage) needs a barrier like any other store
+(rv24 B4).
 
 ### Cards are objects
 
@@ -91,6 +102,13 @@ store would go unrecorded: this is exactly the kind of mistake the verification 
   collect fully, so floating garbage never causes an out-of-memory stop that a full
   collection would have avoided).
 - Otherwise it is minor. The allocation threshold that triggers a collection is unchanged.
+- No program is stopped for exhaustion after only a minor collection: every path that would
+  report the heap limit exceeded or out of memory runs a full collection first and decides
+  on what is left after it (rv24 L3; in the native allocator the `collected` flag must not
+  let a minor stand in for that full collection).
+- Only a full collection clears marks. Every path that cleared a mark as part of sweeping
+  (the C all-marked page shortcut, the per-slot clear, secret pages, large objects; the
+  native sweep's `hdr - 1` and `rt_sweep_quarantine`) keeps it now (rv24 L6).
 - `CAPSTAN_GC_STRESS=N` keeps the same policy, so stress runs exercise minor collections.
 - `CAPSTAN_GC_STATS=1` reports minor and full counts separately.
 
@@ -99,9 +117,25 @@ store would go unrecorded: this is exactly the kind of mistake the verification 
 ### C backend (conservative collector, `runtime/capstan_gc.h`)
 
 The C collector scans objects conservatively, so any word of a scanned object may act as a
-reference. To keep the verification mode exact (section 5), the C backend records **every**
-store into a scanned heap object, whatever the stored value's type; a store of an integer
-costs the barrier's one comparison when it repeats the last object.
+reference. The C backend therefore records **every** store into a scanned heap object,
+whatever the stored value's type; a store of an integer costs the barrier's one comparison
+when it repeats the last object. This keeps the verification mode from reporting an integer
+store that only *looks* like a reference, but it does not make the mode exact: a stale word
+on the stack or in an old object can alias the address of a reused young slot. A report of
+the mode is investigated as a possible missed barrier; the check is never loosened to make a
+report go away (rv24 L1).
+
+Ordering: `cap_gc_alloc` begins with a compiler barrier (`asm volatile("" ::: "memory")`), so
+the C compiler materialises every store and every log entry made before an allocation before
+the collection that allocation may start, even when the allocator is inlined. The barrier
+function needs no compiler barrier of its own: between a store and its log entry nothing can
+collect, and both are complete at the next allocation's compiler barrier (rv24 L5).
+
+**One emitter.** Every store into a heap object in generated C comes from one function of
+`compiler/codegen.cap`, `emit_heap_store`, which always appends the barrier; the only other
+heap stores are the fresh-literal initialisations, emitted by one function with plain
+temporaries as values. A source lint over `codegen.cap` rejects any other string that emits
+`->` followed by an assignment, outside a short allowlist (rv24 structural fix).
 
 - Generated code (`compiler/codegen.cap`):
   - field assignment `o.f = v` and compound assignment `o.f += v`: store, then
@@ -118,29 +152,68 @@ costs the barrier's one comparison when it repeats the last object.
   compaction, growth; grant bind; host records. Stores into fresh objects, pointer-free
   objects (strings, boxed integers, hash indexes, boolean lists) and stack or static memory
   are classified as such.
-- **Enumeration test** (`tests/gc/barrier_sites.py`): (a) lists every store into memory
-  reached through a pointer in the runtime headers (assignments through `->`, `[]` or `*`,
-  and `memcpy`/`memmove`/`memset` destinations) and requires each to appear, by function,
-  in the classified inventory `tests/gc/barrier_sites.txt`; a site classified `wb` must be
-  followed in its function by a `cap_gc_wb` call with no allocating call in between. (b)
-  compiles the compiler and the test corpus to C and requires every store through `->` in
-  generated code to be either followed by `cap_gc_wb` on the same object or part of a
-  fresh-object initialisation whose values are plain temporaries. A new store site of
-  either kind without a barrier or a classification fails the test.
+- **Enumeration test** (`tests/gc/barrier_sites.py`):
+  (a) runtime helpers: lists every store into memory reached through a pointer in the
+  runtime headers (assignments through `->`, `[]` or `*`, and `memcpy`/`memmove`/`memset`
+  destinations) and requires each to appear, by function, in the classified inventory
+  `tests/gc/barrier_sites.txt` (`cap_list_set_proved` included). A site classified `wb` must
+  be followed **in the same basic block**, before any call that can allocate, by `cap_gc_wb`
+  on the same pointer. Which functions can allocate is computed transitively from the
+  headers' call graph; a call through a function pointer counts as allocating. Other classes
+  (`fresh`, `atomic` destination, `null` value, `stack`/`static` memory, collector metadata)
+  carry a reason, and `fresh` is checked to have no call between allocation and store.
+  (b) generators: the source lint over `codegen.cap` and `native.cap` described above and
+  below. (c) generated code: compiles the compiler and the test corpus to C and checks every
+  store through `->` is an `emit_heap_store` shape or a fresh initialisation of plain
+  temporaries; this only covers shapes the corpus produces, which is why (b) exists.
 
 ### Native backend (precise collector, `lib/native/rt.cap`, `compiler/native.cap`)
 
-The native collector knows exactly which words are references, so only stores of
-references need barriers. The card is the block header: bit 1 of the header word (bit 0 is
-the mark) means *remembered*. The barrier, after storing a reference into block `b`, does:
-if `b` is marked and not remembered, set the bit and push `b` on the remembered set. The
-remembered set lives in the mark stack, which is otherwise empty between collections; its
-bound is unchanged because remembered blocks are old and marking only pushes unmarked blocks,
-so every block is on the stack at most once. A minor collection starts from that stack.
+The native collector knows exactly which words are references, but whether a *store* writes
+a reference cannot be decided from the stored value's static type: `rt.cap`'s `RtMap.vals`
+is a `List<int>` whose storage is turned into a reference array (`rt_list_set_refs`), so
+`m.vals[pos] = v` stores a reference through an `int` element (rv24 B1). The barrier is
+therefore decided by **destination**: every store of a word into a heap block, through
+generated code, an emitted runtime routine or `rt.cap`, is followed by the barrier, whose
+first test (is the block marked?) is the cheap filter. Stores into pointer-free blocks
+(strings, atomic arrays) may skip it only where the destination's kind is known statically
+to be pointer-free.
+
+All such stores come from one emitter in `compiler/native.cap`, `store_heap`, which always
+emits the barrier; a source lint rejects any other `store(` into a heap address outside an
+allowlist (stack slots, the fixed data words, freshly initialised headers in `emit_alloc`).
+`rt_poke`/`rt_set_hword` in `rt.cap` are used only by the collector and allocator on blocks
+that are free, being initialised, or being marked; `tests/native/checked_collector.py`
+already confines them to named functions and is extended to classify each.
+
+The card is the block header. Bit 0 is the mark; bit 1 means *remembered*. The barrier,
+after storing into block `b`, does: if `b`'s header has the mark and not the remembered bit,
+set the bit and push `b` on the remembered set. The remembered set lives in the mark stack,
+which is otherwise empty between collections; its bound is unchanged because remembered
+blocks are old and marking only pushes unmarked blocks, so every block is on the stack at
+most once. Consequences for the collector (rv24 B3):
+
+- every reader of a header masks with `~3`, not `~1`, to get the descriptor;
+- a minor collection starts from the stack as it stands (no `rt_mark_clear`) and clears bit 1
+  of each block as it pops it;
+- a full collection first walks the stack clearing bit 1 of every block on it, then clears
+  the stack;
+- the sweep keeps the mark (no `hdr - 1`) and bit 1 is never set on a block it frees;
+- `RT_QUARANTINED` (today 2, which is bit 1) moves to a value that is not a possible header
+  and has neither bit 0 nor bit 1 set.
 
 ## 5. Verification mode
 
-`CAPSTAN_GC_GEN_VERIFY=1` (both backends) checks every minor collection against a full one:
+`CAPSTAN_GC_GEN_VERIFY=1` (both backends) checks every minor collection two ways.
+
+First, invariant (I) itself, before the minor marks: every old scanned object is walked, and
+any that holds the address of an allocated young object and is not remembered stops the
+program (`write barrier missed: old object refers to a young one`, CWE-416). This catches a
+missed barrier even when the young object is also reachable another way (rv24 L2). It is
+exact in the native backend; in the C backend the walk is conservative, with the caveat of
+section 4.
+
+Second, against a full mark:
 
 1. run the minor mark;
 2. save its marks, clear every mark, and run a full mark from the same roots;
@@ -148,11 +221,18 @@ so every block is on the stack at most once. A minor collection starts from that
    `generational collector would free a reachable object [CWE-416 prevented]` (status 101);
 4. otherwise restore the minor marks and sweep as the minor would.
 
+The native backend saves the minor's marks in a bitmap reserved at start-up beside the mark
+stack (one bit per heap word, like the block-start bitmap), so the check allocates nothing.
+
 The full mark reaches a superset of what any correct minor must keep, so a missed barrier
 anywhere that a run exercises shows up as a failure at the next minor collection. The test
 suite, the fuzzers and the bootstrap run in this mode with `CAPSTAN_GC_STRESS` so that minor
 collections happen often. The mode cannot find a barrier missing from code no test runs;
-that is what the enumeration tests of section 4 are for.
+that is what the enumeration tests of section 4 are for. Fault injection shows the mode
+working: for each kind of site (a C runtime helper, a generated field store, a literal, the
+native list push, the native map update) a test build with that one barrier removed is run
+in verification mode and must stop. Verification runs use `CAPSTAN_GC_STRESS=1` and larger
+values on both backends, the bootstrap included.
 
 ## 6. Per-heap state
 
@@ -164,6 +244,11 @@ records into the heap of the running actor. In the C runtime the record is `CapH
 existing single instance is `cap_gc`, and the generational functions take the heap as a
 parameter. In the native runtime the heap record is the collector's fixed data words, which
 already hold all of its state.
+
+For v0.7 (note only, rv24 L4): with several heaps a barrier must record into the heap that
+owns the *object*, not the running actor's, if objects can ever be shared; the C side would
+find the heap from the page, and the native heap record needs an indirection from the fixed
+words to a per-heap record.
 
 ## 7. Evidence and what is owed
 
