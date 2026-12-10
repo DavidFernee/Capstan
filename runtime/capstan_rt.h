@@ -3300,6 +3300,15 @@ static int64_t cap_arg_write(int64_t i, CapStr *data) {
     cap_host_close(d);
     return r;
 }
+/* arg_write_c(i, data): CSource to the file the operator named, whose last extension is .c or .h. */
+static int64_t cap_arg_write_c(int64_t i, CapStr *data) {
+    CapStr *name = cap_arg_name(i);
+    if (!name) return CAP_HE_INVALID_ARGUMENT;
+    int64_t n = name->len;
+    bool c = n >= 2 && name->data[n - 2] == '.' && ((name->data[n - 1] | 0x20) == 'c' || (name->data[n - 1] | 0x20) == 'h');
+    if (!c) return CAP_HE_FS_FORMAT_MISMATCH;
+    return cap_arg_write(i, data);
+}
 
 /* Create the regular file rel beneath d with exactly data, failing with
    EXISTS if anything is already there: the content is complete before the

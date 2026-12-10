@@ -2625,7 +2625,7 @@ List<string> builtin_names() {
     b.push("host_arg_parent"); b.push("arg_name"); b.push("dir_sub"); b.push("dir_read"); b.push("dir_write"); b.push("dir_create");
     b.push("dir_make"); b.push("dir_remove"); b.push("dir_write_html"); b.push("dir_write_log"); b.push("dir_write_csv"); b.push("dir_list"); b.push("dir_error");
     b.push("dir_write_json"); b.push("dir_write_c"); b.push("c_source"); b.push("json_text"); b.push("file_bytes");
-    b.push("path_name"); b.push("path_parent"); b.push("dir_remove_dir"); b.push("dir_write_png"); b.push("dir_write_bin"); b.push("dir_write_asm"); b.push("dir_write_cap"); b.push("dir_write_exec"); b.push("arg_write");
+    b.push("path_name"); b.push("path_parent"); b.push("dir_remove_dir"); b.push("dir_write_png"); b.push("dir_write_bin"); b.push("dir_write_asm"); b.push("dir_write_cap"); b.push("dir_write_exec"); b.push("arg_write"); b.push("arg_write_c");
     b.push("net_deadline_after"); b.push("net_deadline_left_ms");
     b.push("host_tcp"); b.push("host_tcp4"); b.push("tcp_connect"); b.push("tcp_send"); b.push("tcp_receive"); b.push("net_status");
     b.push("host_udp"); b.push("host_udp4"); b.push("udp_open"); b.push("udp_send"); b.push("udp_receive");
@@ -2874,14 +2874,18 @@ Type check_call(Checker c, Node e) {
     // (its directory as host_arg_parent gives it, and arg_name(i) beneath it): the operator, not
     // the program, chose the name, so it is bound to no extension. Issues host authority, so main
     // or a test only.
-    if (f == "arg_write") {
+    // arg_write_c(i, data): CSource to the file the operator named, whose last extension must be
+    // .c or .h (the operator chose the rest of the name: capstanc -o out.gen.c).
+    if (f == "arg_write" || f == "arg_write_c") {
         if (c.fn_name != "main" && !c.in_test) {
-            error_at(c.ctx, e, "CWE-250", "arg_write() writes the file the operator named and may only be called in main or a test");
+            error_at(c.ctx, e, "CWE-250", f + "() writes the file the operator named and may only be called in main or a test");
         }
         want_args(c, e, 0, 2, f);
         if (n == 2) {
-            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "arg_write() argument position");
-            expect_type(c, e.kids[1], ty_of(e.kids[1]), fmt_type("Bytes"), "arg_write() data");
+            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), f + "() argument position");
+            Type want = fmt_type("Bytes");
+            if (f == "arg_write_c") { want = fmt_type("CSource"); }
+            expect_type(c, e.kids[1], ty_of(e.kids[1]), want, f + "() data");
         }
         return mk_type(TY_INT);
     }
@@ -3813,7 +3817,7 @@ void check_stmt(Checker c, Node s) {
         if (ex.k != N_CALL && ex.k != N_METHOD && et.k != TY_ERR) {
             error_at(c.ctx, s, "", "expression result is unused");
         }
-        if (ex.k == N_CALL && (ex.s == "dir_write" || ex.s == "dir_write_json" || ex.s == "dir_write_png" || ex.s == "dir_write_bin" || ex.s == "dir_write_asm" || ex.s == "dir_write_cap" || ex.s == "dir_write_exec" || ex.s == "arg_write" || ex.s == "dir_write_c" || ex.s == "dir_write_html" || ex.s == "dir_write_log" || ex.s == "dir_write_csv" || ex.s == "dir_create" || ex.s == "dir_make" || ex.s == "dir_remove" || ex.s == "dir_remove_dir")) {
+        if (ex.k == N_CALL && (ex.s == "dir_write" || ex.s == "dir_write_json" || ex.s == "dir_write_png" || ex.s == "dir_write_bin" || ex.s == "dir_write_asm" || ex.s == "dir_write_cap" || ex.s == "dir_write_exec" || ex.s == "arg_write" || ex.s == "arg_write_c" || ex.s == "dir_write_c" || ex.s == "dir_write_html" || ex.s == "dir_write_log" || ex.s == "dir_write_csv" || ex.s == "dir_create" || ex.s == "dir_make" || ex.s == "dir_remove" || ex.s == "dir_remove_dir")) {
             warn_at(c.ctx, s, "CWE-252", "result of " + ex.s + "() is ignored; a negative result means nothing was changed");
         }
         if (ex.k == N_CALL && ex.s == "stdout_write") {

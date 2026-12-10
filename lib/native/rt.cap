@@ -3616,6 +3616,17 @@ int rt_arg_write(int i, string data) {
     }
     return -1;
 }
+// cap_arg_write_c: CSource to the file the operator named, whose last extension is .c or .h.
+int rt_arg_write_c(int i, string data) {
+    if (let name = rt_arg_name(i)) {
+        int n = name.len();
+        if (n < 2 || name.at(n - 2) != 46) { return -25; }
+        int c = name.at(n - 1) | 32;
+        if (c != 'c' && c != 'h') { return -25; }
+        return rt_arg_write(i, data);
+    }
+    return -1;
+}
 
 // cap_fs_place_new: give the temporary tmp in pdir the name name, which must not exist, never
 // replacing an entry that appeared meanwhile: renameat2(RENAME_NOREPLACE) (316, flag 1); where the
