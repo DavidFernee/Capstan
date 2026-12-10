@@ -53,9 +53,9 @@ decimal number of bytes, optionally followed by `K`, `M` or `G`), `CAPSTAN_GC_ST
 `CAPSTAN_GC_STATS`, `CAPSTAN_GC_GEN` (`0` makes every collection full; collection is
 generational otherwise) and `CAPSTAN_GC_GEN_VERIFY` (`1` checks every minor collection against
 a full one). An invalid value of the first stops the program at start-up with `CWE-1284`, and
-of the others with `CWE-20`. Generational collection does not change the storage limit: above
-half of it every collection is full, and a full collection always runs before the limit is
-reported exceeded. These variables are not part of the language.
+of the others with `CWE-20`. Generational collection is arranged not to change what fits
+within the storage limit: above a quarter of it every collection is full, and a full collection
+always runs before the limit is reported exceeded. These variables are not part of the language.
 
 ## C.4 Reserved names
 

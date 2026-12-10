@@ -1147,10 +1147,10 @@ void rt_gc_collect(int frame, int ret, int sp, bool want_full) {
     int stack = rt_word(RT_D_MARKSTACK);
     if (stack == 0) { rt_mem_fault("not the mark stack", "CWE-787"); }
     int at_full = rt_word(RT_D_LIVE_AT_FULL);
-    // Near the heap limit (more than half of it bumped) every collection is full, so old
+    // Near the heap limit (more than a quarter of it bumped) every collection is full, so old
     // garbage never makes a program that fits with full collections exceed it (CWE-400).
     int hbase = rt_word(RT_D_HEAP_BASE);
-    bool near_limit = rt_word(RT_D_HEAP) - hbase > (rt_word(RT_D_HEAP_END) - hbase) / 2;
+    bool near_limit = rt_word(RT_D_HEAP) - hbase > (rt_word(RT_D_HEAP_END) - hbase) / 4;
     bool full = want_full || near_limit || rt_word(RT_D_GEN) == 0 || rt_word(RT_D_FULL_TOTAL) == 0
         || rt_word(RT_D_MINORS) >= RT_FULL_EVERY || rt_word(RT_D_LIVE) > at_full + at_full / RT_OLD_GROWTH;
     if (full) {

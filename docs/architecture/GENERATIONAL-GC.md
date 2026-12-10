@@ -102,8 +102,8 @@ store would go unrecorded: this is exactly the kind of mistake the verification 
 
 - A collection is full when generational collection is disabled (`CAPSTAN_GC_GEN=0`), when
   eight minors have run since the last full collection, when the bytes held by old objects
-  have grown by a quarter since the last full collection, when more than half of the heap
-  limit is in use, and whenever the heap limit is near
+  have grown by a quarter since the last full collection, when more than a quarter of the
+  heap limit is in use, and whenever the heap limit is near
   (the paths that collect because an allocation would exceed `CAPSTAN_MAX_HEAP` always
   collect fully, so floating garbage never causes an out-of-memory stop that a full
   collection would have avoided).
@@ -115,11 +115,13 @@ store would go unrecorded: this is exactly the kind of mistake the verification 
   heap peaks near 2L (L live plus L of new allocation). Here the old generation is at most
   1.25 L before a full collection is forced, and new allocation between collections at most
   L, so the heap peaks near 2.25 L: at most about 1.125 times the full-only peak, apart from
-  fragmentation, which no non-moving collector bounds. Above half of the heap limit every
+  fragmentation, which no non-moving collector bounds. Above a quarter of the heap limit every
   collection is full, so near the limit the collector behaves as the full-only one, and
   `tests/run.sh` checks on both backends that the compiler, which fits within the peak heap
-  of its full-only self-compilation, still fits there with generations on. Measured figures
-  are in section 8.
+  of its full-only self-compilation, still fits there with generations on. This is a test,
+  not a guarantee: the heap's fragmentation before the quarter mark depends on the history,
+  and with the rule at half the C compiler did not fit at exactly its full-only peak (it did
+  at 102% of it). Measured figures are in section 8.
 - No program is stopped for exhaustion after only a minor collection: every path that would
   report the heap limit exceeded or out of memory runs a full collection first and decides
   on what is left after it (rv24 L3; in the native allocator the `collected` flag must not
@@ -128,7 +130,7 @@ store would go unrecorded: this is exactly the kind of mistake the verification 
   (the C all-marked page shortcut, the per-slot clear, secret pages, large objects; the
   native sweep's `hdr - 1` and `rt_sweep_quarantine`) keeps it now (rv24 L6).
 - The constants: `CAP_GC_FULL_EVERY` / `RT_FULL_EVERY` = 8 minor collections,
-  `CAP_GC_OLD_GROWTH` / `RT_OLD_GROWTH` = 4 (a quarter), the half-limit rule, and in C a store
+  `CAP_GC_OLD_GROWTH` / `RT_OLD_GROWTH` = 4 (a quarter), the quarter-limit rule, and in C a store
   log of `CAP_WB_LOG` = 1,024 entries. They trade peak memory against collection work and are
   not part of the language.
 - `CAPSTAN_GC_STRESS=N` keeps the same policy, so stress runs exercise minor collections.
@@ -281,7 +283,7 @@ words to a per-heap record.
 | Every runtime store site is barriered or classified | `tests/gc/barrier_sites.py` (300 sites in `capstan_rt.h`; same basic block, transitive allocating calls) | test |
 | Every generator store is barriered, fresh or classified | `tests/gc/barrier_sites.py` (`codegen.cap` lint, 103 `store(g, ...)` sites in `native.cap`, every `->` store in the generated C of the compiler and corpus) | test |
 | Sticky-mark minor collection is safe given (I) | `verification/gc_generational_model.cap`: random mutator runs over an abstract heap check (I) and minor safety at every minor collection; negative controls drop barriers and must be caught | model, not proof |
-| Programs that fit with full collections fit with generations | full collections above half the heap limit; `tests/run.sh` runs the compiler at its full-only peak heap on both backends | test |
+| Programs that fit with full collections fit with generations | full collections above a quarter of the heap limit; `tests/run.sh` runs the compiler at its full-only peak heap on both backends | test |
 | Native collector's raw memory is checked | `tests/native/checked_collector.py`, extended: the mark-clearing pass is a checked function with an injected fault of its own | test |
 
 Owed, and not claimed: no theorem about the generational collector. The abstract GC model

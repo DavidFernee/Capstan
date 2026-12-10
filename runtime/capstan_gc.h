@@ -1064,10 +1064,10 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
     if (h->nlarge) qsort(h->large, h->nlarge, sizeof(CapLarge), cap_gc_large_cmp);
     cap_gc_ptab_check();
     /* The first collection is full: it sets the old generation's size the policy uses. */
-    /* Near the heap limit (more than half of it in use) every collection is full: old
+    /* Near the heap limit (more than a quarter of it in use) every collection is full: old
        garbage and the fragmentation it leaves must never make a program that fits with
        full collections stop with the limit exceeded (CWE-400). */
-    int near_limit = h->max_heap && h->heap > h->max_heap / 2;
+    int near_limit = h->max_heap && h->heap > h->max_heap / 4;
     int full = request_full || near_limit || !h->gen || !h->barriered || h->full_total == 0 ||
                h->minors_since_full >= CAP_GC_FULL_EVERY ||
                h->live > cap_gc_saturating_add(h->live_at_full, h->live_at_full / CAP_GC_OLD_GROWTH);
