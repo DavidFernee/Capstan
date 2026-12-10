@@ -1,0 +1,10 @@
+// expect: CWE-918
+// spec: builtins.host
+// Reproducer R1 of SINK-TYPES-NETWORK-V0.1: an escaper's output is a legitimate string, and
+// still not an address (it was granted fd00:ec2::254, the AWS metadata service, on main).
+int main() {
+    List<string> a = args(4, 64, 256);
+    if (a.len() < 1) { return 2; }
+    if (let t = host_tcp(escape_c(taint(a[0])), 65536, 1, "private")) { host_close(t); }
+    return 0;
+}

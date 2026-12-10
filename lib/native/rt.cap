@@ -653,21 +653,6 @@ int rt_init_block(int block, int size, int desc) {
     return block + 16;
 }
 
-// Free the dead blocks from run up to (not including) stop.
-void rt_free_run(int run, int stop) {
-    if (stop - run >= 4096) {
-        rt_free_block(run, stop - run);
-        return;
-    }
-    int q = run;
-    while (q < stop) {
-        int size = rt_hword(q + 8);
-        if (size < 16 || size % 8 != 0) { rt_mem_fault("a corrupted block size", "CWE-787"); }
-        rt_free_block(q, size);
-        q += size;
-    }
-}
-
 // The size-class head address for a free block of this size.
 int rt_free_head(int size) {
     if (size <= RT_SMALL_BLOCK) { return rt_data_base() + RT_D_FREE + size; }
@@ -707,6 +692,8 @@ int rt_class_at_least(int size) {
 // (the small size classes first, then the best fit in the large list). Splitting keeps freed
 // memory usable for objects of any size; taking the smallest block that fits keeps the large
 // ones whole for the large requests (a list's backing array) that only they can serve.
+const int RT_REFILL = 256;
+
 int rt_take_free(int size) {
     if (size <= RT_SMALL_BLOCK) {
         int head = rt_free_head(size);
@@ -731,6 +718,31 @@ int rt_take_free(int size) {
             rt_set_word(RT_D_CLASSES, rt_word(RT_D_CLASSES) & ~wrapping_shl(1, (c >>> 3) - 1));
             c += 8;
         }
+        // No small block serves: take about RT_REFILL bytes from the large list at once
+        // and cut them into blocks of this size. The first is returned and the rest go on
+        // this size's list, where the allocator's fast path finds them, so the search of
+        // the large list is paid once for the group and not once for each block. The
+        // pieces are free blocks like any other: a request of another size can split one,
+        // and the next sweep joins those still free with their neighbours. If no large
+        // block holds the group, one block is taken as before. A group is cut only for a
+        // size that can stand as a free block: the guard excludes a 16-byte block (a bare
+        // header), which the heap never holds (rt_free_block and the sweep refuse one).
+        // The allocator never asks for one (every request native.cap emits has at least
+        // 8 payload bytes, so a block is at least RT_MIN_BLOCK), but emit_alloc would
+        // turn a request for no payload into one: that request is not cut into a group
+        // here, and the block it gets stops the next sweep.
+        int count = RT_REFILL / size;
+        if (count >= 2 && size >= RT_MIN_BLOCK) {
+            int group = rt_take_fit(rt_data_base() + RT_D_FREE, size * count);
+            if (group != 0) {
+                // rt_take_fit leaves up to 16 spare bytes in the block; the first piece keeps them.
+                int first = rt_hword(group + 8) - size * (count - 1);
+                if (first < size) { rt_mem_fault("a corrupted block size", "CWE-787"); }
+                for (int k = count - 2; k >= 0; k -= 1) { rt_free_block(group + first + size * k, size); }
+                rt_set_hword(group + 8, first);
+                return group;
+            }
+        }
     }
     return rt_take_fit(rt_data_base() + RT_D_FREE, size);
 }
@@ -744,15 +756,17 @@ const int RT_FIT_LOOK = 16;
 int rt_take_fit(int head, int size) {
     int best = 0;
     int best_prev = 0;
+    int best_size = 0;
     int prev = head;
     int cur = rt_link(head);
     int seen = 0;
     while (cur != 0 && seen < RT_FIT_LOOK) {
         int have = rt_hword(cur + 8);
         seen += 1;
-        if (have >= size && (best == 0 || have < rt_hword(best + 8))) {
+        if (have >= size && (best == 0 || have < best_size)) {
             best = cur;
             best_prev = prev;
+            best_size = have;
             if (have == size) { break; }
         }
         prev = cur + 16;
@@ -861,27 +875,84 @@ void rt_mark_word(int v, int stack) {
     rt_poke(stack, n + 1);
 }
 
-// Mark the references of one block.
+// Mark everything reachable from one marked block: its references, then the blocks on
+// the mark stack until it is empty. Run after the roots have been marked (rt_mark_word),
+// with block the last one popped. The loop marks each reference as rt_mark_word does,
+// with the same checks in the same order, and pops as rt_mark_pop does; the heap bounds,
+// the bitmap and the stack depth are read once and kept in locals, because a call per
+// reference and per block made up most of the marking time. Nothing else runs meanwhile,
+// so the depth is written back only at the end, when the stack is empty.
 void rt_trace(int block, int stack) {
     int d = rt_data_base();
     int base = rt_peek(d + RT_D_HEAP_BASE);
     int top = rt_peek(d + RT_D_HEAP);
     if (base == 0 || block < base || ((block - base) & 7) != 0 || block > top - 16 || top > rt_peek(d + RT_D_HEAP_END)) { rt_mem_fault("tracing a block outside the heap", "CWE-125"); }
+    if (stack != rt_peek(d + RT_D_MARKSTACK) || stack == 0) { rt_mem_fault("not the mark stack", "CWE-787"); }
+    int bitmap = rt_peek(d + RT_D_BITMAP);
+    int verify = rt_peek(d + RT_D_VERIFY);
+    int lowest = base + 16;
+    int depth = rt_peek(stack);
     int size = rt_peek(block + 8);
     if (size < 16 || size > top - block) { rt_mem_fault("tracing a block of corrupted size", "CWE-125"); }
     int desc = rt_peek(block) & ~1;
     int kind = rt_table(desc);
-    if (kind == RT_KIND_REFARRAY) {
-        int end = block + size - 8;
-        for (int at = block + 16; at <= end; at += 8) { rt_mark_word(rt_peek(at), stack); }
-    } else if (kind == RT_KIND_FIXED) {
-        int n = rt_table(desc + 8);
+    while (block != 0) {
+        // The reference words of this block: all of them, or those its layout names.
+        int n = 0;
+        if (kind == RT_KIND_REFARRAY) {
+            n = (size - 16) >>> 3;
+        } else if (kind == RT_KIND_FIXED) {
+            n = rt_table(desc + 8);
+        }
         for (int j = 0; j < n; j += 1) {
-            int off = 16 + 8 * rt_table(desc + 16 + 8 * j);
-            if (off < 16 || off > size - 8) { rt_mem_fault("a reference field outside its block", "CWE-125"); }
-            rt_mark_word(rt_peek(block + off), stack);
+            int off = 16 + 8 * j;
+            if (kind == RT_KIND_FIXED) {
+                // rt_table(desc) passed, so the aligned words above desc are in the
+                // compiler's tables as rt_table would require of them: it bounds a table
+                // address from below only, and desc + 16 + 8 * j cannot wrap to a lower
+                // one, because the addition is checked (an overflow stops the program).
+                // The count n comes from the same descriptor, and is not bounded here
+                // by the block's size: each offset read is checked against the block
+                // just below, as before, and a check of n for every block traced cost
+                // 0.9% of the instructions of a compilation (1.7% of a run that only
+                // collects).
+                off = 16 + 8 * rt_peek(desc + 16 + 8 * j);
+                if (off < 16 || off > size - 8) { rt_mem_fault("a reference field outside its block", "CWE-125"); }
+            }
+            // [block + off, block + off + 8) is inside the block, which is inside [base, top).
+            int v = rt_peek(block + off);
+            if (v >= lowest && v < top && ((v - base) & 7) == 0) {
+                // v - 16 is in [base, top), so its start bit is in the bitmap.
+                int index = (v - lowest) >>> 3;
+                int w = rt_peek(bitmap + 8 * (index >>> 6));
+                if (((w >>> (index & 63)) & 1) == 1) {
+                    int hdr = rt_peek(v - 16);
+                    if (hdr == RT_QUARANTINED) { rt_panic("collector freed a reachable object (CAPSTAN_GC_VERIFY)", "CWE-416", 0); }
+                    if ((hdr & 1) == 0) {
+                        rt_poke(v - 16, hdr | 1);
+                        if (depth < 0 || 16 * (depth + 1) > top - base) { rt_mem_fault("mark stack overflow", "CWE-787"); }
+                        rt_poke(stack + 8 + 8 * depth, v - 16);
+                        depth += 1;
+                    }
+                } else if (verify != 0) {
+                    rt_panic("collector found a reference into the middle of a block (CAPSTAN_GC_VERIFY)", "CWE-416", 0);
+                }
+            }
+        }
+        // The next block, as rt_mark_pop takes it; its bounds as checked above.
+        block = 0;
+        if (depth != 0) {
+            if (depth < 0 || 16 * depth > top - base) { rt_mem_fault("mark stack corrupted", "CWE-125"); }
+            depth -= 1;
+            block = rt_peek(stack + 8 + 8 * depth);
+            if (block < base || ((block - base) & 7) != 0 || block > top - 16) { rt_mem_fault("tracing a block outside the heap", "CWE-125"); }
+            size = rt_peek(block + 8);
+            if (size < 16 || size > top - block) { rt_mem_fault("tracing a block of corrupted size", "CWE-125"); }
+            desc = rt_peek(block) & ~1;
+            kind = rt_table(desc);
         }
     }
+    rt_poke(stack, 0);
 }
 
 // The safepoint record for a return address, or 0.
@@ -930,10 +1001,7 @@ void rt_gc_collect(int frame, int ret, int sp) {
         f = rt_stack_word(f);
     }
     int block = rt_mark_pop(stack);
-    while (block != 0) {
-        rt_trace(block, stack);
-        block = rt_mark_pop(stack);
-    }
+    if (block != 0) { rt_trace(block, stack); }
     rt_sweep();
     rt_set_word(RT_D_INGC, 0);
 }
@@ -961,18 +1029,48 @@ void rt_sweep() {
     }
     rt_check_sweep(base, end);
     int bitmap = rt_word(RT_D_BITMAP);
-    while (p < end) {
+    int heads = rt_data_base() + RT_D_FREE;
+    int classes = 0;
+    // A marked header is odd; the free descriptor must not look like one.
+    if ((free & 1) != 0) { rt_mem_fault("a corrupted free descriptor", "CWE-787"); }
+    while (end - p >= 16) {
         // p is a block start in [base, end): base and end were checked against the heap
-        // (rt_check_sweep), and each size is checked to stay within [p, end).
-        if (end - p < 16) { rt_mem_fault("a corrupted block size", "CWE-787"); }
+        // (rt_check_sweep), a header fits below end, and each size is checked to stay
+        // within [p, end). No block is smaller than RT_MIN_BLOCK, the bound the linking
+        // of a dead run below and rt_free_block use: a header and one payload word, which
+        // a free block needs for its link.
         int hdr = rt_peek(p);
         int size = rt_peek(p + 8);
-        if (size < 16 || (size & 7) != 0 || size > end - p) { rt_mem_fault("a corrupted block size", "CWE-787"); }
-        if (hdr != free && (hdr & 1) == 1) {
+        if (size < RT_MIN_BLOCK || (size & 7) != 0 || size > end - p) { rt_mem_fault("a corrupted block size", "CWE-787"); }
+        if ((hdr & 1) == 1) {
             rt_poke(p, hdr - 1);
             live += size;
             if (run != 0) {
-                rt_free_run(run, p);
+                // The dead blocks [run, p) go back on the free lists. A run of 4 KiB or
+                // more becomes one large block (rt_free_block). A shorter one keeps its
+                // blocks, linked here in address order exactly as rt_free_block links one:
+                // every block of the run was walked just above, so each lies in
+                // [base, end), which rt_check_sweep showed to be in the heap, and each
+                // size is checked again to stay within the run. The list heads are the
+                // fixed words RT_D_FREE + 24 .. RT_D_FREE + RT_SMALL_BLOCK and RT_D_FREE.
+                if (p - run >= 4096) {
+                    rt_free_block(run, p - run);
+                } else {
+                    int q = run;
+                    while (q < p) {
+                        int s = rt_peek(q + 8);
+                        if (s < RT_MIN_BLOCK || (s & 7) != 0 || s > p - q) { rt_mem_fault("a corrupted block size", "CWE-787"); }
+                        int head = heads;
+                        if (s <= RT_SMALL_BLOCK) {
+                            head = heads + s;
+                            classes = classes | wrapping_shl(1, (s >>> 3) - 1);
+                        }
+                        rt_poke(q, free);
+                        rt_poke(q + 16, rt_peek(head));
+                        rt_poke(head, q);
+                        q += s;
+                    }
+                }
                 run = 0;
             }
         } else {
@@ -988,6 +1086,8 @@ void rt_sweep() {
         }
         p += size;
     }
+    if (p != end) { rt_mem_fault("a corrupted block size", "CWE-787"); }
+    rt_set_word(RT_D_CLASSES, rt_word(RT_D_CLASSES) | classes);
     if (run != 0) { rt_set_word(RT_D_HEAP, run); }
     rt_set_word(RT_D_LIVE, live);
     // The next collection after max(4 MiB, live bytes) more allocation: the heap stays
@@ -1879,7 +1979,14 @@ void rt_map_compact(RtMap m) {
         rt_list_drop_last(m.hashes);
         rt_list_drop_last(m.slots);
     }
-    rt_map_reindex(m, m.index.len());
+    // cap_map_compact: a map far below its peak keeps a prefix of its index, halved while
+    // fewer than an eighth of the slots would be used (never below 16), so that a later
+    // compaction is not linear in the peak (CWE-407). The list keeps its storage.
+    int newcap = m.index.len();
+    while (newcap > 16 && w < newcap / 8) { newcap = newcap / 2; }
+    List<int> index = m.index;
+    while (index.len() > newcap) { rt_list_drop_last(index); }
+    rt_map_reindex(m, newcap);
 }
 
 // cap_map_keys: a new list of the live keys, in insertion order.
@@ -1933,7 +2040,7 @@ string? rt_secret_env(string name, int max, int loc) {
 
 // cap_assert.
 void rt_assert(bool ok, int loc) {
-    if (!ok) { rt_panic("assertion failed", "test", loc); }
+    if (!ok) { rt_panic("assertion failed", "CWE-617", loc); }
 }
 
 // ---- host I/O for platform embedders ------------------------------------------
@@ -2136,6 +2243,7 @@ RtHost? rt_host_wall_clock() {
 // and flushes, so a reader on a pipe sees each message when it is written; print() and it share
 // one buffer, so their output keeps its order.
 const int RT_HK_STDOUT = 13;
+const int RT_HK_NET_ADDRESS = 14;   // a NetAddress: sa holds the address bytes, domain 6 or 4, size the port
 
 RtHost? rt_host_stdout() {
     return rt_host_new(RT_HK_STDOUT);
@@ -3049,6 +3157,14 @@ string rt_net_class6(string v) {
         if (v.at(j) != 0) { zero = false; }
     }
     if (zero && v.at(15) == 1) { return "loopback"; }
+    // Metadata and credential services inside fc00::/7 (SINK-TYPES-NETWORK-V0.1 N2):
+    // fd00:ec2::254 (AWS instance metadata), fd00:ec2::23 (AWS EKS Pod Identity Agent),
+    // fd20:ce::254 (GCP metadata).
+    string zeros = "";
+    for (int m = 4; m < 14; m += 1) { zeros = zeros + char_str(0); }
+    string aws = char_str(253) + char_str(0) + char_str(14) + char_str(194) + zeros;
+    string gcp = char_str(253) + char_str(32) + char_str(0) + char_str(206) + zeros;
+    if (v == aws + char_str(2) + char_str(84) || v == aws + char_str(0) + char_str(35) || v == gcp + char_str(2) + char_str(84)) { return ""; }
     if ((v.at(0) & 254) == 252) { return "private"; }
     if ((v.at(0) & 224) != 32) { return ""; }
     if (v.at(0) == 32 && v.at(1) == 1 && v.at(2) <= 1) { return ""; }                     // 2001::/23
@@ -3131,20 +3247,104 @@ RtHost? rt_net_grant(int kind, int domain, string sa, string cls, string reach, 
     return h;
 }
 
+// cap_net_port: 1..65535 in decimal, no sign, no leading zero; or -1.
+int rt_net_port(string p) {
+    if (p.len() < 1 || p.len() > 5 || p.at(0) == 48) { return -1; }
+    int v = 0;
+    for (int i = 0; i < p.len(); i += 1) {
+        int ch = p.at(i);
+        if (ch < 48 || ch > 57) { return -1; }
+        v = v * 10 + ch - 48;
+    }
+    if (v > 65535) { return -1; }
+    return v;
+}
+
+RtHost rt_net_address_new(string v, int family, int port) {
+    RtHost h = rt_host_new(RT_HK_NET_ADDRESS);
+    h.sa = v;
+    h.domain = family;
+    h.size = port;
+    return h;
+}
+
+// cap_net_address_text, IPv6 only: "[" canonical IPv6 "]:" port, in a class. In a --net-ipv4
+// build the compiler calls rt_net4_address_text instead, which also takes a dotted quad.
+RtHost? rt_net_address_text(string p) {
+    if (p.len() == 0 || p.at(0) != 91) { return none; }
+    int close = -1;
+    for (int i = 1; i < p.len() && close < 0; i += 1) {
+        if (p.at(i) == 93) { close = i; }
+    }
+    if (close < 0 || close + 1 >= p.len() || p.at(close + 1) != 58) { return none; }
+    int port = rt_net_port(p.slice(close + 2, p.len()));
+    if (port < 0) { return none; }
+    string v = rt_net_parse_ipv6(p.slice(1, close));
+    if (v.len() != 16 || rt_net_class6(v) == "") { return none; }
+    return rt_net_address_new(v, 6, port);
+}
+
+// cap_net_address: the checker has parsed the literal with the same grammar.
+RtHost rt_net_address(string text) {
+    if (let h = rt_net_address_text(text)) { return h; }
+    rt_panic("net_address() literal refused at run time (the checker and the runtime disagree)", "CWE-918", 0);
+    return rt_host_new(RT_HK_NET_ADDRESS);
+}
+
+// cap_net_secure_process: AT_SECURE (23) from /proc/self/auxv; true if it cannot be read.
+bool rt_net_secure_process() {
+    int fd = rt_open_ro("/proc/self/auxv");
+    if (fd < 0) { return true; }
+    List<string> parts = new List<string>();
+    bool more = true;
+    while (more) {
+        if (let chunk = rt_read_chunk(fd, 4096)) {
+            if (chunk.len() == 0) { more = false; } else { parts.push(chunk); }
+        } else {
+            rt_close(fd);
+            return true;
+        }
+    }
+    rt_close(fd);
+    string aux = join(parts, "");
+    for (int off = 0; off + 16 <= aux.len(); off += 16) {
+        int kind = rt_le(aux, off, 8);
+        if (kind == 0) { return true; }
+        if (kind == 23) { return rt_le(aux, off + 8, 8) != 0; }
+    }
+    return true;
+}
+
+// The text of argument i for cap_host_arg_address (0 is the first after the program's name),
+// or "" if there is none, it is longer than 64 bytes, or the process is set-ID.
+string rt_net_arg(int i) {
+    if (i < 0 || i >= rt_argc() - 1 || rt_net_secure_process()) { return ""; }
+    int n = rt_argv_len(i + 1, 64);
+    if (n > 64) { return ""; }
+    return rt_argv_copy(i + 1, n);
+}
+
+RtHost? rt_host_arg_address(int i) {
+    string a = rt_net_arg(i);
+    if (a.len() == 0) { return none; }
+    return rt_net_address_text(a);
+}
+
 // cap_net_issue6: sockaddr_in6 is family AF_INET6 (little-endian), port in network order,
 // flow information, the address and the scope identifier (both zero).
-RtHost? rt_net_issue6(int kind, string address, int port, int max_bytes, int max_live, string reach) {
-    if (port < 1 || port > 65535) { return none; }
-    string v = rt_net_parse_ipv6(address);
-    if (v.len() != 16) { return none; }
+RtHost? rt_net_issue6(int kind, RtHost addr, int max_bytes, int max_live, string reach) {
+    rt_host_kind(addr, RT_HK_NET_ADDRESS);
+    if (addr.domain != 6) { return none; }
+    int port = addr.size;
+    string v = addr.sa;
     string sa = char_str(10) + char_str(0) + char_str(port / 256) + char_str(port % 256)
         + char_str(0) + char_str(0) + char_str(0) + char_str(0) + v
         + char_str(0) + char_str(0) + char_str(0) + char_str(0);
     return rt_net_grant(kind, 10, sa, rt_net_class6(v), reach, max_bytes, max_live);
 }
 
-RtHost? rt_host_tcp(string address, int port, int max_bytes, int max_live, string reach) {
-    return rt_net_issue6(RT_HK_TCP_AUTH, address, port, max_bytes, max_live, reach);
+RtHost? rt_host_tcp(RtHost addr, int max_bytes, int max_live, string reach) {
+    return rt_net_issue6(RT_HK_TCP_AUTH, addr, max_bytes, max_live, reach);
 }
 
 // The IPv4 family: functions named rt_net4_ are emitted only in a build compiled with
@@ -3179,6 +3379,10 @@ string rt_net4_class(string v) {
     int a = v.at(0);
     int b = v.at(1);
     int c = v.at(2);
+    int d = v.at(3);
+    // 100.100.100.200 (Alibaba Cloud) and 168.63.129.16 (Azure host endpoint): metadata
+    // services inside granted classes (SINK-TYPES-NETWORK-V0.1 N2).
+    if ((a == 100 && b == 100 && c == 100 && d == 200) || (a == 168 && b == 63 && c == 129 && d == 16)) { return ""; }
     if (a == 127) { return "loopback"; }
     if (a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) || (a == 100 && b >= 64 && b <= 127)) { return "private"; }
     if (a == 0 || a >= 224 || (a == 169 && b == 254) || (a == 192 && b == 0 && (c == 0 || c == 2))
@@ -3186,18 +3390,47 @@ string rt_net4_class(string v) {
     return "public";
 }
 
+// cap_net_address_text in a --net-ipv4 build: IPv6 as rt_net_address_text, or a dotted quad
+// ":" port in a class.
+RtHost? rt_net4_address_text(string p) {
+    if (p.len() > 0 && p.at(0) == 91) { return rt_net_address_text(p); }
+    int colon = -1;
+    for (int i = 0; i < p.len() && colon < 0; i += 1) {
+        if (p.at(i) == 58) { colon = i; }
+    }
+    if (colon < 0) { return none; }
+    int port = rt_net_port(p.slice(colon + 1, p.len()));
+    if (port < 0) { return none; }
+    string v = rt_net4_parse(p.slice(0, colon));
+    if (v.len() != 4 || rt_net4_class(v) == "") { return none; }
+    return rt_net_address_new(v, 4, port);
+}
+
+RtHost rt_net4_address(string text) {
+    if (let h = rt_net4_address_text(text)) { return h; }
+    rt_panic("net_address() literal refused at run time (the checker and the runtime disagree)", "CWE-918", 0);
+    return rt_host_new(RT_HK_NET_ADDRESS);
+}
+
+RtHost? rt_net4_host_arg_address(int i) {
+    string a = rt_net_arg(i);
+    if (a.len() == 0) { return none; }
+    return rt_net4_address_text(a);
+}
+
 // cap_net4_issue: sockaddr_in is family AF_INET, port and address in network order, padding.
-RtHost? rt_net4_issue(int kind, string address, int port, int max_bytes, int max_live, string reach) {
-    if (port < 1 || port > 65535) { return none; }
-    string v = rt_net4_parse(address);
-    if (v.len() != 4) { return none; }
+RtHost? rt_net4_issue(int kind, RtHost addr, int max_bytes, int max_live, string reach) {
+    rt_host_kind(addr, RT_HK_NET_ADDRESS);
+    if (addr.domain != 4) { return none; }
+    int port = addr.size;
+    string v = addr.sa;
     string sa = char_str(2) + char_str(0) + char_str(port / 256) + char_str(port % 256) + v
         + char_str(0) + char_str(0) + char_str(0) + char_str(0) + char_str(0) + char_str(0) + char_str(0) + char_str(0);
     return rt_net_grant(kind, 2, sa, rt_net4_class(v), reach, max_bytes, max_live);
 }
 
-RtHost? rt_net4_host_tcp(string address, int port, int max_bytes, int max_live, string reach) {
-    return rt_net4_issue(RT_HK_TCP_AUTH, address, port, max_bytes, max_live, reach);
+RtHost? rt_net4_host_tcp(RtHost addr, int max_bytes, int max_live, string reach) {
+    return rt_net4_issue(RT_HK_TCP_AUTH, addr, max_bytes, max_live, reach);
 }
 
 // cap_net_check: a connection's status; a revoked authority poisons it.
@@ -3367,12 +3600,12 @@ string? rt_tcp_receive(RtHost s, int max, RtHost d) {
 
 const int RT_NET_MAX_DATAGRAM = 65507;
 
-RtHost? rt_host_udp(string address, int port, int max_bytes, int max_live, string reach) {
-    return rt_net_issue6(RT_HK_UDP_AUTH, address, port, max_bytes, max_live, reach);
+RtHost? rt_host_udp(RtHost addr, int max_bytes, int max_live, string reach) {
+    return rt_net_issue6(RT_HK_UDP_AUTH, addr, max_bytes, max_live, reach);
 }
 
-RtHost? rt_net4_host_udp(string address, int port, int max_bytes, int max_live, string reach) {
-    return rt_net4_issue(RT_HK_UDP_AUTH, address, port, max_bytes, max_live, reach);
+RtHost? rt_net4_host_udp(RtHost addr, int max_bytes, int max_live, string reach) {
+    return rt_net4_issue(RT_HK_UDP_AUTH, addr, max_bytes, max_live, reach);
 }
 
 // cap_udp_open.

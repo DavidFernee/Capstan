@@ -39,6 +39,7 @@
 #include <netinet/in.h>
 #if defined(__linux__)
 #include <sys/syscall.h>
+#include <sys/auxv.h>
 /* openat2's stable 24-byte userspace ABI; avoid requiring recent kernel headers. */
 struct cap_open_how { uint64_t flags; uint64_t mode; uint64_t resolve; };
 #ifndef SYS_openat2
@@ -86,8 +87,10 @@ static void *cap_alloc_atomic(size_t n) { return cap_gc_alloc(n, 1); }
 /* Memory for secrets: pointer-free, and zeroed when collected. */
 static void *cap_alloc_secret(size_t n) { return cap_gc_alloc(n, 2); }
 
+/* assert(), assert_denied and assert_granted: a reachable assertion that fails (CWE-617, the
+   identifier the compiler's warning for assert() outside a test cites). */
 static void cap_assert(bool ok, int64_t loc) {
-    if (!ok) cap_panic("assertion failed", "test", loc);
+    if (!ok) cap_panic("assertion failed", "CWE-617", loc);
 }
 
 /* ------------------------------------------------------------------ */
@@ -807,6 +810,14 @@ static void cap_map_compact(CapMap *m) {
     for (int64_t t = w; t < m->used; t++) { m->keys[t] = NULL; m->vals[t] = cap_vp(NULL); m->hashes[t] = 0; }
     m->used = w;
     if (m->index_cap > 0) {
+        /* A map that has shrunk far below its peak uses a prefix of its index: clearing
+           and probing an index sized for the peak made every later compaction, and so
+           every later removal from a nearly empty map, linear in that peak (CWE-407).
+           The capacity is halved while fewer than an eighth of the slots would be used
+           (never below 16), which leaves the index under a quarter full: it grows again
+           only when the entries double (cap_map_set, at half full), so a map near a
+           boundary does not resize at every step. Nothing is allocated. */
+        while (m->index_cap > 16 && w < m->index_cap / 8) m->index_cap /= 2;
         memset(m->index, 0, sizeof(int64_t) * (size_t)m->index_cap);
         cap_map_fill_index(m);
     }
@@ -1727,7 +1738,8 @@ static bool cap_secret_eq(CapStr *a, CapStr *b) { return cap_ct_eq(a->data, a->l
 #define CAP_HOST_MAX_SHM           ((int64_t)1 << 30)
 
 enum { CAP_HK_DISPLAY = 1, CAP_HK_SHM_AUTH, CAP_HK_SHM, CAP_HK_CLOCK, CAP_HK_BOOT_CLOCK, CAP_HK_WALL_CLOCK, CAP_HK_DIR,
-       CAP_HK_DEADLINE, CAP_HK_TCP_AUTH, CAP_HK_TCP, CAP_HK_UDP_AUTH, CAP_HK_UDP, CAP_HK_STDOUT };
+       CAP_HK_DEADLINE, CAP_HK_TCP_AUTH, CAP_HK_TCP, CAP_HK_UDP_AUTH, CAP_HK_UDP, CAP_HK_STDOUT,
+       CAP_HK_NET_ADDRESS };
 typedef struct CapHost {
     int kind;
     int fd;              /* -1 once closed; never exposed */
@@ -1738,9 +1750,9 @@ typedef struct CapHost {
     struct CapHost *auth;/* SharedMemory: issuing authority */
     int held_fd;         /* DisplayConnection: an announced inbound descriptor, or -1 */
     bool expect_fd;      /* DisplayConnection: display_expect_fd() armed one descriptor */
-    uint8_t sa[28];      /* network authority: the socket address it grants */
+    uint8_t sa[28];      /* network authority: the socket address it grants; NetAddress: the address bytes */
     int salen;           /* network authority: its length */
-    int domain;          /* network authority: its address family */
+    int domain;          /* network authority: its address family; NetAddress: 6 or 4 */
     int64_t used;        /* network authority: bytes sent and received (never released) */
     int64_t max_live;    /* network authority: live-connection ceiling */
 } CapHost;
@@ -2739,6 +2751,15 @@ static const char *cap_net_class6(const uint8_t *v) {
     int zero = 1;
     for (int j = 0; j < 15; j++) if (v[j]) zero = 0;
     if (zero && v[15] == 1) return "loopback";
+    /* Metadata and credential services inside fc00::/7 (SINK-TYPES-NETWORK-V0.1 N2):
+       fd00:ec2::254 (AWS instance metadata), fd00:ec2::23 (AWS EKS Pod Identity Agent),
+       fd20:ce::254 (GCP metadata). */
+    static const uint8_t never6[3][16] = {
+        { 0xfd, 0x00, 0x0e, 0xc2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02, 0x54 },
+        { 0xfd, 0x00, 0x0e, 0xc2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x00, 0x23 },
+        { 0xfd, 0x20, 0x00, 0xce, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02, 0x54 },
+    };
+    for (int k = 0; k < 3; k++) if (memcmp(v, never6[k], 16) == 0) return NULL;
     if ((v[0] & 0xfe) == 0xfc) return "private";
     if ((v[0] & 0xe0) != 0x20) return NULL;
     if (v[0] == 0x20 && v[1] == 0x01 && v[2] <= 0x01) return NULL;                /* 2001::/23, Teredo included */
@@ -2812,24 +2833,35 @@ static CapHost *cap_net_grant(int kind, int domain, const void *sa, int salen, c
     return h;
 }
 
-static CapHost *cap_net_issue6(int kind, CapStr *address, int64_t port, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+/* A port: 1..65535 in decimal, no sign, no leading zero; or -1. */
+static int64_t cap_net_port(const char *p, int64_t n) {
+    if (n < 1 || n > 5 || p[0] == '0') return -1;
+    int64_t v = 0;
+    for (int64_t i = 0; i < n; i++) {
+        if (p[i] < '0' || p[i] > '9') return -1;
+        v = v * 10 + (p[i] - '0');
+    }
+    return v <= 65535 ? v : -1;
+}
+
+static CapHost *cap_net_issue6(int kind, CapHost *addr, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+    cap_host_kind(addr, CAP_HK_NET_ADDRESS);
 #if defined(__linux__)
-    uint8_t v[16];
-    if (port < 1 || port > 65535 || !cap_net_parse_ipv6(address, v)) return NULL;
+    if (addr->domain != 6) return NULL;
     struct sockaddr_in6 s6;
     memset(&s6, 0, sizeof s6);
     s6.sin6_family = AF_INET6;
-    s6.sin6_port = htons((uint16_t)port);
-    memcpy(&s6.sin6_addr, v, 16);
-    return cap_net_grant(kind, AF_INET6, &s6, (int)sizeof s6, cap_net_class6(v), reach, max_bytes, max_live);
+    s6.sin6_port = htons((uint16_t)addr->size);
+    memcpy(&s6.sin6_addr, addr->sa, 16);
+    return cap_net_grant(kind, AF_INET6, &s6, (int)sizeof s6, cap_net_class6(addr->sa), reach, max_bytes, max_live);
 #else
-    (void)kind; (void)address; (void)port; (void)max_bytes; (void)max_live; (void)reach;
+    (void)kind; (void)max_bytes; (void)max_live; (void)reach;
     return NULL;
 #endif
 }
 
-static CapHost *cap_host_tcp(CapStr *address, int64_t port, int64_t max_bytes, int64_t max_live, CapStr *reach) {
-    return cap_net_issue6(CAP_HK_TCP_AUTH, address, port, max_bytes, max_live, reach);
+static CapHost *cap_host_tcp(CapHost *addr, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+    return cap_net_issue6(CAP_HK_TCP_AUTH, addr, max_bytes, max_live, reach);
 }
 
 /* IPv4 exists only in a build that asks for it (capstanc --net-ipv4, which
@@ -2854,7 +2886,10 @@ static int cap_net4_parse(CapStr *a, uint8_t out[16]) {
 }
 
 static const char *cap_net4_class(const uint8_t *v) {
-    uint32_t a = v[0], b = v[1], c = v[2];
+    uint32_t a = v[0], b = v[1], c = v[2], d = v[3];
+    /* 100.100.100.200 (Alibaba Cloud) and 168.63.129.16 (Azure host endpoint): metadata
+       services inside granted classes (SINK-TYPES-NETWORK-V0.1 N2). */
+    if ((a == 100 && b == 100 && c == 100 && d == 200) || (a == 168 && b == 63 && c == 129 && d == 16)) return NULL;
     if (a == 127) return "loopback";
     if (a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) || (a == 100 && b >= 64 && b <= 127)) return "private";
     if (a == 0 || a >= 224 || (a == 169 && b == 254) || (a == 192 && b == 0 && (c == 0 || c == 2))
@@ -2862,26 +2897,93 @@ static const char *cap_net4_class(const uint8_t *v) {
     return "public";
 }
 
-static CapHost *cap_net4_issue(int kind, CapStr *address, int64_t port, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+static CapHost *cap_net4_issue(int kind, CapHost *addr, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+    cap_host_kind(addr, CAP_HK_NET_ADDRESS);
 #if defined(__linux__)
-    uint8_t v[16];
-    if (port < 1 || port > 65535 || !cap_net4_parse(address, v)) return NULL;
+    if (addr->domain != 4) return NULL;
     struct sockaddr_in s4;
     memset(&s4, 0, sizeof s4);
     s4.sin_family = AF_INET;
-    s4.sin_port = htons((uint16_t)port);
-    memcpy(&s4.sin_addr, v, 4);
-    return cap_net_grant(kind, AF_INET, &s4, (int)sizeof s4, cap_net4_class(v), reach, max_bytes, max_live);
+    s4.sin_port = htons((uint16_t)addr->size);
+    memcpy(&s4.sin_addr, addr->sa, 4);
+    return cap_net_grant(kind, AF_INET, &s4, (int)sizeof s4, cap_net4_class(addr->sa), reach, max_bytes, max_live);
 #else
-    (void)kind; (void)address; (void)port; (void)max_bytes; (void)max_live; (void)reach;
+    (void)kind; (void)max_bytes; (void)max_live; (void)reach;
     return NULL;
 #endif
 }
 
-static CapHost *cap_host_tcp4(CapStr *address, int64_t port, int64_t max_bytes, int64_t max_live, CapStr *reach) {
-    return cap_net4_issue(CAP_HK_TCP_AUTH, address, port, max_bytes, max_live, reach);
+static CapHost *cap_host_tcp4(CapHost *addr, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+    return cap_net4_issue(CAP_HK_TCP_AUTH, addr, max_bytes, max_live, reach);
 }
 #endif
+
+/* A NetAddress (docs/proposals/SINK-TYPES-NETWORK-V0.1.md): "[" canonical IPv6 "]:" port, or,
+   in a --net-ipv4 build, a dotted quad ":" port; NULL if the text is anything else or the
+   address is in no class (never granted). It holds the address bytes and the port, not a socket
+   address: the issuer builds that, so a NetAddress means the same on every platform. */
+static CapHost *cap_net_address_text(const char *p, int64_t n) {
+    uint8_t v[16];
+    memset(v, 0, sizeof v);
+    int family = 0;
+    int64_t port = -1;
+    if (n > 0 && p[0] == '[') {
+        int64_t close = -1;
+        for (int64_t i = 1; i < n && close < 0; i++) if (p[i] == ']') close = i;
+        if (close < 0 || close + 1 >= n || p[close + 1] != ':') return NULL;
+        port = cap_net_port(p + close + 2, n - close - 2);
+        if (port < 0 || !cap_net_parse_ipv6(cap_str_new(p + 1, close - 1), v) || !cap_net_class6(v)) return NULL;
+        family = 6;
+    } else {
+#if defined(CAPSTAN_NET_IPV4)
+        int64_t colon = -1;
+        for (int64_t i = 0; i < n && colon < 0; i++) if (p[i] == ':') colon = i;
+        if (colon < 0) return NULL;
+        port = cap_net_port(p + colon + 1, n - colon - 1);
+        if (port < 0 || !cap_net4_parse(cap_str_new(p, colon), v) || !cap_net4_class(v)) return NULL;
+        family = 4;
+#else
+        return NULL;
+#endif
+    }
+    CapHost *h = cap_host_new(CAP_HK_NET_ADDRESS);
+    memcpy(h->sa, v, 16);
+    h->domain = family;
+    h->size = port;
+    return h;
+}
+
+/* net_address("..."): the checker has parsed the literal with the same grammar, so this
+   cannot fail unless the two disagree, which tests/net/address.py would show. */
+static CapHost *cap_net_address(CapStr *text) {
+    CapHost *h = cap_net_address_text(text->data, text->len);
+    if (!h) cap_panic("net_address() literal refused at run time (the checker and the runtime disagree)", "CWE-918", 0);
+    return h;
+}
+
+/* Whether this process runs with privileges its invoker does not have (set-user-ID or
+   set-group-ID): then argv belongs to a less privileged caller, and the operator's issuer
+   gives none (SINK-TYPES-NETWORK-V0.1 C8, after SINK-TYPES-PATHS-V0.1 C11). */
+static bool cap_net_secure_process(void) {
+#if defined(__linux__)
+    return getauxval(AT_SECURE) != 0;
+#elif defined(__APPLE__)
+    return issetugid() != 0;
+#else
+    return true;
+#endif
+}
+
+/* host_arg_address(i): command-line argument i (0 is the first after the program's name),
+   read by the runtime itself, as a NetAddress; NULL if there is none, it is not one, or the
+   process is set-ID. */
+static CapHost *cap_host_arg_address(int64_t i) {
+    if (i < 0 || i >= (int64_t)cap_argc - 1 || cap_net_secure_process()) return NULL;
+    const char *a = cap_argv[i + 1];
+    size_t n = strnlen(a, 65);
+    if (n == 0 || n > 64) return NULL;
+    return cap_net_address_text(a, (int64_t)n);
+}
 
 /* A connection's status; a revoked authority poisons it. */
 static int64_t cap_net_check(CapHost *s, int kind) {
@@ -3021,13 +3123,13 @@ static CapStr *cap_tcp_receive(CapHost *s, int64_t max, CapHost *d) {
    the bound (MSG_TRUNC) or empty is dropped whole and the wait goes on. */
 #define CAP_NET_MAX_DATAGRAM       65507
 
-static CapHost *cap_host_udp(CapStr *address, int64_t port, int64_t max_bytes, int64_t max_live, CapStr *reach) {
-    return cap_net_issue6(CAP_HK_UDP_AUTH, address, port, max_bytes, max_live, reach);
+static CapHost *cap_host_udp(CapHost *addr, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+    return cap_net_issue6(CAP_HK_UDP_AUTH, addr, max_bytes, max_live, reach);
 }
 
 #if defined(CAPSTAN_NET_IPV4)
-static CapHost *cap_host_udp4(CapStr *address, int64_t port, int64_t max_bytes, int64_t max_live, CapStr *reach) {
-    return cap_net4_issue(CAP_HK_UDP_AUTH, address, port, max_bytes, max_live, reach);
+static CapHost *cap_host_udp4(CapHost *addr, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+    return cap_net4_issue(CAP_HK_UDP_AUTH, addr, max_bytes, max_live, reach);
 }
 #endif
 
