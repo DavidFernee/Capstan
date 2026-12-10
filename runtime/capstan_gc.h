@@ -113,9 +113,29 @@ static size_t cap_gc_saturating_add(size_t a, size_t b) {
 static const uint32_t cap_class_size[CAP_NCLASS] =
     {16, 32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048};
 
+/* The size class for n bytes (1 <= n <= 2048), by (n + 15) / 16: the first class of at
+   least n bytes, as a search of cap_class_size finds it (tests/unit checks every n). */
+static const uint8_t cap_class_of[129] = {
+    0, 0, 1, 2, 3, 4, 4, 5, 5, 6, 6, 6, 6, 7, 7, 7, 7,
+    8, 8, 8, 8, 8, 8, 8, 8, 9, 9, 9, 9, 9, 9, 9, 9,
+    10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10,
+    11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11, 11,
+    12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12,
+    12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12, 12,
+    13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13,
+    13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13, 13};
+
+/* For a slot size d of at most 2048 bytes: m with (x * m) >> 32 == x / d for every offset x
+   in a page. m = ceil(2^32 / d) is exact while x * d < 2^32, and here x < 2^16 and
+   d <= 2^11 (tests/unit checks every offset of every class). */
+static uint32_t cap_gc_inverse(uint32_t d) {
+    return (uint32_t)((((uint64_t)1 << 32) + d - 1) / d);
+}
+
 typedef struct CapPage {
     char *base;
     uint32_t objsize, nobj;
+    uint32_t inverse;        /* (offset * inverse) >> 32 == offset / objsize for every offset in the page */
     int atomic;
     int spare;               /* empty and in the spare list, not in any free list */
     int released;            /* spare, and its memory has been returned to the OS */
@@ -134,6 +154,7 @@ static struct {
     CapPage **pages; size_t npages, cappages;
     CapPage **ptab; size_t ptab_cap;          /* hash table keyed by page number */
     void *freelist[CAP_KINDS][CAP_NCLASS];
+    CapPage *recent[CAP_KINDS][CAP_NCLASS];   /* the page the last slot of this kind and class came from */
     size_t max_heap;
     CapLarge *large; size_t nlarge, caplarge;
     void ***roots; size_t nroots, caproots;
@@ -204,6 +225,65 @@ static void cap_gc_report(void) {
             cap_gc.released_total, cap_gc.reused_total);
 }
 
+/* ---- standard output ---------------------------------------------------------
+ * What a program prints is kept here, not in stdio's buffer, so that it can be
+ * written out with nothing but write(2) on every path that ends the program:
+ * a normal return, exit(), a failed run-time check, out of memory, and the
+ * signal handler below, where stdio must not be used. A program stopped by
+ * runaway recursion (CWE-674) therefore still delivers what it printed first,
+ * for example an audit line, as it does when any other check stops it.
+ *
+ * Buffering is as stdio's was: whole when standard output is a file or a pipe,
+ * by line when it is a terminal (and a prompt is written before input is read).
+ *
+ * cap_out_drain is async-signal-safe: it only reads the two counters, calls
+ * write, and stores them. Bytes are counted in cap_out_len only once they are in
+ * the buffer, and cap_out_start moves past bytes as soon as they are written, so
+ * a handler that interrupts the program anywhere writes each byte at most once. */
+#define CAP_OUT_CAP 65536
+static char cap_out_buf[CAP_OUT_CAP];
+static volatile size_t cap_out_len = 0, cap_out_start = 0;
+static int cap_out_mode = 0;             /* 0 not yet chosen, 1 whole, 2 by line */
+
+static void cap_out_raw(const char *data, size_t n) {
+    while (n > 0) {
+        ssize_t w = write(1, data, n);
+        if (w < 0) { if (errno == EINTR) continue; return; }   /* as stdio: the output is lost */
+        data += w; n -= (size_t)w;
+    }
+}
+
+static void cap_out_drain(void) {
+    size_t start = cap_out_start, len = cap_out_len;
+    while (start < len && len <= CAP_OUT_CAP) {
+        ssize_t w = write(1, cap_out_buf + start, len - start);
+        if (w < 0) { if (errno == EINTR) continue; break; }
+        start += (size_t)w;
+        cap_out_start = start;
+    }
+    cap_out_len = 0;
+    cap_out_start = 0;
+}
+
+static void cap_out_write(const char *data, size_t n) {
+    if (cap_out_mode == 0) {
+        cap_out_mode = isatty(1) ? 2 : 1;
+        atexit(cap_out_drain);
+    }
+    if (n > CAP_OUT_CAP - cap_out_len) {
+        cap_out_drain();
+        if (n >= CAP_OUT_CAP) { cap_out_raw(data, n); return; }
+    }
+    memcpy(cap_out_buf + cap_out_len, data, n);
+    cap_out_len = cap_out_len + n;
+    if (cap_out_mode == 2 && memchr(data, '\n', n)) cap_out_drain();
+}
+
+/* Before reading standard input: a prompt on a terminal is shown first. */
+static void cap_out_before_input(void) {
+    if (cap_out_mode == 2) cap_out_drain();
+}
+
 /* ---- stack overflow guard (CWE-674) -----------------------------------------
  * Deep or infinite recursion runs into the guard page below the stack. Instead
  * of crashing, the program stops with a named runtime check, like any other. */
@@ -239,6 +319,7 @@ static void cap_segv_handler(int sig, siginfo_t *si, void *uc) {
     }
     ssize_t written = write(2, msg, msg_len);
     (void)written;
+    cap_out_drain();             /* then what the program had printed, as at any other stop */
     _exit(code);
 }
 
@@ -517,6 +598,7 @@ static void cap_gc_format_page(CapPage *pg, int atomic, int cls) {
         pg->free_cap = nobj;
     }
     pg->objsize = cap_class_size[cls];
+    pg->inverse = cap_gc_inverse(cap_class_size[cls]);
     pg->nobj = nobj;
     pg->atomic = atomic;
     if (atomic == 2) cap_gc_wipe(pg->base, CAP_PAGE_SIZE);
@@ -596,29 +678,97 @@ static int cap_gc_has_free(int atomic, int cls) {
 
 /* ---- marking ------------------------------------------------------------ */
 
-static void cap_gc_push(void *p, size_t n) {
+/* Grow the mark stack so that two more words fit. */
+__attribute__((noinline)) static void cap_gc_push_grow(void) {
     if (cap_gc.msp > cap_gc.mcap ||
         (cap_gc.mcap > 0 && !cap_gc.mstack))
         cap_panic("mark-stack metadata invariant violated", "CWE-682", 0);
-    if (cap_gc.mcap - cap_gc.msp < 2) {
-        size_t nc = cap_gc_next_capacity(cap_gc.mcap,
-                                         cap_gc_checked_add(cap_gc.msp, 2),
-                                         1024, sizeof(void *));
-        void **ns = (void **)cap_gc_meta_array(nc, sizeof(void *));
-        if (cap_gc.msp) memcpy(ns, cap_gc.mstack, sizeof(void *) * cap_gc.msp);
-        free(cap_gc.mstack);
-        cap_gc.mstack = ns;
-        cap_gc.mcap = nc;
-    }
+    size_t nc = cap_gc_next_capacity(cap_gc.mcap,
+                                     cap_gc_checked_add(cap_gc.msp, 2),
+                                     1024, sizeof(void *));
+    void **ns = (void **)cap_gc_meta_array(nc, sizeof(void *));
+    if (cap_gc.msp) memcpy(ns, cap_gc.mstack, sizeof(void *) * cap_gc.msp);
+    free(cap_gc.mstack);
+    cap_gc.mstack = ns;
+    cap_gc.mcap = nc;
+}
+
+static inline void cap_gc_push(void *p, size_t n) {
+    /* One comparison covers the invariant too: a stack pointer above the capacity, or
+       no room for two words, goes to cap_gc_push_grow, which checks and grows. */
+    if (cap_gc.msp > cap_gc.mcap || cap_gc.mcap - cap_gc.msp < 2 || !cap_gc.mstack)
+        cap_gc_push_grow();
     cap_gc.mstack[cap_gc.msp++] = p;
     cap_gc.mstack[cap_gc.msp++] = (void *)n;
 }
 
-static void cap_gc_consider(uintptr_t v) {
+/* The page table's invariants, which cap_gc_page_of checks at every call. Marking looks
+   up a page for every word that could be a pointer, so it checks them once, before it
+   starts (cap_gc_collect): nothing changes the table during a collection. The lookup
+   marking uses (cap_gc_page_marking) compares an entry's base with the address's page
+   and steps over any other entry, so a table it would misread must be stopped here: an
+   object in a page it cannot find is not marked, and the sweep, which walks the page
+   list, frees it. One pass over the table and one over the page list a collection:
+   every entry has a base, as cap_gc_page_of requires of each entry it probes, and the
+   base is the start of a page; the table holds as many entries as there are pages; and
+   every page in the list is found in the table by its base, so each is within reach of
+   a probe from its own slot and the table and the list name the same pages. */
+static void cap_gc_ptab_check(void) {
+    if (!cap_gc.ptab_cap) {
+        if (cap_gc.npages)
+            cap_panic("page-table page-count invariant violated", "CWE-682", 0);
+        return;
+    }
+    if (!cap_gc.ptab)
+        cap_panic("page-table storage is missing", "CWE-476", 0);
+    if ((cap_gc.ptab_cap & (cap_gc.ptab_cap - 1)) != 0)
+        cap_panic("page-table capacity is not a power of two", "CWE-682", 0);
+    if (cap_gc.npages > cap_gc.ptab_cap / 2)
+        cap_panic("page-table page-count invariant violated", "CWE-682", 0);
+    size_t entries = 0;
+    for (size_t i = 0; i < cap_gc.ptab_cap; i++) {
+        CapPage *pg = cap_gc.ptab[i];
+        if (!pg) continue;
+        if (!pg->base)
+            cap_panic("page-table entry has no base", "CWE-682", 0);
+        if (((uintptr_t)pg->base & (CAP_PAGE_SIZE - 1)) != 0)
+            cap_panic("page-table entry's base is not the start of a page", "CWE-682", 0);
+        entries++;
+    }
+    if (entries != cap_gc.npages)
+        cap_panic("page table and page list differ in size", "CWE-682", 0);
+    if (cap_gc.npages && !cap_gc.pages)
+        cap_panic("page-list storage is missing", "CWE-476", 0);
+    for (size_t i = 0; i < cap_gc.npages; i++) {
+        CapPage *pg = cap_gc.pages[i];
+        if (!pg || !pg->base || cap_gc_page_of((uintptr_t)pg->base) != pg)
+            cap_panic("page table does not hold a page of the page list", "CWE-682", 0);
+    }
+}
+
+/* cap_gc_page_of for marking, after cap_gc_ptab_check: every entry's base is the start of
+   its page and every page is within reach of a probe from its slot, so an entry whose base
+   is not the address's page is another page. The probe count is still bounded. */
+static inline CapPage *cap_gc_page_marking(uintptr_t addr) {
+    size_t cap = cap_gc.ptab_cap;
+    if (!cap) return NULL;
+    CapPage **table = cap_gc.ptab;
+    char *base = (char *)(addr & ~(CAP_PAGE_SIZE - 1));
+    size_t s = cap_gc_slot(addr >> CAP_PAGE_SHIFT, cap);
+    for (size_t probes = 0; probes < cap; probes++) {
+        CapPage *pg = table[s];
+        if (!pg) return NULL;
+        if (pg->base == base) return pg;
+        s = (s + 1) & (cap - 1);
+    }
+    cap_panic("page table has no empty slot", "CWE-400", 0);
+}
+
+static inline void cap_gc_consider(uintptr_t v) {
     if (v < cap_gc.lo || v >= cap_gc.hi) return;
-    CapPage *pg = cap_gc_page_of(v);
+    CapPage *pg = cap_gc_page_marking(v);
     if (pg) {
-        uint32_t idx = (uint32_t)((v - (uintptr_t)pg->base) / pg->objsize);
+        uint32_t idx = (uint32_t)(((uint64_t)(uint32_t)(v - (uintptr_t)pg->base) * pg->inverse) >> 32);
         if (idx >= pg->nobj || !pg->alloc[idx] || pg->mark[idx]) return;
         pg->mark[idx] = 1;
         if (!pg->atomic) cap_gc_push(pg->base + (size_t)idx * pg->objsize, pg->objsize);
@@ -642,7 +792,13 @@ static void cap_gc_consider(uintptr_t v) {
 
 CAP_NO_SANITIZE static void cap_gc_scan(char *a, char *b) {
     uintptr_t p = ((uintptr_t)a + sizeof(void *) - 1) & ~(uintptr_t)(sizeof(void *) - 1);
-    for (; p + sizeof(void *) <= (uintptr_t)b; p += sizeof(void *)) cap_gc_consider(*(uintptr_t *)p);
+    /* The heap's address range does not change during a collection: most words are
+       integers or null and fall outside it. */
+    uintptr_t lo = cap_gc.lo, hi = cap_gc.hi;
+    for (; p + sizeof(void *) <= (uintptr_t)b; p += sizeof(void *)) {
+        uintptr_t v = *(uintptr_t *)p;
+        if (v >= lo && v < hi) cap_gc_consider(v);
+    }
 }
 
 static void cap_gc_drain(void) {
@@ -669,6 +825,7 @@ CAP_NO_SANITIZE static void cap_gc_collect(void) {
     setjmp(regs);
     cap_gc.collections = cap_gc_saturating_add(cap_gc.collections, 1);
     if (cap_gc.nlarge) qsort(cap_gc.large, cap_gc.nlarge, sizeof(CapLarge), cap_gc_large_cmp);
+    cap_gc_ptab_check();
     for (size_t i = 0; i < cap_gc.nroots; i++) {
         cap_gc_consider((uintptr_t)*cap_gc.roots[i]);
         cap_gc_drain();
@@ -693,6 +850,13 @@ CAP_NO_SANITIZE static void cap_gc_collect(void) {
         while (cap_class_size[cls] != pg->objsize) cls++;
         int any = 0;
         void *head = cap_gc.freelist[pg->atomic][cls];
+        if (pg->atomic != 2 && !memchr(pg->mark, 0, pg->nobj)) {
+            /* Every slot is marked, so every slot is allocated and live (a mark is only
+               ever set on an allocated slot): nothing to free and nothing to thread. */
+            memset(pg->mark, 0, pg->nobj);
+            live = cap_gc_checked_add(live, (size_t)pg->nobj * pg->objsize);
+            continue;
+        }
         if (pg->atomic == 2) pg->free_count = 0;
         for (uint32_t j = pg->nobj; j-- > 0;) {
             if (pg->mark[j]) {
@@ -833,8 +997,7 @@ static void *cap_gc_alloc(size_t n, int atomic) {
         cap_gc_range((uintptr_t)p, (uintptr_t)p + n);
         return p;
     }
-    int cls = 0;
-    while (cap_class_size[cls] < n) cls++;
+    int cls = cap_class_of[(n + 15) >> 4];
     if (cap_gc.nspare > cap_gc.capspare ||
         (cap_gc.nspare > 0 && !cap_gc.spare))
         cap_panic("spare-page storage invariant violated", "CWE-682", 0);
@@ -870,7 +1033,13 @@ static void *cap_gc_alloc(size_t n, int atomic) {
     }
     void **slot = (void **)cap_gc.freelist[atomic][cls];
     cap_gc.freelist[atomic][cls] = *slot;
-    CapPage *pg = cap_gc_page_of((uintptr_t)slot);
+    /* The slot's page: a sweep threads a page's slots one after another, so it is nearly
+       always the page the last slot came from; otherwise it is looked up as before. */
+    CapPage *pg = cap_gc.recent[atomic][cls];
+    if (!pg || ((uintptr_t)slot & ~(CAP_PAGE_SIZE - 1)) != (uintptr_t)pg->base) {
+        pg = cap_gc_page_of((uintptr_t)slot);
+        cap_gc.recent[atomic][cls] = pg;
+    }
     pg->alloc[((uintptr_t)slot - (uintptr_t)pg->base) / pg->objsize] = 1;
     memset(slot, 0, cap_class_size[cls]);
     return slot;

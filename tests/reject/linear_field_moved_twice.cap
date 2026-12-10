@@ -1,0 +1,20 @@
+// expect: CWE-1341
+// spec: decl.linear
+// A linear field is moved out of its struct twice.
+import "linear/kref.cap";
+
+linear struct Two { Ref a; Ref b; }
+void end(Two t) {
+    Ref x = t.a;
+    Ref y = t.a;
+    put(x);
+    put(y);
+    Ref z = t.b;
+    put(z);
+    destroy(t);
+}
+int main() {
+    Obj o = new_obj();
+    end(new Two{a: get(o), b: get(o)});
+    return 0;
+}

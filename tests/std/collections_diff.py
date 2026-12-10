@@ -46,8 +46,9 @@ def main():
     n = int(argv[argv.index("--ops") + 1]) if "--ops" in argv else 20000
     seed = int(argv[argv.index("--seed") + 1]) if "--seed" in argv else 20261208
     capstanc = os.path.join(root, "build", "capstanc")
-    srcs = [os.path.join(root, "lib", "std", m + ".cap") for m in ("core", "collections")] + \
-           [os.path.join(root, "tests", "std", "collections_diff.cap")]
+    # The driver imports std "collections", which imports std "core".
+    srcs = ["--stdlib", os.path.join(root, "lib", "std"),
+            os.path.join(root, "tests", "std", "collections_diff.cap")]
     ops, want = program(n, seed)
     with tempfile.TemporaryDirectory() as tmp:
         data = os.path.join(tmp, "in.txt")

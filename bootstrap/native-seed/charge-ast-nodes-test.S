@@ -10,13 +10,13 @@ _start:
     jne failed
     call write_result
 
-    movq $149999, budget(%rip)
+    movq $249999, budget(%rip)
     lea cycle_root(%rip), %rcx
     mov $1, %r8d
     call run_fixture
     test %eax, %eax
     jne failed
-    cmpq $150000, budget(%rip)
+    cmpq $250000, budget(%rip)
     jne failed
     cmpq $1, budget+8(%rip)
     jne failed
@@ -40,7 +40,7 @@ _start:
     cmpq $1, budget(%rip)
     jne failed
 
-    movq $150000, budget(%rip)
+    movq $250000, budget(%rip)
     xor %r8d, %r8d
     call run_fixture
     cmp $1, %eax
@@ -92,10 +92,10 @@ nodes:
     .quad 0, 0
     .quad 0, 0
     .quad cycle_children, 1
-    .quad 0, 150001
+    .quad 0, 250001
 
 .section .bss
 .lcomm budget,16
 .lcomm observation,24
-.lcomm scratch,150000 * 8
+.lcomm scratch,250000 * 8
 .section .note.GNU-stack,"",@progbits

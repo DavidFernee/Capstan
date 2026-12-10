@@ -39,6 +39,7 @@
 #include <netinet/in.h>
 #if defined(__linux__)
 #include <sys/syscall.h>
+#include <sys/auxv.h>
 /* openat2's stable 24-byte userspace ABI; avoid requiring recent kernel headers. */
 struct cap_open_how { uint64_t flags; uint64_t mode; uint64_t resolve; };
 #ifndef SYS_openat2
@@ -86,8 +87,10 @@ static void *cap_alloc_atomic(size_t n) { return cap_gc_alloc(n, 1); }
 /* Memory for secrets: pointer-free, and zeroed when collected. */
 static void *cap_alloc_secret(size_t n) { return cap_gc_alloc(n, 2); }
 
+/* assert(), assert_denied and assert_granted: a reachable assertion that fails (CWE-617, the
+   identifier the compiler's warning for assert() outside a test cites). */
 static void cap_assert(bool ok, int64_t loc) {
-    if (!ok) cap_panic("assertion failed", "test", loc);
+    if (!ok) cap_panic("assertion failed", "CWE-617", loc);
 }
 
 /* ------------------------------------------------------------------ */
@@ -524,12 +527,24 @@ static CapStr *cap_join(CapList *parts, CapStr *sep, int64_t loc) {
 /* Maps: string keys, insertion-ordered (deterministic iteration)      */
 /* ------------------------------------------------------------------ */
 
+/* Entries are kept in insertion order: entry i is keys[i], vals[i], hashes[i], for
+   i < used. Removing a key takes constant time: the entry is left where it is as a dead
+   entry (its key NULL) and its index slot becomes -1, so that probes for other keys pass
+   over it. When half the entries are dead, the live ones are moved down in order and the
+   index is rebuilt (cap_map_compact), which costs no more than the removals that led to
+   it. Removal was linear in the size of the map (a memmove and a full rehash), so
+   emptying a map key by key, as a session table does, was quadratic (CWE-407). Each key's
+   hash is computed once and kept: growing or rebuilding the index hashes nothing, and a
+   probe compares hashes before it compares strings. keys() lists the live entries, so
+   insertion order is exactly as before. */
 typedef struct CapMap {
-    int64_t len, cap;
+    int64_t len, cap;   /* live entries; capacity of the entry arrays */
     CapStr **keys;
     CapVal *vals;
-    int64_t *index;     /* open addressing: slot -> position+1, 0 = empty */
+    int64_t *index;     /* open addressing: slot -> position+1, 0 = empty, -1 = removed */
     int64_t index_cap;
+    int64_t used;       /* entries in use, live and dead: len <= used <= cap */
+    uint64_t *hashes;   /* SipHash of each entry's key */
 } CapMap;
 
 /* Map keys are hashed with SipHash-1-3 under a random key chosen once per process
@@ -721,34 +736,55 @@ static CapMap *cap_map_new(void) {
     return (CapMap *)cap_alloc(sizeof(CapMap));
 }
 
-static int64_t cap_map_find(CapMap *m, CapStr *k) {
+/* The position of k (and, through slot, where the index points to it), or -1. h is k's hash. */
+static int64_t cap_map_find_h(CapMap *m, CapStr *k, uint64_t h, int64_t *slot) {
     /* Validate the complete probe invariant before deriving an index or
        dereferencing any backing array. A corrupt index entry must not turn a
        lookup into an out-of-bounds read. */
-    if (!m || !k || m->len < 0 || m->cap < 0 || m->len > m->cap ||
-        (m->cap > 0 && (!m->keys || !m->vals)) ||
-        (m->len > 0 && (!m->keys || !m->vals)) ||
+    if (!m || !k || m->len < 0 || m->cap < 0 || m->len > m->used || m->used > m->cap ||
+        (m->cap > 0 && (!m->keys || !m->vals || !m->hashes)) ||
         m->index_cap < 0 ||
         (m->index_cap != 0 && (m->index_cap & (m->index_cap - 1)) != 0) ||
         (m->index_cap > 0 && !m->index) ||
-        (m->index_cap == 0 && m->len != 0) ||
-        (m->index_cap > 0 && m->len > m->index_cap / 2))
+        (m->index_cap == 0 && m->used != 0) ||
+        (m->index_cap > 0 && m->used > m->index_cap / 2))
         cap_panic("invalid map lookup invariants", "CWE-682", 0);
     if (m->index_cap == 0) return -1;
     uint64_t mask = (uint64_t)m->index_cap - 1;
-    uint64_t s = cap_hash_str(k) & mask;
+    uint64_t s = h & mask;
     for (int64_t probes = 0; probes < m->index_cap; probes++) {
         int64_t entry = m->index[s];
         if (entry == 0) return -1;
-        if (entry < 1 || entry > m->len)
-            cap_panic("map index entry outside live range", "CWE-125", 0);
-        int64_t pos = entry - 1;
-        if (!m->keys[pos])
-            cap_panic("null key in live map entry", "CWE-476", 0);
-        if (cap_str_eq(m->keys[pos], k)) return pos;
+        if (entry != -1) {
+            if (entry < 1 || entry > m->used)
+                cap_panic("map index entry outside live range", "CWE-125", 0);
+            int64_t pos = entry - 1;
+            if (!m->keys[pos])
+                cap_panic("null key in live map entry", "CWE-476", 0);
+            if (m->hashes[pos] == h && cap_str_eq(m->keys[pos], k)) {
+                if (slot) *slot = (int64_t)s;
+                return pos;
+            }
+        }
         s = (s + 1) & mask;
     }
     cap_panic("map index has no empty slot", "CWE-400", 0);
+}
+
+static int64_t cap_map_find(CapMap *m, CapStr *k) {
+    if (!k) cap_panic("invalid map lookup invariants", "CWE-682", 0);
+    return cap_map_find_h(m, k, cap_hash_str(k), NULL);
+}
+
+/* Point a cleared index at every live entry, from the kept hashes. */
+static void cap_map_fill_index(CapMap *m) {
+    uint64_t mask = (uint64_t)m->index_cap - 1;
+    for (int64_t pos = 0; pos < m->used; pos++) {
+        if (!m->keys[pos]) continue;
+        uint64_t s = m->hashes[pos] & mask;
+        while (m->index[s]) s = (s + 1) & mask;
+        m->index[s] = pos + 1;
+    }
 }
 
 static void cap_map_reindex(CapMap *m, int64_t newcap) {
@@ -758,60 +794,91 @@ static void cap_map_reindex(CapMap *m, int64_t newcap) {
     int64_t *new_index = (int64_t *)cap_alloc_atomic(bytes);
     m->index = new_index;
     m->index_cap = newcap;
-    uint64_t mask = (uint64_t)newcap - 1;
-    for (int64_t pos = 0; pos < m->len; pos++) {
-        uint64_t s = cap_hash_str(m->keys[pos]) & mask;
-        while (m->index[s]) s = (s + 1) & mask;
-        m->index[s] = pos + 1;
+    cap_map_fill_index(m);
+}
+
+/* Squeeze out the dead entries, keeping the live ones in order, and rebuild the index in
+   place. Allocates nothing. */
+static void cap_map_compact(CapMap *m) {
+    int64_t w = 0;
+    for (int64_t r = 0; r < m->used; r++) {
+        if (!m->keys[r]) continue;
+        if (w != r) { m->keys[w] = m->keys[r]; m->vals[w] = m->vals[r]; m->hashes[w] = m->hashes[r]; }
+        w++;
+    }
+    /* Clear the vacated traced slots. */
+    for (int64_t t = w; t < m->used; t++) { m->keys[t] = NULL; m->vals[t] = cap_vp(NULL); m->hashes[t] = 0; }
+    m->used = w;
+    if (m->index_cap > 0) {
+        /* A map that has shrunk far below its peak uses a prefix of its index: clearing
+           and probing an index sized for the peak made every later compaction, and so
+           every later removal from a nearly empty map, linear in that peak (CWE-407).
+           The capacity is halved while fewer than an eighth of the slots would be used
+           (never below 16), which leaves the index under a quarter full: it grows again
+           only when the entries double (cap_map_set, at half full), so a map near a
+           boundary does not resize at every step. Nothing is allocated. */
+        while (m->index_cap > 16 && w < m->index_cap / 8) m->index_cap /= 2;
+        memset(m->index, 0, sizeof(int64_t) * (size_t)m->index_cap);
+        cap_map_fill_index(m);
     }
 }
 
 static void cap_map_set(CapMap *m, CapStr *k, CapVal v) {
-    int64_t pos = cap_map_find(m, k);
+    if (!k) cap_panic("invalid map lookup invariants", "CWE-682", 0);
+    uint64_t h = cap_hash_str(k);
+    int64_t pos = cap_map_find_h(m, k, h, NULL);
     if (pos >= 0) { m->vals[pos] = v; return; }
-    if (CAP_UNLIKELY(m->len < 0 || m->cap < 0 || m->len > m->cap ||
+    if (CAP_UNLIKELY(m->len < 0 || m->cap < 0 || m->len > m->used || m->used > m->cap ||
                      m->index_cap < 0 ||
                      (m->index_cap != 0 && (m->index_cap & (m->index_cap - 1)) != 0)))
         cap_panic("invalid map length/capacity", "CWE-682", 0);
-    if (m->len == m->cap) {
-        if (m->len == INT64_MAX)
+    if (m->used == m->cap) {
+        if (m->used == INT64_MAX)
             cap_panic("map length exceeds allocation limit", "CWE-789", 0);
-        int64_t nc = cap_rt_growth_capacity(m->cap, m->len + 1, 8,
+        int64_t nc = cap_rt_growth_capacity(m->cap, m->used + 1, 8,
                                             sizeof(CapVal) > sizeof(CapStr *) ? sizeof(CapVal) : sizeof(CapStr *),
                                             0, 0);
         CapStr **nk = (CapStr **)cap_alloc(cap_rt_checked_bytes((size_t)nc, sizeof(CapStr *), 0, 0));
         CapVal *nv = (CapVal *)cap_alloc(cap_rt_checked_bytes((size_t)nc, sizeof(CapVal), 0, 0));
-        if (m->len) {
-            size_t key_bytes = cap_rt_checked_bytes((size_t)m->len, sizeof(CapStr *), 0, 0);
-            size_t val_bytes = cap_rt_checked_bytes((size_t)m->len, sizeof(CapVal), 0, 0);
+        uint64_t *nh = (uint64_t *)cap_alloc_atomic(cap_rt_checked_bytes((size_t)nc, sizeof(uint64_t), 0, 0));
+        if (m->used) {
+            size_t key_bytes = cap_rt_checked_bytes((size_t)m->used, sizeof(CapStr *), 0, 0);
+            size_t val_bytes = cap_rt_checked_bytes((size_t)m->used, sizeof(CapVal), 0, 0);
             memcpy(nk, m->keys, key_bytes);
             memcpy(nv, m->vals, val_bytes);
+            memcpy(nh, m->hashes, cap_rt_checked_bytes((size_t)m->used, sizeof(uint64_t), 0, 0));
         }
-        m->keys = nk; m->vals = nv; m->cap = nc;
+        m->keys = nk; m->vals = nv; m->hashes = nh; m->cap = nc;
     }
-    if (m->len == INT64_MAX)
+    if (m->used == INT64_MAX)
         cap_panic("map length exceeds allocation limit", "CWE-789", 0);
-    int64_t new_len = m->len + 1;
-    if (m->index_cap == 0 || new_len > m->index_cap / 2) {
-        if (new_len > INT64_MAX / 2)
+    int64_t new_used = m->used + 1;
+    /* The index has a slot for every entry in use, live or dead, and stays at most half
+       full, so a probe always ends at an empty slot. */
+    if (m->index_cap == 0 || new_used > m->index_cap / 2) {
+        if (new_used > INT64_MAX / 2)
             cap_panic("map index capacity overflow", "CWE-190", 0);
-        int64_t required = new_len * 2;
+        int64_t required = new_used * 2;
         int64_t newcap = cap_rt_growth_capacity(m->index_cap, required, 16,
                                                 sizeof(int64_t), 0, 0);
         /* Publish the entry before allocation: a collection during index
            growth must see the new key/value through the map's traced arrays. */
-        m->keys[m->len] = k;
-        m->vals[m->len] = v;
-        m->len = new_len;
+        m->keys[m->used] = k;
+        m->vals[m->used] = v;
+        m->hashes[m->used] = h;
+        m->used = new_used;
+        m->len++;
         cap_map_reindex(m, newcap);
     } else {
-        m->keys[m->len] = k;
-        m->vals[m->len] = v;
-        m->len = new_len;
+        m->keys[m->used] = k;
+        m->vals[m->used] = v;
+        m->hashes[m->used] = h;
+        m->used = new_used;
+        m->len++;
         uint64_t mask = (uint64_t)m->index_cap - 1;
-        uint64_t s = cap_hash_str(k) & mask;
+        uint64_t s = h & mask;
         while (m->index[s]) s = (s + 1) & mask;
-        m->index[s] = m->len;
+        m->index[s] = m->used;
     }
 }
 
@@ -834,23 +901,27 @@ static int64_t *cap_map_peek_i(CapMap *m, CapStr *k) {
     return pos < 0 ? NULL : &m->vals[pos].i;
 }
 
-/* Remove a key, keeping the remaining keys in insertion order. */
+/* Remove a key, keeping the remaining keys in insertion order. Constant time, apart
+   from the compaction that half the entries being dead brings on. */
 static bool cap_map_remove(CapMap *m, CapStr *k) {
-    int64_t pos = cap_map_find(m, k);
+    if (!k) cap_panic("invalid map lookup invariants", "CWE-682", 0);
+    int64_t slot = -1;
+    int64_t pos = cap_map_find_h(m, k, cap_hash_str(k), &slot);
     if (pos < 0) return false;
-    memmove(m->keys + pos, m->keys + pos + 1, sizeof(CapStr *) * (size_t)(m->len - pos - 1));
-    memmove(m->vals + pos, m->vals + pos + 1, sizeof(CapVal) * (size_t)(m->len - pos - 1));
+    m->index[slot] = -1;
+    /* Clear the traced slots: the key and value can be collected. */
+    m->keys[pos] = NULL;
+    m->vals[pos] = cap_vp(NULL);
+    m->hashes[pos] = 0;
     m->len--;
-    /* Clear vacated traced slots before reindexing can allocate and collect. */
-    m->keys[m->len] = NULL;
-    m->vals[m->len] = cap_vp(NULL);
-    cap_map_reindex(m, m->index_cap);
+    if ((m->used - m->len) * 2 >= m->used) cap_map_compact(m);
     return true;
 }
 
 static CapList *cap_map_keys(CapMap *m) {
     CapList *l = cap_list_new();
-    for (int64_t i = 0; i < m->len; i++) cap_list_push(l, cap_vp(m->keys[i]));
+    for (int64_t i = 0; i < m->used; i++)
+        if (m->keys[i]) cap_list_push(l, cap_vp(m->keys[i]));
     return l;
 }
 
@@ -898,10 +969,18 @@ static void cap_grant_check(CapGrant *g, int64_t policy, int64_t slot, void *obj
 /* I/O                                                                 */
 /* ------------------------------------------------------------------ */
 
-static void cap_print(CapStr *s) { fwrite(s->data, 1, (size_t)s->len, stdout); }
-static void cap_println(CapStr *s) { cap_print(s); fputc('\n', stdout); }
+/* Standard output goes through the runtime's own buffer (capstan_gc.h), which every
+   path that ends the program writes out. */
+static void cap_print(CapStr *s) { cap_out_write(s->data, (size_t)s->len); }
+static void cap_println(CapStr *s) { cap_print(s); cap_out_write("\n", 1); }
+static void cap_out_text(const char *s) { cap_out_write(s, strlen(s)); }
+static void cap_out_int(long long v) {
+    char b[24];
+    int n = snprintf(b, sizeof b, "%lld", v);
+    if (n > 0) cap_out_write(b, (size_t)n);
+}
 
-__attribute__((noreturn)) static void cap_exit(int64_t code) { fflush(stdout); exit((int)code); }
+__attribute__((noreturn)) static void cap_exit(int64_t code) { exit((int)code); }
 
 #define CAP_ARGS_MAX_COUNT 4096
 #define CAP_ARGS_MAX_ARG_BYTES ((int64_t)1 << 20)
@@ -1084,21 +1163,20 @@ static int64_t cap_workspace_open(CapStr *root) {
 #endif
 }
 
-/* Reads only regular files beneath a previously opened workspace root.
-   Relative components are validated lexically and resolved atomically by the
-   kernel; symlinks, magic links, mount crossings and path replacement races
-   are rejected. The opened descriptor pins the selected inode for the read. */
-static CapStr *cap_workspace_read_file(int64_t root_fd, CapStr *relative, int64_t max, int64_t loc) {
-    if (CAP_UNLIKELY(max < 0 || max > CAP_READ_FILE_MAX_BYTES))
-        cap_panic("workspace_read_file() limit outside 0..2^30", "CWE-789", loc);
-#if defined(__linux__) && defined(CAP_RESOLVE_BENEATH) && defined(CAP_RESOLVE_NO_SYMLINKS) && defined(CAP_RESOLVE_NO_XDEV)
-    if (root_fd < 0 || root_fd > INT_MAX || !cap_workspace_components_ok(relative, false)) return NULL;
-    struct stat root_st;
-    if (fstat((int)root_fd, &root_st) != 0 || !S_ISDIR(root_st.st_mode)) return NULL;
-    int fd = cap_openat2_checked((int)root_fd, relative->data,
-        O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC | O_NOFOLLOW,
-        CAP_RESOLVE_BENEATH | CAP_RESOLVE_NO_SYMLINKS | CAP_RESOLVE_NO_MAGICLINKS | CAP_RESOLVE_NO_XDEV);
-    if (fd < 0) return NULL;
+/* Nanosecond modification and status-change times: POSIX.1-2008 names on Linux,
+   the BSD names on macOS. */
+#if defined(__APPLE__)
+#define CAP_ST_MTIM st_mtimespec
+#define CAP_ST_CTIM st_ctimespec
+#else
+#define CAP_ST_MTIM st_mtim
+#define CAP_ST_CTIM st_ctim
+#endif
+
+/* The bytes of the open descriptor fd, which is closed on every path: none unless
+   it is a regular file with one link and at most max bytes, and the inode it pins
+   did not change while it was read. */
+static CapStr *cap_read_pinned_fd(int fd, int64_t max) {
     struct stat before;
     if (fstat(fd, &before) != 0 || !S_ISREG(before.st_mode) ||
         before.st_nlink != 1 || before.st_size < 0 || before.st_size > max) {
@@ -1125,14 +1203,32 @@ static CapStr *cap_workspace_read_file(int64_t root_fd, CapStr *relative, int64_
         failed = true;
     } else if (before.st_dev != after.st_dev || before.st_ino != after.st_ino ||
         before.st_nlink != after.st_nlink || before.st_size != after.st_size ||
-        before.st_mtim.tv_sec != after.st_mtim.tv_sec ||
-        before.st_mtim.tv_nsec != after.st_mtim.tv_nsec ||
-        before.st_ctim.tv_sec != after.st_ctim.tv_sec ||
-        before.st_ctim.tv_nsec != after.st_ctim.tv_nsec) {
+        before.CAP_ST_MTIM.tv_sec != after.CAP_ST_MTIM.tv_sec ||
+        before.CAP_ST_MTIM.tv_nsec != after.CAP_ST_MTIM.tv_nsec ||
+        before.CAP_ST_CTIM.tv_sec != after.CAP_ST_CTIM.tv_sec ||
+        before.CAP_ST_CTIM.tv_nsec != after.CAP_ST_CTIM.tv_nsec) {
         failed = true;
     }
     close(fd);
     return failed || too_long ? NULL : b.s;
+}
+
+/* Reads only regular files beneath a previously opened workspace root.
+   Relative components are validated lexically and resolved atomically by the
+   kernel; symlinks, magic links, mount crossings and path replacement races
+   are rejected. The opened descriptor pins the selected inode for the read. */
+static CapStr *cap_workspace_read_file(int64_t root_fd, CapStr *relative, int64_t max, int64_t loc) {
+    if (CAP_UNLIKELY(max < 0 || max > CAP_READ_FILE_MAX_BYTES))
+        cap_panic("workspace_read_file() limit outside 0..2^30", "CWE-789", loc);
+#if defined(__linux__) && defined(CAP_RESOLVE_BENEATH) && defined(CAP_RESOLVE_NO_SYMLINKS) && defined(CAP_RESOLVE_NO_XDEV)
+    if (root_fd < 0 || root_fd > INT_MAX || !cap_workspace_components_ok(relative, false)) return NULL;
+    struct stat root_st;
+    if (fstat((int)root_fd, &root_st) != 0 || !S_ISDIR(root_st.st_mode)) return NULL;
+    int fd = cap_openat2_checked((int)root_fd, relative->data,
+        O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC | O_NOFOLLOW,
+        CAP_RESOLVE_BENEATH | CAP_RESOLVE_NO_SYMLINKS | CAP_RESOLVE_NO_MAGICLINKS | CAP_RESOLVE_NO_XDEV);
+    if (fd < 0) return NULL;
+    return cap_read_pinned_fd(fd, max);
 #else
     (void)root_fd; (void)relative;
     return NULL;
@@ -1151,6 +1247,7 @@ static CapStr *cap_read_line_max(int64_t max, int64_t loc) {
         cap_panic("read_line() limit outside 0..1 MiB", "CWE-789", loc);
     CapBuf b = cap_buf_new(128);
     int c, got = 0;
+    cap_out_before_input();
     while ((c = getc(stdin)) != EOF) {
         got = 1;
         if (c == '\n') break;
@@ -1177,6 +1274,7 @@ static CapStr *cap_read_bytes(int64_t n, int64_t loc) {
     char chunk[65536];
     int64_t left = n;
     bool any = n == 0;
+    cap_out_before_input();
     while (left > 0) {
         size_t want = left < (int64_t)sizeof chunk ? (size_t)left : sizeof chunk;
         size_t got = fread(chunk, 1, want, stdin);
@@ -1191,7 +1289,7 @@ static CapStr *cap_read_bytes(int64_t n, int64_t loc) {
 
 /* Everything printed so far is written out now (for programs that talk to
    another process through a pipe). */
-static void cap_flush(void) { fflush(stdout); }
+static void cap_flush(void) { cap_out_drain(); }
 
 static bool cap_write_file(CapStr *path, CapStr *data) {
     if (!cap_path_ok(path)) return false;
@@ -1430,6 +1528,11 @@ static CapStr *cap_escape_log(CapStr *t) {
     int64_t i = 0;
     while (i < t->len) {
         unsigned char c = s[i];
+        /* Every backslash is doubled, so the output has exactly two escapes, "\\" for a backslash
+           and "\xHH" for a byte, and no backslash outside them. Encoded pieces can therefore be
+           joined in any order and still read back to the joined input: no escape can form across
+           a boundary between two of them. */
+        if (c == '\\') { *w++ = '\\'; *w++ = '\\'; i++; continue; }
         if (c >= 32 && c < 127) { *w++ = (char)c; i++; continue; }
         uint32_t cp = 0;
         int len = c >= 0x80 ? cap_utf8_seq(s + i, t->len - i, &cp) : 0;
@@ -1498,17 +1601,21 @@ static CapStr *cap_taint_char(int64_t c, int64_t loc) {
 /* ------------------------------------------------------------------ */
 
 static void cap_sql_query(CapStr *tmpl, CapList *params) {
-    printf("[sql] %s", tmpl->data);
-    for (int64_t i = 0; i < params->len; i++)
-        printf(" $%lld=%s", (long long)(i + 1), cap_escape_log((CapStr *)params->items[i].p)->data);
-    printf("\n");
+    cap_out_text("[sql] "); cap_out_text(cap_escape_log(tmpl)->data);
+    for (int64_t i = 0; i < params->len; i++) {
+        cap_out_text(" $"); cap_out_int((long long)(i + 1)); cap_out_text("=");
+        cap_out_text(cap_escape_log((CapStr *)params->items[i].p)->data);
+    }
+    cap_out_text("\n");
 }
 
 static void cap_run(CapStr *prog, CapList *argv) {
-    printf("[run] %s", prog->data);
-    for (int64_t i = 0; i < argv->len; i++)
-        printf(" argv[%lld]=%s", (long long)(i + 1), cap_escape_log((CapStr *)argv->items[i].p)->data);
-    printf("\n");
+    cap_out_text("[run] "); cap_out_text(cap_escape_log(prog)->data);
+    for (int64_t i = 0; i < argv->len; i++) {
+        cap_out_text(" argv["); cap_out_int((long long)(i + 1)); cap_out_text("]=");
+        cap_out_text(cap_escape_log((CapStr *)argv->items[i].p)->data);
+    }
+    cap_out_text("\n");
 }
 
 /* ------------------------------------------------------------------ */
@@ -1631,7 +1738,8 @@ static bool cap_secret_eq(CapStr *a, CapStr *b) { return cap_ct_eq(a->data, a->l
 #define CAP_HOST_MAX_SHM           ((int64_t)1 << 30)
 
 enum { CAP_HK_DISPLAY = 1, CAP_HK_SHM_AUTH, CAP_HK_SHM, CAP_HK_CLOCK, CAP_HK_BOOT_CLOCK, CAP_HK_WALL_CLOCK, CAP_HK_DIR,
-       CAP_HK_DEADLINE, CAP_HK_TCP_AUTH, CAP_HK_TCP, CAP_HK_UDP_AUTH, CAP_HK_UDP };
+       CAP_HK_DEADLINE, CAP_HK_TCP_AUTH, CAP_HK_TCP, CAP_HK_UDP_AUTH, CAP_HK_UDP, CAP_HK_STDOUT,
+       CAP_HK_NET_ADDRESS };
 typedef struct CapHost {
     int kind;
     int fd;              /* -1 once closed; never exposed */
@@ -1642,9 +1750,9 @@ typedef struct CapHost {
     struct CapHost *auth;/* SharedMemory: issuing authority */
     int held_fd;         /* DisplayConnection: an announced inbound descriptor, or -1 */
     bool expect_fd;      /* DisplayConnection: display_expect_fd() armed one descriptor */
-    uint8_t sa[28];      /* network authority: the socket address it grants */
+    uint8_t sa[28];      /* network authority: the socket address it grants; NetAddress: the address bytes */
     int salen;           /* network authority: its length */
-    int domain;          /* network authority: its address family */
+    int domain;          /* network authority: its address family; NetAddress: 6 or 4 */
     int64_t used;        /* network authority: bytes sent and received (never released) */
     int64_t max_live;    /* network authority: live-connection ceiling */
 } CapHost;
@@ -1764,6 +1872,26 @@ static CapHost *cap_host_wall_clock(void) {
 #else
     return NULL;
 #endif
+}
+
+/* StandardOutput: standard output as a data channel, on every platform. stdout_write() writes
+   its bytes as given and flushes, so a reader on a pipe sees each message when it is written;
+   it shares stdio's buffer with print(), so their output keeps its order. A failed write
+   poisons the handle. */
+static CapHost *cap_host_stdout(void) {
+    return cap_host_new(CAP_HK_STDOUT);
+}
+
+static int64_t cap_stdout_write(CapHost *h, CapStr *data) {
+    cap_host_kind(h, CAP_HK_STDOUT);
+    if (h->status) return h->status;
+    if (!data) cap_panic("null string passed to stdout_write", "CWE-476", 0);
+    size_t w = fwrite(data->data, 1, (size_t)data->len, stdout);
+    if (w != (size_t)data->len || fflush(stdout) != 0) {
+        h->status = CAP_HE_PLATFORM_FAILURE;
+        return h->status;
+    }
+    return 0;
 }
 
 static CapStr *cap_wall_clock_read(CapHost *h) {
@@ -2069,15 +2197,25 @@ static int64_t cap_shm_write_pixels(CapHost *m, int64_t offset, CapList *px, int
 /* ------------------------------------------------------------------ */
 /* Directory capabilities (std/fs, STDLIB-V06 P1)                        */
 /* ------------------------------------------------------------------ */
-/* A Directory is an O_PATH descriptor of one directory plus its rights.
-   Every operation names a file relative to it, and the kernel resolves the
-   name beneath it with no symlink, magic link or mount crossing (openat2,
-   RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS |
-   RESOLVE_NO_XDEV). A sub-directory capability carries at most its parent's
-   rights, and closing a Directory revokes every Directory made from it. The
-   last error of a call that returns none is kept in the handle for
-   dir_error(). Linux only: elsewhere host_directory gives none, and
-   without openat2 the operations fail closed with UNSUPPORTED. */
+/* A Directory is a descriptor of one directory plus its rights. Every
+   operation names a file relative to it, resolved beneath it with no symlink,
+   magic link or mount crossing. A sub-directory capability carries at most its
+   parent's rights, and closing a Directory revokes every Directory made from
+   it. The last error of a call that returns none is kept in the handle for
+   dir_error().
+
+   Linux: the descriptor is O_PATH and the kernel resolves each name in one
+   call (openat2, RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS
+   | RESOLVE_NO_XDEV); without openat2 the operations fail closed with
+   UNSUPPORTED.
+
+   macOS, which has neither openat2 nor O_PATH: the descriptor is
+   O_RDONLY | O_DIRECTORY and cap_fs_walk resolves a name one component at a
+   time, each with openat(.., O_NOFOLLOW) on the descriptor of the one before.
+   The confinement argument is beside cap_fs_walk. CAP_FS_FORCE_WALK selects
+   the same code on Linux, which is how tests/fs/fs_ops.py exercises it there.
+
+   Elsewhere host_directory gives none. */
 #define CAP_FS_READ    1
 #define CAP_FS_WRITE   2
 #define CAP_FS_CREATE  4
@@ -2130,8 +2268,112 @@ static int64_t cap_dir_errno(int e) {
     return CAP_HE_PLATFORM_FAILURE;
 }
 
-#if defined(__linux__) && defined(O_PATH) && defined(CAP_RESOLVE_BENEATH) && defined(CAP_RESOLVE_NO_SYMLINKS) && defined(CAP_RESOLVE_NO_XDEV)
+#if (defined(__APPLE__) || (defined(__linux__) && defined(CAP_FS_FORCE_WALK))) && defined(O_NOFOLLOW) && defined(O_DIRECTORY) && defined(AT_SYMLINK_NOFOLLOW)
 #define CAP_FS_SUPPORTED 1
+#define CAP_FS_WALK 1
+/* A Directory's own descriptor: readable, because there is no O_PATH. */
+#define CAP_FS_DIR_FLAGS (O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+#ifndef NAME_MAX
+#define NAME_MAX 255
+#endif
+
+/* Open path beneath the directory descriptor base, one component at a time.
+
+   Confinement. The caller has checked path with cap_workspace_components_ok,
+   and the loop checks again: path is not absolute and no component is empty,
+   "." or "..". Each component is one name with no '/', opened with
+   openat(previous descriptor, name, O_NOFOLLOW): the kernel looks that one
+   name up in the directory the previous descriptor pins, and refuses it if it
+   is a symlink. A component that is not the last is opened O_DIRECTORY, so the
+   next lookup starts from a real directory that is an entry of the one before.
+   By induction every descriptor the walk holds is base or a descendant of base
+   reached through directory entries only: no step can go up (no ".."), start
+   again from the root (no absolute path, no symlink) or be redirected (no
+   symlink at any component, the last included). Nothing is resolved from a
+   path string twice, so replacing a component with a symlink during the walk
+   makes that step fail (ELOOP) instead of being followed; the check and the
+   use are the same system call. With same_dev, a component on another device
+   than base is refused (EXDEV), as RESOLVE_NO_XDEV does.
+
+   As with RESOLVE_BENEATH, a directory that another process moves out of the
+   tree while a descriptor to it is held is still reached through that
+   descriptor; with no ".." component that gives access to what the directory
+   holds and to nothing above it.
+
+   flags are those of the last component; O_NOFOLLOW and O_CLOEXEC are always
+   added. -1 and errno on failure: ELOOP for a symlink at any component,
+   whatever the kernel reported for it. base stays open. */
+static int cap_fs_walk(int base, const char *path, int flags, bool same_dev) {
+    struct stat root, st;
+    if (fstat(base, &root) != 0) return -1;
+    if (!S_ISDIR(root.st_mode)) { errno = ENOTDIR; return -1; }
+    int cur = base;
+    const char *p = path;
+    for (;;) {
+        const char *slash = strchr(p, '/');
+        size_t n = slash ? (size_t)(slash - p) : strlen(p);
+        char seg[NAME_MAX + 1];
+        int e = 0;
+        if (n == 0 || (n == 1 && p[0] == '.') || (n == 2 && p[0] == '.' && p[1] == '.')) e = EINVAL;
+        else if (n > NAME_MAX) e = ENAMETOOLONG;
+        if (e) { if (cur != base) close(cur); errno = e; return -1; }
+        memcpy(seg, p, n);
+        seg[n] = 0;
+        int fd = openat(cur, seg, (slash ? (O_RDONLY | O_DIRECTORY) : flags) | O_NOFOLLOW | O_CLOEXEC);
+        if (fd < 0) {
+            /* Kernels disagree on the error for a refused symlink (ELOOP, EMLINK,
+               or ENOTDIR with O_DIRECTORY); report one. This lstat only chooses
+               the error code of a step that has already failed. */
+            e = errno;
+            if (fstatat(cur, seg, &st, AT_SYMLINK_NOFOLLOW) == 0 && S_ISLNK(st.st_mode)) e = ELOOP;
+        } else if (fstat(fd, &st) != 0) {
+            e = errno; close(fd); fd = -1;
+        } else if (same_dev && st.st_dev != root.st_dev) {
+            e = EXDEV; close(fd); fd = -1;
+        } else if (slash && !S_ISDIR(st.st_mode)) {
+            e = ENOTDIR; close(fd); fd = -1;
+        }
+        if (cur != base) close(cur);
+        if (fd < 0) { errno = e; return -1; }
+        if (!slash) return fd;
+        cur = fd;
+        p = slash + 1;
+    }
+}
+
+/* Open rel (a validated relative path, or "" for d itself) beneath d. */
+static int cap_dir_open_beneath(CapHost *d, CapStr *rel, int flags) {
+    if (rel->len == 0) return openat(d->fd, ".", flags | O_NOFOLLOW | O_CLOEXEC);
+    return cap_fs_walk(d->fd, rel->data, flags, true);
+}
+
+/* Split rel into its directory part (opened beneath d, O_RDONLY|O_DIRECTORY,
+   so it can be fsynced) and its last segment. -1 and errno on failure. */
+static int cap_dir_open_parent(CapHost *d, CapStr *rel, const char **name) {
+    int64_t cut = -1;
+    for (int64_t i = 0; i < rel->len; i++) if (rel->data[i] == '/') cut = i;
+    *name = rel->data + cut + 1;
+    if (cut < 0) return openat(d->fd, ".", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    CapStr *dir = cap_str_new(rel->data, cut);
+    return cap_fs_walk(d->fd, dir->data, O_RDONLY | O_DIRECTORY, true);
+}
+
+/* The descriptor of the absolute directory root, which must hold no symlink,
+   "." or ".." component (on macOS /tmp and /var are symlinks: name
+   /private/tmp), or -1. Mount points may be crossed on the way to a root, as
+   on Linux. */
+static int64_t cap_fs_open_root(CapStr *root) {
+    if (!cap_workspace_components_ok(root, true)) return -1;
+    int slash = open("/", CAP_FS_DIR_FLAGS);
+    if (slash < 0) return -1;
+    if (root->len == 1) return slash;
+    int fd = cap_fs_walk(slash, root->data + 1, O_RDONLY | O_DIRECTORY, false);
+    close(slash);
+    return fd < 0 ? -1 : (int64_t)fd;
+}
+#elif defined(__linux__) && defined(O_PATH) && defined(CAP_RESOLVE_BENEATH) && defined(CAP_RESOLVE_NO_SYMLINKS) && defined(CAP_RESOLVE_NO_XDEV)
+#define CAP_FS_SUPPORTED 1
+#define CAP_FS_DIR_FLAGS (O_PATH | O_DIRECTORY | O_CLOEXEC)
 #define CAP_FS_RESOLVE (CAP_RESOLVE_BENEATH | CAP_RESOLVE_NO_SYMLINKS | CAP_RESOLVE_NO_MAGICLINKS | CAP_RESOLVE_NO_XDEV)
 
 /* Open rel (a validated relative path, or "" for d itself) beneath d. */
@@ -2151,13 +2393,15 @@ static int cap_dir_open_parent(CapHost *d, CapStr *rel, const char **name) {
     /* RESOLVE_NO_SYMLINKS refuses a symlink at every component, the last included (ELOOP). */
     return cap_openat2_checked(d->fd, dir->data, O_RDONLY | O_DIRECTORY | O_CLOEXEC, CAP_FS_RESOLVE);
 }
+
+static int64_t cap_fs_open_root(CapStr *root) { return cap_workspace_open(root); }
 #endif
 
 static CapHost *cap_host_directory(CapStr *root, CapStr *rights) {
 #if defined(CAP_FS_SUPPORTED)
     int64_t bits = cap_fs_rights(rights);
     if (bits <= 0) return NULL;
-    int64_t fd = cap_workspace_open(root);
+    int64_t fd = cap_fs_open_root(root);
     if (fd < 0) return NULL;
     CapHost *h = cap_host_new(CAP_HK_DIR);
     h->fd = (int)fd; h->size = bits; h->live = 0;
@@ -2181,7 +2425,7 @@ static CapHost *cap_dir_sub(CapHost *d, CapStr *rel, CapStr *rights) {
     if ((bits & ~d->size) != 0) { cap_dir_fail(d, CAP_HE_FS_DENIED); return NULL; }   /* attenuate only */
     if (!cap_workspace_components_ok(rel, false)) { cap_dir_fail(d, CAP_HE_INVALID_ARGUMENT); return NULL; }
 #if defined(CAP_FS_SUPPORTED)
-    int fd = cap_dir_open_beneath(d, rel, O_PATH | O_DIRECTORY | O_CLOEXEC);
+    int fd = cap_dir_open_beneath(d, rel, CAP_FS_DIR_FLAGS);
     if (fd < 0) { cap_dir_fail(d, cap_dir_errno(errno)); return NULL; }
     CapHost *h = cap_host_new(CAP_HK_DIR);
     h->fd = fd; h->size = bits; h->live = 0; h->auth = d;
@@ -2208,12 +2452,20 @@ static CapStr *cap_dir_read(CapHost *d, CapStr *rel, int64_t max, int64_t loc) {
     if (fd < 0) { cap_dir_fail(d, cap_dir_errno(errno)); return NULL; }
     struct stat st;
     if (fstat(fd, &st) != 0) { close(fd); cap_dir_fail(d, CAP_HE_PLATFORM_FAILURE); return NULL; }
+#if defined(CAP_FS_WALK)
+    /* The descriptor the walk opened is the one that is read: nothing is
+       resolved a second time. */
+    if (!S_ISREG(st.st_mode) || st.st_nlink != 1) { close(fd); cap_dir_fail(d, CAP_HE_FS_NOT_REGULAR); return NULL; }
+    if (st.st_size > max) { close(fd); cap_dir_fail(d, CAP_HE_LIMIT_EXCEEDED); return NULL; }
+    CapStr *got = cap_read_pinned_fd(fd, max);
+#else
     close(fd);
     if (!S_ISREG(st.st_mode) || st.st_nlink != 1) { cap_dir_fail(d, CAP_HE_FS_NOT_REGULAR); return NULL; }
     if (st.st_size > max) { cap_dir_fail(d, CAP_HE_LIMIT_EXCEEDED); return NULL; }
     /* The read itself is workspace_read_file's: the inode is pinned and must not
        change while it is read. */
     CapStr *got = cap_workspace_read_file(d->fd, rel, max, loc);
+#endif
     if (!got) { cap_dir_fail(d, CAP_HE_PLATFORM_FAILURE); return NULL; }
     d->live = 0;
     return got;
@@ -2499,6 +2751,15 @@ static const char *cap_net_class6(const uint8_t *v) {
     int zero = 1;
     for (int j = 0; j < 15; j++) if (v[j]) zero = 0;
     if (zero && v[15] == 1) return "loopback";
+    /* Metadata and credential services inside fc00::/7 (SINK-TYPES-NETWORK-V0.1 N2):
+       fd00:ec2::254 (AWS instance metadata), fd00:ec2::23 (AWS EKS Pod Identity Agent),
+       fd20:ce::254 (GCP metadata). */
+    static const uint8_t never6[3][16] = {
+        { 0xfd, 0x00, 0x0e, 0xc2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02, 0x54 },
+        { 0xfd, 0x00, 0x0e, 0xc2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x00, 0x23 },
+        { 0xfd, 0x20, 0x00, 0xce, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02, 0x54 },
+    };
+    for (int k = 0; k < 3; k++) if (memcmp(v, never6[k], 16) == 0) return NULL;
     if ((v[0] & 0xfe) == 0xfc) return "private";
     if ((v[0] & 0xe0) != 0x20) return NULL;
     if (v[0] == 0x20 && v[1] == 0x01 && v[2] <= 0x01) return NULL;                /* 2001::/23, Teredo included */
@@ -2572,24 +2833,35 @@ static CapHost *cap_net_grant(int kind, int domain, const void *sa, int salen, c
     return h;
 }
 
-static CapHost *cap_net_issue6(int kind, CapStr *address, int64_t port, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+/* A port: 1..65535 in decimal, no sign, no leading zero; or -1. */
+static int64_t cap_net_port(const char *p, int64_t n) {
+    if (n < 1 || n > 5 || p[0] == '0') return -1;
+    int64_t v = 0;
+    for (int64_t i = 0; i < n; i++) {
+        if (p[i] < '0' || p[i] > '9') return -1;
+        v = v * 10 + (p[i] - '0');
+    }
+    return v <= 65535 ? v : -1;
+}
+
+static CapHost *cap_net_issue6(int kind, CapHost *addr, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+    cap_host_kind(addr, CAP_HK_NET_ADDRESS);
 #if defined(__linux__)
-    uint8_t v[16];
-    if (port < 1 || port > 65535 || !cap_net_parse_ipv6(address, v)) return NULL;
+    if (addr->domain != 6) return NULL;
     struct sockaddr_in6 s6;
     memset(&s6, 0, sizeof s6);
     s6.sin6_family = AF_INET6;
-    s6.sin6_port = htons((uint16_t)port);
-    memcpy(&s6.sin6_addr, v, 16);
-    return cap_net_grant(kind, AF_INET6, &s6, (int)sizeof s6, cap_net_class6(v), reach, max_bytes, max_live);
+    s6.sin6_port = htons((uint16_t)addr->size);
+    memcpy(&s6.sin6_addr, addr->sa, 16);
+    return cap_net_grant(kind, AF_INET6, &s6, (int)sizeof s6, cap_net_class6(addr->sa), reach, max_bytes, max_live);
 #else
-    (void)kind; (void)address; (void)port; (void)max_bytes; (void)max_live; (void)reach;
+    (void)kind; (void)max_bytes; (void)max_live; (void)reach;
     return NULL;
 #endif
 }
 
-static CapHost *cap_host_tcp(CapStr *address, int64_t port, int64_t max_bytes, int64_t max_live, CapStr *reach) {
-    return cap_net_issue6(CAP_HK_TCP_AUTH, address, port, max_bytes, max_live, reach);
+static CapHost *cap_host_tcp(CapHost *addr, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+    return cap_net_issue6(CAP_HK_TCP_AUTH, addr, max_bytes, max_live, reach);
 }
 
 /* IPv4 exists only in a build that asks for it (capstanc --net-ipv4, which
@@ -2614,7 +2886,10 @@ static int cap_net4_parse(CapStr *a, uint8_t out[16]) {
 }
 
 static const char *cap_net4_class(const uint8_t *v) {
-    uint32_t a = v[0], b = v[1], c = v[2];
+    uint32_t a = v[0], b = v[1], c = v[2], d = v[3];
+    /* 100.100.100.200 (Alibaba Cloud) and 168.63.129.16 (Azure host endpoint): metadata
+       services inside granted classes (SINK-TYPES-NETWORK-V0.1 N2). */
+    if ((a == 100 && b == 100 && c == 100 && d == 200) || (a == 168 && b == 63 && c == 129 && d == 16)) return NULL;
     if (a == 127) return "loopback";
     if (a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) || (a == 100 && b >= 64 && b <= 127)) return "private";
     if (a == 0 || a >= 224 || (a == 169 && b == 254) || (a == 192 && b == 0 && (c == 0 || c == 2))
@@ -2622,26 +2897,93 @@ static const char *cap_net4_class(const uint8_t *v) {
     return "public";
 }
 
-static CapHost *cap_net4_issue(int kind, CapStr *address, int64_t port, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+static CapHost *cap_net4_issue(int kind, CapHost *addr, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+    cap_host_kind(addr, CAP_HK_NET_ADDRESS);
 #if defined(__linux__)
-    uint8_t v[16];
-    if (port < 1 || port > 65535 || !cap_net4_parse(address, v)) return NULL;
+    if (addr->domain != 4) return NULL;
     struct sockaddr_in s4;
     memset(&s4, 0, sizeof s4);
     s4.sin_family = AF_INET;
-    s4.sin_port = htons((uint16_t)port);
-    memcpy(&s4.sin_addr, v, 4);
-    return cap_net_grant(kind, AF_INET, &s4, (int)sizeof s4, cap_net4_class(v), reach, max_bytes, max_live);
+    s4.sin_port = htons((uint16_t)addr->size);
+    memcpy(&s4.sin_addr, addr->sa, 4);
+    return cap_net_grant(kind, AF_INET, &s4, (int)sizeof s4, cap_net4_class(addr->sa), reach, max_bytes, max_live);
 #else
-    (void)kind; (void)address; (void)port; (void)max_bytes; (void)max_live; (void)reach;
+    (void)kind; (void)max_bytes; (void)max_live; (void)reach;
     return NULL;
 #endif
 }
 
-static CapHost *cap_host_tcp4(CapStr *address, int64_t port, int64_t max_bytes, int64_t max_live, CapStr *reach) {
-    return cap_net4_issue(CAP_HK_TCP_AUTH, address, port, max_bytes, max_live, reach);
+static CapHost *cap_host_tcp4(CapHost *addr, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+    return cap_net4_issue(CAP_HK_TCP_AUTH, addr, max_bytes, max_live, reach);
 }
 #endif
+
+/* A NetAddress (docs/proposals/SINK-TYPES-NETWORK-V0.1.md): "[" canonical IPv6 "]:" port, or,
+   in a --net-ipv4 build, a dotted quad ":" port; NULL if the text is anything else or the
+   address is in no class (never granted). It holds the address bytes and the port, not a socket
+   address: the issuer builds that, so a NetAddress means the same on every platform. */
+static CapHost *cap_net_address_text(const char *p, int64_t n) {
+    uint8_t v[16];
+    memset(v, 0, sizeof v);
+    int family = 0;
+    int64_t port = -1;
+    if (n > 0 && p[0] == '[') {
+        int64_t close = -1;
+        for (int64_t i = 1; i < n && close < 0; i++) if (p[i] == ']') close = i;
+        if (close < 0 || close + 1 >= n || p[close + 1] != ':') return NULL;
+        port = cap_net_port(p + close + 2, n - close - 2);
+        if (port < 0 || !cap_net_parse_ipv6(cap_str_new(p + 1, close - 1), v) || !cap_net_class6(v)) return NULL;
+        family = 6;
+    } else {
+#if defined(CAPSTAN_NET_IPV4)
+        int64_t colon = -1;
+        for (int64_t i = 0; i < n && colon < 0; i++) if (p[i] == ':') colon = i;
+        if (colon < 0) return NULL;
+        port = cap_net_port(p + colon + 1, n - colon - 1);
+        if (port < 0 || !cap_net4_parse(cap_str_new(p, colon), v) || !cap_net4_class(v)) return NULL;
+        family = 4;
+#else
+        return NULL;
+#endif
+    }
+    CapHost *h = cap_host_new(CAP_HK_NET_ADDRESS);
+    memcpy(h->sa, v, 16);
+    h->domain = family;
+    h->size = port;
+    return h;
+}
+
+/* net_address("..."): the checker has parsed the literal with the same grammar, so this
+   cannot fail unless the two disagree, which tests/net/address.py would show. */
+static CapHost *cap_net_address(CapStr *text) {
+    CapHost *h = cap_net_address_text(text->data, text->len);
+    if (!h) cap_panic("net_address() literal refused at run time (the checker and the runtime disagree)", "CWE-918", 0);
+    return h;
+}
+
+/* Whether this process runs with privileges its invoker does not have (set-user-ID or
+   set-group-ID): then argv belongs to a less privileged caller, and the operator's issuer
+   gives none (SINK-TYPES-NETWORK-V0.1 C8, after SINK-TYPES-PATHS-V0.1 C11). */
+static bool cap_net_secure_process(void) {
+#if defined(__linux__)
+    return getauxval(AT_SECURE) != 0;
+#elif defined(__APPLE__)
+    return issetugid() != 0;
+#else
+    return true;
+#endif
+}
+
+/* host_arg_address(i): command-line argument i (0 is the first after the program's name),
+   read by the runtime itself, as a NetAddress; NULL if there is none, it is not one, or the
+   process is set-ID. */
+static CapHost *cap_host_arg_address(int64_t i) {
+    if (i < 0 || i >= (int64_t)cap_argc - 1 || cap_net_secure_process()) return NULL;
+    const char *a = cap_argv[i + 1];
+    size_t n = strnlen(a, 65);
+    if (n == 0 || n > 64) return NULL;
+    return cap_net_address_text(a, (int64_t)n);
+}
 
 /* A connection's status; a revoked authority poisons it. */
 static int64_t cap_net_check(CapHost *s, int kind) {
@@ -2781,13 +3123,13 @@ static CapStr *cap_tcp_receive(CapHost *s, int64_t max, CapHost *d) {
    the bound (MSG_TRUNC) or empty is dropped whole and the wait goes on. */
 #define CAP_NET_MAX_DATAGRAM       65507
 
-static CapHost *cap_host_udp(CapStr *address, int64_t port, int64_t max_bytes, int64_t max_live, CapStr *reach) {
-    return cap_net_issue6(CAP_HK_UDP_AUTH, address, port, max_bytes, max_live, reach);
+static CapHost *cap_host_udp(CapHost *addr, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+    return cap_net_issue6(CAP_HK_UDP_AUTH, addr, max_bytes, max_live, reach);
 }
 
 #if defined(CAPSTAN_NET_IPV4)
-static CapHost *cap_host_udp4(CapStr *address, int64_t port, int64_t max_bytes, int64_t max_live, CapStr *reach) {
-    return cap_net4_issue(CAP_HK_UDP_AUTH, address, port, max_bytes, max_live, reach);
+static CapHost *cap_host_udp4(CapHost *addr, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+    return cap_net4_issue(CAP_HK_UDP_AUTH, addr, max_bytes, max_live, reach);
 }
 #endif
 
@@ -2888,17 +3230,42 @@ static void cap_run_test(const char *name, void (*fn)(void)) {
     cap_test_mode = 1;
     if (setjmp(cap_test_jmp) == 0) {
         fn();
-        printf("  pass  %s\n", name);
+        cap_out_text("  pass  "); cap_out_text(name); cap_out_text("\n");
     } else {
         cap_tests_failed++;
-        printf("  FAIL  %s\n", name);
+        cap_out_text("  FAIL  "); cap_out_text(name); cap_out_text("\n");
     }
     cap_test_mode = 0;
 }
 
 static int cap_test_summary(void) {
-    printf("%d test(s), %d failed\n", cap_tests_run, cap_tests_failed);
+    cap_out_int(cap_tests_run); cap_out_text(" test(s), "); cap_out_int(cap_tests_failed); cap_out_text(" failed\n");
     return cap_tests_failed ? 1 : 0;
 }
+
+/* ------------------------------------------------------------------ */
+/* Runaway recursion reaches the stack guard (CWE-674)                 */
+/* ------------------------------------------------------------------ */
+/* An optimising C compiler turns a call in tail position into a jump, and a
+ * function that only calls itself into a loop. Recursion that never ends would
+ * then never touch the guard page: the program would spin for ever instead of
+ * stopping with CWE-674, as the language promises and as the native backend and
+ * an unoptimised build do. So every function the compiler generates (all of
+ * them come after this header) keeps its calls as calls. This is done here, not
+ * with a command-line flag, so that it holds however the generated C is built;
+ * the repository's own builds pass -fno-optimize-sibling-calls as well.
+ *
+ * gcc: the optimize pragma applies to every later function. clang has no such
+ * pragma; it applies the disable_tail_calls attribute to every later function,
+ * and that region has to be closed before the end of the file, which is done
+ * where the generated main begins (main itself makes no tail call). */
+#if defined(__clang__)
+#if defined(__has_attribute) && __has_attribute(disable_tail_calls)
+#pragma clang attribute push (__attribute__((disable_tail_calls)), apply_to = function)
+#define main(...) cap_tail_calls_region_ends_(void); _Pragma("clang attribute pop") int main(__VA_ARGS__)
+#endif
+#elif defined(__GNUC__)
+#pragma GCC optimize("no-optimize-sibling-calls")
+#endif
 
 #endif

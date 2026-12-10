@@ -9,23 +9,23 @@
 // untrusted text gives a bool and changes no trust. A type may have one Ordered impl in a program
 // (V0.5-DESIGN §3), so programs must not declare their own for these three types.
 //
-// Until module visibility and the std root land (T1), a program loads this file by listing it.
+// Programs load it with `import std "core";` (T1); std/collections imports it.
 
 // The result of an operation that can fail: Ok(value) or Err(error). Error types are per area
 // (STDLIB-V06-PLAN §4); `?` does no conversion, so converting between them is explicit.
-export enum Result < T, E > { Ok(T value), Err(E error) }
+export enum Result<T, E> { Ok(T value), Err(E error) }
 
 // A strict weak order: less is irreflexive and transitive, and "neither less" is an equivalence.
 // Two values are equivalent (the same set element, say) when neither is less than the other.
-export interface Ordered < T > {
+export interface Ordered<T> {
     bool less(T self, T other);
 }
 
-impl Ordered < int > for int {
+impl Ordered<int> for int {
     bool less(int self, int other) { return self < other; }
 }
 
-impl Ordered < string > for string {
+impl Ordered<string> for string {
     bool less(string self, string other) {
         int n = self.len();
         if (other.len() < n) { n = other.len(); }
@@ -36,7 +36,7 @@ impl Ordered < string > for string {
     }
 }
 
-impl Ordered < Tainted > for Tainted {
+impl Ordered<Tainted> for Tainted {
     bool less(Tainted self, Tainted other) {
         int n = self.len();
         if (other.len() < n) { n = other.len(); }
@@ -49,13 +49,13 @@ impl Ordered < Tainted > for Tainted {
 
 // Whether a is less than b under their order. (Interface methods are called inside constrained
 // generics; this lets any code compare two values of an Ordered type.)
-export bool core_less < T: Ordered < T >> (T a, T b) { return a.less(b); }
+export bool core_less<T: Ordered<T>>(T a, T b) { return a.less(b); }
 
 // Whether a and b are equivalent under their order.
-export bool core_same < T: Ordered < T >> (T a, T b) { return !a.less(b) && !b.less(a); }
+export bool core_same<T: Ordered<T>>(T a, T b) { return !a.less(b) && !b.less(a); }
 
 // Whether r is Ok.
-export bool core_is_ok < T, E > (Result < T, E > r) {
+export bool core_is_ok<T, E>(Result<T, E> r) {
     match (r) {
         case Ok(_v) { return true; }
         case Err(_e) { return false; }

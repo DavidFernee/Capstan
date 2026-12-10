@@ -1,19 +1,22 @@
 // Tests for lib/std/core.cap and lib/std/collections.cap. Run with
-//   bin/capstan test --strict lib/std/core.cap lib/std/collections.cap tests/std/collections_tests.cap
+//   bin/capstan test --strict tests/std/collections_tests.cap
 // tests/std/collections_diff.py adds a differential comparison with Python on random operations.
+
+import std "core";
+import std "collections";
 
 // A record with a key to sort by and a tag to check stability.
 struct Rec { int key; int tag; }
-impl Ordered < Rec > for Rec {
+impl Ordered<Rec> for Rec {
     bool less(Rec self, Rec other) { return self.key < other.key; }
 }
 
-Result < int, string > half(int v) {
+Result<int, string> half(int v) {
     if (v % 2 != 0) { return Result.Err("odd"); }
     return Result.Ok(v / 2);
 }
 
-Result < int, string > quarter(int v) {
+Result<int, string> quarter(int v) {
     int h = half(v)?;
     return half(h);
 }
@@ -96,10 +99,10 @@ test "searching sorted lists" {
 }
 
 test "sets add, find and remove, and stay balanced" {
-    if (let s = coll_set_new < int > (1000)) {
-        for (int i = 0; i < 500; i += 1) { assert(s.add((i * 37) % 500) == SET_ADDED); }
+    if (let s = coll_set_new<int>(1000)) {
+        for (int i = 0; i < 500; i += 1) { assert(s.add((i * 37) % 500) == SetAdd.Added); }
         assert(s.size() == 500);
-        assert(s.add(5) == SET_PRESENT);
+        assert(s.add(5) == SetAdd.Present);
         assert(s.valid());
         assert(s.has(0));
         assert(s.has(499));
@@ -119,23 +122,52 @@ test "sets add, find and remove, and stay balanced" {
 }
 
 test "a set refuses to grow past its capacity" {
-    if (let s = coll_set_new < string > (2)) {
-        assert(s.add("a") == SET_ADDED);
-        assert(s.add("b") == SET_ADDED);
-        assert(s.add("c") == SET_FULL);
-        assert(s.add("a") == SET_PRESENT);
+    if (let s = coll_set_new<string>(2)) {
+        assert(s.add("a") == SetAdd.Added);
+        assert(s.add("b") == SetAdd.Added);
+        assert(s.add("c") == SetAdd.Full);
+        assert(s.add("a") == SetAdd.Present);
         assert(s.size() == 2);
         assert(s.remove("a"));
-        assert(s.add("c") == SET_ADDED);
+        assert(s.add("c") == SetAdd.Added);
     } else {
         assert(false);
     }
-    if (let _s = coll_set_new < int > (0)) { assert(false); }
-    if (let _s = coll_set_new < int > (COLL_MAX_CAPACITY + 1)) { assert(false); }
+    if (let _s = coll_set_new<int>(0)) { assert(false); }
+    if (let _s = coll_set_new<int>(COLL_MAX_CAPACITY + 1)) { assert(false); }
+}
+
+// An order that is not a strict weak order: the n-th call of less, counted in a shared Ctr, says
+// true and every other call says false.
+struct Ctr { int calls; int liar; }
+struct Odd { int v; Ctr c; }
+impl Ordered<Odd> for Odd {
+    bool less(Odd self, Odd other) {
+        self.c.calls += 1;
+        return self.c.calls == self.c.liar;
+    }
+}
+
+test "a set's count stays exact under an order that is not a strict weak order" {
+    Ctr c = new Ctr{calls: 0, liar: 0};
+    if (let s = coll_set_new<Odd>(2)) {
+        assert(s.add(new Odd{v: 1, c: c}) == SetAdd.Added);
+        // has() makes the first comparison of the next add, and is told "less", so it looks left,
+        // finds nothing and says absent; the insert is then told "equivalent". The set is
+        // unchanged and its count must be too.
+        c.calls = 0;
+        c.liar = 1;
+        assert(s.add(new Odd{v: 2, c: c}) == SetAdd.Present);
+        assert(s.size() == 1);
+        assert(s.items().len() == 1);
+        assert(s.valid());
+    } else {
+        assert(false);
+    }
 }
 
 test "queues are first in, first out and bounded" {
-    if (let q = coll_queue_new < int > (3)) {
+    if (let q = coll_queue_new<int>(3)) {
         assert(q.push(1));
         assert(q.push(2));
         assert(q.push(3));
@@ -150,5 +182,5 @@ test "queues are first in, first out and bounded" {
     } else {
         assert(false);
     }
-    if (let _q = coll_queue_new < int > (0)) { assert(false); }
+    if (let _q = coll_queue_new<int>(0)) { assert(false); }
 }

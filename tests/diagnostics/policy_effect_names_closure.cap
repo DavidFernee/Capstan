@@ -1,0 +1,12 @@
+// expect: (in the closure at 
+// spec: auth.policy decl.closure
+// A call through a function type may run any closure of that type, so a policy calling one is
+// refused when any of them has an effect; the message says which closure.
+struct U { int id; }
+policy P(U u, fn(int) -> int f) { return f(u.id) > 0; }
+test "denied" { assert_denied P(new U{id: 0}, |int x| -> int { return x; }); }
+int main() {
+    fn(int) -> int quiet = |int x| -> int { return x; };
+    fn(int) -> int loud = |int x| -> int { println("x"); return x; };
+    return quiet(0) + loud(0);
+}

@@ -1,0 +1,34 @@
+// spec: decl.generic decl.interface decl.closure
+// Names the compiler makes (instances of generics, impl methods, the enum, functions and
+// dispatcher of a function type) contain '$', which no identifier can, so a program's own
+// declarations can neither reach them nor be mistaken for them: these, spelt the way the
+// compiler once spelt its own, are ordinary declarations beside the real instances.
+struct Box<T> {
+    T value;
+    T get() { return self.value; }
+}
+T identity<T>(T x) { return x; }
+int identity__string(int x) { return x + 100; }
+interface Show<T> { string show(T self); }
+impl Show<int> for int { string show(int self) { return "shown " + int_to_str(self); } }
+string impl__Show__int__for__int__show(int x) { return "mine " + int_to_str(x); }
+string describe<T: Show<T>>(T x) { return x.show(); }
+enum Fn__int__to__int { Never, Closure1(int base) }
+int closure__1(int base, int x) { return base - x; }
+int apply__Fn__int__to__int(Fn__int__to__int f, int x) {
+    match (f) {
+        case Never { return -1; }
+        case Closure1(base) { return closure__1(base, x); }
+    }
+}
+int main() {
+    Box<int> b = new Box<int>{value: 1};
+    println(int_to_str(b.get()));
+    println(identity("41") + " " + identity<string>("41") + " " + int_to_str(identity__string(41)));
+    println(describe(7) + ", " + impl__Show__int__for__int__show(7));
+    int base = 10;
+    fn(int) -> int add = |int x| x + base;
+    Fn__int__to__int sub = Fn__int__to__int.Closure1(10);
+    println(int_to_str(add(1)) + " " + int_to_str(apply__Fn__int__to__int(sub, 1)) + " " + int_to_str(apply__Fn__int__to__int(Fn__int__to__int.Never, 1)));
+    return 0;
+}

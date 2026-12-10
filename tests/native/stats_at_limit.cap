@@ -1,0 +1,15 @@
+// Statistics at exit with the heap grown to its limit (tests/run.sh runs this natively with
+// CAPSTAN_GC_STATS=1 under CAPSTAN_MAX_HEAP=2M and 3M). About 14 MiB of short-lived strings:
+// the heap grows to the limit and is reused from its free lists, so the program ends with
+// the bump pointer at the heap's end. The statistics line is built at exit, when nothing is
+// collected any more: it must still be written, with the program's own exit status, not
+// replaced by "out of memory" (status 102).
+int main() {
+    int total = 0;
+    for (int i = 0; i < 200000; i += 1) {
+        string s = "junk" + int_to_str(i);
+        total += s.len();
+    }
+    println(int_to_str(total));
+    return 0;
+}

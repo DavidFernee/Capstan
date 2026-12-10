@@ -28,7 +28,26 @@
 // a node is looked up by its kind, name and the numbers of its parts), so two are equal
 // exactly when they have the same number. The numbers come from the structure alone; there
 // are no identity records, probes or union-find. Operations on terms are memoised per call,
-// so a shared subterm is processed once.
+// so a shared subterm is processed once. The lookup keys are one to one (mk_ty, mk_tm): two
+// different structures never share a key, whatever bytes their names hold.
+//
+// Terms and bound variables. A term node may have loose bound variables (an index with no
+// binder inside the node): a proof file builds terms bottom-up, so the body of an abstraction is
+// a node before the abstraction is. Every node carries the set of its loose bound variables,
+// each with its type (TmNode.lz), computed once when the node is made, in the one place that
+// makes nodes (mk_tm), which also refuses a combination or an abstraction whose type is not what
+// its parts give and an abstraction whose body has index 0 at a type other than the binder's.
+// So in every node, every bound variable that has its binder inside the node has that binder's
+// type, and the rest are exactly the node's set. A term is closed when its set is empty. The
+// checker requires a closed term wherever a term from the file enters a rule, a definition or
+// the stated conclusion and hypotheses (file_closed), and holds no theorem whose conclusion or
+// hypotheses are not closed terms of type bool (thm_bad, checked on every theorem as it is
+// derived, imported or kept). Without this a loose bound variable given to INST was captured by
+// the binders it was put under, and a forged file proved `|- q` for a free boolean q.
+//
+// The structs are opaque: another file can hold a checker but cannot read, build or change a
+// node, an entry or a theorem in it. What it can do is in the exported functions: make a
+// checker, give it lines to check, and ask for a statement it has checked.
 
 const int TV = 0;
 const int TB = 1;
@@ -45,14 +64,14 @@ const int RC = 5;
 const int AP = 6;
 const int LM = 7;
 
-export struct TyNode {
+export opaque struct TyNode {
     int k;
     string name;
     List<int> args;
     int entry;
 }
 
-export struct TmNode {
+export opaque struct TmNode {
     int k;
     string name;
     int ty;
@@ -62,19 +81,27 @@ export struct TmNode {
     int entry;
     // LM: the binder's type
     int bty;
+    // the node's loose bound variables: an index into Replay.lsets; 0 is the empty set (closed)
+    int lz;
 }
 
-export struct RThm {
+// A set of loose bound variables: (index, type) pairs, flattened, in increasing order of index
+// and then of type, each pair once. Sets are stored once each, so equal sets have one number.
+export opaque struct LSet {
+    List<int> p;
+}
+
+export opaque struct RThm {
     List<int> hyps;
     int concl;
 }
 
-export struct DefEntry {
+export opaque struct DefEntry {
     string name;
     int body;
 }
 
-export struct TyEntry {
+export opaque struct TyEntry {
     string name;
     string absn;
     string repn;
@@ -83,11 +110,14 @@ export struct TyEntry {
     List<string> params;
 }
 
-export struct Replay {
+export opaque struct Replay {
     List<TyNode> tyn;
     Map<int> tyk;
     List<TmNode> tmn;
     Map<int> tmk;
+    // the sets of loose bound variables that nodes have; lsets[0] is the empty set
+    List<LSet> lsets;
+    Map<int> lsk;
     List<DefEntry> defs;
     List<TyEntry> tys;
     List<RThm> thms;
@@ -111,10 +141,11 @@ export struct Replay {
 }
 
 export Replay replay_new() {
-    Replay rp = new Replay{tyn: new List<TyNode>(), tyk: new Map<int>(), tmn: new List<TmNode>(), tmk: new Map<int>(), defs: new List<DefEntry>(), tys: new List<TyEntry>(), thms: new List<RThm>(), file_ty: new List<int>(), file_tm: new List<int>(), file_def: new List<int>(), file_tyent: new List<int>(), certs: new Map<int>(), cert_thms: new List<RThm>(), store: none, imported: new Map<int>(), final_thm: 0, bool_ty: 0, ind_ty: 0};
+    Replay rp = new Replay{tyn: new List<TyNode>(), tyk: new Map<int>(), tmn: new List<TmNode>(), tmk: new Map<int>(), lsets: new List<LSet>(), lsk: new Map<int>(), defs: new List<DefEntry>(), tys: new List<TyEntry>(), thms: new List<RThm>(), file_ty: new List<int>(), file_tm: new List<int>(), file_def: new List<int>(), file_tyent: new List<int>(), certs: new Map<int>(), cert_thms: new List<RThm>(), store: none, imported: new Map<int>(), final_thm: 0, bool_ty: 0, ind_ty: 0};
     // node 0 of each table is a placeholder, so 0 can mean "none"
     rp.tyn.push(new TyNode{k: -1, name: "", args: new List<int>(), entry: 0});
-    rp.tmn.push(new TmNode{k: -1, name: "", ty: 0, idx: 0, l: 0, r: 0, entry: 0, bty: 0});
+    rp.tmn.push(new TmNode{k: -1, name: "", ty: 0, idx: 0, l: 0, r: 0, entry: 0, bty: 0, lz: 0});
+    rp.lsets.push(new LSet{p: new List<int>()});
     rp.bool_ty = mk_ty(rp, TB, "bool", new List<int>(), 0);
     rp.ind_ty = mk_ty(rp, TI, "ind", new List<int>(), 0);
     return rp;
@@ -122,9 +153,16 @@ export Replay replay_new() {
 
 // ---- types -----------------------------------------------------------------------------------
 
+// The key of a type node: kind, entry, the number of arguments, each argument, then the name's
+// length, a colon and the name. It is one to one: the numbers are digits only, so the first
+// three are read up to their bars, the third says how many arguments follow, and the name is
+// what is left after its length and colon, whatever bytes it holds. (Until 9 December 2026 the
+// key was kind|name|entry|arguments, with the name as it was and no count: `(ind, X)a` of entry 1
+// and `(X)a|1` of entry 2 both had the key 4|a|1|2|X and were one node.)
 int mk_ty(Replay rp, int k, string name, List<int> args, int entry) {
-    string key = int_to_str(k) + "|" + name + "|" + int_to_str(entry);
+    string key = int_to_str(k) + "|" + int_to_str(entry) + "|" + int_to_str(args.len());
     for (int i = 0; i < args.len(); i += 1) { key = key + "|" + int_to_str(args[i]); }
+    key = key + "|" + int_to_str(name.len()) + ":" + name;
     if (let id = rp.tyk.get(key)) { return id; }
     rp.tyn.push(new TyNode{k: k, name: name, args: args, entry: entry});
     int id2 = rp.tyn.len() - 1;
@@ -143,9 +181,9 @@ int ty_fun(Replay rp, int a, int b) {
 
 bool is_fun(Replay rp, int t) { return rp.tyn[t].k == TF; }
 
-export int dom(Replay rp, int t) { return rp.tyn[t].args[0]; }
+int dom(Replay rp, int t) { return rp.tyn[t].args[0]; }
 
-export int rng(Replay rp, int t) { return rp.tyn[t].args[1]; }
+int rng(Replay rp, int t) { return rp.tyn[t].args[1]; }
 
 int ty_subst(Replay rp, List<string> names, List<int> tys, int t) {
     TyNode n = rp.tyn[t];
@@ -193,23 +231,133 @@ void ty_vars(Replay rp, int t, List<string> out) {
 
 // ---- terms -----------------------------------------------------------------------------------
 
+// ---- sets of loose bound variables -------------------------------------------------------------
+
+// The number of the set with these pairs (in order, each once), storing it if it is new. The key
+// is every number followed by a comma, so it is one to one.
+int ls_intern(Replay rp, List<int> p) {
+    if (p.len() == 0) { return 0; }
+    string key = "";
+    for (int i = 0; i < p.len(); i += 1) { key = key + int_to_str(p[i]) + ","; }
+    if (let id = rp.lsk.get(key)) { return id; }
+    rp.lsets.push(new LSet{p: p});
+    int id2 = rp.lsets.len() - 1;
+    rp.lsk.set(key, id2);
+    return id2;
+}
+
+int ls_one(Replay rp, int idx, int ty) {
+    List<int> p = new List<int>();
+    p.push(idx);
+    p.push(ty);
+    return ls_intern(rp, p);
+}
+
+int ls_union(Replay rp, int a, int b) {
+    if (a == b || b == 0) { return a; }
+    if (a == 0) { return b; }
+    List<int> x = rp.lsets[a].p;
+    List<int> y = rp.lsets[b].p;
+    List<int> p = new List<int>();
+    int i = 0;
+    int j = 0;
+    while (i < x.len() || j < y.len()) {
+        // which pair comes first: -1 x's, 1 y's, 0 the same pair
+        int c = 0;
+        if (j >= y.len()) {
+            c = -1;
+        } else if (i >= x.len()) {
+            c = 1;
+        } else if (x[i] != y[j]) {
+            if (x[i] < y[j]) { c = -1; } else { c = 1; }
+        } else if (x[i + 1] != y[j + 1]) {
+            if (x[i + 1] < y[j + 1]) { c = -1; } else { c = 1; }
+        }
+        if (c <= 0) {
+            p.push(x[i]);
+            p.push(x[i + 1]);
+        } else {
+            p.push(y[j]);
+            p.push(y[j + 1]);
+        }
+        if (c <= 0) { i += 2; }
+        if (c >= 0) { j += 2; }
+    }
+    return ls_intern(rp, p);
+}
+
+// The set of an abstraction with binder type bty over a body with set s: index 0 is the binder
+// and is no longer loose, every other index is one less. -1 if the body has index 0 at a type
+// other than bty: such a bound variable would not have its binder's type.
+int ls_bind(Replay rp, int s, int bty) {
+    if (s == 0) { return 0; }
+    List<int> x = rp.lsets[s].p;
+    List<int> p = new List<int>();
+    for (int i = 0; i < x.len(); i += 2) {
+        if (x[i] == 0) {
+            if (x[i + 1] != bty) { return -1; }
+        } else {
+            p.push(x[i] - 1);
+            p.push(x[i + 1]);
+        }
+    }
+    return ls_intern(rp, p);
+}
+
+// The one place a term node is made; 0 if it is not a term. A node that exists is returned by its
+// key. A new one is checked and its set of loose bound variables computed from its parts:
+//   - a bound variable has an index from 0 and a type, and its set is itself;
+//   - a combination's type is its function's range, at an argument of the function's domain
+//     type, and its set is the union of its parts' sets;
+//   - an abstraction's type is its binder's type to its body's, and every index 0 in its body's
+//     set has the binder's type (ls_bind); its set is the body's without index 0, shifted down;
+//   - a variable or a constant has no loose bound variable. (A constant's type is checked
+//     against its entry where it is read from a file or built for a rule, not here.)
+// So every node is a term whose bound variables with a binder inside it have that binder's type,
+// and whose other bound variables are exactly its set; no operation can make one that is not.
+//
+// The key is one to one: kind, type, index, the two parts, entry and binder type are seven
+// numbers (digits only) each followed by a bar, and the name is what is left after its length
+// and colon. (The key before 9 December 2026, with the name second and as it was, was already
+// one to one, since six numbers always followed it; it is written like mk_ty's so that one
+// argument covers both.)
 int mk_tm(Replay rp, int k, string name, int ty, int idx, int l, int r, int entry, int bty) {
-    string key = int_to_str(k) + "|" + name + "|" + int_to_str(ty) + "|" + int_to_str(idx) + "|" + int_to_str(l) + "|" + int_to_str(r) + "|" + int_to_str(entry) + "|" + int_to_str(bty);
+    string key = int_to_str(k) + "|" + int_to_str(ty) + "|" + int_to_str(idx) + "|" + int_to_str(l) + "|" + int_to_str(r) + "|" + int_to_str(entry) + "|" + int_to_str(bty) + "|" + int_to_str(name.len()) + ":" + name;
     if (let id = rp.tmk.get(key)) { return id; }
-    rp.tmn.push(new TmNode{k: k, name: name, ty: ty, idx: idx, l: l, r: r, entry: entry, bty: bty});
+    if (ty == 0) { return 0; }
+    int lz = 0;
+    if (k == BV) {
+        if (idx < 0) { return 0; }
+        lz = ls_one(rp, idx, ty);
+    }
+    if (k == AP) {
+        if (l == 0 || r == 0) { return 0; }
+        int ft = rp.tmn[l].ty;
+        if (!is_fun(rp, ft) || dom(rp, ft) != rp.tmn[r].ty || rng(rp, ft) != ty) { return 0; }
+        lz = ls_union(rp, rp.tmn[l].lz, rp.tmn[r].lz);
+    }
+    if (k == LM) {
+        if (l == 0 || bty == 0 || !is_fun(rp, ty) || dom(rp, ty) != bty || rng(rp, ty) != rp.tmn[l].ty) { return 0; }
+        lz = ls_bind(rp, rp.tmn[l].lz, bty);
+        if (lz < 0) { return 0; }
+    }
+    rp.tmn.push(new TmNode{k: k, name: name, ty: ty, idx: idx, l: l, r: r, entry: entry, bty: bty, lz: lz});
     int id2 = rp.tmn.len() - 1;
     rp.tmk.set(key, id2);
     return id2;
 }
 
+// Whether t is a term with no loose bound variable.
+bool closed(Replay rp, int t) { return t != 0 && rp.tmn[t].lz == 0; }
+
 int tm_ty(Replay rp, int t) { return rp.tmn[t].ty; }
 
 int free_var(Replay rp, string name, int ty) { return mk_tm(rp, FV, name, ty, 0, 0, 0, 0, 0); }
 
-export int bound(Replay rp, int idx, int ty) { return mk_tm(rp, BV, "", ty, idx, 0, 0, 0, 0); }
+int bound(Replay rp, int idx, int ty) { return mk_tm(rp, BV, "", ty, idx, 0, 0, 0, 0); }
 
 // f x, if f's type is a function type with x's type as its domain; 0 otherwise.
-export int ap(Replay rp, int f, int x) {
+int ap(Replay rp, int f, int x) {
     if (f == 0 || x == 0) { return 0; }
     int ft = tm_ty(rp, f);
     if (!is_fun(rp, ft) || dom(rp, ft) != tm_ty(rp, x)) { return 0; }
@@ -223,8 +371,11 @@ int lam_raw(Replay rp, int bty, int body) {
     return mk_tm(rp, LM, "", ty_fun(rp, bty, tm_ty(rp, body)), 0, body, 0, 0, bty);
 }
 
-// Replace free variable v by bound index depth (memoised per call).
+// Replace free variable v by bound index depth (memoised per call). t is closed where this is
+// called (lam), so the new index is the only loose one and meets no other; 0 if t is 0 or a
+// node cannot be made.
 int abstract(Replay rp, int t, int v, int depth, Map<int> memo) {
+    if (t == 0) { return 0; }
     TmNode n = rp.tmn[t];
     if (n.k == FV) {
         if (t == v) { return bound(rp, depth, n.ty); }
@@ -240,14 +391,17 @@ int abstract(Replay rp, int t, int v, int depth, Map<int> memo) {
     return out;
 }
 
-// \v. body, for a free variable v
-export int lam(Replay rp, int v, int body) {
-    if (v == 0 || body == 0 || rp.tmn[v].k != FV) { return 0; }
+// \v. body, for a free variable v and a closed body
+int lam(Replay rp, int v, int body) {
+    if (v == 0 || !closed(rp, body) || rp.tmn[v].k != FV) { return 0; }
     return lam_raw(rp, tm_ty(rp, v), abstract(rp, body, v, 0, new Map<int>()));
 }
 
-// A body with bound index depth replaced by a (which has no loose bound variables).
+// A body with bound index depth replaced by a. Where this is called (BETA), a is closed and of
+// the binder's type and the body's only loose index is 0, at that type, so the index-above
+// branch is not reached and the result is closed; 0 if t is 0 or a node cannot be made.
 int open_at(Replay rp, int t, int a, int depth, Map<int> memo) {
+    if (t == 0) { return 0; }
     TmNode n = rp.tmn[t];
     if (n.k == BV) {
         if (n.idx == depth) { return a; }
@@ -286,20 +440,6 @@ bool has_free(Replay rp, int t, Map<bool> memo) {
     return out;
 }
 
-// Loose bound variables: whether t has a bound index at or above depth.
-export bool loose(Replay rp, int t, int depth, Map<bool> memo) {
-    TmNode n = rp.tmn[t];
-    if (n.k == BV) { return n.idx >= depth; }
-    if (n.k != AP && n.k != LM) { return false; }
-    string key = int_to_str(t) + ":" + int_to_str(depth);
-    if (let m = memo.get(key)) { return m; }
-    bool out = false;
-    if (n.k == AP) { out = loose(rp, n.l, depth, memo) || loose(rp, n.r, depth, memo); }
-    if (n.k == LM) { out = loose(rp, n.l, depth + 1, memo); }
-    memo.set(key, out);
-    return out;
-}
-
 void tm_ty_vars(Replay rp, int t, List<string> out, Map<bool> seen) {
     if (let _s = seen.get(int_to_str(t))) { return; }
     seen.set(int_to_str(t), true);
@@ -311,6 +451,7 @@ void tm_ty_vars(Replay rp, int t, List<string> out, Map<bool> seen) {
 }
 
 int tm_inst_type(Replay rp, List<string> names, List<int> tys, int t, Map<int> memo) {
+    if (t == 0) { return 0; }
     if (let m = memo.get(int_to_str(t))) { return m; }
     TmNode n = rp.tmn[t];
     int l = 0;
@@ -324,7 +465,10 @@ int tm_inst_type(Replay rp, List<string> names, List<int> tys, int t, Map<int> m
     return out;
 }
 
+// t with each free variable vars[i] replaced by terms[i]. The terms are closed and of their
+// variables' types where this is called (INST), so putting one under a binder captures nothing.
 int tm_inst(Replay rp, List<int> vars, List<int> terms, int t, Map<int> memo) {
+    if (t == 0) { return 0; }
     TmNode n = rp.tmn[t];
     if (n.k == FV) {
         for (int i = 0; i < vars.len(); i += 1) {
@@ -345,13 +489,13 @@ int tm_inst(Replay rp, List<int> vars, List<int> terms, int t, Map<int> memo) {
 
 int eq_const(Replay rp, int a) { return mk_tm(rp, PC, "=", ty_fun(rp, a, ty_fun(rp, a, rp.bool_ty)), 0, 0, 0, 0, 0); }
 
-export int mk_eq(Replay rp, int a, int b) {
+int mk_eq(Replay rp, int a, int b) {
     if (a == 0 || b == 0 || tm_ty(rp, a) != tm_ty(rp, b)) { return 0; }
     return ap(rp, ap(rp, eq_const(rp, tm_ty(rp, a)), a), b);
 }
 
 // The two sides of an equation, or 0 0.
-export List<int> dest_eq(Replay rp, int t) {
+List<int> dest_eq(Replay rp, int t) {
     List<int> out = new List<int>();
     TmNode n = rp.tmn[t];
     if (n.k == AP) {
@@ -407,6 +551,18 @@ bool hyps_same(List<int> a, List<int> b) {
 }
 
 RThm rthm(List<int> hyps, int c) { return new RThm{hyps: hyps, concl: c}; }
+
+// Why th is not a theorem this checker may hold; "" if it is one. Its conclusion and each of its
+// hypotheses must be a closed term of type bool. Every theorem is passed through this as it is
+// derived (replay_lines), which covers one imported by name, and as it is kept (keep_thm), so the
+// checker holds none that fails it, whatever a rule above might let through.
+string thm_bad(Replay rp, RThm th) {
+    if (!closed(rp, th.concl) || tm_ty(rp, th.concl) != rp.bool_ty) { return "its conclusion is not a closed term of type bool"; }
+    for (int i = 0; i < th.hyps.len(); i += 1) {
+        if (!closed(rp, th.hyps[i]) || tm_ty(rp, th.hyps[i]) != rp.bool_ty) { return "a hypothesis is not a closed term of type bool"; }
+    }
+    return "";
+}
 
 // ---- the logical constants, built here, for the axioms -----------------------------------------
 
@@ -513,10 +669,12 @@ int entry_ty(Replay rp, int k) {
     return mk_ty(rp, TD, te.name, args, k);
 }
 
-export RThm? step(Replay rp, int rule, RThm? p1, RThm? p2, List<string> args) {
+// One step. Every term a rule takes from the file is taken with file_closed, so it is closed;
+// the premises are theorems the checker holds, so their terms are closed too (thm_bad).
+RThm? step(Replay rp, int rule, RThm? p1, RThm? p2, List<string> args) {
     List<int> none_h = new List<int>();
     if ((rule == 1 || rule == 5 || rule == 6 || rule == 14) && args.len() == 1) {
-        int t = file_term(rp, args[0]);
+        int t = file_closed(rp, args[0]);
         if (t == 0) { return none; }
         if (rule == 1) {
             int e = mk_eq(rp, t, t);
@@ -537,9 +695,9 @@ export RThm? step(Replay rp, int rule, RThm? p1, RThm? p2, List<string> args) {
             if (e == 0) { return none; }
             return rthm(none_h, e);
         }
-        // ETA: (\x. t x) = t, for t of function type with no loose bound variables
+        // ETA: (\x. t x) = t, for t of function type with no loose bound variables (t is closed)
         int ty = tm_ty(rp, t);
-        if (!is_fun(rp, ty) || loose(rp, t, 0, new Map<bool>())) { return none; }
+        if (!is_fun(rp, ty)) { return none; }
         int body = mk_tm(rp, AP, "", rng(rp, ty), 0, t, bound(rp, 0, dom(rp, ty)), 0, 0);
         int e = mk_eq(rp, lam_raw(rp, dom(rp, ty), body), t);
         if (e == 0) { return none; }
@@ -576,7 +734,7 @@ export RThm? step(Replay rp, int rule, RThm? p1, RThm? p2, List<string> args) {
     }
     if (rule == 4 && args.len() == 1) {
         if (let a = p1) {
-            int v = file_term(rp, args[0]);
+            int v = file_closed(rp, args[0]);
             if (v == 0 || rp.tmn[v].k != FV) { return none; }
             for (int i = 0; i < a.hyps.len(); i += 1) {
                 if (free_in(rp, v, a.hyps[i], new Map<bool>())) { return none; }
@@ -617,8 +775,8 @@ export RThm? step(Replay rp, int rule, RThm? p1, RThm? p2, List<string> args) {
             List<int> vars = new List<int>();
             List<int> terms = new List<int>();
             for (int i = 0; i < n; i += 1) {
-                int v = file_term(rp, args[i]);
-                int t = file_term(rp, args[n + i]);
+                int v = file_closed(rp, args[i]);
+                int t = file_closed(rp, args[n + i]);
                 if (v == 0 || t == 0 || rp.tmn[v].k != FV || tm_ty(rp, v) != tm_ty(rp, t)) { return none; }
                 vars.push(v);
                 terms.push(t);
@@ -676,7 +834,11 @@ export RThm? step(Replay rp, int rule, RThm? p1, RThm? p2, List<string> args) {
 
 // ---- reading a proof ---------------------------------------------------------------------------
 
-export List<string> fields(string line) {
+// A line's fields: what stands between its spaces. It reads no checker and changes nothing; it
+// is exported for callers that take a written proof apart (the tests alter one field of a line).
+export List<string> replay_fields(string line) { return fields(line); }
+
+List<string> fields(string line) {
     List<string> out = new List<string>();
     int start = 0;
     for (int i = 0; i <= line.len(); i += 1) {
@@ -688,8 +850,30 @@ export List<string> fields(string line) {
     return out;
 }
 
+// Why a line is not in the one shape the checker reads; "" if it is. A line must be its fields
+// joined by single spaces: no space at either end, no two spaces together, and no control byte
+// (0 to 31) or DEL (127) anywhere. fields() drops empty fields, so without this check lines that
+// differ only in such spaces would be read as the same fields (a name with a space at either end
+// was read back without it). With it, a line that is read is exactly its fields joined by single
+// spaces, so two different lines never give the same fields, and every field, hence every name
+// the checker takes from a file, is non-empty with no space, control byte or DEL.
+string line_shape(string line) {
+    int n = line.len();
+    for (int i = 0; i < n; i += 1) {
+        int b = line.at(i);
+        if ((b >= 0 && b < 32) || b == 127) { return "a control byte or DEL in a line"; }
+        if (b == 32 && i == 0) { return "a line begins with a space"; }
+        if (b == 32 && i == n - 1) { return "a line ends with a space"; }
+        if (b == 32 && line.at(i + 1) == 32) { return "two spaces together in a line"; }
+    }
+    return "";
+}
+
+// A number in the one way it is written: digits only, at most twelve, with no leading zero
+// (so "0" but not "00" or "01"); -1 otherwise. Two different fields are never the same number.
 int to_int(string s) {
     if (s.len() == 0 || s.len() > 12) { return -1; }
+    if (s.len() > 1 && s.at(0) == 48) { return -1; }
     int n = 0;
     for (int i = 0; i < s.len(); i += 1) {
         int d = s.at(i) - 48;
@@ -718,10 +902,19 @@ int file_tyent_of(Replay rp, string s) {
     return rp.file_tyent[k - 1];
 }
 
+// A file's term node, which may have loose bound variables: only for the parts of a larger term
+// (read_term_node). Everything else takes a file's term with file_closed.
 int file_term(Replay rp, string s) {
     int k = to_int(s);
     if (k < 1 || k > rp.file_tm.len()) { return 0; }
     return rp.file_tm[k - 1];
+}
+
+// A file's term node if it is closed; 0 if there is none or it has a loose bound variable.
+int file_closed(Replay rp, string s) {
+    int t = file_term(rp, s);
+    if (!closed(rp, t)) { return 0; }
+    return t;
 }
 
 // ---- copying between checkers' tables, structure for structure ---------------------------------
@@ -811,6 +1004,7 @@ int read_term_node(Replay rp, List<string> f) {
         int bt = file_type(rp, f[4]);
         int body = file_term(rp, f[5]);
         if (bt == 0 || body == 0) { return 0; }
+        // refused (0) if the body has index 0 at another type than bt
         return lam_raw(rp, bt, body);
     }
     if (tag == "v" && f.len() == 5) {
@@ -862,7 +1056,28 @@ int read_term_node(Replay rp, List<string> f) {
     return 0;
 }
 
-export string at_line(int li, string why) { return "line " + int_to_str(li + 1) + ": " + why; }
+string at_line(int li, string why) { return "line " + int_to_str(li + 1) + ": " + why; }
+
+// A refusal line's text, to give as a reason: bytes 32 to 126 as they are, but a backslash
+// doubled, and every other byte (a control byte, DEL, 128 and up) as \x and two hex digits. So
+// whoever prints a reason prints only printable ASCII, whatever a file holds, and two different
+// lines never give the same text.
+string printable(string s) {
+    string hex = "0123456789abcdef";
+    List<string> out = new List<string>();
+    int start = 0;
+    for (int i = 0; i < s.len(); i += 1) {
+        int b = s.at(i);
+        if (b < 0) { b = b + 256; }
+        if (b < 32 || b > 126 || b == 92) {
+            if (i > start) { out.push(s.slice(start, i)); }
+            if (b == 92) { out.push("\\\\"); } else { out.push("\\x" + hex.slice(b / 16, b / 16 + 1) + hex.slice(b % 16, b % 16 + 1)); }
+            start = i + 1;
+        }
+    }
+    if (s.len() > start) { out.push(s.slice(start, s.len())); }
+    return join(out, "");
+}
 
 // Check a serialised proof; "ok" or the reason it was rejected.
 export string replay_check(List<string> lines) { return replay_cert(replay_new(), lines, ""); }
@@ -875,6 +1090,8 @@ export string replay_cert(Replay st, List<string> lines, string name) { return r
 // checked with another statement.
 string keep_thm(Replay st, Replay rp, RThm th, string name, Map<int> memo) {
     RThm kept = copy_thm(rp, st, th, memo);
+    string bad = thm_bad(st, kept);
+    if (bad.len() > 0) { return "certificate " + name + " cannot be kept: " + bad; }
     if (let old = st.certs.get(name)) {
         RThm o = st.cert_thms[old];
         if (o.concl != kept.concl || !hyps_same(o.hyps, kept.hyps)) { return "certificate " + name + " was already checked with another statement"; }
@@ -888,6 +1105,7 @@ string keep_thm(Replay st, Replay rp, RThm th, string name, Map<int> memo) {
 // replay_cert(), also recording the theorems of steps keep[i] under keep_names[i], so that later
 // certificates may use those steps by reference (a sealed sub-proof).
 export string replay_cert_keep(Replay st, List<string> lines, string name, List<int> keep, List<string> keep_names) {
+    if (keep.len() != keep_names.len()) { return "a step to keep without a name"; }
     Replay rp = replay_new();
     rp.store = st;
     copy_entries(st, rp, 0, 0, rp.imported);
@@ -915,9 +1133,15 @@ string replay_lines(Replay rp, List<string> lines) {
     List<int> want_h = new List<int>();
     for (int li = 0; li < lines.len(); li += 1) {
         List<string> f = fields(lines[li]);
-        if (f.len() == 0) { continue; }
+        // a refusal is rejected whatever else it holds, with its own text (made printable) as the reason
+        if (f.len() > 0 && f[0] == "!") { return at_line(li, printable(lines[li])); }
+        // every other line must be in the one shape that reads back as itself, or it is rejected
+        string shape = line_shape(lines[li]);
+        if (shape.len() > 0) { return at_line(li, shape); }
+        // only the empty line has no fields now, and no proof has one (a refused proof keeps its
+        // length with "!" lines)
+        if (f.len() == 0) { return at_line(li, "an empty line"); }
         string tag = f[0];
-        if (tag == "!") { return at_line(li, lines[li]); }
         if (tag == "T" || tag == "M") {
             if (f.len() < 4) { return at_line(li, "bad node"); }
             int id = to_int(f[1]);
@@ -937,6 +1161,7 @@ string replay_lines(Replay rp, List<string> lines) {
             if (f.len() != 4 || to_int(f[1]) != rp.file_def.len() + 1) { return at_line(li, "bad or out-of-order definition"); }
             int body = file_term(rp, f[3]);
             if (body == 0) { return at_line(li, "bad definition body"); }
+            if (!closed(rp, body)) { return at_line(li, "definition body is not closed"); }
             int have = 0;
             for (int d = 0; d < rp.defs.len(); d += 1) {
                 if (rp.defs[d].name == f[2] && rp.defs[d].body == body) { have = d + 1; }
@@ -945,7 +1170,7 @@ string replay_lines(Replay rp, List<string> lines) {
                 rp.file_def.push(have);
                 continue;
             }
-            if (has_free(rp, body, new Map<bool>()) || loose(rp, body, 0, new Map<bool>())) { return at_line(li, "definition body is not closed"); }
+            if (has_free(rp, body, new Map<bool>())) { return at_line(li, "definition body is not closed"); }
             List<string> inner = new List<string>();
             tm_ty_vars(rp, body, inner, new Map<bool>());
             List<string> outer = new List<string>();
@@ -971,7 +1196,7 @@ string replay_lines(Replay rp, List<string> lines) {
             if (wt.hyps.len() != 0 || wc.k != AP) { return at_line(li, "witness must be P w with no hypotheses"); }
             int pred = wc.l;
             int pty = tm_ty(rp, pred);
-            if (has_free(rp, pred, new Map<bool>()) || loose(rp, pred, 0, new Map<bool>()) || !is_fun(rp, pty) || rng(rp, pty) != rp.bool_ty) { return at_line(li, "predicate must be closed, of type A -> bool"); }
+            if (has_free(rp, pred, new Map<bool>()) || !closed(rp, pred) || !is_fun(rp, pty) || rng(rp, pty) != rp.bool_ty) { return at_line(li, "predicate must be closed, of type A -> bool"); }
             if (f[2].len() == 0 || f[3].len() == 0 || f[4].len() == 0 || f[3] == f[4]) { return at_line(li, "bad names"); }
             List<string> ps = new List<string>();
             tm_ty_vars(rp, pred, ps, new Map<bool>());
@@ -1012,6 +1237,8 @@ string replay_lines(Replay rp, List<string> lines) {
             List<string> args = new List<string>();
             for (int a = 5; a < f.len(); a += 1) { args.push(f[a]); }
             if (let th = step(rp, rule, p1, p2, args)) {
+                string bad = thm_bad(rp, th);
+                if (bad.len() > 0) { return at_line(li, "step " + int_to_str(id) + " (rule " + int_to_str(rule) + ") gives no theorem: " + bad); }
                 rp.thms.push(th);
             } else { return at_line(li, "step " + int_to_str(id) + " (rule " + int_to_str(rule) + ") does not follow"); }
             continue;
@@ -1021,7 +1248,7 @@ string replay_lines(Replay rp, List<string> lines) {
             continue;
         }
         if ((tag == "C" || tag == "H") && f.len() == 2) {
-            int t = file_term(rp, f[1]);
+            int t = file_closed(rp, f[1]);
             if (t == 0) { return at_line(li, "bad statement"); }
             if (tag == "C") { want_c = t; } else { want_h.push(t); }
             continue;
@@ -1034,4 +1261,193 @@ string replay_lines(Replay rp, List<string> lines) {
     if (!hyps_same(ft.hyps, want_h)) { return "the final theorem's hypotheses differ from the statement"; }
     rp.final_thm = final_id - 1;
     return "ok";
+}
+
+// ---- the statement a checked certificate proved, written out -----------------------------------
+//
+// replay_statement() writes the theorem recorded under a certificate's name, from this checker's
+// own nodes: the theorem it derived, not the file's C and H lines. A caller that holds the
+// kernel's theorem writes that out in the same form with code that does not go through the
+// serialiser (lib/hol/thm_stmt.cap) and compares the two byte for byte; if they are equal, what
+// this checker derived is that theorem, whatever the serialiser wrote.
+//
+// The form (names are N:bytes, numbers are digits then ":"):
+//   type  V name | B (bool) | I (ind) | F dom rng | Y name abs rep pred n args | y k n args
+//   term  v name type | b index type | p name type | D name body type | d k type
+//         | a name type | r name type | o fun arg | l binder-type body
+//   a statement is S, the number of hypotheses, then each hypothesis and last the conclusion,
+//   each as its length and its term; the hypotheses in byte order.
+// A defined constant is written with its definition (D) and a defined type with its names and
+// predicate (Y) the first time each is met in a term, and by its number in order of completion
+// (d, y) after that; each hypothesis and the conclusion starts afresh, so each stands alone.
+// A binder has no name: bound variables are their index and type.
+//
+// Every item begins with its own tag and has a fixed number of parts or states its length, so a
+// written term can be read back in one way only, and each node is written with everything that
+// tells it from another (st_tm and st_ty refuse a node whose type is not what its parts give,
+// rather than write it without that type). So two different statements are never written alike.
+
+struct StOut {
+    List<string> out;
+    // "d" or "y" with an entry's number -> its number in this term
+    Map<int> seen;
+    int ndefs;
+    int ntys;
+    bool bad;
+}
+
+string st_name(string s) { return int_to_str(s.len()) + ":" + s; }
+
+void st_ty(Replay rp, int t, StOut o) {
+    TyNode n = rp.tyn[t];
+    if (n.k == TV) {
+        o.out.push("V" + st_name(n.name));
+        return;
+    }
+    if (n.k == TB && n.name == "bool" && n.args.len() == 0) {
+        o.out.push("B");
+        return;
+    }
+    if (n.k == TI && n.name == "ind" && n.args.len() == 0) {
+        o.out.push("I");
+        return;
+    }
+    if (n.k == TF && n.args.len() == 2) {
+        o.out.push("F");
+        st_ty(rp, n.args[0], o);
+        st_ty(rp, n.args[1], o);
+        return;
+    }
+    if (n.k == TD && n.entry >= 1 && n.entry <= rp.tys.len()) {
+        TyEntry te = rp.tys[n.entry - 1];
+        if (te.name == n.name && te.params.len() == n.args.len()) {
+            string key = "y" + int_to_str(n.entry);
+            if (let k = o.seen.get(key)) {
+                o.out.push("y" + int_to_str(k) + ":");
+            } else {
+                o.out.push("Y" + st_name(te.name) + st_name(te.absn) + st_name(te.repn));
+                st_tm(rp, te.pred, o, new List<int>());
+                o.ntys += 1;
+                o.seen.set(key, o.ntys);
+            }
+            o.out.push(int_to_str(n.args.len()) + ":");
+            for (int i = 0; i < n.args.len(); i += 1) { st_ty(rp, n.args[i], o); }
+            return;
+        }
+    }
+    o.bad = true;
+}
+
+// binders: the types of the binders around t, the innermost last.
+void st_tm(Replay rp, int t, StOut o, List<int> binders) {
+    TmNode n = rp.tmn[t];
+    if (n.k == FV) {
+        o.out.push("v" + st_name(n.name));
+        st_ty(rp, n.ty, o);
+        return;
+    }
+    if (n.k == BV) {
+        int at = binders.len() - 1 - n.idx;
+        if (n.idx < 0 || at < 0 || binders[at] != n.ty) {
+            o.bad = true;
+            return;
+        }
+        o.out.push("b" + int_to_str(n.idx) + ":");
+        st_ty(rp, n.ty, o);
+        return;
+    }
+    if (n.k == PC) {
+        o.out.push("p" + st_name(n.name));
+        st_ty(rp, n.ty, o);
+        return;
+    }
+    if (n.k == DC && n.entry >= 1 && n.entry <= rp.defs.len()) {
+        DefEntry de = rp.defs[n.entry - 1];
+        if (de.name == n.name) {
+            string key = "d" + int_to_str(n.entry);
+            if (let k = o.seen.get(key)) {
+                o.out.push("d" + int_to_str(k) + ":");
+            } else {
+                o.out.push("D" + st_name(de.name));
+                st_tm(rp, de.body, o, new List<int>());
+                o.ndefs += 1;
+                o.seen.set(key, o.ndefs);
+            }
+            st_ty(rp, n.ty, o);
+            return;
+        }
+    }
+    if ((n.k == AC || n.k == RC) && n.entry >= 1 && n.entry <= rp.tys.len() && is_fun(rp, n.ty)) {
+        // the constant's own type is the range of an abstraction, the domain of a representation
+        TyEntry te = rp.tys[n.entry - 1];
+        int own = rng(rp, n.ty);
+        string want = te.absn;
+        string tag = "a";
+        if (n.k == RC) {
+            own = dom(rp, n.ty);
+            want = te.repn;
+            tag = "r";
+        }
+        if (n.name == want && rp.tyn[own].k == TD && rp.tyn[own].entry == n.entry) {
+            o.out.push(tag + st_name(n.name));
+            st_ty(rp, n.ty, o);
+            return;
+        }
+    }
+    if (n.k == AP && n.l != 0 && n.r != 0) {
+        int ft = tm_ty(rp, n.l);
+        if (is_fun(rp, ft) && dom(rp, ft) == tm_ty(rp, n.r) && rng(rp, ft) == n.ty) {
+            o.out.push("o");
+            st_tm(rp, n.l, o, binders);
+            st_tm(rp, n.r, o, binders);
+            return;
+        }
+    }
+    if (n.k == LM && n.l != 0 && is_fun(rp, n.ty) && dom(rp, n.ty) == n.bty && rng(rp, n.ty) == tm_ty(rp, n.l)) {
+        o.out.push("l");
+        st_ty(rp, n.bty, o);
+        binders.push(n.bty);
+        st_tm(rp, n.l, o, binders);
+        binders.pop();
+        return;
+    }
+    o.bad = true;
+}
+
+// One term, standing alone; "" if it cannot be written.
+string st_term(Replay rp, int t) {
+    StOut o = new StOut{out: new List<string>(), seen: new Map<int>(), ndefs: 0, ntys: 0, bad: false};
+    st_tm(rp, t, o, new List<int>());
+    if (o.bad) { return ""; }
+    return join(o.out, "");
+}
+
+// The theorem this checker derived and recorded under name, written out; "" if it has checked no
+// certificate of that name (or the theorem cannot be written). Never equal to what
+// thm_statement() gives for a theorem unless it is that theorem's statement.
+export string replay_statement(Replay st, string name) {
+    if (let ci = st.certs.get(name)) {
+        RThm th = st.cert_thms[ci];
+        List<string> hs = new List<string>();
+        for (int i = 0; i < th.hyps.len(); i += 1) {
+            string h = st_term(st, th.hyps[i]);
+            if (h.len() == 0) { return ""; }
+            hs.push(h);
+            int j = hs.len() - 1;
+            while (j > 0 && k_lt(hs[j], hs[j - 1])) {
+                string tmp = hs[j];
+                hs[j] = hs[j - 1];
+                hs[j - 1] = tmp;
+                j -= 1;
+            }
+        }
+        string c = st_term(st, th.concl);
+        if (c.len() == 0) { return ""; }
+        List<string> out = new List<string>();
+        out.push("S" + int_to_str(hs.len()) + ":");
+        for (int i = 0; i < hs.len(); i += 1) { out.push(int_to_str(hs[i].len()) + ":" + hs[i]); }
+        out.push(int_to_str(c.len()) + ":" + c);
+        return join(out, "");
+    }
+    return "";
 }

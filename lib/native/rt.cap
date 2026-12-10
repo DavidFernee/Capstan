@@ -62,8 +62,15 @@ int rt_stdin_byte() { return -1; }
 // "" at end of input or on error.
 string rt_stdin_take(int n) { if (n < 0) { return ""; } return ""; }
 
+// INTRINSIC: the buffered bytes of standard input before the next newline, at most n of
+// them (a single read when nothing is buffered). The newline itself is left for
+// rt_stdin_byte. "" when a newline is next, at end of input, or on error.
+string rt_stdin_line(int n) { if (n < 0) { return ""; } return ""; }
+
 // INTRINSIC: write out what has been printed.
 void rt_flush() { return; }
+void rt_out_raw(string s) { if (s.len() < 0) { return; } }
+int rt_flush_left() { return 0; }
 
 // INTRINSIC (inlined by the backend): the word at address a. Only this file may call it.
 export int rt_peek(int a) { return a; }
@@ -364,13 +371,23 @@ void rt_note_peak() {
 }
 
 // exit(): the collector's statistics first, if asked for (CAPSTAN_GC_STATS).
+// The line's own strings only bump (no collection at exit), so the figures are read before
+// any of them is allocated, and the heap's end is moved into the reserve mapped beyond the
+// limit (NX_PANIC_RESERVE), as rt_heap_exhausted does: a program that ends with its heap
+// grown to the limit still reports its statistics and exits with its own status, instead of
+// stopping with "out of memory".
 void rt_exit(int code) {
     if (rt_word(RT_D_STATS) != 0) {
         rt_note_peak();
+        int collections = rt_word(RT_D_COLLECTIONS);
+        int allocated = rt_word(RT_D_ALLOCATED);
+        int live = rt_word(RT_D_LIVE);
+        int heap = rt_word(RT_D_HEAP) - rt_word(RT_D_HEAP_BASE);
+        int peak = rt_word(RT_D_PEAK);
         rt_set_word(RT_D_INGC, 1);
-        rt_sys_write_err("gc: collections=" + int_to_str(rt_word(RT_D_COLLECTIONS)) + " total_allocated=" + int_to_str(rt_word(RT_D_ALLOCATED))
-            + " live=" + int_to_str(rt_word(RT_D_LIVE)) + " heap=" + int_to_str(rt_word(RT_D_HEAP) - rt_word(RT_D_HEAP_BASE))
-            + " peak_heap=" + int_to_str(rt_word(RT_D_PEAK)) + "\n");
+        rt_set_word(RT_D_HEAP_END, rt_word(RT_D_HEAP_END) + 65536);
+        rt_sys_write_err("gc: collections=" + int_to_str(collections) + " total_allocated=" + int_to_str(allocated)
+            + " live=" + int_to_str(live) + " heap=" + int_to_str(heap) + " peak_heap=" + int_to_str(peak) + "\n");
     }
     rt_sys_exit(code);
 }
@@ -393,7 +410,11 @@ int rt_gc_stress() {
 }
 
 // cap_gc_alloc past the limit. Further allocations (the message) only bump.
+// If the address space refused the limit at start-up and less was reserved
+// (RT_D_HEAP_SHORT), the heap has run out before the limit was reached: that is out of
+// memory (status 102, as when the C runtime's malloc fails), not the limit exceeded.
 void rt_heap_exhausted() {
+    if (rt_word(RT_D_HEAP_SHORT) != 0) { rt_oom(); }
     rt_set_word(RT_D_INGC, 1);
     // The reserve mapped beyond the limit (NX_PANIC_RESERVE): room for the message.
     rt_set_word(RT_D_HEAP_END, rt_word(RT_D_HEAP_END) + 65536);
@@ -484,7 +505,8 @@ const int RT_D_SEACHEST_DATA = 4912;
 const int RT_D_SEACHEST_DIGEST = 4928;
 const int RT_D_SEACHEST_JITTER = 4960;
 const int RT_D_SEACHEST_PRE = 4968;
-const int RT_D_FIXED_END = 4984;
+const int RT_D_HEAP_SHORT = 4984;
+const int RT_D_FIXED_END = 4992;
 const int RT_BOOT_HEAP = 1048576;
 
 // A failed check. No allocation: the heap may be what is wrong.
@@ -631,21 +653,6 @@ int rt_init_block(int block, int size, int desc) {
     return block + 16;
 }
 
-// Free the dead blocks from run up to (not including) stop.
-void rt_free_run(int run, int stop) {
-    if (stop - run >= 4096) {
-        rt_free_block(run, stop - run);
-        return;
-    }
-    int q = run;
-    while (q < stop) {
-        int size = rt_hword(q + 8);
-        if (size < 16 || size % 8 != 0) { rt_mem_fault("a corrupted block size", "CWE-787"); }
-        rt_free_block(q, size);
-        q += size;
-    }
-}
-
 // The size-class head address for a free block of this size.
 int rt_free_head(int size) {
     if (size <= RT_SMALL_BLOCK) { return rt_data_base() + RT_D_FREE + size; }
@@ -685,6 +692,8 @@ int rt_class_at_least(int size) {
 // (the small size classes first, then the best fit in the large list). Splitting keeps freed
 // memory usable for objects of any size; taking the smallest block that fits keeps the large
 // ones whole for the large requests (a list's backing array) that only they can serve.
+const int RT_REFILL = 256;
+
 int rt_take_free(int size) {
     if (size <= RT_SMALL_BLOCK) {
         int head = rt_free_head(size);
@@ -709,6 +718,31 @@ int rt_take_free(int size) {
             rt_set_word(RT_D_CLASSES, rt_word(RT_D_CLASSES) & ~wrapping_shl(1, (c >>> 3) - 1));
             c += 8;
         }
+        // No small block serves: take about RT_REFILL bytes from the large list at once
+        // and cut them into blocks of this size. The first is returned and the rest go on
+        // this size's list, where the allocator's fast path finds them, so the search of
+        // the large list is paid once for the group and not once for each block. The
+        // pieces are free blocks like any other: a request of another size can split one,
+        // and the next sweep joins those still free with their neighbours. If no large
+        // block holds the group, one block is taken as before. A group is cut only for a
+        // size that can stand as a free block: the guard excludes a 16-byte block (a bare
+        // header), which the heap never holds (rt_free_block and the sweep refuse one).
+        // The allocator never asks for one (every request native.cap emits has at least
+        // 8 payload bytes, so a block is at least RT_MIN_BLOCK), but emit_alloc would
+        // turn a request for no payload into one: that request is not cut into a group
+        // here, and the block it gets stops the next sweep.
+        int count = RT_REFILL / size;
+        if (count >= 2 && size >= RT_MIN_BLOCK) {
+            int group = rt_take_fit(rt_data_base() + RT_D_FREE, size * count);
+            if (group != 0) {
+                // rt_take_fit leaves up to 16 spare bytes in the block; the first piece keeps them.
+                int first = rt_hword(group + 8) - size * (count - 1);
+                if (first < size) { rt_mem_fault("a corrupted block size", "CWE-787"); }
+                for (int k = count - 2; k >= 0; k -= 1) { rt_free_block(group + first + size * k, size); }
+                rt_set_hword(group + 8, first);
+                return group;
+            }
+        }
     }
     return rt_take_fit(rt_data_base() + RT_D_FREE, size);
 }
@@ -722,15 +756,17 @@ const int RT_FIT_LOOK = 16;
 int rt_take_fit(int head, int size) {
     int best = 0;
     int best_prev = 0;
+    int best_size = 0;
     int prev = head;
     int cur = rt_link(head);
     int seen = 0;
     while (cur != 0 && seen < RT_FIT_LOOK) {
         int have = rt_hword(cur + 8);
         seen += 1;
-        if (have >= size && (best == 0 || have < rt_hword(best + 8))) {
+        if (have >= size && (best == 0 || have < best_size)) {
             best = cur;
             best_prev = prev;
+            best_size = have;
             if (have == size) { break; }
         }
         prev = cur + 16;
@@ -839,27 +875,84 @@ void rt_mark_word(int v, int stack) {
     rt_poke(stack, n + 1);
 }
 
-// Mark the references of one block.
+// Mark everything reachable from one marked block: its references, then the blocks on
+// the mark stack until it is empty. Run after the roots have been marked (rt_mark_word),
+// with block the last one popped. The loop marks each reference as rt_mark_word does,
+// with the same checks in the same order, and pops as rt_mark_pop does; the heap bounds,
+// the bitmap and the stack depth are read once and kept in locals, because a call per
+// reference and per block made up most of the marking time. Nothing else runs meanwhile,
+// so the depth is written back only at the end, when the stack is empty.
 void rt_trace(int block, int stack) {
     int d = rt_data_base();
     int base = rt_peek(d + RT_D_HEAP_BASE);
     int top = rt_peek(d + RT_D_HEAP);
     if (base == 0 || block < base || ((block - base) & 7) != 0 || block > top - 16 || top > rt_peek(d + RT_D_HEAP_END)) { rt_mem_fault("tracing a block outside the heap", "CWE-125"); }
+    if (stack != rt_peek(d + RT_D_MARKSTACK) || stack == 0) { rt_mem_fault("not the mark stack", "CWE-787"); }
+    int bitmap = rt_peek(d + RT_D_BITMAP);
+    int verify = rt_peek(d + RT_D_VERIFY);
+    int lowest = base + 16;
+    int depth = rt_peek(stack);
     int size = rt_peek(block + 8);
     if (size < 16 || size > top - block) { rt_mem_fault("tracing a block of corrupted size", "CWE-125"); }
     int desc = rt_peek(block) & ~1;
     int kind = rt_table(desc);
-    if (kind == RT_KIND_REFARRAY) {
-        int end = block + size - 8;
-        for (int at = block + 16; at <= end; at += 8) { rt_mark_word(rt_peek(at), stack); }
-    } else if (kind == RT_KIND_FIXED) {
-        int n = rt_table(desc + 8);
+    while (block != 0) {
+        // The reference words of this block: all of them, or those its layout names.
+        int n = 0;
+        if (kind == RT_KIND_REFARRAY) {
+            n = (size - 16) >>> 3;
+        } else if (kind == RT_KIND_FIXED) {
+            n = rt_table(desc + 8);
+        }
         for (int j = 0; j < n; j += 1) {
-            int off = 16 + 8 * rt_table(desc + 16 + 8 * j);
-            if (off < 16 || off > size - 8) { rt_mem_fault("a reference field outside its block", "CWE-125"); }
-            rt_mark_word(rt_peek(block + off), stack);
+            int off = 16 + 8 * j;
+            if (kind == RT_KIND_FIXED) {
+                // rt_table(desc) passed, so the aligned words above desc are in the
+                // compiler's tables as rt_table would require of them: it bounds a table
+                // address from below only, and desc + 16 + 8 * j cannot wrap to a lower
+                // one, because the addition is checked (an overflow stops the program).
+                // The count n comes from the same descriptor, and is not bounded here
+                // by the block's size: each offset read is checked against the block
+                // just below, as before, and a check of n for every block traced cost
+                // 0.9% of the instructions of a compilation (1.7% of a run that only
+                // collects).
+                off = 16 + 8 * rt_peek(desc + 16 + 8 * j);
+                if (off < 16 || off > size - 8) { rt_mem_fault("a reference field outside its block", "CWE-125"); }
+            }
+            // [block + off, block + off + 8) is inside the block, which is inside [base, top).
+            int v = rt_peek(block + off);
+            if (v >= lowest && v < top && ((v - base) & 7) == 0) {
+                // v - 16 is in [base, top), so its start bit is in the bitmap.
+                int index = (v - lowest) >>> 3;
+                int w = rt_peek(bitmap + 8 * (index >>> 6));
+                if (((w >>> (index & 63)) & 1) == 1) {
+                    int hdr = rt_peek(v - 16);
+                    if (hdr == RT_QUARANTINED) { rt_panic("collector freed a reachable object (CAPSTAN_GC_VERIFY)", "CWE-416", 0); }
+                    if ((hdr & 1) == 0) {
+                        rt_poke(v - 16, hdr | 1);
+                        if (depth < 0 || 16 * (depth + 1) > top - base) { rt_mem_fault("mark stack overflow", "CWE-787"); }
+                        rt_poke(stack + 8 + 8 * depth, v - 16);
+                        depth += 1;
+                    }
+                } else if (verify != 0) {
+                    rt_panic("collector found a reference into the middle of a block (CAPSTAN_GC_VERIFY)", "CWE-416", 0);
+                }
+            }
+        }
+        // The next block, as rt_mark_pop takes it; its bounds as checked above.
+        block = 0;
+        if (depth != 0) {
+            if (depth < 0 || 16 * depth > top - base) { rt_mem_fault("mark stack corrupted", "CWE-125"); }
+            depth -= 1;
+            block = rt_peek(stack + 8 + 8 * depth);
+            if (block < base || ((block - base) & 7) != 0 || block > top - 16) { rt_mem_fault("tracing a block outside the heap", "CWE-125"); }
+            size = rt_peek(block + 8);
+            if (size < 16 || size > top - block) { rt_mem_fault("tracing a block of corrupted size", "CWE-125"); }
+            desc = rt_peek(block) & ~1;
+            kind = rt_table(desc);
         }
     }
+    rt_poke(stack, 0);
 }
 
 // The safepoint record for a return address, or 0.
@@ -908,10 +1001,7 @@ void rt_gc_collect(int frame, int ret, int sp) {
         f = rt_stack_word(f);
     }
     int block = rt_mark_pop(stack);
-    while (block != 0) {
-        rt_trace(block, stack);
-        block = rt_mark_pop(stack);
-    }
+    if (block != 0) { rt_trace(block, stack); }
     rt_sweep();
     rt_set_word(RT_D_INGC, 0);
 }
@@ -939,18 +1029,48 @@ void rt_sweep() {
     }
     rt_check_sweep(base, end);
     int bitmap = rt_word(RT_D_BITMAP);
-    while (p < end) {
+    int heads = rt_data_base() + RT_D_FREE;
+    int classes = 0;
+    // A marked header is odd; the free descriptor must not look like one.
+    if ((free & 1) != 0) { rt_mem_fault("a corrupted free descriptor", "CWE-787"); }
+    while (end - p >= 16) {
         // p is a block start in [base, end): base and end were checked against the heap
-        // (rt_check_sweep), and each size is checked to stay within [p, end).
-        if (end - p < 16) { rt_mem_fault("a corrupted block size", "CWE-787"); }
+        // (rt_check_sweep), a header fits below end, and each size is checked to stay
+        // within [p, end). No block is smaller than RT_MIN_BLOCK, the bound the linking
+        // of a dead run below and rt_free_block use: a header and one payload word, which
+        // a free block needs for its link.
         int hdr = rt_peek(p);
         int size = rt_peek(p + 8);
-        if (size < 16 || (size & 7) != 0 || size > end - p) { rt_mem_fault("a corrupted block size", "CWE-787"); }
-        if (hdr != free && (hdr & 1) == 1) {
+        if (size < RT_MIN_BLOCK || (size & 7) != 0 || size > end - p) { rt_mem_fault("a corrupted block size", "CWE-787"); }
+        if ((hdr & 1) == 1) {
             rt_poke(p, hdr - 1);
             live += size;
             if (run != 0) {
-                rt_free_run(run, p);
+                // The dead blocks [run, p) go back on the free lists. A run of 4 KiB or
+                // more becomes one large block (rt_free_block). A shorter one keeps its
+                // blocks, linked here in address order exactly as rt_free_block links one:
+                // every block of the run was walked just above, so each lies in
+                // [base, end), which rt_check_sweep showed to be in the heap, and each
+                // size is checked again to stay within the run. The list heads are the
+                // fixed words RT_D_FREE + 24 .. RT_D_FREE + RT_SMALL_BLOCK and RT_D_FREE.
+                if (p - run >= 4096) {
+                    rt_free_block(run, p - run);
+                } else {
+                    int q = run;
+                    while (q < p) {
+                        int s = rt_peek(q + 8);
+                        if (s < RT_MIN_BLOCK || (s & 7) != 0 || s > p - q) { rt_mem_fault("a corrupted block size", "CWE-787"); }
+                        int head = heads;
+                        if (s <= RT_SMALL_BLOCK) {
+                            head = heads + s;
+                            classes = classes | wrapping_shl(1, (s >>> 3) - 1);
+                        }
+                        rt_poke(q, free);
+                        rt_poke(q + 16, rt_peek(head));
+                        rt_poke(head, q);
+                        q += s;
+                    }
+                }
                 run = 0;
             }
         } else {
@@ -966,6 +1086,8 @@ void rt_sweep() {
         }
         p += size;
     }
+    if (p != end) { rt_mem_fault("a corrupted block size", "CWE-787"); }
+    rt_set_word(RT_D_CLASSES, rt_word(RT_D_CLASSES) | classes);
     if (run != 0) { rt_set_word(RT_D_HEAP, run); }
     rt_set_word(RT_D_LIVE, live);
     // The next collection after max(4 MiB, live bytes) more allocation: the heap stays
@@ -1164,31 +1286,66 @@ bool rt_log_hostile(int cp) {
         || (cp >= 0x2028 && cp <= 0x202E) || (cp >= 0x2066 && cp <= 0x2069) || cp == 0xFEFF;
 }
 
+// The pieces of an escape function's result. They are joined in blocks of 1,024, so that
+// the memory in use stays close to the size of the result however many pieces there are:
+// one list word and one small string for every byte of a megabyte of untrusted input
+// was twenty times the input.
+void rt_piece(List<string> blocks, List<string> out, string piece) {
+    out.push(piece);
+    if (out.len() >= 1024) {
+        blocks.push(join(out, ""));
+        List<int> words = rt_as_words(out);
+        while (words.len() > 0) {
+            words[words.len() - 1] = 0;
+            rt_list_drop_last(words);
+        }
+    }
+}
+
+string rt_pieces_join(List<string> blocks, List<string> out) {
+    if (blocks.len() == 0) { return join(out, ""); }
+    if (out.len() > 0) { blocks.push(join(out, "")); }
+    return join(blocks, "");
+}
+
 // cap_escape_log: controls, invalid UTF-8 and hostile code points become \xNN.
+// Text that needs no escape is returned as it is, with no allocation; otherwise each run
+// of bytes that stay as they are is one slice.
 string rt_escape_log(string t) {
+    List<string> blocks = new List<string>();
     List<string> out = new List<string>();
+    int n = t.len();
+    int start = 0;
     int i = 0;
-    while (i < t.len()) {
+    while (i < n) {
         int c = t.at(i);
-        if (c >= 32 && c < 127) {
-            out.push(char_str(c));
+        if (c == 92) {
+            // Every backslash is doubled (see cap_escape_log): no escape can form across a join.
+            if (i > start) { rt_piece(blocks, out, t.slice(start, i)); }
+            rt_piece(blocks, out, "\\\\");
+            i += 1;
+            start = i;
+        } else if (c >= 32 && c < 127) {
             i += 1;
         } else {
             int len = 0;
             if (c >= 0x80) { len = rt_utf8_len(t, i); }
             if (len > 0 && !rt_log_hostile(rt_utf8_cp(t, i, len))) {
-                out.push(t.slice(i, i + len));
                 i += len;
             } else {
                 if (len == 0) { len = 1; }
+                if (i > start) { rt_piece(blocks, out, t.slice(start, i)); }
                 for (int k = 0; k < len; k += 1) {
-                    out.push("\\x" + rt_hex2(t.at(i + k)));
+                    rt_piece(blocks, out, "\\x" + rt_hex2(t.at(i + k)));
                 }
                 i += len;
+                start = i;
             }
         }
     }
-    return join(out, "");
+    if (start == 0) { return t; }
+    if (n > start) { rt_piece(blocks, out, t.slice(start, n)); }
+    return rt_pieces_join(blocks, out);
 }
 
 // cap_taint_char.
@@ -1197,29 +1354,45 @@ string rt_taint_char(int c, int loc) {
     return char_str(c);
 }
 
-// cap_escape_html.
+// cap_escape_html. Text that needs no escape is returned as it is; otherwise each run of
+// bytes that stay as they are is one slice.
 string rt_escape_html(string t) {
+    // What becomes of each byte below 128: 0 kept, 1 & 2 < 3 > 4 " 5 ', and 6 for the
+    // controls other than tab, line feed, form feed and carriage return, and for DEL
+    // (not conforming text, and ESC switches ISO-2022-JP decoding): U+FFFD.
+    string kinds = "66666666600600666666666666666666004000150000000000000000000020300000000000000000000000000000000000000000000000000000000000000006";
+    List<string> blocks = new List<string>();
     List<string> out = new List<string>();
-    for (int i = 0; i < t.len(); i += 1) {
+    string replacement = "";
+    int n = t.len();
+    int start = 0;
+    for (int i = 0; i < n; i += 1) {
         int c = t.at(i);
-        if (c == '&') {
-            out.push("&amp;");
-        } else if (c == '<') {
-            out.push("&lt;");
-        } else if (c == '>') {
-            out.push("&gt;");
-        } else if (c == '"') {
-            out.push("&quot;");
-        } else if (c == '\'') {
-            out.push("&#39;");
-        } else if ((c < 32 && c != 9 && c != 10 && c != 12 && c != 13) || c == 127) {
-            // controls are not conforming text, and ESC switches ISO-2022-JP decoding: U+FFFD
-            out.push(char_str(0xEF) + char_str(0xBF) + char_str(0xBD));
-        } else {
-            out.push(char_str(c));
+        if (c < 128) {
+            int kind = kinds.at(c);
+            if (kind != '0') {
+                string esc = "&amp;";
+                if (kind == '2') {
+                    esc = "&lt;";
+                } else if (kind == '3') {
+                    esc = "&gt;";
+                } else if (kind == '4') {
+                    esc = "&quot;";
+                } else if (kind == '5') {
+                    esc = "&#39;";
+                } else if (kind == '6') {
+                    if (replacement.len() == 0) { replacement = char_str(0xEF) + char_str(0xBF) + char_str(0xBD); }
+                    esc = replacement;
+                }
+                if (i > start) { rt_piece(blocks, out, t.slice(start, i)); }
+                rt_piece(blocks, out, esc);
+                start = i + 1;
+            }
         }
     }
-    return join(out, "");
+    if (start == 0) { return t; }
+    if (n > start) { rt_piece(blocks, out, t.slice(start, n)); }
+    return rt_pieces_join(blocks, out);
 }
 
 // cap_csv_formula_prefix: text a spreadsheet would run as a formula (CWE-1236).
@@ -1337,27 +1510,17 @@ int? rt_validate_range(string t, int lo, int hi) {
     return none;
 }
 
-// The bytes of t before its first NUL (C's printf("%s")).
-string rt_c_string(string t) {
-    for (int i = 0; i < t.len(); i += 1) {
-        if (t.at(i) == 0) { return t.slice(0, i); }
-    }
-    return t;
-}
-
 // cap_sql_query and cap_run: demonstration sinks that print what they would do.
 void rt_sql_query(string tmpl, List<string> params) {
     List<string> out = new List<string>();
-    out.push("[sql] " + rt_c_string(tmpl));
-    for (int i = 0; i < params.len(); i += 1) { out.push(" $" + int_to_str(i + 1) + "=" + rt_escape_log(params[i])); }
-    println(join(out, ""));
+    for (int i = 0; i < params.len(); i += 1) { out.push(" $" + int_to_str(i + 1) + "=" + params[i]); }
+    println("[sql] " + tmpl + join(out, ""));
 }
 
 void rt_run(string prog, List<string> argv) {
     List<string> out = new List<string>();
-    out.push("[run] " + rt_c_string(prog));
-    for (int i = 0; i < argv.len(); i += 1) { out.push(" argv[" + int_to_str(i + 1) + "]=" + rt_escape_log(argv[i])); }
-    println(join(out, ""));
+    for (int i = 0; i < argv.len(); i += 1) { out.push(" argv[" + int_to_str(i + 1) + "]=" + argv[i]); }
+    println("[run] " + prog + join(out, ""));
 }
 
 // ---- input --------------------------------------------------------------------
@@ -1419,27 +1582,31 @@ bool rt_write_file(string path, string data) {
     return wrote && closed;
 }
 
-// cap_read_line_max: a line without its newline; none at end of input.
+// cap_read_line_max: a line without its newline; none at end of input. The line is taken
+// from the input buffer a run at a time (rt_stdin_line), not a byte at a time.
 string? rt_read_line(int max, int loc) {
     if (max < 0 || max > 1048576) { rt_panic("read_line() limit outside 0..1 MiB", "CWE-789", loc); }
     List<string> parts = new List<string>();
+    int total = 0;
     bool got = false;
     bool done = false;
     while (!done) {
-        int c = rt_stdin_byte();
-        if (c < 0) {
-            done = true;
-        } else {
+        // One byte more than the limit allows, to see that the line is too long.
+        string run = rt_stdin_line(max - total + 1);
+        if (run.len() > 0) {
             got = true;
-            if (c == 10) {
-                done = true;
-            } else {
-                if (parts.len() >= max) { rt_panic("read_line() input exceeds explicit byte limit", "CWE-789", loc); }
-                parts.push(char_str(c));
-            }
+            total += run.len();
+            if (total > max) { rt_panic("read_line() input exceeds explicit byte limit", "CWE-789", loc); }
+            parts.push(run);
+        } else {
+            // A newline is next, or the input has ended.
+            int c = rt_stdin_byte();
+            if (c >= 0) { got = true; }
+            done = true;
         }
     }
     if (!got) { return none; }
+    if (parts.len() == 1) { return parts[0]; }
     return join(parts, "");
 }
 
@@ -1603,22 +1770,33 @@ void rt_sort_s(List<string> a, List<string> tmp, int lo, int n) {
 
 // ---- maps ---------------------------------------------------------------------
 //
-// CapMap: keys in insertion order, values as words, and an open-addressing index
-// (slot -> position + 1, 0 empty) at most half full. Keys are hashed with
-// SipHash-1-3 under the process's random key, so chosen keys cannot be made to
-// collide (hash flooding, CWE-407). len is the first field: m.len() reads it.
+// CapMap: entries in insertion order (key, value as a word, the key's hash) and an
+// open-addressing index (slot -> position + 1, 0 empty, -1 a removed entry's slot) at
+// most half full. Keys are hashed with SipHash-1-3 under the process's random key, so
+// chosen keys cannot be made to collide (hash flooding, CWE-407). The hash is computed
+// once per key and kept: growing the index and removing a key hash nothing, and a probe
+// compares hashes before it compares strings.
+//
+// Removing a key takes constant time (it was linear in the size of the map, so emptying
+// a map key by key, as a session table does, was quadratic: CWE-407). The entry is marked
+// dead where it stands (slots[pos] = -1) and its index slot becomes -1; when half the
+// entries are dead, the live ones are moved down in order and the index is rebuilt from
+// the kept hashes. Insertion order is unchanged by any of this: keys() lists the live
+// entries in the order they were first set. len is the first field: m.len() reads it.
 
 struct RtMap {
-    int len;
-    List<string> keys;
+    int len;                // live entries
+    List<string> keys;      // every entry, live or dead; a dead entry's key is ""
     List<int> vals;
     List<int> index;
+    List<int> hashes;       // the key's SipHash, per entry
+    List<int> slots;        // the entry's slot in the index, or -1 if it is dead
 }
 
 // refs: the values are references (the map's value type is not int or bool).
 RtMap rt_map_new(bool refs) {
     rt_map_key(0);
-    RtMap m = new RtMap{len: 0, keys: new List<string>(), vals: new List<int>(), index: new List<int>()};
+    RtMap m = new RtMap{len: 0, keys: new List<string>(), vals: new List<int>(), index: new List<int>(), hashes: new List<int>(), slots: new List<int>()};
     if (refs) { rt_list_set_refs(m.vals); }
     return m;
 }
@@ -1675,26 +1853,27 @@ int rt_siphash13(string s, int k0, int k1) {
     return v0 ^ v1 ^ v2 ^ v3;
 }
 
-int rt_map_slot(RtMap m, string k) {
-    return rt_siphash13(k, rt_map_key(0), rt_map_key(1)) & (m.index.len() - 1);
-}
+int rt_map_hash(string k) { return rt_siphash13(k, rt_map_key(0), rt_map_key(1)); }
 
-// cap_map_find: the position of k, or -1.
-int rt_map_find(RtMap m, string k) {
+// cap_map_find: the position of the key with hash h, or -1.
+int rt_map_find_h(RtMap m, string k, int h) {
     int cap = m.index.len();
     if (cap == 0) { return -1; }
-    int s = rt_map_slot(m, k);
+    int s = h & (cap - 1);
     for (int probes = 0; probes < cap; probes += 1) {
         int entry = m.index[s];
         if (entry == 0) { return -1; }
-        if (m.keys[entry - 1] == k) { return entry - 1; }
+        if (entry > 0 && m.hashes[entry - 1] == h && m.keys[entry - 1] == k) { return entry - 1; }
         s = (s + 1) & (cap - 1);
     }
     rt_panic("map index has no empty slot", "CWE-400", 0);
     return -1;
 }
 
-// Rebuild the index; reuse its storage when the capacity is unchanged.
+int rt_map_find(RtMap m, string k) { return rt_map_find_h(m, k, rt_map_hash(k)); }
+
+// Rebuild the index from the kept hashes (no key is hashed again); reuse its storage
+// when the capacity is unchanged. Dead entries get no slot.
 void rt_map_reindex(RtMap m, int newcap) {
     List<int> index = m.index;
     if (index.len() == newcap) {
@@ -1704,32 +1883,41 @@ void rt_map_reindex(RtMap m, int newcap) {
         for (int i = 0; i < newcap; i += 1) { index.push(0); }
         m.index = index;
     }
-    for (int pos = 0; pos < m.len; pos += 1) {
-        int s = rt_map_slot(m, m.keys[pos]);
-        while (index[s] != 0) { s = (s + 1) & (newcap - 1); }
-        index[s] = pos + 1;
+    for (int pos = 0; pos < m.keys.len(); pos += 1) {
+        if (m.slots[pos] >= 0) {
+            int s = m.hashes[pos] & (newcap - 1);
+            while (index[s] != 0) { s = (s + 1) & (newcap - 1); }
+            index[s] = pos + 1;
+            m.slots[pos] = s;
+        }
     }
 }
 
-// cap_map_set.
+// cap_map_set. The index holds a slot for every entry, live or dead, and stays at most
+// half full, so a probe always ends at an empty slot.
 void rt_map_set(RtMap m, string k, int v) {
-    int pos = rt_map_find(m, k);
+    int h = rt_map_hash(k);
+    int pos = rt_map_find_h(m, k, h);
     if (pos >= 0) {
         m.vals[pos] = v;
         return;
     }
     m.keys.push(k);
     m.vals.push(v);
+    m.hashes.push(h);
+    m.slots.push(0);
     m.len += 1;
-    if (m.index.len() == 0 || m.len > m.index.len() / 2) {
+    int used = m.keys.len();
+    if (m.index.len() == 0 || used > m.index.len() / 2) {
         int newcap = m.index.len();
         if (newcap == 0) { newcap = 16; }
-        while (newcap < 2 * m.len) { newcap = newcap * 2; }
+        while (newcap < 2 * used) { newcap = newcap * 2; }
         rt_map_reindex(m, newcap);
     } else {
-        int s = rt_map_slot(m, k);
+        int s = h & (m.index.len() - 1);
         while (m.index[s] != 0) { s = (s + 1) & (m.index.len() - 1); }
-        m.index[s] = m.len;
+        m.index[s] = used;
+        m.slots[used - 1] = s;
     }
 }
 
@@ -1749,40 +1937,64 @@ int? rt_map_get_i(RtMap m, string k) {
     return m.vals[pos];
 }
 
-// cap_map_remove: the remaining keys keep their insertion order. The index entry goes by
-// backward-shift deletion (linear probing needs no tombstones), so only the probe cluster
-// after it is rehashed; then positions above the removed one move down by one.
+// cap_map_remove: the remaining keys keep their insertion order. Constant time: the entry
+// is marked dead and its index slot is left as -1, so that probes for other keys pass over
+// it. When half the entries are dead they are squeezed out (rt_map_compact), which costs
+// no more than the removals that led to it.
 bool rt_map_remove(RtMap m, string k) {
     int pos = rt_map_find(m, k);
     if (pos < 0) { return false; }
-    int mask = m.index.len() - 1;
-    int s = rt_map_slot(m, k);
-    while (m.index[s] != pos + 1) { s = (s + 1) & mask; }
-    int hole = s;
-    int j = (s + 1) & mask;
-    while (m.index[j] != 0) {
-        int entry = m.index[j];
-        int home = rt_map_slot(m, m.keys[entry - 1]);
-        if (((j - home) & mask) >= ((j - hole) & mask)) {
-            m.index[hole] = entry;
-            hole = j;
-        }
-        j = (j + 1) & mask;
-    }
-    m.index[hole] = 0;
-    for (int t = 0; t <= mask; t += 1) {
-        if (m.index[t] > pos + 1) { m.index[t] = m.index[t] - 1; }
-    }
-    rt_list_remove_at(rt_as_words(m.keys), pos, 0);
-    rt_list_remove_at(m.vals, pos, 0);
+    m.index[m.slots[pos]] = -1;
+    m.slots[pos] = -1;
+    m.keys[pos] = "";
+    m.vals[pos] = 0;
+    m.hashes[pos] = 0;
     m.len -= 1;
+    if ((m.keys.len() - m.len) * 2 >= m.keys.len()) { rt_map_compact(m); }
     return true;
 }
 
-// cap_map_keys: a new list.
+// Move the live entries down over the dead ones, in order, and rebuild the index. No
+// allocation: the lists only shrink and the index keeps its storage.
+void rt_map_compact(RtMap m) {
+    int used = m.keys.len();
+    int w = 0;
+    for (int r = 0; r < used; r += 1) {
+        if (m.slots[r] >= 0) {
+            if (w != r) {
+                m.keys[w] = m.keys[r];
+                m.vals[w] = m.vals[r];
+                m.hashes[w] = m.hashes[r];
+                m.slots[w] = m.slots[r];
+            }
+            w += 1;
+        }
+    }
+    List<int> key_words = rt_as_words(m.keys);
+    for (int t = used; t > w; t -= 1) {
+        key_words[t - 1] = 0;
+        m.vals[t - 1] = 0;
+        rt_list_drop_last(key_words);
+        rt_list_drop_last(m.vals);
+        rt_list_drop_last(m.hashes);
+        rt_list_drop_last(m.slots);
+    }
+    // cap_map_compact: a map far below its peak keeps a prefix of its index, halved while
+    // fewer than an eighth of the slots would be used (never below 16), so that a later
+    // compaction is not linear in the peak (CWE-407). The list keeps its storage.
+    int newcap = m.index.len();
+    while (newcap > 16 && w < newcap / 8) { newcap = newcap / 2; }
+    List<int> index = m.index;
+    while (index.len() > newcap) { rt_list_drop_last(index); }
+    rt_map_reindex(m, newcap);
+}
+
+// cap_map_keys: a new list of the live keys, in insertion order.
 List<string> rt_map_keys(RtMap m) {
     List<string> out = new List<string>();
-    for (int i = 0; i < m.len; i += 1) { out.push(m.keys[i]); }
+    for (int i = 0; i < m.keys.len(); i += 1) {
+        if (m.slots[i] >= 0) { out.push(m.keys[i]); }
+    }
     return out;
 }
 
@@ -1828,7 +2040,7 @@ string? rt_secret_env(string name, int max, int loc) {
 
 // cap_assert.
 void rt_assert(bool ok, int loc) {
-    if (!ok) { rt_panic("assertion failed", "test", loc); }
+    if (!ok) { rt_panic("assertion failed", "CWE-617", loc); }
 }
 
 // ---- host I/O for platform embedders ------------------------------------------
@@ -2025,6 +2237,37 @@ int rt_boot_clock_now_ms(RtHost h) {
 
 RtHost? rt_host_wall_clock() {
     return rt_host_new(6);
+}
+
+// StandardOutput: standard output as a data channel. stdout_write() writes its bytes as given
+// and flushes, so a reader on a pipe sees each message when it is written; print() and it share
+// one buffer, so their output keeps its order.
+const int RT_HK_STDOUT = 13;
+const int RT_HK_NET_ADDRESS = 14;   // a NetAddress: sa holds the address bytes, domain 6 or 4, size the port
+
+RtHost? rt_host_stdout() {
+    return rt_host_new(RT_HK_STDOUT);
+}
+
+int rt_stdout_write(RtHost h, string data) {
+    rt_host_kind(h, RT_HK_STDOUT);
+    if (h.status != 0) { return h.status; }
+    // Text print() has buffered goes first, so order is kept; a failure there is not this call's.
+    rt_flush();
+    // The data goes out in pieces that fit the output buffer, each flushed at once, so that a
+    // failed write is seen here and not swallowed by the buffer filling.
+    int at = 0;
+    while (at < data.len()) {
+        int end = at + 32768;
+        if (end > data.len()) { end = data.len(); }
+        rt_out_raw(data.slice(at, end));
+        if (rt_flush_left() != 0) {
+            h.status = RT_HE_PLATFORM_FAILURE;
+            return h.status;
+        }
+        at = end;
+    }
+    return 0;
 }
 
 // Milliseconds since 1970 as decimal text (untrusted to the program), or none if the handle is
@@ -2914,6 +3157,14 @@ string rt_net_class6(string v) {
         if (v.at(j) != 0) { zero = false; }
     }
     if (zero && v.at(15) == 1) { return "loopback"; }
+    // Metadata and credential services inside fc00::/7 (SINK-TYPES-NETWORK-V0.1 N2):
+    // fd00:ec2::254 (AWS instance metadata), fd00:ec2::23 (AWS EKS Pod Identity Agent),
+    // fd20:ce::254 (GCP metadata).
+    string zeros = "";
+    for (int m = 4; m < 14; m += 1) { zeros = zeros + char_str(0); }
+    string aws = char_str(253) + char_str(0) + char_str(14) + char_str(194) + zeros;
+    string gcp = char_str(253) + char_str(32) + char_str(0) + char_str(206) + zeros;
+    if (v == aws + char_str(2) + char_str(84) || v == aws + char_str(0) + char_str(35) || v == gcp + char_str(2) + char_str(84)) { return ""; }
     if ((v.at(0) & 254) == 252) { return "private"; }
     if ((v.at(0) & 224) != 32) { return ""; }
     if (v.at(0) == 32 && v.at(1) == 1 && v.at(2) <= 1) { return ""; }                     // 2001::/23
@@ -2996,20 +3247,104 @@ RtHost? rt_net_grant(int kind, int domain, string sa, string cls, string reach, 
     return h;
 }
 
+// cap_net_port: 1..65535 in decimal, no sign, no leading zero; or -1.
+int rt_net_port(string p) {
+    if (p.len() < 1 || p.len() > 5 || p.at(0) == 48) { return -1; }
+    int v = 0;
+    for (int i = 0; i < p.len(); i += 1) {
+        int ch = p.at(i);
+        if (ch < 48 || ch > 57) { return -1; }
+        v = v * 10 + ch - 48;
+    }
+    if (v > 65535) { return -1; }
+    return v;
+}
+
+RtHost rt_net_address_new(string v, int family, int port) {
+    RtHost h = rt_host_new(RT_HK_NET_ADDRESS);
+    h.sa = v;
+    h.domain = family;
+    h.size = port;
+    return h;
+}
+
+// cap_net_address_text, IPv6 only: "[" canonical IPv6 "]:" port, in a class. In a --net-ipv4
+// build the compiler calls rt_net4_address_text instead, which also takes a dotted quad.
+RtHost? rt_net_address_text(string p) {
+    if (p.len() == 0 || p.at(0) != 91) { return none; }
+    int close = -1;
+    for (int i = 1; i < p.len() && close < 0; i += 1) {
+        if (p.at(i) == 93) { close = i; }
+    }
+    if (close < 0 || close + 1 >= p.len() || p.at(close + 1) != 58) { return none; }
+    int port = rt_net_port(p.slice(close + 2, p.len()));
+    if (port < 0) { return none; }
+    string v = rt_net_parse_ipv6(p.slice(1, close));
+    if (v.len() != 16 || rt_net_class6(v) == "") { return none; }
+    return rt_net_address_new(v, 6, port);
+}
+
+// cap_net_address: the checker has parsed the literal with the same grammar.
+RtHost rt_net_address(string text) {
+    if (let h = rt_net_address_text(text)) { return h; }
+    rt_panic("net_address() literal refused at run time (the checker and the runtime disagree)", "CWE-918", 0);
+    return rt_host_new(RT_HK_NET_ADDRESS);
+}
+
+// cap_net_secure_process: AT_SECURE (23) from /proc/self/auxv; true if it cannot be read.
+bool rt_net_secure_process() {
+    int fd = rt_open_ro("/proc/self/auxv");
+    if (fd < 0) { return true; }
+    List<string> parts = new List<string>();
+    bool more = true;
+    while (more) {
+        if (let chunk = rt_read_chunk(fd, 4096)) {
+            if (chunk.len() == 0) { more = false; } else { parts.push(chunk); }
+        } else {
+            rt_close(fd);
+            return true;
+        }
+    }
+    rt_close(fd);
+    string aux = join(parts, "");
+    for (int off = 0; off + 16 <= aux.len(); off += 16) {
+        int kind = rt_le(aux, off, 8);
+        if (kind == 0) { return true; }
+        if (kind == 23) { return rt_le(aux, off + 8, 8) != 0; }
+    }
+    return true;
+}
+
+// The text of argument i for cap_host_arg_address (0 is the first after the program's name),
+// or "" if there is none, it is longer than 64 bytes, or the process is set-ID.
+string rt_net_arg(int i) {
+    if (i < 0 || i >= rt_argc() - 1 || rt_net_secure_process()) { return ""; }
+    int n = rt_argv_len(i + 1, 64);
+    if (n > 64) { return ""; }
+    return rt_argv_copy(i + 1, n);
+}
+
+RtHost? rt_host_arg_address(int i) {
+    string a = rt_net_arg(i);
+    if (a.len() == 0) { return none; }
+    return rt_net_address_text(a);
+}
+
 // cap_net_issue6: sockaddr_in6 is family AF_INET6 (little-endian), port in network order,
 // flow information, the address and the scope identifier (both zero).
-RtHost? rt_net_issue6(int kind, string address, int port, int max_bytes, int max_live, string reach) {
-    if (port < 1 || port > 65535) { return none; }
-    string v = rt_net_parse_ipv6(address);
-    if (v.len() != 16) { return none; }
+RtHost? rt_net_issue6(int kind, RtHost addr, int max_bytes, int max_live, string reach) {
+    rt_host_kind(addr, RT_HK_NET_ADDRESS);
+    if (addr.domain != 6) { return none; }
+    int port = addr.size;
+    string v = addr.sa;
     string sa = char_str(10) + char_str(0) + char_str(port / 256) + char_str(port % 256)
         + char_str(0) + char_str(0) + char_str(0) + char_str(0) + v
         + char_str(0) + char_str(0) + char_str(0) + char_str(0);
     return rt_net_grant(kind, 10, sa, rt_net_class6(v), reach, max_bytes, max_live);
 }
 
-RtHost? rt_host_tcp(string address, int port, int max_bytes, int max_live, string reach) {
-    return rt_net_issue6(RT_HK_TCP_AUTH, address, port, max_bytes, max_live, reach);
+RtHost? rt_host_tcp(RtHost addr, int max_bytes, int max_live, string reach) {
+    return rt_net_issue6(RT_HK_TCP_AUTH, addr, max_bytes, max_live, reach);
 }
 
 // The IPv4 family: functions named rt_net4_ are emitted only in a build compiled with
@@ -3044,6 +3379,10 @@ string rt_net4_class(string v) {
     int a = v.at(0);
     int b = v.at(1);
     int c = v.at(2);
+    int d = v.at(3);
+    // 100.100.100.200 (Alibaba Cloud) and 168.63.129.16 (Azure host endpoint): metadata
+    // services inside granted classes (SINK-TYPES-NETWORK-V0.1 N2).
+    if ((a == 100 && b == 100 && c == 100 && d == 200) || (a == 168 && b == 63 && c == 129 && d == 16)) { return ""; }
     if (a == 127) { return "loopback"; }
     if (a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) || (a == 100 && b >= 64 && b <= 127)) { return "private"; }
     if (a == 0 || a >= 224 || (a == 169 && b == 254) || (a == 192 && b == 0 && (c == 0 || c == 2))
@@ -3051,18 +3390,47 @@ string rt_net4_class(string v) {
     return "public";
 }
 
+// cap_net_address_text in a --net-ipv4 build: IPv6 as rt_net_address_text, or a dotted quad
+// ":" port in a class.
+RtHost? rt_net4_address_text(string p) {
+    if (p.len() > 0 && p.at(0) == 91) { return rt_net_address_text(p); }
+    int colon = -1;
+    for (int i = 0; i < p.len() && colon < 0; i += 1) {
+        if (p.at(i) == 58) { colon = i; }
+    }
+    if (colon < 0) { return none; }
+    int port = rt_net_port(p.slice(colon + 1, p.len()));
+    if (port < 0) { return none; }
+    string v = rt_net4_parse(p.slice(0, colon));
+    if (v.len() != 4 || rt_net4_class(v) == "") { return none; }
+    return rt_net_address_new(v, 4, port);
+}
+
+RtHost rt_net4_address(string text) {
+    if (let h = rt_net4_address_text(text)) { return h; }
+    rt_panic("net_address() literal refused at run time (the checker and the runtime disagree)", "CWE-918", 0);
+    return rt_host_new(RT_HK_NET_ADDRESS);
+}
+
+RtHost? rt_net4_host_arg_address(int i) {
+    string a = rt_net_arg(i);
+    if (a.len() == 0) { return none; }
+    return rt_net4_address_text(a);
+}
+
 // cap_net4_issue: sockaddr_in is family AF_INET, port and address in network order, padding.
-RtHost? rt_net4_issue(int kind, string address, int port, int max_bytes, int max_live, string reach) {
-    if (port < 1 || port > 65535) { return none; }
-    string v = rt_net4_parse(address);
-    if (v.len() != 4) { return none; }
+RtHost? rt_net4_issue(int kind, RtHost addr, int max_bytes, int max_live, string reach) {
+    rt_host_kind(addr, RT_HK_NET_ADDRESS);
+    if (addr.domain != 4) { return none; }
+    int port = addr.size;
+    string v = addr.sa;
     string sa = char_str(2) + char_str(0) + char_str(port / 256) + char_str(port % 256) + v
         + char_str(0) + char_str(0) + char_str(0) + char_str(0) + char_str(0) + char_str(0) + char_str(0) + char_str(0);
     return rt_net_grant(kind, 2, sa, rt_net4_class(v), reach, max_bytes, max_live);
 }
 
-RtHost? rt_net4_host_tcp(string address, int port, int max_bytes, int max_live, string reach) {
-    return rt_net4_issue(RT_HK_TCP_AUTH, address, port, max_bytes, max_live, reach);
+RtHost? rt_net4_host_tcp(RtHost addr, int max_bytes, int max_live, string reach) {
+    return rt_net4_issue(RT_HK_TCP_AUTH, addr, max_bytes, max_live, reach);
 }
 
 // cap_net_check: a connection's status; a revoked authority poisons it.
@@ -3232,12 +3600,12 @@ string? rt_tcp_receive(RtHost s, int max, RtHost d) {
 
 const int RT_NET_MAX_DATAGRAM = 65507;
 
-RtHost? rt_host_udp(string address, int port, int max_bytes, int max_live, string reach) {
-    return rt_net_issue6(RT_HK_UDP_AUTH, address, port, max_bytes, max_live, reach);
+RtHost? rt_host_udp(RtHost addr, int max_bytes, int max_live, string reach) {
+    return rt_net_issue6(RT_HK_UDP_AUTH, addr, max_bytes, max_live, reach);
 }
 
-RtHost? rt_net4_host_udp(string address, int port, int max_bytes, int max_live, string reach) {
-    return rt_net4_issue(RT_HK_UDP_AUTH, address, port, max_bytes, max_live, reach);
+RtHost? rt_net4_host_udp(RtHost addr, int max_bytes, int max_live, string reach) {
+    return rt_net4_issue(RT_HK_UDP_AUTH, addr, max_bytes, max_live, reach);
 }
 
 // cap_udp_open.

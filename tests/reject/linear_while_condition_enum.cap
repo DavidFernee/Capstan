@@ -1,0 +1,19 @@
+// expect: CWE-1341
+// spec: decl.linear
+// A while condition that consumes a linear enum consumes it again on every iteration.
+import "linear/holder.cap";
+bool drain(Got<Ref> g) {
+    match (g) {
+        case Ok(r) {
+            put(r);
+            return true;
+        }
+        case Err(_w) { return false; }
+    }
+}
+int main() {
+    Obj o = new_obj();
+    Got<Ref> g = acquire(o);
+    while (drain(g)) {}
+    return 0;
+}

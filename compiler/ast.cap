@@ -12,7 +12,7 @@ export const int MAX_SOURCE_BYTES = 16777216;
 export const int MAX_IMPORT_FILES = 256;
 export const int MAX_TOTAL_SOURCE_BYTES = 33554432;
 export const int MAX_TOTAL_TOKENS = 500000;
-export const int MAX_TOTAL_AST_NODES = 150000;
+export const int MAX_TOTAL_AST_NODES = 250000;
 
 // One monotonic budget is shared by every source in a compilation/import graph.
 // It is also shared by interpolated-string sub-lexers.
@@ -45,7 +45,7 @@ export const int TY_ENUM = 14;
 export const int TY_HTML = 15;      // text escaped for HTML; usable only where HTML is expected
 export const int TY_LOG = 16;       // text escaped for logs and terminals
 export const int TY_CSV = 17;       // text encoded as CSV fields/rows
-export const int TY_HOST = 18;      // opaque owned host handle (DisplayConnection, ShmAuthority, SharedMemory, MonotonicClock, BootClock, WallClock, Directory, network handles)
+export const int TY_HOST = 18;      // opaque host handle (DisplayConnection, ShmAuthority, SharedMemory, MonotonicClock, BootClock, WallClock, Directory, network handles, NetAddress)
 
 export struct Type {
     int k;
@@ -208,13 +208,43 @@ LogText? source_excerpt_at(Ctx c, Diag d, List<int> starts, int base, int count)
     int start = starts[base + d.line - 1];
     int end = start;
     while (end < src.len() && end - start < 200 && src.at(end) != '\n') { end += 1; }
-    LogText out = "    " + escape_log(src.slice(start, end));
+    // The line is quoted as written, backslashes included; only bytes that could drive a terminal
+    // are shown as \xHH.
+    // (The empty slice starts the text as a join: the candidate native backend, which must
+    // admit this function as written, does not yet take a bare literal as LogText.)
+    LogText out = "    " + escape_log(src.slice(start, start));
+    int run = start;
+    for (int i = start; i < end; i += 1) {
+        int ch = src.at(i);
+        if (ch == 92) {
+            out = out + escape_log(src.slice(run, i)) + "\\";
+            run = i + 1;
+        }
+    }
+    out = out + escape_log(src.slice(run, end));
     if (d.col > 0 && d.col <= end - start + 1) {
         List<string> pad = new List<string>();
         for (int k = 1; k < d.col; k += 1) { pad.push(" "); }
         out = out + "\n    " + join(pad, "") + "^";
     }
     return out;
+}
+
+// Text for a diagnostic line: s as written, backslashes included, with only the bytes that could
+// drive a terminal shown as \xHH. escape_log() alone would double each backslash, which is right
+// for a log that is read back but would misquote the source and the names in a message.
+// It takes Tainted because it reads the text byte by byte and slices it, which only the
+// untrusted type may do; the result is encoded either way.
+LogText display_text(Tainted s) {
+    LogText out = "" + escape_log(s.slice(0, 0));
+    int run = 0;
+    for (int i = 0; i < s.len(); i += 1) {
+        if (s.at(i) == 92) {
+            out = out + escape_log(s.slice(run, i)) + "\\";
+            run = i + 1;
+        }
+    }
+    return out + escape_log(s.slice(run, s.len()));
 }
 
 export int error_count(Ctx c) {
@@ -245,7 +275,7 @@ export void print_diags(Ctx c) {
         if (d.code != "") { code = "[" + d.code + "]"; }
         string where = c.files[d.file] + ":" + int_to_str(d.line);
         if (d.col > 0) { where = where + ":" + int_to_str(d.col); }
-        println(where + ": " + sev + code + ": " + d.msg);
+        println(display_text(taint(where + ": " + sev + code + ": " + d.msg)));
         if (d.file < c.sources.len()) {
             if (let ex = source_excerpt_at(c, d, starts, base[d.file], count[d.file])) { println(ex); }
         }
@@ -292,11 +322,21 @@ int edit_distance(string a, string b) {
     return prev[b.len()];
 }
 
+bool has_dollar(string name) {
+    for (int i = 0; i < name.len(); i += 1) {
+        if (name.at(i) == '$') { return true; }
+    }
+    return false;
+}
+
 export string suggest(string name, List<string> candidates) {
     string best = "";
     int best_d = 3;
     if (name.len() <= 3) { best_d = 2; }
     for (int i = 0; i < candidates.len(); i += 1) {
+        // A name with '$' was made by the compiler (checker.cap, "generated names"): no program
+        // can write it, so it is never a suggestion.
+        if (has_dollar(candidates[i])) { continue; }
         int d = edit_distance(lower(name), lower(candidates[i]));
         if (d < best_d && candidates[i] != name) {
             best_d = d;
@@ -389,8 +429,9 @@ export bool is_stringish(Type t) {
 // Encoded text is valid only at a sink for its exact output grammar.
 export bool is_host_type_name(string s) {
     return s == "DisplayConnection" || s == "ShmAuthority" || s == "SharedMemory" || s == "MonotonicClock"
-        || s == "BootClock" || s == "WallClock" || s == "Directory"
-        || s == "NetDeadline" || s == "TcpAuthority" || s == "TcpStream" || s == "UdpAuthority" || s == "UdpChannel";
+        || s == "BootClock" || s == "WallClock" || s == "Directory" || s == "StandardOutput"
+        || s == "NetDeadline" || s == "TcpAuthority" || s == "TcpStream" || s == "UdpAuthority" || s == "UdpChannel"
+        || s == "NetAddress";
 }
 
 export bool is_contextual_text(Type t) { return t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV; }

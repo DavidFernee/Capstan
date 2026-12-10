@@ -2,15 +2,25 @@
 // (lib/hol/replay.cap) across many certificates. checkpoint() writes a theorem's proof
 // (lib/hol/serialise.cap), has the checker re-derive it and record it under a name, and only
 // then seals the theorem (hol_seal): later proofs that use it refer to the certificate, and
-// its own proof records can be freed. Untrusted: a mistake here can only make the checker
+// its own proof records can be freed. A mistake in writing or sealing can only make the checker
 // reject a proof, since it accepts a reference only to a certificate it has itself checked.
+//
+// Before sealing, checkpoint() also compares the statement the checker derived
+// (replay_statement) with the kernel's theorem written out without the serialiser
+// (thm_statement, lib/hol/thm_stmt.cap), byte for byte, and refuses to seal if they differ: so
+// a certificate is not only a theorem the checker derived, it is this theorem. That one
+// comparison is relied on; replayed() repeats it for a caller that wants to see it for itself.
 //
 // Requires a build with K_LOG on.
 
 import "serialise.cap";
 import "replay.cap";
+import "thm_stmt.cap";
 
-export struct Checkpoint {
+// Opaque: another file reads a Checkpoint through the functions below and cannot replace its
+// checker or change its counts. The one thing it can set is the mark base (checkpoint_set_base),
+// which only the untrusted serialiser reads.
+export opaque struct Checkpoint {
     Replay rp;
     // the next serialisation's mark base: above every mark an earlier one used
     int base;
@@ -24,11 +34,41 @@ export struct Checkpoint {
     List<string> failures;
 }
 
+// The checker a Checkpoint holds, to give it further lines (replay_cert) or to ask it for a
+// statement it has checked (replay_statement).
+export Replay checkpoint_replay(Checkpoint c) { return c.rp; }
+
+// The next serialisation's mark base, and setting it for a caller that serialises for itself:
+// it must exceed every mark an earlier serialisation used. A wrong base can only spoil what the
+// serialiser writes, which the checker then rejects or the comparison of statements catches.
+export int checkpoint_base(Checkpoint c) { return c.base; }
+
+export void checkpoint_set_base(Checkpoint c, int base) { c.base = base; }
+
+export int checkpoint_certs(Checkpoint c) { return c.certs; }
+
+export int checkpoint_lines(Checkpoint c) { return c.lines; }
+
+export int checkpoint_steps(Checkpoint c) { return c.steps; }
+
+export int checkpoint_kept(Checkpoint c) { return c.kept; }
+
+// How many theorems the checker rejected (seal_thm), and the i-th's name and reason.
+export int checkpoint_failure_count(Checkpoint c) { return c.failures.len(); }
+
+export string checkpoint_failure(Checkpoint c, int i) {
+    if (i < 0 || i >= c.failures.len()) { return ""; }
+    return c.failures[i];
+}
+
 export Checkpoint checkpoint_new() { return new Checkpoint{rp: replay_new(), base: 0, certs: 0, lines: 0, steps: 0, kept: 0, failures: new List<string>()}; }
 
 // A sub-proof this large (in steps, counting a kept step below it as one) is kept and sealed
 // on its own, so that other theorems using it refer to it instead of repeating it.
 const int KEEP_STEPS = 2000;
+
+// checkpoint()'s reason when the proof written was accepted but is a proof of something else.
+const string NOT_THIS_THEOREM = "the checker accepted the proof written, but the theorem it derived is not this theorem's statement";
 
 // The steps of a written proof to keep: those whose sub-proof, cut at the steps already chosen
 // below them, has at least KEEP_STEPS steps. The theorem's own step is not among them.
@@ -57,9 +97,22 @@ List<int> keep_steps(Ser s) {
 }
 
 // Write th's proof, check it, record it as name and seal th, and keep and seal its large
-// sub-proofs (as name#step). "ok" or the checker's reason (nothing is then sealed).
+// sub-proofs (as name#step). "ok" or the checker's reason (nothing is then sealed), or that the
+// name was refused (nothing is then written, checked or sealed), or that the checker accepted
+// the proof written but what it derived is not th's statement (nothing is then sealed).
 export string checkpoint(Checkpoint c, Thm th, string name) {
-    Ser ser = serialise_full(th, c.base);
+    // the name is written into later proofs that use this one, so it must be one the format
+    // carries; refused before anything is written, so that no mark is set and the base stays
+    if (!ser_name_ok(name)) { return "refused: the certificate name [" + escape_c(name) + "] cannot be written in a proof (a name must be non-empty, with no space, control byte or DEL)"; }
+    return checkpoint_written(c, th, name, serialise_full(th, c.base));
+}
+
+// The rest of checkpoint(), given what the serialiser wrote for th: check it, compare what the
+// checker derived with th, and only then seal. Nothing here takes the serialiser's word for which
+// theorem it wrote, so a ser that is a right proof of another theorem is refused (the tests pass
+// one; no other caller should need this).
+export string checkpoint_written(Checkpoint c, Thm th, string name, Ser ser) {
+    if (!ser_name_ok(name)) { return "refused: the certificate name [" + escape_c(name) + "] cannot be written in a proof (a name must be non-empty, with no space, control byte or DEL)"; }
     List<string> lines = ser.out;
     c.base = c.base + lines.len() + 1;
     c.lines = c.lines + lines.len();
@@ -68,6 +121,7 @@ export string checkpoint(Checkpoint c, Thm th, string name) {
     List<string> names = new List<string>();
     for (int i = 0; i < keep.len(); i += 1) { names.push(name + "#" + int_to_str(keep[i])); }
     string r = replay_cert_keep(c.rp, lines, name, keep, names);
+    if (r == "ok" && replay_statement(c.rp, name) != thm_statement(th)) { r = NOT_THIS_THEOREM; }
     if (r == "ok") {
         for (int i = 0; i < keep.len(); i += 1) { hol_seal_record(ser.recs[keep[i] - 1], names[i]); }
         hol_seal(th, name);
@@ -75,6 +129,17 @@ export string checkpoint(Checkpoint c, Thm th, string name) {
         c.kept = c.kept + keep.len();
     }
     return r;
+}
+
+// Whether th is sealed and this checker holds, under the certificate name in th's record,
+// exactly th's statement: the comparison checkpoint() made, made again from the theorem itself.
+// A record sealed by hand (hol_seal) under a name the checker has not checked, or has checked
+// with another statement, gives false.
+export bool replayed(Checkpoint c, Thm th) {
+    if (let w = hol_why(th)) {
+        if (hol_pf_rule(w) == 16) { return replay_statement(c.rp, hol_pf_label(w)) == thm_statement(th); }
+    }
+    return false;
 }
 
 // checkpoint() for an optional theorem; a missing one is reported.
