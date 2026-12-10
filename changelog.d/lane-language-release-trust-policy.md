@@ -28,3 +28,6 @@
 - Decision (David, 10 December 2026): a policy must be shown able to refuse (the witness-of-refusal
   design of this PR), and access blocks that always grant (for example `read: w.name == w.name;`) are
   fixed in the same change, so an always-granting policy or access block is not expressible.
+- Decisions (David, 10 December 2026, afternoon): a `public policy` is refused in release builds (as `trust()` is),
+  is allowed only on routes, and always emits an audit note; a policy that can never refuse is an error in
+  every build, not only under `--release`.
