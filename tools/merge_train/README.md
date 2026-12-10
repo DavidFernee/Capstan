@@ -28,7 +28,7 @@ A pull request is eligible when it meets all of the following:
 - The approving session has approved it: a comment from `DavidFernee` that starts with
   `**Claude (review session):**` and contains `OK to merge at <sha>`, with the full
   40-character SHA. (Until 9 December 2026 the approver was the native-path lead session. David
-  then gave one session all work on the repository and every merge, recorded on #25, so that
+  then gave one session all work on the repository and every merge, recorded on #25 (the coordination issue until 9 December 2026; #1033 continues it), so that
   session reviews each pull request and approves it by commit.) The latest approval counts. A later comment from the lead withdrawing approval
   cancels it.
 - The approval covers the head. The head is either the approved commit itself, or every commit on

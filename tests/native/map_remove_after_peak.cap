@@ -1,0 +1,38 @@
+// Removing from a map that was once large takes constant time. The index used to stay at
+// its peak size, and each compaction cleared all of it, so every removal from a nearly
+// empty map cost time linear in the peak (CWE-407): the middle loop took minutes.
+// tests/run.sh runs this under a time limit on both backends.
+int main() {
+    int n = 200000;
+    Map<int> m = new Map<int>();
+    for (int i = 0; i < n; i += 1) { m.set("k" + int_to_str(i), i); }
+    int removed = 0;
+    for (int i = 0; i < n; i += 1) {
+        if (m.remove("k" + int_to_str(i))) { removed += 1; }
+    }
+    println(int_to_str(removed) + " " + int_to_str(m.keys().len()));
+    // One key set and removed, over and over, in the emptied map.
+    int pairs = 0;
+    for (int i = 0; i < 400000; i += 1) {
+        m.set("p" + int_to_str(i % 7), i);
+        if (m.remove("p" + int_to_str(i % 7))) { pairs += 1; }
+    }
+    println(int_to_str(pairs) + " " + int_to_str(m.keys().len()));
+    // The map grows again after its index has shrunk, shrinks again, and keeps its keys
+    // in the order they were first set throughout.
+    int sum = 0;
+    for (int round = 0; round < 3; round += 1) {
+        for (int i = 0; i < 3000; i += 1) { m.set("r" + int_to_str(round) + "-" + int_to_str(i), i); }
+        for (int i = 0; i < 3000; i += 1) {
+            if (i % 50 != round) { m.remove("r" + int_to_str(round) + "-" + int_to_str(i)); }
+        }
+        List<string> keys = m.keys();
+        string order = "";
+        for (int j = 0; j < keys.len(); j += 1) {
+            if (let v = m.get(keys[j])) { sum = (sum * 31 + v + j) % 1000003; }
+            if (j % 40 == 0) { order = order + keys[j] + " "; }
+        }
+        println(int_to_str(keys.len()) + " " + int_to_str(sum) + " " + order);
+    }
+    return 0;
+}

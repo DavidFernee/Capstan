@@ -207,6 +207,10 @@ if [[ "$GENERATED" == defer ]]; then
 elif out="$($PY "$ROOT/tests/spec_coverage.py" --check 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec coverage" "$out"; fi
 # SPEC.md's built-in signatures take as many arguments as the compiler accepts (they drifted once).
 if out="$($PY "$ROOT/tests/spec_signatures.py" "$C" 2>&1)"; then ok "$out"; else bad "spec signatures" "$out"; fi
+# The stable-core specification (spec/): its grammar agrees with the lexer and recognises the test corpus.
+if out="$($PY "$ROOT/tests/spec/grammar_test.py" "$C" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec grammar" "$out"; fi
+if out="$($PY "$ROOT/tests/spec/examples_test.py" "$C" "$CC" "$ROOT/runtime" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec examples" "$out"; fi
+if out="$($PY "$ROOT/tests/spec/site_test.py" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec site" "$out"; fi
 
 section "Capstan-native verification: F1 compositional guarantee model"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/f1_guarantee_model.cap" 2>&1)"; then
@@ -1053,6 +1057,11 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lex
     else
       bad "native Seachest source pinning" "$out"
     fi
+    if out="$($PY "$ROOT/tests/unit/seachest_membership.py" --native "$ROOT" 2>&1)"; then
+      ok "$out"
+    else
+      bad "native Seachest membership is the pinned identity, not the path" "$out"
+    fi
 
     native_workspace="$tmp/native-workspace"
     native_outside="$tmp/native-outside"
@@ -1296,6 +1305,29 @@ for name, source, want_code, want_text in cases:
             sys.exit("%s %s: exit %d, expected %d%s: %s" % (name, " ".join(flags), r.returncode, want_code, " and '%s'" % want_text if want_text else "", text[:300]))
 PYEOF
 )"; then ok "policies with 40 chained locals or calls are decided or refused within 10 s"; else bad "policy analysis budget" "$out"; fi
+# A diagnostics or reject test that says `// stage0: refuses` is refused by stage 0 too, with a
+# message of its own and not a Python traceback: what the lexer and the parser refuse, stage 0
+# refuses, and so does what it can see without types (a variable with a written function type
+# named like a function or builtin, CWE-694). Its message must contain the test's expected
+# message, without the position, `error:`/`error[ID]:` and `, found '...'` the compiler adds; where
+# stage 0 words it differently, `// stage0: refuses: <text>` gives the text to look for instead.
+s0n=0; s0bad=0
+for f in $(grep -l '^// stage0: refuses' "$ROOT"/tests/diagnostics/*.cap "$ROOT"/tests/reject/*.cap); do
+  s0msg="$(sed -n 's|^// stage0: refuses: ||p' "$f" | head -1)"
+  [[ -n "$s0msg" ]] || s0msg="$(sed -n 's|^// expect: ||p' "$f" | head -1 | sed -E "s/^([0-9]+:[0-9]+: )?error(\[[A-Z]+-[0-9A-Z]+\])?: //; s/, found '[^']*'\$//")"
+  out="$($PY "$ROOT/bootstrap/capstan0.py" "$tmp/d0.py" "$f" 2>&1)"; code=$?
+  if [[ $code -eq 1 ]] && ! grep -q 'Traceback' <<<"$out" && [[ -n "$s0msg" ]] && grep -qF -- "$s0msg" <<<"$out"; then s0n=$((s0n+1))
+  else s0bad=1; bad "${f#$ROOT/tests/}" "stage 0: exit $code, expected '$s0msg': $(tail -1 <<<"$out")"; fi
+done
+(( s0bad )) || ok "stage 0 refuses the $s0n programs marked for it"
+# A reject test that says `// expect-stage0: <text>` is one stage 0 cannot refuse, having no types
+# (a binding of if (let ...) or of a case that holds a function): the program it translates must
+# stop with exit code 101 and that text before it can do what the compiler refused.
+for f in $(grep -l '^// expect-stage0: ' "$ROOT"/tests/reject/*.cap); do
+  s0want="$(sed -n 's|^// expect-stage0: ||p' "$f" | head -1)"
+  err="$($PY "$ROOT/bootstrap/capstan0.py" "$tmp/rj0.py" "$f" 2>&1 && $PY "$tmp/rj0.py" 2>&1 >/dev/null)"; code=$?
+  if [[ $code -eq 101 ]] && grep -qF -- "$s0want" <<<"$err"; then ok "${f#$ROOT/tests/}  (stage 0 stops: $s0want)"; else bad "${f#$ROOT/tests/}" "stage 0: exit $code: $err"; fi
+done
 
 section "recovery: every independent syntax error reported in one run"
 for f in "$ROOT"/tests/recovery/*.cap; do
@@ -1327,7 +1359,26 @@ for f in "$ROOT"/tests/runtime/*.cap; do
   "$CC" $WFLAGS -Wno-infinite-recursion -Wno-for-loop-analysis "$tmp/r.c" -o "$tmp/r" 2>"$tmp/cc" || { bad "$n" "generated C has warnings or does not compile: $(head -2 "$tmp/cc")"; continue; }
   err="$(env $envs "$tmp/r" 2>&1 >/dev/null)"; code=$?
   if [[ $code -eq 101 ]] && grep -qF -- "$want" <<<"$err"; then ok "$n  ($want)"; else bad "$n" "exit $code: $err"; fi
+  # A test that also says `// expect-stage0: <text>` must stop the same way under stage 0:
+  # exit code 101 and that text (the CWE identifier) in the message.
+  s0want="$(sed -n 's|^// expect-stage0: ||p' "$f" | head -1)"
+  if [[ -n "$s0want" ]]; then
+    err="$($PY "$ROOT/bootstrap/capstan0.py" "$tmp/rs0.py" "$f" 2>&1 && $PY "$tmp/rs0.py" 2>&1 >/dev/null)"; code=$?
+    if [[ $code -eq 101 ]] && grep -qF -- "$s0want" <<<"$err"; then ok "$n  (stage 0: $s0want)"; else bad "$n" "stage 0: exit $code: $err"; fi
+  fi
 done
+# What the program printed before a stop reaches a pipe (fully buffered output), however it
+# stops: the stack guard's signal handler writes it out too, with write(2) alone.
+oas_want="$(printf 'audit: about to process request 42\npartial line')"
+if "$C" build -o "$tmp/oas.c" "$ROOT/tests/native/output_at_stop.cap" >"$tmp/log" 2>&1 && "$CC" $WFLAGS -Wno-infinite-recursion "$tmp/oas.c" -o "$tmp/oas" 2>"$tmp/cc"; then
+  oasfail=""
+  for m in recursion:101 bounds:101 exit:7 heap:101 none:3; do
+    got="$(CAPSTAN_MAX_HEAP=4M "$tmp/oas" ${m%:*} 2>/dev/null | cat; echo "/${PIPESTATUS[0]}")"
+    [[ "$got" == "$oas_want/${m#*:}" ]] || oasfail="$oasfail ${m%:*}"
+  done
+  if [[ -z "$oasfail" ]]; then ok "output printed before a stop is written out: stack overflow, bounds check, exit(), heap limit, return"
+  else bad "output before a stop" "lost or wrong status for:$oasfail"; fi
+else bad "output before a stop" "tests/native/output_at_stop.cap did not build: $(head -2 "$tmp/log" "$tmp/cc" 2>/dev/null)"; fi
 
 section "ranges: run-time checks proved unnecessary"
 for f in $(grep -l '^// expect-proved: ' "$ROOT"/tests/*/*.cap); do
@@ -1448,12 +1499,52 @@ if grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; then
     ok "proof format names: a name the checker would read back differently is refused by the serialiser, ordinary names replay: $(tail -1 <<<"$out")"
   else bad "HOL replay (names in the proof format)" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
 fi
-# The checked-arithmetic theorems are large, so they replay in their own process.
+# The statement the checker derived is the kernel's theorem: written out by the checker from its own
+# nodes and by lib/hol/thm_stmt.cap from the kernel's read-only views, not through the serialiser,
+# and compared byte for byte. A proof file that states another derivable theorem must be caught.
+if grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; then
+  if out="$("$ROOT/bin/capstan" test "$tmp/hollog/replay_bind_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+    ok "replayed statements are the kernel's: compared without the serialiser, and a file stating another derivable theorem is caught: $(tail -1 <<<"$out")"
+  else bad "HOL replay (the statement is the kernel's)" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
+fi
 if grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; then
   if out="$("$ROOT/bin/capstan" test "$tmp/hollog/replay_sval_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
     ok "independent replay: checked subtraction stated with true integers (and through it checked addition) re-derived by the separate checker"
   else bad "HOL replay (checked arithmetic)" "$(grep -E 'FAIL|error|Killed' <<<"$out" | head -5)"; fi
 fi
+# Forged proofs, written by hand and given to the checker alone (no kernel, no logging): a term with
+# a loose bound variable used as a term (a 40-line file proved |- q before this was refused), a
+# bound variable of another type than its binder's, two defined types whose names and arguments
+# spelt one lookup key, numbers with leading zeros, empty lines, and a refusal line with control
+# bytes. Each has a control that differs in the one thing at fault and is accepted.
+if out="$("$ROOT/bin/capstan" test "$ROOT/lib/hol/replay_forge_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+  ok "independent replay: forged proofs are rejected (terms must be closed, bound variables have their binder's type, different types are different nodes): $(tail -1 <<<"$out")"
+else bad "HOL replay (forged proofs)" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
+# What the checker holds can be changed only by the checker: code outside lib/hol/replay.cap cannot
+# read, build or change a theorem, an entry or a node in it, nor call its rules, and code outside
+# lib/hol/checkpoint.cap cannot replace a Checkpoint's checker. (Dropping the hypothesis of a
+# checked `p |- p` this way gave `|- p` to every later proof that cited it.)
+mkdir -p "$tmp/holrp"; cp "$ROOT/lib/hol/"*.cap "$tmp/holrp/"
+rp_pre='import "replay.cap";\nint main() {\n    Replay st = replay_new();\n    List<string> g = new List<string>();\n    g.push("T 1 B bool"); g.push("M 1 v p 1"); g.push("S 1 6 0 0 1"); g.push("F 1"); g.push("C 1"); g.push("H 1");\n    println(replay_cert(st, g, "assume_p"));\n'
+printf "$rp_pre"'    st.cert_thms[0].hyps = new List<int>();\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_hyps.cap"
+printf "$rp_pre"'    st.certs.set("q", 0);\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_certs.cap"
+printf "$rp_pre"'    RThm t = new RThm{hyps: new List<int>(), concl: 1};\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_new.cap"
+printf "$rp_pre"'    st.tmn[1].lz = 0;\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_node.cap"
+printf "$rp_pre"'    st.defs.clear();\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_defs.cap"
+printf "$rp_pre"'    if (let t = step(st, 15, none, none, new List<string>())) { println("a step"); }\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_step.cap"
+printf "$rp_pre"'    println(int_to_str(bound(st, 0, 1)));\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_bound.cap"
+printf "$rp_pre"'    println(int_to_str(mk_tm(st, 0, "q", 1, 0, 0, 0, 0, 0)));\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_mk_tm.cap"
+printf 'import "checkpoint.cap";\nint main() {\n    Checkpoint c = checkpoint_new();\n    c.rp = replay_new();\n    return 0;\n}\n' > "$tmp/holrp/forge_cp_rp.cap"
+printf 'import "checkpoint.cap";\nint main() {\n    Checkpoint c = checkpoint_new();\n    c.failures.clear();\n    return 0;\n}\n' > "$tmp/holrp/forge_cp_failures.cap"
+rpfail=0
+for f in forge_rp_hyps forge_rp_certs forge_rp_new forge_rp_node forge_rp_defs forge_rp_step forge_rp_bound forge_rp_mk_tm forge_cp_rp forge_cp_failures; do
+  if "$C" check "$tmp/holrp/$f.cap" >"$tmp/holrp/$f.out" 2>&1 || ! grep -q 'CAP-PRIVATE' "$tmp/holrp/$f.out"; then bad "HOL replay" "$f was not refused with CAP-PRIVATE"; rpfail=1; fi
+done
+# The checker's interface is its replay_ functions and nothing else (as the kernel's is hol_ and raw_).
+rpopen="$(grep -E '^export [A-Za-z][A-Za-z<>?]* [a-z_0-9]+\(' "$ROOT/lib/hol/replay.cap" | grep -vE '^export [A-Za-z][A-Za-z<>?]* replay_[a-z_0-9]*\(' || true)"
+if [[ -n "$rpopen" ]]; then bad "HOL replay" "internal functions callable from other files: $(sed -E 's/\(.*//; s/.* //' <<<"$rpopen" | tr '\n' ' ')"; rpfail=1; fi
+if grep -E '^export struct ' "$ROOT/lib/hol/replay.cap" "$ROOT/lib/hol/checkpoint.cap" >/dev/null; then bad "HOL replay" "a struct of the checker or of checkpoint.cap is not opaque"; rpfail=1; fi
+(( rpfail )) || ok "what the checker holds cannot be changed from another file: reaching into a checker, a theorem, a node, an entry or a Checkpoint, building a theorem, or calling a rule or a node constructor is refused (CAP-PRIVATE), and only replay_ functions leave the checker"
 # The end-to-end slice (theorems 1 to 6), replayed library by library within its budget (RFC D5):
 # every theorem the theories keep is re-derived by the separate checker and sealed before the next
 # library's proofs begin. Long, so in the full run (nightly and for releases).
@@ -1582,7 +1673,7 @@ PYEOF
   done
   (( iofail )) || ok "standard input, read_line, read_bytes and files: the io programs give their expected output"
   # The tools, compiled natively, against their own test drivers.
-  if "$C" native -o "$tmp/lsp.n" --rt "$NRT" "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen}.cap "$ROOT/tools/lsp.cap" >"$tmp/lspn.err" 2>&1 && chmod +x "$tmp/lsp.n" &&
+  if "$C" native --seachest-tests -o "$tmp/lsp.n" --rt "$NRT" "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,seachest_embed}.cap "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/tools/lsp.cap" >"$tmp/lspn.err" 2>&1 && chmod +x "$tmp/lsp.n" &&
      out="$($PY "$ROOT/tests/lsp/sessions.py" "$tmp/lsp.n" 2>&1)" && out2="$($PY "$ROOT/tests/lsp/fuzz.py" "$tmp/lsp.n" 40 "${FUZZ_SEED:-$RANDOM}" 2>&1)"; then
     ok "native language server: $out; fuzzed sessions clean"
   else bad "native language server" "${out:-} ${out2:-} $(head -2 "$tmp/lspn.err")"; fi
@@ -1645,6 +1736,71 @@ PYEOF
     if [[ -z "$slfail" ]]; then ok "N5: statistics at exit with the heap at its limit, 2 MiB and 3 MiB (tests/native/stats_at_limit.cap)"
     else bad "N5 statistics at the heap limit" "$slfail"; fi
   else bad "N5 statistics at the heap limit" "tests/native/stats_at_limit.cap did not build"; fi
+  # What the program printed before a stop reaches a pipe, natively too, for every way of
+  # stopping (the stack limit's stop did not write it out), and all three channels agree.
+  if native_pair oasn "$ROOT/tests/native/output_at_stop.cap"; then
+    oasfail=""
+    for m in recursion:101 bounds:101 exit:7 heap:101 none:3; do
+      got="$(CAPSTAN_MAX_HEAP=4M "$tmp/oasn.n" ${m%:*} 2>/dev/null | cat; echo "/${PIPESTATUS[0]}")"
+      [[ "$got" == "$(printf 'audit: about to process request 42\npartial line')/${m#*:}" ]] && native_same oasn CAPSTAN_MAX_HEAP=4M -- ${m%:*} || oasfail="$oasfail ${m%:*}"
+    done
+    if [[ -z "$oasfail" ]]; then ok "native: output printed before a stop is written out (stack overflow, bounds check, exit(), heap limit, return), as the C build's"
+    else bad "native output before a stop" "lost, or differs from the C build, for:$oasfail"; fi
+  else bad "native output before a stop" "tests/native/output_at_stop.cap did not build"; fi
+  # The heap limit and the address space: the same message and status from both runtimes.
+  # A limit of one byte still runs a program that allocates nothing (the runtime's own
+  # buffers are not the program's heap: every limit below 132 KiB failed at start-up), and
+  # exceeding any limit is CWE-400. Running out of address space (ulimit -v) before the
+  # limit is reached is "out of memory", status 102, never the limit's message, including
+  # when start-up could only reserve part of the limit.
+  if native_pair hlim "$ROOT/tests/native/heap_limits.cap" && native_pair hidle "$ROOT/tests/native/heap_limits_idle.cap"; then
+    hlfail=""
+    hl_run() {   # hl_run exe address-space-KiB-or-0 limit-or-- : "status|stderr|stdout"
+      local exe="$1" as="$2" lim="$3"
+      ( [[ "$as" == 0 ]] || ulimit -v "$as"; [[ "$lim" == - ]] || export CAPSTAN_MAX_HEAP="$lim"
+        out="$(cd "$tmp" && timeout 120 "./$exe" 2>"$tmp/$exe.hle")"; echo "$?|$(cat "$tmp/$exe.hle")|$out" )
+    }
+    hl_case() {  # hl_case program want-status want-stderr-fragment address-space limit
+      local c n; c="$(hl_run $1.c $4 $5)"; n="$(hl_run $1.n $4 $5)"
+      [[ "$c" == "$n" && "$c" == "$2|"*"$3"*"|start" ]] || hlfail="$hlfail [$1 $4 $5: C '${c:0:70}' native '${n:0:70}']"
+    }
+    for lim in 1 4K 100K 131K 140K 4M; do
+      hl_case hidle 0 "" 0 $lim
+      hl_case hlim 101 "memory limit exceeded (raise it with CAPSTAN_MAX_HEAP) [CWE-400 prevented]" 0 $lim
+    done
+    hl_case hidle 0 "" 20000 -
+    hl_case hidle 0 "" 2000000 -
+    hl_case hlim 102 "capstan: out of memory" 20000 -
+    hl_case hlim 102 "capstan: out of memory" 100000 -
+    hl_case hlim 102 "capstan: out of memory" 20000 32M
+    hl_case hlim 101 "[CWE-400 prevented]" 300000 32M
+    if [[ -z "$hlfail" ]]; then ok "heap limit and address space: C and native give the same message and status (limits from 1 byte; out of address space is status 102, never CWE-400)"
+    else bad "heap limit and address space" "$hlfail"; fi
+  else bad "heap limit and address space" "tests/native/heap_limits.cap did not build"; fi
+  # escape_log, escape_html and read_line build their result from slices of the input, not
+  # from one string a byte: the native runtime against the C runtime on adversarial input,
+  # and a megabyte of control bytes within a 32 MiB heap.
+  if native_pair escag "$ROOT/tests/native/escapes_agree.cap"; then
+    if out="$($PY "$ROOT/tests/native/escapes_agree.py" "$tmp/escag.c" "$tmp/escag.n" "$tmp/escag-work" 2>&1)"; then ok "$out"; else bad "native escapes and read_line" "$out"; fi
+  else bad "native escapes and read_line" "tests/native/escapes_agree.cap did not build: $(head -2 "$tmp/escag.nerr")"; fi
+  # Map.remove takes constant time: emptying a 200,000-key map twice, key by key, finishes
+  # in seconds on both backends (each removal was linear in the map's size, CWE-407: hours).
+  if native_pair mapall "$ROOT/tests/native/map_remove_all.cap"; then
+    mrc="$(cd "$tmp" && timeout 60 ./mapall.c 2>&1; echo "status $?")"; mrn="$(cd "$tmp" && timeout 120 ./mapall.n 2>&1; echo "status $?")"
+    if [[ "$mrc" == "$mrn" && "$mrc" == 200000\ 0$'\n'400000\ *\ 0$'\n'status\ 0 ]]; then
+      ok "Map.remove: 400,000 removals from a 200,000-key map within the time limit, C and native agree (tests/native/map_remove_all.cap)"
+    else bad "Map.remove scaling" "C: $(tr '\n' ' ' <<<"$mrc") native: $(tr '\n' ' ' <<<"$mrn")"; fi
+  else bad "Map.remove scaling" "tests/native/map_remove_all.cap did not build"; fi
+  # Map.remove in a map that was once large: 400,000 set-and-remove pairs in a map emptied
+  # of 200,000 keys finish in seconds on both backends (each pair was linear in the map's
+  # peak size, CWE-407: minutes), and the keys keep their insertion order as the index
+  # shrinks and grows again.
+  if native_pair mappeak "$ROOT/tests/native/map_remove_after_peak.cap"; then
+    mpc="$(cd "$tmp" && timeout 30 ./mappeak.c 2>&1; echo "status $?")"; mpn="$(cd "$tmp" && timeout 60 ./mappeak.n 2>&1; echo "status $?")"
+    if [[ "$mpc" == "$mpn" && "$mpc" == "$(cat "$ROOT/tests/native/map_remove_after_peak.out")"$'\n'"status 0" ]]; then
+      ok "Map.remove: 400,000 set-and-remove pairs in a map emptied of 200,000 keys within the time limit, C and native agree (tests/native/map_remove_after_peak.cap)"
+    else bad "Map.remove after a peak" "C: $(tr '\n' ' ' <<<"$mpc" | cut -c1-300) native: $(tr '\n' ' ' <<<"$mpn" | cut -c1-300)"; fi
+  else bad "Map.remove after a peak" "tests/native/map_remove_after_peak.cap did not build"; fi
   # The collector's raw memory accesses are checked: confined to the checked accessors,
   # and planted collector bugs stop the program instead of corrupting memory.
   if out="$($PY "$ROOT/tests/native/checked_collector.py" "$ROOT" "$C" "$tmp/checked-collector" 2>&1)"; then
@@ -1797,6 +1953,7 @@ if out="$($PY "$ROOT/tests/unit/read_line_eof.py" "$C" "$CC" $WFLAGS 2>&1)"; the
 if out="$($PY "$ROOT/tests/unit/input_api_bounds.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "io: explicit input API bounds" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/import_graph_budget.py" "$C" 2>&1)"; then ok "$out"; else bad "compiler: import graph budgets" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/stage0_import_graph_budget.py" "$ROOT/bootstrap/capstan0.py" 2>&1)"; then ok "$out"; else bad "bootstrap: stage-0 import graph budgets" "$out"; fi
+if out="$($PY "$ROOT/tests/unit/seachest_membership.py" "$ROOT" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "Seachest membership is the pinned identity, not the path" "$out"; fi
 
 section "crypto: the hash and password builtins, compiled to Seachest"
 # Hash and password scheme tables: identical in the three runtimes, no entry below the
@@ -1814,6 +1971,7 @@ if out="$($PY "$ROOT/tests/unit/seachest_builtins_integrity.py" "$C" "$CC" $WFLA
 if out="$($PY "$ROOT/tests/seachest/inventory.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "seachest inventory" "$out"; fi
 if out="$($PY "$ROOT/tools/seachest/embed.py" --check 2>&1)"; then ok "$out"; else bad "seachest embedded copy" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/seachest_acvp_verdicts.py" 2>&1)"; then ok "$out"; else bad "seachest ACVP verdict handling" "$out"; fi
+if out="$($PY "$ROOT/tests/unit/artifact_evidence_record.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "#871 evidence record" "$out"; fi
 # Each Seachest algorithm stage has its own tests/seachest/<stage>/check.py, run with the same
 # arguments as check.py above.
 for sc in "$ROOT"/tests/seachest/*/check.py; do
@@ -1864,10 +2022,12 @@ section "net: capability-scoped TCP and UDP clients and authenticated datagrams 
 if out="$($PY "$ROOT/tests/net/tcp_client.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net TCP client" "$out"; fi
 if out="$($PY "$ROOT/tests/net/udp_client.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net UDP" "$out"; fi
 if out="$($PY "$ROOT/tests/net/sealed.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net sealed datagrams" "$out"; fi
+if out="$($PY "$ROOT/tests/net/address.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net addresses" "$out"; fi
 if "$CC" $SAN "$tmp/san.c" -o "$tmp/san" 2>/dev/null; then
   if out="$($PY "$ROOT/tests/net/tcp_client.py" "$C" "$CC" $SAN 2>&1)"; then ok "net TCP client under ASan+UBSan: no reports"; else bad "net TCP client (sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/net/udp_client.py" "$C" "$CC" $SAN 2>&1)"; then ok "net UDP under ASan+UBSan: no reports"; else bad "net UDP (sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/net/sealed.py" "$C" "$CC" $SAN 2>&1)"; then ok "net sealed datagrams under ASan+UBSan: no reports"; else bad "net sealed datagrams (sanitizers)" "$out"; fi
+  if out="$($PY "$ROOT/tests/net/address.py" "$C" "$CC" $SAN 2>&1)"; then ok "net addresses under ASan+UBSan: no reports"; else bad "net addresses (sanitizers)" "$out"; fi
 fi
 
 section "shackle: FIDO2 and U2F (CBOR, COSE, authenticator data, client data, relying-party verification)"
@@ -1917,10 +2077,18 @@ section "limits"
 $PY -c "n=100000; open('$tmp/deep.cap','w').write('int main() { return ' + '('*n + '1' + ')'*n + '; }\n')"
 $PY -c "n=1000; open('$tmp/blocks.cap','w').write('int main() { ' + 'if (true) { '*n + '}'*n + ' return 0; }\n')"
 $PY -c "open('$tmp/long.cap','w').write('int main() { return ' + ' + '.join(['1']*50000) + '; }\n')"
-for t in deep blocks long; do
+$PY -c "n=100000; open('$tmp/types.cap','w').write('List<'*n + 'int' + '>'*n + ' f() { return f(); }\nint main() { return 0; }\n')"
+for t in deep blocks long types; do
   out="$("$C" check "$tmp/$t.cap" 2>&1)"; code=$?
   if [[ $code -eq 1 ]] && grep -q "CWE-674" <<<"$out"; then ok "$t nesting gives a diagnostic"; else bad "$t nesting" "exit $code"; fi
 done
+# Interpolated strings nested in each other's holes: a diagnostic from the compiler and from
+# stage 0 (which used to die with a RecursionError).
+$PY -c "n=3000; open('$tmp/interp.cap','w').write('int main() { println(' + '\$\"{'*n + '1' + '}\"'*n + '); return 0; }\n')"
+out="$("$C" check "$tmp/interp.cap" 2>&1)"; code=$?
+if [[ $code -eq 1 ]] && grep -q "CWE-674" <<<"$out"; then ok "interpolation nesting gives a diagnostic"; else bad "interpolation nesting" "exit $code"; fi
+out="$($PY "$ROOT/bootstrap/capstan0.py" "$tmp/interp0.py" "$tmp/interp.cap" 2>&1)"; code=$?
+if [[ $code -eq 1 ]] && grep -q "CWE-674" <<<"$out" && ! grep -q Traceback <<<"$out"; then ok "interpolation nesting gives a diagnostic in stage 0"; else bad "interpolation nesting (stage 0)" "exit $code: $(tail -1 <<<"$out")"; fi
 $PY -c "open('$tmp/wide.cap','w').write('int main() {\n' + ''.join('    int _v%d = %d;\n' % (i, i) for i in range(20000)) + '    return _v19999 - 19999;\n}\n')"
 if "$C" build -o "$tmp/wide.c" "$tmp/wide.cap" && "$CC" -O0 -std=gnu11 -w -I"$ROOT/runtime" "$tmp/wide.c" -o "$tmp/wide" && "$tmp/wide"; then ok "20,000-statement function"; else bad "wide" "failed"; fi
 
@@ -2078,12 +2246,13 @@ esac
 
 section "lsp"
 L="$ROOT/build/capstan-lsp"
-LSP_SRC="$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen}.cap) $ROOT/tools/lsp.cap"
-if "$C" build -o "$tmp/lsp.c" $LSP_SRC >"$tmp/log" 2>&1 && "$CC" $WFLAGS "$tmp/lsp.c" -o "$L" 2>>"$tmp/log"; then
+LSP_SRC="$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,seachest_embed}.cap) $ROOT/lib/seachest/sha256.cap $ROOT/compiler/seachest_pin.cap $ROOT/tools/lsp.cap"
+if "$C" build --seachest-tests -o "$tmp/lsp.c" $LSP_SRC >"$tmp/log" 2>&1 && "$CC" $WFLAGS "$tmp/lsp.c" -o "$L" 2>>"$tmp/log"; then
   if [[ ! -s "$tmp/log" ]]; then ok "language server builds with no warnings and no trust(); warning-free C"; else bad "lsp build" "$(head -3 "$tmp/log")"; fi
 else bad "lsp build" "$(head -3 "$tmp/log")"; fi
 if out="$($PY "$ROOT/tests/lsp/sessions.py" "$L" 2>&1)"; then ok "$out"; else bad "lsp sessions" "$out"; fi
 if out="$($PY "$ROOT/tests/stdroot/lsp_std.py" "$L" "$ROOT" 2>&1)"; then ok "${out#ok }"; else bad "lsp: import std" "$out"; fi
+if out="$($PY "$ROOT/tests/lsp/seachest.py" "$L" "$ROOT" 2>&1)"; then ok "${out#ok }"; else bad "lsp: Seachest membership" "$out"; fi
 LSP_N=40; (( FULL )) && LSP_N=1000
 if out="$($PY "$ROOT/tests/lsp/fuzz.py" "$L" $LSP_N "${FUZZ_SEED:-$RANDOM}" 2>&1)"; then ok "$out"; else bad "lsp fuzz" "$out"; fi
 if "$CC" $SAN "$tmp/lsp.c" -o "$tmp/lspsan" 2>/dev/null; then

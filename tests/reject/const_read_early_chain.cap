@@ -1,0 +1,15 @@
+// expect: error[CWE-457]: the initialiser of constant 'FIRST' may read constant 'NAMES' before 'NAMES' has a value (through start(), which calls Box__count(), which calls total())
+// spec: decl.const decl.method
+// However long the chain of calls: a function, a method and another function.
+struct Box {
+    int extra;
+    int count() { return total() + self.extra; }
+}
+int total() { return NAMES.len(); }
+int start() {
+    Box b = new Box{extra: 1};
+    return b.count();
+}
+const int FIRST = start();
+const List<string> NAMES = new List<string>();
+int main() { return FIRST; }

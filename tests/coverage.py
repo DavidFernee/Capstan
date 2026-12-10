@@ -33,8 +33,10 @@ SOURCES = ("compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "com
            "compiler/seachest_pin.cap", "compiler/main.cap")
 SRC = [os.path.join(ROOT, f) for f in SOURCES]
 SELF = ["--seachest-tests"]
-# The front end alone (everything before the native backend), as the language server is built.
+# The front end alone (everything before the native backend), as the language server is built,
+# with Seachest's pins so that it tells which files are Seachest as the compiler does.
 FRONT = SRC[:SOURCES.index("compiler/native.cap")]
+LSP_FRONT = FRONT + [os.path.join(ROOT, f) for f in ("compiler/seachest_embed.cap", "lib/seachest/sha256.cap", "compiler/seachest_pin.cap")]
 
 
 def run(cmd, **kw):
@@ -181,7 +183,7 @@ def compiler(work, counts, branches=None):
     nrt = os.path.join(ROOT, "lib/native/rt.cap")
     native_jobs = [["native", "-o", out, "--rt", nrt, f] for f in tests("tests/native", "tests/accept", "tests/io", "examples")]
     self_native = [["native"] + SELF + ["-o", out, "--map", os.path.join(work, "out.sym"), "--rt", nrt] + SRC,
-                   ["native", "-o", out, "--rt", nrt] + FRONT + [os.path.join(ROOT, "tools/lsp.cap")],
+                   ["native"] + SELF + ["-o", out, "--rt", nrt] + LSP_FRONT + [os.path.join(ROOT, "tools/lsp.cap")],
                    ["native", "-o", out, "--rt", nrt, os.path.join(ROOT, "tools/fmt.cap")]]
     native_jobs += self_native
     self_jobs += self_native

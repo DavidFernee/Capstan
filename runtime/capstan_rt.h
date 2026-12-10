@@ -39,6 +39,7 @@
 #include <netinet/in.h>
 #if defined(__linux__)
 #include <sys/syscall.h>
+#include <sys/auxv.h>
 /* openat2's stable 24-byte userspace ABI; avoid requiring recent kernel headers. */
 struct cap_open_how { uint64_t flags; uint64_t mode; uint64_t resolve; };
 #ifndef SYS_openat2
@@ -86,8 +87,10 @@ static void *cap_alloc_atomic(size_t n) { return cap_gc_alloc(n, 1); }
 /* Memory for secrets: pointer-free, and zeroed when collected. */
 static void *cap_alloc_secret(size_t n) { return cap_gc_alloc(n, 2); }
 
+/* assert(), assert_denied and assert_granted: a reachable assertion that fails (CWE-617, the
+   identifier the compiler's warning for assert() outside a test cites). */
 static void cap_assert(bool ok, int64_t loc) {
-    if (!ok) cap_panic("assertion failed", "test", loc);
+    if (!ok) cap_panic("assertion failed", "CWE-617", loc);
 }
 
 /* ------------------------------------------------------------------ */
@@ -524,12 +527,24 @@ static CapStr *cap_join(CapList *parts, CapStr *sep, int64_t loc) {
 /* Maps: string keys, insertion-ordered (deterministic iteration)      */
 /* ------------------------------------------------------------------ */
 
+/* Entries are kept in insertion order: entry i is keys[i], vals[i], hashes[i], for
+   i < used. Removing a key takes constant time: the entry is left where it is as a dead
+   entry (its key NULL) and its index slot becomes -1, so that probes for other keys pass
+   over it. When half the entries are dead, the live ones are moved down in order and the
+   index is rebuilt (cap_map_compact), which costs no more than the removals that led to
+   it. Removal was linear in the size of the map (a memmove and a full rehash), so
+   emptying a map key by key, as a session table does, was quadratic (CWE-407). Each key's
+   hash is computed once and kept: growing or rebuilding the index hashes nothing, and a
+   probe compares hashes before it compares strings. keys() lists the live entries, so
+   insertion order is exactly as before. */
 typedef struct CapMap {
-    int64_t len, cap;
+    int64_t len, cap;   /* live entries; capacity of the entry arrays */
     CapStr **keys;
     CapVal *vals;
-    int64_t *index;     /* open addressing: slot -> position+1, 0 = empty */
+    int64_t *index;     /* open addressing: slot -> position+1, 0 = empty, -1 = removed */
     int64_t index_cap;
+    int64_t used;       /* entries in use, live and dead: len <= used <= cap */
+    uint64_t *hashes;   /* SipHash of each entry's key */
 } CapMap;
 
 /* Map keys are hashed with SipHash-1-3 under a random key chosen once per process
@@ -721,34 +736,55 @@ static CapMap *cap_map_new(void) {
     return (CapMap *)cap_alloc(sizeof(CapMap));
 }
 
-static int64_t cap_map_find(CapMap *m, CapStr *k) {
+/* The position of k (and, through slot, where the index points to it), or -1. h is k's hash. */
+static int64_t cap_map_find_h(CapMap *m, CapStr *k, uint64_t h, int64_t *slot) {
     /* Validate the complete probe invariant before deriving an index or
        dereferencing any backing array. A corrupt index entry must not turn a
        lookup into an out-of-bounds read. */
-    if (!m || !k || m->len < 0 || m->cap < 0 || m->len > m->cap ||
-        (m->cap > 0 && (!m->keys || !m->vals)) ||
-        (m->len > 0 && (!m->keys || !m->vals)) ||
+    if (!m || !k || m->len < 0 || m->cap < 0 || m->len > m->used || m->used > m->cap ||
+        (m->cap > 0 && (!m->keys || !m->vals || !m->hashes)) ||
         m->index_cap < 0 ||
         (m->index_cap != 0 && (m->index_cap & (m->index_cap - 1)) != 0) ||
         (m->index_cap > 0 && !m->index) ||
-        (m->index_cap == 0 && m->len != 0) ||
-        (m->index_cap > 0 && m->len > m->index_cap / 2))
+        (m->index_cap == 0 && m->used != 0) ||
+        (m->index_cap > 0 && m->used > m->index_cap / 2))
         cap_panic("invalid map lookup invariants", "CWE-682", 0);
     if (m->index_cap == 0) return -1;
     uint64_t mask = (uint64_t)m->index_cap - 1;
-    uint64_t s = cap_hash_str(k) & mask;
+    uint64_t s = h & mask;
     for (int64_t probes = 0; probes < m->index_cap; probes++) {
         int64_t entry = m->index[s];
         if (entry == 0) return -1;
-        if (entry < 1 || entry > m->len)
-            cap_panic("map index entry outside live range", "CWE-125", 0);
-        int64_t pos = entry - 1;
-        if (!m->keys[pos])
-            cap_panic("null key in live map entry", "CWE-476", 0);
-        if (cap_str_eq(m->keys[pos], k)) return pos;
+        if (entry != -1) {
+            if (entry < 1 || entry > m->used)
+                cap_panic("map index entry outside live range", "CWE-125", 0);
+            int64_t pos = entry - 1;
+            if (!m->keys[pos])
+                cap_panic("null key in live map entry", "CWE-476", 0);
+            if (m->hashes[pos] == h && cap_str_eq(m->keys[pos], k)) {
+                if (slot) *slot = (int64_t)s;
+                return pos;
+            }
+        }
         s = (s + 1) & mask;
     }
     cap_panic("map index has no empty slot", "CWE-400", 0);
+}
+
+static int64_t cap_map_find(CapMap *m, CapStr *k) {
+    if (!k) cap_panic("invalid map lookup invariants", "CWE-682", 0);
+    return cap_map_find_h(m, k, cap_hash_str(k), NULL);
+}
+
+/* Point a cleared index at every live entry, from the kept hashes. */
+static void cap_map_fill_index(CapMap *m) {
+    uint64_t mask = (uint64_t)m->index_cap - 1;
+    for (int64_t pos = 0; pos < m->used; pos++) {
+        if (!m->keys[pos]) continue;
+        uint64_t s = m->hashes[pos] & mask;
+        while (m->index[s]) s = (s + 1) & mask;
+        m->index[s] = pos + 1;
+    }
 }
 
 static void cap_map_reindex(CapMap *m, int64_t newcap) {
@@ -758,60 +794,91 @@ static void cap_map_reindex(CapMap *m, int64_t newcap) {
     int64_t *new_index = (int64_t *)cap_alloc_atomic(bytes);
     m->index = new_index;
     m->index_cap = newcap;
-    uint64_t mask = (uint64_t)newcap - 1;
-    for (int64_t pos = 0; pos < m->len; pos++) {
-        uint64_t s = cap_hash_str(m->keys[pos]) & mask;
-        while (m->index[s]) s = (s + 1) & mask;
-        m->index[s] = pos + 1;
+    cap_map_fill_index(m);
+}
+
+/* Squeeze out the dead entries, keeping the live ones in order, and rebuild the index in
+   place. Allocates nothing. */
+static void cap_map_compact(CapMap *m) {
+    int64_t w = 0;
+    for (int64_t r = 0; r < m->used; r++) {
+        if (!m->keys[r]) continue;
+        if (w != r) { m->keys[w] = m->keys[r]; m->vals[w] = m->vals[r]; m->hashes[w] = m->hashes[r]; }
+        w++;
+    }
+    /* Clear the vacated traced slots. */
+    for (int64_t t = w; t < m->used; t++) { m->keys[t] = NULL; m->vals[t] = cap_vp(NULL); m->hashes[t] = 0; }
+    m->used = w;
+    if (m->index_cap > 0) {
+        /* A map that has shrunk far below its peak uses a prefix of its index: clearing
+           and probing an index sized for the peak made every later compaction, and so
+           every later removal from a nearly empty map, linear in that peak (CWE-407).
+           The capacity is halved while fewer than an eighth of the slots would be used
+           (never below 16), which leaves the index under a quarter full: it grows again
+           only when the entries double (cap_map_set, at half full), so a map near a
+           boundary does not resize at every step. Nothing is allocated. */
+        while (m->index_cap > 16 && w < m->index_cap / 8) m->index_cap /= 2;
+        memset(m->index, 0, sizeof(int64_t) * (size_t)m->index_cap);
+        cap_map_fill_index(m);
     }
 }
 
 static void cap_map_set(CapMap *m, CapStr *k, CapVal v) {
-    int64_t pos = cap_map_find(m, k);
+    if (!k) cap_panic("invalid map lookup invariants", "CWE-682", 0);
+    uint64_t h = cap_hash_str(k);
+    int64_t pos = cap_map_find_h(m, k, h, NULL);
     if (pos >= 0) { m->vals[pos] = v; return; }
-    if (CAP_UNLIKELY(m->len < 0 || m->cap < 0 || m->len > m->cap ||
+    if (CAP_UNLIKELY(m->len < 0 || m->cap < 0 || m->len > m->used || m->used > m->cap ||
                      m->index_cap < 0 ||
                      (m->index_cap != 0 && (m->index_cap & (m->index_cap - 1)) != 0)))
         cap_panic("invalid map length/capacity", "CWE-682", 0);
-    if (m->len == m->cap) {
-        if (m->len == INT64_MAX)
+    if (m->used == m->cap) {
+        if (m->used == INT64_MAX)
             cap_panic("map length exceeds allocation limit", "CWE-789", 0);
-        int64_t nc = cap_rt_growth_capacity(m->cap, m->len + 1, 8,
+        int64_t nc = cap_rt_growth_capacity(m->cap, m->used + 1, 8,
                                             sizeof(CapVal) > sizeof(CapStr *) ? sizeof(CapVal) : sizeof(CapStr *),
                                             0, 0);
         CapStr **nk = (CapStr **)cap_alloc(cap_rt_checked_bytes((size_t)nc, sizeof(CapStr *), 0, 0));
         CapVal *nv = (CapVal *)cap_alloc(cap_rt_checked_bytes((size_t)nc, sizeof(CapVal), 0, 0));
-        if (m->len) {
-            size_t key_bytes = cap_rt_checked_bytes((size_t)m->len, sizeof(CapStr *), 0, 0);
-            size_t val_bytes = cap_rt_checked_bytes((size_t)m->len, sizeof(CapVal), 0, 0);
+        uint64_t *nh = (uint64_t *)cap_alloc_atomic(cap_rt_checked_bytes((size_t)nc, sizeof(uint64_t), 0, 0));
+        if (m->used) {
+            size_t key_bytes = cap_rt_checked_bytes((size_t)m->used, sizeof(CapStr *), 0, 0);
+            size_t val_bytes = cap_rt_checked_bytes((size_t)m->used, sizeof(CapVal), 0, 0);
             memcpy(nk, m->keys, key_bytes);
             memcpy(nv, m->vals, val_bytes);
+            memcpy(nh, m->hashes, cap_rt_checked_bytes((size_t)m->used, sizeof(uint64_t), 0, 0));
         }
-        m->keys = nk; m->vals = nv; m->cap = nc;
+        m->keys = nk; m->vals = nv; m->hashes = nh; m->cap = nc;
     }
-    if (m->len == INT64_MAX)
+    if (m->used == INT64_MAX)
         cap_panic("map length exceeds allocation limit", "CWE-789", 0);
-    int64_t new_len = m->len + 1;
-    if (m->index_cap == 0 || new_len > m->index_cap / 2) {
-        if (new_len > INT64_MAX / 2)
+    int64_t new_used = m->used + 1;
+    /* The index has a slot for every entry in use, live or dead, and stays at most half
+       full, so a probe always ends at an empty slot. */
+    if (m->index_cap == 0 || new_used > m->index_cap / 2) {
+        if (new_used > INT64_MAX / 2)
             cap_panic("map index capacity overflow", "CWE-190", 0);
-        int64_t required = new_len * 2;
+        int64_t required = new_used * 2;
         int64_t newcap = cap_rt_growth_capacity(m->index_cap, required, 16,
                                                 sizeof(int64_t), 0, 0);
         /* Publish the entry before allocation: a collection during index
            growth must see the new key/value through the map's traced arrays. */
-        m->keys[m->len] = k;
-        m->vals[m->len] = v;
-        m->len = new_len;
+        m->keys[m->used] = k;
+        m->vals[m->used] = v;
+        m->hashes[m->used] = h;
+        m->used = new_used;
+        m->len++;
         cap_map_reindex(m, newcap);
     } else {
-        m->keys[m->len] = k;
-        m->vals[m->len] = v;
-        m->len = new_len;
+        m->keys[m->used] = k;
+        m->vals[m->used] = v;
+        m->hashes[m->used] = h;
+        m->used = new_used;
+        m->len++;
         uint64_t mask = (uint64_t)m->index_cap - 1;
-        uint64_t s = cap_hash_str(k) & mask;
+        uint64_t s = h & mask;
         while (m->index[s]) s = (s + 1) & mask;
-        m->index[s] = m->len;
+        m->index[s] = m->used;
     }
 }
 
@@ -834,23 +901,27 @@ static int64_t *cap_map_peek_i(CapMap *m, CapStr *k) {
     return pos < 0 ? NULL : &m->vals[pos].i;
 }
 
-/* Remove a key, keeping the remaining keys in insertion order. */
+/* Remove a key, keeping the remaining keys in insertion order. Constant time, apart
+   from the compaction that half the entries being dead brings on. */
 static bool cap_map_remove(CapMap *m, CapStr *k) {
-    int64_t pos = cap_map_find(m, k);
+    if (!k) cap_panic("invalid map lookup invariants", "CWE-682", 0);
+    int64_t slot = -1;
+    int64_t pos = cap_map_find_h(m, k, cap_hash_str(k), &slot);
     if (pos < 0) return false;
-    memmove(m->keys + pos, m->keys + pos + 1, sizeof(CapStr *) * (size_t)(m->len - pos - 1));
-    memmove(m->vals + pos, m->vals + pos + 1, sizeof(CapVal) * (size_t)(m->len - pos - 1));
+    m->index[slot] = -1;
+    /* Clear the traced slots: the key and value can be collected. */
+    m->keys[pos] = NULL;
+    m->vals[pos] = cap_vp(NULL);
+    m->hashes[pos] = 0;
     m->len--;
-    /* Clear vacated traced slots before reindexing can allocate and collect. */
-    m->keys[m->len] = NULL;
-    m->vals[m->len] = cap_vp(NULL);
-    cap_map_reindex(m, m->index_cap);
+    if ((m->used - m->len) * 2 >= m->used) cap_map_compact(m);
     return true;
 }
 
 static CapList *cap_map_keys(CapMap *m) {
     CapList *l = cap_list_new();
-    for (int64_t i = 0; i < m->len; i++) cap_list_push(l, cap_vp(m->keys[i]));
+    for (int64_t i = 0; i < m->used; i++)
+        if (m->keys[i]) cap_list_push(l, cap_vp(m->keys[i]));
     return l;
 }
 
@@ -898,10 +969,18 @@ static void cap_grant_check(CapGrant *g, int64_t policy, int64_t slot, void *obj
 /* I/O                                                                 */
 /* ------------------------------------------------------------------ */
 
-static void cap_print(CapStr *s) { fwrite(s->data, 1, (size_t)s->len, stdout); }
-static void cap_println(CapStr *s) { cap_print(s); fputc('\n', stdout); }
+/* Standard output goes through the runtime's own buffer (capstan_gc.h), which every
+   path that ends the program writes out. */
+static void cap_print(CapStr *s) { cap_out_write(s->data, (size_t)s->len); }
+static void cap_println(CapStr *s) { cap_print(s); cap_out_write("\n", 1); }
+static void cap_out_text(const char *s) { cap_out_write(s, strlen(s)); }
+static void cap_out_int(long long v) {
+    char b[24];
+    int n = snprintf(b, sizeof b, "%lld", v);
+    if (n > 0) cap_out_write(b, (size_t)n);
+}
 
-__attribute__((noreturn)) static void cap_exit(int64_t code) { fflush(stdout); exit((int)code); }
+__attribute__((noreturn)) static void cap_exit(int64_t code) { exit((int)code); }
 
 #define CAP_ARGS_MAX_COUNT 4096
 #define CAP_ARGS_MAX_ARG_BYTES ((int64_t)1 << 20)
@@ -1168,6 +1247,7 @@ static CapStr *cap_read_line_max(int64_t max, int64_t loc) {
         cap_panic("read_line() limit outside 0..1 MiB", "CWE-789", loc);
     CapBuf b = cap_buf_new(128);
     int c, got = 0;
+    cap_out_before_input();
     while ((c = getc(stdin)) != EOF) {
         got = 1;
         if (c == '\n') break;
@@ -1194,6 +1274,7 @@ static CapStr *cap_read_bytes(int64_t n, int64_t loc) {
     char chunk[65536];
     int64_t left = n;
     bool any = n == 0;
+    cap_out_before_input();
     while (left > 0) {
         size_t want = left < (int64_t)sizeof chunk ? (size_t)left : sizeof chunk;
         size_t got = fread(chunk, 1, want, stdin);
@@ -1208,7 +1289,7 @@ static CapStr *cap_read_bytes(int64_t n, int64_t loc) {
 
 /* Everything printed so far is written out now (for programs that talk to
    another process through a pipe). */
-static void cap_flush(void) { fflush(stdout); }
+static void cap_flush(void) { cap_out_drain(); }
 
 static bool cap_write_file(CapStr *path, CapStr *data) {
     if (!cap_path_ok(path)) return false;
@@ -1520,17 +1601,21 @@ static CapStr *cap_taint_char(int64_t c, int64_t loc) {
 /* ------------------------------------------------------------------ */
 
 static void cap_sql_query(CapStr *tmpl, CapList *params) {
-    printf("[sql] %s", cap_escape_log(tmpl)->data);
-    for (int64_t i = 0; i < params->len; i++)
-        printf(" $%lld=%s", (long long)(i + 1), cap_escape_log((CapStr *)params->items[i].p)->data);
-    printf("\n");
+    cap_out_text("[sql] "); cap_out_text(cap_escape_log(tmpl)->data);
+    for (int64_t i = 0; i < params->len; i++) {
+        cap_out_text(" $"); cap_out_int((long long)(i + 1)); cap_out_text("=");
+        cap_out_text(cap_escape_log((CapStr *)params->items[i].p)->data);
+    }
+    cap_out_text("\n");
 }
 
 static void cap_run(CapStr *prog, CapList *argv) {
-    printf("[run] %s", cap_escape_log(prog)->data);
-    for (int64_t i = 0; i < argv->len; i++)
-        printf(" argv[%lld]=%s", (long long)(i + 1), cap_escape_log((CapStr *)argv->items[i].p)->data);
-    printf("\n");
+    cap_out_text("[run] "); cap_out_text(cap_escape_log(prog)->data);
+    for (int64_t i = 0; i < argv->len; i++) {
+        cap_out_text(" argv["); cap_out_int((long long)(i + 1)); cap_out_text("]=");
+        cap_out_text(cap_escape_log((CapStr *)argv->items[i].p)->data);
+    }
+    cap_out_text("\n");
 }
 
 /* ------------------------------------------------------------------ */
@@ -1653,7 +1738,8 @@ static bool cap_secret_eq(CapStr *a, CapStr *b) { return cap_ct_eq(a->data, a->l
 #define CAP_HOST_MAX_SHM           ((int64_t)1 << 30)
 
 enum { CAP_HK_DISPLAY = 1, CAP_HK_SHM_AUTH, CAP_HK_SHM, CAP_HK_CLOCK, CAP_HK_BOOT_CLOCK, CAP_HK_WALL_CLOCK, CAP_HK_DIR,
-       CAP_HK_DEADLINE, CAP_HK_TCP_AUTH, CAP_HK_TCP, CAP_HK_UDP_AUTH, CAP_HK_UDP, CAP_HK_STDOUT };
+       CAP_HK_DEADLINE, CAP_HK_TCP_AUTH, CAP_HK_TCP, CAP_HK_UDP_AUTH, CAP_HK_UDP, CAP_HK_STDOUT,
+       CAP_HK_NET_ADDRESS };
 typedef struct CapHost {
     int kind;
     int fd;              /* -1 once closed; never exposed */
@@ -1664,9 +1750,9 @@ typedef struct CapHost {
     struct CapHost *auth;/* SharedMemory: issuing authority */
     int held_fd;         /* DisplayConnection: an announced inbound descriptor, or -1 */
     bool expect_fd;      /* DisplayConnection: display_expect_fd() armed one descriptor */
-    uint8_t sa[28];      /* network authority: the socket address it grants */
+    uint8_t sa[28];      /* network authority: the socket address it grants; NetAddress: the address bytes */
     int salen;           /* network authority: its length */
-    int domain;          /* network authority: its address family */
+    int domain;          /* network authority: its address family; NetAddress: 6 or 4 */
     int64_t used;        /* network authority: bytes sent and received (never released) */
     int64_t max_live;    /* network authority: live-connection ceiling */
 } CapHost;
@@ -2665,6 +2751,15 @@ static const char *cap_net_class6(const uint8_t *v) {
     int zero = 1;
     for (int j = 0; j < 15; j++) if (v[j]) zero = 0;
     if (zero && v[15] == 1) return "loopback";
+    /* Metadata and credential services inside fc00::/7 (SINK-TYPES-NETWORK-V0.1 N2):
+       fd00:ec2::254 (AWS instance metadata), fd00:ec2::23 (AWS EKS Pod Identity Agent),
+       fd20:ce::254 (GCP metadata). */
+    static const uint8_t never6[3][16] = {
+        { 0xfd, 0x00, 0x0e, 0xc2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02, 0x54 },
+        { 0xfd, 0x00, 0x0e, 0xc2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x00, 0x23 },
+        { 0xfd, 0x20, 0x00, 0xce, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02, 0x54 },
+    };
+    for (int k = 0; k < 3; k++) if (memcmp(v, never6[k], 16) == 0) return NULL;
     if ((v[0] & 0xfe) == 0xfc) return "private";
     if ((v[0] & 0xe0) != 0x20) return NULL;
     if (v[0] == 0x20 && v[1] == 0x01 && v[2] <= 0x01) return NULL;                /* 2001::/23, Teredo included */
@@ -2738,24 +2833,35 @@ static CapHost *cap_net_grant(int kind, int domain, const void *sa, int salen, c
     return h;
 }
 
-static CapHost *cap_net_issue6(int kind, CapStr *address, int64_t port, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+/* A port: 1..65535 in decimal, no sign, no leading zero; or -1. */
+static int64_t cap_net_port(const char *p, int64_t n) {
+    if (n < 1 || n > 5 || p[0] == '0') return -1;
+    int64_t v = 0;
+    for (int64_t i = 0; i < n; i++) {
+        if (p[i] < '0' || p[i] > '9') return -1;
+        v = v * 10 + (p[i] - '0');
+    }
+    return v <= 65535 ? v : -1;
+}
+
+static CapHost *cap_net_issue6(int kind, CapHost *addr, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+    cap_host_kind(addr, CAP_HK_NET_ADDRESS);
 #if defined(__linux__)
-    uint8_t v[16];
-    if (port < 1 || port > 65535 || !cap_net_parse_ipv6(address, v)) return NULL;
+    if (addr->domain != 6) return NULL;
     struct sockaddr_in6 s6;
     memset(&s6, 0, sizeof s6);
     s6.sin6_family = AF_INET6;
-    s6.sin6_port = htons((uint16_t)port);
-    memcpy(&s6.sin6_addr, v, 16);
-    return cap_net_grant(kind, AF_INET6, &s6, (int)sizeof s6, cap_net_class6(v), reach, max_bytes, max_live);
+    s6.sin6_port = htons((uint16_t)addr->size);
+    memcpy(&s6.sin6_addr, addr->sa, 16);
+    return cap_net_grant(kind, AF_INET6, &s6, (int)sizeof s6, cap_net_class6(addr->sa), reach, max_bytes, max_live);
 #else
-    (void)kind; (void)address; (void)port; (void)max_bytes; (void)max_live; (void)reach;
+    (void)kind; (void)max_bytes; (void)max_live; (void)reach;
     return NULL;
 #endif
 }
 
-static CapHost *cap_host_tcp(CapStr *address, int64_t port, int64_t max_bytes, int64_t max_live, CapStr *reach) {
-    return cap_net_issue6(CAP_HK_TCP_AUTH, address, port, max_bytes, max_live, reach);
+static CapHost *cap_host_tcp(CapHost *addr, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+    return cap_net_issue6(CAP_HK_TCP_AUTH, addr, max_bytes, max_live, reach);
 }
 
 /* IPv4 exists only in a build that asks for it (capstanc --net-ipv4, which
@@ -2780,7 +2886,10 @@ static int cap_net4_parse(CapStr *a, uint8_t out[16]) {
 }
 
 static const char *cap_net4_class(const uint8_t *v) {
-    uint32_t a = v[0], b = v[1], c = v[2];
+    uint32_t a = v[0], b = v[1], c = v[2], d = v[3];
+    /* 100.100.100.200 (Alibaba Cloud) and 168.63.129.16 (Azure host endpoint): metadata
+       services inside granted classes (SINK-TYPES-NETWORK-V0.1 N2). */
+    if ((a == 100 && b == 100 && c == 100 && d == 200) || (a == 168 && b == 63 && c == 129 && d == 16)) return NULL;
     if (a == 127) return "loopback";
     if (a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) || (a == 100 && b >= 64 && b <= 127)) return "private";
     if (a == 0 || a >= 224 || (a == 169 && b == 254) || (a == 192 && b == 0 && (c == 0 || c == 2))
@@ -2788,26 +2897,93 @@ static const char *cap_net4_class(const uint8_t *v) {
     return "public";
 }
 
-static CapHost *cap_net4_issue(int kind, CapStr *address, int64_t port, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+static CapHost *cap_net4_issue(int kind, CapHost *addr, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+    cap_host_kind(addr, CAP_HK_NET_ADDRESS);
 #if defined(__linux__)
-    uint8_t v[16];
-    if (port < 1 || port > 65535 || !cap_net4_parse(address, v)) return NULL;
+    if (addr->domain != 4) return NULL;
     struct sockaddr_in s4;
     memset(&s4, 0, sizeof s4);
     s4.sin_family = AF_INET;
-    s4.sin_port = htons((uint16_t)port);
-    memcpy(&s4.sin_addr, v, 4);
-    return cap_net_grant(kind, AF_INET, &s4, (int)sizeof s4, cap_net4_class(v), reach, max_bytes, max_live);
+    s4.sin_port = htons((uint16_t)addr->size);
+    memcpy(&s4.sin_addr, addr->sa, 4);
+    return cap_net_grant(kind, AF_INET, &s4, (int)sizeof s4, cap_net4_class(addr->sa), reach, max_bytes, max_live);
 #else
-    (void)kind; (void)address; (void)port; (void)max_bytes; (void)max_live; (void)reach;
+    (void)kind; (void)max_bytes; (void)max_live; (void)reach;
     return NULL;
 #endif
 }
 
-static CapHost *cap_host_tcp4(CapStr *address, int64_t port, int64_t max_bytes, int64_t max_live, CapStr *reach) {
-    return cap_net4_issue(CAP_HK_TCP_AUTH, address, port, max_bytes, max_live, reach);
+static CapHost *cap_host_tcp4(CapHost *addr, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+    return cap_net4_issue(CAP_HK_TCP_AUTH, addr, max_bytes, max_live, reach);
 }
 #endif
+
+/* A NetAddress (docs/proposals/SINK-TYPES-NETWORK-V0.1.md): "[" canonical IPv6 "]:" port, or,
+   in a --net-ipv4 build, a dotted quad ":" port; NULL if the text is anything else or the
+   address is in no class (never granted). It holds the address bytes and the port, not a socket
+   address: the issuer builds that, so a NetAddress means the same on every platform. */
+static CapHost *cap_net_address_text(const char *p, int64_t n) {
+    uint8_t v[16];
+    memset(v, 0, sizeof v);
+    int family = 0;
+    int64_t port = -1;
+    if (n > 0 && p[0] == '[') {
+        int64_t close = -1;
+        for (int64_t i = 1; i < n && close < 0; i++) if (p[i] == ']') close = i;
+        if (close < 0 || close + 1 >= n || p[close + 1] != ':') return NULL;
+        port = cap_net_port(p + close + 2, n - close - 2);
+        if (port < 0 || !cap_net_parse_ipv6(cap_str_new(p + 1, close - 1), v) || !cap_net_class6(v)) return NULL;
+        family = 6;
+    } else {
+#if defined(CAPSTAN_NET_IPV4)
+        int64_t colon = -1;
+        for (int64_t i = 0; i < n && colon < 0; i++) if (p[i] == ':') colon = i;
+        if (colon < 0) return NULL;
+        port = cap_net_port(p + colon + 1, n - colon - 1);
+        if (port < 0 || !cap_net4_parse(cap_str_new(p, colon), v) || !cap_net4_class(v)) return NULL;
+        family = 4;
+#else
+        return NULL;
+#endif
+    }
+    CapHost *h = cap_host_new(CAP_HK_NET_ADDRESS);
+    memcpy(h->sa, v, 16);
+    h->domain = family;
+    h->size = port;
+    return h;
+}
+
+/* net_address("..."): the checker has parsed the literal with the same grammar, so this
+   cannot fail unless the two disagree, which tests/net/address.py would show. */
+static CapHost *cap_net_address(CapStr *text) {
+    CapHost *h = cap_net_address_text(text->data, text->len);
+    if (!h) cap_panic("net_address() literal refused at run time (the checker and the runtime disagree)", "CWE-918", 0);
+    return h;
+}
+
+/* Whether this process runs with privileges its invoker does not have (set-user-ID or
+   set-group-ID): then argv belongs to a less privileged caller, and the operator's issuer
+   gives none (SINK-TYPES-NETWORK-V0.1 C8, after SINK-TYPES-PATHS-V0.1 C11). */
+static bool cap_net_secure_process(void) {
+#if defined(__linux__)
+    return getauxval(AT_SECURE) != 0;
+#elif defined(__APPLE__)
+    return issetugid() != 0;
+#else
+    return true;
+#endif
+}
+
+/* host_arg_address(i): command-line argument i (0 is the first after the program's name),
+   read by the runtime itself, as a NetAddress; NULL if there is none, it is not one, or the
+   process is set-ID. */
+static CapHost *cap_host_arg_address(int64_t i) {
+    if (i < 0 || i >= (int64_t)cap_argc - 1 || cap_net_secure_process()) return NULL;
+    const char *a = cap_argv[i + 1];
+    size_t n = strnlen(a, 65);
+    if (n == 0 || n > 64) return NULL;
+    return cap_net_address_text(a, (int64_t)n);
+}
 
 /* A connection's status; a revoked authority poisons it. */
 static int64_t cap_net_check(CapHost *s, int kind) {
@@ -2947,13 +3123,13 @@ static CapStr *cap_tcp_receive(CapHost *s, int64_t max, CapHost *d) {
    the bound (MSG_TRUNC) or empty is dropped whole and the wait goes on. */
 #define CAP_NET_MAX_DATAGRAM       65507
 
-static CapHost *cap_host_udp(CapStr *address, int64_t port, int64_t max_bytes, int64_t max_live, CapStr *reach) {
-    return cap_net_issue6(CAP_HK_UDP_AUTH, address, port, max_bytes, max_live, reach);
+static CapHost *cap_host_udp(CapHost *addr, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+    return cap_net_issue6(CAP_HK_UDP_AUTH, addr, max_bytes, max_live, reach);
 }
 
 #if defined(CAPSTAN_NET_IPV4)
-static CapHost *cap_host_udp4(CapStr *address, int64_t port, int64_t max_bytes, int64_t max_live, CapStr *reach) {
-    return cap_net4_issue(CAP_HK_UDP_AUTH, address, port, max_bytes, max_live, reach);
+static CapHost *cap_host_udp4(CapHost *addr, int64_t max_bytes, int64_t max_live, CapStr *reach) {
+    return cap_net4_issue(CAP_HK_UDP_AUTH, addr, max_bytes, max_live, reach);
 }
 #endif
 
@@ -3054,17 +3230,42 @@ static void cap_run_test(const char *name, void (*fn)(void)) {
     cap_test_mode = 1;
     if (setjmp(cap_test_jmp) == 0) {
         fn();
-        printf("  pass  %s\n", name);
+        cap_out_text("  pass  "); cap_out_text(name); cap_out_text("\n");
     } else {
         cap_tests_failed++;
-        printf("  FAIL  %s\n", name);
+        cap_out_text("  FAIL  "); cap_out_text(name); cap_out_text("\n");
     }
     cap_test_mode = 0;
 }
 
 static int cap_test_summary(void) {
-    printf("%d test(s), %d failed\n", cap_tests_run, cap_tests_failed);
+    cap_out_int(cap_tests_run); cap_out_text(" test(s), "); cap_out_int(cap_tests_failed); cap_out_text(" failed\n");
     return cap_tests_failed ? 1 : 0;
 }
+
+/* ------------------------------------------------------------------ */
+/* Runaway recursion reaches the stack guard (CWE-674)                 */
+/* ------------------------------------------------------------------ */
+/* An optimising C compiler turns a call in tail position into a jump, and a
+ * function that only calls itself into a loop. Recursion that never ends would
+ * then never touch the guard page: the program would spin for ever instead of
+ * stopping with CWE-674, as the language promises and as the native backend and
+ * an unoptimised build do. So every function the compiler generates (all of
+ * them come after this header) keeps its calls as calls. This is done here, not
+ * with a command-line flag, so that it holds however the generated C is built;
+ * the repository's own builds pass -fno-optimize-sibling-calls as well.
+ *
+ * gcc: the optimize pragma applies to every later function. clang has no such
+ * pragma; it applies the disable_tail_calls attribute to every later function,
+ * and that region has to be closed before the end of the file, which is done
+ * where the generated main begins (main itself makes no tail call). */
+#if defined(__clang__)
+#if defined(__has_attribute) && __has_attribute(disable_tail_calls)
+#pragma clang attribute push (__attribute__((disable_tail_calls)), apply_to = function)
+#define main(...) cap_tail_calls_region_ends_(void); _Pragma("clang attribute pop") int main(__VA_ARGS__)
+#endif
+#elif defined(__GNUC__)
+#pragma GCC optimize("no-optimize-sibling-calls")
+#endif
 
 #endif
