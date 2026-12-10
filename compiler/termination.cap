@@ -910,7 +910,12 @@ void tm_begin(Tm t, Node d) {
 // a method or as the list being indexed. No other name, field or call can reach it.
 void tm_find_fresh(Tm t, Node n, Map<int> made, Map<int> leaked, int depth) {
     if (depth > TM_DEPTH) { return; }
+    // Names are not bindings: sibling blocks may each declare `xs`. A name is fresh only if every
+    // binding of it in the function is a fresh allocation, so any other binding of the same name
+    // (an alias `List<int> xs = ys;`, a parameter, an if-let or a case binding) disqualifies it.
     if (n.k == N_DECL && n.kids.len() == 1 && n.kids[0].k == N_NEWLIST) { made.set(n.s, 1); }
+    else if (n.k == N_DECL || n.k == N_PARAM) { leaked.set(n.s, 1); }
+    if (n.k == N_IF && n.n == 1) { leaked.set(n.s2, 1); }
     int from = 0;
     if ((n.k == N_METHOD || n.k == N_INDEX) && n.kids.len() > 0 && n.kids[0].k == N_VAR) { from = 1; }
     if (n.k == N_VAR) { leaked.set(n.s, 1); }
@@ -1078,6 +1083,48 @@ TmLin tm_subst(Tm t, TmLin m, Node callee, Node call) {
     return r;
 }
 
+// R3, as O3: an argument that the callee's measure reads is computed without an overflow the
+// decrease would rely on. It is a constant, a local or field unchanged, a length plus a small
+// constant, or a local stepped by one toward a strict bound that holds at the call.
+string tm_args_overflow(Tm t, TmLin mg, Node callee, Node call, List<TmBound> bounds) {
+    for (int i = 0; i < mg.terms.len(); i += 1) {
+        if (mg.coefs[i] == 0) { continue; }
+        for (int p = 0; p < callee.n && p < call.kids.len(); p += 1) {
+            if (mg.terms[i] != "v:" + callee.kids[p].s) { continue; }
+            TmLin a = tm_lin_of(t, call.kids[p], 0);
+            if (!a.ok || tm_live_terms(a) == 0 || a.k == 0) { continue; }
+            string term = "";
+            int coef = 0;
+            for (int q = 0; q < a.terms.len(); q += 1) {
+                if (a.coefs[q] != 0) {
+                    if (term != "") { return "argument " + int_to_str(p + 1) + " of the call may overflow"; }
+                    term = a.terms[q];
+                    coef = a.coefs[q];
+                }
+            }
+            if (coef == 1 && tm_is_len(term) && a.k > 0 - TM_SMALL && a.k < TM_SMALL) { continue; }
+            // safe against a bound on the moving side: strict, for a step of one; or one whose other
+            // side is small (constants and lengths), for any small step
+            bool safe = false;
+            int dir = 1;
+            if (a.k < 0) { dir = -1; }
+            for (int b = 0; b < bounds.len() && !safe && coef == 1 && a.k > 0 - TM_SMALL && a.k < TM_SMALL; b += 1) {
+                TmLin bl = bounds[b].lin;
+                bool has = false;
+                bool small = bl.k > 0 - TM_SMALL && bl.k < TM_SMALL;
+                for (int r = 0; r < bl.terms.len(); r += 1) {
+                    if (bl.coefs[r] == 0) { continue; }
+                    if (bl.terms[r] == term) { has = bl.coefs[r] == 0 - dir; }
+                    else if (!tm_is_len(bl.terms[r]) || bl.coefs[r] != dir) { small = false; }
+                }
+                safe = has && (small || (bounds[b].min >= 1 && (a.k == 1 || a.k == -1)));
+            }
+            if (!safe) { return "argument " + int_to_str(p + 1) + " of the call (" + tm_lin_text(a) + ") may overflow"; }
+        }
+    }
+    return "";
+}
+
 List<TmLin> tm_fn_measure(Tm t, Node f) {
     tm_begin(t, f);
     List<TmLin> out = new List<TmLin>();
@@ -1114,6 +1161,8 @@ string tm_check_sites(Tm t, List<int> members, List<List<TmLin>> ms, List<TmSite
             if (tm_nonneg_by(mf[c2], bounds) < -1) {
                 return tm_lin_text(mf[c2]) + " is not shown to be >= 0 at " + where + " (R1)";
             }
+            string r3 = tm_args_overflow(t, mg[c2], callee, site.call, bounds);
+            if (r3 != "") { return r3 + " at " + where + " (R3)"; }
             TmLin diff = tm_lin_sum(mf[c2], tm_subst(t, mg[c2], callee, site.call), -1);
             if (!diff.ok || tm_live_terms(diff) != 0 || diff.k < 0) {
                 return "the measure does not fall at " + where + " (R2)";

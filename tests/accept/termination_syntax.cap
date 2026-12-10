@@ -40,6 +40,34 @@ int depth_of(int depth) decreases MAX_DEPTH - depth {
     return depth_of(depth + 1);
 }
 
+// Cases the termination report leaves unproved (tests/termination/report.cap), run where they end:
+// an alias of a sibling block's name, and recursion whose argument could overflow (R3).
+int sibling_alias(List<int> ys) {
+    int steps = 0;
+    if (ys.len() > 100) {
+        List<int> xs = new List<int>();
+        xs.push(1);
+        steps = xs.len();
+    } else {
+        List<int> xs = ys;
+        while (xs.len() > 0) {
+            xs.pop();
+            steps += 1;
+        }
+    }
+    return steps;
+}
+
+int rec2(int d, int n) {
+    if (d < n) { return rec2(d + 3, n); }
+    return d;
+}
+
+int rec(int d, int n) {
+    if (d <= n) { return rec(d + 1, n); }
+    return d;
+}
+
 int main() {
     int i = 0;
     int sum = 0;
@@ -98,6 +126,10 @@ int main() {
     words.push("ab");
     words.push("cde");
     println("impl " + int_to_str(total_size(words)));
+    List<int> two = new List<int>();
+    two.push(1);
+    two.push(2);
+    println("alias " + int_to_str(sibling_alias(two)) + " rec " + int_to_str(rec2(0, 5)) + " " + int_to_str(rec(0, 3)));
     println("ackermann " + int_to_str(ackermann(2, 3)) + " depth " + int_to_str(depth_of(0)));
     return 0;
 }

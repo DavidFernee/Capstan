@@ -569,6 +569,18 @@ All recommendations are adopted: T1 measures inferred where possible and every i
   `compiler/ranges.cap`; aliasing is handled conservatively (any call may change any field or any
   list that is not a fresh local; a mutation through another name of the same type, or of a field
   with the same name, may change the measured one).
+- **Limit of the ratchet:** it sees only the programs that check on their own. A loop or cycle in
+  the 146 skipped programs (built by concatenation: Shroud, Aldis, Shackle and Seachest tests and
+  their libraries) can become unproved, or new unproved code can be added there, without the
+  ratchet noticing; so can generic code that only those programs instantiate. Covering them
+  through their build manifests is a follow-up.
+- Recursion obeys R3 as loops obey O3: an argument the callee's measure reads must be a constant,
+  unchanged, a length plus a small constant, a local stepped by one toward a strict bound that
+  holds at the call (`if (d < n) f(d + 1, n)`, not `d <= n`, not `d + 3`), or a local stepped by a
+  small constant toward a bound of constants and lengths (`if (depth > 64) return ...;` before
+  `f(depth + 2)`).
+- Fresh local lists are judged by name, conservatively: a name is fresh only if every binding of
+  it in the function is a new list, never passed, stored or assigned.
 - Only code that is checked is reported: an instance of a generic function, not the generic body
   itself, so a generic function that nothing instantiates has no lines in the report.
 - List effects follow spec §14.3: `push` adds one and `insert` adds one or stops; `pop` removes one
@@ -580,9 +592,9 @@ All recommendations are adopted: T1 measures inferred where possible and every i
   move (`i < n`, not `i <= n`).
 - `tools/termination/ratchet.py` and `tools/termination/baseline.txt`: the CI ratchet, of three
   numbers that may only fall: unproved loops, unproved recursive components, and programs that do
-  not check on their own (each listed; a newly skipped program fails the test). Today: 3,238
-  loops (1,985 proved, 1,253 unproved) and 228 recursive components (38 proved, 190 unproved), in
-  the 412 of 558 programs that check on their own. The largest unproved group is 891 `for` loops
+  not check on their own (each listed; a newly skipped program fails the test). Today: 3,244
+  loops (1,987 proved, 1,257 unproved) and 230 recursive components (38 proved, 192 unproved), in
+  the 412 of 558 programs that check on their own. The largest unproved group is 895 `for` loops
   whose bound reads a list's length while the body calls user code (the alias proviso of §2.2),
   which the range `for` or the effect summaries of §4.4 remove.
 - T9: the always-returns rule already treated a statement `exit(...)` as not returning. The 11

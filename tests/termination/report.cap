@@ -155,6 +155,52 @@ int down_to(int n) {
     return i;
 }
 
+// unproved (review rv26b): `xs` in the else branch is another name for ys, though a sibling block
+// declares a fresh `xs`; pushes through ys refill it
+void sibling_alias(List<int> ys) {
+    if (ys.len() > 100) {
+        List<int> xs = new List<int>();
+        xs.push(1);
+        println(int_to_str(xs.len()));
+    } else {
+        List<int> xs = ys;
+        while (xs.len() > 0) {
+            xs.pop();
+            ys.push(1);
+            ys.push(1);
+        }
+    }
+}
+
+// unproved (rv26b): the argument d + 3, or d + 1 against a bound that is not strict, ends the
+// recursion only by the overflow stop when n is the largest int (R3)
+int rec2(int d, int n) {
+    if (d < n) { return rec2(d + 3, n); }
+    return d;
+}
+
+int rec(int d, int n) {
+    if (d <= n) { return rec(d + 1, n); }
+    return d;
+}
+
+int rec3(int d, int n) decreases n - d {
+    if (d < n) { return rec3(d + 2, n); }
+    return d;
+}
+
+// proved: a small step against a bound that is a small constant (64 + 2 cannot overflow)
+int walk2(int depth) {
+    if (depth > 64) { return depth; }
+    return walk2(depth + 2);
+}
+
+// proved: a step of one toward a strict bound
+int rec1(int d, int n) {
+    if (d < n) { return rec1(d + 1, n); }
+    return d;
+}
+
 // proved: pop() under `len() > 0` does remove an element
 int drain(List<int> xs) {
     int n = 0;
@@ -231,6 +277,8 @@ int main() {
         pop_forever();
         remove_forever(xs);
     }
+    sibling_alias(new List<int>());
+    r_extra(rec2(0, 5) + rec(0, 3) + rec1(0, 3) + rec3(0, 4) + walk2(0));
     r_extra(up_to(2) + down_to(-2) + drain(new List<int>()));
     int r = sum_to(3) + lengths("ab") + first(xs) + spin(0) + skip(0) + twice(1) + calls(xs) + wrong(0);
     if (is_even(4) && even2(2)) { r += fact(3) + ackermann(1, 1) + walk(60) + up(0) + reset(0); }
