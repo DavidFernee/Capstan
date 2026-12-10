@@ -2243,6 +2243,7 @@ RtHost? rt_host_wall_clock() {
 // and flushes, so a reader on a pipe sees each message when it is written; print() and it share
 // one buffer, so their output keeps its order.
 const int RT_HK_STDOUT = 13;
+const int RT_HK_NET_ADDRESS = 14;   // a NetAddress: sa holds the address bytes, domain 6 or 4, size the port
 
 RtHost? rt_host_stdout() {
     return rt_host_new(RT_HK_STDOUT);
@@ -3156,6 +3157,14 @@ string rt_net_class6(string v) {
         if (v.at(j) != 0) { zero = false; }
     }
     if (zero && v.at(15) == 1) { return "loopback"; }
+    // Metadata and credential services inside fc00::/7 (SINK-TYPES-NETWORK-V0.1 N2):
+    // fd00:ec2::254 (AWS instance metadata), fd00:ec2::23 (AWS EKS Pod Identity Agent),
+    // fd20:ce::254 (GCP metadata).
+    string zeros = "";
+    for (int m = 4; m < 14; m += 1) { zeros = zeros + char_str(0); }
+    string aws = char_str(253) + char_str(0) + char_str(14) + char_str(194) + zeros;
+    string gcp = char_str(253) + char_str(32) + char_str(0) + char_str(206) + zeros;
+    if (v == aws + char_str(2) + char_str(84) || v == aws + char_str(0) + char_str(35) || v == gcp + char_str(2) + char_str(84)) { return ""; }
     if ((v.at(0) & 254) == 252) { return "private"; }
     if ((v.at(0) & 224) != 32) { return ""; }
     if (v.at(0) == 32 && v.at(1) == 1 && v.at(2) <= 1) { return ""; }                     // 2001::/23
@@ -3238,20 +3247,104 @@ RtHost? rt_net_grant(int kind, int domain, string sa, string cls, string reach, 
     return h;
 }
 
+// cap_net_port: 1..65535 in decimal, no sign, no leading zero; or -1.
+int rt_net_port(string p) {
+    if (p.len() < 1 || p.len() > 5 || p.at(0) == 48) { return -1; }
+    int v = 0;
+    for (int i = 0; i < p.len(); i += 1) {
+        int ch = p.at(i);
+        if (ch < 48 || ch > 57) { return -1; }
+        v = v * 10 + ch - 48;
+    }
+    if (v > 65535) { return -1; }
+    return v;
+}
+
+RtHost rt_net_address_new(string v, int family, int port) {
+    RtHost h = rt_host_new(RT_HK_NET_ADDRESS);
+    h.sa = v;
+    h.domain = family;
+    h.size = port;
+    return h;
+}
+
+// cap_net_address_text, IPv6 only: "[" canonical IPv6 "]:" port, in a class. In a --net-ipv4
+// build the compiler calls rt_net4_address_text instead, which also takes a dotted quad.
+RtHost? rt_net_address_text(string p) {
+    if (p.len() == 0 || p.at(0) != 91) { return none; }
+    int close = -1;
+    for (int i = 1; i < p.len() && close < 0; i += 1) {
+        if (p.at(i) == 93) { close = i; }
+    }
+    if (close < 0 || close + 1 >= p.len() || p.at(close + 1) != 58) { return none; }
+    int port = rt_net_port(p.slice(close + 2, p.len()));
+    if (port < 0) { return none; }
+    string v = rt_net_parse_ipv6(p.slice(1, close));
+    if (v.len() != 16 || rt_net_class6(v) == "") { return none; }
+    return rt_net_address_new(v, 6, port);
+}
+
+// cap_net_address: the checker has parsed the literal with the same grammar.
+RtHost rt_net_address(string text) {
+    if (let h = rt_net_address_text(text)) { return h; }
+    rt_panic("net_address() literal refused at run time (the checker and the runtime disagree)", "CWE-918", 0);
+    return rt_host_new(RT_HK_NET_ADDRESS);
+}
+
+// cap_net_secure_process: AT_SECURE (23) from /proc/self/auxv; true if it cannot be read.
+bool rt_net_secure_process() {
+    int fd = rt_open_ro("/proc/self/auxv");
+    if (fd < 0) { return true; }
+    List<string> parts = new List<string>();
+    bool more = true;
+    while (more) {
+        if (let chunk = rt_read_chunk(fd, 4096)) {
+            if (chunk.len() == 0) { more = false; } else { parts.push(chunk); }
+        } else {
+            rt_close(fd);
+            return true;
+        }
+    }
+    rt_close(fd);
+    string aux = join(parts, "");
+    for (int off = 0; off + 16 <= aux.len(); off += 16) {
+        int kind = rt_le(aux, off, 8);
+        if (kind == 0) { return true; }
+        if (kind == 23) { return rt_le(aux, off + 8, 8) != 0; }
+    }
+    return true;
+}
+
+// The text of argument i for cap_host_arg_address (0 is the first after the program's name),
+// or "" if there is none, it is longer than 64 bytes, or the process is set-ID.
+string rt_net_arg(int i) {
+    if (i < 0 || i >= rt_argc() - 1 || rt_net_secure_process()) { return ""; }
+    int n = rt_argv_len(i + 1, 64);
+    if (n > 64) { return ""; }
+    return rt_argv_copy(i + 1, n);
+}
+
+RtHost? rt_host_arg_address(int i) {
+    string a = rt_net_arg(i);
+    if (a.len() == 0) { return none; }
+    return rt_net_address_text(a);
+}
+
 // cap_net_issue6: sockaddr_in6 is family AF_INET6 (little-endian), port in network order,
 // flow information, the address and the scope identifier (both zero).
-RtHost? rt_net_issue6(int kind, string address, int port, int max_bytes, int max_live, string reach) {
-    if (port < 1 || port > 65535) { return none; }
-    string v = rt_net_parse_ipv6(address);
-    if (v.len() != 16) { return none; }
+RtHost? rt_net_issue6(int kind, RtHost addr, int max_bytes, int max_live, string reach) {
+    rt_host_kind(addr, RT_HK_NET_ADDRESS);
+    if (addr.domain != 6) { return none; }
+    int port = addr.size;
+    string v = addr.sa;
     string sa = char_str(10) + char_str(0) + char_str(port / 256) + char_str(port % 256)
         + char_str(0) + char_str(0) + char_str(0) + char_str(0) + v
         + char_str(0) + char_str(0) + char_str(0) + char_str(0);
     return rt_net_grant(kind, 10, sa, rt_net_class6(v), reach, max_bytes, max_live);
 }
 
-RtHost? rt_host_tcp(string address, int port, int max_bytes, int max_live, string reach) {
-    return rt_net_issue6(RT_HK_TCP_AUTH, address, port, max_bytes, max_live, reach);
+RtHost? rt_host_tcp(RtHost addr, int max_bytes, int max_live, string reach) {
+    return rt_net_issue6(RT_HK_TCP_AUTH, addr, max_bytes, max_live, reach);
 }
 
 // The IPv4 family: functions named rt_net4_ are emitted only in a build compiled with
@@ -3286,6 +3379,10 @@ string rt_net4_class(string v) {
     int a = v.at(0);
     int b = v.at(1);
     int c = v.at(2);
+    int d = v.at(3);
+    // 100.100.100.200 (Alibaba Cloud) and 168.63.129.16 (Azure host endpoint): metadata
+    // services inside granted classes (SINK-TYPES-NETWORK-V0.1 N2).
+    if ((a == 100 && b == 100 && c == 100 && d == 200) || (a == 168 && b == 63 && c == 129 && d == 16)) { return ""; }
     if (a == 127) { return "loopback"; }
     if (a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) || (a == 100 && b >= 64 && b <= 127)) { return "private"; }
     if (a == 0 || a >= 224 || (a == 169 && b == 254) || (a == 192 && b == 0 && (c == 0 || c == 2))
@@ -3293,18 +3390,47 @@ string rt_net4_class(string v) {
     return "public";
 }
 
+// cap_net_address_text in a --net-ipv4 build: IPv6 as rt_net_address_text, or a dotted quad
+// ":" port in a class.
+RtHost? rt_net4_address_text(string p) {
+    if (p.len() > 0 && p.at(0) == 91) { return rt_net_address_text(p); }
+    int colon = -1;
+    for (int i = 0; i < p.len() && colon < 0; i += 1) {
+        if (p.at(i) == 58) { colon = i; }
+    }
+    if (colon < 0) { return none; }
+    int port = rt_net_port(p.slice(colon + 1, p.len()));
+    if (port < 0) { return none; }
+    string v = rt_net4_parse(p.slice(0, colon));
+    if (v.len() != 4 || rt_net4_class(v) == "") { return none; }
+    return rt_net_address_new(v, 4, port);
+}
+
+RtHost rt_net4_address(string text) {
+    if (let h = rt_net4_address_text(text)) { return h; }
+    rt_panic("net_address() literal refused at run time (the checker and the runtime disagree)", "CWE-918", 0);
+    return rt_host_new(RT_HK_NET_ADDRESS);
+}
+
+RtHost? rt_net4_host_arg_address(int i) {
+    string a = rt_net_arg(i);
+    if (a.len() == 0) { return none; }
+    return rt_net4_address_text(a);
+}
+
 // cap_net4_issue: sockaddr_in is family AF_INET, port and address in network order, padding.
-RtHost? rt_net4_issue(int kind, string address, int port, int max_bytes, int max_live, string reach) {
-    if (port < 1 || port > 65535) { return none; }
-    string v = rt_net4_parse(address);
-    if (v.len() != 4) { return none; }
+RtHost? rt_net4_issue(int kind, RtHost addr, int max_bytes, int max_live, string reach) {
+    rt_host_kind(addr, RT_HK_NET_ADDRESS);
+    if (addr.domain != 4) { return none; }
+    int port = addr.size;
+    string v = addr.sa;
     string sa = char_str(2) + char_str(0) + char_str(port / 256) + char_str(port % 256) + v
         + char_str(0) + char_str(0) + char_str(0) + char_str(0) + char_str(0) + char_str(0) + char_str(0) + char_str(0);
     return rt_net_grant(kind, 2, sa, rt_net4_class(v), reach, max_bytes, max_live);
 }
 
-RtHost? rt_net4_host_tcp(string address, int port, int max_bytes, int max_live, string reach) {
-    return rt_net4_issue(RT_HK_TCP_AUTH, address, port, max_bytes, max_live, reach);
+RtHost? rt_net4_host_tcp(RtHost addr, int max_bytes, int max_live, string reach) {
+    return rt_net4_issue(RT_HK_TCP_AUTH, addr, max_bytes, max_live, reach);
 }
 
 // cap_net_check: a connection's status; a revoked authority poisons it.
@@ -3474,12 +3600,12 @@ string? rt_tcp_receive(RtHost s, int max, RtHost d) {
 
 const int RT_NET_MAX_DATAGRAM = 65507;
 
-RtHost? rt_host_udp(string address, int port, int max_bytes, int max_live, string reach) {
-    return rt_net_issue6(RT_HK_UDP_AUTH, address, port, max_bytes, max_live, reach);
+RtHost? rt_host_udp(RtHost addr, int max_bytes, int max_live, string reach) {
+    return rt_net_issue6(RT_HK_UDP_AUTH, addr, max_bytes, max_live, reach);
 }
 
-RtHost? rt_net4_host_udp(string address, int port, int max_bytes, int max_live, string reach) {
-    return rt_net4_issue(RT_HK_UDP_AUTH, address, port, max_bytes, max_live, reach);
+RtHost? rt_net4_host_udp(RtHost addr, int max_bytes, int max_live, string reach) {
+    return rt_net4_issue(RT_HK_UDP_AUTH, addr, max_bytes, max_live, reach);
 }
 
 // cap_udp_open.

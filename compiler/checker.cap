@@ -219,7 +219,9 @@ bool contains_grant(Type t) {
 }
 
 export void mismatch(Checker c, Node at, Type from, Type to, string where) {
-    if (from.k == TY_TAINT && is_contextual_text(to)) {
+    if (to.k == TY_HOST && to.name == "NetAddress" && from.k != TY_OPT) {
+        error_at(c.ctx, at, "CWE-918", "a network address is a NetAddress, not " + type_str(from) + ", in " + where + "; write net_address(\"[...]:port\") with a literal, pick one from literals (net_pick), or take the operator's with host_arg_address(i) in main");
+    } else if (from.k == TY_TAINT && is_contextual_text(to)) {
         error_at(c.ctx, at, "CWE-20", "untrusted input must pass through the matching context escaper before " + where);
     } else if (from.k == TY_TAINT && to.k == TY_STR) {
         error_at(c.ctx, at, "CWE-20", "untrusted input (Tainted) used as a trusted string in " + where + "; pass it through a validator or escaper first");
@@ -2311,6 +2313,7 @@ List<string> builtin_names() {
     b.push("net_deadline_after"); b.push("net_deadline_left_ms");
     b.push("host_tcp"); b.push("host_tcp4"); b.push("tcp_connect"); b.push("tcp_send"); b.push("tcp_receive"); b.push("net_status");
     b.push("host_udp"); b.push("host_udp4"); b.push("udp_open"); b.push("udp_send"); b.push("udp_receive");
+    b.push("net_address"); b.push("host_arg_address");
     return b;
 }
 
@@ -2573,25 +2576,75 @@ Type check_call(Checker c, Node e) {
         if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), "dir_error()"); }
         return mk_type(TY_INT);
     }
+    // Network addresses (docs/proposals/SINK-TYPES-NETWORK-V0.1.md, decision S4 of
+    // SINK-TYPES-V0.1): no string names a peer. A NetAddress is an address and a port, made only
+    // from a literal the compiler checks here or from the operator's command line, by position.
+    if (f == "net_address") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1) {
+            Node lit = e.kids[0];
+            if (lit.k != N_STR) {
+                error_at(c.ctx, lit, "CWE-918", "net_address() takes a string literal, so every peer the program can name is in its source; for the operator's choice use host_arg_address(i) in main, and to choose among literals by input use net_pick()");
+            } else {
+                string why = na_literal_error(lit.s, c.net_ipv4);
+                if (why != "") { error_at(c.ctx, lit, "CWE-918", "net_address(\"" + na_shown(lit.s) + "\"): " + why); }
+            }
+        }
+        return mk_named(TY_HOST, "NetAddress");
+    }
+    if (f == "host_arg_address") {
+        if (c.fn_name != "main" && !c.in_test) {
+            error_at(c.ctx, e, "CWE-250", "host_arg_address() carries the operator's choice of peer and may only be called in main or a test; pass the NetAddress to the code that needs it");
+        }
+        want_args(c, e, 0, 1, f);
+        if (n == 1) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "host_arg_address() argument position");
+            // Counted in every build, and never an error: the operator configuring a peer is
+            // the intended use (SINK-TYPES-NETWORK-V0.1 C9).
+            string which = "a computed position";
+            if (e.kids[0].k == N_INT) { which = "argument " + int_to_str(e.kids[0].n); }
+            report_at(c.ctx, e.file, e.line, e.col, false, "AUDIT", "network address chosen by the operator: host_arg_address(), " + which);
+        }
+        return mk_wrap(TY_OPT, mk_named(TY_HOST, "NetAddress"));
+    }
     if (f == "host_tcp" || f == "host_tcp4" || f == "host_udp" || f == "host_udp4") {
         // Issuer of network authority (docs/proposals/NETWORK-CLIENT-V0.1.md): main or a
         // test only, and the address class it grants must be a literal, visible in review.
         // IPv6 is the only family by default; IPv4 exists only in a --net-ipv4 build.
-        if ((f == "host_tcp4" || f == "host_udp4") && !c.net_ipv4) {
+        bool four = f == "host_tcp4" || f == "host_udp4";
+        if (four && !c.net_ipv4) {
             error_at(c.ctx, e, "", f + "() needs the IPv4 network family, which is not in this build: Capstan's network library is IPv6 only unless compiled with --net-ipv4 (Schooner allows no IPv4)");
         }
         if (c.fn_name != "main" && !c.in_test) {
             error_at(c.ctx, e, "CWE-250", f + "() issues network authority and may only be called in main or a test; pass the authority to the code that needs it");
         }
-        want_args(c, e, 0, 5, f);
-        if (n == 5) {
-            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), f + "() address");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), f + "() port");
-            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), f + "() byte budget");
-            expect_type(c, e, ty_of(e.kids[3]), mk_type(TY_INT), f + "() live-connection budget");
-            Node reach = e.kids[4];
-            if (reach.k != N_STR || (reach.s != "public" && reach.s != "private" && reach.s != "loopback")) {
+        want_args(c, e, 0, 4, f);
+        if (n == 4) {
+            expect_type(c, e.kids[0], ty_of(e.kids[0]), mk_named(TY_HOST, "NetAddress"), f + "() address");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), f + "() byte budget");
+            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), f + "() live-connection budget");
+            Node reach = e.kids[3];
+            bool reach_ok = reach.k == N_STR && (reach.s == "public" || reach.s == "private" || reach.s == "loopback");
+            if (!reach_ok) {
                 error_at(c.ctx, reach, "CWE-918", f + "() reach must be the literal \"public\", \"private\" or \"loopback\", so the address class it grants is fixed and visible in review");
+            }
+            // A literal address given directly: its family and class are known here, and an
+            // issuer that could never grant it is a mistake to report now (C4).
+            Node a0 = e.kids[0];
+            if (reach_ok && a0.k == N_CALL && a0.s == "net_address" && a0.kids.len() == 1 && a0.kids[0].k == N_STR
+                && na_literal_error(a0.kids[0].s, c.net_ipv4) == "") {
+                string fc = na_family_class(a0.kids[0].s, c.net_ipv4);
+                if (fc != "") {
+                    string fam = fc.slice(0, 1);
+                    string cls = fc.slice(1, fc.len());
+                    if (four && fam != "4") {
+                        error_at(c.ctx, a0, "CWE-918", f + "() grants IPv4 authority, and this address is IPv6; use " + f.slice(0, f.len() - 1) + "()");
+                    } else if (!four && fam != "6") {
+                        error_at(c.ctx, a0, "CWE-918", f + "() grants IPv6 authority, and this address is IPv4; use " + f + "4() in a --net-ipv4 build");
+                    } else if (cls != reach.s) {
+                        error_at(c.ctx, a0, "CWE-918", "this address is " + cls + ", and " + f + "() is asked for \"" + reach.s + "\": it would never be granted");
+                    }
+                }
             }
         }
         if (f == "host_udp" || f == "host_udp4") { return mk_wrap(TY_OPT, mk_named(TY_HOST, "UdpAuthority")); }
@@ -2680,6 +2733,9 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 1, f);
         if (n == 1 && ty_of(e.kids[0]).k != TY_HOST && ty_of(e.kids[0]).k != TY_ERR) {
             error_at(c.ctx, e, "", "host_close() expects a host handle, found " + type_str(ty_of(e.kids[0])));
+        }
+        if (n == 1 && ty_of(e.kids[0]).k == TY_HOST && ty_of(e.kids[0]).name == "NetAddress") {
+            error_at(c.ctx, e, "", "host_close() closes a resource, and a NetAddress holds none; close the authority made from it");
         }
         return mk_type(TY_VOID);
     }
@@ -4940,6 +4996,235 @@ bool resolve_dispatch(Mono m, Node call, List<Type> targs) {
         error_at(m.ctx, call, "CAP-GENERIC", type_str(targs[0]) + " does not implement " + iface_display(iface, iargs));
     }
     return true;
+}
+
+// ---- network address literals (docs/proposals/SINK-TYPES-NETWORK-V0.1.md) ---------------
+// The compiler's own run of the runtime's NetAddress grammar on a net_address() literal:
+// "[" RFC 5952 canonical IPv6 "]:" port, or dotted-quad IPv4 ":" port; a port is 1..65535 in
+// decimal with no sign or leading zero. Transcribed step for step from lib/native/rt.cap
+// (rt_net_parse_ipv6, rt_net4_parse, rt_net_class6, rt_net4_class, rt_net_port), which
+// tests/net/address.py checks against this and against runtime/capstan_rt.h.
+
+int na_hex(int ch) {
+    if (ch >= 48 && ch <= 57) { return ch - 48; }
+    if (ch >= 97 && ch <= 102) { return ch - 87; }
+    return -1;
+}
+
+string na_hex_text(int v) {
+    string digits = "0123456789abcdef";
+    if (v == 0) { return "0"; }
+    string out = "";
+    int x = v;
+    while (x > 0) {
+        out = digits.slice(x % 16, x % 16 + 1) + out;
+        x = x / 16;
+    }
+    return out;
+}
+
+// The 16 bytes of canonical IPv6 text, or an empty list.
+List<int> na_parse6(string a) {
+    List<int> bad = new List<int>();
+    if (a.len() < 2 || a.len() > 39) { return bad; }
+    List<int> g = new List<int>();
+    int gap = -1;
+    int i = 0;
+    if (a.at(0) == 58) {
+        if (a.at(1) != 58) { return bad; }
+        gap = 0;
+        i = 2;
+    }
+    while (i < a.len()) {
+        if (g.len() >= 8) { return bad; }
+        int start = i;
+        int v = 0;
+        while (i < a.len() && i - start < 4 && na_hex(a.at(i)) >= 0) {
+            v = v * 16 + na_hex(a.at(i));
+            i += 1;
+        }
+        if (i == start) { return bad; }
+        g.push(v);
+        if (i == a.len()) { break; }
+        if (a.at(i) != 58) { return bad; }
+        i += 1;
+        if (i < a.len() && a.at(i) == 58) {
+            if (gap >= 0) { return bad; }
+            gap = g.len();
+            i += 1;
+        } else if (i == a.len()) {
+            return bad;
+        }
+    }
+    int n = g.len();
+    if (gap < 0 && n != 8) { return bad; }
+    if (gap >= 0 && n > 6) { return bad; }
+    List<int> full = new List<int>();
+    int k = 0;
+    for (int j = 0; j < 8; j += 1) {
+        if (gap >= 0 && j >= gap && j < gap + 8 - n) {
+            full.push(0);
+        } else {
+            full.push(g[k]);
+            k += 1;
+        }
+    }
+    int best = -1;
+    int blen = 1;
+    int j2 = 0;
+    while (j2 < 8) {
+        if (full[j2] != 0) {
+            j2 += 1;
+            continue;
+        }
+        int e = j2;
+        while (e < 8 && full[e] == 0) { e += 1; }
+        if (e - j2 > blen) {
+            best = j2;
+            blen = e - j2;
+        }
+        j2 = e;
+    }
+    string text = "";
+    int j3 = 0;
+    while (j3 < 8) {
+        if (j3 == best) {
+            text = text + "::";
+            j3 += blen;
+            continue;
+        }
+        if (j3 > 0 && j3 != best + blen) { text = text + ":"; }
+        text = text + na_hex_text(full[j3]);
+        j3 += 1;
+    }
+    if (text != a) { return bad; }
+    List<int> out = new List<int>();
+    for (int j4 = 0; j4 < 8; j4 += 1) {
+        out.push(full[j4] / 256);
+        out.push(full[j4] % 256);
+    }
+    return out;
+}
+
+// "loopback", "private", "public", or "" if never granted (an allowlist, as cap_net_class6).
+string na_class6(List<int> v) {
+    bool zero = true;
+    for (int j = 0; j < 15; j += 1) {
+        if (v[j] != 0) { zero = false; }
+    }
+    if (zero && v[15] == 1) { return "loopback"; }
+    // Metadata and credential services inside fc00::/7 (decision N2): fd00:ec2::254 (AWS
+    // instance metadata), fd00:ec2::23 (AWS EKS Pod Identity Agent), fd20:ce::254 (GCP metadata).
+    bool middle = true;
+    for (int m = 4; m < 14; m += 1) {
+        if (v[m] != 0) { middle = false; }
+    }
+    if (middle && v[0] == 253 && v[1] == 0 && v[2] == 14 && v[3] == 194
+        && ((v[14] == 2 && v[15] == 84) || (v[14] == 0 && v[15] == 35))) { return ""; }
+    if (middle && v[0] == 253 && v[1] == 32 && v[2] == 0 && v[3] == 206 && v[14] == 2 && v[15] == 84) { return ""; }
+    if ((v[0] & 254) == 252) { return "private"; }
+    if ((v[0] & 224) != 32) { return ""; }
+    if (v[0] == 32 && v[1] == 1 && v[2] <= 1) { return ""; }
+    if (v[0] == 32 && v[1] == 1 && v[2] == 13 && v[3] == 184) { return ""; }
+    if (v[0] == 32 && v[1] == 2) { return ""; }
+    if (v[0] == 63 && v[1] == 255 && v[2] < 16) { return ""; }
+    return "public";
+}
+
+// The 4 bytes of a strict dotted quad, or an empty list.
+List<int> na_parse4(string a) {
+    List<int> bad = new List<int>();
+    List<int> out = new List<int>();
+    int i = 0;
+    for (int part = 0; part < 4; part += 1) {
+        if (part > 0) {
+            if (i >= a.len() || a.at(i) != 46) { return bad; }
+            i += 1;
+        }
+        int start = i;
+        int o = 0;
+        while (i < a.len() && a.at(i) >= 48 && a.at(i) <= 57 && i - start < 3) {
+            o = o * 10 + a.at(i) - 48;
+            i += 1;
+        }
+        if (i == start || o > 255 || (i - start > 1 && a.at(start) == 48)) { return bad; }
+        out.push(o);
+    }
+    if (i != a.len()) { return bad; }
+    return out;
+}
+
+// As cap_net4_class, with the metadata services of decision N2.
+string na_class4(List<int> v) {
+    int a = v[0];
+    int b = v[1];
+    int c = v[2];
+    int d = v[3];
+    if ((a == 100 && b == 100 && c == 100 && d == 200) || (a == 168 && b == 63 && c == 129 && d == 16)) { return ""; }
+    if (a == 127) { return "loopback"; }
+    if (a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) || (a == 100 && b >= 64 && b <= 127)) { return "private"; }
+    if (a == 0 || a >= 224 || (a == 169 && b == 254) || (a == 192 && b == 0 && (c == 0 || c == 2))
+        || (a == 198 && (b == 18 || b == 19)) || (a == 198 && b == 51 && c == 100) || (a == 203 && b == 0 && c == 113)) { return ""; }
+    return "public";
+}
+
+// A port: 1..65535 in decimal, no sign, no leading zero; or -1.
+int na_port(string p) {
+    if (p.len() < 1 || p.len() > 5 || p.at(0) == 48) { return -1; }
+    int v = 0;
+    for (int i = 0; i < p.len(); i += 1) {
+        int ch = p.at(i);
+        if (ch < 48 || ch > 57) { return -1; }
+        v = v * 10 + ch - 48;
+    }
+    if (v > 65535) { return -1; }
+    return v;
+}
+
+// "6" or "4" for the family, then the class ("" if never granted); or "" if the text is not a
+// NetAddress at all. IPv4 is recognised whatever the build; na_literal_error() says whether
+// this build has it.
+string na_family_class(string text, bool ipv4) {
+    if (text.len() > 0 && text.at(0) == 91) {
+        int close = -1;
+        for (int i = 1; i < text.len() && close < 0; i += 1) {
+            if (text.at(i) == 93) { close = i; }
+        }
+        if (close < 0 || close + 1 >= text.len() || text.at(close + 1) != 58) { return ""; }
+        if (na_port(text.slice(close + 2, text.len())) < 0) { return ""; }
+        List<int> v6 = na_parse6(text.slice(1, close));
+        if (v6.len() != 16) { return ""; }
+        return "6" + na_class6(v6);
+    }
+    int colon = -1;
+    for (int i = 0; i < text.len() && colon < 0; i += 1) {
+        if (text.at(i) == 58) { colon = i; }
+    }
+    if (colon < 0 || na_port(text.slice(colon + 1, text.len())) < 0) { return ""; }
+    List<int> v4 = na_parse4(text.slice(0, colon));
+    if (v4.len() != 4) { return ""; }
+    return "4" + na_class4(v4);
+}
+
+// Why a net_address() literal is refused, or "" if it is a NetAddress of this build.
+string na_literal_error(string text, bool ipv4) {
+    string fc = na_family_class(text, ipv4);
+    if (fc == "") {
+        return "not a network address: write \"[\" canonical IPv6 (RFC 5952: lowercase, no leading zeros, :: for the longest run of zero groups) \"]:\" and a port 1..65535 with no leading zero, or in a --net-ipv4 build a dotted quad \":\" port";
+    }
+    if (fc.slice(0, 1) == "4" && !ipv4) {
+        return "an IPv4 address needs the IPv4 network family, which is not in this build (capstanc --net-ipv4; Schooner allows no IPv4)";
+    }
+    if (fc.len() == 1) {
+        return "this address is in no class any issuer grants (unspecified, link-local, multicast, documentation, IPv4 embedded in IPv6, one of the listed metadata and credential endpoints, ...), so it could never be reached";
+    }
+    return "";
+}
+
+// The literal as the diagnostic shows it: at most 64 bytes of the source's own (escaped) text.
+string na_shown(string s) {
+    if (s.len() > 64) { return s.slice(0, 64) + "..."; }
+    return s;
 }
 
 // ---- Result propagation: `?` (V0.5-DESIGN.md section 5) ------------------------

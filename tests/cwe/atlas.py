@@ -63,7 +63,7 @@ LAYER_OVERRIDE = {
     # absent because the standard library offers no such API, not because the language lacks a construct
     **{(c, "absent"): "stdlib" for c in (611, 776, 917, 1333, 185, 732, 367, 15, 114, 426, 427, 494, 319,
                                          326, 329, 323, 324, 325, 780, 347, 295, 297, 335, 336, 337, 1204,
-                                         918, 243, 560, 558, 91, 502, 499, 364, 479, 404, 772, 775, 459)},
+                                         243, 560, 558, 91, 502, 499, 364, 479, 404, 772, 775, 459)},
     # refused only because no such builtin exists (the checker's message is a hint)
     **{(c, "reject"): "stdlib" for c in (327, 328, 477, 330, 331, 338, 120, 242, 676)},
     # neutral because of the language's own values, its types, or the runtime, not a library API
@@ -723,7 +723,15 @@ add(841, "Improper enforcement of behavioral workflow", "logic",
 add(837, "Improper enforcement of a single, unique action", "logic", "void redeem(int voucher) { }" + MAIN, note="Business rule.")
 add(799, "Improper control of interaction frequency", "logic", "void send_code(Tainted phone) { }" + MAIN, note="Rate limiting is a design decision.")
 add(601, "URL redirection to untrusted site (open redirect)", "na", note="No web facility.")
-add(918, "Server-side request forgery", "absent", NET)
+add(918, "Server-side request forgery", "reject",
+    'int main() { if (let line = read_line(256)) { if (let t = host_tcp(line, 65536, 1, "private")) { host_close(t); } } return 0; }',
+    "CWE-918",
+    "A network issuer takes a NetAddress, which only net_address() of a literal the compiler checks, or host_arg_address() "
+    "from the operator's command line in main, makes: no string, Tainted or int becomes one (SINK-TYPES-NETWORK-V0.1). "
+    "There is no host-name resolution, so no rebinding. Never granted: link-local addresses (169.254.0.0/16, fe80::/10) "
+    "and the endpoints fd00:ec2::254, fd00:ec2::23, fd20:ce::254, 100.100.100.200 and 168.63.129.16. "
+    "NAT64 with a network-specific prefix (RFC 6052) can still reach a metadata address through a public-looking one. "
+    "Which of the addresses the source names the input selects is the program's logic.")
 add(1188, "Insecure default initialization of resource", "reject",
     "struct Config { bool tls; }\nint main() { Config c = new Config{}; return 0; }", "CWE-908",
     "There are no implicit defaults; every field must be given.")

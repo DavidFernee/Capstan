@@ -2370,6 +2370,8 @@ string prelude_builtin(string f) {
     if (f == "net_status") { return "rt_net_status"; }
     if (f == "host_udp") { return "rt_host_udp"; }
     if (f == "host_udp4") { return "rt_net4_host_udp"; }
+    if (f == "net_address") { return "rt_net_address"; }
+    if (f == "host_arg_address") { return "rt_host_arg_address"; }
     if (f == "udp_open") { return "rt_udp_open"; }
     if (f == "udp_send") { return "rt_udp_send"; }
     if (f == "udp_receive") { return "rt_udp_receive"; }
@@ -2521,6 +2523,10 @@ void nx_call(NGen g, Node e) {
         return;
     }
     string pf = prelude_builtin(f);
+    // In a --net-ipv4 build an address may be IPv4, which only the rt_net4_ functions parse;
+    // otherwise those are not in the executable at all (nx_omitted).
+    if (g.c.net_ipv4 && f == "net_address") { pf = "rt_net4_address"; }
+    if (g.c.net_ipv4 && f == "host_arg_address") { pf = "rt_net4_host_arg_address"; }
     if (pf != "") {
         for (int i = 0; i < e.kids.len(); i += 1) {
             nx_expr(g, e.kids[i]);
