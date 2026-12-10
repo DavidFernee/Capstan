@@ -1,8 +1,8 @@
 # Termination v0.1: no infinite loop, no unbounded recursion
 
-**Status:** proposal for David's decision; nothing is implemented. Section 2 is a measurement of
-`main` at 9f2a52c1 (10 December 2026); sections 3 to 8 are a design. Decisions T1 to T10 in
-section 9 are open.
+**Status:** adopted. David accepted T1 to T10 on 10 December 2026 (see "Decisions" at the end).
+Section 2 is a measurement of `main` at 9f2a52c1 (10 December 2026); sections 3 to 8 are the design.
+Stage 1 (syntax, report, ratchet) is implemented on lane/language/termination-syntax.
 **Direction it answers:** D16 in `docs/proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md` (PR #1044):
 infinite loops (CWE-835) and unbounded recursion (CWE-674) become inexpressible, language-wide.
 "Our design principle must always be to make vulnerabilities inexpressible." D16 asks first for a
