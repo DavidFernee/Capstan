@@ -6,3 +6,8 @@
   (GCC and Clang at `-O0`, `-O2`, `-O3`, and GCC with ASan), the new clear leaves none in any. The
   strings benchmark falls from 3,273 M to 2,451 M instructions (2.39× to 1.79× of C). See
   `docs/architecture/RUNTIME-PERFORMANCE-V04.md`.
+- Maps (C runtime): the structural invariants are checked once at the start of each operation, as
+  before, with the range conditions merged into unsigned comparisons; the key's null check is made
+  where the key is dereferenced rather than at every probe, and the repeated checks are kept in
+  `CAP_MAP_VERIFY` builds, which the unit tests now also run. A new unit test breaks each of the 16
+  invariants on its own and requires every kind of operation to stop.

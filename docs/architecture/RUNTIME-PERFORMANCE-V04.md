@@ -107,3 +107,38 @@ in `cap_map_k0` and `cap_map_k1` for the life of the process, as before.
 | no wipe at all (benchmark study's experiment; not a candidate) | 2,206 M | 1.61 |
 
 The clear costs about 60 instructions per hash, against about 270 for the six wipes.
+
+## 3. Map invariants: once per operation
+
+The benchmark study read `cap_map_find_h` as validating the map's invariants on every probe. It did
+not: the full structural check already ran once, at the start of the lookup, and every map
+operation goes through exactly one lookup. What did repeat was:
+
+- `cap_map_set` checked a subset of the same conditions again after its own lookup, with nothing
+  changed in between;
+- every probe tested the entry's key for null, loading `keys[pos]` (another cache line) even when
+  the kept hashes already ruled the entry out.
+
+Now:
+
+- The start-of-operation check (`cap_map_invariants_hold`) tests every condition it tested before,
+  with the range conditions merged into unsigned comparisons (`len <= used <= cap` as unsigned,
+  where a negative value is huge, plus `cap >= 0`). Evaluating all conditions without branches was
+  tried and was slower (107 instructions a lookup against 95).
+- Per probe, the index entry's range is one unsigned comparison (`entry - 1 < used`), and the
+  key's null check is made where the key is dereferenced: only when the kept hash matches, before
+  the string comparison. No key is ever dereferenced unchecked.
+- `CAP_MAP_VERIFY` builds keep the repeated checks too (the subset in `cap_map_set` and the null
+  check at every probe); `tests/run.sh` runs the unit tests in that build as well.
+- A new unit test, `test_map_invariants_once_per_operation`, breaks each of the 16 invariants on
+  its own in an otherwise valid map and requires a lookup, an update and an insertion each to stop;
+  with any one condition removed from the check it fails.
+
+| strings benchmark | `cap_map_find_h` Ir | total Ir | ratio to C |
+|---|---|---|---|
+| before (after section 1) | 398 M | 2,453 M | 1.79 |
+| conditions evaluated without branches (rejected) | 428 M | 2,480 M | 1.81 |
+| merged short-circuit check, null check at comparison (shipped) | 379 M | 2,430 M | 1.78 |
+
+The remaining cost of the check falls with the number of operations: section 2 turns a
+get-then-set into one operation.

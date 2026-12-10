@@ -864,6 +864,51 @@ static void trigger_map_more_live_than_used(void) {
     (void)cap_map_find(m, CAP_LIT("a", 1));
 }
 
+/* Each map invariant broken on its own, in a map that is otherwise valid (two live
+   entries): the check at the start of the operation must stop every one,
+   whether the operation is a lookup, an update or an insertion. Since the checks became
+   once per operation (docs/architecture/RUNTIME-PERFORMANCE-V04.md, section 3) these
+   cases show that none was lost when the conditions were merged. The last two break the
+   index entry that a probe for "a" meets first, which only a probe can find. */
+static int map_breakage;
+static int map_breakage_op;
+static void trigger_broken_map_invariant(void) {
+    CapMap *m = cap_map_new();
+    cap_map_set(m, CAP_LIT("a", 1), cap_vi(1));
+    cap_map_set(m, CAP_LIT("b", 1), cap_vi(2));
+    switch (map_breakage) {
+    case 0: m->len = -1; break;
+    case 1: m->used = -1; break;
+    case 2: m->cap = -1; break;
+    case 3: m->len = m->used + 1; break;
+    case 4: m->used = m->cap + 1; break;
+    case 5: m->keys = NULL; break;
+    case 6: m->vals = NULL; break;
+    case 7: m->hashes = NULL; break;
+    case 8: m->index_cap = -1; break;
+    case 9: m->index_cap = INT64_MIN; break;
+    case 10: m->index_cap = 6; break;
+    case 11: m->index = NULL; break;
+    case 12: m->index_cap = 2; break;                 /* used 2 > 2 / 2 */
+    case 13: m->index_cap = 0; break;                 /* entries in use, no index */
+    case 14: m->index[cap_hash_str(CAP_LIT("a", 1)) & (uint64_t)(m->index_cap - 1)] = -5; break;  /* below -1 */
+    default: m->index[cap_hash_str(CAP_LIT("a", 1)) & (uint64_t)(m->index_cap - 1)] = 3; break;    /* beyond used */
+    }
+    if (map_breakage_op == 0) (void)cap_map_find(m, CAP_LIT("a", 1));
+    else if (map_breakage_op == 1) cap_map_set(m, CAP_LIT("a", 1), cap_vi(3));
+    else cap_map_set(m, CAP_LIT("c", 1), cap_vi(3));
+}
+static void test_map_invariants_once_per_operation(void) {
+    for (map_breakage_op = 0; map_breakage_op < 3; map_breakage_op++)
+        for (map_breakage = 0; map_breakage <= 15; map_breakage++) {
+            /* Breakages 14 and 15 are in the index, met only by a probe through slot a. */
+            if (map_breakage >= 14 && map_breakage_op == 2) continue;
+            int stopped = expect_runtime_panic(trigger_broken_map_invariant);
+            if (!stopped) fprintf(stderr, "map invariant %d not checked by operation %d\n", map_breakage, map_breakage_op);
+            CHECK(stopped);
+        }
+}
+
 /* Removal leaves a dead entry (constant time) until half the entries are dead; then the
    live ones are moved down in order. Whatever the internal state, the keys come back in
    insertion order, and removing every key costs time linear in their number. */
@@ -1786,6 +1831,7 @@ int main(void) {
     test_runtime_growth_arithmetic();
     test_collections();
     test_map_removal();
+    test_map_invariants_once_per_operation();
     test_collection_slot_clearing();
     test_arithmetic();
     scrub_stack(16);    /* the 100,000-key map from test_collections must not look live */

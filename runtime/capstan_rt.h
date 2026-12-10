@@ -813,34 +813,60 @@ static CapMap *cap_map_new(void) {
     return (CapMap *)cap_alloc(sizeof(CapMap));
 }
 
+/* Map invariants, checked once at the start of every map operation (cap_map_find_h, which
+   every lookup, update, insertion and removal goes through), never per probe:
+     0 <= len <= used <= cap: unsigned comparisons, where a negative len or used is huge,
+       and cap >= 0;
+     the entry arrays are present when cap > 0;
+     index_cap is 0 or a power of two, and its array is present when it is not 0;
+     used <= index_cap / 2, so that an empty index has no entries in use and a probe always
+       reaches an empty slot.
+   Short-circuit evaluation is cheaper here than evaluating every condition without
+   branches: in the strings benchmark a lookup costs 95 instructions this way, 107 the
+   other (and 99 before the conditions were merged).
+   Building with CAP_MAP_VERIFY also repeats the checks that the start of the operation
+   has already made (in cap_map_set after its lookup, and a null-key check at every probe
+   rather than only before a key is compared); the unit tests run that build too. */
+static inline bool cap_map_invariants_hold(const CapMap *m) {
+    uint64_t ic = (uint64_t)m->index_cap;
+    if ((uint64_t)m->len > (uint64_t)m->used || (uint64_t)m->used > (uint64_t)m->cap || m->cap < 0) return false;
+    if (m->cap > 0 && (!m->keys || !m->vals || !m->hashes)) return false;
+    if (m->index_cap < 0 || (ic & (ic - 1)) != 0) return false;
+    if (ic > 0 && !m->index) return false;
+    return (uint64_t)m->used <= ic / 2;
+}
+
 /* The position of k (and, through slot, where the index points to it), or -1. h is k's hash. */
 static int64_t cap_map_find_h(CapMap *m, CapStr *k, uint64_t h, int64_t *slot) {
     /* Validate the complete probe invariant before deriving an index or
        dereferencing any backing array. A corrupt index entry must not turn a
        lookup into an out-of-bounds read. */
-    if (!m || !k || m->len < 0 || m->cap < 0 || m->len > m->used || m->used > m->cap ||
-        (m->cap > 0 && (!m->keys || !m->vals || !m->hashes)) ||
-        m->index_cap < 0 ||
-        (m->index_cap != 0 && (m->index_cap & (m->index_cap - 1)) != 0) ||
-        (m->index_cap > 0 && !m->index) ||
-        (m->index_cap == 0 && m->used != 0) ||
-        (m->index_cap > 0 && m->used > m->index_cap / 2))
+    if (CAP_UNLIKELY(!m || !k || !cap_map_invariants_hold(m)))
         cap_panic("invalid map lookup invariants", "CWE-682", 0);
     if (m->index_cap == 0) return -1;
     uint64_t mask = (uint64_t)m->index_cap - 1;
+    uint64_t used = (uint64_t)m->used;
     uint64_t s = h & mask;
     for (int64_t probes = 0; probes < m->index_cap; probes++) {
         int64_t entry = m->index[s];
         if (entry == 0) return -1;
         if (entry != -1) {
-            if (entry < 1 || entry > m->used)
+            /* 1 <= entry <= used, in one comparison: below 1 wraps to huge. */
+            if (CAP_UNLIKELY((uint64_t)entry - 1 >= used))
                 cap_panic("map index entry outside live range", "CWE-125", 0);
             int64_t pos = entry - 1;
+#ifdef CAP_MAP_VERIFY
             if (!m->keys[pos])
                 cap_panic("null key in live map entry", "CWE-476", 0);
-            if (m->hashes[pos] == h && cap_str_eq(m->keys[pos], k)) {
-                if (slot) *slot = (int64_t)s;
-                return pos;
+#endif
+            if (m->hashes[pos] == h) {
+                /* Checked before the key is dereferenced, at every comparison. */
+                if (CAP_UNLIKELY(!m->keys[pos]))
+                    cap_panic("null key in live map entry", "CWE-476", 0);
+                if (cap_str_eq(m->keys[pos], k)) {
+                    if (slot) *slot = (int64_t)s;
+                    return pos;
+                }
             }
         }
         s = (s + 1) & mask;
@@ -905,10 +931,14 @@ static void cap_map_set(CapMap *m, CapStr *k, CapVal v) {
     uint64_t h = cap_hash_str(k);
     int64_t pos = cap_map_find_h(m, k, h, NULL);
     if (pos >= 0) { m->vals[pos] = v; return; }
+#ifdef CAP_MAP_VERIFY
+    /* cap_map_find_h checked all of this (and more) at the start of this operation, and
+       nothing has changed the map since. */
     if (CAP_UNLIKELY(m->len < 0 || m->cap < 0 || m->len > m->used || m->used > m->cap ||
                      m->index_cap < 0 ||
                      (m->index_cap != 0 && (m->index_cap & (m->index_cap - 1)) != 0)))
         cap_panic("invalid map length/capacity", "CWE-682", 0);
+#endif
     if (m->used == m->cap) {
         if (m->used == INT64_MAX)
             cap_panic("map length exceeds allocation limit", "CWE-789", 0);
