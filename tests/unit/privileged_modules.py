@@ -186,8 +186,9 @@ def check_seachest_tests(root, capstanc, work):
         "int main() { return sc_sha256(new List<int>()).len() + seachest_jitter_steps(0); }\n")
     sha = os.path.join(root, "lib", "seachest", "sha256.cap")
     code, out = run([capstanc, "check", "--seachest-tests", sha, evil], proj)
-    if code != 1 or not all(w in out for w in (
-            "error[CWE-284]", "sc_sha256", "seachest_jitter_steps() is internal to Seachest")):
+    if (code != 1
+            or not re.search(r"error\[CWE-284\]: [^\n]*sc_sha256[^\n]* is internal to Seachest", out)
+            or "error[CWE-284]: seachest_jitter_steps() is internal to Seachest" not in out):
         fail("%s: forged internal call/jitter probe not refused (exit %d): %s" % (name, code, out[:800]))
     open(evil, "w").write(
         "int main() { SeachestModule m = seachest_open_for_failure_test(0); return 0; }\n")
