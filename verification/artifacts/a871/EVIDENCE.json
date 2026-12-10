@@ -6,15 +6,15 @@
     "sha256": "e3c847df529958e50a7848dffeec5df37d403a1803d62f9cdc8c917a8784796f"
   },
   "compiler": {
-    "revision": "cc6183557c3c98b1f2b50a4365047af273b7573e",
-    "note": "the first commit holding this runtime (the validate_path segment rules, CWE-72 and related, with the AppleDouble rule, and escape_html replacing control characters, CWE-79), which moves rt:stack_overflow to 0x41956d: only the jb displacement in f changes. Earlier re-pin for the CWE-1389 validate_int change (#887); compiler/native.cap is unchanged since #877. First recorded at main 27ad1360",
+    "revision": "42978eac6d347d0852d0d5e0a39c169592850f69",
+    "note": "the first commit holding this runtime (the validate_path segment rules, CWE-72 and related, with the AppleDouble rule, escape_html replacing control characters, CWE-79, the collector's allocation order, and url() for the typed HTML Url type), which moves f to 0x400d97 and its rel32 and data-address fields with it; f's fixed bytes are unchanged. Earlier re-pin for the CWE-1389 validate_int change (#887); compiler/native.cap's digest is updated for the Helm H0B bare-metal change on main (289f244d), which leaves this artifact's bytes unchanged; before that it was unchanged since #877. First recorded at main 27ad1360",
     "native_cap": {
       "path": "compiler/native.cap",
-      "sha256": "e2600526bf93db2dc52ce605ca7e2cadbf3ef330afaffb251aefdc782091d1ea"
+      "sha256": "ef95913724b63ec673a3c17ddac2e3f928b02be0df751d151fc1b7495095f1a0"
     },
     "runtime": {
       "path": "lib/native/rt.cap",
-      "sha256": "d1ae2760bb30e583ed9d3e30b77a458865bb9dadf662177b2a8e1a14ddbbc479"
+      "sha256": "657a19a9ab7b429eaf7dc3fa3bcf8ba4a01eb05d63268f73150ea0595c199087"
     }
   },
   "build": {
@@ -24,17 +24,17 @@
     "host": "Linux x86-64"
   },
   "artifact": {
-    "sha256": "de658bf157b2b90cf882f69e5efaff4418701f005da8a06ab259b1c46814e55e",
-    "size": 134040,
+    "sha256": "b6773be457111f627e5a4e0f78f5b3250e93807b8e7374d32b2dc45e61e2b390",
+    "size": 201848,
     "exit_status": 2
   },
   "covered": {
     "symbol": "f",
-    "start": "0x400d6d",
-    "end": "0x400e46",
+    "start": "0x400f94",
+    "end": "0x40106d",
     "length": 217,
-    "bytes": "554889e568f815001049c7c300000010493ba3501000000f82e38701004881ec180000000f1f44000048b8d8fcffffffffff7f488985f0ffffff48c7c020030000488985e8ffffff488b85f0ffffff50488b85e8ffffff4889c1584801c80f811f00000048c7c0d81500105048c7c0c01500105048c7c00700000050e8d22200000f0b488985e0ffffff488b85e0ffffff5048c7c0000000004889c1584839c80f9cc0480fb6c04885c00f841100000048c7c0010000004889ec5dc3e90000000048c7c0020000004889ec5dc348c7c0000000004889ec5dc3",
-    "sha256": "b6766262e9a1b9fe430c64575dd05b46d5d3d92f48c7f9956f3b4e2019c6e88f",
+    "bytes": "554889e5687816001049c7c300000010493ba3501000000f82a05602004881ec180000000f1f44000048b8d8fcffffffffff7f488985f0ffffff48c7c020030000488985e8ffffff488b85f0ffffff50488b85e8ffffff4889c1584801c80f811f00000048c7c0581600105048c7c0401600105048c7c00700000050e8d22200000f0b488985e0ffffff488b85e0ffffff5048c7c0000000004889c1584839c80f9cc0480fb6c04885c00f841100000048c7c0010000004889ec5dc3e90000000048c7c0020000004889ec5dc348c7c0000000004889ec5dc3",
+    "sha256": "02508a5fd058b6e4ff6baa39c983b82a0d9c315028cf130b0339dea54b81364c",
     "range_rule": "from f's address in the emitted map to the next symbol's address; the file offset is read from the PT_LOAD program headers"
   },
   "open_fields": [
@@ -42,7 +42,7 @@
       "offset": 5,
       "kind": "data_address",
       "meaning": "frame descriptor pushed by the prologue (push imm32)",
-      "value": "0x100015f8",
+      "value": "0x10001678",
       "data_hex": "0000000000000000"
     },
     {
@@ -68,14 +68,14 @@
       "offset": 103,
       "kind": "data_address",
       "meaning": "panic message: length-prefixed 'integer overflow in +'",
-      "value": "0x100015d8",
+      "value": "0x10001658",
       "data_hex": "1500000000000000696e7465676572206f766572666c6f7720696e202b"
     },
     {
       "offset": 111,
       "kind": "data_address",
       "meaning": "panic CWE: length-prefixed 'CWE-190'",
-      "value": "0x100015c0",
+      "value": "0x10001640",
       "data_hex": "07000000000000004357452d313930"
     },
     {
@@ -94,7 +94,7 @@
   "assumptions": [
     "The Linux loader maps the first PT_LOAD segment (read, execute) at virtual address 0x400000 from file offset 0, and the data segment at 0x10000000, as the ELF program headers say; no position-independent relocation is applied at load.",
     "Execution of f starts at its map address with a return address on the stack, as main's call provides; rbp, rsp and the stack limit at [data base + 0x1050] are as the runtime's _start sets them.",
-    "The frame descriptor at 0x100015f8 and the words at the data base 0x10000000 are zero in the file and written by the runtime at start-up; the correspondence treats them as values set before f runs, not as file contents.",
+    "The frame descriptor at 0x10001608 and the words at the data base 0x10000000 are zero in the file and written by the runtime at start-up; the correspondence treats them as values set before f runs, not as file contents.",
     "rt_panic does not return: it flushes output and requests exit with status 101 through Linux exit_group. A trap follows every native panic call (#860), so a handler that returned would fault rather than continue into the success path.",
     "rt:stack_overflow does not return into f: it writes its CWE-674 message to standard error and issues Linux exit_group(101) (compiler/native.cap, emit_stack_overflow). No trap follows that system call, so its non-return rests on the kernel honouring exit_group.",
     "The covered slice is f alone. main, the runtime, the data segment beyond the recorded fields, and the ELF header are outside it."

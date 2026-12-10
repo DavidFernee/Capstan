@@ -10,7 +10,7 @@
 // Output: one line per sample, "<operation> <class> <nanoseconds>", then "done <checksum>".
 // Inputs are made a batch at a time before any of them is timed; only the operation is
 // timed. Randomness comes
-// from an HMAC_DRBG with fixed entropy, so a run is reproducible apart from the timings.
+// from a CTR_DRBG with fixed entropy, so a run is reproducible apart from the timings.
 //
 // Input: one line, the number of samples per operation (default 2000).
 
@@ -142,6 +142,92 @@ void main() {
             int t1 = seachest_clock_ns();
             if (ok) { check = check + 1; }
             println("gcm-open-bad-tag " + to_text(cls[i]) + " " + to_text(t1 - t0));
+        }
+    }
+
+    // The AES-256 inverse cipher (key unwrapping uses it): the fixed all-zero key against
+    // random keys.
+    for (int b = 0; b < samples; b += batch) {
+        List<int> cls = new List<int>();
+        List<ScAes256> ctxs = new List<ScAes256>();
+        List<List<int>> blocks = new List<List<int>>();
+        for (int i = 0; i < batch; i += 1) {
+            int c = coin(d);
+            List<int> rk = bytes_from(d, 32);
+            if (c == 0) { rk = fill(32, 0); }
+            cls.push(c);
+            ctxs.push(sc_aes256_init(rk));
+            blocks.push(bytes_from(d, 16));
+        }
+        for (int i = 0; i < batch; i += 1) {
+            int t0 = seachest_clock_ns();
+            bool ok = sc_aes256_decrypt_blocks(ctxs[i], blocks[i], 0, blocks[i], 0, 1);
+            int t1 = seachest_clock_ns();
+            sc_aes256_wipe(ctxs[i]);
+            if (ok) { check = check ^ blocks[i][0]; }
+            println("aes256-decrypt " + to_text(cls[i]) + " " + to_text(t1 - t0));
+        }
+    }
+
+    // AES-256 KW unwrapping (the wrap services' 48-byte texts) that must fail: a wrong
+    // integrity value in the first byte against the last, so an early-exit check would show.
+    // Both are made by running W on a chosen first semiblock, so they reach the check intact.
+    List<int> wkey = bytes_from(d, 32);
+    List<List<int>> kw_bad = new List<List<int>>();
+    for (int v = 0; v < 2; v += 1) {
+        List<int> sv = join_bytes(fill(8, 0xA6), bytes_from(d, 40));
+        if (v == 0) { sv[0] = 0xA7; } else { sv[7] = 0xA7; }
+        ScAes256 wctx = sc_aes256_init(wkey);
+        if (!sc_kw_w(wctx, sv, 6, fill(16, 0))) { check = check + 1; }
+        sc_aes256_wipe(wctx);
+        kw_bad.push(sv);
+    }
+    // KWP unwrapping that must fail: a wrong ICV2 against a valid ICV2 with a length
+    // indicator out of range, so the length and padding checks must cost what the ICV
+    // check costs.
+    List<List<int>> kwp_bad = new List<List<int>>();
+    for (int v2 = 0; v2 < 2; v2 += 1) {
+        List<int> head = new List<int>();
+        head.push(0xA6);
+        head.push(0x59);
+        head.push(0x59);
+        head.push(0xA6);
+        if (v2 == 0) { head[3] = 0xA7; }
+        head.push(0);
+        head.push(0);
+        head.push(0);
+        head.push(21);
+        if (v2 == 1) { head[7] = 33; }
+        List<int> sv2 = join_bytes(head, join_bytes(bytes_from(d, 21), fill(3, 0)));
+        ScAes256 pctx = sc_aes256_init(wkey);
+        if (!sc_kw_w(pctx, sv2, 4, fill(16, 0))) { check = check + 1; }
+        sc_aes256_wipe(pctx);
+        kwp_bad.push(sv2);
+    }
+    for (int b = 0; b < samples; b += batch) {
+        List<int> cls = new List<int>();
+        for (int i = 0; i < batch; i += 1) { cls.push(coin(d)); }
+        for (int i = 0; i < batch; i += 1) {
+            int t0 = seachest_clock_ns();
+            bool ok = false;
+            match (sc_kw_unwrap(wkey, false, kw_bad[cls[i]])) {
+                case Ok(_p) { ok = true; }
+                case Fail(_why) { ok = false; }
+            }
+            int t1 = seachest_clock_ns();
+            if (ok) { check = check + 1; }
+            println("kw-unwrap-bad " + to_text(cls[i]) + " " + to_text(t1 - t0));
+        }
+        for (int i = 0; i < batch; i += 1) {
+            int t0 = seachest_clock_ns();
+            bool ok = false;
+            match (sc_kw_unwrap(wkey, true, kwp_bad[cls[i]])) {
+                case Ok(_p) { ok = true; }
+                case Fail(_why) { ok = false; }
+            }
+            int t1 = seachest_clock_ns();
+            if (ok) { check = check + 1; }
+            println("kwp-unwrap-bad " + to_text(cls[i]) + " " + to_text(t1 - t0));
         }
     }
 

@@ -1,0 +1,153 @@
+// spec: builtins.crypto
+// Built with lib/seachest/api.cap and lib/seachest/kw.cap (which imports aes.cap) and run by
+// tests/seachest/kw/check.py, which writes one request per line on standard input and checks
+// one answer line per request. Requests are a letter and fields of hex bytes separated by
+// spaces ("-" is empty):
+//
+//   D key data            the AES-256 inverse cipher on each 16-byte block, four at a time
+//   E key data            the forward cipher, the same way
+//   K key payload         sc_kw_wrap, KW          U key wrapped   sc_kw_unwrap, KW
+//   P key payload         sc_kw_wrap, KWP         Q key wrapped   sc_kw_unwrap, KWP
+//   I                     the inverse S-box over all 256 byte values (64 lanes at a time)
+//   W                     wiped and wrongly-sized keys refuse to decipher
+//   B                     lists holding values outside 0..255 are refused
+//
+// No primitive constant lives here: vectors arrive as hex on standard input.
+
+int hex_digit(int c) {
+    if (c >= 48 && c <= 57) { return c - 48; }
+    if (c >= 97 && c <= 102) { return c - 87; }
+    if (c >= 65 && c <= 70) { return c - 55; }
+    return 0;
+}
+
+string hex(List<int> bytes) {
+    string digits = "0123456789abcdef";
+    List<string> parts = new List<string>();
+    for (int i = 0; i < bytes.len(); i += 1) {
+        parts.push(digits.slice(bytes[i] >>> 4, (bytes[i] >>> 4) + 1));
+        parts.push(digits.slice(bytes[i] & 15, (bytes[i] & 15) + 1));
+    }
+    return join(parts, "");
+}
+
+// The space-separated fields after the request letter, each decoded from hex.
+List<List<int>> fields(Tainted line) {
+    List<List<int>> out = new List<List<int>>();
+    int i = 1;
+    while (i < line.len()) {
+        while (i < line.len() && line.at(i) == 32) { i += 1; }
+        if (i < line.len()) {
+            int start = i;
+            while (i < line.len() && line.at(i) != 32) { i += 1; }
+            List<int> f = new List<int>();
+            for (int j = start; j + 1 < i; j += 2) { f.push(hex_digit(line.at(j)) * 16 + hex_digit(line.at(j + 1))); }
+            out.push(f);
+        }
+    }
+    return out;
+}
+
+string kw_result(ScKwResult r) {
+    match (r) {
+        case Ok(bytes) { return "ok " + hex(bytes); }
+        case Fail(reason) { return "fail " + reason; }
+    }
+}
+
+List<int> zeros(int n) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < n; i += 1) { out.push(0); }
+    return out;
+}
+
+string blocks(List<int> key, List<int> data, bool decrypt) {
+    ScAes256 ctx = sc_aes256_init(key);
+    List<int> out = zeros(data.len());
+    int count = data.len() / 16;
+    bool ok = true;
+    for (int b = 0; b < count; b += 4) {
+        int n = count - b;
+        if (n > 4) { n = 4; }
+        if (decrypt) {
+            ok = ok && sc_aes256_decrypt_blocks(ctx, data, 16 * b, out, 16 * b, n);
+        } else {
+            ok = ok && sc_aes256_encrypt_blocks(ctx, data, 16 * b, out, 16 * b, n);
+        }
+    }
+    sc_aes256_wipe(ctx);
+    if (!ok) { return "refused"; }
+    return hex(out);
+}
+
+// The inverse S-box on every byte value: lane i of a 64-lane plane set holds value base + i.
+void inv_sbox() {
+    List<int> out = new List<int>();
+    List<int> q = zeros(8);
+    for (int base = 0; base < 256; base += 64) {
+        for (int b = 0; b < 8; b += 1) {
+            int p = 0;
+            for (int i = 0; i < 64; i += 1) { p = p | wrapping_shl(((base + i) >>> b) & 1, i); }
+            q[b] = p;
+        }
+        sc_aes_inv_sbox_planes(q);
+        for (int i2 = 0; i2 < 64; i2 += 1) {
+            int v = 0;
+            for (int b2 = 0; b2 < 8; b2 += 1) { v = v | (((q[b2] >>> i2) & 1) << b2); }
+            out.push(v);
+        }
+    }
+    println(hex(out));
+}
+
+void wiped() {
+    List<int> block = zeros(16);
+    ScAes256 ctx = sc_aes256_init(zeros(32));
+    bool before = sc_aes256_decrypt_blocks(ctx, block, 0, block, 0, 1);
+    bool five = sc_aes256_decrypt_blocks(ctx, zeros(80), 0, zeros(80), 0, 5);
+    bool none0 = sc_aes256_decrypt_blocks(ctx, block, 0, block, 0, 0);
+    sc_aes256_wipe(ctx);
+    bool after = sc_aes256_decrypt_blocks(ctx, block, 0, block, 0, 1);
+    ScAes256 short_key = sc_aes256_init(zeros(31));
+    bool short_ok = sc_aes256_decrypt_blocks(short_key, block, 0, block, 0, 1);
+    println("wipe " + to_text(before) + " " + to_text(five) + " " + to_text(none0) + " " + to_text(after) + " " + to_text(short_ok));
+}
+
+List<int> with_value(int n, int v) {
+    List<int> out = zeros(n);
+    out[n - 1] = v;
+    return out;
+}
+
+void bad_bytes() {
+    List<int> k = zeros(32);
+    println("bad-key " + kw_result(sc_kw_wrap(with_value(32, 256), false, zeros(16))));
+    println("bad-payload " + kw_result(sc_kw_wrap(k, false, with_value(16, -1))));
+    println("bad-kwp-payload " + kw_result(sc_kw_wrap(k, true, with_value(3, 0x100))));
+    println("bad-unwrap-key " + kw_result(sc_kw_unwrap(with_value(32, -5), false, zeros(24))));
+    println("bad-wrapped " + kw_result(sc_kw_unwrap(k, false, with_value(24, 0x1FF))));
+    println("bad-kwp-wrapped " + kw_result(sc_kw_unwrap(k, true, with_value(16, 999))));
+}
+
+void main() {
+    bool more = true;
+    while (more) {
+        if (let line = read_line(1048576)) {
+            if (line.len() > 0) {
+                int op = line.at(0);
+                List<List<int>> f = fields(line);
+                if (op == 68) { println(blocks(f[0], f[1], true)); }
+                if (op == 69) { println(blocks(f[0], f[1], false)); }
+                if (op == 75) { println(kw_result(sc_kw_wrap(f[0], false, f[1]))); }
+                if (op == 85) { println(kw_result(sc_kw_unwrap(f[0], false, f[1]))); }
+                if (op == 80) { println(kw_result(sc_kw_wrap(f[0], true, f[1]))); }
+                if (op == 81) { println(kw_result(sc_kw_unwrap(f[0], true, f[1]))); }
+                if (op == 73) { inv_sbox(); }
+                if (op == 87) { wiped(); }
+                if (op == 66) { bad_bytes(); }
+            }
+        } else {
+            more = false;
+        }
+    }
+}

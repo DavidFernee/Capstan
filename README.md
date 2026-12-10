@@ -179,6 +179,9 @@ including what Capstan does **not** prevent.
 - [docs/SHROUD.md](docs/SHROUD.md): Shroud, the cross-platform GUI library written in Capstan
 - [docs/SHROUD-LINUX-HOST.md](docs/SHROUD-LINUX-HOST.md): Shroud's first native window, on Linux under Wayland
 - [docs/seachest/](docs/seachest/README.md): Seachest, the cryptographic module: its status for reviewers, programmer's guide, draft FIPS 140-3 Security Policy, ACVP, entropy and timing evidence
+- [docs/CWE-TOP25-ASSURANCE-PLAN.md](docs/CWE-TOP25-ASSURANCE-PLAN.md): the plan for all 25 of the 2025 CWE Top 25, with each claim's scope and the layer that removes it
+- [docs/architecture/PROTECTED-BY-DEFAULT.md](docs/architecture/PROTECTED-BY-DEFAULT.md): protected by default at the boundary (CWE-862, CWE-306): entry points, `public struct` and input labels
+- [docs/schooner/ARCHITECTURE.md](docs/schooner/ARCHITECTURE.md): Schooner, the operating system, and its RFC suite; [Helm H0-C](docs/architecture/HELM-H0C-BOOT.md), its kernel's first boot
 - [docs/TESTING.md](docs/TESTING.md): how the language is tested
 - [docs/assurance/](docs/assurance/README.md): memory-safety statement, threat model, and ISM and SSDF mapping
 
@@ -225,9 +228,10 @@ categories.
 
 Capstan (0.4.0, unreleased) is a working, self-hosting language with garbage
 collection, enums, modules, struct methods, a formatter, a language server and range
-analysis. It is **not yet production-ready**: `sql_query()` and `run()` are
-demonstration sinks that print rather than execute, and there are no generics or
-concurrency yet. The C backend is the default; the native backend compiles the whole
+analysis, and since v0.5 generics, interfaces, module visibility, closures and `Result`
+with `?`. It is **not yet production-ready**: `sql_query()` and `run()` are
+demonstration sinks that print rather than execute, and there is no concurrency yet
+(the actor design is decided but not implemented). The C backend is the default; the native backend compiles the whole
 language and the compiler itself without a C compiler, and becomes the default once the
 compiler is proved correct. The proofs cover model compilers for a first subset of the
 language and must not be read as an end-to-end proof of the production compiler. See
@@ -262,6 +266,41 @@ holds no CAVP, ESV or CMVP certificate, and no laboratory has assessed it.**
 
 [docs/seachest/README.md](docs/seachest/README.md) states exactly what has and has not been
 done.
+
+## Helm and Schooner: the operating system
+
+Helm, Schooner's kernel, has reached its first gate, H0-C: `capstanc native --kernel` writes a
+freestanding x86-64 kernel image with no C compiler, assembler, linker or boot loader. QEMU loads
+it directly, and it runs Capstan code in 64-bit kernel mode with read-only code pages and
+no-execute data, reports over the serial port and halts. `tests/helm/boot.sh` checks the clean
+boot, run-time check failures, unbounded recursion, CPU exceptions and page permissions. Locally
+it is deferred where QEMU is not installed; in CI the `Helm boot` workflow installs QEMU and runs it
+on every pull request and push to main, where a deferral fails the job
+([#919](https://github.com/DavidFernee/Capstan/pull/919)). There is no user mode, isolation,
+interrupts or devices yet, and the kernel entry remains a trusted boundary pending independent
+review. See [the H0-C boot record](docs/architecture/HELM-H0C-BOOT.md).
+
+Schooner's [RFC suite](docs/schooner/ARCHITECTURE.md#11-related-documents) (merged in
+[#909](https://github.com/DavidFernee/Capstan/pull/909)) specifies capabilities, resource
+accounting, classified storage, networking, the trusted path, boot and supply chain, audit, and
+AI agents as constrained native programs (Mate), led by an attack-class closure RFC that maps
+every class of successful attack on operating systems to the mechanism meant to close it. These
+are design commitments, not implemented or proved operating-system guarantees.
+
+## Aldis: secure communications
+
+Aldis is a planned messenger written in Capstan, for messaging, calls and file transfer on desktop
+and mobile, combining Shroud for the interface and Seachest for its cryptography. Its
+[protocol specification, theorem register and first machine-checked HOL4 proofs](research/aldis/README.md)
+are on `main`, with the first piece of its core library, the hybrid handshake
+([`lib/aldis/`](lib/aldis/README.md)). Under the 8 December rule that withdraws HKDF and stand-alone
+HMAC ([CRYPTOGRAPHIC-ADMISSIBILITY §1.2](docs/architecture/CRYPTOGRAPHIC-ADMISSIBILITY.md)), the
+handshake, the key schedule and the proofs that model them are to move to the one-step SHA-384 KDF
+and AES-based MACs, so the current proofs are not final. Nothing of Aldis is a working or secure
+messenger yet, and no security claim is made until its protocol proofs are linked to an
+implementation and independently replayed.
+
+![Aldis secure messenger: GUI design concept](assets/branding/Aldis-Tableau.png)
 
 ## Performance
 

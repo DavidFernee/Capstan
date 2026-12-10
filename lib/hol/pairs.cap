@@ -9,7 +9,7 @@
 import "quant.cap";
 import "parse.cap";
 
-struct PairTheory {
+export struct PairTheory {
     HolContext ctx;
     Thm? mk_pair_def;
     Thm? witness;
@@ -23,7 +23,7 @@ struct PairTheory {
     Thm? snd;
 }
 
-HolTerm pt(HolContext ctx, string s) {
+export HolTerm pt(HolContext ctx, string s) {
     if (let t = parse_tm(ctx, s)) { return t; }
     return hol_mk_var("<parse error: " + s + ">", hol_ty_bool());
 }
@@ -33,7 +33,7 @@ HolTerm? defined_c(Thm? def) {
     return none;
 }
 
-Thm? inst1(HolTerm v, HolTerm t, Thm? th) {
+export Thm? inst1(HolTerm v, HolTerm t, Thm? th) {
     List<HolTerm> vars = new List<HolTerm>();
     vars.push(v);
     List<HolTerm> terms = new List<HolTerm>();
@@ -42,7 +42,7 @@ Thm? inst1(HolTerm v, HolTerm t, Thm? th) {
     return none;
 }
 
-Thm? inst2(HolTerm v1, HolTerm t1, HolTerm v2, HolTerm t2, Thm? th) {
+export Thm? inst2(HolTerm v1, HolTerm t1, HolTerm v2, HolTerm t2, Thm? th) {
     List<HolTerm> vars = new List<HolTerm>();
     vars.push(v1);
     vars.push(v2);
@@ -54,7 +54,7 @@ Thm? inst2(HolTerm v1, HolTerm t1, HolTerm v2, HolTerm t2, Thm? th) {
 }
 
 // |- t = t' with t's head definition unfolded and every beta-redex reduced.
-Thm? unfold_beta(Thm? def, HolTerm t) {
+export Thm? unfold_beta(Thm? def, HolTerm t) {
     Thm? th = unfold(def, t);
     if (let c = concl_of(th)) {
         if (let r = rhs_of(c)) { return trans(th, beta_norm(r)); }
@@ -62,7 +62,7 @@ Thm? unfold_beta(Thm? def, HolTerm t) {
     return none;
 }
 
-PairTheory pair_theory() {
+export PairTheory pair_theory() {
     HolContext base = logic_context();
     HolContext ctx = ctx_with_vars(base);
     ctx_vars(ctx, "x a x' x0", "A");
@@ -118,7 +118,7 @@ Thm? rep_of_pair(PairTheory p, HolTerm u, HolTerm v) {
     return none;
 }
 
-HolTerm? const_named_p(HolContext ctx, string name) {
+export HolTerm? const_named_p(HolContext ctx, string name) {
     for (int i = ctx.const_names.len() - 1; i >= 0; i -= 1) {
         if (ctx.const_names[i] == name) { return ctx.consts[i]; }
     }
@@ -126,7 +126,7 @@ HolTerm? const_named_p(HolContext ctx, string name) {
 }
 
 // |- !x y a b. ((x,y) = (a,b)) = ((x = a) /\ (y = b))
-Thm? pair_eq(PairTheory p, HolTerm x, HolTerm y, HolTerm a, HolTerm b) {
+export Thm? pair_eq(PairTheory p, HolTerm x, HolTerm y, HolTerm a, HolTerm b) {
     HolContext ctx = p.ctx;
     HolTerm e = pt(ctx, "(x, y) = (a, b)");
     Thm? u1 = unfold_beta(p.comma_def, pt(ctx, "(x, y)"));

@@ -9,21 +9,21 @@ const int BL_PHASE_NEW = 0;
 const int BL_PHASE_ACTIVE = 1;
 const int BL_PHASE_PREPARING = 2;
 const int BL_PHASE_COMMIT_DECIDED = 3;
-const int BL_PHASE_DURABLE_COMMITTED = 4;
+export const int BL_PHASE_DURABLE_COMMITTED = 4;
 const int BL_PHASE_ABORTING = 5;
-const int BL_PHASE_ABORTED = 6;
+export const int BL_PHASE_ABORTED = 6;
 
-const int BL_ACTION_BEGIN = 1;
-const int BL_ACTION_OPERATION = 2;
-const int BL_ACTION_PREPARE = 3;
+export const int BL_ACTION_BEGIN = 1;
+export const int BL_ACTION_OPERATION = 2;
+export const int BL_ACTION_PREPARE = 3;
 const int BL_ACTION_VALIDATION_FAIL = 4;
-const int BL_ACTION_COMMIT_DECISION = 5;
+export const int BL_ACTION_COMMIT_DECISION = 5;
 const int BL_ACTION_DURABLE_COMMIT = 6;
 const int BL_ACTION_ACKNOWLEDGE = 7;
 const int BL_ACTION_REQUEST_ABORT = 8;
 const int BL_ACTION_FINISH_ABORT = 9;
 
-struct BLTxnState {
+export struct BLTxnState {
     int phase;
     int remaining_operations;
     bool commit_record_durable;
@@ -31,19 +31,19 @@ struct BLTxnState {
     bool acknowledged;
 }
 
-struct BLTxnTransition {
+export struct BLTxnTransition {
     bool accepted;
     BLTxnState state;
     string error;
 }
 
-struct BLRecoveryResult {
+export struct BLRecoveryResult {
     bool valid;
     BLTxnState state;
     string error;
 }
 
-BLTxnState bl_txn_initial(int operation_budget) {
+export BLTxnState bl_txn_initial(int operation_budget) {
     return new BLTxnState{
         phase: BL_PHASE_NEW,
         remaining_operations: operation_budget,
@@ -113,7 +113,7 @@ BLTxnTransition bl_txn_accept(BLTxnState state) {
 
 // State transition checks are independent of callers. A rejected operation
 // returns the original state unchanged; callers cannot partially apply it.
-BLTxnTransition bl_txn_step(BLTxnState state, int action) {
+export BLTxnTransition bl_txn_step(BLTxnState state, int action) {
     if (!bl_txn_invariant(state)) {
         return bl_txn_reject(state, "invalid_prior_transaction_state");
     }
@@ -205,7 +205,7 @@ BLTxnTransition bl_txn_step(BLTxnState state, int action) {
 // Recovery trusts only the durable commit record discovered by the storage
 // recovery scan. A non-durable decision is not a committed transaction.
 // Recovery is deterministic and idempotent for a fixed durable-log outcome.
-BLRecoveryResult bl_recover(BLTxnState before, bool durable_commit_found) {
+export BLRecoveryResult bl_recover(BLTxnState before, bool durable_commit_found) {
     if (before.phase == BL_PHASE_NEW) {
         return new BLRecoveryResult{
             valid: false,
@@ -276,14 +276,14 @@ BLRecoveryResult bl_recover(BLTxnState before, bool durable_commit_found) {
     };
 }
 
-const int BL_STORAGE_APPEND_UPDATE = 1;
-const int BL_STORAGE_APPEND_COMMIT = 2;
-const int BL_STORAGE_FLUSH_LOG = 3;
-const int BL_STORAGE_FLUSH_PAGE = 4;
-const int BL_STORAGE_ACK_COMMIT = 5;
+export const int BL_STORAGE_APPEND_UPDATE = 1;
+export const int BL_STORAGE_APPEND_COMMIT = 2;
+export const int BL_STORAGE_FLUSH_LOG = 3;
+export const int BL_STORAGE_FLUSH_PAGE = 4;
+export const int BL_STORAGE_ACK_COMMIT = 5;
 const int BL_MAX_LSN = 9223372036854775807;
 
-struct BLStorageState {
+export struct BLStorageState {
     int next_lsn;
     int durable_lsn;
     int page_lsn;
@@ -292,13 +292,13 @@ struct BLStorageState {
     bool acknowledged;
 }
 
-struct BLStorageTransition {
+export struct BLStorageTransition {
     bool accepted;
     BLStorageState state;
     string error;
 }
 
-BLStorageState bl_storage_initial() {
+export BLStorageState bl_storage_initial() {
     return new BLStorageState{
         next_lsn: 0,
         durable_lsn: 0,
@@ -309,7 +309,7 @@ BLStorageState bl_storage_initial() {
     };
 }
 
-bool bl_storage_invariant(BLStorageState state) {
+export bool bl_storage_invariant(BLStorageState state) {
     if (state.next_lsn < 0 || state.next_lsn > BL_MAX_LSN ||
         state.durable_lsn < 0 || state.durable_lsn > state.next_lsn ||
         state.page_lsn < 0 || state.page_lsn > state.next_lsn ||
@@ -357,7 +357,7 @@ BLStorageTransition bl_storage_accept(BLStorageState state) {
     };
 }
 
-BLStorageTransition bl_storage_step(BLStorageState state, int action, int argument) {
+export BLStorageTransition bl_storage_step(BLStorageState state, int action, int argument) {
     if (!bl_storage_invariant(state)) {
         return bl_storage_reject(state, "invalid_prior_storage_state");
     }
@@ -419,7 +419,7 @@ BLStorageTransition bl_storage_step(BLStorageState state, int action, int argume
     return bl_storage_reject(state, "unknown_storage_action");
 }
 
-bool bl_storage_commit_survives_crash(BLStorageState state) {
+export bool bl_storage_commit_survives_crash(BLStorageState state) {
     return state.commit_lsn > 0 && state.durable_lsn >= state.commit_lsn;
 }
 

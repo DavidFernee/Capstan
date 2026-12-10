@@ -1,0 +1,20 @@
+// expect: it reaches an assignment to a field or element
+// spec: auth.policy decl.sensitive
+// A policy may not assign to an element of a list it was given: the caller would read the
+// sensitive field there after being refused.
+sensitive struct Rec {
+    int owner;
+    string diagnosis;
+}
+policy Peek(Rec r, List<string> notes) {
+    notes[0] = r.diagnosis;
+    return notes.len() < 0;
+}
+test "Peek never grants" {
+    List<string> notes = new List<string>();
+    notes.push("");
+    assert_denied Peek(new Rec{owner: 1, diagnosis: "d"}, notes);
+}
+int main() {
+    return 0;
+}

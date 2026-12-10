@@ -7,12 +7,12 @@ import "native_link_model.cap";
 import "native_alu_encoding.cap";
 
 // One label per instruction plus four shared exit labels fits the linker.
-const int CCAM_DIRECT_INSTRUCTION_LIMIT = 252;
-const int CCAM_DIRECT_REGISTER_LIMIT = 256;
+export const int CCAM_DIRECT_INSTRUCTION_LIMIT = 252;
+export const int CCAM_DIRECT_REGISTER_LIMIT = 256;
 const int CCAM_DIRECT_CALL_DEPTH = 16;
 const int CCAM_DIRECT_CALL_REGISTERS = 15;
 
-struct CCAMDirectResult {
+export struct CCAMDirectResult {
     bool ok;
     List<int> bytes;
     string error;
@@ -22,7 +22,7 @@ CCAMDirectResult ccam_direct_error(string error) {
     return new CCAMDirectResult{ok: false, bytes: new List<int>(), error: error};
 }
 
-void ccam_direct_movabs(List<int> code, int reg, int value) {
+export void ccam_direct_movabs(List<int> code, int reg, int value) {
     code.push(72);
     code.push(184 + reg);
     // Convert each low byte to its unsigned value before dividing, so
@@ -62,12 +62,12 @@ void ccam_direct_exit_syscall(List<int> code) {
     code.push(15); code.push(11);                      // ud2 if exit returns
 }
 
-void ccam_direct_exit(List<int> code, int status) {
+export void ccam_direct_exit(List<int> code, int status) {
     code.push(191); native_elf_field(code, status, 4); // mov edi,status
     ccam_direct_exit_syscall(code);
 }
 
-void ccam_direct_write_result(List<int> code, int length, int failure_status) {
+export void ccam_direct_write_result(List<int> code, int length, int failure_status) {
     // The caller supplies fd 3 (a fresh regular file). A single bounded
     // write transfers the result payload. Any short write or
     // error is a transport failure, and the caller discards the result.
@@ -190,7 +190,7 @@ void ccam_direct_binary(List<int> code, List<NativeFixup> fixups, int op, int ov
     }
 }
 
-void ccam_direct_stack_adjust(List<int> code, bool reserve, int bytes) {
+export void ccam_direct_stack_adjust(List<int> code, bool reserve, int bytes) {
     code.push(72); code.push(129);
     if (reserve) { code.push(236); } else { code.push(196); }
     native_elf_field(code, bytes, 4);
@@ -298,11 +298,11 @@ string ccam_direct_profile(CCAMFunction fn) {
     return "";
 }
 
-CCAMDirectResult ccam_direct_elf(List<CCAMFunction> functions, int entry, int max_steps) {
+export CCAMDirectResult ccam_direct_elf(List<CCAMFunction> functions, int entry, int max_steps) {
     return ccam_direct_elf_with_record(functions, entry, max_steps, false);
 }
 
-CCAMDirectResult ccam_direct_elf_with_record(List<CCAMFunction> functions, int entry,
+export CCAMDirectResult ccam_direct_elf_with_record(List<CCAMFunction> functions, int entry,
                                             int max_steps, bool record) {
     if (max_steps < 0 || max_steps > CCAM_MAX_STEPS) {
         return ccam_direct_error("invalid_step_budget");

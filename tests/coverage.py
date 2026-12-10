@@ -13,7 +13,7 @@ directives, so coverage is reported against the Capstan source lines themselves.
              plus the interval property tests' driver, which runs the range analysis
   formatter  build/fmt.c, run on the formatter tests and the repository's sources
   runtime    runtime/*.h, through the runtime unit tests, every program that runs, the
-             library checkers (shroud, crypto, keel) and the native CLI's workspace loading
+             library checkers (shroud, seachest, keel) and the native CLI's workspace loading
 
 Writes docs/COVERAGE.md (per-file totals and the lines no test reaches). With
 --check, fails if any file falls below its floor in tests/coverage_floors.txt.
@@ -25,7 +25,18 @@ GCC = os.environ.get("COVERAGE_CC", "gcc")
 GCOV = os.environ.get("GCOV", "gcov")
 RT = os.path.join(ROOT, "runtime")
 FLAGS = ["-O0", "--coverage", "-std=gnu11", "-w", "-I" + RT]
-SRC = [os.path.join(ROOT, f"compiler/{n}.cap") for n in ("ast", "lexer", "parser", "checker", "ranges", "codegen", "native", "main")]
+# The compiler's own sources, in the Makefile's order (SRC), and the flag the compiler is built
+# with: it reaches Seachest's internals, which only a build that says so may do.
+# tools/assurance/test_mutation_campaign.py fails if this list and the Makefile's differ.
+SOURCES = ("compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap", "compiler/ranges.cap",
+           "compiler/codegen.cap", "compiler/native.cap", "compiler/seachest_embed.cap", "lib/seachest/sha256.cap",
+           "compiler/seachest_pin.cap", "compiler/main.cap")
+SRC = [os.path.join(ROOT, f) for f in SOURCES]
+SELF = ["--seachest-tests"]
+# The front end alone (everything before the native backend), as the language server is built,
+# with Seachest's pins so that it tells which files are Seachest as the compiler does.
+FRONT = SRC[:SOURCES.index("compiler/native.cap")]
+LSP_FRONT = FRONT + [os.path.join(ROOT, f) for f in ("compiler/seachest_embed.cap", "lib/seachest/sha256.cap", "compiler/seachest_pin.cap")]
 
 
 def run(cmd, **kw):
@@ -162,18 +173,47 @@ def compiler(work, counts, branches=None):
         flags = re.findall(r"^// flags: (.*)$", open(f, encoding="latin-1").read(), re.M)
         extra = flags[0].split() if flags else []
         jobs += [["build", "-o", out] + extra + [f], ["check", "--strict", "--release", f], ["test", "-o", out, f]]
-    jobs += [["build", "-o", out] + SRC, ["check", "--strict", "--release"] + SRC, ["build", "--keep-checks", "-o", out] + SRC,
-             ["build", "-o", out] + SRC[:-1] + [os.path.join(ROOT, "tests/unit/ranges_props.cap")],
-             [], ["version"], ["bogus"], ["build"], ["build", "-o"], ["check", os.path.join(work, "missing.cap")]]
+    # The compiler on its own sources. These must succeed: a stale source list here once made
+    # every one of them a rejected probe, which the mixed probes below would have accepted.
+    self_jobs = [["build"] + SELF + ["-o", out] + SRC, ["check", "--strict", "--release"] + SELF + SRC,
+                 ["build", "--keep-checks"] + SELF + ["-o", out] + SRC,
+                 ["build"] + SELF + ["-o", out] + SRC[:-1] + [os.path.join(ROOT, "tests/unit/ranges_props.cap")]]
+    jobs += self_jobs + [[], ["version"], ["bogus"], ["build"], ["build", "-o"], ["check", os.path.join(work, "missing.cap")]]
     # The native backend, as tests/run.sh drives it: test programs, the tools, the compiler itself.
     nrt = os.path.join(ROOT, "lib/native/rt.cap")
     native_jobs = [["native", "-o", out, "--rt", nrt, f] for f in tests("tests/native", "tests/accept", "tests/io", "examples")]
-    native_jobs += [["native", "-o", out, "--map", os.path.join(work, "out.sym"), "--rt", nrt] + SRC,
-                    ["native", "-o", out, "--rt", nrt] + SRC[:-2] + [os.path.join(ROOT, "tools/lsp.cap")],
-                    ["native", "-o", out, "--rt", nrt, os.path.join(ROOT, "tools/fmt.cap")]]
+    self_native = [["native"] + SELF + ["-o", out, "--map", os.path.join(work, "out.sym"), "--rt", nrt] + SRC,
+                   ["native"] + SELF + ["-o", out, "--rt", nrt] + LSP_FRONT + [os.path.join(ROOT, "tools/lsp.cap")],
+                   ["native", "-o", out, "--rt", nrt, os.path.join(ROOT, "tools/fmt.cap")]]
+    native_jobs += self_native
+    self_jobs += self_native
     usage_jobs = [["native", "-o", out, os.path.join(ROOT, "tests/fixtures/native_return_42.cap")],
                   ["build", os.path.join(ROOT, "tests/fixtures/native_return_42.cap")]]
     jobs += native_jobs + usage_jobs
+    # Suites that tests/run.sh drives from directories of their own. Their programs are compiled
+    # here as the suites compile them, so the compiler code behind host directories, the network
+    # clients, the kernel target, the std import root and the native path options is measured.
+    r42 = os.path.join(ROOT, "tests/fixtures/native_return_42.cap")
+    std, lib = os.path.join(ROOT, "tests/stdroot"), os.path.join(ROOT, "tests/stdroot/lib")
+    uses_std = os.path.join(std, "uses_std.cap")
+    for f in tests("tests/fs", "tests/net"):
+        jobs += [["build", "--strict", "-o", out, f], ["build", "--strict", "--net-ipv4", "-o", out, f],
+                 ["native", "--strict", "--rt", nrt, "-o", out, f], ["native", "--strict", "--net-ipv4", "--rt", nrt, "-o", out, f]]
+    jobs += [["native", "--kernel", "-o", out, "--rt", nrt, f] for f in tests("tests/helm")]
+    must_pass = [["build", "--strict", "--stdlib", lib, "-o", out, uses_std], ["check", "--stdlib", lib + "/", uses_std],
+                 ["native", "--stdlib", lib, "--rt", nrt, "-o", out, uses_std],
+                 ["native", "--kernel", "-o", out, "--rt", nrt, os.path.join(ROOT, "tests/helm/spin.cap")],
+                 ["native", "-o", out, "--rt", nrt, "--path-prefix-map", ROOT + "=/src", "--path-prefix-map", ROOT + "/tests/=", r42],
+                 ["native", "-o", out, "--rt", nrt, "--path-prefix-map", os.path.dirname(r42) + "=", "--path-prefix-map", r42 + "=", r42],
+                 ["native", "-o", out, "--rt", nrt, "--path-prefix-map", r42 + "=x/", r42]]
+    must_reject = [["check", "--stdlib", lib, os.path.join(std, "bad_name.cap")], ["check", "--stdlib", lib, os.path.join(std, "bad_upper.cap")],
+                   ["check", uses_std], ["check", "--stdlib", lib, os.path.join(std, "missing.cap")]]
+    must_refuse = [["check", uses_std, "--stdlib"], ["check", "--stdlib", "", uses_std], ["build", "--kernel", "-o", out, r42],
+                   ["build", "--path-prefix-map", "/a=/b", "-o", out, r42], ["native", "-o", out, "--rt", nrt, r42, "--path-prefix-map"],
+                   ["native", "-o", out, "--rt", nrt, "--path-prefix-map", "no-equals", r42],
+                   ["native", "-o", out, "--rt", nrt, "--path-prefix-map", "=/b", r42],
+                   ["native", "-o", out, "--rt", nrt, "--path-prefix-map", ".=/b", r42]]
+    jobs += must_pass + must_reject + must_refuse
     for j in jobs:
         # These deliberately mixed check/build/test invocations include
         # incomplete modules and strict-mode probes. Only normal compiler
@@ -183,6 +223,9 @@ def compiler(work, counts, branches=None):
         elif j in ([], ["bogus"], ["build"], ["build", "-o"]): allowed = (2,)
         elif j == ["check", os.path.join(work, "missing.cap")]: allowed = (1,)
         elif j in usage_jobs: allowed = (2,)
+        elif j in self_jobs or j in must_pass: allowed = (0,)
+        elif j in must_reject: allowed = (1,)
+        elif j in must_refuse: allowed = (2,)
         checked_workload("compiler probe: " + " ".join(j), [exe] + j,
                          allowed=allowed, cwd=ROOT)
     env = dict(os.environ, CAPSTANC=exe, FUZZ_FAILURES=os.path.join(work, "fuzz-failures"))
@@ -199,6 +242,12 @@ def compiler(work, counts, branches=None):
                          ("tests/unit/lint_table.py", []), ("tests/unit/ranges_props.py", []),
                          ("tests/unit/import_graph_budget.py", [exe])):
         checked_workload(script, [sys.executable, "-I", os.path.join(ROOT, script)] + args, timeout=3000, env=env, cwd=ROOT)
+    # The library checkers again, this time for the compiler: each compiles its own programs
+    # (several files, their own flags, programs that must be rejected) with the compiler it is given.
+    for script in COMPILER_CHECKERS:
+        checked_workload(script + " (instrumented compiler)",
+                         [sys.executable, "-I", os.path.join(ROOT, script), exe, GCC, "-O0", "-std=gnu11", "-w", "-I" + RT],
+                         timeout=3000, cwd=ROOT)
     gcov_lines(d, counts, branches)
 
 
@@ -227,8 +276,16 @@ def formatter(work, counts, branches=None):
 
 
 # Checkers that tests/run.sh runs as `checker.py CAPSTANC CC CFLAGS...`.
-RUNTIME_CHECKERS = ("tests/shroud/check.py", "tests/shroud/wayland_host.py", "tests/crypto/check.py",
-                    "tests/keel/check.py", "tests/keel/mesh_check.py")
+# tests/seachest/check.py took the place of tests/crypto/check.py when the hash and password
+# builtins moved from the C runtime to Seachest (2 December 2026).
+RUNTIME_CHECKERS = ("tests/shroud/check.py", "tests/shroud/wayland_host.py", "tests/shroud/inbound_fd.py", "tests/seachest/check.py",
+                    "tests/keel/check.py", "tests/keel/mesh_check.py",
+                    "tests/net/tcp_client.py", "tests/net/udp_client.py", "tests/net/sealed.py")
+# The same form, run with the instrumented compiler for the compiler's own coverage.
+COMPILER_CHECKERS = ("tests/shroud/wayland_host.py", "tests/shroud/inbound_fd.py", "tests/seachest/check.py",
+                     "tests/net/tcp_client.py", "tests/net/udp_client.py", "tests/net/sealed.py")
+# Checkers that tests/run.sh runs as `checker.py ROOT [option]` and that take the C compiler from CC.
+ROOT_CHECKERS = (("tests/fs/fs_ops.py", ()), ("tests/fs/fs_ops.py", ("--big",)))
 
 
 def runtime(work, counts, branches=None):
@@ -279,6 +336,12 @@ def runtime(work, counts, branches=None):
     for script in RUNTIME_CHECKERS:
         checked_workload(script, [sys.executable, "-I", os.path.join(ROOT, script), capstanc, cc] + FLAGS,
                          timeout=3000, cwd=ROOT)
+    for script, options in ROOT_CHECKERS:
+        if platform.system() != "Linux":     # as tests/run.sh: host directories exist on Linux only
+            WORKLOADS.append({"label": " ".join((script,) + options), "status": "excluded", "reason": "Linux only"})
+            continue
+        checked_workload(" ".join((script,) + options), [sys.executable, "-I", os.path.join(ROOT, script), ROOT] + list(options),
+                         timeout=3000, env=dict(os.environ, CC=cc), cwd=ROOT)
     native_workspace(work, cc)
     gcov_lines(d, counts, branches)
 

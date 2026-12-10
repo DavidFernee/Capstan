@@ -1,0 +1,10 @@
+// expect: CWE-250
+// spec: builtins.host
+// The operator's choice of peer is taken in main and handed on, never read by a library.
+NetAddress? relay() { return host_arg_address(0); }
+int main() {
+    if (let a = relay()) {
+        if (let t = host_tcp(a, 65536, 1, "public")) { host_close(t); }
+    }
+    return 0;
+}

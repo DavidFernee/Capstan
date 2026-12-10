@@ -1,6 +1,8 @@
 # G0 consolidated acceptance register — 2026-11-27
 
-Decision: HOLD pending recorded acceptance. This register supersedes stale status summaries, not normative criteria. CAP-004 defines G0 as pinned inventory and reviewed traceability; CURRENT-DEVELOPMENT-ASSESSMENT additionally calls for exact main/toolchain/test results. Shared STAGE-GATES.md requires readiness, not completed implementation. Do not require G1–G7 implementation evidence as a G0 condition.
+Decision: **ACCEPTED, 5 December 2026: proceed to G1.** David Fernée, programme authority, accepted G0 (recorded in [G0-OWNER-ACKNOWLEDGEMENT-AND-SIGNOFF.md](G0-OWNER-ACKNOWLEDGEMENT-AND-SIGNOFF.md#g0-closeout-decision--2026-12-05), merged in #875). The build and evidence pins were not moved by that decision. The dated HOLD entries and reviewer limitations below are kept as the record of their dates; G1 requirements are unchanged.
+
+Decision as first recorded (27 November 2026): HOLD pending recorded acceptance. This register supersedes stale status summaries, not normative criteria. CAP-004 defines G0 as pinned inventory and reviewed traceability; CURRENT-DEVELOPMENT-ASSESSMENT additionally calls for exact main/toolchain/test results. Shared STAGE-GATES.md requires readiness, not completed implementation. Do not require G1–G7 implementation evidence as a G0 condition.
 
 | Criterion | Existing evidence | Residual decision |
 |---|---|---|

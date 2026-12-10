@@ -457,6 +457,20 @@ static void test_gc_allocator_arithmetic(void) {
     CHECK(expect_runtime_panic(trigger_negative_heap_limit));
     CHECK(expect_runtime_panic(trigger_signed_heap_limit));
     CHECK(expect_runtime_panic(trigger_plus_heap_limit));
+    /* The size-class table gives, for every small size, the class a search finds. */
+    for (size_t n = 1; n <= cap_class_size[CAP_NCLASS - 1]; n++) {
+        int searched = 0;
+        while (cap_class_size[searched] < n) searched++;
+        CHECK(cap_class_of[(n + 15) >> 4] == searched);
+    }
+    /* The slot index by multiplication equals the index by division, for every offset. */
+    for (int c = 0; c < CAP_NCLASS; c++) {
+        uint32_t d = cap_class_size[c], m = cap_gc_inverse(d);
+        int same = 1;
+        for (uint32_t x = 0; x < CAP_PAGE_SIZE; x++)
+            if ((uint32_t)(((uint64_t)x * m) >> 32) != x / d) same = 0;
+        CHECK(same);
+    }
     CHECK(cap_gc_parse_heap_limit("128K") == ((size_t)128 << 10));
     CHECK(cap_gc_parse_heap_limit("0") == 0);
     CHECK(cap_gc_effective_heap_limit(cap_gc_parse_heap_limit("0")) == CAP_MAX_LEN);
@@ -589,6 +603,105 @@ static void trigger_full_map_index(void) {
     m.index = index; m.index_cap = 2;
     (void)cap_map_find(&m, missing);
 }
+/* The same corruptions in maps whose every other invariant holds (entries in use, kept
+   hashes), so that the index checks themselves are what stops the lookup. */
+static void trigger_out_of_range_map_index_entry_in_valid_map(void) {
+    CapMap m = {0};
+    CapStr *key = cap_str_new("k", 1);
+    CapStr *keys[1] = {key};
+    CapVal vals[1] = {{.i = 1}};
+    uint64_t hashes[1] = {cap_hash_str(key)};
+    int64_t index[2] = {2, 2};
+    m.len = 1; m.used = 1; m.cap = 1; m.keys = keys; m.vals = vals; m.hashes = hashes;
+    m.index = index; m.index_cap = 2;
+    (void)cap_map_find(&m, key);
+}
+static void trigger_full_map_index_in_valid_map(void) {
+    CapMap m = {0};
+    CapStr *stored = cap_str_new("stored", 6);
+    CapStr *missing = cap_str_new("missing", 7);
+    CapStr *keys[1] = {stored};
+    CapVal vals[1] = {{.i = 1}};
+    uint64_t hashes[1] = {cap_hash_str(stored)};
+    int64_t index[2] = {1, 1};
+    m.len = 1; m.used = 1; m.cap = 1; m.keys = keys; m.vals = vals; m.hashes = hashes;
+    m.index = index; m.index_cap = 2;
+    (void)cap_map_find(&m, missing);
+}
+/* An index with nothing but removed-entry markers has no empty slot either. */
+static void trigger_map_index_all_removed(void) {
+    CapMap m = {0};
+    CapStr *keys[1] = {NULL};
+    CapVal vals[1] = {{.i = 0}};
+    uint64_t hashes[1] = {0};
+    int64_t index[2] = {-1, -1};
+    m.len = 0; m.used = 1; m.cap = 1; m.keys = keys; m.vals = vals; m.hashes = hashes;
+    m.index = index; m.index_cap = 2;
+    (void)cap_map_find(&m, CAP_LIT("k", 1));
+}
+static void trigger_map_more_live_than_used(void) {
+    CapMap *m = cap_map_new();
+    cap_map_set(m, CAP_LIT("a", 1), cap_vi(1));
+    m->used = 0;
+    (void)cap_map_find(m, CAP_LIT("a", 1));
+}
+
+/* Removal leaves a dead entry (constant time) until half the entries are dead; then the
+   live ones are moved down in order. Whatever the internal state, the keys come back in
+   insertion order, and removing every key costs time linear in their number. */
+__attribute__((noinline)) static void test_map_removal(void) {
+    CapMap *m = cap_map_new();
+    char name[32];
+    for (int i = 0; i < 8; i++) { int n = snprintf(name, sizeof name, "k%d", i); cap_map_set(m, cap_str_new(name, n), cap_vi(i)); }
+    CHECK(m->len == 8 && m->used == 8);
+    CHECK(cap_map_remove(m, CAP_LIT("k2", 2)) && !cap_map_remove(m, CAP_LIT("k2", 2)));
+    /* One dead entry of eight: it stays where it is, and its index slot is marked. */
+    CHECK(m->len == 7 && m->used == 8 && m->keys[2] == NULL && m->vals[2].p == NULL);
+    int marked = 0;
+    for (int64_t s = 0; s < m->index_cap; s++) if (m->index[s] == -1) marked++;
+    CHECK(marked == 1);
+    CHECK(!cap_map_has(m, CAP_LIT("k2", 2)) && cap_map_has(m, CAP_LIT("k3", 2)) && cap_map_has(m, CAP_LIT("k7", 2)));
+    CapList *keys = cap_map_keys(m);
+    CHECK(keys->len == 7 && cap_str_eq((CapStr *)keys->items[2].p, CAP_LIT("k3", 2)));
+    /* Set again: a new entry at the end, not the dead one revived. */
+    cap_map_set(m, CAP_LIT("k2", 2), cap_vi(22));
+    CHECK(m->len == 8 && m->used == 9 && cap_str_eq(m->keys[8], CAP_LIT("k2", 2)));
+    int64_t index_cap = m->index_cap;
+    /* Three more removals make four dead of nine, still under half; the fifth compacts. */
+    CHECK(cap_map_remove(m, CAP_LIT("k0", 2)) && cap_map_remove(m, CAP_LIT("k1", 2)) && cap_map_remove(m, CAP_LIT("k3", 2)));
+    CHECK(m->len == 5 && m->used == 9);
+    CHECK(cap_map_remove(m, CAP_LIT("k4", 2)));
+    CHECK(m->len == 4 && m->used == 4 && m->index_cap == index_cap);
+    static const char *want[4] = {"k5", "k6", "k7", "k2"};
+    marked = 0;
+    for (int64_t s = 0; s < m->index_cap; s++) if (m->index[s] == -1) marked++;
+    CHECK(marked == 0);
+    for (int i = 0; i < 4; i++) CHECK(m->keys[i] && cap_str_eq(m->keys[i], cap_str_new(want[i], 2)));
+    for (int i = 4; i < 9; i++) CHECK(m->keys[i] == NULL && m->vals[i].p == NULL);
+    int64_t *v = cap_map_get_i(m, CAP_LIT("k2", 2));
+    CHECK(v && *v == 22);
+    /* The kept hash is the key's hash, through growth and compaction. */
+    for (int64_t i = 0; i < m->used; i++) CHECK(m->hashes[i] == cap_hash_str(m->keys[i]));
+    /* Emptying a large map key by key: 200,000 removals. Quadratic removal took minutes. */
+    CapMap *big = cap_map_new();
+    for (int i = 0; i < 200000; i++) cap_map_set(big, cap_int_to_str(i), cap_vi(i));
+    int removed = 0;
+    for (int i = 0; i < 200000; i += 2) removed += cap_map_remove(big, cap_int_to_str(i));
+    CHECK(removed == 100000 && big->len == 100000 && big->used == 100000);
+    keys = cap_map_keys(big);
+    int ordered = keys->len == 100000;
+    for (int i = 0; ordered && i < 100000; i++) ordered = cap_str_eq((CapStr *)keys->items[i].p, cap_int_to_str(2 * i + 1));
+    CHECK(ordered);
+    for (int i = 199999; i > 0; i -= 2) removed += cap_map_remove(big, cap_int_to_str(i));
+    CHECK(removed == 200000 && big->len == 0 && big->used == 0);
+    cap_map_set(big, CAP_LIT("again", 5), cap_vi(1));
+    CHECK(big->len == 1 && big->used == 1 && cap_map_has(big, CAP_LIT("again", 5)));
+    CHECK(expect_runtime_panic(trigger_out_of_range_map_index_entry_in_valid_map));
+    CHECK(expect_runtime_panic(trigger_full_map_index_in_valid_map));
+    CHECK(expect_runtime_panic(trigger_map_index_all_removed));
+    CHECK(expect_runtime_panic(trigger_map_more_live_than_used));
+}
+
 static void trigger_missing_list_storage(void) {
     CapList l = {.len = 0, .cap = 1, .items = NULL};
     cap_list_push(&l, cap_vi(1));
@@ -1145,6 +1258,9 @@ static void trigger_page_table_insert(void) {
     cap_gc_ptab_insert(&pg);
 }
 static void trigger_page_lookup(void) { (void)cap_gc_page_of((uintptr_t)0x50000); }
+/* What a collection checks of the page table before marking, which then looks pages up
+   without checking them again (cap_gc_page_marking). */
+static void trigger_page_table_check(void) { cap_gc_ptab_check(); }
 static void trigger_page_release_underflow(void) {
     CapPage pg = {.released = 0};
     cap_gc_account_release(&pg, 1);
@@ -1169,13 +1285,17 @@ static void test_gc_invariant_checks(void) {
     CHECK(expect_runtime_panic(trigger_heap_limit_range));
     CapPage **saved_table = cap_gc.ptab;
     size_t saved_cap = cap_gc.ptab_cap, saved_pages = cap_gc.npages;
+    CapPage **saved_list = cap_gc.pages;
+    CHECK(!expect_runtime_panic(trigger_page_table_check));               /* the table as it is passes */
     cap_gc.ptab = NULL; cap_gc.ptab_cap = 4; cap_gc.npages = 0;           /* storage missing */
     CHECK(expect_runtime_panic(trigger_page_table_insert));
+    CHECK(expect_runtime_panic(trigger_page_table_check));
     {
         CapPage *table[3] = {NULL, NULL, NULL};
         cap_gc.ptab = table; cap_gc.ptab_cap = 3; cap_gc.npages = 0;      /* not a power of two */
         CHECK(expect_runtime_panic(trigger_page_table_insert));
         CHECK(expect_runtime_panic(trigger_page_lookup));
+        CHECK(expect_runtime_panic(trigger_page_table_check));
     }
     {
         CapPage nobase = {.base = NULL};
@@ -1185,6 +1305,56 @@ static void test_gc_invariant_checks(void) {
         CapPage *one[1] = {&nobase};
         cap_gc.ptab = one; cap_gc.ptab_cap = 1; cap_gc.npages = 0;        /* lookup meets a page without a base */
         CHECK(expect_runtime_panic(trigger_page_lookup));
+        /* A collection meets one: marking steps over an entry whose base is not the page
+           it looks for, so the check before marking is what stops the program, wherever
+           in the table the entry is. */
+        CHECK(expect_runtime_panic(trigger_page_table_check));
+        CapPage good = {.base = (char *)(uintptr_t)0x70000};
+        size_t home = cap_gc_slot((uintptr_t)0x70000 >> CAP_PAGE_SHIFT, 8);
+        CapPage *sound[8] = {NULL};
+        CapPage *list[2] = {&good, &nobase};
+        sound[home] = &good; sound[(home + 1) & 7] = &nobase;
+        cap_gc.ptab = sound; cap_gc.ptab_cap = 8; cap_gc.pages = list; cap_gc.npages = 2;
+        CHECK(expect_runtime_panic(trigger_page_table_check));
+        sound[(home + 1) & 7] = NULL; cap_gc.npages = 1;                  /* the same table without it passes */
+        CHECK(!expect_runtime_panic(trigger_page_table_check));
+        CHECK(cap_gc_page_marking((uintptr_t)0x70010) == &good);
+        cap_gc.npages = 5;                                                /* more pages than half the table */
+        CHECK(expect_runtime_panic(trigger_page_table_check));
+        cap_gc.npages = 1;
+        /* Tables marking would misread without noticing: its lookup compares an entry's
+           base with the address's page, where cap_gc_page_of compares page numbers.
+           The page stored outside the reach of a probe from its own slot: */
+        sound[home] = NULL; sound[(home + 2) & 7] = &good;
+        CHECK(cap_gc_page_marking((uintptr_t)0x70010) == NULL);
+        CHECK(expect_runtime_panic(trigger_page_table_check));
+        sound[(home + 2) & 7] = NULL; sound[home] = &good;
+        /* A base that is not the start of its page (cap_gc_page_of still finds it): */
+        good.base = (char *)(uintptr_t)0x70008;
+        CHECK(cap_gc_page_of((uintptr_t)0x70010) == &good && cap_gc_page_marking((uintptr_t)0x70010) == NULL);
+        CHECK(expect_runtime_panic(trigger_page_table_check));
+        good.base = (char *)(uintptr_t)0x70000;
+        /* More entries than pages, and fewer: */
+        CapPage other = {.base = (char *)(uintptr_t)0x90000};
+        size_t home2 = cap_gc_slot((uintptr_t)0x90000 >> CAP_PAGE_SHIFT, 8);
+        while (home2 == home || sound[home2]) home2 = (home2 + 1) & 7;
+        sound[home2] = &other;
+        CHECK(expect_runtime_panic(trigger_page_table_check));
+        sound[home2] = NULL; list[1] = &other; cap_gc.npages = 2;
+        CHECK(expect_runtime_panic(trigger_page_table_check));
+        /* As many entries as pages, but not the same pages: */
+        cap_gc.npages = 1; list[0] = &other;
+        CHECK(expect_runtime_panic(trigger_page_table_check));
+        list[0] = NULL;                                                   /* a page list with a hole */
+        CHECK(expect_runtime_panic(trigger_page_table_check));
+        cap_gc.pages = NULL;                                              /* page-list storage missing */
+        CHECK(expect_runtime_panic(trigger_page_table_check));
+        cap_gc.pages = list; list[0] = &good;
+        CHECK(!expect_runtime_panic(trigger_page_table_check));
+        cap_gc.ptab = NULL; cap_gc.ptab_cap = 0;                          /* pages but no table */
+        CHECK(expect_runtime_panic(trigger_page_table_check));
+        cap_gc.npages = 0;
+        CHECK(!expect_runtime_panic(trigger_page_table_check));
     }
     {
         CapPage a = {.base = (char *)(uintptr_t)0x70000}, b = {.base = (char *)(uintptr_t)0x70000};
@@ -1193,6 +1363,8 @@ static void test_gc_invariant_checks(void) {
         CHECK(expect_runtime_panic(trigger_page_table_insert));
     }
     cap_gc.ptab = saved_table; cap_gc.ptab_cap = saved_cap; cap_gc.npages = saved_pages;
+    cap_gc.pages = saved_list;
+    CHECK(!expect_runtime_panic(trigger_page_table_check));
 
     size_t saved_heap = cap_gc.heap;
     cap_gc.heap = CAP_PAGE_SIZE - 1;
@@ -1394,6 +1566,7 @@ int main(void) {
     test_runtime_bound_checks();
     test_runtime_growth_arithmetic();
     test_collections();
+    test_map_removal();
     test_collection_slot_clearing();
     test_arithmetic();
     scrub_stack(16);    /* the 100,000-key map from test_collections must not look live */

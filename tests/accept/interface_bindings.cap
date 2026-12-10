@@ -1,0 +1,26 @@
+// spec: decl.interface decl.generic
+// Interface calls on values bound by if (let ...) and by match cases in generic bodies, and an
+// enum value whose expected type fixes its type arguments (reported by the stdlib lane).
+enum Result<T, E> { Ok(T value), Err(E error) }
+interface Ordered<T> { bool less(T self, T other); }
+impl Ordered<int> for int { bool less(int self, int other) { return self < other; } }
+struct N<T> { T v; N<T>? next; }
+bool f<T: Ordered<T>>(N<T>? n, T v) {
+    if (let x = n) { return x.v.less(v); }
+    return false;
+}
+enum Maybe<T> { Some(T v), Nothing }
+bool g<T: Ordered<T>>(Maybe<T> o, T v) {
+    match (o) {
+        case Some(w) { return w.less(v); }
+        case Nothing { return false; }
+    }
+}
+Result<Tainted, string> joined(List<Tainted> parts) {
+    return Result.Ok(join(parts, ""));
+}
+int main() {
+    N<int> a = new N<int>{v: 1, next: none};
+    if (f(a, 5) && g(Maybe<int>.Some(2), 3)) { println("ok"); }
+    return 0;
+}

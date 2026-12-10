@@ -24,11 +24,12 @@ public file is `api.cap`.
 
 - **Algorithms:**
   - SHA-256/384/512 and SHA3-256/512;
-  - HMAC-SHA-256/384/512;
-  - HKDF;
+  - RSA signature verification only (PKCS#1 v1.5 and PSS, 2048–4096 bits), until the end of 2030;
+  - AES-256-CMAC and AES-GMAC for message authentication (HMAC-SHA-256/384/512 is withdrawn, and goes once Aldis has moved off it);
+  - the SP 800-56C one-step KDF with SHA-384 (HKDF is withdrawn, and goes once Aldis has moved off it);
   - PBKDF2;
   - AES-256-GCM, with the IV made inside the module;
-  - HMAC_DRBG (SHA-512);
+  - CTR_DRBG (AES-256);
   - ECDSA and ECDH on P-256 and P-384;
   - ML-KEM-1024 and ML-DSA-87;
   - hybrid signatures (ECDSA P-384 + ML-DSA-87) and hybrid key establishment (ECDH P-384
@@ -50,7 +51,7 @@ public file is `api.cap`.
 - **The approved-service indicator** is on every result of the module's API. It is false
   in these cases:
   - for a test handle, a C build, a build with `--seachest-tests`, or a key made by another handle;
-  - for HKDF or PBKDF2 outside the parameter ranges in the ACVP registration, or for
+  - for the one-step KDF, HKDF or PBKDF2 outside the parameter ranges in the ACVP registration, or for
     byte-returning key establishment above the registered output limit;
   - for AES-GCM sealing under an imported key, because the module can count its 2^32
     invocations only for keys it generated (IG C.H);
@@ -119,7 +120,7 @@ public file is `api.cap`.
     calibrates the walk once per process, and refuses to start, so the module fails
     closed, on a clock or machine where no walk up to 65,536 steps gives enough variation.
   - SP 800-90B start-up and continuous health tests run on every sample at H = 3 bits per
-    sample, and SHA-512 conditions the samples into the HMAC_DRBG's entropy input and
+    sample, and SHA-512 conditions the samples into the CTR_DRBG's entropy input and
     nonce.
   - The operating system's randomness is mixed into the DRBG's personalisation string and
     never credited as entropy.

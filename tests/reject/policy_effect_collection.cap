@@ -1,0 +1,16 @@
+// expect: that may change a collection
+// spec: auth.policy decl.sensitive
+// A policy may not call a collection method that changes the collection (push, set, ...): a list
+// it was given would carry the sensitive field back to the caller.
+sensitive struct Rec {
+    int owner;
+    string diagnosis;
+}
+policy Peek(Rec r, List<string> seen) {
+    seen.push(r.diagnosis);
+    return seen.len() < 0;
+}
+test "Peek never grants" { assert_denied Peek(new Rec{owner: 1, diagnosis: "d"}, new List<string>()); }
+int main() {
+    return 0;
+}
