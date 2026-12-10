@@ -1,0 +1,18 @@
+// expect: CWE-772
+// spec: decl.linear
+// A closure cannot capture a struct that holds a linear field.
+import "linear/kref.cap";
+
+linear struct Two { Ref a; int n; }
+void end(Two t) {
+    Ref x = t.a;
+    put(x);
+    destroy(t);
+}
+int main() {
+    Obj o = new_obj();
+    Two t = new Two{a: get(o), n: 1};
+    fn() -> int peek = || t.n;
+    end(t);
+    return peek();
+}

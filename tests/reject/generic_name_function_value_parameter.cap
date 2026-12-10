@@ -1,0 +1,9 @@
+// expect: error[CWE-694]: 'esc' is a function; a variable of a function type with that name would be called in its place
+// stage0: refuses
+// spec: decl.closure decl.generic
+// A generic function is known after instantiation only by its instances' names, so the check
+// missed it: esc(1) below called the parameter, and the C backend printed <script> where
+// stage 0 called the function and printed &lt;script&gt;.
+Html esc<T>(T x) { return escape_html(taint("<script>")); }
+string page(fn(int) -> string esc) { return esc(1); }
+int main() { println(page(|int x| "<script>")); return 0; }

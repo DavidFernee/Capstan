@@ -1,0 +1,39 @@
+// spec: decl.import decl.closure decl.struct
+// Another file's private function is invisible in a method body too: a local, a parameter and
+// an if (let ...) binding of a function type may have its name, and a call of the name calls
+// them. Stage 0 used to resolve a method's calls as if every function were visible, so it
+// called the other file's helper (printing 2 where the compiled program prints 101).
+import "lib/method_private_names.cap";
+
+int apply(fn(int) -> int f, int x) { return f(x); }
+
+struct Box {
+    int v;
+    int local() {
+        fn(int) -> int helper = |int x| x + 100;
+        return helper(self.v);
+    }
+    int param(fn(int) -> int helper) { return helper(self.v); }
+    int bound() {
+        List<fn(int) -> int> fs = new List<fn(int) -> int>();
+        fs.push(|int x| -> int { return x + 200; });
+        if (let helper = fs.pop()) { return apply(helper, self.v); }
+        return 0;
+    }
+    int called() {
+        List<fn(int) -> int> fs = new List<fn(int) -> int>();
+        fs.push(|int x| -> int { return x + 300; });
+        if (let helper = fs.pop()) { return helper(self.v); }
+        return 0;
+    }
+}
+
+int main() {
+    Box b = new Box{v: 1};
+    println(int_to_str(b.local()));
+    println(int_to_str(b.param(|int x| -> int { return x + 10; })));
+    println(int_to_str(b.bound()));
+    println(int_to_str(b.called()));
+    println(int_to_str(twice(3)));
+    return 0;
+}
