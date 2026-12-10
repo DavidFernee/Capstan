@@ -70,8 +70,9 @@ The test establishes, at each commit, that:
 
 It does not establish that:
 
-- the grammar and the parser agree on programs outside the corpus. In particular the grammar is
-  stricter than the parser in the ways §E.1 lists, and nothing shows that list to be complete;
+- the grammar and the parser agree on programs outside the corpus. The differences found while
+  this document was written (trailing commas, a space in the arrow, empty lists) have been
+  removed from the parser, but nothing shows that no other remains;
 - the resolutions of §A.8 are the parser's: they were transcribed from `compiler/parser.cap`
   by reading it. The recogniser accepts a program if any derivation exists;
 - the limits the parser applies by counting (§C.2) are respected: they are not part of the

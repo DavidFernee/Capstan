@@ -1057,6 +1057,11 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lex
     else
       bad "native Seachest source pinning" "$out"
     fi
+    if out="$($PY "$ROOT/tests/unit/seachest_membership.py" --native "$ROOT" 2>&1)"; then
+      ok "$out"
+    else
+      bad "native Seachest membership is the pinned identity, not the path" "$out"
+    fi
 
     native_workspace="$tmp/native-workspace"
     native_outside="$tmp/native-outside"
@@ -1242,6 +1247,30 @@ expect_reject() {   # dir label
 section "reject: vulnerabilities rejected at compile time"; expect_reject reject
 section "diagnostics: ordinary errors"; expect_reject diagnostics
 
+# A diagnostics or reject test that says `// stage0: refuses` is refused by stage 0 too, with a
+# message of its own and not a Python traceback: what the lexer and the parser refuse, stage 0
+# refuses, and so does what it can see without types (a variable with a written function type
+# named like a function or builtin, CWE-694). Its message must contain the test's expected
+# message, without the position, `error:`/`error[ID]:` and `, found '...'` the compiler adds; where
+# stage 0 words it differently, `// stage0: refuses: <text>` gives the text to look for instead.
+s0n=0; s0bad=0
+for f in $(grep -l '^// stage0: refuses' "$ROOT"/tests/diagnostics/*.cap "$ROOT"/tests/reject/*.cap); do
+  s0msg="$(sed -n 's|^// stage0: refuses: ||p' "$f" | head -1)"
+  [[ -n "$s0msg" ]] || s0msg="$(sed -n 's|^// expect: ||p' "$f" | head -1 | sed -E "s/^([0-9]+:[0-9]+: )?error(\[[A-Z]+-[0-9A-Z]+\])?: //; s/, found '[^']*'\$//")"
+  out="$($PY "$ROOT/bootstrap/capstan0.py" "$tmp/d0.py" "$f" 2>&1)"; code=$?
+  if [[ $code -eq 1 ]] && ! grep -q 'Traceback' <<<"$out" && [[ -n "$s0msg" ]] && grep -qF -- "$s0msg" <<<"$out"; then s0n=$((s0n+1))
+  else s0bad=1; bad "${f#$ROOT/tests/}" "stage 0: exit $code, expected '$s0msg': $(tail -1 <<<"$out")"; fi
+done
+(( s0bad )) || ok "stage 0 refuses the $s0n programs marked for it"
+# A reject test that says `// expect-stage0: <text>` is one stage 0 cannot refuse, having no types
+# (a binding of if (let ...) or of a case that holds a function): the program it translates must
+# stop with exit code 101 and that text before it can do what the compiler refused.
+for f in $(grep -l '^// expect-stage0: ' "$ROOT"/tests/reject/*.cap); do
+  s0want="$(sed -n 's|^// expect-stage0: ||p' "$f" | head -1)"
+  err="$($PY "$ROOT/bootstrap/capstan0.py" "$tmp/rj0.py" "$f" 2>&1 && $PY "$tmp/rj0.py" 2>&1 >/dev/null)"; code=$?
+  if [[ $code -eq 101 ]] && grep -qF -- "$s0want" <<<"$err"; then ok "${f#$ROOT/tests/}  (stage 0 stops: $s0want)"; else bad "${f#$ROOT/tests/}" "stage 0: exit $code: $err"; fi
+done
+
 section "recovery: every independent syntax error reported in one run"
 for f in "$ROOT"/tests/recovery/*.cap; do
   n="recovery/$(basename "$f")"
@@ -1272,6 +1301,13 @@ for f in "$ROOT"/tests/runtime/*.cap; do
   "$CC" $WFLAGS -Wno-infinite-recursion -Wno-for-loop-analysis "$tmp/r.c" -o "$tmp/r" 2>"$tmp/cc" || { bad "$n" "generated C has warnings or does not compile: $(head -2 "$tmp/cc")"; continue; }
   err="$(env $envs "$tmp/r" 2>&1 >/dev/null)"; code=$?
   if [[ $code -eq 101 ]] && grep -qF -- "$want" <<<"$err"; then ok "$n  ($want)"; else bad "$n" "exit $code: $err"; fi
+  # A test that also says `// expect-stage0: <text>` must stop the same way under stage 0:
+  # exit code 101 and that text (the CWE identifier) in the message.
+  s0want="$(sed -n 's|^// expect-stage0: ||p' "$f" | head -1)"
+  if [[ -n "$s0want" ]]; then
+    err="$($PY "$ROOT/bootstrap/capstan0.py" "$tmp/rs0.py" "$f" 2>&1 && $PY "$tmp/rs0.py" 2>&1 >/dev/null)"; code=$?
+    if [[ $code -eq 101 ]] && grep -qF -- "$s0want" <<<"$err"; then ok "$n  (stage 0: $s0want)"; else bad "$n" "stage 0: exit $code: $err"; fi
+  fi
 done
 # What the program printed before a stop reaches a pipe (fully buffered output), however it
 # stops: the stack guard's signal handler writes it out too, with write(2) alone.
@@ -1590,7 +1626,7 @@ PYEOF
   done
   (( iofail )) || ok "standard input, read_line, read_bytes and files: the io programs give their expected output"
   # The tools, compiled natively, against their own test drivers.
-  if "$C" native -o "$tmp/lsp.n" --rt "$NRT" "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen}.cap "$ROOT/tools/lsp.cap" >"$tmp/lspn.err" 2>&1 && chmod +x "$tmp/lsp.n" &&
+  if "$C" native --seachest-tests -o "$tmp/lsp.n" --rt "$NRT" "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,seachest_embed}.cap "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/tools/lsp.cap" >"$tmp/lspn.err" 2>&1 && chmod +x "$tmp/lsp.n" &&
      out="$($PY "$ROOT/tests/lsp/sessions.py" "$tmp/lsp.n" 2>&1)" && out2="$($PY "$ROOT/tests/lsp/fuzz.py" "$tmp/lsp.n" 40 "${FUZZ_SEED:-$RANDOM}" 2>&1)"; then
     ok "native language server: $out; fuzzed sessions clean"
   else bad "native language server" "${out:-} ${out2:-} $(head -2 "$tmp/lspn.err")"; fi
@@ -1870,6 +1906,7 @@ if out="$($PY "$ROOT/tests/unit/read_line_eof.py" "$C" "$CC" $WFLAGS 2>&1)"; the
 if out="$($PY "$ROOT/tests/unit/input_api_bounds.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "io: explicit input API bounds" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/import_graph_budget.py" "$C" 2>&1)"; then ok "$out"; else bad "compiler: import graph budgets" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/stage0_import_graph_budget.py" "$ROOT/bootstrap/capstan0.py" 2>&1)"; then ok "$out"; else bad "bootstrap: stage-0 import graph budgets" "$out"; fi
+if out="$($PY "$ROOT/tests/unit/seachest_membership.py" "$ROOT" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "Seachest membership is the pinned identity, not the path" "$out"; fi
 
 section "crypto: the hash and password builtins, compiled to Seachest"
 # Hash and password scheme tables: identical in the three runtimes, no entry below the
@@ -1938,10 +1975,12 @@ section "net: capability-scoped TCP and UDP clients and authenticated datagrams 
 if out="$($PY "$ROOT/tests/net/tcp_client.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net TCP client" "$out"; fi
 if out="$($PY "$ROOT/tests/net/udp_client.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net UDP" "$out"; fi
 if out="$($PY "$ROOT/tests/net/sealed.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net sealed datagrams" "$out"; fi
+if out="$($PY "$ROOT/tests/net/address.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net addresses" "$out"; fi
 if "$CC" $SAN "$tmp/san.c" -o "$tmp/san" 2>/dev/null; then
   if out="$($PY "$ROOT/tests/net/tcp_client.py" "$C" "$CC" $SAN 2>&1)"; then ok "net TCP client under ASan+UBSan: no reports"; else bad "net TCP client (sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/net/udp_client.py" "$C" "$CC" $SAN 2>&1)"; then ok "net UDP under ASan+UBSan: no reports"; else bad "net UDP (sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/net/sealed.py" "$C" "$CC" $SAN 2>&1)"; then ok "net sealed datagrams under ASan+UBSan: no reports"; else bad "net sealed datagrams (sanitizers)" "$out"; fi
+  if out="$($PY "$ROOT/tests/net/address.py" "$C" "$CC" $SAN 2>&1)"; then ok "net addresses under ASan+UBSan: no reports"; else bad "net addresses (sanitizers)" "$out"; fi
 fi
 
 section "shackle: FIDO2 and U2F (CBOR, COSE, authenticator data, client data, relying-party verification)"
@@ -1991,10 +2030,18 @@ section "limits"
 $PY -c "n=100000; open('$tmp/deep.cap','w').write('int main() { return ' + '('*n + '1' + ')'*n + '; }\n')"
 $PY -c "n=1000; open('$tmp/blocks.cap','w').write('int main() { ' + 'if (true) { '*n + '}'*n + ' return 0; }\n')"
 $PY -c "open('$tmp/long.cap','w').write('int main() { return ' + ' + '.join(['1']*50000) + '; }\n')"
-for t in deep blocks long; do
+$PY -c "n=100000; open('$tmp/types.cap','w').write('List<'*n + 'int' + '>'*n + ' f() { return f(); }\nint main() { return 0; }\n')"
+for t in deep blocks long types; do
   out="$("$C" check "$tmp/$t.cap" 2>&1)"; code=$?
   if [[ $code -eq 1 ]] && grep -q "CWE-674" <<<"$out"; then ok "$t nesting gives a diagnostic"; else bad "$t nesting" "exit $code"; fi
 done
+# Interpolated strings nested in each other's holes: a diagnostic from the compiler and from
+# stage 0 (which used to die with a RecursionError).
+$PY -c "n=3000; open('$tmp/interp.cap','w').write('int main() { println(' + '\$\"{'*n + '1' + '}\"'*n + '); return 0; }\n')"
+out="$("$C" check "$tmp/interp.cap" 2>&1)"; code=$?
+if [[ $code -eq 1 ]] && grep -q "CWE-674" <<<"$out"; then ok "interpolation nesting gives a diagnostic"; else bad "interpolation nesting" "exit $code"; fi
+out="$($PY "$ROOT/bootstrap/capstan0.py" "$tmp/interp0.py" "$tmp/interp.cap" 2>&1)"; code=$?
+if [[ $code -eq 1 ]] && grep -q "CWE-674" <<<"$out" && ! grep -q Traceback <<<"$out"; then ok "interpolation nesting gives a diagnostic in stage 0"; else bad "interpolation nesting (stage 0)" "exit $code: $(tail -1 <<<"$out")"; fi
 $PY -c "open('$tmp/wide.cap','w').write('int main() {\n' + ''.join('    int _v%d = %d;\n' % (i, i) for i in range(20000)) + '    return _v19999 - 19999;\n}\n')"
 if "$C" build -o "$tmp/wide.c" "$tmp/wide.cap" && "$CC" -O0 -std=gnu11 -w -I"$ROOT/runtime" "$tmp/wide.c" -o "$tmp/wide" && "$tmp/wide"; then ok "20,000-statement function"; else bad "wide" "failed"; fi
 
@@ -2149,12 +2196,13 @@ esac
 
 section "lsp"
 L="$ROOT/build/capstan-lsp"
-LSP_SRC="$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen}.cap) $ROOT/tools/lsp.cap"
-if "$C" build -o "$tmp/lsp.c" $LSP_SRC >"$tmp/log" 2>&1 && "$CC" $WFLAGS "$tmp/lsp.c" -o "$L" 2>>"$tmp/log"; then
+LSP_SRC="$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,seachest_embed}.cap) $ROOT/lib/seachest/sha256.cap $ROOT/compiler/seachest_pin.cap $ROOT/tools/lsp.cap"
+if "$C" build --seachest-tests -o "$tmp/lsp.c" $LSP_SRC >"$tmp/log" 2>&1 && "$CC" $WFLAGS "$tmp/lsp.c" -o "$L" 2>>"$tmp/log"; then
   if [[ ! -s "$tmp/log" ]]; then ok "language server builds with no warnings and no trust(); warning-free C"; else bad "lsp build" "$(head -3 "$tmp/log")"; fi
 else bad "lsp build" "$(head -3 "$tmp/log")"; fi
 if out="$($PY "$ROOT/tests/lsp/sessions.py" "$L" 2>&1)"; then ok "$out"; else bad "lsp sessions" "$out"; fi
 if out="$($PY "$ROOT/tests/stdroot/lsp_std.py" "$L" "$ROOT" 2>&1)"; then ok "${out#ok }"; else bad "lsp: import std" "$out"; fi
+if out="$($PY "$ROOT/tests/lsp/seachest.py" "$L" "$ROOT" 2>&1)"; then ok "${out#ok }"; else bad "lsp: Seachest membership" "$out"; fi
 LSP_N=40; (( FULL )) && LSP_N=1000
 if out="$($PY "$ROOT/tests/lsp/fuzz.py" "$L" $LSP_N "${FUZZ_SEED:-$RANDOM}" 2>&1)"; then ok "$out"; else bad "lsp fuzz" "$out"; fi
 if "$CC" $SAN "$tmp/lsp.c" -o "$tmp/lspsan" 2>/dev/null; then

@@ -21,8 +21,8 @@ display differently from how it is translated ("Trojan Source"). The reference i
 reports the violation as `CWE-1007`.
 
 NOTE 2 A file that begins with the byte-order mark U+FEFF is rejected: at the start of a file
-the three bytes are not allowed by the lexical grammar. See §E.1 for a disagreement with
-earlier documentation.
+the three bytes are not allowed by the lexical grammar, and they are one of the code points
+above.
 
 ### Semantics
 
@@ -183,6 +183,8 @@ of `}}` and does not end a hole is a violation.
 
 The bytes between the braces of a hole are divided into tokens as a source file is (§5.2), and
 those tokens shall form exactly one `expression`. Its type shall be `int`, `bool` or `string`.
+Nothing in a hole can close, continue or add to the expression in which the interpolated string
+stands.
 
 ### Semantics
 
@@ -192,7 +194,9 @@ order, of its pieces: a run of text contributes its bytes, where `{{` contribute
 expression's value: a `string` contributes its bytes, an `int` the bytes `int_to_str` gives
 (§14.5), and a `bool` the bytes of `true` or `false`.
 
-The expressions of the holes are evaluated once each, from left to right.
+The expressions of the holes are evaluated once each, from left to right. The conversion of a
+hole is the one given here whatever names the program declares: no variable or function stands
+in for it (see also §11.3).
 
 NOTE An interpolated string whose holes have types other than `int`, `bool` and `string` is
 outside the stable core.
@@ -215,3 +219,7 @@ tokens. The `arrow` of a function type or closure is the two tokens `-` and `>`.
 {{example: lexical_literals.cap}}
 
 {{example: reject/lexical_unknown_escape.cap}}
+
+{{example: reject/lexical_hole_not_expression.cap}}
+
+{{example: reject/lexical_arrow_space.cap}}

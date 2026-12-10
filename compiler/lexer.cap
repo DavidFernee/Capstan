@@ -234,6 +234,20 @@ void lex_string(Lexer lx) {
 
 void lex_char(Lexer lx) {
     int c = peek_ch(lx, 1);
+    // A quote and a line feed are written as escapes. ''' was read as 39, and a literal
+    // holding a raw line feed as 10 without the line being counted, so every later diagnostic
+    // named the line before its own.
+    if (c == '\'' || c == '\n') {
+        if (c == '\n') {
+            lex_error(lx, "malformed character literal: a line feed is written '\\n'");
+            lx.pos += 1;
+            return;
+        }
+        lex_error(lx, "malformed character literal: it holds one character, and a quote is written '\\''");
+        lx.pos += 2;
+        if (peek_ch(lx, 0) == '\'') { lx.pos += 1; }
+        return;
+    }
     int v = c;
     int width = 1;
     if (c == '\\') {
@@ -354,16 +368,31 @@ void lex_html(Lexer lx) {
     add_tok(lx, T_STR, escape_c(markup), markup.len());
     for (int h = 0; h < holes_at.len(); h += 1) {
         add_tok(lx, T_OP, ",", 0);
+        lx.tok_start = holes_at[h] - 1;
+        add_tok(lx, T_OP, HOLE_HTML, 0);
         Lexer sub = new Lexer{src: lx.src, pos: holes_at[h], end: holes_end[h], line: lx.line, line_start: lx.line_start, tok_start: holes_at[h], file: lx.file, ctx: lx.ctx, budget: lx.budget, toks: lx.toks};
         lex_run(sub);
+        lx.tok_start = holes_end[h];
+        add_tok(lx, T_OP, HOLE_CLOSE, 0);
     }
     lx.tok_start = close;
     add_tok(lx, T_OP, ")", 0);
     lx.pos = close + 1;
 }
 
-// $"text {expr} text" becomes ("" + to_text(expr) + "text"), so every typing
-// and safety rule for + applies unchanged. {{ and }} are literal braces.
+// A hole of an interpolated string or of an HTML literal holds exactly one expression. Its
+// tokens are put between two tokens that no source text can spell (no operator begins with '$'
+// or is longer than two characters), and the parser reads one expression between them and
+// refuses anything left over. The hole's text used to be spliced between a "(" and a ")" of
+// the lexer's own, so a hole such as {1) + to_text(2} closed the lexer's parenthesis itself and
+// went on as part of the surrounding expression.
+export const string HOLE_OPEN = "${";      // a hole of $"...": the parser makes it to_text(expression)
+export const string HOLE_HTML = "html{";   // a hole of html"...": the expression itself
+export const string HOLE_CLOSE = "$}";
+
+// $"text {expr} text" becomes ("" + {expr} + "text") with the hole delimited as above, which the
+// parser reads as the builtin to_text(expr): every typing and safety rule for + applies
+// unchanged. {{ and }} are literal braces.
 void lex_interp(Lexer lx) {
     lx.pos += 2;
     add_tok(lx, T_OP, "(", 0);
@@ -414,12 +443,11 @@ void lex_interp(Lexer lx) {
                 return;
             }
             add_tok(lx, T_OP, "+", 0);
-            add_tok(lx, T_ID, "to_text", 0);
-            add_tok(lx, T_OP, "(", 0);
+            add_tok(lx, T_OP, HOLE_OPEN, 0);
             Lexer sub = new Lexer{src: lx.src, pos: lx.pos + 1, end: j, line: lx.line, line_start: lx.line_start, tok_start: lx.pos + 1, file: lx.file, ctx: lx.ctx, budget: lx.budget, toks: lx.toks};
             lex_run(sub);
             lx.tok_start = j;
-            add_tok(lx, T_OP, ")", 0);
+            add_tok(lx, T_OP, HOLE_CLOSE, 0);
             lx.pos = j + 1;
             part = lx.pos;
         } else if (c == '}') {
@@ -503,7 +531,9 @@ bool lex_op(Lexer lx) {
 // Trojan Source (CVE-2021-42574, CWE-1007): bidirectional controls make code display in a
 // different order from the one it compiles in, and zero-width characters hide text. Neither has
 // any use in Capstan source, so both are rejected everywhere, in comments and strings included.
-// A byte-order mark is allowed only as the first character of a file.
+// A byte-order mark is refused too, at the start of a file as anywhere else: Capstan source is
+// UTF-8 without one (this comment and docs/SPEC.md used to say that a leading one was allowed,
+// while the lexer refused it as three unexpected characters).
 string invisible_name(Tainted src, int i) {
     int n = src.len();
     if (i + 1 < n && src.at(i) == 0xD8 && src.at(i + 1) == 0x9C) { return "U+061C ARABIC LETTER MARK"; }
@@ -517,6 +547,7 @@ string invisible_name(Tainted src, int i) {
     if (b0 == 0xE2 && b1 == 0x80 && b2 >= 0x8B && b2 <= 0x8D) { return "a zero-width character (U+200B to U+200D)"; }
     if (b0 == 0xE2 && b1 == 0x81 && b2 == 0xA0) { return "a word joiner (U+2060)"; }
     if (b0 == 0xEF && b1 == 0xBB && b2 == 0xBF && i > 0) { return "a byte-order mark after the start of the file (U+FEFF)"; }
+    if (b0 == 0xEF && b1 == 0xBB && b2 == 0xBF) { return "a byte-order mark at the start of the file (U+FEFF)"; }
     return "";
 }
 
@@ -540,6 +571,12 @@ void check_invisible(Lexer lx) {
 export List<Token> lex_bounded(Ctx ctx, Tainted src, int file, CompileBudget budget) {
     Lexer lx = new Lexer{src: src, pos: 0, end: src.len(), line: 1, line_start: 0, tok_start: 0, file: file, ctx: ctx, budget: budget, toks: new List<Token>()};
     check_invisible(lx);
+    // A leading byte-order mark has just been reported, once; its three bytes are not also
+    // reported as unexpected characters.
+    if (lx.end >= 3 && src.at(0) == 0xEF && src.at(1) == 0xBB && src.at(2) == 0xBF) {
+        lx.pos = 3;
+        lx.line_start = 3;
+    }
     lex_run(lx);
     lx.tok_start = lx.pos;
     lx.toks.push(new Token{k: T_EOF, s: "", n: 0, line: lx.line, col: lx.pos - lx.line_start + 1, file: file});

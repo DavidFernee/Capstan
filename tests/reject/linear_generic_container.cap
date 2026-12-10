@@ -1,0 +1,12 @@
+// expect: CWE-772
+// spec: decl.linear
+// A plain generic struct instantiated with a linear enum would hold it twice (and copy it freely).
+import "linear/holder.cap";
+
+struct Two<T> { T a; T b; }
+Two<T> dup<T>(T x) { return new Two<T>{a: x, b: x}; }
+int main() {
+    Obj o = new_obj();
+    Two<Got<Ref>> t = dup(acquire(o));
+    return 0;
+}

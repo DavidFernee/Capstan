@@ -1,6 +1,6 @@
 // spec: builtins.host
 // Connected-UDP scenarios for tests/net/udp_client.py, which runs each one against a local
-// peer (docs/proposals/NETWORK-CLIENT-V0.1.md). Usage: udp_client SCENARIO PORT.
+// peer (docs/proposals/NETWORK-CLIENT-V0.1.md). Usage: udp_client SCENARIO ADDRESS, the peer as "[::1]:PORT".
 // Prints "ok SCENARIO" at the end; exits 1 on the first failure. This file is in tests/net/,
 // so it may call the raw receive the network library uses.
 struct Count { int n; }
@@ -100,12 +100,10 @@ void unsupported(Count c, MonotonicClock clock, UdpAuthority auth) {
 int main() {
     List<string> a = args(4, 64, 256);
     if (a.len() != 2) {
-        println("usage: udp_client SCENARIO PORT");
+        println("usage: udp_client SCENARIO ADDRESS");
         return 2;
     }
     string scenario = a[0];
-    int port = 0;
-    if (let p = validate_int(taint(a[1]))) { port = p; }
     Count c = new Count{n: 0};
     int max_bytes = 1048576;
     int max_live = 4;
@@ -114,21 +112,26 @@ int main() {
         max_live = 1;
     }
     if (scenario == "unsupported" || scenario == "refused") { max_live = 1; }
-    if (let clock = host_clock()) {
-        if (let auth = host_udp("::1", port, max_bytes, max_live, "loopback")) {
-            if (scenario == "echo") { echo(c, clock, auth); }
-            else if (scenario == "dropped") { dropped(c, clock, auth); }
-            else if (scenario == "silent") { silent(c, clock, auth); }
-            else if (scenario == "refused") { refused(c, clock, auth); }
-            else if (scenario == "budget") { budget(c, clock, auth); }
-            else if (scenario == "revoke") { revoke(c, clock, auth); }
-            else if (scenario == "unsupported") { unsupported(c, clock, auth); }
-            else { check(c, false, "unknown scenario " + scenario); }
+    // The peer is the operator's: "[::1]:PORT" (tests/net/udp_client.py).
+    if (let peer = host_arg_address(1)) {
+        if (let clock = host_clock()) {
+            if (let auth = host_udp(peer, max_bytes, max_live, "loopback")) {
+                if (scenario == "echo") { echo(c, clock, auth); }
+                else if (scenario == "dropped") { dropped(c, clock, auth); }
+                else if (scenario == "silent") { silent(c, clock, auth); }
+                else if (scenario == "refused") { refused(c, clock, auth); }
+                else if (scenario == "budget") { budget(c, clock, auth); }
+                else if (scenario == "revoke") { revoke(c, clock, auth); }
+                else if (scenario == "unsupported") { unsupported(c, clock, auth); }
+                else { check(c, false, "unknown scenario " + scenario); }
+            } else {
+                check(c, false, "loopback authority issued");
+            }
         } else {
-            check(c, false, "loopback authority issued for port " + int_to_str(port));
+            check(c, false, "monotonic clock issued");
         }
     } else {
-        check(c, false, "monotonic clock issued");
+        check(c, false, "argument 2 is a loopback NetAddress");
     }
     println("ok " + scenario + " (" + int_to_str(c.n) + " checks)");
     return 0;

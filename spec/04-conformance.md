@@ -68,9 +68,8 @@ messages and the status reported to the environment, never the result of an oper
 completes.
 
 This clause makes a claim only about the features this document specifies, and only for
-implementations that conform to it. It has one exception, an open issue in the initialisation
-of constants (§7.3). §E records where the implementations in the repository are known to
-deviate.
+implementations that conform to it. §E records where the implementations in the repository are
+known to deviate.
 
 NOTE 1 "No undefined behaviour" is used in the sense of ISO/IEC 9899 (C): there is no construct
 for which this document imposes no requirements. It does not mean that a program cannot fail;
@@ -93,8 +92,8 @@ This draft was verified against the Capstan repository at commit `042a197b`. "Th
 implementation" means the self-hosted compiler (`compiler/*.cap`) at that commit with its C
 backend and the runtime `runtime/capstan_rt.h`. The repository contains two other
 implementations: the compiler's native backend, and the stage 0 bootstrap translator
-(`bootstrap/capstan0.py`). Stage 0 does not claim to conform: it performs no checking and exists
-to build the compiler. Its executions of accepted programs are nevertheless compared with the
+(`bootstrap/capstan0.py`). Stage 0 does not claim to conform: it performs no type checking and
+exists to build the compiler. Its executions of accepted programs are nevertheless compared with the
 reference implementation's by the repository's tests, and §E.2 lists the differences found
 while this draft was written.
 

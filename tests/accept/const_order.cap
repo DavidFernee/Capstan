@@ -1,0 +1,44 @@
+// spec: decl.const decl.closure
+// What a constant's initialiser may reach: constants declared before it, and int and bool
+// constants whose value is a literal, wherever they are declared (they have their value from
+// the start: the C backend used to give 0 for LATE_LIMIT and false for LATE_FLAG here).
+struct Pair { int a; int b; }
+int limit() {
+    if (LATE_FLAG) { return LATE_LIMIT + LATE_CHAR; }
+    return 0 - 1;
+}
+int pair_sum() { return BASE.a + BASE.b; }
+List<int> squares(int n) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < n; i += 1) { out.push(i * i + OFFSET); }
+    return out;
+}
+int count_down(int n) {
+    if (n == 0) { return SQUARES.len(); }
+    return count_down(n - 1);
+}
+int through(fn(int) -> int f, int x) { return f(x); }
+const int EARLY = limit();
+const Pair BASE = new Pair{a: EARLY, b: 2};
+const int OFFSET = pair_sum();
+const List<int> SQUARES = squares(4);
+fn(int) -> int adder() { return |int x| x + BASE.a + SQUARES[1]; }
+int scaled(int x) { return through(|int y| y * OFFSET + SQUARES.len(), x); }
+const fn(int) -> int ADD_BASE = adder();
+const int VIA_CLOSURE = through(ADD_BASE, 1);
+const int VIA_NEW_CLOSURE = scaled(2);
+const int DEPTH = count_down(3);
+const string DIGEST = hash("constant order");
+const int LATE_LIMIT = 100;
+const bool LATE_FLAG = true;
+const int LATE_CHAR = 'a';
+int main() {
+    println(int_to_str(EARLY));
+    println(int_to_str(OFFSET));
+    println(int_to_str(SQUARES[3]));
+    println(int_to_str(VIA_CLOSURE));
+    println(int_to_str(VIA_NEW_CLOSURE));
+    println(int_to_str(DEPTH));
+    if (DIGEST == hash("constant order")) { println("digest ok"); }
+    return 0;
+}

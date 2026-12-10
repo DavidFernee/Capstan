@@ -1,0 +1,18 @@
+// expect: CWE-772
+// spec: decl.linear
+// A field moved out on one branch only.
+import "linear/kref.cap";
+
+linear struct Two { Ref a; int n; }
+void end(Two t, bool b) {
+    if (b) {
+        Ref x = t.a;
+        put(x);
+    }
+    destroy(t);
+}
+int main() {
+    Obj o = new_obj();
+    end(new Two{a: get(o), n: 1}, true);
+    return 0;
+}

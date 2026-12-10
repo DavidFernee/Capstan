@@ -62,9 +62,11 @@ fmt: build/capstanfmt
 
 # The language server, written in Capstan and built together with the compiler's front
 # end so that it reports exactly what the compiler reports.
-LSP_SRC  = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap tools/lsp.cap
+# Seachest's pins (seachest_embed, sha256, seachest_pin) let it tell which files are Seachest,
+# as the compiler does; seachest_pin.cap reaches sha256.cap's internals, hence --seachest-tests.
+LSP_SRC  = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/seachest_embed.cap lib/seachest/sha256.cap compiler/seachest_pin.cap tools/lsp.cap
 build/capstan-lsp: build/capstanc $(LSP_SRC) $(RT)
-	./build/capstanc build -o build/lsp.c $(LSP_SRC)
+	./build/capstanc build --seachest-tests -o build/lsp.c $(LSP_SRC)
 	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime build/lsp.c -o $@
 
 lsp: build/capstan-lsp
