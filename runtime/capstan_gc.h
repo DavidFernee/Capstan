@@ -1270,7 +1270,7 @@ static void *cap_gc_alloc(size_t n, int atomic) {
             cap_gc.large = nl;
             cap_gc.caplarge = nc;
         }
-        CapLarge l = {(char *)p, n, alloc_size, atomic, 0};
+        CapLarge l = {(char *)p, n, alloc_size, atomic, 0, 0};
         size_t at = cap_gc.nlarge++;
         while (at > 0 && (uintptr_t)cap_gc.large[at - 1].base > (uintptr_t)p) { cap_gc.large[at] = cap_gc.large[at - 1]; at--; }
         cap_gc.large[at] = l;

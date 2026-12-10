@@ -1580,6 +1580,8 @@ static void test_gc_generational(void) {
     int saved = cap_gc.gen;
     cap_gc.gen = 1;
     cap_gc.barriered = 1;     /* as cap_gc_init_barriered: these tests make their own barriers */
+    int saved_verify = cap_gc.gen_verify;
+    cap_gc.gen_verify = 0;    /* the parent breaks the barrier on purpose; the children set it */
     cap_gc_root((void **)&gen_holder);
     gen_holder = cap_list_new();
     cap_list_push(gen_holder, cap_vp(NULL));
@@ -1650,6 +1652,7 @@ static void test_gc_generational(void) {
     }
     gen_holder = NULL;
     cap_gc.gen = saved;
+    cap_gc.gen_verify = saved_verify;
     cap_gc_collect();
 }
 
