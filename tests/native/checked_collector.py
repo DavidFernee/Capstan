@@ -168,8 +168,13 @@ def build_and_run(capstanc, rt, src, out, env):
     if b.returncode != 0:
         return None, "build failed: " + (b.stdout + b.stderr)[:400]
     os.chmod(out, 0o700)
+    # Each fault names the check that must stop it, so the collector's other modes are set
+    # by the fault's own environment only: a verification walk inherited from the caller
+    # (CAPSTAN_GC_GEN_VERIFY, CAPSTAN_GC_VERIFY) would meet the corruption first.
+    base = {k: v for k, v in os.environ.items()
+            if k not in ("CAPSTAN_GC_GEN_VERIFY", "CAPSTAN_GC_VERIFY", "CAPSTAN_GC_GEN")}
     r = subprocess.run([out], capture_output=True, text=True, timeout=120,
-                       env=dict(os.environ, **env))
+                       env=dict(base, **env))
     return r, None
 
 
