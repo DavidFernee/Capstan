@@ -656,7 +656,7 @@ else
 fi
 
 section "std/core and std/collections: Result, Ordered, sorting, searching, Set and Queue (lib/std/)"
-if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/core.cap" "$ROOT/lib/std/collections.cap" "$ROOT/tests/std/collections_tests.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/tests/std/collections_tests.cap" 2>&1)"; then
   ok "std/collections: $(tail -n 1 <<<"$out")"
 else
   bad "std/collections tests" "$out"
@@ -2117,7 +2117,7 @@ done
 # Every source file in the repository follows the house style, except the diagnostics
 # and recovery tests (their columns and lexical errors are what they test), formatter inputs and
 # files marked `// fmt: off` (a lexical test that needs tabs and CRLF).
-STYLED=$(cd "$ROOT" && grep -L '^// fmt: off' compiler/*.cap tools/*.cap lib/*.cap lib/shroud/*.cap lib/shackle/*.cap lib/aldis/*.cap lib/net/*.cap examples/*.cap examples/shroud/*.cap bench/*.cap lib/seachest/*.cap tests/{accept,reject,runtime,gc,io,crypto,seachest,shroud,shackle,aldis,net}/*.cap 2>/dev/null)
+STYLED=$(cd "$ROOT" && grep -L '^// fmt: off' compiler/*.cap tools/*.cap lib/*.cap lib/std/*.cap lib/shroud/*.cap lib/shackle/*.cap lib/aldis/*.cap lib/net/*.cap examples/*.cap examples/shroud/*.cap bench/*.cap lib/seachest/*.cap tests/{accept,reject,runtime,gc,io,crypto,seachest,shroud,shackle,aldis,net,std,chronometer}/*.cap 2>/dev/null)
 if out="$(cd "$ROOT" && "$F" --check $STYLED)"; then
   ok "$(wc -w <<<"$STYLED") repository sources are formatted"
 else

@@ -413,7 +413,10 @@ As in V0.5-DESIGN.md section 5, `e?` takes a value of an instance of the program
 `Result<T, E>` (declared as above, variants `Ok` and `Err`). If it is `Ok(v)`, the expression is
 `v`; if it is `Err(x)`, the enclosing function returns `Err(x)`. The function must return a
 `Result` with exactly the same error type; nothing is converted. `?` on an optional is an error
-(unwrap optionals with `if (let ...)`).
+(unwrap optionals with `if (let ...)`). The standard library declares this `Result` once, in
+`std/core` (`import std "core";`), and its modules that report errors use it; top-level names are
+unique across a program, so a program that imports one of them uses that declaration and does not
+declare its own.
 
 There is no hidden control transfer: before checking, the statement is rewritten into a local
 holding the operand, a `match` whose `Err` arm returns, and an `Ok` arm holding the statement and
