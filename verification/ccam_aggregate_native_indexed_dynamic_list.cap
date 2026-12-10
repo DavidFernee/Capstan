@@ -122,10 +122,14 @@ bool ag_native_emit_indexed_dynamic_list(List<int> b) {
 }
 
 test "indexed dynamic scalar list leaf has exact extent" {
-    List<int> b = new List<int>();
-    assert(ag_native_emit_indexed_dynamic_list(b));
-    assert(b.len() == 1153);
-    string data = "";
-    for (int i = 0; i < b.len(); i += 1) { data = data + char_str(b[i]); }
-    assert(write_file("build/ccam-native-indexed-dynamic-list.bin", data));
+    if (let cwd = host_start_directory("write,create")) {
+        List<int> b = new List<int>();
+        assert(ag_native_emit_indexed_dynamic_list(b));
+        assert(b.len() == 1153);
+        string data = "";
+        for (int i = 0; i < b.len(); i += 1) { data = data + char_str(b[i]); }
+        assert((dir_write_bin(cwd, "build/ccam-native-indexed-dynamic-list.bin", file_bytes(data)) == 0));
+    } else {
+        assert(false);
+    }
 }

@@ -1,0 +1,16 @@
+// expect: error[CWE-434]: dir_create() writes fixed text or Bytes
+// spec: builtins.io
+// rv14 B2 (SINK-TYPES-V0.1, S2): a name chosen by input (validated, so beneath the Directory) and
+// text computed from input: whoever chooses "x.html" chooses how the text is read.
+int main() {
+    if (let d = host_start_directory("write,create")) {
+        if (let t = read_line(4096)) {
+            if (let id = validate_ident(t)) {
+                if (let p = validate_name(t)) {
+                    if (dir_create(d, p, "hello " + id) != 0) { return 1; }
+                }
+            }
+        }
+    }
+    return 0;
+}

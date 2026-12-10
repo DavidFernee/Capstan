@@ -178,13 +178,17 @@ static void test_escape_log(void) {
    file it spells on every target (CWE-32, CWE-33, CWE-42, CWE-43, CWE-66, CWE-67, CWE-72). */
 static void test_paths(void) {
     const char *good[] = {"a", "dir/file.txt", "a-b_c.d", "x/y/z", "a..b", ".hidden", "v1.2.3/notes", "file...name",
-                          "CONSOLE", "con1", "COM", "COMA", "LPT10", "nul_", "a.con", "x/.h.txt"};
+                          "CONSOLE", "con1", "COM", "COMA", "LPT10", "nul_", "a.con", "x/.h.txt",
+                          /* Unicode names (SINK-TYPES-PATHS-V0.1, D4): an inner space, punctuation, NFC */
+                          "a b", "~root", "a;b", "$HOME", "caf\xc3\xa9"};
     for (size_t i = 0; i < sizeof good / sizeof *good; i++) {
         CapStr *in = cap_str_new(good[i], (int64_t)strlen(good[i]));
         CHECK(str_is(cap_validate_path(in), good[i], in->len));
     }
     const char *bad[] = {"", "/etc/passwd", "..", ".", "../x", "a/../b", "a/..", "a/./b", "./a", "a//b", "a/", "/",
-                         "a b", "a\\b", "~root", "C:x", "a;b", "$HOME", "a\nb", "caf\xc3\xa9",
+                         "a\\b", "C:x", "a\nb", " a", "a ", "-x", "a/-x", "a*", "a?", "a|b", "<a>", "\"a",
+                         /* not NFC, a format control (ZWJ), a C1 control, invalid UTF-8 (D4) */
+                         "cafe\xcc\x81", "x\xe2\x80\x8dy", "x\xc2\x85", "x\xff",
                          /* all-dot and ".."-prefixed names (CWE-32, CWE-33) and the resource fork (CWE-72) */
                          "...", "....", "a/...", "..x", "file/..namedfork/rsrc", "..namedfork", "._file", "dir/._x",
                          /* trailing dots, which Windows strips (CWE-42, CWE-43) */
@@ -265,39 +269,46 @@ static void test_secret_eq(void) {
 static void test_files(void) {
     char dir[] = "/tmp/capstan-unit-XXXXXX";
     CHECK(mkdtemp(dir) != NULL);
-    char path[256];
-    snprintf(path, sizeof path, "%s/data.bin", dir);
+    /* Files through a Directory (SINK-TYPES-PATHS-V0.1: no file operation takes a string). The
+       directory is issued as the start directory, so the test changes into it and back. */
+    int back = open(".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    CHECK(back >= 0 && chdir(dir) == 0);
+    CapHost *d = cap_host_start_directory(CAP_LIT("read,write,create,list", 22));
+    CHECK(d != NULL && fchdir(back) == 0);
+    close(back);
+    CapStr *p = CAP_LIT("data.bin", 8);
     char all[256];
     for (int i = 0; i < 256; i++) all[i] = (char)i;
-    CapStr *p = cap_str_new(path, (int64_t)strlen(path));
-    CHECK(cap_write_file(p, cap_str_new(all, 256)));
-    CHECK(str_is(cap_read_file_max(p, 256, 0), all, 256));
-    CHECK(cap_read_file_max(p, 255, 0) == NULL);
-    CHECK(str_is(cap_read_file(p), all, 256));
-    CHECK(cap_write_file(p, CAP_LIT("", 0)));
-    CHECK(str_is(cap_read_file(p), "", 0));
+    CHECK(cap_dir_write(d, p, cap_str_new(all, 256)) == 0);
+    CHECK(str_is(cap_dir_read(d, p, 256, 0), all, 256));
+    CHECK(cap_dir_read(d, p, 255, 0) == NULL && cap_dir_error(d) == CAP_HE_LIMIT_EXCEEDED);
+    CHECK(cap_dir_write(d, p, CAP_LIT("", 0)) == 0);
+    CHECK(str_is(cap_dir_read(d, p, 256, 0), "", 0));
     /* larger than the read chunk, so the buffer must grow */
     char *big = (char *)malloc(300000);
     for (int i = 0; i < 300000; i++) big[i] = (char)(i * 7);
-    CHECK(cap_write_file(p, cap_str_new(big, 300000)));
-    CHECK(str_is(cap_read_file(p), big, 300000));
+    CHECK(cap_dir_write(d, p, cap_str_new(big, 300000)) == 0);
+    CHECK(str_is(cap_dir_read(d, p, 300000, 0), big, 300000));
     free(big);
-    CHECK(cap_read_file(cap_str_new(dir, (int64_t)strlen(dir))) == NULL);            /* a directory */
-    CHECK(cap_read_file(CAP_LIT("/nonexistent/capstan", 20)) == NULL);
-    CHECK(cap_read_file(CAP_LIT("", 0)) == NULL);
-    char nul[300];
-    int nn = snprintf(nul, sizeof nul, "%s/data.bin", dir);
-    nul[strlen(dir)] = 0;                                                              /* "<dir>\0data.bin" */
-    CHECK(cap_read_file(cap_str_new(nul, nn)) == NULL);
-    CHECK(!cap_write_file(cap_str_new(nul, nn), CAP_LIT("x", 1)));
-    CHECK(!cap_write_file(CAP_LIT("/nonexistent/capstan/x", 22), CAP_LIT("x", 1)));
-    CHECK(!cap_write_file(cap_str_new(dir, (int64_t)strlen(dir)), CAP_LIT("x", 1)));
-    CapStr *proc = cap_read_file(CAP_LIT("/proc/self/status", 17));                   /* size 0 on Linux */
-#if defined(__linux__)
-    CHECK(proc && proc->len > 0);
-#else
-    (void)proc;
-#endif
+    CHECK(cap_dir_make(d, CAP_LIT("sub", 3)) == 0);
+    CHECK(cap_dir_read(d, CAP_LIT("sub", 3), 10, 0) == NULL && cap_dir_error(d) == CAP_HE_FS_NOT_REGULAR);
+    CHECK(cap_dir_read(d, CAP_LIT("missing", 7), 10, 0) == NULL && cap_dir_error(d) == CAP_HE_FS_NOT_FOUND);
+    /* The second line behind the RelPath type: the runtime refuses, before any system call, the
+       names no RelPath can hold, for every operation. */
+    const char *bad[] = {"../x", "/x", "a//b", ".", "", "a/./b", "x/..", "a\0b"};
+    const int64_t bad_len[] = {4, 2, 4, 1, 0, 5, 4, 3};
+    for (int k = 0; k < 8; k++) {
+        CapStr *r = cap_str_new(bad[k], bad_len[k]);
+        CHECK(cap_dir_read(d, r, 10, 0) == NULL && cap_dir_error(d) == CAP_HE_INVALID_ARGUMENT);
+        CHECK(cap_dir_write(d, r, CAP_LIT("x", 1)) == CAP_HE_INVALID_ARGUMENT);
+        CHECK(cap_dir_create(d, r, CAP_LIT("x", 1)) == CAP_HE_INVALID_ARGUMENT);
+        CHECK(cap_dir_make(d, r) == CAP_HE_INVALID_ARGUMENT);
+        CHECK(cap_dir_remove(d, r) == CAP_HE_INVALID_ARGUMENT);
+        CHECK(cap_dir_sub(d, r, CAP_LIT("read", 4)) == NULL && cap_dir_error(d) == CAP_HE_INVALID_ARGUMENT);
+        if (bad_len[k] > 0) CHECK(cap_dir_list(d, r, 10, 0) == NULL && cap_dir_error(d) == CAP_HE_INVALID_ARGUMENT);
+    }
+    CHECK(cap_dir_remove(d, p) == 0);
+    cap_host_close(d);
     /* read_line(): from a file standing in for standard input */
     char in[256];
     snprintf(in, sizeof in, "%s/stdin.txt", dir);
@@ -354,7 +365,9 @@ static void test_files(void) {
     CHECK(rejected);
     CHECK(cap_read_line() == NULL);
     remove(in);
-    remove(path);
+    char sub[300];
+    snprintf(sub, sizeof sub, "%s/sub", dir);
+    rmdir(sub);
     rmdir(dir);
 }
 
@@ -1444,7 +1457,10 @@ static void trigger_buffer_limit(void) {
     CapBuf b = cap_buf_new(8);
     cap_buf_put(&b, "x", (int64_t)CAP_MAX_LEN);
 }
-static void trigger_workspace_limit(void) { (void)cap_workspace_read_file(-1, CAP_LIT("a", 1), -1, 0); }
+static void trigger_dir_read_limit(void) {
+    CapHost *d = cap_host_start_directory(CAP_LIT("read", 4));
+    if (d) (void)cap_dir_read(d, CAP_LIT("a", 1), -1, 0);
+}
 static void trigger_read_line_limit(void) { (void)cap_read_line_max(-1, 0); }
 static void trigger_secret_env_limit(void) { (void)cap_secret_env_bounded(CAP_LIT("PATH", 4), -1, 0); }
 static void trigger_secret_env_value(void) { (void)cap_secret_env_bounded(CAP_LIT("CAPSTAN_UNIT_SECRET", 19), 2, 0); }
@@ -1474,7 +1490,7 @@ static void test_runtime_bound_checks(void) {
         cap_argc = saved_argc; cap_argv = saved_argv;
     }
     CHECK(expect_runtime_panic(trigger_buffer_limit));
-    CHECK(expect_runtime_panic(trigger_workspace_limit));
+    CHECK(expect_runtime_panic(trigger_dir_read_limit));
     CHECK(expect_runtime_panic(trigger_read_line_limit));
     CHECK(expect_runtime_panic(trigger_secret_env_limit));
     setenv("CAPSTAN_UNIT_SECRET", "abcdef", 1);
@@ -1498,11 +1514,6 @@ static void test_runtime_bound_checks(void) {
     CHECK(!cap_workspace_components_ok(CAP_LIT("a//b", 4), false));
     CHECK(!cap_workspace_components_ok(CAP_LIT("./a", 3), false));
     CHECK(cap_workspace_components_ok(CAP_LIT("a/b.cap", 7), false));
-    int fd = open("/dev/null", O_RDONLY | O_CLOEXEC);
-    CHECK(fd >= 0);
-    cap_workspace_close(fd);
-    CHECK(fcntl(fd, F_GETFD) == -1 && errno == EBADF);
-    cap_workspace_close(-1);
 }
 
 /* Audit I4 (Seachest design §7): the C runtime keeps no stale copy of a program's data.

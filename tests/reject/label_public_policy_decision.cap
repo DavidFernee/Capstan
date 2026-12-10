@@ -1,11 +1,14 @@
-// expect: route GET / is public, so its policy 'Gate' answers anyone, but its answer depends on data from outside the program
+// expect: policy 'Gate' is evaluated before any grant exists, so it must decide without acting on the world or changing state, but it reaches read_line()
 // spec: decl.route
 // D1 (L2): a public route's policy answers anyone, so its answer may not depend on outside data.
+// SINK-TYPES-PATHS-V0.1: read_file() is gone, and it was the one input from outside the program that a
+// policy or loader could reach without an effect. Every other source is an effect, refused here before
+// the decision rule (D1) is reached, so the outside data now comes from read_line().
 struct Request { string user; int id; }
 struct HomeArgs { string user; }
 public policy Anyone(string user) { return true; }
 int main() { return 0; }
-public policy Gate(string user) { if (let t = read_file("s", 9)) { return t.len() > 3; } return false; }
+public policy Gate(string user) { if (let t = read_line(9)) { return t.len() > 3; } return false; }
 HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
 string home(string user) { return "ok"; }
 route GET "/" public policy Gate load load_home handle home;

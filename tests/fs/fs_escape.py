@@ -7,7 +7,8 @@ a symlink loop. tests/fs/fs_escape.cap then tries every operation (read, write, 
 remove, list, sub) on names that use "..", absolute paths, "." and empty components, and those
 symlinks as a last or an inner component. Each must be refused with the error given here, the
 same on every backend, and afterwards nothing outside the root and nothing inside it may have
-changed. host_directory() must refuse a root named through a symlink or a dot component.
+changed. A root is the operator's argument (host_arg_directory, SINK-TYPES-PATHS-V0.1 D2, D6): it is
+resolved once as the shell would, links and dot components included, and must be a directory.
 
 Backends: the C runtime as built for this platform (openat2 on Linux, component-wise resolution
 on macOS), the C runtime with -DCAP_FS_FORCE_WALK (the component-wise resolution, on Linux too),
@@ -22,7 +23,7 @@ OPS = ["read", "write", "create", "make", "remove", "list", "sub"]
 
 def cases(outside):
     """(name, expected result of each operation in OPS order)."""
-    lexical = [str(INVALID)] * 7                      # refused before any system call
+    lexical = ["not-a-path"] * 7                      # validate_path() refuses it: no operation is asked
     through_link = [str(DENIED)] * 7                  # a symlink as an inner component
     last_link = [str(DENIED), str(NOT_REGULAR), str(EXISTS), str(EXISTS), str(NOT_REGULAR), str(DENIED), str(DENIED)]
     under_file = [str(NOT_FOUND)] * 7                 # a regular file as an inner component
@@ -57,6 +58,18 @@ def cases(outside):
         ("in.txt/x", under_file),
     ]
 
+def last_link_codes():
+    return [str(DENIED), str(NOT_REGULAR), str(EXISTS), str(EXISTS), str(NOT_REGULAR), str(DENIED), str(DENIED)]
+
+def bind_mounts_available():
+    """Whether this machine lets an unprivileged process make a bind mount in its own user and
+    mount namespace (unshare -rm); where it does not, the bind-mount case is skipped and says so."""
+    try:
+        return subprocess.run(["unshare", "-rm", "sh", "-c", "d=$(mktemp -d) && mount --bind \"$d\" \"$d\" && umount \"$d\"; rmdir \"$d\""],
+                              capture_output=True, timeout=30).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
 def snapshot(top):
     """Every name beneath top with its type and, for files and links, its content."""
     out = {}
@@ -76,6 +89,7 @@ def main():
     cc = os.environ.get("CC", "cc")
     capstanc = os.path.join(root, "build", "capstanc")
     fails = []
+    bind_ok = sys.platform.startswith("linux") and bind_mounts_available()
     with tempfile.TemporaryDirectory() as tmp:
         tmp = os.path.realpath(tmp)
         c = os.path.join(tmp, "e.c")
@@ -118,7 +132,7 @@ def main():
             # 1. Every operation on every name.
             got = subprocess.run(cmd + ["ops", top] + [n for n, _ in want_cases], capture_output=True, text=True, timeout=120)
             want = ["%d %s %s" % (i, op, r) for i, (_, rs) in enumerate(want_cases) for op, r in zip(OPS, rs)]
-            want += ["sub-inside ok", "sub-dotdot %d" % INVALID, "sub-uplink %d" % DENIED, "sub-uplink-list %d" % DENIED]
+            want += ["sub-inside ok", "sub-dotdot not-a-path", "sub-uplink %d" % DENIED, "sub-uplink-list %d" % DENIED]
             lines = got.stdout.splitlines()
             if got.returncode != 0: fails.append("%s: exit %d: %s" % (label, got.returncode, got.stderr[-300:]))
             for i, w in enumerate(want):
@@ -134,29 +148,51 @@ def main():
                 fails.append("%s: the root changed: %r" % (label, changed[:5]))
 
             # 2. Roots the issuer must refuse, and two it must issue.
+            # The operator names the root: the shell's resolution applies to it (links, dot components,
+            # a relative name from the start directory), once; beneath it nothing is followed.
             roots = [(top, "issued"), (os.path.join(top, "sub", "deep"), "issued"),
-                     (os.path.join(work, "rootlink"), "none"),                 # a symlink as the last component
-                     (os.path.join(work, "rootlink", "sub"), "none"),          # and as an inner one
-                     (os.path.join(top, "sub", "up"), "none"),
-                     (os.path.join(top, "out-dir"), "none"),
-                     (os.path.join(top, "..", "root"), "none"),
-                     (os.path.join(top, ".", "sub"), "none"),
-                     (top + "/", "none"), (top + "//sub", "none"),
+                     (os.path.join(work, "rootlink"), "issued"),               # a symlink as the last component
+                     (os.path.join(work, "rootlink", "sub"), "issued"),        # and as an inner one
+                     (os.path.join(top, "sub", "up"), "issued"),
+                     (os.path.join(top, "out-dir"), "issued"),
+                     (os.path.join(top, "..", "root"), "issued"),
+                     (os.path.join(top, ".", "sub"), "issued"),
+                     (top + "/", "issued"), (top + "//sub", "issued"),
                      (os.path.join(top, "in.txt"), "none"),                    # not a directory
                      (os.path.join(top, "missing"), "none"),
-                     ("root", "none"), ("", "none")]
+                     ("root", "issued"), ("", "none")]
             got = subprocess.run(cmd + ["roots"] + [r for r, _ in roots], capture_output=True, text=True, timeout=120, cwd=work)
             lines = got.stdout.splitlines()
             for i, (r, w) in enumerate(roots):
                 g = lines[i] if i < len(lines) else "<missing>"
                 if g != "%d %s" % (i + 1, w): fails.append("%s: root %r: want %s, got %r" % (label, r, w, g))
+
+            # A bind mount beneath the root: the same file system, so the same st_dev, but another
+            # mount. Each step of a walk must refuse it (RESOLVE_NO_XDEV, mount IDs). Run in a new
+            # user and mount namespace, so the bind mount exists for that run only.
+            if bind_ok:
+                os.mkdir(os.path.join(top, "m"))
+                bind_cases = [("m/secret.txt", [str(DENIED)] * 7), ("m", last_link_codes())]
+                got = subprocess.run(["unshare", "-rm", "sh", "-c", 'mount --bind "$1" "$2" && shift 2 && exec "$@"', "sh",
+                                      outside, os.path.join(top, "m")] + cmd + ["ops", top] + [n for n, _ in bind_cases],
+                                     capture_output=True, text=True, timeout=120)
+                lines = got.stdout.splitlines()
+                want = ["%d %s %s" % (i, op, r) for i, (_, rs) in enumerate(bind_cases) for op, r in zip(OPS, rs)]
+                for i, w in enumerate(want):
+                    g = lines[i] if i < len(lines) else "<missing>"
+                    if g != w: fails.append("%s: bind mount %r: want %r, got %r (%s)" % (label, bind_cases[i // 7][0], w, g, got.stderr[-200:]))
+                os.rmdir(os.path.join(top, "m"))
+                if snapshot(outside) != before_out: fails.append("%s: the directory outside the root changed through a bind mount" % label)
         if fails:
             print("FAIL directory capability escapes:\n  " + "\n  ".join(fails[:40]))
             sys.exit(1)
         n = len(cases("")) * 7 + 4 + 14
+        if bind_ok: n += 14
         print("pass  directory capability escapes: %d refusals and controls each on %s; '..', absolute paths, dot and "
-              "empty components, symlinks out of and inside the root as a last or inner component, and roots named "
-              "through a symlink; nothing outside or inside the root changed" % (n, ", ".join(l for l, _ in builds)))
+              "empty components, symlinks out of and inside the root as a last or inner component, %s, and roots the "
+              "operator names (resolved once, as the shell would); nothing outside or inside the root changed"
+              % (n, ", ".join(l for l, _ in builds), "a bind mount beneath the root" if bind_ok else
+                 "NOT a bind mount beneath the root (skipped: unshare -rm cannot make one here)"))
 
 if __name__ == "__main__":
     main()

@@ -1,4 +1,4 @@
-// expect: but it reaches write_file()
+// expect: but it reaches sql_query()
 // spec: decl.route
 // C1: a loader's effects are found through the functions it calls.
 struct Request { string user; int id; }
@@ -6,7 +6,7 @@ struct Doc { int id; string owner; }
 struct ViewArgs { string user; Doc doc; }
 policy CanView(string user, Doc doc) { return doc.owner == user; }
 test "deny" { assert_denied CanView("bob", new Doc{id: 1, owner: "ada"}); }
-void audit(string user) { write_file("audit.log", user); }
+void audit(string user) { sql_query("INSERT INTO audit VALUES ($1)", user); }
 Doc fetch(int id) { return new Doc{id: id, owner: "ada"}; }
 ViewArgs? load_view(Request r) {
     audit(r.user);

@@ -8,6 +8,7 @@ const int MAX_GRANT_OBJECT_ROLES = 8;
 export struct Checker {
     Ctx ctx;
     bool net_ipv4;          // capstanc --net-ipv4: the IPv4 network family exists in this build
+    List<string> run_names; // the name an executable records for each file (main's recorded_name); empty: ctx.files
     Map<Node> structs;
     Map<Node> fns;
     Map<Node> policies;
@@ -179,7 +180,7 @@ export List<string> type_names(Checker c) {
     List<string> out = c.structs.keys();
     List<string> en = c.enums.keys();
     for (int i = 0; i < en.len(); i += 1) { out.push(en[i]); }
-    out.push("int"); out.push("bool"); out.push("string"); out.push("Tainted"); out.push("Secret"); out.push("Html"); out.push("LogText"); out.push("CsvText");
+    out.push("int"); out.push("bool"); out.push("string"); out.push("Tainted"); out.push("Secret"); out.push("Html"); out.push("LogText"); out.push("CsvText"); out.push("RelPath"); out.push("PathName");
     return out;
 }
 
@@ -224,7 +225,15 @@ bool contains_grant(Type t) {
 export void mismatch(Checker c, Node at, Type from, Type to, string where) {
     if (to.k == TY_HOST && to.name == "NetAddress" && from.k != TY_OPT) {
         error_at(c.ctx, at, "CWE-918", "a network address is a NetAddress, not " + type_str(from) + ", in " + where + "; write net_address(\"[...]:port\") with a literal, pick one from literals (net_pick), or take the operator's with host_arg_address(i) in main");
-    } else if (from.k == TY_TAINT && text_wanted(to).k == TY_ARG) {
+        return;
+    }
+    Type pto = to;
+    if (pto.k == TY_OPT) { pto = pto.args[0]; }
+    if (pto.k == TY_PATH && from.k != TY_PATH && from.k != TY_OPT && from.k != TY_NONE && from.k != TY_ERR) {
+        error_at(c.ctx, at, "CWE-22", type_str(from) + " is not a path in " + where + "; a " + pto.name + " is made by validate_path(), validate_name(), path_join() or fixed text the compiler checks");
+        return;
+    }
+    if (from.k == TY_TAINT && text_wanted(to).k == TY_ARG) {
         error_at(c.ctx, at, "CWE-88", "untrusted input cannot be an argument of run() (Arg) in " + where + "; " + ARG_SOURCES);
     } else if (from.k == TY_TAINT && is_contextual_text(to)) {
         error_at(c.ctx, at, "CWE-20", "untrusted input must pass through the matching context escaper before " + where);
@@ -287,6 +296,12 @@ void expect_value(Checker c, Node at, Node v, Type from, Type to, string where) 
         v.ty = to;
         return;
     }
+    // Fixed text where a path is required converts only whole, and only if the compiler's own
+    // run of the validator accepts its value (SINK-TYPES-PATHS-V0.1, section 2).
+    if (from.k == TY_STR && want.k == TY_PATH && is_expr_kind(v.k)) {
+        path_literal(c, v, want);
+        return;
+    }
     if (from.k == TY_STR && is_contextual_text(want) && is_expr_kind(v.k)) {
         if (let own = v.ty) {
             if (own.k == TY_STR && text_meets(c, v, want)) {
@@ -340,6 +355,7 @@ string text_encoder(Type t) {
     if (t.k == TY_CSV) { return "escape_csv()"; }
     if (t.k == TY_CSRC) { return "a C token constructor (c_ident(), c_digits() or c_string())"; }
     if (t.k == TY_ARG) { return "validate_ident()"; }
+    if (t.k == TY_FMT) { return "the encoder that makes " + type_str(t); }
     return "the matching context escaper";
 }
 
@@ -606,6 +622,8 @@ bool text_joins(Checker c, Node part, int ctx_k) {
         return true;
     }
     Type t = mk_type(ctx_k);
+    // JsonText is the one text of the format kind (is_fmt_text): its encoder is privileged.
+    if (ctx_k == TY_FMT) { t = fmt_type("JsonText"); }
     error_at(c.ctx, part, "CWE-116", "text computed at run time cannot be joined to " + type_str(t) + " as it stands; pass it through " + text_encoder(t));
     return false;
 }
@@ -814,7 +832,10 @@ List<string> c_vocab_rows() {
     v.push("cap_add");                       // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
     v.push("cap_add_proved");                // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
     v.push("cap_alloc");                     // runtime function (capstan_rt.h): allocation, collector root or value boxing
+    v.push("cap_arg_name");                  // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_arg_nat");                   // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
+    v.push("cap_arg_write");                 // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_arg_write_c");               // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_argc");                      // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
     v.push("cap_args_bounded");              // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
     v.push("cap_argv");                      // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
@@ -857,8 +878,19 @@ List<string> c_vocab_rows() {
     v.push("cap_dir_make");                  // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_dir_read");                  // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_dir_remove");                // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_dir_remove_dir");            // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_dir_sub");                   // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_dir_write");                 // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_dir_write_asm");             // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_dir_write_bin");             // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_dir_write_c");               // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_dir_write_cap");             // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_dir_write_csv");             // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_dir_write_exec");            // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_dir_write_html");            // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_dir_write_json");            // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_dir_write_log");             // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_dir_write_png");             // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_display_expect_fd");         // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_display_read_fd");           // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_display_receive");           // runtime function (capstan_rt.h): host capability operation; takes a handle and values
@@ -883,15 +915,18 @@ List<string> c_vocab_rows() {
     v.push("cap_grant_policy_check");        // runtime function (capstan_rt.h): grant and policy check
     v.push("cap_grant_recheck");             // runtime function (capstan_rt.h): grant and policy check
     v.push("cap_host_arg_address");          // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_host_arg_directory");        // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_host_arg_parent");           // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_host_boot_clock");           // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_host_clock");                // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_host_close");                // runtime function (capstan_rt.h): host capability operation; takes a handle and values
-    v.push("cap_host_directory");            // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_host_display");              // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_host_shm");                  // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_host_start_directory");      // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_host_stdout");               // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_host_tcp");                  // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_host_tcp4");                 // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_host_temp_directory");       // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_host_udp");                  // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_host_udp4");                 // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_host_wall_clock");           // runtime function (capstan_rt.h): host capability operation; takes a handle and values
@@ -930,10 +965,12 @@ List<string> c_vocab_rows() {
     v.push("cap_net_status");                // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_os_random_bytes");           // runtime function (capstan_rt.h): Seachest or secret handling
     v.push("cap_panic");                     // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
+    v.push("cap_path_name");                 // runtime function (capstan_rt.h): path validator or accessor; takes and returns values
+    v.push("cap_path_parent");               // runtime function (capstan_rt.h): path validator or accessor; takes and returns values
+    v.push("cap_path_text");                 // runtime function (capstan_rt.h): path validator or accessor; takes and returns values
     v.push("cap_print");                     // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
     v.push("cap_println");                   // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
     v.push("cap_read_bytes");                // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
-    v.push("cap_read_file_max");             // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
     v.push("cap_read_line_max");             // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
     v.push("cap_run");                       // runtime function (capstan_rt.h): demonstration sink stub: logs its arguments, runs no shell and no query
     v.push("cap_run_test");                  // runtime function (capstan_rt.h): test-mode driver
@@ -974,19 +1011,16 @@ List<string> c_vocab_rows() {
     v.push("cap_url");                       // runtime function (capstan_rt.h): encoder or validator; takes the value it encodes
     v.push("cap_validate_ident");            // runtime function (capstan_rt.h): encoder or validator; takes the value it encodes
     v.push("cap_validate_int");              // runtime function (capstan_rt.h): encoder or validator; takes the value it encodes
+    v.push("cap_validate_name");             // runtime function (capstan_rt.h): path validator or accessor; takes and returns values
     v.push("cap_validate_path");             // runtime function (capstan_rt.h): encoder or validator; takes the value it encodes
     v.push("cap_validate_range");            // runtime function (capstan_rt.h): encoder or validator; takes the value it encodes
     v.push("cap_vi");                        // runtime function (capstan_rt.h): allocation, collector root or value boxing
     v.push("cap_vp");                        // runtime function (capstan_rt.h): allocation, collector root or value boxing
     v.push("cap_wall_clock_read");           // runtime function (capstan_rt.h): clock or deadline of a host capability
-    v.push("cap_workspace_close");           // runtime function (capstan_rt.h): host capability operation; takes a handle and values
-    v.push("cap_workspace_open");            // runtime function (capstan_rt.h): host capability operation; takes a handle and values
-    v.push("cap_workspace_read_file");       // runtime function (capstan_rt.h): host capability operation; takes a handle and values
     v.push("cap_wrapping_add");              // runtime function (capstan_rt.h): wrapping integer arithmetic; operands are values
     v.push("cap_wrapping_mul");              // runtime function (capstan_rt.h): wrapping integer arithmetic; operands are values
     v.push("cap_wrapping_shl");              // runtime function (capstan_rt.h): wrapping integer arithmetic; operands are values
     v.push("cap_wrapping_sub");              // runtime function (capstan_rt.h): wrapping integer arithmetic; operands are values
-    v.push("cap_write_file");                // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
     return v;
 }
 // ---- end of the C vocabulary ----
@@ -1885,10 +1919,180 @@ void c_join_list(Checker c, Node e, Type el) {
     }
 }
 
+// The value of fixed text: a literal, a `const string`, or a join of those; none for anything
+// else (a `const string` parameter's value is its caller's, so it is not known here).
+string? fixed_value(Checker c, Node e, int depth) {
+    if (depth > 64) { return none; }
+    if (e.k == N_STR) { return c_literal_value(e.s); }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        if (let a = fixed_value(c, e.kids[0], depth + 1)) {
+            if (let b = fixed_value(c, e.kids[1], depth + 1)) { return a + b; }
+        }
+        return none;
+    }
+    if (e.k == N_VAR) {
+        if (is_const_param(c, e.s)) { return none; }
+        if (let _local = find_local(c, e.s)) { return none; }
+        if (let d = c.consts.get(e.s)) {
+            if (d.kids.len() > 0 && ty_of(d).k == TY_STR) { return fixed_value(c, d.kids[0], depth + 1); }
+        }
+    }
+    return none;
+}
+
+// The bytes a string literal's node holds: N_STR keeps them as escape_c() wrote them.
+string c_literal_value(string s) {
+    List<string> out = new List<string>();
+    int run = 0;
+    int i = 0;
+    while (i < s.len()) {
+        if (s.at(i) == '\\' && i + 1 < s.len()) {
+            if (i > run) { out.push(s.slice(run, i)); }
+            int e = s.at(i + 1);
+            if (e >= '0' && e <= '7' && i + 3 < s.len()) {
+                out.push(char_str((e - '0') * 64 + (s.at(i + 2) - '0') * 8 + (s.at(i + 3) - '0')));
+                i += 4;
+            } else {
+                out.push(char_str(e));
+                i += 2;
+            }
+            run = i;
+        } else {
+            i += 1;
+        }
+    }
+    if (s.len() > run) { out.push(s.slice(run, s.len())); }
+    return join(out, "");
+}
+
+// Fixed text where `want` (RelPath or PathName) is required: the compiler runs the validator on
+// the value of the whole text, which is then that path. Nothing else that is a string converts.
+void path_literal(Checker c, Node at, Type want) {
+    string what = "a path";
+    if (want.name == "PathName") { what = "a name"; }
+    if (let v = fixed_value(c, at, 0)) {
+        bool ok = pn_path_ok(v);
+        if (want.name == "PathName") { ok = pn_name_ok(v, 0, v.len()); }
+        if (ok) {
+            at.ty = want;
+            return;
+        }
+        string cwe = "CWE-22";
+        string why = "";
+        if (contains_byte(v, 0)) { cwe = "CWE-158"; why = ": it holds a NUL byte"; }
+        else if (want.name == "PathName" && contains_byte(v, '/')) { why = ": a name holds no '/'; join names with path_join()"; }
+        else if (v.len() > 0 && v.at(0) == '/') { why = ": it is absolute; a path names a place beneath a Directory"; }
+        else if (path_has_dotdot(v)) { why = ": it goes up ('..')"; }
+        else if (v.len() == 0 || v.at(v.len() - 1) == '/' || contains(v, "//")) { why = ": it has an empty name"; }
+        else {
+            string problem = path_problem(v);
+            if (problem == "device") { cwe = "CWE-67"; why = ": it names a Windows device"; }
+            else if (problem == "bfimage") { why = ": a Windows best-fit conversion turns it into a name that begins with '-', names a device or is an 8.3 alias NAME~N (decision D9)"; }
+            else if (problem == "nfc") { why = ": it is not in Normalization Form C, and a name is refused rather than normalised, so that the name a program holds is the name on disk; write it composed"; }
+            else if (problem.len() > 8 && problem.slice(0, 8) == "bestfit ") {
+                why = ": it holds U+" + problem.slice(8, problem.len() - 2) + ", which a Windows best-fit conversion turns into '" + problem.slice(problem.len() - 1, problem.len()) + "' (decision D9)";
+            }
+        }
+        error_at(c.ctx, at, cwe, "\"" + display_path(v) + "\" is not " + what + why + " (validate_path() refuses it)");
+        return;
+    }
+    error_at(c.ctx, at, "CWE-22", "a string is not " + what + ": only fixed text the compiler can check converts; pass text computed at run time through validate_path() or validate_name()");
+}
+
+bool contains_byte(string v, int b) {
+    for (int i = 0; i < v.len(); i += 1) {
+        if (v.at(i) == b) { return true; }
+    }
+    return false;
+}
+
+bool path_has_dotdot(string v) {
+    int seg = 0;
+    for (int i = 0; i <= v.len(); i += 1) {
+        if (i == v.len() || v.at(i) == '/') {
+            if (i - seg >= 2 && v.at(seg) == '.' && v.at(seg + 1) == '.') { return true; }
+            seg = i + 1;
+        }
+    }
+    return false;
+}
+
+// The reason the first refused name of v is refused (pn_name_problem), or "".
+string path_problem(string v) {
+    int seg = 0;
+    for (int i = 0; i <= v.len(); i += 1) {
+        if (i == v.len() || v.at(i) == '/') {
+            if (i > seg && !pn_name_ok(v, seg, i - seg)) { return pn_name_problem(v, seg, i - seg); }
+            seg = i + 1;
+        }
+    }
+    return "";
+}
+
+// Fixed text for a diagnostic: printable ASCII as it is, every other byte as \xNN.
+string display_path(string v) {
+    List<string> out = new List<string>();
+    for (int i = 0; i < v.len() && i < 80; i += 1) {
+        int b = v.at(i);
+        if (b >= 32 && b < 127 && b != '\\') { out.push(char_str(b)); }
+        else { out.push("\\x" + hex_nibble(b / 16) + hex_nibble(b % 16)); }
+    }
+    if (v.len() > 80) { out.push("..."); }
+    return join(out, "");
+}
+
+// The node expect_type() should look at for kid k of e: the value itself where a path is wanted,
+// so that fixed text can convert where it stands; otherwise e, as before.
+Node path_site(Node e, int k, Type want) {
+    if (want.k == TY_PATH || (want.k == TY_OPT && want.args[0].k == TY_PATH)) { return e.kids[k]; }
+    return e;
+}
+
+// An argument that must be a path: fixed text converts (path_literal), a path is itself.
+void expect_path(Checker c, Node arg, string where) {
+    expect_type(c, arg, ty_of(arg), rel_path_type(), where);
+}
+
+// path_join(a, b, ...) is a + "/" + b + ...: rewritten so to the join both backends already
+// generate, after every argument has been checked as a path. No program text can write this
+// join; the checker refuses '+' on a path.
+void lower_path_join(Node e) {
+    Node acc = e.kids[0];
+    for (int j = 1; j < e.kids.len(); j += 1) {
+        Node slash = mk_node_s(N_STR, "/", e.file, e.line);
+        slash.col = e.col;
+        slash.n = 1;
+        slash.ty = mk_type(TY_STR);
+        Node left = mk_node_s(N_BIN, "+", e.file, e.line);
+        left.col = e.col;
+        left.kids.push(acc);
+        left.kids.push(slash);
+        left.ty = rel_path_type();
+        Node join2 = mk_node_s(N_BIN, "+", e.file, e.line);
+        join2.col = e.col;
+        join2.kids.push(left);
+        join2.kids.push(e.kids[j]);
+        join2.ty = rel_path_type();
+        acc = join2;
+    }
+    e.k = N_BIN;
+    e.s = "+";
+    e.s3 = "$path_join";
+    e.kids = acc.kids;
+    for (int i = 0; i < e.kids.len(); i += 1) {
+        if (e.kids[i].k == N_BIN) { e.kids[i].s3 = "$path_join"; }
+    }
+}
+
+string hex_nibble(int d) {
+    return "0123456789abcdef".slice(d, d + 1);
+}
+
 // The value expect_value() reports at: where LogText is wanted, the value itself (as before);
 // otherwise the statement.
 Node text_value(Node stmt, int kid, Type want) {
-    if (text_wanted(want).k == TY_LOG && kid < stmt.kids.len()) { return stmt.kids[kid]; }
+    bool path = want.k == TY_PATH || (want.k == TY_OPT && want.args[0].k == TY_PATH);
+    if ((text_wanted(want).k == TY_LOG || path) && kid < stmt.kids.len()) { return stmt.kids[kid]; }
     return stmt;
 }
 
@@ -2116,7 +2320,7 @@ Type check_expr(Checker c, Node e) {
         if (let sst = c.structs.get(ot.name)) {
             if (private_elsewhere(c, e, sst, "type")) { return typed(e, mk_type(TY_ERR)); }
             if (sst.n == 2 && !lock_held(c, e.kids[0])) {
-                error_at(c.ctx, e, "CWE-667", ot.name + " is lockable: field '" + e.s + "' can be reached only inside locking (" + path_text(e.kids[0]) + ") { ... }");
+                error_at(c.ctx, e, "CWE-667", ot.name + " is lockable: field '" + e.s + "' can be reached only inside locking (" + node_path_text(e.kids[0]) + ") { ... }");
                 return typed(e, mk_type(TY_ERR));
             }
             if (sst.s2 == "sensitive" && !c.privileged) {
@@ -3468,6 +3672,28 @@ Type check_binary(Checker c, Node e) {
         }
         return mk_type(TY_ERR);
     }
+    // The join path_join() was lowered to (lower_path_join), met again where a body is checked
+    // a second time: its parts were checked as paths the first time.
+    if (e.s3 == "$path_join" && op == "+") { return rel_path_type(); }
+    if (a.k == TY_PATH || b.k == TY_PATH) {
+        // A path is made by a validator, fixed text or path_join(), and by nothing else: no
+        // operator writes a separator or a name into one (SINK-TYPES-PATHS-V0.1, C2).
+        if ((op == "==" || op == "!=") && a.k == TY_PATH && b.k == TY_PATH) { return mk_type(TY_BOOL); }
+        // A path compared with fixed text: the text must itself be a valid path (path_literal), so
+        // `p == "secret.key"` compares two paths byte for byte.
+        if ((op == "==" || op == "!=") && (a.k == TY_STR || b.k == TY_STR)) {
+            int side = 0;
+            if (a.k == TY_PATH) { side = 1; }
+            path_literal(c, e.kids[side], rel_path_type());
+            return mk_type(TY_BOOL);
+        }
+        if (op == "+") {
+            error_at(c.ctx, e, "CWE-22", "'+' is not defined on " + type_str(a) + " and " + type_str(b) + "; join names with path_join(), and take a path's text with path_text()");
+        } else {
+            error_at(c.ctx, e, "", "'" + op + "' is not defined on " + type_str(a) + " and " + type_str(b) + "; two paths compare with == and !=");
+        }
+        return mk_type(TY_ERR);
+    }
     if (op == "==" || op == "!=") {
         bool ok = (a.k == TY_INT && b.k == TY_INT) || (a.k == TY_BOOL && b.k == TY_BOOL) || (is_stringish(a) && is_stringish(b));
         if (!ok) { error_at(c.ctx, e, "", "cannot compare " + type_str(a) + " with " + type_str(b)); }
@@ -3497,21 +3723,25 @@ Type check_binary(Checker c, Node e) {
     }
     if (op == "+" && is_texty(a) && is_texty(b) && (is_contextual_text(a) || is_contextual_text(b))) {
         int ctx_k = TY_STR;
-        if (is_contextual_text(a)) { ctx_k = a.k; }
+        Type ctx_t = mk_type(TY_STR);
+        if (is_contextual_text(a)) { ctx_k = a.k; ctx_t = a; }
         if (is_contextual_text(b)) {
-            if (ctx_k != TY_STR && ctx_k != b.k) {
-                error_at(c.ctx, e, "CWE-116", "cannot combine " + type_str(mk_type(ctx_k)) + " with " + type_str(b));
+            if (ctx_k != TY_STR && !(ctx_k == b.k && (ctx_t.name == b.name || ctx_k == TY_CSRC))) {
+                error_at(c.ctx, e, "CWE-116", "cannot combine " + type_str(ctx_t) + " with " + type_str(b));
                 return mk_type(TY_ERR);
             }
             ctx_k = b.k;
+            ctx_t = b;
         }
         if (ctx_k == TY_ARG) {
             // The whole join is read at once: a number may follow literal text in it.
             if (!arg_text(c, e, false)) { return mk_type(TY_ERR); }
             return mk_type(TY_ARG);
         }
+        Type shown = mk_type(ctx_k);
+        if (ctx_k == TY_FMT) { shown = ctx_t; }
         if (a.k == TY_TAINT || b.k == TY_TAINT) {
-            error_at(c.ctx, e, "CWE-116", "untrusted input cannot be joined to " + type_str(mk_type(ctx_k)) + " unescaped; wrap it in " + text_encoder(mk_type(ctx_k)));
+            error_at(c.ctx, e, "CWE-116", "untrusted input cannot be joined to " + type_str(shown) + " unescaped; wrap it in " + text_encoder(shown));
             return mk_type(TY_ERR);
         }
         // A string joined to encoded text is part of it from then on, so it meets the text-type
@@ -3521,6 +3751,7 @@ Type check_binary(Checker c, Node e) {
         }
         if (e.kids.len() == 2 && !tokens_apart(c, e, ctx_k)) { return mk_type(TY_ERR); }
         if (e.kids.len() == 2 && ctx_k == TY_CSRC && !c_join_ok(c, e)) { return mk_type(TY_ERR); }
+        if (ctx_k == TY_FMT) { return ctx_t; }
         return mk_type(ctx_k);
     }
     if (op == "+" && is_stringish(a) && is_stringish(b)) {
@@ -4207,6 +4438,100 @@ export string normal_path(string path) {
     return join(segs, "/");
 }
 
+// The modules whose encoders may make each S2 format (see the constructors in check_call).
+bool fmt_constructor_allowed(string f, string file) {
+    string p = normal_path(file);
+    if (f == "json_text") { return path_ends(p, "lib/shroud/a11y.cap"); }
+    if (f == "file_bytes") {
+        return path_in_dir(p, "compiler/") || path_ends(p, "tools/native_driver.cap") || path_ends(p, "tools/native_aggregate_driver.cap")
+            || path_ends(p, "tools/fmt.cap") || path_ends(p, "lib/shroud/png.cap") || path_in_dir(p, "verification/")
+            || path_ends(p, "tests/unit/native_direct_elf_vectors.cap") || path_ends(p, "tests/unit/native_assurance_vectors.cap")
+            || path_ends(p, "tests/io/input_and_files.cap") || path_ends(p, "tests/shroud/png_budget.cap");
+    }
+    return false;
+}
+
+bool path_ends(string p, string tail) {
+    if (p.len() < tail.len()) { return false; }
+    int at = p.len() - tail.len();
+    return p.slice(at, p.len()) == tail && (at == 0 || p.at(at - 1) == '/');
+}
+
+// The extensions a typed sink binds its format to: the part after the last '.' of the last name,
+// compared without ASCII case.
+export string fmt_extensions(string f) {
+    if (f == "dir_write_html") { return "html htm"; }
+    if (f == "dir_write_csv") { return "csv"; }
+    if (f == "dir_write_log") { return "log txt"; }
+    if (f == "dir_write_json") { return "json"; }
+    if (f == "dir_write_c") { return "c h"; }
+    if (f == "dir_write_png") { return "png"; }
+    if (f == "dir_write_bin") { return "bin elf"; }
+    if (f == "dir_write_asm") { return "s"; }
+    if (f == "dir_write_cap") { return "cap"; }
+    if (f == "dir_write_exec") { return "!"; }
+    return "";
+}
+
+// Whether the path text v ends in a name of the format whose extensions are exts (rv27): the last
+// name has exactly one '.', and what follows it is ASCII and, without ASCII case, one of exts. So
+// x.php.png and a.html.xyz do not fit, and neither does a look-alike of an extension (a.jſ,
+// x.ｈｔｍｌ): no character outside ASCII equals one inside it, by case folding or by a Windows
+// best-fit conversion (whose '.' look-alikes D9 refuses in every name). exts "!" (an executable)
+// is a last name with no '.' at all.
+export bool fmt_name_fits(string v, string exts) {
+    int start = 0;
+    for (int i = 0; i < v.len(); i += 1) {
+        if (v.at(i) == '/') { start = i + 1; }
+    }
+    int dots = 0;
+    int dot = -1;
+    for (int i = start; i < v.len(); i += 1) {
+        if (v.at(i) == '.') {
+            dots += 1;
+            dot = i;
+        }
+    }
+    if (exts == "!") { return dots == 0; }
+    if (dots != 1) { return false; }
+    for (int i = dot + 1; i < v.len(); i += 1) {
+        if (v.at(i) >= 0x80) { return false; }
+    }
+    string ext = lower(v.slice(dot + 1, v.len()));
+    int from = 0;
+    for (int i = 0; i <= exts.len(); i += 1) {
+        if (i == exts.len() || exts.at(i) == ' ') {
+            if (exts.slice(from, i) == ext) { return true; }
+            from = i + 1;
+        }
+    }
+    return false;
+}
+
+// A typed sink's name, where it is fixed text: its extension must be its format's (CWE-434).
+void fmt_check_literal_name(Checker c, string f, Node at) {
+    if (let v = fixed_value(c, at, 0)) {
+        string exts = fmt_extensions(f);
+        if (exts != "" && !fmt_name_fits(v, exts)) {
+            string want = "end in ." + join_words(exts, " or .") + " with no other '.' in its name";
+            if (exts == "!") { want = "be a name with no '.' (an executable)"; }
+            error_at(c.ctx, at, "CWE-434", f + "() writes a file of its own format, and \"" + display_path(v) + "\" does not " + want + " (SINK-TYPES-V0.1, S2)");
+        }
+    }
+}
+
+string join_words(string words, string sep) {
+    List<string> out = new List<string>();
+    int start = 0;
+    for (int i = 0; i <= words.len(); i += 1) {
+        if (i == words.len() || words.at(i) == ' ') {
+            out.push(words.slice(start, i));
+            start = i + 1;
+        }
+    }
+    return join(out, sep);
+}
+
 // True for a source file whose path, as given on the command line or reached by import, lies
 // in a directory lib/seachest/. Grants nothing: only the loader's refusal of a file that takes
 // Seachest's place uses it (compiler/seachest_pin.cap, seachest_copy_differs); membership of
@@ -4247,10 +4572,10 @@ List<string> builtin_names() {
     b.push("os_random_bytes"); b.push("seachest_fail_closed"); b.push("seachest_process_flags");
     b.push("seachest_code_block"); b.push("seachest_code_digest"); b.push("seachest_clock_ns"); b.push("seachest_jitter_steps");
     b.push("seachest_test_build");
-    b.push("escape_csv"); b.push("write_c_file"); b.push("c_ident"); b.push("c_digits"); b.push("c_string");
+    b.push("escape_csv"); b.push("c_ident"); b.push("c_digits"); b.push("c_string");
     b.push("bytes"); b.push("bytes_of_text"); b.push("bytes_of_list"); b.push("byte_buffer");
     // The two type names: a struct or enum of either name could never be named in a type.
-    b.push("Bytes"); b.push("ByteBuffer"); b.push("ByteInt"); b.push("text_of_bytes"); b.push("validate_path"); b.push("validate_range"); b.push("to_text");
+    b.push("Bytes"); b.push("ByteBuffer"); b.push("ByteInt"); b.push("text_of_bytes"); b.push("validate_path"); b.push("validate_name"); b.push("path_join"); b.push("path_text"); b.push("validate_range"); b.push("to_text");
     b.push("wrapping_add"); b.push("wrapping_sub"); b.push("wrapping_mul"); b.push("wrapping_shl");
     b.push("read_bytes"); b.push("flush"); b.push("escape_json"); b.push("taint_char");
     b.push("workspace_open"); b.push("workspace_read_file"); b.push("workspace_close");
@@ -4261,8 +4586,11 @@ List<string> builtin_names() {
     b.push("shm_create"); b.push("shm_write_pixels");
     b.push("host_boot_clock"); b.push("host_wall_clock"); b.push("boot_clock_now_ms"); b.push("wall_clock_read");
     b.push("host_stdout"); b.push("stdout_write");
-    b.push("host_directory"); b.push("dir_sub"); b.push("dir_read"); b.push("dir_write"); b.push("dir_create");
-    b.push("dir_make"); b.push("dir_remove"); b.push("dir_list"); b.push("dir_error");
+    b.push("host_directory"); b.push("host_start_directory"); b.push("host_temp_directory"); b.push("host_arg_directory");
+    b.push("host_arg_parent"); b.push("arg_name"); b.push("dir_sub"); b.push("dir_read"); b.push("dir_write"); b.push("dir_create");
+    b.push("dir_make"); b.push("dir_remove"); b.push("dir_write_html"); b.push("dir_write_log"); b.push("dir_write_csv"); b.push("dir_list"); b.push("dir_error");
+    b.push("dir_write_json"); b.push("dir_write_c"); b.push("json_text"); b.push("file_bytes");
+    b.push("path_name"); b.push("path_parent"); b.push("dir_remove_dir"); b.push("dir_write_png"); b.push("dir_write_bin"); b.push("dir_write_asm"); b.push("dir_write_cap"); b.push("dir_write_exec"); b.push("arg_write"); b.push("arg_write_c");
     b.push("net_deadline_after"); b.push("net_deadline_left_ms");
     b.push("host_tcp"); b.push("host_tcp4"); b.push("tcp_connect"); b.push("tcp_send"); b.push("tcp_receive"); b.push("net_status");
     b.push("host_udp"); b.push("host_udp4"); b.push("udp_open"); b.push("udp_send"); b.push("udp_receive");
@@ -4407,6 +4735,7 @@ Type check_call(Checker c, Node e) {
     }
     if (f == "print" || f == "println") {
         want_args(c, e, 0, 1, f);
+        if (n == 1 && ty_of(e.kids[0]).k == TY_PATH) { return mk_type(TY_VOID); }   // printable as it stands
         if (n == 1) {
             sink_string(c, e.kids[0], f + "()", false);
             // Sink types, S1 (docs/proposals/SINK-TYPES-V0.1.md): the terminal is a sink, so
@@ -4424,6 +4753,9 @@ Type check_call(Checker c, Node e) {
             // The digits of a ByteInt are for display: LogText, which no validator reads back.
             if (is_byteint(xt)) { return mk_type(TY_LOG); }
             if (xt.k == TY_INT || xt.k == TY_BOOL) { return mk_type(TY_STR); }
+            // A path's text is printable as it stands (no control or format character, no
+            // leading '-'); the text made from it is a string, never a path again.
+            if (xt.k == TY_PATH) { return mk_type(TY_STR); }
             if (is_texty(xt)) { return xt; }
             if (xt.k == TY_SECRET) {
                 error_at(c.ctx, e, "CWE-200", "a Secret cannot be interpolated into text");
@@ -4449,6 +4781,20 @@ Type check_call(Checker c, Node e) {
         }
         return mk_type(TY_INT);
     }
+    // Removed by SINK-TYPES-PATHS-V0.1 (D1, step 6): no file operation takes a string. The names
+    // stay reserved for one release and say what replaces them; then they are unknown.
+    if (f == "read_file" || f == "write_file" || f == "write_html_file" || f == "write_log_file" || f == "write_csv_file"
+        || f == "workspace_open" || f == "workspace_read_file" || f == "workspace_close" || f == "host_directory") {
+        string use = "dir_read(d, path, max) beneath a Directory";
+        if (f == "write_file") { use = "dir_write(d, path, data)"; }
+        if (f == "write_html_file") { use = "dir_write_html(d, path, data)"; }
+        if (f == "write_log_file") { use = "dir_write_log(d, path, data)"; }
+        if (f == "write_csv_file") { use = "dir_write_csv(d, path, data)"; }
+        if (f == "workspace_open" || f == "host_directory") { use = "host_arg_directory(i, \"rights\"), host_arg_parent(i, \"rights\"), host_start_directory(\"rights\") or host_temp_directory() in main"; }
+        if (f == "workspace_close") { use = "host_close(d) on a Directory"; }
+        error_at(c.ctx, e, "CWE-22", f + "() is removed: no file operation takes a string, which could name any place; use " + use + ", with a RelPath (SINK-TYPES-PATHS-V0.1)");
+        return mk_type(TY_ERR);
+    }
     if (f == "int_to_str" || f == "char_str") {
         want_args(c, e, 0, 1, f);
         // Bytes never become trusted text. The byte a ByteInt is, as text, is Tainted (what
@@ -4461,14 +4807,6 @@ Type check_call(Checker c, Node e) {
         }
         if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), f + "()"); }
         return mk_type(TY_STR);
-    }
-    if (f == "read_file") {
-        want_args(c, e, 0, 2, f);
-        if (n == 2) {
-            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), "read_file() path");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "read_file() explicit byte limit");
-        }
-        return mk_wrap(TY_OPT, mk_type(TY_TAINT));
     }
     if (f == "host_display" || f == "host_shm" || f == "host_clock" || f == "host_boot_clock" || f == "host_wall_clock" || f == "host_stdout") {
         // Issuers: host authority is handed out only by main (or a test), never
@@ -4490,53 +4828,199 @@ Type check_call(Checker c, Node e) {
     }
     // std/fs: directory capabilities (STDLIB-V06 P1). A Directory names one directory and its
     // rights; every operation is relative to one, resolved beneath it by the kernel.
-    if (f == "host_directory") {
+    // The root issuers of SINK-TYPES-PATHS-V0.1 (D2, D5, D6): none takes text from the program.
+    // A root is the start directory, a new private temporary directory, or a command-line
+    // argument named by its position, which the runtime reads itself; rights are a literal.
+    if (f == "host_start_directory" || f == "host_temp_directory" || f == "host_arg_directory" || f == "host_arg_parent") {
         if (c.fn_name != "main" && !c.in_test) {
-            error_at(c.ctx, e, "CWE-250", "host_directory() issues host authority and may only be called in main or a test; pass the Directory to the code that needs it");
+            error_at(c.ctx, e, "CWE-250", f + "() issues host authority and may only be called in main or a test; pass the Directory to the code that needs it");
+        }
+        if (f == "host_temp_directory") {
+            want_args(c, e, 0, 0, f);
+        } else if (f == "host_start_directory") {
+            want_args(c, e, 0, 1, f);
+            if (n == 1) { fs_check_rights(c, f, e.kids[0]); }
+        } else {
+            want_args(c, e, 0, 2, f);
+            if (n == 2) {
+                expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), f + "() argument position");
+                fs_check_rights(c, f, e.kids[1]);
+            }
+        }
+        return mk_wrap(TY_OPT, mk_named(TY_HOST, "Directory"));
+    }
+    // arg_write(i, data): Bytes written to the file the operator named as command-line argument i
+    // (its directory as host_arg_parent gives it, and arg_name(i) beneath it): the operator, not
+    // the program, chose the name, so it is bound to no extension. Issues host authority, so main
+    // or a test only.
+    // arg_write_c(i, data): CSource to the file the operator named, whose last extension must be
+    // .c or .h (the operator chose the rest of the name: capstanc -o out.gen.c).
+    if (f == "arg_write" || f == "arg_write_c") {
+        if (c.fn_name != "main" && !c.in_test) {
+            error_at(c.ctx, e, "CWE-250", f + "() writes the file the operator named and may only be called in main or a test");
         }
         want_args(c, e, 0, 2, f);
         if (n == 2) {
-            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), "host_directory() root");
-            fs_check_rights(c, f, e.kids[1]);
+            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), f + "() argument position");
+            Type want = fmt_type("FileBytes");
+            if (f == "arg_write_c") { want = mk_type(TY_CSRC); }
+            expect_type(c, e.kids[1], ty_of(e.kids[1]), want, f + "() data");
         }
-        return mk_wrap(TY_OPT, mk_named(TY_HOST, "Directory"));
+        return mk_type(TY_INT);
+    }
+    if (f == "arg_name") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "arg_name() argument position"); }
+        return mk_wrap(TY_OPT, path_name_type());
     }
     if (f == "dir_sub") {
         want_args(c, e, 0, 3, f);
         if (n == 3) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), "dir_sub() directory");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "dir_sub() relative path");
+            expect_path(c, e.kids[1], "dir_sub() relative path");
             fs_check_rights(c, f, e.kids[2]);
         }
         return mk_wrap(TY_OPT, mk_named(TY_HOST, "Directory"));
     }
     if (f == "dir_read" || f == "dir_list") {
+        // dir_list(d, max) lists d itself: the runtime's "" (SINK-TYPES-PATHS-V0.1, section 2).
+        bool self_form = n == 3 && e.kids[1].k == N_STR && e.kids[1].s3 == "$dir-self";
+        if (self_form) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), f + "() directory");
+            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), f + "() limit");
+            e.kids[1].ty = rel_path_type();
+            return mk_wrap(TY_OPT, mk_wrap(TY_LIST, mk_type(TY_TAINT)));
+        }
+        if (f == "dir_list" && n == 2) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), f + "() directory");
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), f + "() limit");
+            Node self = mk_node_s(N_STR, "", e.file, e.line);
+            self.col = e.col;
+            self.s3 = "$dir-self";
+            self.ty = rel_path_type();
+            Node lim = e.kids[1];
+            e.kids[1] = self;
+            e.kids.push(lim);
+            return mk_wrap(TY_OPT, mk_wrap(TY_LIST, mk_type(TY_TAINT)));
+        }
         want_args(c, e, 0, 3, f);
         if (n == 3) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), f + "() directory");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), f + "() relative path");
+            expect_path(c, e.kids[1], f + "() relative path");
             expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), f + "() limit");
         }
         if (f == "dir_list") { return mk_wrap(TY_OPT, mk_wrap(TY_LIST, mk_type(TY_TAINT))); }
         return mk_wrap(TY_OPT, mk_type(TY_TAINT));
     }
-    if (f == "dir_write" || f == "dir_create") {
+    // The file sinks (S2 of SINK-TYPES-V0.1): no format-agnostic write. dir_write and dir_create
+    // take fixed text (the program's own) or Bytes; every text format has its own sink, bound to
+    // the extensions of its format (fmt_extensions), so that whoever chooses a file's name cannot
+    // also choose what format the program's text is read as (CWE-434): dir_write_html takes Html
+    // (a typed fragment only as a whole document), dir_write_csv CsvText, dir_write_log LogText,
+    // dir_write_json JsonText and dir_write_c CSource. A name that is fixed text is checked here;
+    // a validated name is checked by the runtime (HOST_FS_FORMAT_MISMATCH, -25).
+    // Bytes (binary data) is written only by the writer of its maker's format, bound to that
+    // format's extension (an allow-list, rv27): dir_write_png (.png), dir_write_bin (.bin),
+    // dir_write_asm (.s), dir_write_cap (.cap), dir_write_exec (a name with no '.') or
+    // arg_write (the file the operator named). dir_write and dir_create of Bytes are refused.
+    if (f == "dir_write" || f == "dir_create" || f == "dir_write_html" || f == "dir_write_log" || f == "dir_write_csv"
+        || f == "dir_write_json" || f == "dir_write_c" || f == "dir_write_png" || f == "dir_write_bin" || f == "dir_write_asm"
+        || f == "dir_write_cap" || f == "dir_write_exec") {
         want_args(c, e, 0, 3, f);
         if (n == 3) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), f + "() directory");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), f + "() relative path");
-            // Like write_file: trusted text only (CWE-20/CWE-116).
-            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_STR), f + "() data");
+            expect_path(c, e.kids[1], f + "() relative path");
+            Type wt = ty_of(e.kids[2]);
+            Type expected = mk_type(TY_STR);
+            if (f == "dir_write_html") {
+                expected = mk_type(TY_HTML);
+                if (wt.k == TY_HTML && wt.name != "") { expected = mk_named(TY_HTML, "Document"); }
+            }
+            if (f == "dir_write_log") { expected = mk_type(TY_LOG); }
+            if (f == "dir_write_csv") { expected = mk_type(TY_CSV); }
+            if (f == "dir_write_json") { expected = fmt_type("JsonText"); }
+            if (f == "dir_write_c") { expected = mk_type(TY_CSRC); }
+            if (f == "dir_write_png" || f == "dir_write_bin" || f == "dir_write_asm" || f == "dir_write_cap" || f == "dir_write_exec") { expected = fmt_type("FileBytes"); }
+            bool generic = f == "dir_write" || f == "dir_create";
+            if (mentions_deep(e.kids[2], 2)) {
+                error_at(c.ctx, e.kids[2], "CWE-256", "passwords must never be written out; store hash_password() of it instead");
+            } else if (generic && is_contextual_text(wt)) {
+                error_at(c.ctx, e.kids[2], "CWE-116", "context-encoded " + type_str(wt) + " cannot pass through format-agnostic " + f + "(); use the matching typed sink (dir_write_html, dir_write_log, dir_write_csv, dir_write_json, dir_write_c)");
+            } else if (wt.k == TY_TAINT) {
+                error_at(c.ctx, e.kids[2], "CWE-20", "untrusted input written to a file unchanged; use escape_csv() with dir_write_csv(), escape_html() with dir_write_html(), or the matching context escaper");
+            } else if (wt.k == TY_SECRET) {
+                error_at(c.ctx, e.kids[2], "CWE-532", "a Secret cannot be written by " + f + "()");
+            } else if (generic && wt.k == TY_STR && !const_text(c, e.kids[2], 0)) {
+                error_at(c.ctx, e.kids[2], "CWE-434", f + "() writes fixed text or Bytes; text computed at run time names no format, so whoever chooses the file's name chooses how it is read (escape_c() of input, written as evil.html, is a script). Write it with the sink of its format: dir_write_html, dir_write_csv, dir_write_log, dir_write_json or dir_write_c (SINK-TYPES-V0.1, S2)");
+            } else if (generic && wt.k == TY_FMT && wt.name == "FileBytes") {
+                error_at(c.ctx, e.kids[2], "CWE-434", f + "() does not write FileBytes: binary data is written by the writer of its format, bound to that format's extension (dir_write_png, dir_write_bin, dir_write_asm, dir_write_cap, dir_write_exec, or arg_write for the file the operator named), so no name can make a browser or an interpreter read it (SINK-TYPES-V0.1, S2)");
+            } else if (generic && !(wt.k == TY_STR || wt.k == TY_ERR)) {
+                expect_type(c, e.kids[2], wt, mk_type(TY_STR), f + "() data");
+            } else if (!generic) {
+                expect_type(c, e.kids[2], wt, expected, f + "() data");
+                fmt_check_literal_name(c, f, e.kids[1]);
+            }
         }
         return mk_type(TY_INT);
     }
-    if (f == "dir_make" || f == "dir_remove") {
+    // The constructors of the file formats S2 adds (SINK-TYPES-V0.1 section 5: a value reaching a
+    // sink was made by a literal or by the module that defines its type). Each is an encoder whose
+    // module is listed here and reviewed as one: the compiler's code generator makes CSource and its
+    // images and symbol maps Bytes; Shroud's accessibility encoder makes JsonText, escaping every
+    // value with escape_json(); its PNG encoder, the native drivers, the formatter (which writes the
+    // operator's own file back after checking that only whitespace changed) and the CCAM
+    // verification programs make Bytes. A program outside these modules cannot make one.
+    if (f == "json_text" || f == "file_bytes") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1) {
+            Type at = ty_of(e.kids[0]);
+            if (at.k == TY_TAINT) {
+                error_at(c.ctx, e.kids[0], "CWE-20", "untrusted input cannot become " + f + "(): bytes of input are not written (SINK-TYPES-V0.1, S2)");
+            } else {
+                expect_type(c, e, at, mk_type(TY_STR), f + "()");
+            }
+        }
+        string file = c.ctx.files[e.file];
+        if (!fmt_constructor_allowed(f, file)) {
+            error_at(c.ctx, e, "CWE-434", f + "() is the encoder of a module that defines its format, and this file is not one of them (SINK-TYPES-V0.1, S2); write fixed text, or text of a format through its sink");
+        }
+        if (f == "json_text") { return fmt_type("JsonText"); }
+        return fmt_type("FileBytes");
+    }
+    if (f == "dir_make" || f == "dir_remove" || f == "dir_remove_dir") {
         want_args(c, e, 0, 2, f);
         if (n == 2) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), f + "() directory");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), f + "() relative path");
+            expect_path(c, e.kids[1], f + "() relative path");
         }
         return mk_type(TY_INT);
+    }
+    // Paths (SINK-TYPES-PATHS-V0.1): a RelPath is made by a validator, by fixed text the compiler
+    // has validated, or by path_join() of RelPaths; nothing else has the type.
+    if (f == "path_join") {
+        if (n < 2) {
+            error_at(c.ctx, e, "", "path_join() takes two or more paths, found " + int_to_str(n));
+            return rel_path_type();
+        }
+        for (int j = 0; j < n; j += 1) { expect_path(c, e.kids[j], "path_join() argument " + int_to_str(j + 1)); }
+        lower_path_join(e);
+        return rel_path_type();
+    }
+    // A path's last name, and the path above it (SINK-TYPES-PATHS-V0.1 sections 2 and 4.2): every
+    // name of a RelPath is a name, so its last one is a PathName and the names before it a RelPath;
+    // a path of one name has no parent.
+    if (f == "path_name" || f == "path_parent") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1 && ty_of(e.kids[0]).k != TY_ERR) { expect_type(c, e, ty_of(e.kids[0]), rel_path_type(), f + "()"); }
+        if (f == "path_name") { return path_name_type(); }
+        return mk_wrap(TY_OPT, rel_path_type());
+    }
+    if (f == "path_text") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1 && ty_of(e.kids[0]).k != TY_PATH && ty_of(e.kids[0]).k != TY_ERR) {
+            error_at(c.ctx, e, "", "path_text() takes a RelPath or a PathName, found " + type_str(ty_of(e.kids[0])));
+        }
+        return mk_type(TY_STR);
     }
     if (f == "dir_error") {
         want_args(c, e, 0, 1, f);
@@ -4803,25 +5287,6 @@ Type check_call(Checker c, Node e) {
         }
         return mk_type(TY_INT);
     }
-    if (f == "workspace_open") {
-        want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), "workspace_open() root"); }
-        return mk_type(TY_INT);
-    }
-    if (f == "workspace_read_file") {
-        want_args(c, e, 0, 3, f);
-        if (n == 3) {
-            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "workspace_read_file() root");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "workspace_read_file() relative path");
-            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), "workspace_read_file() limit");
-        }
-        return mk_wrap(TY_OPT, mk_type(TY_TAINT));
-    }
-    if (f == "workspace_close") {
-        want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "workspace_close() root"); }
-        return mk_type(TY_VOID);
-    }
     if (f == "read_line") {
         want_args(c, e, 0, 1, f);
         if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "read_line() explicit byte limit"); }
@@ -4836,34 +5301,6 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 0, f);
         return mk_type(TY_VOID);
     }
-    if (f == "write_file" || f == "write_html_file" || f == "write_log_file" || f == "write_csv_file" || f == "write_c_file") {
-        want_args(c, e, 0, 2, f);
-        if (n == 2) {
-            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), f + "() path");
-            Type wt = ty_of(e.kids[1]);
-            Type expected = mk_type(TY_STR);
-            if (f == "write_html_file") {
-                expected = mk_type(TY_HTML);
-                // a typed fragment is written only as a whole document (docs/HTML-TYPED-TREE.md section 8)
-                if (wt.k == TY_HTML && wt.name != "") { expected = mk_named(TY_HTML, "Document"); }
-            }
-            if (f == "write_log_file") { expected = mk_type(TY_LOG); }
-            if (f == "write_csv_file") { expected = mk_type(TY_CSV); }
-            if (f == "write_c_file") { expected = mk_type(TY_CSRC); }
-            if (mentions_deep(e.kids[1], 2)) {
-                error_at(c.ctx, e.kids[1], "CWE-256", "passwords must never be written out; store hash_password() of it instead");
-            } else if (f == "write_file" && is_contextual_text(wt)) {
-                error_at(c.ctx, e.kids[1], "CWE-116", "context-encoded " + type_str(wt) + " cannot pass through format-agnostic write_file(); use the matching typed sink");
-            } else if (wt.k == TY_TAINT) {
-                error_at(c.ctx, e.kids[1], "CWE-20", "untrusted input written to a file unchanged; use escape_csv() with write_csv_file(), escape_html() with write_html_file(), or the matching context escaper");
-            } else if (wt.k == TY_SECRET) {
-                error_at(c.ctx, e.kids[1], "CWE-532", "a Secret cannot be written by " + f + "()");
-            } else {
-                expect_type(c, e.kids[1], wt, expected, f + "() data");
-            }
-        }
-        return mk_type(TY_BOOL);
-    }
     if (f == "args") {
         want_args(c, e, 0, 3, f);
         if (n == 3) {
@@ -4871,7 +5308,10 @@ Type check_call(Checker c, Node e) {
             expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "args() maximum bytes per argument");
             expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), "args() maximum aggregate bytes");
         }
-        return mk_wrap(TY_LIST, mk_type(TY_STR));
+        // The operator is authority, not a source of well-formed text: arguments are untrusted
+        // input for every caller (SINK-TYPES-PATHS-V0.1 C13, I05 Q3). A file the operator names
+        // is opened by position (host_arg_directory, host_arg_parent, arg_name).
+        return mk_wrap(TY_LIST, mk_type(TY_TAINT));
     }
     if (f == "exit") {
         want_args(c, e, 0, 1, f);
@@ -5030,10 +5470,15 @@ Type check_call(Checker c, Node e) {
         if (n == 1 && !is_stringish(ty_of(e.kids[0]))) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_TAINT), "c_string()"); }
         return mk_type(TY_CSRC);
     }
-    if (f == "validate_path") {
+    if (f == "validate_path" || f == "validate_name") {
+        // Text computed at run time becomes a path here and nowhere else: untrusted or not, the
+        // runtime checks every name (SINK-TYPES-PATHS-V0.1, section 2).
         want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_TAINT), f + "()"); }
-        return mk_wrap(TY_OPT, mk_type(TY_STR));
+        if (n == 1 && !is_stringish(ty_of(e.kids[0])) && ty_of(e.kids[0]).k != TY_ERR) {
+            error_at(c.ctx, e, "", f + "() takes Tainted or string, found " + type_str(ty_of(e.kids[0])));
+        }
+        if (f == "validate_name") { return mk_wrap(TY_OPT, path_name_type()); }
+        return mk_wrap(TY_OPT, rel_path_type());
     }
     if (f == "validate_range") {
         want_args(c, e, 0, 3, f);
@@ -5125,6 +5570,11 @@ Type check_call(Checker c, Node e) {
                 } else if (held) {
                     run_numbers_only(c, arg, 0);
                 }
+            } else if (argt.k == TY_PATH) {
+                // A path names a file to the program it is passed to, which may then run it, write it
+                // or read it as an option's value (tar --to-command=, sort --compress-program=):
+                // what a path means to a program is its interface, and none is declared (S3a).
+                error_at(c.ctx, arg, "CWE-88", "a path cannot be passed to run(): what a path means to another program is that program's interface, and run() has none declared (SINK-TYPES-V0.1, S3a); open the file beneath a Directory yourself");
             } else {
                 expect_type(c, arg, argt, mk_type(TY_ARG), "run() argument");
             }
@@ -5428,7 +5878,7 @@ void check_stmt(Checker c, Node s) {
             if (!pure_path(target) && target.k != N_GETF) {
                 error_at(c.ctx, s, "", "'" + s.s + "' needs a variable, field or simply-indexed element on the left; write x = x + v");
             }
-            bool ctx_ok = s.s == "+=" && is_contextual_text(tt) && (rv.k == tt.k || rv.k == TY_STR) && ((tt.name == "" && rv.name == "") || tt.k == TY_CSRC);
+            bool ctx_ok = s.s == "+=" && is_contextual_text(tt) && ((rv.k == tt.k && (rv.name == tt.name || tt.k == TY_CSRC)) || rv.k == TY_STR) && ((tt.name == "" && rv.name == "") || tt.k == TY_CSRC || tt.k == TY_FMT);
             if (s.s == "+=" && tt.k == TY_HTML && (tt.name != "" || rv.name != "")) {
                 if (rv.k == TY_HTML && tt.name != "" && rv.name != "" && html_category_join(tt.name, rv.name) == tt.name) {
                     ctx_ok = true;
@@ -5440,6 +5890,10 @@ void check_stmt(Checker c, Node s) {
             // `t += s` is `t = t + s`, so the joined text meets the same rule as `+` (text_joins).
             if (ctx_ok && rv.k == TY_STR && !text_joins(c, s.kids[1], tt.k)) { return; }
             if (ctx_ok && tt.k == TY_CSRC && !c_append_ok(c, s, tt, s.kids[1])) { return; }
+            if (tt.k == TY_PATH || rv.k == TY_PATH) {
+                error_at(c.ctx, s, "CWE-22", "'" + s.s + "' is not defined on " + type_str(tt) + " and " + type_str(rv) + "; join names with path_join()");
+                return;
+            }
             if (!ctx_ok && !(tt.k == TY_INT && rv.k == TY_INT && (is_byteint(tt) || !is_byteint(rv))) && !(s.s == "+=" && is_stringish(tt) && is_stringish(rv) && (tt.k == TY_TAINT || rv.k == TY_STR))) {
                 if (is_bytes_type(tt) || is_bytes_type(rv)) {
                     error_at(c.ctx, s, "CWE-704", "'" + s.s + "' is not defined for " + type_str(tt) + " and " + type_str(rv) + ": " + BYTES_NOT_TEXT);
@@ -5451,7 +5905,7 @@ void check_stmt(Checker c, Node s) {
         }
         expect_value(c, text_value(s, 1, tt), s.kids[1], rv, tt, "assignment");
         if (rebinds_held(c, target)) {
-            error_at(c.ctx, s, "CWE-667", "'" + path_text(target) + "' names a value whose lock is held here; replacing it would leave this block working on data it has not locked");
+            error_at(c.ctx, s, "CWE-667", "'" + node_path_text(target) + "' names a value whose lock is held here; replacing it would leave this block working on data it has not locked");
         }
         check_hardcoded(c, s, lvalue_name(target), s.kids[1]);
         if (pure_path(target) && same_path(target, s.kids[1])) {
@@ -5465,10 +5919,7 @@ void check_stmt(Checker c, Node s) {
         if (ex.k != N_CALL && ex.k != N_METHOD && et.k != TY_ERR) {
             error_at(c.ctx, s, "", "expression result is unused");
         }
-        if (ex.k == N_CALL && (ex.s == "write_file" || ex.s == "write_html_file" || ex.s == "write_log_file" || ex.s == "write_csv_file" || ex.s == "write_c_file")) {
-            warn_at(c.ctx, s, "CWE-252", "result of " + ex.s + "() is ignored; check whether the write succeeded");
-        }
-        if (ex.k == N_CALL && (ex.s == "dir_write" || ex.s == "dir_create" || ex.s == "dir_make" || ex.s == "dir_remove")) {
+        if (ex.k == N_CALL && (ex.s == "dir_write" || ex.s == "dir_write_json" || ex.s == "dir_write_png" || ex.s == "dir_write_bin" || ex.s == "dir_write_asm" || ex.s == "dir_write_cap" || ex.s == "dir_write_exec" || ex.s == "arg_write" || ex.s == "arg_write_c" || ex.s == "dir_write_c" || ex.s == "dir_write_html" || ex.s == "dir_write_log" || ex.s == "dir_write_csv" || ex.s == "dir_create" || ex.s == "dir_make" || ex.s == "dir_remove" || ex.s == "dir_remove_dir")) {
             warn_at(c.ctx, s, "CWE-252", "result of " + ex.s + "() is ignored; a negative result means nothing was changed");
         }
         if (ex.k == N_CALL && ex.s == "stdout_write") {
@@ -5743,7 +6194,7 @@ void check_policy(Checker c, Node p) {
 
 export Checker new_checker(Ctx ctx) {
     return new Checker{
-        ctx: ctx, net_ipv4: false, structs: new Map<Node>(), fns: new Map<Node>(), policies: new Map<Node>(),
+        ctx: ctx, net_ipv4: false, run_names: new List<string>(), structs: new Map<Node>(), fns: new Map<Node>(), policies: new Map<Node>(),
         policy_ids: new Map<int>(), consts: new Map<Node>(), const_types: new Map<Type>(),
         scopes: new List<Map<Type>>(), depth: 0, ret: mk_type(TY_VOID), loops: 0,
         in_test: false, in_policy: false, denials: new Map<int>(), asserts: 0,
@@ -6274,8 +6725,9 @@ void check_unique_names(Ctx ctx, List<Node> decls) {
 // type_str() or mangle() gives a builtin type kind, asked of those two tables for each kind, plus
 // the host type names, so a text type added to them is reserved from the day it is added. The
 // only words written out are the ones those tables do not hold: `Url` (a named form of Html),
-// `CChunk` (a named form of CSource), and `fn` and `to`, which fn_sig_name() writes into a
-// function type's name.
+// `CChunk` (a named form of CSource), `RelPath` and `PathName` (the two names of the path kind),
+// `JsonText` and `FileBytes` (the two names of the format kind), and `fn` and `to`, which
+// fn_sig_name() writes into a function type's name.
 string leading_word(string s) {
     int i = 0;
     while (i < s.len() && display_ident_byte(s.at(i)) && s.at(i) != '$') { i += 1; }
@@ -6296,6 +6748,10 @@ Map<int> builtin_type_words() {
         if (shown != "") { out.set(shown, 1); }
     }
     out.set("Url", 1);
+    out.set("RelPath", 1);    // the two names of the path kind (TY_PATH)
+    out.set("PathName", 1);
+    out.set("JsonText", 1);   // the two names of the format kind (TY_FMT)
+    out.set("FileBytes", 1);
     return out;
 }
 
@@ -6497,6 +6953,8 @@ string mangle(Type t) {
     if (t.k == TY_ARG) { return "Arg"; }
     if (t.k == TY_BYTES) { return "Bytes"; }
     if (t.k == TY_BBUF) { return "ByteBuffer"; }
+    if (t.k == TY_PATH) { return t.name; }
+    if (t.k == TY_FMT) { return t.name; }
     if (t.k == TY_LIST && t.args.len() == 1) { return "List$" + mangle(t.args[0]); }
     if (t.k == TY_MAP && t.args.len() == 1) { return "Map$" + mangle(t.args[0]); }
     if (t.k == TY_OPT && t.args.len() == 1) { return "Opt$" + mangle(t.args[0]); }
@@ -7996,13 +8454,19 @@ Type? mono_field_type(Mono m, string sname, string field) {
 
 Type? builtin_result(string f) {
     if (f == "int_to_str" || f == "char_str" || f == "escape_c" || f == "escape_json" || f == "trust" || f == "to_text") { return mk_type(TY_STR); }
-    if (f == "read_line" || f == "read_file" || f == "read_bytes" || f == "text_of_bytes") { return mk_wrap(TY_OPT, mk_type(TY_TAINT)); }
+    if (f == "read_line" || f == "read_bytes" || f == "text_of_bytes") { return mk_wrap(TY_OPT, mk_type(TY_TAINT)); }
     if (f == "taint" || f == "taint_char") { return mk_type(TY_TAINT); }
     if (f == "secret_env") { return mk_wrap(TY_OPT, mk_type(TY_SECRET)); }
     if (f == "join") { return mk_type(TY_STR); }
-    if (f == "args") { return mk_wrap(TY_LIST, mk_type(TY_STR)); }
+    if (f == "args") { return mk_wrap(TY_LIST, mk_type(TY_TAINT)); }
     if (f == "validate_int" || f == "validate_range") { return mk_wrap(TY_OPT, mk_type(TY_INT)); }
-    if (f == "validate_ident" || f == "validate_path") { return mk_wrap(TY_OPT, mk_type(TY_STR)); }
+    if (f == "validate_ident") { return mk_wrap(TY_OPT, mk_type(TY_STR)); }
+    if (f == "validate_path") { return mk_wrap(TY_OPT, rel_path_type()); }
+    if (f == "validate_name" || f == "arg_name") { return mk_wrap(TY_OPT, path_name_type()); }
+    if (f == "path_join") { return rel_path_type(); }
+    if (f == "path_name") { return path_name_type(); }
+    if (f == "path_parent") { return mk_wrap(TY_OPT, rel_path_type()); }
+    if (f == "path_text") { return mk_type(TY_STR); }
     if (f == "escape_html") { return mk_type(TY_HTML); }
     if (f == "escape_log") { return mk_type(TY_LOG); }
     if (f == "escape_csv") { return mk_type(TY_CSV); }
@@ -8010,6 +8474,8 @@ Type? builtin_result(string f) {
     if (f == "bytes" || f == "bytes_of_text") { return mk_type(TY_BYTES); }
     if (f == "bytes_of_list") { return mk_wrap(TY_OPT, mk_type(TY_BYTES)); }
     if (f == "byte_buffer") { return mk_type(TY_BBUF); }
+    if (f == "json_text") { return fmt_type("JsonText"); }
+    if (f == "file_bytes") { return fmt_type("FileBytes"); }
     if (f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl") { return mk_type(TY_INT); }
     return none;
 }
@@ -9841,9 +10307,9 @@ string guarded_why(Checker c, Type t, Map<int> memo) {
     return "a reference to " + type_str(t);
 }
 
-string path_text(Node e) {
+string node_path_text(Node e) {
     if (e.k == N_VAR) { return e.s; }
-    if (e.k == N_GETF && e.kids.len() == 1) { return path_text(e.kids[0]) + "." + e.s; }
+    if (e.k == N_GETF && e.kids.len() == 1) { return node_path_text(e.kids[0]) + "." + e.s; }
     return "...";
 }
 
@@ -9881,7 +10347,7 @@ void check_locking(Checker c, Node s) {
     } else if (!pure_path(path) || path.k == N_INDEX) {
         error_at(c.ctx, s, "CWE-667", "locking needs a variable or field path, so the compiler can tell which data the lock covers");
     } else if (lock_held(c, path)) {
-        error_at(c.ctx, s, "CWE-833", "the lock of '" + path_text(path) + "' is already held here; taking it again deadlocks");
+        error_at(c.ctx, s, "CWE-833", "the lock of '" + node_path_text(path) + "' is already held here; taking it again deadlocks");
     }
     if (s.kids[1].kids.len() == 0) {
         warn_at(c.ctx, s, "CWE-585", "empty critical section: taking a lock and doing nothing under it is a mistake or a missing statement");
@@ -10269,7 +10735,8 @@ bool rt_overlap(string a, string b) {
 // is classified. Returns "" when the builtin is allowed, or its name.
 string rt_effect_builtin(string f) {
     if (f == "int_to_str" || f == "char_str" || f == "join" || f == "to_text" || f == "taint" || f == "taint_char") { return ""; }
-    if (f == "validate_ident" || f == "validate_int" || f == "validate_path" || f == "validate_range" || f == "url") { return ""; }
+    if (f == "validate_ident" || f == "validate_int" || f == "validate_path" || f == "validate_name" || f == "validate_range" || f == "url") { return ""; }
+    if (f == "path_join" || f == "path_text" || f == "path_name" || f == "path_parent") { return ""; }
     if (f == "escape_c" || f == "escape_html" || f == "escape_log" || f == "escape_csv" || f == "escape_json") { return ""; }
     if (f == "c_ident" || f == "c_digits" || f == "c_string") { return ""; }
     // Bytes: making, reading and comparing are pure. What changes a ByteBuffer (push, set, append,
@@ -10278,7 +10745,7 @@ string rt_effect_builtin(string f) {
     if (f == "Bytes.len" || f == "Bytes.at" || f == "Bytes.slice" || f == "Bytes.eq" || f == "ByteBuffer.len" || f == "ByteBuffer.at") { return ""; }
     if (f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl") { return ""; }
     if (f == "hash" || f == "hash_verify" || f == "verify_password" || f == "needs_rehash" || f == "secret_eq") { return ""; }
-    if (f == "read_file" || f == "clock_now_ms" || f == "boot_clock_now_ms") { return ""; }
+    if (f == "clock_now_ms" || f == "boot_clock_now_ms") { return ""; }
     return f;
 }
 
@@ -10394,7 +10861,7 @@ string pe_builtin(string f) {
 // one under judgement counts as not a value, so recursive and deeply nested enums cost linear time
 // and come out conservatively.
 bool pe_value_type_c(Checker c, Type t, Map<int> memo) {
-    if (t.k == TY_INT || t.k == TY_BOOL || t.k == TY_STR || t.k == TY_TAINT || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV || t.k == TY_CSRC || t.k == TY_ARG || t.k == TY_BYTES) { return true; }
+    if (t.k == TY_INT || t.k == TY_BOOL || t.k == TY_STR || t.k == TY_TAINT || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV || t.k == TY_CSRC || t.k == TY_ARG || t.k == TY_BYTES || t.k == TY_PATH || t.k == TY_FMT) { return true; }
     if (t.k == TY_OPT && t.args.len() == 1) { return pe_value_type_c(c, t.args[0], memo); }
     if (t.k == TY_ENUM) {
         if (let known = memo.get(t.name)) { return known == 1; }
@@ -10984,8 +11451,8 @@ LbVal lb_fresh(LbState s, Node e, int b) {
 
 // Builtins whose results come from outside the program.
 bool lb_source(string f) {
-    return f == "read_file" || f == "read_line" || f == "read_bytes" || f == "args" || f == "secret_env"
-        || f == "workspace_read_file" || f == "display_receive" || f == "display_read_fd"
+    return f == "read_line" || f == "read_bytes" || f == "args" || f == "secret_env"
+        || f == "display_receive" || f == "display_read_fd"
         || f == "dir_read" || f == "dir_list" || f == "tcp_receive" || f == "udp_receive";
 }
 

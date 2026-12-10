@@ -1,0 +1,122 @@
+// The root issuers and the exact-name rule (SINK-TYPES-PATHS-V0.1 section 2, C16, D8), driven by
+// tests/fs/fs_names.py, which builds the tree and checks this output.
+//   fs_names fold DIR       every operation by a spelling that differs from the stored name only
+//                           in case (the driver builds the C runtime as on a case-folding volume)
+//   fs_names unicode DIR    reads by spellings whose stored form differs by more than ASCII case
+//   fs_names roots DIR FILE what the issuers give for a directory argument and a file argument
+//   fs_names search DIR SUB FILE
+//                           a walk through SUB, a directory with search permission only (0711)
+//                           beneath DIR, and SUB and FILE (SUB/f.txt) as roots of their own
+void show(string label, int r) { println(label + " " + int_to_str(r)); }
+
+void read(Directory d, string label, RelPath p) {
+    if (let t = dir_read(d, p, 1024)) { println(label + " ok " + escape_log(t)); } else { show(label + " none", dir_error(d)); }
+}
+
+int fold(Directory d) {
+    read(d, "read-exact", "secret.key");
+    read(d, "read-other-case", "SECRET.KEY");
+    read(d, "read-through-dir", "SUB/inner.txt");
+    read(d, "read-dir-exact", "sub/inner.txt");
+    show("write-other-case", dir_write(d, "Plain.txt", "replaced"));
+    read(d, "read-plain", "plain.txt");
+    show("create-other-case", dir_create(d, "PLAIN.txt", "x"));
+    show("make-other-case", dir_make(d, "Sub"));
+    show("remove-other-case", dir_remove(d, "PLAIN.TXT"));
+    if (let _l = dir_list(d, "SUB", 10)) { println("list-other-case ok"); } else { show("list-other-case none", dir_error(d)); }
+    if (let _s = dir_sub(d, "SUB", "read")) { println("sub-other-case ok"); } else { show("sub-other-case none", dir_error(d)); }
+    show("write-new", dir_write(d, "new.txt", "fresh"));
+    read(d, "read-new", "new.txt");
+    show("remove-exact", dir_remove(d, "new.txt"));
+    return 0;
+}
+
+// Names whose other spellings are not ASCII case (rv14 B1): on disk, the driver makes "1" U+037E
+// "2" (GREEK QUESTION MARK, which folds to ';'), "1" U+1FEF "2" (GREEK VARIA, which folds to '`'),
+// "cafe" U+0301 (the decomposed spelling of "café"), "123" and "abc".
+int unicode(Directory d) {
+    read(d, "u-semicolon", "1;2");
+    read(d, "u-grave", "1`2");
+    read(d, "u-digits", "123");
+    read(d, "u-letters", "abc");
+    read(d, "u-nfd", "café");
+    return 0;
+}
+
+// Typed writes are bound to their format's extensions (SINK-TYPES-V0.1, S2; rv14 B2): a validated
+// name of another format is refused at run time with HOST_FS_FORMAT_MISMATCH (-25), and nothing is
+// written; the extension is compared without ASCII case.
+int formats(Directory d) {
+    if (let html = validate_name("page.html")) { show("f-html-html", dir_write_html(d, html, escape_html("<b>"))); }
+    if (let upper = validate_name("PAGE2.HTM")) { show("f-html-upper", dir_write_html(d, upper, escape_html("x"))); }
+    if (let csv = validate_name("evil.html")) { show("f-csv-html", dir_write_csv(d, csv, escape_csv("a,b"))); }
+    if (let log = validate_name("run.log")) { show("f-log-log", dir_write_log(d, log, "line")); }
+    if (let txt = validate_name("run.csv")) { show("f-log-csv", dir_write_log(d, txt, "line")); }
+    if (let bare = validate_name("noext")) { show("f-log-noext", dir_write_log(d, bare, "line")); }
+    if (let dot = validate_name("a.txt.html")) { show("f-log-double", dir_write_log(d, dot, "line")); }
+    if (let two = validate_name("x.php.html")) { show("f-html-two-dots", dir_write_html(d, two, escape_html("x"))); }
+    if (let alike = validate_name("a.cſv")) { show("f-csv-lookalike", dir_write_csv(d, alike, escape_csv("x"))); }
+    if (let wide = validate_name("x.ｈｔｍｌ")) { show("f-html-fullwidth", dir_write_html(d, wide, escape_html("x"))); }
+    read(d, "f-read-evil", "evil.html");
+    return 0;
+}
+
+int main() {
+    List<Tainted> a = args(4, 4096, 16384);
+    if (a.len() < 2) { return 2; }
+    if (a[0] == "fold") {
+        if (let d = host_arg_directory(1, "read,write,create,list")) { return fold(d); }
+        println("no directory");
+        return 1;
+    }
+    if (a[0] == "formats") {
+        if (let d = host_arg_directory(1, "read,write,create")) { return formats(d); }
+        println("no directory");
+        return 1;
+    }
+    if (a[0] == "unicode") {
+        if (let d = host_arg_directory(1, "read")) { return unicode(d); }
+        println("no directory");
+        return 1;
+    }
+    if (a[0] == "roots" && a.len() == 3) {
+        if (let d = host_arg_directory(1, "read,list")) { read(d, "arg-directory", "inner.txt"); } else { println("arg-directory none"); }
+        if (let _d = host_arg_directory(2, "read")) { println("arg-directory-of-file ok"); } else { println("arg-directory-of-file none"); }
+        if (let _d = host_arg_directory(7, "read")) { println("arg-directory-out-of-range ok"); } else { println("arg-directory-out-of-range none"); }
+        if (let p = host_arg_parent(2, "read,write")) {
+            if (let n = arg_name(2)) {
+                println("arg-name " + path_text(n));
+                read(p, "arg-parent", n);
+            } else { println("arg-name none"); }
+        } else { println("arg-parent none"); }
+        if (let n = arg_name(1)) { println("arg-name-of-directory " + path_text(n)); } else { println("arg-name-of-directory none"); }
+        if (let s = host_start_directory("read")) { read(s, "start", "start.txt"); } else { println("start none"); }
+        if (let t = host_temp_directory()) {
+            show("temp-create", dir_create(t, "x.txt", "temp"));
+            read(t, "temp-read", "x.txt");
+            show("temp-rmdir-file", dir_remove_dir(t, "x.txt"));
+            show("temp-remove", dir_remove(t, "x.txt"));
+            show("temp-mkdir", dir_make(t, "sub"));
+            show("temp-file-in-sub", dir_create(t, "sub/f.txt", "x"));
+            show("temp-rmdir-full", dir_remove_dir(t, "sub"));
+            show("temp-rm-f", dir_remove(t, "sub/f.txt"));
+            show("temp-rmdir", dir_remove_dir(t, "sub"));
+            host_close(t);
+            println("temp closed");
+        } else { println("temp none"); }
+        return 0;
+    }
+    if (a[0] == "search" && a.len() == 4) {
+        if (let d = host_arg_directory(1, "read,list")) {
+            read(d, "through-read", "x/f.txt");
+            if (let _l = dir_list(d, "x", 10)) { println("through-list ok"); } else { show("through-list none", dir_error(d)); }
+            if (let s = dir_sub(d, "x", "read")) { read(s, "sub-read", "f.txt"); } else { show("sub-read none", dir_error(d)); }
+        } else { println("root none"); }
+        if (let x = host_arg_directory(2, "read")) { read(x, "arg-directory-read", "f.txt"); } else { println("arg-directory-read none"); }
+        if (let p = host_arg_parent(3, "read")) {
+            if (let n = arg_name(3)) { read(p, "arg-parent-read", n); } else { println("arg-name none"); }
+        } else { println("arg-parent-read none"); }
+        return 0;
+    }
+    return 2;
+}

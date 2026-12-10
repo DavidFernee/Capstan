@@ -1,10 +1,13 @@
-// expect: route GET / is public, so whether its loader 'load_home' produces arguments decides what anyone is served, but that decision depends on data from outside the program
+// expect: route GET /: loader 'load_home' runs before the access check, so it must not act on the world or change shared state, but it reaches read_line()
 // spec: decl.route
 // D1 (L2): whether a public route's loader produces arguments decides what is served, so it may not depend on outside data.
+// SINK-TYPES-PATHS-V0.1: read_file() is gone, and it was the one input from outside the program that a
+// policy or loader could reach without an effect. Every other source is an effect, refused here before
+// the decision rule (D1) is reached, so the outside data now comes from read_line().
 struct Request { string user; int id; }
 struct HomeArgs { string user; }
 public policy Anyone(string user) { return true; }
 int main() { return 0; }
-HomeArgs? load_home(Request r) { if (let t = read_file("s", 9)) { if (t.len() > 3) { return none; } } return new HomeArgs{user: "x"}; }
+HomeArgs? load_home(Request r) { if (let t = read_line(9)) { if (t.len() > 3) { return none; } } return new HomeArgs{user: "x"}; }
 string home(string user) { return "ok"; }
 route GET "/" public policy Anyone load load_home handle home;

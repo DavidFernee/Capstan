@@ -1,0 +1,15 @@
+// P00 (baseline). What a Directory already refuses at run time: "..", an absolute name, NUL,
+// a symbolic link and a hard link. The checker accepts all of it: every name here is a string,
+// and so is the root. Set up: granted/link -> ../victim, granted/hard = a second link to
+// victim/secret.txt.
+void main() {
+    List<string> a = args(8, 4096, 8192);
+    if (a.len() < 1) { exit(2); }
+    if (let d = host_directory(a[0], "read")) {
+        if (let _x = dir_read(d, "../victim/secret.txt", 100)) { println("escaped"); } else { println($"dotdot refused at run time: {dir_error(d)}"); }
+        if (let _x = dir_read(d, "/etc/passwd", 100)) { println("escaped"); } else { println($"absolute refused at run time: {dir_error(d)}"); }
+        if (let _x = dir_read(d, "a\0b", 100)) { println("escaped"); } else { println($"NUL refused at run time: {dir_error(d)}"); }
+        if (let _x = dir_read(d, "link/secret.txt", 100)) { println("escaped through a link"); } else { println($"link refused at run time: {dir_error(d)}"); }
+        if (let _x = dir_read(d, "hard", 100)) { println("read a hard link"); } else { println($"hard link refused at run time: {dir_error(d)}"); }
+    }
+}

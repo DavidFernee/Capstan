@@ -242,7 +242,7 @@ export CSource ctype(Type t) {
     int k = t.k;
     if (k == TY_INT) { return "int64_t"; }
     if (k == TY_BOOL) { return "bool"; }
-    if (k == TY_STR || k == TY_TAINT || k == TY_SECRET || k == TY_HTML || k == TY_LOG || k == TY_CSV || k == TY_CSRC || k == TY_ARG) { return "CapStr*"; }
+    if (k == TY_STR || k == TY_TAINT || k == TY_SECRET || k == TY_HTML || k == TY_LOG || k == TY_CSV || k == TY_CSRC || k == TY_ARG || k == TY_PATH || k == TY_FMT) { return "CapStr*"; }
     if (k == TY_BYTES) { return "CapStr*"; }           // packed and pointer-free, like a string's storage
     if (k == TY_BBUF) { return "CapByteBuf*"; }
     if (k == TY_STRUCT) { return c_ident("cv_St_", cn(t.name)) + "*"; }
@@ -468,7 +468,7 @@ CSource gen_binary(Gen g, Node e) {
     CSource y = s.names[1];
     CSource l = loc(e);
     if (op == "==" || op == "!=") {
-        if (is_stringish(a)) {
+        if (is_stringish(a) || is_path_type(a)) {
             CSource eq = "cap_str_eq(" + x + ", " + y + ")";
             if (op == "!=") { eq = "(!(" + eq + "))"; }
             return wrap(s, eq);
@@ -479,7 +479,7 @@ CSource gen_binary(Gen g, Node e) {
     if (op == "<" || op == "<=" || op == ">" || op == ">=") {
         return wrap(s, "((" + x + ") " + c_op(op) + " (" + y + "))");
     }
-    if (op == "+" && is_texty(a)) { return wrap(s, "cap_str_concat(" + x + ", " + y + ", " + l + ")"); }
+    if (op == "+" && is_runtime_text(a)) { return wrap(s, "cap_str_concat(" + x + ", " + y + ", " + l + ")"); }
     if (op == "&" || op == "|" || op == "^") { return wrap(s, "((" + x + ") " + c_op(op) + " (" + y + "))"); }
     return wrap(s, arith_call(op, arith_safe(g.r, e)) + x + ", " + y + ", " + l + ")");
 }
@@ -550,21 +550,34 @@ CSource builtin_c(string f) {
     if (f == "println") { return "cap_println"; }
     if (f == "int_to_str") { return "cap_int_to_str"; }
     if (f == "char_str") { return "cap_char_str"; }
-    if (f == "read_file") { return "cap_read_file_max"; }
-    if (f == "workspace_open") { return "cap_workspace_open"; }
-    if (f == "workspace_read_file") { return "cap_workspace_read_file"; }
-    if (f == "workspace_close") { return "cap_workspace_close"; }
     if (f == "host_display") { return "cap_host_display"; }
     if (f == "host_shm") { return "cap_host_shm"; }
     if (f == "host_clock") { return "cap_host_clock"; }
     if (f == "host_close") { return "cap_host_close"; }
-    if (f == "host_directory") { return "cap_host_directory"; }
+    if (f == "host_start_directory") { return "cap_host_start_directory"; }
+    if (f == "host_temp_directory") { return "cap_host_temp_directory"; }
+    if (f == "host_arg_directory") { return "cap_host_arg_directory"; }
+    if (f == "host_arg_parent") { return "cap_host_arg_parent"; }
+    if (f == "arg_name") { return "cap_arg_name"; }
     if (f == "dir_sub") { return "cap_dir_sub"; }
     if (f == "dir_read") { return "cap_dir_read"; }
     if (f == "dir_write") { return "cap_dir_write"; }
+    if (f == "dir_write_html") { return "cap_dir_write_html"; }
+    if (f == "dir_write_log") { return "cap_dir_write_log"; }
+    if (f == "dir_write_csv") { return "cap_dir_write_csv"; }
+    if (f == "dir_write_json") { return "cap_dir_write_json"; }
+    if (f == "dir_write_c") { return "cap_dir_write_c"; }
     if (f == "dir_create") { return "cap_dir_create"; }
     if (f == "dir_make") { return "cap_dir_make"; }
     if (f == "dir_remove") { return "cap_dir_remove"; }
+    if (f == "dir_remove_dir") { return "cap_dir_remove_dir"; }
+    if (f == "dir_write_png") { return "cap_dir_write_png"; }
+    if (f == "dir_write_bin") { return "cap_dir_write_bin"; }
+    if (f == "dir_write_asm") { return "cap_dir_write_asm"; }
+    if (f == "dir_write_cap") { return "cap_dir_write_cap"; }
+    if (f == "dir_write_exec") { return "cap_dir_write_exec"; }
+    if (f == "arg_write") { return "cap_arg_write"; }
+    if (f == "arg_write_c") { return "cap_arg_write_c"; }
     if (f == "dir_list") { return "cap_dir_list"; }
     if (f == "dir_error") { return "cap_dir_error"; }
     if (f == "clock_now_ms") { return "cap_clock_now_ms"; }
@@ -600,7 +613,6 @@ CSource builtin_c(string f) {
     if (f == "read_line") { return "cap_read_line_max"; }
     if (f == "read_bytes") { return "cap_read_bytes"; }
     if (f == "flush") { return "cap_flush"; }
-    if (f == "write_file" || f == "write_html_file" || f == "write_log_file" || f == "write_csv_file" || f == "write_c_file") { return "cap_write_file"; }
     if (f == "args") { return "cap_args_bounded"; }
     if (f == "exit") { return "cap_exit"; }
     if (f == "join") { return "cap_join"; }
@@ -632,6 +644,10 @@ CSource builtin_c(string f) {
     if (f == "taint_char") { return "cap_taint_char"; }
     if (f == "$argnat") { return "cap_arg_nat"; }
     if (f == "validate_path") { return "cap_validate_path"; }
+    if (f == "validate_name") { return "cap_validate_name"; }
+    if (f == "path_text") { return "cap_path_text"; }
+    if (f == "path_name") { return "cap_path_name"; }
+    if (f == "path_parent") { return "cap_path_parent"; }
     if (f == "validate_range") { return "cap_validate_range"; }
     if (f == "secret_env") { return "cap_secret_env_bounded"; }
     if (f == "secret_eq") { return "cap_secret_eq"; }
@@ -650,7 +666,7 @@ CSource builtin_c(string f) {
 
 bool builtin_needs_loc(string f) {
     if (f == "bytes_of_list" || f == "byte_buffer" || f == "Bytes.at" || f == "Bytes.slice" || f == "ByteBuffer.at" || f == "ByteBuffer.set" || f == "ByteBuffer.push" || f == "ByteBuffer.append") { return true; }
-    return f == "char_str" || f == "join" || f == "c_ident" || f == "c_digits" || f == "c_string" || f == "assert" || f == "wrapping_shl" || f == "read_bytes" || f == "taint_char" || f == "$argnat" || f == "workspace_read_file" || f == "dir_read" || f == "dir_list" || f == "read_file" || f == "read_line" || f == "args" || f == "secret_env" || f == "os_random_bytes" || f == "seachest_fail_closed" || f == "seachest_process_flags" || f == "seachest_jitter_steps";
+    return f == "char_str" || f == "join" || f == "c_ident" || f == "c_digits" || f == "c_string" || f == "assert" || f == "wrapping_shl" || f == "read_bytes" || f == "taint_char" || f == "$argnat" || f == "dir_read" || f == "dir_list" || f == "read_line" || f == "args" || f == "secret_env" || f == "os_random_bytes" || f == "seachest_fail_closed" || f == "seachest_process_flags" || f == "seachest_jitter_steps";
 }
 
 CSource gen_call(Gen g, Node e) {
@@ -685,7 +701,7 @@ CSource gen_call(Gen g, Node e) {
         Seq s = hoist(g, codes, simple);
         return wrap(s, c_ident("cv_fn_", cn(f)) + "(" + call_list(s.names, 0) + ")");
     }
-    if (f == "trust" || f == "taint") { return gen_expr(g, e.kids[0]); }
+    if (f == "trust" || f == "taint" || f == "json_text" || f == "file_bytes") { return gen_expr(g, e.kids[0]); }
     if (f == "to_text") {
         Type xt = ty_of(e.kids[0]);
         if (xt.k == TY_INT) { return "cap_int_to_str(" + gen_expr(g, e.kids[0]) + ")"; }
@@ -1069,7 +1085,7 @@ CSource grant_value_equal(Gen g, Type t, CSource x, CSource y) {
         if (is_scalar(inner)) { ix = "(*(" + x + "))"; iy = "(*(" + y + "))"; }
         return "((" + x + " == NULL && " + y + " == NULL) || (" + x + " != NULL && " + y + " != NULL && " + grant_value_equal(g, inner, ix, iy) + "))";
     }
-    if (t.k == TY_STR || t.k == TY_TAINT || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV || t.k == TY_CSRC || t.k == TY_ARG) {
+    if (t.k == TY_STR || t.k == TY_TAINT || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV || t.k == TY_CSRC || t.k == TY_ARG || t.k == TY_PATH || t.k == TY_FMT) {
         return "cap_str_eq(" + x + ", " + y + ")";
     }
     // Secret values are opaque capabilities; compare their identity, never their contents.
@@ -1176,8 +1192,12 @@ List<CChunk> generate_pass(Checker c, List<Node> decls, bool test_mode, Rg r) {
     g.out.push("#include \"capstan_rt.h\"\n");
     emit(g, "");
     List<CSource> fnames = new List<CSource>();
+    // The names run-time check messages give: what main recorded for each file (never an
+    // absolute name, as in a native executable), or the file names where none were recorded.
     for (int i = 0; i < c.ctx.files.len(); i += 1) {
-        fnames.push(c_string(c.ctx.files[i]));
+        string shown = c.ctx.files[i];
+        if (i < c.run_names.len()) { shown = c.run_names[i]; }
+        fnames.push(c_string(shown));
     }
     emit(g, "static const char *cap_file_names[] = {" + join(fnames, ", ") + "};");
     emit(g, "");

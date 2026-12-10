@@ -91,8 +91,9 @@ def program(lit):
             "    Html<Flow> fl = html\"<p>{t}</p>\";\n"
             "    Html<Flow> body = html\"" + lit + "\";\n"
             "    Html<Document> page = html\"<!DOCTYPE html><html lang=\\\"en\\\"><head><meta charset=\\\"utf-8\\\"><title>t</title></head><body>{body}</body></html>\";\n"
-            "    if (!write_html_file(\"page.html\", page)) { return 1; }\n"
-            "    }\n    return 0;\n}\n")
+            "    if (let d = host_start_directory(\"write,create\")) {\n"
+            "    if (dir_write_html(d, \"page.html\", page) != 0) { return 1; }\n"
+            "    }\n    }\n    return 0;\n}\n")
 
 
 def check_page(page):

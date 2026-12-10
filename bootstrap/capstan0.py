@@ -979,15 +979,15 @@ class Parser:
 
 
 BUILTINS = {
-    "print", "println", "int_to_str", "char_str", "read_file", "read_line", "write_file", "write_html_file", "write_log_file", "write_csv_file",
+    "print", "println", "int_to_str", "char_str", "read_line",
     "args", "exit", "join", "assert", "validate_ident", "validate_int", "escape_c",
     "escape_html", "escape_log", "trust", "taint", "sql_query", "run", "secret_env",
     "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash", "os_random_bytes", "seachest_fail_closed", "seachest_process_flags", "seachest_code_block", "seachest_code_digest", "seachest_clock_ns", "seachest_jitter_steps",
-    "escape_csv", "write_c_file", "c_ident", "c_digits", "c_string", "validate_path", "validate_range", "to_text",
+    "escape_csv", "c_ident", "c_digits", "c_string", "validate_path", "validate_name", "path_join", "path_text", "validate_range", "to_text",
     "bytes", "bytes_of_text", "bytes_of_list", "byte_buffer", "text_of_bytes",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
     "destroy", "html_lit", "url", "host_stdout", "stdout_write",
-    "host_directory", "host_close", "dir_sub", "dir_read", "dir_write", "dir_create", "dir_make", "dir_remove", "dir_list", "dir_error",
+    "host_start_directory", "host_temp_directory", "host_arg_directory", "host_arg_parent", "arg_name", "host_close", "dir_sub", "dir_read", "dir_write", "dir_create", "dir_make", "dir_remove", "dir_write_html", "dir_write_log", "dir_write_csv", "dir_write_json", "dir_write_c", "json_text", "file_bytes", "path_name", "path_parent", "dir_remove_dir", "dir_write_png", "dir_write_bin", "dir_write_asm", "dir_write_cap", "dir_write_exec", "arg_write", "arg_write_c", "dir_list", "dir_error",
 }
 
 PRELUDE = r'''
@@ -1145,18 +1145,6 @@ def b_int_to_str(i): return str(i)
 def b_char_str(c):
     if c < 0 or c > 255: _panic("char_str out of range", "CWE-704")
     return chr(c)
-def b_read_file(p, mx):
-    if mx < 0 or mx > (1 << 30): _panic("read_file() limit outside 0..2^30", "CWE-789")
-    if p == "" or "\0" in p: return None
-    try:
-        fd = os.open(p, os.O_RDONLY | os.O_NONBLOCK | os.O_NOCTTY | os.O_CLOEXEC)
-    except OSError: return None
-    try:
-        with os.fdopen(fd, "rb") as f:
-            if not stat.S_ISREG(os.fstat(f.fileno()).st_mode): return None
-            data = f.read(mx + 1)
-            return None if len(data) > mx else data.decode("latin-1")
-    except OSError: return None
 def b_read_line(mx):
     if mx < 0 or mx > (1 << 20): _panic("read_line() limit outside 0..1 MiB", "CWE-789")
     out = bytearray()
@@ -1177,29 +1165,19 @@ def b_read_bytes(n):
         out.extend(got)
     return None if not out else bytes(out).decode("latin-1")
 def b_flush(): sys.stdout.flush()
-def b_write_file(p, d):
-    if p == "" or "\0" in p: return False
-    try:
-        with open(p, "wb") as f: f.write(d.encode("latin-1"))
-        return True
-    except OSError: return False
-def b_write_html_file(p, d): return b_write_file(p, d)
-def b_write_log_file(p, d): return b_write_file(p, d)
-def b_write_csv_file(p, d): return b_write_file(p, d)
-def b_write_c_file(p, d): return b_write_file(p, d)
-
 # Directory capabilities (std/fs): the decisions of runtime/capstan_rt.h, "Directory
 # capabilities", made in the same order with the same errors. A name is resolved beneath its
 # Directory one component at a time (_fs_walk), as the C runtime does on macOS, because Python
 # has no openat2.
 _FS_RIGHTS = {"read": 1, "write": 2, "create": 4, "list": 8}
 _HE_INVALID_ARGUMENT, _HE_INVALID_CAPABILITY, _HE_LIMIT, _HE_UNSUPPORTED, _HE_PLATFORM = -1, -2, -8, -15, -16
-_HE_FS_DENIED, _HE_FS_NOT_FOUND, _HE_FS_EXISTS, _HE_FS_NOT_REGULAR = -20, -21, -22, -23
+_HE_FS_DENIED, _HE_FS_NOT_FOUND, _HE_FS_EXISTS, _HE_FS_NOT_REGULAR, _HE_FS_NAME_COLLISION = -20, -21, -22, -23, -24
+_HE_FS_FORMAT_MISMATCH = -25   # a typed write to a name of another format (S2)
 _FS_OK = hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_DIRECTORY") and all(
     f in os.supports_dir_fd for f in (os.open, os.stat, os.mkdir, os.unlink, os.rename, os.link)) and os.scandir in os.supports_fd
 class _Dir:
-    __slots__ = ("fd", "rights", "err", "parent")
-    def __init__(self, fd, rights, parent): self.fd, self.rights, self.err, self.parent = fd, rights, 0, parent
+    __slots__ = ("fd", "rights", "err", "parent", "tmp")
+    def __init__(self, fd, rights, parent): self.fd, self.rights, self.err, self.parent, self.tmp = fd, rights, 0, parent, None
 def _fs_rights(r):
     bits = 0
     for w in r.split(","):
@@ -1229,16 +1207,131 @@ def _fs_errno(e):
     if n in (E.ELOOP, E.EXDEV, E.EAGAIN): return _HE_FS_DENIED
     if n in (E.ENOSYS, E.EOPNOTSUPP): return _HE_UNSUPPORTED
     if n in (E.EFBIG, E.ENOSPC, E.EDQUOT, E.ENAMETOOLONG): return _HE_LIMIT
+    if n == E.EILSEQ: return _HE_FS_NAME_COLLISION   # _fs_walk: not the stored name
     return _HE_PLATFORM
+# tests/fs/fs_names.py only, in a copy it writes with True: every directory may fold as Linux's
+# utf8 casefolding does and cannot be listed, and the U+00AD probe fails as an I/O error would
+# (the C runtime's CAP_FS_TEST_PROBE_FAIL). False here.
+_FS_TEST_PROBE_FAIL = False
+def _fs_may_fold(dirfd):
+    # cap_fs_may_fold: 0 if the directory compares names by bytes; 1 if it may match another
+    # spelling by rules not known here (listed, or refused); 2 if it may fold as Linux's utf8
+    # casefolding does (listed where it can be, otherwise the Unicode rule); 3 if it may fold ASCII
+    # case, xfs ascii-ci (listed where it can be, otherwise probed). As in the C runtime.
+    if _FS_TEST_PROBE_FAIL: return 2
+    if not sys.platform.startswith("linux"): return 1
+    import ctypes, fcntl, array
+    buf = ctypes.create_string_buffer(256)
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.fstatfs(dirfd, buf) != 0: return 1
+    t = int.from_bytes(buf.raw[:8], "little") & 0xFFFFFFFF
+    if t in (0x9123683E, 0x9FA0, 0x62656572, 0x858458F6): return 0
+    if t == 0x58465342:
+        # xfs: the file system's ascii-ci flag (XFS_IOC_FSGEOMETRY_V1, flags at 92, DIRV2CI 0x1000).
+        try: rfd = os.open(b".", _FS_DIR, dir_fd=dirfd)
+        except OSError: return 3
+        try:
+            geom = bytearray(112)
+            fcntl.ioctl(rfd, 0x80705864, geom, True)
+        except OSError: return 3
+        finally: os.close(rfd)
+        return 3 if int.from_bytes(geom[92:96], "little") & 0x1000 else 0
+    if t in (0xEF53, 0xF2F52010, 0x01021994, 0x794C7630):
+        try: rfd = os.open(b".", _FS_DIR, dir_fd=dirfd)
+        except OSError: return 2
+        try:
+            flags = array.array("i", [0])
+            fcntl.ioctl(rfd, 0x80086601, flags, True)
+        except OSError as e:
+            import errno as E
+            return 0 if e.errno in (E.ENOTTY, E.EOPNOTSUPP, E.EINVAL) else 2
+        finally: os.close(rfd)
+        return 2 if flags[0] & 0x40000000 else 0
+    return 1
+def _fs_ino(dirfd, name):
+    # cap_fs_ino: the inode name reaches in dirfd (not through a link); None if nothing answers to
+    # it (ENOENT, and only that); -1 if the lookup failed otherwise, which proves nothing.
+    if _FS_TEST_PROBE_FAIL and b"\xc2\xad" in name: return -1
+    try: return os.stat(name, dir_fd=dirfd, follow_symlinks=False).st_ino
+    except FileNotFoundError: return None
+    except OSError: return -1
+def _fs_probe_misses(dirfd, probe, ino):
+    # not cap_fs_probe_hits: the probe finds nothing, or another object (rv22 L2).
+    got = _fs_ino(dirfd, probe)
+    return got != ino and got != -1
+def _fs_exact(dirfd, name, ino):
+    # cap_fs_exact: True if name, which reached the object with inode ino in dirfd (None: nothing
+    # yet), is the entry stored with exactly those bytes, or if nothing answers to it. Where the
+    # directory cannot be listed, only a name that is provably exact (the C runtime says why).
+    k = _fs_may_fold(dirfd)
+    if k == 0: return True
+    if ino is None:
+        ino = _fs_ino(dirfd, name)
+        if ino == -1: return False
+        if ino is None: return True
+    if len(name) > 255: return False
+    try: lfd = None if _FS_TEST_PROBE_FAIL else os.open(b".", _FS_DIR, dir_fd=dirfd)
+    except OSError: lfd = None
+    if lfd is not None:
+        try:
+            with os.scandir(lfd) as it:
+                return any(os.fsencode(ent.name) == name and ent.inode() == ino for ent in it)
+        except OSError: return False
+        finally: os.close(lfd)
+    if k == 1: return False
+    if k == 3:
+        at = next((i for i, c in enumerate(name) if 0x61 <= (c | 0x20) <= 0x7A), None)
+        if at is None:
+            at = next((i for i, c in enumerate(name) if (0xC0 <= c <= 0xDE and c != 0xD7) or (0xE0 <= c <= 0xFE and c != 0xF7)), None)
+        if at is None: return True
+        return _fs_probe_misses(dirfd, name[:at] + bytes([name[at] ^ 0x20]) + name[at + 1:], ino)
+    probe = _fs_fold_probe(name, False)
+    if probe is not None: return _fs_probe_misses(dirfd, probe, ino)
+    soft = _fs_fold_probe(name, True)
+    if soft is None or not _fs_probe_misses(dirfd, soft, ino): return False
+    return _fs_sole_spelling(name)
+def _fs_exact_last(pdir, name):
+    # cap_fs_exact_last: 0 if the last name may be acted on, or the error.
+    return 0 if _fs_exact(pdir, name, None) else _HE_FS_NAME_COLLISION
+def _fs_mount(fd):
+    # The mount a descriptor is on, as a value two descriptors on one mount share. Linux: mnt_id
+    # from /proc/self/fdinfo, which a bind mount of the same file system changes (st_dev does
+    # not). macOS: the device, the file-system id and the mount-on path from fstatfs, as
+    # cap_fs_same_mount in the C runtime: a second mount of the same volume (bindfs, nullfs, a
+    # disk image mounted twice) has another mount-on path. Where the mount cannot be told, the
+    # walk is refused (ENOSYS) rather than allowed to cross one unseen.
+    import errno as E
+    if sys.platform.startswith("linux"):
+        try:
+            with open("/proc/self/fdinfo/%d" % fd, "rb") as f:
+                for line in f:
+                    if line.startswith(b"mnt_id:"): return int(line.split()[1])
+        except OSError: pass
+        raise OSError(E.ENOSYS, "mount id")
+    if sys.platform == "darwin":
+        import ctypes, platform
+        # struct statfs (64-bit inodes): f_fsid at 48 (two int32), f_mntonname at 88
+        # (MAXPATHLEN bytes); 2168 bytes in all. x86-64 needs the $INODE64 symbol for it.
+        libc = ctypes.CDLL(None, use_errno=True)
+        name = "fstatfs" if platform.machine() == "arm64" else "fstatfs$INODE64"
+        fn = getattr(libc, name, None)
+        if fn is None: raise OSError(E.ENOSYS, "fstatfs")
+        buf = ctypes.create_string_buffer(2168)
+        if fn(fd, buf) != 0: raise OSError(ctypes.get_errno() or E.EIO, "fstatfs")
+        raw = buf.raw
+        return (os.fstat(fd).st_dev, raw[48:56], raw[88:88 + 1024].split(b"\0", 1)[0])
+    raise OSError(E.ENOSYS, "mount identity")
 def _fs_walk(base, path, flags, same_dev):
     # cap_fs_walk. Open path (bytes) beneath the directory descriptor base. No component is
     # empty, "." or "..", and each is one name opened with O_NOFOLLOW relative to the descriptor
     # of the one before, which is a real directory: so every step goes down exactly one
     # directory entry, a symlink at any component (the last included) is refused, not followed,
     # and nothing is looked up from a path string twice. With same_dev a component on another
-    # device than base is refused. Raises OSError; ELOOP for any symlink. base stays open.
+    # mount than base (a bind mount included) is refused, and each name must be the one its
+    # directory stores. Raises OSError; ELOOP for any symlink. base stays open.
     import errno as E
     root = os.fstat(base)
+    root_mount = _fs_mount(base) if same_dev else None
     cur, parts = base, path.split(b"/")
     try:
         for k, seg in enumerate(parts):
@@ -1246,7 +1339,7 @@ def _fs_walk(base, path, flags, same_dev):
             if seg in (b"", b".", b".."): raise OSError(E.EINVAL, "component")
             if len(seg) > 255: raise OSError(E.ENAMETOOLONG, "component")
             try:
-                fd = os.open(seg, (flags if last else os.O_RDONLY | os.O_DIRECTORY) | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=cur)
+                fd = os.open(seg, (flags if last else _FS_HANDLE) | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=cur)
             except OSError as e:
                 # Kernels disagree on the error for a refused symlink; report one.
                 try: link = stat.S_ISLNK(os.stat(seg, dir_fd=cur, follow_symlinks=False).st_mode)
@@ -1255,8 +1348,10 @@ def _fs_walk(base, path, flags, same_dev):
                 raise e
             try:
                 st = os.fstat(fd)
-                if same_dev and st.st_dev != root.st_dev: raise OSError(E.EXDEV, "device")
+                if same_dev and (st.st_dev != root.st_dev or _fs_mount(fd) != root_mount): raise OSError(E.EXDEV, "mount")
                 if not last and not stat.S_ISDIR(st.st_mode): raise OSError(E.ENOTDIR, "component")
+                # Beneath a Directory (not an operator's root): the exact-name rule.
+                if same_dev and not _fs_exact(cur, seg, st.st_ino): raise OSError(E.EILSEQ, "name")
             except OSError:
                 os.close(fd); raise
             if cur != base: os.close(cur)
@@ -1266,6 +1361,9 @@ def _fs_walk(base, path, flags, same_dev):
     finally:
         if cur != base: os.close(cur)
 _FS_DIR = getattr(os, "O_RDONLY", 0) | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC", 0)
+# A Directory's descriptor, and each directory a walk passes through: O_PATH where there is one,
+# so search permission is all a directory needs (as in the C and native runtimes).
+_FS_HANDLE = getattr(os, "O_PATH", 0) | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC", 0) if hasattr(os, "O_PATH") else _FS_DIR
 def _dir_open_beneath(d, rel, flags):
     if rel == "": return os.open(b".", flags | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=d.fd)
     return _fs_walk(d.fd, _fs_bytes(rel), flags, True)
@@ -1285,17 +1383,70 @@ def _dir_live(d):
 def _dir_fail(d, err):
     d.err = err
     return err
-def b_host_directory(root, rights):
+# Root issuers (SINK-TYPES-PATHS-V0.1 section 2): cap_host_start_directory and the rest of
+# runtime/capstan_rt.h, the same decisions.
+def _fs_secure_process():
+    return os.getuid() != os.geteuid() or os.getgid() != os.getegid()
+def _fs_issue(fd, bits):
+    d = _Dir(fd, bits, None)
+    d.tmp = None
+    return d
+def b_host_start_directory(rights):
     bits = _fs_rights(rights)
-    if not _FS_OK or bits <= 0 or not _fs_components_ok(root, True): return None
+    if not _FS_OK or bits <= 0 or _fs_secure_process(): return None
+    try: return _fs_issue(os.open(b".", _FS_HANDLE), bits)
+    except OSError: return None
+def _fs_arg(i):
+    if i < 0 or i >= len(sys.argv) - 1 or _fs_secure_process(): return None
+    a = _fs_bytes(sys.argv[i + 1])
+    return a if 0 < len(a) <= 4096 else None
+def _fs_arg_cut(a):
+    cut = a.rfind(b"/") + 1
+    return cut if _name_ok(a[cut:].decode("latin-1")) else -1
+def b_arg_name(i):
+    a = _fs_arg(i)
+    if a is None or _fs_arg_cut(a) < 0: return None
+    return a[_fs_arg_cut(a):].decode("latin-1")
+def b_host_arg_directory(i, rights):
+    bits, a = _fs_rights(rights), _fs_arg(i)
+    if not _FS_OK or bits <= 0 or a is None: return None
+    try: return _fs_issue(os.open(a, _FS_HANDLE), bits)
+    except OSError: return None
+def b_host_arg_parent(i, rights):
+    bits, a = _fs_rights(rights), _fs_arg(i)
+    if not _FS_OK or bits <= 0 or a is None: return None
+    cut = _fs_arg_cut(a)
+    if cut < 0: return None
+    try: return _fs_issue(os.open(a[:cut] if cut else b".", _FS_HANDLE), bits)
+    except OSError: return None
+def b_host_temp_directory():
+    if not _FS_OK: return None
     try:
         slash = os.open(b"/", _FS_DIR)
+        try: base = _fs_walk(slash, b"private/tmp" if sys.platform == "darwin" else b"tmp", _FS_DIR, False)
+        finally: os.close(slash)
     except OSError: return None
-    if root == "/": return _Dir(slash, bits, None)
-    try:
-        return _Dir(_fs_walk(slash, _fs_bytes(root)[1:], _FS_DIR, False), bits, None)
-    except OSError: return None
-    finally: os.close(slash)
+    for _ in range(16):
+        name = b"capstan-" + os.urandom(12).hex().encode()
+        try: os.mkdir(name, 0o700, dir_fd=base)
+        except FileExistsError: continue
+        except OSError: break
+        try: fd = os.open(name, _FS_HANDLE | os.O_NOFOLLOW, dir_fd=base)
+        except OSError:
+            try: os.rmdir(name, dir_fd=base)
+            except OSError: pass
+            break
+        st = os.fstat(fd)
+        if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.geteuid() or st.st_mode & 0o777 != 0o700:
+            os.close(fd)
+            try: os.rmdir(name, dir_fd=base)
+            except OSError: pass
+            break
+        d = _fs_issue(fd, 15)
+        d.tmp = (base, name)
+        return d
+    os.close(base)
+    return None
 def b_host_close(h):
     if h is None: return
     if not isinstance(h, _Dir): _panic("host handle of the wrong kind", "CWE-843")
@@ -1303,6 +1454,12 @@ def b_host_close(h):
         try: os.close(h.fd)
         except OSError: pass
         h.fd = -1
+    if getattr(h, "tmp", None):   # host_temp_directory(): removed if empty
+        base, name = h.tmp
+        try: os.rmdir(name, dir_fd=base)
+        except OSError: pass
+        os.close(base)
+        h.tmp = None
 def b_dir_error(d):
     live = _dir_live(d)
     return live if live else d.err
@@ -1312,7 +1469,7 @@ def b_dir_sub(d, rel, rights):
     if bits <= 0: _dir_fail(d, _HE_INVALID_ARGUMENT); return None
     if bits & ~d.rights: _dir_fail(d, _HE_FS_DENIED); return None   # attenuate only
     if not _fs_components_ok(rel, False): _dir_fail(d, _HE_INVALID_ARGUMENT); return None
-    try: fd = _dir_open_beneath(d, rel, _FS_DIR)
+    try: fd = _dir_open_beneath(d, rel, _FS_HANDLE)
     except OSError as e: _dir_fail(d, _fs_errno(e)); return None
     d.err = 0
     return _Dir(fd, bits, d)
@@ -1371,33 +1528,107 @@ def _dir_write_temp(pdir, data, mode):
     return 0, tmp
 def _dir_lstat(pdir, name):
     return os.stat(name, dir_fd=pdir, follow_symlinks=False)
+def _fs_place_new(pdir, tmp, name):
+    # cap_fs_place_new: give the temporary tmp in pdir the name name, which must not exist, never
+    # replacing: renameat2(RENAME_NOREPLACE) on Linux, renameatx_np(RENAME_EXCL) on macOS; where
+    # the file system lacks it, a hard link; where it has no hard links, refused (EOPNOTSUPP). tmp
+    # is gone on return. Raises OSError.
+    import ctypes, errno as E
+    e = E.ENOSYS
+    try:
+        libc = ctypes.CDLL(None, use_errno=True)
+        p, q = os.fsencode(tmp), os.fsencode(name)
+        if sys.platform.startswith("linux") and hasattr(libc, "renameat2"):
+            if libc.renameat2(pdir, p, pdir, q, 1) == 0: return
+            e = ctypes.get_errno()
+        elif sys.platform == "darwin" and hasattr(libc, "renameatx_np"):
+            if libc.renameatx_np(pdir, p, pdir, q, 0x4) == 0: return
+            e = ctypes.get_errno()
+        if e in (E.EINVAL, E.ENOSYS, E.EOPNOTSUPP):
+            try:
+                os.link(tmp, name, src_dir_fd=pdir, dst_dir_fd=pdir, follow_symlinks=False)
+                e = 0
+            except OSError as x:
+                e = E.EOPNOTSUPP if x.errno in (E.EPERM, E.EOPNOTSUPP, E.ENOSYS) else x.errno
+            except NotImplementedError: e = E.EOPNOTSUPP
+    finally:
+        try: os.unlink(tmp, dir_fd=pdir)
+        except OSError: pass
+    if e: raise OSError(e, "place")
 def b_dir_write(d, rel, data):
     if _dir_live(d): return _dir_fail(d, _HE_INVALID_CAPABILITY)
     if not _fs_components_ok(rel, False): return _dir_fail(d, _HE_INVALID_ARGUMENT)
     try: pdir, name = _dir_open_parent(d, rel)
     except OSError as e: return _dir_fail(d, _fs_errno(e))
     try:
-        mode = 0o644
+        exact = _fs_exact_last(pdir, name)
+        if exact: return _dir_fail(d, exact)
+        mode, existed = 0o644, False
         try:
             st = _dir_lstat(pdir, name)
             if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1: return _dir_fail(d, _HE_FS_NOT_REGULAR)
             if not d.rights & 2: return _dir_fail(d, _HE_FS_DENIED)
-            mode = st.st_mode & 0o777
+            mode, existed = st.st_mode & 0o777, True
         except FileNotFoundError:
             if not d.rights & 4: return _dir_fail(d, _HE_FS_DENIED)
         except OSError as e: return _dir_fail(d, _fs_errno(e))
         err, tmp = _dir_write_temp(pdir, data, mode)
         if err: return _dir_fail(d, err)
-        try: os.rename(tmp, name, src_dir_fd=pdir, dst_dir_fd=pdir)
+        # A file that was there is replaced; a new one is placed by a rename that never replaces.
+        try:
+            if existed: os.rename(tmp, name, src_dir_fd=pdir, dst_dir_fd=pdir)
+            else: _fs_place_new(pdir, tmp, name)
         except OSError as e:
-            try: os.unlink(tmp, dir_fd=pdir)
-            except OSError: pass
+            if existed:
+                try: os.unlink(tmp, dir_fd=pdir)
+                except OSError: pass
             return _dir_fail(d, _fs_errno(e))
         try: os.fsync(pdir)
-        except OSError: return _dir_fail(d, _HE_PLATFORM)
+        except OSError as e: return _dir_fail(d, _fs_errno(e))   # fsync's own error
         d.err = 0
         return 0
     finally: os.close(pdir)
+def _fs_ext_fits(rel, exts):
+    # cap_fs_ext_fits: the last name has exactly one '.', followed by ASCII that is, without ASCII
+    # case, one of exts; "!" is a name with no '.' (S2, rv27).
+    last = rel.rsplit("/", 1)[-1]
+    if exts == "!": return "." not in last
+    if last.count(".") != 1: return False
+    ext = last.rsplit(".", 1)[1]
+    if any(ord(c) >= 0x80 for c in ext): return False
+    return "".join(chr(ord(c) + 32) if "A" <= c <= "Z" else c for c in ext) in exts.split()
+def _dir_write_as(d, rel, data, exts):
+    if _dir_live(d): return _dir_fail(d, _HE_INVALID_CAPABILITY)
+    if not _fs_ext_fits(rel, exts): return _dir_fail(d, _HE_FS_FORMAT_MISMATCH)
+    return b_dir_write(d, rel, data)
+def b_dir_write_html(d, rel, data): return _dir_write_as(d, rel, data, "html htm")
+def b_dir_write_log(d, rel, data): return _dir_write_as(d, rel, data, "log txt")
+def b_dir_write_csv(d, rel, data): return _dir_write_as(d, rel, data, "csv")
+def b_dir_write_json(d, rel, data): return _dir_write_as(d, rel, data, "json")
+def b_dir_write_c(d, rel, data): return _dir_write_as(d, rel, data, "c h")
+def b_dir_write_png(d, rel, data): return _dir_write_as(d, rel, data, "png")
+def b_dir_write_bin(d, rel, data): return _dir_write_as(d, rel, data, "bin elf")
+def b_dir_write_asm(d, rel, data): return _dir_write_as(d, rel, data, "s")
+def b_dir_write_cap(d, rel, data): return _dir_write_as(d, rel, data, "cap")
+def b_dir_write_exec(d, rel, data): return _dir_write_as(d, rel, data, "!")
+def b_arg_write(i, data):
+    # cap_arg_write: Bytes to the file the operator named as argument i.
+    d = b_host_arg_parent(i, "write,create")
+    n = b_arg_name(i)
+    if d is None or n is None:
+        if d is not None: b_host_close(d)
+        return _HE_INVALID_ARGUMENT
+    r = b_dir_write(d, n, data)
+    b_host_close(d)
+    return r
+def b_arg_write_c(i, data):
+    # cap_arg_write_c: CSource to the file the operator named, whose last extension is .c or .h.
+    n = b_arg_name(i)
+    if n is None: return _HE_INVALID_ARGUMENT
+    if not (len(n) >= 2 and n[-2] == "." and n[-1] in "cChH"): return _HE_FS_FORMAT_MISMATCH
+    return b_arg_write(i, data)
+def b_json_text(t): return t
+def b_file_bytes(t): return t
 def b_dir_create(d, rel, data):
     if _dir_live(d): return _dir_fail(d, _HE_INVALID_CAPABILITY)
     if not d.rights & 4: return _dir_fail(d, _HE_FS_DENIED)
@@ -1405,18 +1636,15 @@ def b_dir_create(d, rel, data):
     try: pdir, name = _dir_open_parent(d, rel)
     except OSError as e: return _dir_fail(d, _fs_errno(e))
     try:
+        exact = _fs_exact_last(pdir, name)
+        if exact: return _dir_fail(d, exact)
         err, tmp = _dir_write_temp(pdir, data, 0o644)
         if err: return _dir_fail(d, err)
-        # A link never replaces: the content is complete before the name appears.
-        failed = None
-        try: os.link(tmp, name, src_dir_fd=pdir, dst_dir_fd=pdir, follow_symlinks=False)
-        except OSError as e: failed = _fs_errno(e)
-        except NotImplementedError: failed = _HE_UNSUPPORTED
-        try: os.unlink(tmp, dir_fd=pdir)
-        except OSError: pass
-        if failed: return _dir_fail(d, failed)
+        # A rename that never replaces: the content is complete before the name appears.
+        try: _fs_place_new(pdir, tmp, name)
+        except OSError as e: return _dir_fail(d, _fs_errno(e))
         try: os.fsync(pdir)
-        except OSError: return _dir_fail(d, _HE_PLATFORM)
+        except OSError as e: return _dir_fail(d, _fs_errno(e))   # fsync's own error
         d.err = 0
         return 0
     finally: os.close(pdir)
@@ -1427,6 +1655,8 @@ def b_dir_make(d, rel):
     try: pdir, name = _dir_open_parent(d, rel)
     except OSError as e: return _dir_fail(d, _fs_errno(e))
     try:
+        exact = _fs_exact_last(pdir, name)
+        if exact: return _dir_fail(d, exact)
         try:
             os.mkdir(name, 0o755, dir_fd=pdir)
             os.fsync(pdir)
@@ -1441,6 +1671,8 @@ def b_dir_remove(d, rel):
     try: pdir, name = _dir_open_parent(d, rel)
     except OSError as e: return _dir_fail(d, _fs_errno(e))
     try:
+        exact = _fs_exact_last(pdir, name)
+        if exact: return _dir_fail(d, exact)
         try:
             if not stat.S_ISREG(_dir_lstat(pdir, name).st_mode): return _dir_fail(d, _HE_FS_NOT_REGULAR)
             os.unlink(name, dir_fd=pdir)
@@ -1449,7 +1681,26 @@ def b_dir_remove(d, rel):
         d.err = 0
         return 0
     finally: os.close(pdir)
-def b_dir_list(d, rel, mx):
+def b_dir_remove_dir(d, rel):
+    # cap_dir_remove_dir: the empty directory rel beneath d, never recursive.
+    if _dir_live(d): return _dir_fail(d, _HE_INVALID_CAPABILITY)
+    if not d.rights & 2: return _dir_fail(d, _HE_FS_DENIED)
+    if not _fs_components_ok(rel, False): return _dir_fail(d, _HE_INVALID_ARGUMENT)
+    try: pdir, name = _dir_open_parent(d, rel)
+    except OSError as e: return _dir_fail(d, _fs_errno(e))
+    try:
+        exact = _fs_exact_last(pdir, name)
+        if exact: return _dir_fail(d, exact)
+        try:
+            if not stat.S_ISDIR(_dir_lstat(pdir, name).st_mode): return _dir_fail(d, _HE_FS_NOT_REGULAR)
+            os.rmdir(name, dir_fd=pdir)
+            os.fsync(pdir)
+        except OSError as e: return _dir_fail(d, _fs_errno(e))
+        d.err = 0
+        return 0
+    finally: os.close(pdir)
+def b_dir_list(d, rel, mx=None):
+    if mx is None: rel, mx = "", rel   # dir_list(d, max): d itself
     if mx < 1 or mx > (1 << 20): _panic("dir_list() limit outside 1..2^20", "CWE-789")
     if _dir_live(d): _dir_fail(d, _HE_INVALID_CAPABILITY); return None
     if not d.rights & 8: _dir_fail(d, _HE_FS_DENIED); return None
@@ -1637,13 +1888,257 @@ def _csv_formula_prefix(t):
     return len(t) - i >= 3 and ord(t[i]) == 0xEF and ord(t[i + 1]) == 0xBC and ord(t[i + 2]) in (0x9D, 0x8B, 0x8D, 0xA0)
 def b_escape_csv(t):
     return '"' + ("'" if _csv_formula_prefix(t) else "") + t.replace('"', '""') + '"'
+# Path names (SINK-TYPES-PATHS-V0.1, decision D4): cap_name_ok in runtime/capstan_rt.h, step for
+# step. The tables are generated (tools/unicode/gen_names.py) and are the same text in the C
+# runtime, the native runtime and the compiler.
+# BEGIN GENERATED unicode-names (tools/unicode/gen_names.py, UCD 15.1.0; do not edit)
+_UCD_VERSION = "15.1.0"
+_UCD_ALLOWED = "AAAgAAB+AAChAACkAACoAACsAACuAACzAAC1AAC1AAC3AAC+AADAAAG/AAHBAAK5AAK7AAMNAAMPAAN3AAN6AAN/AAOEAAOKAAOMAAOMAAOOAAOhAAOjAAUvAAUxAAVWAAVZAAWIAAWKAAWKAAWNAAWPAAWRAAXHAAXQAAXqAAXvAAX0AAYGAAYbAAYdAAbcAAbeAAcNAAcQAAdKAAdNAAexAAfAAAf6AAf9AAgtAAgwAAg+AAhAAAhbAAheAAheAAhgAAhqAAhwAAiOAAiYAAjhAAjjAAmDAAmFAAmMAAmPAAmQAAmTAAmoAAmqAAmwAAmyAAmyAAm2AAm5AAm8AAnEAAnHAAnIAAnLAAnOAAnXAAnXAAncAAndAAnfAAnjAAnmAAn+AAoBAAoDAAoFAAoKAAoPAAoQAAoTAAooAAoqAAowAAoyAAozAAo1AAo2AAo4AAo5AAo8AAo8AAo+AApCAApHAApIAApLAApNAApRAApRAApZAApcAApeAApeAApmAAp2AAqBAAqDAAqFAAqNAAqPAAqRAAqTAAqoAAqqAAqwAAqyAAqzAAq1AAq5AAq8AArFAArHAArJAArLAArNAArQAArQAArgAArjAArmAArxAAr5AAr/AAsBAAsDAAsFAAsMAAsPAAsQAAsTAAsoAAsqAAswAAsyAAszAAs1AAs5AAs8AAtEAAtHAAtIAAtLAAtNAAtVAAtXAAtcAAtdAAtfAAtjAAtmAAt3AAuCAAuDAAuFAAuKAAuOAAuQAAuSAAuVAAuZAAuaAAucAAucAAueAAufAAujAAukAAuoAAuqAAuuAAu5AAu+AAvCAAvGAAvIAAvKAAvNAAvQAAvQAAvXAAvXAAvmAAv6AAwAAAwMAAwOAAwQAAwSAAwoAAwqAAw5AAw8AAxEAAxGAAxIAAxKAAxNAAxVAAxWAAxYAAxaAAxdAAxdAAxgAAxjAAxmAAxvAAx3AAyMAAyOAAyQAAySAAyoAAyqAAyzAAy1AAy5AAy8AAzEAAzGAAzIAAzKAAzNAAzVAAzWAAzdAAzeAAzgAAzjAAzmAAzvAAzxAAzzAA0AAA0MAA0OAA0QAA0SAA1EAA1GAA1IAA1KAA1PAA1UAA1jAA1mAA1/AA2BAA2DAA2FAA2WAA2aAA2xAA2zAA27AA29AA29AA3AAA3GAA3KAA3KAA3PAA3UAA3WAA3WAA3YAA3fAA3mAA3vAA3yAA30AA4BAA46AA4/AA5bAA6BAA6CAA6EAA6EAA6GAA6KAA6MAA6jAA6lAA6lAA6nAA69AA7AAA7EAA7GAA7GAA7IAA7OAA7QAA7ZAA7cAA7fAA8AAA9HAA9JAA9sAA9xAA+XAA+ZAA+8AA++AA/MAA/OAA/aABAAABDFABDHABDHABDNABDNABDQABJIABJKABJNABJQABJWABJYABJYABJaABJdABJgABKIABKKABKNABKQABKwABKyABK1ABK4ABK+ABLAABLAABLCABLFABLIABLWABLYABMQABMSABMVABMYABNaABNdABN8ABOAABOZABOgABP1ABP4ABP9ABQAABZ/ABaBABacABagABb4ABcAABcVABcfABc2ABdAABdTABdgABdsABduABdwABdyABdzABeAABfdABfgABfpABfwABf5ABgAABgNABgPABgZABggABh4ABiAABiqABiwABj1ABkAABkeABkgABkrABkwABk7ABlAABlAABlEABltABlwABl0ABmAABmrABmwABnJABnQABnaABneABobABoeABpeABpgABp8ABp/ABqJABqQABqZABqgABqtABqwABrOABsAABtMABtQABt+ABuAABvzABv8ABw3ABw7ABxJABxNAByIAByQABy6ABy9ABzHABzQABz6AB0AAB8VAB8YAB8dAB8gAB9FAB9IAB9NAB9QAB9XAB9ZAB9ZAB9bAB9bAB9dAB9dAB9fAB99AB+AAB+0AB+2AB/EAB/GAB/TAB/WAB/bAB/dAB/vAB/yAB/0AB/2AB/+ACAQACAnACAwACA7ACA9ACBDACBFACBeACBwACBxACB0ACCOACCQACCcACCgACCoACCqACDAACDQACDwACEAACGLACGWACGnACGpACIUACIYACIeACIgACIiACIkACI1ACI3ACMBACMDACMoACMrACQmACRAACRKACRgACWrACWtACWxACWzACW5ACW7ACW7ACW9ACXDACXFACXKACXMACXXACXaACY5ACY9ACY/ACZBACZBACZDACZfACZhACZiACZkACZkACZnACZpACZsACdXACdZACtzACt2ACuVACuXACzzACz5AC0lAC0nAC0nAC0tAC0tAC0wAC1nAC1vAC1wAC1/AC2WAC2gAC2mAC2oAC2uAC2wAC22AC24AC2+AC3AAC3GAC3IAC3OAC3QAC3WAC3YAC3eAC3gAC5dAC6AAC6ZAC6bAC7zAC8AAC/VAC/wAC//ADABADAHADAKADAcADAfADA/ADBBADCWADCZADD/ADEFADEvADExADGOADGQADHjADHvADIeADIgAKSMAKSQAKTGAKTQAKYrAKZAAKb3AKcAAKfKAKfQAKfRAKfTAKfTAKfVAKfZAKfyAKgsAKgwAKg5AKhAAKh3AKiAAKjFAKjOAKjZAKjgAKlTAKlfAKl8AKmAAKnNAKnPAKnZAKneAKn+AKoAAKo2AKpAAKpNAKpQAKpZAKpcAKrCAKrbAKr2AKsBAKsGAKsJAKsOAKsRAKsWAKsgAKsmAKsoAKsuAKswAKtrAKtwAKvtAKvwAKv5AKwAANejANewANfGANfLANf7APkAAPptAPpwAPrZAPsAAPsGAPsTAPsXAPsdAPs2APs4APs8APs+APs+APtAAPtBAPtDAPtEAPtGAPvCAPvTAP2PAP2SAP3HAP3PAP3PAP3wAP4ZAP4gAP5SAP5UAP5mAP5oAP5rAP5wAP50AP52AP78AP8BAP8BAP8DAP8JAP8LAP8NAP8QAP8ZAP8bAP8bAP8dAP8dAP8gAP87AP89AP9bAP9dAP++AP/CAP/HAP/KAP/PAP/SAP/XAP/aAP/cAP/gAP/mAP/oAP/uAP/8AP/9AQAAAQALAQANAQAmAQAoAQA6AQA8AQA9AQA/AQBNAQBQAQBdAQCAAQD6AQEAAQECAQEHAQEzAQE3AQGOAQGQAQGcAQGgAQGgAQHQAQH9AQKAAQKcAQKgAQLQAQLgAQL7AQMAAQMjAQMtAQNKAQNQAQN6AQOAAQOdAQOfAQPDAQPIAQPVAQQAAQSdAQSgAQSpAQSwAQTTAQTYAQT7AQUAAQUnAQUwAQVjAQVvAQV6AQV8AQWKAQWMAQWSAQWUAQWVAQWXAQWhAQWjAQWxAQWzAQW5AQW7AQW8AQYAAQc2AQdAAQdVAQdgAQdnAQeAAQeFAQeHAQewAQeyAQe6AQgAAQgFAQgIAQgIAQgKAQg1AQg3AQg4AQg8AQg8AQg/AQhVAQhXAQieAQinAQivAQjgAQjyAQj0AQj1AQj7AQkbAQkfAQk5AQk/AQk/AQmAAQm3AQm8AQnPAQnSAQoDAQoFAQoGAQoMAQoTAQoVAQoXAQoZAQo1AQo4AQo6AQo/AQpIAQpQAQpYAQpgAQqfAQrAAQrmAQrrAQr2AQsAAQs1AQs5AQtVAQtYAQtyAQt4AQuRAQuZAQucAQupAQuvAQwAAQxIAQyAAQyyAQzAAQzyAQz6AQ0nAQ0wAQ05AQ5gAQ5+AQ6AAQ6pAQ6rAQ6tAQ6wAQ6xAQ79AQ8nAQ8wAQ9ZAQ9wAQ+JAQ+wAQ/LAQ/gAQ/2ARAAARBNARBSARB1ARB/ARC8ARC+ARDCARDQARDoARDwARD5AREAARE0ARE2ARFHARFQARF2ARGAARHfARHhARH0ARIAARIRARITARJBARKAARKGARKIARKIARKKARKNARKPARKdARKfARKpARKwARLqARLwARL5ARMAARMDARMFARMMARMPARMQARMTARMoARMqARMwARMyARMzARM1ARM5ARM7ARNEARNHARNIARNLARNNARNQARNQARNXARNXARNdARNjARNmARNsARNwARN0ARQAARRbARRdARRhARSAARTHARTQARTZARWAARW1ARW4ARXdARYAARZEARZQARZZARZgARZsARaAARa5ARbAARbJARcAARcaARcdARcrARcwARdGARgAARg7ARigARjyARj/ARkGARkJARkJARkMARkTARkVARkWARkYARk1ARk3ARk4ARk7ARlGARlQARlZARmgARmnARmqARnXARnaARnkARoAARpHARpQARqiARqwARr4ARsAARsJARwAARwIARwKARw2ARw4ARxFARxQARxsARxwARyPARySARynARypARy2AR0AAR0GAR0IAR0JAR0LAR02AR06AR06AR08AR09AR0/AR1HAR1QAR1ZAR1gAR1lAR1nAR1oAR1qAR2OAR2QAR2RAR2TAR2YAR2gAR2pAR7gAR74AR8AAR8QAR8SAR86AR8+AR9ZAR+wAR+wAR/AAR/xAR//ASOZASQAASRuASRwASR0ASSAASVDAS+QAS/yATAAATQvATRAATRVAUQAAUZGAWgAAWo4AWpAAWpeAWpgAWppAWpuAWq+AWrAAWrJAWrQAWrtAWrwAWr1AWsAAWtFAWtQAWtZAWtbAWthAWtjAWt3AWt9AWuPAW5AAW6aAW8AAW9KAW9PAW+HAW+PAW+fAW/gAW/kAW/wAW/xAXAAAYf3AYgAAYzVAY0AAY0IAa/wAa/zAa/1Aa/7Aa/9Aa/+AbAAAbEiAbEyAbEyAbFQAbFSAbFVAbFVAbFkAbFnAbFwAbL7AbwAAbxqAbxwAbx8AbyAAbyIAbyQAbyZAbycAbyfAc8AAc8tAc8wAc9GAc9QAc/DAdAAAdD1AdEAAdEmAdEpAdFyAdF7AdHqAdIAAdJFAdLAAdLTAdLgAdLzAdMAAdNWAdNgAdN4AdQAAdRUAdRWAdScAdSeAdSfAdSiAdSiAdSlAdSmAdSpAdSsAdSuAdS5AdS7AdS7AdS9AdTDAdTFAdUFAdUHAdUKAdUNAdUUAdUWAdUcAdUeAdU5AdU7AdU+AdVAAdVEAdVGAdVGAdVKAdVQAdVSAdalAdaoAdfLAdfOAdqLAdqbAdqfAdqhAdqvAd8AAd8eAd8lAd8qAeAAAeAGAeAIAeAYAeAbAeAhAeAjAeAkAeAmAeAqAeAwAeBtAeCPAeCPAeEAAeEsAeEwAeE9AeFAAeFJAeFOAeFPAeKQAeKuAeLAAeL5AeL/AeL/AeTQAeT5AefgAefmAefoAefrAeftAefuAefwAef+AegAAejEAejHAejWAekAAelLAelQAelZAeleAelfAexxAey0Ae0BAe09Ae4AAe4DAe4FAe4fAe4hAe4iAe4kAe4kAe4nAe4nAe4pAe4yAe40Ae43Ae45Ae45Ae47Ae47Ae5CAe5CAe5HAe5HAe5JAe5JAe5LAe5LAe5NAe5PAe5RAe5SAe5UAe5UAe5XAe5XAe5ZAe5ZAe5bAe5bAe5dAe5dAe5fAe5fAe5hAe5iAe5kAe5kAe5nAe5qAe5sAe5yAe50Ae53Ae55Ae58Ae5+Ae5+Ae6AAe6JAe6LAe6bAe6hAe6jAe6lAe6pAe6rAe67Ae7wAe7xAfAAAfArAfAwAfCTAfCgAfCuAfCxAfC/AfDBAfDPAfDRAfD1AfEAAfGtAfHmAfICAfIQAfI7AfJAAfJIAfJQAfJRAfJgAfJlAfMAAfbXAfbcAfbsAfbwAfb8AfcAAfd2Afd7AffZAffgAffrAffwAffwAfgAAfgLAfgQAfhHAfhQAfhZAfhgAfiHAfiQAfitAfiwAfixAfkAAfpTAfpgAfptAfpwAfp8AfqAAfqIAfqQAfq9Afq/AfrFAfrOAfrbAfrgAfroAfrwAfr4AfsAAfuSAfuUAfvKAfvwAfv5AgAAAqbfAqcAArc5ArdAArgdArggAs6hAs6wAuvgAuvwAu5dAvgAAvodAwAAAxNKAxNQAyOvDgEADgHv"
+_UCD_CCC = "AAMAAAMUDmAAMVAAMVDoAAMWAAMZDcAAMaAAMaDoAAMbAAMbDYAAMcAAMgDcAAMhAAMiDKAAMjAAMmDcAAMnAAMoDKAAMpAAMzDcAAM0AAM4ABAAM5AAM8DcAAM9AANEDmAANFAANFDwAANGAANGDmAANHAANJDcAANKAANMDmAANNAANODcAANQAANSDmAANTAANWDcAANXAANXDmAANYAANYDoAANZAANaDcAANbAANbDmAANcAANcDpAANdAANeDqAANfAANfDpAANgAANhDqAANiAANiDpAANjAANvDmAASDAASHDmAAWRAAWRDcAAWSAAWVDmAAWWAAWWDcAAWXAAWZDmAAWaAAWaDeAAWbAAWbDcAAWcAAWhDmAAWiAAWnDcAAWoAAWpDmAAWqAAWqDcAAWrAAWsDmAAWtAAWtDeAAWuAAWuDkAAWvAAWvDmAAWwAAWwAKAAWxAAWxALAAWyAAWyAMAAWzAAWzANAAW0AAW0AOAAW1AAW1APAAW2AAW2AQAAW3AAW3ARAAW4AAW4ASAAW5AAW6ATAAW7AAW7AUAAW8AAW8AVAAW9AAW9AWAAW/AAW/AXAAXBAAXBAYAAXCAAXCAZAAXEAAXEDmAAXFAAXFDcAAXHAAXHASAAYQAAYXDmAAYYAAYYAeAAYZAAYZAfAAYaAAYaAgAAZLAAZLAbAAZMAAZMAcAAZNAAZNAdAAZOAAZOAeAAZPAAZPAfAAZQAAZQAgAAZRAAZRAhAAZSAAZSAiAAZTAAZUDmAAZVAAZWDcAAZXAAZbDmAAZcAAZcDcAAZdAAZeDmAAZfAAZfDcAAZwAAZwAjAAbWAAbcDmAAbfAAbiDmAAbjAAbjDcAAbkAAbkDmAAbnAAboDmAAbqAAbqDcAAbrAAbsDmAAbtAAbtDcAAcRAAcRAkAAcwAAcwDmAAcxAAcxDcAAcyAAczDmAAc0AAc0DcAAc1AAc2DmAAc3AAc5DcAAc6AAc6DmAAc7AAc8DcAAc9AAc9DmAAc+AAc+DcAAc/AAdBDmAAdCAAdCDcAAdDAAdDDmAAdEAAdEDcAAdFAAdFDmAAdGAAdGDcAAdHAAdHDmAAdIAAdIDcAAdJAAdKDmAAfrAAfxDmAAfyAAfyDcAAfzAAfzDmAAf9AAf9DcAAgWAAgZDmAAgbAAgjDmAAglAAgnDmAAgpAAgtDmAAhZAAhbDcAAiYAAiYDmAAiZAAibDcAAicAAifDmAAjKAAjODmAAjPAAjTDcAAjUAAjhDmAAjjAAjjDcAAjkAAjlDmAAjmAAjmDcAAjnAAjoDmAAjpAAjpDcAAjqAAjsDmAAjtAAjvDcAAjwAAjwAbAAjxAAjxAcAAjyAAjyAdAAjzAAj1DmAAj2AAj2DcAAj3AAj4DmAAj5AAj6DcAAj7AAj/DmAAk8AAk8AHAAlNAAlNAJAAlRAAlRDmAAlSAAlSDcAAlTAAlUDmAAm8AAm8AHAAnNAAnNAJAAn+AAn+DmAAo8AAo8AHAApNAApNAJAAq8AAq8AHAArNAArNAJAAs8AAs8AHAAtNAAtNAJAAvNAAvNAJAAw8AAw8AHAAxNAAxNAJAAxVAAxVBUAAxWAAxWBbAAy8AAy8AHAAzNAAzNAJAA07AA08AJAA1NAA1NAJAA3KAA3KAJAA44AA45BnAA46AA46AJAA5IAA5LBrAA64AA65B2AA66AA66AJAA7IAA7LB6AA8YAA8ZDcAA81AA81DcAA83AA83DcAA85AA85DYAA9xAA9xCBAA9yAA9yCCAA90AA90CEAA96AA99CCAA+AAA+ACCAA+CAA+DDmAA+EAA+EAJAA+GAA+HDmAA/GAA/GDcABA3ABA3AHABA5ABA6AJABCNABCNDcABNdABNfDmABcUABcVAJABc0ABc0AJABfSABfSAJABfdABfdDmABipABipDkABk5ABk5DeABk6ABk6DmABk7ABk7DcABoXABoXDmABoYABoYDcABpgABpgAJABp1ABp8DmABp/ABp/DcABqwABq0DmABq1ABq6DcABq7ABq8DmABq9ABq9DcABq/ABrADcABrBABrCDmABrDABrEDcABrFABrJDmABrKABrKDcABrLABrODmABs0ABs0AHABtEABtEAJABtrABtrDmABtsABtsDcABttABtzDmABuqABurAJABvmABvmAHABvyABvzAJABw3ABw3AHABzQABzSDmABzUABzUABABzVABzZDcABzaABzbDmABzcABzfDcABzgABzgDmABziABzoABABztABztDcABz0ABz0DmABz4ABz5DmAB3AAB3BDmAB3CAB3CDcAB3DAB3JDmAB3KAB3KDcAB3LAB3MDmAB3NAB3NDqAB3OAB3ODWAB3PAB3PDcAB3QAB3QDKAB3RAB31DmAB32AB32DoAB33AB34DkAB35AB35DcAB36AB36DaAB37AB37DmAB38AB38DpAB39AB39DcAB3+AB3+DmAB3/AB3/DcACDQACDRDmACDSACDTABACDUACDXDmACDYACDaABACDbACDcDmACDhACDhDmACDlACDmABACDnACDnDmACDoACDoDcACDpACDpDmACDqACDrABACDsACDvDcACDwACDwDmACzvACzxDmAC1/AC1/AJAC3gAC3/DmADAqADAqDaADArADArDkADAsADAsDoADAtADAtDeADAuADAvDgADCZADCaAIAKZvAKZvDmAKZ0AKZ9DmAKaeAKafDmAKbwAKbxDmAKgGAKgGAJAKgsAKgsAJAKjEAKjEAJAKjgAKjxDmAKkrAKktDcAKlTAKlTAJAKmzAKmzAHAKnAAKnAAJAKqwAKqwDmAKqyAKqzDmAKq0AKq0DcAKq3AKq4DmAKq+AKq/DmAKrBAKrBDmAKr2AKr2AJAKvtAKvtAJAPseAPseAaAP4gAP4mDmAP4nAP4tDcAP4uAP4vDmAQH9AQH9DcAQLgAQLgDcAQN2AQN6DmAQoNAQoNDcAQoPAQoPDmAQo4AQo4DmAQo5AQo5ABAQo6AQo6DcAQo/AQo/AJAQrlAQrlDmAQrmAQrmDcAQ0kAQ0nDmAQ6rAQ6sDmAQ79AQ7/DcAQ9GAQ9HDcAQ9IAQ9KDmAQ9LAQ9LDcAQ9MAQ9MDmAQ9NAQ9QDcAQ+CAQ+CDmAQ+DAQ+DDcAQ+EAQ+EDmAQ+FAQ+FDcARBGARBGAJARBwARBwAJARB/ARB/AJARC5ARC5AJARC6ARC6AHAREAARECDmAREzARE0AJARFzARFzAHARHAARHAAJARHKARHKAHARI1ARI1AJARI2ARI2AHARLpARLpAHARLqARLqAJARM7ARM8AHARNNARNNAJARNmARNsDmARNwARN0DmARRCARRCAJARRGARRGAHARReARReDmARTCARTCAJARTDARTDAHARW/ARW/AJARXAARXAAHARY/ARY/AJARa2ARa2AJARa3ARa3AHARcrARcrAJARg5ARg5AJARg6ARg6AHARk9ARk+AJARlDARlDAHARngARngAJARo0ARo0AJARpHARpHAJARqZARqZAJARw/ARw/AJAR1CAR1CAHAR1EAR1FAJAR2XAR2XAJAR9BAR9CAJAWrwAWr0ABAWswAWs2DmAW/wAW/xAGAbyeAbyeABAdFlAdFmDYAdFnAdFpABAdFtAdFtDiAdFuAdFyDYAdF7AdGCDcAdGFAdGJDmAdGKAdGLDcAdGqAdGtDmAdJCAdJEDmAeAAAeAGDmAeAIAeAYDmAeAbAeAhDmAeAjAeAkDmAeAmAeAqDmAeCPAeCPDmAeEwAeE2DmAeKuAeKuDmAeLsAeLvDmAeTsAeTtDoAeTuAeTuDcAeTvAeTvDmAejQAejWDcAelEAelJDmAelKAelKAH"
+_UCD_DECOMP = "AADAAABBAAMAAADBAABBAAMBAADCAABBAAMCAADDAABBAAMDAADEAABBAAMIAADFAABBAAMKAADHAABDAAMnAADIAABFAAMAAADJAABFAAMBAADKAABFAAMCAADLAABFAAMIAADMAABJAAMAAADNAABJAAMBAADOAABJAAMCAADPAABJAAMIAADRAABOAAMDAADSAABPAAMAAADTAABPAAMBAADUAABPAAMCAADVAABPAAMDAADWAABPAAMIAADZAABVAAMAAADaAABVAAMBAADbAABVAAMCAADcAABVAAMIAADdAABZAAMBAADgAABhAAMAAADhAABhAAMBAADiAABhAAMCAADjAABhAAMDAADkAABhAAMIAADlAABhAAMKAADnAABjAAMnAADoAABlAAMAAADpAABlAAMBAADqAABlAAMCAADrAABlAAMIAADsAABpAAMAAADtAABpAAMBAADuAABpAAMCAADvAABpAAMIAADxAABuAAMDAADyAABvAAMAAADzAABvAAMBAAD0AABvAAMCAAD1AABvAAMDAAD2AABvAAMIAAD5AAB1AAMAAAD6AAB1AAMBAAD7AAB1AAMCAAD8AAB1AAMIAAD9AAB5AAMBAAD/AAB5AAMIAAEAAABBAAMEAAEBAABhAAMEAAECAABBAAMGAAEDAABhAAMGAAEEAABBAAMoAAEFAABhAAMoAAEGAABDAAMBAAEHAABjAAMBAAEIAABDAAMCAAEJAABjAAMCAAEKAABDAAMHAAELAABjAAMHAAEMAABDAAMMAAENAABjAAMMAAEOAABEAAMMAAEPAABkAAMMAAESAABFAAMEAAETAABlAAMEAAEUAABFAAMGAAEVAABlAAMGAAEWAABFAAMHAAEXAABlAAMHAAEYAABFAAMoAAEZAABlAAMoAAEaAABFAAMMAAEbAABlAAMMAAEcAABHAAMCAAEdAABnAAMCAAEeAABHAAMGAAEfAABnAAMGAAEgAABHAAMHAAEhAABnAAMHAAEiAABHAAMnAAEjAABnAAMnAAEkAABIAAMCAAElAABoAAMCAAEoAABJAAMDAAEpAABpAAMDAAEqAABJAAMEAAErAABpAAMEAAEsAABJAAMGAAEtAABpAAMGAAEuAABJAAMoAAEvAABpAAMoAAEwAABJAAMHAAE0AABKAAMCAAE1AABqAAMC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ACIEACIDAAM4ACIJACIIAAM4ACIMACILAAM4ACIkACIjAAM4ACImACIlAAM4ACJBACI8AAM4ACJEACJDAAM4ACJHACJFAAM4ACJJACJIAAM4ACJgAAA9AAM4ACJiACJhAAM4ACJtACJNAAM4ACJuAAA8AAM4ACJvAAA+AAM4ACJwACJkAAM4ACJxACJlAAM4ACJ0ACJyAAM4ACJ1ACJzAAM4ACJ4ACJ2AAM4ACJ5ACJ3AAM4ACKAACJ6AAM4ACKBACJ7AAM4ACKEACKCAAM4ACKFACKDAAM4ACKIACKGAAM4ACKJACKHAAM4ACKsACKiAAM4ACKtACKoAAM4ACKuACKpAAM4ACKvACKrAAM4ACLgACJ8AAM4ACLhACJ9AAM4ACLiACKRAAM4ACLjACKSAAM4ACLqACKyAAM4ACLrACKzAAM4ACLsACK0AAM4ACLtACK1AAM4ACMpADAIAAAAACMqADAJAAAAACrcACrdAAM4ADBMADBLADCZADBOADBNADCZADBQADBPADCZADBSADBRADCZADBUADBTADCZADBWADBVADCZADBYADBXADCZADBaADBZADCZADBcADBbADCZADBeADBdADCZADBgADBfADCZADBiADBhADCZADBlADBkADCZADBnADBmADCZADBpADBoADCZADBwADBvADCZADBxADBvADCaADBzADByADCZADB0ADByADCaADB2ADB1ADCZADB3ADB1ADCaADB5ADB4ADCZADB6ADB4ADCaADB8ADB7ADCZADB9ADB7ADCaADCUADBGADCZADCeADCdADCZADCsADCrADCZADCuADCtADCZADCwADCvADCZADCyADCxADCZADC0ADCzADCZADC2ADC1ADCZADC4ADC3ADCZADC6ADC5ADCZADC8ADC7ADCZADC+ADC9ADCZADDAADC/ADCZADDCADDBADCZADDFADDEADCZADDHADDGADCZADDJADDIADCZADDQADDPADCZADDRADDPADCaADDTADDSADCZADDUADDSADCaADDWADDVADCZADDXADDVADCaADDZADDYADCZADDaADDYADCaADDcADDbADCZADDdADDbADCaADD0ADCmADCZADD3ADDvADCZADD4ADDwADCZADD5ADDxADCZADD6ADDyADCZADD+ADD9ADCZAPkAAIxIAAAAAPkBAGb0AAAAAPkCAI7KAAAAAPkDAIzIAAAAAPkEAG7RAAAAAPkFAE4yAAAAAPkGAFPlAAAAAPkHAJ+cAAAAAPkIAJ+cAAAAAPkJAFlRAAAAAPkKAJHRAAAAAPkLAFWHAAAAAPkMAFlIAAAAAPkNAGH2AAAAAPkOAHZpAAAAAPkPAH+FAAAAAPkQAIY/AAAAAPkRAIe6AAAAAPkSAIj4AAAAAPkTAJCPAAAAAPkUAGoCAAAAAPkVAG0bAAAAAPkWAHDZAAAAAPkXAHPeAAAAAPkYAIQ9AAAAAPkZAJFqAAAAAPkaAJnxAAAAAPkbAE6CAAAAAPkcAFN1AAAAAPkdAGsEAAAAAPkeAHIbAAAAAPkfAIYtAAAAAPkgAJ4eAAAAAPkhAF1QAAAAAPkiAG/rAAAAAPkjAIXNAAAAAPkkAIlkAAAAAPklAGLJAAAAAPkmAIHYAAAAAPknAIgfAAAAAPkoAF7KAAAAAPkpAGcXAAAAAPkqAG1qAAAAAPkrAHL8AAAAAPksAJDOAAAAAPktAE+GAAAAAPkuAFG3AAAAAPkvAFLeAAAAAPkwAGTEAAAAAPkxAGrTAAAAAPkyAHIQAAAAAPkzAHbnAAAAAPk0AIABAAAAAPk1AIYGAAAAAPk2AIZcAAAAAPk3AI3vAAAAAPk4AJcyAAAAAPk5AJtvAAAAAPk6AJ36AAAAAPk7AHiMAAAAAPk8AHl/AAAAAPk9AH2gAAAAAPk+AIPJAAAAAPk/AJMEAAAAAPlAAJ5/AAAAAPlBAIrWAAAAAPlCAFjfAAAAAPlDAF8EAAAAAPlEAHxgAAAAAPlFAIB+AAAAAPlGAHJiAAAAAPlHAHjKAAAAAPlIAIzCAAAAAPlJAJb3AAAAAPlKAFjYAAAAAPlLAFxiAAAAAPlMAGoTAAAAAPlNAG3aAAAAAPlOAG8PAAAAAPlPAH0vAAAAAPlQAH43AAAAAPlRAJZLAAAAAPlSAFLSAAAAAPlTAICLAAAAAPlUAFHcAAAAAPlVAFHMAAAAAPlWAHocAAAAAPlXAH2+AAAAAPlYAIPxAAAAAPlZAJZ1AAAAAPlaAIuAAAAAAPlbAGLPAAAAAPlcAGoCAAAAAPldAIr+AAAAAPleAE45AAAAAPlfAFvnAAAAAPlgAGASAAAAAPlhAHOHAAAAAPliAHVwAAAAAPljAFMXAAAAAPlkAHj7AAAAAPllAE+/AAAAAPlmAF+pAAAAAPlnAE4NAAAAAPloAGzMAAAAAPlpAGV4AAAAAPlqAH0iAAAAAPlrAFPDAAAAAPlsAFheAAAAAPltAHcBAAAAAPluAIRJAAAAAPlvAIqqAAAAAPlwAGu6AAAAAPlxAI+wAAAAAPlyAGyIAAAAAPlzAGL+AAAAAPl0AILlAAAAAPl1AGOgAAAAAPl2AHVlAAAAAPl3AE6uAAAAAPl4AFFpAAAAAPl5AFHJAAAAAPl6AGiBAAAAAPl7AHznAAAAAPl8AIJvAAAAAPl9AIrSAAAAAPl+AJHPAAAAAPl/AFL1AAAAAPmAAFRCAAAAAPmBAFlzAAAAAPmCAF7sAAAAAPmDAGXFAAAAAPmEAG/+AAAAAPmFAHkqAAAAAPmGAJWtAAAAAPmHAJpqAAAAAPmIAJ6XAAAAAPmJAJ7OAAAAAPmKAFKbAAAAAPmLAGbGAAAAAPmMAGt3AAAAAPmNAI9iAAAAAPmOAF50AAAAAPmPAGGQAAAAAPmQAGIAAAAAAPmRAGSaAAAAAPmSAG8jAAAAAPmTAHFJAAAAAPmUAHSJAAAAAPmVAHnKAAAAAPmWAH30AAAAAPmXAIBvAAAAAPmYAI8mAAAAAPmZAITuAAAAAPmaAJAjAAAAAPmbAJNKAAAAAPmcAFIXAAAAAPmdAFKjAAAAAPmeAFS9AAAAAPmfAHDIAAAAAPmgAIjCAAAAAPmhAIqqAAAAAPmiAF7JAAAAAPmjAF/1AAAAAPmkAGN7AAAAAPmlAGuuAAAAAPmmAHw+AAAAAPmnAHN1AAAAAPmoAE7kAAAAAPmpAFb5AAAAAPmqAFvnAAAAAPmrAF26AAAAAPmsAGAcAAAAAPmtAHOyAAAAAPmuAHRpAAAAAPmvAH+aAAAAAPmwAIBGAAAAAPmxAJI0AAAAAPmyAJb2AAAAAPmzAJdIAAAAAPm0AJgYAAAAAPm1AE+LAAAAAPm2AHmuAAAAAPm3AJG0AAAAAPm4AJa4AAAAAPm5AGDhAAAAAPm6AE6GAAAAAPm7AFDaAAAAAPm8AFvuAAAAAPm9AFw/AAAAAPm+AGWZAAAAAPm/AGoCAAAAAPnAAHHOAAAAAPnBAHZCAAAAAPnCAIT8AAAAAPnDAJB8AAAAAPnEAJ+NAAAAAPnFAGaIAAAAAPnGAJYuAAAAAPnHAFKJAAAAAPnIAGd7AAAAAPnJAGfzAAAAAPnKAG1BAAAAAPnLAG6cAAAAAPnMAHQJAAAAAPnNAHVZAAAAAPnOAHhrAAAAAPnPAH0QAAAAAPnQAJheAAAAAPnRAFFtAAAAAPnSAGIuAAAAAPnTAJZ4AAAAAPnUAFArAAAAAPnVAF0ZAAAAAPnWAG3qAAAAAPnXAI8qAAAAAPnYAF+LAAAAAPnZAGFEAAAAAPnaAGgXAAAAAPnbAHOHAAAAAPncAJaGAAAAAPndAFIpAAAAAPneAFQPAAAAAPnfAFxlAAAAAPngAGYTAAAAAPnhAGdOAAAAAPniAGioAAAAAPnjAGzlAAAAAPnkAHQGAAAAAPnlAHXiAAAAAPnmAH95AAAAAPnnAIjPAAAAAPnoAIjhAAAAAPnpAJHMAAAAAPnqAJbiAAAAAPnrAFM/AAAAAPnsAG66AAAAAPntAFQdAAAAAPnuAHHQAAAAAPnvAHSYAAAAAPnwAIX6AAAAAPnxAJajAAAAAPnyAJxXAAAAAPnzAJ6fAAAAAPn0AGeXAAAAAPn1AG3LAAAAAPn2AIHoAAAAAPn3AHrLAAAAAPn4AHsgAAAAAPn5AHySAAAAAPn6AHLAAAAAAPn7AHCZAAAAAPn8AItYAAAAAPn9AE7AAAAAAPn+AIM2AAAAAPn/AFI6AAAAAPoAAFIHAAAAAPoBAF6mAAAAAPoCAGLTAAAAAPoDAHzWAAAAAPoEAFuFAAAAAPoFAG0eAAAAAPoGAGa0AAAAAPoHAI87AAAAAPoIAIhMAAAAAPoJAJZNAAAAAPoKAImLAAAAAPoLAF7TAAAAAPoMAFFAAAAAAPoNAFXAAAAAAPoQAFhaAAAAAPoSAGZ0AAAAAPoVAFHeAAAAAPoWAHMqAAAAAPoXAHbKAAAAAPoYAHk8AAAAAPoZAHleAAAAAPoaAHllAAAAAPobAHmPAAAAAPocAJdWAAAAAPodAHy+AAAAAPoeAH+9AAAAAPogAIYSAAAAAPoiAIr4AAAAAPolAJA4AAAAAPomAJD9AAAAAPoqAJjvAAAAAPorAJj8AAAAAPosAJkoAAAAAPotAJ20AAAAAPouAJDeAAAAAPovAJa3AAAAAPowAE+uAAAAAPoxAFDnAAAAAPoyAFFNAAAAAPozAFLJAAAAAPo0AFLkAAAAAPo1AFNRAAAAAPo2AFWdAAAAAPo3AFYGAAAAAPo4AFZoAAAAAPo5AFhAAAAAAPo6AFioAAAAAPo7AFxkAAAAAPo8AFxuAAAAAPo9AGCUAAAAAPo+AGFoAAAAAPo/AGGOAAAAAPpAAGHyAAAAAPpBAGVPAAAAAPpCAGXiAAAAAPpDAGaRAAAAAPpEAGiFAAAAAPpFAG13AAAAAPpGAG4aAAAAAPpHAG8iAAAAAPpIAHFuAAAAAPpJAHIrAAAAAPpKAHQiAAAAAPpLAHiRAAAAAPpMAHk+AAAAAPpNAHlJAAAAAPpOAHlIAAAAAPpPAHlQAAAAAPpQAHlWAAAAAPpRAHldAAAAAPpSAHmNAAAAAPpTAHmOAAAAAPpUAHpAAAAAAPpVAHqBAAAAAPpWAHvAAAAAAPpXAH30AAAAAPpYAH4JAAAAAPpZAH5BAAAAAPpaAH9yAAAAAPpbAIAFAAAAAPpcAIHtAAAAAPpdAIJ5AAAAAPpeAIJ5AAAAAPpfAIRXAAAAAPpgAIkQAAAAAPphAImWAAAAAPpiAIsBAAAAAPpjAIs5AAAAAPpkAIzTAAAAAPplAI0IAAAAAPpmAI+2AAAAAPpnAJA4AAAAAPpoAJbjAAAAAPppAJf/AAAAAPpqAJg7AAAAAPprAGB1AAAAAPpsAkLuAAAAAPptAIIYAAAAAPpwAE4mAAAAAPpxAFG1AAAAAPpyAFFoAAAAAPpzAE+AAAAAAPp0AFFFAAAAAPp1AFGAAAAAAPp2AFLHAAAAAPp3AFL6AAAAAPp4AFWdAAAAAPp5AFVVAAAAAPp6AFWZAAAAAPp7AFXiAAAAAPp8AFhaAAAAAPp9AFizAAAAAPp+AFlEAAAAAPp/AFlUAAAAAPqAAFpiAAAAAPqBAFsoAAAAAPqCAF7SAAAAAPqDAF7ZAAAAAPqEAF9pAAAAAPqFAF+tAAAAAPqGAGDYAAAAAPqHAGFOAAAAAPqIAGEIAAAAAPqJAGGOAAAAAPqKAGFgAAAAAPqLAGHyAAAAAPqMAGI0AAAAAPqNAGPEAAAAAPqOAGQcAAAAAPqPAGRSAAAAAPqQAGVWAAAAAPqRAGZ0AAAAAPqSAGcXAAAAAPqTAGcbAAAAAPqUAGdWAAAAAPqVAGt5AAAAAPqWAGu6AAAAAPqXAG1BAAAAAPqYAG7bAAAAAPqZAG7LAAAAAPqaAG8iAAAAAPqbAHAeAAAAAPqcAHFuAAAAAPqdAHenAAAAAPqeAHI1AAAAAPqfAHKvAAAAAPqgAHMqAAAAAPqhAHRxAAAAAPqiAHUGAAAAAPqjAHU7AAAAAPqkAHYdAAAAAPqlAHYfAAAAAPqmAHbKAAAAAPqnAHbbAAAAAPqoAHb0AAAAAPqpAHdKAAAAAPqqAHdAAAAAAPqrAHjMAAAAAPqsAHqxAAAAAPqtAHvAAAAAAPquAHx7AAAAAPqvAH1bAAAAAPqwAH30AAAAAPqxAH8+AAAAAPqyAIAFAAAAAPqzAINSAAAAAPq0AIPvAAAAAPq1AId5AAAAAPq2AIlBAAAAAPq3AImGAAAAAPq4AImWAAAAAPq5AIq/AAAAAPq6AIr4AAAAAPq7AIrLAAAAAPq8AIsBAAAAAPq9AIr+AAAAAPq+AIrtAAAAAPq/AIs5AAAAAPrAAIuKAAAAAPrBAI0IAAAAAPrCAI84AAAAAPrDAJByAAAAAPrEAJGZAAAAAPrFAJJ2AAAAAPrGAJZ8AAAAAPrHAJbjAAAAAPrIAJdWAAAAAPrJAJfbAAAAAPrKAJf/AAAAAPrLAJgLAAAAAPrMAJg7AAAAAPrNAJsSAAAAAPrOAJ+cAAAAAPrPAihKAAAAAPrQAihEAAAAAPrRAjPVAAAAAPrSADudAAAAAPrTAEAYAAAAAPrUAEA5AAAAAPrVAlJJAAAAAPrWAlzQAAAAAPrXAn7TAAAAAPrYAJ9DAAAAAPrZAJ+OAAAAAPsdAAXZAAW0APsfAAXyAAW3APsqAAXpAAXBAPsrAAXpAAXCAPssAPtJAAXBAPstAPtJAAXCAPsuAAXQAAW3APsvAAXQAAW4APswAAXQAAW8APsxAAXRAAW8APsyAAXSAAW8APszAAXTAAW8APs0AAXUAAW8APs1AAXVAAW8APs2AAXWAAW8APs4AAXYAAW8APs5AAXZAAW8APs6AAXaAAW8APs7AAXbAAW8APs8AAXcAAW8APs+AAXeAAW8APtAAAXgAAW8APtBAAXhAAW8APtDAAXjAAW8APtEAAXkAAW8APtGAAXmAAW8APtHAAXnAAW8APtIAAXoAAW8APtJAAXpAAW8APtKAAXqAAW8APtLAAXVAAW5APtMAAXRAAW/APtNAAXbAAW/APtOAAXkAAW/ARCaARCZARC6ARCcARCbARC6ARCrARClARC6AREuARExAREnAREvAREyAREnARNLARNHARM+ARNMARNHARNXARS7ARS5ARS6ARS8ARS5ARSwARS+ARS5ARS9ARW6ARW4ARWvARW7ARW5ARWvARk4ARk1ARkwAdFeAdFXAdFlAdFfAdFYAdFlAdFgAdFfAdFuAdFhAdFfAdFvAdFiAdFfAdFwAdFjAdFfAdFxAdFkAdFfAdFyAdG7AdG5AdFlAdG8AdG6AdFlAdG9AdG7AdFuAdG+AdG8AdFuAdG/AdG7AdFvAdHAAdG8AdFvAvgAAE49AAAAAvgBAE44AAAAAvgCAE5BAAAAAvgDAgEiAAAAAvgEAE9gAAAAAvgFAE+uAAAAAvgGAE+7AAAAAvgHAFACAAAAAvgIAFB6AAAAAvgJAFCZAAAAAvgKAFDnAAAAAvgLAFDPAAAAAvgMADSeAAAAAvgNAgY6AAAAAvgOAFFNAAAAAvgPAFFUAAAAAvgQAFFkAAAAAvgRAFF3AAAAAvgSAgUcAAAAAvgTADS5AAAAAvgUAFFnAAAAAvgVAFGNAAAAAvgWAgVLAAAAAvgXAFGXAAAAAvgYAFGkAAAAAvgZAE7MAAAAAvgaAFGsAAAAAvgbAFG1AAAAAvgcApHfAAAAAvgdAFH1AAAAAvgeAFIDAAAAAvgfADTfAAAAAvggAFI7AAAAAvghAFJGAAAAAvgiAFJyAAAAAvgjAFJ3AAAAAvgkADUVAAAAAvglAFLHAAAAAvgmAFLJAAAAAvgnAFLkAAAAAvgoAFL6AAAAAvgpAFMFAAAAAvgqAFMGAAAAAvgrAFMXAAAAAvgsAFNJAAAAAvgtAFNRAAAAAvguAFNaAAAAAvgvAFNzAAAAAvgwAFN9AAAAAvgxAFN/AAAAAvgyAFN/AAAAAvgzAFN/AAAAAvg0AgosAAAAAvg1AHBwAAAAAvg2AFPKAAAAAvg3AFPfAAAAAvg4AgtjAAAAAvg5AFPrAAAAAvg6AFPxAAAAAvg7AFQGAAAAAvg8AFSeAAAAAvg9AFQ4AAAAAvg+AFRIAAAAAvg/AFRoAAAAAvhAAFSiAAAAAvhBAFT2AAAAAvhCAFUQAAAAAvhDAFVTAAAAAvhEAFVjAAAAAvhFAFWEAAAAAvhGAFWEAAAAAvhHAFWZAAAAAvhIAFWrAAAAAvhJAFWzAAAAAvhKAFXCAAAAAvhLAFcWAAAAAvhMAFYGAAAAAvhNAFcXAAAAAvhOAFZRAAAAAvhPAFZ0AAAAAvhQAFIHAAAAAvhRAFjuAAAAAvhSAFfOAAAAAvhTAFf0AAAAAvhUAFgNAAAAAvhVAFeLAAAAAvhWAFgyAAAAAvhXAFgxAAAAAvhYAFisAAAAAvhZAhTkAAAAAvhaAFjyAAAAAvhbAFj3AAAAAvhcAFkGAAAAAvhdAFkaAAAAAvheAFkiAAAAAvhfAFliAAAAAvhgAhaoAAAAAvhhAhbqAAAAAvhiAFnsAAAAAvhjAFobAAAAAvhkAFonAAAAAvhlAFnYAAAAAvhmAFpmAAAAAvhnADbuAAAAAvhoADb8AAAAAvhpAFsIAAAAAvhqAFs+AAAAAvhrAFs+AAAAAvhsAhnIAAAAAvhtAFvDAAAAAvhuAFvYAAAAAvhvAFvnAAAAAvhwAFvzAAAAAvhxAhsYAAAAAvhyAFv/AAAAAvhzAFwGAAAAAvh0AF9TAAAAAvh1AFwiAAAAAvh2ADeBAAAAAvh3AFxgAAAAAvh4AFxuAAAAAvh5AFzAAAAAAvh6AFyNAAAAAvh7Ah3kAAAAAvh8AF1DAAAAAvh9Ah3mAAAAAvh+AF1uAAAAAvh/AF1rAAAAAviAAF18AAAAAviBAF3hAAAAAviCAF3iAAAAAviDADgvAAAAAviEAF39AAAAAviFAF4oAAAAAviGAF49AAAAAviHAF5pAAAAAviIADhiAAAAAviJAiGDAAAAAviKADh8AAAAAviLAF6wAAAAAviMAF6zAAAAAviNAF62AAAAAviOAF7KAAAAAviPAqOSAAAAAviQAF7+AAAAAviRAiMxAAAAAviSAiMxAAAAAviTAIIBAAAAAviUAF8iAAAAAviVAF8iAAAAAviWADjHAAAAAviXAjK4AAAAAviYAmHaAAAAAviZAF9iAAAAAviaAF9rAAAAAvibADjjAAAAAvicAF+aAAAAAvidAF/NAAAAAvieAF/XAAAAAvifAF/5AAAAAvigAGCBAAAAAvihADk6AAAAAviiADkcAAAAAvijAGCUAAAAAvikAibUAAAAAvilAGDHAAAAAvimAGFIAAAAAvinAGFMAAAAAvioAGFOAAAAAvipAGFMAAAAAviqAGF6AAAAAvirAGGOAAAAAvisAGGyAAAAAvitAGGkAAAAAviuAGGvAAAAAvivAGHeAAAAAviwAGHyAAAAAvixAGH2AAAAAviyAGIQAAAAAvizAGIbAAAAAvi0AGJdAAAAAvi1AGKxAAAAAvi2AGLUAAAAAvi3AGNQAAAAAvi4AisMAAAAAvi5AGM9AAAAAvi6AGL8AAAAAvi7AGNoAAAAAvi8AGODAAAAAvi9AGPkAAAAAvi+AivxAAAAAvi/AGQiAAAAAvjAAGPFAAAAAvjBAGOpAAAAAvjCADouAAAAAvjDAGRpAAAAAvjEAGR+AAAAAvjFAGSdAAAAAvjGAGR3AAAAAvjHADpsAAAAAvjIAGVPAAAAAvjJAGVsAAAAAvjKAjAKAAAAAvjLAGXjAAAAAvjMAGb4AAAAAvjNAGZJAAAAAvjOADsZAAAAAvjPAGaRAAAAAvjQADsIAAAAAvjRADrkAAAAAvjSAFGSAAAAAvjTAFGVAAAAAvjUAGcAAAAAAvjVAGacAAAAAvjWAICtAAAAAvjXAEPZAAAAAvjYAGcXAAAAAvjZAGcbAAAAAvjaAGchAAAAAvjbAGdeAAAAAvjcAGdTAAAAAvjdAjPDAAAAAvjeADtJAAAAAvjfAGf6AAAAAvjgAGeFAAAAAvjhAGhSAAAAAvjiAGiFAAAAAvjjAjRtAAAAAvjkAGiOAAAAAvjlAGgfAAAAAvjmAGkUAAAAAvjnADudAAAAAvjoAGlCAAAAAvjpAGmjAAAAAvjqAGnqAAAAAvjrAGqoAAAAAvjsAjajAAAAAvjtAGrbAAAAAvjuADwYAAAAAvjvAGshAAAAAvjwAjinAAAAAvjxAGtUAAAAAvjyADxOAAAAAvjzAGtyAAAAAvj0AGufAAAAAvj1AGu6AAAAAvj2AGu7AAAAAvj3AjqNAAAAAvj4Ah0LAAAAAvj5Ajr6AAAAAvj6AGxOAAAAAvj7Ajy8AAAAAvj8AGy/AAAAAvj9AGzNAAAAAvj+AGxnAAAAAvj/AG0WAAAAAvkAAG0+AAAAAvkBAG13AAAAAvkCAG1BAAAAAvkDAG1pAAAAAvkEAG14AAAAAvkFAG2FAAAAAvkGAj0eAAAAAvkHAG00AAAAAvkIAG4vAAAAAvkJAG5uAAAAAvkKAD0zAAAAAvkLAG7LAAAAAvkMAG7HAAAAAvkNAj7RAAAAAvkOAG35AAAAAvkPAG9uAAAAAvkQAj9eAAAAAvkRAj+OAAAAAvkSAG/GAAAAAvkTAHA5AAAAAvkUAHAeAAAAAvkVAHAbAAAAAvkWAD2WAAAAAvkXAHBKAAAAAvkYAHB9AAAAAvkZAHB3AAAAAvkaAHCtAAAAAvkbAgUlAAAAAvkcAHFFAAAAAvkdAkJjAAAAAvkeAHGcAAAAAvkfAkOrAAAAAvkgAHIoAAAAAvkhAHI1AAAAAvkiAHJQAAAAAvkjAkYIAAAAAvkkAHKAAAAAAvklAHKVAAAAAvkmAkc1AAAAAvknAkgUAAAAAvkoAHN6AAAAAvkpAHOLAAAAAvkqAD6sAAAAAvkrAHOlAAAAAvksAD64AAAAAvktAD64AAAAAvkuAHRHAAAAAvkvAHRcAAAAAvkwAHRxAAAAAvkxAHSFAAAAAvkyAHTKAAAAAvkzAD8bAAAAAvk0AHUkAAAAAvk1Akw2AAAAAvk2AHU+AAAAAvk3AkySAAAAAvk4AHVwAAAAAvk5AiGfAAAAAvk6AHYQAAAAAvk7Ak+hAAAAAvk8Ak+4AAAAAvk9AlBEAAAAAvk+AD/8AAAAAvk/AEAIAAAAAvlAAHb0AAAAAvlBAlDzAAAAAvlCAlDyAAAAAvlDAlEZAAAAAvlEAlEzAAAAAvlFAHceAAAAAvlGAHcfAAAAAvlHAHcfAAAAAvlIAHdKAAAAAvlJAEA5AAAAAvlKAHeLAAAAAvlLAEBGAAAAAvlMAECWAAAAAvlNAlQdAAAAAvlOAHhOAAAAAvlPAHiMAAAAAvlQAHjMAAAAAvlRAEDjAAAAAvlSAlYmAAAAAvlTAHlWAAAAAvlUAlaaAAAAAvlVAlbFAAAAAvlWAHmPAAAAAvlXAHnrAAAAAvlYAEEvAAAAAvlZAHpAAAAAAvlaAHpKAAAAAvlbAHpPAAAAAvlcAll8AAAAAvldAlqnAAAAAvleAlqnAAAAAvlfAHruAAAAAvlgAEICAAAAAvlhAlurAAAAAvliAHvGAAAAAvljAHvJAAAAAvlkAEInAAAAAvllAlyAAAAAAvlmAHzSAAAAAvlnAEKgAAAAAvloAHzoAAAAAvlpAHzjAAAAAvlqAH0AAAAAAvlrAl+GAAAAAvlsAH1jAAAAAvltAEMBAAAAAvluAH3HAAAAAvlvAH4CAAAAAvlwAH5FAAAAAvlxAEM0AAAAAvlyAmIoAAAAAvlzAmJHAAAAAvl0AENZAAAAAvl1AmLZAAAAAvl2AH96AAAAAvl3AmM+AAAAAvl4AH+VAAAAAvl5AH/6AAAAAvl6AIAFAAAAAvl7AmTaAAAAAvl8AmUjAAAAAvl9AIBgAAAAAvl+AmWoAAAAAvl/AIBwAAAAAvmAAjNfAAAAAvmBAEPVAAAAAvmCAICyAAAAAvmDAIEDAAAAAvmEAEQLAAAAAvmFAIE+AAAAAvmGAFq1AAAAAvmHAmenAAAAAvmIAme1AAAAAvmJAjOTAAAAAvmKAjOcAAAAAvmLAIIBAAAAAvmMAIIEAAAAAvmNAI+eAAAAAvmOAERrAAAAAvmPAIKRAAAAAvmQAIKLAAAAAvmRAIKdAAAAAvmSAFKzAAAAAvmTAIKxAAAAAvmUAIKzAAAAAvmVAIK9AAAAAvmWAILmAAAAAvmXAms8AAAAAvmYAILlAAAAAvmZAIMdAAAAAvmaAINjAAAAAvmbAIOtAAAAAvmcAIMjAAAAAvmdAIO9AAAAAvmeAIPnAAAAAvmfAIRXAAAAAvmgAINTAAAAAvmhAIPKAAAAAvmiAIPMAAAAAvmjAIPcAAAAAvmkAmw2AAAAAvmlAm1rAAAAAvmmAmzVAAAAAvmnAEUrAAAAAvmoAITxAAAAAvmpAITzAAAAAvmqAIUWAAAAAvmrAnPKAAAAAvmsAIVkAAAAAvmtAm8sAAAAAvmuAEVdAAAAAvmvAEVhAAAAAvmwAm+xAAAAAvmxAnDSAAAAAvmyAEVrAAAAAvmzAIZQAAAAAvm0AIZcAAAAAvm1AIZnAAAAAvm2AIZpAAAAAvm3AIapAAAAAvm4AIaIAAAAAvm5AIcOAAAAAvm6AIbiAAAAAvm7AId5AAAAAvm8AIcoAAAAAvm9AIdrAAAAAvm+AIeGAAAAAvm/AEXXAAAAAvnAAIfhAAAAAvnBAIgBAAAAAvnCAEX5AAAAAvnDAIhgAAAAAvnEAIhjAAAAAvnFAnZnAAAAAvnGAIjXAAAAAvnHAIjeAAAAAvnIAEY1AAAAAvnJAIj6AAAAAvnKADS7AAAAAvnLAniuAAAAAvnMAnlmAAAAAvnNAEa+AAAAAvnOAEbHAAAAAvnPAIqgAAAAAvnQAIrtAAAAAvnRAIuKAAAAAvnSAIxVAAAAAvnTAnyoAAAAAvnUAIyrAAAAAvnVAIzBAAAAAvnWAI0bAAAAAvnXAI13AAAAAvnYAn8vAAAAAvnZAggEAAAAAvnaAI3LAAAAAvnbAI28AAAAAvncAI3wAAAAAvndAgjeAAAAAvneAI7UAAAAAvnfAI84AAAAAvngAoXSAAAAAvnhAoXtAAAAAvniAJCUAAAAAvnjAJDxAAAAAvnkAJERAAAAAvnlAocuAAAAAvnmAJEbAAAAAvnnAJI4AAAAAvnoAJLXAAAAAvnpAJLYAAAAAvnqAJJ8AAAAAvnrAJP5AAAAAvnsAJQVAAAAAvntAov6AAAAAvnuAJWLAAAAAvnvAEmVAAAAAvnwAJW3AAAAAvnxAo13AAAAAvnyAEnmAAAAAvnzAJbDAAAAAvn0AF2yAAAAAvn1AJcjAAAAAvn2ApFFAAAAAvn3ApIaAAAAAvn4AEpuAAAAAvn5AEp2AAAAAvn6AJfgAAAAAvn7ApQKAAAAAvn8AEqyAAAAAvn9ApSWAAAAAvn+AJgLAAAAAvn/AJgLAAAAAvoAAJgpAAAAAvoBApW2AAAAAvoCAJjiAAAAAvoDAEszAAAAAvoEAJkpAAAAAvoFAJmnAAAAAvoGAJnCAAAAAvoHAJn+AAAAAvoIAEvOAAAAAvoJApswAAAAAvoKAJsSAAAAAvoLAJxAAAAAAvoMAJz9AAAAAvoNAEzOAAAAAvoOAEztAAAAAvoPAJ1nAAAAAvoQAqDOAAAAAvoRAEz4AAAAAvoSAqEFAAAAAvoTAqIOAAAAAvoUAqKRAAAAAvoVAJ67AAAAAvoWAE1WAAAAAvoXAJ75AAAAAvoYAJ7+AAAAAvoZAJ8FAAAAAvoaAJ8PAAAAAvobAJ8WAAAAAvocAJ87AAAAAvodAqYAAAAA"
+_UCD_COMP = "AAA8AAM4ACJuAAA9AAM4ACJgAAA+AAM4ACJvAABBAAMAAADAAABBAAMBAADBAABBAAMCAADCAABBAAMDAADDAABBAAMEAAEAAABBAAMGAAECAABBAAMHAAImAABBAAMIAADEAABBAAMJAB6iAABBAAMKAADFAABBAAMMAAHNAABBAAMPAAIAAABBAAMRAAICAABBAAMjAB6gAABBAAMlAB4AAABBAAMoAAEEAABCAAMHAB4CAABCAAMjAB4EAABCAAMxAB4GAABDAAMBAAEGAABDAAMCAAEIAABDAAMHAAEKAABDAAMMAAEMAABDAAMnAADHAABEAAMHAB4KAABEAAMMAAEOAABEAAMjAB4MAABEAAMnAB4QAABEAAMtAB4SAABEAAMxAB4OAABFAAMAAADIAABFAAMBAADJAABFAAMCAADKAABFAAMDAB68AABFAAMEAAESAABFAAMGAAEUAABFAAMHAAEWAABFAAMIAADLAABFAAMJAB66AABFAAMMAAEaAABFAAMPAAIEAABFAAMRAAIGAABFAAMjAB64AABFAAMnAAIoAABFAAMoAAEYAABFAAMtAB4YAABFAAMwAB4aAABGAAMHAB4eAABHAAMBAAH0AABHAAMCAAEcAABHAAMEAB4gAABHAAMGAAEeAABHAAMHAAEgAABHAAMMAAHmAABHAAMnAAEiAABIAAMCAAEkAABIAAMHAB4iAABIAAMIAB4mAABIAAMMAAIeAABIAAMjAB4kAABIAAMnAB4oAABIAAMuAB4qAABJAAMAAADMAABJAAMBAADNAABJAAMCAADOAABJAAMDAAEoAABJAAMEAAEqAABJAAMGAAEsAABJAAMHAAEwAABJAAMIAADPAABJAAMJAB7IAABJAAMMAAHPAABJAAMPAAIIAABJAAMRAAIKAABJAAMjAB7KAABJAAMoAAEuAABJAAMwAB4sAABKAAMCAAE0AABLAAMBAB4wAABLAAMMAAHoAABLAAMjAB4yAABLAAMnAAE2AABLAAMxAB40AABMAAMBAAE5AABMAAMMAAE9AABMAAMjAB42AABMAAMnAAE7AABMAAMtAB48AABMAAMxAB46AABNAAMBAB4+AABNAAMHAB5AAABNAAMjAB5CAABOAAMAAAH4AABOAAMBAAFDAABOAAMDAADRAABOAAMHAB5EAABOAAMMAAFHAABOAAMjAB5GAABOAAMnAAFFAABOAAMtAB5KAABOAAMxAB5IAABPAAMAAADSAABPAAMBAADTAABPAAMCAADUAABPAAMDAADVAABPAAMEAAFMAABPAAMGAAFOAABPAAMHAAIuAABPAAMIAADWAABPAAMJAB7OAABPAAMLAAFQAABPAAMMAAHRAABPAAMPAAIMAABPAAMRAAIOAABPAAMbAAGgAABPAAMjAB7MAABPAAMoAAHqAABQAAMBAB5UAABQAAMHAB5WAABSAAMBAAFUAABSAAMHAB5YAABSAAMMAAFYAABSAAMPAAIQAABSAAMRAAISAABSAAMjAB5aAABSAAMnAAFWAABSAAMxAB5eAABTAAMBAAFaAABTAAMCAAFcAABTAAMHAB5gAABTAAMMAAFgAABTAAMjAB5iAABTAAMmAAIYAABTAAMnAAFeAABUAAMHAB5qAABUAAMMAAFkAABUAAMjAB5sAABUAAMmAAIaAABUAAMnAAFiAABUAAMtAB5wAABUAAMxAB5uAABVAAMAAADZAABVAAMBAADaAABVAAMCAADbAABVAAMDAAFoAABVAAMEAAFqAABVAAMGAAFsAABVAAMIAADcAABVAAMJAB7mAABVAAMKAAFuAABVAAMLAAFwAABVAAMMAAHTAABVAAMPAAIUAABVAAMRAAIWAABVAAMbAAGvAABVAAMjAB7kAABVAAMkAB5yAABVAAMoAAFyAABVAAMtAB52AABVAAMwAB50AABWAAMDAB58AABWAAMjAB5+AABXAAMAAB6AAABXAAMBAB6CAABXAAMCAAF0AABXAAMHAB6GAABXAAMIAB6EAABXAAMjAB6IAABYAAMHAB6KAABYAAMIAB6MAABZAAMAAB7yAABZAAMBAADdAABZAAMCAAF2AABZAAMDAB74AABZAAMEAAIyAABZAAMHAB6OAABZAAMIAAF4AABZAAMJAB72AABZAAMjAB70AABaAAMBAAF5AABaAAMCAB6QAABaAAMHAAF7AABaAAMMAAF9AABaAAMjAB6SAABaAAMxAB6UAABhAAMAAADgAABhAAMBAADhAABhAAMCAADiAABhAAMDAADjAABhAAMEAAEBAABhAAMGAAEDAABhAAMHAAInAABhAAMIAADkAABhAAMJAB6jAABhAAMKAADlAABhAAMMAAHOAABhAAMPAAIBAABhAAMRAAIDAABhAAMjAB6hAABhAAMlAB4BAABhAAMoAAEFAABiAAMHAB4DAABiAAMjAB4FAABiAAMxAB4HAABjAAMBAAEHAABjAAMCAAEJAABjAAMHAAELAABjAAMMAAENAABjAAMnAADnAABkAAMHAB4LAABkAAMMAAEPAABkAAMjAB4NAABkAAMnAB4RAABkAAMtAB4TAABkAAMxAB4PAABlAAMAAADoAABlAAMBAADpAABlAAMCAADqAABlAAMDAB69AABlAAMEAAETAABlAAMGAAEVAABlAAMHAAEXAABlAAMIAADrAABlAAMJAB67AABlAAMMAAEbAABlAAMPAAIFAABlAAMRAAIHAABlAAMjAB65AABlAAMnAAIpAABlAAMoAAEZAABlAAMtAB4ZAABlAAMwAB4bAABmAAMHAB4fAABnAAMBAAH1AABnAAMCAAEdAABnAAMEAB4hAABnAAMGAAEfAABnAAMHAAEhAABnAAMMAAHnAABnAAMnAAEjAABoAAMCAAElAABoAAMHAB4jAABoAAMIAB4nAABoAAMMAAIfAABoAAMjAB4lAABoAAMnAB4pAABoAAMuAB4rAABoAAMxAB6WAABpAAMAAADsAABpAAMBAADtAABpAAMCAADuAABpAAMDAAEpAABpAAMEAAErAABpAAMGAAEtAABpAAMIAADvAABpAAMJAB7JAABpAAMMAAHQAABpAAMPAAIJAABpAAMRAAILAABpAAMjAB7LAABpAAMoAAEvAABpAAMwAB4tAABqAAMCAAE1AABqAAMMAAHwAABrAAMBAB4xAABrAAMMAAHpAABrAAMjAB4zAABrAAMnAAE3AABrAAMxAB41AABsAAMBAAE6AABsAAMMAAE+AABsAAMjAB43AABsAAMnAAE8AABsAAMtAB49AABsAAMxAB47AABtAAMBAB4/AABtAAMHAB5BAABtAAMjAB5DAABuAAMAAAH5AABuAAMBAAFEAABuAAMDAADxAABuAAMHAB5FAABuAAMMAAFIAABuAAMjAB5HAABuAAMnAAFGAABuAAMtAB5LAABuAAMxAB5JAABvAAMAAADyAABvAAMBAADzAABvAAMCAAD0AABvAAMDAAD1AABvAAMEAAFNAABvAAMGAAFPAABvAAMHAAIvAABvAAMIAAD2AABvAAMJAB7PAABvAAMLAAFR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AB9lAANFAB+lAB9mAANFAB+mAB9nAANFAB+nAB9oAAMAAB9qAB9oAAMBAB9sAB9oAANCAB9uAB9oAANFAB+oAB9pAAMAAB9rAB9pAAMBAB9tAB9pAANCAB9vAB9pAANFAB+pAB9qAANFAB+qAB9rAANFAB+rAB9sAANFAB+sAB9tAANFAB+tAB9uAANFAB+uAB9vAANFAB+vAB9wAANFAB+yAB90AANFAB/CAB98AANFAB/yAB+2AANFAB+3AB+/AAMAAB/NAB+/AAMBAB/OAB+/AANCAB/PAB/GAANFAB/HAB/2AANFAB/3AB/+AAMAAB/dAB/+AAMBAB/eAB/+AANCAB/fACGQAAM4ACGaACGSAAM4ACGbACGUAAM4ACGuACHQAAM4ACHNACHSAAM4ACHPACHUAAM4ACHOACIDAAM4ACIEACIIAAM4ACIJACILAAM4ACIMACIjAAM4ACIkACIlAAM4ACImACI8AAM4ACJBACJDAAM4ACJEACJFAAM4ACJHACJIAAM4ACJJACJNAAM4ACJtACJhAAM4ACJiACJkAAM4ACJwACJlAAM4ACJxACJyAAM4ACJ0ACJzAAM4ACJ1ACJ2AAM4ACJ4ACJ3AAM4ACJ5ACJ6AAM4ACKAACJ7AAM4ACKBACJ8AAM4ACLgACJ9AAM4ACLhACKCAAM4ACKEACKDAAM4ACKFACKGAAM4ACKIACKHAAM4ACKJACKRAAM4ACLiACKSAAM4ACLjACKiAAM4ACKsACKoAAM4ACKtACKpAAM4ACKuACKrAAM4ACKvACKyAAM4ACLqACKzAAM4ACLrACK0AAM4ACLsACK1AAM4ACLtADBGADCZADCUADBLADCZADBMADBNADCZADBOADBPADCZADBQADBRADCZADBSADBTADCZADBUADBVADCZADBWADBXADCZADBYADBZADCZADBaADBbADCZADBcADBdADCZADBeADBfADCZADBgADBhADCZADBiADBkADCZADBlADBmADCZADBnADBoADCZADBpADBvADCZADBwADBvADCaADBxADByADCZADBzADByADCaADB0ADB1ADCZADB2ADB1ADCaADB3ADB4ADCZADB5ADB4ADCaADB6ADB7ADCZADB8ADB7ADCaADB9ADCdADCZADCeADCmADCZADD0ADCrADCZADCsADCtADCZADCuADCvADCZADCwADCxADCZADCyADCzADCZADC0ADC1ADCZADC2ADC3ADCZADC4ADC5ADCZADC6ADC7ADCZADC8ADC9ADCZADC+ADC/ADCZADDAADDBADCZADDCADDEADCZADDFADDGADCZADDHADDIADCZADDJADDPADCZADDQADDPADCaADDRADDSADCZADDTADDSADCaADDUADDVADCZADDWADDVADCaADDXADDYADCZADDZADDYADCaADDaADDbADCZADDcADDbADCaADDdADDvADCZADD3ADDwADCZADD4ADDxADCZADD5ADDyADCZADD6ADD9ADCZADD+ARCZARC6ARCaARCbARC6ARCcARClARC6ARCrARExAREnAREuAREyAREnAREvARNHARM+ARNLARNHARNXARNMARS5ARSwARS8ARS5ARS6ARS7ARS5ARS9ARS+ARW4ARWvARW6ARW5ARWvARW7ARk1ARkwARk4"
+_UCD_BFMAP = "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AKgACB2A2AKgACB3A3AKgACB4A4AKgACB/BuACAACCAAwACgACCBAwAIAACCBAxACgACCCAyACgACCDAzACgACCEA0AKgACCFA1AKgACCGA2AKgACCHA3AKgACCIA4AKgACCJA5AKgACCnBQACAACECBDAKgACEHBFAKgACEKBnAKgACELBIAKgACEMBIAKgACENBIAKgACEOBoAKgACEQBJAKgACERBJAKgACESBMAKgACETBsAKgACEVBOAKgACEYBQAKgACEZBQAKgACEaBRAKgACEbBSAKgACEcBSAKgACEdBSAKgACEkBaAKgACEoBaAKgACEqBLAKgACEsBCAKgACEtBDAKgACEuBlAKgACEvBlAKgACEwBFAKgACExBGAKgACEzBNAKgACE0BvAKgACISAtAKgACIaB2ADAACIeA4ACAACIpBuACAACI8B+AKgACUAAtAHAACUCAtAIgACUMAtANgACUUBMANgACUYAtANgACUsAtACAACUsBUANgACU0AtACAACVQAtACAACVSAtABAACVUAtAMgACVYBMABAACVZBMABAACVaBMANgACVbAtABAACVcAtABAACVdAtANgACVkAtACAACVkBUABAACVlAtACAACVlBUABAACVmAtACAACVmBUANgACVnAtACAACVoAtACAACVpAtACAACWAAtANgACWEAtANgACWIAtANgACWRAtANgACWSAtANgACWTAtANgAP8EAkD/hAP8NAtD/hAP8QAwD/hAP8RAxD/hAP8SAyD/hAP8TAzD/hAP8UA0D/hAP8VA1D/hAP8WA2D/hAP8XA3D/hAP8YA4D/hAP8ZA5D/hAP8hBBD/hAP8iBCD/hAP8jBDD/hAP8kBED/hAP8lBFD/hAP8mBGD/hAP8nBHD/hAP8oBID/hAP8pBJD/hAP8qBKD/hAP8rBLD/hAP8sBMD/hAP8tBND/hAP8uBOD/hAP8vBPD/hAP8wBQD/hAP8xBRD/hAP8yBSD/hAP8zBTD/hAP80BUD/hAP81BVD/hAP82BWD/hAP83BXD/hAP84BYD/hAP85BZD/hAP86BaD/hAP9BBhD/hAP9CBiD/hAP9DBjD/hAP9EBkD/hAP9FBlD/hAP9GBmD/hAP9HBnD/hAP9IBoD/hAP9JBpD/hAP9KBqD/hAP9LBrD/hAP9MBsD/hAP9NBtD/hAP9OBuD/hAP9PBvD/hAP9QBwD/hAP9RBxD/hAP9SByD/hAP9TBzD/hAP9UB0D/hAP9VB1D/hAP9WB2D/hAP9XB3D/hAP9YB4D/hAP9ZB5D/hAP9aB6D/hAP9eB+D/h"
+# END GENERATED unicode-names
+# The data of the exact-name rule on a directory that folds names (_fs_fold_key, _fs_exact).
+# BEGIN GENERATED unicode-fold (tools/unicode/gen_names.py, UCD 15.1.0; do not edit)
+_UCD_FOLD = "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ABDNAC0tAAAAAAAAABP4ABPwAAAAAAAAABP5ABPxAAAAAAAAABP6ABPyAAAAAAAAABP7ABPzAAAAAAAAABP8ABP0AAAAAAAAABP9ABP1AAAAAAAAAByAAAQyAAAAAAAAAByBAAQ0AAAAAAAAAByCAAQ+AAAAAAAAAByDAARBAAAAAAAAAByEAARCAAAAAAAAAByFAARCAAAAAAAAAByGAARKAAAAAAAAAByHAARjAAAAAAAAAByIAKZLAAAAAAAAAByQABDQAAAAAAAAAByRABDRAAAAAAAAABySABDSAAAAAAAAAByTABDTAAAAAAAAAByUABDUAAAAAAAAAByVABDVAAAAAAAAAByWABDWAAAAAAAAAByXABDXAAAAAAAAAByYABDYAAAAAAAAAByZABDZAAAAAAAAAByaABDaAAAAAAAAABybABDbAAAAAAAAABycABDcAAAAAAAAABydABDdAAAAAAAAAByeABDeAAAAAAAAAByfABDfAAAAAAAAABygABDgAAAAAAAAAByhABDhAAAAAAAAAByiABDiAAAAAAAAAByjABDjAAAAAAAAABykABDkAAAAAAAAABylABDlAAAAAAAAABymABDmAAAAAAAAABynABDnAAAAAAAAAByoABDoAAAAAAAAABypABDpAAAAAAAAAByqABDqAAAAAAAAAByrABDrAAAAAAAAABysABDsAAAAAAAAABytABDtAAAAAAAAAByuABDuAAAAAAAAAByvABDvAAAAAAAAABywABDwAAAAAAAAAByxABDxAAAAAAAAAByyABDyAAAAAAAAAByzABDzAAAAAAAAABy0ABD0AAAAAAAAABy1ABD1AAAAAAAAABy2ABD2AAAAAAAAABy3ABD3AAAAAAAAABy4ABD4AAAAAAAAABy5ABD5AAAAAAAAABy6ABD6AAAAAAAAABy9ABD9AAAAAAAAABy+ABD+AAAAAAAAABy/ABD/AAAAAAAAAB4AAB4BAAAAAAAAAB4CAB4DAAAAAAAAAB4EAB4FAAAAAAAAAB4GAB4HAAAAAAAAAB4IAB4JAAAAAAAAAB4KAB4LAAAAAAAAAB4MAB4NAAAAAAAAAB4OAB4PAAAAAAAAAB4QAB4RAAAAAAAAAB4SAB4TAAAAAAAAAB4UAB4VAAAAAAAAAB4WAB4XAAAAAAAAAB4YAB4ZAAAAAAAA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ACTDACTdAAAAAAAAACTEACTeAAAAAAAAACTFACTfAAAAAAAAACTGACTgAAAAAAAAACTHACThAAAAAAAAACTIACTiAAAAAAAAACTJACTjAAAAAAAAACTKACTkAAAAAAAAACTLACTlAAAAAAAAACTMACTmAAAAAAAAACTNACTnAAAAAAAAACTOACToAAAAAAAAACTPACTpAAAAAAAAACwAACwwAAAAAAAAACwBACwxAAAAAAAAACwCACwyAAAAAAAAACwDACwzAAAAAAAAACwEACw0AAAAAAAAACwFACw1AAAAAAAAACwGACw2AAAAAAAAACwHACw3AAAAAAAAACwIACw4AAAAAAAAACwJACw5AAAAAAAAACwKACw6AAAAAAAAACwLACw7AAAAAAAAACwMACw8AAAAAAAAACwNACw9AAAAAAAAACwOACw+AAAAAAAAACwPACw/AAAAAAAAACwQACxAAAAAAAAAACwRACxBAAAAAAAAACwSACxCAAAAAAAAACwTACxDAAAAAAAAACwUACxEAAAAAAAAACwVACxFAAAAAAAAACwWACxGAAAAAAAAACwXACxHAAAAAAAAACwYACxIAAAAAAAAACwZACxJAAAAAAAAACwaACxKAAAAAAAAACwbACxLAAAAAAAAACwcACxMAAAAAAAAACwdACxNAAAAAAAAACweACxOAAAAAAAAACwfACxPAAAAAAAAACwgACxQAAAAAAAAACwhACxRAAAAAAAAACwiACxSAAAAAAAAACwjACxTAAAAAAAAACwkACxUAAAAAAAAACwlACxVAAAAAAAAACwmACxWAAAAAAAAACwnACxXAAAAAAAAACwoACxYAAAAAAAAACwpACxZAAAAAAAAACwqACxaAAAAAAAAACwrACxbAAAAAAAAACwsACxcAAAAAAAAACwtACxdAAAAAAAAACwuACxeAAAAAAAAACwvACxfAAAAAAAAACxgACxhAAAAAAAAACxiAAJrAAAAAAAAACxjAB19AAAAAAAAACxkAAJ9AAAAAAAAACxnACxoAAAAAAAAACxpACxqAAAAAAAAACxrACxsAAAAAAAAACxtAAJRAAAAAAAAACxuAAJxAAAAAAAAACxvAAJQAAAAAAAAACxwAAJSAAAAAAAAACxyACxzAAAAAAAAACx1ACx2AAAAAAAAACx+AAI/AAAAAAAAACx/AAJAAAAAAAAAACyAACyBAAAAAAAAACyCACyDAAAAAAAAACyEACyFAAAAAAAAACyGACyHAAAAAAAAACyIACyJAAAAAAAAACyKACyLAAAAAAAAACyMACyNAAAAAAAAACyOACyPAAAAAAAAACyQACyRAAAAAAAAACySACyTAAAAAAAAACyUACyVAAAAAAAAACyWACyXAAAAAAAAACyYACyZAAAAAAAAACyaACybAAAAAAAAACycACydAAAAAAAAACyeACyfAAAAAAAAACygACyhAAAAAAAAACyiACyjAAAAAAAAACykACylAAAAAAAAACymACynAAAAAAAAACyoACypAAAAAAAAACyqACyrAAAAAAAAACysACytAAAAAAAAACyuACyvAAAAAAAAACywACyxAAAAAAAAACyyACyzAAAAAAAAACy0ACy1AAAAAAAAACy2ACy3AAAAAAAAACy4ACy5AAAAAAAAACy6ACy7AAAAAAAAACy8ACy9AAAAAAAAACy+ACy/AAAAAAAAACzAACzBAAAAAAAAACzCACzDAAAAAAAAACzEACzFAAAAAAAAACzGACzHAAAAAAAAACzIACzJAAAAAAAAACzKACzLAAAAAAAAACzMACzNAAAAAAAAACzOACzPAAAAAAAAACzQACzRAAAAAAAAACzSACzTAAAAAAAAACzUACzVAAAAAAAAACzWACzXAAAAAAAAACzYACzZAAAAAAAAACzaACzbAAAAAAAAACzcACzdAAAAAAAAACzeACzfAAAAAAAAACzgACzhAAAAAAAAACziACzjAAAAAAAAACzrACzsAAAAAAAAACztACzuAAAAAAAAACzyACzzAAAAAAAAAKZAAKZBAAAAAAAAAKZCAKZDAAAAAAAAAKZEAKZFAAAAAAAAAKZGAKZHAAAAAAAAAKZIAKZJAAAAAAAAAKZKAKZLAAAAAAAAAKZMAKZNAAAAAAAAAKZOAKZPAAAAAAAAAKZQAKZRAAAAAAAAAKZSAKZTAAAAAAAAAKZUAKZVAAAAAAAAAKZWAKZXAAAAAAAAAKZYAKZZAAAAAAAAAKZaAKZbAAAAAAAAAKZcAKZdAAAAAAAAAKZeAKZfAAAAAAAAAKZgAKZhAAAAAAAAAKZiAKZjAAAAAAAAAKZkAKZlAAAAAAAAAKZmAKZnAAAAAAAAAKZoAKZpAAAAAAAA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"
+_UCD_IGNORE = "AACtAACtAANPAANPAAYcAAYcABFfABFgABe0ABe1ABgLABgPACALACAPACAqACAuACBgACBvADFkADFkAP4AAP4PAP7/AP7/AP+gAP+gAP/wAP/4AbygAbyjAdFzAdF6DgAADg//"
+_UCD_FOLDCLASS = "AAA7AAA7BAAA8AAA+CAABBAABaBAABgAAB6BAACoAACoCAAC0AAC1BAAC3AAC3BAADAAADWBAADYAAD2BAAD4AAEwBAAEyAAE3BAAE5AAGMBAAGOAAGaBAAGcAAGpBAAGsAAG5BAAG8AAG9BAAG/AAG/BAAHEAAIgBAAIiAAIzBAAI6AAJUBAAJWAAJXBAAJZAAJZBAAJbAAJcBAAJgAAJhBAAJjAAJjBAAJlAAJmBAAJoAAJsBAAJvAAJvBAAJxAAJyBAAJ1AAJ1BAAJ9AAJ9BAAKAAAKABAAKCAAKDBAAKHAAKMBAAKSAAKSBAAKdAAKeBAAK5AAK5BAAK8AAK8CAAMAAAMBBAAMIAAMICAAMTAAMTBAANAAANBBAANDAANFBAANwAAN0BAAN2AAN3BAAN7AAN/BAAOFAAOKBAAOMAAOMBAAOOAAOhBAAOjAAPRBAAPSAAPSCAAPTAAP1BAAP3AAP7BAAP9AASBBAASKAAUvBAAUxAAVWBAAVhAAWHBAAXQAAXWCAAXYAAXcCAAXeAAXeCAAXgAAXhCAAXjAAXkCAAXmAAXqCAAXyAAXyCAAYiAAYmBAAYnAAYnCAAZIAAZICAAZKAAZKCAAbAAAbABAAbBAAbBCAAbCAAbCBAAbSAAbSCAAbTAAbTBAAbVAAbVCAAkVAAkXCAAkcAAkcCAAkhAAkiCAAkoAAkoCAAkpAAkpBAAkrAAkrCAAkvAAkwCAAkxAAkxBAAkzAAkzCAAk0AAk0BAAlYAAlfBAAmhAAmiCAAmvAAmvCAAnHAAnHCAAnLAAnMBAAncAAndBAAnfAAnfBAAoWAAoXCAAocAAocCAAorAAorCAAoyAAoyCAAozAAozBAAo2AAo2BAAo4AAo4CAApZAApbBAApeAApeBAAshAAsiCAAtHAAtHCAAtIAAtIBAAtLAAtMBAAtcAAtdBAAuSAAuSCAAuUAAuUBAAvGAAvHCAAvKAAvMBAAxGAAxGCAAxIAAxIBAAy/AAy/CAAzAAAzABAAzGAAzGCAAzHAAzIBAAzKAAzLBAA1GAA1HCAA1KAA1MBAA3ZAA3ZCAA3aAA3aBAA3cAA3eBAA9AAA9ACAA9CAA9CCAA9DAA9DBAA9MAA9MCAA9NAA9NBAA9RAA9RCAA9SAA9SBAA9WAA9WCAA9XAA9XBAA9bAA9bCAA9cAA9cBAA9pAA9pBAA9xAA9xCAA9zAA9zBAA91AA92BAA94AA94BAA+BAA+BBAA+QAA+QCAA+SAA+SCAA+TAA+TBAA+cAA+cCAA+dAA+dBAA+hAA+hCAA+iAA+iBAA+mAA+mCAA+nAA+nBAA+rAA+rCAA+sAA+sBAA+yAA+zCAA+5AA+5BABAlABAlCABAmABAmBABCgABDFBABDHABDHBABDNABDNBABDQABD6BABD9ABD/BABEAABESCABOgABP1BABP4ABP9BABsFABsFCABsGABsGBABsHABsHCABsIABsIBABsJABsJCABsKABsKBABsLABsLCABsMABsMBABsNABsNCABsOABsOBABsRABsRCABsSABsSBABs6ABs6CABs7ABs7BABs8ABs8CABs9ABs9BABs+ABs/CABtAABtBBABtCABtCCABtDABtDBAByAAByIBAByQABy6BABy9ABy/BAB15AB15BAB19AB19BAB2OAB2OBAB4AAB6bBAB6eAB6eBAB6gAB8VBAB8YAB8dBAB8gAB9FBAB9IAB9NBAB9QAB9XBAB9ZAB9ZBAB9bAB9bBAB9dAB9dBAB9fAB99BAB+AAB+0BAB+2AB+8BAB++AB++BAB+/AB+/CAB/BAB/EBAB/GAB/TBAB/WAB/bBAB/dAB/vBAB/yAB/0BAB/2AB/9BAB/+AB/+CACAAACADBACEmACEmBACEqACErBACEyACEyBACFOACFOBACFgACF/BACGDACGEBACGQACGQCACGSACGSCACGUACGUCACGaACGbBACGuACGuBACHNACHPBACHQACHQCACHSACHSCACHUACHUCACIDACIDCACIEACIEBACIIACIICACIJACIJBACILACILCACIMACIMBACIjACIjCACIkACIkBACIlACIlCACImACImBACI8ACI8CACJBACJBBACJDACJDCACJEACJEBACJFACJFCACJHACJHBACJIACJICACJJACJJBACJNACJNCACJgACJgBACJhACJhCACJiACJiBACJkACJlCACJtACJxBACJyACJzCACJ0ACJ1BACJ2ACJ3CACJ4ACJ5BACJ6ACJ9CACKAACKBBACKCACKDCACKEACKFBACKGACKHCACKIACKJBACKRACKSCACKiACKiCACKoACKpCACKrACKrCACKsACKvBACKyACK1CACLgACLjBACLqACLtBACMpACMqBACS2ACTpBACrcACrcBACrdACrdCACwAACxwBACxyACxzBACx1ACx2BACx+ACzjBACzrACzuBACzyACzzBAC0AAC0lBAC0nAC0nBAC0tAC0tBADAIADAJBADBGADBGCADBLADBLCADBMADBMBADBNADBNCADBOADBOBADBPADBPCADBQADBQBADBRADBRCADBSADBSBADBTADBTCADBUADBUBADBVADBVCADBWADBWBADBXADBXCADBYADBYBADBZADBZCADBaADBaBADBbADBbCADBcADBcBADBdADBdCADBeADBeBADBfADBfCADBgADBgBADBhADBhCADBiADBiBADBkADBkCADBlADBlBADBmADBmCADBnADBnBADBoADBoCADBpADBpBADBvADBvCADBwADBxBADByADByCADBzADB0BADB1ADB1CADB2ADB3BADB4ADB4CADB5ADB6BADB7ADB7CADB8ADB9BADCUADCUBADCdADCdCADCeADCeBADCmADCmCADCrADCrCADCsADCsBADCtADCtCADCuADCuBADCvADCvCADCwADCwBADCxADCxCADCyADCyBADCzADCzCADC0ADC0BADC1ADC1CADC2ADC2BADC3ADC3CADC4ADC4BADC5ADC5CADC6ADC6BADC7ADC7CADC8ADC8BADC9ADC9CADC+ADC+BADC/ADC/CADDAADDABADDBADDBCADDCADDCBADDEADDECADDFADDFBADDGADDGCADDHADDHBADDIADDICADDJADDJBADDPADDPCADDQADDRBADDSADDSCADDTADDUBADDVADDVCADDWADDXBADDYADDYCADDZADDaBADDbADDbCADDcADDdBADDvADDyCADD0ADD0BADD3ADD6BADD9ADD9CADD+ADD+BADSeADSeBADS5ADS5BADS7ADS7BADTfADTfBADUVADUVBADbuADbuBADb8ADb8BADeBADeBBADgvADgvBADhiADhiBADh8ADh8BADjHADjHBADjjADjjBADkcADkcBADk6ADk6BADouADouBADpsADpsBADrkADrkBADsIADsIBADsZADsZBADtJADtJBADudADudBADwYADwYBADxOADxOBAD0zAD0zBAD2WAD2WBAD6sAD6sBAD64AD64BAD8bAD8bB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"
+_UCD_PARTNER = "AAA7AAN+AABgAB/vAABhAABBAABiAABCAABjAABDAABkAABEAABlAABFAABmAABGAABnAABHAABoAABIAABpAABJAABqAABKAABrAABLAABsAABMAABtAABNAABuAABOAABvAABPAABwAABQAABxAABRAAByAABSAABzAABTAAB0AABUAAB1AABVAAB2AABWAAB3AABXAAB4AABYAAB5AABZAAB6AABaAAC0AB/9AAC3AAOHAADmAADGAADwAADQAAD4AADYAAD+AADeAAERAAEQAAEnAAEmAAEzAAEyAAFAAAE/AAFCAAFBAAFLAAFKAAFTAAFSAAFnAAFmAAGDAAGCAAGFAAGEAAGIAAGHAAGMAAGLAAGSAAGRAAGVAAH2AAGZAAGYAAGeAAIgAAGjAAGiAAGlAAGkAAGoAAGnAAGtAAGsAAG0AAGzAAG2AAG1AAG5AAG4AAG9AAG8AAG/AAH3AAHGAAHEAAHJAAHHAAHMAAHKAAHdAAGOAAHlAAHkAAHzAAHxAAIdAAIcAAIjAAIiAAIlAAIkAAJTAAGBAAJUAAGGAAJWAAGJAAJXAAGKAAJZAAGPAAJbAAGQAAJgAAGTAAJjAAGUAAJoAAGXAAJpAAGWAAJvAAGcAAJyAAGdAAJ1AAGfAAKAAAGmAAKDAAGpAAKIAAGuAAKKAAGxAAKLAAGyAAKSAAG3AAK5AAN0AAMAAANAAAMBAANBAAMTAANDAAOxAAORAAOyAAOSAAOzAAOTAAO0AAOUAAO1AAOVAAO2AAOWAAO3AAOXAAO4AAOYAAO5AANFAAO6AAOaAAO7AAObAAO8AAC1AAO9AAOdAAO+AAOeAAO/AAOfAAPAAAOgAAPBAAOhAAPDAAOjAAPEAAOkAAPFAAOlAAPGAAOmAAPHAAOnAAPIAAOoAAPJAAOpAAPZAAPYAAPbAAPaAAPdAAPcAAPfAAPeAAPhAAPgAAPjAAPiAAPlAAPkAAPnAAPmAAPpAAPoAAPrAAPqAAPtAAPsAAPvAAPuAAQwAAQQAAQxAAQRAAQyAAQSAAQzAAQTAAQ0AAQUAAQ1AAQVAAQ2AAQWAAQ3AAQXAAQ4AAQYAAQ6AAQaAAQ7AAQbAAQ8AAQcAAQ9AAQdAAQ+AAQeAAQ/AAQfAARAAAQgAARBAAQhAARCAAQiAARDAAQjAAREAAQkAARFAAQlAARGAAQmAARHAAQnAARIAAQoAARJAAQpAARKAAQqAARLAAQrAARMAAQsAARNAAQtAAROAAQuAARPAAQvAARSAAQCAARUAAQEAARVAAQFAARWAAQGAARYAAQIAARZAAQJAARaAAQKAARbAAQLAARfAAQPAARhAARgAARjAARiAARlAARkAARnAARmAARpAARoAARrAARqAARtAARsAARvAARuAARxAARwAARzAARyAAR1AAR0AAR5AAR4AAR7AAR6AAR9AAR8AAR/AAR+AASBAASAAASLAASKAASNAASMAASPAASOAASRAASQAASTAASSAASVAASUAASXAASWAASZAASYAASbAASaAASdAAScAASfAASeAAShAASgAASjAASiAASlAASkAASnAASmAASpAASoAASrAASqAAStAASsAASvAASuAASxAASwAASzAASyAAS1AAS0AAS3AAS2AAS5AAS4AAS7AAS6AAS9AAS8AAS/AAS+AATEAATDAATGAATFAATIAATHAATKAATJAATMAATLAATOAATNAATVAATUAATZAATYAAThAATgAATpAAToAAUBAAUAAAUDAAUCAAUFAAUEAAUHAAUGAAUJAAUIAAULAAUKAAUNAAUMAAUPAAUOAAVhAAUxAAViAAUyAAVjAAUzAAVkAAU0AAVlAAU1AAVmAAU2AAVnAAU3AAVoAAU4AAVpAAU5AAVqAAU6AAVrAAU7AAVsAAU8AAVtAAU9AAVuAAU+AAVvAAU/AAVwAAVAAAVxAAVBAAVyAAVCAAVzAAVDAAV0AAVEAAV1AAVFAAV2AAVGAAV3AAVHAAV4AAVIAAV5AAVJAAV6AAVKAAV7AAVLAAV8AAVMAAV9AAVNAAV+AAVOAAV/AAVPAAWAAAVQAAWBAAVRAAWCAAVSAAWDAAVTAAWEAAVUAAWFAAVVAAWGAAVWACACACAAACADACABACFwACFgACFxACFhACFyACFiACFzACFjACF0ACFkACF1ACFlACF2ACFmACF3ACFnACF4ACFoACF5ACFpACF6ACFqACF7ACFrACF8ACFsACF9ACFtACF+ACFuACF/ACFvACTQACS2ACTRACS3ACTSACS4ACTTACS5ACTUACS6ACTVACS7ACTWACS8ACTXACS9ACTYACS+ACTZACS/ACTaACTAACTbACTBACTcACTCACTdACTDACTeACTEACTfACTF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"
+_UCD_OLD = "AAAAAAIgAAIiAAIzAAJQAAKtAAKwAALuAAMAAANPAANgAANvAAN0AAN1AAN6AAN6AAN+AAN+AAOEAAOKAAOMAAOMAAOOAAOhAAOjAAPOAAPQAAP2AAQAAASGAASIAATOAATQAAT1AAT4AAT5AAUAAAUPAAUxAAVWAAVZAAVfAAVhAAWHAAWJAAWKAAWRAAWhAAWjAAW5AAW7AAXEAAXQAAXqAAXwAAX0AAYMAAYMAAYbAAYbAAYfAAYfAAYhAAY6AAZAAAZVAAZgAAbtAAbwAAb+AAcAAAcNAAcPAAcsAAcwAAdKAAeAAAexAAkBAAkDAAkFAAk5AAk8AAlNAAlQAAlUAAlYAAlwAAmBAAmDAAmFAAmMAAmPAAmQAAmTAAmoAAmqAAmwAAmyAAmyAAm2AAm5AAm8AAm8AAm+AAnEAAnHAAnIAAnLAAnNAAnXAAnXAAncAAndAAnfAAnjAAnmAAn6AAoCAAoCAAoFAAoKAAoPAAoQAAoTAAooAAoqAAowAAoyAAozAAo1AAo2AAo4AAo5AAo8AAo8AAo+AApCAApHAApIAApLAApNAApZAApcAApeAApeAApmAAp0AAqBAAqDAAqFAAqLAAqNAAqNAAqPAAqRAAqTAAqoAAqqAAqwAAqyAAqzAAq1AAq5AAq8AArFAArHAArJAArLAArNAArQAArQAArgAArgAArmAArvAAsBAAsDAAsFAAsMAAsPAAsQAAsTAAsoAAsqAAswAAsyAAszAAs2AAs5AAs8AAtDAAtHAAtIAAtLAAtNAAtWAAtXAAtcAAtdAAtfAAthAAtmAAtwAAuCAAuDAAuFAAuKAAuOAAuQAAuSAAuVAAuZAAuaAAucAAucAAueAAufAAujAAukAAuoAAuqAAuuAAu1AAu3AAu5AAu+AAvCAAvGAAvIAAvKAAvNAAvXAAvXAAvnAAvyAAwBAAwDAAwFAAwMAAwOAAwQAAwSAAwoAAwqAAwzAAw1AAw5AAw+AAxEAAxGAAxIAAxKAAxNAAxVAAxWAAxgAAxhAAxmAAxvAAyCAAyDAAyFAAyMAAyOAAyQAAySAAyoAAyqAAyzAAy1AAy5AAy+AAzEAAzGAAzIAAzKAAzNAAzVAAzWAAzeAAzeAAzgAAzhAAzmAAzvAA0CAA0DAA0FAA0MAA0OAA0QAA0SAA0oAA0qAA05AA0+AA1DAA1GAA1IAA1KAA1NAA1XAA1XAA1gAA1hAA1mAA1vAA2CAA2DAA2FAA2WAA2aAA2xAA2zAA27AA29AA29AA3AAA3GAA3KAA3KAA3PAA3UAA3WAA3WAA3YAA3fAA3yAA30AA4BAA46AA4/AA5bAA6BAA6CAA6EAA6EAA6HAA6IAA6KAA6KAA6NAA6NAA6UAA6XAA6ZAA6fAA6hAA6jAA6lAA6lAA6nAA6nAA6qAA6rAA6tAA65AA67AA69AA7AAA7EAA7GAA7GAA7IAA7NAA7QAA7ZAA7cAA7dAA8AAA9HAA9JAA9qAA9xAA+LAA+QAA+XAA+ZAA+8AA++AA/MAA/PAA/PABAAABAhABAjABAnABApABAqABAsABAyABA2ABA5ABBAABBZABCgABDFABDQABD4ABD7ABD7ABEAABFZABFfABGiABGoABH5ABIAABIGABIIABJGABJIABJIABJKABJNABJQABJWABJYABJYABJaABJdABJgABKGABKIABKIABKKABKNABKQABKuABKwABKwABKyABK1ABK4ABK+ABLAABLAABLCABLFABLIABLOABLQABLWABLYABLuABLwABMOABMQABMQABMSABMVABMYABMeABMgABNGABNIABNaABNhABN8ABOgABP0ABQBABZ2ABaAABacABagABbwABcAABcMABcOABcUABcgABc2ABdAABdTABdgABdsABduABdwABdyABdzABeAABfcABfgABfpABgAABgOABgQABgZABggABh3ABiAABipAB4AAB6bAB6gAB75AB8AAB8VAB8YAB8dAB8gAB9FAB9IAB9NAB9QAB9XAB9ZAB9ZAB9bAB9bAB9dAB9dAB9fAB99AB+AAB+0AB+2AB/EAB/GAB/TAB/WAB/bAB/dAB/vAB/yAB/0AB/2AB/+ACAAACBSACBXACBXACBfACBjACBqACBxACB0ACCOACCgACCxACDQACDqACEAACE6ACE9ACFLACFTACGDACGQACPOACQAACQmACRAACRKACRgACT+ACUAACYTACYWACYXACYZACZ9ACaAACaJACcBACcEACcGACcJACcMACcnACcpACdLACdNACdNACdPACdSACdWACdWACdYACdeACdhACeUACeYACevACexACe+ACfQACfrACfwACr/AC6AAC6ZAC6bAC7zAC8AAC/VAC/wAC/7ADAAADA/ADBBADCWADCZADD/ADEFADEsADExADGOADGQADG3ADHwADIcADIgADJDADJRADJ7ADJ/ADLLADLQADL+ADMAADN2ADN7ADPdADPgADP+ADQAAE21AE4AAJ+lAKAAAKSMAKSQAKTGAKwAANejAOAAAPotAPowAPpqAPsAAPsGAPsTAPsXAPsdAPs2APs4APs8APs+APs+APtAAPtBAPtDAPtEAPtGAPuxAPvTAP0/AP1QAP2PAP2SAP3HAP3wAP38AP4AAP4PAP4gAP4jAP4wAP5GAP5JAP5SAP5UAP5mAP5oAP5rAP5wAP50AP52AP78AP7/AP7/AP8BAP++AP/CAP/HAP/KAP/PAP/SAP/XAP/aAP/cAP/gAP/mAP/oAP/uAP/5AP/9AQMAAQMeAQMgAQMjAQMwAQNKAQQAAQQlAQQoAQRNAdAAAdD1AdEAAdEmAdEqAdHdAdQAAdRUAdRWAdScAdSeAdSfAdSiAdSiAdSlAdSmAdSpAdSsAdSuAdS5AdS7AdS7AdS9AdTAAdTCAdTDAdTFAdUFAdUHAdUKAdUNAdUUAdUWAdUcAdUeAdU5AdU7AdU+AdVAAdVEAdVGAdVGAdVKAdVQAdVSAdajAdaoAdfJAdfOAdf/AgAAAqbWAvgAAvodDgABDgABDgAgDgB/DwAAD//9EAAAEP/9"
+# END GENERATED unicode-fold
+def _ucd_val(t, i, w):
+    v = 0
+    for k in range(w):
+        c = ord(t[i + k])
+        v = v * 64 + (c - 65 if c <= 90 and c >= 65 else c - 71 if c >= 97 else c + 4 if c >= 48 else 62 if c == 43 else 63)
+    return v
+def _ucd_find(t, rec, key, keyw):
+    # The index of the record whose first keyw letters encode key, or -1 (binary search).
+    lo, hi = 0, len(t) // rec - 1
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        v = _ucd_val(t, mid * rec, keyw)
+        if v == key: return mid
+        if v < key: lo = mid + 1
+        else: hi = mid - 1
+    return -1
+def _ucd_range(t, rec, cp):
+    # The index of the range record [lo, hi, ...] holding cp, or -1.
+    lo, hi = 0, len(t) // rec - 1
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        if cp < _ucd_val(t, mid * rec, 4): hi = mid - 1
+        elif cp > _ucd_val(t, mid * rec + 4, 4): lo = mid + 1
+        else: return mid
+    return -1
+def _ucd_ccc(cp):
+    i = _ucd_range(_UCD_CCC, 10, cp)
+    return 0 if i < 0 else _ucd_val(_UCD_CCC, i * 10 + 8, 2)
+def _ucd_decompose(cp, out):
+    if 0xAC00 <= cp < 0xAC00 + 11172:
+        s = cp - 0xAC00
+        out.append(0x1100 + s // 588); out.append(0x1161 + (s % 588) // 28)
+        if s % 28: out.append(0x11A7 + s % 28)
+        return
+    i = _ucd_find(_UCD_DECOMP, 12, cp, 4)
+    if i < 0: out.append(cp); return
+    _ucd_decompose(_ucd_val(_UCD_DECOMP, i * 12 + 4, 4), out)
+    b = _ucd_val(_UCD_DECOMP, i * 12 + 8, 4)
+    if b: _ucd_decompose(b, out)
+def _ucd_compose(a, b):
+    if 0x1100 <= a < 0x1113 and 0x1161 <= b < 0x1176:
+        return 0xAC00 + ((a - 0x1100) * 21 + (b - 0x1161)) * 28
+    if 0xAC00 <= a < 0xAC00 + 11172 and (a - 0xAC00) % 28 == 0 and 0x11A8 <= b < 0x11C3:
+        return a + (b - 0x11A7)
+    t = _UCD_COMP
+    lo, hi = 0, len(t) // 12 - 1
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        k = (_ucd_val(t, mid * 12, 4), _ucd_val(t, mid * 12 + 4, 4))
+        if k == (a, b): return _ucd_val(t, mid * 12 + 8, 4)
+        if k < (a, b): lo = mid + 1
+        else: hi = mid - 1
+    return -1
+def _ucd_is_nfc(cps):
+    # NFC(cps) == cps: decompose fully, put non-starters in canonical order, compose (UAX #15).
+    d = []
+    for cp in cps: _ucd_decompose(cp, d)
+    for i in range(1, len(d)):
+        j = i
+        while j > 0 and _ucd_ccc(d[j]) != 0 and _ucd_ccc(d[j - 1]) > _ucd_ccc(d[j]):
+            d[j - 1], d[j] = d[j], d[j - 1]; j -= 1
+    if not d: return True
+    res, starter = [d[0]], 0
+    last = _ucd_ccc(d[0])
+    if last != 0: last = 256   # no starter yet: nothing composes
+    for ch in d[1:]:
+        cc = _ucd_ccc(ch)
+        if last == 0 or last < cc:
+            c = _ucd_compose(res[starter], ch)
+            if c >= 0 and last != 256:
+                res[starter] = c
+                continue
+        if cc == 0: starter = len(res)
+        last = cc
+        res.append(ch)
+    return res == list(cps)
+def _fs_casefold(cp):
+    # cap_fs_casefold: the full case folding of cp, [] if it folds to itself.
+    i = _ucd_find(_UCD_FOLD, 16, cp, 4)
+    if i < 0: return []
+    return [x for x in (_ucd_val(_UCD_FOLD, i * 16 + 4 + 4 * k, 4) for k in range(3)) if x]
+def _fs_key_cp(cp, strip, out):
+    # cap_fs_key_cp: the fold key of cp (case folding, or else canonical decomposition, repeatedly;
+    # with strip, nothing for a default-ignorable code point), appended to out.
+    if strip and _ucd_range(_UCD_IGNORE, 8, cp) >= 0: return
+    f = _fs_casefold(cp)
+    if f:
+        for x in f: _fs_key_cp(x, strip, out)
+        return
+    d = []
+    _ucd_decompose(cp, d)
+    if d == [cp]: out.append(cp); return
+    for x in d: _fs_key_cp(x, strip, out)
+def _fs_cps(b):
+    # The code points of the bytes b, or None if they are not valid UTF-8.
+    out, i = [], 0
+    while i < len(b):
+        if b[i] < 0x80: out.append(b[i]); i += 1; continue
+        k, cp = _utf8_seq(b, i)
+        if not k: return None
+        out.append(cp); i += k
+    return out
+def _fs_fold_key(b, strip):
+    # cap_fs_fold_key: the fold key of the name b in canonical order, or None.
+    cps = _fs_cps(b)
+    if cps is None: return None
+    out = []
+    for cp in cps: _fs_key_cp(cp, strip, out)
+    for i in range(1, len(out)):
+        j = i
+        while j > 0 and _ucd_ccc(out[j]) != 0 and _ucd_ccc(out[j - 1]) > _ucd_ccc(out[j]):
+            out[j], out[j - 1] = out[j - 1], out[j]; j -= 1
+    return out
+def _fs_sole_spelling(b):
+    # cap_fs_sole_spelling: whether the name b is the only spelling of its fold key, ignorables aside.
+    cps = _fs_cps(b)
+    if cps is None: return False
+    prev = 0
+    for cp in cps:
+        i = _ucd_range(_UCD_FOLDCLASS, 9, cp)
+        f = _ucd_val(_UCD_FOLDCLASS, i * 9 + 8, 1) if i >= 0 else 0
+        if f == 1 or (f == 2 and len(cps) > 1): return False
+        cc = _ucd_ccc(cp)
+        if cc and prev and cc != prev: return False
+        prev = cc
+    return True
+def _fs_fold_probe(b, ignorable):
+    # cap_fs_fold_probe: b with one code point replaced by a spelling every kernel folds together
+    # with it, or (ignorable) with U+00AD after its first code point; None if none.
+    i = 0
+    while i < len(b):
+        if b[i] < 0x80: k, cp = 1, b[i]
+        else:
+            k, cp = _utf8_seq(b, i)
+            if not k: return None
+        alt = []
+        if ignorable: alt = [cp, 0xAD]
+        elif _ucd_range(_UCD_OLD, 8, cp) >= 0:
+            j = _ucd_find(_UCD_PARTNER, 8, cp, 4)
+            if j >= 0: alt = [_ucd_val(_UCD_PARTNER, j * 8 + 4, 4)]
+            else:
+                key = []
+                _fs_key_cp(cp, False, key)
+                if 1 <= len(key) <= 3 and key != [cp] and all(x not in (0, 0x2F) and _ucd_range(_UCD_OLD, 8, x) >= 0 for x in key):
+                    alt = key
+        if alt:
+            probe = b[:i] + "".join(chr(x) for x in alt).encode("utf-8") + b[i + k:]
+            if len(probe) <= 255: return probe
+            if ignorable: return None
+        i += k
+    return None
+def _name_ok(t):
+    # cap_name_ok: one name, 1 to 255 bytes of UTF-8 in NFC, that is the same file on every target.
+    n = len(t)
+    if n == 0 or n > 255: return False
+    b = t.encode("latin-1")
+    if b[0] == 0x2D or b[0] == 0x20 or b[n - 1] == 0x20 or b[n - 1] == 0x2E: return False
+    if b[0] == 0x2E and (n == 1 or b[1] == 0x2E or b[1] == 0x5F): return False
+    cps, i, ascii_only = [], 0, True
+    while i < n:
+        c = b[i]
+        if c < 0x80:
+            if c < 0x20 or c == 0x7F or c in b'/\\:*?"<>|': return False
+            cps.append(c); i += 1; continue
+        k, cp = _utf8_seq(b, i)
+        if not k or _ucd_range(_UCD_ALLOWED, 8, cp) < 0: return False
+        cps.append(cp); i += k; ascii_only = False
+    # A Windows device name, in any case, with or without an extension and trailing spaces.
+    stem = 0
+    while stem < n and b[stem] != 0x2E: stem += 1
+    while stem > 0 and b[stem - 1] == 0x20: stem -= 1
+    w = b[:stem].upper()
+    if w in (b"CON", b"PRN", b"AUX", b"NUL", b"CONIN$", b"CONOUT$"): return False
+    if len(w) >= 4 and w[:3] in (b"COM", b"LPT") and (
+            (len(w) == 4 and 0x30 <= w[3] <= 0x39) or (len(w) == 5 and w[3] == 0xC2 and w[4] in (0xB9, 0xB2, 0xB3))):
+        return False
+    return ascii_only or (_ucd_is_nfc(cps) and _bf_images_ok(b))
+def _device_stem(w):
+    # cap_device_stem: w (upper-cased ASCII bytes) is a Windows device name.
+    if w in (b"CON", b"PRN", b"AUX", b"NUL", b"CONIN$", b"CONOUT$"): return True
+    return len(w) >= 4 and w[:3] in (b"COM", b"LPT") and (
+        (len(w) == 4 and 0x30 <= w[3] <= 0x39) or (len(w) == 5 and w[3] == 0xC2 and w[4] in (0xB9, 0xB2, 0xB3)))
+def _bf_images_ok(b):
+    # cap_bf_images_ok: under each code page of BFMAP, the name's best-fit image does not begin
+    # with '-', is not a device name, and is not an 8.3 alias NAME~N.
+    t, recs = _UCD_BFMAP, len(_UCD_BFMAP) // 9
+    for k in range(15):
+        img, i, changed = bytearray(), 0, False
+        while i < len(b):
+            if b[i] < 0x80: img.append(b[i]); i += 1; continue
+            n, cp = _utf8_seq(b, i)
+            if not n: return False
+            lo, hi, at = 0, recs - 1, -1
+            while lo <= hi:
+                mid = (lo + hi) // 2
+                v = _ucd_val(t, mid * 9, 4)
+                if v < cp: lo = mid + 1
+                else:
+                    if v == cp: at = mid
+                    hi = mid - 1
+            byte = -1
+            r = at
+            while 0 <= r < recs and _ucd_val(t, r * 9, 4) == cp and byte < 0:
+                if (_ucd_val(t, r * 9 + 6, 3) >> k) & 1: byte = _ucd_val(t, r * 9 + 4, 2)
+                r += 1
+            if byte >= 0: img.append(byte); changed = True
+            else: img += b[i:i + n]
+            i += n
+        if not changed: continue
+        img = bytes(img)
+        if img[:1] == b"-": return False
+        stem = img.split(b".")[0].rstrip(b" ")
+        if _device_stem(bytes(c - 32 if 0x61 <= c <= 0x7A else c for c in stem)): return False
+        dot = img.rfind(b".")
+        base = img if dot < 0 else img[:dot]
+        tilde = base.rfind(b"~")
+        # Lengths in characters, not bytes: an unconvertible character becomes one default byte.
+        chars = lambda bs: sum((c & 0xC0) != 0x80 for c in bs)
+        if 1 <= tilde and chars(base[:tilde]) <= 6 and 2 <= len(base) - tilde <= 7 and (dot < 0 or chars(img[dot + 1:]) <= 3) and \
+                0x31 <= base[tilde + 1] <= 0x39 and base[tilde + 1:].isdigit() and b"~" not in base[:tilde]:
+            return False
+    return True
+def b_validate_name(t):
+    return t if _name_ok(t) else None
+def b_path_join(*ps): return "/".join(ps)
+def b_path_text(p): return p
+def b_path_name(p): return p.rsplit("/", 1)[-1]
+def b_path_parent(p): return p.rsplit("/", 1)[0] if "/" in p else None
 def b_validate_path(t):
-    # each segment names exactly the file it spells on every target: see cap_path_segment_ok
-    if not t or len(t) > 4096 or t[0] in ("/", "-"): return None
-    for seg in t.split("/"):
-        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,255}", seg) or seg == "." or seg.startswith(("..", "._")) or seg.endswith("."): return None
-        if re.fullmatch(r"(?i:con|prn|aux|nul|com[0-9]|lpt[0-9])", seg.split(".")[0]): return None
-    return t
+    # one or more names joined by '/': never absolute, never empty, never up (CWE-22)
+    if not t or len(t) > 4096: return None
+    return t if all(_name_ok(seg) for seg in t.split("/")) else None
 def b_validate_range(t, lo, hi):
     v = b_validate_int(t)
     return v if v is not None and lo <= v <= hi else None

@@ -2,9 +2,9 @@
 // comparison of the native runtime with the C runtime (tests/native/escapes_agree.py).
 // Mode "lines": every line of standard input. Mode "bytes": the whole input at once, so
 // that newlines and inputs longer than a megabyte are escaped too. The escaped HTML is
-// written raw to the file named by the second argument.
+// written raw to the file named by the second argument (its directory and its name, by position).
 int main() {
-    List<string> a = args(2, 4096, 8192);
+    List<Tainted> a = args(2, 4096, 8192);
     if (a.len() != 2) { return 2; }
     List<Html> pages = new List<Html>();
     if (a[0] == "bytes") {
@@ -28,6 +28,10 @@ int main() {
     }
     Html page = escape_html("");
     for (int i = 0; i < pages.len(); i += 1) { page = page + pages[i]; }
-    if (!write_html_file(a[1], page)) { return 3; }
+    int wrote = -1;
+    if (let d = host_arg_parent(1, "write,create")) {
+        if (let n = arg_name(1)) { wrote = dir_write_html(d, n, page); }
+    }
+    if (wrote != 0) { return 3; }
     return 0;
 }

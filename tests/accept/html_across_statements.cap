@@ -7,7 +7,11 @@ int main() {
     Html v = escape_html(name);
     Html row = "<tr>" + cell(name) + "</tr>";
     Html page = "<p title=\"" + escape_html(name) + "\">" + v + "</p>" + "<table>" + row + "</table>";
-    bool ok = write_html_file("/tmp/capstan-html-across-statements.html", page);
-    if (ok) { println("written"); }
+    if (let t = host_temp_directory()) {
+        if (dir_write_html(t, "html-across-statements.html", page) == 0) { println("written"); }
+        int gone = dir_remove(t, "html-across-statements.html");
+        host_close(t);
+        if (gone != 0) { return 1; }
+    }
     return 0;
 }

@@ -11,7 +11,7 @@ import tempfile
 from pathlib import Path
 
 PROGRAM = """int main() {
-    List<string> argv = args(2, 4, 6);
+    List<Tainted> argv = args(2, 4, 6);
     if (let secret = secret_env("CAPSTAN_BOUND_INPUT_SECRET", 4)) {
         if (!secret_eq(secret, "abcd")) { return 11; }
     } else { return 12; }

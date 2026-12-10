@@ -37,7 +37,7 @@ export void native_usage() {
 }
 
 int main() {
-    List<string> arguments = args(4096, 4096, 16777216);
+    List<Tainted> arguments = args(4096, 4096, 16777216);
     Ctx context = new Ctx{
         files: new List<string>(),
         sources: new List<Tainted>(),
@@ -52,16 +52,18 @@ int main() {
     bool step_override = false;
     string output_path = "";
     string workspace_root = "";
+    int root_at = -1;
+    int out_at = -1;
     List<string> source_paths = new List<string>();
     for (int i = 0; i < arguments.len(); i += 1) {
-        string arg = arguments[i];
+        Tainted arg = arguments[i];
         if (arg == "--direct") {
             direct = true;
         } else if (arg == "--direct-record") {
             direct_record = true;
         } else if (arg == "--direct-steps") {
             if (i + 1 >= arguments.len()) { native_usage(); return 2; }
-            if (let steps = validate_int(taint(arguments[i + 1]))) {
+            if (let steps = validate_int(arguments[i + 1])) {
                 if (steps < 0 || steps > CCAM_MAX_STEPS) {
                     println("capstan native: step budget outside 0.." + int_to_str(CCAM_MAX_STEPS));
                     return 2;
@@ -87,17 +89,19 @@ int main() {
                 native_usage();
                 return 2;
             }
-            workspace_root = arguments[i + 1];
+            workspace_root = escape_c(arguments[i + 1]);
+            root_at = i + 1;
             i += 1;
         } else if (arg == "-o") {
             if (i + 1 >= arguments.len()) {
                 native_usage();
                 return 2;
             }
-            output_path = arguments[i + 1];
+            output_path = escape_c(arguments[i + 1]);
+            out_at = i + 1;
             i += 1;
         } else {
-            source_paths.push(arg);
+            source_paths.push(escape_c(arg));
         }
     }
     if ((step_override || direct_record) && !direct) { native_usage(); return 2; }
@@ -115,9 +119,11 @@ int main() {
             return 2;
         }
     }
-    int workspace = workspace_open(workspace_root);
-    if (workspace < 0) {
-        println("capstan native: cannot open a symlink-free workspace root or kernel lacks openat2");
+    // The workspace and the output are the operator's arguments, opened by position: sources
+    // are read beneath the workspace Directory, never through a link (SINK-TYPES-PATHS-V0.1).
+    Directory? opened = host_arg_directory(root_at, "read");
+    if (let _w = opened) {} else {
+        println("capstan native: cannot open the workspace root");
         return 2;
     }
 
@@ -162,7 +168,11 @@ int main() {
         int remaining = MAX_TOTAL_SOURCE_BYTES - budget.source_bytes;
         int file_limit = MAX_SOURCE_BYTES;
         if (remaining < file_limit) { file_limit = remaining; }
-        if (let source = workspace_read_file(workspace, path, file_limit)) {
+        Tainted? loaded = none;
+        if (let w = opened) {
+            if (let rel = validate_path(path)) { loaded = dir_read(w, rel, file_limit); }
+        }
+        if (let source = loaded) {
             budget.source_bytes += source.len();
             context.sources.push(source);
             members[file_index] = seachest_member(path, source);
@@ -213,7 +223,7 @@ int main() {
             }
         }
     }
-    workspace_close(workspace);
+    if (let w = opened) { host_close(w); }
     seachest_refuse_unpinned(context, members, required, required_by);
     if (error_count(context) > 0) {
         print_diags(context);
@@ -248,7 +258,7 @@ int main() {
         for (int i = 0; i < image.bytes.len(); i += 1) {
             bytes.push(char_str(image.bytes[i]));
         }
-        if (!write_file(output_path, join(bytes, ""))) {
+        if (arg_write(out_at, file_bytes(join(bytes, ""))) != 0) {
             println("capstan native: cannot write ELF file '" + output_path + "'");
             return 1;
         }
@@ -260,7 +270,7 @@ int main() {
         println("capstan native: backend rejected program: " + native.error);
         return 1;
     }
-    if (!write_file(output_path, native.assembly)) {
+    if (arg_write(out_at, file_bytes(native.assembly)) != 0) {
         println("capstan native: cannot write assembly file '" + output_path + "'");
         return 1;
     }

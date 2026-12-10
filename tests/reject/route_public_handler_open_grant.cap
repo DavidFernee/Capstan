@@ -1,11 +1,11 @@
-// expect: route GET / is public, so its handler 'home' runs for anyone, without authentication, but it reaches write_file(); do that in a protected function, so it needs a grant
+// expect: route GET / is public, so its handler 'home' runs for anyone, without authentication, but it reaches sql_query(); do that in a protected function, so it needs a grant
 // spec: decl.route
 // R2: a grant of a public policy costs nothing, so a function protected by one is followed.
 struct Request { string user; int id; }
 struct HomeArgs { string user; }
 public policy Anyone(string user) { return true; }
 HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
-protected(Anyone) bool wipe(Grant<Anyone> g, string u) { return write_file("records.txt", ""); }
+protected(Anyone) bool wipe(Grant<Anyone> g, string u) { sql_query("DELETE FROM records"); return true; }
 string home(string user) {
     if (let g = authorize Anyone(user)) { bool b = wipe(g, user); }
     return user;

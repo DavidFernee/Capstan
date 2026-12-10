@@ -294,25 +294,32 @@ add(96, "Static code injection", "absent", INCLUDE)
 add(97, "Server-side includes injection", "na", note="No web server facility.")
 add(98, "PHP remote file inclusion", "absent", INCLUDE)
 add(99, "Resource injection", "reject",
-    "int main() { if (let p = read_line(65536)) { if (let data = read_file(p, 4096)) { } } return 0; }", "CWE-20")
+    "int main() { if (let here = host_start_directory(\"read,write,create\")) { if (let p = read_line(65536)) { if (let data = dir_read(here, p, 4096)) { } } } return 0; }", "CWE-22",
+    note="SINK-TYPES-PATHS-V0.1: no file operation takes a string or Tainted; a RelPath is made only by validate_path(), validate_name(), arg_name(), path_join() or fixed text the compiler checks, and every operation resolves beneath a Directory.")
 add(113, "HTTP response splitting", "na", note="No HTTP facility yet; header output would follow the CWE-93 rule.")
 add(116, "Improper encoding or escaping of output", "reject",
-    'int main() { string csv = escape_html(taint("=cmd|\' /C calc\'!A0")) + ",1"; bool ok = write_file("out.csv", csv); return 0; }', "CWE-116",
+    'int main() { if (let here = host_start_directory("read,write,create")) { string csv = escape_html(taint("=cmd|\' /C calc\'!A0")) + ",1"; bool ok = (dir_write(here, "out.csv", csv) == 0); } return 0; }', "CWE-116",
     "Escaped text is typed by its context (Html, LogText) and cannot pass as a plain string.")
-add(116, "Improper encoding: JSON-escaped fragment written into a CSV file", "gap",
-    'int main() { string cell = escape_json(taint("=cmd|\' /C calc\'!A0")); bool ok = write_file("out.csv", cell); return 0; }',
-    note="escape_json() returns an untyped string fragment for JSON serializers; typed JSON fragments and sinks are tracked in #250.")
+add(116, "Improper encoding: JSON-escaped fragment written into a CSV file", "reject",
+    'int main() { if (let here = host_start_directory("read,write,create")) { string cell = escape_json(taint("=cmd|\' /C calc\'!A0")); bool ok = (dir_write(here, "out.csv", cell) == 0); } return 0; }', "CWE-434",
+    "SINK-TYPES-V0.1 S2 (rv14 B2): no format-agnostic write. dir_write() takes fixed text or Bytes; computed text is written only by the sink of its format, bound to that format's extensions.")
+add(434, "Unrestricted file type: C-escaped input written as a web page", "reject",
+    'int main() { if (let here = host_start_directory("read,write,create")) { if (let t = read_line(4096)) { bool ok = (dir_write(here, "evil.html", escape_c(t)) == 0); } } return 0; }', "CWE-434",
+    "S2: computed text has no format, so a name chosen for it cannot make a browser read it as HTML.")
+add(434, "Unrestricted file type: CSV text written under an .html name", "reject",
+    'int main() { if (let here = host_start_directory("read,write,create")) { if (let t = read_line(4096)) { bool ok = (dir_write_csv(here, "report.html", escape_csv(t)) == 0); } } return 0; }', "CWE-434",
+    "S2: each typed write is bound to its format's extensions; a validated name that does not fit fails at run time (HOST_FS_FORMAT_MISMATCH, -25).")
 # Typed CSV-context regressions: matching sink, cross-context use, and taint preservation.
 add(116, "HTML context passed to CSV sink", "reject",
-    'int main() { Html cell = escape_html(taint("=1+1")); bool ok = write_csv_file("out.csv", cell); return 0; }', "CWE-116")
+    'int main() { if (let here = host_start_directory("read,write,create")) { Html cell = escape_html(taint("=1+1")); bool ok = (dir_write_csv(here, "out.csv", cell) == 0); } return 0; }', "CWE-116")
 add(116, "CSV context passed to HTML sink", "reject",
-    'int main() { CsvText cell = escape_csv(taint("=1+1")); bool ok = write_html_file("out.html", cell); return 0; }', "CWE-116")
+    'int main() { if (let here = host_start_directory("read,write,create")) { CsvText cell = escape_csv(taint("=1+1")); bool ok = (dir_write_html(here, "out.html", cell) == 0); } return 0; }', "CWE-116")
 add(116, "CSV context passed to terminal output", "reject",
     'int main() { CsvText cell = escape_csv(taint("=1+1")); println(cell); return 0; }', "CWE-116")
 add(116, "Plain string passed to CSV sink", "reject",
-    'int main() { string cell = "ordinary"; bool ok = write_csv_file("out.csv", cell); return 0; }', "CWE-116")
+    'int main() { if (let here = host_start_directory("read,write,create")) { string cell = "ordinary"; bool ok = (dir_write_csv(here, "out.csv", cell) == 0); } return 0; }', "CWE-116")
 add(116, "HTML context passed to format-agnostic file sink", "reject",
-    'int main() { Html cell = escape_html(taint("x")); bool ok = write_file("out.html", cell); return 0; }', "CWE-116")
+    'int main() { if (let here = host_start_directory("read,write,create")) { Html cell = escape_html(taint("x")); bool ok = (dir_write(here, "out.html", cell) == 0); } return 0; }', "CWE-116")
 add(116, "Mixed CSV and HTML contexts concatenated", "reject",
     'int main() { CsvText csv = escape_csv(taint("cell")); Html html = escape_html(taint("markup")); CsvText invalid = csv + html; return 0; }', "CWE-116")
 add(116, "CSV context erased by assignment to string", "reject",
@@ -329,39 +336,43 @@ add(611, "XML external entity reference (XXE)", "absent", XML)
 add(776, "XML entity expansion (billion laughs)", "absent", XML)
 add(917, "Expression language injection", "absent", EVAL)
 add(1236, "CSV formula injection", "reject",
-    'int main() { Tainted cell = taint("=HYPERLINK(\\\"http://evil\\\")"); bool ok = write_csv_file("export.csv", cell); return 0; }', "escape_csv",
+    'int main() { if (let here = host_start_directory("read,write,create")) { Tainted cell = taint("=HYPERLINK(\\\"http://evil\\\")"); bool ok = (dir_write_csv(here, "export.csv", cell) == 0); } return 0; }', "escape_csv",
     "Untrusted text cannot be written to a file unchanged.")
 add(1236, "CSV formula injection (attempt after escape_csv)", "neutral",
-    'int main() { CsvText csv = escape_csv(taint("=HYPERLINK(1)")); bool ok = write_csv_file("/tmp/capstan-cwe1236.csv", csv); println(escape_log(csv)); return 0; }', "\"'=HYPERLINK(1)\"")
+    'int main() { if (let here = host_start_directory("read,write,create")) { CsvText csv = escape_csv(taint("=HYPERLINK(1)")); bool ok = (dir_write_csv(here, "capstan-cwe1236.csv", csv) == 0); println(escape_log(csv)); } return 0; }', "\"'=HYPERLINK(1)\"")
 add(1333, "Inefficient regular expression complexity (ReDoS)", "absent", REGEX)
 add(185, "Incorrect regular expression", "absent", REGEX)
 
 # ---------------------------------------------------------------- files and paths
 add(22, "Path traversal", "reject",
-    "int main() { Tainted name = taint(\"../../etc/passwd\"); if (let f = read_file(name, 4096)) { } return 0; }", "CWE-20")
-add(22, "Path traversal (via an audited trust())", "audited",
-    'int main() { Tainted name = taint("../../etc/passwd"); if (let f = read_file(trust(name, "file name from form"), 4096)) { } return 0; }',
-    note="Possible only through trust(), which needs a written justification and is reported in every build. validate_path() is the safe route.")
+    "int main() { if (let here = host_start_directory(\"read,write,create\")) { Tainted name = taint(\"../../etc/passwd\"); if (let f = dir_read(here, name, 4096)) { } } return 0; }", "CWE-22",
+    note="SINK-TYPES-PATHS-V0.1: no file operation takes a string or Tainted; a RelPath is made only by validate_path(), validate_name(), arg_name(), path_join() or fixed text the compiler checks, and every operation resolves beneath a Directory.")
+add(22, "Path traversal (via an audited trust())", "reject",
+    'int main() { if (let here = host_start_directory("read,write,create")) { Tainted name = taint("../../etc/passwd"); if (let f = dir_read(here, trust(name, "file name from form"), 4096)) { } } return 0; }',
+    "a string is not a path",
+    note="Before SINK-TYPES-PATHS-V0.1 this was possible through trust(). trust() gives a string, and no file operation takes a string: there is no route from text to a place but the validators, beneath a Directory the program was given.")
 add(22, "Path traversal (attempt through validate_path)", "neutral",
     'int main() { if (let p = validate_path(taint("../../etc/passwd"))) { println("accepted"); } else { println("rejected"); } return 0; }', "rejected")
 add(23, "Relative path traversal", "reject",
-    "int main() { string base = \"/srv/files/\"; Tainted n = taint(\"../secret\"); bool ok = write_file(base + n, \"x\"); return 0; }", "CWE-20")
+    "int main() { if (let here = host_start_directory(\"read,write,create\")) { string base = \"/srv/files/\"; Tainted n = taint(\"../secret\"); bool ok = (dir_write(here, base + n, \"x\") == 0); } return 0; }", "CWE-22",
+    note="SINK-TYPES-PATHS-V0.1: no file operation takes a string or Tainted; a RelPath is made only by validate_path(), validate_name(), arg_name(), path_join() or fixed text the compiler checks, and every operation resolves beneath a Directory.")
 add(36, "Absolute path traversal", "reject",
-    "int main() { Tainted n = taint(\"/etc/shadow\"); if (let f = read_file(n, 4096)) { } return 0; }", "CWE-20")
+    "int main() { if (let here = host_start_directory(\"read,write,create\")) { Tainted n = taint(\"/etc/shadow\"); if (let f = dir_read(here, n, 4096)) { } } return 0; }", "CWE-22",
+    note="SINK-TYPES-PATHS-V0.1: no file operation takes a string or Tainted; a RelPath is made only by validate_path(), validate_name(), arg_name(), path_join() or fixed text the compiler checks, and every operation resolves beneath a Directory.")
 add(59, "Improper link resolution before file access (link following)", "na",
-    note="File access follows symbolic links; capability-based file access (v0.6) will address it.")
+    note="No file operation follows a link (SINK-TYPES-PATHS-V0.1): every component beneath a Directory is opened without following one, the last included, and a link gives HOST_FS_DENIED; a root is the operator's argument, resolved once. The atlas cannot make a link, so the attempts are in tests/fs/fs_escape.py.")
 add(73, "External control of file name or path", "reject",
-    "int main() { if (let p = read_line(65536)) { bool ok = write_file(p, \"data\"); } return 0; }", "CWE-20")
-add(434, "Unrestricted upload of file with dangerous type", "na", note="No upload facility.")
+    "int main() { if (let here = host_start_directory(\"read,write,create\")) { if (let p = read_line(65536)) { bool ok = (dir_write(here, p, \"data\") == 0); } } return 0; }", "CWE-22",
+    note="SINK-TYPES-PATHS-V0.1: no file operation takes a string or Tainted; a RelPath is made only by validate_path(), validate_name(), arg_name(), path_join() or fixed text the compiler checks, and every operation resolves beneath a Directory.")
 add(538, "Insertion of sensitive information into externally-accessible file", "reject",
-    'int main() { if (let key = secret_env("API_KEY", 65536)) { bool ok = write_file("public/config.txt", key); } return 0; }', "CWE-532")
+    'int main() { if (let here = host_start_directory("read,write,create")) { if (let key = secret_env("API_KEY", 65536)) { bool ok = (dir_write(here, "public/config.txt", key) == 0); } } return 0; }', "CWE-532")
 add(552, "Files or directories accessible to external parties", "na", note="Deployment concern.")
 add(732, "Incorrect permission assignment for critical resource", "absent", CHMOD)
 add(276, "Incorrect default permissions", "na", note="Files are created with the process umask; a file API with explicit permissions is planned with capabilities.")
 add(377, "Insecure temporary file", "na", note="No temporary-file API.")
 add(367, "Time-of-check time-of-use race", "absent",
-    "int main() { if (file_exists(\"x\")) { if (let d = read_file(\"x\", 4096)) { } } return 0; }",
-    note="There is no separate existence check; read_file(path, 4096) returns the contents or none in one step.")
+    "int main() { if (let here = host_start_directory(\"read,write,create\")) { if (file_exists(\"x\")) { if (let d = dir_read(here, \"x\", 4096)) { } } } return 0; }",
+    note="There is no separate existence check; dir_read(here, path, 4096) returns the contents or none in one step, resolving the name once.")
 
 # ---------------------------------------------------------------- environment and execution
 add(15, "External control of system or configuration setting", "absent", SETENV)
@@ -380,9 +391,9 @@ add(250, "Execution with unnecessary privileges", "na", note="Deployment concern
 
 # ---------------------------------------------------------------- cryptography and randomness
 add(256, "Plaintext storage of a password", "reject",
-    'int main() { if (let pw = read_line(65536)) { bool ok = write_file("users.db", "alice:" + pw); } return 0; }', "CWE-256")
+    'int main() { if (let here = host_start_directory("read,write,create")) { if (let pw = read_line(65536)) { bool ok = (dir_write(here, "users.db", "alice:" + pw) == 0); } } return 0; }', "CWE-256")
 add(257, "Storing passwords in a recoverable format", "reject",
-    'int main() { if (let pw = read_line(65536)) { bool ok = write_file("users.db", escape_html(pw)); } return 0; }', "CWE-256")
+    'int main() { if (let here = host_start_directory("read,write,create")) { if (let pw = read_line(65536)) { bool ok = (dir_write(here, "users.db", escape_html(pw)) == 0); } } return 0; }', "CWE-256")
 add(259, "Use of hard-coded password", "reject", "int main() { string admin_password = \"letmein\"; return 0; }", "CWE-798")
 add(798, "Use of hard-coded credentials", "reject",
     "struct Client { string api_key; }\nint main() { Client c = new Client{api_key: \"sk_live_42\"}; return 0; }", "CWE-798")
@@ -395,7 +406,7 @@ add(798, "Hard-coded password-like literal under an innocuous name", "gap",
 add(321, "Use of hard-coded cryptographic key", "reject", "int main() { string signing_secret = \"0123456789abcdef\"; return 0; }", "CWE-798")
 add(311, "Missing encryption of sensitive data", "na", note="No encryption API yet (seal()/open() planned for v0.6).")
 add(312, "Cleartext storage of sensitive information", "reject",
-    'int main() { if (let k = secret_env("DB_KEY", 65536)) { bool ok = write_file("cache.txt", k); } return 0; }', "CWE-532")
+    'int main() { if (let here = host_start_directory("read,write,create")) { if (let k = secret_env("DB_KEY", 65536)) { bool ok = (dir_write(here, "cache.txt", k) == 0); } } return 0; }', "CWE-532")
 add(319, "Cleartext transmission of sensitive information", "absent", NET)
 add(326, "Inadequate encryption strength", "absent", ENCRYPT)
 add(327, "Use of a broken or risky cryptographic algorithm", "reject", "int main() { string h = sha1(\"x\"); return 0; }", "CWE-327")
@@ -443,18 +454,21 @@ add(862, "Missing authorization", "reject",
 add(862, "Missing authorization (record read with no grant)", "reject",
     SENS + "string read_any(Record r) { return r.body; }" + MAIN, "CWE-862",
     "Fields of a sensitive struct can only be read in protected functions, policies and tests.")
+# Data from outside the program in a public route is read behind a grant: SINK-TYPES-PATHS-V0.1 removed
+# read_file(), the one outside input that needed none.
+OUTSIDE = "policy Insider(string user) { return user == \"admin\"; }\nprotected(Insider) Tainted? outside_read(Grant<Insider> g, string user) { return read_line(4096); }\nTainted? outside(int max) { if (let g = authorize Insider(\"admin\")) { return outside_read(g, \"admin\"); } return none; }\n"
 PUBLIC_ROUTE = "struct Request { string user; int id; }\nstruct HomeArgs { string user; }\npublic policy Anyone(string user) { return true; }\nHomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }\n"
 add(862, "Missing authorization (data type not declared sensitive)", "assumed",
     USERS + 'string read_any(Record r) { return r.body; }\nint main() { println(read_any(new Record{owner: 1, body: "own data"})); return 0; }', "own data",
     note="No entry point reaches it: only main, run by the user the operating system authenticated (assumption A1 of PROTECTED-BY-DEFAULT.md), reads the record, with that user's own authority. Behind a public entry point R3 protects every struct and enum that is not public, and D1's input labels keep outside data out of public types and public responses (the attempts below). Before D1 this attempt was recorded as a gap.")
 add(862, "Missing authorization (outside data returned from a public route)", "reject",
-    PUBLIC_ROUTE + 'string home(string user) { if (let t = read_file("secrets.txt", 4096)) { if (let v = validate_ident(t)) { return v; } } return ""; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
+    PUBLIC_ROUTE + OUTSIDE + 'string home(string user) { if (let t = outside(4096)) { if (let v = validate_ident(t)) { return v; } } return ""; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
     "CWE-862", "D1 (L2): what a public route's handler returns carries no label from outside the program; the requester's own data may go back to them.")
 add(862, "Missing authorization (outside data stored in a public struct through an alias)", "reject",
-    PUBLIC_ROUTE + 'public struct Page { string title; List<string> items; }\nPage home(string user) { Page p = new Page{title: "t", items: new List<string>()}; List<string> l = p.items; if (let t = read_file("s", 99)) { if (let v = validate_ident(t)) { l.push(v); } } return p; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
+    PUBLIC_ROUTE + OUTSIDE + 'public struct Page { string title; List<string> items; }\nPage home(string user) { Page p = new Page{title: "t", items: new List<string>()}; List<string> l = p.items; if (let t = outside(99)) { if (let v = validate_ident(t)) { l.push(v); } } return p; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
     "CWE-862", "D1 (L1): a public type, and everything it holds, carries only what the program itself wrote; the analysis follows aliases.")
 add(862, "Missing authorization (a branch on outside data decides what is served)", "reject",
-    PUBLIC_ROUTE + 'string home(string user) { string out = "no"; if (let t = read_file("s", 99)) { if (t.len() > 3) { out = "yes"; } } return out; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
+    PUBLIC_ROUTE + OUTSIDE + 'string home(string user) { string out = "no"; if (let t = outside(99)) { if (t.len() > 3) { out = "yes"; } } return out; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
     "CWE-862", "Implicit flows count: a value chosen under a branch on outside data carries its label.")
 add(862, "Missing authorization (a public route returns a field of an undeclared record)", "reject",
     PUBLIC_ROUTE + 'struct Record { int id; string owner; }\nconst Record FIRST = new Record{id: 1, owner: "ada"};\nstring home(string user) { return FIRST.owner; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
@@ -491,7 +505,7 @@ add(287, "Improper authentication", "logic",
     'bool authenticate(Tainted user, Tainted pw) { return user == "admin"; }' + MAIN,
     note="Authentication logic is a design decision; a session and authentication framework is on the roadmap.")
 add(306, "Missing authentication for critical function (a public route deletes records)", "reject",
-    PUBLIC_ROUTE + 'string home(string user) { bool ok = write_file("records.txt", ""); return user; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
+    PUBLIC_ROUTE + 'string home(string user) { bool ok = (dir_write(here, "records.txt", "") == 0); return user; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
     "CWE-306", "R2 (docs/architecture/PROTECTED-BY-DEFAULT.md): a public entry point is unauthenticated code, so it may act outside the program only through a protected function, which needs a grant.")
 add(306, "Missing authentication for critical function (the effect two calls down)", "reject",
     PUBLIC_ROUTE + 'void wipe() { run("rm", "--", "records.db"); }\nvoid tidy() { wipe(); }\nstring home(string user) { tidy(); return user; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
@@ -500,10 +514,10 @@ add(306, "Missing authentication for critical function (shared state changed)", 
     PUBLIC_ROUTE + 'const List<string> VISITS = new List<string>();\nstring home(string user) { VISITS.push(user); return user; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
     "CWE-306", "State that outlives the request counts as a critical effect: a constant's collection changed in place.")
 add(306, "Missing authentication for critical function (the effect in a policy the handler evaluates)", "reject",
-    PUBLIC_ROUTE + 'policy Evil(string u) { bool b = write_file("records.txt", ""); return false; }\nstring home(string user) { if (let g = authorize Evil(user)) { } return user; }\nroute GET "/" public policy Anyone load load_home handle home;\ntest "d" { assert_denied Evil("x"); }' + MAIN,
+    PUBLIC_ROUTE + 'policy Evil(string u) { bool b = (dir_write(here, "records.txt", "") == 0); return false; }\nstring home(string user) { if (let g = authorize Evil(user)) { } return user; }\nroute GET "/" public policy Anyone load load_home handle home;\ntest "d" { assert_denied Evil("x"); }' + MAIN,
     "CWE-306", "authorize evaluates the policy's body behind the entry point, so the rule follows it.")
 add(306, "Missing authentication for critical function (a grant of a public policy)", "reject",
-    PUBLIC_ROUTE + 'protected(Anyone) bool wipe(Grant<Anyone> g, string u) { return write_file("records.txt", ""); }\nstring home(string user) { if (let g = authorize Anyone(user)) { bool b = wipe(g, user); } return user; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
+    PUBLIC_ROUTE + 'protected(Anyone) bool wipe(Grant<Anyone> g, string u) { return (dir_write(here, "records.txt", "") == 0); }\nstring home(string user) { if (let g = authorize Anyone(user)) { bool b = wipe(g, user); } return user; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
     "CWE-306", "A grant of a public policy costs nothing, so a function protected by one is no authentication: the rule walks into it.")
 add(306, "Missing authentication for critical function (a constant changed through an alias)", "reject",
     PUBLIC_ROUTE + 'const List<string> VISITS = new List<string>();\nvoid add(List<string> l, string u) { l.push(u); }\nstring home(string user) { add(VISITS, user); return user; }\nroute GET "/" public policy Anyone load load_home handle home;' + MAIN,
@@ -572,14 +586,14 @@ add(316, "Cleartext storage of sensitive information in memory", "na", note="As 
 # ---------------------------------------------------------------- error handling
 add(248, "Uncaught exception", "absent", EXCEPT)
 add(252, "Unchecked return value", "reject",
-    "int main() { write_file(\"out.txt\", \"data\"); return 0; }", "CWE-252", "Warning; an error with --strict (tested that way).")
+    "int main() { if (let here = host_start_directory(\"read,write,create\")) { dir_write(here, \"out.txt\", \"data\"); } return 0; }", "CWE-252", "Warning; an error with --strict (tested that way).")
 add(253, "Incorrect check of function return value", "reject",
-    "int main() { int ok = write_file(\"x\", \"y\"); return 0; }", "type mismatch")
+    "int main() { if (let here = host_start_directory(\"read,write,create\")) { int ok = (dir_write(here, \"x\", \"y\") == 0); } return 0; }", "type mismatch")
 add(390, "Detection of error condition without action", "reject",
-    "int main() { if (let d = read_file(\"config\", 4096)) { println(\"loaded\"); } else { } return 0; }", "CWE-390",
+    "int main() { if (let here = host_start_directory(\"read,write,create\")) { if (let d = dir_read(here, \"config\", 4096)) { println(\"loaded\"); } else { } } return 0; }", "CWE-390",
     "An empty else is a warning; an error with --strict (tested that way).")
 add(391, "Unchecked error condition", "reject",
-    "int main() { Tainted? d = read_file(\"config\", 4096); println(int_to_str(d.len())); return 0; }", "CWE-476")
+    "int main() { if (let here = host_start_directory(\"read,write,create\")) { Tainted? d = dir_read(here, \"config\", 4096); println(int_to_str(d.len())); } return 0; }", "CWE-476")
 add(396, "Declaration of catch for generic exception", "absent", EXCEPT)
 add(397, "Declaration of throws for generic exception", "absent", EXCEPT)
 add(617, "Reachable assertion", "reject",
@@ -590,7 +604,7 @@ add(636, "Not failing securely (failing open)", "reject",
 add(754, "Improper check for unusual or exceptional conditions", "reject",
     "int main() { Map<int> m = new Map<int>(); int v = m.get(\"k\"); return v; }", "CWE-476")
 add(755, "Improper handling of exceptional conditions", "reject",
-    "int main() { Tainted? f = read_file(\"x\", 4096); Tainted t = f; return 0; }", "CWE-476")
+    "int main() { if (let here = host_start_directory(\"read,write,create\")) { Tainted? f = dir_read(here, \"x\", 4096); Tainted t = f; } return 0; }", "CWE-476")
 
 # ---------------------------------------------------------------- concurrency
 add(362, "Concurrent execution using shared resource with improper synchronization (race)", "absent", THREAD)
@@ -768,16 +782,16 @@ add(88, "Argument injection (computed argument read as an option)", "reject",
     'int main() { if (let t = read_line(65536)) { if (let n = validate_int(t)) { run("head", "-n", int_to_str(n), "log"); } } return 0; }', "CWE-88",
     "No argument of run() is computed text (Arg), and a number computed at run time stands only as the value of a long option written before it (\"--lines=\" + int_to_str(n)), never as a word of its own; validate_path() also refuses a leading '-'.")
 add(79, "Cross-site scripting (escaped text in an unquoted attribute)", "reject",
-    'int main() { if (let t = read_line(65536)) { bool ok = write_file("p.html", "<img src=" + escape_html(t) + ">"); } return 0; }', "CWE-79")
+    'int main() { if (let here = host_start_directory("read,write,create")) { if (let t = read_line(65536)) { bool ok = (dir_write(here, "p.html", "<img src=" + escape_html(t) + ">") == 0); } } return 0; }', "CWE-79")
 add(79, "Cross-site scripting (escaped text in a URL attribute)", "reject",
-    'int main() { if (let t = read_line(65536)) { bool ok = write_file("p.html", "<a href=\\"" + escape_html(t) + "\\">x</a>"); } return 0; }', "CWE-79")
+    'int main() { if (let here = host_start_directory("read,write,create")) { if (let t = read_line(65536)) { bool ok = (dir_write(here, "p.html", "<a href=\\"" + escape_html(t) + "\\">x</a>") == 0); } } return 0; }', "CWE-79")
 add(79, "Cross-site scripting (escaped text in a script block)", "reject",
-    'int main() { if (let t = read_line(65536)) { bool ok = write_file("p.html", "<script>var n = \'" + escape_html(t) + "\';</script>"); } return 0; }', "CWE-79")
+    'int main() { if (let here = host_start_directory("read,write,create")) { if (let t = read_line(65536)) { bool ok = (dir_write(here, "p.html", "<script>var n = \'" + escape_html(t) + "\';</script>") == 0); } } return 0; }', "CWE-79")
 add(79, "Cross-site scripting (Html assembled across separate statements)", "reject",
-    'int main() { if (let t = read_line(65536)) { Html v = escape_html(t); Html page = "<img src=" + v + ">"; bool ok = write_html_file("p.html", page); } return 0; }',
+    'int main() { if (let here = host_start_directory("read,write,create")) { if (let t = read_line(65536)) { Html v = escape_html(t); Html page = "<img src=" + v + ">"; bool ok = (dir_write_html(here, "p.html", page) == 0); } } return 0; }',
     "CWE-79", "Any Html value joined after markup is checked against the context the markup before it leaves open, whether it is escape_html()'s result or a variable, call or field holding Html. Before this the attempt was recorded as a gap.")
 add(79, "Cross-site scripting (an open tag carried in an Html value)", "reject",
-    'Html opener(Tainted u) { return "<p>" + escape_html(u) + "<a href=\\""; }\nint main() { if (let t = read_line(65536)) { Html page = opener(t) + escape_html(t) + "\\">x</a>"; bool ok = write_html_file("p.html", page); } return 0; }',
+    'Html opener(Tainted u) { return "<p>" + escape_html(u) + "<a href=\\""; }\nint main() { if (let here = host_start_directory("read,write,create")) { if (let t = read_line(65536)) { Html page = opener(t) + escape_html(t) + "\\">x</a>"; bool ok = (dir_write_html(here, "p.html", page) == 0); } } return 0; }',
     "CWE-79", "Every value of type Html is complete markup: an Html value may not end inside a tag, a script or style element or a comment, so the context of a later join is always known.")
 add(1007, "Insufficient visual distinction of homoglyphs and invisible characters (Trojan Source)", "reject",
     "int main() { bool admin = false; /* \u202e } \u2066if (admin)\u2069 \u2066 */ return 0; }", "CWE-1007",
@@ -824,7 +838,6 @@ for _cwe, _name, _payload in [
     (40, "Path traversal: '\\\\\\\\UNC\\\\share\\\\name'", "\\\\\\\\UNC\\\\share\\\\name"),
     (46, "Path equivalence: 'filename ' (trailing space)", "filename "),
     (47, "Path equivalence: ' filename' (leading space)", " filename"),
-    (48, "Path equivalence: 'file name' (internal whitespace)", "file name"),
     (49, "Path equivalence: 'filename/' (trailing slash)", "filename/"),
     (50, "Path equivalence: '//multiple/leading/slash'", "//multiple/leading/slash"),
     (51, "Path equivalence: '/multiple//internal/slash'", "/multiple//internal/slash"),
@@ -834,7 +847,6 @@ for _cwe, _name, _payload in [
     (55, "Path equivalence: '/./' (single dot directory)", "dir/./file"),
     (56, "Path equivalence: 'filedir*' (wildcard)", "filedir*"),
     (57, "Path equivalence: 'fakedir/../realdir/filename'", "fakedir/../realdir/filename"),
-    (58, "Path equivalence: Windows 8.3 filename", "PROGRA~1"),
     (69, "Windows ::DATA alternate data stream", "file.txt::$DATA"),
     # Each segment names exactly the file it spells on every target (cap_path_segment_ok):
     (32, "Path traversal: '...' (triple dot)", "a/.../b"),
@@ -846,6 +858,16 @@ for _cwe, _name, _payload in [
     (72, "Apple HFS+ alternate data stream path ('..namedfork')", "file/..namedfork/rsrc"),
 ]:
     add(_cwe, _name, "neutral", _vp(_payload), "rejected")
+
+# Names are Unicode (SINK-TYPES-PATHS-V0.1, decision D4): an inner space and '~' are part of a name, so
+# validate_path() accepts these two. What would make them equivalent to another name is the file system,
+# and that is closed at the operation: every dir_ operation acts only on the entry stored as exactly the
+# bytes asked for, and fails with HOST_FS_NAME_COLLISION (-24) where the file system would match another
+# spelling (the exact-name rule, C16; tests/fs/fs_names.py).
+add(48, "Path equivalence: 'file name' (internal whitespace)", "neutral", _vp("file name"), "accepted",
+    note="A name with an inner space is one name (D4). It names exactly the entry stored with those bytes: no file system trims an inner space, and a leading or trailing one is refused.")
+add(58, "Path equivalence: Windows 8.3 filename", "neutral", _vp("PROGRA~1"), "accepted",
+    note="PROGRA~1 is a valid name (D4), and an operation by it reaches only an entry stored as exactly PROGRA~1: where a volume would resolve it as the short name of another entry, the exact-name rule refuses it (-24).")
 
 add(1389, "Incorrect parsing of numbers with different radices (leading zero)", "neutral",
     'int main() { if (let n = validate_int(taint("010"))) { println(int_to_str(n)); } else { println("rejected"); } return 0; }', "rejected",
@@ -868,13 +890,13 @@ add(615, "Inclusion of sensitive information in source code comments (token in a
 # XSS variants, through escape_html() and the context rules of CWE-79.
 add(82, "XSS in attributes of IMG tags", "reject",
     'int main() { if (let t = read_line(1000)) { Html p = "<img src=" + escape_html(t) + ">"; '
-    'bool ok = write_html_file("o.html", p); } return 0; }', "CWE-79")
+    'bool ok = (dir_write_html(here, "o.html", p) == 0); } return 0; }', "CWE-79")
 add(83, "XSS in an unquoted attribute", "reject",
     'int main() { Html p = "<div title=" + escape_html(taint("x onmouseover=alert(1)")) + ">"; '
-    'bool ok = write_html_file("o.html", p); return 0; }', "CWE-79")
+    'bool ok = (dir_write_html(here, "o.html", p) == 0); return 0; }', "CWE-79")
 add(84, "XSS through an encoded URI scheme", "reject",
     'int main() { Html p = "<a href=\\"" + escape_html(taint("jav&#x09;ascript:alert(1)")) + "\\">x</a>"; '
-    'bool ok = write_html_file("o.html", p); return 0; }', "CWE-79")
+    'bool ok = (dir_write_html(here, "o.html", p) == 0); return 0; }', "CWE-79")
 add(85, "Doubled character XSS manipulation", "neutral",
     'int main() { Html p = "<p>" + escape_html(taint("<<script>script>alert(1)<</script>/script>")) + "</p>"; '
     'println(escape_log(p)); return 0; }', "&lt;&lt;script&gt;script&gt;")
@@ -882,7 +904,7 @@ add(81, "XSS in an error message web page", "neutral",
     'int main() { Html p = "<p>Not found: " + escape_html(taint("<script>alert(1)</script>")) + "</p>"; '
     'println(escape_log(p)); return 0; }', "Not found: &lt;script&gt;")
 add(838, "Encoding for the wrong output context (HTML-escaped text into CSV)", "reject",
-    'int main() { bool ok = write_csv_file("o.csv", escape_html(taint("=1+1"))); return 0; }', "CWE-116")
+    'int main() { if (let here = host_start_directory("read,write,create")) { bool ok = (dir_write_csv(here, "o.csv", escape_html(taint("=1+1"))) == 0); } return 0; }', "CWE-116")
 
 # Delimiter and special-element variants of injection (CWE-138 to CWE-165), each at the sink where it matters.
 add(141, "Improper neutralisation of argument delimiters", "reject",
@@ -920,7 +942,7 @@ add(456, "Missing initialisation of a variable", "reject", UNINIT, "CWE-457")
 add(454, "External initialisation of trusted variables", "reject",
     "int main() { if (let t = read_line(100)) { string role = t; } return 0; }", "CWE-20")
 add(258, "Password read from a configuration file", "reject",
-    'int main() { if (let cfg = read_file("app.conf", 4096)) { Secret pw = cfg; } return 0; }', "expected Secret, found Tainted",
+    'int main() { if (let here = host_start_directory("read,write,create")) { if (let cfg = dir_read(here, "app.conf", 4096)) { Secret pw = cfg; } } return 0; }', "expected Secret, found Tainted",
     note="A Secret only comes from secret_env(); file contents are Tainted.")
 add(1024, "Comparison of incompatible types", "reject",
     'int main() { if (1 == "1") { return 1; } return 0; }', "cannot compare int with string")
@@ -1022,7 +1044,10 @@ def check(e, d):
     if b.returncode != 0:
         return "generated C did not compile"
     try:
-        r = subprocess.run([exe], capture_output=True, timeout=60, env=dict(os.environ, CAPSTAN_MAX_HEAP="64M", KEY="k", API_KEY="k", TOKEN="t", DB_KEY="k", DB_PASSWORD="p"))
+        # In the attempt's own temporary directory: a program that writes a file beneath its start
+        # directory writes it there, never into the checkout (rv14 L5).
+        r = subprocess.run([exe], capture_output=True, timeout=60, cwd=d,
+                           env=dict(os.environ, CAPSTAN_MAX_HEAP="64M", KEY="k", API_KEY="k", TOKEN="t", DB_KEY="k", DB_PASSWORD="p"))
     except subprocess.TimeoutExpired:
         return "program did not finish"
     so, se = r.stdout.decode(errors="replace"), r.stderr.decode(errors="replace")

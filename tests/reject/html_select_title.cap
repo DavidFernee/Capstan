@@ -2,9 +2,14 @@
 // spec: types.html builtins.escapers
 // CWE-79: inside select, title is not RCDATA, so a script in it runs; the scan stops following select.
 int main() {
-    if (let t = read_line(65536)) {
-        Html page = "<select><title><script>" + escape_html(t) + "</script></title></select>";
-        bool ok = write_html_file("p.html", page);
+    if (let cwd = host_start_directory("write,create")) {
+        if (let t = read_line(65536)) {
+            Html page = "<select><title><script>" + escape_html(t) + "</script></title></select>";
+            bool ok = (dir_write_html(cwd, "p.html", page) == 0);
+        }
+        return 0;
+    } else {
+        println("cannot open the start directory");
+        return 1;
     }
-    return 0;
 }

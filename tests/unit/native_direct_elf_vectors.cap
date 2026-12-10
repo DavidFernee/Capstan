@@ -1,6 +1,6 @@
 // Compiled by native_direct_elf.py together with the direct backend. Both
 // consumers receive the same typed CCAM object and step budget.
-void direct_vector(string directory, string name, List<int> types,
+void direct_vector(Directory directory, string name, List<int> types,
                    List<CCAMInstruction> code, int steps) {
     List<CCAMFunction> functions = new List<CCAMFunction>();
     string function_name = "main";
@@ -23,8 +23,8 @@ void direct_vector(string directory, string name, List<int> types,
 
     CCAMDirectResult record = ccam_direct_elf_with_record(functions, 0, steps, true);
     if (!record.ok) { exit(1); }
-    direct_write_vector(directory + "/" + name, image.bytes);
-    direct_write_vector(directory + "/" + name + ".record", record.bytes);
+    direct_write_vector(directory, name, image.bytes);
+    direct_write_vector(directory, name + "-record", record.bytes);
 
     // Report the reference fields independently of the emitted ELF.
     println(name + "\t" + machine.trap_code + "\t" + int_to_str(machine.halt_value) +
@@ -32,12 +32,14 @@ void direct_vector(string directory, string name, List<int> types,
         "\t" + int_to_str(machine.trap_pc) + "\t" + machine.trap_detail);
 }
 
-void direct_write_vector(string path, List<int> image) {
+void direct_write_vector(Directory directory, string name, List<int> image) {
     List<string> bytes = new List<string>();
     for (int i = 0; i < image.len(); i += 1) {
         bytes.push(char_str(image[i]));
     }
-    if (!write_file(path, join(bytes, ""))) { exit(1); }
+    int wrote = -1;
+    if (let path = validate_name(name)) { wrote = dir_write_exec(directory, path, file_bytes(join(bytes, ""))); }
+    if (wrote != 0) { exit(1); }
 }
 
 CCAMInstruction direct_constant(int dst, int value) {
@@ -47,7 +49,7 @@ CCAMInstruction direct_constant(int dst, int value) {
     return ins;
 }
 
-void direct_arithmetic_vectors(string directory) {
+void direct_arithmetic_vectors(Directory directory) {
     List<int> types = new List<int>();
     types.push(CCAM_TYPE_INT);
     types.push(CCAM_TYPE_INT);
@@ -78,7 +80,7 @@ void direct_arithmetic_vectors(string directory) {
     direct_vector(directory, "full-width-return", types, code, 4);
 }
 
-void direct_control_vectors(string directory) {
+void direct_control_vectors(Directory directory) {
     List<int> types = new List<int>();
     types.push(CCAM_TYPE_INT);
     types.push(CCAM_TYPE_BOOL);
@@ -112,7 +114,7 @@ void direct_control_vectors(string directory) {
 
 // Observe both the returned offset and resulting cursor via the raw
 // result file. A failed reservation writes the unchanged cursor alone.
-void direct_arena_vector(string directory, string name, int used, int count) {
+void direct_arena_vector(Directory directory, string name, int used, int count) {
     int capacity = 16;
     AGRuntimeRegion model = new AGRuntimeRegion{capacity: capacity, used: used};
     int expected = ag_region_reserve(model, count);
@@ -135,11 +137,11 @@ void direct_arena_vector(string directory, string name, int used, int count) {
     if (!linked.ok) { exit(1); }
     NativeElfImage image = native_elf64_image_with_stack(linked.bytes, 0, true);
     if (!image.ok) { exit(1); }
-    direct_write_vector(directory + "/" + name, image.bytes);
+    direct_write_vector(directory, name, image.bytes);
     println(name + "\t" + int_to_str(expected) + "\t" + int_to_str(model.used));
 }
 
-void direct_record_vector(string directory, string name, int offset, int descriptor) {
+void direct_record_vector(Directory directory, string name, int offset, int descriptor) {
     int value = -9223372036854775807 - 1;
     CCAMHeapCreateResult created = ccam_heap_create(1024, 2);
     List<int> types = new List<int>();
@@ -187,30 +189,37 @@ void direct_record_vector(string directory, string name, int offset, int descrip
     if (!linked.ok) { exit(1); }
     NativeElfImage image = native_elf64_image_with_stack(linked.bytes, 0, true);
     if (!image.ok) { exit(1); }
-    direct_write_vector(directory + "/" + name, image.bytes);
+    direct_write_vector(directory, name, image.bytes);
     int status = 79;
     if (valid) { status = 0; }
     println(name + "\t" + int_to_str(status) + "\t" + int_to_str(expected));
 }
 
 int main() {
-    List<string> arguments = args(1, 4096, 4096);
+    List<Tainted> arguments = args(1, 4096, 4096);
     if (arguments.len() != 1) { return 2; }
-    direct_arithmetic_vectors(arguments[0]);
-    direct_control_vectors(arguments[0]);
-    direct_arena_vector(arguments[0], "arena-within", 3, 5);
-    direct_arena_vector(arguments[0], "arena-exact", 3, 13);
-    direct_arena_vector(arguments[0], "arena-empty-at-end", 16, 0);
-    direct_arena_vector(arguments[0], "arena-over", 3, 14);
-    direct_arena_vector(arguments[0], "arena-negative-size", 3, -1);
-    direct_arena_vector(arguments[0], "arena-invalid-cursor", -1, 1);
-    direct_arena_vector(arguments[0], "arena-cursor-over", 17, 0);
-    direct_arena_vector(arguments[0], "arena-oversized-size", 3, 9223372036854775807);
-    direct_record_vector(arguments[0], "record-first", 0, 7);
-    direct_record_vector(arguments[0], "record-second", 16, 7);
-    direct_record_vector(arguments[0], "record-wrong-descriptor", 16, 8);
-    direct_record_vector(arguments[0], "record-negative-offset", -16, 7);
-    direct_record_vector(arguments[0], "record-unaligned-offset", 8, 7);
-    direct_record_vector(arguments[0], "record-unallocated-offset", 32, 7);
+    // The output directory is the operator's argument (SINK-TYPES-PATHS-V0.1).
+    Directory? out = host_arg_directory(0, "write,create");
+    if (let d = out) { return write_all(d); }
+    return 2;
+}
+
+int write_all(Directory directory) {
+    direct_arithmetic_vectors(directory);
+    direct_control_vectors(directory);
+    direct_arena_vector(directory, "arena-within", 3, 5);
+    direct_arena_vector(directory, "arena-exact", 3, 13);
+    direct_arena_vector(directory, "arena-empty-at-end", 16, 0);
+    direct_arena_vector(directory, "arena-over", 3, 14);
+    direct_arena_vector(directory, "arena-negative-size", 3, -1);
+    direct_arena_vector(directory, "arena-invalid-cursor", -1, 1);
+    direct_arena_vector(directory, "arena-cursor-over", 17, 0);
+    direct_arena_vector(directory, "arena-oversized-size", 3, 9223372036854775807);
+    direct_record_vector(directory, "record-first", 0, 7);
+    direct_record_vector(directory, "record-second", 16, 7);
+    direct_record_vector(directory, "record-wrong-descriptor", 16, 8);
+    direct_record_vector(directory, "record-negative-offset", -16, 7);
+    direct_record_vector(directory, "record-unaligned-offset", 8, 7);
+    direct_record_vector(directory, "record-unallocated-offset", 32, 7);
     return 0;
 }

@@ -7,7 +7,7 @@ directory, a FIFO with a writer attached that never writes (a read that blocked 
 a file with a second hard link, and a subdirectory. Everything the program must refuse it
 must refuse without following, blocking or changing anything.
 
-Usage: python3 -I tests/fs/fs_ops.py ROOT [--sanitize | --native | --stage0 | --big | --expect-unsupported] [--walk]
+Usage: python3 -I tests/fs/fs_ops.py ROOT [--sanitize | --native | --stage0 | --big | --expect-unsupported] [--walk] [--no-rename2]
 
 --walk builds the C runtime with -DCAP_FS_FORCE_WALK, which selects on Linux the component-wise
 resolution that macOS always uses (runtime/capstan_rt.h, cap_fs_walk), so that code is run
@@ -16,6 +16,9 @@ against the same hostile tree on every platform.
 import os, subprocess, sys, tempfile, threading, time
 
 WALK = ["-DCAP_FS_FORCE_WALK"] if "--walk" in sys.argv else []
+# --no-rename2: the C runtime as on a file system with no rename that never replaces, so a new
+# file is placed by the hard-link fallback of cap_fs_place_new (rv14 L3).
+WALK += ["-DCAP_FS_TEST_NO_RENAME2"] if "--no-rename2" in sys.argv else []
 
 HE = {"INVALID_ARGUMENT": -1, "INVALID_CAPABILITY": -2, "LIMIT": -8, "DENIED": -20,
       "NOT_FOUND": -21, "EXISTS": -22, "NOT_REGULAR": -23}
@@ -30,8 +33,8 @@ def expected():
         "read-symlink-out none %d" % e["DENIED"],
         "read-symlink-in none %d" % e["DENIED"],
         "read-through-dirlink none %d" % e["DENIED"],
-        "read-dotdot none %d" % e["INVALID_ARGUMENT"],
-        "read-absolute none %d" % e["INVALID_ARGUMENT"],
+        "read-dotdot not-a-path",
+        "read-absolute not-a-path",
         "read-fifo none %d" % e["NOT_REGULAR"],
         "read-hardlink none %d" % e["NOT_REGULAR"],
         "read-directory none %d" % e["NOT_REGULAR"],
@@ -57,7 +60,7 @@ def expected():
         "sub-widen none %d" % e["DENIED"],
         "sub-after-parent-closed none %d" % e["INVALID_CAPABILITY"],
         "read-after-close none %d" % e["INVALID_CAPABILITY"],
-        "relative root none",
+        "missing argument root none",
         "readonly-write %d" % e["DENIED"],
         "readonly-create %d" % e["DENIED"],
         "readonly-list none %d" % e["DENIED"],
@@ -165,9 +168,9 @@ def main():
         if "--expect-unsupported" in sys.argv:
             # No confinement is implemented for this platform: the issuer must refuse, nothing else.
             if got.stdout.strip() != "no directory" or got.returncode != 1:
-                print("FAIL host_directory() should give none here: %r" % got.stdout[:300])
+                print("FAIL host_arg_directory() should give none here: %r" % got.stdout[:300])
                 sys.exit(1)
-            print("pass  std/fs: host_directory() gives none on a platform with no confinement implemented")
+            print("pass  std/fs: host_arg_directory() gives none on a platform with no confinement implemented")
             return
         want = expected()
         fails = []

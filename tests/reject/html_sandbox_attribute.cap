@@ -2,9 +2,14 @@
 // spec: types.html builtins.escapers
 // CWE-79: the input could write allow-scripts allow-same-origin and lift the sandbox it is meant to keep.
 int main() {
-    if (let t = read_line(65536)) {
-        Html page = "<iframe sandbox=\"" + escape_html(t) + "\"></iframe>";
-        bool ok = write_html_file("p.html", page);
+    if (let cwd = host_start_directory("write,create")) {
+        if (let t = read_line(65536)) {
+            Html page = "<iframe sandbox=\"" + escape_html(t) + "\"></iframe>";
+            bool ok = (dir_write_html(cwd, "p.html", page) == 0);
+        }
+        return 0;
+    } else {
+        println("cannot open the start directory");
+        return 1;
     }
-    return 0;
 }

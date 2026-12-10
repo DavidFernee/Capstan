@@ -1822,7 +1822,7 @@ void emit_intrinsic(NGen g, string name) {
         load(g, RAX, RBP, arg_disp(0, 4));
         syscall_i(g);
     } else if (name == "rt_sys_at2") {
-        // (nr, fd1, p1, fd2, p2, flags): renameat (264) or linkat (265).
+        // (nr, fd1, p1, fd2, p2, flags): renameat (264), linkat (265) or renameat2 (316).
         load(g, RDI, RBP, arg_disp(1, 6));
         load(g, RSI, RBP, arg_disp(2, 6));
         alu_ri(g, 0, RSI, 8);
@@ -1844,6 +1844,48 @@ void emit_intrinsic(NGen g, string name) {
         alu_ri(g, 0, RDX, 16);
         load(g, R10, RBP, arg_disp(2, 3));
         mov_ri(g, RAX, 262);
+        syscall_i(g);
+        load(g, RDX, RBP, -16);
+        store(g, RDX, 8, RAX);
+        mov_rr(g, RAX, RDX);
+    } else if (name == "rt_sys_fstatfs") {
+        // (fd) -> 128 bytes: the result word at 0, struct statfs (120 bytes) at 8.
+        mov_ri(g, RDI, 128);
+        call_l(g, rt_label(g, "stralloc"));
+        push_r(g, RAX);
+        load(g, RDI, RBP, arg_disp(0, 1));
+        mov_rr(g, RSI, RAX);
+        alu_ri(g, 0, RSI, 16);
+        mov_ri(g, RAX, 138);
+        syscall_i(g);
+        load(g, RDX, RBP, -16);
+        store(g, RDX, 8, RAX);
+        mov_rr(g, RAX, RDX);
+    } else if (name == "rt_sys_getflags") {
+        // (fd) -> 16 bytes: the result word at 0, the FS_IOC_GETFLAGS flags at 8.
+        mov_ri(g, RDI, 16);
+        call_l(g, rt_label(g, "stralloc"));
+        push_r(g, RAX);
+        load(g, RDI, RBP, arg_disp(0, 1));
+        mov_ri(g, RSI, 2148034049);
+        mov_rr(g, RDX, RAX);
+        alu_ri(g, 0, RDX, 16);
+        mov_ri(g, RAX, 16);
+        syscall_i(g);
+        load(g, RDX, RBP, -16);
+        store(g, RDX, 8, RAX);
+        mov_rr(g, RAX, RDX);
+    } else if (name == "rt_sys_xfsgeom") {
+        // (fd) -> 120 bytes: the result word at 0, struct xfs_fsop_geom_v1 (112 bytes) at 8, from
+        // ioctl XFS_IOC_FSGEOMETRY_V1 (_IOR('X', 100, 112 bytes) = 0x80705864).
+        mov_ri(g, RDI, 120);
+        call_l(g, rt_label(g, "stralloc"));
+        push_r(g, RAX);
+        load(g, RDI, RBP, arg_disp(0, 1));
+        mov_ri(g, RSI, 2154846308);
+        mov_rr(g, RDX, RAX);
+        alu_ri(g, 0, RDX, 16);
+        mov_ri(g, RAX, 16);
         syscall_i(g);
         load(g, RDX, RBP, -16);
         store(g, RDX, 8, RAX);
@@ -2013,7 +2055,7 @@ bool is_intrinsic(string name) {
         || name == "rt_sys_recvmsg" || name == "rt_sys_poll" || name == "rt_sys_clock_ns" || name == "rt_sys_clock_id_ns" || name == "rt_sys_memfd"
         || name == "rt_sys_ftruncate" || name == "rt_sys_pwrite" || name == "rt_pack_px"
         || name == "rt_sys_openat2" || name == "rt_sys_openat" || name == "rt_sys_at1" || name == "rt_sys_at2"
-        || name == "rt_sys_stat" || name == "rt_sys_fsync" || name == "rt_sys_getdents"
+        || name == "rt_sys_stat" || name == "rt_sys_fsync" || name == "rt_sys_getdents" || name == "rt_sys_fstatfs" || name == "rt_sys_getflags" || name == "rt_sys_xfsgeom"
         || name == "rt_sys_socket" || name == "rt_sys_connect" || name == "rt_sys_so_error";
 }
 
@@ -2195,7 +2237,7 @@ void nx_binary(NGen g, Node e) {
         if (op == "!=") { setcc_rax(g, CC_NE); } else { setcc_rax(g, CC_E); }
         return;
     }
-    if ((op == "==" || op == "!=") && is_stringish(a)) {
+    if ((op == "==" || op == "!=") && (is_stringish(a) || is_path_type(a))) {
         tpush(g, true);
         tpush_r(g, RCX, true);
         tcall_rt(g, "streq", 2);
@@ -2213,7 +2255,7 @@ void nx_binary(NGen g, Node e) {
         setcc_rax(g, cc);
         return;
     }
-    if (op == "+" && is_texty(a)) {
+    if (op == "+" && is_runtime_text(a)) {
         tpush(g, true);
         tpush_r(g, RCX, true);
         mov_ri(g, RAX, loc_of(e));
@@ -2335,7 +2377,6 @@ string prelude_builtin(string f) {
     if (f == "validate_int") { return "rt_validate_int"; }
     if (f == "escape_c") { return "rt_escape_c"; }
     if (f == "escape_log") { return "rt_escape_log"; }
-    if (f == "read_file") { return "rt_read_file"; }
     if (f == "host_display") { return "rt_host_display"; }
     if (f == "host_shm") { return "rt_host_shm"; }
     if (f == "host_clock") { return "rt_host_clock"; }
@@ -2347,13 +2388,20 @@ string prelude_builtin(string f) {
     if (f == "stdout_write") { return "rt_stdout_write"; }
     if (f == "boot_clock_now_ms") { return "rt_boot_clock_now_ms"; }
     if (f == "wall_clock_read") { return "rt_wall_clock_read"; }
-    if (f == "host_directory") { return "rt_host_directory"; }
+    if (f == "host_start_directory") { return "rt_host_start_directory"; }
+    if (f == "host_temp_directory") { return "rt_host_temp_directory"; }
+    if (f == "host_arg_directory") { return "rt_host_arg_directory"; }
+    if (f == "host_arg_parent") { return "rt_host_arg_parent"; }
+    if (f == "arg_name") { return "rt_arg_name"; }
     if (f == "dir_sub") { return "rt_dir_sub"; }
     if (f == "dir_read") { return "rt_dir_read"; }
     if (f == "dir_write") { return "rt_dir_write"; }
+    if (f == "dir_write_html" || f == "dir_write_log" || f == "dir_write_csv" || f == "dir_write_json" || f == "dir_write_c") { return "rt_" + f; }
     if (f == "dir_create") { return "rt_dir_create"; }
     if (f == "dir_make") { return "rt_dir_make"; }
     if (f == "dir_remove") { return "rt_dir_remove"; }
+    if (f == "dir_remove_dir") { return "rt_dir_remove_dir"; }
+    if (f == "dir_write_png" || f == "dir_write_bin" || f == "dir_write_asm" || f == "dir_write_cap" || f == "dir_write_exec" || f == "arg_write" || f == "arg_write_c") { return "rt_" + f; }
     if (f == "dir_list") { return "rt_dir_list"; }
     if (f == "dir_error") { return "rt_dir_error"; }
     if (f == "display_send") { return "rt_display_send"; }
@@ -2399,6 +2447,10 @@ string prelude_builtin(string f) {
     if (f == "ByteBuffer.freeze") { return "rt_bbuf_freeze"; }
     if (f == "escape_json") { return "rt_escape_json"; }
     if (f == "validate_path") { return "rt_validate_path"; }
+    if (f == "validate_name") { return "rt_validate_name"; }
+    if (f == "path_text") { return "rt_path_text"; }
+    if (f == "path_name") { return "rt_path_name"; }
+    if (f == "path_parent") { return "rt_path_parent"; }
     if (f == "validate_range") { return "rt_validate_range"; }
     if (f == "taint_char") { return "rt_taint_char"; }
     if (f == "$argnat") { return "rt_arg_nat"; }
@@ -2415,7 +2467,6 @@ string prelude_builtin(string f) {
     if (f == "secret_env") { return "rt_secret_env"; }
     if (f == "secret_eq") { return "rt_ct_eq"; }
     if (f == "assert") { return "rt_assert"; }
-    if (f == "write_file" || f == "write_html_file" || f == "write_log_file" || f == "write_csv_file" || f == "write_c_file") { return "rt_write_file"; }
     return "";
 }
 
@@ -2463,7 +2514,7 @@ void nx_call(NGen g, Node e) {
         tcall(g, fn_label(g, f), e.kids.len());
         return;
     }
-    if (f == "trust" || f == "taint") {
+    if (f == "trust" || f == "taint" || f == "json_text" || f == "file_bytes") {
         nx_expr(g, e.kids[0]);
         return;
     }
@@ -2551,7 +2602,7 @@ void nx_call(NGen g, Node e) {
             tpush(g, nx_ref(ty_of(e.kids[i])));
         }
         int n2 = e.kids.len();
-        if (f == "bytes_of_list" || f == "byte_buffer" || f == "Bytes.at" || f == "Bytes.slice" || f == "ByteBuffer.at" || f == "ByteBuffer.set" || f == "ByteBuffer.push" || f == "ByteBuffer.append" || f == "c_ident" || f == "c_digits" || f == "read_file" || f == "dir_read" || f == "dir_list" || f == "args" || f == "taint_char" || f == "$argnat" || f == "read_line" || f == "read_bytes" || f == "secret_env" || f == "assert" || f == "os_random_bytes" || f == "seachest_fail_closed" || f == "seachest_process_flags" || f == "seachest_jitter_steps") {
+        if (f == "bytes_of_list" || f == "byte_buffer" || f == "Bytes.at" || f == "Bytes.slice" || f == "ByteBuffer.at" || f == "ByteBuffer.set" || f == "ByteBuffer.push" || f == "ByteBuffer.append" || f == "c_ident" || f == "c_digits" || f == "dir_read" || f == "dir_list" || f == "args" || f == "taint_char" || f == "$argnat" || f == "read_line" || f == "read_bytes" || f == "secret_env" || f == "assert" || f == "os_random_bytes" || f == "seachest_fail_closed" || f == "seachest_process_flags" || f == "seachest_jitter_steps") {
             push_loc(g, e);
             n2 += 1;
         }
@@ -3691,6 +3742,21 @@ void emit_start(NGen g, List<Node> decls) {
     mov_ri(g, RDX, NX_DATA_BASE);
     mov_ri(g, RCX, g.nfiles);
     store(g, RDX, ND_NFILES, RCX);
+    // The standard output and input buffers are mapped beside the heap, not taken from it:
+    // they are the runtime's, and CAPSTAN_MAX_HEAP limits what the program allocates (the
+    // two buffers alone made every limit below 132 KiB fail at start-up). They are mapped
+    // before the heap, whose reservation below halves until it fits the address space: mapped
+    // after it, they found none left whenever the halving ended just under the limit (ulimit -v
+    // 20000 failed where 19000 and 21000 ran).
+    mov_ri(g, RSI, NX_OUT_CAP + NX_IN_CAP);
+    emit_mmap(g);
+    mov_ri(g, RCX, -4096);
+    op_rr(g, 57, RAX, RCX);
+    jcc_l(g, CC_AE, no_heap);
+    mov_ri(g, RDX, NX_DATA_BASE);
+    store(g, RDX, ND_OUTBUF, RAX);
+    alu_ri(g, 0, RAX, NX_OUT_CAP);
+    store(g, RDX, ND_INBUF, RAX);
     // The stack holds the limit and, above it, the stress setting, until the heap is ready.
     load(g, RAX, RSP, 8);
     // The heap proper, with the block-start bitmap (one bit per heap word) and the mark
@@ -3771,18 +3837,6 @@ void emit_start(NGen g, List<Node> decls) {
     // The first collection after 4 MiB of allocation.
     mov_ri(g, R8, 4194304);
     store(g, RDX, ND_TRIGGER, R8);
-    // The standard output and input buffers are mapped beside the heap, not taken from it:
-    // they are the runtime's, and CAPSTAN_MAX_HEAP limits what the program allocates (the
-    // two buffers alone made every limit below 132 KiB fail at start-up).
-    mov_ri(g, RSI, NX_OUT_CAP + NX_IN_CAP);
-    emit_mmap(g);
-    mov_ri(g, RCX, -4096);
-    op_rr(g, 57, RAX, RCX);
-    jcc_l(g, CC_AE, no_heap);
-    mov_ri(g, RDX, NX_DATA_BASE);
-    store(g, RDX, ND_OUTBUF, RAX);
-    alu_ri(g, 0, RAX, NX_OUT_CAP);
-    store(g, RDX, ND_INBUF, RAX);
     // Collection is on from here; CAPSTAN_GC_STRESS was validated with the heap limit.
     pop_r(g, RAX);
     alu_ri(g, 0, RSP, 8);
@@ -4006,7 +4060,7 @@ bool nx_omitted(NGen g, Node d) {
     return d.k == N_FN && d.file == g.rt_file && !g.c.net_ipv4 && d.s.len() > 8 && d.s.slice(0, 8) == "rt_net4_";
 }
 
-export string? native_generate(Checker c, List<Node> decls, int rt_file, string map_path, List<string> file_names, bool kernel) {
+export string? native_generate(Checker c, List<Node> decls, int rt_file, string map_path, List<string> map_out, List<string> file_names, bool kernel) {
     NGen g = new NGen{c: c, rt_file: rt_file, code: new List<int>(), data: new List<int>(),
         lab_pos: new List<int>(), fix_at: new List<int>(), fix_lab: new List<int>(),
         fn_lab: new Map<int>(), rt_lab: new Map<int>(), lits: new Map<int>(), globals: new Map<int>(),
@@ -4024,7 +4078,8 @@ export string? native_generate(Checker c, List<Node> decls, int rt_file, string 
     }
     while (g.data.len() < ND_FIXED_END) { db(g, 0); }
     // Source file names, for run-time check messages: as main's recorded_name gives them
-    // (normalised and prefix-mapped), so the image does not depend on the checkout location.
+    // (path_text() of a path beneath --root or the file's parent, never absolute), so the image
+    // does not depend on the checkout location.
     List<int> names = new List<int>();
     for (int f = 0; f < file_names.len(); f += 1) { names.push(d_string(g, file_names[f])); }
     d_align8(g);
@@ -4117,10 +4172,8 @@ export string? native_generate(Checker c, List<Node> decls, int rt_file, string 
         entry = g.k_entry;
     }
     if (any_seachest) { nx_seal_seachest(g, sealed_data_start, entry); }
-    if (map_path != "" && !write_file(map_path, native_symbol_map(g))) {
-        report(c.ctx, 0, 0, true, "", "cannot write the symbol map " + map_path);
-        return none;
-    }
+    // The symbol map is a file the operator named (--map): main writes it (arg_write, S2).
+    if (map_path != "") { map_out.push(native_symbol_map(g)); }
     return elf_image(g, entry);
 }
 
@@ -4285,7 +4338,7 @@ void nx_authorize(NGen g, Node e) {
 // rax = 1 if x (rax) and y (rcx) are equal as values of type t (grant_value_equal).
 void emit_equal(NGen g, Type t) {
     int k = t.k;
-    if (is_texty(t)) {
+    if (is_runtime_text(t)) {
         tpush(g, true);
         tpush_r(g, RCX, true);
         tcall_rt(g, "streq", 2);

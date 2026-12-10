@@ -1,12 +1,14 @@
 // Built with ccam_direct_elf.cap, using the same typed program for
 // the evaluator and native backend. The host oracle verifies every outcome.
-void assurance_write_image(string path, List<int> bytes) {
+void assurance_write_image(Directory directory, string name, List<int> bytes) {
     List<string> parts = new List<string>();
     for (int i = 0; i < bytes.len(); i += 1) { parts.push(char_str(bytes[i])); }
-    if (!write_file(path, join(parts, ""))) { exit(1); }
+    int wrote = -1;
+    if (let path = validate_name(name)) { wrote = dir_write_exec(directory, path, file_bytes(join(parts, ""))); }
+    if (wrote != 0) { exit(1); }
 }
 
-void assurance_native_case(string directory, int id, int op, int left, int right, int fuel) {
+void assurance_native_case(Directory directory, int id, int op, int left, int right, int fuel) {
     List<int> types = new List<int>(); types.push(CCAM_TYPE_INT); types.push(CCAM_TYPE_INT);
     List<CCAMInstruction> code = new List<CCAMInstruction>();
     CCAMInstruction ins = ccam_instruction(CCAM_OP_CONST_I);
@@ -25,15 +27,22 @@ void assurance_native_case(string directory, int id, int op, int left, int right
     CCAMCallMachine machine = created.machine;
     for (int n = 0; n < 5; n += 1) { ccam_call_machine_step(machine); }
     if (!machine.halted || machine.output_bytes.len() != 0) { exit(1); }
-    assurance_write_image(directory + "/case-" + int_to_str(id), image.bytes);
+    assurance_write_image(directory, "case-" + int_to_str(id), image.bytes);
     println(int_to_str(id) + "\t" + machine.trap_code + "\t" +
         int_to_str(machine.halt_value) + "\t" + int_to_str(machine.steps) + "\t" +
         machine.trap_function + "\t" + int_to_str(machine.trap_pc) + "\t" + machine.trap_detail);
 }
 
 int main() {
-    List<string> arguments = args(1, 4096, 4096);
+    List<Tainted> arguments = args(1, 4096, 4096);
     if (arguments.len() != 1) { return 2; }
+    // The output directory is the operator's argument (SINK-TYPES-PATHS-V0.1).
+    Directory? out = host_arg_directory(0, "write,create");
+    if (let d = out) { return write_all(d); }
+    return 2;
+}
+
+int write_all(Directory directory) {
     List<int> values = new List<int>();
     values.push(CCAM_I64_MIN); values.push(-3); values.push(-1); values.push(0);
     values.push(1); values.push(3); values.push(CCAM_I64_MAX);
@@ -42,7 +51,7 @@ int main() {
         for (int a = 0; a < values.len(); a += 1) {
             for (int b = 0; b < values.len(); b += 1) {
                 for (int fuel = 0; fuel <= 4; fuel += 1) {
-                    assurance_native_case(arguments[0], id, op, values[a], values[b], fuel);
+                    assurance_native_case(directory, id, op, values[a], values[b], fuel);
                     id += 1;
                 }
             }

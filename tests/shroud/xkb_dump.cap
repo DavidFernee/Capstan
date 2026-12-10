@@ -7,10 +7,12 @@
 // Output: "ok" or "rejected", then one line per key: keycode, repeat flag and
 // the keysyms (hex) for each (layout, mask) pair in order.
 int main() {
-    List<string> a = args(1, 4096, 4096);
+    List<Tainted> a = args(1, 4096, 4096);
     if (a.len() != 1) { return 2; }
     XkbKeysymTable table = xkb_keysym_table();
-    if (let text = read_file(a[0], 2097152)) {
+    Tainted? arg_file_0 = none;
+    if (let arg_dir_0 = host_arg_parent(0, "read")) { if (let arg_name_0 = arg_name(0)) { arg_file_0 = dir_read(arg_dir_0, arg_name_0, 2097152); } }
+    if (let text = arg_file_0) {
         XkbKeymap km = xkb_parse_keymap(table, text);
         if (!km.ok) {
             println("rejected");

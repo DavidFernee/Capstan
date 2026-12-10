@@ -203,16 +203,16 @@ def compiler(work, counts, branches=None):
     must_pass = [["build", "--strict", "--stdlib", lib, "-o", out, uses_std], ["check", "--stdlib", lib + "/", uses_std],
                  ["native", "--stdlib", lib, "--rt", nrt, "-o", out, uses_std],
                  ["native", "--kernel", "-o", out, "--rt", nrt, os.path.join(ROOT, "tests/helm/spin.cap")],
-                 ["native", "-o", out, "--rt", nrt, "--path-prefix-map", ROOT + "=/src", "--path-prefix-map", ROOT + "/tests/=", r42],
-                 ["native", "-o", out, "--rt", nrt, "--path-prefix-map", os.path.dirname(r42) + "=", "--path-prefix-map", r42 + "=", r42],
-                 ["native", "-o", out, "--rt", nrt, "--path-prefix-map", r42 + "=x/", r42]]
+                 ["native", "-o", out, "--rt", nrt, "--root", ROOT, os.path.relpath(r42, ROOT)],
+                 ["native", "-o", out, "--rt", nrt, "--root", os.path.dirname(r42), os.path.basename(r42)]]
     must_reject = [["check", "--stdlib", lib, os.path.join(std, "bad_name.cap")], ["check", "--stdlib", lib, os.path.join(std, "bad_upper.cap")],
                    ["check", uses_std], ["check", "--stdlib", lib, os.path.join(std, "missing.cap")]]
     must_refuse = [["check", uses_std, "--stdlib"], ["check", "--stdlib", "", uses_std], ["build", "--kernel", "-o", out, r42],
-                   ["build", "--path-prefix-map", "/a=/b", "-o", out, r42], ["native", "-o", out, "--rt", nrt, r42, "--path-prefix-map"],
-                   ["native", "-o", out, "--rt", nrt, "--path-prefix-map", "no-equals", r42],
-                   ["native", "-o", out, "--rt", nrt, "--path-prefix-map", "=/b", r42],
-                   ["native", "-o", out, "--rt", nrt, "--path-prefix-map", ".=/b", r42]]
+                   ["native", "-o", out, "--rt", nrt, r42, "--root"], ["native", "-o", out, "--rt", nrt, "--root", "", r42],
+                   ["native", "-o", out, "--rt", nrt, "--root", ROOT, r42],
+                   ["native", "-o", out, "--rt", nrt, "--root", ROOT, "./" + os.path.relpath(r42, ROOT)],
+                   ["check", "--root", os.path.join(ROOT, "tests"), "../" + os.path.relpath(r42, ROOT)],
+                   ["check", "--root", os.path.join(ROOT, "no-such-directory"), os.path.basename(r42)]]
     jobs += must_pass + must_reject + must_refuse
     for j in jobs:
         # These deliberately mixed check/build/test invocations include
