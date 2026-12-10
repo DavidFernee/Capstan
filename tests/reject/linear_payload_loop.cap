@@ -1,0 +1,16 @@
+// expect: CWE-1341
+// spec: decl.linear
+// A linear enum acquired before a loop is matched (consumed) inside it.
+import "linear/holder.cap";
+
+int main() {
+    Obj o = new_obj();
+    Got<Ref> g = acquire(o);
+    for (int i = 0; i < 2; i += 1) {
+        match (g) {
+            case Ok(r) { put(r); }
+            case Err(w) { println(w); }
+        }
+    }
+    return 0;
+}

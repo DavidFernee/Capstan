@@ -1,0 +1,25 @@
+// expect: CWE-1341
+// spec: decl.linear
+// A method borrows its receiver; it cannot move a linear field out of it.
+import "linear/kref.cap";
+
+linear struct Two {
+    Ref a;
+    int n;
+    void steal() {
+        Ref x = self.a;
+        put(x);
+    }
+}
+void end(Two t) {
+    Ref x = t.a;
+    put(x);
+    destroy(t);
+}
+int main() {
+    Obj o = new_obj();
+    Two t = new Two{a: get(o), n: 1};
+    t.steal();
+    end(t);
+    return 0;
+}

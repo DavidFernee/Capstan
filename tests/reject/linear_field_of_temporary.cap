@@ -1,0 +1,13 @@
+// expect: CWE-772
+// spec: decl.linear
+// Moving a field out of a temporary loses the rest of the struct.
+import "linear/kref.cap";
+
+linear struct Two { Ref a; Ref b; }
+Two make(Obj o) { return new Two{a: get(o), b: get(o)}; }
+int main() {
+    Obj o = new_obj();
+    Ref x = make(o).a;
+    put(x);
+    return 0;
+}
