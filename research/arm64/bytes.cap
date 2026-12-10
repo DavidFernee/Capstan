@@ -83,7 +83,10 @@ int a64_pending_site(A64Code c, int at) {
 // Single assignment: only a placeholder appended by a64_append_bvs_placeholder
 // and not yet resolved is accepted, so a fixup can never be silently redirected
 // and no other word can be rewritten. The target must be an instruction already
-// in the buffer, other than the placeholder itself.
+// in the buffer, other than the placeholder itself: for a forward branch, append
+// the target instruction first and patch afterwards.
+// Finding the placeholder is linear in the number of placeholders appended to
+// the buffer (a64_pending_site); a backend with many fixups needs an index.
 export bool a64_patch_bvs(A64Code c, int at, int target) {
     if (target < 0 || target % 4 != 0 || target > c.bytes.len() - 4) { return false; }
     if (a64_pending_site(c, at) < 0) { return false; }

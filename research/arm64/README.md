@@ -11,7 +11,7 @@ executed here. It is one step towards native AArch64 targets, including iOS and 
 | `encoder.cap` | A0 | MOVZ (64-bit), ADDS and SUBS (64-bit shifted register, LSL #0), B.VS, RET. Each returns an opaque `A64Insn` (its word through `a64_word_of`), or `none` |
 | `bytes.cap` | A1 | the opaque buffer `A64Code`: `a64_code` (bounded), `a64_append`, `a64_append_bvs_placeholder`, `a64_patch_bvs` (single-assignment B.VS fixup), `a64_read_word`, `a64_bytes` (a copy, refused while a placeholder is unresolved) |
 | `encoder_test.cap` | A0/A1 | the original 19 vectors, boundary, exhaustive property, emission and fixup tests; failure atomicity is checked after every rejected call |
-| `forge/`, `forge.sh` | A0/A1 | inexpressibility check: seven programs that forge an instruction word or reach into a buffer must each be refused by the compiler with the named error; a control program doing the same through the API must compile and run |
+| `forge/`, `forge.sh` | A0/A1 | inexpressibility check: ten programs that forge an instruction word or reach into a buffer must each be refused by the compiler with the named error; a control program doing the same through the API must compile and run |
 | `oracle_dump.cap`, `oracle.py` | A0 | independent comparison with LLVM and GNU (see `ORACLE.md`) |
 | `mutate.sh` | A0/A1 | seeded-defect check: 32 mutants must each make the tests fail (one further mutant is documented as equivalent) |
 | `.github/workflows/arm64-a0.yml` | — | runs all of the above on `ubuntu-24.04` |
@@ -32,7 +32,9 @@ executed here. It is one step towards native AArch64 targets, including iOS and 
   unchanged.
 - `a64_patch_bvs` accepts only a placeholder appended to the same buffer and not yet resolved, and a
   target that is another instruction already in the buffer. A resolved branch cannot be silently
-  redirected, and no other word can be rewritten.
+  redirected, and no other word can be rewritten. A forward branch is therefore patched after its
+  target instruction has been appended. Finding the placeholder is a linear search over the
+  buffer's placeholders; a backend with many fixups will need an index.
 - **No unresolved placeholder can be published.** An unresolved placeholder branches to itself, so
   `a64_bytes` refuses to return the code while any is pending.
 - ADDS/SUBS are not checked arithmetic by themselves: lowering must branch on V to a safe stop
@@ -91,7 +93,8 @@ shift type LSL and `imm6` = 0). What was expressible:
 Test changes, each because the state it exercised is no longer expressible: the emission tests
 that appended arbitrary words (`0x12345678`, `-1`, `2^32`) or wrote non-byte entries into a list,
 and the fixup tests that wrote `B.EQ`/`BC.VS` words or a corrupt byte into the buffer, are replaced
-by `forge.sh`, which checks that forging a word or writing to a buffer does not compile. The boundary
+by `forge.sh`, which checks that forging a word, writing to a buffer (its bytes, limit, placeholder
+sites or pending count) or reaching the placeholder's word does not compile. The boundary
 vector `b bvs 0` now expects a refusal (it expected `0x54000006`); the oracle lists it as the one
 refusal by policy, which the assemblers accept. The 19 original vectors are unchanged and pass.
 Mutants for the removed run-time checks are replaced by mutants for the new ones (32 killed, one
