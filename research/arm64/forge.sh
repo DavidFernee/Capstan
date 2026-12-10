@@ -37,4 +37,4 @@ for f in research/arm64/forge/*.cap; do
     fi
 done
 echo "forge: $checked program(s), $failures failure(s)"
-[ "$checked" -ge 8 ] && [ "$failures" -eq 0 ]
+[ "$checked" -ge 11 ] && [ "$failures" -eq 0 ]
