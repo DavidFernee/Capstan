@@ -227,6 +227,14 @@ def main():
                     help="development only: run against a different release, and say so")
     args = ap.parse_args()
 
+    if args.allow_unpinned and (os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS")):
+        print("FAIL --allow-unpinned is for local development only and is refused in CI")
+        return 1
+    if not os.path.isfile(args.instructions):
+        # A missing pinned input is a failure, never a skip: CI must not pass without the check.
+        print(f"FAIL pinned input missing: {args.instructions} ({MRS_RELEASE}, "
+              f"Instructions.json sha256 {MRS_INSTRUCTIONS_SHA256}); fetch it with mrs_fetch.sh")
+        return 1
     digest, meta, encs = load(args.instructions)
     print(f"AARCHMRS: {meta.get('version')}")
     print(f"licence: {meta.get('license')}")

@@ -84,12 +84,20 @@ match definitely, no other encoding even possibly, and each operand must sit in 
 | MOVZ | `MOVZ_64_movewide` | 262,744 | all decode uniquely, fields as intended |
 | ADDS | `ADDS_64_addsub_shift` | 29,791 | all |
 | SUBS | `SUBS_64_addsub_shift` | 29,791 | all |
-| B.VS | `B_only_condbranch` | 524,288 | all |
+| B.VS | `B_only_condbranch` | 524,288 (524,287 from 10 December: zero displacement refused) | all |
 | RET | `RET_64R_branch_reg` | 31 | all |
 
 Seeded defects are each caught and named: an extended-register ADDS base decodes as
 `ADDS_64S_addsub_ext`, bit 4 set as `BC_only_condbranch`, a wrong RET opcode as
-`BLR_64_branch_reg`, and a wrong `hw` field as a field mismatch. CI repeats the first on every run.
+`BLR_64_branch_reg`, and a wrong `hw` field as a field mismatch. CI repeats the first on every run,
+and since 10 December requires that it fail for that defect alone: every ADDS word decoded as
+`ADDS_64S_addsub_ext` and every other form still in agreement, not merely a non-zero exit status.
+
+**Missing or different input fails; it never skips.** `mrs_fetch.sh` exits non-zero if Arm's
+server cannot be reached or either digest differs, which fails the job before the check runs.
+`mrs_check.py` fails if `Instructions.json` is missing or is not the pinned file. Its
+`--allow-unpinned` option, for trying a newer release locally, is refused when `CI` or
+`GITHUB_ACTIONS` is set.
 
 Not covered by Arm's package, and so not by this check: the decode pseudocode's operand meanings
 (imm19 sign-extended and scaled by 4, MOVZ shifting by `hw`×16, condition code 0110 meaning VS).

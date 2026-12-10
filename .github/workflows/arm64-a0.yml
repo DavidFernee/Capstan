@@ -68,8 +68,21 @@ jobs:
       - name: Self-test the AARCHMRS check against a seeded-broken encoder
         run: |
           sed 's/0xAB000000/0xAB200000/' research/arm64/encoder.cap > build/encoder_broken.cap
-          if python3 -I research/arm64/mrs_check.py --instructions build/aarchmrs/Instructions.json \
-              --capstanc build/capstanc-native --encoder build/encoder_broken.cap; then
-            echo "the AARCHMRS check accepted a broken ADDS encoding"; exit 1
+          if cmp -s research/arm64/encoder.cap build/encoder_broken.cap; then
+            echo "the seeded defect was not applied"; exit 1
           fi
-          echo "the AARCHMRS check rejected the seeded defect, as it must"
+          set +e
+          python3 -I research/arm64/mrs_check.py --instructions build/aarchmrs/Instructions.json \
+            --capstanc build/capstanc-native --encoder build/encoder_broken.cap > build/mrs_broken.log 2>&1
+          status=$?
+          set -e
+          cat build/mrs_broken.log
+          # It must fail for the seeded defect, and only for it: every ADDS word decodes as the
+          # extended-register form, and every other form still agrees with Arm's table.
+          if [ "$status" -ne 1 ] \
+             || ! grep -qF "definite ['ADDS_64S_addsub_ext']" build/mrs_broken.log \
+             || ! grep -qE '^mrs/adds: 0/29791 ' build/mrs_broken.log \
+             || [ "$(awk -F'[ /]' '/^mrs\/(movz|subs|bvs|ret): / && $3 == $4 && $3 > 0 { n++ } END { print n + 0 }' build/mrs_broken.log)" -ne 4 ]; then
+            echo "the AARCHMRS check did not reject the seeded ADDS defect as it must"; exit 1
+          fi
+          echo "the AARCHMRS check rejected the seeded defect, and only it, as it must"
