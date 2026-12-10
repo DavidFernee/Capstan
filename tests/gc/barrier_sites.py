@@ -299,6 +299,46 @@ def generator_check():
     return errors
 
 
+NATIVE_ALLOW = {
+    # function: why its raw stores are not stores into a heap object the barrier must see
+    "store": "the store primitive itself",
+    "store_heap": "the barriered store",
+    "store_heap_obj": "the barriered store",
+    "emit_alloc": "a block's header and size, while it is being initialised (young, unreachable)",
+    "nx_peek_poke": "rt_poke, which only the collector in lib/native/rt.cap may call (tests/native/checked_collector.py)",
+    "emit_kernel_memmap_check": "the kernel's boot structures, outside the heap",
+    "emit_kernel_entry": "the kernel's boot structures, outside the heap",
+    "emit_kernel_syscalls": "the kernel's system-call emulation, outside the heap",
+    "emit_init_globals": "globals in the data segment (roots, scanned at every collection)",
+    "emit_init_seachest_globals": "globals in the data segment (roots, scanned at every collection)",
+    "emit_start": "the collector's fixed words in the data segment",
+}
+NATIVE_TAGS = {"scalar", "null", "atomic", "collector"}
+
+
+def native_check():
+    """compiler/native.cap: every store(g, ...) not through store_heap is to the stack, to
+    the fixed data words, in an allowlisted function, or tagged with why it needs no barrier."""
+    errors = []
+    fn = None
+    count = 0
+    for n, line in enumerate(open(os.path.join(ROOT, "compiler", "native.cap")), 1):
+        m = re.match(r"(?:export )?\w[\w<>]* (\w+)\(", line)
+        if m and line.rstrip().endswith("{"):
+            fn = m.group(1)
+        for c in re.finditer(r"(?<![\w])store\(g, ([A-Z0-9]+), ([^,]+),", line):
+            count += 1
+            base, disp = c.group(1), c.group(2)
+            if base in ("RBP", "RSP") or "ND_" in disp or fn in NATIVE_ALLOW:
+                continue
+            tag = re.search(r"// heap-store: (\w+)", line)
+            if tag and tag.group(1) in NATIVE_TAGS:
+                continue
+            errors.append(f"compiler/native.cap:{n}: store into [{base} + {disp.strip()}] in {fn} is not through store_heap "
+                          "and not tagged '// heap-store: scalar|null|atomic|collector'")
+    return errors, count
+
+
 TEMP = r"[A-Za-z_]\w*"
 
 
@@ -359,7 +399,9 @@ def main():
         return
     errors, nsites = runtime_check(False)
     errors += generator_check()
-    summary = f"{nsites} runtime store sites classified"
+    nerr, nnative = native_check()
+    errors += nerr
+    summary = f"{nsites} runtime store sites classified, {nnative} native emitter stores checked"
     if "--compiler" in args:
         e, n, j = corpus_check(args[args.index("--compiler") + 1])
         errors += e

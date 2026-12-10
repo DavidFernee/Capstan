@@ -1748,6 +1748,18 @@ PYEOF
   if out="$($PY "$ROOT/tests/native/checked_collector.py" "$ROOT" "$C" "$tmp/checked-collector" 2>&1)"; then
     ok "native collector: $out"
   else bad "native collector checked memory" "$out"; fi
+  # Generational collection (docs/architecture/GENERATIONAL-GC.md): GC programs under the
+  # verification mode, and one native barrier removed at a time must be stopped by it.
+  ngenok=1
+  for prog in generational integrity grant_roots; do
+    if native_pair "ngen_$prog" "$ROOT/tests/gc/$prog.cap"; then
+      for st in 1 3 50; do
+        (cd "$tmp" && CAPSTAN_GC_STRESS=$st CAPSTAN_GC_GEN_VERIFY=1 timeout 120 "./ngen_$prog.n" 2>"ngen.err") | diff -q - "$ROOT/tests/gc/$prog.out" >/dev/null || { ngenok=0; bad "native generational verify $prog stress $st" "$(tail -2 "$tmp/ngen.err")"; }
+      done
+    else ngenok=0; bad "native generational verify" "tests/gc/$prog.cap did not build"; fi
+  done
+  (( ngenok )) && ok "native verification mode: GC programs pass with every minor collection checked (stress 1, 3, 50)"
+  if out="$($PY "$ROOT/tests/gc/gen_verify_native.py" "$C" "$CC" 2>&1)"; then ok "$out"; else bad "native generational fault injection" "$out"; fi
   # Run-time state starts zero whatever the executable file holds (review of #821).
   if out="$($PY "$ROOT/tests/native/runtime_words.py" "$ROOT" "$C" 2>&1)"; then
     ok "$out"
@@ -1785,6 +1797,15 @@ PYEOF
       n5peak="$(sed -n 's/.* peak_heap=\([0-9]*\).*/\1/p' "$tmp/capn-small.err" | tail -1)"
       ok "N5: the native compiler compiles itself within a 64 MiB heap (peak $(( ${n5peak:-0} / 1048576 )) MiB), output identical"
     else bad "N5 compiler heap" "the native compiler does not compile itself within 64 MiB"; fi
+    # Generational collection: the native compiler compiles itself with every minor
+    # collection checked (invariant (I) and a full mark), and with generations off.
+    GSTRESS=""; (( FULL )) && GSTRESS="CAPSTAN_GC_STRESS=20000"
+    if env CAPSTAN_GC_GEN_VERIFY=1 $GSTRESS "$tmp/capn1" build -o "$tmp/capn-genv.c" $SRCF >/dev/null 2>"$tmp/capn-genv.err" && cmp -s "$tmp/capn-genv.c" "$tmp/capc-stage.c"; then
+      ok "native compiler compiles itself with every minor collection verified${GSTRESS:+ ($GSTRESS)}, output identical"
+    else bad "native generational verify" "$(tail -2 "$tmp/capn-genv.err")"; fi
+    if CAPSTAN_GC_GEN=0 "$tmp/capn1" build -o "$tmp/capn-nogen.c" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn-nogen.c" "$tmp/capc-stage.c"; then
+      ok "native compiler output identical with generational collection off"
+    else bad "native CAPSTAN_GC_GEN=0" "output differs"; fi
     if (( FULL )); then
       if CAPSTAN_GC_STRESS=500 "$tmp/capn1" build -o "$tmp/capn-stress.c" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn-stress.c" "$tmp/capc-stage.c"; then
         ok "N5: the native compiler compiles itself collecting every 500 allocations, output identical"

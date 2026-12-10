@@ -24,6 +24,7 @@ int main() {
     Box b = fresh_box("first");
     Holder h = new Holder{shape: Shape.Circle("start"), count: 0, names: new Map<string>()};
     List<Box> boxes = new List<Box>();
+    List<Shape> circles = new List<Shape>();
     for (int i = 0; i < 200; i += 1) {
         string _junk = "junk " + int_to_str(i) + " " + int_to_str(i * i);
         b.name = "name" + int_to_str(i);
@@ -37,6 +38,9 @@ int main() {
         h.names.set("k" + int_to_str(i % 7), "v" + int_to_str(i));
         h.shape = Shape.Square(fresh_box("sq" + int_to_str(i)));
         h.count += 1;
+        // The payload is the last allocation: the variant's block, allocated before it, may
+        // have been promoted by then.
+        circles.push(Shape.Circle("c" + int_to_str(i)));
         boxes.push(new Box{name: "lit" + int_to_str(i), next: fresh_box("in" + int_to_str(i)), items: new List<string>()});
         if (boxes.len() > 2) { boxes[1] = fresh_box("swap" + int_to_str(i)); }
     }
@@ -48,6 +52,9 @@ int main() {
         if (let inner = boxes[j].next) {
             if (inner.name != "in" + int_to_str(j) + "-" + int_to_str(2 + int_to_str(j).len())) { bad += 1; }
         } else if (j != 1) { bad += 1; }
+    }
+    for (int k = 0; k < circles.len(); k += 1) {
+        if (label(circles[k]) != "circle c" + int_to_str(k)) { bad += 1; }
     }
     println(label(h.shape) + " count " + int_to_str(h.count));
     println("items " + int_to_str(b.items.len()) + " " + b.items[0] + " " + b.items[1] + " " + b.items[2]);
