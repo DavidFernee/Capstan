@@ -58,7 +58,7 @@ def main():
             out.append(f"// source sha256 {h} {hashlib.sha256(f.read()).hexdigest()}")
     out.append("// One entry per line: name, keysym (hex), legacy Unicode code point (hex, 0 if none).")
     out.append(f"const int XKB_KEYSYM_TABLE_ENTRIES = {len(rows)};")
-    out.append("string xkb_keysym_table_text() {")
+    out.append("export string xkb_keysym_table_text() {")
     out.append("    List<string> parts = new List<string>();")
     for i in range(0, len(rows), 64):
         chunk = "\\n".join(rows[i:i + 64]) + "\\n"
