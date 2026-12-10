@@ -1,0 +1,59 @@
+// spec: builtins.host
+// Issuing network authority (docs/proposals/SINK-TYPES-NETWORK-V0.1.md, NETWORK-CLIENT-V0.1.md
+// section 3). Run by tests/net/address.py from both backends, with pairs of arguments
+// TEXT CLASS: host_arg_address() must give an address for TEXT exactly when CLASS is not "-",
+// and host_tcp() (host_tcp4() in the --net-ipv4 copy the harness makes) must grant it for the
+// reach CLASS and for no other. CLASS "other" is an address of the other family, which this
+// issuer never grants. No connection is made. Then the budget ranges, with literals.
+void fail(string what) {
+    println("FAIL " + what);
+    exit(1);
+}
+
+int main() {
+    List<string> a = args(1024, 80, 65536);
+    if (a.len() % 2 != 0) {
+        println("usage: issue TEXT CLASS ...");
+        return 2;
+    }
+    int n = 0;
+    for (int i = 0; i + 1 < a.len(); i += 2) {
+        string want = a[i + 1];
+        bool parsed = false;
+        bool pub = false;
+        bool priv = false;
+        bool loop = false;
+        if (let addr = host_arg_address(i)) {
+            parsed = true;
+            if (let t = host_tcp(addr, 1024, 1, "public")) {
+                pub = true;
+                host_close(t);
+            }
+            if (let t = host_tcp(addr, 1024, 1, "private")) {
+                priv = true;
+                host_close(t);
+            }
+            if (let t = host_tcp(addr, 1024, 1, "loopback")) {
+                loop = true;
+                host_close(t);
+            }
+        }
+        if (parsed != (want != "-") || pub != (want == "public") || priv != (want == "private") || loop != (want == "loopback")) {
+            fail("case " + int_to_str(i / 2) + " should be " + want);
+        }
+        n += 1;
+    }
+    // Budgets: just outside each range is refused, the extremes are granted.
+    NetAddress lo = net_address("[::1]:443");
+    if (let _a = host_tcp(lo, 0, 1, "loopback")) { fail("byte budget 0"); }
+    if (let _a = host_tcp(lo, 1099511627777, 1, "loopback")) { fail("byte budget over 2^40"); }
+    if (let _a = host_tcp(lo, 1024, 0, "loopback")) { fail("live budget 0"); }
+    if (let _a = host_tcp(lo, 1024, 65, "loopback")) { fail("live budget 65"); }
+    bool all = false;
+    if (let _a = host_tcp(net_address("[::1]:65535"), 1099511627776, 64, "loopback")) {
+        if (let _b = host_tcp(net_address("[::1]:1"), 1, 1, "loopback")) { all = true; }
+    }
+    if (!all) { fail("the extremes of the ranges were refused"); }
+    println("issue: " + int_to_str(n) + " addresses and 6 budgets checked");
+    return 0;
+}

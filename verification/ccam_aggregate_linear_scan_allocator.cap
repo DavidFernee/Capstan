@@ -1,12 +1,12 @@
 // Deterministic linear-scan allocator for bounded CCAM virtual-register intervals.
 // Physical pool is restricted to caller-saved SysV GPRs; RSP/RBP and
 // callee-saved registers are deliberately excluded until frame preservation exists.
-const int AG_ALLOC_INTERVAL_LIMIT = 65536;
+export const int AG_ALLOC_INTERVAL_LIMIT = 65536;
 const int AG_ALLOC_VIRTUAL_LIMIT = 1048576;
-const int AG_ALLOC_SPILL_LIMIT = 65536;
-struct AGLiveInterval { int virtual_id; int start; int end; }
-struct AGRegisterAssignment { int virtual_id; int physical_reg; int spill_slot; }
-struct AGAllocationResult { bool ok; int spill_count; List<AGRegisterAssignment> assignments; }
+export const int AG_ALLOC_SPILL_LIMIT = 65536;
+export struct AGLiveInterval { int virtual_id; int start; int end; }
+export struct AGRegisterAssignment { int virtual_id; int physical_reg; int spill_slot; }
+export struct AGAllocationResult { bool ok; int spill_count; List<AGRegisterAssignment> assignments; }
 int ag_alloc_physical_reg(int index) {
     if(index==0) { return 0; }
     if(index==1) { return 1; }
@@ -23,7 +23,7 @@ bool ag_interval_valid(AGLiveInterval interval) {
     return interval.virtual_id>=0 && interval.virtual_id<AG_ALLOC_VIRTUAL_LIMIT &&
         interval.start>=0 && interval.end>interval.start && interval.end<=AG_ALLOC_VIRTUAL_LIMIT;
 }
-bool ag_interval_set_valid(List<AGLiveInterval> intervals) {
+export bool ag_interval_set_valid(List<AGLiveInterval> intervals) {
     if(intervals.len()==0 || intervals.len()>AG_ALLOC_INTERVAL_LIMIT) { return false; }
     Map<bool> seen=new Map<bool>();
     for(int i=0;i<intervals.len();i+=1) {
@@ -39,7 +39,7 @@ bool ag_interval_before(AGLiveInterval a,AGLiveInterval b) {
     if(a.end!=b.end) { return a.end<b.end; }
     return a.virtual_id<b.virtual_id;
 }
-void ag_sort_intervals(List<AGLiveInterval> values) {
+export void ag_sort_intervals(List<AGLiveInterval> values) {
     int n=values.len();
     List<AGLiveInterval> scratch=new List<AGLiveInterval>();
     for(int i=0;i<n;i+=1) { scratch.push(values[i]); }
@@ -73,7 +73,7 @@ void ag_sort_intervals(List<AGLiveInterval> values) {
         width=width*2;
     }
 }
-int ag_assignment_index(List<AGRegisterAssignment> assignments,int virtual_id) {
+export int ag_assignment_index(List<AGRegisterAssignment> assignments,int virtual_id) {
     for(int i=0;i<assignments.len();i+=1) {
         if(assignments[i].virtual_id==virtual_id) { return i; }
     }
@@ -85,7 +85,7 @@ bool ag_alloc_reg_in_use(List<AGRegisterAssignment> assignments,int physical_reg
     }
     return false;
 }
-AGAllocationResult ag_linear_scan_allocate(List<AGLiveInterval> input) {
+export AGAllocationResult ag_linear_scan_allocate(List<AGLiveInterval> input) {
     List<AGLiveInterval> ordered=new List<AGLiveInterval>();
     List<AGLiveInterval> active=new List<AGLiveInterval>();
     List<AGRegisterAssignment> assignments=new List<AGRegisterAssignment>();

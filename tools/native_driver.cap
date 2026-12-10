@@ -5,7 +5,7 @@
 // BENEATH, NO_SYMLINKS, NO_MAGICLINKS and NO_XDEV resolution. Unsupported
 // kernels fail closed; source paths remain workspace-relative.
 
-bool native_import_path_ok(string spec) {
+export bool native_import_path_ok(string spec) {
     if (spec.len() < 5 || spec.at(0) == '/') { return false; }
     if (spec.slice(spec.len() - 4, spec.len()) != ".cap") { return false; }
     int seg_start = 0;
@@ -24,7 +24,7 @@ bool native_import_path_ok(string spec) {
     return true;
 }
 
-string native_dir_of(string path) {
+export string native_dir_of(string path) {
     int cut = 0;
     for (int i = 0; i < path.len(); i += 1) {
         if (path.at(i) == '/') { cut = i + 1; }
@@ -32,7 +32,7 @@ string native_dir_of(string path) {
     return path.slice(0, cut);
 }
 
-void native_usage() {
+export void native_usage() {
     println("usage: capstan-native --root /workspace -o output [--direct [--direct-steps N] [--direct-record]] [--strict] [--release] [--keep-checks] file.cap...");
 }
 
@@ -137,6 +137,11 @@ int main() {
     }
     int queue_index = 0;
     CompileBudget budget = new_compile_budget();
+    // Which loaded files are Seachest, and the files Seachest imports, which must be Seachest
+    // too (compiler/seachest_pin.cap).
+    List<bool> members = new List<bool>();
+    List<string> required = new List<string>();
+    List<int> required_by = new List<int>();
     while (queue_index < queue.len()) {
         if (budget.exhausted) { break; }
         string path = queue[queue_index];
@@ -145,6 +150,7 @@ int main() {
         queue_index += 1;
         int file_index = context.files.len();
         context.files.push(path);
+        members.push(false);
         if (budget.files >= MAX_IMPORT_FILES) {
             context.sources.push(taint(""));
             budget.exhausted = true;
@@ -159,6 +165,7 @@ int main() {
         if (let source = workspace_read_file(workspace, path, file_limit)) {
             budget.source_bytes += source.len();
             context.sources.push(source);
+            members[file_index] = seachest_member(path, source);
             if (seachest_copy_differs(path, source)) {
                 report(context, file_index, 0, true, "CWE-494",
                     "lib/seachest/" + seachest_rel(path) + " is not Seachest as this compiler pins it (its text differs from the compiler's copy or SHA-256, or it is no file of Seachest); a modified, substituted or added Seachest file is refused");
@@ -177,6 +184,10 @@ int main() {
                     if (declaration.k == N_IMPORT) {
                         if (native_import_path_ok(declaration.s)) {
                             string imported_path = native_dir_of(path) + declaration.s;
+                            if (members[file_index]) {
+                                required.push(imported_path);
+                                required_by.push(file_index);
+                            }
                             if (scheduled.has(imported_path)) { continue; }
                             scheduled.set(imported_path, 1);
                             queue.push(imported_path);
@@ -203,12 +214,14 @@ int main() {
         }
     }
     workspace_close(workspace);
+    seachest_refuse_unpinned(context, members, required, required_by);
     if (error_count(context) > 0) {
         print_diags(context);
         return 1;
     }
 
     Checker checker = new_checker(context);
+    checker.seachest_files = members;
     check_program(checker, declarations, true);
     print_diags(context);
     if (error_count(context) > 0) {

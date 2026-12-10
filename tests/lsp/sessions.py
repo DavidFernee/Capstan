@@ -287,7 +287,7 @@ def protocol(exe):
     # Imports: from open documents, and from disk inside the workspace.
     s, _ = session(exe)
     lib = "file:///virtual/lib/util.cap"
-    s.notify("textDocument/didOpen", {"textDocument": {"uri": lib, "version": 1, "text": "int twice(int x) { return x * 2; }\n"}})
+    s.notify("textDocument/didOpen", {"textDocument": {"uri": lib, "version": 1, "text": "export int twice(int x) { return x * 2; }\n"}})
     publish_for(s, lib)
     s.notify("textDocument/didOpen", {"textDocument": {"uri": uri, "version": 1,
                                                        "text": 'import "lib/util.cap";\nint main() { return twice(2); }\n'}})

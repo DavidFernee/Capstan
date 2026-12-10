@@ -1,0 +1,21 @@
+// expect: CWE-672
+// spec: decl.linear
+// After a field is moved out, the struct cannot be used or passed on as a whole.
+import "linear/kref.cap";
+
+linear struct Two { Ref a; int n; }
+void end(Two t) {
+    Ref x = t.a;
+    destroy(t);
+    put(x);
+}
+void give(Two t) {
+    Ref x = t.a;
+    put(x);
+    end(t);
+}
+int main() {
+    Obj o = new_obj();
+    give(new Two{a: get(o), n: 1});
+    return 0;
+}

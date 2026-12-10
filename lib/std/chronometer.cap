@@ -1,0 +1,421 @@
+// Chronometer: Capstan's time library (lane time, slice T1).
+//
+// Monotonic time, durations, deadlines and embargoes, driven by an explicit clock
+// capability. There is no ambient time: nothing here reads a clock unless it is handed a
+// Clock, and the only way to get a Clock that reads the host is from a MonotonicClock
+// handle, which the compiler issues only in `main` or a test (host_clock(), CWE-250).
+//
+//   Duration   a span of 0 .. 1000 years, in milliseconds
+//   Instant    a reading of one clock; instants of different clocks never compare
+//   Clock      a monotonic clock: the host's CLOCK_MONOTONIC or CLOCK_BOOTTIME, or a
+//              deterministic test clock
+//   TestClock  the control side of a test clock: only its holder can move time
+//   Deadline   a timeout: when in doubt it has passed (fail closed: stop waiting)
+//   Embargo    a not-before delay: when in doubt it still holds (fail closed: keep waiting)
+//   Accrual    elapsed time that survives a restart, for delays of days: it only ever grows
+//              by time this process saw pass, so a reboot or a clock change cannot shorten it
+//   WallTime   calendar time from the wall clock: untrusted input, never an Instant
+//
+// Every operation that could overflow returns an optional instead, so time arithmetic
+// never stops the program on hostile or corrupt input. The resolution is a millisecond on
+// purpose: Chronometer is for timeouts and delays, not for measuring code (a fine-grained
+// timer is a side-channel amplifier; Seachest keeps the only nanosecond clock to itself).
+//
+// Wall-clock (calendar) time is untrusted input: anyone who can set the clock chooses it. It
+// has its own capability (WallClock) and type (WallTime), and nothing converts it to an Instant,
+// a Deadline or an Embargo.
+//
+// Concurrency: none. Clock and TestClock are ordinary mutable references; sharing one
+// between tasks is not yet possible in Capstan, and nothing here claims to be task-safe.
+
+// The longest Duration: 1000 Julian years in milliseconds.
+export const int CHRONO_MAX_DURATION_MS = 31557600000000;
+// The largest Instant reading (2^62). Instant + Duration never leaves int range.
+export const int CHRONO_MAX_INSTANT_MS = 4611686018427387904;
+
+// Clock domains. Instants from different domains are never compared or subtracted.
+const int CHRONO_DOMAIN_MONOTONIC = 1;
+const int CHRONO_DOMAIN_TEST = 2;
+const int CHRONO_DOMAIN_BOOT = 3;
+
+const int CHRONO_MS_PER_SECOND = 1000;
+const int CHRONO_MS_PER_MINUTE = 60000;
+const int CHRONO_MS_PER_HOUR = 3600000;
+const int CHRONO_MS_PER_DAY = 86400000;
+
+// ---------------------------------------------------------------- Duration
+
+export opaque struct Duration {
+    int ms;
+
+    // The length in whole milliseconds, 0 .. CHRONO_MAX_DURATION_MS.
+    int millis() { return self.ms; }
+
+    // The length in whole seconds, rounded down.
+    int seconds() { return self.ms / CHRONO_MS_PER_SECOND; }
+
+    // self + d, or none past the longest Duration.
+    Duration? plus(Duration d) { return duration_ms(self.ms + d.ms); }
+
+    // self - d, or zero if d is longer (a remaining time never goes negative).
+    Duration minus_or_zero(Duration d) {
+        if (d.ms >= self.ms) { return new Duration{ms: 0}; }
+        return new Duration{ms: self.ms - d.ms};
+    }
+
+    // self * k for k >= 0, or none past the longest Duration (or for negative k).
+    Duration? times(int k) {
+        if (k < 0) { return none; }
+        if (k == 0 || self.ms == 0) { return new Duration{ms: 0}; }
+        if (self.ms > CHRONO_MAX_DURATION_MS / k) { return none; }
+        return duration_ms(self.ms * k);
+    }
+
+    bool shorter_than(Duration d) { return self.ms < d.ms; }
+    bool same_as(Duration d) { return self.ms == d.ms; }
+    bool is_zero() { return self.ms == 0; }
+}
+
+// A Duration of ms milliseconds, or none if ms is negative or longer than 1000 years.
+export Duration? duration_ms(int ms) {
+    if (ms < 0 || ms > CHRONO_MAX_DURATION_MS) { return none; }
+    return new Duration{ms: ms};
+}
+
+// n units of unit_ms milliseconds, or none if out of range (checked before multiplying).
+private Duration? chrono_units(int n, int unit_ms) {
+    if (n < 0 || n > CHRONO_MAX_DURATION_MS / unit_ms) { return none; }
+    return new Duration{ms: n * unit_ms};
+}
+
+export Duration? duration_seconds(int n) { return chrono_units(n, CHRONO_MS_PER_SECOND); }
+export Duration? duration_minutes(int n) { return chrono_units(n, CHRONO_MS_PER_MINUTE); }
+export Duration? duration_hours(int n) { return chrono_units(n, CHRONO_MS_PER_HOUR); }
+export Duration? duration_days(int n) { return chrono_units(n, CHRONO_MS_PER_DAY); }
+export Duration duration_zero() { return new Duration{ms: 0}; }
+
+// ---------------------------------------------------------------- Instant
+
+export opaque struct Instant {
+    int domain;
+    int ms;
+
+    // How long after `earlier` this instant is, or none if `earlier` is later or was read
+    // from a different clock.
+    Duration? since(Instant earlier) {
+        if (earlier.domain != self.domain || earlier.ms > self.ms) { return none; }
+        return duration_ms(self.ms - earlier.ms);
+    }
+
+    // This instant moved d later, or none past the clock's range.
+    Instant? plus(Duration d) {
+        if (d.millis() > CHRONO_MAX_INSTANT_MS - self.ms) { return none; }
+        return new Instant{domain: self.domain, ms: self.ms + d.millis()};
+    }
+
+    // True when both instants come from the same kind of clock (see CHRONO_DOMAIN_*).
+    bool comparable(Instant other) { return other.domain == self.domain; }
+
+    // True when this instant is strictly before `other` on the same clock. Instants of
+    // different clocks are never before one another.
+    bool before(Instant other) { return other.domain == self.domain && self.ms < other.ms; }
+
+    // The clock's reading in milliseconds, for logs and tests; it means nothing across clocks
+    // or across a reboot.
+    int reading_ms() { return self.ms; }
+}
+
+// ---------------------------------------------------------------- Clock
+
+export opaque struct Clock {
+    int domain;
+    MonotonicClock? host;
+    BootClock? boot;
+    int test_ms;
+    bool failed;
+
+    // The current time, or none if the clock has failed (it then stays failed). A host
+    // clock that goes backwards fails: Capstan's runtime poisons the handle.
+    Instant? now() {
+        if (self.failed) { return none; }
+        if (self.domain == CHRONO_DOMAIN_TEST) {
+            return new Instant{domain: CHRONO_DOMAIN_TEST, ms: self.test_ms};
+        }
+        int t = -1;
+        if (let h = self.host) {
+            t = clock_now_ms(h);
+        } else if (let b = self.boot) {
+            t = boot_clock_now_ms(b);
+        }
+        if (t < 0 || t > CHRONO_MAX_INSTANT_MS) {
+            self.failed = true;
+            return none;
+        }
+        return new Instant{domain: self.domain, ms: t};
+    }
+
+    // True once the clock has failed; every later reading is none.
+    bool has_failed() { return self.failed; }
+
+    // True for a deterministic test clock.
+    bool is_test() { return self.domain == CHRONO_DOMAIN_TEST; }
+}
+
+// A Clock reading the host's monotonic clock through a handle from host_clock(). It stops while
+// the machine is suspended (CLOCK_MONOTONIC).
+export Clock clock_monotonic(MonotonicClock handle) {
+    return new Clock{domain: CHRONO_DOMAIN_MONOTONIC, host: handle, boot: none, test_ms: 0, failed: false};
+}
+
+// A Clock reading the host's boot clock through a handle from host_boot_clock(). It keeps
+// counting while the machine is suspended (CLOCK_BOOTTIME), so a phone asleep for a day has
+// still waited a day. Use it for long delays; its instants never compare with clock_monotonic's.
+export Clock clock_boot(BootClock handle) {
+    return new Clock{domain: CHRONO_DOMAIN_BOOT, host: none, boot: handle, test_ms: 0, failed: false};
+}
+
+// ---------------------------------------------------------------- TestClock
+
+// The control side of a deterministic clock. Code given only test.clock() can read time but
+// cannot move it; only the TestClock's holder can. It never moves on its own and never goes
+// backwards.
+export opaque struct TestClock {
+    Clock c;
+
+    Clock clock() { return self.c; }
+
+    // Moves time forward by d. False (and no change) if the reading would pass the largest
+    // Instant or the clock has failed.
+    bool advance(Duration d) {
+        if (self.c.failed || d.millis() > CHRONO_MAX_INSTANT_MS - self.c.test_ms) { return false; }
+        self.c.test_ms = self.c.test_ms + d.millis();
+        return true;
+    }
+
+    // Makes the clock fail from now on, as a host clock does when it cannot be read.
+    void fail() { self.c.failed = true; }
+}
+
+// A test clock reading start_ms, or none if start_ms is outside 0 .. CHRONO_MAX_INSTANT_MS.
+export TestClock? test_clock(int start_ms) {
+    if (start_ms < 0 || start_ms > CHRONO_MAX_INSTANT_MS) { return none; }
+    return new TestClock{c: new Clock{domain: CHRONO_DOMAIN_TEST, host: none, boot: none, test_ms: start_ms, failed: false}};
+}
+
+// ---------------------------------------------------------------- Deadline
+
+// A timeout. It fails closed towards "expired": if the clock fails, or is not the clock the
+// deadline was set on, the deadline has passed, so a wait guarded by it ends.
+export opaque struct Deadline {
+    Instant at;
+    bool spent;
+
+    // True once the deadline has passed on c (at or after its instant), and whenever that
+    // cannot be established.
+    bool expired(Clock c) {
+        if (self.spent) { return true; }
+        if (let now = c.now()) {
+            if (!now.comparable(self.at) || !now.before(self.at)) {
+                self.spent = true;
+                return true;
+            }
+            return false;
+        }
+        self.spent = true;
+        return true;
+    }
+
+    // Time left before the deadline on c; zero once it has expired.
+    Duration remaining(Clock c) {
+        if (self.expired(c)) { return duration_zero(); }
+        if (let now = c.now()) {
+            if (let left = self.at.since(now)) { return left; }
+        }
+        self.spent = true;
+        return duration_zero();
+    }
+
+    // The time left in milliseconds, capped at cap_ms (clamped to 0 .. 60,000), for a
+    // bounded wait such as poll(2) or display_receive(): 0 means do not block.
+    int wait_ms(Clock c, int cap_ms) {
+        int cap = cap_ms;
+        if (cap < 0) { cap = 0; }
+        if (cap > 60000) { cap = 60000; }
+        int left = self.remaining(c).millis();
+        if (left < cap) { return left; }
+        return cap;
+    }
+
+    // The earlier of this deadline and other, as a new Deadline. Deadlines of different
+    // clocks give one that has already expired.
+    Deadline earliest(Deadline other) {
+        if (self.spent || other.spent || !self.at.comparable(other.at)) {
+            return new Deadline{at: self.at, spent: true};
+        }
+        if (other.at.before(self.at)) { return new Deadline{at: other.at, spent: false}; }
+        return new Deadline{at: self.at, spent: false};
+    }
+
+    // The instant the deadline falls at, for logs and tests.
+    Instant instant() { return self.at; }
+}
+
+// A deadline d from now on c, or none if c has failed or the instant is out of range.
+export Deadline? deadline_in(Clock c, Duration d) {
+    if (let now = c.now()) {
+        if (let at = now.plus(d)) { return new Deadline{at: at, spent: false}; }
+    }
+    return none;
+}
+
+// A deadline at a given instant (for example one computed from a protocol's start).
+export Deadline deadline_at(Instant at) { return new Deadline{at: at, spent: false}; }
+
+// ---------------------------------------------------------------- Embargo
+
+// A not-before delay, such as "a new device may act only after 7 days". It fails closed
+// towards "still in force": if the clock fails or is not the clock the embargo was set on,
+// it is not lifted. A monotonic clock restarts at boot, so an embargo lasts at most one boot;
+// a delay that must survive a restart uses an Accrual.
+export opaque struct Embargo {
+    Instant until;
+    bool broken;
+
+    // True only when c shows the embargo's instant has been reached.
+    bool lifted(Clock c) {
+        if (self.broken) { return false; }
+        if (let now = c.now()) {
+            if (!now.comparable(self.until)) {
+                self.broken = true;
+                return false;
+            }
+            return !now.before(self.until);
+        }
+        self.broken = true;
+        return false;
+    }
+
+    // Time until the embargo lifts on c: zero once lifted, none if that cannot be established.
+    Duration? remaining(Clock c) {
+        if (self.broken) { return none; }
+        if (let now = c.now()) {
+            if (!now.comparable(self.until)) {
+                self.broken = true;
+                return none;
+            }
+            if (!now.before(self.until)) { return duration_zero(); }
+            return self.until.since(now);
+        }
+        self.broken = true;
+        return none;
+    }
+
+    // True once the embargo can never lift (its clock failed or a different clock was used).
+    bool is_broken() { return self.broken; }
+}
+
+// An embargo lasting d from now on c, or none if c has failed or the instant is out of range.
+export Embargo? embargo_for(Clock c, Duration d) {
+    if (let now = c.now()) {
+        if (let until = now.plus(d)) { return new Embargo{until: until, broken: false}; }
+    }
+    return none;
+}
+
+// ---------------------------------------------------------------- Accrual
+
+// Elapsed time that survives a restart. A delay of days ("a new device may act only after 7
+// days") cannot rest on a monotonic clock, which restarts at boot, nor on the wall clock, which
+// anyone who can set it chooses. An Accrual counts only time this process has seen pass on its
+// own Clock, and the program saves `total()` (for example to protected storage) and resumes from
+// it after a restart. Time while the program is not running is not counted, so a restart, a
+// clock change or a crash can only lengthen the delay, never shorten it.
+//
+// The saved value is the program's to protect: anyone who can rewrite it can shorten the delay.
+export opaque struct Accrual {
+    int saved;          // milliseconds accrued before the current mark
+    Instant? mark;      // the last reading counted, on the accrual's clock
+    bool broken;
+
+    // Counts the time since the last observation on c and returns the new total, or none if c
+    // failed or is not the clock this accrual has been observing (the accrual then stops
+    // growing for good: fail closed, the delay never completes).
+    Duration? observe(Clock c) {
+        if (self.broken) { return none; }
+        if (let now = c.now()) {
+            if (let m = self.mark) {
+                if (let step = now.since(m)) {
+                    if (let sum = new Duration{ms: self.saved}.plus(step)) {
+                        self.saved = sum.millis();
+                        self.mark = now;
+                        return sum;
+                    }
+                    // Past 1000 years: stop at the bound.
+                    self.saved = CHRONO_MAX_DURATION_MS;
+                    self.mark = now;
+                    return new Duration{ms: CHRONO_MAX_DURATION_MS};
+                }
+                self.broken = true;
+                return none;
+            }
+            self.mark = now;
+            return new Duration{ms: self.saved};
+        }
+        self.broken = true;
+        return none;
+    }
+
+    // The total accrued up to the last observation, to save.
+    Duration total() { return new Duration{ms: self.saved}; }
+
+    // True once at least d has accrued (as of the last observation). Never true once broken.
+    bool reached(Duration d) { return !self.broken && self.saved >= d.millis(); }
+
+    bool is_broken() { return self.broken; }
+}
+
+// A new accrual resuming from a saved total (zero for a fresh one). Starts counting at its first
+// observe(). The saved total is the program's own record; if it comes from storage an attacker
+// could write, it must be authenticated first.
+export Accrual accrual_resume(Duration saved) {
+    return new Accrual{saved: saved.millis(), mark: none, broken: false};
+}
+
+// ---------------------------------------------------------------- WallTime
+
+// Calendar time, in milliseconds since 1970-01-01 UTC, as the wall clock claimed it. Untrusted:
+// the administrator, NTP or an attacker can set it to any value, and it jumps backwards and
+// forwards. It is never converted to an Instant, a Deadline or an Embargo; use it for display,
+// for logs and as one claim among others (a certificate's validity, a peer's timestamp), never
+// alone for a security decision.
+export opaque struct WallTime {
+    int ms;
+
+    // Milliseconds since 1970, as claimed.
+    int unix_ms_claimed() { return self.ms; }
+
+    // How far other's claim is ahead of this one, or none if it is behind.
+    Duration? claimed_until(WallTime other) {
+        if (other.ms < self.ms) { return none; }
+        return duration_ms(other.ms - self.ms);
+    }
+}
+
+// The latest wall-clock time Chronometer accepts: 9999-12-31T23:59:59.999Z.
+export const int CHRONO_MAX_WALL_MS = 253402300799999;
+
+// The wall clock's claim now, or none if it cannot be read, the handle is closed, or the value
+// is outside 1970 .. 9999 (validated from the untrusted text, CWE-20).
+export WallTime? wall_now(WallClock w) {
+    if (let t = wall_clock_read(w)) {
+        if (let ms = validate_range(t, 0, CHRONO_MAX_WALL_MS)) { return new WallTime{ms: ms}; }
+    }
+    return none;
+}
+
+// A WallTime from a number the program already holds (a peer's timestamp, a test), or none if
+// outside 1970 .. 9999. It is a claim, like any other WallTime.
+export WallTime? wall_time_claimed(int unix_ms) {
+    if (unix_ms < 0 || unix_ms > CHRONO_MAX_WALL_MS) { return none; }
+    return new WallTime{ms: unix_ms};
+}

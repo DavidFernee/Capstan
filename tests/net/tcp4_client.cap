@@ -1,0 +1,47 @@
+// spec: builtins.host
+// The IPv4 family, which exists only in a build compiled with --net-ipv4
+// (tests/net/tcp_client.py). Usage: tcp4_client echo ADDRESS, the peer as "127.0.0.1:PORT":
+// literal IPv4 addresses granted for their own class, then a round trip with the peer. The
+// dotted-quad grammar and the class table are checked by tests/net/address.py.
+void fail(string what) {
+    println("FAIL " + what);
+    exit(1);
+}
+
+int main() {
+    List<string> a = args(4, 64, 256);
+    if (a.len() != 2 || a[0] != "echo") {
+        println("usage: tcp4_client echo ADDRESS");
+        return 2;
+    }
+    // Granted only for its own class.
+    bool granted = false;
+    if (let _x = host_tcp4(net_address("8.8.8.8:443"), 1024, 1, "public")) {
+        if (let _y = host_tcp4(net_address("192.168.1.1:443"), 1024, 1, "private")) { granted = true; }
+    }
+    if (!granted) { fail("valid IPv4 addresses refused"); }
+    NetAddress peer = net_address("127.0.0.1:9");
+    if (let given = host_arg_address(1)) { peer = given; } else { fail("argument 2 is not an IPv4 NetAddress"); }
+    if (let clock = host_clock()) {
+        if (let auth = host_tcp4(peer, 65536, 1, "loopback")) {
+            NetDeadline d = net_deadline_after(clock, 5000);
+            TcpStream s = tcp_connect(auth, d);
+            if (net_status(s) != 0) { fail("connect: " + net_error_name(net_status(s))); }
+            if (tcp_send(s, "ping", d) != 0) { fail("send"); }
+            Tainted got = taint("");
+            while (got.len() < 4) {
+                if (let part = tcp_receive(s, 64, d)) {
+                    if (part.len() == 0) { fail("no reply before the deadline"); }
+                    got = got + part;
+                } else {
+                    fail("closed early");
+                }
+            }
+            if (got != "pong") { fail("reply is not pong"); }
+        } else {
+            fail("127.0.0.1 refused as loopback");
+        }
+    }
+    println("ok echo (IPv4)");
+    return 0;
+}

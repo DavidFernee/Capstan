@@ -1,0 +1,86 @@
+// Tests for lib/aldis/call_state.cap:
+//     capstan test lib/aldis/call_state.cap tests/aldis/call_state_tests.cap
+
+int cst_run(List<int> events) {
+    int s = CALL_IDLE;
+    for (int i = 0; i < events.len(); i += 1) { s = call_next(s, events[i]); }
+    return s;
+}
+
+test "the named codes are the literals the proved bodies use" {
+    assert(CALL_IDLE == 0 && CALL_RINGING == 1 && CALL_CONNECTING == 2 && CALL_ACTIVE == 3 && CALL_ENDED == 4);
+    assert(CALL_EV_OFFER == 1 && CALL_EV_NET_MSG == 2 && CALL_EV_MEDIA_UP == 3 && CALL_EV_USER_ACCEPT == 4);
+    assert(CALL_EV_USER_DECLINE == 5 && CALL_EV_TIMEOUT == 6 && CALL_EV_HANGUP == 7);
+}
+
+test "the seven transitions" {
+    assert(call_next(CALL_IDLE, CALL_EV_OFFER) == CALL_RINGING);
+    assert(call_next(CALL_RINGING, CALL_EV_USER_ACCEPT) == CALL_CONNECTING);
+    assert(call_next(CALL_RINGING, CALL_EV_USER_DECLINE) == CALL_ENDED);
+    assert(call_next(CALL_RINGING, CALL_EV_TIMEOUT) == CALL_ENDED);
+    assert(call_next(CALL_CONNECTING, CALL_EV_MEDIA_UP) == CALL_ACTIVE);
+    assert(call_next(CALL_CONNECTING, CALL_EV_HANGUP) == CALL_ENDED);
+    assert(call_next(CALL_ACTIVE, CALL_EV_HANGUP) == CALL_ENDED);
+}
+
+test "every other pair, unknown codes included, changes nothing" {
+    int changed = 0;
+    for (int s = -2; s <= 6; s += 1) {
+        for (int e = -2; e <= 9; e += 1) {
+            int n = call_next(s, e);
+            if (n != s) { changed += 1; }
+        }
+    }
+    assert(changed == 7);
+    assert(call_next(CALL_RINGING, CALL_EV_MEDIA_UP) == CALL_RINGING);
+    assert(call_next(CALL_RINGING, CALL_EV_OFFER) == CALL_RINGING);
+    assert(call_next(CALL_ENDED, CALL_EV_USER_ACCEPT) == CALL_ENDED);
+    assert(call_next(99, CALL_EV_HANGUP) == 99);
+    assert(call_next(CALL_ACTIVE, 1000000) == CALL_ACTIVE);
+}
+
+test "media only in Active, a media connection only after acceptance" {
+    for (int s = -2; s <= 6; s += 1) {
+        assert((call_media_allowed(s) == 1) == (s == CALL_ACTIVE));
+        assert((call_connect_allowed(s) == 1) == (s == CALL_CONNECTING || s == CALL_ACTIVE));
+    }
+}
+
+test "network events alone never answer a call" {
+    // every sequence of up to four events other than the user's accept, from Idle
+    List<int> codes = new List<int>();
+    for (int k = 0; k <= 8; k += 1) {
+        if (k != CALL_EV_USER_ACCEPT) { codes.push(k); }
+    }
+    int bad = 0;
+    for (int a = 0; a < 8; a += 1) {
+        for (int b = 0; b < 8; b += 1) {
+            for (int c = 0; c < 8; c += 1) {
+                for (int d = 0; d < 8; d += 1) {
+                    List<int> l = new List<int>();
+                    l.push(codes[a]);
+                    l.push(codes[b]);
+                    l.push(codes[c]);
+                    l.push(codes[d]);
+                    int s = cst_run(l);
+                    if (call_connect_allowed(s) == 1 || call_media_allowed(s) == 1) { bad += 1; }
+                }
+            }
+        }
+    }
+    assert(bad == 0);
+}
+
+test "a whole call: offer, accept, media up, hang up" {
+    List<int> l = new List<int>();
+    l.push(CALL_EV_OFFER);
+    assert(call_media_allowed(cst_run(l)) == 0);
+    l.push(CALL_EV_USER_ACCEPT);
+    assert(call_connect_allowed(cst_run(l)) == 1);
+    assert(call_media_allowed(cst_run(l)) == 0);
+    l.push(CALL_EV_MEDIA_UP);
+    assert(call_media_allowed(cst_run(l)) == 1);
+    l.push(CALL_EV_HANGUP);
+    assert(cst_run(l) == CALL_ENDED);
+    assert(call_media_allowed(cst_run(l)) == 0);
+}

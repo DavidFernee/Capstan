@@ -11,7 +11,7 @@ import "classical.cap";
 
 // The result of evaluating a subformula under an assignment: if holds, th proves it;
 // otherwise th derives F from it as an extra hypothesis.
-struct Eval {
+export struct Eval {
     bool holds;
     Thm? th;
 }
@@ -22,15 +22,15 @@ struct Assignment {
     List<bool> vals;
 }
 
-Eval ev(bool holds, Thm? th) { return new Eval{holds: holds, th: th}; }
+export Eval ev(bool holds, Thm? th) { return new Eval{holds: holds, th: th}; }
 
-bool same(HolTerm? a, HolTerm b) {
+export bool same(HolTerm? a, HolTerm b) {
     if (let x = a) { return hol_tm_eq(x, b); }
     return false;
 }
 
 // Is t the binary connective c applied to two arguments? Gives (lhs, rhs).
-OpenedAbs? dest_binop(HolTerm? c, HolTerm t) {
+export OpenedAbs? dest_binop(HolTerm? c, HolTerm t) {
     if (let f = hol_rator(t)) {
         if (let r = hol_rand(t)) {
             if (let op = hol_rator(f)) {
@@ -123,7 +123,7 @@ Eval eval_tm(HolTerm e, Assignment asg) {
     return ev(false, none);
 }
 
-bool is_bool(HolType t) { return !hol_ty_is_var(t) && hol_ty_name(t) == "bool" && hol_ty_arity(t) == 0 && !hol_ty_is_defined(t); }
+export bool is_bool(HolType t) { return !hol_ty_is_var(t) && hol_ty_name(t) == "bool" && hol_ty_arity(t) == 0 && !hol_ty_is_defined(t); }
 
 HolTerm false_tm_or(HolTerm e) {
     if (let f = false_tm()) { return f; }
@@ -165,7 +165,7 @@ Thm? taut_split(HolTerm f, List<HolTerm> vars, Assignment asg, int k) {
 }
 
 // TAUT: |- f, if f is a propositional tautology; none otherwise.
-Thm? taut(HolTerm f) {
+export Thm? taut(HolTerm f) {
     Assignment asg = new Assignment{vars: new List<HolTerm>(), vals: new List<bool>()};
     Thm? th = taut_split(f, bool_vars(f), asg, 0);
     // Only a theorem of exactly f, with no hypotheses, is accepted.

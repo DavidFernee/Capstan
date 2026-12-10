@@ -128,6 +128,101 @@ def check_record_mutations():
     struct.pack_into("<I", mutated, 12, 1)
     reject(mutated)  # non-explicit trap cannot carry detail
     reject(trap[:-1])
+    check_i03_vectors(reject)
+
+
+def check_i03_vectors(reject):
+    """Decoder vectors listed in programme/native-compiler/G1-WP3-I03-CONTRACT.md (section 9).
+
+    They pin what this experimental consumer does today; they add no check to it.
+    """
+    sentinel = 0xFFFFFFFF
+
+    def build(kind, code, value, steps, function, pc, name=b"", detail=b"",
+              version=1, name_len=None, detail_len=None):
+        return RESULT_HEADER.pack(
+            b"CCAMRES\0", version, kind, code, value, steps, function, pc,
+            len(name) if name_len is None else name_len,
+            len(detail) if detail_len is None else detail_len,
+        ) + name + detail
+
+    # V01: the byte-exact layout of an integer return (42 after two steps).
+    canonical = bytes.fromhex(
+        "4343414d52455300" "0100" "0000" "00000000"
+        "2a00000000000000" "0200000000000000"
+        "ffffffff" "ffffffff" "00000000" "00000000"
+    )
+    assert build(0, 0, 42, 2, sentinel, sentinel) == canonical and len(canonical) == 48
+    assert decode_record(canonical) == (0, 0, 42, 2, sentinel, sentinel, b"", b"")
+    # V02: the byte-exact layout of a located trap with a name and a detail.
+    located = bytes.fromhex(
+        "4343414d52455300" "0100" "0200" "08000000"
+        "0000000000000000" "0100000000000000"
+        "00000000" "00000000" "04000000" "01000000"
+    ) + b"mainx"
+    assert build(2, 8, 0, 1, 0, 0, b"main", b"x") == located
+    assert decode_record(located) == (2, 8, 0, 1, 0, 0, b"main", b"x")
+
+    # V03: signed-64 values survive unchanged, including both extremes.
+    for value in (-(1 << 63), (1 << 63) - 1, -1, 0, 1, 255, 256, -(1 << 32)):
+        assert decode_record(build(0, 0, value, 4, sentinel, sentinel))[2] == value
+
+    # V04: the platform kind (3) is reserved, so the consumer rejects it in every
+    # shape, as it does any other unknown kind (decision D-G1-2).
+    for kind in (3, 4, 0xFFFF):
+        for code in (0, 1):
+            reject(build(kind, code, 0, 0, sentinel, sentinel))
+            reject(build(kind, code, 0, 0, 0, 0, b"main"))
+    # V05: only version 1 exists.
+    for version in (0, 2, 0xFFFF):
+        reject(build(0, 0, 42, 2, sentinel, sentinel, version=version))
+
+    # V06: a return carries 0xffffffff in both location fields. Zero is a real
+    # location (function 0, PC 0) and never means "none".
+    for kind in (0, 1):
+        for function, pc in ((0, 0), (0, sentinel), (sentinel, 0)):
+            reject(build(kind, 0, 0, 1, function, pc))
+    # V07: a trap is located, so it never carries the sentinel.
+    for function, pc in ((sentinel, sentinel), (sentinel, 0), (0, sentinel)):
+        reject(build(2, 1, 0, 1, function, pc, b"main"))
+    # V08: function 0, PC 0 is a valid trap location, with zero steps (fuel zero).
+    assert decode_record(build(2, 6, 0, 0, 0, 0, b"main")) == (2, 6, 0, 0, 0, 0, b"main", b"")
+
+    # V09: the trap codes this profile admits, and those it does not.
+    for code in (1, 2, 6, 7):
+        assert decode_record(build(2, code, 0, 1, 0, 0, b"main"))[1] == code
+        reject(build(2, code, 0, 1, 0, 0, b"main", b"x"))
+    for code in (0, 3, 4, 5, 9, 10, 11, sentinel):
+        reject(build(2, code, 0, 1, 0, 0, b"main"))
+        reject(build(2, code, 0, 1, 0, 0, b"main", b"x"))
+    # V10: a trap names its function, and carries no return value.
+    reject(build(2, 1, 0, 1, 0, 0))
+    reject(build(2, 1, 1, 1, 0, 0, b"main"))
+    # V11: a return carries no code, name or detail.
+    for kind in (0, 1):
+        reject(build(kind, 1, 0, 1, sentinel, sentinel))
+        reject(build(kind, 0, 0, 1, sentinel, sentinel, b"m"))
+        reject(build(kind, 0, 0, 1, sentinel, sentinel, b"", b"x"))
+
+    # V12: the largest record is 48 + 1,024 + 64 = 1,136 bytes; one byte more in
+    # either string is rejected, as is a declared length that the bytes do not match.
+    largest = build(2, 8, 0, 4, 0, 4, b"m" * 1024, b"t" * 64)
+    assert len(largest) == 1136
+    assert decode_record(largest)[-2:] == (b"m" * 1024, b"t" * 64)
+    reject(largest + b"\0")
+    reject(largest[:-1])
+    reject(build(2, 8, 0, 4, 0, 4, b"m" * 1025, b"t"))
+    reject(build(2, 8, 0, 4, 0, 4, b"m", b"t" * 65))
+    reject(build(2, 8, 0, 4, 0, 4, b"main", b"x", name_len=5))
+    reject(build(2, 8, 0, 4, 0, 4, b"main", b"x", detail_len=0))
+    reject(build(2, 8, 0, 4, 0, 4, b"main", b"x", name_len=sentinel))
+    reject(build(0, 0, 42, 2, sentinel, sentinel, detail_len=sentinel))
+    reject(b"")
+
+    # V13: nothing is accepted from a process that did not exit with status 0.
+    for status in (1, 70, 71, 72, 73, 74, 76, 77, 255, -9, -11, -15):
+        reject(canonical, status)
+        reject(located, status)
 
 
 def compare_ccam_vectors(capstan, directory):
@@ -405,5 +500,86 @@ def main(capstan):
     print(f"{len(cases)} direct execution cases and {vector_count} CCAM, arena, and record reference vectors passed")
 
 
+def check_i06_vectors():
+    """Image vectors listed in programme/native-compiler/G1-WP6-I06-CONTRACT.md (section 9).
+
+    They pin what valid_direct_image, the test-only validator of the scalar layout, does today,
+    on images built here by hand; they need no compiler and add no check to the validator.
+    """
+    def build(code, entry=0x4000B0, kind=2, machine=62, load=None, stack=None, phnum=2,
+              ident=b"\x7fELF\x02\x01\x01" + bytes(9)):
+        size = 176 + len(code)
+        header = struct.pack("<16sHHIQQQIHHHHHH", ident, kind, machine, 1, entry, 64, 0, 0, 64, 56, phnum, 0, 0, 0)
+        load = (1, 5, 0, 0x400000, 0x400000, size, size, 4096) if load is None else load
+        stack = (0x6474E551, 6, 0, 0, 0, 0, 0, 16) if stack is None else stack
+        return header + struct.pack("<IIQQQQQQ", *load) + struct.pack("<IIQQQQQQ", *stack) + code
+
+    # W01: the byte-exact smallest image: 176 header bytes and one code byte (ret).
+    smallest = bytes.fromhex(
+        "7f454c46020101000000000000000000" "02003e0001000000b000400000000000"
+        "40000000000000000000000000000000" "00000000400038000200000000000000"
+        "0100000005000000" "0000000000000000" "0000400000000000" "0000400000000000"
+        "b100000000000000" "b100000000000000" "0010000000000000"
+        "51e5746406000000" + "00" * 40 + "1000000000000000"
+        "c3"
+    )
+    assert len(smallest) == 177 and build(b"\xc3") == smallest
+    assert valid_direct_image(smallest)
+
+    # W02: the size ceilings: 1 to 1,048,576 code bytes, so 177 to 1,048,752 image bytes.
+    assert not valid_direct_image(build(b""))
+    assert valid_direct_image(build(bytes(1048576)))
+    assert not valid_direct_image(build(bytes(1048577)))
+
+    # W03: the entry lies in the code: first byte, last byte, one before and one past.
+    four = b"\x90\x90\x90\xc3"
+    assert valid_direct_image(build(four, entry=0x4000B0))
+    assert valid_direct_image(build(four, entry=0x4000B3))
+    assert not valid_direct_image(build(four, entry=0x4000AF))
+    assert not valid_direct_image(build(four, entry=0x4000B4))
+    assert not valid_direct_image(build(four, entry=0xB0))
+
+    # W04: every bit of the 176 header bytes of the smallest image is fixed.
+    for offset in range(176):
+        for bit in range(8):
+            mutated = bytearray(smallest)
+            mutated[offset] ^= 1 << bit
+            assert not valid_direct_image(mutated), (offset, bit)
+
+    # W05: no other class, byte order, file type or machine.
+    assert not valid_direct_image(build(four, ident=b"\x7fELF\x01\x01\x01" + bytes(9)))  # 32-bit
+    assert not valid_direct_image(build(four, ident=b"\x7fELF\x02\x02\x01" + bytes(9)))  # big-endian
+    for kind in (0, 1, 3, 4):  # none, relocatable, shared object or PIE, core
+        assert not valid_direct_image(build(four, kind=kind))
+    for machine in (3, 40, 183, 243):  # x86, ARM, AArch64, RISC-V
+        assert not valid_direct_image(build(four, machine=machine))
+
+    # W06: the load segment is read+execute and never writable; it is the whole file at
+    # 0x400000 with no zero-filled tail; the page size is 4,096.
+    size = 176 + len(four)
+    for flags in (7, 6, 3, 4, 1, 0):
+        assert not valid_direct_image(build(four, load=(1, flags, 0, 0x400000, 0x400000, size, size, 4096)))
+    assert not valid_direct_image(build(four, load=(1, 5, 0, 0x400000, 0x400000, size, size + 1, 4096)))
+    assert not valid_direct_image(build(four, load=(1, 5, 0, 0x400000, 0x400000, size - 1, size - 1, 4096)))
+    assert not valid_direct_image(build(four, load=(1, 5, 0, 0x401000, 0x401000, size, size, 4096)))
+    assert not valid_direct_image(build(four, load=(1, 5, 4096, 0x400000, 0x400000, size, size, 4096)))
+    assert not valid_direct_image(build(four, load=(1, 5, 0, 0x400000, 0x400000, size, size, 0x200000)))
+
+    # W07: the stack header is PT_GNU_STACK, read+write and never executable; an interpreter,
+    # a dynamic section, thread-local storage or a second load segment in its place is refused,
+    # and so is a third program header.
+    assert not valid_direct_image(build(four, stack=(0x6474E551, 7, 0, 0, 0, 0, 0, 16)))
+    for kind in (1, 2, 3, 4, 6, 7, 0x6474E550, 0x6474E552):
+        assert not valid_direct_image(build(four, stack=(kind, 6, 0, 0, 0, 0, 0, 16)))
+    for phnum in (0, 1, 3):
+        assert not valid_direct_image(build(four, phnum=phnum))
+
+    # W08: nothing follows the code, and nothing is cut from it.
+    assert not valid_direct_image(build(four) + b"\0")
+    assert not valid_direct_image(build(four)[:-1])
+    assert not valid_direct_image(b"")
+
+
 if __name__ == "__main__":
+    check_i06_vectors()
     main(str(Path(sys.argv[1]).resolve()))

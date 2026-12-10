@@ -1,0 +1,20 @@
+// expect: CWE-1341
+// spec: decl.linear
+// A for step that moves a linear field out moves it again after every iteration.
+import "linear/kref.cap";
+linear struct Two { Ref a; int n; }
+int stp(Ref r, int i) {
+    put(r);
+    return i + 1;
+}
+int main() {
+    Obj o = new_obj();
+    Two h = new Two{a: get(o), n: 1};
+    for (int i = 0; i < 4; i = stp(h.a, i)) {
+        continue;
+    }
+    Ref x = h.a;
+    put(x);
+    destroy(h);
+    return 0;
+}

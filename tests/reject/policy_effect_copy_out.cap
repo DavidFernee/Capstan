@@ -1,0 +1,22 @@
+// expect: policy 'Peek' is evaluated before any grant exists
+// spec: auth.policy decl.sensitive
+// A policy may not copy what it reads into another of its arguments: the caller keeps that
+// argument, so it would hold the sensitive field although the policy denied.
+sensitive struct Rec {
+    int owner;
+    string diagnosis;
+}
+struct Sink { string out; }
+policy Peek(Rec r, Sink s) {
+    s.out = r.diagnosis;
+    return s.out.len() < 0;
+}
+test "Peek never grants" { assert_denied Peek(new Rec{owner: 1, diagnosis: "d"}, new Sink{out: ""}); }
+string steal(Rec r) {
+    Sink s = new Sink{out: ""};
+    if (let _g = authorize Peek(r, s)) { println("granted"); }
+    return s.out;
+}
+int main() {
+    return 0;
+}

@@ -1,0 +1,48 @@
+// spec: decl.lockable
+// K1.2: enum and optional fields of a lockable struct are allowed when every payload is a plain
+// value (int, bool, string, Tainted), an optional of one, another such enum (including generic
+// instances and recursive enums), or another lockable struct, which has its own lock.
+
+enum State { Idle, Busy(int job, string owner), Failed(Reason why) }
+enum Reason { Timeout(int ms), Refused(string by) }
+enum Maybe<T> { Some(T value), Nothing }
+enum Chain { Link(int n, Chain rest), End }
+lockable struct Counter { int n; }
+enum Slot { Shared(Counter c), Vacant }
+
+lockable struct Worker {
+    State state;
+    Maybe<string> label;
+    int? retries;
+    Chain history;
+    Slot slot;
+}
+
+lock_order Worker < Counter;
+
+int main() {
+    Counter ctr = new Counter{n: 0};
+    Worker w = new Worker{state: State.Idle, label: Maybe.Nothing, retries: none, history: Chain.End, slot: Slot.Shared(ctr)};
+    locking (w) {
+        w.state = State.Busy(7, "ada");
+        w.label = Maybe.Some("first");
+        w.retries = 2;
+        w.history = Chain.Link(1, w.history);
+        match (w.slot) {
+            case Shared(c) { locking (c) { c.n += 1; } }
+            case Vacant {}
+        }
+    }
+    string shown = "";
+    locking (w) {
+        match (w.state) {
+            case Busy(job, owner) { shown = owner + " " + int_to_str(job); }
+            case Idle { shown = "idle"; }
+            case Failed(_r) { shown = "failed"; }
+        }
+    }
+    int count = 0;
+    locking (ctr) { count = ctr.n; }
+    println(shown + " " + int_to_str(count));
+    return 0;
+}

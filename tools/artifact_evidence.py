@@ -278,8 +278,16 @@ def main():
         flipped = "0" if first.group(1) != "0" else "1"
         if not theorem_constants(ttext[:first.start(1)] + flipped + ttext[first.end(1):], rec, image, syms, nv, tree):
             errs.append("a theorem test with a changed byte was not refused")
-    if not theorem_constants(ttext.replace('p.push("4206784");', 'p.push("4206785");'), rec, image, syms, nv, tree):
-        errs.append("a theorem test with a changed parameter was not refused")
+    # (the panic routine's address, the third plain-number parameter, off by one; found, not hard-coded, so a
+    # re-pin that moves it keeps this check meaningful)
+    pushes = list(re.finditer(r'p\.push\("(\d+)"\);', ttext))
+    if len(pushes) < 3:
+        errs.append("the theorem test's parameters were not found")
+    else:
+        m6 = pushes[2]
+        changed = ttext[:m6.start(1)] + str(int(m6.group(1)) + 1) + ttext[m6.end(1):]
+        if not theorem_constants(changed, rec, image, syms, nv, tree):
+            errs.append("a theorem test with a changed parameter was not refused")
     # The check must be able to fail.
     start, _end, data = covered(image, syms, rec["covered"]["symbol"])
     fixed = min(i for i in range(len(data)) if mb[i] != "??")

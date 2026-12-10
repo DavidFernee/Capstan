@@ -11,9 +11,11 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CAPSTANC="$ROOT/build/capstanc"
+# The standard library ships with the compiler (T1): `import std "name";` reads $STDLIB/name.cap.
+STDLIB="$ROOT/lib/std"
 CC="${CC:-cc}"
 CFLAGS="-O2 -std=gnu11 -w -I$ROOT/runtime"
-HARDEN_FLAGS="-fstack-protector-strong -fPIE"
+HARDEN_FLAGS="-fstack-protector-strong -fPIE -fno-optimize-sibling-calls"
 if [[ "$(uname -s)" == "Linux" ]]; then HARDEN_FLAGS="$HARDEN_FLAGS -pie -D_FORTIFY_SOURCE=2"; fi
 
 if [[ ! -x "$CAPSTANC" ]]; then
@@ -28,7 +30,7 @@ if [[ "$cmd" == fmt ]]; then
 fi
 if [[ "$cmd" == lsp ]]; then
   [[ -x "$ROOT/build/capstan-lsp" ]] || make -s -C "$ROOT" lsp >&2
-  exec "$ROOT/build/capstan-lsp" "$@"
+  exec "$ROOT/build/capstan-lsp" --stdlib "$ROOT/lib/std" "$@"
 fi
 files=(); flags=(); out=""; workspace_root=""; direct=0; x64=0; direct_steps=(); direct_record=(); direct_aggregate=0; progargs=()
 while [[ $# -gt 0 ]]; do
@@ -82,17 +84,17 @@ tmp="$(mktemp -d)"
 output_tmp=""
 trap 'rm -rf -- "$tmp"; if [[ -n "$output_tmp" ]]; then rm -rf -- "$output_tmp"; fi' EXIT
 case "$cmd" in
-  check) exec "$CAPSTANC" check ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"} ;;
+  check) exec "$CAPSTANC" check --stdlib "$STDLIB" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"} ;;
   build)
     [[ -n "$out" ]] || { echo "capstan build: needs -o program" >&2; exit 2; }
-    "$CAPSTANC" build -o "$tmp/out.c" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
+    "$CAPSTANC" build -o "$tmp/out.c" --stdlib "$STDLIB" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
     "$CC" $CFLAGS $HARDEN_FLAGS "$tmp/out.c" -o "$out" ;;
   run)
-    "$CAPSTANC" build -o "$tmp/out.c" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
+    "$CAPSTANC" build -o "$tmp/out.c" --stdlib "$STDLIB" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
     "$CC" $CFLAGS $HARDEN_FLAGS "$tmp/out.c" -o "$tmp/prog"
     "$tmp/prog" ${progargs[@]+"${progargs[@]}"} ;;
   test)
-    "$CAPSTANC" test -o "$tmp/out.c" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
+    "$CAPSTANC" test -o "$tmp/out.c" --stdlib "$STDLIB" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
     "$CC" $CFLAGS $HARDEN_FLAGS "$tmp/out.c" -o "$tmp/tests"
     "$tmp/tests" ;;
   native)
@@ -105,9 +107,9 @@ case "$cmd" in
       # The executable records each input's name for run-time check messages (#877). Name
       # the runtime by its place in the repository and absolute source paths relative to
       # the current directory, so the executable does not depend on where the checkout is.
-      prefix_maps=(--path-prefix-map "$ROOT/lib/native/rt.cap=lib/native/rt.cap" --path-prefix-map "$(pwd)=")
+      prefix_maps=(--path-prefix-map "$ROOT/lib/native/rt.cap=lib/native/rt.cap" --path-prefix-map "$ROOT/lib/std=lib/std" --path-prefix-map "$(pwd)=")
       if [[ "$(pwd -P)" != "$(pwd)" ]]; then prefix_maps+=(--path-prefix-map "$(pwd -P)="); fi
-      "$CAPSTANC" native -o "$tmp/prog" --rt "$ROOT/lib/native/rt.cap" "${prefix_maps[@]}" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
+      "$CAPSTANC" native -o "$tmp/prog" --rt "$ROOT/lib/native/rt.cap" --stdlib "$STDLIB" "${prefix_maps[@]}" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
       chmod 755 "$tmp/prog"
       mv -f -- "$tmp/prog" "$out"
       exit 0

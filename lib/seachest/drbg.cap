@@ -1,13 +1,17 @@
-// Seachest internal: HMAC_DRBG with HMAC-SHA-512 (SP 800-90A Rev. 1 §10.1.2). Not part of
-// the public API; the API layer owns one instance, feeds it entropy from entropy.cap and
-// serves the random-bytes service from it.
+// Seachest internal: CTR_DRBG with AES-256 and the derivation function (SP 800-90A Rev. 1
+// §10.2.1, Block_Cipher_df §10.3.2). Not part of the public API; the API layer owns one
+// instance, feeds it entropy from entropy.cap and serves the random-bytes service from it.
+// It replaced HMAC_DRBG on 8 December 2026: the ASD's approved list, read strictly
+// (CRYPTOGRAPHIC-ADMISSIBILITY §1.2), does not include standalone HMAC.
 //
-// Parameters (SP 800-90A Table 2, and the module's own tighter bounds):
-// - security strength 256 bits; the internal state is Key and V (64 bytes each) and the
-//   reseed counter;
-// - entropy input 32..SC_DRBG_MAX_INPUT bytes (at least the security strength), nonce
-//   16..SC_DRBG_MAX_INPUT bytes (at least half of it, §8.6.7), personalisation string and
-//   additional input 0..SC_DRBG_MAX_INPUT bytes;
+// Parameters (SP 800-90A Table 3, and the module's own tighter bounds):
+// - security strength 256 bits; keylen 256, outlen 128 and seedlen 384 bits; the internal
+//   state is Key (32 bytes), V (16 bytes) and the reseed counter; ctr_len is outlen (V is
+//   incremented modulo 2^128);
+// - with the derivation function, so the inputs need not be seedlen long: entropy input
+//   32..SC_DRBG_MAX_INPUT bytes (at least the security strength), nonce 16..SC_DRBG_MAX_INPUT
+//   bytes (at least half of it, §8.6.7), personalisation string and additional input
+//   0..SC_DRBG_MAX_INPUT bytes;
 // - at most SC_DRBG_MAX_REQUEST (65,536) bytes per generate request (the limit is
 //   2^19 bits);
 // - at most SC_DRBG_RESEED_INTERVAL generate requests between reseeds (SP 800-90A allows
@@ -16,17 +20,20 @@
 //   the DRBG reseeds with that entropy and the additional input, then generates with no
 //   additional input (§9.3.1 steps 7-9).
 // Randomness is never drawn here: entropy and nonces are byte arguments, so the DRBG is
-// deterministic and testable (and is tested with NIST's ACVP hmacDRBG vectors).
+// deterministic and testable (and is tested with NIST's ACVP ctrDRBG vectors).
 //
 // Secret: Key, V, entropy input, nonce, personalisation string, additional input and
 // output. Public: lengths, the reseed counter and the request sizes. Every branch and
-// loop bound depends on public values only; secrets flow through HMAC. The state is held
-// in an opaque struct, wiped on uninstantiate, and every temporary is wiped.
+// loop bound depends on public values only; secrets flow through AES (bitsliced, aes.cap)
+// and XOR, and V's increment is a fixed 16-step carry chain. The state is held in an opaque
+// struct, wiped on uninstantiate, and every temporary and expanded key is wiped.
 
-import "hmac.cap";
+import "aes.cap";
 import "ct.cap";
 
-const int SC_DRBG_OUT = 64;
+const int SC_DRBG_KEYLEN = 32;
+const int SC_DRBG_BLOCK = 16;
+const int SC_DRBG_SEEDLEN = 48;
 const int SC_DRBG_MIN_ENTROPY = 32;
 const int SC_DRBG_MIN_NONCE = 16;
 const int SC_DRBG_MAX_INPUT = 4096;
@@ -56,33 +63,103 @@ List<int> sc_drbg_cat(List<int> a, List<int> b) {
     return out;
 }
 
-// HMAC_DRBG_Update (§10.1.2.2): fold provided_data into Key and V.
-void sc_drbg_update(ScDrbg d, List<int> data) {
-    for (int round = 0; round < 2; round += 1) {
-        if (round == 1 && data.len() == 0) { return; }
-        // K = HMAC(K, V || round || provided_data); V = HMAC(K, V).
-        List<int> msg = sc_drbg_cat(d.v, sc_drbg_fill(1, round));
-        List<int> full = sc_drbg_cat(msg, data);
-        ScHmac c = sc_hmac_init(SC_HMAC_SHA512, d.key);
-        List<int> k2 = sc_hmac_mac(c, full);
-        sc_hmac_wipe(c);
-        sc_ct_wipe(msg);
-        sc_ct_wipe(full);
-        sc_ct_wipe(d.key);
-        d.key = k2;
-        ScHmac c2 = sc_hmac_init(SC_HMAC_SHA512, d.key);
-        List<int> v2 = sc_hmac_mac(c2, d.v);
-        sc_hmac_wipe(c2);
-        sc_ct_wipe(d.v);
-        d.v = v2;
+// x as a 4-byte big-endian integer, appended to out (lengths and counters: public).
+void sc_drbg_push_be32(List<int> out, int x) {
+    out.push((x >>> 24) & 0xFF);
+    out.push((x >>> 16) & 0xFF);
+    out.push((x >>> 8) & 0xFF);
+    out.push(x & 0xFF);
+}
+
+// V = (V + 1) mod 2^128, big-endian: a fixed carry chain over all 16 bytes, whatever V is.
+void sc_drbg_increment(List<int> v) {
+    int carry = 1;
+    for (int i = SC_DRBG_BLOCK - 1; i >= 0; i -= 1) {
+        int x = v[i] + carry;
+        v[i] = x & 0xFF;
+        carry = x >>> 8;
     }
+}
+
+// BCC (§10.3.3): the CBC-MAC of data (a whole number of blocks) under ctx, from a zero
+// chaining value.
+List<int> sc_drbg_bcc(ScAes256 ctx, List<int> data) {
+    List<int> chain = sc_drbg_fill(SC_DRBG_BLOCK, 0);
+    for (int at = 0; at < data.len(); at += SC_DRBG_BLOCK) {
+        for (int i = 0; i < SC_DRBG_BLOCK; i += 1) { chain[i] = chain[i] ^ data[at + i]; }
+        sc_aes256_encrypt_blocks(ctx, chain, 0, chain, 0, 1);
+    }
+    return chain;
+}
+
+// Block_Cipher_df (§10.3.2): SC_DRBG_SEEDLEN bytes derived from input.
+List<int> sc_drbg_df(List<int> input) {
+    // S = L || N || input || 0x80, padded with zeros to a whole number of blocks.
+    List<int> s = new List<int>();
+    sc_drbg_push_be32(s, input.len());
+    sc_drbg_push_be32(s, SC_DRBG_SEEDLEN);
+    for (int i = 0; i < input.len(); i += 1) { s.push(input[i]); }
+    s.push(0x80);
+    while (s.len() % SC_DRBG_BLOCK != 0) { s.push(0); }
+    // K = 0x00 01 .. 1F; temp = BCC(K, IV_0 || S) || BCC(K, IV_1 || S) || ...
+    List<int> k = new List<int>();
+    for (int j = 0; j < SC_DRBG_KEYLEN; j += 1) { k.push(j); }
+    ScAes256 kc = sc_aes256_init(k);
+    List<int> temp = new List<int>();
+    int block = 0;
+    while (temp.len() < SC_DRBG_SEEDLEN) {
+        List<int> ivs = new List<int>();
+        sc_drbg_push_be32(ivs, block);
+        for (int z = 4; z < SC_DRBG_BLOCK; z += 1) { ivs.push(0); }
+        for (int m = 0; m < s.len(); m += 1) { ivs.push(s[m]); }
+        List<int> c = sc_drbg_bcc(kc, ivs);
+        for (int n = 0; n < SC_DRBG_BLOCK; n += 1) { temp.push(c[n]); }
+        sc_ct_wipe(ivs);
+        sc_ct_wipe(c);
+        block += 1;
+    }
+    sc_aes256_wipe(kc);
+    sc_ct_wipe(s);
+    // K = leftmost keylen bits of temp; X = the next outlen bits; then X = E(K, X) repeated.
+    List<int> k2 = new List<int>();
+    for (int a = 0; a < SC_DRBG_KEYLEN; a += 1) { k2.push(temp[a]); }
+    List<int> x = new List<int>();
+    for (int b = 0; b < SC_DRBG_BLOCK; b += 1) { x.push(temp[SC_DRBG_KEYLEN + b]); }
+    sc_ct_wipe(temp);
+    ScAes256 xc = sc_aes256_init(k2);
+    sc_ct_wipe(k2);
+    List<int> out = new List<int>();
+    while (out.len() < SC_DRBG_SEEDLEN) {
+        sc_aes256_encrypt_blocks(xc, x, 0, x, 0, 1);
+        for (int o = 0; o < SC_DRBG_BLOCK; o += 1) { out.push(x[o]); }
+    }
+    sc_aes256_wipe(xc);
+    sc_ct_wipe(x);
+    return out;
+}
+
+// CTR_DRBG_Update (§10.2.1.2): fold provided (SC_DRBG_SEEDLEN bytes) into Key and V.
+void sc_drbg_update(ScDrbg d, List<int> provided) {
+    ScAes256 ctx = sc_aes256_init(d.key);
+    // Three counter blocks V+1, V+2, V+3, enciphered at once.
+    List<int> temp = new List<int>();
+    for (int blk = 0; blk < 3; blk += 1) {
+        sc_drbg_increment(d.v);
+        for (int i = 0; i < SC_DRBG_BLOCK; i += 1) { temp.push(d.v[i]); }
+    }
+    sc_aes256_encrypt_blocks(ctx, temp, 0, temp, 0, 3);
+    sc_aes256_wipe(ctx);
+    for (int j = 0; j < SC_DRBG_SEEDLEN; j += 1) { temp[j] = temp[j] ^ provided[j]; }
+    for (int a = 0; a < SC_DRBG_KEYLEN; a += 1) { d.key[a] = temp[a]; }
+    for (int b = 0; b < SC_DRBG_BLOCK; b += 1) { d.v[b] = temp[SC_DRBG_KEYLEN + b]; }
+    sc_ct_wipe(temp);
 }
 
 bool sc_drbg_len_ok(List<int> xs, int lo) {
     return xs.len() >= lo && xs.len() <= SC_DRBG_MAX_INPUT;
 }
 
-// Instantiate (§10.1.2.3) with the default reseed interval. The result is not live (and
+// Instantiate (§10.2.1.3.2) with the default reseed interval. The result is not live (and
 // every later call errs) if an input is outside its bounds.
 ScDrbg sc_drbg_instantiate(List<int> entropy, List<int> nonce, List<int> perso) {
     return sc_drbg_instantiate_with_interval(entropy, nonce, perso, SC_DRBG_RESEED_INTERVAL);
@@ -91,10 +168,12 @@ ScDrbg sc_drbg_instantiate(List<int> entropy, List<int> nonce, List<int> perso) 
 // Instantiate with a shorter reseed interval (1..SC_DRBG_RESEED_INTERVAL requests), so
 // tests can reach the limit. A longer one is refused.
 ScDrbg sc_drbg_instantiate_with_interval(List<int> entropy, List<int> nonce, List<int> perso, int interval) {
-    ScDrbg d = new ScDrbg{key: sc_drbg_fill(SC_DRBG_OUT, 0), v: sc_drbg_fill(SC_DRBG_OUT, 1), counter: 0, interval: interval, live: false};
+    ScDrbg d = new ScDrbg{key: sc_drbg_fill(SC_DRBG_KEYLEN, 0), v: sc_drbg_fill(SC_DRBG_BLOCK, 0), counter: 0, interval: interval, live: false};
     if (!sc_drbg_len_ok(entropy, SC_DRBG_MIN_ENTROPY) || !sc_drbg_len_ok(nonce, SC_DRBG_MIN_NONCE) || !sc_drbg_len_ok(perso, 0)) { return d; }
     if (interval < 1 || interval > SC_DRBG_RESEED_INTERVAL) { return d; }
-    List<int> seed = sc_drbg_cat(sc_drbg_cat(entropy, nonce), perso);
+    List<int> material = sc_drbg_cat(sc_drbg_cat(entropy, nonce), perso);
+    List<int> seed = sc_drbg_df(material);
+    sc_ct_wipe(material);
     sc_drbg_update(d, seed);
     sc_ct_wipe(seed);
     d.counter = 1;
@@ -102,19 +181,21 @@ ScDrbg sc_drbg_instantiate_with_interval(List<int> entropy, List<int> nonce, Lis
     return d;
 }
 
-// Reseed (§10.1.2.4) with fresh entropy and optional additional input. False, with the
+// Reseed (§10.2.1.4.2) with fresh entropy and optional additional input. False, with the
 // state unchanged, if the DRBG is not live or an input is outside its bounds.
 bool sc_drbg_reseed(ScDrbg d, List<int> entropy, List<int> addl) {
     if (!d.live) { return false; }
     if (!sc_drbg_len_ok(entropy, SC_DRBG_MIN_ENTROPY) || !sc_drbg_len_ok(addl, 0)) { return false; }
-    List<int> seed = sc_drbg_cat(entropy, addl);
+    List<int> material = sc_drbg_cat(entropy, addl);
+    List<int> seed = sc_drbg_df(material);
+    sc_ct_wipe(material);
     sc_drbg_update(d, seed);
     sc_ct_wipe(seed);
     d.counter = 1;
     return true;
 }
 
-// Generate (§10.1.2.5, with §9.3.1's prediction resistance): n bytes, 1..65,536.
+// Generate (§10.2.1.5.2, with §9.3.1's prediction resistance): n bytes, 1..65,536.
 // predictionResistance asks for a reseed with prEntropy (and addl) first; otherwise
 // prEntropy is ignored. ReseedRequired once the reseed interval is used up and no
 // prediction resistance was asked for.
@@ -128,17 +209,33 @@ ScDrbgResult sc_drbg_generate(ScDrbg d, int n, List<int> addl, bool predictionRe
         extra = new List<int>();
     }
     if (d.counter > d.interval) { return ScDrbgResult.ReseedRequired; }
-    if (extra.len() > 0) { sc_drbg_update(d, extra); }
-    ScHmac c = sc_hmac_init(SC_HMAC_SHA512, d.key);
-    List<int> out = new List<int>();
-    while (out.len() < n) {
-        List<int> v2 = sc_hmac_mac(c, d.v);
-        sc_ct_wipe(d.v);
-        d.v = v2;
-        for (int i = 0; i < SC_DRBG_OUT && out.len() < n; i += 1) { out.push(d.v[i]); }
+    // Step 2: additional input through the derivation function and into the state, or
+    // seedlen zero bytes when there is none.
+    List<int> folded = sc_drbg_fill(SC_DRBG_SEEDLEN, 0);
+    if (extra.len() > 0) {
+        sc_ct_wipe(folded);
+        folded = sc_drbg_df(extra);
+        sc_drbg_update(d, folded);
     }
-    sc_hmac_wipe(c);
-    sc_drbg_update(d, extra);
+    // Steps 3-5: E(Key, V+1) || E(Key, V+2) || ..., four counter blocks at a time.
+    ScAes256 ctx = sc_aes256_init(d.key);
+    List<int> out = new List<int>();
+    List<int> blocks = sc_drbg_fill(4 * SC_DRBG_BLOCK, 0);
+    while (out.len() < n) {
+        int want = (n - out.len() + SC_DRBG_BLOCK - 1) / SC_DRBG_BLOCK;
+        if (want > 4) { want = 4; }
+        for (int b = 0; b < want; b += 1) {
+            sc_drbg_increment(d.v);
+            for (int i = 0; i < SC_DRBG_BLOCK; i += 1) { blocks[b * SC_DRBG_BLOCK + i] = d.v[i]; }
+        }
+        sc_aes256_encrypt_blocks(ctx, blocks, 0, blocks, 0, want);
+        for (int k = 0; k < want * SC_DRBG_BLOCK && out.len() < n; k += 1) { out.push(blocks[k]); }
+    }
+    sc_aes256_wipe(ctx);
+    sc_ct_wipe(blocks);
+    // Step 6: update with the (derived) additional input.
+    sc_drbg_update(d, folded);
+    sc_ct_wipe(folded);
     d.counter = d.counter + 1;
     return ScDrbgResult.Ok(out);
 }

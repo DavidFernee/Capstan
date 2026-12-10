@@ -1,6 +1,11 @@
 // Proof serialisation for independent replay. Untrusted: it only reads theorems through
-// the kernel's read-only accessors, and a mistake here can only make replay reject a
-// proof (lib/hol/replay.cap re-derives every step itself).
+// the kernel's read-only accessors, and lib/hol/replay.cap re-derives every step itself, so a
+// mistake here cannot make the checker accept a false theorem. It can make the checker reject a
+// proof, or accept a right proof of another theorem than the one asked for (the checker compares
+// its final theorem with the statement written here, in the C and H lines). That second case is
+// caught without this file: a caller compares the statement the checker derived
+// (replay_statement) with the kernel's theorem written by lib/hol/thm_stmt.cap, as checkpoint()
+// does before sealing.
 //
 // Requires a build with K_LOG on, so that theorems carry their proof records. Terms are
 // written in their stored de Bruijn form (through the kernel's raw views), each shared
@@ -15,10 +20,28 @@
 //                                 (rule 16, NAME: a theorem of certificate NAME, sealed)
 //     F id / C TERM / H TERM      the final theorem, its conclusion and hypotheses
 // Every reference is to an earlier line. Types and terms that print alike are written once.
+//
+// Names. A line is fields separated by single spaces, with no escaping, and the checker's reader
+// (fields() in replay.cap) splits on spaces and drops empty fields. A name is therefore written
+// only if it is one field that reads back as itself: not empty, and with no space, control byte
+// (0 to 31, which includes tab, newline and carriage return) or DEL (127). Bytes from 128 up are
+// written as they are; the checker compares names byte for byte. Any other name is refused: the
+// whole proof is replaced by one "!" line saying which name, which the checker rejects. Without
+// this, the kernel's variables " x" and "x" (different variables) were both read back as "x",
+// so the checker could accept a statement that was not the kernel's.
+//
+// One type, two pairs of constants. The kernel identifies a defined type by its name and
+// predicate, so a second definition with the same name and witness but other names for the
+// abstraction and representation constants gives the same type with two more constants. The
+// checker (and the statement both sides write, thm_stmt.cap and replay_statement) identifies a
+// defined type by its name, predicate and both constant names, so it cannot hold such a pair as
+// one type. A proof that uses a constant of the second pair is refused here, in words (a "!"
+// line saying which type and which constants), rather than written with the first pair's entry
+// for the checker to reject as an ill-formed node. No library defines a type twice.
 
 import "kernel.cap";
 
-struct Ser {
+export struct Ser {
     List<string> out;
     int base;
     int next_thm;
@@ -30,16 +53,60 @@ struct Ser {
     List<HolTerm> def_bodies;
     List<string> ty_names;
     List<HolTerm> ty_preds;
+    // each type entry's abstraction and representation constant names, as written in its Y line
+    List<string> ty_abs;
+    List<string> ty_rep;
     // each step written: its record, and its premises' step numbers (0 if none)
     List<Proof> recs;
     List<int> prem1;
     List<int> prem2;
     // the step number of the theorem's own proof (written in the F line)
     int root;
+    // why the proof was refused (a name the format cannot carry, or a type defined twice with
+    // different constants); "" if it was written
+    string refused;
+    // the whole refusal line, when the reason is not a name
+    string refusal;
 }
 
 Ser ser_new(int base) {
-    return new Ser{out: new List<string>(), base: base, next_thm: 0, next_ty: 0, next_tm: 0, ty_keys: new Map<int>(), tm_keys: new Map<int>(), def_names: new List<string>(), def_bodies: new List<HolTerm>(), ty_names: new List<string>(), ty_preds: new List<HolTerm>(), recs: new List<Proof>(), prem1: new List<int>(), prem2: new List<int>(), root: 0};
+    return new Ser{out: new List<string>(), base: base, next_thm: 0, next_ty: 0, next_tm: 0, ty_keys: new Map<int>(), tm_keys: new Map<int>(), def_names: new List<string>(), def_bodies: new List<HolTerm>(), ty_names: new List<string>(), ty_preds: new List<HolTerm>(), ty_abs: new List<string>(), ty_rep: new List<string>(), recs: new List<Proof>(), prem1: new List<int>(), prem2: new List<int>(), root: 0, refused: "", refusal: ""};
+}
+
+// Whether a name can be written as one field that the checker reads back as the same name.
+export bool ser_name_ok(string name) {
+    if (name.len() == 0) { return false; }
+    for (int i = 0; i < name.len(); i += 1) {
+        int b = name.at(i);
+        if ((b >= 0 && b <= 32) || b == 127) { return false; }
+    }
+    return true;
+}
+
+// name, to be written as a field. If it cannot be, the proof is refused (the first such name is
+// reported) and nothing further is written.
+string nm(Ser s, string what, string name) {
+    if (!ser_name_ok(name) && s.refused.len() == 0) { s.refused = what + " [" + escape_c(name) + "]"; }
+    return name;
+}
+
+// A refused proof: one line that the checker rejects, giving the reason, and nothing of the proof.
+// The list keeps its length, because callers advance the mark base by the number of lines, and it
+// must stay above every mark set. The other lines are "!" too: the checker rejects an empty line
+// like any other line that is not in its format, so nothing written here is one.
+void ser_refuse(Ser s) {
+    int n = s.out.len();
+    s.out = new List<string>();
+    if (s.refusal.len() > 0) {
+        s.out.push(s.refusal);
+    } else {
+        s.out.push("! refused: " + s.refused + " cannot be written in a proof (a name must be non-empty, with no space, control byte or DEL)");
+    }
+    for (int i = 1; i < n; i += 1) { s.out.push("!"); }
+    s.recs = new List<Proof>();
+    s.prem1 = new List<int>();
+    s.prem2 = new List<int>();
+    s.root = 0;
 }
 
 int ser_id(Ser s, Proof w) {
@@ -84,11 +151,12 @@ int tm_node(Ser s, string desc) {
 // The node id of a type, writing it and everything it needs; 0 if a type definition's
 // witness theorem must be written first (it is added to deps).
 int em_ty(Ser s, HolType t, List<Proof> deps) {
+    if (s.refused.len() > 0) { return 0; }
     int m = hol_ty_mark(t);
     if (m > s.base) { return m - s.base; }
     string desc = "";
     if (hol_ty_is_var(t)) {
-        desc = "V " + hol_ty_name(t);
+        desc = "V " + nm(s, "the type variable", hol_ty_name(t));
     } else if (hol_ty_is_defined(t)) {
         int e = ty_entry(s, t);
         if (e == 0) {
@@ -111,8 +179,9 @@ int em_ty(Ser s, HolType t, List<Proof> deps) {
         if (a == 0 || r == 0) { return 0; }
         desc = "F " + int_to_str(a) + " " + int_to_str(r);
     } else {
-        desc = "B " + hol_ty_name(t);
+        desc = "B " + nm(s, "the type", hol_ty_name(t));
     }
+    if (s.refused.len() > 0) { return 0; }
     int id = ty_node(s, desc);
     hol_ty_set_mark(t, s.base + id);
     return id;
@@ -130,9 +199,13 @@ int new_ty_entry(Ser s, HolType t, List<Proof> deps) {
                     return 0;
                 }
                 if (let p = hol_ty_definition(t)) {
+                    string names = nm(s, "the defined type", hol_pf_name(tw, 0)) + " " + nm(s, "the abstraction constant", hol_pf_name(tw, 1)) + " " + nm(s, "the representation constant", hol_pf_name(tw, 2));
+                    if (s.refused.len() > 0) { return 0; }
                     s.ty_names.push(hol_ty_name(t));
                     s.ty_preds.push(p);
-                    s.out.push("Y " + int_to_str(s.ty_names.len()) + " " + hol_pf_name(tw, 0) + " " + hol_pf_name(tw, 1) + " " + hol_pf_name(tw, 2) + " " + int_to_str(wid));
+                    s.ty_abs.push(hol_pf_name(tw, 1));
+                    s.ty_rep.push(hol_pf_name(tw, 2));
+                    s.out.push("Y " + int_to_str(s.ty_names.len()) + " " + names + " " + int_to_str(wid));
                     return s.ty_names.len();
                 }
             }
@@ -144,6 +217,7 @@ int new_ty_entry(Ser s, HolType t, List<Proof> deps) {
 
 // The node id of a raw term; 0 if something it needs cannot be written yet.
 int em_tm(Ser s, RawTm r, List<Proof> deps) {
+    if (s.refused.len() > 0) { return 0; }
     int m = raw_mark(r);
     if (m > s.base) { return m - s.base; }
     int ty = em_ty(s, raw_type(r), deps);
@@ -151,7 +225,7 @@ int em_tm(Ser s, RawTm r, List<Proof> deps) {
     string desc = "";
     int k = raw_kind(r);
     if (k == 0) {
-        desc = "v " + raw_name(r) + " " + int_to_str(ty);
+        desc = "v " + nm(s, "the variable", raw_name(r)) + " " + int_to_str(ty);
     } else if (k == 1) {
         desc = "b " + int_to_str(raw_index(r)) + " " + int_to_str(ty);
     } else if (k == 3) {
@@ -167,7 +241,7 @@ int em_tm(Ser s, RawTm r, List<Proof> deps) {
         int body = 0;
         if (let bl = raw_left(r)) { body = em_tm(s, bl, deps); }
         if (bt == 0 || body == 0) { return 0; }
-        desc = "l " + raw_name(r) + " " + int_to_str(bt) + " " + int_to_str(body);
+        desc = "l " + nm(s, "the bound variable", raw_name(r)) + " " + int_to_str(bt) + " " + int_to_str(body);
     } else {
         int ck = raw_const_kind(r);
         if (ck == 1) {
@@ -176,24 +250,39 @@ int em_tm(Ser s, RawTm r, List<Proof> deps) {
                 if (e == 0) {
                     int bid = em_tm(s, hol_raw(body), deps);
                     if (bid == 0) { return 0; }
+                    nm(s, "the defined constant", raw_name(r));
+                    if (s.refused.len() > 0) { return 0; }
                     s.def_names.push(raw_name(r));
                     s.def_bodies.push(body);
                     e = s.def_names.len();
                     s.out.push("D " + int_to_str(e) + " " + raw_name(r) + " " + int_to_str(bid));
                 }
-                desc = "c " + int_to_str(e) + " " + raw_name(r) + " " + int_to_str(ty);
+                desc = "c " + int_to_str(e) + " " + nm(s, "the defined constant", raw_name(r)) + " " + int_to_str(ty);
             }
         } else if (ck == 2 || ck == 3) {
             if (let dt = raw_const_type_of_def(r)) {
                 if (em_ty(s, dt, deps) == 0) { return 0; }
                 string tag = "a";
                 if (ck == 3) { tag = "r"; }
-                desc = tag + " " + int_to_str(ty_entry(s, dt)) + " " + raw_name(r) + " " + int_to_str(ty);
+                int te = ty_entry(s, dt);
+                // the entry was written with the constants of the definition first met; a
+                // constant of another definition of the same type cannot be written (see above)
+                string cn = nm(s, "the type definition's constant", raw_name(r));
+                if (te > 0 && s.refused.len() == 0) {
+                    string first = s.ty_abs[te - 1];
+                    if (ck == 3) { first = s.ty_rep[te - 1]; }
+                    if (first != raw_name(r)) {
+                        s.refused = "the defined type " + s.ty_names[te - 1] + " is defined twice with different constants";
+                        s.refusal = "! refused: the type " + escape_c(s.ty_names[te - 1]) + " is defined more than once with the same predicate and different abstraction and representation constants (" + escape_c(s.ty_abs[te - 1]) + " and " + escape_c(s.ty_rep[te - 1]) + " first, " + escape_c(raw_name(r)) + " here); the kernel takes these for one type, the proof format and the checker take a type with its constants, so this proof cannot be written";
+                    }
+                }
+                desc = tag + " " + int_to_str(te) + " " + cn + " " + int_to_str(ty);
             }
         } else {
-            desc = "p " + raw_name(r) + " " + int_to_str(ty);
+            desc = "p " + nm(s, "the constant", raw_name(r)) + " " + int_to_str(ty);
         }
     }
+    if (s.refused.len() > 0) { return 0; }
     int id = tm_node(s, desc);
     raw_set_mark(r, s.base + id);
     return id;
@@ -243,7 +332,7 @@ string step_line(Ser s, Proof w, List<Proof> deps) {
             if (let ty = hol_pf_type(w, i)) {
                 int ti = em_ty(s, ty, deps);
                 if (ti == 0) { ok = false; }
-                args = args + " " + hol_pf_name(w, i) + " " + int_to_str(ti);
+                args = args + " " + nm(s, "the instantiated type variable", hol_pf_name(w, i)) + " " + int_to_str(ti);
             }
         }
     } else if (rule == 11) {
@@ -260,7 +349,9 @@ string step_line(Ser s, Proof w, List<Proof> deps) {
             args = " " + int_to_str(tydef_entry(s, c, rule));
         }
     } else if (rule == 15 || rule == 16) {
-        args = " " + hol_pf_label(w);
+        string what = "the axiom name";
+        if (rule == 16) { what = "the certificate name"; }
+        args = " " + nm(s, what, hol_pf_label(w));
     } else {
         for (int j = 0; j < hol_pf_term_count(w); j += 1) {
             if (let t = hol_pf_term(w, j)) {
@@ -270,7 +361,7 @@ string step_line(Ser s, Proof w, List<Proof> deps) {
             }
         }
     }
-    if (!ok) { return ""; }
+    if (!ok || s.refused.len() > 0) { return ""; }
     return int_to_str(rule) + " " + p1 + " " + p2 + args;
 }
 
@@ -291,10 +382,10 @@ int tydef_entry(Ser s, HolTerm concl, int rule) {
 
 // Write the proof of th. base must exceed every mark an earlier serialisation in the same
 // run used (each call uses at most base + the number of nodes it writes).
-List<string> serialise(Thm th, int base) { return serialise_full(th, base).out; }
+export List<string> serialise(Thm th, int base) { return serialise_full(th, base).out; }
 
 // serialise(), keeping the record and premises of each step written (Ser.recs, prem1, prem2).
-Ser serialise_full(Thm th, int base) {
+export Ser serialise_full(Thm th, int base) {
     Ser s = ser_new(base);
     List<Proof> stack = new List<Proof>();
     Proof? root = hol_why(th);
@@ -308,7 +399,7 @@ Ser serialise_full(Thm th, int base) {
     // reference): write what they need, then the statement.
     int c = 0;
     List<int> hs = new List<int>();
-    for (int round = 0; round < 100; round += 1) {
+    for (int round = 0; round < 100 && s.refused.len() == 0; round += 1) {
         List<Proof> deps = new List<Proof>();
         c = em_term(s, hol_concl(th), deps);
         hs = new List<int>();
@@ -323,6 +414,10 @@ Ser serialise_full(Thm th, int base) {
         if (ok || deps.len() == 0) { break; }
         write_steps(s, deps);
     }
+    if (s.refused.len() > 0) {
+        ser_refuse(s);
+        return s;
+    }
     int fid = 0;
     if (let r = root) { fid = ser_id(s, r); }
     s.root = fid;
@@ -335,7 +430,7 @@ Ser serialise_full(Thm th, int base) {
 // Write the steps on the stack, and everything they need first.
 void write_steps(Ser s, List<Proof> stack) {
     int guard = 0;
-    while (stack.len() > 0 && guard < 500000000) {
+    while (stack.len() > 0 && guard < 500000000 && s.refused.len() == 0) {
         guard += 1;
         Proof top = stack[stack.len() - 1];
         if (ser_id(s, top) > 0) {
@@ -343,7 +438,9 @@ void write_steps(Ser s, List<Proof> stack) {
         } else {
             List<Proof> deps = new List<Proof>();
             string body = step_line(s, top, deps);
-            if (body == "!") {
+            if (s.refused.len() > 0) {
+                stack.pop();
+            } else if (body == "!") {
                 s.out.push("! a step whose premise has no proof record");
                 stack.pop();
             } else if (body.len() > 0) {

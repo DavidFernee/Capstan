@@ -42,6 +42,19 @@ bool import_path_ok(string spec) {
     return true;
 }
 
+// T1: a standard-library module name, as in `import std "utf8";`. Lowercase letters, digits and
+// '_', starting with a letter, at most 64 bytes: it names one file, stdlib/<name>.cap, and can
+// never reach outside that directory.
+bool std_name_ok(string name) {
+    if (name.len() == 0 || name.len() > 64) { return false; }
+    for (int i = 0; i < name.len(); i += 1) {
+        int c = name.at(i);
+        bool ok = (c >= 'a' && c <= 'z') || (i > 0 && ((c >= '0' && c <= '9') || c == '_'));
+        if (!ok) { return false; }
+    }
+    return true;
+}
+
 // The source text of path: a file, or a file of the compiler's built-in copy of Seachest
 // (compiler/seachest_embed.cap) when path is in SEACHEST_EMBED_DIR.
 Tainted? read_source(string path, int limit) {
@@ -79,27 +92,32 @@ bool uses_seachest_builtins(List<Node> decls) {
 // builtins share one copy of Seachest; otherwise the compiler's built-in copy. Never a
 // builtins.cap that some other file brought in: if one was loaded from elsewhere, both
 // define the builtins' functions and the program does not compile (a dependency cannot
-// replace them). "" if exactly the chosen file is already loaded.
+// replace them), and the checker refuses one that is not Seachest's (CWE-494).
 //
-// Only an api.cap that sits directly in a lib/seachest/ directory counts (not one in a
-// subdirectory such as lib/seachest/sub/, whose files are not checked against the built-in
-// copy), and a program that loads two such directories is refused (CWE-494): which copy the
-// builtins ran would otherwise depend on the order of the imports. "!" marks that refusal.
-string seachest_builtins_path(List<string> files) {
+// Only an api.cap that is Seachest's (members[i], its text is the pinned api.cap: see
+// compiler/seachest_pin.cap) counts, wherever it is, and the builtins.cap beside it must be
+// Seachest's too, whether the builtins load it or the program already did (compile refuses
+// it otherwise, CWE-494). A program that loads two such directories is refused (CWE-494):
+// which copy the builtins ran would otherwise depend on the order of the imports. "!" marks
+// that refusal.
+string seachest_builtins_path(List<string> files, List<bool> members) {
     string dir = SEACHEST_EMBED_DIR;
-    for (int i = 0; i < files.len(); i += 1) {
+    for (int i = 0; i < files.len() && i < members.len(); i += 1) {
         string p = files[i];
-        if (path_in_seachest(p) && seachest_rel(p) == "api.cap") {
+        if (members[i] && base_name(p) == "api.cap") {
             string d = dir_of(p);
             if (dir != SEACHEST_EMBED_DIR && dir != d) { return "!"; }
             dir = d;
         }
     }
-    string want = dir + "builtins.cap";
+    return dir + "builtins.cap";
+}
+
+bool loaded_file(List<string> files, string path) {
     for (int j = 0; j < files.len(); j += 1) {
-        if (files[j] == want) { return ""; }
+        if (files[j] == path) { return true; }
     }
-    return want;
+    return false;
 }
 
 string base_name(string path) { return path.slice(dir_of(path).len(), path.len()); }
@@ -112,10 +130,10 @@ string dir_of(string path) {
     return path.slice(0, cut);
 }
 
-void usage() {
+export void usage() {
     println("Capstan " + VERSION);
-    println("usage: capstanc (check|build|test) [-o out.c] [--strict] [--release] [--keep-checks] file.cap...");
-    println("       capstanc native -o program --rt lib/native/rt.cap [--map symbols.txt] [--path-prefix-map OLD=NEW]... [--kernel] [--strict] [--release] file.cap...");
+    println("usage: capstanc (check|build|test) [-o out.c] [--strict] [--release] [--keep-checks] [--stdlib DIR] [--net-ipv4] file.cap...");
+    println("       capstanc native -o program --rt lib/native/rt.cap [--map symbols.txt] [--path-prefix-map OLD=NEW]... [--kernel] [--strict] [--release] [--net-ipv4] file.cap...");
 }
 
 int main() {
@@ -136,8 +154,10 @@ int main() {
     Ctx ctx = new Ctx{files: new List<string>(), sources: new List<Tainted>(), diags: new List<Diag>(), release: false, strict: false, keep_checks: false, seachest_tests: false};
     string out = "";
     string rt_path = "";
+    string stdlib = "";
     string map_path = "";
     bool kernel = false;
+    bool net_ipv4 = false;
     List<string> prefix_old = new List<string>();
     List<string> prefix_new = new List<string>();
     List<string> paths = new List<string>();
@@ -152,6 +172,11 @@ int main() {
             // or compiler/ may then reach Seachest's internals, its nanosecond clock and its
             // failure-test service. Without the flag a file's location grants nothing.
             ctx.seachest_tests = true;
+        } else if (arg == "--net-ipv4") {
+            // The IPv4 network family (host_tcp4, host_udp4) exists only in a build that
+            // asks for it: Schooner allows no IPv4 in any form (David, 7 December 2026), and
+            // IPv4 is kept only as an opt-in client transport (docs/proposals/NETWORK-CLIENT-V0.1.md).
+            net_ipv4 = true;
         } else if (arg == "--kernel") {
             kernel = true;
         } else if (arg == "--keep-checks") {
@@ -180,6 +205,17 @@ int main() {
             }
             prefix_old.push(old);
             prefix_new.push(spec.slice(eq + 1, spec.len()));
+        } else if (arg == "--stdlib") {
+            // T1: the standard library's directory, for `import std "name";`. bin/capstan passes
+            // its own lib/std. Only this flag sets it; nothing is read from the environment, so
+            // the environment cannot substitute other code for the library.
+            if (i + 1 >= a.len() || a[i + 1] == "") {
+                println("capstanc: --stdlib needs a directory");
+                return 2;
+            }
+            stdlib = a[i + 1];
+            if (stdlib.at(stdlib.len() - 1) != '/') { stdlib = stdlib + "/"; }
+            i += 1;
         } else if (arg == "--rt") {
             if (i + 1 < a.len()) {
                 rt_path = a[i + 1];
@@ -220,7 +256,7 @@ int main() {
     // compile returns before the output is joined and written, so its syntax tree and
     // checker are unreachable by then: the collector can reclaim them for the output.
     Emitted em = new Emitted{parts: new List<string>()};
-    int status = compile(ctx, cmd, paths, rt_path, map_path, prefix_old, prefix_new, kernel, em);
+    int status = compile(ctx, cmd, paths, rt_path, map_path, prefix_old, prefix_new, kernel, stdlib, net_ipv4, em);
     if (status != 0 || cmd == "check") { return status; }
     string data = "";
     if (em.parts.len() == 1) { data = em.parts[0]; } else { data = join(em.parts, ""); }
@@ -233,7 +269,7 @@ int main() {
 }
 
 // What compile produced: the output file's contents, in parts.
-struct Emitted { List<string> parts; }
+export struct Emitted { List<string> parts; }
 
 // OLD for --path-prefix-map: normalised, without a trailing '/' unless it is "/".
 string prefix_root(string raw) {
@@ -281,7 +317,7 @@ string name_or_dot(string p) {
 
 // Load, check and generate code for paths. Diagnostics go to standard output; the result
 // goes into em, for main to write. 0 on success.
-int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, string map_path, List<string> prefix_old, List<string> prefix_new, bool kernel, Emitted em) {
+export int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, string map_path, List<string> prefix_old, List<string> prefix_new, bool kernel, string stdlib, bool net_ipv4, Emitted em) {
     CompileBudget budget = new_compile_budget();
     List<Node> decls = new List<Node>();
     Map<int> loaded = new Map<int>();
@@ -295,19 +331,34 @@ int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, string map_
     }
     int qi = 0;
     bool seachest_added = false;
+    // Which loaded files are Seachest (seachest_member), and the files Seachest runs, which
+    // must be Seachest too (seachest_refuse_unpinned).
+    List<bool> members = new List<bool>();
+    List<string> required = new List<string>();
+    List<int> required_by = new List<int>();
     while (qi < queue.len() || !seachest_added) {
         if (qi >= queue.len()) {
             // Every file is loaded. A program that calls a hash or password builtin also
             // needs Seachest's builtins.cap (and its imports), loaded once.
             seachest_added = true;
+            // The builtins.cap beside every api.cap of Seachest the program loads must be
+            // Seachest's, whether the program loaded it itself or the builtins load it below.
+            for (int ai = 0; ai < ctx.files.len() && ai < members.len(); ai += 1) {
+                if (members[ai] && base_name(ctx.files[ai]) == "api.cap") {
+                    required.push(dir_of(ctx.files[ai]) + "builtins.cap");
+                    required_by.push(ai);
+                }
+            }
             if (error_count(ctx) == 0 && !budget.exhausted && uses_seachest_builtins(decls)) {
-                string bp = seachest_builtins_path(ctx.files);
+                string bp = seachest_builtins_path(ctx.files, members);
                 if (bp == "!") {
-                    report(ctx, 0, 0, true, "CWE-494", "the program loads Seachest's api.cap from two different lib/seachest/ directories; load one copy of Seachest");
-                } else if (bp != "") {
+                    report(ctx, 0, 0, true, "CWE-494", "the program loads Seachest's api.cap from two different directories; load one copy of Seachest");
+                } else if (!loaded_file(ctx.files, bp)) {
                     queue.push(bp);
                     from_file.push(-1);
                     from_line.push(0);
+                    required.push(bp);
+                    required_by.push(-1);
                 }
             }
             continue;
@@ -321,6 +372,7 @@ int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, string map_
         loaded.set(path, 1);
         int index = ctx.files.len();
         ctx.files.push(path);
+        members.push(false);
         if (budget.files >= MAX_IMPORT_FILES) {
             ctx.sources.push(taint(""));
             budget.exhausted = true;
@@ -334,6 +386,7 @@ int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, string map_
         if (let src = read_source(path, file_limit)) {
             budget.source_bytes += src.len();
             ctx.sources.push(src);
+            members[index] = seachest_member(path, src);
             if (seachest_copy_differs(path, src)) {
                 report(ctx, index, 0, true, "CWE-494", "lib/seachest/" + seachest_rel(path) + " is not Seachest as this compiler pins it (its text differs from the compiler's copy or SHA-256, or it is no file of Seachest); a modified, substituted or added Seachest file is refused");
                 continue;
@@ -348,11 +401,26 @@ int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, string map_
                 for (int k = 0; k < part.len(); k += 1) {
                     Node d = part[k];
                     decls.push(d);
-                    if (d.k == N_IMPORT) {
+                    if (d.k == N_IMPORT && d.s.len() > 4 && d.s.slice(0, 4) == "std:") {
+                        string name = d.s.slice(4, d.s.len());
+                        if (!std_name_ok(name)) {
+                            error_at(ctx, d, "CWE-22", "a standard-library module name is lowercase letters, digits and '_', starting with a letter: import std \"utf8\";");
+                        } else if (stdlib == "") {
+                            error_at(ctx, d, "", "import std needs the standard library's directory: run through bin/capstan, or pass --stdlib DIR");
+                        } else {
+                            queue.push(stdlib + name + ".cap");
+                            from_file.push(index);
+                            from_line.push(d.line);
+                        }
+                    } else if (d.k == N_IMPORT) {
                         if (import_path_ok(d.s)) {
                             queue.push(dir_of(path) + d.s);
                             from_file.push(index);
                             from_line.push(d.line);
+                            if (members[index]) {
+                                required.push(dir_of(path) + d.s);
+                                required_by.push(index);
+                            }
                         } else {
                             error_at(ctx, d, "CWE-22", "import path must be a relative .cap path inside the project: no '..', no absolute paths, only letters, digits, '_', '-', '.' and '/'");
                         }
@@ -368,12 +436,15 @@ int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, string map_
             }
         }
     }
+    seachest_refuse_unpinned(ctx, members, required, required_by);
     if (error_count(ctx) > 0) {
         print_diags(ctx);
         return 1;
     }
 
     Checker c = new_checker(ctx);
+    c.seachest_files = members;
+    c.net_ipv4 = net_ipv4;
     check_program(c, decls, cmd == "build" || cmd == "native");
     print_diags(ctx);
     int errors = error_count(ctx);

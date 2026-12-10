@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Capstan test suite.
 #
-#   tests/run.sh          standard run (a few minutes)
+#   tests/run.sh          standard run (about an hour and a half on four cores; CAPSTAN_SHARD=hol,
+#                         hol2, native, rest or rest2 runs one of its five parts)
 #   tests/run.sh --full   adds long fuzzing campaigns and the benchmark gate
 #
 # Sections:
@@ -60,12 +61,13 @@ ok()  { pass=$((pass+1)); printf '  pass  %s\n' "$1"; }
 bad() { fail=$((fail+1)); printf '  FAIL  %s: %s\n' "$1" "$2"; }
 section() { echo; echo "== $1"; }
 
-# Shards. CI runs the pull-request suite as three parallel jobs: CAPSTAN_SHARD=hol, native or rest.
+# Shards. CI runs the pull-request suite as five parallel jobs: CAPSTAN_SHARD=hol, hol2, native, rest
+# or rest2.
 # Together they are exactly the whole suite: every section is in one shard block (`if in_shard X`
 # ... `fi  # shard X`), which tests/unit/run_shards.py checks. The default, all, runs everything
 # (the nightly --full run, releases and local runs).
 SHARD="${CAPSTAN_SHARD:-all}"
-case "$SHARD" in all|hol|native|rest) ;; *) echo "CAPSTAN_SHARD must be all, hol, native or rest, not $SHARD" >&2; exit 2 ;; esac
+case "$SHARD" in all|hol|hol2|native|rest|rest2) ;; *) echo "CAPSTAN_SHARD must be all, hol, hol2, native, rest or rest2, not $SHARD" >&2; exit 2 ;; esac
 in_shard() { [[ "$SHARD" == all || "$SHARD" == "$1" ]]; }
 # Generated reports (docs/CONFORMANCE.md, docs/CWE-ATLAS.md, docs/CWE-CATALOGUE.md) are regenerated
 # by the merge train in its own mechanical commit, so pull requests leave them alone and never
@@ -81,6 +83,41 @@ doc_current() {   # doc_current file label generator-output
     echo "  defer $1 differs from the generator's output; the merge train regenerates it, and trains and main check it"
     git -C "$ROOT" checkout -q -- "$1"
   else bad "$2 documentation drift" "$(git -C "$ROOT" diff -- "$1" | head -40)"; fi
+}
+
+# The HOL libraries (shards hol and hol2). Each is an independent `capstan test` run (it re-proves
+# the libraries it imports), so they run in parallel, CAPSTAN_JOBS at a time (default: the number of
+# CPUs), the longest first. They are the longest part of the suite, so two shards share them:
+# hol_order lists every library once, the longest first, and hol_part 1 and hol_part 0 take
+# alternate lines of that list, so each library is in exactly one part whatever is added to
+# HOL_LIBS. CAPSTAN_SHARD=all runs them all at once, as before. tests/unit/run_shards.py checks
+# that shard hol runs and reports part 1 and shard hol2 part 0.
+HOL_LIBS=(rewrite:"rewriting (matching, instantiation, depth rewriting, beta)" classical:"classical logic (excluded middle derived from the choice axiom)" taut:"tautology checker" parse:"term parser with type inference" quant:"existential reasoning" nums:"natural numbers from the axiom of infinity: the Peano properties" arith:"arithmetic: addition and multiplication by recursion, their laws by induction" order:"order, predecessor and subtraction" pairs:"pairs: the product type, equality, FST and SND" div:"division with remainder, DIV and MOD" exp:"exponentiation and its laws" numeral:"binary numerals: 2 EXP 64 computed by proof" lemmas:"order lemmas, uniqueness of quotient and remainder" word:"64-bit words: modular addition and multiplication" wordlaws:"remainder laws; word addition and multiplication associate and distribute" wordcmp:"unsigned and signed word comparison" checked:"checked arithmetic: the overflow rules and their laws" int:"the integers: a new type of equivalence classes, its ring and order laws" sval:"signed values of words; checked +, - and * exact unless the true result is out of range" x64:"x86-64 add, sub and imul: OF is exactly overflow of the true result" arith_dp:"a proof-producing decision procedure for linear arithmetic over num" cap_sem:"the semantics of a Capstan subset: checked int expressions, assignment, if, while, return" x64cmp:"x86-64 cmp with setl/setle/sete is the true signed comparison" x64m:"an x86-64 machine model; the checked + - * blocks native code emits" compile_e:"the model compiler for expressions, with native.cap's templates" wordring:"group laws for 64-bit words" ce_correct:"correctness of the model compiler for every expression" fuel:"fuel monotonicity for statement execution" compile_s:"the model compiler for statements, with native.cap's templates" cs_correct:"correctness of the model compiler for every well-formed statement" fn_frame:"the function frame: prologue, epilogue and frame addresses" fn_correct:"correctness of the model compiler for a function" compile_c:"the model compiler with calls: stage 1's on every tree without calls" compile_sc:"the statement and function compilers with calls: stage 1's on every program without calls" call_frame:"calls on the machine model: the return slot survives the callee, and a call returns to the instruction after it" da:"definite assignment: an expression depends only on the variables it reads (callee locals start anywhere)" stack_budget:"the stack budget for calls: a callee entered below its caller's pushes has the rest of the budget" fn_ok:"the statements of theorems 4' to 6': the program in place (PROGAT), a callee's arguments (ARGST) and every function behaving as the semantics says (FNOK)" ce_calls:"theorem 4' with calls, case by case: the leaves (a literal, a variable read through the frame)" cap_calls:"the semantics with calls (stage 2): it agrees with stage 1 on every program without calls" manifest:"the key-theorem manifest: specification closures, same-named definitions told apart" list:"lists: NIL and CONS distinct, CONS injective, induction" listrec:"list recursion, LENGTH and APPEND" cond:"the conditional and pair surjectivity" tree:"binary trees: LEAF and NODE distinct and injective, induction" treerec:"recursion on binary trees" expr:"expressions over 64-bit words and their evaluator" stack:"a verified compiler from expressions to a stack machine" stackv:"the verified compiler with variables" stmt:"verified compilation of assignment programs over a store" regs:"a verified compiler to a register machine" ccam:"a model of the single-frame scalar fragment of CCAM v0.1: the step rule of every instruction, stopped machines stay stopped" ccam_lower:"cap_sem related to CCAM v0.1 (RFC D3): every integer expression, lowered as ccam_lowering.cap lowers it, is simulated step for step" bytes:"little-endian bytes: the eight bytes of a word decode to it" bits:"bits: ODD, BITW for bitwise operations on k-bit words, its bound, and evaluation on numerals" word32:"32-bit words: SHA-256's operations, their bounds, and evaluation on numerals" sha256_spec:"SHA-256's functions and constants as FIPS 180-4 defines them, evaluated on numerals" x64enc_eval:"#871: the in-logic encoding of the model compiler's code for the pinned artifact's function is exactly the 217 bytes the production compiler emitted" sink_types:"the sink-types claim (SINK-TYPES-V0.1 section 5) for a core calculus: in a well-typed program every value that reaches a sink was made by a literal or by that sink type's constructor" sha256_compress:"SHA-256's message schedule and compression function: the schedule is FIPS 180-4's for every block; the first words and rounds of abc by evaluation" sha256_kat:"SHA-256 known answer: COMPRESS256 of the block of FIPS 180-4's abc from IV256 is the published digest, proved in the kernel")
+HOL_JOBS="${CAPSTAN_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)}"
+# macOS runners have 7 GB: at most two of the large libraries (~0.8 GB each, more on macOS) at once.
+[[ -z "${CAPSTAN_JOBS:-}" && "$(uname -s)" == Darwin && "$HOL_JOBS" -gt 2 ]] && HOL_JOBS=2
+HOL_FIRST=" x64enc_eval ccam_lower ce_calls fn_ok fn_correct cs_correct compile_sc compile_s ce_correct cap_calls compile_c da stack_budget call_frame fn_frame compile_e x64m "
+hol_order() { local lib n
+  for lib in "${HOL_LIBS[@]}"; do n="${lib%%:*}"; [[ "$HOL_FIRST" != *" $n "* ]] || echo "$n"; done
+  for lib in "${HOL_LIBS[@]}"; do n="${lib%%:*}"; [[ "$HOL_FIRST" == *" $n "* ]] || echo "$n"; done; }
+hol_part() { hol_order | awk -v part="$1" 'NR % 2 == part'; }   # hol_part 1: lines 1, 3, 5...; hol_part 0: lines 2, 4, 6...
+hol_run() {   # runs the libraries named on standard input
+  mkdir -p "$tmp/holpar"
+  xargs -P "$HOL_JOBS" -I{} bash -c 's=$SECONDS; "$1/bin/capstan" test "$1/lib/hol/$2_tests.cap" >"$3/$2.out" 2>&1; echo $? >"$3/$2.rc"; echo $((SECONDS-s)) >"$3/$2.secs"' _ "$ROOT" {} "$tmp/holpar"
+}
+hol_report() {   # hol_report part: one result per library of that part, in the order of HOL_LIBS, with the same pass condition as one at a time
+  local lib name what out part times=""
+  part=" $(hol_part "$1" | tr '\n' ' ')"
+  for lib in "${HOL_LIBS[@]}"; do
+    name="${lib%%:*}"; what="${lib#*:}"
+    [[ "$part" == *" $name "* ]] || continue
+    out="$(cat "$tmp/holpar/$name.out" 2>/dev/null)"
+    if [[ "$(cat "$tmp/holpar/$name.rc" 2>/dev/null)" == 0 ]] && grep -q ', 0 failed' <<<"$out"; then
+      ok "$what: $(tail -1 <<<"$out")"
+    else bad "HOL $name" "$(grep -E 'FAIL|error|Killed' <<<"$out" | head -5)"; fi
+    times="$times $name=$(cat "$tmp/holpar/$name.secs" 2>/dev/null || echo '?')"
+  done
+  echo "  time  HOL libraries, seconds each (for balancing the shards):$times"
 }
 
 [[ -x "$C" ]] || make -s -C "$ROOT" bootstrap
@@ -118,12 +155,46 @@ if errors != 30000 or warnings < 30000 or "30000 error(s); no code generated" no
 PYEOF
 )"; then ok "60,000 diagnostics printed with their excerpts within 20 s"; else bad "many diagnostics" "$out"; fi
 
+section "lexer: a long literal takes linear time"
+# String, interpolated-string and HTML literals of 2 MB, plain and made of escapes: the lexer
+# decodes whole runs between escapes and joins them once. Appending byte by byte took time
+# quadratic in the length (72 s for 800,000 bytes); each file must now check within 20 s (about
+# 0.1 s is usual). tests/accept/long_literals.cap checks that the decoded bytes are right.
+if out="$($PY - "$C" "$tmp/long_literal.cap" <<'PYEOF' 2>&1
+import subprocess, sys
+capstanc, path = sys.argv[1], sys.argv[2]
+n = 2 * 1024 * 1024
+cases = [
+    ("plain string", 'int main() { string s = "%s"; return s.len() - s.len(); }' % ("x" * n)),
+    ("string of escapes", 'int main() { string s = "%s"; return s.len() - s.len(); }' % ("\\n\\\\" * (n // 4))),
+    ("interpolated string", 'int main() { int k = 1; string s = $"%s{k}%s"; return s.len() - s.len(); }' % ("y" * (n // 2), "\\t" * (n // 4))),
+    ("HTML literal", 'int main() { Html<Flow> h = html"<p>%s</p>"; return 0; }' % ("z\\\\" * (n // 3))),
+]
+for name, source in cases:
+    with open(path, "w") as fh:
+        fh.write(source + "\n")
+    try:
+        r = subprocess.run([capstanc, "check", path], capture_output=True, text=True, timeout=20)
+    except subprocess.TimeoutExpired:
+        sys.exit("%s of %d bytes: did not finish within 20 s" % (name, n))
+    if r.returncode != 0 or "error" in r.stdout + r.stderr:
+        sys.exit("%s: check failed: %s" % (name, (r.stdout + r.stderr)[:300]))
+PYEOF
+)"; then ok "2 MB string, escape, interpolated and HTML literals each checked within 20 s"; else bad "long literals" "$out"; fi
+
+# Numbering tables that two branches can both extend without a merge conflict: node and type kinds
+# in the compiler, and host handle kinds, which the C and native runtimes must number alike.
+if out="$($PY "$ROOT/tests/unit/const_tables.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "const tables" "$out"; fi
+
 section "HTML contexts (CWE-79): differential test against a WHATWG parser"
 # Every Html join the checker accepts must put its escaped text where html5lib (a WHATWG-conformant
 # parser) puts it in element text or a safe attribute. html5lib is not vendored: CI installs a pinned
 # copy; without it the check is reported as not run, never as passed.
 if $PY -c "import html5lib" 2>/dev/null; then
   if out="$($PY "$ROOT/tests/unit/html_context_oracle.py" "$C" 400 "${FUZZ_SEED:-1}" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "HTML context oracle" "$out"; fi
+  # Typed HTML literals (docs/HTML-TYPED-TREE.md): every accepted literal's page parses without
+  # error and builds exactly the elements written; with VNU_JAR set, vnu.jar also validates it.
+  if out="$($PY "$ROOT/tests/unit/html_typed_oracle.py" "$C" "$ROOT/runtime" 200 "${FUZZ_SEED:-1}" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "typed HTML oracle" "$out"; fi
 else
   echo "  not run: html5lib is not installed (pip install html5lib==1.1)"
 fi
@@ -134,6 +205,12 @@ if [[ "$GENERATED" == defer ]]; then
   if $PY "$ROOT/tests/spec_coverage.py" --check >/dev/null 2>&1; then ok "docs/CONFORMANCE.md is current"
   else echo "  defer docs/CONFORMANCE.md differs from the generator's output; the merge train regenerates it, and trains and main check it"; fi
 elif out="$($PY "$ROOT/tests/spec_coverage.py" --check 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec coverage" "$out"; fi
+# SPEC.md's built-in signatures take as many arguments as the compiler accepts (they drifted once).
+if out="$($PY "$ROOT/tests/spec_signatures.py" "$C" 2>&1)"; then ok "$out"; else bad "spec signatures" "$out"; fi
+# The stable-core specification (spec/): its grammar agrees with the lexer and recognises the test corpus.
+if out="$($PY "$ROOT/tests/spec/grammar_test.py" "$C" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec grammar" "$out"; fi
+if out="$($PY "$ROOT/tests/spec/examples_test.py" "$C" "$CC" "$ROOT/runtime" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec examples" "$out"; fi
+if out="$($PY "$ROOT/tests/spec/site_test.py" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec site" "$out"; fi
 
 section "Capstan-native verification: F1 compositional guarantee model"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/f1_guarantee_model.cap" 2>&1)"; then
@@ -578,6 +655,116 @@ else
   bad "Bosun bounded storage kernel" "$out"
 fi
 
+section "chronometer: monotonic clock, durations, deadlines and embargoes (lib/std/chronometer.cap)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/tests/chronometer/chronometer_tests.cap" 2>&1)"; then
+  ok "chronometer: $(tail -n 1 <<<"$out")"
+else
+  bad "chronometer tests" "$out"
+fi
+# The same scenario from both backends, against the expected output. host_clock() is Linux only;
+# elsewhere the scenario's host part prints "no host clock" instead.
+chrono_expect="$ROOT/tests/chronometer/scenario.out"
+if [[ "$(uname -s)" != Linux ]]; then
+  { grep -v '^host ' "$ROOT/tests/chronometer/scenario.out"; echo "no host clock"; } >"$tmp/chrono.expect"
+  chrono_expect="$tmp/chrono.expect"
+fi
+if "$C" build --strict --stdlib "$ROOT/lib/std" -o "$tmp/chrono.c" "$ROOT/tests/chronometer/scenario.cap" >"$tmp/chrono.log" 2>&1 &&
+   $CC $WFLAGS "$tmp/chrono.c" -o "$tmp/chrono" >>"$tmp/chrono.log" 2>&1 &&
+   "$tmp/chrono" >"$tmp/chrono.out" 2>&1 && cmp -s "$tmp/chrono.out" "$chrono_expect"; then
+  ok "chronometer scenario (C backend) gives the expected output"
+else
+  bad "chronometer scenario (C backend)" "$(cat "$tmp/chrono.log"; diff "$chrono_expect" "$tmp/chrono.out" 2>&1)"
+fi
+if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
+  if "$C" native -o "$tmp/chrono-n" --rt "$ROOT/lib/native/rt.cap" --stdlib "$ROOT/lib/std" "$ROOT/tests/chronometer/scenario.cap" >"$tmp/chrono-n.log" 2>&1 &&
+     chmod 700 "$tmp/chrono-n" && "$tmp/chrono-n" >"$tmp/chrono-n.out" 2>&1 && cmp -s "$tmp/chrono-n.out" "$ROOT/tests/chronometer/scenario.out"; then
+    ok "chronometer scenario (native backend, CLOCK_MONOTONIC by system call) gives the expected output"
+  else
+    bad "chronometer scenario (native backend)" "$(cat "$tmp/chrono-n.log"; diff "$ROOT/tests/chronometer/scenario.out" "$tmp/chrono-n.out" 2>&1)"
+  fi
+fi
+
+section "watch: single-threaded event loop with timers, a bounded mailbox and cancellable scopes (lib/watch/)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/chronometer.cap" "$ROOT/lib/watch/watch.cap" "$ROOT/tests/watch/watch_tests.cap" 2>&1)"; then
+  ok "watch: $(tail -n 1 <<<"$out")"
+else
+  bad "watch tests" "$out"
+fi
+# The messenger-loop scenario runs on a test clock only, so both backends print it exactly.
+if "$C" build --strict -o "$tmp/watch.c" "$ROOT/lib/std/chronometer.cap" "$ROOT/lib/watch/watch.cap" "$ROOT/tests/watch/scenario.cap" >"$tmp/watch.log" 2>&1 &&
+   $CC $WFLAGS "$tmp/watch.c" -o "$tmp/watch" >>"$tmp/watch.log" 2>&1 &&
+   "$tmp/watch" >"$tmp/watch.out" 2>&1 && cmp -s "$tmp/watch.out" "$ROOT/tests/watch/scenario.out"; then
+  ok "watch scenario (C backend) gives the expected trace"
+else
+  bad "watch scenario (C backend)" "$(cat "$tmp/watch.log"; diff "$ROOT/tests/watch/scenario.out" "$tmp/watch.out" 2>&1)"
+fi
+if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
+  if "$C" native -o "$tmp/watch-n" --rt "$ROOT/lib/native/rt.cap" "$ROOT/lib/std/chronometer.cap" "$ROOT/lib/watch/watch.cap" "$ROOT/tests/watch/scenario.cap" >"$tmp/watch-n.log" 2>&1 &&
+     chmod 700 "$tmp/watch-n" && "$tmp/watch-n" >"$tmp/watch-n.out" 2>&1 && cmp -s "$tmp/watch-n.out" "$ROOT/tests/watch/scenario.out"; then
+    ok "watch scenario (native backend) gives the expected trace"
+  else
+    bad "watch scenario (native backend)" "$(cat "$tmp/watch-n.log"; diff "$ROOT/tests/watch/scenario.out" "$tmp/watch-n.out" 2>&1)"
+  fi
+fi
+
+section "std/utf8: strict UTF-8 validation, decoding, encoding, scrubbing and truncation (lib/std/)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/utf8.cap" "$ROOT/tests/std/utf8_tests.cap" 2>&1)"; then
+  ok "std/utf8: $(tail -n 1 <<<"$out")"
+else
+  bad "std/utf8 tests" "$out"
+fi
+# The same records through both backends, compared with Python's strict and replacing codecs.
+# A plain word, not an array: macOS's bash 3.2 treats an empty array as unset under set -u.
+std_native=""
+if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then std_native="--native"; fi
+# shellcheck disable=SC2086  # std_native is empty or one word
+if out="$(python3 -I "$ROOT/tests/std/utf8_diff.py" "$ROOT" $std_native 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "std/utf8 differential test" "$out"
+fi
+
+section "std/num: checked decimal and hexadecimal parsing and formatting (lib/std/, T4)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/num.cap" "$ROOT/tests/std/num_tests.cap" 2>&1)"; then
+  ok "std/num: $(tail -n 1 <<<"$out")"
+else
+  bad "std/num tests" "$out"
+fi
+# Parsing against validate_int()/validate_range(), formatting against int_to_str(), and both
+# against Python, through both backends.
+# shellcheck disable=SC2086  # std_native is empty or one word
+if out="$(python3 -I "$ROOT/tests/std/num_diff.py" "$ROOT" $std_native 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "std/num differential test" "$out"
+fi
+
+section "std/text: byte-level search, split, trim and ASCII case mapping (lib/std/)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/text.cap" "$ROOT/tests/std/text_tests.cap" 2>&1)"; then
+  ok "std/text: $(tail -n 1 <<<"$out")"
+else
+  bad "std/text tests" "$out"
+fi
+# shellcheck disable=SC2086  # std_native is empty or one word
+if out="$(python3 -I "$ROOT/tests/std/text_diff.py" "$ROOT" $std_native 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "std/text differential test" "$out"
+fi
+
+section "std/encoding: strict hexadecimal and RFC 4648 base64 (lib/std/)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/encoding.cap" "$ROOT/tests/std/encoding_tests.cap" 2>&1)"; then
+  ok "std/encoding: $(tail -n 1 <<<"$out")"
+else
+  bad "std/encoding tests" "$out"
+fi
+# shellcheck disable=SC2086  # std_native is empty or one word
+if out="$(python3 -I "$ROOT/tests/std/encoding_diff.py" "$ROOT" $std_native 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "std/encoding differential test" "$out"
+fi
+
 section "Capstan-native verification: Bosun transaction lifecycle and WAL model"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/bosuns_locker_protocol.cap" 2>&1)"; then
   ok "transaction typestate, cancellation boundary, recovery idempotence and WAL durability ordering"
@@ -870,6 +1057,11 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lex
     else
       bad "native Seachest source pinning" "$out"
     fi
+    if out="$($PY "$ROOT/tests/unit/seachest_membership.py" --native "$ROOT" 2>&1)"; then
+      ok "$out"
+    else
+      bad "native Seachest membership is the pinned identity, not the path" "$out"
+    fi
 
     native_workspace="$tmp/native-workspace"
     native_outside="$tmp/native-outside"
@@ -1055,6 +1247,30 @@ expect_reject() {   # dir label
 section "reject: vulnerabilities rejected at compile time"; expect_reject reject
 section "diagnostics: ordinary errors"; expect_reject diagnostics
 
+# A diagnostics or reject test that says `// stage0: refuses` is refused by stage 0 too, with a
+# message of its own and not a Python traceback: what the lexer and the parser refuse, stage 0
+# refuses, and so does what it can see without types (a variable with a written function type
+# named like a function or builtin, CWE-694). Its message must contain the test's expected
+# message, without the position, `error:`/`error[ID]:` and `, found '...'` the compiler adds; where
+# stage 0 words it differently, `// stage0: refuses: <text>` gives the text to look for instead.
+s0n=0; s0bad=0
+for f in $(grep -l '^// stage0: refuses' "$ROOT"/tests/diagnostics/*.cap "$ROOT"/tests/reject/*.cap); do
+  s0msg="$(sed -n 's|^// stage0: refuses: ||p' "$f" | head -1)"
+  [[ -n "$s0msg" ]] || s0msg="$(sed -n 's|^// expect: ||p' "$f" | head -1 | sed -E "s/^([0-9]+:[0-9]+: )?error(\[[A-Z]+-[0-9A-Z]+\])?: //; s/, found '[^']*'\$//")"
+  out="$($PY "$ROOT/bootstrap/capstan0.py" "$tmp/d0.py" "$f" 2>&1)"; code=$?
+  if [[ $code -eq 1 ]] && ! grep -q 'Traceback' <<<"$out" && [[ -n "$s0msg" ]] && grep -qF -- "$s0msg" <<<"$out"; then s0n=$((s0n+1))
+  else s0bad=1; bad "${f#$ROOT/tests/}" "stage 0: exit $code, expected '$s0msg': $(tail -1 <<<"$out")"; fi
+done
+(( s0bad )) || ok "stage 0 refuses the $s0n programs marked for it"
+# A reject test that says `// expect-stage0: <text>` is one stage 0 cannot refuse, having no types
+# (a binding of if (let ...) or of a case that holds a function): the program it translates must
+# stop with exit code 101 and that text before it can do what the compiler refused.
+for f in $(grep -l '^// expect-stage0: ' "$ROOT"/tests/reject/*.cap); do
+  s0want="$(sed -n 's|^// expect-stage0: ||p' "$f" | head -1)"
+  err="$($PY "$ROOT/bootstrap/capstan0.py" "$tmp/rj0.py" "$f" 2>&1 && $PY "$tmp/rj0.py" 2>&1 >/dev/null)"; code=$?
+  if [[ $code -eq 101 ]] && grep -qF -- "$s0want" <<<"$err"; then ok "${f#$ROOT/tests/}  (stage 0 stops: $s0want)"; else bad "${f#$ROOT/tests/}" "stage 0: exit $code: $err"; fi
+done
+
 section "recovery: every independent syntax error reported in one run"
 for f in "$ROOT"/tests/recovery/*.cap; do
   n="recovery/$(basename "$f")"
@@ -1085,7 +1301,26 @@ for f in "$ROOT"/tests/runtime/*.cap; do
   "$CC" $WFLAGS -Wno-infinite-recursion -Wno-for-loop-analysis "$tmp/r.c" -o "$tmp/r" 2>"$tmp/cc" || { bad "$n" "generated C has warnings or does not compile: $(head -2 "$tmp/cc")"; continue; }
   err="$(env $envs "$tmp/r" 2>&1 >/dev/null)"; code=$?
   if [[ $code -eq 101 ]] && grep -qF -- "$want" <<<"$err"; then ok "$n  ($want)"; else bad "$n" "exit $code: $err"; fi
+  # A test that also says `// expect-stage0: <text>` must stop the same way under stage 0:
+  # exit code 101 and that text (the CWE identifier) in the message.
+  s0want="$(sed -n 's|^// expect-stage0: ||p' "$f" | head -1)"
+  if [[ -n "$s0want" ]]; then
+    err="$($PY "$ROOT/bootstrap/capstan0.py" "$tmp/rs0.py" "$f" 2>&1 && $PY "$tmp/rs0.py" 2>&1 >/dev/null)"; code=$?
+    if [[ $code -eq 101 ]] && grep -qF -- "$s0want" <<<"$err"; then ok "$n  (stage 0: $s0want)"; else bad "$n" "stage 0: exit $code: $err"; fi
+  fi
 done
+# What the program printed before a stop reaches a pipe (fully buffered output), however it
+# stops: the stack guard's signal handler writes it out too, with write(2) alone.
+oas_want="$(printf 'audit: about to process request 42\npartial line')"
+if "$C" build -o "$tmp/oas.c" "$ROOT/tests/native/output_at_stop.cap" >"$tmp/log" 2>&1 && "$CC" $WFLAGS -Wno-infinite-recursion "$tmp/oas.c" -o "$tmp/oas" 2>"$tmp/cc"; then
+  oasfail=""
+  for m in recursion:101 bounds:101 exit:7 heap:101 none:3; do
+    got="$(CAPSTAN_MAX_HEAP=4M "$tmp/oas" ${m%:*} 2>/dev/null | cat; echo "/${PIPESTATUS[0]}")"
+    [[ "$got" == "$oas_want/${m#*:}" ]] || oasfail="$oasfail ${m%:*}"
+  done
+  if [[ -z "$oasfail" ]]; then ok "output printed before a stop is written out: stack overflow, bounds check, exit(), heap limit, return"
+  else bad "output before a stop" "lost or wrong status for:$oasfail"; fi
+else bad "output before a stop" "tests/native/output_at_stop.cap did not build: $(head -2 "$tmp/log" "$tmp/cc" 2>/dev/null)"; fi
 
 section "ranges: run-time checks proved unnecessary"
 for f in $(grep -l '^// expect-proved: ' "$ROOT"/tests/*/*.cap); do
@@ -1136,25 +1371,10 @@ else bad "HOL kernel" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
 if out="$("$ROOT/bin/capstan" test "$ROOT/lib/hol/bool_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
   ok "basic logic (lib/hol/bool.cap) $(tail -1 <<<"$out"): derived rules, and a first theorem proved from scratch"
 else bad "HOL basic logic" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
-HOL_LIBS=(rewrite:"rewriting (matching, instantiation, depth rewriting, beta)" classical:"classical logic (excluded middle derived from the choice axiom)" taut:"tautology checker" parse:"term parser with type inference" quant:"existential reasoning" nums:"natural numbers from the axiom of infinity: the Peano properties" arith:"arithmetic: addition and multiplication by recursion, their laws by induction" order:"order, predecessor and subtraction" pairs:"pairs: the product type, equality, FST and SND" div:"division with remainder, DIV and MOD" exp:"exponentiation and its laws" numeral:"binary numerals: 2 EXP 64 computed by proof" lemmas:"order lemmas, uniqueness of quotient and remainder" word:"64-bit words: modular addition and multiplication" wordlaws:"remainder laws; word addition and multiplication associate and distribute" wordcmp:"unsigned and signed word comparison" checked:"checked arithmetic: the overflow rules and their laws" int:"the integers: a new type of equivalence classes, its ring and order laws" sval:"signed values of words; checked +, - and * exact unless the true result is out of range" x64:"x86-64 add, sub and imul: OF is exactly overflow of the true result" arith_dp:"a proof-producing decision procedure for linear arithmetic over num" cap_sem:"the semantics of a Capstan subset: checked int expressions, assignment, if, while, return" x64cmp:"x86-64 cmp with setl/setle/sete is the true signed comparison" x64m:"an x86-64 machine model; the checked + - * blocks native code emits" compile_e:"the model compiler for expressions, with native.cap's templates" wordring:"group laws for 64-bit words" ce_correct:"correctness of the model compiler for every expression" fuel:"fuel monotonicity for statement execution" compile_s:"the model compiler for statements, with native.cap's templates" cs_correct:"correctness of the model compiler for every well-formed statement" fn_frame:"the function frame: prologue, epilogue and frame addresses" fn_correct:"correctness of the model compiler for a function" compile_c:"the model compiler with calls: stage 1's on every tree without calls" compile_sc:"the statement and function compilers with calls: stage 1's on every program without calls" call_frame:"calls on the machine model: the return slot survives the callee, and a call returns to the instruction after it" da:"definite assignment: an expression depends only on the variables it reads (callee locals start anywhere)" stack_budget:"the stack budget for calls: a callee entered below its caller's pushes has the rest of the budget" fn_ok:"the statements of theorems 4' to 6': the program in place (PROGAT), a callee's arguments (ARGST) and every function behaving as the semantics says (FNOK)" ce_calls:"theorem 4' with calls, case by case: the leaves (a literal, a variable read through the frame)" cap_calls:"the semantics with calls (stage 2): it agrees with stage 1 on every program without calls" manifest:"the key-theorem manifest: specification closures, same-named definitions told apart" list:"lists: NIL and CONS distinct, CONS injective, induction" listrec:"list recursion, LENGTH and APPEND" cond:"the conditional and pair surjectivity" tree:"binary trees: LEAF and NODE distinct and injective, induction" treerec:"recursion on binary trees" expr:"expressions over 64-bit words and their evaluator" stack:"a verified compiler from expressions to a stack machine" stackv:"the verified compiler with variables" stmt:"verified compilation of assignment programs over a store" regs:"a verified compiler to a register machine" bytes:"little-endian bytes: the eight bytes of a word decode to it" bits:"bits: ODD, BITW for bitwise operations on k-bit words, its bound, and evaluation on numerals" word32:"32-bit words: SHA-256's operations, their bounds, and evaluation on numerals" sha256_spec:"SHA-256's functions and constants as FIPS 180-4 defines them, evaluated on numerals" x64enc_eval:"#871: the in-logic encoding of the model compiler's code for the pinned artifact's function is exactly the 217 bytes the production compiler emitted")
-# The libraries are independent `capstan test` runs (each re-proves the libraries it imports), so
-# they run in parallel, CAPSTAN_JOBS at a time (default: the number of CPUs), the longest first.
-# Results are reported in the order above, with the same pass condition as one at a time.
-HOL_JOBS="${CAPSTAN_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)}"
-# macOS runners have 7 GB: at most two of the large libraries (~0.8 GB each, more on macOS) at once.
-[[ -z "${CAPSTAN_JOBS:-}" && "$(uname -s)" == Darwin && "$HOL_JOBS" -gt 2 ]] && HOL_JOBS=2
-HOL_FIRST=" x64enc_eval ce_calls fn_ok fn_correct cs_correct compile_sc compile_s ce_correct cap_calls compile_c da stack_budget call_frame fn_frame compile_e x64m "
-mkdir -p "$tmp/holpar"
-{ for lib in "${HOL_LIBS[@]}"; do n="${lib%%:*}"; [[ "$HOL_FIRST" != *" $n "* ]] || echo "$n"; done
-  for lib in "${HOL_LIBS[@]}"; do n="${lib%%:*}"; [[ "$HOL_FIRST" == *" $n "* ]] || echo "$n"; done; } |
-  xargs -P "$HOL_JOBS" -I{} bash -c '"$1/bin/capstan" test "$1/lib/hol/$2_tests.cap" >"$3/$2.out" 2>&1; echo $? >"$3/$2.rc"' _ "$ROOT" {} "$tmp/holpar"
-for lib in "${HOL_LIBS[@]}"; do
-  name="${lib%%:*}"; what="${lib#*:}"
-  out="$(cat "$tmp/holpar/$name.out" 2>/dev/null)"
-  if [[ "$(cat "$tmp/holpar/$name.rc" 2>/dev/null)" == 0 ]] && grep -q ', 0 failed' <<<"$out"; then
-    ok "$what: $(tail -1 <<<"$out")"
-  else bad "HOL $name" "$(grep -E 'FAIL|error|Killed' <<<"$out" | head -5)"; fi
-done
+# This shard's libraries (with CAPSTAN_SHARD=all, every library, in one parallel batch; shard hol2
+# then reports the rest).
+if [[ "$SHARD" == all ]]; then hol_order | hol_run; else hol_part 1 | hol_run; fi
+hol_report 1
 # A theorem can come only from the kernel's rules: code outside lib/hol/kernel.cap cannot
 # construct a Thm, or read or change the fields of a Thm, HolTerm or HolType.
 mkdir -p "$tmp/hol"; cp "$ROOT/lib/hol/kernel.cap" "$tmp/hol/"
@@ -1166,26 +1386,28 @@ printf 'import "kernel.cap";\nint main() {\n    if (let th = hol_refl(hol_mk_var
 printf 'import "kernel.cap";\nint main() {\n    if (let th = hol_refl(hol_mk_var("p", hol_ty_bool()))) { if (let w = th.why) { w.rule = 7; } }\n    return 0;\n}\n' > "$tmp/hol/forge_proof.cap"
 printf 'import "kernel.cap";\nint main() {\n    RawTm r = new RawTm{t: hol_mk_var("p", hol_ty_bool())};\n    println(raw_name(r));\n    return 0;\n}\n' > "$tmp/hol/forge_raw.cap"
 printf 'import "kernel.cap";\nint main() {\n    RawTm r = hol_raw(hol_mk_var("p", hol_ty_bool()));\n    HolTerm t = r.t;\n    t.name = "q";\n    return 0;\n}\n' > "$tmp/hol/forge_raw_t.cap"
-for f in forge_new forge_hyps forge_term forge_why forge_proof forge_raw forge_raw_t; do
+# The kernel's own unchecked constructors (k_mk_thm and the rest) build theorems and terms without
+# any rule's checks, so calling one from another file must be refused too: k_mk_thm([], F) is |- F.
+printf 'import "kernel.cap";\nint main() {\n    Thm bad = k_mk_thm(new List<HolTerm>(), hol_mk_var("F", hol_ty_bool()));\n    println(hol_thm_string(bad));\n    return 0;\n}\n' > "$tmp/hol/forge_k_thm.cap"
+printf 'import "kernel.cap";\nint main() {\n    Thm bad = k_mk_thm_w(new List<HolTerm>(), hol_mk_var("F", hol_ty_bool()), none);\n    println(hol_thm_string(bad));\n    return 0;\n}\n' > "$tmp/hol/forge_k_thm_w.cap"
+printf 'import "kernel.cap";\nint main() {\n    HolTerm p = hol_mk_var("p", hol_ty_bool());\n    HolTerm ill = k_mk_comb_unchecked(p, p, hol_ty_bool());\n    println(hol_tm_string(ill));\n    return 0;\n}\n' > "$tmp/hol/forge_k_comb.cap"
+printf 'import "kernel.cap";\nint main() {\n    HolTerm loose = k_mk_bnd(0, hol_ty_bool());\n    println(hol_tm_string(loose));\n    return 0;\n}\n' > "$tmp/hol/forge_k_bnd.cap"
+printf 'import "kernel.cap";\nint main() {\n    HolTerm fake = k_mk_const_node("=", hol_ty_bool(), hol_ty_bool(), none, none, 0, none);\n    println(hol_tm_string(fake));\n    return 0;\n}\n' > "$tmp/hol/forge_k_const.cap"
+printf 'import "kernel.cap";\nint main() {\n    HolTerm open_body = k_mk_abs_node("x", hol_ty_bool(), hol_mk_var("p", hol_ty_bool()));\n    println(hol_tm_string(open_body));\n    return 0;\n}\n' > "$tmp/hol/forge_k_abs.cap"
+for f in forge_new forge_hyps forge_term forge_why forge_proof forge_raw forge_raw_t forge_k_thm forge_k_thm_w forge_k_comb forge_k_bnd forge_k_const forge_k_abs; do
   if "$C" check "$tmp/hol/$f.cap" >"$tmp/hol/$f.out" 2>&1 || ! grep -q 'CAP-PRIVATE' "$tmp/hol/$f.out"; then bad "HOL kernel" "$f was not refused with CAP-PRIVATE"; hfail=1; fi
 done
-(( hfail )) || ok "theorems cannot be forged: constructing a Thm, or reaching into a Thm, its proof record, a HolTerm or the raw term view, is refused (CAP-PRIVATE)"
-# Independent replay: in a copy of lib/hol with proof logging on, proofs are written out
-# (lib/hol/serialise.cap) and re-derived by a checker that shares no code with the kernel
-# (lib/hol/replay.cap), which must also reject a tampered step and a wrong statement.
-rm -rf "$tmp/hollog"; cp -r "$ROOT/lib/hol" "$tmp/hollog"
-sed -i.bak 's/^const bool K_LOG = false;/const bool K_LOG = true;/' "$tmp/hollog/kernel.cap"
-if ! grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; then
-  bad "HOL replay" "could not switch proof logging on in the copy"
-elif out="$("$ROOT/bin/capstan" test "$tmp/hollog/replay_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
-  ok "independent replay: logged proofs re-derived by a separate checker, tampered proofs rejected: $(tail -1 <<<"$out")"
-else bad "HOL replay" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
-# The checked-arithmetic theorems are large, so they replay in their own process.
-if grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; then
-  if out="$("$ROOT/bin/capstan" test "$tmp/hollog/replay_sval_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
-    ok "independent replay: checked subtraction stated with true integers (and through it checked addition) re-derived by the separate checker"
-  else bad "HOL replay (checked arithmetic)" "$(grep -E 'FAIL|error|Killed' <<<"$out" | head -5)"; fi
+# The kernel's interface is its hol_ and raw_ functions and nothing else. Every other top-level
+# function must be private to the file: marked `private` while declarations are visible by default,
+# and never `export`ed once they are private by default (V0.5 section 6). A helper added later
+# without that is caught here, whichever rule the compiler is applying.
+if grep -q '^export ' "$ROOT/lib/hol/kernel.cap"; then
+  kopen="$(grep -E '^export [A-Za-z][A-Za-z<>?]* [a-z_0-9]+\(' "$ROOT/lib/hol/kernel.cap" | grep -vE '^export [A-Za-z][A-Za-z<>?]* (hol|raw)_[a-z_0-9]*\(' || true)"
+else
+  kopen="$(grep -E '^[A-Za-z][A-Za-z<>?]* [a-z_0-9]+\(' "$ROOT/lib/hol/kernel.cap" | grep -vE '^[A-Za-z][A-Za-z<>?]* (hol|raw)_[a-z_0-9]*\(' || true)"
 fi
+if [[ -n "$kopen" ]]; then bad "HOL kernel" "internal functions callable from other files: $(sed -E 's/\(.*//; s/.* //' <<<"$kopen" | tr '\n' ' ')"; hfail=1; fi
+(( hfail )) || ok "theorems cannot be forged: constructing a Thm, reaching into a Thm, its proof record, a HolTerm or the raw term view, or calling one of the kernel's unchecked constructors is refused (CAP-PRIVATE), and only hol_ and raw_ functions leave the kernel"
 # Library-by-library replay seals every theorem a theory keeps; the sealing functions are
 # generated from the theory structs, so they must match them (and type-check).
 if $PY "$ROOT/tools/hol_seal_gen.py" "$ROOT" --check >"$tmp/sealgen.out" 2>&1 && "$C" check "$ROOT/lib/hol/seal_gen.cap" >>"$tmp/sealgen.out" 2>&1; then
@@ -1196,6 +1418,75 @@ else bad "HOL replay" "$(head -3 "$tmp/sealgen.out")"; fi
 if $PY "$ROOT/tools/hol_key_theorems.py" "$ROOT" --check >"$tmp/keythm.out" 2>&1; then
   ok "the key-theorem manifest (docs/architecture/KEY-THEOREMS.md) matches the pinned closures (lib/hol/key_theorems.cap)"
 else bad "HOL key theorems" "$(head -3 "$tmp/keythm.out")"; fi
+
+fi  # shard hol
+if in_shard hol2; then  # shard hol2
+section "HOL proof libraries (the other half) and independent replay"
+[[ "$SHARD" == all ]] || hol_part 0 | hol_run
+hol_report 0
+# Independent replay: in a copy of lib/hol with proof logging on, proofs are written out
+# (lib/hol/serialise.cap) and re-derived by a checker that shares no code with the kernel
+# (lib/hol/replay.cap), which must also reject a tampered step and a wrong statement.
+rm -rf "$tmp/hollog"; cp -r "$ROOT/lib/hol" "$tmp/hollog"
+sed -i.bak 's/^const bool K_LOG = false;/const bool K_LOG = true;/' "$tmp/hollog/kernel.cap"
+if ! grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; then
+  bad "HOL replay" "could not switch proof logging on in the copy"
+elif out="$("$ROOT/bin/capstan" test "$tmp/hollog/replay_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+  ok "independent replay: logged proofs re-derived by a separate checker, tampered proofs rejected: $(tail -1 <<<"$out")"
+else bad "HOL replay" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
+# Names in the proof format: the serialiser must refuse a name the checker would not read back as
+# itself (empty, or with a space, a control byte or DEL), and still write ordinary names.
+if grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; then
+  if out="$("$ROOT/bin/capstan" test "$tmp/hollog/replay_names_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+    ok "proof format names: a name the checker would read back differently is refused by the serialiser, ordinary names replay: $(tail -1 <<<"$out")"
+  else bad "HOL replay (names in the proof format)" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
+fi
+# The statement the checker derived is the kernel's theorem: written out by the checker from its own
+# nodes and by lib/hol/thm_stmt.cap from the kernel's read-only views, not through the serialiser,
+# and compared byte for byte. A proof file that states another derivable theorem must be caught.
+if grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; then
+  if out="$("$ROOT/bin/capstan" test "$tmp/hollog/replay_bind_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+    ok "replayed statements are the kernel's: compared without the serialiser, and a file stating another derivable theorem is caught: $(tail -1 <<<"$out")"
+  else bad "HOL replay (the statement is the kernel's)" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
+fi
+if grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; then
+  if out="$("$ROOT/bin/capstan" test "$tmp/hollog/replay_sval_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+    ok "independent replay: checked subtraction stated with true integers (and through it checked addition) re-derived by the separate checker"
+  else bad "HOL replay (checked arithmetic)" "$(grep -E 'FAIL|error|Killed' <<<"$out" | head -5)"; fi
+fi
+# Forged proofs, written by hand and given to the checker alone (no kernel, no logging): a term with
+# a loose bound variable used as a term (a 40-line file proved |- q before this was refused), a
+# bound variable of another type than its binder's, two defined types whose names and arguments
+# spelt one lookup key, numbers with leading zeros, empty lines, and a refusal line with control
+# bytes. Each has a control that differs in the one thing at fault and is accepted.
+if out="$("$ROOT/bin/capstan" test "$ROOT/lib/hol/replay_forge_tests.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+  ok "independent replay: forged proofs are rejected (terms must be closed, bound variables have their binder's type, different types are different nodes): $(tail -1 <<<"$out")"
+else bad "HOL replay (forged proofs)" "$(grep -E 'FAIL|error' <<<"$out" | head -5)"; fi
+# What the checker holds can be changed only by the checker: code outside lib/hol/replay.cap cannot
+# read, build or change a theorem, an entry or a node in it, nor call its rules, and code outside
+# lib/hol/checkpoint.cap cannot replace a Checkpoint's checker. (Dropping the hypothesis of a
+# checked `p |- p` this way gave `|- p` to every later proof that cited it.)
+mkdir -p "$tmp/holrp"; cp "$ROOT/lib/hol/"*.cap "$tmp/holrp/"
+rp_pre='import "replay.cap";\nint main() {\n    Replay st = replay_new();\n    List<string> g = new List<string>();\n    g.push("T 1 B bool"); g.push("M 1 v p 1"); g.push("S 1 6 0 0 1"); g.push("F 1"); g.push("C 1"); g.push("H 1");\n    println(replay_cert(st, g, "assume_p"));\n'
+printf "$rp_pre"'    st.cert_thms[0].hyps = new List<int>();\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_hyps.cap"
+printf "$rp_pre"'    st.certs.set("q", 0);\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_certs.cap"
+printf "$rp_pre"'    RThm t = new RThm{hyps: new List<int>(), concl: 1};\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_new.cap"
+printf "$rp_pre"'    st.tmn[1].lz = 0;\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_node.cap"
+printf "$rp_pre"'    st.defs.clear();\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_defs.cap"
+printf "$rp_pre"'    if (let t = step(st, 15, none, none, new List<string>())) { println("a step"); }\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_step.cap"
+printf "$rp_pre"'    println(int_to_str(bound(st, 0, 1)));\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_bound.cap"
+printf "$rp_pre"'    println(int_to_str(mk_tm(st, 0, "q", 1, 0, 0, 0, 0, 0)));\n    return 0;\n}\n' > "$tmp/holrp/forge_rp_mk_tm.cap"
+printf 'import "checkpoint.cap";\nint main() {\n    Checkpoint c = checkpoint_new();\n    c.rp = replay_new();\n    return 0;\n}\n' > "$tmp/holrp/forge_cp_rp.cap"
+printf 'import "checkpoint.cap";\nint main() {\n    Checkpoint c = checkpoint_new();\n    c.failures.clear();\n    return 0;\n}\n' > "$tmp/holrp/forge_cp_failures.cap"
+rpfail=0
+for f in forge_rp_hyps forge_rp_certs forge_rp_new forge_rp_node forge_rp_defs forge_rp_step forge_rp_bound forge_rp_mk_tm forge_cp_rp forge_cp_failures; do
+  if "$C" check "$tmp/holrp/$f.cap" >"$tmp/holrp/$f.out" 2>&1 || ! grep -q 'CAP-PRIVATE' "$tmp/holrp/$f.out"; then bad "HOL replay" "$f was not refused with CAP-PRIVATE"; rpfail=1; fi
+done
+# The checker's interface is its replay_ functions and nothing else (as the kernel's is hol_ and raw_).
+rpopen="$(grep -E '^export [A-Za-z][A-Za-z<>?]* [a-z_0-9]+\(' "$ROOT/lib/hol/replay.cap" | grep -vE '^export [A-Za-z][A-Za-z<>?]* replay_[a-z_0-9]*\(' || true)"
+if [[ -n "$rpopen" ]]; then bad "HOL replay" "internal functions callable from other files: $(sed -E 's/\(.*//; s/.* //' <<<"$rpopen" | tr '\n' ' ')"; rpfail=1; fi
+if grep -E '^export struct ' "$ROOT/lib/hol/replay.cap" "$ROOT/lib/hol/checkpoint.cap" >/dev/null; then bad "HOL replay" "a struct of the checker or of checkpoint.cap is not opaque"; rpfail=1; fi
+(( rpfail )) || ok "what the checker holds cannot be changed from another file: reaching into a checker, a theorem, a node, an entry or a Checkpoint, building a theorem, or calling a rule or a node constructor is refused (CAP-PRIVATE), and only replay_ functions leave the checker"
 # The end-to-end slice (theorems 1 to 6), replayed library by library within its budget (RFC D5):
 # every theorem the theories keep is re-derived by the separate checker and sealed before the next
 # library's proofs begin. Long, so in the full run (nightly and for releases).
@@ -1203,9 +1494,14 @@ if (( FULL )) && grep -q '^const bool K_LOG = true;' "$tmp/hollog/kernel.cap"; t
   if out="$($PY "$ROOT/tests/hol_replay_budget.py" "$ROOT/bin/capstan" "$tmp/hollog/replay_slice_tests.cap" 6 40 2>&1)"; then
     ok "independent replay of theorems 1 to 6, library by library: $(head -1 <<<"$out"); $(grep '^replay theorem 6' <<<"$out" | sed 's/^replay theorem 6: //')"
   else bad "HOL replay (the end-to-end slice)" "$(head -6 <<<"$out")"; fi
+  # The correspondence between cap_sem and CCAM v0.1 (RFC D3) replays the same way, in its own
+  # process: about 5 minutes with a 3 GB peak when it was added.
+  if out="$($PY "$ROOT/tests/hol_replay_budget.py" "$ROOT/bin/capstan" "$tmp/hollog/replay_ccam_tests.cap" 4 15 2>&1)"; then
+    ok "independent replay of the CCAM v0.1 correspondence (integer expressions), library by library: $(head -1 <<<"$out"); $(grep '^replay the lowering' <<<"$out" | sed 's/^replay the lowering and its simulation theorem: //')"
+  else bad "HOL replay (the CCAM v0.1 correspondence)" "$(head -6 <<<"$out")"; fi
 fi
 
-fi  # shard hol
+fi  # shard hol2
 if in_shard native; then  # shard native
 section "native backend: x86-64 executables with no C compiler, differential against the C backend"
 # compiler/native.cap. Each program is built by both backends; standard output,
@@ -1319,7 +1615,7 @@ PYEOF
   done
   (( iofail )) || ok "standard input, read_line, read_bytes and files: the io programs give their expected output"
   # The tools, compiled natively, against their own test drivers.
-  if "$C" native -o "$tmp/lsp.n" --rt "$NRT" "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen}.cap "$ROOT/tools/lsp.cap" >"$tmp/lspn.err" 2>&1 && chmod +x "$tmp/lsp.n" &&
+  if "$C" native --seachest-tests -o "$tmp/lsp.n" --rt "$NRT" "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,seachest_embed}.cap "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/tools/lsp.cap" >"$tmp/lspn.err" 2>&1 && chmod +x "$tmp/lsp.n" &&
      out="$($PY "$ROOT/tests/lsp/sessions.py" "$tmp/lsp.n" 2>&1)" && out2="$($PY "$ROOT/tests/lsp/fuzz.py" "$tmp/lsp.n" 40 "${FUZZ_SEED:-$RANDOM}" 2>&1)"; then
     ok "native language server: $out; fuzzed sessions clean"
   else bad "native language server" "${out:-} ${out2:-} $(head -2 "$tmp/lspn.err")"; fi
@@ -1359,6 +1655,94 @@ PYEOF
   if native_pair churn "$ROOT/tests/gc/churn.cap" && (cd "$tmp" && CAPSTAN_MAX_HEAP=16M ./churn.n >churn.out 2>&1) && grep -q '^checksum ' "$tmp/churn.out"; then
     ok "N5: about 1 GB of garbage collected within a 16 MiB heap (tests/gc/churn.cap)"
   else bad "N5 churn" "garbage not reclaimed within 16 MiB: $(head -2 "$tmp/churn.out" 2>/dev/null)"; fi
+  # Near a heap limit the collector keeps the top of the heap free: a 6 MiB block allocated late,
+  # with 10 MiB live in small blocks up to the top, still fits within 28 MiB.
+  if native_pair headroom "$ROOT/tests/native/heap_headroom.cap" && (cd "$tmp" && CAPSTAN_MAX_HEAP=28M ./headroom.n >headroom.out 2>&1) &&
+     grep -q ' big 6291456$' "$tmp/headroom.out" && (cd "$tmp" && ./headroom.c) | cmp -s - "$tmp/headroom.out"; then
+    ok "N5: a 6 MiB block fits late in a run with 10 MiB live, within a 28 MiB heap (tests/native/heap_headroom.cap)"
+  else bad "N5 headroom" "a late large block did not fit within 28 MiB: $(head -2 "$tmp/headroom.out" 2>/dev/null)"; fi
+  # CAPSTAN_GC_STATS at exit when the heap has grown to its limit: the statistics line is
+  # still written and the status is the program's own (it was "out of memory", status 102).
+  # The heap reported is never above the peak, and the peak never above the limit.
+  if native_pair statlim "$ROOT/tests/native/stats_at_limit.cap"; then
+    slfail=""
+    for lim in 2M 3M; do
+      (cd "$tmp" && CAPSTAN_GC_STATS=1 CAPSTAN_MAX_HEAP=$lim ./statlim.n >statlim.out 2>statlim.err); slcode=$?
+      slheap="$(sed -n 's/^gc: collections=[0-9]* .* heap=\([0-9]*\) peak_heap=[0-9]*$/\1/p' "$tmp/statlim.err")"
+      slpeak="$(sed -n 's/^gc: collections=[0-9]* .* peak_heap=\([0-9]*\)$/\1/p' "$tmp/statlim.err")"
+      if [[ $slcode -ne 0 || "$(wc -l <"$tmp/statlim.err")" -ne 1 || -z "$slheap" || -z "$slpeak" ]] ||
+         (( slheap > slpeak || slpeak > ${lim%M} * 1048576 )) || ! (cd "$tmp" && ./statlim.c) | cmp -s - "$tmp/statlim.out"; then
+        slfail="$lim: status $slcode: $(head -2 "$tmp/statlim.err" 2>/dev/null)"; break
+      fi
+    done
+    if [[ -z "$slfail" ]]; then ok "N5: statistics at exit with the heap at its limit, 2 MiB and 3 MiB (tests/native/stats_at_limit.cap)"
+    else bad "N5 statistics at the heap limit" "$slfail"; fi
+  else bad "N5 statistics at the heap limit" "tests/native/stats_at_limit.cap did not build"; fi
+  # What the program printed before a stop reaches a pipe, natively too, for every way of
+  # stopping (the stack limit's stop did not write it out), and all three channels agree.
+  if native_pair oasn "$ROOT/tests/native/output_at_stop.cap"; then
+    oasfail=""
+    for m in recursion:101 bounds:101 exit:7 heap:101 none:3; do
+      got="$(CAPSTAN_MAX_HEAP=4M "$tmp/oasn.n" ${m%:*} 2>/dev/null | cat; echo "/${PIPESTATUS[0]}")"
+      [[ "$got" == "$(printf 'audit: about to process request 42\npartial line')/${m#*:}" ]] && native_same oasn CAPSTAN_MAX_HEAP=4M -- ${m%:*} || oasfail="$oasfail ${m%:*}"
+    done
+    if [[ -z "$oasfail" ]]; then ok "native: output printed before a stop is written out (stack overflow, bounds check, exit(), heap limit, return), as the C build's"
+    else bad "native output before a stop" "lost, or differs from the C build, for:$oasfail"; fi
+  else bad "native output before a stop" "tests/native/output_at_stop.cap did not build"; fi
+  # The heap limit and the address space: the same message and status from both runtimes.
+  # A limit of one byte still runs a program that allocates nothing (the runtime's own
+  # buffers are not the program's heap: every limit below 132 KiB failed at start-up), and
+  # exceeding any limit is CWE-400. Running out of address space (ulimit -v) before the
+  # limit is reached is "out of memory", status 102, never the limit's message, including
+  # when start-up could only reserve part of the limit.
+  if native_pair hlim "$ROOT/tests/native/heap_limits.cap" && native_pair hidle "$ROOT/tests/native/heap_limits_idle.cap"; then
+    hlfail=""
+    hl_run() {   # hl_run exe address-space-KiB-or-0 limit-or-- : "status|stderr|stdout"
+      local exe="$1" as="$2" lim="$3"
+      ( [[ "$as" == 0 ]] || ulimit -v "$as"; [[ "$lim" == - ]] || export CAPSTAN_MAX_HEAP="$lim"
+        out="$(cd "$tmp" && timeout 120 "./$exe" 2>"$tmp/$exe.hle")"; echo "$?|$(cat "$tmp/$exe.hle")|$out" )
+    }
+    hl_case() {  # hl_case program want-status want-stderr-fragment address-space limit
+      local c n; c="$(hl_run $1.c $4 $5)"; n="$(hl_run $1.n $4 $5)"
+      [[ "$c" == "$n" && "$c" == "$2|"*"$3"*"|start" ]] || hlfail="$hlfail [$1 $4 $5: C '${c:0:70}' native '${n:0:70}']"
+    }
+    for lim in 1 4K 100K 131K 140K 4M; do
+      hl_case hidle 0 "" 0 $lim
+      hl_case hlim 101 "memory limit exceeded (raise it with CAPSTAN_MAX_HEAP) [CWE-400 prevented]" 0 $lim
+    done
+    hl_case hidle 0 "" 20000 -
+    hl_case hidle 0 "" 2000000 -
+    hl_case hlim 102 "capstan: out of memory" 20000 -
+    hl_case hlim 102 "capstan: out of memory" 100000 -
+    hl_case hlim 102 "capstan: out of memory" 20000 32M
+    hl_case hlim 101 "[CWE-400 prevented]" 300000 32M
+    if [[ -z "$hlfail" ]]; then ok "heap limit and address space: C and native give the same message and status (limits from 1 byte; out of address space is status 102, never CWE-400)"
+    else bad "heap limit and address space" "$hlfail"; fi
+  else bad "heap limit and address space" "tests/native/heap_limits.cap did not build"; fi
+  # escape_log, escape_html and read_line build their result from slices of the input, not
+  # from one string a byte: the native runtime against the C runtime on adversarial input,
+  # and a megabyte of control bytes within a 32 MiB heap.
+  if native_pair escag "$ROOT/tests/native/escapes_agree.cap"; then
+    if out="$($PY "$ROOT/tests/native/escapes_agree.py" "$tmp/escag.c" "$tmp/escag.n" "$tmp/escag-work" 2>&1)"; then ok "$out"; else bad "native escapes and read_line" "$out"; fi
+  else bad "native escapes and read_line" "tests/native/escapes_agree.cap did not build: $(head -2 "$tmp/escag.nerr")"; fi
+  # Map.remove takes constant time: emptying a 200,000-key map twice, key by key, finishes
+  # in seconds on both backends (each removal was linear in the map's size, CWE-407: hours).
+  if native_pair mapall "$ROOT/tests/native/map_remove_all.cap"; then
+    mrc="$(cd "$tmp" && timeout 60 ./mapall.c 2>&1; echo "status $?")"; mrn="$(cd "$tmp" && timeout 120 ./mapall.n 2>&1; echo "status $?")"
+    if [[ "$mrc" == "$mrn" && "$mrc" == 200000\ 0$'\n'400000\ *\ 0$'\n'status\ 0 ]]; then
+      ok "Map.remove: 400,000 removals from a 200,000-key map within the time limit, C and native agree (tests/native/map_remove_all.cap)"
+    else bad "Map.remove scaling" "C: $(tr '\n' ' ' <<<"$mrc") native: $(tr '\n' ' ' <<<"$mrn")"; fi
+  else bad "Map.remove scaling" "tests/native/map_remove_all.cap did not build"; fi
+  # Map.remove in a map that was once large: 400,000 set-and-remove pairs in a map emptied
+  # of 200,000 keys finish in seconds on both backends (each pair was linear in the map's
+  # peak size, CWE-407: minutes), and the keys keep their insertion order as the index
+  # shrinks and grows again.
+  if native_pair mappeak "$ROOT/tests/native/map_remove_after_peak.cap"; then
+    mpc="$(cd "$tmp" && timeout 30 ./mappeak.c 2>&1; echo "status $?")"; mpn="$(cd "$tmp" && timeout 60 ./mappeak.n 2>&1; echo "status $?")"
+    if [[ "$mpc" == "$mpn" && "$mpc" == "$(cat "$ROOT/tests/native/map_remove_after_peak.out")"$'\n'"status 0" ]]; then
+      ok "Map.remove: 400,000 set-and-remove pairs in a map emptied of 200,000 keys within the time limit, C and native agree (tests/native/map_remove_after_peak.cap)"
+    else bad "Map.remove after a peak" "C: $(tr '\n' ' ' <<<"$mpc" | cut -c1-300) native: $(tr '\n' ' ' <<<"$mpn" | cut -c1-300)"; fi
+  else bad "Map.remove after a peak" "tests/native/map_remove_after_peak.cap did not build"; fi
   # The collector's raw memory accesses are checked: confined to the checked accessors,
   # and planted collector bugs stop the program instead of corrupting memory.
   if out="$($PY "$ROOT/tests/native/checked_collector.py" "$ROOT" "$C" "$tmp/checked-collector" 2>&1)"; then
@@ -1396,8 +1780,10 @@ PYEOF
       ok "N5: the native compiler compiles itself with every freed block quarantined${VSTRESS:+ ($VSTRESS)}, output identical"
     else bad "N5 compiler verify" "differs or stops under CAPSTAN_GC_VERIFY"; fi
     # N5: the same, within a 64 MiB heap, and (with --full) collecting every 500 allocations.
-    if CAPSTAN_MAX_HEAP=64M "$tmp/capn1" build -o "$tmp/capn-small.c" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn-small.c" "$tmp/capc-stage.c"; then
-      ok "N5: the native compiler compiles itself within a 64 MiB heap, output identical"
+    if CAPSTAN_GC_STATS=1 CAPSTAN_MAX_HEAP=64M "$tmp/capn1" build -o "$tmp/capn-small.c" $SRCF >/dev/null 2>"$tmp/capn-small.err" && cmp -s "$tmp/capn-small.c" "$tmp/capc-stage.c"; then
+      # The peak is reported so that the headroom left under the limit is visible in every run.
+      n5peak="$(sed -n 's/.* peak_heap=\([0-9]*\).*/\1/p' "$tmp/capn-small.err" | tail -1)"
+      ok "N5: the native compiler compiles itself within a 64 MiB heap (peak $(( ${n5peak:-0} / 1048576 )) MiB), output identical"
     else bad "N5 compiler heap" "the native compiler does not compile itself within 64 MiB"; fi
     if (( FULL )); then
       if CAPSTAN_GC_STRESS=500 "$tmp/capn1" build -o "$tmp/capn-stress.c" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn-stress.c" "$tmp/capc-stage.c"; then
@@ -1509,6 +1895,7 @@ if out="$($PY "$ROOT/tests/unit/read_line_eof.py" "$C" "$CC" $WFLAGS 2>&1)"; the
 if out="$($PY "$ROOT/tests/unit/input_api_bounds.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "io: explicit input API bounds" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/import_graph_budget.py" "$C" 2>&1)"; then ok "$out"; else bad "compiler: import graph budgets" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/stage0_import_graph_budget.py" "$ROOT/bootstrap/capstan0.py" 2>&1)"; then ok "$out"; else bad "bootstrap: stage-0 import graph budgets" "$out"; fi
+if out="$($PY "$ROOT/tests/unit/seachest_membership.py" "$ROOT" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "Seachest membership is the pinned identity, not the path" "$out"; fi
 
 section "crypto: the hash and password builtins, compiled to Seachest"
 # Hash and password scheme tables: identical in the three runtimes, no entry below the
@@ -1518,12 +1905,15 @@ PWN=""; [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]] && PWN="--native
 if out="$($PY "$ROOT/tests/crypto/password_schemes.py" "$ROOT" "$C" "$CC" "$tmp/pwschemes" $PWN 2>&1)"; then ok "$out"; else bad "password schemes" "$out"; fi
 if out="$($PY "$ROOT/tests/crypto/builtins_reference.py" "$C" "$CC" "$tmp/builtinsref" $PWN 2>&1)"; then ok "$out"; else bad "builtins against hashlib" "$out"; fi
 
+fi  # shard rest
+if in_shard rest2; then  # shard rest2
 section "Seachest: the cryptographic module's services, error state and boundary"
 if out="$($PY "$ROOT/tests/seachest/check.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "seachest" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/seachest_builtins_integrity.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "seachest builtins integrity: $out"; else bad "seachest builtins integrity" "$out"; fi
 if out="$($PY "$ROOT/tests/seachest/inventory.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "seachest inventory" "$out"; fi
 if out="$($PY "$ROOT/tools/seachest/embed.py" --check 2>&1)"; then ok "$out"; else bad "seachest embedded copy" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/seachest_acvp_verdicts.py" 2>&1)"; then ok "$out"; else bad "seachest ACVP verdict handling" "$out"; fi
+if out="$($PY "$ROOT/tests/unit/artifact_evidence_record.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "#871 evidence record" "$out"; fi
 # Each Seachest algorithm stage has its own tests/seachest/<stage>/check.py, run with the same
 # arguments as check.py above.
 for sc in "$ROOT"/tests/seachest/*/check.py; do
@@ -1570,6 +1960,18 @@ else
   echo "  skip  sanitizers not available for $CC"
 fi
 
+section "net: capability-scoped TCP and UDP clients and authenticated datagrams against local peers, IPv6 first, IPv4 only in a --net-ipv4 build"
+if out="$($PY "$ROOT/tests/net/tcp_client.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net TCP client" "$out"; fi
+if out="$($PY "$ROOT/tests/net/udp_client.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net UDP" "$out"; fi
+if out="$($PY "$ROOT/tests/net/sealed.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net sealed datagrams" "$out"; fi
+if out="$($PY "$ROOT/tests/net/address.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net addresses" "$out"; fi
+if "$CC" $SAN "$tmp/san.c" -o "$tmp/san" 2>/dev/null; then
+  if out="$($PY "$ROOT/tests/net/tcp_client.py" "$C" "$CC" $SAN 2>&1)"; then ok "net TCP client under ASan+UBSan: no reports"; else bad "net TCP client (sanitizers)" "$out"; fi
+  if out="$($PY "$ROOT/tests/net/udp_client.py" "$C" "$CC" $SAN 2>&1)"; then ok "net UDP under ASan+UBSan: no reports"; else bad "net UDP (sanitizers)" "$out"; fi
+  if out="$($PY "$ROOT/tests/net/sealed.py" "$C" "$CC" $SAN 2>&1)"; then ok "net sealed datagrams under ASan+UBSan: no reports"; else bad "net sealed datagrams (sanitizers)" "$out"; fi
+  if out="$($PY "$ROOT/tests/net/address.py" "$C" "$CC" $SAN 2>&1)"; then ok "net addresses under ASan+UBSan: no reports"; else bad "net addresses (sanitizers)" "$out"; fi
+fi
+
 section "shackle: FIDO2 and U2F (CBOR, COSE, authenticator data, client data, relying-party verification)"
 if out="$($PY "$ROOT/tests/shackle/check_cbor.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "shackle CBOR: $out"; else bad "shackle CBOR" "$out"; fi
 if "$C" test --strict -o "$tmp/cbor_acc.c" "$ROOT/lib/shackle/cbor.cap" "$ROOT/tests/shackle/cbor_accessors.cap" >"$tmp/log" 2>&1 \
@@ -1587,6 +1989,9 @@ if "$CC" $SAN "$tmp/san.c" -o "$tmp/san" 2>/dev/null; then
   if out="$($PY "$ROOT/tests/shackle/check_sh2.py" "$C" "$CC" $SAN 2>&1)"; then ok "shackle parsers under ASan+UBSan, mutations included: no reports"; else bad "shackle parsers (sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/shackle/check_verify.py" "$C" "$CC" $SAN 2>&1)"; then ok "shackle verification under ASan+UBSan, mutations included: no reports"; else bad "shackle verification (sanitizers)" "$out"; fi
 fi
+
+section "aldis: the messenger's P4 handshake and P5 ratchet (lib/aldis/)"
+if out="$($PY "$ROOT/tests/aldis/check.py" "$ROOT/bin/capstan" 2>&1)"; then ok "$out"; else bad "aldis" "$out"; fi
 
 section "halyard: Capstan-native Media Core, Shanty and Deadeye"
 for media_file in "$ROOT/lib/halyard/core.cap" "$ROOT/lib/halyard/shanty.cap" "$ROOT/lib/halyard/deadeye.cap" "$ROOT/lib/halyard/mp4.cap" "$ROOT/lib/halyard/mp4_tables.cap" "$ROOT/lib/halyard/mp4_sample_entries.cap" "$ROOT/lib/halyard/mp4_tracks.cap"; do
@@ -1614,10 +2019,18 @@ section "limits"
 $PY -c "n=100000; open('$tmp/deep.cap','w').write('int main() { return ' + '('*n + '1' + ')'*n + '; }\n')"
 $PY -c "n=1000; open('$tmp/blocks.cap','w').write('int main() { ' + 'if (true) { '*n + '}'*n + ' return 0; }\n')"
 $PY -c "open('$tmp/long.cap','w').write('int main() { return ' + ' + '.join(['1']*50000) + '; }\n')"
-for t in deep blocks long; do
+$PY -c "n=100000; open('$tmp/types.cap','w').write('List<'*n + 'int' + '>'*n + ' f() { return f(); }\nint main() { return 0; }\n')"
+for t in deep blocks long types; do
   out="$("$C" check "$tmp/$t.cap" 2>&1)"; code=$?
   if [[ $code -eq 1 ]] && grep -q "CWE-674" <<<"$out"; then ok "$t nesting gives a diagnostic"; else bad "$t nesting" "exit $code"; fi
 done
+# Interpolated strings nested in each other's holes: a diagnostic from the compiler and from
+# stage 0 (which used to die with a RecursionError).
+$PY -c "n=3000; open('$tmp/interp.cap','w').write('int main() { println(' + '\$\"{'*n + '1' + '}\"'*n + '); return 0; }\n')"
+out="$("$C" check "$tmp/interp.cap" 2>&1)"; code=$?
+if [[ $code -eq 1 ]] && grep -q "CWE-674" <<<"$out"; then ok "interpolation nesting gives a diagnostic"; else bad "interpolation nesting" "exit $code"; fi
+out="$($PY "$ROOT/bootstrap/capstan0.py" "$tmp/interp0.py" "$tmp/interp.cap" 2>&1)"; code=$?
+if [[ $code -eq 1 ]] && grep -q "CWE-674" <<<"$out" && ! grep -q Traceback <<<"$out"; then ok "interpolation nesting gives a diagnostic in stage 0"; else bad "interpolation nesting (stage 0)" "exit $code: $(tail -1 <<<"$out")"; fi
 $PY -c "open('$tmp/wide.cap','w').write('int main() {\n' + ''.join('    int _v%d = %d;\n' % (i, i) for i in range(20000)) + '    return _v19999 - 19999;\n}\n')"
 if "$C" build -o "$tmp/wide.c" "$tmp/wide.cap" && "$CC" -O0 -std=gnu11 -w -I"$ROOT/runtime" "$tmp/wide.c" -o "$tmp/wide" && "$tmp/wide"; then ok "20,000-statement function"; else bad "wide" "failed"; fi
 
@@ -1688,7 +2101,7 @@ done
 # Every source file in the repository follows the house style, except the diagnostics
 # and recovery tests (their columns and lexical errors are what they test), formatter inputs and
 # files marked `// fmt: off` (a lexical test that needs tabs and CRLF).
-STYLED=$(cd "$ROOT" && grep -L '^// fmt: off' compiler/*.cap tools/*.cap lib/*.cap lib/shroud/*.cap lib/shackle/*.cap examples/*.cap examples/shroud/*.cap bench/*.cap lib/seachest/*.cap tests/{accept,reject,runtime,gc,io,crypto,seachest,shroud,shackle}/*.cap 2>/dev/null)
+STYLED=$(cd "$ROOT" && grep -L '^// fmt: off' compiler/*.cap tools/*.cap lib/*.cap lib/shroud/*.cap lib/shackle/*.cap lib/aldis/*.cap lib/net/*.cap examples/*.cap examples/shroud/*.cap bench/*.cap lib/seachest/*.cap tests/{accept,reject,runtime,gc,io,crypto,seachest,shroud,shackle,aldis,net}/*.cap 2>/dev/null)
 if out="$(cd "$ROOT" && "$F" --check $STYLED)"; then
   ok "$(wc -w <<<"$STYLED") repository sources are formatted"
 else
@@ -1730,13 +2143,55 @@ else
   bad "CWE catalogue" "$out"
 fi
 
+section "T1: the std import root (import std \"name\"; with --stdlib), C and native backends and stage 0"
+mkdir -p "$tmp/stdroot"
+if out="$(PY="$PY" CC="$CC" bash "$ROOT/tests/stdroot/run.sh" "$ROOT" "$tmp/stdroot" 2>&1)"; then
+  while IFS= read -r line; do ok "${line#ok }"; done <<<"$out"
+else
+  bad "std import root" "$out"
+fi
+
+section "std/fs host operations: directory capabilities (C and native backends, stage 0)"
+case "$(uname -s)" in
+Linux)
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations" "$out"; fi
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --sanitize 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (sanitizers)" "$out"; fi
+  if [[ "$(uname -m)" == x86_64 ]]; then
+    if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --native 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (native backend)" "$out"; fi
+  fi
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --big 2>&1)"; then ok "${out#pass  }"; else bad "std/fs large listing" "$out"; fi
+  # The component-wise resolution that macOS uses, run here too (-DCAP_FS_FORCE_WALK).
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --walk 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (component-wise resolution)" "$out"; fi
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --walk --sanitize 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (component-wise resolution, sanitizers)" "$out"; fi
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --walk --big 2>&1)"; then ok "${out#pass  }"; else bad "std/fs large listing (component-wise resolution)" "$out"; fi
+  ;;
+Darwin)
+  # No openat2 or O_PATH: the C runtime resolves names one component at a time (cap_fs_walk).
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations" "$out"; fi
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --sanitize 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (sanitizers)" "$out"; fi
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --big 2>&1)"; then ok "${out#pass  }"; else bad "std/fs large listing" "$out"; fi
+  ;;
+*)
+  # Elsewhere host_directory() gives none (no confinement implemented); check exactly that.
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --expect-unsupported 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (unsupported platform)" "$out"; fi
+  ;;
+esac
+case "$(uname -s)" in
+Linux|Darwin)
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --stage0 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (stage 0)" "$out"; fi
+  if out="$($PY "$ROOT/tests/fs/fs_escape.py" "$ROOT" 2>&1)"; then ok "${out#pass  }"; else bad "directory capability escapes" "$out"; fi
+  ;;
+esac
+
 section "lsp"
 L="$ROOT/build/capstan-lsp"
-LSP_SRC="$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen}.cap) $ROOT/tools/lsp.cap"
-if "$C" build -o "$tmp/lsp.c" $LSP_SRC >"$tmp/log" 2>&1 && "$CC" $WFLAGS "$tmp/lsp.c" -o "$L" 2>>"$tmp/log"; then
+LSP_SRC="$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,seachest_embed}.cap) $ROOT/lib/seachest/sha256.cap $ROOT/compiler/seachest_pin.cap $ROOT/tools/lsp.cap"
+if "$C" build --seachest-tests -o "$tmp/lsp.c" $LSP_SRC >"$tmp/log" 2>&1 && "$CC" $WFLAGS "$tmp/lsp.c" -o "$L" 2>>"$tmp/log"; then
   if [[ ! -s "$tmp/log" ]]; then ok "language server builds with no warnings and no trust(); warning-free C"; else bad "lsp build" "$(head -3 "$tmp/log")"; fi
 else bad "lsp build" "$(head -3 "$tmp/log")"; fi
 if out="$($PY "$ROOT/tests/lsp/sessions.py" "$L" 2>&1)"; then ok "$out"; else bad "lsp sessions" "$out"; fi
+if out="$($PY "$ROOT/tests/stdroot/lsp_std.py" "$L" "$ROOT" 2>&1)"; then ok "${out#ok }"; else bad "lsp: import std" "$out"; fi
+if out="$($PY "$ROOT/tests/lsp/seachest.py" "$L" "$ROOT" 2>&1)"; then ok "${out#ok }"; else bad "lsp: Seachest membership" "$out"; fi
 LSP_N=40; (( FULL )) && LSP_N=1000
 if out="$($PY "$ROOT/tests/lsp/fuzz.py" "$L" $LSP_N "${FUZZ_SEED:-$RANDOM}" 2>&1)"; then ok "$out"; else bad "lsp fuzz" "$out"; fi
 if "$CC" $SAN "$tmp/lsp.c" -o "$tmp/lspsan" 2>/dev/null; then
@@ -1887,6 +2342,6 @@ else
   bad "80-module research batch integration" "$out"
 fi
 
-fi  # shard rest
+fi  # shard rest2
 echo "$pass passed, $fail failed$([[ "$SHARD" != all ]] && echo " (shard $SHARD)")"
 [[ $fail -eq 0 ]]

@@ -1,0 +1,11 @@
+// expect: CWE-918
+// spec: builtins.host
+// Reproducer R2 of SINK-TYPES-NETWORK-V0.1: a validated integer's digits joined to fixed text.
+int main() {
+    if (let line = read_line(256)) {
+        if (let n = validate_int(line)) {
+            if (let t = host_tcp(net_address("[fd00:ec2::" + int_to_str(n) + "]:80"), 65536, 1, "private")) { host_close(t); }
+        }
+    }
+    return 0;
+}

@@ -242,6 +242,12 @@ void kdf_lines(SeachestModule m) {
     println("hkdf-sha512 " + bytes_result(seachest_hkdf(m, SEACHEST_SHA512, counting(64, 1), new List<int>(), text("info"), 100)));
     println("hkdf-short " + bytes_result(seachest_hkdf(m, SEACHEST_SHA256, counting(22, 11), counting(13, 0), counting(10, 240), 15)));
     println("hkdf-empty-ikm " + bytes_result(seachest_hkdf(m, SEACHEST_SHA256, new List<int>(), counting(13, 0), counting(10, 240), 32)));
+    println("kdf-onestep " + bytes_result(seachest_kdf(m, counting(48, 7), counting(20, 200), 100)));
+    println("kdf-onestep-no-info " + bytes_result(seachest_kdf(m, counting(32, 3), new List<int>(), 16)));
+    println("kdf-short " + bytes_result(seachest_kdf(m, counting(48, 7), counting(20, 200), 15)));
+    println("kdf-long " + bytes_result(seachest_kdf(m, counting(48, 7), counting(20, 200), 1025)));
+    println("kdf-empty-secret " + bytes_result(seachest_kdf(m, new List<int>(), counting(20, 200), 32)));
+    println("kdf-long-info " + bytes_result(seachest_kdf(m, counting(48, 7), counting(65537, 0), 32)));
     println("pbkdf2-sha256 " + bytes_result(seachest_pbkdf2(m, SEACHEST_SHA256, text("correct horse battery staple"), counting(16, 5), 1000, 32)));
     println("pbkdf2-sha512 " + bytes_result(seachest_pbkdf2(m, SEACHEST_SHA512, text("correct horse battery staple"), counting(16, 5), 2000, 64)));
     println("pbkdf2-few-iterations " + bytes_result(seachest_pbkdf2(m, SEACHEST_SHA256, text("pw"), counting(16, 5), 999, 32)));
@@ -360,6 +366,108 @@ void kem_lines(SeachestModule m, int kind, string name) {
     }
 }
 
+string aead_roundtrip(SeachestModule m, SeachestAeadKeyResult r, SeachestAeadKey opener) {
+    match (r) {
+        case Ok(k, approved) {
+            List<int> sealed = bytes_of(seachest_aead_seal(m, k, text("h"), text("stored message")));
+            return to_text(approved) + " " + bytes_result(seachest_aead_open(m, opener, text("h"), sealed));
+        }
+        case Error(why) { return "error " + why; }
+    }
+}
+
+string wrap_key_result(SeachestWrapKeyResult r) {
+    match (r) {
+        case Ok(_k, approved) { return "ok " + to_text(approved); }
+        case Error(why) { return "error " + why; }
+    }
+}
+
+string aead_key_result(SeachestAeadKeyResult r) {
+    match (r) {
+        case Ok(_k, approved) { return "ok " + to_text(approved); }
+        case Error(why) { return "error " + why; }
+    }
+}
+
+// Key wrapping (SP 800-38F KW): wrapped AES-256-GCM keys and key-wrapping keys, a key
+// hierarchy, the open-only restriction surviving a wrap, and every way an unwrap must fail.
+void wrap_lines(SeachestModule m) {
+    match (seachest_wrap_key_import(m, counting(32, 11))) {
+        case Ok(kek, approved) {
+            println("wrap-key-import " + to_text(approved));
+            match (seachest_aead_key_import(m, counting(32, 77))) {
+                case Ok(k, _a) {
+                    List<int> wrapped = bytes_of(seachest_aead_key_wrap(m, kek, k));
+                    println("wrap-aead " + bytes_result(seachest_aead_key_wrap(m, kek, k)));
+                    println("wrap-aead-deterministic " + to_text(same_bytes(wrapped, bytes_of(seachest_aead_key_wrap(m, kek, k)))));
+                    println("wrap-aead-unwrap " + aead_roundtrip(m, seachest_aead_key_unwrap(m, kek, wrapped), k));
+                    println("wrap-aead-flipped-first " + aead_key_result(seachest_aead_key_unwrap(m, kek, flipped(wrapped, 0))));
+                    println("wrap-aead-flipped-last " + aead_key_result(seachest_aead_key_unwrap(m, kek, flipped(wrapped, 47))));
+                    println("wrap-aead-short " + aead_key_result(seachest_aead_key_unwrap(m, kek, slice_of(wrapped, 0, 40))));
+                    println("wrap-aead-long " + aead_key_result(seachest_aead_key_unwrap(m, kek, concat(wrapped, counting(8, 0)))));
+                    println("wrap-aead-as-wrap-key " + wrap_key_result(seachest_wrap_key_unwrap(m, kek, wrapped)));
+                    match (seachest_wrap_key_import(m, counting(32, 12))) {
+                        case Ok(other, _a2) { println("wrap-aead-other-kek " + aead_key_result(seachest_aead_key_unwrap(m, other, wrapped))); }
+                        case Error(why) { println("wrap-aead-other-kek error " + why); }
+                    }
+                    println("wrap-aead-other-handle " + bytes_result(seachest_aead_key_wrap(kat_handle(), kek, k)));
+                    // A key-wrapping key wrapped under another: the hierarchy unwraps back to a
+                    // key that unwraps what it wrapped.
+                    match (seachest_wrap_key_generate(m)) {
+                        case Ok(inner, a3) {
+                            List<int> blob = bytes_of(seachest_aead_key_wrap(m, inner, k));
+                            List<int> wrapped_inner = bytes_of(seachest_wrap_key_wrap(m, kek, inner));
+                            println("wrap-hierarchy-generate " + to_text(a3) + " " + to_text(wrapped_inner.len()));
+                            match (seachest_wrap_key_unwrap(m, kek, wrapped_inner)) {
+                                case Ok(back, a4) {
+                                    println("wrap-hierarchy-unwrap " + to_text(a4) + " " + aead_roundtrip(m, seachest_aead_key_unwrap(m, back, blob), k));
+                                }
+                                case Error(why) { println("wrap-hierarchy-unwrap error " + why); }
+                            }
+                            println("wrap-hierarchy-as-aead " + aead_key_result(seachest_aead_key_unwrap(m, kek, wrapped_inner)));
+                        }
+                        case Error(why) { println("wrap-hierarchy-generate error " + why); }
+                    }
+                    seachest_aead_key_zeroise(k);
+                    println("wrap-aead-zeroised-key " + bytes_result(seachest_aead_key_wrap(m, kek, k)));
+                }
+                case Error(why) { println("wrap-aead error " + why); }
+            }
+            // An open-only key (from KEM decapsulation) stays open-only through a wrap.
+            match (seachest_kem_key_generate(m, SEACHEST_ECDH_P256)) {
+                case Ok(kk, _a5) {
+                    match (seachest_kem_encapsulate_aead(m, SEACHEST_ECDH_P256, seachest_kem_public_key(kk), text("store"))) {
+                        case Ok(ct, sender, _a6) {
+                            match (seachest_kem_decapsulate_aead(m, kk, ct, text("store"))) {
+                                case Ok(receiver, _a7) {
+                                    List<int> w2 = bytes_of(seachest_aead_key_wrap(m, kek, receiver));
+                                    match (seachest_aead_key_unwrap(m, kek, w2)) {
+                                        case Ok(back2, _a8) {
+                                            println("wrap-open-only-seal " + bytes_result(seachest_aead_seal(m, back2, text("h"), text("x"))));
+                                            List<int> s2 = bytes_of(seachest_aead_seal(m, sender, text("h"), text("for the receiver")));
+                                            println("wrap-open-only-open " + bytes_result(seachest_aead_open(m, back2, text("h"), s2)));
+                                        }
+                                        case Error(why) { println("wrap-open-only error " + why); }
+                                    }
+                                }
+                                case Error(why) { println("wrap-open-only error " + why); }
+                            }
+                        }
+                        case Error(why) { println("wrap-open-only error " + why); }
+                    }
+                }
+                case Error(why) { println("wrap-open-only error " + why); }
+            }
+            seachest_wrap_key_zeroise(kek);
+            println("wrap-zeroised-kek " + aead_key_result(seachest_aead_key_unwrap(m, kek, counting(48, 0))));
+        }
+        case Error(why) { println("wrap-key-import error " + why); }
+    }
+    println("wrap-key-short " + wrap_key_result(seachest_wrap_key_import(m, counting(31, 0))));
+    println("wrap-key-long " + wrap_key_result(seachest_wrap_key_import(m, counting(33, 0))));
+}
+
 void main() {
     fresh_handle_lines();
     failure_lines();
@@ -378,5 +486,6 @@ void main() {
     kem_lines(m, SEACHEST_ECDH_P384, "p384");
     kem_lines(m, SEACHEST_MLKEM_1024, "mlkem1024");
     kem_lines(m, SEACHEST_KEM_HYBRID, "hybrid");
+    wrap_lines(m);
     println("final " + status(m));
 }

@@ -84,7 +84,7 @@ def gen_cap(closures):
          "// definition is listed once in kt_defs; a theorem's closure is its first three lines and then",
          "// the numbered definitions, in dependency order.",
          "",
-         "List<string> kt_pinned_ids() {",
+         "export List<string> kt_pinned_ids() {",
          "    List<string> l = new List<string>();"]
     o += ["    l.push(%s);" % lit(tid) for tid, _ in closures]
     o += ["    return l;", "}", "", "List<string> kt_defs() {", "    List<string> d = new List<string>();"]
@@ -102,7 +102,7 @@ def gen_cap(closures):
           "        }",
           "    }",
           "}", "",
-          "List<string> kt_pinned(string id) {",
+          "export List<string> kt_pinned(string id) {",
           "    List<string> l = new List<string>();",
           "    List<string> d = kt_defs();"]
     for tid, lines in closures:

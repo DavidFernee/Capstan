@@ -28,7 +28,7 @@ const int WLC_IF_SHM = 2;
 const int WLC_IF_WM_BASE = 3;
 const int WLC_IF_SEAT = 4;
 
-struct WaylandBuffer {
+export struct WaylandBuffer {
     SharedMemory? memory;
     int pool_id;
     int buffer_id;
@@ -38,7 +38,7 @@ struct WaylandBuffer {
     bool live;
 }
 
-struct WaylandWindow {
+export struct WaylandWindow {
     DisplayConnection conn;
     ShmAuthority shm_authority;
     MonotonicClock clock;
@@ -360,7 +360,7 @@ bool wlc_roundtrip(WaylandWindow w, int timeout_ms) {
 
 // ---- public API -------------------------------------------------------------
 
-WaylandWindow wayland_window(DisplayConnection conn, ShmAuthority shm, MonotonicClock clock) {
+export WaylandWindow wayland_window(DisplayConnection conn, ShmAuthority shm, MonotonicClock clock) {
     return new WaylandWindow{conn: conn, shm_authority: shm, clock: clock, inbuf: taint(""), next_id: 2,
         registry_id: 0, sync_id: 0, synced: false, compositor_id: 0, shm_id: 0, wm_base_id: 0,
         seat_id: 0, seat_name: 0, pointer_id: 0, surface_id: 0, xdg_surface_id: 0, toplevel_id: 0,
@@ -372,7 +372,7 @@ WaylandWindow wayland_window(DisplayConnection conn, ShmAuthority shm, Monotonic
 
 // Open a toplevel window of the given size and wait for the compositor's first
 // configure. Returns false (and sets w.error) if anything required is missing.
-bool wayland_open(WaylandWindow w, string title, string app_id, int width, int height) {
+export bool wayland_open(WaylandWindow w, string title, string app_id, int width, int height) {
     if (width < 1 || height < 1 || width > WLC_MAX_SIDE || height > WLC_MAX_SIDE) {
         return wlc_fail(w, HOST_INVALID_ARGUMENT, "window size out of range");
     }
@@ -460,7 +460,7 @@ WaylandBuffer? wlc_free_buffer(WaylandWindow w) {
 // Show a frame. The pixmap must match the window's current size (after a
 // resize, call ui.resize first). Returns false if no buffer is free yet (try
 // again after wayland_poll) or the window has failed.
-bool wayland_present(WaylandWindow w, Pixmap frame) {
+export bool wayland_present(WaylandWindow w, Pixmap frame) {
     if (w.error != 0 || !w.configured || w.closed) { return false; }
     if (frame.w != w.width || frame.h != w.height) { return false; }
     if (let b = wlc_free_buffer(w)) {
@@ -487,7 +487,7 @@ bool wayland_present(WaylandWindow w, Pixmap frame) {
 
 // Wait up to timeout_ms for the compositor, then return the input events that
 // arrived, already in Shroud's vocabulary and stamped from the trusted clock.
-List<Event> wayland_poll(WaylandWindow w, int timeout_ms) {
+export List<Event> wayland_poll(WaylandWindow w, int timeout_ms) {
     wlc_pump(w, timeout_ms);
     List<Event> out = w.events;
     w.events = new List<Event>();
@@ -495,9 +495,9 @@ List<Event> wayland_poll(WaylandWindow w, int timeout_ms) {
 }
 
 // The trusted monotonic time to pass to Ui.render.
-int wayland_now(WaylandWindow w) { return wlc_now(w); }
+export int wayland_now(WaylandWindow w) { return wlc_now(w); }
 
-void wayland_close(WaylandWindow w) {
+export void wayland_close(WaylandWindow w) {
     for (int i = 0; i < w.buffers.len(); i += 1) { wlc_drop_buffer(w, w.buffers[i]); }
     if (w.toplevel_id != 0) { wlc_request0(w, w.toplevel_id, 0); }
     if (w.xdg_surface_id != 0) { wlc_request0(w, w.xdg_surface_id, 0); }

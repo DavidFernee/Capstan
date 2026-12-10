@@ -6,7 +6,7 @@
  *   RDX: number of node entries
  *   RCX: root ID array
  *   R8:  number of root IDs
- *   R9:  writable scratch array of 150000 node IDs
+ *   R9:  writable scratch array of 250000 node IDs
  *
  * Pointers and extents are supplied by the runtime, with scratch disjoint
  * from all other inputs. IDs and logical lengths are checked below.
@@ -14,7 +14,7 @@
  * invalid metadata or scratch capacity exhaustion. Visits before failure
  * remain charged, as with the source worklist. No recursion or heap calls.
  */
-.equ AST_NODE_LIMIT, 150000
+.equ AST_NODE_LIMIT, 250000
 .section .text
 .global seed_charge_ast_nodes
 .type seed_charge_ast_nodes,@function
