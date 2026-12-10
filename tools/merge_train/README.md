@@ -60,16 +60,15 @@ Each run takes one step:
 | failed, several members | close it. The next train carries the first half (bisection), and the rest rejoin later in the usual order. |
 | failed, one member | the failure is that pull request's. Comment on it with the failing checks (and a marker that keeps it out until its head changes or the lead approves it again), tell #25, and close the train. |
 | only cancelled jobs | re-run them, at most twice, then wait |
-| everything passed except macOS jobs GitHub never started (below) | land it, tell #1033 which macOS jobs did not run, and dispatch on `main` any of their workflows that `main`'s push does not run |
+| everything passed except macOS jobs GitHub never started (below), and macOS is known good on `main` | land it, record on #1033 that macOS is owed on `main`, and stop: no train is built or landed until macOS has passed there |
 
 **macOS runner capacity** (David's rule of 10 December 2026). GitHub sometimes never starts a
 macOS job: no hosted runner acquires it, and after a while it ends `cancelled`. A train may land
 when the only jobs that did not pass are such macOS jobs, of any workflow (`ci`'s `test (macos-…,
 <cc>, <shard>)`, anchor-smoke's `anchor (macos-latest, clang)`, portable-assurance's `portable
 (macos-latest, clang)`), and every Linux job and every other check passed on the train's exact
-commit. The
-per-platform gates `test (<os>, <cc>)` fail (or are cancelled with the gate matrix) whenever any
-shard did not pass, so they are set aside with the shards they reflect.
+commit. The per-platform gates `test (<os>, <cc>)` fail (or are cancelled with the gate matrix)
+whenever any shard did not pass, so they are set aside with the shards they reflect.
 
 - *Strict detection.* A job counts only if its check run is `cancelled`, its Actions job
   (`actions/jobs/<id>`) is `cancelled` with zero steps, no runner and a `macos` label, and its
@@ -78,19 +77,31 @@ shard did not pass, so they are set aside with the shards they reflect.
   jobs targeting macOS arm64 runners may experience longer queue times* alone is not enough: a job
   cancelled by hand while queued carries it too. A macOS job that ran and failed, or was cancelled
   after it started (superseded, or by hand), is never waved through: a failure is red as before,
-  and a cancellation is re-run (at most twice). If the lookup fails, the tool waits for the next
+  and a cancellation is re-run (at most twice). If a lookup fails, the tool waits for the next
   run rather than land or blame on a guess.
+- *Only if `main` can test it.* The job's workflow must run on a push to `main` (a `push` trigger
+  for `main` with no path filter) or have `workflow_dispatch`, read from the workflow file at the
+  train's commit. Otherwise the job is not waived and is handled as before.
 - *Never a member's failure.* A train whose only problems are such cancellations is not failed:
-  no comment on a member, no failure marker, no bisection.
-- *macOS on `main` afterwards.* The landing comment on #1033 names the macOS jobs that did not
-  run. Landing pushes to `main`, and `ci`'s push run on `main` tests all three platforms. Other
-  workflows (anchor-smoke, portable-assurance) have no push trigger, so for a waived job of one of
-  them the tool dispatches that workflow on `main` (`workflow_dispatch`, which both have). Each run
-  of the tool looks at `main`'s tip: macOS jobs GitHub never
-  started there are re-run (`rerun-failed-jobs`, at most twice; after that #1033 is told once that
-  macOS is untested there), and a macOS job that ran and failed there is reported on #1033 once
-  per commit, to be fixed like any other failure. A later commit on `main` tests macOS in its own
-  push run, so only the tip is watched.
+  no comment on a member, no failure marker, no bisection. A train of one that fails while macOS
+  is not known good on `main` (its base had such jobs, or a landing is still owed) blames no one
+  either: #1033 is told and the train closed.
+- *At most one untested landing.* Landing under the rule records an obligation in the landing
+  comment on #1033 (`merge-train-macos-owed`: the landed commit, the train, and each workflow
+  concerned), and the run stops. Until a later comment settles it (`merge-train-macos-settled`),
+  no train is built or landed, so a macOS-only regression cannot land repeatedly during an outage.
+- *Settling it.* Each run looks, for each workflow concerned, at the macOS jobs of its latest run
+  on the landed commit, or on `main`'s tip, which contains it. When they have all passed, the
+  tool says so on #1033 and trains resume. Until then: a workflow that runs on a push to `main`
+  (`ci`) waits for its push run; one that does not (anchor-smoke, portable-assurance) is
+  dispatched on `main`. macOS jobs cancelled again are re-run one by one (`actions/jobs/<id>/rerun`,
+  at most twice, never the whole run's failed jobs); then the workflow is dispatched (at most
+  twice, each recorded on the landed train's pull request). After that, or if a dispatch fails,
+  #1033 is told once and the hold stays until macOS passes (by hand if need be). A macOS job that
+  ran and failed is reported once on #1033 and holds likewise, to be fixed like any other failure.
+- *`main`'s tip.* Each run also looks at `main`'s tip. macOS jobs GitHub never started there are
+  re-run one by one (at most twice, then reported once), and a macOS job that ran and failed there
+  is reported once. Either holds all trains until macOS passes there.
 
 **The train's own changes are mechanical.** Apart from the merges themselves, a train can carry two changes that no one reviewed. Both are made by the tool, and both stay mechanical:
 

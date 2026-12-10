@@ -18,12 +18,12 @@ Each run does the following:
                       A train of one: the failure is that pull request's. Comment on it, and leave
                       it out until its head changes or the lead session approves it again.
        cancelled only re-run the cancelled jobs (at most twice), then wait.
-     macOS jobs (of any workflow) that GitHub never started for want of a runner (cancelled, zero
-     steps, annotated "not acquired by Runner of type hosted") are set aside: if everything else
-     passed, the train lands, #1033 is told which macOS jobs did not run, and workflows that do not
-     test macOS on a push to main are dispatched there. They are never a member's failure. Each run
-     also looks at main's tip: such macOS jobs there are re-run (at most twice), and a macOS job
-     that ran and failed there is reported on #1033.
+     macOS jobs (of any workflow that main can run) that GitHub never started for want of a
+     runner (cancelled, zero steps, annotated "not acquired by Runner of type hosted") are set
+     aside: if everything else passed, the train lands and the coordination issue records that
+     macOS is owed on main. They are never a member's failure. While macOS is owed, or main's tip
+     has macOS jobs never started or red, no train is built or landed (tend_macos): at most one
+     landing is ever untested on macOS.
   2. If no train is open (or one has just landed or closed), build the next: up to --batch eligible
      pull requests (default 6, at most 8), oldest approval first, each merged with --no-ff onto
      current main. One that
@@ -34,6 +34,7 @@ only through `gh api` (REST), and never pushes to main, force-pushes, changes se
 any branch other than its own train/* branches.
 """
 import argparse
+import base64
 import datetime
 import hashlib
 import json
@@ -163,7 +164,7 @@ def failure_marked(comments, head_sha, approved_at):
 # test all. Before #740 a platform's job is `test (<os>, <cc>)`; after it, three shard jobs
 # `test (<os>, <cc>, hol|native|rest)`. Either form counts.
 TRAIN_PLATFORMS = ("ubuntu-latest, gcc", "ubuntu-latest, clang", "macos-latest, clang")
-TRAIN_SHARDS = ("hol", "native", "rest")
+TRAIN_SHARDS = ("hol", "hol2", "native", "rest", "rest2")  # ci.yml's shard matrix (a test compares)
 
 
 def missing_train_platforms(check_runs):
@@ -208,12 +209,76 @@ GATE_JOB = re.compile(r"test \(([^,()]+), ([^,()]+)\)")      # one per platform;
 # anchor-smoke's `anchor (macos-latest, clang)`. The name only decides which jobs to ask the API
 # about; the evidence (is_capacity_cancelled) decides.
 MACOS_JOB = re.compile(r"[^()]*\((macos-[^,()]+)(, [^,()]+)*\)")
-# Workflows whose push trigger already tests macOS on `main` (ci.yml: `push: branches: [main]`).
-# A waived job of any other workflow (anchor-smoke, portable-assurance: pull_request and
-# workflow_dispatch only) is tested on `main` by dispatching its workflow there after landing.
-PUSH_TESTED_WORKFLOWS = frozenset({".github/workflows/ci.yml"})
-MACOS_RED_MARKER = "<!-- merge-train-macos-red:{sha} -->"
-MACOS_UNRUN_MARKER = "<!-- merge-train-macos-unrun:{sha} -->"
+MAX_DISPATCHES = 2     # workflow_dispatch attempts per workflow per untested landing
+# An untested landing (a train landed past macOS jobs GitHub never started) is an obligation,
+# recorded on the coordination issue in the landing comment and closed by a later comment once
+# macOS has passed on `main` for every workflow concerned. While one is open no train is built
+# or landed, so at most one landing is ever untested on macOS.
+OWED_MARKER = re.compile(r"<!-- merge-train-macos-owed: (\{.*?\}) -->")
+SETTLED_MARKER = "<!-- merge-train-macos-settled:{sha} -->"
+DISPATCH_MARKER = "<!-- merge-train-macos-dispatch:{sha}:{path} -->"
+MACOS_RED_MARKER = "<!-- merge-train-macos-red:{sha}:{what} -->"
+MACOS_UNRUN_MARKER = "<!-- merge-train-macos-unrun:{sha}:{what} -->"
+MACOS_DISPATCH_FAILED_MARKER = "<!-- merge-train-macos-dispatch-failed:{sha}:{path} -->"
+
+
+def workflow_triggers(text):
+    """(runs on a push to main, has workflow_dispatch) for a workflow file's text. Read from the
+    `on:` block only (up to the first other top-level key)."""
+    m = re.search(r"^(on|\"on\"|'on')\s*:(.*?)(?=^[A-Za-z_\"'][^\n]*:|\Z)", text or "", re.M | re.S)
+    if not m:
+        return False, False
+    block = m.group(1) + ":" + m.group(2)
+    dispatch = re.search(r"\bworkflow_dispatch\b", block) is not None
+    push = re.search(r"(^|\s|\[|,)push\b(.*?)(?=^\s{2}[a-z_]+\s*:|\Z)", block, re.M | re.S)
+    push_main = False
+    if push:
+        body = push.group(2)
+        branches = re.search(r"\bbranches\s*:\s*(\[[^\]]*\]|(\n\s+-\s*[^\n]+)+)", body)
+        if branches is None:
+            # No branch filter: every branch push, unless the trigger is for tags only.
+            push_main = re.search(r"\btags\s*:", body) is None
+        else:
+            push_main = re.search(r"[\s\[,'\"-]main\b", branches.group(1)) is not None
+        # A path filter means a push to main does not always run it: not to be relied on.
+        if re.search(r"\bpaths(-ignore)?\s*:", body):
+            push_main = False
+    return push_main, dispatch
+
+
+def is_macos_job(job):
+    return any(str(l).startswith("macos") for l in (job or {}).get("labels") or [])
+
+
+def macos_jobs_result(run, jobs):
+    """How the macOS jobs of one workflow run stand: ('green' | 'pending' | 'red' | 'cancelled' |
+    'absent', the jobs concerned)."""
+    mac = [j for j in jobs if is_macos_job(j)]
+    if not mac:
+        return ("pending" if (run or {}).get("status") != "completed" else "absent"), []
+    if any(j.get("status") != "completed" for j in mac):
+        return "pending", [j for j in mac if j.get("status") != "completed"]
+    bad = [j for j in mac if j.get("conclusion") not in OK_CONCLUSIONS]
+    if not bad:
+        return "green", []
+    real = [j for j in bad if j.get("conclusion") != "cancelled"]
+    return ("red", real) if real else ("cancelled", bad)
+
+
+def outstanding_owed(comments):
+    """The open untested landings recorded on the coordination issue, oldest first."""
+    owed, settled = [], set()
+    for c in comments:
+        if c["user"]["login"] != OWNER_LOGIN or not (c.get("body") or "").lstrip().startswith(WORKER_PREFIX):
+            continue
+        body = c.get("body") or ""
+        for m in OWED_MARKER.finditer(body):
+            try:
+                owed.append(json.loads(m.group(1)))
+            except ValueError:
+                pass
+        settled.update(re.findall(r"<!-- merge-train-macos-settled:(\S+?) -->", body))
+    return [o for o in owed if o.get("sha") not in settled]
 
 
 def job_id(check_run):
@@ -856,6 +921,7 @@ class Run:
         self.batch = batch
         self.today = today or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
         self.wait_merged = wait_merged
+        self._paths, self._triggers = {}, {}
 
     def main_sha(self):
         return self.gh.get("branches/main")["commit"]["sha"]
@@ -896,13 +962,44 @@ class Run:
         names, the capacity-cancelled jobs by check run id, and lookup errors."""
         runs, statuses = self.gh.checks(sha)
         cap, errors = capacity_cancelled(self.gh, runs)
-        eff, waived = effective_runs(runs, set(cap))
+        waivable = {}
+        for rid, job in cap.items():
+            try:
+                path = self.workflow_path(job["run_id"])
+                push_main, dispatch = self.triggers(path, sha)
+            except (RuntimeError, KeyError, TypeError, ValueError) as e:
+                errors.append("workflow of job %s: %s" % (job.get("id"), e))
+                continue
+            if push_main or dispatch:
+                waivable[rid] = dict(job, workflow_path=path, push_main=push_main)
+            else:
+                # Nothing could test it on main afterwards: not waived; it fails as before.
+                self.log("  %s never started, but %s neither runs on a push to main nor has "
+                         "workflow_dispatch: not waived" % (job.get("name") or rid, path))
+        eff, waived = effective_runs(runs, set(waivable))
         return {"runs": runs, "statuses": statuses, "effective": eff, "waived": waived,
-                "capacity": cap, "errors": errors, "state": checks_state(eff, statuses)}
+                "capacity": cap, "waivable": waivable, "errors": errors,
+                "state": checks_state(eff, statuses)}
 
-    def handle_train(self, train, main_sha):
+    def workflow_path(self, run_id):
+        if run_id not in self._paths:
+            self._paths[run_id] = (self.gh.get("actions/runs/%d" % run_id).get("path") or "").split("@")[0]
+        return self._paths[run_id]
+
+    def triggers(self, path, ref):
+        """workflow_triggers of a workflow file as of ref."""
+        if (path, ref) not in self._triggers:
+            if not path.startswith(".github/workflows/"):
+                raise ValueError("not a workflow file: %r" % path)
+            data = self.gh.get("contents/%s?ref=%s" % (path, ref))
+            text = base64.b64decode(data.get("content") or "").decode("utf-8", "replace")
+            self._triggers[(path, ref)] = workflow_triggers(text)
+        return self._triggers[(path, ref)]
+
+    def handle_train(self, train, main_sha, holds=()):
         """Returns (done, next_members): done means stop this run; next_members forces the next
-        train's membership (bisection)."""
+        train's membership (bisection). holds: why macOS is not known good on main (tend_macos);
+        while there are any, the train is neither landed nor blamed."""
         n, head = train["number"], train["head"]["sha"]
         state = decode_state(train.get("body"))
         j = self.judge(head)
@@ -933,6 +1030,10 @@ class Run:
         self.log("train #%d (%s): checks %s -> %s" % (n, train["head"]["ref"], st, action))
         if action == "wait":
             return True, None
+        if action == "land" and holds:
+            self.log("train #%d: green, but not landed while macOS is not known good on main: %s" % (
+                n, "; ".join(holds)))
+            return True, None
         if action == "rerun":
             run_ids = self.cancelled_runs(head)
             if not run_ids:
@@ -954,7 +1055,9 @@ class Run:
             if len(members) == 1:
                 m = members[0]
                 main_j = self.judge(state["base"])
-                main_st = "unknown" if main_j["errors"] else main_j["state"]
+                main_st = ("unknown" if main_j["errors"]
+                           else "untested on macOS" if (holds or main_j["capacity"])
+                           else main_j["state"])
                 if main_st != "green":
                     # Don't blame a pull request for a base that is not itself known good.
                     self.gh.comment(COORDINATION_ISSUE, "%s Train #%d (#%d alone) failed, but `main` "
@@ -992,31 +1095,53 @@ class Run:
                             "not show it as merged. Please check it by hand." % (WORKER_PREFIX, n))
         capacity_note = ""
         if waived:
-            dispatched = self.dispatch_on_main(j["capacity"])
+            landed = (r or {}).get("sha") or self.main_sha()
+            jobs = j["waivable"].values()
+            owed = {"sha": landed, "pr": n,
+                    "workflows": sorted({x["workflow_path"] for x in jobs}),
+                    "push": sorted({x["workflow_path"] for x in jobs if x["push_main"]})}
+            dispatch = [w for w in owed["workflows"] if w not in owed["push"]]
             capacity_note = (
                 "\n\nLanded under the macOS capacity rule (David, 10 December 2026): GitHub never "
                 "started %s on the train's commit `%s` (no hosted runner acquired them: cancelled "
                 "with zero steps, annotated \"%s\"). Every Linux job and every other check "
-                "passed on that commit. macOS is now tested on `main` at `%s` by the `ci` push "
-                "run%s; the merge train re-runs macOS jobs there if capacity cancels them again, "
-                "and reports a red macOS result here, to be fixed like any other failure." % (
-                    ", ".join("`%s`" % w for w in waived), head, CAPACITY_ANNOTATION,
-                    (r or {}).get("sha", "the landed commit"),
-                    (" and by %s, dispatched on `main`" % ", ".join("`%s`" % w for w in dispatched))
-                    if dispatched else ""))
+                "passed on that commit. macOS is untested on `main` at `%s` until %s; until then "
+                "the merge train builds and lands no train. It re-runs macOS jobs there that "
+                "capacity cancels again, and reports here a red macOS result (to be fixed like any "
+                "other failure) or macOS that still cannot run.\n\n%s" % (
+                    ", ".join("`%s`" % w for w in waived), head, CAPACITY_ANNOTATION, landed,
+                    " and ".join(filter(None, [
+                        ("the push run of %s passes on macOS" % ", ".join("`%s`" % w for w in owed["push"]))
+                        if owed["push"] else "",
+                        ("%s, dispatched on `main`, pass%s on macOS" % (
+                            ", ".join("`%s`" % w for w in dispatch), "" if len(dispatch) > 1 else "es"))
+                        if dispatch else ""])),
+                    "<!-- merge-train-macos-owed: %s -->" % json.dumps(owed, sort_keys=True, separators=(",", ":"))))
         self.gh.comment(COORDINATION_ISSUE, "%s Landed train #%d: %s.%s%s" % (
             WORKER_PREFIX, n, ", ".join("#%d" % m["pr"] for m in state["members"]),
             (" Not shown as merged: %s." % ", ".join("#%d" % p for p in missing)) if missing else "",
             capacity_note))
         self.delete_branch(train["head"]["ref"])
-        return False, None
+        # After an untested landing, stop: the next run sees the obligation and holds.
+        return bool(waived), None
 
     def cancelled_runs(self, sha):
         runs = self.gh.get("actions/runs?head_sha=%s&per_page=100" % sha)["workflow_runs"]
-        # Only called when every check that did not pass was cancelled (checks_state 'cancelled');
-        # a run whose per-platform gates failed because shards were cancelled ends 'failure'.
-        return [r["id"] for r in runs if r.get("conclusion") in ("cancelled", "failure")
-                and r.get("run_attempt", 1) <= MAX_RERUNS]
+        # Called when every check that did not pass was cancelled (checks_state 'cancelled'). A run
+        # whose per-platform gates failed because shards were cancelled ends 'failure'; such a run
+        # is re-run only if every job of it that failed is such a gate.
+        out = []
+        for r in runs:
+            if r.get("run_attempt", 1) > MAX_RERUNS:
+                continue
+            if r.get("conclusion") == "cancelled":
+                out.append(r["id"])
+            elif r.get("conclusion") == "failure":
+                jobs = self.gh.get("actions/runs/%d/jobs?per_page=100" % r["id"]).get("jobs", [])
+                failed = [x for x in jobs if x.get("conclusion") not in OK_CONCLUSIONS | {"cancelled"}]
+                if all(GATE_JOB.fullmatch(x.get("name") or "") for x in failed):
+                    out.append(r["id"])
+        return out
 
     def verify_merged(self, members):
         deadline = time.time() + self.wait_merged
@@ -1096,64 +1221,135 @@ class Run:
         finally:
             git(self.repo_dir, "worktree", "remove", "--force", wt, check=False)
 
-    def dispatch_on_main(self, capacity):
-        """After landing past capacity-cancelled jobs: dispatch on `main` each of their workflows
-        that does not already test macOS on a push to `main`. Returns the workflow paths
-        dispatched (or that could not be, logged)."""
-        paths = set()
-        for job in capacity.values():
-            try:
-                path = self.gh.get("actions/runs/%d" % job["run_id"]).get("path") or ""
-            except (RuntimeError, KeyError, TypeError) as e:
-                self.log("  could not find the workflow of run %s: %s" % (job.get("run_id"), e))
-                continue
-            path = path.split("@")[0]
-            if path.startswith(".github/workflows/") and path not in PUSH_TESTED_WORKFLOWS:
-                paths.add(path)
-        done = []
-        for path in sorted(paths):
-            try:
-                self.gh.write("POST", "actions/workflows/%s/dispatches" % os.path.basename(path),
-                              {"ref": "main"}, "run %s on main for macOS" % path)
-                done.append(path)
-            except RuntimeError as e:
-                self.log("  could not dispatch %s on main: %s" % (path, e))
-        return done
+    # ------------------------------------------------------------------------------------------
+    # macOS on main (the second half of the capacity rule)
 
-    def tend_main_macos(self, main_sha):
-        """The second half of the macOS capacity rule: macOS must run on `main`. If GitHub never
-        started macOS jobs on main's tip, re-run them (at most MAX_RERUNS attempts, then say
-        so on the coordination issue); if a macOS job on main's tip ran and failed, report it there.
-        Each report is made once per commit."""
+    def macos_result(self, sha, path):
+        """macos_jobs_result for the latest run of workflow `path` on commit sha, or ('absent', [])."""
+        runs = [r for r in self.gh.get("actions/runs?head_sha=%s&per_page=100" % sha)["workflow_runs"]
+                if (r.get("path") or "").split("@")[0] == path]
+        if not runs:
+            return "absent", []
+        run = max(runs, key=lambda r: r["id"])
+        jobs = self.gh.get("actions/runs/%d/jobs?per_page=100" % run["id"]).get("jobs", [])
+        return macos_jobs_result(run, jobs)
+
+    def rerun_jobs(self, jobs):
+        """Re-run exactly these jobs (never a whole run's failed jobs, which could include a real
+        Linux failure). True if every one was re-run or is already running again; False if their
+        attempts are spent."""
+        todo = [x for x in jobs if x.get("run_attempt", 1) <= MAX_RERUNS]
+        if not todo:
+            return False
+        for x in todo:
+            try:
+                self.gh.write("POST", "actions/jobs/%d/rerun" % x["id"], None,
+                              "re-run macOS job %s" % (x.get("name") or x["id"]))
+            except RuntimeError as e:
+                # Typically the run is still in progress: wait for the next pass.
+                self.log("  could not re-run job %s yet: %s" % (x.get("name") or x["id"], e))
+        return True
+
+    def dispatch(self, owed, path, comments_of_pr):
+        """Dispatch `path` on main for an untested landing, at most MAX_DISPATCHES times (counted
+        by markers on the landed train's pull request). Returns a reason it stays unresolved."""
+        marker = DISPATCH_MARKER.format(sha=owed["sha"], path=path)
+        done = sum((c.get("body") or "").count(marker) for c in comments_of_pr
+                   if c["user"]["login"] == OWNER_LOGIN)
+        if done >= MAX_DISPATCHES:
+            self.report_once(MACOS_UNRUN_MARKER.format(sha=owed["sha"], what=path),
+                             "%s macOS is still untested on `main` for train #%d (`%s`): `%s` was "
+                             "dispatched %d times without a macOS result. No train is built or landed "
+                             "until macOS passes there; please run it by hand when macOS runners are "
+                             "available." % (WORKER_PREFIX, owed["pr"], owed["sha"], path, done))
+            return "`%s` dispatched %d times without a macOS result" % (path, done)
+        try:
+            self.gh.write("POST", "actions/workflows/%s/dispatches" % os.path.basename(path),
+                          {"ref": "main"}, "run %s on main for macOS" % path)
+        except RuntimeError as e:
+            self.log("  could not dispatch %s on main: %s" % (path, e))
+            self.report_once(MACOS_DISPATCH_FAILED_MARKER.format(sha=owed["sha"], path=path),
+                             "%s Could not dispatch `%s` on `main` to test macOS for train #%d "
+                             "(`%s`): %s. No train is built or landed until macOS passes there." % (
+                                 WORKER_PREFIX, path, owed["pr"], owed["sha"], str(e)[:300]))
+            return "`%s` could not be dispatched" % path
+        self.gh.comment(owed["pr"], "%s Dispatched `%s` on `main` to test macOS (attempt %d of %d).\n\n%s" % (
+            WORKER_PREFIX, path, done + 1, MAX_DISPATCHES, marker))
+        return "`%s` dispatched on main" % path
+
+    def settle(self, owed, main_sha):
+        """Work towards macOS coverage of one untested landing. None once every workflow has passed
+        on macOS at the landed commit or at main's tip (which contains it); else why not yet."""
+        waiting = []
+        pr_comments = None
+        for path in owed.get("workflows", []):
+            res, jobs = self.macos_result(owed["sha"], path)
+            if res != "green" and main_sha != owed["sha"]:
+                tip, tip_jobs = self.macos_result(main_sha, path)
+                if tip == "green" or res == "absent":
+                    res, jobs = tip, tip_jobs
+            if res == "green":
+                continue
+            if res == "pending":
+                waiting.append("`%s` pending" % path)
+            elif res == "red":
+                names = ", ".join("%s (%s)" % (x.get("name"), x.get("conclusion")) for x in jobs)
+                self.report_once(MACOS_RED_MARKER.format(sha=owed["sha"], what=path),
+                                 "%s macOS is red on `main` for train #%d (`%s`, landed past macOS "
+                                 "jobs GitHub never started): %s. No train is built or landed until it "
+                                 "is fixed." % (WORKER_PREFIX, owed["pr"], owed["sha"], names))
+                waiting.append("`%s` red on macOS" % path)
+            elif res == "cancelled" and self.rerun_jobs(jobs):
+                waiting.append("`%s` macOS jobs re-run" % path)
+            elif res == "absent" and path in owed.get("push", []):
+                waiting.append("`%s` push run not yet started" % path)
+            else:  # absent (a dispatched workflow), or cancelled with its re-runs spent
+                if pr_comments is None:
+                    pr_comments = self.gh.comments(owed["pr"])
+                waiting.append(self.dispatch(owed, path, pr_comments))
+        if waiting:
+            return "train #%d (`%s`): %s" % (owed["pr"], owed["sha"][:12], "; ".join(waiting))
+        self.gh.comment(COORDINATION_ISSUE, "%s macOS has now passed on `main` for train #%d (`%s`), "
+                        "which landed past macOS jobs GitHub never started: %s. Trains resume.\n\n%s" % (
+                            WORKER_PREFIX, owed["pr"], owed["sha"],
+                            ", ".join("`%s`" % w for w in owed.get("workflows", [])),
+                            SETTLED_MARKER.format(sha=owed["sha"])))
+        return None
+
+    def tend_macos(self, main_sha):
+        """Each run: work on every untested landing, and look at main's tip. Returns the reasons
+        macOS is not known good on main; while there are any, no train is built or landed."""
+        holds = []
+        for owed in outstanding_owed(self.gh.comments(COORDINATION_ISSUE)):
+            why = self.settle(owed, main_sha)
+            if why:
+                holds.append(why)
         j = self.judge(main_sha)
         if j["errors"]:
-            self.log("main %s: could not classify cancelled macOS jobs (%s)" % (
-                main_sha[:12], "; ".join(j["errors"])))
+            holds.append("cancelled macOS jobs on main's tip could not be classified (%s)" % "; ".join(j["errors"]))
         red = macos_failures(j["runs"])
         if red:
-            self.log("main %s: macOS is red: %s" % (main_sha[:12], ", ".join(red)))
-            self.report_once(MACOS_RED_MARKER.format(sha=main_sha),
+            self.report_once(MACOS_RED_MARKER.format(sha=main_sha, what="tip"),
                              "%s macOS is red on `main` at `%s`: %s. Please fix it like any other "
                              "failure on `main`." % (WORKER_PREFIX, main_sha, ", ".join(red)))
-        if not j["capacity"]:
-            return
-        names = sorted({r["name"] for r in j["runs"] if r.get("id") in j["capacity"]})
-        rerun = sorted({job["run_id"] for job in j["capacity"].values()
-                        if job.get("run_id") and job.get("run_attempt", 1) <= MAX_RERUNS})
-        if rerun:
-            self.log("main %s: GitHub never started %s; re-running" % (main_sha[:12], ", ".join(names)))
-            for rid in rerun:
-                self.gh.write("POST", "actions/runs/%d/rerun-failed-jobs" % rid, None,
-                              "re-run the macOS jobs of run %d on main" % rid)
-            return
-        self.log("main %s: GitHub never started %s after %d attempts" % (
-            main_sha[:12], ", ".join(names), MAX_RERUNS))
-        self.report_once(MACOS_UNRUN_MARKER.format(sha=main_sha),
-                         "%s GitHub has not started %s on `main` at `%s` after %d attempts (runner "
-                         "capacity), so macOS is untested there. Please re-run them by hand when "
-                         "macOS runners are available; later commits on `main` test macOS in their "
-                         "own push runs." % (WORKER_PREFIX, ", ".join("`%s`" % x for x in names),
-                                              main_sha, MAX_RERUNS))
+            holds.append("macOS red on main's tip: %s" % ", ".join(red))
+        if j["capacity"]:
+            jobs = list(j["capacity"].values())
+            names = ", ".join(sorted(x.get("name") or str(x["id"]) for x in jobs))
+            if self.rerun_jobs(jobs):
+                holds.append("main's tip: GitHub never started %s; re-run" % names)
+            else:
+                self.report_once(MACOS_UNRUN_MARKER.format(sha=main_sha, what="tip"),
+                                 "%s GitHub has not started %s on `main` at `%s` after %d attempts "
+                                 "(runner capacity), so macOS is untested there. No train is built or "
+                                 "landed until it runs; please re-run them by hand when macOS runners "
+                                 "are available." % (WORKER_PREFIX, ", ".join(
+                                     "`%s`" % x for x in sorted(x.get("name") or "" for x in jobs)),
+                                     main_sha, MAX_RERUNS))
+                holds.append("main's tip: GitHub never started %s after %d attempts" % (names, MAX_RERUNS))
+        for h in holds:
+            self.log("macOS hold: " + h)
+        return holds
 
     def report_once(self, marker, text):
         if any(marker in (c.get("body") or "") for c in self.gh.comments(COORDINATION_ISSUE)):
@@ -1163,19 +1359,21 @@ class Run:
     def run(self):
         main_sha = self.main_sha()
         self.log("main is at %s" % main_sha[:12])
-        self.tend_main_macos(main_sha)
+        holds = self.tend_macos(main_sha)
         trains = self.open_trains()
         forced = None
         if len(trains) > 1:
             self.log("more than one train is open (%s); handling the oldest only" % ", ".join(
                 "#%d" % t["number"] for t in trains))
         if trains:
-            done, forced = self.handle_train(sorted(trains, key=lambda t: t["number"])[0], main_sha)
+            done, forced = self.handle_train(sorted(trains, key=lambda t: t["number"])[0], main_sha, holds)
             if done or len(trains) > 1:
                 return
             main_sha = self.main_sha()
+        if holds:
+            self.log("no new train while macOS is not known good on main")
+            return
         self.build(main_sha, forced)
-
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
