@@ -566,7 +566,12 @@ privileged, so that the change is one function and this table.
 | | | `tests/unit/native_direct_elf_vectors.cap`, `tests/unit/native_assurance_vectors.cap` | ELF test vectors |
 | | | `tests/io/input_and_files.cap`, `tests/shroud/png_budget.cap` | runtime tests that every byte value survives a write |
 
-None of the three accepts `Tainted`. Every call site is listed in the changelog of rv14 B2.
+None of the three accepts `Tainted`. Every call site is listed in the changelog of rv14 B2. Where `Bytes` may be written (rv22): never under a text
+format's extension (the list in SPEC and `fmt_text_extensions`), and Shroud's `png_write` only
+under `.png` (`dir_write_png`). Of the two rules the review offered, requiring each producing
+module's own extension is the stricter, but the compiler's native images and symbol maps have no
+extension of their own (the operator names them), so the deny-list of text extensions is the
+rule for `Bytes` in general and the PNG encoder is bound to its own.
 
 ## 6. How this closes I05 F05, in the contract's terms
 

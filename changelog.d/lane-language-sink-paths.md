@@ -95,3 +95,7 @@
   name (`ＮＵＬ`) or is an 8.3 alias (`PROGRA～1`) is refused, in all four implementations.
   `tools/unicode/bestfit-map.txt` holds the derived conversions. OEM code pages are not in the
   published set, and `?` is also a conversion's default character.
+- `Bytes` is never written under a text format's extension (`.html`, `.js`, `.svg`, `.json`,
+  `.csv`, `.txt`, `.c` and the others SPEC lists): refused at compile time for a fixed name and with
+  -25 at run time (rv22). Shroud's `png_write` writes only under `.png`, through the new
+  `dir_write_png`.

@@ -813,7 +813,7 @@ BUILTINS = {
     "escape_csv", "validate_path", "validate_name", "path_join", "path_text", "validate_range", "to_text",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
     "destroy", "html_lit", "url", "host_stdout", "stdout_write",
-    "host_start_directory", "host_temp_directory", "host_arg_directory", "host_arg_parent", "arg_name", "host_close", "dir_sub", "dir_read", "dir_write", "dir_create", "dir_make", "dir_remove", "dir_write_html", "dir_write_log", "dir_write_csv", "dir_write_json", "dir_write_c", "c_source", "json_text", "file_bytes", "path_name", "path_parent", "dir_remove_dir", "dir_list", "dir_error",
+    "host_start_directory", "host_temp_directory", "host_arg_directory", "host_arg_parent", "arg_name", "host_close", "dir_sub", "dir_read", "dir_write", "dir_create", "dir_make", "dir_remove", "dir_write_html", "dir_write_log", "dir_write_csv", "dir_write_json", "dir_write_c", "c_source", "json_text", "file_bytes", "path_name", "path_parent", "dir_remove_dir", "dir_write_png", "dir_write_bytes", "dir_create_bytes", "dir_list", "dir_error",
 }
 
 PRELUDE = r'''
@@ -1331,6 +1331,7 @@ def _fs_place_new(pdir, tmp, name):
         except OSError: pass
     if e: raise OSError(e, "place")
 def b_dir_write(d, rel, data):
+    if isinstance(data, _Bytes) and not _dir_live(d) and _fs_ext_fits(rel, _FS_TEXT_EXTS): return _dir_fail(d, _HE_FS_FORMAT_MISMATCH)
     if _dir_live(d): return _dir_fail(d, _HE_INVALID_CAPABILITY)
     if not _fs_components_ok(rel, False): return _dir_fail(d, _HE_INVALID_ARGUMENT)
     try: pdir, name = _dir_open_parent(d, rel)
@@ -1378,10 +1379,24 @@ def b_dir_write_log(d, rel, data): return _dir_write_as(d, rel, data, "log txt")
 def b_dir_write_csv(d, rel, data): return _dir_write_as(d, rel, data, "csv")
 def b_dir_write_json(d, rel, data): return _dir_write_as(d, rel, data, "json")
 def b_dir_write_c(d, rel, data): return _dir_write_as(d, rel, data, "c h")
+def b_dir_write_png(d, rel, data): return _dir_write_as(d, rel, data, "png")
+_FS_TEXT_EXTS = "html htm xhtml shtml svg svgz xml xsl xslt js mjs cjs css json jsonp csv tsv log txt md c h cc cpp hpp php asp aspx jsp"
+def b_dir_write_bytes(d, rel, data):
+    # cap_dir_write_bytes: Bytes is never written under a text format's extension (S2).
+    if _dir_live(d): return _dir_fail(d, _HE_INVALID_CAPABILITY)
+    if _fs_ext_fits(rel, _FS_TEXT_EXTS): return _dir_fail(d, _HE_FS_FORMAT_MISMATCH)
+    return b_dir_write(d, rel, data)
+def b_dir_create_bytes(d, rel, data):
+    if _dir_live(d): return _dir_fail(d, _HE_INVALID_CAPABILITY)
+    if _fs_ext_fits(rel, _FS_TEXT_EXTS): return _dir_fail(d, _HE_FS_FORMAT_MISMATCH)
+    return b_dir_create(d, rel, data)
+class _Bytes(str):
+    """Bytes (S2): stage 0 has no checker, so b_dir_write and b_dir_create tell it by its class."""
 def b_c_source(t): return t
 def b_json_text(t): return t
-def b_file_bytes(t): return t
+def b_file_bytes(t): return _Bytes(t)
 def b_dir_create(d, rel, data):
+    if isinstance(data, _Bytes) and not _dir_live(d) and _fs_ext_fits(rel, _FS_TEXT_EXTS): return _dir_fail(d, _HE_FS_FORMAT_MISMATCH)
     if _dir_live(d): return _dir_fail(d, _HE_INVALID_CAPABILITY)
     if not d.rights & 4: return _dir_fail(d, _HE_FS_DENIED)
     if not _fs_components_ok(rel, False): return _dir_fail(d, _HE_INVALID_ARGUMENT)

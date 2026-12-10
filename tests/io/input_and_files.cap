@@ -28,6 +28,13 @@ int main() {
         }
         println("empty write: " + to_text(dir_write(d, "all.bin", "") == 0));
         if (let empty = dir_read(d, "all.bin", 1024)) { println($"empty read: {empty.len()} bytes"); }
+        // Bytes is never written under a text format's extension (S2, rv22): -25, nothing written.
+        if (let page = validate_name("all.HTML")) {
+            println($"bytes as a page: {dir_write(d, page, file_bytes(all))}, then {dir_create(d, page, file_bytes(all))}");
+            bool there = false;
+            if (let _p = dir_read(d, page, 1024)) { there = true; }
+            println($"page written: {there}");
+        }
         List<string> bad = new List<string>();
         bad.push(".");
         bad.push("missing.txt");

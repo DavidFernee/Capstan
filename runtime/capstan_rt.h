@@ -3250,6 +3250,20 @@ static int64_t cap_dir_write_csv(CapHost *d, CapStr *rel, CapStr *data) { return
 static int64_t cap_dir_write_log(CapHost *d, CapStr *rel, CapStr *data) { return cap_dir_write_as(d, rel, data, "log txt"); }
 static int64_t cap_dir_write_json(CapHost *d, CapStr *rel, CapStr *data) { return cap_dir_write_as(d, rel, data, "json"); }
 static int64_t cap_dir_write_c(CapHost *d, CapStr *rel, CapStr *data) { return cap_dir_write_as(d, rel, data, "c h"); }
+static int64_t cap_dir_write_png(CapHost *d, CapStr *rel, CapStr *data) { return cap_dir_write_as(d, rel, data, "png"); }
+/* Bytes is never written under a text format's extension (fmt_text_extensions in the checker). */
+static const char cap_fs_text_exts[] = "html htm xhtml shtml svg svgz xml xsl xslt js mjs cjs css json jsonp csv tsv log txt md c h cc cpp hpp php asp aspx jsp";
+static int64_t cap_dir_create(CapHost *d, CapStr *rel, CapStr *data);
+static int64_t cap_dir_write_bytes(CapHost *d, CapStr *rel, CapStr *data) {
+    if (cap_dir_live(d)) return cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY);
+    if (cap_fs_ext_fits(rel, cap_fs_text_exts)) return cap_dir_fail(d, CAP_HE_FS_FORMAT_MISMATCH);
+    return cap_dir_write(d, rel, data);
+}
+static int64_t cap_dir_create_bytes(CapHost *d, CapStr *rel, CapStr *data) {
+    if (cap_dir_live(d)) return cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY);
+    if (cap_fs_ext_fits(rel, cap_fs_text_exts)) return cap_dir_fail(d, CAP_HE_FS_FORMAT_MISMATCH);
+    return cap_dir_create(d, rel, data);
+}
 
 /* Create the regular file rel beneath d with exactly data, failing with
    EXISTS if anything is already there: the content is complete before the

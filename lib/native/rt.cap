@@ -3555,6 +3555,19 @@ int rt_dir_write_csv(RtHost d, string rel, string data) { return rt_dir_write_as
 int rt_dir_write_log(RtHost d, string rel, string data) { return rt_dir_write_as(d, rel, data, "log txt"); }
 int rt_dir_write_json(RtHost d, string rel, string data) { return rt_dir_write_as(d, rel, data, "json"); }
 int rt_dir_write_c(RtHost d, string rel, string data) { return rt_dir_write_as(d, rel, data, "c h"); }
+int rt_dir_write_png(RtHost d, string rel, string data) { return rt_dir_write_as(d, rel, data, "png"); }
+// cap_dir_write_bytes, cap_dir_create_bytes: Bytes never under a text format's extension.
+const string RT_FS_TEXT_EXTS = "html htm xhtml shtml svg svgz xml xsl xslt js mjs cjs css json jsonp csv tsv log txt md c h cc cpp hpp php asp aspx jsp";
+int rt_dir_write_bytes(RtHost d, string rel, string data) {
+    if (rt_dir_live(d) != 0) { return rt_dir_fail(d, -2); }
+    if (rt_fs_ext_fits(rel, RT_FS_TEXT_EXTS)) { return rt_dir_fail(d, -25); }
+    return rt_dir_write(d, rel, data);
+}
+int rt_dir_create_bytes(RtHost d, string rel, string data) {
+    if (rt_dir_live(d) != 0) { return rt_dir_fail(d, -2); }
+    if (rt_fs_ext_fits(rel, RT_FS_TEXT_EXTS)) { return rt_dir_fail(d, -25); }
+    return rt_dir_create(d, rel, data);
+}
 
 // cap_fs_place_new: give the temporary tmp in pdir the name name, which must not exist, never
 // replacing an entry that appeared meanwhile: renameat2(RENAME_NOREPLACE) (316, flag 1); where the
