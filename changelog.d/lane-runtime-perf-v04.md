@@ -11,3 +11,7 @@
   where the key is dereferenced rather than at every probe, and the repeated checks are kept in
   `CAP_MAP_VERIFY` builds, which the unit tests now also run. A new unit test breaks each of the 16
   invariants on its own and requires every kind of operation to stop.
+- Lists (C runtime): `push` tests on its inline fast path only what the store needs (list and
+  storage present, `0 <= len < cap`), and makes the full header check with growth out of line, so
+  every corrupt header still stops the program. The arrays benchmark falls from 232 M to 205 M
+  instructions.

@@ -965,6 +965,35 @@ __attribute__((noinline)) static void test_map_removal(void) {
     CHECK(expect_runtime_panic(trigger_map_more_live_than_used));
 }
 
+/* Push checks four things inline and everything else out of line
+   (docs/architecture/RUNTIME-PERFORMANCE-V04.md, section 4): every corrupt header
+   must still stop the push, on both list kinds. */
+static int list_breakage;
+static void trigger_broken_list_push(void) {
+    static CapVal items[4];
+    static bool bitems[4];
+    int64_t len = 1, cap = 4;
+    void *it = items, *bit = bitems;
+    switch (list_breakage % 5) {
+    case 0: len = -1; break;
+    case 1: cap = -1; break;
+    case 2: len = 5; break;
+    case 3: len = -2; cap = -1; break;          /* len < cap as unsigned, both negative */
+    default: it = NULL; bit = NULL; break;
+    }
+    if (list_breakage < 5) { CapList l = {.len = len, .cap = cap, .items = (CapVal *)it}; cap_list_push(&l, cap_vi(1)); }
+    else { CapBList l = {.len = len, .cap = cap, .items = (bool *)bit}; cap_blist_push(&l, true); }
+}
+static void test_list_push_checks(void) {
+    for (list_breakage = 0; list_breakage < 10; list_breakage++) CHECK(expect_runtime_panic(trigger_broken_list_push));
+    CapList *l = cap_list_new();
+    CapBList *b = cap_blist_new();
+    for (int i = 0; i < 1000; i++) { cap_list_push(l, cap_vi(i)); cap_blist_push(b, i % 3 == 0); }
+    int ok = l->len == 1000 && b->len == 1000;
+    for (int i = 0; ok && i < 1000; i++) ok = l->items[i].i == i && b->items[i] == (i % 3 == 0);
+    CHECK(ok);
+}
+
 static void trigger_missing_list_storage(void) {
     CapList l = {.len = 0, .cap = 1, .items = NULL};
     cap_list_push(&l, cap_vi(1));
@@ -1832,6 +1861,7 @@ int main(void) {
     test_collections();
     test_map_removal();
     test_map_invariants_once_per_operation();
+    test_list_push_checks();
     test_collection_slot_clearing();
     test_arithmetic();
     scrub_stack(16);    /* the 100,000-key map from test_collections must not look live */

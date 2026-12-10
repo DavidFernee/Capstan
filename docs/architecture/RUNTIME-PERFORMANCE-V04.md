@@ -142,3 +142,21 @@ Now:
 
 The remaining cost of the check falls with the number of operations: section 2 turns a
 get-then-set into one operation.
+
+## 4. List push: the full check off the fast path
+
+`cap_list_push` and `cap_blist_push` checked every header invariant on every push (`!l || len < 0
+|| cap < 0 || len > cap || (cap > 0 && !items)`) and then `len == cap`: seven tests before the
+store. The store needs exactly four facts: the list is present, `0 <= len`, `len < cap` (which with
+the first implies `cap > 0`), and the storage is present (it holds `cap` elements). The fast path,
+inline, tests those four and stores. Everything else goes to `cap_list_push_slow` /
+`cap_blist_push_slow` (out of line, marked cold): the same full check as before, then growth. So a
+header that fails any invariant still stops the program before anything is written; only the
+order of the tests changed. A new unit test, `test_list_push_checks`, pushes through five corrupt
+headers on each list kind (negative length, negative capacity, length beyond capacity, both
+negative so that `len < cap` holds as unsigned, storage missing) and requires each to stop.
+
+| benchmark | before (after section 3) | after | ratio to C |
+|---|---|---|---|
+| arrays | 232 M | 205 M | 3.23 → 2.86 |
+| alloc, calls, fib, strings | unchanged (1,041 M; 923 M; 5 M; 2,430 M) | unchanged | |

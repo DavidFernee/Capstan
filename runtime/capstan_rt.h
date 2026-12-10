@@ -65,6 +65,10 @@ static int cap_argc = 0;
 static char **cap_argv = NULL;
 
 #define CAP_UNLIKELY(x) __builtin_expect(!!(x), 0)
+#define CAP_LIKELY(x) __builtin_expect(!!(x), 1)
+/* Slow paths split from an inline fast path (list push): kept out of line and out of the
+   hot code. */
+#define CAP_NOINLINE_COLD __attribute__((noinline, cold))
 #define CAP_LOC_FILE(loc) ((int)((loc) / 1000000))
 #define CAP_LOC_LINE(loc) ((long long)((loc) % 1000000))
 
@@ -328,11 +332,17 @@ static CapList *cap_list_new(void) {
     return (CapList *)cap_alloc(sizeof(CapList));
 }
 
-static inline void cap_list_push(CapList *l, CapVal v) {
+/* push: the fast path stores when the list is present, 0 <= len < cap and the storage is
+   present, which is exactly what the store needs (len < cap with len >= 0 implies cap > 0,
+   and the storage holds cap elements). Anything else, the full check and growth included,
+   is the slow path, out of line: it checks every invariant the push checked before,
+   so a corrupt header still stops the program rather than being written through
+   (docs/architecture/RUNTIME-PERFORMANCE-V04.md, section 4). */
+static CAP_NOINLINE_COLD void cap_list_push_slow(CapList *l, CapVal v) {
     if (CAP_UNLIKELY(!l || l->len < 0 || l->cap < 0 || l->len > l->cap ||
                      (l->cap > 0 && !l->items)))
         cap_panic("invalid list length/capacity", "CWE-682", 0);
-    if (CAP_UNLIKELY(l->len == l->cap)) {
+    if (l->len == l->cap) {
         if (l->len == INT64_MAX)
             cap_panic("list length exceeds allocation limit", "CWE-789", 0);
         int64_t nc = cap_rt_growth_capacity(l->cap, l->len + 1, 8, sizeof(CapVal), 0, 0);
@@ -349,6 +359,14 @@ static inline void cap_list_push(CapList *l, CapVal v) {
         l->cap = nc;
     }
     l->items[l->len++] = v;
+}
+
+static inline void cap_list_push(CapList *l, CapVal v) {
+    if (CAP_LIKELY(l && l->len >= 0 && l->len < l->cap && l->items)) {
+        l->items[l->len++] = v;
+        return;
+    }
+    cap_list_push_slow(l, v);
 }
 
 static inline CapVal cap_list_get(CapList *l, int64_t i, int64_t loc) {
@@ -446,11 +464,12 @@ typedef struct CapBList { int64_t len, cap; bool *items; } CapBList;
 
 static CapBList *cap_blist_new(void) { return (CapBList *)cap_alloc(sizeof(CapBList)); }
 
-static inline void cap_blist_push(CapBList *l, bool v) {
+/* As cap_list_push: four tests on the fast path, the full check with growth out of line. */
+static CAP_NOINLINE_COLD void cap_blist_push_slow(CapBList *l, bool v) {
     if (CAP_UNLIKELY(!l || l->len < 0 || l->cap < 0 || l->len > l->cap ||
                      (l->cap > 0 && !l->items)))
         cap_panic("invalid boolean-list length/capacity", "CWE-682", 0);
-    if (CAP_UNLIKELY(l->len == l->cap)) {
+    if (l->len == l->cap) {
         if (l->len == INT64_MAX)
             cap_panic("boolean-list length exceeds allocation limit", "CWE-789", 0);
         int64_t nc = cap_rt_growth_capacity(l->cap, l->len + 1, 16, sizeof(bool), 0, 0);
@@ -461,6 +480,14 @@ static inline void cap_blist_push(CapBList *l, bool v) {
         l->cap = nc;
     }
     l->items[l->len++] = v;
+}
+
+static inline void cap_blist_push(CapBList *l, bool v) {
+    if (CAP_LIKELY(l && l->len >= 0 && l->len < l->cap && l->items)) {
+        l->items[l->len++] = v;
+        return;
+    }
+    cap_blist_push_slow(l, v);
 }
 
 static inline bool cap_blist_get(CapBList *l, int64_t i, int64_t loc) {
