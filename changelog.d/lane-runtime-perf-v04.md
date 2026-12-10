@@ -27,3 +27,8 @@
   backends and stage 0. `bench/arrays.cap` uses it, like for like with the C reference's
   `calloc` (205 M to 72 M instructions, 1.01× of C); the push-filled program is kept as
   `bench/arrays_push.cap`.
+- Range prover: a list made by `new List<T>(x + c, v)` has at least `x + c` elements for the rest
+  of its block when nothing there may shrink a list, and a condition between fixed variables
+  gives `i <= x + off`; together they prove indexes such as the sieve's `composite[p]` with
+  `p <= n` against `n + 1` elements. New tests show which accesses are proved and that an index
+  one past the end keeps its check.

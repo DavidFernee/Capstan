@@ -269,3 +269,60 @@ as its reference (`bench/arrays_push.c`), so the cost of `push` stays measured a
 | arrays, push-filled (after section 4) | 205 M | 72 M | 2.86 |
 | arrays, `new List<bool>(n + 1, false)` | 72 M | 72 M | 1.01 |
 | arrays_push (kept) | 205 M | 72 M | 2.86 |
+
+## 7. Range prover: facts linking an index to a list's length
+
+The prover (`compiler/ranges.cap`) knew only intervals of fixed variables and the syntactic fact
+`i < xs.len()` from a condition, so the sieve's `composite[p]` and `composite[m] = true` (with `p
+<= n`, `m <= n` and a list of `n + 1` elements) kept their checks. Two kinds of fact are added:
+
+- **Length from construction.** At `List<T> s = new List<T>(size, v)`, with `s` never assigned,
+  the prover records `s.len() >= x + c` when `size` is `x`, `x + c` or `x - c` for a fixed variable
+  `x` and a literal `c` (|c| ≤ 2^32), and `s.len() >= lo` when the size's range has a positive
+  lower bound `lo`. It does so only if nothing in the rest of the block that declares `s` may
+  shrink a list: no `pop`, `remove_at` or `clear` on any list (it may be an alias), no call to
+  user code, closures included (they are calls of generated `$apply` functions), no struct or
+  enum method. `s` is in scope only in that block, so nothing that runs while the fact is in
+  force can make `s` shorter, and `x`, being fixed, still has the value it had at construction.
+- **Index relative to a variable.** Where a condition between fixed variables is known to hold
+  (as interval facts are learnt: loop conditions, `if` branches, the rest of a block after an
+  exiting `if`), `i <= x`, `i < x`, `i < x + c`, `x >= i` and so on are recorded as
+  `i <= x + off`.
+
+An index `i` (fixed, with a non-negative lower bound, as before) into `s` is then proved if
+`i <= x + off` with `off < c` (so `i <= x + c - 1 < s.len()`), or if the smallest value of `x + c`,
+or the numeric minimum length, is above `i`'s largest value. The comparisons are exact, and no
+saturated value can produce a proof (a saturated sum is never strictly above an interval bound
+it could exceed only by saturating). The new fact lists are saved and restored as copies at
+every snapshot (the existing index facts are restored by count, which is not safe if a fact was
+removed from the middle in between).
+
+Soundness tests:
+
+- `tests/accept/ranges_list_length.cap` (`expect-proved: 24`): six accesses that must be proved
+  (relational with a length of unknown range, a constant size, `x + 1`, `x - 1`) and five that
+  must keep their checks: an index bounded only through `i + 1 <= m`; a list popped later in its
+  block; a call to user code later in the block; a size held in an assigned variable; a list
+  built by push. The output is the same with `--keep-checks` and under stage 0.
+- `tests/runtime/ranges_list_length_edge.cap`: an index running to `m` against a size `m`
+  (`off = c`) keeps its check and stops with `CWE-787`. With the rule loosened to `off <= c` the
+  write is proved and the program runs past the end without stopping, so this test fails: it
+  guards the rule.
+- The existing `expect-proved` tests keep their counts (8, 14, 50, 1).
+
+Effect on the sieve: both accesses are now `_proved` in the generated C. Instruction counts:
+
+| `bench/arrays.cap` generated C, compiled with | checks kept | proved |
+|---|---|---|
+| GCC 13 `-O2` (as `bench/run.sh`) | 72.4 M | 72.4 M |
+| Clang 18 `-O2` | 93.6 M | 93.6 M |
+| GCC 13 `-O1` | 121.4 M | 89.0 M |
+
+GCC and Clang at `-O2` already remove these two checks themselves once `cap_blist_new_filled`
+is inlined (they see the length), so the gain shows only where the C compiler does not; the
+native backend, which does not yet use the range analysis, will need these facts when it does.
+
+Not done: a length established by a loop (`for (i = 0; i <= n; i++) xs.push(...)` giving
+`xs.len() == n + 1`), which `bench/arrays_push.cap` would need. It requires proving that the loop
+body pushes exactly once per iteration on every path and that the loop ran to completion; the
+construction form covers the benchmark, so it is left for later.

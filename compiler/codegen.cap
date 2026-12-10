@@ -688,6 +688,12 @@ void gen_block(Gen g, Node b) {
     for (int i = 0; i < b.kids.len(); i += 1) {
         Node st = b.kids[i];
         gen_stmt(g, st);
+        // `List<T> xs = new List<T>(n, v)`: xs.len() >= n for the rest of the block, if
+        // nothing in the rest of the block may shrink a list (ranges.cap, list_made).
+        if (st.k == N_DECL && st.kids.len() == 1 && st.kids[0].k == N_NEWLIST && st.kids[0].kids.len() == 2 &&
+            !rest_may_shrink(g.r, b, i + 1)) {
+            list_made(g.r, st.s, st.kids[0].kids[0]);
+        }
         // After `if (c) { ...exits... }` the rest of the block runs only when c is false.
         if (st.k == N_IF && st.n != 1) {
             bool then_exits = always_exits(st.kids[1]);
