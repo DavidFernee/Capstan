@@ -17,8 +17,6 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-PROGRAM = os.path.join(ROOT, "tests", "gc", "generational.cap")
-EXPECTED = open(os.path.join(ROOT, "tests", "gc", "generational.out"), "rb").read()
 RT = os.path.join(ROOT, "lib", "native", "rt.cap")
 
 INJECTIONS = [
@@ -27,7 +25,9 @@ INJECTIONS = [
     ("list element and map update (index store)", "store_heap_obj(g, RAX, 0, RDX, R9);", "store(g, RAX, 0, RDX);"),
     ("list push element", "store_heap_obj(g, RDX, 0, RCX, R9);", "store(g, RDX, 0, RCX);"),
     ("list push growth", "store_heap(g, R8, 16, RAX);", "store(g, R8, 16, RAX);"),
+    ("grant arguments (nx_authorize)", "store_heap(g, RDX, 80, RAX);", "store(g, RDX, 80, RAX);", "grant_roots"),
 ]
+PROGRAMS = ("generational", "grant_roots")
 
 
 def compiler_from(native_src, capstanc, cc, tmp, tag):
@@ -47,9 +47,10 @@ def compiler_from(native_src, capstanc, cc, tmp, tag):
     return exe
 
 
-def native_build(compiler, tmp, tag):
+def native_build(compiler, tmp, tag, prog="generational"):
     out = os.path.join(tmp, tag + ".n")
-    subprocess.run([compiler, "native", "-o", out, "--rt", RT, PROGRAM], check=True, capture_output=True)
+    src = os.path.join(ROOT, "tests", "gc", prog + ".cap")
+    subprocess.run([compiler, "native", "-o", out, "--rt", RT, src], check=True, capture_output=True)
     os.chmod(out, 0o755)
     return out
 
@@ -66,21 +67,26 @@ def main():
     capstanc, cc = sys.argv[1], sys.argv[2]
     native = open(os.path.join(ROOT, "compiler", "native.cap")).read()
     with tempfile.TemporaryDirectory() as tmp:
-        clean = native_build(compiler_from(native, capstanc, cc, tmp, "clean"), tmp, "clean")
-        for stress in (1, 3, 50):
-            r = run(clean, stress)
-            if r.returncode != 0 or r.stdout != EXPECTED:
-                raise SystemExit(f"FAIL native clean build at CAPSTAN_GC_STRESS={stress}: status {r.returncode} "
-                                 + r.stderr.decode(errors="replace")[-500:])
-        for i, (what, old, new) in enumerate(INJECTIONS):
+        clean_compiler = compiler_from(native, capstanc, cc, tmp, "clean")
+        for prog in PROGRAMS:
+            clean = native_build(clean_compiler, tmp, "clean-" + prog, prog)
+            expected = open(os.path.join(ROOT, "tests", "gc", prog + ".out"), "rb").read()
+            for stress in (1, 3, 50):
+                r = run(clean, stress)
+                if r.returncode != 0 or r.stdout != expected:
+                    raise SystemExit(f"FAIL native clean build of {prog} at CAPSTAN_GC_STRESS={stress}: status "
+                                     f"{r.returncode} " + r.stderr.decode(errors="replace")[-500:])
+        for i, inj in enumerate(INJECTIONS):
+            what, old, new = inj[0], inj[1], inj[2]
+            prog = inj[3] if len(inj) > 3 else "generational"
             if native.count(old) != 1:
                 raise SystemExit(f"FAIL injection '{what}': expected one '{old}', found {native.count(old)}")
-            exe = native_build(compiler_from(native.replace(old, new), capstanc, cc, tmp, f"inj{i}"), tmp, f"inj{i}")
+            exe = native_build(compiler_from(native.replace(old, new), capstanc, cc, tmp, f"inj{i}"), tmp, f"inj{i}", prog)
             r = run(exe, 1)
             err = r.stderr.decode(errors="replace")
             if r.returncode != 101 or "CWE-416" not in err or "CAPSTAN_GC_GEN_VERIFY" not in err:
                 raise SystemExit(f"FAIL injection '{what}': verification mode did not stop it (status {r.returncode}): {err[-400:]}")
-        print(f"native generational verification: clean build passes, {len(INJECTIONS)} injected missing barriers stopped")
+        print(f"native generational verification: clean builds pass, {len(INJECTIONS)} injected missing barriers stopped")
 
 
 if __name__ == "__main__":

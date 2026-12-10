@@ -896,7 +896,9 @@ static void cap_map_set(CapMap *m, CapStr *k, CapVal v) {
             size_t key_bytes = cap_rt_checked_bytes((size_t)m->used, sizeof(CapStr *), 0, 0);
             size_t val_bytes = cap_rt_checked_bytes((size_t)m->used, sizeof(CapVal), 0, 0);
             memcpy(nk, m->keys, key_bytes);
+            cap_gc_wb(nk);    /* nv's and nh's allocations may have collected and made nk old */
             memcpy(nv, m->vals, val_bytes);
+            cap_gc_wb(nv);
             memcpy(nh, m->hashes, cap_rt_checked_bytes((size_t)m->used, sizeof(uint64_t), 0, 0));
         }
         m->keys = nk; m->vals = nv; m->hashes = nh; m->cap = nc;

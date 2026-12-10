@@ -1153,11 +1153,12 @@ void rt_gc_collect(int frame, int ret, int sp, bool want_full) {
     bool near_limit = rt_word(RT_D_HEAP) - hbase > (rt_word(RT_D_HEAP_END) - hbase) / 4;
     bool full = want_full || near_limit || rt_word(RT_D_GEN) == 0 || rt_word(RT_D_FULL_TOTAL) == 0
         || rt_word(RT_D_MINORS) >= RT_FULL_EVERY || rt_word(RT_D_LIVE) > at_full + at_full / RT_OLD_GROWTH;
+    // CAPSTAN_GC_GEN_VERIFY checks invariant (I) before every collection, full ones too, so
+    // a missed barrier is reported even when the next collection happens to be full.
+    if (rt_word(RT_D_GEN_VERIFY) != 0 && rt_word(RT_D_GEN) != 0) { rt_verify_invariant(); }
     if (full) {
         rt_forget_remembered(stack);
         if (rt_word(RT_D_GEN) != 0) { rt_clear_marks(); }
-    } else if (rt_word(RT_D_GEN_VERIFY) != 0) {
-        rt_verify_invariant();
     }
     rt_mark_roots(frame, ret, sp, stack);
     if (!full && rt_word(RT_D_GEN_VERIFY) != 0) { rt_verify_minor(frame, ret, sp, stack); }

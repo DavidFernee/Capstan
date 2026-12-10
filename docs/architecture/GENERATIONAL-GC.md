@@ -201,7 +201,14 @@ therefore decided by **destination**: every store of a word into a heap block, t
 generated code, an emitted runtime routine or `rt.cap`, is followed by the barrier, whose
 first test (is the block marked?) is the cheap filter. Stores into pointer-free blocks
 (strings, atomic arrays) may skip it only where the destination's kind is known statically
-to be pointer-free.
+to be pointer-free. The one such case in generated code: outside `lib/native/rt.cap`, an
+index store into a `List<int>` or `List<bool>`, whose storage is allocated pointer-free (only
+`rt.cap` can turn an integer list's storage into references). Generic code is monomorphised
+by the checker before code generation, so a `List<T>` instantiated at `int` is such a list
+too (tested in `tests/gc/generational.cap`). Were an integer list ever given reference
+storage, the unbarriered stores would still be sound, since an integer is never a reference
+the program follows, but the verification mode's (I) check could report an integer that
+equals a young block's address; such a report is investigated, never filtered.
 
 All such stores come from one emitter in `compiler/native.cap`, `store_heap`, which always
 emits the barrier; a source lint rejects any other `store(` into a heap address outside an
@@ -230,7 +237,8 @@ most once. Consequences for the collector (rv24 B3):
 
 `CAPSTAN_GC_GEN_VERIFY=1` (both backends) checks every minor collection two ways.
 
-First, invariant (I) itself, before the minor marks: every old scanned object is walked, and
+First, invariant (I) itself, before every collection (full ones too, so that a missed
+barrier is reported even when the next collection happens to be full): every old scanned object is walked, and
 any that holds the address of an allocated young object and is not remembered stops the
 program (`write barrier missed: old object refers to a young one`, CWE-416). This catches a
 missed barrier even when the young object is also reachable another way (rv24 L2). It is

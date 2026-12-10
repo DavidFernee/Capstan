@@ -55,6 +55,9 @@ va_start va_end va_arg isalpha isdigit isspace tolower toupper
 if while for switch return do else case defined
 """.split())
 ALLOCATORS = {"cap_gc_alloc", "cap_gc_collect", "cap_gc_collect_kind"}
+# Macros known not to allocate. Any other name that is not a function of the headers and not
+# in LIBC counts as allocating, whatever its case (review rv33 item 4).
+NONALLOC_MACROS = {"CAP_LOC_FILE", "CAP_LOC_LINE", "CAP_UNLIKELY", "S_ISDIR", "S_ISLNK", "S_ISREG"}
 
 
 def strip_comments(text):
@@ -120,8 +123,7 @@ def allocating_set(funcs, text):
         if INDIRECT.search(body):
             alloc.add(f)
         for c in calls[f]:
-            if c not in known and c not in LIBC and not c.isupper() and not c.startswith("CAP_"):
-                params = set(re.findall(r"\b(\w+)\s*\)\s*\(", body))  # function-pointer parameters called
+            if c not in known and c not in LIBC and c not in NONALLOC_MACROS:
                 alloc.add(f)
                 break
     changed = True
@@ -206,10 +208,17 @@ def check_wb(text, site_end, obj, alloc, limit):
         i = arg_end
 
 
-def check_fresh(text, fstart, site_start, origin, alloc):
+def check_fresh(text, fstart, site_start, origin, alloc, dest):
+    """A fresh store: the destination's object was produced by the allocation `origin`
+    (that statement assigns the destination's base variable), and no call that can allocate
+    comes between that allocation and the store."""
+    base = re.match(r"(?:\w+:)?&?\*?\s*(\w+)", dest).group(1)
     k = text.rfind(origin, fstart, site_start)
     if k < 0:
         return "the allocation %s is not before the store" % origin
+    start = max(text.rfind(c, fstart, k) for c in ";{}") + 1
+    if not re.search(r"\b%s\s*=(?!=)" % re.escape(base), text[start:k]):
+        return "the allocation %s does not produce %s, the object stored into" % (origin, base)
     i = statement_end(text, k)
     between = text[i:site_start]
     bad = [c for c in CALL.findall(between) if c in alloc]
@@ -231,9 +240,35 @@ def load_inventory():
     return inv
 
 
+def loose_definitions(text):
+    """Every name that a line-start declaration gives a body to, found without FUNC's shape
+    assumptions: a check that functions() missed none (review rv33 item 5)."""
+    names = set()
+    for m in re.finditer(r"^[A-Za-z_][^;{}=\n]*?\b(\w+)\s*\(", text, re.M):
+        depth = 0
+        i = m.end() - 1
+        while i < len(text):
+            if text[i] == "(":
+                depth += 1
+            elif text[i] == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            i += 1
+        rest = text[i + 1:i + 300].lstrip()
+        if rest.startswith("{") or (rest.startswith("__attribute__") and "{" in rest.split(";")[0]):
+            names.add(m.group(1))
+    return names
+
+
 def runtime_check(listing):
     text = strip_comments(open(GC).read() + "\n" + open(RT).read())
     funcs = functions(text)
+    for path in (GC, RT):
+        one = strip_comments(open(path).read())
+        missed = loose_definitions(one) - set(functions(one))
+        if missed:
+            raise SystemExit(f"FAIL {path}: the function parser missed {sorted(missed)}")
     alloc = allocating_set(funcs, text)
     gc_len = len(strip_comments(open(GC).read())) + 1
     rt_funcs = {f: r for f, r in funcs.items() if r[0] > gc_len}
@@ -260,7 +295,7 @@ def runtime_check(listing):
             if why:
                 errors.append(f"{f}: store to {d} (inventory line {line}): {why}")
         elif cls == "fresh":
-            why = check_fresh(text, a, start, detail, alloc)
+            why = check_fresh(text, a, start, detail, alloc, d)
             if why:
                 errors.append(f"{f}: store to {d} (inventory line {line}): {why}")
     for key, entries in inv.items():
@@ -314,57 +349,113 @@ NATIVE_ALLOW = {
     "emit_start": "the collector's fixed words in the data segment",
 }
 NATIVE_TAGS = {"scalar", "null", "atomic", "collector"}
+NATIVE_COPY_TAGS = {"atomic", "fresh", "null", "nonheap", "stack", "collector"}
 
 
-def native_check():
+def native_check(src=None):
     """compiler/native.cap: every store(g, ...) not through store_heap is to the stack, to
-    the fixed data words, in an allowlisted function, or tagged with why it needs no barrier."""
+    the fixed data words, in an allowlisted function, or tagged with why it needs no barrier.
+    A store whose base is not a register name (a variable) is reported, since what it
+    addresses cannot be read from the call (rv33 item 6). Byte stores (storeb) and block
+    copies or fills (rep movsb, rep stosb) carry a `// heap-copy:` tag saying why they need
+    no barrier, unless their function is allowlisted."""
     errors = []
     fn = None
     count = 0
-    for n, line in enumerate(open(os.path.join(ROOT, "compiler", "native.cap")), 1):
+    if src is None:
+        src = open(os.path.join(ROOT, "compiler", "native.cap")).read()
+    for n, line in enumerate(src.split("\n"), 1):
         m = re.match(r"(?:export )?\w[\w<>]* (\w+)\(", line)
         if m and line.rstrip().endswith("{"):
             fn = m.group(1)
-        for c in re.finditer(r"(?<![\w])store\(g, ([A-Z0-9]+), ([^,]+),", line):
+        for c in re.finditer(r"(?<![\w])store\(g, ([^,]+), ([^,]+),", line):
             count += 1
-            base, disp = c.group(1), c.group(2)
-            if base in ("RBP", "RSP") or "ND_" in disp or fn in NATIVE_ALLOW:
+            base, disp = c.group(1).strip(), c.group(2)
+            if fn in NATIVE_ALLOW:
+                continue
+            if not re.fullmatch(r"R[A-Z0-9]+", base):
+                errors.append(f"compiler/native.cap:{n}: store through '{base}', not a named register, in {fn}: "
+                              "use store_heap, or a register the check can classify")
+                continue
+            if base in ("RBP", "RSP") or "ND_" in disp:
                 continue
             tag = re.search(r"// heap-store: (\w+)", line)
             if tag and tag.group(1) in NATIVE_TAGS:
                 continue
             errors.append(f"compiler/native.cap:{n}: store into [{base} + {disp.strip()}] in {fn} is not through store_heap "
                           "and not tagged '// heap-store: scalar|null|atomic|collector'")
+        copy = re.search(r"(?<![\w])(storeb\(g,|rep_movsb\(g\)|nb\(g, 243\);)", line)
+        if copy and fn not in NATIVE_ALLOW and fn not in ("storeb", "rep_movsb", "repe_cmpsb"):
+            if copy.group(1) == "nb(g, 243);" and "nb(g, 170)" not in src.split("\n")[n] and "170" not in line:
+                continue          # a rep prefix for something other than stosb (repe cmpsb)
+            count += 1
+            tag = re.search(r"// heap-copy: (\w+)", line)
+            if not (tag and tag.group(1) in NATIVE_COPY_TAGS):
+                errors.append(f"compiler/native.cap:{n}: byte store or block copy in {fn} without a "
+                              "'// heap-copy: atomic|fresh|null|nonheap|stack|collector' tag")
     return errors, count
 
 
 TEMP = r"[A-Za-z_]\w*"
 
 
+def object_before(c_text, i):
+    """The expression whose `->` starts at i: identifiers, `->`, `.`, and balanced
+    parentheses or brackets, read backwards."""
+    j = i
+    while j > 0:
+        c = c_text[j - 1]
+        if c.isalnum() or c == "_" or c == ".":
+            j -= 1
+        elif c == ">" and j >= 2 and c_text[j - 2] == "-":
+            j -= 2
+        elif c in ")]":
+            close, open_ = c, "(" if c == ")" else "["
+            depth = 0
+            k = j - 1
+            while k >= 0:
+                if c_text[k] == close:
+                    depth += 1
+                elif c_text[k] == open_:
+                    depth -= 1
+                    if depth == 0:
+                        break
+                k -= 1
+            j = k
+        else:
+            break
+    return c_text[j:i]
+
+
+STORE_ARROW = re.compile(r"->(\w+)((?:\s*\.\s*\w+|\s*\[[^\]]*\])*)\s*(=|\+=|-=|\*=|/=|\|=|&=|\^=|<<=|>>=)(?!=)")
+
+
 def generated_check(c_text, name):
+    """Every store through `->` (whatever the object expression, and with any member or
+    index after the field) is emit_heap_store's shape, `o->f = v; cap_gc_wb(o);` with o a
+    plain name, or a fresh initialisation straight after o's allocation."""
     errors = []
     count = 0
-    for m in re.finditer(r"(\w+)->(\w+)\s*(=|\+=|-=)(?!=)", c_text):
+    for m in STORE_ARROW.finditer(c_text):
         count += 1
-        obj = m.group(1)
+        obj = object_before(c_text, m.start())
+        plain = re.fullmatch(TEMP, obj) is not None and not m.group(2).strip()
         rhs_start = m.end()
         end = statement_end(c_text, rhs_start)
         after = c_text[end:end + 40 + len(obj)]
-        if after.startswith(" cap_gc_wb(%s);" % obj):
+        if plain and m.group(3) == "=" and after.startswith(" cap_gc_wb(%s);" % obj):
             continue
-        # A fresh initialisation: straight after the allocation, among other fresh ones.
         rhs = c_text[rhs_start:end].strip().rstrip(";").strip()
-        k = c_text.rfind(" *%s = (" % obj, 0, m.start())
-        if k >= 0 and re.fullmatch(r"-?\d+|" + TEMP, rhs):
+        k = c_text.rfind(" *%s = (" % obj, 0, m.start()) if plain else -1
+        if k >= 0 and m.group(3) == "=" and re.fullmatch(r"-?\d+|" + TEMP, rhs):
             alloc_end = statement_end(c_text, k + 1)
             alloc_stmt = c_text[k:alloc_end]
-            between = c_text[alloc_end:m.start()]
+            between = c_text[alloc_end:m.start() - len(obj)]
             if re.fullmatch(r" \*%s = \(\w+ \*\)cap_alloc\(sizeof\(\w+\)\);" % re.escape(obj), alloc_stmt) and \
                re.fullmatch(r"(\s*%s->\w+ = (-?\d+|%s);)*\s*" % (re.escape(obj), TEMP), between):
                 continue
         line = c_text.count("\n", 0, m.start()) + 1
-        errors.append(f"{name}:{line}: store {m.group(0)}... is neither barriered nor a fresh initialisation")
+        errors.append(f"{name}:{line}: store {obj}{m.group(0)[:40]}... is neither barriered nor a fresh initialisation")
     return errors, count
 
 
@@ -384,16 +475,59 @@ def corpus_check(capstanc):
             out = os.path.join(tmp, "out.c")
             r = subprocess.run([capstanc] + args[:1] + ["-o", out] + args[1:], capture_output=True)
             if r.returncode != 0 or not os.path.exists(out):
-                continue      # programs the C backend refuses are not this test's concern
+                errors.append(f"{name}: did not compile, so its stores were not checked: "
+                              + (r.stdout + r.stderr).decode(errors="replace")[-300:])
+                continue
             e, n = generated_check(open(out).read(), name)
             errors += e
             total += n
             os.remove(out)
+    # A floor near the corpus's size on 11 December 2026 (2044 stores, 154 programs): a check
+    # that silently saw nothing would pass.
+    if len(jobs) < 150 or total < 2000:
+        errors.append(f"the corpus check saw only {total} stores in {len(jobs)} programs (floor: 2000 in 150)")
     return errors, total, len(jobs)
+
+
+def self_test():
+    """The checks must reject each shape they exist to reject (review rv33 items 2, 3, 6)."""
+    fails = []
+
+    def gen(snippet, want_errors):
+        e, n = generated_check(snippet, "self-test")
+        if n == 0 or bool(e) != want_errors:
+            fails.append(f"generated_check {'accepted' if want_errors else 'rejected'}: {snippet!r} ({e})")
+
+    gen("({ __auto_type _t1 = u_o; _t1->f_x = v; cap_gc_wb(_t1); })", False)
+    gen("({ S_T *_t1 = (S_T *)cap_alloc(sizeof(S_T)); _t1->f_a = _t2; _t1->tag = 3; _t1; })", False)
+    gen("(u_o)->f_x = 1;", True)
+    gen("({ _t1->f_a.b = 1; cap_gc_wb(_t1); })", True)
+    gen("({ _t1->f_a[2] = 1; cap_gc_wb(_t1); })", True)
+    gen("({ _t1->f_x = v; })", True)
+    gen("({ _t1->f_x = v; cap_gc_wb(_t2); })", True)
+    gen("({ _t1->f_x += 1; cap_gc_wb(_t1); })", True)
+    gen("({ u_a->f_b->f_c = v; cap_gc_wb(u_a); })", True)
+    gen("({ S_T *_t1 = (S_T *)cap_alloc(sizeof(S_T)); _t1->f_a = fn_make(); _t1; })", True)
+    alloc = {"cap_alloc"}
+    fresh_fn = "{ A = cap_alloc(1); B = cap_alloc(2); A->f = y; }"
+    cases = [(fresh_fn, "cap_alloc(1)", "A->f", True),     # allocate A, allocate B, store into A
+             (fresh_fn, "cap_alloc(2)", "A->f", True),     # the named allocation is B's
+             ("{ A = cap_alloc(1); A->f = y; }", "cap_alloc(1)", "A->f", False)]
+    for text, origin, dest, bad in cases:
+        why = check_fresh(text, 0, text.index(dest), origin, alloc, dest)
+        if bool(why) != bad:
+            fails.append(f"check_fresh {'accepted' if bad else 'rejected'} {dest} after {origin} in {text!r}")
+    e, _ = native_check("void x(NGen g) {\n    store(g, base, 8, RAX);\n    storeb(g, RDX, 0, RAX);\n"
+                        "    rep_movsb(g);\n    store(g, RDX, 8, RAX);\n}")
+    if len(e) != 4:
+        fails.append(f"native_check found {len(e)} of 4 planted stores: {e}")
+    if fails:
+        raise SystemExit("FAIL self-test: " + "; ".join(fails))
 
 
 def main():
     args = sys.argv[1:]
+    self_test()
     if "--list" in args:
         runtime_check(True)
         return

@@ -819,11 +819,11 @@ void emit_concat(NGen g) {
     load(g, RSI, RBP, arg_disp(0, 3));
     load(g, RCX, RSI, 0);
     alu_ri(g, 0, RSI, 8);
-    rep_movsb(g);
+    rep_movsb(g);   // heap-copy: atomic (into a new string)
     load(g, RSI, RBP, arg_disp(1, 3));
     load(g, RCX, RSI, 0);
     alu_ri(g, 0, RSI, 8);
-    rep_movsb(g);
+    rep_movsb(g);   // heap-copy: atomic (into a new string)
     epilogue(g);
 }
 
@@ -876,7 +876,7 @@ void emit_slice(NGen g) {
     op_rr(g, 1, RSI, RCX);
     alu_ri(g, 0, RSI, 8);
     load(g, RCX, RAX, 0);
-    rep_movsb(g);
+    rep_movsb(g);   // heap-copy: atomic (into a new string)
     epilogue(g);
     bind(g, bad);
     panic_with(g, "string slice out of bounds", "CWE-125", 0, arg_disp(3, 4));
@@ -921,14 +921,14 @@ void emit_int_to_str(NGen g) {
     mov_ri(g, RDX, 0);
     unary(g, 6, R9);
     alu_ri(g, 0, RDX, 48);
-    storeb(g, RSI, 0, RDX);
+    storeb(g, RSI, 0, RDX);   // heap-copy: atomic (digits into a stack buffer or a new string)
     alu_ri(g, 5, RSI, 1);
     op_rr(g, 133, RAX, RAX);
     jcc_l(g, CC_NE, digits);
     alu_ri(g, 7, R8, 0);
     jcc_l(g, CC_GE, nosign);
     mov_ri(g, RDX, 45);
-    storeb(g, RSI, 0, RDX);
+    storeb(g, RSI, 0, RDX);   // heap-copy: atomic (digits into a new string)
     alu_ri(g, 5, RSI, 1);
     bind(g, nosign);
     mov_rr(g, RDI, RBP);
@@ -941,7 +941,7 @@ void emit_int_to_str(NGen g) {
     mov_rr(g, RDI, RAX);
     alu_ri(g, 0, RDI, 8);
     load(g, RCX, RAX, 0);
-    rep_movsb(g);
+    rep_movsb(g);   // heap-copy: atomic (into a new string)
     epilogue(g);
 }
 
@@ -997,7 +997,7 @@ void emit_join(NGen g) {
     mov_rr(g, RSI, R9);
     load(g, RCX, RSI, 0);
     alu_ri(g, 0, RSI, 8);
-    rep_movsb(g);
+    rep_movsb(g);   // heap-copy: atomic (into a new string)
     bind(g, n2);
     mov_rr(g, RAX, RDX);
     shift_ri(g, 4, RAX, 3);
@@ -1005,7 +1005,7 @@ void emit_join(NGen g) {
     load(g, RSI, RAX, 0);
     load(g, RCX, RSI, 0);
     alu_ri(g, 0, RSI, 8);
-    rep_movsb(g);
+    rep_movsb(g);   // heap-copy: atomic (into a new string)
     alu_ri(g, 0, RDX, 1);
     jmp_l(g, l2);
     bind(g, d2);
@@ -1155,7 +1155,7 @@ void emit_lists(NGen g) {
     load(g, RSI, R8, 16);
     load(g, RCX, R8, 0);
     shift_ri(g, 4, RCX, 3);
-    rep_movsb(g);
+    rep_movsb(g);   // heap-copy: fresh (the old elements into storage allocated just before, nothing allocated since)
     pop_r(g, RAX);
     store_heap(g, R8, 16, RAX);                 // the header takes the new storage
     bind(g, room);
@@ -1230,7 +1230,7 @@ void emit_lists(NGen g) {
     shift_ri(g, 4, RCX, 3);
     load(g, RDI, R8, 16);
     mov_ri(g, RAX, 0);
-    nb(g, 243);
+    nb(g, 243);                                 // heap-copy: null (zeroes the elements)
     nb(g, 170);                                 // rep stosb
     store(g, R8, 0, RAX);                       // heap-store: scalar (length)
     epilogue(g);
@@ -1340,7 +1340,7 @@ void emit_output(NGen g) {
     op_rr(g, 1, RAX, RCX);
     store(g, RDX, ND_OUTLEN, RAX);
     alu_ri(g, 0, RSI, 8);
-    rep_movsb(g);
+    rep_movsb(g);   // heap-copy: nonheap (the output buffer)
     epilogue(g);
 
     // println(s)
@@ -1435,7 +1435,7 @@ void emit_intrinsic(NGen g, string name) {
             mov_rr(g, RDI, RAX);
             alu_ri(g, 0, RDI, 8);
             load(g, RCX, RAX, 0);
-            rep_movsb(g);
+            rep_movsb(g);   // heap-copy: atomic (into a new string)
             jmp_l(g, fin);
         }
         bind(g, none_l);
@@ -1494,7 +1494,7 @@ void emit_intrinsic(NGen g, string name) {
         store(g, RDX, 0, RAX);   // heap-store: atomic (a string)
         op_rr(g, 1, RDX, RAX);
         mov_ri(g, RCX, 0);
-        storeb(g, RDX, 8, RCX);
+        storeb(g, RDX, 8, RCX);   // heap-copy: atomic (a string's byte)
         load(g, RAX, RBP, -16);
         jmp_l(g, fin3);
         bind(g, err);
@@ -1663,7 +1663,7 @@ void emit_intrinsic(NGen g, string name) {
             op_rr(g, 1, RSI, R8);
             op_rr(g, 1, R8, RCX);
             store(g, RDX, ND_INPOS, R8);
-            rep_movsb(g);
+            rep_movsb(g);   // heap-copy: atomic (into a new string)
             jmp_l(g, fin6);
             bind(g, eof);
             mov_ri(g, RAX, d_string(g, ""));
@@ -1673,7 +1673,7 @@ void emit_intrinsic(NGen g, string name) {
         load(g, RDI, RBP, arg_disp(0, 2));
         load(g, RCX, RBP, arg_disp(1, 2));
         mov_ri(g, RAX, 0);
-        nb(g, 243);
+        nb(g, 243);                             // heap-copy: collector (rt_zero, which only the collector calls)
         nb(g, 170);                             // rep stosb
     } else if (name == "rt_data_base") {
         mov_ri(g, RAX, NX_DATA_BASE);
@@ -1698,7 +1698,7 @@ void emit_intrinsic(NGen g, string name) {
         mov_rr(g, RDI, RAX);
         alu_ri(g, 0, RDI, 8);
         load(g, RCX, RAX, 0);
-        rep_movsb(g);
+        rep_movsb(g);   // heap-copy: atomic (into a new string)
     } else if (name == "rt_random16") {
         int again = new_label(g);
         int got = new_label(g);
@@ -1764,7 +1764,7 @@ void emit_intrinsic(NGen g, string name) {
         load(g, RSI, RBP, arg_disp(1, 2));
         load(g, RCX, RSI, 0);
         alu_ri(g, 0, RSI, 8);
-        rep_movsb(g);
+        rep_movsb(g);   // heap-copy: stack (a sockaddr on the stack)
         load(g, RDI, RBP, arg_disp(0, 2));
         mov_rr(g, RSI, RSP);
         mov_ri(g, RDX, 110);
@@ -2067,13 +2067,13 @@ void emit_intrinsic(NGen g, string name) {
         op_rr(g, 133, RCX, RCX);
         jcc_l(g, CC_E, done);
         load(g, RAX, R8, 0);
-        storeb(g, RDX, 0, RAX);
+        storeb(g, RDX, 0, RAX);   // heap-copy: atomic (into a new string)
         shift_ri(g, 5, RAX, 8);
-        storeb(g, RDX, 1, RAX);
+        storeb(g, RDX, 1, RAX);   // heap-copy: atomic (into a new string)
         shift_ri(g, 5, RAX, 8);
-        storeb(g, RDX, 2, RAX);
+        storeb(g, RDX, 2, RAX);   // heap-copy: atomic (into a new string)
         shift_ri(g, 5, RAX, 8);
-        storeb(g, RDX, 3, RAX);
+        storeb(g, RDX, 3, RAX);   // heap-copy: atomic (into a new string)
         alu_ri(g, 0, R8, 8);
         alu_ri(g, 0, RDX, 4);
         alu_ri(g, 5, RCX, 1);

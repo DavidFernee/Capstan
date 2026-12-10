@@ -1071,6 +1071,13 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
     int full = request_full || near_limit || !h->gen || !h->barriered || h->full_total == 0 ||
                h->minors_since_full >= CAP_GC_FULL_EVERY ||
                h->live > cap_gc_saturating_add(h->live_at_full, h->live_at_full / CAP_GC_OLD_GROWTH);
+    /* CAPSTAN_GC_GEN_VERIFY checks invariant (I) before every collection, full ones too: a
+       missed barrier is reported even when the collection after it happens to be full. Only
+       where minor collections can happen (generations on, a barriered program). */
+    if (h->gen_verify && h->gen && h->barriered) {
+        cap_gc_wb_flush(h);
+        cap_gc_verify_invariant(h);
+    }
     if (full) {
         h->wb_n = 0;
         h->wb_last = NULL;
@@ -1079,7 +1086,6 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
         cap_gc_mark_roots(h, (char *)&regs, sizeof regs);
     } else {
         cap_gc_wb_flush(h);             /* the rest of the log onto the cards */
-        if (h->gen_verify) cap_gc_verify_invariant(h);
         cap_gc_push_remembered(h);
         cap_gc_drain();
         cap_gc_mark_roots(h, (char *)&regs, sizeof regs);
