@@ -542,7 +542,7 @@ Done:
 Remaining:
 - packed, type-specialised lists for element types other than `bool`, and unboxed `int?` in
   variables and fields (not started)
-- generational collection (not implemented): the runtime currently performs full mark-sweep
+- generational collection (not implemented; David decided on 10 December 2026 that it stays in v0.4, designed per heap so that the per-actor heaps of v0.7 reuse it; in progress on `lane/runtime/generational-gc`): the runtime currently performs full mark-sweep
   collections. The proposed design below is a plan, not a description of working collector
   behaviour. In particular, there are no minor collections, generation bits, card table or write
   barriers yet. (`CAPSTAN_GC_VERIFY` now exists, but it is the native collector's quarantine mode,
