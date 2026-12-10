@@ -3219,8 +3219,9 @@ static int64_t cap_dir_write(CapHost *d, CapStr *rel, CapStr *data) {
         int e = errno; close(pdir); return cap_dir_fail(d, cap_dir_errno(e));
     }
     int synced = fsync(pdir);
+    int se = errno;
     close(pdir);
-    if (synced != 0) return cap_dir_fail(d, CAP_HE_PLATFORM_FAILURE);
+    if (synced != 0) return cap_dir_fail(d, cap_dir_errno(se));   /* fsync's own error */
     d->live = 0;
     return 0;
 #else
@@ -3313,8 +3314,9 @@ static int64_t cap_dir_create(CapHost *d, CapStr *rel, CapStr *data) {
     if (err) { close(pdir); return cap_dir_fail(d, err); }
     if (cap_fs_place_new(pdir, tmp, name) != 0) { int e = errno; close(pdir); return cap_dir_fail(d, cap_dir_errno(e)); }
     int synced = fsync(pdir);
+    int se = errno;
     close(pdir);
-    if (synced != 0) return cap_dir_fail(d, CAP_HE_PLATFORM_FAILURE);
+    if (synced != 0) return cap_dir_fail(d, cap_dir_errno(se));   /* fsync's own error */
     d->live = 0;
     return 0;
 #else

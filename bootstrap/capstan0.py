@@ -1454,7 +1454,7 @@ def b_dir_write(d, rel, data):
                 except OSError: pass
             return _dir_fail(d, _fs_errno(e))
         try: os.fsync(pdir)
-        except OSError: return _dir_fail(d, _HE_PLATFORM)
+        except OSError as e: return _dir_fail(d, _fs_errno(e))   # fsync's own error
         d.err = 0
         return 0
     finally: os.close(pdir)
@@ -1509,7 +1509,7 @@ def b_dir_create(d, rel, data):
         try: _fs_place_new(pdir, tmp, name)
         except OSError as e: return _dir_fail(d, _fs_errno(e))
         try: os.fsync(pdir)
-        except OSError: return _dir_fail(d, _HE_PLATFORM)
+        except OSError as e: return _dir_fail(d, _fs_errno(e))   # fsync's own error
         d.err = 0
         return 0
     finally: os.close(pdir)
