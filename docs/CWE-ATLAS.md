@@ -10,14 +10,14 @@ variants not yet written as attempts) is assessed in the [CWE catalogue](CWE-CAT
 the test suite checks covers all 956. Attempts are written from the CWE descriptions; this atlas
 is not an official MITRE mapping.
 
-**351 weaknesses, 422 attempts.** Counting each weakness once, by its weakest attempt:
+**351 weaknesses, 423 attempts.** Counting each weakness once, by its weakest attempt:
 
 | Outcome | Weaknesses |
 |---|---|
-| Prevented: rejected at compile time | 104 |
+| Prevented: rejected at compile time | 105 |
 | Prevented: stopped safely at run time | 28 |
 | Prevented: attempt compiles but has no effect | 57 |
-| Inexpressible: no such construct or API exists | 100 |
+| Inexpressible: no such construct or API exists | 99 |
 | Prevented under a stated threat-model assumption | 2 |
 | Possible only through an audited escape hatch | 2 |
 | Logic or design decision: beyond any language | 23 |
@@ -99,7 +99,7 @@ that is not yet prevented lists the layers of its prevented attempts as partial.
 | 19 | [284](https://cwe.mitre.org/data/definitions/284.html) | Prevented: rejected at compile time | language |
 | 20 | [200](https://cwe.mitre.org/data/definitions/200.html) | Prevented: rejected at compile time | language |
 | 21 | [306](https://cwe.mitre.org/data/definitions/306.html) | Prevented under a stated threat-model assumption | language |
-| 22 | [918](https://cwe.mitre.org/data/definitions/918.html) | Inexpressible: no such construct or API exists | stdlib |
+| 22 | [918](https://cwe.mitre.org/data/definitions/918.html) | Prevented: rejected at compile time | language |
 | 23 | [77](https://cwe.mitre.org/data/definitions/77.html) | Prevented: rejected at compile time | language |
 | 24 | [639](https://cwe.mitre.org/data/definitions/639.html) | Prevented: stopped safely at run time | language, runtime |
 | 25 | [770](https://cwe.mitre.org/data/definitions/770.html) | Prevented: stopped safely at run time | runtime |
@@ -337,6 +337,7 @@ that is not yet prevented lists the layers of its prevented attempts as partial.
 | [454](https://cwe.mitre.org/data/definitions/454.html) | External initialisation of trusted variables | Prevented: rejected at compile time | language | `CWE-20`. |
 | [456](https://cwe.mitre.org/data/definitions/456.html) | Missing initialisation of a variable | Prevented: rejected at compile time | language | `CWE-457`. |
 | [457](https://cwe.mitre.org/data/definitions/457.html) | Use of uninitialized variable | Prevented: rejected at compile time | language | `CWE-457`. |
+| [457](https://cwe.mitre.org/data/definitions/457.html) | Use of uninitialized variable | Prevented: rejected at compile time | language | `CWE-457`. A constant read before it has a value, through a function called from an earlier constant's initialiser: every initialiser may reach only constants that already have one. |
 | [459](https://cwe.mitre.org/data/definitions/459.html) | Incomplete cleanup | Inexpressible: no such construct or API exists | stdlib |  |
 | [460](https://cwe.mitre.org/data/definitions/460.html) | Improper cleanup on thrown exception | Inexpressible: no such construct or API exists | language |  |
 | [463](https://cwe.mitre.org/data/definitions/463.html) | Deletion of data structure sentinel | Inexpressible: no such construct or API exists | language |  |
@@ -489,7 +490,7 @@ that is not yet prevented lists the layers of its prevented attempts as partial.
 | [916](https://cwe.mitre.org/data/definitions/916.html) | Weak password hash (password passed through a method call) | Prevented: rejected at compile time | language | `CWE-916`. Password provenance survives string-slice method calls before the fast-hash check. |
 | [916](https://cwe.mitre.org/data/definitions/916.html) | Weak password hash (password passed through a helper call) | Prevented: rejected at compile time | language | `CWE-916`. Password provenance survives helper calls that preserve Tainted values. |
 | [917](https://cwe.mitre.org/data/definitions/917.html) | Expression language injection | Inexpressible: no such construct or API exists | stdlib |  |
-| [918](https://cwe.mitre.org/data/definitions/918.html) | Server-side request forgery | Inexpressible: no such construct or API exists | stdlib |  |
+| [918](https://cwe.mitre.org/data/definitions/918.html) | Server-side request forgery | Prevented: rejected at compile time | language | `CWE-918`. A network issuer takes a NetAddress, which only net_address() of a literal the compiler checks, or host_arg_address() from the operator's command line in main, makes: no string, Tainted or int becomes one (SINK-TYPES-NETWORK-V0.1). There is no host-name resolution, so no rebinding. Never granted: link-local addresses (169.254.0.0/16, fe80::/10) and the endpoints fd00:ec2::254, fd00:ec2::23, fd20:ce::254, 100.100.100.200 and 168.63.129.16. NAT64 with a network-specific prefix (RFC 6052) can still reach a metadata address through a public-looking one. Which of the addresses the source names the input selects is the program's logic. |
 | [943](https://cwe.mitre.org/data/definitions/943.html) | Improper neutralisation in data query logic | Prevented: rejected at compile time | language | `CWE-89`. |
 | [1007](https://cwe.mitre.org/data/definitions/1007.html) | Insufficient visual distinction of homoglyphs and invisible characters (Trojan Source) | Prevented: rejected at compile time | language | `CWE-1007`. Bidirectional controls and zero-width characters are rejected anywhere in source (CVE-2021-42574). |
 | [1021](https://cwe.mitre.org/data/definitions/1021.html) | Improper restriction of rendered UI layers (clickjacking) | Not applicable (yet) | — | No web facility. |
