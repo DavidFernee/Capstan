@@ -2418,6 +2418,8 @@ string prelude_builtin(string f) {
     if (f == "net_status") { return "rt_net_status"; }
     if (f == "host_udp") { return "rt_host_udp"; }
     if (f == "host_udp4") { return "rt_net4_host_udp"; }
+    if (f == "net_address") { return "rt_net_address"; }
+    if (f == "host_arg_address") { return "rt_host_arg_address"; }
     if (f == "udp_open") { return "rt_udp_open"; }
     if (f == "udp_send") { return "rt_udp_send"; }
     if (f == "udp_receive") { return "rt_udp_receive"; }
@@ -2457,6 +2459,13 @@ void nx_call(NGen g, Node e) {
     // test never fails; it stays as defence in depth.
     if (sb != "" && !g.c.fns.has(f)) {
         if (let bnode = g.c.fns.get(sb)) {
+            // Only Seachest's own builtins.cap may receive the call (the checker refuses the
+            // name elsewhere, CWE-494).
+            if (!file_in_seachest(g.c, bnode.file)) {
+                error_at(g.c.ctx, e, "CWE-494", sb + "() is not Seachest's as this compiler pins it");
+                g.failed = true;
+                return;
+            }
             for (int bi = 0; bi < e.kids.len(); bi += 1) {
                 gen_coerced(g, e.kids[bi], ty_of(bnode.kids[bi]));
                 tpush(g, nx_ref(ty_of(bnode.kids[bi])));
@@ -2565,6 +2574,10 @@ void nx_call(NGen g, Node e) {
         return;
     }
     string pf = prelude_builtin(f);
+    // In a --net-ipv4 build an address may be IPv4, which only the rt_net4_ functions parse;
+    // otherwise those are not in the executable at all (nx_omitted).
+    if (g.c.net_ipv4 && f == "net_address") { pf = "rt_net4_address"; }
+    if (g.c.net_ipv4 && f == "host_arg_address") { pf = "rt_net4_host_arg_address"; }
     if (pf != "") {
         for (int i = 0; i < e.kids.len(); i += 1) {
             nx_expr(g, e.kids[i]);
@@ -3965,7 +3978,7 @@ string nx_hex(int v) {
 // True for a function declared in Seachest (lib/seachest/, including the compiler's
 // built-in copy).
 bool nx_in_seachest(NGen g, Node d) {
-    return path_in_seachest(g.c.ctx.files[d.file]);
+    return file_in_seachest(g.c, d.file);
 }
 
 // The fixed words that hold build-time values and never change at run time: the file-name
@@ -4067,7 +4080,11 @@ export string? native_generate(Checker c, List<Node> decls, int rt_file, string 
         if (d.k == N_CONST) {
             d_align8(g);
             g.globals.set(d.s, d_here(g));
-            d64(g, 0);
+            // A negated literal (`const int NONE = -1;`) is a literal constant too
+            // (const_is_literal): its word holds its value from the start, so code that runs
+            // while the other constants are initialised reads it. Its initialiser still runs in
+            // its turn and stores the same value; no instruction changes.
+            if (const_is_literal(d) && d.kids[0].k == N_NEG) { d64(g, const_literal_value(d)); } else { d64(g, 0); }
             // A literal integer or boolean constant is a compile-time value: usable even
             // before constants are initialised (the runtime's start-up code needs them).
             Node init = d.kids[0];

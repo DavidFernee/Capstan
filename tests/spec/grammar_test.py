@@ -115,15 +115,24 @@ def syntax_messages():
         for m in re.finditer(re.escape(call) + r'"((?:[^"\\]|\\.)*)"', src):
             out.add(m.group(1).replace('\\"', '"').replace("\\\\", "\\"))
     out.discard("")
+    # The lexer refuses a byte-order mark through its check for invisible characters, not through
+    # lex_error(); the grammar has no byte-order mark either (5.1).
+    out.add("source contains a byte-order mark at the start of the file")
     if len(out) < 30:
         raise SystemExit("could not read the syntax messages from the lexer and parser")
     return out
 
 
 def expectation(path):
+    """The expected message, without the position and the `error:` or `error[CWE-n]:` that a
+    test may give before it (`// expect: 8:1: error: malformed character literal`)."""
     with open(path, encoding="latin-1") as f:
         m = re.search(r"^// expect: (.+)$", f.read(), re.M)
-    return m.group(1).strip() if m else None
+    if not m:
+        return None
+    want = m.group(1).strip()
+    lead = re.match(r"(?:[0-9]+:[0-9]+: )?error(?:\[[A-Z]+-[0-9A-Z]+\])?: (.+)$", want)
+    return lead.group(1) if lead else want
 
 
 def check_structure(g, errors):

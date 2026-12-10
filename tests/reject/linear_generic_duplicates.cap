@@ -1,0 +1,15 @@
+// expect: CWE-1341
+// spec: decl.linear
+// A generic body is checked again for each instance: here it moves a linear value twice.
+import "linear/holder.cap";
+
+T first<T>(T x) {
+    T y = x;
+    return x;
+}
+int main() {
+    Obj o = new_obj();
+    Got<Ref> g = first(acquire(o));
+    match (g) { case Ok(r) { put(r); } case Err(w) { println(w); } }
+    return 0;
+}

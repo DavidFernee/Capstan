@@ -1,0 +1,10 @@
+// expect: error[CWE-457]: the initialiser of constant 'A' may read constant 'G' before 'G' has a value (through f()): constants are initialised in the order they are declared, so declare 'G' before 'A'
+// spec: decl.const
+// A constant's initialiser may call a function, and the function may read any constant by name.
+// G has no value while A is initialised: this read gave 0 for an int and, for a struct as here,
+// ended the program with an invalid memory access. It does not compile.
+struct S { int v; }
+int f() { return G.v; }
+const int A = f();
+const S G = new S{v: 5};
+int main() { return A; }

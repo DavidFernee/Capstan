@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """net/0.1 TCP client against local peers (docs/proposals/NETWORK-CLIENT-V0.1.md).
 
-Builds tests/net/issue.cap and tests/net/tcp_client.cap from the C backend and from the
+Builds tests/net/tcp_client.cap from the C backend and from the
 C-free native backend (Linux x86-64), and runs every scenario of tcp_client.cap against a
 peer written here on ::1:
 
@@ -160,10 +160,15 @@ class Peer:
             self.ls.close()
 
 
+def peer_text(family, port):
+    """The peer as a NetAddress argument (docs/proposals/SINK-TYPES-NETWORK-V0.1.md)."""
+    return f"[::1]:{port}" if family == socket.AF_INET6 else f"127.0.0.1:{port}"
+
+
 def scenario(exe, name, launcher=None, family=socket.AF_INET6):
     peer = Peer(name, family)
     try:
-        cmd = ([launcher] if launcher else []) + [exe, name, str(peer.port)]
+        cmd = ([launcher] if launcher else []) + [exe, name, peer_text(family, peer.port)]
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
     finally:
         peer.close()
@@ -187,10 +192,10 @@ def ipv4_variant(tmp):
     d = os.path.join(tmp, "tests", "net")
     os.makedirs(d, exist_ok=True)
     text = open(os.path.join(ROOT, "tests/net/tcp_client.cap")).read()
-    if text.count('host_tcp("::1", ') != 1:
-        sys.exit("tests/net/tcp_client.cap: expected exactly one host_tcp(\"::1\", ...) to make the IPv4 variant")
+    if text.count('host_tcp(peer, ') != 1:
+        sys.exit("tests/net/tcp_client.cap: expected exactly one host_tcp(peer, ...) to make the IPv4 variant")
     path = os.path.join(d, "tcp_client4.cap")
-    open(path, "w").write(text.replace('host_tcp("::1", ', 'host_tcp4("127.0.0.1", '))
+    open(path, "w").write(text.replace('host_tcp(peer, ', 'host_tcp4(peer, '))
     return path
 
 
@@ -206,22 +211,20 @@ def main():
     notes = []
     with tempfile.TemporaryDirectory() as tmp:
         v4src = ipv4_variant(tmp)
-        builds = []   # (backend, issue, tcp6, tcp4, ipv4 table, symbol map or None, generated C or None)
-        issue, _ = build_c(capstanc, cc, cflags, tmp, ["tests/net/issue.cap"], "issue")
+        builds = []   # (backend, tcp6, tcp4, ipv4 table, symbol map or None, generated C or None)
         tcp6, tcp6_c = build_c(capstanc, cc, cflags, tmp, LIBS + ["tests/net/tcp_client.cap"], "tcp_client")
         tcp4, tcp4_c = build_c(capstanc, cc, cflags, tmp, LIBS + [v4src], "tcp_client4", ["--net-ipv4"])
         tab4, _ = build_c(capstanc, cc, cflags, tmp, LIBS + ["tests/net/tcp4_client.cap"], "tcp4_client", ["--net-ipv4"])
-        builds.append(("C", issue, tcp6, tcp4, tab4, None, (tcp6_c, tcp4_c)))
+        builds.append(("C", tcp6, tcp4, tab4, None, (tcp6_c, tcp4_c)))
         if native:
-            nissue, _ = build_native(capstanc, tmp, ["tests/net/issue.cap"], "issue")
             ntcp6, map6 = build_native(capstanc, tmp, LIBS + ["tests/net/tcp_client.cap"], "tcp_client")
             ntcp4, map4 = build_native(capstanc, tmp, LIBS + [v4src], "tcp_client4", ["--net-ipv4"])
             ntab4, _ = build_native(capstanc, tmp, LIBS + ["tests/net/tcp4_client.cap"], "tcp4_client", ["--net-ipv4"])
-            builds.append(("native", nissue, ntcp6, ntcp4, ntab4, (map6, map4), None))
+            builds.append(("native", ntcp6, ntcp4, ntab4, (map6, map4), None))
 
         # IPv4 exists only in a --net-ipv4 build: not in the generated C (preprocessed), not
         # in the native executable.
-        for backend, _, _, _, _, maps, csrc in builds:
+        for backend, _, _, _, maps, csrc in builds:
             if csrc:
                 for path, want in ((csrc[0], False), (csrc[1], True)):
                     pre = run([cc, "-E", "-I", os.path.join(ROOT, "runtime"), path])
@@ -242,12 +245,7 @@ def main():
         if platform.machine() != "x86_64" or run([cc, "-O2", src, "-o", launcher]).returncode != 0:
             launcher = None
             notes.append("the seccomp launcher could not be built here, so socket() refused by the kernel was not run")
-        issue_out = ""
-        for backend, issue, tcp6, tcp4, tab4, _, _ in builds:
-            r = subprocess.run([issue], capture_output=True, text=True, timeout=30)
-            if r.returncode != 0:
-                sys.exit(f"{backend} issue: exit {r.returncode}\n{r.stdout}{r.stderr}")
-            issue_out = r.stdout.strip()
+        for backend, tcp6, tcp4, tab4, _, _ in builds:
             if have6:
                 for name in SCENARIOS:
                     scenario(tcp6, name)
@@ -264,7 +262,7 @@ def main():
         if not have6:
             notes.append("this kernel has no IPv6, so the IPv6 scenarios ran as the unsupported-kernel case only")
         backends = " and ".join(b[0] for b in builds)
-        print(f"net TCP client ({backends}): {issue_out}; {len(SCENARIOS)} scenarios over "
+        print(f"net TCP client ({backends}): {len(SCENARIOS)} scenarios over "
               f"{'IPv6 (::1) and ' if have6 else ''}IPv4 (127.0.0.1, --net-ipv4 build); IPv4 code absent without --net-ipv4"
               + "".join("; " + n for n in notes))
 

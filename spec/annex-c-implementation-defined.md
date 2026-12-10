@@ -60,15 +60,18 @@ The names of built-in functions and built-in types cannot be declared (§7.1). T
 with the parts of the language that are not yet stable; an implementation shall document it.
 At the verified commit the reference implementation reserves the following.
 
-**Built-in types** (not available as the name of a struct, enum, interface or type parameter):
-`int`, `bool`, `string`, `void`, `List`, `Map`, `fn`, `Opt`, `to`, and, from parts that are not
-yet stable, `Tainted`, `Secret`, `Html`, `Url`, `LogText`, `CsvText`, `RelPath`, `PathName`, `CSource`, `JsonText`, `Bytes`, `Grant`,
-`DisplayConnection`, `ShmAuthority`, `SharedMemory`, `MonotonicClock`, `BootClock`,
-`WallClock`, `Directory`, `NetDeadline`, `TcpAuthority`, `TcpStream`, `UdpAuthority` and
-`UdpChannel`.
+**Built-in types** (not available as the name of a struct, enum, interface, type parameter,
+function, constant, parameter, variable or binding): `int`, `bool`, `string`, `void`, `List`,
+`Map`, and, from parts that are not yet stable, `Tainted`, `Secret`, `Html`, `Url`, `LogText`,
+`CsvText`, `RelPath`, `PathName`, `CSource`, `JsonText`, `Bytes`, `Grant`, `DisplayConnection`, `ShmAuthority`, `SharedMemory`, `MonotonicClock`,
+`BootClock`, `WallClock`, `Directory`, `NetDeadline`, `TcpAuthority`, `TcpStream`,
+`UdpAuthority` and `UdpChannel`. The words `fn`, `Opt` and `to`, with which the implementation
+spells generated names, are not available as the name of a struct, enum, interface or type
+parameter, and remain available for the other declarations.
 
 **Built-in functions of the stable core** (not available as the name of a struct, enum,
-function or constant): `int_to_str`, `char_str`, `wrapping_add`, `wrapping_sub`,
+function or constant, or of a parameter, variable or binding of a function type; available for
+one of another type, §7.1): `int_to_str`, `char_str`, `wrapping_add`, `wrapping_sub`,
 `wrapping_mul`, `wrapping_shl`.
 
 **Built-in functions from parts that are not yet stable**: the list returned by

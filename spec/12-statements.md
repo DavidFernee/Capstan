@@ -210,6 +210,8 @@ with that value. `return;` completes it without a value.
 
 {{example: stmt_assignment_order.cap}}
 
+{{example: stmt_field_assignment_order.cap}}
+
 {{example: reject/stmt_uninitialised.cap}}
 
 {{example: reject/stmt_shadow.cap}}

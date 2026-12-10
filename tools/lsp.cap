@@ -1095,6 +1095,13 @@ Ctx check_doc(Server srv, Doc doc, List<string> names, List<int> at_line, List<i
             if (decls[m].k == N_FN && decls[m].s == "main") { has_main = true; }
         }
         Checker c = new_checker(ctx);
+        // Which files are Seachest, as the compiler decides it: by the text pinned for the
+        // file's name, never by its path (compiler/seachest_pin.cap).
+        List<bool> members = new List<bool>();
+        for (int sf = 0; sf < ctx.files.len() && sf < ctx.sources.len(); sf += 1) {
+            members.push(seachest_member(ctx.files[sf], ctx.sources[sf]));
+        }
+        c.seachest_files = members;
         check_program(c, decls, has_main);
     }
     return ctx;

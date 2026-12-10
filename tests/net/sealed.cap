@@ -2,7 +2,8 @@
 // The authenticated datagram layer (lib/net/sealed.cap) end to end: this program is both
 // ends of one association, A (initiator) and B (responder), each over its own connected UDP
 // channel to a relay in tests/net/sealed.py, which forwards between them and attacks.
-// Usage: sealed PORT_A PORT_B FAMILY (6 or 4; 4 needs a --net-ipv4 build of a copy).
+// Usage: sealed ADDRESS_A ADDRESS_B, each "[::1]:PORT" (or "127.0.0.1:PORT" for a --net-ipv4
+// build of a copy that calls host_udp4).
 struct Count { int n; }
 
 void check(Count c, bool ok, string what) {
@@ -57,21 +58,21 @@ void run(Count c, MonotonicClock clock, SeachestModule m, SeachestAeadKey key, U
 int main() {
     List<Tainted> args_ = args(4, 64, 256);
     if (args_.len() != 2) {
-        println("usage: sealed PORT_A PORT_B");
+        println("usage: sealed ADDRESS_A ADDRESS_B");
         return 2;
     }
-    int pa = 0;
-    int pb = 0;
-    if (let p = validate_int(args_[0])) { pa = p; }
-    if (let p = validate_int(args_[1])) { pb = p; }
     Count c = new Count{n: 0};
     SeachestModule m = seachest_open();
     if (let clock = host_clock()) {
-        if (let auth_a = host_udp("::1", pa, 1048576, 1, "loopback")) {
-            if (let auth_b = host_udp("::1", pb, 1048576, 1, "loopback")) {
-                match (seachest_aead_key_generate(m)) {
-                    case Ok(key, _approved) { run(c, clock, m, key, udp_open(auth_a), udp_open(auth_b)); }
-                    case Error(why) { check(c, false, "key: " + why); }
+        if (let peer_a = host_arg_address(0)) {
+            if (let peer_b = host_arg_address(1)) {
+                if (let auth_a = host_udp(peer_a, 1048576, 1, "loopback")) {
+                    if (let auth_b = host_udp(peer_b, 1048576, 1, "loopback")) {
+                        match (seachest_aead_key_generate(m)) {
+                            case Ok(key, _approved) { run(c, clock, m, key, udp_open(auth_a), udp_open(auth_b)); }
+                            case Error(why) { check(c, false, "key: " + why); }
+                        }
+                    }
                 }
             }
         }

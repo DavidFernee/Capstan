@@ -7,8 +7,8 @@
   it a defined program, to `examples/` with its `.out` file), shown from the clause it
   concerns. `tests/spec/examples_test.py` already reports, without failing, any deviation
   program that the compiler no longer accepts, so the suite's output says when an entry is
-  out of date. When the read of an uninitialised constant (E.1.1) is fixed, also replace the
-  open issue in clause 7.3, the exception in clause 4.3 and the last paragraph of `index.md`.
+  out of date. When an entry is removed, add the defect to the paragraph that lists the removed
+  entries, so that the annex still says what was found.
 - **When the language changes.** Change the clause, its examples and `grammar.ebnf` together;
   the grammar, example and site tests (`tests/spec/`) check each against the compiler.
 - **When the draft is re-verified.** Update `date` and `verified_commit` in `document.json`,

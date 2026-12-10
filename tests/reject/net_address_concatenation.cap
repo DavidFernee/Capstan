@@ -1,0 +1,10 @@
+// expect: CWE-918
+// spec: builtins.host
+// Fixed text joined to input is computed text, not a NetAddress.
+int main() {
+    List<string> a = args(4, 64, 256);
+    if (a.len() < 1) { return 2; }
+    string host = "[" + a[0] + "]:443";
+    if (let t = host_tcp(host, 65536, 1, "public")) { host_close(t); }
+    return 0;
+}
