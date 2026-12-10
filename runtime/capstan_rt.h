@@ -175,12 +175,23 @@ static inline int64_t cap_shl_proved(int64_t a, int64_t n, int64_t loc) { (void)
 static inline int64_t cap_sar_proved(int64_t a, int64_t n, int64_t loc) { (void)loc; return a < 0 ? ~(int64_t)((uint64_t)~a >> n) : (int64_t)((uint64_t)a >> n); }
 static inline int64_t cap_shr_proved(int64_t a, int64_t n, int64_t loc) { (void)loc; return cap_as_signed((uint64_t)a >> n); }
 
-/* Optional int/bool are boxed; none is NULL. */
+/* Boxed int/bool: the form some runtime routines still return an optional in
+   (cap_validate_int, cap_map_get_i); none is NULL. */
 static int64_t *cap_box_int(int64_t v) {
     int64_t *p = (int64_t *)cap_alloc_atomic(sizeof(int64_t));
     *p = v;
     return p;
 }
+
+/* Optional int and bool (int?, bool?) are unboxed: a value and a presence flag, held in
+   variables, fields, arguments and results like any scalar, with no allocation. `none`
+   is has == false, and its value is always 0. A bool? keeps 0 or 1 in v. The only way to
+   reach v is `if (let x = ...)`, which the compiler emits as a test of has. */
+typedef struct CapOptI { int64_t v; bool has; } CapOptI;
+#define CAP_OPT_NONE ((CapOptI){0, false})
+static inline CapOptI cap_opt_some(int64_t v) { CapOptI o; o.v = v; o.has = true; return o; }
+/* A boxed optional (NULL for none) read at once into the unboxed form. */
+static inline CapOptI cap_opt_unbox(const int64_t *p) { return p ? cap_opt_some(*p) : CAP_OPT_NONE; }
 
 /* ------------------------------------------------------------------ */
 /* Strings: immutable, length-prefixed, always bounds-checked          */
@@ -328,7 +339,8 @@ static CapList *cap_list_new(void) {
     return (CapList *)cap_alloc(sizeof(CapList));
 }
 
-static inline void cap_list_push(CapList *l, CapVal v) {
+/* Append; `plain` (a constant at every call) says the list is a List<int>. */
+static inline void cap_list_append(CapList *l, CapVal v, int plain) {
     if (CAP_UNLIKELY(!l || l->len < 0 || l->cap < 0 || l->len > l->cap ||
                      (l->cap > 0 && !l->items)))
         cap_panic("invalid list length/capacity", "CWE-682", 0);
@@ -337,7 +349,7 @@ static inline void cap_list_push(CapList *l, CapVal v) {
             cap_panic("list length exceeds allocation limit", "CWE-789", 0);
         int64_t nc = cap_rt_growth_capacity(l->cap, l->len + 1, 8, sizeof(CapVal), 0, 0);
         size_t bytes = cap_rt_checked_bytes((size_t)nc, sizeof(CapVal), 0, 0);
-        CapVal *ni = (CapVal *)cap_alloc(bytes);
+        CapVal *ni = (CapVal *)(plain ? cap_alloc_atomic(bytes) : cap_alloc(bytes));
         if (l->len) {
             size_t used = cap_rt_checked_bytes((size_t)l->len, sizeof(CapVal), 0, 0);
             memcpy(ni, l->items, used);
@@ -350,6 +362,17 @@ static inline void cap_list_push(CapList *l, CapVal v) {
     }
     l->items[l->len++] = v;
 }
+
+static inline void cap_list_push(CapList *l, CapVal v) { cap_list_append(l, v, 0); }
+
+/* Packed List<int>: the elements are the same unboxed, contiguous int64 words as in any
+   list (CapVal), and the storage is allocated pointer-free, so the collector never scans
+   it, like the native runtime's integer arrays (compiler/native.cap, "Lists"). The
+   compiler uses these for every List<int> (generic code is monomorphised first, so an
+   instance at int uses them too); every other operation, and every check, is the one all
+   lists share. Storage from cap_list_push is scanned, which is always safe, so a runtime
+   routine that builds a List<int> some other way is merely slower. */
+static inline void cap_ilist_push(CapList *l, int64_t v) { cap_list_append(l, cap_vi(v), 1); }
 
 static inline CapVal cap_list_get(CapList *l, int64_t i, int64_t loc) {
     if (CAP_UNLIKELY((uint64_t)i >= (uint64_t)l->len)) cap_panic("list index out of bounds", "CWE-125", loc);
@@ -379,6 +402,15 @@ static int64_t *cap_list_pop_i(CapList *l) {
     return cap_box_int(value);
 }
 
+/* xs.pop() on a List<int>: the element, unboxed; the slot is cleared as in cap_list_pop_i. */
+static CapOptI cap_list_pop_oi(CapList *l) {
+    if (l->len == 0) return CAP_OPT_NONE;
+    int64_t last = --l->len;
+    int64_t value = l->items[last].i;
+    l->items[last] = cap_vi(0);
+    return cap_opt_some(value);
+}
+
 /* Unboxed form for `if (let v = xs.pop())`, read immediately (see cap_map_peek_i). */
 static int64_t *cap_list_pop_peek_i(CapList *l) {
     if (l->len == 0) return NULL;
@@ -399,12 +431,14 @@ static CapVal cap_list_remove(CapList *l, int64_t i, int64_t loc) {
     return v;
 }
 
-static void cap_list_insert(CapList *l, int64_t i, CapVal v, int64_t loc) {
+static inline void cap_list_insert_at(CapList *l, int64_t i, CapVal v, int64_t loc, int plain) {
     if (CAP_UNLIKELY((uint64_t)i > (uint64_t)l->len)) cap_panic("list insert position out of bounds", "CWE-787", loc);
-    cap_list_push(l, v);
+    cap_list_append(l, v, plain);
     memmove(l->items + i + 1, l->items + i, sizeof(CapVal) * (size_t)(l->len - 1 - i));
     l->items[i] = v;
 }
+static void cap_list_insert(CapList *l, int64_t i, CapVal v, int64_t loc) { cap_list_insert_at(l, i, v, loc, 0); }
+static void cap_ilist_insert(CapList *l, int64_t i, int64_t v, int64_t loc) { cap_list_insert_at(l, i, cap_vi(v), loc, 1); }
 
 /* Stable merge sort, so equal elements keep their order on every platform. */
 static int cap_cmp_i(CapVal a, CapVal b) { return a.i < b.i ? -1 : a.i > b.i; }
@@ -478,6 +512,11 @@ static inline void cap_blist_set_proved(CapBList *l, int64_t i, bool v, int64_t 
 static int64_t *cap_blist_pop(CapBList *l) {
     if (l->len == 0) return NULL;
     return cap_box_int(l->items[--l->len]);
+}
+
+static CapOptI cap_blist_pop_o(CapBList *l) {
+    if (l->len == 0) return CAP_OPT_NONE;
+    return cap_opt_some(l->items[--l->len]);
 }
 
 static void cap_blist_clear(CapBList *l) { l->len = 0; }
@@ -892,6 +931,12 @@ static void *cap_map_get_p(CapMap *m, CapStr *k) {
 static int64_t *cap_map_get_i(CapMap *m, CapStr *k) {
     int64_t pos = cap_map_find(m, k);
     return pos < 0 ? NULL : cap_box_int(m->vals[pos].i);
+}
+
+/* m.get(k) on a Map<int> or Map<bool>: the value, unboxed. */
+static CapOptI cap_map_get_oi(CapMap *m, CapStr *k) {
+    int64_t pos = cap_map_find(m, k);
+    return pos < 0 ? CAP_OPT_NONE : cap_opt_some(m->vals[pos].i);
 }
 
 /* Unboxed form for `if (let v = m.get(k))`: a pointer into the entry itself, valid
