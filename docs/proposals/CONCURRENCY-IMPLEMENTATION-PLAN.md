@@ -489,3 +489,7 @@ evidence ledger has its row, Capstan has no concurrency, and the statements in �
 column and §4.7 are targets, not facts. Model theorems (G1–G5) are about models; the C and native
 runtimes are connected to them by differential tests against the reference machine, which is
 evidence, not proof.
+
+### 5.4 David's decisions (10 December 2026, afternoon)
+
+All recommendations in §5.2 and §5.3 are adopted: D17 `actor struct` with `behaviour` methods; D18 explicit linear `Credit` from a `Link`, returned automatically; D19 typed `Sent`/`Refused` outcomes; D20 explicit `Reply<T>`, no `await`; D21 default budgets as listed, to be measured; D22 `stop()`, no actor collection; D23 sequential `main` programs unchanged, actor programs start from `actor Main`; D24 heap strings are copied between actors and only static literals are shared (this refines D1); D25 `Grant` never crosses, host authorities move only, `Secret` copied into secret pages, `Tainted` labels kept; D26 FIFO per sender-receiver pair; D27 lockables kept for the kernel only; D28 timers are rate-limited external events; D29 message space reserved against the receiver's quota at send. §5.2: D5 constants confined to sequential code and `actor Main`; D7 no user atomics in 1.0; D11 stage 0 refuses actors.
