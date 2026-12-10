@@ -430,11 +430,17 @@ capability policy, and an independently checkable evidence artefact.
 ### Concurrency and resource-safety programme
 
 Concurrency is an active research and design stream, not an integrated language guarantee.
-PR #239 specifies a proposed race-free structured-concurrency core; PR #254 is an active
-Capstan-native bounded task/channel reference-machine prototype; PR #248 integrates
-concurrency into the research programme. The corresponding issues #229 and #249 remain
-the implementation/specification work queue. None of these open PRs establishes a shipped
+PR #239 specified a race-free structured-concurrency core, PR #254 added a Capstan-native
+bounded task/channel reference-machine prototype, and PR #248 integrated concurrency into the
+research programme (all merged 25 November 2026); issues #229 and #249 held their work queue.
+None of these establishes a shipped
 concurrency feature or a formal implementation guarantee.
+
+*Update, 10 December 2026:* David's decisions D1–D29 (recorded in PR #1044, not yet merged)
+replace the task/channel direction below with Pony-style actors: per-actor heaps, deep copy
+across actors, no blocking, no `async`/`await`, no session types, and termination checking
+(D16, PR #1049). The roadmap entry for v0.7 gives the current state. The paragraph below is kept
+as the earlier direction.
 
 The first concurrency slice should prefer structured task lifetimes, ownership transfer,
 bounded channels, explicit cancellation and deterministic scheduling. It must define
@@ -462,15 +468,20 @@ integration tests. Their presence in an open PR is not a completed milestone.
 
 ### Proposed and long-term research
 
-The versioned v0.5–v1.0 roadmap below remains a proposal unless a capability is
-implemented, tested and integrated. Concurrency is now an active research/design stream
-(see the programme above), but the versioned language feature remains proposed until its
-semantics, implementation and acceptance evidence are integrated. Kernel work,
-generational GC, web, package management, SMT policy proofs and optional backends each
-retain separate design and acceptance gates; none is implied by the C-free programme.
+v0.1 to v0.3 and v0.5 are implemented and integrated; v0.4 is mostly done. The rest of the
+versioned roadmap below (v0.6 to v1.0) remains a proposal except where an entry says a capability
+is implemented, tested and on `main`; an open pull request or branch is shown as *in progress* and
+is not a completed milestone. Concurrency is now designed as Pony-style actors (decisions D1–D29,
+#1044), but the versioned language feature remains proposed until its semantics, implementation
+and acceptance evidence are integrated. Kernel work, generational GC, web, package management, SMT
+policy proofs and optional backends each retain separate design and acceptance gates; none is
+implied by the C-free programme.
 
 Each version must keep the self-hosting fixpoint, the full test suite and the
 compiler's own `--strict` check passing, and the repository formatted with `capstan fmt`.
+
+The status lines below were established on 10 December 2026 from `main` at `7d822f19` (#1054):
+the code, tests, `docs/SPEC.md`, `spec/` and merged pull requests, not from proposals.
 
 ### v0.1 — Self-hosting safe language *(done)*
 Structs, optionals, lists, maps, checked integers, taint tracking, secrets,
@@ -499,10 +510,14 @@ of the escape hatch, and the first entry the v0.10 audit command will list. The 
 formatted, and the suite enforces it and fuzzes the formatter (see TESTING.md).
 
 Carried forward, because neither blocks everyday use:
-- `public`/`private` visibility for module members (v0.5, alongside interfaces)
+- `public`/`private` visibility for module members *(done in v0.5 as `export`: #972, #1028)*
 - parser error recovery *(integrated: the parser resumes at the next statement or declaration and reports up to 50 syntax errors per run; tests/recovery)*
 
-### v0.4 — Performance *(in progress)*
+### v0.4 — Performance *(mostly done)*
+*Status at 10 December 2026:* remaining are packed lists for element types other than `bool`,
+unboxed `int?` in variables and fields, generational collection, and the 20%-of-C benchmark
+target. The benchmark gate (`bench/run.sh`) fails only above 5× C.
+
 Done:
 - packed `List<bool>`, one byte per element
 - **range analysis** (`compiler/ranges.cap`): overflow, division and bounds checks are left out
@@ -513,17 +528,26 @@ Done:
   unnecessary; `--keep-checks` turns it off for assurance work. The interprocedural analysis
   uses an iterated, widened fixpoint over call sites, including recursion.
 - unboxed optionals where an `int?` is unwrapped at once (`if (let v = m.get(k))`, `xs.pop()`)
-- benchmark gate in the nightly CI run
+- benchmark gate in the nightly CI run (`tests/run.sh --full`; coverage and mutation testing
+  restored to the nightly run in #1023)
 - empty-page reclamation: pages left empty by collection are returned to the OS beyond a reserve
   sized for the next allocation threshold, and are reused before new memory is requested
+- allocator and collector work on both runtimes (#1042): the compiler compiling itself takes 42%
+  fewer instructions when built natively and 10% fewer through C; `Map.remove` is no longer linear
+  in the map's past peak size (CWE-407, #1019, #1042). The native collector allocates small size
+  classes first, then by bounded best fit (#922), and collects sooner near a heap limit (#995)
+- compiler capacity and speed: diagnostics are printed in linear time (#889), and the aggregate
+  syntax-tree budget is 250,000 nodes (#1039, up from 150,000, so the native driver has headroom)
 
 Remaining:
 - packed, type-specialised lists for element types other than `bool`, and unboxed `int?` in
-  variables and fields
+  variables and fields (not started)
 - generational collection (not implemented): the runtime currently performs full mark-sweep
   collections. The proposed design below is a plan, not a description of working collector
-  behaviour. In particular, there are no minor collections, generation bits, card table, write
-  barriers or `CAPSTAN_GC_VERIFY` mode yet.
+  behaviour. In particular, there are no minor collections, generation bits, card table or write
+  barriers yet. (`CAPSTAN_GC_VERIFY` now exists, but it is the native collector's quarantine mode,
+  which never reuses a freed block so a missed root is caught as CWE-416; the minor-collection
+  verifier below would be a separate check.)
   *Proposed design:* for a non-moving collector:
   - *two generations by mark bits:* objects that survive a collection keep their mark ("sticky"
     marks) and are old; a minor collection marks from roots and old objects that may point to
@@ -538,64 +562,167 @@ Remaining:
     fuzzers and bootstrap should run in this mode before generational collection is trusted
   - expected effect: most collections mark only allocations since the last full collection, so
     collection time should fall substantially; this remains a hypothesis until measured
-- benchmarks within 20% of C (now: alloc is; arrays about 1.3×, calls 1.8×, strings 1.2× since
-  `int_to_str` stopped using `snprintf`, which was 38% of its time)
+  - the actor decisions (D2, D10 in #1044) give each actor its own heap, which changes what a
+    generational collector would need to do under concurrency; revisit this design with them
+- benchmarks within 20% of C (last recorded: alloc is; arrays about 1.3×, calls 1.8×, strings
+  1.2× since `int_to_str` stopped using `snprintf`, which was 38% of its time; not re-measured
+  for this update, and #1042 has since sped up allocation)
 
-### v0.5 — Abstraction
-- user generics with interfaces (`interface Comparable<T>`)
-- `public`/`private` visibility for module members
-- closures that capture by value (no dangling references)
-- error handling: `Result<T, E>` with `?` propagation (no exceptions)
+### v0.5 — Abstraction *(done)*
+*Status at 10 December 2026:* every item is on `main`, in `docs/SPEC.md`, and the generics,
+interfaces, `Result`/`?` and closures clauses are in the stable-core specification (`spec/`
+clauses 8 to 11). Design: [V0.5-DESIGN.md](V0.5-DESIGN.md). What remains is smaller follow-up:
+generic impls ("impls are not generic yet"), and module-scoped private names (top-level names are
+still unique across the program; proposal `docs/proposals/MODULE-PRIVATE-NAMES-V0.1.md`, branch
+`lane/language/module-private`, not merged).
+- user generics with interfaces (`interface Comparable<T>`) *(done: generic structs, enums and
+  functions monomorphised before checking, #953, #954; inference, #955, #960; instances named as in
+  source, #956; each generic checked once for every `T`, #959; interfaces, impls and constraints
+  with static dispatch, #961)*
+- `public`/`private` visibility for module members *(done, as `export`, David's decisions of
+  8 December: private by default, #972; an exported declaration exposes no private type, #1028;
+  generated names cannot be written, #1012)*
+- closures that capture by value (no dangling references) *(done: function types and closures
+  by defunctionalisation, #973)*
+- error handling: `Result<T, E>` with `?` propagation (no exceptions) *(done, #962)*
 
-### v0.6 — Safe systems access
-- capability-based I/O: `main(Capabilities caps)`. Code can only touch files,
-  directories, network hosts and environment variables it was handed
-  (addresses CWE-22, CWE-918, and supply-chain blast radius)
-- `Path` type with traversal-safe joining
-- real `run()` (posix_spawn, never a shell) and SQL drivers with prepared statements
+### v0.6 — Safe systems access *(in progress)*
+*Status at 10 December 2026:* directory and network capabilities, `NetAddress`, constant
+parameters, the terminal as a sink, Seachest's random and AEAD services and the first
+standard-library modules are on `main`. Remaining: path types and the removal of path-taking
+builtins (in progress), the rest of the sink-types stack (in progress), environment-variable
+capabilities, a real `run()` (deliberately deferred, S3a), SQL drivers, linear-time regex, and
+`seal()`/`open()` with algorithm tags and key rotation as a language-level API. The plan of
+work is [SINK-TYPES-V0.1.md](proposals/SINK-TYPES-V0.1.md) (decisions S0–S6 and S3a, 9 December)
+and [STDLIB-V06-PLAN.md](proposals/STDLIB-V06-PLAN.md).
+- capability-based I/O: code can only touch files, directories, network hosts and environment
+  variables it was handed (addresses CWE-22, CWE-918, and supply-chain blast radius)
+  *(partly done: rather than `main(Capabilities caps)`, authorities are issued by builtins
+  callable only in `main` or a test (CWE-250): `Directory` with read/write/create/list rights on
+  Linux, macOS and stage 0, #976, #1003; capability-scoped TCP and UDP clients with byte and
+  connection budgets, IPv6 first, #930, #931; authenticated datagrams, #932. Network peers are
+  `NetAddress` values made only from a checked literal or the operator's audited command-line
+  argument, never from a string (S4, network half, #1052). Not yet: environment variables
+  (`secret_env` takes a literal name but is ambient), directory roots chosen at run time (S4,
+  other half), and the ambient `read_file`/`write_file` builtins, which remain until paths land)*
+- `Path` type with traversal-safe joining *(in progress, and changed by decision: path types are
+  a `Directory` capability plus a validated relative path, not a free-standing `Path`; branch
+  `lane/language/sink-paths` (with `Bytes` for binary file data, S2) and draft PRs #971 and #981.
+  On `main`, `validate_path` already refuses segments that resolve to another file or a device,
+  #890)*
+- real `run()` (posix_spawn, never a shell) and SQL drivers with prepared statements *(not
+  started as real sinks: both are still demonstration sinks that print what they would run.
+  Decision S3a (9 December) deliberately defers a real `run()` until programs declare their
+  interfaces; until then `run()` takes data only as a number in an option's value. `Arg`, the
+  `CSource` vocabulary and `ByteInt` are in progress on `lane/language/sink-stack`, PRs #1011,
+  #1013, #1017; file contents (S2) in #1014. On `main`: constant parameters, S5, and the
+  terminal as a sink with the compiler doing the encoding, S1, #999)*
 - resource limits: size-bounded input types, mandatory timeouts, linear-time regex (CWE-400)
-- secure random API (`random_bytes`, `random_int`)
-- authenticated encryption `seal()` / `open()` with algorithm tags; key rotation support
+  *(partly done: the input builtins take explicit byte limits; network operations take mandatory
+  monotonic deadlines and budgets (NETWORK-CLIENT-V0.1); Chronometer deadlines, #937, #975.
+  Not yet: a regex engine of any kind, linear-time or not. Termination checking (D16) extends
+  this item to loops and recursion: in progress, see v0.7)*
+- secure random API (`random_bytes`, `random_int`) *(done in Seachest: `seachest_random()` from
+  `lib/seachest/api.cap`, CTR_DRBG with AES-256 and SP 800-90B health tests, #977; programs cannot
+  call the raw OS source. No `random_int` convenience yet)*
+- authenticated encryption `seal()` / `open()` with algorithm tags; key rotation support *(partly
+  done in Seachest: `seachest_aead_seal`/`seachest_aead_open` (AES-256-GCM), KEM-to-AEAD (#870),
+  AES key wrapping for keys at rest (#928). Not yet: algorithm-tagged output and key rotation)*
+- standard library, first modules *(done: `import std "name";` (#974), `std/utf8` (#963),
+  `std/num` (#964), `std/text` (#966), `std/encoding` (#967), `std/chronometer` (#975). In
+  progress as drafts: `std/collections` #968, `std/json` #969, `std/path` #971, `std/fs` #981)*
 
-### v0.7 — Concurrency *(proposed; research and reference prototypes active)*
-- structured task lifetimes, ownership transfer and bounded channels as the first
-  implementable concurrency subset; race freedom, cancellation, failure propagation,
-  completion and progress are separate properties with separate evidence gates
-- typed locks and more general shared mutable state only after the minimal task/channel
-  semantics and invariants are stable
+### v0.7 — Concurrency *(proposed; design decided, first slices on `main`)*
+*Status at 10 December 2026:* the plan changed by David's decisions D1–D29 of 10 December
+(recorded in the concurrency implementation plan, PR #1044, not yet merged): concurrency is
+**Pony-style actors** (D2), each with its own heap, handling one message at a time and never
+blocking, on an M:N scheduler; crossing an actor boundary is a deep copy (D1, D24); **no
+`async`/`await`** (D2, D20) and **no session types** (D4), because nothing blocks and a wait
+cycle cannot be written; mailbox exhaustion is made inexpressible with linear credits (D15, D18);
+a trap stops the whole program (D3); lockables stay only as kernel forms (D27). D16 adds
+**termination checking** language-wide (`decreases` measures, step and hop budgets), whose census
+and design are in PR #1049 (decisions T1–T10, 10 December) and whose first stage is on branch
+`lane/language/termination-syntax`. On `main`: the single-threaded Watch event loop (slice C1,
+#939), linear values in enum payloads and struct fields (A2, A3, #1051), and lockable fields
+checked through enum payloads (A1, #1048). Remaining: everything in #1044's pull-request chain:
+the actor checker rules, scheduler, per-actor heaps and mailboxes on both runtimes, stage 0
+refusing actors (D11), the model and proofs.
+- ~~structured task lifetimes, ownership transfer and bounded channels as the first
+  implementable concurrency subset~~ *(superseded by actors, D2; race freedom, cancellation,
+  failure propagation, completion and progress remain separate properties with separate evidence
+  gates)*
+- ~~typed locks and more general shared mutable state only after the minimal task/channel
+  semantics and invariants are stable~~ *(superseded: no shared mutable state between actors and
+  no user atomics in 1.0, D7; lockables and `lock_order` kept for the kernel only, D27)*
 - kernel-oriented forms remain a separate design stream (section 7, K1.2–K1.5)
-- `async` I/O follows the capability and resource contracts; no concurrency guarantee
-  is implied by the current language/runtime
+- ~~`async` I/O follows the capability and resource contracts~~ *(superseded: no `async`, D2;
+  I/O goes through the event loop or an I/O thread that answers with messages)*. No concurrency
+  guarantee is implied by the current language/runtime
 
-### v0.8 — Policies, proven
-- `assert never ...` policy properties checked by an SMT solver, with counter-examples
+### v0.8 — Policies, proven *(in progress; protected-by-default done)*
+*Status at 10 December 2026:* the protected-by-default rule and `access` blocks (stage 1) are
+on `main`. Remaining: SMT-checked `assert never` properties, the proof that guarding policies
+imply the `access` blocks (CWE-863 stages 2 to 4), the release-build witness of refusal (#1001,
+in progress, held for David), the classification RFC (draft), a policy coverage report and policy
+mutation testing (neither started).
+- `assert never ...` policy properties checked by an SMT solver, with counter-examples *(not
+  started. Related, on `main`: `access` blocks state who may read, write and delete each sensitive
+  struct in a decidable logic, CWE-863 stage 1, #942, design
+  [AUTHORISATION-SPECS](architecture/AUTHORISATION-SPECS.md); open: #1001, under `--release` a
+  witness that every policy can refuse, and `trust()` an error)*
 - `sensitive struct`: every access is protected by default (closes the CWE-862 "forgot to mark it" gap).
   Behind an entry point this is now the rule for every struct and value-carrying enum unless it is
   declared `public struct` or `public enum`, with input labels keeping outside data out of public
-  types (R1–R3 and D1, [PROTECTED-BY-DEFAULT](architecture/PROTECTED-BY-DEFAULT.md); in SPEC.md).
+  types (R1–R3 and D1, [PROTECTED-BY-DEFAULT](architecture/PROTECTED-BY-DEFAULT.md); in SPEC.md;
+  #885, #891, #893, #897, #900). *(done)*
   The data-classification RFC ([CLASSIFICATION-RFC](architecture/CLASSIFICATION-RFC.md), draft)
   turns `sensitive struct` into `classified(L) struct`, with project classifications that force
-  ISM controls, labels from data sources and no write-down
-- policy coverage report in CI
-- mutation testing for policies: the compiler weakens a rule and checks that a test fails
+  ISM controls, labels from data sources and no write-down *(not started in code)*
+- policy coverage report in CI *(not started)*
+- mutation testing for policies: the compiler weakens a rule and checks that a test fails *(not
+  started; the suite's mutation testing covers the compiler, not policies)*
 
-### v0.9 — Web
-- typed HTML templates (`Html` type; XSS becomes a type error)
+### v0.9 — Web *(in progress; typed HTML on `main`)*
+*Status at 10 December 2026:* remaining are the web framework and its cookieless authentication
+(designed, not started) and typed JSON and form decoders (JSON in progress as draft #969).
+- typed HTML templates (`Html` type; XSS becomes a type error) *(done for the type: every `Html`
+  value is complete markup, checked against an HTML tokenizer, CWE-79, #910; `html"…"` literals
+  parsed at compile time with `Html<C>` content categories, stage 1 of
+  [HTML-TYPED-TREE](HTML-TYPED-TREE.md), #912, #913. Templates beyond literals: later stages)*
 - web framework with session expiry and auth flows built in. Authentication is cookieless: every
   request is signed with a device-bound session key, so CSRF is prevented by construction
   ([AUTH-FORMS-RFC](architecture/AUTH-FORMS-RFC.md) Amendment 1, David's decision MM-D1)
-- typed decoders for JSON and forms that produce `Tainted` fields
+  *(not started; routes and the protected-by-default rule behind public routes are on `main`)*
+- typed decoders for JSON and forms that produce `Tainted` fields *(in progress: `std/json`,
+  draft #969; forms not started)*
 
-### v0.10 — Interop and packages
-- foreign code (existing C libraries) runs isolated, never in-process unchecked: in a separate process or a WebAssembly sandbox, behind a typed, checked interface whose inputs and outputs are `Tainted`
+### v0.10 — Interop and packages *(proposed)*
+*Status at 10 December 2026:* none of the three items is implemented. Supply-chain groundwork
+exists (SBOM generation and validation, `scripts/sbom.py`; release archives and workflows checked
+by `tests/supply`), and Seachest membership is decided by the module's pinned content rather than
+its path (#1054), a first instance of identifying code by content.
+- foreign code (existing C libraries) runs isolated, never in-process unchecked: in a separate process or a WebAssembly sandbox, behind a typed, checked interface whose inputs and outputs are `Tainted` *(not started)*
 - package manager: signed packages, lockfiles, capability manifests per dependency; the IDE's
-  live SBOM, vulnerability checks and default remediation build on these (section 5)
-- audit command: lists every `trust()`, isolated foreign component and suppressed warning in a project
+  live SBOM, vulnerability checks and default remediation build on these (section 5) *(not started)*
+- audit command: lists every `trust()`, isolated foreign component and suppressed warning in a
+  project *(not started as a command; `warning[AUDIT]` diagnostics exist. Decision S0 deletes
+  `trust()` and #1001 makes it an error under `--release`, so the audit's contents will change)*
 
-### v1.0 — Stable (release proposal; acceptance gates apply)
+### v1.0 — Stable (release proposal; acceptance gates apply) *(proposed; specification in progress)*
+*Status at 10 December 2026:* the stable-core specification exists as a working draft, with a
+checked grammar, executable examples and a published site; everything else remains.
 - language and standard library stability guarantee with a complete normative specification
+  *(in progress: [the stable core](../spec/index.md), working draft, #1031, published at
+  https://davidfernee.github.io/Capstan/; the features on [spec/not-yet-stable.md](../spec/not-yet-stable.md)
+  are not yet covered, and no stability guarantee has been given)*
 - mandatory, explicitly scoped assurance case for the checker and runtime; formal results are reported by theorem scope and implementation correspondence, not as an optional marketing label
+  *(in progress: [ASSURANCE-CASE](assurance/ASSURANCE-CASE.md) and the
+  [V1 release scorecard](assurance/V1-RELEASE-SCORECARD.md); G0 accepted 5 December, G1
+  contracts I01 and I02 frozen candidates, I03 to I07 awaiting acknowledgement; see
+  [STATUS.md](STATUS.md))*
 - backend support is selected and accepted independently; WebAssembly and native targets are not assumed complete merely by being listed here
+  *(native x86-64 Linux backend compiles the whole language but is not the default; ARM64 is in
+  drafts #921, #947, #948; no WebAssembly backend)*
 
 ## 5. Tooling and IDE
 
