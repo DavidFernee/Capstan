@@ -725,7 +725,9 @@ add(918, "Server-side request forgery", "reject",
     "CWE-918",
     "A network issuer takes a NetAddress, which only net_address() of a literal the compiler checks, or host_arg_address() "
     "from the operator's command line in main, makes: no string, Tainted or int becomes one (SINK-TYPES-NETWORK-V0.1). "
-    "There is no host-name resolution, so no rebinding, and link-local and cloud metadata addresses are never granted. "
+    "There is no host-name resolution, so no rebinding. Never granted: link-local addresses (169.254.0.0/16, fe80::/10) "
+    "and the endpoints fd00:ec2::254, fd00:ec2::23, fd20:ce::254, 100.100.100.200 and 168.63.129.16. "
+    "NAT64 with a network-specific prefix (RFC 6052) can still reach a metadata address through a public-looking one. "
     "Which of the addresses the source names the input selects is the program's logic.")
 add(1188, "Insecure default initialization of resource", "reject",
     "struct Config { bool tls; }\nint main() { Config c = new Config{}; return 0; }", "CWE-908",

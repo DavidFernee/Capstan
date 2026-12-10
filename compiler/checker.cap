@@ -5005,12 +5005,15 @@ string na_class6(List<int> v) {
         if (v[j] != 0) { zero = false; }
     }
     if (zero && v[15] == 1) { return "loopback"; }
-    // fd00:ec2::254, the AWS instance metadata service over IPv6 (decision N2).
-    bool imds = v[0] == 253 && v[1] == 0 && v[2] == 14 && v[3] == 194 && v[14] == 2 && v[15] == 84;
+    // Metadata and credential services inside fc00::/7 (decision N2): fd00:ec2::254 (AWS
+    // instance metadata), fd00:ec2::23 (AWS EKS Pod Identity Agent), fd20:ce::254 (GCP metadata).
+    bool middle = true;
     for (int m = 4; m < 14; m += 1) {
-        if (v[m] != 0) { imds = false; }
+        if (v[m] != 0) { middle = false; }
     }
-    if (imds) { return ""; }
+    if (middle && v[0] == 253 && v[1] == 0 && v[2] == 14 && v[3] == 194
+        && ((v[14] == 2 && v[15] == 84) || (v[14] == 0 && v[15] == 35))) { return ""; }
+    if (middle && v[0] == 253 && v[1] == 32 && v[2] == 0 && v[3] == 206 && v[14] == 2 && v[15] == 84) { return ""; }
     if ((v[0] & 254) == 252) { return "private"; }
     if ((v[0] & 224) != 32) { return ""; }
     if (v[0] == 32 && v[1] == 1 && v[2] <= 1) { return ""; }
@@ -5105,7 +5108,7 @@ string na_literal_error(string text, bool ipv4) {
         return "an IPv4 address needs the IPv4 network family, which is not in this build (capstanc --net-ipv4; Schooner allows no IPv4)";
     }
     if (fc.len() == 1) {
-        return "this address is in no class any issuer grants (unspecified, link-local, multicast, documentation, IPv4 embedded in IPv6, a cloud metadata service, ...), so it could never be reached";
+        return "this address is in no class any issuer grants (unspecified, link-local, multicast, documentation, IPv4 embedded in IPv6, one of the listed metadata and credential endpoints, ...), so it could never be reached";
     }
     return "";
 }

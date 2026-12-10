@@ -157,12 +157,22 @@ address the authority holds and connects to for its whole life; nothing is looke
 names are added (decision N3) the same holds if resolution is itself an issuer in `main` that
 classifies and pins each resolved address in the authority.
 
-**C11. Cloud metadata endpoints are never granted.** On `main` the IPv4 link-local range,
-`169.254.0.0/16` (AWS, Azure, GCP, OpenStack metadata), is never granted, but three metadata
-services sit inside classes that are granted: `fd00:ec2::254` (AWS, IPv6; in `fc00::/7`,
-`"private"`), `100.100.100.200` (Alibaba Cloud; in `100.64.0.0/10`, `"private"`) and
-`168.63.129.16` (Azure's host endpoint; `"public"`). They are now in no class, on all three
-implementations. Oracle Cloud's `192.0.0.192` was already refused (`192.0.0.0/24`). Decision N2.
+**C11. Five listed metadata and credential endpoints are never granted.** On `main` the IPv4
+link-local range, `169.254.0.0/16` (where AWS, Azure, GCP and OpenStack serve metadata over IPv4),
+is never granted, and neither is Oracle Cloud's `192.0.0.192` (`192.0.0.0/24`). Five more
+addresses sit inside classes that are granted, and are now in no class, on all three
+implementations:
+
+| Address | Service | Class it was in |
+|---|---|---|
+| `fd00:ec2::254` | AWS instance metadata (IPv6) | `fc00::/7`, `"private"` |
+| `fd00:ec2::23` | AWS EKS Pod Identity Agent (IPv6) | `fc00::/7`, `"private"` |
+| `fd20:ce::254` | GCP metadata (IPv6) | `fc00::/7`, `"private"` |
+| `100.100.100.200` | Alibaba Cloud metadata | `100.64.0.0/10`, `"private"` |
+| `168.63.129.16` | Azure host endpoint | `"public"` |
+
+These are exactly the addresses enforced; no other metadata or credential endpoint is known to
+the checker or the runtimes, and an exact address is refused, not its neighbours. Decision N2.
 
 **C12. Literals anywhere, authority only in `main`.** `net_address` confers nothing, so a library
 may hold its default relay as a literal and export it; only `main` or a test turns it into an
@@ -250,13 +260,19 @@ selects is the program's logic.
 
 1. **The operator named the right peer.** An operator who passes the metadata address of a
    different cloud is refused only if it is in section C11's list.
-2. **The peer is who it says.** That is the sealed layer's job (`lib/net/sealed.cap`), not the
+2. **Metadata reached through translation.** NAT64 with a network-specific prefix (RFC 6052,
+   section 2.2) maps IPv4 into a prefix the network operator chooses, often inside `2000::/3`,
+   so the address that reaches `169.254.169.254` (or any private IPv4 address) looks public.
+   The well-known prefixes `64:ff9b::/96` and `64:ff9b:1::/48` are never granted, but a
+   network-specific prefix cannot be recognised without knowing it, so this is not closed. The
+   same holds for any translator or proxy on the path.
+3. **The peer is who it says.** That is the sealed layer's job (`lib/net/sealed.cap`), not the
    address's.
-3. **Bytes on an authorised connection.** `tcp_send` and `udp_send` still take a `string`, and
+4. **Bytes on an authorised connection.** `tcp_send` and `udp_send` still take a `string`, and
    only `lib/net/` should call them (SINK-TYPES-V0.1, inventory row "tcp_send, udp_send bytes";
    limit 2). An HTTP request target or header built from input is the protocol library's sink type,
    to be designed with the first protocol library.
-4. **`host_display()`** connects to the Unix socket the session names in `$WAYLAND_DISPLAY` and
+5. **`host_display()`** connects to the Unix socket the session names in `$WAYLAND_DISPLAY` and
    `$XDG_RUNTIME_DIR`. That is the session's designation of its display, issued in `main`; it is
    not a network address and is unchanged.
 
@@ -267,7 +283,7 @@ S4 is implemented as recorded. These go beyond it; each is implemented as recomm
 | | Question | Options | Recommendation |
 |---|---|---|---|
 | N1 | Is the port part of the address? | (a) one `NetAddress` of address and port; (b) an address type and a free `int` port; (c) a port type | (a): a port chosen by input chooses the service (section 1). Implemented |
-| N2 | Cloud metadata endpoints inside granted classes (`fd00:ec2::254`, `100.100.100.200`, `168.63.129.16`)? | (a) never granted, like `169.254.0.0/16`; (b) leave them to `reach` | (a). A program that truly needs one would get its own issuer, reviewed as such. Implemented |
+| N2 | Metadata and credential endpoints inside granted classes (`fd00:ec2::254`, `fd00:ec2::23`, `fd20:ce::254`, `100.100.100.200`, `168.63.129.16`)? | (a) never granted, like `169.254.0.0/16`; (b) leave them to `reach` | (a). A program that truly needs one would get its own issuer, reviewed as such. Implemented |
 | N3 | Host names | (a) none in v0.1 (IP literals only, as the runtime is today); (b) literal names resolved at issue, each result classified and pinned in the authority | (a) now; (b) when a protocol needs it, as an issuer in `main`, so rebinding stays closed (C10) |
 | N4 | Operator addresses: from the command line only? | (a) `host_arg_address(i)` only; (b) also from the environment or a configuration file | (a), as the paths design's C12: a configuration file's text is `Tainted` and is exactly what S4 refuses. Implemented |
 

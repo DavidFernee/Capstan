@@ -43,6 +43,8 @@ V6 = [
     ("fd00::10000", "-"), ("fd00::g", "-"), ("127.0.0.1", "-"), ("", "-"), ("localhost", "-"),
     # Cloud metadata inside a granted class: never granted (decision N2), and its neighbours are.
     ("fd00:ec2::254", "-"), ("fd00:ec2::253", "private"), ("fd00:ec2::1:254", "private"),
+    ("fd00:ec2::23", "-"), ("fd00:ec2::22", "private"), ("fd00:ec2::1:23", "private"),
+    ("fd20:ce::254", "-"), ("fd20:ce::253", "private"), ("fd20:ce::1:254", "private"), ("fd20:cf::254", "private"),
 ]
 V6_CASES = [("[%s]:443" % a, c) for a, c in V6]
 

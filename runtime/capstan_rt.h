@@ -2741,9 +2741,15 @@ static const char *cap_net_class6(const uint8_t *v) {
     int zero = 1;
     for (int j = 0; j < 15; j++) if (v[j]) zero = 0;
     if (zero && v[15] == 1) return "loopback";
-    /* fd00:ec2::254, the AWS instance metadata service over IPv6 (SINK-TYPES-NETWORK-V0.1 N2). */
-    static const uint8_t imds[16] = { 0xfd, 0x00, 0x0e, 0xc2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02, 0x54 };
-    if (memcmp(v, imds, 16) == 0) return NULL;
+    /* Metadata and credential services inside fc00::/7 (SINK-TYPES-NETWORK-V0.1 N2):
+       fd00:ec2::254 (AWS instance metadata), fd00:ec2::23 (AWS EKS Pod Identity Agent),
+       fd20:ce::254 (GCP metadata). */
+    static const uint8_t never6[3][16] = {
+        { 0xfd, 0x00, 0x0e, 0xc2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02, 0x54 },
+        { 0xfd, 0x00, 0x0e, 0xc2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x00, 0x23 },
+        { 0xfd, 0x20, 0x00, 0xce, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x02, 0x54 },
+    };
+    for (int k = 0; k < 3; k++) if (memcmp(v, never6[k], 16) == 0) return NULL;
     if ((v[0] & 0xfe) == 0xfc) return "private";
     if ((v[0] & 0xe0) != 0x20) return NULL;
     if (v[0] == 0x20 && v[1] == 0x01 && v[2] <= 0x01) return NULL;                /* 2001::/23, Teredo included */

@@ -3050,10 +3050,14 @@ string rt_net_class6(string v) {
         if (v.at(j) != 0) { zero = false; }
     }
     if (zero && v.at(15) == 1) { return "loopback"; }
-    // fd00:ec2::254, the AWS instance metadata service over IPv6 (SINK-TYPES-NETWORK-V0.1 N2).
-    string imds = char_str(253) + char_str(0) + char_str(14) + char_str(194);
-    for (int m = 4; m < 14; m += 1) { imds = imds + char_str(0); }
-    if (v == imds + char_str(2) + char_str(84)) { return ""; }
+    // Metadata and credential services inside fc00::/7 (SINK-TYPES-NETWORK-V0.1 N2):
+    // fd00:ec2::254 (AWS instance metadata), fd00:ec2::23 (AWS EKS Pod Identity Agent),
+    // fd20:ce::254 (GCP metadata).
+    string zeros = "";
+    for (int m = 4; m < 14; m += 1) { zeros = zeros + char_str(0); }
+    string aws = char_str(253) + char_str(0) + char_str(14) + char_str(194) + zeros;
+    string gcp = char_str(253) + char_str(32) + char_str(0) + char_str(206) + zeros;
+    if (v == aws + char_str(2) + char_str(84) || v == aws + char_str(0) + char_str(35) || v == gcp + char_str(2) + char_str(84)) { return ""; }
     if ((v.at(0) & 254) == 252) { return "private"; }
     if ((v.at(0) & 224) != 32) { return ""; }
     if (v.at(0) == 32 && v.at(1) == 1 && v.at(2) <= 1) { return ""; }                     // 2001::/23
