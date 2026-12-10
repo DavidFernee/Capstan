@@ -1,0 +1,1 @@
+- Propose content-pinned Seachest test authority and add rejection regressions for forged and one-byte-modified test sources (implementation pending).

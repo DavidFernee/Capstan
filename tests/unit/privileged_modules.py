@@ -141,6 +141,62 @@ def check_compiler(root, capstanc, src, work):
         fail("%s: --privileged-tests did not grant a file named on the command line (exit %d): %s" % (name, code, out[:600]))
 
 
+
+def check_seachest_tests(root, capstanc, work):
+    """The test flag enables reviewed bytes, not a directory or an imported caller."""
+    name = os.path.basename(capstanc)
+    proj = os.path.join(work, "seachest-pin")
+    os.makedirs(proj)
+    real = os.path.join(root, "tests", "seachest", "timer", "timer.cap")
+    original = open(real, "rb").read()
+    # A comment-only, exactly one-byte replacement; the clock calls remain identical.
+    if not original.startswith(b"// spec: builtins.crypto"):
+        fail("timer fixture changed: review the one-byte mutation")
+    changed = original.replace(b"// spec:", b"// Spec:", 1)
+    if len(changed) != len(original) or sum(a != b for a, b in zip(original, changed)) != 1:
+        fail("timer fixture mutation is not exactly one byte")
+    for directory in ("tests/seachest", "compiler", "ordinary"):
+        folder = os.path.join(proj, directory)
+        os.makedirs(folder)
+        forged = os.path.join(folder, "evil.cap")
+        open(forged, "w").write(
+            "int main() { return seachest_clock_ns() & 1; }\n")
+        for given in (forged, os.path.relpath(forged, proj)):
+            code, out = run([capstanc, "check", "--seachest-tests", given], proj)
+            if code != 1 or "error[CWE-284]: seachest_clock_ns() is internal to Seachest" not in out:
+                fail("%s: forged test %s not refused (exit %d): %s" % (name, given, code, out[:600]))
+        # A genuine test is privileged by its bytes, even in an ordinary directory.
+        genuine = os.path.join(folder, "timer.cap")
+        open(genuine, "wb").write(original)
+        for given in (genuine, os.path.relpath(genuine, proj)):
+            code, out = run([capstanc, "check", "--seachest-tests", given], proj)
+            if code != 0:
+                fail("%s: unchanged test %s not accepted (exit %d): %s" % (name, given, code, out[:600]))
+            code, out = run([capstanc, "check", given], proj)
+            if code != 1 or "error[CWE-284]: seachest_clock_ns() is internal to Seachest" not in out:
+                fail("%s: genuine test %s without the flag not refused (exit %d): %s" % (name, given, code, out[:600]))
+        open(genuine, "wb").write(changed)
+        for given in (genuine, os.path.relpath(genuine, proj)):
+            code, out = run([capstanc, "check", "--seachest-tests", given], proj)
+            if code != 1 or "error[CWE-284]: seachest_clock_ns() is internal to Seachest" not in out:
+                fail("%s: one-byte-modified real test %s not refused (exit %d): %s" % (name, given, code, out[:600]))
+    # The general internal-call gate and the two test-specific builtins must agree.
+    evil = os.path.join(proj, "tests", "seachest", "evil.cap")
+    open(evil, "w").write(
+        "int main() { return sc_sha256(new List<int>()).len() + seachest_jitter_steps(0); }\n")
+    sha = os.path.join(root, "lib", "seachest", "sha256.cap")
+    code, out = run([capstanc, "check", "--seachest-tests", sha, evil], proj)
+    if code != 1 or not all(w in out for w in (
+            "error[CWE-284]", "sc_sha256", "seachest_jitter_steps() is internal to Seachest")):
+        fail("%s: forged internal call/jitter probe not refused (exit %d): %s" % (name, code, out[:800]))
+    open(evil, "w").write(
+        "int main() { SeachestModule m = seachest_open_for_failure_test(0); return 0; }\n")
+    api = os.path.join(root, "lib", "seachest", "api.cap")
+    code, out = run([capstanc, "check", "--seachest-tests", api, evil], proj)
+    if code != 1 or "error[CWE-489]: seachest_open_for_failure_test() is for Seachest's own tests" not in out:
+        fail("%s: forged failure-test service not refused (exit %d): %s" % (name, code, out[:800]))
+
+
 def main():
     if len(sys.argv) < 3:
         sys.exit(__doc__)
@@ -149,9 +205,10 @@ def main():
     for capstanc in sys.argv[2:]:
         with tempfile.TemporaryDirectory() as work:
             check_compiler(root, os.path.abspath(capstanc), src, work)
+            check_seachest_tests(root, os.path.abspath(capstanc), work)
     print("privileged modules: %d pinned texts; %d compiler(s) refuse proj/compiler/evil.cap and a one-byte change "
           "to codegen.cap, accept the unchanged sources anywhere, refuse --privileged-tests with --release, and "
-          "grant it to named files only" % (rows, len(sys.argv) - 2))
+          "grant it to named files only; Seachest test authority requires unchanged pinned bytes and the flag" % (rows, len(sys.argv) - 2))
 
 
 if __name__ == "__main__":
