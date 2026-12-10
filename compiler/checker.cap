@@ -6516,8 +6516,11 @@ void check_concrete(Checker c, List<Node> decls, bool need_main) {
                 if (contains_grant(ft)) {
                     error_at(c.ctx, fd, "CWE-613", "grants cannot be stored in struct fields; a grant must not outlive the request that obtained it");
                 }
-                if (d.n == 2 && !guarded_field_ok(c, ft)) {
-                    error_at(c.ctx, fd, "CWE-667", "a field of lockable struct " + d.s + " must be a plain value (int, bool, string, enum) or another lockable struct, so no reference to the protected data can leave its lock");
+                if (d.n == 2) {
+                    string why = guarded_why(c, ft, new Map<int>());
+                    if (why != "") {
+                        error_at(c.ctx, fd, "CWE-667", "a field of lockable struct " + d.s + " must be a plain value (int, bool, string or Tainted), another lockable struct, an optional of these, or an enum whose every payload is one of these, so no reference to the protected data can leave its lock; this field holds " + why);
+                    }
                 }
                 if (contains_linear(c, ft)) {
                     error_at(c.ctx, fd, "CWE-772", "linear values cannot be stored in struct fields: the checker tracks each one through local variables, parameters and return values only");
@@ -7069,12 +7072,41 @@ void check_linear(Checker c, List<Node> decls) {
 // inside its own critical section. Capstan has no threads yet, so the lock does
 // nothing at run time: the block compiles to its body.
 
-bool guarded_field_ok(Checker c, Type t) {
-    if (t.k == TY_INT || t.k == TY_BOOL || t.k == TY_STR || t.k == TY_TAINT || t.k == TY_ENUM) { return true; }
-    if (t.k == TY_STRUCT) {
-        if (let st = c.structs.get(t.name)) { return st.n == 2; }
+// A guarded field holds a value that no reference can reach the protected data through: int,
+// bool, a string, Tainted, another lockable struct (which has its own lock), an optional of one of
+// these, or an enum (including an instance of a generic enum such as Result) whose every payload
+// is one of these, recursively. A function type is refused: it is a generated enum whose payloads
+// are the captures of every closure of that type, and a capture can be a reference. Returns ""
+// when `t` is allowed, otherwise what makes it a reference. Each enum is judged once per field;
+// one already under judgement counts as allowed, since its own payloads decide.
+string guarded_why(Checker c, Type t, Map<int> memo) {
+    if (t.k == TY_INT || t.k == TY_BOOL || t.k == TY_STR || t.k == TY_TAINT) { return ""; }
+    if (t.k == TY_OPT && t.args.len() == 1) { return guarded_why(c, t.args[0], memo); }
+    if ((t.k == TY_ENUM || t.k == TY_STRUCT) && t.name.len() >= 3 && t.name.slice(0, 3) == "$fn") {
+        return "a function value, whose closures can capture references";
     }
-    return false;
+    if (t.k == TY_STRUCT && !c.enums.has(t.name)) {
+        if (let st = c.structs.get(t.name)) {
+            if (st.n == 2) { return ""; }
+        }
+        return "a reference to " + type_str(t);
+    }
+    if (t.k == TY_ENUM || t.k == TY_STRUCT) {
+        if (memo.has(t.name)) { return ""; }
+        memo.set(t.name, 1);
+        if (let en = c.enums.get(t.name)) {
+            for (int v = 0; v < en.kids.len(); v += 1) {
+                Node vn = en.kids[v];
+                for (int f = 0; f < vn.kids.len(); f += 1) {
+                    string why = guarded_why(c, ty_of(vn.kids[f]), memo);
+                    if (why != "") { return "enum " + type_str(t) + " carrying, in " + vn.s + ", " + why; }
+                }
+            }
+            return "";
+        }
+        return "an unknown enum " + type_str(t);
+    }
+    return "a reference to " + type_str(t);
 }
 
 string node_path_text(Node e) {

@@ -810,6 +810,14 @@ static void cap_map_compact(CapMap *m) {
     for (int64_t t = w; t < m->used; t++) { m->keys[t] = NULL; m->vals[t] = cap_vp(NULL); m->hashes[t] = 0; }
     m->used = w;
     if (m->index_cap > 0) {
+        /* A map that has shrunk far below its peak uses a prefix of its index: clearing
+           and probing an index sized for the peak made every later compaction, and so
+           every later removal from a nearly empty map, linear in that peak (CWE-407).
+           The capacity is halved while fewer than an eighth of the slots would be used
+           (never below 16), which leaves the index under a quarter full: it grows again
+           only when the entries double (cap_map_set, at half full), so a map near a
+           boundary does not resize at every step. Nothing is allocated. */
+        while (m->index_cap > 16 && w < m->index_cap / 8) m->index_cap /= 2;
         memset(m->index, 0, sizeof(int64_t) * (size_t)m->index_cap);
         cap_map_fill_index(m);
     }
