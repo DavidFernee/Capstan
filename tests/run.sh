@@ -1615,7 +1615,7 @@ PYEOF
   done
   (( iofail )) || ok "standard input, read_line, read_bytes and files: the io programs give their expected output"
   # The tools, compiled natively, against their own test drivers.
-  if "$C" native -o "$tmp/lsp.n" --rt "$NRT" "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen}.cap "$ROOT/tools/lsp.cap" >"$tmp/lspn.err" 2>&1 && chmod +x "$tmp/lsp.n" &&
+  if "$C" native --seachest-tests -o "$tmp/lsp.n" --rt "$NRT" "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,seachest_embed}.cap "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/tools/lsp.cap" >"$tmp/lspn.err" 2>&1 && chmod +x "$tmp/lsp.n" &&
      out="$($PY "$ROOT/tests/lsp/sessions.py" "$tmp/lsp.n" 2>&1)" && out2="$($PY "$ROOT/tests/lsp/fuzz.py" "$tmp/lsp.n" 40 "${FUZZ_SEED:-$RANDOM}" 2>&1)"; then
     ok "native language server: $out; fuzzed sessions clean"
   else bad "native language server" "${out:-} ${out2:-} $(head -2 "$tmp/lspn.err")"; fi
@@ -2173,12 +2173,13 @@ esac
 
 section "lsp"
 L="$ROOT/build/capstan-lsp"
-LSP_SRC="$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen}.cap) $ROOT/tools/lsp.cap"
-if "$C" build -o "$tmp/lsp.c" $LSP_SRC >"$tmp/log" 2>&1 && "$CC" $WFLAGS "$tmp/lsp.c" -o "$L" 2>>"$tmp/log"; then
+LSP_SRC="$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,seachest_embed}.cap) $ROOT/lib/seachest/sha256.cap $ROOT/compiler/seachest_pin.cap $ROOT/tools/lsp.cap"
+if "$C" build --seachest-tests -o "$tmp/lsp.c" $LSP_SRC >"$tmp/log" 2>&1 && "$CC" $WFLAGS "$tmp/lsp.c" -o "$L" 2>>"$tmp/log"; then
   if [[ ! -s "$tmp/log" ]]; then ok "language server builds with no warnings and no trust(); warning-free C"; else bad "lsp build" "$(head -3 "$tmp/log")"; fi
 else bad "lsp build" "$(head -3 "$tmp/log")"; fi
 if out="$($PY "$ROOT/tests/lsp/sessions.py" "$L" 2>&1)"; then ok "$out"; else bad "lsp sessions" "$out"; fi
 if out="$($PY "$ROOT/tests/stdroot/lsp_std.py" "$L" "$ROOT" 2>&1)"; then ok "${out#ok }"; else bad "lsp: import std" "$out"; fi
+if out="$($PY "$ROOT/tests/lsp/seachest.py" "$L" "$ROOT" 2>&1)"; then ok "${out#ok }"; else bad "lsp: Seachest membership" "$out"; fi
 LSP_N=40; (( FULL )) && LSP_N=1000
 if out="$($PY "$ROOT/tests/lsp/fuzz.py" "$L" $LSP_N "${FUZZ_SEED:-$RANDOM}" 2>&1)"; then ok "$out"; else bad "lsp fuzz" "$out"; fi
 if "$CC" $SAN "$tmp/lsp.c" -o "$tmp/lspsan" 2>/dev/null; then

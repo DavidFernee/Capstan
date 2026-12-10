@@ -215,8 +215,9 @@ integrity test, and always false in a C build. The registration covers PBKDF2 at
   how its path is spelt, in the compiler, the native backend and stage 0 alike. The compiler
   refuses (CWE-494) a file in a `lib/seachest/` directory that is not Seachest (a modified,
   substituted or added file), and any file that Seachest would run (a file one of its files
-  imports, or the builtins' `builtins.cap`) that is not Seachest, whatever its directory is
-  called. So what the backend seals is always Seachest as released with that compiler, and
+  imports, or the `builtins.cap` beside its `api.cap`, even one the program imports itself)
+  that is not Seachest, whatever its directory is called; only Seachest may declare the
+  functions the hash and password builtins compile to. Stage 0 refuses the same files. So what the backend seals is always Seachest as released with that compiler, and
   the integrity test attests that.
 - **Integrity test.** When Capstan's native backend builds a program, it computes a
   SHA-256 digest over the executable's code and Seachest's constant data, and seals the

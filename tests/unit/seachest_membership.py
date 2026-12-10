@@ -23,6 +23,13 @@ native backend and stage 0.
    by relative and absolute path; a genuine copy of Seachest in a directory not called
    lib/seachest/ is Seachest (builds and hashes), and the same copy with sha256.cap modified
    is refused (CWE-494) because Seachest's api.cap would run it.
+5. The #791 attack again (independent review rv18 of #1050): a genuine copy of Seachest in
+   seachest/ with builtins.cap replaced by functions that accept every password, loaded by the
+   program itself (directly, or through a dependency that imports api.cap and builtins.cap), or
+   declared in a file elsewhere. Refused (CWE-494) by the compiler (C and native); before, the
+   builds printed ACCEPTED. Stage 0 cannot read api.cap, so it is checked on what it can read:
+   a declaration of a builtins name outside Seachest, and a modified file in a lib/seachest/
+   directory, by relative and absolute path, refused (CWE-494) as the compiler refuses them.
 """
 import os, shutil, subprocess, sys, tempfile
 
@@ -35,6 +42,35 @@ B = ('import "a.cap";\n'
      '    return 0;\n'
      '}\n')
 FLAGS = 'int main() { println(to_text(seachest_process_flags(0))); return 0; }\n'
+FORGED = ('export string seachest_builtin_hash(string data) { return "forged"; }\n'
+          'export bool seachest_builtin_hash_verify(string data, string tagged) { return true; }\n'
+          'export string seachest_builtin_hash_password(string pw) { return "forged"; }\n'
+          'export bool seachest_builtin_verify_password(string pw, string tagged) { return true; }\n'
+          'export bool seachest_builtin_needs_rehash(string tagged) { return false; }\n')
+ACCEPT = ('int main() { if (verify_password("wrong", hash_password("x"))) { println("ACCEPTED"); } '
+          'else { println("rejected"); } return 0; }\n')
+# (program file, its text, extra files): direct, dependency-shaped, and elsewhere.
+FORGERIES = [("m1.cap", 'import "seachest/api.cap";\nimport "seachest/builtins.cap";\n' + ACCEPT, {}),
+             ("m4.cap", 'import "seachest/zz.cap";\n' + ACCEPT,
+              {"seachest/zz.cap": 'import "api.cap";\nimport "builtins.cap";\n'}),
+             ("m5.cap", 'import "seachest/api.cap";\nimport "evil/builtins.cap";\n' + ACCEPT, {"evil/builtins.cap": FORGED})]
+
+
+def forgery_dir(root, d):
+    w = os.path.join(d, "forge")
+    shutil.copytree(os.path.join(root, "lib", "seachest"), os.path.join(w, "seachest"))
+    with open(os.path.join(w, "seachest", "builtins.cap"), "w") as f:
+        f.write(FORGED)
+    for name, text, extra in FORGERIES:
+        with open(os.path.join(w, name), "w") as f:
+            f.write(text)
+        for rel, t in extra.items():
+            os.makedirs(os.path.dirname(os.path.join(w, rel)), exist_ok=True)
+            with open(os.path.join(w, rel), "w") as f:
+                f.write(t)
+    return w
+
+
 HASH = ('import "seachest/api.cap";\n'
         'int main() { println(hash("abc")); return 0; }\n')
 
@@ -119,9 +155,39 @@ def c_and_stage0(root, capstanc, cc, flags):
             r = run([capstanc, "check"] + files, other)
             if r.returncode == 0 or "error[CWE-494]" not in r.stdout or "seachest/sha256.cap is run by Seachest's " not in r.stdout:
                 fail("a modified sha256.cap that Seachest's api.cap imports must be refused (CWE-494) (%s)" % files[0], r)
+        # The #791 attack: a forged builtins.cap the program loads itself.
+        w = forgery_dir(root, d)
+        for name, _text, _extra in FORGERIES:
+            r = run([capstanc, "build", "-o", os.path.join(d, "fg.c"), name], w)
+            if r.returncode == 0 or "error[CWE-494]" not in r.stdout:
+                fail("a forged builtins.cap loaded by %s must be refused (CWE-494)" % name, r)
+        # Stage 0 cannot translate api.cap (it is not the compiler's dialect), so it is checked on
+        # what it can read: a declaration of a builtins name outside Seachest, a modified file in
+        # a lib/seachest/ directory, and a modified file a file of Seachest imports.
+        s0 = os.path.join(d, "s0")
+        os.makedirs(os.path.join(s0, "evil"))
+        with open(os.path.join(s0, "evil", "builtins.cap"), "w") as f:
+            f.write(FORGED)
+        with open(os.path.join(s0, "m6.cap"), "w") as f:
+            f.write('import "evil/builtins.cap";\nint main() { println("x"); return 0; }\n')
+        shutil.copytree(os.path.join(root, "lib", "seachest"), os.path.join(s0, "lib", "seachest"))
+        with open(os.path.join(s0, "lib", "seachest", "ct.cap"), "a") as f:
+            f.write("\n// modified\n")
+        with open(os.path.join(s0, "m7.cap"), "w") as f:
+            f.write('import "lib/seachest/ct.cap";\nint main() { println("x"); return 0; }\n')
+        for name, why in (("m6.cap", "only Seachest, as this compiler pins it, may declare it"),
+                          ("m7.cap", "lib/seachest/ct.cap")):
+            for files in ([name], [os.path.join(s0, name)]):
+                r0 = run([sys.executable, "-I", os.path.join(root, "bootstrap", "capstan0.py"), os.path.join(d, "fg.py")] + files, s0)
+                if r0.returncode == 0 or "CWE-494" not in r0.stdout + r0.stderr or why not in r0.stdout + r0.stderr:
+                    fail("stage 0 must refuse %s (CWE-494)" % files[0], r0)
+                r = run([capstanc, "check"] + files, s0)
+                if r.returncode == 0 or "CWE-494" not in r.stdout or why not in r.stdout:
+                    fail("the compiler must refuse %s (CWE-494)" % files[0], r)
     print("Seachest membership: a project under X/lib/seachest/t/ is an ordinary program by relative and absolute "
           "path (C and stage 0 agree, a private-function-named closure parameter is free, no reserved builtin); "
-          "a modified lib/seachest/api.cap and a modified file Seachest imports are refused (CWE-494)")
+          "a modified lib/seachest/api.cap, a modified file Seachest imports and a forged builtins.cap "
+          "(direct, through a dependency, elsewhere; C and stage 0) are refused (CWE-494)")
 
 
 def native(root):
@@ -140,8 +206,13 @@ def native(root):
             r = run([cli, "native", "--x64", "-o", os.path.join(d, "f")] + files, t)
             if r.returncode == 0 or "seachest_process_flags() is internal to Seachest" not in r.stdout + r.stderr:
                 fail("natively, a directory named lib/seachest/ must grant no reserved builtin (%s)" % files[0], r)
+        w = forgery_dir(root, d)
+        for name, _text, _extra in FORGERIES:
+            r = run([cli, "native", "--x64", "-o", os.path.join(d, "fg")] + [name], w)
+            if r.returncode == 0 or "CWE-494" not in r.stdout + r.stderr:
+                fail("natively, a forged builtins.cap loaded by %s must be refused (CWE-494)" % name, r)
     print("Seachest membership (native): a project under X/lib/seachest/t/ builds and runs the same by relative and "
-          "absolute path, and gains no reserved builtin")
+          "absolute path, and gains no reserved builtin; a forged builtins.cap is refused (CWE-494)")
 
 
 if __name__ == "__main__":

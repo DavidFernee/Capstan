@@ -1,7 +1,7 @@
 // Which files are Seachest, Capstan's cryptographic module, and which are refused for claiming
 // to be. Shared by the compiler loader (main.cap) and the native workspace drivers
 // (tools/native_driver.cap, tools/native_aggregate_driver.cap); stage 0 decides membership the
-// same way (bootstrap/capstan0.py, _seachest_member).
+// same way, and refuses the same files (bootstrap/capstan0.py, _seachest_member).
 //
 // Membership is a property of the module's pinned identity, never of where a file is or how its
 // path is spelt: a file is part of Seachest when it is a file of the compiler's built-in copy
@@ -17,9 +17,12 @@
 // Refusal (CWE-494) never grants anything. A file is refused when it is not Seachest and either
 // - it claims Seachest's place: its path, normalised, lies directly in a directory lib/seachest/
 //   (a modified, substituted or added Seachest file, seachest_copy_differs); or
-// - Seachest itself would run it: a file of Seachest imports it, or the hash and password
-//   builtins load it as the builtins.cap beside the program's Seachest (seachest_refuse_unpinned).
-//   So a genuine api.cap never runs a substituted sha256.cap, whatever its directory is called.
+// - Seachest itself would run it: a file of Seachest imports it, or it is the builtins.cap
+//   beside an api.cap of Seachest, whether the program imported it or the hash and password
+//   builtins load it (seachest_refuse_unpinned). So a genuine api.cap never runs a substituted
+//   sha256.cap or builtins.cap, whatever its directory is called. The checker also refuses a
+//   declaration outside Seachest of a function the builtins compile to
+//   (check_seachest_builtin_targets), and code generation calls only Seachest's.
 
 // True when src is the text of Seachest's file name exactly as this compiler pins it.
 export bool seachest_text_pinned(string name, Tainted src) {

@@ -2406,6 +2406,13 @@ void nx_call(NGen g, Node e) {
     // test never fails; it stays as defence in depth.
     if (sb != "" && !g.c.fns.has(f)) {
         if (let bnode = g.c.fns.get(sb)) {
+            // Only Seachest's own builtins.cap may receive the call (the checker refuses the
+            // name elsewhere, CWE-494).
+            if (!file_in_seachest(g.c, bnode.file)) {
+                error_at(g.c.ctx, e, "CWE-494", sb + "() is not Seachest's as this compiler pins it");
+                g.failed = true;
+                return;
+            }
             for (int bi = 0; bi < e.kids.len(); bi += 1) {
                 gen_coerced(g, e.kids[bi], ty_of(bnode.kids[bi]));
                 tpush(g, nx_ref(ty_of(bnode.kids[bi])));

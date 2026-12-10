@@ -92,13 +92,14 @@ bool uses_seachest_builtins(List<Node> decls) {
 // builtins share one copy of Seachest; otherwise the compiler's built-in copy. Never a
 // builtins.cap that some other file brought in: if one was loaded from elsewhere, both
 // define the builtins' functions and the program does not compile (a dependency cannot
-// replace them). "" if exactly the chosen file is already loaded.
+// replace them), and the checker refuses one that is not Seachest's (CWE-494).
 //
 // Only an api.cap that is Seachest's (members[i], its text is the pinned api.cap: see
 // compiler/seachest_pin.cap) counts, wherever it is, and the builtins.cap beside it must be
-// Seachest's too (compile refuses it otherwise, CWE-494). A program that loads two such
-// directories is refused (CWE-494): which copy the builtins ran would otherwise depend on the
-// order of the imports. "!" marks that refusal.
+// Seachest's too, whether the builtins load it or the program already did (compile refuses
+// it otherwise, CWE-494). A program that loads two such directories is refused (CWE-494):
+// which copy the builtins ran would otherwise depend on the order of the imports. "!" marks
+// that refusal.
 string seachest_builtins_path(List<string> files, List<bool> members) {
     string dir = SEACHEST_EMBED_DIR;
     for (int i = 0; i < files.len() && i < members.len(); i += 1) {
@@ -109,11 +110,14 @@ string seachest_builtins_path(List<string> files, List<bool> members) {
             dir = d;
         }
     }
-    string want = dir + "builtins.cap";
+    return dir + "builtins.cap";
+}
+
+bool loaded_file(List<string> files, string path) {
     for (int j = 0; j < files.len(); j += 1) {
-        if (files[j] == want) { return ""; }
+        if (files[j] == path) { return true; }
     }
-    return want;
+    return false;
 }
 
 string base_name(string path) { return path.slice(dir_of(path).len(), path.len()); }
@@ -337,11 +341,19 @@ export int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, stri
             // Every file is loaded. A program that calls a hash or password builtin also
             // needs Seachest's builtins.cap (and its imports), loaded once.
             seachest_added = true;
+            // The builtins.cap beside every api.cap of Seachest the program loads must be
+            // Seachest's, whether the program loaded it itself or the builtins load it below.
+            for (int ai = 0; ai < ctx.files.len() && ai < members.len(); ai += 1) {
+                if (members[ai] && base_name(ctx.files[ai]) == "api.cap") {
+                    required.push(dir_of(ctx.files[ai]) + "builtins.cap");
+                    required_by.push(ai);
+                }
+            }
             if (error_count(ctx) == 0 && !budget.exhausted && uses_seachest_builtins(decls)) {
                 string bp = seachest_builtins_path(ctx.files, members);
                 if (bp == "!") {
                     report(ctx, 0, 0, true, "CWE-494", "the program loads Seachest's api.cap from two different directories; load one copy of Seachest");
-                } else if (bp != "") {
+                } else if (!loaded_file(ctx.files, bp)) {
                     queue.push(bp);
                     from_file.push(-1);
                     from_line.push(0);

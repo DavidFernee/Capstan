@@ -186,7 +186,10 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   name, wherever it is and however its path is spelt; "source files in `lib/seachest/`" below
   means these files. A file directly in a `lib/seachest/` directory that is not Seachest, and a
   file Seachest would run (one its files import, or the `builtins.cap` beside its `api.cap`)
-  that is not Seachest, are refused with `error[CWE-494]`.
+  that is not Seachest, are refused with `error[CWE-494]`, as is a declaration outside
+  Seachest of a function the hash and password builtins compile to (`seachest_builtin_hash`,
+  `seachest_builtin_hash_verify`, `seachest_builtin_hash_password`,
+  `seachest_builtin_verify_password`, `seachest_builtin_needs_rehash`).
 - A struct field may be prefixed with `private`, for example
   `struct Vault { private int key; int label; }`. A private field may be read, written or
   initialised only by source code in the same defining file (module). Imported callers cannot

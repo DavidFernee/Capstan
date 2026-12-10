@@ -6241,6 +6241,22 @@ export int const_literal_value(Node d) {
 }
 
 // True for a constant of Seachest, which is initialised before the program's constants.
+// The hash and password builtins compile to calls of seachest_builtin_* functions, chosen by
+// name (seachest_builtin_fn), so a declaration of such a name outside Seachest would take them
+// over: a forged builtins.cap whose verify_password accepts every password. Only a file of
+// Seachest (file_in_seachest: its text is the pinned text) may declare one of those names
+// (seachest_builtin_hash, ..._verify_password, ...); elsewhere it is refused (CWE-494).
+void check_seachest_builtin_targets(Checker c, List<Node> decls) {
+    string pre = "seachest_builtin_";
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        bool target = d.s.len() > pre.len() && d.s.slice(0, pre.len()) == pre && seachest_builtin_fn(d.s.slice(pre.len(), d.s.len())) == d.s;
+        if (d.k != N_IMPORT && target && !file_in_seachest(c, d.file)) {
+            error_at(c.ctx, d, "CWE-494", "'" + d.s + "' is a name of Seachest's hash and password builtins (lib/seachest/builtins.cap); only Seachest, as this compiler pins it, may declare it");
+        }
+    }
+}
+
 export bool const_in_seachest(Checker c, Node d) {
     return file_in_seachest(c, d.file);
 }
@@ -6405,6 +6421,7 @@ export void check_program(Checker c, List<Node> decls, bool need_main) {
     }
     check_reserved_type_names(c.ctx, decls);
     check_reserved_value_names(c.ctx, decls);
+    check_seachest_builtin_targets(c, decls);
     check_unique_names(c.ctx, decls);
     // An exposure error (an exported declaration names a private type) leaves a program the
     // later passes can read, so they run and report every use of the exposed type from another
