@@ -32,6 +32,8 @@ export struct Checker {
     List<Node> held;            // K1.2: paths whose lock is held (enclosing locking blocks)
     Map<Node> fn_names;         // every function and policy as declared, generic ones included
     List<bool> seachest_files;  // per file of ctx.files: part of Seachest (seachest_member, set by the loader)
+    List<int> privileged_files; // per file of ctx.files: its privileges, PRIV_* (privileged_member, set by the loader)
+    Map<int> priv_seen;         // privilege refusals already reported, by file and line
     Map<int> cvocab;            // the C vocabulary of CSource fixed text, read once (c_vocab_load)
     bool cvocab_ready;
     Map<int> cvocab_seen;       // vocabulary faults already reported, by place and name
@@ -43,6 +45,47 @@ export struct Checker {
 // stores it in seachest_files; a checker no loader told is Seachest-free.
 export bool file_in_seachest(Checker c, int file) {
     return file >= 0 && file < c.seachest_files.len() && c.seachest_files[file];
+}
+
+// ---- the compiler's privileged modules (option A; docs/proposals/CSOURCE-V0.2.md, sections 11 and 12) ----
+// Only the compiler writes C. CSource (and CChunk), the C token constructors and the C writers, and
+// the other privileged constructors of the file formats, are usable only in a file whose privileges
+// include them. The loader decides a file's privileges from its content (compiler/privileged_pin.cap,
+// privileged_member: its SHA-256 is one the compiler's build pinned), or grants every privilege to a
+// file the operator named in a build of the compiler's own tests (--privileged-tests, which
+// --release refuses); never from its path. A checker no loader told has no privileged file.
+export const int PRIV_CSOURCE = 1;      // CSource and CChunk in any type or expression, c_ident(), c_digits(), c_string(), dir_write_c(), arg_write_c()
+export const int PRIV_FILE_BYTES = 2;   // file_bytes()
+export const int PRIV_JSON_TEXT = 4;    // json_text()
+export const int PRIV_ALL = 7;
+
+export bool file_privileged(Checker c, int file, int what) {
+    return file >= 0 && file < c.privileged_files.len() && (c.privileged_files[file] & what) == what;
+}
+
+// Whether t is, holds or returns CSource (CChunk included).
+bool mentions_csource(Type t) {
+    if (t.k == TY_CSRC) { return true; }
+    for (int i = 0; i < t.args.len(); i += 1) {
+        if (mentions_csource(t.args[i])) { return true; }
+    }
+    return false;
+}
+
+// Refuse at `at` what only the compiler's own modules may do; once per line.
+void refuse_unprivileged(Checker c, Node at, string cwe, string what) {
+    int key = at.file * 4194304 + at.line;
+    if (c.priv_seen.has(int_to_str(key))) { return; }
+    c.priv_seen.set(int_to_str(key), 1);
+    error_at(c.ctx, at, cwe, what + " is a privilege of the compiler's privileged modules (option A, docs/proposals/CSOURCE-V0.2.md section 11): a module has it only when its text is one this compiler pins by SHA-256 for it, whatever its path, and this file's text is not");
+}
+
+// Option A for CSource: in a file without the privilege no type and no expression is, holds or
+// returns CSource, so such a file can neither build C nor take it from a module that can.
+void csource_privilege(Checker c, Node at, Type t) {
+    if (at.file >= 0 && mentions_csource(t) && !file_privileged(c, at.file, PRIV_CSOURCE)) {
+        refuse_unprivileged(c, at, "CWE-94", "C source (" + type_str(t) + ")");
+    }
 }
 
 export Type ty_of(Node n) {
@@ -186,6 +229,7 @@ export List<string> type_names(Checker c) {
 
 void check_type(Checker c, Node at, Type t, bool allow_void) {
     normalise(c, t);
+    csource_privilege(c, at, t);
     if (t.k == TY_VOID && !allow_void) {
         error_at(c.ctx, at, "", "void is only allowed as a function return type");
     }
@@ -2251,6 +2295,12 @@ bool simple_enum(Checker c, string name) {
 }
 
 Type check_expr(Checker c, Node e) {
+    Type t = check_expr_kind(c, e);
+    csource_privilege(c, e, t);
+    return t;
+}
+
+Type check_expr_kind(Checker c, Node e) {
     int k = e.k;
     if (k == N_INT) { return typed(e, mk_type(TY_INT)); }
     if (k == N_STR) {
@@ -4438,25 +4488,6 @@ export string normal_path(string path) {
     return join(segs, "/");
 }
 
-// The modules whose encoders may make each S2 format (see the constructors in check_call).
-bool fmt_constructor_allowed(string f, string file) {
-    string p = normal_path(file);
-    if (f == "json_text") { return path_ends(p, "lib/shroud/a11y.cap"); }
-    if (f == "file_bytes") {
-        return path_in_dir(p, "compiler/") || path_ends(p, "tools/native_driver.cap") || path_ends(p, "tools/native_aggregate_driver.cap")
-            || path_ends(p, "tools/fmt.cap") || path_ends(p, "lib/shroud/png.cap") || path_in_dir(p, "verification/")
-            || path_ends(p, "tests/unit/native_direct_elf_vectors.cap") || path_ends(p, "tests/unit/native_assurance_vectors.cap")
-            || path_ends(p, "tests/io/input_and_files.cap") || path_ends(p, "tests/shroud/png_budget.cap");
-    }
-    return false;
-}
-
-bool path_ends(string p, string tail) {
-    if (p.len() < tail.len()) { return false; }
-    int at = p.len() - tail.len();
-    return p.slice(at, p.len()) == tail && (at == 0 || p.at(at - 1) == '/');
-}
-
 // The extensions a typed sink binds its format to: the part after the last '.' of the last name,
 // compared without ASCII case.
 export string fmt_extensions(string f) {
@@ -4856,6 +4887,7 @@ Type check_call(Checker c, Node e) {
     // arg_write_c(i, data): CSource to the file the operator named, whose last extension must be
     // .c or .h (the operator chose the rest of the name: capstanc -o out.gen.c).
     if (f == "arg_write" || f == "arg_write_c") {
+        if (f == "arg_write_c" && !file_privileged(c, e.file, PRIV_CSOURCE)) { refuse_unprivileged(c, e, "CWE-94", "writing C source (arg_write_c())"); }
         if (c.fn_name != "main" && !c.in_test) {
             error_at(c.ctx, e, "CWE-250", f + "() writes the file the operator named and may only be called in main or a test");
         }
@@ -4926,6 +4958,7 @@ Type check_call(Checker c, Node e) {
     if (f == "dir_write" || f == "dir_create" || f == "dir_write_html" || f == "dir_write_log" || f == "dir_write_csv"
         || f == "dir_write_json" || f == "dir_write_c" || f == "dir_write_png" || f == "dir_write_bin" || f == "dir_write_asm"
         || f == "dir_write_cap" || f == "dir_write_exec") {
+        if (f == "dir_write_c" && !file_privileged(c, e.file, PRIV_CSOURCE)) { refuse_unprivileged(c, e, "CWE-94", "writing C source (dir_write_c())"); }
         want_args(c, e, 0, 3, f);
         if (n == 3) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), f + "() directory");
@@ -4964,12 +4997,12 @@ Type check_call(Checker c, Node e) {
         return mk_type(TY_INT);
     }
     // The constructors of the file formats S2 adds (SINK-TYPES-V0.1 section 5: a value reaching a
-    // sink was made by a literal or by the module that defines its type). Each is an encoder whose
-    // module is listed here and reviewed as one: the compiler's code generator makes CSource and its
-    // images and symbol maps Bytes; Shroud's accessibility encoder makes JsonText, escaping every
-    // value with escape_json(); its PNG encoder, the native drivers, the formatter (which writes the
-    // operator's own file back after checking that only whitespace changed) and the CCAM
-    // verification programs make Bytes. A program outside these modules cannot make one.
+    // sink was made by a literal or by the module that defines its type). Each is an encoder, a
+    // privilege of the modules the compiler's build pins by content (option A; PRIV_FILE_BYTES,
+    // PRIV_JSON_TEXT): the compiler's own modules (native images, symbol maps), Shroud's
+    // accessibility encoder for JsonText (every value through escape_json()), and for FileBytes its
+    // PNG encoder, the native drivers and the formatter (which writes the operator's own file back
+    // after checking that only whitespace changed). A program outside them cannot make one.
     if (f == "json_text" || f == "file_bytes") {
         want_args(c, e, 0, 1, f);
         if (n == 1) {
@@ -4980,9 +5013,10 @@ Type check_call(Checker c, Node e) {
                 expect_type(c, e, at, mk_type(TY_STR), f + "()");
             }
         }
-        string file = c.ctx.files[e.file];
-        if (!fmt_constructor_allowed(f, file)) {
-            error_at(c.ctx, e, "CWE-434", f + "() is the encoder of a module that defines its format, and this file is not one of them (SINK-TYPES-V0.1, S2); write fixed text, or text of a format through its sink");
+        int need = PRIV_FILE_BYTES;
+        if (f == "json_text") { need = PRIV_JSON_TEXT; }
+        if (!file_privileged(c, e.file, need)) {
+            refuse_unprivileged(c, e, "CWE-434", f + "(), the encoder of the format it makes,");
         }
         if (f == "json_text") { return fmt_type("JsonText"); }
         return fmt_type("FileBytes");
@@ -6200,6 +6234,7 @@ export Checker new_checker(Ctx ctx) {
         in_test: false, in_policy: false, denials: new Map<int>(), asserts: 0,
         used: new List<Map<int>>(), decl_at: new List<Map<Node>>(), enums: new Map<Node>(), privileged: false, next_binding_id: 1, fn_name: "",
         held: new List<Node>(), fn_names: new Map<Node>(), seachest_files: new List<bool>(),
+        privileged_files: new List<int>(), priv_seen: new Map<int>(),
         cvocab: new Map<int>(), cvocab_ready: false, cvocab_seen: new Map<int>()
     };
 }

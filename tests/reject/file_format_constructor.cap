@@ -1,12 +1,15 @@
-// expect: error[CWE-434]: c_source() is the encoder of a module that defines its format
+// expect: error[CWE-94]: C source (CSource) is a privilege of the compiler's privileged modules
 // spec: builtins.io
-// rv14 B2 (SINK-TYPES-V0.1, S2): CSource is made by the compiler's code generator only. A program
-// cannot declare that a computed string is C.
+// rv14 B2, rv22 B1 and option A (docs/proposals/CSOURCE-V0.2.md sections 11 and 12): only the
+// compiler writes C. A program cannot declare that a computed string is C (there is no
+// constructor from a string), and it cannot build C from tokens either: CSource and its
+// constructors are a privilege of the modules the compiler pins by content.
 int main() {
     if (let d = host_start_directory("write,create")) {
         if (let t = read_line(4096)) {
             if (let id = validate_ident(t)) {
-                if (dir_write_c(d, "gen.c", c_source("int " + id + ";")) != 0) { return 1; }
+                CSource c = "int " + c_ident("cv_u_", id) + ";\n";
+                if (dir_write_c(d, "gen.c", c) != 0) { return 1; }
             }
         }
     }

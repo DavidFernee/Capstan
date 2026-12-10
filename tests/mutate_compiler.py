@@ -42,7 +42,7 @@ NAMES = ("ast", "lexer", "parser", "checker", "ranges", "codegen", "native", "ma
 # tools/assurance/test_mutation_campaign.py fails if this list and the Makefile's differ.
 SOURCES = ("compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap", "compiler/ranges.cap",
            "compiler/codegen.cap", "compiler/native.cap", "compiler/seachest_embed.cap", "lib/seachest/sha256.cap",
-           "compiler/seachest_pin.cap", "compiler/main.cap")
+           "compiler/seachest_pin.cap", "compiler/privileged_pin.cap", "build/privileged_table.cap", "compiler/main.cap")
 # The compiler reaches Seachest's internals, which only a build that says so may do (as in
 # the Makefile and tests/run.sh).
 SELF_FLAGS = ["--seachest-tests"]
@@ -295,7 +295,7 @@ def oracles(mc, d):
     if r is None or r.stdout.decode(errors="replace").count(": error: ") != 1:
         return "too-deep nesting no longer stops parsing with one error"
     for f in sorted(glob.glob(os.path.join(ROOT, "tests/runtime/*.cap"))):
-        r = run([mc, "build", "-o", out, f])
+        r = run([mc, "build", "-o", out] + (expect(f, "flags") or "").split() + [f])
         if r is None or r.returncode != 0 or run([CC] + CF + [out, "-o", exe]).returncode != 0:
             return f"{os.path.relpath(f, ROOT)} no longer compiles"
         env = dict(os.environ)
@@ -362,7 +362,10 @@ def build_mutant(src_texts, target, mutation, d):
             text = text[:start] + rep + text[end:]
         open(os.path.join(srcdir, n + ".cap"), "w").write(text)
     c = os.path.join(d, "mutant.c")
-    r = run([os.path.join(ROOT, "build/capstanc"), "build"] + SELF_FLAGS + ["-o", c] + compiler_sources(srcdir), cwd=d)
+    # A mutated module's text is not one the compiler pins, so it is not privileged by its content
+    # (option A); building a mutant is a test of the compiler, which names its sources with
+    # --privileged-tests (docs/proposals/CSOURCE-V0.2.md section 12).
+    r = run([os.path.join(ROOT, "build/capstanc"), "build"] + SELF_FLAGS + ["--privileged-tests", "-o", c] + compiler_sources(srcdir), cwd=d)
     if r is None or r.returncode != 0:
         return None
     exe = os.path.join(d, "capstanc")

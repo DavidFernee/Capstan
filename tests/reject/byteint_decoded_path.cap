@@ -1,12 +1,13 @@
 // expect: untrusted input (Tainted) used as a trusted string
 // spec: types.bytes
-// Decoded text is untrusted input at a sink.
+// Decoded text is untrusted input: it is not a trusted string.
 int main() {
     if (let t = read_line(100)) {
         Bytes b = bytes_of_text(t);
-        string s = "";
-        if (let d = text_of_bytes(b)) { if (!write_file("/tmp/rv7-" + d, "x")) { return 1; } }
-        if (!write_file("/tmp/rv7-" + s, "owned\n")) { return 1; }
+        if (let d = text_of_bytes(b)) {
+            string s = d;
+            println(s);
+        }
     }
     return 0;
 }

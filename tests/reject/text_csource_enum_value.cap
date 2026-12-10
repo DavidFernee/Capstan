@@ -1,12 +1,13 @@
 // expect: plain string is not encoded for CSource required by Piece.Text value 1
 // spec: types.html
+// flags: --privileged-tests
 // A computed string is not C source: an enum value.
 string name() { string s = ""; for (int i = 0; i < 2; i += 1) { s = s + "x; system(0)"; } return s; }
 enum Piece { Text(CSource c), Gap }
 int main() {
     Piece p = Piece.Text(name());
     match (p) {
-        case Text(c) { if (!write_c_file("out.c", c)) { return 1; } }
+        case Text(c) { if (arg_write_c(1, c) != 0) { return 1; } }
         case Gap { return 2; }
     }
     return 0;

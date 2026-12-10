@@ -1,4 +1,5 @@
 // spec: types.html builtins.escapers
+// flags: --privileged-tests
 // Where two pieces of C source meet, one of them shows a separator
 // (docs/proposals/CSOURCE-V0.2.md). A CSource may begin and end with a token, so it stands
 // next to fixed text that begins or ends with a separator; a CChunk is empty or ends with a
@@ -141,6 +142,12 @@ int main() {
     CChunk program = join(o.pieces, "");
     show(program);
     show(o.last);
-    if (!write_c_file("/dev/null", HEADER + program)) { return 1; }
+    // The file sink, into a new private directory, removed after (SINK-TYPES-PATHS-V0.1).
+    if (let t = host_temp_directory()) {
+        int w = dir_write_c(t, "csource_chunk.c", HEADER + program);
+        int gone = dir_remove(t, "csource_chunk.c");
+        host_close(t);
+        if (w + gone != 0) { return 1; }
+    }
     return parts.len() - 3;
 }

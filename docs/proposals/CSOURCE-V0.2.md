@@ -579,3 +579,115 @@ write the `#define` again.
 ## 11. Decision (David, 10 December 2026, afternoon)
 
 Option A is adopted: only the compiler itself may write C. `CSource` and `write_c_file()` (and the other privileged constructors `c_source()`, `json_text()` and `file_bytes()` introduced with the path types) are a privilege of the compiler's own module set, identified by pinned content as Seachest membership is (PR #1050), never by a path or directory name. A test-only build flag lets the existing CSource tests run. The behaviour of generated C is then the compiler's responsibility, reviewed with the compiler.
+
+**Implemented** on `lane/language/sink-integration` (the integration of the sink-type stack with the
+path types), as section 12 describes. Two things changed from the wording above in implementation:
+`write_c_file()` no longer exists (the path types removed every file builtin that takes a string;
+C is written by `dir_write_c()` and `arg_write_c()`, which are privileged in its place), and
+`c_source()` was removed rather than restricted: the emitter builds `CSource` itself, so no caller
+was left, and a constructor from `string` that does not exist cannot be reached.
+
+## 12. How option A is built (December 2026)
+
+**What is privileged.** Three privileges, each a bit of a module's privilege set (`PRIV_*` in
+`compiler/checker.cap`):
+
+| Privilege | What only a module that has it may do |
+|---|---|
+| `PRIV_CSOURCE` | have `CSource` or `CChunk` in any type it declares (a variable, a parameter, a result, a field, a type argument: `List<CChunk>` too) or any expression it contains, so also call `c_ident()`, `c_digits()` and `c_string()`, join C, or take C that another module built; and call `dir_write_c()` or `arg_write_c()`, even with a literal (CWE-94) |
+| `PRIV_FILE_BYTES` | call `file_bytes()` (CWE-434) |
+| `PRIV_JSON_TEXT` | call `json_text()` (CWE-434) |
+
+A file without `PRIV_CSOURCE` therefore cannot build C, hold it, or write it: C does not exist
+outside the privileged set. In particular a program that imports a byte-identical copy of the
+compiler's code generator (which is privileged, by its content) cannot take the C it returns:
+the result's type mentions `CSource`, and the program's own file may not.
+
+**Who has them: identified by content.** The build pins the modules (the Makefile's lists):
+
+- `PRIV_COMPILER`, the compiler's own modules (exactly the Makefile's `SRC` without the table
+  itself, which `tests/unit/privileged_modules.py` checks), with every privilege;
+- `PRIV_FILE_BYTES`: the formatter (`tools/fmt.cap`), the native drivers
+  (`tools/native_driver.cap`, `tools/native_aggregate_driver.cap`, and
+  `verification/ccam_native_x64.cap`, which `bin/capstan native` builds into its driver) and
+  Shroud's PNG encoder (`lib/shroud/png.cap`), with `file_bytes()` only;
+- `PRIV_JSON_TEXT`: Shroud's accessibility encoder (`lib/shroud/a11y.cap`), with `json_text()` only.
+
+The decision above names the compiler's own module set. The other modules are the remaining
+callers that section 5.5 of [SINK-TYPES-PATHS-V0.1.md](SINK-TYPES-PATHS-V0.1.md) lists. Each is
+pinned for its one constructor, by the same mechanism, so that none needs its path. Taking the
+privilege away from them would remove Shroud's PNG and accessibility output, the formatter's
+write-back and the native drivers' output. Making them compiler-only is possible once S2's
+declared formats exist (`FileFormat<T>`, section 3.2 of the S2 design), and it is a question for
+David. The CCAM verification programs and the tests listed in 5.5 are tests. They are not pinned:
+they use the test flag below.
+
+`tools/privileged_table.py` writes `build/privileged_table.cap` for every build. It is a module of
+`SRC`, compiled into the compiler. It holds each pinned text's SHA-256 with its privileges, and the
+set of pinned lengths. It is generated, never committed: a committed table would change with
+every change to the compiler, and every pull request that touched `compiler/` would conflict over
+it. The table cannot pin itself (it cannot hold its own digest; the generator refuses), and it needs
+no privilege. The loader (`compile()` in `compiler/main.cap`; the language server in
+`tools/lsp.cap` likewise) gives each loaded file the privileges pinned for its text
+(`privileged_member()` in `compiler/privileged_pin.cap`: a file is hashed only if its length is a
+pinned length) and passes them to the checker (`Checker.privileged_files`), as it passes Seachest
+membership (#1050). A checker that no loader told has no privileged file. The native drivers build
+their checker without it, so a program they compile has no privilege.
+
+This is the three layers of #1050 again:
+
+1. **Identity is the text.** A file is privileged when its SHA-256 is pinned, wherever it is and
+   however its path is spelt. `proj/compiler/evil.cap` (review rv22 B1) is an ordinary program.
+   So is a copy of `compiler/codegen.cap` with one byte changed. An unchanged copy in another
+   directory is privileged, because it is the compiler's text.
+2. **The loader decides, once.** Membership is computed when the file is read, from the bytes that
+   are then lexed and checked. No later step looks at a path.
+3. **The checker enforces it at every use.** It checks every declared type (`check_type`) and
+   every expression's type (`check_expr`), and the C writers and the encoders where they are
+   called. One refusal is reported per line.
+
+**The test flag.** `capstanc --privileged-tests` gives every privilege to the files named on its
+command line, and to no file they import (the native `--rt` file is not one of them). It is for the
+compiler's own tests. The CSource tests (`tests/accept/csource*.cap`, `tests/reject/text_csource_*`
+and the other tests that build C, which say `// flags: --privileged-tests`), the generated programs
+of `tests/unit/csource_tokens.py`, the tests and CCAM verification programs that call
+`file_bytes()`, and the mutation campaign's mutant builds (a mutated module's text is not pinned).
+Why a user program cannot turn it on:
+
+- it is a command-line option of the compiler and nothing else: no source text, pragma, import or
+  environment variable sets it. Capstan has no build file, and `bin/capstan` only passes on what
+  its own operator typed;
+- `--release` refuses it (exit 2, "--privileged-tests is for the compiler's own tests and cannot be
+  used with --release"), so no release build of anything contains code that it made privileged;
+- it reaches only the files named on the command line. A library a program imports, the standard
+  library, Seachest and the native runtime are judged by their content, flag or not. So a program
+  built with it cannot lend the privilege to code it did not name;
+- an operator who passes it is writing C on purpose, with the same authority as one who edits and
+  rebuilds the compiler. The flag adds nothing a program could not already get with operator
+  authority, and nothing a program could get without it.
+
+**Stage 0.** `bootstrap/capstan0.py` has no checker: it translates the compiler once, without
+types, and decides no privilege (its `file_bytes()` and `json_text()` are identity functions, as
+before). It runs only to build the first compiler. That compiler (stage 1) checks its own sources,
+and they must be privileged by their content: stage 1 is built from `SRC`, which holds the table
+written from those same sources. From stage 1 on, every compiler in the chain decides privileges
+from its own table. Stage 1 hashes the compiler's 1.2 MB of source with Seachest's SHA-256 under
+Python, which adds about 8 seconds of CPU time to the bootstrap. The C fixpoint (stage 2 = stage 3)
+and the native fixpoint both include the table, which is the same text in each step.
+
+**Tests.** `tests/unit/privileged_modules.py` (shard rest, with the C-built compiler, and shard
+native, with the natively compiled one) checks:
+
+- `proj/compiler/evil.cap` is refused for each privilege;
+- a one-byte change to `codegen.cap` is refused, and the unchanged sources are privileged in
+  another directory;
+- `--privileged-tests --release` is refused, and the flag reaches named files only;
+- the table pins every module of `PRIV_COMPILER`, which is exactly `SRC` without the table.
+
+`tests/reject/privileged_*.cap` and `tests/reject/file_format_constructor.cap` are refused without
+the flag. The bootstrap fixpoint (C and native) shows the real compiler builds.
+
+**Left as it was.** Seachest's internals are still granted to `--seachest-tests` builds by a
+`compiler/` or `tests/seachest/` path (`seachest_internals_granted` in `compiler/checker.cap`).
+That is the same class of path rule as rv22, for a different privilege. It is reported here for a
+follow-up and is not changed by this work.

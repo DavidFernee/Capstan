@@ -542,31 +542,29 @@ int main() {
   refuses an output that is a link (−23), and C output is written only to a name ending in `.c`
   or `.h` (S2).
 
-### 5.5 Privileged format constructors (open: rv22 B1)
+### 5.5 Privileged format constructors (rv22 B1: closed by option A)
 
-S2 as implemented (rv14 B2) lets three builtins make a file format from a `string`. Each is
-refused outside an allow-list that `fmt_constructor_allowed` in `compiler/checker.cap` checks
-against the **path of the calling source file** (`path_in_dir`: a directory component of that
-name anywhere in the path; `path_ends`: the path ends with those components). Independent review
-rv22 showed that this is not a boundary: a program's own file at `proj/compiler/evil.cap` matches
-`compiler/` and may call all three, and wrote `<script>` into `page.html`. The mechanism that
-replaces it (the same question as `CSource` option A: which modules are privileged, and how a
-module is identified) is David's decision; until then the list below is the whole of what is
-privileged, so that the change is one function and this table.
+S2 as implemented (rv14 B2) lets builtins make a file format from a `string`. Each was refused
+outside an allow-list that `fmt_constructor_allowed` in `compiler/checker.cap` checked against the
+**path of the calling source file**. Independent review rv22 showed that this is not a boundary: a
+program's own file at `proj/compiler/evil.cap` matched `compiler/` and could call all three, and
+wrote `<script>` into `page.html`. David's option A (CSOURCE-V0.2.md section 11) replaces it: the
+privileged modules are identified by their **content**, pinned by SHA-256 in a table that every
+build of the compiler generates from the Makefile's lists (CSOURCE-V0.2.md section 12). The path
+rule and `fmt_constructor_allowed` are gone. In the integration with the sink-type stack,
+`c_source()` was removed (the emitter builds `CSource` itself), and the binary format is named
+`FileBytes`, because `Bytes` is the S2 data type that no sink accepts.
 
-| Constructor | Makes | Allowed today (by path) | Why that module |
+| Constructor | Makes | Allowed (by content) | Why that module |
 |---|---|---|---|
-| `c_source(s)` | `CSource` | any file under a `compiler/` directory | the C code generator's output (`compiler/main.cap`) |
-| `json_text(s)` | `JsonText` | `lib/shroud/a11y.cap` | `a11y_json_text()`: the accessibility tree, every value through `escape_json()` |
-| `file_bytes(s)` | `Bytes` | any file under `compiler/` | native images, the `--map` symbol map (`compiler/main.cap`, `compiler/native.cap`) |
-| | | `tools/native_driver.cap`, `tools/native_aggregate_driver.cap` | native images |
+| `json_text(s)` | `JsonText` | Shroud's `lib/shroud/a11y.cap`, and the compiler's own modules | `a11y_json_text()`: the accessibility tree, every value through `escape_json()` |
+| `file_bytes(s)` | `FileBytes` | the compiler's own modules | native images, the `--map` symbol map (`compiler/main.cap`) |
+| | | `tools/native_driver.cap`, `tools/native_aggregate_driver.cap`, `verification/ccam_native_x64.cap` | native images (the last is built into `bin/capstan native`'s driver) |
 | | | `tools/fmt.cap` | the operator's own source, rewritten after checking that only whitespace changed |
 | | | `lib/shroud/png.cap` | `png_write()`: PNG of a `Pixmap` |
-| | | any file under `verification/` | CCAM verification programs writing ELF and assembly vectors |
-| | | `tests/unit/native_direct_elf_vectors.cap`, `tests/unit/native_assurance_vectors.cap` | ELF test vectors |
-| | | `tests/io/input_and_files.cap`, `tests/shroud/png_budget.cap` | runtime tests that every byte value survives a write |
+| | | tests only, with `--privileged-tests`: the other CCAM verification programs (`verification/`), `tests/unit/native_direct_elf_vectors.cap`, `tests/unit/native_assurance_vectors.cap`, `tests/io/input_and_files.cap`, `tests/shroud/png_budget.cap` | ELF test vectors, CCAM output and runtime tests that every byte value survives a write |
 
-None of the three accepts `Tainted`. Every call site is listed in the changelog of rv14 B2. Where `Bytes` may be written (rv27, replacing rv22's deny-list of text
+Neither accepts `Tainted`. Every call site is listed in the changelog of rv14 B2. Where `FileBytes` may be written (rv27, replacing rv22's deny-list of text
 extensions, which no list can complete: `phtml`, `php5`, `hta`, `svgz`, `jspx`, `ps1`, `cgi` and
 more were missing): only by the writer of its maker's format. `dir_write` and `dir_create` refuse
 `Bytes`; the writers are `dir_write_png` (`.png`: Shroud's `png_write`), `dir_write_bin` (`.bin`,

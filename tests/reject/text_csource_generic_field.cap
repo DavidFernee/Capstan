@@ -1,10 +1,11 @@
 // expect: plain string is not encoded for CSource required by field
 // spec: types.html
+// flags: --privileged-tests
 // A computed string is not C source: a field whose type is a type argument.
 string name() { string s = ""; for (int i = 0; i < 2; i += 1) { s = s + "x; system(0)"; } return s; }
 struct Box<T> { T v; }
 int main() {
     Box<CSource> b = new Box<CSource>{v: name()};
-    if (!write_c_file("out.c", b.v)) { return 1; }
+    if (arg_write_c(1, b.v) != 0) { return 1; }
     return 0;
 }

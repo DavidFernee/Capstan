@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Option A: the compiler's privileged modules are identified by content, never by path.
+
+    privileged_modules.py ROOT CAPSTANC [CAPSTANC...]
+
+docs/proposals/CSOURCE-V0.2.md sections 11 and 12. Each compiler given (the C-built one, and the
+native one where it exists) must:
+
+  1. refuse CSource, the C writers, json_text() and file_bytes() in a program's own file at
+     proj/compiler/evil.cap (review rv22 B1: a path under a directory named compiler/ used to pass);
+  2. accept the compiler's own sources copied to another directory, unchanged: their text is
+     pinned, wherever they are;
+  3. refuse the same copy with one byte of compiler/codegen.cap changed;
+  4. refuse --privileged-tests together with --release;
+  5. under --privileged-tests, grant the privileges to the files named on the command line and
+     not to a file they import.
+
+It also checks the build's table (build/privileged_table.cap): it pins every module of the
+Makefile's PRIV_COMPILER with every privilege, does not pin itself, and PRIV_COMPILER is exactly
+the Makefile's SRC without the table.
+"""
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+PRIV_ALL = 7
+
+
+def fail(msg):
+    print("privileged modules: " + msg)
+    sys.exit(1)
+
+
+def make_list(root, name):
+    text = open(os.path.join(root, "Makefile")).read()
+    m = re.search(r"^%s\s*=\s*(.*)$" % re.escape(name), text, re.M)
+    if not m:
+        fail("the Makefile defines no " + name)
+    return m.group(1).split()
+
+
+def run(argv, cwd=None):
+    p = subprocess.run(argv, capture_output=True, cwd=cwd, timeout=600)
+    return p.returncode, p.stdout.decode("latin-1") + p.stderr.decode("latin-1")
+
+
+EVIL = r'''int main() {
+    CSource c = "int " + c_ident("cv_x_", "y") + ";\n";
+    if (arg_write_c(1, c) != 0) { return 1; }
+    if (let d = host_start_directory("write,create")) {
+        if (dir_write_json(d, "x.json", json_text("{}")) != 0) { return 1; }
+        if (dir_write_bin(d, "x.bin", file_bytes("<script>")) != 0) { return 1; }
+    }
+    return 0;
+}
+'''
+
+NAMED = r'''import "helper.cap";
+int main() {
+    CSource c = "int " + c_ident("cv_x_", "y") + ";\n";
+    if (arg_write_c(1, c) != 0) { return 1; }
+    return helper();
+}
+'''
+
+HELPER = r'''export int helper() {
+    CSource c = c_digits(1);
+    return 0;
+}
+'''
+
+
+def check_table(root):
+    src = make_list(root, "SRC")
+    table = make_list(root, "PRIV_TABLE")
+    if len(table) != 1 or table[0] not in src:
+        fail("PRIV_TABLE is not one file of SRC")
+    compiler = make_list(root, "PRIV_COMPILER")
+    if compiler != [f for f in src if f != table[0]]:
+        fail("PRIV_COMPILER is not SRC without the table: %s" % sorted(set(compiler) ^ set(src)))
+    text = open(os.path.join(root, table[0])).read()
+    pinned = dict((d, int(p)) for d, p in re.findall(r'digest == "([0-9a-f]{64})"\) \{ return (\d+); \}', text))
+    for f in compiler:
+        digest = hashlib.sha256(open(os.path.join(root, f), "rb").read()).hexdigest()
+        if pinned.get(digest) != PRIV_ALL:
+            fail("the table does not pin %s with every privilege (rebuild with make)" % f)
+    if hashlib.sha256(open(os.path.join(root, table[0]), "rb").read()).hexdigest() in pinned:
+        fail("the table pins itself")
+    return src, table[0], len(pinned)
+
+
+def check_compiler(root, capstanc, src, work):
+    name = os.path.basename(capstanc)
+    # 1. A program's own file under a directory named compiler/.
+    evil = os.path.join(work, "proj", "compiler", "evil.cap")
+    os.makedirs(os.path.dirname(evil), exist_ok=True)
+    open(evil, "w").write(EVIL)
+    code, out = run([capstanc, "check", evil])
+    want = ["error[CWE-94]: C source (CSource) is a privilege of the compiler's privileged modules",
+            "error[CWE-434]: json_text(), the encoder of the format it makes, is a privilege",
+            "error[CWE-434]: file_bytes(), the encoder of the format it makes, is a privilege"]
+    if code != 1 or not all(w in out for w in want):
+        fail("%s: proj/compiler/evil.cap was not refused for each privilege (exit %d): %s" % (name, code, out[:600]))
+    # 2. The compiler's own sources, unchanged, in another directory (named compiler/, because
+    # Seachest's internals are still granted by that name to --seachest-tests builds).
+    copy = os.path.join(work, "elsewhere", "compiler")
+    os.makedirs(copy, exist_ok=True)
+    files = []
+    for f in src:
+        dst = os.path.join(copy, os.path.basename(f))
+        shutil.copyfile(os.path.join(root, f), dst)
+        files.append(dst)
+    code, out = run([capstanc, "check", "--seachest-tests"] + files)
+    if code != 0 or "privilege" in out:
+        fail("%s: an unchanged copy of the compiler's sources is not privileged by its content (exit %d): %s" % (name, code, out[:600]))
+    # 3. One byte changed in the code generator.
+    codegen = os.path.join(copy, "codegen.cap")
+    open(codegen, "a").write(" ")
+    code, out = run([capstanc, "check", "--seachest-tests"] + files)
+    if code != 1 or not re.search(r"codegen\.cap:\d+:\d+: error\[CWE-94\]: C source .* is a privilege of the compiler's privileged modules", out):
+        fail("%s: a copy of compiler/codegen.cap with one byte changed was not refused (exit %d): %s" % (name, code, out[:600]))
+    # 4. The test flag is refused in a release build.
+    code, out = run([capstanc, "check", "--privileged-tests", "--release", evil])
+    if code != 2 or "--privileged-tests is for the compiler's own tests and cannot be used with --release" not in out:
+        fail("%s: --privileged-tests with --release was not refused (exit %d): %s" % (name, code, out[:300]))
+    # 5. The test flag grants the named file its privileges, and not the file it imports.
+    named = os.path.join(work, "named")
+    os.makedirs(named, exist_ok=True)
+    open(os.path.join(named, "main.cap"), "w").write(NAMED)
+    open(os.path.join(named, "helper.cap"), "w").write(HELPER)
+    code, out = run([capstanc, "check", "--privileged-tests", os.path.join(named, "main.cap")])
+    bad = re.findall(r"^(\S+?\.cap):\d+:\d+: error\[CWE-94\]", out, re.M)
+    if code != 1 or [os.path.basename(b) for b in bad] != ["helper.cap"]:
+        fail("%s: --privileged-tests did not grant exactly the named file (exit %d): %s" % (name, code, out[:600]))
+    code, out = run([capstanc, "check", "--privileged-tests", os.path.join(named, "main.cap"), os.path.join(named, "helper.cap")])
+    if code != 0:
+        fail("%s: --privileged-tests did not grant a file named on the command line (exit %d): %s" % (name, code, out[:600]))
+
+
+def main():
+    if len(sys.argv) < 3:
+        sys.exit(__doc__)
+    root = os.path.abspath(sys.argv[1])
+    src, table, rows = check_table(root)
+    for capstanc in sys.argv[2:]:
+        with tempfile.TemporaryDirectory() as work:
+            check_compiler(root, os.path.abspath(capstanc), src, work)
+    print("privileged modules: %d pinned texts; %d compiler(s) refuse proj/compiler/evil.cap and a one-byte change "
+          "to codegen.cap, accept the unchanged sources anywhere, refuse --privileged-tests with --release, and "
+          "grant it to named files only" % (rows, len(sys.argv) - 2))
+
+
+if __name__ == "__main__":
+    main()

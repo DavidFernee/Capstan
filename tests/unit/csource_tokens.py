@@ -6,7 +6,7 @@ independent model gives, and bytes that a C compiler reads as exactly one token 
     csource_tokens.py CAPSTANC [COUNT] [SEED] [--native RT] [--full]
 
 A small Capstan driver (DRIVER below) reads records and writes one token a line with
-write_c_file(). For each implementation:
+arg_write_c(). For each implementation:
 
   c_string   every 1-byte string, every 2-byte string, a list of hostile strings (runs of quotes
              and backslashes, every trigraph, comment openers and closers, line splices, printf
@@ -79,10 +79,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 DRIVER = r'''
 int hexv(int c) { if (c >= 'a') { return c - 'a' + 10; } return c - '0'; }
 int main() {
-    List<string> a = args(2, 4096, 8192);
+    List<Tainted> a = args(2, 4096, 8192);
     if (a.len() != 2) { return 2; }
     List<CSource> out = new List<CSource>();
-    if (let data = read_file(a[0], 268435456)) {
+    Tainted? got = none;
+    if (let d = host_arg_parent(0, "read")) {
+        if (let nm = arg_name(0)) { got = dir_read(d, nm, 268435456); }
+    }
+    if (let data = got) {
         int n = data.len();
         int i = 0;
         while (i < n) {
@@ -115,7 +119,7 @@ int main() {
         }
     } else { return 3; }
     out.push("");
-    if (!write_c_file(a[1], join(out, "\n"))) { return 4; }
+    if (arg_write_c(1, join(out, "\n")) != 0) { return 4; }
     return 0;
 }
 '''
@@ -223,14 +227,14 @@ def build_impls(capstanc, work, native_rt):
     open(cap, "w").write(DRIVER)
     cc = os.environ.get("CC", "cc")
     c, exe = os.path.join(work, "driver.c"), os.path.join(work, "driver")
-    subprocess.run([capstanc, "build", "-o", c, cap], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([capstanc, "build", "--privileged-tests", "-o", c, cap], check=True, stdout=subprocess.DEVNULL)
     subprocess.run([cc, "-O1", "-std=gnu11", "-w", "-I" + os.path.join(ROOT, "runtime"), c, "-o", exe], check=True)
     py = os.path.join(work, "driver.py")
     subprocess.run([sys.executable, os.path.join(ROOT, "bootstrap/capstan0.py"), py, cap], check=True, stdout=subprocess.DEVNULL)
     impls = [Impl("C", [exe]), Impl("stage0", [sys.executable, py])]
     if native_rt:
         nexe = os.path.join(work, "driver.n")
-        subprocess.run([capstanc, "native", "-o", nexe, "--rt", native_rt, cap], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run([capstanc, "native", "--privileged-tests", "-o", nexe, "--rt", native_rt, cap], check=True, stdout=subprocess.DEVNULL)
         os.chmod(nexe, 0o755)
         impls.append(Impl("native", [nexe]))
     return impls
@@ -721,7 +725,7 @@ def check_fixed_model(capstanc, work, r, count):
         lines.append("int main() { return 0; }")
         cap = os.path.join(work, "pieces.cap")
         open(cap, "wb").write(("\n".join(lines) + "\n").encode("latin-1"))
-        p = subprocess.run([capstanc, "check", cap], capture_output=True)
+        p = subprocess.run([capstanc, "check", "--privileged-tests", cap], capture_output=True)
         out = p.stdout.decode("latin-1") + p.stderr.decode("latin-1")
         bad = {int(m) for m in re.findall(r":(\d+):\d+: error[\[:]", out)}
         if p.returncode not in (0, 1) or (p.returncode == 1 and not bad):
@@ -1195,7 +1199,7 @@ def check_joins(capstanc, work, r, count):
             fail("numbered names: the keyword %s is a prefix the checker accepts followed by digits" % kw)
 
     def check(path):
-        p = subprocess.run([capstanc, "check", path], capture_output=True)
+        p = subprocess.run([capstanc, "check", "--privileged-tests", path], capture_output=True)
         out = p.stdout.decode("latin-1") + p.stderr.decode("latin-1")
         return p.returncode, {int(m) for m in re.findall(r":(\d+):\d+: error[\[:]", out)}, out
 
@@ -1252,18 +1256,18 @@ def check_joins(capstanc, work, r, count):
         for _, _, body, _ in accepted:
             lines += body
         lines.append("int main() {")
-        lines.append("    List<string> a = args(1, 4096, 4096);")
+        lines.append("    List<Tainted> a = args(1, 4096, 4096);")
         lines.append("    if (a.len() != 1) { return 2; }")
         lines.append("    List<CSource> out = new List<CSource>();")
         for _, _, body, _ in accepted:
             lines.append("    out.push(%s());" % body[0].split()[1].split("(")[0])
         lines.append("    out.push(\"\");")
-        lines.append("    if (!write_c_file(a[0], join(out, \"\\n/*@@*/\\n\"))) { return 4; }")
+        lines.append("    if (arg_write_c(0, join(out, \"\\n/*@@*/\\n\")) != 0) { return 4; }")
         lines.append("    return 0;")
         lines.append("}")
         run_cap, run_c, run_exe, run_out = (os.path.join(work, "joinrun" + e) for e in (".cap", ".c", "", ".out"))
         open(run_cap, "wb").write(("\n".join(lines) + "\n").encode("latin-1"))
-        p = subprocess.run([capstanc, "build", "-o", run_c, run_cap], capture_output=True)
+        p = subprocess.run([capstanc, "build", "--privileged-tests", "-o", run_c, run_cap], capture_output=True)
         if p.returncode != 0:
             fail("joins: the accepted functions do not compile together: " + p.stdout.decode("latin-1")[:300])
             continue
@@ -1411,10 +1415,10 @@ def main():
             for i in range(1, len(kw)):
                 if kw[i] == "_" and kw[0].isalpha():
                     derived.add(kw[: i + 1])
-        head = "int w(CSource c) { if (!write_c_file(\"/dev/null\", c)) { return 1; } return 0; }\nint main() {\n    int n = 0;\n"
+        head = "int w(CSource c) { List<CSource> k = new List<CSource>(); k.push(c); return k.len() - 1; }\nint main() {\n    int n = 0;\n"
         cap = os.path.join(work, "prefix.cap")
         open(cap, "w").write(head + "".join("    n += w(c_ident(\"%s\", \"x\"));\n" % p for p in sorted(derived)) + "    return n;\n}\n")
-        out = subprocess.run([capstanc, "check", cap], capture_output=True).stdout.decode("latin-1")
+        out = subprocess.run([capstanc, "check", "--privileged-tests", cap], capture_output=True).stdout.decode("latin-1")
         refused = set(re.findall(r"the prefix of c_ident\(\) '([A-Za-z0-9_]+)' begins a C or C\+\+ keyword", out))
         if refused != derived:
             fail("keyword prefixes: the checker refuses %s; the keyword sets need %s (missing %s)" %
@@ -1422,7 +1426,7 @@ def main():
         # every way to cut a keyword into a prefix ending in an underscore and a name is refused
         cuts = sorted({kw[: i + 1] for kw in KEYWORDS for i in range(len(kw)) if kw[i] == "_"})
         open(cap, "w").write(head + "".join("    n += w(c_ident(\"%s\", \"x\"));\n" % p for p in cuts) + "    return n;\n}\n")
-        out = subprocess.run([capstanc, "check", cap], capture_output=True).stdout.decode("latin-1")
+        out = subprocess.run([capstanc, "check", "--privileged-tests", cap], capture_output=True).stdout.decode("latin-1")
         if len(re.findall(r"error\[CWE-94\]: the prefix of c_ident\(\)", out)) != len(cuts):
             fail("keyword prefixes: not every cut of a keyword at an underscore is refused")
         # every other prefix outside the namespace cv_ is refused for that (David, 10 December 2026):
@@ -1430,13 +1434,13 @@ def main():
         outside = ["u_", "Static_", "statics_", "s_", "typeofs_", "c_", "cons_", "x9_", "CapPolArgs_", "a_b_", "and__",
                    "sve_", "ITIMER_", "sigcontext_", "CAP_", "st_", "S_", "cap_", "Cv_", "cvx_", "c_v_"]
         open(cap, "w").write(head + "".join("    n += w(c_ident(\"%s\", \"x\"));\n" % p for p in outside) + "    return n;\n}\n")
-        out = subprocess.run([capstanc, "check", cap], capture_output=True).stdout.decode("latin-1")
+        out = subprocess.run([capstanc, "check", "--privileged-tests", cap], capture_output=True).stdout.decode("latin-1")
         refused = set(re.findall(r"the prefix of c_ident\(\) '([A-Za-z0-9_]+)' does not begin with cv_", out))
         if refused != set(outside):
             fail("namespace: prefixes outside cv_ that are not refused for it: %s" % sorted(set(outside) - refused))
         near = ["cv_u_", "cv_Static_", "cv_static_", "cv_and_", "cv_x9_", "cv_CapPolArgs_", "cv_a_b_", "cv_and__", "cv_"]
         open(cap, "w").write(head + "".join("    n += w(c_ident(\"%s\", \"x\"));\n" % p for p in near) + "    return n;\n}\n")
-        if subprocess.run([capstanc, "check", cap], capture_output=True).returncode != 0:
+        if subprocess.run([capstanc, "check", "--privileged-tests", cap], capture_output=True).returncode != 0:
             fail("namespace: a prefix in cv_ is refused")
 
         vocab = check_vocabulary()

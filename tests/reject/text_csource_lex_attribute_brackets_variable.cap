@@ -1,10 +1,11 @@
 // expect: ends with '['
 // spec: types.html
+// flags: --privileged-tests
 // The token after '[' stands in the same piece, so that it is never a '[' from a value the checker cannot read.
 int build(string t) {
     CSource a = "[deprecated(" + c_string(t) + ")]] int f(void);\n";
     CSource c = "int g(void);\n[" + a;
-    if (!write_c_file("out.c", c)) { return 1; }
+    if (arg_write_c(1, c) != 0) { return 1; }
     return 0;
 }
 int main() { return build("x"); }

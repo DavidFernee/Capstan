@@ -142,7 +142,7 @@ def main():
         binary = os.path.join(tmp, "all_bytes.bin")
         gallery = os.path.join(tmp, "gallery_560x520.png")
         near_limit = os.path.join(tmp, "near_limit_2047x512.png")
-        run([capstanc, "build", "--strict", "-o", c_source] + LIB +
+        run([capstanc, "build", "--strict", "--privileged-tests", "-o", c_source] + LIB +
             ["tests/shroud/png_budget.cap"])
         run([cc] + cflags + ["-I", os.path.join(ROOT, "runtime"), c_source, "-o", exe])
         env = os.environ.copy()

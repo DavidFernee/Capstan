@@ -1,11 +1,12 @@
 // expect: untrusted input cannot be joined to CSource unescaped
 // spec: types.html
+// flags: --privileged-tests
 // Untrusted input is never C source as it stands.
 int main() {
     if (let line = read_line(100)) {
         CSource call = "puts(";
         CSource c = call + line + ");";
-        if (!write_c_file("out.c", c)) { return 1; }
+        if (arg_write_c(1, c) != 0) { return 1; }
     }
     return 0;
 }

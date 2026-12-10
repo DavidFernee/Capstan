@@ -196,6 +196,7 @@ int main() {
     List<int> path_at = new List<int>();
     bool kernel = false;
     bool net_ipv4 = false;
+    bool privileged_tests = false;
     List<string> paths = new List<string>();
     for (int i = 1; i < a.len(); i += 1) {
         Tainted arg = a[i];
@@ -208,6 +209,11 @@ int main() {
             // or compiler/ may then reach Seachest's internals, its nanosecond clock and its
             // failure-test service. Without the flag a file's location grants nothing.
             ctx.seachest_tests = true;
+        } else if (arg == "--privileged-tests") {
+            // A build of the compiler's own tests (option A, docs/proposals/CSOURCE-V0.2.md section
+            // 12): every privilege for the files named on this command line, and only for them;
+            // what they import is judged by its content as always. Refused with --release below.
+            privileged_tests = true;
         } else if (arg == "--net-ipv4") {
             // The IPv4 network family (host_tcp4, host_udp4) exists only in a build that
             // asks for it: Schooner allows no IPv4 in any form (David, 7 December 2026), and
@@ -265,6 +271,10 @@ int main() {
         usage();
         return 2;
     }
+    if (privileged_tests && ctx.release) {
+        println("capstanc: --privileged-tests is for the compiler's own tests and cannot be used with --release");
+        return 2;
+    }
     if (cmd != "native" && kernel) {
         println("capstanc: --kernel applies to native only");
         return 2;
@@ -318,7 +328,9 @@ int main() {
     if (std_at >= 0) { std_dir = host_arg_directory(std_at, "read"); }
     Source map_file = no_source(map_path);
     Emitted em = new Emitted{c_source: new List<CChunk>(), image: "", map: new List<string>()};
-    int status = compile(ctx, cmd, sources, rt_path, map_file, kernel, stdlib, std_dir, net_ipv4, em);
+    int privileged_named = 0;
+    if (privileged_tests) { privileged_named = operands; }
+    int status = compile(ctx, cmd, sources, rt_path, map_file, kernel, stdlib, std_dir, net_ipv4, privileged_named, em);
     if (status != 0 || cmd == "check") { return status; }
     // The symbol map (--map) and a native executable are the code generator's FileBytes, written
     // to the files the operator named (arg_write); C is its CSource, from the emitter to the file
@@ -368,7 +380,9 @@ string recorded_name(Source s) {
 
 // Load, check and generate code for paths. Diagnostics go to standard output; the result
 // goes into em, for main to write. 0 on success.
-export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Source map_file, bool kernel, string stdlib, Directory? std_dir, bool net_ipv4, Emitted em) {
+// privileged_named: under --privileged-tests, the number of leading sources (the files the operator
+// named, not --rt) that have every privilege; 0 otherwise.
+export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Source map_file, bool kernel, string stdlib, Directory? std_dir, bool net_ipv4, int privileged_named, Emitted em) {
     CompileBudget budget = new_compile_budget();
     List<Node> decls = new List<Node>();
     Map<int> loaded = new Map<int>();
@@ -387,6 +401,9 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
     // Which loaded files are Seachest (seachest_member), and the files Seachest runs, which
     // must be Seachest too (seachest_refuse_unpinned).
     List<bool> members = new List<bool>();
+    // The privileges of each loaded file (option A): by its content (privileged_member), or all of
+    // them for a file named on the command line of a --privileged-tests build.
+    List<int> privileges = new List<int>();
     List<string> required = new List<string>();
     List<int> required_by = new List<int>();
     while (qi < queue.len() || !seachest_added) {
@@ -436,6 +453,7 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
         // program's entry point, which only a file named on the command line declares.
         imported.push(ofile >= 0 || qi - 1 >= paths.len());
         members.push(false);
+        privileges.push(0);
         if (budget.files >= MAX_IMPORT_FILES) {
             ctx.sources.push(taint(""));
             budget.exhausted = true;
@@ -450,6 +468,8 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
             budget.source_bytes += src.len();
             ctx.sources.push(src);
             members[index] = seachest_member(path, src);
+            privileges[index] = privileged_member(src);
+            if (ofile < 0 && qi - 1 < privileged_named) { privileges[index] = PRIV_ALL; }
             if (seachest_copy_differs(path, src)) {
                 report(ctx, index, 0, true, "CWE-494", "lib/seachest/" + seachest_rel(path) + " is not Seachest as this compiler pins it (its text differs from the compiler's copy or SHA-256, or it is no file of Seachest); a modified, substituted or added Seachest file is refused");
                 continue;
@@ -516,6 +536,7 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
 
     Checker c = new_checker(ctx);
     c.seachest_files = members;
+    c.privileged_files = privileges;
     c.net_ipv4 = net_ipv4;
     check_program(c, decls, cmd == "build" || cmd == "native");
     print_diags(ctx);

@@ -5,12 +5,26 @@ HARDEN_FLAGS = -fstack-protector-strong -fPIE -fno-optimize-sibling-calls
 ifeq ($(shell uname -s),Linux)
 HARDEN_FLAGS += -pie -D_FORTIFY_SOURCE=2
 endif
-SRC      = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/native.cap compiler/seachest_embed.cap lib/seachest/sha256.cap compiler/seachest_pin.cap compiler/main.cap
+# The compiler's privileged modules (option A, docs/proposals/CSOURCE-V0.2.md sections 11 and 12):
+# only a module whose text is pinned here may build or write C (CSource) or call the format
+# encoders file_bytes() and json_text(). The table is written for every build from these lists
+# (tools/privileged_table.py) and compiled into the compiler; it pins each module's SHA-256, so a
+# module is privileged by its content, never by its path. PRIV_COMPILER is the compiler itself
+# (every privilege); the others are the encoders section 5.5 of SINK-TYPES-PATHS-V0.1 lists.
+PRIV_COMPILER   = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/native.cap compiler/seachest_embed.cap lib/seachest/sha256.cap compiler/seachest_pin.cap compiler/privileged_pin.cap compiler/main.cap
+PRIV_FILE_BYTES = tools/fmt.cap tools/native_driver.cap tools/native_aggregate_driver.cap verification/ccam_native_x64.cap lib/shroud/png.cap
+PRIV_JSON_TEXT  = lib/shroud/a11y.cap
+PRIV_TABLE      = build/privileged_table.cap
+SRC      = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/native.cap compiler/seachest_embed.cap lib/seachest/sha256.cap compiler/seachest_pin.cap compiler/privileged_pin.cap build/privileged_table.cap compiler/main.cap
 RT       = runtime/capstan_rt.h runtime/capstan_gc.h
 
 .PHONY: all bootstrap native fmt lsp test clean
 
 all: bootstrap fmt lsp
+
+$(PRIV_TABLE): tools/privileged_table.py $(PRIV_COMPILER) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT)
+	@mkdir -p build
+	python3 -I tools/privileged_table.py $@ --compiler $(PRIV_COMPILER) --file-bytes $(PRIV_FILE_BYTES) --json-text $(PRIV_JSON_TEXT)
 
 # Stage 0 (Python) translates the compiler so it can run once.
 build/stage1.py: bootstrap/capstan0.py $(SRC)
@@ -64,7 +78,9 @@ fmt: build/capstanfmt
 # end so that it reports exactly what the compiler reports.
 # Seachest's pins (seachest_embed, sha256, seachest_pin) let it tell which files are Seachest,
 # as the compiler does; seachest_pin.cap reaches sha256.cap's internals, hence --seachest-tests.
-LSP_SRC  = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/seachest_embed.cap lib/seachest/sha256.cap compiler/seachest_pin.cap tools/lsp.cap
+# The privileged table and privileged_pin let it tell which files are the compiler's privileged
+# modules, as the compiler does (option A).
+LSP_SRC  = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/seachest_embed.cap lib/seachest/sha256.cap compiler/seachest_pin.cap compiler/privileged_pin.cap $(PRIV_TABLE) tools/lsp.cap
 build/capstan-lsp: build/capstanc $(LSP_SRC) $(RT)
 	./build/capstanc build --seachest-tests -o build/lsp.c $(LSP_SRC)
 	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime build/lsp.c -o $@

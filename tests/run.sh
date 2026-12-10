@@ -51,7 +51,7 @@ WFLAGS="-O2 -std=gnu11 $HARDEN_FLAGS -Wall -Wextra -Werror -Wno-unused-function 
 SAN="-O1 -g -std=gnu11 $HARDEN_FLAGS -w -fsanitize=address,undefined -fno-sanitize-recover=all -I$ROOT/runtime"
 export ASAN_OPTIONS=detect_leaks=0:detect_stack_use_after_return=0
 PY="python3 -I"
-SRC=$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,native,seachest_embed}.cap "$ROOT"/lib/seachest/sha256.cap "$ROOT"/compiler/{seachest_pin,main}.cap)
+SRC=$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,native,seachest_embed}.cap "$ROOT"/lib/seachest/sha256.cap "$ROOT"/compiler/{seachest_pin,privileged_pin}.cap "$ROOT"/build/privileged_table.cap "$ROOT"/compiler/main.cap)
 # The compiler reaches Seachest's internals (its loader pins Seachest's files by SHA-256 and its
 # native backend seals Seachest's image), which only a build that says so may do.
 SRCF="--seachest-tests $SRC"
@@ -243,7 +243,7 @@ for module in schema dispatch block flow transfer cfg fixedpoint calls frames no
 done
 
 section "Candidate native arena reservation"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_arena_reserve.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_arena_reserve.cap" 2>&1)"; then
   ok "bounded native arena reservation emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_arena_reserve.py" "$ROOT/build/ccam-aggregate-arena-reserve.bin" 2>&1)"; then
@@ -257,7 +257,7 @@ else
 fi
 
 section "Candidate native arena word access"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_arena_slots.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_arena_slots.cap" 2>&1)"; then
   ok "checked native arena load/store emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_arena_slots.py" "$ROOT/build/ccam-aggregate-arena-slots.bin" 2>&1)"; then
@@ -271,7 +271,7 @@ else
 fi
 
 section "Candidate native arena lifecycle"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_arena_lifecycle.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_arena_lifecycle.cap" 2>&1)"; then
   ok "bounded native arena lifecycle emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_arena_lifecycle.py" "$ROOT/build/ccam-aggregate-arena-lifecycle.bin" 2>&1)"; then
@@ -285,7 +285,7 @@ else
 fi
 
 section "Candidate native scalar records"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_scalar_record.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_scalar_record.cap" 2>&1)"; then
   ok "bounded native scalar record emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_scalar_record.py" "$ROOT/build/ccam-aggregate-native-scalar-record.bin" 2>&1)"; then
@@ -299,7 +299,7 @@ else
 fi
 
 section "Candidate native record boundary membership"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_record_boundary.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_record_boundary.cap" 2>&1)"; then
   ok "bounded native record membership guard emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_scalar_record.py" "$ROOT/build/ccam-aggregate-native-record-boundary.bin" --guarded 2>&1)"; then
@@ -313,7 +313,7 @@ else
 fi
 
 section "Candidate native indexed arena"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_indexed_arena.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_indexed_arena.cap" 2>&1)"; then
   ok "indexed arena allocation and membership emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_indexed_arena.py" "$ROOT/build/ccam-native-indexed-arena.bin" 2>&1)"; then
@@ -327,7 +327,7 @@ else
 fi
 
 section "Candidate native indexed arena lifecycle"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_indexed_lifecycle.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_indexed_lifecycle.cap" 2>&1)"; then
   ok "indexed arena lifecycle emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_indexed_lifecycle.py" "$ROOT/build/ccam-native-indexed-lifecycle.bin" "$ROOT/build/ccam-native-indexed-arena.bin" 2>&1)"; then
@@ -341,7 +341,7 @@ else
 fi
 
 section "Candidate native indexed dynamic scalar lists"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_indexed_dynamic_list.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_indexed_dynamic_list.cap" 2>&1)"; then
   ok "indexed dynamic scalar list emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_indexed_dynamic_list.py" "$ROOT/build/ccam-native-indexed-lifecycle.bin" "$ROOT/build/ccam-native-indexed-dynamic-list.bin" 2>&1)"; then
@@ -355,7 +355,7 @@ else
 fi
 
 section "Candidate native borrowed-FD output"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_borrowed_output.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_borrowed_output.cap" 2>&1)"; then
   ok "bounded borrowed-FD output emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_borrowed_output.py" "$ROOT/build/ccam-native-borrowed-fd-output.bin" 2>&1)"; then
@@ -369,7 +369,7 @@ else
 fi
 
 section "Candidate native borrowed-FD input"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_borrowed_fd.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_borrowed_fd.cap" 2>&1)"; then
   ok "bounded borrowed-FD input emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_borrowed_fd.py" "$ROOT/build/ccam-native-borrowed-fd-read.bin" 2>&1)"; then
@@ -383,7 +383,7 @@ else
 fi
 
 section "Candidate native taint validation"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_taint_validation.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_taint_validation.cap" 2>&1)"; then
   ok "native taint validation emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_taint_validation.py" "$ROOT/build/ccam-native-taint-validation.bin" 2>&1)"; then
@@ -397,7 +397,7 @@ else
 fi
 
 section "Candidate native bounded log escaping"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_log_escape.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_log_escape.cap" 2>&1)"; then
   ok "native log escape emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_log_escape.py" "$ROOT/build/ccam-native-log-escape.bin" 2>&1)"; then
@@ -411,7 +411,7 @@ else
 fi
 
 section "Candidate native bounded tainted slicing"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_tainted_slice.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_tainted_slice.cap" 2>&1)"; then
   ok "native tainted slice emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_tainted_slice.py" "$ROOT/build/ccam-native-tainted-slice.bin" 2>&1)"; then
@@ -425,7 +425,7 @@ else
 fi
 
 section "Candidate native bounded tainted lists"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_tainted_list.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_tainted_list.cap" 2>&1)"; then
   ok "native tainted list emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_tainted_list.py" "$ROOT/build/ccam-native-tainted-list.bin" 2>&1)"; then
@@ -439,7 +439,7 @@ else
 fi
 
 section "Candidate native nominal LogText bridge"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_log_bridge.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_log_bridge.cap" 2>&1)"; then
   ok "native LogText bridge emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_log_bridge.py" "$ROOT/build/ccam-native-log-bridge.bin" 2>&1)"; then
@@ -453,7 +453,7 @@ else
 fi
 
 section "Candidate native bounded join"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_join.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_join.cap" 2>&1)"; then
   ok "native join emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_join.py" "$ROOT/build/ccam-native-join.bin" 2>&1)"; then
@@ -467,7 +467,7 @@ else
 fi
 
 section "Candidate native scalar string conversions"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_string_conversion.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_string_conversion.cap" 2>&1)"; then
   ok "bounded native scalar string conversion emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_string_conversion.py" "$ROOT/build/ccam-native-string-conversion.bin" 2>&1)"; then
@@ -481,7 +481,7 @@ else
 fi
 
 section "Candidate native scalar lists"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_scalar_list.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_scalar_list.cap" 2>&1)"; then
   ok "bounded native scalar list emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_scalar_list.py" "$ROOT/build/ccam-native-scalar-list.bin" 2>&1)"; then
@@ -495,7 +495,7 @@ else
 fi
 
 section "Candidate native stdout"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_stdout.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_stdout.cap" 2>&1)"; then
   ok "bounded native stdout emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_stdout.py" "$ROOT/build/ccam-native-stdout.bin" 2>&1)"; then
@@ -509,7 +509,7 @@ else
 fi
 
 section "Candidate native process argument capture"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_process_argv.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_process_argv.cap" 2>&1)"; then
   ok "bounded native process argv emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_process_argv.py" "$ROOT/build/ccam-native-process-argv.bin" 2>&1)"; then
@@ -538,7 +538,7 @@ if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
 fi
 
 section "Candidate native scalar record CFG lowering"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_aggregate_native_record_lowering_tests.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test --privileged-tests "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_aggregate_native_record_lowering_tests.cap" 2>&1)"; then
   ok "checked scalar record CFG to direct native ELF"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_record_lowering.py" "$ROOT/build" 2>&1)"; then
@@ -893,7 +893,7 @@ fi
 fi  # shard rest
 if in_shard native; then  # shard native
 section "Production native code-label fixups"
-if out="$( "$ROOT/bin/capstan" test --seachest-tests "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/compiler/ranges.cap" "$ROOT/compiler/codegen.cap" "$ROOT/compiler/native.cap" "$ROOT/compiler/seachest_embed.cap" "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/tests/native/rel32_fixups.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test --seachest-tests "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/compiler/ranges.cap" "$ROOT/compiler/codegen.cap" "$ROOT/compiler/native.cap" "$ROOT/compiler/seachest_embed.cap" "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/compiler/privileged_pin.cap" "$ROOT/build/privileged_table.cap" "$ROOT/tests/native/rel32_fixups.cap" 2>&1)"; then
   ok "production rel32 boundaries and failure atomicity"
 else
   bad "production rel32 fixups" "$out"
@@ -1160,6 +1160,12 @@ if out="$($PY "$ROOT/tests/unit/no_listener_api.py" 2>&1)"; then ok "$out"; else
 if out="$($PY "$ROOT/tests/unit/escape_json_agree.py" 2>&1)"; then ok "$out"; else bad "escape_json agreement" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/csource_tokens.py" "$C" 3000 "${FUZZ_SEED:-1}" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "CSource tokens" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/emitter_prefixes.py" "$CC" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "emitter prefixes" "$out"; fi
+# Option A (docs/proposals/CSOURCE-V0.2.md sections 11 and 12): the compiler's privileged modules
+# are identified by content. proj/compiler/evil.cap and a one-byte change to codegen.cap are
+# refused; the unchanged sources are privileged anywhere; --privileged-tests is refused with
+# --release and grants only the files named. The native compiler too, where it has been built.
+PMN=""; [[ -x "$ROOT/build/capstanc-native" && "$ROOT/build/capstanc-native" -nt "$ROOT/build/privileged_table.cap" ]] && PMN="$ROOT/build/capstanc-native"
+if out="$($PY "$ROOT/tests/unit/privileged_modules.py" "$ROOT" "$C" $PMN 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "privileged modules (option A)" "$out"; fi
 # The C vocabulary of CSource against the macros of the listed headers, live, in all 48
 # configurations of GCC and Clang on this host: every macro of the vocabulary expands safely and
 # no name of the headers is in the cv_ namespace (reviews rv13, rv15). Where it cannot run every
@@ -1250,6 +1256,11 @@ for operation in len type; do
   fi
 done
 
+# A test's own compiler flags, from its `// flags:` line: --release, --strict, and
+# --privileged-tests for the tests of what only the compiler's own modules may do (option A,
+# docs/proposals/CSOURCE-V0.2.md section 12).
+tflags() { sed -n 's|^// flags: ||p' "$1" | head -1; }
+
 expect_reject() {   # dir label
   for f in "$ROOT"/tests/$1/*.cap; do
     local n="$1/$(basename "$f")" want flags out code
@@ -1315,7 +1326,7 @@ for f in "$ROOT"/tests/runtime/*.cap; do
   n="runtime/$(basename "$f")"
   want="$(sed -n 's|^// expect-runtime: ||p' "$f" | head -1)"
   envs="$(sed -n 's|^// env: ||p' "$f" | head -1)"
-  if ! "$C" build -o "$tmp/r.c" "$f" >"$tmp/log" 2>&1; then bad "$n" "did not compile: $(head -1 "$tmp/log")"; continue; fi
+  if ! "$C" build -o "$tmp/r.c" $(tflags "$f") "$f" >"$tmp/log" 2>&1; then bad "$n" "did not compile: $(head -1 "$tmp/log")"; continue; fi
   "$CC" $WFLAGS -Wno-infinite-recursion -Wno-for-loop-analysis "$tmp/r.c" -o "$tmp/r" 2>"$tmp/cc" || { bad "$n" "generated C has warnings or does not compile: $(head -2 "$tmp/cc")"; continue; }
   err="$(env $envs "$tmp/r" 2>&1 >/dev/null)"; code=$?
   if [[ $code -eq 101 ]] && grep -qF -- "$want" <<<"$err"; then ok "$n  ($want)"; else bad "$n" "exit $code: $err"; fi
@@ -1369,7 +1380,7 @@ section "portability: optimisation levels and C compilers"
 COMPILERS="$CC"; for alt in gcc clang; do command -v $alt >/dev/null && [[ "$(readlink -f "$(command -v $alt)")" != "$(readlink -f "$(command -v $CC)")" ]] && COMPILERS="$COMPILERS $alt"; done
 pfail=0; pn=0
 for f in "$ROOT"/tests/accept/*.cap "$ROOT"/tests/gc/integrity.cap "$ROOT"/tests/runtime/*.cap; do
-  "$C" build -o "$tmp/p.c" "$f" >/dev/null 2>&1 || continue
+  "$C" build -o "$tmp/p.c" $(tflags "$f") "$f" >/dev/null 2>&1 || continue
   envs="$(sed -n 's|^// env: ||p' "$f" | head -1)"; ref=""
   for cc in $COMPILERS; do for o in -O0 -O2 -O3; do
     if ! $cc $o -std=gnu11 -w -I"$ROOT/runtime" "$tmp/p.c" -o "$tmp/p" 2>/dev/null; then bad "${f#$ROOT/tests/}" "$cc $o: C compile failed"; pfail=1; continue; fi
@@ -1541,9 +1552,9 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
   }
   nall=0; nnat=0; nfail=0; nrefused=0
   for f in "$ROOT"/tests/accept/*.cap "$ROOT"/tests/runtime/*.cap "$ROOT"/tests/gc/*.cap "$ROOT"/examples/*.cap; do
-    "$C" check "$f" >/dev/null 2>&1 || continue
+    "$C" check $(tflags "$f") "$f" >/dev/null 2>&1 || continue
     nall=$((nall+1))
-    if ! native_pair conf "$f"; then
+    if ! native_pair conf $(tflags "$f") "$f"; then
       if grep -q "the native backend does not support" "$tmp/conf.nerr"; then nrefused=$((nrefused+1)); continue; fi
       bad "native ${f#$ROOT/}" "build failed: $(head -2 "$tmp/conf.nerr")"; nfail=1; continue
     fi
@@ -1628,12 +1639,12 @@ PYEOF
   iofail=0
   for f in "$ROOT"/tests/io/*.cap; do
     d1="$(mktemp -d)"
-    if "$C" native -o "$tmp/io.n" --rt "$NRT" "$f" >/dev/null 2>&1 && chmod +x "$tmp/io.n" && "$tmp/io.n" "$d1" <"${f%.cap}.in" >"$tmp/io.nout" 2>&1 && cmp -s "${f%.cap}.out" "$tmp/io.nout"; then :; else bad "native io/$(basename "$f")" "differs from the expected output"; iofail=1; fi
+    if "$C" native -o "$tmp/io.n" --rt "$NRT" $(tflags "$f") "$f" >/dev/null 2>&1 && chmod +x "$tmp/io.n" && "$tmp/io.n" "$d1" <"${f%.cap}.in" >"$tmp/io.nout" 2>&1 && cmp -s "${f%.cap}.out" "$tmp/io.nout"; then :; else bad "native io/$(basename "$f")" "differs from the expected output"; iofail=1; fi
     rm -rf "$d1"
   done
   (( iofail )) || ok "standard input, read_line, read_bytes and files: the io programs give their expected output"
   # The tools, compiled natively, against their own test drivers.
-  if "$C" native --seachest-tests -o "$tmp/lsp.n" --rt "$NRT" "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,seachest_embed}.cap "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/tools/lsp.cap" >"$tmp/lspn.err" 2>&1 && chmod +x "$tmp/lsp.n" &&
+  if "$C" native --seachest-tests -o "$tmp/lsp.n" --rt "$NRT" "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,seachest_embed}.cap "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/compiler/privileged_pin.cap" "$ROOT/build/privileged_table.cap" "$ROOT/tools/lsp.cap" >"$tmp/lspn.err" 2>&1 && chmod +x "$tmp/lsp.n" &&
      out="$($PY "$ROOT/tests/lsp/sessions.py" "$tmp/lsp.n" 2>&1)" && out2="$($PY "$ROOT/tests/lsp/fuzz.py" "$tmp/lsp.n" 40 "${FUZZ_SEED:-$RANDOM}" 2>&1)"; then
     ok "native language server: $out; fuzzed sessions clean"
   else bad "native language server" "${out:-} ${out2:-} $(head -2 "$tmp/lspn.err")"; fi
@@ -1650,7 +1661,7 @@ PYEOF
   for f in "$ROOT"/tests/accept/*.cap "$ROOT"/tests/runtime/*.cap "$ROOT"/tests/gc/integrity.cap "$ROOT"/examples/*.cap \
            "$ROOT"/tests/native/features.cap; do
     grep -qE '^// env: .*CAPSTAN_(GC_STRESS|MAX_HEAP)' "$f" && continue
-    native_pair gcs "$f" 2>/dev/null || continue
+    native_pair gcs $(tflags "$f") "$f" 2>/dev/null || continue
     sn=$((sn+1))
     native_same gcs CAPSTAN_GC_STRESS=1 CAPSTAN_GC_VERIFY=1 -- || { bad "N5 ${f#$ROOT/}" "differs when collecting at every allocation with freed blocks quarantined"; sfail=1; }
   done
@@ -1779,14 +1790,16 @@ PYEOF
       [[ -f "$f" ]] || continue
       for mode in check build; do
         n2runs=$((n2runs+1)); rm -f "$tmp/n2c.c" "$tmp/n2n.c"
-        "$C" $mode -o "$tmp/n2c.c" "$f" >"$tmp/n2c.out" 2>&1; cs=$?
-        "$tmp/capn1" $mode -o "$tmp/n2n.c" "$f" >"$tmp/n2n.out" 2>&1; ns=$?
+        "$C" $mode -o "$tmp/n2c.c" $(tflags "$f") "$f" >"$tmp/n2c.out" 2>&1; cs=$?
+        "$tmp/capn1" $mode -o "$tmp/n2n.c" $(tflags "$f") "$f" >"$tmp/n2n.out" 2>&1; ns=$?
         if [[ $cs != $ns ]] || ! cmp -s "$tmp/n2c.out" "$tmp/n2n.out" || { [[ -f "$tmp/n2c.c" ]] && ! cmp -s "$tmp/n2c.c" "$tmp/n2n.c"; }; then
           bad "N2 ${f#$ROOT/} ($mode)" "the native compiler differs from the C-built compiler"; n2fail=1
         fi
       done
     done
     (( n2fail )) || ok "N2: the natively compiled compiler matches the C-built one on $n2runs check/build runs (diagnostics, status, generated C)"
+    # Option A in the natively compiled compiler: the same privileges, decided by the same content.
+    if out="$($PY "$ROOT/tests/unit/privileged_modules.py" "$ROOT" "$tmp/capn1" 2>&1)"; then ok "native: $(tail -1 <<<"$out")"; else bad "native privileged modules (option A)" "$out"; fi
     # N3: it compiles its own source to C byte-identical with the C-built compiler's.
     if "$tmp/capn1" build -o "$tmp/capn-stage.c" $SRCF >/dev/null 2>&1 && "$C" build -o "$tmp/capc-stage.c" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn-stage.c" "$tmp/capc-stage.c"; then
       ok "N3: the native compiler compiles itself to C identical to the C-built compiler's"
@@ -1899,7 +1912,7 @@ if in_shard rest; then  # shard rest
 section "io: standard input and files, native and stage 0"
 for f in "$ROOT"/tests/io/*.cap; do
   n="io/$(basename "$f")"; in="${f%.cap}.in"; d1="$(mktemp -d)"; d2="$(mktemp -d)"
-  if ! "$C" build -o "$tmp/io.c" "$f" >"$tmp/log" 2>&1 || ! "$CC" $WFLAGS "$tmp/io.c" -o "$tmp/io" 2>>"$tmp/log"; then bad "$n" "$(head -3 "$tmp/log")"; continue; fi
+  if ! "$C" build -o "$tmp/io.c" $(tflags "$f") "$f" >"$tmp/log" 2>&1 || ! "$CC" $WFLAGS "$tmp/io.c" -o "$tmp/io" 2>>"$tmp/log"; then bad "$n" "$(head -3 "$tmp/log")"; continue; fi
   "$tmp/io" "$d1" <"$in" >"$tmp/io.native" 2>&1; c1=$?
   $PY "$ROOT/bootstrap/capstan0.py" "$tmp/io0.py" "$f" && $PY "$tmp/io0.py" "$d2" <"$in" >"$tmp/io.s0" 2>&1; c2=$?
   if [[ $c1 -ne 0 ]] || ! diff -u "${f%.cap}.out" "$tmp/io.native" >"$tmp/diff"; then bad "$n" "exit $c1"; cat "$tmp/diff"
@@ -2067,7 +2080,7 @@ if "$CC" $SAN "$ROOT/build/stage3.c" -o "$tmp/san" 2>/dev/null; then
   "$CC" $SAN "$ROOT/tests/unit/test_runtime.c" -o "$tmp/unit_san" && "$tmp/unit_san" >/dev/null && ok "runtime unit tests under ASan+UBSan" || bad "unit sanitized" "failed"
   sanfail=0
   for f in "$ROOT"/tests/accept/*.cap "$ROOT"/examples/*.cap "$ROOT"/tests/gc/integrity.cap; do
-    "$C" build -o "$tmp/s.c" "$f" >/dev/null 2>&1 && "$CC" $SAN "$tmp/s.c" -o "$tmp/s" && CAPSTAN_GC_STRESS=50 "$tmp/s" >/dev/null 2>"$tmp/serr" || { sanfail=1; bad "sanitized $(basename "$f")" "$(tail -3 "$tmp/serr")"; }
+    "$C" build -o "$tmp/s.c" $(tflags "$f") "$f" >/dev/null 2>&1 && "$CC" $SAN "$tmp/s.c" -o "$tmp/s" && CAPSTAN_GC_STRESS=50 "$tmp/s" >/dev/null 2>"$tmp/serr" || { sanfail=1; bad "sanitized $(basename "$f")" "$(tail -3 "$tmp/serr")"; }
   done
   (( sanfail )) || ok "all conformance programs and examples clean under ASan+UBSan with GC stress"
   "$C" build -o "$tmp/fmtsan.c" "$ROOT/tools/fmt.cap" >/dev/null 2>&1 && "$CC" $SAN "$tmp/fmtsan.c" -o "$tmp/fmtsan" && cp "$ROOT/tests/fmt/layout.cap" $SRC "$tmp/" 2>/dev/null
@@ -2209,7 +2222,7 @@ esac
 
 section "lsp"
 L="$ROOT/build/capstan-lsp"
-LSP_SRC="$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,seachest_embed}.cap) $ROOT/lib/seachest/sha256.cap $ROOT/compiler/seachest_pin.cap $ROOT/tools/lsp.cap"
+LSP_SRC="$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,seachest_embed}.cap) $ROOT/lib/seachest/sha256.cap $ROOT/compiler/seachest_pin.cap $ROOT/compiler/privileged_pin.cap $ROOT/build/privileged_table.cap $ROOT/tools/lsp.cap"
 if "$C" build --seachest-tests -o "$tmp/lsp.c" $LSP_SRC >"$tmp/log" 2>&1 && "$CC" $WFLAGS "$tmp/lsp.c" -o "$L" 2>>"$tmp/log"; then
   if [[ ! -s "$tmp/log" ]]; then ok "language server builds with no warnings and no trust(); warning-free C"; else bad "lsp build" "$(head -3 "$tmp/log")"; fi
 else bad "lsp build" "$(head -3 "$tmp/log")"; fi

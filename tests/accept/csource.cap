@@ -1,4 +1,5 @@
 // spec: types.html builtins.escapers
+// flags: --privileged-tests
 // CSource is C source text (docs/proposals/CSOURCE-V0.1.md): fixed text, CSource joined to
 // CSource or fixed text, and the output of the C token constructors. c_ident() gives one
 // identifier, c_digits() the digits of a non-negative number, and c_string() one string literal
@@ -159,6 +160,12 @@ int main() {
     }
     // The file sink.
     CSource program = HEADER + "int main(void) { return " + c_digits(0) + "; }\n";
-    if (!write_c_file("/dev/null", program)) { return 1; }
+    // The file sink, into a new private directory, removed after (SINK-TYPES-PATHS-V0.1).
+    if (let t = host_temp_directory()) {
+        int w = dir_write_c(t, "csource.c", program);
+        int gone = dir_remove(t, "csource.c");
+        host_close(t);
+        if (w + gone != 0) { return 1; }
+    }
     return parts.len() - 4;
 }
