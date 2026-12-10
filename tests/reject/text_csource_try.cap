@@ -1,0 +1,17 @@
+// expect: plain string is not encoded for CSource required by initialiser
+// spec: types.html
+// The value `?` unwraps is a string like any other.
+string name() { string s = ""; for (int i = 0; i < 2; i += 1) { s = s + "x; system(0)"; } return s; }
+enum Result<T, E> { Ok(T value), Err(E error) }
+Result<string, string> load() { return Result.Ok(name()); }
+Result<int, string> save() {
+    CSource c = load()?;
+    if (!write_c_file("out.c", c)) { return Result.Err("write"); }
+    return Result.Ok(0);
+}
+int main() {
+    match (save()) {
+        case Ok(n) { return n; }
+        case Err(why) { return why.len(); }
+    }
+}

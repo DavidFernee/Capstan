@@ -77,7 +77,8 @@ def builds(capstanc, cc, cflags, tmp, src, name, extra=()):
     r = run([capstanc, "build", "--strict", *extra, "-o", c] + FILES + [src])
     if r.returncode != 0:
         sys.exit(f"{name} does not compile:\n{r.stdout}{r.stderr}")
-    r = run([cc] + cflags + ["-I", os.path.join(ROOT, "runtime"), c, "-o", exe])
+    v4 = ["-DCAPSTAN_NET_IPV4=1"] if "--net-ipv4" in extra else []      # the switch is not in the C text
+    r = run([cc] + cflags + v4 + ["-I", os.path.join(ROOT, "runtime"), c, "-o", exe])
     if r.returncode != 0:
         sys.exit(f"{name}: C compiler failed:\n{r.stderr}")
     out = [exe]

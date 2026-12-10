@@ -1158,6 +1158,19 @@ if out="$($PY "$ROOT/tests/unit/escape_log_agree.py" 2>&1)"; then ok "$out"; els
 if out="$($PY "$ROOT/tests/unit/siphash_agree.py" 2>&1)"; then ok "$out"; else bad "siphash" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/no_listener_api.py" 2>&1)"; then ok "$out"; else bad "no listener API (assumption A2)" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/escape_json_agree.py" 2>&1)"; then ok "$out"; else bad "escape_json agreement" "$out"; fi
+if out="$($PY "$ROOT/tests/unit/csource_tokens.py" "$C" 3000 "${FUZZ_SEED:-1}" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "CSource tokens" "$out"; fi
+if out="$($PY "$ROOT/tests/unit/emitter_prefixes.py" "$CC" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "emitter prefixes" "$out"; fi
+# The C vocabulary of CSource against the macros of the listed headers, live, in all 48
+# configurations of GCC and Clang on this host: every macro of the vocabulary expands safely and
+# no name of the headers is in the cv_ namespace (reviews rv13, rv15). Where it cannot run every
+# configuration it says NOT CHECKED (status 2): a skip on a workstation, a failure in CI.
+out="$($PY "$ROOT/tools/gen_c_macros.py" --check 2>&1)"; code=$?
+if [[ $code -eq 0 ]]; then ok "$(tail -1 <<<"$out")"
+elif [[ $code -eq 2 && -z "${CI:-}" ]]; then echo "  skip  $(tail -1 <<<"$out")"
+else bad "C vocabulary" "$out"; fi
+# Bytes and ByteBuffer: the C backend, stage 0 and (on Linux x86-64) the native backend against one model.
+BYN=""; [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]] && BYN="--native $ROOT/lib/native/rt.cap"
+if out="$($PY "$ROOT/tests/unit/bytes_agree.py" "$C" 150 "${FUZZ_SEED:-1}" $BYN 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "Bytes agreement" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/lint_table.py" 2>&1)"; then ok "$out"; else bad "lint table" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/grant_reference.py" 2>&1)"; then ok "$out"; else bad "grant reference semantics" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/assurance_freshness.py" 2>&1)"; then ok "$out"; else bad "assurance evidence freshness" "$out"; fi

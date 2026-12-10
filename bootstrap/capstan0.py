@@ -34,6 +34,14 @@ I64MIN_T = -(1 << 63)   # the value stage 0's lexer gives 0x8000000000000000
 LOG_FNS = set()        # functions declared to return LogText (see Parser.log_vars)
 FN_VARS = []           # (name, file, line) of each parameter or variable with a written function type
 FN_FILES = {}          # function or policy name -> (its file, whether it is exported)
+# Where else a declaration says LogText (see Parser): a string that meets one of these slots is
+# encoded there, and fixed text is taken as written, as the checker's text_meets() arranges.
+LOG_PARAMS = {}        # function -> positions of its LogText parameters
+LOG_METHODS = {}       # method name -> set of position tuples, one per struct that declares it
+LOG_FIELDS = {}        # struct -> names of its LogText fields
+LOG_TFIELDS = {}       # generic struct -> {field: index of the type parameter that is its type}
+LOG_FIELD_NAMES = set()   # every field name some struct declares as LogText
+LOG_ENUMS = {}         # (enum, variant) -> positions of its LogText values
 
 
 class Tok:
@@ -265,8 +273,20 @@ class Parser:
     # Stage 0 is untyped, but LogText is the one type that changes what a program prints: text
     # that meets it is encoded (the checker's log_encode). So the parser notes which locals,
     # parameters and functions are declared LogText, and marks the values assigned to them.
+    # The same goes for every other slot a declaration types as LogText and that can be found
+    # without types: a function's or a method's parameters, a struct's fields (the receiver's
+    # class decides at run time), an enum's values, a local or parameter that is a
+    # List<LogText>, a Map<LogText> or a function type, and a closure's own parameters and
+    # result. Not followed: LogText reached only through an inferred type argument, a
+    # collection that is a field or a call result, a method whose name two structs declare
+    # with different LogText parameters, and a field of a generic struct assigned after it is
+    # built. There computed text is still encoded when it is printed, so the bytes agree; fixed
+    # text is encoded there too, which the compiled backends would write as it stands.
     cur_const = frozenset()
     log_vars = frozenset()
+    loglist_vars = frozenset()   # locals and parameters declared List<LogText> or Map<LogText>
+    logfn_vars = {}              # locals and parameters of a function type that names LogText
+    type_params = ()
     ret_log = False
     next_ret_log = False
     def __init__(self, toks):
@@ -318,22 +338,39 @@ class Parser:
         return tk.text
 
     # -- types (stage 0 only needs to skip them) --
+    # The name is returned; ty_elem_log says whether it was List<LogText> or Map<LogText>,
+    # ty_fn_log gives the LogText parameter positions of a function type (else None), and
+    # ty_fn_ret_log whether that function type returns LogText.
     def parse_type(self):
         name = self.ident()
+        elem_log, fn_log, fn_ret_log = False, None, False
         if name == "fn" and self.at("("):
             self.p += 1
+            pts = []
             while not self.at(")"):
-                self.parse_type()
+                pts.append(self.parse_type())
                 self.sep(")")
             self.eat(")"); self.arrow()
-            self.parse_type()
+            fn_ret_log = self.parse_type() == "LogText"
+            fn_log = tuple(i for i, t in enumerate(pts) if t == "LogText")
         elif name in GENERIC_WORDS and (name != "Html" or self.at("<")):
-            self.eat("<"); self.parse_type(); self.eat(">")
+            self.eat("<"); inner = self.parse_type(); self.eat(">")
+            elem_log = name in ("List", "Map") and inner == "LogText"
         elif self.at("<"):
             self.skip_type_args()
         if self.at("?"):
             self.p += 1
+        self.ty_elem_log, self.ty_fn_log, self.ty_fn_ret_log = elem_log, fn_log, fn_ret_log
         return name
+
+    def note_slot(self, name, ty):
+        """A local or parameter `name` was declared with the type just parsed."""
+        if ty == "LogText":
+            self.log_vars.add(name)
+        if self.ty_elem_log:
+            self.loglist_vars.add(name)
+        if self.ty_fn_log is not None and (self.ty_fn_log or self.ty_fn_ret_log):
+            self.logfn_vars[name] = (self.ty_fn_log, self.ty_fn_ret_log)
 
     # Generics are erased: stage 0 is untyped, so `Box<int>`, `first<int>(...)` and the type
     # parameters of `struct Box<T>` and `T first<T>(...)` are skipped (same rule as the parser).
@@ -341,19 +378,22 @@ class Parser:
         tk = self.eat("<")
         if self.at(">"):
             raise SystemExit(f"{tk.file}:{tk.line}: type arguments need at least one type between '<' and '>'")
+        names = []
         while not self.at(">"):
-            self.parse_type()
+            names.append(self.parse_type())
             self.sep(">")
         self.eat(">")
+        self.type_args = names
 
     def skip_type_params(self):
+        self.type_params = []
         if self.at("<"):
             self.p += 1
             if self.at(">"):
                 tk = self.peek()
                 raise SystemExit(f"{tk.file}:{tk.line}: a generic declaration needs at least one type parameter")
             while not self.at(">"):
-                self.ident()
+                self.type_params.append(self.ident())
                 if self.at(":"):           # constraints: T: I<T> + J
                     self.p += 1
                     self.parse_type()
@@ -433,6 +473,9 @@ class Parser:
         ps = []
         self.cur_const = set()
         self.log_vars = set()
+        self.loglist_vars = set()
+        self.logfn_vars = {}
+        self.param_log = []
         self.ret_log, self.next_ret_log = self.next_ret_log, False
         # `take` marks a consuming interface receiver; it changes only checking.
         if self.peek().kind == "id" and self.peek().text == "take" and self.peek(1).kind == "id" and not (self.at(",", 2) or self.at(")", 2)):
@@ -449,7 +492,8 @@ class Parser:
             if const:
                 self.cur_const.add(ps[-1])
             if ty == "LogText":
-                self.log_vars.add(ps[-1])
+                self.param_log.append(len(ps) - 1)
+            self.note_slot(ps[-1], ty)
             self.sep(")")
         self.eat(")")
         return ps
@@ -527,6 +571,8 @@ class Parser:
                 self.parse_type()
                 mname = self.ident()
                 ps = self.params()
+                # the receiver is the first parameter; a call passes the rest
+                LOG_METHODS.setdefault(mname, set()).add(tuple(i - 1 for i in self.param_log if i > 0))
                 self.pending.append(("fn", f"{target}__{mname}", ps, self.block()))
             self.eat("}")
             return ("skip",)
@@ -543,10 +589,15 @@ class Parser:
                     self.p += 1
                     if self.at(")"):
                         raise SystemExit(f"{self.peek().file}:{self.peek().line}: a variant holds at least one value between '(' and ')'")
+                    logs = []
                     while not self.at(")"):
-                        self.parse_type(); self.ident(); n += 1
+                        if self.parse_type() == "LogText":
+                            logs.append(n)
+                        self.ident(); n += 1
                         self.sep(")")
                     self.eat(")")
+                    if logs:
+                        LOG_ENUMS[(name, v)] = tuple(logs)
                 variants.append((v, n))
                 self.sep("}")
             if not variants:
@@ -563,15 +614,24 @@ class Parser:
             self.p += 1
             name = self.ident()
             self.skip_type_params()
+            tparams = list(self.type_params)
             self.eat("{")
             fields = []
             while not self.at("}"):
-                self.parse_type()
+                fty = self.parse_type()
                 fname = self.ident()
                 if self.at("("):
+                    if fty == "LogText":
+                        self.next_ret_log = True
                     ps = ["self"] + self.params()
+                    LOG_METHODS.setdefault(fname, set()).add(tuple(self.param_log))
                     self.pending.append(("fn", f"{name}__{fname}", ps, self.block()))
                     continue
+                if fty == "LogText":
+                    LOG_FIELDS.setdefault(name, set()).add(fname)
+                    LOG_FIELD_NAMES.add(fname)
+                elif fty in tparams:
+                    LOG_TFIELDS.setdefault(name, {})[fname] = tparams.index(fty)
                 fields.append(fname)
                 self.eat(";")
             self.eat("}")
@@ -606,6 +666,8 @@ class Parser:
             LOG_FNS.add(name)
             self.next_ret_log = True
         ps = self.params()
+        if self.param_log:
+            LOG_PARAMS[name] = tuple(self.param_log)
         return ("fn", name, ps, self.block())
 
     # -- statements --
@@ -710,11 +772,13 @@ class Parser:
             ty = self.parse_type()
             self.fn_var(ty, self.peek())
             name = self.ident()
+            ty_slot = (self.ty_elem_log, self.ty_fn_log, self.ty_fn_ret_log)
             self.eat("=")
             e = self.expr()
             self.eat(end)
+            self.ty_elem_log, self.ty_fn_log, self.ty_fn_ret_log = ty_slot
+            self.note_slot(name, ty)
             if ty == "LogText":
-                self.log_vars.add(name)
                 e = ("logwant", e)
             return ("decl", name, e)
         e = self.expr()
@@ -732,6 +796,8 @@ class Parser:
                 e = ("var", e[1])
                 if op in ("=", "+="):
                     rhs = ("logwant", rhs)
+            elif e[0] == "index" and e[1][0] == "var" and e[1][1] in self.loglist_vars and op in ("=", "+="):
+                rhs = ("logwant", rhs)
             return ("assign", e, op, rhs)
         self.eat(end)
         return ("expr", e)
@@ -790,7 +856,10 @@ class Parser:
                 self.p += 1
                 name = self.ident()
                 if self.at("("):
-                    e = ("method", e, name, self.args())
+                    a = self.args()
+                    if e[0] == "var" and e[1] in self.loglist_vars and name in ("push", "insert", "set") and a:
+                        a[-1] = ("logwant", a[-1])
+                    e = ("method", e, name, a)
                 else:
                     e = ("field", e, name)
             elif self.at("["):
@@ -842,8 +911,10 @@ class Parser:
                 self.eat("<"); self.parse_type(); self.eat(">")
                 self.eat("("); self.eat(")")
                 return ("lit", "[]" if name == "List" else "{}")
+            targs = []
             if self.at("<"):
                 self.skip_type_args()
+                targs = self.type_args
             self.eat("{")
             inits = []
             while not self.at("}"):
@@ -852,25 +923,35 @@ class Parser:
                 inits.append((f, self.expr()))
                 self.sep("}")
             self.eat("}")
-            return ("new", name, inits)
+            return ("new", name, inits, tuple(i for i, t in enumerate(targs) if t == "LogText"))
         if self.at("|") or self.at("||"):
             params = []
+            clo_log = set()
             if self.at("||"):
                 self.p += 1
             else:
                 self.p += 1
                 while not self.at("|"):
-                    self.fn_var(self.parse_type(), self.peek())
+                    pty = self.parse_type()
+                    self.fn_var(pty, self.peek())
                     params.append(self.ident())
+                    if pty == "LogText":
+                        clo_log.add(params[-1])
                     self.sep("|")
                 self.eat("|")
+            # A closure is its own function: its returns meet its own return type, and its
+            # LogText parameters are LogText in its body only.
+            outer_log, self.log_vars = self.log_vars, set(self.log_vars) | clo_log
+            outer_ret, self.ret_log = self.ret_log, False
             if self.at("-") and self.at(">", 1):
                 self.arrow()
-                self.parse_type()
+                self.ret_log = self.parse_type() == "LogText"
             if self.at("{"):
                 body = self.block()
             else:
                 body = [("return", self.expr())]
+            self.ret_log = outer_ret
+            self.log_vars = outer_log
             return ("closure", params, body)
         if self.at("authorize"):
             self.p += 1
@@ -886,7 +967,13 @@ class Parser:
                 self.skip_type_args()
                 return ("call", tk.text, self.args())
             if self.at("("):
-                return ("call", tk.text, self.args())
+                a = self.args()
+                if tk.text in self.logfn_vars:
+                    pos, ret = self.logfn_vars[tk.text]
+                    a = [("logwant", v) if i in pos else v for i, v in enumerate(a)]
+                    if ret:
+                        return ("logwant", ("call", tk.text, a))
+                return ("call", tk.text, a)
             return ("cvar" if tk.text in self.cur_const else "lvar" if tk.text in self.log_vars else "var", tk.text)
         raise SystemExit(f"{tk.file}:{tk.line}: unexpected {tk.text!r}")
 
@@ -896,7 +983,8 @@ BUILTINS = {
     "args", "exit", "join", "assert", "validate_ident", "validate_int", "escape_c",
     "escape_html", "escape_log", "trust", "taint", "sql_query", "run", "secret_env",
     "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash", "os_random_bytes", "seachest_fail_closed", "seachest_process_flags", "seachest_code_block", "seachest_code_digest", "seachest_clock_ns", "seachest_jitter_steps",
-    "escape_csv", "validate_path", "validate_range", "to_text",
+    "escape_csv", "write_c_file", "c_ident", "c_digits", "c_string", "validate_path", "validate_range", "to_text",
+    "bytes", "bytes_of_text", "bytes_of_list", "byte_buffer", "text_of_bytes",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
     "destroy", "html_lit", "url", "host_stdout", "stdout_write",
     "host_directory", "host_close", "dir_sub", "dir_read", "dir_write", "dir_create", "dir_make", "dir_remove", "dir_list", "dir_error",
@@ -930,10 +1018,10 @@ class _Log(str):
     """LogText: text encoded by escape_log(). print() writes it as it is."""
 def _auto_log(v):
     # What the checker inserts around each computed part of a print() argument.
-    return v if isinstance(v, _Log) else b_escape_log(v)
+    return v if isinstance(v, _Log) or v is None else b_escape_log(v)
 def _aslog(v):
     # A value the checker has made LogText: its computed parts are encoded already.
-    return v if isinstance(v, _Log) else _Log(v)
+    return v if isinstance(v, _Log) or not isinstance(v, str) else _Log(v)
 def _auto_text(v):
     if isinstance(v, (bool, int)): return b_to_text(v)
     return _auto_log(v)
@@ -963,11 +1051,46 @@ def b_wrapping_sub(a, b): return _signed(a - b)
 def b_wrapping_mul(a, b): return _signed(a * b)
 def b_wrapping_shl(a, n): return _signed(a << _count(n))
 def _at(s, i):
-    if i < 0 or i >= len(s): _panic("string index out of bounds", "CWE-125")
-    return ord(s[i])
+    if isinstance(s, str):
+        if i < 0 or i >= len(s): _panic("string index out of bounds", "CWE-125")
+        return ord(s[i])
+    # Bytes (Python bytes) or ByteBuffer
+    if i < 0 or i >= len(s): _panic(("ByteBuffer" if isinstance(s, _ByteBuffer) else "Bytes") + " index out of bounds", "CWE-125")
+    return s.b[i] if isinstance(s, _ByteBuffer) else s[i]
 def _slice(s, a, b):
-    if a < 0 or b < a or b > len(s): _panic("string slice out of bounds", "CWE-125")
+    if a < 0 or b < a or b > len(s): _panic(("string" if isinstance(s, str) else "Bytes") + " slice out of bounds", "CWE-125")
     return s[a:b]
+# Bytes is Python bytes: packed, immutable, and not a str, so nothing that takes text takes it.
+# ByteBuffer wraps a bytearray; push() is translated to .append(v) and set() to [i] = v.
+_BYTES_MAX = 1 << 30
+class _ByteBuffer:
+    __slots__ = ("b",)
+    def __init__(self): self.b = bytearray()
+    def __len__(self): return len(self.b)
+    def append(self, v):
+        if v < 0 or v > 255: _panic("byte value outside 0..255", "CWE-704")
+        if len(self.b) >= _BYTES_MAX: _panic("ByteBuffer length exceeds 2^30 bytes", "CWE-789")
+        self.b.append(v)
+    def __setitem__(self, i, v):
+        if i < 0 or i >= len(self.b): _panic("ByteBuffer index out of bounds", "CWE-787")
+        if v < 0 or v > 255: _panic("byte value outside 0..255", "CWE-704")
+        self.b[i] = v
+def _bb_append(buf, data):
+    if len(data) > _BYTES_MAX - len(buf.b): _panic("ByteBuffer length exceeds 2^30 bytes", "CWE-789")
+    buf.b += data
+def _bb_freeze(buf):
+    out = bytes(buf.b)
+    buf.b = bytearray()
+    return out
+def b_bytes(s): return s.encode("latin-1")
+def b_bytes_of_text(s): return s.encode("latin-1")
+def b_bytes_of_list(l):
+    if len(l) > _BYTES_MAX: _panic("bytes_of_list() list longer than 2^30", "CWE-789")
+    if any(v < 0 or v > 255 for v in l): return None
+    return bytes(l)
+def b_byte_buffer(capacity):
+    if capacity < 0 or capacity > _BYTES_MAX: _panic("byte_buffer() capacity outside 0..2^30", "CWE-789")
+    return _ByteBuffer()
 def _idx(l, i):
     if i < 0 or i >= len(l): _panic("list index out of bounds", "CWE-125")
     return l[i]
@@ -994,6 +1117,7 @@ def _remove_at(l, i):
 _MISSING = object()
 class _Struct:
     __slots__ = ()
+    _logf = frozenset()    # the names of the struct's LogText fields
 def _mcall(recv, name, *args):
     if isinstance(recv, bool): owner = "bool"
     elif isinstance(recv, int): owner = "int"
@@ -1062,6 +1186,7 @@ def b_write_file(p, d):
 def b_write_html_file(p, d): return b_write_file(p, d)
 def b_write_log_file(p, d): return b_write_file(p, d)
 def b_write_csv_file(p, d): return b_write_file(p, d)
+def b_write_c_file(p, d): return b_write_file(p, d)
 
 # Directory capabilities (std/fs): the decisions of runtime/capstan_rt.h, "Directory
 # capabilities", made in the same order with the same errors. A name is resolved beneath its
@@ -1394,6 +1519,29 @@ def b_escape_c(t):
         elif 32 <= c < 127: o.append(ch)
         else: o.append("\\%03o" % c)
     return "".join(o)
+# CSource constructors (docs/proposals/CSOURCE-V0.1.md): one C token each, or a stop.
+_C_NAME = re.compile(r"[A-Za-z0-9_]+\Z")
+def b_c_ident(prefix, name):
+    if name == "": _panic("c_ident() name is empty", "CWE-94")
+    if not _C_NAME.match(name): _panic("c_ident() name has a byte outside [A-Za-z0-9_]", "CWE-94")
+    return prefix + name
+def b_c_digits(v):
+    if v < 0: _panic("c_digits() of a negative number", "CWE-94")
+    return str(v)
+def b_c_string(t):
+    # one string literal, quotes included, from any bytes: escaping and quoting in one place;
+    # a slash after a star and a star after a slash go in octal, so no comment ends or starts;
+    # so does an apostrophe, which C23 and C++14 read as a digit separator after a number
+    o = ['"']
+    prev = ""
+    for ch in t:
+        c = ord(ch)
+        if ch == "\\" or ch == '"' or ch == "?": o.append("\\" + ch)
+        elif 32 <= c < 127 and ch != "'" and not (ch == "/" and prev == "*") and not (ch == "*" and prev == "/"): o.append(ch)
+        else: o.append("\\%d%d%d" % (c >> 6, (c >> 3) & 7, c & 7))
+        prev = ch
+    o.append('"')
+    return "".join(o)
 def b_escape_html(t):
     t = t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;").replace("'", "&#39;")
     return "".join("\xef\xbf\xbd" if (ord(ch) < 32 and ch not in "\t\n\f\r") or ord(ch) == 127 else ch for ch in t)
@@ -1405,6 +1553,16 @@ def _utf8_seq(b, i):
     else: return 0, 0
     if len(b) - i < n or not lo <= b[i + 1] <= hi or any(not 0x80 <= b[i + k] <= 0xBF for k in range(2, n)): return 0, 0
     return n, ord(bytes(b[i:i + n]).decode("utf-8"))
+def b_text_of_bytes(b):
+    # the text of bytes that are well-formed UTF-8 with no NUL; none otherwise (cap_text_of_bytes)
+    i = 0
+    while i < len(b):
+        if b[i] == 0: return None
+        if b[i] < 0x80: i += 1; continue
+        n, _cp = _utf8_seq(b, i)
+        if n == 0: return None
+        i += n
+    return bytes(b).decode("latin-1")
 def _log_hostile(cp):
     return 0x80 <= cp <= 0x9F or cp in (0x061C, 0x200E, 0x200F, 0xFEFF) or 0x2028 <= cp <= 0x202E or 0x2066 <= cp <= 0x2069
 def b_escape_log(t):
@@ -1440,6 +1598,13 @@ def b_escape_json(t):
             out.append("\\ufffd"); i += 1; continue
         out.append("\\u%04x" % cp if cp in (0x2028, 0x2029) else bytes(b[i:i + n]).decode("latin-1")); i += n
     return "".join(out)
+def _argnat(v):
+    # a number in a value position of run() must not be negative (cap_arg_nat; decision S3a);
+    # the checker lets nothing else be computed there, so anything else is fixed text
+    if isinstance(v, int) and not isinstance(v, bool):
+        if v < 0: _panic("run() argument number is negative", "CWE-88")
+        return str(v)
+    return b_to_text(v)
 def b_taint_char(c):
     if c < 0 or c > 255: _panic("taint_char() byte outside 0..255", "CWE-704")
     return chr(c)
@@ -1484,7 +1649,10 @@ def b_validate_range(t, lo, hi):
     return v if v is not None and lo <= v <= hi else None
 def b_taint(s): return s
 def b_sql_query(tmpl, *a): b_println("[sql] " + b_escape_log(tmpl) + "".join(" $%d=%s" % (i + 1, b_escape_log(x)) for i, x in enumerate(a)))
-def b_run(prog, *a): b_println("[run] " + b_escape_log(prog) + "".join(" argv[%d]=%s" % (i + 1, b_escape_log(x)) for i, x in enumerate(a)))
+def b_run(prog, *a):
+    # An int argument is an Arg too: the compiler converts it (sink types, S3).
+    a = [b_int_to_str(x) if isinstance(x, int) else x for x in a]
+    b_println("[run] " + b_escape_log(prog) + "".join(" argv[%d]=%s" % (i + 1, b_escape_log(x)) for i, x in enumerate(a)))
 def b_secret_env(n, mx):
     if mx < 0 or mx > (1 << 20): _panic("secret_env() limit outside 0..1 MiB", "CWE-789")
     value = os.environ.get(n)
@@ -1561,6 +1729,8 @@ METHODS = {
     "at": lambda r, a: f"_at({r}, {a[0]})",
     "slice": lambda r, a: f"_slice({r}, {a[0]}, {a[1]})",
     "push": lambda r, a: f"{r}.append({a[0]})",
+    "append": lambda r, a: f"_bb_append({r}, {a[0]})",
+    "freeze": lambda r, a: f"_bb_freeze({r})",
     "get": lambda r, a: f"{r}.get({a[0]})",
     "set": lambda r, a: f"{r}.__setitem__({a[0]}, {a[1]})",
     "has": lambda r, a: f"({a[0]} in {r})",
@@ -1757,8 +1927,14 @@ class Gen:
             if self.enum_ref(x[1]):
                 if not x[3]:
                     raise SystemExit(f"stage0: {x[1][1]}.{x[2]} holds no values: write it without '()'")
-                return f"_Enum({x[2]!r}, [{', '.join(self.e(a) for a in x[3])}])"
+                vals = self.log_args(x[3], LOG_ENUMS.get((x[1][1], x[2]), ()))
+                return f"_Enum({x[2]!r}, [{', '.join(self.e(a) for a in vals)}])"
             if x[2] in self.methods:
+                # A user method's LogText parameters, where every struct that has a method of
+                # this name agrees on them (the receiver's type is not known here).
+                sigs = LOG_METHODS.get(x[2], set())
+                if len(sigs) == 1 and x[2] not in METHODS:
+                    x = (x[0], x[1], x[2], self.log_args(x[3], next(iter(sigs))))
                 recv = self.e(x[1])
                 user = f"_mcall({recv}, {x[2]!r}{''.join(', ' + self.e(a) for a in x[3])})"
                 if x[2] not in METHODS:
@@ -1774,6 +1950,19 @@ class Gen:
             if x[2] not in METHODS:
                 raise SystemExit(f"stage0: no function, method or builtin method '{x[2]}' for this call")
             return METHODS[x[2]](self.e(x[1]), [self.e(a) for a in x[3]])
+        if k == "call" and x[1] == "$argnat":
+            return f"_argnat({self.e(x[2][0])})"
+        if k == "call" and x[1] == "run" and x[1] in BUILTINS and not any(x[1] in sc for sc in self.scopes):
+            # Numbers in run() arguments (int_to_str() or an interpolation) are checked (S3a).
+            def nat(t):
+                if isinstance(t, tuple) and len(t) == 3 and t[0] == "call" and t[1] in ("int_to_str", "to_text") and isinstance(t[2], list) and len(t[2]) == 1:
+                    return ("call", "$argnat", [t[2][0]])
+                if isinstance(t, tuple):
+                    return tuple(nat(c) for c in t)
+                if isinstance(t, list):
+                    return [nat(c) for c in t]
+                return t
+            return f"b_run({', '.join(self.e(a) if i == 0 else self.e(nat(a)) for i, a in enumerate(x[2]))})"
         if k == "call":
             if x[1] not in BUILTINS and not self.visible(x[1], self.cur_file) and any(x[1] in sc for sc in self.scopes):
                 # A call through a local of function type. The checker gives no such local the
@@ -1789,7 +1978,8 @@ class Gen:
             if x[1] == "write_log_file" and x[1] in BUILTINS and len(x[2]) == 2:
                 # The log file is a LogText sink too: its text is encoded like a print() argument.
                 return f"{fn}({self.e(x[2][0])}, {self.log_enc(x[2][1])})"
-            return f"{fn}({', '.join(self.e(a) for a in x[2])})"
+            vals = x[2] if x[1] in BUILTINS else self.log_args(x[2], LOG_PARAMS.get(x[1], ()))
+            return f"{fn}({', '.join(self.e(a) for a in vals)})"
         if k == "closure":
             # Hoisted to a nested def before the statement; captures by value as leading
             # arguments, bound now (V0.5 section 7).
@@ -1825,7 +2015,11 @@ class Gen:
             bound = "".join(f"u_{c}, " for c in caps)
             return f"(lambda *_a, _f={name}, _c=({bound}): _f(*_c, *_a))"
         if k == "new":
-            return f"S_{x[1]}({', '.join('u_' + f + '=' + self.e(v) for f, v in x[2])})"
+            # LogText fields: declared so, or declared as a type parameter this literal names LogText.
+            logf = set(LOG_FIELDS.get(x[1], ()))
+            logf |= {f for f, i in LOG_TFIELDS.get(x[1], {}).items() if i in x[3]}
+            inits = [(f, ("logwant", v) if f in logf else v) for f, v in x[2]]
+            return f"S_{x[1]}({', '.join('u_' + f + '=' + self.e(v) for f, v in inits)})"
         if k == "authorize":
             return f"_authorize(fn_pol_{x[1]}, [{', '.join(self.e(a) for a in x[2])}])"
         raise SystemExit(f"stage0: cannot translate {k}")
@@ -1834,6 +2028,12 @@ class Gen:
     # leave fixed text as written (the checker's log_encode). Stage 0 has no types, so the parts
     # it cannot tell statically are decided when they are evaluated: LogText and numbers pass,
     # other text is encoded.
+    def log_args(self, args, positions):
+        """The arguments of a call, those at LogText positions marked as meeting LogText."""
+        if not positions:
+            return args
+        return [("logwant", a) if i in positions else a for i, a in enumerate(args)]
+
     def fixed_text(self, x):
         k = x[0]
         if k == "str": return True
@@ -1892,7 +2092,9 @@ class Gen:
                 value = self.fresh()
                 self.emit(ind, f"{receiver} = {self.e(tgt[1])}")
                 self.emit(ind, f"{old} = {receiver}.u_{tgt[2]}")
-                self.emit(ind, f"{right} = {self.e(s[3])}")
+                # Fixed text keeps its mark, so that joined to a LogText field it stays as written.
+                rv = self.e(s[3])
+                self.emit(ind, f"{right} = {'_Fx(' + rv + ')' if op == '+=' and self.fixed_text(s[3]) else rv}")
                 fn = "_plus" if op == "+=" else "_sub"
                 self.emit(ind, f"{value} = {fn}({old}, {right})")
                 self.emit(ind, f"{receiver}.u_{tgt[2]} = {value}")
@@ -1909,6 +2111,12 @@ class Gen:
                 return
             if tgt[0] == "index":
                 self.emit(ind, f"_setidx({self.e(tgt[1])}, {self.e(tgt[2])}, {rhs})")
+            elif tgt[0] == "field" and tgt[2] in LOG_FIELD_NAMES and op == "=":
+                # Some struct declares this field LogText: the receiver's own type decides,
+                # when it runs, whether the value meets LogText here.
+                receiver = self.fresh()
+                self.emit(ind, f"{receiver} = {self.e(tgt[1])}")
+                self.emit(ind, f"{receiver}.u_{tgt[2]} = {self.e(('logwant', s[3]))} if {tgt[2]!r} in getattr({receiver}, '_logf', ()) else {rhs}")
             else:
                 self.emit(ind, f"{self.e(tgt)} = {rhs}")
         elif k == "expr":
@@ -1986,6 +2194,8 @@ class Gen:
             if d[0] == "struct":
                 fs = d[2]
                 self.emit(0, f"class S_{d[1]}(_Struct):")
+                if d[1] in LOG_FIELDS:
+                    self.emit(1, f"_logf = frozenset({sorted(LOG_FIELDS[d[1]])!r})")
                 self.emit(1, f"__slots__ = ({', '.join(repr('u_' + f) for f in fs)}{',' if len(fs) == 1 else ''})")
                 self.emit(1, f"def __init__(self, {', '.join('u_' + f for f in fs)}):")
                 for f in fs:

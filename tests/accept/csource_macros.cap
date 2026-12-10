@@ -1,0 +1,16 @@
+// spec: types.html
+// Macro calls in the fixed text of C source. INT64_C, the one macro of the vocabulary that joins
+// its argument, takes one c_digits() result or is called whole inside one literal. assert,
+// offsetof, __builtin_expect and the other INTn_C are not in the C vocabulary
+// (tests/reject/text_csource_vocab_*.cap).
+void show(CSource c) { println(escape_log(c)); }
+int main() {
+    int n = 7;
+    show("x = INT64_C(" + c_digits(5) + ");");
+    show("cv_y = INT64_C(-" + c_digits(5) + ") + INT64_C(" + c_digits(1) + ");");
+    show($"cv_z = INT64_C({c_digits(n)});");
+    show(c_ident("cv_u_", "v") + " = INT64_C(9);");
+    show("CAP_LIT(" + c_string("s") + ", " + c_digits(1) + ")");
+    show("#include <stdint.h>\n#include \"capstan_rt.h\"\n");
+    return 0;
+}

@@ -71,7 +71,8 @@ def build_c(capstanc, cc, cflags, tmp, files, name, extra=()):
     r = run([capstanc, "build", "--strict", *extra, "-o", c] + files)
     if r.returncode != 0:
         sys.exit(f"{name} does not compile:\n{r.stdout}{r.stderr}")
-    r = run([cc] + cflags + ["-I", os.path.join(ROOT, "runtime"), c, "-o", exe])
+    v4 = ["-DCAPSTAN_NET_IPV4=1"] if "--net-ipv4" in extra else []      # the switch is not in the C text
+    r = run([cc] + cflags + v4 + ["-I", os.path.join(ROOT, "runtime"), c, "-o", exe])
     if r.returncode != 0:
         sys.exit(f"{name}: C compiler failed:\n{r.stderr}")
     return exe, c
@@ -227,7 +228,7 @@ def main():
         for backend, _, _, _, maps, csrc in builds:
             if csrc:
                 for path, want in ((csrc[0], False), (csrc[1], True)):
-                    pre = run([cc, "-E", "-I", os.path.join(ROOT, "runtime"), path])
+                    pre = run([cc, "-E"] + (["-DCAPSTAN_NET_IPV4=1"] if want else []) + ["-I", os.path.join(ROOT, "runtime"), path])
                     if pre.returncode != 0:
                         sys.exit(f"preprocessing the generated C failed:\n{pre.stderr}")
                     for name in ("cap_host_tcp4", "cap_net4_issue", "cap_net4_parse", "cap_net4_class"):

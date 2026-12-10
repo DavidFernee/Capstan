@@ -31,6 +31,9 @@ export struct Checker {
     List<Node> held;            // K1.2: paths whose lock is held (enclosing locking blocks)
     Map<Node> fn_names;         // every function and policy as declared, generic ones included
     List<bool> seachest_files;  // per file of ctx.files: part of Seachest (seachest_member, set by the loader)
+    Map<int> cvocab;            // the C vocabulary of CSource fixed text, read once (c_vocab_load)
+    bool cvocab_ready;
+    Map<int> cvocab_seen;       // vocabulary faults already reported, by place and name
 }
 
 // True when file (an index into ctx.files) is part of Seachest, Capstan's cryptographic module.
@@ -221,6 +224,8 @@ bool contains_grant(Type t) {
 export void mismatch(Checker c, Node at, Type from, Type to, string where) {
     if (to.k == TY_HOST && to.name == "NetAddress" && from.k != TY_OPT) {
         error_at(c.ctx, at, "CWE-918", "a network address is a NetAddress, not " + type_str(from) + ", in " + where + "; write net_address(\"[...]:port\") with a literal, pick one from literals (net_pick), or take the operator's with host_arg_address(i) in main");
+    } else if (from.k == TY_TAINT && text_wanted(to).k == TY_ARG) {
+        error_at(c.ctx, at, "CWE-88", "untrusted input cannot be an argument of run() (Arg) in " + where + "; " + ARG_SOURCES);
     } else if (from.k == TY_TAINT && is_contextual_text(to)) {
         error_at(c.ctx, at, "CWE-20", "untrusted input must pass through the matching context escaper before " + where);
     } else if (from.k == TY_TAINT && to.k == TY_STR) {
@@ -231,24 +236,70 @@ export void mismatch(Checker c, Node at, Type from, Type to, string where) {
         error_at(c.ctx, at, "", fs + " cannot stand where " + type_str(to) + " is expected, in " + where + "; phrasing content may stand where flow content is expected, and no other category converts");
     } else if (is_contextual_text(from) && (to.k == TY_STR || is_contextual_text(to))) {
         error_at(c.ctx, at, "CWE-116", "text encoded for " + type_str(from) + " cannot be used in " + where + " (expected " + type_str(to) + ")");
-    } else if (from.k == TY_STR && is_contextual_text(to)) {
-        error_at(c.ctx, at, "CWE-116", "plain string is not encoded for " + type_str(to) + " required by " + where);
+    } else if (text_wanted(to).k == TY_ARG && (from.k == TY_STR || (from.k == TY_OPT && from.args.len() == 1 && from.args[0].k == TY_STR))) {
+        error_at(c.ctx, at, "CWE-88", "text computed at run time cannot be an argument of run() (Arg) in " + where + "; " + ARG_SOURCES);
+    } else if (from.k == TY_STR && is_contextual_text(text_wanted(to))) {
+        Type tw = text_wanted(to);
+        string how = "; only fixed text (a literal or a constant) or " + text_encoder(tw) + " output is " + type_str(tw);
+        if (tw.k == TY_HTML && tw.name != "") { how = "; write the markup as an html\"...\" literal"; }
+        error_at(c.ctx, at, "CWE-116", "plain string is not encoded for " + type_str(tw) + " required by " + where + how);
+    } else if (is_bytes_type(from) && !is_bytes_type(text_wanted(to))) {
+        error_at(c.ctx, at, "CWE-704", type_str(from) + " cannot be used as " + type_str(to) + " in " + where + ": " + BYTES_NOT_TEXT);
+    } else if (from.k == TY_SECRET && is_bytes_type(text_wanted(to))) {
+        error_at(c.ctx, at, "CWE-200", "a Secret cannot become " + type_str(text_wanted(to)) + " in " + where + "; its contents cannot be read");
+    } else if (is_bytes_type(text_wanted(to)) && (is_texty(from) || (from.k == TY_OPT && from.args.len() == 1 && is_texty(from.args[0])))) {
+        error_at(c.ctx, at, "CWE-704", "text cannot be used as " + type_str(to) + " in " + where + " (found " + type_str(from) + "); make Bytes from text with bytes_of_text(), or from fixed text with bytes(\"...\")");
     } else if (from.k == TY_SECRET) {
         error_at(c.ctx, at, "CWE-200", "a Secret cannot be used as " + type_str(to) + " in " + where);
     } else if (from.k == TY_OPT && type_eq(from.args[0], to)) {
         error_at(c.ctx, at, "CWE-476", "value may be none in " + where + "; unwrap it with if (let x = ...)");
+    } else if (is_byteint(from) || (from.k == TY_OPT && from.args.len() == 1 && is_byteint(from.args[0])) || ((from.k == TY_LIST || from.k == TY_MAP) && from.args.len() == 1 && is_byteint(from.args[0]) && to.k == from.k)) {
+        error_at(c.ctx, at, "CWE-20", "type mismatch in " + where + ": expected " + type_str(to) + ", found " + type_str(from) + ". " + BYTEINT_RULE);
     } else {
         error_at(c.ctx, at, "", "type mismatch in " + where + ": expected " + type_str(to) + ", found " + type_str(from));
     }
 }
 
+// An element or field reached through an index that is a ByteInt.
+bool byteint_index(Node e) {
+    if (e.k == N_INDEX && e.kids.len() == 2) {
+        if (let it = e.kids[1].ty) {
+            if (is_byteint(it)) { return true; }
+        }
+    }
+    if ((e.k == N_INDEX || e.k == N_GETF) && e.kids.len() > 0) { return byteint_index(e.kids[0]); }
+    return false;
+}
+
+const string BYTEINT_RULE = "A ByteInt is a number computed from the content of Bytes (at(), len() and arithmetic on them); it never becomes an int, so bytes cannot be rebuilt into trusted text or choose trusted text by position. Keep it as ByteInt; to read bytes as text, decode them with text_of_bytes(), which gives Tainted?, and validate or escape that";
+
 void expect_type(Checker c, Node at, Type from, Type to, string where) {
-    // A string where LogText is required (a return, an initialiser, an argument) is converted by
-    // escape_log(), which the compiler applies to its computed parts (log_encode).
-    if (from.k == TY_STR && to.k == TY_LOG && is_expr_kind(at.k)) {
-        if (let own = at.ty) {
-            if (own.k == TY_STR) {
-                log_encode(c, at, 0);
+    expect_value(c, at, at, from, to, where);
+}
+
+// expect_type() for a value `v` reported at `at` (its statement or call). Where a text type is
+// wanted (or an optional of one) and the value is a string, the text-type rule decides
+// (text_meets); everything else is ordinary assignability.
+void expect_value(Checker c, Node at, Node v, Type from, Type to, string where) {
+    Type want = text_wanted(to);
+    if (want.k == TY_ARG && to.k == TY_OPT && is_validate_ident(c, v) && from.k == TY_OPT && from.args.len() == 1 && from.args[0].k == TY_STR) {
+        // The one constructor of Arg from input: validate_ident() output, taken where it is made.
+        v.ty = to;
+        return;
+    }
+    if (from.k == TY_STR && is_contextual_text(want) && is_expr_kind(v.k)) {
+        if (let own = v.ty) {
+            if (own.k == TY_STR && text_meets(c, v, want)) {
+                if (is_cchunk(want)) { chunk_meets(c, at, v, where); }
+                return;
+            }
+        }
+    }
+    // CSource where a CChunk is wanted: the expression must show that it ends with a separator.
+    if (from.k == TY_CSRC && from.name == "" && is_cchunk(want) && is_expr_kind(v.k)) {
+        if (let own2 = v.ty) {
+            if (own2.k == TY_CSRC && own2.name == "") {
+                chunk_meets(c, at, v, where);
                 return;
             }
         }
@@ -256,10 +307,1588 @@ void expect_type(Checker c, Node at, Type from, Type to, string where) {
     if (!assignable(from, to)) { mismatch(c, at, from, to, where); }
 }
 
-// The node expect_type() should look at: where LogText is wanted, the value itself (so that it
-// can be encoded where it stands); otherwise the statement, as before, for the diagnostic.
+// The text type a slot of type `to` holds: `to` itself, or T for T?.
+Type text_wanted(Type to) {
+    if (to.k == TY_OPT && to.args.len() == 1) { return to.args[0]; }
+    return to;
+}
+
+// ---- text types: one rule (docs/proposals/SINK-TYPES-V0.1.md, section 3.2) --------
+// A text type (Html, LogText, CsvText) is text that is safe in one output grammar. A value of
+// such a type T is made in two ways only: by fixed text, which the programmer wrote, and by
+// T's encoder. So wherever a `string` meets T (joined to it by `+` or `+=`, returned,
+// initialised, assigned, stored in a field or an element, passed as an argument, placed in an
+// interpolation) the string must be fixed text or the compiler must be able to encode it:
+//
+//   - fixed text (const_text, and an int or bool turned into text) is taken as written;
+//   - for LogText the compiler applies escape_log() to every computed part (log_encode),
+//     because escaping for a terminal never changes what the text means;
+//   - for every other text type computed text is refused (CWE-116) and the diagnostic names
+//     the encoder: quoting a fragment for CSV or HTML changes its meaning, so the program
+//     must say where a value begins and ends.
+//
+// Html has one rule more: its fixed text is markup, which the HTML scanner must be able to
+// follow, so only literals (not named constants) count as fixed there and the value must be
+// complete markup (html_scan_join). Typed fragments (Html<Flow> and the rest) are built only
+// by html"..." literals and keep their category rules.
+// Nothing is tracked: each rule looks only at the expression in front of it.
+
+// The encoder of a text type, as diagnostics name it.
+string text_encoder(Type t) {
+    if (t.k == TY_HTML) { return "escape_html()"; }
+    if (t.k == TY_LOG) { return "escape_log()"; }
+    if (t.k == TY_CSV) { return "escape_csv()"; }
+    if (t.k == TY_CSRC) { return "a C token constructor (c_ident(), c_digits() or c_string())"; }
+    if (t.k == TY_ARG) { return "validate_ident()"; }
+    return "the matching context escaper";
+}
+
+// A string-typed value `v` stands where text type `t` is wanted as a whole value. True when it
+// is accepted (and, for LogText, encoded where it stands) or refused here with its own
+// diagnostic; false when the caller should report the plain mismatch.
+bool text_meets(Checker c, Node v, Type t) {
+    if (t.k == TY_LOG) {
+        log_encode(c, v, 0);
+        return true;
+    }
+    if (t.k == TY_HTML) {
+        if (t.name != "") { return false; }
+        List<Node> parts = new List<Node>();
+        html_parts(v, parts);
+        for (int i = 0; i < parts.len(); i += 1) {
+            if (parts[i].k != N_STR && !html_escaped_part(parts[i])) { return false; }
+        }
+        HtmlScan h = html_scan_join(c, parts);
+        string why = html_incomplete(h);
+        if (why != "") {
+            error_at(c.ctx, v, "CWE-79", "this Html value ends " + why + "; a value of type Html must be complete markup, so that text joined to it later cannot land inside a tag or script; open and close the tag in the one expression that fills it");
+        }
+        return true;
+    }
+    if (t.k == TY_CSRC && c_fixed_fault(c, v, v, 0)) { return true; }
+    if (t.k == TY_ARG) {
+        arg_text(c, v, false);
+        return true;
+    }
+    return fixed_or_encoded(c, v, t.k, 0);
+}
+
+// ---- Arg: one argument of run() (sink types, decision S3) --------------------------
+// run() hands each argument to another program, which reads it as an option, a file name or
+// a command. So no argument is text computed at run time, and data never stands as a word
+// of its own. An Arg is made in three ways:
+//
+//   - fixed text: a literal, a const, a constant parameter, and joins of those;
+//   - a number: int_to_str(n) or an interpolated int, after non-empty literal text in the same
+//     join ("--lines=" + int_to_str(n)). An int literal that is not negative (8080) is fixed
+//     text;
+//   - validate_ident() output, taken where it is made: `Arg? a = validate_ident(t);`. An
+//     identifier is letters, digits and '_', not starting with a digit. Under decision S3a no
+//     call of run() accepts one (run_numbers_only), so it is kept only until programs declare
+//     their interfaces.
+//
+// A number computed at run time and a validated identifier are data. In a call of run(), data
+// is only a number (run_numbers_only; decision S3a), and stands only in a value position: inside an argument whose fixed text, written in the call,
+// begins with a long option and its '=' ("--name=", arg_value_lead). An argument that is a word
+// of its own (a subcommand, a file name, a program for a launcher to start, a process number)
+// is fixed text, before "--" and after it. So what a program does with a bare word never
+// depends on data, whatever the program is; the list of launchers below adds nothing to that.
+//
+// There is no constructor from `string` and no conversion back. Like the other text types,
+// each rule looks only at the expression in front of it.
+const string ARG_SOURCES = "an argument is fixed text (a literal, a const, a constant parameter), or an option written with its value, whose value may hold a number (\"--lines=\" + int_to_str(n)); a word made from data, validate_ident() and validate_path() output included, returns with declared program interfaces (decision S3a)";
+const string ARG_VALUE_ONLY = "stands only as the value of a long option written before it in the same argument (\"--name=\" + value, the name made of letters, digits, '-' and '_'); an argument that is a word of its own must be fixed text, before \"--\" and after it";
+
+struct ArgScan {
+    bool lead;      // non-empty literal text already stands before this point of the join
+    bool bad;       // something was refused (and reported)
+}
+
+bool is_validate_ident(Checker c, Node v) {
+    return v.k == N_CALL && v.s == "validate_ident" && v.kids.len() == 1 && !c.fns.has("validate_ident");
+}
+
+// `e` (a string, or a join that holds an Arg) stands where an Arg is wanted. `lead`: literal
+// text or "--" already stands before it. False when it was refused (reported here).
+bool arg_text(Checker c, Node e, bool lead) {
+    ArgScan s = new ArgScan{lead: lead, bad: false};
+    arg_scan(c, e, s, 0);
+    return !s.bad;
+}
+
+// Constant text known not to be empty: a non-empty literal, a join that holds one, or a const
+// declared as one. A constant parameter may be "".
+bool const_lead(Checker c, Node e, int depth) {
+    if (depth > 64) { return false; }
+    if (e.k == N_STR) { return e.s != ""; }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        return const_lead(c, e.kids[0], depth + 1) || const_lead(c, e.kids[1], depth + 1);
+    }
+    if (e.k == N_VAR && !is_const_param(c, e.s)) {
+        if (let _local = find_local(c, e.s)) { return false; }
+        if (let d = c.consts.get(e.s)) { return d.kids.len() > 0 && const_lead(c, d.kids[0], depth + 1); }
+    }
+    return false;
+}
+
+void arg_scan(Checker c, Node e, ArgScan s, int depth) {
+    if (s.bad) { return; }
+    if (e.k == N_STR) {
+        if (e.s != "") { s.lead = true; }
+        return;
+    }
+    if (depth < 64 && e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        arg_scan(c, e.kids[0], s, depth + 1);
+        arg_scan(c, e.kids[1], s, depth + 1);
+        return;
+    }
+    Type t = ty_of(e);
+    if (t.k == TY_ARG || t.k == TY_ERR) {
+        // A const Arg is fixed text by definition: one declared non-empty is a lead, as its
+        // literal would be ("--x=" + int_to_str(n) through a named constant).
+        if (t.k == TY_ARG && const_lead(c, e, 0)) { s.lead = true; }
+        return;
+    }
+    if (t.k == TY_STR && const_text(c, e, 0)) {
+        if (const_lead(c, e, 0)) { s.lead = true; }
+        return;
+    }
+    if (e.k == N_CALL && (e.s == "int_to_str" || e.s == "to_text") && e.kids.len() == 1 && !c.fns.has(e.s)) {
+        Type at = ty_of(e.kids[0]);
+        if (at.k == TY_BOOL) { s.lead = true; return; }
+        if (is_plain_int(at)) {
+            if (!s.lead) {
+                s.bad = true;
+                error_at(c.ctx, e, "CWE-88", "a number can be negative, and an argument that begins with '-' is read as an option; write the option's text before it (\"--lines=\" + int_to_str(n))");
+            }
+            return;
+        }
+        if (e.s == "to_text") { arg_scan(c, e.kids[0], s, depth + 1); return; }
+    }
+    s.bad = true;
+    string what = "text computed at run time";
+    if (t.k == TY_TAINT) { what = "untrusted input"; }
+    if (is_contextual_text(t)) { what = "text encoded for " + type_str(t); }
+    if (t.k == TY_SECRET) {
+        error_at(c.ctx, e, "CWE-532", "a Secret cannot be an argument of run()");
+        return;
+    }
+    error_at(c.ctx, e, "CWE-88", what + " cannot be an argument of run() (Arg), even after \"--\"; " + ARG_SOURCES);
+}
+
+// The fixed text an argument is known to begin with: a literal, a const declared as fixed text,
+// and the left end of a join, read through operands that are entirely fixed. "" when nothing
+// is known (an Arg value, a constant parameter, a call).
+string arg_fixed_lead(Checker c, Node e, int depth) {
+    if (depth > 64) { return ""; }
+    if (e.k == N_STR) { return e.s; }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        string l = arg_fixed_lead(c, e.kids[0], depth + 1);
+        if (arg_fixed_whole(c, e.kids[0], depth + 1)) { return l + arg_fixed_lead(c, e.kids[1], depth + 1); }
+        return l;
+    }
+    if (e.k == N_VAR && !is_const_param(c, e.s)) {
+        if (let _local = find_local(c, e.s)) { return ""; }
+        if (let d = c.consts.get(e.s)) {
+            if (d.kids.len() > 0) { return arg_fixed_lead(c, d.kids[0], depth + 1); }
+        }
+    }
+    return "";
+}
+
+// All of `e` is text arg_fixed_lead() reads: literals, consts declared as such, joins of those.
+bool arg_fixed_whole(Checker c, Node e, int depth) {
+    if (depth > 64) { return false; }
+    if (e.k == N_STR) { return true; }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        return arg_fixed_whole(c, e.kids[0], depth + 1) && arg_fixed_whole(c, e.kids[1], depth + 1);
+    }
+    if (e.k == N_VAR && !is_const_param(c, e.s)) {
+        if (let _local = find_local(c, e.s)) { return false; }
+        if (let d = c.consts.get(e.s)) { return d.kids.len() > 0 && arg_fixed_whole(c, d.kids[0], depth + 1); }
+    }
+    return false;
+}
+
+// Whether the fixed text of a run() argument holds a NUL: its literals, the constants it
+// names and their joins. Text nested too deeply to read counts as holding one.
+bool arg_has_nul(Checker c, Node e, int depth) {
+    if (depth > 64) { return true; }
+    if (e.k == N_STR) { return literal_has_nul(e); }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        return arg_has_nul(c, e.kids[0], depth + 1) || arg_has_nul(c, e.kids[1], depth + 1);
+    }
+    if (e.k == N_CALL && e.s == "to_text" && e.kids.len() == 1 && !c.fns.has(e.s)) { return arg_has_nul(c, e.kids[0], depth + 1); }
+    if (e.k == N_VAR && !is_const_param(c, e.s)) {
+        if (let _local = find_local(c, e.s)) { return false; }
+        if (let d = c.consts.get(e.s)) { return d.kids.len() > 0 && ty_of(d).k == TY_STR && arg_has_nul(c, d.kids[0], depth + 1); }
+    }
+    return false;
+}
+
+// The value position of run(): the fixed text the argument is seen to begin with is a long
+// option and its '=', "--name=", the name made of letters, digits, '-' and '_' and beginning
+// with a letter or a digit. What follows the '=' is that option's value, for every program that
+// reads long options the usual way, and it is the only place data may stand. A single dash
+// ("-n=") is not accepted: programs disagree on whether "=5" or "5" is then the value, and
+// several read "-n=..." as a cluster of one-letter options. The text is kept escaped
+// (lexer.cap), so a name with an escaped byte in it holds a backslash and is refused here.
+bool arg_value_lead(Checker c, Node e) {
+    string lead = arg_fixed_lead(c, e, 0);
+    if (lead.len() < 4 || lead.at(0) != '-' || lead.at(1) != '-') { return false; }
+    if (!is_alnum_byte(lead.at(2))) { return false; }
+    for (int i = 3; i < lead.len(); i += 1) {
+        int b = lead.at(i);
+        if (b == '=') { return true; }
+        if (!is_alnum_byte(b) && b != '-' && b != '_') { return false; }
+    }
+    return false;
+}
+
+// Decision S3a (PR #1038): until programs declare their interfaces, the data in an option's
+// value is a number and nothing else. A word, even a validated identifier, can name a program
+// for the program to run (tar --to-command=, sort --compress-program=, rsync --rsh=,
+// man --pager=, nmap --script=), and no list of programs or options can know them all. So the
+// pieces of a run() argument are fixed text and int holes (int_to_str(n), an interpolated int);
+// each hole is checked at run time not to be negative ($argnat), because a negative number has
+// meanings of its own (-1: every process). False when something was refused (reported here).
+bool run_numbers_only(Checker c, Node e, int depth) {
+    if (depth > 64) {
+        error_at(c.ctx, e, "CWE-88", "this argument of run() is nested too deeply to read");
+        return false;
+    }
+    if (e.k == N_STR || (e.k == N_CALL && e.s == "$argnat")) { return true; }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        return run_numbers_only(c, e.kids[0], depth + 1) && run_numbers_only(c, e.kids[1], depth + 1);
+    }
+    Type t = ty_of(e);
+    if (t.k == TY_ERR) { return true; }
+    if (t.k == TY_STR && const_text(c, e, 0)) { return true; }
+    if (t.k == TY_ARG && arg_fixed_whole(c, e, 0)) { return true; }
+    if (e.k == N_CALL && (e.s == "int_to_str" || e.s == "to_text") && e.kids.len() == 1 && !c.fns.has(e.s)) {
+        Type at = ty_of(e.kids[0]);
+        if (is_plain_int(at)) {
+            e.s = "$argnat";
+            return true;
+        }
+        if (e.s == "to_text" && at.k == TY_STR && const_text(c, e.kids[0], 0)) { return true; }
+    }
+    error_at(c.ctx, e, "CWE-88", "in this version run() takes data only as a number in an option's value (\"--lines=\" + int_to_str(n)); a word made from data, a validated identifier or any other Arg value included, can name a program that the program runs (tar --to-command=, sort --compress-program=, rsync --rsh=). Words return with declared program interfaces (decision S3a)");
+    return false;
+}
+
+bool is_alnum_byte(int b) {
+    return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9');
+}
+
+// Whether a fixed argument of run() is, or may be, exactly "--": then every later argument is
+// a word of its own for the program. Text the checker does not read (a constant parameter in
+// it) counts as "--" unless what is read of it already differs.
+bool arg_may_be_dashes(Checker c, Node e) {
+    string lead = arg_fixed_lead(c, e, 0);
+    if (arg_fixed_whole(c, e, 0)) { return lead == "--"; }
+    return lead == "" || lead == "-" || lead == "--";
+}
+
+// A string-typed operand `part` of a join (`+` or `+=`) whose other side has text type kind
+// `ctx_k`. False when it was refused (reported here).
+bool text_joins(Checker c, Node part, int ctx_k) {
+    if (ty_of(part).k != TY_STR) { return true; }
+    // Html: the scanner reads every part of the join in order (check_html_values) and refuses
+    // a string that is not a literal there, with the HTML context in its message.
+    if (ctx_k == TY_HTML) { return true; }
+    if (ctx_k == TY_CSRC && c_fixed_fault(c, part, part, 0)) { return false; }
+    // Arg: a number may not stand first, and what is joined to may be empty (arg_text).
+    if (ctx_k == TY_ARG) { return arg_text(c, part, false); }
+    if (fixed_or_encoded(c, part, ctx_k, 0)) { return true; }
+    if (ctx_k == TY_LOG) {
+        log_encode(c, part, 0);
+        return true;
+    }
+    Type t = mk_type(ctx_k);
+    error_at(c.ctx, part, "CWE-116", "text computed at run time cannot be joined to " + type_str(t) + " as it stands; pass it through " + text_encoder(t));
+    return false;
+}
+
+// ---- one field each: two escape_csv() results are kept apart -----------------------
+// escape_csv() returns one CSV field, and it is one only while something separates it from the
+// next: escape_csv(a) + escape_csv(b) is "a""b", one field holding a"b. So in a join (`+`,
+// the right side of `+=`, an interpolation) two results may not stand next to each other:
+// fixed text, not empty, must come between them. This rule looks at the expression in front
+// of it: a result kept in a variable, returned or stored and joined later is not seen. For
+// CSource that was not enough, and the type carries the rule (c_join_ok below).
+
+// Whether `e` is a call of a constructor of text type `kind` that returns one token or field.
+bool token_call(Checker c, Node e, int kind) {
+    if (e.k != N_CALL || c.fns.has(e.s)) { return false; }
+    if (kind == TY_CSRC) { return e.s == "c_ident" || e.s == "c_digits" || e.s == "c_string"; }
+    if (kind == TY_CSV) { return e.s == "escape_csv"; }
+    return false;
+}
+
+// The operand at the right end (`right`) or the left end of a join, passing over empty
+// literals, which separate nothing, and the to_text() an interpolation puts round each hole.
+Node join_edge(Node e, bool right, int depth) {
+    if (depth > 4000) { return e; }
+    if (e.k == N_CALL && e.s == "to_text" && e.kids.len() == 1) { return join_edge(e.kids[0], right, depth + 1); }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        Node near = e.kids[0];
+        Node far = e.kids[1];
+        if (right) {
+            near = e.kids[1];
+            far = e.kids[0];
+        }
+        Node end = join_edge(near, right, depth + 1);
+        if (end.k == N_STR && end.s == "") { return join_edge(far, right, depth + 1); }
+        return end;
+    }
+    return e;
+}
+
+// The join `e` (a + b) of CsvText: false, with a diagnostic, when the operand that ends a and
+// the operand that begins b are both escape_csv() results.
+bool tokens_apart(Checker c, Node e, int kind) {
+    if (kind != TY_CSV) { return true; }     // CSource: c_join_ok(), which the type carries
+    Node l = join_edge(e.kids[0], true, 0);
+    Node r = join_edge(e.kids[1], false, 0);
+    // join_edge() stops at a join only at its depth limit: what was not read is refused.
+    if ((l.k == N_BIN && l.s == "+") || (r.k == N_BIN && r.s == "+")) {
+        error_at(c.ctx, e, "CWE-116", "this join is nested too deeply for the compiler to read where its fields meet; build it in fewer steps");
+        return false;
+    }
+    if (!token_call(c, l, kind) || !token_call(c, r, kind)) { return true; }
+    error_at(c.ctx, r, "CWE-116", "two escape_csv() results are joined with nothing between them, so they would read as one field (\"a\"\"b\" is the field a\"b); put the separator between them as fixed text");
+    return false;
+}
+
+// ---- CSource: fixed text is whole C tokens (docs/proposals/CSOURCE-V0.2.md, section 8) ----
+// A CSource value is C text made of constructor results (one identifier, one integer, one
+// string literal each) and fixed text. The rule has three parts, and each is positive: what
+// is not recognised is refused.
+//
+//   1. Every piece of fixed text (a literal, a `const` whose value is one) is read by one
+//      lexer (c_lex) and must be a sequence of whole tokens of the set below, from its first
+//      byte to its last: it begins and ends in code, between two tokens.
+//   2. Where two pieces of fixed text meet in an expression, the joined text is read again and
+//      must give exactly the tokens the two pieces give apart (c_run_fault).
+//   3. Where fixed text meets anything else, the token on the fixed side must be one that
+//      cannot run into its neighbour (c_pair_ok): next to a constructor result a punctuator or
+//      a blank; next to a value the checker cannot read (a variable, a field, a call) a blank
+//      or one of the closed punctuators ( ) { } ] ; , ~ (and [ on the left of fixed text).
+//      Two values the checker cannot read never meet, unless the left one is a CChunk, the
+//      CSource that is empty or ends with a blank or a closed punctuator.
+//
+// The token set, the union of C11, C17, C23, GNU C and C++ to C++23 read conservatively
+// (whatever is one token in any of them is one token here, or is refused):
+//
+//   identifier   letters, digits and '_' (no '$', no universal character name, ASCII only);
+//   number       a preprocessing number: a digit, or '.' and a digit, then letters, digits,
+//                '_', '.', and a sign after e, E, p or P. No digit separator (1'000);
+//   literal      "..." or '...' with a prefix L, u, U or u8 or none, closed on its line; no raw
+//                string; no letter, digit or quote directly after it (a C++ literal suffix);
+//   punctuator   [ ] ( ) { } . -> ++ -- & * + - ~ ! / % << >> < > <= >= == != ^ | && || ? : ;
+//                ... = *= /= %= += -= <<= >>= &= ^= |= ,   and nothing else: no digraph
+//                (<: :> <% %> %: %:%:), no '::' '.*' '->*' '<=>', no '#' or '##' in code;
+//   blank        a space, a tab, a line feed, a whole comment;
+//   directive    a line that begins with '#', whole with its line break: #include of a listed
+//                header, #define of an object-like macro, #undef of one and nothing after
+//                it, #error, and "#line " completed by the emitter's two forms.
+const int CE_SEP = 1;     // a blank or a closed punctuator: nothing runs into it
+const int CE_WORD = 2;    // fixed text: an identifier, a number, a literal, a '#'
+const int CE_OPEN = 4;    // not known: whatever a CSource value holds
+const int CE_EMPTY = 8;   // the piece may be empty
+const int CE_PUNCT = 16;  // fixed text: a punctuator that is not closed
+const int CE_DOT = 32;    // fixed text: '.' or '...', which continues a number
+const int CE_RID = 64;    // a c_ident() result
+const int CE_RINT = 128;  // a c_digits() result
+const int CE_RSTR = 256;  // a c_string() result
+
+const int CT_ID = 1;
+const int CT_NUM = 2;
+const int CT_STR = 3;
+const int CT_CHR = 4;
+const int CT_PUNCT = 5;
+const int CT_HASH = 6;
+const int CT_HDR = 7;
+
+// What the checker reads of a piece of fixed text.
+struct CLit {
+    int n;              // its length in bytes
+    string fault;       // what is wrong with it as C fixed text ("" if nothing)
+    bool intc;          // no fault, but it ends just inside INT64_C( or one of its family
+    bool line;          // no fault, but it ends as "#line ", before the number
+    List<int> toks;     // its tokens: kind, first byte, byte after the last, for each
+    int lcls;           // what its left end is to a neighbour (CE_)
+    int rcls;           // and its right end
+    string vocab;       // the first name in it that is not in the C vocabulary (c_name_ok), or ""
+}
+
+// The headers C source built as CSource may include: the C runtime's own and the system
+// headers it includes (runtime/capstan_rt.h, runtime/capstan_gc.h), which are the ones the
+// emitter's output is ever compiled with. A header outside the list could define a macro that
+// quotes or joins its arguments, which the checker would never read.
+const string C_HEADERS = "capstan_rt.h capstan_gc.h dirent.h errno.h fcntl.h limits.h netinet/in.h poll.h pthread.h setjmp.h signal.h stdbool.h stddef.h stdint.h stdio.h stdlib.h string.h sys/mman.h sys/socket.h sys/stat.h sys/syscall.h sys/un.h time.h unistd.h";
+
+bool c_header_listed(string name) {
+    if (name.len() == 0) { return false; }
+    for (int i = 0; i < name.len(); i += 1) {
+        if (name.at(i) == ' ') { return false; }
+    }
+    string hay = " " + C_HEADERS + " ";
+    string needle = " " + name + " ";
+    for (int j = 0; j + needle.len() <= hay.len(); j += 1) {
+        if (hay.slice(j, j + needle.len()) == needle) { return true; }
+    }
+    return false;
+}
+
+// The runtime's own CAPSTAN_ names: the macros its headers define (their header guards, which
+// are empty) and the switches they test with #if, #ifdef or defined() (CAPSTAN_NET_IPV4, which
+// turns on the IPv4 family that Schooner forbids unless the build asks: review rv17, L1). Fixed
+// text may neither name, #define nor #undef them; every other CAPSTAN_ name is one fixed text
+// may define (as one number or one literal) and use. tests/unit/emitter_prefixes.py checks that
+// the runtime's headers define and test no other CAPSTAN_ name.
+const string C_RUNTIME_MACROS = "CAPSTAN_RT_H CAPSTAN_GC_H CAPSTAN_NET_IPV4";
+
+// The namespace of every c_ident() result and of the other names the emitted C declares: no C
+// implementation, header or the runtime defines a name that begins with it (tools/gen_c_macros.py
+// and tests/unit/emitter_prefixes.py check every configuration and the runtime's headers).
+const string C_NAMESPACE = "cv_";
+
+// ---- C vocabulary of CSource fixed text (David, 10 December 2026) ----
+// Every identifier in fixed text of C source is one of these, a name in the cv_ namespace, or
+// a CAPSTAN_ name that is not the runtime's own (c_name_ok). Each entry says why C reads it as
+// the token the checker reads: a keyword, a name the emitted C or the runtime declares, or a
+// macro whose expansion tools/gen_c_macros.py --check shows is safe in every configuration.
+// The list is exactly the words compiler/codegen.cap writes in fixed text, no more:
+// tests/unit/csource_tokens.py derives that set from codegen.cap and fails on any difference.
+// Not here, so refused: system, popen, the exec and printf families, and every reserved
+// __x or _X name but __auto_type.
+List<string> c_vocab_rows() {
+    List<string> v = new List<string>();
+    v.push("break");                         // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("char");                          // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("const");                         // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("continue");                      // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("else");                          // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("for");                           // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("if");                            // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("int");                           // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("return");                        // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("sizeof");                        // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("static");                        // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("struct");                        // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("typedef");                       // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("void");                          // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("while");                         // C11 keyword the emitter writes; were a header to make it a macro, --check would test the expansion
+    v.push("__auto_type");                   // GNU C keyword the emitter declares temporaries with (GCC and Clang); the one reserved name listed
+    v.push("NULL");                          // null pointer constant (<stddef.h>); gen_c_macros.py checks its expansion
+    v.push("bool");                          // <stdbool.h> type (_Bool before C23); expansion checked
+    v.push("true");                          // <stdbool.h> constant 1; expansion checked
+    v.push("false");                         // <stdbool.h> constant 0; expansion checked
+    v.push("INT64_C");                       // <stdint.h> constant macro; takes exactly one c_digits() result (c_mark_intc)
+    v.push("INT64_MIN");                     // <stdint.h> limit, c_int()'s most negative constant; expansion checked
+    v.push("int64_t");                       // <stdint.h> type of every Capstan int
+    v.push("stdout");                        // <stdio.h> stream the emitted main flushes; expansion checked
+    v.push("fflush");                        // <stdio.h> function; takes a stream, no format
+    v.push("main");                          // the C entry point (the runtime wraps it with a fixed _Pragma; expansion checked)
+    v.push("CAP_LIT");                       // runtime macro: a string literal and its length become a CapStr; expansion checked
+    v.push("CAP_UNSUPPORTED_OPERATOR");      // written for an operator the emitter does not lower; nothing declares it, so C refuses the program
+    v.push("CapStr");                        // runtime type: string
+    v.push("CapList");                       // runtime type: list
+    v.push("CapMap");                        // runtime type: map
+    v.push("CapBList");                      // runtime type: list of bytes
+    v.push("CapByteBuf");                    // runtime type: byte buffer
+    v.push("CapGrant");                      // runtime type: grant of a policy
+    v.push("CapHost");                       // runtime type: host capability handle
+    v.push("argc");                          // declared by the emitted C or the runtime: parameter of the emitted main
+    v.push("argv");                          // declared by the emitted C or the runtime: parameter of the emitted main
+    v.push("r");                             // declared by the emitted C or the runtime: local of the emitted main: the exit status
+    v.push("i");                             // declared by the emitted C or the runtime: loop counter and integer member of a runtime value (CapVal.i)
+    v.push("p");                             // declared by the emitted C or the runtime: parameter of an emitted recheck function; pointer member of a runtime value (CapVal.p)
+    v.push("x");                             // declared by the emitted C or the runtime: local of an emitted recheck function
+    v.push("len");                           // declared by the emitted C or the runtime: length member of CapStr and CapList
+    v.push("tag");                           // declared by the emitted C or the runtime: variant member of an emitted enum
+    v.push("args");                          // declared by the emitted C or the runtime: saved-arguments member of a CapGrant
+    v.push("recheck");                       // declared by the emitted C or the runtime: recheck-function member of a CapGrant
+    v.push("cap_add");                       // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
+    v.push("cap_add_proved");                // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
+    v.push("cap_alloc");                     // runtime function (capstan_rt.h): allocation, collector root or value boxing
+    v.push("cap_arg_nat");                   // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
+    v.push("cap_argc");                      // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
+    v.push("cap_args_bounded");              // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
+    v.push("cap_argv");                      // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
+    v.push("cap_assert");                    // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
+    v.push("cap_bbuf_append");               // runtime function (capstan_rt.h): byte-sequence operation, bounds-checked
+    v.push("cap_bbuf_at");                   // runtime function (capstan_rt.h): byte-sequence operation, bounds-checked
+    v.push("cap_bbuf_freeze");               // runtime function (capstan_rt.h): byte-sequence operation, bounds-checked
+    v.push("cap_bbuf_len");                  // runtime function (capstan_rt.h): byte-sequence operation, bounds-checked
+    v.push("cap_bbuf_push");                 // runtime function (capstan_rt.h): byte-sequence operation, bounds-checked
+    v.push("cap_bbuf_set");                  // runtime function (capstan_rt.h): byte-sequence operation, bounds-checked
+    v.push("cap_blist_clear");               // runtime function (capstan_rt.h): list operation, bounds-checked
+    v.push("cap_blist_get");                 // runtime function (capstan_rt.h): list operation, bounds-checked
+    v.push("cap_blist_get_proved");          // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
+    v.push("cap_blist_insert");              // runtime function (capstan_rt.h): list operation, bounds-checked
+    v.push("cap_blist_new");                 // runtime function (capstan_rt.h): list operation, bounds-checked
+    v.push("cap_blist_pop");                 // runtime function (capstan_rt.h): list operation, bounds-checked
+    v.push("cap_blist_push");                // runtime function (capstan_rt.h): list operation, bounds-checked
+    v.push("cap_blist_remove");              // runtime function (capstan_rt.h): list operation, bounds-checked
+    v.push("cap_blist_set");                 // runtime function (capstan_rt.h): list operation, bounds-checked
+    v.push("cap_blist_set_proved");          // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
+    v.push("cap_boot_clock_now_ms");         // runtime function (capstan_rt.h): clock or deadline of a host capability
+    v.push("cap_box_int");                   // runtime function (capstan_rt.h): allocation, collector root or value boxing
+    v.push("cap_byte_buffer");               // runtime function (capstan_rt.h): byte-sequence operation, bounds-checked
+    v.push("cap_bytes_at");                  // runtime function (capstan_rt.h): byte-sequence operation, bounds-checked
+    v.push("cap_bytes_eq");                  // runtime function (capstan_rt.h): byte-sequence operation, bounds-checked
+    v.push("cap_bytes_len");                 // runtime function (capstan_rt.h): byte-sequence operation, bounds-checked
+    v.push("cap_bytes_of_list");             // runtime function (capstan_rt.h): byte-sequence operation, bounds-checked
+    v.push("cap_bytes_of_text");             // runtime function (capstan_rt.h): byte-sequence operation, bounds-checked
+    v.push("cap_bytes_slice");               // runtime function (capstan_rt.h): byte-sequence operation, bounds-checked
+    v.push("cap_c_digits");                  // runtime function (capstan_rt.h): encoder or validator; takes the value it encodes
+    v.push("cap_c_ident");                   // runtime function (capstan_rt.h): encoder or validator; takes the value it encodes
+    v.push("cap_c_string");                  // runtime function (capstan_rt.h): encoder or validator; takes the value it encodes
+    v.push("cap_char_str");                  // runtime function (capstan_rt.h): string operation
+    v.push("cap_clock_now_ms");              // runtime function (capstan_rt.h): clock or deadline of a host capability
+    v.push("cap_deadline_after");            // runtime function (capstan_rt.h): clock or deadline of a host capability
+    v.push("cap_deadline_left_ms");          // runtime function (capstan_rt.h): clock or deadline of a host capability
+    v.push("cap_dir_create");                // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_dir_error");                 // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_dir_list");                  // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_dir_make");                  // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_dir_read");                  // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_dir_remove");                // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_dir_sub");                   // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_dir_write");                 // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_display_expect_fd");         // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_display_read_fd");           // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_display_receive");           // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_display_send");              // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_display_status");            // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_div");                       // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
+    v.push("cap_div_proved");                // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
+    v.push("cap_escape_c");                  // runtime function (capstan_rt.h): encoder or validator; takes the value it encodes
+    v.push("cap_escape_csv");                // runtime function (capstan_rt.h): encoder or validator; takes the value it encodes
+    v.push("cap_escape_html");               // runtime function (capstan_rt.h): encoder or validator; takes the value it encodes
+    v.push("cap_escape_json");               // runtime function (capstan_rt.h): encoder or validator; takes the value it encodes
+    v.push("cap_escape_log");                // runtime function (capstan_rt.h): encoder or validator; takes the value it encodes
+    v.push("cap_exit");                      // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
+    v.push("cap_file_names");                // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
+    v.push("cap_files");                     // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
+    v.push("cap_flush");                     // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
+    v.push("cap_gc_init");                   // runtime function (capstan_rt.h): allocation, collector root or value boxing
+    v.push("cap_gc_root");                   // runtime function (capstan_rt.h): allocation, collector root or value boxing
+    v.push("cap_grant_bind");                // runtime function (capstan_rt.h): grant and policy check
+    v.push("cap_grant_check");               // runtime function (capstan_rt.h): grant and policy check
+    v.push("cap_grant_new");                 // runtime function (capstan_rt.h): grant and policy check
+    v.push("cap_grant_policy_check");        // runtime function (capstan_rt.h): grant and policy check
+    v.push("cap_grant_recheck");             // runtime function (capstan_rt.h): grant and policy check
+    v.push("cap_host_arg_address");          // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_host_boot_clock");           // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_host_clock");                // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_host_close");                // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_host_directory");            // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_host_display");              // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_host_shm");                  // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_host_stdout");               // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_host_tcp");                  // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_host_tcp4");                 // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_host_udp");                  // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_host_udp4");                 // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_host_wall_clock");           // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_init_globals");              // runtime function (capstan_rt.h): allocation, collector root or value boxing
+    v.push("cap_int_to_str");                // runtime function (capstan_rt.h): string operation
+    v.push("cap_join");                      // runtime function (capstan_rt.h): string operation
+    v.push("cap_list_clear");                // runtime function (capstan_rt.h): list operation, bounds-checked
+    v.push("cap_list_get");                  // runtime function (capstan_rt.h): list operation, bounds-checked
+    v.push("cap_list_get_proved");           // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
+    v.push("cap_list_insert");               // runtime function (capstan_rt.h): list operation, bounds-checked
+    v.push("cap_list_new");                  // runtime function (capstan_rt.h): list operation, bounds-checked
+    v.push("cap_list_pop_i");                // runtime function (capstan_rt.h): list operation, bounds-checked
+    v.push("cap_list_pop_p");                // runtime function (capstan_rt.h): list operation, bounds-checked
+    v.push("cap_list_pop_peek_i");           // runtime function (capstan_rt.h): list operation, bounds-checked
+    v.push("cap_list_push");                 // runtime function (capstan_rt.h): list operation, bounds-checked
+    v.push("cap_list_remove");               // runtime function (capstan_rt.h): list operation, bounds-checked
+    v.push("cap_list_set");                  // runtime function (capstan_rt.h): list operation, bounds-checked
+    v.push("cap_list_set_proved");           // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
+    v.push("cap_list_sort_i");               // runtime function (capstan_rt.h): list operation, bounds-checked
+    v.push("cap_list_sort_s");               // runtime function (capstan_rt.h): list operation, bounds-checked
+    v.push("cap_map_get_i");                 // runtime function (capstan_rt.h): map operation
+    v.push("cap_map_get_p");                 // runtime function (capstan_rt.h): map operation
+    v.push("cap_map_has");                   // runtime function (capstan_rt.h): map operation
+    v.push("cap_map_keys");                  // runtime function (capstan_rt.h): map operation
+    v.push("cap_map_new");                   // runtime function (capstan_rt.h): map operation
+    v.push("cap_map_peek_i");                // runtime function (capstan_rt.h): map operation
+    v.push("cap_map_remove");                // runtime function (capstan_rt.h): map operation
+    v.push("cap_map_set");                   // runtime function (capstan_rt.h): map operation
+    v.push("cap_mod");                       // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
+    v.push("cap_mod_proved");                // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
+    v.push("cap_mul");                       // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
+    v.push("cap_mul_proved");                // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
+    v.push("cap_neg");                       // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
+    v.push("cap_neg_proved");                // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
+    v.push("cap_net_address");               // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_net_status");                // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_os_random_bytes");           // runtime function (capstan_rt.h): Seachest or secret handling
+    v.push("cap_panic");                     // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
+    v.push("cap_print");                     // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
+    v.push("cap_println");                   // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
+    v.push("cap_read_bytes");                // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
+    v.push("cap_read_file_max");             // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
+    v.push("cap_read_line_max");             // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
+    v.push("cap_run");                       // runtime function (capstan_rt.h): demonstration sink stub: logs its arguments, runs no shell and no query
+    v.push("cap_run_test");                  // runtime function (capstan_rt.h): test-mode driver
+    v.push("cap_sar");                       // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
+    v.push("cap_sar_proved");                // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
+    v.push("cap_seachest_clock_ns");         // runtime function (capstan_rt.h): Seachest or secret handling
+    v.push("cap_seachest_fail_closed");      // runtime function (capstan_rt.h): Seachest or secret handling
+    v.push("cap_seachest_jitter_steps");     // runtime function (capstan_rt.h): Seachest or secret handling
+    v.push("cap_seachest_process_flags");    // runtime function (capstan_rt.h): Seachest or secret handling
+    v.push("cap_seachest_unsealed");         // runtime function (capstan_rt.h): Seachest or secret handling
+    v.push("cap_secret_env_bounded");        // runtime function (capstan_rt.h): Seachest or secret handling
+    v.push("cap_secret_eq");                 // runtime function (capstan_rt.h): Seachest or secret handling
+    v.push("cap_shl");                       // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
+    v.push("cap_shl_proved");                // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
+    v.push("cap_shm_create");                // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_shm_write_pixels");          // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_shr");                       // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
+    v.push("cap_shr_proved");                // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
+    v.push("cap_sql_query");                 // runtime function (capstan_rt.h): demonstration sink stub: logs its arguments, runs no shell and no query
+    v.push("cap_stdout_write");              // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
+    v.push("cap_str_at");                    // runtime function (capstan_rt.h): string operation
+    v.push("cap_str_at_proved");             // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
+    v.push("cap_str_concat");                // runtime function (capstan_rt.h): string operation
+    v.push("cap_str_eq");                    // runtime function (capstan_rt.h): string operation
+    v.push("cap_str_slice");                 // runtime function (capstan_rt.h): string operation
+    v.push("cap_sub");                       // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
+    v.push("cap_sub_proved");                // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
+    v.push("cap_taint_char");                // runtime function (capstan_rt.h): string operation
+    v.push("cap_tcp_connect");               // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_tcp_receive");               // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_tcp_send");                  // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_test_summary");              // runtime function (capstan_rt.h): test-mode driver
+    v.push("cap_text_of_bytes");             // runtime function (capstan_rt.h): string operation
+    v.push("cap_udp_open");                  // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_udp_receive");               // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_udp_send");                  // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_unreachable");               // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
+    v.push("cap_url");                       // runtime function (capstan_rt.h): encoder or validator; takes the value it encodes
+    v.push("cap_validate_ident");            // runtime function (capstan_rt.h): encoder or validator; takes the value it encodes
+    v.push("cap_validate_int");              // runtime function (capstan_rt.h): encoder or validator; takes the value it encodes
+    v.push("cap_validate_path");             // runtime function (capstan_rt.h): encoder or validator; takes the value it encodes
+    v.push("cap_validate_range");            // runtime function (capstan_rt.h): encoder or validator; takes the value it encodes
+    v.push("cap_vi");                        // runtime function (capstan_rt.h): allocation, collector root or value boxing
+    v.push("cap_vp");                        // runtime function (capstan_rt.h): allocation, collector root or value boxing
+    v.push("cap_wall_clock_read");           // runtime function (capstan_rt.h): clock or deadline of a host capability
+    v.push("cap_workspace_close");           // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_workspace_open");            // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_workspace_read_file");       // runtime function (capstan_rt.h): host capability operation; takes a handle and values
+    v.push("cap_wrapping_add");              // runtime function (capstan_rt.h): wrapping integer arithmetic; operands are values
+    v.push("cap_wrapping_mul");              // runtime function (capstan_rt.h): wrapping integer arithmetic; operands are values
+    v.push("cap_wrapping_shl");              // runtime function (capstan_rt.h): wrapping integer arithmetic; operands are values
+    v.push("cap_wrapping_sub");              // runtime function (capstan_rt.h): wrapping integer arithmetic; operands are values
+    v.push("cap_write_file");                // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
+    return v;
+}
+// ---- end of the C vocabulary ----
+
+// The vocabulary as a map, read once.
+void c_vocab_load(Checker c) {
+    if (c.cvocab_ready) { return; }
+    c.cvocab_ready = true;
+    List<string> v = c_vocab_rows();
+    for (int i = 0; i < v.len(); i += 1) { c.cvocab.set(v[i], 1); }
+}
+
+// Whether `w` begins with `p`.
+bool c_begins(string w, string p) {
+    return w.len() >= p.len() && w.slice(0, p.len()) == p;
+}
+
+// Whether `w` is one of the runtime's own CAPSTAN_ macros (C_RUNTIME_MACROS).
+bool c_runtime_macro(string w) {
+    string all = " " + C_RUNTIME_MACROS + " ";
+    int n = w.len();
+    for (int i = 0; i + n + 2 <= all.len(); i += 1) {
+        if (all.at(i) == ' ' && all.at(i + n + 1) == ' ' && all.slice(i + 1, i + n + 1) == w) { return true; }
+    }
+    return false;
+}
+
+// Whether a CAPSTAN_ name has the shape of the macros fixed text may define: CAPSTAN_ and
+// capitals, digits and underscores.
+bool c_capstan_shape(string w) {
+    if (!(w.len() > 8 && c_begins(w, "CAPSTAN_"))) { return false; }
+    for (int i = 0; i < w.len(); i += 1) {
+        int x = w.at(i);
+        if (!((x >= 'A' && x <= 'Z') || (x >= '0' && x <= '9') || x == '_')) { return false; }
+    }
+    return true;
+}
+
+// Whether fixed text may name `w` (the positive rule; David, 10 December 2026): a word of the
+// vocabulary (c_vocab_rows), a name in the cv_ namespace (c_ident() results and what the
+// emitted C declares), or a CAPSTAN_ name that is not the runtime's own. Nothing else, so no
+// macro of a header the checker has not read, on any host, can stand in the text.
+bool c_name_ok(Checker c, string w) {
+    c_vocab_load(c);
+    if (c.cvocab.has(w)) { return true; }
+    if (c_begins(w, C_NAMESPACE)) { return true; }
+    return c_capstan_shape(w) && !c_runtime_macro(w);
+}
+
+// What a call of the name `w` is to the fixed text of C source: 0 nothing special; 1 a macro
+// of the listed headers that quotes or joins an argument, or reads one as a type or a member
+// (assert, static_assert, offsetof, the va_ family), and asm; 2 the INTn_C family, which
+// joins a fixed suffix to its argument; 3 a name reserved for the C implementation (two
+// underscores, or an underscore and a capital), which is how the headers name their own
+// helper macros (__CONCAT, __STRING) and how compilers name what steers them (__asm__,
+// __attribute__, _Pragma, __declspec, __builtin_...), so that the table need not know them.
+// The runtime's own headers define no macro with '#' or '##' in it. The token after such a
+// name stands in the same piece, and if it is '(' the parentheses close there, so no
+// constructor result stands inside them; the one exception is a c_digits() result as the
+// whole argument of kind 2 (c_mark_intc).
+int c_macro_kind(string w) {
+    int n = w.len();
+    if (n >= 2 && w.at(0) == '_' && (w.at(1) == '_' || (w.at(1) >= 'A' && w.at(1) <= 'Z'))) { return 3; }
+    if (w == "INT8_C" || w == "INT16_C" || w == "INT32_C" || w == "INT64_C" || w == "INTMAX_C"
+        || w == "UINT8_C" || w == "UINT16_C" || w == "UINT32_C" || w == "UINT64_C" || w == "UINTMAX_C") { return 2; }
+    if (w == "assert" || w == "static_assert" || w == "offsetof" || w == "va_arg" || w == "va_start" || w == "va_end" || w == "va_copy" || w == "asm") { return 1; }
+    return 0;
+}
+
+// Reserved names that are keywords of the compiler and take no argument list a result could
+// stand in: a type, a specifier, the name of the function. They may end a piece.
+bool c_plain_reserved(string w) {
+    return w == "__auto_type" || w == "_Bool" || w == "_Noreturn" || w == "__int128" || w == "__func__";
+}
+
+// Names that are a statement or an operator of the compiler when '(' follows, and steer it by
+// a string or a name inside: assembler text, a pragma, an attribute (weakref, section, alias).
+// '(' must follow, so that the rule for its parentheses applies.
+bool c_steering_word(string w) {
+    return w == "asm" || w == "__asm" || w == "__asm__" || w == "_Pragma" || w == "__pragma"
+        || w == "__attribute__" || w == "__attribute" || w == "__declspec";
+}
+
+bool c_is_alpha(int x) { return (x >= 'a' && x <= 'z') || (x >= 'A' && x <= 'Z') || x == '_'; }
+bool c_is_digit(int x) { return x >= '0' && x <= '9'; }
+
+// The bytes of the text kept for a literal (escape_c() form: lexer.cap).
+List<int> c_bytes(string s) {
+    List<int> b = new List<int>();
+    int n = s.len();
+    int i = 0;
+    while (i < n) {
+        int x = s.at(i);
+        if (x == '\\' && i + 1 < n) {
+            int d = s.at(i + 1);
+            if (d == '\\' || d == '"' || d == '?') {
+                x = d;
+                i += 2;
+            } else if (i + 3 < n) {
+                x = (d - '0') * 64 + (s.at(i + 2) - '0') * 8 + (s.at(i + 3) - '0');
+                i += 4;
+            } else {
+                i += 1;
+            }
+        } else {
+            i += 1;
+        }
+        b.push(x);
+    }
+    return b;
+}
+
+string c_text(List<int> b, int from, int to) {
+    string r = "";
+    for (int i = from; i < to; i += 1) { r = r + char_str(b[i]); }
+    return r;
+}
+
+// What the end of fixed text that is the token `kind` spelt b[from..to) is to a neighbour:
+// its right end (`right`) or its left end.
+int c_tok_class(List<int> b, int kind, int from, int to, bool right) {
+    if (kind != CT_PUNCT) { return CE_WORD; }
+    int x = b[from];
+    if (to - from == 1) {
+        if (x == '(' || x == ')' || x == '{' || x == '}' || x == ']' || x == ';' || x == ',' || x == '~') { return CE_SEP; }
+        if (x == '[' && !right) { return CE_SEP; }
+    }
+    if (x == '.') { return CE_DOT; }
+    return CE_PUNCT;
+}
+
+// The one lexer of C fixed text. It reads the whole piece from its first byte, in code, and
+// refuses whatever it does not recognise. Besides the token set above:
+//
+//   - only a tab and a line feed among the control bytes, and no byte outside ASCII;
+//   - no '??' anywhere and no final '?' (a trigraph before C23), no backslash that ends a line
+//     or the piece (a line splice), no backslash in code at all;
+//   - a comment whole in the piece; no final '/';
+//   - '#' only as the first token of a line, where it begins one of the listed directives,
+//     written whole with its line break. The start of the piece counts as the start of a
+//     line: if it is not one in the output, C reads a stray '#', which no grammar accepts.
+//     #include names a listed header as <name> or "name" and nothing else stands on its
+//     line. #define defines an object-like macro whose name is CAPSTAN_ and capital letters,
+//     digits and underscores (no c_ident() result is such a name: no prefix begins with
+//     CAPSTAN_, c_prefix_fault; nor is a keyword or a macro of the listed headers); its body
+//     holds no tabled or reserved name, no '[' or ']', and closes every parenthesis it opens,
+//     so that no use of it opens an attribute or moves the parentheses the text shows. #undef
+//     takes a name of the same shape and nothing after it. A function-like macro is refused: its body would have to
+//     be read at every use, in every piece. #error is the one other directive: the conditionals
+//     (#if, #ifdef ...) leave out lines the rules here read as code. "#line " ends its piece,
+//     and the join completes it (c_mark_intc). A directive's tokens are not code: the rules
+//     below about the token before or after one look past its line, and no directive stands
+//     between a tabled or reserved name and the end of its parentheses;
+//   - the token after a tabled or reserved name (c_macro_kind, other than c_plain_reserved)
+//     stands in the same piece; if it is '(' its parentheses close in the piece; after a
+//     steering word (c_steering_word) it is '('. So no constructor result and no other piece
+//     stands inside the parentheses of a macro that quotes or joins, of asm, _Pragma,
+//     __attribute__, __declspec or a builtin;
+//   - '[' is followed, in the same piece, by a token that is not '[': '[[' opens an attribute
+//     in C23 and C++ (blanks between the two or not), and a blank piece between two values
+//     separates nothing there, so the token after '[' is never left to a join;
+//   - import, module and export (C++20 reads a line that begins with one as a directive) and
+//     the __has_include family (its argument is a header name, read by other rules);
+//   - every name is one fixed text may name (c_name_ok): a word of the vocabulary, a cv_ name
+//     or a CAPSTAN_ name that is not the runtime's own; the first other one is kept in `vocab`
+//     and reported beside the other faults (c_fixed_fault), so that a macro C would replace
+//     with tokens this lexer does not read never stands in the text, on any host (an empty one
+//     vanishes, so '[' __ARCH_WANT_RENAMEAT '[' is '[['; reviews rv13 and rv15). A macro body
+//     of fixed text is one number or one literal, so a CAPSTAN_ name stands for one token.
+CLit c_lex(Checker c, string s) {
+    List<int> b = c_bytes(s);
+    int n = b.len();
+    CLit r = new CLit{n: n, fault: "", intc: false, line: false, toks: new List<int>(), lcls: CE_EMPTY, rcls: CE_EMPTY, vocab: ""};
+    string f = "";
+    bool splice = false;
+    for (int p = 0; p < n && f == ""; p += 1) {
+        int x0 = b[p];
+        if (x0 == '?' && p + 1 < n && b[p + 1] == '?') { f = "holds '??', which can begin a trigraph, so it could join two tokens that the text around them keeps apart"; }
+        if (splice && x0 == 10 && f == "") { f = "holds a backslash at the end of a line, which joins the next line to it, so it would join two tokens that the text around them keeps apart"; }
+        if (((x0 < 32 && x0 != 9 && x0 != 10) || x0 == 127) && f == "") {
+            f = "holds a control byte (" + int_to_str(x0) + "), which a C compiler may pass over, read as a blank or read as a line break; only a tab and a line feed may stand in it";
+        }
+        if (x0 > 127 && f == "") { f = "holds a byte outside ASCII (" + int_to_str(x0) + "), which a C compiler may read as part of a name or as a character of another encoding; write it as an octal escape inside a literal, or make the literal with c_string()"; }
+        if (x0 == '\\') {
+            splice = true;
+        } else if (!(x0 == ' ' || x0 == 9)) {
+            splice = false;
+        }
+    }
+    if (f == "" && splice) { f = "ends with a backslash, which would join the next line to this one, and so two tokens that the text around them keeps apart"; }
+    int i = 0;
+    bool ls = true;             // only blanks and comments since the last line break (or the start)
+    int dir = 0;                // on a directive's line: 1 its tokens are read as code, 2 a macro's body, 3 after #undef's name
+    int pk = 0;                 // the code token before (not a directive's): its kind and where it stands
+    int pa = 0;
+    int pz = 0;
+    int mdepth = 0;             // in a macro's body: parentheses open
+    int mtoks = 0;              // ... its tokens
+    int mkind = 0;              // ... and the kind of its first
+    string mf = "";             // a name of a macro the checker does not allow, reported if nothing else is
+    bool res_wait = false;      // the token before is a tabled or reserved name
+    bool res_steer = false;     // ... and a steering word
+    int res_kind = 0;
+    int grp = 0;                // open parentheses after such a name
+    int grp_kind = 0;
+    int grp_ntok = 0;           // tokens read since its '('
+    while (i < n && f == "") {
+        int x = b[i];
+        if (x == ' ' || x == 9) { i += 1; continue; }
+        if (x == 10) {
+            if (dir == 2 && mdepth != 0) { f = "defines a macro whose body opens a parenthesis it does not close, so the parentheses C reads around its uses are not the ones the text shows (a '(' hidden in a macro makes the ')' after it close the wrong one); write a body whose parentheses close in it"; }
+            if (dir == 2 && f == "" && (mtoks != 1 || !(mkind == CT_NUM || mkind == CT_STR || mkind == CT_CHR))) {
+                f = "defines a macro whose body is not one number or one literal; a macro of C source built as CSource stands for one token (#define CAPSTAN_LIMIT 10), so that its name means to C one token where the text shows one: an empty body vanishes ('[' CAPSTAN_E '[' is '[['), and a longer one can carry what the rules read in the text";
+            }
+            mdepth = 0;
+            mtoks = 0;
+            mkind = 0;
+            ls = true;
+            dir = 0;
+            i += 1;
+            continue;
+        }
+        if (x == '/' && i + 1 < n && b[i + 1] == '*') {
+            int cj = i + 2;
+            bool closed = false;
+            while (cj + 1 < n && !closed) {
+                if (b[cj] == '*' && b[cj + 1] == '/') {
+                    closed = true;
+                } else {
+                    if (b[cj] == 10 && dir != 0 && f == "") { f = "holds a comment that runs over the end of a preprocessor directive's line, which C reads as part of the directive; close the comment on the line"; }
+                    cj += 1;
+                }
+            }
+            if (!closed) { f = "holds '/*' with no '*/' after it, so the C source joined after it would be inside a comment; write the whole comment in one literal"; }
+            i = cj + 2;
+            continue;
+        }
+        if (x == '/' && i + 1 < n && b[i + 1] == '/') {
+            int lj = i + 2;
+            while (lj < n && b[lj] != 10) { lj += 1; }
+            if (lj >= n) { f = "holds '//' with no line break after it, so the C source joined after it would be inside a comment; end the comment's line in the same literal"; }
+            i = lj;
+            continue;
+        }
+        int a = i;
+        int kind = 0;
+        int q = -1;             // where the quote of a literal stands
+        string w = "";
+        if (c_is_alpha(x)) {
+            int j = i;
+            while (j < n && (c_is_alpha(b[j]) || c_is_digit(b[j]))) { j += 1; }
+            w = c_text(b, i, j);
+            if (j < n && (b[j] == '"' || b[j] == 39)) {
+                if (w == "L" || w == "u" || w == "U" || w == "u8") {
+                    q = j;
+                } else if (b[j] == '"' && b[j - 1] == 'R') {
+                    f = "holds a raw string literal (R\"...\"), which the compiler does not read; write an ordinary string literal";
+                } else {
+                    f = "holds a quote directly after a letter or a digit, which C reads as a number (1'000), a literal with a prefix or the start of a new literal, depending on the dialect; write a separator before the quote";
+                }
+            } else {
+                kind = CT_ID;
+                i = j;
+            }
+        } else if (x == '"' || x == 39) {
+            q = i;
+        } else if (c_is_digit(x) || (x == '.' && i + 1 < n && c_is_digit(b[i + 1]))) {
+            int nj = i + 1;
+            bool more = true;
+            while (nj < n && more) {
+                int y = b[nj];
+                int before = b[nj - 1];
+                if (c_is_alpha(y) || c_is_digit(y) || y == '.') {
+                    nj += 1;
+                } else if ((y == '+' || y == '-') && (before == 'e' || before == 'E' || before == 'p' || before == 'P')) {
+                    nj += 1;
+                } else {
+                    more = false;
+                }
+            }
+            if (nj < n && (b[nj] == '"' || b[nj] == 39)) {
+                f = "holds a quote directly after a letter or a digit, which C reads as a number (1'000), a literal with a prefix or the start of a new literal, depending on the dialect; write a separator before the quote";
+            }
+            kind = CT_NUM;
+            i = nj;
+        } else if (x == '#') {
+            if (!ls || dir != 0) {
+                f = "holds '#' where no line begins, which quotes or joins tokens inside a macro; C source built as CSource has '#' only at the start of a directive";
+            } else if (res_wait || grp > 0) {
+                f = "holds a preprocessor directive after a macro that joins or reads its arguments, asm, _Pragma, __attribute__ or a reserved name, before its parentheses close; C reads the directive's line apart from the tokens around it, so the parentheses it shows are not the ones C reads; write the call whole before the directive";
+            } else {
+                r.toks.push(CT_HASH);
+                r.toks.push(i);
+                r.toks.push(i + 1);
+                int dj = i + 1;
+                while (dj < n && (b[dj] == ' ' || b[dj] == 9)) { dj += 1; }
+                int ds = dj;
+                while (dj < n && (c_is_alpha(b[dj]) || c_is_digit(b[dj]))) { dj += 1; }
+                string dn = c_text(b, ds, dj);
+                int dk = dj;
+                while (dk < n && (b[dk] == ' ' || b[dk] == 9)) { dk += 1; }
+                bool ends_line = false;     // the directive's line break stands in the piece
+                bool hash_again = false;    // and another '#' before it
+                for (int de = i + 1; de < n && !ends_line; de += 1) {
+                    if (b[de] == 10) { ends_line = true; }
+                    if (b[de] == '#') { hash_again = true; }
+                }
+                if (dn == "include_next" || dn == "import" || dn == "embed") {
+                    f = "holds #" + dn + ", which reads a file the compiler cannot name; C source built as CSource includes only the listed headers, with #include";
+                } else if (!ends_line && !(dn == "line" && dk >= n && dk > dj)) {
+                    f = "begins a preprocessor directive and does not end its line, so the C source joined after it would be part of the directive (after #include a c_string() result is a header name, which C reads without escapes); write the whole directive, with its line break, in one literal. Only #line may be continued";
+                } else if (dn == "define" && hash_again) {
+                    f = "defines a macro with '#' or '##' in it, which would quote or join the tokens of its arguments; the join rule keeps those apart";
+                } else if (dn == "include") {
+                    int close = 0;
+                    if (dk < n && b[dk] == '<') { close = '>'; }
+                    if (dk < n && b[dk] == '"') { close = '"'; }
+                    int hj = dk + 1;
+                    bool plain = close != 0;
+                    while (plain && hj < n && b[hj] != close) {
+                        int hb = b[hj];
+                        if (!(c_is_alpha(hb) || c_is_digit(hb) || hb == '.' || hb == '/')) { plain = false; }
+                        hj += 1;
+                    }
+                    if (!plain || hj >= n) {
+                        f = "holds an #include whose header is not written <name> or \"name\"; a macro there could name any file";
+                    } else {
+                        string hn = c_text(b, dk + 1, hj);
+                        if (!c_header_listed(hn)) {
+                            f = "includes '" + hn + "', which is not one of the headers C source built as CSource may include (" + C_HEADERS + "): another header could define a macro that quotes or joins its arguments, which the compiler would never read";
+                        }
+                        r.toks.push(CT_HDR);
+                        r.toks.push(dk);
+                        r.toks.push(hj + 1);
+                        int he = hj + 1;
+                        while (he < n && (b[he] == ' ' || b[he] == 9)) { he += 1; }
+                        if (he < n && b[he] != 10 && f == "") { f = "holds an #include with more than the header's name on its line"; }
+                        i = he;
+                        dir = 1;
+                    }
+                } else if (dn == "define" || dn == "undef") {
+                    int ms = dk;
+                    while (dk < n && (c_is_alpha(b[dk]) || c_is_digit(b[dk]))) { dk += 1; }
+                    string mn = c_text(b, ms, dk);
+                    bool shape = mn.len() > 8 && mn.slice(0, 8) == "CAPSTAN_";
+                    for (int mi = 0; mi < mn.len(); mi += 1) {
+                        if (mn.at(mi) >= 'a' && mn.at(mi) <= 'z') { shape = false; }
+                    }
+                    if (shape && c_runtime_macro(mn) && mf == "") {
+                        mf = "holds #" + dn + " of '" + mn + "', which the C headers define or test (the runtime's header guards CAPSTAN_RT_H and CAPSTAN_GC_H, and its switch CAPSTAN_NET_IPV4, which only capstanc --net-ipv4 turns on, through the C compiler's command line)";
+                    }
+                    if (!shape) {
+                        f = "holds #" + dn + " of '" + mn + "'; a macro named in C source built as CSource is CAPSTAN_ followed by capital letters, digits and underscores (CAPSTAN_LIMIT), so that no c_ident() result, no keyword and no macro of the C headers is its name";
+                    } else if (dn == "define" && dk < n && b[dk] == '(') {
+                        f = "defines the function-like macro '" + mn + "'; its body would decide what C reads of every argument, in every piece that uses it, so C source built as CSource defines only object-like macros; write a function";
+                    } else {
+                        r.toks.push(CT_ID);
+                        r.toks.push(ms);
+                        r.toks.push(dk);
+                        i = dk;
+                        dir = 1;
+                        if (dn == "define") { dir = 2; }
+                        if (dn == "undef") { dir = 3; }
+                    }
+                } else if (dn == "error") {
+                    i = dj;
+                    dir = 1;
+                } else if (dn == "line" && dk >= n && dk > dj) {
+                    r.line = true;
+                    i = n;
+                    dir = 1;
+                } else if (dn == "line") {
+                    f = "holds #line written as fixed text; it is written \"#line \" + c_digits(n) + \"\\n\" or \"#line \" + c_digits(n) + \" \" + c_string(file) + \"\\n\", in one expression";
+                } else {
+                    f = "holds the preprocessor directive '#" + dn + "'; C source built as CSource has only #include of a listed header, #define of an object-like macro, #undef, #error and the emitter's #line (a #pragma steers the compiler; #if, #ifdef and the other conditionals leave out text that the compiler reads as if it were there)";
+                }
+                ls = false;
+                continue;
+            }
+        } else {
+            int y1 = -1;
+            int y2 = -1;
+            if (i + 1 < n) { y1 = b[i + 1]; }
+            if (i + 2 < n) { y2 = b[i + 2]; }
+            int len = 0;
+            if ((x == '%' && (y1 == ':' || y1 == '>')) || (x == '<' && (y1 == ':' || y1 == '%')) || (x == ':' && y1 == '>')) {
+                f = "holds a digraph ('<:', ':>', '<%', '%>' or '%:'), which C reads as '[', ']', '{', '}' or '#'; write the bracket itself, and a space between the two bytes where they are two operators";
+            } else if ((x == ':' && y1 == ':') || (x == '.' && y1 == '*') || (x == '-' && y1 == '>' && y2 == '*') || (x == '<' && y1 == '=' && y2 == '>')) {
+                f = "holds '::', '.*', '->*' or '<=>', which C++ reads as one token and C as two; write a space between the operators";
+            } else if ((x == '<' && y1 == '<' && y2 == '=') || (x == '>' && y1 == '>' && y2 == '=') || (x == '.' && y1 == '.' && y2 == '.')) {
+                len = 3;
+            } else if ((x == '-' && y1 == '>') || (y1 == x && (x == '+' || x == '-' || x == '<' || x == '>' || x == '&' || x == '|' || x == '='))
+                || (y1 == '=' && (x == '<' || x == '>' || x == '!' || x == '*' || x == '/' || x == '%' || x == '+' || x == '-' || x == '&' || x == '^' || x == '|'))) {
+                len = 2;
+            } else if (x == '[' || x == ']' || x == '(' || x == ')' || x == '{' || x == '}' || x == '.' || x == '&' || x == '*' || x == '+' || x == '-'
+                || x == '~' || x == '!' || x == '/' || x == '%' || x == '<' || x == '>' || x == '^' || x == '|' || x == '?' || x == ':' || x == ';' || x == '=' || x == ',') {
+                len = 1;
+            } else {
+                f = "holds the byte '" + char_str(x) + "' in code, which is part of no token that C source built as CSource is made of (a backslash, '$', '@' and a backquote are read differently by different compilers)";
+            }
+            kind = CT_PUNCT;
+            i += len;
+        }
+        if (q >= 0 && f == "") {
+            int close2 = b[q];
+            int sj = q + 1;
+            bool done = false;
+            while (sj < n && !done && f == "") {
+                int sy = b[sj];
+                if (sy == 10) {
+                    f = "holds a string or character literal that is not closed on its line";
+                } else if (sy == '\\') {
+                    sj += 2;
+                } else {
+                    if (sy == close2) { done = true; }
+                    sj += 1;
+                }
+            }
+            if (f == "" && !done) {
+                f = "ends inside a string or character literal, so the C source joined after it would be inside the literal, and a c_string() result there would close it and put what follows into the program; write the whole literal in one piece, or make it with c_string()";
+            }
+            if (f == "" && close2 == 39 && sj == q + 2) { f = "holds an empty character literal (''), which is no token of C"; }
+            if (f == "" && sj < n && (c_is_alpha(b[sj]) || c_is_digit(b[sj]) || b[sj] == '"' || b[sj] == 39)) {
+                f = "holds a letter, a digit or a quote directly after a string or character literal, which C++ reads as a suffix of the literal (\"...\"_x) or C as a second literal; write a space after the literal";
+            }
+            kind = CT_STR;
+            if (close2 == 39) { kind = CT_CHR; }
+            i = sj;
+        }
+        if (f == "" && dir == 3) { f = "holds a token after the name in #undef; the line is #undef and the name, and nothing else"; }
+        if (f != "") { continue; }
+        r.toks.push(kind);
+        r.toks.push(a);
+        r.toks.push(i);
+        ls = false;
+        bool is_open = kind == CT_PUNCT && i - a == 1 && b[a] == '(';
+        bool is_close = kind == CT_PUNCT && i - a == 1 && b[a] == ')';
+        bool is_brack = kind == CT_PUNCT && i - a == 1 && b[a] == '[';
+        if (dir == 2) {
+            if (mtoks == 0) { mkind = kind; }
+            mtoks += 1;
+        }
+        if (kind == CT_ID && mf == "" && c_runtime_macro(w)) {
+            mf = "names '" + w + "', a macro of the C headers (the runtime's own header guard, which is empty, or its switch CAPSTAN_NET_IPV4): C replaces a guard with nothing, and between two '[' it makes '[['";
+        } else if (kind == CT_ID && r.vocab == "" && !c_name_ok(c, w)) {
+            r.vocab = w;
+        }
+        if (dir == 2 && kind == CT_PUNCT && i - a == 1 && f == "") {
+            if (b[a] == '[' || b[a] == ']') {
+                f = "defines a macro whose body holds '" + char_str(b[a]) + "'; two uses of it, or a use beside '[', would open an attribute ('[[') that the text does not show; write the bracket itself where it is used";
+            } else if (is_open) {
+                mdepth += 1;
+            } else if (is_close) {
+                if (mdepth == 0) {
+                    f = "defines a macro whose body closes a parenthesis it did not open, so the parentheses C reads around its uses are not the ones the text shows; write a body whose parentheses close in it";
+                } else {
+                    mdepth -= 1;
+                }
+            }
+        }
+        if (dir == 0 && is_brack && pk == CT_PUNCT && pz - pa == 1 && b[pa] == '[') {
+            f = "holds '[[', which opens an attribute in C23 and C++ (weakref, section and alias name another symbol or place); C source built as CSource has no attribute";
+        }
+        bool counted = false;
+        if (res_wait && dir == 0) {
+            res_wait = false;
+            if (is_open) {
+                if (grp == 0) {
+                    grp = 1;
+                    grp_kind = res_kind;
+                    grp_ntok = 0;
+                    counted = true;
+                }
+            } else if (res_steer && f == "") {
+                f = "holds asm, _Pragma, __attribute__ or __declspec without '(' directly after it; it is written with its parentheses, whole in one piece";
+            }
+        }
+        if (grp > 0 && !counted && dir == 0) {
+            grp_ntok += 1;
+            if (is_open) { grp += 1; }
+            if (is_close) { grp -= 1; }
+        }
+        if (kind == CT_ID && f == "") {
+            if (w == "import" || w == "module" || w == "export") {
+                f = "holds the word '" + w + "', which begins a module directive in C++20 (import \"file\"; reads a file); choose another name";
+            } else if (w == "__has_include" || w == "__has_include_next" || w == "__has_embed") {
+                f = "holds " + w + ", whose argument is a header name, which C reads by other rules than the rest of the text";
+            } else if (c_macro_kind(w) != 0 && !c_plain_reserved(w)) {
+                if (dir == 2) {
+                    f = "defines a macro whose body holds '" + w + "', a macro that joins or reads its arguments or a name reserved for the C implementation; the macro would hide it from the rule that keeps constructor results out of its parentheses";
+                } else if (dir == 0) {
+                    res_wait = true;
+                    res_steer = c_steering_word(w);
+                    res_kind = c_macro_kind(w);
+                }
+            }
+        }
+        if (dir == 0) {
+            pk = kind;
+            pa = a;
+            pz = i;
+        }
+    }
+    if (f != "") {
+        r.fault = f;
+        return r;
+    }
+    int nt = r.toks.len();
+    if (n > 0 && b[n - 1] == '?') { r.fault = "ends with '?', which could begin a trigraph with what follows, and so join two tokens that the text around them keeps apart"; return r; }
+    if (dir != 0 && !r.line) {
+        r.fault = "begins a preprocessor directive and does not end its line, so the C source joined after it would be part of the directive (after #include a c_string() result is a header name, which C reads without escapes); write the whole directive, with its line break, in one literal. Only #line may be continued";
+        return r;
+    }
+    if (res_wait) {
+        r.fault = "ends with the name of a macro that joins or reads its arguments (assert, offsetof, va_arg, INT64_C), with asm, _Pragma or __attribute__, or with a name reserved for the C implementation, so its '(' would stand in the next piece, with parentheses that do not close in the same literal; write the name and what it takes whole in one literal";
+        return r;
+    }
+    if (grp > 0) {
+        if (grp_kind == 2 && grp == 1 && (grp_ntok == 0 || (grp_ntok == 1 && b[n - 1] == '-' && pk == CT_PUNCT && pz - pa == 1))) {
+            r.intc = true;
+        } else {
+            r.fault = "holds a call of a macro that quotes or joins its arguments (assert, offsetof, va_arg, INT64_C and the like), of asm, _Pragma or __attribute__, or of a name reserved for the C implementation, with parentheses that do not close in the same literal, so a constructor result could stand inside them; write the call whole in one literal. Only \"INT64_C(\" + c_digits(n) + \")\" and its family take a result";
+            return r;
+        }
+    }
+    if (pk == CT_PUNCT && pz - pa == 1 && b[pa] == '[' && nt > 0) {
+        r.fault = "ends with '[', and a '[' at the start of what follows would open an attribute ('[[') in C23 and C++; write the token after it in the same piece: \"[(\" + index + \")]\"";
+        return r;
+    }
+    if (n > 0 && b[n - 1] == '/') { r.fault = "ends with '/', which would begin a comment with a '*' or a '/' at the start of what follows; write a space or a line break after it"; return r; }
+    if (mf != "") { r.fault = mf; return r; }
+    if (n == 0) { return r; }
+    r.lcls = CE_SEP;
+    r.rcls = CE_SEP;
+    if (nt == 0) { return r; }
+    if (r.toks[1] == 0) { r.lcls = c_tok_class(b, r.toks[0], r.toks[1], r.toks[2], false); }
+    if (r.toks[nt - 1] == n) {
+        r.rcls = c_tok_class(b, r.toks[nt - 3], r.toks[nt - 2], r.toks[nt - 1], true);
+        // A sign that is the whole piece shows nothing of what is before it, and is kept as
+        // strict as it was: write a space or a parenthesis beside it (" - ", "(-").
+        if (n == 1 && (b[0] == '+' || b[0] == '-')) { r.rcls = CE_WORD; }
+    }
+
+    return r;
+}
+
+// The fixed text at the right end (`right`) or the left end of `e`, read through the literals
+// and constants of a join: `whole` when it is all of `e`, so that a join goes on into the
+// piece beyond; `deep` when it is nested too deeply to read.
+struct CRun {
+    string text;
+    bool whole;
+    bool deep;
+}
+
+CRun c_run(Checker c, Node e, bool right, int depth) {
+    if (depth > 64) { return new CRun{text: "", whole: false, deep: true}; }
+    if (e.k == N_STR) { return new CRun{text: e.s, whole: true, deep: false}; }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        Node near = e.kids[0];
+        Node far = e.kids[1];
+        if (right) {
+            near = e.kids[1];
+            far = e.kids[0];
+        }
+        CRun w = c_run(c, near, right, depth + 1);
+        if (!w.whole || w.deep) { return w; }
+        CRun more = c_run(c, far, right, depth + 1);
+        if (more.deep) { return more; }
+        if (right) { return new CRun{text: more.text + w.text, whole: more.whole, deep: false}; }
+        return new CRun{text: w.text + more.text, whole: more.whole, deep: false};
+    }
+    if (e.k == N_CALL && e.s == "to_text" && e.kids.len() == 1 && !c.fns.has(e.s) && ty_of(e.kids[0]).k == TY_STR) {
+        return c_run(c, e.kids[0], right, depth + 1);
+    }
+    if (let d = c_const_value(c, e)) { return c_run(c, d, right, depth + 1); }
+    return new CRun{text: "", whole: false, deep: false};
+}
+
+// Two pieces of fixed text, `x` then `y`, meet in an expression: the joined text must be
+// fixed text C reads as exactly the tokens of `x` followed by the tokens of `y`. That one
+// comparison refuses every join that makes a token or changes one ("as" + "m", "%" + ":",
+// "/" + "*", "0." + "'0", "<" + "<=", "." + "..", "#" + "#", "-" + ">", "1e" + "+5", a word
+// and a quote), and whatever the joined text is refused for as a piece ("[" + "["). True when
+// a fault was reported (at `at`).
+bool c_run_fault(Checker c, string x, string y, Node at) {
+    CLit lx = c_lex(c, x);
+    CLit ly = c_lex(c, y);
+    if (lx.fault != "" || ly.fault != "") { return false; }      // reported where the piece stands
+    CLit both = c_lex(c, x + y);
+    if (both.fault != "") {
+        error_at(c.ctx, at, "CWE-116", "two pieces of fixed text are joined here, and the joined text " + both.fault + "; C source built as CSource may not hold it");
+        return true;
+    }
+    bool same = both.toks.len() == lx.toks.len() + ly.toks.len();
+    for (int i = 0; same && i < both.toks.len(); i += 1) {
+        int want = 0;
+        if (i < lx.toks.len()) {
+            want = lx.toks[i];
+        } else {
+            want = ly.toks[i - lx.toks.len()];
+            if (i % 3 != 0) { want += lx.n; }
+        }
+        if (both.toks[i] != want) { same = false; }
+    }
+    if (same) { return false; }
+    error_at(c.ctx, at, "CWE-116", "two pieces of fixed text are joined here, and C reads the end of the first and the start of the second as other tokens than each piece shows (\"as\" + \"m\" is asm, \"%\" + \":\" is '#', \"/\" + \"*\" opens a comment, \"0.\" + \"'0\" is one number in C23); write each token whole in one piece, or a space between the two");
+    return true;
+}
+
+const string C_TOO_DEEP = "this fixed text is nested too deeply for the compiler to read (more than 64 joins and constants inside one another); C source built as CSource must be read where it is joined, so build it in fewer steps or keep the parts as CSource or CChunk values";
+
+// The fixed text of C source is read by the checker, so it must be visible: every literal in
+// the string-typed expression `e` is read (c_lex), a `const` is followed to its value, and
+// a constant parameter is refused, because its text is written somewhere else; every join in
+// it is a meeting of two pieces (c_meet_fault). True when a fault was reported (at `at`).
+// Text nested deeper than the checker reads is a fault too: what is not read is not accepted.
+bool c_fixed_fault(Checker c, Node e, Node at, int depth) {
+    if (depth > 64) {
+        error_at(c.ctx, at, "CWE-116", C_TOO_DEEP);
+        return true;
+    }
+    if (e.k == N_STR) {
+        CLit l = c_lex(c, e.s);
+        if (l.intc && e.s3 != "intc") {
+            error_at(c.ctx, at, "CWE-116", "this fixed text ends inside INT64_C( or one of its family, which joins a suffix to its argument; the argument is one c_digits() result and the parenthesis closes in the same expression: \"INT64_C(\" + c_digits(n) + \")\"");
+            return true;
+        }
+        if (l.line && e.s3 != "line") {
+            error_at(c.ctx, at, "CWE-116", "this fixed text begins a preprocessor directive and does not end its line; #line is completed in the same expression, as \"#line \" + c_digits(n) + \"\\n\" or \"#line \" + c_digits(n) + \" \" + c_string(file) + \"\\n\", and no other directive may be continued");
+            return true;
+        }
+        if (l.vocab != "") {
+            // Reported beside any other fault and without stopping the reading of the join, so
+            // that the rules about how pieces meet still speak; once for each place and name.
+            string key = int_to_str(at.file) + ":" + int_to_str(at.line) + ":" + int_to_str(at.col) + ":" + l.vocab;
+            if (!c.cvocab_seen.has(key)) {
+                c.cvocab_seen.set(key, 1);
+                error_at(c.ctx, at, "CWE-116", "this fixed text names '" + l.vocab + "', which is not in the C vocabulary of CSource (c_vocab_rows() in compiler/checker.cap): C source built as CSource names only the listed keywords, types, functions and macros, names that begin with cv_ (c_ident() results), and its own CAPSTAN_ macros, so that no name means to C a macro or a function the compiler has not checked (an empty macro of a header vanishes and can make '[['; system, popen and the printf family are not listed); write a listed name or a name that begins with cv_");
+            }
+        }
+        if (l.fault == "") { return false; }
+        error_at(c.ctx, at, "CWE-116", "this fixed text " + l.fault + "; C source built as CSource may not hold it");
+        return true;
+    }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        if (c_fixed_fault(c, e.kids[0], at, depth + 1)) { return true; }
+        if (c_fixed_fault(c, e.kids[1], at, depth + 1)) { return true; }
+        return c_meet_fault(c, e.kids[0], e.kids[1], at, true);
+    }
+    if (e.k == N_CALL && e.s == "to_text" && e.kids.len() == 1 && !c.fns.has(e.s)) { return c_fixed_fault(c, e.kids[0], at, depth + 1); }
+    if (e.k == N_VAR) {
+        if (is_const_param(c, e.s)) {
+            error_at(c.ctx, at, "CWE-116", "the constant parameter '" + e.s + "' cannot be joined to CSource: the compiler must read fixed text to know how it begins and ends, and this text is written by the caller; pass a CSource or a CChunk instead");
+            return true;
+        }
+        if (let d = c_const_value(c, e)) { return c_fixed_fault(c, d, at, depth + 1); }
+    }
+    return false;
+}
+
+// The operands of the join `e`, left to right, through `+` and the to_text() of an
+// interpolation. Every `+` passed is marked, so that the join is read once, from its top.
+void c_leaves(Checker c, Node e, List<Node> out, int depth) {
+    if (depth > 4000) { return; }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        e.s3 = "j";
+        c_leaves(c, e.kids[0], out, depth + 1);
+        c_leaves(c, e.kids[1], out, depth + 1);
+        return;
+    }
+    if (e.k == N_CALL && e.s == "to_text" && e.kids.len() == 1 && !c.fns.has(e.s)) {
+        c_leaves(c, e.kids[0], out, depth + 1);
+        return;
+    }
+    out.push(e);
+}
+
+bool c_starts_line_break(Node e) {
+    return e.k == N_STR && e.s.len() >= 4 && e.s.slice(0, 4) == "\\012";
+}
+
+// The two places where a literal may end somewhere other than between two tokens in code,
+// because the operands that follow it in the same join are read here and complete it:
+//
+//   - a literal that ends "INT64_C(" or "INT64_C(-" (any of the family), then a c_digits()
+//     call, then a literal that begins ")". Digits joined to the fixed suffix the macro adds
+//     are one integer constant, and nothing else is inside the parentheses;
+//   - a literal that ends "#line ", then a c_digits() call, then a literal that begins with a
+//     line break; or then the literal " ", a c_string() call and a literal that begins with a
+//     line break. The number is a digit sequence and the file name a string literal by the
+//     grammar of #line (C11 6.10.4), and it chooses no file.
+//
+// The literal is marked here, before the join's operands are checked, and c_fixed_fault()
+// refuses an unmarked one; a constant is not marked, because its literal is shared by every
+// use.
+void c_mark_intc(Checker c, Node e) {
+    if (e.s3 == "j") { return; }
+    List<Node> leaves = new List<Node>();
+    c_leaves(c, e, leaves, 0);
+    for (int i = 0; i + 2 < leaves.len(); i += 1) {
+        Node l = leaves[i];
+        if (l.k != N_STR || l.s.len() < 2) { continue; }
+        int last = l.s.at(l.s.len() - 1);
+        if (last != '(' && last != '-' && last != ' ') { continue; }
+        Node d = leaves[i + 1];
+        Node close = leaves[i + 2];
+        if (d.k != N_CALL || d.s != "c_digits" || c.fns.has("c_digits") || close.k != N_STR) { continue; }
+        CLit read = c_lex(c, l.s);
+        if (read.intc && close.s.len() > 0 && close.s.at(0) == ')') { l.s3 = "intc"; }
+        if (read.line) {
+            if (c_starts_line_break(close)) { l.s3 = "line"; }
+            if (close.s == " " && i + 4 < leaves.len()) {
+                Node file = leaves[i + 3];
+                if (file.k == N_CALL && file.s == "c_string" && !c.fns.has("c_string") && c_starts_line_break(leaves[i + 4])) { l.s3 = "line"; }
+            }
+        }
+    }
+}
+
+// The value of the global constant that `e` names, when that value is constant text.
+Node? c_const_value(Checker c, Node e) {
+    if (e.k != N_VAR || is_const_param(c, e.s)) { return none; }
+    if (let _local = find_local(c, e.s)) { return none; }
+    if (let d = c.consts.get(e.s)) {
+        if (d.kids.len() > 0 && const_text(c, d.kids[0], 0)) { return d.kids[0]; }
+    }
+    return none;
+}
+
+// The right end (`right`) or the left end of the C text `e`, as a set of CE_ states. A piece
+// that may be empty lets the piece beyond it show through.
+int c_edge(Checker c, Node e, bool right, int depth) {
+    if (depth > 64) { return CE_OPEN | CE_EMPTY; }
+    if (e.k == N_STR) {
+        CLit l = c_lex(c, e.s);
+        // A piece that is refused shows nothing: whatever reads its end refuses it too.
+        if (l.fault != "" || (l.intc && e.s3 != "intc") || (l.line && e.s3 != "line")) { return CE_WORD | CE_OPEN; }
+        if (right) { return l.rcls; }
+        return l.lcls;
+    }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        Node near = e.kids[0];
+        Node far = e.kids[1];
+        if (right) {
+            near = e.kids[1];
+            far = e.kids[0];
+        }
+        int st = c_edge(c, near, right, depth + 1);
+        if ((st & CE_EMPTY) != 0) { st = (st - CE_EMPTY) | c_edge(c, far, right, depth + 1); }
+        return st;
+    }
+    if (e.k == N_CALL && e.s == "to_text" && e.kids.len() == 1 && !c.fns.has(e.s)) {
+        if (ty_of(e.kids[0]).k == TY_BOOL) { return CE_WORD; }      // "true" or "false"
+        return c_edge(c, e.kids[0], right, depth + 1);
+    }
+    if (let d = c_const_value(c, e)) { return c_edge(c, d, right, depth + 1); }
+    Type t = ty_of(e);
+    if (is_cchunk(t)) {
+        if (right) { return CE_SEP | CE_EMPTY; }
+        return CE_OPEN | CE_EMPTY;
+    }
+    // A constructor's result is never empty; anything else may be.
+    if (e.k == N_CALL && !c.fns.has(e.s)) {
+        if (e.s == "c_ident") { return CE_RID; }
+        if (e.s == "c_digits") { return CE_RINT; }
+        if (e.s == "c_string") { return CE_RSTR; }
+    }
+    return CE_OPEN | CE_EMPTY;
+}
+
+// Whether a piece whose end is the one state `x` may be followed by one whose start is `y`.
+// A blank or a closed punctuator meets anything. A constructor result meets a punctuator: an
+// identifier ends at one and a string literal takes no prefix or suffix from one; digits do
+// not meet '.' (1. and .5 are numbers). Fixed text that is a word, and a value that is not
+// read, meet nothing else: two pieces of fixed text that the checker can read side by side
+// are compared as text instead (c_run_fault).
+bool c_pair_ok(int x, int y) {
+    if (x == CE_SEP || y == CE_SEP) { return true; }
+    if (x == CE_PUNCT) { return y == CE_RID || y == CE_RINT || y == CE_RSTR; }
+    if (x == CE_DOT) { return y == CE_RID || y == CE_RSTR; }
+    if (x == CE_RID || x == CE_RSTR) { return y == CE_PUNCT || y == CE_DOT; }
+    if (x == CE_RINT) { return y == CE_PUNCT; }
+    return false;
+}
+
+bool c_edges_meet(int l, int r) {
+    int x = 1;
+    while (x <= CE_RSTR) {
+        int y = 1;
+        while (y <= CE_RSTR) {
+            if (x != CE_EMPTY && y != CE_EMPTY && (l & x) != 0 && (r & y) != 0 && !c_pair_ok(x, y)) { return false; }
+            y = y * 2;
+        }
+        x = x * 2;
+    }
+    return true;
+}
+
+// Reports why the ends `l` and `r` may not meet, at `at`. `ln` and `rn` are the operands that
+// end the left side and begin the right side, where the expression shows them.
+void c_meet_error(Checker c, Node at, int l, int r, Node ln, Node rn) {
+    int values = CE_OPEN | CE_RID | CE_RINT | CE_RSTR;
+    if ((l & values) != 0 && (r & values) != 0) {
+        if (token_call(c, ln, TY_CSRC) && token_call(c, rn, TY_CSRC)) {
+            error_at(c.ctx, at, "CWE-116", "the results of " + ln.s + "() and " + rn.s + "() are joined with nothing between them, so they would read as one C token or none (c_digits(0) + c_digits(17) is 017); put fixed text that begins and ends with a separator between them");
+        } else {
+            error_at(c.ctx, at, "CWE-116", "two pieces of C source are joined with nothing between them that the compiler can see, so a token at the end of one could run into a token at the start of the other (c_digits(0) + c_digits(17) is 017); put fixed text that begins and ends with a separator between them, or give the left one the type CChunk");
+        }
+        return;
+    }
+    if ((l & values) != 0) {
+        error_at(c.ctx, at, "CWE-116", "this fixed text follows C source that may end with a token, and does not begin with a separator, so it could become part of that token (c_digits(1) + \"e9\" is 1e9); begin it with a space or with punctuation that ends a token: after a constructor result any operator but '.' after digits, after a value held in a variable one of ( ) { } [ ] ; , ~");
+        return;
+    }
+    if ((r & values) != 0) {
+        error_at(c.ctx, at, "CWE-116", "this C source may begin with a token, and the fixed text before it does not end with a separator, so the two could read as one token (\"0\" + c_digits(17) is 017, \"L\" + c_string(s) is a wide literal); end the fixed text with a space or with punctuation that ends a token (before a constructor result any operator but '.' before digits, before a value held in a variable one of ( ) { } ] ; , ~), or build a numbered name with c_ident(\"prefix\", int_to_str(n))");
+        return;
+    }
+    error_at(c.ctx, at, "CWE-116", "two pieces of fixed text meet here across a piece that may be empty, and neither shows a separator, so C could read the end of one and the start of the other as one token (\"%\" and \":\" are '#'); end the first or begin the second with a space");
+}
+
+// The pieces `l` and `r` meet (l + r). True, with a diagnostic at `at`, when they may not:
+// two pieces of fixed text are compared as text (c_run_fault), anything else by its ends.
+// `in_fixed`: inside a string-typed expression, where the diagnostic is reported at `at`.
+bool c_meet_fault(Checker c, Node l, Node r, Node at, bool in_fixed) {
+    CRun a = c_run(c, l, true, 0);
+    CRun b = c_run(c, r, false, 0);
+    if (a.deep || b.deep) {
+        error_at(c.ctx, at, "CWE-116", C_TOO_DEEP);
+        return true;
+    }
+    if (a.text != "" && b.text != "") { return c_run_fault(c, a.text, b.text, at); }
+    int le = c_edge(c, l, true, 0);
+    int re = c_edge(c, r, false, 0);
+    // Inside a string-typed expression a part that is not fixed text is computed text, which
+    // is refused where the expression meets CSource (fixed_or_encoded), with its own message.
+    if (in_fixed && ((le | re) & CE_OPEN) != 0) { return false; }
+    if (c_edges_meet(le, re)) { return false; }
+    Node rn = join_edge(r, false, 0);
+    if (in_fixed) { rn = at; }
+    c_meet_error(c, rn, le, re, join_edge(l, true, 0), rn);
+    return true;
+}
+
+// The join a + b of C source: false, with a diagnostic, when the two ends that meet may not.
+bool c_join_ok(Checker c, Node e) {
+    return !c_meet_fault(c, e.kids[0], e.kids[1], e.kids[1], false);
+}
+
+// `target += rhs` where target has type `tt` (CSource or CChunk): the same meeting, with the
+// target's end taken from its type; and a CChunk must still end with a separator afterwards.
+bool c_append_ok(Checker c, Node s, Type tt, Node rhs) {
+    int l = CE_OPEN | CE_EMPTY;
+    if (is_cchunk(tt)) { l = CE_SEP | CE_EMPTY; }
+    int r = c_edge(c, rhs, false, 0);
+    if (!c_edges_meet(l, r)) {
+        Node rn = join_edge(rhs, false, 0);
+        c_meet_error(c, rn, l, r, s.kids[0], rn);
+        return false;
+    }
+    if (is_cchunk(tt)) { return chunk_meets(c, s, rhs, "'+='"); }
+    return true;
+}
+
+// The C text `v` stands where a CChunk is wanted: it must show that it is empty or ends with
+// a blank or a closed punctuator. False, with a diagnostic at `at`, when it does not.
+bool chunk_meets(Checker c, Node at, Node v, string where) {
+    int r = c_edge(c, v, true, 0);
+    if ((r | CE_SEP | CE_EMPTY) == (CE_SEP | CE_EMPTY)) { return true; }
+    error_at(c.ctx, at, "CWE-116", "a CChunk is C source that ends with a separator, and the value in " + where + " does not show one: end it with fixed text whose last byte is a space, a line break or punctuation that no token continues: ) } ] ; , { ( ~");
+    return false;
+}
+
+// join(list, sep) of C source. A List<CSource> needs a separator that is not empty and begins
+// and ends with a blank or a closed punctuator; a List<CChunk> needs one that is empty or
+// ends with one.
+void c_join_list(Checker c, Node e, Type el) {
+    Node sep = e.kids[1];
+    if (ty_of(sep).k != TY_STR) { return; }
+    if (!const_text(c, sep, 0)) {
+        error_at(c.ctx, sep, "CWE-116", "the separator of a join() of " + type_str(el) + " must be fixed text (a literal or a constant): text computed at run time cannot become C source as it stands");
+        return;
+    }
+    if (c_fixed_fault(c, sep, sep, 0)) { return; }
+    int l = c_edge(c, sep, false, 0);
+    int r = c_edge(c, sep, true, 0);
+    if (is_cchunk(el)) {
+        if ((r | CE_SEP | CE_EMPTY) != (CE_SEP | CE_EMPTY)) {
+            error_at(c.ctx, sep, "CWE-116", "the separator of a join() of CChunk must be empty or end with a separator byte, because the element after it may begin with a token");
+        }
+        return;
+    }
+    if (l != CE_SEP || r != CE_SEP) {
+        error_at(c.ctx, sep, "CWE-116", "the elements of a List<CSource> are joined with nothing between them that keeps their tokens apart: the separator of this join() must be fixed text that is not empty and begins and ends with a separator byte (\", \" or \"\\n\"), or the list must be a List<CChunk>");
+    }
+}
+
+// The value expect_value() reports at: where LogText is wanted, the value itself (as before);
+// otherwise the statement.
 Node text_value(Node stmt, int kid, Type want) {
-    if (want.k == TY_LOG && kid < stmt.kids.len()) { return stmt.kids[kid]; }
+    if (text_wanted(want).k == TY_LOG && kid < stmt.kids.len()) { return stmt.kids[kid]; }
     return stmt;
 }
 
@@ -453,7 +2082,9 @@ Type check_expr(Checker c, Node e) {
         return typed(e, mk_type(TY_BOOL));
     }
     if (k == N_NEG) {
-        expect_type(c, e, check_expr(c, e.kids[0]), mk_type(TY_INT), "unary '-'");
+        Type nt = check_expr(c, e.kids[0]);
+        if (is_byteint(nt)) { return typed(e, nt); }
+        expect_type(c, e, nt, mk_type(TY_INT), "unary '-'");
         return typed(e, mk_type(TY_INT));
     }
     if (k == N_BNOT) {
@@ -461,11 +2092,15 @@ Type check_expr(Checker c, Node e) {
         if (bt.k == TY_BOOL) {
             error_at(c.ctx, e, "CWE-480", "'~' is the bitwise complement of an int; for a bool use '!'");
         } else {
+            if (is_byteint(bt)) { return typed(e, bt); }
             expect_type(c, e, bt, mk_type(TY_INT), "'~'");
         }
         return typed(e, mk_type(TY_INT));
     }
-    if (k == N_BIN) { return typed(e, check_binary(c, e)); }
+    if (k == N_BIN) {
+        if (e.s == "+") { c_mark_intc(c, e); }
+        return typed(e, check_binary(c, e));
+    }
     if (k == N_GETF && is_enum_ref(c, e.kids[0])) { return typed(e, check_enum_value(c, e, 1)); }
     if (k == N_METHOD && is_enum_ref(c, e.kids[0])) { return typed(e, check_enum_value(c, e, 1)); }
     if (k == N_GETF) {
@@ -505,7 +2140,14 @@ Type check_expr(Checker c, Node e) {
     }
     if (k == N_INDEX) {
         Type lt2 = check_expr(c, e.kids[0]);
-        expect_type(c, e, check_expr(c, e.kids[1]), mk_type(TY_INT), "index");
+        Type ixt = check_expr(c, e.kids[1]);
+        if (is_byteint(ixt) && lt2.k == TY_LIST && lt2.args[0].k == TY_INT) {
+            // A table of numbers read at a position computed from bytes: the element chosen says
+            // what the position was, so it is a ByteInt whatever the list holds. Assigning to
+            // such an element is refused (check_stmt): the position would say it to the list.
+            return typed(e, mk_byteint());
+        }
+        expect_type(c, e, ixt, mk_type(TY_INT), "index");
         if (lt2.k == TY_LIST) { return typed(e, lt2.args[0]); }
         if (lt2.k == TY_OPT) {
             error_at(c.ctx, e, "CWE-476", "indexing a value that may be none; unwrap it with if (let x = ...)");
@@ -1765,6 +3407,7 @@ Type check_binary(Checker c, Node e) {
         if (op != "&" && op != "|" && op != "^" && bad_literal_count(e.kids[1])) {
             error_at(c.ctx, e, "CWE-1335", "shift count " + literal_text(e.kids[1]) + " is outside 0..63");
         }
+        if (is_byteint(a) || is_byteint(b)) { return mk_byteint(); }
         return mk_type(TY_INT);
     }
     if (op == "==" || op == "!=" || op == "<" || op == "<=" || op == ">" || op == ">=") {
@@ -1811,6 +3454,20 @@ Type check_binary(Checker c, Node e) {
         }
         return mk_type(TY_BOOL);
     }
+    if (is_bytes_type(a) || is_bytes_type(b)) {
+        // Bytes is not text and not a number: it has no '+', no order, and compares only with
+        // Bytes. A ByteBuffer is not compared at all; freeze() it first.
+        if ((op == "==" || op == "!=") && a.k == TY_BYTES && b.k == TY_BYTES) {
+            bytes_compare(e);
+            return mk_type(TY_BOOL);
+        }
+        if (op == "==" || op == "!=") {
+            error_at(c.ctx, e, "CWE-704", "cannot compare " + type_str(a) + " with " + type_str(b) + ": " + BYTES_NOT_TEXT + "; Bytes compares only with Bytes");
+        } else {
+            error_at(c.ctx, e, "CWE-704", "'" + op + "' cannot be used with " + type_str(a) + " and " + type_str(b) + ": " + BYTES_NOT_TEXT);
+        }
+        return mk_type(TY_ERR);
+    }
     if (op == "==" || op == "!=") {
         bool ok = (a.k == TY_INT && b.k == TY_INT) || (a.k == TY_BOOL && b.k == TY_BOOL) || (is_stringish(a) && is_stringish(b));
         if (!ok) { error_at(c.ctx, e, "", "cannot compare " + type_str(a) + " with " + type_str(b)); }
@@ -1848,28 +3505,22 @@ Type check_binary(Checker c, Node e) {
             }
             ctx_k = b.k;
         }
-        string esc = "the matching context escaper";
-        if (ctx_k == TY_HTML) { esc = "escape_html()"; }
-        if (ctx_k == TY_LOG) { esc = "escape_log()"; }
-        if (ctx_k == TY_CSV) { esc = "escape_csv()"; }
+        if (ctx_k == TY_ARG) {
+            // The whole join is read at once: a number may follow literal text in it.
+            if (!arg_text(c, e, false)) { return mk_type(TY_ERR); }
+            return mk_type(TY_ARG);
+        }
         if (a.k == TY_TAINT || b.k == TY_TAINT) {
-            error_at(c.ctx, e, "CWE-116", "untrusted input cannot be joined to " + type_str(mk_type(ctx_k)) + " unescaped; wrap it in " + esc);
+            error_at(c.ctx, e, "CWE-116", "untrusted input cannot be joined to " + type_str(mk_type(ctx_k)) + " unescaped; wrap it in " + text_encoder(mk_type(ctx_k)));
             return mk_type(TY_ERR);
         }
-        // A string joined to encoded text is part of it from then on, so it must be fixed text or
-        // be encoded too: otherwise `s + escape_log("")` would be LogText holding s as it stands.
-        // For LogText the compiler encodes the computed parts itself; a CSV field has no such
-        // default (quoting a fragment changes its meaning), so there the program must say.
+        // A string joined to encoded text is part of it from then on, so it meets the text-type
+        // rule (text_joins): otherwise `s + escape_log("")` would be LogText holding s as it stands.
         for (int side = 0; side < 2 && e.kids.len() == 2; side += 1) {
-            Node part = e.kids[side];
-            if (ty_of(part).k != TY_STR || fixed_or_encoded(c, part, 0)) { continue; }
-            if (ctx_k == TY_LOG) {
-                log_encode(c, part, 0);
-            } else if (ctx_k == TY_CSV) {
-                error_at(c.ctx, part, "CWE-116", "text computed at run time cannot be joined to CsvText as it stands; pass it through escape_csv()");
-                return mk_type(TY_ERR);
-            }
+            if (!text_joins(c, e.kids[side], ctx_k)) { return mk_type(TY_ERR); }
         }
+        if (e.kids.len() == 2 && !tokens_apart(c, e, ctx_k)) { return mk_type(TY_ERR); }
+        if (e.kids.len() == 2 && ctx_k == TY_CSRC && !c_join_ok(c, e)) { return mk_type(TY_ERR); }
         return mk_type(ctx_k);
     }
     if (op == "+" && is_stringish(a) && is_stringish(b)) {
@@ -1883,18 +3534,199 @@ Type check_binary(Checker c, Node e) {
     if ((op == "/" || op == "%") && e.kids[1].k == N_INT && e.kids[1].n == 0) {
         error_at(c.ctx, e, "CWE-369", "division by zero");
     }
+    // A number computed from a byte is still a number computed from a byte.
+    if (is_byteint(a) || is_byteint(b)) { return mk_byteint(); }
     return mk_type(TY_INT);
 }
 
+// ---- Bytes and ByteBuffer (sink types, decision S2, section 3.1 of
+// docs/proposals/SINK-TYPES-S2-FILE-CONTENTS.md) ------------------------------------
+// Bytes is an immutable packed sequence of bytes 0..255; ByteBuffer is the growable one, and
+// freeze() turns it into Bytes. Neither is text: there is no conversion to string or to any
+// text type, no '+', no interpolation, no print, and no comparison with text. Neither is
+// accepted by any write or other sink: bytes reach a file only inside a declared format (the
+// next stage of S2). Anyone may build one, from fixed text (bytes), from any text
+// (bytes_of_text), from numbers (bytes_of_list, push), as anyone may build a string.
+//
+// A method call on either type becomes a call of an operation named "Bytes.len",
+// "ByteBuffer.push" and so on, and Bytes == Bytes becomes "Bytes.eq". No source text can spell
+// those names, so the operations are reached only through the methods checked here, and both
+// back ends compile them as ordinary runtime calls.
+const string BYTES_NOT_TEXT = "Bytes and ByteBuffer hold bytes, not text, and nothing converts them to text; read a byte with at(i)";
+
+export bool is_bytes_type(Type t) { return t.k == TY_BYTES || t.k == TY_BBUF; }
+
+bool is_bytes_op(string f) {
+    return (f.len() > 6 && f.slice(0, 6) == "Bytes.") || (f.len() > 11 && f.slice(0, 11) == "ByteBuffer.");
+}
+
+Type bytes_method(Checker c, Node e, Type rt) {
+    string m = e.s;
+    bool known = m == "len" || m == "at";
+    if (rt.k == TY_BYTES) { known = known || m == "slice"; }
+    if (rt.k == TY_BBUF) { known = known || m == "set" || m == "push" || m == "append" || m == "freeze"; }
+    if (!known) {
+        for (int i = 1; i < e.kids.len(); i += 1) { check_expr(c, e.kids[i]); }
+        string has = "len(), at(i) and slice(a, b)";
+        if (rt.k == TY_BBUF) { has = "len(), at(i), set(i, v), push(v), append(bytes) and freeze()"; }
+        error_at(c.ctx, e, "", type_str(rt) + " has no method '" + m + "'; it has " + has);
+        return mk_type(TY_ERR);
+    }
+    e.k = N_CALL;
+    e.s = type_str(rt) + "." + m;
+    return check_bytes_op(c, e);
+}
+
+// One operation on Bytes or ByteBuffer; kids[0] is the receiver.
+Type check_bytes_op(Checker c, Node e) {
+    for (int i = 0; i < e.kids.len(); i += 1) { check_expr(c, e.kids[i]); }
+    string f = e.s;
+    int n = e.kids.len();
+    bool buf = f.len() > 11 && f.slice(0, 11) == "ByteBuffer.";
+    string m = f.slice(6, f.len());
+    if (buf) { m = f.slice(11, f.len()); }
+    Type self = mk_type(TY_BYTES);
+    if (buf) { self = mk_type(TY_BBUF); }
+    if (n == 0 || !type_eq(ty_of(e.kids[0]), self)) {
+        if (n > 0 && ty_of(e.kids[0]).k != TY_ERR) { error_at(c.ctx, e, "", m + "() needs a " + type_str(self)); }
+        return mk_type(TY_ERR);
+    }
+    // What is read out of bytes is a ByteInt: a byte, and the length too, which says how many
+    // bytes an input had. A position, a bound and a byte value may be an int or a ByteInt.
+    Type it = mk_byteint();
+    if (m == "len" || m == "freeze") {
+        want_args(c, e, 1, 0, m);
+        if (m == "freeze") { return mk_type(TY_BYTES); }
+        return it;
+    }
+    if (m == "at") {
+        want_args(c, e, 1, 1, m);
+        if (n == 2) { expect_type(c, e, ty_of(e.kids[1]), it, "at()"); }
+        return it;
+    }
+    if (m == "slice" && !buf) {
+        want_args(c, e, 1, 2, m);
+        for (int j = 1; j < n; j += 1) { expect_type(c, e, ty_of(e.kids[j]), it, "slice()"); }
+        return self;
+    }
+    if (m == "eq" && !buf) {
+        want_args(c, e, 1, 1, m);
+        if (n == 2) { expect_type(c, e, ty_of(e.kids[1]), self, "Bytes comparison"); }
+        return mk_type(TY_BOOL);
+    }
+    if (m == "push" && buf) {
+        want_args(c, e, 1, 1, m);
+        if (n == 2) { expect_type(c, e, ty_of(e.kids[1]), it, "push() byte value"); }
+        return mk_type(TY_VOID);
+    }
+    if (m == "set" && buf) {
+        want_args(c, e, 1, 2, m);
+        if (n == 3) {
+            expect_type(c, e, ty_of(e.kids[1]), it, "set() position");
+            expect_type(c, e, ty_of(e.kids[2]), it, "set() byte value");
+        }
+        return mk_type(TY_VOID);
+    }
+    if (m == "append" && buf) {
+        want_args(c, e, 1, 1, m);
+        if (n == 2) { expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_BYTES), "append()"); }
+        return mk_type(TY_VOID);
+    }
+    error_at(c.ctx, e, "", type_str(self) + " has no operation '" + m + "'");
+    return mk_type(TY_ERR);
+}
+
+// `a == b` or `a != b` on two Bytes: the call of "Bytes.eq", negated for !=.
+void bytes_compare(Node e) {
+    if (e.s == "==") {
+        e.k = N_CALL;
+        e.s = "Bytes.eq";
+        e.s2 = "";
+        return;
+    }
+    Node inner = mk_node(N_CALL, e.file, e.line);
+    inner.s = "Bytes.eq";
+    inner.col = e.col;
+    inner.kids = e.kids;
+    inner.ty = mk_type(TY_BOOL);
+    List<Node> one = new List<Node>();
+    one.push(inner);
+    e.k = N_NOT;
+    e.s = "";
+    e.s2 = "";
+    e.kids = one;
+}
+
 // Programs that execute their arguments: shells, interpreters, and launchers that run another
-// program named in their arguments. The name is matched without its directory or ".exe".
+// program named in their arguments. Defence in depth for the program position, and necessarily
+// incomplete: the guarantee is the Arg rule (no computed text in any argument, and data only as
+// the value of an option, never as a word of its own; see "Arg"), which does not depend on the
+// program. For a listed program every argument must be a literal, so not even an option's value
+// is data there. The name is matched without its directory, in lower case and without ".exe",
+// both as written and without a version suffix ("tclsh8.6", "node18", "bash-5.2": as written
+// too, because "i386", "x86_64" and "uname26" are whole names that end in digits), and with or
+// without the "g" that Homebrew and the BSDs put before a GNU tool ("genv", "gxargs", "gsed":
+// every listed name is matched in that form too, so the two lists cannot drift apart).
 bool is_launcher(string prog) {
+    // Each form of the name is tried: as written, and with version and architecture suffixes
+    // taken off one at a time ("busybox-x86_64", "toybox-armv7l", "python3.12-amd64.static").
+    string p = launcher_base(prog);
+    for (int round = 0; round < 8; round += 1) {
+        if (launcher_matches(p) || launcher_matches(launcher_unversioned(p))) { return true; }
+        string shorter = launcher_unarched(p);
+        if (shorter == p) { shorter = launcher_unversioned(p); }
+        if (shorter == p) { return false; }
+        p = shorter;
+    }
+    return launcher_matches(p);
+}
+
+// The name without one trailing architecture, platform or build tag ("-x86_64", "_amd64",
+// ".static", "-musl"), joined by '-', '_' or '.'; the name itself when it ends in none.
+string launcher_unarched(string p) {
+    List<string> tags = new List<string>();
+    tags.push("x86_64"); tags.push("x86-64"); tags.push("amd64"); tags.push("x64"); tags.push("x86"); tags.push("i386");
+    tags.push("i486"); tags.push("i586"); tags.push("i686"); tags.push("aarch64"); tags.push("arm64"); tags.push("armhf");
+    tags.push("armel"); tags.push("armv5l"); tags.push("armv6l"); tags.push("armv7l"); tags.push("armv7"); tags.push("armv8");
+    tags.push("arm"); tags.push("riscv64"); tags.push("riscv32"); tags.push("ppc64le"); tags.push("ppc64"); tags.push("ppc");
+    tags.push("s390x"); tags.push("mips64el"); tags.push("mips64"); tags.push("mipsel"); tags.push("mips");
+    tags.push("loongarch64"); tags.push("sparc64"); tags.push("static"); tags.push("musl"); tags.push("gnu");
+    tags.push("linux"); tags.push("darwin"); tags.push("macos"); tags.push("osx"); tags.push("windows"); tags.push("win32");
+    tags.push("win64"); tags.push("unknown"); tags.push("pc"); tags.push("apple"); tags.push("bin"); tags.push("portable");
+    for (int k = 0; k < tags.len(); k += 1) {
+        string t = tags[k];
+        int cut = p.len() - t.len() - 1;
+        if (cut >= 1 && p.slice(cut + 1, p.len()) == t) {
+            int sep = p.at(cut);
+            if (sep == '-' || sep == '_' || sep == '.') { return p.slice(0, cut); }
+        }
+    }
+    return p;
+}
+
+bool launcher_matches(string p) {
+    if (launcher_listed(p)) { return true; }
+    return p.len() > 1 && p.at(0) == 'g' && launcher_listed(p.slice(1, p.len()));
+}
+
+// The file name of the program, in lower case, without ".exe".
+string launcher_base(string prog) {
     int start = 0;
     for (int i = 0; i < prog.len(); i += 1) {
         if (prog.at(i) == '/' || prog.at(i) == '\\') { start = i + 1; }
     }
-    string p = prog.slice(start, prog.len());
+    string p = lower(prog.slice(start, prog.len()));
     if (p.len() > 4 && p.slice(p.len() - 4, p.len()) == ".exe") { p = p.slice(0, p.len() - 4); }
+    return p;
+}
+
+string launcher_unversioned(string p) {
+    int end = p.len();
+    while (end > 1 && ((p.at(end - 1) >= '0' && p.at(end - 1) <= '9') || p.at(end - 1) == '.' || p.at(end - 1) == '-' || p.at(end - 1) == '_')) { end -= 1; }
+    return p.slice(0, end);
+}
+
+bool launcher_listed(string p) {
     List<string> exact = new List<string>();
     exact.push("sh"); exact.push("bash"); exact.push("dash"); exact.push("zsh"); exact.push("ksh"); exact.push("mksh");
     exact.push("csh"); exact.push("tcsh"); exact.push("fish"); exact.push("ash"); exact.push("busybox"); exact.push("cmd");
@@ -1908,11 +3740,50 @@ bool is_launcher(string prog) {
     exact.push("rundll32"); exact.push("regsvr32"); exact.push("at"); exact.push("batch"); exact.push("crontab"); exact.push("expect");
     exact.push("script"); exact.push("docker"); exact.push("podman"); exact.push("kubectl"); exact.push("systemd-run");
     exact.push("pkexec"); exact.push("eval"); exact.push("exec"); exact.push("command"); exact.push("start");
+    exact.push("ionice"); exact.push("taskset"); exact.push("chrt"); exact.push("setpriv"); exact.push("fakeroot");
+    exact.push("valgrind"); exact.push("parallel"); exact.push("rbash"); exact.push("rksh"); exact.push("rzsh"); exact.push("setarch");
+    exact.push("linux"); exact.push("numactl"); exact.push("cgexec"); exact.push("firejail"); exact.push("bwrap");
+    exact.push("proot"); exact.push("fakechroot"); exact.push("torsocks"); exact.push("proxychains"); exact.push("chpst");
+    exact.push("softlimit"); exact.push("setuidgid"); exact.push("envdir"); exact.push("daemonize"); exact.push("start-stop-daemon");
+    exact.push("runcon"); exact.push("sg"); exact.push("newgrp"); exact.push("systemd-inhibit"); exact.push("dbus-run-session");
+    exact.push("xvfb-run"); exact.push("screen"); exact.push("tmux"); exact.push("rlwrap"); exact.push("caffeinate"); exact.push("arch");
+    exact.push("sshpass"); exact.push("mosh"); exact.push("wsl"); exact.push("jshell"); exact.push("rscript"); exact.push("julia");
+    exact.push("guile"); exact.push("racket"); exact.push("runghc"); exact.push("runhaskell"); exact.push("groovy"); exact.push("elixir");
+    exact.push("escript"); exact.push("xterm"); exact.push("prlimit"); exact.push("perf"); exact.push("ld.so"); exact.push("uftrace");
+    exact.push("toybox"); exact.push("busybox.static"); exact.push("tini"); exact.push("dumb-init"); exact.push("chronic");
+    exact.push("eatmydata"); exact.push("unbuffer"); exact.push("entr"); exact.push("faketime"); exact.push("gosu");
+    exact.push("su-exec"); exact.push("npx"); exact.push("pipx"); exact.push("uvx"); exact.push("bunx"); exact.push("yash");
+    exact.push("elvish"); exact.push("nu"); exact.push("xonsh"); exact.push("osh"); exact.push("posh"); exact.push("pdksh");
+    // Review rv7: programs that start another program or dispatch on a bare word (a build tool's
+    // target, a package manager's subcommand or script name), and the setarch links, whose
+    // names end in digits.
+    exact.push("ssh-agent"); exact.push("ccache"); exact.push("distcc"); exact.push("sccache"); exact.push("scan-build");
+    exact.push("catchsegv"); exact.push("torify"); exact.push("trickle"); exact.push("watchexec"); exact.push("daemon");
+    exact.push("mono"); exact.push("dotnet"); exact.push("java"); exact.push("git"); exact.push("git-shell"); exact.push("just");
+    exact.push("ninja"); exact.push("gradle"); exact.push("rake"); exact.push("npm"); exact.push("yarn"); exact.push("pnpm");
+    exact.push("cargo"); exact.push("go"); exact.push("pip"); exact.push("gem"); exact.push("apt"); exact.push("apt-get");
+    exact.push("brew"); exact.push("systemctl"); exact.push("modprobe"); exact.push("nix-shell"); exact.push("nix");
+    exact.push("conda"); exact.push("poetry"); exact.push("bundle"); exact.push("direnv"); exact.push("uv"); exact.push("hatch");
+    exact.push("tox"); exact.push("nox"); exact.push("mise"); exact.push("asdf"); exact.push("rbenv"); exact.push("pyenv");
+    exact.push("i386"); exact.push("i486"); exact.push("i586"); exact.push("i686"); exact.push("x86_64"); exact.push("uname26");
+    exact.push("linux32"); exact.push("linux64"); exact.push("aarch64"); exact.push("ppc64"); exact.push("s390x");
+    // Review rv10: the Windows Python launcher, interpreters and shells with a command for running
+    // programs or code (R's system(), sqlite3's .shell, lldb's platform shell, psql's \!,
+    // mysql's system, an editor's --eval or -c).
+    exact.push("py"); exact.push("pyw"); exact.push("r"); exact.push("sqlite3"); exact.push("sqlite"); exact.push("lldb");
+    exact.push("psql"); exact.push("mysql"); exact.push("mariadb"); exact.push("duckdb"); exact.push("emacs");
+    exact.push("vim"); exact.push("nvim"); exact.push("vi"); exact.push("ex"); exact.push("gvim");
+    // "run" is run0 (launcher_unversioned() drops the digit); "ld-linux-x86-64.so" is the loader run as a program.
+    exact.push("ipython"); exact.push("capsh"); exact.push("run"); exact.push("ysh"); exact.push("coreutils");
+    exact.push("ld-linux-x86-64.so"); exact.push("ld-linux.so"); exact.push("ld-linux-aarch64.so"); exact.push("ld-musl-x86_64.so"); exact.push("ld-musl-aarch64.so");
     for (int k = 0; k < exact.len(); k += 1) {
         if (p == exact[k]) { return true; }
     }
     List<string> prefix = new List<string>();
     prefix.push("python"); prefix.push("perl"); prefix.push("ruby"); prefix.push("php"); prefix.push("lua"); prefix.push("pypy");
+    // Every dynamic loader ("ld-linux-armhf.so.3", "ld64.so.2", "ld-musl-riscv64.so.1"), every
+    // user-mode emulator ("qemu-aarch64") and Wine ("wine64", "wine-stable").
+    prefix.push("ld-linux"); prefix.push("ld-musl"); prefix.push("ld64.so"); prefix.push("ld.so"); prefix.push("qemu-"); prefix.push("wine");
     for (int q = 0; q < prefix.len(); q += 1) {
         string pre = prefix[q];
         if (p.len() >= pre.len() && p.slice(0, pre.len()) == pre) { return true; }
@@ -1942,6 +3813,7 @@ List<string> method_names(Checker c, string sname) {
 
 Type check_method(Checker c, Node e) {
     Type rt = check_expr(c, e.kids[0]);
+    if (rt.k == TY_BYTES || rt.k == TY_BBUF) { return bytes_method(c, e, rt); }
     if (rt.k == TY_STRUCT) {
         if (let owner = c.structs.get(rt.name)) {
             if (private_elsewhere(c, e, owner, "type")) {
@@ -1996,7 +3868,7 @@ Type check_method(Checker c, Node e) {
             want_args(c, e, 1, 2, "insert");
             if (e.kids.len() == 3) {
                 expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "insert() position");
-                expect_type(c, e, ty_of(e.kids[2]), el, "insert()");
+                expect_value(c, e, e.kids[2], ty_of(e.kids[2]), el, "insert()");
             }
             return mk_type(TY_VOID);
         }
@@ -2007,7 +3879,7 @@ Type check_method(Checker c, Node e) {
         }
         if (m == "push") {
             want_args(c, e, 1, 1, "push");
-            if (e.kids.len() == 2) { expect_type(c, e, ty_of(e.kids[1]), el, "push()"); }
+            if (e.kids.len() == 2) { expect_value(c, e, e.kids[1], ty_of(e.kids[1]), el, "push()"); }
             return mk_type(TY_VOID);
         }
     }
@@ -2023,7 +3895,7 @@ Type check_method(Checker c, Node e) {
             want_args(c, e, 1, 2, "set");
             if (e.kids.len() == 3) {
                 expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "set()");
-                expect_type(c, e, ty_of(e.kids[2]), mv, "set()");
+                expect_value(c, e, e.kids[2], ty_of(e.kids[2]), mv, "set()");
             }
             return mk_type(TY_VOID);
         }
@@ -2058,19 +3930,91 @@ void check_args(Checker c, Node e, Node callee, int first, string what) {
 // Text a sink may take without a constructor: constant text, a number or a Boolean turned
 // into text, text already encoded for the sink (its own text type), and joins of those. Like
 // const_text it looks only at the expression, so nothing is tracked.
-bool fixed_or_encoded(Checker c, Node e, int depth) {
+bool fixed_or_encoded(Checker c, Node e, int kind, int depth) {
     if (depth > 64) { return false; }
     if (const_text(c, e, 0)) { return true; }
-    if (ty_of(e).k == TY_LOG) { return true; }
+    if (ty_of(e).k == kind) { return true; }
     if (e.k == N_CALL && (e.s == "int_to_str" || e.s == "to_text") && e.kids.len() == 1 && !c.fns.has(e.s)) {
         Type at = ty_of(e.kids[0]);
-        if (at.k == TY_INT || at.k == TY_BOOL) { return true; }
-        return e.s == "to_text" && fixed_or_encoded(c, e.kids[0], depth + 1);
+        // C source has no number hole: a negative number after a `-` would join into `--`, so a
+        // number enters through c_digits() (docs/proposals/CSOURCE-V0.1.md, section 3).
+        if (kind == TY_CSRC && at.k == TY_INT) { return false; }
+        // The digits of a ByteInt are LogText, not fixed text.
+        if (is_plain_int(at) || at.k == TY_BOOL) { return true; }
+        return e.s == "to_text" && fixed_or_encoded(c, e.kids[0], kind, depth + 1);
     }
     if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
-        return fixed_or_encoded(c, e.kids[0], depth + 1) && fixed_or_encoded(c, e.kids[1], depth + 1);
+        return fixed_or_encoded(c, e.kids[0], kind, depth + 1) && fixed_or_encoded(c, e.kids[1], kind, depth + 1);
     }
     return false;
+}
+
+// What is wrong with a c_ident() prefix (escaped literal text), or "". The prefix starts with
+// a letter and ends with an underscore, so the identifier is not reserved (C11 7.1.3) and has
+// an underscore after its first character; the C and C++ keywords and alternative spellings
+// of that shape are excluded by their prefixes here, so no name can complete one.
+string c_prefix_fault(string p, bool numbered) {
+    int n = p.len();
+    // A macro that fixed text defines is named CAPSTAN_ and capitals, digits and underscores
+    // (c_lex), and no prefix begins that way, so no c_ident() result is the name of one.
+    if (n >= 8 && p.slice(0, 8) == "CAPSTAN_") { return "may not begin with CAPSTAN_: those names are the macros that C source built as CSource may define (#define CAPSTAN_LIMIT 10), and no c_ident() result may be the name of one"; }
+    if (numbered) {
+        // The whole name is the prefix and decimal digits. It begins with a letter, or with an
+        // underscore and a lowercase letter (reserved at file scope only, C11 7.1.3; `__` and
+        // an underscore with a capital are reserved everywhere and begin every keyword that
+        // ends in a digit, such as _Decimal32). No keyword of C or C++ is a name of this shape
+        // followed by digits (tests/unit/csource_tokens.py derives that from the keyword sets).
+        string shape = "of a numbered name must be a letter, or an underscore and a lowercase letter, followed by letters, digits or underscores, with an underscore in it";
+        if (n < 1) { return shape; }
+        // An underscore somewhere: i386, R3000, mc68000, unix and linux are names some targets
+        // predefine, and none of those has one. No prefix of a name does without it either
+        // (the other kind ends with one), so no c_ident() result is such a name.
+        bool under = false;
+        for (int u = 0; u < n; u += 1) {
+            if (p.at(u) == '_') { under = true; }
+        }
+        if (!under) { return shape; }
+        for (int j = 0; j < n; j += 1) {
+            int cj = p.at(j);
+            bool low = cj >= 'a' && cj <= 'z';
+            bool letter = low || (cj >= 'A' && cj <= 'Z');
+            bool tail = (cj >= '0' && cj <= '9') || cj == '_';
+            if (j == 0 && !(letter || (cj == '_' && n >= 2))) { return shape; }
+            if (j == 1 && p.at(0) == '_' && !low) { return shape; }
+            if (j > 0 && !(letter || tail)) { return shape; }
+        }
+        return c_namespace_fault(p);
+    }
+    if (n < 2) { return "must be a letter followed by letters, digits or underscores, ending in an underscore"; }
+    for (int i = 0; i < n; i += 1) {
+        int ch = p.at(i);
+        bool alpha = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
+        bool rest = (ch >= '0' && ch <= '9') || ch == '_';
+        if (!(alpha || (rest && i > 0))) { return "must be a letter followed by letters, digits or underscores, ending in an underscore"; }
+    }
+    if (p.at(n - 1) != '_') { return "must end in an underscore, so that the name joined to it cannot complete a C keyword"; }
+    // Every prefix that ends in an underscore and begins a keyword of C11, C17 or C23, of C++
+    // up to C++26 (alternative spellings included) or of the C++ transactional memory
+    // extension: static_assert, static_cast, thread_local, typeof_unqual, and_eq, not_eq,
+    // or_eq, xor_eq, co_await, co_return, co_yield, const_cast, contract_assert, dynamic_cast,
+    // reinterpret_cast, char8_t, char16_t, char32_t, wchar_t, atomic_cancel, atomic_commit,
+    // atomic_noexcept. tests/unit/csource_tokens.py derives the list from the keyword sets.
+    if (p == "static_" || p == "thread_" || p == "typeof_" || p == "and_" || p == "not_" || p == "or_" || p == "xor_" || p == "co_" || p == "const_" || p == "contract_" || p == "dynamic_" || p == "reinterpret_" || p == "char8_" || p == "char16_" || p == "char32_" || p == "wchar_" || p == "atomic_") {
+        return "'" + p + "' begins a C or C++ keyword (such as static_assert or and_eq); choose another";
+    }
+    // And every prefix that begins a macro of the listed headers which quotes or joins its
+    // arguments (c_macro_kind): no c_ident() result is the name of one.
+    if (p == "INT8_" || p == "INT16_" || p == "INT32_" || p == "INT64_" || p == "INTMAX_" || p == "UINT8_" || p == "UINT16_" || p == "UINT32_" || p == "UINT64_" || p == "UINTMAX_" || p == "va_") {
+        return "'" + p + "' begins a macro of the C headers that joins or reads its arguments (INT64_C, va_arg); choose another";
+    }
+    return c_namespace_fault(p);
+}
+
+// Every c_ident() prefix begins with the namespace C_NAMESPACE (David, 10 December 2026), which
+// no C implementation, header or the runtime uses on any platform, so no result is a macro.
+string c_namespace_fault(string p) {
+    if (c_begins(p, C_NAMESPACE)) { return ""; }
+    return "'" + p + "' does not begin with " + C_NAMESPACE + ", the namespace of the names C source built as CSource makes: a name made from data under another prefix could be a macro of some C library or target (sve_, ITIMER_, CAP_, st_ begin macros on some hosts), which C would replace; write " + C_NAMESPACE + " before it (\"" + C_NAMESPACE + "u_\")";
 }
 
 // The conversion from string to LogText is escape_log(), and the compiler applies it wherever
@@ -2081,13 +4025,19 @@ bool fixed_or_encoded(Checker c, Node e, int depth) {
 // The node is rewritten where it stands, so every place that holds it sees the encoded form.
 void log_encode(Checker c, Node e, int depth) {
     if (ty_of(e).k != TY_STR) { return; }
-    if (fixed_or_encoded(c, e, 0)) { return; }
+    if (fixed_or_encoded(c, e, TY_LOG, 0)) { return; }
     if (depth < 64 && e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
         log_encode(c, e.kids[0], depth + 1);
         log_encode(c, e.kids[1], depth + 1);
         e.ty = mk_type(TY_LOG);
         return;
     }
+    wrap_call(e, "escape_log", mk_type(TY_LOG));
+}
+
+// Rewrite node `e` where it stands into the builtin call f(e), of type `t`, so every place that
+// holds the node sees the converted value.
+void wrap_call(Node e, string f, Type t) {
     Node inner = mk_node(e.k, e.file, e.line);
     inner.s = e.s;
     inner.s2 = e.s2;
@@ -2100,13 +4050,13 @@ void log_encode(Checker c, Node e, int depth) {
     List<Node> arg = new List<Node>();
     arg.push(inner);
     e.k = N_CALL;
-    e.s = "escape_log";
+    e.s = f;
     e.s2 = "";
     e.s3 = "";
     e.n = 0;
     e.binding_id = 0;
     e.kids = arg;
-    e.ty = mk_type(TY_LOG);
+    e.ty = t;
 }
 
 // ---- constant parameters ---------------------------------------------------------
@@ -2297,7 +4247,10 @@ List<string> builtin_names() {
     b.push("os_random_bytes"); b.push("seachest_fail_closed"); b.push("seachest_process_flags");
     b.push("seachest_code_block"); b.push("seachest_code_digest"); b.push("seachest_clock_ns"); b.push("seachest_jitter_steps");
     b.push("seachest_test_build");
-    b.push("escape_csv"); b.push("validate_path"); b.push("validate_range"); b.push("to_text");
+    b.push("escape_csv"); b.push("write_c_file"); b.push("c_ident"); b.push("c_digits"); b.push("c_string");
+    b.push("bytes"); b.push("bytes_of_text"); b.push("bytes_of_list"); b.push("byte_buffer");
+    // The two type names: a struct or enum of either name could never be named in a type.
+    b.push("Bytes"); b.push("ByteBuffer"); b.push("ByteInt"); b.push("text_of_bytes"); b.push("validate_path"); b.push("validate_range"); b.push("to_text");
     b.push("wrapping_add"); b.push("wrapping_sub"); b.push("wrapping_mul"); b.push("wrapping_shl");
     b.push("read_bytes"); b.push("flush"); b.push("escape_json"); b.push("taint_char");
     b.push("workspace_open"); b.push("workspace_read_file"); b.push("workspace_close");
@@ -2409,6 +4362,7 @@ void sink_string(Checker c, Node arg, string what, bool allow_tainted) {
 Type check_call(Checker c, Node e) {
     string f = e.s;
     if (f == "html\"") { return check_html_literal(c, e); }
+    if (is_bytes_op(f)) { return check_bytes_op(c, e); }
     if (let fnode = c.fns.get(f)) {
         check_module_access(c, e, fnode, f + "()");
         if (fnode.s2 != "") {
@@ -2467,12 +4421,16 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 1, f);
         if (n == 1) {
             Type xt = ty_of(e.kids[0]);
+            // The digits of a ByteInt are for display: LogText, which no validator reads back.
+            if (is_byteint(xt)) { return mk_type(TY_LOG); }
             if (xt.k == TY_INT || xt.k == TY_BOOL) { return mk_type(TY_STR); }
             if (is_texty(xt)) { return xt; }
             if (xt.k == TY_SECRET) {
                 error_at(c.ctx, e, "CWE-200", "a Secret cannot be interpolated into text");
             } else if (xt.k == TY_OPT) {
                 error_at(c.ctx, e, "CWE-476", "an optional value cannot be interpolated; unwrap it with if (let x = ...)");
+            } else if (is_bytes_type(xt)) {
+                error_at(c.ctx, e, "CWE-704", type_str(xt) + " cannot be interpolated into text: " + BYTES_NOT_TEXT);
             } else if (xt.k != TY_ERR) {
                 error_at(c.ctx, e, "", type_str(xt) + " cannot be interpolated into text");
             }
@@ -2482,16 +4440,25 @@ Type check_call(Checker c, Node e) {
     if (f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl") {
         want_args(c, e, 0, 2, f);
         if (n == 2) {
-            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), f + "()");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), f + "()");
+            expect_type(c, e, ty_of(e.kids[0]), mk_byteint(), f + "()");
+            expect_type(c, e, ty_of(e.kids[1]), mk_byteint(), f + "()");
             if (f == "wrapping_shl" && bad_literal_count(e.kids[1])) {
                 error_at(c.ctx, e, "CWE-1335", "shift count " + literal_text(e.kids[1]) + " is outside 0..63");
             }
+            if (is_byteint(ty_of(e.kids[0])) || is_byteint(ty_of(e.kids[1]))) { return mk_byteint(); }
         }
         return mk_type(TY_INT);
     }
     if (f == "int_to_str" || f == "char_str") {
         want_args(c, e, 0, 1, f);
+        // Bytes never become trusted text. The byte a ByteInt is, as text, is Tainted (what
+        // taint_char() gives) and goes through a validator or an escaper. Its digits are
+        // LogText, for display: as Tainted, validate_int() would read them back as an int, and
+        // that would be the conversion from ByteInt to int that does not exist.
+        if (n == 1 && is_byteint(ty_of(e.kids[0]))) {
+            if (f == "int_to_str") { return mk_type(TY_LOG); }
+            return mk_type(TY_TAINT);
+        }
         if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), f + "()"); }
         return mk_type(TY_STR);
     }
@@ -2869,7 +4836,7 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 0, f);
         return mk_type(TY_VOID);
     }
-    if (f == "write_file" || f == "write_html_file" || f == "write_log_file" || f == "write_csv_file") {
+    if (f == "write_file" || f == "write_html_file" || f == "write_log_file" || f == "write_csv_file" || f == "write_c_file") {
         want_args(c, e, 0, 2, f);
         if (n == 2) {
             expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), f + "() path");
@@ -2882,6 +4849,7 @@ Type check_call(Checker c, Node e) {
             }
             if (f == "write_log_file") { expected = mk_type(TY_LOG); }
             if (f == "write_csv_file") { expected = mk_type(TY_CSV); }
+            if (f == "write_c_file") { expected = mk_type(TY_CSRC); }
             if (mentions_deep(e.kids[1], 2)) {
                 error_at(c.ctx, e.kids[1], "CWE-256", "passwords must never be written out; store hash_password() of it instead");
             } else if (f == "write_file" && is_contextual_text(wt)) {
@@ -2915,6 +4883,14 @@ Type check_call(Checker c, Node e) {
         if (n == 2) {
             Type parts = ty_of(e.kids[0]);
             expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "join() separator");
+            if (parts.k == TY_LIST && parts.args.len() == 1 && parts.args[0].k == TY_CSRC) {
+                // A list of C source joined by fixed text is C source: every byte still comes
+                // from fixed text or a constructor, and the separator keeps the elements'
+                // tokens apart (c_join_list). A list of CChunk gives a CChunk.
+                c_join_list(c, e, parts.args[0]);
+                if (is_cchunk(parts.args[0])) { return mk_named(TY_CSRC, CCHUNK); }
+                return mk_type(TY_CSRC);
+            }
             if (parts.k == TY_LIST && parts.args.len() == 1 && parts.args[0].k == TY_TAINT) {
                 // cap_join() allocates the joined bytes once; retain the
                 // untrusted type when any input part is Tainted.
@@ -2949,7 +4925,7 @@ Type check_call(Checker c, Node e) {
     }
     if (f == "taint_char") {
         want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), f + "()"); }
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_byteint(), f + "()"); }
         return mk_type(TY_TAINT);
     }
     if (f == "escape_c" || f == "escape_html" || f == "escape_log" || f == "escape_csv" || f == "escape_json") {
@@ -2975,6 +4951,84 @@ Type check_call(Checker c, Node e) {
         if (f == "escape_log") { return mk_type(TY_LOG); }
         if (f == "escape_csv") { return mk_type(TY_CSV); }
         return mk_type(TY_STR);
+    }
+    if (f == "bytes") {
+        // Bytes from fixed text: the argument is a constant parameter (a literal, a const, the
+        // caller's own constant parameter, or a join of those).
+        want_args(c, e, 0, 1, f);
+        if (n == 1) {
+            Type bt = ty_of(e.kids[0]);
+            if (bt.k != TY_STR) {
+                expect_type(c, e, bt, mk_type(TY_STR), "bytes()");
+            } else if (!const_text(c, e.kids[0], 0)) {
+                error_at(c.ctx, e.kids[0], "CWE-704", "bytes() takes fixed text (a literal, a const, a constant parameter); for text computed at run time use bytes_of_text()");
+            }
+        }
+        return mk_type(TY_BYTES);
+    }
+    if (f == "bytes_of_text") {
+        // The bytes of any text. Safe from any text because no write and no sink accepts Bytes.
+        want_args(c, e, 0, 1, f);
+        if (n == 1) {
+            Type tt = ty_of(e.kids[0]);
+            if (tt.k == TY_SECRET) {
+                error_at(c.ctx, e, "CWE-200", "a Secret cannot become Bytes; its contents cannot be read");
+            } else if (!is_texty(tt)) {
+                expect_type(c, e, tt, mk_type(TY_STR), "bytes_of_text()");
+            }
+        }
+        return mk_type(TY_BYTES);
+    }
+    if (f == "bytes_of_list") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1 && !type_eq(ty_of(e.kids[0]), mk_wrap(TY_LIST, mk_byteint()))) { expect_type(c, e, ty_of(e.kids[0]), mk_wrap(TY_LIST, mk_type(TY_INT)), "bytes_of_list()"); }
+        return mk_wrap(TY_OPT, mk_type(TY_BYTES));
+    }
+    if (f == "text_of_bytes") {
+        // The one way from bytes to text: well-formed UTF-8 with no NUL, and Tainted, so that
+        // what comes out still passes a validator or an escaper before any sink takes it.
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_BYTES), "text_of_bytes()"); }
+        return mk_wrap(TY_OPT, mk_type(TY_TAINT));
+    }
+    if (f == "byte_buffer") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "byte_buffer() capacity"); }
+        return mk_type(TY_BBUF);
+    }
+    if (f == "c_ident") {
+        // One C identifier: a fixed prefix and a name made of letters, digits and underscores.
+        // The prefix is a literal the checker can read, so the result is never a keyword.
+        want_args(c, e, 0, 2, f);
+        if (n == 2) {
+            Node px = e.kids[0];
+            if (px.k != N_STR) {
+                error_at(c.ctx, px, "CWE-94", "the prefix of c_ident() must be a string literal, such as \"cv_u_\"");
+            } else {
+                // A numbered name, c_ident("cv_t", int_to_str(n)): the name is digits (or a
+                // stop, for a negative number), so the prefix need not end in an underscore.
+                Node nm = e.kids[1];
+                bool numbered = nm.k == N_CALL && nm.s == "int_to_str" && !c.fns.has(nm.s);
+                string why = c_prefix_fault(px.s, numbered);
+                if (why != "") { error_at(c.ctx, px, "CWE-94", "the prefix of c_ident() " + why); }
+            }
+            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "c_ident() name");
+        }
+        return mk_type(TY_CSRC);
+    }
+    if (f == "c_digits") {
+        want_args(c, e, 0, 1, f);
+        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "c_digits()"); }
+        return mk_type(TY_CSRC);
+    }
+    if (f == "c_string") {
+        // One C string literal, quotes included, from any bytes: the runtime escapes and
+        // quotes in one function. There is no constructor from text that is already escaped
+        // (docs/proposals/CSOURCE-V0.1.md, section 2): whether a string is a well-formed body
+        // is a run-time question, and a body is C source only between quotes.
+        want_args(c, e, 0, 1, f);
+        if (n == 1 && !is_stringish(ty_of(e.kids[0]))) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_TAINT), "c_string()"); }
+        return mk_type(TY_CSRC);
     }
     if (f == "validate_path") {
         want_args(c, e, 0, 1, f);
@@ -3007,32 +5061,72 @@ Type check_call(Checker c, Node e) {
         if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), "taint()"); }
         return mk_type(TY_TAINT);
     }
-    if (f == "sql_query" || f == "run") {
-        // A shell, interpreter or launcher runs its arguments as code or as another program, so
-        // passing it anything but literals is command injection by another route (CWE-78).
-        bool launcher = f == "run" && n > 0 && is_literal_str(e.kids[0]) && is_launcher(e.kids[0].s);
-        string cwe = "CWE-89";
-        string what = "SQL query text";
-        if (f == "run") { cwe = "CWE-78"; what = "program name"; }
+    if (f == "sql_query") {
         if (n == 0 || !is_literal_str(e.kids[0])) {
-            error_at(c.ctx, e, cwe, "the " + what + " passed to " + f + "() must be a string literal; pass untrusted values as separate arguments");
+            error_at(c.ctx, e, "CWE-89", "the SQL query text passed to sql_query() must be a string literal; pass untrusted values as separate arguments");
         }
-        bool options_ended = false;
         for (int j = 1; j < n; j += 1) {
             Type argt = ty_of(e.kids[j]);
-            if (e.kids[j].k == N_STR && e.kids[j].s == "--") { options_ended = true; }
-            bool literal = is_literal_str(e.kids[j]);
-            if (launcher && !literal) {
-                error_at(c.ctx, e.kids[j], "CWE-78", "'" + e.kids[0].s + "' runs its arguments as code or as another program; every argument to it must be a string literal. Call the program you need directly");
-            } else if (f == "run" && argt.k == TY_TAINT && !options_ended) {
-                error_at(c.ctx, e.kids[j], "CWE-88", "untrusted argument to run() could be read as an option (for example --upload-pack=...); put \"--\" before untrusted arguments");
-            } else if (f == "run" && !literal && !options_ended) {
-                error_at(c.ctx, e.kids[j], "CWE-88", "a computed argument to run() could begin with '-' and be read as an option (validated numbers can be negative); put \"--\" before computed arguments");
-            }
             if (argt.k == TY_SECRET) {
-                error_at(c.ctx, e.kids[j], "CWE-532", "a Secret cannot be passed to " + f + "()");
+                error_at(c.ctx, e.kids[j], "CWE-532", "a Secret cannot be passed to sql_query()");
             } else if (!is_stringish(argt)) {
-                expect_type(c, e.kids[j], argt, mk_type(TY_STR), f + "() argument");
+                expect_type(c, e.kids[j], argt, mk_type(TY_STR), "sql_query() argument");
+            }
+        }
+        return mk_type(TY_VOID);
+    }
+    if (f == "run") {
+        // The program is a literal and every argument is an Arg (see "Arg" above): that rule,
+        // not the launcher list, is what keeps computed text out of another program's command
+        // line, whatever the program. The list covers what the rule cannot: a shell, interpreter
+        // or launcher runs a bare word as a program or a script, so a validated identifier or a
+        // number is refused there too, and every argument to one must be a literal (CWE-78).
+        bool launcher = n > 0 && is_literal_str(e.kids[0]) && is_launcher(e.kids[0].s);
+        if (n == 0 || !is_literal_str(e.kids[0])) {
+            error_at(c.ctx, e, "CWE-78", "the program name passed to run() must be a string literal; pass untrusted values as separate arguments");
+        } else if (literal_has_nul(e.kids[0])) {
+            // The operating system reads the name up to the NUL: another program than the one written.
+            error_at(c.ctx, e.kids[0], "CWE-158", "run() program name must not contain NUL");
+        }
+        bool after_dashes = false;      // an argument that is, or may be, "--" stands before this one
+        for (int j = 1; j < n; j += 1) {
+            Node arg = e.kids[j];
+            Type argt = ty_of(arg);
+            if (arg_has_nul(c, arg, 0)) {
+                // The program reads an argument up to the NUL: not the text that was checked.
+                error_at(c.ctx, arg, "CWE-158", "run() argument must not contain NUL");
+            }
+            if (launcher && !is_literal_str(arg)) {
+                error_at(c.ctx, arg, "CWE-78", "'" + e.kids[0].s + "' runs its arguments as code or as another program; every argument to it must be a string literal. Call the program you need directly");
+            }
+            // The Arg rule is checked for every program, a listed launcher included.
+            if (argt.k == TY_INT) {
+                if (arg.k == N_INT && arg.n >= 0 && is_plain_int(argt)) {
+                    // A literal that is not negative is fixed text.
+                    wrap_call(arg, "int_to_str", mk_type(TY_STR));
+                } else {
+                    error_at(c.ctx, arg, "CWE-88", "a number computed at run time is data, and in run() data " + ARG_VALUE_ONLY + ". Write \"--lines=\" + int_to_str(n); an int literal that is not negative is fixed text");
+                }
+            } else if (argt.k == TY_STR && const_text(c, arg, 0)) {
+                // Fixed text: a word of its own, or an option.
+                if (arg_may_be_dashes(c, arg)) { after_dashes = true; }
+            } else if (argt.k == TY_ARG && arg_fixed_whole(c, arg, 0)) {
+                if (arg_may_be_dashes(c, arg)) { after_dashes = true; }
+            } else if (argt.k == TY_STR || argt.k == TY_TAINT || argt.k == TY_SECRET || is_contextual_text(argt)) {
+                // Not fixed text. A join is read first for what it holds (computed text and
+                // untrusted input are refused whatever stands before them); what is left is
+                // data, which needs its option written before it.
+                bool held = true;
+                if (argt.k != TY_ARG) { held = arg_text(c, arg, false); }
+                if (held && !arg_value_lead(c, arg)) {
+                    error_at(c.ctx, arg, "CWE-88", "this argument of run() holds data (a number, validate_ident() output or another Arg value), and data " + ARG_VALUE_ONLY);
+                } else if (held && after_dashes) {
+                    error_at(c.ctx, arg, "CWE-88", "this argument of run() holds data and follows \"--\" (or a constant parameter that may be \"--\"), where the program reads every argument as a word of its own, not as an option with its value; data " + ARG_VALUE_ONLY);
+                } else if (held) {
+                    run_numbers_only(c, arg, 0);
+                }
+            } else {
+                expect_type(c, arg, argt, mk_type(TY_ARG), "run() argument");
             }
         }
         return mk_type(TY_VOID);
@@ -3219,7 +5313,7 @@ Type check_new(Checker c, Node e) {
                     if (field_is_private(c, e.s, fd) && init.file != st.file) {
                         error_at(c.ctx, init, "CAP-PRIVATE", "private field '" + init.s + "' of " + e.s + " may be initialised only within its defining module");
                     } else {
-                        expect_type(c, text_value(init, 0, ty_of(fd)), vt, ty_of(fd), "field '" + init.s + "'");
+                        expect_value(c, text_value(init, 0, ty_of(fd)), init.kids[0], vt, ty_of(fd), "field '" + init.s + "'");
                     }
                 } else {
                     error_at(c.ctx, init, "", "struct " + e.s + " has no field '" + init.s + "'");
@@ -3305,7 +5399,7 @@ void check_stmt(Checker c, Node s) {
         Type dt = ty_of(s);
         check_type(c, s, dt, false);
         Type vt = check_expr(c, s.kids[0]);
-        expect_type(c, text_value(s, 0, dt), vt, dt, "initialiser of '" + s.s + "'");
+        expect_value(c, text_value(s, 0, dt), s.kids[0], vt, dt, "initialiser of '" + s.s + "'");
         check_hardcoded(c, s, s.s, s.kids[0]);
         declare(c, s, s.s, dt);
         return;
@@ -3316,6 +5410,10 @@ void check_stmt(Checker c, Node s) {
         Type rv = check_expr(c, s.kids[1]);
         if (!lvalue_ok(target)) {
             error_at(c.ctx, s, "", "cannot assign to this expression");
+            return;
+        }
+        if (byteint_index(target)) {
+            error_at(c.ctx, s, "CWE-20", "cannot assign to an element chosen by a ByteInt: where the value lands would tell the list what the bytes were. " + BYTEINT_RULE);
             return;
         }
         if (target.k == N_VAR && is_const_param(c, target.s)) {
@@ -3330,7 +5428,7 @@ void check_stmt(Checker c, Node s) {
             if (!pure_path(target) && target.k != N_GETF) {
                 error_at(c.ctx, s, "", "'" + s.s + "' needs a variable, field or simply-indexed element on the left; write x = x + v");
             }
-            bool ctx_ok = s.s == "+=" && is_contextual_text(tt) && (rv.k == tt.k || rv.k == TY_STR) && tt.name == "" && rv.name == "";
+            bool ctx_ok = s.s == "+=" && is_contextual_text(tt) && (rv.k == tt.k || rv.k == TY_STR) && ((tt.name == "" && rv.name == "") || tt.k == TY_CSRC);
             if (s.s == "+=" && tt.k == TY_HTML && (tt.name != "" || rv.name != "")) {
                 if (rv.k == TY_HTML && tt.name != "" && rv.name != "" && html_category_join(tt.name, rv.name) == tt.name) {
                     ctx_ok = true;
@@ -3339,22 +5437,19 @@ void check_stmt(Checker c, Node s) {
                     return;
                 }
             }
-            // `t += s` is `t = t + s`, so the joined text meets the same rule as `+`: fixed text is
-            // taken as written, computed text is encoded for LogText and refused for CsvText.
-            if (ctx_ok && rv.k == TY_STR && !fixed_or_encoded(c, s.kids[1], 0)) {
-                if (tt.k == TY_LOG) {
-                    log_encode(c, s.kids[1], 0);
-                } else if (tt.k == TY_CSV) {
-                    error_at(c.ctx, s.kids[1], "CWE-116", "text computed at run time cannot be joined to CsvText as it stands; pass it through escape_csv()");
-                    return;
+            // `t += s` is `t = t + s`, so the joined text meets the same rule as `+` (text_joins).
+            if (ctx_ok && rv.k == TY_STR && !text_joins(c, s.kids[1], tt.k)) { return; }
+            if (ctx_ok && tt.k == TY_CSRC && !c_append_ok(c, s, tt, s.kids[1])) { return; }
+            if (!ctx_ok && !(tt.k == TY_INT && rv.k == TY_INT && (is_byteint(tt) || !is_byteint(rv))) && !(s.s == "+=" && is_stringish(tt) && is_stringish(rv) && (tt.k == TY_TAINT || rv.k == TY_STR))) {
+                if (is_bytes_type(tt) || is_bytes_type(rv)) {
+                    error_at(c.ctx, s, "CWE-704", "'" + s.s + "' is not defined for " + type_str(tt) + " and " + type_str(rv) + ": " + BYTES_NOT_TEXT);
+                } else {
+                    error_at(c.ctx, s, "", "'" + s.s + "' is not defined for " + type_str(tt) + " and " + type_str(rv));
                 }
-            }
-            if (!ctx_ok && !(tt.k == TY_INT && rv.k == TY_INT) && !(s.s == "+=" && is_stringish(tt) && is_stringish(rv) && (tt.k == TY_TAINT || rv.k == TY_STR))) {
-                error_at(c.ctx, s, "", "'" + s.s + "' is not defined for " + type_str(tt) + " and " + type_str(rv));
             }
             return;
         }
-        expect_type(c, text_value(s, 1, tt), rv, tt, "assignment");
+        expect_value(c, text_value(s, 1, tt), s.kids[1], rv, tt, "assignment");
         if (rebinds_held(c, target)) {
             error_at(c.ctx, s, "CWE-667", "'" + path_text(target) + "' names a value whose lock is held here; replacing it would leave this block working on data it has not locked");
         }
@@ -3370,7 +5465,7 @@ void check_stmt(Checker c, Node s) {
         if (ex.k != N_CALL && ex.k != N_METHOD && et.k != TY_ERR) {
             error_at(c.ctx, s, "", "expression result is unused");
         }
-        if (ex.k == N_CALL && (ex.s == "write_file" || ex.s == "write_html_file" || ex.s == "write_log_file" || ex.s == "write_csv_file")) {
+        if (ex.k == N_CALL && (ex.s == "write_file" || ex.s == "write_html_file" || ex.s == "write_log_file" || ex.s == "write_csv_file" || ex.s == "write_c_file")) {
             warn_at(c.ctx, s, "CWE-252", "result of " + ex.s + "() is ignored; check whether the write succeeded");
         }
         if (ex.k == N_CALL && (ex.s == "dir_write" || ex.s == "dir_create" || ex.s == "dir_make" || ex.s == "dir_remove")) {
@@ -3446,7 +5541,7 @@ void check_stmt(Checker c, Node s) {
             if (c.ret.k == TY_VOID) {
                 error_at(c.ctx, s, "", "void function cannot return a value");
             } else {
-                expect_type(c, text_value(s, 0, c.ret), rt, c.ret, "return");
+                expect_value(c, text_value(s, 0, c.ret), s.kids[0], rt, c.ret, "return");
             }
         }
         return;
@@ -3653,7 +5748,8 @@ export Checker new_checker(Ctx ctx) {
         scopes: new List<Map<Type>>(), depth: 0, ret: mk_type(TY_VOID), loops: 0,
         in_test: false, in_policy: false, denials: new Map<int>(), asserts: 0,
         used: new List<Map<int>>(), decl_at: new List<Map<Node>>(), enums: new Map<Node>(), privileged: false, next_binding_id: 1, fn_name: "",
-        held: new List<Node>(), fn_names: new Map<Node>(), seachest_files: new List<bool>()
+        held: new List<Node>(), fn_names: new Map<Node>(), seachest_files: new List<bool>(),
+        cvocab: new Map<int>(), cvocab_ready: false, cvocab_seen: new Map<int>()
     };
 }
 
@@ -4178,7 +6274,8 @@ void check_unique_names(Ctx ctx, List<Node> decls) {
 // type_str() or mangle() gives a builtin type kind, asked of those two tables for each kind, plus
 // the host type names, so a text type added to them is reserved from the day it is added. The
 // only words written out are the ones those tables do not hold: `Url` (a named form of Html),
-// and `fn` and `to`, which fn_sig_name() writes into a function type's name.
+// `CChunk` (a named form of CSource), and `fn` and `to`, which fn_sig_name() writes into a
+// function type's name.
 string leading_word(string s) {
     int i = 0;
     while (i < s.len() && display_ident_byte(s.at(i)) && s.at(i) != '$') { i += 1; }
@@ -4211,6 +6308,7 @@ Map<int> builtin_type_names() {
         string spelled = leading_word(mangle(t));
         if (spelled != "") { out.set(spelled, 1); }
     }
+    out.set("CChunk", 1);
     out.set("fn", 1);
     out.set("to", 1);
     return out;
@@ -4376,6 +6474,7 @@ string type_key(Type t) {
 }
 
 string mangle(Type t) {
+    if (is_byteint(t)) { return BYTEINT; }
     if (t.k == TY_INT) { return "int"; }
     if (t.k == TY_BOOL) { return "bool"; }
     if (t.k == TY_STR) { return "string"; }
@@ -4391,6 +6490,13 @@ string mangle(Type t) {
     }
     if (t.k == TY_LOG) { return "LogText"; }
     if (t.k == TY_CSV) { return "CsvText"; }
+    if (t.k == TY_CSRC) {
+        if (is_cchunk(t)) { return "CChunk"; }
+        return "CSource";
+    }
+    if (t.k == TY_ARG) { return "Arg"; }
+    if (t.k == TY_BYTES) { return "Bytes"; }
+    if (t.k == TY_BBUF) { return "ByteBuffer"; }
     if (t.k == TY_LIST && t.args.len() == 1) { return "List$" + mangle(t.args[0]); }
     if (t.k == TY_MAP && t.args.len() == 1) { return "Map$" + mangle(t.args[0]); }
     if (t.k == TY_OPT && t.args.len() == 1) { return "Opt$" + mangle(t.args[0]); }
@@ -5890,7 +7996,7 @@ Type? mono_field_type(Mono m, string sname, string field) {
 
 Type? builtin_result(string f) {
     if (f == "int_to_str" || f == "char_str" || f == "escape_c" || f == "escape_json" || f == "trust" || f == "to_text") { return mk_type(TY_STR); }
-    if (f == "read_line" || f == "read_file" || f == "read_bytes") { return mk_wrap(TY_OPT, mk_type(TY_TAINT)); }
+    if (f == "read_line" || f == "read_file" || f == "read_bytes" || f == "text_of_bytes") { return mk_wrap(TY_OPT, mk_type(TY_TAINT)); }
     if (f == "taint" || f == "taint_char") { return mk_type(TY_TAINT); }
     if (f == "secret_env") { return mk_wrap(TY_OPT, mk_type(TY_SECRET)); }
     if (f == "join") { return mk_type(TY_STR); }
@@ -5900,12 +8006,16 @@ Type? builtin_result(string f) {
     if (f == "escape_html") { return mk_type(TY_HTML); }
     if (f == "escape_log") { return mk_type(TY_LOG); }
     if (f == "escape_csv") { return mk_type(TY_CSV); }
+    if (f == "c_ident" || f == "c_digits" || f == "c_string") { return mk_type(TY_CSRC); }
+    if (f == "bytes" || f == "bytes_of_text") { return mk_type(TY_BYTES); }
+    if (f == "bytes_of_list") { return mk_wrap(TY_OPT, mk_type(TY_BYTES)); }
+    if (f == "byte_buffer") { return mk_type(TY_BBUF); }
     if (f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl") { return mk_type(TY_INT); }
     return none;
 }
 
 bool texty(Type t) {
-    return t.k == TY_STR || t.k == TY_TAINT || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV;
+    return t.k == TY_STR || t.k == TY_TAINT || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV || t.k == TY_CSRC || t.k == TY_ARG;
 }
 
 // Infer and instantiate a generic call written without type arguments.
@@ -6158,12 +8268,16 @@ Type? mono_expr(Mono m, MonoEnv env, Node e, Type? expected, int depth) {
         else { kts.push(mk_type(TY_ERR)); kknown.push(false); }
     }
     if (k == N_NOT) { return mk_type(TY_BOOL); }
-    if (k == N_NEG || k == N_BNOT) { return mk_type(TY_INT); }
+    if (k == N_NEG || k == N_BNOT) {
+        if (kknown.len() == 1 && kknown[0] && is_byteint(kts[0])) { return kts[0]; }
+        return mk_type(TY_INT);
+    }
     if (k == N_AUTHORIZE) { return mk_wrap(TY_OPT, mk_named(TY_GRANT, e.s)); }
     if (k == N_BIN) {
         if (e.s == "&&" || e.s == "||" || (e.s == "==" || e.s == "!=" || e.s == "<" || e.s == "<=" || e.s == ">" || e.s == ">=")) { return mk_type(TY_BOOL); }
         if (e.s == "+" && kknown.len() == 2 && kknown[0] && texty(kts[0])) { return kts[0]; }
         if (e.s == "+" && kknown.len() == 2 && kknown[1] && texty(kts[1])) { return kts[1]; }
+        if (kknown.len() == 2 && ((kknown[0] && is_byteint(kts[0])) || (kknown[1] && is_byteint(kts[1])))) { return mk_byteint(); }
         return mk_type(TY_INT);
     }
     if (kknown.len() == 0 || !kknown[0]) { return none; }
@@ -6175,6 +8289,11 @@ Type? mono_expr(Mono m, MonoEnv env, Node e, Type? expected, int depth) {
     }
     if (k == N_METHOD) {
         string mn = e.s;
+        if (is_bytes_type(base)) {
+            if (mn == "len" || mn == "at") { return mk_byteint(); }
+            if (mn == "slice" || mn == "freeze") { return mk_type(TY_BYTES); }
+            return none;
+        }
         if (mn == "len") { return mk_type(TY_INT); }
         if (texty(base)) {
             if (mn == "at") { return mk_type(TY_INT); }
@@ -6806,7 +8925,7 @@ void check_concrete(Checker c, List<Node> decls, bool need_main) {
             push_scope(c);
             Type vt = check_expr(c, d3.kids[0]);
             pop_scope(c);
-            expect_type(c, d3, vt, ct, "constant '" + d3.s + "'");
+            expect_value(c, d3, d3.kids[0], vt, ct, "constant '" + d3.s + "'");
             string dl = lower(d3.s);
             if (c.ctx.release && ct.k == TY_BOOL && d3.kids[0].k == N_BOOL && d3.kids[0].n == 1
                 && (contains(dl, "debug") || contains(dl, "dev_mode") || contains(dl, "test_mode") || contains(dl, "insecure"))) {
@@ -6870,6 +8989,10 @@ void check_concrete(Checker c, List<Node> decls, bool need_main) {
             Type mt = ty_of(m);
             if (m.n != 0 || (mt.k != TY_INT && mt.k != TY_VOID)) {
                 error_at(c.ctx, m, "", "main must be declared as int main() or void main()");
+            } else if (is_byteint(mt)) {
+                // The exit status reaches the parent process: a ByteInt there is a byte of input
+                // handed out of the program, as exit(b.at(0)) would be (review rv10).
+                error_at(c.ctx, m, "CWE-20", "main must be declared as int main() or void main(), not ByteInt main(): the exit status leaves the program, and " + BYTEINT_RULE);
             }
         } else {
             report(c.ctx, 0, 1, true, "", "program has no main() function");
@@ -8148,6 +10271,11 @@ string rt_effect_builtin(string f) {
     if (f == "int_to_str" || f == "char_str" || f == "join" || f == "to_text" || f == "taint" || f == "taint_char") { return ""; }
     if (f == "validate_ident" || f == "validate_int" || f == "validate_path" || f == "validate_range" || f == "url") { return ""; }
     if (f == "escape_c" || f == "escape_html" || f == "escape_log" || f == "escape_csv" || f == "escape_json") { return ""; }
+    if (f == "c_ident" || f == "c_digits" || f == "c_string") { return ""; }
+    // Bytes: making, reading and comparing are pure. What changes a ByteBuffer (push, set, append,
+    // freeze) is refused here like a collection's mutating methods.
+    if (f == "bytes" || f == "bytes_of_text" || f == "bytes_of_list" || f == "byte_buffer" || f == "text_of_bytes") { return ""; }
+    if (f == "Bytes.len" || f == "Bytes.at" || f == "Bytes.slice" || f == "Bytes.eq" || f == "ByteBuffer.len" || f == "ByteBuffer.at") { return ""; }
     if (f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl") { return ""; }
     if (f == "hash" || f == "hash_verify" || f == "verify_password" || f == "needs_rehash" || f == "secret_eq") { return ""; }
     if (f == "read_file" || f == "clock_now_ms" || f == "boot_clock_now_ms") { return ""; }
@@ -8255,6 +10383,8 @@ void check_policy_effects(Checker c, List<Node> decls) {
 string pe_builtin(string f) {
     if (rt_effect_builtin(f) == "") { return ""; }
     if (f == "print" || f == "println" || f == "flush" || f == "assert") { return ""; }
+    // Changing a ByteBuffer acts on the program's own memory, like List.push().
+    if (f == "ByteBuffer.push" || f == "ByteBuffer.set" || f == "ByteBuffer.append" || f == "ByteBuffer.freeze") { return ""; }
     return f;
 }
 
@@ -8264,7 +10394,7 @@ string pe_builtin(string f) {
 // one under judgement counts as not a value, so recursive and deeply nested enums cost linear time
 // and come out conservatively.
 bool pe_value_type_c(Checker c, Type t, Map<int> memo) {
-    if (t.k == TY_INT || t.k == TY_BOOL || t.k == TY_STR || t.k == TY_TAINT || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV) { return true; }
+    if (t.k == TY_INT || t.k == TY_BOOL || t.k == TY_STR || t.k == TY_TAINT || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV || t.k == TY_CSRC || t.k == TY_ARG || t.k == TY_BYTES) { return true; }
     if (t.k == TY_OPT && t.args.len() == 1) { return pe_value_type_c(c, t.args[0], memo); }
     if (t.k == TY_ENUM) {
         if (let known = memo.get(t.name)) { return known == 1; }
@@ -8863,12 +10993,14 @@ bool lb_source(string f) {
 // any other value is copied and points nowhere.
 bool lb_ref_type(Type t) {
     if (t.k == TY_OPT && t.args.len() > 0) { return lb_ref_type(t.args[0]); }
-    return t.k == TY_STRUCT || t.k == TY_LIST || t.k == TY_MAP || t.k == TY_ENUM || t.k == TY_ERR;
+    return t.k == TY_STRUCT || t.k == TY_LIST || t.k == TY_MAP || t.k == TY_ENUM || t.k == TY_BBUF || t.k == TY_ERR;
 }
 
 bool lb_collection(Type t) {
     if (t.k == TY_OPT && t.args.len() > 0) { return lb_collection(t.args[0]); }
-    return t.k == TY_LIST || t.k == TY_MAP;
+    // A ByteBuffer is an object whose contents change, like a list's: what is pushed into it
+    // carries its label in, and what is read from it (at, len, freeze) carries the label out.
+    return t.k == TY_LIST || t.k == TY_MAP || t.k == TY_BBUF;
 }
 
 LbVal lb_call(LbState s, Node fnode, List<LbVal> args, Node at) {
@@ -9044,6 +11176,11 @@ LbVal lb_expr_inner(LbState s, Node e) {
         List<LbVal> args = new List<LbVal>();
         for (int i = 0; i < e.kids.len(); i += 1) { args.push(lb_expr(s, e.kids[i])); }
         if (let g = c.fns.get(e.s)) { return lb_call(s, g, args, e); }
+        if ((e.s == "ByteBuffer.push" || e.s == "ByteBuffer.set" || e.s == "ByteBuffer.append") && args.len() > 1) {
+            // What is put in a buffer, and the position it is put at, become part of its contents.
+            for (int i = 1; i < args.len(); i += 1) { lb_store(s, args[0], ".[]", args[i], e); }
+            return lb_none();
+        }
         int b = 0;
         for (int i = 0; i < args.len(); i += 1) {
             b = b | args[i].bits;
@@ -9853,7 +11990,7 @@ void lookup_sink(Flow f, Node at) {
 }
 
 bool texty_type(Type t) {
-    return t.k == TY_STR || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV;
+    return t.k == TY_STR || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV || t.k == TY_CSRC || t.k == TY_ARG;
 }
 
 void flow_walk(Flow f, Node n) {

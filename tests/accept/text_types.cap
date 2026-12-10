@@ -1,0 +1,155 @@
+// spec: types.html
+// Text types are one mechanism (sink types, section 3.2): a value of a text type T is fixed text
+// or T's encoder's output, wherever a string meets T: an initialiser, a return, an assignment, a
+// field, a list element, a map value, an enum value, an optional, a type argument, an argument,
+// a closure, an interpolation, `+` and `+=`. Fixed text is taken as written in all of them. For
+// LogText the compiler encodes computed text in all of them too, and stage 0 agrees byte for byte.
+const string HEAD = "name,score";
+const CsvText CSV_HEAD = "id," + HEAD;
+struct Line { LogText text; int n; }
+struct Plain { string text; }
+struct Box<T> { T v; }
+struct Sheet { CsvText head; List<CsvText> rows; }
+enum Event { Said(LogText what), Quiet }
+enum Result<T, E> { Ok(T value), Err(E error) }
+
+string hostile(int n) {
+    string s = "";
+    for (int i = 0; i < n; i += 1) { s = s + "a\\b" + char_str(10) + char_str(27) + "[31m"; }
+    return s;
+}
+void show(LogText t) { println(t); }
+LogText as_log(string s) { return s; }
+LogText fixed_log() { return "fixed\\n kept"; }
+LogText? maybe_log(string s, bool some) {
+    if (some) { return s; }
+    return none;
+}
+CsvText csv_head() { return "a,b"; }
+CsvText? csv_maybe(bool some) {
+    if (some) { return "x,y"; }
+    return none;
+}
+CsvText csv_row(CsvText first, int n) { return first + "," + int_to_str(n) + $",{n + 1},{true}"; }
+Html page_head() { return "<h1>Report</h1>"; }
+void show_html(Html h) { println(escape_log(h)); }
+void show_csv(CsvText c) { println(escape_log(c)); }
+Result<LogText, string> checked(string s) {
+    if (s.len() == 0) { return Result.Err("empty"); }
+    return Result.Ok(as_log(s));
+}
+Result<LogText, string> relay(string s) {
+    LogText t = checked(s)?;
+    return Result.Ok(t + " (checked)");
+}
+
+int main() {
+    string s = hostile(1);
+    // LogText: computed text is encoded where it meets the type, fixed text is kept.
+    show(s);
+    show("lit\\x");
+    Line x = new Line{text: s, n: 1};
+    println(x.text);
+    Line y = new Line{text: "lit\\y", n: 2};
+    println(y.text);
+    x.text = s + "!";
+    println(x.text);
+    x.text = "f\\x";
+    x.text += s;
+    x.text += "t\\ail";
+    println(x.text);
+    Plain p = new Plain{text: "p\\1"};
+    p.text = "p\\2";
+    p.text += "p\\3";
+    println(p.text);
+    Box<LogText> g = new Box<LogText>{v: s};
+    println(g.v);
+    Box<LogText> g2 = new Box<LogText>{v: "g\\2"};
+    println(g2.v);
+    println(as_log(s));
+    println(fixed_log());
+    Event e = Event.Said(s);
+    match (e) {
+        case Said(t) { println(t); }
+        case Quiet { println("quiet"); }
+    }
+    Event e2 = Event.Said("e\\2");
+    match (e2) {
+        case Said(t) { println(t); }
+        case Quiet { println("quiet"); }
+    }
+    List<LogText> l = new List<LogText>();
+    l.push("");
+    l.push("pu\\sh");
+    l.push(s);
+    l.insert(0, "ins\\ert");
+    l[0] = s;
+    l[1] = "l\\1";
+    l[1] += "m\\ore";
+    l[1] += s;
+    for (int i = 0; i < l.len(); i += 1) { println(l[i]); }
+    Map<LogText> m = new Map<LogText>();
+    m.set("k", "m\\k");
+    m.set("j", s);
+    if (let v = m.get("k")) { println(v); }
+    if (let v = m.get("j")) { println(v); }
+    fn(string) -> LogText c = |string q| -> LogText { return q; };
+    println(c(s));
+    fn(string) -> LogText c1 = |string q| -> LogText { return "c\\1" + q; };
+    println(c1(s));
+    fn(LogText) -> int c2 = |LogText q| -> int { println(q); return 0; };
+    int r1 = c2(s);
+    int r2 = c2("c\\2");
+    if (let v = maybe_log(s, true)) { println(v); }
+    if (let v = maybe_log(s, false)) { println(v); } else { println("none"); }
+    LogText? o2 = "o\\2";
+    if (let v = o2) { println(v); }
+    LogText? o3 = s;
+    if (let v = o3) { println(v); }
+    match (relay(s)) {
+        case Ok(t) { println(t); }
+        case Err(why) { println(why); }
+    }
+    match (relay("")) {
+        case Ok(t) { println(t); }
+        case Err(why) { println(why); }
+    }
+    // CsvText: fixed text is accepted wherever the type is wanted; nothing is encoded for it.
+    CsvText head = HEAD;
+    show_csv(head);
+    show_csv(CSV_HEAD);
+    show_csv("lit,eral");
+    show_csv(csv_head());
+    show_csv(csv_row(escape_csv(taint("=1+1")), 7));
+    if (let v = csv_maybe(true)) { show_csv(v); }
+    Sheet sheet = new Sheet{head: "h1,h2", rows: new List<CsvText>()};
+    sheet.rows.push("r,1");
+    sheet.rows.push(escape_csv(taint(s)) + ",2");
+    sheet.rows[0] = "r,0";
+    sheet.rows[0] += ",more";
+    sheet.head = "h3,h4";
+    sheet.head += "," + int_to_str(5);
+    show_csv(sheet.head);
+    for (int i = 0; i < sheet.rows.len(); i += 1) { show_csv(sheet.rows[i]); }
+    Map<CsvText> cells = new Map<CsvText>();
+    cells.set("a", "1,2");
+    if (let v = cells.get("a")) { show_csv(v); }
+    Box<CsvText> cb = new Box<CsvText>{v: "boxed"};
+    show_csv(cb.v);
+    CsvText? oc = "opt";
+    if (let v = oc) { show_csv(v); }
+    fn(int) -> CsvText cf = |int n| -> CsvText { return "n=" + int_to_str(n); };
+    show_csv(cf(3));
+    // Html: a literal is a value when it is complete markup.
+    Html h = "<p>fixed</p>";
+    show_html(h);
+    show_html(page_head());
+    show_html("<ul>" + "<li>" + int_to_str(3) + "</li>" + "</ul>");
+    List<Html> parts = new List<Html>();
+    parts.push("<hr>");
+    parts.push("<p>" + escape_html(taint(s)) + "</p>");
+    for (int i = 0; i < parts.len(); i += 1) { show_html(parts[i]); }
+    Html? oh = "<b>opt</b>";
+    if (let v = oh) { show_html(v); }
+    return r1 + r2;
+}

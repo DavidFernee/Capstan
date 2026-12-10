@@ -45,7 +45,15 @@ export const int TY_ENUM = 14;
 export const int TY_HTML = 15;      // text escaped for HTML; usable only where HTML is expected
 export const int TY_LOG = 16;       // text escaped for logs and terminals
 export const int TY_CSV = 17;       // text encoded as CSV fields/rows
-export const int TY_HOST = 18;      // opaque host handle (DisplayConnection, ShmAuthority, SharedMemory, MonotonicClock, BootClock, WallClock, Directory, network handles, NetAddress)
+export const int TY_CSRC = 19;      // C source text built from fixed text and the C token constructors (CSource)
+// CChunk is CSource that ends where a token ends (docs/proposals/CSOURCE-V0.2.md): the same kind
+// with this name, which no declared type can have, so that every rule written for CSource
+// holds for it and only the join rules tell the two apart.
+export const string CCHUNK = "<chunk>";
+export const int TY_ARG = 20;       // one argument of run(): fixed text, a number or a validated identifier
+export const int TY_BYTES = 21;     // Bytes: an immutable packed byte sequence that is not text (sink types, decision S2, section 3.1)
+export const int TY_BBUF = 22;      // ByteBuffer: the growable byte sequence that freeze() turns into Bytes
+export const int TY_HOST = 18;      // opaque owned host handle (DisplayConnection, ShmAuthority, SharedMemory, MonotonicClock, BootClock, WallClock, Directory, network handles, NetAddress)
 
 export struct Type {
     int k;
@@ -288,6 +296,17 @@ export Type mk_type(int k) {
     return new Type{k: k, name: "", args: new List<Type>()};
 }
 
+// ByteInt: an int computed from the content of Bytes or a ByteBuffer (b.at(i), b.len(), and
+// arithmetic on those). It is the same machine integer as `int`, kept apart by the checker: an
+// int becomes a ByteInt, a ByteInt never becomes an int, and text made from one is Tainted
+// (docs/SPEC.md, "ByteInt"). The kind stays TY_INT, so the backends see an int; the name is what
+// type_eq() tells apart.
+export const string BYTEINT = "ByteInt";
+export Type mk_byteint() { return new Type{k: TY_INT, name: BYTEINT, args: new List<Type>()}; }
+export bool is_byteint(Type t) { return t.k == TY_INT && t.name == BYTEINT; }
+// An int that is not a ByteInt: the only kind of number that is fixed text or an index.
+export bool is_plain_int(Type t) { return t.k == TY_INT && t.name == ""; }
+
 export Type mk_named(int k, string name) {
     return new Type{k: k, name: name, args: new List<Type>()};
 }
@@ -366,7 +385,10 @@ export bool type_eq(Type a, Type b) {
 }
 
 export string type_str(Type t) {
-    if (t.k == TY_INT) { return "int"; }
+    if (t.k == TY_INT) {
+        if (t.name == BYTEINT) { return BYTEINT; }
+        return "int";
+    }
     if (t.k == TY_BOOL) { return "bool"; }
     if (t.k == TY_STR) { return "string"; }
     if (t.k == TY_VOID) { return "void"; }
@@ -379,6 +401,13 @@ export string type_str(Type t) {
     }
     if (t.k == TY_LOG) { return "LogText"; }
     if (t.k == TY_CSV) { return "CsvText"; }
+    if (t.k == TY_CSRC) {
+        if (t.name == CCHUNK) { return "CChunk"; }
+        return "CSource";
+    }
+    if (t.k == TY_BYTES) { return "Bytes"; }
+    if (t.k == TY_BBUF) { return "ByteBuffer"; }
+    if (t.k == TY_ARG) { return "Arg"; }
     if (t.k == TY_STRUCT || t.k == TY_ENUM) { return t.name; }
     if (t.k == TY_LIST) { return "List<" + type_str(t.args[0]) + ">"; }
     if (t.k == TY_MAP) { return "Map<" + type_str(t.args[0]) + ">"; }
@@ -414,13 +443,22 @@ export string html_category_join(string a, string b) {
 export bool assignable(Type from, Type to) {
     if (from.k == TY_ERR || to.k == TY_ERR) { return true; }
     if (type_eq(from, to)) { return true; }
+    // An int may be used as a ByteInt; nothing converts the other way (type_eq above).
+    if (is_plain_int(from) && is_byteint(to)) { return true; }
     if (from.k == TY_HTML && to.k == TY_HTML && from.name != "" && to.name != "" && html_category_fits(from.name, to.name)) { return true; }
+    // A CChunk is a CSource that says more about its end; the other direction is decided on
+    // the expression (chunk_meets in checker.cap), never here.
+    if (is_cchunk(from) && to.k == TY_CSRC && to.name == "") { return true; }
     if (to.k == TY_OPT) {
         if (from.k == TY_NONE) { return true; }
         if (type_eq(from, to.args[0])) { return true; }
+        if (is_plain_int(from) && to.args.len() == 1 && is_byteint(to.args[0])) { return true; }
+        if (is_cchunk(from) && to.args.len() == 1 && to.args[0].k == TY_CSRC && to.args[0].name == "") { return true; }
     }
     return false;
 }
+
+export bool is_cchunk(Type t) { return t.k == TY_CSRC && t.name == CCHUNK; }
 
 export bool is_stringish(Type t) {
     return t.k == TY_STR || t.k == TY_TAINT;
@@ -434,7 +472,7 @@ export bool is_host_type_name(string s) {
         || s == "NetAddress";
 }
 
-export bool is_contextual_text(Type t) { return t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV; }
+export bool is_contextual_text(Type t) { return t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV || t.k == TY_CSRC || t.k == TY_ARG; }
 
 // Any text value, whatever its trust level or escaping context.
 export bool is_texty(Type t) {

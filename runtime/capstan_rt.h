@@ -1019,6 +1019,128 @@ static bool cap_path_ok(CapStr *path) {
     return path->len > 0 && memchr(path->data, 0, (size_t)path->len) == NULL;
 }
 
+/* ------------------------------------------------------------------ */
+/* Bytes and ByteBuffer (sink types, decision S2)                       */
+/* ------------------------------------------------------------------ */
+/* Bytes is an immutable packed byte sequence that is not text. It has a string's
+   storage (length, then one byte per element, pointer-free), so a Bytes made from text
+   shares the text's storage: both are immutable. ByteBuffer is the growable one: a
+   header that the collector scans and one pointer-free block with a string's layout, so
+   freeze() hands the block over as the Bytes without copying it. Lengths stop at 2^30
+   bytes (CWE-789), as read_file() and read_bytes() do. */
+#define CAP_BYTES_MAX ((int64_t)1 << 30)
+typedef struct CapByteBuf { int64_t len, cap; CapStr *s; } CapByteBuf;
+
+static CapStr *cap_bytes_block(int64_t cap) {
+    CapStr *r = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(cap, 1, 1, 0));
+    r->len = 0;
+    r->data[0] = 0;
+    return r;
+}
+
+static CapStr *cap_bytes_of_text(CapStr *t) { return t; }
+
+/* none (NULL) if any element is outside 0..255. */
+static CapStr *cap_bytes_of_list(CapList *l, int64_t loc) {
+    if (CAP_UNLIKELY(!l || l->len < 0 || l->len > l->cap || (l->len > 0 && !l->items)))
+        cap_panic("invalid list length/capacity", "CWE-682", loc);
+    if (l->len > CAP_BYTES_MAX) cap_panic("bytes_of_list() list longer than 2^30", "CWE-789", loc);
+    for (int64_t i = 0; i < l->len; i++)
+        if (l->items[i].i < 0 || l->items[i].i > 255) return NULL;
+    CapStr *r = cap_bytes_block(l->len);
+    for (int64_t i = 0; i < l->len; i++) r->data[i] = (char)(unsigned char)l->items[i].i;
+    r->len = l->len;
+    r->data[r->len] = 0;
+    return r;
+}
+
+static int64_t cap_bytes_len(CapStr *b) { return b->len; }
+
+static int64_t cap_bytes_at(CapStr *b, int64_t i, int64_t loc) {
+    if (CAP_UNLIKELY((uint64_t)i >= (uint64_t)b->len)) cap_panic("Bytes index out of bounds", "CWE-125", loc);
+    return (int64_t)(unsigned char)b->data[i];
+}
+
+static CapStr *cap_bytes_slice(CapStr *b, int64_t from, int64_t to, int64_t loc) {
+    if (from < 0 || to < from || to > b->len) cap_panic("Bytes slice out of bounds", "CWE-125", loc);
+    return cap_str_new(b->data + from, to - from);
+}
+
+static bool cap_bytes_eq(CapStr *a, CapStr *b) { return cap_str_eq(a, b); }
+
+static CapByteBuf *cap_byte_buffer(int64_t capacity, int64_t loc) {
+    if (capacity < 0 || capacity > CAP_BYTES_MAX) cap_panic("byte_buffer() capacity outside 0..2^30", "CWE-789", loc);
+    CapStr *block = cap_bytes_block(capacity);
+    CapByteBuf *b = (CapByteBuf *)cap_alloc(sizeof(CapByteBuf));
+    b->len = 0;
+    b->cap = capacity;
+    b->s = block;
+    return b;
+}
+
+static void cap_bbuf_check(CapByteBuf *b) {
+    if (CAP_UNLIKELY(!b || !b->s || b->len < 0 || b->cap < 0 || b->len > b->cap || b->cap > CAP_BYTES_MAX))
+        cap_panic("invalid ByteBuffer length/capacity", "CWE-682", 0);
+}
+
+/* Room for `more` further bytes. The old block is cleared at once, as a list's is, so a
+   buffer that held key material leaves no stale copy behind when it grows. */
+static void cap_bbuf_reserve(CapByteBuf *b, int64_t more, int64_t loc) {
+    cap_bbuf_check(b);
+    if (more < 0 || more > CAP_BYTES_MAX - b->len) cap_panic("ByteBuffer length exceeds 2^30 bytes", "CWE-789", loc);
+    int64_t need = b->len + more;
+    if (need <= b->cap) return;
+    int64_t nc = b->cap < 16 ? 16 : b->cap;
+    while (nc < need) nc = nc > CAP_BYTES_MAX / 2 ? CAP_BYTES_MAX : nc * 2;
+    CapStr *ns = cap_bytes_block(nc);
+    if (b->len) memcpy(ns->data, b->s->data, (size_t)b->len);
+    cap_gc_clear(b->s, sizeof(CapStr) + (size_t)b->cap + 1);
+    b->s = ns;
+    b->cap = nc;
+}
+
+static int64_t cap_bbuf_len(CapByteBuf *b) { cap_bbuf_check(b); return b->len; }
+
+static int64_t cap_bbuf_at(CapByteBuf *b, int64_t i, int64_t loc) {
+    cap_bbuf_check(b);
+    if (CAP_UNLIKELY((uint64_t)i >= (uint64_t)b->len)) cap_panic("ByteBuffer index out of bounds", "CWE-125", loc);
+    return (int64_t)(unsigned char)b->s->data[i];
+}
+
+static void cap_bbuf_set(CapByteBuf *b, int64_t i, int64_t v, int64_t loc) {
+    cap_bbuf_check(b);
+    if (CAP_UNLIKELY((uint64_t)i >= (uint64_t)b->len)) cap_panic("ByteBuffer index out of bounds", "CWE-787", loc);
+    if (v < 0 || v > 255) cap_panic("byte value outside 0..255", "CWE-704", loc);
+    b->s->data[i] = (char)(unsigned char)v;
+}
+
+static void cap_bbuf_push(CapByteBuf *b, int64_t v, int64_t loc) {
+    if (v < 0 || v > 255) cap_panic("byte value outside 0..255", "CWE-704", loc);
+    cap_bbuf_reserve(b, 1, loc);
+    b->s->data[b->len++] = (char)(unsigned char)v;
+}
+
+static void cap_bbuf_append(CapByteBuf *b, CapStr *bytes, int64_t loc) {
+    if (CAP_UNLIKELY(!bytes || bytes->len < 0)) cap_panic("invalid Bytes length", "CWE-682", loc);
+    int64_t n = bytes->len;                 /* read before growing: bytes may be this buffer's own slice */
+    cap_bbuf_reserve(b, n, loc);
+    if (n) memcpy(b->s->data + b->len, bytes->data, (size_t)n);
+    b->len += n;
+}
+
+/* The buffer's block becomes the Bytes; the buffer is left empty with a new, empty block. */
+static CapStr *cap_bbuf_freeze(CapByteBuf *b) {
+    cap_bbuf_check(b);
+    CapStr *empty = cap_bytes_block(0);
+    CapStr *r = b->s;
+    r->len = b->len;
+    r->data[r->len] = 0;
+    b->s = empty;
+    b->len = 0;
+    b->cap = 0;
+    return r;
+}
+
 /* A growable byte buffer on the collected heap, so the heap limit applies to input
    of any size. */
 typedef struct CapBuf { CapStr *s; int64_t cap; } CapBuf;
@@ -1374,6 +1496,75 @@ static CapStr *cap_escape_c(CapStr *t) {
     return r;
 }
 
+/* ---- CSource constructors (docs/proposals/CSOURCE-V0.1.md) ----------------------------
+   Each returns one C token built from data, or stops the program: none can return text
+   outside its token class, whatever it is given. */
+
+/* One identifier: prefix (a literal the compiler has checked: a letter, then letters, digits
+   or underscores, ending in an underscore) followed by name, which must be one or more of
+   [A-Za-z0-9_]. */
+static CapStr *cap_c_ident(CapStr *prefix, CapStr *name, int64_t loc) {
+    if (!prefix || !name) cap_panic("null string passed to c_ident()", "CWE-476", loc);
+    if (name->len == 0) cap_panic("c_ident() name is empty", "CWE-94", loc);
+    for (int64_t i = 0; i < name->len; i++) {
+        unsigned char c = (unsigned char)name->data[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'))
+            cap_panic("c_ident() name has a byte outside [A-Za-z0-9_]", "CWE-94", loc);
+    }
+    return cap_str_concat(prefix, name, loc);
+}
+
+/* The decimal digits of a non-negative number. */
+static CapStr *cap_c_digits(int64_t v, int64_t loc) {
+    if (v < 0) cap_panic("c_digits() of a negative number", "CWE-94", loc);
+    return cap_int_to_str(v);
+}
+
+/* One string literal, quotes included, holding exactly the bytes of t, whatever they are.
+   Escaping and quoting are one function, so there is no body without its quotes: a double
+   quote and a backslash are escaped, a question mark is written \? (no trigraph can form),
+   and every byte outside printable ASCII is three octal digits, which is the longest octal
+   escape C reads, so a digit that follows is never absorbed. A slash that follows a star and
+   a star that follows a slash are written in octal too, so the token holds neither the end
+   nor the start of a comment: placed inside a comment it cannot close it or nest one. It
+   cannot fail on its input. */
+static CapStr *cap_c_string(CapStr *t, int64_t loc) {
+    if (!t) cap_panic("null string passed to c_string()", "CWE-476", loc);
+    /* The exact size first: most literals need no escape, and four bytes for each byte would
+       quadruple what the collector has to account for. */
+    int64_t escapes = 0, octal = 0;
+    unsigned char prev = 0;
+    for (int64_t i = 0; i < t->len; i++) {
+        unsigned char c = (unsigned char)t->data[i];
+        if (c == '\\' || c == '"' || c == '?') escapes++;
+        else if (c < 32 || c >= 127 || c == '\'' || (c == '/' && prev == '*') || (c == '*' && prev == '/')) octal++;
+        prev = c;
+    }
+    /* the bound: at most four bytes for each byte, two quotes and the terminating NUL */
+    (void)cap_rt_checked_string_bytes(t->len, 4, 3, loc);
+    int64_t n = t->len + escapes + 3 * octal + 2;
+    CapStr *r = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(n, 1, 1, loc));
+    char *w = r->data;
+    *w++ = '"';
+    prev = 0;
+    for (int64_t i = 0; i < t->len; i++) {
+        unsigned char c = (unsigned char)t->data[i];
+        if (c == '\\' || c == '"' || c == '?') { *w++ = '\\'; *w++ = (char)c; }
+        else if (c >= 32 && c < 127 && c != '\'' && !(c == '/' && prev == '*') && !(c == '*' && prev == '/')) *w++ = (char)c;
+        else {
+            *w++ = '\\';
+            *w++ = (char)('0' + (c >> 6));
+            *w++ = (char)('0' + ((c >> 3) & 7));
+            *w++ = (char)('0' + (c & 7));
+        }
+        prev = c;
+    }
+    *w++ = '"';
+    *w = 0;
+    r->len = n;
+    return r;
+}
+
 static CapStr *cap_escape_html(CapStr *t) {
     if (!t) cap_panic("null string passed to cap_escape_html", "CWE-476", 0);
     CapStr *r = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(t->len, 6, 1, 0));
@@ -1508,6 +1699,24 @@ static int cap_utf8_seq(const unsigned char *p, int64_t n, uint32_t *cp) {
     return len;
 }
 
+/* text_of_bytes(): the bytes as text when they are well-formed UTF-8 (no overlong form, no
+   surrogate, nothing above U+10FFFF) and hold no NUL; none (NULL) otherwise. Text and Bytes
+   are both immutable, so they share the object, as in cap_bytes_of_text(). The result is
+   Tainted for the checker: decoding says the bytes are text, not that the text is safe. */
+static CapStr *cap_text_of_bytes(CapStr *b) {
+    const unsigned char *s = (const unsigned char *)b->data;
+    int64_t i = 0;
+    while (i < b->len) {
+        if (s[i] == 0) return NULL;
+        if (s[i] < 0x80) { i++; continue; }
+        uint32_t cp = 0;
+        int len = cap_utf8_seq(s + i, b->len - i, &cp);
+        if (len == 0) return NULL;
+        i += len;
+    }
+    return b;
+}
+
 /* Code points that steer a terminal or a log viewer rather than display text:
    C1 controls (0x9B is a CSI introducer), bidirectional controls (log lines that
    display differently from what they contain), line and paragraph separators,
@@ -1581,6 +1790,13 @@ static CapStr *cap_escape_json(CapStr *t) {
     *w = 0;
     r->len = (int64_t)(w - r->data);
     return r;
+}
+
+/* A number in a value position of run() ("--lines=" + int_to_str(n)): a computed int there
+   must not be negative (sink types, decision S3a), and the program stops if it is. */
+static CapStr *cap_arg_nat(int64_t v, int64_t loc) {
+    if (CAP_UNLIKELY(v < 0)) cap_panic("run() argument number is negative", "CWE-88", loc);
+    return cap_int_to_str(v);
 }
 
 /* A one-byte string that stays untrusted: decoding escapes in untrusted text
@@ -2864,8 +3080,9 @@ static CapHost *cap_host_tcp(CapHost *addr, int64_t max_bytes, int64_t max_live,
     return cap_net_issue6(CAP_HK_TCP_AUTH, addr, max_bytes, max_live, reach);
 }
 
-/* IPv4 exists only in a build that asks for it (capstanc --net-ipv4, which
-   defines CAPSTAN_NET_IPV4 in the generated C): Schooner allows no IPv4 in any
+/* IPv4 exists only in a build that asks for it (capstanc --net-ipv4, after which
+   the C compiler is given -DCAPSTAN_NET_IPV4=1; C source built as CSource may not
+   define it): Schooner allows no IPv4 in any
    form (David, 7 December 2026), and IPv4 is kept only as Aldis's opt-in outer
    transport on stock phones. Without it, nothing below exists, and no other code
    here names AF_INET: every socket's family comes from its authority. */
