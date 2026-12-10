@@ -228,9 +228,10 @@ categories.
 
 Capstan (0.4.0, unreleased) is a working, self-hosting language with garbage
 collection, enums, modules, struct methods, a formatter, a language server and range
-analysis. It is **not yet production-ready**: `sql_query()` and `run()` are
-demonstration sinks that print rather than execute, and there are no generics or
-concurrency yet. The C backend is the default; the native backend compiles the whole
+analysis, and since v0.5 generics, interfaces, module visibility, closures and `Result`
+with `?`. It is **not yet production-ready**: `sql_query()` and `run()` are
+demonstration sinks that print rather than execute, and there is no concurrency yet
+(the actor design is decided but not implemented). The C backend is the default; the native backend compiles the whole
 language and the compiler itself without a C compiler, and becomes the default once the
 compiler is proved correct. The proofs cover model compilers for a first subset of the
 language and must not be read as an end-to-end proof of the production compiler. See

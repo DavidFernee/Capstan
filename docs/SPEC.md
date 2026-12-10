@@ -1,18 +1,30 @@
 # Capstan v0.1 language reference
 
+The stable core of the language (the part that will not change before 1.0) is specified, with a checked grammar and examples, in [`spec/`](../spec/index.md); where that document and this reference differ, that document was verified against the implementation more recently.
+
 ## Lexical structure
 
 - Comments: `// line` and `/* block */`.
 - Bidirectional text controls (U+202A–U+202E, U+2066–U+2069, U+200E, U+200F, U+061C), zero-width
-  characters (U+200B–U+200D, U+2060) and a byte-order mark after the first character are errors
-  anywhere in a source file, comments and strings included (CWE-1007, Trojan Source).
+  characters (U+200B–U+200D, U+2060) and a byte-order mark (U+FEFF) are errors anywhere in a
+  source file, comments and strings included (CWE-1007, Trojan Source). That includes a
+  byte-order mark at the very start of a file: Capstan source is UTF-8 without one.
 - Identifiers: `[A-Za-z_][A-Za-z0-9_]*`.
 - Integer literals: decimal, must fit in a signed 64-bit integer (otherwise a compile error);
   or hexadecimal, `0x` followed by up to 16 significant hex digits, which use all 64 bits as in
   Java (`0xFFFFFFFFFFFFFFFF` is `-1`, `0x8000000000000000` is the smallest int).
-- Character literals: `'a'`, `'\n'`, `'\''`; they are `int` values 0–255.
+- Character literals: `'a'`, `'\n'`, `'\''`; they are `int` values 0–255. One holds exactly one
+  byte or one escape; a quote and a line feed must be written as escapes (`'''` and a literal
+  broken across two lines are errors).
 - String literals: `"..."` with escapes `\n \t \r \0 \\ \" \'`. Strings are byte sequences.
 - Keywords: `struct const if else while for return break continue true false none new let protected policy public private opaque linear lockable locking lock_order route test authorize assert_denied assert_granted`.
+- Lists in the syntax have no trailing comma and are not empty where they stand for "one or
+  more": `f(1, 2,)`, `new P{x: 1,}`, `enum E { A, B, }`, `Pair<int, int,>` and `|int a,| a` are
+  syntax errors, and so are empty type arguments (`P<>`, `g<>(x)`), an empty payload
+  (`enum E { A() }`), empty bindings (`case A()`) and an enum with no variants (`enum E { }`).
+  A variant without values is written `E.A`, not `E.A()`. The arrow of a function type and of
+  a closure's result is the single symbol `->`, with no space in it. `new List<T>()` and
+  `new Map<T>()` take no `?`.
 
 ## Types
 
@@ -24,13 +36,14 @@
 | `Tainted` | immutable byte string from an untrusted source |
 | `Secret` | a credential; cannot be printed, concatenated, compared with `==` or read |
 | `Html` | text escaped for HTML (from `escape_html()`); joins only with `Html` and trusted `string`, and is accepted directly only by `write_html_file()` |
-| `LogText` | text escaped for logs and terminals (from `escape_log()`): printable ASCII and valid UTF-8 text are kept; control bytes, invalid UTF-8, C1 controls, bidirectional controls, line and paragraph separators and the byte-order mark become `\xNN`. accepted by terminal output and `write_log_file()` |
-| `CsvText` | CSV field/row text from `escape_csv()`; formula-leading values are neutralised and the value is accepted directly only by `write_csv_file()` |
+| `LogText` | text escaped for logs and terminals (from `escape_log()`). A `string` that meets `LogText` (joined to it, returned, assigned or passed where it is required) is converted by `escape_log()`, which the compiler applies to its computed parts; fixed text joins as written. Printable ASCII and valid UTF-8 text are kept; control bytes, invalid UTF-8, C1 controls, bidirectional controls, line and paragraph separators and the byte-order mark become `\xNN`. Every backslash is doubled, so the output has two escapes only (`\\` and `\xNN`): one encoded string reads back exactly, and encoded pieces joined together read back to the joined input, because no escape can form across a join of encoded pieces. Fixed text is the program's own and is not encoded, so a backslash the program writes itself is taken as written: a literal that ends in a backslash, followed by computed text, can read as an escape (`"C:\\temp\\" + name` with a name beginning `x1b` prints `C:\temp\x1b…`). No control byte is ever written; a program that needs its log to read back exactly ends its literals without a backslash or encodes the whole line with `escape_log()`. `+=` follows the same rule as `+`, and `escape_log()` of `LogText` is that text unchanged (encoding is applied once). Accepted by terminal output and `write_log_file()` |
+| `CsvText` | CSV field/row text from `escape_csv()`; joins only with `CsvText` and fixed text (a computed `string` must pass through `escape_csv()`, CWE-116); formula-leading values are neutralised and the value is accepted directly only by `write_csv_file()` |
 | `S` | a `struct` (reference type) |
 | `List<T>` | growable, bounds-checked list |
-| `Map<T>` | map from `string` keys to `T`, iterated in insertion order. Keys are hashed with SipHash-1-3 under a random per-process key, so chosen keys cannot be made to collide (CWE-407) |
+| `Map<T>` | map from `string` keys to `T`, iterated in insertion order. Keys are hashed with SipHash-1-3 under a random per-process key, so chosen keys cannot be made to collide (CWE-407). `set`, `get`, `has` and `remove` each take constant time on average whatever the size of the map (removal does not move the other entries), so a table that sessions are added to and removed from cannot be made quadratic (CWE-407); a removed key that is set again goes to the end of the order |
 | `Grant<P>` | proof that policy `P` approved a request |
-| `DisplayConnection`, `ShmAuthority`, `SharedMemory`, `MonotonicClock`, `Directory` | opaque owned host handles (Linux; see host I/O below). Issued only in `main` or a test; cannot be compared with `==`, printed, converted to `int` or constructed; a closed handle stays closed |
+| `DisplayConnection`, `ShmAuthority`, `SharedMemory`, `MonotonicClock`, `Directory`, `StandardOutput` | opaque owned host handles (Linux; see host I/O below). Issued only in `main` or a test; cannot be compared with `==`, printed, converted to `int` or constructed; a closed handle stays closed |
+| `NetAddress` | an IP address and a port ([SINK-TYPES-NETWORK-V0.1.md](proposals/SINK-TYPES-NETWORK-V0.1.md)); a host type with the same rules (no `==`, printing, conversion or construction), holding no resource. Made only by `net_address("...")` from a literal or `host_arg_address(i)`; no `string`, `Tainted` or `int` converts to it (CWE-918) |
 | `T?` | optional: a `T` or `none` |
 | `void` | function return type only |
 
@@ -55,6 +68,56 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   so a dependency could swap a check for its own (CWE-694). `run` is the one exception for now,
   because the native test harness and a few examples and tests use it as a function name; a
   replaced `run` can start nothing, but its launcher checks no longer apply.
+- No parameter or variable of a function type may take the name of a builtin function (`run`
+  included), of a function (a generic one included) or of a policy (`error[CWE-694]`): a call
+  `name(...)` calls such a variable when one is in scope, so it would be called in their place.
+  This covers the parameters of functions and closures, declared variables, and the bindings of
+  `if (let ...)` and of a `match` case whose type is a function type. Only names the file can
+  see count: another file's private function cannot be called here by its name, so a local of
+  a function type may have it (and a call of the name is the local's). Stage 0, which has no
+  types, refuses a parameter or variable whose written type is a function type and stops
+  (CWE-694, status 101) where such a binding receives a function value. A variable of any other
+  type may share such a name (`List<string> args`, `string url`, `int hash`): it cannot be
+  called, so a call of the name is still the builtin or the function and the name alone is the
+  variable, and nothing is read two ways. Such names are deliberately not reserved: reserving
+  them would add no protection, and every builtin added later would break the programs that
+  already use its name for a variable.
+- No struct, enum, interface or type parameter may take a builtin type's name (`string`, `int`,
+  `List`, `Map`, `Grant`, `Tainted`, `Secret`, `Html`, `Url`, `LogText`, `CsvText`, the host
+  handle types, and `Opt`, `fn` and `to`, which generated names are spelled with):
+  `error[CWE-694]`. The compiler takes the list from its own type tables, so a builtin type added
+  later is reserved with it.
+- No function, policy, constant, parameter or variable may take a builtin type's name either
+  (`string`, `int`, `bool`, `void`, `List`, `Map`, `Grant`, `Tainted`, `Secret`, `Html`, `Url`,
+  `LogText`, `CsvText` and the host handle types; from the same tables): `error[CWE-694]`. The
+  parser reads such a word as a type wherever a statement may begin, so a function or variable
+  with one would mean different things in different places. This covers the parameters of
+  functions, methods, interface and impl methods, policies and closures, and the variables of a
+  declaration, `if (let ...)`, a `for` loop and a `match` case. `Opt`, `fn` and `to` stay
+  available for these, and fields, methods and enum variants may be spelled like a builtin type
+  or function: they are written only after a `.`, in a `case` or in an initialiser.
+- Top-level names are unique across the whole program: a struct, enum, interface, function,
+  constant or policy name may be declared once, generic or not, exported or private, in whichever
+  file. `private` limits who may refer to a name; it does not let another file declare the name
+  again. A second declaration is an error ("declared more than once"), so a name always means one
+  declaration, and a call can never be checked against one declaration and run another.
+- **Constants have a value before they are read.** Before `main` runs, the constants get their
+  values one after another: Seachest's own first, then the program's in the order they are
+  declared (the files in the order they are loaded: those named on the command line, then each
+  imported file where an import first names it). An `int` or `bool` constant whose initialiser
+  is a literal (`const int LIMIT = 100;`, `const int SEP = ',';`, `const bool DEBUG = false;`),
+  or an `int` constant whose initialiser is `-` applied to an integer literal
+  (`const int NONE = -1;`, but not `-0x8000000000000000`, whose negation overflows), has its
+  value from the start. The initialiser of any other constant is ordinary code and may
+  call functions, and it may read only constants that already have a value, whether it names
+  them or reaches them through anything it may call: functions, methods, instances of generics,
+  interface methods, policies (`authorize`, a protected function), the hash builtins, and
+  closures, which are counted where they are created (creating a closure counts as calling it,
+  so a call through a function value needs no rule of its own). Reaching a constant declared
+  later, or the constant being initialised, is `error[CWE-457]`, so no cycle among constants
+  compiles; an initialiser cannot name a later constant at all ("unknown variable"). No order
+  is decided at run time. The check is made on the whole program after instantiation, so the
+  functions an initialiser may reach are exactly the ones the compiled program can call.
 - `sensitive struct Record { ... }`: fields of a sensitive struct can only be read or changed
   in protected functions, policies and tests, so every path to the data needs a grant (CWE-862).
   Values can be created and passed around anywhere.
@@ -79,16 +142,55 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   (`export struct Point { ... }`, `export int area(Point p) { ... }`); `private` may still be
   written for emphasis. A reference from another file to a private declaration (by type, call,
   `new`, constant, enum value, policy in `authorize`, `protected(...)`, `Grant<...>`, a route or a
-  test, or interface in a constraint or impl) is `error[CAP-PRIVATE]`, and an exported declaration
-  may not name a private type of its file in its signature, fields or payloads. A generic's
-  instances are not checked again, so a file may instantiate an imported generic with its own
-  private type. `export` is not `public`: `public struct`, `public enum` and `public policy` keep
+  test, or interface in a constraint or impl) is `error[CAP-PRIVATE]`.
+  - **An exported declaration exposes no private type** (`exported 'Pub' exposes the private type
+    'Vault'; export it too, or keep 'Pub' private`). What is checked is everything another file
+    can see of it: the result and parameter types of an exported function or policy; the type of
+    an exported constant; the fields of an exported struct; the parameter and result types of its
+    **methods**, which are exported with the struct (the error names the struct); the payloads of
+    an exported enum; the method signatures of an exported interface; the bounds of the type
+    parameters of any of these (`T: Hidden` exposes the interface `Hidden`); and the methods of an
+    impl other files can select (its interface is exported and its header names no private type).
+    A type is looked through, so `List<Vault>`, `Vault?`, `Map<Vault>`, `Box<Vault>` and
+    `fn(Vault) -> int` all name `Vault`. Two things other files cannot reach may keep private
+    types: the fields of an `opaque` struct and a `private` field (their methods are still held
+    to the rule), and an impl whose type or interface arguments name a private type (no other file
+    can ask for it).
+  - **Uses are checked as well as names.** Where a call or a constant is resolved, and where a
+    value is used through its type (a method call, a field read or write, `new`, an enum value, a
+    `match`), the declaration must be visible from the file of the use, whatever route the value
+    took: a result, an inferred type argument, an `if (let ...)` name, a pattern binding. So if a
+    private type did escape a module, another file could hold the value and pass it back, and
+    nothing more. A program that breaks the rule above is reported at the exported declaration
+    and at each such use.
+  - **Local names come first.** A parameter, a local variable, a closure parameter, an
+    `if (let x = ...)` name or a pattern binding hides a top-level name from its declaration to
+    the end of its scope, and a type parameter hides a type name throughout its declaration; a
+    private declaration of another file with that name is then simply not what the name means,
+    and nothing is reported. This includes a local named like another file's private constant,
+    although a constant this file can see may still not be shadowed. A call `name(...)` means the
+    local only if the local is a function value; otherwise it is the top-level function, private
+    or not. Top-level names themselves remain unique across the program (above;
+    `docs/proposals/MODULE-PRIVATE-NAMES-V0.1.md` proposes changing that).
+  - A generic's instances are not checked again, so a file may instantiate an imported generic
+    with its own private type; an instance cannot be reached by any other route, because its name
+    cannot be written (see "Generated names cannot be written" under generics).
+
+  `export` is not `public`: `public struct`, `public enum` and `public policy` keep
   their meaning (data or a decision that may be served without authorisation), and the two are
   independent. Seachest keeps its own boundary (below). The entry point may stay private.
 - Seachest's boundary: a function or constant declared in `lib/seachest/` outside its
   public API file, `api.cap`, is visible only to Seachest's own files and its tests
   (`tests/seachest/`); a use from anywhere else is `error[CWE-284]`. The hash and password
   builtins reach Seachest through code generation, not through a call the program wrote.
+  A file is one of Seachest's files only when its text is the text the compiler pins for its
+  name, wherever it is and however its path is spelt; "source files in `lib/seachest/`" below
+  means these files. A file directly in a `lib/seachest/` directory that is not Seachest, and a
+  file Seachest would run (one its files import, or the `builtins.cap` beside its `api.cap`)
+  that is not Seachest, are refused with `error[CWE-494]`, as is a declaration outside
+  Seachest of a function the hash and password builtins compile to (`seachest_builtin_hash`,
+  `seachest_builtin_hash_verify`, `seachest_builtin_hash_password`,
+  `seachest_builtin_verify_password`, `seachest_builtin_needs_rehash`).
 - A struct field may be prefixed with `private`, for example
   `struct Vault { private int key; int label; }`. A private field may be read, written or
   initialised only by source code in the same defining file (module). Imported callers cannot
@@ -104,24 +206,59 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   returning it, or using it to initialise or assign another variable. A method borrows its
   receiver (`self`) and cannot release it. Keeping a value past the end of its scope or a return,
   overwriting it, or discarding a call's result is `error[CWE-772]`; releasing it twice, or inside a
-  loop that may run again, is `error[CWE-1341]`; using it after release is `error[CWE-672]`. A
+  loop that may run again (in its body; in a `for` step, which runs after every iteration, including
+  one that ends in `continue`; or in a `while` or `for` condition, which runs before every iteration
+  and is also the way out), is `error[CWE-1341]`; using it after release
+  is `error[CWE-672]`. A
   value released on one branch of an `if`, `match`, `&&` or `||` but not the other does not
   compile. `T?` of a linear `T` is unwrapped with `if (let ...)`, which releases the optional.
   Only the defining module may create a value with a struct literal or end one with the built-in
-  `destroy(v)`, which generates no code. Linear values live only in local variables, parameters,
-  results and optionals; struct fields, enum values, constants and collections cannot hold them.
-  This is a compile-time discipline: values remain collected references at run time.
+  `destroy(v)`, which generates no code. This is a compile-time discipline: values remain
+  collected references at run time, and stage 0 (`bootstrap/capstan0.py`) performs none of these
+  checks; it only runs programs the checker has accepted.
+- **Linearity is never lost (A2, A3).** A value that contains a linear value is itself linear and
+  follows every rule above: an enum one of whose variants carries a payload holding a linear
+  value (`Result<Ref, E>`, `Received<T>` with a linear `T`, a recursive `Chain`), and a linear
+  struct with a field holding one. A linear value may sit directly, or as `T?`, in a local
+  variable, parameter, result, enum payload or field of a **linear** struct, and nowhere else: a
+  field of a plain struct (declare the struct `linear struct` instead), a list or map, a
+  constant, a closure's captures (CWE-772), or a payload of a list type cannot hold one. A
+  generic instance that would put one there (`Box<Ref>` of a plain `struct Box<T>`,
+  `List<Result<Ref, E>>`) does not compile; generic bodies are checked again for each instance,
+  so one that copies, drops or keeps its `T` fails for a linear `T`. Linear enums carry values and
+  so cannot be compared; linear values cannot be printed.
+  - Putting a linear value in an enum value or a new linear struct (`Result.Ok(r)`,
+    `new Lease{main: r}`) moves it.
+  - A `match` on a linear enum consumes it. Each case binds the linear values its variant carries
+    as new obligations, released in that case like any local; an `else` branch may not stand for
+    a variant that carries one (CWE-772). `?` moves the `Ok` payload out (and `e?;` therefore
+    leaves an `Ok` payload unreleased and does not compile) and returns the `Err` payload.
+  - In the module that declares a linear struct, `Ref r = h.f;` (or passing, returning, matching
+    or `if (let ...)` on `h.f`) moves the linear field `f` out of the variable `h`. `h` is then
+    open: it cannot be used, passed or returned as a whole, moving the same field again is
+    CWE-1341, and it is ended by `destroy(h)` once every linear field has been moved out; assigning
+    `h.f = v` puts a moved field back, and when every field is back `h` is whole again.
+    `destroy(h)` while a linear field is still in it is refused (CWE-772), as are moving a field
+    out of a borrowed `self` (CWE-1341), out of a temporary, or in another module (`CAP-PRIVATE`),
+    and assigning a linear field that may still hold a value. Plain fields of `h` can be read, and
+    methods called on `h.f` borrow it, while `h.f` is still in `h`.
 - `lockable struct Stats { int rx; }` declares data guarded by its own lock (K1.2). Its fields
   can be read or changed only inside `locking (s) { ... }` on the same variable or field path
   `s`; anywhere else, including under another object's lock, is `error[CWE-667]`. The lock is
   released on every way out of the block, so a missing or unbalanced unlock cannot be written.
   Taking a lock already held on the same path is `error[CWE-833]`; reassigning the locked path
   inside its own section is `error[CWE-667]`; an empty section is warning `CWE-585`. Fields of a
-  lockable struct are plain values (`int`, `bool`, strings, enums) or other lockable structs, so
-  no reference to protected data leaves the lock. Methods take `locking (self)` like any other
+  lockable struct are plain values (`int`, `bool`, strings, `Tainted`), other lockable structs
+  (each has its own lock), optionals of these, or enums whose every payload is one of these,
+  recursively; this includes instances of generic enums such as `Result<int, string>`. Anything
+  else is `error[CWE-667]`: an ordinary struct, a collection, a function type (its closures can
+  capture references), or an enum or optional that carries one at any depth, since reading it
+  under the lock and matching on it outside would hand out a reference to protected data. So no
+  reference to protected data leaves the lock. Methods take `locking (self)` like any other
   code. Capstan has no threads yet: the lock has no run-time effect and the section compiles to
-  its body. Aliases are not tracked, so two names for one object are two paths (taking both can
-  still deadlock at run time).
+  its body. Aliases are not tracked, so two names for one object are two paths, but they cannot
+  be locked one inside the other: taking a lock while one of the same type is held, directly or
+  through a call, is `error[CWE-833]` (below), whichever names are used.
 - `lock_order Inode < Page < Stats;` declares the order in which locks of lockable types may be
   taken (K1.4). While a lock is held, another may be taken only if every held type is declared
   before it; this applies through calls and struct method calls too, since each function's
@@ -161,7 +298,8 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   [SINK-TYPES-V0.1.md](proposals/SINK-TYPES-V0.1.md), decision S5.
 - Every variable must be initialised where it is declared.
 - Every field must be given a value in `new S{field: value, ...}`.
-- A variable may not shadow a variable or constant from an enclosing scope.
+- A variable may not shadow a variable or constant from an enclosing scope. A constant that is
+  private to another file is not in scope, so a local may have its name (module visibility, above).
 - A non-void function must return on every path.
 - The program entry point is `int main()` or `void main()`.
 
@@ -193,13 +331,27 @@ string s = first_of(names, "nobody");     // first_of<string>, inferred
   only if every token between the brackets is a type word, a capitalised identifier, `<`, `>`, `,`
   or `?`; otherwise `<` and `>` are comparisons, so `f(a < b, c > (d))` is unchanged.
 - **Instantiation.** Before any other check, every use is instantiated into an ordinary
-  declaration named after its type arguments: `Box<int>` is the struct `Box__int` (its method
-  `get` is `Box__int__get`), `Result<int, string>` is the enum `Result__int__string`,
-  `first_of<string>` is the function `first_of__string`. Diagnostics
-  write them as written in source (`Box<int>`, `Box<int>.get`). Every instance is then checked, and compiled by either backend, exactly as if
+  declaration named after its type arguments: `Box<int>` is the struct `Box$int` (its method
+  `get` is `Box$int__get`), `Result<int, string>` is the enum `Result$int$string`,
+  `first_of<string>` is the function `first_of$string`. Diagnostics
+  write them as written in source (`Box<int>`, `Box<int>.get`). A builtin type is spelled by its
+  name, a wrapper by its name, `$` and its argument (`List$int`, `Opt$int`), and `Html<Flow>` as
+  `Html$0Flow`: no written name starts with a digit, so it differs from `Html` followed by a type
+  called `Flow`, and two different function types never share a name.
+  **Generated names cannot be written.** Every declaration the compiler makes after parsing
+  (these instances, an impl's methods, the enum, functions and dispatcher a function type is
+  lowered to, the placeholders generics are checked with, the locals of a rewritten `?`) has a
+  `$` in its name, and no identifier can contain `$`. So a program can neither name, call,
+  construct or match on such a declaration nor declare something that collides with it: what a
+  program can reach is what it declared, under module visibility. The one made-up name without
+  `$` is a method's function, `Struct__method`, which comes from a declaration the program wrote,
+  obeys module visibility and may be called by that name. The C backend writes a generated name
+  as `0`, then the name with each `_` doubled and each `$` as `_S` (no written name starts with a
+  digit, so the two cannot meet); the native backend keeps the name. Every instance is then checked, and compiled by either backend, exactly as if
   it had been written by hand, so every rule in this reference applies to it: a type argument
   keeps its meaning (`Box<Tainted>` holds untrusted text, `Box<Secret>` a credential), a
-  `Grant` or a linear value cannot be stored through a type argument, and the modifiers of a
+  `Grant` cannot be stored through a type argument, a linear value only where it could be written
+  directly (an enum payload, a linear struct's field; see linear structs), and the modifiers of a
   generic struct (`sensitive`, `opaque`, `public`, `linear`, `lockable`, private fields) apply to
   every instance. An instance belongs to the file that declares the generic, for `private`.
 - **Checked once for every T.** Each generic is also checked with every type parameter standing
@@ -295,12 +447,25 @@ As in V0.5-DESIGN.md section 7:
   the reference for structs and collections (the object stays shared). Assigning to a captured
   variable inside the closure is an error. A closure cannot capture a `Grant` (CWE-613) or a
   linear value (CWE-772); captured `Tainted` and `Secret` values keep their types.
+- Names in a closure follow the rule of every other scope: neither a closure's parameter nor a
+  variable declared in its body (by a statement, `if (let ...)`, a `for` loop or a `match`
+  case, in the closure or in a closure nested in it) may reuse the name of a variable that is
+  in scope where the closure is written (`error[CAP-SHADOW]`).
 - A function value is called through a local variable or parameter, `f(x)`; there is no
-  conversion from named functions or anything else, and function values cannot be compared.
+  conversion from named functions or anything else, and function values cannot be compared
+  (`==` and `!=` are `error[CAP-CLOSURE]`). **A function value can only be called.** A closure
+  expression is the only thing that makes one, and `match` on one is `error[CAP-CLOSURE]`, so
+  what a closure captured cannot be read or changed from outside it, in its own file or another.
 - **How it compiles.** The whole program is known, so function types are defunctionalised before
   checking: each function type becomes an enum with one variant per closure of that type, holding
   its captures, and a call becomes a `match` that calls the closure's code. There are no code
   pointers, so every rule in this reference, both backends and the collector apply unchanged.
+  The enum, its variants, the closures' functions and the dispatcher have generated names, which
+  no program can write. Two different function types never share an enum (`fn(Html<Flow>) -> int`
+  and `fn(Url) -> int` are two types); if two would be spelled alike, the program is refused
+  (`error[CAP-CLOSURE]`). The enum has one more variant, which nothing builds; the dispatcher has
+  no case for it, so a value of it would stop the program with CWE-617 (exit 101) on either
+  backend at any optimisation level.
 
 ## Proposed reference values and object identity
 
@@ -331,7 +496,10 @@ then postfix `.field`, `.method(args)`, `[index]`.
 
 Integer arithmetic uses signed 64-bit two's-complement values. Addition,
 subtraction, multiplication and unary negation are checked; an unrepresentable
-result stops the program with CWE-190. Division truncates toward zero.
+result stops the program. The identifier reported follows the operator, the same
+in the C backend, the native backend and stage 0: CWE-191 for binary `-` (and
+`-=`, `--`), whichever way the result is out of range, and CWE-190 for `+`, `*`,
+unary `-`, `/` and `<<`. Division truncates toward zero.
 Remainder is defined by `a = q*b + r`, where `q` is that truncating quotient;
 a nonzero remainder has the sign of the dividend and `|r| < |b|`.
 Division or remainder by zero stops the program with CWE-369.
@@ -342,6 +510,9 @@ this remainder pair before any host operation that could overflow or be
 undefined. The sign is a unary operator, not part of a decimal token; use the
 hexadecimal literal `0x8000000000000000` or an in-range arithmetic expression
 to denote the minimum signed integer.
+Negating the minimum, `-0x8000000000000000`, stops with CWE-190 where it is
+evaluated, in a constant's initialiser as anywhere else (when the constant is
+initialised): the compiler never evaluates it itself.
 
 Bitwise operators `&`, `|`, `^` and shifts `<<`, `>>`, `>>>` **may not be combined with any other
 operator without parentheses** (CWE-783): `(x & 1) == 0`, never `x & 1 == 0`, which C reads as
@@ -362,10 +533,18 @@ explicitly. Their meaning therefore never depends on precedence.
 - `$"Hello {name}, {count} new"` is an interpolated string: it means `"Hello " + to_text(name) + ", " + to_text(count) + " new"`,
   so every rule for `+` applies (interpolating `Tainted` yields `Tainted`, interpolating into `Html` stays `Html`, a `Secret`
   cannot be interpolated). `int` and `bool` are converted to text; `{{` and `}}` are literal braces.
+  Each hole holds exactly one expression, parsed on its own: what is written in a hole cannot
+  close, continue or add to the expression around it (`$"{1) + to_text(2}"` and `$"{a, b}"` are
+  syntax errors), and an empty hole is an error. The same holds for the holes of an `html"..."`
+  literal. The conversion of a hole is the builtin `to_text` itself: nothing a program declares
+  can stand in for it.
 - `+` adds `int`s or concatenates strings. If either string operand is `Tainted`, the result is `Tainted`. A contextual value (`Html`, `LogText`, `CsvText`) joined with trusted `string` or the same context preserves its context; mixed contexts and unescaped `Tainted` concatenation are rejected (CWE-116).
 - `==` and `!=` compare `int`, `bool` and strings. Structs and optionals cannot be compared.
 - `/` truncates toward zero. Division by zero stops the program (CWE-369).
 - **Evaluation is strictly left to right**, including function arguments.
+  An assignment evaluates its target's receiver (`a` in `a.f = e`), or its list and then its
+  index (`a[i] = e`), then the value, and then stores; an index out of range stops the program
+  after the value has been evaluated.
 
 ### Methods
 
@@ -379,7 +558,7 @@ explicitly. Their meaning therefore never depends on precedence.
 
 | Function | Notes |
 |---|---|
-| `print(s)`, `println(s)` | `string` or `LogText`. Direct `Html`/`CsvText` output is rejected (CWE-116); explicitly re-encode with `escape_log()`. `Tainted` → CWE-117, `Secret` → CWE-532 |
+| `print(s)`, `println(s)` | `string` or `LogText`. Direct `Html`/`CsvText` output is rejected (CWE-116); explicitly re-encode with `escape_log()`. `Tainted` → CWE-117, `Secret` → CWE-532. **The terminal is a sink (S1 of [SINK-TYPES-V0.1.md](proposals/SINK-TYPES-V0.1.md)) and the compiler does the encoding:** every part of the argument that is computed at run time passes through `escape_log()`; fixed text (a literal, a `const`, a constant parameter, `int_to_str()` or an interpolated `int` or `bool`) and `LogText` are written as they stand. Inside a closure, a captured constant parameter is an ordinary value and is encoded. So `println("user " + name)` cannot carry a control byte or a line break from `name` to the terminal, and nothing has to be written for that. A literal keeps its own line breaks; a line break inside a computed value shows as `\x0a`. Output that another program reads goes through `stdout_write()` instead |
 | `int_to_str(i)`, `char_str(c)` | |
 | `args(max_count, max_bytes, max_total)` → `List<string>` | command-line arguments (supplied by the operator), within explicit bounds: at most `max_count` arguments (≤ 4,096), each at most `max_bytes` bytes (≤ 2^20) and `max_total` bytes together (≤ 2^24). Bounds outside those ranges, or arguments beyond them, stop the program (CWE-789) before anything is allocated |
 | `read_file(path, max)` → `Tainted?`, `read_line(max)` → `Tainted?` | untrusted input sources, each with an explicit byte limit. `read_file` reads to the end of the file (pipes and `/proc` files included) and gives `none` for a directory, an unreadable file, a path containing a NUL byte (CWE-158), or a file longer than `max` bytes, so an endless file such as `/dev/zero` cannot exhaust memory (CWE-400). Opening never blocks: a FIFO with no writer reads as empty. `max` outside 0..2^30 stops the program (CWE-789). The compiler and its tools read source files of at most 16 MiB. `read_line` gives one line without its `\n`, every byte kept (NUL included), or `none` at end of input. `max` must be 0..1,048,576 (otherwise CWE-789); a line whose payload exceeds `max` bytes, excluding the terminating newline, stops the program (CWE-789) before the next byte is appended |
@@ -412,14 +591,18 @@ explicitly. Their meaning therefore never depends on precedence.
 | `seachest_clock_ns()` → `int` | a monotonic clock in nanoseconds (`CLOCK_MONOTONIC`, or on macOS the raw uptime clock, since macOS's `CLOCK_MONOTONIC` counts whole microseconds; 0 if it cannot be read), for Seachest's CPU-jitter noise source and its timing measurements. Only Seachest's own `jitter.cap` (byte-identical to the embedded copy) and, in a build passed `--seachest-tests`, Seachest's tests in `tests/seachest/` may call it (CWE-284). `jitter.cap`'s per-sample functions are private: its exported entry points take their samples back to back, after a fresh clock read and a discarded sample, so no program gains a fine-grained timer through the module |
 | `seachest_test_build()` → `bool` | whether the program was compiled with `--seachest-tests` (a build of Seachest's own tests, or of the compiler). The checker replaces the call with the constant, so no backend or run-time setting is involved. Seachest reports no result as approved in such a build. Only source files in `lib/seachest/` may call it (CWE-284) |
 | `seachest_jitter_steps(steps)` → `int` | the CPU-jitter noise source's calibration, kept for the process: the walk length (a power of two from 1,024 to 65,536) that the first source to calibrate chose. It is written once; `0` reads it, and `0` back means no source has calibrated yet. Any other value stops the program (CWE-682). The native runtime clears it at start-up. Only Seachest's own `jitter.cap` and, in a build passed `--seachest-tests`, Seachest's tests may call it (CWE-284) |
+| `host_stdout()` → `StandardOutput?`, `stdout_write(out, data)` → `int` | standard output as a **data channel** (S1 of [SINK-TYPES-V0.1.md](proposals/SINK-TYPES-V0.1.md)): `stdout_write` writes `data` as given and flushes, for output another program reads (a protocol stream, JSON, generated code). `print()` is for a terminal or a log and encodes what it is given. `host_stdout` is an issuer, callable only in `main` or a test (CWE-250), on every platform; `data` is trusted `string` only, as for `write_file`. Returns 0 or a negative HostError; ignoring the result is warning CWE-252. Both share one buffer with `print()`, so output keeps its order |
 | `host_display()` → `DisplayConnection?`, `host_shm(ceiling)` → `ShmAuthority?`, `host_clock()` → `MonotonicClock?` | host-authority issuers, callable only in `main` or a test (CWE-250). `host_display` connects to the session's Wayland socket (`$WAYLAND_DISPLAY`, relative to `$XDG_RUNTIME_DIR` unless absolute); `host_shm` grants a live shared-memory budget of 1..2^30 bytes. Linux only; elsewhere they give `none` |
 | `display_send(c, bytes, shm?, timeout_ms)` → `int`, `display_receive(c, max, timeout_ms)` → `Tainted?`, `display_status(c)` → `int` | `display_send` sends all of 1..2^20 bytes, attaching `shm`'s descriptor once, and gives 0; on any failure it gives a negative HostError and poisons the connection, so partial bytes or a committed descriptor are never resent. `display_receive` gives up to `max` (1..2^20) bytes, `""` on timeout, or `none` once the peer closed or the connection is poisoned; a descriptor from the peer is a protocol violation (closed, connection poisoned). Timeouts are 0..60,000 ms, measured against an absolute monotonic deadline |
 | `display_expect_fd(c)` → `int`, `display_read_fd(c, size, max)` → `Tainted?` | inbound descriptors, such as the keymap of `wl_keyboard.keymap`. `display_expect_fd` announces exactly one descriptor: 0; the connection's status if it is poisoned or closed; or `HOST_INVALID_ARGUMENT` (-1) if one is already expected or held. A later `display_receive` keeps that one descriptor (close-on-exec, never visible to the program) if it arrives alone while none is held. Any other inbound descriptor is closed and poisons the connection (`HOST_PROTOCOL_VIOLATION`). `display_read_fd` gives the held descriptor's first `size` bytes, read from offset 0, as untrusted text, and closes the descriptor exactly once on every path. It needs `0 <= size <= max <= 2^20`, and `max` must be an integer literal or a named constant (CWE-789). It gives `none` with the connection unchanged if no descriptor is held (none announced, or already read). It gives `none` and poisons the connection with `HOST_LIMIT_EXCEEDED` if `size`/`max` are out of range, and with `HOST_PROTOCOL_VIOLATION` if the descriptor is not a regular file of at least `size` bytes, or a read fails or ends early: a pipe or socket is refused, never read, so it never blocks. Ignoring `display_expect_fd`'s result is warning CWE-252 |
 | `shm_create(auth, n)` → `SharedMemory?`, `shm_write_pixels(m, offset, px, first, count)` → `int` | an anonymous, sealed (no grow, no shrink) object of exactly `n` bytes within the authority's remaining budget; `shm_write_pixels` writes the low 32 bits of each `int` as little-endian words, range-checked before any write; 0 or a negative HostError |
-| `host_directory(root, "rights")` → `Directory?`, `dir_sub(d, rel, "rights")` → `Directory?` | std/fs directory capabilities, on both backends. `host_directory` is an issuer, callable only in `main` or a test (CWE-250): `root` is an absolute, symlink-free directory. `rights` must be a string literal of `read`, `write`, `create` and `list`, comma-separated, each at most once (CWE-732). `dir_sub` opens a subdirectory with at most its parent's rights (asking for more gives none and `HOST_FS_DENIED`); closing a Directory revokes every Directory made from it. Linux only; elsewhere `host_directory` gives `none` |
-| `dir_read(d, rel, max)` → `Tainted?`, `dir_list(d, rel, max)` → `List<Tainted>?` | `rel` is a relative path resolved beneath `d` by the kernel with no symlink (at any component), magic link, mount crossing, `.`, `..` or absolute path. `dir_read` needs `read`, reads only a regular file with one link and at most `max` (0..2^30) bytes, and never opens a FIFO, device or socket for reading, so it cannot block. `dir_list` needs `list` and gives the names in `rel` (`""` for `d` itself), sorted by bytes, without `.` and `..`, or none past `max` (1..2^20) names. Both are untrusted input; on none, `dir_error(d)` says why |
+| `host_directory(root, "rights")` → `Directory?`, `dir_sub(d, rel, "rights")` → `Directory?` | std/fs directory capabilities, on both backends. `host_directory` is an issuer, callable only in `main` or a test (CWE-250): `root` is an absolute, symlink-free directory. `rights` must be a string literal of `read`, `write`, `create` and `list`, comma-separated, each at most once (CWE-732). `dir_sub` opens a subdirectory with at most its parent's rights (asking for more gives none and `HOST_FS_DENIED`); closing a Directory revokes every Directory made from it. Linux (`openat2`) and macOS (component-wise `openat` with `O_NOFOLLOW`; `/tmp` and `/var` are symlinks there, so name `/private/tmp`), and stage 0 on both; elsewhere `host_directory` gives `none` |
+| `dir_read(d, rel, max)` → `Tainted?`, `dir_list(d, rel, max)` → `List<Tainted>?` | `rel` is a relative path resolved beneath `d` with no symlink (at any component), magic link, mount crossing, `.`, `..` or absolute path: by the kernel in one call on Linux, and one component at a time, each opened without following a symlink relative to the descriptor of the one before, on macOS and in stage 0. `dir_read` needs `read`, reads only a regular file with one link and at most `max` (0..2^30) bytes, and never opens a FIFO, device or socket for reading, so it cannot block. `dir_list` needs `list` and gives the names in `rel` (`""` for `d` itself), sorted by bytes, without `.` and `..`, or none past `max` (1..2^20) names. Both are untrusted input; on none, `dir_error(d)` says why |
 | `dir_write(d, rel, data)`, `dir_create(d, rel, data)`, `dir_make(d, rel)`, `dir_remove(d, rel)` → `int` | 0 or a negative error. `dir_write` replaces a regular file atomically (temporary file in the same directory, fsync, rename, directory fsync), needing `write`, or `create` for a new file; it never follows or replaces a symlink. `dir_create` needs `create` and fails with `HOST_FS_EXISTS` if anything is there; the content is complete before the name appears. `dir_make` needs `create`; `dir_remove` needs `write` and removes only a regular file. `data` is trusted `string` only, as for `write_file`. Ignoring the result is warning CWE-252 |
 | `dir_error(d)` → `int` | the error of `d`'s last failed operation (0 if it succeeded), or `HOST_INVALID_CAPABILITY` (-2) once `d` or a Directory it came from is closed. Errors: -1 invalid argument, -2 closed, -8 over a limit, -15 unsupported, -16 platform failure, -20 denied (rights, or a refused symlink or crossing), -21 not found, -22 exists, -23 not a regular file (or a directory where a file is meant). Errors never carry a path or the system's message (CWE-209) |
+| `net_address("text")` → `NetAddress` | `text` must be a string literal: `[` RFC 5952 canonical IPv6 `]:` port, or in a `--net-ipv4` build a strict dotted quad `:` port (no leading zeros, short, octal, hexadecimal or integer forms); the port is 1..65535 in decimal with no sign or leading zero. Checked at compile time (CWE-918): text that is not canonical, a computed or `const` argument, and an address in no class (unspecified, link-local including `169.254.0.0/16`, multicast, documentation, IPv4 embedded in IPv6, and the metadata and credential endpoints `fd00:ec2::254`, `fd00:ec2::23`, `fd20:ce::254`, `100.100.100.200` and `168.63.129.16`) are refused. Callable anywhere; it confers no authority |
+| `host_arg_address(i)` → `NetAddress?` | the operator's choice of peer: command-line argument `i` (0 is the first after the program's name, at most 64 bytes), read by the runtime and parsed with the grammar of `net_address`. Callable only in `main` or a test (CWE-250); `none` if there is no such argument, it is not an address in a class, or the process is set-user-ID or set-group-ID. Each call is reported as `warning[AUDIT]` in every build, which `--release` does not make an error. `net_pick(table, key)` (`lib/net/address.cap`) chooses among `NetChoice{key, address}` entries by a `Tainted` key |
+| `host_tcp(a, max_bytes, max_live, "reach")` → `TcpAuthority?`, `host_udp(...)` → `UdpAuthority?`; `host_tcp4`, `host_udp4` in a `--net-ipv4` build | network-authority issuers ([NETWORK-CLIENT-V0.1.md](proposals/NETWORK-CLIENT-V0.1.md)), callable only in `main` or a test (CWE-250). `a` is a `NetAddress`, IPv6 for `host_tcp`/`host_udp` and IPv4 for the `4` forms; `reach` must be the literal `"public"`, `"private"` or `"loopback"` (CWE-918), and the address's class must equal it. A literal address of the wrong family or class is a compile-time error; otherwise `none`, as for a budget out of range (`max_bytes` 1..2^40, `max_live` 1..64) |
 | `clock_now_ms(clock)` → `int`, `host_close(handle)` | monotonic milliseconds (a regression poisons the clock); `host_close` releases any host handle exactly once (and its shared-memory reservation); later operations give `HOST_INVALID_CAPABILITY` (-2). Error codes are in `lib/shroud/host_errors.cap` |
 
 In v0.1, `sql_query` and `run` are demonstration sinks: they print what they would execute.
@@ -493,6 +676,13 @@ claimed to provide that property.
 ## Authorisation
 
 - `policy P(params) { ... }` returns `bool` and must return on every path.
+- **A policy decides; it does not act.** `authorize` runs a policy before any grant exists, and
+  each protected call runs it again, so through every function, method and policy it reaches a
+  policy may call only reading builtins and pure computation (the list a route's loader may
+  use, below), may not assign to a field or element, may not call a collection method that
+  changes the collection, and may not call a protected function: `error[CWE-862]` at the policy.
+  Locals may be assigned. All a policy gives back is its `bool`, so it cannot change, print or
+  copy out what it was asked about, a `sensitive` struct included, while refusing.
 - `authorize P(args)` evaluates the policy and returns `Grant<P>?`.
 - A `Grant<P>` can only come from `authorize`. It can't be constructed, stored in
   a field, collection or constant, or returned from a function.
@@ -585,9 +775,21 @@ claimed to provide that property.
 
 - Memory is managed by a garbage collector; there is no way to free memory manually.
   `CAPSTAN_GC_STATS=1` prints collector statistics on exit; `CAPSTAN_GC_STRESS=N` collects every N allocations (for testing).
-- Runaway recursion stops the program with CWE-674 rather than crashing.
+- Runaway recursion stops the program with CWE-674 rather than crashing. This holds when the recursive call is
+  the last thing a function does, at every optimisation level of the C compiler: the runtime header keeps every
+  call in generated code a real call (`-fno-optimize-sibling-calls` for gcc, `disable_tail_calls` for clang), so the
+  recursion reaches the stack guard instead of becoming an endless loop.
+- Whatever stops a program (a `return` from `main`, `exit()`, a failed run-time check, the heap limit, running out
+  of memory, or the CWE-674 stop above), everything it printed before is written to standard output first. Both
+  runtimes keep printed text in their own 64 KiB buffer and write it out with `write` alone on every such path.
 - The heap is limited by `CAPSTAN_MAX_HEAP` (bytes, with K/M/G suffixes; default three quarters of
-  physical memory). Exceeding it stops the program with CWE-400.
+  physical memory). Exceeding it stops the program with CWE-400 (status 101). The limit counts what the program
+  allocates, not the runtime's own buffers: a program that allocates nothing runs under a limit of one byte.
+  (The C runtime counts whole 4 KiB pages, the native runtime bytes, so just below a limit of a few pages one
+  may stop where the other does not.)
+- Running out of memory for a physical reason (the operating system refuses memory or address space before the
+  limit is reached, for example under `ulimit -v`) stops the program with `capstan: out of memory` and status
+  102. It is never reported as the limit being exceeded, on either runtime.
 - Secrets are kept in their own memory and zeroed when collected (CWE-244).
 - String literals in known credential formats (payment, cloud, source-hosting and chat tokens, private keys) are rejected (CWE-798).
   Comments are scanned too: a line or block comment holding a word of 12–256 bytes in one of those
@@ -599,6 +801,8 @@ claimed to provide that property.
   reports every independent syntax error; it stops after 50 (CWE-400). Nesting that is too deep
   ends parsing at once.
 - A program stopped by a runtime check exits with code 101.
+  A failed `assert()` (and a failed `assert_denied` or `assert_granted`) is such a stop and
+  reports CWE-617, in the C backend, the native backend and stage 0.
 - The compiler may leave out a check that it proves can never fail (range analysis); this
   never changes what a program does. `--keep-checks` keeps every check.
 
@@ -722,7 +926,7 @@ When the language gains a feature, add its area here and its tests together.
 | `decl.route` | route declarations: a policy, a loader and a protected handler (C1) |
 | `decl.method` | struct methods |
 | `decl.lockable` | lockable structs: fields reached only inside `locking`, self-deadlock, `lock_order` |
-| `decl.linear` | linear structs: released exactly once on every path, `destroy` |
+| `decl.linear` | linear structs: released exactly once on every path, `destroy`; linear enum payloads and fields |
 | `decl.import` | modules and import path rules |
 | `decl.generic` | generic structs and functions, instantiation and its limits |
 | `decl.interface` | interfaces, impls, constraints and static dispatch |

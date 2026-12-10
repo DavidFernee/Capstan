@@ -1,0 +1,43 @@
+import "sink_types.cap";
+
+string sink_show(Thm? th) {
+    if (let t = th) { return hol_thm_string(t); }
+    return "none";
+}
+
+// One build of the theory for all the checks: each statement is pinned as the kernel prints it,
+// and a theorem printed with nothing before |- has no hypotheses.
+test "the sink-types claim (SINK-TYPES-V0.1 section 5) for the core calculus: every statement, proved through the kernel" {
+    SinkTypes k = sink_types();
+    // the calculus: one typing equation and one evaluation equation for each term former
+    assert(sink_show(k.tyof_slit) == " |- (! (\\ss. (! (\\GG. (((TYOF (SLIT ss)) GG) = TSTR)))))");
+    assert(sink_show(k.tyof_tlit) == " |- (! (\\kk. (! (\\ss. (! (\\GG. (((TYOF ((TLIT kk) ss)) GG) = (TSNK kk))))))))");
+    assert(sink_show(k.tyof_svar) == " |- (! (\\xx. (! (\\GG. (((TYOF (SVAR xx)) GG) = (GG xx))))))");
+    assert(sink_show(k.tyof_cat) == " |- (! (\\u1. (! (\\u2. (! (\\GG. (((TYOF ((CAT u1) u2)) GG) = (((COND ((/\\ (((TYOF u1) GG) = TSTR)) (((TYOF u2) GG) = TSTR))) TSTR) TERR))))))))");
+    assert(sink_show(k.tyof_enc) == " |- (! (\\kk. (! (\\u1. (! (\\GG. (((TYOF ((ENC kk) u1)) GG) = (((COND (((TYOF u1) GG) = TSTR)) (TSNK kk)) TERR))))))))");
+    assert(sink_show(k.tyof_sink) == " |- (! (\\kk. (! (\\u1. (! (\\GG. (((TYOF ((SINK kk) u1)) GG) = (((COND (((TYOF u1) GG) = (TSNK kk))) TUNIT) TERR))))))))");
+    assert(sink_show(k.tyof_let) == " |- (! (\\xx. (! (\\u1. (! (\\u2. (! (\\GG. (((TYOF (((LET xx) u1) u2)) GG) = (((COND (((TYOF u1) GG) = TERR)) TERR) ((TYOF u2) (((SUPD GG) xx) ((TYOF u1) GG)))))))))))))");
+    assert(sink_show(k.srun_slit) == " |- (! (\\ss. (! (\\en. (! (\\ca. (! (\\rr. (((((SRUN (SLIT ss)) en) ca) rr) = ((, (VSTR ss)) NIL))))))))))");
+    assert(sink_show(k.srun_tlit) == " |- (! (\\kk. (! (\\ss. (! (\\en. (! (\\ca. (! (\\rr. (((((SRUN ((TLIT kk) ss)) en) ca) rr) = ((, ((VLIT kk) ss)) NIL))))))))))))");
+    assert(sink_show(k.srun_svar) == " |- (! (\\xx. (! (\\en. (! (\\ca. (! (\\rr. (((((SRUN (SVAR xx)) en) ca) rr) = ((, (rr xx)) NIL))))))))))");
+    assert(sink_show(k.srun_cat) == " |- (! (\\u1. (! (\\u2. (! (\\en. (! (\\ca. (! (\\rr. (((((SRUN ((CAT u1) u2)) en) ca) rr) = ((, (VSTR ((ca (SND (SND (FST ((((SRUN u1) en) ca) rr))))) (SND (SND (FST ((((SRUN u2) en) ca) rr))))))) ((APPEND (SND ((((SRUN u1) en) ca) rr))) (SND ((((SRUN u2) en) ca) rr)))))))))))))))");
+    assert(sink_show(k.srun_enc) == " |- (! (\\kk. (! (\\u1. (! (\\en. (! (\\ca. (! (\\rr. (((((SRUN ((ENC kk) u1)) en) ca) rr) = ((, ((VCON kk) ((en kk) (SND (SND (FST ((((SRUN u1) en) ca) rr))))))) (SND ((((SRUN u1) en) ca) rr))))))))))))))");
+    assert(sink_show(k.srun_sink) == " |- (! (\\kk. (! (\\u1. (! (\\en. (! (\\ca. (! (\\rr. (((((SRUN ((SINK kk) u1)) en) ca) rr) = ((, VUNIT) ((APPEND (SND ((((SRUN u1) en) ca) rr))) ((CONS ((, kk) (FST ((((SRUN u1) en) ca) rr)))) NIL))))))))))))))");
+    assert(sink_show(k.srun_let) == " |- (! (\\xx. (! (\\u1. (! (\\u2. (! (\\en. (! (\\ca. (! (\\rr. (((((SRUN (((LET xx) u1) u2)) en) ca) rr) = ((, (FST ((((SRUN u2) en) ca) (((SUPD rr) xx) (FST ((((SRUN u1) en) ca) rr)))))) ((APPEND (SND ((((SRUN u1) en) ca) rr))) (SND ((((SRUN u2) en) ca) (((SUPD rr) xx) (FST ((((SRUN u1) en) ca) rr))))))))))))))))))))");
+    // lemmas: sink calls of an appended trace, a fit store stays fit, canonical forms, and MADE is exactly a literal or a constructed value
+    assert(sink_show(k.sinksok_append) == " |- (! (\\tr1. (! (\\tr2. ((SINKSOK ((APPEND tr1) tr2)) = ((/\\ (SINKSOK tr1)) (SINKSOK tr2)))))))");
+    assert(sink_show(k.envok_upd) == " |- (! (\\GG. (! (\\rr. (! (\\xx. (! (\\tt. (! (\\vv. ((==> ((ENVOK GG) rr)) ((==> ((VALOK tt) vv)) ((ENVOK (((SUPD GG) xx) tt)) (((SUPD rr) xx) vv))))))))))))))");
+    assert(sink_show(k.envok_inputs) == " |- (! (\\rr. ((ENVOK (\\px. TSTR)) rr)))");
+    assert(sink_show(k.envok_closed) == " |- (! (\\rr. ((ENVOK (\\px. TERR)) rr)))");
+    assert(sink_show(k.valok_snk) == " |- (! (\\kk. (! (\\vv. (((VALOK (TSNK kk)) vv) = ((MADE kk) vv))))))");
+    assert(sink_show(k.made_cases) == " |- (! (\\kk. (! (\\vv. (((MADE kk) vv) = ((\\/ (? (\\ps. (vv = ((VLIT kk) ps))))) (? (\\ps. (vv = ((VCON kk) ps))))))))))");
+    // the sink-types claim: in a well-typed program every value that reaches a sink was made by a literal or by that sink type's constructor; a string is refused; untyped, a string does arrive
+    assert(sink_show(k.sink_sound) == " |- (! (\\ee. (! (\\en. (! (\\ca. (! (\\GG. (! (\\rr. ((==> ((ENVOK GG) rr)) ((==> (~ (((TYOF ee) GG) = TERR))) ((/\\ ((VALOK ((TYOF ee) GG)) (FST ((((SRUN ee) en) ca) rr)))) (SINKSOK (SND ((((SRUN ee) en) ca) rr))))))))))))))))");
+    assert(sink_show(k.sink_claim) == " |- (! (\\ee. (! (\\en. (! (\\ca. (! (\\GG. (! (\\rr. ((==> ((ENVOK GG) rr)) ((==> (~ (((TYOF ee) GG) = TERR))) (SINKSOK (SND ((((SRUN ee) en) ca) rr)))))))))))))))");
+    assert(sink_show(k.sink_canonical) == " |- (! (\\ee. (! (\\en. (! (\\ca. (! (\\GG. (! (\\rr. (! (\\kk. ((==> ((ENVOK GG) rr)) ((==> (((TYOF ee) GG) = (TSNK kk))) ((MADE kk) (FST ((((SRUN ee) en) ca) rr)))))))))))))))))");
+    assert(sink_show(k.sink_inputs) == " |- (! (\\ee. (! (\\en. (! (\\ca. (! (\\rr. ((==> (~ (((TYOF ee) (\\px. TSTR)) = TERR))) (SINKSOK (SND ((((SRUN ee) en) ca) rr))))))))))))");
+    assert(sink_show(k.sink_closed) == " |- (! (\\ee. (! (\\en. (! (\\ca. (! (\\rr. ((==> (~ (((TYOF ee) (\\px. TERR)) = TERR))) (SINKSOK (SND ((((SRUN ee) en) ca) rr))))))))))))");
+    assert(sink_show(k.sink_no_string) == " |- (! (\\kk. (! (\\ee. (! (\\GG. ((==> (((TYOF ee) GG) = TSTR)) (((TYOF ((SINK kk) ee)) GG) = TERR))))))))");
+    assert(sink_show(k.sink_only_own) == " |- (! (\\kk. (! (\\ee. (! (\\GG. ((==> (~ (((TYOF ee) GG) = (TSNK kk)))) (((TYOF ((SINK kk) ee)) GG) = TERR))))))))");
+    assert(sink_show(k.sink_untyped) == " |- (! (\\kk. (! (\\ss. (! (\\en. (! (\\ca. (! (\\rr. (~ (SINKSOK (SND ((((SRUN ((SINK kk) (SLIT ss))) en) ca) rr))))))))))))))");
+}

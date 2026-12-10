@@ -69,9 +69,17 @@ programs and examples compile natively and behave identically").
   check it has proved cannot fail; the native backend keeps every check.
 - **Deep recursion** stops with the C runtime's CWE-674 message: each function
   compares the stack pointer with a limit derived from `RLIMIT_STACK` at start-up.
+  What the program printed before is written out first, as at every other stop.
 - **Memory.** A garbage-collected heap (below), reserved at start-up to the C
   runtime's heap limit (`CAPSTAN_MAX_HEAP`, or three quarters of physical memory);
-  exceeding it stops the program with the same CWE-400 check.
+  exceeding it stops the program with the same CWE-400 check. The standard output
+  and input buffers are mapped beside the heap and the environment is read on the
+  start-up heap, so the limit counts only what the program allocates, from one
+  byte up. If the address space refuses the heap, its bitmap or its mark stack,
+  start-up gives back what it reserved and tries half, down to 1 MiB; a program
+  that then runs out of that smaller heap stops with `capstan: out of memory`,
+  status 102, as the C runtime does when the system refuses memory, not with the
+  limit's CWE-400.
 - **Pages.** Code is mapped read+execute, data read+write, and the stack is not
   executable: no page is ever both writable and executable.
 - **Unsupported constructs are refused.** A program using something the backend
@@ -96,7 +104,9 @@ scanning, and no word is treated as a reference unless the compiler says it is o
   the start of a live block, so a mistake in the maps could keep garbage alive but
   never make the collector touch something that is not an object.
 - **Allocation** is a machine-code fast path (an exact-size free block, or bumping);
-  everything else is Capstan: free lists by size, splitting of larger blocks, and a
+  everything else is Capstan: free lists by size, splitting of larger blocks (when no
+  small block serves, about 256 bytes are taken from the large list at once and cut into
+  blocks of the size asked, so the search is paid once for the group), and a
   collection once max(4 MiB, live bytes) have been allocated since the last, so the
   heap stays within about twice the live data. Near a heap limit the collection comes
   sooner, after half of what is left above the heap: blocks are never moved, so the top
@@ -105,7 +115,8 @@ scanning, and no word is treated as a reference unless the compiler says it is o
   is returned to the bump pointer.
 - `CAPSTAN_GC_STRESS=N` collects every N allocations; `CAPSTAN_GC_STATS` prints the
   same summary line as the C runtime at exit. When the heap limit is reached, a small
-  reserve beyond it is used to report the CWE-400 check.
+  reserve beyond it is used to report the CWE-400 check; the summary line at exit is built
+  in the same reserve, so a program that ends with its heap at the limit still reports it.
 - `CAPSTAN_GC_VERIFY` (native only, for testing) checks root completeness while a program
   runs: freed blocks are quarantined, not reused. Each is marked as freed, its payload
   filled with a pattern. If a later collection reaches one through a recorded root, an
@@ -118,6 +129,24 @@ scanning, and no word is treated as a reference unless the compiler says it is o
 
 Compared with the C collector on the same work: compiling the compiler peaks at
 39 MB of heap (C: 28 MB), and `tests/gc/churn.cap` at 6 MB.
+
+Marking is one loop over the mark stack, with the heap bounds read once, and the sweep
+links short runs of dead blocks onto the free lists itself; both check every word they
+touch against bounds shown once for the loop, and `tests/native/checked_collector.py`
+plants a fault for each of those checks. Instructions (cachegrind, x86-64) with the runtime
+of `main` at 9f2a52c1 and with the allocator changes, the program and its output unchanged:
+
+| Program | Before | After | Change |
+|---|---|---|---|
+| the compiler compiling itself to C | 57.48e9 | 33.21e9 | −42% |
+| `bench/alloc.cap` | 16.51e9 | 8.17e9 | −51% |
+| `bench/strings.cap` | 28.68e9 | 18.39e9 | −36% |
+| `tests/native/map_remove_all.cap` | 8.15e9 | 6.22e9 | −24% |
+| `tests/gc/churn.cap` | 82.71e9 | 39.35e9 | −52% |
+
+Last-level cache misses and peak RSS are within about 1% of before in each, and L1 data
+misses too, except in `map_remove_all.cap` (−3%) and `churn.cap` (−4%). `tests/native/map_remove_after_peak.cap`, which took more
+than a minute before (each removal was linear in the map's past peak size), takes 7.18e9.
 
 ## Secrets and cryptography
 
@@ -161,7 +190,12 @@ The native runtime is in two parts.
    `Map` is here too: keys in insertion order, an open-addressing index, and
    SipHash-1-3 under a random per-process key (getrandom), as in the C runtime, so
    chosen keys cannot be made to collide (CWE-407); it is checked against an
-   independent model that reproduces the published SipHash vectors. So are list
+   independent model that reproduces the published SipHash vectors. Each key's
+   hash is kept, and `remove` marks the entry dead in constant time (dead entries
+   are squeezed out when they are half of the map), as in the C runtime.
+   `escape_log`, `escape_html` and `read_line` build their result from slices of
+   the input (text that needs no escape is returned as it is), so untrusted input
+   costs memory close to the size of the result. So are list
    `insert`, `remove_at`, a stable merge sort, and `write_file`; `escape_html`,
    `escape_csv` (with the spreadsheet-formula guard, CWE-1236), `escape_json`,
    `validate_path`, `validate_range`, `taint_char`, `read_line`, `read_bytes`, and the

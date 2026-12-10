@@ -1,8 +1,11 @@
-// expect: needs the IPv4 network family, which is not in this build
+// expect: host_tcp4() needs the IPv4 network family, which is not in this build
 // spec: builtins.host
 // Capstan's network library is IPv6 only unless the build asks for IPv4 (capstanc
 // --net-ipv4): Schooner allows no IPv4 in any form (David, 7 December 2026).
 int main() {
-    if (let _a = host_tcp4("192.0.2.1", 443, 65536, 1, "public")) { return 1; }
+    // The operator's address, so that the issuer's own guard is the only error.
+    if (let addr = host_arg_address(0)) {
+        if (let _a = host_tcp4(addr, 65536, 1, "public")) { return 1; }
+    }
     return 0;
 }

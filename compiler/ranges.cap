@@ -131,14 +131,18 @@ export Rg new_rg(Checker c) {
     return new Rg{env: new Map<Iv>(), assigns: new Map<int>(), idx: new List<string>(), seqs: new List<string>(), seq_ok: false, consts: c.consts, fns: c.fns, off: c.ctx.keep_checks, collecting: false, reached: true, seen: new Map<List<Iv>>(), params: new Map<List<Iv>>()};
 }
 
+// A literal, or the negation of one. The negation of the smallest integer (which a program can
+// write: `-0x8000000000000000`) is not a value: it is left to the checked negation in the
+// compiled program, which stops with CWE-190 like any other overflow in a constant's
+// initialiser, instead of being computed, and overflowing, here in the compiler.
 int literal_value(Node e, int fallback) {
     if (e.k == N_INT) { return e.n; }
-    if (e.k == N_NEG && e.kids[0].k == N_INT) { return -e.kids[0].n; }
+    if (e.k == N_NEG && e.kids[0].k == N_INT && e.kids[0].n != I64_MIN) { return -e.kids[0].n; }
     return fallback;
 }
 
 bool is_literal(Node e) {
-    return e.k == N_INT || (e.k == N_NEG && e.kids[0].k == N_INT);
+    return e.k == N_INT || (e.k == N_NEG && e.kids[0].k == N_INT && e.kids[0].n != I64_MIN);
 }
 
 bool is_int_arith(Node e) {

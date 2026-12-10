@@ -1,0 +1,25 @@
+// spec: stmt.assign expr.order types.struct types.list
+// The order of an assignment: the target's receiver (and index), then the value, then the
+// store. The C backend and the native backend did this; stage 0 evaluated the value of
+// `a.f = e` before `a`. (The target of a compound assignment may not contain a call; it reads
+// the old value before the right-hand side: tests/accept/compound_assignment_order.cap.)
+struct S { int v; S? next; }
+S recv(S s) { println("receiver"); return s; }
+List<int> list(List<int> xs) { println("list"); return xs; }
+int index(int i) { println("index"); return i; }
+int value(int v) { println("value"); return v; }
+S fresh(int v) { println("new value"); return new S{v: v, next: none}; }
+int main() {
+    S s = new S{v: 0, next: none};
+    recv(s).v = value(1);
+    recv(s).next = fresh(2);
+    recv(recv(s)).v = value(3) + value(4);
+    List<int> xs = new List<int>();
+    xs.push(0);
+    xs.push(0);
+    list(xs)[index(1)] = value(5);
+    s.v += value(6);
+    xs[0] += value(7);
+    println(int_to_str(s.v) + " " + int_to_str(xs[0]) + " " + int_to_str(xs[1]));
+    return 0;
+}

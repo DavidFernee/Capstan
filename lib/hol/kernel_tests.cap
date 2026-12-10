@@ -230,6 +230,28 @@ test "two definitions with the same name are different constants" {
     assert(hol_is_some_thm(hol_trans(must(sym(d1)), d3)));
 }
 
+test "a long chain of copies of one constant: still that constant, and no other" {
+    // Each comparison below hangs the copies' representative under a new copy, so without
+    // path compression in the kernel's k_find the chain from c0 grows by one a round.
+    HolTerm t = truth_tm();
+    HolTerm f = tm(hol_rand(tm(hol_rator(hol_concl(must(hol_def_false()))))));
+    Thm d0 = must(hol_new_definition("c", t));
+    Thm other = must(hol_new_definition("c", f));
+    Thm prev = d0;
+    for (int i = 0; i < 300; i += 1) {
+        Thm di = must(hol_new_definition("c", t));
+        assert(hol_is_some_thm(hol_trans(must(sym(di)), d0)));
+        assert(hol_is_some_thm(hol_trans(must(sym(prev)), di)));
+        assert(!hol_is_some_thm(hol_trans(must(sym(di)), other)));
+        assert(!hol_is_some_thm(hol_trans(must(sym(other)), d0)));
+        prev = di;
+    }
+    // Every copy is the first constant, in both directions, after the chains are compressed.
+    assert(hol_is_some_thm(hol_trans(must(sym(d0)), prev)));
+    assert(hol_is_some_thm(hol_trans(must(sym(prev)), d0)));
+    assert(!hol_is_some_thm(hol_trans(must(sym(prev)), other)));
+}
+
 test "type definitions need a theorem without hypotheses" {
     HolTerm b = hol_mk_var("b", hol_ty_bool());
     HolTerm pred = tm(hol_mk_abs(b, b));

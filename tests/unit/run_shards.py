@@ -1,28 +1,32 @@
 #!/usr/bin/env python3
 """The shards of tests/run.sh are exactly the whole suite.
 
-CI runs the pull-request suite as three parallel jobs (CAPSTAN_SHARD=hol, native, rest). This
-checks, without running anything, that:
+CI runs the pull-request suite as five parallel jobs (CAPSTAN_SHARD=hol, hol2, native, rest,
+rest2). This checks, without running anything, that:
   - every section is inside exactly one shard block (`if in_shard X; then  # shard X` ...
     `fi  # shard X`, at the start of a line, not nested);
   - between the first block and the summary line, nothing outside a block runs (only blank lines
     and comments), so no test runs only when CAPSTAN_SHARD=all;
-  - the shards are hol, native and rest, and the `ci` workflow's pull-request matrix runs each of
-    them, for every OS and compiler it tests;
+  - the shards are hol, hol2, native, rest and rest2, and the `ci` workflow's pull-request matrix
+    runs each of them, for every OS and compiler it tests;
+  - the HOL libraries, which shards hol and hol2 share, are each in exactly one of them: hol_part
+    takes alternate lines of one list, shard hol runs and reports part 1 and shard hol2 part 0,
+    and nothing else runs or reports a part;
   - in ci.yml, portable-assurance.yml and anchor-smoke.yml, ordinary pull requests may run a subset
     of the platforms, but merge-train pull requests (train/*) and every other event run all three
     (ubuntu-latest/gcc, ubuntu-latest/clang, macos-latest/clang), so no platform is dropped.
 With --self-test it also checks that these rules reject a section outside a block, a nested block,
-mismatched ends, code between blocks and a shard missing from the workflow.
+mismatched ends, code between blocks, a shard missing from the workflow, and a HOL part that is
+run twice, not run, not reported or reported in the wrong shard.
 """
 import os
 import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-SHARDS = ("hol", "native", "rest")
-OPEN = re.compile(r"^if in_shard ([a-z]+); then  # shard \1$")
-CLOSE = re.compile(r"^fi  # shard ([a-z]+)$")
+SHARDS = ("hol", "hol2", "native", "rest", "rest2")
+OPEN = re.compile(r"^if in_shard ([a-z0-9]+); then  # shard \1$")
+CLOSE = re.compile(r"^fi  # shard ([a-z0-9]+)$")
 SECTION = re.compile(r"^\s*section [\"$]")
 SUMMARY = re.compile(r'^echo "\$pass passed')
 MATRIX = re.compile(r"""fromJSON\(github\.event_name == 'schedule' && '\["all"\]' \|\| '(\[[^']*\])'\)""")
@@ -71,6 +75,40 @@ def check_run_sh(text):
     return errors, sections
 
 
+HOL_PART = """hol_part() { hol_order | awk -v part="$1" 'NR % 2 == part'; }"""
+HOL_LINES = {   # shard: the lines that run and report its part, each exactly once, in that shard only
+    "hol": ('if [[ "$SHARD" == all ]]; then hol_order | hol_run; else hol_part 1 | hol_run; fi', "hol_report 1"),
+    "hol2": ('[[ "$SHARD" == all ]] || hol_part 0 | hol_run', "hol_report 0"),
+}
+
+
+def check_hol_parts(text):
+    """Shards hol and hol2 split the HOL libraries exactly: alternate lines of one list."""
+    errors, cur, seen = [], None, {}
+    lines = text.split("\n")
+    if sum(l.startswith(HOL_PART) for l in lines) != 1 or sum(l.startswith("hol_part()") for l in lines) != 1:
+        errors.append("tests/run.sh: hol_part must be defined once, as %s" % HOL_PART)
+    for i, line in enumerate(lines, 1):
+        m_open, m_close = OPEN.match(line), CLOSE.match(line)
+        if m_open:
+            cur = m_open.group(1)
+        elif m_close:
+            cur = None
+        elif re.search(r"\bhol_(run|report)\b", line) and not re.match(r"hol_(run|report)\(\) \{", line) \
+                and not line.lstrip().startswith("#"):
+            if cur not in HOL_LINES or line not in HOL_LINES[cur]:
+                errors.append("line %d: HOL libraries run or reported outside their shard's two lines: %s"
+                              % (i, line.strip()[:80]))
+            else:
+                seen[(cur, line)] = seen.get((cur, line), 0) + 1
+    for shard, want in HOL_LINES.items():
+        for line in want:
+            if seen.get((shard, line), 0) != 1:
+                errors.append("shard %s must have exactly one line '%s' (found %d)"
+                              % (shard, line, seen.get((shard, line), 0)))
+    return errors
+
+
 PLATFORMS = [{"os": "ubuntu-latest", "cc": "gcc"}, {"os": "ubuntu-latest", "cc": "clang"},
              {"os": "macos-latest", "cc": "clang"}]
 PLATFORM_WORKFLOWS = ("ci.yml", "portable-assurance.yml", "anchor-smoke.yml")
@@ -115,7 +153,7 @@ def check_workflow(text):
     if not m:
         return ["ci.yml: no shard matrix of the form fromJSON(github.event_name == 'schedule' && "
                 "'[\"all\"]' || '[...]')"]
-    got = re.findall(r'"([a-z]+)"', m.group(1))
+    got = re.findall(r'"([a-z0-9]+)"', m.group(1))
     if sorted(got) != sorted(SHARDS):
         return ["ci.yml: pull-request shards are %s, not %s" % (got, list(SHARDS))]
     return []
@@ -124,7 +162,9 @@ def check_workflow(text):
 def self_test():
     good = ('section() { :; }\nif in_shard rest; then  # shard rest\nsection "a"\nfi  # shard rest\n'
             '# comment\nif in_shard hol; then  # shard hol\nsection "b"\nfi  # shard hol\n'
+            'if in_shard hol2; then  # shard hol2\nsection "b2"\nfi  # shard hol2\n'
             'if in_shard native; then  # shard native\nsection "c"\nfi  # shard native\n'
+            'if in_shard rest2; then  # shard rest2\nsection "a2"\nfi  # shard rest2\n'
             'echo "$pass passed"\n')
     assert check_run_sh(good)[0] == [], check_run_sh(good)
     bad = {
@@ -137,9 +177,21 @@ def self_test():
     }
     for what, text in bad.items():
         assert check_run_sh(text)[0], "self-test: %s was not rejected" % what
-    wf = """shard: ${{ fromJSON(github.event_name == 'schedule' && '["all"]' || '["hol","native","rest"]') }}"""
+    wf = """shard: ${{ fromJSON(github.event_name == 'schedule' && '["all"]' || '["hol","hol2","native","rest","rest2"]') }}"""
     assert check_workflow(wf) == []
     assert check_workflow(wf.replace(',"rest"', ""))
+    assert check_workflow(wf.replace(',"hol2"', "")), "the second HOL shard missing from the workflow"
+    hol = (HOL_PART + "   # comment\nhol_run() {\n  xargs\n}\nhol_report() {\n}\n"
+           "if in_shard hol; then  # shard hol\n%s\n%s\nfi  # shard hol\n"
+           "if in_shard hol2; then  # shard hol2\n%s\n%s\nfi  # shard hol2\n" % (HOL_LINES["hol"] + HOL_LINES["hol2"]))
+    assert check_hol_parts(hol) == [], check_hol_parts(hol)
+    assert check_hol_parts(hol.replace("NR % 2 == part", "NR % 3 == part")), "parts that do not cover the list"
+    assert check_hol_parts(hol.replace("hol_report 0\n", "")), "a part not reported"
+    assert check_hol_parts(hol.replace("hol_report 0\n", "hol_report 1\n")), "a part reported in the wrong shard"
+    assert check_hol_parts(hol.replace("hol_report 1\n", "hol_report 1\nhol_report 1\n")), "a part reported twice"
+    assert check_hol_parts(hol.replace(HOL_LINES["hol2"][0] + "\n", "")), "a part not run"
+    assert check_hol_parts(hol.replace("hol_part 0 | hol_run", "hol_part 1 | hol_run")), "the same part run in both shards"
+    assert check_hol_parts(hol + "hol_report 0\n"), "a report outside the shards"
     assert check_workflow("shard: [hol]")
     assert check_generated("      " + GENERATED + "\n") == []
     assert check_generated("      CAPSTAN_GENERATED: defer\n"), "always deferred"
@@ -164,7 +216,9 @@ def main(argv):
     if "--self-test" in argv:
         self_test()
     with open(os.path.join(ROOT, "tests", "run.sh"), encoding="utf-8") as f:
-        errors, sections = check_run_sh(f.read())
+        run_sh = f.read()
+        errors, sections = check_run_sh(run_sh)
+        errors += check_hol_parts(run_sh)
     with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
         text = f.read()
         errors += check_workflow(text) + check_generated(text)
@@ -174,7 +228,7 @@ def main(argv):
     if errors:
         print("\n".join(errors))
         return 1
-    print("tests/run.sh shards cover the suite: %s sections, each in one shard; ci.yml runs all three; trains and main run every platform in %s%s"
+    print("tests/run.sh shards cover the suite: %s sections, each in one shard; the HOL libraries are split exactly between hol and hol2; ci.yml runs all five; trains and main run every platform in %s%s"
           % (", ".join("%s %d" % (s, sections[s]) for s in SHARDS), ", ".join(PLATFORM_WORKFLOWS),
              "; negative controls rejected" if "--self-test" in argv else ""))
     return 0

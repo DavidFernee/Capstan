@@ -9,3 +9,9 @@
   formats `->` and closure bars. SPEC "Function types and closures", area `decl.closure`;
   accept test `closures.cap` (C, native and stage 0 agree), three reject and two diagnostics
   tests.
+- Stage 0 agrees with the C and native backends on two closure cases it got wrong: `?` inside a
+  closure body now returns from the closure (it returned from the enclosing function, silently
+  ending it), and a second closure in one statement is hoisted beside the first instead of into
+  its body (`NameError`). Accept test `closures_try.cap`: `?` in block and expression closures,
+  in a function that also uses `?`, two closures in one call and in one struct literal, and a
+  closure returning a closure.
