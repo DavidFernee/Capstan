@@ -51,7 +51,7 @@ def native_build(compiler, tmp, tag, prog="generational"):
     out = os.path.join(tmp, tag + ".n")
     src = os.path.join(ROOT, "tests", "gc", prog + ".cap")
     subprocess.run([compiler, "native", "-o", out, "--rt", RT, src], check=True, capture_output=True)
-    os.chmod(out, 0o755)
+    os.chmod(out, 0o700)  # owner-only: the binary lives in a private temp directory
     return out
 
 
