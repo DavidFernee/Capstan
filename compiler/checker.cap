@@ -2402,32 +2402,59 @@ string env_names_error(string r) {
 // Across the whole program: every env_get() names a variable some host_env() grants (so a read
 // of a variable no Environment names is refused here, not only when it runs), and no variable
 // read by secret_env() is granted to an Environment, which would read the secret as text
-// (CWE-200). Which Environment a read uses is checked when it runs.
+// (CWE-200). In a program with a main, what code outside tests reads must be granted outside
+// tests: a grant made only in a test does not reach main. Which Environment a read uses is
+// checked when it runs.
 void check_env_names(Checker c, List<Node> decls) {
-    Map<int> granted = new Map<int>();
-    List<Node> issues = new List<Node>();
+    Map<int> granted = new Map<int>();       // by host_env() outside tests
+    Map<int> test_granted = new Map<int>();  // by host_env() in a test
     List<Node> reads = new List<Node>();
+    List<Node> test_reads = new List<Node>();
     List<Node> secrets = new List<Node>();
-    for (int i = 0; i < decls.len(); i += 1) { env_names_walk(decls[i], issues, reads, secrets); }
-    for (int i = 0; i < issues.len(); i += 1) {
-        string r = issues[i].kids[0].s;
-        if (env_names_error(r) == "") {
-            int start = 0;
-            for (int j = 0; j <= r.len(); j += 1) {
-                if (j == r.len() || r.at(j) == ',') { granted.set(r.slice(start, j), 1); start = j + 1; }
-            }
+    bool has_main = false;
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        if (d.k == N_FN && d.s == "main") { has_main = true; }
+        List<Node> issues = new List<Node>();
+        if (d.k == N_TEST) {
+            env_names_walk(d, issues, test_reads, secrets);
+            env_grant(issues, test_granted);
+        } else {
+            env_names_walk(d, issues, reads, secrets);
+            env_grant(issues, granted);
         }
     }
     for (int i = 0; i < reads.len(); i += 1) {
         Node nm = reads[i].kids[1];
         if (env_name_error(nm.s) == "" && !granted.has(nm.s)) {
+            if (test_granted.has(nm.s) && !has_main) { continue; }
+            string where = "no host_env() in the program grants";
+            if (test_granted.has(nm.s)) { where = "only a host_env() in a test grants, so main cannot hand it on"; }
+            error_at(c.ctx, nm, "CWE-862", "env_get() reads '" + nm.s + "', which " + where + "; name it in the host_env() literal of the Environment this code is given");
+        }
+    }
+    for (int i = 0; i < test_reads.len(); i += 1) {
+        Node nm = test_reads[i].kids[1];
+        if (env_name_error(nm.s) == "" && !granted.has(nm.s) && !test_granted.has(nm.s)) {
             error_at(c.ctx, nm, "CWE-862", "env_get() reads '" + nm.s + "', which no host_env() in the program grants; name it in the host_env() literal of the Environment this code is given");
         }
     }
     for (int i = 0; i < secrets.len(); i += 1) {
         Node nm = secrets[i].kids[0];
-        if (granted.has(nm.s)) {
+        if (granted.has(nm.s) || test_granted.has(nm.s)) {
             error_at(c.ctx, nm, "CWE-200", "secret_env() reads '" + nm.s + "', which a host_env() also grants, so the secret could be read as text; read it only with secret_env()");
+        }
+    }
+}
+
+void env_grant(List<Node> issues, Map<int> into) {
+    for (int i = 0; i < issues.len(); i += 1) {
+        string r = issues[i].kids[0].s;
+        if (env_names_error(r) == "") {
+            int start = 0;
+            for (int j = 0; j <= r.len(); j += 1) {
+                if (j == r.len() || r.at(j) == ',') { into.set(r.slice(start, j), 1); start = j + 1; }
+            }
         }
     }
 }
@@ -3153,6 +3180,10 @@ Type check_call(Checker c, Node e) {
                 error_at(c.ctx, e, "", "secret_env() takes the variable name as a string literal");
             } else if (literal_has_nul(e.kids[0])) {
                 error_at(c.ctx, e.kids[0], "CWE-158", "secret_env() variable name must not contain NUL");
+            } else if (env_name_error(e.kids[0].s) != "") {
+                // A name with '=' would match another variable's entry (getenv("A=X") finds
+                // "A=X=..."), so it could read a variable an Environment grants (CWE-200).
+                error_at(c.ctx, e.kids[0], "CWE-732", "secret_env() takes a portable variable name, a letter or '_' followed by letters, digits and '_', at most 128 bytes; here " + env_name_error(e.kids[0].s));
             }
             expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "secret_env() explicit byte limit");
         }

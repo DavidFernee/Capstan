@@ -11,7 +11,8 @@ Usage: python3 -I tests/env/env_ops.py ROOT [--native]
 import os, platform, subprocess, sys, tempfile
 
 ENV = {b"CAP_ENV_SETX": b"wrong", b"CAP_ENV_SET": b"h\xc3\xa9llo", b"CAP_ENV_EMPTY": b"",
-       b"CAP_ENV_BIG": b"12345", b"CAP_ENV_OTHER": b"other", b"PATH": b"/usr/bin:/bin"}
+       b"CAP_ENV_BIG": b"12345", b"CAP_ENV_OTHER": b"other",
+       b"CAP_ENV_SECRET": b"X=hunter2", b"PATH": b"/usr/bin:/bin"}
 
 def expected():
     return {
@@ -49,12 +50,25 @@ def main():
                     print("FAIL %s %r: expected %r in %r" % (name, mode, msg, r.stderr[-300:])); return 1
                 outputs.setdefault(mode, {})[name] = r.stdout
         first = outputs[""]["C"].decode("latin-1").splitlines()
-        if first != ["set 6 [h\xc3\xa9llo]", "empty 0 []", "unset none", "exact 5 [12345]", "zero 0 []"]:
+        if first != ["set 6 [h\xc3\xa9llo]", "empty 0 []", "unset none", "exact 5 [12345]", "zero 0 []", "secret true"]:
             print("FAIL C: %r" % first); return 1
         for mode, got in outputs.items():
             if len(set(got.values())) != 1:
                 print("FAIL %r: backends disagree: %r" % (mode, got)); return 1
-        print("pass  environment capabilities: %s agree (%d cases; absent and empty distinct, bound, grant, close)"
+        # The checker refuses a secret_env() name that is not portable; stage 0, which has no
+        # checker, shows the runtime refusing it too: getenv("CAP_ENV_SECRET=X") would find the
+        # entry CAP_ENV_SECRET=X=hunter2 (E8). The C runtime's half is in tests/unit/test_runtime.c.
+        raw = os.path.join(tmp, "raw.cap"); raw0 = os.path.join(tmp, "raw0.py")
+        with open(raw, "w") as f:
+            f.write('int main() { if (let k = secret_env("CAP_ENV_SECRET=X", 64)) { println("read"); } else { println("none"); } return 0; }\n')
+        r = subprocess.run([cc, "check", raw], capture_output=True, text=True)
+        if r.returncode == 0 or "portable variable name" not in r.stdout + r.stderr:
+            print("FAIL the checker accepted secret_env(\"CAP_ENV_SECRET=X\")"); return 1
+        subprocess.run([sys.executable, "-I", os.path.join(root, "bootstrap", "capstan0.py"), raw0, raw], check=True)
+        r = subprocess.run([sys.executable, "-I", raw0], capture_output=True, env=ENV, timeout=120)
+        if r.stdout != b"none\n":
+            print("FAIL stage 0 read secret_env(\"CAP_ENV_SECRET=X\"): %r" % r.stdout); return 1
+        print("pass  environment capabilities: %s agree (%d cases; absent and empty distinct, bound, grant, close, secret; a non-portable secret_env name refused by the checker and stage 0)"
               % (", ".join(n for n, _ in builds), len(outputs)))
         return 0
 

@@ -6,4 +6,6 @@
   (CWE-862). `host_env` gives `none` in a set-ID process. Nothing sets or unsets a variable (CWE-426,
   CWE-427). `Environment` is Move. C and native backends and stage 0, with an agreement test.
 - `secret_env()` is callable only in `main` or a test (CWE-250, CWE-526), and a name it reads may not
-  also be granted by a `host_env()` (CWE-200). Every existing caller was already in `main` or a test.
+  also be granted by a `host_env()` (CWE-200). Its name must be a portable name (CWE-732), so that
+  `secret_env("APP=X")` cannot read `APP` through getenv's `APP=X=...` match, and it gives none in a
+  set-ID process. Every existing caller was already in `main` or a test.

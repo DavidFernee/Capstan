@@ -20,7 +20,10 @@ int main() {
     string mode = "";
     if (a.len() > 0) { mode = a[0]; }
     if (let e = host_env("CAP_ENV_SET,CAP_ENV_EMPTY,CAP_ENV_UNSET,CAP_ENV_BIG")) {
-        if (mode == "") { read_all(e); }
+        if (mode == "") {
+            read_all(e);
+            if (let k = secret_env("CAP_ENV_SECRET", 64)) { println("secret " + to_text(secret_eq(k, "X=hunter2"))); } else { println("secret none"); }
+        }
         if (mode == "big") { show(e, "big", env_get(e, "CAP_ENV_BIG", 4)); }
         if (mode == "limit") { show(e, "limit", env_get(e, "CAP_ENV_BIG", 1048577)); }
         if (mode == "closed") {

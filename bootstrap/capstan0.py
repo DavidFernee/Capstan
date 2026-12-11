@@ -1487,7 +1487,10 @@ def b_taint(s): return s
 def b_sql_query(tmpl, *a): b_println("[sql] " + b_escape_log(tmpl) + "".join(" $%d=%s" % (i + 1, b_escape_log(x)) for i, x in enumerate(a)))
 def b_run(prog, *a): b_println("[run] " + b_escape_log(prog) + "".join(" argv[%d]=%s" % (i + 1, b_escape_log(x)) for i, x in enumerate(a)))
 def b_secret_env(n, mx):
+    # only a portable name: "A=X" would match the entry "A=X=...", the variable A (E8)
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", n): return None
     if mx < 0 or mx > (1 << 20): _panic("secret_env() limit outside 0..1 MiB", "CWE-789")
+    if _env_secure_process(): return None
     value = os.environ.get(n)
     if value is not None and _filesystem_bytes_len(value) > mx:
         _panic("secret environment value exceeds explicit byte limit", "CWE-789")

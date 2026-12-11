@@ -2020,11 +2020,11 @@ bool rt_ct_eq(string a, string b) {
 
 // cap_secret_env_bounded: the value of NAME, copied straight into a new string (no other
 // copy of it is made), or none.
+// Only a portable name is looked up: "A=X" would match the entry "A=X=...", the variable A (E8).
 string? rt_secret_env(string name, int max, int loc) {
-    for (int c = 0; c < name.len(); c += 1) {
-        if (name.at(c) == 0) { return none; }
-    }
+    if (!rt_env_name_ok(name)) { return none; }
     if (max < 0 || max > 1048576) { rt_panic("secret_env() limit outside 0..1 MiB", "CWE-789", loc); }
+    if (rt_net_secure_process()) { return none; }
     int n = rt_envc();
     int head = name.len() + 1;
     for (int i = 0; i < n; i += 1) {

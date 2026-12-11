@@ -47,13 +47,23 @@ read an ordinary, non-secret variable such as `LANG` or a configuration director
 - **E7. Set-ID processes.** In a set-user-ID or set-group-ID process (`AT_SECURE` on Linux,
   `issetugid()` on macOS) `host_env` gives `none`: the environment belongs to the less
   privileged caller, as glibc's `secure_getenv()` decides and as `host_arg_address` does for
-  argv (SINK-TYPES-NETWORK-V0.1 C8).
+  argv (SINK-TYPES-NETWORK-V0.1 C8). `secret_env` gives `none` there too (review rv35; the
+  fail-closed choice, to be confirmed by David). Stage 0's check is weaker on macOS: Python has no
+  `issetugid()`, so it compares real and effective user and group IDs only.
 - **E8. Secrets.** `secret_env("NAME", max)` → `Secret?` keeps its form, but is now callable only
-  in `main` or a test (CWE-250, CWE-526): the Secret is read once and handed on, so no library
+  in `main` or a test (CWE-250, CWE-526), and its name must be a portable name as in E2 (CWE-732).
+  Without that, `secret_env("APP=X", 64)` would read the variable `APP` (glibc's `getenv("APP=X")`
+  matches the entry `APP=X=…`, and so did the native runtime's prefix match), getting round the
+  rule below (review rv35). The checker refuses such a name, and all three runtimes give `none`
+  for one. The old accept test `secret_env_backslash_digits` (a name with a backslash) is now a
+  reject test for the same reason: the Secret is read once and handed on, so no library
   reads the environment. A name read with `secret_env` may not also be granted by a `host_env`
   anywhere in the program (CWE-200), so a secret cannot be read again as text. Every existing
   caller in `lib/`, `tools/` and `tests/` already called it from `main` or a test, so none
   changed.
+- **E8a. Grants in tests.** In a program with a `main`, a name read by code outside tests must be
+  granted by a `host_env` outside tests: a grant made only in a test cannot reach `main`
+  (review rv35). In a library compiled with its tests and no `main`, test grants count.
 - **E9. Sendability.** `Environment` is **Move** (A4: host authorities): it is handed over by
   identity, never copied.
 
@@ -92,3 +102,5 @@ int main() {
   the authority form would let `main` delegate the read, at the cost of changing every
   `secret_env` call, including the CWE atlas's programs (which needs a `tools/k0/study.py` re-run).
 - `secret_env` still does not remove the host's copy of the value (CWE-526, SPEC).
+- Names are case-sensitive, as on POSIX. A Windows port would have to fold case when it compares
+  a read with the grant, since the Windows environment is case-insensitive.

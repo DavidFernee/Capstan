@@ -1668,13 +1668,18 @@ static void cap_run(CapStr *prog, CapList *argv) {
 /* ------------------------------------------------------------------ */
 
 #define CAP_SECRET_ENV_MAX_BYTES ((int64_t)1 << 20)
+static bool cap_env_name_ok(const char *p, int64_t n);
+static bool cap_net_secure_process(void);
 static CapStr *cap_secret_env_bounded(CapStr *name, int64_t max, int64_t loc) {
-    /* getenv() accepts a NUL-terminated name, while CapStr is length-delimited.
-       Reject embedded NULs rather than silently resolving a truncated name. */
-    if (!name || name->len < 0 ||
-        memchr(name->data, '\0', (size_t)name->len) != NULL) return NULL;
+    /* getenv() accepts a NUL-terminated name, while CapStr is length-delimited, and
+       getenv("A=X") finds the entry "A=X=...", the variable A. Only a portable name
+       ([A-Za-z_][A-Za-z0-9_]{0,127}, as host_env grants) is looked up; any other gives none,
+       as the checker refuses it (docs/proposals/ENV-CAPABILITY-V0.1.md, E8). */
+    if (!name || !cap_env_name_ok(name->data, name->len)) return NULL;
     if (CAP_UNLIKELY(max < 0 || max > CAP_SECRET_ENV_MAX_BYTES))
         cap_panic("secret_env() limit outside 0..1 MiB", "CWE-789", loc);
+    /* In a set-ID process the environment belongs to the less privileged caller (E7). */
+    if (cap_net_secure_process()) return NULL;
     const char *v = getenv(name->data);
     if (!v) return NULL;
     size_t value_len = strnlen(v, (size_t)max + 1);

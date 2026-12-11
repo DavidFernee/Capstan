@@ -1149,6 +1149,19 @@ static void test_secret_env_name(void) {
     CHECK(cap_secret_env(cap_str_new(truncated_name, (int64_t)sizeof truncated_name - 1)) == NULL);
     unsetenv("CAPSTAN_UNIT_SECRET_PREFIX");
 }
+/* getenv("A=X") finds the entry "A=X=...", the variable A: secret_env looks up only portable
+   names, so a name with '=' cannot read another variable (ENV-CAPABILITY-V0.1 E8). */
+static void test_secret_env_equals_name(void) {
+    setenv("CAPSTAN_UNIT_EQ", "X=hunter2", 1);
+#ifdef __GLIBC__
+    /* control: plain getenv() does find it */
+    CHECK(getenv("CAPSTAN_UNIT_EQ=X") != NULL && strcmp(getenv("CAPSTAN_UNIT_EQ=X"), "hunter2") == 0);
+#endif
+    CHECK(cap_secret_env(CAP_LIT("CAPSTAN_UNIT_EQ=X", 17)) == NULL);
+    CHECK(cap_secret_env(CAP_LIT("CAPSTAN_UNIT_EQ", 15)) != NULL);
+    CHECK(cap_secret_env(CAP_LIT("1CAPSTAN", 8)) == NULL);
+    unsetenv("CAPSTAN_UNIT_EQ");
+}
 
 static void test_secret_wipe(void) {
     make_secrets();
@@ -1578,6 +1591,7 @@ int main(void) {
     test_gc_release();
     test_gc_reuse_released();
     test_secret_env_name();
+    test_secret_env_equals_name();
     test_secret_wipe();
     test_gc_secret_free_slots();
     test_gc_large_secret_mapping();
