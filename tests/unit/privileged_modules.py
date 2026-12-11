@@ -28,6 +28,7 @@ import sys
 import tempfile
 
 PRIV_ALL = 7
+PRIV_SEACHEST_INTERNAL, PRIV_SEACHEST_TESTS = 8, 16
 
 
 def fail(msg):
@@ -36,7 +37,7 @@ def fail(msg):
 
 
 def make_list(root, name):
-    text = open(os.path.join(root, "Makefile")).read()
+    text = open(os.path.join(root, "Makefile")).read().replace("\\\n", " ")
     m = re.search(r"^%s\s*=\s*(.*)$" % re.escape(name), text, re.M)
     if not m:
         fail("the Makefile defines no " + name)
@@ -84,10 +85,29 @@ def check_table(root):
         fail("PRIV_COMPILER is not SRC without the table: %s" % sorted(set(compiler) ^ set(src)))
     text = open(os.path.join(root, table[0])).read()
     pinned = dict((d, int(p)) for d, p in re.findall(r'digest == "([0-9a-f]{64})"\) \{ return (\d+); \}', text))
+    sc_compiler = make_list(root, "PRIV_SEACHEST_COMPILER")
+    sc_tests = make_list(root, "PRIV_SEACHEST_TESTS")
+    if not set(sc_compiler) <= set(compiler):
+        fail("PRIV_SEACHEST_COMPILER names a file that is not the compiler's: %s" % sorted(set(sc_compiler) - set(compiler)))
+    if not sc_tests or any(not f.startswith("tests/seachest/") for f in sc_tests):
+        fail("PRIV_SEACHEST_TESTS must name Seachest's own tests and only them: %s" % sc_tests)
+    seachest_roles = PRIV_SEACHEST_INTERNAL | PRIV_SEACHEST_TESTS
+    want = {}
     for f in compiler:
+        want[hashlib.sha256(open(os.path.join(root, f), "rb").read()).hexdigest()] = (
+            f, PRIV_ALL | (PRIV_SEACHEST_INTERNAL if f in sc_compiler else 0))
+    for f in sc_tests:
         digest = hashlib.sha256(open(os.path.join(root, f), "rb").read()).hexdigest()
-        if pinned.get(digest) != PRIV_ALL:
-            fail("the table does not pin %s with every privilege (rebuild with make)" % f)
+        if digest in want:
+            fail("%s has the text of a compiler module" % f)
+        want[digest] = (f, PRIV_SEACHEST_TESTS)
+    for digest, (f, privileges) in want.items():
+        if pinned.get(digest) != privileges:
+            fail("the table does not pin %s with exactly privileges %d (rebuild with make)" % (f, privileges))
+    # Seachest's roles are pinned only for those two lists, exactly.
+    for digest, privileges in pinned.items():
+        if privileges & seachest_roles and digest not in want:
+            fail("the table gives a Seachest role to a text in neither Seachest list (%s)" % digest)
     if hashlib.sha256(open(os.path.join(root, table[0]), "rb").read()).hexdigest() in pinned:
         fail("the table pins itself")
     return src, table[0], len(pinned)
@@ -196,6 +216,21 @@ def check_seachest_tests(root, capstanc, work):
     code, out = run([capstanc, "check", "--seachest-tests", api, evil], proj)
     if code != 1 or "error[CWE-489]: seachest_open_for_failure_test() is for Seachest's own tests" not in out:
         fail("%s: forged failure-test service not refused (exit %d): %s" % (name, code, out[:800]))
+    # --privileged-tests is no Seachest test authority: not the failure-test service, not the clock.
+    code, out = run([capstanc, "check", "--seachest-tests", "--privileged-tests", evil, api], proj)
+    if code != 1 or "error[CWE-489]: seachest_open_for_failure_test() is for Seachest's own tests" not in out:
+        fail("%s: --privileged-tests granted the failure-test service (exit %d): %s" % (name, code, out[:800]))
+    clock = os.path.join(proj, "ordinary", "clock.cap")
+    open(clock, "w").write("int main() { return seachest_clock_ns() & 1; }\n")
+    code, out = run([capstanc, "check", "--seachest-tests", "--privileged-tests", clock], proj)
+    if code != 1 or "error[CWE-284]: seachest_clock_ns() is internal to Seachest" not in out:
+        fail("%s: --privileged-tests granted the clock (exit %d): %s" % (name, code, out[:800]))
+    # A release build is never a test build.
+    genuine = os.path.join(proj, "ordinary", "timer.cap")
+    open(genuine, "wb").write(original)
+    code, out = run([capstanc, "check", "--release", "--seachest-tests", genuine], proj)
+    if code != 2 or "--seachest-tests" not in out:
+        fail("%s: --seachest-tests with --release not refused (exit %d): %s" % (name, code, out[:600]))
 
 
 def main():

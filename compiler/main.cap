@@ -206,14 +206,19 @@ int main() {
         } else if (arg == "--release") {
             ctx.release = true;
         } else if (arg == "--seachest-tests") {
-            // A build of Seachest's own tests, or of the compiler: files in tests/seachest/
-            // or compiler/ may then reach Seachest's internals, its nanosecond clock and its
-            // failure-test service. Without the flag a file's location grants nothing.
+            // A build of Seachest's own tests, or of the compiler: files whose text the build
+            // pinned for it (the Makefile's PRIV_SEACHEST_TESTS and PRIV_SEACHEST_COMPILER) may
+            // then reach Seachest's internals, and the tests its nanosecond clock and its
+            // failure-test service. A file's location grants nothing, with the flag or without
+            // it. Refused with --release below.
             ctx.seachest_tests = true;
         } else if (arg == "--privileged-tests") {
             // A build of the compiler's own tests (option A, docs/proposals/CSOURCE-V0.2.md section
             // 12): every privilege for the files named on this command line, and only for them;
             // what they import is judged by its content as always. Refused with --release below.
+            // With --seachest-tests it also lets them call Seachest's internals as the compiler's
+            // pinned modules may (a mutated native.cap), but never Seachest's test services, clock
+            // or jitter controls, which are only for its pinned tests.
             privileged_tests = true;
         } else if (arg == "--net-ipv4") {
             // The IPv4 network family (host_tcp4, host_udp4) exists only in a build that
@@ -277,6 +282,10 @@ int main() {
     }
     if (privileged_tests && ctx.release) {
         println("capstanc: --privileged-tests is for the compiler's own tests and cannot be used with --release");
+        return 2;
+    }
+    if (ctx.seachest_tests && ctx.release) {
+        println("capstanc: --seachest-tests is for Seachest's own tests and the compiler's build, and cannot be used with --release");
         return 2;
     }
     if (cmd != "check" && sendable) {
@@ -477,7 +486,7 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
             ctx.sources.push(src);
             members[index] = seachest_member(path, src);
             privileges[index] = privileged_member(src);
-            if (ofile < 0 && qi - 1 < privileged_named) { privileges[index] = PRIV_ALL; }
+            if (ofile < 0 && qi - 1 < privileged_named) { privileges[index] = privileges[index] | PRIV_ALL | PRIV_SEACHEST_INTERNAL; }
             if (seachest_copy_differs(path, src)) {
                 report(ctx, index, 0, true, "CWE-494", "lib/seachest/" + seachest_rel(path) + " is not Seachest as this compiler pins it (its text differs from the compiler's copy or SHA-256, or it is no file of Seachest); a modified, substituted or added Seachest file is refused");
                 continue;

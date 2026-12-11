@@ -692,7 +692,31 @@ native, with the natively compiled one) checks:
 `tests/reject/privileged_*.cap` and `tests/reject/file_format_constructor.cap` are refused without
 the flag. The bootstrap fixpoint (C and native) shows the real compiler builds.
 
-**Left as it was.** Seachest's internals are still granted to `--seachest-tests` builds by a
-`compiler/` or `tests/seachest/` path (`seachest_internals_granted` in `compiler/checker.cap`).
-That is the same class of path rule as rv22, for a different privilege. It is reported here for a
-follow-up and is not changed by this work.
+**Seachest's test authority, by content as well.** `--seachest-tests` used to grant Seachest's
+internals to any file under a `compiler/` or `tests/seachest/` path, the same class of path rule as
+rv22 (`tests/seachest/evil.cap` reached the internals, the nanosecond clock and the failure-test
+service). It is now pinned by the same table ([SEACHEST-TESTS-PIN-V0.1.md](SEACHEST-TESTS-PIN-V0.1.md)),
+with two roles of its own, apart from `PRIV_ALL`:
+
+- `PRIV_SEACHEST_INTERNAL` (8), for the Makefile's `PRIV_SEACHEST_COMPILER`: the compiler modules
+  that call Seachest's internals (`compiler/native.cap`, `compiler/seachest_pin.cap`,
+  `compiler/privileged_pin.cap`, each of which calls `sc_sha256`);
+- `PRIV_SEACHEST_TESTS` (16), for `PRIV_SEACHEST_TESTS`: the 22 Seachest tests that need its
+  internals, its test services (`seachest_open_for_failure_test`, the `*_for_test` indicators) or
+  its clock and jitter controls. The seven tests that use only `api.cap` are not listed.
+
+Either role counts only in a build that passes `--seachest-tests`, and `--release` refuses that
+flag (exit 2). Test services, the clock and the jitter calibration need `PRIV_SEACHEST_TESTS`; the
+compiler's role does not include them. `--privileged-tests` adds `PRIV_SEACHEST_INTERNAL` (never the
+test role) to the files it names, so that a mutant of `compiler/native.cap` still builds in the
+mutation campaign; it already grants `PRIV_ALL`, which is the stronger privilege. The table test
+(`tests/unit/privileged_modules.py`) checks both lists exactly and that no other text holds a
+Seachest role, and refuses a forged `tests/seachest/evil.cap`, `compiler/evil.cap` and
+`ordinary/evil.cap`, a one-byte change to `tests/seachest/timer/timer.cap`, and the genuine timer
+test without the flag or with `--release`.
+
+**For David.** Beyond the compiler's own modules, the table pins: the formatter
+(`tools/fmt.cap`), the native drivers and the CCAM modules built into them, and Shroud's PNG
+encoder (`file_bytes()`); Shroud's accessibility encoder (`json_text()`); and now the 22 Seachest
+tests. Each of these lists is an authority decision. A change to any listed file changes its
+digest, so the table is rebuilt from the Makefile on every build and is never committed.

@@ -1,6 +1,6 @@
 # Seachest test authority by content (proposed)
 
-**Status:** design and rejection regressions only, based on sink-integration 951cbd07. The implementation is not present; do not merge this branch as a fix. Review with CSOURCE-V0.2 §§11–12 and the membership approach of #1050.
+**Status:** implemented on lane/language/sink-integration (see CSOURCE-V0.2 §12, "Seachest's test authority, by content as well"). The design and rejection regressions below were written against 951cbd07. Two departures from it: the roles live in the same table as option A, as separate bits (`PRIV_SEACHEST_INTERNAL` 8, `PRIV_SEACHEST_TESTS` 16) outside `PRIV_ALL`; and `--privileged-tests` adds `PRIV_SEACHEST_INTERNAL` (not the test role) to the files it names, because the mutation campaign builds mutants of `compiler/native.cap`, which calls `sc_sha256`. Review with CSOURCE-V0.2 §§11–12 and the membership approach of #1050.
 
 ## Boundary and finding
 

@@ -3,6 +3,7 @@
 section 11, and section 12 for how it is built).
 
     privileged_table.py OUT --compiler FILE... [--file-bytes FILE...] [--json-text FILE...]
+                            [--seachest-compiler FILE...] [--seachest-tests FILE...]
 
 Writes OUT, a Capstan module that the build compiles into the compiler (the Makefile's SRC), with
 two functions:
@@ -17,7 +18,11 @@ The lists come from the Makefile and nowhere else:
                 digest): every privilege, CSource included (PRIV_ALL);
   --file-bytes  the other modules section 5.5 of SINK-TYPES-PATHS-V0.1 lists for file_bytes()
                 (PRIV_FILE_BYTES only);
-  --json-text   the module it lists for json_text() (PRIV_JSON_TEXT only).
+  --json-text   the module it lists for json_text() (PRIV_JSON_TEXT only);
+  --seachest-compiler  the compiler modules that call Seachest's internals in a build that
+                passes --seachest-tests (PRIV_SEACHEST_INTERNAL only);
+  --seachest-tests     Seachest's own tests: its internals, test services, clock and jitter
+                controls in a build that passes --seachest-tests (PRIV_SEACHEST_TESTS only).
 
 A module is privileged by its text, never by its path: the paths below are comments. The same
 text pinned under two lists gets the union of their privileges. The output is deterministic
@@ -29,12 +34,15 @@ import sys
 
 PRIV_CSOURCE, PRIV_FILE_BYTES, PRIV_JSON_TEXT = 1, 2, 4
 PRIV_ALL = PRIV_CSOURCE | PRIV_FILE_BYTES | PRIV_JSON_TEXT
-GROUPS = {"--compiler": PRIV_ALL, "--file-bytes": PRIV_FILE_BYTES, "--json-text": PRIV_JSON_TEXT}
+PRIV_SEACHEST_INTERNAL, PRIV_SEACHEST_TESTS = 8, 16     # compiler/checker.cap, seachest_internals_granted
+GROUPS = {"--compiler": PRIV_ALL, "--file-bytes": PRIV_FILE_BYTES, "--json-text": PRIV_JSON_TEXT,
+          "--seachest-compiler": PRIV_SEACHEST_INTERNAL, "--seachest-tests": PRIV_SEACHEST_TESTS}
 
 
 def main(argv):
     if len(argv) < 3 or argv[1] not in GROUPS:
-        sys.exit("usage: privileged_table.py OUT --compiler FILE... [--file-bytes FILE...] [--json-text FILE...]")
+        sys.exit("usage: privileged_table.py OUT --compiler FILE... [--file-bytes FILE...] [--json-text FILE...] "
+                 "[--seachest-compiler FILE...] [--seachest-tests FILE...]")
     out = argv[0]
     rows = {}        # digest -> [privileges, length, names]
     group = None

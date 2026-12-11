@@ -32,6 +32,34 @@ PRIV_FILE_BYTES = tools/fmt.cap tools/native_driver.cap tools/native_aggregate_d
                   verification/ccam_aggregate_native_tainted_list.cap \
                   verification/ccam_aggregate_native_tainted_slice.cap
 PRIV_JSON_TEXT  = lib/shroud/a11y.cap
+# In a build that passes --seachest-tests (never with --release), the files that may reach Seachest's
+# internals, also pinned by content (compiler/checker.cap, seachest_internals_granted): the compiler
+# modules that call sc_sha256, and Seachest's own tests that need its internals, its test services or
+# its clock and jitter controls. A file's path grants nothing, so tests/seachest/evil.cap is an
+# ordinary program. Adding a file to either list is a change of authority and is reviewed as one.
+PRIV_SEACHEST_COMPILER = compiler/native.cap compiler/seachest_pin.cap compiler/privileged_pin.cap
+PRIV_SEACHEST_TESTS = tests/seachest/acvp/runner.cap \
+                  tests/seachest/api/api_test.cap \
+                  tests/seachest/bignum/bignum.cap \
+                  tests/seachest/builtins/indicator_failed.cap \
+                  tests/seachest/jitter/capture.cap \
+                  tests/seachest/jitter/health.cap \
+                  tests/seachest/jitter/once.cap \
+                  tests/seachest/kw/kw.cap \
+                  tests/seachest/l1b-sha2-hmac-kdf/l1b.cap \
+                  tests/seachest/l2-drbg/l2.cap \
+                  tests/seachest/l3-aes-gcm/aes_gcm.cap \
+                  tests/seachest/l4-ecc/ecc.cap \
+                  tests/seachest/l5-pqc/keccak_test.cap \
+                  tests/seachest/l5-pqc/mldsa_test.cap \
+                  tests/seachest/l5-pqc/mlkem_test.cap \
+                  tests/seachest/process/process_test.cap \
+                  tests/seachest/services.cap \
+                  tests/seachest/timer/capture.cap \
+                  tests/seachest/timer/timer.cap \
+                  tests/seachest/timer/variants.cap \
+                  tests/seachest/timing/timing.cap \
+                  tests/seachest/zeroise/zeroise.cap
 PRIV_TABLE      = build/privileged_table.cap
 SRC      = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/native.cap compiler/seachest_embed.cap lib/seachest/sha256.cap compiler/seachest_pin.cap compiler/privileged_pin.cap build/privileged_table.cap compiler/main.cap
 RT       = runtime/capstan_rt.h runtime/capstan_gc.h
@@ -40,9 +68,10 @@ RT       = runtime/capstan_rt.h runtime/capstan_gc.h
 
 all: bootstrap fmt lsp
 
-$(PRIV_TABLE): Makefile tools/privileged_table.py $(PRIV_COMPILER) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT)
+$(PRIV_TABLE): Makefile tools/privileged_table.py $(PRIV_COMPILER) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT) $(PRIV_SEACHEST_COMPILER) $(PRIV_SEACHEST_TESTS)
 	@mkdir -p build
-	python3 -I tools/privileged_table.py $@ --compiler $(PRIV_COMPILER) --file-bytes $(PRIV_FILE_BYTES) --json-text $(PRIV_JSON_TEXT)
+	python3 -I tools/privileged_table.py $@ --compiler $(PRIV_COMPILER) --file-bytes $(PRIV_FILE_BYTES) --json-text $(PRIV_JSON_TEXT) \
+	    --seachest-compiler $(PRIV_SEACHEST_COMPILER) --seachest-tests $(PRIV_SEACHEST_TESTS)
 
 # Stage 0 (Python) translates the compiler so it can run once.
 build/stage1.py: bootstrap/capstan0.py $(SRC)
