@@ -1,0 +1,179 @@
+// spec: auth.policy auth.tests modes
+// flags: --release
+// A release build needs, for every policy, an assert_denied that the compiler itself has
+// evaluated and found denied (CWE-863). Each policy here has one, and each uses a different
+// part of what the compiler evaluates. The same tests run in the built test program
+// (tests/run.sh, "policy witnesses"), so the compiler's evaluation and the generated code agree.
+// The policies that are close to always-granting ones (tests/reject/policy_tautology_*.cap)
+// show that the static analysis does not refuse a policy that can refuse.
+enum Role { Guest, Member, Admin }
+enum Shape { Dot, Circle(int r), Box(int w, int h) }
+const int LIMIT = 10;
+const bool CLOSED = false;
+const Role TOP = Role.Admin;
+struct User {
+    int id;
+    int level;
+    bool admin;
+    bool banned;
+    Role role;
+    string name;
+    List<int> teams;
+    bool in_team(int t) {
+        for (int i = 0; i < self.teams.len(); i += 1) {
+            if (self.teams[i] == t) { return true; }
+        }
+        return false;
+    }
+}
+struct Doc { int owner; int level; int team; string owner_name; }
+User user(int id, int level) {
+    return new User{id: id, level: level, admin: false, banned: false, role: Role.Member, name: "ada", teams: new List<int>()};
+}
+Doc doc(int owner, int level) { return new Doc{owner: owner, level: level, team: 5, owner_name: "ada"}; }
+bool no(User u) { return false; }
+int area(Shape s) {
+    match (s) {
+        case Dot { return 0; }
+        case Circle(r) { return 3 * r * r; }
+        case Box(w, h) { return w * h; }
+    }
+}
+int sum_to(int n) {
+    int total = 0;
+    int i = 0;
+    while (true) {
+        i += 1;
+        if (i > n) { break; }
+        if (i % 2 == 0) { continue; }
+        total += i;
+    }
+    return total;
+}
+
+// comparisons, `!`, `&&`, `||`
+policy Owns(User u, Doc d) { return u.id == d.owner; }
+policy Cleared(User u, Doc d) { return u.level >= d.level; }
+policy Mixed(User u, Doc d) { return !u.banned && (u.admin || u.id == d.owner); }
+// strings, enums, constants
+policy Named(User u, Doc d) { return d.owner_name == u.name; }
+policy Senior(User u) { return u.role == TOP; }
+policy Capped(User u) { return u.level <= LIMIT && u.level != 0 - 1; }
+// arithmetic
+policy Sums(User u, Doc d) { return u.id + u.level * 2 - 1 == d.owner && u.level / 2 == 1 && u.level % 2 == 1 && -u.id < 0; }
+// methods, lists, loops, helpers, match, optionals, another policy
+policy Team(User u, Doc d) { return u.in_team(d.team); }
+policy Small(User u, Shape s) { return u.id > 0 && area(s) <= LIMIT; }
+policy Odd(User u) { return sum_to(u.level) == 9; }
+policy Within(User u, int? limit) {
+    if (let l = limit) { return u.level <= l; }
+    return false;
+}
+policy Both(User u, Doc d) {
+    bool ok = false;
+    if (let _g = authorize Owns(u, d)) { ok = true; }
+    for (int i = 0; i < 3; i += 1) {
+        if (u.level < i) { ok = false; }
+    }
+    return ok;
+}
+// close to an always-granting policy, but each can refuse
+policy NotEqual(User u, Doc d) { return u.level < d.level || d.level < u.level; }
+policy AtMost(User u, Doc d) { return u.id == d.owner || u.id < d.owner; }
+policy Between(User u, Doc d) { return u.id <= d.owner && d.owner <= u.id; }
+policy OffByOne(User u, Doc d) { return u.id == u.id + 1 || u.level == d.level; }
+policy NeverSelf(User u, Doc d) { return u.id != u.id || u.id == d.owner; }
+policy ClosedOr(User u, Doc d) { return CLOSED || no(u) || u.id == d.owner; }
+policy Reassigned(User u, Doc d) {
+    bool ok = true;
+    ok = u.id == d.owner;
+    return ok;
+}
+policy Looping(User u, Doc d) {
+    while (u.id == d.owner) { return true; }
+    return false;
+}
+policy Counted(User u, Doc d) {
+    int left = u.level;
+    while (left > 0) {
+        if (left == d.level) { return true; }
+        left -= 1;
+    }
+    return false;
+}
+// more comparisons than the static analysis follows: the witness decides
+policy Wide(User u, Doc d) {
+    return u.id == 1 || u.id == 2 || u.id == 3 || u.id == 4 || u.id == 5 || u.id == 6 || u.id == 7
+        || u.id == 8 || u.id == 9 || u.id == 10 || u.id == 11 || u.id == 12 || u.id == 13
+        || u.id == 14 || u.id == 15 || u.id == 16 || d.owner == 17;
+}
+
+test "comparisons" {
+    assert_denied Owns(user(1, 1), doc(2, 1));
+    assert_denied Cleared(user(1, 2), doc(1, 3));
+    assert_granted Cleared(user(1, 3), doc(1, 3));
+    User banned = user(1, 1);
+    banned.banned = true;
+    assert_denied Mixed(banned, doc(1, 1));
+    assert_denied Mixed(user(1, 1), doc(2, 1));
+}
+test "strings, enums and constants" {
+    Doc d = doc(1, 1);
+    d.owner_name = "bob";
+    assert_denied Named(user(1, 1), d);
+    assert_denied Senior(user(1, 1));
+    assert_denied Capped(user(1, 11));
+}
+test "arithmetic" {
+    assert_granted Sums(user(2, 3), doc(7, 1));
+    assert_denied Sums(user(2, 3), doc(8, 1));
+    assert_denied Sums(user(2, 5), doc(11, 1));
+    assert_denied Sums(user(0, 3), doc(5, 1));
+}
+test "methods, lists and loops" {
+    User u = user(1, 1);
+    u.teams.push(4);
+    u.teams.push(6);
+    assert_denied Team(u, doc(1, 1));
+    u.teams.push(5);
+    assert_granted Team(u, doc(1, 1));
+    assert_denied Odd(user(1, 4));
+    assert_granted Odd(user(1, 5));
+}
+test "match and optionals" {
+    assert_granted Small(user(1, 1), Shape.Circle(1));
+    assert_denied Small(user(1, 1), Shape.Circle(2));
+    assert_denied Small(user(1, 1), Shape.Box(3, 4));
+    assert_granted Small(user(1, 1), Shape.Dot);
+    assert_denied Within(user(1, 4), 3);
+    assert_denied Within(user(1, 4), none);
+}
+test "a policy that asks another" {
+    assert_denied Both(user(1, 2), doc(2, 1));
+    assert_denied Both(user(1, 1), doc(1, 1));
+    assert_granted Both(user(1, 2), doc(1, 1));
+}
+test "close to always granting" {
+    assert_denied NotEqual(user(1, 3), doc(1, 3));
+    assert_denied AtMost(user(3, 1), doc(2, 1));
+    assert_denied Between(user(1, 1), doc(2, 1));
+    assert_denied OffByOne(user(1, 1), doc(1, 2));
+    assert_denied NeverSelf(user(1, 1), doc(2, 1));
+    assert_denied ClosedOr(user(1, 1), doc(2, 1));
+    assert_denied Reassigned(user(1, 1), doc(2, 1));
+    assert_denied Looping(user(1, 1), doc(2, 1));
+    assert_denied Counted(user(1, 2), doc(1, 3));
+    assert_denied Wide(user(17, 1), doc(1, 1));
+}
+
+int main() {
+    User u = user(1, 3);
+    Doc d = doc(1, 3);
+    int granted = 0;
+    if (let _g = authorize Owns(u, d)) { granted += 1; }
+    if (let _g = authorize Cleared(u, d)) { granted += 1; }
+    if (let _g = authorize NotEqual(u, d)) { granted += 1; }
+    if (let _g = authorize Wide(u, d)) { granted += 1; }
+    println("granted " + int_to_str(granted) + " of 4");
+    return 0;
+}

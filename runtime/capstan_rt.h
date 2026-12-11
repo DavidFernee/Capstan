@@ -65,6 +65,10 @@ static int cap_argc = 0;
 static char **cap_argv = NULL;
 
 #define CAP_UNLIKELY(x) __builtin_expect(!!(x), 0)
+#define CAP_LIKELY(x) __builtin_expect(!!(x), 1)
+/* Slow paths split from an inline fast path (list push): kept out of line and out of the
+   hot code. */
+#define CAP_NOINLINE_COLD __attribute__((noinline, cold))
 #define CAP_LOC_FILE(loc) ((int)((loc) / 1000000))
 #define CAP_LOC_LINE(loc) ((long long)((loc) % 1000000))
 
@@ -175,12 +179,23 @@ static inline int64_t cap_shl_proved(int64_t a, int64_t n, int64_t loc) { (void)
 static inline int64_t cap_sar_proved(int64_t a, int64_t n, int64_t loc) { (void)loc; return a < 0 ? ~(int64_t)((uint64_t)~a >> n) : (int64_t)((uint64_t)a >> n); }
 static inline int64_t cap_shr_proved(int64_t a, int64_t n, int64_t loc) { (void)loc; return cap_as_signed((uint64_t)a >> n); }
 
-/* Optional int/bool are boxed; none is NULL. */
+/* Boxed int/bool: the form some runtime routines still return an optional in
+   (cap_validate_int, cap_map_get_i); none is NULL. */
 static int64_t *cap_box_int(int64_t v) {
     int64_t *p = (int64_t *)cap_alloc_atomic(sizeof(int64_t));
     *p = v;
     return p;
 }
+
+/* Optional int and bool (int?, bool?) are unboxed: a value and a presence flag, held in
+   variables, fields, arguments and results like any scalar, with no allocation. `none`
+   is has == false, and its value is always 0. A bool? keeps 0 or 1 in v. The only way to
+   reach v is `if (let x = ...)`, which the compiler emits as a test of has. */
+typedef struct CapOptI { int64_t v; bool has; } CapOptI;
+#define CAP_OPT_NONE ((CapOptI){0, false})
+static inline CapOptI cap_opt_some(int64_t v) { CapOptI o; o.v = v; o.has = true; return o; }
+/* A boxed optional (NULL for none) read at once into the unboxed form. */
+static inline CapOptI cap_opt_unbox(const int64_t *p) { return p ? cap_opt_some(*p) : CAP_OPT_NONE; }
 
 /* ------------------------------------------------------------------ */
 /* Strings: immutable, length-prefixed, always bounds-checked          */
@@ -270,6 +285,29 @@ static CapStr *cap_int_to_str(int64_t v) {
     return cap_str_new(buf + i, (int64_t)sizeof buf - i);
 }
 
+/* `a + int_to_str(v)` in one allocation: the C backend emits this for that exact shape, so
+   the decimal text is never a separate string (bench/strings.cap's key building). Same
+   checks and result as cap_str_concat(a, cap_int_to_str(v), loc). */
+static CapStr *cap_str_concat_int(CapStr *a, int64_t v, int64_t loc) {
+    if (!a || a->len < 0) cap_panic("invalid string operand", "CWE-682", loc);
+    char buf[24];
+    int i = (int)sizeof buf;
+    uint64_t u = v < 0 ? (uint64_t)0 - (uint64_t)v : (uint64_t)v;
+    do {
+        buf[--i] = (char)('0' + (int)(u % 10));
+        u /= 10;
+    } while (u != 0);
+    if (v < 0) buf[--i] = '-';
+    int64_t m = (int64_t)sizeof buf - i;
+    int64_t n = cap_add(a->len, m, loc);
+    CapStr *r = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(n, 1, 1, loc));
+    r->len = n;
+    memcpy(r->data, a->data, (size_t)a->len);
+    memcpy(r->data + a->len, buf + i, (size_t)m);
+    r->data[n] = 0;
+    return r;
+}
+
 static CapStr *cap_char_str(int64_t c, int64_t loc) {
     if (c < 0 || c > 255) cap_panic("char_str value outside 0..255", "CWE-704", loc);
     char ch = (char)c;
@@ -328,16 +366,24 @@ static CapList *cap_list_new(void) {
     return (CapList *)cap_alloc(sizeof(CapList));
 }
 
-static inline void cap_list_push(CapList *l, CapVal v) {
+/* Append; `plain` (a constant at every call) says the list is a List<int>, whose storage
+   is pointer-free.
+   The fast path stores when the list is present, 0 <= len < cap and the storage is present,
+   which is exactly what the store needs (len < cap with len >= 0 implies cap > 0, and the
+   storage holds cap elements). Anything else, the full check and growth included, is the
+   slow path, out of line: it checks every invariant the push checked before, so a corrupt
+   header still stops the program rather than being written through
+   (docs/architecture/RUNTIME-PERFORMANCE-V04.md, section 4). */
+static CAP_NOINLINE_COLD void cap_list_append_slow(CapList *l, CapVal v, int plain) {
     if (CAP_UNLIKELY(!l || l->len < 0 || l->cap < 0 || l->len > l->cap ||
                      (l->cap > 0 && !l->items)))
         cap_panic("invalid list length/capacity", "CWE-682", 0);
-    if (CAP_UNLIKELY(l->len == l->cap)) {
+    if (l->len == l->cap) {
         if (l->len == INT64_MAX)
             cap_panic("list length exceeds allocation limit", "CWE-789", 0);
         int64_t nc = cap_rt_growth_capacity(l->cap, l->len + 1, 8, sizeof(CapVal), 0, 0);
         size_t bytes = cap_rt_checked_bytes((size_t)nc, sizeof(CapVal), 0, 0);
-        CapVal *ni = (CapVal *)cap_alloc(bytes);
+        CapVal *ni = (CapVal *)(plain ? cap_alloc_atomic(bytes) : cap_alloc(bytes));
         if (l->len) {
             size_t used = cap_rt_checked_bytes((size_t)l->len, sizeof(CapVal), 0, 0);
             memcpy(ni, l->items, used);
@@ -350,6 +396,51 @@ static inline void cap_list_push(CapList *l, CapVal v) {
     }
     l->items[l->len++] = v;
 }
+
+static inline void cap_list_append(CapList *l, CapVal v, int plain) {
+    if (CAP_LIKELY(l && l->len >= 0 && l->len < l->cap && l->items)) {
+        l->items[l->len++] = v;
+        return;
+    }
+    cap_list_append_slow(l, v, plain);
+}
+
+static inline void cap_list_push(CapList *l, CapVal v) { cap_list_append(l, v, 0); }
+
+/* Packed List<int>: the elements are the same unboxed, contiguous int64 words as in any
+   list (CapVal), and the storage is allocated pointer-free, so the collector never scans
+   it, like the native runtime's integer arrays (compiler/native.cap, "Lists"). The
+   compiler uses these for every List<int> (generic code is monomorphised first, so an
+   instance at int uses them too); every other operation, and every check, is the one all
+   lists share. Storage from cap_list_push is scanned, which is always safe, so a runtime
+   routine that builds a List<int> some other way is merely slower. */
+static inline void cap_ilist_push(CapList *l, int64_t v) { cap_list_append(l, cap_vi(v), 1); }
+
+/* new List<T>(n, v): a list of n elements, each v, allocated at its final size (the
+   collector's storage comes zeroed, so a zero v needs no stores). A negative n, or one
+   above CAP_LIST_FILL_MAX, stops the program with CWE-789 before anything is allocated; a
+   size within it that the heap cannot hold stops with CWE-400, as any allocation does.
+   `plain`: a List<int>, whose storage is pointer-free (as cap_ilist_push makes it). */
+/* The limit on n in new List<T>(n, v), for every element type: 2^44, the native runtime's
+   limit on one list (lib/native/rt.cap, rt_list_new_filled) and stage 0's, so that the
+   three stop alike (tests/runtime/list_filled_limit_*.cap). */
+#define CAP_LIST_FILL_MAX ((int64_t)1 << 44)
+static CapList *cap_list_new_filled_k(int64_t n, CapVal v, int plain, int64_t loc) {
+    if (CAP_UNLIKELY(n < 0 || n > CAP_LIST_FILL_MAX))
+        cap_panic("list size in new List<T>(n, v) is negative or exceeds the limit on one list", "CWE-789", loc);
+    CapList *l = cap_list_new();
+    if (n > 0) {
+        size_t bytes = cap_rt_checked_bytes((size_t)n, sizeof(CapVal), 0, loc);
+        CapVal *items = (CapVal *)(plain ? cap_alloc_atomic(bytes) : cap_alloc(bytes));
+        if (v.i != 0) for (int64_t i = 0; i < n; i++) items[i] = v;
+        l->items = items;
+        l->cap = n;
+        l->len = n;
+    }
+    return l;
+}
+static CapList *cap_list_new_filled(int64_t n, CapVal v, int64_t loc) { return cap_list_new_filled_k(n, v, 0, loc); }
+static CapList *cap_ilist_new_filled(int64_t n, int64_t v, int64_t loc) { return cap_list_new_filled_k(n, cap_vi(v), 1, loc); }
 
 static inline CapVal cap_list_get(CapList *l, int64_t i, int64_t loc) {
     if (CAP_UNLIKELY((uint64_t)i >= (uint64_t)l->len)) cap_panic("list index out of bounds", "CWE-125", loc);
@@ -379,6 +470,15 @@ static int64_t *cap_list_pop_i(CapList *l) {
     return cap_box_int(value);
 }
 
+/* xs.pop() on a List<int>: the element, unboxed; the slot is cleared as in cap_list_pop_i. */
+static CapOptI cap_list_pop_oi(CapList *l) {
+    if (l->len == 0) return CAP_OPT_NONE;
+    int64_t last = --l->len;
+    int64_t value = l->items[last].i;
+    l->items[last] = cap_vi(0);
+    return cap_opt_some(value);
+}
+
 /* Unboxed form for `if (let v = xs.pop())`, read immediately (see cap_map_peek_i). */
 static int64_t *cap_list_pop_peek_i(CapList *l) {
     if (l->len == 0) return NULL;
@@ -399,12 +499,14 @@ static CapVal cap_list_remove(CapList *l, int64_t i, int64_t loc) {
     return v;
 }
 
-static void cap_list_insert(CapList *l, int64_t i, CapVal v, int64_t loc) {
+static inline void cap_list_insert_at(CapList *l, int64_t i, CapVal v, int64_t loc, int plain) {
     if (CAP_UNLIKELY((uint64_t)i > (uint64_t)l->len)) cap_panic("list insert position out of bounds", "CWE-787", loc);
-    cap_list_push(l, v);
+    cap_list_append(l, v, plain);
     memmove(l->items + i + 1, l->items + i, sizeof(CapVal) * (size_t)(l->len - 1 - i));
     l->items[i] = v;
 }
+static void cap_list_insert(CapList *l, int64_t i, CapVal v, int64_t loc) { cap_list_insert_at(l, i, v, loc, 0); }
+static void cap_ilist_insert(CapList *l, int64_t i, int64_t v, int64_t loc) { cap_list_insert_at(l, i, cap_vi(v), loc, 1); }
 
 /* Stable merge sort, so equal elements keep their order on every platform. */
 static int cap_cmp_i(CapVal a, CapVal b) { return a.i < b.i ? -1 : a.i > b.i; }
@@ -446,11 +548,12 @@ typedef struct CapBList { int64_t len, cap; bool *items; } CapBList;
 
 static CapBList *cap_blist_new(void) { return (CapBList *)cap_alloc(sizeof(CapBList)); }
 
-static inline void cap_blist_push(CapBList *l, bool v) {
+/* As cap_list_push: four tests on the fast path, the full check with growth out of line. */
+static CAP_NOINLINE_COLD void cap_blist_push_slow(CapBList *l, bool v) {
     if (CAP_UNLIKELY(!l || l->len < 0 || l->cap < 0 || l->len > l->cap ||
                      (l->cap > 0 && !l->items)))
         cap_panic("invalid boolean-list length/capacity", "CWE-682", 0);
-    if (CAP_UNLIKELY(l->len == l->cap)) {
+    if (l->len == l->cap) {
         if (l->len == INT64_MAX)
             cap_panic("boolean-list length exceeds allocation limit", "CWE-789", 0);
         int64_t nc = cap_rt_growth_capacity(l->cap, l->len + 1, 16, sizeof(bool), 0, 0);
@@ -461,6 +564,29 @@ static inline void cap_blist_push(CapBList *l, bool v) {
         l->cap = nc;
     }
     l->items[l->len++] = v;
+}
+
+static inline void cap_blist_push(CapBList *l, bool v) {
+    if (CAP_LIKELY(l && l->len >= 0 && l->len < l->cap && l->items)) {
+        l->items[l->len++] = v;
+        return;
+    }
+    cap_blist_push_slow(l, v);
+}
+
+/* new List<bool>(n, v), as cap_list_new_filled. */
+static CapBList *cap_blist_new_filled(int64_t n, bool v, int64_t loc) {
+    if (CAP_UNLIKELY(n < 0 || n > CAP_LIST_FILL_MAX))
+        cap_panic("list size in new List<T>(n, v) is negative or exceeds the limit on one list", "CWE-789", loc);
+    CapBList *l = cap_blist_new();
+    if (n > 0) {
+        bool *items = (bool *)cap_alloc_atomic(cap_rt_checked_bytes((size_t)n, sizeof(bool), 0, loc));
+        if (v) memset(items, 1, (size_t)n);
+        l->items = items;
+        l->cap = n;
+        l->len = n;
+    }
+    return l;
 }
 
 static inline bool cap_blist_get(CapBList *l, int64_t i, int64_t loc) {
@@ -478,6 +604,11 @@ static inline void cap_blist_set_proved(CapBList *l, int64_t i, bool v, int64_t 
 static int64_t *cap_blist_pop(CapBList *l) {
     if (l->len == 0) return NULL;
     return cap_box_int(l->items[--l->len]);
+}
+
+static CapOptI cap_blist_pop_o(CapBList *l) {
+    if (l->len == 0) return CAP_OPT_NONE;
+    return cap_opt_some(l->items[--l->len]);
 }
 
 static void cap_blist_clear(CapBList *l) { l->len = 0; }
@@ -545,7 +676,24 @@ typedef struct CapMap {
     int64_t index_cap;
     int64_t used;       /* entries in use, live and dead: len <= used <= cap */
     uint64_t *hashes;   /* SipHash of each entry's key */
+    uint64_t version;   /* changed by every insertion, removal, compaction and re-indexing
+                           (anything that moves an entry or an index slot); a value update
+                           leaves it. A probe (CapMapProbe) is reused only while it holds. */
 } CapMap;
+
+/* One lookup's result, kept by the generated code for `if (let c = m.get(k))` so that a
+   later m.set(k, v) in either branch needs no second hash or probe (section 2 of
+   docs/architecture/RUNTIME-PERFORMANCE-V04.md). cap_map_set_probe uses it only if it
+   is for the same map object and the same key object and the map's version has not
+   changed since; otherwise it is an ordinary cap_map_set. */
+typedef struct CapMapProbe {
+    CapMap *map;
+    CapStr *key;
+    uint64_t version;
+    uint64_t hash;
+    int64_t pos;        /* the entry, or -1 */
+    int64_t slot;       /* if pos < 0: the empty index slot the probe ended at, or -1 */
+} CapMapProbe;
 
 /* Map keys are hashed with SipHash-1-3 under a random key chosen once per process
    (as Rust and Python do), so an attacker who chooses the keys cannot make them
@@ -565,7 +713,43 @@ static void (*cap_siphash_test_wipe_hook)(const void *, size_t) = NULL;
     v0 += v3; v3 = CAP_ROTL64(v3, 21); v3 ^= v0; \
     v2 += v1; v1 = CAP_ROTL64(v1, 17); v1 ^= v2; v2 = CAP_ROTL64(v2, 32); } while (0)
 
-static uint64_t cap_siphash(const unsigned char *in, size_t len, uint64_t k0, uint64_t k1, int c, int d) {
+/* Clearing the key-derived state (David's decision of 10 December 2026, recorded in
+   docs/architecture/RUNTIME-PERFORMANCE-V04.md, section 1). The state words v0..v3 and the key words are
+   key-derived even though the final hash is public. Until then each of the six was
+   wiped by cap_wipe on its own; taking their addresses kept the whole state in memory
+   for every round (a third of the strings benchmark) and still left copies in
+   registers, which tests/unit/test_runtime.c (test_siphash_residue) found at every
+   optimisation level. Now the hash runs in cap_siphash_core, which takes no address
+   and so keeps the state in registers, and cap_siphash_clear runs straight after it
+   at the same stack depth: it zeroes the registers a callee may leave values in, then
+   overwrites a stack area (CAP_SIPHASH_SCRUB bytes) twice as large as the core's
+   largest measured frame (128 bytes, GCC 13 with ASan; 8 to 48 bytes otherwise, GCC
+   13 and Clang 18 at -O0 to -O3).
+   cap_siphash is a macro rather than a function so that no frame between the caller
+   and the two holds a copy of the key: an inline function's parameters are stack
+   slots at -O0. Both are noinline so that the clearing frame lies over the hashing
+   one; the asm with a memory clobber keeps the stores from being removed, and the
+   clearing function is not instrumented by ASan, whose redzones would leave bytes of
+   its frame unwritten. The residue test fails if any key or state word is found
+   afterwards on the stack or in the registers. */
+#define CAP_SIPHASH_SCRUB 256
+#if defined(__clang__)
+#define CAP_SIPHASH_NOINLINE __attribute__((noinline))
+#else
+#define CAP_SIPHASH_NOINLINE __attribute__((noinline, noclone))
+#endif
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define CAP_SIPHASH_ASAN 1
+#endif
+#endif
+#if defined(__SANITIZE_ADDRESS__) || defined(CAP_SIPHASH_ASAN)
+#define CAP_SIPHASH_NO_ASAN __attribute__((no_sanitize_address))
+#else
+#define CAP_SIPHASH_NO_ASAN
+#endif
+
+static CAP_SIPHASH_NOINLINE uint64_t cap_siphash_core(const unsigned char *in, size_t len, uint64_t k0, uint64_t k1, int c, int d) {
     uint64_t v0 = 0x736f6d6570736575ULL ^ k0, v1 = 0x646f72616e646f6dULL ^ k1;
     uint64_t v2 = 0x6c7967656e657261ULL ^ k0, v3 = 0x7465646279746573ULL ^ k1;
     size_t full = len - len % 8;
@@ -583,34 +767,75 @@ static uint64_t cap_siphash(const unsigned char *in, size_t len, uint64_t k0, ui
     v0 ^= b;
     v2 ^= 0xff;
     for (int r = 0; r < d; r++) CAP_SIPROUND;
-    uint64_t result = v0 ^ v1 ^ v2 ^ v3;
-    /* These words are key-derived even though the final hash is public. */
-    cap_wipe(&v0, sizeof v0);
-#ifdef CAP_SIPHASH_TEST_HOOK
-    if (cap_siphash_test_wipe_hook) cap_siphash_test_wipe_hook(&v0, sizeof v0);
-#endif
-    cap_wipe(&v1, sizeof v1);
-#ifdef CAP_SIPHASH_TEST_HOOK
-    if (cap_siphash_test_wipe_hook) cap_siphash_test_wipe_hook(&v1, sizeof v1);
-#endif
-    cap_wipe(&v2, sizeof v2);
-#ifdef CAP_SIPHASH_TEST_HOOK
-    if (cap_siphash_test_wipe_hook) cap_siphash_test_wipe_hook(&v2, sizeof v2);
-#endif
-    cap_wipe(&v3, sizeof v3);
-#ifdef CAP_SIPHASH_TEST_HOOK
-    if (cap_siphash_test_wipe_hook) cap_siphash_test_wipe_hook(&v3, sizeof v3);
-#endif
-    cap_wipe(&k0, sizeof k0);
-#ifdef CAP_SIPHASH_TEST_HOOK
-    if (cap_siphash_test_wipe_hook) cap_siphash_test_wipe_hook(&k0, sizeof k0);
-#endif
-    cap_wipe(&k1, sizeof k1);
-#ifdef CAP_SIPHASH_TEST_HOOK
-    if (cap_siphash_test_wipe_hook) cap_siphash_test_wipe_hook(&k1, sizeof k1);
-#endif
-    return result;
+    return v0 ^ v1 ^ v2 ^ v3;
 }
+
+/* Returns h unchanged, after clearing the stack below the caller to CAP_SIPHASH_SCRUB
+   bytes and the caller-saved registers. Callee-saved registers need nothing: the core
+   restores the caller's values into them before it returns. */
+static CAP_SIPHASH_NOINLINE CAP_SIPHASH_NO_ASAN uint64_t cap_siphash_clear(uint64_t h) {
+    /* The registers are cleared before anything is called: a first call through the
+       PLT goes to the dynamic linker's resolver, which saves the whole register file
+       on the stack (the residue test found state words there, 1,200 bytes below the
+       caller, under ASan, until this came first). The area is then written from the
+       zeroed vector register in the same asm, which the compiler can neither remove
+       nor reorder; elsewhere a memset that the empty asm's memory clobber keeps. */
+    uint64_t area[CAP_SIPHASH_SCRUB / 8];
+#if defined(__x86_64__)
+    /* h is the only value carried; every other caller-saved register is cleared. */
+    __asm__ __volatile__(
+        "xorl %%eax, %%eax\n\txorl %%ecx, %%ecx\n\txorl %%edx, %%edx\n\txorl %%esi, %%esi\n\txorl %%edi, %%edi\n\t"
+        "xorl %%r8d, %%r8d\n\txorl %%r9d, %%r9d\n\txorl %%r10d, %%r10d\n\txorl %%r11d, %%r11d\n\t"
+        "pxor %%xmm0, %%xmm0\n\tpxor %%xmm1, %%xmm1\n\tpxor %%xmm2, %%xmm2\n\tpxor %%xmm3, %%xmm3\n\t"
+        "pxor %%xmm4, %%xmm4\n\tpxor %%xmm5, %%xmm5\n\tpxor %%xmm6, %%xmm6\n\tpxor %%xmm7, %%xmm7\n\t"
+        "pxor %%xmm8, %%xmm8\n\tpxor %%xmm9, %%xmm9\n\tpxor %%xmm10, %%xmm10\n\tpxor %%xmm11, %%xmm11\n\t"
+        "pxor %%xmm12, %%xmm12\n\tpxor %%xmm13, %%xmm13\n\tpxor %%xmm14, %%xmm14\n\tpxor %%xmm15, %%xmm15\n\t"
+        "movups %%xmm0, 0(%0)\n\t" "movups %%xmm0, 16(%0)\n\t" "movups %%xmm0, 32(%0)\n\t" "movups %%xmm0, 48(%0)\n\t"
+        "movups %%xmm0, 64(%0)\n\t" "movups %%xmm0, 80(%0)\n\t" "movups %%xmm0, 96(%0)\n\t" "movups %%xmm0, 112(%0)\n\t"
+        "movups %%xmm0, 128(%0)\n\t" "movups %%xmm0, 144(%0)\n\t" "movups %%xmm0, 160(%0)\n\t" "movups %%xmm0, 176(%0)\n\t"
+        "movups %%xmm0, 192(%0)\n\t" "movups %%xmm0, 208(%0)\n\t" "movups %%xmm0, 224(%0)\n\t" "movups %%xmm0, 240(%0)\n\t"
+        : : "r"(area) : "rax", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11",
+              "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7",
+              "xmm8", "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15", "memory");
+#elif defined(__aarch64__)
+    /* x0..x17 and all the vector registers are cleared: v8..v15 are callee-saved only
+       in their low halves, so the compiler saves and restores those around this and
+       the high halves are cleared. x18 is the platform register. */
+    __asm__ __volatile__(
+        "mov x0, xzr\n\tmov x1, xzr\n\tmov x2, xzr\n\tmov x3, xzr\n\tmov x4, xzr\n\tmov x5, xzr\n\tmov x6, xzr\n\t"
+        "mov x7, xzr\n\tmov x8, xzr\n\tmov x9, xzr\n\tmov x10, xzr\n\tmov x11, xzr\n\tmov x12, xzr\n\t"
+        "mov x13, xzr\n\tmov x14, xzr\n\tmov x15, xzr\n\tmov x16, xzr\n\tmov x17, xzr\n\t"
+        "movi v0.2d, #0\n\tmovi v1.2d, #0\n\tmovi v2.2d, #0\n\tmovi v3.2d, #0\n\t"
+        "movi v4.2d, #0\n\tmovi v5.2d, #0\n\tmovi v6.2d, #0\n\tmovi v7.2d, #0\n\t"
+        "movi v8.2d, #0\n\tmovi v9.2d, #0\n\tmovi v10.2d, #0\n\tmovi v11.2d, #0\n\t"
+        "movi v12.2d, #0\n\tmovi v13.2d, #0\n\tmovi v14.2d, #0\n\tmovi v15.2d, #0\n\t"
+        "movi v16.2d, #0\n\tmovi v17.2d, #0\n\tmovi v18.2d, #0\n\tmovi v19.2d, #0\n\t"
+        "movi v20.2d, #0\n\tmovi v21.2d, #0\n\tmovi v22.2d, #0\n\tmovi v23.2d, #0\n\t"
+        "movi v24.2d, #0\n\tmovi v25.2d, #0\n\tmovi v26.2d, #0\n\tmovi v27.2d, #0\n\t"
+        "movi v28.2d, #0\n\tmovi v29.2d, #0\n\tmovi v30.2d, #0\n\tmovi v31.2d, #0\n\t"
+        "stp q0, q0, [%0, #0]\n\t" "stp q0, q0, [%0, #32]\n\t" "stp q0, q0, [%0, #64]\n\t" "stp q0, q0, [%0, #96]\n\t"
+        "stp q0, q0, [%0, #128]\n\t" "stp q0, q0, [%0, #160]\n\t" "stp q0, q0, [%0, #192]\n\t" "stp q0, q0, [%0, #224]\n\t"
+        : : "r"(area) : "x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x9", "x10", "x11", "x12",
+              "x13", "x14", "x15", "x16", "x17",
+              "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7",
+              "v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15", "v16", "v17", "v18", "v19",
+              "v20", "v21", "v22", "v23", "v24", "v25", "v26", "v27", "v28", "v29", "v30", "v31", "memory");
+#else
+    /* Elsewhere only the stack is cleared (the conservative fallback); the residue
+       test checks registers only on x86-64 and AArch64 Linux. */
+    memset(area, 0, sizeof area);
+    __asm__ __volatile__("" : : "r"(area) : "memory");
+#endif
+#ifdef CAP_SIPHASH_TEST_HOOK
+    if (cap_siphash_test_wipe_hook) cap_siphash_test_wipe_hook(area, sizeof area);
+#endif
+    return h;
+}
+_Static_assert(CAP_SIPHASH_SCRUB == 256, "the clearing asm writes exactly 256 bytes");
+
+/* SipHash-c-d of in[0..len) under (k0, k1). A macro, so that no frame between the
+   caller and the two functions holds the key (see above). */
+#define cap_siphash(in, len, k0, k1, c, d) cap_siphash_clear(cap_siphash_core((in), (len), (k0), (k1), (c), (d)))
 
 static uint64_t cap_map_k0, cap_map_k1;
 static bool cap_map_keyed;
@@ -736,34 +961,65 @@ static CapMap *cap_map_new(void) {
     return (CapMap *)cap_alloc(sizeof(CapMap));
 }
 
-/* The position of k (and, through slot, where the index points to it), or -1. h is k's hash. */
+/* Map invariants, checked once at the start of every map operation (cap_map_find_h, which
+   every lookup, update, insertion and removal goes through), never per probe:
+     0 <= len <= used <= cap: unsigned comparisons, where a negative len or used is huge,
+       and cap >= 0;
+     the entry arrays are present when cap > 0;
+     index_cap is 0 or a power of two, and its array is present when it is not 0;
+     used <= index_cap / 2, so that an empty index has no entries in use and a probe always
+       reaches an empty slot.
+   Short-circuit evaluation is cheaper here than evaluating every condition without
+   branches: in the strings benchmark a lookup costs 95 instructions this way, 107 the
+   other (and 99 before the conditions were merged).
+   Building with CAP_MAP_VERIFY also repeats the checks that the start of the operation
+   has already made (in cap_map_set after its lookup, and a null-key check at every probe
+   rather than only before a key is compared); the unit tests run that build too. */
+static inline bool cap_map_invariants_hold(const CapMap *m) {
+    uint64_t ic = (uint64_t)m->index_cap;
+    if ((uint64_t)m->len > (uint64_t)m->used || (uint64_t)m->used > (uint64_t)m->cap || m->cap < 0) return false;
+    if (m->cap > 0 && (!m->keys || !m->vals || !m->hashes)) return false;
+    if (m->index_cap < 0 || (ic & (ic - 1)) != 0) return false;
+    if (ic > 0 && !m->index) return false;
+    return (uint64_t)m->used <= ic / 2;
+}
+
+/* The position of k, or -1; h is k's hash. Through slot: the index slot that points to k
+   if it was found, else the empty slot the probe ended at (-1 if the index is empty). */
 static int64_t cap_map_find_h(CapMap *m, CapStr *k, uint64_t h, int64_t *slot) {
     /* Validate the complete probe invariant before deriving an index or
        dereferencing any backing array. A corrupt index entry must not turn a
        lookup into an out-of-bounds read. */
-    if (!m || !k || m->len < 0 || m->cap < 0 || m->len > m->used || m->used > m->cap ||
-        (m->cap > 0 && (!m->keys || !m->vals || !m->hashes)) ||
-        m->index_cap < 0 ||
-        (m->index_cap != 0 && (m->index_cap & (m->index_cap - 1)) != 0) ||
-        (m->index_cap > 0 && !m->index) ||
-        (m->index_cap == 0 && m->used != 0) ||
-        (m->index_cap > 0 && m->used > m->index_cap / 2))
+    if (CAP_UNLIKELY(!m || !k || !cap_map_invariants_hold(m)))
         cap_panic("invalid map lookup invariants", "CWE-682", 0);
-    if (m->index_cap == 0) return -1;
+    if (m->index_cap == 0) { if (slot) *slot = -1; return -1; }
     uint64_t mask = (uint64_t)m->index_cap - 1;
+    uint64_t used = (uint64_t)m->used;
     uint64_t s = h & mask;
     for (int64_t probes = 0; probes < m->index_cap; probes++) {
         int64_t entry = m->index[s];
-        if (entry == 0) return -1;
+        if (entry == 0) {
+            /* Not found: report where the probe ended, which is where an insertion goes. */
+            if (slot) *slot = (int64_t)s;
+            return -1;
+        }
         if (entry != -1) {
-            if (entry < 1 || entry > m->used)
+            /* 1 <= entry <= used, in one comparison: below 1 wraps to huge. */
+            if (CAP_UNLIKELY((uint64_t)entry - 1 >= used))
                 cap_panic("map index entry outside live range", "CWE-125", 0);
             int64_t pos = entry - 1;
+#ifdef CAP_MAP_VERIFY
             if (!m->keys[pos])
                 cap_panic("null key in live map entry", "CWE-476", 0);
-            if (m->hashes[pos] == h && cap_str_eq(m->keys[pos], k)) {
-                if (slot) *slot = (int64_t)s;
-                return pos;
+#endif
+            if (m->hashes[pos] == h) {
+                /* Checked before the key is dereferenced, at every comparison. */
+                if (CAP_UNLIKELY(!m->keys[pos]))
+                    cap_panic("null key in live map entry", "CWE-476", 0);
+                if (cap_str_eq(m->keys[pos], k)) {
+                    if (slot) *slot = (int64_t)s;
+                    return pos;
+                }
             }
         }
         s = (s + 1) & mask;
@@ -794,12 +1050,14 @@ static void cap_map_reindex(CapMap *m, int64_t newcap) {
     int64_t *new_index = (int64_t *)cap_alloc_atomic(bytes);
     m->index = new_index;
     m->index_cap = newcap;
+    m->version++;
     cap_map_fill_index(m);
 }
 
 /* Squeeze out the dead entries, keeping the live ones in order, and rebuild the index in
    place. Allocates nothing. */
 static void cap_map_compact(CapMap *m) {
+    m->version++;
     int64_t w = 0;
     for (int64_t r = 0; r < m->used; r++) {
         if (!m->keys[r]) continue;
@@ -823,15 +1081,18 @@ static void cap_map_compact(CapMap *m) {
     }
 }
 
-static void cap_map_set(CapMap *m, CapStr *k, CapVal v) {
-    if (!k) cap_panic("invalid map lookup invariants", "CWE-682", 0);
-    uint64_t h = cap_hash_str(k);
-    int64_t pos = cap_map_find_h(m, k, h, NULL);
-    if (pos >= 0) { m->vals[pos] = v; return; }
+/* Insert k (not in the map; h is its hash) with value v. slot is the empty index slot a
+   lookup just ended at under the map's current version, or -1 to search for one. */
+static void cap_map_insert_h(CapMap *m, CapStr *k, CapVal v, uint64_t h, int64_t slot) {
+#ifdef CAP_MAP_VERIFY
+    /* The operation's lookup checked all of this (and more) at its start, and nothing
+       has changed the map since. */
     if (CAP_UNLIKELY(m->len < 0 || m->cap < 0 || m->len > m->used || m->used > m->cap ||
                      m->index_cap < 0 ||
                      (m->index_cap != 0 && (m->index_cap & (m->index_cap - 1)) != 0)))
         cap_panic("invalid map length/capacity", "CWE-682", 0);
+#endif
+    m->version++;
     if (m->used == m->cap) {
         if (m->used == INT64_MAX)
             cap_panic("map length exceeds allocation limit", "CWE-789", 0);
@@ -876,10 +1137,43 @@ static void cap_map_set(CapMap *m, CapStr *k, CapVal v) {
         m->used = new_used;
         m->len++;
         uint64_t mask = (uint64_t)m->index_cap - 1;
-        uint64_t s = h & mask;
+        /* The slot the lookup ended at is used only if it is in range and still empty;
+           otherwise the search is made again from the hash. */
+        uint64_t s = (slot >= 0 && slot < m->index_cap && m->index[slot] == 0) ? (uint64_t)slot : h & mask;
         while (m->index[s]) s = (s + 1) & mask;
         m->index[s] = m->used;
     }
+}
+
+static void cap_map_set(CapMap *m, CapStr *k, CapVal v) {
+    if (!k) cap_panic("invalid map lookup invariants", "CWE-682", 0);
+    uint64_t h = cap_hash_str(k);
+    int64_t slot = -1;
+    int64_t pos = cap_map_find_h(m, k, h, &slot);
+    if (pos >= 0) { m->vals[pos] = v; return; }
+    cap_map_insert_h(m, k, v, h, slot);
+}
+
+/* m.set(k, v) after the lookup recorded in p. The probe is used only for the same map
+   object, the same key object (strings are immutable, so the same object has the same
+   hash) and an unchanged version: no insertion, removal, compaction or re-indexing since,
+   so the entry is where it was and the slot is still the empty one the probe ended at.
+   The map's invariants are checked as at the start of any operation. Anything else is an
+   ordinary set. */
+static void cap_map_set_probe(CapMap *m, CapStr *k, CapVal v, CapMapProbe *p) {
+    if (!p || !m || !k || p->map != m || p->key != k || p->version != m->version) {
+        cap_map_set(m, k, v);
+        return;
+    }
+    if (CAP_UNLIKELY(!cap_map_invariants_hold(m)))
+        cap_panic("invalid map lookup invariants", "CWE-682", 0);
+    if (p->pos >= 0) {
+        if (CAP_UNLIKELY((uint64_t)p->pos >= (uint64_t)m->used))
+            cap_panic("map probe entry outside live range", "CWE-125", 0);
+        m->vals[p->pos] = v;
+        return;
+    }
+    cap_map_insert_h(m, k, v, p->hash, p->slot);
 }
 
 static bool cap_map_has(CapMap *m, CapStr *k) { return cap_map_find(m, k) >= 0; }
@@ -894,10 +1188,31 @@ static int64_t *cap_map_get_i(CapMap *m, CapStr *k) {
     return pos < 0 ? NULL : cap_box_int(m->vals[pos].i);
 }
 
+/* m.get(k) on a Map<int> or Map<bool>: the value, unboxed. */
+static CapOptI cap_map_get_oi(CapMap *m, CapStr *k) {
+    int64_t pos = cap_map_find(m, k);
+    return pos < 0 ? CAP_OPT_NONE : cap_opt_some(m->vals[pos].i);
+}
+
 /* Unboxed form for `if (let v = m.get(k))`: a pointer into the entry itself, valid
    until the map next changes. The generated code reads it immediately. */
 static int64_t *cap_map_peek_i(CapMap *m, CapStr *k) {
     int64_t pos = cap_map_find(m, k);
+    return pos < 0 ? NULL : &m->vals[pos].i;
+}
+
+/* cap_map_peek_i, recording the lookup in p for cap_map_set_probe. */
+static int64_t *cap_map_peek_i_probe(CapMap *m, CapStr *k, CapMapProbe *p) {
+    if (!k) cap_panic("invalid map lookup invariants", "CWE-682", 0);
+    uint64_t h = cap_hash_str(k);
+    int64_t slot = -1;
+    int64_t pos = cap_map_find_h(m, k, h, &slot);
+    p->map = m;
+    p->key = k;
+    p->version = m->version;
+    p->hash = h;
+    p->pos = pos;
+    p->slot = slot;
     return pos < 0 ? NULL : &m->vals[pos].i;
 }
 
@@ -908,6 +1223,7 @@ static bool cap_map_remove(CapMap *m, CapStr *k) {
     int64_t slot = -1;
     int64_t pos = cap_map_find_h(m, k, cap_hash_str(k), &slot);
     if (pos < 0) return false;
+    m->version++;
     m->index[slot] = -1;
     /* Clear the traced slots: the key and value can be collected. */
     m->keys[pos] = NULL;
@@ -1623,13 +1939,18 @@ static void cap_run(CapStr *prog, CapList *argv) {
 /* ------------------------------------------------------------------ */
 
 #define CAP_SECRET_ENV_MAX_BYTES ((int64_t)1 << 20)
+static bool cap_env_name_ok(const char *p, int64_t n);
+static bool cap_net_secure_process(void);
 static CapStr *cap_secret_env_bounded(CapStr *name, int64_t max, int64_t loc) {
-    /* getenv() accepts a NUL-terminated name, while CapStr is length-delimited.
-       Reject embedded NULs rather than silently resolving a truncated name. */
-    if (!name || name->len < 0 ||
-        memchr(name->data, '\0', (size_t)name->len) != NULL) return NULL;
+    /* getenv() accepts a NUL-terminated name, while CapStr is length-delimited, and
+       getenv("A=X") finds the entry "A=X=...", the variable A. Only a portable name
+       ([A-Za-z_][A-Za-z0-9_]{0,127}, as host_env grants) is looked up; any other gives none,
+       as the checker refuses it (docs/proposals/ENV-CAPABILITY-V0.1.md, E8). */
+    if (!name || !cap_env_name_ok(name->data, name->len)) return NULL;
     if (CAP_UNLIKELY(max < 0 || max > CAP_SECRET_ENV_MAX_BYTES))
         cap_panic("secret_env() limit outside 0..1 MiB", "CWE-789", loc);
+    /* In a set-ID process the environment belongs to the less privileged caller (E7). */
+    if (cap_net_secure_process()) return NULL;
     const char *v = getenv(name->data);
     if (!v) return NULL;
     size_t value_len = strnlen(v, (size_t)max + 1);
@@ -1739,7 +2060,7 @@ static bool cap_secret_eq(CapStr *a, CapStr *b) { return cap_ct_eq(a->data, a->l
 
 enum { CAP_HK_DISPLAY = 1, CAP_HK_SHM_AUTH, CAP_HK_SHM, CAP_HK_CLOCK, CAP_HK_BOOT_CLOCK, CAP_HK_WALL_CLOCK, CAP_HK_DIR,
        CAP_HK_DEADLINE, CAP_HK_TCP_AUTH, CAP_HK_TCP, CAP_HK_UDP_AUTH, CAP_HK_UDP, CAP_HK_STDOUT,
-       CAP_HK_NET_ADDRESS };
+       CAP_HK_NET_ADDRESS, CAP_HK_ENV };
 typedef struct CapHost {
     int kind;
     int fd;              /* -1 once closed; never exposed */
@@ -1755,12 +2076,14 @@ typedef struct CapHost {
     int domain;          /* network authority: its address family; NetAddress: 6 or 4 */
     int64_t used;        /* network authority: bytes sent and received (never released) */
     int64_t max_live;    /* network authority: live-connection ceiling */
+    CapStr *env_names;   /* Environment: the names it grants, as host_env() was given them */
 } CapHost;
 
 static CapHost *cap_host_new(int kind) {
     CapHost *h = (CapHost *)cap_alloc(sizeof(CapHost));
     h->kind = kind; h->fd = -1; h->status = 0; h->auth = NULL; h->held_fd = -1; h->expect_fd = false;
     h->size = 0; h->live = 0; h->last_ms = 0; memset(h->sa, 0, sizeof h->sa); h->salen = 0; h->domain = 0; h->used = 0; h->max_live = 0;
+    h->env_names = NULL;
     return h;
 }
 
@@ -2983,6 +3306,78 @@ static CapHost *cap_host_arg_address(int64_t i) {
     size_t n = strnlen(a, 65);
     if (n == 0 || n > 64) return NULL;
     return cap_net_address_text(a, (int64_t)n);
+}
+
+/* Environment (docs/proposals/ENV-CAPABILITY-V0.1.md): authority to read the variables named,
+   and no others. host_env()'s literal is checked by the compiler and again here: 1..32
+   comma-separated names, each [A-Za-z_][A-Za-z0-9_]{0,127} and each once. */
+#define CAP_ENV_MAX_BYTES ((int64_t)1 << 20)
+static bool cap_env_name_ok(const char *p, int64_t n) {
+    if (n < 1 || n > 128) return false;
+    for (int64_t i = 0; i < n; i++) {
+        char ch = p[i];
+        bool ok = (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || ch == '_' || (i > 0 && ch >= '0' && ch <= '9');
+        if (!ok) return false;
+    }
+    return true;
+}
+/* Whether names (a checked literal) lists name[0..n). Also checks the literal when check. */
+static bool cap_env_names_scan(CapStr *names, const char *name, int64_t n, bool check) {
+    int64_t start = 0, count = 0;
+    bool found = false;
+    for (int64_t i = 0; i <= names->len; i++) {
+        if (i == names->len || names->data[i] == ',') {
+            const char *w = names->data + start;
+            int64_t wl = i - start;
+            if (check) {
+                if (!cap_env_name_ok(w, wl)) return false;
+                /* each once: compare with every earlier name */
+                int64_t s2 = 0;
+                for (int64_t j = 0; j < start; j++) {
+                    if (names->data[j] == ',') {
+                        if (j - s2 == wl && memcmp(names->data + s2, w, (size_t)wl) == 0) return false;
+                        s2 = j + 1;
+                    }
+                }
+                count++;
+            }
+            if (name && wl == n && memcmp(w, name, (size_t)n) == 0) found = true;
+            start = i + 1;
+        }
+    }
+    if (check) return count >= 1 && count <= 32;
+    return found;
+}
+
+/* host_env(names): an Environment, or NULL in a set-user-ID or set-group-ID process, whose
+   environment belongs to a less privileged caller (as glibc's secure_getenv()). */
+static CapHost *cap_host_env(CapStr *names) {
+    if (!names || !cap_env_names_scan(names, NULL, 0, true))
+        cap_panic("host_env() names refused at run time (the checker and the runtime disagree)", "CWE-732", 0);
+    if (cap_net_secure_process()) return NULL;
+    CapHost *h = cap_host_new(CAP_HK_ENV);
+    h->env_names = names;
+    return h;
+}
+
+/* env_get(e, name, max): the value of name as Tainted text, at most max bytes, or NULL if it
+   is not set. A name e does not grant, or a closed e, stops the program. */
+static CapStr *cap_env_get(CapHost *e, CapStr *name, int64_t max, int64_t loc) {
+    cap_host_kind(e, CAP_HK_ENV);
+    if (e->status) cap_panic("env_get() on a closed Environment", "CWE-672", loc);
+    if (!name || !cap_env_name_ok(name->data, name->len) || !cap_env_names_scan(e->env_names, name->data, name->len, false))
+        cap_panic("env_get() reads a variable this Environment does not grant", "CWE-862", loc);
+    if (max < 0 || max > CAP_ENV_MAX_BYTES) cap_panic("env_get() limit outside 0..1 MiB", "CWE-789", loc);
+    const char *v = getenv(name->data);
+    if (!v) return NULL;
+    size_t value_len = strnlen(v, (size_t)max + 1);
+    if (value_len > (size_t)max) cap_panic("environment value exceeds explicit byte limit", "CWE-789", loc);
+    int64_t n = (int64_t)value_len;
+    CapStr *r = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(n, 1, 1, 0));
+    r->len = n;
+    memcpy(r->data, v, (size_t)n);
+    r->data[n] = 0;
+    return r;
 }
 
 /* A connection's status; a revoked authority poisons it. */
