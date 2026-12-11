@@ -1,0 +1,12 @@
+// expect: is not shown to refuse a request: no assert_denied CanRead was reached
+// spec: auth.policy auth.tests modes
+// flags: --release
+// The assert_denied is there, but in a branch the test does not take.
+struct User { int id; }
+struct Doc { int owner; }
+policy CanRead(User u, Doc d) { return u.id == d.owner; }
+test "denied" {
+    if (1 == 2) { assert_denied CanRead(new User{id: 2}, new Doc{owner: 1}); }
+    assert_granted CanRead(new User{id: 1}, new Doc{owner: 1});
+}
+int main() { return 0; }

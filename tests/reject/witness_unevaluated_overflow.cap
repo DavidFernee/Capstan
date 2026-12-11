@@ -1,0 +1,10 @@
+// expect: was not evaluated: the compiler does not evaluate this '+': it could stop the program
+// spec: auth.policy auth.tests modes
+// flags: --release
+// Arithmetic that would stop the program is not evaluated.
+struct User { int id; }
+policy CanRead(User u) { return u.id + 9223372036854775807 < 0; }
+test "denied" {
+    assert_denied CanRead(new User{id: 2});
+}
+int main() { return 0; }

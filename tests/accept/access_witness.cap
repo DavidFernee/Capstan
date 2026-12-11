@@ -1,0 +1,16 @@
+// spec: auth.policy types.enum
+// Each access clause here can refuse, and the compiler shows it by constructing a request the
+// clause refuses (tests/run.sh, "policy witnesses"): ints that satisfy a difference of two
+// fields, a role other than the two compared, a map without the entry asked for.
+enum Role { Member, Admin, Owner }
+sensitive struct Doc { int owner; int level; Map<bool> editors; }
+struct User { int id; string name; int level; Role role; }
+access Doc(User u, Doc d) {
+    read: u.level >= d.level + 2 || u.id == d.owner;
+    write: u.role == Role.Admin || u.role == Role.Member || d.editors.has(u.name);
+    delete: u.id == d.owner && u.level > d.level - 1 && u.level < d.level + 1 && u.role != Role.Member;
+}
+int main() {
+    println("access stated");
+    return 0;
+}

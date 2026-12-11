@@ -1,0 +1,13 @@
+// expect: this assert_denied fails
+// spec: auth.policy auth.tests modes
+// flags: --release
+// `!`, `&&` and `||`: an admin who is not banned is granted.
+struct User { int id; int level; bool admin; bool banned; }
+struct Doc { int owner; int level; }
+policy CanRead(User u, Doc d) { return !u.banned && (u.admin || u.id == d.owner); }
+test "denied" {
+    User u = new User{id: 1, level: 1, admin: false, banned: false};
+    u.admin = true;
+    assert_denied CanRead(u, new Doc{owner: 2, level: 3});
+}
+int main() { return 0; }
