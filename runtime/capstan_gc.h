@@ -85,7 +85,7 @@
 #define CAP_KINDS 3          /* 0: may hold pointers, 1: pointer-free, 2: secret (pointer-free, wiped) */
 #define CAP_WB_LOG 1024      /* store-log entries before they are moved onto the cards */
 #define CAP_GC_FULL_EVERY 8  /* a full collection after this many minor ones */
-#define CAP_GC_OLD_GROWTH 4  /* ... or once the old generation has grown by a quarter */
+#define CAP_GC_OLD_GROWTH 4  /* ... or once the old generation has grown by a quarter of max(L, CAP_MIN_THRESHOLD) */
 
 __attribute__((noreturn, cold, noinline)) static void cap_panic(const char *what, const char *cwe, int64_t loc);
 
@@ -1085,10 +1085,12 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
     /* Near the heap limit (more than a quarter of it in use) every collection is full: old
        garbage and the fragmentation it leaves must never make a program that fits with
        full collections stop with the limit exceeded (CWE-400). */
+    /* The old generation's growth is measured against max(L, CAP_MIN_THRESHOLD), as the budget
+       is (cap_gc_basis): against L alone a tiny program collected fully after a few bytes. */
     int near_limit = h->max_heap && h->heap > h->max_heap / 4;
     int full = request_full || near_limit || !h->gen || !h->barriered || h->full_total == 0 ||
                h->minors_since_full >= CAP_GC_FULL_EVERY ||
-               h->live > cap_gc_saturating_add(h->live_at_full, h->live_at_full / CAP_GC_OLD_GROWTH);
+               h->live > cap_gc_saturating_add(h->live_at_full, cap_gc_basis(h) / CAP_GC_OLD_GROWTH);
     /* CAPSTAN_GC_GEN_VERIFY checks invariant (I) before every collection, full ones too: a
        missed barrier is reported even when the collection after it happens to be full. Only
        where minor collections can happen (generations on, a barriered program). */

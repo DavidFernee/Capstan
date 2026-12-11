@@ -483,7 +483,7 @@ const int RT_HDR_BITS = 7;      // header & ~RT_HDR_BITS is the descriptor
 const int RT_REMEMBERED = 2;
 const int RT_SAVED_MARK = 4;
 const int RT_FULL_EVERY = 8;     // a full collection after this many minor ones,
-const int RT_OLD_GROWTH = 4;     // or once the old generation has grown by a quarter
+const int RT_OLD_GROWTH = 4;     // or once the old generation has grown by a quarter of rt_gc_basis()
 // CAPSTAN_GC_VERIFY: the header of a block the collector freed, which is never reused,
 // and the pattern its payload is filled with. Not a descriptor (those are addresses in the
 // data segment) and none of the three header bits set.
@@ -1170,7 +1170,7 @@ void rt_gc_collect(int frame, int ret, int sp, bool want_full) {
     int hbase = rt_word(RT_D_HEAP_BASE);
     bool near_limit = rt_word(RT_D_HEAP) - hbase > (rt_word(RT_D_HEAP_END) - hbase) / 4;
     bool full = want_full || near_limit || rt_word(RT_D_GEN) == 0 || rt_word(RT_D_FULL_TOTAL) == 0
-        || rt_word(RT_D_MINORS) >= RT_FULL_EVERY || rt_word(RT_D_LIVE) > at_full + at_full / RT_OLD_GROWTH;
+        || rt_word(RT_D_MINORS) >= RT_FULL_EVERY || rt_word(RT_D_LIVE) > at_full + rt_gc_basis() / RT_OLD_GROWTH;
     // CAPSTAN_GC_GEN_VERIFY checks invariant (I) before every collection, full ones too, so
     // a missed barrier is reported even when the next collection happens to be full.
     if (rt_word(RT_D_GEN_VERIFY) != 0 && rt_word(RT_D_GEN) != 0) { rt_verify_invariant(); }
