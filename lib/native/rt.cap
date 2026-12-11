@@ -848,7 +848,11 @@ int rt_gc_alloc(int size, int desc, int frame, int ret, int sp) {
         }
     }
     if (!collected && rt_word(RT_D_ALLOCATED) > rt_word(RT_D_TRIGGER)) {
-        rt_gc_collect(frame, ret, sp, false);
+        // Full when what a minor would keep (at least the old generation, garbage
+        // included) and this block together would pass the budget: the heap peaks just
+        // after this collection, and only a full one brings it down to what a full-only
+        // collector would hold there (GENERATIONAL-GC.md §3).
+        rt_gc_collect(frame, ret, sp, rt_word(RT_D_LIVE) + size > rt_gc_budget());
         collected = true;
     }
     // A free-list block keeps its own size (a large one may be bigger than asked); a
@@ -1138,8 +1142,22 @@ void rt_verify_minor(int frame, int ret, int sp, int stack) {
     }
 }
 
+// The heap a full-only collector lets the program reach before it collects again, with L
+// the live size at the last full collection: L + max(L, RT_MIN_TRIGGER). The generational
+// policy keeps within it (GENERATIONAL-GC.md §3).
+int rt_gc_basis() {
+    int at_full = rt_word(RT_D_LIVE_AT_FULL);
+    if (at_full < RT_MIN_TRIGGER) { return RT_MIN_TRIGGER; }
+    return at_full;
+}
+
+int rt_gc_budget() {
+    return rt_word(RT_D_LIVE_AT_FULL) + rt_gc_basis();
+}
+
 // A collection. want_full asks for a full one (the heap is about to be reported
-// exhausted); otherwise the policy of GENERATIONAL-GC.md §3 decides.
+// exhausted, or the allocation that starts it would pass the budget after a minor one);
+// otherwise the policy of GENERATIONAL-GC.md §3 decides.
 void rt_gc_collect(int frame, int ret, int sp, bool want_full) {
     rt_set_word(RT_D_INGC, 1);
     rt_set_word(RT_D_COLLECTIONS, rt_word(RT_D_COLLECTIONS) + 1);
@@ -1172,10 +1190,13 @@ void rt_gc_collect(int frame, int ret, int sp, bool want_full) {
     } else {
         rt_set_word(RT_D_MINORS, rt_word(RT_D_MINORS) + 1);
         rt_set_word(RT_D_MINOR_TOTAL, rt_word(RT_D_MINOR_TOTAL) + 1);
-        // The peak bound (GENERATIONAL-GC.md §3): after a minor collection the next comes
-        // after as much allocation as was live at the last full one, not the live size
-        // now, which counts old garbage. Near the limit, sooner, as rt_sweep decides.
-        int room = at_full;
+        // The peak bound (GENERATIONAL-GC.md §3): the old generation (survivors and old
+        // garbage alike) already holds part of the budget a full-only collector would
+        // use, so the next collection comes after only the rest of it, and after at least
+        // RT_MIN_TRIGGER; only an old generation that has outgrown 1 + 1/RT_OLD_GROWTH of
+        // the live size at the last full collection comes that close to the budget, and
+        // then the next collection is full. Near the limit, sooner, as rt_sweep decides.
+        int room = rt_gc_budget() - rt_word(RT_D_LIVE);
         int left = (rt_word(RT_D_HEAP_END) - rt_word(RT_D_HEAP)) / 2;
         if (room > left) { room = left; }
         if (room < RT_MIN_TRIGGER) { room = RT_MIN_TRIGGER; }

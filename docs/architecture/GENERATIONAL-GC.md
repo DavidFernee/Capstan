@@ -107,15 +107,31 @@ store would go unrecorded: this is exactly the kind of mistake the verification 
   (the paths that collect because an allocation would exceed `CAPSTAN_MAX_HEAP` always
   collect fully, so floating garbage never causes an out-of-memory stop that a full
   collection would have avoided).
+- A collection started by an allocation of n bytes is also full when the old generation (O,
+  the bytes marked at the last collection, old garbage included) and those n bytes together
+  would pass the budget B below. The heap peaks just after such a collection, while it
+  holds the new block, and only a full collection brings it down there to what a full-only
+  collector would hold. On the 4 MiB PNG workload (`tests/shroud/check_png_budget.py`) the
+  collection started by a list's growth to a 32 MiB buffer was otherwise a minor one that
+  kept 4 MiB of old garbage, and the heap then peaked 4 MiB above the full-only figure.
 - Otherwise it is minor. After a full collection the next comes, as before, after as much new
-  allocation as is live (at least 8 MiB in C, 4 MiB native); after a minor one, after as much
-  as was live at the last full collection, not as much as is marked now (which counts old
-  garbage).
-- **Peak bound.** With L the live size at the last full collection, a full-only collector's
-  heap peaks near 2L (L live plus L of new allocation). Here the old generation is at most
-  1.25 L before a full collection is forced, and new allocation between collections at most
-  L, so the heap peaks near 2.25 L: at most about 1.125 times the full-only peak, apart from
-  fragmentation, which no non-moving collector bounds. Above a quarter of the heap limit every
+  allocation as is live (at least M = 8 MiB in C, 4 MiB native). With L the live size at that
+  full collection, a full-only collector lets the heap reach **B = L + max(L, M)** before it
+  collects again. After a minor collection the old generation already holds O of that
+  budget, so the next collection comes after B − O more allocation, and after no less than M
+  (native: nor after more than half the room left below the limit, as before). The young
+  generation shrinks as the old one grows. It used to stay at L, so that the survivors
+  promoted by one minor could take the heap to about 3.25 L before the old-growth rule
+  forced a full collection; on the PNG workload that cost 17 MiB of peak heap (section 8).
+- **Peak bound.** Before a minor collection O ≤ 1.25 L (otherwise it would be full), and at
+  most B − O has been allocated since the last collection, so after it O ≤ B. The next
+  collection comes after at least M more, so between collections the heap stays within
+  B + M, and within B, the full-only figure, whenever B − O ≥ M. The block whose allocation starts a collection comes on top, as it does for a
+  full-only collector. For a program whose live size stays under M (the benchmarks below)
+  the young generation is M after every collection, as before. Fragmentation is
+  not bounded by any of this: no non-moving collector bounds it, and in the native backend,
+  whose peak is the highest address the bump pointer reaches, it decides whether a large
+  block fits in a hole or extends the heap. Above a quarter of the heap limit every
   collection is full, so near the limit the collector behaves as the full-only one, and
   `tests/run.sh` checks on both backends that the compiler, which fits within the peak heap
   of its full-only self-compilation, still fits there with generations on. This is a test,
@@ -334,3 +350,36 @@ is full; generations save more than that. Peak memory stays within the bound of 
 (+9–10% against about +12.5%). `bench/alloc` keeps almost nothing alive (2.4 KB), so a full
 collection costs as little as a minor one and the native barrier's calls are pure overhead;
 before native literals evaluated their fields first (section 2) it cost +52%.
+
+**The budget rule (11 December 2026).** The table above was measured before the rules of
+section 3 that keep the heap within the full-only budget B. With a young generation fixed at L
+after every minor collection, the 4 MiB PNG workload of `tests/shroud/check_png_budget.py`
+peaked at 94.2 MiB (94.3 MiB under the sanitizers), over the test's 96 MiB ceiling on CI. The
+figures below are `CAPSTAN_GC_STATS` peak heap and cachegrind `I refs`, x86-64 Linux; *before*
+is this branch at 6227b2ca, *after* is it with the budget rule, *gen0* is either with
+`CAPSTAN_GC_GEN=0`. The self-compilations are the compiler compiling its own sources, to C by the
+C-built compiler and natively by the natively built one.
+
+| Workload | before peak | after peak | gen0 peak | before Ir | after Ir | gen0 Ir |
+|---|---|---|---|---|---|---|
+| C: PNG workload, -O2 | 94.2 MiB | 77.0 MiB | 77.0 MiB | | | |
+| C: PNG workload, ASan+UBSan -O1 | 94.3 MiB | 77.1 MiB | 77.1 MiB | | | |
+| native: PNG workload | 82.8 MiB | 88.1 MiB | 88.3 MiB | | | |
+| C: self-compilation | 66.5 MiB | 60.8 MiB | 55.9 MiB | 6.292 G | 6.480 G | 7.474 G |
+| native: self-compilation | 202.9 MiB | 165.1 MiB | 183.0 MiB | 19.06 G | 19.73 G | 21.36 G |
+| C: bench/alloc | 8.3 MiB | 8.3 MiB | | 1.047 G | 1.047 G | |
+
+Generations now save 13.3% (C) and 7.6% (native) of the self-compilation's instructions
+against every collection full, where they saved 15.8% and 10.8% with the fixed young
+generation. On the PNG workload the C collector now peaks exactly where the full-only one does.
+`origin/main` at eb2fd86b peaks at 69.0 MiB there under the sanitizers (77.1 MiB at -O2), but
+only because, when the gallery export collects, no stale stack word there still points at the
+rejected 2048×512 image, dead after its `png_write`; with this branch's runtime one does, with
+every collection full too, so its 8 MiB pixel list is kept (the conservative stack scan of
+section 4). When the program reads that image once more at its end, main also peaks at
+77.0 MiB. The native figure rose because
+its peak is the highest address the bump pointer reaches: with the budget rule, the last
+collection before the 32 MiB list buffer is allocated leaves no hole large enough for it, as
+with every collection full; the old policy's last full collection happened to leave one.
+`bench/alloc` keeps less than M alive, so its young generation is M after every collection, as
+before, and it collects exactly as before on both backends.

@@ -2046,6 +2046,43 @@ static void test_gc_generational(void) {
     cap_gc_collect();
 }
 
+/* The minor/full policy keeps the heap within the budget of a full-only collector
+   (GENERATIONAL-GC.md section 3): after a minor collection the young generation is what is
+   left of L + max(L, CAP_MIN_THRESHOLD), never less than CAP_MIN_THRESHOLD, and an
+   allocation that would take the old generation past that budget gets a full collection. */
+static void test_gc_generational_policy(void) {
+    size_t saved_at_full = cap_gc.live_at_full, saved_live = cap_gc.live;
+    size_t M = CAP_MIN_THRESHOLD, L = 4 * CAP_MIN_THRESHOLD;
+    cap_gc.live_at_full = 0;
+    CHECK(cap_gc_budget(&cap_gc) == M);                    /* a small heap: L + M */
+    cap_gc.live_at_full = L;
+    CHECK(cap_gc_budget(&cap_gc) == 2 * L);
+    cap_gc.live = L;
+    CHECK(!cap_gc_full_for(&cap_gc, L));                    /* exactly the budget */
+    CHECK(cap_gc_full_for(&cap_gc, L + 1));
+    cap_gc.live = L + L / 2;                                /* old garbage and survivors */
+    CHECK(!cap_gc_full_for(&cap_gc, L / 2));
+    CHECK(cap_gc_full_for(&cap_gc, L / 2 + 1));
+    cap_gc.live = SIZE_MAX - 1;                             /* saturates, never wraps */
+    CHECK(cap_gc_full_for(&cap_gc, 16));
+    cap_gc.live_at_full = saved_at_full;
+    cap_gc.live = saved_live;
+    /* A real minor collection: the next collection comes no later than the budget allows. */
+    int saved_gen = cap_gc.gen;
+    cap_gc.gen = 1;
+    cap_gc.barriered = 1;
+    cap_gc_collect();
+    size_t minors = cap_gc.minor_total;
+    cap_gc_collect_kind(0);
+    CHECK(cap_gc.minor_total == minors + 1);
+    size_t budget = cap_gc_budget(&cap_gc);
+    CHECK(cap_gc.threshold >= M);
+    CHECK(cap_gc.threshold == M || cap_gc.live + cap_gc.threshold == budget);
+    CHECK(cap_gc.live + cap_gc.threshold <= (budget > cap_gc.live + M ? budget : cap_gc.live + M));
+    cap_gc.gen = saved_gen;
+    cap_gc_collect();
+}
+
 int main(void) {
     cap_gc_init();
     cap_files = unit_files;
@@ -2088,6 +2125,7 @@ int main(void) {
     test_gc_secret_free_slots();
     test_gc_large_secret_mapping();
     test_gc_generational();
+    test_gc_generational_policy();
     printf("runtime unit tests: %d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

@@ -1052,6 +1052,24 @@ CAP_NO_SANITIZE static void cap_gc_mark_roots(CapHeap *h, char *regs, size_t nre
     cap_gc_drain();
 }
 
+/* The heap a full-only collector lets the program reach before it collects again, with
+   L the live size at the last full collection: L + max(L, CAP_MIN_THRESHOLD). The
+   generational policy keeps within it (GENERATIONAL-GC.md §3). */
+static size_t cap_gc_basis(CapHeap *h) {
+    return h->live_at_full > CAP_MIN_THRESHOLD ? h->live_at_full : CAP_MIN_THRESHOLD;
+}
+static size_t cap_gc_budget(CapHeap *h) {
+    return cap_gc_saturating_add(h->live_at_full, cap_gc_basis(h));
+}
+
+/* A collection started by an allocation of n bytes is full when what a minor would keep
+   (at least the old generation, h->live, garbage included) together with those n bytes
+   would pass the budget: the heap peaks just after such a collection, and only a full
+   one can bring it down to what a full-only collector would hold there. */
+static int cap_gc_full_for(CapHeap *h, size_t n) {
+    return cap_gc_saturating_add(h->live, n) > cap_gc_budget(h);
+}
+
 /* A collection. request_full asks for a full one (the heap limit is near, or a caller
    wants everything unreachable freed); otherwise the policy of GENERATIONAL-GC.md §3
    decides. */
@@ -1207,14 +1225,19 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
         h->minors_since_full++;
         h->minor_total = cap_gc_saturating_add(h->minor_total, 1);
     }
-    /* The peak bound (GENERATIONAL-GC.md §3): the next collection comes after as much new
-       allocation as the live size at the last full collection, not the live size now,
-       which counts old garbage; and the old generation may grow to 1 + 1/CAP_GC_OLD_GROWTH
-       of that size before a full collection. A full-only collector peaks near twice the
-       live size; this one near (2 + 1/CAP_GC_OLD_GROWTH) times it. */
-    {
-        size_t basis = h->live_at_full;
-        h->threshold = basis > CAP_MIN_THRESHOLD ? basis : CAP_MIN_THRESHOLD;
+    /* The peak bound (GENERATIONAL-GC.md §3). With L the live size at the last full
+       collection, a full-only collector lets the heap reach L + max(L, CAP_MIN_THRESHOLD)
+       (the budget) before it collects again. After a minor collection the old generation
+       (survivors and old garbage alike) already holds part of that budget, so the next
+       collection comes after only the rest of it: the young generation shrinks as the old
+       one grows, and minors never let the heap pass the budget a full-only collector
+       would use by more than CAP_MIN_THRESHOLD, the least young generation allowed. Only
+       an old generation that has outgrown 1 + 1/CAP_GC_OLD_GROWTH of L can come that close
+       to the budget, and then the next collection is full. */
+    if (!full) {
+        size_t budget = cap_gc_budget(h);
+        h->threshold = budget > cap_gc_saturating_add(live, CAP_MIN_THRESHOLD)
+                     ? budget - live : CAP_MIN_THRESHOLD;
     }
     /* No young objects remain: the remembered set starts empty. */
     h->wb_n = 0;
@@ -1241,7 +1264,7 @@ static void *cap_gc_alloc(size_t n, int atomic) {
     if (cap_gc.stress > 0) {
         if (++cap_gc.stress_count >= cap_gc.stress) { cap_gc.stress_count = 0; cap_gc_collect_kind(0); }
     } else if (cap_gc.since > cap_gc.threshold) {
-        cap_gc_collect_kind(0);
+        cap_gc_collect_kind(cap_gc_full_for(&cap_gc, n));
     }
     if (n > cap_class_size[CAP_NCLASS - 1]) {
         size_t alloc_size = n;
