@@ -1,0 +1,14 @@
+// expect: this assert_denied fails
+// spec: auth.policy auth.tests modes
+// flags: --release
+// Always true, but not by any rule the static analysis has: only running the denial test
+// shows that the policy grants the request the test says it refuses.
+struct User { int id; int level; bool admin; bool banned; }
+struct Doc { int owner; int level; }
+bool odd(int n) { return n % 2 == 1; }
+bool even(int n) { return n % 2 == 0; }
+policy CanRead(User u, Doc d) { return odd(u.id + d.owner) || even(u.id + d.owner); }
+test "denied" {
+    assert_denied CanRead(new User{id: 2, level: 1, admin: false, banned: false}, new Doc{owner: 1, level: 3});
+}
+int main() { return 0; }

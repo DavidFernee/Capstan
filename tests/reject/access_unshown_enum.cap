@@ -1,0 +1,12 @@
+// expect: error[CWE-863]: access Doc.read is not shown to refuse a request
+// spec: auth.policy types.enum
+// Every variant is named, so the outcome in which the role is neither is no request.
+enum Role { Member, Admin }
+sensitive struct Doc { int owner; }
+struct User { int id; Role role; }
+access Doc(User u, Doc d) {
+    read: u.role == Role.Member || u.role == Role.Admin;
+    write: u.id == d.owner;
+    delete: false;
+}
+int main() { return 0; }

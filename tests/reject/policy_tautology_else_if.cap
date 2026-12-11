@@ -1,0 +1,11 @@
+// expect: grants every request whatever its arguments
+// spec: auth.policy
+// An `else if` chain with no final else, then a return: every way out grants.
+struct User { int id; int level; }
+struct Doc { int owner; int level; }
+policy CanRead(User u, Doc d) {
+    if (u.id == 1) { return true; } else if (d.owner == 2) { return true; }
+    return true;
+}
+test "denied" { assert_denied CanRead(new User{id: 2, level: 1}, new Doc{owner: 1, level: 3}); }
+int main() { return 0; }
