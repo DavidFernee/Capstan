@@ -77,6 +77,13 @@ jobs:
             ${{ runner.temp }}/g0-tree.txt
             ${{ runner.temp }}/g0-digests.txt
           if-no-files-found: error
+      - name: Merge-train test dependency (PyYAML, pinned by hash)
+        # tools/merge_train reads workflow triggers with PyYAML, which macOS runners lack; its
+        # tests run with this interpreter (tests/run.sh, CAPSTAN_MERGE_TRAIN_PY).
+        run: |
+          python3 -m venv "${RUNNER_TEMP}/merge-train-venv"
+          "${RUNNER_TEMP}/merge-train-venv/bin/pip" install --quiet --require-hashes --only-binary :all: -r tools/merge_train/requirements.txt
+          echo "CAPSTAN_MERGE_TRAIN_PY=${RUNNER_TEMP}/merge-train-venv/bin/python" >> "${GITHUB_ENV}"
       - name: Test suite
         run: |
           if [ "${EVENT}" = "schedule" ]; then bash tests/run.sh --full; else bash tests/run.sh; fi

@@ -159,7 +159,7 @@ string dir_of(string path) {
 
 export void usage() {
     println("Capstan " + VERSION);
-    println("usage: capstanc (check|build|test) [-o out.c] [--strict] [--release] [--keep-checks] [--stdlib DIR] [--root DIR] [--net-ipv4] file.cap...");
+    println("usage: capstanc (check|build|test) [-o out.c] [--sendable] [--strict] [--release] [--keep-checks] [--stdlib DIR] [--root DIR] [--net-ipv4] file.cap...");
     println("       capstanc native -o program --rt lib/native/rt.cap [--map symbols.txt] [--root DIR] [--kernel] [--strict] [--release] [--net-ipv4] file.cap...");
 }
 
@@ -197,6 +197,7 @@ int main() {
     bool kernel = false;
     bool net_ipv4 = false;
     bool privileged_tests = false;
+    bool sendable = false;
     List<string> paths = new List<string>();
     for (int i = 1; i < a.len(); i += 1) {
         Tainted arg = a[i];
@@ -221,6 +222,9 @@ int main() {
             net_ipv4 = true;
         } else if (arg == "--kernel") {
             kernel = true;
+        } else if (arg == "--sendable") {
+            // Concurrency A4: report the sendable class of every parameter and local (check only).
+            sendable = true;
         } else if (arg == "--keep-checks") {
             ctx.keep_checks = true;
         } else if (arg == "--map") {
@@ -273,6 +277,10 @@ int main() {
     }
     if (privileged_tests && ctx.release) {
         println("capstanc: --privileged-tests is for the compiler's own tests and cannot be used with --release");
+        return 2;
+    }
+    if (cmd != "check" && sendable) {
+        println("capstanc: --sendable applies to check only");
         return 2;
     }
     if (cmd != "native" && kernel) {
@@ -330,7 +338,7 @@ int main() {
     Emitted em = new Emitted{c_source: new List<CChunk>(), image: "", map: new List<string>()};
     int privileged_named = 0;
     if (privileged_tests) { privileged_named = operands; }
-    int status = compile(ctx, cmd, sources, rt_path, map_file, kernel, stdlib, std_dir, net_ipv4, privileged_named, em);
+    int status = compile(ctx, cmd, sources, rt_path, map_file, kernel, stdlib, std_dir, net_ipv4, privileged_named, sendable, em);
     if (status != 0 || cmd == "check") { return status; }
     // The symbol map (--map) and a native executable are the code generator's FileBytes, written
     // to the files the operator named (arg_write); C is its CSource, from the emitter to the file
@@ -382,7 +390,7 @@ string recorded_name(Source s) {
 // goes into em, for main to write. 0 on success.
 // privileged_named: under --privileged-tests, the number of leading sources (the files the operator
 // named, not --rt) that have every privilege; 0 otherwise.
-export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Source map_file, bool kernel, string stdlib, Directory? std_dir, bool net_ipv4, int privileged_named, Emitted em) {
+export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Source map_file, bool kernel, string stdlib, Directory? std_dir, bool net_ipv4, int privileged_named, bool sendable, Emitted em) {
     CompileBudget budget = new_compile_budget();
     List<Node> decls = new List<Node>();
     Map<int> loaded = new Map<int>();
@@ -545,7 +553,13 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
         println(int_to_str(errors) + " error(s); no code generated");
         return 1;
     }
-    if (cmd == "check") { return 0; }
+    if (cmd == "check") {
+        if (sendable) {
+            List<string> lines = sendable_report(c, decls);
+            for (int r = 0; r < lines.len(); r += 1) { println(lines[r]); }
+        }
+        return 0;
+    }
 
     // Both backends record the same name for each file in the executable's run-time check
     // messages, so a C build and a native build of a program report identically.
