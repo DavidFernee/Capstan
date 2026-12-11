@@ -225,6 +225,11 @@ int main() {
 
     Checker checker = new_checker(context);
     checker.seachest_files = members;
+    // Which files are privileged (option A, and Seachest's test authority), as the compiler decides
+    // it: by their content (compiler/privileged_pin.cap), never by their path.
+    List<int> privileges = new List<int>();
+    for (int pf = 0; pf < context.sources.len(); pf += 1) { privileges.push(privileged_member(context.sources[pf])); }
+    checker.privileged_files = privileges;
     check_program(checker, declarations, true);
     print_diags(context);
     if (error_count(context) > 0) {

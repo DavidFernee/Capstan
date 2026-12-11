@@ -213,7 +213,8 @@ class Impl:
         self.name, self.argv = name, argv
 
     def run(self, work, records):
-        inp, outp = os.path.join(work, "in.txt"), os.path.join(work, "out." + self.name)
+        # arg_write_c() writes only a name whose one extension is .c or .h (S2).
+        inp, outp = os.path.join(work, "in.txt"), os.path.join(work, "out-" + self.name + ".c")
         open(inp, "wb").write(b"".join(k.encode() + p + b"\n" for k, p in records))
         if os.path.exists(outp):
             os.remove(outp)
@@ -1265,7 +1266,7 @@ def check_joins(capstanc, work, r, count):
         lines.append("    if (arg_write_c(0, join(out, \"\\n/*@@*/\\n\")) != 0) { return 4; }")
         lines.append("    return 0;")
         lines.append("}")
-        run_cap, run_c, run_exe, run_out = (os.path.join(work, "joinrun" + e) for e in (".cap", ".c", "", ".out"))
+        run_cap, run_c, run_exe, run_out = (os.path.join(work, "joinrun" + e) for e in (".cap", ".c", "", "-out.c"))
         open(run_cap, "wb").write(("\n".join(lines) + "\n").encode("latin-1"))
         p = subprocess.run([capstanc, "build", "--privileged-tests", "-o", run_c, run_cap], capture_output=True)
         if p.returncode != 0:

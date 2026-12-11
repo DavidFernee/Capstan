@@ -47,9 +47,12 @@ void show(Bytes b) {
     println(line);
 }
 int main() {
-    List<string> a = args(1, 4096, 4096);
+    List<Tainted> a = args(1, 4096, 4096);
     if (a.len() != 1) { return 2; }
-    if (let d = read_file(a[0], 1048576)) {
+    // The script file named by the argument, opened by its position (SINK-TYPES-PATHS-V0.1).
+    Tainted? script = none;
+    if (let dir = host_arg_parent(0, "read")) { if (let name = arg_name(0)) { script = dir_read(dir, name, 1048576); } }
+    if (let d = script) {
         ByteBuffer buf = byte_buffer(0);
         Bytes cur = bytes("");
         Bytes prev = bytes("");

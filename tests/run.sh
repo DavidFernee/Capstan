@@ -331,7 +331,7 @@ else
 fi
 
 section "Candidate native indexed arena lifecycle"
-if out="$( "$ROOT/bin/capstan" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_indexed_lifecycle.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_indexed_lifecycle.cap" "$ROOT/verification/ccam_aggregate_native_indexed_arena.cap" 2>&1)"; then
   ok "indexed arena lifecycle emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_indexed_lifecycle.py" "$ROOT/build/ccam-native-indexed-lifecycle.bin" "$ROOT/build/ccam-native-indexed-arena.bin" 2>&1)"; then
@@ -345,7 +345,7 @@ else
 fi
 
 section "Candidate native indexed dynamic scalar lists"
-if out="$( "$ROOT/bin/capstan" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_indexed_dynamic_list.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_indexed_dynamic_list.cap" "$ROOT/verification/ccam_aggregate_native_indexed_arena.cap" 2>&1)"; then
   ok "indexed dynamic scalar list emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_indexed_dynamic_list.py" "$ROOT/build/ccam-native-indexed-lifecycle.bin" "$ROOT/build/ccam-native-indexed-dynamic-list.bin" 2>&1)"; then
