@@ -2195,6 +2195,17 @@ Linux|Darwin)
   ;;
 esac
 
+section "environment capabilities (C and native backends, stage 0)"
+case "$(uname -s)" in
+Linux)
+  envnat=""; [[ "$(uname -m)" == x86_64 ]] && envnat="--native"
+  if out="$($PY "$ROOT/tests/env/env_ops.py" "$ROOT" $envnat 2>&1)"; then ok "${out#pass  }"; else bad "environment capabilities" "$out"; fi
+  ;;
+Darwin)
+  if out="$($PY "$ROOT/tests/env/env_ops.py" "$ROOT" 2>&1)"; then ok "${out#pass  }"; else bad "environment capabilities" "$out"; fi
+  ;;
+esac
+
 section "lsp"
 L="$ROOT/build/capstan-lsp"
 LSP_SRC="$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,seachest_embed}.cap) $ROOT/lib/seachest/sha256.cap $ROOT/compiler/seachest_pin.cap $ROOT/tools/lsp.cap"

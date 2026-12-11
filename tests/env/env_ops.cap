@@ -1,0 +1,40 @@
+// Environment reads (docs/proposals/ENV-CAPABILITY-V0.1.md), run by tests/env/env_ops.py under
+// the C and native backends and stage 0 with an environment it sets, which must all agree.
+// The first argument chooses a case that must stop the program.
+
+// Library code: it reads only what main hands it.
+void show(Environment e, string label, Tainted? v) {
+    if (let t = v) { println(label + " " + int_to_str(t.len()) + " [" + escape_log(t) + "]"); } else { println(label + " none"); }
+}
+
+void read_all(Environment e) {
+    show(e, "set", env_get(e, "CAP_ENV_SET", 64));
+    show(e, "empty", env_get(e, "CAP_ENV_EMPTY", 64));
+    show(e, "unset", env_get(e, "CAP_ENV_UNSET", 64));
+    show(e, "exact", env_get(e, "CAP_ENV_BIG", 5));
+    show(e, "zero", env_get(e, "CAP_ENV_EMPTY", 0));
+}
+
+int main() {
+    List<string> a = args(4, 64, 256);
+    string mode = "";
+    if (a.len() > 0) { mode = a[0]; }
+    if (let e = host_env("CAP_ENV_SET,CAP_ENV_EMPTY,CAP_ENV_UNSET,CAP_ENV_BIG")) {
+        if (mode == "") { read_all(e); }
+        if (mode == "big") { show(e, "big", env_get(e, "CAP_ENV_BIG", 4)); }
+        if (mode == "limit") { show(e, "limit", env_get(e, "CAP_ENV_BIG", 1048577)); }
+        if (mode == "closed") {
+            host_close(e);
+            show(e, "closed", env_get(e, "CAP_ENV_SET", 64));
+        }
+        if (mode == "other") {
+            if (let o = host_env("CAP_ENV_OTHER")) {
+                show(o, "other", env_get(o, "CAP_ENV_SET", 64));
+                show(o, "never", env_get(o, "CAP_ENV_OTHER", 64));
+            }
+        }
+    } else {
+        println("no environment");
+    }
+    return 0;
+}

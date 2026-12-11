@@ -2309,6 +2309,7 @@ List<string> builtin_names() {
     b.push("shm_create"); b.push("shm_write_pixels");
     b.push("host_boot_clock"); b.push("host_wall_clock"); b.push("boot_clock_now_ms"); b.push("wall_clock_read");
     b.push("host_stdout"); b.push("stdout_write");
+    b.push("host_env"); b.push("env_get");
     b.push("host_directory"); b.push("dir_sub"); b.push("dir_read"); b.push("dir_write"); b.push("dir_create");
     b.push("dir_make"); b.push("dir_remove"); b.push("dir_list"); b.push("dir_error");
     b.push("net_deadline_after"); b.push("net_deadline_left_ms");
@@ -2363,6 +2364,81 @@ bool fs_rights_ok(string r) {
         }
     }
     return true;
+}
+
+// An environment variable name host_env() can grant: a letter or '_' followed by letters, digits
+// and '_', 1..128 bytes (the portable names of POSIX.1-2017 8.1); "" if it is one, else why not.
+string env_name_error(string v) {
+    if (v.len() == 0) { return "a name is empty"; }
+    if (v.len() > 128) { return "a name is longer than 128 bytes"; }
+    for (int i = 0; i < v.len(); i += 1) {
+        int ch = v.at(i);
+        bool ok = (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || ch == '_' || (i > 0 && ch >= '0' && ch <= '9');
+        if (!ok) { return "'" + v + "' is not a portable variable name"; }
+    }
+    return "";
+}
+
+// host_env()'s names literal: 1..32 names, comma-separated, each once; "" if it is one.
+string env_names_error(string r) {
+    Map<int> seen = new Map<int>();
+    int start = 0;
+    int count = 0;
+    for (int i = 0; i <= r.len(); i += 1) {
+        if (i == r.len() || r.at(i) == ',') {
+            string w = r.slice(start, i);
+            string why = env_name_error(w);
+            if (why != "") { return why; }
+            if (seen.has(w)) { return "'" + w + "' is named twice"; }
+            seen.set(w, 1);
+            count += 1;
+            start = i + 1;
+        }
+    }
+    if (count > 32) { return "it names more than 32 variables"; }
+    return "";
+}
+
+// Across the whole program: every env_get() names a variable some host_env() grants (so a read
+// of a variable no Environment names is refused here, not only when it runs), and no variable
+// read by secret_env() is granted to an Environment, which would read the secret as text
+// (CWE-200). Which Environment a read uses is checked when it runs.
+void check_env_names(Checker c, List<Node> decls) {
+    Map<int> granted = new Map<int>();
+    List<Node> issues = new List<Node>();
+    List<Node> reads = new List<Node>();
+    List<Node> secrets = new List<Node>();
+    for (int i = 0; i < decls.len(); i += 1) { env_names_walk(decls[i], issues, reads, secrets); }
+    for (int i = 0; i < issues.len(); i += 1) {
+        string r = issues[i].kids[0].s;
+        if (env_names_error(r) == "") {
+            int start = 0;
+            for (int j = 0; j <= r.len(); j += 1) {
+                if (j == r.len() || r.at(j) == ',') { granted.set(r.slice(start, j), 1); start = j + 1; }
+            }
+        }
+    }
+    for (int i = 0; i < reads.len(); i += 1) {
+        Node nm = reads[i].kids[1];
+        if (env_name_error(nm.s) == "" && !granted.has(nm.s)) {
+            error_at(c.ctx, nm, "CWE-862", "env_get() reads '" + nm.s + "', which no host_env() in the program grants; name it in the host_env() literal of the Environment this code is given");
+        }
+    }
+    for (int i = 0; i < secrets.len(); i += 1) {
+        Node nm = secrets[i].kids[0];
+        if (granted.has(nm.s)) {
+            error_at(c.ctx, nm, "CWE-200", "secret_env() reads '" + nm.s + "', which a host_env() also grants, so the secret could be read as text; read it only with secret_env()");
+        }
+    }
+}
+
+void env_names_walk(Node n, List<Node> issues, List<Node> reads, List<Node> secrets) {
+    if (n.k == N_CALL && n.kids.len() >= 1) {
+        if (n.s == "host_env" && n.kids.len() == 1 && is_literal_str(n.kids[0])) { issues.push(n); }
+        if (n.s == "env_get" && n.kids.len() == 3 && is_literal_str(n.kids[1])) { reads.push(n); }
+        if (n.s == "secret_env" && n.kids.len() == 2 && is_literal_str(n.kids[0])) { secrets.push(n); }
+    }
+    for (int k = 0; k < n.kids.len(); k += 1) { env_names_walk(n.kids[k], issues, reads, secrets); }
 }
 
 bool is_literal_str(Node e) {
@@ -2521,6 +2597,33 @@ Type check_call(Checker c, Node e) {
         if (f == "host_wall_clock") { return mk_wrap(TY_OPT, mk_named(TY_HOST, "WallClock")); }
         if (f == "host_stdout") { return mk_wrap(TY_OPT, mk_named(TY_HOST, "StandardOutput")); }
         return mk_wrap(TY_OPT, mk_named(TY_HOST, "MonotonicClock"));
+    }
+    // Environment variables (docs/proposals/ENV-CAPABILITY-V0.1.md): an Environment names, by
+    // literal, the variables it may read; only main or a test issues one (CWE-250), so library
+    // code reads only the variables it was handed, and the names a program reads are all in its
+    // source. Every read gives Tainted text (CWE-20). Nothing sets or unsets a variable.
+    if (f == "host_env") {
+        if (c.fn_name != "main" && !c.in_test) {
+            error_at(c.ctx, e, "CWE-250", "host_env() issues host authority and may only be called in main or a test; pass the Environment to the code that needs it");
+        }
+        want_args(c, e, 0, 1, f);
+        if (n == 1 && (!is_literal_str(e.kids[0]) || env_names_error(e.kids[0].s) != "")) {
+            string why = "it is not a string literal";
+            if (is_literal_str(e.kids[0])) { why = env_names_error(e.kids[0].s); }
+            error_at(c.ctx, e.kids[0], "CWE-732", "host_env() names the variables it grants as a string literal of names separated by commas (\"HOME,LANG\"), each a letter or '_' followed by letters, digits and '_', at most 128 bytes, at most 32 names and each once, so the authority granted is visible in review; here " + why);
+        }
+        return mk_wrap(TY_OPT, mk_named(TY_HOST, "Environment"));
+    }
+    if (f == "env_get") {
+        want_args(c, e, 0, 3, f);
+        if (n == 3) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Environment"), "env_get() environment");
+            if (!is_literal_str(e.kids[1]) || env_name_error(e.kids[1].s) != "") {
+                error_at(c.ctx, e.kids[1], "CWE-732", "env_get() takes the variable name as a string literal, a letter or '_' followed by letters, digits and '_', at most 128 bytes, so every variable the program reads is in its source");
+            }
+            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), "env_get() explicit byte limit");
+        }
+        return mk_wrap(TY_OPT, mk_type(TY_TAINT));
     }
     // std/fs: directory capabilities (STDLIB-V06 P1). A Directory names one directory and its
     // rights; every operation is relative to one, resolved beneath it by the kernel.
@@ -3039,6 +3142,11 @@ Type check_call(Checker c, Node e) {
         return mk_type(TY_VOID);
     }
     if (f == "secret_env") {
+        // A secret is read from the environment only where authority is issued (CWE-250,
+        // CWE-526): main or a test reads it and hands the Secret to the code that needs it.
+        if (c.fn_name != "main" && !c.in_test) {
+            error_at(c.ctx, e, "CWE-250", "secret_env() reads the process environment and may only be called in main or a test; pass the Secret to the code that needs it");
+        }
         want_args(c, e, 0, 2, f);
         if (n == 2) {
             if (!is_literal_str(e.kids[0])) {
@@ -5894,6 +6002,7 @@ Type? builtin_result(string f) {
     if (f == "read_line" || f == "read_file" || f == "read_bytes") { return mk_wrap(TY_OPT, mk_type(TY_TAINT)); }
     if (f == "taint" || f == "taint_char") { return mk_type(TY_TAINT); }
     if (f == "secret_env") { return mk_wrap(TY_OPT, mk_type(TY_SECRET)); }
+    if (f == "env_get") { return mk_wrap(TY_OPT, mk_type(TY_TAINT)); }
     if (f == "join") { return mk_type(TY_STR); }
     if (f == "args") { return mk_wrap(TY_LIST, mk_type(TY_STR)); }
     if (f == "validate_int" || f == "validate_range") { return mk_wrap(TY_OPT, mk_type(TY_INT)); }
@@ -6850,6 +6959,7 @@ void check_concrete(Checker c, List<Node> decls, bool need_main) {
         }
     }
     check_html_values(c, decls);
+    check_env_names(c, decls);
     if (error_count(c.ctx) == 0) { check_laundering(c, decls); }
     if (error_count(c.ctx) == 0) { check_password_flow(c, decls); }
     if (error_count(c.ctx) == 0) { check_linear(c, decls); }
@@ -7832,7 +7942,7 @@ bool host_moves(string name) {
     return name == "Directory" || name == "TcpAuthority" || name == "UdpAuthority" || name == "TcpStream"
         || name == "UdpChannel" || name == "NetDeadline" || name == "ShmAuthority" || name == "SharedMemory"
         || name == "DisplayConnection" || name == "StandardOutput" || name == "MonotonicClock"
-        || name == "BootClock" || name == "WallClock";
+        || name == "BootClock" || name == "WallClock" || name == "Environment";
 }
 
 struct SendWalk {
@@ -9130,7 +9240,7 @@ LbVal lb_fresh(LbState s, Node e, int b) {
 bool lb_source(string f) {
     return f == "read_file" || f == "read_line" || f == "read_bytes" || f == "args" || f == "secret_env"
         || f == "workspace_read_file" || f == "display_receive" || f == "display_read_fd"
-        || f == "dir_read" || f == "dir_list" || f == "tcp_receive" || f == "udp_receive";
+        || f == "dir_read" || f == "dir_list" || f == "tcp_receive" || f == "udp_receive" || f == "env_get";
 }
 
 // Types whose values are references to objects (structs, collections, enums, and optionals of them);

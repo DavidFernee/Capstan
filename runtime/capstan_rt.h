@@ -1784,7 +1784,7 @@ static bool cap_secret_eq(CapStr *a, CapStr *b) { return cap_ct_eq(a->data, a->l
 
 enum { CAP_HK_DISPLAY = 1, CAP_HK_SHM_AUTH, CAP_HK_SHM, CAP_HK_CLOCK, CAP_HK_BOOT_CLOCK, CAP_HK_WALL_CLOCK, CAP_HK_DIR,
        CAP_HK_DEADLINE, CAP_HK_TCP_AUTH, CAP_HK_TCP, CAP_HK_UDP_AUTH, CAP_HK_UDP, CAP_HK_STDOUT,
-       CAP_HK_NET_ADDRESS };
+       CAP_HK_NET_ADDRESS, CAP_HK_ENV };
 typedef struct CapHost {
     int kind;
     int fd;              /* -1 once closed; never exposed */
@@ -1800,12 +1800,14 @@ typedef struct CapHost {
     int domain;          /* network authority: its address family; NetAddress: 6 or 4 */
     int64_t used;        /* network authority: bytes sent and received (never released) */
     int64_t max_live;    /* network authority: live-connection ceiling */
+    CapStr *env_names;   /* Environment: the names it grants, as host_env() was given them */
 } CapHost;
 
 static CapHost *cap_host_new(int kind) {
     CapHost *h = (CapHost *)cap_alloc(sizeof(CapHost));
     h->kind = kind; h->fd = -1; h->status = 0; h->auth = NULL; h->held_fd = -1; h->expect_fd = false;
     h->size = 0; h->live = 0; h->last_ms = 0; memset(h->sa, 0, sizeof h->sa); h->salen = 0; h->domain = 0; h->used = 0; h->max_live = 0;
+    h->env_names = NULL;
     return h;
 }
 
@@ -3028,6 +3030,78 @@ static CapHost *cap_host_arg_address(int64_t i) {
     size_t n = strnlen(a, 65);
     if (n == 0 || n > 64) return NULL;
     return cap_net_address_text(a, (int64_t)n);
+}
+
+/* Environment (docs/proposals/ENV-CAPABILITY-V0.1.md): authority to read the variables named,
+   and no others. host_env()'s literal is checked by the compiler and again here: 1..32
+   comma-separated names, each [A-Za-z_][A-Za-z0-9_]{0,127} and each once. */
+#define CAP_ENV_MAX_BYTES ((int64_t)1 << 20)
+static bool cap_env_name_ok(const char *p, int64_t n) {
+    if (n < 1 || n > 128) return false;
+    for (int64_t i = 0; i < n; i++) {
+        char ch = p[i];
+        bool ok = (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || ch == '_' || (i > 0 && ch >= '0' && ch <= '9');
+        if (!ok) return false;
+    }
+    return true;
+}
+/* Whether names (a checked literal) lists name[0..n). Also checks the literal when check. */
+static bool cap_env_names_scan(CapStr *names, const char *name, int64_t n, bool check) {
+    int64_t start = 0, count = 0;
+    bool found = false;
+    for (int64_t i = 0; i <= names->len; i++) {
+        if (i == names->len || names->data[i] == ',') {
+            const char *w = names->data + start;
+            int64_t wl = i - start;
+            if (check) {
+                if (!cap_env_name_ok(w, wl)) return false;
+                /* each once: compare with every earlier name */
+                int64_t s2 = 0;
+                for (int64_t j = 0; j < start; j++) {
+                    if (names->data[j] == ',') {
+                        if (j - s2 == wl && memcmp(names->data + s2, w, (size_t)wl) == 0) return false;
+                        s2 = j + 1;
+                    }
+                }
+                count++;
+            }
+            if (name && wl == n && memcmp(w, name, (size_t)n) == 0) found = true;
+            start = i + 1;
+        }
+    }
+    if (check) return count >= 1 && count <= 32;
+    return found;
+}
+
+/* host_env(names): an Environment, or NULL in a set-user-ID or set-group-ID process, whose
+   environment belongs to a less privileged caller (as glibc's secure_getenv()). */
+static CapHost *cap_host_env(CapStr *names) {
+    if (!names || !cap_env_names_scan(names, NULL, 0, true))
+        cap_panic("host_env() names refused at run time (the checker and the runtime disagree)", "CWE-732", 0);
+    if (cap_net_secure_process()) return NULL;
+    CapHost *h = cap_host_new(CAP_HK_ENV);
+    h->env_names = names;
+    return h;
+}
+
+/* env_get(e, name, max): the value of name as Tainted text, at most max bytes, or NULL if it
+   is not set. A name e does not grant, or a closed e, stops the program. */
+static CapStr *cap_env_get(CapHost *e, CapStr *name, int64_t max, int64_t loc) {
+    cap_host_kind(e, CAP_HK_ENV);
+    if (e->status) cap_panic("env_get() on a closed Environment", "CWE-672", loc);
+    if (!name || !cap_env_name_ok(name->data, name->len) || !cap_env_names_scan(e->env_names, name->data, name->len, false))
+        cap_panic("env_get() reads a variable this Environment does not grant", "CWE-862", loc);
+    if (max < 0 || max > CAP_ENV_MAX_BYTES) cap_panic("env_get() limit outside 0..1 MiB", "CWE-789", loc);
+    const char *v = getenv(name->data);
+    if (!v) return NULL;
+    size_t value_len = strnlen(v, (size_t)max + 1);
+    if (value_len > (size_t)max) cap_panic("environment value exceeds explicit byte limit", "CWE-789", loc);
+    int64_t n = (int64_t)value_len;
+    CapStr *r = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(n, 1, 1, 0));
+    r->len = n;
+    memcpy(r->data, v, (size_t)n);
+    r->data[n] = 0;
+    return r;
 }
 
 /* A connection's status; a revoked authority poisons it. */
