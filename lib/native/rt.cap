@@ -1793,6 +1793,17 @@ struct RtMap {
     List<int> slots;        // the entry's slot in the index, or -1 if it is dead
 }
 
+// new List<T>(n, v): n elements, each the word v; refs as for list_new. The limit is the
+// one list_push has (2^44 words), checked first so that the stop is the same as the C
+// runtime's.
+List<int> rt_list_new_filled(bool refs, int n, int v, int loc) {
+    if (n < 0 || n > 17592186044416) { rt_panic("list size in new List<T>(n, v) is negative or exceeds the limit on one list", "CWE-789", loc); }
+    List<int> l = new List<int>();
+    if (refs) { rt_list_set_refs(l); }
+    for (int i = 0; i < n; i += 1) { l.push(v); }
+    return l;
+}
+
 // refs: the values are references (the map's value type is not int or bool).
 RtMap rt_map_new(bool refs) {
     rt_map_key(0);
