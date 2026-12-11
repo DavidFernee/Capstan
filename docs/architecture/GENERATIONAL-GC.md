@@ -102,10 +102,11 @@ store would go unrecorded: this is exactly the kind of mistake the verification 
 
 - A collection is full when generational collection is disabled (`CAPSTAN_GC_GEN=0`), when
   eight minors have run since the last full collection, when the bytes held by old objects
-  have grown since the last full collection by a quarter of max(L, M) (L and M below; a
+  have grown since the last full collection by a quarter of max(L, M) in C (L and M below; a
   quarter of L alone made a program with 112 live bytes collect fully after 32 more had
-  been promoted), when more than a quarter of the
-  heap limit is in use, and whenever the heap limit is near
+  been promoted, and the runtime unit test of minor collections failed under the
+  sanitizers) and by a quarter of L in the native backend (see below), when more than a
+  quarter of the heap limit is in use, and whenever the heap limit is near
   (the paths that collect because an allocation would exceed `CAPSTAN_MAX_HEAP` always
   collect fully, so floating garbage never causes an out-of-memory stop that a full
   collection would have avoided).
@@ -125,10 +126,18 @@ store would go unrecorded: this is exactly the kind of mistake the verification 
   generation shrinks as the old one grows. It used to stay at L, so that the survivors
   promoted by one minor could take the heap to about 3.25 L before the old-growth rule
   forced a full collection; on the PNG workload that cost 17 MiB of peak heap (section 8).
-- **Peak bound.** Before a minor collection O ≤ L + max(L, M)/4 ≤ B (otherwise it would be full), and at
-  most B − O has been allocated since the last collection, so after it O ≤ B. The next
-  collection comes after at least M more, so between collections the heap stays within
-  B + M, and within B, the full-only figure, whenever B − O ≥ M. The block whose allocation starts a collection comes on top, as it does for a
+- **Native old-growth rule.** Measured against max(L, M), native programs with a tiny live
+  size also run eight minor collections per full one, and in the fault-injection test of
+  `tests/native/checked_collector.py` that plants a corrupted mark-stack depth at a push, the
+  push check of the next reference (`mark stack overflow`, CWE-787) then stops the program
+  before the pop check the test expects (`mark stack corrupted`, CWE-125). Both checks catch
+  the fault; which one is expected is the test's to decide, so the native rule stays at a
+  quarter of L until that is settled.
+- **Peak bound.** Before a minor collection O ≤ L + max(L, M)/4 ≤ B (native: O ≤ L + L/4),
+  otherwise it would be full, and at most B − O has been allocated since the last
+  collection, so after it O ≤ B. The next collection comes after at least M more, so between
+  collections the heap stays within B + M, and within B, the full-only figure, whenever
+  B − O ≥ M. The block whose allocation starts a collection comes on top, as it does for a
   full-only collector. For a program whose live size stays under M (the benchmarks below)
   the young generation is M after every collection, as before. Fragmentation is
   not bounded by any of this: no non-moving collector bounds it, and in the native backend,
@@ -148,7 +157,7 @@ store would go unrecorded: this is exactly the kind of mistake the verification 
   (the C all-marked page shortcut, the per-slot clear, secret pages, large objects; the
   native sweep's `hdr - 1` and `rt_sweep_quarantine`) keeps it now (rv24 L6).
 - The constants: `CAP_GC_FULL_EVERY` / `RT_FULL_EVERY` = 8 minor collections,
-  `CAP_GC_OLD_GROWTH` / `RT_OLD_GROWTH` = 4 (a quarter of max(L, M)), the quarter-limit rule, and in C a store
+  `CAP_GC_OLD_GROWTH` / `RT_OLD_GROWTH` = 4 (a quarter of max(L, M) in C, of L native), the quarter-limit rule, and in C a store
   log of `CAP_WB_LOG` = 1,024 entries. They trade peak memory against collection work and are
   not part of the language.
 - `CAPSTAN_GC_STRESS=N` keeps the same policy, so stress runs exercise minor collections.
@@ -368,11 +377,10 @@ C-built compiler and natively by the natively built one.
 | C: PNG workload, ASan+UBSan -O1 | 94.3 MiB | 77.1 MiB | 77.1 MiB | | | |
 | native: PNG workload | 82.8 MiB | 88.1 MiB | 88.3 MiB | | | |
 | C: self-compilation | 66.5 MiB | 61.5 MiB | 55.9 MiB | 6.292 G | 6.488 G | 7.474 G |
-| native: self-compilation | 202.9 MiB | 165.2 MiB | 183.0 MiB | 19.06 G | 19.72 G | 21.36 G |
+| native: self-compilation | 202.9 MiB | 165.1 MiB | 183.0 MiB | 19.06 G | 19.73 G | 21.36 G |
 | C: bench/alloc | 8.3 MiB | 9.2 MiB | | 1.047 G | 1.041 G | |
-| native: bench/alloc | 4.0 MiB | 4.0 MiB | | 8.476 G | 8.289 G | |
 
-Generations now save 13.2% (C) and 7.7% (native) of the self-compilation's instructions
+Generations now save 13.2% (C) and 7.6% (native) of the self-compilation's instructions
 against every collection full, where they saved 15.8% and 10.8% with the fixed young
 generation. On the PNG workload the C collector now peaks exactly where the full-only one does.
 `origin/main` at eb2fd86b peaks at 69.0 MiB there under the sanitizers (77.1 MiB at -O2), but
@@ -380,11 +388,11 @@ only because, when the gallery export collects, no stale stack word there still 
 rejected 2048×512 image, dead after its `png_write`; with this branch's runtime one does, with
 every collection full too, so its 8 MiB pixel list is kept (the conservative stack scan of
 section 4). When the program reads that image once more at its end, main also peaks at
-77.0 MiB. The native figure rose because
-its peak is the highest address the bump pointer reaches: with the budget rule, the last
-collection before the 32 MiB list buffer is allocated leaves no hole large enough for it, as
+77.0 MiB. The native figure rose because its peak is the highest address the bump pointer
+reaches: with the budget rule, the last collection before the 32 MiB list buffer is allocated leaves no hole large enough for it, as
 with every collection full; the old policy's last full collection happened to leave one.
 `bench/alloc` keeps less than M alive, so its young generation is M after every collection, as
-before. Its old generation never grows by M/4 between full collections, so with the
+before. In C its old generation never grows by M/4 between full collections, so with the
 old-growth rule measured against max(L, M) it now runs a full collection only after every
-eight minor ones, where before it ran one every other collection.
+eight minor ones, where before it ran one every other collection; the native backend
+collects it exactly as before.
