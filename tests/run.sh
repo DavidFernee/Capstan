@@ -765,6 +765,19 @@ else
   bad "std/encoding differential test" "$out"
 fi
 
+section "std/regex: linear-time regular expressions, Pike VM, no backtracking (lib/std/, CWE-1333)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/regex.cap" "$ROOT/tests/std/regex_tests.cap" 2>&1)"; then
+  ok "std/regex: $(tail -n 1 <<<"$out")"
+else
+  bad "std/regex tests" "$out"
+fi
+# shellcheck disable=SC2086  # std_native is empty or one word
+if out="$(python3 -I "$ROOT/tests/std/regex_diff.py" "$ROOT" $std_native 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "std/regex differential test" "$out"
+fi
+
 section "Capstan-native verification: Bosun transaction lifecycle and WAL model"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/bosuns_locker_protocol.cap" 2>&1)"; then
   ok "transaction typestate, cancellation boundary, recovery idempotence and WAL durability ordering"
