@@ -11,8 +11,8 @@ tests/fs/fs_names.cap on the C runtime, the native backend (Linux x86-64) and st
            kernel runs set-ID, so it is run with only its effective IDs changed, the case its own
            check (real and effective IDs differ) sees.
   search   run as nobody, with no set-ID: a walk passes through a directory it may only search
-           (0710, owned by another user, searchable through its group) but not list (-20), and that directory and a file in it
-           are roots of their own (the runtimes hold directories with O_PATH).
+           (0100: its owner, nobody, may search it and nothing else) but not list (-20), and that
+           directory and a file in it are roots of their own (the runtimes hold directories with O_PATH).
 
 Each set-ID run is checked against the same program run without set-ID, which gets every root.
 Needs root, to make files owned by nobody and set-ID; run by a user who has `sudo -n`, the test
@@ -74,7 +74,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = os.path.realpath(tmp)
         # Owner-only modes throughout (CodeQL): what nobody must reach it owns; only ss/x, the
-        # directory the search case is about, is another user's, and others may only search it.
+        # directory the search case is about, is search-only for its owner (0100).
         os.chown(tmp, NOBODY, NOBODY)
         os.chmod(tmp, 0o700)
         if os.statvfs(tmp).f_flag & os.ST_NOSUID:
@@ -96,7 +96,7 @@ def main():
         os.chmod(s0, 0o600)
         builds.append(("stage 0", None, s0))
 
-        # The trees: rr/d as in fs_names.py, nobody's own; ss/x root's, which nobody may only search (through its group).
+        # The trees: rr/d as in fs_names.py, and ss, all nobody's own; ss/x, which nobody may only search.
         work = os.path.join(tmp, "w")
         os.makedirs(os.path.join(work, "rr", "d"))
         for rel, text in (("rr/d/inner.txt", "I"), ("rr/d/file.txt", "F"), ("rr/start.txt", "T")):
@@ -109,10 +109,8 @@ def main():
             for n in files:
                 os.chown(os.path.join(dirpath, n), NOBODY, NOBODY)
                 os.chmod(os.path.join(dirpath, n), 0o600)
-        # Root's directory, which nobody may only search: through its group (nobody's), so that
-        # no permission is given to every other user.
-        os.chown(os.path.join(work, "ss", "x"), 0, NOBODY)
-        os.chmod(os.path.join(work, "ss", "x"), 0o710)
+        # Search only, for its owner (nobody) and no one else: no group or other bits.
+        os.chmod(os.path.join(work, "ss", "x"), 0o100)
 
         def run(label, what, cmd, cwd, want, preexec):
             nonlocal runs
@@ -156,7 +154,7 @@ def main():
         for f in fails[:20]: print("FAIL  " + f)
         sys.exit(1)
     print("pass  root issuers under changed privilege: %d runs on %s; set-user-ID and set-group-ID programs get no "
-          "operator root and still a temporary directory; a 0710 directory is passed through and opened as nobody, not listed"
+          "operator root and still a temporary directory; a search-only (0100) directory is passed through and opened as nobody, not listed"
           % (runs, ", ".join(b[0] for b in builds)))
 
 
