@@ -1,0 +1,60 @@
+// A0 experimental AArch64 encoder; no compiler integration or executable emission.
+// Every encoder returns an `A64Insn`, or none when any operand is outside the
+// encodable range or would encode something Capstan refuses. Checks run before
+// any arithmetic, so no input (including the int extremes) can trap.
+//
+// `A64Insn` is opaque: no other file can construct one or change its word, so
+// every instruction word that reaches the emitter (bytes.cap) was produced and
+// range-checked by an encoder in this file. Arbitrary, reserved or unallocated
+// words cannot be emitted through this API at all.
+//
+// Register 31 is deliberately excluded: in these forms it means SP or XZR
+// depending on the instruction, and that choice needs its own API.
+// Register 18 is accepted here; reserving it (Apple platforms, Android's shadow
+// call stack) is the register allocator's job, not the encoder's.
+export opaque struct A64Insn { int word; }
+
+// The unsigned 32-bit instruction word, for emission and for the oracles.
+export int a64_word_of(A64Insn insn) { return insn.word; }
+
+A64Insn a64_insn(int word) { return new A64Insn{word: word}; }
+
+bool a64_reg(int r) { return r >= 0 && r <= 30; }
+
+// MOVZ Xd, #imm16, LSL #shift (64-bit, sf=1). Base 0xD2800000; hw at bits 21-22.
+export A64Insn? a64_movz(int rd, int imm, int shift) {
+    if (!a64_reg(rd) || imm < 0 || imm > 65535) { return none; }
+    if (shift != 0 && shift != 16 && shift != 32 && shift != 48) { return none; }
+    int hw = shift / 16;
+    return a64_insn(0xD2800000 | (hw << 21) | (imm << 5) | rd);
+}
+
+// ADDS/SUBS Xd, Xn, Xm (shifted register, LSL #0, 64-bit). Flag-setting forms only:
+// checked lowering must consume V before publishing the result.
+export A64Insn? a64_adds(int rd, int rn, int rm) {
+    if (!a64_reg(rd) || !a64_reg(rn) || !a64_reg(rm)) { return none; }
+    return a64_insn(0xAB000000 | (rm << 16) | (rn << 5) | rd);
+}
+
+export A64Insn? a64_subs(int rd, int rn, int rm) {
+    if (!a64_reg(rd) || !a64_reg(rn) || !a64_reg(rm)) { return none; }
+    return a64_insn(0xEB000000 | (rm << 16) | (rn << 5) | rd);
+}
+
+// B.VS with a signed byte displacement relative to the instruction's own address.
+// imm19 covers -2^20 .. 2^20 - 4 in steps of 4. cond VS = 0b0110; bit 4 is 0 (B.cond, not BC.cond).
+// A displacement of zero is refused: a branch to itself is an infinite loop on
+// overflow, and its word is the fixup placeholder, which only bytes.cap may emit
+// and which it refuses to publish while unresolved.
+export A64Insn? a64_bvs(int delta) {
+    if (delta < -1048576 || delta > 1048572) { return none; }
+    if (delta % 4 != 0 || delta == 0) { return none; }
+    int imm19 = (delta >> 2) & 0x7FFFF;
+    return a64_insn(0x54000006 | (imm19 << 5));
+}
+
+// RET Xn. RET is not a control-flow integrity guarantee (no PAC/BTI here).
+export A64Insn? a64_ret(int rn) {
+    if (!a64_reg(rn)) { return none; }
+    return a64_insn(0xD65F0000 | (rn << 5));
+}
