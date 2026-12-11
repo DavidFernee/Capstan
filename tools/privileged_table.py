@@ -4,6 +4,7 @@ section 11, and section 12 for how it is built).
 
     privileged_table.py OUT --compiler FILE... [--file-bytes FILE...] [--json-text FILE...]
                             [--seachest-compiler FILE...] [--seachest-tests FILE...]
+                            [--net-receive FILE...] [--dependencies FILE...]
 
 Writes OUT, a Capstan module that the build compiles into the compiler (the Makefile's SRC), with
 two functions:
@@ -22,7 +23,12 @@ The lists come from the Makefile and nowhere else:
   --seachest-compiler  the compiler modules that call Seachest's internals in a build that
                 passes --seachest-tests (PRIV_SEACHEST_INTERNAL only);
   --seachest-tests     Seachest's own tests: its internals, test services, clock and jitter
-                controls in a build that passes --seachest-tests (PRIV_SEACHEST_TESTS only).
+                controls in a build that passes --seachest-tests (PRIV_SEACHEST_TESTS only);
+  --net-receive        the network library and its tests: tcp_receive() and udp_receive()
+                (PRIV_NET_RECEIVE only);
+  --dependencies       the modules the --file-bytes and --json-text modules use: pinned so that
+                those keep their privilege under the closure rule, with no privilege of their own
+                (PRIV_DEPENDENCY).
 
 A module is privileged by its text, never by its path: the paths below are comments. The same
 text pinned under two lists gets the union of their privileges. The output is deterministic
@@ -35,14 +41,16 @@ import sys
 PRIV_CSOURCE, PRIV_FILE_BYTES, PRIV_JSON_TEXT = 1, 2, 4
 PRIV_ALL = PRIV_CSOURCE | PRIV_FILE_BYTES | PRIV_JSON_TEXT
 PRIV_SEACHEST_INTERNAL, PRIV_SEACHEST_TESTS = 8, 16     # compiler/checker.cap, seachest_internals_granted
+PRIV_NET_RECEIVE, PRIV_DEPENDENCY = 32, 64           # raw network receive; a pinned dependency, no privilege
 GROUPS = {"--compiler": PRIV_ALL, "--file-bytes": PRIV_FILE_BYTES, "--json-text": PRIV_JSON_TEXT,
-          "--seachest-compiler": PRIV_SEACHEST_INTERNAL, "--seachest-tests": PRIV_SEACHEST_TESTS}
+          "--seachest-compiler": PRIV_SEACHEST_INTERNAL, "--seachest-tests": PRIV_SEACHEST_TESTS,
+          "--net-receive": PRIV_NET_RECEIVE, "--dependencies": PRIV_DEPENDENCY}
 
 
 def main(argv):
     if len(argv) < 3 or argv[1] not in GROUPS:
         sys.exit("usage: privileged_table.py OUT --compiler FILE... [--file-bytes FILE...] [--json-text FILE...] "
-                 "[--seachest-compiler FILE...] [--seachest-tests FILE...]")
+                 "[--seachest-compiler FILE...] [--seachest-tests FILE...] [--net-receive FILE...] [--dependencies FILE...]")
     out = argv[0]
     rows = {}        # digest -> [privileges, length, names]
     group = None

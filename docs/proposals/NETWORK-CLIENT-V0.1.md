@@ -275,8 +275,9 @@ unclosed handle keeps its descriptor until exit). New here: two error variants, 
 ## 9. Trust and what is not claimed
 
 The kernel's TCP/IP stack is trusted to deliver only what the connected peer address sent, and is
-not proved. The reservation of raw receives for `lib/net/` is a path rule, as strong as the review
-of what is put in that directory, until the directory is pinned the way Seachest's is. Nothing here
+not proved. The reservation of raw receives for `lib/net/` is pinned by content (`PRIV_NET_RECEIVE`
+in the Makefile, with the closure rule of CSOURCE-V0.2 §12; review rv37 B2): a file elsewhere, or
+under any other path that ends in `lib/net/`, gets no raw receive. Nothing here
 proves NS1–NS2: the parsers are written to be provable, and the proofs are a next step.
 
 ## 10. Next steps

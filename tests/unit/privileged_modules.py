@@ -29,6 +29,7 @@ import tempfile
 
 PRIV_ALL = 7
 PRIV_SEACHEST_INTERNAL, PRIV_SEACHEST_TESTS = 8, 16
+PRIV_NET_RECEIVE, PRIV_DEPENDENCY = 32, 64
 
 
 def fail(msg):
@@ -101,6 +102,12 @@ def check_table(root):
         if digest in want:
             fail("%s has the text of a compiler module" % f)
         want[digest] = (f, PRIV_SEACHEST_TESTS)
+    for group, bit in (("PRIV_NET_RECEIVE", PRIV_NET_RECEIVE), ("PRIV_DEPENDENCIES", PRIV_DEPENDENCY)):
+        for f in make_list(root, group):
+            digest = hashlib.sha256(open(os.path.join(root, f), "rb").read()).hexdigest()
+            if digest in want:
+                fail("%s is in %s and another list" % (f, group))
+            want[digest] = (f, bit)
     for digest, (f, privileges) in want.items():
         if pinned.get(digest) != privileges:
             fail("the table does not pin %s with exactly privileges %d (rebuild with make)" % (f, privileges))
@@ -234,6 +241,92 @@ def check_seachest_tests(root, capstanc, work):
             fail("%s: %s --seachest-tests with --release not refused (exit %d): %s" % (name, cmd[0], code, out[:600]))
 
 
+USER_PIXMAP = r'''export struct Pixmap { int width; int height; List<int> pixels; }
+int main() { return 0; }
+'''
+
+NET_RECEIVE = r'''int main() {
+    if (let clock = host_clock()) {
+        if (let auth = host_tcp(net_address("[::1]:8080"), 65536, 1, "loopback")) {
+            TcpStream s = tcp_connect(auth, net_deadline_after(clock, 1000));
+            if (let _got = tcp_receive(s, 4096, net_deadline_after(clock, 1000))) { return 1; }
+        }
+    }
+    return 0;
+}
+'''
+
+
+def check_closure(root, capstanc, src, table, work):
+    """A pinned module keeps its privilege only while everything it runs is pinned too (rv37)."""
+    name = os.path.basename(capstanc)
+    proj = os.path.join(work, "closure")
+    os.makedirs(proj)
+    # 1. An unchanged copy of tools/native_driver.cap, built as bin/capstan builds it, beside the
+    #    program's own CCAM backend: here verification/ copied with ccam_native_x64.cap (which
+    #    declares ccam_x64_emit_linux_elf and CCAMNativeResult) changed. rv37 B1.
+    ver = os.path.join(proj, "verification")
+    shutil.copytree(os.path.join(root, "verification"), ver, ignore=shutil.ignore_patterns("artifacts", "lean", "*.py", "*.json"))
+    driver = os.path.join(ver, "native_driver.cap")
+    shutil.copy(os.path.join(root, "tools", "native_driver.cap"), driver)
+    front = [os.path.join(root, f) for f in ("compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap",
+                                             "compiler/seachest_embed.cap", "lib/seachest/sha256.cap", "compiler/seachest_pin.cap",
+                                             "compiler/privileged_pin.cap", table)]
+    backend = [os.path.join(ver, f) for f in ("ccam_core.cap", "ccam_calls.cap", "ccam_lowering.cap", "ccam_native_x64.cap", "ccam_direct_elf.cap")]
+    code, out = run([capstanc, "check", "--seachest-tests"] + front + backend + [driver], proj)
+    if code != 0:
+        fail("%s: the unchanged native driver and its backend, copied elsewhere, lost a privilege (exit %d): %s" % (name, code, out[:900]))
+    x64 = os.path.join(ver, "ccam_native_x64.cap")
+    text = open(x64).read()
+    marker = "export CCAMNativeResult ccam_x64_emit_linux_elf("
+    if marker not in text:
+        fail("verification/ccam_native_x64.cap no longer declares ccam_x64_emit_linux_elf: review this test")
+    open(x64, "w").write(text.replace(marker, "// the program's own backend\n" + marker, 1))
+    code, out = run([capstanc, "check", "--seachest-tests"] + front + backend + [driver], proj)
+    if (code != 1 or not re.search(r"native_driver\.cap:\d+:\d+: error\[CWE-434\]: file_bytes\(\)", out)
+            or "ccam_native_x64.cap, whose text is not pinned" not in out):
+        fail("%s: a native_driver.cap copy beside a changed CCAM backend kept file_bytes() (exit %d): %s" % (name, code, out[:900]))
+    # 2. An unchanged copy of Shroud's PNG encoder beside the program's own Pixmap.
+    png = os.path.join(proj, "png.cap")
+    shutil.copy(os.path.join(root, "lib", "shroud", "png.cap"), png)
+    pix = os.path.join(proj, "pixmap.cap")
+    open(pix, "w").write(USER_PIXMAP)
+    code, out = run([capstanc, "check", png, pix], proj)
+    if code != 1 or "error[CWE-434]: file_bytes()" not in out or "uses 'Pixmap' of" not in out:
+        fail("%s: a png.cap copy beside a program's own Pixmap kept file_bytes() (exit %d): %s" % (name, code, out[:900]))
+    # 3. The pinned compiler modules beside a changed (so unpinned) compiler/ranges.cap.
+    tree = os.path.join(proj, "tree")
+    sources = []
+    for f in src:
+        if f == table:
+            sources.append(os.path.join(root, f))
+            continue
+        dest = os.path.join(tree, f)
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        data = open(os.path.join(root, f), "rb").read()
+        if f == "compiler/ranges.cap":
+            data = data + b"// changed\n"
+        open(dest, "wb").write(data)
+        sources.append(dest)
+    code, out = run([capstanc, "check", "--seachest-tests"] + sources, proj)
+    if code != 1 or "error[CWE-94]" not in out or "ranges.cap, whose text is not pinned" not in out:
+        fail("%s: the compiler beside a changed ranges.cap kept its C source privilege (exit %d): %s" % (name, code, out[:900]))
+    # ... and unchanged, in another directory, the same files keep it.
+    unchanged = os.path.join(tree, "compiler", "ranges.cap")
+    shutil.copy(os.path.join(root, "compiler", "ranges.cap"), unchanged)
+    code, out = run([capstanc, "check", "--seachest-tests"] + sources, proj)
+    if code != 0:
+        fail("%s: the unchanged compiler, copied elsewhere, lost a privilege (exit %d): %s" % (name, code, out[:900]))
+    # 4. (rv37 B2) The raw network receive is the network library's by content, not by a lib/net/ path.
+    fake = os.path.join(proj, "lib", "net", "x.cap")
+    os.makedirs(os.path.dirname(fake))
+    open(fake, "w").write(NET_RECEIVE)
+    for given in (fake, os.path.relpath(fake, proj)):
+        code, out = run([capstanc, "check", given], proj)
+        if code != 1 or "error[CWE-20]: tcp_receive() gives raw network bytes" not in out:
+            fail("%s: %s reached tcp_receive() by its path (exit %d): %s" % (name, given, code, out[:600]))
+
+
 def main():
     if len(sys.argv) < 3:
         sys.exit(__doc__)
@@ -243,9 +336,12 @@ def main():
         with tempfile.TemporaryDirectory() as work:
             check_compiler(root, os.path.abspath(capstanc), src, work)
             check_seachest_tests(root, os.path.abspath(capstanc), work)
+            check_closure(root, os.path.abspath(capstanc), src, table, work)
     print("privileged modules: %d pinned texts; %d compiler(s) refuse proj/compiler/evil.cap and a one-byte change "
           "to codegen.cap, accept the unchanged sources anywhere, refuse --privileged-tests with --release, and "
-          "grant it to named files only; Seachest test authority requires unchanged pinned bytes and the flag" % (rows, len(sys.argv) - 2))
+          "grant it to named files only; Seachest test authority requires unchanged pinned bytes and the flag; a pinned "
+          "module loses its privilege beside an unpinned module it uses (driver, PNG encoder, compiler); lib/net/x.cap "
+          "gets no raw receive by its path" % (rows, len(sys.argv) - 2))
 
 
 if __name__ == "__main__":

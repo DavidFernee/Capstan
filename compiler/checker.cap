@@ -34,6 +34,8 @@ export struct Checker {
     List<bool> seachest_files;  // per file of ctx.files: part of Seachest (seachest_member, set by the loader)
     List<int> privileged_files; // per file of ctx.files: its privileges, PRIV_* (privileged_member, set by the loader)
     Map<int> priv_seen;         // privilege refusals already reported, by file and line
+    List<int> privileged_named; // per file: privileges the operator granted it by name (--privileged-tests), kept by privilege_closure
+    List<string> priv_why;      // per file: why privilege_closure took a pinned privilege away ("" if it did not)
     Map<int> cvocab;            // the C vocabulary of CSource fixed text, read once (c_vocab_load)
     bool cvocab_ready;
     Map<int> cvocab_seen;       // vocabulary faults already reported, by place and name
@@ -65,6 +67,131 @@ export const int PRIV_ALL = 7;
 // --privileged-tests grants, and from each other.
 export const int PRIV_SEACHEST_INTERNAL = 8;   // the compiler modules that call Seachest's internals (sc_sha256)
 export const int PRIV_SEACHEST_TESTS = 16;     // Seachest's own tests: its internals, its test services, its clock and jitter controls
+export const int PRIV_NET_RECEIVE = 32;        // the network library (and its tests): tcp_receive() and udp_receive(), raw network bytes
+export const int PRIV_DEPENDENCY = 64;         // a pinned dependency of the file_bytes() and json_text() modules: no privilege, only an identity
+
+// A pinned module's privilege holds only while everything it runs is pinned too (review rv37,
+// B1). Names are global, so a pinned module calls whatever declaration of a name the program
+// supplies: an unchanged copy of tools/native_driver.cap beside a program's own
+// ccam_x64_emit_linux_elf() would write that program's bytes as FileBytes. After
+// monomorphisation (interface calls are then direct calls, generic code is instantiated, and a
+// closure call goes through a generated dispatcher, $apply$fn..., that names every closure body
+// of its type), privilege_closure() follows, from every declaration of a privileged file, every
+// function, policy and constant it uses, and theirs in turn, through the generated dispatchers;
+// and it looks at every struct, enum and interface named on the way (types written or
+// instantiated). A file keeps a privilege only if every declaration reached lives in a file
+// pinned compatibly (privilege_compatible) or in Seachest, whose files seachest_pin.cap pins. So
+// a pinned module that would run a program's own function, or a closure the program passes it,
+// loses its privilege, and each use of the privilege is then refused. What the operator grants
+// by name (--privileged-tests) is not taken away, and counts as held.
+void privilege_closure(Checker c, List<Node> decls) {
+    int nf = c.ctx.files.len();
+    if (c.privileged_files.len() == 0) { return; }
+    Map<int> owner = new Map<int>();       // declaration name -> its index in decls
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        if (d.s != "" && (d.k == N_FN || d.k == N_POLICY || d.k == N_STRUCT || d.k == N_ENUM || d.k == N_CONST || d.k == N_INTERFACE)) {
+            if (!owner.has(d.s)) { owner.set(d.s, i); }
+        }
+    }
+    List<Map<string>> refs = new List<Map<string>>();
+    for (int j = 0; j < decls.len(); j += 1) {
+        Map<string> into = new Map<string>();
+        closure_node(owner, into, decls[j]);
+        refs.push(into);
+    }
+    List<int> pins = new List<int>();
+    List<int> named = new List<int>();
+    while (c.priv_why.len() < nf) { c.priv_why.push(""); }
+    for (int f = 0; f < nf; f += 1) {
+        int p = 0;
+        int nm = 0;
+        if (f < c.privileged_files.len()) { p = c.privileged_files[f]; }
+        if (f < c.privileged_named.len()) { nm = c.privileged_named[f]; }
+        pins.push(p | nm);
+        named.push(nm);
+    }
+    List<int> result = new List<int>();
+    for (int f2 = 0; f2 < nf; f2 += 1) { result.push(pins[f2]); }
+    for (int f3 = 0; f3 < nf; f3 += 1) {
+        if ((pins[f3] & ~named[f3]) == 0) { continue; }
+        // Every declaration reached from this file's own.
+        Map<int> seen = new Map<int>();
+        List<int> work = new List<int>();
+        for (int k = 0; k < decls.len(); k += 1) {
+            if (decls[k].file == f3 && !privilege_generated(decls[k].s)) {
+                seen.set(int_to_str(k), 1);
+                work.push(k);
+            }
+        }
+        int keep = pins[f3];
+        int w = 0;
+        while (w < work.len() && (keep & ~named[f3]) != 0) {
+            int at = work[w];
+            w += 1;
+            List<string> used = refs[at].keys();
+            for (int u = 0; u < used.len(); u += 1) {
+                // The table itself (build/privileged_table.cap) cannot pin its own digest. The two
+                // functions it declares are what privileged_pin.cap reads to build a compiler, and
+                // they grant nothing in this compilation; the table a compiler is built with is an
+                // input of that build, as the Makefile's lists are.
+                if (used[u] == "privileged_length" || used[u] == "privileged_pinned") { continue; }
+                int di = -1;
+                if (let dd = owner.get(used[u])) { di = dd; }
+                if (di < 0) { continue; }
+                Node target = decls[di];
+                bool generated = privilege_generated(target.s);
+                int g = target.file;
+                if (!generated && g != f3 && g >= 0 && g < nf && !file_in_seachest(c, g)) {
+                    int lost = keep & ~named[f3] & ~privilege_compatible(keep, pins[g]);
+                    if (lost != 0) {
+                        keep = keep & ~lost;
+                        if (c.priv_why[f3] == "") {
+                            c.priv_why[f3] = "its text is pinned, but it uses '" + target.s + "' of " + c.ctx.files[g] + ", whose text is not pinned with that privilege (a privileged module keeps its privilege only while everything it runs is pinned too)";
+                        }
+                    }
+                }
+                bool callable = target.k == N_FN || target.k == N_POLICY || target.k == N_CONST;
+                if ((callable || generated) && !seen.has(int_to_str(di))) {
+                    seen.set(int_to_str(di), 1);
+                    work.push(di);
+                }
+            }
+        }
+        result[f3] = keep;
+    }
+    c.privileged_files = result;
+}
+
+// Of the privileges `have`, those a file pinned with `pins` may be used by without taking them away.
+int privilege_compatible(int have, int pins) {
+    int ok = pins & PRIV_CSOURCE;
+    if ((pins & (PRIV_FILE_BYTES | PRIV_DEPENDENCY)) != 0) { ok = ok | PRIV_FILE_BYTES; }
+    if ((pins & (PRIV_JSON_TEXT | PRIV_DEPENDENCY)) != 0) { ok = ok | PRIV_JSON_TEXT; }
+    if (pins != 0) { ok = ok | PRIV_SEACHEST_INTERNAL | PRIV_SEACHEST_TESTS | PRIV_NET_RECEIVE | PRIV_DEPENDENCY; }
+    return ok;
+}
+
+// A declaration monomorphisation generates for closures (the function types $fn$... and their
+// dispatchers $apply$fn...): it has no file of its own, so the closure rule looks through it.
+bool privilege_generated(string name) {
+    return (name.len() > 4 && name.slice(0, 4) == "$fn$") || (name.len() > 6 && name.slice(0, 6) == "$apply");
+}
+
+// The names n (a declaration of file `file`, or a part of one) uses that some other declaration owns.
+void closure_node(Map<int> owner, Map<string> into, Node n) {
+    if (n.k == N_CALL || n.k == N_VAR || n.k == N_NEW || n.k == N_AUTHORIZE || n.k == N_TYPEARG || n.k == N_IMPL) {
+        if (n.s != "" && owner.has(n.s)) { into.set(n.s, n.s); }
+    }
+    if (n.k == N_ENUMVAL && n.s2 != "" && owner.has(n.s2)) { into.set(n.s2, n.s2); }
+    if (let t = n.ty) { closure_type(owner, into, t); }
+    for (int i = 0; i < n.kids.len(); i += 1) { closure_node(owner, into, n.kids[i]); }
+}
+
+void closure_type(Map<int> owner, Map<string> into, Type t) {
+    if (t.name != "" && owner.has(t.name)) { into.set(t.name, t.name); }
+    for (int i = 0; i < t.args.len(); i += 1) { closure_type(owner, into, t.args[i]); }
+}
 
 export bool file_privileged(Checker c, int file, int what) {
     return file >= 0 && file < c.privileged_files.len() && (c.privileged_files[file] & what) == what;
@@ -84,7 +211,9 @@ void refuse_unprivileged(Checker c, Node at, string cwe, string what) {
     int key = at.file * 4194304 + at.line;
     if (c.priv_seen.has(int_to_str(key))) { return; }
     c.priv_seen.set(int_to_str(key), 1);
-    error_at(c.ctx, at, cwe, what + " is a privilege of the compiler's privileged modules (option A, docs/proposals/CSOURCE-V0.2.md section 11): a module has it only when its text is one this compiler pins by SHA-256 for it, whatever its path, and this file's text is not");
+    string why = "this file's text is not";
+    if (at.file >= 0 && at.file < c.priv_why.len() && c.priv_why[at.file] != "") { why = c.priv_why[at.file]; }
+    error_at(c.ctx, at, cwe, what + " is a privilege of the compiler's privileged modules (option A, docs/proposals/CSOURCE-V0.2.md section 11): a module has it only when its text is one this compiler pins by SHA-256 for it, whatever its path, and " + why);
 }
 
 // Option A for CSource: in a file without the privilege no type and no expression is, holds or
@@ -5224,9 +5353,13 @@ Type check_call(Checker c, Node e) {
             // A remote peer chooses what it sends: the bound must be fixed in review (CWE-789).
             // Raw network bytes reach only the network library (NS4 of #896): programs receive
             // authenticated, parsed messages from lib/net/sealed.cap.
-            string here = c.ctx.files[e.file];
-            if (!path_in_dir(here, "lib/net/") && !path_in_dir(here, "tests/net/")) {
-                error_at(c.ctx, e, "CWE-20", f + "() gives raw network bytes and is reserved for the network library (lib/net/); receive authenticated messages through lib/net/sealed.cap");
+            // The library is identified by its pinned text (PRIV_NET_RECEIVE: the Makefile's
+            // PRIV_NET_RECEIVE list, with the closure rule), never by a path: proj/lib/net/x.cap is
+            // an ordinary program (review rv37, B2).
+            if (!file_privileged(c, e.file, PRIV_NET_RECEIVE)) {
+                string why = "";
+                if (e.file >= 0 && e.file < c.priv_why.len() && c.priv_why[e.file] != "") { why = " (" + c.priv_why[e.file] + ")"; }
+                error_at(c.ctx, e, "CWE-20", f + "() gives raw network bytes and is reserved for the network library, identified by its pinned text (lib/net/)" + why + "; receive authenticated messages through lib/net/sealed.cap");
             }
             Node mx = e.kids[1];
             bool constant = mx.k == N_INT || (mx.k == N_VAR && c.const_types.has(mx.s));
@@ -6267,7 +6400,7 @@ export Checker new_checker(Ctx ctx) {
         in_test: false, in_policy: false, denials: new Map<int>(), asserts: 0,
         used: new List<Map<int>>(), decl_at: new List<Map<Node>>(), enums: new Map<Node>(), privileged: false, next_binding_id: 1, fn_name: "",
         held: new List<Node>(), fn_names: new Map<Node>(), seachest_files: new List<bool>(),
-        privileged_files: new List<int>(), priv_seen: new Map<int>(),
+        privileged_files: new List<int>(), priv_seen: new Map<int>(), privileged_named: new List<int>(), priv_why: new List<string>(),
         cvocab: new Map<int>(), cvocab_ready: false, cvocab_seen: new Map<int>(), display: new Map<string>()
     };
 }
@@ -9375,6 +9508,7 @@ export void check_program(Checker c, List<Node> decls, bool need_main) {
     int exposures = check_visibility(c.ctx, c.seachest_files, decls, renamed);
     if (error_count(c.ctx) > exposures) { return; }
     MonoResult mr = monomorphise(c.ctx, decls);
+    privilege_closure(c, decls);
     if (error_count(c.ctx) == exposures) { check_concrete(c, decls, need_main); }
     if (error_count(c.ctx) == exposures) { check_const_order(c, decls); }
     List<string> given = renamed.keys();

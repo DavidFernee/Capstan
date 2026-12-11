@@ -716,6 +716,59 @@ Seachest role, and refuses a forged `tests/seachest/evil.cap`, `compiler/evil.ca
 `ordinary/evil.cap`, a one-byte change to `tests/seachest/timer/timer.cap`, and the genuine timer
 test without the flag, or built or tested with `--release`.
 
+**The closure rule (review rv37, B1).** Names are global, so a pinned module runs whatever
+declaration of a name the program supplies. An unchanged copy of `tools/native_driver.cap`, placed
+beside a program's own `ccam_x64_emit_linux_elf()` (or beside a changed copy of
+`verification/ccam_native_x64.cap`), wrote that program's bytes as `FileBytes`. The same was true
+of `lib/shroud/png.cap` beside a program's own `Pixmap`, and of the compiler's modules beside a
+changed `compiler/ranges.cap`. A pinned module now keeps a privilege only while everything it runs is
+pinned too.
+
+- `privilege_closure()` in `compiler/checker.cap` runs after monomorphisation. By then interface
+  calls are direct calls, generic code is instantiated, and every closure call goes through a
+  generated dispatcher that names every closure body of its type.
+- From every declaration of a privileged file, it follows each function, policy and constant used,
+  then theirs, through the generated dispatchers. It looks at every struct, enum and interface named
+  on the way.
+- Every declaration reached must live in a file pinned compatibly, or in Seachest:
+  - the C source privilege, `PRIV_CSOURCE`, needs `PRIV_CSOURCE`;
+  - `PRIV_FILE_BYTES` and `PRIV_JSON_TEXT` need the same privilege or `PRIV_DEPENDENCY`;
+  - the Seachest and network roles need any pin.
+- Otherwise the file loses the privilege. Each use is then refused with a message that names the
+  unpinned declaration and its file.
+- So a pinned module that would run the program's own function, or a closure the program passes it,
+  loses its privilege. A program may still *call* a pinned module's API with its own data.
+- Privileges that `--privileged-tests` grants by name are not taken away.
+- One exception: `build/privileged_table.cap` cannot pin its own digest. Its two functions are what
+  `privileged_pin.cap` reads to build a compiler, and they grant nothing in the compilation, so using
+  them takes nothing away. The table a compiler is built with is an input of that build, as the
+  Makefile's lists are.
+
+The legitimate builds need their dependencies pinned. `PRIV_DEPENDENCIES` (`PRIV_DEPENDENCY`, 64,
+with no privilege of its own) holds:
+
+- the 53 `verification/` modules that the native drivers and the CCAM aggregate modules use;
+- every other `lib/shroud/*.cap`, which `png.cap` and `a11y.cap` use.
+
+`tests/unit/privileged_modules.py` checks these cases:
+
+- refused: the driver copy beside a changed `ccam_native_x64.cap`; the `png.cap` copy beside a
+  program's `Pixmap`; the compiler beside a changed `ranges.cap`;
+- accepted: unchanged copies of the driver and of the compiler in another directory.
+
+**The network receive (rv37, B2).** `tcp_receive()` and `udp_receive()` used to be granted to any
+file whose path contained `lib/net/` or `tests/net/`, so `proj/lib/net/x.cap` reached raw network
+bytes. They are now pinned by content in `PRIV_NET_RECEIVE` (32), with the closure rule. That list
+holds `lib/net/address.cap`, `net_errors.cap` and `sealed.cap`, and the three network client
+tests. A reject test checks `proj/lib/net/x.cap`.
+
+**Not yet done (rv37, LOW).** `--privileged-tests` still grants every privilege to the files named
+on the command line in any non-release build, and `bin/capstan` passes it through. Restricting it to
+a pinned test list does not fit three uses whose text is made when the test runs: the mutation
+campaign's mutants, the random joins of `csource_tokens.py`, and the `NAMED`/`HELPER` programs of
+`privileged_modules.py`. It also needs each of the roughly 20 `bin/capstan test --privileged-tests`
+lines of `tests/run.sh` to be rewritten. This is left for David's decision.
+
 **For David.** Beyond the compiler's own modules, the table pins: the formatter
 (`tools/fmt.cap`), the native drivers and the CCAM modules built into them, and Shroud's PNG
 encoder (`file_bytes()`); Shroud's accessibility encoder (`json_text()`); and now the 22 Seachest

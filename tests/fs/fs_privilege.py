@@ -11,7 +11,7 @@ tests/fs/fs_names.cap on the C runtime, the native backend (Linux x86-64) and st
            kernel runs set-ID, so it is run with only its effective IDs changed, the case its own
            check (real and effective IDs differ) sees.
   search   run as nobody, with no set-ID: a walk passes through a directory it may only search
-           (0711, owned by another user) but not list (-20), and that directory and a file in it
+           (0701, owned by another user) but not list (-20), and that directory and a file in it
            are roots of their own (the runtimes hold directories with O_PATH).
 
 Each set-ID run is checked against the same program run without set-ID, which gets every root.
@@ -73,7 +73,10 @@ def main():
     fails, runs = [], 0
     with tempfile.TemporaryDirectory() as tmp:
         tmp = os.path.realpath(tmp)
-        os.chmod(tmp, 0o711)
+        # Owner-only modes throughout (CodeQL): what nobody must reach it owns; only ss/x, the
+        # directory the search case is about, is another user's, and others may only search it.
+        os.chown(tmp, NOBODY, NOBODY)
+        os.chmod(tmp, 0o700)
         if os.statvfs(tmp).f_flag & os.ST_NOSUID:
             print("pass  root issuers under changed privilege: skipped (%s is mounted nosuid)" % tmp)
             return
@@ -89,10 +92,11 @@ def main():
             builds.append(("native backend", nexe, None))
         s0 = os.path.join(tmp, "n0.py")
         subprocess.run([sys.executable, "-I", os.path.join(root, "bootstrap", "capstan0.py"), s0, src], check=True)
-        os.chmod(s0, 0o644)
+        os.chown(s0, NOBODY, NOBODY)
+        os.chmod(s0, 0o600)
         builds.append(("stage 0", None, s0))
 
-        # The trees: rr/d as in fs_names.py, readable by everyone; ss/x searchable only.
+        # The trees: rr/d as in fs_names.py, nobody's own; ss/x root's, which nobody may only search.
         work = os.path.join(tmp, "w")
         os.makedirs(os.path.join(work, "rr", "d"))
         for rel, text in (("rr/d/inner.txt", "I"), ("rr/d/file.txt", "F"), ("rr/start.txt", "T")):
@@ -100,9 +104,13 @@ def main():
         os.makedirs(os.path.join(work, "ss", "x"))
         with open(os.path.join(work, "ss", "x", "f.txt"), "w") as f: f.write("F")
         for dirpath, dirs, files in os.walk(work):
-            os.chmod(dirpath, 0o755)
-            for n in files: os.chmod(os.path.join(dirpath, n), 0o644)
-        os.chmod(os.path.join(work, "ss", "x"), 0o711)
+            os.chown(dirpath, NOBODY, NOBODY)
+            os.chmod(dirpath, 0o700)
+            for n in files:
+                os.chown(os.path.join(dirpath, n), NOBODY, NOBODY)
+                os.chmod(os.path.join(dirpath, n), 0o600)
+        os.chown(os.path.join(work, "ss", "x"), 0, 0)
+        os.chmod(os.path.join(work, "ss", "x"), 0o701)
 
         def run(label, what, cmd, cwd, want, preexec):
             nonlocal runs
@@ -126,15 +134,17 @@ def main():
         for label, exe, script in builds:
             if exe is not None:
                 os.chown(exe, NOBODY, NOBODY)
-                os.chmod(exe, 0o755)
+                os.chmod(exe, 0o700)
                 run(label, "roots, no set-ID", [exe] + roots_args, rr, ROOTS, None)
                 run(label, "search as nobody", [exe] + search_args, rr, SEARCH, as_nobody)
-                for mode, what in ((0o4755, "set-user-ID"), (0o2755, "set-group-ID")):
+                # The tightest modes the kernel runs set-ID: set-group-ID needs the group's execute
+                # bit (without it the bit means mandatory locking, not set-group-ID).
+                for mode, what in ((0o4700, "set-user-ID"), (0o2710, "set-group-ID")):
                     os.chown(exe, NOBODY, NOBODY)   # chown clears the set-ID bits: set them after
                     os.chmod(exe, mode)
                     if os.stat(exe).st_mode & 0o7777 != mode: fails.append("%s: mode %o not kept" % (label, mode))
                     run(label, "roots, " + what, [exe] + roots_args, rr, SETID, None)
-                os.chmod(exe, 0o755)
+                os.chmod(exe, 0o700)
             else:
                 cmd = [sys.executable, "-I", script]
                 run(label, "roots, no set-ID", cmd + roots_args, rr, ROOTS, None)
@@ -144,7 +154,7 @@ def main():
         for f in fails[:20]: print("FAIL  " + f)
         sys.exit(1)
     print("pass  root issuers under changed privilege: %d runs on %s; set-user-ID and set-group-ID programs get no "
-          "operator root and still a temporary directory; a 0711 directory is passed through and opened as nobody, not listed"
+          "operator root and still a temporary directory; a 0701 directory is passed through and opened as nobody, not listed"
           % (runs, ", ".join(b[0] for b in builds)))
 
 

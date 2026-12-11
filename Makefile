@@ -32,6 +32,88 @@ PRIV_FILE_BYTES = tools/fmt.cap tools/native_driver.cap tools/native_aggregate_d
                   verification/ccam_aggregate_native_tainted_list.cap \
                   verification/ccam_aggregate_native_tainted_slice.cap
 PRIV_JSON_TEXT  = lib/shroud/a11y.cap
+# A pinned module keeps a privilege only while every declaration it uses is pinned too (the closure
+# rule, compiler/checker.cap privilege_closure; review rv37). The modules the file_bytes() and
+# json_text() modules use, which have no privilege of their own, are pinned here as their
+# dependencies: their text is fixed, and they may use those encoders no more than any program may.
+PRIV_DEPENDENCIES = lib/shroud/color.cap \
+                  lib/shroud/compose.cap \
+                  lib/shroud/compose_table.cap \
+                  lib/shroud/geom.cap \
+                  lib/shroud/host_errors.cap \
+                  lib/shroud/keyboard.cap \
+                  lib/shroud/layout.cap \
+                  lib/shroud/paint.cap \
+                  lib/shroud/path.cap \
+                  lib/shroud/raster.cap \
+                  lib/shroud/text.cap \
+                  lib/shroud/theme.cap \
+                  lib/shroud/ttf.cap \
+                  lib/shroud/ui.cap \
+                  lib/shroud/view.cap \
+                  lib/shroud/wayland_client.cap \
+                  lib/shroud/wayland_wire.cap \
+                  lib/shroud/wayland_wire_protocol.cap \
+                  lib/shroud/wayland_wire_registry.cap \
+                  lib/shroud/xkb.cap \
+                  lib/shroud/xkb_keysyms.cap \
+                  verification/ccam_aggregate_block.cap \
+                  verification/ccam_aggregate_branch.cap \
+                  verification/ccam_aggregate_byte_buffer.cap \
+                  verification/ccam_aggregate_calls.cap \
+                  verification/ccam_aggregate_cfg.cap \
+                  verification/ccam_aggregate_checked_source.cap \
+                  verification/ccam_aggregate_cursor.cap \
+                  verification/ccam_aggregate_dispatch.cap \
+                  verification/ccam_aggregate_elf_header.cap \
+                  verification/ccam_aggregate_elf_ident.cap \
+                  verification/ccam_aggregate_elf_image.cap \
+                  verification/ccam_aggregate_elf_segment.cap \
+                  verification/ccam_aggregate_executor.cap \
+                  verification/ccam_aggregate_exit_code.cap \
+                  verification/ccam_aggregate_fixedpoint.cap \
+                  verification/ccam_aggregate_flow.cap \
+                  verification/ccam_aggregate_frames.cap \
+                  verification/ccam_aggregate_invoke.cap \
+                  verification/ccam_aggregate_machine.cap \
+                  verification/ccam_aggregate_movimm.cap \
+                  verification/ccam_aggregate_native_checked_entry.cap \
+                  verification/ccam_aggregate_native_direct_calls.cap \
+                  verification/ccam_aggregate_native_map.cap \
+                  verification/ccam_aggregate_native_record_lowering.cap \
+                  verification/ccam_aggregate_native_reference_list.cap \
+                  verification/ccam_aggregate_native_reg.cap \
+                  verification/ccam_aggregate_native_string_copy.cap \
+                  verification/ccam_aggregate_nominal_call.cap \
+                  verification/ccam_aggregate_padding.cap \
+                  verification/ccam_aggregate_patch32.cap \
+                  verification/ccam_aggregate_program.cap \
+                  verification/ccam_aggregate_rel32.cap \
+                  verification/ccam_aggregate_schema.cap \
+                  verification/ccam_aggregate_sealed_program.cap \
+                  verification/ccam_aggregate_stack.cap \
+                  verification/ccam_aggregate_syscall.cap \
+                  verification/ccam_aggregate_transfer.cap \
+                  verification/ccam_aggregate_u16.cap \
+                  verification/ccam_aggregate_u32.cap \
+                  verification/ccam_aggregate_u64.cap \
+                  verification/ccam_calls.cap \
+                  verification/ccam_core.cap \
+                  verification/ccam_direct_elf.cap \
+                  verification/ccam_heap.cap \
+                  verification/ccam_lowering.cap \
+                  verification/ccam_memory_reservation.cap \
+                  verification/ccam_memory_store_model.cap \
+                  verification/ccam_memory_unwind_model.cap \
+                  verification/native_alu_encoding.cap \
+                  verification/native_binary_fields.cap \
+                  verification/native_elf64.cap \
+                  verification/native_link_model.cap \
+                  verification/native_rel32.cap
+# tcp_receive() and udp_receive() (raw network bytes) belong to the network library and the network
+# tests that exercise it, pinned by content with the same closure rule, never by a lib/net/ path.
+PRIV_NET_RECEIVE = lib/net/address.cap lib/net/net_errors.cap lib/net/sealed.cap \
+                  tests/net/tcp4_client.cap tests/net/tcp_client.cap tests/net/udp_client.cap
 # In a build that passes --seachest-tests (never with --release), the files that may reach Seachest's
 # internals, also pinned by content (compiler/checker.cap, seachest_internals_granted): the compiler
 # modules that call sc_sha256, and Seachest's own tests that need its internals, its test services or
@@ -68,10 +150,11 @@ RT       = runtime/capstan_rt.h runtime/capstan_gc.h
 
 all: bootstrap fmt lsp
 
-$(PRIV_TABLE): Makefile tools/privileged_table.py $(PRIV_COMPILER) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT) $(PRIV_SEACHEST_COMPILER) $(PRIV_SEACHEST_TESTS)
+$(PRIV_TABLE): Makefile tools/privileged_table.py $(PRIV_COMPILER) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT) $(PRIV_SEACHEST_COMPILER) $(PRIV_SEACHEST_TESTS) $(PRIV_DEPENDENCIES) $(PRIV_NET_RECEIVE)
 	@mkdir -p build
 	python3 -I tools/privileged_table.py $@ --compiler $(PRIV_COMPILER) --file-bytes $(PRIV_FILE_BYTES) --json-text $(PRIV_JSON_TEXT) \
-	    --seachest-compiler $(PRIV_SEACHEST_COMPILER) --seachest-tests $(PRIV_SEACHEST_TESTS)
+	    --seachest-compiler $(PRIV_SEACHEST_COMPILER) --seachest-tests $(PRIV_SEACHEST_TESTS) \
+	    --dependencies $(PRIV_DEPENDENCIES) --net-receive $(PRIV_NET_RECEIVE)
 
 # Stage 0 (Python) translates the compiler so it can run once.
 build/stage1.py: bootstrap/capstan0.py $(SRC)

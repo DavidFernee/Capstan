@@ -250,7 +250,7 @@ if NATIVE and CAPSTANC and not errors and platform.system() == "Linux" and platf
 """)
     exe2 = os.path.join(work, "vn-native")
     subprocess.run([CAPSTANC, "native", "-o", exe2, "--rt", os.path.join(ROOT, "lib/native/rt.cap"), p], check=True)
-    os.chmod(exe2, 0o755)
+    os.chmod(exe2, 0o700)
     sample = [x for x in SPECIAL + inputs[::7] if b"\n" not in x]
     out = subprocess.run([exe2], input=b"".join(x + b"\n" for x in sample), capture_output=True, check=True).stdout.decode()
     for k, x in enumerate(sample):

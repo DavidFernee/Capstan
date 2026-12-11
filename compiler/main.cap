@@ -424,6 +424,7 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
     // The privileges of each loaded file (option A): by its content (privileged_member), or all of
     // them for a file named on the command line of a --privileged-tests build.
     List<int> privileges = new List<int>();
+    List<int> named_privileges = new List<int>();   // what --privileged-tests grants by name (kept by the closure rule)
     List<string> required = new List<string>();
     List<int> required_by = new List<int>();
     while (qi < queue.len() || !seachest_added) {
@@ -474,6 +475,7 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
         imported.push(ofile >= 0 || qi - 1 >= paths.len());
         members.push(false);
         privileges.push(0);
+        named_privileges.push(0);
         if (budget.files >= MAX_IMPORT_FILES) {
             ctx.sources.push(taint(""));
             budget.exhausted = true;
@@ -489,7 +491,7 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
             ctx.sources.push(src);
             members[index] = seachest_member(path, src);
             privileges[index] = privileged_member(src);
-            if (ofile < 0 && qi - 1 < privileged_named) { privileges[index] = privileges[index] | PRIV_ALL | PRIV_SEACHEST_INTERNAL; }
+            if (ofile < 0 && qi - 1 < privileged_named) { named_privileges[index] = PRIV_ALL | PRIV_SEACHEST_INTERNAL; }
             if (seachest_copy_differs(path, src)) {
                 report(ctx, index, 0, true, "CWE-494", "lib/seachest/" + seachest_rel(path) + " is not Seachest as this compiler pins it (its text differs from the compiler's copy or SHA-256, or it is no file of Seachest); a modified, substituted or added Seachest file is refused");
                 continue;
@@ -557,6 +559,7 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
     Checker c = new_checker(ctx);
     c.seachest_files = members;
     c.privileged_files = privileges;
+    c.privileged_named = named_privileges;
     c.net_ipv4 = net_ipv4;
     check_program(c, decls, cmd == "build" || cmd == "native");
     print_diags(ctx);

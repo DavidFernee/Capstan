@@ -24,6 +24,12 @@
   clock and jitter controls, by their SHA-256 in the same table; `--release` refuses
   `--seachest-tests` for every command but `check`. Design and reject regressions by Codex
   (docs/proposals/SEACHEST-TESTS-PIN-V0.1.md).
+- The closure rule (review rv37): a pinned module keeps a privilege only while every function,
+  constant and type it reaches is pinned compatibly, so an unchanged copy of a privileged module
+  beside a program's own declarations of the names it uses (or a changed module it uses) loses the
+  privilege. The modules the privileged ones use are pinned as `PRIV_DEPENDENCIES`, without a
+  privilege. `tcp_receive()`/`udp_receive()` are pinned by content (`PRIV_NET_RECEIVE`), no
+  longer granted to a `lib/net/` or `tests/net/` path.
 - The C emitter writes #1061's unboxed `int?` and `bool?` as `CSource`; the C vocabulary gains
   `CapOptI` and its members, `CAP_OPT_NONE`, `cap_opt_some`, `cap_opt_unbox` and the packed-list
   routines, and loses the boxed-optional routines the emitter no longer writes.

@@ -392,7 +392,7 @@ def main():
             sys.exit("bytes_agree: --native needs Linux x86-64")
         n = os.path.join(work, "dn")
         subprocess.run([capstanc, "native", "-o", n, "--rt", native_rt, src], check=True)
-        os.chmod(n, 0o755)
+        os.chmod(n, 0o700)
         impls.append(("native backend", [n]))
     scripts = fixed_scripts()
     scripts += [script(r, False) for _ in range(count // 2)] + [script(r, True) for _ in range(count - count // 2)]

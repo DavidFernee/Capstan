@@ -223,6 +223,31 @@ class Impl:
         return p.returncode, p.stderr, data
 
 
+# The bytes a C string literal of the model may hold as themselves: printable ASCII but '"', '?'
+# (no trigraph can start) and the backslash.
+LITERAL_PLAIN = frozenset(range(0x20, 0x7f)) - {ord('"'), ord('?'), ord('\\')}
+
+
+def one_c_literal(t):
+    """Whether t is exactly one C string literal as the model writes it: plain bytes, the escapes
+    \\" \\\\ \\? and three-digit octal escapes from \\000 to \\377. A scan, in linear time."""
+    if len(t) < 2 or t[0] != 0x22 or t[-1] != 0x22:
+        return False
+    i, end = 1, len(t) - 1
+    while i < end:
+        c = t[i]
+        if c in LITERAL_PLAIN:
+            i += 1
+        elif c == 0x5c and i + 1 < end and t[i + 1] in b'"\\?':
+            i += 2
+        elif (c == 0x5c and i + 3 < end and t[i + 1] in b"0123"
+              and t[i + 2] in b"01234567" and t[i + 3] in b"01234567"):
+            i += 4
+        else:
+            return False
+    return i == end
+
+
 def build_impls(capstanc, work, native_rt):
     cap = os.path.join(work, "driver.cap")
     open(cap, "w").write(DRIVER)
@@ -236,7 +261,7 @@ def build_impls(capstanc, work, native_rt):
     if native_rt:
         nexe = os.path.join(work, "driver.n")
         subprocess.run([capstanc, "native", "--privileged-tests", "-o", nexe, "--rt", native_rt, cap], check=True, stdout=subprocess.DEVNULL)
-        os.chmod(nexe, 0o755)
+        os.chmod(nexe, 0o700)
         impls.append(Impl("native", [nexe]))
     return impls
 
@@ -1321,9 +1346,8 @@ def main():
         strings += hostile_strings(r)
         strings += [bytes(r.randrange(256) for _ in range(r.randint(3, 60))) for _ in range(count)]
         model = [model_string(s) for s in strings]
-        token = re.compile(rb'"(?:[ !#->@-\[\]-~]|\\["\\?]|\\[0-3][0-7][0-7])*"\Z')
         for s, t in zip(strings, model):
-            if not token.match(t):
+            if not one_c_literal(t):
                 fail("model token for %r is not one literal" % s[:40])
             if b"*/" in t or b"/*" in t:
                 fail("model token for %r holds the end or the start of a comment" % s[:40])
