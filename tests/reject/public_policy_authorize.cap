@@ -1,0 +1,10 @@
+// expect: error[CWE-862]: public policy 'Anyone' grants every request, so it may be named only by a route
+// spec: auth.policy decl.route
+// A public policy is allowed only on routes (David's decision of 10 December 2026): authorize
+// with one grants everyone.
+struct User { int id; }
+public policy Anyone(User u) { return true; }
+int main() {
+    if (let _g = authorize Anyone(new User{id: 1})) { println("open"); }
+    return 0;
+}

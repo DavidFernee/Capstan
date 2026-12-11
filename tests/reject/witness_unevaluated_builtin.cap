@@ -1,0 +1,13 @@
+// expect: was not evaluated: the compiler does not evaluate int_to_str()
+// spec: auth.policy auth.tests modes
+// flags: --release
+// The denial test would pass when run, but the compiler does not evaluate builtins, so it
+// has not seen the policy refuse. Not being able to tell is not acceptance: a release build
+// is refused. Without --release this is a warning.
+struct User { int id; }
+struct Doc { int owner; }
+policy CanRead(User u, Doc d) { return u.id == d.owner; }
+test "denied" {
+    assert_denied CanRead(new User{id: int_to_str(22).len()}, new Doc{owner: 1});
+}
+int main() { return 0; }

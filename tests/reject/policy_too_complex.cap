@@ -1,0 +1,14 @@
+// expect: is too complex to show it can refuse
+// spec: auth.policy
+// Eleven comparisons that each hold or not, all of which must be followed: 177,147 outcomes,
+// more than the analysis follows. Running out of budget is not acceptance: with no
+// assert_denied that the compiler can evaluate (this one builds its argument with a builtin),
+// the policy is refused, in every build.
+struct User { int id; }
+policy CanRead(User u) {
+    return (u.id == 1 || u.id != 1) && (u.id == 2 || u.id != 2) && (u.id == 3 || u.id != 3) && (u.id == 4 || u.id != 4)
+        && (u.id == 5 || u.id != 5) && (u.id == 6 || u.id != 6) && (u.id == 7 || u.id != 7) && (u.id == 8 || u.id != 8)
+        && (u.id == 9 || u.id != 9) && (u.id == 10 || u.id != 10) && (u.id == 11 || u.id != 11);
+}
+test "denied" { assert_denied CanRead(new User{id: int_to_str(18).len()}); }
+int main() { return 0; }

@@ -1,0 +1,22 @@
+// expect: this assert_denied fails
+// spec: auth.policy auth.tests modes
+// flags: --release
+// A method that searches a list the test filled.
+struct User {
+    int id;
+    List<int> teams;
+    bool in_team(int t) {
+        for (int i = 0; i < self.teams.len(); i += 1) {
+            if (self.teams[i] == t) { return true; }
+        }
+        return false;
+    }
+}
+policy CanRead(User u, int team) { return u.in_team(team); }
+test "denied" {
+    User u = new User{id: 1, teams: new List<int>()};
+    u.teams.push(4);
+    u.teams.push(5);
+    assert_denied CanRead(u, 5);
+}
+int main() { return 0; }
