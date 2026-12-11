@@ -63,9 +63,10 @@ At the verified commit the reference implementation reserves the following.
 **Built-in types** (not available as the name of a struct, enum, interface, type parameter,
 function, constant, parameter, variable or binding): `int`, `bool`, `string`, `void`, `List`,
 `Map`, and, from parts that are not yet stable, `Tainted`, `Secret`, `Html`, `Url`, `LogText`,
-`CsvText`, `RelPath`, `PathName`, `CSource`, `JsonText`, `Bytes`, `Grant`, `DisplayConnection`, `ShmAuthority`, `SharedMemory`, `MonotonicClock`,
-`BootClock`, `WallClock`, `Directory`, `NetDeadline`, `TcpAuthority`, `TcpStream`,
-`UdpAuthority` and `UdpChannel`. The words `fn`, `Opt` and `to`, with which the implementation
+`CsvText`, `Arg`, `RelPath`, `PathName`, `CSource`, `CChunk`, `JsonText`, `FileBytes`, `Bytes`,
+`ByteBuffer`, `ByteInt`, `Grant`, `DisplayConnection`, `ShmAuthority`, `SharedMemory`,
+`MonotonicClock`, `BootClock`, `WallClock`, `Directory`, `StandardOutput`, `NetDeadline`,
+`TcpAuthority`, `TcpStream`, `UdpAuthority`, `UdpChannel` and `NetAddress`. The words `fn`, `Opt` and `to`, with which the implementation
 spells generated names, are not available as the name of a struct, enum, interface or type
 parameter, and remain available for the other declarations.
 
