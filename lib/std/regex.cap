@@ -24,6 +24,16 @@
 //     starts, ends or splits inside a code point, and nothing is matched byte-wise.
 //   - Trust never changes. Inputs are Tainted and captures are Tainted slices of them. Pass
 //     taint(s) to match trusted text.
+//   - Steps count real work: the working memory a match allocates, UTF-8 validation, every stack
+//     entry, every thread step and every capture slot copied. A budget below the setup cost
+//     allocates nothing.
+//   - Empty iterations. Whether an input matches is never different from Python's re. But in an
+//     unbounded repetition (* + {m,}) whose body can match the empty string, an iteration that
+//     consumes nothing is never taken (its thread returns to an NFA state already explored at
+//     that position and is dropped). So captures come from the last iteration that consumed
+//     something, and a search may prefer a longer match: (a*)* on "aa" captures 0..2 where
+//     Python captures 2..2, and (|a)* searched in "a" matches 0..1 where Python matches 0..0.
+//     Counted copies ({m,n}) are expanded, not looped, and behave as in Python.
 //
 // Syntax (a subset of Python's re, which the differential test compares against):
 //   literals (any code point other than the metacharacters below), . (any code point but \n),
@@ -94,10 +104,9 @@ const int RX_MAX_CP = 0x10FFFF;
 // Emission visits allowed per compile: bounds compile work even for a pattern such as
 // ((?:){1000}){1000}, which emits no instruction per visit.
 const int RX_MAX_VISITS = 16384;
-// The most steps one input position may cost (instructions explored and stepped, plus class
-// ranges compared): bounds the constant in O(|program| x |input|) for patterns with large
-// classes under counted repetition.
-const int RX_MAX_WORK = 65536;
+// The most steps one input position may cost (see rx_work): bounds the constant in
+// O(|program| x |input|), for example for a large class under counted repetition.
+const int RX_MAX_WORK = 1000000;
 
 // ---------------------------------------------------------------- UTF-8
 
@@ -347,7 +356,8 @@ private int rx_parse_class(RxParse p) {
     return -1;
 }
 
-// Parses a decimal count at p.pos (at most four digits, so no overflow), or -1 if none.
+// Parses a decimal count at p.pos, or -1 if none. A sixth digit is refused (REGEX_ERR_REPEAT)
+// before it is read, so the value never exceeds 99,999 and cannot overflow.
 private int rx_count(RxParse p) {
     int v = -1;
     int digits = 0;
@@ -648,10 +658,17 @@ private int rx_build(string pattern, List<Regex> out) {
     rx_emit_op(e, RX_I_SAVE, 1, 0);
     rx_emit_op(e, RX_I_MATCH, 0, 0);
     if (e.err != REGEX_OK) { return e.err; }
-    // Each position: at most one exploration and one step per instruction, plus one comparison
-    // per range of each class instruction.
-    int work = 2 * e.op.len();
-    for (int j = 0; j < e.op.len(); j += 1) {
+    // The steps one input position can cost; every step the matcher charges is counted here.
+    // With m instructions and ncap capture slots, building one thread list pops at most m + 1
+    // pending entries for the threads stepped into it plus two per instruction explored (3m + 1
+    // with the explorations), and copies ncap slots into each of at most m threads; stepping
+    // costs one per thread, one per range of a class instruction, and ncap to copy a thread's
+    // slots out; a match and the fresh search thread copy ncap each.
+    int m = e.op.len();
+    int ncap = 2 * (p.ngroups + 1);
+    int work = 4 * m + 1 + 2 * ncap * (m + 1);
+    if (work > RX_MAX_WORK) { return REGEX_ERR_STATES; }
+    for (int j = 0; j < m; j += 1) {
         if (e.op[j] == RX_I_CLASS) { work += p.cls_count[e.x[j]]; }
         if (work > RX_MAX_WORK) { return REGEX_ERR_STATES; }
     }
@@ -688,11 +705,21 @@ export string regex_error_text(int code) {
     return "unknown error";
 }
 
-// A step budget that always suffices to match re against input_len bytes, or -1 if input_len is
-// negative or above REGEX_MAX_BUDGET_INPUT.
+// The steps a match charges before it reads the input: one per slot of the working memory it
+// allocates (the mark array, two thread lists of states x (captures + 1) slots, and two capture
+// arrays). Charged, and refused if over budget, before anything is allocated.
+private int rx_setup(Regex re) {
+    int m = re.op.len();
+    int ncap = 2 * (re.ngroups + 1);
+    return m + 2 * m * (ncap + 1) + 2 * ncap;
+}
+
+// A step budget that always suffices to match re against input_len bytes: the setup, one step
+// per byte to validate UTF-8, and re's per-position work for each of input_len + 1 positions.
+// -1 if input_len is negative or above REGEX_MAX_BUDGET_INPUT.
 export int regex_budget(Regex re, int input_len) {
     if (input_len < 0 || input_len > REGEX_MAX_BUDGET_INPUT) { return -1; }
-    return (input_len + 1) * re.work;
+    return rx_setup(re) + input_len + (input_len + 1) * re.work;
 }
 
 // ---------------------------------------------------------------- Matching
@@ -798,6 +825,7 @@ private void rx_add(RxVM vm, RxList l, int pc0, int pos) {
     vm.sp = 0;
     rx_push(vm, 0, pc0, 0);
     while (vm.sp > 0) {
+        if (!rx_spend(vm, 1)) { return; }
         vm.sp -= 1;
         int kind = vm.sk[vm.sp];
         int a = vm.sa[vm.sp];
@@ -805,7 +833,6 @@ private void rx_add(RxVM vm, RxList l, int pc0, int pos) {
         int pc = a;
         if (vm.mark[pc] == vm.gen) { continue; }
         vm.mark[pc] = vm.gen;
-        if (!rx_spend(vm, 1)) { return; }
         int op = re.op[pc];
         if (op == RX_I_JMP) {
             rx_push(vm, 0, re.x[pc], 0);
@@ -822,6 +849,7 @@ private void rx_add(RxVM vm, RxList l, int pc0, int pos) {
         } else if (op == RX_I_EOL) {
             if (pos == n) { rx_push(vm, 0, pc + 1, 0); }
         } else {
+            if (!rx_spend(vm, vm.ncap)) { return; }
             int t = l.count;
             l.pc[t] = pc;
             for (int i = 0; i < vm.ncap; i += 1) { l.caps[t * vm.ncap + i] = vm.cur[i]; }
@@ -840,6 +868,7 @@ private bool rx_class_has(Regex re, int k, int cp) {
 }
 
 private void rx_fresh(RxVM vm) {
+    if (!rx_spend(vm, vm.ncap)) { return; }
     for (int i = 0; i < vm.ncap; i += 1) { vm.cur[i] = -1; }
 }
 
@@ -847,20 +876,26 @@ private void rx_fresh(RxVM vm) {
 private RegexMatch rx_run(Regex re, Tainted input, int max_steps, bool full) {
     int ncap = 2 * (re.ngroups + 1);
     List<int> none_caps = new List<int>();
-    if (max_steps < 0) {
-        return new RegexMatch{st: REGEX_OVER_BUDGET, input: input, caps: none_caps, used: 0};
-    }
-    if (!rx_valid_utf8(input)) {
-        return new RegexMatch{st: REGEX_BAD_UTF8, input: input, caps: none_caps, used: 0};
-    }
     int m = re.op.len();
     int n = input.len();
+    // Setup and validation are charged before they are done, so a budget below their cost
+    // allocates nothing and reads nothing.
+    int setup = rx_setup(re);
+    if (max_steps < setup) {
+        return new RegexMatch{st: REGEX_OVER_BUDGET, input: input, caps: none_caps, used: 0};
+    }
+    if (max_steps - setup < n) {
+        return new RegexMatch{st: REGEX_OVER_BUDGET, input: input, caps: none_caps, used: setup};
+    }
+    if (!rx_valid_utf8(input)) {
+        return new RegexMatch{st: REGEX_BAD_UTF8, input: input, caps: none_caps, used: setup + n};
+    }
     List<int> mark = new List<int>();
     for (int i = 0; i < m; i += 1) { mark.push(0); }
     List<int> cur = new List<int>();
     for (int i = 0; i < ncap; i += 1) { cur.push(-1); }
     RxVM vm = new RxVM{re: re, input: input, ncap: ncap, mark: mark, gen: 1, sk: new List<int>(),
-        sa: new List<int>(), sb: new List<int>(), sp: 0, cur: cur, steps: 0, budget: max_steps,
+        sa: new List<int>(), sb: new List<int>(), sp: 0, cur: cur, steps: setup + n, budget: max_steps,
         over: false};
     RxList clist = rx_list(m, ncap);
     RxList nlist = rx_list(m, ncap);
@@ -888,6 +923,7 @@ private RegexMatch rx_run(Regex re, Tainted input, int max_steps, bool full) {
             bool take = false;
             if (op == RX_I_MATCH) {
                 if (!full || pos == n) {
+                    if (!rx_spend(vm, ncap)) { break; }
                     for (int k = 0; k < ncap; k += 1) { best[k] = clist.caps[i * ncap + k]; }
                     matched = true;
                     break;   // lower-priority threads are cut
@@ -902,6 +938,7 @@ private RegexMatch rx_run(Regex re, Tainted input, int max_steps, bool full) {
                 take = cp >= 0 && rx_class_has(re, k, cp);
             }
             if (take) {
+                if (!rx_spend(vm, ncap)) { break; }
                 for (int k = 0; k < ncap; k += 1) { vm.cur[k] = clist.caps[i * ncap + k]; }
                 rx_add(vm, nlist, pc + 1, pos + len);
             }

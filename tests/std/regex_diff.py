@@ -5,7 +5,8 @@ compile-time checks that make runtime patterns and trusted captures inexpressibl
 Patterns are generated from a random syntax tree over the supported subset, restricted to the
 backtracking-free-equivalent fragment where Python's backtracking matcher and a Pike VM agree by
 construction: no quantified sub-pattern can match the empty string (Python and RE2-style engines
-differ on empty iterations). Inputs are short strings over a small alphabet that includes
+differ on empty iterations, REGEX-V0.1 §6; tests/std/regex_tests.cap pins Capstan's behaviour
+there). Anchors appear inside patterns, at random and in a fixed list (FIXED). Inputs are short strings over a small alphabet that includes
 multi-byte code points, half of them sampled from the pattern so that matches are frequent, and
 some invalid UTF-8. The reference is re.fullmatch and re.search with re.ASCII (Capstan's \\d \\w
 \\s are ASCII), with $ read as \\Z (Capstan's $ is the end of the input only). Spans are compared
@@ -34,6 +35,8 @@ def nullable(n):
     k = n[0]
     if k in ("lit", "any", "cls", "sh"):
         return False
+    if k in ("bol", "eol"):
+        return True
     if k == "cat":
         return all(nullable(c) for c in n[1])
     if k == "alt":
@@ -49,6 +52,8 @@ def gen(rnd, depth, groups):
     r = rnd.random()
     if depth <= 0 or r < 0.35:
         r2 = rnd.random()
+        if r2 < 0.08:
+            return ("bol",) if rnd.random() < 0.5 else ("eol",)
         if r2 < 0.55:
             return ("lit", rnd.choice(ALPHA))
         if r2 < 0.65:
@@ -103,6 +108,10 @@ def render(n):
         return lit(n[1])
     if k == "any":
         return "."
+    if k == "bol":
+        return "^"
+    if k == "eol":
+        return "$"
     if k == "sh":
         return "\\" + n[1]
     if k == "cls":
@@ -155,6 +164,8 @@ def sample(rnd, n):
     k = n[0]
     if k == "lit":
         return n[1]
+    if k in ("bol", "eol"):
+        return ""
     if k == "any":
         return rnd.choice([c for c in INPUT_ALPHA if c != "\n"])
     if k == "sh":
@@ -197,9 +208,34 @@ def cap_literal(s):
     return '"' + "".join(out) + '"'
 
 
+def to_python(ours):
+    """Our pattern in Python's syntax: $ is the end of the input only, which Python spells \\Z.
+    ($ never appears inside a generated class.)"""
+    out = []
+    i = 0
+    while i < len(ours):
+        if ours[i] == "\\":
+            out.append(ours[i:i + 2])
+            i += 2
+            continue
+        out.append("\\Z" if ours[i] == "$" else ours[i])
+        i += 1
+    return "".join(out)
+
+
+# Anchors inside patterns, not only at the ends.
+FIXED = ["(?:^|a)b", "(^a|b)*c", "a(?:$|b)", "^(?:a|^b)+$", "(a|$)(b|^)", "(?:a$|b)+",
+         "(^)a", "a($)", "(?:b|^a)(?:a|b$)*"]
+FIXED_INPUTS = ["", "a", "b", "ab", "ba", "aab", "abc", "bc", "c", "abab", "bab", "aa", "bb"]
+
+
 def make_cases(npat, ninp, seed):
     rnd = random.Random(seed)
     pats = []
+    for ours in FIXED:
+        inputs = [x.encode() for x in FIXED_INPUTS]
+        inputs += ["".join(rnd.choice("abc") for _ in range(rnd.randrange(0, 8))).encode() for _ in range(ninp)]
+        pats.append((ours, re.compile(to_python(ours), re.ASCII), inputs))
     while len(pats) < npat:
         groups = [0]
         node = gen(rnd, 4, groups)
@@ -208,7 +244,7 @@ def make_cases(npat, ninp, seed):
             ours = "^" + ours if ours else "^"
         if rnd.random() < 0.15:
             ours = "(?:" + ours + ")$"
-        py = ours[:-1] + "\\Z" if ours.endswith(")$") else ours
+        py = to_python(ours)
         if len(ours.encode()) > 200:
             continue
         try:

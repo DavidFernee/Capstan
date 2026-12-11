@@ -237,7 +237,8 @@ test "patterns over a bound are refused" {
     assert(regex_error("(?:(?:(?:){1000}){1000}){1000}") == REGEX_ERR_STATES);
     // A large class repeated: the work per input position is bounded.
     assert(regex_error("[a-zA-Z0-9_.,;:!?]{1000}") == REGEX_OK);
-    assert(regex_error("[abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#%&]{1000}") == REGEX_ERR_STATES);
+    assert(regex_error("[abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#%&]{1000}") == REGEX_OK);
+    assert(regex_error("[" + PATTERN_1024 + "]{1000}") == REGEX_ERR_STATES);   // 1,024,000 range tests per position
     // Nesting depth: 32 groups deep is allowed, 33 is not.
     assert(regex_error("((((((((((((((((a))))))))))))))))") == REGEX_OK);
     assert(regex_error("(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:a)))))))))))))))))))))))))))))))))") == REGEX_ERR_DEPTH);
@@ -278,10 +279,89 @@ test "classic ReDoS patterns run in linear time on 100,000-character inputs" {
     if (let re = regex_compile("^([a-zA-Z0-9])(([\\-.]|[_]+)?([a-zA-Z0-9]+))*(@){1}[a-z0-9]+[.]{1}(([a-z]{2,3})|([a-z]{2,3}[.]{1}[a-z]{2,3}))$")) {
         check_linear(re, "a", 100000, "!", false);
     } else { assert(false); }
-    // A concrete fixed budget: (a+)+$ on 100,001 bytes in under 20 steps per byte.
+    // A concrete fixed budget: (a+)+$ on 100,001 bytes in under 40 steps per byte (a step counts
+    // every stack entry, thread step and capture slot copied).
     if (let re = regex_compile("(a+)+$")) {
         Tainted t = taint(rep("a", 100000) + "b");
-        RegexMatch m = regex_search(re, t, 20 * t.len());
+        RegexMatch m = regex_search(re, t, 40 * t.len());
         assert(m.status() == REGEX_NO_MATCH);
+    } else { assert(false); }
+}
+
+// 12 small groups and 4 of a{1000}: 16 groups, 4,047 states, 34 capture slots per thread.
+const string BIG_SETUP = "(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a{1000})(a{1000})(a{1000})(a{1000})";
+
+test "the budget covers setup and capture copying, not only transitions" {
+    if (let re = regex_compile(BIG_SETUP)) {
+        assert(re.groups() == 16);
+        assert(re.states() == 4047);
+        Tainted t = taint(rep("a", 4012));
+        // Working memory alone is states x (slots + 1) per thread list: refused before allocating.
+        RegexMatch one = regex_match(re, t, 1);
+        assert(one.status() == REGEX_OVER_BUDGET);
+        assert(one.steps() == 0);
+        int setup = re.states() + 2 * re.states() * 35 + 2 * 34;
+        assert(regex_match(re, t, setup - 1).status() == REGEX_OVER_BUDGET);
+        // Setup plus validation, then refused while matching: steps never exceed the budget.
+        RegexMatch part = regex_match(re, t, setup + t.len() + 10);
+        assert(part.status() == REGEX_OVER_BUDGET);
+        assert(part.steps() <= setup + t.len() + 10);
+        RegexMatch full = regex_match(re, t, regex_budget(re, t.len()));
+        assert(full.matched());
+        assert(full.start(16) == 3012 && full.end(16) == 4012);
+        // Every thread carries 34 slots: the steps count copying them.
+        assert(full.steps() >= setup + t.len() + 34 * t.len());
+        assert(full.steps() <= regex_budget(re, t.len()));
+    } else { assert(false); }
+}
+
+// Empty iterations (REGEX-V0.1 §6). Whether an input matches never differs from Python; where an
+// unbounded repetition's body can match the empty string, an iteration that consumes nothing is
+// never taken, so captures come from the last non-empty iteration and a search prefers to go on
+// consuming. Python takes one empty iteration and stops. These pin our behaviour.
+string spans_of(RegexMatch m, int groups) {
+    if (!m.matched()) { return "none"; }
+    List<string> parts = new List<string>();
+    for (int k = 0; k <= groups; k += 1) { parts.push(int_to_str(m.start(k)) + "," + int_to_str(m.end(k))); }
+    return join(parts, " ");
+}
+
+string full_spans(Regex re, string s) {
+    return spans_of(regex_match(re, T(s), regex_budget(re, s.len())), re.groups());
+}
+
+string search_spans(Regex re, string s) {
+    return spans_of(regex_search(re, T(s), regex_budget(re, s.len())), re.groups());
+}
+
+test "an iteration that matches the empty string is not taken" {
+    if (let re = regex_compile("(|a)*")) {
+        assert(full_spans(re, "") == "0,0 -1,-1");          // Python: 0,0 0,0
+        assert(full_spans(re, "aa") == "0,2 1,2");          // Python: 0,2 2,2
+        assert(search_spans(re, "a") == "0,1 0,1");         // Python: 0,0 0,0
+    } else { assert(false); }
+    if (let re = regex_compile("(a??)*")) {
+        assert(full_spans(re, "") == "0,0 -1,-1");          // Python: 0,0 0,0
+        assert(full_spans(re, "aa") == "0,2 1,2");          // Python: 0,2 2,2
+        assert(search_spans(re, "a") == "0,1 0,1");         // Python: 0,0 0,0
+    } else { assert(false); }
+    if (let re = regex_compile("(a*)*")) {
+        assert(full_spans(re, "") == "0,0 -1,-1");          // Python: 0,0 0,0
+        assert(full_spans(re, "aa") == "0,2 0,2");          // Python: 0,2 2,2
+        assert(full_spans(re, "b") == "none");              // as Python
+        assert(search_spans(re, "b") == "0,0 -1,-1");       // Python: 0,0 0,0
+    } else { assert(false); }
+    if (let re = regex_compile("(a|)*")) {
+        assert(full_spans(re, "") == "0,0 -1,-1");          // Python: 0,0 0,0
+        assert(full_spans(re, "aa") == "0,2 1,2");          // Python: 0,2 2,2
+    } else { assert(false); }
+    if (let re = regex_compile("(?:a|())*")) {
+        assert(full_spans(re, "") == "0,0 -1,-1");          // Python: 0,0 0,0
+        assert(full_spans(re, "aa") == "0,2 -1,-1");        // Python: 0,2 2,2
+    } else { assert(false); }
+    // Counted repetition is expanded, not looped, so its empty iterations are taken as in Python.
+    if (let re = regex_compile("(a??){2}")) {
+        assert(full_spans(re, "") == "0,0 0,0");           // as Python
+        assert(full_spans(re, "a") == "0,1 0,1");          // as Python
     } else { assert(false); }
 }

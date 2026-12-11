@@ -676,7 +676,8 @@ other regular-expression engine (CWE-1333).
   `status()` (`REGEX_MATCHED`, `REGEX_NO_MATCH`, `REGEX_OVER_BUDGET`, `REGEX_BAD_UTF8`),
   `matched()`, `refused()`, `steps()`, `start(k)`, `end(k)` (byte offsets, -1 if group `k` took no
   part) and `group(k)` → `Tainted?`. `regex_budget(re, n)` is a step budget that always suffices
-  for `n` bytes.
+  for `n` bytes; steps count all the work, including the working memory a match allocates and
+  every capture slot it copies.
 - Matching is a Pike VM over a Thompson NFA: at most `regex_budget` steps, O(|pattern| × |input|),
   and memory bounded by the compiled pattern, never by backtracking. So backreferences,
   lookahead, lookbehind, atomic groups and possessive quantifiers are refused, as are named groups,
@@ -690,6 +691,9 @@ other regular-expression engine (CWE-1333).
   is expanded), `REGEX_MAX_GROUPS` (16).
 - Patterns and inputs are UTF-8 and are matched by code point; an input that is not valid UTF-8
   is refused as a whole. Captures are slices of the input and stay `Tainted`.
+- Whether an input matches never differs from Python's `re`, but captures and search spans can
+  where an unbounded repetition's body matches the empty string: such an iteration is never taken
+  (`(a*)*` on `aa` captures `0..2`, Python `2..2`). See the design note, §6.
 
 
 ## Hash and password schemes

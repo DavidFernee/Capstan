@@ -79,15 +79,26 @@ semantics for both alternation and greedy or lazy repetition. A search adds a fr
 thread at each position until a match is found. The whole-input mode accepts `MATCH` only at the
 end of the input.
 
-**Cost.** Per input position, at most one exploration and one step per instruction, plus one
-comparison per range of each class instruction. The compiler computes this bound, `work`, and
-refuses a pattern whose `work` exceeds 65,536 (a large class under heavy counted repetition).
-`regex_budget(re, n) = (n + 1) × work`, and a match never takes more steps than that. Each match
-takes `max_steps` and stops with `REGEX_OVER_BUDGET` the moment it would exceed it, so the caller
-chooses the worst case in advance. Memory per match is two thread lists of `states` entries with
-`2 × (groups + 1)` capture slots each, at most about 2.3 MB at the bounds (4,096 states, 34 slots of 8 bytes),
-and does not grow with the input. UTF-8 validation of the input is one linear pass before
-matching.
+**Cost.** A step is a unit of real work, and everything the matcher does is charged:
+
+- *setup*: one step per slot of working memory, `m + 2·m·(ncap + 1) + 2·ncap` for `m`
+  instructions and `ncap = 2 × (groups + 1)` capture slots (the mark array, two thread lists and
+  two capture arrays). It is charged before anything is allocated: a budget below it is refused
+  with nothing allocated and nothing read;
+- *validation*: one step per input byte, charged before the UTF-8 pass;
+- *per position*: building a thread list pops at most `3m + 1` stack entries and copies `ncap`
+  slots into each of at most `m` threads; stepping costs one per thread, one per range of a class
+  instruction and `ncap` per thread copied out; a match and the fresh search thread copy `ncap`
+  each. The compiler computes the total, `work = 4m + 1 + 2·ncap·(m + 1) + class ranges`, and
+  refuses a pattern whose `work` exceeds 1,000,000 (`REGEX_ERR_STATES`; at the bounds, 4,096
+  states and 16 groups cost about 295,000, so only a large class under heavy counted repetition
+  reaches it).
+
+`regex_budget(re, n) = setup + n + (n + 1) × work`, and a match never takes more steps than that.
+Each match takes `max_steps` and stops with `REGEX_OVER_BUDGET` the moment it would exceed it, so
+the caller chooses the worst case in advance, and `steps()` reports what was spent. Memory per
+match is the setup's slots, at most about 2.3 MB at the bounds (4,096 states, 34 slots of 8
+bytes), and does not grow with the input; the explicit stack holds at most `2m + 1` entries.
 
 ## 5. Bounds
 
@@ -98,7 +109,7 @@ matching.
 | `REGEX_MAX_REPEAT` | 1,000 | bounds counted repetition before expansion (the count is read with at most five digits) |
 | `REGEX_MAX_STATES` | 4,096 instructions | bounds the compiled program, and with it per-position work and per-match memory |
 | `REGEX_MAX_GROUPS` | 16 capturing groups | bounds capture slots per thread |
-| work per position | 65,536 steps | bounds the constant in the linear cost |
+| work per position | 1,000,000 steps | bounds the constant in the linear cost |
 | `max_steps` | the caller's | bounds every match; `regex_budget` gives one that always suffices |
 
 ## 6. Semantics chosen
@@ -114,26 +125,46 @@ matching.
   before a final newline: a validator for `^[a-z]+$` must not accept `"abc\n"`.
 - **Strict syntax.** An unescaped `]` or `}` outside a class, `[` inside a class, a `-` inside a
   class that is neither a range nor first or last, and an unknown escape are malformed, where
-  Python would guess.
+  Python would guess (the full list is below).
 - **Captures** of a group inside a repetition are those of its last iteration, as in Python.
+- **Empty iterations: the one place where results differ from Python.** Whether an input matches
+  (whole-input or anywhere) never differs. But in an unbounded repetition (`*`, `+`, `{m,}`)
+  whose body can match the empty string, an iteration that consumes nothing is never taken: its
+  thread returns to the loop's `SPLIT`, already explored at that position, and is dropped. Python
+  takes one empty iteration and then leaves the loop. So, with Python's result in brackets:
+  `(a*)*` on `"aa"` captures 0..2 (2..2); `(|a)*`, `(a??)*` and `(a|)*` on `""` capture nothing
+  (0..0); `(?:a|())*` on `"aa"` captures nothing (2..2); and a search may prefer a longer match:
+  `(|a)*` and `(a??)*` searched in `"a"` match 0..1 (0..0). Counted copies (`{m,n}`) are expanded,
+  not looped, so their empty iterations are taken as in Python (`(a??){2}`). The unit tests pin
+  each of these; the differential test leaves such repetitions out. Python's rule could be
+  emulated (a per-thread "consumed since the loop head" flag), at the cost of more states; not done
+  in v0.1.
+- **Refused, where Python accepts:** `{,n}` (write `{0,n}`), `]` first in a class as in `[]a]`
+  (write `[\]a]`), a second range joined by `-` as in `[a-b-c]` (write `[a-b\-c]`), an unescaped
+  `[` inside a class, an unescaped `]` or `}` outside one, and a `{` that does not start a valid
+  count (write `\{`).
 
 ## 7. Evidence
 
-- `tests/std/regex_tests.cap` (13 tests): literals, alternation, quantifiers (greedy, lazy,
+- `tests/std/regex_tests.cap` (15 tests): literals, alternation, quantifiers (greedy, lazy,
   counted), classes and escapes, anchors, leftmost-first captures, code points (2- and 4-byte),
   invalid UTF-8 refusal, taint of captures, the step budget, every unsupported construct, malformed
-  patterns, and each bound at and just over its limit.
+  patterns, each bound at and just over its limit, the cost of setup and capture copying (16
+  groups, 4,047 states: a budget of 1 is refused with nothing spent, and a full match's steps
+  cover the setup and 34 slots per byte), and the empty-iteration behaviour of §6.
 - **ReDoS, linear time.** `(a+)+$`, `(a|aa)*b`, `(a|a)*b`, `(a*)*b`, `(x+x+)+y`, `(\w+\s?)*$`,
   `^(([a-z])+.)+[A-Z]([a-z])+$`, `(.*a){20}` and the OWASP e-mail pattern, each on inputs of
   10,000 and 100,000 characters: every run finishes within `regex_budget`, and ten times the input
   costs at most eleven times the steps. `(a+)+$` on 100,001 bytes also finishes within the fixed
-  budget of 20 steps per byte. The whole file runs in about a second.
+  budget of 40 steps per byte (it takes 26). The whole file runs in about a second.
 - **Differential test** (`tests/std/regex_diff.py`, in `tests/run.sh`): 400 random patterns over
   the supported syntax, in the fragment where a backtracking matcher and a Pike VM agree by
-  construction (no quantified sub-pattern can match the empty string), each with 25 inputs (half
+  construction (no quantified sub-pattern can match the empty string, §6), with `^` and `$` at random
+  places inside patterns and a fixed list such as `(?:^|a)b`, `(^a|b)*c` and `a(?:$|b)`, each with
+  25 inputs (half
   sampled to match, some invalid UTF-8), compared with Python's `re.fullmatch` and `re.search`
   for status and every group's span, on the C and native backends. Larger sweeps (2,000 patterns,
-  seeds 1–4) agree too. In one of them Python's own `re` ran for minutes on
+  seeds 1–6) agree too. In one of them Python's own `re` ran for minutes on
   `(?:(?:(?:1+)+)+)+?$` and a 32-character input; the harness skips such records with a note.
 - **Compile-time refusals** (same harness): a pattern from a local variable, from program
   arguments or from a function call is `error[CAP-CONST]`; a capture used as `string` is
