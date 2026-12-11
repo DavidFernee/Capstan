@@ -1,0 +1,722 @@
+// Termination census: every loop and every call edge in a set of Capstan sources, read with the
+// compiler's own lexer and parser (D16, docs/proposals/TERMINATION-V0.1.md).
+//
+// Build (run.sh does this):
+//   capstanc build -o build/termination-census.c compiler/ast.cap compiler/lexer.cap \
+//       compiler/parser.cap tools/termination/census.cap
+//   cc -std=gnu11 -O2 -Iruntime build/termination-census.c -o build/termination-census
+//   build/termination-census file.cap...
+//
+// Output, one record of |-separated fields per line (census.py aggregates it):
+//   F file                                  a file was read and parsed
+//   E file reason                           a file could not be read, lexed or parsed
+//   I file spec                             an import
+//   D file line name kind                   a function, method, test, policy or impl method
+//   C file caller callee kind line shape    a call: direct, method (x.m()), value (a variable
+//                                           holding a function value) or policy (authorize);
+//                                           shape is fuel:i, sub:i, same or - (see arg_shape)
+//   K file line fn                          a closure expression inside fn
+//   W file line fn class reason             a while loop and its class (see classify_while)
+//   L file line fn class reason             a for loop and its class (see classify_for)
+//
+// The classification is syntactic and conservative in one direction only: "a" (automatic) is
+// claimed only when a decreasing measure is visible in the syntax; everything else is "b" (an
+// annotation or a small restructuring is needed) or "c" (unbounded as written).
+//
+// This tool is itself written in the style D16 asks for: every loop is a `for` over an integer
+// range bounded by a length that the loop does not change, and every recursion is over the kids of
+// an AST node with an explicit depth limit.
+
+const int MAX_DEPTH = 4096;     // deeper than the parser's own nesting limit
+const int NEVER = 1000000;      // "no path ends here": advance on paths that leave the loop
+
+struct Out {
+    string file;
+    List<string> lines;
+}
+
+void emit(Out o, string rec) {
+    o.lines.push(rec);
+}
+
+string tab(List<string> parts) {
+    string s = "";
+    for (int i = 0; i < parts.len(); i += 1) {
+        if (i > 0) { s += "|"; }
+        s += parts[i];
+    }
+    return s;
+}
+
+// The access path of an lvalue-like expression: x, p.pos, p.toks; "" for anything else.
+string path_of(Node e, int depth) {
+    if (depth > MAX_DEPTH) { return ""; }
+    if (e.k == N_VAR) { return e.s; }
+    if (e.k == N_GETF && e.kids.len() > 0) {
+        string base = path_of(e.kids[0], depth + 1);
+        if (base == "") { return ""; }
+        return base + "." + e.s;
+    }
+    return "";
+}
+
+// Is path a, or something reached through it, the path b (a == b or b starts with a + ".")?
+bool covers(string a, string b) {
+    if (a == b) { return true; }
+    return b.len() > a.len() && b.slice(0, a.len() + 1) == a + ".";
+}
+
+bool is_list_growth(string m) {
+    return m == "push" || m == "insert" || m == "extend" || m == "append" || m == "push_all" || m == "set";
+}
+
+bool is_list_change(string m) {
+    return is_list_growth(m) || m == "pop" || m == "remove_at" || m == "clear" || m == "truncate";
+}
+
+// Does n assign to path x, or to something x is reached through (x = p.pos and p is assigned)?
+bool assigns(Node n, string x, int depth) {
+    if (depth > MAX_DEPTH) { return true; }
+    if (n.k == N_ASSIGN && n.kids.len() > 0) {
+        string t = path_of(n.kids[0], 0);
+        if (t != "" && (covers(t, x) || covers(x, t))) { return true; }
+    }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        if (assigns(n.kids[i], x, depth + 1)) { return true; }
+    }
+    return false;
+}
+
+// Does n grow (push, insert, ...) the list at path x?
+bool grows(Node n, string x, int depth) {
+    if (depth > MAX_DEPTH) { return true; }
+    if (n.k == N_METHOD && is_list_growth(n.s) && n.kids.len() > 0 && path_of(n.kids[0], 0) == x) { return true; }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        if (grows(n.kids[i], x, depth + 1)) { return true; }
+    }
+    return false;
+}
+
+bool is_builtin_method(string m) {
+    return m == "len" || m == "at" || m == "slice" || m == "get" || m == "has" || m == "keys" || m == "push" || m == "pop" || m == "insert" || m == "set" || m == "remove" || m == "remove_at" || m == "clear" || m == "sort" || m == "to_text" || m == "join";
+}
+
+bool is_builtin_fn(string f) {
+    return f == "println" || f == "print" || f == "int_to_str" || f == "char_str" || f == "taint" || f == "taint_char" || f == "trust" || f == "hash" || f == "escape_html" || f == "escape_json" || f == "escape_csv" || f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl" || f == "validate_ident" || f == "validate_path" || f == "validate_range" || f == "join";
+}
+
+// Does n call user code (anything but a built-in function or a built-in method)?
+bool has_call(Node n, int depth) {
+    if (depth > MAX_DEPTH) { return true; }
+    if (n.k == N_CALL && !is_builtin_fn(n.s)) { return true; }
+    if (n.k == N_METHOD && !is_builtin_method(n.s)) { return true; }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        if (has_call(n.kids[i], depth + 1)) { return true; }
+    }
+    return false;
+}
+
+bool listed(List<string> xs, string x) {
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (xs[i] == x) { return true; }
+    }
+    return false;
+}
+
+// Input-driven names: a loop that calls one of these waits on the outside world.
+bool is_input_name(string s) {
+    return s == "read_line" || s == "read_stdin" || s == "recv" || s == "accept" || s == "poll" || s == "read" || s == "read_bytes" || s == "wait" || s == "next_event" || s == "receive" || s == "readline" || s == "sleep" || s == "sleep_ms" || s == "recv_from" || s == "read_exact";
+}
+
+bool has_input(Node n, int depth) {
+    if (depth > MAX_DEPTH) { return false; }
+    if ((n.k == N_CALL || n.k == N_METHOD) && is_input_name(n.s)) { return true; }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        if (has_input(n.kids[i], depth + 1)) { return true; }
+    }
+    return false;
+}
+
+// The paths whose .len() appears in e.
+void len_paths(Node e, List<string> into, int depth) {
+    if (depth > MAX_DEPTH) { return; }
+    if (e.k == N_METHOD && e.s == "len" && e.kids.len() > 0) {
+        string p = path_of(e.kids[0], 0);
+        if (p != "") { into.push(p); }
+    }
+    for (int i = 0; i < e.kids.len(); i += 1) { len_paths(e.kids[i], into, depth + 1); }
+}
+
+// The variable paths read in e (outside .len() receivers too).
+void var_paths(Node e, List<string> into, int depth) {
+    if (depth > MAX_DEPTH) { return; }
+    string p = path_of(e, 0);
+    if (p != "") {
+        into.push(p);
+        return;
+    }
+    for (int i = 0; i < e.kids.len(); i += 1) { var_paths(e.kids[i], into, depth + 1); }
+}
+
+// How a bound expression E behaves while the body runs:
+//   "fixed"  no variable in E is assigned and no list whose length E reads is grown, and the
+//            body calls no user code (or E reads no list length);
+//   "alias"  as fixed, but E reads a list length and the body calls code that might grow an
+//            alias of that list: needs an effect fact;
+//   "grows"  the body grows a list whose length E reads;
+//   "moves"  the body assigns a variable E reads.
+string bound_kind(Node e, Node body, List<string> strs) {
+    List<string> vs = new List<string>();
+    var_paths(e, vs, 0);
+    for (int i = 0; i < vs.len(); i += 1) {
+        if (assigns(body, vs[i], 0)) { return "moves"; }
+    }
+    List<string> ls = new List<string>();
+    len_paths(e, ls, 0);
+    for (int j = 0; j < ls.len(); j += 1) {
+        if (grows(body, ls[j], 0)) { return "grows"; }
+    }
+    bool lists = false;
+    for (int k = 0; k < ls.len(); k += 1) {
+        if (!listed(strs, ls[k])) { lists = true; }
+    }
+    if (lists && has_call(body, 0)) { return "alias"; }
+    return "fixed";
+}
+
+// The least amount by which every path through s that reaches its end (ft) or a `continue` of the
+// loop being classified (ct) advances x in direction dir (+1: x += k, -1: x -= k). -1 means some
+// such path may not advance x or may move it the wrong way; NEVER means no path ends that way.
+struct Adv {
+    int ft;
+    int ct;
+}
+
+int amin(int a, int b) {
+    if (a < 0 || b < 0) { return -1; }
+    if (a < b) { return a; }
+    return b;
+}
+
+int aplus(int a, int b) {
+    if (a < 0 || b < 0) { return -1; }
+    if (a >= NEVER || b >= NEVER) { return NEVER; }
+    return a + b;
+}
+
+int step_of(Node a, string x, int dir) {
+    // x += k, x -= k with a literal k > 0, or x = x + k / x = x - k.
+    if (a.kids.len() < 2 || path_of(a.kids[0], 0) != x) { return -2; }
+    Node v = a.kids[1];
+    if (a.s == "+=" && v.k == N_INT && v.n > 0) { if (dir > 0) { return v.n; } return -1; }
+    if (a.s == "-=" && v.k == N_INT && v.n > 0) { if (dir < 0) { return v.n; } return -1; }
+    if (a.s == "=" && v.k == N_BIN && v.kids.len() == 2 && path_of(v.kids[0], 0) == x && v.kids[1].k == N_INT && v.kids[1].n > 0) {
+        if (v.s == "+" && dir > 0) { return v.kids[1].n; }
+        if (v.s == "-" && dir < 0) { return v.kids[1].n; }
+    }
+    return -1;
+}
+
+// For a length measure (x is "#len:" + L): push or insert on L moves it up by one, pop or
+// remove_at down by one; any other change to L (assignment, clear) is unknown.
+int len_step(Node s, string x, int dir) {
+    if (x.len() < 5 || x.slice(0, 5) != "#len:") { return -2; }
+    string l = x.slice(5, x.len());
+    if (s.k == N_EXPR && s.kids.len() == 1) {
+        Node m = s.kids[0];
+        if (m.k == N_METHOD && m.kids.len() > 0 && path_of(m.kids[0], 0) == l) {
+            if (m.s == "push" || m.s == "insert") { if (dir > 0) { return 1; } return -1; }
+            if (m.s == "pop" || m.s == "remove_at") { if (dir < 0) { return 1; } return -1; }
+            if (is_list_change(m.s)) { return -1; }
+        }
+    }
+    if (s.k == N_ASSIGN && assigns(s, l, 0)) {
+        // l = l.slice(a, b) with a literal shortening: a string measure moving down.
+        Node v = s.kids[1];
+        if (dir < 0 && v.k == N_METHOD && v.s == "slice" && v.kids.len() == 3 && path_of(v.kids[0], 0) == l) {
+            Node a = v.kids[1];
+            Node b = v.kids[2];
+            if (a.k == N_INT && a.n > 0) { return 1; }
+            if (b.k == N_BIN && b.s == "-" && b.kids.len() == 2 && b.kids[1].k == N_INT && b.kids[1].n > 0) { return 1; }
+        }
+        return -1;
+    }
+    if (grows(s, l, 0) || shrinks(s, l, 0)) { return -1; }
+    return -2;
+}
+
+bool shrinks(Node n, string x, int depth) {
+    if (depth > MAX_DEPTH) { return true; }
+    if (n.k == N_METHOD && (n.s == "pop" || n.s == "remove_at" || n.s == "clear") && n.kids.len() > 0 && path_of(n.kids[0], 0) == x) { return true; }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        if (shrinks(n.kids[i], x, depth + 1)) { return true; }
+    }
+    return false;
+}
+
+Adv adv(Node s, string x, int dir, int depth) {
+    if (depth > MAX_DEPTH) { return new Adv{ft: -1, ct: -1}; }
+    int ls = len_step(s, x, dir);
+    if (ls != -2) { return new Adv{ft: ls, ct: NEVER}; }
+    if (s.k == N_RETURN || s.k == N_BREAK) { return new Adv{ft: NEVER, ct: NEVER}; }
+    if (s.k == N_CONTINUE) { return new Adv{ft: NEVER, ct: 0}; }
+    if (s.k == N_ASSIGN) {
+        int st = step_of(s, x, dir);
+        if (st == -2) {
+            if (assigns(s, x, 0)) { return new Adv{ft: -1, ct: NEVER}; }
+            return new Adv{ft: 0, ct: NEVER};
+        }
+        return new Adv{ft: st, ct: NEVER};
+    }
+    if (s.k == N_BLOCK || s.k == N_LOCKING) {
+        int ft = 0;
+        int ct = NEVER;
+        for (int i = 0; i < s.kids.len(); i += 1) {
+            Node k = s.kids[i];
+            if (k.k != N_BLOCK && s.k == N_LOCKING && i == 0) { continue; }
+            Adv a = adv(k, x, dir, depth + 1);
+            ct = amin(ct, aplus(ft, a.ct));
+            ft = aplus(ft, a.ft);
+        }
+        return new Adv{ft: ft, ct: ct};
+    }
+    if (s.k == N_IF) {
+        if (assigns(s.kids[0], x, 0)) { return new Adv{ft: -1, ct: -1}; }
+        Adv t = adv(s.kids[1], x, dir, depth + 1);
+        Adv e = new Adv{ft: 0, ct: NEVER};
+        if (s.kids.len() > 2) { e = adv(s.kids[2], x, dir, depth + 1); }
+        return new Adv{ft: amin(t.ft, e.ft), ct: amin(t.ct, e.ct)};
+    }
+    if (s.k == N_MATCH) {
+        int ft = NEVER;
+        int ct = NEVER;
+        for (int i = 1; i < s.kids.len(); i += 1) {
+            Node cs = s.kids[i];
+            Adv a = new Adv{ft: 0, ct: NEVER};
+            if (cs.kids.len() > 0) { a = adv(cs.kids[cs.kids.len() - 1], x, dir, depth + 1); }
+            ft = amin(ft, a.ft);
+            ct = amin(ct, a.ct);
+        }
+        if (s.kids.len() <= 1) { ft = 0; }
+        return new Adv{ft: ft, ct: ct};
+    }
+    if (s.k == N_WHILE || s.k == N_FOR) {
+        // An inner loop: its break and continue are its own. It must leave x alone.
+        if (assigns(s, x, 0)) { return new Adv{ft: -1, ct: NEVER}; }
+        return new Adv{ft: 0, ct: NEVER};
+    }
+    if (assigns(s, x, 0)) { return new Adv{ft: -1, ct: NEVER}; }
+    return new Adv{ft: 0, ct: NEVER};
+}
+
+bool is_cmp(string op) {
+    return op == "<" || op == "<=" || op == ">" || op == ">=" || op == "!=";
+}
+
+// One conjunct `x OP E` or `E OP x` with a local x: the direction x must move, or 0.
+int guard_dir(string op, bool x_left) {
+    string o = op;
+    if (!x_left) {
+        if (op == "<") { o = ">"; }
+        if (op == "<=") { o = ">="; }
+        if (op == ">") { o = "<"; }
+        if (op == ">=") { o = "<="; }
+    }
+    if (o == "<" || o == "<=") { return 1; }
+    if (o == ">" || o == ">=") { return -1; }
+    return 0;
+}
+
+// Try to find a measure E - x (dir +1) or x - E (dir -1) in a conjunct of the guard.
+// Returns "" if none, else the class and reason.
+string try_conjunct(Node c, Node cond, Node body, List<string> strs) {
+    if (c.k != N_BIN || !is_cmp(c.s) || c.kids.len() != 2) { return ""; }
+    for (int side = 0; side < 2; side += 1) {
+        Node xv = c.kids[side];
+        Node ev = c.kids[1 - side];
+        string how = "measure";
+        if (xv.k == N_BIN && (xv.s == "+" || xv.s == "-") && xv.kids.len() == 2 && (xv.kids[1].k == N_INT || xv.kids[1].k == N_VAR || xv.kids[1].k == N_METHOD)) {
+            // x + k < E: the measure E - k - x (k a literal, a variable or a length the body
+            // leaves alone; bound_kind checks it with E).
+            if (bound_kind(xv.kids[1], body, strs) != "fixed") { continue; }
+            xv = xv.kids[0];
+            how = "linear";
+        }
+        string x = path_of(xv, 0);
+        bool local = xv.k == N_VAR;
+        if (xv.k == N_METHOD && xv.s == "len" && xv.kids.len() == 1) {
+            string l = path_of(xv.kids[0], 0);
+            if (l == "") { continue; }
+            x = "#len:" + l;
+            local = xv.kids[0].k == N_VAR;
+            how = "len-measure";
+        }
+        if (x == "") { continue; }
+        int dir = guard_dir(c.s, side == 0);
+        if (dir == 0) { continue; }
+        Adv a = adv(body, x, dir, 0);
+        int least = amin(a.ft, a.ct);
+        if (least < 1) { continue; }
+        string bk = bound_kind(ev, body, strs);
+        if (bk == "moves" || bk == "grows") { continue; }
+        if (!local && (has_call(body, 0) || has_call(cond, 0))) { return "b|field-measure-with-calls"; }
+        if (bk == "alias") { return "a|alias-proviso"; }
+        return "a|" + how;
+    }
+    return "";
+}
+
+void conjuncts(Node c, List<Node> into, int depth) {
+    if (depth > MAX_DEPTH) { return; }
+    if (c.k == N_BIN && c.s == "&&" && c.kids.len() == 2) {
+        conjuncts(c.kids[0], into, depth + 1);
+        conjuncts(c.kids[1], into, depth + 1);
+        return;
+    }
+    into.push(c);
+}
+
+// The guard's progress depends on calls that share an object with the body (a parser or lexer
+// cursor): at(p, ...) in the guard and advance(p) in the body.
+bool cursor_style(Node cond, Node body) {
+    List<string> roots = new List<string>();
+    call_roots(cond, roots, 0);
+    List<string> broots = new List<string>();
+    call_roots(body, broots, 0);
+    for (int i = 0; i < roots.len(); i += 1) {
+        for (int j = 0; j < broots.len(); j += 1) {
+            if (roots[i] == broots[j]) { return true; }
+        }
+    }
+    return false;
+}
+
+void call_roots(Node n, List<string> into, int depth) {
+    if (depth > MAX_DEPTH) { return; }
+    if (n.k == N_CALL) {
+        for (int i = 0; i < n.kids.len(); i += 1) {
+            if (n.kids[i].k == N_VAR) { into.push(n.kids[i].s); }
+        }
+    }
+    if (n.k == N_GETF && n.kids.len() > 0 && n.kids[0].k == N_VAR) { into.push(n.kids[0].s); }
+    for (int k = 0; k < n.kids.len(); k += 1) { call_roots(n.kids[k], into, depth + 1); }
+}
+
+// A guard that is a boolean variable (a "changed" flag) assigned in the body: a fixpoint.
+bool flag_guard(Node cond, Node body) {
+    List<Node> cs = new List<Node>();
+    conjuncts(cond, cs, 0);
+    for (int i = 0; i < cs.len(); i += 1) {
+        Node c = cs[i];
+        if (c.k == N_NOT && c.kids.len() > 0) { c = c.kids[0]; }
+        string p = path_of(c, 0);
+        if (p != "" && assigns(body, p, 0)) { return true; }
+    }
+    return false;
+}
+
+// A guard that reads the length of a list the body grows: a worklist.
+bool worklist_guard(Node cond, Node body) {
+    List<string> ls = new List<string>();
+    len_paths(cond, ls, 0);
+    for (int i = 0; i < ls.len(); i += 1) {
+        if (grows(body, ls[i], 0)) { return true; }
+    }
+    return false;
+}
+
+// Does a break or return of this loop appear in n (not inside an inner loop's own break)?
+bool exits(Node n, int depth) {
+    if (depth > MAX_DEPTH) { return true; }
+    if (n.k == N_RETURN) { return true; }
+    if (n.k == N_BREAK && depth > 0) { return true; }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        Node k = n.kids[i];
+        if (k.k == N_WHILE || k.k == N_FOR) {
+            if (has_return(k, 0)) { return true; }
+        } else if (exits(k, depth + 1)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool has_return(Node n, int depth) {
+    if (depth > MAX_DEPTH) { return true; }
+    if (n.k == N_RETURN) { return true; }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        if (has_return(n.kids[i], depth + 1)) { return true; }
+    }
+    return false;
+}
+
+// Classes of a while loop:
+//   a  measure  a conjunct x < E (or >, <=, >=) where every path through the body moves the local
+//               x toward E by at least 1 and E does not change: E - x is a measure the existing
+//               interval prover can check.
+//   a  linear   as measure, with x + k < E (k a literal or an unchanged variable or length).
+//   a  len-measure  as measure, where x is xs.len() and every path pushes to (or pops from) xs.
+//   a  alias-proviso  as above, but E reads a list length and the body calls user code.
+//   b  cursor   progress is made by a callee on a shared object (parser/lexer cursor).
+//   b  field-measure-with-calls  measure over a field, body calls code that could reset it.
+//   b  other    a measure needs to be written.
+//   c  input    the loop waits on input (read_line, recv, accept, ...).
+//   c  worklist the guard reads the length of a list the body grows.
+//   c  fixpoint the guard is a flag the body sets.
+//   b  true-cursor  while (true) left by break or return, progress through a shared cursor.
+//   b  true-exit    while (true) left by break or return: a measure must be written.
+//   c  forever  while (true) that is never left except by stopping the program.
+string classify_while(Node w, List<string> strs) {
+    Node cond = w.kids[0];
+    Node body = w.kids[1];
+    if (has_input(cond, 0) || has_input(body, 0)) { return "c|input"; }
+    List<Node> cs = new List<Node>();
+    conjuncts(cond, cs, 0);
+    string best = "";
+    for (int i = 0; i < cs.len(); i += 1) {
+        string r = try_conjunct(cs[i], cond, body, strs);
+        if (r == "a|measure" || r == "a|linear" || r == "a|len-measure") { return r; }
+        if (r != "" && best == "") { best = r; }
+        if (r == "a|alias-proviso") { best = r; }
+    }
+    if (best != "") { return best; }
+    if (cond.k == N_BOOL && cond.n == 1) {
+        if (!exits(body, 0)) { return "c|forever"; }
+        if (cursor_style(body, body)) { return "b|true-cursor"; }
+        return "b|true-exit";
+    }
+    if (worklist_guard(cond, body)) { return "c|worklist"; }
+    if (flag_guard(cond, body)) { return "c|fixpoint"; }
+    if (cursor_style(cond, body)) { return "b|cursor"; }
+    return "b|other";
+}
+
+// Classes of a for loop for (init; c; step) B:
+//   a  range    init declares x, step moves x by a positive literal toward a bound E in c, the body
+//               never assigns x, and E does not change: bounded with no annotation.
+//   a  alias-proviso  as range, but E reads a list length and the body calls user code.
+//   a  linear   as range, with x + k < E.
+//   ...-const-step  the step is a named constant rather than a literal.
+//   c  grows    as range, but the body grows a list whose length E reads (or assigns E): may not end.
+//   b  mutated  the body assigns x.
+//   b  other    any other shape.
+string classify_for(Node f, List<string> strs) {
+    Node init = f.kids[0];
+    Node cond = f.kids[1];
+    Node step = f.kids[2];
+    Node body = f.kids[3];
+    if (init.k != N_DECL && init.k != N_ASSIGN) { return "b|other"; }
+    string x = init.s;
+    if (init.k == N_ASSIGN) { x = path_of(init.kids[0], 0); }
+    if (x == "" || step.k != N_ASSIGN) { return "b|other"; }
+    int up = step_of(step, x, 1);
+    int down = step_of(step, x, -1);
+    int dir = 0;
+    string step_how = "";
+    if (up > 0) { dir = 1; }
+    if (down > 0) { dir = -1; }
+    if (dir == 0 && step.kids.len() == 2 && step.kids[1].k == N_VAR && is_const_name(step.kids[1].s)) {
+        // x += NAME with NAME a constant: positive if the constant is (the prover knows constants).
+        if (step.s == "+=") { dir = 1; }
+        if (step.s == "-=") { dir = -1; }
+        step_how = "-const-step";
+    }
+    if (dir == 0) { return "b|step"; }
+    if (assigns(body, x, 0)) { return "b|mutated"; }
+    List<Node> cs = new List<Node>();
+    conjuncts(cond, cs, 0);
+    string grown = "";
+    for (int i = 0; i < cs.len(); i += 1) {
+        Node c = cs[i];
+        if (c.k != N_BIN || !is_cmp(c.s) || c.kids.len() != 2) { continue; }
+        for (int side = 0; side < 2; side += 1) {
+            Node xv = c.kids[side];
+            string how = "range";
+            if (xv.k == N_BIN && (xv.s == "+" || xv.s == "-") && xv.kids.len() == 2 && bound_kind(xv.kids[1], body, strs) == "fixed") {
+                xv = xv.kids[0];
+                how = "linear";
+            }
+            if (path_of(xv, 0) != x) { continue; }
+            if (guard_dir(c.s, side == 0) != dir) { continue; }
+            string bk = bound_kind(c.kids[1 - side], body, strs);
+            if (bk == "fixed") { return "a|" + how + step_how; }
+            if (bk == "alias") { return "a|alias-proviso" + step_how; }
+            grown = bk;
+        }
+    }
+    if (grown != "") { return "c|grows"; }
+    return "b|other";
+}
+
+// The house style names constants in capitals: SC_DRBG_BLOCK.
+bool is_const_name(string s) {
+    if (s.len() == 0) { return false; }
+    for (int i = 0; i < s.len(); i += 1) {
+        int ch = s.at(i);
+        if (!((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_')) { return false; }
+    }
+    return true;
+}
+
+struct Fn {
+    string name;
+    List<string> params;
+    List<string> locals;
+    List<string> strs;      // locals and parameters of type string (immutable: their length never changes)
+}
+
+void collect_locals(Node n, List<string> into, List<string> strs, int depth) {
+    if (depth > MAX_DEPTH) { return; }
+    if (n.k == N_PARAM || n.k == N_DECL) {
+        into.push(n.s);
+        if (let t = n.ty) {
+            if (t.k == TY_STR || t.k == TY_TAINT) { strs.push(n.s); }
+        }
+    }
+    if (n.k == N_IF && n.s2 != "") { into.push(n.s2); }
+    for (int i = 0; i < n.kids.len(); i += 1) { collect_locals(n.kids[i], into, strs, depth + 1); }
+}
+
+bool is_local(Fn f, string name) {
+    for (int i = 0; i < f.locals.len(); i += 1) {
+        if (f.locals[i] == name) { return true; }
+    }
+    return false;
+}
+
+// The root variable of a field or element chain (p.kids[i].x has root p), or "".
+string chain_root(Node e, int depth) {
+    if (depth > MAX_DEPTH) { return ""; }
+    if (e.k == N_VAR) { return e.s; }
+    if ((e.k == N_GETF || e.k == N_INDEX) && e.kids.len() > 0) { return chain_root(e.kids[0], depth + 1); }
+    if (e.k == N_METHOD && (e.s == "at" || e.s == "get") && e.kids.len() > 0) { return chain_root(e.kids[0], depth + 1); }
+    return "";
+}
+
+bool same_args(Fn f, Node call) {
+    int n = 0;
+    for (int i = 0; i < call.kids.len(); i += 1) {
+        Node a = call.kids[i];
+        if (a.k == N_TYPEARG) { continue; }
+        if (a.k != N_VAR || n >= f.params.len() || a.s != f.params[n]) { return false; }
+        n += 1;
+    }
+    return n == f.params.len();
+}
+
+// The shape of a call's arguments that a termination argument could use:
+//   fuel:i  argument i is a parameter of the caller plus or minus a literal (a depth or fuel count);
+//   sub:i   argument i is a field or element reached from a parameter of the caller (a candidate for
+//           structural recursion);
+//   same    the arguments are the caller's parameters, in order: the call cannot make progress (it
+//           is unreachable, or the recursion never ends);
+//   -       neither.
+string arg_shape(Fn f, Node call) {
+    if (same_args(f, call)) { return "same"; }
+    string sub = "-";
+    for (int i = 0; i < call.kids.len(); i += 1) {
+        Node a = call.kids[i];
+        if (a.k == N_BIN && (a.s == "+" || a.s == "-") && a.kids.len() == 2 && a.kids[0].k == N_VAR && listed(f.params, a.kids[0].s) && a.kids[1].k == N_INT && a.kids[1].n > 0) {
+            return "fuel:" + int_to_str(i);
+        }
+        if (sub == "-" && a.k != N_VAR) {
+            string r = chain_root(a, 0);
+            if (r != "" && listed(f.params, r)) { sub = "sub:" + int_to_str(i); }
+        }
+    }
+    return sub;
+}
+
+void walk(Out o, Fn f, Node n, int depth) {
+    if (depth > MAX_DEPTH) {
+        emit(o, "E|" + o.file + "|nesting deeper than the census follows");
+        return;
+    }
+    string ln = int_to_str(n.line);
+    if (n.k == N_CALL) {
+        string kind = "direct";
+        if (is_local(f, n.s)) { kind = "value"; }
+        List<string> r = new List<string>();
+        r.push("C"); r.push(o.file); r.push(f.name); r.push(n.s); r.push(kind); r.push(ln); r.push(arg_shape(f, n));
+        emit(o, tab(r));
+    }
+    if (n.k == N_METHOD) {
+        List<string> r = new List<string>();
+        r.push("C"); r.push(o.file); r.push(f.name); r.push(n.s); r.push("method"); r.push(ln); r.push(arg_shape(f, n));
+        emit(o, tab(r));
+    }
+    if (n.k == N_AUTHORIZE) {
+        List<string> r = new List<string>();
+        r.push("C"); r.push(o.file); r.push(f.name); r.push(n.s); r.push("policy"); r.push(ln); r.push("-");
+        emit(o, tab(r));
+    }
+    if (n.k == N_CLOSURE) {
+        emit(o, "K|" + o.file + "|" + ln + "|" + f.name);
+    }
+    if (n.k == N_WHILE && n.kids.len() == 2) {
+        emit(o, "W|" + o.file + "|" + ln + "|" + f.name + "|" + classify_while(n, f.strs));
+    }
+    if (n.k == N_FOR && n.kids.len() == 4) {
+        emit(o, "L|" + o.file + "|" + ln + "|" + f.name + "|" + classify_for(n, f.strs));
+    }
+    for (int i = 0; i < n.kids.len(); i += 1) { walk(o, f, n.kids[i], depth + 1); }
+}
+
+void define(Out o, Node d, string name, string kind) {
+    List<string> r = new List<string>();
+    r.push("D"); r.push(o.file); r.push(int_to_str(d.line)); r.push(name); r.push(kind);
+    emit(o, tab(r));
+    List<string> locals = new List<string>();
+    List<string> strs = new List<string>();
+    collect_locals(d, locals, strs, 0);
+    List<string> params = new List<string>();
+    for (int p = 0; p < d.kids.len(); p += 1) {
+        if (d.kids[p].k == N_PARAM) { params.push(d.kids[p].s); }
+    }
+    Fn f = new Fn{name: name, params: params, locals: locals, strs: strs};
+    for (int i = 0; i < d.kids.len(); i += 1) { walk(o, f, d.kids[i], 0); }
+}
+
+void census_file(Out o, string path) {
+    Ctx ctx = new Ctx{files: new List<string>(), sources: new List<Tainted>(), diags: new List<Diag>(), release: false, strict: false, keep_checks: false, seachest_tests: false};
+    ctx.files.push(path);
+    if (let src = read_file(path, MAX_SOURCE_BYTES)) {
+        ctx.sources.push(src);
+        List<Token> toks = lex(ctx, src, 0);
+        if (error_count(ctx) > 0) {
+            emit(o, "E|" + path + "|lex");
+            return;
+        }
+        List<Node> decls = parse_program(ctx, toks);
+        if (error_count(ctx) > 0) {
+            emit(o, "E|" + path + "|parse");
+            return;
+        }
+        emit(o, "F|" + path);
+        for (int i = 0; i < decls.len(); i += 1) {
+            Node d = decls[i];
+            if (d.k == N_IMPORT) { emit(o, "I|" + path + "|" + d.s); }
+            if (d.k == N_FN) { define(o, d, d.s, "fn"); }
+            if (d.k == N_TEST) { define(o, d, "test:" + d.s + ":" + int_to_str(d.line), "test"); }
+            if (d.k == N_POLICY) { define(o, d, d.s, "policy"); }
+            if (d.k == N_CONST) { define(o, d, "const:" + d.s, "const"); }
+            if (d.k == N_IMPL) {
+                for (int m = 0; m < d.kids.len(); m += 1) {
+                    if (d.kids[m].k == N_FN) { define(o, d.kids[m], "impl:" + d.s + ":" + d.kids[m].s, "impl"); }
+                }
+            }
+        }
+    } else {
+        emit(o, "E|" + path + "|read");
+    }
+}
+
+int main() {
+    List<string> a = args(4096, 4096, 16777216);
+    for (int i = 0; i < a.len(); i += 1) {
+        Out o = new Out{file: a[i], lines: new List<string>()};
+        census_file(o, a[i]);
+        for (int k = 0; k < o.lines.len(); k += 1) { println(o.lines[k]); }
+    }
+    return 0;
+}
