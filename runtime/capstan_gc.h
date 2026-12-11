@@ -1232,10 +1232,12 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
        (the budget) before it collects again. After a minor collection the old generation
        (survivors and old garbage alike) already holds part of that budget, so the next
        collection comes after only the rest of it: the young generation shrinks as the old
-       one grows, and minors never let the heap pass the budget a full-only collector
-       would use by more than CAP_MIN_THRESHOLD, the least young generation allowed. Only
-       an old generation that has outgrown 1 + 1/CAP_GC_OLD_GROWTH of L can come that close
-       to the budget, and then the next collection is full. */
+       one grows. CAP_MIN_THRESHOLD (M) is the least young generation allowed, so between
+       collections the heap stays within the budget plus 5M/4, not plus M: a minor that
+       starts with the old generation at L + max(L, M)/4 (the most the old-growth rule
+       allows) and a young generation of M can leave it at L + max(L, M)/4 + M, and the
+       next young generation is M again. GENERATIONAL-GC.md §3 gives the bound and why
+       forcing a full collection there instead would cost small programs their minors. */
     if (!full) {
         size_t budget = cap_gc_budget(h);
         h->threshold = budget > cap_gc_saturating_add(live, CAP_MIN_THRESHOLD)

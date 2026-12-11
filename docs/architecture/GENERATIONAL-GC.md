@@ -102,17 +102,18 @@ store would go unrecorded: this is exactly the kind of mistake the verification 
 
 - A collection is full when generational collection is disabled (`CAPSTAN_GC_GEN=0`), when
   eight minors have run since the last full collection, when the bytes held by old objects
-  have grown since the last full collection by a quarter of max(L, M) in C (L and M below; a
+  have grown since the last full collection by a quarter of max(L, M) (L and M below; a
   quarter of L alone made a program with 112 live bytes collect fully after 32 more had
   been promoted, and the runtime unit test of minor collections failed under the
-  sanitizers) and by a quarter of L in the native backend (see below), when more than a
-  quarter of the heap limit is in use, and whenever the heap limit is near
+  sanitizers), when more than a quarter of the heap limit is in use, and whenever the heap limit is near
   (the paths that collect because an allocation would exceed `CAPSTAN_MAX_HEAP` always
   collect fully, so floating garbage never causes an out-of-memory stop that a full
   collection would have avoided).
-- A collection started by an allocation of n bytes is also full when the old generation (O,
-  the bytes marked at the last collection, old garbage included) and those n bytes together
-  would pass the budget B below. The heap peaks just after such a collection, while it
+- A collection started by an allocation is also full when the old generation (O, the bytes
+  marked at the last collection, old garbage included) and the size of that allocation
+  together would pass the budget B below. The size is the block size: in C the bytes
+  requested (`cap_gc_full_for(h, n)` in `cap_gc_alloc`), in the native backend the whole
+  block, header included (`size` in `rt_gc_alloc`). The heap peaks just after such a collection, while it
   holds the new block, and only a full collection brings it down there to what a full-only
   collector would hold. On the 4 MiB PNG workload (`tests/shroud/check_png_budget.py`) the
   collection started by a list's growth to a 32 MiB buffer was otherwise a minor one that
@@ -126,19 +127,22 @@ store would go unrecorded: this is exactly the kind of mistake the verification 
   generation shrinks as the old one grows. It used to stay at L, so that the survivors
   promoted by one minor could take the heap to about 3.25 L before the old-growth rule
   forced a full collection; on the PNG workload that cost 17 MiB of peak heap (section 8).
-- **Native old-growth rule.** Measured against max(L, M), native programs with a tiny live
-  size also run eight minor collections per full one, and in the fault-injection test of
-  `tests/native/checked_collector.py` that plants a corrupted mark-stack depth at a push, the
-  push check of the next reference (`mark stack overflow`, CWE-787) then stops the program
-  before the pop check the test expects (`mark stack corrupted`, CWE-125). Both checks catch
-  the fault; which one is expected is the test's to decide, so the native rule stays at a
-  quarter of L until that is settled.
-- **Peak bound.** Before a minor collection O ≤ L + max(L, M)/4 ≤ B (native: O ≤ L + L/4),
-  otherwise it would be full, and at most B − O has been allocated since the last
-  collection, so after it O ≤ B. The next collection comes after at least M more, so between
-  collections the heap stays within B + M, and within B, the full-only figure, whenever
-  B − O ≥ M. The block whose allocation starts a collection comes on top, as it does for a
-  full-only collector. For a program whose live size stays under M (the benchmarks below)
+- **Peak bound.** Write b = max(L, M), so B = L + b. A minor collection starts only with
+  O ≤ L + b/4 (otherwise it is full), and the young generation T before it was
+  max(B − O_prev, M), where O_prev is the old generation the collection before left. So
+  after it O ≤ max(B, L + b/4 + M), and until the next collection the heap holds at most
+  O + max(B − O, M) = max(B, O + M) ≤ max(B + M, L + b/4 + 2M), which is at most
+  **B + 5M/4** (the worst case is L = M). Example (rv38): L = M = 8 MiB, B = 16 MiB; a minor
+  leaves O = 10 MiB, the next young generation is M, the next minor (O = 10 is not above
+  L + b/4 = 10) leaves O = 18 MiB, and the heap reaches 26 MiB. When B − O ≥ M the heap
+  stays within B, the full-only figure. The block whose allocation starts a collection
+  comes on top, as it does for a full-only collector. B + M would hold if a minor that
+  left B − O < M made the next collection full, but for a program whose live size is under
+  M that is every minor that promotes anything (B − O = L + M − O), so small programs
+  would alternate minor and full collections again, as they did with the old-growth rule
+  measured against L; the bound is stated as it is instead. For a program whose live size
+  stays under M (the benchmarks below) the young generation is M after every collection,
+  as before. For a program whose live size stays under M (the benchmarks below)
   the young generation is M after every collection, as before. Fragmentation is
   not bounded by any of this: no non-moving collector bounds it, and in the native backend,
   whose peak is the highest address the bump pointer reaches, it decides whether a large
@@ -157,7 +161,7 @@ store would go unrecorded: this is exactly the kind of mistake the verification 
   (the C all-marked page shortcut, the per-slot clear, secret pages, large objects; the
   native sweep's `hdr - 1` and `rt_sweep_quarantine`) keeps it now (rv24 L6).
 - The constants: `CAP_GC_FULL_EVERY` / `RT_FULL_EVERY` = 8 minor collections,
-  `CAP_GC_OLD_GROWTH` / `RT_OLD_GROWTH` = 4 (a quarter of max(L, M) in C, of L native), the quarter-limit rule, and in C a store
+  `CAP_GC_OLD_GROWTH` / `RT_OLD_GROWTH` = 4 (a quarter of max(L, M)), the quarter-limit rule, and in C a store
   log of `CAP_WB_LOG` = 1,024 entries. They trade peak memory against collection work and are
   not part of the language.
 - `CAPSTAN_GC_STRESS=N` keeps the same policy, so stress runs exercise minor collections.
@@ -389,10 +393,24 @@ rejected 2048×512 image, dead after its `png_write`; with this branch's runtime
 every collection full too, so its 8 MiB pixel list is kept (the conservative stack scan of
 section 4). When the program reads that image once more at its end, main also peaks at
 77.0 MiB. The native figure rose because its peak is the highest address the bump pointer
-reaches: with the budget rule, the last collection before the 32 MiB list buffer is allocated leaves no hole large enough for it, as
-with every collection full; the old policy's last full collection happened to leave one.
+reaches: with the budget rule, the last collection before the 32 MiB list buffer is
+allocated leaves no hole large enough for it, as with every collection full; the old
+policy's last full collection happened to leave one. Only the C build of this workload has a
+peak-heap budget (`check_png_budget.py`, now 88 MiB); the native figure is measured here,
+not tested.
 `bench/alloc` keeps less than M alive, so its young generation is M after every collection, as
 before. In C its old generation never grows by M/4 between full collections, so with the
 old-growth rule measured against max(L, M) it now runs a full collection only after every
-eight minor ones, where before it ran one every other collection; the native backend
-collects it exactly as before.
+eight minor ones, where before it ran one every other collection.
+
+**Review rv38 (11 December 2026).** The native old-growth rule now also measures against
+max(L, M), as C's does: `bench/alloc` natively then runs 34 minor and 5 full collections
+instead of 19 and 20, 8.289 G instructions instead of 8.476 G, peak 4.0 MiB either way; the
+native PNG workload is unchanged (88.1 MiB). After main was merged (the compiler's sources
+grew), the self-compilations measure: native 184.3 MiB peak and 22.23 G instructions, against
+218.2 MiB and 23.55 G with every collection full (the same 184.3 MiB and 22.23 G with the
+native old-growth rule measured against L); C 64.4 MiB peak against 66.5 MiB full-only. The
+rules are now tested by their effects: `test_gc_generational_policy` (C, rules 1 and 2
+through `cap_gc_collect_kind` and `cap_gc_alloc`), `tests/gc/gen_policy_native.py` (native,
+exact minor and full counts, each with the rule removed as a negative control) and the PNG
+budget at 88 MiB, which the fixed young generation (94 MiB) exceeds.

@@ -2068,7 +2068,7 @@ static void test_gc_generational_policy(void) {
     cap_gc.live_at_full = saved_at_full;
     cap_gc.live = saved_live;
     /* A real minor collection: the next collection comes no later than the budget allows. */
-    int saved_gen = cap_gc.gen;
+    int saved_gen = cap_gc.gen, saved_barriered = cap_gc.barriered;
     cap_gc.gen = 1;
     cap_gc.barriered = 1;
     cap_gc_collect();
@@ -2079,7 +2079,33 @@ static void test_gc_generational_policy(void) {
     CHECK(cap_gc.threshold >= M);
     CHECK(cap_gc.threshold == M || cap_gc.live + cap_gc.threshold == budget);
     CHECK(cap_gc.live + cap_gc.threshold <= (budget > cap_gc.live + M ? budget : cap_gc.live + M));
+    /* Rule 1 where it matters: with L = 4M (as if the last full collection had found that
+       much live) a minor collection leaves far less than B - M old, so the next one comes
+       after exactly what is left of the budget, not after a fixed L. */
+    cap_gc_collect();
+    cap_gc.live_at_full = L;
+    minors = cap_gc.minor_total;
+    cap_gc_collect_kind(0);
+    CHECK(cap_gc.minor_total == minors + 1);
+    CHECK(cap_gc.live < L);
+    CHECK(cap_gc.threshold == cap_gc_budget(&cap_gc) - cap_gc.live);
+    /* Rule 2 through the allocator: the old generation at L + L/4 (the most the old-growth
+       rule leaves to a minor) and an allocation that starts a collection. One that keeps
+       old + n within B gets a minor collection; one byte more gets a full one. */
+    size_t room = cap_gc_budget(&cap_gc) - (L + L / 4);    /* 3M: more than M, so no other rule */
+    cap_gc.live = L + L / 4;
+    cap_gc.since = cap_gc.threshold;
+    minors = cap_gc.minor_total;
+    size_t fulls = cap_gc.full_total;
+    CHECK(cap_gc_alloc(room, 1) != NULL);
+    CHECK(cap_gc.minor_total == minors + 1 && cap_gc.full_total == fulls);
+    cap_gc.live = L + L / 4;
+    cap_gc.since = cap_gc.threshold;
+    CHECK(cap_gc_alloc(room + 1, 1) != NULL);
+    CHECK(cap_gc.full_total == fulls + 1 && cap_gc.minor_total == minors + 1);
+    cap_gc.live_at_full = saved_at_full;
     cap_gc.gen = saved_gen;
+    cap_gc.barriered = saved_barriered;
     cap_gc_collect();
 }
 

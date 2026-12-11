@@ -1885,6 +1885,7 @@ PYEOF
   done
   (( ngenok )) && ok "native verification mode: GC programs pass with every minor collection checked (stress 1, 3, 50)"
   if out="$($PY "$ROOT/tests/gc/gen_verify_native.py" "$C" "$CC" 2>&1)"; then ok "$out"; else bad "native generational fault injection" "$out"; fi
+  if out="$($PY "$ROOT/tests/gc/gen_policy_native.py" "$C" 2>&1)"; then ok "$out"; else bad "native generational policy" "$out"; fi
   # Run-time state starts zero whatever the executable file holds (review of #821).
   if out="$($PY "$ROOT/tests/native/runtime_words.py" "$ROOT" "$C" 2>&1)"; then
     ok "$out"

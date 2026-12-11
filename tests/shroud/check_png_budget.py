@@ -16,7 +16,7 @@ import tempfile
 import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-MAX_PNG_TEST_HEAP = 96 * 1024 * 1024
+MAX_PNG_TEST_HEAP = 88 * 1024 * 1024
 MAX_PNG_GC_STRESS_HEAP = 32 * 1024 * 1024
 LIB = sorted(
     os.path.join("lib/shroud", name)
@@ -213,7 +213,7 @@ def main():
               f"{blocks} / {gallery_blocks} / {near_blocks} stored DEFLATE blocks; CRC, zlib, Adler "
               "and every pixel verified; all 256 byte values preserved; "
               "over-budget write produced no file; "
-              f"peak GC heap {peak_bytes / (1024 * 1024):.1f} MiB (96 MiB ceiling); "
+              f"peak GC heap {peak_bytes / (1024 * 1024):.1f} MiB (88 MiB ceiling); "
               f"8 repeated exports under GC stress, peak {stress_peak / (1024 * 1024):.1f} MiB "
               "(32 MiB ceiling)")
 
