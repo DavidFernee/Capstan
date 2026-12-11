@@ -62,7 +62,9 @@ static void test_siphash_wipe(void) {
 #include <pthread.h>
 #define SIPRES_STACK (256 * 1024)
 #define SIPRES_MAX_WORDS 4096
-static unsigned char sipres_stack[SIPRES_STACK] __attribute__((aligned(4096)));
+/* macOS on Apple silicon has 16 KiB pages and pthread_attr_setstack refuses a stack that
+   is not page-aligned, so align to the larger page size (also a multiple of 4 KiB). */
+static unsigned char sipres_stack[SIPRES_STACK] __attribute__((aligned(16384)));
 static uint64_t sipres_words[SIPRES_MAX_WORDS];
 static size_t sipres_nwords;
 static uint64_t sipres_k0, sipres_k1, sipres_result;
