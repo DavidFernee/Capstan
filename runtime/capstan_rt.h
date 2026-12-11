@@ -285,6 +285,29 @@ static CapStr *cap_int_to_str(int64_t v) {
     return cap_str_new(buf + i, (int64_t)sizeof buf - i);
 }
 
+/* `a + int_to_str(v)` in one allocation: the C backend emits this for that exact shape, so
+   the decimal text is never a separate string (bench/strings.cap's key building). Same
+   checks and result as cap_str_concat(a, cap_int_to_str(v), loc). */
+static CapStr *cap_str_concat_int(CapStr *a, int64_t v, int64_t loc) {
+    if (!a || a->len < 0) cap_panic("invalid string operand", "CWE-682", loc);
+    char buf[24];
+    int i = (int)sizeof buf;
+    uint64_t u = v < 0 ? (uint64_t)0 - (uint64_t)v : (uint64_t)v;
+    do {
+        buf[--i] = (char)('0' + (int)(u % 10));
+        u /= 10;
+    } while (u != 0);
+    if (v < 0) buf[--i] = '-';
+    int64_t m = (int64_t)sizeof buf - i;
+    int64_t n = cap_add(a->len, m, loc);
+    CapStr *r = (CapStr *)cap_alloc_atomic(cap_rt_checked_string_bytes(n, 1, 1, loc));
+    r->len = n;
+    memcpy(r->data, a->data, (size_t)a->len);
+    memcpy(r->data + a->len, buf + i, (size_t)m);
+    r->data[n] = 0;
+    return r;
+}
+
 static CapStr *cap_char_str(int64_t c, int64_t loc) {
     if (c < 0 || c > 255) cap_panic("char_str value outside 0..255", "CWE-704", loc);
     char ch = (char)c;

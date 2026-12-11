@@ -1,0 +1,78 @@
+// spec: compiler.ranges
+// Facts about a function's result (compiler/ranges.cap, "function results"): an interval
+// for every value the function returns, and a bound proportional to the difference of two
+// parameters for a recursive sum whose parts telescope (f(lo, mid) + f(mid, hi)). Each
+// check marked "proved" is left out; "kept" keeps its check. tests/run.sh compares the
+// count with --keep-checks and the output with ranges_results.out.
+// expect-proved: 29
+
+// A result in -9..9 whatever i is: the % is proved (a non-zero literal divisor), and so is
+// the * at its call in main.
+int digit(int i) { return i % 10; }
+
+// The binary split of bench/calls.cap: every return is either leaf's result (0..10) where
+// hi - lo == 1, or a sum of two calls whose differences add up to hi - lo. So a call that
+// returns gives at most 10 * (hi - lo), and with hi - lo at most 2^48 the final + is proved.
+int leaf(int i) { return (i * 7 + 3) % 11; }
+int split(int lo, int hi) {
+    if (hi - lo == 1) { return leaf(lo); }
+    int mid = lo + (hi - lo) / 2;
+    return split(lo, mid) + split(mid, hi);
+}
+
+// The base case returns a parameter (up to 2^48), so the bound is 2^48 * (hi - lo), which
+// can overflow: the final + is kept.
+int grow(int lo, int hi) {
+    if (hi - lo == 1) { return hi; }
+    int mid = lo + (hi - lo) / 2;
+    return grow(lo, mid) + grow(mid, hi);
+}
+
+// Three parts whose differences add up to more than hi - lo: the result is not bounded by
+// a multiple of hi - lo (it grows as 3^depth), so the final + (both of them) are kept.
+int thrice(int lo, int hi) {
+    if (hi - lo == 1) { return leaf(lo); }
+    int mid = lo + (hi - lo) / 2;
+    return thrice(lo, mid) + thrice(mid, hi) + thrice(lo, mid);
+}
+
+// Mutual recursion: each sums calls of the other, which is not a sum of calls to itself, so
+// neither result is bounded and both final + are kept.
+int even_sum(int lo, int hi) {
+    if (hi - lo == 1) { return leaf(lo); }
+    int mid = lo + (hi - lo) / 2;
+    return odd_sum(lo, mid) + odd_sum(mid, hi);
+}
+int odd_sum(int lo, int hi) {
+    if (hi - lo == 1) { return leaf(hi); }
+    int mid = lo + (hi - lo) / 2;
+    return even_sum(lo, mid) + even_sum(mid, hi);
+}
+
+// The base case is not known to have hi - lo >= 1 (hi - lo <= 1 allows 0 or less): no
+// proportional bound, the final + kept.
+int loose(int lo, int hi) {
+    if (hi - lo <= 1) { return leaf(lo); }
+    int mid = lo + (hi - lo) / 2;
+    return loose(lo, mid) + loose(mid, hi);
+}
+
+// The same body as split, exported: callers elsewhere may pass anything, and the result is
+// not used at its calls here; the final + is kept.
+export int split_out(int lo, int hi) {
+    if (hi - lo == 1) { return leaf(lo); }
+    int mid = lo + (hi - lo) / 2;
+    return split_out(lo, mid) + split_out(mid, hi);
+}
+
+int main() {
+    int a = digit(123456789) * 1000;
+    int b = split(0, 64);
+    int c = grow(0, 64);
+    int d = thrice(0, 16);
+    int e = even_sum(0, 64);
+    int f = loose(0, 64);
+    int g = split_out(0, 64);
+    println(int_to_str(a) + " " + int_to_str(b) + " " + int_to_str(c) + " " + int_to_str(d) + " " + int_to_str(e) + " " + int_to_str(f) + " " + int_to_str(g));
+    return 0;
+}

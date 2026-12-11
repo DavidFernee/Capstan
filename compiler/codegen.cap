@@ -313,6 +313,20 @@ string gen_binary(Gen g, Node e) {
     if (op == "&&" || op == "||") {
         return "((" + gen_expr(g, e.kids[0]) + ") " + op + " (" + gen_expr(g, e.kids[1]) + "))";
     }
+    // `text + int_to_str(n)` (the builtin): one allocation, not two (the decimal text is
+    // written straight into the result). The left operand is still evaluated first.
+    Node rk = e.kids[1];
+    if (op == "+" && is_texty(a) && rk.k == N_CALL && rk.s == "int_to_str" && rk.kids.len() == 1
+        && !g.c.fns.has("int_to_str")) {
+        List<string> fcodes = new List<string>();
+        List<bool> fsimple = new List<bool>();
+        fcodes.push(gen_expr(g, e.kids[0]));
+        fsimple.push(is_simple(e.kids[0]));
+        fcodes.push(gen_expr(g, rk.kids[0]));
+        fsimple.push(is_simple(rk.kids[0]));
+        Seq fs = hoist(g, fcodes, fsimple);
+        return wrap(fs, "cap_str_concat_int(" + fs.names[0] + ", " + fs.names[1] + ", " + loc(e) + ")");
+    }
     Seq s = operands(g, e, 0);
     string x = s.names[0];
     string y = s.names[1];
@@ -872,6 +886,7 @@ void gen_stmt(Gen g, Node s) {
         if (s.kids.len() == 0) {
             emit(g, "return;");
         } else {
+            note_return(g.r, s.kids[0]);
             emit(g, "return " + coerce(gen_expr(g, s.kids[0]), ty_of(s.kids[0]), g.ret) + ";");
         }
         return;
@@ -1036,20 +1051,45 @@ string generate(Checker c, List<Node> decls, bool test_mode) {
 // tree or the output text, not both (N5: within 64 MiB).
 export List<string> generate_lines(Checker c, List<Node> decls, bool test_mode) {
     Map<List<Iv>> s = new Map<List<Iv>>();
+    Map<List<Iv>> rs = new Map<List<Iv>>();     // function results (ranges.cap)
+    Map<List<Iv>> us = new Map<List<Iv>>();
     bool settled = false;
     int rounds = 0;
-    while (!c.ctx.keep_checks && !settled && rounds < MAX_ROUNDS) {
+    // First with facts about function results; if those do not settle, again without them
+    // (as before they existed), so that parameter facts are not lost.
+    bool results = true;
+    while (!c.ctx.keep_checks && !settled && rounds < 2 * MAX_ROUNDS) {
+        if (results && rounds == MAX_ROUNDS) {
+            results = false;
+            s = new Map<List<Iv>>();
+            rs = new Map<List<Iv>>();
+            us = new Map<List<Iv>>();
+        }
         Rg probe = new_rg(c);
         probe.collecting = true;
         probe.params = s;
+        probe.rets = rs;
+        probe.units = us;
         List<string> _discarded = generate_pass(c, decls, test_mode, probe);
         Map<List<Iv>> next = grow(s, probe.seen);
-        settled = same_facts(next, s);
+        Map<List<Iv>> next_r = rs;
+        Map<List<Iv>> next_u = us;
+        if (results) {
+            next_r = settle_results(rs, probe.ret_seen);
+            next_u = settle_results(us, probe.unit_seen);
+        }
+        settled = same_facts(next, s) && same_facts(next_r, rs) && same_facts(next_u, us);
         s = next;
+        rs = next_r;
+        us = next_u;
         rounds += 1;
     }
     Rg last = new_rg(c);
-    if (settled) { last.params = s; }
+    if (settled) {
+        last.params = s;
+        last.rets = rs;
+        last.units = us;
+    }
     return generate_pass(c, decls, test_mode, last);
 }
 

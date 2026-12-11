@@ -1,0 +1,31 @@
+// spec: types.string
+// `text + int_to_str(n)` is compiled to one allocation (cap_str_concat_int); the result
+// must be the same as the two-step form for every kind of value, and the left operand is
+// still evaluated before the number.
+string show(int v) {
+    string fused = "v=" + int_to_str(v);
+    string digits = int_to_str(v);
+    string two = "v=" + digits;
+    string same = "different";
+    if (fused == two) { same = "same"; }
+    return fused + " " + int_to_str(fused.len()) + " " + same;
+}
+
+int bump(List<int> n) {
+    n.push(1);
+    return n.len();
+}
+
+int main() {
+    println(show(0));
+    println(show(7));
+    println(show(-7));
+    println(show(1234567890));
+    println(show(-9223372036854775807 - 1));
+    println(show(9223372036854775807));
+    println("" + int_to_str(42));
+    List<int> n = new List<int>();
+    string first = int_to_str(bump(n));
+    println(first + int_to_str(bump(n)));
+    return 0;
+}
