@@ -19,6 +19,18 @@
 // - A fact "i < xs.len()" about a list is recorded only for a region in which no
 //   list can shrink: no pop/remove_at/clear and no call to user code (which might
 //   shrink an alias of xs). Strings are immutable, so their facts always hold.
+// - A fact "s.len() >= x + c" is recorded where a fixed list variable s is
+//   declared as new List<T>(x + c, v) (or x, or any size whose range has a
+//   positive lower bound), and only if nothing in the rest of the block that
+//   declares s may shrink a list (as above). s is fixed and in scope only in that
+//   block, so nothing that runs while the fact is in force can make s shorter;
+//   x is fixed, so it has the value it had at the construction.
+// - A fact "i <= x + off" is recorded from a condition between fixed variables
+//   (i <= x, i < x, x >= i, i < x + c, ...) where the condition is known to hold,
+//   exactly as interval facts are. Together with "s.len() >= x + c" and off < c,
+//   i <= x + off <= x + c - 1 < s.len(): the index is in bounds. The
+//   comparisons are exact (no arithmetic is done at run time), and an offset is
+//   used only if it is small (|c| <= 2^32), so no saturation is involved.
 // - The proved form of an operation takes the same arguments as the checked
 //   form, so evaluation order is unchanged.
 // - Facts about parameters come from every call site in the program. Every call
@@ -49,6 +61,12 @@ export struct Rg {
     Map<int> assigns;       // assignments to each name in this function (for-loop steps excluded)
     List<string> idx;       // facts idx[k] < seqs[k].len()
     List<string> seqs;
+    List<string> rel_lo;    // facts rel_lo[k] <= rel_hi[k] + rel_off[k], between fixed ints
+    List<string> rel_hi;
+    List<int> rel_off;
+    List<string> len_seqs;  // facts len_seqs[k].len() >= len_vars[k] + len_adds[k]
+    List<string> len_vars;  //   ("" for no variable: len_seqs[k].len() >= len_adds[k])
+    List<int> len_adds;
     bool seq_ok;            // may list-length facts be recorded in the current region?
     Map<Node> consts;
     Map<Node> fns;
@@ -63,6 +81,17 @@ export struct Snap {
     Map<Iv> env;
     int facts;
     bool seq_ok;
+    Rel rels;               // copies, not counts: forget_seq removes facts from the middle
+}
+
+// The relational and length facts, as one value so that a snapshot can copy them.
+export struct Rel {
+    List<string> rel_lo;
+    List<string> rel_hi;
+    List<int> rel_off;
+    List<string> len_seqs;
+    List<string> len_vars;
+    List<int> len_adds;
 }
 
 export Iv iv(int lo, int hi) {
@@ -128,7 +157,7 @@ export int sat_mul(int a, int b) {
 // ---- intervals of expressions -----------------------------------------------
 
 export Rg new_rg(Checker c) {
-    return new Rg{env: new Map<Iv>(), assigns: new Map<int>(), idx: new List<string>(), seqs: new List<string>(), seq_ok: false, consts: c.consts, fns: c.fns, off: c.ctx.keep_checks, collecting: false, reached: true, seen: new Map<List<Iv>>(), params: new Map<List<Iv>>()};
+    return new Rg{env: new Map<Iv>(), assigns: new Map<int>(), idx: new List<string>(), seqs: new List<string>(), rel_lo: new List<string>(), rel_hi: new List<string>(), rel_off: new List<int>(), len_seqs: new List<string>(), len_vars: new List<string>(), len_adds: new List<int>(), seq_ok: false, consts: c.consts, fns: c.fns, off: c.ctx.keep_checks, collecting: false, reached: true, seen: new Map<List<Iv>>(), params: new Map<List<Iv>>()};
 }
 
 // A literal, or the negation of one. The negation of the smallest integer (which a program can
@@ -188,10 +217,42 @@ export Iv range(Rg r, Node e) {
         Iv y = range(r, e.kids[0]);
         return iv(-1 - y.hi, -1 - y.lo);
     }
-    if (is_int_arith(e)) { return bin_range(e.s, range(r, e.kids[0]), range(r, e.kids[1])); }
+    if (is_int_arith(e)) {
+        Iv between = full();
+        if (midpoint(r, e, between)) { return between; }
+        return bin_range(e.s, range(r, e.kids[0]), range(r, e.kids[1]));
+    }
     if (e.k == N_METHOD && e.s == "len") { return iv(0, LEN_MAX); }
     if (e.k == N_METHOD && e.s == "at" && is_stringish(ty_of(e.kids[0]))) { return iv(0, 255); }
     return full();
+}
+
+// x + (y - x) / k (or (y - x) / k + x), x a fixed variable and k a literal >= 1, lies
+// between x and y: with d = y - x (exact, or the program stopped), d / k truncates toward
+// zero, so it has d's sign and |d / k| <= |d|, and x + d / k is between x and x + d = y.
+// x is fixed, so both reads of it give the same value. Sets out to the hull of x's and y's
+// ranges. Interval arithmetic alone loses this (it treats the two x's as independent),
+// which is what kept the midpoint of a binary split, and every check fed by it, unproved.
+bool midpoint(Rg r, Node e, Iv out) {
+    if (e.k != N_BIN || e.s != "+" || e.kids.len() != 2) { return false; }
+    Node x = e.kids[0];
+    Node q = e.kids[1];
+    if (q.k == N_VAR) {
+        x = e.kids[1];
+        q = e.kids[0];
+    }
+    if (!is_fixed(r, x) || q.k != N_BIN || q.s != "/" || q.kids.len() != 2) { return false; }
+    Node d = q.kids[0];
+    Node k = q.kids[1];
+    if (!is_literal(k) || literal_value(k, 0) < 1) { return false; }
+    if (d.k != N_BIN || d.s != "-" || d.kids.len() != 2) { return false; }
+    Node x2 = d.kids[1];
+    if (x2.k != N_VAR || x2.s != x.s || x2.n != x.n) { return false; }
+    Iv rx = range(r, x);
+    Iv ry = range(r, d.kids[0]);
+    out.lo = imin(rx.lo, ry.lo);
+    out.hi = imax(rx.hi, ry.hi);
+    return true;
 }
 
 // The interval of a op b, given that the (possibly checked) operation succeeded.
@@ -207,6 +268,12 @@ export Iv bin_range(string op, Iv a, Iv b) {
     }
     if (op == "/") {
         if (a.lo >= 0 && b.lo > 0) { return iv(a.lo / b.hi, a.hi / b.lo); }
+        // A positive divisor, any dividend: truncating division is non-decreasing in the
+        // dividend, and for a fixed dividend it moves toward 0 as the divisor grows, so the
+        // extremes are at the corners. No corner overflows (only / -1 can).
+        if (b.lo > 0) {
+            return iv(imin(a.lo / b.lo, a.lo / b.hi), imax(a.hi / b.lo, a.hi / b.hi));
+        }
         return full();
     }
     if (op == "&") {
@@ -308,6 +375,7 @@ export void start_body(Rg r, Node body) {
     r.assigns = new Map<int>();
     r.idx = new List<string>();
     r.seqs = new List<string>();
+    clear_rel(r);
     r.seq_ok = false;
     r.reached = true;
     count_assigns(r, body);
@@ -344,6 +412,42 @@ void forget_seq(Rg r, string name) {
     }
     r.idx = ni;
     r.seqs = ns;
+    Rel kept = copy_rel(r);
+    clear_rel(r);
+    for (int k = 0; k < kept.rel_lo.len(); k += 1) {
+        if (kept.rel_lo[k] != name && kept.rel_hi[k] != name) { add_rel(r, kept.rel_lo[k], kept.rel_hi[k], kept.rel_off[k]); }
+    }
+    for (int k = 0; k < kept.len_seqs.len(); k += 1) {
+        if (kept.len_seqs[k] != name && kept.len_vars[k] != name) { add_len(r, kept.len_seqs[k], kept.len_vars[k], kept.len_adds[k]); }
+    }
+}
+
+void clear_rel(Rg r) {
+    r.rel_lo = new List<string>();
+    r.rel_hi = new List<string>();
+    r.rel_off = new List<int>();
+    r.len_seqs = new List<string>();
+    r.len_vars = new List<string>();
+    r.len_adds = new List<int>();
+}
+
+Rel copy_rel(Rg r) {
+    Rel c = new Rel{rel_lo: new List<string>(), rel_hi: new List<string>(), rel_off: new List<int>(), len_seqs: new List<string>(), len_vars: new List<string>(), len_adds: new List<int>()};
+    for (int k = 0; k < r.rel_lo.len(); k += 1) { c.rel_lo.push(r.rel_lo[k]); c.rel_hi.push(r.rel_hi[k]); c.rel_off.push(r.rel_off[k]); }
+    for (int k = 0; k < r.len_seqs.len(); k += 1) { c.len_seqs.push(r.len_seqs[k]); c.len_vars.push(r.len_vars[k]); c.len_adds.push(r.len_adds[k]); }
+    return c;
+}
+
+void add_rel(Rg r, string lo, string hi, int off) {
+    r.rel_lo.push(lo);
+    r.rel_hi.push(hi);
+    r.rel_off.push(off);
+}
+
+void add_len(Rg r, string seq, string v, int add) {
+    r.len_seqs.push(seq);
+    r.len_vars.push(v);
+    r.len_adds.push(add);
 }
 
 // ---- snapshots ----------------------------------------------------------------
@@ -354,9 +458,12 @@ export Snap snap(Rg r) {
     for (int i = 0; i < ks.len(); i += 1) {
         if (let v = r.env.get(ks[i])) { copy.set(ks[i], v); }
     }
-    return new Snap{env: copy, facts: r.idx.len(), seq_ok: r.seq_ok};
+    return new Snap{env: copy, facts: r.idx.len(), seq_ok: r.seq_ok, rels: copy_rel(r)};
 }
 
+// Restore takes the snapshot's fact lists themselves, not copies, so each snapshot must be
+// restored at most once (every caller restores the snapshot it took, once, as it leaves the
+// region): a second restore would share lists that the first one's later facts changed.
 export void restore(Rg r, Snap s) {
     r.env = s.env;
     List<string> ni = new List<string>();
@@ -368,6 +475,12 @@ export void restore(Rg r, Snap s) {
     r.idx = ni;
     r.seqs = ns;
     r.seq_ok = s.seq_ok;
+    r.rel_lo = s.rels.rel_lo;
+    r.rel_hi = s.rels.rel_hi;
+    r.rel_off = s.rels.rel_off;
+    r.len_seqs = s.rels.len_seqs;
+    r.len_vars = s.rels.len_vars;
+    r.len_adds = s.rels.len_adds;
 }
 
 // ---- regions in which no list can shrink ----------------------------------------
@@ -474,6 +587,55 @@ export void learn(Rg r, Node c, bool truth) {
     if (is_fixed(r, b)) { bound(r, b.s, flip_cmp(eff), ra); }
     if (eff == "<") { length_fact(r, a, b); }
     if (eff == ">") { length_fact(r, b, a); }
+    // a <= b + off between a fixed variable and a fixed variable plus a small constant.
+    if (eff == "<=" || eff == "<") { relate(r, a, b, eff == "<"); }
+    if (eff == ">=" || eff == ">") { relate(r, b, a, eff == ">"); }
+}
+
+// A fixed variable, or a fixed variable plus or minus a small literal.
+export struct RgLin {
+    bool ok;
+    string v;
+    int c;
+}
+
+int small_c() { return 4294967296; }    // 2^32: offsets beyond this are not used
+
+RgLin rg_lin(Rg r, Node e) {
+    RgLin no = new RgLin{ok: false, v: "", c: 0};
+    if (is_fixed(r, e) && ty_of(e).k == TY_INT) { return new RgLin{ok: true, v: e.s, c: 0}; }
+    if (e.k != N_BIN || (e.s != "+" && e.s != "-") || e.kids.len() != 2) { return no; }
+    Node x = e.kids[0];
+    Node k = e.kids[1];
+    if (e.s == "+" && is_literal(x) && !is_literal(k)) {
+        x = e.kids[1];
+        k = e.kids[0];
+    }
+    if (!is_fixed(r, x) || ty_of(x).k != TY_INT || !is_literal(k)) { return no; }
+    int c = literal_value(k, 0);
+    if (c > small_c() || c < -small_c()) { return no; }
+    if (e.s == "-") { c = -c; }
+    return new RgLin{ok: true, v: x.s, c: c};
+}
+
+// lo <= hi (strict: lo < hi), where lo is a fixed variable: record lo <= x + off.
+void relate(Rg r, Node lo, Node hi, bool strict) {
+    if (!is_fixed(r, lo) || ty_of(lo).k != TY_INT) { return; }
+    RgLin h = rg_lin(r, hi);
+    if (!h.ok || h.v == lo.s) { return; }
+    int off = h.c;
+    if (strict) { off = off - 1; }
+    add_rel(r, lo.s, h.v, off);
+}
+
+// `List<T> name = new List<T>(size, v)` has just been generated, and nothing in the rest
+// of its block may shrink a list: record name.len() >= size (see the header).
+export void list_made(Rg r, string name, Node size) {
+    if (r.off || r.assigns.has(name)) { return; }
+    RgLin l = rg_lin(r, size);
+    if (l.ok) { add_len(r, name, l.v, l.c); }
+    Iv sz = range(r, size);
+    if (sz.lo > 0) { add_len(r, name, "", sz.lo); }
 }
 
 // ---- checks that can be left out --------------------------------------------------
@@ -484,6 +646,23 @@ export bool index_safe(Rg r, Node s, Node i) {
     if (range(r, i).lo < 0) { return false; }
     for (int k = 0; k < r.idx.len(); k += 1) {
         if (r.idx[k] == i.s && r.seqs[k] == s.s) { return true; }
+    }
+    // s.len() >= x + c from the construction of s, and i <= x + off with off < c, or i's
+    // largest value below the smallest x + c.
+    Iv ri = range(r, i);
+    for (int k = 0; k < r.len_seqs.len(); k += 1) {
+        if (r.len_seqs[k] != s.s) { continue; }
+        int c = r.len_adds[k];
+        if (r.len_vars[k] == "") {
+            if (ri.hi < c) { return true; }
+            continue;
+        }
+        Iv rx = full();
+        if (let known = r.env.get(r.len_vars[k])) { rx = known; }
+        if (rx.lo > I64_MIN && sat_add(rx.lo, c) > ri.hi) { return true; }
+        for (int q = 0; q < r.rel_lo.len(); q += 1) {
+            if (r.rel_lo[q] == i.s && r.rel_hi[q] == r.len_vars[k] && r.rel_off[q] < c) { return true; }
+        }
     }
     return false;
 }
@@ -550,6 +729,11 @@ List<Iv> join_ivs(List<Iv> a, List<Iv> b) {
     }
     for (int j = 0; j < a.len(); j += 1) { out.push(iv(imin(a[j].lo, b[j].lo), imax(a[j].hi, b[j].hi))); }
     return out;
+}
+
+bool contains_dollar(string s) {
+    for (int i = 0; i < s.len(); i += 1) { if (s.at(i) == '$') { return true; } }
+    return false;
 }
 
 // The largest threshold at or below v, and the smallest at or above it.
@@ -620,6 +804,13 @@ export bool same_facts(Map<List<Iv>> a, Map<List<Iv>> b) {
 export void enter_body(Rg r, Node d) {
     r.reached = true;
     if (r.off || d.k != N_FN || d.s == "main") { return; }
+    // A function that can be reached other than by the calls seen here gets no facts from
+    // its callers (and is taken to run): an exported function or method, which other
+    // modules may call, and any function the compiler made or instantiated (a name with
+    // '$': generic instances, interface implementations and dispatchers, closures). A
+    // top-level function cannot be a value (only closures are), so a call to it from a
+    // closure is a call seen here, with the closure's parameters as any value.
+    if (d.binding_id == EXPORTED || contains_dollar(d.s)) { return; }
     if (let known = r.params.get(d.s)) {
         if (known.len() != d.n) { return; }
         for (int i = 0; i < d.n; i += 1) {
