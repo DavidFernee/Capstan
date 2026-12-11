@@ -2031,11 +2031,11 @@ bool rt_ct_eq(string a, string b) {
 
 // cap_secret_env_bounded: the value of NAME, copied straight into a new string (no other
 // copy of it is made), or none.
+// Only a portable name is looked up: "A=X" would match the entry "A=X=...", the variable A (E8).
 string? rt_secret_env(string name, int max, int loc) {
-    for (int c = 0; c < name.len(); c += 1) {
-        if (name.at(c) == 0) { return none; }
-    }
+    if (!rt_env_name_ok(name)) { return none; }
     if (max < 0 || max > 1048576) { rt_panic("secret_env() limit outside 0..1 MiB", "CWE-789", loc); }
+    if (rt_net_secure_process()) { return none; }
     int n = rt_envc();
     int head = name.len() + 1;
     for (int i = 0; i < n; i += 1) {
@@ -2143,10 +2143,11 @@ struct RtHost {
     int domain;         // network authority: its address family
     int used;           // network authority: bytes sent and received (never released)
     int max_live;       // network authority: live-connection ceiling
+    string env_names;   // Environment: the names it grants, as host_env() was given them
 }
 
 RtHost rt_host_new(int kind) {
-    return new RtHost{kind: kind, fd: -1, status: 0, size: 0, live: 0, last_ms: 0, auth: none, sa: "", domain: 0, used: 0, max_live: 0};
+    return new RtHost{kind: kind, fd: -1, status: 0, size: 0, live: 0, last_ms: 0, auth: none, sa: "", domain: 0, used: 0, max_live: 0, env_names: ""};
 }
 
 void rt_host_kind(RtHost h, int kind) {
@@ -3300,6 +3301,71 @@ RtHost rt_net_address(string text) {
     if (let h = rt_net_address_text(text)) { return h; }
     rt_panic("net_address() literal refused at run time (the checker and the runtime disagree)", "CWE-918", 0);
     return rt_host_new(RT_HK_NET_ADDRESS);
+}
+
+// Environment (docs/proposals/ENV-CAPABILITY-V0.1.md), as cap_host_env and cap_env_get.
+const int RT_HK_ENV = 15;
+
+bool rt_env_name_ok(string v) {
+    if (v.len() < 1 || v.len() > 128) { return false; }
+    for (int i = 0; i < v.len(); i += 1) {
+        int ch = v.at(i);
+        bool ok = (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || ch == '_' || (i > 0 && ch >= '0' && ch <= '9');
+        if (!ok) { return false; }
+    }
+    return true;
+}
+
+// The names host_env() was given, or an empty list if the literal is not 1..32 distinct names.
+List<string> rt_env_names(string r) {
+    List<string> out = new List<string>();
+    int start = 0;
+    for (int i = 0; i <= r.len(); i += 1) {
+        if (i == r.len() || r.at(i) == ',') {
+            string w = r.slice(start, i);
+            if (!rt_env_name_ok(w)) { return new List<string>(); }
+            for (int j = 0; j < out.len(); j += 1) {
+                if (out[j] == w) { return new List<string>(); }
+            }
+            out.push(w);
+            start = i + 1;
+        }
+    }
+    if (out.len() > 32) { return new List<string>(); }
+    return out;
+}
+
+RtHost? rt_host_env(string names) {
+    if (rt_env_names(names).len() == 0) {
+        rt_panic("host_env() names refused at run time (the checker and the runtime disagree)", "CWE-732", 0);
+    }
+    if (rt_net_secure_process()) { return none; }
+    RtHost h = rt_host_new(RT_HK_ENV);
+    h.env_names = names;
+    return h;
+}
+
+string? rt_env_get(RtHost e, string name, int max, int loc) {
+    rt_host_kind(e, RT_HK_ENV);
+    if (e.status != 0) { rt_panic("env_get() on a closed Environment", "CWE-672", loc); }
+    bool granted = false;
+    List<string> names = rt_env_names(e.env_names);
+    for (int j = 0; j < names.len(); j += 1) {
+        if (names[j] == name) { granted = true; }
+    }
+    if (!granted) { rt_panic("env_get() reads a variable this Environment does not grant", "CWE-862", loc); }
+    if (max < 0 || max > 1048576) { rt_panic("env_get() limit outside 0..1 MiB", "CWE-789", loc); }
+    int n = rt_envc();
+    int head = name.len() + 1;
+    for (int i = 0; i < n; i += 1) {
+        int len = rt_env_len(i, head + max);
+        if (len >= head && rt_env_copy(i, head) == name + "=") {
+            int vlen = len - head;
+            if (vlen > max) { rt_panic("environment value exceeds explicit byte limit", "CWE-789", loc); }
+            return rt_env_slice(i, head, vlen);
+        }
+    }
+    return none;
 }
 
 // cap_net_secure_process: AT_SECURE (23) from /proc/self/auxv; true if it cannot be read.
