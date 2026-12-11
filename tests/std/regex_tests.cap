@@ -1,0 +1,287 @@
+// Tests for lib/std/regex.cap. Run with
+//   bin/capstan test --strict lib/std/regex.cap tests/std/regex_tests.cap
+// tests/std/regex_diff.py adds a differential comparison with Python's re and the compile-time
+// checks (a pattern built at run time is refused; a capture is not trusted text).
+
+Tainted T(string s) { return taint(s); }
+
+// A string of n copies of s.
+string rep(string s, int n) {
+    List<string> parts = new List<string>();
+    for (int i = 0; i < n; i += 1) { parts.push(s); }
+    return join(parts, "");
+}
+
+// The steps a whole-input match (or a search) of re against t takes with a budget that always
+// suffices, or -1 if it was refused or took more than that budget.
+int steps_for(Regex re, Tainted t, bool search) {
+    int budget = regex_budget(re, t.len());
+    RegexMatch m = regex_match(re, t, budget);
+    if (search) { m = regex_search(re, t, budget); }
+    if (m.refused() || m.steps() > budget) { return -1; }
+    return m.steps();
+}
+
+// Whether the whole of t matches re (within the sufficient budget).
+bool full(Regex re, string t) { return regex_match(re, T(t), regex_budget(re, t.len())).matched(); }
+
+test "literals, concatenation and alternation" {
+    if (let re = regex_compile("abc|abd|x")) {
+        assert(full(re, "abc"));
+        assert(full(re, "abd"));
+        assert(full(re, "x"));
+        assert(!full(re, "ab"));
+        assert(!full(re, "abcx"));
+        assert(!full(re, ""));
+    } else { assert(false); }
+    if (let re = regex_compile("")) {
+        assert(full(re, ""));
+        assert(!full(re, "a"));
+    } else { assert(false); }
+}
+
+test "whole-input matching is the default; search is separate" {
+    if (let re = regex_compile("[0-9]+")) {
+        assert(!full(re, "abc123"));                 // regex_match needs the whole input
+        RegexMatch s = regex_search(re, T("abc123def45"), 1000);
+        assert(s.matched());
+        assert(s.start(0) == 3 && s.end(0) == 6);
+        if (let g = s.group(0)) { assert(g == T("123")); } else { assert(false); }
+    } else { assert(false); }
+}
+
+test "quantifiers, greedy and lazy" {
+    if (let re = regex_compile("a*")) { assert(full(re, "")); assert(full(re, "aaaa")); assert(!full(re, "ab")); } else { assert(false); }
+    if (let re = regex_compile("a+b?")) { assert(full(re, "a")); assert(full(re, "aab")); assert(!full(re, "b")); } else { assert(false); }
+    if (let re = regex_compile("a{2,3}")) {
+        assert(!full(re, "a"));
+        assert(full(re, "aa"));
+        assert(full(re, "aaa"));
+        assert(!full(re, "aaaa"));
+    } else { assert(false); }
+    if (let re = regex_compile("a{2}")) { assert(full(re, "aa")); assert(!full(re, "aaa")); } else { assert(false); }
+    if (let re = regex_compile("(?:ab){2,}")) { assert(!full(re, "ab")); assert(full(re, "ababab")); } else { assert(false); }
+    if (let re = regex_compile("a{0}b")) { assert(full(re, "b")); } else { assert(false); }
+    // Greedy and lazy differ in where the group ends.
+    if (let re = regex_compile("<(.+)>")) {
+        RegexMatch m = regex_search(re, T("<a><b>"), 10000);
+        assert(m.end(1) == 5);
+    } else { assert(false); }
+    if (let re = regex_compile("<(.+?)>")) {
+        RegexMatch m = regex_search(re, T("<a><b>"), 10000);
+        assert(m.end(1) == 2);
+    } else { assert(false); }
+    if (let re = regex_compile("(a??)(a*)")) {
+        RegexMatch m = regex_match(re, T("aa"), 10000);
+        assert(m.end(1) == 0 && m.end(2) == 2);
+    } else { assert(false); }
+}
+
+test "classes, shorthands and escapes" {
+    if (let re = regex_compile("[a-c_]+")) { assert(full(re, "abc_cab")); assert(!full(re, "abd")); } else { assert(false); }
+    if (let re = regex_compile("[^a-c]")) { assert(full(re, "d")); assert(full(re, "\n")); assert(!full(re, "b")); } else { assert(false); }
+    if (let re = regex_compile("[-+]?\\d+")) { assert(full(re, "-42")); assert(full(re, "7")); assert(!full(re, "4-2")); } else { assert(false); }
+    if (let re = regex_compile("[a-]")) { assert(full(re, "-")); } else { assert(false); }
+    if (let re = regex_compile("\\w+\\s\\W\\D\\S")) { assert(full(re, "ab_9\t!x?")); assert(!full(re, "ab \t7?")); } else { assert(false); }
+    if (let re = regex_compile("[\\d\\s]+")) { assert(full(re, "1 2\t3")); assert(!full(re, "1a")); } else { assert(false); }
+    if (let re = regex_compile("[\\W]")) { assert(full(re, "%")); assert(!full(re, "a")); } else { assert(false); }
+    if (let re = regex_compile("\\.\\*\\+\\?\\(\\)\\[\\]\\{\\}\\|\\^\\$\\\\\\-")) {
+        assert(full(re, ".*+?()[]{}|^$\\-"));
+    } else { assert(false); }
+    if (let re = regex_compile("\\x41\\t\\n")) { assert(full(re, "A\t\n")); } else { assert(false); }
+    if (let re = regex_compile("a.c")) { assert(full(re, "abc")); assert(!full(re, "a\nc")); } else { assert(false); }
+}
+
+test "anchors are start and end of the input only" {
+    if (let re = regex_compile("^ab$")) {
+        assert(regex_search(re, T("ab"), 1000).matched());
+        assert(!regex_search(re, T("ab\n"), 1000).matched());     // unlike Python's $, no newline
+        assert(!regex_search(re, T("xab"), 1000).matched());
+    } else { assert(false); }
+    if (let re = regex_compile("b$")) {
+        RegexMatch m = regex_search(re, T("abab"), 1000);
+        assert(m.start(0) == 3);
+    } else { assert(false); }
+}
+
+test "captures follow leftmost-first priority" {
+    if (let re = regex_compile("(a|ab)(c|bcd)(d*)")) {
+        RegexMatch m = regex_match(re, T("abcd"), 10000);
+        assert(m.matched());
+        assert(m.start(1) == 0 && m.end(1) == 1);   // first alternative that leads to a match
+        assert(m.start(2) == 1 && m.end(2) == 4);
+        assert(m.start(3) == 4 && m.end(3) == 4);
+    } else { assert(false); }
+    if (let re = regex_compile("(a)|(b)")) {
+        RegexMatch m = regex_match(re, T("b"), 1000);
+        assert(m.start(1) == -1);
+        if (let _g = m.group(1)) { assert(false); }
+        if (let g = m.group(2)) { assert(g == T("b")); } else { assert(false); }
+        assert(m.start(3) == -1);                   // out of range
+        assert(re.groups() == 2);
+    } else { assert(false); }
+    if (let re = regex_compile("(?:(a)|b)+")) {      // the last iteration's capture
+        RegexMatch m = regex_match(re, T("ab"), 1000);
+        assert(m.start(1) == 0 && m.end(1) == 1);
+    } else { assert(false); }
+}
+
+test "matches are on code points, never inside one" {
+    if (let re = regex_compile("^.$")) {
+        RegexMatch m = regex_search(re, T("é"), 1000);    // two bytes, one code point
+        assert(m.matched() && m.end(0) == 2);
+        assert(!regex_search(re, T("éé"), 1000).matched());
+    } else { assert(false); }
+    if (let re = regex_compile("[à-ÿ]+€")) {
+        assert(full(re, "éèü€"));
+        assert(!full(re, "e€"));
+    } else { assert(false); }
+    if (let re = regex_compile("[^a]")) {
+        RegexMatch m = regex_match(re, T("😀"), 1000);    // four bytes
+        assert(m.matched() && m.end(0) == 4);
+    } else { assert(false); }
+    if (let re = regex_compile("a")) {
+        // Invalid UTF-8 input is refused as a whole, wherever it is.
+        Tainted bad = T("ab") + taint_char(255);
+        RegexMatch m = regex_search(re, bad, 1000);
+        assert(m.status() == REGEX_BAD_UTF8);
+        assert(m.refused() && !m.matched());
+        Tainted cut = T("a") + taint_char(0xC3);           // a truncated two-byte sequence
+        assert(regex_match(re, cut, 1000).status() == REGEX_BAD_UTF8);
+    } else { assert(false); }
+}
+
+test "captures are Tainted slices of the input" {
+    if (let re = regex_compile("user=(\\w+)")) {
+        Tainted input = T("id=1 user=mallory;");
+        RegexMatch m = regex_search(re, input, regex_budget(re, input.len()));
+        if (let g = m.group(1)) {
+            Tainted same = g;                               // the type is Tainted, not string
+            assert(same == T("mallory"));
+        } else { assert(false); }
+    } else { assert(false); }
+}
+
+test "the step budget is enforced" {
+    if (let re = regex_compile("(a|b)*c")) {
+        Tainted t = taint(rep("ab", 500));
+        RegexMatch m = regex_match(re, t, 100);
+        assert(m.status() == REGEX_OVER_BUDGET);
+        assert(m.refused() && !m.matched() && m.start(0) == -1);
+        assert(m.steps() <= 100);
+        assert(regex_match(re, t, -1).status() == REGEX_OVER_BUDGET);
+        assert(regex_match(re, t, regex_budget(re, t.len())).status() == REGEX_NO_MATCH);
+        assert(regex_budget(re, -1) == -1);
+        assert(regex_budget(re, REGEX_MAX_BUDGET_INPUT + 1) == -1);
+    } else { assert(false); }
+}
+
+test "unsupported constructs are refused, not approximated" {
+    assert(regex_error("(a)\\1") == REGEX_ERR_UNSUPPORTED);          // backreference
+    assert(regex_error("(?P<x>a)(?P=x)") == REGEX_ERR_UNSUPPORTED);
+    assert(regex_error("a(?=b)") == REGEX_ERR_UNSUPPORTED);          // lookahead
+    assert(regex_error("a(?!b)") == REGEX_ERR_UNSUPPORTED);
+    assert(regex_error("(?<=a)b") == REGEX_ERR_UNSUPPORTED);         // lookbehind
+    assert(regex_error("(?<!a)b") == REGEX_ERR_UNSUPPORTED);
+    assert(regex_error("(?>a+)b") == REGEX_ERR_UNSUPPORTED);         // atomic group
+    assert(regex_error("a*+") == REGEX_ERR_UNSUPPORTED);             // possessive
+    assert(regex_error("(?i)a") == REGEX_ERR_UNSUPPORTED);           // inline flags
+    assert(regex_error("(?#c)a") == REGEX_ERR_UNSUPPORTED);
+    assert(regex_error("\\bword\\b") == REGEX_ERR_UNSUPPORTED);
+    assert(regex_error("\\Aa\\Z") == REGEX_ERR_UNSUPPORTED);
+    assert(regex_error("\\p{L}") == REGEX_ERR_UNSUPPORTED);
+    assert(regex_error("\\u0041") == REGEX_ERR_UNSUPPORTED);
+    assert(regex_error("\\0") == REGEX_ERR_UNSUPPORTED);
+    if (let _re = regex_compile("(a)\\1")) { assert(false); }
+}
+
+test "malformed patterns are refused" {
+    assert(regex_error("(a") == REGEX_ERR_SYNTAX);
+    assert(regex_error("a)") == REGEX_ERR_SYNTAX);
+    assert(regex_error("[a") == REGEX_ERR_SYNTAX);
+    assert(regex_error("[]") == REGEX_ERR_SYNTAX);
+    assert(regex_error("a]") == REGEX_ERR_SYNTAX);
+    assert(regex_error("a}") == REGEX_ERR_SYNTAX);
+    assert(regex_error("a{") == REGEX_ERR_SYNTAX);
+    assert(regex_error("a{1") == REGEX_ERR_SYNTAX);
+    assert(regex_error("a{,2}") == REGEX_ERR_SYNTAX);
+    assert(regex_error("*a") == REGEX_ERR_SYNTAX);
+    assert(regex_error("a|*") == REGEX_ERR_SYNTAX);
+    assert(regex_error("(+)") == REGEX_ERR_SYNTAX);
+    assert(regex_error("a**") == REGEX_ERR_SYNTAX);
+    assert(regex_error("a{2}{3}") == REGEX_ERR_SYNTAX);
+    assert(regex_error("a??+") == REGEX_ERR_SYNTAX);
+    assert(regex_error("^*") == REGEX_ERR_SYNTAX);
+    assert(regex_error("[z-a]") == REGEX_ERR_SYNTAX);
+    assert(regex_error("[a-\\d]") == REGEX_ERR_SYNTAX);
+    assert(regex_error("[\\d-z]") == REGEX_ERR_SYNTAX);
+    assert(regex_error("[a-c-e]") == REGEX_ERR_SYNTAX);
+    assert(regex_error("[[]") == REGEX_ERR_SYNTAX);
+    assert(regex_error("\\q") == REGEX_ERR_SYNTAX);
+    assert(regex_error("\\x4") == REGEX_ERR_SYNTAX);
+    assert(regex_error("a\\") == REGEX_ERR_SYNTAX);
+    assert(regex_error_text(REGEX_ERR_SYNTAX) == "malformed pattern");
+    assert(regex_error("a(b)c") == REGEX_OK);
+}
+
+test "patterns over a bound are refused" {
+    assert(regex_error("a{1000}") == REGEX_OK);
+    assert(regex_error("a{1001}") == REGEX_ERR_REPEAT);
+    assert(regex_error("a{0,1001}") == REGEX_ERR_REPEAT);
+    assert(regex_error("a{99999}") == REGEX_ERR_REPEAT);
+    assert(regex_error("a{3,2}") == REGEX_ERR_REPEAT);
+    // Expansion: 5 x 1000 states.
+    assert(regex_error("(?:abcde){1000}") == REGEX_ERR_STATES);
+    assert(regex_error("(?:a{1000}){1000}") == REGEX_ERR_STATES);
+    // No instruction per visit, but the visits are bounded too.
+    assert(regex_error("(?:(?:(?:){1000}){1000}){1000}") == REGEX_ERR_STATES);
+    // A large class repeated: the work per input position is bounded.
+    assert(regex_error("[a-zA-Z0-9_.,;:!?]{1000}") == REGEX_OK);
+    assert(regex_error("[abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#%&]{1000}") == REGEX_ERR_STATES);
+    // Nesting depth: 32 groups deep is allowed, 33 is not.
+    assert(regex_error("((((((((((((((((a))))))))))))))))") == REGEX_OK);
+    assert(regex_error("(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:a)))))))))))))))))))))))))))))))))") == REGEX_ERR_DEPTH);
+    assert(regex_error("(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:a))))))))))))))))))))))))))))))))") == REGEX_OK);
+    // Groups: 16 capturing groups, not 17.
+    assert(regex_error("(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)") == REGEX_OK);
+    assert(regex_error("(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)(a)") == REGEX_ERR_GROUPS);
+    // Pattern length.
+    assert(regex_error(PATTERN_4097) == REGEX_ERR_TOO_LONG);
+}
+
+// 4,097 bytes: the length bound is checked before parsing.
+const string PATTERN_64 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const string PATTERN_1024 = PATTERN_64 + PATTERN_64 + PATTERN_64 + PATTERN_64 + PATTERN_64 + PATTERN_64 + PATTERN_64 + PATTERN_64 + PATTERN_64 + PATTERN_64 + PATTERN_64 + PATTERN_64 + PATTERN_64 + PATTERN_64 + PATTERN_64 + PATTERN_64;
+const string PATTERN_4097 = PATTERN_1024 + PATTERN_1024 + PATTERN_1024 + PATTERN_1024 + "a";
+
+// ReDoS: each of these takes exponential or polynomial time in a backtracking engine on the
+// inputs below. Here each runs within its linear budget, and ten times the input costs at most
+// eleven times the steps.
+bool check_linear(Regex re, string unit, int reps, string tail, bool search) {
+    Tainted small = taint(rep(unit, reps / 10) + tail);
+    Tainted big = taint(rep(unit, reps) + tail);
+    int a = steps_for(re, small, search);
+    int b = steps_for(re, big, search);
+    // Within the budget (steps_for), and ten times the input costs at most eleven times the steps.
+    return a > 0 && b > 0 && b <= 11 * a;
+}
+
+test "classic ReDoS patterns run in linear time on 100,000-character inputs" {
+    if (let re = regex_compile("(a+)+$")) { assert(check_linear(re, "a", 100000, "b", true)); assert(check_linear(re, "a", 100000, "b", false)); } else { assert(false); }
+    if (let re = regex_compile("(a|aa)*b")) { assert(check_linear(re, "a", 100000, "", true)); assert(check_linear(re, "a", 100000, "", false)); } else { assert(false); }
+    if (let re = regex_compile("(a|a)*b")) { assert(check_linear(re, "a", 100000, "", false)); } else { assert(false); }
+    if (let re = regex_compile("(a*)*b")) { assert(check_linear(re, "a", 100000, "", false)); } else { assert(false); }
+    if (let re = regex_compile("(x+x+)+y")) { assert(check_linear(re, "x", 100000, "", true)); } else { assert(false); }
+    if (let re = regex_compile("(\\w+\\s?)*$")) { assert(check_linear(re, "word ", 20000, "!", true)); } else { assert(false); }
+    if (let re = regex_compile("^(([a-z])+.)+[A-Z]([a-z])+$")) { assert(check_linear(re, "aa", 50000, "!", false)); } else { assert(false); }
+    if (let re = regex_compile("(.*a){20}")) { assert(check_linear(re, "a", 100000, "", false)); } else { assert(false); }
+    if (let re = regex_compile("^([a-zA-Z0-9])(([\\-.]|[_]+)?([a-zA-Z0-9]+))*(@){1}[a-z0-9]+[.]{1}(([a-z]{2,3})|([a-z]{2,3}[.]{1}[a-z]{2,3}))$")) {
+        check_linear(re, "a", 100000, "!", false);
+    } else { assert(false); }
+    // A concrete fixed budget: (a+)+$ on 100,001 bytes in under 20 steps per byte.
+    if (let re = regex_compile("(a+)+$")) {
+        Tainted t = taint(rep("a", 100000) + "b");
+        RegexMatch m = regex_search(re, t, 20 * t.len());
+        assert(m.status() == REGEX_NO_MATCH);
+    } else { assert(false); }
+}

@@ -662,6 +662,35 @@ explicitly. Their meaning therefore never depends on precedence.
 
 In v0.1, `sql_query` and `run` are demonstration sinks: they print what they would execute.
 
+### Regular expressions (`std/regex`, not yet stable)
+
+`lib/std/regex.cap` ([REGEX-V0.1.md](proposals/REGEX-V0.1.md)) matches in linear time; there is no
+other regular-expression engine (CWE-1333).
+
+- `regex_compile(const string pattern)` → `Regex?`: the pattern is a constant parameter, so it is
+  program text (`error[CAP-CONST]` otherwise); `none` if it is malformed, uses an unsupported
+  construct or exceeds a bound, and `regex_error(pattern)` gives the reason (`REGEX_ERR_…`).
+  `Regex` is opaque.
+- `regex_match(re, input, max_steps)` matches the whole input; `regex_search(re, input, max_steps)`
+  finds the leftmost-first match anywhere. Both take `Tainted` and return a `RegexMatch` with
+  `status()` (`REGEX_MATCHED`, `REGEX_NO_MATCH`, `REGEX_OVER_BUDGET`, `REGEX_BAD_UTF8`),
+  `matched()`, `refused()`, `steps()`, `start(k)`, `end(k)` (byte offsets, -1 if group `k` took no
+  part) and `group(k)` → `Tainted?`. `regex_budget(re, n)` is a step budget that always suffices
+  for `n` bytes.
+- Matching is a Pike VM over a Thompson NFA: at most `regex_budget` steps, O(|pattern| × |input|),
+  and memory bounded by the compiled pattern, never by backtracking. So backreferences,
+  lookahead, lookbehind, atomic groups and possessive quantifiers are refused, as are named groups,
+  inline flags, `\b` and other anchor escapes, `\p{…}` and `\u`.
+- Syntax: literals, `.`, classes `[…]` and `[^…]` over code points, `\d \w \s` and their
+  complements (ASCII), `\n \t \r \f \v \xHH`, an escaped ASCII punctuation character, `^` and `$`
+  (start and end of the input only), `(…)`, `(?:…)`, `|`, `* + ? {m} {m,} {m,n}` and their lazy
+  forms. An unescaped `]` or `}` outside a class, or `[` inside one, is malformed.
+- Bounds: `REGEX_MAX_PATTERN` (4,096 bytes), `REGEX_MAX_DEPTH` (32 nested groups),
+  `REGEX_MAX_REPEAT` (1,000), `REGEX_MAX_STATES` (4,096 NFA instructions after counted repetition
+  is expanded), `REGEX_MAX_GROUPS` (16).
+- Patterns and inputs are UTF-8 and are matched by code point; an input that is not valid UTF-8
+  is refused as a whole. Captures are slices of the input and stay `Tainted`.
+
 
 ## Hash and password schemes
 

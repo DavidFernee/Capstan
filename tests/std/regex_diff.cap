@@ -1,0 +1,47 @@
+// Differential driver for lib/std/regex.cap (run by tests/std/regex_diff.py). The patterns are
+// program text, as regex_compile requires: the harness writes them into a generated file that
+// defines diff_pattern(i) and diff_pattern_count(). Input: records of a two-byte pattern index,
+// a two-byte input length and the input. Output, one line per record:
+//   full-status spans | search-status spans
+// where spans are start,end for group 0 and each capturing group (-1,-1 if it took no part).
+string spans(RegexMatch m, int groups) {
+    List<string> parts = new List<string>();
+    if (!m.matched()) { return ""; }
+    for (int k = 0; k <= groups; k += 1) {
+        parts.push(int_to_str(m.start(k)) + "," + int_to_str(m.end(k)));
+    }
+    return " " + join(parts, " ");
+}
+
+int main() {
+    List<string> a = args(1, 4096, 4096);
+    if (a.len() != 1) { println("usage: regex_diff FILE"); return 2; }
+    List<Regex> pats = new List<Regex>();
+    for (int i = 0; i < diff_pattern_count(); i += 1) {
+        if (let re = diff_pattern(i)) {
+            pats.push(re);
+        } else {
+            println("pattern " + int_to_str(i) + " does not compile");
+            return 1;
+        }
+    }
+    if (let data = read_file(a[0], 16777216)) {
+        int i = 0;
+        while (i + 4 <= data.len()) {
+            int pi = data.at(i) * 256 + data.at(i + 1);
+            int n = data.at(i + 2) * 256 + data.at(i + 3);
+            Tainted input = data.slice(i + 4, i + 4 + n);
+            i = i + 4 + n;
+            if (pi >= pats.len()) { println("bad record"); return 1; }
+            Regex re = pats[pi];
+            int budget = regex_budget(re, n);
+            RegexMatch f = regex_match(re, input, budget);
+            RegexMatch s = regex_search(re, input, budget);
+            println(int_to_str(f.status()) + spans(f, re.groups()) + " | " + int_to_str(s.status())
+                + spans(s, re.groups()));
+        }
+        return 0;
+    }
+    println("cannot read input");
+    return 1;
+}

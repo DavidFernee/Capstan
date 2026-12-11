@@ -1,0 +1,939 @@
+// std/regex: linear-time regular expressions (stdlib lane, v0.6 "linear-time regex", CWE-1333).
+//
+// Design: docs/proposals/REGEX-V0.1.md. In short:
+//
+//   - No backtracking, ever. A pattern compiles to a Thompson NFA, run by a Pike VM: every input
+//     position is visited once, and at each position each NFA state is explored at most once. A
+//     match costs O(|program| x |input|) steps and memory O(|program| x captures), whatever the
+//     pattern and input. Catastrophic backtracking (ReDoS, CWE-1333) is not a slow path here; it
+//     does not exist. In consequence there are no backreferences and no lookaround: neither has
+//     a linear-time NFA simulation, so neither is accepted.
+//   - Patterns are program text. regex_compile takes a constant parameter (SPEC "Constant
+//     parameters"): the compiler refuses anything but a literal, a constant or a join of those, so
+//     no pattern can be built from input (CWE-625/CWE-185 by injection). A literal that is not a
+//     valid pattern, or exceeds a bound, compiles to none; regex_error says why.
+//   - Explicit bounds: REGEX_MAX_PATTERN bytes, REGEX_MAX_DEPTH group nesting, REGEX_MAX_REPEAT
+//     for counted repetition, REGEX_MAX_STATES NFA instructions after expansion, REGEX_MAX_GROUPS
+//     capturing groups. Every match takes a step budget and refuses (status REGEX_OVER_BUDGET),
+//     rather than running on, when the work would exceed it; regex_budget(re, n) is a budget that
+//     always suffices for n bytes.
+//   - Whole-input matching is the default (regex_match); a search for a match anywhere is the
+//     separately named regex_search. A validator cannot forget its anchors (CWE-777).
+//   - UTF-8. Patterns and inputs are matched as Unicode code points. Input that is not valid UTF-8
+//     (by std/utf8's strict rules) is refused as a whole (status REGEX_BAD_UTF8): no match ever
+//     starts, ends or splits inside a code point, and nothing is matched byte-wise.
+//   - Trust never changes. Inputs are Tainted and captures are Tainted slices of them. Pass
+//     taint(s) to match trusted text.
+//
+// Syntax (a subset of Python's re, which the differential test compares against):
+//   literals (any code point other than the metacharacters below), . (any code point but \n),
+//   [abc] [^a-z] classes over code points, \d \D \w \W \s \S (ASCII definitions), \n \t \r \f \v,
+//   \xHH, \ followed by any ASCII punctuation, ^ and $ (start and end of the input only),
+//   (...) capturing groups, (?:...) non-capturing groups, |, * + ? {m} {m,} {m,n} and their lazy
+//   forms *? +? ?? {m,n}?.
+// Refused as REGEX_ERR_UNSUPPORTED: backreferences (\1, (?P=n)), lookahead and lookbehind,
+// atomic groups, possessive quantifiers, named groups, inline flags and comments, \b \B \A \Z \G,
+// \p{..}, \u, octal escapes. Refused as REGEX_ERR_SYNTAX: unbalanced brackets, a quantifier with
+// nothing to repeat or after another quantifier, an unescaped ] } or [ inside a class, an
+// unknown escape, an empty or reversed class range.
+
+// The longest pattern, in bytes.
+export const int REGEX_MAX_PATTERN = 4096;
+// The deepest nesting of groups.
+export const int REGEX_MAX_DEPTH = 32;
+// The largest count in {m}, {m,} or {m,n}.
+export const int REGEX_MAX_REPEAT = 1000;
+// The most NFA instructions a pattern may compile to, after counted repetition is expanded.
+export const int REGEX_MAX_STATES = 4096;
+// The most capturing groups.
+export const int REGEX_MAX_GROUPS = 16;
+// The longest input regex_budget will price, in bytes (2^31).
+export const int REGEX_MAX_BUDGET_INPUT = 2147483648;
+
+// Why a pattern does not compile (regex_error).
+export const int REGEX_OK = 0;
+export const int REGEX_ERR_TOO_LONG = 1;
+export const int REGEX_ERR_UTF8 = 2;
+export const int REGEX_ERR_SYNTAX = 3;
+export const int REGEX_ERR_UNSUPPORTED = 4;
+export const int REGEX_ERR_DEPTH = 5;
+export const int REGEX_ERR_REPEAT = 6;
+export const int REGEX_ERR_STATES = 7;
+export const int REGEX_ERR_GROUPS = 8;
+
+// The outcome of a match (RegexMatch.status()).
+export const int REGEX_NO_MATCH = 0;
+export const int REGEX_MATCHED = 1;
+export const int REGEX_OVER_BUDGET = 2;
+export const int REGEX_BAD_UTF8 = 3;
+
+// AST node kinds.
+const int RX_N_EMPTY = 0;
+const int RX_N_CHAR = 1;
+const int RX_N_ANY = 2;
+const int RX_N_CLASS = 3;
+const int RX_N_BOL = 4;
+const int RX_N_EOL = 5;
+const int RX_N_CAT = 6;
+const int RX_N_ALT = 7;
+const int RX_N_REP = 8;
+const int RX_N_GROUP = 9;
+
+// NFA instructions.
+const int RX_I_CHAR = 1;
+const int RX_I_ANY = 2;
+const int RX_I_CLASS = 3;
+const int RX_I_SPLIT = 4;
+const int RX_I_JMP = 5;
+const int RX_I_SAVE = 6;
+const int RX_I_BOL = 7;
+const int RX_I_EOL = 8;
+const int RX_I_MATCH = 9;
+
+const int RX_MAX_CP = 0x10FFFF;
+// Emission visits allowed per compile: bounds compile work even for a pattern such as
+// ((?:){1000}){1000}, which emits no instruction per visit.
+const int RX_MAX_VISITS = 16384;
+// The most steps one input position may cost (instructions explored and stepped, plus class
+// ranges compared): bounds the constant in O(|program| x |input|) for patterns with large
+// classes under counted repetition.
+const int RX_MAX_WORK = 65536;
+
+// ---------------------------------------------------------------- UTF-8
+
+// The code point of the well-formed UTF-8 sequence at byte i of t, times 8, plus its length; or
+// -1 if no well-formed sequence starts there (RFC 3629 table 3-7, as std/utf8). i must be in
+// range. Kept private here, rather than imported from std/utf8, because the VM needs the value
+// and the length together at each position, which std/utf8 does not export.
+private int rx_decode(Tainted t, int i) {
+    int n = t.len();
+    int b0 = t.at(i);
+    if (b0 < 0x80) { return b0 * 8 + 1; }
+    if (b0 < 0xC2) { return -1; }
+    int need = 0;
+    int lo = 0x80;
+    int hi = 0xBF;
+    int v = 0;
+    if (b0 < 0xE0) {
+        need = 1;
+        v = b0 & 0x1F;
+    } else if (b0 < 0xF0) {
+        need = 2;
+        v = b0 & 0x0F;
+        if (b0 == 0xE0) { lo = 0xA0; }
+        if (b0 == 0xED) { hi = 0x9F; }
+    } else if (b0 < 0xF5) {
+        need = 3;
+        v = b0 & 0x07;
+        if (b0 == 0xF0) { lo = 0x90; }
+        if (b0 == 0xF4) { hi = 0x8F; }
+    } else {
+        return -1;
+    }
+    if (i + need >= n) { return -1; }
+    int b1 = t.at(i + 1);
+    if (b1 < lo || b1 > hi) { return -1; }
+    v = v * 64 + (b1 & 0x3F);
+    for (int k = 2; k <= need; k += 1) {
+        int bk = t.at(i + k);
+        if (bk < 0x80 || bk > 0xBF) { return -1; }
+        v = v * 64 + (bk & 0x3F);
+    }
+    return v * 8 + need + 1;
+}
+
+// Whether t is valid UTF-8.
+private bool rx_valid_utf8(Tainted t) {
+    int i = 0;
+    int n = t.len();
+    while (i < n) {
+        int d = rx_decode(t, i);
+        if (d < 0) { return false; }
+        i += d % 8;
+    }
+    return true;
+}
+
+// ---------------------------------------------------------------- Parser
+
+struct RxParse {
+    List<int> cp;
+    int pos;
+    int err;
+    int ngroups;
+    // AST: parallel lists, one entry per node. first/next link a node's children.
+    List<int> kind;
+    List<int> a;
+    List<int> b;
+    List<int> c;
+    List<int> first;
+    List<int> next;
+    // Classes: class k is ranges cls_first[k] .. cls_first[k] + cls_count[k] - 1 of lo/hi.
+    List<int> cls_first;
+    List<int> cls_count;
+    List<int> cls_neg;
+    List<int> lo;
+    List<int> hi;
+}
+
+private int rx_node(RxParse p, int kind, int a, int b, int c) {
+    p.kind.push(kind);
+    p.a.push(a);
+    p.b.push(b);
+    p.c.push(c);
+    p.first.push(-1);
+    p.next.push(-1);
+    return p.kind.len() - 1;
+}
+
+private void rx_fail(RxParse p, int code) {
+    if (p.err == REGEX_OK) { p.err = code; }
+}
+
+private int rx_peek(RxParse p) {
+    if (p.pos < p.cp.len()) { return p.cp[p.pos]; }
+    return -1;
+}
+
+private int rx_peek2(RxParse p) {
+    if (p.pos + 1 < p.cp.len()) { return p.cp[p.pos + 1]; }
+    return -1;
+}
+
+private int rx_new_class(RxParse p, bool neg) {
+    p.cls_first.push(p.lo.len());
+    p.cls_count.push(0);
+    if (neg) { p.cls_neg.push(1); } else { p.cls_neg.push(0); }
+    return p.cls_first.len() - 1;
+}
+
+private void rx_add_range(RxParse p, int k, int lo, int hi) {
+    p.lo.push(lo);
+    p.hi.push(hi);
+    p.cls_count[k] = p.cls_count[k] + 1;
+}
+
+// Adds the ASCII set named by shorthand letter s (d, w or s; upper case for the complement) to
+// class k.
+private void rx_add_shorthand(RxParse p, int k, int s) {
+    List<int> r = new List<int>();
+    if (s == 100 || s == 68) {          // d D
+        r.push(48); r.push(57);
+    } else if (s == 119 || s == 87) {   // w W
+        r.push(48); r.push(57); r.push(65); r.push(90); r.push(95); r.push(95); r.push(97); r.push(122);
+    } else {                            // s S: \t \n \v \f \r and space
+        r.push(9); r.push(13); r.push(32); r.push(32);
+    }
+    if (s == 100 || s == 119 || s == 115) {
+        for (int i = 0; i < r.len(); i += 2) { rx_add_range(p, k, r[i], r[i + 1]); }
+        return;
+    }
+    int from = 0;
+    for (int i = 0; i < r.len(); i += 2) {
+        if (r[i] > from) { rx_add_range(p, k, from, r[i] - 1); }
+        from = r[i + 1] + 1;
+    }
+    rx_add_range(p, k, from, RX_MAX_CP);
+}
+
+private bool rx_is_shorthand(int c) {
+    return c == 100 || c == 68 || c == 119 || c == 87 || c == 115 || c == 83;
+}
+
+private int rx_hex(int c) {
+    if (c >= 48 && c <= 57) { return c - 48; }
+    if (c >= 97 && c <= 102) { return c - 87; }
+    if (c >= 65 && c <= 70) { return c - 55; }
+    return -1;
+}
+
+// Whether c is ASCII punctuation (printable, not a letter, digit or space): escapable.
+private bool rx_is_punct(int c) {
+    if (c < 33 || c > 126) { return false; }
+    if (c >= 48 && c <= 57) { return false; }
+    if (c >= 65 && c <= 90) { return false; }
+    if (c >= 97 && c <= 122) { return false; }
+    return true;
+}
+
+// Parses the escape after a backslash (p.pos is just past it) that stands for one code point,
+// and returns it, or -1 with p.err set. Shorthand classes are handled by the callers.
+private int rx_escape_char(RxParse p) {
+    int c = rx_peek(p);
+    if (c < 0) { rx_fail(p, REGEX_ERR_SYNTAX); return -1; }
+    p.pos += 1;
+    if (c == 110) { return 10; }    // \n
+    if (c == 116) { return 9; }     // \t
+    if (c == 114) { return 13; }    // \r
+    if (c == 102) { return 12; }    // \f
+    if (c == 118) { return 11; }    // \v
+    if (c == 120) {                 // \xHH
+        int h1 = rx_hex(rx_peek(p));
+        int h2 = rx_hex(rx_peek2(p));
+        if (h1 < 0 || h2 < 0) { rx_fail(p, REGEX_ERR_SYNTAX); return -1; }
+        p.pos += 2;
+        return h1 * 16 + h2;
+    }
+    if (rx_is_punct(c)) { return c; }
+    // \1..\9 backreferences, \0 octal, \b \B \A \Z \z \G assertions, \p \P properties, \u \U \N
+    // escapes: valid in other engines, not here.
+    if ((c >= 48 && c <= 57) || c == 98 || c == 66 || c == 65 || c == 90 || c == 122 || c == 71
+        || c == 112 || c == 80 || c == 117 || c == 85 || c == 78) {
+        rx_fail(p, REGEX_ERR_UNSUPPORTED);
+        return -1;
+    }
+    rx_fail(p, REGEX_ERR_SYNTAX);
+    return -1;
+}
+
+// Parses a class; p.pos is just past '['.
+private int rx_parse_class(RxParse p) {
+    bool neg = false;
+    if (rx_peek(p) == 94) { neg = true; p.pos += 1; }
+    int k = rx_new_class(p, neg);
+    bool any = false;
+    while (p.err == REGEX_OK) {
+        int c = rx_peek(p);
+        if (c < 0) { rx_fail(p, REGEX_ERR_SYNTAX); return -1; }
+        if (c == 93) {                       // ]
+            if (!any) { rx_fail(p, REGEX_ERR_SYNTAX); return -1; }
+            p.pos += 1;
+            return rx_node(p, RX_N_CLASS, k, 0, 0);
+        }
+        if (c == 91) { rx_fail(p, REGEX_ERR_SYNTAX); return -1; }   // [ must be escaped
+        int lo = -1;
+        if (c == 92) {
+            p.pos += 1;
+            int e = rx_peek(p);
+            if (rx_is_shorthand(e)) {
+                p.pos += 1;
+                rx_add_shorthand(p, k, e);
+                any = true;
+                if (rx_peek(p) == 45 && rx_peek2(p) != 93) { rx_fail(p, REGEX_ERR_SYNTAX); return -1; }
+                continue;
+            }
+            lo = rx_escape_char(p);
+            if (lo < 0) { return -1; }
+        } else if (c == 45) {
+            // An unescaped '-' is literal only first in the class or just before ']'.
+            if (any && rx_peek2(p) != 93) { rx_fail(p, REGEX_ERR_SYNTAX); return -1; }
+            p.pos += 1;
+            lo = 45;
+        } else {
+            p.pos += 1;
+            lo = c;
+        }
+        int hi = lo;
+        if (rx_peek(p) == 45 && rx_peek2(p) != 93 && rx_peek2(p) >= 0) {
+            p.pos += 1;
+            int d = rx_peek(p);
+            if (d == 92) {
+                p.pos += 1;
+                if (rx_is_shorthand(rx_peek(p))) { rx_fail(p, REGEX_ERR_SYNTAX); return -1; }
+                hi = rx_escape_char(p);
+                if (hi < 0) { return -1; }
+            } else if (d == 91 || d == 93) {
+                rx_fail(p, REGEX_ERR_SYNTAX);
+                return -1;
+            } else {
+                p.pos += 1;
+                hi = d;
+            }
+            if (hi < lo) { rx_fail(p, REGEX_ERR_SYNTAX); return -1; }
+        }
+        rx_add_range(p, k, lo, hi);
+        any = true;
+    }
+    return -1;
+}
+
+// Parses a decimal count at p.pos (at most four digits, so no overflow), or -1 if none.
+private int rx_count(RxParse p) {
+    int v = -1;
+    int digits = 0;
+    while (true) {
+        int c = rx_peek(p);
+        if (c < 48 || c > 57) { break; }
+        if (digits == 5) { rx_fail(p, REGEX_ERR_REPEAT); return -1; }
+        if (v < 0) { v = 0; }
+        v = v * 10 + (c - 48);
+        digits += 1;
+        p.pos += 1;
+    }
+    return v;
+}
+
+private int rx_parse_atom(RxParse p, int depth) {
+    int c = rx_peek(p);
+    p.pos += 1;
+    if (c == 40) {                                   // (
+        if (rx_peek(p) == 63) {                      // (?
+            if (rx_peek2(p) == 58) {                 // (?:
+                p.pos += 2;
+                if (depth + 1 > REGEX_MAX_DEPTH) { rx_fail(p, REGEX_ERR_DEPTH); return -1; }
+                int body = rx_parse_alt(p, depth + 1);
+                if (p.err != REGEX_OK) { return -1; }
+                if (rx_peek(p) != 41) { rx_fail(p, REGEX_ERR_SYNTAX); return -1; }
+                p.pos += 1;
+                return body;
+            }
+            // Lookahead, lookbehind, atomic groups, named groups and backreferences, flags,
+            // comments: none has a linear-time NFA form (or v0.1 leaves it out).
+            rx_fail(p, REGEX_ERR_UNSUPPORTED);
+            return -1;
+        }
+        if (depth + 1 > REGEX_MAX_DEPTH) { rx_fail(p, REGEX_ERR_DEPTH); return -1; }
+        p.ngroups += 1;
+        if (p.ngroups > REGEX_MAX_GROUPS) { rx_fail(p, REGEX_ERR_GROUPS); return -1; }
+        int g = p.ngroups;
+        int body = rx_parse_alt(p, depth + 1);
+        if (p.err != REGEX_OK) { return -1; }
+        if (rx_peek(p) != 41) { rx_fail(p, REGEX_ERR_SYNTAX); return -1; }
+        p.pos += 1;
+        int n = rx_node(p, RX_N_GROUP, g, 0, 0);
+        p.first[n] = body;
+        return n;
+    }
+    if (c == 91) { return rx_parse_class(p); }
+    if (c == 46) { return rx_node(p, RX_N_ANY, 0, 0, 0); }
+    if (c == 94) { return rx_node(p, RX_N_BOL, 0, 0, 0); }
+    if (c == 36) { return rx_node(p, RX_N_EOL, 0, 0, 0); }
+    if (c == 92) {
+        int e = rx_peek(p);
+        if (rx_is_shorthand(e)) {
+            p.pos += 1;
+            int k = rx_new_class(p, false);
+            rx_add_shorthand(p, k, e);
+            return rx_node(p, RX_N_CLASS, k, 0, 0);
+        }
+        int v = rx_escape_char(p);
+        if (v < 0) { return -1; }
+        return rx_node(p, RX_N_CHAR, v, 0, 0);
+    }
+    // Nothing to repeat, or a bracket that must be escaped.
+    if (c == 42 || c == 43 || c == 63 || c == 123 || c == 93 || c == 125) {
+        rx_fail(p, REGEX_ERR_SYNTAX);
+        return -1;
+    }
+    return rx_node(p, RX_N_CHAR, c, 0, 0);
+}
+
+private bool rx_is_quant(int c) { return c == 42 || c == 43 || c == 63 || c == 123; }
+
+// Parses a quantifier at p.pos, if any, applying it to atom.
+private int rx_parse_quant(RxParse p, int atom) {
+    int c = rx_peek(p);
+    if (!rx_is_quant(c)) { return atom; }
+    int k = p.kind[atom];
+    if (k == RX_N_BOL || k == RX_N_EOL) { rx_fail(p, REGEX_ERR_SYNTAX); return -1; }
+    p.pos += 1;
+    int lo = 0;
+    int hi = -1;
+    if (c == 43) { lo = 1; }
+    if (c == 63) { hi = 1; }
+    if (c == 123) {
+        lo = rx_count(p);
+        if (p.err != REGEX_OK) { return -1; }
+        if (lo < 0) { rx_fail(p, REGEX_ERR_SYNTAX); return -1; }
+        hi = lo;
+        if (rx_peek(p) == 44) {
+            p.pos += 1;
+            hi = rx_count(p);
+            if (p.err != REGEX_OK) { return -1; }
+        }
+        if (rx_peek(p) != 125) { rx_fail(p, REGEX_ERR_SYNTAX); return -1; }
+        p.pos += 1;
+        if (lo > REGEX_MAX_REPEAT || hi > REGEX_MAX_REPEAT) { rx_fail(p, REGEX_ERR_REPEAT); return -1; }
+        if (hi >= 0 && hi < lo) { rx_fail(p, REGEX_ERR_REPEAT); return -1; }
+    }
+    int greedy = 1;
+    if (rx_peek(p) == 63) { greedy = 0; p.pos += 1; }
+    int after = rx_peek(p);
+    if (after == 43 && greedy == 1) { rx_fail(p, REGEX_ERR_UNSUPPORTED); return -1; }   // possessive
+    if (rx_is_quant(after)) { rx_fail(p, REGEX_ERR_SYNTAX); return -1; }
+    int n = rx_node(p, RX_N_REP, lo, hi, greedy);
+    p.first[n] = atom;
+    return n;
+}
+
+private int rx_parse_cat(RxParse p, int depth) {
+    int cat = rx_node(p, RX_N_CAT, 0, 0, 0);
+    int last = -1;
+    while (p.err == REGEX_OK) {
+        int c = rx_peek(p);
+        if (c < 0 || c == 124 || c == 41) { break; }
+        int atom = rx_parse_atom(p, depth);
+        if (p.err != REGEX_OK) { return -1; }
+        atom = rx_parse_quant(p, atom);
+        if (p.err != REGEX_OK) { return -1; }
+        if (last < 0) { p.first[cat] = atom; } else { p.next[last] = atom; }
+        last = atom;
+    }
+    return cat;
+}
+
+private int rx_parse_alt(RxParse p, int depth) {
+    int first = rx_parse_cat(p, depth);
+    if (p.err != REGEX_OK || rx_peek(p) != 124) { return first; }
+    int alt = rx_node(p, RX_N_ALT, 0, 0, 0);
+    p.first[alt] = first;
+    int last = first;
+    while (p.err == REGEX_OK && rx_peek(p) == 124) {
+        p.pos += 1;
+        int br = rx_parse_cat(p, depth);
+        if (p.err != REGEX_OK) { return -1; }
+        p.next[last] = br;
+        last = br;
+    }
+    return alt;
+}
+
+// ---------------------------------------------------------------- Compiler
+
+struct RxEmit {
+    RxParse p;
+    List<int> op;
+    List<int> x;
+    List<int> y;
+    int visits;
+    int err;
+}
+
+private int rx_emit_op(RxEmit e, int op, int x, int y) {
+    if (e.op.len() >= REGEX_MAX_STATES) { if (e.err == REGEX_OK) { e.err = REGEX_ERR_STATES; } return -1; }
+    e.op.push(op);
+    e.x.push(x);
+    e.y.push(y);
+    return e.op.len() - 1;
+}
+
+private void rx_emit(RxEmit e, int n) {
+    if (e.err != REGEX_OK) { return; }
+    e.visits += 1;
+    if (e.visits > RX_MAX_VISITS) { e.err = REGEX_ERR_STATES; return; }
+    RxParse p = e.p;
+    int k = p.kind[n];
+    if (k == RX_N_EMPTY) { return; }
+    if (k == RX_N_CHAR) { rx_emit_op(e, RX_I_CHAR, p.a[n], 0); return; }
+    if (k == RX_N_ANY) { rx_emit_op(e, RX_I_ANY, 0, 0); return; }
+    if (k == RX_N_CLASS) { rx_emit_op(e, RX_I_CLASS, p.a[n], 0); return; }
+    if (k == RX_N_BOL) { rx_emit_op(e, RX_I_BOL, 0, 0); return; }
+    if (k == RX_N_EOL) { rx_emit_op(e, RX_I_EOL, 0, 0); return; }
+    if (k == RX_N_CAT) {
+        int ch = p.first[n];
+        while (ch >= 0 && e.err == REGEX_OK) {
+            rx_emit(e, ch);
+            ch = p.next[ch];
+        }
+        return;
+    }
+    if (k == RX_N_GROUP) {
+        rx_emit_op(e, RX_I_SAVE, 2 * p.a[n], 0);
+        rx_emit(e, p.first[n]);
+        rx_emit_op(e, RX_I_SAVE, 2 * p.a[n] + 1, 0);
+        return;
+    }
+    if (k == RX_N_ALT) {
+        // SPLIT L1, L2; L1: branch; JMP end; L2: SPLIT ... ; last branch; end:
+        List<int> jumps = new List<int>();
+        int ch = p.first[n];
+        while (ch >= 0 && e.err == REGEX_OK) {
+            if (p.next[ch] < 0) {
+                rx_emit(e, ch);
+            } else {
+                int split = rx_emit_op(e, RX_I_SPLIT, 0, 0);
+                if (split < 0) { return; }
+                e.x[split] = split + 1;
+                rx_emit(e, ch);
+                int j = rx_emit_op(e, RX_I_JMP, 0, 0);
+                if (j < 0) { return; }
+                jumps.push(j);
+                e.y[split] = j + 1;
+            }
+            ch = p.next[ch];
+        }
+        if (e.err != REGEX_OK) { return; }
+        int end = e.op.len();
+        for (int i = 0; i < jumps.len(); i += 1) { e.x[jumps[i]] = end; }
+        return;
+    }
+    // RX_N_REP: a = min, b = max (-1 for none), c = 1 if greedy.
+    int body = p.first[n];
+    int lo = p.a[n];
+    int hi = p.b[n];
+    bool greedy = p.c[n] == 1;
+    if (hi < 0 && lo >= 1) {
+        // lo - 1 copies, then L: body; SPLIT L, next.
+        for (int i = 0; i < lo - 1 && e.err == REGEX_OK; i += 1) { rx_emit(e, body); }
+        int start = e.op.len();
+        rx_emit(e, body);
+        int s = rx_emit_op(e, RX_I_SPLIT, 0, 0);
+        if (s < 0) { return; }
+        if (greedy) { e.x[s] = start; e.y[s] = s + 1; } else { e.x[s] = s + 1; e.y[s] = start; }
+        return;
+    }
+    for (int i = 0; i < lo && e.err == REGEX_OK; i += 1) { rx_emit(e, body); }
+    if (hi < 0) {
+        // L: SPLIT L1, end; L1: body; JMP L; end:
+        int s = rx_emit_op(e, RX_I_SPLIT, 0, 0);
+        if (s < 0) { return; }
+        rx_emit(e, body);
+        int j = rx_emit_op(e, RX_I_JMP, s, 0);
+        if (j < 0) { return; }
+        if (greedy) { e.x[s] = s + 1; e.y[s] = j + 1; } else { e.x[s] = j + 1; e.y[s] = s + 1; }
+        return;
+    }
+    // hi - lo optional copies, each SPLIT body, end.
+    List<int> splits = new List<int>();
+    for (int i = lo; i < hi && e.err == REGEX_OK; i += 1) {
+        int s = rx_emit_op(e, RX_I_SPLIT, 0, 0);
+        if (s < 0) { return; }
+        splits.push(s);
+        rx_emit(e, body);
+    }
+    if (e.err != REGEX_OK) { return; }
+    int end = e.op.len();
+    for (int i = 0; i < splits.len(); i += 1) {
+        int s = splits[i];
+        if (greedy) { e.x[s] = s + 1; e.y[s] = end; } else { e.x[s] = end; e.y[s] = s + 1; }
+    }
+}
+
+// ---------------------------------------------------------------- Regex
+
+// A compiled pattern. Made only by regex_compile, from program text.
+export opaque struct Regex {
+    List<int> op;
+    List<int> x;
+    List<int> y;
+    List<int> cls_first;
+    List<int> cls_count;
+    List<int> cls_neg;
+    List<int> lo;
+    List<int> hi;
+    int ngroups;
+    // An upper bound on the steps one input position can cost.
+    int work;
+
+    // The number of capturing groups (group 0, the whole match, not counted).
+    int groups() { return self.ngroups; }
+
+    // The number of NFA instructions.
+    int states() { return self.op.len(); }
+}
+
+// Parses and compiles pattern; returns the error code, and the Regex in out[0] on success.
+private int rx_build(string pattern, List<Regex> out) {
+    if (pattern.len() > REGEX_MAX_PATTERN) { return REGEX_ERR_TOO_LONG; }
+    Tainted t = taint(pattern);
+    if (!rx_valid_utf8(t)) { return REGEX_ERR_UTF8; }
+    List<int> cps = new List<int>();
+    int i = 0;
+    while (i < t.len()) {
+        int d = rx_decode(t, i);
+        cps.push(d / 8);
+        i += d % 8;
+    }
+    RxParse p = new RxParse{cp: cps, pos: 0, err: REGEX_OK, ngroups: 0, kind: new List<int>(),
+        a: new List<int>(), b: new List<int>(), c: new List<int>(), first: new List<int>(),
+        next: new List<int>(), cls_first: new List<int>(), cls_count: new List<int>(),
+        cls_neg: new List<int>(), lo: new List<int>(), hi: new List<int>()};
+    int root = rx_parse_alt(p, 0);
+    if (p.err != REGEX_OK) { return p.err; }
+    if (p.pos != cps.len()) { return REGEX_ERR_SYNTAX; }   // an unmatched ')'
+    RxEmit e = new RxEmit{p: p, op: new List<int>(), x: new List<int>(), y: new List<int>(),
+        visits: 0, err: REGEX_OK};
+    rx_emit_op(e, RX_I_SAVE, 0, 0);
+    rx_emit(e, root);
+    rx_emit_op(e, RX_I_SAVE, 1, 0);
+    rx_emit_op(e, RX_I_MATCH, 0, 0);
+    if (e.err != REGEX_OK) { return e.err; }
+    // Each position: at most one exploration and one step per instruction, plus one comparison
+    // per range of each class instruction.
+    int work = 2 * e.op.len();
+    for (int j = 0; j < e.op.len(); j += 1) {
+        if (e.op[j] == RX_I_CLASS) { work += p.cls_count[e.x[j]]; }
+        if (work > RX_MAX_WORK) { return REGEX_ERR_STATES; }
+    }
+    out.push(new Regex{op: e.op, x: e.x, y: e.y, cls_first: p.cls_first, cls_count: p.cls_count,
+        cls_neg: p.cls_neg, lo: p.lo, hi: p.hi, ngroups: p.ngroups, work: work});
+    return REGEX_OK;
+}
+
+// The compiled pattern, or none if it is not a valid pattern within the bounds (regex_error says
+// why). The pattern must be program text: a literal, a constant or a join of those.
+export Regex? regex_compile(const string pattern) {
+    List<Regex> out = new List<Regex>();
+    if (rx_build(pattern, out) != REGEX_OK) { return none; }
+    return out[0];
+}
+
+// Why pattern does not compile: REGEX_OK if it does, otherwise one of the REGEX_ERR_ codes.
+export int regex_error(const string pattern) {
+    List<Regex> out = new List<Regex>();
+    return rx_build(pattern, out);
+}
+
+// A short description of an error code from regex_error.
+export string regex_error_text(int code) {
+    if (code == REGEX_OK) { return "ok"; }
+    if (code == REGEX_ERR_TOO_LONG) { return "pattern longer than REGEX_MAX_PATTERN bytes"; }
+    if (code == REGEX_ERR_UTF8) { return "pattern is not valid UTF-8"; }
+    if (code == REGEX_ERR_SYNTAX) { return "malformed pattern"; }
+    if (code == REGEX_ERR_UNSUPPORTED) { return "construct not supported by a linear-time matcher (backreference, lookaround, flag, named group, possessive or anchor escape)"; }
+    if (code == REGEX_ERR_DEPTH) { return "groups nested deeper than REGEX_MAX_DEPTH"; }
+    if (code == REGEX_ERR_REPEAT) { return "repetition count above REGEX_MAX_REPEAT, or {m,n} with n < m"; }
+    if (code == REGEX_ERR_STATES) { return "pattern expands to more than REGEX_MAX_STATES states"; }
+    if (code == REGEX_ERR_GROUPS) { return "more than REGEX_MAX_GROUPS capturing groups"; }
+    return "unknown error";
+}
+
+// A step budget that always suffices to match re against input_len bytes, or -1 if input_len is
+// negative or above REGEX_MAX_BUDGET_INPUT.
+export int regex_budget(Regex re, int input_len) {
+    if (input_len < 0 || input_len > REGEX_MAX_BUDGET_INPUT) { return -1; }
+    return (input_len + 1) * re.work;
+}
+
+// ---------------------------------------------------------------- Matching
+
+// The result of a match: its status, and the spans of the whole match (group 0) and each
+// capturing group, as byte offsets into the input. Captures are Tainted, like the input.
+export opaque struct RegexMatch {
+    int st;
+    Tainted input;
+    List<int> caps;
+    int used;
+
+    // REGEX_MATCHED, REGEX_NO_MATCH, REGEX_OVER_BUDGET or REGEX_BAD_UTF8.
+    int status() { return self.st; }
+
+    // Whether the pattern matched. A refused match (over budget, or bad UTF-8) did not.
+    bool matched() { return self.st == REGEX_MATCHED; }
+
+    // Whether the match was refused rather than run to an answer.
+    bool refused() { return self.st == REGEX_OVER_BUDGET || self.st == REGEX_BAD_UTF8; }
+
+    // The steps the match took (at most the budget it was given).
+    int steps() { return self.used; }
+
+    // The byte offset where group k starts, or -1 if it did not take part (or k is out of range).
+    int start(int k) {
+        if (self.st != REGEX_MATCHED || k < 0 || 2 * k + 1 >= self.caps.len()) { return -1; }
+        return self.caps[2 * k];
+    }
+
+    // The byte offset where group k ends, or -1.
+    int end(int k) {
+        if (self.st != REGEX_MATCHED || k < 0 || 2 * k + 1 >= self.caps.len()) { return -1; }
+        return self.caps[2 * k + 1];
+    }
+
+    // The text group k matched (0: the whole match), still Tainted, or none if it did not take
+    // part.
+    Tainted? group(int k) {
+        int s = self.start(k);
+        int e = self.end(k);
+        if (s < 0 || e < 0) { return none; }
+        return self.input.slice(s, e);
+    }
+}
+
+// A thread list: pcs and their capture slots, ncap per thread.
+struct RxList {
+    List<int> pc;
+    List<int> caps;
+    int count;
+}
+
+struct RxVM {
+    Regex re;
+    Tainted input;
+    int ncap;
+    List<int> mark;
+    int gen;
+    // Explicit stack for exploring epsilon transitions: kind (0 explore, 1 restore), a, b.
+    List<int> sk;
+    List<int> sa;
+    List<int> sb;
+    int sp;
+    List<int> cur;
+    int steps;
+    int budget;
+    bool over;
+}
+
+private RxList rx_list(int m, int ncap) {
+    List<int> pc = new List<int>();
+    for (int i = 0; i < m; i += 1) { pc.push(0); }
+    List<int> caps = new List<int>();
+    for (int i = 0; i < m * ncap; i += 1) { caps.push(-1); }
+    return new RxList{pc: pc, caps: caps, count: 0};
+}
+
+private void rx_push(RxVM vm, int kind, int a, int b) {
+    if (vm.sp < vm.sk.len()) {
+        vm.sk[vm.sp] = kind;
+        vm.sa[vm.sp] = a;
+        vm.sb[vm.sp] = b;
+    } else {
+        vm.sk.push(kind);
+        vm.sa.push(a);
+        vm.sb.push(b);
+    }
+    vm.sp += 1;
+}
+
+private bool rx_spend(RxVM vm, int n) {
+    if (vm.steps > vm.budget - n) { vm.over = true; return false; }
+    vm.steps += n;
+    return true;
+}
+
+// Adds the thread at pc, position pos, with the captures in vm.cur, to list l, following every
+// epsilon transition in priority order. Each pc is explored at most once per list (vm.mark).
+private void rx_add(RxVM vm, RxList l, int pc0, int pos) {
+    Regex re = vm.re;
+    int n = vm.input.len();
+    vm.sp = 0;
+    rx_push(vm, 0, pc0, 0);
+    while (vm.sp > 0) {
+        vm.sp -= 1;
+        int kind = vm.sk[vm.sp];
+        int a = vm.sa[vm.sp];
+        if (kind == 1) { vm.cur[a] = vm.sb[vm.sp]; continue; }
+        int pc = a;
+        if (vm.mark[pc] == vm.gen) { continue; }
+        vm.mark[pc] = vm.gen;
+        if (!rx_spend(vm, 1)) { return; }
+        int op = re.op[pc];
+        if (op == RX_I_JMP) {
+            rx_push(vm, 0, re.x[pc], 0);
+        } else if (op == RX_I_SPLIT) {
+            rx_push(vm, 0, re.y[pc], 0);
+            rx_push(vm, 0, re.x[pc], 0);
+        } else if (op == RX_I_SAVE) {
+            int slot = re.x[pc];
+            rx_push(vm, 1, slot, vm.cur[slot]);
+            vm.cur[slot] = pos;
+            rx_push(vm, 0, pc + 1, 0);
+        } else if (op == RX_I_BOL) {
+            if (pos == 0) { rx_push(vm, 0, pc + 1, 0); }
+        } else if (op == RX_I_EOL) {
+            if (pos == n) { rx_push(vm, 0, pc + 1, 0); }
+        } else {
+            int t = l.count;
+            l.pc[t] = pc;
+            for (int i = 0; i < vm.ncap; i += 1) { l.caps[t * vm.ncap + i] = vm.cur[i]; }
+            l.count = t + 1;
+        }
+    }
+}
+
+private bool rx_class_has(Regex re, int k, int cp) {
+    int f = re.cls_first[k];
+    bool inside = false;
+    for (int i = f; i < f + re.cls_count[k]; i += 1) {
+        if (cp >= re.lo[i] && cp <= re.hi[i]) { inside = true; }
+    }
+    return inside != (re.cls_neg[k] == 1);
+}
+
+private void rx_fresh(RxVM vm) {
+    for (int i = 0; i < vm.ncap; i += 1) { vm.cur[i] = -1; }
+}
+
+// Runs re over input: whole-input if full, otherwise leftmost-first search.
+private RegexMatch rx_run(Regex re, Tainted input, int max_steps, bool full) {
+    int ncap = 2 * (re.ngroups + 1);
+    List<int> none_caps = new List<int>();
+    if (max_steps < 0) {
+        return new RegexMatch{st: REGEX_OVER_BUDGET, input: input, caps: none_caps, used: 0};
+    }
+    if (!rx_valid_utf8(input)) {
+        return new RegexMatch{st: REGEX_BAD_UTF8, input: input, caps: none_caps, used: 0};
+    }
+    int m = re.op.len();
+    int n = input.len();
+    List<int> mark = new List<int>();
+    for (int i = 0; i < m; i += 1) { mark.push(0); }
+    List<int> cur = new List<int>();
+    for (int i = 0; i < ncap; i += 1) { cur.push(-1); }
+    RxVM vm = new RxVM{re: re, input: input, ncap: ncap, mark: mark, gen: 1, sk: new List<int>(),
+        sa: new List<int>(), sb: new List<int>(), sp: 0, cur: cur, steps: 0, budget: max_steps,
+        over: false};
+    RxList clist = rx_list(m, ncap);
+    RxList nlist = rx_list(m, ncap);
+    List<int> best = new List<int>();
+    for (int i = 0; i < ncap; i += 1) { best.push(-1); }
+    bool matched = false;
+    rx_fresh(vm);
+    rx_add(vm, clist, 0, 0);
+    int pos = 0;
+    while (!vm.over) {
+        if (clist.count == 0 && (matched || full)) { break; }
+        int cp = -1;
+        int len = 0;
+        if (pos < n) {
+            int d = rx_decode(input, pos);
+            cp = d / 8;
+            len = d % 8;
+        }
+        vm.gen += 1;
+        nlist.count = 0;
+        for (int i = 0; i < clist.count && !vm.over; i += 1) {
+            int pc = clist.pc[i];
+            int op = re.op[pc];
+            if (!rx_spend(vm, 1)) { break; }
+            bool take = false;
+            if (op == RX_I_MATCH) {
+                if (!full || pos == n) {
+                    for (int k = 0; k < ncap; k += 1) { best[k] = clist.caps[i * ncap + k]; }
+                    matched = true;
+                    break;   // lower-priority threads are cut
+                }
+            } else if (op == RX_I_CHAR) {
+                take = cp == re.x[pc];
+            } else if (op == RX_I_ANY) {
+                take = cp >= 0 && cp != 10;
+            } else if (op == RX_I_CLASS) {
+                int k = re.x[pc];
+                if (!rx_spend(vm, re.cls_count[k])) { break; }
+                take = cp >= 0 && rx_class_has(re, k, cp);
+            }
+            if (take) {
+                for (int k = 0; k < ncap; k += 1) { vm.cur[k] = clist.caps[i * ncap + k]; }
+                rx_add(vm, nlist, pc + 1, pos + len);
+            }
+        }
+        if (vm.over || pos >= n) { break; }
+        pos += len;
+        if (!full && !matched) {
+            rx_fresh(vm);
+            rx_add(vm, nlist, 0, pos);
+        }
+        RxList t = clist;
+        clist = nlist;
+        nlist = t;
+    }
+    if (vm.over) {
+        return new RegexMatch{st: REGEX_OVER_BUDGET, input: input, caps: none_caps, used: vm.steps};
+    }
+    if (!matched) {
+        return new RegexMatch{st: REGEX_NO_MATCH, input: input, caps: none_caps, used: vm.steps};
+    }
+    return new RegexMatch{st: REGEX_MATCHED, input: input, caps: best, used: vm.steps};
+}
+
+// Matches re against the whole of input (as if the pattern were wrapped in ^(?:...)$), taking at
+// most max_steps steps (regex_budget gives a budget that always suffices).
+export RegexMatch regex_match(Regex re, Tainted input, int max_steps) {
+    return rx_run(re, input, max_steps, true);
+}
+
+// Finds the leftmost match of re anywhere in input (leftmost-first, as Python's re.search),
+// taking at most max_steps steps. Use regex_match to validate: a search accepts any input that
+// merely contains a match.
+export RegexMatch regex_search(Regex re, Tainted input, int max_steps) {
+    return rx_run(re, input, max_steps, false);
+}
