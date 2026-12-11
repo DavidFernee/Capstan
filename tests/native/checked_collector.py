@@ -23,7 +23,7 @@ RAW_USERS = {
     "rt_mark_pop", "rt_mark_clear", "rt_table", "rt_stack_word", "rt_text_word",
     # hot paths, checked inline
     "rt_init_block", "rt_set_start", "rt_is_start", "rt_mark_word", "rt_trace",
-    "rt_safepoint", "rt_sweep",
+    "rt_safepoint", "rt_sweep", "rt_clear_marks",
 }
 
 PROGRAM = """
@@ -58,6 +58,10 @@ EXPECTED = "total 786696\n"
 
 # (name, text in rt.cap, replacement, environment, expected message)
 MUTATIONS = [
+    ("full collection's mark-clearing walk reads a size that is not a whole number of words",
+     "        int size = rt_peek(p + 8);\n        if (size < 16 || (size & 7) != 0 || size > hi - p) { rt_mem_fault(\"a corrupted block size\", \"CWE-787\"); }\n        if ((hdr & 1) == 1 && hdr != free)",
+     "        int size = rt_peek(p + 8) + 4;\n        if (size < 16 || (size & 7) != 0 || size > hi - p) { rt_mem_fault(\"a corrupted block size\", \"CWE-787\"); }\n        if ((hdr & 1) == 1 && hdr != free)",
+     {"CAPSTAN_GC_STRESS": "1"}, "a corrupted block size [CWE-787 prevented]"),
     ("block size corrupted by the allocator",
      "    rt_poke(block + 8, size);\n    rt_set_start(block, true);",
      "    rt_poke(block + 8, size + 1048576);\n    rt_set_start(block, true);",
@@ -75,8 +79,8 @@ MUTATIONS = [
      "        top = f + 1048576;",
      {"CAPSTAN_GC_STRESS": "1"}, "a frame below the one it called [CWE-835 prevented]"),
     ("layout descriptor read outside the compiler's tables",
-     "    int desc = rt_peek(block) & ~1;\n    int kind = rt_table(desc);",
-     "    int desc = rt_peek(block) & ~1;\n    int kind = rt_table(desc - 268435456);",
+     "    int desc = hdr0 & ~RT_HDR_BITS;\n    int kind = rt_table(desc);",
+     "    int desc = hdr0 & ~RT_HDR_BITS;\n    int kind = rt_table(desc - 268435456);",
      {"CAPSTAN_GC_STRESS": "1"}, "a read outside the compiler's tables [CWE-125 prevented]"),
     ("sweep bounds corrupted",
      "    rt_check_sweep(base, end);",
@@ -96,8 +100,8 @@ MUTATIONS = [
      "    if (block != 0) { rt_trace(block + 4, stack); }",
      {"CAPSTAN_GC_STRESS": "1"}, "tracing a block outside the heap [CWE-125 prevented]"),
     ("layout descriptor of a popped block read outside the compiler's tables",
-     "            desc = rt_peek(block) & ~1;\n            kind = rt_table(desc);",
-     "            desc = rt_peek(block) & ~1;\n            kind = rt_table(desc - 268435456);",
+     "            desc = hdrp & ~RT_HDR_BITS;\n            kind = rt_table(desc);",
+     "            desc = hdrp & ~RT_HDR_BITS;\n            kind = rt_table(desc - 268435456);",
      {"CAPSTAN_GC_STRESS": "1"}, "a read outside the compiler's tables [CWE-125 prevented]"),
     ("size of a popped block corrupted",
      "            size = rt_peek(block + 8);",
@@ -115,9 +119,23 @@ MUTATIONS = [
      "                        rt_poke(v - 16, hdr | 1);",
      "                        rt_poke(v - 16, hdr | 1);\n                        depth += 1048576;",
      {"CAPSTAN_GC_STRESS": "1"}, "mark stack overflow [CWE-787 prevented]"),
-    ("mark-stack depth corrupted by a push",
+    # A depth corrupted by a push is caught by whichever check meets it first: the pop check
+    # when the block being traced has no further unmarked reference, the next push's check
+    # when it has one. Which that is depends on what is already marked, so each case is run
+    # under a policy that makes it certain: with generations off every collection is full
+    # and this program meets the pop check; with the default policy a minor collection meets
+    # the push check. The fault before a pop below reaches the pop check alone.
+    ("mark-stack depth corrupted by a push (every collection full)",
      "                        depth += 1;",
      "                        depth += 1048576;",
+     {"CAPSTAN_GC_STRESS": "1", "CAPSTAN_GC_GEN": "0"}, "mark stack corrupted [CWE-125 prevented]"),
+    ("mark-stack depth corrupted by a push (default policy)",
+     "                        depth += 1;",
+     "                        depth += 1048576;",
+     {"CAPSTAN_GC_STRESS": "1"}, "mark stack overflow [CWE-787 prevented]"),
+    ("mark-stack depth corrupted before a pop",
+     "        if (depth != 0) {\n            if (depth < 0 || 16 * depth > top - base)",
+     "        if (depth != 0) {\n            depth += 1048576;\n            if (depth < 0 || 16 * depth > top - base)",
      {"CAPSTAN_GC_STRESS": "1"}, "mark stack corrupted [CWE-125 prevented]"),
     ("sweep's linking of a dead run steps past a block",
      "                        q += s;",
@@ -164,8 +182,13 @@ def build_and_run(capstanc, rt, src, out, env):
     if b.returncode != 0:
         return None, "build failed: " + (b.stdout + b.stderr)[:400]
     os.chmod(out, 0o700)
+    # Each fault names the check that must stop it, so the collector's other modes are set
+    # by the fault's own environment only: a verification walk inherited from the caller
+    # (CAPSTAN_GC_GEN_VERIFY, CAPSTAN_GC_VERIFY) would meet the corruption first.
+    base = {k: v for k, v in os.environ.items()
+            if k not in ("CAPSTAN_GC_GEN_VERIFY", "CAPSTAN_GC_VERIFY", "CAPSTAN_GC_GEN")}
     r = subprocess.run([out], capture_output=True, text=True, timeout=120,
-                       env=dict(os.environ, **env))
+                       env=dict(base, **env))
     return r, None
 
 
