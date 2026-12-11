@@ -991,7 +991,7 @@ BUILTINS = {
     "escape_csv", "c_ident", "c_digits", "c_string", "validate_path", "validate_name", "path_join", "path_text", "validate_range", "to_text",
     "bytes", "bytes_of_text", "bytes_of_list", "byte_buffer", "text_of_bytes",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
-    "destroy", "html_lit", "url", "host_stdout", "stdout_write",
+    "destroy", "html_lit", "url", "host_stdout", "stdout_write", "host_env", "env_get",
     "host_start_directory", "host_temp_directory", "host_arg_directory", "host_arg_parent", "arg_name", "host_close", "dir_sub", "dir_read", "dir_write", "dir_create", "dir_make", "dir_remove", "dir_write_html", "dir_write_log", "dir_write_csv", "dir_write_json", "dir_write_c", "json_text", "file_bytes", "path_name", "path_parent", "dir_remove_dir", "dir_write_png", "dir_write_bin", "dir_write_asm", "dir_write_cap", "dir_write_exec", "arg_write", "arg_write_c", "dir_list", "dir_error",
 }
 
@@ -1463,6 +1463,7 @@ def b_host_temp_directory():
     return None
 def b_host_close(h):
     if h is None: return
+    if isinstance(h, _Env): h.closed = True; return
     if not isinstance(h, _Dir): _panic("host handle of the wrong kind", "CWE-843")
     if h.fd >= 0:
         try: os.close(h.fd)
@@ -2163,11 +2164,49 @@ def b_run(prog, *a):
     a = [b_int_to_str(x) if isinstance(x, int) else x for x in a]
     b_println("[run] " + b_escape_log(prog) + "".join(" argv[%d]=%s" % (i + 1, b_escape_log(x)) for i, x in enumerate(a)))
 def b_secret_env(n, mx):
+    # only a portable name: "A=X" would match the entry "A=X=...", the variable A (E8)
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", n): return None
     if mx < 0 or mx > (1 << 20): _panic("secret_env() limit outside 0..1 MiB", "CWE-789")
+    if _env_secure_process(): return None
     value = os.environ.get(n)
     if value is not None and _filesystem_bytes_len(value) > mx:
         _panic("secret environment value exceeds explicit byte limit", "CWE-789")
     return value
+# Environment (docs/proposals/ENV-CAPABILITY-V0.1.md), as cap_host_env and cap_env_get.
+class _Env:
+    __slots__ = ("names", "closed")
+    def __init__(self, names): self.names, self.closed = names, False
+def _env_names(r):
+    out = r.split(",")
+    if not 1 <= len(out) <= 32 or len(set(out)) != len(out): return None
+    if not all(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", w) for w in out): return None
+    return out
+def _env_secure_process():
+    # AT_SECURE (23) from /proc/self/auxv, as the runtimes; true if it cannot be read. On
+    # macOS, where the C runtime asks issetugid(), compare real and effective IDs.
+    if sys.platform == "darwin": return os.getuid() != os.geteuid() or os.getgid() != os.getegid()
+    try:
+        with open("/proc/self/auxv", "rb") as f: a = f.read()
+    except OSError: return True
+    for i in range(0, len(a) - 15, 16):
+        k, v = int.from_bytes(a[i:i + 8], "little"), int.from_bytes(a[i + 8:i + 16], "little")
+        if k == 23: return v != 0
+        if k == 0: break
+    return False
+def b_host_env(names):
+    ns = _env_names(names)
+    if ns is None: _panic("host_env() names refused at run time (the checker and the runtime disagree)", "CWE-732")
+    if _env_secure_process(): return None
+    return _Env(ns)
+def b_env_get(e, n, mx):
+    if not isinstance(e, _Env): _panic("host handle of the wrong kind", "CWE-843")
+    if e.closed: _panic("env_get() on a closed Environment", "CWE-672")
+    if n not in e.names: _panic("env_get() reads a variable this Environment does not grant", "CWE-862")
+    if mx < 0 or mx > (1 << 20): _panic("env_get() limit outside 0..1 MiB", "CWE-789")
+    value = os.environb.get(n.encode("latin-1"))
+    if value is None: return None
+    if len(value) > mx: _panic("environment value exceeds explicit byte limit", "CWE-789")
+    return value.decode("latin-1")
 def b_secret_eq(a, b):
     import hmac; return hmac.compare_digest(a.encode("latin-1"), b.encode("latin-1"))
 # Hash and password scheme tables (docs/SPEC.md), "<state>:<scheme>", as in both

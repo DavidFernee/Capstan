@@ -379,14 +379,14 @@ Imported MAC keys must be 14–1024 bytes (at least 112 bits).
 ### Passwords
 
 ```capstan
-void password_example() {
-    if (let pw = secret_env("APP_PASSWORD", 256)) {
-        string record = hash_password(pw);
-        println("stored: " + to_text(record.len()) + " characters");
-        if (verify_password(pw, record) && needs_rehash(record)) {
-            // A record made under an older scheme: hash it again with the current one.
-            println("upgrade the record");
-        }
+// main reads the password, with secret_env("APP_PASSWORD", 256), and hands it on: secret_env
+// is callable only in main or a test, so no other code reads the environment.
+void password_example(Secret pw) {
+    string record = hash_password(pw);
+    println("stored: " + to_text(record.len()) + " characters");
+    if (verify_password(pw, record) && needs_rehash(record)) {
+        // A record made under an older scheme: hash it again with the current one.
+        println("upgrade the record");
     }
 }
 ```
