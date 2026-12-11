@@ -23,11 +23,12 @@ cap_str_concat | memcpy:r->data | atomic | - | string storage is pointer-free
 cap_str_concat | memcpy:r->data+a->len | atomic | - | string storage is pointer-free
 cap_int_to_str | buf[] | stack | - | a local buffer or out-parameter
 cap_int_to_str | buf[] | stack | - | a local buffer or out-parameter
-cap_list_append | l->items | wb | l | the header takes the new storage
-cap_list_append | l->cap | scalar | - | capacity; the barrier on l follows
-cap_list_append | l->items[] | wb | l->items | the element
-cap_list_append | memcpy:ni | fresh | cap_alloc(bytes) | copy into the new storage, allocated just before
-cap_list_append | cap_gc_clear:l->items | null | - | clears the old storage to zero
+cap_list_append_slow | l->items | wb | l | the header takes the new storage
+cap_list_append_slow | l->cap | scalar | - | capacity; the barrier on l follows
+cap_list_append_slow | l->items[] | wb | l->items | the element
+cap_list_append | l->items[] | wb | l->items | the element (the fast path)
+cap_list_append_slow | memcpy:ni | fresh | cap_alloc(bytes) | copy into the new storage, allocated just before
+cap_list_append_slow | cap_gc_clear:l->items | null | - | clears the old storage to zero
 cap_list_set | l->items[] | wb | l->items | the element
 cap_list_set_proved | l->items[] | wb | l->items | the element
 cap_list_pop_p | l->items[] | null | - | clears the popped slot
@@ -43,10 +44,11 @@ cap_merge_sort | tmp[] | caller | - | scratch storage allocated by the caller wi
 cap_merge_sort | tmp[] | caller | - | scratch storage allocated by the caller with no allocation since
 cap_merge_sort | tmp[] | caller | - | scratch storage allocated by the caller with no allocation since
 cap_merge_sort | memcpy:a | caller | - | sorts l->items in place; cap_list_sort_i/cap_list_sort_s record l->items after it
-cap_blist_push | l->items | wb | l | the header takes the new (pointer-free) storage
-cap_blist_push | l->cap | scalar | - | capacity
+cap_blist_push_slow | l->items | wb | l | the header takes the new (pointer-free) storage
+cap_blist_push_slow | l->cap | scalar | - | capacity
+cap_blist_push_slow | l->items[] | atomic | - | boolean storage is pointer-free
 cap_blist_push | l->items[] | atomic | - | boolean storage is pointer-free
-cap_blist_push | memcpy:ni | atomic | - | boolean storage is pointer-free
+cap_blist_push_slow | memcpy:ni | atomic | - | boolean storage is pointer-free
 cap_blist_set | l->items[] | atomic | - | boolean storage is pointer-free
 cap_blist_set_proved | l->items[] | atomic | - | boolean storage is pointer-free
 cap_blist_clear | l->len | scalar | - | length
@@ -57,12 +59,6 @@ cap_join | r->len | atomic | - | string storage is pointer-free
 cap_join | *w | atomic | - | string storage is pointer-free
 cap_join | memcpy:w | atomic | - | string storage is pointer-free
 cap_join | memcpy:w | atomic | - | string storage is pointer-free
-cap_siphash | cap_wipe:&v0 | stack | - | a local buffer or out-parameter
-cap_siphash | cap_wipe:&v1 | stack | - | a local buffer or out-parameter
-cap_siphash | cap_wipe:&v2 | stack | - | a local buffer or out-parameter
-cap_siphash | cap_wipe:&v3 | stack | - | a local buffer or out-parameter
-cap_siphash | cap_wipe:&k0 | stack | - | a local buffer or out-parameter
-cap_siphash | cap_wipe:&k1 | stack | - | a local buffer or out-parameter
 cap_map_key_init | cap_wipe:k | stack | - | a local buffer or out-parameter
 cap_map_key_init | cap_wipe:k | stack | - | a local buffer or out-parameter
 cap_map_key_init | cap_wipe:k | stack | - | a local buffer or out-parameter
@@ -88,23 +84,23 @@ cap_map_compact | m->vals[] | null | - | clears a vacated slot
 cap_map_compact | m->hashes[] | atomic | - | hashes are pointer-free
 cap_map_compact | m->used | scalar | - | count
 cap_map_compact | memset:m->index | atomic | - | the hash index is pointer-free
-cap_map_set | m->vals[] | wb | m->vals | the entry
-cap_map_set | m->keys | caller | - | with m->vals, m->hashes and m->cap; recorded by the cap_gc_wb(m) after them
-cap_map_set | m->vals | caller | - | recorded by the cap_gc_wb(m) after the group
-cap_map_set | m->hashes | caller | - | recorded by the cap_gc_wb(m) after the group
-cap_map_set | m->cap | wb | m | the last of the group: m takes the new arrays
-cap_map_set | m->keys[] | wb | m->keys | the entry
-cap_map_set | m->vals[] | wb | m->vals | the entry
-cap_map_set | m->hashes[] | atomic | - | hashes are pointer-free
-cap_map_set | m->used | scalar | - | count
-cap_map_set | m->keys[] | wb | m->keys | the entry
-cap_map_set | m->vals[] | wb | m->vals | the entry
-cap_map_set | m->hashes[] | atomic | - | hashes are pointer-free
-cap_map_set | m->used | scalar | - | count
-cap_map_set | m->index[] | atomic | - | the hash index is pointer-free
-cap_map_set | memcpy:nk | wb | nk | copy into the new key array, which the later allocations may have made old
-cap_map_set | memcpy:nv | wb | nv | copy into the new value array
-cap_map_set | memcpy:nh | atomic | - | hashes are pointer-free
+cap_map_set | m->vals[] | wb | m->vals | the value of an existing key
+cap_map_insert_h | m->keys | caller | - | with m->vals, m->hashes and m->cap; recorded by the cap_gc_wb(m) after them
+cap_map_insert_h | m->vals | caller | - | recorded by the cap_gc_wb(m) after the group
+cap_map_insert_h | m->hashes | caller | - | recorded by the cap_gc_wb(m) after the group
+cap_map_insert_h | m->cap | wb | m | the last of the group: m takes the new arrays
+cap_map_insert_h | m->keys[] | wb | m->keys | the entry
+cap_map_insert_h | m->vals[] | wb | m->vals | the entry
+cap_map_insert_h | m->hashes[] | atomic | - | hashes are pointer-free
+cap_map_insert_h | m->used | scalar | - | count
+cap_map_insert_h | m->keys[] | wb | m->keys | the entry
+cap_map_insert_h | m->vals[] | wb | m->vals | the entry
+cap_map_insert_h | m->hashes[] | atomic | - | hashes are pointer-free
+cap_map_insert_h | m->used | scalar | - | count
+cap_map_insert_h | m->index[] | atomic | - | the hash index is pointer-free
+cap_map_insert_h | memcpy:nk | wb | nk | copy into the new key array, which the later allocations may have made old
+cap_map_insert_h | memcpy:nv | wb | nv | copy into the new value array
+cap_map_insert_h | memcpy:nh | atomic | - | hashes are pointer-free
 cap_map_remove | m->index[] | atomic | - | the hash index is pointer-free
 cap_map_remove | m->keys[] | null | - | clears the removed key
 cap_map_remove | m->vals[] | null | - | clears the removed value
@@ -311,3 +307,21 @@ cap_udp_receive | s->auth->used | scalar | - | a host record's non-reference fie
 cap_udp_receive | out->len | atomic | - | string storage is pointer-free
 cap_udp_receive | out->data[] | atomic | - | string storage is pointer-free
 cap_udp_receive | memset:&m | stack | - | a local buffer or out-parameter
+cap_map_find_h | *slot | stack | - | an out-parameter in the caller's frame
+cap_map_find_h | *slot | stack | - | an out-parameter in the caller's frame
+cap_siphash_clear | memset:area | stack | - | wipes the hash's local state
+cap_list_new_filled_k | items[] | fresh | cap_alloc(bytes) | fills storage allocated just before, nothing allocated since
+cap_list_new_filled_k | l->items | wb | l | the storage's allocation may have collected and made l old
+cap_list_new_filled_k | l->cap | scalar | - | capacity
+cap_list_new_filled_k | l->len | scalar | - | length
+cap_blist_new_filled | memset:items | atomic | - | boolean storage is pointer-free
+cap_blist_new_filled | l->items | wb | l | the storage's allocation may have collected and made l old
+cap_blist_new_filled | l->cap | scalar | - | capacity
+cap_blist_new_filled | l->len | scalar | - | length
+cap_map_set_probe | m->vals[] | wb | m->vals | the value of an existing key
+cap_map_peek_i_probe | p->map | stack | - | CapMapProbe is a local of the generated code (compiler/codegen.cap), scanned as the stack
+cap_map_peek_i_probe | p->key | stack | - | CapMapProbe is a local of the generated code, scanned as the stack
+cap_map_peek_i_probe | p->version | stack | - | CapMapProbe is a local of the generated code
+cap_map_peek_i_probe | p->hash | stack | - | CapMapProbe is a local of the generated code
+cap_map_peek_i_probe | p->pos | stack | - | CapMapProbe is a local of the generated code
+cap_map_peek_i_probe | p->slot | stack | - | CapMapProbe is a local of the generated code
