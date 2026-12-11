@@ -1837,6 +1837,25 @@ static void trigger_read_line_limit(void) { (void)cap_read_line_max(-1, 0); }
 static void trigger_secret_env_limit(void) { (void)cap_secret_env_bounded(CAP_LIT("PATH", 4), -1, 0); }
 static void trigger_secret_env_value(void) { (void)cap_secret_env_bounded(CAP_LIT("CAPSTAN_UNIT_SECRET", 19), 2, 0); }
 
+/* host_temp_directory's name: written from a table, bounded by the buffer, never truncated. */
+static void test_temp_directory_name(void) {
+#if defined(CAP_FS_SUPPORTED)
+    unsigned char r[12] = {0x00, 0x01, 0x7f, 0x80, 0xab, 0xff, 0x10, 0x09, 0xfe, 0x5a, 0xa5, 0x33};
+    char name[40];
+    memset(name, 'x', sizeof name);
+    CHECK(cap_fs_temp_name(name, sizeof name, r, sizeof r) == 1);
+    CHECK(strcmp(name, "capstan-00017f80abff1009fe5aa533") == 0);
+    char exact[33];
+    CHECK(cap_fs_temp_name(exact, sizeof exact, r, sizeof r) == 1);
+    CHECK(strlen(exact) == 32);
+    char tight[32];
+    memset(tight, 'y', sizeof tight);
+    CHECK(cap_fs_temp_name(tight, sizeof tight, r, sizeof r) == 0);
+    CHECK(tight[0] == 'y' && tight[31] == 'y');   /* nothing written when it does not fit */
+    CHECK(cap_fs_temp_name(name, sizeof name, r, SIZE_MAX / 2) == 0);
+#endif
+}
+
 static void test_runtime_bound_checks(void) {
     CHECK(expect_runtime_panic(trigger_perm_null_source));
     CHECK(expect_runtime_panic(trigger_zero_element_count));
@@ -1947,6 +1966,7 @@ int main(void) {
     test_string_allocation_bounds();
     test_gc_allocator_arithmetic();
     test_gc_invariant_checks();
+    test_temp_directory_name();
     test_runtime_bound_checks();
     test_runtime_growth_arithmetic();
     test_collections();

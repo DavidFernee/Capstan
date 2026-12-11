@@ -3558,6 +3558,22 @@ static CapHost *cap_host_arg_parent(int64_t i, CapStr *rights) {
 #endif
 }
 
+/* The name of a temporary directory: "capstan-" and the hex digits of r, NUL-terminated, written
+   from a table with every index checked against the buffer; 0 (nothing usable) if it does not fit. */
+static int cap_fs_temp_name(char *out, size_t cap, const unsigned char *r, size_t n) {
+    static const char hex[] = "0123456789abcdef";
+    static const char prefix[] = "capstan-";
+    size_t plen = sizeof prefix - 1;
+    if (n > (SIZE_MAX - plen - 1) / 2 || plen + 2 * n + 1 > cap) return 0;
+    memcpy(out, prefix, plen);
+    for (size_t k = 0; k < n; k++) {
+        out[plen + 2 * k] = hex[r[k] >> 4];
+        out[plen + 2 * k + 1] = hex[r[k] & 15];
+    }
+    out[plen + 2 * n] = 0;
+    return 1;
+}
+
 /* host_temp_directory(): a new, empty directory that only this process's user can open,
    created exclusively with a random name and mode 0700 in the system's temporary location
    (never $TMPDIR: the environment does not choose a place, C9, C12), with every right. It is
@@ -3579,8 +3595,7 @@ static CapHost *cap_host_temp_directory(void) {
         if (u) fclose(u);
         if (got != sizeof r) break;
         char name[40];
-        int w = snprintf(name, sizeof name, "capstan-");
-        for (size_t k = 0; k < sizeof r; k++) w += snprintf(name + w, sizeof name - (size_t)w, "%02x", r[k]);
+        if (!cap_fs_temp_name(name, sizeof name, r, sizeof r)) break;
         if (mkdirat((int)base, name, 0700) != 0) { if (errno == EEXIST) continue; break; }
         int fd = openat((int)base, name, CAP_FS_DIR_FLAGS | O_NOFOLLOW);
         struct stat st;
