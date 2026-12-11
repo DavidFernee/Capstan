@@ -2602,16 +2602,16 @@ class Gen:
                 # side of `a.f = e` first.
                 receiver = self.fresh()
                 self.emit(ind, f"{receiver} = {self.e(tgt[1])}")
-                self.emit(ind, f"{receiver}.u_{tgt[2]} = {rhs}")
+                if tgt[2] in LOG_FIELD_NAMES and op == "=":
+                    # Some struct declares this field LogText: the receiver's own type decides,
+                    # when it runs, whether the value meets LogText here (fixed text as written,
+                    # computed text encoded), so that a later += joins to LogText.
+                    self.emit(ind, f"{receiver}.u_{tgt[2]} = {self.e(('logwant', s[3]))} if {tgt[2]!r} in getattr({receiver}, '_logf', ()) else {rhs}")
+                else:
+                    self.emit(ind, f"{receiver}.u_{tgt[2]} = {rhs}")
                 return
             if tgt[0] == "index":
                 self.emit(ind, f"_setidx({self.e(tgt[1])}, {self.e(tgt[2])}, {rhs})")
-            elif tgt[0] == "field" and tgt[2] in LOG_FIELD_NAMES and op == "=":
-                # Some struct declares this field LogText: the receiver's own type decides,
-                # when it runs, whether the value meets LogText here.
-                receiver = self.fresh()
-                self.emit(ind, f"{receiver} = {self.e(tgt[1])}")
-                self.emit(ind, f"{receiver}.u_{tgt[2]} = {self.e(('logwant', s[3]))} if {tgt[2]!r} in getattr({receiver}, '_logf', ()) else {rhs}")
             else:
                 self.emit(ind, f"{self.e(tgt)} = {rhs}")
         elif k == "expr":

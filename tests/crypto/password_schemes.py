@@ -99,7 +99,7 @@ def compiler_sources(root):
 def test_compiler(root, capstanc, cc, d, nt, table):
     """A compiler whose built-in Seachest has this password table (under d/tc)."""
     tr = os.path.join(d, "tc")
-    for sub in ("compiler", "lib/seachest", "tools/seachest"):
+    for sub in ("compiler", "lib/seachest", "tools/seachest", "build"):
         os.makedirs(os.path.join(tr, sub), exist_ok=True)
     for name in os.listdir(os.path.join(root, "compiler")):
         if name.endswith(".cap"):
@@ -108,6 +108,10 @@ def test_compiler(root, capstanc, cc, d, nt, table):
         if name.endswith(".cap"):
             shutil.copy(os.path.join(root, "lib/seachest", name), os.path.join(tr, "lib/seachest", name))
     shutil.copy(os.path.join(root, "tools/seachest/embed.py"), os.path.join(tr, "tools/seachest/embed.py"))
+    # The privileged table this build of the compiler wrote (make): it pins the unchanged compiler
+    # modules by content, so the copies keep their privileges; the regenerated seachest_embed.cap
+    # needs none.
+    shutil.copy(os.path.join(root, "build/privileged_table.cap"), os.path.join(tr, "build/privileged_table.cap"))
     with open(os.path.join(tr, "lib/seachest/builtins.cap"), "w") as f:
         f.write(nt.replace(S_TABLE, table))
     r = run([sys.executable, "-I", os.path.join(tr, "tools/seachest/embed.py")])
