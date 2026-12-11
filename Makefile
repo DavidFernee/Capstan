@@ -113,7 +113,8 @@ PRIV_DEPENDENCIES = lib/shroud/color.cap \
 # tcp_receive() and udp_receive() (raw network bytes) belong to the network library and the network
 # tests that exercise it, pinned by content with the same closure rule, never by a lib/net/ path.
 PRIV_NET_RECEIVE = lib/net/address.cap lib/net/net_errors.cap lib/net/sealed.cap \
-                  tests/net/tcp4_client.cap tests/net/tcp_client.cap tests/net/udp_client.cap
+                  tests/net/tcp4_client.cap tests/net/tcp_client.cap tests/net/udp_client.cap \
+                  tests/net/tcp_client_ipv4.cap tests/net/udp_client_ipv4.cap
 # In a build that passes --seachest-tests (never with --release), the files that may reach Seachest's
 # internals, also pinned by content (compiler/checker.cap, seachest_internals_granted): the compiler
 # modules that call sc_sha256, and Seachest's own tests that need its internals, its test services or

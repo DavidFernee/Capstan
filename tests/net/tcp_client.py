@@ -188,15 +188,16 @@ def ipv6_loopback():
 
 
 def ipv4_variant(tmp):
-    """tcp_client.cap over IPv4 (127.0.0.1, host_tcp4), for a --net-ipv4 build. It stays under
-    a tests/net/ directory, where the raw receive is allowed."""
-    d = os.path.join(tmp, "tests", "net")
-    os.makedirs(d, exist_ok=True)
+    """tcp_client.cap over IPv4 (127.0.0.1, host_tcp4), for a --net-ipv4 build: the checked-in
+    tests/net/tcp_client_ipv4.cap, which must be exactly that variant. It is checked in because the
+    raw receive belongs to texts pinned by content (the Makefile's PRIV_NET_RECEIVE), not to a
+    tests/net/ path (review rv37, B2)."""
     text = open(os.path.join(ROOT, "tests/net/tcp_client.cap")).read()
     if text.count('host_tcp(peer, ') != 1:
         sys.exit("tests/net/tcp_client.cap: expected exactly one host_tcp(peer, ...) to make the IPv4 variant")
-    path = os.path.join(d, "tcp_client4.cap")
-    open(path, "w").write(text.replace('host_tcp(peer, ', 'host_tcp4(peer, '))
+    path = os.path.join(ROOT, "tests/net/tcp_client_ipv4.cap")
+    if open(path).read() != text.replace('host_tcp(peer, ', 'host_tcp4(peer, '):
+        sys.exit("tests/net/tcp_client_ipv4.cap is not tcp_client.cap with host_tcp4: regenerate it")
     return path
 
 

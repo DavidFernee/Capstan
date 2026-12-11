@@ -133,13 +133,15 @@ def main():
     except OSError:
         have6 = False
     with tempfile.TemporaryDirectory() as tmp:
-        d = os.path.join(tmp, "tests", "net")
-        os.makedirs(d)
+        # The IPv4 variant is checked in (the raw receive belongs to texts pinned by content, the
+        # Makefile's PRIV_NET_RECEIVE, not to a tests/net/ path: review rv37, B2); it must be
+        # exactly udp_client.cap with host_udp4.
         text = open(os.path.join(ROOT, "tests/net/udp_client.cap")).read()
         if text.count('host_udp(peer, ') != 1:
             sys.exit('tests/net/udp_client.cap: expected exactly one host_udp(peer, ...)')
-        v4src = os.path.join(d, "udp_client4.cap")
-        open(v4src, "w").write(text.replace('host_udp(peer, ', 'host_udp4(peer, '))
+        v4src = os.path.join(ROOT, "tests/net/udp_client_ipv4.cap")
+        if open(v4src).read() != text.replace('host_udp(peer, ', 'host_udp4(peer, '):
+            sys.exit("tests/net/udp_client_ipv4.cap is not udp_client.cap with host_udp4: regenerate it")
         six = build(capstanc, cc, cflags, tmp, "tests/net/udp_client.cap", "udp_client")
         four = build(capstanc, cc, cflags, tmp, v4src, "udp_client4", ["--net-ipv4"])
         launcher = seccomp_launcher(cc, tmp)
