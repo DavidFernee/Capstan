@@ -1,0 +1,12 @@
+// expect: CWE-863
+// spec: auth.policy
+// Through branches and a Boolean local: both ways out of the `if` grant.
+struct User { int id; }
+struct Doc { int owner; }
+policy CanRead(User u, Doc d) {
+    bool mine = u.id == d.owner;
+    if (mine) { return true; }
+    return d.owner != u.id;
+}
+test "denied" { assert_denied CanRead(new User{id: 2}, new Doc{owner: 1}); }
+int main() { return 0; }
