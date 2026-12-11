@@ -119,9 +119,23 @@ MUTATIONS = [
      "                        rt_poke(v - 16, hdr | 1);",
      "                        rt_poke(v - 16, hdr | 1);\n                        depth += 1048576;",
      {"CAPSTAN_GC_STRESS": "1"}, "mark stack overflow [CWE-787 prevented]"),
-    ("mark-stack depth corrupted by a push",
+    # A depth corrupted by a push is caught by whichever check meets it first: the pop check
+    # when the block being traced has no further unmarked reference, the next push's check
+    # when it has one. Which that is depends on what is already marked, so each case is run
+    # under a policy that makes it certain: with generations off every collection is full
+    # and this program meets the pop check; with the default policy a minor collection meets
+    # the push check. The fault before a pop below reaches the pop check alone.
+    ("mark-stack depth corrupted by a push (every collection full)",
      "                        depth += 1;",
      "                        depth += 1048576;",
+     {"CAPSTAN_GC_STRESS": "1", "CAPSTAN_GC_GEN": "0"}, "mark stack corrupted [CWE-125 prevented]"),
+    ("mark-stack depth corrupted by a push (default policy)",
+     "                        depth += 1;",
+     "                        depth += 1048576;",
+     {"CAPSTAN_GC_STRESS": "1"}, "mark stack overflow [CWE-787 prevented]"),
+    ("mark-stack depth corrupted before a pop",
+     "        if (depth != 0) {\n            if (depth < 0 || 16 * depth > top - base)",
+     "        if (depth != 0) {\n            depth += 1048576;\n            if (depth < 0 || 16 * depth > top - base)",
      {"CAPSTAN_GC_STRESS": "1"}, "mark stack corrupted [CWE-125 prevented]"),
     ("sweep's linking of a dead run steps past a block",
      "                        q += s;",
