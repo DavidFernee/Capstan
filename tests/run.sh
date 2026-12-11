@@ -1151,6 +1151,14 @@ for opt in 0 2 3; do
     bad "runtime unit tests at -O$opt" "$out"
   fi
 done
+# The verify build repeats, at every probe and step, the map checks that ordinary builds
+# make once per operation (runtime/capstan_rt.h, cap_map_invariants_hold).
+if "$CC" -O2 -std=gnu11 -w -DCAP_MAP_VERIFY=1 -I"$ROOT/runtime" "$ROOT/tests/unit/test_runtime.c" -o "$tmp/unit_verify" &&
+    out="$("$tmp/unit_verify")"; then
+  ok "runtime unit tests with CAP_MAP_VERIFY ($out)"
+else
+  bad "runtime unit tests with CAP_MAP_VERIFY" "$out"
+fi
 if out="$($PY "$ROOT/tests/unit/escape_roundtrip.py" 2>&1)"; then ok "$out"; else bad "escape round trip" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/ranges_props.py" 2>&1)"; then ok "$out"; else bad "range properties" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/codegen_literal_order.py" "$C" "$tmp" 2>&1)"; then ok "$out"; else bad "literal operand sequencing" "$out"; fi
@@ -1360,6 +1368,15 @@ for f in $(grep -l '^// expect-stage0: ' "$ROOT"/tests/reject/*.cap); do
   err="$($PY "$ROOT/bootstrap/capstan0.py" "$tmp/rj0.py" "$f" 2>&1 && $PY "$tmp/rj0.py" 2>&1 >/dev/null)"; code=$?
   if [[ $code -eq 101 ]] && grep -qF -- "$s0want" <<<"$err"; then ok "${f#$ROOT/tests/}  (stage 0 stops: $s0want)"; else bad "${f#$ROOT/tests/}" "stage 0: exit $code: $err"; fi
 done
+
+# Concurrency A4: the sendable class of every type kind (Static, Copy, Move, NotSendable), from
+# `capstanc check --sendable`, against the table's `// sendable:` comments.
+section "sendable: the classification of every type kind (concurrency A4)"
+if out="$($PY "$ROOT/tests/sendable/run.py" "$C" "$ROOT/tests/sendable/table.cap" 2>&1)"; then ok "$out"; else bad "sendable classification" "$out"; fi
+if out="$($PY "$ROOT/tests/sendable/run.py" "$C" "$ROOT/tests/sendable/seachest/probe.cap" "$ROOT"/lib/seachest/*.cap 2>&1)"; then ok "$out (Seachest's types)"; else bad "sendable classification of Seachest's types" "$out"; fi
+if out="$("$C" build -o "$tmp/x.c" --sendable "$ROOT/tests/sendable/table.cap" 2>&1)"; then bad "sendable" "--sendable accepted outside check"
+elif grep -qF -- "--sendable applies to check only" <<<"$out"; then ok "--sendable applies to check only"
+else bad "sendable" "$out"; fi
 
 section "recovery: every independent syntax error reported in one run"
 for f in "$ROOT"/tests/recovery/*.cap; do
