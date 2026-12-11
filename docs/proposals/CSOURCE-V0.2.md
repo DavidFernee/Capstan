@@ -706,14 +706,15 @@ with two roles of its own, apart from `PRIV_ALL`:
   its clock and jitter controls. The seven tests that use only `api.cap` are not listed.
 
 Either role counts only in a build that passes `--seachest-tests`, and `--release` refuses that
-flag (exit 2). Test services, the clock and the jitter calibration need `PRIV_SEACHEST_TESTS`; the
+flag (exit 2) for every command that makes a program; `check`, which makes none, keeps it, so that
+the compiler's sources still pass `check --strict --release --seachest-tests` (tests/run.sh). Test services, the clock and the jitter calibration need `PRIV_SEACHEST_TESTS`; the
 compiler's role does not include them. `--privileged-tests` adds `PRIV_SEACHEST_INTERNAL` (never the
 test role) to the files it names, so that a mutant of `compiler/native.cap` still builds in the
 mutation campaign; it already grants `PRIV_ALL`, which is the stronger privilege. The table test
 (`tests/unit/privileged_modules.py`) checks both lists exactly and that no other text holds a
 Seachest role, and refuses a forged `tests/seachest/evil.cap`, `compiler/evil.cap` and
 `ordinary/evil.cap`, a one-byte change to `tests/seachest/timer/timer.cap`, and the genuine timer
-test without the flag or with `--release`.
+test without the flag, or built or tested with `--release`.
 
 **For David.** Beyond the compiler's own modules, the table pins: the formatter
 (`tools/fmt.cap`), the native drivers and the CCAM modules built into them, and Shroud's PNG

@@ -228,9 +228,10 @@ def check_seachest_tests(root, capstanc, work):
     # A release build is never a test build.
     genuine = os.path.join(proj, "ordinary", "timer.cap")
     open(genuine, "wb").write(original)
-    code, out = run([capstanc, "check", "--release", "--seachest-tests", genuine], proj)
-    if code != 2 or "--seachest-tests" not in out:
-        fail("%s: --seachest-tests with --release not refused (exit %d): %s" % (name, code, out[:600]))
+    for cmd in (["build", "-o", os.path.join(proj, "t.c")], ["test", "-o", os.path.join(proj, "t.c")]):
+        code, out = run([capstanc] + cmd[:1] + ["--release", "--seachest-tests"] + cmd[1:] + [genuine], proj)
+        if code != 2 or "--seachest-tests" not in out or os.path.exists(os.path.join(proj, "t.c")):
+            fail("%s: %s --seachest-tests with --release not refused (exit %d): %s" % (name, cmd[0], code, out[:600]))
 
 
 def main():

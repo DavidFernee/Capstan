@@ -71,7 +71,7 @@ public file is `api.cap`.
   - it pins every file of `lib/seachest/` by SHA-256, so a modified, substituted or extra
     module file is refused however its path is written (by the compiler and `capstan native
     --x64`; the prototype `capstan native` drivers without `--x64` do not apply the pins);
-  - only a build that passes `--seachest-tests` (never with `--release`) may reach the
+  - only a build that passes `--seachest-tests` (never a `--release` build) may reach the
     internals, and then only from Seachest's own tests and the compiler modules that need
     them, identified by their text (the SHA-256 the compiler's build pins for them, never
     their path: `tests/seachest/evil.cap` is an ordinary program). Of the module's services,

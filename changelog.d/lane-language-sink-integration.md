@@ -22,7 +22,7 @@
   service). Only the compiler modules of the Makefile's `PRIV_SEACHEST_COMPILER` may call the
   internals, and only the Seachest tests of `PRIV_SEACHEST_TESTS` the internals, test services,
   clock and jitter controls, by their SHA-256 in the same table; `--release` refuses
-  `--seachest-tests`. Design and reject regressions by Codex
+  `--seachest-tests` for every command but `check`. Design and reject regressions by Codex
   (docs/proposals/SEACHEST-TESTS-PIN-V0.1.md).
 - The C emitter writes #1061's unboxed `int?` and `bool?` as `CSource`; the C vocabulary gains
   `CapOptI` and its members, `CAP_OPT_NONE`, `cap_opt_some`, `cap_opt_unbox` and the packed-list
