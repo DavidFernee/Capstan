@@ -1,0 +1,16 @@
+// expect: this assert_denied fails
+// spec: auth.policy auth.tests modes
+// flags: --release
+// A policy that asks another policy.
+struct User { int id; int level; bool admin; bool banned; }
+struct Doc { int owner; int level; }
+policy Owns(User u, Doc d) { return u.id == d.owner; }
+policy CanRead(User u, Doc d) {
+    if (let _g = authorize Owns(u, d)) { return true; }
+    return false;
+}
+test "strangers do not own" { assert_denied Owns(new User{id: 1, level: 1, admin: false, banned: false}, new Doc{owner: 2, level: 1}); }
+test "denied" {
+    assert_denied CanRead(new User{id: 2, level: 1, admin: false, banned: false}, new Doc{owner: 2, level: 3});
+}
+int main() { return 0; }

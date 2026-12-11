@@ -1,0 +1,11 @@
+// expect: this assert_denied fails
+// spec: auth.policy auth.tests modes
+// flags: --release
+// The compiler evaluates the comparison: 3 >= 3 grants.
+struct User { int id; int level; bool admin; bool banned; }
+struct Doc { int owner; int level; }
+policy CanRead(User u, Doc d) { return u.level >= d.level && u.id != d.owner && u.id < d.owner && d.level <= u.level && d.owner > u.id; }
+test "denied" {
+    assert_denied CanRead(new User{id: 1, level: 3, admin: false, banned: false}, new Doc{owner: 2, level: 3});
+}
+int main() { return 0; }

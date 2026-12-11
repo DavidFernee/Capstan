@@ -1,0 +1,11 @@
+// expect: error[CWE-863]: access Doc.read grants every request whatever its arguments
+// spec: auth.policy
+// A value at two offsets is compared exactly: d.level + 1 is always greater than d.level.
+sensitive struct Doc { int owner; int level; }
+struct User { int id; int level; }
+access Doc(User u, Doc d) {
+    read: d.level + 1 > d.level - 2 || u.id == d.owner;
+    write: u.id == d.owner;
+    delete: false;
+}
+int main() { return 0; }

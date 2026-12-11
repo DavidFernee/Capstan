@@ -1,0 +1,54 @@
+// spec: auth.policy auth.tests decl.const stmt.assign expr.order
+// The compiler's evaluation of denial tests (the witnesses of refusal) agrees with generated code
+// where the order of evaluation shows (tests/run.sh, "policy witnesses", builds these tests and
+// runs them).
+// - Review rv23 B1: A is initialised through f(), which reads the later constant B. B has a
+//   literal value, which it has from the start in every backend, so A is 3 in the compiler and
+//   in the program, and CanEdit refuses id 2 in both. (With a B that is not a literal the program
+//   is refused: tests/reject/witness_const_through_*.cap.)
+// - Review rv23 L1: an assignment evaluates the target's receiver, then (for += and -=) the old
+//   value, then the right-hand side, as generated code does (tests/accept/assignment_order.cap).
+struct User { int id; }
+struct Box { int v; }
+struct Holder { Box cur; Box other; }
+int f() { return B + 1; }
+const int A = f();
+const int B = 2;
+policy CanEdit(User u) { return A != 3 || u.id == 7; }
+policy NotOne(User u) { return u.id != 1; }
+int bump(Box b) {
+    b.v = 10;
+    return 1;
+}
+Box pick(Holder h) { return h.cur; }
+int swap(Holder h) {
+    Box t = h.cur;
+    h.cur = h.other;
+    h.other = t;
+    return 1;
+}
+test "a constant initialised through a function has the program's value" {
+    assert_denied CanEdit(new User{id: 2});
+    assert_granted CanEdit(new User{id: 7});
+}
+test "a compound assignment reads the old value before the right-hand side" {
+    Box b = new Box{v: 0};
+    b.v += bump(b);
+    assert_denied NotOne(new User{id: b.v});
+}
+test "an assignment evaluates its receiver before the right-hand side" {
+    Box first = new Box{v: 0};
+    Holder h = new Holder{cur: first, other: new Box{v: 0}};
+    pick(h).v = swap(h);
+    assert_denied NotOne(new User{id: first.v});
+}
+int main() {
+    if (let _g = authorize CanEdit(new User{id: 2})) { println("granted"); } else { println("denied"); }
+    Box b = new Box{v: 0};
+    b.v += bump(b);
+    Box first = new Box{v: 0};
+    Holder h = new Holder{cur: first, other: new Box{v: 0}};
+    pick(h).v = swap(h);
+    println(int_to_str(A) + " " + int_to_str(b.v) + " " + int_to_str(first.v));
+    return 0;
+}

@@ -1,0 +1,25 @@
+// expect: this assert_denied fails
+// spec: auth.policy auth.tests modes
+// flags: --release
+// while, for, break, continue (in both loops) and compound assignment: the odd numbers up
+// to 5 sum to 9.
+int sum_odd(int n) {
+    int total = 0;
+    int i = 0;
+    while (true) {
+        i += 1;
+        if (i > n) { break; }
+        if (i % 2 == 0) { continue; }
+        total += i;
+    }
+    for (int k = 0; k < 6; k += 1) {
+        if (k % 2 == 1) { continue; }
+        total -= 1;
+    }
+    return total + 3;
+}
+policy CanRead(int level) { return sum_odd(level) == 9; }
+test "denied" {
+    assert_denied CanRead(5);
+}
+int main() { return 0; }

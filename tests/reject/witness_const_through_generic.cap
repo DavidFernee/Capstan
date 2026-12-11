@@ -1,0 +1,10 @@
+// expect: error[CWE-457]: the initialiser of constant 'A' may read constant 'B' before 'B' has a value (through plus_b<int>())
+// spec: decl.const decl.generic auth.policy auth.tests
+// As witness_const_through_function.cap, through an instance of a generic function.
+struct User { int id; }
+int plus_b<T>(T x, int n) { return n + B; }
+const int A = plus_b<int>(0, 1);
+const int B = 1 + 1;
+policy CanEdit(User u) { return A != 3 || u.id == 7; }
+test "denied" { assert_denied CanEdit(new User{id: 2}); }
+int main() { return 0; }
