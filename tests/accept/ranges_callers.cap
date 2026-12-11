@@ -1,0 +1,52 @@
+// spec: compiler.ranges
+// Facts about a parameter from every call to its function (compiler/ranges.cap), used only
+// where every call is one the compiler sees: not for an exported function (other modules
+// may call it), not for a generic instance, an interface method or a closure (a name with
+// '$'). Each check marked "proved" is left out; "kept" keeps its check whatever this file's
+// callers pass. tests/run.sh compares the count with --keep-checks and the output with
+// ranges_callers.out. The midpoint lo + (hi - lo) / 2 lies between lo and hi, which keeps
+// the binary split's ranges bounded (as in bench/calls.cap).
+// expect-proved: 10
+
+// Called with 0..9 only, and private: i * 7 + 3 proved (2).
+int inner(int i) { return i * 7 + 3; }
+
+// The same body, exported: kept, although every call here passes 0..9.
+export int outer(int i) { return i * 7 + 3; }
+
+// A generic instance: kept.
+int scaled<T>(T tag, int n) { return n * 5 + 1; }
+
+// Called only from a closure, whose parameter may be anything: kept.
+int via_closure(int i) { return i * 9 + 1; }
+
+// The binary split: lo, hi stay in 0..2^48; hi - lo (twice), the midpoint's + and /, and
+// leaf's * and + are proved (6); the final + of two results is kept: leaf returns up to
+// 7 * 2^48 + 3, so the result bound, that much times hi - lo, can overflow
+// (tests/accept/ranges_results.cap has a leaf whose result bound proves it).
+int leaf(int i) { return i * 7 + 3; }
+int split(int lo, int hi) {
+    if (hi - lo == 1) { return leaf(lo); }
+    int mid = lo + (hi - lo) / 2;
+    return split(lo, mid) + split(mid, hi);
+}
+
+int main() {
+    int sum = 0;
+    for (int i = 0; i < 10; i += 1) {                    // i += 1 proved
+        sum += inner(i);
+        sum += outer(i);
+        sum += scaled<string>("t", i);
+    }
+    fn(int) -> int f = |int a| via_closure(a);
+    sum += f(4);
+    sum += split(0, 64);
+    // A midpoint of a variable that is assigned is not a midpoint fact: the - and + kept (the
+    // division by the literal 2 is proved, as any division by a non-zero literal is).
+    int lo = 0;
+    lo += 2;
+    int hi = 40;
+    int m = lo + (hi - lo) / 2;
+    println(int_to_str(sum) + " " + int_to_str(m));
+    return 0;
+}

@@ -659,6 +659,12 @@ refusing actors (D11), the model and proofs.
   I/O goes through the event loop or an I/O thread that answers with messages)*. No concurrency
   guarantee is implied by the current language/runtime
 
+
+*Also in v0.7 (David, 11 December 2026):*
+- **Environment authority for secrets:** `secret_env` takes the `Environment` authority (with secret names marked in the `host_env` list), so `main` can delegate a secret read. Today it is callable only in `main` or a test (#1071).
+- **Per-authority grant check at compile time:** check that the particular `Environment` passed to `env_get` grants the name, for example through authority types that carry their names. Today the compiler checks the whole program and the per-authority check is a stop at run time (#1071).
+- **Investigation: compile-time validation of library constants,** starting with `std/regex` patterns, so an invalid regex literal is a compile error. Today it is reported at run time (#1072).
+
 ### v0.8 — Policies, proven *(in progress; protected-by-default done)*
 *Status at 10 December 2026:* the protected-by-default rule and `access` blocks (stage 1) are
 on `main`. Remaining: SMT-checked `assert never` properties, the proof that guarding policies

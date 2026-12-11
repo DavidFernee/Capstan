@@ -1,0 +1,8 @@
+// expect: grants every request whatever its arguments
+// spec: auth.policy
+// `u.id + 0` is `u.id`, so the first comparison is of a value with itself.
+struct User { int id; int level; }
+struct Doc { int owner; int level; }
+policy CanRead(User u, Doc d) { return u.id == u.id + 0 || d.owner == 0; }
+test "denied" { assert_denied CanRead(new User{id: 2, level: 1}, new Doc{owner: 1, level: 3}); }
+int main() { return 0; }

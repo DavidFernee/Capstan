@@ -29,7 +29,9 @@ const int CCAM_HEAP_MAX_OBJECTS = 65536;
 const int CCAM_HEAP_MAX_FIELDS = 4096;
 const int CCAM_HEAP_MAX_ARRAY_CAPACITY = 65536;
 
-export opaque struct CCAMHeapIdentity {}
+// An arena's identity. Only a heap created with valid limits has a live one: the invalid
+// reference and a heap whose creation failed carry a dead identity, which no grant is issued for.
+export opaque struct CCAMHeapIdentity { bool live; }
 export opaque struct CCAMHeapRef { CCAMHeapIdentity identity; int object_id; }
 export struct CCAMHeapValue { int kind; int int_value; bool bool_value; CCAMHeapRef? reference; }
 
@@ -104,7 +106,7 @@ int ccam_heap_max_int(int a, int b) {
     return b;
 }
 
-export CCAMHeapRef ccam_heap_invalid_ref() { return new CCAMHeapRef{identity: new CCAMHeapIdentity{}, object_id: 0}; }
+export CCAMHeapRef ccam_heap_invalid_ref() { return new CCAMHeapRef{identity: new CCAMHeapIdentity{live: false}, object_id: 0}; }
 export CCAMHeapValue ccam_heap_int(int value) { return new CCAMHeapValue{kind: CCAM_HEAP_VALUE_INT, int_value: value, bool_value: false, reference: none}; }
 
 export CCAMHeapValue ccam_heap_bool(bool value) { return new CCAMHeapValue{kind: CCAM_HEAP_VALUE_BOOL, int_value: 0, bool_value: value, reference: none}; }
@@ -146,7 +148,7 @@ export CCAMHeapCreateResult ccam_heap_create_bounded(
         return new CCAMHeapCreateResult{
             ok: false,
             heap: new CCAMHeap{
-                objects: new List<CCAMHeapObject>(), identity: new CCAMHeapIdentity{},
+                objects: new List<CCAMHeapObject>(), identity: new CCAMHeapIdentity{live: false},
                 max_bytes: 0, max_objects: 0, bytes_used: 0,
                 max_work: 0, work_used: 0,
                 max_temporary_bytes: 0, temporary_peak_bytes: 0, next_id: 1
@@ -158,7 +160,7 @@ export CCAMHeapCreateResult ccam_heap_create_bounded(
         ok: true,
         heap: new CCAMHeap{
             objects: new List<CCAMHeapObject>(),
-            identity: new CCAMHeapIdentity{},
+            identity: new CCAMHeapIdentity{live: true},
             max_bytes: max_bytes,
             max_objects: max_objects,
             bytes_used: 0,
@@ -573,7 +575,10 @@ export CCAMHeapValueResult ccam_heap_map_remove(CCAMHeap heap, CCAMHeapRef refer
     return ccam_heap_value_ok(ccam_heap_bool(true));
 }
 
-public policy CCAMHeapIdentityBound(CCAMHeapIdentity identity) { return true; }
+// The grant binds an arena's identity (struct roles are bound by identity), so a protected call
+// with a reference from another arena stops with CWE-639. The policy itself refuses a dead
+// identity: it must be able to refuse (CWE-863), and a public policy is allowed only on routes.
+policy CCAMHeapIdentityBound(CCAMHeapIdentity identity) { return identity.live; }
 
 protected(CCAMHeapIdentityBound) void ccam_heap_require_identity(
     Grant<CCAMHeapIdentityBound> grant, CCAMHeapIdentity candidate
@@ -2082,4 +2087,9 @@ test "join rejects mismatched list provenance and publishes one object on succes
     assert(ccam_heap_tainted_len(heap, joined.reference).value == 9);
     assert(ccam_heap_tainted_get(heap, joined.reference, 4).value == 45);
     assert(!ccam_heap_bytes_len(heap, joined.reference).ok);
+}
+
+test "a dead arena identity gets no grant" {
+    assert_denied CCAMHeapIdentityBound(new CCAMHeapIdentity{live: false});
+    assert_granted CCAMHeapIdentityBound(new CCAMHeapIdentity{live: true});
 }

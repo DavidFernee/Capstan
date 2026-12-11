@@ -24,7 +24,9 @@ The stable core of the language (the part that will not change before 1.0) is sp
   (`enum E { A() }`), empty bindings (`case A()`) and an enum with no variants (`enum E { }`).
   A variant without values is written `E.A`, not `E.A()`. The arrow of a function type and of
   a closure's result is the single symbol `->`, with no space in it. `new List<T>()` and
-  `new Map<T>()` take no `?`.
+  `new Map<T>()` take no `?`. `new List<T>(n, v)` makes a list of `n` elements, each `v` (`n`
+  evaluated first); a negative `n`, or one beyond the limit on one list, stops the program with
+  CWE-789. `new Map<T>()` takes no arguments.
 
 ## Types
 
@@ -482,6 +484,61 @@ Struct values are intended to be references to heap objects, not inline copies o
 
 These are language-level semantics. They do not prescribe a particular collector or object layout. A runtime implementation must preserve them across allocation, collection, compiler lowering and native execution.
 
+## Concurrency: sendable classification
+
+**Status:** not yet stable. Part A4 of the concurrency plan
+(`docs/proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md` on `lane/runtime/concurrency-plan`, with
+David's decisions D1, D18, D24 and D25 of 10 December 2026). Capstan has no actors yet, so no
+value is ever sent: the checker computes the classification (`sendable_type`, `sendable_expr` in
+`compiler/checker.cap`) and `capstanc check --sendable` reports it, and nothing else uses it until
+actor declarations and sends (A9, A10) make it a rule. Nothing changes at run time. Stage 0
+(`bootstrap/capstan0.py`) performs none of these checks.
+
+Every type is in exactly one class. The class of a type is the join, in the order
+Static < Copy < Move < NotSendable, over every type reachable from it through fields, variant
+payloads, elements and optionals, after generic instantiation (a generic instance is classified
+as the concrete type it is). Each reachable type is visited once, so recursive types need no
+special rule. Anything not named below is NotSendable: the classification fails closed.
+
+| Class | On send | Types |
+|---|---|---|
+| Static | the receiver may be given the same value: it is immutable and has no identity | `int`, `bool`, an enum none of whose variants has a payload, an optional of these; a string literal as an expression |
+| Copy | deep-copied into the receiver's heap; aliasing and cycles inside the value preserved | every plain or `public` struct, an enum with payloads, `List<T>`, `Map<T>`, `string`, `Tainted` (label kept), `Secret` (copied into secret pages), `Html`, `LogText`, `CsvText`, `NetAddress` (an address and port, holding no resource; the authority is the `TcpAuthority` or `UdpAuthority` made from it), provided every reachable part is Static or Copy |
+| Move | handed over by identity, never copied; A10 will require that the sender gives it up (below: not yet checked) | the host authorities and owned host handles (`Directory`, `TcpAuthority`, `UdpAuthority`, `TcpStream`, `UdpChannel`, `NetDeadline`, `ShmAuthority`, `SharedMemory`, `DisplayConnection`, `StandardOutput`, `MonotonicClock`, `BootClock`, `WallClock`), and an optional or enum value carrying one directly (`Directory?`, `Result<TcpStream, E>`); the linear runtime objects `Credit`, `Link`, `Reply` and `Budget` when they exist |
+| NotSendable | refused | `Grant<P>`; function values (a closure can capture references); lockable and linear structs; `opaque` structs (their module may rely on there being one value: a DRBG state, a key's use count, a key it zeroises); `sensitive` structs (their access rules do not yet extend to another actor); structs with a `private` field (an invariant of their module); every struct declared in Seachest; a struct or enum with a modifier this table does not name; a Move type reached through a struct, `List` or `Map` (another name for the container would keep the authority); any type containing one of these; any type this table does not name |
+
+- **Strings (D24).** The type `string` is Copy: a string computed at run time lives in the heap of
+  the actor that made it, and a type cannot say whether a value was computed. A string literal is
+  static data, so the literal expression is Static (`sendable_expr`); once stored in a variable,
+  field or collection it is just a `string`. A sender may therefore pass a literal without a copy,
+  and the copier (P3) may skip a string it finds in static data, but no rule relies on the
+  difference.
+- **Static values are never pointers into a sender's heap.** Today `int?` and every enum value are
+  allocated on the heap; P3 rebuilds such a value in the receiver (its tag or its integer) unless
+  it lives in static data, and P2 moves string literals' storage out of every actor heap.
+- **Move is not yet checked; A10 will require it.** Today nothing is sent, and host handles are not
+  linear in the checker. Move is sound only once A10's send rule enforces: (a) a Move value is sent
+  only from a local binding that is dead afterwards and has no other live alias, so host handles
+  and every enum or optional carrying one become affine (assignment and a `match` or `if (let ...)`
+  binding consume them); (b) never from a field, from a parameter still used afterwards, or from a
+  closure capture; (c) close and ownership tracking move to the receiver. A user's
+  `linear struct` is not Move: it stands for a resource of the actor that holds it.
+- **Secret.** A `Secret` is Copy (D25). A10's deep copy must place it in the receiver's secret
+  pages, zeroised when freed; the sender's copy stays live, so the key material is resident twice
+  until one side drops it.
+- **Opaque and module state.** An `opaque` struct, a struct with a `private` field and every
+  Seachest struct are NotSendable, and so is anything that reaches one by any path (a field, a
+  `List` or `Map` element, an optional, an enum payload, a generic instance's argument). There is
+  no opt-out marker for a value-like opaque type; one would be a design decision.
+- **Closures.** A function value is NotSendable, whatever its closures capture.
+
+`capstanc check --sendable files...` checks the program and then prints, for every parameter and
+declared local of every function and test, one line
+`file:line: sendable name: type: Class (detail)`, with `; initialiser: Class (detail)` when the
+initialiser's class differs from the type's (a string literal). Generic functions report one line
+per instance. `tests/sendable/table.cap` lists every type kind with its expected class, and
+`tests/sendable/seachest/probe.cap` Seachest's types.
+
 ## Statements
 
 `T name = expr;`, `target = expr;`, `target += expr;`, `target -= expr;`, `if (cond) {...} else {...}`,
@@ -551,7 +608,7 @@ explicitly. Their meaning therefore never depends on precedence.
 | Receiver | Methods |
 |---|---|
 | `string`, `Tainted` | `len()`, `at(i)` → byte as `int`, `slice(a, b)` → same type |
-| `List<T>` | `len()`, `push(v)`, indexing `xs[i]`, `xs[i] = v` |
+| `List<T>` | `len()`, `push(v)`, indexing `xs[i]`, `xs[i] = v`; created by `new List<T>()` (empty) or `new List<T>(n, v)` (`n` elements, each `v`) |
 | `Map<T>` | `get(k)` → `T?`, `set(k, v)`, `has(k)`, `keys()` → `List<string>` |
 
 ## Built-in functions
@@ -573,7 +630,7 @@ explicitly. Their meaning therefore never depends on precedence.
 | `join(list, sep)`, `exit(code)`, `assert(cond)` | `List<string>` joins to `string`; `List<Tainted>` joins to `Tainted` and preserves untrusted provenance. The runtime computes the output size and allocates the result once. |
 | `validate_ident(t)` → `string?`, `validate_int(t)` → `int?` | validators: the safe ways out of `Tainted` |
 | `escape_html(t)` → `Html`, `escape_log(t)` → `LogText`, `escape_c(t)` → `string` | escapers. `escape_log()` may explicitly re-encode an existing contextual value (`Html`, `CsvText` or `LogText`) for terminal/log output. `escape_html()` output is safe in element text and in a quoted attribute value; joined to literal HTML in the same expression, it is an error (CWE-79) inside a tag outside a quoted value, in an event-handler (`on…`) or URL or style attribute (`href`, `src`, `action`, `style` and others), or inside `<script>`, `<style>` or a comment |
-| `trust(t, "justification")` → `string` | explicit escape hatch; always reported as an AUDIT warning |
+| `trust(t, "justification")` → `string` | explicit escape hatch for development builds: reported as an AUDIT warning, and an error (CWE-20) under `--release`, so no release build contains one |
 | `validate_path(t)` → `string?` | a relative path with no `.` or `..` segments (CWE-22) that does not begin with `-` (CWE-88), each of whose segments names exactly the file it spells on every supported target. Refused segments: any beginning with `..` (`...`, `..namedfork`; CWE-32, 33, 72); any ending with `.` (CWE-42, 43); a Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM0`–`9`, `LPT0`–`9`, with or without an extension, in any case; CWE-66, 67); any beginning with `._` (AppleDouble); and any longer than 255 bytes. `.hidden`, `a..b`, `CONSOLE` and `LPT10` are accepted. Validation is not confinement: see STDLIB-V06 §2 |
 | `validate_range(t, min, max)` → `int?` | an integer within bounds (CWE-1284) |
 | `escape_csv(t)` → `CsvText` | one quoted CSV field, with formula leaders (including leading whitespace and supported full-width variants) neutralised (CWE-1236) |
@@ -606,6 +663,39 @@ explicitly. Their meaning therefore never depends on precedence.
 | `clock_now_ms(clock)` → `int`, `host_close(handle)` | monotonic milliseconds (a regression poisons the clock); `host_close` releases any host handle exactly once (and its shared-memory reservation); later operations give `HOST_INVALID_CAPABILITY` (-2). Error codes are in `lib/shroud/host_errors.cap` |
 
 In v0.1, `sql_query` and `run` are demonstration sinks: they print what they would execute.
+
+### Regular expressions (`std/regex`, not yet stable)
+
+`lib/std/regex.cap` ([REGEX-V0.1.md](proposals/REGEX-V0.1.md)) matches in linear time; there is no
+other regular-expression engine (CWE-1333).
+
+- `regex_compile(const string pattern)` → `Regex?`: the pattern is a constant parameter, so it is
+  program text (`error[CAP-CONST]` otherwise); `none` if it is malformed, uses an unsupported
+  construct or exceeds a bound, and `regex_error(pattern)` gives the reason (`REGEX_ERR_…`).
+  `Regex` is opaque.
+- `regex_match(re, input, max_steps)` matches the whole input; `regex_search(re, input, max_steps)`
+  finds the leftmost-first match anywhere. Both take `Tainted` and return a `RegexMatch` with
+  `status()` (`REGEX_MATCHED`, `REGEX_NO_MATCH`, `REGEX_OVER_BUDGET`, `REGEX_BAD_UTF8`),
+  `matched()`, `refused()`, `steps()`, `start(k)`, `end(k)` (byte offsets, -1 if group `k` took no
+  part) and `group(k)` → `Tainted?`. `regex_budget(re, n)` is a step budget that always suffices
+  for `n` bytes; steps count all the work, including the working memory a match allocates and
+  every capture slot it copies.
+- Matching is a Pike VM over a Thompson NFA: at most `regex_budget` steps, O(|pattern| × |input|),
+  and memory bounded by the compiled pattern, never by backtracking. So backreferences,
+  lookahead, lookbehind, atomic groups and possessive quantifiers are refused, as are named groups,
+  inline flags, `\b` and other anchor escapes, `\p{…}` and `\u`.
+- Syntax: literals, `.`, classes `[…]` and `[^…]` over code points, `\d \w \s` and their
+  complements (ASCII), `\n \t \r \f \v \xHH`, an escaped ASCII punctuation character, `^` and `$`
+  (start and end of the input only), `(…)`, `(?:…)`, `|`, `* + ? {m} {m,} {m,n}` and their lazy
+  forms. An unescaped `]` or `}` outside a class, or `[` inside one, is malformed.
+- Bounds: `REGEX_MAX_PATTERN` (4,096 bytes), `REGEX_MAX_DEPTH` (32 nested groups),
+  `REGEX_MAX_REPEAT` (1,000), `REGEX_MAX_STATES` (4,096 NFA instructions after counted repetition
+  is expanded), `REGEX_MAX_GROUPS` (16).
+- Patterns and inputs are UTF-8 and are matched by code point; an input that is not valid UTF-8
+  is refused as a whole. Captures are slices of the input and stay `Tainted`.
+- Whether an input matches never differs from Python's `re`, but captures and search spans can
+  where an unbounded repetition's body matches the empty string: such an iteration is never taken
+  (`(a*)*` on `aa` captures `0..2`, Python `2..2`). See the design note, §6.
 
 
 ## Hash and password schemes
@@ -698,6 +788,57 @@ claimed to provide that property.
   unambiguous.
 - Policy analysis:
   - `return true;` without `public` is an error (CWE-862).
+  - A policy must be able to refuse (CWE-863). Whether it can is undecidable in general, so the
+    guarantee is a witness, not an analysis of the policy's text: **every build (`check`,
+    `build`, `test` and `native`, with or without `--release`, and the language server) is
+    refused unless, for every non-public policy, the compiler has itself evaluated at least one
+    `assert_denied P(...)` of the program's tests and found the request denied**, and no
+    `assert_denied` it evaluated was found granted (David's decision of 10 December 2026: a
+    policy that can never refuse is an error in every build). One request refused is exactly
+    "this policy can refuse". The compiler runs each test's
+    statements in order, up to the first assertion that fails or statement it cannot evaluate.
+    It evaluates `int`, `bool` and string literals and constants; struct, enum, optional and
+    list values; fields, indexing, `len` and `push`; `+ - * / %` where the result cannot stop
+    the program; comparisons, `!`, `&&`, `||`; locals and assignment; `if`, `if (let ...)`,
+    `while`, `for`, `match`, `return`, `break`, `continue`; calls to the program's own
+    unprotected functions and methods; `authorize`; and the two policy assertions, within
+    200,000 steps a test and 48 nested calls. It does not evaluate builtins, maps, string
+    operations other than `==`, `!=` and `len`, or function values. An `assert_denied` it could
+    not evaluate is not a witness: not being able to tell is never acceptance. An assignment
+    is evaluated in the order of generated code: the target's receiver, then for `+=` and `-=`
+    the old value, then the right-hand side. Constants are evaluated only once the program has
+    passed the rule that no initialiser reads a constant before it has a value (CWE-457), so
+    the compiler and the program give every constant the same value. Only tests that contain a
+    policy assertion are evaluated. The findings are errors (`this assert_denied fails`,
+    `policy 'P' is not shown to refuse a request`, `policy 'P' has no test showing a request
+    being denied`).
+  - A policy that has no such witness is, in every build, also run by the same evaluator on
+    symbolic arguments, once for every outcome of the comparisons it makes on them, and is an
+    error (CWE-863, `grants every request whatever its arguments`) if every outcome returns
+    `true`. Two operands are one variable: equal or not, and for ints less, equal or greater,
+    so `a <= b || b <= a` and `a == b || a < b || a > b` cover every case. A value compared
+    with itself is equal (`x + 0`, `x - 0` and `x * 1` are `x`); any other `bool` that depends
+    on the arguments is a variable of its own; constants, locals, assignments, loops (64 turns)
+    and calls to the program's own functions are simply evaluated, so `u.id == u.id ||
+    d.owner == d.owner`, `a < b || b <= a`, a `const bool` that is true and a function that
+    only returns true are all seen. An int at a constant offset (`x + 1`, `x - 2`) is that value
+    moved, so `x + 1 > x` is decided too, and whether a symbolic map holds a key is a `bool` of
+    its own. This analysis only ever refuses: a policy it cannot decide is left to the witness.
+    Its budget is 65,536 outcomes and 250,000 steps (starting an outcome costs 32 of them, so
+    the budget bounds the time, about 0.1 s), and a policy over the budget is an error in every
+    build (`too complex to show it can refuse`): running out of budget is never acceptance. Both
+    steps run only on a program with no other errors.
+  - All of this evaluation (the tests, the symbolic runs and the access clauses below) shares
+    one budget of 5,000,000 steps per compilation, so that many policies cannot add up to an
+    unbounded compile time or an unresponsive language server. Once it is spent nothing more is
+    evaluated, and every policy and access clause not yet shown to refuse is an error.
+  - A `public policy` grants every request (David's decisions of 10 December 2026). It is
+    allowed only on routes: it must be named by a `route ... public policy`, and naming it in
+    `authorize`, `assert_denied`, `assert_granted` or `protected(...)` is an error (CWE-862), as
+    is a public policy no route names. It is refused in a release build (CWE-862), as `trust()`
+    is, and it always gets an audit note (`warning[AUDIT]`, which `--strict` does not make an
+    error).
+  - Nothing requires that a policy can grant: one that always refuses fails safe.
   - `Tainted` parameters are an error (CWE-807).
   - An ignored parameter is a warning (CWE-639).
   - Comparing against a string literal is a warning (CAP-ROLE).
@@ -768,8 +909,25 @@ claimed to provide that property.
   Protected handlers already hold a grant, and code reached only from `main` or a test is not
   affected (assumption A1: the operating system authenticates the user who runs `main`).
   The dispatch itself comes with the HTTP server (Topsail); until then routes are checked only.
-- Every non-public policy needs a test containing `assert_denied P(...)`. Without one it is a
-  warning, and an error under `--release`.
+- Every non-public policy needs a test containing `assert_denied P(...)`. Without one it is an
+  error (CAP-TEST) in every build. The compiler also evaluates the denial tests and needs one
+  that it finds denied (see "Policy analysis" above), so a test that exists but would fail, or
+  that never reaches its `assert_denied`, does not satisfy the rule.
+- `access S (User u, S d) { read: cond; write: cond; delete: cond; }` states who may act on the
+  `sensitive` struct `S` ([AUTHORISATION-SPECS](architecture/AUTHORISATION-SPECS.md)). Each
+  condition is in a small logic (comparisons, `&&`, `||`, `!`, `has()` on a `Map` field, fields
+  of the two parameters, literals and enum values, and adding or subtracting a literal) and must
+  be able to refuse, in every build (CWE-863). An access block has no tests, so the compiler
+  finds the witness itself: it runs the condition on symbolic arguments for every outcome of its
+  comparisons, and for an outcome that refuses it constructs a request with those outcomes (ints
+  that satisfy the comparisons' difference constraints, strings and enums from their
+  equalities, with an enum taking a variant without a payload, and map entries as chosen) and
+  evaluates the condition on it concretely. A refusal there is the witness. A condition true in
+  every outcome (`true`, `w.name == w.name`, `x == y || x != y`, `d.level + 1 > d.level`) is
+  refused as granting every request; one whose refusing outcomes describe no request (`a < b ||
+  b < c || c <= a`, or naming every variant of an enum) is refused as not shown to refuse; and
+  so is one over the budget. A literal `true` has no meaning of its own: a struct anyone may
+  read, write or delete is not sensitive.
 
 ## Memory and limits
 
@@ -825,19 +983,27 @@ Warnings are errors under `--strict`. Names starting with `_` are exempt from th
 | CWE-252 | result of `write_file()` ignored |
 | CWE-639 | policy ignores one of its parameters |
 | CAP-ROLE | policy compares against a string literal |
-| CAP-TEST | policy without a denial test (error under `--release`), or test that asserts nothing |
-| AUDIT | use of `trust()` |
+| CAP-TEST | policy without a denial test (an error in every build), or test that asserts nothing |
+| CWE-863 | (an error in every build) an `assert_denied` the compiler evaluated and found granted, a policy with no `assert_denied` the compiler evaluated and found denied, or an access clause not shown to refuse |
+| AUDIT | use of `trust()`; a `public policy` (never made an error by `--strict`; refused under `--release`) |
 
 ## Compiler modes
 
 ```
-capstanc check [--strict] [--release] files...
+capstanc check [--strict] [--release] [--sendable] files...
 capstanc build -o out.c [--strict] [--release] files...
 capstanc test  -o out.c [--strict] files...
 ```
 
-`--strict` turns every warning into an error. `--release` makes missing policy tests errors.
+`--strict` turns every warning into an error (except the audit note of a `public policy`).
+`--release` refuses `trust()` (CWE-20), every `public policy` (CWE-862) and debug switches left
+on (CWE-489). In every build, with or without `--release`, every non-public policy needs an
+`assert_denied` that the compiler has evaluated and found denied, and every access clause a
+request the compiler constructed and found refused (CWE-863). The checks are made by `capstanc`
+itself for every command, so no artifact, C or native, is written for a program that fails them.
 `--keep-checks` emits every run-time check, including those the range analysis proves unnecessary.
+`--sendable` (check only) also prints each parameter's and local's sendable class (see
+"Concurrency: sendable classification").
 
 ## Formatter
 
@@ -932,6 +1098,7 @@ When the language gains a feature, add its area here and its tests together.
 | `decl.interface` | interfaces, impls, constraints and static dispatch |
 | `decl.try` | `Result` and `?` error propagation |
 | `decl.closure` | function types and closures |
+| `concurrency.sendable` | the sendable classification (not yet stable): Static, Copy, Move, NotSendable |
 | `stmt.control` | `if`, `while`, `for`, `break`, `continue` |
 | `stmt.assign` | assignment and compound assignment, `++`, `--` |
 | `stmt.match` | `match`, exhaustiveness, bindings |
