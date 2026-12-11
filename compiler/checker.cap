@@ -97,7 +97,9 @@ void privilege_closure(Checker c, List<Node> decls) {
     List<Map<string>> refs = new List<Map<string>>();
     for (int j = 0; j < decls.len(); j += 1) {
         Map<string> into = new Map<string>();
-        closure_node(owner, into, decls[j]);
+        Map<int> locals = new Map<int>();
+        closure_locals(decls[j], locals);
+        closure_node(owner, locals, into, decls[j]);
         refs.push(into);
     }
     List<int> pins = new List<int>();
@@ -179,13 +181,25 @@ bool privilege_generated(string name) {
 }
 
 // The names n (a declaration of file `file`, or a part of one) uses that some other declaration owns.
-void closure_node(Map<int> owner, Map<string> into, Node n) {
-    if (n.k == N_CALL || n.k == N_VAR || n.k == N_NEW || n.k == N_AUTHORIZE || n.k == N_TYPEARG || n.k == N_IMPL) {
+// The names a declaration binds for itself (parameters, locals, `if (let x = ...)`, case
+// bindings): a use of one of them is not a use of a declaration of the same name elsewhere.
+// Shadowing is refused, so a name bound in a declaration means the binding wherever it is used there.
+void closure_locals(Node n, Map<int> into) {
+    if ((n.k == N_PARAM || n.k == N_DECL) && n.s != "") { into.set(n.s, 1); }
+    if ((n.k == N_IF || n.k == N_WHILE) && n.s2 != "") { into.set(n.s2, 1); }
+    for (int i = 0; i < n.kids.len(); i += 1) { closure_locals(n.kids[i], into); }
+}
+
+void closure_node(Map<int> owner, Map<int> locals, Map<string> into, Node n) {
+    if (n.k == N_CALL || n.k == N_VAR) {
+        if (n.s != "" && owner.has(n.s) && !locals.has(n.s)) { into.set(n.s, n.s); }
+    }
+    if (n.k == N_NEW || n.k == N_AUTHORIZE || n.k == N_TYPEARG || n.k == N_IMPL) {
         if (n.s != "" && owner.has(n.s)) { into.set(n.s, n.s); }
     }
     if (n.k == N_ENUMVAL && n.s2 != "" && owner.has(n.s2)) { into.set(n.s2, n.s2); }
     if (let t = n.ty) { closure_type(owner, into, t); }
-    for (int i = 0; i < n.kids.len(); i += 1) { closure_node(owner, into, n.kids[i]); }
+    for (int i = 0; i < n.kids.len(); i += 1) { closure_node(owner, locals, into, n.kids[i]); }
 }
 
 void closure_type(Map<int> owner, Map<string> into, Type t) {

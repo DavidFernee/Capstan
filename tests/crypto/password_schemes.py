@@ -118,7 +118,10 @@ def test_compiler(root, capstanc, cc, d, nt, table):
     if r.returncode != 0:
         raise RuntimeError(f"embed.py failed: {(r.stdout + r.stderr)[:400]}")
     # The compiler reaches Seachest's internals, which only a build that says so may do.
-    r = run([capstanc, "build", "--seachest-tests", "-o", os.path.join(d, "tc.c")] + [os.path.join(tr, n) for n in compiler_sources(root)])
+    # Its seachest_embed.cap is regenerated, so not pinned: the closure rule would take the
+    # privileges of every module that reaches it. A test compiler is a test of the compiler, which
+    # names its sources with --privileged-tests (CSOURCE-V0.2 section 12).
+    r = run([capstanc, "build", "--seachest-tests", "--privileged-tests", "-o", os.path.join(d, "tc.c")] + [os.path.join(tr, n) for n in compiler_sources(root)])
     if r.returncode == 0:
         r = run([cc, "-O1", "-std=gnu11", "-w", "-I", os.path.join(root, "runtime"), os.path.join(d, "tc.c"), "-o", os.path.join(d, "tcapstanc")])
     if r.returncode != 0:
