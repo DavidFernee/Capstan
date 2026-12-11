@@ -770,6 +770,19 @@ else
   bad "std/encoding differential test" "$out"
 fi
 
+section "std/regex: linear-time regular expressions, Pike VM, no backtracking (lib/std/, CWE-1333)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/regex.cap" "$ROOT/tests/std/regex_tests.cap" 2>&1)"; then
+  ok "std/regex: $(tail -n 1 <<<"$out")"
+else
+  bad "std/regex tests" "$out"
+fi
+# shellcheck disable=SC2086  # std_native is empty or one word
+if out="$(python3 -I "$ROOT/tests/std/regex_diff.py" "$ROOT" $std_native 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "std/regex differential test" "$out"
+fi
+
 section "Capstan-native verification: Bosun transaction lifecycle and WAL model"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/bosuns_locker_protocol.cap" 2>&1)"; then
   ok "transaction typestate, cancellation boundary, recovery idempotence and WAL durability ordering"
@@ -1263,6 +1276,93 @@ expect_reject() {   # dir label
 section "reject: vulnerabilities rejected at compile time"; expect_reject reject
 section "diagnostics: ordinary errors"; expect_reject diagnostics
 
+section "policy witnesses: the compiler's evaluation of denial tests agrees with the built tests (CWE-863)"
+# Every build is refused unless the compiler has itself evaluated an assert_denied for every
+# policy and found it denied (compiler/checker.cap, "witnesses of refusal"). The guarantee rests
+# on that evaluation agreeing with the program, so each verdict is compared with the test
+# program built from the same file: where the compiler finds every assert_denied denied, every
+# test passes; where it finds one granted, that test fails when run. A file the compiler refuses
+# cannot be built as it is, so its policies are rewritten as functions first
+# (tests/fuzz/policy_functions.py), which computes the same decisions.
+for f in "$ROOT/tests/accept/policy_witness.cap" "$ROOT/tests/accept/policy_witness_order.cap" "$ROOT/tests/accept/policy_witness_after_access.cap"; do
+  n="accept/$(basename "$f")"; want="$(grep -c '^test ' "$f")"
+  if "$C" check --release "$f" >"$tmp/log" 2>&1 && "$C" test -o "$tmp/pw.c" "$f" >>"$tmp/log" 2>&1 && "$CC" $CFLAGS "$tmp/pw.c" -o "$tmp/pw" \
+     && "$tmp/pw" >"$tmp/pwout" 2>&1 && grep -q "^$want test(s), 0 failed" "$tmp/pwout"; then ok "$n: every denial the compiler found is a test that passes"
+  else bad "policy witnesses ($n)" "$(tail -3 "$tmp/log" "$tmp/pwout" 2>/dev/null | tr '\n' ' ')"; fi
+done
+for f in "$ROOT"/tests/reject/witness_granted_*.cap; do
+  n="reject/$(basename "$f")"
+  out="$("$C" check "$f" 2>&1)"; code=$?
+  if [[ $code -ne 1 ]] || ! grep -qF "error[CWE-863]: this assert_denied fails" <<<"$out"; then bad "$n" "without --release the failing denial should be an error too: $(head -1 <<<"$out")"; continue; fi
+  if ! $PY "$ROOT/tests/fuzz/policy_functions.py" "$f" "$tmp/wg.cap" 2>"$tmp/log" || ! "$C" test -o "$tmp/wg.c" "$tmp/wg.cap" >>"$tmp/log" 2>&1 || ! "$CC" $CFLAGS "$tmp/wg.c" -o "$tmp/wg"; then bad "$n" "test program did not build: $(head -1 "$tmp/log")"; continue; fi
+  out="$("$tmp/wg" 2>/dev/null)"; code=$?
+  if [[ $code -eq 1 ]] && grep -q "FAIL  denied" <<<"$out"; then ok "$n  (the compiler finds the request granted; the built test fails)"
+  else bad "$n" "the compiler says this assert_denied fails, but the built test gave exit $code: $(tail -1 <<<"$out")"; fi
+done
+# Not being able to tell is not acceptance: refused in every build (with --release in the reject
+# section, and here without it).
+for f in "$ROOT"/tests/reject/witness_unevaluated_*.cap; do
+  n="reject/$(basename "$f")"
+  out="$("$C" check "$f" 2>&1)"; code=$?
+  if [[ $code -eq 1 ]] && grep -qF "error[CWE-863]: policy 'CanRead' is not shown to refuse a request" <<<"$out"; then ok "$n  (an error without --release too)"
+  else bad "$n" "exit $code: $(head -1 <<<"$out")"; fi
+done
+# Decisions of 10 December 2026: a policy or access clause that can never refuse is refused in
+# every build, and a public policy is refused in a release build, allowed only on routes and
+# always noted for audit. Each reject test below is refused both without and with --release.
+for f in "$ROOT"/tests/reject/policy_tautology_*.cap "$ROOT"/tests/reject/access_tautology_*.cap "$ROOT"/tests/reject/access_unshown_*.cap \
+         "$ROOT"/tests/reject/public_policy_*.cap "$ROOT"/tests/reject/witness_const_*.cap "$ROOT"/tests/reject/policy_untested*.cap; do
+  n="reject/$(basename "$f")"; want="$(sed -n 's|^// expect: ||p' "$f" | head -1)"
+  out="$("$C" check "$f" 2>&1)"; code=$?; rout="$("$C" check --release "$f" 2>&1)"; rcode=$?
+  if [[ $code -eq 1 && $rcode -eq 1 ]] && grep -qF -- "$want" <<<"$out" && grep -qF -- "$want" <<<"$rout"; then ok "$n  (refused with and without --release)"
+  else bad "$n" "exit $code, --release exit $rcode: $(head -1 <<<"$out")"; fi
+done
+f="$ROOT/tests/reject/release_public_policy.cap"
+out="$("$C" check "$f" 2>&1)"; code=$?
+if [[ $code -eq 0 ]] && grep -qF "warning[AUDIT]: public policy 'Anyone' grants every request" <<<"$out"; then ok "public policy on a route: an audit note without --release (the reject section refuses it with --release)"
+else bad "public policy audit note" "exit $code: $(head -2 <<<"$out")"; fi
+# An access clause the compiler shows able to refuse is accepted: it constructs a request the
+# clause refuses. Each clause below can refuse; each needs the construction, not just a
+# refusing outcome (a difference of ints, an enum other than the one compared, a map entry).
+f="$ROOT/tests/accept/access_witness.cap"
+if "$C" check --release "$f" >"$tmp/log" 2>&1; then ok "accept/access_witness.cap: every clause is shown to refuse a constructed request"
+else bad "access witnesses" "$(head -3 "$tmp/log")"; fi
+# Deciding whether a policy can refuse takes bounded time, and running out of budget is an
+# error, never acceptance. A chain of 40 bool locals, each used twice by the next, took time
+# doubling with each local (26 s for 24) while every use re-read its definition; each case here
+# must be decided within 10 s (about 0.01 s is usual, 0.1 s for one that uses up its budget,
+# 1.5 s for 30 that use up the compilation's).
+if out="$($PY - "$C" "$tmp/chain.cap" <<'PYEOF' 2>&1
+import subprocess, sys
+capstanc, path = sys.argv[1], sys.argv[2]
+n = 40
+head = "struct User { int id; }\n"
+tail = 'test "denied" { assert_denied P(new User{id: 2}); }\nint main() { return 0; }\n'
+chain = "".join("    bool a%d = a%d || a%d;\n" % (i, i - 1, i - 1) for i in range(1, n + 1))
+calls = "bool f0(User u) { return false; }\n" + "".join("bool f%d(User u) { return f%d(u) || f%d(u); }\n" % (i, i - 1, i - 1) for i in range(1, n + 1))
+cases = [
+    ("a chain of bool locals that can refuse", head + "policy P(User u) {\n    bool a0 = u.id == 1;\n" + chain + "    return a%d;\n}\n" % n + tail, 0, None),
+    ("a chain of bool locals that cannot refuse", head + "policy P(User u) {\n    bool a0 = u.id == u.id;\n" + chain + "    return a%d;\n}\n" % n + tail, 1, "grants every request whatever its arguments"),
+    ("a chain of calls that doubles at each level", head + calls + "policy P(User u) { return f%d(u) || u.id == 1; }\n" % n + tail, 1, "is too complex to show it can refuse"),
+    # Review rv23 L2: one budget for the whole compilation, so many policies cannot add up to
+    # an unbounded compile time; once it is spent, every policy not yet shown is refused.
+    ("30 policies whose tests each use up their own budget", head + calls + "".join(
+        'policy P%d(User u) { return f%d(u) || u.id == %d; }\ntest "d%d" { assert_denied P%d(new User{id: 2000}); }\n' % (k, n, k, k, k)
+        for k in range(30)) + "int main() { return 0; }\n", 1, "budget of 5000000 evaluation steps was spent"),
+]
+for name, source, want_code, want_text in cases:
+    for flags in ([], ["--release"]):
+        with open(path, "w") as fh:
+            fh.write(source)
+        try:
+            r = subprocess.run([capstanc, "check"] + flags + [path], capture_output=True, text=True, timeout=10)
+        except subprocess.TimeoutExpired:
+            sys.exit("%s %s: not decided within 10 s" % (name, " ".join(flags)))
+        text = r.stdout + r.stderr
+        if r.returncode != want_code or (want_text is not None and want_text not in text):
+            sys.exit("%s %s: exit %d, expected %d%s: %s" % (name, " ".join(flags), r.returncode, want_code, " and '%s'" % want_text if want_text else "", text[:300]))
+PYEOF
+)"; then ok "policies with 40 chained locals or calls, and 30 policies that spend the compilation's budget, are decided or refused within 10 s"; else bad "policy analysis budget" "$out"; fi
 # A diagnostics or reject test that says `// stage0: refuses` is refused by stage 0 too, with a
 # message of its own and not a Python traceback: what the lexer and the parser refuse, stage 0
 # refuses, and so does what it can see without types (a variable with a written function type
@@ -2114,6 +2214,9 @@ section "fuzz"
 DIFF_N=60; MUT_N=3000; (( FULL )) && { DIFF_N=1000; MUT_N=50000; }
 if out="$($PY "$ROOT/tests/fuzz/gen.py" $DIFF_N "${FUZZ_SEED:-$RANDOM}" 2>&1)"; then ok "$out"; else bad "differential fuzz" "$out"; fi
 if out="$($PY "$ROOT/tests/fuzz/mutate.py" $MUT_N "${FUZZ_SEED:-$RANDOM}" 2>&1)"; then ok "$out"; else bad "mutation fuzz" "$out"; fi
+# Policy witnesses (CWE-863): the compiler's own evaluation of assert_denied against the built tests.
+WIT_N=5; (( FULL )) && WIT_N=200
+if out="$($PY "$ROOT/tests/fuzz/witness.py" $WIT_N "${FUZZ_SEED:-$RANDOM}" 2>&1)"; then ok "$out"; else bad "witness fuzz" "$out"; fi
 
 section "sanitizers"
 "$C" build -o "$tmp/ref.c" $SRCF    # reference output for this checkout's paths

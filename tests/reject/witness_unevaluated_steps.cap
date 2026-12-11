@@ -1,0 +1,13 @@
+// expect: was not evaluated: it takes more than 200000 steps to evaluate
+// spec: auth.policy auth.tests modes
+// flags: --release
+// A test that takes too long to evaluate is not evaluated: the budget fails closed.
+struct User { int id; }
+struct Doc { int owner; }
+policy CanRead(User u, Doc d) { return u.id == d.owner; }
+test "denied" {
+    int n = 0;
+    while (n < 100000) { n += 1; }
+    assert_denied CanRead(new User{id: 2}, new Doc{owner: 1});
+}
+int main() { return 0; }
