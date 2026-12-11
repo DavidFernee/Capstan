@@ -15,4 +15,14 @@ David accepted each recommendation below on 11 December 2026 (12:29 Melbourne). 
 7. **Privileged pins beyond the compiler are accepted for now.** The formatter, the native drivers with their CCAM modules, and Shroud's `png.cap`/`a11y.cap` are each pinned by content for the one encoder they use (CSOURCE-V0.2 §12). They are narrowed to the compiler alone once S2's declared file formats (`FileFormat<T>`) exist.
 8. **#921's workflow is approved.** `.github/workflows/arm64-a0.yml` may merge. It has `contents: read`, no secrets, a pinned checkout, and downloads Arm's machine-readable specification checked against pinned SHA-256 digests.
 
+9. **Environment capabilities (#1071), two questions moved to v0.7:**
+   - `secret_env` taking the `Environment` authority;
+   - a per-authority compile-time grant check.
+   Both are on the v0.7 roadmap. Until then, `secret_env` is callable only in `main` or a test, and the per-authority check is a stop at run time.
+10. **std/regex (#1072), accepted for v0.1:**
+    - no patterns built at run time;
+    - pattern validity checked at run time;
+    - the strict syntax subset: ASCII `\d \w \s`, `$` only at the end of input, and the documented difference on empty iterations.
+    An investigation of compile-time checking of library constants such as regex patterns is on the v0.7 roadmap.
+
 The same day David also decided the native optimisation track (`NATIVE-OPTIMISATION-TRACK.md`, #1064), and the Sunday plan: land finished v0.6 work, start optimisation stage O1, and continue v0.7 from A5.

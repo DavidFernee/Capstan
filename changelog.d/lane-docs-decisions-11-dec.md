@@ -6,5 +6,7 @@
   - discarding a `Result` or enum result becomes error CWE-252;
   - std/path is superseded by path types;
   - privileged pins beyond the compiler are accepted for now;
-  - #921's workflow is approved.
+  - #921's workflow is approved;
+  - the two environment-capability questions move to v0.7;
+  - std/regex v0.1 is accepted, with an investigation of compile-time pattern checking on the v0.7 roadmap.
   No code changes.
