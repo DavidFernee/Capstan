@@ -1,0 +1,63 @@
+// Get-then-set on a map: `if (let c = m.get(k))` followed by m.set(k, ...) in either branch
+// hashes and probes once (docs/architecture/RUNTIME-PERFORMANCE-V04.md, section 2). Each
+// case below changes the map, the map variable or the key between the get and the set, so
+// the recorded lookup is stale and the set must behave exactly as an ordinary set.
+int main() {
+    Map<int> freq = new Map<int>();
+    for (int i = 0; i < 30; i += 1) {
+        string w = "w" + int_to_str(i % 7);
+        if (let c = freq.get(w)) { freq.set(w, c + 1); } else { freq.set(w, 1); }
+    }
+    List<string> ks = freq.keys();
+    for (int j = 0; j < ks.len(); j += 1) {
+        if (let v = freq.get(ks[j])) { println(ks[j] + "=" + int_to_str(v)); }
+    }
+
+    // The key is removed between the get and the set.
+    Map<int> m = new Map<int>();
+    m.set("a", 1);
+    m.set("b", 2);
+    string a = "a";
+    if (let c = m.get(a)) { m.remove(a); m.set(a, c + 10); } else { m.set(a, -1); }
+    // Another key is inserted where the missing key's probe ended.
+    string z = "z";
+    if (let c = m.get(z)) { m.set(z, c); } else { m.set("y", 5); m.set(z, 7); }
+    // The map grows (and re-indexes) between the get and the set.
+    string q = "q";
+    if (let c = m.get(q)) { m.set(q, c); } else {
+        for (int i = 0; i < 50; i += 1) { m.set("n" + int_to_str(i), i); }
+        m.set(q, 9);
+    }
+    // Removals compact the map between the get and the set.
+    if (let c = m.get(a)) {
+        for (int i = 0; i < 50; i += 1) { m.remove("n" + int_to_str(i)); }
+        m.set(a, c + 100);
+    }
+    List<string> mk = m.keys();
+    for (int j = 0; j < mk.len(); j += 1) {
+        if (let v = m.get(mk[j])) { println(mk[j] + ":" + int_to_str(v)); }
+    }
+
+    // The map variable and the key variable are reassigned between the get and the set.
+    Map<int> p = new Map<int>();
+    p.set("k", 1);
+    Map<int> other = new Map<int>();
+    string k = "k";
+    if (let c = p.get(k)) { p = other; p.set(k, c + 1); }
+    if (let c = other.get(k)) { k = "j"; other.set(k, c + 1); }
+    println(int_to_str(p.keys().len()) + " " + int_to_str(other.keys().len()));
+    if (let v = other.get("k")) { println("k " + int_to_str(v)); }
+    if (let v = other.get("j")) { println("j " + int_to_str(v)); }
+
+    // Nested lookups on the same map, and repeated sets in a loop inside the branch.
+    Map<int> n = new Map<int>();
+    string x = "x";
+    string y = "y";
+    if (let c = n.get(x)) { n.set(x, c); } else {
+        if (let d = n.get(y)) { n.set(y, d); } else { n.set(y, 2); n.set(x, 1); }
+        for (int i = 0; i < 3; i += 1) { n.set(x, i); n.set(y, i + 10); }
+    }
+    if (let v = n.get(x)) { println("x " + int_to_str(v)); }
+    if (let v = n.get(y)) { println("y " + int_to_str(v)); }
+    return 0;
+}

@@ -2843,7 +2843,17 @@ void nx_expr(NGen g, Node e) {
         if (lt.k == TY_LIST && nx_ref(lt.args[0])) { refs = 1; }
         mov_ri(g, RAX, refs);
         tpush(g, false);
-        tcall_rt(g, "list_new", 1);
+        if (e.kids.len() == 2 && lt.k == TY_LIST) {
+            // new List<T>(n, v): rt_list_new_filled(refs, n, v, loc), n then v evaluated.
+            nx_expr(g, e.kids[0]);
+            tpush(g, false);
+            gen_coerced(g, e.kids[1], lt.args[0]);
+            tpush(g, nx_ref(lt.args[0]));
+            push_loc(g, e);
+            tcall(g, fn_label(g, "rt_list_new_filled"), 4);
+        } else {
+            tcall_rt(g, "list_new", 1);
+        }
     } else if (k == N_NEWMAP) {
         Type mt = ty_of(e);
         int vrefs = 0;

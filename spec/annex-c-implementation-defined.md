@@ -46,6 +46,7 @@ with a diagnostic; a program that exceeds an execution limit stops as §B.3 spec
 | Storage in use (`CWE-400`) | three quarters of the machine's physical memory, or the value of the environment variable `CAPSTAN_MAX_HEAP` | `runtime/capstan_gc.h` |
 | Size of one string, list or map (`CWE-789`) | 2^48 bytes | `runtime/capstan_gc.h`, `runtime/capstan_rt.h` |
 | Address space a program needs before `main` runs | about 3 MiB with the C backend; about 4.5 MiB with the native backend, which maps a 1 MiB start-up heap, a heap of at least 1 MiB with its collector tables, and its input and output buffers before `main`. With less (`ulimit -v`), a native program stops before `main` with status 102 ("out of memory"), never `CWE-400`; a C program below its minimum is not started by the system's loader | `compiler/native.cap` (`NX_BOOT_HEAP`), `runtime/capstan_gc.h` |
+| Number of elements `n` in `new List<T>(n, v)` (`CWE-789`, §13.4) | 2^44, for every element type and in both backends | `runtime/capstan_rt.h` (`CAP_LIST_FILL_MAX`), `lib/native/rt.cap` |
 
 ## C.3 The environment of the reference implementation (informative)
 

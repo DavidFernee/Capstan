@@ -598,6 +598,12 @@ Node parse_primary(Parser p) {
                 return nw;
             }
             expect(p, "(");
+            // new List<T>(n, v): a list of n elements, each v.
+            if (nt.s == "List" && !at(p, ")")) {
+                nw.kids.push(parse_expr(p));
+                expect(p, ",");
+                nw.kids.push(parse_expr(p));
+            }
             expect(p, ")");
             if (nt.s == "List") { nw.k = N_NEWLIST; } else { nw.k = N_NEWMAP; }
             nw.ty = ct;

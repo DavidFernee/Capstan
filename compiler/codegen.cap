@@ -25,6 +25,15 @@ export struct Gen {
     bool test_mode;
     Rg r;               // range facts for the code being generated (ranges.cap)
     int line_file;      // the file the last #line named, or -1
+    // Map lookups in force, innermost last: `if (let c = m.get(k))` with m and k plain
+    // variables records its lookup in a CapMapProbe, and m.set(k, v) inside either branch
+    // passes it, so the runtime need not hash and probe again. The runtime uses a probe
+    // only for the same map object, the same key object and an unchanged map version,
+    // so a set the generator matched wrongly is still an ordinary set.
+    // The map and key are recorded by their variables' names (both are plain variables).
+    List<string> probe_maps;
+    List<string> probe_keys;
+    List<CSource> probe_vars;
 }
 
 export struct Seq {
@@ -434,6 +443,20 @@ CSource gen_expr(Gen g, Node e) {
         return join(eparts, "");
     }
     if (k == N_NEWLIST) {
+        if (e.kids.len() == 2) {
+            // new List<T>(n, v): the size, then the element, evaluated in that order.
+            Type lt = ty_of(e);
+            Seq fs = operands(g, e, 0);
+            if (is_blist(lt)) {
+                return wrap(fs, "cap_blist_new_filled(" + fs.names[0] + ", " + fs.names[1] + ", " + loc(e) + ")");
+            }
+            if (is_ilist(lt)) {
+                // A packed List<int> (pointer-free storage, as cap_ilist_push makes it).
+                return wrap(fs, "cap_ilist_new_filled(" + fs.names[0] + ", " + fs.names[1] + ", " + loc(e) + ")");
+            }
+            Type le = lt.args[0];
+            return wrap(fs, "cap_list_new_filled(" + fs.names[0] + ", " + to_val(le, coerce(fs.names[1], ty_of(e.kids[1]), le)) + ", " + loc(e) + ")");
+        }
         if (is_blist(ty_of(e))) { return "cap_blist_new()"; }
         return "cap_list_new()";
     }
@@ -501,6 +524,16 @@ CSource gen_binary(Gen g, Node e) {
     return wrap(s, arith_call(op, arith_safe(g.r, e)) + x + ", " + y + ", " + l + ")");
 }
 
+// Which probe recorded m.get(k), if `e` is m.set(k, v) with m and k the same plain variables
+// as an enclosing `if (let c = m.get(k))`: its index in g.probe_vars, or -1.
+int map_probe_for(Gen g, Node e) {
+    if (e.kids[0].k != N_VAR || e.kids[1].k != N_VAR) { return -1; }
+    for (int i = g.probe_vars.len() - 1; i >= 0; i -= 1) {
+        if (g.probe_maps[i] == e.kids[0].s && g.probe_keys[i] == e.kids[1].s) { return i; }
+    }
+    return -1;
+}
+
 CSource gen_method(Gen g, Node e) {
     Type rt = ty_of(e.kids[0]);
     string m = e.s;
@@ -555,7 +588,11 @@ CSource gen_method(Gen g, Node e) {
     if (rt.k == TY_MAP) {
         Type mv = rt.args[0];
         if (m == "has") { return wrap(s, "cap_map_has(" + call_list(s.names, 0) + ")"); }
-        if (m == "set") { return wrap(s, "cap_map_set(" + call_list(s.names, 0) + ")"); }
+        if (m == "set") {
+            int probe = map_probe_for(g, e);
+            if (probe >= 0) { return wrap(s, "cap_map_set_probe(" + call_list_loc(s.names, 0, "& " + g.probe_vars[probe]) + ")"); }
+            return wrap(s, "cap_map_set(" + call_list(s.names, 0) + ")");
+        }
         if (m == "keys") { return wrap(s, "cap_map_keys(" + r + ")"); }
         if (m == "remove") { return wrap(s, "cap_map_remove(" + call_list(s.names, 0) + ")"); }
         if (m == "get") {
@@ -912,6 +949,12 @@ void gen_block(Gen g, Node b) {
     for (int i = 0; i < b.kids.len(); i += 1) {
         Node st = b.kids[i];
         gen_stmt(g, st);
+        // `List<T> xs = new List<T>(n, v)`: xs.len() >= n for the rest of the block, if
+        // nothing in the rest of the block may shrink a list (ranges.cap, list_made).
+        if (st.k == N_DECL && st.kids.len() == 1 && st.kids[0].k == N_NEWLIST && st.kids[0].kids.len() == 2 &&
+            !rest_may_shrink(g.r, b, i + 1)) {
+            list_made(g.r, st.s, st.kids[0].kids[0]);
+        }
         // After `if (c) { ...exits... }` the rest of the block runs only when c is false.
         if (st.k == N_IF && st.n != 1) {
             bool then_exits = always_exits(st.kids[1]);
@@ -972,9 +1015,31 @@ void gen_stmt(Gen g, Node s) {
             g.ind += 1;
             Type inner = mk_type(TY_ERR);
             if (ot.k == TY_OPT) { inner = ot.args[0]; }
-            if (peekable(s.kids[0])) {
+            // `if (let c = m.get(k))` with m and k plain variables records its lookup in a
+            // CapMapProbe, for an m.set(k, v) in either branch (see Gen.probe_maps).
+            Node got = s.kids[0];
+            bool probed = false;
+            if (got.k == N_METHOD && got.s == "get" && got.kids[0].k == N_VAR && got.kids[1].k == N_VAR) {
+                Type grt = ty_of(got.kids[0]);
+                probed = grt.k == TY_MAP && is_scalar(grt.args[0]);
+            }
+            bool use_peek = probed || peekable(got);
+            CSource peek = "";
+            if (probed) {
+                CSource pv = fresh(g);
+                CSource mcode = gen_expr(g, got.kids[0]);
+                CSource kcode = gen_expr(g, got.kids[1]);
+                emit(g, "CapMapProbe " + pv + ";");
+                peek = "cap_map_peek_i_probe(" + mcode + ", " + kcode + ", & " + pv + ")";
+                g.probe_maps.push(got.kids[0].s);
+                g.probe_keys.push(got.kids[1].s);
+                g.probe_vars.push(pv);
+            } else if (use_peek) {
+                peek = gen_peek(g, got);
+            }
+            if (use_peek) {
                 // A pointer to the stored int, read at once (no copy, no allocation).
-                emit(g, "int64_t * " + t + " = " + gen_peek(g, s.kids[0]) + ";");
+                emit(g, "int64_t * " + t + " = " + peek + ";");
                 emit(g, "if (" + t + " != NULL) {");
                 g.ind += 1;
                 emit(g, ctype(inner) + " " + c_ident("cv_u_", cn(s.s2)) + " = " + unwrap_opt(inner, "(* " + t + ")") + ";");
@@ -999,6 +1064,11 @@ void gen_stmt(Gen g, Node s) {
                 gen_block(g, s.kids[2]);
             } else {
                 emit(g, "}");
+            }
+            if (probed) {
+                g.probe_maps.pop();
+                g.probe_keys.pop();
+                g.probe_vars.pop();
             }
             g.ind -= 1;
             emit(g, "}");
@@ -1228,7 +1298,8 @@ export List<CChunk> generate_lines(Checker c, List<Node> decls, bool test_mode) 
 List<CChunk> generate_pass(Checker c, List<Node> decls, bool test_mode, Rg r) {
     List<CChunk> pads = new List<CChunk>();
     pads.push("");
-    Gen g = new Gen{c: c, out: new List<CChunk>(), chunks: new List<CChunk>(), pads: pads, tmp: 0, ind: 0, ret: mk_type(TY_VOID), test_mode: test_mode, r: r, line_file: -1};
+    Gen g = new Gen{c: c, out: new List<CChunk>(), chunks: new List<CChunk>(), pads: pads, tmp: 0, ind: 0, ret: mk_type(TY_VOID), test_mode: test_mode, r: r, line_file: -1,
+        probe_maps: new List<string>(), probe_keys: new List<string>(), probe_vars: new List<CSource>()};
     // Fixed text does not end with '/': the comment's line break is in its literal.
     g.out.push("/* Generated by the Capstan compiler. Do not edit. */\n");
     // The IPv4 network family is compiled into the runtime only on request (capstanc --net-ipv4),

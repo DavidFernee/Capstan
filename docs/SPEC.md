@@ -24,7 +24,9 @@ The stable core of the language (the part that will not change before 1.0) is sp
   (`enum E { A() }`), empty bindings (`case A()`) and an enum with no variants (`enum E { }`).
   A variant without values is written `E.A`, not `E.A()`. The arrow of a function type and of
   a closure's result is the single symbol `->`, with no space in it. `new List<T>()` and
-  `new Map<T>()` take no `?`.
+  `new Map<T>()` take no `?`. `new List<T>(n, v)` makes a list of `n` elements, each `v` (`n`
+  evaluated first); a negative `n`, or one beyond the limit on one list, stops the program with
+  CWE-789. `new Map<T>()` takes no arguments.
 
 ## Types
 
@@ -631,7 +633,7 @@ explicitly. Their meaning therefore never depends on precedence.
 | Receiver | Methods |
 |---|---|
 | `string`, `Tainted` | `len()`, `at(i)` → byte as `int`, `slice(a, b)` → same type |
-| `List<T>` | `len()`, `push(v)`, indexing `xs[i]`, `xs[i] = v` |
+| `List<T>` | `len()`, `push(v)`, indexing `xs[i]`, `xs[i] = v`; created by `new List<T>()` (empty) or `new List<T>(n, v)` (`n` elements, each `v`) |
 | `Map<T>` | `get(k)` → `T?`, `set(k, v)`, `has(k)`, `keys()` → `List<string>` |
 
 ## Built-in functions
