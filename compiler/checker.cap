@@ -523,6 +523,12 @@ Type check_expr(Checker c, Node e) {
     if (k == N_NEWLIST || k == N_NEWMAP) {
         Type nt = ty_of(e);
         check_type(c, e, nt, false);
+        // new List<T>(n, v): n is an int, v is assignable to T.
+        for (int nk = 0; nk < e.kids.len(); nk += 1) { check_expr(c, e.kids[nk]); }
+        if (e.kids.len() == 2 && nt.k == TY_LIST && nt.args.len() == 1) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "the size in new List<T>(n, v)");
+            expect_type(c, e, ty_of(e.kids[1]), nt.args[0], "the element in new List<T>(n, v)");
+        }
         return nt;
     }
     if (k == N_ENUMVAL) {
@@ -6148,6 +6154,13 @@ Type? mono_expr(Mono m, MonoEnv env, Node e, Type? expected, int depth) {
         return mk_named(TY_STRUCT, e.s);
     }
     if (k == N_NEWLIST || k == N_NEWMAP) {
+        // new List<T>(n, v): the size, then the element, which is expected to be a T.
+        Type? fill = none;
+        if (let lt1 = e.ty) { if (lt1.k == TY_LIST && lt1.args.len() == 1) { fill = lt1.args[0]; } }
+        for (int nk = 0; nk < e.kids.len(); nk += 1) {
+            if (nk == 0) { mono_expr(m, env, e.kids[nk], none, depth + 1); }
+            else { mono_expr(m, env, e.kids[nk], fill, depth + 1); }
+        }
         if (let lt2 = e.ty) { return lt2; }
         return none;
     }
