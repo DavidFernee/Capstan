@@ -9023,23 +9023,24 @@ void check_locking(Checker c, Node s) {
 //
 // Which values may cross from one actor to another, and how (docs/SPEC.md, "Concurrency: sendable
 // classification"; docs/proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md section 4.1, A4, with
-// David's decisions D1, D18, D24 and D25). Every type falls in exactly one class:
+// David's decisions D1, D18, D24 and D25, and decision 1 of 11 December 2026 for Secret). Every
+// type falls in exactly one class:
 //   Static       immutable and without identity, so the receiver may be given the same value:
 //                int, bool, an enum none of whose variants has a payload, an optional of these.
 //                A string literal is Static as an expression (sendable_expr), not as a type.
 //   Copy         deep-copied into the receiver's heap on send, aliasing and cycles preserved:
 //                every plain or public struct, an enum with payloads, List, Map, string, Tainted (label kept),
-//                Secret (into secret pages), Html, LogText, CsvText, NetAddress (an address,
-//                not an authority), whose every reachable part is Static or Copy.
+//                Html, LogText, CsvText, NetAddress (an address, not an authority), whose
+//                every reachable part is Static or Copy.
 //   Move         handed over by identity, never copied (A10 must make the sender give it up;
 //                not yet checked, see docs/SPEC.md): the host
-//                authorities and owned host handles (D25), and an optional or an enum value
-//                carrying one directly. The linear runtime objects (Credit, Link, Reply, Budget)
+//                authorities and owned host handles (D25), Secret (decision 1 of 11 December
+//                2026, revising D25), and an optional or an enum value carrying one directly. The linear runtime objects (Credit, Link, Reply, Budget)
 //                join this class when they exist (A10, A11).
 //   NotSendable  Grant (D25), function values (closures capture references), lockable, linear,
 //                opaque and sensitive structs, structs with private fields, Seachest's structs,
 //                a Move part reachable through a struct, List or Map (an alias of
-//                the container would keep the authority), anything containing one of these,
+//                the container would keep the authority or secret), anything containing one of these,
 //                and every type this function does not name: the default is NotSendable.
 // The class of a type is the join (Static < Copy < Move < NotSendable) over every type
 // reachable from it, so recursive types need no fixpoint: each reachable type, together with
@@ -9105,8 +9106,19 @@ void send_visit(SendWalk w, Type t, bool shared, string path, int depth) {
         send_join(w, SEND_STATIC, "");
         return;
     }
-    if (k == TY_STR || k == TY_TAINT || k == TY_SECRET || k == TY_HTML || k == TY_LOG || k == TY_CSV) {
+    if (k == TY_STR || k == TY_TAINT || k == TY_HTML || k == TY_LOG || k == TY_CSV) {
         send_join(w, SEND_COPY, "");
+        return;
+    }
+    // Key material moves, so only one copy of it exists (decision 1 of 11 December 2026): the
+    // sender gives it up. As for a host authority, a Secret held in a struct, List or Map is not
+    // sendable, because another name for the container would keep it.
+    if (k == TY_SECRET) {
+        if (shared) {
+            send_join(w, SEND_NOT, send_at(path, "the secret held in a struct or collection, which another name for the container would keep"));
+        } else {
+            send_join(w, SEND_MOVE, "Secret");
+        }
         return;
     }
     if (k == TY_GRANT) {

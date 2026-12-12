@@ -488,7 +488,8 @@ These are language-level semantics. They do not prescribe a particular collector
 
 **Status:** not yet stable. Part A4 of the concurrency plan
 (`docs/proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md` on `lane/runtime/concurrency-plan`, with
-David's decisions D1, D18, D24 and D25 of 10 December 2026). Capstan has no actors yet, so no
+David's decisions D1, D18, D24 and D25 of 10 December 2026, and decision 1 of 11 December 2026
+(`docs/architecture/DECISIONS-2026-12-11.md`), which makes `Secret` Move). Capstan has no actors yet, so no
 value is ever sent: the checker computes the classification (`sendable_type`, `sendable_expr` in
 `compiler/checker.cap`) and `capstanc check --sendable` reports it, and nothing else uses it until
 actor declarations and sends (A9, A10) make it a rule. Nothing changes at run time. Stage 0
@@ -503,9 +504,9 @@ special rule. Anything not named below is NotSendable: the classification fails 
 | Class | On send | Types |
 |---|---|---|
 | Static | the receiver may be given the same value: it is immutable and has no identity | `int`, `bool`, an enum none of whose variants has a payload, an optional of these; a string literal as an expression |
-| Copy | deep-copied into the receiver's heap; aliasing and cycles inside the value preserved | every plain or `public` struct, an enum with payloads, `List<T>`, `Map<T>`, `string`, `Tainted` (label kept), `Secret` (copied into secret pages), `Html`, `LogText`, `CsvText`, `NetAddress` (an address and port, holding no resource; the authority is the `TcpAuthority` or `UdpAuthority` made from it), provided every reachable part is Static or Copy |
-| Move | handed over by identity, never copied; A10 will require that the sender gives it up (below: not yet checked) | the host authorities and owned host handles (`Directory`, `Environment`, `TcpAuthority`, `UdpAuthority`, `TcpStream`, `UdpChannel`, `NetDeadline`, `ShmAuthority`, `SharedMemory`, `DisplayConnection`, `StandardOutput`, `MonotonicClock`, `BootClock`, `WallClock`), and an optional or enum value carrying one directly (`Directory?`, `Result<TcpStream, E>`); the linear runtime objects `Credit`, `Link`, `Reply` and `Budget` when they exist |
-| NotSendable | refused | `Grant<P>`; function values (a closure can capture references); lockable and linear structs; `opaque` structs (their module may rely on there being one value: a DRBG state, a key's use count, a key it zeroises); `sensitive` structs (their access rules do not yet extend to another actor); structs with a `private` field (an invariant of their module); every struct declared in Seachest; a struct or enum with a modifier this table does not name; a Move type reached through a struct, `List` or `Map` (another name for the container would keep the authority); any type containing one of these; any type this table does not name |
+| Copy | deep-copied into the receiver's heap; aliasing and cycles inside the value preserved | every plain or `public` struct, an enum with payloads, `List<T>`, `Map<T>`, `string`, `Tainted` (label kept), `Html`, `LogText`, `CsvText`, `NetAddress` (an address and port, holding no resource; the authority is the `TcpAuthority` or `UdpAuthority` made from it), provided every reachable part is Static or Copy |
+| Move | handed over by identity, never copied; A10 will require that the sender gives it up (below: not yet checked) | the host authorities and owned host handles (`Directory`, `Environment`, `TcpAuthority`, `UdpAuthority`, `TcpStream`, `UdpChannel`, `NetDeadline`, `ShmAuthority`, `SharedMemory`, `DisplayConnection`, `StandardOutput`, `MonotonicClock`, `BootClock`, `WallClock`); `Secret`; and an optional or enum value carrying one directly (`Directory?`, `Result<TcpStream, E>`, `Secret?`); the linear runtime objects `Credit`, `Link`, `Reply` and `Budget` when they exist |
+| NotSendable | refused | `Grant<P>`; function values (a closure can capture references); lockable and linear structs; `opaque` structs (their module may rely on there being one value: a DRBG state, a key's use count, a key it zeroises); `sensitive` structs (their access rules do not yet extend to another actor); structs with a `private` field (an invariant of their module); every struct declared in Seachest; a struct or enum with a modifier this table does not name; a Move type reached through a struct, `List` or `Map` (another name for the container would keep the authority or the secret: a struct with a `Secret` field is NotSendable); any type containing one of these; any type this table does not name |
 
 - **Strings (D24).** The type `string` is Copy: a string computed at run time lives in the heap of
   the actor that made it, and a type cannot say whether a value was computed. A string literal is
@@ -516,16 +517,19 @@ special rule. Anything not named below is NotSendable: the classification fails 
 - **Static values are never pointers into a sender's heap.** Today `int?` and every enum value are
   allocated on the heap; P3 rebuilds such a value in the receiver (its tag or its integer) unless
   it lives in static data, and P2 moves string literals' storage out of every actor heap.
-- **Move is not yet checked; A10 will require it.** Today nothing is sent, and host handles are not
-  linear in the checker. Move is sound only once A10's send rule enforces: (a) a Move value is sent
-  only from a local binding that is dead afterwards and has no other live alias, so host handles
-  and every enum or optional carrying one become affine (assignment and a `match` or `if (let ...)`
+- **Move is not yet checked; A10 will require it.** Today nothing is sent, and host handles and `Secret`
+  values are not linear in the checker. Move is sound only once A10's send rule enforces: (a) a Move value is sent
+  only from a local binding that is dead afterwards and has no other live alias, so host handles,
+  `Secret` values and every enum or optional carrying one become affine (assignment and a `match` or `if (let ...)`
   binding consume them); (b) never from a field, from a parameter still used afterwards, or from a
   closure capture; (c) close and ownership tracking move to the receiver. A user's
   `linear struct` is not Move: it stands for a resource of the actor that holds it.
-- **Secret.** A `Secret` is Copy (D25). A10's deep copy must place it in the receiver's secret
-  pages, zeroised when freed; the sender's copy stays live, so the key material is resident twice
-  until one side drops it.
+- **Secret.** A `Secret` is Move (decision 1 of 11 December 2026, revising D25, which had it
+  copied into the receiver's secret pages). The sender gives it up, so only one copy of the key
+  material exists; A10 enforces the move as for every Move type. Like a host authority, a `Secret`
+  reached through a struct, `List` or `Map` is NotSendable, because another name for the container
+  would keep it; an optional or enum value carrying one directly (`Secret?`,
+  `Result<Secret, E>`) is Move.
 - **Opaque and module state.** An `opaque` struct, a struct with a `private` field and every
   Seachest struct are NotSendable, and so is anything that reaches one by any path (a field, a
   `List` or `Map` element, an optional, an enum payload, a generic instance's argument). There is
