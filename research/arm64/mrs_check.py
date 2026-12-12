@@ -27,7 +27,8 @@ Usage: python3 -I research/arm64/mrs_check.py --instructions PATH/Instructions.j
                                                [--capstanc build/capstanc-native] [--encoder FILE]
 The data is untrusted input: its sha256 is compared with the pin before it is parsed, it is
 parsed as JSON only, and it is never executed. A leaf of the A64 hierarchy that is not an
-instruction stops the check rather than being skipped.
+instruction or an alias (another spelling of an instruction's encoding, with none of its own)
+stops the check rather than being skipped.
 """
 
 import argparse
@@ -220,6 +221,7 @@ def load(path, allow_unpinned=False):
         return digest, None, None
     data = json.loads(raw)
     encs = []
+    unknown = {}
 
     def walk(node, chain):
         chain = chain + [node]
@@ -227,16 +229,25 @@ def load(path, allow_unpinned=False):
         children = node.get("children") or []
         if t == "Instruction.Instruction":
             encs.append(Encoding(chain))
+        elif t == "Instruction.InstructionAlias":
+            # An alias is another assembler spelling of an instruction's encoding (for example
+            # MOV for ORR); it defines no encoding of its own. One that carried encoding bits
+            # would be a construct this checker does not know, so it stops the check.
+            if (node.get("encoding") or {}).get("values") or children:
+                raise Unsupported(f"alias {node.get('name')!r} with its own encoding or children")
         elif not children:
-            # A leaf that is not an instruction is a construct this checker does not know: an
-            # encoding hidden in it would otherwise go unchecked, so stop rather than skip it.
-            raise Unsupported(f"leaf node {t} ({node.get('name')!r}) in the A64 hierarchy")
+            # Any other leaf is a construct this checker does not know: an encoding hidden in it
+            # would otherwise go unchecked, so the check stops rather than skipping it.
+            unknown.setdefault(t, node.get("name"))
         for c in children:
             walk(c, chain)
 
     for s in data["instructions"]:
         if s.get("name") == "A64":
             walk(s, [])
+    if unknown:
+        raise Unsupported("leaf node type(s) in the A64 hierarchy: " +
+                          ", ".join(f"{t} (e.g. {n!r})" for t, n in sorted(unknown.items(), key=str)))
     return digest, data.get("_meta", {}), encs
 
 

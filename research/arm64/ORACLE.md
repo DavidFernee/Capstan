@@ -116,8 +116,9 @@ than passing on fewer words; CI checks this on every run with a dump cut to 1,00
 server cannot be reached or either digest differs, which fails the job before the check runs.
 `mrs_check.py` fails if `Instructions.json` is missing or is not the pinned file; it hashes the
 raw bytes and compares them with the pin before parsing them, so a different file is never parsed.
-A leaf of the A64 hierarchy whose `_type` is not `Instruction.Instruction` stops the check, so an
-encoding in a construct the checker does not know cannot be skipped unchecked. Its
+A leaf of the A64 hierarchy whose `_type` is neither `Instruction.Instruction` nor
+`Instruction.InstructionAlias` stops the check, as does an alias carrying encoding bits or
+children, so an encoding in a construct the checker does not know cannot be skipped unchecked. Its
 `--allow-unpinned` option, for trying a newer release locally, is refused when `CI` or
 `GITHUB_ACTIONS` is set.
 
