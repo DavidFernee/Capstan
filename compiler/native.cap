@@ -1701,17 +1701,17 @@ void emit_intrinsic(NGen g, string name) {
         call_l(g, rt_label(g, "alloc"));
         load(g, R8, RBP, arg_disp(0, 3));
         load(g, RCX, RBP, arg_disp(1, 3));
-        store(g, R8, 8, RCX);    // heap-store: scalar (capacity)
-        store(g, R8, 0, RCX);    // heap-store: scalar (length)
-        store_heap(g, R8, 16, RAX);                 // the header takes the new storage
+        store(g, R8, 8, RCX);                       // heap-store: scalar (capacity)
+        store(g, R8, 0, RCX);                       // heap-store: scalar (length)
+        mov_rr(g, R9, RAX);
+        store_heap(g, R8, 16, R9);                  // the header takes the new storage
         load(g, RDX, RBP, arg_disp(2, 3));
         op_rr(g, 133, RDX, RDX);
         jcc_l(g, CC_E, nofill);
-        mov_rr(g, R9, RAX);
         mov_rr(g, RDI, RAX);
         mov_rr(g, RAX, RDX);
         nb(g, 252);                             // cld
-        nb(g, 243);   // heap-copy: fresh (rep stosq: rcx words of rax at rdi, into storage allocated just before; barriered below)
+        nb(g, 243);                             // heap-copy: fresh (rep stosq: rcx words of rax at rdi, into storage allocated just before; barriered below)
         nb(g, 72);
         nb(g, 171);
         // The native backend has no fresh exemption: a reference array that now holds v
