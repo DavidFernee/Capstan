@@ -225,16 +225,24 @@ string gen_expr(Gen g, Node e) {
     if (k == N_METHOD) { return gen_method(g, e); }
     if (k == N_CALL) { return gen_call(g, e); }
     if (k == N_NEW) {
+        // The fields are evaluated first, in order, then the object is allocated and filled
+        // with no allocation in between: a fresh object needs no write barrier
+        // (docs/architecture/GENERATIONAL-GC.md §2).
         string t = fresh(g);
         string sname = "S_" + cn(e.s);
         List<string> parts = new List<string>();
-        parts.push("({ " + sname + " *" + t + " = (" + sname + " *)cap_alloc(sizeof(" + sname + ")); ");
+        List<string> inits = new List<string>();
+        parts.push("({ ");
         for (int i = 0; i < e.kids.len(); i += 1) {
             Node init = e.kids[i];
             Type ft = mk_type(TY_ERR);
             if (let fty = field_type(g.c, e.s, init.s)) { ft = fty; }
-            parts.push(t + "->f_" + init.s + " = " + coerce(gen_expr(g, init.kids[0]), ty_of(init.kids[0]), ft) + "; ");
+            string v = fresh(g);
+            parts.push(ctype(ft) + " " + v + " = " + coerce(gen_expr(g, init.kids[0]), ty_of(init.kids[0]), ft) + "; ");
+            inits.push(emit_fresh_init(t, "f_" + init.s, v));
         }
+        parts.push(sname + " *" + t + " = (" + sname + " *)cap_alloc(sizeof(" + sname + ")); ");
+        parts.push(join(inits, ""));
         parts.push(t + "; })");
         return join(parts, "");
     }
@@ -242,13 +250,19 @@ string gen_expr(Gen g, Node e) {
         string et = "E_" + cn(e.s2);
         string t2 = fresh(g);
         List<string> eparts = new List<string>();
-        eparts.push("({ " + et + " *" + t2 + " = (" + et + " *)cap_alloc(sizeof(" + et + ")); " + t2 + "->tag = " + int_to_str(e.n) + "; ");
+        List<string> einits = new List<string>();
+        eparts.push("({ ");
         if (let en = g.c.enums.get(e.s2)) {
             Node vn = en.kids[e.n];
             for (int a = 0; a < e.kids.len(); a += 1) {
-                eparts.push(t2 + "->v_" + cn(vn.s) + "_" + int_to_str(a) + " = " + coerce(gen_expr(g, e.kids[a]), ty_of(e.kids[a]), ty_of(vn.kids[a])) + "; ");
+                string v = fresh(g);
+                eparts.push(ctype(ty_of(vn.kids[a])) + " " + v + " = " + coerce(gen_expr(g, e.kids[a]), ty_of(e.kids[a]), ty_of(vn.kids[a])) + "; ");
+                einits.push(emit_fresh_init(t2, "v_" + cn(vn.s) + "_" + int_to_str(a), v));
             }
         }
+        eparts.push(et + " *" + t2 + " = (" + et + " *)cap_alloc(sizeof(" + et + ")); ");
+        eparts.push(emit_fresh_init(t2, "tag", int_to_str(e.n)));
+        eparts.push(join(einits, ""));
         eparts.push(t2 + "; })");
         return join(eparts, "");
     }
@@ -273,6 +287,20 @@ string gen_expr(Gen g, Node e) {
     if (k == N_NEWMAP) { return "cap_map_new()"; }
     if (k == N_AUTHORIZE) { return gen_authorize(g, e); }
     return "/* unsupported */ 0";
+}
+
+// The only ways generated C stores into a heap object (docs/architecture/GENERATIONAL-GC.md
+// §4; tests/gc/barrier_sites.py rejects any other). object is a temporary naming the object.
+// emit_heap_store: the store, then the write barrier on the same object, before anything
+// that can allocate. value is evaluated after object and before the store.
+string emit_heap_store(string object, string field, string value) {
+    return object + "->" + field + " = " + value + "; cap_gc_wb(" + object + "); ";
+}
+
+// emit_fresh_init: a field of an object allocated just before with no allocation since, so
+// still young; value is a temporary or a literal, so nothing between can allocate.
+string emit_fresh_init(string object, string field, string value) {
+    return object + "->" + field + " = " + value + "; ";
 }
 
 string gen_authorize(Gen g, Node e) {
@@ -300,9 +328,11 @@ string gen_authorize(Gen g, Node e) {
     string pa = fresh(g);
     parts.push("CapPolArgs_" + e.s + " *" + pa + " = (CapPolArgs_" + e.s + " *)cap_alloc(sizeof(CapPolArgs_" + e.s + ")); ");
     for (int k = 0; k < names.len(); k += 1) {
-        parts.push(pa + "->a" + int_to_str(k) + " = " + names[k] + "; ");
+        parts.push(emit_fresh_init(pa, "a" + int_to_str(k), names[k]));
     }
-    parts.push(gt + "->recheck = cap_recheck_" + e.s + "; " + gt + "->args = " + pa + "; ");
+    // The grant was allocated before the arguments record: it may be old by now.
+    parts.push(emit_heap_store(gt, "recheck", "cap_recheck_" + e.s));
+    parts.push(emit_heap_store(gt, "args", pa));
     parts.push("} " + gt + "; })");
     return join(parts, "");
 }
@@ -662,7 +692,7 @@ string gen_simple(Gen g, Node s) {
                 return "({ __auto_type " + object + " = " + gen_expr(g, target.kids[0]) + "; "
                     + "__auto_type " + old + " = " + object + "->f_" + field + "; " + rhs_code
                     + "__auto_type " + value + " = " + value_code + "; "
-                    + object + "->f_" + field + " = " + value + "; })";
+                    + emit_heap_store(object, "f_" + field, value) + "})";
             }
             if (target.k == N_INDEX) {
                 string list = fresh(g);
@@ -693,12 +723,9 @@ string gen_simple(Gen g, Node s) {
         }
         if (target.k == N_VAR) { return "u_" + cn(target.s) + " = " + rcode; }
         if (target.k == N_GETF) {
-            Node obj = target.kids[0];
-            if (is_simple(obj) || is_simple(rhs)) {
-                return "(" + gen_expr(g, obj) + ")->f_" + target.s + " = " + rcode;
-            }
+            // The object first, then the value, then the store and its write barrier.
             string ot = fresh(g);
-            return "({ __auto_type " + ot + " = " + gen_expr(g, obj) + "; " + ot + "->f_" + target.s + " = " + rcode + "; })";
+            return "({ __auto_type " + ot + " = " + gen_expr(g, target.kids[0]) + "; " + emit_heap_store(ot, "f_" + target.s, rcode) + "})";
         }
         string iu = "";
         if (index_safe(g.r, target.kids[0], target.kids[1])) { iu = "_proved"; }
@@ -1213,7 +1240,8 @@ List<string> generate_pass(Checker c, List<Node> decls, bool test_mode, Rg r) {
     emit(g, "");
     emit(g, "int main(int argc, char **argv) {");
     g.ind += 1;
-    emit(g, "cap_gc_init();");
+    // The program's stores are barriered: the runtime may collect minor generations.
+    emit(g, "cap_gc_init_barriered();");
     emit(g, "cap_argc = argc; cap_argv = argv; cap_files = cap_file_names;");
     emit(g, "cap_init_globals();");
     if (test_mode) {
