@@ -92,7 +92,14 @@ const int ND_SEACHEST_DIGEST = 4928;       // 32 bytes
 const int ND_SEACHEST_JITTER = 4960;       // the noise source's calibration (seachest_jitter_steps)
 const int ND_SEACHEST_PRE = 4968;          // [start][end]: the file names and their table, sealed
 const int ND_HEAP_SHORT = 4984;            // nonzero: the address space refused the heap limit, less is reserved
-const int ND_FIXED_END = 4992;
+// Generational collection (docs/architecture/GENERATIONAL-GC.md), rt.cap RT_D_GEN...:
+const int ND_GEN = 4992;                   // nonzero: minor collections allowed (CAPSTAN_GC_GEN, default on)
+const int ND_GEN_VERIFY = 5000;            // CAPSTAN_GC_GEN_VERIFY
+const int ND_MINORS = 5008;                // minor collections since the last full one
+const int ND_LIVE_AT_FULL = 5016;          // live bytes after the last full collection
+const int ND_MINOR_TOTAL = 5024;           // statistics
+const int ND_FULL_TOTAL = 5032;
+const int ND_FIXED_END = 5040;
 const int NX_SMALL_BLOCK = 512;
 const int NX_PANIC_RESERVE = 65536;        // beyond the heap limit, for the CWE-400 message            // blocks up to this size have exact-size free lists
 const int NX_IN_CAP = 65536;
@@ -791,7 +798,7 @@ void emit_stralloc(NGen g) {
     mov_ri(g, RSI, atomic_desc(g));
     call_l(g, rt_label(g, "alloc"));
     pop_r(g, RCX);
-    store(g, RAX, 0, RCX);
+    store(g, RAX, 0, RCX);   // heap-store: atomic (the length of a new string)
     ret_i(g);
     bind(g, bad);
     panic_with(g, "string allocation exceeds runtime limit", "CWE-789", 0, 0);
@@ -812,11 +819,11 @@ void emit_concat(NGen g) {
     load(g, RSI, RBP, arg_disp(0, 3));
     load(g, RCX, RSI, 0);
     alu_ri(g, 0, RSI, 8);
-    rep_movsb(g);
+    rep_movsb(g);   // heap-copy: atomic (into a new string)
     load(g, RSI, RBP, arg_disp(1, 3));
     load(g, RCX, RSI, 0);
     alu_ri(g, 0, RSI, 8);
-    rep_movsb(g);
+    rep_movsb(g);   // heap-copy: atomic (into a new string)
     epilogue(g);
 }
 
@@ -869,7 +876,7 @@ void emit_slice(NGen g) {
     op_rr(g, 1, RSI, RCX);
     alu_ri(g, 0, RSI, 8);
     load(g, RCX, RAX, 0);
-    rep_movsb(g);
+    rep_movsb(g);   // heap-copy: atomic (into a new string)
     epilogue(g);
     bind(g, bad);
     panic_with(g, "string slice out of bounds", "CWE-125", 0, arg_disp(3, 4));
@@ -914,14 +921,14 @@ void emit_int_to_str(NGen g) {
     mov_ri(g, RDX, 0);
     unary(g, 6, R9);
     alu_ri(g, 0, RDX, 48);
-    storeb(g, RSI, 0, RDX);
+    storeb(g, RSI, 0, RDX);   // heap-copy: atomic (digits into a stack buffer or a new string)
     alu_ri(g, 5, RSI, 1);
     op_rr(g, 133, RAX, RAX);
     jcc_l(g, CC_NE, digits);
     alu_ri(g, 7, R8, 0);
     jcc_l(g, CC_GE, nosign);
     mov_ri(g, RDX, 45);
-    storeb(g, RSI, 0, RDX);
+    storeb(g, RSI, 0, RDX);   // heap-copy: atomic (digits into a new string)
     alu_ri(g, 5, RSI, 1);
     bind(g, nosign);
     mov_rr(g, RDI, RBP);
@@ -934,7 +941,7 @@ void emit_int_to_str(NGen g) {
     mov_rr(g, RDI, RAX);
     alu_ri(g, 0, RDI, 8);
     load(g, RCX, RAX, 0);
-    rep_movsb(g);
+    rep_movsb(g);   // heap-copy: atomic (into a new string)
     epilogue(g);
 }
 
@@ -990,7 +997,7 @@ void emit_join(NGen g) {
     mov_rr(g, RSI, R9);
     load(g, RCX, RSI, 0);
     alu_ri(g, 0, RSI, 8);
-    rep_movsb(g);
+    rep_movsb(g);   // heap-copy: atomic (into a new string)
     bind(g, n2);
     mov_rr(g, RAX, RDX);
     shift_ri(g, 4, RAX, 3);
@@ -998,7 +1005,7 @@ void emit_join(NGen g) {
     load(g, RSI, RAX, 0);
     load(g, RCX, RSI, 0);
     alu_ri(g, 0, RSI, 8);
-    rep_movsb(g);
+    rep_movsb(g);   // heap-copy: atomic (into a new string)
     alu_ri(g, 0, RDX, 1);
     jmp_l(g, l2);
     bind(g, d2);
@@ -1010,6 +1017,92 @@ void emit_join(NGen g) {
 
 // Lists: [len][cap][items][elements are references]; items is an array of words, an
 // array of references or a plain integer array according to the last word.
+// ---- the write barrier (docs/architecture/GENERATIONAL-GC.md §2, §4) ----------------
+//
+// Every store into a heap block comes from store_heap (or store_heap_obj when the address
+// stored to is not the block's payload pointer), which stores and then records the block:
+// if its header has the mark (bit 0, old) and not the remembered bit (bit 1), the routine
+// wb sets the bit and pushes the block on the mark stack, which holds the remembered set
+// between collections. The barrier is decided by the destination, never by the stored
+// value's type. The inline test preserves every register but R10 (and the flags).
+// tests/gc/barrier_sites.py rejects any other store(g, ...) into the heap.
+export void store_heap(NGen g, int base, int disp, int src) {
+    store(g, base, disp, src);
+    emit_barrier(g, base);
+}
+
+export void store_heap_obj(NGen g, int base, int disp, int src, int obj) {
+    store(g, base, disp, src);
+    emit_barrier(g, obj);
+}
+
+// R10 is the barrier's scratch register: no generated code and no routine that stores
+// through store_heap keeps a value in R10 across a store (R10 is used only inside
+// emit_join, emit_mmap, the kernel routines and system calls).
+void emit_barrier(NGen g, int obj) {
+    int skip = new_label(g);
+    load(g, R10, obj, -16);
+    alu_ri(g, 4, R10, 3);
+    alu_ri(g, 7, R10, 1);
+    jcc_l(g, CC_NE, skip);
+    push_r(g, RDI);
+    mov_rr(g, RDI, obj);
+    call_l(g, rt_label(g, "wb"));
+    pop_r(g, RDI);
+    bind(g, skip);
+}
+
+// wb: rdi = the payload of a marked block not yet remembered. Preserves every register.
+void emit_wb(NGen g) {
+    bind(g, rt_label(g, "wb"));
+    int out = new_label(g);
+    int overflow = new_label(g);
+    push_r(g, RAX);
+    push_r(g, RCX);
+    push_r(g, RDX);
+    push_r(g, RSI);
+    mov_ri(g, RDX, NX_DATA_BASE);
+    load(g, RCX, RDX, ND_GEN);                  // every collection full: nothing to remember
+    op_rr(g, 133, RCX, RCX);
+    jcc_l(g, CC_E, out);
+    mov_rr(g, RAX, RDI);
+    alu_ri(g, 5, RAX, 16);                      // the block
+    op_rm(g, 59, RAX, RDX, ND_HEAP_BASE);
+    jcc_l(g, CC_B, out);                        // not a heap block: nothing to remember
+    op_rm(g, 59, RAX, RDX, ND_HEAP);
+    jcc_l(g, CC_AE, out);
+    load(g, RCX, RAX, 0);
+    alu_ri(g, 1, RCX, 2);                       // remembered
+    store(g, RAX, 0, RCX);                      // heap-store: collector (the block's header)
+    // Push on the mark stack [depth][blocks]: each block at most once (bit 1), so the depth
+    // stays within the bumped heap over 16, as the collector's bound requires.
+    load(g, RCX, RDX, ND_MARKSTACK);
+    load(g, RSI, RCX, 0);
+    alu_ri(g, 0, RSI, 1);
+    shift_ri(g, 4, RSI, 4);                     // 16 * (depth + 1)
+    push_r(g, RAX);
+    load(g, RAX, RDX, ND_HEAP);
+    op_rm(g, 43, RAX, RDX, ND_HEAP_BASE);
+    op_rr(g, 57, RSI, RAX);
+    pop_r(g, RAX);
+    jcc_l(g, CC_A, overflow);
+    load(g, RSI, RCX, 0);
+    shift_ri(g, 4, RSI, 3);
+    op_rr(g, 1, RSI, RCX);
+    store(g, RSI, 8, RAX);                      // heap-store: collector (the mark stack)
+    load(g, RSI, RCX, 0);
+    alu_ri(g, 0, RSI, 1);
+    store(g, RCX, 0, RSI);                      // heap-store: collector (the mark stack)
+    bind(g, out);
+    pop_r(g, RSI);
+    pop_r(g, RDX);
+    pop_r(g, RCX);
+    pop_r(g, RAX);
+    ret_i(g);
+    bind(g, overflow);
+    panic_with(g, "remembered set overflow", "CWE-787", 0, 0);
+}
+
 void emit_lists(NGen g) {
     // list_new(elements_are_references)
     bind(g, rt_label(g, "list_new"));
@@ -1018,7 +1111,7 @@ void emit_lists(NGen g) {
     mov_ri(g, RSI, listhdr_desc(g));
     call_l(g, rt_label(g, "alloc"));
     load(g, RCX, RBP, arg_disp(0, 1));
-    store(g, RAX, 24, RCX);
+    store(g, RAX, 24, RCX);                     // heap-store: scalar (elements-are-references flag)
     epilogue(g);
 
     // list_push(l, v)
@@ -1056,26 +1149,27 @@ void emit_lists(NGen g) {
     call_l(g, rt_label(g, "alloc"));
     pop_r(g, RCX);
     load(g, R8, RBP, arg_disp(0, 2));
-    store(g, R8, 8, RCX);
+    store(g, R8, 8, RCX);                       // heap-store: scalar (capacity)
     push_r(g, RAX);
     mov_rr(g, RDI, RAX);
     load(g, RSI, R8, 16);
     load(g, RCX, R8, 0);
     shift_ri(g, 4, RCX, 3);
-    rep_movsb(g);
+    rep_movsb(g);   // heap-copy: fresh (the old elements into storage allocated just before, nothing allocated since)
     pop_r(g, RAX);
-    store(g, R8, 16, RAX);
+    store_heap(g, R8, 16, RAX);                 // the header takes the new storage
     bind(g, room);
     load(g, R8, RBP, arg_disp(0, 2));
     load(g, RAX, R8, 0);
-    load(g, RDX, R8, 16);
+    load(g, R9, R8, 16);                        // the storage, for the barrier
+    mov_rr(g, RDX, R9);
     mov_rr(g, RCX, RAX);
     shift_ri(g, 4, RCX, 3);
     op_rr(g, 1, RDX, RCX);
     load(g, RCX, RBP, arg_disp(1, 2));
-    store(g, RDX, 0, RCX);
+    store_heap_obj(g, RDX, 0, RCX, R9);
     alu_ri(g, 0, RAX, 1);
-    store(g, R8, 0, RAX);
+    store(g, R8, 0, RAX);                       // heap-store: scalar (length)
     epilogue(g);
     bind(g, big);
     panic_with(g, "container capacity exceeds allocation limit", "CWE-789", 0, 0);
@@ -1089,13 +1183,13 @@ void emit_lists(NGen g) {
     alu_ri(g, 7, RAX, 0);
     jcc_l(g, CC_E, empty);
     alu_ri(g, 5, RAX, 1);
-    store(g, R8, 0, RAX);
+    store(g, R8, 0, RAX);   // heap-store: scalar (length)
     load(g, RDX, R8, 16);
     shift_ri(g, 4, RAX, 3);
     op_rr(g, 1, RDX, RAX);
     load(g, RAX, RDX, 0);
     mov_ri(g, RCX, 0);
-    store(g, RDX, 0, RCX);
+    store(g, RDX, 0, RCX);   // heap-store: null (clears the popped slot)
     epilogue(g);
     bind(g, empty);
     mov_ri(g, RAX, 0);
@@ -1110,19 +1204,19 @@ void emit_lists(NGen g) {
     alu_ri(g, 7, RAX, 0);
     jcc_l(g, CC_E, empty2);
     alu_ri(g, 5, RAX, 1);
-    store(g, R8, 0, RAX);
+    store(g, R8, 0, RAX);   // heap-store: scalar (length)
     load(g, RDX, R8, 16);
     shift_ri(g, 4, RAX, 3);
     op_rr(g, 1, RDX, RAX);
     load(g, RAX, RDX, 0);
     mov_ri(g, RCX, 0);
-    store(g, RDX, 0, RCX);
+    store(g, RDX, 0, RCX);   // heap-store: null (clears the popped slot)
     push_r(g, RAX);
     mov_ri(g, RDI, 8);
     mov_ri(g, RSI, atomic_desc(g));
     call_l(g, rt_label(g, "alloc"));
     pop_r(g, RCX);
-    store(g, RAX, 0, RCX);
+    store(g, RAX, 0, RCX);   // heap-store: atomic (a box)
     epilogue(g);
     bind(g, empty2);
     mov_ri(g, RAX, 0);
@@ -1136,9 +1230,9 @@ void emit_lists(NGen g) {
     shift_ri(g, 4, RCX, 3);
     load(g, RDI, R8, 16);
     mov_ri(g, RAX, 0);
-    nb(g, 243);
+    nb(g, 243);                                 // heap-copy: null (zeroes the elements)
     nb(g, 170);                                 // rep stosb
-    store(g, R8, 0, RAX);
+    store(g, R8, 0, RAX);                       // heap-store: scalar (length)
     epilogue(g);
 
     // box(v)
@@ -1148,7 +1242,7 @@ void emit_lists(NGen g) {
     mov_ri(g, RSI, atomic_desc(g));
     call_l(g, rt_label(g, "alloc"));
     load(g, RCX, RBP, arg_disp(0, 1));
-    store(g, RAX, 0, RCX);
+    store(g, RAX, 0, RCX);   // heap-store: atomic (a box)
     epilogue(g);
 }
 
@@ -1246,7 +1340,7 @@ void emit_output(NGen g) {
     op_rr(g, 1, RAX, RCX);
     store(g, RDX, ND_OUTLEN, RAX);
     alu_ri(g, 0, RSI, 8);
-    rep_movsb(g);
+    rep_movsb(g);   // heap-copy: nonheap (the output buffer)
     epilogue(g);
 
     // println(s)
@@ -1341,7 +1435,7 @@ void emit_intrinsic(NGen g, string name) {
             mov_rr(g, RDI, RAX);
             alu_ri(g, 0, RDI, 8);
             load(g, RCX, RAX, 0);
-            rep_movsb(g);
+            rep_movsb(g);   // heap-copy: atomic (into a new string)
             jmp_l(g, fin);
         }
         bind(g, none_l);
@@ -1397,10 +1491,10 @@ void emit_intrinsic(NGen g, string name) {
         alu_ri(g, 7, RAX, 0);
         jcc_l(g, CC_L, err);
         load(g, RDX, RBP, -16);
-        store(g, RDX, 0, RAX);
+        store(g, RDX, 0, RAX);   // heap-store: atomic (a string)
         op_rr(g, 1, RDX, RAX);
         mov_ri(g, RCX, 0);
-        storeb(g, RDX, 8, RCX);
+        storeb(g, RDX, 8, RCX);   // heap-copy: atomic (a string's byte)
         load(g, RAX, RBP, -16);
         jmp_l(g, fin3);
         bind(g, err);
@@ -1502,7 +1596,7 @@ void emit_intrinsic(NGen g, string name) {
         alu_ri(g, 7, RAX, 0);
         jcc_l(g, CC_E, empty3);
         alu_ri(g, 5, RAX, 1);
-        store(g, R8, 0, RAX);
+        store(g, R8, 0, RAX);   // heap-store: scalar (length)
         bind(g, empty3);
     } else if (name == "rt_stdin_byte" || name == "rt_stdin_take" || name == "rt_stdin_line") {
         int have = new_label(g);
@@ -1569,7 +1663,7 @@ void emit_intrinsic(NGen g, string name) {
             op_rr(g, 1, RSI, R8);
             op_rr(g, 1, R8, RCX);
             store(g, RDX, ND_INPOS, R8);
-            rep_movsb(g);
+            rep_movsb(g);   // heap-copy: atomic (into a new string)
             jmp_l(g, fin6);
             bind(g, eof);
             mov_ri(g, RAX, d_string(g, ""));
@@ -1579,14 +1673,14 @@ void emit_intrinsic(NGen g, string name) {
         load(g, RDI, RBP, arg_disp(0, 2));
         load(g, RCX, RBP, arg_disp(1, 2));
         mov_ri(g, RAX, 0);
-        nb(g, 243);
+        nb(g, 243);                             // heap-copy: collector (rt_zero, which only the collector calls)
         nb(g, 170);                             // rep stosb
     } else if (name == "rt_data_base") {
         mov_ri(g, RAX, NX_DATA_BASE);
     } else if (name == "rt_list_set_refs") {
         load(g, R8, RBP, arg_disp(0, 1));
         mov_ri(g, RCX, 1);
-        store(g, R8, 24, RCX);
+        store(g, R8, 24, RCX);   // heap-store: scalar (elements-are-references flag)
     } else if (name == "rt_env_slice") {
         // n bytes from byte `from` of environment entry i (bounds checked by the caller).
         mov_ri(g, RDX, NX_DATA_BASE);
@@ -1604,7 +1698,7 @@ void emit_intrinsic(NGen g, string name) {
         mov_rr(g, RDI, RAX);
         alu_ri(g, 0, RDI, 8);
         load(g, RCX, RAX, 0);
-        rep_movsb(g);
+        rep_movsb(g);   // heap-copy: atomic (into a new string)
     } else if (name == "rt_random16") {
         int again = new_label(g);
         int got = new_label(g);
@@ -1670,7 +1764,7 @@ void emit_intrinsic(NGen g, string name) {
         load(g, RSI, RBP, arg_disp(1, 2));
         load(g, RCX, RSI, 0);
         alu_ri(g, 0, RSI, 8);
-        rep_movsb(g);
+        rep_movsb(g);   // heap-copy: stack (a sockaddr on the stack)
         load(g, RDI, RBP, arg_disp(0, 2));
         mov_rr(g, RSI, RSP);
         mov_ri(g, RDX, 110);
@@ -1787,11 +1881,11 @@ void emit_intrinsic(NGen g, string name) {
         mov_ri(g, RAX, 47);
         syscall_i(g);
         load(g, RDX, RBP, -16);
-        store(g, RDX, 8, RAX);
+        store(g, RDX, 8, RAX);   // heap-store: atomic (a result string)
         load(g, RCX, RSP, 64);
-        store(g, RDX, 16, RCX);
+        store(g, RDX, 16, RCX);   // heap-store: atomic (a result string)
         load(g, RCX, RSP, 56);
-        store(g, RDX, 24, RCX);
+        store(g, RDX, 24, RCX);   // heap-store: atomic (a result string)
         mov_rr(g, RAX, RDX);
     } else if (name == "rt_sys_openat2") {
         // (dirfd, path, flags, resolve): struct open_how {flags, mode 0, resolve} on the
@@ -1852,7 +1946,7 @@ void emit_intrinsic(NGen g, string name) {
         mov_ri(g, RAX, 262);
         syscall_i(g);
         load(g, RDX, RBP, -16);
-        store(g, RDX, 8, RAX);
+        store(g, RDX, 8, RAX);   // heap-store: atomic (a result string)
         mov_rr(g, RAX, RDX);
     } else if (name == "rt_sys_fsync") {
         load(g, RDI, RBP, arg_disp(0, 1));
@@ -1871,7 +1965,7 @@ void emit_intrinsic(NGen g, string name) {
         mov_ri(g, RAX, 217);
         syscall_i(g);
         load(g, RDX, RBP, -16);
-        store(g, RDX, 8, RAX);
+        store(g, RDX, 8, RAX);   // heap-store: atomic (a result string)
         mov_rr(g, RAX, RDX);
     } else if (name == "rt_sys_poll") {
         // (fd, events, timeout_ms) -> revents if ready, 0 on timeout, or -errno.
@@ -1973,13 +2067,13 @@ void emit_intrinsic(NGen g, string name) {
         op_rr(g, 133, RCX, RCX);
         jcc_l(g, CC_E, done);
         load(g, RAX, R8, 0);
-        storeb(g, RDX, 0, RAX);
+        storeb(g, RDX, 0, RAX);   // heap-copy: atomic (into a new string)
         shift_ri(g, 5, RAX, 8);
-        storeb(g, RDX, 1, RAX);
+        storeb(g, RDX, 1, RAX);   // heap-copy: atomic (into a new string)
         shift_ri(g, 5, RAX, 8);
-        storeb(g, RDX, 2, RAX);
+        storeb(g, RDX, 2, RAX);   // heap-copy: atomic (into a new string)
         shift_ri(g, 5, RAX, 8);
-        storeb(g, RDX, 3, RAX);
+        storeb(g, RDX, 3, RAX);   // heap-copy: atomic (into a new string)
         alu_ri(g, 0, R8, 8);
         alu_ri(g, 0, RDX, 4);
         alu_ri(g, 5, RCX, 1);
@@ -2749,27 +2843,50 @@ void nx_expr(NGen g, Node e) {
         int nf = field_count(g, e.s);
         int bytes = 8 * nf;
         if (bytes == 0) { bytes = 8; }
-        mov_ri(g, RDI, bytes);
-        mov_ri(g, RSI, struct_desc(g, e.s));
-        tcall_rt(g, "alloc", 0);
-        tpush(g, true);
-        for (int i = 0; i < e.kids.len(); i += 1) {
+        // The fields are evaluated first, in order, onto the stack, then the struct is
+        // allocated and filled: a literal is young when its fields are stored, so it does not
+        // keep the young objects it holds alive as an old object would until the next full
+        // collection. The stores still go through store_heap (GENERATIONAL-GC.md §4).
+        // An unboxed int? or bool? field (nx_unboxed) takes two words, its presence and its
+        // value, neither a reference.
+        int nk = e.kids.len();
+        int words = 0;
+        for (int i = 0; i < nk; i += 1) {
             Node init = e.kids[i];
             Type ft = mk_type(TY_ERR);
             if (let fty = field_type(g.c, e.s, init.s)) { ft = fty; }
-            int fw = field_index(g, e.s, init.s);
             if (nx_unboxed(ft)) {
                 nx_opt(g, init.kids[0]);
-                load(g, RCX, RSP, 0);
-                store(g, RCX, 8 * fw, RDX);
-                store(g, RCX, 8 * fw + 8, RAX);
+                tpush_r(g, RDX, false);
+                tpush(g, false);
+                words += 2;
             } else {
                 gen_coerced(g, init.kids[0], ft);
-                load(g, RDX, RSP, 0);
-                store(g, RDX, 8 * fw, RAX);
+                tpush(g, nx_ref(ft));
+                words += 1;
             }
         }
-        tpop(g, RAX);
+        mov_ri(g, RDI, bytes);
+        mov_ri(g, RSI, struct_desc(g, e.s));
+        tcall_rt(g, "alloc", 0);
+        int at = 0;
+        for (int i = 0; i < nk; i += 1) {
+            Type ft = mk_type(TY_ERR);
+            if (let fty = field_type(g.c, e.s, e.kids[i].s)) { ft = fty; }
+            int fw = field_index(g, e.s, e.kids[i].s);
+            if (nx_unboxed(ft)) {
+                load(g, RCX, RSP, 8 * (words - 1 - at));
+                store(g, RAX, 8 * fw, RCX);         // heap-store: scalar (an unboxed optional's presence)
+                load(g, RCX, RSP, 8 * (words - 2 - at));
+                store(g, RAX, 8 * fw + 8, RCX);     // heap-store: scalar (an unboxed optional's value)
+                at += 2;
+            } else {
+                load(g, RCX, RSP, 8 * (words - 1 - at));
+                store_heap(g, RAX, 8 * fw, RCX);
+                at += 1;
+            }
+        }
+        tdrop(g, words);
     } else if (k == N_NEWLIST) {
         Type lt = ty_of(e);
         int refs = 0;
@@ -2846,8 +2963,8 @@ void nx_assign(NGen g, Node s) {
         if (field_unboxed(g, ty_of(target.kids[0]).name, target.s)) {
             nx_opt(g, rhs);
             tpop(g, RCX);
-            store(g, RCX, 8 * fi, RDX);
-            store(g, RCX, 8 * fi + 8, RAX);
+            store(g, RCX, 8 * fi, RDX);             // heap-store: scalar (an unboxed optional's presence)
+            store(g, RCX, 8 * fi + 8, RAX);         // heap-store: scalar (an unboxed optional's value)
             return;
         }
         if (compound) {
@@ -2861,7 +2978,7 @@ void nx_assign(NGen g, Node s) {
             gen_coerced(g, rhs, tt);
         }
         tpop(g, RDX);
-        store(g, RDX, 8 * fi, RAX);
+        store_heap(g, RDX, 8 * fi, RAX);
         return;
     }
     if (target.k == N_INDEX) {
@@ -2888,7 +3005,17 @@ void nx_assign(NGen g, Node s) {
         tpush_r(g, RDX, nx_ref(tt));
         list_slot(g, "CWE-787", loc_of(s));
         tpop(g, RDX);
-        store(g, RAX, 0, RDX);
+        // list_slot leaves the slot in rax and its offset in rcx: the storage is rax - rcx.
+        if (!nx_ref(tt) && s.file != g.rt_file) {
+            // Outside lib/native/rt.cap a list of integers or booleans has pointer-free
+            // storage (only rt.cap can turn a List<int> into a reference array,
+            // rt_list_set_refs): the destination needs no barrier.
+            store(g, RAX, 0, RDX);              // heap-store: atomic (an integer list's storage, user code)
+            return;
+        }
+        mov_rr(g, R9, RAX);
+        op_rr(g, 41, R9, RCX);
+        store_heap_obj(g, RAX, 0, RDX, R9);
         return;
     }
     unsupported(g, s, "this assignment target");
@@ -4254,6 +4381,7 @@ export string? native_generate(Checker c, List<Node> decls, int rt_file, string 
     emit_int_to_str(g);
     emit_join(g);
     emit_lists(g);
+    emit_wb(g);
     emit_output(g);
     if (g.kernel) { emit_kernel_syscalls(g); }
     emit_gc_tables(g);
@@ -4304,18 +4432,22 @@ void nx_enum_value(NGen g, Node e) {
         for (int f = 0; f < vn.kids.len(); f += 1) {
             if (nx_ref(ty_of(vn.kids[f]))) { offs.push(1 + f); }
         }
+        // The payload first, then the block (as for struct literals, nx_expr N_NEW).
+        int na = e.kids.len();
+        for (int a = 0; a < na; a += 1) {
+            gen_coerced(g, e.kids[a], ty_of(vn.kids[a]));
+            tpush(g, nx_ref(ty_of(vn.kids[a])));
+        }
         mov_ri(g, RDI, 8 * enum_words(g, e.s2));
         mov_ri(g, RSI, desc_for(g, "enum:" + e.s2 + ":" + int_to_str(e.n), NK_FIXED, offs));
         tcall_rt(g, "alloc", 0);
         mov_ri(g, RCX, e.n);
-        store(g, RAX, 0, RCX);
-        tpush(g, true);
-        for (int a = 0; a < e.kids.len(); a += 1) {
-            gen_coerced(g, e.kids[a], ty_of(vn.kids[a]));
-            load(g, RDX, RSP, 0);
-            store(g, RDX, 8 * (1 + a), RAX);
+        store(g, RAX, 0, RCX);                  // heap-store: scalar (tag of a block just allocated)
+        for (int a = 0; a < na; a += 1) {
+            load(g, RCX, RSP, 8 * (na - 1 - a));
+            store_heap(g, RAX, 8 * (1 + a), RCX);
         }
-        tpop(g, RAX);
+        tdrop(g, na);
     } else {
         unsupported(g, e, "this enum value");
     }
@@ -4400,19 +4532,19 @@ void nx_authorize(NGen g, Node e) {
         tcall_rt(g, "alloc", 0);
         tpush(g, true);
         mov_ri(g, RCX, policy_id(g, e.s));
-        store(g, RAX, 0, RCX);
+        store(g, RAX, 0, RCX);                  // heap-store: scalar (policy id)
         int bound = 0;
         for (int j = 0; j < n; j += 1) {
             if (ty_of(pol.kids[j]).k == TY_STRUCT && bound < 8) {
                 load(g, RCX, RSP, 8 + 8 * (n - 1 - j));
                 load(g, RDX, RSP, 0);
-                store(g, RDX, 16 + 8 * bound, RCX);
+                store_heap(g, RDX, 16 + 8 * bound, RCX);
                 bound += 1;
             }
         }
         load(g, RDX, RSP, 0);
         mov_ri(g, RCX, bound);
-        store(g, RDX, 8, RCX);
+        store(g, RDX, 8, RCX);                  // heap-store: scalar (bound count)
         int words = n;
         if (words == 0) { words = 1; }
         List<int> arg_refs = new List<int>();
@@ -4424,10 +4556,10 @@ void nx_authorize(NGen g, Node e) {
         tcall_rt(g, "alloc", 0);
         for (int k = 0; k < n; k += 1) {
             load(g, RCX, RSP, 8 + 8 * (n - 1 - k));
-            store(g, RAX, 8 * k, RCX);
+            store_heap(g, RAX, 8 * k, RCX);
         }
         load(g, RDX, RSP, 0);
-        store(g, RDX, 80, RAX);
+        store_heap(g, RDX, 80, RAX);            // the grant was allocated first: it may be old
         tpop(g, RAX);
         jmp_l(g, done_l);
         bind(g, fail_l);
