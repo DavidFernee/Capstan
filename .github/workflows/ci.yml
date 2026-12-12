@@ -78,6 +78,13 @@ jobs:
           python3 -m venv "${RUNNER_TEMP}/merge-train-venv"
           "${RUNNER_TEMP}/merge-train-venv/bin/pip" install --quiet --require-hashes --only-binary :all: -r tools/merge_train/requirements.txt
           echo "CAPSTAN_MERGE_TRAIN_PY=${RUNNER_TEMP}/merge-train-venv/bin/python" >> "${GITHUB_ENV}"
+      - name: Valgrind for the native benchmark gate (nightly, Linux)
+        # bench/run.sh (tests/run.sh --full) gates the native backend on cachegrind instruction
+        # counts; the runner image has no valgrind.
+        if: github.event_name == 'schedule' && runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends valgrind
       - name: Test suite
         run: |
           if [ "${EVENT}" = "schedule" ]; then bash tests/run.sh --full; else bash tests/run.sh; fi
