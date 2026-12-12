@@ -415,16 +415,24 @@ CSource gen_expr(Gen g, Node e) {
     if (k == N_METHOD) { return gen_method(g, e); }
     if (k == N_CALL) { return gen_call(g, e); }
     if (k == N_NEW) {
+        // The fields are evaluated first, in order, then the object is allocated and filled
+        // with no allocation in between: a fresh object needs no write barrier
+        // (docs/architecture/GENERATIONAL-GC.md §2).
         CSource t = fresh(g);
         CSource sname = c_ident("cv_St_", cn(e.s));
         List<CChunk> parts = new List<CChunk>();
-        parts.push("({ " + sname + " * " + t + " = (" + sname + " *)cap_alloc(sizeof(" + sname + ")); ");
+        List<CChunk> inits = new List<CChunk>();
+        parts.push("({ ");
         for (int i = 0; i < e.kids.len(); i += 1) {
             Node init = e.kids[i];
             Type ft = mk_type(TY_ERR);
             if (let fty = field_type(g.c, e.s, init.s)) { ft = fty; }
-            parts.push(t + " ->" + c_ident("cv_f_", init.s) + " = " + coerce(gen_expr(g, init.kids[0]), ty_of(init.kids[0]), ft) + "; ");
+            CSource v = fresh(g);
+            parts.push(ctype(ft) + " " + v + " = " + coerce(gen_expr(g, init.kids[0]), ty_of(init.kids[0]), ft) + "; ");
+            inits.push(emit_fresh_init(t, c_ident("cv_f_", init.s), v));
         }
+        parts.push(sname + " * " + t + " = (" + sname + " *)cap_alloc(sizeof(" + sname + ")); ");
+        parts.push(join(inits, ""));
         parts.push(t + "; })");
         return join(parts, "");
     }
@@ -432,13 +440,19 @@ CSource gen_expr(Gen g, Node e) {
         CSource et = c_ident("cv_E_", cn(e.s2));
         CSource t2 = fresh(g);
         List<CChunk> eparts = new List<CChunk>();
-        eparts.push("({ " + et + " * " + t2 + " = (" + et + " *)cap_alloc(sizeof(" + et + ")); " + t2 + " ->tag = " + c_digits(e.n) + "; ");
+        List<CChunk> einits = new List<CChunk>();
+        eparts.push("({ ");
         if (let en = g.c.enums.get(e.s2)) {
             Node vn = en.kids[e.n];
             for (int a = 0; a < e.kids.len(); a += 1) {
-                eparts.push(t2 + " -> " + variant_field(vn.s, a) + " = " + coerce(gen_expr(g, e.kids[a]), ty_of(e.kids[a]), ty_of(vn.kids[a])) + "; ");
+                CSource v = fresh(g);
+                eparts.push(ctype(ty_of(vn.kids[a])) + " " + v + " = " + coerce(gen_expr(g, e.kids[a]), ty_of(e.kids[a]), ty_of(vn.kids[a])) + "; ");
+                einits.push(emit_fresh_init(t2, variant_field(vn.s, a), v));
             }
         }
+        eparts.push(et + " * " + t2 + " = (" + et + " *)cap_alloc(sizeof(" + et + ")); ");
+        eparts.push(emit_fresh_init(t2, "tag", c_digits(e.n)));
+        eparts.push(join(einits, ""));
         eparts.push(t2 + "; })");
         return join(eparts, "");
     }
@@ -463,6 +477,20 @@ CSource gen_expr(Gen g, Node e) {
     if (k == N_NEWMAP) { return "cap_map_new()"; }
     if (k == N_AUTHORIZE) { return gen_authorize(g, e); }
     return "/* unsupported */ 0";
+}
+
+// The only ways generated C stores into a heap object (docs/architecture/GENERATIONAL-GC.md
+// §4; tests/gc/barrier_sites.py rejects any other). object is a temporary naming the object.
+// emit_heap_store: the store, then the write barrier on the same object, before anything
+// that can allocate. value is evaluated after object and before the store.
+CChunk emit_heap_store(CSource object, CSource field, CSource value) {
+    return object + " -> " + field + " = " + value + "; cap_gc_wb(" + object + "); ";
+}
+
+// emit_fresh_init: a field of an object allocated just before with no allocation since, so
+// still young; value is a temporary or a literal, so nothing between can allocate.
+CChunk emit_fresh_init(CSource object, CSource field, CSource value) {
+    return object + " -> " + field + " = " + value + "; ";
 }
 
 CSource gen_authorize(Gen g, Node e) {
@@ -490,9 +518,11 @@ CSource gen_authorize(Gen g, Node e) {
     CSource pa = fresh(g);
     parts.push(c_ident("cv_CapPolArgs_", e.s) + " * " + pa + " = (" + c_ident("cv_CapPolArgs_", e.s) + " *)cap_alloc(sizeof(" + c_ident("cv_CapPolArgs_", e.s) + ")); ");
     for (int k = 0; k < names.len(); k += 1) {
-        parts.push(pa + " ->" + c_ident("cv_a_", int_to_str(k)) + " = " + names[k] + "; ");
+        parts.push(emit_fresh_init(pa, c_ident("cv_a_", int_to_str(k)), names[k]));
     }
-    parts.push(gt + " ->recheck = " + c_ident("cv_recheck_", e.s) + "; " + gt + " ->args = " + pa + "; ");
+    // The grant was allocated before the arguments record: it may be old by now.
+    parts.push(emit_heap_store(gt, "recheck", c_ident("cv_recheck_", e.s)));
+    parts.push(emit_heap_store(gt, "args", pa));
     parts.push("} " + gt + "; })");
     return join(parts, "");
 }
@@ -889,7 +919,7 @@ CSource gen_simple(Gen g, Node s) {
                 return "({ __auto_type " + object + " = " + gen_expr(g, target.kids[0]) + "; "
                     + "__auto_type " + old + " = " + object + " ->" + c_ident("cv_f_", field) + "; " + rhs_code
                     + "__auto_type " + value + " = " + value_code + "; "
-                    + object + " ->" + c_ident("cv_f_", field) + " = " + value + "; })";
+                    + emit_heap_store(object, c_ident("cv_f_", field), value) + "})";
             }
             if (target.k == N_INDEX) {
                 CSource list = fresh(g);
@@ -924,12 +954,9 @@ CSource gen_simple(Gen g, Node s) {
         }
         if (target.k == N_VAR) { return c_ident("cv_u_", cn(target.s)) + " = " + rcode; }
         if (target.k == N_GETF) {
-            Node obj = target.kids[0];
-            if (is_simple(obj) || is_simple(rhs)) {
-                return "(" + gen_expr(g, obj) + ")->" + c_ident("cv_f_", target.s) + " = " + rcode;
-            }
+            // The object first, then the value, then the store and its write barrier.
             CSource ot = fresh(g);
-            return "({ __auto_type " + ot + " = " + gen_expr(g, obj) + "; " + ot + " ->" + c_ident("cv_f_", target.s) + " = " + rcode + "; })";
+            return "({ __auto_type " + ot + " = " + gen_expr(g, target.kids[0]) + "; " + emit_heap_store(ot, c_ident("cv_f_", target.s), rcode) + "})";
         }
         bool iproved = index_safe(g.r, target.kids[0], target.kids[1]);
         List<CSource> codes = new List<CSource>();
@@ -1466,7 +1493,8 @@ List<CChunk> generate_pass(Checker c, List<Node> decls, bool test_mode, Rg r) {
     emit(g, "");
     emit(g, "int main(int argc, char **argv) {");
     g.ind += 1;
-    emit(g, "cap_gc_init();");
+    // The program's stores are barriered: the runtime may collect minor generations.
+    emit(g, "cap_gc_init_barriered();");
     emit(g, "cap_argc = argc; cap_argv = argv; cap_files = cap_file_names;");
     emit(g, "cap_init_globals();");
     if (test_mode) {
