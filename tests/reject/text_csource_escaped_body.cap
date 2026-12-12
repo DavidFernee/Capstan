@@ -1,0 +1,13 @@
+// expect: unknown function 'c_escaped'
+// spec: types.html
+// flags: --privileged-tests
+// There is no constructor from a body that is already escaped. Whether a string is a
+// well-formed body can only be asked at run time, and a validator that accepted one form too
+// many (a short octal escape, a trailing backslash) would let text become C. c_string() takes
+// the bytes and does the escaping itself.
+string body() { string s = ""; for (int i = 0; i < 2; i += 1) { s = s + "a\\042b"; } return s; }
+int main() {
+    CSource c = "puts(" + c_escaped(body()) + ");";
+    if (arg_write_c(1, c) != 0) { return 1; }
+    return 0;
+}

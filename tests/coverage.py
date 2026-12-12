@@ -30,13 +30,13 @@ FLAGS = ["-O0", "--coverage", "-std=gnu11", "-w", "-I" + RT]
 # tools/assurance/test_mutation_campaign.py fails if this list and the Makefile's differ.
 SOURCES = ("compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap", "compiler/ranges.cap",
            "compiler/codegen.cap", "compiler/native.cap", "compiler/seachest_embed.cap", "lib/seachest/sha256.cap",
-           "compiler/seachest_pin.cap", "compiler/main.cap")
+           "compiler/seachest_pin.cap", "compiler/privileged_pin.cap", "build/privileged_table.cap", "compiler/main.cap")
 SRC = [os.path.join(ROOT, f) for f in SOURCES]
 SELF = ["--seachest-tests"]
 # The front end alone (everything before the native backend), as the language server is built,
 # with Seachest's pins so that it tells which files are Seachest as the compiler does.
 FRONT = SRC[:SOURCES.index("compiler/native.cap")]
-LSP_FRONT = FRONT + [os.path.join(ROOT, f) for f in ("compiler/seachest_embed.cap", "lib/seachest/sha256.cap", "compiler/seachest_pin.cap")]
+LSP_FRONT = FRONT + [os.path.join(ROOT, f) for f in ("compiler/seachest_embed.cap", "lib/seachest/sha256.cap", "compiler/seachest_pin.cap", "compiler/privileged_pin.cap", "build/privileged_table.cap")]
 
 
 def run(cmd, **kw):
@@ -181,7 +181,10 @@ def compiler(work, counts, branches=None):
     jobs += self_jobs + [[], ["version"], ["bogus"], ["build"], ["build", "-o"], ["check", os.path.join(work, "missing.cap")]]
     # The native backend, as tests/run.sh drives it: test programs, the tools, the compiler itself.
     nrt = os.path.join(ROOT, "lib/native/rt.cap")
-    native_jobs = [["native", "-o", out, "--rt", nrt, f] for f in tests("tests/native", "tests/accept", "tests/io", "examples")]
+    native_jobs = []
+    for f in tests("tests/native", "tests/accept", "tests/io", "examples"):
+        flags = re.findall(r"^// flags: (.*)$", open(f, encoding="latin-1").read(), re.M)
+        native_jobs.append(["native", "-o", out, "--rt", nrt] + (flags[0].split() if flags else []) + [f])
     self_native = [["native"] + SELF + ["-o", out, "--map", os.path.join(work, "out.sym"), "--rt", nrt] + SRC,
                    ["native"] + SELF + ["-o", out, "--rt", nrt] + LSP_FRONT + [os.path.join(ROOT, "tools/lsp.cap")],
                    ["native", "-o", out, "--rt", nrt, os.path.join(ROOT, "tools/fmt.cap")]]
@@ -203,16 +206,16 @@ def compiler(work, counts, branches=None):
     must_pass = [["build", "--strict", "--stdlib", lib, "-o", out, uses_std], ["check", "--stdlib", lib + "/", uses_std],
                  ["native", "--stdlib", lib, "--rt", nrt, "-o", out, uses_std],
                  ["native", "--kernel", "-o", out, "--rt", nrt, os.path.join(ROOT, "tests/helm/spin.cap")],
-                 ["native", "-o", out, "--rt", nrt, "--path-prefix-map", ROOT + "=/src", "--path-prefix-map", ROOT + "/tests/=", r42],
-                 ["native", "-o", out, "--rt", nrt, "--path-prefix-map", os.path.dirname(r42) + "=", "--path-prefix-map", r42 + "=", r42],
-                 ["native", "-o", out, "--rt", nrt, "--path-prefix-map", r42 + "=x/", r42]]
+                 ["native", "-o", out, "--rt", nrt, "--root", ROOT, os.path.relpath(r42, ROOT)],
+                 ["native", "-o", out, "--rt", nrt, "--root", os.path.dirname(r42), os.path.basename(r42)]]
     must_reject = [["check", "--stdlib", lib, os.path.join(std, "bad_name.cap")], ["check", "--stdlib", lib, os.path.join(std, "bad_upper.cap")],
                    ["check", uses_std], ["check", "--stdlib", lib, os.path.join(std, "missing.cap")]]
     must_refuse = [["check", uses_std, "--stdlib"], ["check", "--stdlib", "", uses_std], ["build", "--kernel", "-o", out, r42],
-                   ["build", "--path-prefix-map", "/a=/b", "-o", out, r42], ["native", "-o", out, "--rt", nrt, r42, "--path-prefix-map"],
-                   ["native", "-o", out, "--rt", nrt, "--path-prefix-map", "no-equals", r42],
-                   ["native", "-o", out, "--rt", nrt, "--path-prefix-map", "=/b", r42],
-                   ["native", "-o", out, "--rt", nrt, "--path-prefix-map", ".=/b", r42]]
+                   ["native", "-o", out, "--rt", nrt, r42, "--root"], ["native", "-o", out, "--rt", nrt, "--root", "", r42],
+                   ["native", "-o", out, "--rt", nrt, "--root", ROOT, r42],
+                   ["native", "-o", out, "--rt", nrt, "--root", ROOT, "./" + os.path.relpath(r42, ROOT)],
+                   ["check", "--root", os.path.join(ROOT, "tests"), "../" + os.path.relpath(r42, ROOT)],
+                   ["check", "--root", os.path.join(ROOT, "no-such-directory"), os.path.basename(r42)]]
     jobs += must_pass + must_reject + must_refuse
     for j in jobs:
         # These deliberately mixed check/build/test invocations include

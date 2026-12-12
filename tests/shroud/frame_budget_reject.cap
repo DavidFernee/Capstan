@@ -7,15 +7,20 @@ string repeat_ascii(int n) {
 }
 
 int main() {
-    if (let data = read_file("lib/shroud/fonts/DejaVuSans-Latin.ttf", 16777216)) {
-        if (let font = font_load(data)) {
-            Ui ui = new_ui(font, font, light_theme(), 64, 64, 256);
-            string half = repeat_ascii(MAX_TEXT_BYTES);
-            View root = column().add(text(half)).add(text(half)).add(text("x"));
-            layout_root(ui, root, fx(64), fx(64));
-            println("unexpectedly accepted aggregate text");
-            return 1;
+    if (let cwd = host_start_directory("read")) {
+        if (let data = dir_read(cwd, "lib/shroud/fonts/DejaVuSans-Latin.ttf", 16777216)) {
+            if (let font = font_load(data)) {
+                Ui ui = new_ui(font, font, light_theme(), 64, 64, 256);
+                string half = repeat_ascii(MAX_TEXT_BYTES);
+                View root = column().add(text(half)).add(text(half)).add(text("x"));
+                layout_root(ui, root, fx(64), fx(64));
+                println("unexpectedly accepted aggregate text");
+                return 1;
+            }
         }
+        return 2;
+    } else {
+        println("cannot open the start directory");
+        return 1;
     }
-    return 2;
 }

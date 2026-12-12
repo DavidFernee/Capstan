@@ -119,15 +119,17 @@ string cv_stmt(Conv c, Node s) {
 }
 
 int main() {
-    List<string> a = args(2, 4096, 8192);
+    List<Tainted> a = args(2, 4096, 8192);
     if (a.len() != 2) {
         println("usage: e2e_tree file.cap function");
         return 2;
     }
     Ctx ctx = new Ctx{files: new List<string>(), sources: new List<Tainted>(), diags: new List<Diag>(), release: false, strict: false, keep_checks: false, seachest_tests: false};
-    Tainted? src = read_file(a[0], 1048576);
+    Tainted? arg_file_0 = none;
+    if (let arg_dir_0 = host_arg_parent(0, "read")) { if (let arg_name_0 = arg_name(0)) { arg_file_0 = dir_read(arg_dir_0, arg_name_0, 1048576); } }
+    Tainted? src = arg_file_0;
     if (let t = src) {
-        ctx.files.push(a[0]);
+        ctx.files.push(escape_c(a[0]));
         ctx.sources.push(t);
         List<Node> decls = parse_program(ctx, lex(ctx, t, 0));
         if (error_count(ctx) > 0) {
@@ -151,9 +153,9 @@ int main() {
                 return 0;
             }
         }
-        println("e2e_tree: no function " + a[1]);
+        println("e2e_tree: no function " + escape_log(a[1]));
         return 1;
     }
-    println("e2e_tree: cannot read " + a[0]);
+    println("e2e_tree: cannot read " + escape_log(a[0]));
     return 2;
 }

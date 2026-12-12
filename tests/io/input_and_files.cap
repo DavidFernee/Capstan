@@ -1,11 +1,11 @@
 // spec: builtins.io
+// flags: --privileged-tests
 // Run by tests/run.sh with input_and_files.in on standard input and a scratch
 // directory as the only argument, through both the native compiler and stage 0.
 // Every byte must survive, and bad paths must give none or false, not a crash.
 int main() {
-    List<string> a = args(1, 4096, 4096);
+    List<Tainted> a = args(1, 4096, 4096);
     if (a.len() != 1) { return 2; }
-    string dir = a[0];
     int n = 0;
     while (true) {
         if (let line = read_line(1048576)) {
@@ -19,24 +19,40 @@ int main() {
     List<string> bytes = new List<string>();
     for (int i = 0; i < 256; i += 1) { bytes.push(char_str(i)); }
     string all = join(bytes, "");
-    string path = dir + "/all.bin";
-    println("write: " + to_text(write_file(path, all)));
-    if (let back = read_file(path, 1024)) {
-        println($"read back {back.len()} bytes, identical: {back == all}");
+    // The directory is the operator's argument; names beneath it are paths (SINK-TYPES-PATHS-V0.1).
+    if (let d = host_arg_directory(0, "read,write,create")) {
+        println("write: " + to_text(dir_write_bin(d, "all.bin", file_bytes(all)) == 0));
+        if (let back = dir_read(d, "all.bin", 1024)) {
+            println($"read back {back.len()} bytes, identical: {back == all}");
+        } else {
+            println("read back: none");
+        }
+        println("empty write: " + to_text(dir_write(d, "all.bin", "") == 0));
+        if (let empty = dir_read(d, "all.bin", 1024)) { println($"empty read: {empty.len()} bytes"); }
+        // Bytes is written only under its writer's extension (S2, rv27): -25, nothing written.
+        if (let page = validate_name("all.HTML")) {
+            println($"bytes as a page: {dir_write_bin(d, page, file_bytes(all))}");
+            bool there = false;
+            if (let _p = dir_read(d, page, 1024)) { there = true; }
+            println($"page written: {there}");
+        }
+        List<string> bad = new List<string>();
+        bad.push(".");
+        bad.push("missing.txt");
+        bad.push("");
+        bad.push("x\0/all.bin");
+        bad.push("../all.bin");
+        for (int j = 0; j < bad.len(); j += 1) {
+            if (let p = validate_path(bad[j])) {
+                bool found = false;
+                if (let _x = dir_read(d, p, 1024)) { found = true; }
+                println($"bad path {j}: read gives {found}, write gives {dir_write(d, p, "x") == 0}");
+            } else {
+                println($"bad path {j}: not a path");
+            }
+        }
     } else {
-        println("read back: none");
-    }
-    println("empty write: " + to_text(write_file(path, "")));
-    if (let empty = read_file(path, 1024)) { println($"empty read: {empty.len()} bytes"); }
-    List<string> bad = new List<string>();
-    bad.push(dir);
-    bad.push(dir + "/missing.txt");
-    bad.push("");
-    bad.push(dir + "\0/all.bin");
-    for (int j = 0; j < bad.len(); j += 1) {
-        bool found = false;
-        if (let _x = read_file(bad[j], 1024)) { found = true; }
-        println($"bad path {j}: read gives {found}, write gives {write_file(bad[j], "x")}");
+        println("no directory");
     }
     return 0;
 }

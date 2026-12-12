@@ -257,7 +257,9 @@ export HBMU64ReadResult hbm_read_u64le(HBMView view, int offset) {
     };
 }
 
-int main() {
+// The reference model's own check of a little-endian view (it was this file's main, which an
+// imported module may not declare: helm_assurance_memory_tests.cap imports this file).
+bool hbm_reference_check() {
     List<int> bytes = new List<int>();
     bytes.push(0x12);
     bytes.push(0x34);
@@ -268,18 +270,21 @@ int main() {
     bytes.push(0xDE);
     bytes.push(0xF0);
     HBMViewResult created = hbm_view_create(bytes, 0, 8);
-    if (!created.ok || created.view.length != 8) { return 1; }
+    if (!created.ok || created.view.length != 8) { return false; }
     HBMReadResult u8 = hbm_read_u8(created.view, 0);
     HBMReadResult u16 = hbm_read_u16le(created.view, 0);
     HBMReadResult u32 = hbm_read_u32le(created.view, 0);
     HBMU64ReadResult u64 = hbm_read_u64le(created.view, 0);
-    if (!(u8.ok && u8.value == 0x12)) { return 1; }
-    if (!(u16.ok && u16.value == 0x3412)) { return 1; }
-    if (!(u32.ok && u32.value == 0x78563412)) { return 1; }
+    if (!(u8.ok && u8.value == 0x12)) { return false; }
+    if (!(u16.ok && u16.value == 0x3412)) { return false; }
+    if (!(u32.ok && u32.value == 0x78563412)) { return false; }
     if (!(u64.ok && u64.value.hi == 0xF0DEBC9A &&
-        u64.value.lo == 0x78563412)) { return 1; }
-    println("Helm boot memory reference model: ok");
-    return 0;
+        u64.value.lo == 0x78563412)) { return false; }
+    return true;
+}
+
+test "Helm boot memory reference model reads little-endian views" {
+    assert(hbm_reference_check());
 }
 
 test "Helm U64 addition carries and rejects overflow" {

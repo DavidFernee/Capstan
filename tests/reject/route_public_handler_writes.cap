@@ -1,4 +1,4 @@
-// expect: route GET / is public, so its handler 'home' runs for anyone, without authentication, but it reaches write_file(); do that in a protected function, so it needs a grant
+// expect: route GET / is public, so its handler 'home' runs for anyone, without authentication, but it reaches sql_query(); do that in a protected function, so it needs a grant
 // spec: decl.route
 // R2 (PROTECTED-BY-DEFAULT.md): a public route's handler is unauthenticated code, so it may not
 // act outside the program (CWE-306: missing authentication for a critical function).
@@ -7,7 +7,7 @@ struct HomeArgs { string user; }
 public policy Anyone(string user) { return true; }
 HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
 string home(string user) {
-    bool ok = write_file("records.txt", "");
+    sql_query("DELETE FROM records");
     return "deleted for " + user;
 }
 route GET "/" public policy Anyone load load_home handle home;

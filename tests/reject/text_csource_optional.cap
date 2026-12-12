@@ -1,0 +1,10 @@
+// expect: plain string is not encoded for CSource required by initialiser
+// spec: types.html
+// flags: --privileged-tests
+// A computed string is not C source: wrapped in an optional.
+string name() { string s = ""; for (int i = 0; i < 2; i += 1) { s = s + "x; system(0)"; } return s; }
+int main() {
+    CSource? c = name();
+    if (let v = c) { if (arg_write_c(1, v) != 0) { return 1; } }
+    return 0;
+}

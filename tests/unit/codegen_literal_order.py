@@ -16,6 +16,10 @@ source.write_text(
     return "later";
 }
 
+int make_num() {
+    return 7;
+}
+
 string combine(string first, string second) {
     return first + second;
 }
@@ -27,7 +31,7 @@ int main() {
     string joined = "left" + make();
     println(joined);
     sql_query("select ?", make());
-    run("echo", "--", make());
+    run("echo", "--quiet", "--count=" + int_to_str(make_num()));
     return 0;
 }
 """,
@@ -58,8 +62,8 @@ def check_special_order(label, source_arg_ends, call_name, required_pushes):
     if not list_match:
         print(f"{label} argument list is allocated before source argument evaluation")
         raise SystemExit(1)
-    list_start = source_arg_ends[-1] + list_match.start()
-    after_list = list_start + list_match.end()
+    # list_match is relative to the last source argument: its end is where the allocation ends
+    after_list = source_arg_ends[-1] + list_match.end()
     call_pos = c.find(call_name, after_list)
     if call_pos < 0:
         print(f"{label} runtime helper call is missing after argument-list allocation")
@@ -72,13 +76,13 @@ def check_special_order(label, source_arg_ends, call_name, required_pushes):
 
 call = re.compile(
     r'__auto_type\s+(\w+)\s*=\s*CAP_LIT\("first",\s*5\);\s*'
-    r'__auto_type\s+(\w+)\s*=\s*fn_make\(\);\s*'
-    r'fn_combine\(\1,\s*\2\)',
+    r'__auto_type\s+(\w+)\s*=\s*cv_fn_make\(\);\s*'
+    r'cv_fn_combine\(\1,\s*\2\)',
     re.S,
 )
 binary = re.compile(
     r'__auto_type\s+(\w+)\s*=\s*CAP_LIT\("left",\s*4\);\s*'
-    r'__auto_type\s+(\w+)\s*=\s*fn_make\(\);\s*'
+    r'__auto_type\s+(\w+)\s*=\s*cv_fn_make\(\);\s*'
     r'cap_str_concat\(\1,\s*\2,',
     re.S,
 )
@@ -90,7 +94,7 @@ if not binary.search(c):
     raise SystemExit(1)
 
 query = re.search(r'CAP_LIT\("select \\?\?",\s*8\)', c)
-query_arg = re.search(r'__auto_type\s+\w+\s*=\s*fn_make\(\)', c[query.end():]) if query else None
+query_arg = re.search(r'__auto_type\s+\w+\s*=\s*cv_fn_make\(\)', c[query.end():]) if query else None
 if not query:
     print("sql_query literal is missing from generated C")
     pos = c.find("cap_sql_query(")
@@ -107,12 +111,13 @@ query_arg_end = query.end() + query_arg.end()
 check_special_order("sql_query", [query.end(), query_arg_end], "cap_sql_query(", 1)
 
 program = re.search(r'CAP_LIT\("echo",\s*4\)', c)
-dash = re.search(r'CAP_LIT\("--",\s*2\)', c[program.end():]) if program else None
+dash = re.search(r'CAP_LIT\("--quiet",\s*7\)', c[program.end():]) if program else None
 if not program or not dash:
-    print("run literal program or -- marker is missing from generated C")
+    print("run literal program or --quiet option is missing from generated C")
     raise SystemExit(1)
 dash_end = program.end() + dash.end()
-run_arg = re.search(r'__auto_type\s+\w+\s*=\s*fn_make\(\)', c[dash_end:])
+# the number is checked not to be negative where it is converted (cap_arg_nat; decision S3a)
+run_arg = re.search(r'__auto_type\s+\w+\s*=\s*cap_arg_nat\(cv_fn_make_num\(\)', c[dash_end:])
 if not run_arg:
     print("run later argument is missing from generated C")
     raise SystemExit(1)

@@ -4,6 +4,9 @@ import importlib.util
 import io
 import os
 from pathlib import Path
+import subprocess
+import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -185,8 +188,38 @@ class CompilerSourceListTests(unittest.TestCase):
     def test_mutation_tool_builds_every_compiler_source(self):
         self.assertEqual(runner.SOURCES, self.makefile_sources())
         self.assertEqual(runner.compiler_sources(), [os.path.join(runner.ROOT, f) for f in runner.SOURCES])
-        for path in runner.compiler_sources():
-            self.assertTrue(os.path.isfile(path), path)
+        # Every source is a file in the tree, except the privileged table (the Makefile's
+        # PRIV_TABLE), which every build writes and nothing commits: that one must be the
+        # Makefile's PRIV_TABLE, and the Makefile's generator must write it here, from the
+        # Makefile's own lists (CSOURCE-V0.2 section 12).
+        table = self.makefile_variable("PRIV_TABLE")
+        self.assertEqual(len(table), 1, "PRIV_TABLE is not one file")
+        self.assertIn(table[0], runner.SOURCES)
+        for rel, path in zip(runner.SOURCES, runner.compiler_sources()):
+            if rel != table[0]:
+                self.assertTrue(os.path.isfile(path), path)
+        args = []
+        for flag, var in (("--compiler", "PRIV_COMPILER"), ("--file-bytes", "PRIV_FILE_BYTES"), ("--json-text", "PRIV_JSON_TEXT"),
+                          ("--seachest-compiler", "PRIV_SEACHEST_COMPILER"), ("--seachest-tests", "PRIV_SEACHEST_TESTS"),
+                          ("--dependencies", "PRIV_DEPENDENCIES"), ("--net-receive", "PRIV_NET_RECEIVE")):
+            files = self.makefile_variable(var)
+            for f in files:
+                self.assertTrue(os.path.isfile(os.path.join(runner.ROOT, f)), f"{var} names {f}, which does not exist")
+            args += [flag] + files
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "privileged_table.cap")
+            r = subprocess.run([sys.executable, "-I", os.path.join(runner.ROOT, "tools", "privileged_table.py"), out] + args,
+                               cwd=runner.ROOT, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            text = Path(out).read_text()
+            self.assertIn("export bool privileged_length(int n)", text)
+            self.assertIn("export int privileged_pinned(string digest)", text)
+
+    def makefile_variable(self, name):
+        text = (Path(runner.ROOT) / "Makefile").read_text().replace("\\\n", " ")
+        lines = [l for l in text.splitlines() if l.split("=", 1)[0].strip() == name and "=" in l]
+        self.assertEqual(len(lines), 1, f"the Makefile does not define {name} once")
+        return lines[0].split("=", 1)[1].split()
 
     def test_mutant_build_takes_mutated_modules_from_the_mutant_directory(self):
         got = runner.compiler_sources("/m")

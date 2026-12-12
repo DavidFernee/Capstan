@@ -1,0 +1,13 @@
+// expect: takes data only as a number
+// spec: builtins.sinks
+// Was accepted in tests/accept/run_args.cap after review rv7; refused by decision S3a. An Arg in a struct field.
+struct Job { Arg target; }
+int main() {
+    int n = 3;
+    Arg? who = validate_ident(taint("user_42"));
+    if (let w = who) {
+        Job j = new Job{target: "release_" + w};
+        run("build", "--target=" + j.target);
+    }
+    return 0;
+}

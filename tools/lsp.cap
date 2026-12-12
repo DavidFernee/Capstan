@@ -646,11 +646,14 @@ export struct Doc {
 
 struct Server {
     int state;
-    bool utf8;          // positions count bytes (negotiated "utf-8"); otherwise UTF-16 code units
-    bool strict;        // initializationOptions: {"strict": true} as capstanc --strict
-    bool release;       // initializationOptions: {"release": true} as capstanc --release
-    Tainted root;       // workspace root URI with a trailing '/', or ""
-    string stdlib;      // the standard library's directory with a trailing '/' (--stdlib), or ""
+    bool utf8;             // positions count bytes (negotiated "utf-8"); otherwise UTF-16 code units
+    bool strict;           // initializationOptions: {"strict": true} as capstanc --strict
+    bool release;          // initializationOptions: {"release": true} as capstanc --release
+    bool privileged_tests; // initializationOptions: {"privilegedTests": true} as capstanc --privileged-tests (not with release)
+    Tainted root;          // workspace root URI with a trailing '/', or ""
+    string stdlib;         // the standard library's directory with a trailing '/' (--stdlib), or ""
+    Directory? work;       // the server's start directory, which editors set to the workspace root
+    Directory? std;        // the --stdlib directory, opened by main (SINK-TYPES-PATHS-V0.1)
     List<Doc> docs;
     JParse jp;
     StandardOutput so;  // the JSON-RPC stream to the client
@@ -904,7 +907,7 @@ Tainted? uri_decode(Tainted s) {
 string doc_name(Server srv, Tainted uri) {
     if (srv.root.len() > 0 && uri.len() > srv.root.len() && uri.slice(0, srv.root.len()) == srv.root) {
         if (let rel = uri_decode(uri.slice(srv.root.len(), uri.len()))) {
-            if (let path = validate_path(rel)) { return path; }
+            if (let path = validate_path(rel)) { return path_text(path); }
         }
     }
     return "document";
@@ -928,12 +931,16 @@ Tainted? import_text(Server srv, Tainted uri, int max_bytes) {
     int sp = LSP_STD_SCHEME.len();
     if (uri.len() > sp && uri.slice(0, sp) == taint(LSP_STD_SCHEME)) {
         if (srv.stdlib.len() == 0) { return none; }
-        if (let rel = validate_path(uri.slice(sp, uri.len()))) { return read_file(srv.stdlib + rel, max_bytes); }
+        if (let rel = validate_path(uri.slice(sp, uri.len()))) {
+            if (let d = srv.std) { return dir_read(d, rel, max_bytes); }
+        }
         return none;
     }
     if (srv.root.len() == 0 || uri.len() <= srv.root.len() || uri.slice(0, srv.root.len()) != srv.root) { return none; }
     if (let rel = uri_decode(uri.slice(srv.root.len(), uri.len()))) {
-        if (let path = validate_path(rel)) { return read_file(path, max_bytes); }
+        if (let path = validate_path(rel)) {
+            if (let d = srv.work) { return dir_read(d, path, max_bytes); }
+        }
     }
     return none;
 }
@@ -1075,6 +1082,13 @@ Ctx check_doc(Server srv, Doc doc, List<string> names, List<int> at_line, List<i
             report_at(ctx, ofile, oline, ocol, true, "", "cannot read imported file '" + name + "' (missing, unreadable, a directory, over 16 MiB, or aggregate source budget exceeded)");
         }
     }
+    // As capstanc: an imported module cannot declare main (CWE-250); the document is file 0.
+    for (int m0 = 0; m0 < decls.len(); m0 += 1) {
+        Node dm = decls[m0];
+        if (dm.k == N_FN && dm.s == "main" && dm.file > 0) {
+            error_at(ctx, dm, "CWE-250", "an imported module cannot declare main: the program's entry point is in a file named on the command line, so that no library can issue host authority");
+        }
+    }
     if (error_count(ctx) == 0) {
         // A file without main() may be a library; one with main() must declare it properly.
         bool has_main = false;
@@ -1089,6 +1103,16 @@ Ctx check_doc(Server srv, Doc doc, List<string> names, List<int> at_line, List<i
             members.push(seachest_member(ctx.files[sf], ctx.sources[sf]));
         }
         c.seachest_files = members;
+        // Which files are privileged (option A), as the compiler decides it: by their content.
+        List<int> privileges = new List<int>();
+        for (int pf = 0; pf < ctx.sources.len(); pf += 1) { privileges.push(privileged_member(ctx.sources[pf])); }
+        // As capstanc --privileged-tests: every privilege for the document itself (file 0), the one
+        // file the editor named, and none for what it imports; never in a release check.
+        List<int> named = new List<int>();
+        for (int pn = 0; pn < privileges.len(); pn += 1) { named.push(0); }
+        if (srv.privileged_tests && !srv.release && named.len() > 0) { named[0] = PRIV_ALL | PRIV_SEACHEST_INTERNAL; }
+        c.privileged_files = privileges;
+        c.privileged_named = named;
         check_program(c, decls, has_main);
     }
     return ctx;
@@ -1143,6 +1167,7 @@ void on_initialize(Server srv, Json id, Json params) {
     Json opts = j_obj(params, "initializationOptions");
     srv.strict = j_bool(opts, "strict");
     srv.release = j_bool(opts, "release");
+    srv.privileged_tests = j_bool(opts, "privilegedTests");
     Tainted root = taint("");
     if (let r = j_str(params, "rootUri")) { root = r; }
     if (let folders = j_get(params, "workspaceFolders")) {
@@ -1407,13 +1432,13 @@ void framing_error(StandardOutput so, string why) {
     reply_error(so, j_new(J_NULL), E_PARSE, taint("invalid message framing: " + why));
 }
 
-int serve(StandardOutput so) {
-    Server srv = new Server{state: S_NEW, utf8: false, strict: false, release: false, root: taint(""), stdlib: "", docs: new List<Doc>(), jp: new JParse{s: taint(""), pos: 0, err: "", values: 0, string_bytes: 0, string_parts: 0}, so: so};
+int serve(StandardOutput so, Directory? work, Directory? std) {
+    Server srv = new Server{state: S_NEW, utf8: false, strict: false, release: false, privileged_tests: false, root: taint(""), stdlib: "", work: work, std: std, docs: new List<Doc>(), jp: new JParse{s: taint(""), pos: 0, err: "", values: 0, string_bytes: 0, string_parts: 0}, so: so};
     // T1: `capstan lsp` passes --stdlib with its own lib/std, so `import std "name";` is checked
     // against the library the compiler uses. Nothing else sets it.
-    List<string> a = args(2, 4096, 8192);
+    List<Tainted> a = args(2, 4096, 8192);
     if (a.len() == 2 && a[0] == "--stdlib" && a[1] != "") {
-        srv.stdlib = a[1];
+        srv.stdlib = escape_c(a[1]);
         if (srv.stdlib.at(srv.stdlib.len() - 1) != '/') { srv.stdlib = srv.stdlib + "/"; }
     }
     Reader r = new Reader{eof: false};
@@ -1468,6 +1493,12 @@ int serve(StandardOutput so) {
 
 // Standard output is the protocol stream, so the server takes it as a data channel from main.
 int main() {
-    if (let so = host_stdout()) { return serve(so); }
+    // The files the server reads: the workspace (its start directory) and the standard library
+    // (--stdlib DIR, the operator's argument 1), each read only (SINK-TYPES-PATHS-V0.1).
+    Directory? work = host_start_directory("read");
+    Directory? std = none;
+    List<Tainted> a = args(2, 4096, 8192);
+    if (a.len() == 2 && a[0] == "--stdlib" && a[1] != "") { std = host_arg_directory(1, "read"); }
+    if (let so = host_stdout()) { return serve(so, work, std); }
     return 1;
 }

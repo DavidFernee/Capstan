@@ -71,10 +71,12 @@ public file is `api.cap`.
   - it pins every file of `lib/seachest/` by SHA-256, so a modified, substituted or extra
     module file is refused however its path is written (by the compiler and `capstan native
     --x64`; the prototype `capstan native` drivers without `--x64` do not apply the pins);
-  - only a build that passes `--seachest-tests` may reach the internals, and then only
-    from Seachest's own tests (`tests/seachest/`) and the compiler (`compiler/`). Of the
-    module's services, the failure-test service and the test-only indicators are limited
-    to such builds.
+  - only a build that passes `--seachest-tests` (never a `--release` build) may reach the
+    internals, and then only from Seachest's own tests and the compiler modules that need
+    them, identified by their text (the SHA-256 the compiler's build pins for them, never
+    their path: `tests/seachest/evil.cap` is an ordinary program). Of the module's services,
+    the failure-test service and the test-only indicators are limited to such builds, and to
+    the pinned tests.
 - **An integrity test.** At build time, the native backend seals a SHA-256 digest of the
   executable's code, the module's included, together with its ELF headers and its
   build-time data, the module's constants among them (#821). The module checks the digest
@@ -176,7 +178,8 @@ public file is `api.cap`.
   machine. Each tested platform needs its own runs.
 - **The boundary trusts whoever runs the build.** `--seachest-tests` is a build option,
   so whoever controls the build can grant the internals to Seachest's tests and the
-  compiler. Such builds report every service and builtin result as unapproved. The pins
+  compiler (pinned by content in the compiler's own build, and so only to their reviewed
+  texts). Such builds report every service and builtin result as unapproved. The pins
   stop a dependency in the same program from replacing or extending the module. Integrity
   of the compiler itself is part of the trusted build boundary.
 - **Only the native build is the module meant for validation.** The C build works and

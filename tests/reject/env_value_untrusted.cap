@@ -1,10 +1,15 @@
-// expect: untrusted input (Tainted) used as a trusted string in write_file() path
+// expect: Tainted is not a path in dir_write() relative path
 // A variable's value is set by whoever starts the program: it is Tainted (CWE-20) and must be
-// validated before it is used where trusted text is required.
+// validated before it is used where trusted text is required; here as a path, which only
+// validate_path() or validate_name() makes from it (CWE-22).
 int main() {
     if (let e = host_env("TARGET_DIR")) {
         if (let d = env_get(e, "TARGET_DIR", 4096)) {
-            bool ok = write_file(d, "data");
+            if (let cwd = host_start_directory("write,create")) {
+                int r = dir_write(cwd, d, "data");
+                host_close(cwd);
+                return r;
+            }
         }
     }
     return 0;

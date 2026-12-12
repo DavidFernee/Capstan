@@ -1,0 +1,11 @@
+// expect: plain string is not encoded for CSource required by initialiser
+// spec: types.html
+// flags: --privileged-tests
+// C source has no number hole: an interpolated int is computed text here, because a negative
+// number after `-` would join into `--`. A number enters through c_digits().
+int main() {
+    int n = 0 - 1;
+    CSource c = $"x = y -{n};";
+    if (arg_write_c(1, c) != 0) { return 1; }
+    return 0;
+}

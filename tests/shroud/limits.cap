@@ -169,112 +169,117 @@ Font truncated_composite_transform_fixture() {
 }
 
 int main() {
-    List<int> scaled_offset = component_offset(10, 20, 8192, 0, 0, 16384, true);
-    if (scaled_offset[0] != 5 || scaled_offset[1] != 20) { return 51; }
-    List<int> unscaled_offset = component_offset(10, 20, 8192, 0, 0, 16384, false);
-    if (unscaled_offset[0] != 10 || unscaled_offset[1] != 20) { return 52; }
-    if (pixmap_size_valid(1, 1) != true) { return 1; }
-    if (pixmap_size_valid(4096, 4096) != true) { return 2; }
-    if (pixmap_size_valid(16384, 1024) != true) { return 3; }
-    if (pixmap_size_valid(4096, 4097) != false) { return 4; }
-    if (pixmap_size_valid(16384, 1025) != false) { return 5; }
-    if (pixmap_size_valid(16384, 16384) != false) { return 6; }
-    if (pixmap_size_valid(0, 1) != false) { return 7; }
-    if (pixmap_size_valid(1, 0) != false) { return 8; }
-    if (pixmap_size_valid(-1, 1) != false) { return 9; }
-    if (pixmap_size_valid(16385, 1) != false) { return 10; }
-    Pixmap small = new_pixmap(2, 3);
-    if (small.px.len() != 6) { return 11; }
-    if (glyph_points_fit(16384, 4096) != true) { return 12; }
-    if (glyph_points_fit(4095, 4096) != false) { return 13; }
-    if (glyph_points_fit(-1, 1) != false) { return 14; }
-    if (glyph_component_available(1) != true) { return 15; }
-    if (glyph_component_available(0) != false) { return 16; }
-    if (glyph_mask_size_valid(512, 512) != true) { return 17; }
-    if (glyph_mask_size_valid(513, 512) != false) { return 18; }
-    if (glyph_mask_size_valid(0, 1) != false) { return 19; }
-    if (glyph_cache_fits(786432, 262144) != true) { return 20; }
-    if (glyph_cache_fits(786433, 262144) != false) { return 21; }
-    if (glyph_cache_fits(-1, 1) != false) { return 22; }
-    if (glyph_cache_fits(MAX_CACHED_GLYPH_PIXELS, 1) != false) { return 23; }
-    if (font_span_fits(10, 10, 10, 0) != true) { return 30; }
-    if (font_span_fits(10, 10, 19, 1) != true) { return 31; }
-    if (font_span_fits(10, 10, 20, 0) != true) { return 32; }
-    if (font_span_fits(10, 10, 20, 1) != false) { return 33; }
-    if (font_span_fits(10, 10, 9, 1) != false) { return 34; }
-    if (font_span_fits(10, 10, 10, -1) != false) { return 35; }
-    Font metrics = metrics_fixture(12);
-    if (advance_units(metrics, 2) != 2000) { return 36; }
-    if (bearing_units(metrics, 0) != -2) { return 37; }
-    if (bearing_units(metrics, 1) != 5) { return 38; }
-    if (bearing_units(metrics, 2) != 6) { return 39; }
-    if (bearing_units(metrics, 3) != 7) { return 40; }
-    Font short_metrics = metrics_fixture(11);
-    if (bearing_units(short_metrics, 3) != 0) { return 41; }
-    if (advance_units(short_metrics, 2) != 2000) { return 42; }
-    if (!font_directory_valid(directory_fixture(0))) { return 43; }
-    if (font_directory_valid(directory_fixture(1))) { return 44; }
-    if (font_directory_valid(directory_fixture(2))) { return 45; }
-    if (font_directory_valid(directory_fixture(3))) { return 46; }
-    if (font_directory_valid(directory_fixture(4))) { return 47; }
-    Font composite_font = composite_budget_fixture();
-    Path leaf_path = new_path();
-    bool leaf_ok = glyph_outline(
-        composite_font, 1, leaf_path, 1, 1, 0, 0, identity_transform(), 0
-    );
-    if (!leaf_ok) { return 28; }
-    Path aggregate_path = new_path();
-    bool aggregate_ok = glyph_outline(
-        composite_font, 2, aggregate_path, 1, 1, 0, 0, identity_transform(), 0
-    );
-    if (aggregate_ok) { return 29; }
-    if (let data = read_file("lib/shroud/fonts/DejaVuSans-Latin.ttf", 16777216)) {
-        if (let font = font_load(data)) {
-            for (int cp = 33; cp < 127; cp += 1) {
-                GlyphMask _cached = glyph_mask(font, glyph_index(font, cp), fx(256), 0);
-            }
-            if (font.cached_pixels > MAX_CACHED_GLYPH_PIXELS) { return 24; }
-            GlyphMask huge = glyph_mask(font, glyph_index(font, 65), fx(1000), 0);
-            if (huge.w != 0 || huge.h != 0) { return 25; }
-        } else { return 26; }
-    } else { return 27; }
-    Font truncated = truncated_composite_args_fixture();
-    List<int> truncated_budget = new List<int>();
-    truncated_budget.push(MAX_GLYPH_POINTS_TOTAL);
-    truncated_budget.push(MAX_COMPOSITE_COMPONENTS_TOTAL);
-    Path truncated_path = new_path();
-    bool truncated_ok = glyph_outline_budgeted(
-        truncated, 1, truncated_path, 16384, 1, 0, 0,
-        identity_transform(), 0, truncated_budget
-    );
-    if (truncated_ok) { return 48; }
-    Font truncated_simple = truncated_simple_coords_fixture();
-    List<int> simple_budget = new List<int>();
-    simple_budget.push(MAX_GLYPH_POINTS_TOTAL);
-    simple_budget.push(MAX_COMPOSITE_COMPONENTS_TOTAL);
-    Path simple_path = new_path();
-    bool simple_ok = glyph_outline_budgeted(
-        truncated_simple, 1, simple_path, 16384, 1, 0, 0,
-        identity_transform(), 0, simple_budget
-    );
-    if (simple_ok) { return 49; }
-    Font truncated_transform = truncated_composite_transform_fixture();
-    List<int> transform_budget = new List<int>();
-    transform_budget.push(MAX_GLYPH_POINTS_TOTAL);
-    transform_budget.push(MAX_COMPOSITE_COMPONENTS_TOTAL);
-    Path transform_path = new_path();
-    bool transform_ok = glyph_outline_budgeted(
-        truncated_transform, 1, transform_path, 16384, 1, 0, 0,
-        identity_transform(), 0, transform_budget
-    );
-    if (transform_ok) { return 50; }
-    List<int> shear = compose_matrix(identity_transform(), 16384, 8192, 0, 16384);
-    if (shear[0] != 16384 || shear[1] != 8192 || shear[2] != 0 || shear[3] != 16384) { return 51; }
-    List<int> translated = identity_transform();
-    translated[4] = 7;
-    translated[5] = 9;
-    List<int> preserved = compose_matrix(translated, 16384, 0, 0, 16384);
-    if (preserved[4] != 7 || preserved[5] != 9) { return 52; }
-    println("resource limits: 52 assertions and glyph cache exercised");
-    return 0;
+    if (let cwd = host_start_directory("read")) {
+        List<int> scaled_offset = component_offset(10, 20, 8192, 0, 0, 16384, true);
+        if (scaled_offset[0] != 5 || scaled_offset[1] != 20) { return 51; }
+        List<int> unscaled_offset = component_offset(10, 20, 8192, 0, 0, 16384, false);
+        if (unscaled_offset[0] != 10 || unscaled_offset[1] != 20) { return 52; }
+        if (pixmap_size_valid(1, 1) != true) { return 1; }
+        if (pixmap_size_valid(4096, 4096) != true) { return 2; }
+        if (pixmap_size_valid(16384, 1024) != true) { return 3; }
+        if (pixmap_size_valid(4096, 4097) != false) { return 4; }
+        if (pixmap_size_valid(16384, 1025) != false) { return 5; }
+        if (pixmap_size_valid(16384, 16384) != false) { return 6; }
+        if (pixmap_size_valid(0, 1) != false) { return 7; }
+        if (pixmap_size_valid(1, 0) != false) { return 8; }
+        if (pixmap_size_valid(-1, 1) != false) { return 9; }
+        if (pixmap_size_valid(16385, 1) != false) { return 10; }
+        Pixmap small = new_pixmap(2, 3);
+        if (small.px.len() != 6) { return 11; }
+        if (glyph_points_fit(16384, 4096) != true) { return 12; }
+        if (glyph_points_fit(4095, 4096) != false) { return 13; }
+        if (glyph_points_fit(-1, 1) != false) { return 14; }
+        if (glyph_component_available(1) != true) { return 15; }
+        if (glyph_component_available(0) != false) { return 16; }
+        if (glyph_mask_size_valid(512, 512) != true) { return 17; }
+        if (glyph_mask_size_valid(513, 512) != false) { return 18; }
+        if (glyph_mask_size_valid(0, 1) != false) { return 19; }
+        if (glyph_cache_fits(786432, 262144) != true) { return 20; }
+        if (glyph_cache_fits(786433, 262144) != false) { return 21; }
+        if (glyph_cache_fits(-1, 1) != false) { return 22; }
+        if (glyph_cache_fits(MAX_CACHED_GLYPH_PIXELS, 1) != false) { return 23; }
+        if (font_span_fits(10, 10, 10, 0) != true) { return 30; }
+        if (font_span_fits(10, 10, 19, 1) != true) { return 31; }
+        if (font_span_fits(10, 10, 20, 0) != true) { return 32; }
+        if (font_span_fits(10, 10, 20, 1) != false) { return 33; }
+        if (font_span_fits(10, 10, 9, 1) != false) { return 34; }
+        if (font_span_fits(10, 10, 10, -1) != false) { return 35; }
+        Font metrics = metrics_fixture(12);
+        if (advance_units(metrics, 2) != 2000) { return 36; }
+        if (bearing_units(metrics, 0) != -2) { return 37; }
+        if (bearing_units(metrics, 1) != 5) { return 38; }
+        if (bearing_units(metrics, 2) != 6) { return 39; }
+        if (bearing_units(metrics, 3) != 7) { return 40; }
+        Font short_metrics = metrics_fixture(11);
+        if (bearing_units(short_metrics, 3) != 0) { return 41; }
+        if (advance_units(short_metrics, 2) != 2000) { return 42; }
+        if (!font_directory_valid(directory_fixture(0))) { return 43; }
+        if (font_directory_valid(directory_fixture(1))) { return 44; }
+        if (font_directory_valid(directory_fixture(2))) { return 45; }
+        if (font_directory_valid(directory_fixture(3))) { return 46; }
+        if (font_directory_valid(directory_fixture(4))) { return 47; }
+        Font composite_font = composite_budget_fixture();
+        Path leaf_path = new_path();
+        bool leaf_ok = glyph_outline(
+            composite_font, 1, leaf_path, 1, 1, 0, 0, identity_transform(), 0
+        );
+        if (!leaf_ok) { return 28; }
+        Path aggregate_path = new_path();
+        bool aggregate_ok = glyph_outline(
+            composite_font, 2, aggregate_path, 1, 1, 0, 0, identity_transform(), 0
+        );
+        if (aggregate_ok) { return 29; }
+        if (let data = dir_read(cwd, "lib/shroud/fonts/DejaVuSans-Latin.ttf", 16777216)) {
+            if (let font = font_load(data)) {
+                for (int cp = 33; cp < 127; cp += 1) {
+                    GlyphMask _cached = glyph_mask(font, glyph_index(font, cp), fx(256), 0);
+                }
+                if (font.cached_pixels > MAX_CACHED_GLYPH_PIXELS) { return 24; }
+                GlyphMask huge = glyph_mask(font, glyph_index(font, 65), fx(1000), 0);
+                if (huge.w != 0 || huge.h != 0) { return 25; }
+            } else { return 26; }
+        } else { return 27; }
+        Font truncated = truncated_composite_args_fixture();
+        List<int> truncated_budget = new List<int>();
+        truncated_budget.push(MAX_GLYPH_POINTS_TOTAL);
+        truncated_budget.push(MAX_COMPOSITE_COMPONENTS_TOTAL);
+        Path truncated_path = new_path();
+        bool truncated_ok = glyph_outline_budgeted(
+            truncated, 1, truncated_path, 16384, 1, 0, 0,
+            identity_transform(), 0, truncated_budget
+        );
+        if (truncated_ok) { return 48; }
+        Font truncated_simple = truncated_simple_coords_fixture();
+        List<int> simple_budget = new List<int>();
+        simple_budget.push(MAX_GLYPH_POINTS_TOTAL);
+        simple_budget.push(MAX_COMPOSITE_COMPONENTS_TOTAL);
+        Path simple_path = new_path();
+        bool simple_ok = glyph_outline_budgeted(
+            truncated_simple, 1, simple_path, 16384, 1, 0, 0,
+            identity_transform(), 0, simple_budget
+        );
+        if (simple_ok) { return 49; }
+        Font truncated_transform = truncated_composite_transform_fixture();
+        List<int> transform_budget = new List<int>();
+        transform_budget.push(MAX_GLYPH_POINTS_TOTAL);
+        transform_budget.push(MAX_COMPOSITE_COMPONENTS_TOTAL);
+        Path transform_path = new_path();
+        bool transform_ok = glyph_outline_budgeted(
+            truncated_transform, 1, transform_path, 16384, 1, 0, 0,
+            identity_transform(), 0, transform_budget
+        );
+        if (transform_ok) { return 50; }
+        List<int> shear = compose_matrix(identity_transform(), 16384, 8192, 0, 16384);
+        if (shear[0] != 16384 || shear[1] != 8192 || shear[2] != 0 || shear[3] != 16384) { return 51; }
+        List<int> translated = identity_transform();
+        translated[4] = 7;
+        translated[5] = 9;
+        List<int> preserved = compose_matrix(translated, 16384, 0, 0, 16384);
+        if (preserved[4] != 7 || preserved[5] != 9) { return 52; }
+        println("resource limits: 52 assertions and glyph cache exercised");
+        return 0;
+    } else {
+        println("cannot open the start directory");
+        return 1;
+    }
 }

@@ -625,9 +625,10 @@ export void usage() {
 }
 
 int main() {
-    List<string> a = args(4096, 4096, 16777216);
+    List<Tainted> a = args(4096, 4096, 16777216);
     bool check = false;
     List<string> files = new List<string>();
+    List<int> file_at = new List<int>();
     for (int i = 0; i < a.len(); i += 1) {
         if (a[i] == "--check") {
             check = true;
@@ -635,7 +636,8 @@ int main() {
             usage();
             return 0;
         } else {
-            files.push(a[i]);
+            files.push(escape_c(a[i]));
+            file_at.push(i);
         }
     }
     if (files.len() == 0) {
@@ -645,11 +647,18 @@ int main() {
     int status = 0;
     for (int fi = 0; fi < files.len(); fi += 1) {
         string path = files[fi];
-        if (let src = read_file(path, 16777216)) {   // 16 MiB at most (CWE-400)
+        // Each file is the operator's argument: the directory that holds it, and its name there,
+        // which is never followed if it is a link (SINK-TYPES-PATHS-V0.1).
+        Directory? dir = host_arg_parent(file_at[fi], "read,write");
+        PathName? name = arg_name(file_at[fi]);
+        Tainted? read = none;
+        if (let d = dir) { if (let n = name) { read = dir_read(d, n, 16777216); } }   // 16 MiB at most (CWE-400)
+        if (let src = read) {
             Scan s = scan(src);
             if (s.err != "") {
                 println(path + ":" + int_to_str(s.err_line) + ": cannot format: " + s.err);
                 status = 2;
+                if (let d = dir) { host_close(d); }
                 continue;
             }
             Tainted out = layout(s.toks);
@@ -657,20 +666,31 @@ int main() {
             if (again.err != "" || !same_tokens(s.toks, again.toks)) {
                 println(path + ": internal error: formatting would change the program's tokens; file left unchanged");
                 status = 2;
+                if (let d = dir) { host_close(d); }
                 continue;
             }
-            if (out == src) { continue; }
+            if (out == src) {
+                if (let d = dir) { host_close(d); }
+                continue;
+            }
             if (check) {
                 println(path);
                 if (status == 0) { status = 1; }
-            } else if (!write_file(path, trust(out, "capstan fmt writes the user's own source file back after verifying that only whitespace changed"))) {
-                println(path + ": cannot write");
-                status = 2;
+            } else {
+                int wrote = -1;
+                if (let d = dir) {
+                    if (let n = name) { wrote = dir_write_cap(d, n, file_bytes(trust(out, "capstan fmt writes the user's own source file back after verifying that only whitespace changed"))); }
+                }
+                if (wrote != 0) {
+                    println(path + ": cannot write");
+                    status = 2;
+                }
             }
         } else {
             println(path + ": cannot read");
             status = 2;
         }
+        if (let d = dir) { host_close(d); }
     }
     return status;
 }

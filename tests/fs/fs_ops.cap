@@ -2,7 +2,13 @@
 // checks this output and the files left behind. The only argument is the root directory.
 void show(string label, int r) { println(label + " " + int_to_str(r)); }
 
-void read(Directory d, string label, string rel, int max) {
+// Names reach the operations through validate_path(), the one way text computed at run time
+// becomes a RelPath (SINK-TYPES-PATHS-V0.1).
+void read(Directory d, string label, string text, int max) {
+    if (let rel = validate_path(text)) { read_path(d, label, rel, max); } else { println(label + " not-a-path"); }
+}
+
+void read_path(Directory d, string label, RelPath rel, int max) {
     if (let t = dir_read(d, rel, max)) {
         println(label + " ok " + int_to_str(t.len()) + " " + escape_log(t));
     } else {
@@ -10,8 +16,17 @@ void read(Directory d, string label, string rel, int max) {
     }
 }
 
-void list(Directory d, string label, string rel, int max) {
-    if (let names = dir_list(d, rel, max)) {
+void list(Directory d, string label, string text, int max) {
+    List<Tainted>? got = none;
+    if (text == "") {
+        got = dir_list(d, max);
+    } else if (let rel = validate_path(text)) {
+        got = dir_list(d, rel, max);
+    } else {
+        println(label + " not-a-path");
+        return;
+    }
+    if (let names = got) {
         println(label + " ok " + int_to_str(names.len()));
         for (int i = 0; i < names.len(); i += 1) { println("  " + escape_log(names[i])); }
     } else {
@@ -20,9 +35,9 @@ void list(Directory d, string label, string rel, int max) {
 }
 
 int main() {
-    List<string> a = args(1, 4096, 4096);
+    List<Tainted> a = args(1, 4096, 4096);
     if (a.len() != 1) { return 2; }
-    if (let d = host_directory(a[0], "read,write,create,list")) {
+    if (let d = host_arg_directory(0, "read,write,create,list")) {
         read(d, "read-plain", "plain.txt", 1024);
         read(d, "read-nested", "sub/inner.txt", 1024);
         read(d, "read-too-big", "plain.txt", 3);
@@ -65,8 +80,9 @@ int main() {
         println("no directory");
         return 1;
     }
-    if (let _bad = host_directory("relative/path", "read")) { println("relative root allowed"); } else { println("relative root none"); }
-    if (let ro = host_directory(a[0], "read")) {
+    // No root is named by program text (SINK-TYPES-PATHS-V0.1): an argument position past the end gives none.
+    if (let _bad = host_arg_directory(5, "read")) { println("missing argument root allowed"); } else { println("missing argument root none"); }
+    if (let ro = host_arg_directory(0, "read")) {
         show("readonly-write", dir_write(ro, "plain.txt", "no"));
         show("readonly-create", dir_create(ro, "other.txt", "no"));
         list(ro, "readonly-list", "", 10);

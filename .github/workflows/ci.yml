@@ -45,6 +45,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # tools/unicode/gen_names.py and tests/unit/path_names_agree.py check the path-name tables
+      # against Python's own Unicode data, which must be the pinned UCD 15.1.0: Python 3.13. Only
+      # that check runs with it (CAPSTAN_UCD_PY, tests/run.sh); every other test keeps the
+      # runner's python3, with its packages (pyca/cryptography for Seachest's cross-checks).
+      - name: Python with the pinned Unicode data (UCD 15.1.0)
+        id: ucd-python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13"
+          update-environment: false
+      - name: Name the UCD Python for the path-name check
+        env:
+          UCD_PY: ${{ steps.ucd-python.outputs.python-path }}
+        run: echo "CAPSTAN_UCD_PY=${UCD_PY}" >> "${GITHUB_ENV}"
       - name: Record baseline identity and toolchain
         run: |
           git rev-parse HEAD 'HEAD^{tree}'

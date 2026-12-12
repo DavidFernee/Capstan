@@ -10,11 +10,19 @@ AGSourceFunction? ag_nv_test_source(string text) {
     return ag_nv_checked_entry(ctx, declarations);
 }
 
-bool ag_nv_test_write(AGImage image, string path) {
-    if (!image.ok || image.bytes.len() > 65536) { return false; }
-    string data = "";
-    for (int i = 0; i < image.bytes.len(); i += 1) { data = data + char_str(image.bytes[i]); }
-    return write_file(path, data);
+// Writes into a Directory the test opened, which is closed here (SINK-TYPES-PATHS-V0.1).
+bool ag_nv_test_write(Directory? out, AGImage image, RelPath path) {
+    if (let d = out) {
+        bool ok = false;
+        if (image.ok && image.bytes.len() <= 65536) {
+            string data = "";
+            for (int i = 0; i < image.bytes.len(); i += 1) { data = data + char_str(image.bytes[i]); }
+            ok = dir_write_bin(d, path, file_bytes(data)) == 0;
+        }
+        host_close(d);
+        return ok;
+    }
+    return false;
 }
 
 AGBlockInstruction ag_nv_test_ins(int opcode, int kind, int a, int b, int c) {
@@ -53,19 +61,19 @@ test "checked source record loop compiles to direct ELF and agrees with candidat
         assert(stack.ok);
         assert(ag_sealed_invoke(sealed.program, stack.stack, 0, new List<int>(), 0) == "");
         assert(ccam_aggregate_read(stack.stack.active, 0, AG_SCHEMA_INT).value.int_value == 23);
-        assert(ag_nv_test_write(ag_nv_compile(entry.function, 1024), "build/ccam-native-record-loop.elf"));
-        assert(ag_nv_test_write(ag_nv_compile(entry.function, 1), "build/ccam-native-record-fuel.elf"));
+        assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(entry.function, 1024), "build/ccam-native-record-loop.elf"));
+        assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(entry.function, 1), "build/ccam-native-record-fuel.elf"));
     } else { assert(false); }
 }
 
 test "candidate native arithmetic admits signed extrema and explicit arithmetic traps" {
-    assert(ag_nv_test_write(ag_nv_compile(ag_nv_test_arith(AG_OP_ADD, CCAM_I64_MIN, 0), 4), "build/ccam-native-record-min.elf"));
-    assert(ag_nv_test_write(ag_nv_compile(ag_nv_test_arith(AG_OP_DIV, -7, 3), 4), "build/ccam-native-record-div.elf"));
-    assert(ag_nv_test_write(ag_nv_compile(ag_nv_test_arith(AG_OP_REM, CCAM_I64_MIN, -1), 4), "build/ccam-native-record-rem.elf"));
-    assert(ag_nv_test_write(ag_nv_compile(ag_nv_test_arith(AG_OP_ADD, CCAM_I64_MAX, 1), 4), "build/ccam-native-record-overflow.elf"));
-    assert(ag_nv_test_write(ag_nv_compile(ag_nv_test_arith(AG_OP_DIV, CCAM_I64_MIN, -1), 4), "build/ccam-native-record-divoverflow.elf"));
-    assert(ag_nv_test_write(ag_nv_compile(ag_nv_test_arith(AG_OP_DIV, 1, 0), 4), "build/ccam-native-record-divzero.elf"));
-    assert(ag_nv_test_write(ag_nv_compile(ag_nv_test_arith(AG_OP_REM, -7, 3), 4), "build/ccam-native-record-negative-rem.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(ag_nv_test_arith(AG_OP_ADD, CCAM_I64_MIN, 0), 4), "build/ccam-native-record-min.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(ag_nv_test_arith(AG_OP_DIV, -7, 3), 4), "build/ccam-native-record-div.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(ag_nv_test_arith(AG_OP_REM, CCAM_I64_MIN, -1), 4), "build/ccam-native-record-rem.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(ag_nv_test_arith(AG_OP_ADD, CCAM_I64_MAX, 1), 4), "build/ccam-native-record-overflow.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(ag_nv_test_arith(AG_OP_DIV, CCAM_I64_MIN, -1), 4), "build/ccam-native-record-divoverflow.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(ag_nv_test_arith(AG_OP_DIV, 1, 0), 4), "build/ccam-native-record-divzero.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(ag_nv_test_arith(AG_OP_REM, -7, 3), 4), "build/ccam-native-record-negative-rem.elf"));
 }
 
 test "candidate native admission rejects invalid budgets and unsupported source" {
@@ -96,22 +104,22 @@ test "candidate native nested scalar calls preserve argument order caller slots 
         "void empty() { } " +
         "int run() { int x = 2; int y = 3; empty(); " +
         "if (choose(x, y)) { return pair(pair(x, y), x) + y; } return 0; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-calls.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-calls.elf"));
 }
 
 test "candidate native recursion observes exact active frame ceiling and shared fuel" {
     string source = "int fact(int n) { if (n <= 1) { return 1; } return n * fact(n - 1); } " +
         "int run() { return fact(5); }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 6), "build/ccam-native-record-recursion.elf"));
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 5), "build/ccam-native-record-depth.elf"));
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 3, 6), "build/ccam-native-record-callfuel.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 6), "build/ccam-native-record-recursion.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 5), "build/ccam-native-record-depth.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 3, 6), "build/ccam-native-record-callfuel.elf"));
 }
 
 test "candidate native direct calls preserve local record identity across scalar call" {
     string source = "struct Budget { int n; } " +
         "int twice(int x) { Budget local = new Budget{n: x}; return local.n * 2; } " +
         "int run() { Budget budget = new Budget{n: 21}; int result = twice(budget.n); return result + budget.n; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-local-record.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-local-record.elf"));
 }
 
 test "candidate native direct calls reject absent entry and invalid budgets" {
@@ -128,14 +136,14 @@ test "candidate native record calls preserve alias identity and reference return
         "void charge(Budget b, int x) { b.n += x; } " +
         "Budget identity(Budget b) { return b; } " +
         "int run() { Budget b = make(20); Budget alias = identity(b); charge(alias, 22); return b.n; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-reference.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-reference.elf"));
 }
 
 test "candidate native recursive record calls retain one allocation across frames" {
     string source = "struct Budget { int n; } " +
         "void charge(Budget b, int x) { if (x == 0) { return; } b.n += x; charge(b, x - 1); } " +
         "int run() { Budget b = new Budget{n: 0}; charge(b, 5); return b.n; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-reference-recursion.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-reference-recursion.elf"));
 }
 
 // Construct coarse-valid but nominally wrong graph: allocator and boundary
@@ -170,7 +178,7 @@ test "candidate native reference return rejects wrong nominal descriptor before 
     signatures.push(new AGNominalSignature{coarse: maker.signature, parameter_descriptors: new List<int>(), result_descriptor: 2});
     signatures.push(new AGNominalSignature{coarse: other.signature, parameter_descriptors: new List<int>(), result_descriptor: 2});
     signatures.push(new AGNominalSignature{coarse: entry.signature, parameter_descriptors: new List<int>(), result_descriptor: 0});
-    assert(ag_nv_test_write(ag_nvc_compile_typed(functions, signatures, 2, 100, 8), "build/ccam-native-record-reference-mismatch.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_compile_typed(functions, signatures, 2, 100, 8), "build/ccam-native-record-reference-mismatch.elf"));
     assert(!ag_nvc_compile(functions, 2, 100, 8).ok);
 }
 
@@ -180,7 +188,7 @@ test "candidate native mixed records preserve boolean fields and nested alias id
         "int run() { Child c = new Child{n: 20}; " +
         "Parent p = new Parent{ready: false, child: c, extra: 22}; " +
         "if (p.ready) { return 0; } enable(p); if (p.ready) { return c.n; } return 0; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-mixed.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-mixed.elf"));
 }
 
 test "candidate native mixed record references survive replacement and return" {
@@ -188,7 +196,7 @@ test "candidate native mixed record references survive replacement and return" {
         "Child replace(Parent p) { p.child = new Child{n: 31}; p.ready = true; return p.child; } " +
         "int run() { Child old = new Child{n: 11}; Parent p = new Parent{child: old, ready: false}; " +
         "Child fresh = replace(p); if (p.ready) { return fresh.n + old.n; } return 0; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-mixed-replace.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-mixed-replace.elf"));
 }
 
 AGBlockInstruction ag_nv_test_record_alloc(int destination, int descriptor, int field_kind, int shape) {
@@ -230,15 +238,15 @@ test "candidate native mixed layout admission rejects contradictions and wrong f
     assert(!conflict.ok && conflict.bytes.len() == 0);
     AGImage field = ag_nv_compile(ag_nv_test_mixed_graph(false, false, true), 100);
     assert(!field.ok && field.bytes.len() == 0);
-    assert(ag_nv_test_write(ag_nv_compile(ag_nv_test_mixed_graph(false, false, false), 100),
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(ag_nv_test_mixed_graph(false, false, false), 100),
         "build/ccam-native-record-mixed-valid.elf"));
-    assert(ag_nv_test_write(ag_nv_compile(ag_nv_test_mixed_graph(false, true, false), 100),
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(ag_nv_test_mixed_graph(false, true, false), 100),
         "build/ccam-native-record-mixed-mismatch.elf"));
 }
 
 test "candidate native immutable strings preserve embedded zero and byte indexing" {
     string source = "int run() { string s = \"a\\0b\"; return s.len() * 10 + s.at(1) + s.at(2); }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-bytes-index.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-bytes-index.elf"));
 }
 
 test "candidate native string fields calls and equality preserve exact bytes" {
@@ -246,15 +254,15 @@ test "candidate native string fields calls and equality preserve exact bytes" {
         "string get(Label label) { return label.text; } " +
         "int run() { Label label = new Label{text: \"a\\0b\"}; string s = get(label); " +
         "if (s == \"a\\0b\") { if (s != \"a\\0c\") { if (s != \"a\") { return 42; } } } return 0; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-bytes-equal.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-bytes-equal.elf"));
 }
 
 test "candidate native empty strings compare exactly and reject invalid indexes" {
     string empty = "int run() { string s = \"\"; if (s == \"\") { return s.len(); } return 1; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(empty, 1024, 8), "build/ccam-native-record-bytes-empty.elf"));
-    assert(ag_nv_test_write(ag_nvc_test_source("int run() { string s = \"a\"; return s.at(1); }", 100, 8),
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(empty, 1024, 8), "build/ccam-native-record-bytes-empty.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source("int run() { string s = \"a\"; return s.at(1); }", 100, 8),
         "build/ccam-native-record-bytes-oob.elf"));
-    assert(ag_nv_test_write(ag_nvc_test_source("int run() { string s = \"a\"; return s.at(0 - 1); }", 100, 8),
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source("int run() { string s = \"a\"; return s.at(0 - 1); }", 100, 8),
         "build/ccam-native-record-bytes-negative.elf"));
 }
 
@@ -274,25 +282,25 @@ test "candidate native string copy preserves source alias and embedded NUL" {
         "int run() { string a = \"a\\0b\"; string b = concat(a, \"cd\"); " +
         "string middle = b.slice(1, 4); if (a == \"a\\0b\") { " +
         "if (middle == \"\\0bc\") { return b.len() * 10 + middle.at(0); } } return 0; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-bytes-copy.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-bytes-copy.elf"));
 }
 
 test "candidate native string copy supports empty and exact endpoint ranges" {
     string source = "int run() { string a = \"abc\"; string b = \"\" + a + \"\"; " +
         "if (b.slice(0, 3) == a) { if (b.slice(3, 3) == \"\") { return b.len(); } } return 0; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-bytes-copy-empty.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-bytes-copy-empty.elf"));
 }
 
 test "candidate native string output limit and invalid slice ranges reject" {
     string full = "int run() { string a = \"x\"; int i = 0; while (i < 12) { a = a + a; i += 1; } return a.len(); }";
     string over = "int run() { string a = \"x\"; int i = 0; while (i < 13) { a = a + a; i += 1; } return a.len(); }";
-    assert(ag_nv_test_write(ag_nvc_test_source(full, 1024, 8), "build/ccam-native-record-bytes-max.elf"));
-    assert(ag_nv_test_write(ag_nvc_test_source(over, 1024, 8), "build/ccam-native-record-bytes-over.elf"));
-    assert(ag_nv_test_write(ag_nvc_test_source("int run() { string a = \"abc\"; return a.slice(2, 1).len(); }", 100, 8),
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(full, 1024, 8), "build/ccam-native-record-bytes-max.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(over, 1024, 8), "build/ccam-native-record-bytes-over.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source("int run() { string a = \"abc\"; return a.slice(2, 1).len(); }", 100, 8),
         "build/ccam-native-record-bytes-reversed.elf"));
-    assert(ag_nv_test_write(ag_nvc_test_source("int run() { string a = \"abc\"; return a.slice(0, 4).len(); }", 100, 8),
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source("int run() { string a = \"abc\"; return a.slice(0, 4).len(); }", 100, 8),
         "build/ccam-native-record-bytes-slice-oob.elf"));
-    assert(ag_nv_test_write(ag_nvc_test_source("int run() { string a = \"abc\"; return a.slice(0 - 1, 2).len(); }", 100, 8),
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source("int run() { string a = \"abc\"; return a.slice(0 - 1, 2).len(); }", 100, 8),
         "build/ccam-native-record-bytes-slice-negative.elf"));
 }
 
@@ -301,7 +309,7 @@ test "candidate native integer text handles signed extrema and zero" {
         "if (int_to_str(low) == \"-9223372036854775808\") { " +
         "if (int_to_str(9223372036854775807) == \"9223372036854775807\") { " +
         "if (int_to_str(0) == \"0\") { return 42; } } } return 0; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-text-extrema.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-text-extrema.elf"));
 }
 
 test "candidate native byte and boolean conversions preserve exact values" {
@@ -309,13 +317,13 @@ test "candidate native byte and boolean conversions preserve exact values" {
         "int run() { string s = char_str(0) + char_str(255); " +
         "if (label(true) == \"true\") { if (label(false) == \"false\") { " +
         "if (s.len() == 2) { return s.at(0) + s.at(1); } } } return 0; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-text-byte-bool.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-text-byte-bool.elf"));
 }
 
 test "candidate native invalid byte conversions reject before publication" {
-    assert(ag_nv_test_write(ag_nvc_test_source("int run() { return char_str(256).len(); }", 100, 8),
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source("int run() { return char_str(256).len(); }", 100, 8),
         "build/ccam-native-record-text-byte-over.elf"));
-    assert(ag_nv_test_write(ag_nvc_test_source("int run() { return char_str(0 - 1).len(); }", 100, 8),
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source("int run() { return char_str(0 - 1).len(); }", 100, 8),
         "build/ccam-native-record-text-byte-negative.elf"));
 }
 
@@ -325,26 +333,26 @@ test "candidate native scalar list calls preserve identity and mutable logical l
         "int run() { List<int> values = new List<int>(); Work w = new Work{values: values}; " +
         "fill(w.values); values[0] = values[0] + values[1]; values.pop(); values.push(12); " +
         "return values[0] + values[2]; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-list-int.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-list-int.elf"));
 }
 
 test "candidate native bool list supports return aliases and cleared pop slots" {
     string source = "List<bool> make() { List<bool> b = new List<bool>(); b.push(false); b.push(true); return b; } " +
         "int run() { List<bool> b = make(); b.pop(); b.push(false); b[0] = true; " +
         "if (b[0]) { if (!b[1]) { return b.len(); } } return 0; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-list-bool.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-list-bool.elf"));
 }
 
 test "candidate native list capacity and index boundaries" {
     string full = "int run() { List<int> a = new List<int>(); int i = 0; while (i < 256) { a.push(i); i += 1; } return a[255]; }";
     string over = "int run() { List<int> a = new List<int>(); int i = 0; while (i < 257) { a.push(i); i += 1; } return 42; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(full, 4096, 8), "build/ccam-native-record-list-full.elf"));
-    assert(ag_nv_test_write(ag_nvc_test_source(over, 4096, 8), "build/ccam-native-record-list-over.elf"));
-    assert(ag_nv_test_write(ag_nvc_test_source("int run() { List<int> a = new List<int>(); a.pop(); return a.len(); }", 100, 8),
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(full, 4096, 8), "build/ccam-native-record-list-full.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(over, 4096, 8), "build/ccam-native-record-list-over.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source("int run() { List<int> a = new List<int>(); a.pop(); return a.len(); }", 100, 8),
         "build/ccam-native-record-list-empty.elf"));
-    assert(ag_nv_test_write(ag_nvc_test_source("int run() { List<int> a = new List<int>(); return a[0]; }", 100, 8),
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source("int run() { List<int> a = new List<int>(); return a[0]; }", 100, 8),
         "build/ccam-native-record-list-oob.elf"));
-    assert(ag_nv_test_write(ag_nvc_test_source("int run() { List<int> a = new List<int>(); a.push(1); return a[0 - 1]; }", 100, 8),
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source("int run() { List<int> a = new List<int>(); a.push(1); return a[0 - 1]; }", 100, 8),
         "build/ccam-native-record-list-negative.elf"));
 }
 
@@ -352,7 +360,7 @@ test "candidate native string lists preserve byte identity and slot replacement"
     string source = "List<string> make() { List<string> a = new List<string>(); a.push(\"a\\0b\"); return a; } " +
         "int run() { List<string> a = make(); a.push(\"z\"); a[1] = a[0]; a.pop(); " +
         "if (a[0] == \"a\\0b\") { return a.len() * 10 + a[0].at(2); } return 0; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-list-string.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-list-string.elf"));
 }
 
 test "candidate native record worklist preserves shared object identity" {
@@ -361,11 +369,11 @@ test "candidate native record worklist preserves shared object identity" {
         "int run() { Task t = new Task{n: 20}; List<Task> tasks = new List<Task>(); " +
         "Work w = new Work{tasks: tasks}; fill(w.tasks, t); Task alias = w.tasks[0]; " +
         "alias.n += 22; return t.n; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-list-reference.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-list-reference.elf"));
 }
 
 test "candidate native reference list rejects invalid index" {
-    assert(ag_nv_test_write(ag_nvc_test_source("int run() { List<string> a = new List<string>(); a.push(\"a\"); return a[1].len(); }", 100, 8),
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source("int run() { List<string> a = new List<string>(); a.push(\"a\"); return a[1].len(); }", 100, 8),
         "build/ccam-native-record-list-reference-oob.elf"));
 }
 
@@ -384,7 +392,7 @@ test "candidate native reference list rejects wrong nominal payload before store
     List<int> returns = new List<int>(); returns.push(2);
     AGFunction f = new AGFunction{signature: new AGCallSignature{parameters: new List<int>(), result_kind: AG_SCHEMA_INT},
         kinds: kinds, blocks: blocks, returns: returns};
-    assert(ag_nv_test_write(ag_nv_compile(f, 100), "build/ccam-native-record-list-reference-mismatch.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(f, 100), "build/ccam-native-record-list-reference-mismatch.elf"));
 }
 
 test "candidate native optionals distinguish absent from present zero and false" {
@@ -393,7 +401,7 @@ test "candidate native optionals distinguish absent from present zero and false"
         "bool? flag() { return false; } " +
         "int run() { int? a = choose(true); int? b = choose(false); " +
         "if (let f = flag()) { if (!f) { return read(a) + read(b); } } return 99; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-opt-scalar.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-opt-scalar.elf"));
 }
 
 test "candidate native optional record payload retains alias identity at offset zero" {
@@ -401,13 +409,13 @@ test "candidate native optional record payload retains alias identity at offset 
         "Holder make(Node n) { return new Holder{node: n}; } " +
         "int run() { Node n = new Node{number: 20}; Holder h = make(n); " +
         "if (let p = h.node) { p.number += 22; return n.number; } return 0; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-opt-record.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-opt-record.elf"));
 }
 
 test "candidate native optional strings retain embedded NUL through returns" {
     string source = "string? choose(bool b) { if (b) { return \"a\\0b\"; } return none; } " +
         "int run() { if (let s = choose(true)) { if (s == \"a\\0b\") { return s.len(); } } return 0; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-opt-string.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-opt-string.elf"));
 }
 
 AGFunction ag_nv_test_optional_graph(int descriptor, int read_descriptor, bool unwrap) {
@@ -436,11 +444,11 @@ test "candidate native optional tag partition and wrong descriptor rejection" {
     assert(ag_nv_optional_tag(8195) == 1023 && ag_nv_optional_tag(10001) == 1025);
     assert(ag_nv_optional_tag(11020) == 2044 && ag_nv_optional_tag(11021) == 0);
     assert(ag_nv_ref_list_tag(-1023) == 3068 && ag_nv_ref_list_tag(-1024) == 0);
-    assert(ag_nv_test_write(ag_nv_compile(ag_nv_test_optional_graph(8193, 8193, false), 100),
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(ag_nv_test_optional_graph(8193, 8193, false), 100),
         "build/ccam-native-record-opt-absent.elf"));
-    assert(ag_nv_test_write(ag_nv_compile(ag_nv_test_optional_graph(8193, 8193, true), 100),
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(ag_nv_test_optional_graph(8193, 8193, true), 100),
         "build/ccam-native-record-opt-unwrap-none.elf"));
-    assert(ag_nv_test_write(ag_nv_compile(ag_nv_test_optional_graph(8193, 8194, false), 100),
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_compile(ag_nv_test_optional_graph(8193, 8194, false), 100),
         "build/ccam-native-record-opt-mismatch.elf"));
     assert(!ag_nv_compile(ag_nv_test_optional_graph(11021, 11021, false), 100).ok);
 }
@@ -449,7 +457,7 @@ test "candidate native map lookup preserves present zero and content equality" {
     string source = "int run() { Map<int> m = new Map<int>(); m.set(\"a\\0b\", 0); " +
         "string k = \"a\" + \"\\0b\"; if (m.has(k)) { if (let v = m.get(k)) { " +
         "m.set(k, 42); if (let w = m.get(\"a\\0b\")) { return v + w; } } } return 99; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-map-int.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-map-int.elf"));
 }
 
 test "candidate native map fields and returned reference payloads preserve aliases" {
@@ -457,7 +465,7 @@ test "candidate native map fields and returned reference payloads preserve alias
         "Map<Node> make(Node n) { Map<Node> m = new Map<Node>(); m.set(\"n\", n); return m; } " +
         "int run() { Node n = new Node{n: 20}; Holder h = new Holder{nodes: make(n)}; " +
         "if (let v = h.nodes.get(\"n\")) { v.n += 22; return n.n; } return 0; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-map-ref.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-map-ref.elf"));
 }
 
 test "candidate native map string and bool payloads and absent lookup" {
@@ -465,15 +473,15 @@ test "candidate native map string and bool payloads and absent lookup" {
         "s.set(\"k\", \"abc\"); b.set(\"k\", false); if (let value = b.get(\"k\")) { if (!value) { " +
         "if (let text = s.get(\"k\")) { if (!s.has(\"missing\")) { if (let other = s.get(\"missing\")) { return 99; } " +
         "return text.len(); } } } } return 0; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-map-string-bool.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-map-string-bool.elf"));
 }
 
 test "candidate native fixed map bound admits replacement and rejects growth" {
     string full = "int run() { Map<int> m = new Map<int>(); int i = 0; while (i < 64) { m.set(int_to_str(i), i); i += 1; } " +
         "m.set(\"0\", 42); if (let v = m.get(\"0\")) { return v; } return 0; }";
     string over = "int run() { Map<int> m = new Map<int>(); int i = 0; while (i < 65) { m.set(int_to_str(i), i); i += 1; } return 42; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(full, 4096, 8), "build/ccam-native-record-map-full.elf"));
-    assert(ag_nv_test_write(ag_nvc_test_source(over, 4096, 8), "build/ccam-native-record-map-over.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(full, 4096, 8), "build/ccam-native-record-map-full.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(over, 4096, 8), "build/ccam-native-record-map-over.elf"));
 }
 
 test "candidate native map keys snapshot preserves insertion order after removal" {
@@ -481,27 +489,27 @@ test "candidate native map keys snapshot preserves insertion order after removal
         "List<string> old = m.keys(); if (m.remove(\"b\")) { m.set(\"d\", 4); List<string> fresh = m.keys(); " +
         "if (old[1] == \"b\") { if (fresh[0] == \"a\") { if (fresh[1] == \"c\") { if (fresh[2] == \"d\") { " +
         "return old.len() * 10 + fresh.len(); } } } } } return 0; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-map-snapshot.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-map-snapshot.elf"));
 }
 
 test "candidate native map removal handles content equivalent keys and absent values" {
     string source = "int run() { Map<int> m = new Map<int>(); m.set(\"a\\0b\", 0); string k = \"a\" + \"\\0b\"; " +
         "if (m.remove(k)) { if (!m.remove(k)) { if (!m.has(k)) { " +
         "if (let x = m.get(k)) { return 99; } m.set(k, 42); if (let v = m.get(k)) { return v; } } } } return 0; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-map-remove.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-map-remove.elf"));
 }
 
 test "candidate native empty map snapshot is independently mutable" {
     string source = "int run() { Map<bool> m = new Map<bool>(); List<string> keys = m.keys(); " +
         "keys.push(\"x\"); if (!m.has(\"x\")) { if (m.keys().len() == 0) { return keys.len(); } } return 0; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-map-empty-keys.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-map-empty-keys.elf"));
 }
 
 test "candidate native source admits checked literal constants across functions" {
     string source = "const int NUMBER = 40; const bool ENABLED = true; const string LABEL = \"ok\"; " +
         "int helper() { if (ENABLED) { return NUMBER + LABEL.len(); } return 0; } " +
         "int run() { return helper(); }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-module-constants.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-module-constants.elf"));
     AGImage invalid = ag_nvc_test_source("int helper() { return 42; } const int X = helper(); int run() { return X; }", 100, 8);
     assert(!invalid.ok && invalid.bytes.len() == 0);
 }
@@ -512,14 +520,14 @@ test "candidate native checked module exceeds former 32 function ceiling" {
         source = source + "int helper" + int_to_str(i) + "() { return " + int_to_str(i) + "; } ";
     }
     source = source + "int run() { return helper39() + helper3(); }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-module-41.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-module-41.elf"));
 }
 
 test "candidate native module admits original shared ceiling and explicit larger boundary" {
     List<AGFunction> functions = new List<AGFunction>();
     AGFunction f = ag_nv_test_arith(AG_OP_ADD, 20, 22);
     for (int i = 0; i < AG_PROGRAM_DEFAULT_FUNCTIONS; i += 1) { functions.push(f); }
-    assert(ag_nv_test_write(ag_nvc_compile(functions, AG_PROGRAM_DEFAULT_FUNCTIONS - 1, 100, 8),
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_compile(functions, AG_PROGRAM_DEFAULT_FUNCTIONS - 1, 100, 8),
         "build/ccam-native-record-module-256.elf"));
     for (int i = AG_PROGRAM_DEFAULT_FUNCTIONS; i < AG_NVC_MAX_FUNCTIONS; i += 1) { functions.push(f); }
     assert(ag_nvc_compile(functions, AG_NVC_MAX_FUNCTIONS - 1, 100, 8).ok);
@@ -534,7 +542,7 @@ test "candidate native source admits calls across old function index boundary" {
         source = source + "int helper" + int_to_str(i) + "() { return " + int_to_str(i) + "; } ";
     }
     source = source + "int run() { return helper298() - helper256(); }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-module-300.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-module-300.elf"));
 }
 
 AGImage ag_nv_test_process(string text) {
@@ -549,7 +557,7 @@ AGImage ag_nv_test_process(string text) {
 
 test "candidate process entry accepts only exact string list signature" {
     string source = "int run(List<string> argv) { if (argv.len() == 0) { return 0; } return argv.len() * 10000 + argv[0].len(); }";
-    assert(ag_nv_test_write(ag_nv_test_process(source), "build/ccam-native-record-process-argv.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_test_process(source), "build/ccam-native-record-process-argv.elf"));
     assert(!ag_nv_test_process("int run() { return 0; }").ok);
     assert(!ag_nv_test_process("int run(List<int> argv) { return argv.len(); }").ok);
     assert(!ag_nvc_test_source(source, 1024, 8).ok);
@@ -557,15 +565,15 @@ test "candidate process entry accepts only exact string list signature" {
 
 test "candidate process entry preserves argument bytes" {
     string source = "int run(List<string> argv) { if (argv.len() == 2) { if (argv[0].len() == 0) { return argv[1].at(0); } } return 0; }";
-    assert(ag_nv_test_write(ag_nv_test_process(source), "build/ccam-native-record-process-bytes.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nv_test_process(source), "build/ccam-native-record-process-bytes.elf"));
 }
 
 test "candidate closed integer constants include production signed minimum" {
     string source = "const int I64_MIN = -9223372036854775807 - 1; " +
         "int run() { return I64_MIN; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-constant-min.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-constant-min.elf"));
     string ops = "const int A = (7 * 9 - 3) / 2 + 12 % 7 + 7; int run() { return A; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(ops, 1024, 8), "build/ccam-native-record-constant-ops.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(ops, 1024, 8), "build/ccam-native-record-constant-ops.elf"));
     assert(!ag_nvc_test_source("const int X = 9223372036854775807 + 1; int run() { return X; }", 100, 8).ok);
     assert(!ag_nvc_test_source("const int X = 1 / 0; int run() { return X; }", 100, 8).ok);
     assert(!ag_nvc_test_source("const int X = (-9223372036854775807 - 1) / -1; int run() { return X; }", 100, 8).ok);
@@ -602,15 +610,15 @@ test "candidate native taint operations preserve exact classification and list a
         "values.push(taint(\"abc\")); values.push(taint(\"xyz\")); " +
         "values[1] = pick(values, 0).slice(1, 3); Tainted selected = pick(values, 1); " +
         "values.pop(); return selected.at(0) + selected.len() + values.len(); }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-taint-list.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-taint-list.elf"));
     string empty = "int run() { List<Tainted> values = new List<Tainted>(); values.pop(); Tainted x = taint(\"\"); return x.slice(0, 0).len() + values.len(); }";
-    assert(ag_nv_test_write(ag_nvc_test_source(empty, 1024, 8), "build/ccam-native-record-taint-empty.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(empty, 1024, 8), "build/ccam-native-record-taint-empty.elf"));
     string bounds = "int run() { Tainted x = taint(\"abc\"); return x.slice(0, 4).len(); }";
-    assert(ag_nv_test_write(ag_nvc_test_source(bounds, 1024, 8), "build/ccam-native-record-taint-slice-oob.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(bounds, 1024, 8), "build/ccam-native-record-taint-slice-oob.elf"));
     string index = "int run() { Tainted x = taint(\"abc\"); return x.at(-1); }";
-    assert(ag_nv_test_write(ag_nvc_test_source(index, 1024, 8), "build/ccam-native-record-taint-negative.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(index, 1024, 8), "build/ccam-native-record-taint-negative.elf"));
     string absent = "int run() { List<Tainted> values = new List<Tainted>(); return values[0].len(); }";
-    assert(ag_nv_test_write(ag_nvc_test_source(absent, 1024, 8), "build/ccam-native-record-taint-list-oob.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(absent, 1024, 8), "build/ccam-native-record-taint-list-oob.elf"));
     assert(!ag_nvc_test_source("string wrong() { return taint(\"x\"); } int run() { return 0; }", 1024, 8).ok);
 }
 
@@ -618,7 +626,7 @@ test "candidate native tainted record field and direct return retain nominal typ
     string source = "struct Input { Tainted text; } " +
         "Tainted get(Input item) { return item.text; } " +
         "int run() { Input item = new Input{text: taint(\"A\")}; return get(item).at(0); }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-taint-field.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-taint-field.elf"));
 }
 
 test "native LogText contextual composition and optional direct returns" {
@@ -626,9 +634,9 @@ test "native LogText contextual composition and optional direct returns" {
         "LogText line = \"    \" + escape_log(src.slice(0, src.len())); return line + \"\\n    ^\"; } " +
         "int run() { if (let value = excerpt(taint(\"abc\"), true)) { " +
         "LogText again = escape_log(value); return 42; } return 0; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-log-present.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-log-present.elf"));
     string absent = "LogText? excerpt() { return none; } int run() { if (let x = excerpt()) { return 1; } return 0; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(absent, 1024, 8), "build/ccam-native-record-log-absent.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(absent, 1024, 8), "build/ccam-native-record-log-absent.elf"));
     assert(!ag_nvc_test_source("string bad(Tainted x) { return escape_log(x); } int run() { return 0; }", 1024, 8).ok);
     assert(!ag_nvc_test_source("LogText bad(Tainted x) { return escape_log(x) + x; } int run() { return 0; }", 1024, 8).ok);
 }
@@ -639,13 +647,13 @@ test "native join preserves trusted and tainted nominal result including empty l
         "Tainted x = join(b, \"-\"); string y = join(a, \"-\"); " +
         "List<Tainted> empty = new List<Tainted>(); Tainted z = join(empty, \"!\"); " +
         "return x.len() + y.len() + z.len() + x.at(4); }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-join.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-join.elf"));
     assert(!ag_nvc_test_source("string bad(List<Tainted> x) { return join(x, \"\"); } int run() { return 0; }", 1024, 8).ok);
 }
 
 test "candidate stdout supports trusted and contextual log values without laundering" {
     string source = "int run() { print(\"prefix:\"); println(escape_log(taint(char_str(27)))); return 42; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-stdout.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(source, 1024, 8), "build/ccam-native-record-stdout.elf"));
     assert(!ag_nvc_test_source("int run() { println(taint(\"x\")); return 0; }", 1024, 8).ok);
     List<int> kinds = new List<int>(); kinds.push(AG_SCHEMA_REF);
     List<int> a = new List<int>(); a.push(0); a.push(-4103);
@@ -661,12 +669,12 @@ test "native source validation reuses bounded exact taint leaf modes" {
     string src = "int run() { int? n = validate_int(taint(\"42\")); " +
         "if (let x = n) { string? id = validate_ident(taint(\"_name9\")); " +
         "if (let word = id) { if (word == \"_name9\") { return x; } } } return 0; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(src, 1024, 8), "build/ccam-native-record-validation.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(src, 1024, 8), "build/ccam-native-record-validation.elf"));
     string absent = "int run() { if (let n = validate_int(taint(\"9223372036854775808\"))) { return 1; } " +
         "if (let s = validate_ident(taint(\"9bad\"))) { return 2; } return 42; }";
-    assert(ag_nv_test_write(ag_nvc_test_source(absent, 1024, 8), "build/ccam-native-record-validation-absent.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(absent, 1024, 8), "build/ccam-native-record-validation-absent.elf"));
     string escaped = "int run() { string s = escape_c(taint(char_str(34))); return s.len() + s.at(0); }";
-    assert(ag_nv_test_write(ag_nvc_test_source(escaped, 1024, 8), "build/ccam-native-record-validation-escape.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(escaped, 1024, 8), "build/ccam-native-record-validation-escape.elf"));
     assert(!ag_nvc_test_source("int run() { if (let n = validate_int(\"42\")) { return n; } return 0; }", 1024, 8).ok);
     List<int> kinds = new List<int>(); kinds.push(AG_SCHEMA_REF);
     List<int> a = new List<int>(); a.push(0); a.push(0);
@@ -680,9 +688,9 @@ test "native tainted concat and byte construction preserve provenance" {
     string src = "int run() { Tainted a = taint_char(0); Tainted b = \"a\" + a; " +
         "Tainted c = b + \"b\"; Tainted d = c + taint_char(255); " +
         "return d.len() + d.at(0) + d.at(1) + d.at(2) + d.at(3); }";
-    assert(ag_nv_test_write(ag_nvc_test_source(src, 1024, 8), "build/ccam-native-record-taint-build.elf"));
-    assert(ag_nv_test_write(ag_nvc_test_source("int run() { return taint_char(-1).len(); }", 1024, 8), "build/ccam-native-record-taint-char-negative.elf"));
-    assert(ag_nv_test_write(ag_nvc_test_source("int run() { return taint_char(256).len(); }", 1024, 8), "build/ccam-native-record-taint-char-over.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source(src, 1024, 8), "build/ccam-native-record-taint-build.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source("int run() { return taint_char(-1).len(); }", 1024, 8), "build/ccam-native-record-taint-char-negative.elf"));
+    assert(ag_nv_test_write(host_start_directory("write,create"), ag_nvc_test_source("int run() { return taint_char(256).len(); }", 1024, 8), "build/ccam-native-record-taint-char-over.elf"));
     assert(!ag_nvc_test_source("int run() { string s = \"a\" + taint_char(1); return s.len(); }", 1024, 8).ok);
     List<int> kinds = new List<int>(); kinds.push(AG_SCHEMA_REF); kinds.push(AG_SCHEMA_REF);
     List<int> a = new List<int>(); a.push(0); a.push(0); a.push(1); a.push(-4102); a.push(-1);

@@ -2,4 +2,10 @@
 // spec: types.html builtins.escapers
 // CWE-79: every Html value is complete markup, so a function may not return one that ends inside a tag.
 Html opener(Tainted u) { return "<p>" + escape_html(u) + "<a href=\""; }
-int main() { if (let t = read_line(65536)) { Html page = opener(t) + escape_html(t) + "\">x</a>"; bool ok = write_html_file("p.html", page); } return 0; }
+int main() {
+    if (let cwd = host_start_directory("write,create")) { if (let t = read_line(65536)) { Html page = opener(t) + escape_html(t) + "\">x</a>"; bool ok = (dir_write_html(cwd, "p.html", page) == 0); } return 0;
+    } else {
+        println("cannot open the start directory");
+        return 1;
+    }
+}

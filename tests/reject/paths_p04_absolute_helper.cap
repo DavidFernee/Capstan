@@ -1,0 +1,13 @@
+// expect: is not a path: it is absolute
+// spec: types.path
+// P04: a helper reads and writes only beneath the Directory it is given, and fixed text is checked too.
+bool helper(Directory d) {
+    if (let _t = dir_read(d, "/etc/passwd", 65536)) { return dir_write(d, "copy.txt", "copied\n") == 0; }
+    return false;
+}
+int main() {
+    if (let d = host_start_directory("read,write,create,list")) {
+        println(to_text(helper(d)));
+    }
+    return 0;
+}

@@ -1,0 +1,19 @@
+// expect: a string is not a path
+// spec: types.path
+// Regression (c): numbers validated from input rebuild "../" with char_str(): a string, never a path.
+int main() {
+    if (let d = host_start_directory("read,write,create,list")) {
+        if (let line = read_line(256)) {
+            string out = "";
+            int start = 0;
+            for (int i = 0; i <= line.len(); i += 1) {
+                if (i == line.len() || line.at(i) == 44) {
+                    if (let n = validate_int(line.slice(start, i))) { if (n >= 0 && n < 256) { out = out + char_str(n); } }
+                    start = i + 1;
+                }
+            }
+            println(int_to_str(dir_write(d, out + "pwned", "x")));
+        }
+    }
+    return 0;
+}

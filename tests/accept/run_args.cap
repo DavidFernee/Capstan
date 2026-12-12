@@ -1,0 +1,42 @@
+// spec: builtins.sinks types.html
+// Every argument of run() is an Arg (sink types, decisions S3 and S3a). Fixed text stands
+// anywhere. Data is a number computed at run time, and stands only as the value of a long option
+// written before it in the same argument, "--name=" + int_to_str(n): never as a word of its own,
+// before "--" or after it, and never a word made from data (a validated identifier included),
+// until programs declare their interfaces. A number there must not be negative: the program
+// stops if it is (CWE-88). An Arg is a text type like the others, so fixed text is built the
+// same way wherever a string meets it.
+const string TOOL_FLAG = "--quiet";
+const string DEPTH = "--depth=";
+const Arg VERBOSE = "--verbose";
+const Arg MODE = "--mode=" + "fast";
+
+void tool(const string flag, const string sub) {
+    // constant parameters are fixed text: words of their own, anywhere
+    run("prog", flag, sub, "--", sub);
+}
+void sized(const string name, int n) {
+    run("prog", "--size=" + int_to_str(n), name);
+}
+
+int main() {
+    int n = 3;
+    // fixed text: literals, constants and joins of them are words of their own, before "--"
+    // and after it
+    run("ls", "-l", TOOL_FLAG, VERBOSE, MODE, "a" + "b", TOOL_FLAG + "=yes", "--", "file", "-file", VERBOSE);
+    // an int literal that is not negative is fixed text and stands anywhere
+    run("nc", "-l", 8080, 0);
+    run("prog", "-c", "--", 5);
+    tool("--fast", "build");
+    sized("--name", n * 2);
+    // a number computed at run time is the value of an option
+    run("head", "--lines=" + int_to_str(n), $"--bytes={n * 2}", DEPTH + int_to_str(n - 3), "--also=" + VERBOSE);
+    run("kill", "--signal=TERM", "--pid=" + int_to_str(n + 1000));
+    run("sleep", "--seconds=" + int_to_str(n + 1), "--", "fixed");
+    // the option's name: letters, digits, '-' and '_'; what follows the first '=' is the value,
+    // and fixed text may stand round the numbers in it
+    run("prog", "--a-b_c=" + int_to_str(n), "--0=" + int_to_str(n), "--k=v=" + int_to_str(n), "--range=" + int_to_str(n) + "," + int_to_str(n * 4), $"--box={n}x{n + 1}");
+    // a number that turns out negative stops the program before the program is started
+    // (tests/runtime/run_argument_negative.cap)
+    return 0;
+}

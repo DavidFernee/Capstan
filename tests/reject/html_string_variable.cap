@@ -1,4 +1,10 @@
 // expect: a string that is not a literal is joined into Html here, so the HTML context after it is unknown; pass it through escape_html(), or write the markup as a literal
 // spec: types.html builtins.escapers
 // CWE-79: a string that is not a literal has unknown content, so it cannot be joined into Html; escape it.
-int main() { if (let t = read_line(100)) { Html v = escape_html(t); string open = "<img src="; Html p = "<p>" + open + v + ">"; bool ok = write_html_file("p.html", p); } return 0; }
+int main() {
+    if (let cwd = host_start_directory("write,create")) { if (let t = read_line(100)) { Html v = escape_html(t); string open = "<img src="; Html p = "<p>" + open + v + ">"; bool ok = (dir_write_html(cwd, "p.html", p) == 0); } return 0;
+    } else {
+        println("cannot open the start directory");
+        return 1;
+    }
+}

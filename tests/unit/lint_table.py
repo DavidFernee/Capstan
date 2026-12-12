@@ -71,8 +71,8 @@ ROWS.append(("CWE-1164 self-assignment", "int main() { int x = 1; x = x; println
 ROWS.append(("CWE-1164 self-assignment of a field",
              "struct P { int x; }\nint main() { P p = new P{x: 1}; p.x = p.x; println(int_to_str(p.x)); return 0; }", "CWE-1164"))
 ROWS.append(("not a self-assignment", "int main() { int x = 1; int y = 2; x = y; println(int_to_str(x + y)); return 0; }", None))
-ROWS.append(("CWE-252 ignored write_file", 'int main() { write_file("out.txt", "x"); return 0; }', "CWE-252"))
-ROWS.append(("checked write_file", 'int main() { if (!write_file("out.txt", "x")) { return 1; } return 0; }', None))
+ROWS.append(("CWE-252 ignored dir_write", 'int main() { if (let d = host_start_directory("write,create")) { dir_write(d, "out.txt", "x"); } return 0; }', "CWE-252"))
+ROWS.append(("checked dir_write", 'int main() { if (let d = host_start_directory("write,create")) { if (dir_write(d, "out.txt", "x") != 0) { return 1; } } return 0; }', None))
 
 # CWE-208: comparing credential-named values, and comparisons that are fine.
 ROWS.append(("CWE-208 token compare", "bool same(string token, string other) { return token == other; }\nint main() { return 0; }", "CWE-208"))

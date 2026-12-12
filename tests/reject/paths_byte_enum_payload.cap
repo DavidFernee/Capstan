@@ -1,0 +1,16 @@
+// expect: a string is not a path
+// spec: types.path
+// Regression (b): a byte of untrusted input through an enum payload, then char_str(): a string.
+enum Carry { Byte(int value), Nothing }
+int main() {
+    if (let d = host_start_directory("read,write,create,list")) {
+        if (let t = read_line(256)) {
+            Carry c = Carry.Byte(t.at(0));
+            match (c) {
+                case Byte(b) { println(int_to_str(dir_write(d, char_str(b) + "x", "pwned"))); }
+                case Nothing {}
+            }
+        }
+    }
+    return 0;
+}

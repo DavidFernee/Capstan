@@ -1,0 +1,16 @@
+// spec: types.html
+// flags: --privileged-tests
+// The preprocessor directives C source may hold: whole inside one literal. (_Pragma and asm
+// are not in the C vocabulary: tests/reject/text_csource_vocab_pragma.cap and _asm.cap.) #line alone is continued, in the two forms the emitter writes.
+// (#pragma, the conditionals, and '#' anywhere but at the start of a line, are refused:
+// tests/reject/text_csource_lex_pragma.cap, tests/reject/text_csource_lex_conditional_skip.cap.)
+void show(CSource c) { println(escape_log(c)); }
+int main() {
+    show("#include <stdint.h>\n#include \"capstan_rt.h\"\n#define CAPSTAN_LIMIT 10\nint64_t " + c_ident("cv_u_", "x") + " = CAPSTAN_LIMIT;\n");
+    show("#line " + c_digits(12) + " " + c_string("dir/file.cap") + "\n");
+    show("#line " + c_digits(13) + "\nx = 1;\n");
+    show("#undef CAPSTAN_LIMIT\n#error \"no limit\"\n" + c_ident("cv_u_", "y") + " = " + c_digits(2) + ";\n");
+    show(c_ident("cv_u_", "z") + " = cv_a + cv_b;\n");
+    show("x = cv_a % cv_b; /* a note */\n");
+    return 0;
+}

@@ -1,0 +1,12 @@
+// expect: names '_GLIBCXX_TXN_SAFE', which is not in the C vocabulary
+// spec: types.html
+// flags: --privileged-tests
+// Review rv15: in C++ mode _GLIBCXX_TXN_SAFE is empty, so the text was '[[using gnu : section(...)]]',
+// which places code in a section the data names. C++ is not in the CSource promise, and the name is
+// not in the vocabulary.
+int build(string t) {
+    CSource c = "int cv_u_v [_GLIBCXX_TXN_SAFE[using gnu : section(" + c_string(t) + ")]] = 0;\n";
+    if (arg_write_c(1, c) != 0) { return 1; }
+    return 0;
+}
+int main() { return build("x"); }

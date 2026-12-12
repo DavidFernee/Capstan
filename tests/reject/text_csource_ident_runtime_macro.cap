@@ -1,0 +1,11 @@
+// expect: 'CAP_' does not begin with cv_
+// spec: types.html
+// flags: --privileged-tests
+// c_ident("CAP_", t) could be CAP_NO_SANITIZE, which expands to __attribute__((no_sanitize_address, noinline)) (review rv13).
+// Every c_ident() prefix begins with cv_ (David, 10 December 2026), a namespace no header defines.
+int build(string t) {
+    CSource c = c_ident("CAP_", t) + " int cv_u_f(void);\n";
+    if (arg_write_c(1, c) != 0) { return 1; }
+    return 0;
+}
+int main() { return build("x"); }

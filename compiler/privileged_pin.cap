@@ -1,0 +1,36 @@
+// Which loaded files are privileged: option A of docs/proposals/CSOURCE-V0.2.md (section 11, David,
+// 10 December 2026; section 12 says how it is built). Only the compiler writes C: CSource, the C
+// token constructors and the C writers, and the other privileged constructors of the file formats
+// (json_text(), file_bytes()), are usable only by modules of the compiler's own privileged set.
+//
+// A module is privileged by its content, never by where it is or how its path is spelt, as a file
+// is Seachest only by its pinned text (compiler/seachest_pin.cap, PR #1050): its SHA-256 must be one
+// the compiler pins (privileged_pinned, in the table tools/privileged_table.py writes for every
+// build from the Makefile's lists). So a file proj/compiler/evil.cap is an ordinary program, and so
+// is a copy of compiler/codegen.cap with one byte changed: neither text is pinned.
+//
+// Shared by the compiler's loader (main.cap) and the language server (tools/lsp.cap). Stage 0 has no
+// checker and so no privileges to decide: it translates the compiler once, and the compiler it
+// produces checks everything after that, its own sources included (section 12).
+
+// The privileges themselves (PRIV_CSOURCE, PRIV_FILE_BYTES, PRIV_JSON_TEXT, PRIV_ALL) are
+// declared in compiler/checker.cap, which enforces them.
+
+// The privileges of a file whose text is src: those the compiler's table pins for its SHA-256, or
+// none. Only a file whose length is pinned is hashed.
+export int privileged_member(Tainted src) {
+    if (!privileged_length(src.len())) { return 0; }
+    List<int> bytes = new List<int>();
+    for (int i = 0; i < src.len(); i += 1) { bytes.push(src.at(i)); }
+    return privileged_pinned(privileged_hex(sc_sha256(bytes)));
+}
+
+string privileged_hex(List<int> b) {
+    string digits = "0123456789abcdef";
+    List<string> parts = new List<string>();
+    for (int i = 0; i < b.len(); i += 1) {
+        parts.push(digits.slice(b[i] >>> 4, (b[i] >>> 4) + 1));
+        parts.push(digits.slice(b[i] & 15, (b[i] & 15) + 1));
+    }
+    return join(parts, "");
+}

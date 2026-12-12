@@ -99,7 +99,7 @@ def compiler_sources(root):
 def test_compiler(root, capstanc, cc, d, nt, table):
     """A compiler whose built-in Seachest has this password table (under d/tc)."""
     tr = os.path.join(d, "tc")
-    for sub in ("compiler", "lib/seachest", "tools/seachest"):
+    for sub in ("compiler", "lib/seachest", "tools/seachest", "build"):
         os.makedirs(os.path.join(tr, sub), exist_ok=True)
     for name in os.listdir(os.path.join(root, "compiler")):
         if name.endswith(".cap"):
@@ -108,13 +108,20 @@ def test_compiler(root, capstanc, cc, d, nt, table):
         if name.endswith(".cap"):
             shutil.copy(os.path.join(root, "lib/seachest", name), os.path.join(tr, "lib/seachest", name))
     shutil.copy(os.path.join(root, "tools/seachest/embed.py"), os.path.join(tr, "tools/seachest/embed.py"))
+    # The privileged table this build of the compiler wrote (make): it pins the unchanged compiler
+    # modules by content, so the copies keep their privileges; the regenerated seachest_embed.cap
+    # needs none.
+    shutil.copy(os.path.join(root, "build/privileged_table.cap"), os.path.join(tr, "build/privileged_table.cap"))
     with open(os.path.join(tr, "lib/seachest/builtins.cap"), "w") as f:
         f.write(nt.replace(S_TABLE, table))
     r = run([sys.executable, "-I", os.path.join(tr, "tools/seachest/embed.py")])
     if r.returncode != 0:
         raise RuntimeError(f"embed.py failed: {(r.stdout + r.stderr)[:400]}")
     # The compiler reaches Seachest's internals, which only a build that says so may do.
-    r = run([capstanc, "build", "--seachest-tests", "-o", os.path.join(d, "tc.c")] + [os.path.join(tr, n) for n in compiler_sources(root)])
+    # Its seachest_embed.cap is regenerated, so not pinned: the closure rule would take the
+    # privileges of every module that reaches it. A test compiler is a test of the compiler, which
+    # names its sources with --privileged-tests (CSOURCE-V0.2 section 12).
+    r = run([capstanc, "build", "--seachest-tests", "--privileged-tests", "-o", os.path.join(d, "tc.c")] + [os.path.join(tr, n) for n in compiler_sources(root)])
     if r.returncode == 0:
         r = run([cc, "-O1", "-std=gnu11", "-w", "-I", os.path.join(root, "runtime"), os.path.join(d, "tc.c"), "-o", os.path.join(d, "tcapstanc")])
     if r.returncode != 0:

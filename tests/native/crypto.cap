@@ -6,9 +6,11 @@
 //   crypto verify PASSWORD RECORD
 //   crypto records          verify_password and needs_rehash on malformed records
 int main() {
-    List<string> a = args(8, 4096, 65536);
+    List<Tainted> a = args(8, 4096, 65536);
     if (a.len() == 2 && a[0] == "hash") {
-        if (let src = read_file(a[1], 1048576)) {
+        Tainted? arg_file_1 = none;
+        if (let arg_dir_1 = host_arg_parent(1, "read")) { if (let arg_name_1 = arg_name(1)) { arg_file_1 = dir_read(arg_dir_1, arg_name_1, 1048576); } }
+        if (let src = arg_file_1) {
             string text = trust(src, "test input: arbitrary bytes, never a password");
             int start = 0;
             for (int i = 0; i <= text.len(); i += 1) {
@@ -27,7 +29,10 @@ int main() {
         return 0;
     }
     if (a.len() == 3 && a[0] == "verify") {
-        println(to_text(verify_password(a[1], a[2])) + " " + to_text(needs_rehash(a[2])));
+        // The stored hash is the operator's argument: escape_c() is the conversion of untrusted text to a
+        // string (a hash record holds no byte it changes).
+        string stored = escape_c(a[2]);
+        println(to_text(verify_password(a[1], stored)) + " " + to_text(needs_rehash(stored)));
         return 0;
     }
     if (a.len() == 1 && a[0] == "records") {

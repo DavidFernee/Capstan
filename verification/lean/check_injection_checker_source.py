@@ -39,7 +39,7 @@ REQUIRED_SOURCE_FRAGMENTS = (
     'e.k == N_BIN && e.s == "+" && ty_of(e).k == TY_STR',
     'n.k == N_CALL && n.s == "char_str"',
     'n.k == N_INDEX && texty_type(ty_of(n))',
-    "return t.k == TY_STR || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV;",
+    "return t.k == TY_STR || t.k == TY_HTML || t.k == TY_LOG || t.k == TY_CSV || t.k == TY_CSRC || t.k == TY_ARG;",
     "rounds < 100",
     "rounds < 50",
 )

@@ -1,0 +1,122 @@
+// spec: types.bytes
+// Bytes never become trusted text (review rv7). A number read out of Bytes or a ByteBuffer
+// (at(), len(), and arithmetic on them) is a ByteInt: it is computed with, compared, kept in
+// collections of ByteInt and written back into bytes, and it never becomes an int. The one way
+// from bytes to text is text_of_bytes(), which gives Tainted? (none unless the bytes are
+// well-formed UTF-8 with no NUL), and the ordinary validators and escapers follow it.
+struct Record { ByteInt kind; ByteInt? size; Bytes body; }
+struct Box<T> { T v; }
+enum Result<T, E> { Ok(T value), Err(E error) }
+
+T same<T>(T x) { return x; }
+
+// A record: one byte of kind, two bytes of length (big-endian), then the body.
+Result<Record, string> parse(Bytes b) {
+    if (b.len() < 3) { return Result.Err("short header"); }
+    ByteInt size = b.at(1) * 256 + b.at(2);
+    if (b.len() - 3 < size) { return Result.Err("short body"); }
+    return Result.Ok(new Record{kind: b.at(0), size: size, body: b.slice(3, 3 + size)});
+}
+
+ByteInt checksum(Bytes b, List<int> table) {
+    ByteInt sum = 0;
+    for (ByteInt i = 0; i < b.len(); i += 1) {
+        // a table of numbers read at a position computed from a byte gives a ByteInt
+        sum = (sum * 31 + table[b.at(i) & 15]) % 65521;
+    }
+    return sum;
+}
+
+LogText decoded(Bytes b) {
+    if (let text = text_of_bytes(b)) { return "text: " + escape_log(text); }
+    return "not text";
+}
+
+LogText from(List<int> values) {
+    if (let b = bytes_of_list(values)) { return decoded(b); }
+    return "not bytes";
+}
+// The values that are not negative.
+List<int> seq(int a, int b, int c, int d) {
+    List<int> all = new List<int>();
+    all.push(a); all.push(b); all.push(c); all.push(d);
+    List<int> out = new List<int>();
+    for (int i = 0; i < all.len(); i += 1) {
+        if (all[i] >= 0) { out.push(all[i]); }
+    }
+    return out;
+}
+
+int main() {
+    ByteBuffer buf = byte_buffer(16);
+    buf.push(7);
+    buf.push(0);
+    buf.push(5);
+    buf.append(bytes("hello, world"));
+    Bytes packet = buf.freeze();
+    match (parse(packet)) {
+        case Ok(r) {
+            println("kind " + int_to_str(r.kind) + ", body of " + int_to_str(r.body.len()));
+            if (let n = r.size) { println($"size {n}, twice {n * 2}, negated {-n}, masked {n & 4}"); }
+            println(decoded(r.body));
+        }
+        case Err(why) { println(why); }
+    }
+    match (parse(bytes("\0"))) {
+        case Ok(_r) { println("unexpected"); }
+        case Err(why) { println(why); }
+    }
+    // collections, generics, optionals and closures of ByteInt; an int is used as one freely
+    List<ByteInt> seen = new List<ByteInt>();
+    for (int i = 0; i < packet.len(); i += 1) { seen.push(packet.at(i)); }
+    seen.push(200);
+    seen.sort();
+    Map<ByteInt> counts = new Map<ByteInt>();
+    counts.set("bytes", packet.len());
+    Box<ByteInt> largest = new Box<ByteInt>{v: seen[seen.len() - 1]};
+    ByteInt? first = same(seen[0]);
+    fn(ByteInt) -> ByteInt doubled = |ByteInt x| -> ByteInt { return x + x; };
+    if (let f = first) {
+        if (let c = counts.get("bytes")) { println($"smallest {f}, largest {largest.v}, count {c}, doubled {doubled(c)}"); }
+    }
+    // a ByteInt goes back into bytes: as a value, a position and a bound
+    if (let again = bytes_of_list(seen)) {
+        ByteBuffer out = byte_buffer(4);
+        out.push(again.at(again.at(0)));
+        out.push(wrapping_add(again.at(1), 1) & 255);
+        out.set(again.at(0), 65);
+        println(decoded(out.freeze()) + ", " + decoded(again.slice(again.at(0), again.at(0) + 3)));
+    }
+    List<int> table = new List<int>();
+    for (int i = 0; i < 16; i += 1) { table.push(i * i + 1); }
+    println("checksum " + int_to_str(checksum(packet, table)));
+    // text_of_bytes(): well-formed UTF-8 with no NUL, or none
+    println(decoded(bytes("")));
+    println(decoded(bytes("plain")));
+    println(decoded(bytes("café € 𝄞")));
+    println(decoded(bytes("a\0b")));
+    println(from(seq(0xc3, 0xa9, 0x7f, -1)));
+    println(from(seq(0xc0, 0xaf, -1, -1)));           // an overlong form
+    println(from(seq(0xed, 0xa0, 0x80, -1)));         // a surrogate
+    println(from(seq(0xf4, 0x90, 0x80, 0x80)));       // above U+10FFFF
+    println(from(seq(0xe2, 0x82, -1, -1)));           // cut short
+    println(from(seq(0x80, -1, -1, -1)));             // a continuation byte alone
+    println(from(seq(0xff, -1, -1, -1)));
+    println(from(seq(0xf4, 0x8f, 0xbf, 0xbf)));       // U+10FFFF
+    println(decoded(bytes("line\nbreak\ttab")));
+    // decoded text is untrusted input: a validator or an escaper comes next
+    if (let name = text_of_bytes(bytes("report_2026"))) {
+        if (let id = validate_ident(name)) { println("identifier " + id); }
+    }
+    if (let path = text_of_bytes(bytes("x/../../tmp/rv7-pwned"))) {
+        if (let _p = validate_path(path)) { println("unexpected"); } else { println("not a path: refused by validate_path()"); }
+    }
+    if (let digits = text_of_bytes(bytes("-42"))) {
+        if (let n = validate_int(digits)) { println("number " + int_to_str(n + 1)); }
+    }
+    // one byte as text is Tainted: taint_char() and char_str() of a ByteInt are the same thing
+    Tainted slash = char_str(packet.at(8));
+    Tainted comma = taint_char(packet.at(8));
+    if (slash == comma) { println("one byte: " + escape_log(slash)); }
+    return 0;
+}

@@ -42,7 +42,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="native-assurance-") as tmp:
         directory = Path(tmp)
         generator = directory / "generate"
-        subprocess.run([capstan, "build", "--strict",
+        subprocess.run([capstan, "build", "--strict", "--privileged-tests",
                         root / "verification/ccam_direct_elf.cap",
                         root / "tests/unit/native_assurance_vectors.cap",
                         "-o", generator], check=True, timeout=120)

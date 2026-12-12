@@ -43,21 +43,25 @@ export bool ag_native_emit_slot_store(List<int> code) {
 }
 
 test "native slot guards branch to common failure before memory access" {
-    List<int> load = new List<int>(); List<int> store = new List<int>();
-    assert(ag_native_emit_slot_load(load) && ag_native_emit_slot_store(store));
-    assert(load.len() == 82 && store.len() == 84);
-    List<int> branches = new List<int>();
-    branches.push(3); branches.push(12); branches.push(17); branches.push(22);
-    branches.push(27); branches.push(35); branches.push(40); branches.push(48);
-    branches.push(53); branches.push(65);
-    for (int i = 0; i < branches.len(); i += 1) {
-        int b = branches[i];
-        assert(b + 2 + load[b + 1] == 74);
-        assert(b + 2 + store[b + 1] == 76);
+    if (let cwd = host_start_directory("write,create")) {
+        List<int> load = new List<int>(); List<int> store = new List<int>();
+        assert(ag_native_emit_slot_load(load) && ag_native_emit_slot_store(store));
+        assert(load.len() == 82 && store.len() == 84);
+        List<int> branches = new List<int>();
+        branches.push(3); branches.push(12); branches.push(17); branches.push(22);
+        branches.push(27); branches.push(35); branches.push(40); branches.push(48);
+        branches.push(53); branches.push(65);
+        for (int i = 0; i < branches.len(); i += 1) {
+            int b = branches[i];
+            assert(b + 2 + load[b + 1] == 74);
+            assert(b + 2 + store[b + 1] == 76);
+        }
+        assert(load[67] == 73 && load[68] == 139 && store[67] == 73 && store[68] == 137);
+        string data = "";
+        for (int i = 0; i < load.len(); i += 1) { data = data + char_str(load[i]); }
+        for (int i = 0; i < store.len(); i += 1) { data = data + char_str(store[i]); }
+        assert((dir_write_bin(cwd, "build/ccam-aggregate-arena-slots.bin", file_bytes(data)) == 0));
+    } else {
+        assert(false);
     }
-    assert(load[67] == 73 && load[68] == 139 && store[67] == 73 && store[68] == 137);
-    string data = "";
-    for (int i = 0; i < load.len(); i += 1) { data = data + char_str(load[i]); }
-    for (int i = 0; i < store.len(); i += 1) { data = data + char_str(store[i]); }
-    assert(write_file("build/ccam-aggregate-arena-slots.bin", data));
 }

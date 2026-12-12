@@ -1,0 +1,10 @@
+// expect: holds a preprocessor directive after a macro
+// spec: types.html
+// flags: --privileged-tests
+// A directive between INT64_C and its '(' is not the next token C reads: the call takes the identifier and joins a suffix to it.
+int build(string t) {
+    CSource c = "#include <stdint.h>\nint64_t v = INT64_C\n#define CAPSTAN_Z 1\n(" + c_ident("cv_u_", t) + ");\n";
+    if (arg_write_c(1, c) != 0) { return 1; }
+    return 0;
+}
+int main() { return build("x"); }

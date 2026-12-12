@@ -1,0 +1,12 @@
+// expect: names '__ARCH_WANT_RENAMEAT', which is not in the C vocabulary
+// spec: types.html
+// flags: --privileged-tests
+// Review rv15: an empty implementation macro the macro table lacked (aarch64 Linux defines
+// __ARCH_WANT_RENAMEAT empty in <asm/unistd.h>) made '[[' with the '[' after it, an attribute
+// whose string is data. A reserved name is refused unless the vocabulary lists it, on any host.
+int build(string t) {
+    CSource c = "int cv_u_v [__ARCH_WANT_RENAMEAT[deprecated(" + c_string(t) + ")]] = 0;\n";
+    if (arg_write_c(1, c) != 0) { return 1; }
+    return 0;
+}
+int main() { return build("x"); }

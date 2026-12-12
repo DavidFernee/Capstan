@@ -96,7 +96,7 @@ the whole repository (`*.cap`).
 | `sql_query` text | no (literal) | unchanged; expressible by libraries with `const string` | 10 |
 | `sql_query` values | yes, as bound parameters | unchanged: a data channel, never parsed as SQL | |
 | `run` program | no (literal) | unchanged | 116 |
-| `run` arguments | yes, after `"--"` | `Arg`: a literal, an `int`, a `Path`, or `validate_ident` output. See S3 | |
+| `run` arguments | yes, after `"--"` | `Arg`: a literal, an `int`, a `Path`, or `validate_ident` output. See S3, and section 10 for where data may stand | |
 | `secret_env` name, `host_directory` rights, `host_tcp`/`host_udp` reach | no (literal) | unchanged | |
 | `Html` joins, `write_html_file` data | no | unchanged | 29 |
 | `write_log_file`, `write_csv_file` data | no | unchanged | 7 |
@@ -207,3 +207,67 @@ Steps 1 to 3 do not depend on the others and close path traversal by themselves.
 
 Those retrofit the idea onto languages where a string sink always remains reachable. Capstan can
 have no such sink at all, which is what makes the property a theorem here.
+
+## 10. Amendments after independent review rv7 (9 December 2026)
+
+Decided in the review session; both narrow what sections 3 and 7 allow, and neither is a limit
+of the guarantee, because each form that is not covered is refused.
+
+### 10.1 `run()` arguments (S3): data only as the value of an option
+
+S3 as first built let an `Arg` made from data (a validated identifier, a number) stand as an
+argument by itself, and relied on a list of programs known to run a bare word as a command. The
+review listed fifty programs outside the list (`ssh-agent`, `ccache`, `git`, `ninja`, `cargo`,
+the setarch links `i386` and `x86_64`, loaders such as `ld-linux-armhf.so.3`), and
+`run("kill", "--", n)`, which with `n = -1` signals every process the user owns. A deny-list of
+program names cannot be complete, so the rule no longer depends on one:
+
+> In a call of `run()`, an argument is either fixed text, or a join that begins, in fixed text
+> written in the call, with a long option and its `=` (`--name=`, the name made of letters,
+> digits, `-` and `_`). Data (a number computed at run time, `validate_ident()` output, any
+> `Arg` value whose text the call does not show) stands only after that `=`. It is never an
+> argument by itself, before `"--"` or after it, and an option that holds data does not follow
+> `"--"`.
+
+Every word a program can read as a subcommand, a file name, a command or a process number is
+therefore text the programmer wrote. The reasoning about where `"--"` ends the options is gone
+with the forms that needed it. The list of launchers stays as defence in depth for the program
+position: for a listed program every argument is a literal.
+
+**Decision S3a (David, recorded in PR #1038): programs declare their interfaces first.**
+Review rv10 showed that a validated identifier in an option's value can still name a program
+that the program runs: `tar --to-command=`, `--checkpoint-action=exec=` and
+`--use-compress-program=`, `sort --compress-program=`, `rsync --rsh=`, `man --pager=`,
+`wget --use-askpass=`, `nmap --script=`, `gcc --specs=`. Which options run what is a fact
+about each program, which no list can hold. So until a program's interface is declared, the
+data in an option's value is a number and nothing else (`"--lines=" + int_to_str(n)`, checked
+at run time not to be negative), and a word made from data, a validated identifier included,
+is refused in every position.
+
+**Not in this version: positional data arguments and words made from data.** `run("id", who)`,
+`run("id", "--user=" + who)` and `run("kill", "--",
+pid)` are refused. They return when a program's interface can be declared (each position of its
+command line given a kind: an operand of a stated type, an option, a subcommand), so that the
+checker holds a call to a statement about that program instead of guessing from its name. Until
+then a program that needs a data operand is called through an option that carries it.
+
+### 10.2 `Bytes` (S2): bytes never become trusted text
+
+Section 3.4 deletes `check_laundering` once no sink takes a `string` (step 7). Until then
+`write_file()` and other sinks still take one, and `Bytes` gave a route round the analysis:
+`bytes_of_text(t)`, then `char_str(b.at(i))`, rebuilt untrusted text as a `string` (the review
+wrote `/tmp/rv7-pwned` through a path so made). The rule is carried by a type, not by the
+analysis:
+
+- what is read out of `Bytes` or a `ByteBuffer` (`at()`, `len()`, and arithmetic on them) has
+  type `ByteInt`: the same integer as `int`, into which an `int` converts and which never
+  converts to `int`, whatever holds it (a local, a field, a collection, an optional, an enum
+  value, a closure, a type argument, a parameter, a result);
+- text made from a `ByteInt` is `Tainted` (`char_str()`, `taint_char()`) or `LogText` (its
+  digits), never `string`, and a `ByteInt` does not choose trusted text by position;
+- the one way from bytes to text is the decoder `text_of_bytes(Bytes) -> Tainted?` (well-formed
+  UTF-8 with no NUL), after which the ordinary validators and escapers apply.
+
+This is the claim of section 5 applied to bytes: it needs no data-flow fact. `check_laundering`
+is unchanged and still covers `Tainted.at()`; its known gaps (#991) are the subject of steps 3
+to 7 and are not reached from `Bytes` by any route that does not first pass through `Tainted`.

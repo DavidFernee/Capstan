@@ -15,10 +15,11 @@ artifact with the compiler at hand and checks every recorded fact:
   5. the end-to-end model's code for f (lib/hol/e2e_model.cap, through tools/e2e_tree.cap) agrees
      with the covered bytes everywhere except exactly the recorded open offsets.
 
-The image records each input's file name for run-time check messages, normalised (since #877, so
-./lib/native/rt.cap and lib/native/rt.cap are the same) and otherwise as given. The build therefore
-runs from the repository root with the recorded relative paths; a name relative to anywhere else
-gives a different image, and the record would rightly be refused.
+The image records each input's file name for run-time check messages: the source's path beneath
+--root and the runtime's last name, never an absolute name (SINK-TYPES-PATHS-V0.1 section 5.4). The
+build therefore runs from the repository root with --root . and the recorded relative path; a
+source named relative to anywhere else gives a different image, and the record would rightly be
+refused.
 
 It also checks that it can fail: a copy of the artifact with one covered byte changed, and a
 record with a wrong digest, must each be refused.
@@ -46,12 +47,13 @@ def sha256_file(path):
 
 
 def build(root, capstanc, src, tmp):
-    # The image records each input's name (normalised, otherwise as given), so the build runs from
-    # the repository root with the recorded relative paths: lib/native/rt.cap and the source's path.
+    # The image records each input's name: the source's path beneath --root, and the runtime's
+    # last name (SINK-TYPES-PATHS-V0.1 section 5.4), so the build runs from the repository root
+    # with --root . and the source's recorded relative path.
     exe = os.path.abspath(os.path.join(tmp, "a871.n"))
     mp = os.path.abspath(os.path.join(tmp, "a871.map"))
     r = subprocess.run([os.path.abspath(capstanc), "native", "-o", exe, "--rt", "lib/native/rt.cap",
-                        "--map", mp, src], capture_output=True, text=True, cwd=root)
+                        "--map", mp, "--root", ".", src], capture_output=True, text=True, cwd=root)
     if r.returncode != 0:
         raise RuntimeError("native compile failed: " + (r.stdout + r.stderr)[-400:])
     syms = []

@@ -5,7 +5,7 @@ struct Request { string user; int id; }
 struct Doc { int id; string owner; }
 struct ViewArgs { string user; Doc doc; }
 policy Audited(string user, Doc doc) {
-    write_file("audit.log", user);
+    sql_query("INSERT INTO audit VALUES ($1)", user);
     return doc.owner == user;
 }
 test "deny" { assert_denied Audited("bob", new Doc{id: 1, owner: "ada"}); }

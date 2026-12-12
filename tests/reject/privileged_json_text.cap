@@ -1,0 +1,13 @@
+// expect: error[CWE-434]: json_text(), the encoder of the format it makes, is a privilege of the compiler's privileged modules
+// spec: builtins.io
+// Option A (docs/proposals/CSOURCE-V0.2.md sections 11 and 12; review rv22 B1): json_text() is
+// usable only by Shroud's accessibility encoder as the compiler pins it, not by a file whose path
+// merely ends in lib/shroud/a11y.cap.
+int main() {
+    if (let d = host_start_directory("write,create")) {
+        if (let t = read_line(4096)) {
+            if (dir_write_json(d, "x.json", json_text("{\"a\": \"" + escape_c(t) + "\"}")) != 0) { return 1; }
+        }
+    }
+    return 0;
+}

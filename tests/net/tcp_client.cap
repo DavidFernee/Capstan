@@ -171,12 +171,14 @@ void unsupported(Count c, MonotonicClock clock, TcpAuthority auth) {
 }
 
 int main() {
-    List<string> a = args(4, 64, 256);
+    List<Tainted> a = args(4, 64, 256);
     if (a.len() != 2) {
         println("usage: tcp_client SCENARIO ADDRESS");
         return 2;
     }
-    string scenario = a[0];
+    // The scenario is the operator's argument: an identifier, or nothing runs.
+    string scenario = "";
+    if (let sc = validate_ident(a[0])) { scenario = sc; } else { return 2; }
     Count c = new Count{n: 0};
     int max_bytes = 1048576 * 1024;
     int max_live = 4;

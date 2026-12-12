@@ -54,7 +54,8 @@ int main() {
     string word = char_str(codes[0]) + letter(codes[1]) + char_str(code_for(1));
     println(word + char_str(trusted_codes()[0]));
     string token_log = describe();
-    if (!write_file("/dev/null", token_log)) { return fail("cannot write"); }
+    Directory? scratch = host_temp_directory();
+    if (let t = scratch) { if (dir_write_log(t, "token.log", token_log) != 0 || dir_remove(t, "token.log") != 0) { return fail("cannot write"); } }
     if (greeting() == farewell()) { println("unexpected"); }
     Config cfg = new Config{name: "reports", api_url: "https://example.org/api"};
     println(cfg.name + " " + cfg.api_url);
@@ -64,7 +65,10 @@ int main() {
     LogText note = escape_log("a");
     note += escape_log("b");
     println(note);
-    if (!write_html_file("/dev/null", page)) { return fail("cannot write"); }
+    if (let t = scratch) {
+        if (dir_write_html(t, "page.html", page) != 0 || dir_remove(t, "page.html") != 0) { return fail("cannot write"); }
+        host_close(t);
+    }
     Color favourite = Color.Blue;
     if (favourite == Color.Blue) { println("blue"); }
     println(int_to_str(local_named_like_enum()));
