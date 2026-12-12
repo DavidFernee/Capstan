@@ -1302,7 +1302,7 @@ expect_reject() {   # dir label
     local n="$1/$(basename "$f")" want flags out code
     want="$(sed -n 's|^// expect: ||p' "$f" | head -1)"
     flags="$(sed -n 's|^// flags: ||p' "$f" | head -1)"
-    out="$("$C" build -o "$tmp/x.c" $flags "$f" 2>&1)"; code=$?
+    out="$("$(cfor "$f")" build -o "$tmp/x.c" $flags "$f" 2>&1)"; code=$?
     if [[ $code -eq 0 ]]; then bad "$n" "compiled, expected: $want"
     elif [[ $code -ne 1 ]]; then bad "$n" "compiler exited $code"
     elif grep -qF -- "$want" <<<"$out"; then ok "$n  ($want)"
