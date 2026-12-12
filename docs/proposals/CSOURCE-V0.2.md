@@ -771,7 +771,7 @@ are built from the same sources except for one module and one table:
 |---|---|---|
 | compiler | `build/capstanc` (stage 2/3 fixpoint), `build/capstanc-native` | `build/capstanc-test` (`make test-toolchain`) |
 | language server | `build/capstan-lsp` | `build/capstan-lsp-test` |
-| CLI | `bin/capstan` | `bin/capstan-test` (a link to `bin/capstan`; it selects the test binaries by its name) |
+| CLI | `bin/capstan` | `bin/capstan-test` (it sources `bin/capstan`, which selects the test binaries by the name it is run as) |
 | authority module | `compiler/authority_production.cap` | `compiler/authority_test.cap` |
 | table | `build/privileged_table.cap` | `build/privileged_table_test.cap` |
 
