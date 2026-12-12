@@ -188,6 +188,7 @@ if out="$($PY "$ROOT/tests/unit/const_tables.py" "$ROOT" 2>&1)"; then ok "$out";
 # The native backend's benchmark limits (bench/native-limits.tsv) may only go down; the bench
 # section (--full) measures against them, and this check runs on every pull request.
 if out="$($PY "$ROOT/bench/limits.py" check 2>&1)"; then ok "$out"; else bad "native benchmark limits" "$out"; fi
+if out="$($PY "$ROOT/tests/unit/bench_limits.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "native benchmark limits refusals" "$out"; fi
 
 section "HTML contexts (CWE-79): differential test against a WHATWG parser"
 # Every Html join the checker accepts must put its escaped text where html5lib (a WHATWG-conformant

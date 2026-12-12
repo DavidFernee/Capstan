@@ -33,7 +33,9 @@ jobs:
         # still tests every change before it reaches main, through the train.
         target: ${{ fromJSON((github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/')) && '[{"os":"ubuntu-latest","cc":"gcc"},{"os":"ubuntu-latest","cc":"clang"},{"os":"macos-latest","cc":"clang"}]' || '[{"os":"ubuntu-latest","cc":"gcc"}]') }}
         shard: ${{ fromJSON(github.event_name == 'schedule' && '["all"]' || '["hol","hol2","native","rest","rest2"]') }}
-    runs-on: ${{ matrix.target.os }}
+    # The nightly's Linux jobs run on ubuntu-24.04, pinned, so that a new runner toolchain cannot
+    # move the C side of the native benchmark gate's instruction counts unnoticed.
+    runs-on: ${{ (github.event_name == 'schedule' && matrix.target.os == 'ubuntu-latest') && 'ubuntu-24.04' || matrix.target.os }}
     env:
       CC: ${{ matrix.target.cc }}
       CAPSTAN_SHARD: ${{ matrix.shard }}
