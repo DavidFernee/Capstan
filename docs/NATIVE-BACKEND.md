@@ -117,6 +117,11 @@ scanning, and no word is treated as a reference unless the compiler says it is o
   same summary line as the C runtime at exit. When the heap limit is reached, a small
   reserve beyond it is used to report the CWE-400 check; the summary line at exit is built
   in the same reserve, so a program that ends with its heap at the limit still reports it.
+- Collection is generational (docs/architecture/GENERATIONAL-GC.md): marks are sticky, a
+  minor collection starts from the blocks the write barrier remembered (header bit 1, kept on
+  the mark stack between collections). `CAPSTAN_GC_GEN=0` makes every collection full;
+  `CAPSTAN_GC_GEN_VERIFY=1` checks invariant (I) and compares each minor collection with a
+  full mark. The summary line reports `minor=` and `full=` counts.
 - `CAPSTAN_GC_VERIFY` (native only, for testing) checks root completeness while a program
   runs: freed blocks are quarantined, not reused. Each is marked as freed, its payload
   filled with a pattern. If a later collection reaches one through a recorded root, an

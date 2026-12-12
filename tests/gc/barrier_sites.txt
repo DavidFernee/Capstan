@@ -1,0 +1,338 @@
+# Write-barrier inventory for runtime/capstan_rt.h (tests/gc/barrier_sites.py).
+# function | destination (normalised) | class | detail | reason
+# Classes: wb (detail: the object passed to cap_gc_wb, checked to follow in the same basic
+# block before any allocating call); fresh (detail: the allocation it follows, checked to
+# have no allocating call between); atomic (the destination is pointer-free or secret and
+# never scanned); null (stores zero or null, which creates no reference); scalar (a
+# non-reference field of a scanned object: its value is never an address); stack (the
+# destination is in a stack frame); nonheap (memory the collector does not manage);
+# caller (the barrier is made by the caller or by a later site, as the reason says).
+# A missed barrier is a use after free (CWE-416): never classify a store of a reference
+# into a scanned heap object as anything but wb or fresh.
+
+cap_box_int | *p | atomic | - | a boxed integer is pointer-free
+cap_str_new | r->len | atomic | - | string storage is pointer-free
+cap_str_new | r->data[] | atomic | - | string storage is pointer-free
+cap_str_new | memcpy:r->data | atomic | - | string storage is pointer-free
+cap_str_perm | r->len | atomic | - | string storage is pointer-free
+cap_str_perm | r->data[] | atomic | - | string storage is pointer-free
+cap_str_perm | memcpy:r->data | atomic | - | string storage is pointer-free
+cap_str_concat | r->len | atomic | - | string storage is pointer-free
+cap_str_concat | r->data[] | atomic | - | string storage is pointer-free
+cap_str_concat | memcpy:r->data | atomic | - | string storage is pointer-free
+cap_str_concat | memcpy:r->data+a->len | atomic | - | string storage is pointer-free
+cap_str_concat_int | buf[] | stack | - | the local decimal buffer
+cap_str_concat_int | buf[] | stack | - | the local decimal buffer (the sign)
+cap_str_concat_int | r->len | atomic | - | r is from cap_alloc_atomic: string storage is pointer-free, never scanned
+cap_str_concat_int | r->data[] | atomic | - | r is from cap_alloc_atomic: the terminating zero byte
+cap_str_concat_int | memcpy:r->data | atomic | - | r is from cap_alloc_atomic: a's bytes, not references
+cap_str_concat_int | memcpy:r->data+a->len | atomic | - | r is from cap_alloc_atomic: the decimal digits from buf
+cap_int_to_str | buf[] | stack | - | a local buffer or out-parameter
+cap_int_to_str | buf[] | stack | - | a local buffer or out-parameter
+cap_list_append_slow | l->items | wb | l | the header takes the new storage
+cap_list_append_slow | l->cap | scalar | - | capacity; the barrier on l follows
+cap_list_append_slow | l->items[] | wb | l->items | the element
+cap_list_append | l->items[] | wb | l->items | the element (the fast path)
+cap_list_append_slow | memcpy:ni | fresh | cap_alloc(bytes) | copy into the new storage, allocated just before
+cap_list_append_slow | cap_gc_clear:l->items | null | - | clears the old storage to zero
+cap_list_set | l->items[] | wb | l->items | the element
+cap_list_set_proved | l->items[] | wb | l->items | the element
+cap_list_pop_p | l->items[] | null | - | clears the popped slot
+cap_list_pop_i | l->items[] | null | - | clears the popped slot
+cap_list_pop_oi | l->items[] | null | - | clears the popped slot
+cap_list_clear | l->len | scalar | - | length
+cap_list_clear | memset:l->items | null | - | clears to zero
+cap_list_remove | l->items[] | wb | l->items | clears the vacated last slot; the barrier covers the move
+cap_list_remove | memmove:l->items+i | caller | - | moves elements within l->items; the barrier after the following store covers it
+cap_list_insert_at | l->items[] | wb | l->items | the element
+cap_list_insert_at | memmove:l->items+i+1 | caller | - | moves elements within l->items; the barrier after the following store covers it
+cap_merge_sort | tmp[] | caller | - | scratch storage allocated by the caller with no allocation since
+cap_merge_sort | tmp[] | caller | - | scratch storage allocated by the caller with no allocation since
+cap_merge_sort | tmp[] | caller | - | scratch storage allocated by the caller with no allocation since
+cap_merge_sort | memcpy:a | caller | - | sorts l->items in place; cap_list_sort_i/cap_list_sort_s record l->items after it
+cap_blist_push_slow | l->items | wb | l | the header takes the new (pointer-free) storage
+cap_blist_push_slow | l->cap | scalar | - | capacity
+cap_blist_push_slow | l->items[] | atomic | - | boolean storage is pointer-free
+cap_blist_push | l->items[] | atomic | - | boolean storage is pointer-free
+cap_blist_push_slow | memcpy:ni | atomic | - | boolean storage is pointer-free
+cap_blist_set | l->items[] | atomic | - | boolean storage is pointer-free
+cap_blist_set_proved | l->items[] | atomic | - | boolean storage is pointer-free
+cap_blist_clear | l->len | scalar | - | length
+cap_blist_remove | memmove:l->items+i | atomic | - | boolean storage is pointer-free
+cap_blist_insert | l->items[] | atomic | - | boolean storage is pointer-free
+cap_blist_insert | memmove:l->items+i+1 | atomic | - | boolean storage is pointer-free
+cap_join | r->len | atomic | - | string storage is pointer-free
+cap_join | *w | atomic | - | string storage is pointer-free
+cap_join | memcpy:w | atomic | - | string storage is pointer-free
+cap_join | memcpy:w | atomic | - | string storage is pointer-free
+cap_map_key_init | cap_wipe:k | stack | - | a local buffer or out-parameter
+cap_map_key_init | cap_wipe:k | stack | - | a local buffer or out-parameter
+cap_map_key_init | cap_wipe:k | stack | - | a local buffer or out-parameter
+cap_os_random_bytes | l->items | wb | l | the list was allocated before the secret storage, so it may be old
+cap_os_random_bytes | l->cap | scalar | - | capacity
+cap_os_random_bytes | l->items[] | atomic | - | secret storage is never scanned
+cap_os_random_bytes | l->len | scalar | - | length
+cap_os_random_bytes | cap_wipe:buf | stack | - | a local buffer or out-parameter
+cap_os_random_bytes | cap_wipe:buf | stack | - | a local buffer or out-parameter
+cap_seachest_fail_closed | w[] | stack | - | a local buffer or out-parameter
+cap_seachest_fail_closed | c[] | stack | - | a local buffer or out-parameter
+cap_seachest_fail_closed | memcpy:w | stack | - | a local buffer or out-parameter
+cap_seachest_fail_closed | memcpy:c | stack | - | a local buffer or out-parameter
+cap_map_find_h | *slot | stack | - | an out-parameter in the caller's frame
+cap_map_fill_index | m->index[] | atomic | - | the hash index is pointer-free
+cap_map_reindex | m->index | wb | m | the header takes the new index
+cap_map_reindex | m->index_cap | scalar | - | capacity
+cap_map_compact | m->keys[] | caller | - | moves a live entry down within the same array; the cap_gc_wb(m->keys) and cap_gc_wb(m->vals) at the end cover it
+cap_map_compact | m->vals[] | caller | - | moves a live entry down within the same array; the cap_gc_wb(m->keys) and cap_gc_wb(m->vals) at the end cover it
+cap_map_compact | m->hashes[] | atomic | - | hashes are pointer-free
+cap_map_compact | m->keys[] | null | - | clears a vacated slot
+cap_map_compact | m->vals[] | null | - | clears a vacated slot
+cap_map_compact | m->hashes[] | atomic | - | hashes are pointer-free
+cap_map_compact | m->used | scalar | - | count
+cap_map_compact | memset:m->index | atomic | - | the hash index is pointer-free
+cap_map_set | m->vals[] | wb | m->vals | the value of an existing key
+cap_map_insert_h | m->keys | caller | - | with m->vals, m->hashes and m->cap; recorded by the cap_gc_wb(m) after them
+cap_map_insert_h | m->vals | caller | - | recorded by the cap_gc_wb(m) after the group
+cap_map_insert_h | m->hashes | caller | - | recorded by the cap_gc_wb(m) after the group
+cap_map_insert_h | m->cap | wb | m | the last of the group: m takes the new arrays
+cap_map_insert_h | m->keys[] | wb | m->keys | the entry
+cap_map_insert_h | m->vals[] | wb | m->vals | the entry
+cap_map_insert_h | m->hashes[] | atomic | - | hashes are pointer-free
+cap_map_insert_h | m->used | scalar | - | count
+cap_map_insert_h | m->keys[] | wb | m->keys | the entry
+cap_map_insert_h | m->vals[] | wb | m->vals | the entry
+cap_map_insert_h | m->hashes[] | atomic | - | hashes are pointer-free
+cap_map_insert_h | m->used | scalar | - | count
+cap_map_insert_h | m->index[] | atomic | - | the hash index is pointer-free
+cap_map_insert_h | memcpy:nk | wb | nk | copy into the new key array, which the later allocations may have made old
+cap_map_insert_h | memcpy:nv | wb | nv | copy into the new value array
+cap_map_insert_h | memcpy:nh | atomic | - | hashes are pointer-free
+cap_map_remove | m->index[] | atomic | - | the hash index is pointer-free
+cap_map_remove | m->keys[] | null | - | clears the removed key
+cap_map_remove | m->vals[] | null | - | clears the removed value
+cap_map_remove | m->hashes[] | atomic | - | hashes are pointer-free
+cap_grant_new | g->policy | scalar | - | policy id
+cap_grant_bind | g->bound[] | wb | g | bound is an array inside the grant
+cap_buf_put | ns->len | atomic | - | string storage is pointer-free
+cap_buf_put | b->s | stack | - | the CapBuf descriptor is a local (cap_buf_new returns it by value)
+cap_buf_put | b->cap | stack | - | the CapBuf descriptor is a local (cap_buf_new returns it by value)
+cap_buf_put | b->s->len | atomic | - | string storage is pointer-free
+cap_buf_put | b->s->data[] | atomic | - | string storage is pointer-free
+cap_buf_put | memcpy:ns->data | atomic | - | string storage is pointer-free
+cap_buf_put | memcpy:b->s->data+b->s->len | atomic | - | string storage is pointer-free
+cap_buf_new | b.s->len | atomic | - | string storage is pointer-free
+cap_buf_new | b.s->data[] | atomic | - | string storage is pointer-free
+cap_url | s[] | stack | - | a local buffer or out-parameter
+cap_url | s[] | stack | - | a local buffer or out-parameter
+cap_escape_c | *w++ | atomic | - | string storage is pointer-free
+cap_escape_c | *w++ | atomic | - | string storage is pointer-free
+cap_escape_c | *w++ | atomic | - | string storage is pointer-free
+cap_escape_c | *w++ | atomic | - | string storage is pointer-free
+cap_escape_c | *w++ | atomic | - | string storage is pointer-free
+cap_escape_c | *w++ | atomic | - | string storage is pointer-free
+cap_escape_c | *w++ | atomic | - | string storage is pointer-free
+cap_escape_c | *w | atomic | - | string storage is pointer-free
+cap_escape_c | r->len | atomic | - | string storage is pointer-free
+cap_escape_html | *w++ | atomic | - | string storage is pointer-free
+cap_escape_html | *w | atomic | - | string storage is pointer-free
+cap_escape_html | r->len | atomic | - | string storage is pointer-free
+cap_escape_html | memcpy:w | atomic | - | string storage is pointer-free
+cap_escape_html | memcpy:w | atomic | - | string storage is pointer-free
+cap_escape_html | memcpy:w | atomic | - | string storage is pointer-free
+cap_escape_html | memcpy:w | atomic | - | string storage is pointer-free
+cap_escape_html | memcpy:w | atomic | - | string storage is pointer-free
+cap_escape_html | memcpy:w | atomic | - | string storage is pointer-free
+cap_escape_csv | *w++ | atomic | - | string storage is pointer-free
+cap_escape_csv | *w++ | atomic | - | string storage is pointer-free
+cap_escape_csv | *w++ | atomic | - | string storage is pointer-free
+cap_escape_csv | *w++ | atomic | - | string storage is pointer-free
+cap_escape_csv | *w++ | atomic | - | string storage is pointer-free
+cap_escape_csv | *w | atomic | - | string storage is pointer-free
+cap_escape_csv | r->len | atomic | - | string storage is pointer-free
+cap_utf8_seq | *cp | stack | - | a local buffer or out-parameter
+cap_escape_log | *w++ | atomic | - | string storage is pointer-free
+cap_escape_log | *w++ | atomic | - | string storage is pointer-free
+cap_escape_log | *w++ | atomic | - | string storage is pointer-free
+cap_escape_log | *w | atomic | - | string storage is pointer-free
+cap_escape_log | r->len | atomic | - | string storage is pointer-free
+cap_escape_log | memcpy:w | atomic | - | string storage is pointer-free
+cap_escape_json | *w++ | atomic | - | string storage is pointer-free
+cap_escape_json | *w++ | atomic | - | string storage is pointer-free
+cap_escape_json | *w++ | atomic | - | string storage is pointer-free
+cap_escape_json | *w++ | atomic | - | string storage is pointer-free
+cap_escape_json | *w++ | atomic | - | string storage is pointer-free
+cap_escape_json | *w++ | atomic | - | string storage is pointer-free
+cap_escape_json | *w++ | atomic | - | string storage is pointer-free
+cap_escape_json | *w++ | atomic | - | string storage is pointer-free
+cap_escape_json | *w++ | atomic | - | string storage is pointer-free
+cap_escape_json | *w | atomic | - | string storage is pointer-free
+cap_escape_json | r->len | atomic | - | string storage is pointer-free
+cap_escape_json | memcpy:w | atomic | - | string storage is pointer-free
+cap_escape_json | memcpy:w | atomic | - | string storage is pointer-free
+cap_taint_char | r->data[] | atomic | - | string storage is pointer-free
+cap_taint_char | r->data[] | atomic | - | string storage is pointer-free
+cap_taint_char | r->len | atomic | - | string storage is pointer-free
+cap_secret_env_bounded | r->len | atomic | - | string storage is pointer-free
+cap_secret_env_bounded | r->data[] | atomic | - | string storage is pointer-free
+cap_secret_env_bounded | memcpy:r->data | atomic | - | string storage is pointer-free
+cap_wipe | *w++ | atomic | - | string storage is pointer-free
+cap_secret_scratch_init | scratch->data | nonheap | - | CapSecretScratch: malloc storage, not the collected heap
+cap_secret_scratch_init | scratch->len | nonheap | - | CapSecretScratch: malloc storage, not the collected heap
+cap_secret_scratch_init | scratch->active | nonheap | - | CapSecretScratch: malloc storage, not the collected heap
+cap_secret_scratch_init | memset:memory | nonheap | - | CapSecretScratch: malloc storage, not the collected heap
+cap_secret_scratch_destroy | cap_wipe:scratch->data | nonheap | - | CapSecretScratch: malloc storage, not the collected heap
+cap_secret_scratch_destroy | cap_wipe:scratch | nonheap | - | CapSecretScratch: malloc storage, not the collected heap
+cap_host_new | h->kind | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_host_new | h->fd | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_host_new | h->status | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_host_new | h->auth | null | - | initialised to null
+cap_host_new | h->env_names | null | - | initialised to null
+cap_host_new | h->held_fd | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_host_new | h->expect_fd | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_host_new | h->size | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_host_new | h->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_host_new | h->last_ms | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_host_new | h->salen | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_host_new | h->domain | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_host_new | h->used | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_host_new | h->max_live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_host_new | memset:h->sa | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_host_drop_held | h->held_fd | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_host_drop_held | h->expect_fd | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_host_unreserve | h->auth->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_host_unreserve | h->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_host_close | h->fd | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_host_close | h->auth->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_host_close | h->auth | null | - | drops the authority
+cap_host_close | h->status | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_host_poison | h->fd | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_host_poison | h->status | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_host_clock | h->last_ms | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_clock_now_ms | h->last_ms | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_host_boot_clock | h->last_ms | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_boot_clock_now_ms | h->last_ms | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_stdout_write | h->status | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_host_display | h->fd | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_host_display | memset:&addr | stack | - | a local buffer or out-parameter
+cap_host_display | memcpy:addr.sun_path | stack | - | a local buffer or out-parameter
+cap_display_send | cm->cmsg_level | stack | - | a control message in a stack buffer
+cap_display_send | cm->cmsg_type | stack | - | a control message in a stack buffer
+cap_display_send | cm->cmsg_len | stack | - | a control message in a stack buffer
+cap_display_send | memset:&m | stack | - | a local buffer or out-parameter
+cap_display_send | memset:&ctl | stack | - | a local buffer or out-parameter
+cap_display_send | memcpy:CMSG_DATA(cm) | stack | - | a control message in a stack buffer
+cap_display_receive | out->len | atomic | - | string storage is pointer-free
+cap_display_receive | out->data[] | atomic | - | string storage is pointer-free
+cap_display_receive | out->len | atomic | - | string storage is pointer-free
+cap_display_receive | out->data[] | atomic | - | string storage is pointer-free
+cap_display_receive | c->held_fd | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_display_receive | c->expect_fd | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_display_receive | out->len | atomic | - | string storage is pointer-free
+cap_display_receive | out->data[] | atomic | - | string storage is pointer-free
+cap_display_receive | memset:&m | stack | - | a local buffer or out-parameter
+cap_display_receive | memcpy:&fd | stack | - | a local buffer or out-parameter
+cap_display_expect_fd | c->expect_fd | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_display_read_fd | c->held_fd | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_display_read_fd | out->len | atomic | - | string storage is pointer-free
+cap_display_read_fd | out->data[] | atomic | - | string storage is pointer-free
+cap_host_shm | h->size | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_host_shm | h->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_shm_create | h->fd | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_shm_create | h->size | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_shm_create | h->auth | fresh | cap_host_new( | the authority of a host record allocated just before
+cap_host_env | h->env_names | fresh | cap_host_new( | the granted names of a host record allocated just before
+cap_env_get | r->len | atomic | - | r is from cap_alloc_atomic: string storage is pointer-free, never scanned
+cap_env_get | r->data[] | atomic | - | r is from cap_alloc_atomic: the terminating zero byte
+cap_env_get | memcpy:r->data | atomic | - | r is from cap_alloc_atomic: the variable's bytes, not references
+cap_shm_create | a->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_shm_write_pixels | buf[] | stack | - | a local buffer or out-parameter
+cap_shm_write_pixels | buf[] | stack | - | a local buffer or out-parameter
+cap_shm_write_pixels | buf[] | stack | - | a local buffer or out-parameter
+cap_shm_write_pixels | buf[] | stack | - | a local buffer or out-parameter
+cap_dir_fail | d->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_fs_walk | seg[] | stack | - | a local buffer or out-parameter
+cap_fs_walk | memcpy:seg | stack | - | a local buffer or out-parameter
+cap_dir_open_parent | *name | stack | - | a local buffer or out-parameter
+cap_host_directory | h->fd | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_host_directory | h->size | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_host_directory | h->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_dir_sub | h->fd | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_dir_sub | h->size | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_dir_sub | h->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_dir_sub | h->auth | fresh | cap_host_new( | the authority of a host record allocated just before
+cap_dir_sub | d->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_dir_read | d->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_dir_write | d->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_dir_create | d->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_dir_make | d->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_dir_remove | d->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_dir_list | d->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_net_parse_ipv6 | g[] | stack | - | a local buffer or out-parameter
+cap_net_parse_ipv6 | full[] | stack | - | a local buffer or out-parameter
+cap_net_parse_ipv6 | full[] | stack | - | a local buffer or out-parameter
+cap_net_parse_ipv6 | text[] | stack | - | a local buffer or out-parameter
+cap_net_parse_ipv6 | text[] | stack | - | a local buffer or out-parameter
+cap_net_parse_ipv6 | text[] | stack | - | a local buffer or out-parameter
+cap_net_parse_ipv6 | out[] | stack | - | a local buffer or out-parameter
+cap_net_parse_ipv6 | out[] | stack | - | a local buffer or out-parameter
+cap_deadline_after | d->auth | fresh | cap_host_new( | the authority of a host record allocated just before
+cap_deadline_after | d->status | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_deadline_after | d->status | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_deadline_after | d->last_ms | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_net_grant | h->salen | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_net_grant | h->domain | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_net_grant | h->size | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_net_grant | h->max_live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_net_grant | memcpy:h->sa | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_net_issue6 | memset:&s6 | stack | - | a local socket address
+cap_net_issue6 | memcpy:&s6.sin6_addr | stack | - | a local buffer or out-parameter
+cap_net4_parse | out[] | stack | - | a local buffer or out-parameter
+cap_net4_issue | memset:&s4 | stack | - | a local socket address
+cap_net4_issue | memcpy:&s4.sin_addr | stack | - | a local buffer or out-parameter
+cap_net_address_text | h->domain | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_net_address_text | h->size | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_net_address_text | memset:v | stack | - | a local buffer or out-parameter
+cap_net_address_text | memcpy:h->sa | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_net_open | s->auth | fresh | cap_host_new( | the authority of a host record allocated just before
+cap_net_open | s->status | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_net_open | s->status | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_net_open | a->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_net_open | s->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_net_open | s->fd | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_net_connect | memset:&ss | stack | - | a local socket address
+cap_net_connect | memcpy:&ss | stack | - | a local buffer or out-parameter
+cap_tcp_send | s->auth->used | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_tcp_receive | out->len | atomic | - | string storage is pointer-free
+cap_tcp_receive | out->data[] | atomic | - | string storage is pointer-free
+cap_tcp_receive | s->auth->used | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_tcp_receive | out->len | atomic | - | string storage is pointer-free
+cap_tcp_receive | out->data[] | atomic | - | string storage is pointer-free
+cap_udp_open | memset:&ss | stack | - | a local socket address
+cap_udp_open | memcpy:&ss | stack | - | a local buffer or out-parameter
+cap_udp_send | s->auth->used | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_udp_receive | out->len | atomic | - | string storage is pointer-free
+cap_udp_receive | out->data[] | atomic | - | string storage is pointer-free
+cap_udp_receive | out->len | atomic | - | string storage is pointer-free
+cap_udp_receive | out->data[] | atomic | - | string storage is pointer-free
+cap_udp_receive | s->auth->used | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_udp_receive | out->len | atomic | - | string storage is pointer-free
+cap_udp_receive | out->data[] | atomic | - | string storage is pointer-free
+cap_udp_receive | memset:&m | stack | - | a local buffer or out-parameter
+cap_map_find_h | *slot | stack | - | an out-parameter in the caller's frame
+cap_map_find_h | *slot | stack | - | an out-parameter in the caller's frame
+cap_siphash_clear | memset:area | stack | - | wipes the hash's local state
+cap_list_new_filled_k | items[] | fresh | cap_alloc(bytes) | fills storage allocated just before, nothing allocated since
+cap_list_new_filled_k | l->items | wb | l | the storage's allocation may have collected and made l old
+cap_list_new_filled_k | l->cap | scalar | - | capacity
+cap_list_new_filled_k | l->len | scalar | - | length
+cap_blist_new_filled | memset:items | atomic | - | boolean storage is pointer-free
+cap_blist_new_filled | l->items | wb | l | the storage's allocation may have collected and made l old
+cap_blist_new_filled | l->cap | scalar | - | capacity
+cap_blist_new_filled | l->len | scalar | - | length
+cap_map_set_probe | m->vals[] | wb | m->vals | the value of an existing key
+cap_map_peek_i_probe | p->map | stack | - | CapMapProbe is a local of the generated code (compiler/codegen.cap), scanned as the stack
+cap_map_peek_i_probe | p->key | stack | - | CapMapProbe is a local of the generated code, scanned as the stack
+cap_map_peek_i_probe | p->version | stack | - | CapMapProbe is a local of the generated code
+cap_map_peek_i_probe | p->hash | stack | - | CapMapProbe is a local of the generated code
+cap_map_peek_i_probe | p->pos | stack | - | CapMapProbe is a local of the generated code
+cap_map_peek_i_probe | p->slot | stack | - | CapMapProbe is a local of the generated code
