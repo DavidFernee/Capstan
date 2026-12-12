@@ -902,6 +902,11 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lex
 else
   bad "CCAM source-to-IR lowering" "$out"
 fi
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/compiler/ast.cap" "$ROOT/tests/unit/ast_diagnostics.cap" 2>&1)"; then
+  ok "compiler/ast.cap diagnostic helpers: source excerpts and HTML category joins"
+else
+  bad "compiler/ast.cap diagnostic helpers" "$out"
+fi
 
 fi  # shard rest
 if in_shard native; then  # shard native

@@ -1,0 +1,24 @@
+// spec: compiler.ranges
+// A guard `i < 0 || i >= s.len()` that is false says both of its sides are false: i >= 0
+// from the left and i < s.len() from the right, so s.at(i) is in bounds and its check is
+// proved, whether the guard returns early, has an else branch or is negated.
+// expect-proved: 8
+
+int early(string s, int i) {
+    if (i < 0 || i >= s.len()) { return 0; }
+    return s.at(i);
+}
+
+int branch(string s, int i) {
+    if (i < 0 || i >= s.len()) { return 0; } else { return s.at(i); }
+}
+
+int negated(string s, int i) {
+    if (!(i < 0 || i >= s.len())) { return s.at(i); }
+    return 0;
+}
+
+int main() {
+    println(int_to_str(early("abc", 1) + branch("abc", 2) + negated("abc", 0) + early("abc", 3) + early("abc", -1)));
+    return 0;
+}

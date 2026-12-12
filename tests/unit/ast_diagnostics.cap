@@ -1,0 +1,31 @@
+// Unit tests of compiler/ast.cap's diagnostic helpers, run by tests/run.sh and measured by
+// tests/coverage.py: `capstan test compiler/ast.cap tests/unit/ast_diagnostics.cap`.
+test "source_excerpt gives the diagnostic's line, made safe for a terminal" {
+    Ctx c = new Ctx{files: new List<string>(), sources: new List<Tainted>(), diags: new List<Diag>(), release: false, strict: true, keep_checks: false, seachest_tests: false};
+    c.files.push("input.cap");
+    c.sources.push(taint("first\n" + char_str(27) + "[31msecond\n"));
+    Diag first = new Diag{file: 0, line: 1, col: 3, error: true, code: "FIRST", msg: "first"};
+    Diag hostile = new Diag{file: 0, line: 2, col: 5, error: true, code: "SECOND", msg: "second"};
+    Diag missing = new Diag{file: 0, line: 4, col: 1, error: true, code: "MISSING", msg: "missing"};
+    Diag outside = new Diag{file: 1, line: 1, col: 1, error: true, code: "FILE", msg: "missing file"};
+    bool shown = false;
+    if (let _x = source_excerpt(c, first)) { shown = true; }
+    assert(shown);   // the first line is shown
+    shown = false;
+    if (let _x = source_excerpt(c, hostile)) { shown = true; }
+    assert(shown);   // a line with an escape byte is shown, made safe
+    shown = false;
+    if (let _x = source_excerpt(c, missing)) { shown = true; }
+    assert(!shown);   // no line past the end of the file
+    if (let _x = source_excerpt(c, outside)) { shown = true; }
+    assert(!shown);   // no line of a file that was not read
+}
+
+test "html_category_join: Phrasing and Flow make Flow; other mixtures have no category" {
+    assert(html_category_join("Phrasing", "Flow") == "Flow");   // Phrasing then Flow
+    assert(html_category_join("Flow", "Phrasing") == "Flow");   // Flow then Phrasing
+    assert(html_category_join("ListItem", "Phrasing") == "");   // ListItem and Phrasing
+    assert(html_category_join("Url", "Flow") == "");   // a Url is joined to nothing
+    assert(html_category_join("Empty", "Head") == "Head");   // Empty adds nothing
+    assert(html_category_join("Document", "Document") == "");   // one document per literal
+}

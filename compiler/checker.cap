@@ -5249,7 +5249,8 @@ void vis_exposed_type(Ctx ctx, Map<Node> named, VisScope sc, Node owner, string 
 // A function's result and parameter types.
 void vis_exposed_sig(Ctx ctx, Map<Node> named, VisScope sc, Node owner, string shown, Node f) {
     if (let rt = f.ty) { vis_exposed_type(ctx, named, sc, owner, shown, rt, f, 0); }
-    for (int i = 0; i < f.n && i < f.kids.len(); i += 1) {
+    for (int i = 0; i < f.kids.len(); i += 1) {
+        if (f.kids[i].k != N_PARAM) { continue; }
         if (let pt = f.kids[i].ty) { vis_exposed_type(ctx, named, sc, owner, shown, pt, f.kids[i], 0); }
     }
 }
@@ -5258,7 +5259,8 @@ void vis_exposed_sig(Ctx ctx, Map<Node> named, VisScope sc, Node owner, string s
 void vis_exposed_bounds(Ctx ctx, Map<Node> named, VisScope sc, Node owner, string shown, Node d) {
     for (int i = 0; i < d.kids.len(); i += 1) {
         Node tp = d.kids[i];
-        if (tp.k != N_TYPEARG || tp.s == "") { continue; }
+        // A type parameter carries its name and its bounds as kids; type arguments have neither.
+        if (tp.k != N_TYPEARG) { continue; }
         for (int b = 0; b < tp.kids.len(); b += 1) {
             if (let bt = tp.kids[b].ty) { vis_exposed_type(ctx, named, sc, owner, shown, bt, tp.kids[b], 0); }
         }
@@ -5293,9 +5295,9 @@ void vis_exposure(Ctx ctx, Map<Node> named, VisScope sc, Node d) {
         for (int m = 0; m < d.kids.len(); m += 1) {
             Node mf = d.kids[m];
             if (mf.k != N_FN) { continue; }
-            bool leaks = false;
-            if (let mrt = mf.ty) { leaks = vis_names_private(ctx, named, sc, d.file, mrt, 0); }
-            for (int mp = 0; mp < mf.n && mp < mf.kids.len(); mp += 1) {
+            bool leaks = vis_names_private(ctx, named, sc, d.file, ty_of(mf), 0);
+            for (int mp = 0; mp < mf.kids.len(); mp += 1) {
+                if (mf.kids[mp].k != N_PARAM) { continue; }
                 if (let mpt = mf.kids[mp].ty) {
                     if (vis_names_private(ctx, named, sc, d.file, mpt, 0)) { leaks = true; }
                 }
@@ -5571,14 +5573,11 @@ string mangle(Type t) {
     if (t.k == TY_STR) { return "string"; }
     if (t.k == TY_TAINT) { return "Tainted"; }
     if (t.k == TY_SECRET) { return "Secret"; }
-    // Html<Flow>, Html<Phrasing> and Url are different types, so they are spelled differently.
+    // Html, Html<Flow>, Html<Phrasing> and Url (Html named Url) are different types, so they are
+    // spelled differently: Html$0, Html$0Flow, Html$0Phrasing, Html$0Url.
     // The category follows a `0`: no name a program can write starts with a digit, so `Html<Flow>`
     // (`Html$0Flow`) is never spelled like `Html` followed by a type called Flow (`Html$Flow`).
-    if (t.k == TY_HTML) {
-        if (t.name == "") { return "Html"; }
-        if (t.name == "Url") { return "Url"; }
-        return "Html$0" + t.name;
-    }
+    if (t.k == TY_HTML) { return "Html$0" + t.name; }
     if (t.k == TY_LOG) { return "LogText"; }
     if (t.k == TY_CSV) { return "CsvText"; }
     if (t.k == TY_LIST && t.args.len() == 1) { return "List$" + mangle(t.args[0]); }
@@ -6213,7 +6212,10 @@ string na_hex_text(int v) {
     return out;
 }
 
-// The 16 bytes of canonical IPv6 text, or an empty list.
+// The 16 bytes of canonical IPv6 text, or an empty list. The text is split into groups and a
+// gap leniently; it is an address exactly when it is the canonical (RFC 5952) text of those
+// groups, which is checked at the end by writing them back and comparing. So the split rejects
+// only what it must to stay in bounds, and leaves everything else to that comparison.
 List<int> na_parse6(string a) {
     List<int> bad = new List<int>();
     if (a.len() < 2 || a.len() > 39) { return bad; }
@@ -6221,25 +6223,21 @@ List<int> na_parse6(string a) {
     int gap = -1;
     int i = 0;
     if (a.at(0) == 58) {
-        if (a.at(1) != 58) { return bad; }
         gap = 0;
         i = 2;
     }
-    while (i < a.len()) {
-        if (g.len() >= 8) { return bad; }
+    // i never passes the end: it moves one byte past a group only when a byte follows it.
+    while (i != a.len()) {
         int start = i;
         int v = 0;
         while (i < a.len() && i - start < 4 && na_hex(a.at(i)) >= 0) {
             v = v * 16 + na_hex(a.at(i));
             i += 1;
         }
-        if (i == start) { return bad; }
         g.push(v);
         if (i == a.len()) { break; }
-        if (a.at(i) != 58) { return bad; }
         i += 1;
         if (i < a.len() && a.at(i) == 58) {
-            if (gap >= 0) { return bad; }
             gap = g.len();
             i += 1;
         } else if (i == a.len()) {
@@ -6247,8 +6245,9 @@ List<int> na_parse6(string a) {
         }
     }
     int n = g.len();
-    if (gap < 0 && n != 8) { return bad; }
-    if (gap >= 0 && n > 6) { return bad; }
+    // Without a gap, fewer than eight groups cannot fill the address; every other count is left
+    // to the comparison below.
+    if (gap < 0 && n < 8) { return bad; }
     List<int> full = new List<int>();
     int k = 0;
     for (int j = 0; j < 8; j += 1) {
@@ -9372,31 +9371,37 @@ void lo_collect(Checker c, Node n, string owner, Map<int> facts) {
     for (int i = 0; i < n.kids.len(); i += 1) { lo_collect(c, n.kids[i], owner, facts); }
 }
 
+// The index of the first byte b in s, or -1.
+int lo_first_byte(string s, int b) {
+    for (int i = 0; i < s.len(); i += 1) {
+        if (s.at(i) == b) { return i; }
+    }
+    return -1;
+}
+
 // Every lockable type each function may lock, through calls, to a fixpoint.
 Map<int> lo_summaries(Checker c, List<Node> decls) {
     Map<int> facts = new Map<int>();
     for (int d = 0; d < decls.len(); d += 1) {
         Node f = decls[d];
         if (f.k == N_FN) { lo_collect(c, f.kids[f.n], f.s, facts); }
-        if (f.k == N_POLICY && f.kids.len() > f.n) { lo_collect(c, f.kids[f.n], "policy:" + f.s, facts); }
+        if (f.k == N_POLICY) { lo_collect(c, f.kids[f.n], "policy:" + f.s, facts); }
     }
     bool grew = true;
     while (grew) {
         grew = false;
         List<string> ks = facts.keys();
         for (int i = 0; i < ks.len(); i += 1) {
+            // A fact is "owner>callee" or "owner|Type"; an owner contains neither byte.
             string edge = ks[i];
-            int at = -1;
-            for (int p = 0; p < edge.len(); p += 1) {
-                if (at < 0 && edge.at(p) == '>') { at = p; }
-            }
-            if (at > 0) {
+            int at = lo_first_byte(edge, '>');
+            if (at != -1) {
                 string caller = edge.slice(0, at);
                 string callee = edge.slice(at + 1, edge.len());
                 for (int j = 0; j < ks.len(); j += 1) {
-                    string prefix = callee + "|";
-                    if (ks[j].len() > prefix.len() && ks[j].slice(0, prefix.len()) == prefix) {
-                        string key = caller + "|" + ks[j].slice(prefix.len(), ks[j].len());
+                    int bar = lo_first_byte(ks[j], '|');
+                    if (bar != -1 && ks[j].slice(0, bar) == callee) {
+                        string key = caller + "|" + ks[j].slice(bar + 1, ks[j].len());
                         if (!facts.has(key)) {
                             facts.set(key, 1);
                             grew = true;

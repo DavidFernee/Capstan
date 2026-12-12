@@ -143,9 +143,42 @@ def gcov_lines(objdir, counts, branches=None):
             observed += 1
             per = counts.setdefault(src, {})
             per[num] = per.get(num, False) or hit
+        # gcov's text report needs the source file: for one it cannot open it prints the header
+        # and no line records. A checker's own helper program (the seccomp launcher the network
+        # checkers build in a temporary directory, deleted before gcov runs) is such a unit. Its
+        # line records are still in the .gcno, so read them from gcov's JSON report, which needs
+        # no source, rather than mistake the unit for one with no code.
+        missing = re.findall(r"^Cannot open source file (.+)$", res.stderr.decode(errors="replace"), re.M)
+        if missing:
+            observed += gcov_json_lines(objdir, gcda, {m.strip() for m in missing}, counts)
         if not observed:
             raise ValueError(f"no executable line records in {gcda}")
         os.remove(gcda)
+
+
+def gcov_json_lines(objdir, gcda, sources, counts):
+    """Merge the line records of the named sources from gcov's JSON report for gcda into
+    counts, as gcov_lines does from the text report; return how many records there were."""
+    res = run([GCOV, "--stdout", "--json-format", "-o", objdir, gcda], cwd=ROOT)
+    if res.returncode or not res.stdout:
+        raise ValueError(f"gcov --json-format failed for {gcda}: {res.stderr.decode(errors='replace')}")
+    try:
+        files = json.loads(res.stdout)["files"]
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ValueError(f"unrecognised gcov JSON report for {gcda}: {exc}") from exc
+    observed = 0
+    for entry in files:
+        if entry.get("file") not in sources:
+            continue
+        src = os.path.relpath(os.path.join(ROOT, entry["file"]), ROOT)
+        per = counts.setdefault(src, {})
+        for line in entry.get("lines", ()):
+            num, count = line.get("line_number"), line.get("count")
+            if type(num) is not int or type(count) is not int or num < 1 or count < 0:
+                raise ValueError(f"unrecognised gcov JSON line record in {gcda}: {line}")
+            per[num] = per.get(num, False) or count > 0
+            observed += 1
+    return observed
 
 
 def coverage_cc(d):
@@ -213,6 +246,10 @@ def compiler(work, counts, branches=None):
                    ["native", "-o", out, "--rt", nrt, "--path-prefix-map", "no-equals", r42],
                    ["native", "-o", out, "--rt", nrt, "--path-prefix-map", "=/b", r42],
                    ["native", "-o", out, "--rt", nrt, "--path-prefix-map", ".=/b", r42]]
+    # The standard library's, the chronometer's and the watch's own tests and scenarios, as
+    # tests/run.sh drives them through bin/capstan (which adds --stdlib lib/std).
+    must_pass += [["test", "--strict", "--stdlib", STDLIB, "-o", out] + files for files in LIBRARY_TESTS]
+    must_pass += [["build", "--strict", "--stdlib", STDLIB, "-o", out] + files for files in LIBRARY_SCENARIOS]
     jobs += must_pass + must_reject + must_refuse
     for j in jobs:
         # These deliberately mixed check/build/test invocations include
@@ -248,6 +285,24 @@ def compiler(work, counts, branches=None):
         checked_workload(script + " (instrumented compiler)",
                          [sys.executable, "-I", os.path.join(ROOT, script), exe, GCC, "-O0", "-std=gnu11", "-w", "-I" + RT],
                          timeout=3000, cwd=ROOT)
+    capstanc = os.path.join(ROOT, "build/capstanc")
+    for i, files in enumerate(COMPILER_UNIT_TESTS):
+        flags = [f for f in files if f.startswith("--")]
+        srcs = [f for f in files if not f.startswith("--")]
+        label = "unit tests " + os.path.relpath(srcs[-1], ROOT)
+        c, uexe = os.path.join(d, f"unit{i}.c"), os.path.join(d, f"unit{i}")
+        checked_workload(label + " (Capstan test build)", [capstanc, "test"] + flags + ["--stdlib", STDLIB, "-o", c] + srcs, cwd=ROOT)
+        checked_workload(label + " (instrumented build)", [GCC] + FLAGS + [c, "-o", uexe], cwd=d)
+        checked_workload(label, [uexe], timeout=1200, cwd=ROOT)   # as tests/run.sh: some write under build/
+    # The specification's examples (each accepted one built and run, each rejected one refused
+    # with its message) and the Sendable classification tables, with the compiler they are given.
+    checked_workload("tests/spec/examples_test.py (instrumented compiler)",
+                     [sys.executable, "-I", os.path.join(ROOT, "tests/spec/examples_test.py"), exe, GCC, RT], timeout=3000, cwd=ROOT)
+    for args in SENDABLE_TABLES:
+        checked_workload("tests/sendable/run.py " + args[0] + " (instrumented compiler)",
+                         [sys.executable, "-I", os.path.join(ROOT, "tests/sendable/run.py"), exe]
+                         + [p for a in args for p in (sorted(glob.glob(os.path.join(ROOT, a))) or [os.path.join(ROOT, a)])],
+                         timeout=3000, cwd=ROOT)
     gcov_lines(d, counts, branches)
 
 
@@ -275,17 +330,47 @@ def formatter(work, counts, branches=None):
     gcov_lines(d, counts, branches)
 
 
+STDLIB = os.path.join(ROOT, "lib/std")
+# Library tests and scenarios that tests/run.sh runs (`capstan test --strict ...`, `capstanc build
+# --strict ...`): the files of each, relative to the repository.
+LIBRARY_TESTS = tuple([os.path.join(ROOT, f) for f in files] for files in (
+    ("lib/std/utf8.cap", "tests/std/utf8_tests.cap"), ("lib/std/num.cap", "tests/std/num_tests.cap"),
+    ("lib/std/text.cap", "tests/std/text_tests.cap"), ("lib/std/encoding.cap", "tests/std/encoding_tests.cap"),
+    ("lib/std/regex.cap", "tests/std/regex_tests.cap"), ("tests/chronometer/chronometer_tests.cap",),
+    ("lib/std/chronometer.cap", "lib/watch/watch.cap", "tests/watch/watch_tests.cap")))
+LIBRARY_SCENARIOS = tuple([os.path.join(ROOT, f) for f in files] for files in (
+    ("tests/chronometer/scenario.cap",), ("lib/std/chronometer.cap", "lib/watch/watch.cap", "tests/watch/scenario.cap")))
+# Unit tests that tests/run.sh runs against the compiler's own sources (`capstan test
+# compiler/... verification/...`): built with the C backend and instrumented, so the compiler code
+# they drive counts, through the generated C's #line mapping, towards the compiler's files.
+_FRONT = ("compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap")
+COMPILER_UNIT_TESTS = tuple([f if f.startswith("--") else os.path.join(ROOT, f) for f in files] for files in (
+    ("compiler/ast.cap", "tests/unit/ast_diagnostics.cap"),
+    _FRONT + ("verification/ccam_aggregate_native_record_lowering_tests.cap",),
+    _FRONT + ("verification/ccam_aggregate_checked_source_tests.cap",),
+    _FRONT + ("verification/ccam_lowering.cap",),
+    _FRONT + ("verification/ccam_native_x64.cap",),
+    ("--seachest-tests",) + SOURCES[:-1] + ("tests/native/rel32_fixups.cap",),
+    ("--seachest-tests",) + SOURCES + ("verification/native_backend_fixup.cap",)))
+# tests/sendable/run.py's tables: the program, then the libraries it is checked with (globs).
+SENDABLE_TABLES = (("tests/sendable/table.cap",), ("tests/sendable/seachest/probe.cap", "lib/seachest/*.cap"))
+
 # Checkers that tests/run.sh runs as `checker.py CAPSTANC CC CFLAGS...`.
 # tests/seachest/check.py took the place of tests/crypto/check.py when the hash and password
 # builtins moved from the C runtime to Seachest (2 December 2026).
 RUNTIME_CHECKERS = ("tests/shroud/check.py", "tests/shroud/wayland_host.py", "tests/shroud/inbound_fd.py", "tests/seachest/check.py",
                     "tests/keel/check.py", "tests/keel/mesh_check.py",
-                    "tests/net/tcp_client.py", "tests/net/udp_client.py", "tests/net/sealed.py")
+                    "tests/net/tcp_client.py", "tests/net/udp_client.py", "tests/net/sealed.py",
+                    "tests/shackle/check_cbor.py", "tests/shackle/check_sh2.py", "tests/shackle/check_verify.py",
+                    "tests/net/address.py", "tests/unit/stdio_interactive.py", "tests/unit/read_file_bounds.py",
+                    "tests/unit/read_line_eof.py", "tests/unit/input_api_bounds.py", "tests/unit/seachest_builtins_integrity.py")
 # The same form, run with the instrumented compiler for the compiler's own coverage.
 COMPILER_CHECKERS = ("tests/shroud/wayland_host.py", "tests/shroud/inbound_fd.py", "tests/seachest/check.py",
-                     "tests/net/tcp_client.py", "tests/net/udp_client.py", "tests/net/sealed.py")
+                     "tests/net/tcp_client.py", "tests/net/udp_client.py", "tests/net/sealed.py",
+                     "tests/shackle/check_cbor.py", "tests/shackle/check_sh2.py", "tests/shackle/check_verify.py",
+                     "tests/net/address.py")
 # Checkers that tests/run.sh runs as `checker.py ROOT [option]` and that take the C compiler from CC.
-ROOT_CHECKERS = (("tests/fs/fs_ops.py", ()), ("tests/fs/fs_ops.py", ("--big",)))
+ROOT_CHECKERS = (("tests/fs/fs_ops.py", ()), ("tests/fs/fs_ops.py", ("--big",)), ("tests/env/env_ops.py", ()))
 
 
 def runtime(work, counts, branches=None):
@@ -328,6 +413,14 @@ def runtime(work, counts, branches=None):
         else:
             WORKLOADS.append({"label": label + " GC stress",
                               "status": "excluded", "reason": "GC-specific workload or explicit environment"})
+    # The library tests and scenarios, built and run as tests/run.sh runs them.
+    for i, files in enumerate([("test", f) for f in LIBRARY_TESTS] + [("build", f) for f in LIBRARY_SCENARIOS]):
+        mode, srcs = files
+        label = " ".join(os.path.relpath(f, ROOT) for f in srcs)
+        c, exe = os.path.join(d, f"lib{i}.c"), os.path.join(d, f"lib{i}")
+        checked_workload(label + " Capstan " + mode, [capstanc, mode, "--strict", "--stdlib", STDLIB, "-o", c] + srcs)
+        checked_workload(label + " host build", [GCC] + FLAGS + [c, "-o", exe], cwd=d)
+        checked_workload(label + " execution", [exe], timeout=300, cwd=d)
     unit = os.path.join(d, "unit")
     checked_workload("runtime unit build", [GCC] + FLAGS + [os.path.join(ROOT, "tests/unit/test_runtime.c"), "-o", unit], cwd=d)
     checked_workload("runtime unit execution", [unit], cwd=d)
@@ -342,6 +435,8 @@ def runtime(work, counts, branches=None):
             continue
         checked_workload(" ".join((script,) + options), [sys.executable, "-I", os.path.join(ROOT, script), ROOT] + list(options),
                          timeout=3000, env=dict(os.environ, CC=cc), cwd=ROOT)
+    checked_workload("tests/spec/examples_test.py (instrumenting C compiler)",
+                     [sys.executable, "-I", os.path.join(ROOT, "tests/spec/examples_test.py"), capstanc, cc, RT], timeout=3000, cwd=ROOT)
     native_workspace(work, cc)
     gcov_lines(d, counts, branches)
 
