@@ -513,11 +513,11 @@ Carried forward, because neither blocks everyday use:
 - `public`/`private` visibility for module members *(done in v0.5 as `export`: #972, #1028)*
 - parser error recovery *(integrated: the parser resumes at the next statement or declaration and reports up to 50 syntax errors per run; tests/recovery)*
 
-### v0.4 — Performance *(mostly done)*
+### v0.4 — Performance *(done)*
 *Status at 13 December 2026:* packed integer lists, scalar optionals, the allocator work and
 the 20%-of-C target for the C backend are integrated (#1063, #1066), and generational
 collection is on by default on both backends (#1075; see `docs/architecture/GENERATIONAL-GC.md`).
-The section below still describes it as remaining and is due for a rewrite. The C-backend benchmark gate (`bench/run.sh`) fails
+The C-backend benchmark gate (`bench/run.sh`) fails
 above 5× C. The native backend's gate is separate: David decided on 13 December 2026 to gate it
 on instruction counts, with each limit set just above the measured figure and tightened only,
 as the native optimisation stages (O1–O5) land.
@@ -545,31 +545,11 @@ Done:
   classes first, then by bounded best fit (#922), and collects sooner near a heap limit (#995)
 - compiler capacity and speed: diagnostics are printed in linear time (#889), and the aggregate
   syntax-tree budget is 250,000 nodes (#1039, up from 150,000, so the native driver has headroom)
-
-Remaining:
-- generational collection (not implemented; David decided on 10 December 2026 that it stays in v0.4, designed per heap so that the per-actor heaps of v0.7 reuse it; in progress on `lane/runtime/generational-gc`): the runtime currently performs full mark-sweep
-  collections. The proposed design below is a plan, not a description of working collector
-  behaviour. In particular, there are no minor collections, generation bits, card table or write
-  barriers yet. (`CAPSTAN_GC_VERIFY` now exists, but it is the native collector's quarantine mode,
-  which never reuses a freed block so a missed root is caught as CWE-416; the minor-collection
-  verifier below would be a separate check.)
-  *Proposed design:* for a non-moving collector:
-  - *two generations by mark bits:* objects that survive a collection keep their mark ("sticky"
-    marks) and are old; a minor collection marks from roots and old objects that may point to
-    young ones, and sweeps only young objects. Every few minor collections, or when the old
-    generation has grown by half, a full collection runs as today
-  - *a write barrier:* every store of a pointer into a heap object (a struct field, list or map
-    element, or grant arguments) marks the owning object's card dirty. Generated stores and
-    runtime collection operations must both participate. Pointer-free (atomic) and secret pages
-    need no barrier
-  - *verification:* a test mode runs a full mark after every minor collection and fails if the
-    minor collector would free anything reached by the full mark. The complete test suite,
-    fuzzers and bootstrap should run in this mode before generational collection is trusted
-  - expected effect: most collections mark only allocations since the last full collection, so
-    collection time should fall substantially; this remains a hypothesis until measured
-  - the actor decisions (D2, D10 in #1044) give each actor its own heap, which changes what a
-    generational collector would need to do under concurrency; revisit this design with them
-- (done, #1063 and #1066) C backend within 20% of hand-written C on every benchmark. The
+- generational collection (#1075), on by default on both backends: sticky-mark generations with
+  write barriers, a checked barrier inventory, a verification mode that runs a full mark after
+  every minor collection, and a young-generation budget that keeps the peak heap within the
+  full-only collector's bound plus a stated margin; see `docs/architecture/GENERATIONAL-GC.md`
+- C backend within 20% of hand-written C on every benchmark. The
   instruction-count ratios (Cachegrind, x86-64) are allocation 0.89×, arrays 1.01× (sized
   constructor), calls 0.81×, Fibonacci 0.02× and strings 1.09×; see
   `docs/architecture/RUNTIME-PERFORMANCE-V04.md`. The native backend is not yet near C (about
