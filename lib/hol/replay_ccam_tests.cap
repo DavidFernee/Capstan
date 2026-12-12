@@ -6,8 +6,8 @@
 import "seal_gen.cap";
 
 void rc_stage(Checkpoint c, string name) {
-    println("replay " + name + ": " + int_to_str(c.certs) + " certificates, " + int_to_str(c.steps) + " steps, " + int_to_str(c.kept) + " sub-proofs kept, " + int_to_str(c.failures.len()) + " rejected");
-    for (int i = 0; i < c.failures.len(); i += 1) { println("  rejected " + c.failures[i]); }
+    println("replay " + name + ": " + int_to_str(checkpoint_certs(c)) + " certificates, " + int_to_str(checkpoint_steps(c)) + " steps, " + int_to_str(checkpoint_kept(c)) + " sub-proofs kept, " + int_to_str(checkpoint_failure_count(c)) + " rejected");
+    for (int i = 0; i < checkpoint_failure_count(c); i += 1) { println("  rejected " + checkpoint_failure(c, i)); }
 }
 
 test "replay library by library: cap_sem's integer expressions simulated by CCAM v0.1" {
@@ -25,7 +25,7 @@ test "replay library by library: cap_sem's integer expressions simulated by CCAM
     CcamLower k = ccam_lower_from(cs, m);
     seal_CcamLower(c, k, "ccam_lower");
     rc_stage(c, "the lowering and its simulation theorem");
-    assert(c.failures.len() == 0);
+    assert(checkpoint_failure_count(c) == 0);
     if (let a = k.sim) {
         assert(sealed(a));
         assert(hol_hyp_count(a) == 0);
