@@ -1587,6 +1587,39 @@ void emit_intrinsic(NGen g, string name) {
         load(g, R8, RBP, arg_disp(0, 1));
         mov_ri(g, RCX, 1);
         store(g, R8, 24, RCX);
+    } else if (name == "rt_list_fill") {
+        // A new, empty list l given n words, each v, in one allocation (the caller has
+        // checked 0 <= n <= 2^44). The payload comes zeroed, so v == 0 needs no fill.
+        int nofill = new_label(g);
+        int plain = new_label(g);
+        load(g, RCX, RBP, arg_disp(1, 3));
+        op_rr(g, 133, RCX, RCX);
+        jcc_l(g, CC_E, nofill);
+        mov_rr(g, RDI, RCX);
+        shift_ri(g, 4, RDI, 3);
+        mov_ri(g, RSI, atomic_desc(g));
+        load(g, R8, RBP, arg_disp(0, 3));
+        load(g, R9, R8, 24);
+        op_rr(g, 133, R9, R9);
+        jcc_l(g, CC_E, plain);
+        mov_ri(g, RSI, refarray_desc(g));
+        bind(g, plain);
+        call_l(g, rt_label(g, "alloc"));
+        load(g, R8, RBP, arg_disp(0, 3));
+        load(g, RCX, RBP, arg_disp(1, 3));
+        store(g, R8, 16, RAX);
+        store(g, R8, 8, RCX);
+        store(g, R8, 0, RCX);
+        load(g, RDX, RBP, arg_disp(2, 3));
+        op_rr(g, 133, RDX, RDX);
+        jcc_l(g, CC_E, nofill);
+        mov_rr(g, RDI, RAX);
+        mov_rr(g, RAX, RDX);
+        nb(g, 252);                             // cld
+        nb(g, 243);
+        nb(g, 72);
+        nb(g, 171);                             // rep stosq: rcx words of rax at rdi
+        bind(g, nofill);
     } else if (name == "rt_env_slice") {
         // n bytes from byte `from` of environment entry i (bounds checked by the caller).
         mov_ri(g, RDX, NX_DATA_BASE);
@@ -2014,7 +2047,7 @@ bool is_intrinsic(string name) {
         || name == "rt_close" || name == "rt_file_name" || name == "rt_map_key" || name == "rt_open_wr"
         || name == "rt_write_fd" || name == "rt_close_ok" || name == "rt_list_drop_last" || name == "rt_as_words"
         || name == "rt_stdin_byte" || name == "rt_stdin_take" || name == "rt_stdin_line" || name == "rt_flush" || name == "rt_flush_left" || name == "rt_out_raw" || name == "rt_zero"
-        || name == "rt_data_base" || name == "rt_list_set_refs" || name == "rt_env_slice" || name == "rt_random16"
+        || name == "rt_data_base" || name == "rt_list_set_refs" || name == "rt_list_fill" || name == "rt_env_slice" || name == "rt_random16"
         || name == "rt_sys_socket_unix" || name == "rt_sys_connect_unix" || name == "rt_sys_fcntl" || name == "rt_sys_sendmsg"
         || name == "rt_sys_recvmsg" || name == "rt_sys_poll" || name == "rt_sys_clock_ns" || name == "rt_sys_clock_id_ns" || name == "rt_sys_memfd"
         || name == "rt_sys_ftruncate" || name == "rt_sys_pwrite" || name == "rt_pack_px"

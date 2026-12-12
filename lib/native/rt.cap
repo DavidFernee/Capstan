@@ -87,6 +87,10 @@ int rt_data_base() { return 0; }
 // INTRINSIC: mark a new, empty list as holding references, so the collector follows them.
 void rt_list_set_refs(List<int> l) { if (l.len() < 0) { return; } }
 
+// INTRINSIC: give a new, empty list n elements, each the word v, in one allocation. The
+// caller checks 0 <= n <= 2^44 first (rt_list_new_filled).
+void rt_list_fill(List<int> l, int n, int v) { if (l.len() < 0 || n < 0 || v < 0) { return; } }
+
 // INTRINSIC: n bytes of environment entry i, starting at byte from.
 string rt_env_slice(int i, int from, int n) { if (i + from + n < 0) { return ""; } return ""; }
 
@@ -1800,7 +1804,7 @@ List<int> rt_list_new_filled(bool refs, int n, int v, int loc) {
     if (n < 0 || n > 17592186044416) { rt_panic("list size in new List<T>(n, v) is negative or exceeds the limit on one list", "CWE-789", loc); }
     List<int> l = new List<int>();
     if (refs) { rt_list_set_refs(l); }
-    for (int i = 0; i < n; i += 1) { l.push(v); }
+    rt_list_fill(l, n, v);
     return l;
 }
 
