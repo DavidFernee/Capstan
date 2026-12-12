@@ -3,7 +3,8 @@ name: ARM64 A0/A1 encoder
 # Research lane research/arm64: the AArch64 encoder (A0) and little-endian
 # emission and B.VS fixups (A1). Builds the C-free native compiler, runs the
 # Capstan tests, checks them with seeded defects, and compares every encoding
-# with LLVM and GNU AArch64 tooling. The external tools are oracles only.
+# with LLVM and GNU AArch64 tooling and with Arm's machine-readable
+# specification (AARCHMRS). External tools and data are oracles only.
 
 on:
   push:
@@ -60,3 +61,42 @@ jobs:
         run: research/arm64/mutate.sh build/capstanc-native
       - name: Independent oracle (LLVM and GNU, assemble and disassemble)
         run: python3 -I research/arm64/oracle.py --capstanc build/capstanc-native
+      - name: Fetch Arm's machine-readable specification (pinned, verification only)
+        run: research/arm64/mrs_fetch.sh build/aarchmrs
+      - name: Decode every encoding with Arm's AARCHMRS table
+        run: python3 -I research/arm64/mrs_check.py --instructions build/aarchmrs/Instructions.json --capstanc build/capstanc-native
+      - name: Self-test the AARCHMRS check against a seeded-broken encoder
+        run: |
+          sed 's/0xAB000000/0xAB200000/' research/arm64/encoder.cap > build/encoder_broken.cap
+          if cmp -s research/arm64/encoder.cap build/encoder_broken.cap; then
+            echo "the seeded defect was not applied"; exit 1
+          fi
+          set +e
+          python3 -I research/arm64/mrs_check.py --instructions build/aarchmrs/Instructions.json \
+            --capstanc build/capstanc-native --encoder build/encoder_broken.cap > build/mrs_broken.log 2>&1
+          status=$?
+          set -e
+          cat build/mrs_broken.log
+          # It must fail for the seeded defect, and only for it: every ADDS word decodes as the
+          # extended-register form, and every other form still agrees with Arm's table.
+          if [ "$status" -ne 1 ] \
+             || ! grep -qF "definite ['ADDS_64S_addsub_ext']" build/mrs_broken.log \
+             || ! grep -qE '^mrs/adds: 0/29791 ' build/mrs_broken.log \
+             || [ "$(awk -F'[ /]' '/^mrs\/(movz|subs|bvs|ret): / && $3 == $4 && $3 > 0 { n++ } END { print n + 0 }' build/mrs_broken.log)" -ne 4 ]; then
+            echo "the AARCHMRS check did not reject the seeded ADDS defect as it must"; exit 1
+          fi
+          echo "the AARCHMRS check rejected the seeded defect, and only it, as it must"
+      - name: Self-test the AARCHMRS check against a truncated dump
+        run: |
+          set +e
+          python3 -I research/arm64/mrs_check.py --instructions build/aarchmrs/Instructions.json \
+            --capstanc build/capstanc-native --self-test-truncate 1000 > build/mrs_truncated.log 2>&1
+          status=$?
+          set -e
+          cat build/mrs_truncated.log
+          if [ "$status" -ne 1 ] \
+             || ! grep -qF "FAIL word count movz: 1000 words, expected 262744" build/mrs_truncated.log \
+             || ! grep -qF "FAIL word count: 1000 words in the dump, expected 846644" build/mrs_truncated.log; then
+            echo "the AARCHMRS check did not reject a truncated dump as it must"; exit 1
+          fi
+          echo "the AARCHMRS check rejected the truncated dump, as it must"

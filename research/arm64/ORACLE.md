@@ -51,6 +51,63 @@ could share a misreading of the architecture. No machine-readable specification 
 release or a Sail model of AArch64) has been used yet; that is the route to a checked statement
 of the encodings.
 
+## Arm's machine-readable specification (A2, 2026-12-08)
+
+`mrs_check.py` decodes every word the encoder produces with Arm's own table of A64 encodings,
+from the AARCHMRS open-source package (BSD 3-clause; the licence recorded in the file's `_meta` is
+printed in every CI log).
+
+| Input | Value |
+|---|---|
+| Release | `AARCHMRS_OPENSOURCE_A_profile_FAT-2026-09` (`vFATAp2-A`, build 868, schema 2.9.6, 21 Sep 2026) |
+| Archive sha256 | `d5bf3f538663fb18be081ba8e9f08b188ed06f81dd19d4aa2da5b2795103a4ec` |
+| `Instructions.json` sha256 | `ef75f3ec02df1b9b9c0612f4ea259d6710ac3de686b097d8f9c83d1d97aa800a` |
+| Source | `mrs_fetch.sh` downloads it from developer.arm.com in CI and refuses any other digest |
+
+**How the digests were obtained.** Arm publishes no digest this repository can check against, and
+this workspace cannot reach Arm's site. Both digests were first observed on a GitHub-hosted runner
+downloading directly from developer.arm.com over TLS, then pinned (trust on first use). Arm's
+2025-03 permalink no longer resolves.
+
+**Cross-check on an earlier release.** The same check was run locally on release 2025-03
+(`v9Ap6-A`, build 445, schema 2.5.5; `Instructions.json` sha256 `46225f37…4ebaa04`), taken from
+GitHub's mirror of kernel.org's AARCHMRS repository, with identical results. Two releases, 18
+months apart and with different schemas, agree with the encoder.
+
+For each word: every A64 instruction encoding in Arm's table is matched (fixed bits from every
+level of the hierarchy, plus every `condition` expression, in three-valued logic where anything
+not evaluable, such as a feature test, counts as "maybe"). Exactly the intended encoding must
+match definitely, no other encoding even possibly, and each operand must sit in the field Arm names.
+
+| Form | Arm encoding | Words | Result (2026-09, CI) |
+|---|---|---|---|
+| MOVZ | `MOVZ_64_movewide` | 262,744 | all decode uniquely, fields as intended |
+| ADDS | `ADDS_64_addsub_shift` | 29,791 | all |
+| SUBS | `SUBS_64_addsub_shift` | 29,791 | all |
+| B.VS | `B_only_condbranch` | 524,288 (524,287 from 10 December: zero displacement refused) | all |
+| RET | `RET_64R_branch_reg` | 31 | all |
+
+Seeded defects are each caught and named: an extended-register ADDS base decodes as
+`ADDS_64S_addsub_ext`, bit 4 set as `BC_only_condbranch`, a wrong RET opcode as
+`BLR_64_branch_reg`, and a wrong `hw` field as a field mismatch. CI repeats the first on every run,
+and since 10 December requires that it fail for that defect alone: every ADDS word decoded as
+`ADDS_64S_addsub_ext` and every other form still in agreement, not merely a non-zero exit status.
+
+**A short dump fails.** `mrs_check.py` requires exactly the number of words per form in the
+table above (`EXPECTED_WORDS`), so a truncated dump or a form that stops being covered fails rather
+than passing on fewer words; CI checks this on every run with a dump cut to 1,000 lines.
+
+**Missing or different input fails; it never skips.** `mrs_fetch.sh` exits non-zero if Arm's
+server cannot be reached or either digest differs, which fails the job before the check runs.
+`mrs_check.py` fails if `Instructions.json` is missing or is not the pinned file. Its
+`--allow-unpinned` option, for trying a newer release locally, is refused when `CI` or
+`GITHUB_ACTIONS` is set.
+
+Not covered by Arm's package, and so not by this check: the decode pseudocode's operand meanings
+(imm19 sign-extended and scaled by 4, MOVZ shifting by `hw`×16, condition code 0110 meaning VS).
+LLVM and GNU cover those today; the Sail-validated `a64m` model (stage A5) is to cover them
+against Arm's pseudocode.
+
 ## Re-run after the opaque-type change (2026-12-10)
 
 Same command and tool versions (LLVM 18.1.3; GNU Binutils 2.42, package `2.42-4ubuntu2.11`), on
