@@ -515,8 +515,9 @@ Carried forward, because neither blocks everyday use:
 
 ### v0.4 — Performance *(mostly done)*
 *Status at 13 December 2026:* packed integer lists, scalar optionals, the allocator work and
-the 20%-of-C target for the C backend are integrated (#1063, #1066). Generational collection
-(#1075) is approved and in a merge train. The C-backend benchmark gate (`bench/run.sh`) fails
+the 20%-of-C target for the C backend are integrated (#1063, #1066), and generational
+collection is on by default on both backends (#1075; see `docs/architecture/GENERATIONAL-GC.md`).
+The section below still describes it as remaining and is due for a rewrite. The C-backend benchmark gate (`bench/run.sh`) fails
 above 5× C. The native backend's gate is separate: David decided on 13 December 2026 to gate it
 on instruction counts, with each limit set just above the measured figure and tightened only,
 as the native optimisation stages (O1–O5) land.
