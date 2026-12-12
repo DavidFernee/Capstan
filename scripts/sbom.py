@@ -112,7 +112,7 @@ REQUIREMENTS = [
      "Runs the bootstrap in the Makefile. Supplied by the builder, not distributed."),
     ("python3", "Python 3", "build", "application",
      "Runs bootstrap/capstan0.py (stage 0) once to start the bootstrap, and the test suite. "
-     "Standard library only. Not needed to run the compiler or the programs it builds."),
+     "Stage 0 uses only the standard library; merge-train tests additionally require PyYAML 6.0.4 (tools/merge_train/requirements.txt). Not needed to run the compiler or the programs it builds."),
     ("bash", "bash", "build", "application",
      "Runs the bin/capstan front end and the test suite. Not needed by compiled programs."),
     ("libc", "C standard library (with POSIX threads)", "runtime", "library",
@@ -195,7 +195,7 @@ REQUIREMENTS = [
      "Runs the bootstrap in the Makefile. Supplied by the builder, not distributed."),
     ("python3", "Python 3", "build", "application",
      "Runs bootstrap/capstan0.py (stage 0) once to start the bootstrap, and the test suite. "
-     "Standard library only. Not needed to run the compiler or the programs it builds."),
+     "Stage 0 uses only the standard library; merge-train tests additionally require PyYAML 6.0.4 (tools/merge_train/requirements.txt). Not needed to run the compiler or the programs it builds."),
     ("bash", "bash", "build", "application",
      "Runs the bin/capstan front end and the test suite. Not needed by compiled programs."),
     ("libc", "C standard library (with POSIX threads)", "runtime", "library",

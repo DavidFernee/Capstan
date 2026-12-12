@@ -514,12 +514,13 @@ Carried forward, because neither blocks everyday use:
 - parser error recovery *(integrated: the parser resumes at the next statement or declaration and reports up to 50 syntax errors per run; tests/recovery)*
 
 ### v0.4 — Performance *(mostly done)*
-*Status at 10 December 2026:* remaining are packed lists for element types other than `bool`,
-unboxed `int?` in variables and fields, generational collection, and the 20%-of-C benchmark
-target. The benchmark gate (`bench/run.sh`) fails only above 5× C.
+*Status at 11 December 2026:* packed integer lists, scalar optionals and the allocator work
+are integrated. Generational collection and the 20%-of-C benchmark target remain open.
+The benchmark gate (`bench/run.sh`) fails only above 5× C on the current `main`.
 
 Done:
 - packed `List<bool>`, one byte per element
+- packed `List<int>`, pointer-free backing storage on both backends (#1061; native already used it)
 - **range analysis** (`compiler/ranges.cap`): overflow, division and bounds checks are left out
   where the compiler proves they cannot fail (`i += 1` under `i < xs.len()`, `xs[i]` in a loop
   that cannot shrink any list, `n - 1` after `if (n < 2) { return n; }`), and kept everywhere
@@ -527,12 +528,14 @@ Done:
   short (see the file header and CWE-COVERAGE.md). It proves 227 of the compiler's own checks
   unnecessary; `--keep-checks` turns it off for assurance work. The interprocedural analysis
   uses an iterated, widened fixpoint over call sites, including recursion.
-- unboxed optionals where an `int?` is unwrapped at once (`if (let v = m.get(k))`, `xs.pop()`)
+- unboxed `int?` and `bool?` (#1061): value and presence flag throughout generated C;
+  native locals and struct fields use two words, while native parameters, results and payloads
+  retain the boxed one-word ABI
 - benchmark gate in the nightly CI run (`tests/run.sh --full`; coverage and mutation testing
   restored to the nightly run in #1023)
 - empty-page reclamation: pages left empty by collection are returned to the OS beyond a reserve
   sized for the next allocation threshold, and are reused before new memory is requested
-- allocator and collector work on both runtimes (#1042): the compiler compiling itself takes 42%
+- allocator work (done) and collector improvements on both runtimes (#1042): the compiler compiling itself takes 42%
   fewer instructions when built natively and 10% fewer through C; `Map.remove` is no longer linear
   in the map's past peak size (CWE-407, #1019, #1042). The native collector allocates small size
   classes first, then by bounded best fit (#922), and collects sooner near a heap limit (#995)
@@ -540,8 +543,6 @@ Done:
   syntax-tree budget is 250,000 nodes (#1039, up from 150,000, so the native driver has headroom)
 
 Remaining:
-- packed, type-specialised lists for element types other than `bool`, and unboxed `int?` in
-  variables and fields (not started)
 - generational collection (not implemented; David decided on 10 December 2026 that it stays in v0.4, designed per heap so that the per-actor heaps of v0.7 reuse it; in progress on `lane/runtime/generational-gc`): the runtime currently performs full mark-sweep
   collections. The proposed design below is a plan, not a description of working collector
   behaviour. In particular, there are no minor collections, generation bits, card table or write
@@ -564,9 +565,12 @@ Remaining:
     collection time should fall substantially; this remains a hypothesis until measured
   - the actor decisions (D2, D10 in #1044) give each actor its own heap, which changes what a
     generational collector would need to do under concurrency; revisit this design with them
-- benchmarks within 20% of C (last recorded: alloc is; arrays about 1.3×, calls 1.8×, strings
-  1.2× since `int_to_str` stopped using `snprintf`, which was 38% of its time; not re-measured
-  for this update, and #1042 has since sped up allocation)
+- benchmarks within 20% of C. Pending #1063, the C-backend instruction-count ratios to
+  hand-written C (Cachegrind, x86-64, GCC 13.3) are allocation 0.89×, arrays 1.01× (sized
+  constructor; the original push-filled benchmark remains 2.86×), calls 1.26×, Fibonacci
+  0.02× and strings 1.39×. These are branch measurements, not integrated results or wall-time
+  ratios; see `docs/architecture/RUNTIME-PERFORMANCE-V04.md` on `lane/runtime/perf-v04`.
+  Calls and strings remain above 1.20×.
 
 ### v0.5 — Abstraction *(done)*
 *Status at 10 December 2026:* every item is on `main`, in `docs/SPEC.md`, and the generics,

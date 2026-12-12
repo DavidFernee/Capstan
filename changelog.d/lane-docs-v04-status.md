@@ -1,0 +1,1 @@
+- Align v0.4 status and assurance documentation with packed integers, scalar optionals and allocator work; record pending #1063 benchmarks and the PyYAML test dependency.
