@@ -3,4 +3,4 @@
   measured ratio in the append-only ledger `bench/native-limits.tsv`; limits may only go down,
   and `bench/limits.py check` fails if one is raised. The nightly Linux runners install valgrind.
 - Native backend: `new List<T>(n, v)` allocates its storage once (`rt_list_fill`) instead of
-  pushing n times; `bench/arrays` runs 41% fewer instructions natively.
+  pushing n times; `bench/arrays` runs about 42% fewer instructions natively.
