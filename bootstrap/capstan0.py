@@ -840,7 +840,12 @@ class Parser:
             name = self.ident()
             if name in ("List", "Map"):
                 self.eat("<"); self.parse_type(); self.eat(">")
-                self.eat("("); self.eat(")")
+                self.eat("(")
+                if name == "List" and not self.at(")"):
+                    # new List<T>(n, v): n elements, each v (the size first).
+                    n = self.expr(); self.eat(","); v = self.expr(); self.eat(")")
+                    return ("newlist", n, v)
+                self.eat(")")
                 return ("lit", "[]" if name == "List" else "{}")
             if self.at("<"):
                 self.skip_type_args()
@@ -898,7 +903,7 @@ BUILTINS = {
     "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash", "os_random_bytes", "seachest_fail_closed", "seachest_process_flags", "seachest_code_block", "seachest_code_digest", "seachest_clock_ns", "seachest_jitter_steps",
     "escape_csv", "validate_path", "validate_range", "to_text",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
-    "destroy", "html_lit", "url", "host_stdout", "stdout_write",
+    "destroy", "html_lit", "url", "host_stdout", "stdout_write", "host_env", "env_get",
     "host_directory", "host_close", "dir_sub", "dir_read", "dir_write", "dir_create", "dir_make", "dir_remove", "dir_list", "dir_error",
 }
 
@@ -908,6 +913,15 @@ sys.setrecursionlimit(200000)
 I64MIN, I64MAX = -(1 << 63), (1 << 63) - 1
 def _panic(msg, cwe):
     sys.stderr.write("runtime check failed: %s [%s prevented]\n" % (msg, cwe)); sys.exit(101)
+def _new_list_filled(n, v):
+    # The limit on n is 2^44, as in the C and native runtimes (CAP_LIST_FILL_MAX). Stage 0
+    # has no heap limit of its own (E.2): a size within the limit that Python cannot hold
+    # stops with CWE-400, as the compiled program stops at its heap limit.
+    if n < 0 or n > (1 << 44): _panic("list size in new List<T>(n, v) is negative or exceeds the limit on one list", "CWE-789")
+    try:
+        return [v] * n
+    except MemoryError:
+        _panic("memory limit exceeded (raise it with CAPSTAN_MAX_HEAP)", "CWE-400")
 def _chk(v, op="+", cwe="CWE-190"):
     # The message and the identifier of the compiler's runtime (runtime/capstan_rt.h): the
     # identifier follows the operator, CWE-191 for binary - and CWE-190 for every other.
@@ -1173,6 +1187,7 @@ def b_host_directory(root, rights):
     finally: os.close(slash)
 def b_host_close(h):
     if h is None: return
+    if isinstance(h, _Env): h.closed = True; return
     if not isinstance(h, _Dir): _panic("host handle of the wrong kind", "CWE-843")
     if h.fd >= 0:
         try: os.close(h.fd)
@@ -1486,11 +1501,49 @@ def b_taint(s): return s
 def b_sql_query(tmpl, *a): b_println("[sql] " + b_escape_log(tmpl) + "".join(" $%d=%s" % (i + 1, b_escape_log(x)) for i, x in enumerate(a)))
 def b_run(prog, *a): b_println("[run] " + b_escape_log(prog) + "".join(" argv[%d]=%s" % (i + 1, b_escape_log(x)) for i, x in enumerate(a)))
 def b_secret_env(n, mx):
+    # only a portable name: "A=X" would match the entry "A=X=...", the variable A (E8)
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", n): return None
     if mx < 0 or mx > (1 << 20): _panic("secret_env() limit outside 0..1 MiB", "CWE-789")
+    if _env_secure_process(): return None
     value = os.environ.get(n)
     if value is not None and _filesystem_bytes_len(value) > mx:
         _panic("secret environment value exceeds explicit byte limit", "CWE-789")
     return value
+# Environment (docs/proposals/ENV-CAPABILITY-V0.1.md), as cap_host_env and cap_env_get.
+class _Env:
+    __slots__ = ("names", "closed")
+    def __init__(self, names): self.names, self.closed = names, False
+def _env_names(r):
+    out = r.split(",")
+    if not 1 <= len(out) <= 32 or len(set(out)) != len(out): return None
+    if not all(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", w) for w in out): return None
+    return out
+def _env_secure_process():
+    # AT_SECURE (23) from /proc/self/auxv, as the runtimes; true if it cannot be read. On
+    # macOS, where the C runtime asks issetugid(), compare real and effective IDs.
+    if sys.platform == "darwin": return os.getuid() != os.geteuid() or os.getgid() != os.getegid()
+    try:
+        with open("/proc/self/auxv", "rb") as f: a = f.read()
+    except OSError: return True
+    for i in range(0, len(a) - 15, 16):
+        k, v = int.from_bytes(a[i:i + 8], "little"), int.from_bytes(a[i + 8:i + 16], "little")
+        if k == 23: return v != 0
+        if k == 0: break
+    return False
+def b_host_env(names):
+    ns = _env_names(names)
+    if ns is None: _panic("host_env() names refused at run time (the checker and the runtime disagree)", "CWE-732")
+    if _env_secure_process(): return None
+    return _Env(ns)
+def b_env_get(e, n, mx):
+    if not isinstance(e, _Env): _panic("host handle of the wrong kind", "CWE-843")
+    if e.closed: _panic("env_get() on a closed Environment", "CWE-672")
+    if n not in e.names: _panic("env_get() reads a variable this Environment does not grant", "CWE-862")
+    if mx < 0 or mx > (1 << 20): _panic("env_get() limit outside 0..1 MiB", "CWE-789")
+    value = os.environb.get(n.encode("latin-1"))
+    if value is None: return None
+    if len(value) > mx: _panic("environment value exceeds explicit byte limit", "CWE-789")
+    return value.decode("latin-1")
 def b_secret_eq(a, b):
     import hmac; return hmac.compare_digest(a.encode("latin-1"), b.encode("latin-1"))
 # Hash and password scheme tables (docs/SPEC.md), "<state>:<scheme>", as in both
@@ -1716,6 +1769,8 @@ class Gen:
             return str(x[1])
         if k == "str":
             return ascii(x[1])
+        if k == "newlist":
+            return f"_new_list_filled({self.e(x[1])}, {self.e(x[2])})"
         if k == "lit":
             return x[1]
         if k == "var" or k == "cvar" or k == "lvar":

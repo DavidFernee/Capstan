@@ -1,0 +1,14 @@
+// expect-runtime: list size in new List<T>(n, v) is negative or exceeds the limit on one list [CWE-789 prevented]
+// expect-stage0: list size in new List<T>(n, v) is negative or exceeds the limit on one list [CWE-789 prevented]
+// spec: types.list runtime.checks
+// The limit on n in new List<T>(n, v) is 2^44 in the C runtime, the native runtime and
+// stage 0 alike: one more stops with CWE-789 before anything is allocated, for packed
+// booleans as for any other element type (list_filled_limit_at.cap is the size at the limit).
+int main() {
+    int limit = 17592186044416;
+    List<bool> ok = new List<bool>(3, true);
+    println(int_to_str(ok.len()));
+    List<bool> flags = new List<bool>(limit + 1, false);
+    println(int_to_str(flags.len()));
+    return 0;
+}
