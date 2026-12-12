@@ -16,7 +16,7 @@ Our initial pilot covers integer expressions. We have preliminary evidence of co
 
 ## Tailoring before sending
 
-- TÜV SÜD or TÜV NORD — request separate IEC 61508 and ISO 26262 proposals and identify any reusable evidence.
+- Accredited functional-safety assessor — request separate IEC 61508 and ISO 26262 proposals and identify any reusable evidence.
 - Aviation partner and verification provider — ask about DO-330 planning, DO-178C project integration and object-code verification.
 - Railway partner — confirm the intended EN 50716 use and accepted assessor.
 - Licensed Common Criteria laboratory — request scheme eligibility screening before deciding on a security target.
