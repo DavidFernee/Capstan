@@ -393,13 +393,16 @@ static CAP_NOINLINE_COLD void cap_list_append_slow(CapList *l, CapVal v, int pla
         }
         l->items = ni;
         l->cap = nc;
+        cap_gc_wb(l);
     }
     l->items[l->len++] = v;
+    cap_gc_wb(l->items);
 }
 
 static inline void cap_list_append(CapList *l, CapVal v, int plain) {
     if (CAP_LIKELY(l && l->len >= 0 && l->len < l->cap && l->items)) {
         l->items[l->len++] = v;
+        cap_gc_wb(l->items);
         return;
     }
     cap_list_append_slow(l, v, plain);
@@ -434,6 +437,7 @@ static CapList *cap_list_new_filled_k(int64_t n, CapVal v, int plain, int64_t lo
         CapVal *items = (CapVal *)(plain ? cap_alloc_atomic(bytes) : cap_alloc(bytes));
         if (v.i != 0) for (int64_t i = 0; i < n; i++) items[i] = v;
         l->items = items;
+        cap_gc_wb(l);       /* the storage's allocation may have collected and made l old */
         l->cap = n;
         l->len = n;
     }
@@ -450,9 +454,10 @@ static inline CapVal cap_list_get(CapList *l, int64_t i, int64_t loc) {
 static inline void cap_list_set(CapList *l, int64_t i, CapVal v, int64_t loc) {
     if (CAP_UNLIKELY((uint64_t)i >= (uint64_t)l->len)) cap_panic("list index out of bounds", "CWE-787", loc);
     l->items[i] = v;
+    cap_gc_wb(l->items);
 }
 static inline CapVal cap_list_get_proved(CapList *l, int64_t i, int64_t loc) { (void)loc; return l->items[i]; }
-static inline void cap_list_set_proved(CapList *l, int64_t i, CapVal v, int64_t loc) { (void)loc; l->items[i] = v; }
+static inline void cap_list_set_proved(CapList *l, int64_t i, CapVal v, int64_t loc) { (void)loc; l->items[i] = v; cap_gc_wb(l->items); }
 
 static void *cap_list_pop_p(CapList *l) {
     if (l->len == 0) return NULL;
@@ -496,6 +501,7 @@ static CapVal cap_list_remove(CapList *l, int64_t i, int64_t loc) {
     memmove(l->items + i, l->items + i + 1, sizeof(CapVal) * (size_t)(l->len - i - 1));
     l->len--;
     l->items[l->len] = cap_vp(NULL);
+    cap_gc_wb(l->items);
     return v;
 }
 
@@ -504,6 +510,7 @@ static inline void cap_list_insert_at(CapList *l, int64_t i, CapVal v, int64_t l
     cap_list_append(l, v, plain);
     memmove(l->items + i + 1, l->items + i, sizeof(CapVal) * (size_t)(l->len - 1 - i));
     l->items[i] = v;
+    cap_gc_wb(l->items);
 }
 static void cap_list_insert(CapList *l, int64_t i, CapVal v, int64_t loc) { cap_list_insert_at(l, i, v, loc, 0); }
 static void cap_ilist_insert(CapList *l, int64_t i, int64_t v, int64_t loc) { cap_list_insert_at(l, i, cap_vi(v), loc, 1); }
@@ -533,11 +540,13 @@ static void cap_merge_sort(CapVal *a, CapVal *tmp, int64_t n, int (*cmp)(CapVal,
 static void cap_list_sort_i(CapList *l) {
     CapVal *tmp = (CapVal *)cap_alloc_atomic(sizeof(CapVal) * (size_t)(l->len ? l->len : 1));
     cap_merge_sort(l->items, tmp, l->len, cap_cmp_i);
+    cap_gc_wb(l->items);
 }
 
 static void cap_list_sort_s(CapList *l) {
     CapVal *tmp = (CapVal *)cap_alloc(sizeof(CapVal) * (size_t)(l->len ? l->len : 1));
     cap_merge_sort(l->items, tmp, l->len, cap_cmp_s);
+    cap_gc_wb(l->items);
 }
 
 /* Packed List<bool>: one byte per element instead of eight. */
@@ -562,6 +571,7 @@ static CAP_NOINLINE_COLD void cap_blist_push_slow(CapBList *l, bool v) {
         if (l->len) memcpy(ni, l->items, cap_rt_checked_bytes((size_t)l->len, sizeof(bool), 0, 0));
         l->items = ni;
         l->cap = nc;
+        cap_gc_wb(l);                /* the items are pointer-free and need none */
     }
     l->items[l->len++] = v;
 }
@@ -583,6 +593,7 @@ static CapBList *cap_blist_new_filled(int64_t n, bool v, int64_t loc) {
         bool *items = (bool *)cap_alloc_atomic(cap_rt_checked_bytes((size_t)n, sizeof(bool), 0, loc));
         if (v) memset(items, 1, (size_t)n);
         l->items = items;
+        cap_gc_wb(l);       /* the storage's allocation may have collected and made l old */
         l->cap = n;
         l->len = n;
     }
@@ -885,6 +896,7 @@ static CapList *cap_os_random_bytes(int64_t n, int64_t loc) {
     }
     CapList *l = cap_list_new();
     l->items = (CapVal *)cap_alloc_secret(cap_rt_checked_bytes((size_t)n, sizeof(CapVal), 0, loc));
+    cap_gc_wb(l);    /* the allocation above may have collected and made l old */
     l->cap = n;
     for (int64_t i = 0; i < n; i++) l->items[i] = cap_vi(buf[i]);
     l->len = n;
@@ -1049,6 +1061,7 @@ static void cap_map_reindex(CapMap *m, int64_t newcap) {
     size_t bytes = cap_rt_checked_bytes((size_t)newcap, sizeof(int64_t), 0, 0);
     int64_t *new_index = (int64_t *)cap_alloc_atomic(bytes);
     m->index = new_index;
+    cap_gc_wb(m);
     m->index_cap = newcap;
     m->version++;
     cap_map_fill_index(m);
@@ -1067,6 +1080,8 @@ static void cap_map_compact(CapMap *m) {
     /* Clear the vacated traced slots. */
     for (int64_t t = w; t < m->used; t++) { m->keys[t] = NULL; m->vals[t] = cap_vp(NULL); m->hashes[t] = 0; }
     m->used = w;
+    cap_gc_wb(m->keys);
+    cap_gc_wb(m->vals);
     if (m->index_cap > 0) {
         /* A map that has shrunk far below its peak uses a prefix of its index: clearing
            and probing an index sized for the peak made every later compaction, and so
@@ -1106,10 +1121,13 @@ static void cap_map_insert_h(CapMap *m, CapStr *k, CapVal v, uint64_t h, int64_t
             size_t key_bytes = cap_rt_checked_bytes((size_t)m->used, sizeof(CapStr *), 0, 0);
             size_t val_bytes = cap_rt_checked_bytes((size_t)m->used, sizeof(CapVal), 0, 0);
             memcpy(nk, m->keys, key_bytes);
+            cap_gc_wb(nk);    /* nv's and nh's allocations may have collected and made nk old */
             memcpy(nv, m->vals, val_bytes);
+            cap_gc_wb(nv);
             memcpy(nh, m->hashes, cap_rt_checked_bytes((size_t)m->used, sizeof(uint64_t), 0, 0));
         }
         m->keys = nk; m->vals = nv; m->hashes = nh; m->cap = nc;
+        cap_gc_wb(m);
     }
     if (m->used == INT64_MAX)
         cap_panic("map length exceeds allocation limit", "CWE-789", 0);
@@ -1129,6 +1147,8 @@ static void cap_map_insert_h(CapMap *m, CapStr *k, CapVal v, uint64_t h, int64_t
         m->hashes[m->used] = h;
         m->used = new_used;
         m->len++;
+        cap_gc_wb(m->keys);       /* before the index's allocation, which may collect */
+        cap_gc_wb(m->vals);
         cap_map_reindex(m, newcap);
     } else {
         m->keys[m->used] = k;
@@ -1136,6 +1156,8 @@ static void cap_map_insert_h(CapMap *m, CapStr *k, CapVal v, uint64_t h, int64_t
         m->hashes[m->used] = h;
         m->used = new_used;
         m->len++;
+        cap_gc_wb(m->keys);
+        cap_gc_wb(m->vals);
         uint64_t mask = (uint64_t)m->index_cap - 1;
         /* The slot the lookup ended at is used only if it is in range and still empty;
            otherwise the search is made again from the hash. */
@@ -1150,7 +1172,7 @@ static void cap_map_set(CapMap *m, CapStr *k, CapVal v) {
     uint64_t h = cap_hash_str(k);
     int64_t slot = -1;
     int64_t pos = cap_map_find_h(m, k, h, &slot);
-    if (pos >= 0) { m->vals[pos] = v; return; }
+    if (pos >= 0) { m->vals[pos] = v; cap_gc_wb(m->vals); return; }
     cap_map_insert_h(m, k, v, h, slot);
 }
 
@@ -1171,6 +1193,7 @@ static void cap_map_set_probe(CapMap *m, CapStr *k, CapVal v, CapMapProbe *p) {
         if (CAP_UNLIKELY((uint64_t)p->pos >= (uint64_t)m->used))
             cap_panic("map probe entry outside live range", "CWE-125", 0);
         m->vals[p->pos] = v;
+        cap_gc_wb(m->vals);
         return;
     }
     cap_map_insert_h(m, k, v, p->hash, p->slot);
@@ -1261,6 +1284,7 @@ static CapGrant *cap_grant_new(int64_t policy) {
 
 static CapGrant *cap_grant_bind(CapGrant *g, void *obj) {
     if (g->n < CAP_GRANT_MAX) g->bound[g->n++] = obj;
+    cap_gc_wb(g);
     return g;
 }
 

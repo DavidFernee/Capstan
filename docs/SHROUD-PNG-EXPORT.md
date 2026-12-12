@@ -116,10 +116,13 @@ verifier:
 
 The measured maximum was 77.0 MiB. The verifier now fails closed if the
 combined normal or sanitizer test process does not report `peak_heap` or
-exceeds a **96 MiB peak-GC-heap regression ceiling**. This leaves 19 MiB above
+exceeds an **88 MiB peak-GC-heap regression ceiling**. This leaves 11 MiB above
 the highest observed result; the threshold is a CI regression budget, not a
 claim that every application process or combination of retained views is
-bounded to 96 MiB.
+bounded to 88 MiB. It was 96 MiB until the generational collector (#1075): a
+young generation of fixed size took this workload to 94 MiB (102 MiB on CI)
+before the collector was made to keep within a full-only collector's budget,
+and the lower ceiling now catches a regression of that kind.
 
 A separate GC-stress mode repeats eight deterministic 128×128 encodes. Each
 filtered stream crosses the 65,535-byte stored-DEFLATE block boundary. It
