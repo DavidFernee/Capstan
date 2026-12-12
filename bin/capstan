@@ -10,7 +10,21 @@
 #   capstan lsp                         (language server on stdin/stdout, started by an editor)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Production and test toolchains (CSOURCE-V0.2 section 12, option B). Run as `capstan`, this is the
+# production CLI: it runs build/capstanc and build/capstan-lsp, which grant no test authority, and
+# refuses --seachest-tests and --privileged-tests. Run as `capstan-test` (bin/capstan-test, a link
+# to this file), it is the test CLI: it runs build/capstanc-test and build/capstan-lsp-test, built
+# by `make test-toolchain` and never released, and passes those options on.
 CAPSTANC="$ROOT/build/capstanc"
+LSP="$ROOT/build/capstan-lsp"
+LSP_TARGET=lsp
+TEST_TOOLCHAIN=0
+if [[ "$(basename "$0")" == capstan-test ]]; then
+  TEST_TOOLCHAIN=1
+  CAPSTANC="$ROOT/build/capstanc-test"
+  LSP="$ROOT/build/capstan-lsp-test"
+  LSP_TARGET=build/capstan-lsp-test
+fi
 # The standard library ships with the compiler (T1): `import std "name";` reads $STDLIB/name.cap.
 STDLIB="$ROOT/lib/std"
 CC="${CC:-cc}"
@@ -18,9 +32,12 @@ CFLAGS="-O2 -std=gnu11 -w -I$ROOT/runtime"
 HARDEN_FLAGS="-fstack-protector-strong -fPIE -fno-optimize-sibling-calls"
 if [[ "$(uname -s)" == "Linux" ]]; then HARDEN_FLAGS="$HARDEN_FLAGS -pie -D_FORTIFY_SOURCE=2"; fi
 
-if [[ ! -x "$CAPSTANC" ]]; then
+if [[ ! -x "$ROOT/build/capstanc" ]]; then
   echo "capstan: bootstrapping the compiler (first run)..." >&2
   make -s -C "$ROOT" bootstrap >&2
+fi
+if [[ "$TEST_TOOLCHAIN" == 1 && ! -x "$CAPSTANC" ]]; then
+  make -s -C "$ROOT" build/capstanc-test >&2
 fi
 
 cmd="${1:-}"; shift || true
@@ -29,8 +46,8 @@ if [[ "$cmd" == fmt ]]; then
   exec "$ROOT/build/capstanfmt" "$@"
 fi
 if [[ "$cmd" == lsp ]]; then
-  [[ -x "$ROOT/build/capstan-lsp" ]] || make -s -C "$ROOT" lsp >&2
-  exec "$ROOT/build/capstan-lsp" --stdlib "$ROOT/lib/std" "$@"
+  [[ -x "$LSP" ]] || make -s -C "$ROOT" "$LSP_TARGET" >&2
+  exec "$LSP" --stdlib "$ROOT/lib/std" "$@"
 fi
 files=(); flags=(); out=""; workspace_root=""; direct=0; x64=0; direct_steps=(); direct_record=(); direct_aggregate=0; progargs=()
 while [[ $# -gt 0 ]]; do
@@ -44,7 +61,13 @@ while [[ $# -gt 0 ]]; do
     --direct-steps)
       [[ $# -ge 2 ]] || { echo "capstan native: --direct-steps requires a budget" >&2; exit 2; }
       direct_steps=("$1" "$2"); shift 2 ;;
-    --release|--strict|--keep-checks|--seachest-tests|--privileged-tests) flags+=("$1"); shift ;;
+    --release|--strict|--keep-checks) flags+=("$1"); shift ;;
+    --seachest-tests|--privileged-tests)
+      if [[ "$TEST_TOOLCHAIN" != 1 ]]; then
+        echo "capstan: $1 exists only in the test toolchain (capstan-test); the production CLI grants no test authority" >&2
+        exit 2
+      fi
+      flags+=("$1"); shift ;;
     --) shift; progargs=("$@"); break ;;
     *) files+=("$1"); shift ;;
   esac
@@ -130,7 +153,7 @@ case "$cmd" in
       exit 0
     fi
     if [[ "$direct_aggregate" -gt 0 ]]; then
-      "$CAPSTANC" build --seachest-tests -o "$tmp/native-driver.c" \
+      "$ROOT/build/capstanc" build -o "$tmp/native-driver.c" \
         "$ROOT/compiler/ast.cap" \
         "$ROOT/compiler/lexer.cap" \
         "$ROOT/compiler/parser.cap" \
@@ -143,7 +166,7 @@ case "$cmd" in
         "$ROOT/verification/ccam_aggregate_native_checked_entry.cap" \
         "$ROOT/tools/native_aggregate_driver.cap"
     else
-    "$CAPSTANC" build --seachest-tests -o "$tmp/native-driver.c" \
+    "$ROOT/build/capstanc" build -o "$tmp/native-driver.c" \
       "$ROOT/compiler/ast.cap" \
       "$ROOT/compiler/lexer.cap" \
       "$ROOT/compiler/parser.cap" \

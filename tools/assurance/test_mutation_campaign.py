@@ -198,14 +198,18 @@ class CompilerSourceListTests(unittest.TestCase):
         for rel, path in zip(runner.SOURCES, runner.compiler_sources()):
             if rel != table[0]:
                 self.assertTrue(os.path.isfile(path), path)
+        # The production table (option B: the test table adds Seachest's tests, PRIV_SEACHEST_TESTS).
+        self.assertEqual(self.makefile_variable("PRIV_TABLE_TEST"), ["build/privileged_table_test.cap"])
         args = []
-        for flag, var in (("--compiler", "PRIV_COMPILER"), ("--file-bytes", "PRIV_FILE_BYTES"), ("--json-text", "PRIV_JSON_TEXT"),
-                          ("--seachest-compiler", "PRIV_SEACHEST_COMPILER"), ("--seachest-tests", "PRIV_SEACHEST_TESTS"),
+        for flag, var in (("--compiler", "PRIV_COMPILER"), ("--compiler", "PRIV_COMPILER_TEST"), ("--file-bytes", "PRIV_FILE_BYTES"),
+                          ("--json-text", "PRIV_JSON_TEXT"), ("--seachest-compiler", "PRIV_SEACHEST_COMPILER"),
                           ("--dependencies", "PRIV_DEPENDENCIES"), ("--net-receive", "PRIV_NET_RECEIVE")):
             files = self.makefile_variable(var)
             for f in files:
                 self.assertTrue(os.path.isfile(os.path.join(runner.ROOT, f)), f"{var} names {f}, which does not exist")
             args += [flag] + files
+        for f in self.makefile_variable("PRIV_SEACHEST_TESTS"):
+            self.assertTrue(os.path.isfile(os.path.join(runner.ROOT, f)), f"PRIV_SEACHEST_TESTS names {f}, which does not exist")
         with tempfile.TemporaryDirectory() as tmp:
             out = os.path.join(tmp, "privileged_table.cap")
             r = subprocess.run([sys.executable, "-I", os.path.join(runner.ROOT, "tools", "privileged_table.py"), out] + args,

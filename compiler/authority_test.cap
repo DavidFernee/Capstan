@@ -1,0 +1,26 @@
+// The test toolchain's test authority (CSOURCE-V0.2 section 12, option B). Only the test compiler
+// (build/capstanc-test), the test language server (build/capstan-lsp-test) and the test CLI
+// (`capstan-test`) are built with this module; the production toolchain is built with
+// compiler/authority_production.cap, which grants nothing. Nothing that is released is built from
+// this file: the release's reproducible stage2.c and stage3.c are the production compiler.
+
+// Whether this is the test toolchain: true.
+export bool test_toolchain() { return true; }
+
+// What a test option on the command line does here: 1 for --seachest-tests (a build of
+// Seachest's own tests: the texts the test table pins for them reach Seachest's internals, test
+// services, clock and jitter controls), 2 for --privileged-tests (a build of the compiler's own
+// tests: test_named_privileges() for the files named), 0 for any other argument.
+export int test_option(Ctx ctx, Tainted arg) {
+    if (arg == "--seachest-tests") {
+        ctx.seachest_tests = true;
+        return 1;
+    }
+    if (arg == "--privileged-tests") { return 2; }
+    return 0;
+}
+
+// The privileges --privileged-tests (or the test language server's privilegedTests option)
+// grants a file the operator named: every option-A privilege, and the compiler's Seachest role
+// (so a mutant of compiler/native.cap builds), never Seachest's test role.
+export int test_named_privileges() { return PRIV_ALL | PRIV_SEACHEST_INTERNAL; }

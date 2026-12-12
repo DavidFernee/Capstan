@@ -38,7 +38,8 @@ def outcome(op, a, b, fuel):
 
 def main():
     root = Path(__file__).resolve().parents[2]
-    capstan = root / "bin/capstan"
+    # The vector generator is a test of the compiler's own modules: the test CLI (option B).
+    capstan = root / "bin/capstan-test"
     with tempfile.TemporaryDirectory(prefix="native-assurance-") as tmp:
         directory = Path(tmp)
         generator = directory / "generate"

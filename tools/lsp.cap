@@ -1110,7 +1110,7 @@ Ctx check_doc(Server srv, Doc doc, List<string> names, List<int> at_line, List<i
         // file the editor named, and none for what it imports; never in a release check.
         List<int> named = new List<int>();
         for (int pn = 0; pn < privileges.len(); pn += 1) { named.push(0); }
-        if (srv.privileged_tests && !srv.release && named.len() > 0) { named[0] = PRIV_ALL | PRIV_SEACHEST_INTERNAL; }
+        if (srv.privileged_tests && !srv.release && named.len() > 0) { named[0] = test_named_privileges(); }
         c.privileged_files = privileges;
         c.privileged_named = named;
         check_program(c, decls, has_main);
@@ -1167,7 +1167,10 @@ void on_initialize(Server srv, Json id, Json params) {
     Json opts = j_obj(params, "initializationOptions");
     srv.strict = j_bool(opts, "strict");
     srv.release = j_bool(opts, "release");
-    srv.privileged_tests = j_bool(opts, "privilegedTests");
+    // privilegedTests exists only in the test language server (build/capstan-lsp-test, built with
+    // compiler/authority_test.cap); the production server refuses it and grants nothing
+    // (CSOURCE-V0.2 section 12, option B).
+    srv.privileged_tests = j_bool(opts, "privilegedTests") && test_toolchain();
     Tainted root = taint("");
     if (let r = j_str(params, "rootUri")) { root = r; }
     if (let folders = j_get(params, "workspaceFolders")) {
@@ -1184,6 +1187,9 @@ void on_initialize(Server srv, Json id, Json params) {
     w_lit(r, ",\"textDocumentSync\":{\"openClose\":true,\"change\":1}},");
     w_lit(r, "\"serverInfo\":{\"name\":\"capstan-lsp\",\"version\":\"" + LSP_VERSION + "\"}}");
     reply_result(srv.so, id, join(r, ""));
+    if (j_bool(opts, "privilegedTests") && !test_toolchain()) {
+        log_message(srv.so, 1, taint("capstan-lsp: privilegedTests exists only in the test language server (build/capstan-lsp-test); this server grants no test authority"));
+    }
 }
 
 // Would the open documents stay within MAX_TOTAL_TEXT if document i (-1: a new

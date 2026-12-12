@@ -13,7 +13,7 @@ SOURCE_FILES = (
     "compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap",
     "compiler/checker.cap", "compiler/ranges.cap", "compiler/codegen.cap", "compiler/native.cap",
     "compiler/seachest_embed.cap", "lib/seachest/sha256.cap", "compiler/seachest_pin.cap",
-    "compiler/privileged_pin.cap", "build/privileged_table.cap", "compiler/main.cap",
+    "compiler/privileged_pin.cap", "build/privileged_table.cap", "compiler/authority_production.cap", "compiler/main.cap",
 )
 
 def run(root, cli, output, *files):
@@ -171,7 +171,7 @@ int main() {
         probe = root / "compiler-probe"
         # The compiler reaches Seachest's internals (its loader pins Seachest's files, its
         # native backend seals Seachest's image), which only a build that says so may do.
-        p = run(repo, cli, probe, "--seachest-tests", *SOURCE_FILES)
+        p = run(repo, cli, probe, *SOURCE_FILES)
         print(p.stdout.decode(errors="replace"))
         if p.returncode != 0:
             assert not probe.exists(), "rejection must not publish executable"

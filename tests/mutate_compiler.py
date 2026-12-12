@@ -42,10 +42,10 @@ NAMES = ("ast", "lexer", "parser", "checker", "ranges", "codegen", "native", "ma
 # tools/assurance/test_mutation_campaign.py fails if this list and the Makefile's differ.
 SOURCES = ("compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap", "compiler/ranges.cap",
            "compiler/codegen.cap", "compiler/native.cap", "compiler/seachest_embed.cap", "lib/seachest/sha256.cap",
-           "compiler/seachest_pin.cap", "compiler/privileged_pin.cap", "build/privileged_table.cap", "compiler/main.cap")
-# The compiler reaches Seachest's internals, which only a build that says so may do (as in
-# the Makefile and tests/run.sh).
-SELF_FLAGS = ["--seachest-tests"]
+           "compiler/seachest_pin.cap", "compiler/privileged_pin.cap", "build/privileged_table.cap",
+           "compiler/authority_production.cap", "compiler/main.cap")
+# The compiler reaches Seachest's internals by its pinned text, with no option.
+SELF_FLAGS = []
 RT = os.path.join(ROOT, "runtime")
 CF = ["-O1", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-Wno-unused-parameter", "-Wno-unused-variable",
       "-Wno-unused-but-set-variable", "-Wno-infinite-recursion", "-Wno-for-loop-analysis", "-I" + RT]   # as in tests/run.sh
@@ -364,8 +364,9 @@ def build_mutant(src_texts, target, mutation, d):
     c = os.path.join(d, "mutant.c")
     # A mutated module's text is not one the compiler pins, so it is not privileged by its content
     # (option A); building a mutant is a test of the compiler, which names its sources with
-    # --privileged-tests (docs/proposals/CSOURCE-V0.2.md section 12).
-    r = run([os.path.join(ROOT, "build/capstanc"), "build"] + SELF_FLAGS + ["--privileged-tests", "-o", c] + compiler_sources(srcdir), cwd=d)
+    # --privileged-tests (docs/proposals/CSOURCE-V0.2.md section 12), which only the test compiler
+    # accepts (option B).
+    r = run([os.path.join(ROOT, "build/capstanc-test"), "build"] + SELF_FLAGS + ["--privileged-tests", "-o", c] + compiler_sources(srcdir), cwd=d)
     if r is None or r.returncode != 0:
         return None
     exe = os.path.join(d, "capstanc")

@@ -205,21 +205,15 @@ int main() {
             ctx.strict = true;
         } else if (arg == "--release") {
             ctx.release = true;
-        } else if (arg == "--seachest-tests") {
-            // A build of Seachest's own tests, or of the compiler: files whose text the build
-            // pinned for it (the Makefile's PRIV_SEACHEST_TESTS and PRIV_SEACHEST_COMPILER) may
-            // then reach Seachest's internals, and the tests its nanosecond clock and its
-            // failure-test service. A file's location grants nothing, with the flag or without
-            // it. Refused with --release below, except by check, which makes no program.
-            ctx.seachest_tests = true;
-        } else if (arg == "--privileged-tests") {
-            // A build of the compiler's own tests (option A, docs/proposals/CSOURCE-V0.2.md section
-            // 12): every privilege for the files named on this command line, and only for them;
-            // what they import is judged by its content as always. Refused with --release below.
-            // With --seachest-tests it also lets them call Seachest's internals as the compiler's
-            // pinned modules may (a mutated native.cap), but never Seachest's test services, clock
-            // or jitter controls, which are only for its pinned tests.
-            privileged_tests = true;
+        } else if (test_option(ctx, arg) != 0) {
+            // A test option (--seachest-tests, --privileged-tests): the test toolchain's module
+            // (compiler/authority_test.cap) acts on it; the production compiler is built with
+            // compiler/authority_production.cap, which refuses it (CSOURCE-V0.2 section 12, B).
+            if (test_option(ctx, arg) < 0) {
+                println("capstanc: " + escape_c(arg) + " exists only in the test toolchain (build/capstanc-test, `capstan-test`); the production compiler grants no test authority");
+                return 2;
+            }
+            if (test_option(ctx, arg) == 2) { privileged_tests = true; }
         } else if (arg == "--net-ipv4") {
             // The IPv4 network family (host_tcp4, host_udp4) exists only in a build that
             // asks for it: Schooner allows no IPv4 in any form (David, 7 December 2026), and
@@ -491,7 +485,7 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
             ctx.sources.push(src);
             members[index] = seachest_member(path, src);
             privileges[index] = privileged_member(src);
-            if (ofile < 0 && qi - 1 < privileged_named) { named_privileges[index] = PRIV_ALL | PRIV_SEACHEST_INTERNAL; }
+            if (ofile < 0 && qi - 1 < privileged_named) { named_privileges[index] = test_named_privileges(); }
             if (seachest_copy_differs(path, src)) {
                 report(ctx, index, 0, true, "CWE-494", "lib/seachest/" + seachest_rel(path) + " is not Seachest as this compiler pins it (its text differs from the compiler's copy or SHA-256, or it is no file of Seachest); a modified, substituted or added Seachest file is refused");
                 continue;

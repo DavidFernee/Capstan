@@ -1,0 +1,22 @@
+// The production toolchain's test authority: none (CSOURCE-V0.2 section 12, option B; review
+// GPT-6.2, 11 December 2026). The production compiler (build/capstanc and the native compiler),
+// the CLI as `capstan` and the language server (build/capstan-lsp) are built with this module, so
+// no option, initialisation option, source text or environment variable can grant a test
+// privilege there: --seachest-tests and --privileged-tests are refused (exit 2), the language
+// server's privilegedTests option is refused, and the production table pins no Seachest test.
+// The test toolchain (build/capstanc-test, build/capstan-lsp-test, `capstan-test`) is built with
+// compiler/authority_test.cap instead, which declares the same three functions.
+
+// Whether this is the test toolchain: false.
+export bool test_toolchain() { return false; }
+
+// What a test option on the command line does here: -1 for --seachest-tests and
+// --privileged-tests, which the production compiler refuses, 0 for any other argument. Nothing
+// in this module sets anything.
+export int test_option(Ctx ctx, Tainted arg) {
+    if (arg == "--seachest-tests" || arg == "--privileged-tests") { return -1; }
+    return 0;
+}
+
+// The privileges --privileged-tests grants a file it names: none.
+export int test_named_privileges() { return 0; }

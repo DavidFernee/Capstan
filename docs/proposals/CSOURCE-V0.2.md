@@ -762,12 +762,99 @@ bytes. They are now pinned by content in `PRIV_NET_RECEIVE` (32), with the closu
 holds `lib/net/address.cap`, `net_errors.cap` and `sealed.cap`, and the three network client
 tests. A reject test checks `proj/lib/net/x.cap`.
 
-**Not yet done (rv37, LOW).** `--privileged-tests` still grants every privilege to the files named
-on the command line in any non-release build, and `bin/capstan` passes it through. Restricting it to
-a pinned test list does not fit three uses whose text is made when the test runs: the mutation
-campaign's mutants, the random joins of `csource_tokens.py`, and the `NAMED`/`HELPER` programs of
-`privileged_modules.py`. It also needs each of the roughly 20 `bin/capstan test --privileged-tests`
-lines of `tests/run.sh` to be rewritten. This is left for David's decision.
+**Option B: test authority exists only in the test toolchain (review GPT-6.2, 11 December 2026).**
+The second review asked for production and test authority to be separated so that a production
+compiler cannot grant test authority at all, in any mode. It is built that way. The two toolchains
+are built from the same sources except for one module and one table:
+
+| | production toolchain | test toolchain |
+|---|---|---|
+| compiler | `build/capstanc` (stage 2/3 fixpoint), `build/capstanc-native` | `build/capstanc-test` (`make test-toolchain`) |
+| language server | `build/capstan-lsp` | `build/capstan-lsp-test` |
+| CLI | `bin/capstan` | `bin/capstan-test` (a link to `bin/capstan`; it selects the test binaries by its name) |
+| authority module | `compiler/authority_production.cap` | `compiler/authority_test.cap` |
+| table | `build/privileged_table.cap` | `build/privileged_table_test.cap` |
+
+- `compiler/authority_production.cap` is the production toolchain's only source of test authority,
+  and it has none. Its `test_option()` refuses `--seachest-tests` and `--privileged-tests` (the
+  compiler exits 2: "exists only in the test toolchain") and sets nothing.
+  `test_named_privileges()` is 0 and `test_toolchain()` is false, so the language server refuses
+  `privilegedTests`: it logs that, and checks as without the option.
+- `bin/capstan`, run as `capstan`, refuses both options before running anything.
+- The native drivers refuse both options.
+- The production table pins no Seachest test and no test module.
+- The compiler's own Seachest role (`PRIV_SEACHEST_INTERNAL`: `native.cap`, `seachest_pin.cap` and
+  `privileged_pin.cap` call `sc_sha256`) is a production privilege, by pinned text like the C source
+  privilege. So the compiler builds itself, its language server and its native drivers with no
+  test option.
+- `compiler/authority_test.cap` is the only implementation of a test grant:
+  - `--seachest-tests` marks the build as Seachest's own tests, so the texts the test table pins
+    for Seachest's tests (`PRIV_SEACHEST_TESTS`) reach its internals, test services, clock and
+    jitter controls. `seachest_test_build()` is then true, so no result is approved.
+  - `--privileged-tests` gives the files named on the command line every option-A privilege and
+    the compiler's Seachest role, never Seachest's test role. The test language server's
+    `privilegedTests` option does the same for the open document.
+- The test table pins everything the production table pins, and also:
+  - Seachest's tests;
+  - the fixed test modules of the compiler's own tests: `tests/privileged-test-modules.txt`, 310
+    programs, every option-A privilege, by content and with the closure rule.
+  Programs made while a test runs cannot be pinned, so they are confined to the test toolchain and
+  named with `--privileged-tests`. These are the mutation campaign's mutants, the drivers and random
+  joins of `csource_tokens.py`, `privileged_modules.py`'s `NAMED`/`HELPER` programs, and the test
+  compilers of `password_schemes.py`.
+- `tests/run.sh` builds the test toolchain (`make test-toolchain`). It compiles a test whose
+  `// flags:` line holds a test option with the test compiler (`cfor`). Seachest's suites, the
+  CSource token test, the PNG budget test, the password-scheme test and `capstan-test` runs of the
+  CCAM verification tests also use the test toolchain. The coverage campaign instruments the test
+  compiler (`build/stage-test.c`), which is the production compiler's code plus the test module,
+  so the programs it measures are unchanged. The native shard builds a native test compiler for N2
+  and for `privileged_modules.py`.
+
+Checks:
+- `tests/unit/privileged_modules.py` checks both tables against the Makefile's lists exactly. It
+  checks that `tests/privileged-test-modules.txt` is exactly the flagged programs and the
+  `capstan-test --privileged-tests` verification tests. It checks that the production compilers,
+  C-built and native, refuse both options in `check` and `build`, with and without `--release`.
+  On the test compilers it checks the option-A and Seachest grants as before.
+- `tests/unit/production_authority.py` checks that `capstan` refuses both options in `check`,
+  `build` and `test`, with and without `--release`. It checks that the production language server
+  refuses `privilegedTests`, that `build/stage2.c` and `build/stage3.c` (the reproducible release
+  artefacts) are built from `authority_production.cap` and name no test-toolchain file, and that
+  `capstan-test` and the test language server do grant.
+
+*The exact scope of the exclusion claim:*
+- *Claimed.* No input to the production compiler, CLI, native drivers or language server can grant
+  a test privilege: no option, initialisation option, environment variable, source text or file
+  path, in any mode. Test grants are implemented only in `compiler/authority_test.cap` and given
+  only to texts the test table pins, or to files named under a test option of the test toolchain.
+  The production binaries contain the code that *enforces* the test roles (the checker refuses
+  Seachest's test services and the privileged constructors). They contain no code that *grants*
+  a test role.
+- *Not claimed.*
+  - The source tree contains the test toolchain, and anyone who can build from it can build and run
+    `build/capstanc-test`. The claim is about the production binaries and the released artefacts,
+    not about who may build what.
+  - Stage 0 (`bootstrap/capstan0.py`) has no checker and grants or refuses nothing. It translates
+    the production compiler once (section 12 above).
+  - `bin/capstan` is one script for both CLIs. Run as `capstan` it uses only the production
+    binaries and refuses the options. The test CLI is the same text run by another name, and its
+    authority is the test binaries', which a release does not contain.
+
+**The approved inventory of non-compiler privileges** (production table, each pinned by content
+with the closure rule; adding a file to a list is an authority change):
+- `file_bytes()` (`PRIV_FILE_BYTES`): the formatter `tools/fmt.cap`; the native drivers
+  `tools/native_driver.cap` and `tools/native_aggregate_driver.cap`, the CCAM modules built into
+  them (`verification/ccam_native_x64.cap` and 15 `ccam_aggregate_native_*` modules); and Shroud's
+  PNG encoder `lib/shroud/png.cap`.
+- `json_text()` (`PRIV_JSON_TEXT`): Shroud's accessibility encoder `lib/shroud/a11y.cap`.
+- Raw network receive (`PRIV_NET_RECEIVE`): `lib/net/address.cap`, `net_errors.cap` and
+  `sealed.cap`, and the five network client tests.
+- Pinned dependencies without a privilege (`PRIV_DEPENDENCY`): the 53 `verification/` modules the
+  drivers and CCAM modules use, and the rest of `lib/shroud/`.
+- Seachest's internals (`PRIV_SEACHEST_INTERNAL`): the three compiler modules above.
+
+Test table only: Seachest's 22 tests (`PRIV_SEACHEST_TESTS`) and the 310 fixed test modules
+(`PRIV_ALL`).
 
 **For David.** Beyond the compiler's own modules, the table pins: the formatter
 (`tools/fmt.cap`), the native drivers and the CCAM modules built into them, and Shroud's PNG

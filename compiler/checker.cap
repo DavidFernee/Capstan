@@ -4607,14 +4607,17 @@ bool seachest_test_service(Checker c, int file, string name) {
 }
 
 // Whether file (an index into ctx.files) may reach Seachest's internals although it is not part
-// of the module: only in a build that asks for it with --seachest-tests (which --release refuses),
-// and then only a file whose text the compiler's build pinned for it (privileged_pin.cap; the
-// Makefile's PRIV_SEACHEST_COMPILER and PRIV_SEACHEST_TESTS): the compiler modules that hash
-// Seachest's sealed image and pin its files, and Seachest's own tests. Never a file's path, so
-// neither tests/seachest/evil.cap nor proj/compiler/evil.cap, nor a pinned test with one byte
-// changed, reaches the internals. Without the flag even a pinned text is an ordinary program.
+// of the module, by its pinned text (privileged_pin.cap) and never by its path:
+// - the compiler modules that hash Seachest's sealed image and pin its files (the Makefile's
+//   PRIV_SEACHEST_COMPILER, PRIV_SEACHEST_INTERNAL): a production privilege, like the compiler's
+//   C source privilege, so the compiler builds itself with no test option;
+// - Seachest's own tests (PRIV_SEACHEST_TESTS), only in a build that passes --seachest-tests,
+//   which only the test compiler accepts (CSOURCE-V0.2 section 12, option B); the production
+//   table pins no Seachest test at all.
+// Neither tests/seachest/evil.cap nor proj/compiler/evil.cap, nor a pinned text with one byte
+// changed, reaches the internals.
 bool seachest_internals_granted(Checker c, int file) {
-    return c.ctx.seachest_tests && (file_privileged(c, file, PRIV_SEACHEST_INTERNAL) || file_privileged(c, file, PRIV_SEACHEST_TESTS));
+    return file_privileged(c, file, PRIV_SEACHEST_INTERNAL) || seachest_tests_granted(c, file);
 }
 
 // Whether file may use what exists only for Seachest's own tests (its test services, its

@@ -81,9 +81,11 @@ int main() {
             context.release = true;
         } else if (arg == "--keep-checks") {
             context.keep_checks = true;
-        } else if (arg == "--seachest-tests") {
-            // As for capstanc: Seachest's tests and the compiler may reach its internals.
-            context.seachest_tests = true;
+        } else if (arg == "--seachest-tests" || arg == "--privileged-tests") {
+            // The native drivers are production tools: they grant no test authority (CSOURCE-V0.2
+            // section 12, option B). The compiler's own Seachest role needs no option.
+            println("capstan native: " + escape_c(arg) + " exists only in the test toolchain; the production drivers grant no test authority");
+            return 2;
         } else if (arg == "--root") {
             if (i + 1 >= arguments.len()) {
                 native_usage();

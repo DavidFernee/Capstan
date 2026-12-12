@@ -28,7 +28,9 @@ The lists come from the Makefile and nowhere else:
                 (PRIV_NET_RECEIVE only);
   --dependencies       the modules the --file-bytes and --json-text modules use: pinned so that
                 those keep their privilege under the closure rule, with no privilege of their own
-                (PRIV_DEPENDENCY).
+                (PRIV_DEPENDENCY);
+  --test-modules       the fixed test modules of the compiler's own tests, for the test table only
+                (option B, CSOURCE-V0.2 section 12): every option-A privilege (PRIV_ALL).
 
 A module is privileged by its text, never by its path: the paths below are comments. The same
 text pinned under two lists gets the union of their privileges. The output is deterministic
@@ -44,7 +46,8 @@ PRIV_SEACHEST_INTERNAL, PRIV_SEACHEST_TESTS = 8, 16     # compiler/checker.cap, 
 PRIV_NET_RECEIVE, PRIV_DEPENDENCY = 32, 64           # raw network receive; a pinned dependency, no privilege
 GROUPS = {"--compiler": PRIV_ALL, "--file-bytes": PRIV_FILE_BYTES, "--json-text": PRIV_JSON_TEXT,
           "--seachest-compiler": PRIV_SEACHEST_INTERNAL, "--seachest-tests": PRIV_SEACHEST_TESTS,
-          "--net-receive": PRIV_NET_RECEIVE, "--dependencies": PRIV_DEPENDENCY}
+          "--net-receive": PRIV_NET_RECEIVE, "--dependencies": PRIV_DEPENDENCY,
+          "--test-modules": PRIV_ALL}
 
 
 def main(argv):

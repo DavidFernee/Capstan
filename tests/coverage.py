@@ -25,18 +25,19 @@ GCC = os.environ.get("COVERAGE_CC", "gcc")
 GCOV = os.environ.get("GCOV", "gcov")
 RT = os.path.join(ROOT, "runtime")
 FLAGS = ["-O0", "--coverage", "-std=gnu11", "-w", "-I" + RT]
-# The compiler's own sources, in the Makefile's order (SRC), and the flag the compiler is built
-# with: it reaches Seachest's internals, which only a build that says so may do.
+# The compiler's own sources, in the Makefile's order (SRC). The compiler reaches Seachest's
+# internals by its pinned text, with no option.
 # tools/assurance/test_mutation_campaign.py fails if this list and the Makefile's differ.
 SOURCES = ("compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap", "compiler/ranges.cap",
            "compiler/codegen.cap", "compiler/native.cap", "compiler/seachest_embed.cap", "lib/seachest/sha256.cap",
-           "compiler/seachest_pin.cap", "compiler/privileged_pin.cap", "build/privileged_table.cap", "compiler/main.cap")
+           "compiler/seachest_pin.cap", "compiler/privileged_pin.cap", "build/privileged_table.cap",
+           "compiler/authority_production.cap", "compiler/main.cap")
 SRC = [os.path.join(ROOT, f) for f in SOURCES]
-SELF = ["--seachest-tests"]
+SELF = []
 # The front end alone (everything before the native backend), as the language server is built,
 # with Seachest's pins so that it tells which files are Seachest as the compiler does.
 FRONT = SRC[:SOURCES.index("compiler/native.cap")]
-LSP_FRONT = FRONT + [os.path.join(ROOT, f) for f in ("compiler/seachest_embed.cap", "lib/seachest/sha256.cap", "compiler/seachest_pin.cap", "compiler/privileged_pin.cap", "build/privileged_table.cap")]
+LSP_FRONT = FRONT + [os.path.join(ROOT, f) for f in ("compiler/seachest_embed.cap", "lib/seachest/sha256.cap", "compiler/seachest_pin.cap", "compiler/privileged_pin.cap", "build/privileged_table.cap", "compiler/authority_production.cap")]
 
 
 def run(cmd, **kw):
@@ -162,9 +163,11 @@ def coverage_cc(d):
 def compiler(work, counts, branches=None):
     d = os.path.join(work, "compiler")
     os.makedirs(d)
-    shutil.copy(os.path.join(ROOT, "build/stage3.c"), d)
+    # The test compiler (build/stage-test.c, option B): the production compiler's code and the test
+    # authority module, so the test programs with --privileged-tests are measured as before.
+    shutil.copy(os.path.join(ROOT, "build/stage-test.c"), d)
     exe = os.path.join(d, "capstanc")
-    r = run([GCC] + FLAGS + [os.path.join(d, "stage3.c"), "-o", exe])
+    r = run([GCC] + FLAGS + [os.path.join(d, "stage-test.c"), "-o", exe])
     if r.returncode:
         sys.exit("instrumented compiler did not build:\n" + r.stderr.decode()[:2000])
     out = os.path.join(work, "out.c")
@@ -294,7 +297,7 @@ ROOT_CHECKERS = (("tests/fs/fs_ops.py", ()), ("tests/fs/fs_ops.py", ("--big",)))
 def runtime(work, counts, branches=None):
     d = os.path.join(work, "rt")
     os.makedirs(d)
-    capstanc = os.path.join(ROOT, "build/capstanc")
+    capstanc = os.path.join(ROOT, "build/capstanc-test")   # programs with test options too (option B)
     progs = [(f, "build") for f in tests("tests/accept", "tests/gc", "tests/runtime", "tests/io")] + [(f, "test") for f in tests("examples")]
     for i, (f, mode) in enumerate(progs):
         c = os.path.join(d, f"p{i}.c")

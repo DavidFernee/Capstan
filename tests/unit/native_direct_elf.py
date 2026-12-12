@@ -230,7 +230,8 @@ def compare_ccam_vectors(capstan, directory):
     generator = directory / "generate-vectors"
     subprocess.run(
         [
-            capstan, "build", "--strict", "--privileged-tests",
+            # A test of the compiler's own modules: the test CLI beside this one (option B).
+            Path(capstan).parent / "capstan-test", "build", "--strict", "--privileged-tests",
             repo / "verification/ccam_direct_elf.cap",
             repo / "verification/native_arena_record.cap",
             repo / "verification/ccam_heap.cap",
