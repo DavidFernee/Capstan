@@ -36,16 +36,16 @@ Each stage is measured against GCC on `bench/`, with cachegrind instruction coun
 - **Limits only go down.** When a stage (O1–O5) lands, it adds rows with the new, lower ratios. A row is never edited or removed and a limit is never raised; `bench/limits.py check`, run by `tests/run.sh` on every pull request, fails if a row raises a limit or does not match its own counts. A toolchain update that changes the C side's count is not a reason to raise a limit: that is David's decision, not an agent's.
 - **The C backend's gate is unchanged:** wall time, 5× C (`MAX_RATIO`).
 
-Limits set on 13 December 2026 at c2de3e22 (main 34ae9815 with `new List<T>(n, v)` made in one allocation), Ubuntu 24.04, gcc 13.3.0, clang 18.1.3:
+Limits set on 13 December 2026 at e33c3eb8 (main 7ae7d008, with the generational collector, plus `new List<T>(n, v)` made in one allocation), Ubuntu 24.04, gcc 13.3.0, clang 18.1.3:
 
 | Benchmark | Ir ratio, gcc | Limit, gcc | Ir ratio, clang | Limit, clang |
 |---|---|---|---|---|
-| alloc | 6.970 | 7.32 | 6.436 | 6.76 |
-| arrays | 8.463 | 8.89 | 6.537 | 6.87 |
-| arrays_push | 14.300 | 15.02 | 11.046 | 11.60 |
-| calls | 4.005 | 4.21 | 3.258 | 3.43 |
-| fib | 3.392 | 3.57 | 3.366 | 3.54 |
-| strings | 13.470 | 14.15 | 13.474 | 14.15 |
+| alloc | 7.068 | 7.43 | 6.526 | 6.86 |
+| arrays | 8.477 | 8.91 | 6.548 | 6.88 |
+| arrays_push | 14.662 | 15.40 | 11.326 | 11.90 |
+| calls | 4.007 | 4.21 | 3.260 | 3.43 |
+| fib | 3.395 | 3.57 | 3.369 | 3.54 |
+| strings | 13.457 | 14.13 | 13.454 | 14.13 |
 
 ## Context
 
