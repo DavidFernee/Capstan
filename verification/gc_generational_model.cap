@@ -1,0 +1,226 @@
+// Executable model of generational collection (docs/architecture/GENERATIONAL-GC.md).
+//
+// An abstract heap of objects with two reference slots each and three root slots. A
+// pseudo-random mutator allocates, stores references between reachable objects (only what
+// it can reach, as a program can), and drops roots; collections are minor or full. The
+// model has sticky marks (an object is old once it survives a collection), a remembered
+// flag set by the write barrier on a store into an old object, minor collections that mark
+// from the roots and the remembered objects and stop at old ones, and full collections
+// that start from no marks.
+//
+// Checked at every minor collection, before it sweeps:
+//   (I)  every old, unremembered object refers only to old objects;
+//   (S)  every object a full mark from the roots reaches is marked by the minor, so the
+//        minor frees nothing reachable.
+// With the barrier on every store both hold on every run; the negative control drops the
+// barrier on one kind of store and shows that (I) and (S) then fail on some run, so the
+// properties are not vacuous. This is a model and a test, not a proof: it says nothing of
+// how the runtimes implement the barrier or the collector.
+
+const int NOBJ = 24;
+const int NROOT = 3;
+const int NONE = -1;
+
+struct Heap {
+    List<bool> alloc;
+    List<bool> old;
+    List<bool> rem;
+    List<int> slot;        // 2 per object
+    List<int> root;
+    int seed;
+    int minors;
+    int fulls;
+    int violations_i;
+    int violations_s;
+}
+
+Heap heap_new(int seed) {
+    Heap h = new Heap{alloc: new List<bool>(), old: new List<bool>(), rem: new List<bool>(), slot: new List<int>(),
+        root: new List<int>(), seed: seed, minors: 0, fulls: 0, violations_i: 0, violations_s: 0};
+    for (int i = 0; i < NOBJ; i += 1) {
+        h.alloc.push(false);
+        h.old.push(false);
+        h.rem.push(false);
+        h.slot.push(NONE);
+        h.slot.push(NONE);
+    }
+    for (int r = 0; r < NROOT; r += 1) { h.root.push(NONE); }
+    return h;
+}
+
+int rnd(Heap h, int n) {
+    h.seed = wrapping_add(wrapping_mul(h.seed, 6364136223846793005), 1442695040888963407);
+    int v = (h.seed >>> 33) % n;
+    return v;
+}
+
+// The objects reachable from the roots (a full mark).
+List<bool> reach(Heap h) {
+    List<bool> mark = new List<bool>();
+    for (int i = 0; i < NOBJ; i += 1) { mark.push(false); }
+    List<int> work = new List<int>();
+    for (int r = 0; r < NROOT; r += 1) {
+        int o = h.root[r];
+        if (o != NONE && !mark[o]) { mark[o] = true; work.push(o); }
+    }
+    while (work.len() > 0) {
+        int o = work[work.len() - 1];
+        int _gone = work.remove_at(work.len() - 1);
+        for (int k = 0; k < 2; k += 1) {
+            int t = h.slot[2 * o + k];
+            if (t != NONE && !mark[t]) { mark[t] = true; work.push(t); }
+        }
+    }
+    return mark;
+}
+
+void sweep(Heap h, List<bool> mark) {
+    for (int i = 0; i < NOBJ; i += 1) {
+        if (h.alloc[i] && !mark[i]) {
+            h.alloc[i] = false;
+            h.slot[2 * i] = NONE;
+            h.slot[2 * i + 1] = NONE;
+        }
+        h.old[i] = h.alloc[i] && mark[i];
+        h.rem[i] = false;
+    }
+}
+
+void full(Heap h) {
+    sweep(h, reach(h));
+    h.fulls += 1;
+}
+
+void minor(Heap h) {
+    // (I): an old, unremembered object holds no reference to a young one.
+    for (int i = 0; i < NOBJ; i += 1) {
+        if (h.alloc[i] && h.old[i] && !h.rem[i]) {
+            for (int k = 0; k < 2; k += 1) {
+                int t = h.slot[2 * i + k];
+                if (t != NONE && !h.old[t]) { h.violations_i += 1; }
+            }
+        }
+    }
+    // Sticky marks: the old objects start marked; trace from the roots and the remembered.
+    List<bool> mark = new List<bool>();
+    for (int i = 0; i < NOBJ; i += 1) { mark.push(h.alloc[i] && h.old[i]); }
+    List<int> work = new List<int>();
+    for (int r = 0; r < NROOT; r += 1) {
+        int o = h.root[r];
+        if (o != NONE && !mark[o]) { mark[o] = true; work.push(o); }
+    }
+    for (int i = 0; i < NOBJ; i += 1) {
+        if (h.alloc[i] && h.rem[i]) { work.push(i); }
+    }
+    while (work.len() > 0) {
+        int o = work[work.len() - 1];
+        int _gone = work.remove_at(work.len() - 1);
+        for (int k = 0; k < 2; k += 1) {
+            int t = h.slot[2 * o + k];
+            if (t != NONE && !mark[t]) { mark[t] = true; work.push(t); }
+        }
+    }
+    // (S): the minor keeps everything a full mark reaches.
+    List<bool> full_mark = reach(h);
+    for (int i = 0; i < NOBJ; i += 1) {
+        if (full_mark[i] && !mark[i]) { h.violations_s += 1; }
+    }
+    sweep(h, mark);
+    h.minors += 1;
+}
+
+// A reachable object chosen at random, or NONE.
+int pick(Heap h) {
+    List<bool> m = reach(h);
+    List<int> live = new List<int>();
+    for (int i = 0; i < NOBJ; i += 1) { if (m[i]) { live.push(i); } }
+    if (live.len() == 0) { return NONE; }
+    return live[rnd(h, live.len())];
+}
+
+// One mutator run. skip_barrier: 0 none; 1 stores of a fresh object; 2 every store.
+void run(Heap h, int steps, int skip_barrier) {
+    for (int s = 0; s < steps; s += 1) {
+        int op = rnd(h, 10);
+        if (op < 3) {
+            // Allocation: a collection may come first (as only an allocation starts one).
+            int c = rnd(h, 4);
+            if (c == 0) { full(h); } else if (c < 3) { minor(h); }
+            int free = NONE;
+            for (int i = 0; i < NOBJ; i += 1) { if (free == NONE && !h.alloc[i]) { free = i; } }
+            if (free == NONE) { full(h); }
+            for (int i = 0; i < NOBJ; i += 1) { if (free == NONE && !h.alloc[i]) { free = i; } }
+            if (free != NONE) {
+                h.alloc[free] = true;
+                h.old[free] = false;
+                int r = rnd(h, NROOT);
+                int a = pick(h);
+                if (a != NONE && rnd(h, 2) == 0) {
+                    // Store the new object into a reachable one (the root keeps it too).
+                    int k = rnd(h, 2);
+                    h.slot[2 * a + k] = free;
+                    if (skip_barrier == 0 && h.old[a]) { h.rem[a] = true; }
+                }
+                h.root[r] = free;
+            }
+        } else if (op < 7) {
+            int a = pick(h);
+            int b = pick(h);
+            if (a != NONE) {
+                int k = rnd(h, 2);
+                h.slot[2 * a + k] = b;
+                if (skip_barrier != 2 && h.old[a]) { h.rem[a] = true; }
+            }
+        } else if (op < 9) {
+            h.root[rnd(h, NROOT)] = pick(h);
+        } else {
+            h.root[rnd(h, NROOT)] = NONE;
+        }
+    }
+}
+
+test "generational model: with every barrier, invariant (I) and minor safety hold on every run" {
+    int minors = 0;
+    for (int seed = 1; seed <= 60; seed += 1) {
+        Heap h = heap_new(seed);
+        run(h, 400, 0);
+        assert(h.violations_i == 0);
+        assert(h.violations_s == 0);
+        minors += h.minors;
+    }
+    assert(minors > 1000);
+}
+
+test "generational model: a missing barrier on a fresh object's store is detected" {
+    int vi = 0;
+    int vs = 0;
+    for (int seed = 1; seed <= 60; seed += 1) {
+        Heap h = heap_new(seed);
+        run(h, 400, 1);
+        vi += h.violations_i;
+        vs += h.violations_s;
+    }
+    assert(vi > 0);
+    assert(vs > 0);
+}
+
+test "generational model: missing barriers everywhere are detected" {
+    int vi = 0;
+    int vs = 0;
+    for (int seed = 1; seed <= 60; seed += 1) {
+        Heap h = heap_new(seed);
+        run(h, 400, 2);
+        vi += h.violations_i;
+        vs += h.violations_s;
+    }
+    assert(vi > 0);
+    assert(vs > 0);
+}
+
+test "generational model: (S) can only fail where (I) fails first" {
+    for (int seed = 1; seed <= 60; seed += 1) {
+        Heap h = heap_new(seed);
+        run(h, 400, 2);
+        if (h.violations_s > 0) { assert(h.violations_i > 0); }
+    }
+}

@@ -1168,7 +1168,7 @@ static void test_arithmetic(void) {
 
 /* Zero the stack below the caller, so stale pointers left by earlier tests (the
    collector is conservative) cannot keep their objects alive. */
-__attribute__((noinline)) static void scrub_stack(int depth) {
+CAP_NO_SANITIZE static void scrub_stack(int depth) {
     volatile char pad[4096];
     memset((char *)pad, 0, sizeof pad);
     if (depth > 0) scrub_stack(depth - 1);
@@ -1177,7 +1177,7 @@ __attribute__((noinline)) static void scrub_stack(int depth) {
 /* The collector must keep objects reachable only through interior pointers,
    large objects, registered globals, and nested structures. */
 #define CAP_DISGUISE_GC ((uintptr_t)0x3c3c3c3c3c3c3c3cULL)
-__attribute__((noinline)) static void scrub_stack(int depth);
+CAP_NO_SANITIZE static void scrub_stack(int depth);
 static CapStr *global_root;
 static void test_gc(void) {
     cap_gc_root((void **)&global_root);
@@ -1630,6 +1630,7 @@ static void test_secret_page_free_stack(void) {
     free(page.free_slots);
     free(page.alloc);
     free(page.mark);
+    free(page.dirty);
     free(memory);
 }
 
@@ -1929,6 +1930,198 @@ static void test_collector_clears_freed_blocks(void) {
     CHECK(count_marker_in_heap() <= 8);     /* a few may stay reachable from the stack */
 }
 
+/* Generational collection (docs/architecture/GENERATIONAL-GC.md): an old object that
+   is stored into with the barrier keeps the young object alive through a minor
+   collection; the barrier's last-address filter is cleared by each collection; without
+   the barrier a minor collection does not trace the old object; and the verification
+   mode stops a program whose minor collection would free a reachable object. */
+static CapList *gen_holder;
+static uintptr_t gen_young;
+__attribute__((noinline)) static void gen_store_young(int barrier) {
+    CapStr *y = cap_str_new("young-object-xyz", 16);
+    gen_holder->items[0] = cap_vp(y);
+    if (barrier) cap_gc_wb(gen_holder->items);
+    gen_young = (uintptr_t)y ^ CAP_DISGUISE_GC;
+}
+__attribute__((noinline)) static void gen_minor_clean(void) {
+    scrub_stack(16);
+    __asm__ volatile("" ::: "memory");
+#if defined(__x86_64__)
+    __asm__ volatile("xor %%r12d, %%r12d\n\txor %%r13d, %%r13d\n\txor %%r14d, %%r14d\n\txor %%r15d, %%r15d\n\txor %%ebx, %%ebx" ::: "r12", "r13", "r14", "r15", "rbx", "memory");
+#endif
+    cap_gc_collect_kind(0);
+}
+static int gen_young_allocated(void) {
+    uintptr_t a = gen_young ^ CAP_DISGUISE_GC;
+    CapPage *pg = cap_gc_page_of(a);
+    if (!pg) return 0;
+    return pg->alloc[(a - (uintptr_t)pg->base) / pg->objsize];
+}
+static int gen_card_set(void) {
+    uintptr_t a = (uintptr_t)gen_holder->items;
+    CapPage *pg = cap_gc_page_of(a);
+    if (!pg) {
+        CapLarge *l = cap_gc_large_of(&cap_gc, a);
+        return l && l->dirty;
+    }
+    return pg->dirty[(a - (uintptr_t)pg->base) / pg->objsize];
+}
+static int gen_young_intact(void) {
+    CapStr *y = (CapStr *)(gen_young ^ CAP_DISGUISE_GC);
+    return gen_young_allocated() && y->len == 16 && memcmp(y->data, "young-object-xyz", 16) == 0;
+}
+static void test_gc_generational(void) {
+    int saved = cap_gc.gen;
+    cap_gc.gen = 1;
+    cap_gc.barriered = 1;     /* as cap_gc_init_barriered: these tests make their own barriers */
+    int saved_verify = cap_gc.gen_verify;
+    cap_gc.gen_verify = 0;    /* the parent breaks the barrier on purpose; the children set it */
+    cap_gc_root((void **)&gen_holder);
+    gen_holder = cap_list_new();
+    cap_list_push(gen_holder, cap_vp(NULL));
+    cap_gc_collect();                          /* full: the holder and its items are old */
+    size_t minors = cap_gc.minor_total;
+    for (int round = 0; round < 2; round++) {  /* the second round needs the filter cleared */
+        gen_store_young(1);
+        gen_minor_clean();
+        CHECK(gen_young_intact());
+    }
+    CHECK(cap_gc.minor_total == minors + 2);
+    /* Without the barrier the holder's storage is not remembered (its card stays clear), so
+       a minor collection would not trace it; with the barrier it is. Checked on the cards,
+       not by whether the young object is freed: a stale word on the conservatively scanned
+       stack may keep it either way (as under the sanitizers). */
+    gen_store_young(0);
+    cap_gc_wb_flush(&cap_gc);
+    CHECK(!gen_card_set());
+    gen_store_young(1);
+    cap_gc_wb_flush(&cap_gc);
+    CHECK(gen_card_set());
+    gen_minor_clean();
+    CHECK(!gen_card_set());                     /* a collection clears every card */
+    gen_holder->items[0] = cap_vp(NULL);    /* storing null needs no barrier */
+    pid_t pid = fork();
+    CHECK(pid >= 0);
+    if (pid == 0) {
+        (void)freopen("/dev/null", "w", stdout);
+        (void)freopen("/dev/null", "w", stderr);
+        cap_gc.gen_verify = 1;
+        gen_store_young(0);
+        size_t m0 = cap_gc.minor_total;
+        gen_minor_clean();
+        _exit(cap_gc.minor_total == m0 ? 3 : gen_young_allocated() ? 4 : 0);
+    }
+    if (pid > 0) {
+        int status = 0;
+        pid_t waited;
+        do { waited = waitpid(pid, &status, 0); } while (waited < 0 && errno == EINTR);
+        CHECK(waited == pid && WIFEXITED(status) && WEXITSTATUS(status) == 101);
+    }
+    /* The young object also reachable from a root: only the invariant check sees the
+       missed barrier (the full mark and the minor both keep the object). */
+    pid = fork();
+    CHECK(pid >= 0);
+    if (pid == 0) {
+        (void)freopen("/dev/null", "w", stdout);
+        (void)freopen("/dev/null", "w", stderr);
+        cap_gc.gen_verify = 1;
+        CapStr *volatile kept = cap_str_new("also-from-a-root", 16);
+        gen_holder->items[0] = cap_vp(kept);
+        cap_gc_collect_kind(0);
+        _exit(kept->len == 16 ? 0 : 5);
+    }
+    if (pid > 0) {
+        int status = 0;
+        pid_t waited;
+        do { waited = waitpid(pid, &status, 0); } while (waited < 0 && errno == EINTR);
+        CHECK(waited == pid && WIFEXITED(status) && WEXITSTATUS(status) == 101);
+    }
+    /* With the barrier, the same store passes the verification mode. */
+    pid = fork();
+    CHECK(pid >= 0);
+    if (pid == 0) {
+        (void)freopen("/dev/null", "w", stdout);
+        (void)freopen("/dev/null", "w", stderr);
+        cap_gc.gen_verify = 1;
+        gen_store_young(1);
+        gen_minor_clean();
+        _exit(gen_young_intact() ? 0 : 6);
+    }
+    if (pid > 0) {
+        int status = 0;
+        pid_t waited;
+        do { waited = waitpid(pid, &status, 0); } while (waited < 0 && errno == EINTR);
+        CHECK(waited == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    }
+    gen_holder = NULL;
+    cap_gc.gen = saved;
+    cap_gc.gen_verify = saved_verify;
+    cap_gc_collect();
+}
+
+/* The minor/full policy keeps the heap within the budget of a full-only collector
+   (GENERATIONAL-GC.md section 3): after a minor collection the young generation is what is
+   left of L + max(L, CAP_MIN_THRESHOLD), never less than CAP_MIN_THRESHOLD, and an
+   allocation that would take the old generation past that budget gets a full collection. */
+static void test_gc_generational_policy(void) {
+    size_t saved_at_full = cap_gc.live_at_full, saved_live = cap_gc.live;
+    size_t M = CAP_MIN_THRESHOLD, L = 4 * CAP_MIN_THRESHOLD;
+    cap_gc.live_at_full = 0;
+    CHECK(cap_gc_budget(&cap_gc) == M);                    /* a small heap: L + M */
+    cap_gc.live_at_full = L;
+    CHECK(cap_gc_budget(&cap_gc) == 2 * L);
+    cap_gc.live = L;
+    CHECK(!cap_gc_full_for(&cap_gc, L));                    /* exactly the budget */
+    CHECK(cap_gc_full_for(&cap_gc, L + 1));
+    cap_gc.live = L + L / 2;                                /* old garbage and survivors */
+    CHECK(!cap_gc_full_for(&cap_gc, L / 2));
+    CHECK(cap_gc_full_for(&cap_gc, L / 2 + 1));
+    cap_gc.live = SIZE_MAX - 1;                             /* saturates, never wraps */
+    CHECK(cap_gc_full_for(&cap_gc, 16));
+    cap_gc.live_at_full = saved_at_full;
+    cap_gc.live = saved_live;
+    /* A real minor collection: the next collection comes no later than the budget allows. */
+    int saved_gen = cap_gc.gen, saved_barriered = cap_gc.barriered;
+    cap_gc.gen = 1;
+    cap_gc.barriered = 1;
+    cap_gc_collect();
+    size_t minors = cap_gc.minor_total;
+    cap_gc_collect_kind(0);
+    CHECK(cap_gc.minor_total == minors + 1);
+    size_t budget = cap_gc_budget(&cap_gc);
+    CHECK(cap_gc.threshold >= M);
+    CHECK(cap_gc.threshold == M || cap_gc.live + cap_gc.threshold == budget);
+    CHECK(cap_gc.live + cap_gc.threshold <= (budget > cap_gc.live + M ? budget : cap_gc.live + M));
+    /* Rule 1 where it matters: with L = 4M (as if the last full collection had found that
+       much live) a minor collection leaves far less than B - M old, so the next one comes
+       after exactly what is left of the budget, not after a fixed L. */
+    cap_gc_collect();
+    cap_gc.live_at_full = L;
+    minors = cap_gc.minor_total;
+    cap_gc_collect_kind(0);
+    CHECK(cap_gc.minor_total == minors + 1);
+    CHECK(cap_gc.live < L);
+    CHECK(cap_gc.threshold == cap_gc_budget(&cap_gc) - cap_gc.live);
+    /* Rule 2 through the allocator: the old generation at L + L/4 (the most the old-growth
+       rule leaves to a minor) and an allocation that starts a collection. One that keeps
+       old + n within B gets a minor collection; one byte more gets a full one. */
+    size_t room = cap_gc_budget(&cap_gc) - (L + L / 4);    /* 3M: more than M, so no other rule */
+    cap_gc.live = L + L / 4;
+    cap_gc.since = cap_gc.threshold;
+    minors = cap_gc.minor_total;
+    size_t fulls = cap_gc.full_total;
+    CHECK(cap_gc_alloc(room, 1) != NULL);
+    CHECK(cap_gc.minor_total == minors + 1 && cap_gc.full_total == fulls);
+    cap_gc.live = L + L / 4;
+    cap_gc.since = cap_gc.threshold;
+    CHECK(cap_gc_alloc(room + 1, 1) != NULL);
+    CHECK(cap_gc.full_total == fulls + 1 && cap_gc.minor_total == minors + 1);
+    cap_gc.live_at_full = saved_at_full;
+    cap_gc.gen = saved_gen;
+    cap_gc.barriered = saved_barriered;
+    cap_gc_collect();
+}
+
 int main(void) {
     cap_gc_init();
     cap_files = unit_files;
@@ -1971,6 +2164,8 @@ int main(void) {
     test_secret_wipe();
     test_gc_secret_free_slots();
     test_gc_large_secret_mapping();
+    test_gc_generational();
+    test_gc_generational_policy();
     printf("runtime unit tests: %d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }
