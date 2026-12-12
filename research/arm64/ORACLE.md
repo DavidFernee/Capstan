@@ -93,13 +93,31 @@ Seeded defects are each caught and named: an extended-register ADDS base decodes
 and since 10 December requires that it fail for that defect alone: every ADDS word decoded as
 `ADDS_64S_addsub_ext` and every other form still in agreement, not merely a non-zero exit status.
 
+**The checker is itself mutation-tested.** CI runs two seeded mutants of `mrs_check.py` on every
+run, each against a case only the removed logic can reject:
+
+- *Field comparison removed.* The encoder is seeded with ADDS's Rn and Rm swapped, so every word
+  still decodes uniquely to `ADDS_64_addsub_shift`. The real checker must reject exactly the 28,830
+  words with Rn ≠ Rm (961 of 29,791 pass), each reported as a field mismatch with that encoding
+  alone matching, and every other form must agree; the copy without the field comparison must
+  pass the same encoder.
+- *Uniqueness removed.* `--self-test-duplicate adds` gives Arm's table a second copy of
+  `ADDS_64_addsub_shift`. The real checker must reject all 29,791 ADDS words as matching both,
+  and every other form must agree; a copy that accepts any word the intended encoding matches
+  (`ok = target in definite`) must pass.
+
+Either mutation site going missing, or either outcome changing, fails the job.
+
 **A short dump fails.** `mrs_check.py` requires exactly the number of words per form in the
 table above (`EXPECTED_WORDS`), so a truncated dump or a form that stops being covered fails rather
 than passing on fewer words; CI checks this on every run with a dump cut to 1,000 lines.
 
 **Missing or different input fails; it never skips.** `mrs_fetch.sh` exits non-zero if Arm's
 server cannot be reached or either digest differs, which fails the job before the check runs.
-`mrs_check.py` fails if `Instructions.json` is missing or is not the pinned file. Its
+`mrs_check.py` fails if `Instructions.json` is missing or is not the pinned file; it hashes the
+raw bytes and compares them with the pin before parsing them, so a different file is never parsed.
+A leaf of the A64 hierarchy whose `_type` is not `Instruction.Instruction` stops the check, so an
+encoding in a construct the checker does not know cannot be skipped unchecked. Its
 `--allow-unpinned` option, for trying a newer release locally, is refused when `CI` or
 `GITHUB_ACTIONS` is set.
 

@@ -25,10 +25,13 @@ LLVM and GNU oracle (oracle.py) and are stage L2 of PROOF-ROUTE.md.
 
 Usage: python3 -I research/arm64/mrs_check.py --instructions PATH/Instructions.json
                                                [--capstanc build/capstanc-native] [--encoder FILE]
-The data is untrusted input: it is parsed as JSON only, never executed.
+The data is untrusted input: its sha256 is compared with the pin before it is parsed, it is
+parsed as JSON only, and it is never executed. A leaf of the A64 hierarchy that is not an
+instruction stops the check rather than being skipped.
 """
 
 import argparse
+import copy
 import hashlib
 import json
 import os
@@ -205,16 +208,30 @@ class Encoding:
         return out
 
 
-def load(path):
-    digest = hashlib.sha256(open(path, "rb").read()).hexdigest()
-    data = json.load(open(path))
+def load(path, allow_unpinned=False):
+    """Hash the raw bytes and compare them with the pin before parsing anything.
+
+    Returns (digest, meta, encodings); meta and encodings are None if the file is not the
+    pinned release and allow_unpinned is not set, in which case it was never parsed."""
+    with open(path, "rb") as f:
+        raw = f.read()
+    digest = hashlib.sha256(raw).hexdigest()
+    if digest != MRS_INSTRUCTIONS_SHA256 and not allow_unpinned:
+        return digest, None, None
+    data = json.loads(raw)
     encs = []
 
     def walk(node, chain):
         chain = chain + [node]
-        if node.get("_type") == "Instruction.Instruction":
+        t = node.get("_type")
+        children = node.get("children") or []
+        if t == "Instruction.Instruction":
             encs.append(Encoding(chain))
-        for c in node.get("children") or []:
+        elif not children:
+            # A leaf that is not an instruction is a construct this checker does not know: an
+            # encoding hidden in it would otherwise go unchecked, so stop rather than skip it.
+            raise Unsupported(f"leaf node {t} ({node.get('name')!r}) in the A64 hierarchy")
+        for c in children:
             walk(c, chain)
 
     for s in data["instructions"]:
@@ -233,6 +250,9 @@ def main():
                     help="development only: run against a different release, and say so")
     ap.add_argument("--self-test-truncate", type=int, default=None, metavar="N",
                     help="self-test only: keep the first N lines of the dump; the check must fail")
+    ap.add_argument("--self-test-duplicate", choices=sorted(FORMS), default=None, metavar="FORM",
+                    help="self-test only: add a second copy of FORM's encoding to Arm's table, so "
+                         "that its words match two encodings; the check must fail")
     args = ap.parse_args()
 
     if args.allow_unpinned and (os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS")):
@@ -243,14 +263,15 @@ def main():
         print(f"FAIL pinned input missing: {args.instructions} ({MRS_RELEASE}, "
               f"Instructions.json sha256 {MRS_INSTRUCTIONS_SHA256}); fetch it with mrs_fetch.sh")
         return 1
-    digest, meta, encs = load(args.instructions)
+    digest, meta, encs = load(args.instructions, args.allow_unpinned)
+    print(f"Instructions.json sha256: {digest}")
+    if encs is None:
+        print(f"FAIL Instructions.json is not the pinned {MRS_RELEASE} ({MRS_INSTRUCTIONS_SHA256}); "
+              "it was not parsed")
+        return 1
     print(f"AARCHMRS: {meta.get('version')}")
     print(f"licence: {meta.get('license')}")
-    print(f"Instructions.json sha256: {digest}")
     if digest != MRS_INSTRUCTIONS_SHA256:
-        if not args.allow_unpinned:
-            print(f"FAIL Instructions.json is not the pinned {MRS_RELEASE} ({MRS_INSTRUCTIONS_SHA256})")
-            return 1
         print("WARNING unpinned release (--allow-unpinned); results are not evidence for the pin")
     print(f"A64 encodings: {len(encs)}")
     byname = {e.name: e for e in encs}
@@ -258,6 +279,12 @@ def main():
         if name not in byname:
             print(f"FAIL Arm's table has no {name}")
             return 1
+    if args.self_test_duplicate is not None:
+        dup = copy.copy(byname[FORMS[args.self_test_duplicate][0]])
+        dup.name += "_SELFTEST_DUPLICATE"
+        encs.append(dup)
+        print(f"SELF-TEST Arm's table given a second copy of {FORMS[args.self_test_duplicate][0]} "
+              f"as {dup.name}")
 
     tmp = tempfile.mkdtemp(prefix="a64-mrs-")
     try:

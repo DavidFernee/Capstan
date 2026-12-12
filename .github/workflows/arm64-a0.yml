@@ -100,3 +100,93 @@ jobs:
             echo "the AARCHMRS check did not reject a truncated dump as it must"; exit 1
           fi
           echo "the AARCHMRS check rejected the truncated dump, as it must"
+      - name: Mutation self-test of the AARCHMRS checker (field comparison removed)
+        run: |
+          # A field-only encoder defect: ADDS with Rn and Rm swapped still decodes uniquely as
+          # ADDS_64_addsub_shift, so only the per-field comparison can reject it. The real checker
+          # must reject it for exactly that reason; a copy of the checker with the field comparison
+          # removed must accept it, which proves the check depends on that comparison.
+          python3 -I - research/arm64/encoder.cap build/encoder_swapped.cap \
+            '(rm << 16) | (rn << 5) | rd);' '(rn << 16) | (rm << 5) | rd);' <<'PY'
+          import sys
+          src, dst, old, new = sys.argv[1:5]
+          s = open(src).read()
+          if s.count(old) != 2:  # ADDS and SUBS; seed the first, ADDS
+              sys.exit("encoder mutation site not found as expected")
+          open(dst, "w").write(s.replace(old, new, 1))
+          PY
+          mkdir -p build/mrs-mutants
+          python3 -I - research/arm64/mrs_check.py build/mrs-mutants/mrs_check_nofields.py <<'PY'
+          import sys
+          src, dst = sys.argv[1:3]
+          s = open(src).read()
+          old = ("            for f, v in want.items():\n"
+                 "                if target.field(w, f) != v:\n"
+                 "                    ok = False\n")
+          if s.count(old) != 1:
+              sys.exit("checker mutation site (field comparison) not found exactly once")
+          open(dst, "w").write(s.replace(old, ""))
+          PY
+          set +e
+          python3 -I research/arm64/mrs_check.py --instructions build/aarchmrs/Instructions.json \
+            --capstanc build/capstanc-native --encoder build/encoder_swapped.cap > build/mrs_swapped.log 2>&1
+          real=$?
+          python3 -I build/mrs-mutants/mrs_check_nofields.py --instructions build/aarchmrs/Instructions.json \
+            --capstanc build/capstanc-native --encoder build/encoder_swapped.cap > build/mrs_nofields.log 2>&1
+          mutant=$?
+          set -e
+          echo "--- real checker"; cat build/mrs_swapped.log
+          echo "--- checker without the field comparison"; cat build/mrs_nofields.log
+          # Real checker: fails; only the 28,830 ADDS words with Rn != Rm are rejected, each still
+          # decoding uniquely to the intended encoding; every other form agrees.
+          if [ "$real" -ne 1 ] \
+             || ! grep -qF "definite ['ADDS_64_addsub_shift'], maybe [], fields" build/mrs_swapped.log \
+             || ! grep -qE '^mrs/adds: 961/29791 ' build/mrs_swapped.log \
+             || ! grep -qF 'mrs: 28830 disagreement(s)' build/mrs_swapped.log \
+             || [ "$(awk -F'[ /]' '/^mrs\/(movz|subs|bvs|ret): / && $3 == $4 && $3 > 0 { n++ } END { print n + 0 }' build/mrs_swapped.log)" -ne 4 ]; then
+            echo "the AARCHMRS check did not reject the swapped ADDS operands by field as it must"; exit 1
+          fi
+          # Mutant: passes the same defect, so the field comparison is what rejects it.
+          if [ "$mutant" -ne 0 ] \
+             || ! grep -qE '^mrs/adds: 29791/29791 ' build/mrs_nofields.log \
+             || ! grep -qF 'mrs: encoder agrees' build/mrs_nofields.log; then
+            echo "the checker without its field comparison did not accept the field-only defect;"
+            echo "the self-test no longer shows that the check depends on that comparison"; exit 1
+          fi
+          echo "the field comparison is necessary: without it the swapped ADDS operands pass"
+      - name: Mutation self-test of the AARCHMRS checker (two matching encodings accepted)
+        run: |
+          # A word that matches two encodings must fail. --self-test-duplicate gives Arm's table a
+          # second copy of ADDS_64_addsub_shift; the real checker must reject every ADDS word for
+          # it, and a copy that accepts any word the intended encoding matches must not.
+          mkdir -p build/mrs-mutants
+          python3 -I - research/arm64/mrs_check.py build/mrs-mutants/mrs_check_anymatch.py <<'PY'
+          import sys
+          src, dst = sys.argv[1:3]
+          s = open(src).read()
+          old = "ok = definite == [target] and not maybe\n"
+          if s.count(old) != 1:
+              sys.exit("checker mutation site (uniqueness) not found exactly once")
+          open(dst, "w").write(s.replace(old, "ok = target in definite\n"))
+          PY
+          set +e
+          python3 -I research/arm64/mrs_check.py --instructions build/aarchmrs/Instructions.json \
+            --capstanc build/capstanc-native --self-test-duplicate adds > build/mrs_duplicate.log 2>&1
+          real=$?
+          python3 -I build/mrs-mutants/mrs_check_anymatch.py --instructions build/aarchmrs/Instructions.json \
+            --capstanc build/capstanc-native --self-test-duplicate adds > build/mrs_anymatch.log 2>&1
+          mutant=$?
+          set -e
+          echo "--- real checker"; cat build/mrs_duplicate.log
+          echo "--- checker accepting any match"; cat build/mrs_anymatch.log
+          if [ "$real" -ne 1 ] \
+             || ! grep -qF "definite ['ADDS_64_addsub_shift', 'ADDS_64_addsub_shift_SELFTEST_DUPLICATE']" build/mrs_duplicate.log \
+             || ! grep -qE '^mrs/adds: 0/29791 ' build/mrs_duplicate.log \
+             || [ "$(awk -F'[ /]' '/^mrs\/(movz|subs|bvs|ret): / && $3 == $4 && $3 > 0 { n++ } END { print n + 0 }' build/mrs_duplicate.log)" -ne 4 ]; then
+            echo "the AARCHMRS check did not reject words matching two encodings as it must"; exit 1
+          fi
+          if [ "$mutant" -ne 0 ] || ! grep -qE '^mrs/adds: 29791/29791 ' build/mrs_anymatch.log; then
+            echo "the checker accepting any match did not pass the duplicated table;"
+            echo "the self-test no longer shows that the check depends on uniqueness"; exit 1
+          fi
+          echo "the uniqueness requirement is necessary: without it two matching encodings pass"
