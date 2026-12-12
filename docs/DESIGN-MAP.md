@@ -514,9 +514,12 @@ Carried forward, because neither blocks everyday use:
 - parser error recovery *(integrated: the parser resumes at the next statement or declaration and reports up to 50 syntax errors per run; tests/recovery)*
 
 ### v0.4 — Performance *(mostly done)*
-*Status at 11 December 2026:* packed integer lists, scalar optionals and the allocator work
-are integrated. Generational collection and the 20%-of-C benchmark target remain open.
-The benchmark gate (`bench/run.sh`) fails only above 5× C on the current `main`.
+*Status at 13 December 2026:* packed integer lists, scalar optionals, the allocator work and
+the 20%-of-C target for the C backend are integrated (#1063, #1066). Generational collection
+(#1075) is approved and in a merge train. The C-backend benchmark gate (`bench/run.sh`) fails
+above 5× C. The native backend's gate is separate: David decided on 13 December 2026 to gate it
+on instruction counts, with each limit set just above the measured figure and tightened only,
+as the native optimisation stages (O1–O5) land.
 
 Done:
 - packed `List<bool>`, one byte per element
@@ -565,12 +568,11 @@ Remaining:
     collection time should fall substantially; this remains a hypothesis until measured
   - the actor decisions (D2, D10 in #1044) give each actor its own heap, which changes what a
     generational collector would need to do under concurrency; revisit this design with them
-- benchmarks within 20% of C. Pending #1063, the C-backend instruction-count ratios to
-  hand-written C (Cachegrind, x86-64, GCC 13.3) are allocation 0.89×, arrays 1.01× (sized
-  constructor; the original push-filled benchmark remains 2.86×), calls 1.26×, Fibonacci
-  0.02× and strings 1.39×. These are branch measurements, not integrated results or wall-time
-  ratios; see `docs/architecture/RUNTIME-PERFORMANCE-V04.md` on `lane/runtime/perf-v04`.
-  Calls and strings remain above 1.20×.
+- (done, #1063 and #1066) C backend within 20% of hand-written C on every benchmark. The
+  instruction-count ratios (Cachegrind, x86-64) are allocation 0.89×, arrays 1.01× (sized
+  constructor), calls 0.81×, Fibonacci 0.02× and strings 1.09×; see
+  `docs/architecture/RUNTIME-PERFORMANCE-V04.md`. The native backend is not yet near C (about
+  4–16×); closing that gap is the native optimisation track, not v0.4.
 
 ### v0.5 — Abstraction *(done)*
 *Status at 10 December 2026:* every item is on `main`, in `docs/SPEC.md`, and the generics,
