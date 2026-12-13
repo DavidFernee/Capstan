@@ -6,5 +6,5 @@
   declarations exist: A9 calls `check_confined_constants` for the constructor and behaviours of
   every actor other than `actor Main` (`error[CWE-567]`). `capstanc check --const-reads` reports
   each constant's class and each function's summary; `tests/confined/table.cap` covers every way a
-  read is reached. Of the repository's 1,836 constants, 46 are not Static, all in tests and one
-  specification example; none in the compiler, libraries, tools or examples.
+  read is reached. Of the repository's 1,836 constants, 46 are not Static, all in tests and
+  specification examples; none in the compiler, libraries, tools or examples.
