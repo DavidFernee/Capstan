@@ -414,6 +414,19 @@ Recorded in `docs/architecture/DECISIONS-2026-12-13.md` (#1094), after the adver
 - **R4 extended to numbers** (recorded for review, within decision 9): R4 covers every write to a
   variable outside the region under input-decided control, numbers included. A decoder's declared
   decisions do not declassify unmarked values inside a loop whose trip count comes from input.
+- **Decision 15, an origin mark** (15:50): text and values computed from input carry a "came from
+  input" mark separate from `Tainted`. Validators and escapers remove `Tainted` but keep the mark,
+  and it flows through anything computed from the value (joins, slices, interpolation, derived
+  numbers) and, under R4, through writes made under control it decides. A comparison of marked
+  text is a decision about input: it does not declassify inside an input-counted loop (I5), and
+  R4 governs what is written under it. No validator is exempt. This closes
+  `validate_ident(part) == "lt"` and `escape_json(part) == "\\u003c"` inside a loop over the
+  input's parts, which R4 alone did not see (found by the adversarial work on #1110), and it
+  carries decision 14b and 14c (an unkeyed digest of marked data is compare-only).
+- **Unmarking needs a whole pinned program** (recorded for review, narrowing decision 10):
+  `unmark()` is allowed only when every file of the program is in the pinned set, in practice the
+  compiler building itself, whose pins are computed from its own sources when it is built. Any
+  other program, even one that includes an exact copy of a decoder, gets no unmarking.
 
 ## 7. Decisions (accepted 13 December 2026 as recommended, I7 not adopted for now; decision 9)
 
