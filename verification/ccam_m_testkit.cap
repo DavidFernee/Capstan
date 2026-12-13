@@ -42,21 +42,13 @@ export void emit(Prog g, CCAMMInstr i) { g.f.instructions.push(i); }
 
 export CCAMMConfig cfg() { return ccam_m_config(100000, 64, 1048576); }
 
-// A machine that did not start: its outcome names why, so every expectation on it fails.
+// A machine that did not start: it runs a program that traps at once with reason
+// setup_failed, so every expectation on it fails. (A machine cannot be built any other way.)
 export CCAMMMachine broken(string why) {
     println("setup: " + why);
-    CCAMMResolved empty = new CCAMMResolved{
-        entry: -1, manifest: new List<int>(), descs: new List<CCAMMDesc>(),
-        literals: new List<List<int>>(), diagnostics: new List<CCAMMDiagnostic>(),
-        functions: new List<CCAMMRFunction>()
-    };
-    return new CCAMMMachine{
-        program: empty, config: cfg(), input: ccam_m_input(), frames: new List<CCAMMFrame>(),
-        depth: 0, heap: new List<CCAMMObject>(), steps: -1, halted: true,
-        outcome: new CCAMMOutcome{kind: CCAM_M_OUT_TRAP, value: 0, bool_value: false, trap: "setup:" + why, function: "", pc: -1, detail: ""},
-        trace: new List<CCAMMEvent>(), peak_reachable: -1, allocations: 0,
-        reclaimed: new List<CCAMMReclaim>(), collector_defect: false
-    };
+    Prog g = prog(none_list(), none_list(), "void");
+    emit(g, ccam_m_trap("setup_failed"));
+    return start(g.p, cfg(), ccam_m_input());
 }
 
 export CCAMMMachine start(CCAMMProgram p, CCAMMConfig c, CCAMMInput input) {
@@ -78,12 +70,12 @@ export CCAMMMachine run_with(CCAMMProgram p, CCAMMConfig c, CCAMMInput input) {
 export CCAMMMachine run(CCAMMProgram p) { return run_with(p, cfg(), ccam_m_input()); }
 
 export bool halts(CCAMMMachine m, int value) {
-    return m.outcome.kind == CCAM_M_OUT_HALT && m.outcome.value == value;
+    return ccam_m_outcome(m).kind == CCAM_M_OUT_HALT && ccam_m_outcome(m).value == value;
 }
 
 export bool traps(CCAMMMachine m, string code, int pc) {
-    if (m.outcome.kind != CCAM_M_OUT_TRAP || m.outcome.trap != code || m.outcome.pc != pc) {
-        println("got " + m.outcome.trap + " at " + int_to_str(m.outcome.pc));
+    if (ccam_m_outcome(m).kind != CCAM_M_OUT_TRAP || ccam_m_outcome(m).trap != code || ccam_m_outcome(m).pc != pc) {
+        println("got " + ccam_m_outcome(m).trap + " at " + int_to_str(ccam_m_outcome(m).pc));
         return false;
     }
     return true;
@@ -152,6 +144,7 @@ export Prog array_program() {
 export Prog bytes_program() {
     Prog g = prog(names("out", "", "", ""), names("bytes trusted", "bytes trusted", "int", "int"), "int");
     g.f.register_types.push("bool");
+    g.f.register_types.push("bytes tainted"); // r6
     g.p.literals.push(ccam_m_ascii("hello"));
     emit(g, ccam_m_bytes_lit(1, 0));                                      // 0  r1 = "hello"
     emit(g, ccam_m_op2("bytes_len", 3, 1));                               // 1  r3 = 5
@@ -162,8 +155,8 @@ export Prog bytes_program() {
     emit(g, ccam_m_op4("bytes_slice", 2, 1, 3, 4));                       // 6  r2 = "el"
     emit(g, ccam_m_op3("bytes_concat", 2, 1, 2));                         // 7  r2 = "helloel"
     emit(g, ccam_m_const_i(3, 33));                                       // 8
-    emit(g, ccam_m_op2("bytes_from_byte", 1, 3));                         // 9  r1 = "!"
-    emit(g, ccam_m_op3("bytes_concat", 2, 2, 1));                         // 10 r2 = "helloel!"
+    emit(g, ccam_m_op2("bytes_from_byte", 6, 3));                         // 9  r6 = "!" (tainted: review finding B1)
+    emit(g, ccam_m_op3("bytes_concat", 2, 2, 1));                         // 10 r2 = "helloelhello"
     emit(g, ccam_m_effect(0, false, 0, "write_stdout", ccam_m_ints1(2))); // 11
     emit(g, ccam_m_const_i(3, 0x7FFFFFFFFFFFFFFF));                       // 12
     emit(g, ccam_m_const_i(4, 1));                                        // 13
@@ -172,7 +165,7 @@ export Prog bytes_program() {
     emit(g, ccam_m_op3("sub_i", 3, 3, 4));                                // 16 r3 = MIN
     emit(g, ccam_m_op2("int_to_bytes", 1, 3));                            // 17
     emit(g, ccam_m_effect(0, false, 0, "write_stdout", ccam_m_ints1(1))); // 18
-    emit(g, ccam_m_op3("bytes_cmp", 3, 2, 1));                            // 19 "helloel!" vs "-9..." = 1
+    emit(g, ccam_m_op3("bytes_cmp", 3, 2, 1));                            // 19 "helloelhello" vs "-9..." = 1
     emit(g, ccam_m_op3("bytes_eq", 5, 2, 2));                             // 20 true
     emit(g, ccam_m_branch(5, 22, 21));                                    // 21
     emit(g, ccam_m_op1("ret", 3));                                        // 22
