@@ -18,6 +18,9 @@ the fail-closed handling in force and, where one exists, the reading the text se
 | `verification/ccam_m.cap` | In-memory program document, register type parser, descriptor table, instruction and control-flow validation, the `CCAMMValidated` capability that only the validator creates |
 | `verification/ccam_m_validate_tests.cap` | Validator conformance vectors: an accepted program using every admitted construct, and negative vectors for each rule |
 | `docs/architecture/ccam-v0.2-m.schema.json` | The closed JSON schema of the program document |
+| `verification/ccam_m_eval.cap` | The reference evaluator: values, frames, heap, effects, trace and outcomes |
+| `verification/ccam_m_v01.cap` | v0.1 programs (the in-memory form of `ccam_calls.cap`) as v0.2-M documents, for M-SUB-01 |
+| `verification/ccam_m_eval_tests.cap` | Evaluator conformance vectors, including the M-SUB-01 differential runs against the v0.1 call machine |
 | `tests/test_ccam_m_schema.py` | Keeps the schema in agreement with the validator (opcode sets, closed objects, type-tag pattern; with `jsonschema` installed, sample documents and negative controls) |
 
 As for v0.1, the validator checks the in-memory form; a JSON decoder following
@@ -91,6 +94,32 @@ The profile's rules, with the reading taken where the text needs one:
   operation of another kind or name is `unknown_effect`; the remaining operations of the §8 table
   are undecided (Q-E1).
 
+## 3a. Evaluator
+
+`ccam_m_machine(validated, config, input)` takes only a `CCAMMValidated` and copies the program
+and the input record. The configuration is `max_steps` (≥ 0), `max_depth` (≥ 1) and
+`heap_guarantee` G; the input record (§9) holds the argument vector and the environment.
+
+- **Steps and limits** are v0.1's: one step per instruction, the limit checked before the
+  instruction, a trapping instruction consumes its step, calls check depth after reading
+  arguments. The M-SUB-01 vectors compare outcome, trap location and step count with the v0.1
+  call machine on the same programs.
+- **Identities** are a counter; nothing depends on host state, so a run is a function of the
+  program, configuration and input record (M-DET-01). Literals are not interned: each
+  `bytes_lit` allocates (the profile allows either).
+- **Heap envelope (§7).** The evaluator computes the reachable size after every allocation
+  (roots: all registers of all frames, the allocation's destination counted with its new
+  value, and the operands the new object keeps) and traps `heap_exhausted` exactly when that
+  size would exceed G. This takes the may-trap whenever the profile allows it, and never traps
+  where an allocation must succeed. G is limited to 0..2^31, so the profile's length limits
+  (2^31 for arrays and concatenations) are always met before an allocation could fit in G; this
+  is why no trap is needed for a concatenation longer than 2^31, which the profile does not
+  name (Q-B1). The largest reachable size after any allocation is kept as `peak_reachable`.
+- **Observable behaviour** (§8, §10) is the trace of effects (`write_stdout`, `write_stderr`,
+  `flush`, with their bytes) and the outcome (`Halt`, `HaltVoid`, `Exit`, or `Trap` with code,
+  function, instruction index and detail: the reason of an explicit trap, the diagnostic index
+  of `check_failed`).
+
 ## 4. Open questions for the project owner
 
 Each is a point the validator or evaluator must decide and the profile does not. The handling
@@ -114,4 +143,5 @@ in force is fail-closed.
 | Q-L5 | `sql` and `shell` have no source type left (sink types; `sql_query`/`run` take literals) and no rule in the profile | Rejected wherever they appear |
 | Q-S1 | Does `bytes_len` "read the bytes" of a `secret` (SPEC: operand lengths are public)? May `bytes_slice`/`bytes_concat` copy secret bytes into another `secret`? | Rejected for `secret` |
 | Q-S2 | `secret_eq`'s operand labels (SPEC: `secret_eq(secret, other)`) | (Label checker) both `secret` |
+| Q-B1 | A concatenation longer than 2^31 has no named trap (§6) | Unreachable: G ≤ 2^31, so `heap_exhausted` comes first |
 | Q-I1 | **Intrinsics.** The closed table is not enumerated; the passwordless decision of 8 December removed password hashing, so §4's "a password hash record is `trusted`" no longer applies | Rejected |
