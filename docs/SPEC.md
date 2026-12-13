@@ -499,7 +499,8 @@ These are language-level semantics. They do not prescribe a particular collector
 
 **Status:** not yet stable. Part A4 of the concurrency plan
 (`docs/proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md` on `lane/runtime/concurrency-plan`, with
-David's decisions D1, D18, D24 and D25 of 10 December 2026). Capstan has no actors yet, so no
+David's decisions D1, D18, D24 and D25 of 10 December 2026, and decision 1 of 11 December 2026
+(`docs/architecture/DECISIONS-2026-12-11.md`), which makes `Secret` Move). Capstan has no actors yet, so no
 value is ever sent: the checker computes the classification (`sendable_type`, `sendable_expr` in
 `compiler/checker.cap`) and `capstanc check --sendable` reports it, and nothing else uses it until
 actor declarations and sends (A9, A10) make it a rule. Nothing changes at run time. Stage 0
@@ -514,9 +515,9 @@ special rule. Anything not named below is NotSendable: the classification fails 
 | Class | On send | Types |
 |---|---|---|
 | Static | the receiver may be given the same value: it is immutable and has no identity | `int`, `bool`, an enum none of whose variants has a payload, an optional of these; a string literal as an expression |
-| Copy | deep-copied into the receiver's heap; aliasing and cycles inside the value preserved | every plain or `public` struct, an enum with payloads, `List<T>`, `Map<T>`, `string`, `Tainted` (label kept), `Secret` (copied into secret pages), `Html`, `LogText`, `CsvText`, `NetAddress` (an address and port, holding no resource; the authority is the `TcpAuthority` or `UdpAuthority` made from it), provided every reachable part is Static or Copy |
-| Move | handed over by identity, never copied; A10 will require that the sender gives it up (below: not yet checked) | the host authorities and owned host handles (`Directory`, `Environment`, `TcpAuthority`, `UdpAuthority`, `TcpStream`, `UdpChannel`, `NetDeadline`, `ShmAuthority`, `SharedMemory`, `DisplayConnection`, `StandardOutput`, `MonotonicClock`, `BootClock`, `WallClock`), and an optional or enum value carrying one directly (`Directory?`, `Result<TcpStream, E>`); the linear runtime objects `Credit`, `Link`, `Reply` and `Budget` when they exist |
-| NotSendable | refused | `Grant<P>`; function values (a closure can capture references); lockable and linear structs; `opaque` structs (their module may rely on there being one value: a DRBG state, a key's use count, a key it zeroises); `sensitive` structs (their access rules do not yet extend to another actor); structs with a `private` field (an invariant of their module); every struct declared in Seachest; a struct or enum with a modifier this table does not name; a Move type reached through a struct, `List` or `Map` (another name for the container would keep the authority); any type containing one of these; any type this table does not name |
+| Copy | deep-copied into the receiver's heap; aliasing and cycles inside the value preserved | every plain or `public` struct, an enum with payloads, `List<T>`, `Map<T>`, `string`, `Tainted` (label kept), `Html`, `LogText`, `CsvText`, `NetAddress` (an address and port, holding no resource; the authority is the `TcpAuthority` or `UdpAuthority` made from it), provided every reachable part is Static or Copy |
+| Move | handed over by identity, never copied; A10 will require that the sender gives it up (below: not yet checked) | the host authorities and owned host handles (`Directory`, `Environment`, `TcpAuthority`, `UdpAuthority`, `TcpStream`, `UdpChannel`, `NetDeadline`, `ShmAuthority`, `SharedMemory`, `DisplayConnection`, `StandardOutput`, `MonotonicClock`, `BootClock`, `WallClock`); `Secret`; and an optional or enum value carrying one directly (`Directory?`, `Result<TcpStream, E>`, `Secret?`); the linear runtime objects `Credit`, `Link`, `Reply` and `Budget` when they exist |
+| NotSendable | refused | `Grant<P>`; function values (a closure can capture references); lockable and linear structs; `opaque` structs (their module may rely on there being one value: a DRBG state, a key's use count, a key it zeroises); `sensitive` structs (their access rules do not yet extend to another actor); structs with a `private` field (an invariant of their module); every struct declared in Seachest; a struct or enum with a modifier this table does not name; a Move type reached through a struct, `List` or `Map` (another name for the container would keep the authority or the secret: a struct with a `Secret` field is NotSendable); any type containing one of these; any type this table does not name |
 
 - **Strings (D24).** The type `string` is Copy: a string computed at run time lives in the heap of
   the actor that made it, and a type cannot say whether a value was computed. A string literal is
@@ -527,16 +528,37 @@ special rule. Anything not named below is NotSendable: the classification fails 
 - **Static values are never pointers into a sender's heap.** Today `int?` and every enum value are
   allocated on the heap; P3 rebuilds such a value in the receiver (its tag or its integer) unless
   it lives in static data, and P2 moves string literals' storage out of every actor heap.
-- **Move is not yet checked; A10 will require it.** Today nothing is sent, and host handles are not
-  linear in the checker. Move is sound only once A10's send rule enforces: (a) a Move value is sent
-  only from a local binding that is dead afterwards and has no other live alias, so host handles
-  and every enum or optional carrying one become affine (assignment and a `match` or `if (let ...)`
-  binding consume them); (b) never from a field, from a parameter still used afterwards, or from a
-  closure capture; (c) close and ownership tracking move to the receiver. A user's
-  `linear struct` is not Move: it stands for a resource of the actor that holds it.
-- **Secret.** A `Secret` is Copy (D25). A10's deep copy must place it in the receiver's secret
-  pages, zeroised when freed; the sender's copy stays live, so the key material is resident twice
-  until one side drops it.
+- **Move is not yet checked; A10 will require it.** Today nothing is sent, and host handles and
+  `Secret` values are not linear in the checker. Move is sound only once A10 enforces the rules
+  below, which make host handles, `Secret` values and every enum or optional carrying one affine
+  (used at most once), so that no second name for a value survives to become a cross-heap alias
+  once it is sent. A10 implements exactly this list:
+  1. **Consuming operations.** Each of these consumes a Move value held in a local: sending it;
+     assigning it to another variable; binding it in a `match` or `if (let ...)`; passing it as an
+     argument to a function, a method or an enum constructor (after `Sealed s = Sealed.Key(k);`
+     the name `k` is dead); using it as a field value of a struct literal; wrapping it in an
+     optional; returning it.
+  2. **Only locals are consumed.** A Move value is read only from a local binding that is still
+     live, and only by a consuming operation. Reading one out of any other place (a field
+     `x.f` or `self.f`, a `List` or `Map` element, a parameter that is still used afterwards) is
+     refused, except by an operation that moves it out and leaves the place without it.
+  3. **Dead after use.** After a consuming operation the local is dead: any later use is refused.
+  4. **Branches.** At the join of `if`, `match` and `&&`/`||`, a value consumed on any path is dead
+     afterwards.
+  5. **Loops.** A Move local declared outside a loop may not be consumed inside the loop unless it
+     is assigned a fresh value on every iteration before the next consumption.
+  6. **Closures.** Capturing a Move value consumes it. The value may not be consumed inside the
+     closure's body (a closure may run many times), and the closure that captured it is itself not
+     sendable (A4: function values are NotSendable).
+  7. **Ownership.** Close and ownership tracking move to the receiver with the value.
+
+  A user's `linear struct` is not Move: it stands for a resource of the actor that holds it.
+- **Secret.** A `Secret` is Move (decision 1 of 11 December 2026, revising D25, which had it
+  copied into the receiver's secret pages). The sender gives it up, so only one copy of the key
+  material exists; A10 enforces the move as for every Move type. Like a host authority, a `Secret`
+  reached through a struct, `List` or `Map` is NotSendable, because another name for the container
+  would keep it; an optional or enum value carrying one directly (`Secret?`,
+  `Result<Secret, E>`) is Move.
 - **Opaque and module state.** An `opaque` struct, a struct with a `private` field and every
   Seachest struct are NotSendable, and so is anything that reaches one by any path (a field, a
   `List` or `Map` element, an optional, an enum payload, a generic instance's argument). There is
@@ -549,6 +571,55 @@ declared local of every function and test, one line
 initialiser's class differs from the type's (a string literal). Generic functions report one line
 per instance. `tests/sendable/table.cap` lists every type kind with its expected class, and
 `tests/sendable/seachest/probe.cap` Seachest's types.
+
+## Concurrency: constants confined
+
+**Status:** not yet stable. Part A5 of the concurrency plan
+(`docs/proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md`, decision D5 option (a), adopted by David on
+10 December 2026). A constant is set once, before `main` runs, and any function may read it by
+name, so under the actor model a constant whose value has identity is state shared by every
+actor that reads it. The rule: **a constant that is not Static may be read only by sequential code
+and by `actor Main`.** Capstan has no actors yet, so nothing is refused: the checker computes what
+the rule needs (`const_read_summaries` in `compiler/checker.cap`), and actor declarations (A9)
+will apply it by calling `check_confined_constants` for the constructor and every behaviour of
+every actor other than `actor Main`, which will be `error[CWE-567]`. Nothing changes at run time.
+Stage 0 performs none of this.
+
+- **Static constants.** A constant is Static when its type is Static in the sendable
+  classification (`int`, `bool`, an enum without payloads, an optional of these), or when its
+  initialiser is a string literal: its value is then the literal's static data, which is in no
+  actor's heap (D24). Every other constant is *confined*: `string` computed at start-up, structs,
+  enums with payloads, `List`, `Map`, function values and the rest. A constant's initialiser is
+  not a read by an actor: it runs once, before `main`.
+- **Static constants are read in place, so their storage is in no actor heap (P2).** Today an
+  `int?`, every enum value and a string are heap objects, so a Static constant of such a type (an
+  `int?`, a plain enum value, a string literal, an enum computed at start-up) is a pointer into the
+  heap of the code that initialised it. When per-actor heaps exist, an actor reading one would
+  hold a pointer into another heap; P2 must therefore place every Static constant's value outside
+  any actor heap (in static data or an immutable area no collector frees), as it does for string
+  literals.
+- **What a function may read.** For every function and policy, the checker computes the confined
+  constants that running it may read: by name in its own body, or through anything it may run, to
+  a fixed point. What a body may run is what the constant-order rule follows: calls (methods,
+  generic instances and interface methods are resolved to their function by then), the policy of
+  a protected function, `authorize` and the test assertions, Seachest's function behind a hash
+  builtin, and a closure where it is created. Counting a closure where it is created is sound
+  because a function value is NotSendable and cannot be held by a Static constant: every closure
+  an actor calls was created by code the actor itself runs.
+- **Where the rule bites.** A9 checks the constructor and behaviours of each actor except
+  `actor Main`; the message names the chain of calls that reaches the constant. The way out is to
+  pass the value to the actor in a message or at spawn (it is copied, D1), or to make the
+  constant Static.
+
+`capstanc check --const-reads files...` checks the program and then prints one line
+`file:line: const-reads constant NAME: type: Static|confined` for every constant, and one line
+`file:line: const-reads f() reads A, B` for every function and policy that may read a confined
+constant (a closure is shown as `a closure`, an instance with its type arguments).
+`tests/confined/table.cap` covers each way a read can be reached.
+`capstanc check --const-reads-as-actor FUNCTION files...` applies the rule, through
+`check_confined_constants`, to one function as if it were the behaviour of an actor other than
+`actor Main`, so the rule and its message are tested before actors exist. Only one query flag is
+accepted at a time.
 
 ## Statements
 
@@ -1113,6 +1184,7 @@ When the language gains a feature, add its area here and its tests together.
 | `decl.try` | `Result` and `?` error propagation |
 | `decl.closure` | function types and closures |
 | `concurrency.sendable` | the sendable classification (not yet stable): Static, Copy, Move, NotSendable |
+| `concurrency.confined` | constants confined (not yet stable): which constants are not Static, and which functions may read them |
 | `stmt.control` | `if`, `while`, `for`, `break`, `continue` |
 | `stmt.assign` | assignment and compound assignment, `++`, `--` |
 | `stmt.match` | `match`, exhaustiveness, bindings |
