@@ -22,6 +22,9 @@ the fail-closed handling in force and, where one exists, the reading the text se
 | `verification/ccam_m_eval.cap` | The reference evaluator: values, frames, heap, effects, trace and outcomes |
 | `verification/ccam_m_v01.cap` | v0.1 programs (the in-memory form of `ccam_calls.cap`) as v0.2-M documents, for M-SUB-01 |
 | `verification/ccam_m_eval_tests.cap` | Evaluator conformance vectors, including the M-SUB-01 differential runs against the v0.1 call machine |
+| `verification/ccam_m_charges.cap` | Charge comparison between two programs on one input (for the optimiser rule proposed in #1091, Q4) |
+| `verification/ccam_m_testkit.cap` | Builders shared by the vector files (test support only) |
+| `verification/ccam_m_heap_tests.cap` | Heap vectors: unobservable collection, the envelope, the wiping log, charge comparison |
 | `tests/test_ccam_m_schema.py` | Keeps the schema in agreement with the validator (opcode sets, closed objects, type-tag pattern; with `jsonschema` installed, sample documents and negative controls) |
 
 The resolved program is an opaque struct: only `ccam_m.cap` builds or reads it, and the
@@ -133,6 +136,31 @@ return values or copies (`ccam_m_outcome`, `ccam_m_trace`, `ccam_m_steps`,
   `flush`, with their bytes) and the outcome (`Halt`, `HaltVoid`, `Exit`, or `Trap` with code,
   function, instruction index and detail: the reason of an explicit trap, the diagnostic index
   of `check_failed`).
+
+## 3b. Collection and charge comparison
+
+- **Collection (M-GC-01).** With `collect_every = k > 0` the evaluator reclaims every object
+  unreachable from the current roots before every k-th allocation. A reclaimed byte string is
+  zeroed before it is dropped and each reclamation is logged (`CCAMMReclaim`: object, kind,
+  label, length, wiped), which is how the reference collector models §11 obligation 4. Marking
+  that reaches a reclaimed object sets `collector_defect`. The vectors run programs with
+  collection off, before every allocation and before every third, and require the same trace,
+  outcome, step count and peak reachable size: collection is unobservable, including where the
+  envelope traps.
+- **The wiping log is self-attesting** (review, LOW): the evaluator zeroes a byte string and then
+  records that it holds only zeros, so the log shows the reference collector does what §11
+  obligation 4 asks of a native one; it is not evidence about any native collector, whose wiping
+  must be shown by its own tests. When a run ends, the evaluator also zeroes every live `secret`
+  byte string (`ccam_m_exit_wipes`) and its own copy of the environment values
+  (`ccam_m_input_wiped`).
+- **Charge comparison.** `ccam_m_compare_charges(a, b, config, input)` runs two validated programs
+  on the same input and reports whether they are observably equivalent (same trace; same
+  outcome kind, value, trap code, explicit-trap reason and failed check's diagnostic entry; trap
+  locations are ignored, since an optimisation may move them), whether B's steps and peak
+  reachable size are at most A's, and whether the comparison is conclusive (no resource trap in
+  either run: `step_limit_exceeded`, `call_depth_exceeded` and `heap_exhausted` depend on the
+  charges themselves). The profile states no relation between two programs: this is the harness
+  for the rule the optimiser design proposes (#1091, Q4), not an obligation of the profile.
 
 ## 4. Open questions for the project owner
 
