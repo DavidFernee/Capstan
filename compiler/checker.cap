@@ -271,7 +271,19 @@ void expect_type(Checker c, Node at, Type from, Type to, string where) {
             }
         }
     }
+    // Decision 16 (and the review item after it): in the compiler's own whole pinned program the
+    // exemption covers value flows, so a label may be dropped by assignment there and nowhere else.
+    if (c.whole_pinned) { from = unlabel_deep(from); }
     if (!assignable(from, to)) { mismatch(c, at, from, to, where); }
+}
+
+// t with every label removed, inside lists, maps and optionals too.
+Type unlabel_deep(Type t) {
+    if (is_labelled(t)) { return mk_type(t.k); }
+    if (t.args.len() == 0) { return t; }
+    List<Type> args = new List<Type>();
+    for (int i = 0; i < t.args.len(); i += 1) { args.push(unlabel_deep(t.args[i])); }
+    return new Type{k: t.k, name: t.name, args: args};
 }
 
 // The node expect_type() should look at: where LogText is wanted, the value itself (so that it
@@ -1901,6 +1913,16 @@ Type check_binary(Checker c, Node e) {
         if (ctx_k == TY_HTML) { esc = "escape_html()"; }
         if (ctx_k == TY_LOG) { esc = "escape_log()"; }
         if (ctx_k == TY_CSV) { esc = "escape_csv()"; }
+        // Decision 11: the digits of a labelled number are Tainted text, but they may join LogText
+        // as they stand, like a number hole of println: LogText cannot be compared, so the digits
+        // decide nothing, and digits need no encoding.
+        if (ctx_k == TY_LOG && e.kids.len() == 2) {
+            for (int dk = 0; dk < 2; dk += 1) {
+                if (ty_of(e.kids[dk]).k == TY_TAINT && labelled_digits(c, e.kids[dk], 0)) { retype_digits(e.kids[dk]); }
+            }
+            a = ty_of(e.kids[0]);
+            b = ty_of(e.kids[1]);
+        }
         if (a.k == TY_TAINT || b.k == TY_TAINT) {
             error_at(c.ctx, e, "CWE-116", "untrusted input cannot be joined to " + type_str(mk_type(ctx_k)) + " unescaped; wrap it in " + esc);
             return mk_type(TY_ERR);
@@ -2019,14 +2041,21 @@ Type check_method(Checker c, Node e) {
         return mk_type(TY_ERR);
     }
     if (is_stringish(rt)) {
-        // An index computed from input selects by input, so the byte it reads is labelled (R2).
-        // (The length and the bytes of Tainted text become labelled with the decoder boundary,
-        // IMPLICIT-FLOW-V0.1 §8 step 3.)
-        if (m == "len") { want_args(c, e, 1, 0, "len"); return mk_type(TY_INT); }
+        // IMPLICIT-FLOW-V0.1 R1 and R2: the length and the bytes of input are input (Tainted int),
+        // and byte or positional access to input (at, slice) is reserved for audited decoders:
+        // a file pinned in decoder_pins, or any file of the compiler's own whole pinned program
+        // (decision 16). Everywhere else input is decomposed by declared operations only
+        // (validators, regex with a constant pattern, lib/std/text's split and searches).
+        Type scalar = mk_type(TY_INT);
+        if (rt.k == TY_TAINT) { scalar = mk_labelled(TY_INT); }
+        if (m == "len") { want_args(c, e, 1, 0, "len"); return scalar; }
+        if ((m == "at" || m == "slice") && rt.k == TY_TAINT && !file_is_decoder(c, e.file) && !c.whole_pinned) {
+            error_at(c.ctx, e, "CWE-20", m + "() on untrusted input is reserved for the audited decoders (IMPLICIT-FLOW-V0.1 R1): decompose input with a validator, a regex with a constant pattern, or lib/std/text (split, find, prefix and suffix tests)");
+        }
         if (m == "at") {
             want_args(c, e, 1, 1, "at");
             if (e.kids.len() == 2) { expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), "at()"); }
-            return label_join(mk_type(TY_INT), ty_of(e.kids[e.kids.len() - 1]), ty_of(e.kids[e.kids.len() - 1]));
+            return label_join(scalar, ty_of(e.kids[e.kids.len() - 1]), ty_of(e.kids[e.kids.len() - 1]));
         }
         if (m == "slice") {
             want_args(c, e, 1, 2, "slice");
@@ -3607,7 +3636,7 @@ void check_stmt(Checker c, Node s) {
             }
             if (!ctx_ok && !(tt.k == TY_INT && rv.k == TY_INT) && !(s.s == "+=" && is_stringish(tt) && is_stringish(rv) && (tt.k == TY_TAINT || rv.k == TY_STR))) {
                 error_at(c.ctx, s, "", "'" + s.s + "' is not defined for " + type_str(tt) + " and " + type_str(rv));
-            } else if (tt.k == TY_INT && is_labelled(rv) && !is_labelled(tt)) {
+            } else if (tt.k == TY_INT && is_labelled(rv) && !is_labelled(tt) && !c.whole_pinned) {
                 // `k += b` is `k = k + b`: the result carries b's label, which an int cannot hold (R2).
                 error_at(c.ctx, s, "", "type mismatch in '" + s.s + "': expected int, found Tainted int (the result of '" + s.s + "' with a Tainted int is a Tainted int)");
             }

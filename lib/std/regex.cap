@@ -114,15 +114,15 @@ const int RX_MAX_WORK = 1000000;
 // -1 if no well-formed sequence starts there (RFC 3629 table 3-7, as std/utf8). i must be in
 // range. Kept private here, rather than imported from std/utf8, because the VM needs the value
 // and the length together at each position, which std/utf8 does not export.
-private int rx_decode(Tainted t, int i) {
-    int n = t.len();
-    int b0 = t.at(i);
+private Tainted int rx_decode(Tainted t, int i) {
+    Tainted int n = t.len();
+    Tainted int b0 = t.at(i);
     if (b0 < 0x80) { return b0 * 8 + 1; }
     if (b0 < 0xC2) { return -1; }
     int need = 0;
     int lo = 0x80;
     int hi = 0xBF;
-    int v = 0;
+    Tainted int v = 0;
     if (b0 < 0xE0) {
         need = 1;
         v = b0 & 0x1F;
@@ -140,11 +140,11 @@ private int rx_decode(Tainted t, int i) {
         return -1;
     }
     if (i + need >= n) { return -1; }
-    int b1 = t.at(i + 1);
+    Tainted int b1 = t.at(i + 1);
     if (b1 < lo || b1 > hi) { return -1; }
     v = v * 64 + (b1 & 0x3F);
     for (int k = 2; k <= need; k += 1) {
-        int bk = t.at(i + k);
+        Tainted int bk = t.at(i + k);
         if (bk < 0x80 || bk > 0xBF) { return -1; }
         v = v * 64 + (bk & 0x3F);
     }
@@ -153,10 +153,10 @@ private int rx_decode(Tainted t, int i) {
 
 // Whether t is valid UTF-8.
 private bool rx_valid_utf8(Tainted t) {
-    int i = 0;
-    int n = t.len();
+    Tainted int i = 0;
+    Tainted int n = t.len();
     while (i < n) {
-        int d = rx_decode(t, i);
+        Tainted int d = rx_decode(t, i);
         if (d < 0) { return false; }
         i += d % 8;
     }
@@ -637,10 +637,10 @@ private int rx_build(string pattern, List<Regex> out) {
     if (pattern.len() > REGEX_MAX_PATTERN) { return REGEX_ERR_TOO_LONG; }
     Tainted t = taint(pattern);
     if (!rx_valid_utf8(t)) { return REGEX_ERR_UTF8; }
-    List<int> cps = new List<int>();
-    int i = 0;
+    List<Tainted int> cps = new List<Tainted int>();
+    Tainted int i = 0;
     while (i < t.len()) {
-        int d = rx_decode(t, i);
+        Tainted int d = rx_decode(t, i);
         cps.push(d / 8);
         i += d % 8;
     }
@@ -730,7 +730,7 @@ export opaque struct RegexMatch {
     int st;
     Tainted input;
     List<int> caps;
-    int used;
+    Tainted int used;
 
     // REGEX_MATCHED, REGEX_NO_MATCH, REGEX_OVER_BUDGET or REGEX_BAD_UTF8.
     int status() { return self.st; }
@@ -742,7 +742,7 @@ export opaque struct RegexMatch {
     bool refused() { return self.st == REGEX_OVER_BUDGET || self.st == REGEX_BAD_UTF8; }
 
     // The steps the match took (at most the budget it was given).
-    int steps() { return self.used; }
+    Tainted int steps() { return self.used; }
 
     // The byte offset where group k starts, or -1 if it did not take part (or k is out of range).
     int start(int k) {
@@ -785,7 +785,7 @@ struct RxVM {
     List<int> sb;
     int sp;
     List<int> cur;
-    int steps;
+    Tainted int steps;
     int budget;
     bool over;
 }
@@ -819,9 +819,9 @@ private bool rx_spend(RxVM vm, int n) {
 
 // Adds the thread at pc, position pos, with the captures in vm.cur, to list l, following every
 // epsilon transition in priority order. Each pc is explored at most once per list (vm.mark).
-private void rx_add(RxVM vm, RxList l, int pc0, int pos) {
+private void rx_add(RxVM vm, RxList l, int pc0, Tainted int pos) {
     Regex re = vm.re;
-    int n = vm.input.len();
+    Tainted int n = vm.input.len();
     vm.sp = 0;
     rx_push(vm, 0, pc0, 0);
     while (vm.sp > 0) {
@@ -858,7 +858,7 @@ private void rx_add(RxVM vm, RxList l, int pc0, int pos) {
     }
 }
 
-private bool rx_class_has(Regex re, int k, int cp) {
+private bool rx_class_has(Regex re, int k, Tainted int cp) {
     int f = re.cls_first[k];
     bool inside = false;
     for (int i = f; i < f + re.cls_count[k]; i += 1) {
@@ -877,7 +877,7 @@ private RegexMatch rx_run(Regex re, Tainted input, int max_steps, bool full) {
     int ncap = 2 * (re.ngroups + 1);
     List<int> none_caps = new List<int>();
     int m = re.op.len();
-    int n = input.len();
+    Tainted int n = input.len();
     // Setup and validation are charged before they are done, so a budget below their cost
     // allocates nothing and reads nothing.
     int setup = rx_setup(re);
@@ -904,13 +904,13 @@ private RegexMatch rx_run(Regex re, Tainted input, int max_steps, bool full) {
     bool matched = false;
     rx_fresh(vm);
     rx_add(vm, clist, 0, 0);
-    int pos = 0;
+    Tainted int pos = 0;
     while (!vm.over) {
         if (clist.count == 0 && (matched || full)) { break; }
-        int cp = -1;
-        int len = 0;
+        Tainted int cp = -1;
+        Tainted int len = 0;
         if (pos < n) {
-            int d = rx_decode(input, pos);
+            Tainted int d = rx_decode(input, pos);
             cp = d / 8;
             len = d % 8;
         }
@@ -920,7 +920,7 @@ private RegexMatch rx_run(Regex re, Tainted input, int max_steps, bool full) {
             int pc = clist.pc[i];
             int op = re.op[pc];
             if (!rx_spend(vm, 1)) { break; }
-            bool take = false;
+            Tainted bool take = false;
             if (op == RX_I_MATCH) {
                 if (!full || pos == n) {
                     if (!rx_spend(vm, ncap)) { break; }
