@@ -88,7 +88,10 @@ undeclared descriptor. Recursive record types are allowed (through references).
 
 Every descriptor and every function names the **module** that declares it (a name, as for
 descriptors). A descriptor may carry attributes: `opaque` on a record (SPEC's opaque struct) or
-on a variant group (an opaque enum), and `linear` on a record (SPEC's linear struct). A record
+on a variant group (an opaque enum), and `linear` on a record (SPEC's linear struct; refused as
+`undecided:G2-14` until the validator checks linearity, since a construction rule alone would
+leave a linear value free to be copied, dropped or stored). An empty module is refused, so a
+lowering cannot leave one unset. A record
 field may be **private to** a module, which must be the record's own; every field of an opaque
 record is private to its module. The validator **derives** who may do what from these
 declarations alone; the program supplies no lists of permitted functions:

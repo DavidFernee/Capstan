@@ -22,9 +22,9 @@ import "ccam_m_labels.cap";
 
 export const string CCAM_M_PROFILE = "ccam-0.2-m";
 
-// The module the constructors below give a function or descriptor; a test or a lowering sets
-// its own.
-export const string CCAM_M_DEFAULT_MODULE = "main";
+// The constructors below leave a function's or descriptor's module empty, which the validator
+// refuses (invalid_module): a lowering or a test must name every module (review of #1131, C1).
+export const string CCAM_M_DEFAULT_MODULE = "";
 
 export struct CCAMMField {
     string type;
@@ -652,6 +652,10 @@ bool ccam_m_validate_descriptors(CCAMMCheck c, CCAMMProgram p, Map<int> names, L
             string at = d.attributes[a];
             if (at == "sensitive") { return ccam_m_fail(c, "undecided:G2-4b"); }
             if (at == "lockable") { return ccam_m_fail(c, "undecided:G3-4"); }
+            // Review of #1131, B1: construction alone does not make a value linear; a linear
+            // value could still be copied, dropped, put in an array or held in a constant. Refused
+            // until the linearity analysis (G2-14) lands.
+            if (at == "linear") { return ccam_m_fail(c, "undecided:G2-14"); }
             if (at == "opaque" && !opaque_attr && kind != CCAM_M_DESC_ARRAY) {
                 opaque_attr = true;
             } else {

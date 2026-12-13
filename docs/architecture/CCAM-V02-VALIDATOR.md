@@ -48,8 +48,10 @@ A program is an object with exactly `profile` (`"ccam-0.2-m"`, §14), `entry`, `
   are 1–256 bytes of `[A-Za-z_][A-Za-z0-9_.:]*`, compared byte for byte. A type may name any
   declared descriptor, so recursion through references is allowed. Attributes (G2-4, profile
   §3a): `opaque` and `linear` on records, `opaque` on variant groups, none on arrays, each at most
-  once (`invalid_attribute`); `sensitive` is `undecided:G2-4b` and `lockable` `undecided:G3-4`
-  until their parts of the stack. `private_to` is empty or a module, which for every record but
+  once (`invalid_attribute`); `sensitive` is `undecided:G2-4b`, `linear` `undecided:G2-14` (review
+  of #1131, B1: construction alone does not make a value linear) and `lockable`
+  `undecided:G3-4` until their parts of the stack. The constructors leave the module empty,
+  which is `invalid_module`; the vectors name `main` through the testkit's `t_*` wrappers. `private_to` is empty or a module, which for every record but
   the globals record must be the record's own (`invalid_privacy`); a malformed module is
   `invalid_module`.
 - **Functions** carry a `module` too (`invalid_module`).

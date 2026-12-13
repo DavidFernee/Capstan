@@ -4,6 +4,7 @@
 // for each validation rule: each negative vector changes one thing in the accepted program and
 // names the error it must produce. Profile: docs/architecture/CCAM-V02-MANAGED.md.
 import "ccam_m.cap";
+import "ccam_m_testkit.cap";
 
 // Registers of the base entry function.
 const int R_OUT = 0;
@@ -43,27 +44,27 @@ CCAMMProgram base() {
     CCAMMProgram p = ccam_m_program("main");
     p.manifest.push("out");
     p.manifest.push("exit");
-    CCAMMDescriptor pt = ccam_m_record("Pt");
+    CCAMMDescriptor pt = t_record("Pt");
     ccam_m_add_field(pt, "int", true);
     ccam_m_add_field(pt, "int", false);
     p.descriptors.push(pt);
-    p.descriptors.push(ccam_m_array("Ints", "int"));
-    CCAMMDescriptor node = ccam_m_record("Node");
+    p.descriptors.push(t_array("Ints", "int"));
+    CCAMMDescriptor node = t_record("Node");
     ccam_m_add_field(node, "ref Node?", true);
     ccam_m_add_field(node, "cap out", false);
     p.descriptors.push(node);
-    CCAMMDescriptor circle = ccam_m_record("Circle");
+    CCAMMDescriptor circle = t_record("Circle");
     ccam_m_add_field(circle, "int", false);
     p.descriptors.push(circle);
-    p.descriptors.push(ccam_m_record("Square"));
+    p.descriptors.push(t_record("Square"));
     List<string> members = new List<string>();
     members.push("Circle");
     members.push("Square");
-    p.descriptors.push(ccam_m_group("Shape", members));
+    p.descriptors.push(t_group("Shape", members));
     p.literals.push(ccam_m_ascii("hello"));
     p.diagnostics.push(new CCAMMDiagnostic{message: "index check", cwe: 125, location: "t.cap:1:1"});
 
-    CCAMMFunction f = ccam_m_function("main", base_types(), 2, "int");
+    CCAMMFunction f = t_function("main", base_types(), 2, "int");
     List<CCAMMInstr> c = f.instructions;
     c.push(ccam_m_const_i(R_I0, 2));                                           // 0
     c.push(ccam_m_const_i(R_I1, 3));                                           // 1
@@ -107,12 +108,12 @@ CCAMMProgram base() {
     List<string> ht = new List<string>();
     ht.push("int");
     ht.push("int");
-    CCAMMFunction h = ccam_m_function("helper", ht, 1, "int");
+    CCAMMFunction h = t_function("helper", ht, 1, "int");
     h.instructions.push(ccam_m_op3("mul_i", 1, 0, 0));
     h.instructions.push(ccam_m_op1("ret", 1));
     p.functions.push(h);
 
-    CCAMMFunction v = ccam_m_function("nothing", new List<string>(), 0, "void");
+    CCAMMFunction v = t_function("nothing", new List<string>(), 0, "void");
     v.instructions.push(ccam_m_instr("ret_void"));
     p.functions.push(v);
     return p;
@@ -169,20 +170,20 @@ test "v0.2-M: descriptor table" {
     ccam_m_add_field(p.descriptors[0], "ref Missing", false);
     assert(verdict(p) == "unknown_descriptor");
     p = base();
-    p.descriptors.push(ccam_m_array("Caps", "cap out"));
+    p.descriptors.push(t_array("Caps", "cap out"));
     assert(verdict(p) == "capability_in_array");
     p = base();
-    CCAMMDescriptor holder = ccam_m_record("Holder");
+    CCAMMDescriptor holder = t_record("Holder");
     ccam_m_add_field(holder, "cap env", false);
     p.descriptors.push(holder);
     assert(verdict(p) == "capability_not_in_manifest");
     p = base();
-    p.descriptors.push(ccam_m_group("Empty", new List<string>()));
+    p.descriptors.push(t_group("Empty", new List<string>()));
     assert(verdict(p) == "empty_variant_group");
     p = base();
     List<string> m = new List<string>();
     m.push("Ints");
-    p.descriptors.push(ccam_m_group("Bad", m));
+    p.descriptors.push(t_group("Bad", m));
     assert(verdict(p) == "variant_member_not_record");
     p = base();
     p.descriptors[5].members.push("Circle");
@@ -190,12 +191,12 @@ test "v0.2-M: descriptor table" {
     p = base();
     List<string> m2 = new List<string>();
     m2.push("Circle");
-    p.descriptors.push(ccam_m_group("Other", m2));
+    p.descriptors.push(t_group("Other", m2));
     assert(verdict(p) == "member_of_two_groups");
     p = base();
     List<string> m3 = new List<string>();
     m3.push("Missing");
-    p.descriptors.push(ccam_m_group("Other", m3));
+    p.descriptors.push(t_group("Other", m3));
     assert(verdict(p) == "unknown_descriptor");
 }
 
@@ -242,17 +243,17 @@ test "v0.2-M: every label of the profile is a type, except sql and shell (Q-L5)"
     p.functions[1].register_types.push("bytes tainted");
     assert(verdict(p) == "ok");
     p = base();
-    CCAMMDescriptor sec = ccam_m_record("Sec");
+    CCAMMDescriptor sec = t_record("Sec");
     ccam_m_add_field(sec, "bytes secret", false);
     p.descriptors.push(sec);
     assert(verdict(p) == "ok");
     p = base();
-    p.descriptors.push(ccam_m_array("Pages", "bytes html?"));
+    p.descriptors.push(t_array("Pages", "bytes html?"));
     assert(verdict(p) == "ok");
     p = base();
     List<string> lt = new List<string>();
     lt.push("bytes log");
-    CCAMMFunction logger = ccam_m_function("logger", lt, 0, "bytes log");
+    CCAMMFunction logger = t_function("logger", lt, 0, "bytes log");
     logger.instructions.push(ccam_m_bytes_lit(0, 0));
     logger.instructions.push(ccam_m_op1("ret", 0));
     p.functions.push(logger);
@@ -261,7 +262,7 @@ test "v0.2-M: every label of the profile is a type, except sql and shell (Q-L5)"
     p.functions[1].register_types.push("bytes sql");
     assert(verdict(p) == "undecided:Q-L5");
     p = base();
-    CCAMMDescriptor sh = ccam_m_record("Sh");
+    CCAMMDescriptor sh = t_record("Sh");
     ccam_m_add_field(sh, "bytes shell?", false);
     p.descriptors.push(sh);
     assert(verdict(p) == "undecided:Q-L5");
@@ -498,7 +499,7 @@ test "v0.2-M: arrays" {
     put(p, 11, ccam_m_op3("array_set", R_PT, R_I1, R_I0));
     assert(verdict(p) == "descriptor_mismatch");
     p = base();
-    p.descriptors.push(ccam_m_array("Ints2", "int"));
+    p.descriptors.push(t_array("Ints2", "int"));
     p.functions[0].register_types.push("ref Ints2");
     put(p, 13, ccam_m_op5("array_copy", R_INTS, R_I1, 13, R_I1, R_I1));
     assert(verdict(p) == "type_mismatch");
@@ -618,7 +619,7 @@ CCAMMProgram caps_program(List<string> manifest) {
     }
     t.push("int");
     t.push("bytes trusted");
-    CCAMMFunction f = ccam_m_function("main", t, manifest.len(), "int");
+    CCAMMFunction f = t_function("main", t, manifest.len(), "int");
     f.instructions.push(ccam_m_const_i(manifest.len(), 0));
     f.instructions.push(ccam_m_op1("ret", manifest.len()));
     p.functions.push(f);
