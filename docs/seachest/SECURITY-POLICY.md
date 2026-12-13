@@ -178,8 +178,9 @@ SHA-256 CAST) and checks the input as `seachest_sha256` does (at most 64 MiB of 
 known-answer test puts the module in the process-wide error state, as a handle's failed self-test
 does. The digest is `sc_sha256`, the module's one SHA-256 implementation. Its result is never
 approved: no integrity test vouches for the code that computed it, and its result type,
-`SeachestUnapprovedDigest.Ok(digest)`, has no approved field to set. It is the one service that
-outputs data before the integrity test (§10, "The one exception"; §13, item 10). (The
+`SeachestUnapprovedDigest.Ok(digest)`, has no approved field to set. It is the one production
+service that outputs data before the integrity test; the test handles do too, in test builds
+only (§10, "Data output before the integrity test"; §13, item 10). (The
 known-answer test runs before each digest, not once per process, because the process-wide flags
 have no free bit.)
 
@@ -387,10 +388,20 @@ must be assessed again on each tested platform ([ENTROPY.md](ENTROPY.md)):
 | Operational | the above | all (a digest-only handle: the digests, status, self-test and zeroise) | any self-test, PCT, health-test or integrity failure: error; `seachest_zeroise`: zeroised |
 | Zeroised | `seachest_zeroise` | status only (every other service returns `Error`) | a new handle (`seachest_open()` or `seachest_open_digests()`) |
 | Error | any failure | status only | process exit |
+| Test (test toolchain only) | `seachest_open_known_answer_test()` (DRBG seeded from the caller's bytes), `seachest_open_for_failure_test()` (self-tests made to fail) | all, never approved; no integrity test is run | any failure: error (a failure the test caused on purpose stays the handle's own) |
 
-**The one exception: the handle-free digest outputs data before the integrity test.**
-*(Draft pending the review session's sign-off after independent review, #1033.)*
-`seachest_sha256_unapproved` (§4) runs SHA-256's known-answer test before every digest but not
+**Data output before the integrity test.**
+*(Draft pending the review session's sign-off after independent review, #1033.)* Two kinds of
+service output data without the integrity test having passed, and neither is ever approved:
+
+- **The test handles.** `seachest_open_known_answer_test` and `seachest_open_for_failure_test`
+  never run the integrity test, yet serve every service (digests, DRBG output, keys,
+  ciphertexts) with `approved = false`. They are test services (CWE-489): only pinned tests,
+  built with `--seachest-tests` by the test toolchain, may open them, and a production compiler
+  refuses every call. (The known-answer-test handle's gate is the companion pull request to this
+  one; until it merges, any program can open that handle, which is item 8 of §13.)
+- **The handle-free digest**, the one production service outside the requirement.
+  `seachest_sha256_unapproved` (§4) runs SHA-256's known-answer test before every digest but not
 the integrity test, so it can output a digest while the module is still pre-operational: before
 any handle or builtin has run the integrity test in the process, or in a process that never runs
 it. ISO/IEC 19790:2012 requires the pre-operational self-tests to pass before the module outputs
@@ -403,6 +414,11 @@ sealed Seachest block, and the runtime builds the sealed image as a list of 8-by
 about 0.25 s, which breaks the compiler's 64 MiB self-compilation bound. That cost belongs to the
 runtime, not to the test; once the runtime streams the integrity hash, the service should run
 the integrity test (once per process, through the existing flag) and this exception should go.
+The Capstan compiler computes with it the reference digest it seals into every native image
+carrying Seachest, against which that image's own integrity test later compares: the reference
+is produced by a non-approved digest of a module whose own integrity test has not run in the
+compiler (only its SHA-256 known-answer test has). A wrong reference would make the program's
+integrity test fail, closed, not pass.
 
 ## 11. Life-cycle assurance
 
@@ -500,7 +516,7 @@ These are known gaps, stated so a laboratory and NIST see them up front.
 10. **The handle-free digest before the integrity test.** *(Draft pending the review session's
    sign-off after independent review, #1033.)* `seachest_sha256_unapproved`
    (`lib/seachest/sha256_public.cap`) outputs a non-approved digest without running the
-   integrity test (§10, "The one exception"). The laboratory should confirm whether a
+   integrity test (§10, "Data output before the integrity test"). The laboratory should confirm whether a
    non-approved service may output data before the pre-operational integrity test passes
    (ISO/IEC 19790:2012 §7.10.2, to be confirmed), or whether the service must run the test, or
    must be outside the module boundary. The intended fix is to run the integrity test inside the

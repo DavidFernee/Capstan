@@ -13,7 +13,8 @@
   error state, runs SHA-256's known-answer test (a failure enters the process-wide error state)
   and checks the input as `seachest_sha256` does, then returns `sc_sha256`'s digest as
   `SeachestUnapprovedDigest.Ok(digest)`, which has no approved field (it is never approved). It
-  outputs data without the integrity test, an exception the security policy states (§10, §13). Its failure-test service is gated like the others (CWE-489). The checker's
+  outputs data without the integrity test, as the test handles do in test builds; the security
+  policy states both (§10, §13). The compiler's sealed reference digests come from it. Its failure-test service is gated like the others (CWE-489). The checker's
   public files are now `api.cap` and `sha256_public.cap`.
 - Seachest: `seachest_open_digests()`, a digest-only handle. It runs the integrity test and the
   digest self-tests like `seachest_open()` but has no noise source and no DRBG. It serves

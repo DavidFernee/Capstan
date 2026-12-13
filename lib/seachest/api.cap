@@ -1302,6 +1302,9 @@ private bool seachest_same_bytes(List<int> a, List<int> b) {
 // handle, so an approved key can never be used through a test handle whose DRBG a caller
 // seeded; and once its handle is in the error state or zeroised it is refused.
 private string seachest_key_refusal(SeachestModule m, SeachestModule owner, bool live) {
+    // A digest-only handle owns no key and uses none (it has no identity): refused outright,
+    // whatever seachest_ready would have said.
+    if (m.digests_only || owner.digests_only) { return SEACHEST_DIGESTS_ONLY; }
     if (!sc_same_bytes(m.id, owner.id)) { return "the key belongs to another module handle"; }
     if (owner.failed) { return "the module that made this key is in the error state"; }
     if (owner.zeroised) { return "the module that made this key was zeroised"; }
