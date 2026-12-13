@@ -66,7 +66,7 @@ def main():
                 cases += 1
         # Matching is how a caller uses a result: still allowed.
         ok = os.path.join(d, "match.cap")
-        open(ok, "w").write("void main() { SeachestModule m = seachest_open_known_answer_test(new List<int>(), new List<int>()); "
+        open(ok, "w").write("void main() { SeachestModule m = seachest_open(); "
                             "match (seachest_sha256(m, new List<int>())) { case Ok(dg, a) { println(to_text(dg.len()) + to_text(a)); } "
                             "case Error(why) { println(why); } } }\n")
         r = run([capstanc, "check", api, ok])
