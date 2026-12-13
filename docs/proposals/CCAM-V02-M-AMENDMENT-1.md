@@ -2,10 +2,17 @@
 
 **Status:** **group 1 accepted as a set** by the project owner on 13 December 2026, 11:54
 (`docs/architecture/DECISIONS-2026-12-13.md`, decision 6), which also chose to complete the
-profile in place as `ccam-0.2-m`. The password builtins are removed (decision 7), so G1-8 and
-G2-13 stand as written. Groups 2 and 3 remain proposed. Accepted answers are written into
-`CCAM-V02-MANAGED.md` and implemented, each with vectors, in step 2's stack; the validator keeps
-rejecting what groups 2 and 3 would decide.
+profile in place as `ccam-0.2-m`. The password builtins are removed (decision 7). Groups 2 and 3
+remain proposed. Accepted answers are written into `CCAM-V02-MANAGED.md` and implemented, each
+with vectors, in step 2's stack; the validator keeps rejecting what groups 2 and 3 would decide.
+
+**Revised on 14 December after two independent reviews.** Decisions made after group 1 was
+accepted (15: validators keep an origin mark; 14b/c: digests of marked data are compare-only;
+19: decoded numbers keep their label; 17, 18, and decision 1 of 14 December) contradict two
+accepted answers, G1-7 and G1-8. Their superseding revisions (R1, R2, below G1-15) **need David's
+re-approval**; until then neither is implemented. The review also reversed G3-2 (linearity is
+checked in v0.2-M, now G2-14), rewrote G2-3 and G2-4, and added G2-15 to G2-17 and G3-4. Every
+point left for David is in the numbered list at the end, "Decisions for David".
 
 Proposed by the review session's CCAM sub-agent, 13 December 2026, for acceptance as a set, as
 the G1 contract answers were accepted.
@@ -92,6 +99,9 @@ optionals and terminal output.
     field is already set.
   - `get_global dst, field` reads a field. It traps `uninitialised_field` if the field is unset.
   - The record is a root (§5).
+  - *As implemented (#1103, after review):* the validator proves definite assignment over
+    `init`, so a second write or an early read is a validation error (CWE-457) and the traps
+    are defensive; the globals record is never built by `new_record` nor a variant member.
 - **Reason:** constants cannot be changed after initialisation by any instruction, so a lowering
   bug cannot overwrite a constant.
 - **Grounding:** SPEC has no mutable globals, only constants. Constants get their values before
@@ -99,7 +109,8 @@ optionals and terminal output.
 - **Alternative:** a mutable globals record passed to the entry as a parameter, as §6 literally
   reads. It is simpler, but a lowering bug could then rewrite a constant.
 
-**G1-7. Q-L2: `relabel`.** *Settled in direction.*
+**G1-7. Q-L2: `relabel`.** *Settled in direction.* **Superseded by R1 below** (decision 15),
+pending David's re-approval; `relabel` stays deleted.
 - **Recommendation:** delete `relabel`. Every label change is an `intrinsic` that computes its
   result from its input bytes, with a declared label signature:
   - `escape_html`, `escape_log` and `escape_csv` give `html`, `log` and `csv`;
@@ -114,7 +125,8 @@ optionals and terminal output.
 - **Grounding:** S0 ("delete `check_laundering` and `trust()`"); SPEC's escapers, validators and
   `taint(s) → Tainted` (a `Secret` cannot be read).
 
-**G1-8. Q-I1: the intrinsic table.** *Settled in content.*
+**G1-8. Q-I1: the intrinsic table.** *Settled in content.* **Superseded by R2 below**
+(decisions 14 and 15), pending David's re-approval.
 - **Recommendation:** the closed table is:
   - the escapers and validators of G1-7, plus `taint`;
   - `secret_eq`, already an instruction.
@@ -178,10 +190,65 @@ no profile change.*
     the allocation exceeds G.
 
   The exact per-allocation mode stays for the conformance vectors and for charge comparison.
+- **Wiping (review note):** in the amortised mode a secret that becomes unreachable is reclaimed,
+  and so zeroed and logged in the wiping log, only at the next collection, which may be much
+  later than in the exact mode; until then its bytes stay in the evaluator's heap, bounded by G.
+  The end-of-run wipe (`ccam_m_exit_wipes`) still zeroes every live secret. This changes nothing
+  for native code, whose §11 obligation 4 is about its own collector, but the wiping log of an
+  amortised run must not be read as showing prompt wiping.
 - **Reason:** it conforms to §7 by construction and makes running the compiler in the evaluator
   feasible (step 2's acceptance).
 - **Grounding:** §7's must-succeed/may-trap envelope. The compiler's run allocates millions of
   objects.
+
+### Superseding revisions of G1-7 and G1-8 (need David's re-approval)
+
+**R1. Supersedes G1-7: intrinsics keep the origin mark.** *Design, re-approval needed.*
+- **Why G1-7 no longer stands:** decision 15 makes validators and escapers remove `Tainted` but
+  keep a "came from input" mark, which flows through everything computed from the value,
+  numbers included (decisions 15 and 19). G1-7's signatures (`validate_ident` gives
+  `bytes trusted?`, `validate_int` gives `int?`) drop that mark, so CCAM could not tell
+  `hash(validate_ident(x))` (refused by 14b) from `hash` of program-owned text (allowed).
+- **Recommendation:** every byte string and integer type carries, besides its label, an origin
+  mark: **none**, **marked** (came from input) or **derived** (computed from marked data by
+  arithmetic, byte access or a digest, not by a validator or escaper). Joins take the strongest.
+  Input effects give `tainted` and **marked**. The intrinsics compute their results and keep the
+  mark:
+  - `escape_html`, `escape_log`, `escape_csv`: `html`, `log`, `csv`, mark kept;
+  - `escape_json`: `trusted`, mark kept;
+  - `validate_ident`: `bytes trusted?`, mark kept; `validate_int`, `validate_range`: `int?`,
+    marked (an origin-marked integer, not a labelled one, as the source's lexer note of
+    13 December records);
+  - `taint`: any label except `secret` to `tainted`, mark kept, bytes unchanged;
+  - no intrinsic removes a mark, and every validator and escaper **refuses a derived operand**,
+    so a digest or a rebuilt string cannot be made storable by validating it again.
+  A comparison of a marked or derived value is a decision about input (R4, I5).
+- **Reason:** decision 15 states that no validator is exempt; without the mark in CCAM, a
+  lowering bug could turn validated input into program-owned data and reopen 14b and the
+  piece-by-piece rebuilding decision 15 closes.
+- **Grounding:** decisions 14b, 15, 19; the "derived" transfer rule of the source's laundering
+  analysis (`derived(unmark(e)) = true`, #1110). The CCAM rule lands with the source rule (I8),
+  in step 2.14 of the migration plan.
+
+**R2. Supersedes G1-8: the intrinsic table, and compare-only digests.** *Design, re-approval
+needed.*
+- **Recommendation:** the closed table is R1's escapers and validators, `taint`, `secret_eq` (an
+  instruction), `text_of_bytes` if G2-16 is accepted, and `unmark` (decision 10) only under
+  G2-15's exemption. Hashing and the rest of Seachest stay library code, compiled through CCAM
+  (G2-1). **14b in CCAM:** the result of any computation over derived data is derived (R1), and
+  an unkeyed digest is such a computation, whether Seachest's or written by hand. A **derived**
+  value is accepted only as an operand of a comparison (`bytes_eq`, `eq_i`, and the
+  constant-time comparison Seachest exposes), whose result is a decision about input; it reaches
+  no sink, no validator or escaper, no conversion to text, and no effect argument. Storing or
+  publishing goes through 14c's AES-CMAC under an opaque deployment key, whose result type
+  Seachest declares and G2-4 restricts to Seachest's constructor. Required negative vectors:
+  `hash(validate_ident(x))` stored, a hand-written hash over the bytes of validated input stored,
+  a digest turned into hex and validated again, and rebuilding input through
+  `validate_ident(part) == "lt"` in a loop over its parts (decision 15).
+- **Reason:** 14b must hold whatever route the digest takes; a rule keyed to Seachest's function
+  names would miss the hand-written hash.
+- **Grounding:** decisions 13, 14, 15; decision 1 of 14 December (Seachest's public functions
+  take labelled input and return labelled results, except a declared yes/no).
 
 ## Group 2: needed before step 2 completes
 
@@ -192,6 +259,12 @@ gain instructions.*
   which trap `invalid_shift`; and `wrapping_add`, `wrapping_sub`, `wrapping_mul` and
   `wrapping_shl`. Each is defined exactly as in SPEC, and §10 maps the traps to SPEC's CWEs
   (1335, 190).
+- **Labels and marks (decision 19):** the result of each operation carries the strongest label
+  of its operands (an integer label from input, or the binary label of G2-16 for `ByteInt`) and
+  the strongest origin mark (R1), as `add_i` and the other v0.1 operations do once integers carry
+  labels; a shift amount counts as an operand. A comparison of a labelled or marked result is a
+  decision about input. Whether a labelled operand may make the operation trap is the same
+  question as for `add_i`'s overflow: CCAM does what the source does (I8).
 - **Grounding:** SPEC §Expressions defines every operator and `wrapping_*`. The compiler,
   `Map`'s SipHash and Seachest need them.
 
@@ -205,6 +278,14 @@ gain instructions.*
   - `secret_env(name, max)` gives `bytes secret?`.
   - `Directory` with its rights: `dir_read`, `dir_list`, `dir_write`, `dir_create`, `dir_make`,
     `dir_remove`, `dir_sub`, `dir_error`, on `RelPath`/`PathName` values (G2-6).
+  - The directory issuers, only to the entry: `host_start_directory(rights)`,
+    `host_temp_directory()`, and **`host_arg_directory(i, rights)` and `host_arg_parent(i,
+    rights)`, which take a position, never text** (decisions 8 and 18, #1117), with `arg_name(i)`
+    giving a `PathName?`. The input record models the launcher's preopens: per argument position,
+    at most a directory the argument names and a directory that holds its last name, each a
+    captured directory tree, never a path. An issuer gives `None` when the record has no entry
+    for that position and kind, as the runtimes do for a program run without the launcher; a
+    file's last name is opened only beneath its passed directory. Rights are a literal (CWE-732).
   - `Clock`; the display and shared-memory authorities; the TCP/UDP authorities with
     `NetAddress`.
   - `Random`, for Seachest's DRBG seeding only (G2-4).
@@ -220,29 +301,48 @@ gain instructions.*
 - **Grounding:** SPEC §Built-in functions; D1–D8; S4; `DECISIONS-2026-12-11` item 9
   (`secret_env` stays main-only until v0.7).
 
-**G2-3. P11: `Map`'s key.** *Settled.*
-- **Recommendation:** the per-process SipHash key comes from Seachest's DRBG, which `Map`'s
-  library code calls at first use. In the input record it is part of the `Random` input.
-- **Grounding:** SPEC §Types: `Map` (SipHash-1-3 under a random per-process key); SPEC: programs
-  get randomness from `seachest_random()`, and `os_random_bytes` is callable only from
-  `lib/seachest/`.
+**G2-3. P11: `Map`'s key.** *Design choice* (the first answer is withdrawn).
+- **Why the first answer fails:** it drew the SipHash key from Seachest's DRBG, but decision 13
+  keeps the compiler off the full Seachest module and its DRBG, and the compiler is `Map`'s
+  largest user (273 uses).
+- **Options:**
+  - (a) a keyed hash seeded once per process from the operating system, through a small public
+    function like decision 13's SHA-256 (no DRBG, no module handle); in CCAM, 16 bytes of the
+    input record. Keeps SPEC's SipHash-1-3; hash flooding stays prevented only while the key is
+    secret.
+  - (b) a deterministic structure with a bounded worst case: the same table, with each bucket
+    that grows past a small bound turned into a balanced tree ordered by key bytes, so every
+    operation is O(log n) whatever the keys; iteration stays in insertion order. No key, no
+    randomness, no secret to keep.
+- **Recommendation: (b).** It makes hash flooding (CWE-407) inexpressible rather than unlikely,
+  needs no randomness in the compiler or in CCAM's input record, and makes every run a function
+  of the program and its input (M-DET-01). Cost: a language change to SPEC's `Map` row, and some
+  speed on adversarial keys only.
 
-**G2-4. P6: construction restrictions** (grants, `opaque`, `sensitive`, `public`, module
-privacy). *Design choice.*
-- **Recommendation:** each descriptor may name the functions allowed to `new_record` it and to
-  read or write its fields, and the validator enforces those lists. The lowering fills them
-  from:
-  - module privacy;
-  - `opaque` (defining module only);
-  - `sensitive` (protected functions, policies and tests);
-  - `Grant<P>` (only the generated `authorize` for P).
+**G2-4. P6: construction and read restrictions** (grants, `opaque`, `sensitive`, `public`,
+`linear`, opaque enums, module privacy). *Design choice.*
+- **Recommendation:** the validator **derives** the restrictions; the lowering supplies no lists.
+  Descriptors carry attributes (`opaque`, `sensitive`, `grant_of: P`, `linear`, `lockable`,
+  private fields) and every descriptor and function has a module-qualified name (§3). From those
+  alone the validator computes who may:
+  - `new_record` a descriptor, or `as_group` a member: for `opaque` structs and opaque enums
+    (#1116), functions of the defining module; for `Grant<P>`, only the generated `authorize`
+    for P; for `linear`, the defining module (SPEC);
+  - read or write a field (`get_field`, `set_field`): private fields, the defining module only;
+    `sensitive`, protected functions, policies and tests, as SPEC states;
+  - read a narrowed member: `match_tag` writes a member's `ref D`, and the same read
+    restrictions apply to `get_field` on it, so matching on a variant from another module never
+    opens its private payload.
 
-  The `Random` capability may be passed only into `lib/seachest` functions, by the same
-  mechanism.
-- **Reason:** without it, any CCAM function can forge a grant or open a vault, so a lowering bug
-  would bring back CWE-862/CWE-284. The label checker exists for exactly this reason (RFC
-  §21.1 item 2).
-- **Alternative:** trust the source checker for these, and catch a lowering bug only by testing.
+  Attributes a function needs (protected, policy, test, generated `authorize`) are attributes of
+  the function, checked against the call graph (a policy calls no effect; `authorize` for P is
+  the only function with `grant_of: P` in its result). The `Random` capability, if G2-3 keeps
+  one, may be passed only into Seachest's functions by the same rule.
+- **Reason:** with lists filled by the lowering, a lowering bug would write the list; deriving
+  the restriction from the declaration leaves a bug only the declaration to get wrong, and the
+  declaration is what the source checker also reads. Without any restriction, any CCAM function
+  could forge a grant or open a vault (CWE-862, CWE-284). The label checker exists for exactly
+  this reason (RFC §21.1 item 2).
 
 **G2-5. Q-R3: `ref_same`.** *Settled in use.*
 - **Recommendation:** operands are two non-optional references of the same descriptor, giving
@@ -291,13 +391,16 @@ privacy). *Design choice.*
 
 **G2-12. P13: the charge rule.** *Design choice.*
 - **Recommendation:** add obligation **M-OPT-01**: for validated programs A and B, where B is an
-  optimisation of A, and for every input record and configuration under which neither run ends
-  in a resource trap:
+  optimisation of A, and for every input record and configuration under which **A** does not
+  end in a resource trap:
+  - **B does not end in a resource trap either** (`step_limit_exceeded`, `call_depth_exceeded`,
+    `heap_exhausted`): an optimisation never makes a run that fits its limits stop on one;
   - B's trace and observable outcome equal A's (trap locations excepted);
-  - B's step count is at most A's;
-  - B's peak reachable size after an allocation is at most A's.
+  - B's step count, deepest call depth and peak reachable size after an allocation are at most
+    A's.
 
-  `ccam_m_charges.cap` is its test harness.
+  `ccam_m_charges.cap` is its test harness; when M-OPT-01 is adopted, a resource trap in B where
+  A has none is reported as a violation, not as an inconclusive comparison.
 - **Reason:** an optimisation can then never turn a program that fits its budgets into one that
   does not.
 - **Grounding:** #1091 Q4; David's native benchmark rule of 13 December ("tighten as the
@@ -307,7 +410,54 @@ privacy). *Design choice.*
 **G2-13. P14: docs fix.** *Not a decision.*
 - **Recommendation:** the docs lane updates the profile's status line (Amendment 1 approved;
   step 1 implemented). It folds this amendment into the profile, and removes SPEC's password
-  builtins in line with the decision of 8 December.
+  builtins in line with the decision of 8 December. (The status line is updated in #1103; the
+  builtins are removed by decision 7.)
+
+**G2-14. P7: linearity, in v0.2-M** (moved from G3-2, reversed). *Design choice.*
+- **Recommendation:** the validator checks linearity now: a register of a `linear` descriptor
+  (SPEC's `linear struct`, K1.1, and every type that holds one, A2/A3), and Move values
+  (`Secret`, host authorities, per `DECISIONS-2026-12-11` item 1), is released exactly once on
+  every path: moved by a call argument, a return, a `move`, or a store into a field of a linear
+  record or a variant payload, or ended by the defining module's `destroy`. Not released is
+  `error[CWE-772]`, released twice `CWE-1341`, used after release `CWE-672`, each a validation
+  error at the instruction.
+- **Reason:** linearity is a sequential property; a lowering bug that drops or duplicates a
+  release is a leak or a double release in sequential code, whatever the actor profile does.
+- **Grounding:** SPEC's `linear struct` rules; DESIGN-MAP K1.1.
+
+**G2-15. P15: the pinned compiler's exemption (decision 16) in CCAM.** *Design choice.*
+- **Options:** (a) a flag or a "decoder" mark in the CCAM document, set by the lowering: any
+  document could carry it, so the exemption would be expressible to every program; (b) no
+  exemption: the compiler's own lowered program fails R4/I5 and the origin mark, so step 2's
+  acceptance could never pass; (c) the exemption keyed to the validator's own pinned input: the
+  validator is built with the digest of the compiler's exact lowered document, computed at build
+  time from the pinned sources (as the compiler's pins are, #1114), and for that document alone
+  relaxes declassification (decisions and value flows under R4/I5 and the origin mark, and
+  `unmark`), keeping every sink, secret, construction and linearity rule.
+- **Recommendation: (c).** No bit, attribute or instruction in any document grants it; a document
+  that contains an exact copy of compiler functions gets the full rules; the exemption is counted
+  in the audit beside the `unmark` sites.
+
+**G2-16. P16: binary data is not text.** *Design choice.*
+- **Recommendation:** a **binary** label on `bytes`: no sink accepts it; it joins only binary;
+  `bytes_at` and `bytes_len` of it give an integer with the binary label (SPEC's `ByteInt`, which
+  never becomes an unlabelled `int`); `bytes_from_byte` and `int_to_bytes` of a binary-labelled
+  integer are refused (SPEC: `char_str` of a `ByteInt` is `Tainted`, `int_to_str` is `LogText`,
+  mirrored as `tainted` and `log`); the only way to text is the intrinsic `text_of_bytes`, which
+  gives `tainted?`.
+- **Reason:** S2 makes binary data never text; without a label a lowered `Bytes` is a
+  `bytes trusted` that can reach every sink.
+- **Alternative:** `Bytes` as a record over an integer array whose descriptor G2-4 restricts:
+  more code, the same effect, and no help for `ByteInt`.
+
+**G2-17. Q-E3: `exit(code)` outside 0..255.** *Design choice* (a language change too).
+- **Recommendation:** a code outside 0..255 stops the program as a failed run-time check
+  (CWE-681, status 101), in the source and in CCAM (`check_failed` with that diagnostic), in the
+  same release (I8). Today the C runtime passes the code to `exit()`, which keeps its low 8 bits,
+  so `exit(256)` reports success: a failure that turns into a success cannot be written once
+  this lands.
+- **Alternative:** a compile-time error only for constant codes, with the run-time check for the
+  rest; this is the same rule with an earlier diagnostic, and can be added later.
 
 ## Group 3: later
 
@@ -320,15 +470,22 @@ privacy). *Design choice.*
   - a trap stopping the program (D3);
   - heap accounting at send (D29);
   - handler step and hop budgets (D16, D21, D28);
+  - A4 sendability (only `Static`, `Copy` and `Move` values cross; opaque, lockable and linear
+    structs, closures and grants never do);
+  - A5 confined constants, and decision 17: no actor, Main included, reads a global whose type
+    can hold a function value (a defunctionalised function type's variant group, which the
+    descriptor marks);
+  - A6: nothing that blocks is reachable from an actor's constructor or behaviours, with
+    decision 17's narrow exemption for Main's constructor before its first spawn;
+  - opaque result enums (#1116) not sendable, and constructed only by their module (G2-4);
+  - the lock discipline (G3-4);
   - the schedule as an input for M-DET-01.
 - **Grounding:** the concurrency decisions; D11 (the compiler needs no actors), so step 2's
   acceptance does not wait for it.
 
-**G3-2. P7: linear and Move types.** *Design choice.*
-- **Recommendation:** the validator checks linearity of Move values (host authorities, `Secret`,
-  per `DECISIONS-2026-12-11` item 1) with the actor profile, where moves across actors make it
-  matter (A10).
-- **Alternative:** check it in v0.2-M for host authorities now.
+**G3-2. P7: linear and Move types.** *Withdrawn:* reversed by the review and moved to group 2 as
+G2-14 (linearity is sequential: K1.1, CWE-772, CWE-1341, CWE-672). The actor profile adds only
+moves across actors (A10).
 
 **G3-3. P8: input labels and classification.** *Design choice.*
 - **Recommendation:** an input-label dimension on byte strings and records, checked by the label
@@ -337,15 +494,55 @@ privacy). *Design choice.*
 - **Grounding:** SPEC §Input labels (D1, echo decision of 7 December).
 - **Alternative:** rely on the source analysis only.
 
-## Summary for acceptance
+**G3-4. P17: the lock discipline** (`lockable`, `locking`, `lock_order`; K1.2–K1.4). *Design
+choice.*
+- **Recommendation:** a `lockable` descriptor attribute; `lock_enter path` and `lock_exit path`
+  instructions; the validator keeps the set of held locks at each instruction and checks that a
+  lockable record's fields are read or written only while it is held (CWE-667), that every way
+  out of a section releases it, that no lock is taken while one of the same type is held, and
+  that the program's lock order is respected through per-function summaries (CWE-833). Until
+  this is in the validator, lockable code is not lowered (blocked, not erased).
+- **Reason:** the sections have no run-time effect yet, so a lowering that erased them would
+  silently drop K1.2 and K1.4.
+- **Alternative:** erase the sections and trust the source checker until threads exist.
 
-Accepting this proposal decides G1-1 to G1-15, G2-1 to G2-13 and G3-1 to G3-3 as recommended.
-Each "settled" entry only records what SPEC or an earlier decision already fixed. The design
-choices to look at are:
+## Decisions for David
 
-- G1-1 (exhaustive `match_tag` with narrowing);
-- G1-6 (write-once globals);
-- G2-4 and G2-6 (construction lists; sink types as restricted records);
-- G2-10;
-- G2-12 (M-OPT-01);
-- G3-2 and G3-3.
+Group 1 is accepted (decision 6). These are what remain, one line each: the item, its kind, and
+the recommendation. "Settled" means SPEC or an earlier decision already fixes it, "design" that
+it is a choice, "editorial" that it changes no rule.
+
+1. **R1, revised G1-7** (intrinsics keep the origin mark; validators and escapers refuse derived
+   operands) — design, **re-approval** — approve.
+2. **R2, revised G1-8** (intrinsic table; derived values compare-only, which closes 14b by every
+   route) — design, **re-approval** — approve.
+3. **G1-6 with decision 17** (write-once globals, now with definite assignment over init; actors
+   never read a global that can hold a function value) — settled — confirm.
+4. **G2-1** (bit and wrapping operations; results keep labels and marks) — settled — approve.
+5. **G2-2** (the language's authorities as capabilities; directories only as the launcher's
+   preopens) — settled — approve.
+6. **G2-3** (`Map`'s key) — design — (b), a deterministic table with a bounded worst case, no
+   key.
+7. **G2-4** (construction and read restrictions derived by the validator from attributes and
+   module names) — design — approve.
+8. **G2-5** (`ref_same` only in policies and `authorize`) — settled — approve.
+9. **G2-6** (sink types as restricted records) — design — approve.
+10. **G2-7** (a secret's length is public; no slice or join of a secret) — settled — approve.
+11. **G2-8** (`secret_eq`: first `secret`, second `secret`, `trusted` or `tainted`) — settled —
+    approve.
+12. **G2-9** (remove the `sql` and `shell` labels) — settled — approve.
+13. **G2-10** (G at most 2^31, so no extra trap) — design, minor — approve.
+14. **G2-11** (no machine budget for sequential code) — settled — approve.
+15. **G2-12** (M-OPT-01, including no new resource trap in B) — design — approve.
+16. **G2-13** (docs fix) — editorial — nothing to decide (done in #1103 and decision 7).
+17. **G2-14** (linearity checked in v0.2-M, reversing G3-2) — design — approve.
+18. **G2-15** (decision 16's exemption in CCAM) — design — (c), keyed to the validator's pinned
+    input, never a flag.
+19. **G2-16** (a binary label for `Bytes` and `ByteInt`) — design — approve the label.
+20. **G2-17 / Q-E3** (`exit` outside 0..255) — design — a failed run-time check (CWE-681,
+    status 101), source and CCAM together.
+21. **G3-1** (the actor profile, now with A4, A5 and decision 17, A6, opaque result enums, locks)
+    — settled in design — approve, designed after step 3.
+22. **G3-3** (input labels and classification in CCAM, with Topsail) — design — approve.
+23. **G3-4** (the lock discipline in the validator; lockable code not lowered until then) —
+    design — approve.

@@ -1,1 +1,16 @@
-- `docs/architecture/CCAM-V02-MIGRATION-PLAN.md`: the plan for steps 2 and 3 of RFC Amendment 1 (source lowering for the whole language, accepted when the compiler runs in the evaluator with output identical to the C and native builds; then `native.cap` lowering from validated v0.2-M). It has an inventory of every language feature against v0.2-M constructs, the gaps (actors, closures, maps, Secret, Tainted sources, the collector, evaluator performance), an order of work with sizes (about 11,000 lines for step 2, 5,000 for step 3), and the questions for the project owner, including what the language has and the profile lacks (bit operations and wrapping arithmetic, function values, concurrency, host capabilities, sink types, construction restrictions, linear types). Charge comparison is the harness for the proposed optimiser rule.
+- `docs/architecture/CCAM-V02-MIGRATION-PLAN.md`: the plan for steps 2 and 3 of RFC Amendment 1
+  (source lowering for the whole language, accepted when the compiler runs in the evaluator with
+  output identical to the C and native builds; then `native.cap` lowering from validated v0.2-M),
+  revised after two independent reviews for the decisions of 13 and 14 December. It has an
+  inventory of every language feature against v0.2-M constructs (now including the implicit-flow
+  rules: labelled integers, R4/I5, origin marks, `unmark`, compare-only digests and the
+  same-release rule I8; `Bytes`, `ByteBuffer`, `ByteInt`, `Box` and interpolation; the lock
+  discipline; and the concurrency rules A4–A6 with decision 17), with `char_str` and `int_to_str`
+  blocked on integer labels and every protection the validator does not yet enforce (opaque,
+  sensitive and public structs, sink types, grants, module privacy) blocked rather than lowered
+  without it. Directories in the evaluator's input record follow the launcher's preopens
+  (decisions 8 and 18). Linearity moves into v0.2-M (step 2.15), the implicit-flow mirror is
+  step 2.14, and step 3.7 is gated on construction restrictions, labels and linearity. New
+  questions for the project owner: how CCAM represents the pinned compiler's exemption
+  (decision 16) without making it expressible elsewhere, a binary label so binary data cannot
+  become text, and the lock discipline.
