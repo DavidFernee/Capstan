@@ -51,7 +51,9 @@ def pattern(n, mul, add):
 MAC_BYTES = pattern(32, 73, 41)
 AEAD_BYTES = pattern(32, 101, 13)
 SECRET_BYTES = pattern(48, 97, 19)
-CHAIN_BYTES = hmac.new(SECRET_BYTES, b"\x02", hashlib.sha384).digest()
+# seachest_hmac_secret binds the output's usage and length (docs/seachest/GUIDE.md): message
+# 0x02, then "Seachest secret v1", Chain (2), 48 as two bytes, index 0.
+CHAIN_BYTES = hmac.new(SECRET_BYTES, b"\x02" + b"Seachest secret v1" + bytes([2, 0, 48, 0]), hashlib.sha384).digest()
 ENTROPY = pattern(48, 29, 7)
 NONCE = pattern(16, 53, 3)
 PERSO = b"Seachest known-answer test handle"

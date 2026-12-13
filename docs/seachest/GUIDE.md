@@ -414,10 +414,31 @@ them. Each secret has a usage, fixed when it is made, and each service takes onl
 
 So the same bytes never key two primitives (an HMAC chain and GCM, say). A derivation names
 the usage and length of each output (`SeachestPart`), so one HKDF call can give a root key, a
-chain key and a header key at once. Every secret is 32 or 48 bytes, a `Header` secret exactly
+chain key and a header key at once.
+
+Each output's usage, length and position are bound into its own derivation, so two requests
+that differ in any of them never give the same bytes, and no output is a prefix of another:
+
+- `seachest_hkdf_secrets` runs HKDF-Extract once, then one HKDF-Expand per part `i` (from 0)
+  with info `info || "Seachest secret v1" || code || L || i`;
+- `seachest_hmac_secret` computes HMAC over `msg || "Seachest secret v1" || code || L || 0`;
+- `seachest_aead_key_derive` uses HKDF with info `info || "Seachest secret v1" || 6 || 32 || 0`;
+
+where `"Seachest secret v1"` is those 18 ASCII bytes, `code` is one byte (1 Root, 2 Chain,
+3 Header, 4 Message, 6 an AES-256-GCM key), `L` is the output length as two bytes,
+big-endian, and the index is one byte. The suffix has a fixed length (22 bytes), so it reads
+unambiguously from the end. A protocol that specifies its own HKDF or HMAC inputs therefore
+gets different bytes from these services than from a plain HKDF or HMAC: its specification
+must say so (Aldis's does). Every secret is 32 or 48 bytes, a `Header` secret exactly
 32; an HMAC step's output is the hash's full length (SHA-256 or SHA-384), and an HKDF output
 at most 255 times it. Nothing is truncated or padded: a wrong length is refused. A module
 handle holds at most 65,536 live secrets; zeroise those you no longer need.
+
+Every AES-256-GCM key made from a secret, or from any copy of it, counts its seals on one
+count shared with the secret, so making the key again does not restart the 2^32 limit; such
+a key cannot be wrapped. A known-answer test handle serves none of these services outside
+Seachest's own tests (`--seachest-tests`): its DRBG is seeded from the caller's bytes, so
+every key would be a constant of the program.
 
 `info`, salts and HMAC messages are public (`List<Tainted int>`). A secret is refused on any
 other module handle, after `seachest_secret_zeroise`, and after its module is zeroised;
@@ -452,7 +473,7 @@ can never become a secret (CWE-321).
 | One-step KDF secret and fixed info | up to 64 KiB each; output 16–1024 bytes |
 | HKDF input, salt, info (withdrawn) | up to 64 KiB each; output 16–1024 bytes |
 | KEM `info` | up to 1024 bytes; derived key 16–1024 bytes |
-| `SeachestSecret` | 32 or 48 bytes (`Header` exactly 32); 1–8 inputs and 1–8 outputs per HKDF call; 65,536 live per handle |
+| `SeachestSecret` | 32 or 48 bytes (`Header` exactly 32); 1–8 inputs and 1–8 outputs per HKDF call, info up to 1024 bytes; 65,536 live per handle |
 | Signature context | up to 255 bytes |
 | RSA public key | modulus 2048–4096 bits, odd; exponent odd, 2^16 < e < 2^256; signature exactly as long as the modulus |
 | Random bytes | up to 65,536 per call |

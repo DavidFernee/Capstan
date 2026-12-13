@@ -89,6 +89,10 @@ private const string SEACHEST_KEM_AEAD_LABEL = "Seachest AEAD key establishment 
 // (seachest_kem_encapsulate_secret): a label of its own, so no service that gives bytes
 // derives the same key from the same ciphertext.
 private const string SEACHEST_KEM_SHARED_LABEL = "Seachest shared secret v1";
+// The label of every derived secret's info suffix (seachest_part_info), and the code of an
+// AES-256-GCM key derived from a Message secret.
+private const string SEACHEST_PART_LABEL = "Seachest secret v1";
+const int SEACHEST_AEAD_KEY_CODE = 6;
 
 // --- Bounds ---------------------------------------------------------------------------
 
@@ -250,6 +254,9 @@ opaque struct SeachestAeadKey {
     bool generated;
     bool open_only;
     SeachestModule owner;
+    // A key made from a secret counts its seals here, with every other key made from that
+    // secret or its copies; none for other keys, which count on uses alone.
+    SeachestUseCount? count;
 }
 
 opaque struct SeachestSigningKey {
@@ -307,6 +314,14 @@ struct SeachestPart {
 opaque struct SeachestSecretCell {
     List<int> bytes;
     bool live;
+    SeachestUseCount count;     // shared with the secret's copies
+}
+
+// The AES-GCM invocations of every key made from one secret and its copies
+// (seachest_aead_key_from_secret, seachest_aead_key_derive), counted against the 2^32 limit
+// for random IVs: making a key again from the secret does not start a new count.
+opaque struct SeachestUseCount {
+    int uses;
 }
 
 opaque struct SeachestSecret {
@@ -801,7 +816,7 @@ SeachestAeadKeyResult seachest_aead_key_generate(SeachestModule m) {
     if (!seachest_ready(m, SEACHEST_CAST_GCM | SEACHEST_CAST_DRBG)) { return SeachestAeadKeyResult.Error(m.reason); }
     List<int> key = seachest_draw(m, 32);
     if (key.len() != 32) { return SeachestAeadKeyResult.Error(seachest_draw_reason(m)); }
-    return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: key, uses: 0, live: true, approved: seachest_approved(m), generated: true, open_only: false, owner: m}, seachest_approved(m));
+    return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: key, uses: 0, live: true, approved: seachest_approved(m), generated: true, open_only: false, owner: m, count: none}, seachest_approved(m));
 }
 
 // Import a 32-byte AES-256 key, for example a key from seachest_kem_encapsulate.
@@ -809,7 +824,7 @@ SeachestAeadKeyResult seachest_aead_key_import(SeachestModule m, List<int> key) 
     if (!seachest_ready(m, SEACHEST_CAST_GCM)) { return SeachestAeadKeyResult.Error(m.reason); }
     if (key.len() != 32) { return SeachestAeadKeyResult.Error("AES-256 key must be 32 bytes"); }
     if (!seachest_bytes_valid(key)) { return SeachestAeadKeyResult.Error("key is not a list of bytes"); }
-    return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: sc_ct_copy(key), uses: 0, live: true, approved: seachest_approved(m), generated: false, open_only: false, owner: m}, seachest_approved(m));
+    return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: sc_ct_copy(key), uses: 0, live: true, approved: seachest_approved(m), generated: false, open_only: false, owner: m, count: none}, seachest_approved(m));
 }
 
 // Encrypt and authenticate plaintext (at most 64 MiB) with associated data aad (at most
@@ -823,9 +838,13 @@ SeachestBytes seachest_aead_seal(SeachestModule m, SeachestAeadKey key, List<int
     if (refused != "") { return SeachestBytes.Error(refused); }
     if (key.open_only) { return SeachestBytes.Error("this key opens only: it came from seachest_kem_decapsulate_aead, and only its sender seals under it"); }
     if (key.uses >= SEACHEST_GCM_MAX_USES) { return SeachestBytes.Error("key has reached its 2^32 invocation limit"); }
+    if (let shared = key.count) {
+        if (shared.uses >= SEACHEST_GCM_MAX_USES) { return SeachestBytes.Error("the secret this key was made from has reached its 2^32 invocation limit"); }
+    }
     List<int> iv = seachest_draw(m, 12);
     if (iv.len() != 12) { return SeachestBytes.Error(seachest_draw_reason(m)); }
     key.uses = key.uses + 1;
+    if (let counted = key.count) { counted.uses = counted.uses + 1; }
     match (sc_gcm_seal(key.key, iv, aad, plaintext)) {
         // Sealing is approved only under a key the module generated (seachest_aead_key_generate
         // or seachest_kem_encapsulate_aead): it counts that key's invocations against the 2^32
@@ -917,6 +936,9 @@ SeachestBytes seachest_aead_key_wrap(SeachestModule m, SeachestWrapKey kek, Seac
     if (refused != "") { return SeachestBytes.Error(refused); }
     string inner = seachest_key_refusal(m, key.owner, key.live);
     if (inner != "") { return SeachestBytes.Error(inner); }
+    // A key made from a secret stays in the module: wrapped and unwrapped, it would leave its
+    // secret's invocation count behind.
+    if (let _c = key.count) { return SeachestBytes.Error("a key made from a secret cannot be wrapped: it stays in the module, with its secret's invocation count"); }
     int kind = SEACHEST_WRAP_TYPE_AEAD;
     if (key.open_only) { kind = SEACHEST_WRAP_TYPE_AEAD_OPEN_ONLY; }
     return seachest_wrap_raw(m, kek, kind, key.key, key.approved);
@@ -942,7 +964,7 @@ SeachestAeadKeyResult seachest_aead_key_unwrap(SeachestModule m, SeachestWrapKey
             List<int> key = seachest_slice(payload, SEACHEST_WRAP_HEADER_BYTES, payload.len());
             sc_ct_wipe(payload);
             bool approved = kek.approved && seachest_approved(m);
-            return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: key, uses: 0, live: true, approved: approved, generated: false, open_only: kind == SEACHEST_WRAP_TYPE_AEAD_OPEN_ONLY, owner: m}, approved);
+            return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: key, uses: 0, live: true, approved: approved, generated: false, open_only: kind == SEACHEST_WRAP_TYPE_AEAD_OPEN_ONLY, owner: m, count: none}, approved);
         }
         case Fail(why) { return SeachestAeadKeyResult.Error(why); }
     }
@@ -1252,7 +1274,7 @@ SeachestAeadEncapsulation seachest_kem_encapsulate_aead(SeachestModule m, int ki
         case Ok(ct, secret, _ok) {
             List<int> derived = seachest_kem_kdf(kind, SEACHEST_KEM_AEAD_LABEL, secret, public_key, ct, info, 32);
             sc_ct_wipe(secret);
-            SeachestAeadKey aead = new SeachestAeadKey{key: derived, uses: 0, live: true, approved: seachest_approved(m), generated: true, open_only: false, owner: m};
+            SeachestAeadKey aead = new SeachestAeadKey{key: derived, uses: 0, live: true, approved: seachest_approved(m), generated: true, open_only: false, owner: m, count: none};
             return SeachestAeadEncapsulation.Ok(ct, aead, seachest_approved(m));
         }
         case Error(why) { return SeachestAeadEncapsulation.Error(why); }
@@ -1277,7 +1299,7 @@ SeachestAeadKeyResult seachest_kem_decapsulate_aead(SeachestModule m, SeachestKe
             List<int> derived = seachest_kem_kdf(kind, SEACHEST_KEM_AEAD_LABEL, secret, seachest_kem_public_key(key), ciphertext, info, 32);
             sc_ct_wipe(secret);
             bool approved = key.approved && seachest_approved(m);
-            SeachestAeadKey aead = new SeachestAeadKey{key: derived, uses: 0, live: true, approved: approved, generated: false, open_only: true, owner: m};
+            SeachestAeadKey aead = new SeachestAeadKey{key: derived, uses: 0, live: true, approved: approved, generated: false, open_only: true, owner: m, count: none};
             return SeachestAeadKeyResult.Ok(aead, approved);
         }
         case Error(why) { return SeachestAeadKeyResult.Error(why); }
@@ -1300,16 +1322,19 @@ void seachest_kem_key_zeroise(SeachestKemKey key) {
 
 // HKDF (RFC 5869, SP 800-56C Rev. 2 two-step) with HMAC-SHA-256/384/512 whose input keying
 // material is the concatenation of inputs (1..8 Shared or Root secrets), with salt a Root
-// secret or, when none, HashLen zero bytes; info is public (at most 65536 bytes). The output is split into parts
-// (1..8), in order, each a new secret of its part's usage and length (Root, Chain, Header or
-// Message; Shared comes only from key establishment). The total is at most 255 x HashLen.
+// secret or, when none, HashLen zero bytes; info is public (at most 1024 bytes). Each of the
+// parts (1..8) is a new secret of its part's usage and length (Root, Chain, Header or Message;
+// Shared comes only from key establishment), from its own HKDF-Expand of the one PRK with
+// info || seachest_part_info's suffix, which binds its usage, length and index.
 SeachestSecretsResult seachest_hkdf_secrets(SeachestModule m, int alg, List<SeachestSecret> inputs, SeachestSecret? salt, List<Tainted int> info, List<SeachestPart> parts) {
     if (!seachest_sha2_alg(alg)) { return SeachestSecretsResult.Error("HKDF hash must be SHA-256, SHA-384 or SHA-512"); }
     if (!seachest_ready(m, SEACHEST_CAST_HKDF | SEACHEST_CAST_HMAC | seachest_sha2_cast(alg))) { return SeachestSecretsResult.Error(m.reason); }
     if (inputs.len() < 1 || inputs.len() > SEACHEST_MAX_SECRET_PARTS) { return SeachestSecretsResult.Error("HKDF takes 1..8 input secrets"); }
     if (parts.len() < 1 || parts.len() > SEACHEST_MAX_SECRET_PARTS) { return SeachestSecretsResult.Error("HKDF gives 1..8 output secrets"); }
-    if (info.len() > SEACHEST_MAX_KDF_INPUT) { return SeachestSecretsResult.Error("HKDF input out of range"); }
+    if (info.len() > SEACHEST_MAX_INFO) { return SeachestSecretsResult.Error("info longer than 1024 bytes"); }
     if (!seachest_bytes_valid(info)) { return SeachestSecretsResult.Error("info is not a list of bytes"); }
+    string test_only = seachest_test_handle_refusal(m);
+    if (test_only != "") { return SeachestSecretsResult.Error(test_only); }
     bool approved = seachest_approved(m);
     int input_len = 0;
     for (int i = 0; i < inputs.len(); i += 1) {
@@ -1343,27 +1368,40 @@ SeachestSecretsResult seachest_hkdf_secrets(SeachestModule m, int alg, List<Seac
         List<int> b = inputs[k].cell.bytes;
         for (int q = 0; q < b.len(); q += 1) { input.push(b[q]); }
     }
-    List<int> out = sc_hkdf(alg, salt_bytes, input, info, total);
+    // One extract, then one expand per part whose info binds the part's usage, length and
+    // position (seachest_part_info): two requests that differ in any of them never give the
+    // same bytes, and no part is a prefix of another.
+    List<int> prk = sc_hkdf_extract(alg, salt_bytes, input);
     sc_ct_wipe(input);
-    if (out.len() != total) {
-        sc_ct_wipe(out);
+    if (prk.len() != alg / 8) {
+        sc_ct_wipe(prk);
         return SeachestSecretsResult.Error("HKDF refused its parameters");
     }
+    List<List<int>> outs = new List<List<int>>();
+    for (int p = 0; p < parts.len(); p += 1) {
+        List<int> one = sc_hkdf_expand(alg, prk, seachest_part_info(info, seachest_usage_code(parts[p].usage), parts[p].length, p), parts[p].length);
+        if (one.len() != parts[p].length) {
+            sc_ct_wipe(one);
+            for (int w = 0; w < outs.len(); w += 1) { sc_ct_wipe(outs[w]); }
+            sc_ct_wipe(prk);
+            return SeachestSecretsResult.Error("HKDF refused its parameters");
+        }
+        outs.push(one);
+    }
+    sc_ct_wipe(prk);
     // Approved within the parameters registered for CAVP testing, as seachest_hkdf.
     approved = approved && input_len >= SEACHEST_MIN_APPROVED_KDF_INPUT && input_len <= SEACHEST_MAX_APPROVED_KDF_INPUT && total <= SEACHEST_MAX_APPROVED_KDF_OUTPUT;
     List<SeachestSecret> made = new List<SeachestSecret>();
-    int at = 0;
-    for (int p = 0; p < parts.len(); p += 1) {
-        made.push(seachest_secret_new(m, parts[p].usage, seachest_slice(out, at, at + parts[p].length), approved));
-        at = at + parts[p].length;
+    for (int q = 0; q < outs.len(); q += 1) {
+        made.push(seachest_secret_new(m, parts[q].usage, outs[q], approved));
     }
-    sc_ct_wipe(out);
     return SeachestSecretsResult.Ok(made, approved);
 }
 
 // One HMAC step of a chain: HMAC-SHA-256 or HMAC-SHA-384 keyed by a Chain secret over the
-// public msg (at most 65536 bytes), giving a new Chain or Message secret of the hash's full
-// length (32 or 48 bytes: out.length must say so; an HMAC output is never truncated).
+// public msg (at most 65536 bytes) followed by seachest_part_info's suffix for out, giving a
+// new Chain or Message secret of the hash's full length (32 or 48 bytes: out.length must say
+// so; an HMAC output is never truncated).
 SeachestSecretResult seachest_hmac_secret(SeachestModule m, int alg, SeachestSecret key, List<Tainted int> msg, SeachestPart out) {
     if (alg != SEACHEST_SHA256 && alg != SEACHEST_SHA384) { return SeachestSecretResult.Error("an HMAC chain step uses SHA-256 or SHA-384, whose outputs are 32 and 48 bytes"); }
     if (!seachest_ready(m, SEACHEST_CAST_HMAC | seachest_sha2_cast(alg))) { return SeachestSecretResult.Error(m.reason); }
@@ -1374,8 +1412,12 @@ SeachestSecretResult seachest_hmac_secret(SeachestModule m, int alg, SeachestSec
     if (out.length != alg / 8) { return SeachestSecretResult.Error("HMAC output length must be the hash length: nothing is truncated or padded"); }
     if (msg.len() > SEACHEST_MAX_KDF_INPUT) { return SeachestSecretResult.Error("HMAC message longer than 65536 bytes"); }
     if (!seachest_bytes_valid(msg)) { return SeachestSecretResult.Error("message is not a list of bytes"); }
+    string test_only = seachest_test_handle_refusal(m);
+    if (test_only != "") { return SeachestSecretResult.Error(test_only); }
     if (!seachest_secret_room(m, 1)) { return SeachestSecretResult.Error("too many live secrets on this module handle: zeroise those no longer needed"); }
-    List<int> tag = sc_hmac(alg, key.cell.bytes, msg);
+    // The output's usage and length are bound into the message (seachest_part_info, index 0),
+    // so a Chain and a Message output of the same step are never the same bytes.
+    List<int> tag = sc_hmac(alg, key.cell.bytes, seachest_part_info(msg, seachest_usage_code(out.usage), out.length, 0));
     if (tag.len() != out.length) {
         sc_ct_wipe(tag);
         return SeachestSecretResult.Error("HMAC refused its parameters");
@@ -1385,21 +1427,27 @@ SeachestSecretResult seachest_hmac_secret(SeachestModule m, int alg, SeachestSec
 }
 
 // An AES-256-GCM key from a Header secret (exactly 32 bytes), for sealing and opening
-// headers. Like an imported key its seals work but are not approved: the module cannot count
-// them across every party that holds the secret (see seachest_aead_seal).
+// headers. Its seals count against the 2^32 limit on the secret's own count, shared by every
+// key made from the secret or its copies. Like an imported key its seals work but are not
+// approved: the module cannot count the seals of the peer that holds the same secret.
 SeachestAeadKeyResult seachest_aead_key_from_secret(SeachestModule m, SeachestSecret secret) {
     if (!seachest_ready(m, SEACHEST_CAST_GCM)) { return SeachestAeadKeyResult.Error(m.reason); }
     string refused = seachest_secret_refusal(m, secret);
     if (refused != "") { return SeachestAeadKeyResult.Error(refused); }
     if (secret.usage != SeachestUsage.Header) { return SeachestAeadKeyResult.Error("an AES-256 key comes from a Header secret, not " + seachest_usage_name(secret.usage)); }
     if (secret.cell.bytes.len() != 32) { return SeachestAeadKeyResult.Error("AES-256 key must be 32 bytes"); }
+    string test_only = seachest_test_handle_refusal(m);
+    if (test_only != "") { return SeachestAeadKeyResult.Error(test_only); }
     bool approved = secret.approved && seachest_approved(m);
-    return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: sc_ct_copy(secret.cell.bytes), uses: 0, live: true, approved: approved, generated: false, open_only: false, owner: m}, approved);
+    // Every AES key made from this secret (or a copy of it) counts its seals on the secret's
+    // own count, so making the key again does not reset the 2^32 limit.
+    return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: sc_ct_copy(secret.cell.bytes), uses: 0, live: true, approved: approved, generated: false, open_only: false, owner: m, count: secret.cell.count}, approved);
 }
 
 // The AES-256-GCM key for one message: HKDF (alg SHA-256/384/512, salt HashLen zero bytes)
-// of a Message secret with the public info (at most 1024 bytes), 32 bytes. Sealing under it
-// is not approved, as for seachest_aead_key_from_secret.
+// of a Message secret with the public info (at most 1024 bytes) followed by
+// seachest_part_info's suffix for an AES key (code 6, 32 bytes, index 0), 32 bytes. Its seals
+// count on the secret's own count, and are not approved, as for seachest_aead_key_from_secret.
 SeachestAeadKeyResult seachest_aead_key_derive(SeachestModule m, int alg, SeachestSecret mk, List<Tainted int> info) {
     if (!seachest_sha2_alg(alg)) { return SeachestAeadKeyResult.Error("HKDF hash must be SHA-256, SHA-384 or SHA-512"); }
     if (!seachest_ready(m, SEACHEST_CAST_HKDF | SEACHEST_CAST_HMAC | seachest_sha2_cast(alg) | SEACHEST_CAST_GCM)) { return SeachestAeadKeyResult.Error(m.reason); }
@@ -1408,13 +1456,15 @@ SeachestAeadKeyResult seachest_aead_key_derive(SeachestModule m, int alg, Seache
     if (mk.usage != SeachestUsage.Message) { return SeachestAeadKeyResult.Error("a message's AES-256 key is derived from a Message secret, not " + seachest_usage_name(mk.usage)); }
     if (info.len() > SEACHEST_MAX_INFO) { return SeachestAeadKeyResult.Error("info longer than 1024 bytes"); }
     if (!seachest_bytes_valid(info)) { return SeachestAeadKeyResult.Error("info is not a list of bytes"); }
-    List<int> key = sc_hkdf(alg, new List<int>(), mk.cell.bytes, info, 32);
+    string test_only = seachest_test_handle_refusal(m);
+    if (test_only != "") { return SeachestAeadKeyResult.Error(test_only); }
+    List<int> key = sc_hkdf(alg, new List<int>(), mk.cell.bytes, seachest_part_info(info, SEACHEST_AEAD_KEY_CODE, 32, 0), 32);
     if (key.len() != 32) {
         sc_ct_wipe(key);
         return SeachestAeadKeyResult.Error("HKDF refused its parameters");
     }
     bool approved = mk.approved && seachest_approved(m) && mk.cell.bytes.len() >= SEACHEST_MIN_APPROVED_KDF_INPUT;
-    return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: key, uses: 0, live: true, approved: approved, generated: false, open_only: false, owner: m}, approved);
+    return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: key, uses: 0, live: true, approved: approved, generated: false, open_only: false, owner: m, count: mk.cell.count}, approved);
 }
 
 // Key establishment that gives a Shared secret (32 or 48 bytes) instead of bytes: the same
@@ -1429,6 +1479,8 @@ SeachestSharedEncapsulation seachest_kem_encapsulate_secret(SeachestModule m, in
     string wrong = seachest_secret_length_refusal(SeachestUsage.Shared, length);
     if (wrong != "") { return SeachestSharedEncapsulation.Error(wrong); }
     if (public_key.len() != seachest_kem_public_len(kind) || !seachest_bytes_valid(public_key)) { return SeachestSharedEncapsulation.Error("public key has the wrong length for its kind"); }
+    string test_only = seachest_test_handle_refusal(m);
+    if (test_only != "") { return SeachestSharedEncapsulation.Error(test_only); }
     if (!seachest_secret_room(m, 1)) { return SeachestSharedEncapsulation.Error("too many live secrets on this module handle: zeroise those no longer needed"); }
     match (seachest_kem_encaps_raw(m, kind, public_key)) {
         case Ok(ct, secret, _ok) {
@@ -1453,6 +1505,8 @@ SeachestSecretResult seachest_kem_decapsulate_secret(SeachestModule m, SeachestK
     string wrong = seachest_secret_length_refusal(SeachestUsage.Shared, length);
     if (wrong != "") { return SeachestSecretResult.Error(wrong); }
     if (ciphertext.len() != seachest_kem_ct_len(kind) || !seachest_bytes_valid(ciphertext)) { return SeachestSecretResult.Error("ciphertext has the wrong length for its kind"); }
+    string test_only = seachest_test_handle_refusal(m);
+    if (test_only != "") { return SeachestSecretResult.Error(test_only); }
     if (!seachest_secret_room(m, 1)) { return SeachestSecretResult.Error("too many live secrets on this module handle: zeroise those no longer needed"); }
     match (seachest_kem_decaps_raw(key, ciphertext)) {
         case Ok(secret, _ok) {
@@ -1466,13 +1520,21 @@ SeachestSecretResult seachest_kem_decapsulate_secret(SeachestModule m, SeachestK
 }
 
 // A second handle to a copy of the secret's bytes, with the same usage, on the same module:
-// zeroising one leaves the other.
+// zeroising one leaves the other. AES keys made from either count their seals together.
 SeachestSecretResult seachest_secret_copy(SeachestModule m, SeachestSecret secret) {
     if (!seachest_ready(m, 0)) { return SeachestSecretResult.Error(m.reason); }
     string refused = seachest_secret_refusal(m, secret);
     if (refused != "") { return SeachestSecretResult.Error(refused); }
+    string test_only = seachest_test_handle_refusal(m);
+    if (test_only != "") { return SeachestSecretResult.Error(test_only); }
     if (!seachest_secret_room(m, 1)) { return SeachestSecretResult.Error("too many live secrets on this module handle: zeroise those no longer needed"); }
-    return SeachestSecretResult.Ok(seachest_secret_new(m, secret.usage, sc_ct_copy(secret.cell.bytes), secret.approved), secret.approved && seachest_approved(m));
+    // The copy shares the original's AES invocation count.
+    return SeachestSecretResult.Ok(seachest_secret_counted(m, secret.usage, sc_ct_copy(secret.cell.bytes), secret.approved, secret.cell.count), secret.approved && seachest_approved(m));
+}
+
+// The AES-GCM invocations counted for a secret and its copies, for Seachest's tests only.
+int seachest_secret_uses_for_test(SeachestSecret secret) {
+    return secret.cell.count.uses;
 }
 
 void seachest_secret_zeroise(SeachestSecret secret) {
@@ -1522,6 +1584,39 @@ private string seachest_key_refusal(SeachestModule m, SeachestModule owner, bool
     if (owner.failed) { return "the module that made this key is in the error state"; }
     if (owner.zeroised) { return "the module that made this key was zeroised"; }
     if (!live) { return "key has been zeroised"; }
+    return "";
+}
+
+// info || "Seachest secret v1" || code || length (2 bytes, big-endian) || index: the info of
+// one derived secret. The suffix has a fixed length (22 bytes), so it is read unambiguously
+// from the end, and it binds what the output is for (code: seachest_usage_code, or
+// SEACHEST_AEAD_KEY_CODE for an AES key), how long it is and where it stands in its request.
+private List<int> seachest_part_info(List<int> info, int code, int length, int index) {
+    List<int> out = sc_ct_copy(info);
+    List<int> label = seachest_text_bytes(SEACHEST_PART_LABEL);
+    for (int i = 0; i < label.len(); i += 1) { out.push(label[i]); }
+    out.push(code);
+    out.push((length >>> 8) & 0xFF);
+    out.push(length & 0xFF);
+    out.push(index);
+    return out;
+}
+
+private int seachest_usage_code(SeachestUsage usage) {
+    match (usage) {
+        case Root { return 1; }
+        case Chain { return 2; }
+        case Header { return 3; }
+        case Message { return 4; }
+        case Shared { return 5; }
+    }
+}
+
+// Why m may not serve the secret services, or "": a known-answer test handle's DRBG is seeded
+// from the caller's bytes, so outside Seachest's own tests (--seachest-tests) every key it
+// made would be a constant of the program (CWE-321).
+private string seachest_test_handle_refusal(SeachestModule m) {
+    if (m.test_mode && !seachest_test_build()) { return "a known-answer test handle serves the secret services only in Seachest's tests (--seachest-tests): its keys would be constants of the program"; }
     return "";
 }
 
@@ -1578,7 +1673,12 @@ private bool seachest_secret_room(SeachestModule m, int n) {
 // A new live secret owning bytes, registered with m (the caller has checked
 // seachest_secret_room).
 private SeachestSecret seachest_secret_new(SeachestModule m, SeachestUsage usage, List<int> bytes, bool approved) {
-    SeachestSecretCell cell = new SeachestSecretCell{bytes: bytes, live: true};
+    return seachest_secret_counted(m, usage, bytes, approved, new SeachestUseCount{uses: 0});
+}
+
+// As seachest_secret_new, sharing the AES invocation count count (a copy's).
+private SeachestSecret seachest_secret_counted(SeachestModule m, SeachestUsage usage, List<int> bytes, bool approved, SeachestUseCount count) {
+    SeachestSecretCell cell = new SeachestSecretCell{bytes: bytes, live: true, count: count};
     m.secrets.push(cell);
     return new SeachestSecret{usage: usage, cell: cell, approved: approved, owner: m};
 }

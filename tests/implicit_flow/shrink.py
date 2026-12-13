@@ -41,11 +41,21 @@ SEACHEST = {
 
 
 def entries(text, function):
-    """The strings a function of checker.cap pushes onto its `pending` list."""
+    """The strings a function of checker.cap pushes onto its `pending` list. Every push must
+    take one plain string literal: a push of a variable, a call or a join (`pending.push(e)`,
+    `pending.push("a" + "b")`) could add entries this test cannot read, so it fails."""
     m = re.search(r"^bool " + function + r"\(.*?^}", text, re.M | re.S)
     if not m:
         raise SystemExit("FAIL: compiler/checker.cap has no function %s" % function)
-    return re.findall(r'pending\.push\("([^"]*)"\)', m.group(0))
+    body = re.sub(r"//[^\n]*", "", m.group(0))
+    pushes = re.findall(r"\.\s*push\s*\(", body)
+    literal = re.findall(r'pending\.push\("([^"\\]*)"\);', body)
+    if len(pushes) != len(literal):
+        raise SystemExit("FAIL: %s pushes something other than a plain string literal onto its list (%d pushes, %d literals)"
+                         % (function, len(pushes), len(literal)))
+    if "pending =" in body.replace("List<string> pending = new List<string>();", "", 1):
+        raise SystemExit("FAIL: %s assigns its list other than once, empty" % function)
+    return literal
 
 
 def main():
@@ -63,7 +73,15 @@ def main():
             print("FAIL %s list grew: %s (the list only shrinks; migrate the file instead)" % (name, ", ".join(added)))
             return 1
         report.append("%s %d of %d" % (name, len(got), len(frozen)))
-    print("implicit-flow transitional lists only shrink: " + "; ".join(report))
+    # The test's own refusals: a push that is not one plain literal fails it.
+    for mutant in ('pending.push("api.cap"); pending.push(e);', 'pending.push("a" + "pi.cap");', 'pending.push(name());'):
+        try:
+            entries(text.replace('pending.push("api.cap");', mutant, 1), "seachest_transitional")
+        except SystemExit:
+            continue
+        print("FAIL this test accepted a list holding %s" % mutant)
+        return 1
+    print("implicit-flow transitional lists only shrink: " + "; ".join(report) + "; every entry is a plain literal")
     return 0
 
 

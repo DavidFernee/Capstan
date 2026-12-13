@@ -4,7 +4,10 @@
   `seachest_secret_copy` and `seachest_secret_zeroise` derive keys from keys without any key
   leaving the module as bytes. Each secret has a usage fixed when it is made (Root, Chain, Header,
   Message, Shared), and each service takes only its own, so the same bytes never key two
-  primitives; lengths are exact (32 or 48 bytes, a header key 32, no truncation or padding);
+  primitives, and each output's usage, length and position are bound into its own derivation
+  (an HKDF-Expand or HMAC input suffix, `docs/seachest/GUIDE.md`), so different requests never
+  give the same bytes; AES keys made from a secret share its GCM invocation count; a known-answer
+  test handle serves none of these services outside `--seachest-tests`; lengths are exact (32 or 48 bytes, a header key 32, no truncation or padding);
   secrets cannot be compared, ordered, printed or read; `seachest_zeroise` wipes every secret
   its handle made, and a secret is refused after its own or its module's zeroisation and on any
   other handle. `seachest_secret_import_for_test` is refused without `--seachest-tests`, so no

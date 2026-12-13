@@ -12,7 +12,9 @@ bound) must print exactly the reason given here.
 
 Programs that must not compile against the API, without --seachest-tests: importing a
 secret from a production program (CWE-489: no program can turn a hard-coded key into a
-secret), comparing, ordering or printing secrets, reading or forging one; and a program file
+secret), comparing, ordering or printing secrets, reading or forging one; the independent
+review's constant key schedule from a known-answer handle (refused at run time, or at compile
+time once the handle is a test service); and a program file
 named like a file on Seachest's transitional list (api.cap, kdf.cap) that drops a label.
 
 Usage: check.py <capstanc> <cc> [cflags...]
@@ -45,24 +47,54 @@ def hkdf(h, salt, ikm, info, length):
     return okm[:length]
 
 
-def hmac384(key, msg):
-    return hmac.new(key, msg, hashlib.sha384).digest()
+# The binding of every derived secret (seachest_part_info, written again here from its
+# specification in docs/seachest/GUIDE.md): info || "Seachest secret v1" || code || L (two
+# bytes, big-endian) || index, with code 1 Root, 2 Chain, 3 Header, 4 Message, 6 an AES key.
+CODE = {"Root": 1, "Chain": 2, "Header": 3, "Message": 4, "Aead": 6}
+
+
+def suffix(usage, length, index):
+    return b"Seachest secret v1" + bytes([CODE[usage], length >> 8, length & 255, index])
+
+
+def parts(h, salt, ikm, info, wanted):
+    """seachest_hkdf_secrets: one extract, one expand per (usage, length) part, each with its
+    own suffix. hkdf() repeats the extract, which is the same for every part."""
+    return [hkdf(h, salt, ikm, info + suffix(u, n, i), n) for i, (u, n) in enumerate(wanted)]
+
+
+def step(h, key, msg, usage):
+    """seachest_hmac_secret: HMAC over the message and the output's suffix (index 0)."""
+    size = h().digest_size
+    return hmac.new(key, msg + suffix(usage, size, 0), h).digest()
 
 
 def message_key(mk):
-    return hkdf(hashlib.sha384, b"", mk, b"Aldis-v1-P5-AEAD", 32)
+    return hkdf(hashlib.sha384, b"", mk, b"Aldis-v1-P5-AEAD" + suffix("Aead", 32, 0), 32)
+
+
+def bound_outputs():
+    """The outputs of tests/seachest/secrets.cap's bound(): one input and one info, five
+    requests. Each is distinct from every other, including two Header outputs that differ only
+    in their position, and none is a prefix of another."""
+    s, info = pattern(48, 19, 6), b"x"
+    h0, h1 = parts(hashlib.sha384, b"", s, info, [("Header", 32), ("Header", 32)])
+    c = parts(hashlib.sha384, b"", s, info, [("Chain", 32)])[0]
+    m = parts(hashlib.sha384, b"", s, info, [("Message", 32)])[0]
+    r = parts(hashlib.sha384, b"", s, info, [("Root", 32)])[0]
+    return {"header-0": h0, "header-1": h1, "chain": c, "message": m, "root": r}
 
 
 def known_keys():
     """The AES-256 key each sealing line of secrets.cap must have used, by its name."""
     s1, s2, root = pattern(48, 7, 1), pattern(32, 11, 2), pattern(48, 13, 3)
-    okm = hkdf(hashlib.sha384, root, s1 + s2, b"Aldis-v1-P5-RK", 128)
-    rk, ck, hk = okm[0:48], okm[48:96], okm[96:128]
-    mk1 = hmac384(ck, b"\x01Aldis-v1-P5-MK")
-    ck2 = hmac384(ck, b"\x02Aldis-v1-P5-CK")
-    mk2 = hmac384(ck2, b"\x01Aldis-v1-P5-MK")
-    h256 = hkdf(hashlib.sha256, b"", rk, b"Aldis-v1-P5-HKA", 32)
-    m32 = hmac.new(pattern(32, 17, 4), b"step", hashlib.sha256).digest()
+    rk, ck, hk = parts(hashlib.sha384, root, s1 + s2, b"Aldis-v1-P5-RK", [("Root", 48), ("Chain", 48), ("Header", 32)])
+    mk1 = step(hashlib.sha384, ck, b"\x01Aldis-v1-P5-MK", "Message")
+    ck2 = step(hashlib.sha384, ck, b"\x02Aldis-v1-P5-CK", "Chain")
+    mk2 = step(hashlib.sha384, ck2, b"\x01Aldis-v1-P5-MK", "Message")
+    h256 = parts(hashlib.sha256, b"", rk, b"Aldis-v1-P5-HKA", [("Header", 32)])[0]
+    m32 = step(hashlib.sha256, pattern(32, 17, 4), b"step", "Message")
+    b = bound_outputs()
     return {
         "header": hk,
         "message-1": message_key(mk1),
@@ -71,6 +103,11 @@ def known_keys():
         "message-sha256": message_key(m32),
         "message-1-copy": message_key(mk1),
         "header-other-module": h256,
+        "bound-header-0": b["header-0"],
+        "bound-header-1": b["header-1"],
+        "bound-chain-message": message_key(step(hashlib.sha256, b["chain"], b"step", "Message")),
+        "bound-message": message_key(b["message"]),
+        "bound-root-header": parts(hashlib.sha384, b"", b["root"], b"x", [("Header", 32)])[0],
     }
 
 
@@ -108,16 +145,60 @@ REFUSED = {
     "import-after-module-zeroise": "zeroised",
     "hmac-shared-key": "an HMAC chain step is keyed by a Chain secret, not Shared",
     "kem-16": "a Shared secret is 32 or 48 bytes",
+    "wrap-secret-key": "a key made from a secret cannot be wrapped: it stays in the module, with its secret's invocation count",
 }
 ACCEPTED = ["registry-after-one-zeroised", "registry-after-all-zeroised"]
 # 13 secrets are live when the registry test starts; the bound is 65,536 per handle.
 FIXED = ["registry full after 65523 more: too many live secrets on this module handle: zeroise those no longer needed",
-         "kem agree " + b"both sides".hex(), "done"]
+         "kem agree " + b"both sides".hex(), "done",
+         # Every AES key made from a secret or its copies counts on one count (3 + 2 + 1 seals).
+         "count shared 6 6",
+         "label ciphertexts-equal true"]
 
 PROLOGUE = ("SeachestModule m = seachest_open(); match (seachest_kem_key_generate(m, SEACHEST_MLKEM_1024)) { case Ok(k, _a) { "
             "match (seachest_kem_encapsulate_secret(m, SEACHEST_MLKEM_1024, seachest_kem_public_key(k), new List<int>(), 32)) { case Ok(ct, a, _b) { "
             "match (seachest_kem_decapsulate_secret(m, k, ct, new List<int>(), 32)) { case Ok(b, _c) { BODY } case Error(w) { println(w); } } } "
             "case Error(w) { println(w); } } } case Error(w) { println(w); } }")
+
+
+TEST_HANDLE_REFUSAL = ("a known-answer test handle serves the secret services only in Seachest's tests (--seachest-tests): "
+                       "its keys would be constants of the program")
+CONSTANT_SCHEDULE = """void main() {
+    SeachestModule m = seachest_open_known_answer_test(new List<int>(32, 7), new List<int>(16, 7));
+    match (seachest_kem_key_generate(m, SEACHEST_MLKEM_1024)) {
+        case Ok(kp, _a) {
+            match (seachest_kem_encapsulate_secret(m, SEACHEST_MLKEM_1024, seachest_kem_public_key(kp), new List<int>(), 32)) {
+                case Ok(_ct, s, _b) {
+                    List<SeachestSecret> ikm = new List<SeachestSecret>();
+                    ikm.push(s);
+                    List<SeachestPart> hp = new List<SeachestPart>();
+                    hp.push(new SeachestPart{usage: SeachestUsage.Header, length: 32});
+                    match (seachest_hkdf_secrets(m, SEACHEST_SHA384, ikm, none, new List<Tainted int>(), hp)) {
+                        case Ok(hs, _c) {
+                            match (seachest_aead_key_from_secret(m, hs[0])) {
+                                case Ok(k, _d) {
+                                    match (seachest_aead_seal(m, k, new List<int>(), new List<int>(4, 1))) {
+                                        case Ok(_x, _e) { println("constant key schedule completed"); }
+                                        case Error(w) { println("seal refused " + w); }
+                                    }
+                                }
+                                case Error(w) { println("aead key refused " + w); }
+                            }
+                        }
+                        case Error(w) { println("hkdf refused " + w); }
+                    }
+                }
+                case Error(w) { println("encapsulate refused " + w); }
+            }
+            match (seachest_kem_decapsulate_secret(m, kp, new List<int>(1568, 0), new List<int>(), 32)) {
+                case Ok(_s2, _f) { println("decapsulate completed"); }
+                case Error(w) { println("decapsulate refused " + w); }
+            }
+        }
+        case Error(w) { println("generate refused " + w); }
+    }
+}
+"""
 
 
 def two(body):
@@ -144,6 +225,10 @@ def main():
     capstanc, cc, flags = sys.argv[1], sys.argv[2], sys.argv[3:]
     api, prog = os.path.join(ROOT, "lib/seachest/api.cap"), os.path.join(HERE, "secrets.cap")
     keys = known_keys()
+    distinct = list(bound_outputs().values())
+    if len(set(distinct)) != len(distinct) or any(a != b and (a.startswith(b) or b.startswith(a)) for a in distinct for b in distinct):
+        print("FAIL the model's outputs for different usages, lengths or positions are not all distinct")
+        return 1
     with tempfile.TemporaryDirectory() as d:
         c, exe = os.path.join(d, "s.c"), os.path.join(d, "s")
         r = subprocess.run([capstanc, "build", "--strict", "--seachest-tests", "-o", c, api, prog], capture_output=True, text=True)
@@ -170,6 +255,26 @@ def main():
             if p.returncode == 0 or "expected int, found Tainted int" not in p.stdout + p.stderr:
                 print("FAIL a program file named %s dropped a label: only Seachest's own files are on the transitional list:\n%s" % (base, (p.stdout + p.stderr)[-800:]))
                 return 1
+        # The independent review's program: a known-answer handle from constant bytes, then a
+        # KEM key, a Shared secret, a header key and a seal, built without --seachest-tests.
+        # Every key it would make is a constant of the program (CWE-321). Until #1118 refuses
+        # the handle itself at compile time (CWE-489), the secret services refuse it at run time;
+        # either refusal passes, a completed key schedule fails.
+        reviewer = os.path.join(d, "constant-schedule.cap")
+        with open(reviewer, "w") as f:
+            f.write(CONSTANT_SCHEDULE)
+        p = subprocess.run([capstanc, "build", "--strict", "-o", os.path.join(d, "cs.c"), api, reviewer], capture_output=True, text=True)
+        out = p.stdout + p.stderr
+        if p.returncode == 0:
+            subprocess.run([cc] + flags + [os.path.join(d, "cs.c"), "-o", os.path.join(d, "cs"), "-lm"], check=True)
+            r = subprocess.run([os.path.join(d, "cs")], capture_output=True, text=True, timeout=600)
+            want = ["encapsulate refused " + TEST_HANDLE_REFUSAL, "decapsulate refused " + TEST_HANDLE_REFUSAL]
+            if r.stdout.splitlines() != want:
+                print("FAIL a production program made a key schedule from a known-answer handle:\n" + r.stdout[-800:])
+                return 1
+        elif "error[CWE-489]" not in out:
+            print("FAIL the constant key schedule program was refused, but not as a test service (CWE-489):\n" + out[-800:])
+            return 1
         runs = [("C build", exe)]
         if platform.machine() == "x86_64":
             nexe = os.path.join(d, "n")
@@ -194,10 +299,12 @@ def main():
             return 1
     sealed = len(keys)
     print("seachest secrets (%s): %d keys derived into handles match their known answers (HKDF-SHA-256/384 root steps, "
-          "HMAC-SHA-256/384 chain steps, header and message keys, a copy); %d refusals of usage, length, lifetime, "
+          "HMAC-SHA-256/384 chain steps, header and message keys, a copy, five requests from one input that differ only "
+          "in usage or position, all distinct); AES keys made from a secret share its invocation count; the secret KEM "
+          "service's key differs from the byte service's for the same ciphertext; %d refusals of usage, length, lifetime, "
           "module and the registry bound; ML-KEM-1024 into Shared secrets agrees; %d programs that import a secret in "
           "production, compare, order, print, read or forge one are rejected; a program file named like a Seachest file "
-          "may not drop a label" % (" and ".join(w for w, _ in outputs), sealed, len(REFUSED), len(MUST_FAIL)))
+          "may not drop a label; a production program's key schedule from a known-answer handle is refused" % (" and ".join(w for w, _ in outputs), sealed, len(REFUSED), len(MUST_FAIL)))
     return 0
 
 
@@ -205,7 +312,16 @@ def verify(what, lines, keys):
     """None if the program's output is as expected, otherwise the failure."""
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     seen = set()
+    byte_key = None
     for line in lines:
+        if line.startswith("label byte-key "):
+            byte_key = bytes.fromhex(line.split(" ")[2])
+            seen.add("label byte-key")
+            continue
+        if line.startswith("label-header sealed "):
+            label_sealed = bytes.fromhex(line.split(" ")[2])
+            seen.add("label-header")
+            continue
         name, _, rest = line.partition(" ")
         if name in keys:
             word, _, tail = rest.partition(" ")
@@ -228,9 +344,18 @@ def verify(what, lines, keys):
         elif line not in FIXED:
             return "FAIL " + what + ": unexpected line %r" % line
         seen.add(name if (name in keys or name in REFUSED or name in ACCEPTED) else line)
-    missing = [n for n in list(keys) + list(REFUSED) + ACCEPTED + FIXED if n not in seen]
+    missing = [n for n in list(keys) + list(REFUSED) + ACCEPTED + FIXED + ["label byte-key", "label-header"] if n not in seen]
     if missing:
         return "FAIL " + what + ": missing lines: " + ", ".join(missing)
+    # The two handles encapsulated with the same randomness, so the KEM secret is the same;
+    # had the secret service used the byte service's algorithm identifier, its Shared secret
+    # would be the byte service's key, and this header key would open its sealed text.
+    as_if_same = parts(hashlib.sha384, b"", byte_key, b"label-test", [("Header", 32)])[0]
+    try:
+        AESGCM(as_if_same).decrypt(label_sealed[:12], label_sealed[12:], b"label-header")
+        return "FAIL " + what + ": the secret service's Shared secret equals the byte service's key (same algorithm identifier)"
+    except Exception:
+        pass
     return None
 
 
