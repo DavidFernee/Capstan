@@ -2,6 +2,8 @@
 
 **Status:** decided by David on 11 December 2026. This document records the decision and the plan; no part of it is implemented yet.
 
+**Amended 13 December 2026** ([DECISIONS-2026-12-13](DECISIONS-2026-12-13.md), decision 1): the native backend is first moved onto validated CCAM v0.2-M (RFC Amendment 1, §21.3 steps 1–3). Stage O1 builds its SSA form only from validated CCAM, as RFC §3.4 requires, and starts after §21.3 step 3.
+
 ## Decision
 
 1. **Performance work gets its own track, separate from the version milestones.** It runs alongside the concurrency, termination and standard-library work toward 1.0.
