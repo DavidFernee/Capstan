@@ -1,9 +1,12 @@
 # CCAM v0.2-M migration plan: steps 2 and 3 of RFC Amendment 1
 
 **Status:** plan, written on 13 December 2026 by the review session's CCAM sub-agent after step 1
-(decision 1 of 13 December, `DECISIONS-2026-12-13.md`). It extends nothing: where the language
-has something the profile lacks, this document lists it as a question for the project owner
-(§6). [CCAM-V02-MANAGED.md](CCAM-V02-MANAGED.md) remains the authority, and
+(decision 1 of 13 December, `DECISIONS-2026-12-13.md`), and revised on 14 December after two
+independent reviews, to take in the decisions made since: group 1 of the profile's amendment
+accepted (decision 6), the implicit-flow decisions (9–11 and 14–19), the launcher (18, #1117),
+the concurrency rules A5 and A6 (#1092, #1093, decision 17) and Seachest labelled in stages
+(decision 1 of 14 December, #1126). It extends nothing: where the language has something the
+profile lacks, this document lists it as a question for the project owner (§6). [CCAM-V02-MANAGED.md](CCAM-V02-MANAGED.md) remains the authority, and
 [CCAM-V02-VALIDATOR.md](CCAM-V02-VALIDATOR.md) records how step 1 reads it.
 
 ## 1. The three steps
@@ -30,11 +33,24 @@ SSA form from validated CCAM and starts after step 3.
 | #1097 | Unobservable collection (M-GC-01), the wiping log, and charge comparison between two programs |
 | #1098 | The independent label checker (M-LABEL-01) and the secret vectors (M-SECRET-01, wiping) |
 
-Step 1 is complete for everything the profile decides. Everything it does not decide is rejected
-(`undecided:<question>`): variant-group dispatch, `relabel`, intrinsics, `unbox`, `ref_same`,
-partial records, globals, and most effects (questions Q-V1 to Q-I1 in `CCAM-V02-VALIDATOR.md`
-§4). Those questions block much of step 2, because the language needs most of these constructs.
-§6 orders them by what they block.
+All four are merged. Step 1 is complete for everything the profile decides; everything it does
+not decide is rejected (`undecided:<question>`).
+
+**Since step 1.** Group 1 of the amendment (`docs/proposals/CCAM-V02-M-AMENDMENT-1.md`, #1100)
+was accepted as a set on 13 December (decision 6), and the profile is completed in place as
+`ccam-0.2-m`. Its first part (variant groups with `as_group` and exhaustive `match_tag`, `unbox`,
+write-once globals with definite assignment over init) is #1103; #1105 records Q-L6 and Q-L7 as
+decided. Still to implement from group 1: the intrinsics that replace `relabel` (G1-7, G1-8,
+whose answers #1100 revises for re-approval, because decision 15 changed what a validator
+returns) and the split of terminal output (G1-11). Groups 2 and 3 remain proposed; §6 orders the
+open questions by what they block.
+
+**The implicit-flow decisions change the profile's label model.** Decisions 9 (I3, I8), 11, 15
+and 19 make integers drawn from input labelled, add an origin mark that validators keep, and
+add a rule for writes under control that input decides (R4, extended to numbers, and I5 for
+loops counted by input). I8 requires CCAM to mirror each source rule **in the same release** as
+the source checker, so that the validator neither refuses what the checker accepts nor accepts
+what it refuses. These rows are in the inventory (§3.2) and the work is step 2.14.
 
 **Charge comparison.** `verification/ccam_m_charges.cap` runs two validated programs on one input
 and reports:
@@ -57,7 +73,19 @@ rule is not yet an obligation of the profile (question P13).
 A driver (`tools/ccam_m_eval.cap`, replacing the v0.1 `tools/ccam_eval.cap`) checks a program
 with the compiler's front end, lowers it to a v0.2-M document, validates it and runs it in the
 evaluator, with an input record built from the real command line, environment, standard input
-and files. Step 2 is accepted when:
+and files.
+
+**Directories in the input record follow the launcher** (decisions 8 and 18, #1117). No runtime
+opens a path from the command line, and neither does the evaluator. The input record holds, per
+argument position, at most two directory entries, exactly as the launcher passes them in
+`CAPSTAN_PREOPENS`: the directory the argument names (kind `d`, for `host_arg_directory`) and
+the directory that holds its last name (kind `p`, for `host_arg_parent`), each a directory tree
+captured by the driver, never a path string. `host_arg_directory(i, rights)` and
+`host_arg_parent(i, rights)` give a `Directory` only if the record holds that entry for `i`
+(otherwise none, as for a program run without the launcher); `arg_name(i)` gives the last name;
+a file's name is opened only beneath its passed directory. The driver builds the record the way
+`bin/capstan-launch` opens the directories, so the evaluator and the native build see the same
+handles. Step 2 is accepted when:
 
 1. every module of `compiler/` lowers to a valid v0.2-M program (profile §13);
 2. the compiler, run that way on the conformance programs **and on its own sources**, writes the
@@ -76,46 +104,56 @@ question.
 | Feature (SPEC, DESIGN-MAP) | v0.2-M construct | Status |
 |---|---|---|
 | `int`, `bool`, `+ - * / %`, comparisons, `&&`/`||`, `if`, loops, calls, recursion | v0.1 instructions | Direct (the v0.1 lowering exists, `verification/ccam_lowering.cap`) |
-| Unary `-`, checked `<<` | `sub_i` from 0; `<<` as a checked multiplication loop, or a new instruction | `-` direct; `<<` blocked (P1) |
-| `&`, `|`, `^`, `~`, `>>`, `>>>`, `wrapping_*` (38 uses in the compiler, and SHA-256) | none | **Blocked (P1)**: the profile has no bitwise or wrapping arithmetic |
+| Unary `-`, checked `<<` | `sub_i` from 0; `<<` as a checked multiplication loop, or a new instruction | `-` direct; `<<` blocked (P1, G2-1) |
+| `&`, `|`, `^`, `~`, `>>`, `>>>`, `wrapping_*` (38 uses in the compiler, and SHA-256) | none | **Blocked (P1, G2-1)**: the profile has no bitwise or wrapping arithmetic; their label propagation follows decision 19 (G2-1 in #1100) |
 | `string` | `bytes trusted`; `len`, `at`, `slice`, `+`, `==`, `<` map to `bytes_*` | Direct |
-| `char_str`, `taint_char` | `bytes_from_byte` (`trusted`, `tainted`) | Direct |
-| `int_to_str` | `int_to_bytes` | Direct |
+| `char_str`, `taint_char` | `bytes_from_byte` | **Blocked on integer labels** (decisions 11 and 19). `main` already refuses `bytes_from_byte` into `trusted` (review finding B1, `undecided:Q-L6`), so `char_str` of an unlabelled number cannot lower until integers carry labels; then it gives `trusted` only from an unlabelled integer, and `tainted` from a labelled one |
+| `int_to_str` | `int_to_bytes` | **Blocked on integer labels** (decision 11): `int_to_bytes` of a labelled integer must give `tainted`; today it gives `trusted` (a known gap, #1105) |
+| Interpolation `$"…"` | `int_to_bytes` and `bytes_concat` of the parts; `LogText` holes through `escape_log` | Blocked with `int_to_str` (decision 11: a labelled number's hole gives `tainted`) and with the intrinsics (G1-7) |
+| `Tainted int`, `Tainted bool` (I3) | integer and boolean registers with a label | **Blocked: step 2.14.** CCAM has no integer labels; added in the same release as the source rule (I8) |
+| Rule R4 and I5: no literal text to a sink and no write outside the region under control input decides, numbers included; no declassification inside a loop counted by input | a pc label in the label checker; `branch`, `branch_none` and `match_tag` on a labelled value raise it | **Blocked: step 2.14** (Q-L7, decided by I8) |
+| Origin marks (decision 15): kept by validators and escapers, carried by everything computed from the value | a second label dimension on byte strings and integers | **Blocked: step 2.14**, and G1-7/G1-8 revised in #1100 |
+| `unmark` (decision 10), allowed only in a whole pinned program | an intrinsic from a labelled to an unlabelled integer | **Blocked: step 2.14 and P15** (how CCAM represents the pinned-program exemption without making it expressible elsewhere) |
+| Digests of marked data compare-only (decision 14b); stored or published only through AES-CMAC under a deployment key (14c) | the digest's result carries the origin mark; a marked digest is accepted only by a comparison | **Blocked: step 2.14**, and on Seachest's labelled interface (decision 1 of 14 December, #1126) |
+| I8: CCAM mirrors each source rule in the same release | the label checker | The rule for steps 2.14 and 2.11: no CCAM label rule lands before, or after, its source rule |
 | `join` | Library loop over `bytes_concat` (or `array_copy` into a buffer) | Library |
 | `Tainted` | `bytes tainted` | Direct; sources blocked (Q-E1) |
 | `Secret`, `secret_eq` | `bytes secret`, `secret_eq` | Direct; `secret_env` admitted; `Secret` being Move is not represented (P7) |
-| `Html`, `LogText`, `CsvText` | labels `html`, `log`, `csv` | Labels direct; `log`/`csv` joined to fixed text blocked (Q-L1) |
-| `escape_*`, `validate_*` | `relabel` or `intrinsic` | **Blocked (Q-L2, Q-I1)** |
-| `print`/`println` (the compiler encodes computed parts) | `write_stdout` of `log` after `escape_log` | Blocked (Q-L2, Q-E2) |
-| `stdout_write` (data channel) | `write_stdout` of `trusted` | Direct once Q-E2 says which operation it is |
-| `trust()` | audited `relabel` (§4) | Rejected (Q-L3). It is a release-build error already |
+| `Html`, `LogText`, `CsvText` | labels `html`, `log`, `csv` | Labels direct; joins as G1-9 (accepted) |
+| `escape_*`, `validate_*` | intrinsics that compute their result (G1-7, G1-8) | **Blocked**: accepted in group 1, but the signatures must keep the origin mark (decision 15); revised in #1100 for re-approval |
+| `Bytes`, `ByteBuffer`, `ByteInt` (S2: binary data is not text) | `bytes` with a **binary** label (P16), or a restricted descriptor; `ByteInt` as a labelled integer | **Blocked (P16, step 2.14)**: nothing in CCAM today stops binary data from becoming text; S2's rules (no sink, no conversion but the `text_of_bytes` decoder, which gives `tainted?`) need a label or a descriptor the validator checks |
+| `Box<T>` and other generic library structs | records after monomorphisation (G1-14) | Direct |
+| `print`/`println` (the compiler encodes computed parts) | `print` of `log` after `escape_log` (G1-11) | Blocked on G1-7 (`escape_log`) and the output split |
+| `stdout_write` (data channel) | `write` of `trusted` (G1-11) | Direct once the output split lands |
+| `trust()` | none | Deleted (G1-12, accepted) |
 | Structs | records; fields `get_field`/`set_field` | Direct |
-| `sensitive`, `opaque`, `public` structs | records | Lowered; the protections are **not represented** (P6) |
+| `sensitive`, `opaque`, `public` structs, opaque enums (#1116) | records and variant groups with descriptor attributes (G2-4) | **Blocked until G2-4 is in the validator**: lowering them before would drop the protections |
 | `List<T>` | Library record `{array, length}` over `new_array`/`array_copy` | Library |
-| `Map<T>` (273 uses in the compiler) | Library hash table over arrays; SipHash key from `random` | **Blocked (P1, Q-E1)**: SipHash needs bitwise and wrapping arithmetic, and the key comes from `random` |
+| `Map<T>` (273 uses in the compiler) | Library hash table over arrays | **Blocked (P1, P11)**: SipHash needs bitwise and wrapping arithmetic; where its key comes from is open again (decision 13 keeps the compiler off the full DRBG; G2-3 in #1100) |
 | `T?` of a reference, string or struct | `ref D?`, `bytes L?`, `some`, `branch_none`, `unwrap` | Direct |
-| `int?`, `bool?` | `box`, `branch_none`, `unbox` | Blocked (Q-O1: `unbox`) |
-| Enums, `match`, `Result<T, E>`, `?` | variant groups, `match_tag` | **Blocked (Q-V1)** |
-| Generics | Monomorphised before lowering (V0.5-DESIGN §1) | Direct after monomorphisation (P12) |
+| `int?`, `bool?` | `box`, `branch_none`, `unbox` | Direct (G1-5, #1103) |
+| Enums, `match`, `Result<T, E>`, `?` | variant groups, `as_group`, `match_tag` | Direct (G1-1, #1103); `match_tag` counts as a branch on the tag's label once the pc rule lands (2.14) |
+| Generics | Monomorphised before lowering (V0.5-DESIGN §1) | Direct after monomorphisation (G1-14) |
 | Interfaces and impls | Static calls after monomorphisation | Direct |
-| Closures and function types (41 uses of `fn(` in the compiler) | environment records (§3); no indirect call | **Blocked (P2)** |
-| Constants (initialised before `main`, in order) | the globals root (§6) | **Blocked (Q-G1)** |
+| Closures and function types (41 uses of `fn(` in the compiler) | defunctionalised into variant groups and dispatch functions (G1-13); no indirect call | Direct once the lowering defunctionalises (2.9) |
+| Constants (initialised before `main`, in order) | write-once globals set by init (G1-6, #1103) | Direct |
 | `assert`, runtime checks | `check` with the diagnostic table | Direct |
 | `exit` | `exit` effect | Direct |
-| `args()` | `args` capability: `arg_count`, `arg` | `arg` blocked (Q-E1) |
-| `read_file`, `read_line`, `read_bytes` | `fs_read`, `in` | Blocked (Q-E1) |
-| Path types (`Directory`, `RelPath`, `PathName`), `dir_*`, `host_directory` | none; §8's `read_file(path)` takes a string | **Blocked (P4)** |
+| `args()` | `Args`: `arg_count`, `arg` (G2-2) | `arg` blocked (Q-E1, G2-2) |
+| `read_line`, `read_bytes` | `StandardInput` (G2-2) | Blocked (Q-E1, G2-2) |
+| Path types (`Directory`, `RelPath`, `PathName`), `dir_*`, `host_start_directory`, `host_arg_directory`, `host_arg_parent`, `arg_name` | `Directory` capabilities from the input record's preopens (§3.1); `RelPath`/`PathName` as restricted descriptors (G2-6) | **Blocked (P4, G2-2, G2-6)**: §8's `read_file(path)` takes a string, which D1 made inexpressible |
 | `host_env`/`env_get` (`Environment`) | `env.env` | Blocked (Q-E1, P4) |
 | `StandardOutput`, display, shared memory, clock, TCP/UDP, `NetAddress` | none | **Blocked (P4)** |
-| `hash`, `hash_verify`, Seachest's built-ins, `os_random_bytes` | intrinsics; `random` | Blocked (Q-I1, Q-E1) |
+| `hash`, `hash_verify`, Seachest's built-ins, `os_random_bytes` | library code (G1-8); `Random` | Blocked (P1, Q-E1); Seachest's labelled interface (decision 1 of 14 December) and compare-only digests (14b) |
 | `sql_query`, `run` (demonstration sinks) | output effects | Blocked (P5, Q-L5) |
-| Sink types: `CSource`, the CSV field/row/file types, `Url`, `NetAddress` | records over byte strings | Lowered as library records; their construction rules are **not validated** (P5) |
-| Policies, `Grant<P>`, `authorize`, `protected`, routes | records; `ref_same` for role binding | Lowered; grant unforgeability is **not validated** (P6, Q-R3) |
+| Sink types: `CSource`, the CSV field/row/file types, `Url`, `NetAddress` | records whose construction the validator restricts (G2-6) | **Blocked until G2-6 is in the validator**: lowering them before would let a lowering bug forge one |
+| Policies, `Grant<P>`, `authorize`, `protected`, routes | records restricted by G2-4; `ref_same` for role binding (G2-5) | **Blocked until G2-4 and G2-6 are in the validator**: lowering them before would make grants forgeable in CCAM |
 | Termination checking and budgets (D16) | `check` against counters, or a machine budget | Question (P9) |
 | Input labels (D1) and classification levels | none | Question (P8) |
-| Concurrency, v0.7 (actors, per-actor heaps, mailboxes with linear credits, deep copy at task boundaries, M:N scheduling) | none | **Blocked (P3)**: needs a new profile |
-| Linear and Move types (`Environment`, `Secret`, task handles, `linear struct`) | none | Question (P7) |
-| Modules, `export`, `private` | names are module-qualified after linking (§3) | Direct (privacy enforced by the checker only, P6) |
+| Concurrency, v0.7 (actors, per-actor heaps, mailboxes with linear credits, deep copy at task boundaries, M:N scheduling; A4 sendability, which refuses opaque structs, lockable and linear structs, closures and grants; A5 constants confined, and decision 17: no actor reads a constant that can hold a function value; A6 the `blocks` effect, nothing blocks inside an actor, with decision 17's narrow exemption for Main's constructor; opaque result enums) | none | **Blocked (P3)**: needs a new profile (G3-1) |
+| Linear and Move types (`linear struct`, K1.1; `Environment`, `Secret`, task handles) | descriptor attribute `linear`; the validator checks release exactly once on every path | **Blocked: step 2.15** (P7). Linearity is sequential (CWE-772, CWE-1341, CWE-672), so it is checked in v0.2-M group 2, not left to the actor profile |
+| `lockable` structs, `locking`, `lock_order` (K1.2–K1.4) | descriptor attribute `lockable`; a lock-held set per instruction; the program's lock order | **Blocked (P17)**: no lock exists at run time yet, so lowering would erase the sections and with them the K1.2 and K1.4 rules (CWE-667, CWE-833) |
+| Modules, `export`, `private` | module-qualified names after linking (§3), with G2-4's restrictions | **Blocked until G2-4 is in the validator**: without it any CCAM function can read a private field |
 | `test` blocks | a separate entry per test | Driver work |
 | `std/regex`, `std/text`, the rest of `lib/std` | library code | Library |
 
@@ -127,21 +165,35 @@ question.
   mailbox exhaustion made inexpressible by linear credits (D15). Each needs machine state the
   profile lacks: actor identities, mailboxes, per-actor heaps and envelopes, and a deterministic
   schedule for M-DET-01 with the schedule as an input. That is a new profile (§14 of the profile
-  forbids adding it to v0.2-M), not a lowering task. The compiler uses no concurrency, so step 2's
-  acceptance does not depend on it.
-- **Closures.** Environments are records (§3), but the profile has no instruction to call a
-  function value. A defunctionalising lowering (one variant group of environment records per
-  function type, and a dispatch function per type) would need only `match_tag` and direct calls.
-  It is whole-program, it waits on Q-V1, and the choice belongs to the owner (P2).
+  forbids adding it to v0.2-M), not a lowering task. Since this plan was first written the
+  language has gained A4 (sendability: opaque, lockable and linear structs, closures and grants
+  are not sendable), A5 (constants confined) with decision 17 (no actor reads a constant that can
+  hold a function value) and A6 (the `blocks` effect: nothing blocks inside an actor, Main's
+  constructor excepted narrowly by decision 17); the actor profile must check each. The compiler
+  uses no concurrency, so step 2's acceptance does not depend on it.
+- **Closures.** Decided (G1-13): no indirect call. The lowering defunctionalises (one variant
+  group of environment records per function type, and a dispatch function per type), using only
+  `match_tag` and direct calls.
 - **Maps.** Library code over arrays, as the profile decides. SipHash-1-3 needs 64-bit wrapping
-  addition, rotation and exclusive or (P1). The per-process key comes from `random` (§9), whose
-  label and signature are open (Q-E1). Iteration in insertion order is library code.
+  addition, rotation and exclusive or (P1). Where the per-process key comes from is open (P11):
+  decision 13 keeps the compiler off Seachest's full DRBG, so G2-3's first answer no longer
+  stands (#1100 proposes an alternative). Iteration in insertion order is library code.
+- **Implicit flow and integer labels** (decisions 9–11, 14–19). CCAM needs integer labels, an
+  origin mark, a pc label with R4 and I5, compare-only digests, and a representation of the
+  pinned compiler's exemption (decision 16) that no other program can use (P15). All of it lands
+  with the source rules of the implicit-flow stack (#1109, #1110, #1114, #1121, #1122, #1124,
+  #1128), not before (I8). Until then the validator accepts what the source checker on `main`
+  accepts, and the difference is listed as a known gap (Q-L6, Q-L7).
+- **Construction and read restrictions** (G2-4, G2-6). Opaque, sensitive and public structs,
+  grants, sink types and module privacy are all protections the source gives by construction.
+  Lowering them as plain records before the validator enforces G2-4 and G2-6 would make each
+  forgeable in CCAM, so those rows are blocked until then, and step 3.7 waits for them.
 - **Secret.** The label, `secret_env`, `secret_eq`, confinement and wiping are done. Still
-  missing: Move semantics (P7), the length question (Q-S1), and hashing intrinsics (Q-I1).
+  missing: Move semantics (P7, step 2.15) and the length question (Q-S1, G2-7).
 - **Tainted labels.** The label and its sink rules are done, but no source of tainted bytes is
-  admitted yet: every input effect is open (Q-E1). No sanitiser either: `relabel` and the
-  intrinsics are open (Q-L2, Q-I1). Once those are decided, the label checker gains their rules
-  and negative vectors.
+  admitted yet: every input effect is open (Q-E1, G2-2). The sanitisers are decided as
+  intrinsics (G1-7, G1-8), whose signatures are being revised for decision 15. Once they land,
+  the label checker gains their rules and negative vectors.
 - **The collector.** The profile's collection is unobservable, and the evaluator models it
   (#1097). The native collector already exists. Step 3 must discharge the profile's §11
   obligations 2–4 for it (§4).
@@ -165,24 +217,26 @@ Each step is a stack of small pull requests with vectors, as in step 1.
 | 2.0 | Owner's answers to the blocking questions (§6, first group) | — | — |
 | 2.1 | Lowering framework: `ccam_lowering.cap` emits v0.2-M documents; scalar parity with the v0.1 lowering, checked by M-SUB-01 through the lowering | — | 800 |
 | 2.2 | Evaluator performance: integer dispatch, the amortised envelope, driver `tools/ccam_m_eval.cap` | — | 900 |
-| 2.3 | Strings and literals, runtime checks with the diagnostic table and the exact source messages | — | 1,200 |
+| 2.3 | Strings and literals, runtime checks with the diagnostic table and the exact source messages | Integer labels and the pc rule (2.14) for `char_str`, `int_to_str` and interpolation; the rest can start | 1,200 |
 | 2.4 | Structs as records, `List<T>` as a library over arrays, reference optionals | — | 1,500 + 400 library |
-| 2.5 | Constants and globals | Q-G1 | 300 |
-| 2.6 | Enums, `match`, `Result`, `?`; `int?`/`bool?` | Q-V1, Q-O1 | 900 |
+| 2.5 | Constants and globals | — (G1-6, #1103) | 300 |
+| 2.6 | Enums, `match`, `Result`, `?`; `int?`/`bool?` | — (G1-1, G1-5, #1103) | 900 |
 | 2.7 | Integer bit operations and wrapping arithmetic (new instructions, new profile version) | P1 | 400 + validator and evaluator 300 |
-| 2.8 | `Map<T>` as a library (SipHash, insertion order) | P1, Q-E1 | 700 |
-| 2.9 | Closures and function values | P2, Q-V1 | 700 |
-| 2.10 | Effects the compiler uses: arguments, file and directory reads under the path types, standard output, `print`'s encoding | Q-E1, Q-E2, Q-L2, P4 | 900 |
-| 2.11 | Sanitisers and intrinsics: `escape_*`, `validate_*`, hashing | Q-L2, Q-I1 | 800 |
-| 2.12 | Sink types, policies and grants as records, with whatever validation P5/P6 decide | P5, P6 | 900 |
-| 2.13 | Acceptance harness: the compiler in the evaluator against the C and native builds, on the corpus and on itself; a CI job sized to fit | 2.1–2.12 | 400 |
+| 2.8 | `Map<T>` as a library (SipHash, insertion order) | P1, P11 | 700 |
+| 2.9 | Closures and function values (defunctionalised) | — (G1-13) | 700 |
+| 2.10 | Effects the compiler uses: arguments, directory reads under the path types and the launcher's preopens (§3.1), standard output, `print`'s encoding | Q-E1, G2-2, G2-6, G1-11 | 900 |
+| 2.11 | Sanitisers as intrinsics: `escape_*`, `validate_*` | G1-7/G1-8 as revised (origin mark) | 800 |
+| 2.12 | Construction and read restrictions in the validator (G2-4), then sink types, opaque/sensitive/public structs, module privacy, policies and grants lowered as restricted records (G2-5, G2-6) | G2-4, G2-5, G2-6 | 1,200 |
+| 2.13 | Acceptance harness: the compiler in the evaluator against the C and native builds, on the corpus and on itself; a CI job sized to fit | 2.1–2.12, 2.14, 2.15 | 400 |
+| 2.14 | Implicit-flow mirror (I8): integer labels (I3, decision 19, including `ByteInt` and the binary label of P16), the origin mark (15), the pc label with R4 and I5 (`branch`, `branch_none` and `match_tag` on a labelled value; building a variant under labelled control is a write), `int_to_bytes` and `bytes_from_byte` by label (11), compare-only digests (14b), `unmark` and the pinned compiler's exemption (P15) | The source rules of the implicit-flow stack, landing in the same release | 1,500 |
+| 2.15 | Linearity in the validator (P7, G3-2 as revised): `linear` descriptors released exactly once on every path (CWE-772, CWE-1341, CWE-672), Move values (`Secret`, host authorities) | G3-2 decided | 600 |
 
-Total: about 11,000 lines, of which about 1,500 are library code. Concurrency (P3) is outside
-step 2's acceptance, and its profile is a separate design.
+Total: about 13,500 lines, of which about 1,500 are library code. Concurrency (P3) and the lock
+discipline (P17) are outside step 2's acceptance; the compiler uses neither.
 
 ## 4. Step 3: `compiler/native.cap` from validated v0.2-M
 
-`native.cap` (4,716 lines) lowers the checked tree directly today, recorded as a deviation in
+`native.cap` (4,872 lines on 14 December) lowers the checked tree directly today, recorded as a deviation in
 `docs/assurance/NATIVE-BACKEND-ASSURANCE.md` §2. Step 3 replaces that front half and keeps the
 encoder, the ELF writer, the runtime and the collector.
 
@@ -194,7 +248,7 @@ encoder, the ELF writer, the runtime and the collector.
 | 3.4 | The envelope relation between `heap_guarantee` and the native heap limit, stated and tested at the boundary (obligation 3); wiping of reclaimed secrets (obligation 4, already done for every freed block) | 400 |
 | 3.5 | Effects through the OS adapter, in trace order (obligation 7); `secret_eq` and the secret intrinsics in constant time at the machine-code level (obligation 5), with a timing-independence test | 700 |
 | 3.6 | Per-program differential checks: every native build is run against the evaluator on the same input record, comparing trace and outcome (the equivalence of `ccam_m_charges.cap`); the native fixpoint (the compiler builds itself natively, identical bytes) | 500 |
-| 3.7 | Remove the direct checked-tree path and close the deviation | 300 |
+| 3.7 | Remove the direct checked-tree path and close the deviation. **Gated** on 2.12 (construction restrictions), 2.14 (labels) and 2.15 (linearity): until then the checked tree carries protections that validated CCAM would not, and closing the deviation would drop them | 300 |
 
 Total: about 5,000 lines changed in and around `native.cap`. Steps 3.1–3.3 can start once 2.1–2.4
 have merged. Optimisation stage O1 (the SSA form, #1091) starts after 3.7, and each optimisation
@@ -219,15 +273,15 @@ are stated against it).
 
 ### 6.1 Profile questions found in step 1 (blocking step 2)
 
-These are listed with their handling in `CCAM-V02-VALIDATOR.md` §4. In order of what they block:
+These are listed with their handling in `CCAM-V02-VALIDATOR.md` §4.
 
-1. **Q-V1** variant groups (enums, `match`, `Result`, `?`; closures through P2);
-2. **Q-L2 / Q-I1** `relabel` and intrinsics (every sanitiser, `print`'s encoding, hashing);
-3. **Q-E1 / Q-E2** effect signatures (every input, files, randomness, and which output
-   `write_stdout` is);
-4. **Q-G1** globals (constants);
-5. **Q-O1** `unbox` (`int?`, `bool?`);
-6. **Q-R1, Q-R2, Q-R3, Q-V2, Q-S1, Q-S2, Q-L1, Q-L3, Q-L4, Q-L5, Q-B1**: smaller points; and two from the independent review: **Q-L6** (whether `bytes_from_byte` may make trusted bytes, since integers carry no label) and **Q-E3** (exit codes outside 0..255).
+- **Decided:** Q-V1, Q-V2, Q-R1, Q-R2, Q-O1, Q-G1, Q-L1, Q-L2, Q-L3, Q-L4, Q-I1 and Q-E2 by
+  group 1 (decision 6); Q-L6 by decisions 9 (I3), 11 and 19; Q-L7 (implicit flow, recorded in
+  #1105) by decision 9 (I8). Of these, Q-L2/Q-I1 (G1-7, G1-8) need re-approval in their revised form (decision 15), and Q-L6/Q-L7 are
+  implemented in step 2.14.
+- **Still open, in order of what they block:** Q-E1 (effect signatures; G2-2), Q-R3 (G2-5),
+  Q-S1 and Q-S2 (G2-7, G2-8), Q-L5 (G2-9), Q-B1 (G2-10), and Q-E3 (exit codes outside 0..255;
+  #1100 proposes an answer).
 
 ### 6.2 What the language has and the profile lacks
 
@@ -236,16 +290,19 @@ Each would be a new profile version (profile §14). None is added here.
 | Id | Question |
 |---|---|
 | P1 | **Bit operations and wrapping arithmetic.** `&`, `|`, `^`, `~`, `>>`, `>>>`, checked `<<` and `wrapping_*` have no instruction. The compiler, `Map`'s SipHash and Seachest's SHA-256 (embedded in the compiler) all need them. |
-| P2 | **Function values.** Closures and function types need either an indirect call or a defunctionalising lowering over variant groups. Which? |
-| P3 | **Concurrency (v0.7).** Actors, per-actor heaps and envelopes, mailboxes with linear credits, deep copy, a trap stopping the program, and a deterministic schedule as an input: a new profile (for example v0.3-A), designed when? |
+| P2 | **Function values.** Decided: defunctionalised, no indirect call (G1-13). |
+| P3 | **Concurrency (v0.7).** Actors, per-actor heaps and envelopes, mailboxes with linear credits, deep copy, a trap stopping the program, A4 sendability, A5 confined constants with decision 17 (no actor reads a constant that can hold a function value), A6 (nothing blocks inside an actor, with decision 17's exemption for Main's constructor), opaque result enums, and a deterministic schedule as an input: a new profile (for example v0.3-A), designed after step 3 (G3-1). |
 | P4 | **Host capabilities.** The language now has `Directory` with rights and path types (no string names a place), `Environment` grants, `StandardOutput`, display, shared memory, clock, TCP/UDP and `NetAddress`; the profile's eight kinds take string paths and names. Should the capability table be replaced by the language's handles? |
-| P5 | **Sink types.** `CSource`, the CSV field/row/file types, `Url` and the path types guarantee their contents by construction in the source. Should CCAM represent them (labels, or descriptors whose constructors the validator restricts), so that a lowering bug cannot forge one, or are they library records trusted from the checker? |
-| P6 | **Construction restrictions.** `Grant<P>`, `opaque`, `sensitive` and `public` structs and module privacy are enforced only by the source checker; in CCAM any function may `new_record` any descriptor. Should descriptors carry who may construct or read them, checked by the validator, as labels are? |
-| P7 | **Linear and Move types** (`Environment`, `Secret`, task handles, `linear struct`): should the validator check linearity? |
+| P5 | **Sink types.** (G2-6; blocking the sink-type rows until the validator enforces it.) `CSource`, the CSV field/row/file types, `Url` and the path types guarantee their contents by construction in the source. Should CCAM represent them (labels, or descriptors whose constructors the validator restricts), so that a lowering bug cannot forge one, or are they library records trusted from the checker? |
+| P6 | **Construction restrictions.** `Grant<P>`, `opaque`, `sensitive` and `public` structs, opaque enums, `linear` structs and module privacy are enforced only by the source checker; in CCAM any function may `new_record` any descriptor. G2-4 (revised in #1100): the validator derives construction and read restrictions from descriptor attributes and module-qualified names. Every row that depends on it is blocked until it is in the validator. |
+| P7 | **Linear and Move types** (`linear struct`, K1.1; `Environment`, `Secret`, task handles): the review's answer is yes, in v0.2-M group 2 (step 2.15), because linearity is a sequential property (CWE-772, CWE-1341, CWE-672); #1100 revises G3-2 accordingly. |
 | P8 | **Input labels (D1, echo to the requester) and classification levels**: should they be CCAM labels? |
 | P9 | **Termination budgets (D16)**: lowered to `check`s against counters, or a machine-level budget? |
-| P10 | **`trust()`**: now a release error and to be deleted; should the profile drop its audited `relabel` (Q-L3)? |
-| P11 | **`Map`'s key**: the profile draws it from `random`; the language draws randomness only through Seachest's DRBG. Which input is it in the input record? |
-| P12 | **Generics**: confirm that lowering follows the monomorphising implementation (V0.5-DESIGN §1), so CCAM never sees a type parameter. |
+| P10 | **`trust()`**: decided, deleted (G1-12). |
+| P11 | **`Map`'s key**: decision 13 keeps the compiler off Seachest's full DRBG, so the key cannot come from it in the compiler. #1100 proposes an alternative (G2-3). |
+| P12 | **Generics**: decided, monomorphised (G1-14). |
 | P13 | **Optimisation charges** (#1091 Q4): should "an optimisation may lower step and heap charges, never raise them" become a profile obligation (an M-OPT-01 stated against pairs of programs), with resource traps excluded as §2 above explains? |
-| P14 | The profile's header still says "proposed" and "nothing here is implemented". It needs updating through the docs lane now that Amendment 1 is approved and step 1 exists. |
+| P14 | Done: the profile's header is updated in #1103 (normative, completed in place). |
+| P15 | **The pinned compiler's exemption in CCAM** (decision 16). Under R4/I5 and the origin mark the compiler cannot compile itself, so decision 16 exempts the whole pinned compiler. How does CCAM represent that without making an exemption expressible to other programs? Options: (a) a flag or per-function "decoder" mark in the CCAM document, set by the lowering: expressible by any document and by any lowering bug, so refused; (b) no exemption in CCAM, with the compiler's lowered program checked under the full rules: it fails, so step 2's acceptance could never pass; (c) the exemption keyed to the validator's own pinned input: the validator is built with the digest of the compiler's exact lowered document (computed at build time from the pinned sources, as the compiler's pins are, decision 16 and #1114), relaxes only declassification (decisions and value flows under R4/I5 and the origin mark, and `unmark`), and keeps every sink, secret and construction rule; any other document, including one containing an exact copy of compiler functions, gets the full rules, and the exemption is counted in the audit as `unmark` sites are. **Recommendation: (c).** |
+| P16 | **Binary data is not text** (S2: `Bytes`, `ByteBuffer`, `ByteInt`). CCAM's `bytes` carry text labels only, so a lowered `Bytes` could become text. Options: (a) a **binary** label on `bytes`: no sink accepts it, it joins nothing but binary, `bytes_at` of it gives a labelled integer (the `ByteInt` rule, under step 2.14), and the only way out is a `text_of_bytes` intrinsic giving `tainted?`; (b) `Bytes` as a record over an integer array whose descriptor G2-4 restricts. **Recommendation: (a)**, which mirrors S2 rule for rule in the label checker that already exists. |
+| P17 | **Lock discipline** (`lockable`, `locking`, `lock_order`; K1.2–K1.4). The sections have no run-time effect yet, so a lowering would erase them, and with them CWE-667 and CWE-833. Options: (a) erase them and trust the source checker until threads exist; (b) a `lockable` descriptor attribute, `lock_enter`/`lock_exit` instructions on a path, a lock-held set per instruction checked by the validator (fields of a lockable record read or written only while it is held, release on every path, no re-entry), and the program's lock order checked at each `lock_enter` through call summaries. **Recommendation: (b)**, in group 3, before any lockable code is lowered; until then lockable code is not lowered (blocked, not erased). |
