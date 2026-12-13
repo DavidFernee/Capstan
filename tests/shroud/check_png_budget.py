@@ -16,6 +16,9 @@ import tempfile
 import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Decision 18: a program reaches the files its command line names only through the directories
+# bin/capstan-launch opens and passes.
+LAUNCH = [sys.executable, "-I", "-S", os.path.join(ROOT, "bin", "capstan-launch")]
 MAX_PNG_TEST_HEAP = 88 * 1024 * 1024
 MAX_PNG_GC_STRESS_HEAP = 32 * 1024 * 1024
 LIB = sorted(
@@ -142,12 +145,12 @@ def main():
         binary = os.path.join(tmp, "all_bytes.bin")
         gallery = os.path.join(tmp, "gallery_560x520.png")
         near_limit = os.path.join(tmp, "near_limit_2047x512.png")
-        run([capstanc, "build", "--strict", "-o", c_source] + LIB +
+        run([capstanc, "build", "--strict", "--privileged-tests", "-o", c_source] + LIB +
             ["tests/shroud/png_budget.cap"])
         run([cc] + cflags + ["-I", os.path.join(ROOT, "runtime"), c_source, "-o", exe])
         env = os.environ.copy()
         env["CAPSTAN_GC_STATS"] = "1"
-        result = run([exe, accepted, rejected, binary, gallery, near_limit], env=env)
+        result = run(LAUNCH + [exe, accepted, rejected, binary, gallery, near_limit], env=env)
         peak_bytes = require_peak_heap(result.stderr + result.stdout,
                                        "4 MiB PNG boundary workload", MAX_PNG_TEST_HEAP)
         if "png budget: 23 assertions" not in result.stdout:

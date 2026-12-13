@@ -51,6 +51,11 @@ def records(n, seed):
         out.append((h, nd))
     return out
 
+# Decision 18: a program reaches the file its command line names only through the directory
+# bin/capstan-launch opens and passes.
+LAUNCH = [sys.executable, "-I", "-S", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "bin", "capstan-launch")]
+
+
 def main():
     argv = sys.argv[1:]
     root = os.path.abspath(argv[0]) if argv and not argv[0].startswith("--") else \
@@ -80,7 +85,7 @@ def main():
         want = [expected(h, nd) for h, nd in recs]
         failed = False
         for name, prog in builds:
-            got = subprocess.run([prog, data], capture_output=True, text=True, timeout=600)
+            got = subprocess.run(LAUNCH + [prog, data], capture_output=True, text=True, timeout=600)
             lines = got.stdout.splitlines()
             if got.returncode != 0 or len(lines) != len(recs):
                 print("FAIL %s: exit %d, %d lines for %d records\n%s" % (name, got.returncode,

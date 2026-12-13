@@ -8,6 +8,7 @@ import json
 import os
 import pathlib
 import subprocess
+import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -41,7 +42,8 @@ def main():
         run([str(COMPILER), "build", "-o", c_file, *SHROUD])
         run([os.environ.get("CC", "cc"), "-O2", "-std=gnu11",
              f"-I{ROOT / 'runtime'}", c_file, "-o", exe])
-        rendered = run([exe, tmp])
+        # Decision 18: Anchor reaches its output directory only as bin/capstan-launch opens it.
+        rendered = run([sys.executable, "-I", "-S", str(ROOT / "bin" / "capstan-launch"), exe, tmp])
         if "accessibility:" in rendered.stdout:
             raise AssertionError("Shroud reported accessibility problems: " + rendered.stdout)
         expected_dimensions = (1100).to_bytes(4, "big") + (720).to_bytes(4, "big")

@@ -1,6 +1,11 @@
 // expect: CWE-116
 int main() {
-    Html html = escape_html(taint("cell"));
-    bool ok = write_file("out.html", html);
-    return 0;
+    if (let cwd = host_start_directory("write,create")) {
+        Html html = escape_html(taint("cell"));
+        bool ok = (dir_write(cwd, "out.html", html) == 0);
+        return 0;
+    } else {
+        println("cannot open the start directory");
+        return 1;
+    }
 }

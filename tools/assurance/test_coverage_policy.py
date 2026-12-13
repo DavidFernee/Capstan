@@ -1,4 +1,5 @@
 import importlib.util
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -72,6 +73,54 @@ class CoveragePolicyTests(unittest.TestCase):
             runner.gcov_lines(d, counts, branches)
             self.assertEqual(len(branches), 1)
             self.assertEqual(next(iter(branches.values())), {"branches": 2, "covered": 1})
+
+    def test_real_gcov_source_deleted(self):
+        # A unit whose source is gone before gcov runs (the network checkers' seccomp launcher,
+        # built in a temporary directory): its line records come from the JSON report.
+        self.assertIsNotNone(shutil.which(runner.GCC), "GCC required for integration control")
+        self.assertIsNotNone(shutil.which(runner.GCOV), "gcov required for integration control")
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as srcdir:
+            src = Path(srcdir) / "noso.c"
+            src.write_text("int main(int n, char **v) {\n  if (n > 1)\n    return 1;\n  return 0;\n}\n")
+            exe = Path(srcdir) / "noso"
+            subprocess.run([runner.GCC, "--coverage", "-dumpdir", str(Path(d) / "kx-"), str(src), "-o", str(exe)], check=True)
+            subprocess.run([str(exe)], check=True)
+            src.unlink()
+            counts = {}
+            runner.gcov_lines(d, counts, {})
+            per = counts[os.path.relpath(str(src), runner.ROOT)]
+            self.assertEqual(per, {1: True, 2: True, 3: False, 4: True})
+
+    def test_missing_source_without_json_records(self):
+        # The JSON report has nothing for the source either: still no line records, still an error.
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "fixture.gcda").touch()
+            text = subprocess.CompletedProcess([], 0, b"        -:    0:Source:/gone/a.c\n",
+                                               b"Cannot open source file /gone/a.c\n")
+            empty = subprocess.CompletedProcess([], 0, b'{"files": [{"file": "/gone/a.c", "lines": []}]}', b"")
+            with patch.object(runner, "run", side_effect=[text, empty]), self.assertRaises(ValueError):
+                runner.gcov_lines(d, {})
+
+    def test_bad_json_line_record(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "fixture.gcda").touch()
+            text = subprocess.CompletedProcess([], 0, b"        -:    0:Source:/gone/a.c\n",
+                                               b"Cannot open source file /gone/a.c\n")
+            bad = subprocess.CompletedProcess([], 0,
+                b'{"files": [{"file": "/gone/a.c", "lines": [{"line_number": 1, "count": "7"}]}]}', b"")
+            with patch.object(runner, "run", side_effect=[text, bad]), self.assertRaises(ValueError):
+                runner.gcov_lines(d, {})
+
+    def test_missing_source_without_json_lines_beside_text_records(self):
+        # Another source of the unit has text records; the unopened one has none in JSON: still an error.
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "fixture.gcda").touch()
+            text = subprocess.CompletedProcess([], 0,
+                b"        -:    0:Source:compiler/a.cap\n        1:    1:x\n        -:    0:Source:/gone/a.c\n",
+                b"Cannot open source file /gone/a.c\n")
+            empty = subprocess.CompletedProcess([], 0, b'{"files": [{"file": "compiler/a.cap", "lines": []}]}', b"")
+            with patch.object(runner, "run", side_effect=[text, empty]), self.assertRaises(ValueError):
+                runner.gcov_lines(d, {})
 
 class CoverageWorkloadTests(unittest.TestCase):
     def setUp(self):

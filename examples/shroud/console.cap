@@ -89,31 +89,38 @@ void update(Model m, Msg msg) {
 }
 
 int main() {
-    List<string> args0 = args();
-    string dir = ".";
-    if (args0.len() > 0) { dir = args0[0]; }
+    List<Tainted> args0 = args(1, 4096, 4096);
+    // The output directory: the operator's argument, or the start directory (SINK-TYPES-PATHS-V0.1).
+    Directory? out = none;
+    if (args0.len() > 0) { out = host_arg_directory(0, "write,create"); } else { out = host_start_directory("write,create"); }
     Font? regular = none;
     Font? bold = none;
-    if (let r = read_file("lib/shroud/fonts/DejaVuSans-Latin.ttf")) { regular = font_load(r); }
-    if (let b = read_file("lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf")) { bold = font_load(b); }
+    if (let cwd = host_start_directory("read")) {
+        if (let r = dir_read(cwd, "lib/shroud/fonts/DejaVuSans-Latin.ttf", 16777216)) { regular = font_load(r); }
+        if (let b = dir_read(cwd, "lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf", 16777216)) { bold = font_load(b); }
+    }
     if (let f = regular) {
         if (let fb = bold) {
-            Model m = new Model{page: 0, query: taint(""), selected: 1, status: ""};
-            Ui ui = new_ui(f, fb, light_theme(), 960, 640, 256);
-            ui.render(view_of(m), 1000);
-            if (!png_write(dir + "/console-overview.png", ui.pixmap)) { return 1; }
-            m.page = 1;
-            ui.render(view_of(m), 1100);
-            if (!png_write(dir + "/console-records.png", ui.pixmap)) { return 1; }
-            m.page = 2;
-            ui.render(view_of(m), 1200);
-            if (!png_write(dir + "/console-settings.png", ui.pixmap)) { return 1; }
-            if (let tree = a11y_tree(ui)) {
-                if (!write_file(dir + "/console-a11y.json", a11y_json(tree) + "\n")) { return 1; }
+            if (let dir = out) {
+                Model m = new Model{page: 0, query: taint(""), selected: 1, status: ""};
+                Ui ui = new_ui(f, fb, light_theme(), 960, 640, 256);
+                ui.render(view_of(m), 1000);
+                if (!png_write(dir, "console-overview.png", ui.pixmap)) { return 1; }
+                m.page = 1;
+                ui.render(view_of(m), 1100);
+                if (!png_write(dir, "console-records.png", ui.pixmap)) { return 1; }
+                m.page = 2;
+                ui.render(view_of(m), 1200);
+                if (!png_write(dir, "console-settings.png", ui.pixmap)) { return 1; }
+                if (let tree = a11y_tree(ui)) {
+                    if (dir_write_json(dir, "console-a11y.json", a11y_json_text(tree) + "\n") != 0) { return 1; }
+                }
+                List<string> problems = a11y_problems(ui);
+                for (int i = 0; i < problems.len(); i += 1) { println("accessibility: " + problems[i]); }
+                return 0;
             }
-            List<string> problems = a11y_problems(ui);
-            for (int i = 0; i < problems.len(); i += 1) { println("accessibility: " + problems[i]); }
-            return 0;
+            println("cannot open the output directory");
+            return 1;
         }
     }
     println("could not load Shroud fonts; run from the repository root");

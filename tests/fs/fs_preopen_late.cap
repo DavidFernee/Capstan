@@ -1,0 +1,17 @@
+// tests/fs/fs_launch.py: a descriptor the program opened itself is never issued as an argument's
+// directory (decision 18). The program opens a read-only subdirectory first, then asks for argument
+// 0's directory with write and create; fs_launch.py lists that subdirectory's likely descriptor
+// numbers in CAPSTAN_PREOPENS, correctly bound to the process and its arguments, and checks that
+// nothing is issued and nothing is written.
+int main() {
+    if (let s = host_start_directory("read")) {
+        if (let sub = dir_sub(s, "sub", "read")) {
+            if (let d = host_arg_directory(0, "read,write,create")) {
+                println("issued " + int_to_str(dir_create(d, "planted.txt", "x")));
+            } else { println("arg-directory none"); }
+            host_close(sub);
+        } else { println("sub none"); }
+        host_close(s);
+    } else { println("start none"); }
+    return 0;
+}

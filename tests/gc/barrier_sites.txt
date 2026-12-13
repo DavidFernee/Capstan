@@ -250,12 +250,13 @@ cap_shm_write_pixels | buf[] | stack | - | a local buffer or out-parameter
 cap_shm_write_pixels | buf[] | stack | - | a local buffer or out-parameter
 cap_shm_write_pixels | buf[] | stack | - | a local buffer or out-parameter
 cap_dir_fail | d->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_preopen_digest | memcpy:buf+at | nonheap | - | buf: malloc storage for the digest input, freed after hashing, not the collected heap
+cap_preopens_parse | tab[] | nonheap | - | tab: calloc storage of descriptor numbers (decision 18), never scanned
+cap_preopens_parse | tab[] | nonheap | - | tab: calloc storage of descriptor numbers (decision 18), never scanned
+cap_preopens_parse | tab[] | nonheap | - | tab: calloc storage of descriptor numbers (decision 18), never scanned
 cap_fs_walk | seg[] | stack | - | a local buffer or out-parameter
 cap_fs_walk | memcpy:seg | stack | - | a local buffer or out-parameter
 cap_dir_open_parent | *name | stack | - | a local buffer or out-parameter
-cap_host_directory | h->fd | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
-cap_host_directory | h->size | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
-cap_host_directory | h->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
 cap_dir_sub | h->fd | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
 cap_dir_sub | h->size | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
 cap_dir_sub | h->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
@@ -336,3 +337,99 @@ cap_map_peek_i_probe | p->version | stack | - | CapMapProbe is a local of the ge
 cap_map_peek_i_probe | p->hash | stack | - | CapMapProbe is a local of the generated code
 cap_map_peek_i_probe | p->pos | stack | - | CapMapProbe is a local of the generated code
 cap_map_peek_i_probe | p->slot | stack | - | CapMapProbe is a local of the generated code
+
+# ByteBuffer and Bytes (SINK-TYPES-V0.1): a CapByteBuf is a scanned object whose s is a reference;
+# its blocks and every Bytes are cap_alloc_atomic strings.
+cap_byte_buffer | b->len | scalar | - | the length, an integer
+cap_byte_buffer | b->cap | scalar | - | the capacity, an integer
+cap_byte_buffer | b->s | fresh | cap_alloc(sizeof(CapByteBuf)) | the block, allocated before the buffer; no allocation between
+cap_bbuf_reserve | memcpy:ns->data | atomic | - | ns is from cap_bytes_block (cap_alloc_atomic): bytes, not references
+cap_bbuf_reserve | cap_gc_clear:b->s | atomic | - | clears the old atomic block's bytes
+cap_bbuf_reserve | b->s | wb | b | the buffer takes the new block
+cap_bbuf_reserve | b->cap | scalar | - | the capacity, an integer
+cap_bbuf_set | b->s->data[] | atomic | - | the block is atomic: a byte
+cap_bbuf_push | b->s->data[] | atomic | - | the block is atomic: a byte
+cap_bbuf_append | memcpy:b->s->data+b->len | atomic | - | the block is atomic: bytes
+cap_bbuf_append | b->len | scalar | - | the length, an integer
+cap_bbuf_freeze | r->len | atomic | - | r is the atomic block the buffer held
+cap_bbuf_freeze | r->data[] | atomic | - | r is the atomic block: the terminating zero byte
+cap_bbuf_freeze | b->s | wb | b | the buffer takes a new empty block
+cap_bbuf_freeze | b->len | scalar | - | the length, an integer
+cap_bbuf_freeze | b->cap | scalar | - | the capacity, an integer
+cap_bytes_block | r->len | atomic | - | r is from cap_alloc_atomic
+cap_bytes_block | r->data[] | atomic | - | r is from cap_alloc_atomic: the terminating zero byte
+cap_bytes_of_list | r->data[] | atomic | - | r is from cap_bytes_block (cap_alloc_atomic): bytes
+cap_bytes_of_list | r->len | atomic | - | r is from cap_bytes_block (cap_alloc_atomic)
+# C source (CSOURCE-V0.2): c_string() writes into a cap_alloc_atomic string.
+cap_c_string | *w | atomic | - | w walks r->data, from cap_alloc_atomic: bytes
+cap_c_string | *w++ | atomic | - | w walks r->data, from cap_alloc_atomic: bytes
+cap_c_string | r->len | atomic | - | r is from cap_alloc_atomic
+# Path names (SINK-TYPES-PATHS-V0.1): case folding and normalisation into the callers' local
+# arrays of code points and bytes.
+cap_fs_casefold | out[] | stack | - | the caller's local int64_t out[3]
+cap_fs_key_cp | out[] | stack | - | the caller's local array of code points (cap_fs_fold_key's or cap_fs_fold_probe's)
+cap_fs_fold_key | out[] | stack | - | the caller's local array of code points (ka, kb in cap_fs_same_key)
+cap_fs_fold_probe | alt[] | stack | - | a local int64_t alt[18]
+cap_fs_fold_probe | buf[] | stack | - | the caller's local probe buffer
+cap_fs_put_utf8 | *w | stack | - | the caller's local length counter
+cap_fs_put_utf8 | t[] | stack | - | a local char t[4]
+cap_fs_put_utf8 | memcpy:buf+*w | stack | - | the caller's local probe buffer
+cap_ucd_decompose | out[] | stack | - | the caller's local array of code points
+cap_ucd_is_nfc | d[] | stack | - | a local int64_t d[18]
+cap_bytes_of_list | r->data[] | atomic | - | r is from cap_bytes_block (cap_alloc_atomic): bytes
+cap_c_string | *w++ | atomic | - | w walks r->data, from cap_alloc_atomic: bytes
+cap_c_string | *w++ | atomic | - | w walks r->data, from cap_alloc_atomic: bytes
+cap_c_string | *w++ | atomic | - | w walks r->data, from cap_alloc_atomic: bytes
+cap_c_string | *w++ | atomic | - | w walks r->data, from cap_alloc_atomic: bytes
+cap_c_string | *w++ | atomic | - | w walks r->data, from cap_alloc_atomic: bytes
+cap_c_string | *w++ | atomic | - | w walks r->data, from cap_alloc_atomic: bytes
+cap_c_string | *w++ | atomic | - | w walks r->data, from cap_alloc_atomic: bytes
+cap_c_string | *w++ | atomic | - | w walks r->data, from cap_alloc_atomic: bytes
+cap_ucd_decompose | out[] | stack | - | the caller's local array of code points
+cap_ucd_decompose | out[] | stack | - | the caller's local array of code points
+cap_ucd_decompose | out[] | stack | - | the caller's local array of code points
+cap_ucd_is_nfc | d[] | stack | - | a local int64_t d[18]
+cap_ucd_is_nfc | d[] | stack | - | a local int64_t d[18]
+cap_ucd_is_nfc | d[] | stack | - | a local int64_t d[18]
+cap_fs_fold_key | out[] | stack | - | the caller's local array of code points (ka, kb)
+cap_fs_put_utf8 | t[] | stack | - | a local unsigned char t[4]
+cap_fs_put_utf8 | t[] | stack | - | a local unsigned char t[4]
+cap_fs_put_utf8 | t[] | stack | - | a local unsigned char t[4]
+cap_fs_put_utf8 | t[] | stack | - | a local unsigned char t[4]
+cap_fs_put_utf8 | t[] | stack | - | a local unsigned char t[4]
+cap_fs_put_utf8 | t[] | stack | - | a local unsigned char t[4]
+cap_fs_put_utf8 | t[] | stack | - | a local unsigned char t[4]
+cap_fs_put_utf8 | t[] | stack | - | a local unsigned char t[4]
+cap_fs_put_utf8 | t[] | stack | - | a local unsigned char t[4]
+cap_fs_fold_probe | alt[] | stack | - | a local int64_t alt[18]
+cap_fs_fold_probe | alt[] | stack | - | a local int64_t alt[18]
+cap_fs_fold_probe | memcpy:buf | stack | - | the caller's local probe buffer
+cap_fs_fold_probe | memcpy:buf+w | stack | - | the caller's local probe buffer
+cap_bf_images_ok | img[] | stack | - | a local byte array of the candidate images
+cap_bf_images_ok | img[] | stack | - | a local byte array of the candidate images
+cap_bf_images_ok | w[] | stack | - | a local array of code points
+cap_bf_images_ok | memcpy:img+m | stack | - | a local byte array of the candidate images
+cap_name_ok | cps[] | stack | - | a local array of code points
+cap_name_ok | cps[] | stack | - | a local array of code points
+cap_name_ok | w[] | stack | - | a local array
+cap_name_ok | w[] | stack | - | a local array
+cap_host_new | h->tmp_parent | scalar | - | a host record's non-reference field (a temporary directory's parent descriptor)
+cap_host_new | h->tmp_name[] | scalar | - | a host record's non-reference field (a temporary directory's name bytes)
+cap_host_close | h->tmp_parent | scalar | - | a host record's non-reference field (a temporary directory's parent descriptor)
+cap_fs_mount_of | *m | stack | - | fstatfs into the caller's local CapFsMount
+cap_fs_may_fold | memset:geom | stack | - | a local struct
+cap_fs_may_fold | memcpy:&flags | stack | - | a local integer
+cap_fs_exact | probe[] | stack | - | a local char probe[NAME_MAX + 1]
+cap_fs_exact | memcpy:probe | stack | - | a local char probe[NAME_MAX + 1]
+cap_fs_walk | memset:&root_mount | stack | - | a local CapFsMount
+cap_fs_issue | h->fd | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_fs_issue | h->size | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_fs_issue | h->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
+cap_fs_issue | h->tmp_parent | scalar | - | a host record's non-reference field (a temporary directory's parent descriptor)
+cap_fs_temp_name | out[] | stack | - | the caller's local char name[40]
+cap_fs_temp_name | out[] | stack | - | the caller's local char name[40]
+cap_fs_temp_name | out[] | stack | - | the caller's local char name[40]
+cap_fs_temp_name | memcpy:out | stack | - | the caller's local char name[40]
+cap_host_temp_directory | h->tmp_parent | scalar | - | a host record's non-reference field (a temporary directory's parent descriptor)
+cap_host_temp_directory | memcpy:h->tmp_name | scalar | - | a host record's non-reference field (a temporary directory's name bytes)
+cap_dir_remove_dir | d->live | scalar | - | a host record's non-reference field (descriptor, status, sizes, socket address bytes)
