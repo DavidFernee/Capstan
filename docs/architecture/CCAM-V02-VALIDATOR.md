@@ -16,6 +16,7 @@ the fail-closed handling in force and, where one exists, the reading the text se
 | File | Contents |
 |---|---|
 | `verification/ccam_m.cap` | In-memory program document, register type parser, descriptor table, instruction and control-flow validation, the `CCAMMValidated` capability that only the validator creates |
+| `verification/ccam_m_forge_validated_probe.cap`, `verification/ccam_m_forge_resolved_probe.cap` | Programs that must not compile: building a `CCAMMValidated` or a resolved program outside the validator, or reading or changing one (`tests/run.sh` requires `CAP-PRIVATE` errors and no others) |
 | `verification/ccam_m_validate_tests.cap` | Validator conformance vectors: an accepted program using every admitted construct, and negative vectors for each rule |
 | `docs/architecture/ccam-v0.2-m.schema.json` | The closed JSON schema of the program document |
 | `verification/ccam_m_eval.cap` | The reference evaluator: values, frames, heap, effects, trace and outcomes |
@@ -23,7 +24,9 @@ the fail-closed handling in force and, where one exists, the reading the text se
 | `verification/ccam_m_eval_tests.cap` | Evaluator conformance vectors, including the M-SUB-01 differential runs against the v0.1 call machine |
 | `tests/test_ccam_m_schema.py` | Keeps the schema in agreement with the validator (opcode sets, closed objects, type-tag pattern; with `jsonschema` installed, sample documents and negative controls) |
 
-As for v0.1, the validator checks the in-memory form; a JSON decoder following
+The resolved program is an opaque struct: only `ccam_m.cap` builds or reads it, and the
+evaluator receives deep copies of its parts through the `ccam_m_v_*` accessors. As for v0.1,
+the validator checks the in-memory form; a JSON decoder following
 [CCAM-JSON-DECODER.md](CCAM-JSON-DECODER.md) is separate work.
 
 ## 2. Program document
@@ -38,6 +41,8 @@ A program is an object with exactly `profile` (`"ccam-0.2-m"`, §14), `entry`, `
   `{"kind": "array", "name", "element"}`, `{"kind": "variant_group", "name", "members"}`. Names
   are 1–256 bytes of `[A-Za-z_][A-Za-z0-9_.:]*`, compared byte for byte. A type may name any
   declared descriptor, so recursion through references is allowed.
+- **Function names** follow CCAM v0.1 (M-SUB-01): any non-empty, well-formed UTF-8 text without
+  NUL, at most 1,024 bytes, compared byte for byte.
 - **Register types** (§2): `int`, `bool`, `int?`, `bool?`, `ref D`, `ref D?`, `bytes L`,
   `bytes L?`, `cap K`; `void` only as a return type. Nothing else parses.
 - **Literal table:** byte strings, each byte 0–255. **Diagnostic table** (§10): message (1–4,096
