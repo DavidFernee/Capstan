@@ -400,6 +400,21 @@ C alone is either unsound (today's tracker) or B in disguise (sound labels) and 
 D keeps every rule local to a function or to a type, as the sink types do, so the claim stays a
 type-soundness argument rather than a data-flow fact.
 
+## Amendments of 13 December 2026
+
+Recorded in `docs/architecture/DECISIONS-2026-12-13.md` (#1094), after the adversarial tests of
+#1110. The text of R2, R4, R7 and I4 above has been corrected in place to match.
+
+- **Decision 10:** an audited decoder may unmark a `Tainted int` or `Tainted bool` it has decoded,
+  never text or bytes. Decoders are identified by the pinned SHA-256 of their text, not by path.
+  Every site is counted, and CI holds the count under a ceiling that only a reviewed change may
+  raise. The per-byte test and R4 still apply to the unmarked number.
+- **Decision 11** (amends I4): converting a labelled number to text (`int_to_str`, interpolation or
+  any other conversion) gives `Tainted` text; `print`/`println` still write its digits as they stand.
+- **R4 extended to numbers** (recorded for review, within decision 9): R4 covers every write to a
+  variable outside the region under input-decided control, numbers included. A decoder's declared
+  decisions do not declassify unmarked values inside a loop whose trip count comes from input.
+
 ## 7. Decisions (accepted 13 December 2026 as recommended, I7 not adopted for now; decision 9)
 
 | | Question | Recommendation |
