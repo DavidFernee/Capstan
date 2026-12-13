@@ -12,13 +12,31 @@ test "source_excerpt gives the diagnostic's line, made safe for a terminal" {
     if (let _x = source_excerpt(c, first)) { shown = true; }
     assert(shown);   // the first line is shown
     shown = false;
-    if (let _x = source_excerpt(c, hostile)) { shown = true; }
-    assert(shown);   // a line with an escape byte is shown, made safe
+    // The ESC byte (27) is written back quoted (\xHH), never as itself: the excerpt is written to
+    // a log file and its bytes read back.
+    bool raw_escape = true;
+    bool quoted_escape = false;
+    if (let x = source_excerpt(c, hostile)) {
+        if (write_log_file("/tmp/capstan-ast-diagnostics-excerpt.log", x)) {
+            if (let back = read_file("/tmp/capstan-ast-diagnostics-excerpt.log", 4096)) {
+                raw_escape = false;
+                for (int i = 0; i < back.len(); i += 1) {
+                    if (back.at(i) == 27) { raw_escape = true; }
+                    if (i + 1 < back.len() && back.at(i) == 92 && back.at(i + 1) == 'x') { quoted_escape = true; }
+                }
+            }
+        }
+    }
+    assert(!raw_escape);     // a line with an escape byte is shown without the byte itself,
+    assert(quoted_escape);   // which is quoted as \xHH
     shown = false;
     if (let _x = source_excerpt(c, missing)) { shown = true; }
     assert(!shown);   // no line past the end of the file
     if (let _x = source_excerpt(c, outside)) { shown = true; }
     assert(!shown);   // no line of a file that was not read
+    Diag negative = new Diag{file: -1, line: 1, col: 1, error: true, code: "FILE", msg: "no file"};
+    if (let _x = source_excerpt(c, negative)) { shown = true; }
+    assert(!shown);   // nor of a negative file index
 }
 
 test "html_category_join: Phrasing and Flow make Flow; other mixtures have no category" {

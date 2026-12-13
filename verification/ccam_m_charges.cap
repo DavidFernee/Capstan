@@ -1,0 +1,118 @@
+// Charge comparison between two CCAM v0.2-M programs.
+//
+// For an optimisation from program A to program B, the native optimiser design (#1091, Q4)
+// proposes that B may lower the step and heap charges of A but never raise them. This file
+// checks that on one input: it runs both programs in the reference evaluator under the same
+// configuration and input record, and reports
+//
+//   equivalent  the observable behaviour is the same (§8, §10): the same trace, and the same
+//               outcome, comparing what the source-level output depends on (kind, value, trap
+//               code, an explicit trap's reason, a failed check's diagnostic entry), not the
+//               trap's function or instruction index, which an optimisation may change;
+//   within      B used no more steps than A, and B's peak reachable size after an allocation
+//               was no larger than A's (the quantity the heap envelope of §7 bounds);
+//   conclusive  neither run ended in a resource trap (step_limit_exceeded, call_depth_exceeded,
+//               heap_exhausted). Those outcomes depend on the very charges being compared (and
+//               heap_exhausted is a may-outcome), so a comparison that meets one says nothing.
+//
+// ok holds only when all three do. The profile itself states no relation between two programs;
+// this is the harness for the proposed rule, not an obligation of CCAM-V02-MANAGED.md.
+import "ccam_m.cap";
+import "ccam_m_eval.cap";
+
+export struct CCAMMChargeReport {
+    bool ok;
+    bool conclusive;
+    bool equivalent;
+    bool within;
+    string reason;
+    int steps_a;
+    int steps_b;
+    int peak_a;
+    int peak_b;
+}
+
+bool ccam_m_resource_trap(CCAMMOutcome o) {
+    return o.kind == CCAM_M_OUT_TRAP &&
+        (o.trap == "step_limit_exceeded" || o.trap == "call_depth_exceeded" || o.trap == "heap_exhausted");
+}
+
+// A check_failed detail is the diagnostic index in decimal; -1 if it is not one.
+int ccam_m_detail_index(string d) {
+    if (d.len() < 1 || d.len() > 6) { return -1; }
+    int v = 0;
+    for (int i = 0; i < d.len(); i += 1) {
+        int c = d.at(i);
+        if (c < '0' || c > '9') { return -1; }
+        v = v * 10 + (c - '0');
+    }
+    return v;
+}
+
+bool ccam_m_same_diagnostic(CCAMMMachine a, CCAMMMachine b, string da, string db) {
+    if (let x = ccam_m_machine_diagnostic(a, ccam_m_detail_index(da))) {
+        if (let y = ccam_m_machine_diagnostic(b, ccam_m_detail_index(db))) {
+            return x.message == y.message && x.cwe == y.cwe && x.location == y.location;
+        }
+    }
+    return false;
+}
+
+// Whether two outcomes are the same observable result, ignoring the trap location.
+export bool ccam_m_same_observable_outcome(CCAMMMachine a, CCAMMMachine b) {
+    CCAMMOutcome x = ccam_m_outcome(a);
+    CCAMMOutcome y = ccam_m_outcome(b);
+    if (x.kind != y.kind || x.value != y.value || x.bool_value != y.bool_value || x.trap != y.trap) {
+        return false;
+    }
+    if (x.kind == CCAM_M_OUT_TRAP && x.trap == "check_failed") {
+        return ccam_m_same_diagnostic(a, b, x.detail, y.detail);
+    }
+    return x.detail == y.detail;
+}
+
+CCAMMChargeReport ccam_m_charge_failure(string reason) {
+    return new CCAMMChargeReport{
+        ok: false, conclusive: false, equivalent: false, within: false, reason: reason,
+        steps_a: -1, steps_b: -1, peak_a: -1, peak_b: -1
+    };
+}
+
+export CCAMMChargeReport ccam_m_compare_charges(CCAMMValidated a, CCAMMValidated b, CCAMMConfig config,
+    CCAMMInput input) {
+    CCAMMMachineResult ra = ccam_m_machine(a, config, input);
+    CCAMMMachineResult rb = ccam_m_machine(b, config, input);
+    if (let ma = ra.machine) {
+        if (let mb = rb.machine) {
+            ccam_m_run(ma);
+            ccam_m_run(mb);
+            CCAMMChargeReport r = new CCAMMChargeReport{
+                ok: false, conclusive: true, equivalent: true, within: true, reason: "",
+                steps_a: ccam_m_steps(ma), steps_b: ccam_m_steps(mb), peak_a: ccam_m_peak_reachable(ma), peak_b: ccam_m_peak_reachable(mb)
+            };
+            if (ccam_m_resource_trap(ccam_m_outcome(ma)) || ccam_m_resource_trap(ccam_m_outcome(mb))) {
+                r.conclusive = false;
+                r.reason = "resource_trap";
+            }
+            if (!ccam_m_same_trace(ccam_m_trace(ma), ccam_m_trace(mb))) {
+                r.equivalent = false;
+                if (r.reason == "") { r.reason = "trace_differs"; }
+            } else if (!ccam_m_same_observable_outcome(ma, mb)) {
+                r.equivalent = false;
+                if (r.reason == "") { r.reason = "outcome_differs"; }
+            }
+            if (ccam_m_steps(mb) > ccam_m_steps(ma)) {
+                r.within = false;
+                if (r.reason == "") { r.reason = "more_steps"; }
+            }
+            if (ccam_m_peak_reachable(mb) > ccam_m_peak_reachable(ma)) {
+                r.within = false;
+                if (r.reason == "") { r.reason = "larger_heap"; }
+            }
+            r.ok = r.conclusive && r.equivalent && r.within;
+            return r;
+        }
+        return ccam_m_charge_failure(rb.error);
+    }
+    return ccam_m_charge_failure(ra.error);
+}
