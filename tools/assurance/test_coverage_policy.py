@@ -111,6 +111,17 @@ class CoveragePolicyTests(unittest.TestCase):
             with patch.object(runner, "run", side_effect=[text, bad]), self.assertRaises(ValueError):
                 runner.gcov_lines(d, {})
 
+    def test_missing_source_without_json_lines_beside_text_records(self):
+        # Another source of the unit has text records; the unopened one has none in JSON: still an error.
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "fixture.gcda").touch()
+            text = subprocess.CompletedProcess([], 0,
+                b"        -:    0:Source:compiler/a.cap\n        1:    1:x\n        -:    0:Source:/gone/a.c\n",
+                b"Cannot open source file /gone/a.c\n")
+            empty = subprocess.CompletedProcess([], 0, b'{"files": [{"file": "compiler/a.cap", "lines": []}]}', b"")
+            with patch.object(runner, "run", side_effect=[text, empty]), self.assertRaises(ValueError):
+                runner.gcov_lines(d, {})
+
 class CoverageWorkloadTests(unittest.TestCase):
     def setUp(self):
         runner.WORKLOADS.clear()
