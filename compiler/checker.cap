@@ -32,6 +32,8 @@ export struct Checker {
     Map<Node> fn_names;         // every function and policy as declared, generic ones included
     List<bool> seachest_files;  // per file of ctx.files: part of Seachest (seachest_member, set by the loader)
     List<bool> decoder_files;   // per file of ctx.files: an audited decoder (decoder_members, set by the loader)
+    string build_pins;          // source_pins() of the program being checked (set by the loader)
+    bool whole_pinned;          // the program is the compiler's own whole pinned program (decision 16)
     Map<string> display;        // generated instance name -> as written (Pair$int$bool -> Pair<int, bool>)
 }
 
@@ -2352,7 +2354,7 @@ List<string> builtin_names() {
     b.push("print"); b.push("println"); b.push("int_to_str"); b.push("char_str"); b.push("read_file");
     b.push("read_line"); b.push("write_file"); b.push("write_html_file"); b.push("write_log_file"); b.push("write_csv_file"); b.push("args"); b.push("exit"); b.push("join"); b.push("assert");
     b.push("url"); b.push("validate_ident"); b.push("validate_int"); b.push("escape_c"); b.push("escape_html"); b.push("escape_log");
-    b.push("unmark"); b.push("trust"); b.push("taint"); b.push("sql_query"); b.push("run"); b.push("secret_env"); b.push("secret_eq");
+    b.push("unmark"); b.push("build_source_pins"); b.push("trust"); b.push("taint"); b.push("sql_query"); b.push("run"); b.push("secret_env"); b.push("secret_eq");
     b.push("hash"); b.push("hash_verify"); b.push("hash_password"); b.push("verify_password"); b.push("needs_rehash");
     b.push("os_random_bytes"); b.push("seachest_fail_closed"); b.push("seachest_process_flags");
     b.push("seachest_code_block"); b.push("seachest_code_digest"); b.push("seachest_clock_ns"); b.push("seachest_jitter_steps");
@@ -3207,6 +3209,16 @@ Type check_call(Checker c, Node e) {
         }
         return mk_type(TY_STR);
     }
+    if (f == "build_source_pins") {
+        // The pins of the program being compiled, as a literal (decision 16): a compiler built
+        // from its sources carries their pins, and compares them with the program it compiles.
+        want_args(c, e, 0, 0, f);
+        e.k = N_STR;
+        e.s = c.build_pins;
+        e.n = c.build_pins.len();
+        e.kids = new List<Node>();
+        return mk_type(TY_STR);
+    }
     if (f == "unmark") {
         // Decision 10 of 13 December 2026: an audited decoder may unmark a number it decoded.
         // Numbers only (a Tainted int or Tainted bool), never text, bytes, a list or an optional;
@@ -3221,8 +3233,8 @@ Type check_call(Checker c, Node e) {
             error_at(c.ctx, e, "CWE-20", "unmark() takes a Tainted int or Tainted bool; text, bytes and every other value are never unmarked (decision 10), found " + type_str(ut));
             return mk_type(TY_ERR);
         }
-        if (!file_is_decoder(c, e.file)) {
-            error_at(c.ctx, e, "CWE-20", "unmark() is reserved for the audited decoder modules (decision 10): this file's text is not pinned as one (compiler/seachest_pin.cap, decoder_pins), so it cannot remove a label");
+        if (!c.whole_pinned) {
+            error_at(c.ctx, e, "CWE-20", "unmark() is reserved for the audited decoder modules (decision 10) and is allowed only in the compiler's own whole pinned program: this program's files are not exactly the files this compiler was built from, so nothing in it can remove a label");
             return mk_type(TY_ERR);
         }
         report_at(c.ctx, e.file, e.line, e.col, false, "AUDIT", "a decoded number unmarked: unmark() in an audited decoder");
@@ -4931,7 +4943,7 @@ export Checker new_checker(Ctx ctx) {
         scopes: new List<Map<Type>>(), depth: 0, ret: mk_type(TY_VOID), loops: 0,
         in_test: false, in_policy: false, denials: new Map<int>(), asserts: 0,
         used: new List<Map<int>>(), decl_at: new List<Map<Node>>(), enums: new Map<Node>(), privileged: false, next_binding_id: 1, fn_name: "",
-        held: new List<Node>(), fn_names: new Map<Node>(), seachest_files: new List<bool>(), decoder_files: new List<bool>(), display: new Map<string>()
+        held: new List<Node>(), fn_names: new Map<Node>(), seachest_files: new List<bool>(), decoder_files: new List<bool>(), build_pins: "", whole_pinned: false, display: new Map<string>()
     };
 }
 

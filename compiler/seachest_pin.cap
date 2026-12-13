@@ -135,3 +135,36 @@ export List<bool> decoder_members(List<Tainted> sources) {
     for (int i = 0; i < sources.len(); i += 1) { out.push(decoder_text_pinned(sources[i])); }
     return out;
 }
+
+// ---- whole-program pins (decisions 10 and 16; recorded for review on #1094) ---------------
+//
+// The SHA-256 of each file of a program, sorted and joined by ",". build_source_pins() is this
+// string for the program being compiled, written into it as a literal when it is built, so a
+// compiler carries the pins of its own sources. The program it is compiling is its own whole
+// pinned program exactly when its pins equal the compiler's: then, and only then, unmark() is
+// allowed and every file counts as an audited decoder (decision 16). A copy of some or all of
+// the compiler's files inside any other program has other pins and gets nothing.
+export string source_pins(List<Tainted> sources) {
+    List<string> hs = new List<string>();
+    for (int i = 0; i < sources.len(); i += 1) {
+        List<int> bytes = new List<int>();
+        for (int j = 0; j < sources[i].len(); j += 1) { bytes.push(sources[i].at(j)); }
+        string h = seachest_hex(sc_sha256(bytes));
+        int k = hs.len();
+        hs.push(h);
+        while (k > 0 && pin_before(h, hs[k - 1])) {
+            hs[k] = hs[k - 1];
+            k -= 1;
+        }
+        hs[k] = h;
+    }
+    return join(hs, ",");
+}
+
+// Byte order of two hex digests.
+bool pin_before(string a, string b) {
+    for (int i = 0; i < a.len() && i < b.len(); i += 1) {
+        if (a.at(i) != b.at(i)) { return a.at(i) < b.at(i); }
+    }
+    return a.len() < b.len();
+}

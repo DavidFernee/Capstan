@@ -210,25 +210,29 @@ if out="$($PY "$ROOT/tests/spec_signatures.py" "$C" 2>&1)"; then ok "$out"; else
 # Audited decoders (decision 10 of 13 December 2026): every pin matches its file, and the number of
 # unmark() sites equals the reviewed ceiling (tests/unmark_ceiling.txt), so it cannot rise unseen.
 if out="$($PY "$ROOT/scripts/decoder-pins.py" 2>&1)"; then ok "$out"; else bad "decoder pins" "$out"; fi
-# Attacks from inside an audited decoder. A scratch compiler, built here and never installed, pins
-# the files of tests/decoder_adversarial/ as decoders; each attack must still be refused.
-adv="$tmp/adv"; mkdir -p "$adv/compiler"
-advpins=""
-for f in "$ROOT"/tests/decoder_adversarial/*.cap; do
-  case "$(basename "$f")" in exported.cap|exported_loop.cap) continue ;; esac
-  advpins="$advpins    pins.push(\"$($PY -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$f") tests/$(basename "$f")\");\n"
-done
-sed "s|    return pins;|$advpins    return pins;|" "$ROOT/compiler/seachest_pin.cap" > "$adv/compiler/seachest_pin.cap"
-advsrc=""; for s in $SRC; do case "$s" in */compiler/seachest_pin.cap) advsrc="$advsrc $adv/compiler/seachest_pin.cap" ;; *) advsrc="$advsrc $s" ;; esac; done
-if (cd "$ROOT" && "$C" build --seachest-tests -o "$adv/c.c" $advsrc >"$adv/log" 2>&1) && "$CC" $CFLAGS "$adv/c.c" -o "$adv/capstanc" 2>>"$adv/log"; then
-  for f in "$ROOT"/tests/decoder_adversarial/*.cap; do
-    want="$(sed -n 's|^// expect: ||p' "$f" | head -1)"; [[ -n "$want" ]] || continue
-    n="decoder_adversarial/$(basename "$f")"
-    if out="$(cd "$ROOT/tests/decoder_adversarial" && "$adv/capstanc" check "$(basename "$f")" 2>&1)"; then bad "$n" "accepted inside an audited decoder; expected: $want"
-    elif grep -qF -- "$want" <<<"$out"; then ok "$n  (refused inside an audited decoder: $want)"
-    else bad "$n" "expected '$want', got: $(grep -m1 error <<<"$out")"; fi
-  done
-else bad "decoder adversarial scratch compiler" "$(grep -m3 error "$adv/log")"; fi
+# Whole-program pins (decisions 10 and 16): the compiler carries the pins of its own sources and
+# allows unmark(), and the decoder exemption, only in exactly that program. Programs that contain
+# some or all of its files verbatim, plus anything else, get nothing.
+wp="$tmp/wholepin"; mkdir -p "$wp/full" "$wp/part" "$wp/edit"
+pins="$($PY -c 'import hashlib,sys;print(",".join(sorted(hashlib.sha256(open(f,"rb").read()).hexdigest() for f in sys.argv[1:])))' $SRC)"
+if grep -qF "$pins" "$ROOT/build/stage3.c"; then ok "whole-program pins: the compiler carries the pins of exactly its own sources"
+else bad "whole-program pins" "build/stage3.c does not carry the pins of the compiler's sources"; fi
+cat > "$wp/attack.cap" <<'CAP'
+export int strip(Tainted int x) { return unmark(x); }
+CAP
+for f in $SRC; do cp "$f" "$wp/full/"; done; cp "$wp/attack.cap" "$wp/full/"
+wpmsg="allowed only in the compiler's own whole pinned program"
+if out="$(cd "$wp/full" && "$C" check --seachest-tests $(for f in $SRC; do basename "$f"; done) attack.cap 2>&1)"; then bad "whole-program pins: compiler sources plus one file" "accepted unmark()"
+elif grep -qF "$wpmsg" <<<"$out"; then ok "whole-program pins: the compiler's sources verbatim plus one more file get no unmark()"
+else bad "whole-program pins: compiler sources plus one file" "$(grep -m1 error <<<"$out")"; fi
+cp "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$wp/attack.cap" "$wp/part/"
+if out="$(cd "$wp/part" && "$C" check ast.cap lexer.cap attack.cap 2>&1)"; then bad "whole-program pins: verbatim lexer in another program" "accepted unmark()"
+elif grep -qF "$wpmsg" <<<"$out"; then ok "whole-program pins: a program that includes the genuine lexer verbatim gets no unmark()"
+else bad "whole-program pins: verbatim lexer in another program" "$(grep -m1 error <<<"$out")"; fi
+for f in $SRC; do cp "$f" "$wp/edit/"; done; cat "$wp/attack.cap" >> "$wp/edit/main.cap"
+if out="$(cd "$wp/edit" && "$C" check --seachest-tests $(for f in $SRC; do basename "$f"; done) 2>&1)"; then bad "whole-program pins: an edited compiler" "accepted unmark()"
+elif grep -qF "$wpmsg" <<<"$out"; then ok "whole-program pins: the compiler's own files with one of them edited get no unmark()"
+else bad "whole-program pins: an edited compiler" "$(grep -m1 error <<<"$out")"; fi
 
 # The stable-core specification (spec/): its grammar agrees with the lexer and recognises the test corpus.
 if out="$($PY "$ROOT/tests/spec/grammar_test.py" "$C" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec grammar" "$out"; fi
