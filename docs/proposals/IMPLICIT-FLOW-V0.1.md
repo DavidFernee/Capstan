@@ -427,6 +427,12 @@ Recorded in `docs/architecture/DECISIONS-2026-12-13.md` (#1094), after the adver
   `unmark()` is allowed only when every file of the program is in the pinned set, in practice the
   compiler building itself, whose pins are computed from its own sources when it is built. Any
   other program, even one that includes an exact copy of a decoder, gets no unmarking.
+- **Decision 16, the pinned compiler is one audited decoder** (15:55): when every file of the
+  program is in the compiler's pinned set, every file counts as an audited decoder, so the
+  compiler's own decisions about its source declassify, including on origin-marked text and
+  unmarked numbers inside loops counted by input. Only that exact program qualifies; copies of its
+  files in any other program get nothing, and every program the compiler compiles is checked under
+  the full rules.
 
 ## 7. Decisions (accepted 13 December 2026 as recommended, I7 not adopted for now; decision 9)
 
