@@ -314,9 +314,10 @@ encodes or refuses.
   (`validate_int`, `validate_range`, `validate_ident`, `validate_path`, `parse_enum`), `regex_match`
   and `regex_search` with a constant pattern, `text_split` on a literal separator, prefix, suffix and
   containment tests against literal text, and the escapers. `len()` stays, with a labelled result.
-- **R2. Labelled scalars.** An `int` or `bool` computed from `Tainted` (its length, a validator's
-  value, a regex position, a decoder's byte, a comparison or arithmetic on any of these) has type
-  `Tainted int` or `Tainted bool`. The label is part of the type: parameters, fields, returns and
+- **R2. Labelled scalars.** An `int` or `bool` computed from raw `Tainted` text (its length, a
+  regex position, a decoder's byte, a comparison or arithmetic on any of these) has type
+  `Tainted int` or `Tainted bool`. A validator's value is not `Tainted`: it carries the origin mark
+  of decision 15 instead (amended 13 December 2026; see the amendments section). The label is part of the type: parameters, fields, returns and
   list elements say it, an unlabelled `int` never accepts a labelled one, and no analysis is
   needed to follow it. A labelled integer may be a bound SQL parameter, a size or a `run()` value
   position, and `print`/`println` write its digits as they stand. Turned into text in any other
@@ -433,6 +434,21 @@ Recorded in `docs/architecture/DECISIONS-2026-12-13.md` (#1094), after the adver
   unmarked numbers inside loops counted by input. Only that exact program qualifies; copies of its
   files in any other program get nothing, and every program the compiler compiles is checked under
   the full rules.
+- **Recorded for review, 13 December (after decision 16):**
+  - No `unmark` in the lexer. Validators (`validate_int` and the others) return origin-marked
+    values, not `Tainted` ones (this amends I3). The lexer reads literal values through
+    `validate_int`, and the unmark ceiling stays 0.
+  - The origin mark is type-level: a marked value never converts to an unmarked one.
+  - Decision 16's exemption for the compiler's own whole pinned program covers value flows
+    (assignments, fields, parameters) as well as decisions. Ordinary programs get the full
+    type-level rule.
+  - Other repository programs that include compiler files beyond the audited decoders (the CCAM
+    verification tests, coverage, lexdump, e2e_tree, the termination census,
+    native_aggregate_cli, the LSP), and the compiler mutants of `tests/mutate_compiler.py`, get
+    the decision-16 exemption only from the test toolchain (`capstanc-test`, #1085) under an
+    explicit `--compiler-exemption` option. The option is refused with `--release`, and refused
+    by the production compiler and the native drivers. If the LSP ships, its own whole program
+    is pinned as a second production set.
 
 ## 7. Decisions (accepted 13 December 2026 as recommended, I7 not adopted for now; decision 9)
 
@@ -440,7 +456,7 @@ Recorded in `docs/architecture/DECISIONS-2026-12-13.md` (#1094), after the adver
 |---|---|---|
 | I1 | Replace S6's "close it at the sinks" with option D (section 6): text that input chooses is input? | Yes |
 | I2 | Remove `at`, indexing and positional `slice` on `Tainted` outside decoder modules (R1)? | Yes; 22 test and tool files change, the tools to `lib/std/text` |
-| I3 | Labelled scalars as a type (`Tainted int`, `Tainted bool`), with validators returning a labelled value and an unlabelled presence bit (R2, R6)? | Yes. This also answers CCAM Q-L6 (integer labels) |
+| I3 (amended 13 December) | Labelled scalars as a type (`Tainted int`, `Tainted bool`), with validators returning a labelled value and an unlabelled presence bit (R2, R6)? | Yes. This also answers CCAM Q-L6 (integer labels). Amended: validators return origin-marked values (decision 15), not `Tainted` ones; `Tainted int` stays the label on raw `at()`/`len()` results |
 | I4 (amended by decision 11) | Does `int_to_str` of a labelled integer give `Tainted` (stricter), or a `string` of digits (S1's fixed text today)? | Was: `string` of digits. Amended 13 December 2026 (decision 11): any conversion to text gives `Tainted`; `print`/`println` still write the digits |
 | I5 | Labelled and repetition regions with the literal-text rule R3 to R5, including early exits and callee summaries? | Yes |
 | I6 | The decoder boundary R7: a `decoder` marker allowed only in `lib/std/`, `lib/net/`, `lib/shackle/`, `lib/shroud/` and `compiler/`, counted in the audit, with a test that no decoder exports an injective byte decision? | Yes |
