@@ -3491,8 +3491,9 @@ static int64_t cap_fs_open_root(CapStr *root) {
 
 /* Root issuers (SINK-TYPES-PATHS-V0.1 section 2, decisions D2, D5, D6). None takes text from
    the program: the start directory, a new private temporary directory, or a command-line
-   argument named by its position, read by the runtime itself. The checker allows them only
-   in main or a test, with literal rights. */
+   argument named by its position, whose directory the launcher opened and passed (decision 18:
+   no issuer opens a path from the command line). The checker allows them only in main or a
+   test, with literal rights. */
 
 /* Whether this process runs with privileges its invoker does not have (set-user-ID or
    set-group-ID): then argv and the working directory belong to a less privileged caller, and
@@ -3526,7 +3527,8 @@ static CapHost *cap_host_start_directory(CapStr *rights) {
 #endif
 }
 
-/* The text of command-line argument i (0 is the first after the program name), or NULL. */
+/* The text of command-line argument i (0 is the first after the program name), or NULL. Only
+   arg_name reads it, for the last name; no issuer opens it (decision 18). */
 static const char *cap_fs_arg(int64_t i) {
     if (i < 0 || i >= (int64_t)cap_argc - 1 || cap_fs_secure_process()) return NULL;
     const char *a = cap_argv[i + 1];
@@ -3534,15 +3536,73 @@ static const char *cap_fs_arg(int64_t i) {
     return n == 0 || n > 4096 ? NULL : a;
 }
 
-/* host_arg_directory(i, "rights"): argument i names a directory, resolved as the operator's
-   shell would resolve it (relative to the start directory, links followed), once. */
+/* Preopened directories (decision 18; SINK-TYPES-PATHS-V0.1 section 2.1). The runtime never opens
+   a path taken from the command line. Whatever launches the program (bin/capstan-launch) opens
+   each directory the operator named and passes the open descriptor, listed in the environment
+   variable CAPSTAN_PREOPENS as comma-separated entries I:K:F: I is the argument's position (0 is
+   the first after the program name), K is 'd' for the directory the argument names
+   (host_arg_directory) or 'p' for the directory that holds its last name (host_arg_parent), and F
+   is the descriptor, 3 or more. Only digits, ':', ',' and the two letters are read: the variable
+   holds no path. A malformed variable gives no handle at all, and an I:K listed twice gives none
+   for that argument. The descriptor found for (i, kind), or -1. */
+#define CAP_PREOPEN_MAX 65536
+static int cap_fs_preopen_fd(int64_t i, char kind) {
+    const char *v = getenv("CAPSTAN_PREOPENS");
+    if (!v) return -1;
+    size_t n = strnlen(v, CAP_PREOPEN_MAX + 1);
+    if (n == 0 || n > CAP_PREOPEN_MAX) return -1;
+    int found = -1, seen = 0;
+    size_t k = 0;
+    while (k < n) {
+        int64_t num[2] = {0, 0};
+        char kd = 0;
+        for (int part = 0; part < 3; part++) {
+            if (part == 1) {
+                if (k >= n || (v[k] != 'd' && v[k] != 'p')) return -1;
+                kd = v[k++];
+            } else {
+                int64_t x = 0;
+                size_t start = k;
+                while (k < n && v[k] >= '0' && v[k] <= '9') {
+                    if (k - start >= 9) return -1;   /* at most nine digits: no overflow */
+                    x = x * 10 + (v[k++] - '0');
+                }
+                if (k == start) return -1;
+                num[part / 2] = x;
+            }
+            if (part < 2) { if (k >= n || v[k] != ':') return -1; k++; }
+        }
+        if (k < n) { if (v[k] != ',' || k + 1 == n) return -1; k++; }
+        if (num[1] < 3 || num[1] > INT_MAX) return -1;
+        if (num[0] == i && kd == kind) { found = (int)num[1]; seen++; }
+    }
+    return seen == 1 ? found : -1;
+}
+
+/* Issue the handle the launcher passed for (i, kind): a directory, duplicated close-on-exec so
+   the program holds its own descriptor; the launcher's descriptor is marked close-on-exec too. */
+static CapHost *cap_fs_issue_preopen(int64_t i, char kind, int64_t bits) {
+#if defined(CAP_FS_SUPPORTED)
+    if (bits <= 0 || !cap_fs_arg(i)) return NULL;
+    int src = cap_fs_preopen_fd(i, kind);
+    if (src < 0) return NULL;
+    struct stat st;
+    if (fstat(src, &st) != 0 || !S_ISDIR(st.st_mode)) return NULL;
+    int flags = fcntl(src, F_GETFD);
+    if (flags >= 0) (void)fcntl(src, F_SETFD, flags | FD_CLOEXEC);
+    int fd = fcntl(src, F_DUPFD_CLOEXEC, 3);
+    return fd < 0 ? NULL : cap_fs_issue(fd, bits);
+#else
+    (void)i; (void)kind; (void)bits;
+    return NULL;
+#endif
+}
+
+/* host_arg_directory(i, "rights"): the directory argument i names, as the launcher opened it
+   (relative to the start directory, links followed, once). None if none was passed. */
 static CapHost *cap_host_arg_directory(int64_t i, CapStr *rights) {
 #if defined(CAP_FS_SUPPORTED)
-    int64_t bits = cap_fs_rights(rights);
-    const char *a = cap_fs_arg(i);
-    if (bits <= 0 || !a) return NULL;
-    int fd = open(a, CAP_FS_DIR_FLAGS);
-    return fd < 0 ? NULL : cap_fs_issue(fd, bits);
+    return cap_fs_issue_preopen(i, 'd', cap_fs_rights(rights));
 #else
     (void)i; (void)rights;
     return NULL;
@@ -3566,25 +3626,15 @@ static CapStr *cap_arg_name(int64_t i) {
     return cap_str_new(a + cut, (int64_t)strlen(a) - cut);
 }
 
-/* host_arg_parent(i, "rights"): argument i names a file; the directory that holds it, whose
-   part of the argument is resolved as the shell would (links followed), once. The file is then
-   arg_name(i) beneath it, and is never reached through a link (D6). None if the argument's last
-   name is not a name. */
+/* host_arg_parent(i, "rights"): argument i names a file; the directory that holds it, as the
+   launcher opened it (the argument up to its last '/', or the start directory; links followed,
+   once). The file is then arg_name(i) beneath it, and is never reached through a link (D6). None
+   if the argument's last name is not a name, or if no directory was passed. */
 static CapHost *cap_host_arg_parent(int64_t i, CapStr *rights) {
 #if defined(CAP_FS_SUPPORTED)
-    int64_t bits = cap_fs_rights(rights);
     const char *a = cap_fs_arg(i);
-    if (bits <= 0 || !a) return NULL;
-    int64_t cut = cap_fs_arg_cut(a);
-    if (cut < 0) return NULL;
-    int fd;
-    if (cut == 0) {
-        fd = open(".", CAP_FS_DIR_FLAGS);
-    } else {
-        CapStr *dir = cap_str_new(a, cut);   /* keeps its trailing '/': "/" stays the root */
-        fd = open(dir->data, CAP_FS_DIR_FLAGS);
-    }
-    return fd < 0 ? NULL : cap_fs_issue(fd, bits);
+    if (!a || cap_fs_arg_cut(a) < 0) return NULL;
+    return cap_fs_issue_preopen(i, 'p', cap_fs_rights(rights));
 #else
     (void)i; (void)rights;
     return NULL;

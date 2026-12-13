@@ -187,20 +187,27 @@ build/stage1.py: bootstrap/capstan0.py $(SRC)
 	@mkdir -p build
 	python3 bootstrap/capstan0.py $@ $(SRC)
 
-# Stage 1 (the Capstan compiler, running under Python) compiles itself to C.
-build/stage2.c: build/stage1.py
-	python3 build/stage1.py build -o $@ $(SRC)
+# Stage 1 (the Capstan compiler, running under Python) compiles itself to C. Every compiled
+# program, the compiler included, reaches the files its command line names only through
+# directories that bin/capstan-launch opens and passes (decision 18): LAUNCH runs one.
+LAUNCH   = python3 -I -S bin/capstan-launch
+# Each toolchain program is built as build/NAME.bin, and build/NAME is tools/launch-wrapper.sh,
+# which runs it through the launcher, so every existing command line keeps working.
+WRAP     = install -m 755 tools/launch-wrapper.sh
+build/stage2.c: build/stage1.py bin/capstan-launch
+	$(LAUNCH) --command-words 2 python3 build/stage1.py build -o $@ $(SRC)
 
 build/capstanc2: build/stage2.c $(RT)
 	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime $< -o $@
 
 # Stage 2 (native) compiles itself again; the output must be identical.
 build/stage3.c: build/capstanc2 $(SRC)
-	./build/capstanc2 build -o $@ $(SRC)
+	$(LAUNCH) ./build/capstanc2 build -o $@ $(SRC)
 
-build/capstanc: build/stage3.c $(RT)
+build/capstanc: build/stage3.c $(RT) tools/launch-wrapper.sh bin/capstan-launch
 	@cmp build/stage2.c build/stage3.c && echo "fixpoint reached: the compiler reproduces itself exactly"
-	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime $< -o $@
+	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime $< -o $@.bin
+	$(WRAP) $@
 
 bootstrap: build/capstanc
 
@@ -212,12 +219,13 @@ NATIVE_RT = lib/native/rt.cap
 build/capstanc-native: build/capstanc $(SRC) $(NATIVE_RT)
 	./build/capstanc native -o build/capstanc-n1 --rt $(NATIVE_RT) $(SRC)
 	chmod 755 build/capstanc-n1
-	./build/capstanc-n1 native -o build/capstanc-n2 --rt $(NATIVE_RT) $(SRC)
+	$(LAUNCH) ./build/capstanc-n1 native -o build/capstanc-n2 --rt $(NATIVE_RT) $(SRC)
 	chmod 755 build/capstanc-n2
-	./build/capstanc-n2 native -o build/capstanc-n3 --rt $(NATIVE_RT) $(SRC)
+	$(LAUNCH) ./build/capstanc-n2 native -o build/capstanc-n3 --rt $(NATIVE_RT) $(SRC)
 	@cmp build/capstanc-n2 build/capstanc-n3 && echo "native fixpoint reached: the native compiler reproduces itself exactly"
-	mv -f build/capstanc-n3 build/capstanc-native
-	chmod 755 build/capstanc-native
+	mv -f build/capstanc-n3 build/capstanc-native.bin
+	chmod 755 build/capstanc-native.bin
+	$(WRAP) $@
 	rm -f build/capstanc-n1 build/capstanc-n2
 
 native: build/capstanc-native
@@ -226,7 +234,8 @@ native: build/capstanc-native
 # single trust() that lets it write a verified source file back.
 build/capstanfmt: build/capstanc tools/fmt.cap $(RT)
 	./build/capstanc build -o build/fmt.c tools/fmt.cap
-	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime build/fmt.c -o $@
+	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime build/fmt.c -o $@.bin
+	$(WRAP) $@
 
 fmt: build/capstanfmt
 
@@ -239,7 +248,8 @@ fmt: build/capstanfmt
 LSP_SRC  = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/seachest_embed.cap lib/seachest/sha256.cap compiler/seachest_pin.cap compiler/privileged_pin.cap $(PRIV_TABLE) compiler/authority_production.cap tools/lsp.cap
 build/capstan-lsp: build/capstanc $(LSP_SRC) $(RT)
 	./build/capstanc build -o build/lsp.c $(LSP_SRC)
-	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime build/lsp.c -o $@
+	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime build/lsp.c -o $@.bin
+	$(WRAP) $@
 
 lsp: build/capstan-lsp
 
@@ -249,11 +259,13 @@ lsp: build/capstan-lsp
 LSP_TEST_SRC = $(subst compiler/authority_production.cap,compiler/authority_test.cap,$(subst $(PRIV_TABLE),$(PRIV_TABLE_TEST),$(LSP_SRC)))
 build/capstanc-test: build/capstanc $(TEST_SRC) $(RT)
 	./build/capstanc build -o build/stage-test.c $(TEST_SRC)
-	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime build/stage-test.c -o $@
+	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime build/stage-test.c -o $@.bin
+	$(WRAP) $@
 
 build/capstan-lsp-test: build/capstanc $(LSP_TEST_SRC) $(RT)
 	./build/capstanc build -o build/lsp-test.c $(LSP_TEST_SRC)
-	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime build/lsp-test.c -o $@
+	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime build/lsp-test.c -o $@.bin
+	$(WRAP) $@
 
 test-toolchain: build/capstanc-test build/capstan-lsp-test
 

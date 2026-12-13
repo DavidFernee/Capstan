@@ -1421,18 +1421,35 @@ def b_arg_name(i):
     a = _fs_arg(i)
     if a is None or _fs_arg_cut(a) < 0: return None
     return a[_fs_arg_cut(a):].decode("latin-1")
+# Preopened directories (decision 18): cap_fs_preopen_fd in runtime/capstan_rt.h. No issuer
+# opens a path from the command line; the launcher passes descriptors in CAPSTAN_PREOPENS
+# (I:K:F entries, digits only), and each is checked to be a directory and duplicated.
+def _fs_preopen_fd(i, kind):
+    v = os.environ.get("CAPSTAN_PREOPENS")
+    if v is None or not 0 < len(v) <= 65536: return -1
+    found, seen = -1, 0
+    for entry in v.split(","):
+        part = entry.split(":")
+        if len(part) != 3 or part[1] not in ("d", "p"): return -1
+        if not all(0 < len(x) <= 9 and all("0" <= c <= "9" for c in x) for x in (part[0], part[2])): return -1
+        if int(part[2]) < 3: return -1
+        if int(part[0]) == i and part[1] == kind: found, seen = int(part[2]), seen + 1
+    return found if seen == 1 else -1
+def _fs_issue_preopen(i, kind, bits):
+    if not _FS_OK or bits <= 0 or _fs_arg(i) is None: return None
+    src = _fs_preopen_fd(i, kind)
+    if src < 0: return None
+    try:
+        if not stat.S_ISDIR(os.fstat(src).st_mode): return None
+        os.set_inheritable(src, False)
+        return _fs_issue(os.dup(src), bits)
+    except OSError: return None
 def b_host_arg_directory(i, rights):
-    bits, a = _fs_rights(rights), _fs_arg(i)
-    if not _FS_OK or bits <= 0 or a is None: return None
-    try: return _fs_issue(os.open(a, _FS_HANDLE), bits)
-    except OSError: return None
+    return _fs_issue_preopen(i, "d", _fs_rights(rights))
 def b_host_arg_parent(i, rights):
-    bits, a = _fs_rights(rights), _fs_arg(i)
-    if not _FS_OK or bits <= 0 or a is None: return None
-    cut = _fs_arg_cut(a)
-    if cut < 0: return None
-    try: return _fs_issue(os.open(a[:cut] if cut else b".", _FS_HANDLE), bits)
-    except OSError: return None
+    a = _fs_arg(i)
+    if a is None or _fs_arg_cut(a) < 0: return None
+    return _fs_issue_preopen(i, "p", _fs_rights(rights))
 def b_host_temp_directory():
     if not _FS_OK: return None
     try:

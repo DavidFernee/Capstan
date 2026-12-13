@@ -3732,13 +3732,72 @@ string rt_fs_arg(int i) {
     return rt_argv_copy(i + 1, n);
 }
 
-RtHost? rt_host_arg_directory(int i, string rights) {
-    int bits = rt_fs_rights(rights);
-    string a = rt_fs_arg(i);
-    if (bits <= 0 || a.len() == 0) { return none; }
-    int fd = rt_sys_openat(-100, a, 2686976, 0);
+// cap_fs_preopen_fd (decision 18): the descriptor the launcher passed in CAPSTAN_PREOPENS for
+// argument i and kind 100 ('d') or 112 ('p'), or -1. No issuer opens a path from the command line.
+int rt_fs_preopen_fd(int i, int kind) {
+    if (let v = rt_env("CAPSTAN_PREOPENS")) {
+        if (v.len() == 0 || v.len() > 65536) { return -1; }
+        int found = -1;
+        int seen = 0;
+        int k = 0;
+        while (k < v.len()) {
+            int arg = 0;
+            int fd = 0;
+            int kd = 0;
+            for (int part = 0; part < 3; part += 1) {
+                if (part == 1) {
+                    if (k >= v.len()) { return -1; }
+                    int c = v.at(k);
+                    if (c != 100 && c != 112) { return -1; }
+                    kd = c;
+                    k += 1;
+                } else {
+                    int x = 0;
+                    int start = k;
+                    while (k < v.len() && v.at(k) >= 48 && v.at(k) <= 57) {
+                        if (k - start >= 9) { return -1; }
+                        x = x * 10 + (v.at(k) - 48);
+                        k += 1;
+                    }
+                    if (k == start) { return -1; }
+                    if (part == 0) { arg = x; } else { fd = x; }
+                }
+                if (part < 2) {
+                    if (k >= v.len() || v.at(k) != 58) { return -1; }
+                    k += 1;
+                }
+            }
+            if (k < v.len()) {
+                if (v.at(k) != 44 || k + 1 == v.len()) { return -1; }
+                k += 1;
+            }
+            if (fd < 3) { return -1; }
+            if (arg == i && kd == kind) {
+                found = fd;
+                seen += 1;
+            }
+        }
+        if (seen == 1) { return found; }
+    }
+    return -1;
+}
+
+// cap_fs_issue_preopen: the passed descriptor, if it is a directory, duplicated close-on-exec
+// (F_DUPFD_CLOEXEC 1030); the launcher's descriptor is marked close-on-exec (F_SETFD 2).
+RtHost? rt_fs_issue_preopen(int i, int kind, int bits) {
+    if (bits <= 0 || rt_fs_arg(i).len() == 0) { return none; }
+    int src = rt_fs_preopen_fd(i, kind);
+    if (src < 0) { return none; }
+    string st = rt_sys_stat(src, "", 4096);
+    if (rt_le(st, 0, 8) != 0 || rt_stat_type(st) != 16384) { return none; }
+    rt_sys_fcntl(src, 2, 1);
+    int fd = rt_sys_fcntl(src, 1030, 3);
     if (fd < 0) { return none; }
     return rt_fs_issue(fd, bits);
+}
+
+RtHost? rt_host_arg_directory(int i, string rights) {
+    return rt_fs_issue_preopen(i, 100, rt_fs_rights(rights));
 }
 
 // cap_fs_arg_cut: the offset of the argument's last name, or -1 if it is not a name.
@@ -3760,16 +3819,9 @@ string? rt_arg_name(int i) {
 }
 
 RtHost? rt_host_arg_parent(int i, string rights) {
-    int bits = rt_fs_rights(rights);
     string a = rt_fs_arg(i);
-    if (bits <= 0 || a.len() == 0) { return none; }
-    int cut = rt_fs_arg_cut(a);
-    if (cut < 0) { return none; }
-    string dir = ".";
-    if (cut > 0) { dir = a.slice(0, cut); }
-    int fd = rt_sys_openat(-100, dir, 2686976, 0);
-    if (fd < 0) { return none; }
-    return rt_fs_issue(fd, bits);
+    if (a.len() == 0 || rt_fs_arg_cut(a) < 0) { return none; }
+    return rt_fs_issue_preopen(i, 112, rt_fs_rights(rights));
 }
 
 // cap_host_temp_directory: a new directory capstan-<24 hex digits>, mode 0700, in /tmp (opened

@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+# capstan-launch: run a Capstan program with the directories its command line names already open
+# (decision 18, docs/proposals/SINK-TYPES-PATHS-V0.1.md section 2.1).
+#
+#   capstan-launch [--command-words N] PROGRAM [ARG...]
+#
+# A Capstan program never opens a path string from its command line: host_arg_directory(i) and
+# host_arg_parent(i) issue only directories that whatever launched the program opened and passed,
+# as WASI preopens are. This launcher is that step, outside the program. For each ARG at position
+# i (0 is the first after PROGRAM) it opens, as the runtimes did before decision 18:
+#
+#   d  the directory ARG names, if it is one (host_arg_directory(i));
+#   p  the directory that holds ARG's last name: ARG up to and including its last '/', or the
+#      start directory "." if it has none (host_arg_parent(i)).
+#
+# Each is opened once, relative to the start directory, following links as the operator's shell
+# would (a link in the last name of a file argument is never followed: the runtime opens that
+# name only beneath the passed directory, under the exact-name rule). A path that is missing, is
+# not a directory or cannot be opened gets no descriptor, and the program's issuer gives none, as
+# before. Every argument is treated the same way: the launcher does not guess which are paths, and
+# a program can only obtain a Directory for an argument the operator typed, never from text.
+# Directories are opened O_PATH on Linux (search permission is enough, as in the runtimes) and
+# read-only elsewhere. The descriptors are listed, by number only, in CAPSTAN_PREOPENS as I:K:F
+# entries; the program's runtime checks each is a directory and duplicates it close-on-exec.
+#
+# --command-words N: PROGRAM is the first N words (for example `python3 -I prog.py`, N=3, for a
+# stage 0 program); positions count from the word after them. Default 1.
+#
+# Uses only errno, os and sys, built in or loaded before this file runs; run it with
+# `python3 -I` where the directory it is in must not be searched for modules.
+import errno
+import os
+import sys
+
+
+def fail(msg):
+    sys.stderr.write("capstan-launch: %s\n" % msg)
+    sys.exit(126)
+
+
+def main():
+    argv = sys.argv[1:]
+    words = 1
+    if argv[:1] == ["--command-words"]:
+        if len(argv) < 2 or not argv[1].isdigit() or not 1 <= int(argv[1]) <= 16:
+            fail("--command-words needs a count from 1 to 16")
+        words = int(argv[1])
+        argv = argv[2:]
+    if len(argv) < words:
+        fail("usage: capstan-launch [--command-words N] PROGRAM [ARG...]")
+    command, args = argv[:words], argv[words:]
+    if hasattr(os, "O_PATH"):
+        flags = os.O_PATH | os.O_DIRECTORY | os.O_CLOEXEC
+    else:
+        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | getattr(os, "O_NONBLOCK", 0)
+    opened = {}     # the text opened -> its descriptor, so one directory is opened once
+    entries = []
+
+    def handle(text):
+        if text in opened:
+            return opened[text]
+        try:
+            fd = os.open(text, flags)
+        except OSError as e:
+            if e.errno in (errno.EMFILE, errno.ENFILE):
+                fail("too many directories to pass (%s)" % e.strerror)
+            fd = -1
+        if fd >= 0:
+            os.set_inheritable(fd, True)
+        opened[text] = fd
+        return fd
+
+    for i, a in enumerate(args):
+        if not 0 < len(a.encode("utf-8", "surrogateescape")) <= 4096:
+            continue
+        fd = handle(a)
+        if fd >= 0:
+            entries.append("%d:d:%d" % (i, fd))
+        cut = a.rfind("/") + 1
+        if cut == len(a):
+            continue    # no last name: host_arg_parent gives none
+        fd = handle(a[:cut] if cut else ".")
+        if fd >= 0:
+            entries.append("%d:p:%d" % (i, fd))
+    env = dict(os.environ)
+    env.pop("CAPSTAN_PREOPENS", None)
+    if entries:
+        env["CAPSTAN_PREOPENS"] = ",".join(entries)
+    try:
+        os.execvpe(command[0], command + args, env)
+    except OSError as e:
+        fail("cannot run %s: %s" % (command[0], e.strerror))
+
+
+if __name__ == "__main__":
+    main()
