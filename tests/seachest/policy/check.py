@@ -174,7 +174,7 @@ MIN_STRENGTH = 112
 # comparisons are the service's as api.cap's are.
 PUBLIC_FILES = ("api.cap", "sha256_public.cap")
 SERVICE_FILES = ("api.cap", "sha256_public.cap", "sha256_kat.cap")
-MACHINERY = {"seachest_ready", "seachest_run_cast", "seachest_fail", "seachest_cast_name"}
+MACHINERY = {"seachest_ready", "seachest_ready_digest", "seachest_ready_for", "seachest_run_cast", "seachest_fail", "seachest_cast_name"}
 
 
 def unit_of_subject(subject):

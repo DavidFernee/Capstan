@@ -22,6 +22,10 @@ digests without a DRBG use the digest-only handle, seachest_open_digests() (api.
   compiler), runs the compiler's own compiler/digests.cap, unchanged: after the public digest's own
   known-answer test is made to fail, or after a handle's SHA-256 self-test fails process-wide, the
   compiler's next digest stops the program with Seachest's error, in a C build and natively.
+- ready.cap, a pinned Seachest test: seachest_ready refuses the digest-only handle even when a
+  service asks for no self-test or digest self-tests only; only the digest services opt in.
+- sha256_kat.cap's copies of the error-state bit, the 64 MiB bound and the known answer equal
+  api.cap's and selftest.cap's.
 - digests.cap: the digest-only handle's digests equal hashlib's, approved only in the native
   build, whose integrity test verified the sealed image; every other service (randomness first)
   refuses it with the handle's reason, without putting the module in the error state.
@@ -104,7 +108,7 @@ def cast_failure_stops(label, exe):
 
 
 def public_expected():
-    h = lambda data: hashlib.sha256(data).hexdigest() + " false"
+    h = lambda data: hashlib.sha256(data).hexdigest()
     return ["abc " + h(b"abc"), "empty " + h(b""), "448 " + h(fill(56, 0)), "1000 " + h(fill(1000, 7)),
             "not-bytes error input is not a list of bytes", "negative error input is not a list of bytes",
             "abc-again " + h(b"abc")]
@@ -119,9 +123,9 @@ MUST_FAIL = {
                         "error[CWE-284]: sc_sha256_unapproved_refusal() is internal to Seachest"),
     "internal-constant": ("void main() { println(to_text(SC_SHA256_MAX_INPUT)); }",
                           "is internal to Seachest"),
-    "failure-service": ("void main() { match (seachest_sha256_unapproved_for_failure_test(new List<int>())) { case Ok(d, a) { println(to_text(d.len())); } case Error(w) { println(w); } } }",
+    "failure-service": ("void main() { match (seachest_sha256_unapproved_for_failure_test(new List<int>())) { case Ok(d) { println(to_text(d.len())); } case Error(w) { println(w); } } }",
                         "error[CWE-489]: seachest_sha256_unapproved_for_failure_test() is for Seachest's own tests"),
-    "ignore-error": ("void main() { match (seachest_sha256_unapproved(new List<int>())) { case Ok(d, a) { println(to_text(d.len())); } } }",
+    "ignore-error": ("void main() { match (seachest_sha256_unapproved(new List<int>())) { case Ok(d) { println(to_text(d.len())); } } }",
                      "CWE-478"),
 }
 
@@ -163,6 +167,27 @@ def one_implementation():
         sys.exit(1)
 
 
+def kat_constants():
+    """sha256_kat.cap cannot import api.cap or selftest.cap, so its copies must equal theirs: the
+    error-state bit, the 64 MiB bound and SHA-256's known answer."""
+    read = lambda f: open(os.path.join(ROOT, "lib/seachest", f)).read()
+    const = lambda text, name: int(re.search(r"^const int " + name + r" = (\d+);", text, re.M).group(1))
+    api, kat, selftest = read("api.cap"), read("sha256_kat.cap"), read("selftest.cap")
+    pairs = [("SEACHEST_PROCESS_FAILED", const(api, "SEACHEST_PROCESS_FAILED"), const(kat, "SC_SHA256_PROCESS_FAILED")),
+             ("SEACHEST_MAX_DIGEST_INPUT", const(api, "SEACHEST_MAX_DIGEST_INPUT"), const(kat, "SC_SHA256_MAX_INPUT"))]
+    cast = re.search(r'bool sc_cast_sha256\(bool corrupt\) \{\s*List<int> want = sc_kat\("([0-9a-f]{64})"', selftest).group(1)
+    mine = re.search(r'string want = "([0-9a-f]{64})";', kat).group(1)
+    pairs.append(("SHA-256 known answer", cast, mine))
+    pairs.append(("SHA-256 known answer (hashlib)", hashlib.sha256(b"abc").hexdigest(), mine))
+    for what, theirs, ours in pairs:
+        if theirs != ours:
+            print(f"FAIL sha256_kat.cap's copy of {what} is {ours}, not {theirs}")
+            sys.exit(1)
+
+
+READY = [f"{h} {c} {'true' if h == 'full' else 'false'}" for h in ("full", "digests") for c in (0, 1, 2, 4, 7)] + ["digests sha256 32"]
+
+
 def build_run(capstanc, cc, flags, d, name, files, opts=(), native=False, check=True):
     exe = os.path.join(d, name)
     if native:
@@ -187,6 +212,8 @@ def main():
     stop = [os.path.join(ROOT, "lib/seachest/api.cap"), os.path.join(ROOT, "lib/seachest/sha256_public.cap"),
             os.path.join(ROOT, "compiler/digests.cap"), os.path.join(HERE, "stop.cap")]
     one_implementation()
+    kat_constants()
+    ready = [os.path.join(ROOT, "lib/seachest/api.cap"), os.path.join(HERE, "ready.cap")]
     with tempfile.TemporaryDirectory() as d:
         must_fail(capstanc, d)
         for label, nat in (("C", False), ("native", True)) if native else (("C", False),):
@@ -198,6 +225,12 @@ def main():
             compare(f"public.cap {label}", r.stdout, public_expected())
             exe = build_run(capstanc, cc, flags, d, "stop-" + label, stop, opts=["--seachest-tests"], native=nat)
             cast_failure_stops(label, exe)
+            exe = build_run(capstanc, cc, flags, d, "ready-" + label, ready, opts=["--seachest-tests"], native=nat)
+            r = run([exe])
+            if r.returncode != 0:
+                print(f"FAIL ready.cap {label} (exit {r.returncode}):\n" + (r.stdout + r.stderr)[-1500:])
+                sys.exit(1)
+            compare(f"ready.cap {label}", r.stdout, READY)
             exe = build_run(capstanc, cc, flags, d, "handle-" + label, handle, native=nat)
             r = run([exe])
             if r.returncode != 0:
@@ -206,7 +239,7 @@ def main():
             compare(f"digests.cap {label}", r.stdout, expected(nat))
     print(f"seachest digests without a DRBG: the public handle-free digest agrees with hashlib, is never approved, "
           f"and needs no privilege, while {len(MUST_FAIL)} programs reaching behind it or ignoring its error are refused; "
-          f"SHA-256 has one implementation; the compiler's digest stops after a known-answer failure (its own or a handle's); "
+          f"SHA-256 has one implementation and sha256_kat.cap's constants equal api.cap's and selftest.cap's; the digest-only handle is refused by seachest_ready even for no self-test or digest self-tests only; the compiler's digest stops after a known-answer failure (its own or a handle's); "
           f"the digest-only handle agrees with hashlib (approved natively) and {len(REFUSED)} other services refuse it "
           f"without entering the error state ({'C and native' if native else 'C only: not Linux x86-64'})")
 

@@ -11,13 +11,15 @@
   (`lib/seachest/sha256_public.cap`, beside `api.cap`). It needs no handle, DRBG, entropy source or
   integrity test and does not load `api.cap`; before each digest it refuses in the process-wide
   error state, runs SHA-256's known-answer test (a failure enters the process-wide error state)
-  and checks the input as `seachest_sha256` does, then returns `sc_sha256`'s digest with
-  `approved = false`. Its failure-test service is gated like the others (CWE-489). The checker's
+  and checks the input as `seachest_sha256` does, then returns `sc_sha256`'s digest as
+  `SeachestUnapprovedDigest.Ok(digest)`, which has no approved field (it is never approved). It
+  outputs data without the integrity test, an exception the security policy states (§10, §13). Its failure-test service is gated like the others (CWE-489). The checker's
   public files are now `api.cap` and `sha256_public.cap`.
 - Seachest: `seachest_open_digests()`, a digest-only handle. It runs the integrity test and the
   digest self-tests like `seachest_open()` but has no noise source and no DRBG. It serves
   `seachest_sha256` and `seachest_digest` (and status, self-test and zeroise); every other service
-  refuses it with an error, without entering the error state, both at the self-test gate (any
-  algorithm but SHA-2 and SHA-3) and at the DRBG's only entry point. Its digests are approved on the
+  refuses it with an error, without entering the error state: `seachest_ready` refuses the handle
+  whatever it is asked (no self-test included) and only the digest services opt in
+  (`seachest_ready_digest`), and the DRBG's only entry point refuses it too. Its digests are approved on the
   same terms as `seachest_open()`'s. The policy manifest gains the services `open-digests` and
   `digest-unapproved`; the policy check reads both public files.

@@ -14,15 +14,19 @@ import "sha256.cap";
 
 // The bound of seachest_sha256 (api.cap, SEACHEST_MAX_DIGEST_INPUT): 64 MiB.
 const int SC_SHA256_MAX_INPUT = 67108864;
+// The process-wide error state's bit (api.cap, SEACHEST_PROCESS_FAILED). This file cannot import
+// api.cap; tests/seachest/digests/check.py checks that both constants equal api.cap's, and that the
+// known answer below is selftest.cap's (sc_cast_sha256).
+const int SC_SHA256_PROCESS_FAILED = 1;
 
 // "" if a digest of msg may be given, or why not. corrupt makes the known-answer test fail, for
 // Seachest's own tests only (seachest_sha256_unapproved_for_failure_test).
 string sc_sha256_unapproved_refusal(List<int> msg, bool corrupt) {
-    if ((seachest_process_flags(0) & 1) != 0) { return "error state: the module is in the error state for this process"; }
+    if ((seachest_process_flags(0) & SC_SHA256_PROCESS_FAILED) != 0) { return "error state: the module is in the error state for this process"; }
     List<int> abc = new List<int>();
     abc.push(97); abc.push(98); abc.push(99);
     if (!sc_sha256_kat_matches(sc_sha256(abc), corrupt)) {
-        seachest_process_flags(1);
+        seachest_process_flags(SC_SHA256_PROCESS_FAILED);
         return "error state: SHA-256 self-test failed";
     }
     if (msg.len() > SC_SHA256_MAX_INPUT) { return "input longer than 64 MiB"; }

@@ -131,6 +131,7 @@ PRIV_SEACHEST_TESTS = tests/seachest/acvp/runner.cap \
                   tests/seachest/api/api_test.cap \
                   tests/seachest/bignum/bignum.cap \
                   tests/seachest/builtins/indicator_failed.cap \
+                  tests/seachest/digests/ready.cap \
                   tests/seachest/digests/stop.cap \
                   tests/seachest/jitter/capture.cap \
                   tests/seachest/jitter/health.cap \

@@ -87,8 +87,8 @@ state. Its digests are approved on the same terms as `seachest_open()`'s.
 
 `seachest_sha256_unapproved(msg)` (import `lib/seachest/sha256_public.cap`, not `api.cap`) gives a
 SHA-256 digest with **no handle at all**: it runs SHA-256's known-answer test before each digest
-and refuses in the error state, but runs no integrity test, so its result
-(`SeachestUnapprovedDigest.Ok(digest, approved)`) always has `approved = false`. The Capstan
+and refuses in the error state, but runs no integrity test, so its result is never approved:
+`SeachestUnapprovedDigest.Ok(digest)` has no `approved` field at all. The Capstan
 compiler hashes with it. Use a handle when you need an approved digest.
 
 `seachest_status(m)` reports:

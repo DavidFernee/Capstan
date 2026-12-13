@@ -28,12 +28,13 @@
 //   seachest_open_known_answer_test() seeds the DRBG from caller bytes for testing; such
 //   a handle is never approved: its status says so and every result it gives carries
 //   approved = false.
-// - seachest_open_digests() gives a digest-only handle, for a caller that needs only hashes
-//   (the Capstan compiler pinning files and sealing native images): it runs the integrity
+// - seachest_open_digests() gives a digest-only handle, for a caller that needs only hashes,
+//   approved (sha256_public.cap's handle-free digest is never approved): it runs the integrity
 //   test and the digest self-tests like any handle, but it has no DRBG and no noise source.
 //   It serves only seachest_sha256 and seachest_digest; every other service refuses it with
-//   an error, and does so in the two places every service passes through (seachest_ready
-//   and seachest_draw), so a service added later cannot forget to.
+//   an error, by default: seachest_ready refuses the handle and only the digest services opt
+//   in (seachest_ready_digest), and seachest_draw refuses it too, so a service added later
+//   cannot serve it by forgetting a check.
 //
 // Capstan has no mutable globals, so the module's state lives on a handle, except for
 // the error state, which is process-wide. A program should open one handle in main and
@@ -315,14 +316,15 @@ SeachestModule seachest_open() {
 // digest self-tests before each algorithm's first use, but no noise source and no DRBG, which a
 // hash does not need (the noise source's start-up test and working set are the cost of
 // seachest_open()). It serves seachest_sha256 and seachest_digest. Every other service returns
-// Error on it without entering the error state: seachest_ready refuses any self-test outside
-// SEACHEST_DIGEST_CASTS, which is every algorithm but the digests and includes CTR_DRBG, and
-// seachest_draw, the only way to the DRBG, refuses the handle as well. Its results are
+// Error on it without entering the error state: seachest_ready refuses the handle whatever
+// self-tests a service asks for (none included), and only the digest services opt in, through
+// seachest_ready_digest and for SEACHEST_DIGEST_CASTS alone; seachest_draw, the only way to the
+// DRBG, refuses the handle as well. It needs no identity: it can own no key. Its results are
 // approved on the same terms as seachest_open()'s (not a test handle; the integrity test has
 // verified the sealed image; not a --seachest-tests build). Any failure leaves the handle,
 // and the process, in the error state, as for seachest_open().
 SeachestModule seachest_open_digests() {
-    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: false, digests_only: true, reason: SEACHEST_DIGESTS_ONLY, passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(SC_ENTROPY_H), noise: sc_jitter_none(), integrity: "not run", id: os_random_bytes(16)};
+    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: false, digests_only: true, reason: SEACHEST_DIGESTS_ONLY, passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(SC_ENTROPY_H), noise: sc_jitter_none(), integrity: "not run", id: new List<int>()};
     if ((seachest_process_flags(0) & SEACHEST_PROCESS_FAILED) != 0) {
         seachest_fail(m, "the module is in the error state for this process");
         return m;
@@ -346,7 +348,7 @@ private bool seachest_integrity_test(SeachestModule m, bool again) {
         m.integrity = SEACHEST_INTEGRITY_VERIFIED;
         return true;
     }
-    if (!seachest_ready(m, SEACHEST_CAST_SHA256)) { return false; }
+    if (!seachest_ready_digest(m, SEACHEST_CAST_SHA256)) { return false; }
     if (!sc_same_bytes(sc_sha256(seachest_code_block()), sealed)) {
         m.integrity = "failed";
         seachest_fail(m, "integrity test failed: Seachest's code does not match the digest sealed when it was built");
@@ -477,6 +479,14 @@ bool seachest_approved_for_test(SeachestModule m) {
     return seachest_approved_core(m);
 }
 
+// For Seachest's own tests (a --seachest-tests build only, CWE-489): whether a service of the
+// module asking seachest_ready for the digest self-tests in casts (none, or any of
+// SEACHEST_DIGEST_CASTS; other bits are dropped, so no other self-test runs) would be let
+// through. On a digest-only handle it must never be: only the digest services opt in.
+bool seachest_ready_for_test(SeachestModule m, int casts) {
+    return seachest_ready(m, casts & SEACHEST_DIGEST_CASTS);
+}
+
 // Run every self-test now, whether or not it has run before, and report the state. On a
 // digest-only handle (seachest_open_digests), every self-test it may run: the digests'.
 SeachestStatus seachest_self_test(SeachestModule m) {
@@ -484,7 +494,9 @@ SeachestStatus seachest_self_test(SeachestModule m) {
         m.passed = 0;
         int casts = SEACHEST_CAST_ALL;
         if (m.digests_only) { casts = SEACHEST_DIGEST_CASTS; }
-        if (seachest_ready(m, casts) && !m.test_mode) { seachest_integrity_test(m, true); }
+        bool ready = false;
+        if (m.digests_only) { ready = seachest_ready_digest(m, casts); } else { ready = seachest_ready(m, casts); }
+        if (ready && !m.test_mode) { seachest_integrity_test(m, true); }
     }
     return seachest_status(m);
 }
@@ -505,7 +517,7 @@ void seachest_zeroise(SeachestModule m) {
 
 // The SHA-256 digest of msg (kept from stage L1a; seachest_digest covers every hash).
 SeachestDigest seachest_sha256(SeachestModule m, List<int> msg) {
-    if (!seachest_ready(m, SEACHEST_CAST_SHA256)) { return SeachestDigest.Error(m.reason); }
+    if (!seachest_ready_digest(m, SEACHEST_CAST_SHA256)) { return SeachestDigest.Error(m.reason); }
     if (msg.len() > SEACHEST_MAX_DIGEST_INPUT) { return SeachestDigest.Error("input longer than 64 MiB"); }
     if (!seachest_bytes_valid(msg)) { return SeachestDigest.Error("input is not a list of bytes"); }
     return SeachestDigest.Ok(sc_sha256(msg), seachest_approved(m));
@@ -519,7 +531,7 @@ SeachestBytes seachest_digest(SeachestModule m, int alg, List<int> msg) {
     if (alg == SEACHEST_SHA384 || alg == SEACHEST_SHA512) { need = SEACHEST_CAST_SHA512; }
     if (alg == SEACHEST_SHA3_256 || alg == SEACHEST_SHA3_512) { need = SEACHEST_CAST_SHA3; }
     if (need == 0) { return SeachestBytes.Error("unknown digest algorithm"); }
-    if (!seachest_ready(m, need)) { return SeachestBytes.Error(m.reason); }
+    if (!seachest_ready_digest(m, need)) { return SeachestBytes.Error(m.reason); }
     if (msg.len() > SEACHEST_MAX_DIGEST_INPUT) { return SeachestBytes.Error("input longer than 64 MiB"); }
     if (!seachest_bytes_valid(msg)) { return SeachestBytes.Error("input is not a list of bytes"); }
     return SeachestBytes.Ok(seachest_hash(alg, msg), seachest_approved(m));
@@ -1618,17 +1630,30 @@ private List<int> seachest_kem_kdf(int kind, string label, List<int> secret, Lis
 // --- Self-tests ---
 
 // True when the module may serve: not failed, not zeroised, and every self-test in
-// `casts` has passed (running any that have not run yet).
+// `casts` has passed (running any that have not run yet). A digest-only handle is refused here
+// whatever casts asks for, none included: only the digest services opt in (seachest_ready_digest).
 private bool seachest_ready(SeachestModule m, int casts) {
+    return seachest_ready_for(m, casts, false);
+}
+
+// seachest_ready for the digest services (seachest_sha256, seachest_digest) and the integrity test
+// and self-test they rest on: these alone may serve a digest-only handle, and only for the digest
+// self-tests (SEACHEST_DIGEST_CASTS).
+private bool seachest_ready_digest(SeachestModule m, int casts) {
+    return seachest_ready_for(m, casts, true);
+}
+
+private bool seachest_ready_for(SeachestModule m, int casts, bool digest_service) {
     if (m.failed) { return false; }
     if ((seachest_process_flags(0) & SEACHEST_PROCESS_FAILED) != 0) {
         seachest_fail(m, "the module entered the error state elsewhere in this process");
         return false;
     }
     if (m.zeroised) { return false; }
-    // A digest-only handle serves the digests and nothing else: refused, not failed (its reason
-    // says why), before any self-test runs.
-    if (m.digests_only && (casts & ~SEACHEST_DIGEST_CASTS) != 0) { return false; }
+    // A digest-only handle serves the digests and nothing else: refused by default, not failed
+    // (its reason says why), before any self-test runs. Only a digest service, asking for digest
+    // self-tests only, passes.
+    if (m.digests_only && (!digest_service || (casts & ~SEACHEST_DIGEST_CASTS) != 0)) { return false; }
     for (int i = 0; i < SEACHEST_CAST_COUNT; i += 1) {
         int bit = 1 << i;
         if ((casts & bit) != 0 && (m.passed & bit) == 0) {

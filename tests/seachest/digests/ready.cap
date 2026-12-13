@@ -1,0 +1,36 @@
+// spec: builtins.crypto
+// The digest-only handle is refused by default (review of #1112): a service of the module that
+// asks seachest_ready for no self-test, or only for digest self-tests, is still refused on it;
+// only seachest_sha256 and seachest_digest opt in. Built by tests/seachest/digests/check.py with
+// lib/seachest/api.cap under --seachest-tests: one of Seachest's pinned tests (the Makefile's
+// PRIV_SEACHEST_TESTS), since only they may call seachest_ready_for_test. Each line is
+// "<handle> <casts> <let through>"; a full handle is let through, a digest-only handle never.
+
+void probe(string what, SeachestModule m) {
+    List<int> casts = new List<int>();
+    casts.push(0);
+    casts.push(SEACHEST_CAST_SHA256);
+    casts.push(SEACHEST_CAST_SHA512);
+    casts.push(SEACHEST_CAST_SHA3);
+    casts.push(SEACHEST_DIGEST_CASTS);
+    for (int i = 0; i < casts.len(); i += 1) {
+        println(what + " " + to_text(casts[i]) + " " + to_text(seachest_ready_for_test(m, casts[i])));
+    }
+}
+
+void main() {
+    List<int> e = new List<int>();
+    for (int i = 0; i < 48; i += 1) { e.push(i); }
+    List<int> n = new List<int>();
+    for (int j = 0; j < 16; j += 1) { n.push(j); }
+    probe("full", seachest_open_known_answer_test(e, n));
+    SeachestModule d = seachest_open_digests();
+    probe("digests", d);
+    // ... while its own digest services still serve it.
+    List<int> abc = new List<int>();
+    abc.push(97); abc.push(98); abc.push(99);
+    match (seachest_sha256(d, abc)) {
+        case Ok(dg, _a) { println("digests sha256 " + to_text(dg.len())); }
+        case Error(why) { println("digests sha256 error " + why); }
+    }
+}
