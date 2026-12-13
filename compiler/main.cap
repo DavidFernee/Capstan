@@ -453,6 +453,14 @@ export int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, stri
     Checker c = new_checker(ctx);
     c.seachest_files = members;
     c.decoder_files = decoder_members(ctx.sources);
+    // The native runtime given with --rt is linked into every native program, so it is not one
+    // of the program's own files: the pins compare the program's sources without it.
+    List<Tainted> own = new List<Tainted>();
+    for (int si = 0; si < ctx.sources.len() && si < ctx.files.len(); si += 1) {
+        if (rt_path == "" || ctx.files[si] != rt_path) { own.push(ctx.sources[si]); }
+    }
+    c.build_pins = source_pins(own);
+    c.whole_pinned = c.build_pins == build_source_pins();
     c.net_ipv4 = net_ipv4;
     check_program(c, decls, cmd == "build" || cmd == "native");
     print_diags(ctx);

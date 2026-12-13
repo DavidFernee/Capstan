@@ -903,7 +903,7 @@ class Parser:
 BUILTINS = {
     "print", "println", "int_to_str", "char_str", "read_file", "read_line", "write_file", "write_html_file", "write_log_file", "write_csv_file",
     "args", "exit", "join", "assert", "validate_ident", "validate_int", "escape_c",
-    "escape_html", "escape_log", "trust", "taint", "unmark", "sql_query", "run", "secret_env",
+    "escape_html", "escape_log", "trust", "taint", "unmark", "build_source_pins", "sql_query", "run", "secret_env",
     "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash", "os_random_bytes", "seachest_fail_closed", "seachest_process_flags", "seachest_code_block", "seachest_code_digest", "seachest_clock_ns", "seachest_jitter_steps",
     "escape_csv", "validate_path", "validate_range", "to_text",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
@@ -1647,6 +1647,7 @@ def _uses_try(t):
 SEACHEST_BUILTIN_TARGETS = {"seachest_builtin_" + f for f in
                             ("hash", "hash_verify", "hash_password", "verify_password", "needs_rehash")}
 SEACHEST_FILES = set()  # the loaded files that are part of Seachest (_seachest_member)
+SOURCE_PINS = []        # SHA-256 of each loaded file, for build_source_pins() (decision 16)
 _SEACHEST_PINS = None
 
 
@@ -2170,6 +2171,8 @@ def main():
         file_limit = min(MAX_SOURCE_BYTES, remaining)
         src = _read_source_bounded(path, file_limit)
         budget["source_bytes"] += len(src)
+        with open(path, "rb") as pinned:
+            SOURCE_PINS.append(hashlib.sha256(pinned.read()).hexdigest())
         member = _seachest_member(given, src)
         if member:
             SEACHEST_FILES.add(path)
@@ -2218,6 +2221,9 @@ def main():
     with open(out_path, "w", encoding="latin-1") as f:
         try:
             text = Gen().program(decls)
+            # build_source_pins(): the pins of the program translated (decision 16), as the
+            # compiler writes them: sorted SHA-256 digests joined by ",".
+            text = "def b_build_source_pins(): return " + repr(",".join(sorted(SOURCE_PINS))) + "\n" + text
         except RecursionError:
             raise SystemExit(f"{out_path}: nesting is too deep [CWE-674]")
         f.write(text)
