@@ -102,7 +102,11 @@ The profile's rules, with the reading taken where the text needs one:
 ## 3a. Evaluator
 
 `ccam_m_machine(validated, config, input)` takes only a `CCAMMValidated` and copies the program
-and the input record. The configuration is `max_steps` (≥ 0), `max_depth` (≥ 1) and
+(through the validator's accessors) and the input record. The machine is an opaque struct: only
+the evaluator builds it or changes its state, and everyone else reads it through accessors that
+return values or copies (`ccam_m_outcome`, `ccam_m_trace`, `ccam_m_steps`,
+`ccam_m_peak_reachable`, `ccam_m_heap_objects`, `ccam_m_machine_diagnostic`).
+`verification/ccam_m_forge_machine_probe.cap` must not compile. The configuration is `max_steps` (≥ 0), `max_depth` (≥ 1) and
 `heap_guarantee` G; the input record (§9) holds the argument vector and the environment.
 
 - **Steps and limits** are v0.1's: one step per instruction, the limit checked before the
@@ -148,5 +152,6 @@ in force is fail-closed.
 | Q-L5 | `sql` and `shell` have no source type left (sink types; `sql_query`/`run` take literals) and no rule in the profile | Rejected wherever they appear |
 | Q-S1 | Does `bytes_len` "read the bytes" of a `secret` (SPEC: operand lengths are public)? May `bytes_slice`/`bytes_concat` copy secret bytes into another `secret`? | Rejected for `secret` |
 | Q-S2 | `secret_eq`'s operand labels (SPEC: `secret_eq(secret, other)`) | (Label checker) both `secret` |
+| Q-E3 | `exit(code)` with a code outside 0..255: the profile does not say what the status is | `effect_failed` with detail `undecided:Q-E3` (review finding M2) |
 | Q-B1 | A concatenation longer than 2^31 has no named trap (§6) | Unreachable: G ≤ 2^31, so `heap_exhausted` comes first |
 | Q-I1 | **Intrinsics.** The closed table is not enumerated; the passwordless decision of 8 December removed password hashing, so §4's "a password hash record is `trusted`" no longer applies | Rejected |

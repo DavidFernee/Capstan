@@ -678,6 +678,13 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m.cap" "$ROOT/verif
 else
   bad "CCAM v0.2-M evaluator" "$out"
 fi
+if out="$( "$C" check "$ROOT/verification/ccam_m_forge_machine_probe.cap" 2>&1)"; then
+  bad "v0.2-M machine opacity" "an importing module built or changed a machine"
+elif grep -qF "error[CAP-PRIVATE]" <<<"$out" && ! grep -F "error[" <<<"$out" | grep -qvF "error[CAP-PRIVATE]"; then
+  ok "v0.2-M machine cannot be built, read or changed outside the evaluator"
+else
+  bad "v0.2-M machine opacity" "$out"
+fi
 
 section "Capstan-native verification: Bosun bounded storage kernel"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/lib/bosun/storage.cap" 2>&1)"; then
