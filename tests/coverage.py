@@ -349,7 +349,7 @@ LIBRARY_SCENARIOS = tuple([os.path.join(ROOT, f) for f in files] for files in (
 _FRONT = ("compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap")
 COMPILER_UNIT_TESTS = tuple([f if f.startswith("--") else os.path.join(ROOT, f) for f in files] for files in (
     ("compiler/ast.cap", "tests/unit/ast_diagnostics.cap"),
-    _FRONT + ("verification/ccam_aggregate_native_record_lowering_tests.cap",),
+    ("--privileged-tests",) + _FRONT + ("verification/ccam_aggregate_native_record_lowering_tests.cap",),   # as tests/run.sh
     _FRONT + ("verification/ccam_aggregate_checked_source_tests.cap",),
     _FRONT + ("verification/ccam_lowering.cap",),
     _FRONT + ("verification/ccam_native_x64.cap",),
