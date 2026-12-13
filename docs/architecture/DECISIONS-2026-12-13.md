@@ -110,9 +110,19 @@ David Fernée made these decisions in his conversation with the Claude review se
        under an opaque, deployment-held Seachest key, so a leaked store cannot be attacked
        offline. Unkeyed digests of program-owned data (the compiler's pins, decision 13) are
        unaffected.
-    Whether "came from input" survives validators and escapers for digest purposes (without
-    which b and c can be bypassed by one validator call) is still open; David asked for more
-    detail.
+    d. (15:50) "Came from input" survives validators and escapers: see decision 15.
+15. **An origin mark that validation does not remove** (15:50). Text and values computed from
+    input carry a "came from input" mark separate from the `Tainted` label. Validators
+    (`validate_*`, `parse_enum`) and escapers (`escape_*`) still remove `Tainted`, so validated
+    text reaches SQL, HTML, files and output as before, but they keep the origin mark, and it
+    flows through anything computed from the value (joins, slices, interpolation, numbers
+    derived from it). The mark has two effects: an unkeyed digest of marked data falls under
+    decision 14b (compare only; store or publish through 14c's AES-CMAC); and a comparison of
+    marked text counts as a decision about input, so it does not declassify inside a loop whose
+    trip count comes from input (I5) and R4 governs what is written under it. No validator is
+    exempt (a PIN is a short number; an identifier validator accepts most passwords). This
+    closes `hash(validate_ident(x))`, `hash(escape_json(x))`, and rebuilding input piece by piece
+    through `validate_ident(part) == "lt"` inside a loop over the input's parts.
 
 ## Recorded for review, not a decision of David's
 
@@ -130,3 +140,10 @@ David Fernée made these decisions in his conversation with the Claude review se
   a variable outside the region under control that input decides, numbers included, and a
   decoder's declared decisions do not declassify unmarked values inside a loop whose trip count
   comes from input. David was told on 13 December and may redirect it.
+- **The right to unmark (decision 10) applies only to a whole pinned program.** Pinning a
+  decoder's text alone let any program include an exact copy of the compiler's lexer and use it
+  to unmark its own input. The review session narrows decision 10, adding no permission: unmark
+  is allowed only when every file of the program is in a pinned set (in practice the compiler
+  building itself, whose pins are computed from its sources when it is built), so no other
+  program gets it, even with an exact copy of a decoder. David was told on 13 December and may
+  redirect it.
