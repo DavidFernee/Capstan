@@ -158,7 +158,7 @@ int main() {
     string map_path = "";
     bool kernel = false;
     bool net_ipv4 = false;
-    bool sendable = false;
+    string query = "";
     List<string> prefix_old = new List<string>();
     List<string> prefix_new = new List<string>();
     List<string> paths = new List<string>();
@@ -182,9 +182,12 @@ int main() {
             kernel = true;
         } else if (arg == "--sendable") {
             // Concurrency A4: report the sendable class of every parameter and local (check only).
-            sendable = true;
+            query = "sendable";
         } else if (arg == "--keep-checks") {
             ctx.keep_checks = true;
+        } else if (arg == "--blocks") {
+            // Concurrency A6: report which builtins and functions may block (check only).
+            query = "blocks";
         } else if (arg == "--map") {
             if (i + 1 < a.len()) {
                 map_path = a[i + 1];
@@ -238,8 +241,8 @@ int main() {
         usage();
         return 2;
     }
-    if (cmd != "check" && sendable) {
-        println("capstanc: --sendable applies to check only");
+    if (cmd != "check" && query != "") {
+        println("capstanc: --" + query + " applies to check only");
         return 2;
     }
     if (cmd != "native" && kernel) {
@@ -264,7 +267,7 @@ int main() {
     // compile returns before the output is joined and written, so its syntax tree and
     // checker are unreachable by then: the collector can reclaim them for the output.
     Emitted em = new Emitted{parts: new List<string>()};
-    int status = compile(ctx, cmd, paths, rt_path, map_path, prefix_old, prefix_new, kernel, stdlib, net_ipv4, sendable, em);
+    int status = compile(ctx, cmd, paths, rt_path, map_path, prefix_old, prefix_new, kernel, stdlib, net_ipv4, query, em);
     if (status != 0 || cmd == "check") { return status; }
     string data = "";
     if (em.parts.len() == 1) { data = em.parts[0]; } else { data = join(em.parts, ""); }
@@ -325,7 +328,7 @@ string name_or_dot(string p) {
 
 // Load, check and generate code for paths. Diagnostics go to standard output; the result
 // goes into em, for main to write. 0 on success.
-export int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, string map_path, List<string> prefix_old, List<string> prefix_new, bool kernel, string stdlib, bool net_ipv4, bool sendable, Emitted em) {
+export int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, string map_path, List<string> prefix_old, List<string> prefix_new, bool kernel, string stdlib, bool net_ipv4, string query, Emitted em) {
     CompileBudget budget = new_compile_budget();
     List<Node> decls = new List<Node>();
     Map<int> loaded = new Map<int>();
@@ -461,7 +464,11 @@ export int compile(Ctx ctx, string cmd, List<string> paths, string rt_path, stri
         return 1;
     }
     if (cmd == "check") {
-        if (sendable) {
+        if (query == "blocks") {
+            List<string> blines = blocks_report(c, decls);
+            for (int r1 = 0; r1 < blines.len(); r1 += 1) { println(blines[r1]); }
+        }
+        if (query == "sendable") {
             List<string> lines = sendable_report(c, decls);
             for (int r = 0; r < lines.len(); r += 1) { println(lines[r]); }
         }

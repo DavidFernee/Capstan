@@ -484,6 +484,50 @@ Struct values are intended to be references to heap objects, not inline copies o
 
 These are language-level semantics. They do not prescribe a particular collector or object layout. A runtime implementation must preserve them across allocation, collection, compiler lowering and native execution.
 
+## Concurrency: the blocks effect
+
+**Status:** not yet stable. Part A6 of the concurrency plan
+(`docs/proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md` §4.1, under David's decisions D2 and D23 of
+10 December 2026). An actor never waits: a behaviour runs to completion on a worker thread, and a
+call that waits for the outside world would hold the worker, starve the scheduler and, with
+request-reply, could deadlock the program (CWE-833). The rule: **nothing reachable from an
+actor's constructor or behaviours may block.** Capstan has no actors yet, so nothing is refused,
+and sequential programs keep their blocking builtins (D23): the checker computes what the rule
+needs (`blocks_summaries` in `compiler/checker.cap`), and actor declarations (A9) will apply it by
+calling `check_no_blocking` for the constructor and every behaviour of every actor, which will be
+`error[CWE-833]` naming the chain of calls to the waiting builtin. Nothing changes at run time.
+Stage 0 performs none of this.
+
+- **Builtins.** Every builtin is classified, and `tests/blocks/builtins.txt` records the class of
+  each. A builtin *blocks* if it may wait for the terminal or a standard stream (`read_line`,
+  `read_bytes`, and `print`, `println`, `flush` and `stdout_write`, because a write to a full pipe
+  waits), a file or directory (`read_file`, the `write_*_file` builtins, `workspace_*`,
+  `host_directory`, `dir_*` except `dir_error`), another process or a database (`run`,
+  `sql_query`), the display server (`host_display`, `display_send`, `display_receive`,
+  `display_read_fd`, `host_shm`, `shm_create`, `shm_write_pixels`), the network (`tcp_connect`,
+  `tcp_send`, `tcp_receive`, `udp_open`, `udp_send`, `udp_receive`), the entropy source
+  (`os_random_bytes`, `hash_password`, which draws a salt), the closing of a host handle
+  (`host_close`) or the end of the process (`exit`, which flushes standard output). Every other
+  builtin computes, reads memory the runtime already holds, or reads a clock, and does not block.
+  A builtin the classification does not name counts as blocking: the rule fails closed, and the
+  test fails until the new builtin is classified.
+- **What a function may run.** A function or policy blocks if anything it may run blocks, to a
+  fixed point: calls (methods, generic instances and interface methods are resolved to their
+  function by then), the policy of a protected function, `authorize` and the test assertions,
+  Seachest's function behind a hash builtin (so `hash_password` blocks through Seachest's seeding
+  of its generator), and a closure where it is created. Counting a closure where it is created is
+  sound because a function value is NotSendable: every closure an actor calls was created by code
+  the actor itself runs.
+- **Waiting loops.** A loop that waits (an event loop around `display_receive`, as programs on
+  `lib/watch/` write) blocks through the builtin it waits in; `lib/watch/` itself only computes
+  how long to wait.
+
+`capstanc check --blocks files...` checks the program and then prints one line
+`blocks builtin NAME: blocks|does not block` for every builtin, and one line
+`file:line: blocks f(), which calls g(), which calls read_line() at file:line, which may wait`
+for every function and policy that may block (a closure is shown as `a closure`, an instance with
+its type arguments). `tests/blocks/table.cap` covers each way a blocking call can be reached.
+
 ## Concurrency: sendable classification
 
 **Status:** not yet stable. Part A4 of the concurrency plan
@@ -1101,6 +1145,7 @@ When the language gains a feature, add its area here and its tests together.
 | `decl.interface` | interfaces, impls, constraints and static dispatch |
 | `decl.try` | `Result` and `?` error propagation |
 | `decl.closure` | function types and closures |
+| `concurrency.blocks` | the blocks effect (not yet stable): which builtins and functions may wait |
 | `concurrency.sendable` | the sendable classification (not yet stable): Static, Copy, Move, NotSendable |
 | `stmt.control` | `if`, `while`, `for`, `break`, `continue` |
 | `stmt.assign` | assignment and compound assignment, `++`, `--` |

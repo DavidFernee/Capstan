@@ -9475,6 +9475,192 @@ void check_lock_order(Checker c, List<Node> decls) {
     }
 }
 
+// ---- the blocks effect: nothing blocks inside an actor (concurrency A6) ------------
+//
+// Under the actor model (D2) an actor never waits: a behaviour runs to completion on a worker
+// thread, and a call that waits for the outside world (a terminal, a file, the network, a
+// display server, another process, the entropy source) would hold that worker, starve the
+// scheduler, and with request-reply could deadlock (CWE-833). So each builtin is classified:
+// it `blocks` if it may wait, and a function blocks if anything it may run blocks, to a fixed
+// point. What a body may run is what the constant-order rule follows (co_target): calls
+// (methods, generic instances and interface methods are resolved to their function by then),
+// the policy of a protected function, authorize and the test assertions, Seachest's function
+// behind a hash builtin, and a closure where it is created. A closure is counted where it is
+// created because a function value is NotSendable (A4): every closure an actor calls was
+// created by code the actor itself runs.
+//
+// The classification is an allow-list both ways: blocks_builtin names every builtin that may
+// wait and every builtin that never does, and a builtin it does not name (a host builtin added
+// later) counts as blocking until it is classified, so the rule fails closed. tests/blocks/
+// pins the class of every builtin builtin_names() lists.
+//
+// Nothing is refused yet: actors do not exist, and sequential programs keep their blocking
+// builtins (D23). Actor declarations (A9) call check_no_blocking for the constructor and each
+// behaviour of every actor, with the summaries from blocks_summaries. Until then
+// `capstanc check --blocks` reports the classification and the summaries. Stage 0 performs
+// none of this.
+
+// "blocks" for a builtin that may wait, "" for one that never does, "unclassified" otherwise
+// (which counts as blocking).
+export string blocks_builtin(string f) {
+    // Pure computation, memory, a value the runtime already holds, or a clock read.
+    if (f == "int_to_str" || f == "char_str" || f == "join" || f == "assert" || f == "url" || f == "to_text") { return ""; }
+    if (f == "validate_ident" || f == "validate_int" || f == "validate_path" || f == "validate_range") { return ""; }
+    if (f == "escape_c" || f == "escape_html" || f == "escape_log" || f == "escape_csv" || f == "escape_json") { return ""; }
+    if (f == "trust" || f == "taint" || f == "taint_char" || f == "destroy" || f == "secret_eq") { return ""; }
+    if (f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl") { return ""; }
+    // The hash builtins run Seachest's functions (followed by co_target); these classes stand
+    // when Seachest's function is not in the program. hash_password draws a salt from the
+    // entropy source, which may wait.
+    if (f == "hash" || f == "hash_verify" || f == "verify_password" || f == "needs_rehash") { return ""; }
+    if (f == "seachest_process_flags" || f == "seachest_code_block" || f == "seachest_code_digest" || f == "seachest_clock_ns") { return ""; }
+    if (f == "seachest_jitter_steps" || f == "seachest_test_build" || f == "seachest_fail_closed") { return ""; }
+    if (f == "args" || f == "secret_env" || f == "host_env" || f == "env_get" || f == "host_arg_address" || f == "net_address") { return ""; }
+    if (f == "host_clock" || f == "host_boot_clock" || f == "host_wall_clock" || f == "clock_now_ms" || f == "boot_clock_now_ms" || f == "wall_clock_read") { return ""; }
+    if (f == "net_deadline_after" || f == "net_deadline_left_ms" || f == "host_tcp" || f == "host_tcp4" || f == "host_udp" || f == "host_udp4") { return ""; }
+    if (f == "host_stdout" || f == "net_status" || f == "dir_error" || f == "display_status" || f == "display_expect_fd") { return ""; }
+    // Waiting: the terminal and standard streams (a full pipe makes a write wait), files and
+    // directories, processes, databases, the display server, the network, the entropy source,
+    // and ending the process (exit flushes standard output).
+    if (f == "read_line" || f == "read_bytes" || f == "print" || f == "println" || f == "flush" || f == "stdout_write" || f == "exit") { return "blocks"; }
+    if (f == "read_file" || f == "write_file" || f == "write_html_file" || f == "write_log_file" || f == "write_csv_file") { return "blocks"; }
+    if (f == "workspace_open" || f == "workspace_read_file" || f == "workspace_close" || f == "host_directory" || f == "dir_sub") { return "blocks"; }
+    if (f == "dir_read" || f == "dir_write" || f == "dir_create" || f == "dir_make" || f == "dir_remove" || f == "dir_list") { return "blocks"; }
+    if (f == "run" || f == "sql_query" || f == "os_random_bytes" || f == "hash_password" || f == "host_close") { return "blocks"; }
+    if (f == "host_display" || f == "display_send" || f == "display_receive" || f == "display_read_fd") { return "blocks"; }
+    if (f == "host_shm" || f == "shm_create" || f == "shm_write_pixels") { return "blocks"; }
+    if (f == "tcp_connect" || f == "tcp_send" || f == "tcp_receive" || f == "udp_open" || f == "udp_send" || f == "udp_receive") { return "blocks"; }
+    return "unclassified";
+}
+
+export struct Blocks {
+    Map<string> via;    // function -> what makes it block: "b:name" a builtin it calls, "f:name" a function it may run
+    Map<Node> at;       // function -> where its own body calls the builtin, if it does
+}
+
+// The builtin a call node names, if it is one this pass classifies itself: not one of the
+// program's functions, and not a hash builtin whose Seachest function is in the program
+// (co_target follows that instead).
+string blocks_call_builtin(Checker c, Node n) {
+    if (n.k != N_CALL || c.fns.has(n.s) || c.policies.has(n.s)) { return ""; }
+    if (n.s.len() > 6 && n.s.slice(0, 6) == "$apply") { return ""; }
+    string sb = seachest_builtin_fn(n.s);
+    if (sb != "" && c.fns.has(sb)) { return ""; }
+    return n.s;
+}
+
+export Blocks blocks_summaries(Checker c, List<Node> decls) {
+    Blocks b = new Blocks{via: new Map<string>(), at: new Map<Node>()};
+    // co_target reads only the checker from its ConstOrder.
+    ConstOrder o = new ConstOrder{c: c, rank: new Map<int>(), late: new Map<int>(), late_const: new Map<string>(), late_via: new Map<string>()};
+    Map<List<string>> callers = new Map<List<string>>();
+    List<string> work = new List<string>();
+    for (int f = 0; f < decls.len(); f += 1) {
+        Node fd = decls[f];
+        if ((fd.k != N_FN && fd.k != N_POLICY) || fd.n >= fd.kids.len()) { continue; }
+        List<Node> pending = new List<Node>();
+        pending.push(fd.kids[fd.n]);
+        List<string> targets = new List<string>();
+        while (pending.len() > 0) {
+            Node n = pending[pending.len() - 1];
+            pending.pop();
+            string bi = blocks_call_builtin(c, n);
+            if (bi != "" && blocks_builtin(bi) != "" && !b.via.has(fd.s)) {
+                b.via.set(fd.s, "b:" + bi);
+                b.at.set(fd.s, n);
+                work.push(fd.s);
+            }
+            string t = co_target(o, n);
+            if (t != "") { targets.push(t); }
+            for (int k = n.kids.len() - 1; k >= 0; k -= 1) { pending.push(n.kids[k]); }
+        }
+        // A protected function evaluates its policy again on entry.
+        if (fd.k == N_FN && fd.s2 != "" && c.policies.has(fd.s2)) { targets.push(fd.s2); }
+        for (int t2 = 0; t2 < targets.len(); t2 += 1) {
+            if (!callers.has(targets[t2])) { callers.set(targets[t2], new List<string>()); }
+            if (let cl = callers.get(targets[t2])) { cl.push(fd.s); }
+        }
+    }
+    // Each function is marked once and passes the mark to each caller once: linear in the
+    // number of call sites.
+    while (work.len() > 0) {
+        string callee = work[work.len() - 1];
+        work.pop();
+        if (let cl = callers.get(callee)) {
+            for (int j = 0; j < cl.len(); j += 1) {
+                if (!b.via.has(cl[j])) {
+                    b.via.set(cl[j], "f:" + callee);
+                    work.push(cl[j]);
+                }
+            }
+        }
+    }
+    return b;
+}
+
+// Whether running fn may block.
+export bool fn_blocks(Blocks b, string fn) { return b.via.has(fn); }
+
+// "f(), which calls g(), which calls read_line() at file:line": why fn blocks; "" if it does not.
+export string blocks_chain(Checker c, Blocks b, string fn) {
+    if (!b.via.has(fn)) { return ""; }
+    string out = co_show(fn);
+    string cur = fn;
+    for (int hop = 0; hop < 6; hop += 1) {
+        string v = "";
+        if (let v0 = b.via.get(cur)) { v = v0; }
+        string name = v.slice(2, v.len());
+        if (v.len() > 1 && v.at(0) == 'b') {
+            string where = "";
+            if (let n = b.at.get(cur)) {
+                if (n.file >= 0 && n.file < c.ctx.files.len()) { where = " at " + c.ctx.files[n.file] + ":" + int_to_str(n.line); }
+            }
+            string how = "which may wait";
+            if (blocks_builtin(name) == "unclassified") { how = "which is not classified, so counts as waiting"; }
+            return out + ", which calls " + name + "()" + where + ", " + how;
+        }
+        out = out + ", which calls " + co_show(name);
+        cur = name;
+    }
+    return out + ", and so on";
+}
+
+// The rule, for A9: `what` (for example "behaviour add of actor Counter") runs fn, and nothing
+// an actor runs may wait. One error, at `at`, naming the chain to the waiting builtin.
+export void check_no_blocking(Checker c, Blocks b, Node at, string fn, string what) {
+    if (!fn_blocks(b, fn)) { return; }
+    error_at(c.ctx, at, "CWE-833", what + " may block: " + blocks_chain(c, b, fn) + "; an actor must never wait, since a waiting actor holds its worker and can deadlock the program: do the waiting in actor Main's event loop or through the runtime's asynchronous I/O, which answers with a message");
+}
+
+// capstanc check --blocks: one line for each builtin, giving its class, then one for each
+// function and policy that may block, with the chain. A query for tests (tests/blocks/); the
+// program is otherwise only checked.
+export List<string> blocks_report(Checker c, List<Node> decls) {
+    Blocks b = blocks_summaries(c, decls);
+    List<string> out = new List<string>();
+    List<string> bi = builtin_names();
+    for (int i = 0; i < bi.len(); i += 1) {
+        string cls = blocks_builtin(bi[i]);
+        if (cls == "") { cls = "does not block"; }
+        if (cls == "unclassified") { cls = "unclassified, so blocks"; }
+        out.push("blocks builtin " + bi[i] + ": " + cls);
+    }
+    for (int d = 0; d < decls.len(); d += 1) {
+        Node fd = decls[d];
+        // A function-type dispatcher ($apply$...) is the compiler's own, and nothing reaches it
+        // (a closure is counted where it is created).
+        bool own = fd.s.len() >= 7 && fd.s.slice(0, 7) == "$apply$";
+        if ((fd.k == N_FN || fd.k == N_POLICY) && !own && fn_blocks(b, fd.s)) {
+            string at = "?";
+            if (fd.file >= 0 && fd.file < c.ctx.files.len()) { at = c.ctx.files[fd.file]; }
+            string line = at + ":" + int_to_str(fd.line) + ": blocks " + blocks_chain(c, b, fd.s);
+            for (int r = 0; r < 8; r += 1) { line = display_names(line, c.display); }
+            out.push(line);
+        }
+    }
+    return out;
+}
+
 // ---- password provenance (CWE-916) ----------------------------------------------
 //
 // hash() and hash_verify() are fast, unsalted hashes. check_builtin rejects an
