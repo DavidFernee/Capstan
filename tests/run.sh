@@ -215,7 +215,7 @@ if out="$($PY "$ROOT/scripts/decoder-pins.py" 2>&1)"; then ok "$out"; else bad "
 adv="$tmp/adv"; mkdir -p "$adv/compiler"
 advpins=""
 for f in "$ROOT"/tests/decoder_adversarial/*.cap; do
-  case "$(basename "$f")" in exported.cap) continue ;; esac
+  case "$(basename "$f")" in exported.cap|exported_loop.cap) continue ;; esac
   advpins="$advpins    pins.push(\"$($PY -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$f") tests/$(basename "$f")\");\n"
 done
 sed "s|    return pins;|$advpins    return pins;|" "$ROOT/compiler/seachest_pin.cap" > "$adv/compiler/seachest_pin.cap"

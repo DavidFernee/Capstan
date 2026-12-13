@@ -2096,6 +2096,25 @@ void check_args(Checker c, Node e, Node callee, int first, string what) {
     }
 }
 
+// Is e text whose only untrusted parts are the digits of labelled numbers (int_to_str or an
+// interpolation hole of a Tainted int or Tainted bool), joined with trusted text?
+bool labelled_digits(Checker c, Node e, int depth) {
+    if (depth > 64) { return false; }
+    if (e.k == N_CALL && (e.s == "int_to_str" || e.s == "to_text") && e.kids.len() == 1 && !c.fns.has(e.s) && is_labelled(ty_of(e.kids[0]))) { return true; }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
+        return labelled_digits(c, e.kids[0], depth + 1) && labelled_digits(c, e.kids[1], depth + 1);
+    }
+    return ty_of(e).k == TY_STR;
+}
+
+// Retype the parts labelled_digits accepted as trusted text, for print and println only.
+void retype_digits(Node e) {
+    if (e.k == N_CALL || (e.k == N_BIN && e.s == "+")) {
+        if (e.k == N_BIN) { for (int i = 0; i < e.kids.len(); i += 1) { retype_digits(e.kids[i]); } }
+        if (ty_of(e).k == TY_TAINT) { e.ty = mk_type(TY_STR); }
+    }
+}
+
 // Text a sink may take without a constructor: constant text, a number or a Boolean turned
 // into text, text already encoded for the sink (its own text type), and joins of those. Like
 // const_text it looks only at the expression, so nothing is tracked.
@@ -2598,6 +2617,10 @@ Type check_call(Checker c, Node e) {
     if (f == "print" || f == "println") {
         want_args(c, e, 0, 1, f);
         if (n == 1) {
+            // Decision 11: the digits of a labelled number are Tainted, but print and println
+            // still write them as plain digits, since they encode what they print and allow no
+            // comparison. Such holes are retyped as text here, inside the argument only.
+            if (ty_of(e.kids[0]).k == TY_TAINT && labelled_digits(c, e.kids[0], 0)) { retype_digits(e.kids[0]); }
             sink_string(c, e.kids[0], f + "()", false);
             // Sink types, S1 (docs/proposals/SINK-TYPES-V0.1.md): the terminal is a sink, so
             // what reaches it is fixed text, numbers, or text encoded by escape_log(). The
@@ -2611,6 +2634,8 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 1, f);
         if (n == 1) {
             Type xt = ty_of(e.kids[0]);
+            // Decision 11: a labelled number turned into text is untrusted text.
+            if (is_labelled(xt)) { return mk_type(TY_TAINT); }
             if (xt.k == TY_INT || xt.k == TY_BOOL) { return mk_type(TY_STR); }
             if (is_texty(xt)) { return xt; }
             if (xt.k == TY_SECRET) {
@@ -2638,8 +2663,10 @@ Type check_call(Checker c, Node e) {
     if (f == "int_to_str" || f == "char_str") {
         want_args(c, e, 0, 1, f);
         if (n == 1) { expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), f + "()"); }
-        // A byte of input made into text is input again (R2); its decimal digits are data (I4).
-        if (f == "char_str" && n == 1 && is_labelled(ty_of(e.kids[0]))) { return mk_type(TY_TAINT); }
+        // A byte of input made into text is input again (R2), and so are the decimal digits of a
+        // labelled number (decision 11, amending I4): compared with fixed text they would be an
+        // unlabelled decision about the number.
+        if (n == 1 && is_labelled(ty_of(e.kids[0]))) { return mk_type(TY_TAINT); }
         return mk_type(TY_STR);
     }
     if (f == "read_file") {
@@ -7386,6 +7413,8 @@ Type? mono_expr(Mono m, MonoEnv env, Node e, Type? expected, int depth) {
         if (e.s == "join" && ats.len() > 0 && aknown[0] && ats[0].k == TY_LIST && ats[0].args.len() == 1 && ats[0].args[0].k == TY_TAINT) {
             return mk_type(TY_TAINT);
         }
+        // The digits of a labelled number are Tainted (decision 11).
+        if ((e.s == "int_to_str" || e.s == "to_text") && ats.len() == 1 && aknown[0] && is_labelled(ats[0])) { return mk_type(TY_TAINT); }
         // unmark(Tainted int) is int, unmark(Tainted bool) is bool (decision 10).
         if (e.s == "unmark" && ats.len() == 1 && aknown[0] && is_labelled(ats[0])) { return mk_type(ats[0].k); }
         return builtin_result(e.s);
