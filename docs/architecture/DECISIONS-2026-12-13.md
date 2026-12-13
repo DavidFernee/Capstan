@@ -67,6 +67,15 @@ David Fernée made these decisions in his conversation with the Claude review se
     (#1102) are unaffected. The implementation carries adversarial tests that try to launder text
     through unmarked numbers (character-by-character rebuilding, lookup tables, loops counted by
     input), and David asked to see how the rule stands up to them.
+11. **A labelled number turned into a string gives untrusted text** (14:12), amending I4: the
+    adversarial tests for decision 10 (#1110) showed that `int_to_str(n)` or `$"{n}"` of a
+    `Tainted int` gave trusted text, and comparing that text with fixed text (`d == "60"`) was an
+    unlabelled decision that reopened the per-byte channel without any decoder. Converting a
+    labelled number to a string, by `int_to_str`, interpolation or any other conversion, now
+    gives `Tainted` text. Printing a labelled number directly (`print`/`println` with a number
+    hole) still writes its plain digits, because the output routine encodes what it prints and
+    allows no comparison. The same holds for validators: a labelled number's digits wrapped back
+    in `taint` cannot launder it through `validate_int`.
 
 ## Recorded for review, not a decision of David's
 
@@ -76,3 +85,11 @@ David Fernée made these decisions in his conversation with the Claude review se
   under David's principle that vulnerabilities must be inexpressible (a production compiler able
   to grant test authority leaves the hole expressible), and told David on 13 December, who did
   not object. David may still redirect it.
+- **Rule R4 extended to numbers, within decision 9.** The adversarial tests for decision 10
+  (#1110) showed that R4 as written covers only literal text, so `if (b == 60) { k = 60; }`
+  followed by `char_str(k)` rebuilt input under a clean label, and a counting loop
+  (`while (k < unmark(x)) k += 1;`) did the same inside a decoder. The review session treats as
+  part of decision 9, which this closes without adding any permission: R4 covers every write to
+  a variable outside the region under control that input decides, numbers included, and a
+  decoder's declared decisions do not declassify unmarked values inside a loop whose trip count
+  comes from input. David was told on 13 December and may redirect it.
