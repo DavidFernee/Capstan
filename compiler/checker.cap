@@ -9022,23 +9022,24 @@ void check_locking(Checker c, Node s) {
 //
 // Which values may cross from one actor to another, and how (docs/SPEC.md, "Concurrency: sendable
 // classification"; docs/proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md section 4.1, A4, with
-// David's decisions D1, D18, D24 and D25). Every type falls in exactly one class:
+// David's decisions D1, D18, D24 and D25, and decision 1 of 11 December 2026 for Secret). Every
+// type falls in exactly one class:
 //   Static       immutable and without identity, so the receiver may be given the same value:
 //                int, bool, an enum none of whose variants has a payload, an optional of these.
 //                A string literal is Static as an expression (sendable_expr), not as a type.
 //   Copy         deep-copied into the receiver's heap on send, aliasing and cycles preserved:
 //                every plain or public struct, an enum with payloads, List, Map, string, Tainted (label kept),
-//                Secret (into secret pages), Html, LogText, CsvText, NetAddress (an address,
-//                not an authority), whose every reachable part is Static or Copy.
+//                Html, LogText, CsvText, NetAddress (an address, not an authority), whose
+//                every reachable part is Static or Copy.
 //   Move         handed over by identity, never copied (A10 must make the sender give it up;
 //                not yet checked, see docs/SPEC.md): the host
-//                authorities and owned host handles (D25), and an optional or an enum value
-//                carrying one directly. The linear runtime objects (Credit, Link, Reply, Budget)
+//                authorities and owned host handles (D25), Secret (decision 1 of 11 December
+//                2026, revising D25), and an optional or an enum value carrying one directly. The linear runtime objects (Credit, Link, Reply, Budget)
 //                join this class when they exist (A10, A11).
 //   NotSendable  Grant (D25), function values (closures capture references), lockable, linear,
 //                opaque and sensitive structs, structs with private fields, Seachest's structs,
 //                a Move part reachable through a struct, List or Map (an alias of
-//                the container would keep the authority), anything containing one of these,
+//                the container would keep the authority or secret), anything containing one of these,
 //                and every type this function does not name: the default is NotSendable.
 // The class of a type is the join (Static < Copy < Move < NotSendable) over every type
 // reachable from it, so recursive types need no fixpoint: each reachable type, together with
@@ -9104,8 +9105,19 @@ void send_visit(SendWalk w, Type t, bool shared, string path, int depth) {
         send_join(w, SEND_STATIC, "");
         return;
     }
-    if (k == TY_STR || k == TY_TAINT || k == TY_SECRET || k == TY_HTML || k == TY_LOG || k == TY_CSV) {
+    if (k == TY_STR || k == TY_TAINT || k == TY_HTML || k == TY_LOG || k == TY_CSV) {
         send_join(w, SEND_COPY, "");
+        return;
+    }
+    // Key material moves, so only one copy of it exists (decision 1 of 11 December 2026): the
+    // sender gives it up. As for a host authority, a Secret held in a struct, List or Map is not
+    // sendable, because another name for the container would keep it.
+    if (k == TY_SECRET) {
+        if (shared) {
+            send_join(w, SEND_NOT, send_at(path, "the secret held in a struct or collection, which another name for the container would keep"));
+        } else {
+            send_join(w, SEND_MOVE, "Secret");
+        }
         return;
     }
     if (k == TY_GRANT) {
@@ -9285,6 +9297,199 @@ export List<string> sendable_report(Checker c, List<Node> decls) {
             pending.pop();
             if (n.k == N_DECL && n.s != "" && n.s.at(0) != '$') { out.push(sendable_line(c, n)); }
             for (int k = n.kids.len() - 1; k >= 0; k -= 1) { pending.push(n.kids[k]); }
+        }
+    }
+    return out;
+}
+
+// ---- constants confined (concurrency A5) -----------------------------------------
+//
+// A constant is set once, before main runs, and every function may read it by name. Under the
+// actor model (D2) that makes a constant whose value has identity shared state: a constant
+// `List<int>` read by two actors is one list in one heap, reached from both (D5, §2.4 of
+// docs/proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md). David adopted D5 option (a) on
+// 10 December 2026: a constant that is not Static may be read only by sequential code and by
+// `actor Main`. Static is the A4 class (sendable_type): int, bool, an enum without payloads and
+// optionals of these; a constant whose initialiser is a string literal is Static too, because
+// its value is the literal's static data (sendable_expr), which no actor's heap holds.
+//
+// This section computes, for every function and policy, the constants that are not Static
+// which running it may read: by name in its own body, or through anything it may run, to a
+// fixed point. What a body may run is exactly what the constant-order rule follows (co_target):
+// calls (methods, generic instances and interface methods are resolved to their function by
+// then), the policy of a protected function, authorize and the test assertions, Seachest's
+// function behind a hash builtin, and a closure where it is created. Counting a closure where it
+// is created is sound here as it is for constant order: a function value is NotSendable (A4)
+// and cannot be held by a Static constant, so every closure an actor calls was created by code
+// the actor itself runs.
+//
+// Nothing is refused yet: actors do not exist. Actor declarations (A9) call
+// check_confined_constants once for the constructor and once for each behaviour of every actor
+// other than `actor Main`, with the summaries from const_read_summaries. Until then
+// `capstanc check --const-reads` reports the classification of every constant and each
+// function's summary (tests/confined/). Stage 0 performs none of this.
+
+export struct ConstReads {
+    Map<int> confined;          // constant that is not Static -> 1
+    Map<string> via;            // function + "|" + constant -> what it is read through ("" if read by name)
+    Map<Node> at;               // function + "|" + constant -> where its own body reads it, if it does
+    Map<List<string>> reads;    // function -> the confined constants it may read, sorted
+}
+
+// Whether a constant is Static (A4): its type is, or its initialiser is a string literal.
+export bool const_is_static(Checker c, Node d) {
+    if (d.kids.len() > 0 && sendable_expr(c, d.kids[0]).cls == SEND_STATIC) { return true; }
+    return sendable_type(c, ty_of(d)).cls == SEND_STATIC;
+}
+
+export ConstReads const_read_summaries(Checker c, List<Node> decls) {
+    ConstReads s = new ConstReads{confined: new Map<int>(), via: new Map<string>(), at: new Map<Node>(), reads: new Map<List<string>>()};
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        if (d.k == N_CONST && !const_is_static(c, d)) { s.confined.set(d.s, 1); }
+    }
+    // co_target reads only the checker from its ConstOrder.
+    ConstOrder o = new ConstOrder{c: c, rank: new Map<int>(), late: new Map<int>(), late_const: new Map<string>(), late_via: new Map<string>()};
+    Map<List<string>> callers = new Map<List<string>>();
+    List<string> work = new List<string>();
+    for (int f = 0; f < decls.len(); f += 1) {
+        Node fd = decls[f];
+        if ((fd.k != N_FN && fd.k != N_POLICY) || fd.n >= fd.kids.len()) { continue; }
+        List<Node> pending = new List<Node>();
+        pending.push(fd.kids[fd.n]);
+        List<string> targets = new List<string>();
+        while (pending.len() > 0) {
+            Node n = pending[pending.len() - 1];
+            pending.pop();
+            if (n.k == N_VAR && n.n == 1 && s.confined.has(n.s)) {
+                string key = fd.s + "|" + n.s;
+                if (!s.via.has(key)) {
+                    s.via.set(key, "");
+                    s.at.set(key, n);
+                    work.push(key);
+                }
+            }
+            string t = co_target(o, n);
+            if (t != "") { targets.push(t); }
+            for (int k = n.kids.len() - 1; k >= 0; k -= 1) { pending.push(n.kids[k]); }
+        }
+        // A protected function evaluates its policy again on entry.
+        if (fd.k == N_FN && fd.s2 != "" && c.policies.has(fd.s2)) { targets.push(fd.s2); }
+        for (int t2 = 0; t2 < targets.len(); t2 += 1) {
+            if (!callers.has(targets[t2])) { callers.set(targets[t2], new List<string>()); }
+            if (let cl = callers.get(targets[t2])) { cl.push(fd.s); }
+        }
+    }
+    // Each fact (function, constant) is added once, and passed to each caller once: the work is
+    // bounded by the number of call sites times the number of confined constants.
+    while (work.len() > 0) {
+        string key = work[work.len() - 1];
+        work.pop();
+        int bar = 0;
+        for (int p = 0; p < key.len(); p += 1) {
+            if (key.at(p) == '|') { bar = p; }
+        }
+        string callee = key.slice(0, bar);
+        string cname = key.slice(bar + 1, key.len());
+        if (let cl = callers.get(callee)) {
+            for (int j = 0; j < cl.len(); j += 1) {
+                string up = cl[j] + "|" + cname;
+                if (!s.via.has(up)) {
+                    s.via.set(up, callee);
+                    work.push(up);
+                }
+            }
+        }
+    }
+    List<string> facts = s.via.keys();
+    for (int q = 0; q < facts.len(); q += 1) {
+        string fact = facts[q];
+        int bar2 = 0;
+        for (int p2 = 0; p2 < fact.len(); p2 += 1) {
+            if (fact.at(p2) == '|') { bar2 = p2; }
+        }
+        string owner = fact.slice(0, bar2);
+        if (!s.reads.has(owner)) { s.reads.set(owner, new List<string>()); }
+        if (let rl = s.reads.get(owner)) { rl.push(fact.slice(bar2 + 1, fact.len())); }
+    }
+    List<string> owners = s.reads.keys();
+    for (int r = 0; r < owners.len(); r += 1) {
+        if (let rl2 = s.reads.get(owners[r])) { rl2.sort(); }
+    }
+    return s;
+}
+
+// The confined constants running fn may read, sorted; empty if none.
+export List<string> confined_reads(ConstReads s, string fn) {
+    if (let rl = s.reads.get(fn)) { return rl; }
+    return new List<string>();
+}
+
+// "f(), which calls g(), which reads constant 'TABLE' at file:line": how fn reaches cname.
+export string confined_chain(Checker c, ConstReads s, string fn, string cname) {
+    string out = co_show(fn);
+    string cur = fn;
+    for (int hop = 0; hop < 6; hop += 1) {
+        string next = "";
+        if (let v = s.via.get(cur + "|" + cname)) { next = v; }
+        if (next == "") {
+            string where = "";
+            if (let n = s.at.get(cur + "|" + cname)) {
+                if (n.file >= 0 && n.file < c.ctx.files.len()) { where = " at " + c.ctx.files[n.file] + ":" + int_to_str(n.line); }
+            }
+            return out + ", which reads constant '" + cname + "'" + where;
+        }
+        out = out + ", which calls " + co_show(next);
+        cur = next;
+    }
+    return out + ", and so on, which reads constant '" + cname + "'";
+}
+
+// The rule, for A9: `what` (for example "behaviour add of actor Counter") runs fn, and it is
+// not `actor Main`, so it may read no confined constant. One error for each constant, at `at`.
+export void check_confined_constants(Checker c, ConstReads s, Node at, string fn, string what) {
+    List<string> rl = confined_reads(s, fn);
+    for (int i = 0; i < rl.len(); i += 1) {
+        error_at(c.ctx, at, "CWE-567", what + " may read constant '" + rl[i] + "', which is not Static and so is state of the sequential program, not of any one actor (through " + confined_chain(c, s, fn, rl[i]) + "); only sequential code and actor Main may read it: pass its value to the actor in a message or at spawn, or make it Static");
+    }
+}
+
+// capstanc check --const-reads-as-actor FUNCTION: A9's rule applied to one function as if it were
+// the behaviour of an actor other than actor Main, so that the rule and its message are tested
+// before actors exist (tests/confined/).
+export void const_reads_as_actor(Checker c, List<Node> decls, string fn) {
+    if (let f = c.fns.get(fn)) {
+        check_confined_constants(c, const_read_summaries(c, decls), f, fn, "function " + fn + " (checked as the behaviour of an actor other than actor Main)");
+    } else {
+        report(c.ctx, 0, 0, true, "", "--const-reads-as-actor: the program has no function '" + fn + "'");
+    }
+}
+
+// capstanc check --const-reads: one line for each constant, giving its class, and one for each
+// function and policy that may read a confined constant, naming them. A query for tests
+// (tests/confined/); the program is otherwise only checked.
+export List<string> const_reads_report(Checker c, List<Node> decls) {
+    ConstReads s = const_read_summaries(c, decls);
+    List<string> out = new List<string>();
+    for (int i = 0; i < decls.len(); i += 1) {
+        Node d = decls[i];
+        string at = "?";
+        if (d.file >= 0 && d.file < c.ctx.files.len()) { at = c.ctx.files[d.file]; }
+        string line = "";
+        if (d.k == N_CONST) {
+            string cls = "confined";
+            if (!s.confined.has(d.s)) { cls = "Static"; }
+            line = at + ":" + int_to_str(d.line) + ": const-reads constant " + d.s + ": " + type_str(ty_of(d)) + ": " + cls;
+        }
+        // A function-type dispatcher ($apply$...) is the compiler's own, and nothing reaches it
+        // (a closure is counted where it is created).
+        bool own = d.s.len() >= 7 && d.s.slice(0, 7) == "$apply$";
+        if ((d.k == N_FN || d.k == N_POLICY) && !own && s.reads.has(d.s)) {
+            line = at + ":" + int_to_str(d.line) + ": const-reads " + co_show(d.s) + " reads " + join(confined_reads(s, d.s), ", ");
+        }
+        if (line != "") {
+            for (int r = 0; r < 8; r += 1) { line = display_names(line, c.display); }
+            out.push(line);
         }
     }
     return out;
