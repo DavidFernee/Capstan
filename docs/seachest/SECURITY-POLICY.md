@@ -398,7 +398,7 @@ service output data without the integrity test having passed, and neither is eve
   never run the integrity test, yet serve every service (digests, DRBG output, keys,
   ciphertexts) with `approved = false`. They are test services (CWE-489): only pinned tests,
   built with `--seachest-tests` by the test toolchain, may open them, and a production compiler
-  refuses every call. (The known-answer-test handle's gate is the companion pull request to this
+  refuses every call. (The known-answer-test handle's gate is #1118, the companion pull request to this
   one; until it merges, any program can open that handle, which is item 8 of §13.)
 - **The handle-free digest**, the one production service outside the requirement.
   `seachest_sha256_unapproved` (§4) runs SHA-256's known-answer test before every digest but not
