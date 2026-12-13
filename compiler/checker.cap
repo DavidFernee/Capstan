@@ -243,6 +243,14 @@ export void mismatch(Checker c, Node at, Type from, Type to, string where) {
     }
 }
 
+// A labelled scalar where the language wants any int or bool (an operand, a condition, an
+// index, a builtin's size or bound): the label is kept on the result by the caller, not refused
+// here. Only declared types (variables, fields, parameters, returns, elements) refuse it.
+Type unlabel(Type t) {
+    if (is_labelled(t)) { return mk_type(t.k); }
+    return t;
+}
+
 void expect_type(Checker c, Node at, Type from, Type to, string where) {
     // A string where LogText is required (a return, an initialiser, an argument) is converted by
     // escape_log(), which the compiler applies to its computed parts (log_encode).
@@ -450,23 +458,25 @@ Type check_expr(Checker c, Node e) {
         return typed(e, mk_type(TY_ERR));
     }
     if (k == N_NOT) {
-        expect_type(c, e, check_expr(c, e.kids[0]), mk_type(TY_BOOL), "'!'");
-        return typed(e, mk_type(TY_BOOL));
+        Type nt = check_expr(c, e.kids[0]);
+        expect_type(c, e, unlabel(nt), mk_type(TY_BOOL), "'!'");
+        return typed(e, label_join(mk_type(TY_BOOL), nt, nt));
     }
     if (k == N_NEG) {
-        expect_type(c, e, check_expr(c, e.kids[0]), mk_type(TY_INT), "unary '-'");
-        return typed(e, mk_type(TY_INT));
+        Type gt = check_expr(c, e.kids[0]);
+        expect_type(c, e, unlabel(gt), mk_type(TY_INT), "unary '-'");
+        return typed(e, label_join(mk_type(TY_INT), gt, gt));
     }
     if (k == N_BNOT) {
         Type bt = check_expr(c, e.kids[0]);
         if (bt.k == TY_BOOL) {
             error_at(c.ctx, e, "CWE-480", "'~' is the bitwise complement of an int; for a bool use '!'");
         } else {
-            expect_type(c, e, bt, mk_type(TY_INT), "'~'");
+            expect_type(c, e, unlabel(bt), mk_type(TY_INT), "'~'");
         }
-        return typed(e, mk_type(TY_INT));
+        return typed(e, label_join(mk_type(TY_INT), bt, bt));
     }
-    if (k == N_BIN) { return typed(e, check_binary(c, e)); }
+    if (k == N_BIN) { return typed(e, binary_label(c, e, check_binary(c, e))); }
     if (k == N_GETF && is_enum_ref(c, e.kids[0])) { return typed(e, check_enum_value(c, e, 1)); }
     if (k == N_METHOD && is_enum_ref(c, e.kids[0])) { return typed(e, check_enum_value(c, e, 1)); }
     if (k == N_GETF) {
@@ -506,7 +516,7 @@ Type check_expr(Checker c, Node e) {
     }
     if (k == N_INDEX) {
         Type lt2 = check_expr(c, e.kids[0]);
-        expect_type(c, e, check_expr(c, e.kids[1]), mk_type(TY_INT), "index");
+        expect_type(c, e, unlabel(check_expr(c, e.kids[1])), mk_type(TY_INT), "index");
         if (lt2.k == TY_LIST) { return typed(e, lt2.args[0]); }
         if (lt2.k == TY_OPT) {
             error_at(c.ctx, e, "CWE-476", "indexing a value that may be none; unwrap it with if (let x = ...)");
@@ -526,7 +536,7 @@ Type check_expr(Checker c, Node e) {
         // new List<T>(n, v): n is an int, v is assignable to T.
         for (int nk = 0; nk < e.kids.len(); nk += 1) { check_expr(c, e.kids[nk]); }
         if (e.kids.len() == 2 && nt.k == TY_LIST && nt.args.len() == 1) {
-            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "the size in new List<T>(n, v)");
+            expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), "the size in new List<T>(n, v)");
             expect_type(c, e, ty_of(e.kids[1]), nt.args[0], "the element in new List<T>(n, v)");
         }
         return nt;
@@ -1751,6 +1761,20 @@ void html_values_walk(Checker c, Node n, bool in_join) {
     for (int k = 0; k < n.kids.len(); k += 1) { html_values_walk(c, n.kids[k], join || (in_join && n.k == N_CALL && n.s == "to_text")); }
 }
 
+// The label of an operator's result (R2): an int or bool computed from a labelled operand is
+// labelled, and so is a comparison involving Tainted text, except a decision (R6): a whole
+// Tainted value compared with fixed text (a literal or a const).
+Type binary_label(Checker c, Node e, Type r) {
+    if (e.kids.len() != 2) { return r; }
+    Type a = ty_of(e.kids[0]);
+    Type b = ty_of(e.kids[1]);
+    if (r.k == TY_BOOL && (a.k == TY_TAINT || b.k == TY_TAINT)) {
+        bool decision = (e.s == "==" || e.s == "!=") && ((a.k == TY_TAINT && b.k == TY_STR && const_text(c, e.kids[1], 0)) || (b.k == TY_TAINT && a.k == TY_STR && const_text(c, e.kids[0], 0)));
+        if (!decision) { return mk_labelled(TY_BOOL); }
+    }
+    return label_join(r, a, b);
+}
+
 Type check_binary(Checker c, Node e) {
     string op = e.s;
     Type a = check_expr(c, e.kids[0]);
@@ -1792,8 +1816,8 @@ Type check_binary(Checker c, Node e) {
         }
     }
     if (op == "&&" || op == "||") {
-        expect_type(c, e, a, mk_type(TY_BOOL), "'" + op + "'");
-        expect_type(c, e, b, mk_type(TY_BOOL), "'" + op + "'");
+        expect_type(c, e, unlabel(a), mk_type(TY_BOOL), "'" + op + "'");
+        expect_type(c, e, unlabel(b), mk_type(TY_BOOL), "'" + op + "'");
         return mk_type(TY_BOOL);
     }
     if (a.k == TY_SECRET || b.k == TY_SECRET) {
@@ -1977,15 +2001,18 @@ Type check_method(Checker c, Node e) {
         return mk_type(TY_ERR);
     }
     if (is_stringish(rt)) {
+        // An index computed from input selects by input, so the byte it reads is labelled (R2).
+        // (The length and the bytes of Tainted text become labelled with the decoder boundary,
+        // IMPLICIT-FLOW-V0.1 §8 step 3.)
         if (m == "len") { want_args(c, e, 1, 0, "len"); return mk_type(TY_INT); }
         if (m == "at") {
             want_args(c, e, 1, 1, "at");
-            if (e.kids.len() == 2) { expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "at()"); }
-            return mk_type(TY_INT);
+            if (e.kids.len() == 2) { expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), "at()"); }
+            return label_join(mk_type(TY_INT), ty_of(e.kids[e.kids.len() - 1]), ty_of(e.kids[e.kids.len() - 1]));
         }
         if (m == "slice") {
             want_args(c, e, 1, 2, "slice");
-            for (int j = 1; j < e.kids.len(); j += 1) { expect_type(c, e, ty_of(e.kids[j]), mk_type(TY_INT), "slice()"); }
+            for (int j = 1; j < e.kids.len(); j += 1) { expect_type(c, e, unlabel(ty_of(e.kids[j])), mk_type(TY_INT), "slice()"); }
             return rt;
         }
     }
@@ -1996,13 +2023,13 @@ Type check_method(Checker c, Node e) {
         if (m == "clear") { want_args(c, e, 1, 0, "clear"); return mk_type(TY_VOID); }
         if (m == "remove_at") {
             want_args(c, e, 1, 1, "remove_at");
-            if (e.kids.len() == 2) { expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "remove_at()"); }
+            if (e.kids.len() == 2) { expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), "remove_at()"); }
             return el;
         }
         if (m == "insert") {
             want_args(c, e, 1, 2, "insert");
             if (e.kids.len() == 3) {
-                expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "insert() position");
+                expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), "insert() position");
                 expect_type(c, e, ty_of(e.kids[2]), el, "insert()");
             }
             return mk_type(TY_VOID);
@@ -2592,24 +2619,27 @@ Type check_call(Checker c, Node e) {
     if (f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl") {
         want_args(c, e, 0, 2, f);
         if (n == 2) {
-            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), f + "()");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), f + "()");
+            expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), f + "()");
+            expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), f + "()");
             if (f == "wrapping_shl" && bad_literal_count(e.kids[1])) {
                 error_at(c.ctx, e, "CWE-1335", "shift count " + literal_text(e.kids[1]) + " is outside 0..63");
             }
+            return label_join(mk_type(TY_INT), ty_of(e.kids[0]), ty_of(e.kids[1]));
         }
         return mk_type(TY_INT);
     }
     if (f == "int_to_str" || f == "char_str") {
         want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), f + "()"); }
+        if (n == 1) { expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), f + "()"); }
+        // A byte of input made into text is input again (R2); its decimal digits are data (I4).
+        if (f == "char_str" && n == 1 && is_labelled(ty_of(e.kids[0]))) { return mk_type(TY_TAINT); }
         return mk_type(TY_STR);
     }
     if (f == "read_file") {
         want_args(c, e, 0, 2, f);
         if (n == 2) {
             expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), "read_file() path");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "read_file() explicit byte limit");
+            expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), "read_file() explicit byte limit");
         }
         return mk_wrap(TY_OPT, mk_type(TY_TAINT));
     }
@@ -2621,7 +2651,7 @@ Type check_call(Checker c, Node e) {
         }
         if (f == "host_shm") {
             want_args(c, e, 0, 1, f);
-            if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "host_shm() byte ceiling"); }
+            if (n == 1) { expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), "host_shm() byte ceiling"); }
             return mk_wrap(TY_OPT, mk_named(TY_HOST, "ShmAuthority"));
         }
         want_args(c, e, 0, 0, f);
@@ -2654,7 +2684,7 @@ Type check_call(Checker c, Node e) {
             if (!is_literal_str(e.kids[1]) || env_name_error(e.kids[1].s) != "") {
                 error_at(c.ctx, e.kids[1], "CWE-732", "env_get() takes the variable name as a string literal, a letter or '_' followed by letters, digits and '_', at most 128 bytes, so every variable the program reads is in its source");
             }
-            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), "env_get() explicit byte limit");
+            expect_type(c, e, unlabel(ty_of(e.kids[2])), mk_type(TY_INT), "env_get() explicit byte limit");
         }
         return mk_wrap(TY_OPT, mk_type(TY_TAINT));
     }
@@ -2685,7 +2715,7 @@ Type check_call(Checker c, Node e) {
         if (n == 3) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "Directory"), f + "() directory");
             expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), f + "() relative path");
-            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), f + "() limit");
+            expect_type(c, e, unlabel(ty_of(e.kids[2])), mk_type(TY_INT), f + "() limit");
         }
         if (f == "dir_list") { return mk_wrap(TY_OPT, mk_wrap(TY_LIST, mk_type(TY_TAINT))); }
         return mk_wrap(TY_OPT, mk_type(TY_TAINT));
@@ -2735,7 +2765,7 @@ Type check_call(Checker c, Node e) {
         }
         want_args(c, e, 0, 1, f);
         if (n == 1) {
-            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "host_arg_address() argument position");
+            expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), "host_arg_address() argument position");
             // Counted in every build, and never an error: the operator configuring a peer is
             // the intended use (SINK-TYPES-NETWORK-V0.1 C9).
             string which = "a computed position";
@@ -2758,8 +2788,8 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 4, f);
         if (n == 4) {
             expect_type(c, e.kids[0], ty_of(e.kids[0]), mk_named(TY_HOST, "NetAddress"), f + "() address");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), f + "() byte budget");
-            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), f + "() live-connection budget");
+            expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), f + "() byte budget");
+            expect_type(c, e, unlabel(ty_of(e.kids[2])), mk_type(TY_INT), f + "() live-connection budget");
             Node reach = e.kids[3];
             bool reach_ok = reach.k == N_STR && (reach.s == "public" || reach.s == "private" || reach.s == "loopback");
             if (!reach_ok) {
@@ -2805,7 +2835,7 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 2, f);
         if (n == 2) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "MonotonicClock"), "net_deadline_after() clock");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "net_deadline_after() milliseconds");
+            expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), "net_deadline_after() milliseconds");
         }
         return mk_named(TY_HOST, "NetDeadline");
     }
@@ -2839,7 +2869,7 @@ Type check_call(Checker c, Node e) {
             } else {
                 expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "UdpChannel"), "udp_receive() channel");
             }
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), f + "() byte limit");
+            expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), f + "() byte limit");
             expect_type(c, e, ty_of(e.kids[2]), mk_named(TY_HOST, "NetDeadline"), f + "() deadline");
             // A remote peer chooses what it sends: the bound must be fixed in review (CWE-789).
             // Raw network bytes reach only the network library (NS4 of #896): programs receive
@@ -2915,7 +2945,7 @@ Type check_call(Checker c, Node e) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "DisplayConnection"), "display_send() connection");
             expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "display_send() bytes");
             expect_type(c, e, ty_of(e.kids[2]), mk_wrap(TY_OPT, mk_named(TY_HOST, "SharedMemory")), "display_send() descriptor to transfer");
-            expect_type(c, e, ty_of(e.kids[3]), mk_type(TY_INT), "display_send() timeout in milliseconds");
+            expect_type(c, e, unlabel(ty_of(e.kids[3])), mk_type(TY_INT), "display_send() timeout in milliseconds");
         }
         return mk_type(TY_INT);
     }
@@ -2923,8 +2953,8 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 3, f);
         if (n == 3) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "DisplayConnection"), "display_receive() connection");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "display_receive() byte limit");
-            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), "display_receive() timeout in milliseconds");
+            expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), "display_receive() byte limit");
+            expect_type(c, e, unlabel(ty_of(e.kids[2])), mk_type(TY_INT), "display_receive() timeout in milliseconds");
         }
         return mk_wrap(TY_OPT, mk_type(TY_TAINT));
     }
@@ -2937,8 +2967,8 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 3, f);
         if (n == 3) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "DisplayConnection"), "display_read_fd() connection");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "display_read_fd() byte count");
-            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), "display_read_fd() byte limit");
+            expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), "display_read_fd() byte count");
+            expect_type(c, e, unlabel(ty_of(e.kids[2])), mk_type(TY_INT), "display_read_fd() byte limit");
             // The bound must be visible in review: a literal or a named constant, never a
             // computed value that input could raise (CWE-789).
             Node mx = e.kids[2];
@@ -2958,7 +2988,7 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 2, f);
         if (n == 2) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "ShmAuthority"), "shm_create() authority");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "shm_create() byte length");
+            expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), "shm_create() byte length");
         }
         return mk_wrap(TY_OPT, mk_named(TY_HOST, "SharedMemory"));
     }
@@ -2966,10 +2996,10 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 5, f);
         if (n == 5) {
             expect_type(c, e, ty_of(e.kids[0]), mk_named(TY_HOST, "SharedMemory"), "shm_write_pixels() object");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "shm_write_pixels() byte offset");
+            expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), "shm_write_pixels() byte offset");
             expect_type(c, e, ty_of(e.kids[2]), mk_wrap(TY_LIST, mk_type(TY_INT)), "shm_write_pixels() pixels");
-            expect_type(c, e, ty_of(e.kids[3]), mk_type(TY_INT), "shm_write_pixels() first pixel");
-            expect_type(c, e, ty_of(e.kids[4]), mk_type(TY_INT), "shm_write_pixels() pixel count");
+            expect_type(c, e, unlabel(ty_of(e.kids[3])), mk_type(TY_INT), "shm_write_pixels() first pixel");
+            expect_type(c, e, unlabel(ty_of(e.kids[4])), mk_type(TY_INT), "shm_write_pixels() pixel count");
         }
         return mk_type(TY_INT);
     }
@@ -2981,25 +3011,25 @@ Type check_call(Checker c, Node e) {
     if (f == "workspace_read_file") {
         want_args(c, e, 0, 3, f);
         if (n == 3) {
-            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "workspace_read_file() root");
+            expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), "workspace_read_file() root");
             expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_STR), "workspace_read_file() relative path");
-            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), "workspace_read_file() limit");
+            expect_type(c, e, unlabel(ty_of(e.kids[2])), mk_type(TY_INT), "workspace_read_file() limit");
         }
         return mk_wrap(TY_OPT, mk_type(TY_TAINT));
     }
     if (f == "workspace_close") {
         want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "workspace_close() root"); }
+        if (n == 1) { expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), "workspace_close() root"); }
         return mk_type(TY_VOID);
     }
     if (f == "read_line") {
         want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "read_line() explicit byte limit"); }
+        if (n == 1) { expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), "read_line() explicit byte limit"); }
         return mk_wrap(TY_OPT, mk_type(TY_TAINT));
     }
     if (f == "read_bytes") {
         want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "read_bytes() count"); }
+        if (n == 1) { expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), "read_bytes() count"); }
         return mk_wrap(TY_OPT, mk_type(TY_TAINT));
     }
     if (f == "flush") {
@@ -3036,15 +3066,15 @@ Type check_call(Checker c, Node e) {
     if (f == "args") {
         want_args(c, e, 0, 3, f);
         if (n == 3) {
-            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "args() maximum argument count");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "args() maximum bytes per argument");
-            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), "args() maximum aggregate bytes");
+            expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), "args() maximum argument count");
+            expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), "args() maximum bytes per argument");
+            expect_type(c, e, unlabel(ty_of(e.kids[2])), mk_type(TY_INT), "args() maximum aggregate bytes");
         }
         return mk_wrap(TY_LIST, mk_type(TY_STR));
     }
     if (f == "exit") {
         want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "exit()"); }
+        if (n == 1) { expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), "exit()"); }
         return mk_type(TY_VOID);
     }
     if (f == "join") {
@@ -3064,7 +3094,7 @@ Type check_call(Checker c, Node e) {
     }
     if (f == "assert") {
         want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_BOOL), "assert()"); }
+        if (n == 1) { expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_BOOL), "assert()"); }
         if (!c.in_test) {
             warn_at(c.ctx, e, "CWE-617", "assert() outside a test stops the program when it fails; if input can reach it, handle the case instead");
         }
@@ -3086,7 +3116,7 @@ Type check_call(Checker c, Node e) {
     }
     if (f == "taint_char") {
         want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), f + "()"); }
+        if (n == 1) { expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), f + "()"); }
         return mk_type(TY_TAINT);
     }
     if (f == "escape_c" || f == "escape_html" || f == "escape_log" || f == "escape_csv" || f == "escape_json") {
@@ -3122,8 +3152,8 @@ Type check_call(Checker c, Node e) {
         want_args(c, e, 0, 3, f);
         if (n == 3) {
             expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_TAINT), f + "()");
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), f + "() minimum");
-            expect_type(c, e, ty_of(e.kids[2]), mk_type(TY_INT), f + "() maximum");
+            expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), f + "() minimum");
+            expect_type(c, e, unlabel(ty_of(e.kids[2])), mk_type(TY_INT), f + "() maximum");
         }
         return mk_wrap(TY_OPT, mk_type(TY_INT));
     }
@@ -3195,7 +3225,7 @@ Type check_call(Checker c, Node e) {
                 // "A=X=..."), so it could read a variable an Environment grants (CWE-200).
                 error_at(c.ctx, e.kids[0], "CWE-732", "secret_env() takes a portable variable name, a letter or '_' followed by letters, digits and '_', at most 128 bytes; here " + env_name_error(e.kids[0].s));
             }
-            expect_type(c, e, ty_of(e.kids[1]), mk_type(TY_INT), "secret_env() explicit byte limit");
+            expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), "secret_env() explicit byte limit");
         }
         return mk_wrap(TY_OPT, mk_type(TY_SECRET));
     }
@@ -3235,7 +3265,7 @@ Type check_call(Checker c, Node e) {
         // everything else draws from seachest_random(), which runs the DRBG's self-test,
         // the SP 800-90B health tests and the module's error state.
         want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "os_random_bytes() count"); }
+        if (n == 1) { expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), "os_random_bytes() count"); }
         if (!file_in_seachest(c, e.file)) {
             error_at(c.ctx, e, "CWE-330", "os_random_bytes() is reserved for Seachest; draw random bytes with seachest_random() from lib/seachest/api.cap");
         }
@@ -3277,7 +3307,7 @@ Type check_call(Checker c, Node e) {
         // (lib/seachest/jitter.cap, loaded only if byte-identical to the built-in copy), and
         // Seachest's tests in a build that passes --seachest-tests.
         want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "seachest_jitter_steps() steps"); }
+        if (n == 1) { expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), "seachest_jitter_steps() steps"); }
         string at = c.ctx.files[e.file];
         bool source = file_in_seachest(c, e.file) && at.slice(dir_end(at), at.len()) == "jitter.cap";
         if (!source && !(c.ctx.seachest_tests && path_in_dir(at, "tests/seachest/"))) {
@@ -3307,7 +3337,7 @@ Type check_call(Checker c, Node e) {
         // process. Returns the bits after setting `set` (0 reads them). Only Seachest may
         // call it.
         want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "seachest_process_flags() bits"); }
+        if (n == 1) { expect_type(c, e, unlabel(ty_of(e.kids[0])), mk_type(TY_INT), "seachest_process_flags() bits"); }
         if (!file_in_seachest(c, e.file)) {
             error_at(c.ctx, e, "CWE-284", "seachest_process_flags() is internal to Seachest");
         }
@@ -3552,7 +3582,7 @@ void check_stmt(Checker c, Node s) {
                 pop_scope(c);
             }
         } else {
-            expect_type(c, s, ct, mk_type(TY_BOOL), "if condition");
+            expect_type(c, s, unlabel(ct), mk_type(TY_BOOL), "if condition");
             if (s.kids[0].k == N_BOOL) {
                 if (s.kids[0].n == 1) {
                     warn_at(c.ctx, s, "CWE-571", "condition is always true");
@@ -3571,7 +3601,7 @@ void check_stmt(Checker c, Node s) {
         return;
     }
     if (k == N_WHILE) {
-        expect_type(c, s, check_expr(c, s.kids[0]), mk_type(TY_BOOL), "while condition");
+        expect_type(c, s, unlabel(check_expr(c, s.kids[0])), mk_type(TY_BOOL), "while condition");
         c.loops += 1;
         check_block(c, s.kids[1]);
         c.loops -= 1;
@@ -3580,7 +3610,7 @@ void check_stmt(Checker c, Node s) {
     if (k == N_FOR) {
         push_scope(c);
         check_stmt(c, s.kids[0]);
-        expect_type(c, s, check_expr(c, s.kids[1]), mk_type(TY_BOOL), "for condition");
+        expect_type(c, s, unlabel(check_expr(c, s.kids[1])), mk_type(TY_BOOL), "for condition");
         check_stmt(c, s.kids[2]);
         c.loops += 1;
         check_block(c, s.kids[3]);
@@ -5566,6 +5596,9 @@ string type_key(Type t) {
 }
 
 string mangle(Type t) {
+    // A labelled scalar is a different type argument (Box<Tainted int> is not Box<int>); the
+    // `0` after `$` keeps the spelling out of reach of program names, as for Html<C> below.
+    if (is_labelled(t)) { return mangle(mk_type(t.k)) + "$0Tainted"; }
     if (t.k == TY_INT) { return "int"; }
     if (t.k == TY_BOOL) { return "bool"; }
     if (t.k == TY_STR) { return "string"; }

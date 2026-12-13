@@ -320,6 +320,10 @@ class Parser:
     # -- types (stage 0 only needs to skip them) --
     def parse_type(self):
         name = self.ident()
+        # `Tainted int` and `Tainted bool` (IMPLICIT-FLOW-V0.1 R2): labelled scalars. Stage 0 is
+        # untyped, so the label is erased.
+        if name == "Tainted" and self.peek().text in ("int", "bool") and self.peek().kind not in ("op", "str"):
+            name = self.ident()
         if name == "fn" and self.at("("):
             self.p += 1
             while not self.at(")"):
