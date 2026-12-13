@@ -1329,10 +1329,11 @@ For the first generic implementation, retaining kind 0 for all user-defined stru
 
 The current collection ABI is not a per-element typed layout. `CapList` stores a `CapVal` union (`int64_t` or `void *`) in a backing array; both the list header and backing array are allocated with kind 0. `CapMap` stores `CapStr *` keys and `CapVal` values in kind-0 arrays; its integer index table is kind 1. These traced arrays are deliberately conservative: integer words may resemble heap addresses and cause false retention, but pointer-bearing values are not missed. Do not change these arrays to kind 1 merely because one observed instantiation contains integers.
 
-There are two existing specialised representations worth preserving explicitly:
+The existing specialised representations must be preserved explicitly:
 
 - `List<bool>` uses `CapBList`: the header is kind 0 and the packed `bool` backing buffer is kind 1.
-- Optional `int`/`bool` values are boxed by `cap_box_int` in kind-1 storage; `none` is `NULL`. When such values are placed in a normal `CapList`/map, the containing `CapVal` array remains kind 0 and traces the box pointer (the box itself contains no pointers).
+- `List<int>` uses `CapList` with pointer-free kind-1 backing storage (`cap_ilist_push`); the header remains traced. The representation is selected after monomorphisation (#1061).
+- In generated C, `int?` and `bool?` are `CapOptI` values (an integer and a presence flag), not kind-1 heap boxes. Some runtime helpers still return boxed values, immediately converted by `cap_opt_unbox`. Native scalar optionals are unboxed in locals and struct fields only; its parameters, results and payloads retain the boxed ABI (#1061). These scalar representations do not license pointer-free storage of other erased elements.
 
 Other non-scalar values are stored as pointers in `CapVal`, including strings, structs, enums, collections, optional non-scalars and Secret payloads. The container arrays must therefore remain kind 0. A Secret stored in a list/map is a pointer to its separate kind-2 payload; the list/map header and backing arrays are not secret allocations. Map keys are always `CapStr *`; the map index array is pointer-free kind 1. `cap_list_sort_i` uses a kind-1 temporary because it sorts integer values; `cap_list_sort_s` uses kind 0 because its temporary contains string pointers.
 
@@ -1340,12 +1341,12 @@ Required generic implementation invariants:
 
 - Monomorphisation must preserve the existing erased ABI unless an explicit new representation is designed. For each specialised collection, the runtime representation, element boxing/unboxing and allocation kinds must agree.
 - Never allocate a `CapVal` array, map key/value array, or any pointer-bearing sort/copy temporary as kind 1. A pointer-free temporary may use kind 1 only when its operation is proven not to hold managed references.
-- The `List<bool>` fast path is selected only for exactly `bool`, not `Optional<bool>` or an unconstrained type variable before substitution. Optional scalar boxing must remain a traced pointer when stored in an erased collection.
+- The packed list paths are selected only for exactly `bool` or `int` after substitution, not an optional or an unconstrained type variable. Preserve the erased ABI for pointer-bearing values; any scalar-optional collection representation must agree with its value/presence layout and the collector contract.
 - Keep Grant non-escape checks independent of GC reachability: tracing a Grant safely does not make storing it legal.
 - Add GC-stress tests for list/map growth, replacement, removal, sorting and nested values for `int`, `bool`, `string`, struct, enum, optional scalar, optional pointer and Secret specialisations. Include a Secret payload retained through a live collection, then reclaimed after all collection roots disappear.
-- If a future typed backing store uses kind 1 for scalar specialisations, test that the selected layout is derived from the fully substituted type and cannot be confused by qualifiers, optionals, aliases, enums or module-local nominal types.
+- For existing or future kind-1 scalar backing stores, test that the selected layout is derived from the fully substituted type and cannot be confused by qualifiers, optionals, aliases, enums or module-local nominal types.
 
-Current evidence: `compiler/codegen.cap` uses `cap_vi`/`cap_vp` and `from_val` to encode/decode list and map elements; `runtime/capstan_rt.h` implements the allocation choices above. Existing unit tests cover ordinary collection operations and map growth, but do not constitute the generic-specialisation/GC-stress matrix required here. This section specifies future acceptance criteria; it does not claim generic collection specialisation exists.
+Current evidence: `compiler/codegen.cap` uses `cap_vi`/`cap_vp` and `from_val` to encode/decode list and map elements; `runtime/capstan_rt.h` implements the allocation choices above. Existing unit tests cover ordinary collection operations and map growth, but do not constitute the generic-specialisation/GC-stress matrix required here. This section records the integrated packed scalar representations and specifies further acceptance criteria; it does not claim the full generic-specialisation/GC-stress matrix is complete.
 
 
 ## 37. Specialised global roots and GC-visible storage
