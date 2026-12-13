@@ -22,9 +22,9 @@ import "ccam_m_labels.cap";
 
 export const string CCAM_M_PROFILE = "ccam-0.2-m";
 
-// The module the constructors below give a function or descriptor; a test or a lowering sets
-// its own.
-export const string CCAM_M_DEFAULT_MODULE = "main";
+// The constructors below leave a function's or descriptor's module empty, which the validator
+// refuses (invalid_module): a lowering or a test must name every module (review of #1131, C1).
+export const string CCAM_M_DEFAULT_MODULE = "";
 
 export struct CCAMMField {
     string type;
@@ -662,6 +662,10 @@ bool ccam_m_validate_descriptors(CCAMMCheck c, CCAMMProgram p, Map<int> names, L
         for (int a = 0; a < d.attributes.len(); a += 1) {
             string at = d.attributes[a];
             if (at == "lockable") { return ccam_m_fail(c, "undecided:G3-4"); }
+            // Review of #1131, B1: construction alone does not make a value linear; a linear
+            // value could still be copied, dropped, put in an array or held in a constant. Refused
+            // until the linearity analysis (G2-14) lands.
+            if (at == "linear") { return ccam_m_fail(c, "undecided:G2-14"); }
             bool known = false;
             if (at == "opaque" && !opaque_attr && kind != CCAM_M_DESC_ARRAY) {
                 opaque_attr = true;
@@ -1563,7 +1567,9 @@ bool ccam_m_validate_globals_init(CCAMMCheck c, CCAMMResolved r) {
     }
     // The Static classification of each field (SPEC, "Concurrency: constants confined"): a
     // constant is Static when its type is `int`, `bool`, an enum without payloads, or an
-    // optional of these, or when its initialiser is a string literal. Everything else (structs,
+    // optional of these, or when its initialiser is a string literal. CCAM cannot yet tell a
+    // plain enum from a defunctionalised function value, so it classifies only `int`, `bool`,
+    // their optionals and literal strings as Static, and every group as confined. Everything else (structs,
     // enums with payloads, lists, maps, function values, computed strings) is confined, however
     // immutable it is: SPEC lets sequential code change a constant's object (`C.push(...)`), and
     // v0.2-M, which is sequential, keeps that. The actor profile (G3-1) enforces A5 and decision
@@ -1574,13 +1580,11 @@ bool ccam_m_validate_globals_init(CCAMMCheck c, CCAMMResolved r) {
         bool st = false;
         if (t.kind == CCAM_M_INT || t.kind == CCAM_M_BOOL) { st = true; }
         if (t.kind == CCAM_M_BYTES && !t.optional) { st = from_literal[q]; }
-        if (t.kind == CCAM_M_REF && r.descs[t.desc].kind == CCAM_M_DESC_GROUP) {
-            st = true;
-            List<int> ms = r.descs[t.desc].members;
-            for (int k = 0; k < ms.len(); k += 1) {
-                if (r.descs[ms[k]].field_types.len() != 0) { st = false; }
-            }
-        }
+        // A variant group is never Static here, payload-free or not (review of #1103, HIGH):
+        // a defunctionalised function value with no captures (G1-13) is exactly a group of
+        // field-less records, and SPEC makes function values confined (decision 17). A group
+        // becomes Static only once the profile can mark it positively as a plain source enum;
+        // until then this fails closed.
         r.globals_static.push(st);
     }
     c.function = -1;

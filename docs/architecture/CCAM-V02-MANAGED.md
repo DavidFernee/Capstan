@@ -88,7 +88,10 @@ undeclared descriptor. Recursive record types are allowed (through references).
 
 Every descriptor and every function names the **module** that declares it (a name, as for
 descriptors). A descriptor may carry attributes: `opaque` on a record (SPEC's opaque struct) or
-on a variant group (an opaque enum), and `linear` on a record (SPEC's linear struct). A record
+on a variant group (an opaque enum), and `linear` on a record (SPEC's linear struct; refused as
+`undecided:G2-14` until the validator checks linearity, since a construction rule alone would
+leave a linear value free to be copied, dropped or stored). An empty module is refused, so a
+lowering cannot leave one unset. A record
 field may be **private to** a module, which must be the record's own; every field of an opaque
 record is private to its module. The validator **derives** who may do what from these
 declarations alone; the program supplies no lists of permitted functions:
@@ -237,10 +240,13 @@ sequential code where its own type allows (an array cell, a mutable record field
 program change a constant's object (`C.push(...)` on a `const List`; "sequential programs keep
 such constants"), and the validator accepts what the checker accepts (I8). The validator
 computes, for each globals field, whether it is **Static** in SPEC's sense ("Concurrency:
-constants confined"): its type is `int` or `bool`, an enum without payloads (a variant group
-whose members have no fields), or an optional of these, or it is a byte string initialised by a
-literal (every path writes it from a `bytes_lit`). Every other field (records, arrays, enums
-with payloads, computed strings, function values) is **confined**, however immutable it is. The
+constants confined"), failing closed where CCAM cannot yet tell: its type is `int` or `bool`
+or an optional of these, or it is a byte string initialised by a literal (every path writes it
+from a `bytes_lit`). Every other field (records, arrays, every variant group, computed strings)
+is **confined**, however immutable it is. SPEC's payload-free enums are Static, but in CCAM a
+defunctionalised function value with no captures (G1-13) is the same shape, a group of
+field-less records, and function values are confined (decision 17); so every group is confined
+until the profile can mark a plain source enum positively. The
 actor profile (amendment 1, G3-1) enforces A5 (an actor other than `Main` reads only Static
 globals) and decision 17 (no actor reads a global that can hold a function value) on this
 classification.

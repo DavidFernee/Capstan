@@ -6,3 +6,6 @@
   (`construction_restricted`); a private field, including on a member narrowed by `match_tag`,
   and a private constant are read or written only by their module (`private_field`). In the
   profile (§3a), the schema, the validator and vectors (`verification/ccam_m_g2_restrict_tests.cap`).
+  After review: `linear` is refused as `undecided:G2-14` until the linearity analysis lands; an
+  unset module is refused (the constructors no longer default one); and opaque groups are
+  confined constants. Lands with G2-4b (#1132) and G2-4c, none alone.

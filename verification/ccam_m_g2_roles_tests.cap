@@ -15,7 +15,7 @@ string verdict(CCAMMProgram p) {
 }
 
 CCAMMFunction role_fn(string name, string role, string pol_name, List<string> types, int params, string ret) {
-    CCAMMFunction f = ccam_m_function(name, types, params, ret);
+    CCAMMFunction f = t_function(name, types, params, ret);
     f.role = role;
     f.policy_name = pol_name;
     return f;
@@ -26,11 +26,11 @@ CCAMMFunction role_fn(string name, string role, string pol_name, List<string> ty
 // authorizes and reads. Function indices: 0 main, 1 Owns, 2 authorize_Owns, 3 read_doc.
 Prog docs() {
     Prog g = prog(none_list(), names("int", "ref Doc", "ref Grant_Owns?", "ref Grant_Owns"), "int");
-    CCAMMDescriptor doc = ccam_m_record("Doc");
+    CCAMMDescriptor doc = t_record("Doc");
     ccam_m_add_field(doc, "int", false);
     doc.attributes.push("sensitive");
     g.p.descriptors.push(doc);
-    CCAMMDescriptor gr = ccam_m_record("Grant_Owns");
+    CCAMMDescriptor gr = t_record("Grant_Owns");
     ccam_m_add_field(gr, "ref Doc", false);
     gr.grant_of = "Owns";
     g.p.descriptors.push(gr);
@@ -94,26 +94,26 @@ test "v0.2-M G2-4b: a grant cannot be forged, read, stored, returned or taken el
     assert(!v.ok && v.error == "grant_read" && v.pc == 6);
     // Stored in a field, an array or a variant payload.
     g = docs();
-    CCAMMDescriptor holder = ccam_m_record("Holder");
+    CCAMMDescriptor holder = t_record("Holder");
     ccam_m_add_field(holder, "ref Grant_Owns?", false);
     g.p.descriptors.push(holder);
     assert(verdict(g.p) == "grant_stored");
     g = docs();
-    g.p.descriptors.push(ccam_m_array("Grants", "ref Grant_Owns"));
+    g.p.descriptors.push(t_array("Grants", "ref Grant_Owns"));
     assert(verdict(g.p) == "grant_stored");
     g = docs();
     List<string> members = new List<string>();
     members.push("Grant_Owns");
-    g.p.descriptors.push(ccam_m_group("AnyGrant", members));
+    g.p.descriptors.push(t_group("AnyGrant", members));
     assert(verdict(g.p) == "grant_stored");
     // Returned by ordinary code, or taken by it.
     g = docs();
-    CCAMMFunction leak = ccam_m_function("leak", names("ref Grant_Owns", "", "", ""), 1, "ref Grant_Owns");
+    CCAMMFunction leak = t_function("leak", names("ref Grant_Owns", "", "", ""), 1, "ref Grant_Owns");
     leak.instructions.push(ccam_m_op1("ret", 0));
     g.p.functions.push(leak);
     assert(verdict(g.p) == "grant_returned");
     g = docs();
-    CCAMMFunction take = ccam_m_function("take", names("ref Grant_Owns", "int", "", ""), 1, "int");
+    CCAMMFunction take = t_function("take", names("ref Grant_Owns", "int", "", ""), 1, "int");
     take.instructions.push(ccam_m_const_i(1, 0));
     take.instructions.push(ccam_m_op1("ret", 1));
     g.p.functions.push(take);
@@ -178,11 +178,11 @@ test "v0.2-M G2-4b: a policy decides and does not act, through any call" {
     p.instructions.push(ccam_m_const_b(1, true));
     p.instructions.push(ccam_m_op1("ret", 1));
     g.p.functions.push(p);
-    CCAMMFunction h1 = ccam_m_function("h1", names("cap out", "", "", ""), 1, "void");
+    CCAMMFunction h1 = t_function("h1", names("cap out", "", "", ""), 1, "void");
     h1.instructions.push(ccam_m_call(0, false, "h2", ccam_m_ints1(0)));
     h1.instructions.push(ccam_m_instr("ret_void"));
     g.p.functions.push(h1);
-    CCAMMFunction h2 = ccam_m_function("h2", names("cap out", "", "", ""), 1, "void");
+    CCAMMFunction h2 = t_function("h2", names("cap out", "", "", ""), 1, "void");
     h2.instructions.push(ccam_m_effect(0, false, 0, "flush", ccam_m_ints0()));
     h2.instructions.push(ccam_m_instr("ret_void"));
     g.p.functions.push(h2);

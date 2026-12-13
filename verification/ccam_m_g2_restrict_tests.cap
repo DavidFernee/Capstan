@@ -13,13 +13,13 @@ string verdict(CCAMMProgram p) {
 }
 
 CCAMMFunction fn_in(string module, string name, List<string> types, string ret) {
-    CCAMMFunction f = ccam_m_function(name, types, 0, ret);
+    CCAMMFunction f = t_function(name, types, 0, ret);
     f.module = module;
     return f;
 }
 
 CCAMMDescriptor rec_in(string module, string name) {
-    CCAMMDescriptor d = ccam_m_record(name);
+    CCAMMDescriptor d = t_record(name);
     d.module = module;
     return d;
 }
@@ -103,11 +103,66 @@ test "v0.2-M G2-4: private fields, and records with one, are the module's" {
     assert(verdict(g.p) == "invalid_privacy");
 }
 
-test "v0.2-M G2-4: a linear record is built only by its module" {
+test "v0.2-M G2-4: linear is refused until linearity is checked (review of #1131, B1)" {
+    // Construction alone would not make a value linear. The review's two programs: a lease
+    // copied into two registers and then dropped; and a lease put in an array and held in a
+    // constant. Both are refused, at the declaration, until G2-14 turns them into CWE-772 and
+    // CWE-1341 errors.
     Prog g = vault_prog(attrs1("linear"), "");
-    assert(verdict(g.p) == "ok");
-    g.f.instructions[0] = ccam_m_new_record(1, "Vault", ccam_m_ints2(0, 0));
-    assert(verdict(g.p) == "construction_restricted");
+    g.f.register_types.push("ref Vault");                                     // reg 2
+    g.f.instructions[1] = ccam_m_op2("move", 2, 1);                           // a second copy
+    g.f.instructions[2] = ccam_m_const_i(0, 0);
+    g.f.instructions.push(ccam_m_op1("ret", 0));                              // both dropped
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "undecided:G2-14" && v.function == -1);
+    g = vault_prog(attrs1("linear"), "");
+    g.p.descriptors.push(t_array("Leases", "ref Vault"));
+    CCAMMDescriptor consts = t_record("Consts");
+    ccam_m_add_field(consts, "ref Vault", false);
+    g.p.descriptors.push(consts);
+    g.p.globals = "Consts";
+    g.p.init = "init";
+    CCAMMFunction init = t_function("init", names("ref Vault", "ref Leases", "int", ""), 0, "void");
+    init.module = "vault";
+    init.instructions.push(ccam_m_call(0, true, "vault.make", ccam_m_ints0()));
+    init.instructions.push(ccam_m_const_i(2, 2));
+    init.instructions.push(ccam_m_new_array(1, "Leases", 2, 0));
+    init.instructions.push(ccam_m_init_global(0, 0));
+    init.instructions.push(ccam_m_instr("ret_void"));
+    g.p.functions.push(init);
+    v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "undecided:G2-14");
+}
+
+test "v0.2-M G2-4: an opaque payload-free enum is a confined constant (review of #1131)" {
+    // SPEC: opaque types are NotSendable; and every group is confined until plain enums can be
+    // marked (#1103).
+    Prog g = prog(none_list(), names("int", "", "", ""), "int");
+    g.p.descriptors.push(t_record("Red"));
+    List<string> members = new List<string>();
+    members.push("Red");
+    CCAMMDescriptor colour = t_group("Colour", members);
+    colour.attributes.push("opaque");
+    g.p.descriptors.push(colour);
+    CCAMMDescriptor consts = t_record("Consts");
+    ccam_m_add_field(consts, "ref Colour", false);
+    g.p.descriptors.push(consts);
+    g.p.globals = "Consts";
+    g.p.init = "init";
+    CCAMMFunction init = t_function("init", names("ref Colour", "ref Red", "", ""), 0, "void");
+    init.instructions.push(ccam_m_new_record(1, "Red", ccam_m_ints0()));
+    init.instructions.push(ccam_m_op2("as_group", 0, 1));
+    init.instructions.push(ccam_m_init_global(0, 0));
+    init.instructions.push(ccam_m_instr("ret_void"));
+    g.p.functions.push(init);
+    emit(g, ccam_m_const_i(0, 0));
+    emit(g, ccam_m_op1("ret", 0));
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(v.ok);
+    if (let x = v.validated) {
+        List<bool> st = ccam_m_v_globals_static(x);
+        assert(st.len() == 1 && !st[0]);
+    }
 }
 
 // An opaque enum `Res` in module "res" with members Ok(int public, int private) and Err().
@@ -123,7 +178,7 @@ Prog res_prog(bool is_opaque) {
     List<string> members = new List<string>();
     members.push("Ok");
     members.push("Err");
-    CCAMMDescriptor grp = ccam_m_group("Res", members);
+    CCAMMDescriptor grp = t_group("Res", members);
     grp.module = "res";
     if (is_opaque) { grp.attributes.push("opaque"); }
     g.p.descriptors.push(grp);
@@ -182,14 +237,14 @@ test "v0.2-M G2-4: a member narrowed by match_tag keeps its private fields priva
 // Globals with a constant private to module "cfg"; `cfg.read` reads it.
 Prog private_const() {
     Prog g = prog(none_list(), names("int", "", "", ""), "int");
-    CCAMMDescriptor d = ccam_m_record("Consts");
+    CCAMMDescriptor d = t_record("Consts");
     ccam_m_add_field(d, "int", false);
     ccam_m_add_field(d, "int", false);
     d.fields[0].private_to = "cfg";
     g.p.descriptors.push(d);
     g.p.globals = "Consts";
     g.p.init = "init";
-    CCAMMFunction init = ccam_m_function("init", names("int", "", "", ""), 0, "void");
+    CCAMMFunction init = t_function("init", names("int", "", "", ""), 0, "void");
     init.instructions.push(ccam_m_const_i(0, 11));
     init.instructions.push(ccam_m_init_global(0, 0));
     init.instructions.push(ccam_m_const_i(0, 22));
@@ -245,9 +300,9 @@ test "v0.2-M G2-4: modules and attributes are well formed" {
     // linear is for records; opaque is not for arrays.
     g = res_prog(false);
     g.p.descriptors[2].attributes.push("linear");
-    assert(verdict(g.p) == "invalid_attribute");
+    assert(verdict(g.p) == "undecided:G2-14");
     g = vault_prog(new List<string>(), "");
-    CCAMMDescriptor arr = ccam_m_array("Ints", "int");
+    CCAMMDescriptor arr = t_array("Ints", "int");
     arr.attributes.push("opaque");
     g.p.descriptors.push(arr);
     assert(verdict(g.p) == "invalid_attribute");
