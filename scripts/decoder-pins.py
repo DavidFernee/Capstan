@@ -13,6 +13,9 @@ into an int or bool. This script checks, fail closed:
 
   python3 -I scripts/decoder-pins.py           check (exit 1 on any failure)
   python3 -I scripts/decoder-pins.py --print   print the current SHA-256 of each pinned path
+  python3 -I scripts/decoder-pins.py --update PATH...
+                                               re-pin the given paths (or all pinned paths) to
+                                               their current text, after review
 """
 import hashlib
 import pathlib
@@ -53,6 +56,16 @@ def unmark_sites():
 
 def main():
     entries = pins()
+    if "--update" in sys.argv:
+        want = sys.argv[sys.argv.index("--update") + 1:] or [rel for _, rel in entries]
+        rels = [rel for _, rel in entries] + [w for w in want if w not in [r for _, r in entries]]
+        lines = "".join(f'    pins.push("{sha(ROOT / rel)} {rel}");\n' for rel in rels)
+        text = PINS.read_text(encoding="utf-8")
+        start = text.index("export List<string> decoder_pins()")
+        body_start = text.index("List<string> pins = new List<string>();\n", start) + len("List<string> pins = new List<string>();\n")
+        body_end = text.index("    return pins;", body_start)
+        PINS.write_text(text[:body_start] + lines + text[body_end:], encoding="utf-8")
+        return 0
     if "--print" in sys.argv:
         for _, rel in entries:
             print(f"{sha(ROOT / rel)} {rel}")
