@@ -3,9 +3,10 @@
 **Status:** proposed, 13 December 2026, for review by David. Nothing here is implemented. It
 answers David's request of 13 December ("Let's speed up the native implementation. I'd ultimately
 like us to do C-level compiler optimisation") within the optimisation track he decided on
-11 December ([NATIVE-OPTIMISATION-TRACK.md](NATIVE-OPTIMISATION-TRACK.md)). Section 2 lists three
-questions only David can answer; stage O1 cannot start in conformance with the RFC until the first
-is answered.
+11 December ([NATIVE-OPTIMISATION-TRACK.md](NATIVE-OPTIMISATION-TRACK.md)). It is revised after
+David's decision of 13 December: the native backend goes through CCAM first (recorded in #1094).
+The SSA builder therefore takes validated CCAM v0.2-M as its only input, and O1 starts after RFC
+§21.3 step 3 (section 2).
 
 Governing rule: vulnerabilities must stay inexpressible. An optimiser may make a program faster;
 it may never make a check, a root, a barrier or a limit disappear without a proof that it was not
@@ -20,10 +21,16 @@ backend off the default path until the verified emitter replaces the hand-writte
 
 The proposed shape:
 
-- **Two native modes.** `capstanc native` (the default) keeps today's code shape exactly. Its bytes
-  are what the end-to-end slice checks (`tests/native/e2e_tv.py`, theorem 7 of
-  [E2E-SLICE.md](E2E-SLICE.md)), what the #871 record and `lib/hol/x64enc_eval_tests.cap` pin, and
-  what `make native` reproduces. `capstanc native -O` selects the optimiser explicitly. Nothing
+- **Input: validated CCAM v0.2-M, and nothing else.** As §3.4 requires, the SSA form is built only
+  from a CCAM v0.2-M program that has passed the CCAM validator. It is never built from the syntax
+  tree or the checker's types. The optimised SSA is translated back to CCAM, and the CCAM validator
+  runs again on the result before native lowering. The SSA form is not a semantic authority: CCAM
+  is.
+- **Two native modes.** `capstanc native` (the default) keeps the code shape of the native backend
+  that lowers validated CCAM, as RFC §21.3 step 3 leaves it, unchanged by this design. The end-to-end
+  slice (`tests/native/e2e_tv.py`, theorem 7 of [E2E-SLICE.md](E2E-SLICE.md)), the #871 record and
+  `lib/hol/x64enc_eval_tests.cap` check the default mode's bytes, and `make native` reproduces
+  them; `-O` changes none of them. `capstanc native -O` selects the optimiser explicitly. Nothing
   selects it implicitly: not an environment variable, not the build of the native compiler, not
   `capstan run`.
 - **Every pass is validated on every compile.** Each pass has a validator, written independently
@@ -42,35 +49,22 @@ The proposed shape:
   production code is translated from that definition (D2); a validator proved sound is the cheaper
   route (§22.7, "a sound independently checked translation validator").
 
-## 2. Open questions for David
+## 2. Decision, and questions left open
 
-**Q1. RFC §3.4 requires the SSA form to be built from validated CCAM; the native backend has no
-CCAM to build it from.** §3.4: the derived IR "must be constructed only from a fully validated
-CCAM program", translate back to CCAM deterministically, and have the reconstructed CCAM validated
-before native lowering. `compiler/native.cap` lowers the checked syntax tree directly, a departure
-recorded in `NATIVE-BACKEND-ASSURANCE.md` §2 and RFC §21.2. CCAM lowering exists only for the
-v0.1 scalar subset (`COMPILER-CCAM-LOWERING.md`; 6 of the repository's 385 programs when
-`NATIVE-BACKEND-ASSURANCE.md` §2 counted them), and the
-managed profile v0.2-M (Amendment 1) is proposed but not implemented. The track's O1 ("an SSA
-intermediate form between the checked program and native code generation", with the self-compile
-fixpoint as its gate) therefore cannot satisfy §3.4 as written: the compiler cannot be lowered to
-CCAM. The options as I see them:
+**Decided (David, 13 December 2026, recorded in #1094): CCAM first.** The native backend moves onto
+validated CCAM v0.2-M (RFC Amendment 1, now approved; §21.3 steps 1 to 3) before any optimisation.
+This settles the conflict with RFC §3.4, which allows the derived IR to be "constructed only from a
+fully validated CCAM program". The consequences for this design:
 
-- **(a) Extend the recorded deviation.** An RFC amendment (or an entry in
-  `NATIVE-BACKEND-ASSURANCE.md` §2 approved by David) lets the experimental native profile build the
-  SSA form from the checked tree, in `-O` only, with the closed schema, verifier and per-pass
-  validators of this design, until RFC §21.3 step 3 retargets `native.cap` to validated v0.2-M. At
-  that point the builder's input becomes validated CCAM and the rest of the optimiser is unchanged.
-  The SSA form remains a backend form (§3.5), never a semantic authority.
-- **(b) Wait.** O1 starts after CCAM v0.2-M lowering covers the compiler itself (§21.3 step 2).
-  Nothing in the native backend gets faster until then.
-- **(c) Scalar-only now.** Build SSA from validated CCAM v0.1 for functions inside the scalar subset
-  and leave the rest unoptimised. This conforms to §3.4 today but cannot meet the fixpoint gate in
-  any meaningful way, and scalar functions are a small part of the benchmarks' time.
+- The SSA builder's only input is a validated CCAM v0.2-M program (section 3.3). No path builds the
+  SSA form from the checked syntax tree, in any mode.
+- O1 starts after §21.3 step 3: the compiler itself lowers to v0.2-M (step 2), and `native.cap`
+  lowers from validated v0.2-M (step 3). Until then no optimiser work is merged, and the stages in
+  section 4 wait.
+- The gates in section 4 are stated against the CCAM-based native backend: its default output, the
+  CCAM evaluator's outcomes and the C backend's.
 
-The design below is written so that (a) and (b) need the same optimiser: only the builder
-(section 3.3) depends on its input. **I have not started O1, because each of these options is
-David's decision, and building from the checked tree without (a) would work around §3.4.**
+The questions below stay open, for David, before `-O` is first merged.
 
 **Q2. Does an explicitly selected `-O` square with the 9 December decision (option A)?** Option A,
 as the review session records it: native code-generation speed-ups update the compiler proofs to
@@ -86,6 +80,14 @@ fused compare-and-branch) move under `-O` as part of O8, or stay held for the de
 compiler to compile itself (a test). Whether the shipped native compiler (`make native`) is built
 with `-O` is a separate choice; this design assumes not, until the default changes under D8.
 
+**Q4 (for the CCAM and proof lanes). Which resource relation must optimisation keep?** CCAM counts
+steps (`max_steps`), and v0.2-M bounds the heap by an envelope (§7 of the profile). Optimised CCAM
+takes fewer steps and may allocate less. The proposal is the rule v0.2-M already uses for the heap:
+an optimisation may lower a resource charge on every path and never raise one, so it can remove a
+`step_limit_exceeded` or `heap_exhausted` outcome but never introduce one. RFC §22.7 asks for
+logical charges and physical cost to be kept apart; this rule needs the CCAM owner's agreement
+before the first pass lands.
+
 ## 3. The SSA form
 
 One module per concern, each small enough to review on its own: `compiler/nssa.cap` (data
@@ -96,18 +98,21 @@ encoder, runtime routines, descriptors and safepoint records). The verifier depe
 
 ### 3.1 Schema (closed)
 
-- **Program:** functions, plus the global table and constant data `native.cap` already builds.
+- **Program:** the CCAM program's functions, descriptors, literal table and capability kinds, as
+  validated.
 - **Function:** a name, typed parameters, a result type, a list of blocks with block 0 as the entry,
-  a frame bound, and source spans.
-- **Types:** `i64`, `bool`, `ref(k)` (a heap reference with its kind: string, list, map, struct `S`,
-  box, closure, `Secret`, and so on, taken from the checker's type), `unit`, and `world` (the effect
-  token, below). An unboxed optional is two values (`bool` presence and the payload), as
-  `nx_unboxed` already does in slots. Labels (`Tainted`, `Secret`, sink types) are part of `k` and
-  are never erased.
+  a frame bound, and the CCAM program's source-span mapping (RFC §4).
+- **Types:** exactly CCAM v0.2-M's register types (`int`, `bool`, `ref D`, `ref D?`, `bytes L`,
+  `bytes L?`, `int?`, `bool?`, `cap K`; profile §2), plus `world` (the effect token, below). A
+  byte string's security label `L` is part of its type and is never erased or changed except by
+  CCAM's `relabel`, under the same rule the CCAM validator enforces. Unboxing `int?` and `bool?`
+  is a backend representation choice (O5), not a type.
 - **Values** are numbered, defined exactly once: by a block parameter or by an instruction.
 - **Block parameters instead of phi nodes.** RFC §3.4 leaves the choice open; block parameters make
   the verifier's branch rule a plain arity-and-type check. The choice is a proposal for review.
-- **Instructions** (closed set; each has a typing rule and an effect class):
+- **Instructions** (closed set; each has a typing rule and an effect class). Each SSA instruction
+  is one CCAM v0.2-M instruction with its destination register replaced by a value, except the
+  unchecked forms (section 5.1) and `copy`. The names below group them by effect class:
   - *pure:* `const`, `copy`, `not`, `cmp.{eq,ne,lt,le,gt,ge}`, `and`, `or`, `xor`, `shl.k` and
     `add.k`/`sub.k`/`mul.k` (the source's `wrapping_add`, `wrapping_sub`, `wrapping_mul` and
     `wrapping_shl`, and nothing else), and the
@@ -115,8 +120,9 @@ encoder, runtime routines, descriptors and safepoint records). The verifier depe
     *proof reference* (section 5.1).
   - *may trap:* `add.c`, `sub.c`, `mul.c`, `neg.c`, `div.c`, `rem.c`, `shl.c` (overflow and shift
     count), `index.c`, `slice.c`, `unwrap.c`, `assert`, and `check.k` for every other run-time check
-    `native.cap` makes (grants and policies, `char_str`, capacities). Each carries its trap message, CWE, exit status and
-    source location exactly as `native.cap` passes them to `check_cc` today.
+        CCAM defines (grants and policies, capacities, lengths). Each carries CCAM's trap code and its
+    source location, so that native code reproduces the message, CWE and status of v0.2-M §10, as
+    §11 item 6 of the profile requires.
   - *memory:* `load.f` (field or element), `store.f` (scalar), `store.r` (a reference into a heap
     block; the write barrier is part of this instruction and is emitted with it, never separately),
     `alloc` (may collect).
@@ -131,8 +137,8 @@ encoder, runtime routines, descriptors and safepoint records). The verifier depe
   "represent traps, trap ordering, observable effects, memory dependencies" explicitly, in its
   simplest form; finer memory dependencies (separate tokens per object kind) wait until a measured
   benchmark needs them.
-- **Provenance:** every instruction keeps the span of the syntax node it came from, so trap messages
-  and `--map` output keep their source locations.
+- **Provenance:** every instruction keeps its CCAM instruction's function and index and, through
+  them, its source span, so trap messages and `--map` output keep their source locations.
 
 ### 3.2 Verifier
 
@@ -154,50 +160,75 @@ The verifier rejects, with a message naming the function, block and value:
    from another (an interior address) live across a safepoint;
 8. a frame that exceeds `NX_MAX_FRAME_WORDS`, or a function above the size limits (values, blocks,
    instructions), so that a hostile program cannot make the optimiser run without bound;
-9. a `Secret` value used as a branch condition, an index, a shift count or a divisor, or passed to
-   anything other than the operations the checker permits on `Secret`.
+9. a `bytes secret` value, or a value derived from one, used as a branch condition, an index, a
+   shift count or a divisor, or passed to anything other than the operations the CCAM validator
+   permits on that label (profile §4);
+10. a value whose type differs from the CCAM register it came from.
+
+The CCAM validator runs on the input before construction and on the CCAM translated back after the
+passes; the SSA verifier does not replace it.
 
 Each rule has a negative test: a hand-built function that breaks that rule, and only that rule,
 must be rejected with that rule's message (`tests/native/nssa_verify_tests.cap`).
 
 ### 3.3 Construction
 
-Braun, Buchwald, Hack, Leißa, Mallon and Zwinkau, "Simple and Efficient Construction of Static
-Single Assignment Form" (CC 2013). It builds SSA in one pass over the syntax tree, with no
-dominance frontiers, by looking variables up through sealed predecessor blocks and removing trivial
-parameters. Capstan's control flow is structured (`if`, `while`, `for`, `match`, `break`,
-`continue`, `return`, `?`), so every CFG is reducible and Braun et al.'s construction yields
-minimal SSA without the extra SCC pass. Cytron, Ferrante, Rosen, Wegman and Zadeck (TOPLAS 1991) is
-the alternative if the builder's input becomes a CFG (CCAM) rather than a tree.
+The input is one validated CCAM v0.2-M function: a register machine whose `jump`, `branch`,
+`branch_none`, `match_tag`, `return` and `trap` instructions name instruction indices in the same
+function. The builder:
 
-The builder preserves evaluation order by construction: it visits operands left to right, as
-`native.cap` does, and threads `world` in that order. Short-circuit `&&` and `||` become branches.
-Under Q1 option (b), the builder reads validated CCAM instead; CCAM's registers become SSA values
-by the same algorithm.
+1. splits the instruction sequence into basic blocks at instruction 0, at every jump or branch
+   target and after every control instruction, and drops the blocks the CCAM validator found
+   unreachable;
+2. treats each CCAM register as a variable and builds SSA by Braun, Buchwald, Hack, Leißa, Mallon
+   and Zwinkau, "Simple and Efficient Construction of Static Single Assignment Form" (CC 2013):
+   variables are looked up through sealed predecessor blocks, with no dominance frontiers, and
+   trivial block parameters are removed. A validated CCAM CFG need not be reducible, so the paper's
+   SCC-based removal of redundant parameters is included, which makes the result minimal on any
+   CFG. Cytron, Ferrante, Rosen, Wegman and Zadeck (TOPLAS 1991) is the reference alternative;
+3. keeps CCAM's dynamic check for reading an uninitialised register: where a read has no reaching
+   definition on some path, the builder emits an explicit trap on that path instead of an undefined
+   value, so the trap CCAM specifies is preserved;
+4. threads `world` through the effectful instructions in CCAM's instruction order. CCAM already
+   fixes evaluation order and short-circuiting, so the builder introduces no order of its own.
 
-### 3.4 Destruction and lowering
+### 3.4 Destruction: back to CCAM, then native lowering
 
-Block parameters become parallel copies at the ends of predecessors, after splitting critical
+The SSA form is destroyed twice over, for two uses, and both start from validated CCAM:
+
+- **Back to CCAM (RFC §3.4).** After the target-independent passes (section 4: O3, O6, O7, O9 to
+  O11, and inlining), SSA values are assigned CCAM registers and block parameters become register
+  moves. The result is a CCAM v0.2-M program that the CCAM validator must accept, and that the
+  native backend lowers like any other validated program. A program the validator refuses is a
+  compile error.
+- **Native lowering form (RFC §3.5).** The machine-dependent stages (O2 register allocation, O4
+  calling convention, O8 instruction selection) rebuild SSA from that validated CCAM with the same
+  builder and lower it to machine code.
+
+In both, block parameters become parallel copies at the ends of predecessors, after splitting critical
 edges, and the copies are sequentialised with a temporary for cycles (Boissinot, Darte, Rastello,
-Dupont de Dinechin and Guillon, "Revisiting Out-of-SSA Translation", CGO 2009). In O1 every value
-gets a frame slot, recorded in the frame descriptor if it is a `ref`, and each instruction is
-emitted by the routines `native.cap` already uses for the same operation (the same checks, the same
-panic sequences, `store_heap` for every heap store, the same safepoint records). O2 replaces
-"a slot per value" with register allocation.
+Dupont de Dinechin and Guillon, "Revisiting Out-of-SSA Translation", CGO 2009). In O1 the native
+lowering form gives every value a frame slot, recorded in the frame descriptor if it is a
+reference, and emits each instruction with the routines the CCAM-based `native.cap` uses for the
+same CCAM instruction (the same checks, the same panic sequences, `store_heap` for every heap store,
+the same safepoint records). O2 replaces "a slot per value" with register allocation.
 
 ## 4. Stages, from O1 to C-level
 
-Every stage keeps the gates of the ones before it. "Fixpoint" means the native compiler built with
-`-O` compiles itself to identical bytes; "agreement" means `-O` native output equals the C
-backend's (output, exit status, trap message) on every test that `tests/run.sh` runs natively.
+No stage starts before RFC §21.3 step 3 (section 2). Every stage keeps the gates of the ones before
+it. "Fixpoint" means the native compiler built with `-O` compiles itself to identical bytes;
+"agreement" means `-O` native output equals the C backend's and the default native mode's (output,
+exit status, trap message) on every test that `tests/run.sh` runs natively; "round trip" means the
+CCAM translated back is accepted by the CCAM validator, and the CCAM evaluator gives it the same
+outcome as the input program on the CCAM conformance corpus.
 Benchmarks are `bench/`, measured by cachegrind instruction counts against `gcc -O2` and
 `clang -O2`, and recorded as new rows in `bench/native-limits.tsv` (#1088) for the `-O` mode.
 
 | Stage | Work | Algorithm | Validator and gate | Moves |
 |---|---|---|---|---|
-| O1 | SSA form, construction, verifier, lowering; no optimisation | Braun et al. 2013; Boissinot et al. 2009 | Verifier on every function of every compile; its negative tests; fixpoint; agreement | nothing (may be slower) |
+| O1 | SSA form built from validated CCAM v0.2-M, verifier, translation back to CCAM, native lowering form; no optimisation | Braun et al. 2013; Boissinot et al. 2009 | Verifier on every function of every compile; its negative tests (malformed SSA rejected); round trip; fixpoint; agreement | nothing (may be slower) |
 | O2 | Linear-scan register allocation on SSA | Poletto and Sarkar 1999; Wimmer and Franz, "Linear Scan Register Allocation on SSA Form", CGO 2010 | Allocation validator per compile: at each point every live value is in exactly one location, no two live values share one, every live `ref` at a safepoint is in a slot the root record lists (start from `verification/ccam_aggregate_register_allocation_validator.cap`); fixpoint; agreement | `fib`, `calls`, `arrays` |
-| O3 | Range-prover results used natively | `compiler/ranges.cap`'s facts attached to instructions as proof references | An independent checker re-derives each referenced fact on the SSA form (SSA makes `ranges.cap`'s "fixed variable" condition a property of the value); the `ranges` section of `tests/run.sh` and `tests/unit/ranges_props.py` run natively with the same proved counts and the same results under `--keep-checks` | `arrays`, `arrays_push`, `calls` |
+| O3 | Range-prover results used natively | `compiler/ranges.cap`'s facts carried into the CCAM program as hints and attached to SSA instructions as proof references; a hint never changes CCAM's semantics | An independent checker re-derives each referenced fact on the SSA form (SSA makes `ranges.cap`'s "fixed variable" condition a property of the value), so a wrong hint costs a check, never removes one wrongly; the `ranges` section of `tests/run.sh` and `tests/unit/ranges_props.py` run natively with the same proved counts and the same results under `--keep-checks` | `arrays`, `arrays_push`, `calls` |
 | O4 | Calling convention in registers; inlining of small functions and runtime helpers (`len`, element access, `box`) | bottom-up inlining with a size budget | Stack-limit tests (deep recursion, CWE-674; frame bound, CWE-121, with inlined frames summed); collector root tests under `CAPSTAN_GC_STRESS`; the inliner's output re-verified and differentially validated per compile | `calls`, `fib`, `strings` |
 | O5 | Packed `List<bool>`; unboxed `int?` and `bool?` across calls | layout change | `CAPSTAN_GC_GEN_VERIFY` over the test suite; `tests/gc/barrier_sites.py` | `alloc`, `arrays` |
 | O6 | Scalar clean-up: SCCP, copy propagation, dead-code and unreachable-block elimination | Wegman and Zadeck, "Constant Propagation with Conditional Branches", TOPLAS 1991 | Value-graph translation validation per compile (Necula, PLDI 2000; Tristan, Govereau and Morrisett, PLDI 2011), with deliberately wrong passes as negative controls | all, slightly |
@@ -278,6 +309,8 @@ Cachegrind instruction counts for the default native mode, from #1088 (commit e3
 
 ## 7. What changes elsewhere when O1 lands
 
+- Prerequisite: RFC §21.3 steps 1 to 3, so that the compiler lowers to validated v0.2-M and
+  `native.cap` consumes it. O1 reads that validated program, not the syntax tree.
 - `compiler/main.cap`: the `-O` flag for `native`. `tests/run.sh`: the new modules in its source
   lists, the verifier's negative tests, a fixpoint and agreement run with `-O`.
 - `docs/assurance/execution-boundaries.json`: the new modules registered, and reviews recorded for
