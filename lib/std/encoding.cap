@@ -24,7 +24,7 @@
 export const int ENC_MAX_DECODE = 1073741824;
 
 // The character for the 6-bit value v in the standard (url == false) or URL-safe alphabet.
-private int enc_b64_char(int v, bool url) {
+private Tainted int enc_b64_char(Tainted int v, bool url) {
     if (v < 26) { return 65 + v; }
     if (v < 52) { return 71 + v; }
     if (v < 62) { return v - 4; }
@@ -37,7 +37,7 @@ private int enc_b64_char(int v, bool url) {
 }
 
 // The 6-bit value of base64 character c in the given alphabet, or -1.
-private int enc_b64_value(int c, bool url) {
+private Tainted int enc_b64_value(Tainted int c, bool url) {
     if (c >= 65 && c <= 90) { return c - 65; }
     if (c >= 97 && c <= 122) { return c - 71; }
     if (c >= 48 && c <= 57) { return c + 4; }
@@ -52,7 +52,7 @@ private int enc_b64_value(int c, bool url) {
 }
 
 // The value of hexadecimal digit c (either case), or -1.
-private int enc_hex_value(int c) {
+private Tainted int enc_hex_value(Tainted int c) {
     if (c >= 48 && c <= 57) { return c - 48; }
     if (c >= 97 && c <= 102) { return c - 87; }
     if (c >= 65 && c <= 70) { return c - 55; }
@@ -60,7 +60,7 @@ private int enc_hex_value(int c) {
 }
 
 // The lowercase hexadecimal digit for v in 0..15.
-private int enc_hex_char(int v) {
+private Tainted int enc_hex_char(Tainted int v) {
     if (v < 10) { return 48 + v; }
     return 87 + v;
 }
@@ -69,7 +69,7 @@ private int enc_hex_char(int v) {
 export Tainted enc_hex(Tainted t) {
     List<Tainted> out = new List<Tainted>();
     for (int i = 0; i < t.len(); i += 1) {
-        int b = t.at(i);
+        Tainted int b = t.at(i);
         out.push(taint_char(enc_hex_char(b >> 4)) + taint_char(enc_hex_char(b & 15)));
     }
     return join(out, "");
@@ -79,12 +79,12 @@ export Tainted enc_hex(Tainted t) {
 // would decode to more than max bytes. max outside 0..ENC_MAX_DECODE accepts nothing.
 export Tainted? enc_hex_decode(Tainted t, int max) {
     if (max < 0 || max > ENC_MAX_DECODE) { return none; }
-    int n = t.len();
+    Tainted int n = t.len();
     if (n % 2 != 0 || n / 2 > max) { return none; }
     List<Tainted> out = new List<Tainted>();
     for (int i = 0; i < n; i += 2) {
-        int hi = enc_hex_value(t.at(i));
-        int lo = enc_hex_value(t.at(i + 1));
+        Tainted int hi = enc_hex_value(t.at(i));
+        Tainted int lo = enc_hex_value(t.at(i + 1));
         if (hi < 0 || lo < 0) { return none; }
         out.push(taint_char((hi << 4) | lo));
     }
@@ -94,21 +94,21 @@ export Tainted? enc_hex_decode(Tainted t, int max) {
 // The base64 encoding of t in the chosen alphabet, padded with '=' if pad.
 private Tainted enc_b64_encode(Tainted t, bool url, bool pad) {
     List<Tainted> out = new List<Tainted>();
-    int n = t.len();
+    Tainted int n = t.len();
     int i = 0;
     while (i + 3 <= n) {
-        int w = (t.at(i) << 16) | (t.at(i + 1) << 8) | t.at(i + 2);
+        Tainted int w = (t.at(i) << 16) | (t.at(i + 1) << 8) | t.at(i + 2);
         out.push(taint_char(enc_b64_char(w >> 18, url)) + taint_char(enc_b64_char((w >> 12) & 63, url))
             + taint_char(enc_b64_char((w >> 6) & 63, url)) + taint_char(enc_b64_char(w & 63, url)));
         i += 3;
     }
-    int rest = n - i;
+    Tainted int rest = n - i;
     if (rest == 1) {
-        int w = t.at(i) << 16;
+        Tainted int w = t.at(i) << 16;
         out.push(taint_char(enc_b64_char(w >> 18, url)) + taint_char(enc_b64_char((w >> 12) & 63, url)));
         if (pad) { out.push(taint("==")); }
     } else if (rest == 2) {
-        int w = (t.at(i) << 16) | (t.at(i + 1) << 8);
+        Tainted int w = (t.at(i) << 16) | (t.at(i + 1) << 8);
         out.push(taint_char(enc_b64_char(w >> 18, url)) + taint_char(enc_b64_char((w >> 12) & 63, url))
             + taint_char(enc_b64_char((w >> 6) & 63, url)));
         if (pad) { out.push(taint("=")); }
@@ -120,9 +120,9 @@ private Tainted enc_b64_encode(Tainted t, bool url, bool pad) {
 // §5). none for any non-canonical or malformed input, or more than max output bytes.
 private Tainted? enc_b64_decode(Tainted t, int max, bool url) {
     if (max < 0 || max > ENC_MAX_DECODE) { return none; }
-    int n = t.len();
+    Tainted int n = t.len();
     // The number of data characters, after removing the padding §4 requires.
-    int data = n;
+    Tainted int data = n;
     if (!url) {
         if (n % 4 != 0) { return none; }
         if (n > 0 && t.at(n - 1) == 61) { data -= 1; }
@@ -131,8 +131,8 @@ private Tainted? enc_b64_decode(Tainted t, int max, bool url) {
         return none;
     }
     // Output length: 3 bytes per 4 characters, then 1 byte for 2 left over, 2 for 3.
-    int tail = data % 4;
-    int outlen = (data / 4) * 3;
+    Tainted int tail = data % 4;
+    Tainted int outlen = (data / 4) * 3;
     if (tail == 2) { outlen += 1; }
     if (tail == 3) { outlen += 2; }
     if (tail == 1) { return none; }
@@ -140,26 +140,26 @@ private Tainted? enc_b64_decode(Tainted t, int max, bool url) {
     List<Tainted> out = new List<Tainted>();
     int i = 0;
     while (i + 4 <= data) {
-        int a = enc_b64_value(t.at(i), url);
-        int b = enc_b64_value(t.at(i + 1), url);
-        int c = enc_b64_value(t.at(i + 2), url);
-        int d = enc_b64_value(t.at(i + 3), url);
+        Tainted int a = enc_b64_value(t.at(i), url);
+        Tainted int b = enc_b64_value(t.at(i + 1), url);
+        Tainted int c = enc_b64_value(t.at(i + 2), url);
+        Tainted int d = enc_b64_value(t.at(i + 3), url);
         if (a < 0 || b < 0 || c < 0 || d < 0) { return none; }
-        int w = (a << 18) | (b << 12) | (c << 6) | d;
+        Tainted int w = (a << 18) | (b << 12) | (c << 6) | d;
         out.push(taint_char(w >> 16) + taint_char((w >> 8) & 255) + taint_char(w & 255));
         i += 4;
     }
     if (tail == 2) {
-        int a = enc_b64_value(t.at(i), url);
-        int b = enc_b64_value(t.at(i + 1), url);
+        Tainted int a = enc_b64_value(t.at(i), url);
+        Tainted int b = enc_b64_value(t.at(i + 1), url);
         if (a < 0 || b < 0 || (b & 15) != 0) { return none; }
         out.push(taint_char((a << 2) | (b >> 4)));
     } else if (tail == 3) {
-        int a = enc_b64_value(t.at(i), url);
-        int b = enc_b64_value(t.at(i + 1), url);
-        int c = enc_b64_value(t.at(i + 2), url);
+        Tainted int a = enc_b64_value(t.at(i), url);
+        Tainted int b = enc_b64_value(t.at(i + 1), url);
+        Tainted int c = enc_b64_value(t.at(i + 2), url);
         if (a < 0 || b < 0 || c < 0 || (c & 3) != 0) { return none; }
-        int w = (a << 18) | (b << 12) | (c << 6);
+        Tainted int w = (a << 18) | (b << 12) | (c << 6);
         out.push(taint_char(w >> 16) + taint_char((w >> 8) & 255));
     }
     return join(out, "");

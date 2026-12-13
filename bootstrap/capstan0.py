@@ -511,6 +511,9 @@ class Parser:
         if tk0.kind == "id" and tk0.text == "export" and self.peek(1).kind in ("id", "kw"):
             self.p += 1           # module visibility does not change what a program does
             return self.decl()
+        if tk0.text == "private" and tk0.kind in ("id", "kw") and self.peek(1).kind in ("id", "kw"):
+            self.p += 1           # a file-private declaration (module visibility, as export)
+            return self.decl()
         if tk0.kind == "id" and tk0.text == "interface" and self.peek(1).kind == "id" and (self.at("<", 2) or self.at("{", 2)):
             self.p += 2
             self.skip_type_params()
