@@ -1,0 +1,18 @@
+// spec: types.html
+// Typed HTML literals: phrasing content followed by flow content is a Flow fragment; a
+// description list of several term and description groups; a document with unique ids, a
+// description meta name and a dir keyword; a fragment hole of Html<Empty>.
+int main() {
+    Tainted t = taint("q");
+    Html<Flow> mixed = html"<em>a</em><p>b</p>";
+    Html<Flow> terms = html"<dl><dt>a</dt><dt>b</dt><dd>c</dd><dt>d</dt><dd>e</dd><dd>f</dd></dl>";
+    Html<Flow> body = html"{mixed}{terms}<p dir=\"rtl\">{t}</p>";
+    Html<Document> page = html"<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"description\" content=\"forms\"><title>t</title></head><body><p id=\"a\">x</p><p id=\"b\">y</p>{body}</body></html>";
+    // A new private temporary directory (SINK-TYPES-PATHS-V0.1), emptied before it is closed.
+    if (let d = host_temp_directory()) {
+        if (dir_write_html(d, "forms.html", page) == 0) { println("written"); }
+        if (dir_remove(d, "forms.html") != 0) { println("not removed"); }
+        host_close(d);
+    }
+    return 0;
+}

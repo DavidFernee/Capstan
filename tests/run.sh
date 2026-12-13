@@ -657,6 +657,27 @@ else
   bad "CCAM multi-function evaluator" "$out"
 fi
 
+section "Capstan-native verification: CCAM v0.2-M validator (managed profile)"
+if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m.cap" "$ROOT/verification/ccam_m_validate_tests.cap" 2>&1)"; then
+  ok "v0.2-M descriptors, register types, closed instructions, entry and manifest, undecided constructs rejected"
+else
+  bad "CCAM v0.2-M validator" "$out"
+fi
+for probe in validated resolved; do
+  if out="$( "$C" check "$ROOT/verification/ccam_m_forge_${probe}_probe.cap" 2>&1)"; then
+    bad "v0.2-M ${probe} program opacity" "an importing module built or changed a ${probe} program"
+  elif grep -qF "error[CAP-PRIVATE]" <<<"$out" && ! grep -F "error[" <<<"$out" | grep -qvF "error[CAP-PRIVATE]"; then
+    ok "v0.2-M ${probe} program cannot be built, read or changed outside the validator"
+  else
+    bad "v0.2-M ${probe} program opacity" "$out"
+  fi
+done
+if out="$($PY "$ROOT/tests/test_ccam_m_schema.py" 2>&1)"; then
+  ok "v0.2-M closed schema agrees with the validator"
+else
+  bad "CCAM v0.2-M schema" "$out"
+fi
+
 section "Capstan-native verification: Bosun bounded storage kernel"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/lib/bosun/storage.cap" 2>&1)"; then
   ok "bounded regions, aggregate admission, independent flat oracle, typed bytes and reset semantics"
@@ -910,6 +931,11 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lex
   ok "checked scalar source lowers to validated CCAM and executes in the Capstan evaluator"
 else
   bad "CCAM source-to-IR lowering" "$out"
+fi
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/compiler/ast.cap" "$ROOT/tests/unit/ast_diagnostics.cap" 2>&1)"; then
+  ok "compiler/ast.cap diagnostic helpers: source excerpts and HTML category joins"
+else
+  bad "compiler/ast.cap diagnostic helpers" "$out"
 fi
 
 fi  # shard rest
