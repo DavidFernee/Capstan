@@ -18,6 +18,7 @@ descriptor number, in CAPSTAN_PREOPENS; bin/capstan-launch is that launcher. tes
   stale      a variable reaches no program the launcher did not run: one the launched program
              ran as a child, or ran by exec with other arguments, gets nothing; nor does a stage 0
              program launched with the wrong --command-words.
+  limit      1024 distinct descriptors are accepted and 1025 refuse the variable, in every runtime.
   many       a launch with thousands of short arguments still passes its directory (the native
              runtime checks the variable on its start-up heap and computes the digest as a stream).
   parity     a digest computed by the C runtime's own cap_preopen_digest is accepted by every
@@ -36,7 +37,7 @@ checks the runtimes' source: no issuer opens a path.
 
 Usage: python3 -I tests/fs/fs_launch.py ROOT
 """
-import os, subprocess, sys, tempfile
+import os, resource, subprocess, sys, tempfile
 
 TAIL = ["arg-name-of-directory d", "start ok T", "temp-create 0", "temp-read ok temp", "temp-rmdir-file -23",
         "temp-remove 0", "temp-mkdir 0", "temp-file-in-sub 0", "temp-rmdir-full -22", "temp-rm-f 0", "temp-rmdir 0",
@@ -99,6 +100,13 @@ def launcher(root):
 
 def main():
     root = os.path.abspath(sys.argv[1])
+    # The descriptor-limit cases pass 1,025 descriptors at once.
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    if soft < 4096 and (hard == resource.RLIM_INFINITY or hard >= 4096):
+        resource.setrlimit(resource.RLIMIT_NOFILE, (4096, hard))
+    elif soft < 2200:
+        print("FAIL  the descriptor limit (%d, hard %d) is too low for the 1,025-descriptor case" % (soft, hard))
+        sys.exit(1)
     src = os.path.join(root, "tests", "fs", "fs_names.cap")
     cc = os.environ.get("CC", "cc")
     capstanc = os.path.join(root, "build", "capstanc")
@@ -226,6 +234,19 @@ def main():
                 check(label, "many: %d arguments through the launcher" % (1 + len(many)),
                       launcher(root) + ["--command-words", str(len(lcmd))] + lcmd + ["other"] + many, ["issued 0"])
                 os.remove(os.path.join(rr, "other", "planted.txt"))
+                # At most 1024 distinct descriptors, in every runtime: 1024 are accepted, 1025 refuse the
+                # variable whole.
+                for count, want in ((1024, ["issued 0"]), (1025, ["arg-directory none"])):
+                    fds = [os.open(os.path.join(rr, "other"), dir_flags) for _ in range(count)]
+                    try:
+                        spec = ",".join("%d:d:%d" % (k, fd) for k, fd in enumerate(fds))
+                        check(label, "%d distinct descriptors" % count,
+                              hand + [spec, str(len(lcmd)), "bound"] + lcmd + ["other"] + ["x"] * (count - 1), want, None, tuple(fds))
+                    finally:
+                        for fd in fds: os.close(fd)
+                    if want == ["issued 0"]: os.remove(os.path.join(rr, "other", "planted.txt"))
+                if os.path.exists(os.path.join(rr, "other", "planted.txt")):
+                    fails.append("%s: 1025 distinct descriptors wrote a file" % label)
                 # Parity: the C runtime's digest of the same arguments, given by hand.
                 pargs = ["other", "\u00e9 longer than eight bytes", "", "x" * 17] + ["a"] * 40
                 cd = subprocess.run([dtool] + pargs, capture_output=True, text=True, check=True).stdout.strip()

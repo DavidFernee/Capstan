@@ -1461,6 +1461,7 @@ def _fs_preopens_parse(v):
             if not stat.S_ISDIR(os.fstat(fd).st_mode): return []
         except OSError: return []
         tab[(pos, part[1])] = fd
+    if len(set(tab.values())) > 1024: return []
     for fd in tab.values():
         try: os.set_inheritable(fd, False)
         except OSError: return []

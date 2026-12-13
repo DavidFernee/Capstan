@@ -3554,11 +3554,13 @@ static const char *cap_fs_arg(int64_t i) {
    whole variable if it is over 64 KiB or malformed, if PID is not this process or DIGEST not
    these arguments (so a variable inherited by another program, or written for another command
    line, gives nothing), or if any entry is listed twice, names a position past the last
-   argument or a descriptor that is not an open directory now. Otherwise it records the
+   argument or a descriptor that is not an open directory now, or if the entries name more than
+   1024 distinct descriptors. Otherwise it records the
    entries, marks each descriptor close-on-exec and never closes it, so its number cannot later
    name a descriptor the program opened itself. The variable is then removed from the
    environment either way. The issuers use only what was recorded. */
 #define CAP_PREOPEN_MAX 65536
+#define CAP_PREOPEN_MAX_FDS 1024
 static int64_t *cap_preopen_tab = NULL;   /* [position, kind, descriptor] per entry */
 static int64_t cap_preopen_n = 0;
 
@@ -3610,7 +3612,7 @@ static void cap_preopens_parse(const char *v) {
     size_t most = (n - k) / 6 + 1;
     int64_t *tab = (int64_t *)calloc(most * 3, sizeof(int64_t));
     if (!tab) return;
-    int64_t count = 0;
+    int64_t count = 0, distinct = 0;
     while (k < n) {
         if (count >= (int64_t)most) { free(tab); return; }
         int64_t pos = cap_preopen_number(v, n, &k);
@@ -3623,10 +3625,18 @@ static void cap_preopens_parse(const char *v) {
             if (v[k] != ',' || k + 1 == n) { free(tab); return; }
             k++;
         }
-        for (int64_t j = 0; j < count; j++)
+        bool seen_fd = false;
+        for (int64_t j = 0; j < count; j++) {
             if (tab[3 * j] == pos && tab[3 * j + 1] == kind) { free(tab); return; }
-        struct stat st;
-        if (fstat((int)fd, &st) != 0 || !S_ISDIR(st.st_mode)) { free(tab); return; }
+            if (tab[3 * j + 2] == fd) seen_fd = true;
+        }
+        if (!seen_fd) {
+            /* A descriptor repeated across entries is checked once; more than
+               CAP_PREOPEN_MAX_FDS distinct descriptors refuse the variable, as in every runtime. */
+            if (++distinct > CAP_PREOPEN_MAX_FDS) { free(tab); return; }
+            struct stat st;
+            if (fstat((int)fd, &st) != 0 || !S_ISDIR(st.st_mode)) { free(tab); return; }
+        }
         tab[3 * count] = pos; tab[3 * count + 1] = kind; tab[3 * count + 2] = fd;
         count++;
     }

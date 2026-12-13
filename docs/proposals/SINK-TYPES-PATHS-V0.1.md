@@ -211,10 +211,11 @@ once, before `main`, and the issuers use only what was accepted then:
   `host_arg_directory`) or `p` (the directory that holds its last name, for `host_arg_parent`)
   and `F` is a descriptor number of 3 or more. The variable holds digits, two letters, hex digits
   and separators, never a path.
-- The whole variable is refused if it is over 64 KiB (it fails closed: a launch passing that
-  many directories gives none), malformed, bound to another process or other arguments, or if any
-  entry is listed twice, names a position past the last argument, or names a descriptor that is
-  not an open directory at start-up.
+- The whole variable is refused, by every runtime, if it is over 64 KiB (it fails closed: a
+  launch passing that many directories gives none), malformed, bound to another process or other
+  arguments, or if any entry is listed twice, names a position past the last argument, or names a
+  descriptor that is not an open directory at start-up, or if its entries name more than 1024
+  distinct descriptors (each distinct descriptor is checked once).
 - An accepted variable's descriptors are marked close-on-exec and kept open for the whole run,
   so a number can never come to name a descriptor the program opened itself (with other rights);
   each issue is a fresh duplicate, close-on-exec. The C runtime and stage 0 then remove the
@@ -222,10 +223,11 @@ once, before `main`, and the issuers use only what was accepted then:
   and its runtime records in one fixed word (`RT_D_PREOPENS`) that the variable was accepted. The
   native runtime checks it on its 1 MiB start-up heap, before the heap proper exists, so nothing
   it allocates stays and `CAPSTAN_MAX_HEAP` limits the program exactly as before. That check
-  allocates only the variable's copy (at most 64 KiB), one short `/proc/self/stat` line and one
-  stat result per distinct descriptor: the digest is computed as a stream over the argument bytes
-  and the entries are parsed in place, so the number and size of the arguments do not matter.
-  More than 1024 distinct descriptors refuse the variable (fail closed).
+  allocates a 17-byte copy of the start of each environment entry (to find the variable), the
+  variable's value (at most 64 KiB: a longer one is refused before it is copied), one short
+  `/proc/self/stat` line, and one stat result for each distinct descriptor (at most 1024): the
+  digest is computed as a stream over the argument bytes and the entries are parsed in place, so
+  the number and size of the arguments do not matter.
 - Issuing does not check the variable again. The C runtime and stage 0 look the argument up in
   the table recorded at start-up; the native runtime finds its entry in the same accepted text
   in one linear pass, allocating only a copy of the variable on the program's heap, and recomputes

@@ -493,6 +493,76 @@ Struct values are intended to be references to heap objects, not inline copies o
 
 These are language-level semantics. They do not prescribe a particular collector or object layout. A runtime implementation must preserve them across allocation, collection, compiler lowering and native execution.
 
+## Concurrency: the blocks effect
+
+**Status:** not yet stable. Part A6 of the concurrency plan
+(`docs/proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md` §4.1, under David's decisions D2 and D23 of
+10 December 2026). An actor never waits: a behaviour runs to completion on a worker thread, and a
+call that waits for the outside world would hold the worker, starve the scheduler and, with
+request-reply, could deadlock the program (CWE-833). The rule: **nothing reachable from an
+actor's constructor or behaviours may block.** Capstan has no actors yet, so nothing is refused,
+and sequential programs keep their blocking builtins (D23): the checker computes what the rule
+needs (`blocks_summaries` in `compiler/checker.cap`), and actor declarations (A9) will apply it by
+calling `check_no_blocking` for the constructor and every behaviour of every actor (actor Main's
+constructor within the limits below), which will be
+`error[CWE-833]` naming the chain of calls to the waiting builtin. Nothing changes at run time.
+Stage 0 performs none of this.
+
+- **Builtins.** Every builtin is classified, and `tests/blocks/builtins.txt` records the class of
+  each. A builtin *blocks* if it may wait for the terminal or a standard stream (`read_line`,
+  `read_bytes`, and `print`, `println`, `flush` and `stdout_write`, because a write to a full pipe
+  waits), a file or directory (the root issuers `host_start_directory`, `host_temp_directory`,
+  `host_arg_directory` and `host_arg_parent`, `dir_*` except `dir_error`, `arg_write` and
+  `arg_write_c`; the removed `read_file`, `write_*_file`, `workspace_*` and string
+  `host_directory` keep their class while their names are reserved), another process or a database (`run`,
+  `sql_query`), the display server (`host_display`, `display_send`, `display_receive`,
+  `display_read_fd`, `host_shm`, `shm_create`, `shm_write_pixels`), the network (`tcp_connect`,
+  `tcp_send`, `tcp_receive`, `udp_open`, `udp_send`, `udp_receive`), the entropy source
+  (`os_random_bytes`, `hash_password`, which draws a salt), the closing of a host handle
+  (`host_close`) or the end of the process (`exit`, which flushes standard output). Every other
+  builtin computes, reads memory the runtime already holds, or reads a clock, and does not block.
+  A builtin the classification does not name counts as blocking: the rule fails closed, and the
+  test fails until the new builtin is classified.
+  A policy never blocks: it may not act on the world (CWE-862), and every builtin that blocks
+  does.
+- **What a function may run.** A function or policy blocks if anything it may run blocks, to a
+  fixed point: calls (methods, generic instances and interface methods are resolved to their
+  function by then), the policy of a protected function, `authorize` and the test assertions,
+  Seachest's function behind a hash builtin (so `hash_password` blocks through Seachest's seeding
+  of its generator), and a closure where it is created. Counting a closure where it is created is
+  sound because a function value is NotSendable: every closure an actor calls was created by code
+  the actor itself runs, or is held by a constant.
+- **No actor reads a constant that can hold a function value.** A constant is an object, so code
+  other than its initialiser can store a closure into one (`HS.push(...)` on a
+  `const List<fn(int) -> int>`, or an assignment to a struct constant's function field), and no
+  summary follows that store. So no actor, actor Main included, may read a constant whose type
+  can hold a function value (through optionals, lists, maps, struct fields and enum payloads):
+  `error[CWE-567]`, with the chain of calls to the read. Sequential programs keep such constants.
+  As defence in depth, a read of one also counts as running everything its initialiser may run.
+- **Actor Main's constructor may wait, within two limits.** Before its first spawn no other actor
+  exists, so a wait there can neither deadlock nor starve another actor, and A8 lets it call
+  `exit()` and the host-authority issuers, several of which block. So the waiting calls it makes
+  itself are allowed, but: (1) every closure it creates, directly or through anything it runs,
+  must not block, since a closure can be kept in Main's state and run later by a behaviour; and
+  (2) no waiting call may be reachable after its first spawn. Rule (2) is static, and A11 checks
+  it when `spawn` exists; the runtime therefore need not hold spawned actors back until the
+  constructor returns. Main's behaviours are checked like every other actor's. (David's decision 17
+  of 13 December 2026, #1094.)
+- **Waiting loops.** A loop that waits (an event loop around `display_receive`, as programs on
+  `lib/watch/` write) blocks through the builtin it waits in; `lib/watch/` itself only computes
+  how long to wait.
+
+`capstanc check --blocks files...` checks the program and then prints one line
+`blocks builtin NAME: blocks|does not block` for every builtin, and one line
+`file:line: blocks f(), which calls g(), which calls read_line() at file:line, which may wait`
+for every function and policy that may block (a closure is shown as `a closure`, an instance with
+its type arguments), then `blocks unclassified builtin: blocks`, showing that a builtin the
+classification does not name counts as blocking. `tests/blocks/table.cap` covers each way a
+blocking call can be reached. `capstanc check --blocks-as-actor FUNCTION` and
+`--blocks-as-main-new FUNCTION` apply the rule, through `check_no_blocking`, to one function as if
+it were an actor's behaviour or actor Main's constructor, so the rule is tested before actors
+exist. Only one query flag is accepted at a time.
+
 ## Concurrency: sendable classification
 
 **Status:** not yet stable. Part A4 of the concurrency plan
@@ -1206,6 +1276,7 @@ When the language gains a feature, add its area here and its tests together.
 | `decl.interface` | interfaces, impls, constraints and static dispatch |
 | `decl.try` | `Result` and `?` error propagation |
 | `decl.closure` | function types and closures |
+| `concurrency.blocks` | the blocks effect (not yet stable): which builtins and functions may wait |
 | `concurrency.sendable` | the sendable classification (not yet stable): Static, Copy, Move, NotSendable |
 | `concurrency.confined` | constants confined (not yet stable): which constants are not Static, and which functions may read them |
 | `stmt.control` | `if`, `while`, `for`, `break`, `continue` |
