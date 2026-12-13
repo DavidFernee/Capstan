@@ -51,7 +51,8 @@ The module contains no non-approved algorithm (§2.3). It has one non-approved s
 known-answer-test handle, `seachest_open_known_answer_test(entropy, nonce)`, which seeds
 the DRBG from caller-supplied bytes so that tests are reproducible. Every result from that
 handle reports `approved = false` (§4). It is a test service: only Seachest's pinned tests (and
-the Aldis known-answer tests pinned with them), built with `--seachest-tests` by the test
+the Aldis known-answer tests, pinned for the test services alone and not the module's internals),
+built with `--seachest-tests` by the test
 toolchain, may call it (CWE-489); a production compiler refuses any call to it, so no
 production program can make keys, nonces or IVs from a DRBG it seeded itself. See open item 8
 in §13.

@@ -32,6 +32,10 @@ import tempfile
 PRIV_ALL = 7
 PRIV_SEACHEST_INTERNAL, PRIV_SEACHEST_TESTS = 8, 16
 PRIV_NET_RECEIVE, PRIV_DEPENDENCY = 32, 64
+PRIV_SEACHEST_TEST_SERVICES = 128
+# The Aldis known-answer tests, which need Seachest's known-answer-test handle (a test service).
+ALDIS_KAT_TESTS = ["tests/aldis/p4_fail_closed.cap", "tests/aldis/p4_handshake.cap", "tests/aldis/p4_kat.cap",
+                   "tests/aldis/p5_kat.cap", "tests/aldis/p5_ratchet.cap"]
 
 
 def fail(msg):
@@ -109,11 +113,13 @@ def check_table(root):
     sc_tests = make_list(root, "PRIV_SEACHEST_TESTS")
     if not set(sc_compiler) <= set(compiler):
         fail("PRIV_SEACHEST_COMPILER names a file that is not the compiler's: %s" % sorted(set(sc_compiler) - set(compiler)))
-    # Seachest's own tests, and the Aldis known-answer tests, which need its known-answer-test
-    # handle (a test service) for reproducible keys; nothing else.
-    if not sc_tests or any(not (f.startswith("tests/seachest/") or re.fullmatch(r"tests/aldis/p[0-9]_[a-z_]+\.cap", f)) for f in sc_tests):
-        fail("PRIV_SEACHEST_TESTS must name Seachest's own tests and the Aldis known-answer tests, and only them: %s" % sc_tests)
-    seachest_roles = PRIV_SEACHEST_INTERNAL | PRIV_SEACHEST_TESTS
+    if not sc_tests or any(not f.startswith("tests/seachest/") for f in sc_tests):
+        fail("PRIV_SEACHEST_TESTS must name Seachest's own tests and only them: %s" % sc_tests)
+    # The tests granted Seachest's test services alone: exactly the five Aldis known-answer tests.
+    sc_services = make_list(root, "PRIV_SEACHEST_TEST_SERVICES")
+    if sorted(sc_services) != ALDIS_KAT_TESTS:
+        fail("PRIV_SEACHEST_TEST_SERVICES must be exactly the Aldis known-answer tests %s: %s" % (ALDIS_KAT_TESTS, sc_services))
+    seachest_roles = PRIV_SEACHEST_INTERNAL | PRIV_SEACHEST_TESTS | PRIV_SEACHEST_TEST_SERVICES
     want = {}
     for f in compiler + compiler_test:
         want[digest_of(root, f)] = (f, PRIV_ALL | (PRIV_SEACHEST_INTERNAL if f in sc_compiler else 0))
@@ -136,6 +142,11 @@ def check_table(root):
         if digest in want:
             fail("%s has the text of a module of another list" % f)
         want_test[digest] = (f, PRIV_SEACHEST_TESTS)
+    for f in sc_services:
+        digest = digest_of(root, f)
+        if digest in want_test:
+            fail("%s has the text of a module of another list" % f)
+        want_test[digest] = (f, PRIV_SEACHEST_TEST_SERVICES)
     # What the Aldis known-answer tests run besides Seachest: dependencies with no privilege, in
     # the test table only, so that those tests keep their Seachest test role (closure rule).
     for f in make_list(root, "PRIV_SEACHEST_TEST_DEPENDENCIES"):
@@ -194,8 +205,8 @@ def check_table(root):
         if digest_of(root, path) in pinned:
             fail("the %s table pins itself" % which)
     # Option B: the production table pins no Seachest test, so no production build has its role.
-    if any(p & PRIV_SEACHEST_TESTS for p in table_rows(root, table[0]).values()):
-        fail("the production table pins a text with Seachest's test role")
+    if any(p & (PRIV_SEACHEST_TESTS | PRIV_SEACHEST_TEST_SERVICES) for p in table_rows(root, table[0]).values()):
+        fail("the production table pins a text with Seachest's test role or its test services")
     if any(p >> 8 for p in table_rows(root, table[0]).values()):
         fail("the production table has a gated row (a test-only privilege)")
     # No production list names a test file (review of #1074 and #1085: a test pinned in the

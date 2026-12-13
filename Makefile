@@ -124,9 +124,7 @@ PRIV_NET_RECEIVE_TESTS = tests/net/tcp4_client.cap tests/net/tcp_client.cap test
 # seachest_internals_granted): the compiler modules that call sc_sha256 (a production privilege),
 # and Seachest's own tests that need its internals, its test services or its clock and jitter
 # controls, which only the test table pins (PRIV_TABLE_TEST), for the test compiler's
-# --seachest-tests. The Aldis known-answer tests are pinned there too: they need Seachest's
-# known-answer-test handle (a test service, CWE-489: its DRBG is seeded from their own bytes) to
-# make reproducible keys. A file's path grants nothing, so tests/seachest/evil.cap is an ordinary
+# --seachest-tests. A file's path grants nothing, so tests/seachest/evil.cap is an ordinary
 # program. Adding a file to either list is a change of authority and is reviewed as one.
 PRIV_SEACHEST_COMPILER = compiler/native.cap compiler/seachest_pin.cap compiler/privileged_pin.cap
 PRIV_SEACHEST_TESTS = tests/seachest/acvp/runner.cap \
@@ -150,12 +148,13 @@ PRIV_SEACHEST_TESTS = tests/seachest/acvp/runner.cap \
                   tests/seachest/timer/timer.cap \
                   tests/seachest/timer/variants.cap \
                   tests/seachest/timing/timing.cap \
-                  tests/seachest/zeroise/zeroise.cap \
-                  tests/aldis/p4_fail_closed.cap \
-                  tests/aldis/p4_handshake.cap \
-                  tests/aldis/p4_kat.cap \
-                  tests/aldis/p5_kat.cap \
-                  tests/aldis/p5_ratchet.cap
+                  tests/seachest/zeroise/zeroise.cap
+# The Aldis known-answer tests need Seachest's known-answer-test handle (a test service, CWE-489:
+# its DRBG is seeded from their own bytes) to make reproducible keys, and nothing else of
+# Seachest's test authority: pinned in the test table only, for the test services alone
+# (PRIV_SEACHEST_TEST_SERVICES), not Seachest's internals, clock or jitter controls.
+PRIV_SEACHEST_TEST_SERVICES = tests/aldis/p4_fail_closed.cap tests/aldis/p4_handshake.cap \
+                  tests/aldis/p4_kat.cap tests/aldis/p5_kat.cap tests/aldis/p5_ratchet.cap
 # What the Aldis known-answer tests run besides Seachest: pinned, in the test table only, as
 # dependencies without a privilege of their own (PRIV_DEPENDENCY), so that the tests keep their
 # Seachest test role under the closure rule (compiler/checker.cap, privilege_closure).
@@ -188,10 +187,11 @@ PRIV_TEST_MODULES = $(shell grep -v '^\#' tests/privileged-test-modules.txt)
 
 # The test table: the production table, Seachest's tests (PRIV_SEACHEST_TESTS) and the fixed test
 # modules (PRIV_TEST_MODULES). Only the test toolchain is built with it.
-$(PRIV_TABLE_TEST): Makefile tools/privileged_table.py tests/privileged-test-modules.txt $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT) $(PRIV_SEACHEST_COMPILER) $(PRIV_SEACHEST_TESTS) $(PRIV_SEACHEST_TEST_DEPENDENCIES) $(PRIV_DEPENDENCIES) $(PRIV_NET_RECEIVE) $(PRIV_NET_RECEIVE_TESTS) $(PRIV_TEST_MODULES)
+$(PRIV_TABLE_TEST): Makefile tools/privileged_table.py tests/privileged-test-modules.txt $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT) $(PRIV_SEACHEST_COMPILER) $(PRIV_SEACHEST_TESTS) $(PRIV_SEACHEST_TEST_SERVICES) $(PRIV_SEACHEST_TEST_DEPENDENCIES) $(PRIV_DEPENDENCIES) $(PRIV_NET_RECEIVE) $(PRIV_NET_RECEIVE_TESTS) $(PRIV_TEST_MODULES)
 	@mkdir -p build
 	python3 -I tools/privileged_table.py $@ --compiler $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) --file-bytes $(PRIV_FILE_BYTES) --json-text $(PRIV_JSON_TEXT) \
 	    --seachest-compiler $(PRIV_SEACHEST_COMPILER) --seachest-tests $(PRIV_SEACHEST_TESTS) \
+	    --seachest-test-services $(PRIV_SEACHEST_TEST_SERVICES) \
 	    --dependencies $(PRIV_DEPENDENCIES) $(PRIV_SEACHEST_TEST_DEPENDENCIES) --net-receive $(PRIV_NET_RECEIVE) \
 	    --net-receive-tests $(PRIV_NET_RECEIVE_TESTS) --test-modules $(PRIV_TEST_MODULES)
 
