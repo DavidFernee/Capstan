@@ -227,7 +227,7 @@ These are listed with their handling in `CCAM-V02-VALIDATOR.md` §4. In order of
    `write_stdout` is);
 4. **Q-G1** globals (constants);
 5. **Q-O1** `unbox` (`int?`, `bool?`);
-6. **Q-R1, Q-R2, Q-R3, Q-V2, Q-S1, Q-S2, Q-L1, Q-L3, Q-L4, Q-L5, Q-B1**: smaller points.
+6. **Q-R1, Q-R2, Q-R3, Q-V2, Q-S1, Q-S2, Q-L1, Q-L3, Q-L4, Q-L5, Q-B1**: smaller points; and two from the independent review: **Q-L6** (whether `bytes_from_byte` may make trusted bytes, since integers carry no label) and **Q-E3** (exit codes outside 0..255).
 
 ### 6.2 What the language has and the profile lacks
 
