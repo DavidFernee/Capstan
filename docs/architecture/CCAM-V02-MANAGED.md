@@ -1,10 +1,14 @@
 # CCAM v0.2-M: the managed profile
 
-**Status:** proposed normative profile, for approval as an amendment to the native
-compiler RFC (`NATIVE-COMPILER-ARCHITECTURE-RFC.md`, Amendment 1). Nothing here is
-implemented yet: no v0.2-M validator, evaluator, lowering, native lowering or proof is
-claimed. CCAM v0.1 (`CCAM.md`) is unchanged and remains a strict subset: every valid
-v0.1 program is a valid v0.2-M program with the same meaning.
+**Status:** normative. RFC Amendment 1 was approved on 13 December 2026
+(`DECISIONS-2026-12-13.md`, decision 1). Group 1 of the profile's amendment
+(`docs/proposals/CCAM-V02-M-AMENDMENT-1.md`) was accepted the same day (decision 6), and the
+profile is completed in place as `ccam-0.2-m`. The validator and reference evaluator are in
+Capstan (`verification/ccam_m*.cap`; notes and open questions in `CCAM-V02-VALIDATOR.md`).
+Points still open (the amendment's groups 2 and 3) are rejected by the validator as
+`undecided:<question>`. No lowering, native lowering or proof is claimed yet. CCAM v0.1
+(`CCAM.md`) is unchanged and remains a strict subset: every valid v0.1 program is a valid
+v0.2-M program with the same meaning.
 
 **Purpose:** define the abstract machine that the whole Capstan language lowers to, so
 that CCAM can be the single semantic authority for the native compiler (RFC §3.3) and
@@ -30,6 +34,7 @@ or a security property that the machine itself can check.
 | Allocation cost and fuel | Each instruction one step; allocation additionally charges the heap envelope (section 7) | Keeps v0.1's step rule unchanged. |
 | Trusted handle components | None in the semantics: references are opaque values; native representation is a backend obligation (section 11) | No pointer, address or integer is ever a reference. |
 | Object format | Out of scope; per-target | RFC §10. |
+| Generics | **Monomorphised before lowering**; CCAM never sees a type parameter | V0.5-DESIGN §1 (amendment 1, G1-14). |
 
 Bounded scratch regions (`CCAM-MEMORY-EXTENSION.md`) remain a separate profile for
 frame-scoped workspaces; nothing here depends on them.
@@ -68,7 +73,12 @@ A program carries a closed table of descriptors, validated in full before execut
 - **Array** `A`: one element register type. Every array object has a fixed length set at
   allocation.
 - **Variant group** `G`: a closed set of record descriptors that share a tag; used for
-  source enums. `ref G` holds a reference to any member; `match_tag` branches on which.
+  source enums, and for function values, which the compiler defunctionalises into enums
+  before checking (SPEC, "Function types and closures"; there is no indirect call). `ref G`
+  holds a reference to any member. A record belongs to at most one group. A member's
+  reference becomes a `ref G` only through `as_group`, and a `ref G` becomes a member's
+  reference only through `match_tag`, which must list every member; `get_field` does not apply
+  to `ref G`. So no instruction can treat one variant as another.
 
 Descriptor identities are module-qualified names, canonical after linking; two
 descriptors with the same name are a validation error. A descriptor cannot refer to an
@@ -105,8 +115,16 @@ the following, whatever the program says:
 | any | `tainted` | `taint` (always allowed: it only loses trust) |
 | `trusted` | `secret` | `secret_env` and the hashing intrinsics |
 
-The audited escape hatch `trust(t, reason)` lowers to a `relabel` that carries its
-reason string in the program's audit table; the validator lists every such site.
+There is no escape hatch: `trust()` is deleted from the language (S0 of the sink types), and
+no audited relabel exists (amendment 1, G1-12).
+
+**Literals** may carry `trusted`, `tainted`, `html`, `log` or `csv`, never `secret` (a secret in
+the program text would be a hard-coded credential, CWE-798). **Concatenation** follows SPEC's
+rule for `+`: `trusted+trusted` gives `trusted`; `tainted` with `trusted` or `tainted` gives
+`tainted`; `html` with `html` or `trusted` gives `html`; `log+log` gives `log`; `csv+csv` gives
+`csv`. `LogText` and `CsvText` join only fixed text, so the lowering emits fixed text as a
+literal with that label and passes computed text through the escaper; `log` or `csv` joined
+to a `trusted` value is invalid (G1-9, G1-10).
 
 This is the profile's main security addition over v0.1. The source checker already
 enforces these rules; the CCAM validator enforces them again, on the program actually
@@ -123,6 +141,9 @@ The heap is a finite partial map from identities to objects:
 - `Bytes(L, b0 … bn-1)`, immutable, `0 <= bi <= 255`;
 - `Box(int | bool, v)`, immutable, for `int?` and `bool?` payloads.
 
+`new_record` initialises every field (SPEC: a struct literal names every field, CWE-908), so
+`uninitialised_field` arises only for globals (§5a) and as a defensive trap.
+
 Allocation always yields an identity distinct from every identity allocated before in
 the same execution. Reading an uninitialised field or cell traps
 (`uninitialised_field`). Objects are never freed by the program.
@@ -131,6 +152,40 @@ the same execution. Reading an uninitialised field or cell traps
 unreachable objects are reclaimed, or the order of identities. An implementation may
 reclaim any object not reachable from the roots (all registers of all frames, all
 globals, and the capability table) through reference fields, cells and boxes.
+
+## 5a. Globals
+
+Source constants become **globals** (amendment 1, G1-6). A program may name a globals record
+descriptor, all of whose fields are immutable, and an **init** function, which takes no
+arguments, returns nothing, is not the entry and is called by no instruction. Before anything
+runs, the machine allocates the globals record with every field uninitialised and runs init;
+when init returns, the entry starts. `init_global` writes a field once and is valid only in
+init. `get_global` reads a field. The validator proves definite assignment over init's control
+flow (SPEC makes reading a constant before it has a value a compile error, CWE-457): no field is
+written twice on any path, loops included; nothing init reads, itself or through the functions
+it calls, is read before it is written on every path; and every field is written on every path
+to init's return. So a second write (`already_initialised`) and a read of an unset field
+(`uninitialised_field`) are validation errors, and the evaluator's traps for them are only
+defensive. The globals record is made by the machine alone: no `new_record` builds one, and it
+is no variant member. The globals record is a root. No instruction can change a constant after
+init.
+
+**Immutable binding, not deep immutability.** As in SPEC, what cannot change is the binding: a
+globals field always refers to the same value. The object it refers to may be changed by
+sequential code where its own type allows (an array cell, a mutable record field): SPEC lets a
+program change a constant's object (`C.push(...)` on a `const List`; "sequential programs keep
+such constants"), and the validator accepts what the checker accepts (I8). The validator
+computes, for each globals field, whether it is **Static** in SPEC's sense ("Concurrency:
+constants confined"), failing closed where CCAM cannot yet tell: its type is `int` or `bool`
+or an optional of these, or it is a byte string initialised by a literal (every path writes it
+from a `bytes_lit`). Every other field (records, arrays, every variant group, computed strings)
+is **confined**, however immutable it is. SPEC's payload-free enums are Static, but in CCAM a
+defunctionalised function value with no captures (G1-13) is the same shape, a group of
+field-less records, and function values are confined (decision 17); so every group is confined
+until the profile can mark a plain source enum positively. The
+actor profile (amendment 1, G3-1) enforces A5 (an actor other than `Main` reads only Static
+globals) and decision 17 (no actor reads a global that can hold a function value) on this
+classification.
 
 ## 6. Instructions
 
@@ -141,7 +196,7 @@ the first failing check determines the trap.
 | Instruction | Fields | Semantics and checks |
 |---|---|---|
 | `new_record` | `dst, desc, args` | Allocate a record of `desc` with fields initialised from `args` in order (types exact); `heap_exhausted` per section 7. |
-| `get_field` | `dst, obj, field` | `obj` non-`None`; field initialised; result type exact. |
+| `get_field` | `dst, obj, field` | `obj` a non-optional `ref D` (the lowering unwraps optionals first, as SPEC's `if (let …)` requires); field initialised; result type exact. |
 | `set_field` | `obj, field, src` | field mutable; `src` type exact. |
 | `new_array` | `dst, desc, len, init` | `0 <= len <= 2^31`; else `invalid_length`. Every cell set to `init`. |
 | `array_len` | `dst, arr` | |
@@ -160,16 +215,18 @@ the first failing check determines the trap.
 | `some`, `unwrap` | `dst, src` | `unwrap` traps `none_unwrapped` on `None`. |
 | `const_none` | `dst` | `dst` must be an optional type. |
 | `branch_none` | `src, if_none, if_some` | |
-| `box`, `unbox` | `dst, src` | for `int?` and `bool?`. |
-| `match_tag` | `obj, desc_targets, default` | jump by the record descriptor of `obj` within a variant group. |
+| `box`, `unbox` | `dst, src` | for `int?` and `bool?`; `unbox` traps `none_unwrapped` on `None`. |
+| `as_group` | `dst, src` | `src` is `ref D`, `dst` is `ref G`, and D is a member of G. Cannot fail. |
+| `match_tag` | `obj, cases` | `obj` is a non-optional `ref G`; `cases` lists every member of G exactly once as `{desc, dst, target}`. Writes the narrowed `ref D` to the case's `dst` and jumps to its `target`. No default. A terminator. Each case's target is distinct and is entered only from this `match_tag` (no other jump, branch or fall-through reaches it, and it is not the function's first instruction). |
+| `get_global` | `dst, field` | §5a; a read before the write is a validation error (defensive trap `uninitialised_field`). |
+| `init_global` | `field, src` | §5a; only in init; a second write is a validation error (defensive trap `already_initialised`). |
 | `ref_same` | `dst, a, b` | identity equality, for policy-grant role binding only (SPEC: struct identity is not a general `==`). |
 | `check` | `cond, diag` | if `cond` is false, trap `check_failed` with detail `diag` (section 10). |
 | `secret_eq` | `dst, a, b` | constant-time comparison obligation (section 11). |
 | `intrinsic` | `dst, name, args` | a closed table of library primitives that are not expressible more cheaply in the machine (hashing, key derivation, `validate_*`, `escape_*`); each has a reference definition in Capstan and a declared label signature. |
 | `effect` | `dst, cap, op, args` | section 8. |
 
-Globals are a record held in a distinguished root the entry frame receives; there are no
-other globals.
+Globals are the record of §5a; there are no other globals.
 
 ## 7. Resources
 
@@ -230,7 +287,7 @@ Outcomes extend v0.1: `Halt(v)`, `HaltVoid`, `Exit(code)`, or `Trap(code, functi
 detail)`.
 
 New trap codes: `index_out_of_bounds`, `invalid_length`, `invalid_byte`,
-`none_unwrapped`, `uninitialised_field`, `heap_exhausted`, `check_failed`,
+`none_unwrapped`, `uninitialised_field`, `already_initialised`, `heap_exhausted`, `check_failed`,
 `effect_failed`, and the defensive `invalid_reference`, `descriptor_mismatch` (which
 validation makes unreachable).
 
@@ -291,5 +348,7 @@ native builds on the conformance programs.
 ## 14. Versioning
 
 The profile name is `ccam-0.2-m`. A program declares it in its envelope; a v0.1
-implementation rejects it. Existing v0.1 instructions keep their meaning. New
+implementation rejects it. Amendment 1 completes this profile in place (decision 6 of 13
+December 2026), because no proof had yet been stated against it; once its open points are
+decided and proofs are stated, it is frozen, and later changes need a new version. Existing v0.1 instructions keep their meaning. New
 instructions, labels, effects or descriptor kinds need a new profile version.
