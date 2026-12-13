@@ -217,6 +217,10 @@ wp="$tmp/wholepin"; mkdir -p "$wp/full" "$wp/part" "$wp/edit"
 pins="$($PY -c 'import hashlib,sys;print(",".join(sorted(hashlib.sha256(open(f,"rb").read()).hexdigest() for f in sys.argv[1:])))' $SRC)"
 if grep -qF "$pins" "$ROOT/build/stage3.c"; then ok "whole-program pins: the compiler carries the pins of exactly its own sources"
 else bad "whole-program pins" "build/stage3.c does not carry the pins of the compiler's sources"; fi
+# A native build links the runtime given with --rt; it is not one of the program's own files, so a
+# native compiler also carries exactly the pins of the compiler's sources.
+if "$C" native --seachest-tests -o "$wp/n1" --rt "$ROOT/lib/native/rt.cap" $SRC >/dev/null 2>&1 && grep -qaF "$pins" "$wp/n1"; then ok "whole-program pins: a native compiler carries the pins of its sources, without the runtime"
+else bad "whole-program pins (native)" "the native compiler does not carry the pins of the compiler's sources"; fi
 cat > "$wp/attack.cap" <<'CAP'
 export int strip(Tainted int x) { return unmark(x); }
 CAP
