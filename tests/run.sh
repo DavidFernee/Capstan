@@ -1439,6 +1439,48 @@ for f in $(grep -l '^// expect-stage0: ' "$ROOT"/tests/reject/*.cap); do
   if [[ $code -eq 101 ]] && grep -qF -- "$s0want" <<<"$err"; then ok "${f#$ROOT/tests/}  (stage 0 stops: $s0want)"; else bad "${f#$ROOT/tests/}" "stage 0: exit $code: $err"; fi
 done
 
+# Concurrency A6: the blocks effect. Which builtins and functions may wait, from
+# `capstanc check --blocks`, against the table's `// blocks:` comments and the class of every builtin.
+section "blocks: what may wait, through calls, closures, generics, methods and policies (concurrency A6)"
+if out="$($PY "$ROOT/tests/blocks/run.py" "$C" "$ROOT/tests/blocks/builtins.txt" "$ROOT/tests/blocks/table.cap" 2>&1)"; then ok "$out"; else bad "blocks effect" "$out"; fi
+# Negative control: a builtin whose recorded class differs is caught.
+sed 's/^read_line: blocks$/read_line: does not block/' "$ROOT/tests/blocks/builtins.txt" >"$tmp/builtins.txt"
+if out="$($PY "$ROOT/tests/blocks/run.py" "$C" "$tmp/builtins.txt" "$ROOT/tests/blocks/table.cap" 2>&1)"; then bad "blocks effect" "a changed builtin class was not caught"
+elif grep -qF "builtin classes differ" <<<"$out"; then ok "blocks: a builtin's changed class is caught"
+else bad "blocks effect" "$out"; fi
+if out="$("$C" build -o "$tmp/x.c" --blocks "$ROOT/tests/blocks/table.cap" 2>&1)"; then bad "blocks effect" "--blocks accepted outside check"
+elif grep -qF -- "--blocks applies to check only" <<<"$out"; then ok "--blocks applies to check only"
+else bad "blocks effect" "$out"; fi
+# A9's rule through its entry point, check_no_blocking: a function that may wait is refused as an
+# actor's behaviour and accepted as actor Main's constructor, which runs before any other actor.
+if out="$("$C" check --blocks-as-actor through "$ROOT/tests/blocks/table.cap" 2>&1)"; then bad "blocks effect" "through() accepted as an actor's behaviour"
+elif grep -qF "error[CWE-833]: function through (checked as the behaviour of an actor) may block: through(), which calls asks(), which calls read_line() at" <<<"$out"; then ok "blocks: a behaviour that may wait is refused (CWE-833)"
+else bad "blocks effect" "$out"; fi
+if out="$("$C" check --blocks-as-main-new through "$ROOT/tests/blocks/table.cap" 2>&1)" && [[ -z "$out" ]]; then ok "blocks: actor Main's constructor may wait"
+else bad "blocks effect" "Main's constructor refused: $out"; fi
+if out="$("$C" check --blocks-as-actor closure_free "$ROOT/tests/blocks/table.cap" 2>&1)" && [[ -z "$out" ]]; then ok "blocks: a behaviour that never waits is accepted"
+else bad "blocks effect" "closure_free() refused: $out"; fi
+# No actor, actor Main included, may read a constant that can hold a function value: code other
+# than the initialiser can store a closure into it (a List push, a struct field assignment).
+for f in escape_list escape_struct; do
+  for how in actor main-new; do
+    if out="$("$C" check --blocks-as-$how behave "$ROOT/tests/blocks/$f.cap" 2>&1)"; then bad "blocks effect" "$f.cap: behave() accepted (--blocks-as-$how)"
+    elif grep -qF "error[CWE-567]: function behave (checked as" <<<"$out" && grep -qF "may read a constant that can hold a function value" <<<"$out"; then ok "blocks: $f.cap, reading a function-holding constant is refused (--blocks-as-$how)"
+    else bad "blocks effect" "$f.cap: $out"; fi
+  done
+done
+# Actor Main's constructor may wait itself, but no closure it creates, directly or through a call,
+# may block (a behaviour could run it later).
+for fn in ctor_keeps ctor_through; do
+  if out="$("$C" check --blocks-as-main-new $fn "$ROOT/tests/blocks/main_constructor.cap" 2>&1)"; then bad "blocks effect" "$fn accepted as actor Main's constructor"
+  elif grep -qF "error[CWE-833]: function $fn (checked as actor Main's constructor) creates a closure at" <<<"$out"; then ok "blocks: actor Main's constructor creating a closure that may block is refused ($fn)"
+  else bad "blocks effect" "$fn: $out"; fi
+done
+if out="$("$C" check --blocks-as-main-new ctor_waits "$ROOT/tests/blocks/main_constructor.cap" 2>&1)" && [[ -z "$out" ]]; then ok "blocks: actor Main's constructor may itself wait"
+else bad "blocks effect" "ctor_waits refused: $out"; fi
+if out="$("$C" check --blocks --sendable "$ROOT/tests/blocks/table.cap" 2>&1)"; then bad "blocks effect" "two query flags accepted"
+elif grep -qF "only one query flag at a time" <<<"$out"; then ok "blocks: only one query flag at a time"
+else bad "blocks effect" "$out"; fi
 # Concurrency A4: the sendable class of every type kind (Static, Copy, Move, NotSendable), from
 # `capstanc check --sendable`, against the table's `// sendable:` comments.
 section "sendable: the classification of every type kind (concurrency A4)"

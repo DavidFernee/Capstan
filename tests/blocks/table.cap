@@ -1,0 +1,95 @@
+// spec: concurrency.blocks
+// The blocks effect (concurrency A6; docs/SPEC.md, "Concurrency: the blocks effect"). Nothing an
+// actor runs may wait. Actors do not exist yet, so nothing is refused: `capstanc check --blocks`
+// reports, for every function and policy that may block, the chain to the waiting builtin,
+// through calls, methods, generic instances, interface methods, closures, policies, protected
+// functions and Seachest's functions behind the hash builtins. tests/blocks/run.py checks every
+// `// blocks:` comment against that report (each `;`-separated part in exactly one report line
+// for that source line; a line without the comment has no report), and the class of every
+// builtin against tests/blocks/builtins.txt. Stage 0 performs none of this.
+
+struct Box<T> {
+    T value;
+    T get() { if (let _l = read_line(8)) { return self.value; } return self.value; } // blocks: Box<int>.get(), which calls read_line()
+    T peek() { return self.value; }
+}
+struct User { int id; }
+interface Show<T> { string show(T self); }
+impl Show<int> for int { string show(int self) { flush(); return int_to_str(self); } } // blocks: which calls flush()
+
+int pure(int n) { return n * 2 + int_to_str(n).len(); }
+int clocks(MonotonicClock m) { return clock_now_ms(m) + pure(1); }
+string hashes(string s) { if (verify_password(s, hash(s))) { return hash(s); } return ""; }
+
+int asks() { if (let line = read_line(64)) { return line.len(); } return 0; }  // blocks: asks(), which calls read_line()
+int through() { return asks() + pure(2); }          // blocks: through(), which calls asks(), which calls read_line()
+int deeper() { return through(); }                  // blocks: deeper(), which calls through(), which calls asks()
+int files() { if (let t = read_file("x.txt", 64)) { return t.len(); } return 0; } // blocks: files(), which calls read_file()
+bool writes() { return write_file("out.txt", "x"); } // blocks: writes(), which calls write_file()
+void says() { println("hello"); }                   // blocks: says(), which calls println()
+void runs() { run("true"); }                         // blocks: runs(), which calls run()
+string salts(string pw) { return hash_password(pw); } // blocks: salts(), which calls seachest_builtin_hash_password()
+int even(int n) { if (n > 0) { return odd(n - 1); } return 1; } // blocks: even(), which calls odd(), which calls asks()
+int odd(int n) { if (n > 0) { return even(n - 1); } return asks(); } // blocks: odd(), which calls asks()
+int loops(DisplayConnection c) {                    // blocks: loops(), which calls display_receive()
+    int got = 0;
+    for (int i = 0; i < 3; i += 1) {
+        if (let t = display_receive(c, 64, 100)) { got += t.len(); }
+    }
+    return got;
+}
+
+T pick<T>(List<T> xs, T fallback) {                 // blocks: pick<int>(), which calls asks()
+    if (xs.len() > asks()) { return xs[0]; }
+    return fallback;
+}
+T keep<T>(T x) { return x; }
+int generic() { return pick(new List<int>(), keep(1)); } // blocks: generic(), which calls pick<int>()
+int method() { Box<int> b = new Box<int>{value: 1}; return b.get(); } // blocks: method(), which calls Box<int>.get()
+int method_free() { Box<int> b = new Box<int>{value: 1}; return b.peek(); }
+string shows<T: Show<T>>(T x) { return x.show(); }  // blocks: shows<int>(), which calls Show<int>.show for int()
+string interface_call() { return shows(7); }        // blocks: interface_call(), which calls shows<int>()
+
+int closure_made() {                                // blocks: closure_made(), which calls a closure, which calls asks()
+    fn(int) -> int f = |int n| -> int { return n + asks(); }; // blocks: a closure, which calls asks()
+    return f(1);
+}
+int closure_free() { fn(int) -> int g = |int n| -> int { return pure(n); }; return g(2); }
+
+// A constant can hold closures its initialiser made, which actor Main may read (A5): a read of
+// such a constant counts as running everything its initialiser may run.
+List<fn(int) -> int> make_handlers() {               // blocks: make_handlers(), which calls a closure, which calls asks()
+    List<fn(int) -> int> hs = new List<fn(int) -> int>();
+    hs.push(|int n| -> int { return n + asks(); });   // blocks: a closure, which calls asks()
+    return hs;
+}
+const List<fn(int) -> int> HANDLERS = make_handlers();
+int behaviour_like() { fn(int) -> int h = HANDLERS[0]; return h(2); } // blocks: behaviour_like(), which calls the closures held by constant 'HANDLERS', which calls make_handlers()
+struct Hook { fn(int) -> int act; }
+Hook make_hook() { return new Hook{act: |int n| -> int { return n + asks(); }}; } // blocks: make_hook(), which calls a closure ; a closure, which calls asks()
+const Hook HOOK = make_hook();
+int hooked() { fn(int) -> int h = HOOK.act; return h(3); } // blocks: hooked(), which calls the closures held by constant 'HOOK', which calls make_hook()
+const List<fn(int) -> int> QUIET = new List<fn(int) -> int>();
+int quiet() { return QUIET.len(); }                 // a constant whose initialiser runs nothing that waits
+
+policy Reads(User u) {                              // blocks: Reads(), which calls read_file()
+    if (u.id <= 0) { return false; }
+    if (let t = read_file("allow.txt", 64)) { return t.len() > 0; }
+    return false;
+}
+protected(Reads) int guarded(Grant<Reads> g, User u) { return u.id; } // blocks: guarded(), which calls Reads()
+int authorises(User u) { if (let _g = authorize Reads(u)) { return 1; } return 0; } // blocks: authorises(), which calls Reads()
+
+int main() {                                        // blocks: main(), which calls
+    if (let m = host_clock()) { println(int_to_str(clocks(m))); }
+    println(hashes("x") + salts("y") + interface_call());
+    says();
+    runs();
+    if (!writes()) { println("not written"); }
+    println(int_to_str(deeper() + files() + even(2) + generic() + method() + method_free() + closure_made() + closure_free() + behaviour_like() + hooked() + quiet()));
+    if (let c = host_display()) { println(int_to_str(loops(c))); }
+    User u = new User{id: 1};
+    println(int_to_str(authorises(u)));
+    return 0;
+}
+test "a user without an id is denied" { assert_denied Reads(new User{id: 0}); }
