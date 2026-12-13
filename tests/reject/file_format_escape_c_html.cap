@@ -1,0 +1,13 @@
+// expect: error[CWE-434]: dir_write() writes fixed text or Bytes
+// spec: builtins.io
+// rv14 B2 (SINK-TYPES-V0.1, S2): escape_c() makes input safe inside a C string literal, not in a
+// web page. Written by a format-agnostic dir_write() under a name whose reader treats it as HTML,
+// "<script>" in the input would run. Computed text has no format, so it is not written.
+int main() {
+    if (let d = host_start_directory("write,create")) {
+        if (let t = read_line(4096)) {
+            if (dir_write(d, "evil.html", escape_c(t)) != 0) { return 1; }
+        }
+    }
+    return 0;
+}

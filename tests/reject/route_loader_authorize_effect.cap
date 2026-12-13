@@ -1,4 +1,4 @@
-// expect: but it reaches write_file()
+// expect: but it reaches sql_query()
 // spec: decl.route
 // C1: a loader that evaluates another policy reaches that policy's body too.
 struct Request { string user; int id; }
@@ -7,7 +7,7 @@ struct ViewArgs { string user; Doc doc; }
 policy CanView(string user, Doc doc) { return doc.owner == user; }
 test "deny" { assert_denied CanView("bob", new Doc{id: 1, owner: "ada"}); }
 policy Note(string u) {
-    write_file("note.log", u);
+    sql_query("INSERT INTO notes VALUES ($1)", u);
     return true;
 }
 test "deny note" { assert_denied Note("x"); }

@@ -171,6 +171,15 @@ def statement_end(text, i):
     depth = 0
     while i < len(text):
         c = text[i]
+        if c in "\"'":
+            # A C string or character literal: its brackets and semicolons are text (the
+            # compiler's own messages hold some), so step over it, escapes included.
+            q = c
+            i += 1
+            while i < len(text) and text[i] != q:
+                i += 2 if text[i] == "\\" else 1
+            i += 1
+            continue
         if c in "([{":
             depth += 1
         elif c in ")]}":
@@ -318,7 +327,8 @@ def generator_check():
     src = open(os.path.join(ROOT, "compiler", "codegen.cap")).read()
     allowed = None
     for n, line in enumerate(src.split("\n"), 1):
-        m = re.match(r"string (\w+)\(", line)
+        # A generator returns string, or C source as CSource or CChunk (CSOURCE-V0.2).
+        m = re.match(r"(?:string|CSource|CChunk) (\w+)\(", line)
         if m:
             allowed = m.group(1) in ("emit_heap_store", "emit_fresh_init")
         lits = re.findall(r'"((?:[^"\\]|\\.)*)"', line)
@@ -402,13 +412,19 @@ TEMP = r"[A-Za-z_]\w*"
 def object_before(c_text, i):
     """The expression whose `->` starts at i: identifiers, `->`, `.`, and balanced
     parentheses or brackets, read backwards."""
+    # The emitter writes `o -> f` with spaces, as C source built as CSource separates tokens
+    # (CSOURCE-V0.2): spaces right before a `->` belong to it.
     j = i
+    while j > 0 and c_text[j - 1] == " ":
+        j -= 1
     while j > 0:
         c = c_text[j - 1]
         if c.isalnum() or c == "_" or c == ".":
             j -= 1
         elif c == ">" and j >= 2 and c_text[j - 2] == "-":
             j -= 2
+            while j > 0 and c_text[j - 1] == " ":
+                j -= 1
         elif c in ")]":
             close, open_ = c, "(" if c == ")" else "["
             depth = 0
@@ -427,7 +443,7 @@ def object_before(c_text, i):
     return c_text[j:i]
 
 
-STORE_ARROW = re.compile(r"->(\w+)((?:\s*\.\s*\w+|\s*\[[^\]]*\])*)\s*(=|\+=|-=|\*=|/=|\|=|&=|\^=|<<=|>>=)(?!=)")
+STORE_ARROW = re.compile(r"->\s*(\w+)((?:\s*\.\s*\w+|\s*\[[^\]]*\])*)\s*(=|\+=|-=|\*=|/=|\|=|&=|\^=|<<=|>>=)(?!=)")
 
 
 def generated_check(c_text, name):
@@ -438,7 +454,8 @@ def generated_check(c_text, name):
     count = 0
     for m in STORE_ARROW.finditer(c_text):
         count += 1
-        obj = object_before(c_text, m.start())
+        raw = object_before(c_text, m.start())
+        obj = raw.strip()
         plain = re.fullmatch(TEMP, obj) is not None and not m.group(2).strip()
         rhs_start = m.end()
         end = statement_end(c_text, rhs_start)
@@ -446,13 +463,13 @@ def generated_check(c_text, name):
         if plain and m.group(3) == "=" and after.startswith(" cap_gc_wb(%s);" % obj):
             continue
         rhs = c_text[rhs_start:end].strip().rstrip(";").strip()
-        k = c_text.rfind(" *%s = (" % obj, 0, m.start()) if plain else -1
+        k = max(c_text.rfind(" *%s = (" % obj, 0, m.start()), c_text.rfind(" * %s = (" % obj, 0, m.start())) if plain else -1
         if k >= 0 and m.group(3) == "=" and re.fullmatch(r"-?\d+|" + TEMP, rhs):
             alloc_end = statement_end(c_text, k + 1)
             alloc_stmt = c_text[k:alloc_end]
-            between = c_text[alloc_end:m.start() - len(obj)]
-            if re.fullmatch(r" \*%s = \(\w+ \*\)cap_alloc\(sizeof\(\w+\)\);" % re.escape(obj), alloc_stmt) and \
-               re.fullmatch(r"(\s*%s->\w+ = (-?\d+|%s);)*\s*" % (re.escape(obj), TEMP), between):
+            between = c_text[alloc_end:m.start() - len(raw)]
+            if re.fullmatch(r" \* ?%s = \(\w+ \*\)cap_alloc\(sizeof\(\w+\)\);" % re.escape(obj), alloc_stmt) and \
+               re.fullmatch(r"(\s*%s\s*->\s*\w+ = (-?\d+|%s);)*\s*" % (re.escape(obj), TEMP), between):
                 continue
         line = c_text.count("\n", 0, m.start()) + 1
         errors.append(f"{name}:{line}: store {obj}{m.group(0)[:40]}... is neither barriered nor a fresh initialisation")
@@ -464,16 +481,22 @@ def corpus_check(capstanc):
     total = 0
     makefile = open(os.path.join(ROOT, "Makefile")).read()
     src = re.search(r"^SRC\s*=\s*(.*)$", makefile, re.M).group(1).split()
-    jobs = [("compiler", ["build", "--seachest-tests"] + [os.path.join(ROOT, s) for s in src])]
+    # The compiler reaches Seachest's internals by its pinned text, with no option; a program
+    # whose flags hold a test option is built by the test compiler (option B, CSOURCE-V0.2 §12).
+    test_compiler = os.path.join(ROOT, "build", "capstanc-test")
+    jobs = [("compiler", ["build"] + [os.path.join(ROOT, s) for s in src])]
     for d in ("tests/accept", "tests/gc", "tests/runtime", "examples"):
         full = os.path.join(ROOT, d)
         for f in sorted(os.listdir(full)):
             if f.endswith(".cap"):
-                jobs.append((os.path.join(d, f), ["build", os.path.join(full, f)]))
+                # A program's own compiler flags (its `// flags:` line), as tests/run.sh builds it.
+                flags = re.findall(r"^// flags: (.*)$", open(os.path.join(full, f), encoding="latin-1").read(), re.M)
+                jobs.append((os.path.join(d, f), ["build"] + (flags[0].split() if flags else []) + [os.path.join(full, f)]))
     with tempfile.TemporaryDirectory() as tmp:
         for name, args in jobs:
             out = os.path.join(tmp, "out.c")
-            r = subprocess.run([capstanc] + args[:1] + ["-o", out] + args[1:], capture_output=True)
+            compiler = test_compiler if any(o in args for o in ("--privileged-tests", "--seachest-tests")) else capstanc
+            r = subprocess.run([compiler] + args[:1] + ["-o", out] + args[1:], capture_output=True)
             if r.returncode != 0 or not os.path.exists(out):
                 errors.append(f"{name}: did not compile, so its stores were not checked: "
                               + (r.stdout + r.stderr).decode(errors="replace")[-300:])

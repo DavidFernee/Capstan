@@ -18,5 +18,5 @@ cd "$ROOT"
 "$CAPSTANC" build -o "$OUT/census.c" compiler/ast.cap compiler/lexer.cap compiler/parser.cap \
     tools/termination/census.cap
 "$CC" -std=gnu11 -O1 -w -Iruntime "$OUT/census.c" -o "$OUT/census"
-git ls-files -z '*.cap' | xargs -0 -n 1000 "$OUT/census" > "$OUT/census.out"
+git ls-files -z '*.cap' | xargs -0 -n 1000 python3 -I -S "$ROOT/bin/capstan-launch" "$OUT/census" > "$OUT/census.out"
 python3 -I tools/termination/census.py "$OUT/census.out" --repo "$ROOT" "$@"

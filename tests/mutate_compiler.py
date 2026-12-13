@@ -35,6 +35,8 @@ import glob, os, random, re, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Decision 18: a program reaches the directories its command line names only through bin/capstan-launch.
+LAUNCH = [sys.executable, "-I", "-S", os.path.join(ROOT, "bin", "capstan-launch")]
 CC = os.environ.get("CC", "cc")
 NAMES = ("ast", "lexer", "parser", "checker", "ranges", "codegen", "native", "main")
 # Every source file of the compiler, in the Makefile's order (SRC): the modules above, which
@@ -42,10 +44,10 @@ NAMES = ("ast", "lexer", "parser", "checker", "ranges", "codegen", "native", "ma
 # tools/assurance/test_mutation_campaign.py fails if this list and the Makefile's differ.
 SOURCES = ("compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap", "compiler/ranges.cap",
            "compiler/codegen.cap", "compiler/native.cap", "compiler/seachest_embed.cap", "lib/seachest/sha256.cap",
-           "compiler/seachest_pin.cap", "compiler/main.cap")
-# The compiler reaches Seachest's internals, which only a build that says so may do (as in
-# the Makefile and tests/run.sh).
-SELF_FLAGS = ["--seachest-tests"]
+           "compiler/seachest_pin.cap", "compiler/privileged_pin.cap", "build/privileged_table.cap",
+           "compiler/authority_production.cap", "compiler/main.cap")
+# The compiler reaches Seachest's internals by its pinned text, with no option.
+SELF_FLAGS = []
 RT = os.path.join(ROOT, "runtime")
 CF = ["-O1", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-Wno-unused-parameter", "-Wno-unused-variable",
       "-Wno-unused-but-set-variable", "-Wno-infinite-recursion", "-Wno-for-loop-analysis", "-I" + RT]   # as in tests/run.sh
@@ -244,6 +246,19 @@ def _limit_output():
     resource.setrlimit(resource.RLIMIT_FSIZE, (64 << 20, 64 << 20))   # a runaway writer gets SIGXFSZ
 
 
+def launch_wrap(exe):
+    """Decision 18: exe becomes exe + ".bin", and exe a script that runs it through
+    bin/capstan-launch, as the Makefile's build/capstanc is, so that every caller (and every
+    script given it as CAPSTANC) runs the program with the directories its arguments name
+    already open."""
+    os.replace(exe, exe + ".bin")
+    launcher = os.path.join(ROOT, "bin", "capstan-launch")
+    with open(exe, "w") as f:
+        f.write('#!/bin/sh\nexec "%s" -I -S "%s" "%s.bin" "$@"\n' % (sys.executable, launcher, exe))
+    os.chmod(exe, 0o700)
+    return exe
+
+
 def run(cmd, input=None, timeout=60, env=None, cwd=None):
     """Run cmd with its output going to files capped at 64 MB, so a runaway program
     (a mutant's, say) cannot exhaust this process's memory. None on timeout."""
@@ -295,7 +310,7 @@ def oracles(mc, d):
     if r is None or r.stdout.decode(errors="replace").count(": error: ") != 1:
         return "too-deep nesting no longer stops parsing with one error"
     for f in sorted(glob.glob(os.path.join(ROOT, "tests/runtime/*.cap"))):
-        r = run([mc, "build", "-o", out, f])
+        r = run([mc, "build", "-o", out] + (expect(f, "flags") or "").split() + [f])
         if r is None or r.returncode != 0 or run([CC] + CF + [out, "-o", exe]).returncode != 0:
             return f"{os.path.relpath(f, ROOT)} no longer compiles"
         env = dict(os.environ)
@@ -312,7 +327,7 @@ def oracles(mc, d):
         io = "/tests/io/" in f
         stdin = open(f[:-4] + ".in", "rb").read() if io else b""
         scratch = tempfile.mkdtemp(dir=d)
-        p = run([exe] + ([scratch] if io else []), input=stdin)
+        p = run(LAUNCH + [exe] + ([scratch] if io else []), input=stdin)
         if p is None or p.returncode != 0 or p.stdout != open(f[:-4] + ".out", "rb").read():
             return f"{os.path.relpath(f, ROOT)} output changed"
         want = expect(f, "expect-proved")
@@ -362,14 +377,18 @@ def build_mutant(src_texts, target, mutation, d):
             text = text[:start] + rep + text[end:]
         open(os.path.join(srcdir, n + ".cap"), "w").write(text)
     c = os.path.join(d, "mutant.c")
-    r = run([os.path.join(ROOT, "build/capstanc"), "build"] + SELF_FLAGS + ["-o", c] + compiler_sources(srcdir), cwd=d)
+    # A mutated module's text is not one the compiler pins, so it is not privileged by its content
+    # (option A); building a mutant is a test of the compiler, which names its sources with
+    # --privileged-tests (docs/proposals/CSOURCE-V0.2.md section 12), which only the test compiler
+    # accepts (option B).
+    r = run([os.path.join(ROOT, "build/capstanc-test"), "build"] + SELF_FLAGS + ["--privileged-tests", "-o", c] + compiler_sources(srcdir), cwd=d)
     if r is None or r.returncode != 0:
         return None
     exe = os.path.join(d, "capstanc")
     result = run([CC, "-O1", "-std=gnu11", "-w", "-I" + RT, c, "-o", exe], timeout=600)
     if result is None or result.returncode != 0:
         return None
-    return exe
+    return launch_wrap(exe)
 
 
 def replay(log):

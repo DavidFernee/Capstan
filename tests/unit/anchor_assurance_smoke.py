@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import struct
 import subprocess
+import sys
 import tempfile
 import zlib
 
@@ -52,7 +53,9 @@ def main():
         for n in range(2):
             out = directory / str(n)
             out.mkdir()
-            subprocess.run([executable, out], cwd=ROOT, check=True, timeout=60)
+            # Decision 18: Anchor reaches its output directory only as bin/capstan-launch opens it.
+            subprocess.run([sys.executable, "-I", "-S", ROOT / "bin/capstan-launch", executable, out],
+                           cwd=ROOT, check=True, timeout=60)
             light = png_check(out / "anchor.png")
             dark = png_check(out / "anchor-dark.png")
             assert light != dark

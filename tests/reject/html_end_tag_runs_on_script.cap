@@ -2,9 +2,14 @@
 // spec: types.html builtins.escapers
 // CWE-79: '</scriptx>' does not end a script element: an end tag needs whitespace, '/' or '>' after its name.
 int main() {
-    if (let t = read_line(65536)) {
-        Html page = "<script></scriptx>" + escape_html(t) + "</script>";
-        bool ok = write_html_file("p.html", page);
+    if (let cwd = host_start_directory("write,create")) {
+        if (let t = read_line(65536)) {
+            Html page = "<script></scriptx>" + escape_html(t) + "</script>";
+            bool ok = (dir_write_html(cwd, "p.html", page) == 0);
+        }
+        return 0;
+    } else {
+        println("cannot open the start directory");
+        return 1;
     }
-    return 0;
 }
