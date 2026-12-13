@@ -30,6 +30,9 @@
 import ctypes, ctypes.util, hashlib, os, random, re, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Decision 18: a program reaches the files its command line names only through the directories
+# bin/capstan-launch opens and passes.
+LAUNCH = [sys.executable, "-I", "-S", os.path.join(ROOT, "bin", "capstan-launch")]
 LIB = sorted(os.path.join("lib/shroud", f) for f in os.listdir(os.path.join(ROOT, "lib/shroud")) if f.endswith(".cap"))
 LAYOUTS = ["us", "de", "fr", "us_ru"]
 EXPECTED = os.path.join(ROOT, "tests/shroud/xkb/expected.txt")
@@ -49,7 +52,7 @@ def build(capstanc, cc, cflags, tmp, main, name):
 
 
 def dump(exe, path):
-    r = subprocess.run([exe, path], cwd=ROOT, capture_output=True, text=True, timeout=120)
+    r = subprocess.run(LAUNCH + [exe, path], cwd=ROOT, capture_output=True, text=True, timeout=120)
     return r
 
 

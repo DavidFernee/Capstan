@@ -1,0 +1,12 @@
+// expect: ends with '/'
+// spec: types.html
+// flags: --privileged-tests
+// Two fixed pieces could join into a comment that hides the tokens after it:
+// x = v_a/*v_p; check(1); /* done */ go(); calls go() and never check().
+CSource div(CSource l, CSource r) { return l + "/" + r; }
+CSource deref(CSource p) { return "*" + p; }
+int main() {
+    CSource c = "x = " + div(c_ident("cv_v_", "a"), deref(c_ident("cv_v_", "p"))) + "; check(" + c_digits(1) + "); /* done */ go();\n";
+    if (arg_write_c(1, c) != 0) { return 1; }
+    return 0;
+}

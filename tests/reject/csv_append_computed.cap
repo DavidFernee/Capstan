@@ -3,8 +3,13 @@
 // `row += s` is `row = row + s`, so it meets the same rule as `+`: computed text must be encoded.
 string name() { return "=cmd()"; }
 int main() {
-    CsvText row = escape_csv(taint(""));
-    row += name();
-    if (!write_csv_file("out.csv", row)) { return 1; }
-    return 0;
+    if (let cwd = host_start_directory("write,create")) {
+        CsvText row = escape_csv(taint(""));
+        row += name();
+        if (!(dir_write_csv(cwd, "out.csv", row) == 0)) { return 1; }
+        return 0;
+    } else {
+        println("cannot open the start directory");
+        return 1;
+    }
 }

@@ -30,7 +30,7 @@ The relevant implementation is the `FlowSummary` / `Flow` / `derived` / `base_ma
 | `int_to_str` | Propagate derived integer | `intToStr` |
 | String `+` | Propagate either derived operand | `stringConcat` |
 | `.pop()`, `.get()`, `.remove_at()` | Propagate marked base | `collectionRead` / `mapGet` |
-| `texty_type` | Treat `string`, `Html`, `LogText` and `CsvText` as text lookup results | `InjectionTextKind` including `.csv` |
+| `texty_type` | Treat `string`, `Html`, `LogText`, `CsvText`, `CSource` and `Arg` as text lookup results | `InjectionTextKind` including `.csv`, `.csource` and `.arg` |
 | Integer arithmetic | Propagate either derived operand | `arithmetic` |
 | Wrapping arithmetic | Propagate any inspected argument | `wrapping` (two-operand fragment) |
 | Direct optional unwrap `if (let ...)` | Mark bound local if condition is derived | `checkerOptionalBranch` |

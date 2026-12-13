@@ -20,7 +20,11 @@ Html page(Tainted name) {
 }
 
 int main() {
-    if (!write_html_file("/dev/null", page(taint("<b>\"Bo\" & 'Al'</b>")))) { return 1; }
+    if (let t = host_temp_directory()) {
+        int w = dir_write_html(t, "page.html", page(taint("<b>\"Bo\" & 'Al'</b>"))) + dir_remove(t, "page.html");
+        host_close(t);
+        if (w != 0) { return 1; }
+    }
     println("escape_html() accepted in element text and quoted plain attributes");
     return 0;
 }

@@ -364,7 +364,7 @@ Instructions executed (cachegrind `I refs`, which machine load does not change) 
 resident memory, x86-64 Linux, 10 December 2026. *base* is `origin/main` at 7d822f19 (full
 collections only, no barriers); *gen0* is this branch with `CAPSTAN_GC_GEN=0` (barriers
 present, every collection full); *gen1* is this branch as shipped. The self-compilation is
-the compiler compiling the compiler's sources to C (`build --seachest-tests`), run by the
+the compiler compiling the compiler's sources to C (`build`, with no option: the compiler reaches Seachest by its pinned text), run by the
 compiler each backend built. Wall times were taken on a machine shared with other jobs and
 are not reported.
 

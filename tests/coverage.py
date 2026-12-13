@@ -21,22 +21,38 @@ Writes docs/COVERAGE.md (per-file totals and the lines no test reaches). With
 import glob, json, math, os, platform, re, shutil, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Decision 18: a program reaches the directories its command line names only through bin/capstan-launch.
+LAUNCH = [sys.executable, "-I", "-S", os.path.join(ROOT, "bin", "capstan-launch")]
 GCC = os.environ.get("COVERAGE_CC", "gcc")
 GCOV = os.environ.get("GCOV", "gcov")
 RT = os.path.join(ROOT, "runtime")
 FLAGS = ["-O0", "--coverage", "-std=gnu11", "-w", "-I" + RT]
-# The compiler's own sources, in the Makefile's order (SRC), and the flag the compiler is built
-# with: it reaches Seachest's internals, which only a build that says so may do.
+# The compiler's own sources, in the Makefile's order (SRC). The compiler reaches Seachest's
+# internals by its pinned text, with no option.
 # tools/assurance/test_mutation_campaign.py fails if this list and the Makefile's differ.
 SOURCES = ("compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap", "compiler/ranges.cap",
            "compiler/codegen.cap", "compiler/native.cap", "compiler/seachest_embed.cap", "lib/seachest/sha256.cap",
-           "compiler/seachest_pin.cap", "compiler/main.cap")
+           "compiler/seachest_pin.cap", "compiler/privileged_pin.cap", "build/privileged_table.cap",
+           "compiler/authority_production.cap", "compiler/main.cap")
 SRC = [os.path.join(ROOT, f) for f in SOURCES]
-SELF = ["--seachest-tests"]
+SELF = []
 # The front end alone (everything before the native backend), as the language server is built,
 # with Seachest's pins so that it tells which files are Seachest as the compiler does.
 FRONT = SRC[:SOURCES.index("compiler/native.cap")]
-LSP_FRONT = FRONT + [os.path.join(ROOT, f) for f in ("compiler/seachest_embed.cap", "lib/seachest/sha256.cap", "compiler/seachest_pin.cap")]
+LSP_FRONT = FRONT + [os.path.join(ROOT, f) for f in ("compiler/seachest_embed.cap", "lib/seachest/sha256.cap", "compiler/seachest_pin.cap", "compiler/privileged_pin.cap", "build/privileged_table.cap", "compiler/authority_production.cap")]
+
+def launch_wrap(exe):
+    """Decision 18: exe becomes exe + ".bin", and exe a script that runs it through
+    bin/capstan-launch, as the Makefile's build/capstanc is, so that every caller (and every
+    script given it as CAPSTANC) runs the program with the directories its arguments name
+    already open."""
+    os.replace(exe, exe + ".bin")
+    launcher = os.path.join(ROOT, "bin", "capstan-launch")
+    with open(exe, "w") as f:
+        f.write('#!/bin/sh\nexec "%s" -I -S "%s" "%s.bin" "$@"\n' % (sys.executable, launcher, exe))
+    os.chmod(exe, 0o700)
+    return exe
+
 
 
 def run(cmd, **kw):
@@ -202,11 +218,14 @@ def coverage_cc(d):
 def compiler(work, counts, branches=None):
     d = os.path.join(work, "compiler")
     os.makedirs(d)
-    shutil.copy(os.path.join(ROOT, "build/stage3.c"), d)
+    # The test compiler (build/stage-test.c, option B): the production compiler's code and the test
+    # authority module, so the test programs with --privileged-tests are measured as before.
+    shutil.copy(os.path.join(ROOT, "build/stage-test.c"), d)
     exe = os.path.join(d, "capstanc")
-    r = run([GCC] + FLAGS + [os.path.join(d, "stage3.c"), "-o", exe])
+    r = run([GCC] + FLAGS + [os.path.join(d, "stage-test.c"), "-o", exe])
     if r.returncode:
         sys.exit("instrumented compiler did not build:\n" + r.stderr.decode()[:2000])
+    launch_wrap(exe)
     out = os.path.join(work, "out.c")
     jobs = []
     for f in tests("tests/accept", "tests/gc", "tests/runtime", "tests/reject", "tests/diagnostics", "examples", "bench", "tests/fmt", "tools"):
@@ -221,7 +240,10 @@ def compiler(work, counts, branches=None):
     jobs += self_jobs + [[], ["version"], ["bogus"], ["build"], ["build", "-o"], ["check", os.path.join(work, "missing.cap")]]
     # The native backend, as tests/run.sh drives it: test programs, the tools, the compiler itself.
     nrt = os.path.join(ROOT, "lib/native/rt.cap")
-    native_jobs = [["native", "-o", out, "--rt", nrt, f] for f in tests("tests/native", "tests/accept", "tests/io", "examples")]
+    native_jobs = []
+    for f in tests("tests/native", "tests/accept", "tests/io", "examples"):
+        flags = re.findall(r"^// flags: (.*)$", open(f, encoding="latin-1").read(), re.M)
+        native_jobs.append(["native", "-o", out, "--rt", nrt] + (flags[0].split() if flags else []) + [f])
     self_native = [["native"] + SELF + ["-o", out, "--map", os.path.join(work, "out.sym"), "--rt", nrt] + SRC,
                    ["native"] + SELF + ["-o", out, "--rt", nrt] + LSP_FRONT + [os.path.join(ROOT, "tools/lsp.cap")],
                    ["native", "-o", out, "--rt", nrt, os.path.join(ROOT, "tools/fmt.cap")]]
@@ -243,16 +265,16 @@ def compiler(work, counts, branches=None):
     must_pass = [["build", "--strict", "--stdlib", lib, "-o", out, uses_std], ["check", "--stdlib", lib + "/", uses_std],
                  ["native", "--stdlib", lib, "--rt", nrt, "-o", out, uses_std],
                  ["native", "--kernel", "-o", out, "--rt", nrt, os.path.join(ROOT, "tests/helm/spin.cap")],
-                 ["native", "-o", out, "--rt", nrt, "--path-prefix-map", ROOT + "=/src", "--path-prefix-map", ROOT + "/tests/=", r42],
-                 ["native", "-o", out, "--rt", nrt, "--path-prefix-map", os.path.dirname(r42) + "=", "--path-prefix-map", r42 + "=", r42],
-                 ["native", "-o", out, "--rt", nrt, "--path-prefix-map", r42 + "=x/", r42]]
+                 ["native", "-o", out, "--rt", nrt, "--root", ROOT, os.path.relpath(r42, ROOT)],
+                 ["native", "-o", out, "--rt", nrt, "--root", os.path.dirname(r42), os.path.basename(r42)]]
     must_reject = [["check", "--stdlib", lib, os.path.join(std, "bad_name.cap")], ["check", "--stdlib", lib, os.path.join(std, "bad_upper.cap")],
                    ["check", uses_std], ["check", "--stdlib", lib, os.path.join(std, "missing.cap")]]
     must_refuse = [["check", uses_std, "--stdlib"], ["check", "--stdlib", "", uses_std], ["build", "--kernel", "-o", out, r42],
-                   ["build", "--path-prefix-map", "/a=/b", "-o", out, r42], ["native", "-o", out, "--rt", nrt, r42, "--path-prefix-map"],
-                   ["native", "-o", out, "--rt", nrt, "--path-prefix-map", "no-equals", r42],
-                   ["native", "-o", out, "--rt", nrt, "--path-prefix-map", "=/b", r42],
-                   ["native", "-o", out, "--rt", nrt, "--path-prefix-map", ".=/b", r42]]
+                   ["native", "-o", out, "--rt", nrt, r42, "--root"], ["native", "-o", out, "--rt", nrt, "--root", "", r42],
+                   ["native", "-o", out, "--rt", nrt, "--root", ROOT, r42],
+                   ["native", "-o", out, "--rt", nrt, "--root", ROOT, "./" + os.path.relpath(r42, ROOT)],
+                   ["check", "--root", os.path.join(ROOT, "tests"), "../" + os.path.relpath(r42, ROOT)],
+                   ["check", "--root", os.path.join(ROOT, "no-such-directory"), os.path.basename(r42)]]
     # The standard library's, the chronometer's and the watch's own tests and scenarios, as
     # tests/run.sh drives them through bin/capstan (which adds --stdlib lib/std).
     must_pass += [["test", "--strict", "--stdlib", STDLIB, "-o", out] + files for files in LIBRARY_TESTS]
@@ -292,7 +314,7 @@ def compiler(work, counts, branches=None):
         checked_workload(script + " (instrumented compiler)",
                          [sys.executable, "-I", os.path.join(ROOT, script), exe, GCC, "-O0", "-std=gnu11", "-w", "-I" + RT],
                          timeout=3000, cwd=ROOT)
-    capstanc = os.path.join(ROOT, "build/capstanc")
+    capstanc = os.path.join(ROOT, "build/capstanc-test")   # some name --privileged-tests (option B)
     for i, files in enumerate(COMPILER_UNIT_TESTS):
         flags = [f for f in files if f.startswith("--")]
         srcs = [f for f in files if not f.startswith("--")]
@@ -320,7 +342,7 @@ def formatter(work, counts, branches=None):
         checked_workload("formatter build prerequisite", ["make", "-s", "-C", ROOT, "fmt"])
     shutil.copy(os.path.join(ROOT, "build/fmt.c"), d)
     exe = os.path.join(d, "capstanfmt")
-    if run([GCC] + FLAGS + [os.path.join(d, "fmt.c"), "-o", exe]).returncode:
+    if run([GCC] + FLAGS + [os.path.join(d, "fmt.c"), "-o", exe]).returncode or not launch_wrap(exe):
         sys.exit("instrumented formatter did not build")
     scratch = os.path.join(work, "fmt-inputs")
     os.makedirs(scratch)
@@ -353,12 +375,12 @@ LIBRARY_SCENARIOS = tuple([os.path.join(ROOT, f) for f in files] for files in (
 _FRONT = ("compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap")
 COMPILER_UNIT_TESTS = tuple([f if f.startswith("--") else os.path.join(ROOT, f) for f in files] for files in (
     ("compiler/ast.cap", "tests/unit/ast_diagnostics.cap"),
-    _FRONT + ("verification/ccam_aggregate_native_record_lowering_tests.cap",),
+    ("--privileged-tests",) + _FRONT + ("verification/ccam_aggregate_native_record_lowering_tests.cap",),   # as tests/run.sh
     _FRONT + ("verification/ccam_aggregate_checked_source_tests.cap",),
     _FRONT + ("verification/ccam_lowering.cap",),
     _FRONT + ("verification/ccam_native_x64.cap",),
-    ("--seachest-tests",) + SOURCES[:-1] + ("tests/native/rel32_fixups.cap",),
-    ("--seachest-tests",) + SOURCES + ("verification/native_backend_fixup.cap",)))
+    SOURCES[:-1] + ("tests/native/rel32_fixups.cap",),
+    SOURCES + ("verification/native_backend_fixup.cap",)))
 # tests/sendable/run.py's tables: the program, then the libraries it is checked with (globs).
 SENDABLE_TABLES = (("tests/sendable/table.cap",), ("tests/sendable/seachest/probe.cap", "lib/seachest/*.cap"))
 
@@ -383,7 +405,7 @@ ROOT_CHECKERS = (("tests/fs/fs_ops.py", ()), ("tests/fs/fs_ops.py", ("--big",)),
 def runtime(work, counts, branches=None):
     d = os.path.join(work, "rt")
     os.makedirs(d)
-    capstanc = os.path.join(ROOT, "build/capstanc")
+    capstanc = os.path.join(ROOT, "build/capstanc-test")   # programs with test options too (option B)
     progs = [(f, "build") for f in tests("tests/accept", "tests/gc", "tests/runtime", "tests/io")] + [(f, "test") for f in tests("examples")]
     for i, (f, mode) in enumerate(progs):
         c = os.path.join(d, f"p{i}.c")
@@ -409,12 +431,12 @@ def runtime(work, counts, branches=None):
             raise ValueError(f"{label}: runtime rejection fixture lacks expected diagnostic")
         allowed = (101,) if is_negative else (0,)
         marker = expected[0] if is_negative else None
-        checked_workload(label + " execution", [exe] + args, timeout=120,
+        checked_workload(label + " execution", LAUNCH + [exe] + args, timeout=120,
                          env=env, input=stdin, allowed=allowed, expected_stderr=marker)
         if "tests/gc/" not in f and "// env:" not in source:
             # Preserve the same input and arguments in the stress workload.
             stress_args = [tempfile.mkdtemp(dir=d)] if args else []
-            checked_workload(label + " GC stress", [exe] + stress_args,
+            checked_workload(label + " GC stress", LAUNCH + [exe] + stress_args,
                              timeout=120, env=dict(env, CAPSTAN_GC_STRESS="7"),
                              input=stdin, allowed=allowed, expected_stderr=marker)
         else:

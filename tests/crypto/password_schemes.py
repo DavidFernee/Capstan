@@ -30,6 +30,10 @@ import shutil
 import subprocess
 import sys
 
+# Decision 18: a compiler built here reaches its sources only through the directories
+# bin/capstan-launch opens and passes (build/capstanc is a wrapper that does this itself).
+LAUNCH = [sys.executable, "-I", "-S", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "bin", "capstan-launch")]
+
 FLOOR = 600000      # PBKDF2-HMAC-SHA256 iterations: the weakest entry production may accept
 HASH_ALGS = {"sha256"}
 S_TABLE = 'List<string> sc_builtin_password_schemes() {\n    List<string> t = new List<string>();\n    t.push("current:pbkdf2-sha256$600000");\n    return t;'
@@ -99,7 +103,7 @@ def compiler_sources(root):
 def test_compiler(root, capstanc, cc, d, nt, table):
     """A compiler whose built-in Seachest has this password table (under d/tc)."""
     tr = os.path.join(d, "tc")
-    for sub in ("compiler", "lib/seachest", "tools/seachest"):
+    for sub in ("compiler", "lib/seachest", "tools/seachest", "build"):
         os.makedirs(os.path.join(tr, sub), exist_ok=True)
     for name in os.listdir(os.path.join(root, "compiler")):
         if name.endswith(".cap"):
@@ -108,13 +112,20 @@ def test_compiler(root, capstanc, cc, d, nt, table):
         if name.endswith(".cap"):
             shutil.copy(os.path.join(root, "lib/seachest", name), os.path.join(tr, "lib/seachest", name))
     shutil.copy(os.path.join(root, "tools/seachest/embed.py"), os.path.join(tr, "tools/seachest/embed.py"))
+    # The privileged table this build of the compiler wrote (make): it pins the unchanged compiler
+    # modules by content, so the copies keep their privileges; the regenerated seachest_embed.cap
+    # needs none.
+    shutil.copy(os.path.join(root, "build/privileged_table.cap"), os.path.join(tr, "build/privileged_table.cap"))
     with open(os.path.join(tr, "lib/seachest/builtins.cap"), "w") as f:
         f.write(nt.replace(S_TABLE, table))
     r = run([sys.executable, "-I", os.path.join(tr, "tools/seachest/embed.py")])
     if r.returncode != 0:
         raise RuntimeError(f"embed.py failed: {(r.stdout + r.stderr)[:400]}")
     # The compiler reaches Seachest's internals, which only a build that says so may do.
-    r = run([capstanc, "build", "--seachest-tests", "-o", os.path.join(d, "tc.c")] + [os.path.join(tr, n) for n in compiler_sources(root)])
+    # Its seachest_embed.cap is regenerated, so not pinned: the closure rule would take the
+    # privileges of every module that reaches it. A test compiler is a test of the compiler, which
+    # names its sources with --privileged-tests (CSOURCE-V0.2 section 12).
+    r = run([capstanc, "build", "--seachest-tests", "--privileged-tests", "-o", os.path.join(d, "tc.c")] + [os.path.join(tr, n) for n in compiler_sources(root)])
     if r.returncode == 0:
         r = run([cc, "-O1", "-std=gnu11", "-w", "-I", os.path.join(root, "runtime"), os.path.join(d, "tc.c"), "-o", os.path.join(d, "tcapstanc")])
     if r.returncode != 0:
@@ -131,14 +142,14 @@ def build(root, capstanc, cc, work, tag, entries, nt, native):
     tc = test_compiler(root, capstanc, cc, d, nt, table)
     prog = os.path.join(root, "tests/native/crypto.cap")
     out = {}
-    r = run([tc, "build", "-o", os.path.join(d, "crypto.c"), prog])
+    r = run(LAUNCH + [tc, "build", "-o", os.path.join(d, "crypto.c"), prog])
     if r.returncode == 0:
         r = run([cc, "-O2", "-std=gnu11", "-w", "-I", os.path.join(root, "runtime"), os.path.join(d, "crypto.c"), "-o", os.path.join(d, "crypto_c")])
     if r.returncode != 0:
         raise RuntimeError(f"{tag}: C build failed: {(r.stdout + r.stderr)[:400]}")
     out["C"] = os.path.join(d, "crypto_c")
     if native:
-        r = run([tc, "native", "-o", os.path.join(d, "crypto_n"), "--rt", os.path.join(root, "lib/native/rt.cap"), prog])
+        r = run(LAUNCH + [tc, "native", "-o", os.path.join(d, "crypto_n"), "--rt", os.path.join(root, "lib/native/rt.cap"), prog])
         if r.returncode != 0:
             raise RuntimeError(f"{tag}: native build failed: {(r.stdout + r.stderr)[:400]}")
         os.chmod(os.path.join(d, "crypto_n"), 0o700)

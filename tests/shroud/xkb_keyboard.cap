@@ -13,8 +13,11 @@ void expect(Tally t, bool ok, string what) {
     }
 }
 
-Tainted load(string path) {
-    if (let data = read_file(path, 2097152)) { return data; }
+// A keymap beneath the start directory, which main opens (SINK-TYPES-PATHS-V0.1).
+Tainted load(Directory? root, RelPath path) {
+    if (let d = root) {
+        if (let data = dir_read(d, path, 2097152)) { return data; }
+    }
     return taint("");
 }
 
@@ -82,12 +85,13 @@ List<int> words4(int a, int b, int c, int d) {
 }
 
 int main() {
+    Directory? cwd = host_start_directory("read");
     Tally t = new Tally{passed: 0, failed: 0};
     XkbKeysymTable table = xkb_keysym_table();
     expect(t, table.by_name.has("adiaeresis") && table.by_name.has("XF86AudioMute"), "keysym table loaded");
 
     // ---- US layout -------------------------------------------------------------------
-    Tainted us_text = load("tests/shroud/xkb/us.xkb");
+    Tainted us_text = load(cwd, "tests/shroud/xkb/us.xkb");
     XkbKeymap us = xkb_parse_keymap(table, us_text);
     expect(t, us.ok, "US keymap parses: " + us.error);
     expect(t, us.alt_mask == XKB_MOD_MOD1 && us.super_mask == XKB_MOD_MOD4 && us.level3_mask == XKB_MOD_MOD5 && us.num_lock_mask == XKB_MOD_MOD2, "virtual modifiers derived from interpret and modifier_map");
@@ -136,7 +140,7 @@ int main() {
     kbd_enter(kb);
 
     // ---- German: QWERTZ, AltGr, umlauts, euro ----------------------------------------
-    Keyboard de = keyboard_with(table, load("tests/shroud/xkb/de.xkb"));
+    Keyboard de = keyboard_with(table, load(cwd, "tests/shroud/xkb/de.xkb"));
     expect(t, de.keymap.ok, "German keymap parses");
     expect(t, is_text(press(de, 21), "z"), "German key at US y is z");
     expect(t, is_text(press(de, 39), "ö"), "German o-umlaut");
@@ -149,14 +153,14 @@ int main() {
     expect(t, press(de, 13).len() == 0, "German dead acute types nothing (no Compose yet)");
 
     // ---- French: AZERTY, digits on Shift ---------------------------------------------
-    Keyboard fr = keyboard_with(table, load("tests/shroud/xkb/fr.xkb"));
+    Keyboard fr = keyboard_with(table, load(cwd, "tests/shroud/xkb/fr.xkb"));
     expect(t, fr.keymap.ok, "French keymap parses");
     expect(t, is_text(press(fr, 16), "a") && is_text(press(fr, 3), "é"), "French a and e-acute");
     kbd_set_modifiers(fr, XKB_MOD_SHIFT, 0, 0, 0);
     expect(t, is_text(press(fr, 3), "2"), "French Shift+e-acute is 2");
 
     // ---- US + Russian: layout groups -------------------------------------------------
-    Keyboard ru = keyboard_with(table, load("tests/shroud/xkb/us_ru.xkb"));
+    Keyboard ru = keyboard_with(table, load(cwd, "tests/shroud/xkb/us_ru.xkb"));
     expect(t, ru.keymap.ok, "US+Russian keymap parses");
     expect(t, is_text(press(ru, 16), "q"), "layout 1 q");
     kbd_set_modifiers(ru, 0, 0, 0, 1);

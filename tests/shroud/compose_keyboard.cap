@@ -12,8 +12,11 @@ void expect(Tally t, bool ok, string what) {
     }
 }
 
-Tainted load(string path) {
-    if (let data = read_file(path, 2097152)) { return data; }
+// A keymap beneath the start directory, which main opens (SINK-TYPES-PATHS-V0.1).
+Tainted load(Directory? root, RelPath path) {
+    if (let d = root) {
+        if (let data = dir_read(d, path, 2097152)) { return data; }
+    }
     return taint("");
 }
 
@@ -28,22 +31,23 @@ bool is_text(List<Event> evs, string want) {
     return evs.len() == 1 && evs[0].kind == EV_TEXT && evs[0].text == want;
 }
 
-Keyboard composing_keyboard(XkbKeysymTable table, ComposeTable compose, string path) {
+Keyboard composing_keyboard(Directory? cwd, XkbKeysymTable table, ComposeTable compose, RelPath path) {
     Keyboard kb = keyboard_new(table);
-    kbd_set_keymap(kb, load(path));
+    kbd_set_keymap(kb, load(cwd, path));
     kbd_enable_compose(kb, compose);
     kbd_enter(kb);
     return kb;
 }
 
 int main() {
+    Directory? cwd = host_start_directory("read");
     Tally t = new Tally{passed: 0, failed: 0};
     XkbKeysymTable table = xkb_keysym_table();
     ComposeTable compose = compose_table();
     expect(t, compose.results.len() > COMPOSE_TABLE_ENTRIES, "Compose trie built");
 
     // German: dead acute (key 13) and dead circumflex (key 41).
-    Keyboard de = composing_keyboard(table, compose, "tests/shroud/xkb/de.xkb");
+    Keyboard de = composing_keyboard(cwd, table, compose, "tests/shroud/xkb/de.xkb");
     expect(t, press(de, 13).len() == 0, "dead acute alone types nothing");
     expect(t, is_text(press(de, 18), "é"), "dead acute, e");
     press(de, 13);
@@ -73,7 +77,7 @@ int main() {
     kbd_key(de, 18, 0, 1003, rep);
 
     // French: dead circumflex (key 26), dead diaeresis on Shift.
-    Keyboard fr = composing_keyboard(table, compose, "tests/shroud/xkb/fr.xkb");
+    Keyboard fr = composing_keyboard(cwd, table, compose, "tests/shroud/xkb/fr.xkb");
     press(fr, 26);
     expect(t, is_text(press(fr, 18), "ê"), "French dead circumflex, e");
     kbd_set_modifiers(fr, XKB_MOD_SHIFT, 0, 0, 0);
@@ -91,7 +95,7 @@ int main() {
 
     // Without kbd_enable_compose, dead keys type nothing and do not swallow keys.
     Keyboard plain = keyboard_new(table);
-    kbd_set_keymap(plain, load("tests/shroud/xkb/de.xkb"));
+    kbd_set_keymap(plain, load(cwd, "tests/shroud/xkb/de.xkb"));
     kbd_enter(plain);
     expect(t, press(plain, 13).len() == 0 && is_text(press(plain, 18), "e"), "compose off: dead key ignored");
 

@@ -31,7 +31,7 @@ commit="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
   echo "fixpoint: $fixpoint"
   echo "sha256 build/stage2.c: $s2"
   echo "sha256 build/stage3.c: $s3"
-  for f in "$ROOT"/runtime/*.h "$ROOT"/bootstrap/capstan0.py; do
+  for f in "$ROOT"/runtime/*.h "$ROOT"/bootstrap/capstan0.py "$ROOT"/bin/capstan-launch; do
     echo "sha256 ${f#"$ROOT"/}: $(sha256 "$f")"
   done
 } > "$out"

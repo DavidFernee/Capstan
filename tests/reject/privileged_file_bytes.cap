@@ -1,0 +1,11 @@
+// expect: error[CWE-434]: file_bytes(), the encoder of the format it makes, is a privilege of the compiler's privileged modules
+// spec: builtins.io
+// Option A (docs/proposals/CSOURCE-V0.2.md sections 11 and 12; review rv22 B1): file_bytes() is
+// usable only by a module whose text the compiler pins for it. Before, a file whose path ended in
+// lib/shroud/png.cap or lay under a directory named compiler/ could call it, wherever it was.
+int main() {
+    if (let d = host_start_directory("write,create")) {
+        if (dir_write_bin(d, "x.bin", file_bytes("#!/bin/sh\n")) != 0) { return 1; }
+    }
+    return 0;
+}

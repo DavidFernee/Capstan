@@ -186,18 +186,22 @@ CsvText inventory_summary(Inventory inv) {
 export void usage() {
     println("Capstan repository inventory");
     println("usage: capstan-inventory [--output report.csv] file...");
-    println("default output: /tmp/capstan-inventory.csv (CSV is written through the typed CSV sink)");
+    println("default output: capstan-inventory.csv in the start directory (CSV is written through the typed CSV sink)");
     println("Input must be a complete, explicit list of tracked files (for example, from git ls-files).");
 }
 
 int main() {
-    List<string> argv = args(4096, 4096, 16777216);
-    string output_path = "/tmp/capstan-inventory.csv";
+    List<Tainted> argv = args(4096, 4096, 16777216);
+    // Files are the operator's arguments, opened by position (SINK-TYPES-PATHS-V0.1): output_at is
+    // the argument after --output, or -1 for capstan-inventory.csv in the start directory.
+    string output_path = "capstan-inventory.csv";
+    int output_at = -1;
     bool output_specified = false;
     List<string> paths = new List<string>();
+    List<int> path_at = new List<int>();
     bool options = true;
     for (int i = 0; i < argv.len(); i += 1) {
-        string arg = argv[i];
+        Tainted arg = argv[i];
         if (options && arg == "--") {
             options = false;
         } else if (options && arg == "--output") {
@@ -205,18 +209,19 @@ int main() {
                 usage();
                 return 2;
             }
-            output_path = argv[i + 1];
+            output_path = escape_c(argv[i + 1]);
+            output_at = i + 1;
             output_specified = true;
             i += 1;
         } else if (options && arg == "--help") {
             usage();
             return 0;
         } else if (options && arg.len() > 0 && arg.at(0) == '-') {
-            println("unknown option: " + arg);
+            println("unknown option: " + escape_log(arg));
             usage();
             return 2;
         } else {
-            if (!inventory_path_allowed(arg)) {
+            if (!inventory_path_length_allowed(arg.len())) {
                 println("input path is empty or exceeds 4096 bytes");
                 return 2;
             }
@@ -224,7 +229,8 @@ int main() {
                 println("input exceeds the 10000-file inventory limit");
                 return 2;
             }
-            paths.push(arg);
+            paths.push(escape_c(arg));
+            path_at.push(i);
         }
     }
     if (paths.len() == 0) {
@@ -251,7 +257,12 @@ int main() {
         string path = paths[p];
         string language = language_for_path(path);
         string classification = classification_for_path(path);
-        if (let source = read_file(path, MAX_INVENTORY_FILE_BYTES)) {
+        Tainted? read = none;
+        if (let d = host_arg_parent(path_at[p], "read")) {
+            if (let name = arg_name(path_at[p])) { read = dir_read(d, name, MAX_INVENTORY_FILE_BYTES); }
+            host_close(d);
+        }
+        if (let source = read) {
             int nbytes = source.len();
             if (contains_nul(source)) {
                 inv = record_file(inv, "Binary (NUL)", 0, nbytes);
@@ -278,7 +289,13 @@ int main() {
     }
 
     report = report + inventory_summary(inv);
-    if (!write_csv_file(output_path, report)) {
+    int wrote = -1;
+    if (output_at < 0) {
+        if (let d = host_start_directory("write,create")) { wrote = dir_write_csv(d, "capstan-inventory.csv", report); }
+    } else if (let d = host_arg_parent(output_at, "write,create")) {
+        if (let name = arg_name(output_at)) { wrote = dir_write_csv(d, name, report); }
+    }
+    if (wrote != 0) {
         println("cannot write CSV report: " + output_path);
         return 2;
     }

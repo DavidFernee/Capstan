@@ -5,32 +5,209 @@ HARDEN_FLAGS = -fstack-protector-strong -fPIE -fno-optimize-sibling-calls
 ifeq ($(shell uname -s),Linux)
 HARDEN_FLAGS += -pie -D_FORTIFY_SOURCE=2
 endif
-SRC      = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/native.cap compiler/seachest_embed.cap lib/seachest/sha256.cap compiler/seachest_pin.cap compiler/main.cap
+# The compiler's privileged modules (option A, docs/proposals/CSOURCE-V0.2.md sections 11 and 12):
+# only a module whose text is pinned here may build or write C (CSource) or call the format
+# encoders file_bytes() and json_text(). The table is written for every build from these lists
+# (tools/privileged_table.py) and compiled into the compiler; it pins each module's SHA-256, so a
+# module is privileged by its content, never by its path. PRIV_COMPILER is the compiler itself
+# (every privilege); the others are the encoders section 5.5 of SINK-TYPES-PATHS-V0.1 lists.
+PRIV_COMPILER   = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/native.cap compiler/seachest_embed.cap lib/seachest/sha256.cap compiler/seachest_pin.cap compiler/privileged_pin.cap compiler/authority_production.cap compiler/main.cap
+# The test toolchain's authority module (option B, CSOURCE-V0.2 section 12): a compiler module, so
+# the production compiler can build the test compiler; it is in no production build (SRC).
+PRIV_COMPILER_TEST = compiler/authority_test.cap
+# The native drivers bin/capstan builds, and the verification modules built into them (the
+# aggregate driver imports the CCAM aggregate programs from ccam_aggregate_native_checked_entry.cap),
+# write native images and vectors with file_bytes().
+PRIV_FILE_BYTES = tools/fmt.cap tools/native_driver.cap tools/native_aggregate_driver.cap verification/ccam_native_x64.cap lib/shroud/png.cap \
+                  verification/ccam_aggregate_native_arena_lifecycle.cap \
+                  verification/ccam_aggregate_native_arena_reserve.cap \
+                  verification/ccam_aggregate_native_arena_slots.cap \
+                  verification/ccam_aggregate_native_join.cap \
+                  verification/ccam_aggregate_native_log_bridge.cap \
+                  verification/ccam_aggregate_native_log_escape.cap \
+                  verification/ccam_aggregate_native_process_argv.cap \
+                  verification/ccam_aggregate_native_record_boundary.cap \
+                  verification/ccam_aggregate_native_scalar_list.cap \
+                  verification/ccam_aggregate_native_scalar_record.cap \
+                  verification/ccam_aggregate_native_stdout.cap \
+                  verification/ccam_aggregate_native_string_conversion.cap \
+                  verification/ccam_aggregate_native_taint_validation.cap \
+                  verification/ccam_aggregate_native_tainted_list.cap \
+                  verification/ccam_aggregate_native_tainted_slice.cap
+PRIV_JSON_TEXT  = lib/shroud/a11y.cap
+# A pinned module keeps a privilege only while every declaration it uses is pinned too (the closure
+# rule, compiler/checker.cap privilege_closure; review rv37). The modules the file_bytes() and
+# json_text() modules use, which have no privilege of their own, are pinned here as their
+# dependencies: their text is fixed, and they may use those encoders no more than any program may.
+PRIV_DEPENDENCIES = lib/shroud/color.cap \
+                  lib/shroud/compose.cap \
+                  lib/shroud/compose_table.cap \
+                  lib/shroud/geom.cap \
+                  lib/shroud/host_errors.cap \
+                  lib/shroud/keyboard.cap \
+                  lib/shroud/layout.cap \
+                  lib/shroud/paint.cap \
+                  lib/shroud/path.cap \
+                  lib/shroud/raster.cap \
+                  lib/shroud/text.cap \
+                  lib/shroud/theme.cap \
+                  lib/shroud/ttf.cap \
+                  lib/shroud/ui.cap \
+                  lib/shroud/view.cap \
+                  lib/shroud/wayland_client.cap \
+                  lib/shroud/wayland_wire.cap \
+                  lib/shroud/wayland_wire_protocol.cap \
+                  lib/shroud/wayland_wire_registry.cap \
+                  lib/shroud/xkb.cap \
+                  lib/shroud/xkb_keysyms.cap \
+                  verification/ccam_aggregate_block.cap \
+                  verification/ccam_aggregate_branch.cap \
+                  verification/ccam_aggregate_byte_buffer.cap \
+                  verification/ccam_aggregate_calls.cap \
+                  verification/ccam_aggregate_cfg.cap \
+                  verification/ccam_aggregate_checked_source.cap \
+                  verification/ccam_aggregate_cursor.cap \
+                  verification/ccam_aggregate_dispatch.cap \
+                  verification/ccam_aggregate_elf_header.cap \
+                  verification/ccam_aggregate_elf_ident.cap \
+                  verification/ccam_aggregate_elf_image.cap \
+                  verification/ccam_aggregate_elf_segment.cap \
+                  verification/ccam_aggregate_executor.cap \
+                  verification/ccam_aggregate_exit_code.cap \
+                  verification/ccam_aggregate_fixedpoint.cap \
+                  verification/ccam_aggregate_flow.cap \
+                  verification/ccam_aggregate_frames.cap \
+                  verification/ccam_aggregate_invoke.cap \
+                  verification/ccam_aggregate_machine.cap \
+                  verification/ccam_aggregate_movimm.cap \
+                  verification/ccam_aggregate_native_checked_entry.cap \
+                  verification/ccam_aggregate_native_direct_calls.cap \
+                  verification/ccam_aggregate_native_map.cap \
+                  verification/ccam_aggregate_native_record_lowering.cap \
+                  verification/ccam_aggregate_native_reference_list.cap \
+                  verification/ccam_aggregate_native_reg.cap \
+                  verification/ccam_aggregate_native_string_copy.cap \
+                  verification/ccam_aggregate_nominal_call.cap \
+                  verification/ccam_aggregate_padding.cap \
+                  verification/ccam_aggregate_patch32.cap \
+                  verification/ccam_aggregate_program.cap \
+                  verification/ccam_aggregate_rel32.cap \
+                  verification/ccam_aggregate_schema.cap \
+                  verification/ccam_aggregate_sealed_program.cap \
+                  verification/ccam_aggregate_stack.cap \
+                  verification/ccam_aggregate_syscall.cap \
+                  verification/ccam_aggregate_transfer.cap \
+                  verification/ccam_aggregate_u16.cap \
+                  verification/ccam_aggregate_u32.cap \
+                  verification/ccam_aggregate_u64.cap \
+                  verification/ccam_calls.cap \
+                  verification/ccam_core.cap \
+                  verification/ccam_direct_elf.cap \
+                  verification/ccam_heap.cap \
+                  verification/ccam_lowering.cap \
+                  verification/ccam_memory_reservation.cap \
+                  verification/ccam_memory_store_model.cap \
+                  verification/ccam_memory_unwind_model.cap \
+                  verification/native_alu_encoding.cap \
+                  verification/native_binary_fields.cap \
+                  verification/native_elf64.cap \
+                  verification/native_link_model.cap \
+                  verification/native_rel32.cap
+# tcp_receive() and udp_receive() (raw network bytes) belong to the network library, pinned by
+# content with the same closure rule, never by a lib/net/ path. The network client tests that
+# exercise the raw receive are pinned in the test table only, gated on --privileged-tests
+# (PRIV_NET_RECEIVE_TESTS, option B), so no production program can use one as a back door.
+PRIV_NET_RECEIVE = lib/net/address.cap lib/net/net_errors.cap lib/net/sealed.cap
+PRIV_NET_RECEIVE_TESTS = tests/net/tcp4_client.cap tests/net/tcp_client.cap tests/net/udp_client.cap \
+                  tests/net/tcp_client_ipv4.cap tests/net/udp_client_ipv4.cap
+# The files that may reach Seachest's internals, pinned by content (compiler/checker.cap,
+# seachest_internals_granted): the compiler modules that call sc_sha256 (a production privilege),
+# and Seachest's own tests that need its internals, its test services or its clock and jitter
+# controls, which only the test table pins (PRIV_TABLE_TEST), for the test compiler's
+# --seachest-tests. A file's path grants nothing, so tests/seachest/evil.cap is an ordinary
+# program. Adding a file to either list is a change of authority and is reviewed as one.
+PRIV_SEACHEST_COMPILER = compiler/native.cap compiler/seachest_pin.cap compiler/privileged_pin.cap
+PRIV_SEACHEST_TESTS = tests/seachest/acvp/runner.cap \
+                  tests/seachest/api/api_test.cap \
+                  tests/seachest/bignum/bignum.cap \
+                  tests/seachest/builtins/indicator_failed.cap \
+                  tests/seachest/jitter/capture.cap \
+                  tests/seachest/jitter/health.cap \
+                  tests/seachest/jitter/once.cap \
+                  tests/seachest/kw/kw.cap \
+                  tests/seachest/l1b-sha2-hmac-kdf/l1b.cap \
+                  tests/seachest/l2-drbg/l2.cap \
+                  tests/seachest/l3-aes-gcm/aes_gcm.cap \
+                  tests/seachest/l4-ecc/ecc.cap \
+                  tests/seachest/l5-pqc/keccak_test.cap \
+                  tests/seachest/l5-pqc/mldsa_test.cap \
+                  tests/seachest/l5-pqc/mlkem_test.cap \
+                  tests/seachest/process/process_test.cap \
+                  tests/seachest/services.cap \
+                  tests/seachest/timer/capture.cap \
+                  tests/seachest/timer/timer.cap \
+                  tests/seachest/timer/variants.cap \
+                  tests/seachest/timing/timing.cap \
+                  tests/seachest/zeroise/zeroise.cap
+PRIV_TABLE      = build/privileged_table.cap
+SRC      = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/native.cap compiler/seachest_embed.cap lib/seachest/sha256.cap compiler/seachest_pin.cap compiler/privileged_pin.cap build/privileged_table.cap compiler/authority_production.cap compiler/main.cap
+# The test toolchain (option B, CSOURCE-V0.2 section 12): the same compiler with the test authority
+# module and the test table, which adds Seachest's tests. Nothing released is built from it.
+PRIV_TABLE_TEST = build/privileged_table_test.cap
+TEST_SRC = $(subst compiler/authority_production.cap,compiler/authority_test.cap,$(subst $(PRIV_TABLE),$(PRIV_TABLE_TEST),$(SRC)))
 RT       = runtime/capstan_rt.h runtime/capstan_gc.h
 
-.PHONY: all bootstrap native fmt lsp test clean
+.PHONY: all bootstrap native fmt lsp test-toolchain test clean
 
+# The test toolchain is not part of `all` (option B): `make test-toolchain` builds it, and
+# tests/run.sh does so itself.
 all: bootstrap fmt lsp
+
+$(PRIV_TABLE): Makefile tools/privileged_table.py $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT) $(PRIV_SEACHEST_COMPILER) $(PRIV_DEPENDENCIES) $(PRIV_NET_RECEIVE)
+	@mkdir -p build
+	python3 -I tools/privileged_table.py $@ --compiler $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) --file-bytes $(PRIV_FILE_BYTES) --json-text $(PRIV_JSON_TEXT) \
+	    --seachest-compiler $(PRIV_SEACHEST_COMPILER) \
+	    --dependencies $(PRIV_DEPENDENCIES) --net-receive $(PRIV_NET_RECEIVE)
+
+# The fixed test modules of the compiler's own tests (option B), pinned in the test table only with
+# every option-A privilege; one path a line in tests/privileged-test-modules.txt, reviewed as a list.
+PRIV_TEST_MODULES = $(shell grep -v '^\#' tests/privileged-test-modules.txt)
+
+# The test table: the production table, Seachest's tests (PRIV_SEACHEST_TESTS) and the fixed test
+# modules (PRIV_TEST_MODULES). Only the test toolchain is built with it.
+$(PRIV_TABLE_TEST): Makefile tools/privileged_table.py tests/privileged-test-modules.txt $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT) $(PRIV_SEACHEST_COMPILER) $(PRIV_SEACHEST_TESTS) $(PRIV_DEPENDENCIES) $(PRIV_NET_RECEIVE) $(PRIV_NET_RECEIVE_TESTS) $(PRIV_TEST_MODULES)
+	@mkdir -p build
+	python3 -I tools/privileged_table.py $@ --compiler $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) --file-bytes $(PRIV_FILE_BYTES) --json-text $(PRIV_JSON_TEXT) \
+	    --seachest-compiler $(PRIV_SEACHEST_COMPILER) --seachest-tests $(PRIV_SEACHEST_TESTS) \
+	    --dependencies $(PRIV_DEPENDENCIES) --net-receive $(PRIV_NET_RECEIVE) \
+	    --net-receive-tests $(PRIV_NET_RECEIVE_TESTS) --test-modules $(PRIV_TEST_MODULES)
 
 # Stage 0 (Python) translates the compiler so it can run once.
 build/stage1.py: bootstrap/capstan0.py $(SRC)
 	@mkdir -p build
 	python3 bootstrap/capstan0.py $@ $(SRC)
 
-# Stage 1 (the Capstan compiler, running under Python) compiles itself to C.
-build/stage2.c: build/stage1.py
-	python3 build/stage1.py build --seachest-tests -o $@ $(SRC)
+# Stage 1 (the Capstan compiler, running under Python) compiles itself to C. Every compiled
+# program, the compiler included, reaches the files its command line names only through
+# directories that bin/capstan-launch opens and passes (decision 18): LAUNCH runs one.
+LAUNCH   = python3 -I -S bin/capstan-launch
+# Each toolchain program is built as build/NAME.bin, and build/NAME is tools/launch-wrapper.sh,
+# which runs it through the launcher, so every existing command line keeps working.
+WRAP     = install -m 755 tools/launch-wrapper.sh
+build/stage2.c: build/stage1.py bin/capstan-launch
+	$(LAUNCH) --command-words 2 python3 build/stage1.py build -o $@ $(SRC)
 
 build/capstanc2: build/stage2.c $(RT)
 	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime $< -o $@
 
 # Stage 2 (native) compiles itself again; the output must be identical.
 build/stage3.c: build/capstanc2 $(SRC)
-	./build/capstanc2 build --seachest-tests -o $@ $(SRC)
+	$(LAUNCH) ./build/capstanc2 build -o $@ $(SRC)
 
-build/capstanc: build/stage3.c $(RT)
+build/capstanc: build/stage3.c $(RT) tools/launch-wrapper.sh bin/capstan-launch
 	@cmp build/stage2.c build/stage3.c && echo "fixpoint reached: the compiler reproduces itself exactly"
-	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime $< -o $@
+	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime $< -o $@.bin
+	$(WRAP) $@
 
 bootstrap: build/capstanc
 
@@ -40,14 +217,15 @@ bootstrap: build/capstanc
 # assembler, linker or C library in the loop.
 NATIVE_RT = lib/native/rt.cap
 build/capstanc-native: build/capstanc $(SRC) $(NATIVE_RT)
-	./build/capstanc native --seachest-tests -o build/capstanc-n1 --rt $(NATIVE_RT) $(SRC)
+	./build/capstanc native -o build/capstanc-n1 --rt $(NATIVE_RT) $(SRC)
 	chmod 755 build/capstanc-n1
-	./build/capstanc-n1 native --seachest-tests -o build/capstanc-n2 --rt $(NATIVE_RT) $(SRC)
+	$(LAUNCH) ./build/capstanc-n1 native -o build/capstanc-n2 --rt $(NATIVE_RT) $(SRC)
 	chmod 755 build/capstanc-n2
-	./build/capstanc-n2 native --seachest-tests -o build/capstanc-n3 --rt $(NATIVE_RT) $(SRC)
+	$(LAUNCH) ./build/capstanc-n2 native -o build/capstanc-n3 --rt $(NATIVE_RT) $(SRC)
 	@cmp build/capstanc-n2 build/capstanc-n3 && echo "native fixpoint reached: the native compiler reproduces itself exactly"
-	mv -f build/capstanc-n3 build/capstanc-native
-	chmod 755 build/capstanc-native
+	mv -f build/capstanc-n3 build/capstanc-native.bin
+	chmod 755 build/capstanc-native.bin
+	$(WRAP) $@
 	rm -f build/capstanc-n1 build/capstanc-n2
 
 native: build/capstanc-native
@@ -56,22 +234,42 @@ native: build/capstanc-native
 # single trust() that lets it write a verified source file back.
 build/capstanfmt: build/capstanc tools/fmt.cap $(RT)
 	./build/capstanc build -o build/fmt.c tools/fmt.cap
-	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime build/fmt.c -o $@
+	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime build/fmt.c -o $@.bin
+	$(WRAP) $@
 
 fmt: build/capstanfmt
 
 # The language server, written in Capstan and built together with the compiler's front
 # end so that it reports exactly what the compiler reports.
 # Seachest's pins (seachest_embed, sha256, seachest_pin) let it tell which files are Seachest,
-# as the compiler does; seachest_pin.cap reaches sha256.cap's internals, hence --seachest-tests.
-LSP_SRC  = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/seachest_embed.cap lib/seachest/sha256.cap compiler/seachest_pin.cap tools/lsp.cap
+# as the compiler does (seachest_pin.cap reaches sha256.cap's internals by its pinned text).
+# The privileged table and privileged_pin let it tell which files are the compiler's privileged
+# modules, as the compiler does (option A).
+LSP_SRC  = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/seachest_embed.cap lib/seachest/sha256.cap compiler/seachest_pin.cap compiler/privileged_pin.cap $(PRIV_TABLE) compiler/authority_production.cap tools/lsp.cap
 build/capstan-lsp: build/capstanc $(LSP_SRC) $(RT)
-	./build/capstanc build --seachest-tests -o build/lsp.c $(LSP_SRC)
-	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime build/lsp.c -o $@
+	./build/capstanc build -o build/lsp.c $(LSP_SRC)
+	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime build/lsp.c -o $@.bin
+	$(WRAP) $@
 
 lsp: build/capstan-lsp
 
-test: build/capstanc build/capstanfmt build/capstan-lsp
+# The test toolchain (option B, CSOURCE-V0.2 section 12): the test compiler and the test language
+# server, the only builds that accept --seachest-tests, --privileged-tests and privilegedTests.
+# Built by the production compiler from TEST_SRC; never released.
+LSP_TEST_SRC = $(subst compiler/authority_production.cap,compiler/authority_test.cap,$(subst $(PRIV_TABLE),$(PRIV_TABLE_TEST),$(LSP_SRC)))
+build/capstanc-test: build/capstanc $(TEST_SRC) $(RT)
+	./build/capstanc build -o build/stage-test.c $(TEST_SRC)
+	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime build/stage-test.c -o $@.bin
+	$(WRAP) $@
+
+build/capstan-lsp-test: build/capstanc $(LSP_TEST_SRC) $(RT)
+	./build/capstanc build -o build/lsp-test.c $(LSP_TEST_SRC)
+	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime build/lsp-test.c -o $@.bin
+	$(WRAP) $@
+
+test-toolchain: build/capstanc-test build/capstan-lsp-test
+
+test: build/capstanc build/capstanfmt build/capstan-lsp build/capstanc-test build/capstan-lsp-test
 	./tests/run.sh
 
 clean:
