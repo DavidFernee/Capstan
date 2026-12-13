@@ -34,6 +34,8 @@ sensitive struct Note { string owner; string text; }
 public struct Page { string title; }
 public enum Tone { Loud(int db), Quiet }
 struct Ledger { private int balance; string owner; }
+struct Vault { string label; Secret key; }
+enum Sealed { Key(Secret k), Empty }
 
 policy CanUse(User u) { return u.id > 0; }
 
@@ -72,7 +74,14 @@ void kinds(
     Colour? oc,                                     // sendable: Static
     string s,                                       // sendable: Copy
     Tainted t,                                      // sendable: Copy
-    Secret k,                                       // sendable: Copy
+    Secret k,                                       // sendable: Move (Secret)
+    Secret? ok_key,                                 // sendable: Move (Secret)
+    Sealed sealed,                                  // sendable: Move (Secret)
+    Result<Secret, string> rkey,                    // sendable: Move (Secret)
+    Vault vault,                                    // sendable: NotSendable (Vault.key: the secret held in a struct
+    List<Secret> keys,                              // sendable: NotSendable (List<Secret> element: the secret held
+    Map<Sealed> sealed_map,                         // sendable: NotSendable (Map<Sealed> element: Sealed.Key.k: the secret held
+    Pair<Secret, int> pkey,                         // sendable: NotSendable (Pair<Secret, int>.first: the secret held
     LogText lt,                                     // sendable: Copy
     CsvText ct,                                     // sendable: Copy
     Point p,                                        // sendable: Copy

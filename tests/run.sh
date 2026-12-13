@@ -689,6 +689,16 @@ elif grep -qF "error[CAP-PRIVATE]" <<<"$out" && ! grep -F "error[" <<<"$out" | g
 else
   bad "v0.2-M machine opacity" "$out"
 fi
+if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m_heap_tests.cap" 2>&1)"; then
+  ok "v0.2-M heap: collection unobservable (M-GC-01), envelope, wiping log, charge comparison between two programs"
+else
+  bad "CCAM v0.2-M heap and charges" "$out"
+fi
+if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m_label_tests.cap" 2>&1)"; then
+  ok "v0.2-M independent label checker (M-LABEL-01) and secret confinement and wiping (M-SECRET-01)"
+else
+  bad "CCAM v0.2-M labels and secrets" "$out"
+fi
 
 section "Capstan-native verification: Bosun bounded storage kernel"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/lib/bosun/storage.cap" 2>&1)"; then
