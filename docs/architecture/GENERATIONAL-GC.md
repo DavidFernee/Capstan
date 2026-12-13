@@ -105,7 +105,8 @@ store would go unrecorded: this is exactly the kind of mistake the verification 
   have grown since the last full collection by a quarter of max(L, M) (L and M below; a
   quarter of L alone made a program with 112 live bytes collect fully after 32 more had
   been promoted, and the runtime unit test of minor collections failed under the
-  sanitizers), when more than a quarter of the heap limit is in use, and whenever the heap limit is near
+  sanitizers), in C when the heap has grown by more than M since the last full collection
+  left it (below), when more than an eighth of the heap limit is in use, and whenever the heap limit is near
   (the paths that collect because an allocation would exceed `CAPSTAN_MAX_HEAP` always
   collect fully, so floating garbage never causes an out-of-memory stop that a full
   collection would have avoided).
@@ -146,13 +147,30 @@ store would go unrecorded: this is exactly the kind of mistake the verification 
   the young generation is M after every collection, as before. Fragmentation is
   not bounded by any of this: no non-moving collector bounds it, and in the native backend,
   whose peak is the highest address the bump pointer reaches, it decides whether a large
-  block fits in a hole or extends the heap. Above a quarter of the heap limit every
+  block fits in a hole or extends the heap. Above an eighth of the heap limit every
   collection is full, so near the limit the collector behaves as the full-only one, and
   `tests/run.sh` checks on both backends that the compiler, which fits within the peak heap
   of its full-only self-compilation, still fits there with generations on. This is a test,
-  not a guarantee: the heap's fragmentation before the quarter mark depends on the history,
-  and with the rule at half the C compiler did not fit at exactly its full-only peak (it did
-  at 102% of it). Measured figures are in section 8.
+  not a guarantee: the heap's fragmentation before the eighth mark depends on the history.
+  With the rule at half the C compiler did not fit at exactly its full-only peak (it did at
+  102% of it). With it at a quarter, #1074's compiler stopped with the limit exceeded on
+  CI at its full-only peak of 75.4 MB, though it fitted locally: above the quarter mark
+  every collection was full, so the minor collections made below it (heap under 19 MB)
+  were the only difference from the full-only run, and the page layout they left decided
+  it. At an eighth the compiler's second collection is already above the mark, so under a
+  limit of its full-only peak it collects exactly as the full-only collector does (35 full
+  collections, the same peak, measured locally).
+- **Heap growth (C).** The budget counts bytes allocated; the heap that `CAPSTAN_MAX_HEAP`
+  limits and `peak_heap` reports counts pages and large objects, and a page added is not
+  given back while the program runs. Old garbage holds slots that a full collection would
+  let the young generation reuse, so minors can add pages that a full-only collector never
+  needs: on #1074's self-compilation the generational peak was 89.0 MB against 78.7 MB
+  full-only, with the heap growing by 12.5 MB between two full collections while the bytes
+  stayed within B. A collection is therefore full when the heap has grown by more than M
+  since the last full collection left it. This bounds the pages old garbage can cost to
+  about M per cycle (82.4 MB on that workload). The native backend has no such rule yet: its
+  peak is the bump pointer's extent, and recording that extent at each full collection needs
+  a fixed word of its own.
 - No program is stopped for exhaustion after only a minor collection: every path that would
   report the heap limit exceeded or out of memory runs a full collection first and decides
   on what is left after it (rv24 L3; in the native allocator the `collected` flag must not
@@ -161,7 +179,7 @@ store would go unrecorded: this is exactly the kind of mistake the verification 
   (the C all-marked page shortcut, the per-slot clear, secret pages, large objects; the
   native sweep's `hdr - 1` and `rt_sweep_quarantine`) keeps it now (rv24 L6).
 - The constants: `CAP_GC_FULL_EVERY` / `RT_FULL_EVERY` = 8 minor collections,
-  `CAP_GC_OLD_GROWTH` / `RT_OLD_GROWTH` = 4 (a quarter of max(L, M)), the quarter-limit rule, and in C a store
+  `CAP_GC_OLD_GROWTH` / `RT_OLD_GROWTH` = 4 (a quarter of max(L, M)), the eighth-of-the-limit rule, the heap-growth rule (C), and in C a store
   log of `CAP_WB_LOG` = 1,024 entries. They trade peak memory against collection work and are
   not part of the language.
 - `CAPSTAN_GC_STRESS=N` keeps the same policy, so stress runs exercise minor collections.
@@ -322,7 +340,7 @@ words to a per-heap record.
 | Every runtime store site is barriered or classified | `tests/gc/barrier_sites.py` (300 sites in `capstan_rt.h`; same basic block, transitive allocating calls) | test |
 | Every generator store is barriered, fresh or classified | `tests/gc/barrier_sites.py` (`codegen.cap` lint, 103 `store(g, ...)` sites in `native.cap`, every `->` store in the generated C of the compiler and corpus) | test |
 | Sticky-mark minor collection is safe given (I) | `verification/gc_generational_model.cap`: random mutator runs over an abstract heap check (I) and minor safety at every minor collection; negative controls drop barriers and must be caught | model, not proof |
-| Programs that fit with full collections fit with generations | full collections above a quarter of the heap limit; `tests/run.sh` runs the compiler at its full-only peak heap on both backends | test |
+| Programs that fit with full collections fit with generations | full collections above an eighth of the heap limit; `tests/run.sh` runs the compiler at its full-only peak heap on both backends | test |
 | Native collector's raw memory is checked | `tests/native/checked_collector.py`, extended: the mark-clearing pass is a checked function with an injected fault of its own | test |
 
 Owed, and not claimed: no theorem about the generational collector. The abstract GC model

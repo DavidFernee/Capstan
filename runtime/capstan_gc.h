@@ -188,6 +188,7 @@ typedef struct CapHeap {
     int gen_verify;                /* CAPSTAN_GC_GEN_VERIFY=1 */
     int barriered;                 /* the program was generated with write barriers (cap_gc_init_barriered) */
     size_t minors_since_full, minor_total, full_total, live_at_full;
+    size_t heap_at_full;           /* cap_gc.heap (pages and large objects) after the last full collection */
     const void *wb_last;           /* the address logged last; cleared whenever the log is emptied */
     size_t wb_n;                   /* entries in wb_log */
     uintptr_t wb_log[CAP_WB_LOG];
@@ -1082,15 +1083,22 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
     if (h->nlarge) qsort(h->large, h->nlarge, sizeof(CapLarge), cap_gc_large_cmp);
     cap_gc_ptab_check();
     /* The first collection is full: it sets the old generation's size the policy uses. */
-    /* Near the heap limit (more than a quarter of it in use) every collection is full: old
-       garbage and the fragmentation it leaves must never make a program that fits with
-       full collections stop with the limit exceeded (CWE-400). */
+    /* Under a heap limit every collection is full once more than an eighth of it is in use:
+       old garbage and the fragmentation it leaves must never make a program that fits with
+       full collections stop with the limit exceeded (CWE-400). With a quarter, the minors
+       made before it left a page layout that, on CI, took the compiler past the peak heap
+       of its own full-only run (GENERATIONAL-GC.md section 3). */
     /* The old generation's growth is measured against max(L, CAP_MIN_THRESHOLD), as the budget
        is (cap_gc_basis): against L alone a tiny program collected fully after a few bytes. */
-    int near_limit = h->max_heap && h->heap > h->max_heap / 4;
+    int near_limit = h->max_heap && h->heap > h->max_heap / 8;
     int full = request_full || near_limit || !h->gen || !h->barriered || h->full_total == 0 ||
                h->minors_since_full >= CAP_GC_FULL_EVERY ||
-               h->live > cap_gc_saturating_add(h->live_at_full, cap_gc_basis(h) / CAP_GC_OLD_GROWTH);
+               h->live > cap_gc_saturating_add(h->live_at_full, cap_gc_basis(h) / CAP_GC_OLD_GROWTH) ||
+               /* The heap itself (what CAPSTAN_MAX_HEAP limits and peak_heap reports) has grown
+                  by more than CAP_MIN_THRESHOLD since the last full collection left it: old
+                  garbage holds slots the young generation would otherwise reuse, and the pages
+                  added for it are never given back while the program runs. */
+               h->heap > cap_gc_saturating_add(h->heap_at_full, CAP_MIN_THRESHOLD);
     /* CAPSTAN_GC_GEN_VERIFY checks invariant (I) before every collection, full ones too: a
        missed barrier is reported even when the collection after it happens to be full. Only
        where minor collections can happen (generations on, a barriered program). */
@@ -1221,6 +1229,7 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
     cap_gc.threshold = live > CAP_MIN_THRESHOLD ? live : CAP_MIN_THRESHOLD;
     if (full) {
         h->live_at_full = live;
+        h->heap_at_full = cap_gc.heap;
         h->minors_since_full = 0;
         h->full_total = cap_gc_saturating_add(h->full_total, 1);
     } else {
