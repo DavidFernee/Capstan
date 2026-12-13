@@ -3776,9 +3776,18 @@ static int cap_fs_place_new(int pdir, const char *tmp, const char *name) {
    CAP_HE_FS_NOT_REGULAR); it is then removed. If name is gone, a Directory that may create places
    the file with cap_fs_place_new; one that may not gets CAP_HE_FS_DENIED. Where the file system
    cannot exchange, a Directory that may create renames over name; one that may not gets
-   CAP_HE_UNSUPPORTED (fail closed). tmp is gone on return. 0, or a CAP_HE_ error. */
+   CAP_HE_UNSUPPORTED (fail closed). 0, or a CAP_HE_ error.
+   The temporary name is removed only while it is known to hold the file this write made (its
+   device and inode, taken before the exchange) or the regular file it replaced: an entry the
+   program did not write is never deleted. If the entry swapped out is not one regular file and
+   swapping it back fails (another process renamed in the same directory meanwhile), both names
+   are left as they are and the result is CAP_HE_PLATFORM_FAILURE. If the swapped-out entry can no
+   longer be examined, the new content is in place: the result is 0 and that entry is left at the
+   temporary name. */
 static int64_t cap_fs_replace(int pdir, const char *tmp, const char *name, bool may_create) {
     int r = -1, e = ENOSYS;
+    struct stat mine;
+    if (fstatat(pdir, tmp, &mine, AT_SYMLINK_NOFOLLOW) != 0) { int fe = errno; (void)unlinkat(pdir, tmp, 0); return cap_dir_errno(fe); }
 #if defined(CAP_FS_TEST_NO_RENAME2)
 #elif defined(__linux__) && defined(SYS_renameat2)
     r = (int)syscall(SYS_renameat2, pdir, tmp, pdir, name, 2u /* RENAME_EXCHANGE */);
@@ -3789,17 +3798,24 @@ static int64_t cap_fs_replace(int pdir, const char *tmp, const char *name, bool 
 #endif
     if (r == 0) {
         struct stat old;
-        if (fstatat(pdir, tmp, &old, AT_SYMLINK_NOFOLLOW) != 0 || !S_ISREG(old.st_mode) || old.st_nlink != 1) {
+        if (fstatat(pdir, tmp, &old, AT_SYMLINK_NOFOLLOW) != 0) return 0;   /* the new content is in place */
+        if (S_ISREG(old.st_mode) && old.st_nlink == 1) {
+            (void)unlinkat(pdir, tmp, 0);
+            return 0;
+        }
+        int back = -1;
 #if defined(__linux__) && defined(SYS_renameat2)
-            (void)syscall(SYS_renameat2, pdir, tmp, pdir, name, 2u);
+        back = (int)syscall(SYS_renameat2, pdir, tmp, pdir, name, 2u);
 #elif defined(__APPLE__) && defined(RENAME_SWAP)
-            (void)renameatx_np(pdir, tmp, pdir, name, RENAME_SWAP);
+        back = renameatx_np(pdir, tmp, pdir, name, RENAME_SWAP);
 #endif
+        struct stat now;
+        if (back == 0 && fstatat(pdir, tmp, &now, AT_SYMLINK_NOFOLLOW) == 0 &&
+            now.st_dev == mine.st_dev && now.st_ino == mine.st_ino) {
             (void)unlinkat(pdir, tmp, 0);
             return CAP_HE_FS_NOT_REGULAR;
         }
-        (void)unlinkat(pdir, tmp, 0);
-        return 0;
+        return CAP_HE_PLATFORM_FAILURE;   /* both names left as they are */
     }
     if (e == ENOENT) {
         if (!may_create) { (void)unlinkat(pdir, tmp, 0); return CAP_HE_FS_DENIED; }
