@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "https://github.com/DavidFernee/Capstan/blob/main/docs/architecture/ccam-v0.2-m.schema.json",
  "title": "Capstan Core Abstract Machine v0.2-M (managed profile) program",
- "$comment": "Closed structural schema for CCAM-V02-MANAGED.md. Cross-field rules (types, labels, descriptors, control flow) are in the prose and in verification/ccam_m.cap, whose in-memory instruction form maps these named fields to positional operands as CCAM-V02-VALIDATOR.md section 2 lists. intrinsic has no instruction object: the profile leaves its operands open (CCAM-V02-VALIDATOR.md section 4). Amendment 1, G2-4: descriptors and functions name their module; descriptors carry attributes (lockable is refused until G3-4) and record fields a private_to module. G2-4b/G2-5: functions carry a role and its policy; records a grant_of; ref_same (operands a, b) is valid only in policies and authorize.",
+ "$comment": "Closed structural schema for CCAM-V02-MANAGED.md. Cross-field rules (types, labels, descriptors, control flow) are in the prose and in verification/ccam_m.cap, whose in-memory instruction form maps these named fields to positional operands as CCAM-V02-VALIDATOR.md section 2 lists. intrinsic has no instruction object: the profile leaves its operands open (CCAM-V02-VALIDATOR.md section 4). Amendment 1, G2-4: descriptors and functions name their module; descriptors carry attributes (lockable is refused until G3-4) and record fields a private_to module. G2-4b/G2-5: functions carry a role and its policy; records a grant_of; ref_same (operands a, b) is valid only in policies and authorize. G2-4c: modules are paths; reserved modules (seachest:*, lib/*, the compiler's privileged paths) validate only with a pinned canonical fragment.",
  "type": "object",
  "required": [
   "profile",
@@ -160,7 +160,7 @@
        "$ref": "#/$defs/name"
       },
       "module": {
-       "$ref": "#/$defs/name"
+       "$ref": "#/$defs/module"
       },
       "attributes": {
        "type": "array",
@@ -200,7 +200,7 @@
             "const": ""
            },
            {
-            "$ref": "#/$defs/name"
+            "$ref": "#/$defs/module"
            }
           ]
          }
@@ -238,7 +238,7 @@
        "$ref": "#/$defs/name"
       },
       "module": {
-       "$ref": "#/$defs/name"
+       "$ref": "#/$defs/module"
       },
       "attributes": {
        "type": "array",
@@ -267,7 +267,7 @@
        "$ref": "#/$defs/name"
       },
       "module": {
-       "$ref": "#/$defs/name"
+       "$ref": "#/$defs/module"
       },
       "attributes": {
        "type": "array",
@@ -334,7 +334,7 @@
      "$ref": "#/$defs/function_name"
     },
     "module": {
-     "$ref": "#/$defs/name"
+     "$ref": "#/$defs/module"
     },
     "role": {
      "enum": [
@@ -1244,6 +1244,13 @@
    "maxLength": 1024,
    "pattern": "^[^\\u0000]+$",
    "$comment": "As CCAM v0.1 (M-SUB-01): Unicode scalar values without NUL; at most 1,024 UTF-8 bytes (checked by the validator; JSON Schema counts characters)."
+  },
+  "module": {
+   "$comment": "G2-4c: a module is the source file's identity, a path (lib/std/text.cap) or seachest:<file>; no empty or .. segment (CCAM-V02-VALIDATOR.md section 2b)",
+   "type": "string",
+   "minLength": 1,
+   "maxLength": 256,
+   "pattern": "^(?!(.*/)?\\.\\.(/|$))[A-Za-z_][A-Za-z0-9_.:-]*(/[A-Za-z0-9_.:-]+)*$"
   }
  }
 }

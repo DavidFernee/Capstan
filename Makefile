@@ -150,6 +150,9 @@ PRIV_SEACHEST_TESTS = tests/seachest/acvp/runner.cap \
                   tests/seachest/timing/timing.cap \
                   tests/seachest/zeroise/zeroise.cap
 PRIV_TABLE      = build/privileged_table.cap
+# The CCAM v0.2-M validator's module pins (amendment 1, G2-4c), written by the same run of
+# tools/privileged_table.py as PRIV_TABLE, from the same lists: one source of truth.
+CCAM_PINS       = build/ccam_pins.cap
 SRC      = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/native.cap compiler/seachest_embed.cap lib/seachest/sha256.cap compiler/seachest_pin.cap compiler/privileged_pin.cap build/privileged_table.cap compiler/authority_production.cap compiler/main.cap
 # The test toolchain (option B, CSOURCE-V0.2 section 12): the same compiler with the test authority
 # module and the test table, which adds Seachest's tests. Nothing released is built from it.
@@ -161,13 +164,17 @@ RT       = runtime/capstan_rt.h runtime/capstan_gc.h
 
 # The test toolchain is not part of `all` (option B): `make test-toolchain` builds it, and
 # tests/run.sh does so itself.
-all: bootstrap fmt lsp
+all: bootstrap fmt lsp $(CCAM_PINS)
 
 $(PRIV_TABLE): Makefile tools/privileged_table.py $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT) $(PRIV_SEACHEST_COMPILER) $(PRIV_DEPENDENCIES) $(PRIV_NET_RECEIVE)
 	@mkdir -p build
 	python3 -I tools/privileged_table.py $@ --compiler $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) --file-bytes $(PRIV_FILE_BYTES) --json-text $(PRIV_JSON_TEXT) \
 	    --seachest-compiler $(PRIV_SEACHEST_COMPILER) \
-	    --dependencies $(PRIV_DEPENDENCIES) --net-receive $(PRIV_NET_RECEIVE)
+	    --dependencies $(PRIV_DEPENDENCIES) --net-receive $(PRIV_NET_RECEIVE) --ccam-out $(CCAM_PINS)
+
+# Written as a side output of PRIV_TABLE's rule; if it is missing, that rule runs again.
+$(CCAM_PINS): $(PRIV_TABLE)
+	@test -f $@ || { rm -f $(PRIV_TABLE) && $(MAKE) -s $(PRIV_TABLE); }
 
 # The fixed test modules of the compiler's own tests (option B), pinned in the test table only with
 # every option-A privilege; one path a line in tests/privileged-test-modules.txt, reviewed as a list.
@@ -267,7 +274,7 @@ build/capstan-lsp-test: build/capstanc $(LSP_TEST_SRC) $(RT)
 	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime build/lsp-test.c -o $@.bin
 	$(WRAP) $@
 
-test-toolchain: build/capstanc-test build/capstan-lsp-test
+test-toolchain: build/capstanc-test build/capstan-lsp-test $(CCAM_PINS)
 
 test: build/capstanc build/capstanfmt build/capstan-lsp build/capstanc-test build/capstan-lsp-test
 	./tests/run.sh

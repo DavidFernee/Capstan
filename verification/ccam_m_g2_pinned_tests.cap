@@ -1,0 +1,97 @@
+// Conformance vectors for CCAM v0.2-M amendment 1, G2-4c (approved 14 December 2026): a reserved
+// module validates only when the program's fragment for it has exactly the pinned digest. Run
+// with a pins table generated from tests/ccam/fragment-pins.txt by tools/privileged_table.py
+// (tests/run.sh), since the production table pins nothing until the lowering exists.
+import "ccam_m.cap";
+import "ccam_m_eval.cap";
+import "ccam_m_testkit.cap";
+
+string verdict(CCAMMProgram p) {
+    CCAMMValidation v = ccam_m_validate(p);
+    if (v.ok) { return "ok"; }
+    return v.error;
+}
+
+// Module lib/pinned_vector: an opaque record Token(int) and `make` returning one with 41,
+// `value` reading it. main (module main) makes one and returns its value + 1.
+Prog pinned() {
+    Prog g = prog(none_list(), names("int", "ref Token", "", ""), "int");
+    g.p.literals.push(ccam_m_ascii("unused"));
+    CCAMMDescriptor tok = t_record("Token");
+    tok.module = "lib/pinned_vector";
+    tok.attributes.push("opaque");
+    ccam_m_add_field(tok, "int", false);
+    g.p.descriptors.push(tok);
+    CCAMMFunction mk = t_function("make", names("int", "ref Token", "", ""), 0, "ref Token");
+    mk.module = "lib/pinned_vector";
+    mk.instructions.push(ccam_m_const_i(0, 41));
+    mk.instructions.push(ccam_m_new_record(1, "Token", ccam_m_ints1(0)));
+    mk.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(mk);
+    CCAMMFunction val = t_function("value", names("ref Token", "int", "", ""), 1, "int");
+    val.module = "lib/pinned_vector";
+    val.instructions.push(ccam_m_get_field(1, 0, 0));
+    val.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(val);
+    emit(g, ccam_m_call(1, true, "make", ccam_m_ints0()));
+    emit(g, ccam_m_call(0, true, "value", ccam_m_ints1(1)));
+    emit(g, ccam_m_const_i(2 - 1, 0));
+    return g;
+}
+
+Prog pinned_run() {
+    Prog g = pinned();
+    g.f.register_types.push("int");                                           // reg 2
+    g.f.instructions[2] = ccam_m_const_i(2, 1);
+    emit(g, ccam_m_op3("add_i", 0, 0, 2));
+    emit(g, ccam_m_op1("ret", 0));
+    return g;
+}
+
+test "v0.2-M G2-4c: exactly the pinned fragment validates" {
+    Prog g = pinned_run();
+    assert(verdict(g.p) == "ok");
+    assert(halts(run(g.p), 42));
+    // The digest does not depend on where the program puts things: other functions and
+    // descriptors around it, their order, or main's code.
+    Prog h = pinned_run();
+    CCAMMFunction mk = h.p.functions[1];
+    h.p.functions[1] = h.p.functions[2];
+    h.p.functions[2] = mk;
+    h.p.descriptors.insert(0, t_record("Other"));
+    assert(verdict(h.p) == "ok");
+}
+
+test "v0.2-M G2-4c: any change to a pinned module's code is refused" {
+    // One constant changed.
+    Prog g = pinned_run();
+    g.p.functions[1].instructions[0] = ccam_m_const_i(0, 40);
+    assert(verdict(g.p) == "module_pin_mismatch");
+    // An impostor function added to the pinned module, even one that is never called.
+    g = pinned_run();
+    CCAMMFunction forge = t_function("forge", names("int", "ref Token", "", ""), 0, "ref Token");
+    forge.module = "lib/pinned_vector";
+    forge.instructions.push(ccam_m_const_i(0, 7));
+    forge.instructions.push(ccam_m_new_record(1, "Token", ccam_m_ints1(0)));
+    forge.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(forge);
+    assert(verdict(g.p) == "module_pin_mismatch");
+    // A field made mutable.
+    g = pinned_run();
+    g.p.descriptors[0].fields[0].mutable = true;
+    assert(verdict(g.p) == "module_pin_mismatch");
+    // A function moved out of the module: refused already because main may not build the
+    // module's opaque record; and with an opaque-free copy of the module, by the pin.
+    g = pinned_run();
+    g.p.functions[1].module = "main";
+    assert(verdict(g.p) == "construction_restricted");
+    g = pinned_run();
+    CCAMMFunction helper = t_function("helper", names("int", "", "", ""), 0, "int");
+    helper.module = "lib/pinned_vector";
+    helper.instructions.push(ccam_m_const_i(0, 1));
+    helper.instructions.push(ccam_m_op1("ret", 0));
+    g.p.functions.push(helper);
+    assert(verdict(g.p) == "module_pin_mismatch");
+    helper.module = "main";
+    assert(verdict(g.p) == "ok");
+}
