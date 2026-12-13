@@ -160,6 +160,9 @@ store would go unrecorded: this is exactly the kind of mistake the verification 
   it. At an eighth the compiler's second collection is already above the mark, so under a
   limit of its full-only peak it collects exactly as the full-only collector does (35 full
   collections, the same peak, measured locally).
+  The rule applies under the default limit as well (in C, three quarters of physical memory;
+  `CAPSTAN_MAX_HEAP` replaces it): above an eighth of it every collection is full, which
+  on an ordinary machine only a program with a heap of gigabytes reaches.
 - **Heap growth (C).** The budget counts bytes allocated; the heap that `CAPSTAN_MAX_HEAP`
   limits and `peak_heap` reports counts pages and large objects, and a page added is not
   given back while the program runs. Old garbage holds slots that a full collection would
@@ -167,10 +170,12 @@ store would go unrecorded: this is exactly the kind of mistake the verification 
   needs: on #1074's self-compilation the generational peak was 89.0 MB against 78.7 MB
   full-only, with the heap growing by 12.5 MB between two full collections while the bytes
   stayed within B. A collection is therefore full when the heap has grown by more than M
-  since the last full collection left it. This bounds the pages old garbage can cost to
-  about M per cycle (82.4 MB on that workload). The native backend has no such rule yet: its
-  peak is the bump pointer's extent, and recording that extent at each full collection needs
-  a fixed word of its own.
+  since the last full collection left it. This is a heuristic, not a bound on pages: the
+  check runs only when a collection starts, so it limits to M the page growth that minor
+  collections may leave before the next collection is made full, and the heap can still
+  reach heap_at_full + M plus the pages of one young generation (82.4 MB on that workload).
+  The native backend has no such rule yet (#1102): its peak is the bump pointer's extent,
+  and recording that extent at each full collection needs a fixed word of its own.
 - No program is stopped for exhaustion after only a minor collection: every path that would
   report the heap limit exceeded or out of memory runs a full collection first and decides
   on what is left after it (rv24 L3; in the native allocator the `collected` flag must not
@@ -432,3 +437,19 @@ rules are now tested by their effects: `test_gc_generational_policy` (C, rules 1
 through `cap_gc_collect_kind` and `cap_gc_alloc`), `tests/gc/gen_policy_native.py` (native,
 exact minor and full counts, each with the rule removed as a negative control) and the PNG
 budget at 88 MiB, which the fixed young generation (94 MiB) exceeds.
+
+**Heap growth and the eighth of the limit (13 December 2026, #1101).** C self-compilation,
+`peak_heap` and cachegrind `I refs`; *before* is the policy above, *after* adds the heap-growth
+rule and moves the limit rule from a quarter to an eighth.
+
+| Tree | before | after | full-only |
+|---|---|---|---|
+| #1074 (sink integration) at f6bf8eec | 89.0 MB, 8.121 G | 82.4 MB, 8.267 G | 78.7 MB, 9.372 G |
+| main at f7aa1473 | 70.4 MB, 7.070 G | 72.0 MB, 7.102 G | 71.6 MB |
+
+At their own full-only peaks as `CAPSTAN_MAX_HEAP`, the C compiler collects exactly as the
+full-only collector does (#1074: 35 full collections; main: 34; same peak, identical output),
+and the native compiler fits main's full-only peak of 90.4 MB (4 minor, 81 full collections,
+identical output). `tests/gc/gen_policy_native.py` runs its first program under a 64 MiB
+limit: 2 minor and 12 full collections with the rule at an eighth, 6 and 10 at a quarter.
+
