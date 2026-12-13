@@ -45,6 +45,19 @@ David Fernée made these decisions in his conversation with the Claude review se
    the handle. Done as a follow-up immediately after #1074; it removes the two CodeQL
    path-injection alerts by removing the pattern, not by dismissing them.
 
+9. **Implicit flow closed: option D of `docs/proposals/IMPLICIT-FLOW-V0.1.md` (#1106)** (12:43),
+   decisions I1–I9 accepted as recommended, with I7 (a cap on decision-table size) not adopted for
+   now. Text chosen by input counts as input: `Tainted` text has no character, byte or positional
+   access outside an audited list of decoder modules (I2, I6); scalars drawn from input stay
+   labelled (`Tainted int`, `Tainted bool`; I3, which also settles CCAM Q-L6); a labelled integer
+   still prints as plain digits (I4); under control that input decides, no literal text may reach a
+   sink, join a text type, be stored outside the region or be returned, unless the condition is a
+   declared decision (a whole-value comparison with fixed text, a validator's yes/no,
+   `parse_enum`, a constant-pattern match), and inside a loop whose trip count comes from input a
+   decision does not declassify (I5). This replaces S6's acceptance of implicit flow (I1). CCAM
+   mirrors the rule in the same release, so Q-L7 becomes a rule (I8). The test that accepts the
+   attack moves to `tests/reject` (I9).
+
 ## Recorded for review, not a decision of David's
 
 - **#1074, CSOURCE-V0.2 §12 option B** (test authority only in a separately built test
