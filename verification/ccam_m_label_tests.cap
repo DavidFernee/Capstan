@@ -1,0 +1,272 @@
+// Conformance vectors for the CCAM v0.2-M label checker (verification/ccam_m_labels.cap) and
+// for secrets in the evaluator: label soundness (M-LABEL-01), secret confinement (M-SECRET-01)
+// and the wiping of reclaimed secrets (§11 obligation 4).
+import "ccam_m.cap";
+import "ccam_m_eval.cap";
+import "ccam_m_labels.cap";
+import "ccam_m_testkit.cap";
+
+// Registers after the `out` and `env` capabilities (0, 1).
+const int T = 2;    // bytes trusted
+const int U = 3;    // bytes tainted
+const int S = 4;    // bytes secret
+const int H = 5;    // bytes html
+const int L = 6;    // bytes log
+const int C = 7;    // bytes csv
+const int B = 8;    // bool
+const int I = 9;    // int
+const int SQ = 10;  // bytes secret?
+const int S2 = 11;  // bytes secret
+
+// A program with one register of each label; its body is `body` then `ret 0`.
+Prog labelled(List<CCAMMInstr> body) {
+    Prog g = prog(names("out", "env", "", ""), names("bytes trusted", "bytes tainted", "bytes secret", "bytes html"), "int");
+    List<string> more = names("bytes log", "bytes csv", "bool", "int");
+    for (int i = 0; i < more.len(); i += 1) { g.f.register_types.push(more[i]); }
+    g.f.register_types.push("bytes secret?");
+    g.f.register_types.push("bytes secret");
+    g.p.literals.push(ccam_m_ascii("x"));
+    for (int i = 0; i < body.len(); i += 1) { emit(g, body[i]); }
+    emit(g, ccam_m_const_i(I, 0));
+    emit(g, ccam_m_op1("ret", I));
+    return g;
+}
+
+List<CCAMMInstr> one(CCAMMInstr i) {
+    List<CCAMMInstr> l = new List<CCAMMInstr>();
+    l.push(i);
+    return l;
+}
+
+string label_verdict(CCAMMInstr i) {
+    CCAMMValidation v = ccam_m_validate(labelled(one(i)).p);
+    if (v.ok) { return "ok"; }
+    return v.error;
+}
+
+CCAMMInstr cat(int dst, int a, int b) { return ccam_m_op3("bytes_concat", dst, a, b); }
+
+CCAMMInstr out(int r) { return ccam_m_effect(0, false, 0, "write_stdout", ccam_m_ints1(r)); }
+
+// ---------------------------------------------------------------------------------------------
+// Validator: M-LABEL-01.
+
+test "v0.2-M labels: sinks accept only their labels" {
+    assert(label_verdict(out(T)) == "ok");
+    assert(label_verdict(out(L)) == "ok");
+    assert(label_verdict(out(U)) == "label_sink");
+    assert(label_verdict(out(S)) == "label_sink");
+    assert(label_verdict(out(H)) == "label_sink");
+    assert(label_verdict(out(C)) == "label_sink");
+    assert(label_verdict(ccam_m_effect(0, false, 0, "write_stderr", ccam_m_ints1(U))) == "label_sink");
+    assert(label_verdict(ccam_m_effect(0, false, 0, "write_stderr", ccam_m_ints1(L))) == "ok");
+}
+
+test "v0.2-M labels: concatenation follows SPEC's rule for +" {
+    assert(label_verdict(cat(T, T, T)) == "ok");
+    assert(label_verdict(cat(U, U, T)) == "ok");
+    assert(label_verdict(cat(U, T, U)) == "ok");
+    assert(label_verdict(cat(U, U, U)) == "ok");
+    assert(label_verdict(cat(H, H, H)) == "ok");
+    assert(label_verdict(cat(H, H, T)) == "ok");
+    assert(label_verdict(cat(H, T, H)) == "ok");
+    assert(label_verdict(cat(L, L, L)) == "ok");
+    assert(label_verdict(cat(C, C, C)) == "ok");
+    // A wrong result label launders: tainted + trusted is tainted, never trusted.
+    assert(label_verdict(cat(T, U, T)) == "label_concat");
+    assert(label_verdict(cat(T, T, U)) == "label_concat");
+    assert(label_verdict(cat(H, U, H)) == "label_concat");
+    assert(label_verdict(cat(U, U, H)) == "label_concat");
+    assert(label_verdict(cat(H, H, L)) == "label_concat");
+    assert(label_verdict(cat(L, L, C)) == "label_concat");
+    assert(label_verdict(cat(L, L, U)) == "label_concat");
+    assert(label_verdict(cat(T, H, H)) == "label_concat");
+    // Secrets cannot be concatenated.
+    assert(label_verdict(cat(S, S, S)) == "label_concat");
+    assert(label_verdict(cat(U, S, U)) == "label_concat");
+    // LogText and CsvText join only fixed text, which CCAM types do not distinguish (Q-L1).
+    assert(label_verdict(cat(L, L, T)) == "undecided:Q-L1");
+    assert(label_verdict(cat(L, T, L)) == "undecided:Q-L1");
+    assert(label_verdict(cat(C, C, T)) == "undecided:Q-L1");
+    assert(label_verdict(cat(C, T, C)) == "undecided:Q-L1");
+}
+
+test "v0.2-M labels: secret bytes are never read" {
+    assert(label_verdict(ccam_m_op3("bytes_at", I, S, I)) == "label_secret_read");
+    assert(label_verdict(ccam_m_op3("bytes_eq", B, S, T)) == "label_secret_read");
+    assert(label_verdict(ccam_m_op3("bytes_eq", B, T, S)) == "label_secret_read");
+    assert(label_verdict(ccam_m_op3("bytes_cmp", I, S, S2)) == "label_secret_read");
+    assert(label_verdict(ccam_m_op2("bytes_len", I, S)) == "undecided:Q-S1");
+    assert(label_verdict(ccam_m_op4("bytes_slice", S, S, I, I)) == "undecided:Q-S1");
+    assert(label_verdict(ccam_m_op3("bytes_eq", B, U, T)) == "ok");
+    assert(label_verdict(ccam_m_op3("secret_eq", B, S, S2)) == "ok");
+    assert(label_verdict(ccam_m_op3("secret_eq", B, S, T)) == "undecided:Q-S2");
+    assert(label_verdict(ccam_m_op3("secret_eq", I, S, S2)) == "type_mismatch");
+    // No register of another label can hold a secret: types are exact.
+    assert(label_verdict(ccam_m_op2("move", T, S)) == "type_mismatch");
+    assert(label_verdict(ccam_m_op2("move", U, S)) == "type_mismatch");
+    assert(label_verdict(ccam_m_op2("move", S, T)) == "type_mismatch");
+    assert(label_verdict(ccam_m_op2("unwrap", T, SQ)) == "type_mismatch");
+    // Nor can a sanitiser route, which the profile leaves open (Q-L2).
+    assert(label_verdict(ccam_m_relabel(U, S, "taint")) == "undecided:Q-L2");
+}
+
+test "v0.2-M labels: literals and new bytes" {
+    CCAMMInstr lit = ccam_m_bytes_lit(T, 0);
+    assert(label_verdict(lit) == "ok");
+    assert(label_verdict(ccam_m_bytes_lit(U, 0)) == "ok");
+    assert(label_verdict(ccam_m_bytes_lit(H, 0)) == "ok");
+    assert(label_verdict(ccam_m_bytes_lit(L, 0)) == "ok");
+    assert(label_verdict(ccam_m_bytes_lit(C, 0)) == "ok");
+    assert(label_verdict(ccam_m_bytes_lit(S, 0)) == "label_secret_literal");
+    assert(label_verdict(ccam_m_op2("bytes_from_byte", U, I)) == "ok");
+    assert(label_verdict(ccam_m_op2("bytes_from_byte", H, I)) == "label_result");
+    assert(label_verdict(ccam_m_op2("bytes_from_byte", S, I)) == "label_result");
+    assert(label_verdict(ccam_m_op2("int_to_bytes", U, I)) == "type_mismatch");
+}
+
+test "v0.2-M labels: errors are located, in every function" {
+    Prog g = labelled(one(out(U)));
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "label_sink" && v.function == 0 && v.pc == 0);
+    List<string> t = new List<string>();
+    t.push("bytes tainted");
+    t.push("cap out");
+    CCAMMFunction h = ccam_m_function("helper", t, 2, "void");
+    h.instructions.push(ccam_m_effect(0, false, 1, "write_stdout", ccam_m_ints1(0)));
+    h.instructions.push(ccam_m_instr("ret_void"));
+    Prog ok = labelled(new List<CCAMMInstr>());
+    ok.p.functions.push(h);
+    CCAMMValidation w = ccam_m_validate(ok.p);
+    assert(!w.ok && w.error == "label_sink" && w.function == 1 && w.pc == 0);
+}
+
+test "v0.2-M labels: the concatenation table is closed" {
+    // Every pair of the eight labels: only the listed pairs have a result.
+    int defined = 0;
+    int undecided = 0;
+    for (int a = 1; a <= 8; a += 1) {
+        for (int b = 1; b <= 8; b += 1) {
+            int r = ccam_m_concat_label(a, b);
+            if (r > 0) { defined += 1; }
+            if (r == -1) { undecided += 1; }
+            if (a == CCAM_M_LABEL_SECRET || b == CCAM_M_LABEL_SECRET) { assert(r == 0); }
+            if (r == CCAM_M_LABEL_TRUSTED) { assert(a == CCAM_M_LABEL_TRUSTED && b == CCAM_M_LABEL_TRUSTED); }
+        }
+    }
+    assert(defined == 9 && undecided == 4);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Evaluator: M-SECRET-01 and wiping.
+
+const string WITNESS = "w1tness-bytes-for-test";
+
+// Reads two secrets from the environment, compares them, and writes "same" or "different". With
+// keep, both secrets stay in registers to the end; otherwise the first is dropped after the
+// comparison, so the collector reclaims it at the next allocation.
+Prog secret_program(bool keep) {
+    Prog g = labelled(new List<CCAMMInstr>());
+    g.f.instructions = new List<CCAMMInstr>();
+    g.p.literals.push(ccam_m_ascii("API_KEY"));                              // 1
+    g.p.literals.push(ccam_m_ascii("EXPECTED"));                             // 2
+    g.p.literals.push(ccam_m_ascii("same"));                                 // 3
+    g.p.literals.push(ccam_m_ascii("different"));                            // 4
+    emit(g, ccam_m_bytes_lit(T, 1));                                         // 0
+    emit(g, ccam_m_effect(SQ, true, 1, "secret_env", ccam_m_ints1(T)));      // 1
+    emit(g, ccam_m_branch_none(SQ, 16, 3));                                  // 2
+    emit(g, ccam_m_op2("unwrap", S, SQ));                                    // 3
+    emit(g, ccam_m_bytes_lit(T, 2));                                         // 4
+    emit(g, ccam_m_effect(SQ, true, 1, "secret_env", ccam_m_ints1(T)));      // 5
+    emit(g, ccam_m_branch_none(SQ, 16, 7));                                  // 6
+    emit(g, ccam_m_op2("unwrap", S2, SQ));                                   // 7
+    emit(g, ccam_m_op3("secret_eq", B, S, S2));                              // 8
+    if (keep) {
+        emit(g, ccam_m_const_i(I, 0));                                       // 9
+        emit(g, ccam_m_const_i(I, 0));                                       // 10
+    } else {
+        emit(g, ccam_m_op2("move", S, S2));                                  // 9
+        emit(g, ccam_m_op1("const_none", SQ));                               // 10
+    }
+    emit(g, ccam_m_branch(B, 12, 14));                                       // 11
+    emit(g, ccam_m_bytes_lit(T, 3));                                         // 12
+    emit(g, ccam_m_jump(15));                                                // 13
+    emit(g, ccam_m_bytes_lit(T, 4));                                         // 14
+    emit(g, out(T));                                                         // 15
+    emit(g, ccam_m_const_i(I, 0));                                           // 16
+    emit(g, ccam_m_op1("ret", I));                                           // 17
+    return g;
+}
+
+CCAMMInput secrets(string a, string b) {
+    CCAMMInput input = ccam_m_input();
+    input.env_names.push("API_KEY");
+    input.env_values.push(ccam_m_ascii(a));
+    input.env_names.push("EXPECTED");
+    input.env_values.push(ccam_m_ascii(b));
+    return input;
+}
+
+bool contains(List<int> hay, string needle) {
+    for (int i = 0; i + needle.len() <= hay.len(); i += 1) {
+        bool all = true;
+        for (int k = 0; k < needle.len(); k += 1) {
+            if (hay[i + k] != needle.at(k)) { all = false; }
+        }
+        if (all) { return true; }
+    }
+    return false;
+}
+
+bool trace_mentions(CCAMMMachine m, string needle) {
+    for (int i = 0; i < m.trace.len(); i += 1) {
+        if (contains(m.trace[i].bytes, needle)) { return true; }
+    }
+    return false;
+}
+
+test "v0.2-M secrets: only secret_eq's answer leaves (M-SECRET-01)" {
+    Prog g = secret_program(true);
+    CCAMMMachine same = run_with(g.p, cfg(), secrets(WITNESS, WITNESS));
+    assert(halts(same, 0) && same_bytes(ccam_m_stdout(same), "same"));
+    CCAMMMachine diff = run_with(g.p, cfg(), secrets(WITNESS, "w1tness-bytes-for-tesu"));
+    assert(halts(diff, 0) && same_bytes(ccam_m_stdout(diff), "different"));
+    assert(!trace_mentions(same, "w1tness") && !trace_mentions(diff, "w1tness"));
+    // An absent variable is none.
+    CCAMMMachine absent = run_with(g.p, cfg(), ccam_m_input());
+    assert(halts(absent, 0) && absent.trace.len() == 0);
+    // Writing the secret is not a program that validates.
+    Prog leak = secret_program(true);
+    leak.f.instructions[15] = out(S);
+    assert(ccam_m_validate(leak.p).error == "label_sink");
+}
+
+test "v0.2-M secrets: reclaimed secrets are wiped" {
+    CCAMMConfig c = cfg();
+    c.collect_every = 1;
+    CCAMMMachine m = run_with(secret_program(false).p, c, secrets(WITNESS, WITNESS));
+    assert(halts(m, 0) && same_bytes(ccam_m_stdout(m), "same"));
+    int wiped_secrets = 0;
+    for (int i = 0; i < m.reclaimed.len(); i += 1) {
+        CCAMMReclaim r = m.reclaimed[i];
+        if (r.label == CCAM_M_LABEL_SECRET) {
+            assert(r.wiped && r.length == WITNESS.len());
+            assert(m.heap[r.object].bytes.len() == 0 && !m.heap[r.object].live);
+            wiped_secrets += 1;
+        }
+    }
+    // The secret read from API_KEY becomes unreachable at instruction 10; the allocation at 12
+    // reclaims it. The other secret is still in a register and is not reclaimed.
+    assert(wiped_secrets == 1 && !m.collector_defect);
+    // Kept, neither is reclaimed: wiping is due at reuse of storage, not before.
+    CCAMMMachine k = run_with(secret_program(true).p, c, secrets(WITNESS, WITNESS));
+    for (int i = 0; i < k.reclaimed.len(); i += 1) { assert(k.reclaimed[i].label != CCAM_M_LABEL_SECRET); }
+}
+
+test "v0.2-M secrets: collection does not change the run" {
+    CCAMMConfig c = cfg();
+    c.collect_every = 1;
+    CCAMMMachine a = run_with(secret_program(false).p, cfg(), secrets(WITNESS, WITNESS));
+    CCAMMMachine b = run_with(secret_program(false).p, c, secrets(WITNESS, WITNESS));
+    assert(ccam_m_same_outcome(a.outcome, b.outcome) && ccam_m_same_trace(a.trace, b.trace) && a.steps == b.steps);
+}

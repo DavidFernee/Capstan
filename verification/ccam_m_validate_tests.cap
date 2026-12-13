@@ -232,19 +232,34 @@ test "v0.2-M: register type tags are closed" {
     assert(verdict(p) == "invalid_type");
 }
 
-test "v0.2-M: labels other than trusted wait for the label checker" {
+test "v0.2-M: every label of the profile is a type, except sql and shell (Q-L5)" {
     CCAMMProgram p = base();
     p.functions[1].register_types.push("bytes tainted");
-    assert(verdict(p) == "label_not_admitted");
+    assert(verdict(p) == "ok");
     p = base();
-    ccam_m_add_field(p.descriptors[0], "bytes secret", false);
-    assert(verdict(p) == "label_not_admitted");
+    CCAMMDescriptor sec = ccam_m_record("Sec");
+    ccam_m_add_field(sec, "bytes secret", false);
+    p.descriptors.push(sec);
+    assert(verdict(p) == "ok");
     p = base();
-    p.descriptors[1].element = "bytes html?";
-    assert(verdict(p) == "label_not_admitted");
+    p.descriptors.push(ccam_m_array("Pages", "bytes html?"));
+    assert(verdict(p) == "ok");
     p = base();
-    p.functions[2].return_type = "bytes log";
-    assert(verdict(p) == "label_not_admitted");
+    List<string> lt = new List<string>();
+    lt.push("bytes log");
+    CCAMMFunction logger = ccam_m_function("logger", lt, 0, "bytes log");
+    logger.instructions.push(ccam_m_bytes_lit(0, 0));
+    logger.instructions.push(ccam_m_op1("ret", 0));
+    p.functions.push(logger);
+    assert(verdict(p) == "ok");
+    p = base();
+    p.functions[1].register_types.push("bytes sql");
+    assert(verdict(p) == "undecided:Q-L5");
+    p = base();
+    CCAMMDescriptor sh = ccam_m_record("Sh");
+    ccam_m_add_field(sh, "bytes shell?", false);
+    p.descriptors.push(sh);
+    assert(verdict(p) == "undecided:Q-L5");
 }
 
 test "v0.2-M: literal and diagnostic tables" {
@@ -619,7 +634,7 @@ test "v0.2-M: instructions the profile leaves open are undecided" {
     put(p, 2, ccam_m_op1("intrinsic", R_S));
     assert(verdict(p) == "undecided:Q-I1");
     put(p, 2, ccam_m_op3("secret_eq", R_B, R_S, R_S));
-    assert(verdict(p) == "label_not_admitted");
+    assert(verdict(p) == "undecided:Q-S2");
 }
 
 test "v0.2-M: control flow may not fall off a function" {

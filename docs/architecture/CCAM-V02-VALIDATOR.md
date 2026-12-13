@@ -16,6 +16,8 @@ the fail-closed handling in force and, where one exists, the reading the text se
 | File | Contents |
 |---|---|
 | `verification/ccam_m.cap` | In-memory program document, register type parser, descriptor table, instruction and control-flow validation, the `CCAMMValidated` capability that only the validator creates |
+| `verification/ccam_m_labels.cap` | The independent label checker (§4 of the profile), run by the validator on the resolved program |
+| `verification/ccam_m_label_tests.cap` | Label and secret vectors: sinks, concatenation, secret reads, literals (M-LABEL-01), and evaluator traces for secret confinement and wiping (M-SECRET-01) |
 | `verification/ccam_m_validate_tests.cap` | Validator conformance vectors: an accepted program using every admitted construct, and negative vectors for each rule |
 | `docs/architecture/ccam-v0.2-m.schema.json` | The closed JSON schema of the program document |
 | `verification/ccam_m_eval.cap` | The reference evaluator: values, frames, heap, effects, trace and outcomes |
@@ -88,11 +90,11 @@ The profile's rules, with the reading taken where the text needs one:
   optional type.
 - Byte strings: `bytes_slice` preserves the type, `int_to_bytes` gives `bytes trusted`,
   `bytes_from_byte` gives only `trusted` or `tainted`, `bytes_eq`/`bytes_cmp` refuse `secret`.
-- **Label admission (step 1, first pull request):** until the independent label checker is part
-  of validation, `trusted` is the only label admitted anywhere (`label_not_admitted`), and
-  `bytes_concat` takes only `trusted` operands. This keeps every intermediate stage fail-closed.
-- Effects: `out.write_stdout` and `out.write_stderr` take one `bytes trusted` or `bytes log`
-  (§4 rule 2: terminal output) and give nothing; `out.flush()` and `exit.exit(int)` give nothing;
+- **Labels** are checked by the independent label checker (§3c), which every program must also
+  pass. (In the first pull request of the stack, before the checker existed, only `trusted` was
+  admitted.)
+- Effects: `out.write_stdout` and `out.write_stderr` take one byte string, whose label the label
+  checker restricts to `trusted` or `log` (§4 rule 2: terminal output), and give nothing; `out.flush()` and `exit.exit(int)` give nothing;
   `args.arg_count()` gives `int`; `env.secret_env(bytes trusted)` gives `bytes secret?` (§8). An
   operation of another kind or name is `unknown_effect`; the remaining operations of the §8 table
   are undecided (Q-E1).
@@ -142,6 +144,34 @@ and the input record. The configuration is `max_steps` (≥ 0), `max_depth` (≥
   charges themselves). The profile states no relation between two programs: this is the harness
   for the rule the optimiser design proposes (#1091, Q4), not an obligation of the profile.
 
+## 3c. Label checker
+
+`verification/ccam_m_labels.cap` enforces §4 on the program actually lowered, with code that
+shares nothing with the compiler's checker (RFC §21.1 item 2). It runs after structural
+validation, on the resolved program.
+
+A pass over the instructions is enough. Types are exact and labels are part of them, so moves,
+calls, fields, cells and optionals carry a label unchanged. Only these instructions make a byte
+string with a label different from their operands', read a byte string's bytes, or hand one to a
+sink:
+
+| Rule | Instructions | Error |
+|---|---|---|
+| Sinks accept only their labels (§4.2) | `write_stdout`, `write_stderr`: `trusted` or `log` | `label_sink` |
+| Secrets are not read (§4.3) | `bytes_at`, `bytes_eq`, `bytes_cmp` on `secret` | `label_secret_read` |
+| | `bytes_len`, `bytes_slice` on `secret` | `undecided:Q-S1` |
+| | `secret_eq` needs two `secret` operands | `undecided:Q-S2` otherwise |
+| Concatenation (§4.4, SPEC's `+`) | `trusted+trusted` → `trusted`; `tainted` with `trusted`/`tainted` → `tainted`; `html+html`, `html+trusted`, `trusted+html` → `html`; `log+log` → `log`; `csv+csv` → `csv`. The result register must have the table's label | `label_concat`; `log`/`csv` with `trusted`: `undecided:Q-L1` |
+| Literals (Q-L4) | `bytes_lit` into `secret` | `label_secret_literal` |
+| New bytes (§6) | `bytes_from_byte` only `trusted` or `tainted` | `label_result` |
+| No rule exists (Q-L5) | any type with `sql` or `shell` | `undecided:Q-L5` |
+
+`relabel` and the intrinsics, the profile's sanitiser routes, are not admitted (Q-L2, Q-I1). So
+no label is ever raised: tainted bytes reach no sink, and secret bytes leave only as the boolean
+of `secret_eq`. The vectors check that in the evaluator: secrets read with `secret_env` from the
+input record never appear in the trace, and a reclaimed secret is logged as wiped (its storage
+held only zeros when dropped), while one still reachable is not reclaimed.
+
 ## 4. Open questions for the project owner
 
 Each is a point the validator or evaluator must decide and the profile does not. The handling
@@ -158,12 +188,12 @@ in force is fail-closed.
 | Q-G1 | **Globals.** "A record held in a distinguished root the entry frame receives": as which parameter, with which initial field values? | Programs have no globals |
 | Q-E1 | **Effect signatures.** `arg(i, max)` (result optional? out of range?), `env(name, max)` (an over-long value?), `read_line`/`read_bytes` (labels, optional results, limits), `read_file(path, max)` (the path's label; the path types of 9 December say no string names a place), `write_file` and the "typed writers" (labels; paths), `random_bytes` (label), and when `effect_failed` is raised | Rejected (`undecided:Q-E1`) |
 | Q-E2 | §4 makes terminal output accept `trusted` and `log`. The language now separates `print` (computed parts encoded by the compiler) from `stdout_write` (a data channel taking trusted text only). Which does `write_stdout` model, and does `write_stderr` take the same labels? | As the profile says: `trusted` and `log`, for both |
-| Q-L1 | **Concatenation labels.** §4 rule 4 defers to SPEC, whose rule depends on whether a trusted operand is fixed text: `LogText` and `CsvText` join only fixed text, while `Html` joins any trusted `string`. CCAM types do not distinguish fixed text | (Label checker) `trusted+trusted`, `tainted` with `trusted`/`tainted` → `tainted`, `html+html`, `html+trusted` → `html`, `log+log`, `csv+csv`; `log+trusted` and `csv+trusted` rejected |
-| Q-L2 | **`relabel`.** Does it run the named sanitiser (escaping changes the bytes; `validate_*` gives an optional), or only change the label of bytes an `intrinsic` produced? §4's table also lets "any" label become `tainted`, which would let `secret` bytes out through a validator, against rule 3 | Rejected (the label checker admits only `via: "taint"` from a non-secret label, which changes no byte) |
+| Q-L1 | **Concatenation labels.** §4 rule 4 defers to SPEC, whose rule depends on whether a trusted operand is fixed text: `LogText` and `CsvText` join only fixed text, while `Html` joins any trusted `string`. CCAM types do not distinguish fixed text | `trusted+trusted`, `tainted` with `trusted`/`tainted` → `tainted`, `html+html`, `html+trusted` → `html`, `log+log`, `csv+csv`; `log+trusted` and `csv+trusted` rejected |
+| Q-L2 | **`relabel`.** Does it run the named sanitiser (escaping changes the bytes; `validate_*` gives an optional), or only change the label of bytes an `intrinsic` produced? §4's table also lets "any" label become `tainted`, which would let `secret` bytes out through a validator, against rule 3 | Rejected |
 | Q-L3 | **`trust`.** §4 lowers `trust(t, reason)` to an audited `relabel`; the owner has since made `trust()` a compile error in release builds and decided to delete it (S0–S5, 8–9 December) | No audited relabel is admitted |
-| Q-L4 | Which labels may a literal carry? A `secret` literal is a hard-coded credential; `html`/`log`/`csv` literals are fixed text, which SPEC accepts | (Label checker) `trusted`, `tainted`, `html`, `log`, `csv` |
+| Q-L4 | Which labels may a literal carry? A `secret` literal is a hard-coded credential; `html`/`log`/`csv` literals are fixed text, which SPEC accepts | `trusted`, `tainted`, `html`, `log`, `csv` (not `secret`) |
 | Q-L5 | `sql` and `shell` have no source type left (sink types; `sql_query`/`run` take literals) and no rule in the profile | Rejected wherever they appear |
 | Q-S1 | Does `bytes_len` "read the bytes" of a `secret` (SPEC: operand lengths are public)? May `bytes_slice`/`bytes_concat` copy secret bytes into another `secret`? | Rejected for `secret` |
-| Q-S2 | `secret_eq`'s operand labels (SPEC: `secret_eq(secret, other)`) | (Label checker) both `secret` |
+| Q-S2 | `secret_eq`'s operand labels (SPEC: `secret_eq(secret, other)`) | Both `secret` |
 | Q-B1 | A concatenation longer than 2^31 has no named trap (§6) | Unreachable: G ≤ 2^31, so `heap_exhausted` comes first |
 | Q-I1 | **Intrinsics.** The closed table is not enumerated; the passwordless decision of 8 December removed password hashing, so §4's "a password hash record is `trusted`" no longer applies | Rejected |
