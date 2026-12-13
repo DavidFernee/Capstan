@@ -669,6 +669,11 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m.cap" "$ROOT/verif
 else
   bad "CCAM v0.2-M evaluator" "$out"
 fi
+if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m_heap_tests.cap" 2>&1)"; then
+  ok "v0.2-M heap: collection unobservable (M-GC-01), envelope, wiping log, charge comparison between two programs"
+else
+  bad "CCAM v0.2-M heap and charges" "$out"
+fi
 
 section "Capstan-native verification: Bosun bounded storage kernel"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/lib/bosun/storage.cap" 2>&1)"; then

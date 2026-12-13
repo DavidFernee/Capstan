@@ -1,0 +1,206 @@
+// Shared builders for the CCAM v0.2-M conformance vectors: programs, machines and the
+// expectations the vector files use. Test support only; nothing here is part of the machine.
+import "ccam_m.cap";
+import "ccam_m_eval.cap";
+
+// ---------------------------------------------------------------------------------------------
+// Builders.
+
+export struct Prog {
+    CCAMMProgram p;
+    CCAMMFunction f;
+    int base;
+}
+
+// A program whose entry `main` receives the manifest's capabilities (registers 0..k-1) and has
+// the extra registers after them, numbered from `base`.
+export Prog prog(List<string> manifest, List<string> types, string ret) {
+    CCAMMProgram p = ccam_m_program("main");
+    List<string> all = new List<string>();
+    for (int i = 0; i < manifest.len(); i += 1) {
+        p.manifest.push(manifest[i]);
+        all.push("cap " + manifest[i]);
+    }
+    for (int i = 0; i < types.len(); i += 1) { all.push(types[i]); }
+    CCAMMFunction f = ccam_m_function("main", all, manifest.len(), ret);
+    p.functions.push(f);
+    return new Prog{p: p, f: f, base: manifest.len()};
+}
+
+export List<string> names(string a, string b, string c, string d) {
+    List<string> l = new List<string>();
+    if (a != "") { l.push(a); }
+    if (b != "") { l.push(b); }
+    if (c != "") { l.push(c); }
+    if (d != "") { l.push(d); }
+    return l;
+}
+
+export List<string> none_list() { return new List<string>(); }
+
+export void emit(Prog g, CCAMMInstr i) { g.f.instructions.push(i); }
+
+export CCAMMConfig cfg() { return ccam_m_config(100000, 64, 1048576); }
+
+// A machine that did not start: its outcome names why, so every expectation on it fails.
+export CCAMMMachine broken(string why) {
+    println("setup: " + why);
+    CCAMMResolved empty = new CCAMMResolved{
+        entry: -1, manifest: new List<int>(), descs: new List<CCAMMDesc>(),
+        literals: new List<List<int>>(), diagnostics: new List<CCAMMDiagnostic>(),
+        functions: new List<CCAMMRFunction>()
+    };
+    return new CCAMMMachine{
+        program: empty, config: cfg(), input: ccam_m_input(), frames: new List<CCAMMFrame>(),
+        depth: 0, heap: new List<CCAMMObject>(), steps: -1, halted: true,
+        outcome: new CCAMMOutcome{kind: CCAM_M_OUT_TRAP, value: 0, bool_value: false, trap: "setup:" + why, function: "", pc: -1, detail: ""},
+        trace: new List<CCAMMEvent>(), peak_reachable: -1, allocations: 0,
+        reclaimed: new List<CCAMMReclaim>(), collector_defect: false
+    };
+}
+
+export CCAMMMachine start(CCAMMProgram p, CCAMMConfig c, CCAMMInput input) {
+    CCAMMValidation v = ccam_m_validate(p);
+    if (let ok = v.validated) {
+        CCAMMMachineResult r = ccam_m_machine(ok, c, input);
+        if (let m = r.machine) { return m; }
+        return broken(r.error);
+    }
+    return broken(v.error);
+}
+
+export CCAMMMachine run_with(CCAMMProgram p, CCAMMConfig c, CCAMMInput input) {
+    CCAMMMachine m = start(p, c, input);
+    ccam_m_run(m);
+    return m;
+}
+
+export CCAMMMachine run(CCAMMProgram p) { return run_with(p, cfg(), ccam_m_input()); }
+
+export bool halts(CCAMMMachine m, int value) {
+    return m.outcome.kind == CCAM_M_OUT_HALT && m.outcome.value == value;
+}
+
+export bool traps(CCAMMMachine m, string code, int pc) {
+    if (m.outcome.kind != CCAM_M_OUT_TRAP || m.outcome.trap != code || m.outcome.pc != pc) {
+        println("got " + m.outcome.trap + " at " + int_to_str(m.outcome.pc));
+        return false;
+    }
+    return true;
+}
+
+export bool same_bytes(List<int> a, string b) {
+    if (a.len() != b.len()) { return false; }
+    for (int i = 0; i < a.len(); i += 1) {
+        if (a[i] != b.at(i)) { return false; }
+    }
+    return true;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Programs shared by several vector files.
+
+export Prog factorial_program() {
+    Prog g = prog(none_list(), names("int", "", "", ""), "int");
+    emit(g, ccam_m_const_i(0, 10));
+    emit(g, ccam_m_call(0, true, "fact", ccam_m_ints1(0)));
+    emit(g, ccam_m_op1("ret", 0));
+    List<string> t = names("int", "int", "bool", "int");
+    CCAMMFunction f = ccam_m_function("fact", t, 1, "int");
+    f.instructions.push(ccam_m_const_i(1, 2));
+    f.instructions.push(ccam_m_op3("lt_i", 2, 0, 1));
+    f.instructions.push(ccam_m_branch(2, 3, 4));
+    f.instructions.push(ccam_m_op1("ret", 0));
+    f.instructions.push(ccam_m_const_i(1, 1));
+    f.instructions.push(ccam_m_op3("sub_i", 3, 0, 1));
+    f.instructions.push(ccam_m_call(3, true, "fact", ccam_m_ints1(3)));
+    f.instructions.push(ccam_m_op3("mul_i", 3, 3, 0));
+    f.instructions.push(ccam_m_op1("ret", 3));
+    g.p.functions.push(f);
+    return g;
+}
+
+export Prog array_program() {
+    Prog g = prog(none_list(), names("int", "int", "ref Ints", "int"), "int");
+    g.p.descriptors.push(ccam_m_array("Ints", "int"));
+    emit(g, ccam_m_const_i(0, 5));
+    emit(g, ccam_m_const_i(1, 7));
+    emit(g, ccam_m_new_array(2, "Ints", 0, 1));       // 2: [7,7,7,7,7]
+    emit(g, ccam_m_const_i(0, 0));                    // 3
+    emit(g, ccam_m_op3("array_set", 2, 0, 0));        // 4: a[0] = 0 ...
+    emit(g, ccam_m_const_i(1, 1));                    // 5
+    emit(g, ccam_m_op3("add_i", 0, 0, 1));            // 6
+    emit(g, ccam_m_op3("array_set", 2, 0, 0));        // 7
+    emit(g, ccam_m_op3("add_i", 0, 0, 1));            // 8
+    emit(g, ccam_m_op3("array_set", 2, 0, 0));        // 9
+    emit(g, ccam_m_op3("add_i", 0, 0, 1));            // 10
+    emit(g, ccam_m_op3("array_set", 2, 0, 0));        // 11
+    emit(g, ccam_m_op3("add_i", 0, 0, 1));            // 12
+    emit(g, ccam_m_op3("array_set", 2, 0, 0));        // 13: [0,1,2,3,4]
+    emit(g, ccam_m_const_i(0, 0));                    // 14
+    emit(g, ccam_m_const_i(1, 1));                    // 15
+    emit(g, ccam_m_const_i(3, 4));                    // 16
+    emit(g, ccam_m_op5("array_copy", 2, 1, 2, 0, 3)); // 17: overlap -> [0,0,1,2,3]
+    emit(g, ccam_m_const_i(0, 4));                    // 18
+    emit(g, ccam_m_op3("array_get", 1, 2, 0));        // 19: a[4]
+    emit(g, ccam_m_op2("array_len", 3, 2));           // 20
+    emit(g, ccam_m_op3("mul_i", 1, 1, 3));            // 21: 3 * 5
+    emit(g, ccam_m_op1("ret", 1));                    // 22
+    return g;
+}
+
+export Prog bytes_program() {
+    Prog g = prog(names("out", "", "", ""), names("bytes trusted", "bytes trusted", "int", "int"), "int");
+    g.f.register_types.push("bool");
+    g.p.literals.push(ccam_m_ascii("hello"));
+    emit(g, ccam_m_bytes_lit(1, 0));                                      // 0  r1 = "hello"
+    emit(g, ccam_m_op2("bytes_len", 3, 1));                               // 1  r3 = 5
+    emit(g, ccam_m_const_i(4, 1));                                        // 2
+    emit(g, ccam_m_op3("bytes_at", 4, 1, 4));                             // 3  r4 = 'e'
+    emit(g, ccam_m_const_i(3, 1));                                        // 4
+    emit(g, ccam_m_const_i(4, 3));                                        // 5
+    emit(g, ccam_m_op4("bytes_slice", 2, 1, 3, 4));                       // 6  r2 = "el"
+    emit(g, ccam_m_op3("bytes_concat", 2, 1, 2));                         // 7  r2 = "helloel"
+    emit(g, ccam_m_const_i(3, 33));                                       // 8
+    emit(g, ccam_m_op2("bytes_from_byte", 1, 3));                         // 9  r1 = "!"
+    emit(g, ccam_m_op3("bytes_concat", 2, 2, 1));                         // 10 r2 = "helloel!"
+    emit(g, ccam_m_effect(0, false, 0, "write_stdout", ccam_m_ints1(2))); // 11
+    emit(g, ccam_m_const_i(3, 0x7FFFFFFFFFFFFFFF));                       // 12
+    emit(g, ccam_m_const_i(4, 1));                                        // 13
+    emit(g, ccam_m_op3("sub_i", 3, 4, 3));                                // 14 r3 = 1 - MAX
+    emit(g, ccam_m_op3("sub_i", 3, 3, 4));                                // 15 r3 = -MAX
+    emit(g, ccam_m_op3("sub_i", 3, 3, 4));                                // 16 r3 = MIN
+    emit(g, ccam_m_op2("int_to_bytes", 1, 3));                            // 17
+    emit(g, ccam_m_effect(0, false, 0, "write_stdout", ccam_m_ints1(1))); // 18
+    emit(g, ccam_m_op3("bytes_cmp", 3, 2, 1));                            // 19 "helloel!" vs "-9..." = 1
+    emit(g, ccam_m_op3("bytes_eq", 5, 2, 2));                             // 20 true
+    emit(g, ccam_m_branch(5, 22, 21));                                    // 21
+    emit(g, ccam_m_op1("ret", 3));                                        // 22
+    return g;
+}
+
+export Prog loop_program(int n, bool keep) {
+    // r0 counter, r1 n, r2 test, r3 previous (ref Node?), r4 new (ref Node), r5 the constant 1.
+    Prog g = prog(none_list(), names("int", "int", "bool", "ref Node?"), "int");
+    g.f.register_types.push("ref Node");
+    g.f.register_types.push("int");
+    CCAMMDescriptor node = ccam_m_record("Node");
+    ccam_m_add_field(node, "ref Node?", false);
+    g.p.descriptors.push(node);
+    emit(g, ccam_m_const_i(0, 0));                          // 0
+    emit(g, ccam_m_const_i(1, n));                          // 1
+    emit(g, ccam_m_op1("const_none", 3));                   // 2
+    emit(g, ccam_m_op3("lt_i", 2, 0, 1));                   // 3
+    emit(g, ccam_m_branch(2, 5, 10));                       // 4
+    emit(g, ccam_m_new_record(4, "Node", ccam_m_ints1(3))); // 5
+    if (keep) {
+        emit(g, ccam_m_op2("some", 3, 4));                  // 6
+    } else {
+        emit(g, ccam_m_op1("const_none", 3));               // 6
+    }
+    emit(g, ccam_m_const_i(5, 1));                          // 7
+    emit(g, ccam_m_op3("add_i", 0, 0, 5));                  // 8
+    emit(g, ccam_m_jump(3));                                // 9
+    emit(g, ccam_m_op1("ret", 0));                          // 10
+    return g;
+}

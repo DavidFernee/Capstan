@@ -12,8 +12,14 @@
 // Heap envelope (§7): an allocation must succeed when the reachable size after it is at most
 // the configured heap_guarantee G, and may trap heap_exhausted otherwise. This evaluator takes
 // the may-trap whenever it is allowed: it traps exactly when the reachable size after the
-// allocation would exceed G. It never frees: unreachable objects stay in its table but are not
-// counted, which is the reachable-size definition of §7.
+// allocation would exceed G. Unreachable objects are not counted (the reachable-size definition
+// of §7) whether or not they have been reclaimed.
+//
+// Collection (§5, M-GC-01): when the configuration asks for it, the evaluator reclaims every
+// unreachable object at allocations, deterministically. A reclaimed byte string is zeroed before
+// it is dropped (§11 obligation 4, which the reference collector models for every byte string)
+// and each reclamation is logged. No instruction can observe collection: the vectors run each
+// program with and without it and require the same trace and outcome.
 import "ccam_core.cap";
 import "ccam_m.cap";
 
@@ -49,6 +55,7 @@ export struct CCAMMValue {
 }
 
 export struct CCAMMObject {
+    bool live;
     int kind;
     int desc;
     int label;
@@ -81,6 +88,18 @@ export struct CCAMMConfig {
     int max_steps;
     int max_depth;
     int heap_guarantee;
+    // 0: never collect; k > 0: collect before every k-th allocation (1: before every one).
+    int collect_every;
+}
+
+// One reclaimed object, as the reference collector logged it.
+export struct CCAMMReclaim {
+    int object;
+    int kind;
+    int label;
+    int length;
+    // The byte string's storage held only zeros when it was dropped.
+    bool wiped;
 }
 
 export struct CCAMMOutcome {
@@ -106,6 +125,10 @@ export struct CCAMMMachine {
     List<CCAMMEvent> trace;
     // The largest reachable size seen after any allocation, for charge comparison.
     int peak_reachable;
+    int allocations;
+    List<CCAMMReclaim> reclaimed;
+    // Set if marking ever reached a reclaimed object: a collector defect, never expected.
+    bool collector_defect;
 }
 
 export struct CCAMMMachineResult {
@@ -124,7 +147,9 @@ export CCAMMInput ccam_m_input() {
 }
 
 export CCAMMConfig ccam_m_config(int max_steps, int max_depth, int heap_guarantee) {
-    return new CCAMMConfig{max_steps: max_steps, max_depth: max_depth, heap_guarantee: heap_guarantee};
+    return new CCAMMConfig{
+        max_steps: max_steps, max_depth: max_depth, heap_guarantee: heap_guarantee, collect_every: 0
+    };
 }
 
 CCAMMValue ccam_m_v(int kind, int i, bool b) { return new CCAMMValue{kind: kind, i: i, b: b}; }
@@ -159,6 +184,7 @@ export CCAMMMachineResult ccam_m_machine(CCAMMValidated v, CCAMMConfig config, C
     if (config.heap_guarantee < 0 || config.heap_guarantee > CCAM_M_MAX_LENGTH) {
         return ccam_m_machine_error("invalid_heap_guarantee");
     }
+    if (config.collect_every < 0) { return ccam_m_machine_error("invalid_collect_every"); }
     if (input.env_names.len() != input.env_values.len()) { return ccam_m_machine_error("invalid_input"); }
     for (int i = 0; i < input.args.len(); i += 1) {
         if (!ccam_m_all_bytes(input.args[i])) { return ccam_m_machine_error("invalid_input"); }
@@ -173,10 +199,13 @@ export CCAMMMachineResult ccam_m_machine(CCAMMValidated v, CCAMMConfig config, C
     };
     for (int i = 0; i < input.env_names.len(); i += 1) { own.env_names.push(input.env_names[i]); }
     CCAMMMachine m = new CCAMMMachine{
-        program: p, config: ccam_m_config(config.max_steps, config.max_depth, config.heap_guarantee),
+        program: p, config: new CCAMMConfig{
+        max_steps: config.max_steps, max_depth: config.max_depth,
+        heap_guarantee: config.heap_guarantee, collect_every: config.collect_every
+        },
         input: own, frames: new List<CCAMMFrame>(), depth: 0, heap: new List<CCAMMObject>(),
         steps: 0, halted: false, outcome: ccam_m_running(), trace: new List<CCAMMEvent>(),
-        peak_reachable: 0
+        peak_reachable: 0, allocations: 0, reclaimed: new List<CCAMMReclaim>(), collector_defect: false
     };
     CCAMMRFunction entry = p.functions[p.entry];
     CCAMMFrame f = ccam_m_new_frame(entry, p.entry);
@@ -256,7 +285,7 @@ bool ccam_m_read_all(CCAMMMachine m, List<int> rs) {
 // invalid_reference trap.
 int ccam_m_obj(CCAMMMachine m, int r, int kind) {
     CCAMMValue v = ccam_m_get(m, r);
-    if (v.kind != CCAM_M_V_REF || v.i < 0 || v.i >= m.heap.len()) {
+    if (v.kind != CCAM_M_V_REF || v.i < 0 || v.i >= m.heap.len() || !m.heap[v.i].live) {
         ccam_m_fault(m, "invalid_reference");
         return -1;
     }
@@ -287,6 +316,10 @@ int ccam_m_size_of_new(int kind, int n) {
 
 void ccam_m_mark_value(CCAMMMachine m, CCAMMValue v, List<bool> marked, List<int> work) {
     if (v.kind == CCAM_M_V_REF && v.i >= 0 && v.i < m.heap.len() && !marked[v.i]) {
+        if (!m.heap[v.i].live) {
+            m.collector_defect = true;
+            return;
+        }
         marked[v.i] = true;
         work.push(v.i);
     }
@@ -334,6 +367,8 @@ export int ccam_m_reachable_size(CCAMMMachine m) {
 // value (overwritten), and the values in registers `held`, which the new object keeps (an
 // operand may be dst itself). Traps heap_exhausted when that would exceed G.
 bool ccam_m_admit(CCAMMMachine m, int dst, int size, List<int> held) {
+    if (m.config.collect_every > 0 && m.allocations % m.config.collect_every == 0) { ccam_m_collect(m); }
+    m.allocations += 1;
     if (size > m.config.heap_guarantee) { return ccam_m_fault(m, "heap_exhausted"); }
     List<CCAMMValue> extra = new List<CCAMMValue>();
     for (int i = 0; i < held.len(); i += 1) { extra.push(ccam_m_get(m, held[i])); }
@@ -343,9 +378,31 @@ bool ccam_m_admit(CCAMMMachine m, int dst, int size, List<int> held) {
     return true;
 }
 
+// Reclaims every object not reachable from the current roots. Byte strings are zeroed first.
+export void ccam_m_collect(CCAMMMachine m) {
+    List<bool> marked = ccam_m_reachable(m, -1, new List<CCAMMValue>());
+    for (int i = 0; i < m.heap.len(); i += 1) {
+        CCAMMObject o = m.heap[i];
+        if (o.live && !marked[i]) {
+            for (int k = 0; k < o.bytes.len(); k += 1) { o.bytes[k] = 0; }
+            bool wiped = true;
+            for (int k = 0; k < o.bytes.len(); k += 1) {
+                if (o.bytes[k] != 0) { wiped = false; }
+            }
+            m.reclaimed.push(new CCAMMReclaim{
+                object: i, kind: o.kind, label: o.label, length: o.bytes.len(), wiped: wiped
+                });
+            o.live = false;
+            o.bytes = new List<int>();
+            o.cells = new List<CCAMMValue>();
+            o.init = new List<bool>();
+        }
+    }
+}
+
 int ccam_m_alloc(CCAMMMachine m, int kind, int desc, int label) {
     m.heap.push(new CCAMMObject{
-        kind: kind, desc: desc, label: label, cells: new List<CCAMMValue>(), init: new List<bool>(),
+        live: true, kind: kind, desc: desc, label: label, cells: new List<CCAMMValue>(), init: new List<bool>(),
         bytes: new List<int>()
         });
     return m.heap.len() - 1;
