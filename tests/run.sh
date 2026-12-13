@@ -210,6 +210,9 @@ if out="$($PY "$ROOT/tests/spec_signatures.py" "$C" 2>&1)"; then ok "$out"; else
 # Audited decoders (decision 10 of 13 December 2026): every pin matches its file, and the number of
 # unmark() sites equals the reviewed ceiling (tests/unmark_ceiling.txt), so it cannot rise unseen.
 if out="$($PY "$ROOT/scripts/decoder-pins.py" 2>&1)"; then ok "$out"; else bad "decoder pins" "$out"; fi
+# The implicit-flow transitional lists (unmigrated files; Seachest files that may still drop
+# labels, decision 1 of 14 December 2026) only shrink.
+if out="$($PY "$ROOT/tests/implicit_flow/shrink.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "implicit-flow transitional lists" "$out"; fi
 # Whole-program pins (decisions 10 and 16): the compiler carries the pins of its own sources and
 # allows unmark(), and the decoder exemption, only in exactly that program. Programs that contain
 # some or all of its files verbatim, plus anything else, get nothing.

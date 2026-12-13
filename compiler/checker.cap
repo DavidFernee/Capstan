@@ -335,14 +335,47 @@ void expect_type(Checker c, Node at, Type from, Type to, string where) {
     }
     // Decision 16 (and the review item after it): in the compiler's own whole pinned program the
     // exemption covers value flows, so a label may be dropped by assignment there and nowhere else.
-    if (c.whole_pinned) { from = unlabel_deep(from); }
+    // Decision 1 of 14 December 2026: a Seachest file not yet converted to labels (the
+    // transitional list, seachest_transitional) may drop and re-add labels, and nowhere else.
+    if (label_exempt(c, at.file)) {
+        from = unlabel_deep(from);
+        to = unlabel_deep(to);
+    }
     if (!assignable(from, to)) { mismatch(c, at, from, to, where); }
+}
+
+// Whether code in file may drop labels by value flow: the compiler's own whole pinned program
+// (decision 16), or a Seachest file on the transitional list (decision 1 of 14 December 2026).
+bool label_exempt(Checker c, int file) {
+    return c.whole_pinned || seachest_transitional(c, file);
+}
+
+// Seachest's files that may still drop and re-add labels internally (decision 1 of 14 December
+// 2026). A file is listed by its name within Seachest and counts only while it is Seachest's,
+// by pinned identity (file_in_seachest). The list only shrinks: tests/implicit_flow/shrink.py
+// fails if a name is added, and each conversion removes its file.
+bool seachest_transitional(Checker c, int file) {
+    if (!file_in_seachest(c, file) || file >= c.ctx.files.len()) { return false; }
+    string p = c.ctx.files[file];
+    string base = p.slice(dir_end(p), p.len());
+    List<string> pending = new List<string>();
+    pending.push("aes.cap"); pending.push("api.cap"); pending.push("bignum.cap"); pending.push("builtins.cap");
+    pending.push("cast_data.cap"); pending.push("cmac.cap"); pending.push("core_kat.cap"); pending.push("ct.cap");
+    pending.push("drbg.cap"); pending.push("ecdh.cap"); pending.push("ecdsa.cap"); pending.push("ecfield.cap");
+    pending.push("ecpoint.cap"); pending.push("entropy.cap"); pending.push("gcm.cap"); pending.push("hmac.cap");
+    pending.push("jitter.cap"); pending.push("kda.cap"); pending.push("kdf.cap"); pending.push("keccak.cap");
+    pending.push("kw.cap"); pending.push("mldsa.cap"); pending.push("mlkem.cap"); pending.push("rsa.cap");
+    pending.push("selftest.cap"); pending.push("sha256.cap"); pending.push("sha512.cap");
+    for (int i = 0; i < pending.len(); i += 1) {
+        if (base == pending[i]) { return true; }
+    }
+    return false;
 }
 
 // A write at a position computed from input (xs[i] = v, insert, remove_at) records input in where
 // it writes, so the list must hold labelled values (decision 19 and R4 for numbers).
 void labelled_write(Checker c, Node at, Type index, Type el) {
-    if (!is_labelled(index) || c.whole_pinned) { return; }
+    if (!is_labelled(index) || label_exempt(c, at.file)) { return; }
     if (is_labelled(el) || el.k == TY_TAINT || el.k == TY_ERR) { return; }
     error_at(c.ctx, at, "CWE-20", "a write at a position computed from input records input in a List<" + type_str(el) + ">; such a list must hold labelled values (List<Tainted int>, List<Tainted bool> or List<Tainted>) (decision 19)");
 }
@@ -621,7 +654,7 @@ Type check_expr(Checker c, Node e) {
             // Decision 19: a position computed from input may select numbers, Booleans and
             // untrusted text, and what it selects is input (labelled). It may not select trusted
             // text or a value whose parts would read back unlabelled (a struct, a list, an enum).
-            if (is_labelled(it2) && !c.whole_pinned) { return typed(e, labelled_selection(c, e, lt2.args[0])); }
+            if (is_labelled(it2) && !label_exempt(c, e.file)) { return typed(e, labelled_selection(c, e, lt2.args[0])); }
             return typed(e, lt2.args[0]);
         }
         if (lt2.k == TY_OPT) {
@@ -2169,7 +2202,7 @@ Type check_method(Checker c, Node e) {
             want_args(c, e, 1, 1, "remove_at");
             if (e.kids.len() == 2) { expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), "remove_at()"); }
             if (e.kids.len() == 2) { labelled_write(c, e, ty_of(e.kids[1]), el); }
-            if (e.kids.len() == 2 && is_labelled(ty_of(e.kids[1])) && !c.whole_pinned) { return labelled_selection(c, e, el); }
+            if (e.kids.len() == 2 && is_labelled(ty_of(e.kids[1])) && !label_exempt(c, e.file)) { return labelled_selection(c, e, el); }
             return el;
         }
         if (m == "insert") {
@@ -3739,7 +3772,7 @@ void check_stmt(Checker c, Node s) {
             }
             if (!ctx_ok && !(tt.k == TY_INT && rv.k == TY_INT) && !(s.s == "+=" && is_stringish(tt) && is_stringish(rv) && (tt.k == TY_TAINT || rv.k == TY_STR))) {
                 error_at(c.ctx, s, "", "'" + s.s + "' is not defined for " + type_str(tt) + " and " + type_str(rv));
-            } else if (tt.k == TY_INT && is_labelled(rv) && !is_labelled(tt) && !c.whole_pinned) {
+            } else if (tt.k == TY_INT && is_labelled(rv) && !is_labelled(tt) && !label_exempt(c, s.file)) {
                 // `k += b` is `k = k + b`: the result carries b's label, which an int cannot hold (R2).
                 error_at(c.ctx, s, "", "type mismatch in '" + s.s + "': expected int, found Tainted int (the result of '" + s.s + "' with a Tainted int is a Tainted int)");
             }

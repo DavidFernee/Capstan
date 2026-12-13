@@ -105,8 +105,9 @@ loop.
 - `seachest_mac_key_zeroise(k)`, `seachest_aead_key_zeroise(k)`,
   `seachest_signing_key_zeroise(k)` and `seachest_kem_key_zeroise(k)` wipe one key.
   Afterwards the key is refused.
-- `seachest_zeroise(m)` wipes the DRBG state and puts the handle out of service. Keys made
-  by that handle are refused from then on.
+- `seachest_secret_zeroise(s)` wipes one secret handle (see "Key schedules" below).
+- `seachest_zeroise(m)` wipes the DRBG state and every secret handle the module made, and
+  puts the handle out of service. Keys made by that handle are refused from then on.
 
 ### The approved-service indicator
 
@@ -396,12 +397,43 @@ records of any scheme still in the table, and `needs_rehash` tells you when to u
 Never use `hash()` for passwords: it is fast and unsalted, and the compiler rejects it when
 it can see a password flowing in.
 
+### Key schedules: secrets that stay in the module
+
+A protocol that derives keys from keys, such as a ratchet (`lib/aldis/`), holds every
+intermediate key as a `SeachestSecret` handle. No service gives a secret's bytes back, and a
+secret cannot be compared, ordered, printed or used as a map key: the compiler refuses all of
+them. Each secret has a usage, fixed when it is made, and each service takes only its own:
+
+| Usage | Made by | Used by |
+| --- | --- | --- |
+| `Shared` | `seachest_kem_encapsulate_secret`, `seachest_kem_decapsulate_secret` | input of `seachest_hkdf_secrets` |
+| `Root` | `seachest_hkdf_secrets` | input or salt of `seachest_hkdf_secrets` |
+| `Chain` | `seachest_hkdf_secrets`, `seachest_hmac_secret` | key of `seachest_hmac_secret` |
+| `Header` | `seachest_hkdf_secrets` | `seachest_aead_key_from_secret` (an AES-256-GCM key) |
+| `Message` | `seachest_hkdf_secrets`, `seachest_hmac_secret` | `seachest_aead_key_derive` (one AES-256-GCM key) |
+
+So the same bytes never key two primitives (an HMAC chain and GCM, say). A derivation names
+the usage and length of each output (`SeachestPart`), so one HKDF call can give a root key, a
+chain key and a header key at once. Every secret is 32 or 48 bytes, a `Header` secret exactly
+32; an HMAC step's output is the hash's full length (SHA-256 or SHA-384), and an HKDF output
+at most 255 times it. Nothing is truncated or padded: a wrong length is refused. A module
+handle holds at most 65,536 live secrets; zeroise those you no longer need.
+
+`info`, salts and HMAC messages are public (`List<Tainted int>`). A secret is refused on any
+other module handle, after `seachest_secret_zeroise`, and after its module is zeroised;
+`seachest_secret_copy` gives an independent second handle. There is no way to import bytes
+as a secret in a program: `seachest_secret_import_for_test` exists for Seachest's own
+known-answer tests and is refused without `--seachest-tests` (CWE-489), so a hard-coded key
+can never become a secret (CWE-321).
+
 ## What you cannot do, by design
 
 - **Read a key's bytes.** Keys are `opaque`. To move a key between processes, agree a new
   one with a KEM, or wrap it under a key-wrapping key both can use.
 - **Choose a GCM IV.** Reused IVs break GCM, so Seachest makes them.
 - **Get a raw ECDH or ML-KEM shared secret.** It goes through the KDF first.
+- **Read, compare or print a `SeachestSecret`**, or make one from bytes outside Seachest's
+  tests.
 - **Call Seachest's internals.** Only `lib/seachest/api.cap` is public. Its own helpers are
   `private`, and the other files' functions are refused outside `lib/seachest/` (CWE-284).
 - **Draw OS randomness yourself.** `os_random_bytes` is reserved for Seachest; use
@@ -420,6 +452,7 @@ it can see a password flowing in.
 | One-step KDF secret and fixed info | up to 64 KiB each; output 16–1024 bytes |
 | HKDF input, salt, info (withdrawn) | up to 64 KiB each; output 16–1024 bytes |
 | KEM `info` | up to 1024 bytes; derived key 16–1024 bytes |
+| `SeachestSecret` | 32 or 48 bytes (`Header` exactly 32); 1–8 inputs and 1–8 outputs per HKDF call; 65,536 live per handle |
 | Signature context | up to 255 bytes |
 | RSA public key | modulus 2048–4096 bits, odd; exponent odd, 2^16 < e < 2^256; signature exactly as long as the modulus |
 | Random bytes | up to 65,536 per call |
