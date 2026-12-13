@@ -97,3 +97,41 @@ string seachest_hex(List<int> b) {
     }
     return join(parts, "");
 }
+
+// ---- audited decoders (decision 10 of 13 December 2026; IMPLICIT-FLOW-V0.1 R7) ---------------
+//
+// A decoder on the audited list may unmark a number it has decoded: unmark() turns a Tainted int
+// or Tainted bool into an int or bool, and nothing else ever does. Membership is pinned identity,
+// as for Seachest: a file is an audited decoder exactly when the SHA-256 of its text is one of
+// the pins below, whatever its path or name. So a copy of a decoder elsewhere is the same audited
+// code, and a decoder changed by one byte, or a file claiming a decoder's name or directory, is an
+// ordinary file. Each entry is "sha256 path", the path saying where the audited text lives (only
+// under lib/std/, lib/net/, lib/shackle/, lib/shroud/ or compiler/). tests/run.sh checks that each
+// pin matches its file, that every path is in those directories, and that the number of unmark()
+// sites in the repository stays under tests/unmark_ceiling.txt; scripts/decoder-pins.py prints
+// the current pins for a reviewed change. A decoder edited without a new pin loses the right to
+// unmark, and the compiler then refuses its unmark() sites: the rule fails closed.
+export List<string> decoder_pins() {
+    List<string> pins = new List<string>();
+    pins.push("095adf3db2ce19305af0921736dea595777163a171ba51c922aff67ab0eccac7 compiler/lexer.cap");
+    return pins;
+}
+
+// True when src is the text of an audited decoder (see above).
+export bool decoder_text_pinned(Tainted src) {
+    List<int> bytes = new List<int>();
+    for (int i = 0; i < src.len(); i += 1) { bytes.push(src.at(i)); }
+    string got = seachest_hex(sc_sha256(bytes));
+    List<string> pins = decoder_pins();
+    for (int k = 0; k < pins.len(); k += 1) {
+        if (pins[k].len() > 64 && pins[k].slice(0, 64) == got) { return true; }
+    }
+    return false;
+}
+
+// Per file of a loaded program (ctx.files, ctx.sources): is it an audited decoder?
+export List<bool> decoder_members(List<Tainted> sources) {
+    List<bool> out = new List<bool>();
+    for (int i = 0; i < sources.len(); i += 1) { out.push(decoder_text_pinned(sources[i])); }
+    return out;
+}

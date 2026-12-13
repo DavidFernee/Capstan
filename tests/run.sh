@@ -207,6 +207,29 @@ if [[ "$GENERATED" == defer ]]; then
 elif out="$($PY "$ROOT/tests/spec_coverage.py" --check 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec coverage" "$out"; fi
 # SPEC.md's built-in signatures take as many arguments as the compiler accepts (they drifted once).
 if out="$($PY "$ROOT/tests/spec_signatures.py" "$C" 2>&1)"; then ok "$out"; else bad "spec signatures" "$out"; fi
+# Audited decoders (decision 10 of 13 December 2026): every pin matches its file, and the number of
+# unmark() sites equals the reviewed ceiling (tests/unmark_ceiling.txt), so it cannot rise unseen.
+if out="$($PY "$ROOT/scripts/decoder-pins.py" 2>&1)"; then ok "$out"; else bad "decoder pins" "$out"; fi
+# Attacks from inside an audited decoder. A scratch compiler, built here and never installed, pins
+# the files of tests/decoder_adversarial/ as decoders; each attack must still be refused.
+adv="$tmp/adv"; mkdir -p "$adv/compiler"
+advpins=""
+for f in "$ROOT"/tests/decoder_adversarial/*.cap; do
+  case "$(basename "$f")" in exported.cap) continue ;; esac
+  advpins="$advpins    pins.push(\"$($PY -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$f") tests/$(basename "$f")\");\n"
+done
+sed "s|    return pins;|$advpins    return pins;|" "$ROOT/compiler/seachest_pin.cap" > "$adv/compiler/seachest_pin.cap"
+advsrc=""; for s in $SRC; do case "$s" in */compiler/seachest_pin.cap) advsrc="$advsrc $adv/compiler/seachest_pin.cap" ;; *) advsrc="$advsrc $s" ;; esac; done
+if (cd "$ROOT" && "$C" build --seachest-tests -o "$adv/c.c" $advsrc >"$adv/log" 2>&1) && "$CC" $CFLAGS "$adv/c.c" -o "$adv/capstanc" 2>>"$adv/log"; then
+  for f in "$ROOT"/tests/decoder_adversarial/*.cap; do
+    want="$(sed -n 's|^// expect: ||p' "$f" | head -1)"; [[ -n "$want" ]] || continue
+    n="decoder_adversarial/$(basename "$f")"
+    if out="$(cd "$ROOT/tests/decoder_adversarial" && "$adv/capstanc" check "$(basename "$f")" 2>&1)"; then bad "$n" "accepted inside an audited decoder; expected: $want"
+    elif grep -qF -- "$want" <<<"$out"; then ok "$n  (refused inside an audited decoder: $want)"
+    else bad "$n" "expected '$want', got: $(grep -m1 error <<<"$out")"; fi
+  done
+else bad "decoder adversarial scratch compiler" "$(grep -m3 error "$adv/log")"; fi
+
 # The stable-core specification (spec/): its grammar agrees with the lexer and recognises the test corpus.
 if out="$($PY "$ROOT/tests/spec/grammar_test.py" "$C" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec grammar" "$out"; fi
 if out="$($PY "$ROOT/tests/spec/examples_test.py" "$C" "$CC" "$ROOT/runtime" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "spec examples" "$out"; fi

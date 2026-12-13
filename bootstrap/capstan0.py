@@ -903,7 +903,7 @@ class Parser:
 BUILTINS = {
     "print", "println", "int_to_str", "char_str", "read_file", "read_line", "write_file", "write_html_file", "write_log_file", "write_csv_file",
     "args", "exit", "join", "assert", "validate_ident", "validate_int", "escape_c",
-    "escape_html", "escape_log", "trust", "taint", "sql_query", "run", "secret_env",
+    "escape_html", "escape_log", "trust", "taint", "unmark", "sql_query", "run", "secret_env",
     "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash", "os_random_bytes", "seachest_fail_closed", "seachest_process_flags", "seachest_code_block", "seachest_code_digest", "seachest_clock_ns", "seachest_jitter_steps",
     "escape_csv", "validate_path", "validate_range", "to_text",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
@@ -1502,6 +1502,7 @@ def b_validate_range(t, lo, hi):
     v = b_validate_int(t)
     return v if v is not None and lo <= v <= hi else None
 def b_taint(s): return s
+def b_unmark(x): return x
 def b_sql_query(tmpl, *a): b_println("[sql] " + b_escape_log(tmpl) + "".join(" $%d=%s" % (i + 1, b_escape_log(x)) for i, x in enumerate(a)))
 def b_run(prog, *a): b_println("[run] " + b_escape_log(prog) + "".join(" argv[%d]=%s" % (i + 1, b_escape_log(x)) for i, x in enumerate(a)))
 def b_secret_env(n, mx):

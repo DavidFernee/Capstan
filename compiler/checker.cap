@@ -31,6 +31,7 @@ export struct Checker {
     List<Node> held;            // K1.2: paths whose lock is held (enclosing locking blocks)
     Map<Node> fn_names;         // every function and policy as declared, generic ones included
     List<bool> seachest_files;  // per file of ctx.files: part of Seachest (seachest_member, set by the loader)
+    List<bool> decoder_files;   // per file of ctx.files: an audited decoder (decoder_members, set by the loader)
     Map<string> display;        // generated instance name -> as written (Pair$int$bool -> Pair<int, bool>)
 }
 
@@ -40,6 +41,12 @@ export struct Checker {
 // stores it in seachest_files; a checker no loader told is Seachest-free.
 export bool file_in_seachest(Checker c, int file) {
     return file >= 0 && file < c.seachest_files.len() && c.seachest_files[file];
+}
+
+// True when file is an audited decoder (compiler/seachest_pin.cap, decoder_text_pinned: its text
+// is pinned), the only place unmark() is allowed. A checker no loader told has none.
+export bool file_is_decoder(Checker c, int file) {
+    return file >= 0 && file < c.decoder_files.len() && c.decoder_files[file];
 }
 
 export Type ty_of(Node n) {
@@ -2326,7 +2333,7 @@ List<string> builtin_names() {
     b.push("print"); b.push("println"); b.push("int_to_str"); b.push("char_str"); b.push("read_file");
     b.push("read_line"); b.push("write_file"); b.push("write_html_file"); b.push("write_log_file"); b.push("write_csv_file"); b.push("args"); b.push("exit"); b.push("join"); b.push("assert");
     b.push("url"); b.push("validate_ident"); b.push("validate_int"); b.push("escape_c"); b.push("escape_html"); b.push("escape_log");
-    b.push("trust"); b.push("taint"); b.push("sql_query"); b.push("run"); b.push("secret_env"); b.push("secret_eq");
+    b.push("unmark"); b.push("trust"); b.push("taint"); b.push("sql_query"); b.push("run"); b.push("secret_env"); b.push("secret_eq");
     b.push("hash"); b.push("hash_verify"); b.push("hash_password"); b.push("verify_password"); b.push("needs_rehash");
     b.push("os_random_bytes"); b.push("seachest_fail_closed"); b.push("seachest_process_flags");
     b.push("seachest_code_block"); b.push("seachest_code_digest"); b.push("seachest_clock_ns"); b.push("seachest_jitter_steps");
@@ -3173,6 +3180,27 @@ Type check_call(Checker c, Node e) {
         }
         return mk_type(TY_STR);
     }
+    if (f == "unmark") {
+        // Decision 10 of 13 December 2026: an audited decoder may unmark a number it decoded.
+        // Numbers only (a Tainted int or Tainted bool), never text, bytes, a list or an optional;
+        // only in a file whose text is pinned as an audited decoder; every site is reported in the
+        // audit. The value stays input for the laundering analysis (char_str() of it, or trusted
+        // text selected by it, is refused) and for the region rules.
+        want_args(c, e, 0, 1, f);
+        if (n != 1) { return mk_type(TY_ERR); }
+        Type ut = ty_of(e.kids[0]);
+        if (ut.k == TY_ERR) { return ut; }
+        if (!is_labelled(ut)) {
+            error_at(c.ctx, e, "CWE-20", "unmark() takes a Tainted int or Tainted bool; text, bytes and every other value are never unmarked (decision 10), found " + type_str(ut));
+            return mk_type(TY_ERR);
+        }
+        if (!file_is_decoder(c, e.file)) {
+            error_at(c.ctx, e, "CWE-20", "unmark() is reserved for the audited decoder modules (decision 10): this file's text is not pinned as one (compiler/seachest_pin.cap, decoder_pins), so it cannot remove a label");
+            return mk_type(TY_ERR);
+        }
+        report_at(c.ctx, e.file, e.line, e.col, false, "AUDIT", "a decoded number unmarked: unmark() in an audited decoder");
+        return mk_type(ut.k);
+    }
     if (f == "taint") {
         want_args(c, e, 0, 1, f);
         if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_STR), "taint()"); }
@@ -3531,6 +3559,9 @@ void check_stmt(Checker c, Node s) {
             }
             if (!ctx_ok && !(tt.k == TY_INT && rv.k == TY_INT) && !(s.s == "+=" && is_stringish(tt) && is_stringish(rv) && (tt.k == TY_TAINT || rv.k == TY_STR))) {
                 error_at(c.ctx, s, "", "'" + s.s + "' is not defined for " + type_str(tt) + " and " + type_str(rv));
+            } else if (tt.k == TY_INT && is_labelled(rv) && !is_labelled(tt)) {
+                // `k += b` is `k = k + b`: the result carries b's label, which an int cannot hold (R2).
+                error_at(c.ctx, s, "", "type mismatch in '" + s.s + "': expected int, found Tainted int (the result of '" + s.s + "' with a Tainted int is a Tainted int)");
             }
             return;
         }
@@ -4873,7 +4904,7 @@ export Checker new_checker(Ctx ctx) {
         scopes: new List<Map<Type>>(), depth: 0, ret: mk_type(TY_VOID), loops: 0,
         in_test: false, in_policy: false, denials: new Map<int>(), asserts: 0,
         used: new List<Map<int>>(), decl_at: new List<Map<Node>>(), enums: new Map<Node>(), privileged: false, next_binding_id: 1, fn_name: "",
-        held: new List<Node>(), fn_names: new Map<Node>(), seachest_files: new List<bool>(), display: new Map<string>()
+        held: new List<Node>(), fn_names: new Map<Node>(), seachest_files: new List<bool>(), decoder_files: new List<bool>(), display: new Map<string>()
     };
 }
 
@@ -7355,6 +7386,8 @@ Type? mono_expr(Mono m, MonoEnv env, Node e, Type? expected, int depth) {
         if (e.s == "join" && ats.len() > 0 && aknown[0] && ats[0].k == TY_LIST && ats[0].args.len() == 1 && ats[0].args[0].k == TY_TAINT) {
             return mk_type(TY_TAINT);
         }
+        // unmark(Tainted int) is int, unmark(Tainted bool) is bool (decision 10).
+        if (e.s == "unmark" && ats.len() == 1 && aknown[0] && is_labelled(ats[0])) { return mk_type(ats[0].k); }
         return builtin_result(e.s);
     }
     if (k == N_NEW) {
@@ -9691,7 +9724,7 @@ bool rt_overlap(string a, string b) {
 // denial). Locals may be assigned. An allow-list, so a builtin added later is refused until it
 // is classified. Returns "" when the builtin is allowed, or its name.
 string rt_effect_builtin(string f) {
-    if (f == "int_to_str" || f == "char_str" || f == "join" || f == "to_text" || f == "taint" || f == "taint_char") { return ""; }
+    if (f == "int_to_str" || f == "char_str" || f == "join" || f == "to_text" || f == "taint" || f == "taint_char" || f == "unmark") { return ""; }
     if (f == "validate_ident" || f == "validate_int" || f == "validate_path" || f == "validate_range" || f == "url") { return ""; }
     if (f == "escape_c" || f == "escape_html" || f == "escape_log" || f == "escape_csv" || f == "escape_json") { return ""; }
     if (f == "wrapping_add" || f == "wrapping_sub" || f == "wrapping_mul" || f == "wrapping_shl") { return ""; }
@@ -11322,6 +11355,8 @@ bool derived(Flow f, Node e) {
         return path_marked(f, e) || selected;
     }
     if (e.k == N_METHOD && e.s == "get" && e.kids.len() > 1 && (derived(f, e.kids[1]) || aggregate_marked(f, e.kids[0]))) { return true; }
+    // A number an audited decoder unmarked (decision 10) is still input.
+    if (e.k == N_CALL && e.s == "unmark") { return true; }
     // Decimal digits of an untrusted byte, and text joined to them, are derived strings.
     if (e.k == N_CALL && (e.s == "int_to_str" || e.s == "to_text") && e.kids.len() == 1 && derived(f, e.kids[0])) { return true; }
     // join(List<Tainted>, separator) retains the list's input provenance.
