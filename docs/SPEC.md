@@ -517,16 +517,31 @@ special rule. Anything not named below is NotSendable: the classification fails 
 - **Static values are never pointers into a sender's heap.** Today `int?` and every enum value are
   allocated on the heap; P3 rebuilds such a value in the receiver (its tag or its integer) unless
   it lives in static data, and P2 moves string literals' storage out of every actor heap.
-- **Move is not yet checked; A10 will require it.** Today nothing is sent, and host handles and `Secret`
-  values are not linear in the checker. Move is sound only once A10's send rule enforces: (a) a Move value is sent
-  only from a local binding that is dead afterwards and has no other live alias, so host handles,
-  `Secret` values and every enum or optional carrying one become affine: assignment, a `match` or
-  `if (let ...)` binding, passing the value as an argument (to a function, a method or an enum
-  constructor: after `Sealed s = Sealed.Key(k);` the name `k` is dead), wrapping it in an optional,
-  and capturing it in a closure each consume it, so no second name for the value survives to
-  become a cross-heap alias once it is sent; (b) never from a field, from a parameter still used afterwards, or from a
-  closure capture; (c) close and ownership tracking move to the receiver. A user's
-  `linear struct` is not Move: it stands for a resource of the actor that holds it.
+- **Move is not yet checked; A10 will require it.** Today nothing is sent, and host handles and
+  `Secret` values are not linear in the checker. Move is sound only once A10 enforces the rules
+  below, which make host handles, `Secret` values and every enum or optional carrying one affine
+  (used at most once), so that no second name for a value survives to become a cross-heap alias
+  once it is sent. A10 implements exactly this list:
+  1. **Consuming operations.** Each of these consumes a Move value held in a local: sending it;
+     assigning it to another variable; binding it in a `match` or `if (let ...)`; passing it as an
+     argument to a function, a method or an enum constructor (after `Sealed s = Sealed.Key(k);`
+     the name `k` is dead); using it as a field value of a struct literal; wrapping it in an
+     optional; returning it.
+  2. **Only locals are consumed.** A Move value is read only from a local binding that is still
+     live, and only by a consuming operation. Reading one out of any other place (a field
+     `x.f` or `self.f`, a `List` or `Map` element, a parameter that is still used afterwards) is
+     refused, except by an operation that moves it out and leaves the place without it.
+  3. **Dead after use.** After a consuming operation the local is dead: any later use is refused.
+  4. **Branches.** At the join of `if`, `match` and `&&`/`||`, a value consumed on any path is dead
+     afterwards.
+  5. **Loops.** A Move local declared outside a loop may not be consumed inside the loop unless it
+     is assigned a fresh value on every iteration before the next consumption.
+  6. **Closures.** Capturing a Move value consumes it. The value may not be consumed inside the
+     closure's body (a closure may run many times), and the closure that captured it is itself not
+     sendable (A4: function values are NotSendable).
+  7. **Ownership.** Close and ownership tracking move to the receiver with the value.
+
+  A user's `linear struct` is not Move: it stands for a resource of the actor that holds it.
 - **Secret.** A `Secret` is Move (decision 1 of 11 December 2026, revising D25, which had it
   copied into the receiver's secret pages). The sender gives it up, so only one copy of the key
   material exists; A10 enforces the move as for every Move type. Like a host authority, a `Secret`

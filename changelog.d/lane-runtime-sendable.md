@@ -11,8 +11,8 @@
 - Not yet checked, required of A10: Move is sound only when a Move value is sent from a local binding
   that is dead afterwards with no other live alias (host handles and enums or optionals carrying one
   become affine), never from a field, a still-used parameter or a closure capture, and when close and
-  ownership tracking move to the receiver. (Secret was Copy here; since decision 1 of 11 December
-  2026 it is Move, see lane-concurrency-secret-move.)
+  ownership tracking move to the receiver. A Secret's copy must land in the receiver's secret pages,
+  zeroised on free; the sender's copy stays live.
 - The plan's A4 row (`docs/proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md` section 4.1) lists closure
   environments as Copy; as instructed, the implementation makes every function value NotSendable.
   The plan text is to be aligned.
