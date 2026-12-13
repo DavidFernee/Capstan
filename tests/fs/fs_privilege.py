@@ -52,12 +52,13 @@ def temps():
     return set(n for n in os.listdir("/tmp") if n.startswith("capstan-") and len(n) == 32)
 
 
-def launched(root, cmd):
+def launched(launcher, cmd):
     """cmd run through bin/capstan-launch (decision 18), which opens the directories its
     arguments name and passes them already open: the program itself opens no path. The launcher
     runs with the same IDs as the program would: preexec applies to it, and a set-ID program
-    gains its privilege only at the launcher's exec."""
-    return [sys.executable, "-I", "-S", os.path.join(root, "bin", "capstan-launch"), "--command-words", str(len(cmd))] + cmd
+    gains its privilege only at the launcher's exec. launcher is the test's own copy, which
+    nobody can read (the checkout may not be readable to nobody)."""
+    return [sys.executable, "-I", "-S", launcher, "--command-words", str(len(cmd))] + cmd
 
 
 def main():
@@ -100,6 +101,11 @@ def main():
             builds.append(("native backend", nexe, None))
         s0 = os.path.join(tmp, "n0.py")
         subprocess.run([sys.executable, "-I", os.path.join(root, "bootstrap", "capstan0.py"), s0, src], check=True)
+        # The launcher, copied where nobody can read it, owner-only like the program copies.
+        launcher = os.path.join(tmp, "capstan-launch")
+        shutil.copy(os.path.join(root, "bin", "capstan-launch"), launcher)
+        os.chown(launcher, NOBODY, NOBODY)
+        os.chmod(launcher, 0o600)
         os.chown(s0, NOBODY, NOBODY)
         os.chmod(s0, 0o600)
         builds.append(("stage 0", None, s0))
@@ -123,7 +129,7 @@ def main():
         def run(label, what, cmd, args, cwd, want, preexec):
             nonlocal runs
             before = temps()
-            got = subprocess.run(launched(root, cmd) + args, capture_output=True, text=True, timeout=120, cwd=cwd, preexec_fn=preexec)
+            got = subprocess.run(launched(launcher, cmd) + args, capture_output=True, text=True, timeout=120, cwd=cwd, preexec_fn=preexec)
             runs += 1
             lines = got.stdout.splitlines()
             if got.returncode != 0: fails.append("%s %s: exit %d %s" % (label, what, got.returncode, got.stderr[-200:]))
