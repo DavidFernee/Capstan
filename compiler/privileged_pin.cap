@@ -18,13 +18,20 @@
 
 // The privileges of a file whose text is src: those the compiler's table pins for its SHA-256, or
 // none. Only a file whose length is pinned is hashed, through Seachest's public interface
-// (compiler/digests.cap; an error stops the compiler).
-export int privileged_member(CompilerDigests digests, Tainted src) {
+// (compiler/digests.cap; an error stops the compiler). A table row holds two sets: the low byte is
+// what the text has in every build, and the byte above it (privileged_gated) what it has only in
+// a test build that names its test option (--privileged-tests, in the test toolchain: option B,
+// CSOURCE-V0.2 section 12). Only the test table has gated rows.
+int privileged_row(CompilerDigests digests, Tainted src) {
     if (!privileged_length(src.len())) { return 0; }
     List<int> bytes = new List<int>();
     for (int i = 0; i < src.len(); i += 1) { bytes.push(src.at(i)); }
     return privileged_pinned(privileged_hex(compiler_sha256(digests, bytes)));
 }
+
+export int privileged_member(CompilerDigests digests, Tainted src) { return privileged_row(digests, src) & 255; }
+
+export int privileged_gated(CompilerDigests digests, Tainted src) { return (privileged_row(digests, src) >> 8) & 255; }
 
 string privileged_hex(List<int> b) {
     string digits = "0123456789abcdef";

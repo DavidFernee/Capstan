@@ -776,6 +776,15 @@ are built from the same sources except for one module and one table:
 | authority module | `compiler/authority_production.cap` | `compiler/authority_test.cap` |
 | table | `build/privileged_table.cap` | `build/privileged_table_test.cap` |
 
+The production table pins `compiler/authority_test.cap` with the compiler's privileges because the
+production compiler compiles the test compiler, and that module writes no C and declares nothing
+any production build links; pinning it grants nothing to a production build, since `SRC` never
+names it, and it is what lets the production compiler build `build/capstanc-test` without a test
+option. Every pin of a test file (Seachest's tests, the network client tests and the fixed test
+modules) is in the test table only, and the last two are *gated*: held only under
+`--privileged-tests`, in the byte of the row above the privileges a text always has
+(`privileged_gated` in `compiler/privileged_pin.cap`; `authority_production.cap` grants none of it).
+
 - `compiler/authority_production.cap` is the production toolchain's only source of test authority,
   and it has none. Its `test_option()` refuses `--seachest-tests` and `--privileged-tests` (the
   compiler exits 2: "exists only in the test toolchain") and sets nothing.
@@ -797,7 +806,10 @@ are built from the same sources except for one module and one table:
 - The test table pins everything the production table pins, and also:
   - Seachest's tests;
   - the fixed test modules of the compiler's own tests: `tests/privileged-test-modules.txt`, 310
-    programs, every option-A privilege, by content and with the closure rule.
+    programs, every option-A privilege, by content and with the closure rule, held only under
+    `--privileged-tests`;
+  - the five network client tests (`PRIV_NET_RECEIVE_TESTS`), the raw receive, held only under
+    `--privileged-tests`.
   Programs made while a test runs cannot be pinned, so they are confined to the test toolchain and
   named with `--privileged-tests`. These are the mutation campaign's mutants, the drivers and random
   joins of `csource_tokens.py`, `privileged_modules.py`'s `NAMED`/`HELPER` programs, and the test
@@ -848,17 +860,18 @@ with the closure rule; adding a file to a list is an authority change):
   PNG encoder `lib/shroud/png.cap`.
 - `json_text()` (`PRIV_JSON_TEXT`): Shroud's accessibility encoder `lib/shroud/a11y.cap`.
 - Raw network receive (`PRIV_NET_RECEIVE`): `lib/net/address.cap`, `net_errors.cap` and
-  `sealed.cap`, and the five network client tests.
+  `sealed.cap` (the network client tests are in the test table only).
 - Pinned dependencies without a privilege (`PRIV_DEPENDENCY`): the 53 `verification/` modules the
   drivers and CCAM modules use, and the rest of `lib/shroud/`.
 - Seachest's internals: nothing (the compiler's former role, `PRIV_SEACHEST_INTERNAL`, was removed
   by decision 12).
 
-Test table only: Seachest's 23 tests (`PRIV_SEACHEST_TESTS`) and the 310 fixed test modules
-(`PRIV_ALL`).
+Test table only: Seachest's 23 tests (`PRIV_SEACHEST_TESTS`, under `--seachest-tests`), the five
+network client tests (`PRIV_NET_RECEIVE`, under `--privileged-tests`) and the 310 fixed test
+modules (`PRIV_ALL`, under `--privileged-tests`).
 
 **For David.** Beyond the compiler's own modules, the table pins: the formatter
 (`tools/fmt.cap`), the native drivers and the CCAM modules built into them, and Shroud's PNG
-encoder (`file_bytes()`); Shroud's accessibility encoder (`json_text()`); and now the 22 Seachest
+encoder (`file_bytes()`); Shroud's accessibility encoder (`json_text()`); and now the 23 Seachest
 tests. Each of these lists is an authority decision. A change to any listed file changes its
 digest, so the table is rebuilt from the Makefile on every build and is never committed.

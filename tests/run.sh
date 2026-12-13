@@ -2160,13 +2160,13 @@ else
 fi
 
 section "net: capability-scoped TCP and UDP clients and authenticated datagrams against local peers, IPv6 first, IPv4 only in a --net-ipv4 build"
-if out="$($PY "$ROOT/tests/net/tcp_client.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net TCP client" "$out"; fi
-if out="$($PY "$ROOT/tests/net/udp_client.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net UDP" "$out"; fi
+if out="$($PY "$ROOT/tests/net/tcp_client.py" "$CT" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net TCP client" "$out"; fi
+if out="$($PY "$ROOT/tests/net/udp_client.py" "$CT" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net UDP" "$out"; fi
 if out="$($PY "$ROOT/tests/net/sealed.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net sealed datagrams" "$out"; fi
 if out="$($PY "$ROOT/tests/net/address.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net addresses" "$out"; fi
 if "$CC" $SAN "$tmp/san.c" -o "$tmp/san" 2>/dev/null; then
-  if out="$($PY "$ROOT/tests/net/tcp_client.py" "$C" "$CC" $SAN 2>&1)"; then ok "net TCP client under ASan+UBSan: no reports"; else bad "net TCP client (sanitizers)" "$out"; fi
-  if out="$($PY "$ROOT/tests/net/udp_client.py" "$C" "$CC" $SAN 2>&1)"; then ok "net UDP under ASan+UBSan: no reports"; else bad "net UDP (sanitizers)" "$out"; fi
+  if out="$($PY "$ROOT/tests/net/tcp_client.py" "$CT" "$CC" $SAN 2>&1)"; then ok "net TCP client under ASan+UBSan: no reports"; else bad "net TCP client (sanitizers)" "$out"; fi
+  if out="$($PY "$ROOT/tests/net/udp_client.py" "$CT" "$CC" $SAN 2>&1)"; then ok "net UDP under ASan+UBSan: no reports"; else bad "net UDP (sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/net/sealed.py" "$C" "$CC" $SAN 2>&1)"; then ok "net sealed datagrams under ASan+UBSan: no reports"; else bad "net sealed datagrams (sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/net/address.py" "$C" "$CC" $SAN 2>&1)"; then ok "net addresses under ASan+UBSan: no reports"; else bad "net addresses (sanitizers)" "$out"; fi
 fi

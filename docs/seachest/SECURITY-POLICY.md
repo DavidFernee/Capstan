@@ -157,16 +157,21 @@ all of the following hold:
 
 A C build, which carries no sealed image, could never be the validated module, so its
 results always report `approved = false`. Nor could a build compiled with `--seachest-tests`
-(Seachest's own tests, which only the test toolchain builds): it may reach the module's
-internals and its test services, so every result it reports, the builtins' indicator included,
-is `approved = false`. No other build reaches the internals. The Capstan compiler is an
-ordinary caller of the module: it hashes (pinning Seachest's files, checking its privileged
-modules' pins, sealing native images) through `seachest_open_digests()` and
-`seachest_sha256()`, and stops if they return an error (decision 12, 13 December 2026). The compiler fixes this when it compiles the program (the
+(Seachest's own tests, built only by the test compiler `build/capstanc-test`; the production
+compiler has no such option): it may reach the module's internals and its test services, so
+every result it reports, the builtins' indicator included, is `approved = false`. No other
+build reaches the internals (see the compiler below). The compiler fixes this when it compiles the program (the
 `seachest_test_build()` builtin becomes a constant), so no run-time setting changes it.
 Seachest's tests read what a validated build would report through
 `seachest_approved_for_test()` and `seachest_builtins_approved_for_test()`, which only such
 a build may call (CWE-489).
+
+*(Draft pending the Seachest lane's sign-off, #1033.)* The Capstan compiler is an ordinary
+caller of the module: it hashes (pinning Seachest's files, checking its privileged modules'
+pins, sealing native images) through `seachest_open_digests()` and `seachest_sha256()`, on one
+digest-only handle per run, and stops if they return an error (decision 12, 13 December 2026).
+It has no privilege to reach the internals; the former one (`PRIV_SEACHEST_INTERNAL`, three
+compiler modules calling `sc_sha256`) was removed.
 
 **The digest-only handle.** `seachest_open_digests()` returns a handle for a caller that needs
 only digests. Opening it runs the same pre-operational integrity test as `seachest_open()`, and

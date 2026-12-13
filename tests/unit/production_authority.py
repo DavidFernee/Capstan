@@ -87,6 +87,41 @@ def main():
         diags, _ = lsp_diagnostics(lsp_test, prog, {"privilegedTests": True})
         if any(d.get("severity") == 1 for d in diags):
             fail("the test language server did not grant privilegedTests: %r" % diags[:2])
+    # The production compiler itself, not only through bin/capstan.
+    with tempfile.TemporaryDirectory() as work:
+        prog = os.path.join(work, "plain.cap")
+        open(prog, "w").write("int main() { return 0; }\n")
+        capstanc = os.path.join(ROOT, "build", "capstanc")
+        for option in ("--privileged-tests", "--seachest-tests"):
+            for cmd in (["check"], ["build", "-o", os.path.join(work, "p.c")], ["test", "-o", os.path.join(work, "p.c")]):
+                for release in ([], ["--release"]):
+                    code, out = run([capstanc] + cmd[:1] + release + [option] + cmd[1:] + [prog])
+                    if code != 2 or "exists only in the test toolchain" not in out:
+                        fail("build/capstanc %s %s %s: not refused (exit %d): %s" % (cmd[0], " ".join(release), option, code, out[:300]))
+        # The native drivers, built as bin/capstan builds them, called directly.
+        common = ["compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap",
+                  "compiler/seachest_embed.cap", "lib/seachest/sha256.cap", "compiler/seachest_pin.cap",
+                  "compiler/privileged_pin.cap", "build/privileged_table.cap"]
+        drivers = {
+            "native_driver": common + ["verification/ccam_core.cap", "verification/ccam_calls.cap", "verification/ccam_lowering.cap",
+                                       "verification/ccam_native_x64.cap", "verification/ccam_direct_elf.cap", "tools/native_driver.cap"],
+            "native_aggregate_driver": common + ["verification/ccam_aggregate_native_checked_entry.cap", "tools/native_aggregate_driver.cap"],
+        }
+        cc = os.environ.get("CC", "cc")
+        for name, srcs in drivers.items():
+            c, exe = os.path.join(work, name + ".c"), os.path.join(work, name)
+            code, out = run([capstanc, "build", "-o", c] + [os.path.join(ROOT, f) for f in srcs])
+            if code != 0:
+                fail("%s did not build with the production compiler (exit %d): %s" % (name, code, out[:300]))
+                continue
+            code, out = run([cc, "-O1", "-std=gnu11", "-w", "-I" + os.path.join(ROOT, "runtime"), c, "-o", exe])
+            if code != 0:
+                fail("%s: the C compiler failed: %s" % (name, out[:300]))
+                continue
+            for option in ("--privileged-tests", "--seachest-tests"):
+                code, out = run([exe, "--root", work, "-o", os.path.join(work, "out.s"), option, "plain.cap"], cwd=work)
+                if code != 2 or "exists only in the test toolchain" not in out:
+                    fail("%s %s: not refused (exit %d): %s" % (name, option, code, out[:300]))
     for f in ("build/stage2.c", "build/stage3.c"):
         text = open(os.path.join(ROOT, f), encoding="latin-1").read()
         if "authority_test.cap" in text or "privileged_table_test.cap" in text or "authority_production.cap" not in text:
@@ -96,7 +131,7 @@ def main():
         for f in failures:
             print("FAIL " + f)
         sys.exit(1)
-    print("production authority: capstan refuses --privileged-tests and --seachest-tests in check, build and test, with "
+    print("production authority: build/capstanc and the native drivers, called directly, and capstan refuse --privileged-tests and --seachest-tests in check, build and test, with "
           "and without --release; the production language server refuses privilegedTests; stage2.c and stage3.c are "
           "built from the production authority module alone; capstan-test and the test language server grant them (option B)")
 

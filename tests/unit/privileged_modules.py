@@ -139,6 +139,15 @@ def check_table(root):
         if digest in want:
             fail("%s has the text of a module of another list" % f)
         want_test[digest] = (f, PRIV_SEACHEST_TESTS)
+    # The network client tests (option B): a gated row of the test table only, PRIV_NET_RECEIVE in
+    # the byte the test compiler reads only under --privileged-tests (privileged_gated).
+    for f in make_list(root, "PRIV_NET_RECEIVE_TESTS"):
+        if not f.startswith("tests/net/"):
+            fail("PRIV_NET_RECEIVE_TESTS names %s, which is not a network test" % f)
+        digest = digest_of(root, f)
+        if digest in want_test:
+            fail("%s has the text of a module of another list" % f)
+        want_test[digest] = (f, PRIV_NET_RECEIVE << 8)
     # The fixed test modules (option B): exactly the programs whose `// flags:` line holds
     # --privileged-tests and the verification tests tests/run.sh builds with capstan-test
     # --privileged-tests, less those another list pins; in the test table only.
@@ -163,7 +172,7 @@ def check_table(root):
     for f in listed:
         digest = digest_of(root, f)
         if digest not in want_test:
-            want_test[digest] = (f, PRIV_ALL)
+            want_test[digest] = (f, PRIV_ALL << 8)   # gated: only under --privileged-tests
     rows = 0
     for which, path, wanted in (("production", table[0], want), ("test", test_table[0], want_test)):
         pinned = table_rows(root, path)
@@ -183,6 +192,14 @@ def check_table(root):
     # Option B: the production table pins no Seachest test, so no production build has its role.
     if any(p & PRIV_SEACHEST_TESTS for p in table_rows(root, table[0]).values()):
         fail("the production table pins a text with Seachest's test role")
+    if any(p >> 8 for p in table_rows(root, table[0]).values()):
+        fail("the production table has a gated row (a test-only privilege)")
+    # No production list names a test file (review of #1074 and #1085: a test pinned in the
+    # production table is one `export` away from a back door).
+    for group in ("PRIV_COMPILER", "PRIV_FILE_BYTES", "PRIV_JSON_TEXT", "PRIV_DEPENDENCIES", "PRIV_NET_RECEIVE"):
+        for f in make_list(root, group):
+            if f.startswith("tests/"):
+                fail("%s, a production list, names the test file %s" % (group, f))
     return src, table[0], rows
 
 
@@ -262,6 +279,36 @@ def check_no_seachest_role(root, capstanc, src, work, test):
             if code != 1 or not want.search(out):
                 fail("%s: %s with its former sc_sha256 call was not refused for reaching Seachest's internals%s (exit %d): %s"
                      % (name, module, " under --privileged-tests" if extra[0] else "", code, out[:900]))
+
+
+def check_net_tests(root, capstanc, work, test):
+    """A verbatim copy of each network client test: refused the raw receive by a production
+    compiler, and by the test compiler without --privileged-tests; granted with it (option B)."""
+    name = os.path.basename(capstanc)
+    libs = [os.path.join(root, f) for f in ("lib/shroud/host_errors.cap", "lib/net/net_errors.cap")]
+    for f in make_list(root, "PRIV_NET_RECEIVE_TESTS"):
+        copy = os.path.join(work, "net-" + os.path.basename(f))
+        shutil.copyfile(os.path.join(root, f), copy)
+        extra = ["--net-ipv4"] if "4" in os.path.basename(f) else []
+        code, out = run([capstanc, "check"] + extra + libs + [copy], work)
+        if code != 1 or not re.search(r"error\[CWE-20\]: (tcp|udp)_receive\(\) gives raw network bytes", out):
+            fail("%s: %s got the raw receive without --privileged-tests (exit %d): %s" % (name, f, code, out[:400]))
+        if test:
+            code, out = run([capstanc, "check", "--privileged-tests"] + extra + libs + [copy], work)
+            if code != 0:
+                fail("%s: --privileged-tests did not grant %s its raw receive (exit %d): %s" % (name, f, code, out[:400]))
+
+
+def check_gated_modules(root, capstanc, work):
+    """The test table's fixed test modules count only under --privileged-tests (review of #1085)."""
+    name = os.path.basename(capstanc)
+    module = os.path.join(root, "tests", "accept", "csource.cap")
+    code, out = run([capstanc, "check", module], work)
+    if code != 1 or "error[CWE-94]" not in out:
+        fail("%s: a fixed test module was privileged without --privileged-tests (exit %d): %s" % (name, code, out[:300]))
+    code, out = run([capstanc, "check", "--privileged-tests", module], work)
+    if code != 0:
+        fail("%s: --privileged-tests did not grant a fixed test module (exit %d): %s" % (name, code, out[:300]))
 
 
 def check_production_refuses(capstanc, work):
@@ -480,8 +527,11 @@ def main():
     for capstanc in production:
         with tempfile.TemporaryDirectory() as work:
             check_production_refuses(os.path.abspath(capstanc), work)
+            check_net_tests(root, os.path.abspath(capstanc), work, False)
     for capstanc in test:
         with tempfile.TemporaryDirectory() as work:
+            check_net_tests(root, os.path.abspath(capstanc), work, True)
+            check_gated_modules(root, os.path.abspath(capstanc), work)
             check_test_options(root, os.path.abspath(capstanc), work)
             check_seachest_tests(root, os.path.abspath(capstanc), work)
     print("privileged modules: %d pinned texts; %d production and %d test compiler(s) refuse proj/compiler/evil.cap and "
