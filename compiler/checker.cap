@@ -1773,12 +1773,21 @@ void html_values_walk(Checker c, Node n, bool in_join) {
 // The label of an operator's result (R2): an int or bool computed from a labelled operand is
 // labelled, and so is a comparison involving Tainted text, except a decision (R6): a whole
 // Tainted value compared with fixed text (a literal or a const).
+// Is e a positional part of a value (a slice), possibly joined with other text?
+bool positional(Node e) {
+    if (e.k == N_METHOD && e.s == "slice") { return true; }
+    if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) { return positional(e.kids[0]) || positional(e.kids[1]); }
+    return false;
+}
+
 Type binary_label(Checker c, Node e, Type r) {
     if (e.kids.len() != 2) { return r; }
     Type a = ty_of(e.kids[0]);
     Type b = ty_of(e.kids[1]);
     if (r.k == TY_BOOL && (a.k == TY_TAINT || b.k == TY_TAINT)) {
-        bool decision = (e.s == "==" || e.s == "!=") && ((a.k == TY_TAINT && b.k == TY_STR && const_text(c, e.kids[1], 0)) || (b.k == TY_TAINT && a.k == TY_STR && const_text(c, e.kids[0], 0)));
+        // A slice is part of the value, not the whole of it: a one-byte slice compared with fixed
+        // text would be a decision about one byte, so it is not a declared decision.
+        bool decision = (e.s == "==" || e.s == "!=") && ((a.k == TY_TAINT && b.k == TY_STR && const_text(c, e.kids[1], 0) && !positional(e.kids[0])) || (b.k == TY_TAINT && a.k == TY_STR && const_text(c, e.kids[0], 0) && !positional(e.kids[1])));
         if (!decision) { return mk_labelled(TY_BOOL); }
     }
     return label_join(r, a, b);
