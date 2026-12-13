@@ -115,6 +115,12 @@ the following, whatever the program says:
 | any | `tainted` | `taint` (always allowed: it only loses trust) |
 | `trusted` | `secret` | `secret_env` and the hashing intrinsics |
 
+**Integers carry no label.** So `bytes_from_byte`, which makes a byte string from an integer
+that may have been read from tainted text, makes only `tainted` bytes (whether it may ever make
+`trusted` ones is open, Q-L6). `int_to_bytes` gives `trusted` text: its output is only `-` and
+decimal digits, which carry no markup, and no byte string other than a tainted one can be
+rebuilt from them.
+
 There is no escape hatch: `trust()` is deleted from the language (S0 of the sink types), and
 no audited relabel exists (amendment 1, G1-12).
 

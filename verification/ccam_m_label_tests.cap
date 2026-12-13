@@ -330,3 +330,29 @@ test "v0.2-M labels: a tainted byte cannot be rebuilt as trusted or html text" {
     CCAMMMachine m = run_with(labelled(run_b).p, cfg(), ccam_m_input());
     assert(halts(m, 0));
 }
+
+// Review follow-up (LOW): the bytes bytes_from_byte produces are checked, not only its label.
+test "v0.2-M labels: bytes_from_byte makes exactly the byte asked for" {
+    Prog g = prog(none_list(), names("int", "bytes tainted", "bytes tainted", "bool"), "int");
+    g.f.register_types.push("int");
+    g.p.literals.push(ccam_m_ascii("<"));
+    emit(g, ccam_m_const_i(0, 60));
+    emit(g, ccam_m_op2("bytes_from_byte", 1, 0));        // tainted "<"
+    emit(g, ccam_m_bytes_lit(2, 0));                     // tainted literal "<"
+    emit(g, ccam_m_op3("bytes_eq", 3, 1, 2));
+    emit(g, ccam_m_op2("bytes_len", 4, 1));
+    emit(g, ccam_m_const_i(0, 0));
+    emit(g, ccam_m_op3("bytes_at", 0, 1, 0));            // read back the byte
+    emit(g, ccam_m_branch(3, 9, 8));
+    emit(g, ccam_m_trap("bytes_differ"));
+    emit(g, ccam_m_op3("add_i", 0, 0, 4));               // 60 + length 1
+    emit(g, ccam_m_op1("ret", 0));
+    assert(halts(run(g.p), 61));
+    // The boundaries 0 and 255.
+    g.f.instructions[0] = ccam_m_const_i(0, 255);
+    g.p.literals[0] = ccam_m_ints1(255);
+    assert(halts(run(g.p), 256));
+    g.f.instructions[0] = ccam_m_const_i(0, 0);
+    g.p.literals[0] = ccam_m_ints1(0);
+    assert(halts(run(g.p), 1));
+}
