@@ -105,8 +105,28 @@ declarations alone; the program supplies no lists of permitted functions:
   function of that module (`private_field`); init, generated to set every constant, writes all of
   them. The globals record takes no attribute.
 
-`sensitive` (G2-4b) and `lockable` (G3-4) are reserved and refused until their rules are in the
-validator. A lowering bug can still declare a descriptor or a function in the wrong module; the
+**Roles and grants (G2-4b, G2-5).** A function may carry a role: `policy`, `protected` or
+`authorize` (each of the last two naming its policy P), or `test`. A record may be the grant of a
+policy P (SPEC's `Grant<P>`), and a record may be `sensitive`. The validator checks SPEC's
+§Authorisation rules on them:
+
+- a policy returns `bool`; `protected(P)` takes `Grant<P>` as its first parameter; `authorize P`
+  returns `Grant<P>?` (`policy_signature`, `protected_signature`, `authorize_signature`,
+  `invalid_role`, `invalid_grant`);
+- a grant is made only by `new_record` in authorize for its policy (`grant_forged`); its bound
+  values are read only in authorize and protected code for that policy (`grant_read`); it is never
+  a field, array element or variant member (`grant_stored`), returned by anything but authorize
+  (`grant_returned`), or taken by anything but a protected function's first parameter
+  (`grant_parameter`);
+- a sensitive record's fields are read or written only in protected functions, policies and tests
+  (`sensitive_access`, CWE-862); values are made and passed anywhere;
+- a policy decides and does not act: nothing it runs, itself or through any call, writes a field,
+  cell or constant, performs an effect, or calls a protected function or authorize
+  (`policy_acts`);
+- `ref_same` (identity of two non-optional references of one descriptor, giving `bool`) only in
+  policies and authorize (`ref_same_restricted`).
+
+`lockable` (G3-4) is reserved and refused until its rules are in the validator. A lowering bug can still declare a descriptor or a function in the wrong module; the
 restriction is then wrong in the same way as the declaration, which is what the source checker
 also reads, and no list of exceptions exists to get wrong separately.
 
@@ -258,7 +278,7 @@ the first failing check determines the trap.
 | `match_tag` | `obj, cases` | `obj` is a non-optional `ref G`; `cases` lists every member of G exactly once as `{desc, dst, target}`. Writes the narrowed `ref D` to the case's `dst` and jumps to its `target`. No default. A terminator. Each case's target is distinct and is entered only from this `match_tag` (no other jump, branch or fall-through reaches it, and it is not the function's first instruction). |
 | `get_global` | `dst, field` | §5a; a read before the write is a validation error (defensive trap `uninitialised_field`). |
 | `init_global` | `field, src` | §5a; only in init; a second write is a validation error (defensive trap `already_initialised`). |
-| `ref_same` | `dst, a, b` | identity equality, for policy-grant role binding only (SPEC: struct identity is not a general `==`). |
+| `ref_same` | `dst, a, b` | identity equality of two non-optional references of one descriptor, giving `bool`; only in policies and authorize (G2-5; SPEC: struct identity is not a general `==`). |
 | `check` | `cond, diag` | if `cond` is false, trap `check_failed` with detail `diag` (section 10). |
 | `secret_eq` | `dst, a, b` | constant-time comparison obligation (section 11). |
 | `intrinsic` | `dst, name, args` | a closed table of library primitives that are not expressible more cheaply in the machine (hashing, key derivation, `validate_*`, `escape_*`); each has a reference definition in Capstan and a declared label signature. |

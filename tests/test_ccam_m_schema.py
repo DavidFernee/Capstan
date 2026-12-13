@@ -20,7 +20,7 @@ SCHEMA = ROOT / "docs" / "architecture" / "ccam-v0.2-m.schema.json"
 VALIDATOR = ROOT / "verification" / "ccam_m.cap"
 
 # Opcodes the validator rejects as undecided and that therefore have no schema object yet.
-UNDECIDED_WITHOUT_OBJECT = {"ref_same", "intrinsic"}
+UNDECIDED_WITHOUT_OBJECT = {"intrinsic"}
 
 
 def schema() -> dict:
@@ -89,11 +89,11 @@ class SchemaDocuments(unittest.TestCase):
         self.doc = {
             "profile": "ccam-0.2-m", "entry": "main", "globals": None, "init": None,
             "manifest": ["out"],
-            "descriptors": [{"kind": "record", "name": "Pt", "module": "main", "attributes": [],
+            "descriptors": [{"kind": "record", "name": "Pt", "module": "main", "attributes": [], "grant_of": "",
                              "fields": [{"type": "int", "mutable": True, "private_to": ""}]}],
             "literals": [[104, 105]], "diagnostics": [],
             "functions": [{
-                "name": "main", "module": "main", "register_types": ["cap out", "bytes trusted", "int"],
+                "name": "main", "module": "main", "role": "", "policy": "", "register_types": ["cap out", "bytes trusted", "int"],
                 "parameter_count": 1, "return_type": "int",
                 "instructions": [
                     {"op": "bytes_lit", "dst": 1, "literal": 0},
@@ -110,7 +110,9 @@ class SchemaDocuments(unittest.TestCase):
     def test_negative_controls(self):
         mutations = [
             lambda d: d["functions"][0]["instructions"][0].update(extra=1),
-            lambda d: d["functions"][0]["instructions"][0].update(op="ref_same"),
+            lambda d: d["functions"][0]["instructions"][0].update(op="intrinsic"),
+            lambda d: d["functions"][0].update(role="admin"),
+            lambda d: d["functions"][0].pop("policy"),
             lambda d: d.update(profile="ccam-0.1"),
             lambda d: d["manifest"].append("out"),
             lambda d: d["literals"][0].append(256),

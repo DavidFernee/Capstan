@@ -236,9 +236,10 @@ test "v0.2-M G2-4: modules and attributes are well formed" {
     twice.push("opaque");
     g = vault_prog(twice, "");
     assert(verdict(g.p) == "invalid_attribute");
-    // Decided, but arriving later in the stack: refused until then.
+    // sensitive arrived with G2-4b: vault.peek, ordinary code, may not read a sensitive field
+    // (verification/ccam_m_g2_roles_tests.cap has the rule's vectors). lockable waits for G3-4.
     g = vault_prog(attrs1("sensitive"), "");
-    assert(verdict(g.p) == "undecided:G2-4b");
+    assert(verdict(g.p) == "sensitive_access");
     g = vault_prog(attrs1("lockable"), "");
     assert(verdict(g.p) == "undecided:G3-4");
     // linear is for records; opaque is not for arrays.
