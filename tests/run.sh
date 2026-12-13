@@ -727,6 +727,11 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m_g1_tests.cap" 2>&
 else
   bad "CCAM v0.2-M amendment 1 group 1" "$out"
 fi
+if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m_g2_restrict_tests.cap" 2>&1)"; then
+  ok "v0.2-M amendment 1 G2-4a: construction and read restrictions derived from modules, opaque/linear attributes, private fields and private constants"
+else
+  bad "CCAM v0.2-M G2-4a restrictions" "$out"
+fi
 
 section "Capstan-native verification: Bosun bounded storage kernel"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/lib/bosun/storage.cap" 2>&1)"; then

@@ -84,6 +84,32 @@ Descriptor identities are module-qualified names, canonical after linking; two
 descriptors with the same name are a validation error. A descriptor cannot refer to an
 undeclared descriptor. Recursive record types are allowed (through references).
 
+### 3a. Modules, attributes and access (amendment 1, G2-4)
+
+Every descriptor and every function names the **module** that declares it (a name, as for
+descriptors). A descriptor may carry attributes: `opaque` on a record (SPEC's opaque struct) or
+on a variant group (an opaque enum), and `linear` on a record (SPEC's linear struct). A record
+field may be **private to** a module, which must be the record's own; every field of an opaque
+record is private to its module. The validator **derives** who may do what from these
+declarations alone; the program supplies no lists of permitted functions:
+
+- `new_record` of an opaque or linear record, or of a record with a private field, only in a
+  function of the declaring module (SPEC: no struct literal of these outside their file);
+  `new_record` of a member of an opaque group, and `as_group` into an opaque group, only in the
+  group's module (`construction_restricted`);
+- `get_field` and `set_field` of a private field only in a function of that module, including on
+  a member reference narrowed by `match_tag`, so matching on another module's variant never
+  opens its private payload (`private_field`);
+- a globals field may be private to the module that declares the constant (any module: the
+  globals record holds the constants of every module), and `get_global` of it is valid only in a
+  function of that module (`private_field`); init, generated to set every constant, writes all of
+  them. The globals record takes no attribute.
+
+`sensitive` (G2-4b) and `lockable` (G3-4) are reserved and refused until their rules are in the
+validator. A lowering bug can still declare a descriptor or a function in the wrong module; the
+restriction is then wrong in the same way as the declaration, which is what the source checker
+also reads, and no list of exceptions exists to get wrong separately.
+
 ## 4. Security labels on byte strings
 
 Every byte string carries exactly one label from a closed set that mirrors the source

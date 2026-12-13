@@ -22,9 +22,16 @@ import "ccam_m_labels.cap";
 
 export const string CCAM_M_PROFILE = "ccam-0.2-m";
 
+// The module the constructors below give a function or descriptor; a test or a lowering sets
+// its own.
+export const string CCAM_M_DEFAULT_MODULE = "main";
+
 export struct CCAMMField {
     string type;
     bool mutable;
+    // Amendment 1, G2-4: "" for a field any module may read and write, otherwise the one module
+    // that may (a private field, or a private constant in the globals record).
+    string private_to;
 }
 
 // kind is "record", "array" or "variant_group". A record uses only fields, an array only
@@ -32,6 +39,11 @@ export struct CCAMMField {
 export struct CCAMMDescriptor {
     string kind;
     string name;
+    // G2-4: the module that declares it, and its attributes: "opaque" and "linear" on a record,
+    // "opaque" on a variant group (an opaque enum). "sensitive" arrives with G2-4b and
+    // "lockable" with G3-4; until then both are refused as undecided.
+    string module;
+    List<string> attributes;
     List<CCAMMField> fields;
     string element;
     List<string> members;
@@ -67,6 +79,8 @@ export struct CCAMMInstr {
 
 export struct CCAMMFunction {
     string name;
+    // G2-4: the module the function belongs to.
+    string module;
     List<string> register_types;
     int parameter_count;
     string return_type;
@@ -143,6 +157,11 @@ export struct CCAMMType {
 export struct CCAMMDesc {
     int kind;
     string name;
+    string module;
+    bool is_opaque;
+    bool is_linear;
+    // Per field: the module that alone may read or write it, or "" (G2-4).
+    List<string> field_private_to;
     List<CCAMMType> field_types;
     List<bool> field_mutable;
     CCAMMType element;
@@ -152,6 +171,7 @@ export struct CCAMMDesc {
 
 export struct CCAMMRFunction {
     string name;
+    string module;
     List<CCAMMType> types;
     int parameter_count;
     CCAMMType return_type;
@@ -379,7 +399,7 @@ export List<int> ccam_m_ascii(string s) {
 
 export CCAMMFunction ccam_m_function(string name, List<string> types, int params, string ret) {
     return new CCAMMFunction{
-        name: name, register_types: types, parameter_count: params, return_type: ret,
+        name: name, module: CCAM_M_DEFAULT_MODULE, register_types: types, parameter_count: params, return_type: ret,
         instructions: new List<CCAMMInstr>()
     };
 }
@@ -394,27 +414,27 @@ export CCAMMProgram ccam_m_program(string entry) {
 
 export CCAMMDescriptor ccam_m_record(string name) {
     return new CCAMMDescriptor{
-        kind: "record", name: name, fields: new List<CCAMMField>(), element: "",
+        kind: "record", name: name, module: CCAM_M_DEFAULT_MODULE, attributes: new List<string>(), fields: new List<CCAMMField>(), element: "",
         members: new List<string>()
     };
 }
 
 export CCAMMDescriptor ccam_m_array(string name, string element) {
     return new CCAMMDescriptor{
-        kind: "array", name: name, fields: new List<CCAMMField>(), element: element,
+        kind: "array", name: name, module: CCAM_M_DEFAULT_MODULE, attributes: new List<string>(), fields: new List<CCAMMField>(), element: element,
         members: new List<string>()
     };
 }
 
 export CCAMMDescriptor ccam_m_group(string name, List<string> members) {
     return new CCAMMDescriptor{
-        kind: "variant_group", name: name, fields: new List<CCAMMField>(), element: "",
+        kind: "variant_group", name: name, module: CCAM_M_DEFAULT_MODULE, attributes: new List<string>(), fields: new List<CCAMMField>(), element: "",
         members: members
     };
 }
 
 export void ccam_m_add_field(CCAMMDescriptor d, string type, bool mutable) {
-    d.fields.push(new CCAMMField{type: type, mutable: mutable});
+    d.fields.push(new CCAMMField{type: type, mutable: mutable, private_to: ""});
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -624,8 +644,27 @@ bool ccam_m_validate_descriptors(CCAMMCheck c, CCAMMProgram p, Map<int> names, L
         if (d.kind == "variant_group") { kind = CCAM_M_DESC_GROUP; }
         if (kind == 0) { return ccam_m_fail(c, "invalid_descriptor_kind"); }
         names.set(d.name, i);
+        if (!ccam_m_valid_name(d.module)) { return ccam_m_fail(c, "invalid_module"); }
+        bool opaque_attr = false;
+        bool linear_attr = false;
+        if (d.attributes.len() > 2) { return ccam_m_fail(c, "invalid_attribute"); }
+        for (int a = 0; a < d.attributes.len(); a += 1) {
+            string at = d.attributes[a];
+            if (at == "sensitive") { return ccam_m_fail(c, "undecided:G2-4b"); }
+            if (at == "lockable") { return ccam_m_fail(c, "undecided:G3-4"); }
+            if (at == "opaque" && !opaque_attr && kind != CCAM_M_DESC_ARRAY) {
+                opaque_attr = true;
+            } else {
+                if (at == "linear" && !linear_attr && kind == CCAM_M_DESC_RECORD) {
+                    linear_attr = true;
+                } else {
+                    return ccam_m_fail(c, "invalid_attribute");
+                }
+            }
+        }
         out.push(new CCAMMDesc{
-            kind: kind, name: d.name, field_types: new List<CCAMMType>(),
+            kind: kind, name: d.name, module: d.module, is_opaque: opaque_attr, is_linear: linear_attr,
+            field_private_to: new List<string>(), field_types: new List<CCAMMType>(),
             field_mutable: new List<bool>(), element: ccam_m_t_void(), members: new List<int>(),
             group: -1
             });
@@ -648,6 +687,13 @@ bool ccam_m_validate_descriptors(CCAMMCheck c, CCAMMProgram p, Map<int> names, L
                 }
                 r.field_types.push(t.type);
                 r.field_mutable.push(d.fields[f].mutable);
+                // G2-4: a private field names its module, which must be the record's own
+                // (the globals record, whose constants come from many modules, is checked when
+                // the globals are resolved). An opaque record's fields are all private (SPEC).
+                string pt = d.fields[f].private_to;
+                if (pt != "" && !ccam_m_valid_name(pt)) { return ccam_m_fail(c, "invalid_module"); }
+                if (r.is_opaque) { pt = r.module; }
+                r.field_private_to.push(pt);
             }
         }
         if (r.kind == CCAM_M_DESC_ARRAY) {
@@ -885,6 +931,8 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         if (r.descs[d].name != ins.name) { return ccam_m_fail(c, "descriptor_mismatch"); }
         // §5a: the globals record is made once, by the machine, never by an instruction.
         if (d == r.globals) { return ccam_m_fail(c, "globals_constructed"); }
+        // G2-4: who may build it is derived from its declaration.
+        if (!ccam_m_may_construct(r, f, d)) { return ccam_m_fail(c, "construction_restricted"); }
         // The profile allows uninitialised fields (§5) but does not say whether `args` may be
         // shorter than the field list (Q-R1); until it does, every field is initialised.
         if (ins.args.len() != r.descs[d].field_types.len()) { return ccam_m_fail(c, "undecided:Q-R1"); }
@@ -908,6 +956,10 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         if (d < 0) { return false; }
         if (ins.imm < 0 || ins.imm >= r.descs[d].field_types.len()) { return ccam_m_fail(c, "invalid_field"); }
         if (op == "set_field" && !r.descs[d].field_mutable[ins.imm]) { return ccam_m_fail(c, "immutable_field"); }
+        // G2-4: a private field, read or written only by its module. This applies equally to a
+        // member reference narrowed by match_tag, so matching on another module's variant never
+        // opens its private payload.
+        if (!ccam_m_may_access(r.descs[d].field_private_to[ins.imm], f)) { return ccam_m_fail(c, "private_field"); }
         return ccam_m_is(c, f, valreg, r.descs[d].field_types[ins.imm]);
     }
     // Arrays (§6).
@@ -1043,6 +1095,8 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         int md = ccam_m_ref_of(c, r.descs, f.types[g[1]], CCAM_M_DESC_RECORD);
         if (md < 0) { return false; }
         if (r.descs[md].group != gd) { return ccam_m_fail(c, "not_a_member"); }
+        // G2-4: making a value of an opaque enum is building it.
+        if (!ccam_m_may_construct(r, f, md)) { return ccam_m_fail(c, "construction_restricted"); }
         return true;
     }
     if (op == "match_tag") {
@@ -1075,6 +1129,11 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         if (op == "init_global" && f.name != r.functions[r.init].name) { return ccam_m_fail(c, "init_outside_init"); }
         CCAMMDesc gl = r.descs[r.globals];
         if (ins.imm < 0 || ins.imm >= gl.field_types.len()) { return ccam_m_fail(c, "invalid_field"); }
+        // G2-4: a private constant is read only by its module. init, which the lowering
+        // generates to set every constant, writes them all.
+        if (op == "get_global" && !ccam_m_may_access(gl.field_private_to[ins.imm], f)) {
+            return ccam_m_fail(c, "private_field");
+        }
         return ccam_m_is(c, f, g[0], gl.field_types[ins.imm]);
     }
     if (op == "const_none") {
@@ -1109,6 +1168,28 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
     if (op == "relabel") { return ccam_m_fail(c, "undecided:Q-L2"); }
     if (op == "intrinsic") { return ccam_m_fail(c, "undecided:Q-I1"); }
     return ccam_m_fail(c, "unknown_opcode");
+}
+
+// G2-4: construction restrictions, derived from the declaration alone (the lowering supplies no
+// lists). An opaque or linear record, a record with a private field, and every member of an
+// opaque variant group are built only by functions of the declaring module (SPEC: an opaque
+// struct, a struct with private fields, a linear struct and an opaque enum are constructed only
+// in their defining file).
+bool ccam_m_may_construct(CCAMMResolved r, CCAMMRFunction f, int d) {
+    CCAMMDesc x = r.descs[d];
+    bool restricted = x.is_opaque || x.is_linear;
+    for (int k = 0; k < x.field_private_to.len(); k += 1) {
+        if (x.field_private_to[k] != "") { restricted = true; }
+    }
+    if (x.group >= 0 && r.descs[x.group].is_opaque) {
+        restricted = true;
+        if (f.module != r.descs[x.group].module) { return false; }
+    }
+    return !restricted || f.module == x.module;
+}
+
+bool ccam_m_may_access(string private_to, CCAMMRFunction f) {
+    return private_to == "" || private_to == f.module;
 }
 
 int ccam_m_desc_index(CCAMMResolved r, string name) {
@@ -1429,8 +1510,9 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
         if (f.parameter_count < 0 || f.parameter_count > f.register_types.len()) {
             return ccam_m_fail(c, "invalid_parameter_count");
         }
+        if (!ccam_m_valid_name(f.module)) { return ccam_m_fail(c, "invalid_module"); }
         CCAMMRFunction rf = new CCAMMRFunction{
-            name: f.name, types: new List<CCAMMType>(), parameter_count: f.parameter_count,
+            name: f.name, module: f.module, types: new List<CCAMMType>(), parameter_count: f.parameter_count,
             return_type: ccam_m_t_void(), instructions: new List<CCAMMInstr>(), callees: new List<int>()
         };
         for (int t = 0; t < f.register_types.len(); t += 1) {
@@ -1463,6 +1545,9 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
             }
             // Made only by the machine (§5a), so never a variant member.
             if (r.descs[gd].group != -1) { return ccam_m_fail(c, "globals_in_group"); }
+            // Its constants come from many modules, each of which may keep its own private
+            // (G2-4); it has no attributes of its own.
+            if (r.descs[gd].is_opaque || r.descs[gd].is_linear) { return ccam_m_fail(c, "invalid_globals"); }
             r.globals = gd;
         } else {
             return ccam_m_fail(c, "invalid_globals");
@@ -1475,6 +1560,15 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
             r.init = fi;
         } else {
             return ccam_m_fail(c, "invalid_globals");
+        }
+    }
+    // G2-4: a private field of an ordinary record belongs to the record's own module; only the
+    // globals record holds constants private to other modules.
+    for (int i = 0; i < r.descs.len(); i += 1) {
+        if (i == r.globals) { continue; }
+        for (int k = 0; k < r.descs[i].field_private_to.len(); k += 1) {
+            string pt = r.descs[i].field_private_to[k];
+            if (pt != "" && pt != r.descs[i].module) { return ccam_m_fail(c, "invalid_privacy"); }
         }
     }
     // Entry (§8): it receives one capability per manifest kind, in manifest order, and returns
@@ -1578,7 +1672,8 @@ export List<CCAMMDesc> ccam_m_v_descs(CCAMMValidated v) {
     for (int i = 0; i < v.program.descs.len(); i += 1) {
         CCAMMDesc d = v.program.descs[i];
         CCAMMDesc n = new CCAMMDesc{
-            kind: d.kind, name: d.name, field_types: new List<CCAMMType>(),
+            kind: d.kind, name: d.name, module: d.module, is_opaque: d.is_opaque, is_linear: d.is_linear,
+            field_private_to: ccam_m_strings_copy(d.field_private_to), field_types: new List<CCAMMType>(),
             field_mutable: new List<bool>(), element: ccam_m_type_copy(d.element),
             members: ccam_m_ints_copy(d.members), group: d.group
         };
@@ -1611,7 +1706,7 @@ export List<CCAMMRFunction> ccam_m_v_functions(CCAMMValidated v) {
     for (int i = 0; i < v.program.functions.len(); i += 1) {
         CCAMMRFunction f = v.program.functions[i];
         CCAMMRFunction n = new CCAMMRFunction{
-            name: f.name, types: new List<CCAMMType>(), parameter_count: f.parameter_count,
+            name: f.name, module: f.module, types: new List<CCAMMType>(), parameter_count: f.parameter_count,
             return_type: ccam_m_type_copy(f.return_type), instructions: new List<CCAMMInstr>(),
             callees: ccam_m_ints_copy(f.callees)
         };
