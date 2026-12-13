@@ -1,7 +1,8 @@
 - `docs/architecture/CCAM-V02-MIGRATION-PLAN.md`: the plan for steps 2 and 3 of RFC Amendment 1
   (source lowering for the whole language, accepted when the compiler runs in the evaluator with
   output identical to the C and native builds; then `native.cap` lowering from validated v0.2-M),
-  revised after two independent reviews for the decisions of 13 and 14 December. It has an
+  revised after two independent reviews for the decisions of 13 and 14 December, and updated for
+  the amendment's approval (decision 2 of 14 December): every question now has an answer. It has an
   inventory of every language feature against v0.2-M constructs (now including the implicit-flow
   rules: labelled integers, R4/I5, origin marks, `unmark`, compare-only digests and the
   same-release rule I8; `Bytes`, `ByteBuffer`, `ByteInt`, `Box` and interpolation; the lock

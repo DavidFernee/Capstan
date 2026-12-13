@@ -5,7 +5,10 @@
 independent reviews, to take in the decisions made since: group 1 of the profile's amendment
 accepted (decision 6), the implicit-flow decisions (9–11 and 14–19), the launcher (18, #1117),
 the concurrency rules A5 and A6 (#1092, #1093, decision 17) and Seachest labelled in stages
-(decision 1 of 14 December, #1126). It extends nothing: where the language has something the
+(decision 1 of 14 December, #1126). **On 14 December David approved the rest of the
+amendment as recommended** (decision 2 of 14 December, #1126): R1 and R2 (replacing G1-7 and
+G1-8), and every item of groups 2 and 3, so every question in §6 now has an answer; the
+"Blocked" entries below wait on implementation, not on a decision. It extends nothing: where the language has something the
 profile lacks, this document lists it as a question for the project owner (§6). [CCAM-V02-MANAGED.md](CCAM-V02-MANAGED.md) remains the authority, and
 [CCAM-V02-VALIDATOR.md](CCAM-V02-VALIDATOR.md) records how step 1 reads it.
 
@@ -40,10 +43,11 @@ not decide is rejected (`undecided:<question>`).
 was accepted as a set on 13 December (decision 6), and the profile is completed in place as
 `ccam-0.2-m`. Its first part (variant groups with `as_group` and exhaustive `match_tag`, `unbox`,
 write-once globals with definite assignment over init) is #1103; #1105 records Q-L6 and Q-L7 as
-decided. Still to implement from group 1: the intrinsics that replace `relabel` (G1-7, G1-8,
-whose answers #1100 revises for re-approval, because decision 15 changed what a validator
-returns) and the split of terminal output (G1-11). Groups 2 and 3 remain proposed; §6 orders the
-open questions by what they block.
+decided. Still to implement from group 1: the intrinsics that replace `relabel` (R1 and R2,
+which replace G1-7 and G1-8 and were approved on 14 December, decision 2, after decision 15
+changed what a validator returns) and the split of terminal output (G1-11). Groups 2 and 3 were
+approved the same day (decision 2); R1, R2 and G2-15 are implemented with the CCAM label step of
+the implicit-flow stack (2.14, I8), the rest of group 2 as its own stack.
 
 **The implicit-flow decisions change the profile's label model.** Decisions 9 (I3, I8), 11, 15
 and 19 make integers drawn from input labelled, add an origin mark that validators keep, and
@@ -129,7 +133,7 @@ question.
 | Structs | records; fields `get_field`/`set_field` | Direct |
 | `sensitive`, `opaque`, `public` structs, opaque enums (#1116) | records and variant groups with descriptor attributes (G2-4) | **Blocked until G2-4 is in the validator**: lowering them before would drop the protections |
 | `List<T>` | Library record `{array, length}` over `new_array`/`array_copy` | Library |
-| `Map<T>` (273 uses in the compiler) | Library hash table over arrays | **Blocked (P1, P11)**: SipHash needs bitwise and wrapping arithmetic; where its key comes from is open again (decision 13 keeps the compiler off the full DRBG; G2-3 in #1100) |
+| `Map<T>` (273 uses in the compiler) | Library table over arrays: deterministic, buckets past a bound become balanced trees, insertion order kept (G2-3) | **Blocked on implementation** (G2-3 approved; a language change to SPEC's `Map` row, no key and no randomness) |
 | `T?` of a reference, string or struct | `ref D?`, `bytes L?`, `some`, `branch_none`, `unwrap` | Direct |
 | `int?`, `bool?` | `box`, `branch_none`, `unbox` | Direct (G1-5, #1103) |
 | Enums, `match`, `Result<T, E>`, `?` | variant groups, `as_group`, `match_tag` | Direct (G1-1, #1103); `match_tag` counts as a branch on the tag's label once the pc rule lands (2.14) |
@@ -174,10 +178,10 @@ question.
 - **Closures.** Decided (G1-13): no indirect call. The lowering defunctionalises (one variant
   group of environment records per function type, and a dispatch function per type), using only
   `match_tag` and direct calls.
-- **Maps.** Library code over arrays, as the profile decides. SipHash-1-3 needs 64-bit wrapping
-  addition, rotation and exclusive or (P1). Where the per-process key comes from is open (P11):
-  decision 13 keeps the compiler off Seachest's full DRBG, so G2-3's first answer no longer
-  stands (#1100 proposes an alternative). Iteration in insertion order is library code.
+- **Maps.** Library code over arrays, as the profile decides. SipHash under a key from
+  Seachest's DRBG is out (decision 13 keeps the compiler off the DRBG); David approved a
+  deterministic table with a bounded worst case and no key instead (G2-3, decision 2 of
+  14 December), which needs a change to SPEC's `Map` row and no randomness. Iteration in insertion order is library code.
 - **Implicit flow and integer labels** (decisions 9–11, 14–19). CCAM needs integer labels, an
   origin mark, a pc label with R4 and I5, compare-only digests, and a representation of the
   pinned compiler's exemption (decision 16) that no other program can use (P15). All of it lands
@@ -222,7 +226,7 @@ Each step is a stack of small pull requests with vectors, as in step 1.
 | 2.5 | Constants and globals | — (G1-6, #1103) | 300 |
 | 2.6 | Enums, `match`, `Result`, `?`; `int?`/`bool?` | — (G1-1, G1-5, #1103) | 900 |
 | 2.7 | Integer bit operations and wrapping arithmetic (new instructions, new profile version) | P1 | 400 + validator and evaluator 300 |
-| 2.8 | `Map<T>` as a library (SipHash, insertion order) | P1, P11 | 700 |
+| 2.8 | `Map<T>` as a library (deterministic table with a bounded worst case, insertion order; G2-3) | the SPEC change for G2-3 | 700 |
 | 2.9 | Closures and function values (defunctionalised) | — (G1-13) | 700 |
 | 2.10 | Effects the compiler uses: arguments, directory reads under the path types and the launcher's preopens (§3.1), standard output, `print`'s encoding | Q-E1, G2-2, G2-6, G1-11 | 900 |
 | 2.11 | Sanitisers as intrinsics: `escape_*`, `validate_*` | G1-7/G1-8 as revised (origin mark) | 800 |
@@ -277,15 +281,21 @@ These are listed with their handling in `CCAM-V02-VALIDATOR.md` §4.
 
 - **Decided:** Q-V1, Q-V2, Q-R1, Q-R2, Q-O1, Q-G1, Q-L1, Q-L2, Q-L3, Q-L4, Q-I1 and Q-E2 by
   group 1 (decision 6); Q-L6 by decisions 9 (I3), 11 and 19; Q-L7 (implicit flow, recorded in
-  #1105) by decision 9 (I8). Of these, Q-L2/Q-I1 (G1-7, G1-8) need re-approval in their revised form (decision 15), and Q-L6/Q-L7 are
-  implemented in step 2.14.
-- **Still open, in order of what they block:** Q-E1 (effect signatures; G2-2), Q-R3 (G2-5),
-  Q-S1 and Q-S2 (G2-7, G2-8), Q-L5 (G2-9), Q-B1 (G2-10), and Q-E3 (exit codes outside 0..255;
-  #1100 proposes an answer, G2-17).
+  #1105) by decision 9 (I8). Q-L2/Q-I1 are answered in their revised form by R1 and R2
+  (approved, decision 2 of 14 December); they and Q-L6/Q-L7 are implemented in step 2.14.
+- **Decided on 14 December** (decision 2, the amendment's groups 2 and 3 as recommended): Q-E1
+  (G2-2), Q-R3 (G2-5), Q-S1 and Q-S2 (G2-7, G2-8), Q-L5 (G2-9), Q-B1 (G2-10), and Q-E3 (G2-17:
+  an `exit` status outside 0..255 is a failed run-time check, CWE-681, status 101; the source
+  side is fixed separately, decision 3 of 14 December). None is open.
 
 ### 6.2 What the language has and the profile lacks
 
-Each would be a new profile version (profile §14). None is added here.
+Each would be a new profile version (profile §14), except that decision 6 completes v0.2-M in
+place. **All are answered** by the amendment as approved (decisions 6 of 13 December and 2 of
+14 December): P1 by G2-1, P3 by G3-1, P4 by G2-2, P5 by G2-6, P6 by G2-4, P7 by G2-14, P8 by
+G3-3, P9 by G2-11, P11 by G2-3 (a deterministic table with a bounded worst case, no key), P13 by
+G2-12, P15 by G2-15 (option c), P16 by G2-16 (the binary label), P17 by G3-4. The questions are
+kept below as they were put.
 
 | Id | Question |
 |---|---|
@@ -299,7 +309,7 @@ Each would be a new profile version (profile §14). None is added here.
 | P8 | **Input labels (D1, echo to the requester) and classification levels**: should they be CCAM labels? |
 | P9 | **Termination budgets (D16)**: lowered to `check`s against counters, or a machine-level budget? |
 | P10 | **`trust()`**: decided, deleted (G1-12). |
-| P11 | **`Map`'s key**: decision 13 keeps the compiler off Seachest's full DRBG, so the key cannot come from it in the compiler. #1100 proposes an alternative (G2-3). |
+| P11 | **`Map`'s key**: decision 13 keeps the compiler off Seachest's full DRBG, so the key cannot come from it in the compiler. Approved: a deterministic table with a bounded worst case, no key (G2-3, decision 2 of 14 December). |
 | P12 | **Generics**: decided, monomorphised (G1-14). |
 | P13 | **Optimisation charges** (#1091 Q4): should "an optimisation may lower step and heap charges, never raise them" become a profile obligation (an M-OPT-01 stated against pairs of programs), with resource traps excluded as §2 above explains? |
 | P14 | Done: the profile's header is updated in #1103 (normative, completed in place). |
