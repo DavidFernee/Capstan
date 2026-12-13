@@ -9443,6 +9443,17 @@ export void check_confined_constants(Checker c, ConstReads s, Node at, string fn
     }
 }
 
+// capstanc check --const-reads-as-actor FUNCTION: A9's rule applied to one function as if it were
+// the behaviour of an actor other than actor Main, so that the rule and its message are tested
+// before actors exist (tests/confined/).
+export void const_reads_as_actor(Checker c, List<Node> decls, string fn) {
+    if (let f = c.fns.get(fn)) {
+        check_confined_constants(c, const_read_summaries(c, decls), f, fn, "function " + fn + " (checked as the behaviour of an actor other than actor Main)");
+    } else {
+        report(c.ctx, 0, 0, true, "", "--const-reads-as-actor: the program has no function '" + fn + "'");
+    }
+}
+
 // capstanc check --const-reads: one line for each constant, giving its class, and one for each
 // function and policy that may read a confined constant, naming them. A query for tests
 // (tests/confined/); the program is otherwise only checked.

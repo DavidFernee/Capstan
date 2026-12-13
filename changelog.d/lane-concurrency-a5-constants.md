@@ -8,3 +8,7 @@
   each constant's class and each function's summary; `tests/confined/table.cap` covers every way a
   read is reached. Of the repository's 1,836 constants, 46 are not Static, all in tests and
   specification examples; none in the compiler, libraries, tools or examples.
+- `capstanc check --const-reads-as-actor FUNCTION` applies A5's rule to one function as if it were
+  an actor's behaviour, so the rule and its message are tested before actors exist; only one query
+  flag is accepted at a time. `tools/concurrency/const_census.py` reproduces the count of constants
+  that are not Static. P2 must place every Static constant's value outside any actor heap.

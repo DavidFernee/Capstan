@@ -321,6 +321,10 @@ changing what a program can observe.
 | P6 | **M:N work-stealing scheduler.** `CAPSTAN_WORKERS` threads (default: cores); a Chase–Lev deque per worker; a lock-free MPSC mailbox per actor; an atomic "scheduled" flag so an actor runs on at most one worker; fair batches; idle workers park on a condition variable; the page allocator behind a lock with per-worker caches; a trap sets a global stop flag, other workers stop at their next message boundary or step charge, the trapping worker drains output and exits | data race on actor state: mutual exclusion by the scheduled flag (G3); starvation: fair batches plus step budgets bound every runnable actor's wait (G3); scheduler shutdown races: fail-stop by D3 | `capstan_rt.h`, `tests/actors/`, `tests/runtime/` | P5 | ~1,000 | memory ordering in the deque and mailbox: C11 atomics with the published orderings only, checked by TSan and by the S2 refinement mapping |
 | P7 | **ThreadSanitizer, stress and exhaustive small-program exploration in CI.** A `-fsanitize=thread` job over every actor test with several workers; seeded stress (many seeds × many actors × GC stress); bounded exhaustive exploration of small programs in seeded mode compared with S2; a fault-injection run that makes every reservation fail in turn | evidence for P1–P6 | `.github/workflows/ci.yml` (CI lane), `tests/run.sh`, `tests/actors/` | P6 | ~500 | TSan and the conservative scan: if an annotation is needed it is scoped to the scan and justified in the pull request, never a blanket suppression |
 
+P2 also places every Static constant's value (an `int?`, an enum value, a string literal, an enum
+computed at start-up: heap objects today) outside any actor heap, because actors read Static
+constants in place (A5, `docs/SPEC.md` "Concurrency: constants confined").
+
 ### 4.4 Series N — native backend (native lane), after P4 settles the semantics
 
 | # | Pull request | What | Files | Depends | Size | Risk |
@@ -447,7 +451,7 @@ The chain in section 4 is to be revised for D2: P7 (stop-the-world collector acr
 
 | # | Status | Recommendation now |
 |---|---|---|
-| D5 | **Open, re-scoped** (A5) | Options: (a) a constant of non-`Static` type may be read only by sequential code and `actor Main`; (b) every constant must be `Static`; (c) each actor gets its own lazily built copy. **(a) for 1.0**, after measuring how many constants (b) would break; (c) silently changes what a constant means and is not recommended |
+| D5 | **Open, re-scoped** (A5) | Options: (a) a constant of non-`Static` type may be read only by sequential code and `actor Main`; (b) every constant must be `Static`; (c) each actor gets its own lazily built copy. **(a) for 1.0**, after measuring how many constants (b) would break; (c) silently changes what a constant means and is not recommended. *Measured 13 December 2026 (A5, #1092): 1,836 constants on `main`, 46 not Static, all in tests and specification examples, none in the compiler, libraries, tools or examples; reproduce with `python3 -I tools/concurrency/const_census.py build/capstanc` (with #1092's own table, 1,848 and 52)* |
 | D6 | Superseded: no shared collections; lockables go to the kernel lane (D27) | — |
 | D7 | **Reaffirm (a)**: no user atomics. With no shared memory they have no use | close as decided, if David agrees |
 | D8 | Superseded (kernel lane, D27) | — |

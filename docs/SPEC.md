@@ -558,6 +558,13 @@ Stage 0 performs none of this.
   actor's heap (D24). Every other constant is *confined*: `string` computed at start-up, structs,
   enums with payloads, `List`, `Map`, function values and the rest. A constant's initialiser is
   not a read by an actor: it runs once, before `main`.
+- **Static constants are read in place, so their storage is in no actor heap (P2).** Today an
+  `int?`, every enum value and a string are heap objects, so a Static constant of such a type (an
+  `int?`, a plain enum value, a string literal, an enum computed at start-up) is a pointer into the
+  heap of the code that initialised it. When per-actor heaps exist, an actor reading one would
+  hold a pointer into another heap; P2 must therefore place every Static constant's value outside
+  any actor heap (in static data or an immutable area no collector frees), as it does for string
+  literals.
 - **What a function may read.** For every function and policy, the checker computes the confined
   constants that running it may read: by name in its own body, or through anything it may run, to
   a fixed point. What a body may run is what the constant-order rule follows: calls (methods,
@@ -576,6 +583,10 @@ Stage 0 performs none of this.
 `file:line: const-reads f() reads A, B` for every function and policy that may read a confined
 constant (a closure is shown as `a closure`, an instance with its type arguments).
 `tests/confined/table.cap` covers each way a read can be reached.
+`capstanc check --const-reads-as-actor FUNCTION files...` applies the rule, through
+`check_confined_constants`, to one function as if it were the behaviour of an actor other than
+`actor Main`, so the rule and its message are tested before actors exist. Only one query flag is
+accepted at a time.
 
 ## Statements
 
