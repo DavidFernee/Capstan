@@ -1395,6 +1395,13 @@ if out="$($PY "$ROOT/tests/sendable/run.py" "$C" "$ROOT/tests/sendable/seachest/
 if out="$("$C" build -o "$tmp/x.c" --sendable "$ROOT/tests/sendable/table.cap" 2>&1)"; then bad "sendable" "--sendable accepted outside check"
 elif grep -qF -- "--sendable applies to check only" <<<"$out"; then ok "--sendable applies to check only"
 else bad "sendable" "$out"; fi
+# Concurrency A5: constants confined. Which constants are not Static and which functions may read
+# them, from `capstanc check --const-reads`, against the table's `// const-reads:` comments.
+section "constants confined: the summaries of reads of constants that are not Static (concurrency A5)"
+if out="$($PY "$ROOT/tests/confined/run.py" "$C" "$ROOT/tests/confined/table.cap" 2>&1)"; then ok "$out"; else bad "constants confined" "$out"; fi
+if out="$("$C" build -o "$tmp/x.c" --const-reads "$ROOT/tests/confined/table.cap" 2>&1)"; then bad "constants confined" "--const-reads accepted outside check"
+elif grep -qF -- "--const-reads applies to check only" <<<"$out"; then ok "--const-reads applies to check only"
+else bad "constants confined" "$out"; fi
 
 section "recovery: every independent syntax error reported in one run"
 for f in "$ROOT"/tests/recovery/*.cap; do

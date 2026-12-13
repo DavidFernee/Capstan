@@ -1,0 +1,83 @@
+// spec: concurrency.confined
+// Constants confined (concurrency A5; docs/SPEC.md, "Concurrency: constants confined"). A constant
+// that is not Static may be read only by sequential code and by actor Main. Actors do not exist
+// yet, so nothing is refused: `capstanc check --const-reads` reports each constant's class and,
+// for every function and policy, the confined constants running it may read, through calls,
+// methods, generic instances, interface methods, closures, policies and protected functions.
+// tests/confined/run.py checks every `// const-reads:` comment against that report: each
+// `;`-separated part must appear in exactly one report line for that source line, and a line
+// without the comment has no report. Stage 0 performs none of this.
+
+struct Box<T> {
+    T value;
+    T get() { if (TABLE.len() > 0) { return self.value; } return self.value; } // const-reads: reads TABLE
+}
+struct Plain { int v; }
+struct User { int id; }
+enum Colour { Red, Green }
+enum Shape { Circle(int r), Blank }
+interface Show<T> { string show(T self); }
+impl Show<int> for int { string show(int self) { return NAMES[0] + int_to_str(self); } } // const-reads: reads NAMES
+
+const int LIMIT = 10;                               // const-reads: constant LIMIT: int: Static
+const bool ON = true;                               // const-reads: constant ON: bool: Static
+const int? MAYBE = 3;                               // const-reads: constant MAYBE: int?: Static
+const Colour FAVOURITE = Colour.Red;                // const-reads: constant FAVOURITE: Colour: Static
+const string GREETING = "hello";                    // const-reads: constant GREETING: string: Static
+const string JOINED = GREETING + "!";               // const-reads: constant JOINED: string: confined
+const Shape SHAPE = Shape.Circle(1);                // const-reads: constant SHAPE: Shape: confined
+const Plain ORIGIN = new Plain{v: 0};               // const-reads: constant ORIGIN: Plain: confined
+const List<int> TABLE = squares(3);                 // const-reads: constant TABLE: List<int>: confined
+const List<string> NAMES = new List<string>();      // const-reads: constant NAMES: List<string>: confined
+const Map<int> INDEX = new Map<int>();              // const-reads: constant INDEX: Map<int>: confined
+const int DERIVED = TABLE.len();                    // const-reads: constant DERIVED: int: Static
+
+List<int> squares(int n) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < n; i += 1) { out.push(i * i); }
+    return out;
+}
+
+int statics() { return LIMIT + DERIVED + GREETING.len(); }    // Static constants are not reported
+int colour() { if (FAVOURITE == Colour.Red && ON) { return 1; } return 0; }
+
+int direct() { return TABLE[0]; }                   // const-reads: direct() reads TABLE
+int through() { return direct() + LIMIT; }          // const-reads: through() reads TABLE
+int deeper() { return through() + ORIGIN.v; }       // const-reads: deeper() reads ORIGIN, TABLE
+int two(int n) { if (n > 0) { return two(n - 1); } return INDEX.keys().len() + one(n); } // const-reads: two() reads INDEX, JOINED
+int one(int n) { if (n > 0) { return two(n - 1); } return JOINED.len(); } // const-reads: one() reads INDEX, JOINED
+
+T pick<T>(List<T> xs, T fallback) {                // const-reads: pick<int>() reads NAMES
+    if (xs.len() > NAMES.len()) { return xs[0]; }   // each instance is reported on the line of its function
+    return fallback;
+}
+int generic() { return pick(new List<int>(), 1); } // const-reads: generic() reads NAMES
+
+int method() { Box<int> b = new Box<int>{value: 1}; return b.get(); } // const-reads: method() reads TABLE
+string shows<T: Show<T>>(T x) { return x.show(); } // const-reads: shows<int>() reads NAMES
+string interface_call() { return shows(7); }        // const-reads: interface_call() reads NAMES
+
+int closure_made() {                                // const-reads: closure_made() reads TABLE
+    fn(int) -> int f = |int n| -> int { return n + direct(); }; // const-reads: a closure reads TABLE
+    return f(1);
+}                                                   // creating the closure counts as calling it
+int closure_unused() {                              // const-reads: closure_unused() reads SHAPE
+    fn(int) -> int _g = |int n| -> int { match (SHAPE) { case Circle(r) { return r + n; } case Blank { return n; } } }; // const-reads: a closure reads SHAPE
+    return 0;
+}
+int closure_free() { fn(int) -> int h = |int n| -> int { return n + LIMIT; }; return h(2); }
+
+policy Admin(User u) { return u.id > 0 && u.id != ORIGIN.v; } // const-reads: Admin() reads ORIGIN
+protected(Admin) int guarded(Grant<Admin> g, User u) { return u.id; } // const-reads: guarded() reads ORIGIN
+int authorises(User u) { if (let _g = authorize Admin(u)) { return 1; } return 0; } // const-reads: authorises() reads ORIGIN
+int calls_guarded(User u) { if (let g = authorize Admin(u)) { return guarded(g, u); } return 0; } // const-reads: calls_guarded() reads ORIGIN
+
+int main() {                                        // const-reads: main() reads INDEX, JOINED, NAMES, ORIGIN, SHAPE, TABLE
+    println(int_to_str(statics() + colour() + deeper() + two(1) + generic() + method() + closure_made() + closure_unused() + closure_free()));
+    println(interface_call());
+    User u = new User{id: 0};
+    println(int_to_str(authorises(u) + calls_guarded(u)));
+    if (let m = MAYBE) { println(int_to_str(m)); }
+    return 0;
+}
+test "a user without an id is denied" { assert_denied Admin(new User{id: 0}); }
