@@ -100,6 +100,11 @@ The atlas says of CWE-22, 23, 36 and 73 "Prevented: rejected at compile time", a
 > **No string names a place.** A file operation takes a `Directory`, which is the authority, and
 > a `RelPath`, which is a name beneath it. Program text cannot make a `Directory`; only a
 > validator makes a `RelPath`.
+>
+> Two decisions govern this section where it is read alone: which names a `PathName` may hold is
+> D4 (section 7: Unicode names in NFC, not only portable ASCII), and a path is never an argument
+> of `run()` until programs declare their interfaces (S3a, [SINK-TYPES-V0.1.md](SINK-TYPES-V0.1.md)
+> section 7).
 
 Three types:
 

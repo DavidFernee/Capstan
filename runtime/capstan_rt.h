@@ -3768,6 +3768,52 @@ static int cap_fs_place_new(int pdir, const char *tmp, const char *name) {
    with exactly data: written to a temporary file in the same directory,
    fsynced, renamed over the target, and the directory fsynced. Readers see the
    old content or the new, never part of either. 0 or a negative error. */
+/* cap_fs_replace: put the temporary tmp in pdir in place of the regular file name, which was
+   there when the caller looked, without ever creating name (review of #1074: a Directory with
+   write but not create rights must not create a file that vanished between the look and the
+   rename). Linux: renameat2(RENAME_EXCHANGE); macOS: renameatx_np(RENAME_SWAP). Each fails if name
+   is gone. The entry swapped out must still be one regular file (else it is swapped back and
+   CAP_HE_FS_NOT_REGULAR); it is then removed. If name is gone, a Directory that may create places
+   the file with cap_fs_place_new; one that may not gets CAP_HE_FS_DENIED. Where the file system
+   cannot exchange, a Directory that may create renames over name; one that may not gets
+   CAP_HE_UNSUPPORTED (fail closed). tmp is gone on return. 0, or a CAP_HE_ error. */
+static int64_t cap_fs_replace(int pdir, const char *tmp, const char *name, bool may_create) {
+    int r = -1, e = ENOSYS;
+#if defined(CAP_FS_TEST_NO_RENAME2)
+#elif defined(__linux__) && defined(SYS_renameat2)
+    r = (int)syscall(SYS_renameat2, pdir, tmp, pdir, name, 2u /* RENAME_EXCHANGE */);
+    e = errno;
+#elif defined(__APPLE__) && defined(RENAME_SWAP)
+    r = renameatx_np(pdir, tmp, pdir, name, RENAME_SWAP);
+    e = errno;
+#endif
+    if (r == 0) {
+        struct stat old;
+        if (fstatat(pdir, tmp, &old, AT_SYMLINK_NOFOLLOW) != 0 || !S_ISREG(old.st_mode) || old.st_nlink != 1) {
+#if defined(__linux__) && defined(SYS_renameat2)
+            (void)syscall(SYS_renameat2, pdir, tmp, pdir, name, 2u);
+#elif defined(__APPLE__) && defined(RENAME_SWAP)
+            (void)renameatx_np(pdir, tmp, pdir, name, RENAME_SWAP);
+#endif
+            (void)unlinkat(pdir, tmp, 0);
+            return CAP_HE_FS_NOT_REGULAR;
+        }
+        (void)unlinkat(pdir, tmp, 0);
+        return 0;
+    }
+    if (e == ENOENT) {
+        if (!may_create) { (void)unlinkat(pdir, tmp, 0); return CAP_HE_FS_DENIED; }
+        return cap_fs_place_new(pdir, tmp, name) == 0 ? 0 : cap_dir_errno(errno);
+    }
+    if (e == EINVAL || e == ENOSYS || e == EOPNOTSUPP || e == ENOTSUP) {
+        if (!may_create) { (void)unlinkat(pdir, tmp, 0); return CAP_HE_UNSUPPORTED; }
+        if (renameat(pdir, tmp, pdir, name) == 0) return 0;
+        e = errno;
+    }
+    (void)unlinkat(pdir, tmp, 0);
+    return cap_dir_errno(e);
+}
+
 static int64_t cap_dir_write(CapHost *d, CapStr *rel, CapStr *data) {
     if (cap_dir_live(d)) return cap_dir_fail(d, CAP_HE_INVALID_CAPABILITY);
     if (!cap_workspace_components_ok(rel, false)) return cap_dir_fail(d, CAP_HE_INVALID_ARGUMENT);
@@ -3793,13 +3839,12 @@ static int64_t cap_dir_write(CapHost *d, CapStr *rel, CapStr *data) {
     char tmp[40];
     int64_t err = cap_dir_write_temp(pdir, data, mode, tmp);
     if (err) { close(pdir); return cap_dir_fail(d, err); }
-    /* A file that was there (by its exact name) is replaced; a new one is placed by a rename that
-       never replaces (cap_fs_place_new), so no entry that appeared meanwhile, under this spelling
-       or another, is overwritten. */
+    /* A file that was there (by its exact name) is replaced by an exchange that never creates it
+       (cap_fs_replace); a new one is placed by a rename that never replaces (cap_fs_place_new), so
+       no entry that appeared meanwhile, under this spelling or another, is overwritten. */
     if (existed) {
-        if (renameat(pdir, tmp, pdir, name) != 0) {
-            int e = errno; unlinkat(pdir, tmp, 0); close(pdir); return cap_dir_fail(d, cap_dir_errno(e));
-        }
+        int64_t rep = cap_fs_replace(pdir, tmp, name, (d->size & CAP_FS_CREATE) != 0);
+        if (rep != 0) { close(pdir); return cap_dir_fail(d, rep); }
     } else if (cap_fs_place_new(pdir, tmp, name) != 0) {
         int e = errno; close(pdir); return cap_dir_fail(d, cap_dir_errno(e));
     }

@@ -1570,6 +1570,48 @@ def _fs_place_new(pdir, tmp, name):
         try: os.unlink(tmp, dir_fd=pdir)
         except OSError: pass
     if e: raise OSError(e, "place")
+def _fs_replace(pdir, tmp, name, may_create):
+    # cap_fs_replace: tmp in place of the regular file name without ever creating name (Linux
+    # renameat2 RENAME_EXCHANGE, macOS renameatx_np RENAME_SWAP); the same decisions as the C
+    # runtime. Returns 0 or a host error; tmp is gone on return.
+    import ctypes, errno as E
+    e = E.ENOSYS
+    swap = None
+    try:
+        libc = ctypes.CDLL(None, use_errno=True)
+        p, q = os.fsencode(tmp), os.fsencode(name)
+        if sys.platform.startswith("linux") and hasattr(libc, "renameat2"):
+            swap = lambda: libc.renameat2(pdir, p, pdir, q, 2)
+        elif sys.platform == "darwin" and hasattr(libc, "renameatx_np"):
+            swap = lambda: libc.renameatx_np(pdir, p, pdir, q, 0x2)
+    except OSError: pass
+    def drop():
+        try: os.unlink(tmp, dir_fd=pdir)
+        except OSError: pass
+    if swap is not None:
+        if swap() == 0:
+            try:
+                old = os.stat(tmp, dir_fd=pdir, follow_symlinks=False)
+                ok = stat.S_ISREG(old.st_mode) and old.st_nlink == 1
+            except OSError: ok = False
+            if not ok:
+                swap(); drop()
+                return _HE_FS_NOT_REGULAR
+            drop()
+            return 0
+        e = ctypes.get_errno()
+    if e == E.ENOENT:
+        if not may_create:
+            drop(); return _HE_FS_DENIED
+        try: _fs_place_new(pdir, tmp, name); return 0
+        except OSError as x: return _fs_errno(x)
+    if e in (E.EINVAL, E.ENOSYS, E.EOPNOTSUPP):
+        if not may_create:
+            drop(); return _HE_UNSUPPORTED
+        try: os.rename(tmp, name, src_dir_fd=pdir, dst_dir_fd=pdir); return 0
+        except OSError as x: drop(); return _fs_errno(x)
+    drop()
+    return _fs_errno(OSError(e, os.strerror(e)))
 def b_dir_write(d, rel, data):
     if _dir_live(d): return _dir_fail(d, _HE_INVALID_CAPABILITY)
     if not _fs_components_ok(rel, False): return _dir_fail(d, _HE_INVALID_ARGUMENT)
@@ -1589,15 +1631,14 @@ def b_dir_write(d, rel, data):
         except OSError as e: return _dir_fail(d, _fs_errno(e))
         err, tmp = _dir_write_temp(pdir, data, mode)
         if err: return _dir_fail(d, err)
-        # A file that was there is replaced; a new one is placed by a rename that never replaces.
-        try:
-            if existed: os.rename(tmp, name, src_dir_fd=pdir, dst_dir_fd=pdir)
-            else: _fs_place_new(pdir, tmp, name)
-        except OSError as e:
-            if existed:
-                try: os.unlink(tmp, dir_fd=pdir)
-                except OSError: pass
-            return _dir_fail(d, _fs_errno(e))
+        # A file that was there is replaced by an exchange that never creates it; a new one is
+        # placed by a rename that never replaces.
+        if existed:
+            rep = _fs_replace(pdir, tmp, name, bool(d.rights & 4))
+            if rep: return _dir_fail(d, rep)
+        else:
+            try: _fs_place_new(pdir, tmp, name)
+            except OSError as e: return _dir_fail(d, _fs_errno(e))
         try: os.fsync(pdir)
         except OSError as e: return _dir_fail(d, _fs_errno(e))   # fsync's own error
         d.err = 0
