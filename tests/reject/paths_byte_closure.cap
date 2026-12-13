@@ -1,0 +1,13 @@
+// expect: a string is not a path
+// spec: types.path
+// Regression (b): a byte of untrusted input captured by a closure, then char_str(): a string.
+int main() {
+    if (let d = host_start_directory("read,write,create,list")) {
+        if (let t = read_line(256)) {
+            int b = t.at(0);
+            fn(int) -> string f = |int k| -> string { return char_str(b + k); };
+            println(int_to_str(dir_write(d, f(0) + "x", "pwned")));
+        }
+    }
+    return 0;
+}

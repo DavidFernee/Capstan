@@ -1,4 +1,12 @@
 // expect: CWE-252
 // spec: warnings builtins.io
 // flags: --strict
-int main() { write_file("out.txt", "data"); return 0; }
+int main() {
+    if (let cwd = host_start_directory("write,create")) {
+        dir_write(cwd, "out.txt", "data");
+        return 0;
+    } else {
+        println("cannot open the start directory");
+        return 1;
+    }
+}

@@ -2,7 +2,11 @@ int main() {
     CsvText csv = escape_csv(taint("first"));
     csv += ",";
     csv += escape_csv(taint("second"));
-    bool ok = write_csv_file("/tmp/capstan-csv-compound.csv", csv);
+    if (let t = host_temp_directory()) {
+        int w = dir_write_csv(t, "csv-compound.csv", csv) + dir_remove(t, "csv-compound.csv");
+        host_close(t);
+        if (w != 0) { return 1; }
+    }
     println("CSV compound assignment exercised");
     return 0;
 }

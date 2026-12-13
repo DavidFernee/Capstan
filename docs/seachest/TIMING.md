@@ -16,8 +16,8 @@ percentiles, and takes the largest |t|.
 - **Thresholds:** dudect reads |t| > 4.5 as evidence of a leak and |t| > 10 as a definite one.
 - **The timer:** `seachest_clock_ns()`, CLOCK_MONOTONIC in nanoseconds. Besides Seachest's
   verified `jitter.cap` (which exports only back-to-back samples), only Seachest's tests read
-  it, and only in a build that passes `--seachest-tests` (a file's location alone grants
-  nothing).
+  it, and only in a build that passes `--seachest-tests` and only the tests whose text the
+  compiler pins (a file's location grants nothing).
 - **The build:** the native build, which is the build intended for validation (nothing is
   validated yet).
 - **Preparation:** inputs are made a batch at a time before any is timed, so both classes

@@ -9,8 +9,12 @@ int main() {
     Html<Phrasing> who = html"<em title=\"{name}\">{name}</em>, aged {i2()}";
     Html<Flow> body = html"<h1>Hello</h1><p>{who}</p><ul>{items}</ul><p><a href=\"/about\">About &amp; more</a> <img src=\"logo.png\" alt=\"{name}\" width=\"{i2()}\"></p>";
     Html<Document> page = html"<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{name}</title></head><body>{body}</body></html>";
-    bool ok = write_html_file("/tmp/capstan-html-typed-page.html", page);
-    if (ok) { println("written"); }
+    if (let t = host_temp_directory()) {
+        if (dir_write_html(t, "html-typed-page.html", page) == 0) { println("written"); }
+        int gone = dir_remove(t, "html-typed-page.html");
+        host_close(t);
+        if (gone != 0) { return 1; }
+    }
     return 0;
 }
 int i2() { return 42; }

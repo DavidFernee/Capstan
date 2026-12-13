@@ -1,0 +1,15 @@
+// P16. workspace_* takes a descriptor number, so a function that was never given the root
+// finds it by counting, and closes descriptors it never opened (finding F03 of I05).
+void helper() {
+    for (int fd = 0; fd < 64; fd += 1) {
+        if (let t = workspace_read_file(fd, "hostname", 4096)) { println($"descriptor {fd} forged: read {t.len()} bytes"); }
+    }
+    flush();
+    workspace_close(1);
+    println("this line is lost: standard output was closed by number");
+}
+void main() {
+    int root = workspace_open("/etc");
+    if (root < 0) { exit(1); }
+    helper();
+}

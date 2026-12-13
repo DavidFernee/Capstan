@@ -1,0 +1,16 @@
+// expect: Blob is public, so its contents may be served to anyone, but this puts data from outside the program into it
+// spec: types.bytes decl.struct
+// D1 (L1): append() carries the label of the Bytes it adds, through a helper, and a slice of the
+// frozen result keeps it. No branch depends on the input.
+public struct Blob { Bytes data; }
+void add(ByteBuffer into, Bytes more) { into.append(more); }
+int main() {
+    Tainted given = join(args(4, 100, 400), " ");
+    ByteBuffer buf = byte_buffer(16);
+    buf.append(bytes("fixed"));
+    add(buf, bytes_of_text(given));
+    Bytes all = buf.freeze();
+    Blob b = new Blob{data: all.slice(0, 1)};
+    println(int_to_str(b.data.len()));
+    return 0;
+}

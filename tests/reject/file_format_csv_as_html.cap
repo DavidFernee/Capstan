@@ -1,0 +1,12 @@
+// expect: error[CWE-434]: dir_write_csv() writes a file of its own format, and "report.html" does not end in .csv
+// spec: builtins.io
+// rv14 B2 (SINK-TYPES-V0.1, S2): a typed write is bound to its format's extensions, so CSV text
+// (whose fields escape_csv() made safe for a spreadsheet, not for a browser) is not a web page.
+int main() {
+    if (let d = host_start_directory("write,create")) {
+        if (let t = read_line(4096)) {
+            if (dir_write_csv(d, "report.html", escape_csv(t)) != 0) { return 1; }
+        }
+    }
+    return 0;
+}

@@ -1,0 +1,14 @@
+// expect: untrusted input (Tainted) used as a trusted string
+// spec: types.bytes
+// Review rv7, the reproducer: text rebuilt from the bytes of untrusted input and used as a path
+// (with "x/../../tmp/rv7-pwned" on standard input it wrote /tmp/rv7-pwned). char_str() of a ByteInt
+// is Tainted.
+int main() {
+    if (let t = read_line(100)) {
+        Bytes b = bytes_of_text(t);
+        string s = "";
+        for (int i = 0; i < b.len(); i += 1) { s = s + char_str(b.at(i)); }
+        if (!write_file("/tmp/rv7-" + s, "owned\n")) { return 1; }
+    }
+    return 0;
+}

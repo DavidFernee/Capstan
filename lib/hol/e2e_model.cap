@@ -15,14 +15,16 @@
 import "e2e_eval.cap";
 
 int main() {
-    List<string> a = args(1, 4096, 8192);
+    List<Tainted> a = args(1, 4096, 8192);
     if (a.len() != 1) {
         println("usage: e2e_model trees.txt");
         return 2;
     }
     E2E s = e2e_setup();
     TvEval ev = s.ev;
-    Tainted? src = read_file(a[0], 16777216);
+    Tainted? arg_file_0 = none;
+    if (let arg_dir_0 = host_arg_parent(0, "read")) { if (let arg_name_0 = arg_name(0)) { arg_file_0 = dir_read(arg_dir_0, arg_name_0, 16777216); } }
+    Tainted? src = arg_file_0;
     if (let text = src) {
         string all = trust(text, "the trees file is written by tools/e2e_tree.cap within the translation-validation test, and every tree is re-parsed and type-checked by the HOL term parser");
         int start = 0;
@@ -71,6 +73,6 @@ int main() {
         }
         return status;
     }
-    println("e2e_model: cannot read " + a[0]);
+    println("e2e_model: cannot read " + escape_log(a[0]));
     return 2;
 }

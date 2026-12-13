@@ -1,0 +1,153 @@
+// spec: types.html builtins.escapers
+// flags: --privileged-tests
+// Where two pieces of C source meet, one of them shows a separator
+// (docs/proposals/CSOURCE-V0.2.md). A CSource may begin and end with a token, so it stands
+// next to fixed text that begins or ends with a separator; a CChunk is empty or ends with a
+// separator, so anything may follow it. These are the shapes an emitter is written in.
+const CChunk HEADER = "#include <stdint.h>\n";
+const string OPEN = "(";
+const string NOTHING = "";
+struct Out { List<CChunk> pieces; CChunk last; int depth; }
+struct Box<T> { T v; }
+enum Stmt { Line(CChunk text), Blank }
+
+void show(CSource c) { println(escape_log(c)); }
+string computed(string s) {
+    string out = "";
+    for (int i = 0; i < s.len(); i += 1) { out = out + char_str(s.at(i)); }
+    return out;
+}
+
+CSource local(string name) { return c_ident("cv_u_", name); }
+// A numbered name is one identifier: the prefix needs no underscore when the name is a number.
+CSource temp(int n) { return c_ident("cv_t", int_to_str(n)); }
+CSource c_int(int n) {
+    if (n < 0) { return "INT64_C(-" + c_digits(0 - n) + ")"; }
+    return "INT64_C(" + c_digits(n) + ")";
+}
+// A function name up to its parenthesis is a CChunk: its argument may follow with nothing between.
+CChunk callee(bool proved) {
+    if (proved) { return "cap_add_proved("; }
+    return "cap_add(";
+}
+CChunk statement(CSource e) { return e + ";\n"; }
+CChunk? maybe(bool some) {
+    if (some) { return "/* some */ "; }
+    return none;
+}
+// A line: the pieces are CChunk, so the list is joined with nothing between its elements.
+void emit(Out o, CChunk line) {
+    for (int i = 0; i < o.depth; i += 1) { o.pieces.push("    "); }
+    o.pieces.push(line);
+    o.pieces.push("\n");
+    o.last = line;
+}
+// A line that ends with a word: the line break is joined to it.
+void emit_open(Out o, CSource line) { o.pieces.push(line + "\n"); }
+T same<T>(T x) { return x; }
+
+int main() {
+    // Tokens next to fixed text that begins and ends with separators.
+    show(local(computed("x")) + " = " + c_int(0 - 5) + ";");
+    show("cv_f(" + c_digits(1) + ", " + c_string(computed("two")) + ")");
+    show(temp(12) + " ->" + c_ident("cv_f_", computed("next")) + "[(" + c_digits(3) + ")]");
+    show("(" + local("a") + ")->" + c_ident("cv_v_", computed("Some") + "_" + int_to_str(0)));
+    show("x = cv_y -" + c_digits(1) + " - " + c_digits(2) + ";");
+    show(c_ident("cv_a_", int_to_str(0)) + "," + c_ident("cv_test_", int_to_str(7)) + "," + c_ident("cv_T9_", int_to_str(1)));
+    show(c_string("one") + " " + c_string("two"));
+    show(c_digits(1) + " +" + c_digits(2) + "- " + c_digits(3) + "*" + c_digits(4) + "/ " + c_digits(5) + "%" + c_digits(6) + "=-" + c_digits(7));
+    show(c_digits(1) + "<" + c_digits(2) + ">" + c_digits(3) + " ? " + c_digits(4) + ":" + c_digits(5) + "&" + c_digits(6) + "|" + c_digits(7) + "^" + c_digits(8));
+    show("!(" + local("b") + ")" + "\t~" + local("c") + "\n{" + local("d") + "}");
+    // Fixed text meets fixed text where the two read as the same tokens joined, constants included,
+    // and an empty piece shows what is beyond it.
+    show("cap_add" + OPEN + c_digits(1) + NOTHING + ")" + NOTHING);
+    show(OPEN + local("p") + NOTHING + ")");
+    // A variable shows nothing, so fixed text with separators stands on each side of it.
+    CSource e = local("left");
+    CSource f = c_digits(42);
+    show(e + " + " + f);
+    show("(" + e + ")(" + f + ")");
+    e += " + " + f;
+    e += ";";
+    show(e);
+    // Interpolation is the same join.
+    show($"{local("i")} = {c_int(1)}; /* flag */ {true} {c_string("s")}");
+    // A CChunk ends with a separator: a token may follow it directly.
+    CChunk call = callee(true);
+    show(call + c_digits(1) + ", " + c_digits(2) + ")");
+    show(callee(false) + local("x") + ")");
+    CChunk k = "";
+    show("(" + k + ")");
+    k += "int64_t ";
+    k += local("n") + " = ";
+    k += c_digits(7) + ";";
+    show(k);
+    k = statement(local("r") + " = " + temp(1));
+    show(k + k + local("after"));
+    // A sign does not end a CChunk (the next piece may begin with '-', '=' or '>'); it stands
+    // beside the constructor result in the expression that holds both.
+    CChunk neg = "x = ";
+    show(neg + "(-" + c_digits(9) + ")");
+    show(HEADER + local("first"));
+    if (let m = maybe(true)) { show(m + c_digits(1)); }
+    if (let m = maybe(false)) { show(m); } else { show("cv_none"); }
+    // A CChunk is a CSource wherever one is wanted.
+    CSource asrc = k;
+    show("{ " + asrc + " }");
+    show(same<CSource>(call) + ")");
+    CSource? opt = call;
+    if (let v = opt) { show(v + " " + c_digits(0) + ")"); }
+    // Every position holds a CChunk.
+    Box<CChunk> b = new Box<CChunk>{v: "return "};
+    show(b.v + c_digits(0) + ";");
+    b.v = "return " + local("l") + ";";
+    show(b.v);
+    Stmt st = Stmt.Line(local("s") + "();");
+    match (st) {
+        case Line(text) { show(text + local("t")); }
+        case Blank { show(""); }
+    }
+    Map<CChunk> table = new Map<CChunk>();
+    table.set("open", "{ ");
+    if (let v = table.get("open")) { show(v + c_digits(1) + " }"); }
+    fn(CSource) -> CChunk paren = |CSource x| -> CChunk { return "(" + x + ")"; };
+    show(paren(c_digits(1)) + paren(local("y")));
+    // Lists: CSource elements need a separator that begins and ends with one; CChunk elements need none.
+    List<CSource> args = new List<CSource>();
+    args.push(local("a"));
+    args.push(c_digits(2));
+    args.push(c_string("c"));
+    show("cv_g(" + join(args, ", ") + ")");
+    show(join(args, "\n"));
+    show(join(args, " /* and */ "));
+    List<CChunk> parts = new List<CChunk>();
+    parts.push("({ ");
+    parts.push("__auto_type " + temp(1) + " = " + local("v") + "; ");
+    parts.push(temp(1) + "; })");
+    show(join(parts, ""));
+    show(join(parts, "/* next */ ") + c_digits(1));
+    parts[0] = "{ ";
+    parts[0] += "/* block */ ";
+    show(parts[0] + parts[1] + parts[2]);
+    show(join(new List<CChunk>(), ""));
+    // The emitter's shape.
+    Out o = new Out{pieces: new List<CChunk>(), last: "", depth: 0};
+    emit(o, "int main(void) {");
+    o.depth = 1;
+    emit(o, "return " + c_int(0) + ";");
+    emit_open(o, "    else");
+    o.depth = 0;
+    emit(o, "}");
+    emit(o, "");
+    CChunk program = join(o.pieces, "");
+    show(program);
+    show(o.last);
+    // The file sink, into a new private directory, removed after (SINK-TYPES-PATHS-V0.1).
+    if (let t = host_temp_directory()) {
+        int w = dir_write_c(t, "csource_chunk.c", HEADER + program);
+        int gone = dir_remove(t, "csource_chunk.c");
+        host_close(t);
+        if (w + gone != 0) { return 1; }
+    }
+    return parts.len() - 3;
+}
