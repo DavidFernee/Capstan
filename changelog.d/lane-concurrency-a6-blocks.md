@@ -9,3 +9,10 @@
   calls `check_no_blocking` for every actor's constructor and behaviours (`error[CWE-833]`).
   `capstanc check --blocks` reports the classification and the summaries; `tests/blocks/` pins
   the class of every builtin and covers every way a blocking call is reached.
+- A6 after review: a read of a constant whose type can hold a function value counts as running
+  everything its initialiser may run, so a blocking closure kept in a constant (which actor Main
+  may read) is not missed. Actor Main's constructor is exempt from the rule, since it runs before
+  any other actor exists (the concurrency review's decision, for David to confirm).
+  `--blocks-as-actor` and `--blocks-as-main-new` apply the rule to one function through
+  `check_no_blocking`; the fail-closed default for unclassified builtins is tested; only one query
+  flag is accepted at a time.

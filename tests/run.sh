@@ -1399,6 +1399,18 @@ else bad "blocks effect" "$out"; fi
 if out="$("$C" build -o "$tmp/x.c" --blocks "$ROOT/tests/blocks/table.cap" 2>&1)"; then bad "blocks effect" "--blocks accepted outside check"
 elif grep -qF -- "--blocks applies to check only" <<<"$out"; then ok "--blocks applies to check only"
 else bad "blocks effect" "$out"; fi
+# A9's rule through its entry point, check_no_blocking: a function that may wait is refused as an
+# actor's behaviour and accepted as actor Main's constructor, which runs before any other actor.
+if out="$("$C" check --blocks-as-actor through "$ROOT/tests/blocks/table.cap" 2>&1)"; then bad "blocks effect" "through() accepted as an actor's behaviour"
+elif grep -qF "error[CWE-833]: function through (checked as the behaviour of an actor) may block: through(), which calls asks(), which calls read_line() at" <<<"$out"; then ok "blocks: a behaviour that may wait is refused (CWE-833)"
+else bad "blocks effect" "$out"; fi
+if out="$("$C" check --blocks-as-main-new through "$ROOT/tests/blocks/table.cap" 2>&1)" && [[ -z "$out" ]]; then ok "blocks: actor Main's constructor may wait"
+else bad "blocks effect" "Main's constructor refused: $out"; fi
+if out="$("$C" check --blocks-as-actor closure_free "$ROOT/tests/blocks/table.cap" 2>&1)" && [[ -z "$out" ]]; then ok "blocks: a behaviour that never waits is accepted"
+else bad "blocks effect" "closure_free() refused: $out"; fi
+if out="$("$C" check --blocks --sendable "$ROOT/tests/blocks/table.cap" 2>&1)"; then bad "blocks effect" "two query flags accepted"
+elif grep -qF "only one query flag at a time" <<<"$out"; then ok "blocks: only one query flag at a time"
+else bad "blocks effect" "$out"; fi
 # Concurrency A4: the sendable class of every type kind (Static, Copy, Move, NotSendable), from
 # `capstanc check --sendable`, against the table's `// sendable:` comments.
 section "sendable: the classification of every type kind (concurrency A4)"

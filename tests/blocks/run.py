@@ -7,7 +7,8 @@ Each `// blocks: A ; B` comment says which report lines its source line must hav
 is a substring of exactly one of them, and the line has no report the comment does not name.
 A source line of FILE without the comment must have no report. Library files are checked with
 it (before it on the command line) and their own reports are ignored. The builtin lines must
-equal BUILTINS.txt (comments and blank lines aside), and none may be unclassified. Concurrency A6
+equal BUILTINS.txt (comments and blank lines aside), none may be unclassified, and a name
+blocks_builtin does not know must count as blocking. Concurrency A6
 (docs/SPEC.md, "Concurrency: the blocks effect").
 """
 
@@ -38,6 +39,9 @@ def main() -> int:
     for line in builtins:
         if "unclassified" in line:
             failures.append(f"builtin {line}: classify it in blocks_builtin and {table}")
+    # A builtin added later without a class must count as waiting: the rule fails closed.
+    if "blocks unclassified builtin: blocks" not in proc.stdout.splitlines():
+        failures.append("a builtin blocks_builtin does not name does not count as blocking (the rule must fail closed)")
     if builtins != classes:
         extra = [b for b in builtins if b not in classes]
         missing = [c for c in classes if c not in builtins]

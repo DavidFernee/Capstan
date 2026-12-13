@@ -494,7 +494,8 @@ request-reply, could deadlock the program (CWE-833). The rule: **nothing reachab
 actor's constructor or behaviours may block.** Capstan has no actors yet, so nothing is refused,
 and sequential programs keep their blocking builtins (D23): the checker computes what the rule
 needs (`blocks_summaries` in `compiler/checker.cap`), and actor declarations (A9) will apply it by
-calling `check_no_blocking` for the constructor and every behaviour of every actor, which will be
+calling `check_no_blocking` for the constructor and every behaviour of every actor (actor Main's
+constructor excepted, below), which will be
 `error[CWE-833]` naming the chain of calls to the waiting builtin. Nothing changes at run time.
 Stage 0 performs none of this.
 
@@ -517,7 +518,15 @@ Stage 0 performs none of this.
   Seachest's function behind a hash builtin (so `hash_password` blocks through Seachest's seeding
   of its generator), and a closure where it is created. Counting a closure where it is created is
   sound because a function value is NotSendable: every closure an actor calls was created by code
-  the actor itself runs.
+  the actor itself runs, or is held by a constant. A constant whose type can hold a function value
+  (`const List<fn(int) -> int> HANDLERS = make_handlers();`, or a struct constant with a function
+  field) holds closures its initialiser made, and actor Main may read it (A5), so a read of such a
+  constant counts as running everything its initialiser may run.
+- **Actor Main's constructor is exempt.** It runs before any other actor exists, so a wait there
+  can neither deadlock nor starve another actor, and A8 lets it call `exit()` and the
+  host-authority issuers, several of which block. Its behaviours are checked like every other
+  actor's. (This exemption was decided in the concurrency review of 13 December 2026 and is for
+  David to confirm.)
 - **Waiting loops.** A loop that waits (an event loop around `display_receive`, as programs on
   `lib/watch/` write) blocks through the builtin it waits in; `lib/watch/` itself only computes
   how long to wait.
@@ -526,7 +535,12 @@ Stage 0 performs none of this.
 `blocks builtin NAME: blocks|does not block` for every builtin, and one line
 `file:line: blocks f(), which calls g(), which calls read_line() at file:line, which may wait`
 for every function and policy that may block (a closure is shown as `a closure`, an instance with
-its type arguments). `tests/blocks/table.cap` covers each way a blocking call can be reached.
+its type arguments), then `blocks unclassified builtin: blocks`, showing that a builtin the
+classification does not name counts as blocking. `tests/blocks/table.cap` covers each way a
+blocking call can be reached. `capstanc check --blocks-as-actor FUNCTION` and
+`--blocks-as-main-new FUNCTION` apply the rule, through `check_no_blocking`, to one function as if
+it were an actor's behaviour or actor Main's constructor, so the rule is tested before actors
+exist. Only one query flag is accepted at a time.
 
 ## Concurrency: sendable classification
 

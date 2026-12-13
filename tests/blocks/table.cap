@@ -56,6 +56,22 @@ int closure_made() {                                // blocks: closure_made(), w
 }
 int closure_free() { fn(int) -> int g = |int n| -> int { return pure(n); }; return g(2); }
 
+// A constant can hold closures its initialiser made, which actor Main may read (A5): a read of
+// such a constant counts as running everything its initialiser may run.
+List<fn(int) -> int> make_handlers() {               // blocks: make_handlers(), which calls a closure, which calls asks()
+    List<fn(int) -> int> hs = new List<fn(int) -> int>();
+    hs.push(|int n| -> int { return n + asks(); });   // blocks: a closure, which calls asks()
+    return hs;
+}
+const List<fn(int) -> int> HANDLERS = make_handlers();
+int behaviour_like() { fn(int) -> int h = HANDLERS[0]; return h(2); } // blocks: behaviour_like(), which calls the closures held by constant 'HANDLERS', which calls make_handlers()
+struct Hook { fn(int) -> int act; }
+Hook make_hook() { return new Hook{act: |int n| -> int { return n + asks(); }}; } // blocks: make_hook(), which calls a closure ; a closure, which calls asks()
+const Hook HOOK = make_hook();
+int hooked() { fn(int) -> int h = HOOK.act; return h(3); } // blocks: hooked(), which calls the closures held by constant 'HOOK', which calls make_hook()
+const List<fn(int) -> int> QUIET = new List<fn(int) -> int>();
+int quiet() { return QUIET.len(); }                 // a constant whose initialiser runs nothing that waits
+
 policy Reads(User u) {                              // blocks: Reads(), which calls read_file()
     if (u.id <= 0) { return false; }
     if (let t = read_file("allow.txt", 64)) { return t.len() > 0; }
@@ -70,7 +86,7 @@ int main() {                                        // blocks: main(), which cal
     says();
     runs();
     if (!writes()) { println("not written"); }
-    println(int_to_str(deeper() + files() + even(2) + generic() + method() + method_free() + closure_made() + closure_free()));
+    println(int_to_str(deeper() + files() + even(2) + generic() + method() + method_free() + closure_made() + closure_free() + behaviour_like() + hooked() + quiet()));
     if (let c = host_display()) { println(int_to_str(loops(c))); }
     User u = new User{id: 1};
     println(int_to_str(authorises(u)));
