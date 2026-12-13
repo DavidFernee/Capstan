@@ -1,7 +1,10 @@
 # Implicit flow v0.1: text that input chooses is input
 
-**Status:** proposal, for David's decision. Nothing here is implemented or normative. Written
-against `main` at `f7aa1473` on branch `lane/language/implicit-flow-design`. Coordination issue:
+**Status:** accepted by David, 13 December 2026 (12:43): option D, with decisions I1 to I9 as
+recommended except I7 (a cap on decision-table size), which is not adopted for now. Recorded as
+decision 9 in `docs/architecture/DECISIONS-2026-12-13.md` (#1094). The rules of section 6 are
+normative from that date; section 8 is the order of work, on `lane/language/implicit-flow-*`.
+Written against `main` at `f7aa1473` on branch `lane/language/implicit-flow-design`. Coordination issue:
 [#1033](https://github.com/DavidFernee/Capstan/issues/1033).
 **Direction it answers:** David, 13 December 2026, on the implicit flow that decision S6 accepts:
 "I'm not happy that can be done. Can we close it another way?" Governing rule: "Our design
@@ -28,7 +31,7 @@ output out of literals the programmer wrote, and every literal is trusted at its
 | Sink | What a literal gets that computed text does not |
 |---|---|
 | `print`, `println` | literal parts are written as they stand; computed parts pass through `escape_log()` (S1). A loop that prints `""` (a line break) or a literal containing a control byte when it sees one in the input forges log lines (CWE-117) |
-| `stdout_write`, `write_file`, `dir_write` | data channels that take any trusted `string`; text rebuilt this way is trusted |
+| `stdout_write`, `write_file`, `dir_write` | data channels that take any trusted `string`, *computed or not*; text rebuilt this way is trusted and is written unencoded. So S6's premise ("no sink accepts a computed `string`") does not hold for these three today, and rebuilt text reaches them as raw bytes, not "only as data" for another program to parse safely (see below) |
 | `LogText`, `CsvText`, and the planned `CSource`, `JsonText`, `Arg` | these join only with themselves and with literals, so a literal chosen by input is joined as markup |
 | `Html` | already resists: every `Html` value must be complete markup, so `h = h + "<"` is refused (CWE-79). Input can choose only among complete fragments |
 
@@ -41,9 +44,15 @@ the `ch == 92` branch), and the code generator writes C chosen by node kinds tha
 bytes.
 
 S6 (9 December) accepted this on the ground that "text rebuilt in this way reaches a sink only as
-data". That holds for text rebuilt *into a `string`* that is later printed (it is computed, so it is
-encoded), but not for literals written to a sink, or joined into a text type, under a branch on
-input. The CCAM review found the same pattern one level down (`bytes_at` → `eq_i` → `branch` →
+data". That holds for text rebuilt *into a `string`* that is later *printed* (it is computed, so
+`println` encodes it), but not in two cases: literals written to a sink, or joined into a text
+type, under a branch on input; and a rebuilt `string` handed to `stdout_write`, `write_file` or
+`dir_write`, which take any trusted `string` and write it as given. The second case needs no
+literal at the sink at all: `if (b == 60) { s = s + "<"; }` in a loop, then
+`stdout_write(out, s)`, writes the attacker's bytes to a stream another program reads. Under the
+rules of section 6 the store into `s` is refused (R4: literal text stored outside a labelled
+region), which closes both cases with one rule; S2 (typed file contents) closes `write_file` and
+`dir_write` again independently once it lands. The CCAM review found the same pattern one level down (`bytes_at` → `eq_i` → `branch` →
 `bytes_lit "<"` → output, Q-L7) and correctly declined a CCAM-only rule, because it would refuse
 programs the language accepts, the compiler first among them. So the rule belongs in the source
 language, and CCAM mirrors it.
@@ -380,7 +389,7 @@ C alone is either unsound (today's tracker) or B in disguise (sound labels) and 
 D keeps every rule local to a function or to a type, as the sink types do, so the claim stays a
 type-soundness argument rather than a data-flow fact.
 
-## 7. Decisions for David
+## 7. Decisions (accepted 13 December 2026 as recommended, I7 not adopted for now; decision 9)
 
 | | Question | Recommendation |
 |---|---|---|
@@ -390,7 +399,7 @@ type-soundness argument rather than a data-flow fact.
 | I4 | Does `int_to_str` of a labelled integer give `Tainted` (stricter), or a `string` of digits (S1's fixed text today)? | `string` of digits: digits are data, and the Q-L6 argument for `int_to_bytes` already accepts it |
 | I5 | Labelled and repetition regions with the literal-text rule R3 to R5, including early exits and callee summaries? | Yes |
 | I6 | The decoder boundary R7: a `decoder` marker allowed only in `lib/std/`, `lib/net/`, `lib/shackle/`, `lib/shroud/` and `compiler/`, counted in the audit, with a test that no decoder exports an injective byte decision? | Yes |
-| I7 | Bound the size of a decision table outside decoders (for example, at most 64 arms over one decided value)? | No for now: it narrows the bounded residual but does not close it, and it would refuse legitimate keyword tables. Revisit with the first real program that wants more |
+| I7 (not adopted for now) | Bound the size of a decision table outside decoders (for example, at most 64 arms over one decided value)? | No for now: it narrows the bounded residual but does not close it, and it would refuse legitimate keyword tables. Revisit with the first real program that wants more |
 | I8 | Mirror in CCAM: integer labels, local pc, refusal of output and typed `bytes_lit` under a labelled pc, `decide` only in decoder-marked functions; Q-L7 becomes a rule? | Yes, in the same release as the source rule, so the validator never refuses what the checker accepts |
 | I9 | Move `tests/accept/provenance_binding_identity.cap` to `tests/reject` with the new error once the rule lands? | Yes: it is the attack, accepted |
 
