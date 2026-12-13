@@ -1,0 +1,14 @@
+// expect: unmark() is reserved for the audited decoder modules
+// spec: types.tainted
+// Decision 10 attack: select trusted text from a table by an unmarked byte. Refused at unmark();
+// in an audited decoder the laundering analysis refuses trusted text selected by an unmarked
+// number.
+int main() {
+    List<string> table = new List<string>(256, "");
+    table[60] = "<";
+    if (let t = read_line(64)) {
+        Tainted int b = t.at(0) + 0;
+        println(table[unmark(b)]);
+    }
+    return 0;
+}
