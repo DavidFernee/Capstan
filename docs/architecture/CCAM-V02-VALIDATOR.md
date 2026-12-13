@@ -132,7 +132,7 @@ by `tests/test_ccam_m_fragment.py`):
   then its elements.
 - Fragment = string `"ccam-0.2-m/fragment/1"`, string M, then the descriptors whose module is M,
   then the functions whose module is M, each as a list **sorted by name, bytewise**.
-- Descriptor = kind, name, attributes (**sorted** bytewise, as a list of strings), `grant_of`,
+- Descriptor = kind, name, attributes (**sorted** bytewise, as a list of strings), `grant_of`, `sink`,
   fields (a list of: type, mutable as boolean, `private_to`), element, members (in the
   document's order). Its module is not repeated.
 - Function = name, role, policy, register types (list of strings), parameter count (`i64`),
@@ -211,6 +211,12 @@ The profile's rules, with the reading taken where the text needs one:
   module (`construction_restricted`); `get_field`/`set_field` of a private field (every field of
   an opaque record), including on a narrowed member, and `get_global` of a private constant,
   only in that module (`private_field`). Vectors: `verification/ccam_m_g2_restrict_tests.cap`.
+- **Sink types** (G2-6 part a; profile §3a): a `sink` record is opaque, of a known kind
+  (`CSource`, `CChunk`, `Url`, `RelPath`, `PathName`, `NetAddress`, `Arg`), with only immutable
+  fields, one descriptor per kind, in a reserved module (`invalid_sink`, `duplicate_sink`); with
+  G2-4 and G2-4c, only the module's pinned code builds or reads one. Vectors:
+  `verification/ccam_m_g2_sinks_tests.cap` and the pinned `lib/sink_vector` in
+  `ccam_m_g2_pinned_tests.cap`. The effects' side (exact descriptors) is part b, with G2-2.
 - **Roles, grants and sensitive records** (G2-4 part b and G2-5; profile §3a): SPEC's
   §Authorisation signatures, grants made only by authorize for their policy and never stored,
   returned or taken elsewhere, sensitive fields only in protected functions, policies and tests,

@@ -1,0 +1,88 @@
+// Conformance vectors for CCAM v0.2-M amendment 1, G2-6 part a (approved 14 December 2026): sink
+// types (CSource, CChunk, Url, RelPath, PathName, NetAddress, Arg) are opaque records with only
+// immutable fields, one descriptor per kind, declared only by a reserved module, which validates
+// only with its pinned code (G2-4c). The accepting vectors are in ccam_m_g2_pinned_tests.cap,
+// which runs with a pins table; these run with the production table.
+import "ccam_m.cap";
+import "ccam_m_eval.cap";
+import "ccam_m_testkit.cap";
+
+string verdict(CCAMMProgram p) {
+    CCAMMValidation v = ccam_m_validate(p);
+    if (v.ok) { return "ok"; }
+    return v.error;
+}
+
+CCAMMDescriptor sink_rec(string module, string name, string kind) {
+    CCAMMDescriptor d = t_record(name);
+    d.module = module;
+    d.attributes.push("opaque");
+    d.sink = kind;
+    ccam_m_add_field(d, "bytes trusted", false);
+    return d;
+}
+
+Prog with(CCAMMDescriptor d) {
+    Prog g = prog(none_list(), names("int", "", "", ""), "int");
+    g.p.descriptors.push(d);
+    emit(g, ccam_m_const_i(0, 0));
+    emit(g, ccam_m_op1("ret", 0));
+    return g;
+}
+
+test "v0.2-M G2-6: a program cannot declare its own sink type" {
+    // A RelPath declared in the program's own module would be a forgery by declaration.
+    assert(verdict(with(sink_rec("app/main", "RelPath", "RelPath")).p) == "invalid_sink");
+    // In a reserved module, the declaration is well formed, and then needs the module's pin.
+    assert(verdict(with(sink_rec("lib/std/paths.cap", "RelPath", "RelPath")).p) == "module_not_pinned");
+}
+
+test "v0.2-M G2-6: a sink type is an opaque record of immutable fields, one per kind" {
+    CCAMMDescriptor d = sink_rec("lib/x", "RelPath", "RelPath");
+    d.attributes = new List<string>();
+    assert(verdict(with(d).p) == "invalid_sink");
+    d = sink_rec("lib/x", "RelPath", "RelPath");
+    d.fields[0].mutable = true;
+    assert(verdict(with(d).p) == "invalid_sink");
+    d = sink_rec("lib/x", "Shell", "ShellCommand");
+    assert(verdict(with(d).p) == "invalid_sink");
+    // Html, LogText and CsvText are labels (§4), not sink records.
+    d = sink_rec("lib/x", "Html", "Html");
+    assert(verdict(with(d).p) == "invalid_sink");
+    Prog g = with(sink_rec("lib/x", "RelPath", "RelPath"));
+    g.p.descriptors.push(sink_rec("lib/y", "RelPath2", "RelPath"));
+    assert(verdict(g.p) == "duplicate_sink");
+    // Not a group or an array, not a grant, not sensitive or linear as well.
+    List<string> members = new List<string>();
+    members.push("A");
+    g = prog(none_list(), names("int", "", "", ""), "int");
+    g.p.descriptors.push(t_record("A"));
+    CCAMMDescriptor grp = t_group("Paths", members);
+    grp.module = "lib/x";
+    grp.attributes.push("opaque");
+    grp.sink = "RelPath";
+    g.p.descriptors.push(grp);
+    emit(g, ccam_m_const_i(0, 0));
+    emit(g, ccam_m_op1("ret", 0));
+    assert(verdict(g.p) == "invalid_sink");
+    d = sink_rec("lib/x", "RelPath", "RelPath");
+    d.attributes.push("sensitive");
+    assert(verdict(with(d).p) == "invalid_sink");
+    d = sink_rec("lib/x", "RelPath", "RelPath");
+    d.grant_of = "P";
+    assert(verdict(with(d).p) == "invalid_grant");
+}
+
+test "v0.2-M G2-6: every sink kind is known" {
+    List<string> kinds = new List<string>();
+    kinds.push("CSource");
+    kinds.push("CChunk");
+    kinds.push("Url");
+    kinds.push("RelPath");
+    kinds.push("PathName");
+    kinds.push("NetAddress");
+    kinds.push("Arg");
+    for (int i = 0; i < kinds.len(); i += 1) {
+        assert(verdict(with(sink_rec("lib/x", "S", kinds[i])).p) == "module_not_pinned");
+    }
+}
