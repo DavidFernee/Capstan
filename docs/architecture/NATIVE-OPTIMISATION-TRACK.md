@@ -27,6 +27,27 @@ Each stage is measured against GCC on `bench/`, with cachegrind instruction coun
 - **The native backend's purpose is unchanged:** Capstan builds itself without trusting a C compiler. Every stage keeps the self-compile fixpoint and agreement between native and C.
 - **Algorithms, not GCC's source.** The optimisations are published algorithms (SSA construction, linear-scan allocation, value numbering, loop-invariant motion, inlining), implemented in Capstan and sized to it. GCC is used as a reference: the yardstick for speed, a differential oracle for correctness, and a source of example output for slow loops. Its code is not copied: GCC is GPLv3, and its optimiser is far larger than this backend should be.
 
+## The native benchmark gate: instruction counts, tightened at each stage
+
+**Decided by David on 13 December 2026** ("Let's tighten as the optimisation stages land"), after the nightly run failed the native wall-time limits on `arrays` and `arrays_push` with no change to the native code: the limits had been set from wall times on a heavily loaded machine, where memory stalls hid most of the gap, and GitHub's runners showed the full instruction ratio.
+
+- **The native backend is gated on instruction counts.** `bench/run.sh` (run by `tests/run.sh --full`, nightly) measures each benchmark with cachegrind and compares the native program's Ir with the hand-written C program's (`-O2`, the runner's `$CC`). Instruction counts do not depend on the machine or its load. The nightly Linux runners install valgrind for it.
+- **Each limit is 5% above the ratio measured when it was set**, rounded up to a hundredth, per benchmark and per C compiler family (gcc, clang). The limits are in `bench/native-limits.tsv`, an append-only ledger with the date and commit of each measurement.
+- **Limits only go down.** When a stage (O1–O5) lands, it adds rows with the new, lower ratios. A row is never edited or removed and a limit is never raised. `bench/limits.py check`, run by `tests/run.sh` on every pull request, enforces this: the ledger at the merge base with main must be an exact prefix of the new one, no row may raise the limit in force, and each row must match its own counts; it fails if the base cannot be read. `tests/unit/bench_limits.py` shows that an edited row, a deleted row, a raised limit and an unreadable base are refused. A toolchain update that changes the C side's count is not a reason to raise a limit: that is David's decision, not an agent's. The nightly's Linux jobs run on a pinned `ubuntu-24.04` for this reason.
+- **A count is taken only from a correct run.** Under valgrind, the program must exit with status 0 and print exactly the expected output, or the benchmark fails; the gate checks this on a crashing program, a failing one and a wrong one before it measures anything.
+- **The C backend's gate is unchanged:** wall time, 5× C (`MAX_RATIO`).
+
+Limits set on 13 December 2026 at e33c3eb8 (main 7ae7d008, with the generational collector, plus `new List<T>(n, v)` made in one allocation), Ubuntu 24.04, gcc 13.3.0, clang 18.1.3:
+
+| Benchmark | Ir ratio, gcc | Limit, gcc | Ir ratio, clang | Limit, clang |
+|---|---|---|---|---|
+| alloc | 7.068 | 7.43 | 6.526 | 6.86 |
+| arrays | 8.477 | 8.91 | 6.548 | 6.88 |
+| arrays_push | 14.662 | 15.40 | 11.326 | 11.90 |
+| calls | 4.007 | 4.21 | 3.260 | 3.43 |
+| fib | 3.395 | 3.57 | 3.369 | 3.54 |
+| strings | 13.457 | 14.13 | 13.454 | 14.13 |
+
 ## Context
 
 The benchmark study of 10 December 2026, together with #1063, showed these results:

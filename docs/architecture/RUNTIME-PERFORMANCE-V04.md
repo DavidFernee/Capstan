@@ -323,6 +323,10 @@ limit should be lowered when a quiet machine, or the native backend's progress, 
 never raised to make a run pass. `arrays` and `arrays_push` cost the same natively because
 `rt_list_new_filled` pushes in a loop.
 
+**Superseded on 13 December 2026:** the native gate now compares instruction counts, not wall
+times, against limits that may only go down (`bench/native-limits.tsv`;
+`docs/architecture/NATIVE-OPTIMISATION-TRACK.md`). `rt_list_new_filled` now allocates once.
+
 ## 7. Range prover: facts linking an index to a list's length
 
 The prover (`compiler/ranges.cap`) knew only intervals of fixed variables and the syntactic fact

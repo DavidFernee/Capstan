@@ -186,7 +186,7 @@ export void warn_at(Ctx c, Node at, string code, string msg) {
 // The source line a diagnostic points at, made safe for a terminal: source files
 // are untrusted, and a crafted file must not be able to inject escape sequences.
 export LogText? source_excerpt(Ctx c, Diag d) {
-    if (d.file >= c.sources.len()) { return none; }
+    if (d.file < 0 || d.file >= c.sources.len()) { return none; }
     List<int> starts = new List<int>();
     diag_index_file(c.sources[d.file], starts);
     return source_excerpt_at(c, d, starts, 0, starts.len());
@@ -203,7 +203,7 @@ void diag_index_file(Tainted src, List<int> starts) {
 
 // source_excerpt, given the line starts of d's file: starts[base] to starts[base + count - 1].
 LogText? source_excerpt_at(Ctx c, Diag d, List<int> starts, int base, int count) {
-    if (d.file >= c.sources.len() || d.line <= 0 || d.line > count) { return none; }
+    if (d.file < 0 || d.file >= c.sources.len() || d.line <= 0 || d.line > count) { return none; }
     Tainted src = c.sources[d.file];
     int start = starts[base + d.line - 1];
     int end = start;
