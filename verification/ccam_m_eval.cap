@@ -673,6 +673,17 @@ bool ccam_m_exec(CCAMMMachine m, CCAMMFrame f, CCAMMRFunction fn, CCAMMInstr ins
         if (op == "bytes_eq") { ccam_m_set(m, g[0], ccam_m_vbool(c == 0)); } else { ccam_m_set(m, g[0], ccam_m_vint(c)); }
         return true;
     }
+    if (op == "secret_eq") {
+        // The reference result only; running in time independent of the bytes is a native
+        // obligation (§11 obligation 5). SPEC: operand lengths are public.
+        if (!ccam_m_readable(m, g[1]) || !ccam_m_readable(m, g[2])) { return false; }
+        int a = ccam_m_obj(m, g[1], CCAM_M_OBJ_BYTES);
+        if (a < 0) { return false; }
+        int b = ccam_m_obj(m, g[2], CCAM_M_OBJ_BYTES);
+        if (b < 0) { return false; }
+        ccam_m_set(m, g[0], ccam_m_vbool(ccam_m_compare(m.heap[a].bytes, m.heap[b].bytes) == 0));
+        return true;
+    }
     if (op == "int_to_bytes") {
         if (!ccam_m_readable(m, g[1])) { return false; }
         return ccam_m_new_bytes(m, g[0], ccam_m_decimal(ccam_m_get(m, g[1]).i));
