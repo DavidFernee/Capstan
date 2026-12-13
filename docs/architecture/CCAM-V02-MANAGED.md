@@ -115,11 +115,20 @@ the following, whatever the program says:
 | any | `tainted` | `taint` (always allowed: it only loses trust) |
 | `trusted` | `secret` | `secret_env` and the hashing intrinsics |
 
-**Integers carry no label.** So `bytes_from_byte`, which makes a byte string from an integer
-that may have been read from tainted text, makes only `tainted` bytes (whether it may ever make
-`trusted` ones is open, Q-L6). `int_to_bytes` gives `trusted` text: its output is only `-` and
-decimal digits, which carry no markup, and no byte string other than a tainted one can be
-rebuilt from them.
+**Integers: a known open gap, closed in this release.** As implemented today, integers carry
+no label, so `bytes_from_byte`, which makes a byte string from an integer that may have been read
+from tainted text, makes only `tainted` bytes, and `int_to_bytes` gives `trusted` text. That is
+not the target. David decided on 13 December that scalars drawn from input stay labelled
+(`Tainted int`, `Tainted bool`; decision 9, I3, which settles Q-L6), that a labelled number turned
+into text gives tainted text (decision 11), and that decoded numbers keep their label everywhere
+(decision 19); and that CCAM mirrors the source rules in the same release, so that the validator
+never refuses what the checker accepts nor accepts what it refuses (decision 9, I8, which settles
+Q-L7). The CCAM rules (integer labels, a pc label for writes under control input decides, R4
+extended to numbers, I5) land together with the source rules of the implicit-flow stack (#1109,
+#1110, #1114, #1121, #1122, #1124, #1128), not before them. From then on, `int_to_bytes` of a
+labelled integer gives `tainted` text, and the vector in `verification/ccam_m_label_tests.cap`
+that asserts `int_to_bytes` of a tainted byte joins `html` as `trusted` is reversed. Until then
+the gap is listed in `CCAM-V02-VALIDATOR.md` §4 (Q-L6, Q-L7).
 
 There is no escape hatch: `trust()` is deleted from the language (S0 of the sink types), and
 no audited relabel exists (amendment 1, G1-12).

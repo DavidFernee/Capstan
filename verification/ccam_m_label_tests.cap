@@ -319,8 +319,10 @@ test "v0.2-M labels: a tainted byte cannot be rebuilt as trusted or html text" {
     assert(ccam_m_validate(labelled(b).p).error == "label_concat");
     b[4] = out(U);
     assert(ccam_m_validate(labelled(b).p).error == "label_sink");
-    // int_to_bytes of the same integer gives only '-' and digits, which carry no markup, and no
-    // byte string but a tainted one can be rebuilt from them.
+    // int_to_bytes of the same integer gives only '-' and digits. This is today's behaviour,
+    // a known open gap: by decisions 9 (I3, I8), 11 and 19 of 13 December, a labelled integer
+    // turned into text is tainted. When CCAM's integer labels land with the source rule of the
+    // implicit-flow stack, this case is reversed (the join below becomes label_concat).
     b[3] = ccam_m_op2("int_to_bytes", T, I);
     b[4] = cat(H, H, T);
     assert(ccam_m_validate(labelled(b).p).ok);
