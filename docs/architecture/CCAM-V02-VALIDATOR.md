@@ -183,24 +183,29 @@ held only zeros when dropped), while one still reachable is not reclaimed.
 
 ## 4. Open questions for the project owner
 
+Group 1 of the amendment (`docs/proposals/CCAM-V02-M-AMENDMENT-1.md`) was accepted on 13 December
+2026 (decision 6). Rows marked **Decided** are now specified in the profile and implemented; the
+others stay rejected until decided. (The intrinsics and the split of terminal output, also in
+group 1, arrive in the next pull request of the stack.)
+
 Each is a point the validator or evaluator must decide and the profile does not. The handling
 in force is fail-closed.
 
 | Id | Question | Handling now |
 |---|---|---|
-| Q-V1 | **Variant groups.** No instruction converts a member's `ref D` into `ref G` or back, and `match_tag`'s `desc_targets` has no stated form; it is not said whether `get_field` applies to `ref G` | `match_tag` rejected; `ref G` is a valid type that no instruction can fill |
-| Q-V2 | May a record belong to more than one variant group? | At most one |
-| Q-R1 | May `new_record` take fewer arguments than fields? §5 allows uninitialised fields and `get_field` checks for one, but §6 does not say how one arises | Exactly one argument per field |
-| Q-R2 | `get_field` checks "`obj` non-`None`", which implies an optional object, but no trap is named for `None` | Only non-optional `ref D` |
+| Q-V1 | **Variant groups.** No instruction converts a member's `ref D` into `ref G` or back, and `match_tag`'s `desc_targets` has no stated form; it is not said whether `get_field` applies to `ref G` | **Decided** (amendment 1, G1-1): `as_group`, exhaustive `match_tag` with narrowing; no default |
+| Q-V2 | May a record belong to more than one variant group? | **Decided** (G1-2): at most one group |
+| Q-R1 | May `new_record` take fewer arguments than fields? §5 allows uninitialised fields and `get_field` checks for one, but §6 does not say how one arises | **Decided** (G1-3): exactly one argument per field |
+| Q-R2 | `get_field` checks "`obj` non-`None`", which implies an optional object, but no trap is named for `None` | **Decided** (G1-4): only non-optional `ref D` |
 | Q-R3 | `ref_same` is "for policy-grant role binding only", which a validator cannot check; which operand types it takes is not said | Rejected |
-| Q-O1 | `unbox` lists no check and names no trap for `None`; and whether `some`/`unwrap` also apply to `int?`/`bool?` | `unbox` rejected; `some`/`unwrap` only for `ref` and `bytes` |
-| Q-G1 | **Globals.** "A record held in a distinguished root the entry frame receives": as which parameter, with which initial field values? | Programs have no globals |
+| Q-O1 | `unbox` lists no check and names no trap for `None`; and whether `some`/`unwrap` also apply to `int?`/`bool?` | **Decided** (G1-5): `unbox` traps `none_unwrapped`; `some`/`unwrap` for `ref` and `bytes` only |
+| Q-G1 | **Globals.** "A record held in a distinguished root the entry frame receives": as which parameter, with which initial field values? | **Decided** (G1-6): write-once globals set by the init function (profile §5a) |
 | Q-E1 | **Effect signatures.** `arg(i, max)` (result optional? out of range?), `env(name, max)` (an over-long value?), `read_line`/`read_bytes` (labels, optional results, limits), `read_file(path, max)` (the path's label; the path types of 9 December say no string names a place), `write_file` and the "typed writers" (labels; paths), `random_bytes` (label), and when `effect_failed` is raised | Rejected (`undecided:Q-E1`) |
 | Q-E2 | §4 makes terminal output accept `trusted` and `log`. The language now separates `print` (computed parts encoded by the compiler) from `stdout_write` (a data channel taking trusted text only). Which does `write_stdout` model, and does `write_stderr` take the same labels? | As the profile says: `trusted` and `log`, for both |
-| Q-L1 | **Concatenation labels.** §4 rule 4 defers to SPEC, whose rule depends on whether a trusted operand is fixed text: `LogText` and `CsvText` join only fixed text, while `Html` joins any trusted `string`. CCAM types do not distinguish fixed text | `trusted+trusted`, `tainted` with `trusted`/`tainted` → `tainted`, `html+html`, `html+trusted` → `html`, `log+log`, `csv+csv`; `log+trusted` and `csv+trusted` rejected |
+| Q-L1 | **Concatenation labels.** §4 rule 4 defers to SPEC, whose rule depends on whether a trusted operand is fixed text: `LogText` and `CsvText` join only fixed text, while `Html` joins any trusted `string`. CCAM types do not distinguish fixed text | **Decided** (G1-9): as stated; fixed text is a labelled literal, computed text is escaped first |
 | Q-L2 | **`relabel`.** Does it run the named sanitiser (escaping changes the bytes; `validate_*` gives an optional), or only change the label of bytes an `intrinsic` produced? §4's table also lets "any" label become `tainted`, which would let `secret` bytes out through a validator, against rule 3 | Rejected |
-| Q-L3 | **`trust`.** §4 lowers `trust(t, reason)` to an audited `relabel`; the owner has since made `trust()` a compile error in release builds and decided to delete it (S0–S5, 8–9 December) | No audited relabel is admitted |
-| Q-L4 | Which labels may a literal carry? A `secret` literal is a hard-coded credential; `html`/`log`/`csv` literals are fixed text, which SPEC accepts | `trusted`, `tainted`, `html`, `log`, `csv` (not `secret`) |
+| Q-L3 | **`trust`.** §4 lowers `trust(t, reason)` to an audited `relabel`; the owner has since made `trust()` a compile error in release builds and decided to delete it (S0–S5, 8–9 December) | **Decided** (G1-12): no audited relabel |
+| Q-L4 | Which labels may a literal carry? A `secret` literal is a hard-coded credential; `html`/`log`/`csv` literals are fixed text, which SPEC accepts | **Decided** (G1-10): `trusted`, `tainted`, `html`, `log`, `csv` (not `secret`) |
 | Q-L5 | `sql` and `shell` have no source type left (sink types; `sql_query`/`run` take literals) and no rule in the profile | Rejected wherever they appear |
 | Q-S1 | Does `bytes_len` "read the bytes" of a `secret` (SPEC: operand lengths are public)? May `bytes_slice`/`bytes_concat` copy secret bytes into another `secret`? Note (review finding M1): a secret's length is observable regardless, through the heap envelope, since its abstract size is `16 + length` rounded up to 8 and whether an allocation traps `heap_exhausted` depends on it; SPEC already treats secret lengths as public | Rejected for `secret` |
 | Q-S2 | `secret_eq`'s operand labels (SPEC: `secret_eq(secret, other)`) | Both `secret` |
