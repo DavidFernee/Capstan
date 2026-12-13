@@ -12,11 +12,11 @@
 - A6 after review: a read of a constant whose type can hold a function value counts as running
   everything its initialiser may run, so a blocking closure kept in a constant (which actor Main
   may read) is not missed. Actor Main's constructor is exempt from the rule, since it runs before
-  any other actor exists (the concurrency review's decision, for David to confirm).
+  any other actor exists (David's decision 17 of 13 December 2026 narrows this; see below).
   `--blocks-as-actor` and `--blocks-as-main-new` apply the rule to one function through
   `check_no_blocking`; the fail-closed default for unclassified builtins is tested; only one query
   flag is accepted at a time.
 - A6 after re-review: no actor, actor Main included, may read a constant that can hold a function
   value (code other than its initialiser can store a closure into it); actor Main's constructor
   may wait itself, but every closure it creates must not block, and no wait may be reachable after
-  its first spawn (A11 checks that once spawn exists).
+  its first spawn (A11 checks that once spawn exists): David's decision 17 of 13 December 2026.

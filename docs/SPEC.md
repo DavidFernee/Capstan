@@ -533,8 +533,8 @@ Stage 0 performs none of this.
   must not block, since a closure can be kept in Main's state and run later by a behaviour; and
   (2) no waiting call may be reachable after its first spawn. Rule (2) is static, and A11 checks
   it when `spawn` exists; the runtime therefore need not hold spawned actors back until the
-  constructor returns. Main's behaviours are checked like every other actor's. (This exemption
-  was decided in the concurrency review of 13 December 2026 and is for David to confirm.)
+  constructor returns. Main's behaviours are checked like every other actor's. (David's decision 17
+  of 13 December 2026, #1094.)
 - **Waiting loops.** A loop that waits (an event loop around `display_receive`, as programs on
   `lib/watch/` write) blocks through the builtin it waits in; `lib/watch/` itself only computes
   how long to wait.
