@@ -4063,17 +4063,31 @@ int rt_fs_place_new(int pdir, string tmp, string name) {
 // Directory that may create places the file (rt_fs_place_new), one that may not gets -20. No
 // exchange on this file system: one that may create renames over name (264), one that may not
 // gets -15. tmp is gone on return. 0 or a host error (as runtime/capstan_rt.h).
+// The temporary name is removed only while it is known to hold this write's file (device and
+// inode taken before the exchange, struct stat bytes 0 and 8) or the regular file it replaced; if
+// the swapped-out entry is not one regular file and swapping back fails, both names are left and
+// the result is -16; if that entry can no longer be examined, the new content is in place: 0.
 int rt_fs_replace(int pdir, string tmp, string name, bool may_create) {
+    string mine = rt_sys_stat(pdir, tmp, 256);
+    if (rt_le(mine, 0, 8) != 0) {
+        rt_sys_at1(263, pdir, tmp, 0);
+        return rt_dir_errno(rt_le(mine, 0, 8));
+    }
     int r = rt_sys_at2(316, pdir, tmp, pdir, name, 2);
     if (r == 0) {
         string st = rt_sys_stat(pdir, tmp, 256);
-        if (rt_le(st, 0, 8) != 0 || rt_stat_type(st) != 32768 || rt_le(st, 8 + 16, 8) != 1) {
-            rt_sys_at2(316, pdir, tmp, pdir, name, 2);
+        if (rt_le(st, 0, 8) != 0) { return 0; }
+        if (rt_stat_type(st) == 32768 && rt_le(st, 8 + 16, 8) == 1) {
+            rt_sys_at1(263, pdir, tmp, 0);
+            return 0;
+        }
+        int back = rt_sys_at2(316, pdir, tmp, pdir, name, 2);
+        string now = rt_sys_stat(pdir, tmp, 256);
+        if (back == 0 && rt_le(now, 0, 8) == 0 && rt_le(now, 8, 8) == rt_le(mine, 8, 8) && rt_le(now, 16, 8) == rt_le(mine, 16, 8)) {
             rt_sys_at1(263, pdir, tmp, 0);
             return -23;
         }
-        rt_sys_at1(263, pdir, tmp, 0);
-        return 0;
+        return -16;
     }
     if (r == -2) {
         if (!may_create) {

@@ -20,7 +20,11 @@ WALK = ["-DCAP_FS_FORCE_WALK"] if "--walk" in sys.argv else []
 # file is placed by the hard-link fallback of cap_fs_place_new (rv14 L3).
 WALK += ["-DCAP_FS_TEST_NO_RENAME2"] if "--no-rename2" in sys.argv else []
 
-HE = {"INVALID_ARGUMENT": -1, "INVALID_CAPABILITY": -2, "LIMIT": -8, "DENIED": -20,
+# The C runtime under --no-rename2 cannot exchange, so a Directory without create rights is
+# refused a replacement (fail closed); stage 0 and the native runtime ignore that switch.
+NO_EXCHANGE = "--no-rename2" in sys.argv and "--native" not in sys.argv and "--stage0" not in sys.argv
+
+HE = {"INVALID_ARGUMENT": -1, "INVALID_CAPABILITY": -2, "LIMIT": -8, "UNSUPPORTED": -15, "DENIED": -20,
       "NOT_FOUND": -21, "EXISTS": -22, "NOT_REGULAR": -23}
 
 def expected():
@@ -64,6 +68,9 @@ def expected():
         "readonly-write %d" % e["DENIED"],
         "readonly-create %d" % e["DENIED"],
         "readonly-list none %d" % e["DENIED"],
+        "writeonly-replace %d" % (e["UNSUPPORTED"] if NO_EXCHANGE else 0),
+        "writeonly-new %d" % e["DENIED"],
+        "writeonly-over-dir %d" % e["NOT_REGULAR"],
     ]
 
 def big(root):
@@ -184,6 +191,8 @@ def main():
             with open(os.path.join(top, p)) as f: return f.read()
         if text("plain.txt") != "replaced": fails.append("plain.txt not replaced")
         if text("made.txt") != "made": fails.append("made.txt wrong")
+        if text("sub/inner.txt") != ("inner" if NO_EXCHANGE else "write-only"): fails.append("sub/inner.txt: write without create")
+        if os.path.exists(os.path.join(top, "sub", "wo-new.txt")): fails.append("a write without create created sub/wo-new.txt")
         if open(outside).read() != "SECRET": fails.append("the file outside the root changed")
         if os.path.exists(os.path.join(top, "sub", "new.txt")): fails.append("sub/new.txt not removed")
         if os.path.exists(os.path.join(top, "sub", "x.txt")): fails.append("wrote through a directory symlink")
@@ -203,7 +212,7 @@ def main():
         elif WALK or sys.platform == "darwin":
             mode += ", component-wise resolution"
         print("pass  std/fs host operations (%s): %d checks, symlinks, FIFO, hard link, "
-              "traversal, rights, attenuation and revocation" % (mode, len(want) + 8))
+              "traversal, rights, attenuation, revocation and write without create" % (mode, len(want) + 10))
 
 if __name__ == "__main__":
     main()
