@@ -85,6 +85,18 @@ David Fernée made these decisions in his conversation with the Claude review se
     needs randomness; its design needs the Seachest lane's review. Any error from it stops the
     build. Done as its own pull request immediately after #1074 and #1085, so that it does not
     delay them; until then Seachest's security policy states the compiler's current exception.
+13. **The compiler uses a small public SHA-256 function, not the full module** (15:29),
+    amending decision 12: the first implementation (#1112) made the compiler compile all of
+    Seachest, which cost about 50% more self-compile time, 46% more allocation and a 20% larger
+    native compiler, and broke the 64 MiB native self-compile test through the integrity test
+    over the compiler's own image. Instead Seachest offers one small public function that runs
+    the SHA-256 known-answer test once per process (refusing, and entering the error state, if it
+    fails) and returns the digest, marked not approved; it calls the same internal SHA-256 as
+    the module, so there is one implementation. The compiler includes only that file and
+    `sha256.cap`; `PRIV_SEACHEST_INTERNAL` is still removed. The digest-only handle built in #1112
+    stays available to programs that want approved digests without a DRBG. Both need the
+    Seachest lane's review. Separately, David asked whether storing a password as a plain hash
+    (CWE-916) can be made inexpressible; that is being investigated as its own piece of work.
 
 ## Recorded for review, not a decision of David's
 
