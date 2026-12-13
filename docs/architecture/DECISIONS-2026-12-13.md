@@ -162,3 +162,14 @@ David Fernée made these decisions in his conversation with the Claude review se
   building itself, whose pins are computed from its sources when it is built), so no other
   program gets it, even with an exact copy of a decoder. David was told on 13 December and may
   redirect it.
+- **No `unmark` in the lexer; validators give origin-marked values; decision 16 covers value
+  flows.** So that programs and tools that include the lexer keep compiling, the lexer reads
+  literal values through `validate_int`, which (under decision 15) returns an origin-marked
+  `int` rather than a `Tainted int`, so the `unmark` ceiling stays 0. The origin mark is
+  enforced in types (sound through lists and fields across functions), and decision 16's
+  exemption for the whole pinned compiler covers its value flows (assignments, fields,
+  parameters) as well as its decisions, since otherwise the compiler could not keep
+  identifiers in plain strings. Repository tools that include compiler files, and mutants of
+  the compiler in mutation testing, get the exemption only from the test toolchain (#1085)
+  under an explicit option, never from the production compiler. Ordinary programs get the full
+  rules. Recorded by the review session; David was told on 13 December and may redirect it.
