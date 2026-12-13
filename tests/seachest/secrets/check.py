@@ -145,14 +145,18 @@ REFUSED = {
     "import-after-module-zeroise": "zeroised",
     "hmac-shared-key": "an HMAC chain step is keyed by a Chain secret, not Shared",
     "kem-16": "a Shared secret is 32 or 48 bytes",
-    "wrap-secret-key": "a key made from a secret cannot be wrapped: it stays in the module, with its secret's invocation count",
+    "wrap-secret-key": "a key made from a secret cannot be wrapped: it stays in the module, with its invocation count",
 }
 ACCEPTED = ["registry-after-one-zeroised", "registry-after-all-zeroised"]
 # 13 secrets are live when the registry test starts; the bound is 65,536 per handle.
 FIXED = ["registry full after 65523 more: too many live secrets on this module handle: zeroise those no longer needed",
          "kem agree " + b"both sides".hex(), "done",
-         # Every AES key made from a secret or its copies counts on one count (3 + 2 + 1 seals).
-         "count shared 6 6",
+         # Every AES key a handle makes from a secret counts on one count, whatever the route
+         # to its bytes: the same secret and a copy (3 + 2 + 1 seals); HKDF derived twice (the
+         # second key opens the first's seal); one ciphertext decapsulated twice; one HMAC step
+         # taken twice.
+         "count same-secret-and-copy 6", "count rederived-same-key true", "count rederived 2",
+         "count decapsulated-twice 2", "count stepped-twice 2",
          "label ciphertexts-equal true"]
 
 PROLOGUE = ("SeachestModule m = seachest_open(); match (seachest_kem_key_generate(m, SEACHEST_MLKEM_1024)) { case Ok(k, _a) { "
@@ -300,7 +304,7 @@ def main():
     sealed = len(keys)
     print("seachest secrets (%s): %d keys derived into handles match their known answers (HKDF-SHA-256/384 root steps, "
           "HMAC-SHA-256/384 chain steps, header and message keys, a copy, five requests from one input that differ only "
-          "in usage or position, all distinct); AES keys made from a secret share its invocation count; the secret KEM "
+          "in usage or position, all distinct); every AES key a handle makes from a secret, by any route, counts on one invocation count; the secret KEM "
           "service's key differs from the byte service's for the same ciphertext; %d refusals of usage, length, lifetime, "
           "module and the registry bound; ML-KEM-1024 into Shared secrets agrees; %d programs that import a secret in "
           "production, compare, order, print, read or forge one are rejected; a program file named like a Seachest file "

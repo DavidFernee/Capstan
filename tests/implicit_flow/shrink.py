@@ -53,8 +53,19 @@ def entries(text, function):
     if len(pushes) != len(literal):
         raise SystemExit("FAIL: %s pushes something other than a plain string literal onto its list (%d pushes, %d literals)"
                          % (function, len(pushes), len(literal)))
-    if "pending =" in body.replace("List<string> pending = new List<string>();", "", 1):
-        raise SystemExit("FAIL: %s assigns its list other than once, empty" % function)
+    # Every other use of the list: only its declaration, the literal pushes, and reading it
+    # (pending.len(), pending[i]) are allowed. No other method (insert, set, extend, ...), no
+    # index assignment, no reassignment, and no passing it on.
+    rest = body.replace("List<string> pending = new List<string>();", "", 1)
+    rest = re.sub(r'pending\.push\("[^"\\]*"\);', "", rest)
+    for use in re.finditer(r"\bpending\b(\s*\.\s*\w+\s*\(|\s*\[[^\]]*\]\s*=(?!=)|\s*\[|\s*=(?!=)|)", rest):
+        tail = use.group(1)
+        if re.fullmatch(r"\s*\.\s*len\s*\(", tail) or (tail.strip() == "[" and not re.match(r"\s*\[[^\]]*\]\s*=(?!=)", rest[use.start() + len("pending"):])):
+            continue
+        raise SystemExit("FAIL: %s uses its list other than by literal push and reading: %r"
+                         % (function, rest[use.start():use.start() + 40].split("\n")[0]))
+    if rest.count("List<string> pending") or "List<string> pending" not in body:
+        raise SystemExit("FAIL: %s must declare its list exactly once, empty" % function)
     return literal
 
 
@@ -74,7 +85,10 @@ def main():
             return 1
         report.append("%s %d of %d" % (name, len(got), len(frozen)))
     # The test's own refusals: a push that is not one plain literal fails it.
-    for mutant in ('pending.push("api.cap"); pending.push(e);', 'pending.push("a" + "pi.cap");', 'pending.push(name());'):
+    for mutant in ('pending.push("api.cap"); pending.push(e);', 'pending.push("a" + "pi.cap");', 'pending.push(name());',
+                   'pending.push("api.cap"); pending.insert(0, "evil.cap");', 'pending.push("api.cap"); pending.set(0, "evil.cap");',
+                   'pending.push("api.cap"); pending[0] = "evil.cap";', 'pending.push("api.cap"); pending = more();',
+                   'pending.push("api.cap"); add(pending);', 'pending.push("api.cap"); pending.extend(more());'):
         try:
             entries(text.replace('pending.push("api.cap");', mutant, 1), "seachest_transitional")
         except SystemExit:

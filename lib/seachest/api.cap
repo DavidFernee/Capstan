@@ -208,6 +208,7 @@ opaque struct SeachestModule {
     // dead and are pruned): seachest_zeroise wipes them all.
     List<SeachestSecretCell> secrets;
     int secrets_prune_at;
+    SeachestUseCount derived_seals;   // seals under every AES key made from a secret
 }
 
 struct SeachestStatus {
@@ -254,8 +255,8 @@ opaque struct SeachestAeadKey {
     bool generated;
     bool open_only;
     SeachestModule owner;
-    // A key made from a secret counts its seals here, with every other key made from that
-    // secret or its copies; none for other keys, which count on uses alone.
+    // A key made from a secret counts its seals here too, on its module's count of seals under
+    // every key made from a secret (SeachestUseCount); none for other keys.
     SeachestUseCount? count;
 }
 
@@ -314,12 +315,15 @@ struct SeachestPart {
 opaque struct SeachestSecretCell {
     List<int> bytes;
     bool live;
-    SeachestUseCount count;     // shared with the secret's copies
 }
 
-// The AES-GCM invocations of every key made from one secret and its copies
-// (seachest_aead_key_from_secret, seachest_aead_key_derive), counted against the 2^32 limit
-// for random IVs: making a key again from the secret does not start a new count.
+// The AES-GCM invocations of every key a module handle made from a secret
+// (seachest_aead_key_from_secret, seachest_aead_key_derive), counted together against the
+// 2^32 limit for random IVs. Derivation is deterministic, so a secret derived again, a copy,
+// or the same KEM ciphertext decapsulated again gives the same key bytes: one count for all
+// of them means no route to the same key restarts its count. A per-key count would need a
+// table of every key ever made, which could never safely forget one; a single count bounds
+// every key's invocations by the total, in constant space.
 opaque struct SeachestUseCount {
     int uses;
 }
@@ -356,7 +360,7 @@ enum SeachestAeadEncapsulation { Ok(List<int> ciphertext, SeachestAeadKey key, b
 // 1,024 samples, then conditioned entropy input and nonce. Any failure leaves the handle
 // in the error state.
 SeachestModule seachest_open() {
-    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: false, reason: "", passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(SC_ENTROPY_H), noise: sc_jitter_none(), integrity: "not run (test handle)", id: os_random_bytes(16), secrets: new List<SeachestSecretCell>(), secrets_prune_at: 64};
+    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: false, reason: "", passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(SC_ENTROPY_H), noise: sc_jitter_none(), integrity: "not run (test handle)", id: os_random_bytes(16), secrets: new List<SeachestSecretCell>(), secrets_prune_at: 64, derived_seals: new SeachestUseCount{uses: 0}};
     m.integrity = "not run";
     if ((seachest_process_flags(0) & SEACHEST_PROCESS_FAILED) != 0) {
         seachest_fail(m, "the module is in the error state for this process");
@@ -424,7 +428,7 @@ private List<int> seachest_conditioned(SeachestModule m) {
 // approved module: its status says so, and every result carries approved = false.
 // Never use it for real keys: the caller's bytes are the keys' only entropy.
 SeachestModule seachest_open_known_answer_test(List<int> entropy, List<int> nonce) {
-    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: true, reason: "", passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(SC_ENTROPY_H), noise: sc_jitter_none(), integrity: "not run (test handle)", id: os_random_bytes(16), secrets: new List<SeachestSecretCell>(), secrets_prune_at: 64};
+    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: true, reason: "", passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(SC_ENTROPY_H), noise: sc_jitter_none(), integrity: "not run (test handle)", id: os_random_bytes(16), secrets: new List<SeachestSecretCell>(), secrets_prune_at: 64, derived_seals: new SeachestUseCount{uses: 0}};
     if (entropy.len() < 32 || entropy.len() > 4096 || nonce.len() < 16 || nonce.len() > 4096) {
         seachest_fail_from(m, "known-answer handle: entropy must be 32..4096 bytes and nonce 16..4096 bytes", SEACHEST_FAIL_LOCAL);
         return m;
@@ -839,7 +843,7 @@ SeachestBytes seachest_aead_seal(SeachestModule m, SeachestAeadKey key, List<int
     if (key.open_only) { return SeachestBytes.Error("this key opens only: it came from seachest_kem_decapsulate_aead, and only its sender seals under it"); }
     if (key.uses >= SEACHEST_GCM_MAX_USES) { return SeachestBytes.Error("key has reached its 2^32 invocation limit"); }
     if (let shared = key.count) {
-        if (shared.uses >= SEACHEST_GCM_MAX_USES) { return SeachestBytes.Error("the secret this key was made from has reached its 2^32 invocation limit"); }
+        if (shared.uses >= SEACHEST_GCM_MAX_USES) { return SeachestBytes.Error("this module handle has sealed 2^32 times under keys made from secrets, the limit for any one of them"); }
     }
     List<int> iv = seachest_draw(m, 12);
     if (iv.len() != 12) { return SeachestBytes.Error(seachest_draw_reason(m)); }
@@ -938,7 +942,7 @@ SeachestBytes seachest_aead_key_wrap(SeachestModule m, SeachestWrapKey kek, Seac
     if (inner != "") { return SeachestBytes.Error(inner); }
     // A key made from a secret stays in the module: wrapped and unwrapped, it would leave its
     // secret's invocation count behind.
-    if (let _c = key.count) { return SeachestBytes.Error("a key made from a secret cannot be wrapped: it stays in the module, with its secret's invocation count"); }
+    if (let _c = key.count) { return SeachestBytes.Error("a key made from a secret cannot be wrapped: it stays in the module, with its invocation count"); }
     int kind = SEACHEST_WRAP_TYPE_AEAD;
     if (key.open_only) { kind = SEACHEST_WRAP_TYPE_AEAD_OPEN_ONLY; }
     return seachest_wrap_raw(m, kek, kind, key.key, key.approved);
@@ -1427,8 +1431,8 @@ SeachestSecretResult seachest_hmac_secret(SeachestModule m, int alg, SeachestSec
 }
 
 // An AES-256-GCM key from a Header secret (exactly 32 bytes), for sealing and opening
-// headers. Its seals count against the 2^32 limit on the secret's own count, shared by every
-// key made from the secret or its copies. Like an imported key its seals work but are not
+// headers. Its seals count against the 2^32 limit on the module's count for every key made
+// from a secret (SeachestUseCount), which no re-derivation or copy restarts. Like an imported key its seals work but are not
 // approved: the module cannot count the seals of the peer that holds the same secret.
 SeachestAeadKeyResult seachest_aead_key_from_secret(SeachestModule m, SeachestSecret secret) {
     if (!seachest_ready(m, SEACHEST_CAST_GCM)) { return SeachestAeadKeyResult.Error(m.reason); }
@@ -1439,15 +1443,15 @@ SeachestAeadKeyResult seachest_aead_key_from_secret(SeachestModule m, SeachestSe
     string test_only = seachest_test_handle_refusal(m);
     if (test_only != "") { return SeachestAeadKeyResult.Error(test_only); }
     bool approved = secret.approved && seachest_approved(m);
-    // Every AES key made from this secret (or a copy of it) counts its seals on the secret's
-    // own count, so making the key again does not reset the 2^32 limit.
-    return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: sc_ct_copy(secret.cell.bytes), uses: 0, live: true, approved: approved, generated: false, open_only: false, owner: m, count: secret.cell.count}, approved);
+    // Its seals count on the module's count for keys made from secrets (SeachestUseCount), so
+    // making the key again, by any route, does not reset the 2^32 limit.
+    return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: sc_ct_copy(secret.cell.bytes), uses: 0, live: true, approved: approved, generated: false, open_only: false, owner: m, count: m.derived_seals}, approved);
 }
 
 // The AES-256-GCM key for one message: HKDF (alg SHA-256/384/512, salt HashLen zero bytes)
 // of a Message secret with the public info (at most 1024 bytes) followed by
 // seachest_part_info's suffix for an AES key (code 6, 32 bytes, index 0), 32 bytes. Its seals
-// count on the secret's own count, and are not approved, as for seachest_aead_key_from_secret.
+// count on the module's count, and are not approved, as for seachest_aead_key_from_secret.
 SeachestAeadKeyResult seachest_aead_key_derive(SeachestModule m, int alg, SeachestSecret mk, List<Tainted int> info) {
     if (!seachest_sha2_alg(alg)) { return SeachestAeadKeyResult.Error("HKDF hash must be SHA-256, SHA-384 or SHA-512"); }
     if (!seachest_ready(m, SEACHEST_CAST_HKDF | SEACHEST_CAST_HMAC | seachest_sha2_cast(alg) | SEACHEST_CAST_GCM)) { return SeachestAeadKeyResult.Error(m.reason); }
@@ -1464,7 +1468,7 @@ SeachestAeadKeyResult seachest_aead_key_derive(SeachestModule m, int alg, Seache
         return SeachestAeadKeyResult.Error("HKDF refused its parameters");
     }
     bool approved = mk.approved && seachest_approved(m) && mk.cell.bytes.len() >= SEACHEST_MIN_APPROVED_KDF_INPUT;
-    return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: key, uses: 0, live: true, approved: approved, generated: false, open_only: false, owner: m, count: mk.cell.count}, approved);
+    return SeachestAeadKeyResult.Ok(new SeachestAeadKey{key: key, uses: 0, live: true, approved: approved, generated: false, open_only: false, owner: m, count: m.derived_seals}, approved);
 }
 
 // Key establishment that gives a Shared secret (32 or 48 bytes) instead of bytes: the same
@@ -1520,7 +1524,8 @@ SeachestSecretResult seachest_kem_decapsulate_secret(SeachestModule m, SeachestK
 }
 
 // A second handle to a copy of the secret's bytes, with the same usage, on the same module:
-// zeroising one leaves the other. AES keys made from either count their seals together.
+// zeroising one leaves the other. AES keys made from either count their seals on the module's
+// one count.
 SeachestSecretResult seachest_secret_copy(SeachestModule m, SeachestSecret secret) {
     if (!seachest_ready(m, 0)) { return SeachestSecretResult.Error(m.reason); }
     string refused = seachest_secret_refusal(m, secret);
@@ -1528,13 +1533,12 @@ SeachestSecretResult seachest_secret_copy(SeachestModule m, SeachestSecret secre
     string test_only = seachest_test_handle_refusal(m);
     if (test_only != "") { return SeachestSecretResult.Error(test_only); }
     if (!seachest_secret_room(m, 1)) { return SeachestSecretResult.Error("too many live secrets on this module handle: zeroise those no longer needed"); }
-    // The copy shares the original's AES invocation count.
-    return SeachestSecretResult.Ok(seachest_secret_counted(m, secret.usage, sc_ct_copy(secret.cell.bytes), secret.approved, secret.cell.count), secret.approved && seachest_approved(m));
+    return SeachestSecretResult.Ok(seachest_secret_new(m, secret.usage, sc_ct_copy(secret.cell.bytes), secret.approved), secret.approved && seachest_approved(m));
 }
 
-// The AES-GCM invocations counted for a secret and its copies, for Seachest's tests only.
-int seachest_secret_uses_for_test(SeachestSecret secret) {
-    return secret.cell.count.uses;
+// The seals m has made under keys made from secrets, for Seachest's tests only.
+int seachest_derived_seals_for_test(SeachestModule m) {
+    return m.derived_seals.uses;
 }
 
 void seachest_secret_zeroise(SeachestSecret secret) {
@@ -1673,12 +1677,7 @@ private bool seachest_secret_room(SeachestModule m, int n) {
 // A new live secret owning bytes, registered with m (the caller has checked
 // seachest_secret_room).
 private SeachestSecret seachest_secret_new(SeachestModule m, SeachestUsage usage, List<int> bytes, bool approved) {
-    return seachest_secret_counted(m, usage, bytes, approved, new SeachestUseCount{uses: 0});
-}
-
-// As seachest_secret_new, sharing the AES invocation count count (a copy's).
-private SeachestSecret seachest_secret_counted(SeachestModule m, SeachestUsage usage, List<int> bytes, bool approved, SeachestUseCount count) {
-    SeachestSecretCell cell = new SeachestSecretCell{bytes: bytes, live: true, count: count};
+    SeachestSecretCell cell = new SeachestSecretCell{bytes: bytes, live: true};
     m.secrets.push(cell);
     return new SeachestSecret{usage: usage, cell: cell, approved: approved, owner: m};
 }

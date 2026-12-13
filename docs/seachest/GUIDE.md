@@ -434,9 +434,12 @@ must say so (Aldis's does). Every secret is 32 or 48 bytes, a `Header` secret ex
 at most 255 times it. Nothing is truncated or padded: a wrong length is refused. A module
 handle holds at most 65,536 live secrets; zeroise those you no longer need.
 
-Every AES-256-GCM key made from a secret, or from any copy of it, counts its seals on one
-count shared with the secret, so making the key again does not restart the 2^32 limit; such
-a key cannot be wrapped. A known-answer test handle serves none of these services outside
+Every AES-256-GCM key a module handle makes from a secret counts its seals on one count for
+the whole handle, against the 2^32 limit for random IVs. Derivation is deterministic, so the
+same key bytes can be reached again (the secret again, a copy, the same HKDF inputs, the same
+KEM ciphertext, the same HMAC step); one count for all of them means no route restarts any
+key's count. After 2^32 such seals the handle refuses to seal under keys made from secrets.
+Such a key cannot be wrapped. A known-answer test handle serves none of these services outside
 Seachest's own tests (`--seachest-tests`): its DRBG is seeded from the caller's bytes, so
 every key would be a constant of the program.
 
