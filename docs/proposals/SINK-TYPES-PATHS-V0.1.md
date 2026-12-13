@@ -179,14 +179,50 @@ rights as a literal (CWE-732, the existing rule). None takes text from the progr
 | `host_arg_directory(i, "rights")` → `Directory?` | the operator's: command-line argument `i` names a directory |
 | `host_arg_parent(i, "rights")` → `Directory?`, with `arg_name(i)` → `PathName?` | the operator's: argument `i` names a file; the program gets the directory that holds it and the file's own name |
 
-The index `i` is a position in `args()`; one outside it gives none. The runtime reads the
-argument itself, so no value the program computed is ever a root's name. Argument text is
-resolved once, as the operator's shell would resolve it (relative to the start directory, links in
-the directory part followed); from then on everything is relative to the opened directory. The
+The index `i` is a position in `args()`; one outside it gives none. No value the program computed
+is ever a root's name, and the program does not open the argument either: its launcher does
+(section 2.1). Argument text is resolved once, as the operator's shell would resolve it (relative
+to the start directory, links in the directory part followed); from then on everything is relative
+to the opened directory. The
 last component of a file argument is never followed: `-o out.c` where `out.c` is a link is
 refused (P24). In a set-user-ID or set-group-ID process the three issuers that carry the
 operator's choice give none: there the caller is not the authority. A test's natural root is
 `host_temp_directory()`.
+
+**2.1 Preopened directories (decision 18, 13 December 2026).** A program never opens a path
+string taken from its command line: whatever launches it opens each directory and passes the
+handle already open, as WASI preopens are (decision 8, built as a launcher). The runtimes (C,
+native, stage 0) open nothing for `host_arg_directory` and `host_arg_parent`; they read the
+environment variable `CAPSTAN_PREOPENS`, comma-separated entries `I:K:F` where `I` is the
+argument's position, `K` is `d` (the directory argument `I` names, for `host_arg_directory`) or
+`p` (the directory that holds its last name, for `host_arg_parent`) and `F` is a descriptor
+number of 3 or more. The variable holds digits, two letters and separators, never a path; a
+malformed one gives no handle at all, and an entry listed twice gives none for its argument. Each
+descriptor is checked to be a directory (`fstat`) and duplicated close-on-exec, and the launcher's
+own copy is marked close-on-exec. The argument must still exist (position, length, and for `p` a
+last name that `validate_name` accepts), and in a set-ID process nothing is issued, as before.
+
+`bin/capstan-launch [--command-words N] PROGRAM [ARG...]` is the launcher. For each argument it
+opens, relative to the start directory and following links as the shell would, the directory the
+argument names (if it is one) and the directory that holds its last name (the argument up to its
+last `/`, or `.`); it does not guess which arguments are paths, so the program's authority is
+exactly what it was when the runtime opened the argument itself. On Linux the directories are
+opened `O_PATH` (search permission is enough, as in the runtimes), elsewhere read-only. A missing
+directory or parent gets no descriptor and the issuer gives none; a file argument's last name is
+not opened by the launcher at all, and the runtime opens it only beneath the passed directory, so
+a link there is still refused (`HOST_FS_DENIED`). The launcher is a Python script using only the
+interpreter's built-in modules (`errno`, `os`, `sys`): bash cannot open `O_PATH`, and a
+search-only directory (mode 0711) must stay usable. `build/capstanc` and the other toolchain
+programs are built as `build/NAME.bin` with `build/NAME` a wrapper that runs them through it, so
+every existing command line keeps working; `bin/capstan run`, `bin/capstan native` (its drivers)
+and the test harnesses run compiled programs through it. A shell can do the same by hand:
+
+    CAPSTAN_PREOPENS=0:d:9 ./program reports 9<reports
+
+(with `O_RDONLY`, so the directory must be readable). Run with no launcher, a program gets no
+Directory from any argument. `tests/fs/fs_launch.py` tests the runtimes and the launcher;
+`tests/unit/no_path_opens.py` checks the runtimes' source: no issuer opens a path, and every open
+not beneath a descriptor names a fixed path.
 
 **Untrusted text.**
 
@@ -367,8 +403,9 @@ descends exactly one level, and the object reached is beneath the root. Then:
 | Windows | **not supported today**: every issuer gives none, so there is no file access at all. When a runtime exists: `NtCreateFile` relative to the directory handle (`RootDirectory`), with `OBJ_DONT_REPARSE`, or one component at a time with `FILE_OPEN_REPARSE_POINT` and a refusal of any handle that has `FILE_ATTRIBUTE_REPARSE_POINT` (links, junctions, mount points). N already excludes `\`, `:`, device names and trailing dots | the handle's own name (`FILE_NAME_INFORMATION`) must equal the name asked for; this also refuses 8.3 short names |
 | Stage 0 (Python) | `os.open(name, O_NOFOLLOW, dir_fd=previous)` per component. Exists | the same rule as the host it runs on |
 
-Issuance: `host_arg_directory` and `host_arg_parent` open with `O_DIRECTORY`; the directory part
-is the operator's namespace and its links are followed, once. `host_temp_directory` uses
+Issuance: the launcher opens the directories `host_arg_directory` and `host_arg_parent` issue,
+with `O_DIRECTORY`; the directory part is the operator's namespace and its links are followed,
+once. The runtime only checks and duplicates the descriptor it is given (section 2.1). `host_temp_directory` uses
 `mkdtemp` semantics (exclusive, 0700) in a fixed location per platform.
 
 **4.5 What is trusted.** The two validators (small, total, three implementations that a

@@ -2447,8 +2447,12 @@ Linux|Darwin)
   if out="$($PY "$ROOT/tests/fs/fs_names.py" "$ROOT" 2>&1)"; then ok "${out#pass  }"; else bad "root issuers and exact names" "$out"; fi
   # Set-ID programs get no operator root; a 0711 directory is passed through as nobody.
   if out="$($PY "$ROOT/tests/fs/fs_privilege.py" "$ROOT" 2>&1)"; then ok "${out#pass  }"; else bad "root issuers under changed privilege" "$out"; fi
+  # Decision 18: directories reach programs only as descriptors their launcher opened.
+  if out="$($PY "$ROOT/tests/fs/fs_launch.py" "$ROOT" 2>&1)"; then ok "${out#pass  }"; else bad "preopened directories" "$out"; fi
   ;;
 esac
+# No runtime opens a path from the command line (decision 18): the runtimes' source, on every platform.
+if out="$($PY "$ROOT/tests/unit/no_path_opens.py" "$ROOT" 2>&1)"; then ok "${out#pass  }"; else bad "no path opens from the command line" "$out"; fi
 
 section "environment capabilities (C and native backends, stage 0)"
 case "$(uname -s)" in
