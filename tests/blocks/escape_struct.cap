@@ -1,0 +1,11 @@
+// spec: concurrency.blocks
+// As escape_list.cap, through a struct constant's function field: reg() assigns a closure that
+// waits to H.act after the initialiser has run. behave() is refused as an actor's behaviour.
+int asks() { if (let line = read_line(64)) { return line.len(); } return 0; }
+struct Hooks { fn(int) -> int act; }
+Hooks make() { return new Hooks{act: |int n| -> int { return n; }}; }
+const Hooks H = make();
+int reg() { H.act = |int n| -> int { return n + asks(); }; return 0; }
+const int X = reg();
+int behave() { fn(int) -> int h = H.act; return h(1); }
+int main() { println(int_to_str(X + behave())); return 0; }
