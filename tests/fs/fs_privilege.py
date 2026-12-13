@@ -52,6 +52,14 @@ def temps():
     return set(n for n in os.listdir("/tmp") if n.startswith("capstan-") and len(n) == 32)
 
 
+def launched(root, cmd):
+    """cmd run through bin/capstan-launch (decision 18), which opens the directories its
+    arguments name and passes them already open: the program itself opens no path. The launcher
+    runs with the same IDs as the program would: preexec applies to it, and a set-ID program
+    gains its privilege only at the launcher's exec."""
+    return [sys.executable, "-I", "-S", os.path.join(root, "bin", "capstan-launch"), "--command-words", str(len(cmd))] + cmd
+
+
 def main():
     root = os.path.abspath(sys.argv[1])
     if not sys.platform.startswith("linux"):
@@ -112,10 +120,10 @@ def main():
         # Search only, for its owner (nobody) and no one else: no group or other bits.
         os.chmod(os.path.join(work, "ss", "x"), 0o100)
 
-        def run(label, what, cmd, cwd, want, preexec):
+        def run(label, what, cmd, args, cwd, want, preexec):
             nonlocal runs
             before = temps()
-            got = subprocess.run(cmd, capture_output=True, text=True, timeout=120, cwd=cwd, preexec_fn=preexec)
+            got = subprocess.run(launched(root, cmd) + args, capture_output=True, text=True, timeout=120, cwd=cwd, preexec_fn=preexec)
             runs += 1
             lines = got.stdout.splitlines()
             if got.returncode != 0: fails.append("%s %s: exit %d %s" % (label, what, got.returncode, got.stderr[-200:]))
@@ -135,21 +143,21 @@ def main():
             if exe is not None:
                 os.chown(exe, NOBODY, NOBODY)
                 os.chmod(exe, 0o700)
-                run(label, "roots, no set-ID", [exe] + roots_args, rr, ROOTS, None)
-                run(label, "search as nobody", [exe] + search_args, rr, SEARCH, as_nobody)
+                run(label, "roots, no set-ID", [exe], roots_args, rr, ROOTS, None)
+                run(label, "search as nobody", [exe], search_args, rr, SEARCH, as_nobody)
                 # The tightest modes the kernel runs set-ID: set-group-ID needs the group's execute
                 # bit (without it the bit means mandatory locking, not set-group-ID).
                 for mode, what in ((0o4700, "set-user-ID"), (0o2710, "set-group-ID")):
                     os.chown(exe, NOBODY, NOBODY)   # chown clears the set-ID bits: set them after
                     os.chmod(exe, mode)
                     if os.stat(exe).st_mode & 0o7777 != mode: fails.append("%s: mode %o not kept" % (label, mode))
-                    run(label, "roots, " + what, [exe] + roots_args, rr, SETID, None)
+                    run(label, "roots, " + what, [exe], roots_args, rr, SETID, None)
                 os.chmod(exe, 0o700)
             else:
                 cmd = [sys.executable, "-I", script]
-                run(label, "roots, no set-ID", cmd + roots_args, rr, ROOTS, None)
-                run(label, "search as nobody", cmd + search_args, rr, SEARCH, as_nobody)
-                run(label, "roots, effective IDs nobody", cmd + roots_args, rr, SETID, effective_nobody)
+                run(label, "roots, no set-ID", cmd, roots_args, rr, ROOTS, None)
+                run(label, "search as nobody", cmd, search_args, rr, SEARCH, as_nobody)
+                run(label, "roots, effective IDs nobody", cmd, roots_args, rr, SETID, effective_nobody)
     if fails:
         for f in fails[:20]: print("FAIL  " + f)
         sys.exit(1)

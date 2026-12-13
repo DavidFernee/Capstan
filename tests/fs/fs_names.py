@@ -72,6 +72,12 @@ def tree(top):
         with open(os.path.join(top, "ur", name).encode("utf-8"), "w") as f: f.write(text)
 
 
+def launched(root, cmd):
+    """cmd run through bin/capstan-launch (decision 18), which opens the directories its
+    arguments name and passes them already open: the program itself opens no path."""
+    return [sys.executable, "-I", "-S", os.path.join(root, "bin", "capstan-launch"), "--command-words", str(len(cmd))] + cmd
+
+
 def main():
     root = os.path.abspath(sys.argv[1])
     src = os.path.join(root, "tests", "fs", "fs_names.cap")
@@ -129,7 +135,7 @@ def main():
             for what, argv, want in checks:
                 temps = set(n for n in os.listdir("/tmp") if n.startswith("capstan-") and len(n) == 32)
                 cwd = os.path.join(work, "rr" if what.startswith("roots") else "")
-                got = subprocess.run(cmd + argv, capture_output=True, text=True, timeout=120, cwd=cwd)
+                got = subprocess.run(launched(root, cmd) + argv, capture_output=True, text=True, timeout=120, cwd=cwd)
                 runs += 1
                 lines = got.stdout.splitlines()
                 if got.returncode != 0: fails.append("%s %s: exit %d %s" % (label, what, got.returncode, got.stderr[-200:]))

@@ -27,6 +27,12 @@ NO_EXCHANGE = "--no-rename2" in sys.argv and "--native" not in sys.argv and "--s
 HE = {"INVALID_ARGUMENT": -1, "INVALID_CAPABILITY": -2, "LIMIT": -8, "UNSUPPORTED": -15, "DENIED": -20,
       "NOT_FOUND": -21, "EXISTS": -22, "NOT_REGULAR": -23}
 
+def launched(root, cmd):
+    """cmd run through bin/capstan-launch (decision 18), which opens the directories its
+    arguments name and passes them already open: the program itself opens no path."""
+    return [sys.executable, "-I", "-S", os.path.join(root, "bin", "capstan-launch"), "--command-words", str(len(cmd))] + cmd
+
+
 def expected():
     e = HE
     return [
@@ -112,11 +118,11 @@ def big(root):
             builds.append(("stage 0", [sys.executable, "-I", s0]))
         for name, exe in builds:
             exe = exe if isinstance(exe, list) else [exe]
-            got = subprocess.run(exe + [top, "5000"], capture_output=True, text=True, timeout=120).stdout.splitlines()
+            got = subprocess.run(launched(root, exe) + [top, "5000"], capture_output=True, text=True, timeout=120).stdout.splitlines()
             if got != want:
                 print("FAIL %s backend: listing of 3,000 names differs from Python's (%d lines)" % (name, len(got)))
                 sys.exit(1)
-            over = subprocess.run(exe + [top, "2999"], capture_output=True, text=True, timeout=120).stdout.strip()
+            over = subprocess.run(launched(root, exe) + [top, "2999"], capture_output=True, text=True, timeout=120).stdout.strip()
             if over != "none -8":
                 print("FAIL %s backend: 3,000 names against a limit of 2,999 gave %r" % (name, over[:80]))
                 sys.exit(1)
@@ -170,7 +176,7 @@ def main():
                             "-fno-sanitize-recover=undefined"] + WALK + ["-I" + os.path.join(root, "runtime"), c, "-o", san], check=True)
             exe = san
             env["CAPSTAN_GC_STRESS"] = "1"
-        got = subprocess.run((exe if isinstance(exe, list) else [exe]) + [top], capture_output=True, text=True, timeout=120, env=env)
+        got = subprocess.run(launched(root, exe if isinstance(exe, list) else [exe]) + [top], capture_output=True, text=True, timeout=120, env=env)
         lines = got.stdout.splitlines()
         if "--expect-unsupported" in sys.argv:
             # No confinement is implemented for this platform: the issuer must refuse, nothing else.
