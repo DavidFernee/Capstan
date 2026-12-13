@@ -204,6 +204,9 @@ once, before `main`, and the issuers use only what was accepted then:
   its length in decimal, `:` and its bytes. The variable is bound to one process and one command
   line: a program the launched one runs (as a child, or by exec with other arguments) and a
   program launched with the wrong `--command-words` get nothing, even though they inherit it.
+  The program's own name (`argv[0]`) is not part of the digest: the positions the issuers take
+  start after it, and the process ID already ties the variable to the exec the launcher made.
+  Adding it is an open option (on the backlog), not a gap in the binding.
 - `I` is an argument's position, `K` is `d` (the directory argument `I` names, for
   `host_arg_directory`) or `p` (the directory that holds its last name, for `host_arg_parent`)
   and `F` is a descriptor number of 3 or more. The variable holds digits, two letters, hex digits

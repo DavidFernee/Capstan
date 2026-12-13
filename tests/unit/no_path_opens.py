@@ -6,7 +6,7 @@ This reads the three runtimes' source and checks:
 
   issuers   the functions behind host_arg_directory, host_arg_parent and arg_name, the reading of
             CAPSTAN_PREOPENS, and every runtime function they call (one level), open nothing by
-            name: no open, open64, openat, openat64, fopen, opendir, syscall() or SYS_open*, no
+            name: no open, open64, openat, openat64, creat, fopen, opendir, syscall() or SYS_open*, no
             component walk, and no process-relative directory (AT_FDCWD, or -100 in the native
             runtime, even through a variable). The one open allowed there is of a fixed /proc
             file (the native runtime's process ID).
@@ -77,7 +77,7 @@ def main():
 
     # The C runtime.
     cf = bodies(c, r"^static [^;{=]*?\b(?P<name>cap_\w+)\([^;{]*\)\s*\{")
-    c_opens = re.compile(r"\b(open|open64|openat|openat64|fopen|fopen64|opendir|fdopendir|syscall)\s*\(|\bSYS_open\w*|\bAT_FDCWD\b"
+    c_opens = re.compile(r"\b(open|open64|openat|openat64|creat|creat64|fopen|fopen64|opendir|fdopendir|syscall)\s*\(|\bSYS_open\w*|\bAT_FDCWD\b"
                          r"|\bcap_fs_(walk|step|open_root)\s*\(|\bcap_dir_open_\w+\s*\(")
     c_issuers = ["cap_host_arg_directory", "cap_host_arg_parent", "cap_fs_issue_preopen", "cap_fs_preopen_fd",
                  "cap_fs_arg", "cap_arg_name", "cap_fs_arg_cut", "cap_preopens_init", "cap_preopens_parse",

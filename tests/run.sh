@@ -208,6 +208,10 @@ PYEOF
 # Numbering tables that two branches can both extend without a merge conflict: node and type kinds
 # in the compiler, and host handle kinds, which the C and native runtimes must number alike.
 if out="$($PY "$ROOT/tests/unit/const_tables.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "const tables" "$out"; fi
+# The native backend's benchmark limits (bench/native-limits.tsv) may only go down; the bench
+# section (--full) measures against them, and this check runs on every pull request.
+if out="$($PY "$ROOT/bench/limits.py" check 2>&1)"; then ok "$out"; else bad "native benchmark limits" "$out"; fi
+if out="$($PY "$ROOT/tests/unit/bench_limits.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "native benchmark limits refusals" "$out"; fi
 
 section "HTML contexts (CWE-79): differential test against a WHATWG parser"
 # Every Html join the checker accepts must put its escaped text where html5lib (a WHATWG-conformant
@@ -695,6 +699,18 @@ if out="$($PY "$ROOT/tests/test_ccam_m_schema.py" 2>&1)"; then
   ok "v0.2-M closed schema agrees with the validator"
 else
   bad "CCAM v0.2-M schema" "$out"
+fi
+if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m.cap" "$ROOT/verification/ccam_m_eval.cap" "$ROOT/verification/ccam_m_v01.cap" "$ROOT/verification/ccam_m_eval_tests.cap" 2>&1)"; then
+  ok "v0.2-M evaluator: records, arrays, byte strings, optionals, effects and trace, heap envelope, determinism, v0.1 programs unchanged (M-SUB-01)"
+else
+  bad "CCAM v0.2-M evaluator" "$out"
+fi
+if out="$( "$C" check "$ROOT/verification/ccam_m_forge_machine_probe.cap" 2>&1)"; then
+  bad "v0.2-M machine opacity" "an importing module built or changed a machine"
+elif grep -qF "error[CAP-PRIVATE]" <<<"$out" && ! grep -F "error[" <<<"$out" | grep -qvF "error[CAP-PRIVATE]"; then
+  ok "v0.2-M machine cannot be built, read or changed outside the evaluator"
+else
+  bad "v0.2-M machine opacity" "$out"
 fi
 
 section "Capstan-native verification: Bosun bounded storage kernel"
