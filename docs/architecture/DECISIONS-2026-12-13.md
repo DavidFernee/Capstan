@@ -57,6 +57,16 @@ David Fernée made these decisions in his conversation with the Claude review se
    decision does not declassify (I5). This replaces S6's acceptance of implicit flow (I1). CCAM
    mirrors the rule in the same release, so Q-L7 becomes a rule (I8). The test that accepts the
    attack moves to `tests/reject` (I9).
+10. **Audited decoders may unmark numbers** (13:35): a decoder module on the audited list (I2,
+    I6) may explicitly turn a `Tainted int` or `Tainted bool` it has decoded into an unlabelled
+    scalar, so that, for example, the compiler can use the value of a literal it has read. The
+    exception covers numbers only, never text or bytes. Every unmarking site is counted in the
+    audit, and CI holds the count under a ceiling that only a reviewed change may raise. The
+    per-byte test and rule R4 still apply to an unmarked number, so it cannot be turned back into
+    text that escapes the label. The value remains attacker-chosen; size and resource limits
+    (#1102) are unaffected. The implementation carries adversarial tests that try to launder text
+    through unmarked numbers (character-by-character rebuilding, lookup tables, loops counted by
+    input), and David asked to see how the rule stands up to them.
 
 ## Recorded for review, not a decision of David's
 
