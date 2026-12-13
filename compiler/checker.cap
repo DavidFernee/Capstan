@@ -32,6 +32,7 @@ export struct Checker {
     Map<Node> fn_names;         // every function and policy as declared, generic ones included
     List<bool> seachest_files;  // per file of ctx.files: part of Seachest (seachest_member, set by the loader)
     List<bool> decoder_files;   // per file of ctx.files: an audited decoder (decoder_members, set by the loader)
+    Map<int> unmigrated_files;  // cache of unmigrated(): file index -> 1 or 0 (step 3b only)
     string build_pins;          // source_pins() of the program being checked (set by the loader)
     bool whole_pinned;          // the program is the compiler's own whole pinned program (decision 16)
     Map<string> display;        // generated instance name -> as written (Pair$int$bool -> Pair<int, bool>)
@@ -54,7 +55,14 @@ export bool file_in_seachest(Checker c, int file) {
 // is empty (a test then requires that).
 bool unmigrated(Checker c, int file) {
     if (file < 0 || file >= c.ctx.files.len()) { return false; }
-    string p = normal_path(c.ctx.files[file]);
+    string key = int_to_str(file);
+    if (let known = c.unmigrated_files.get(key)) { return known == 1; }
+    bool found = unmigrated_path(normal_path(c.ctx.files[file]));
+    if (found) { c.unmigrated_files.set(key, 1); } else { c.unmigrated_files.set(key, 0); }
+    return found;
+}
+
+bool unmigrated_path(string p) {
     List<string> pending = new List<string>();
     // Files: compiler front-end decoders (until they are pinned with their consumers).
     pending.push("compiler/lexer.cap"); pending.push("compiler/ast.cap"); pending.push("compiler/seachest_pin.cap");
@@ -66,6 +74,9 @@ bool unmigrated(Checker c, int file) {
     pending.push("lib/std/"); pending.push("tests/std/"); pending.push("tests/seachest/");
     pending.push("lib/shackle/"); pending.push("tests/shackle/"); pending.push("lib/shroud/"); pending.push("tests/shroud/");
     pending.push("lib/net/"); pending.push("tests/net/"); pending.push("tools/"); pending.push("verification/");
+    pending.push("tests/fs/fs_list.cap");
+    // Base names (a leading "~"): programs the Shroud harnesses write to a temporary directory.
+    pending.push("~a11y-utf8-budget.cap");
     // Exact names (a leading "="): the in-memory snippets the verification harnesses and
     // tests/unit check with the compiler's own checker, migrated with verification/.
     pending.push("=aggregate-source.cap"); pending.push("=assurance-source.cap");
@@ -83,11 +94,14 @@ bool unmigrated(Checker c, int file) {
     pending.push("=scalar-lowering.cap"); pending.push("=shadowing-lowering.cap");
     pending.push("=short-circuit-lowering.cap"); pending.push("=unsupported-lowering.cap");
     pending.push("=void-call-lowering.cap"); pending.push("=void-call-value-lowering.cap");
-    pending.push("=while-lowering.cap");
+    pending.push("=while-lowering.cap"); pending.push("=fixture.cap");
     for (int i = 0; i < pending.len(); i += 1) {
         string q = pending[i];
         if (q.at(0) == '=') {
             if (p == q.slice(1, q.len())) { return true; }
+        } else if (q.at(0) == '~') {
+            string base = q.slice(1, q.len());
+            if (p == base || (p.len() > base.len() && p.slice(p.len() - base.len() - 1, p.len()) == "/" + base)) { return true; }
         } else if (q.at(q.len() - 1) == '/') {
             if (path_in_dir(p, q)) { return true; }
         } else if (p == q || (p.len() > q.len() && p.slice(p.len() - q.len() - 1, p.len()) == "/" + q)) { return true; }
@@ -5064,7 +5078,7 @@ export Checker new_checker(Ctx ctx) {
         scopes: new List<Map<Type>>(), depth: 0, ret: mk_type(TY_VOID), loops: 0,
         in_test: false, in_policy: false, denials: new Map<int>(), asserts: 0,
         used: new List<Map<int>>(), decl_at: new List<Map<Node>>(), enums: new Map<Node>(), privileged: false, next_binding_id: 1, fn_name: "",
-        held: new List<Node>(), fn_names: new Map<Node>(), seachest_files: new List<bool>(), decoder_files: new List<bool>(), build_pins: "", whole_pinned: false, display: new Map<string>()
+        held: new List<Node>(), fn_names: new Map<Node>(), seachest_files: new List<bool>(), decoder_files: new List<bool>(), unmigrated_files: new Map<int>(), build_pins: "", whole_pinned: false, display: new Map<string>()
     };
 }
 
