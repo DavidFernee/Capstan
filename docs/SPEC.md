@@ -562,6 +562,55 @@ initialiser's class differs from the type's (a string literal). Generic function
 per instance. `tests/sendable/table.cap` lists every type kind with its expected class, and
 `tests/sendable/seachest/probe.cap` Seachest's types.
 
+## Concurrency: constants confined
+
+**Status:** not yet stable. Part A5 of the concurrency plan
+(`docs/proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md`, decision D5 option (a), adopted by David on
+10 December 2026). A constant is set once, before `main` runs, and any function may read it by
+name, so under the actor model a constant whose value has identity is state shared by every
+actor that reads it. The rule: **a constant that is not Static may be read only by sequential code
+and by `actor Main`.** Capstan has no actors yet, so nothing is refused: the checker computes what
+the rule needs (`const_read_summaries` in `compiler/checker.cap`), and actor declarations (A9)
+will apply it by calling `check_confined_constants` for the constructor and every behaviour of
+every actor other than `actor Main`, which will be `error[CWE-567]`. Nothing changes at run time.
+Stage 0 performs none of this.
+
+- **Static constants.** A constant is Static when its type is Static in the sendable
+  classification (`int`, `bool`, an enum without payloads, an optional of these), or when its
+  initialiser is a string literal: its value is then the literal's static data, which is in no
+  actor's heap (D24). Every other constant is *confined*: `string` computed at start-up, structs,
+  enums with payloads, `List`, `Map`, function values and the rest. A constant's initialiser is
+  not a read by an actor: it runs once, before `main`.
+- **Static constants are read in place, so their storage is in no actor heap (P2).** Today an
+  `int?`, every enum value and a string are heap objects, so a Static constant of such a type (an
+  `int?`, a plain enum value, a string literal, an enum computed at start-up) is a pointer into the
+  heap of the code that initialised it. When per-actor heaps exist, an actor reading one would
+  hold a pointer into another heap; P2 must therefore place every Static constant's value outside
+  any actor heap (in static data or an immutable area no collector frees), as it does for string
+  literals.
+- **What a function may read.** For every function and policy, the checker computes the confined
+  constants that running it may read: by name in its own body, or through anything it may run, to
+  a fixed point. What a body may run is what the constant-order rule follows: calls (methods,
+  generic instances and interface methods are resolved to their function by then), the policy of
+  a protected function, `authorize` and the test assertions, Seachest's function behind a hash
+  builtin, and a closure where it is created. Counting a closure where it is created is sound
+  because a function value is NotSendable and cannot be held by a Static constant: every closure
+  an actor calls was created by code the actor itself runs.
+- **Where the rule bites.** A9 checks the constructor and behaviours of each actor except
+  `actor Main`; the message names the chain of calls that reaches the constant. The way out is to
+  pass the value to the actor in a message or at spawn (it is copied, D1), or to make the
+  constant Static.
+
+`capstanc check --const-reads files...` checks the program and then prints one line
+`file:line: const-reads constant NAME: type: Static|confined` for every constant, and one line
+`file:line: const-reads f() reads A, B` for every function and policy that may read a confined
+constant (a closure is shown as `a closure`, an instance with its type arguments).
+`tests/confined/table.cap` covers each way a read can be reached.
+`capstanc check --const-reads-as-actor FUNCTION files...` applies the rule, through
+`check_confined_constants`, to one function as if it were the behaviour of an actor other than
+`actor Main`, so the rule and its message are tested before actors exist. Only one query flag is
+accepted at a time.
+
 ## Statements
 
 `T name = expr;`, `target = expr;`, `target += expr;`, `target -= expr;`, `if (cond) {...} else {...}`,
@@ -1125,6 +1174,7 @@ When the language gains a feature, add its area here and its tests together.
 | `decl.try` | `Result` and `?` error propagation |
 | `decl.closure` | function types and closures |
 | `concurrency.sendable` | the sendable classification (not yet stable): Static, Copy, Move, NotSendable |
+| `concurrency.confined` | constants confined (not yet stable): which constants are not Static, and which functions may read them |
 | `stmt.control` | `if`, `while`, `for`, `break`, `continue` |
 | `stmt.assign` | assignment and compound assignment, `++`, `--` |
 | `stmt.match` | `match`, exhaustiveness, bindings |

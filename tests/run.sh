@@ -1447,6 +1447,31 @@ if out="$($PY "$ROOT/tests/sendable/run.py" "$C" "$ROOT/tests/sendable/seachest/
 if out="$("$C" build -o "$tmp/x.c" --sendable "$ROOT/tests/sendable/table.cap" 2>&1)"; then bad "sendable" "--sendable accepted outside check"
 elif grep -qF -- "--sendable applies to check only" <<<"$out"; then ok "--sendable applies to check only"
 else bad "sendable" "$out"; fi
+# Concurrency A5: constants confined. Which constants are not Static and which functions may read
+# them, from `capstanc check --const-reads`, against the table's `// const-reads:` comments.
+section "constants confined: the summaries of reads of constants that are not Static (concurrency A5)"
+if out="$($PY "$ROOT/tests/confined/run.py" "$C" "$ROOT/tests/confined/table.cap" 2>&1)"; then ok "$out"; else bad "constants confined" "$out"; fi
+# Negative control: a changed row is caught.
+sed 's|// const-reads: direct() reads TABLE$|// const-reads: direct() reads NAMES|' "$ROOT/tests/confined/table.cap" >"$tmp/confined.cap"
+if out="$($PY "$ROOT/tests/confined/run.py" "$C" "$tmp/confined.cap" 2>&1)"; then bad "constants confined" "a changed row was not caught"
+elif grep -qF "summaries differ" <<<"$out"; then ok "constants confined: a changed row is caught"
+else bad "constants confined" "$out"; fi
+if out="$("$C" check --const-reads-as-actor hashes "$ROOT/tests/confined/table.cap" 2>&1)" && [[ -z "$out" ]]; then ok "constants confined: an actor may use the hash builtins (Seachest's constants are Static)"
+else bad "constants confined" "hashes() refused: $out"; fi
+if out="$("$C" build -o "$tmp/x.c" --const-reads "$ROOT/tests/confined/table.cap" 2>&1)"; then bad "constants confined" "--const-reads accepted outside check"
+elif grep -qF -- "--const-reads applies to check only" <<<"$out"; then ok "--const-reads applies to check only"
+else bad "constants confined" "$out"; fi
+# A9's rule through its entry point, check_confined_constants, applied to one function as if it
+# were the behaviour of an actor other than actor Main: refused with the chain, or accepted.
+if out="$("$C" check --const-reads-as-actor deeper "$ROOT/tests/confined/table.cap" 2>&1)"; then bad "constants confined" "deeper() accepted as an actor's behaviour"
+elif [[ "$(grep -c 'error\[CWE-567\]' <<<"$out")" == 2 ]] && grep -qF "function deeper (checked as the behaviour of an actor other than actor Main) may read constant 'TABLE'" <<<"$out" \
+  && grep -qF "through deeper(), which calls through(), which calls direct(), which reads constant 'TABLE' at" <<<"$out" && grep -qF "may read constant 'ORIGIN'" <<<"$out"; then ok "constants confined: a behaviour reading confined constants through calls is refused (CWE-567)"
+else bad "constants confined" "$out"; fi
+if out="$("$C" check --const-reads-as-actor statics "$ROOT/tests/confined/table.cap" 2>&1)" && [[ -z "$out" ]]; then ok "constants confined: a behaviour reading only Static constants is accepted"
+else bad "constants confined" "statics() refused: $out"; fi
+if out="$("$C" check --const-reads --sendable "$ROOT/tests/confined/table.cap" 2>&1)"; then bad "constants confined" "two query flags accepted"
+elif grep -qF "only one query flag at a time" <<<"$out"; then ok "only one query flag at a time"
+else bad "constants confined" "$out"; fi
 
 section "recovery: every independent syntax error reported in one run"
 for f in "$ROOT"/tests/recovery/*.cap; do
