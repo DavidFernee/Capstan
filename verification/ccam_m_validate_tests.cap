@@ -1,0 +1,700 @@
+// Conformance vectors for the CCAM v0.2-M validator (verification/ccam_m.cap).
+//
+// One accepted program that uses every admitted construct, and at least one rejected program
+// for each validation rule: each negative vector changes one thing in the accepted program and
+// names the error it must produce. Profile: docs/architecture/CCAM-V02-MANAGED.md.
+import "ccam_m.cap";
+
+// Registers of the base entry function.
+const int R_OUT = 0;
+const int R_EXIT = 1;
+const int R_I0 = 2;
+const int R_I1 = 3;
+const int R_B = 4;
+const int R_PT = 5;
+const int R_INTS = 6;
+const int R_S = 7;
+const int R_PTQ = 8;
+const int R_IQ = 9;
+const int R_SQ = 10;
+const int R_NODE = 11;
+const int R_NODEQ = 12;
+
+List<string> base_types() {
+    List<string> t = new List<string>();
+    t.push("cap out");
+    t.push("cap exit");
+    t.push("int");
+    t.push("int");
+    t.push("bool");
+    t.push("ref Pt");
+    t.push("ref Ints");
+    t.push("bytes trusted");
+    t.push("ref Pt?");
+    t.push("int?");
+    t.push("bytes trusted?");
+    t.push("ref Node");
+    t.push("ref Node?");
+    return t;
+}
+
+// An accepted program using every construct the validator admits.
+CCAMMProgram base() {
+    CCAMMProgram p = ccam_m_program("main");
+    p.manifest.push("out");
+    p.manifest.push("exit");
+    CCAMMDescriptor pt = ccam_m_record("Pt");
+    ccam_m_add_field(pt, "int", true);
+    ccam_m_add_field(pt, "int", false);
+    p.descriptors.push(pt);
+    p.descriptors.push(ccam_m_array("Ints", "int"));
+    CCAMMDescriptor node = ccam_m_record("Node");
+    ccam_m_add_field(node, "ref Node?", true);
+    ccam_m_add_field(node, "cap out", false);
+    p.descriptors.push(node);
+    CCAMMDescriptor circle = ccam_m_record("Circle");
+    ccam_m_add_field(circle, "int", false);
+    p.descriptors.push(circle);
+    p.descriptors.push(ccam_m_record("Square"));
+    List<string> members = new List<string>();
+    members.push("Circle");
+    members.push("Square");
+    p.descriptors.push(ccam_m_group("Shape", members));
+    p.literals.push(ccam_m_ascii("hello"));
+    p.diagnostics.push(new CCAMMDiagnostic{message: "index check", cwe: 125, location: "t.cap:1:1"});
+
+    CCAMMFunction f = ccam_m_function("main", base_types(), 2, "int");
+    List<CCAMMInstr> c = f.instructions;
+    c.push(ccam_m_const_i(R_I0, 2));                                           // 0
+    c.push(ccam_m_const_i(R_I1, 3));                                           // 1
+    c.push(ccam_m_op3("add_i", R_I0, R_I0, R_I1));                             // 2
+    c.push(ccam_m_op3("lt_i", R_B, R_I1, R_I0));                               // 3
+    c.push(ccam_m_op2("not_b", R_B, R_B));                                     // 4
+    c.push(ccam_m_const_b(R_B, true));                                         // 5
+    c.push(ccam_m_new_record(R_PT, "Pt", ccam_m_ints2(R_I0, R_I1)));           // 6
+    c.push(ccam_m_get_field(R_I1, R_PT, 1));                                   // 7
+    c.push(ccam_m_set_field(R_PT, 0, R_I1));                                   // 8
+    c.push(ccam_m_new_array(R_INTS, "Ints", R_I0, R_I1));                      // 9
+    c.push(ccam_m_op2("array_len", R_I0, R_INTS));                             // 10
+    c.push(ccam_m_op3("array_set", R_INTS, R_I1, R_I0));                       // 11
+    c.push(ccam_m_op3("array_get", R_I0, R_INTS, R_I1));                       // 12
+    c.push(ccam_m_op5("array_copy", R_INTS, R_I1, R_INTS, R_I1, R_I1));        // 13
+    c.push(ccam_m_bytes_lit(R_S, 0));                                          // 14
+    c.push(ccam_m_op2("bytes_len", R_I0, R_S));                                // 15
+    c.push(ccam_m_op3("bytes_at", R_I0, R_S, R_I1));                           // 16
+    c.push(ccam_m_op4("bytes_slice", R_S, R_S, R_I1, R_I1));                   // 17
+    c.push(ccam_m_op3("bytes_concat", R_S, R_S, R_S));                         // 18
+    c.push(ccam_m_op2("bytes_from_byte", R_S, R_I0));                          // 19
+    c.push(ccam_m_op3("bytes_eq", R_B, R_S, R_S));                             // 20
+    c.push(ccam_m_op3("bytes_cmp", R_I0, R_S, R_S));                           // 21
+    c.push(ccam_m_op2("int_to_bytes", R_S, R_I0));                             // 22
+    c.push(ccam_m_op2("some", R_PTQ, R_PT));                                   // 23
+    c.push(ccam_m_op2("unwrap", R_PT, R_PTQ));                                 // 24
+    c.push(ccam_m_op2("box", R_IQ, R_I0));                                     // 25
+    c.push(ccam_m_op1("const_none", R_SQ));                                    // 26
+    c.push(ccam_m_branch_none(R_SQ, 28, 28));                                  // 27
+    c.push(ccam_m_check(R_B, 0));                                              // 28
+    c.push(ccam_m_effect(0, false, R_OUT, "write_stdout", ccam_m_ints1(R_S))); // 29
+    c.push(ccam_m_effect(0, false, R_OUT, "flush", ccam_m_ints0()));           // 30
+    c.push(ccam_m_call(R_I0, true, "helper", ccam_m_ints1(R_I1)));             // 31
+    c.push(ccam_m_call(0, false, "nothing", ccam_m_ints0()));                  // 32
+    c.push(ccam_m_new_record(R_NODE, "Node", ccam_m_ints2(R_NODEQ, R_OUT)));   // 33
+    c.push(ccam_m_branch(R_B, 35, 36));                                        // 34
+    c.push(ccam_m_effect(0, false, R_EXIT, "exit", ccam_m_ints1(R_I0)));       // 35
+    c.push(ccam_m_op1("ret", R_I0));                                           // 36
+    p.functions.push(f);
+
+    List<string> ht = new List<string>();
+    ht.push("int");
+    ht.push("int");
+    CCAMMFunction h = ccam_m_function("helper", ht, 1, "int");
+    h.instructions.push(ccam_m_op3("mul_i", 1, 0, 0));
+    h.instructions.push(ccam_m_op1("ret", 1));
+    p.functions.push(h);
+
+    CCAMMFunction v = ccam_m_function("nothing", new List<string>(), 0, "void");
+    v.instructions.push(ccam_m_instr("ret_void"));
+    p.functions.push(v);
+    return p;
+}
+
+// ---------------------------------------------------------------------------------------------
+
+string verdict(CCAMMProgram p) {
+    CCAMMValidation v = ccam_m_validate(p);
+    if (v.ok) { return "ok"; }
+    return v.error;
+}
+
+CCAMMInstr at(CCAMMProgram p, int pc) { return p.functions[0].instructions[pc]; }
+
+void put(CCAMMProgram p, int pc, CCAMMInstr i) { p.functions[0].instructions[pc] = i; }
+
+test "v0.2-M: the base program is accepted" {
+    assert(verdict(base()) == "ok");
+}
+
+test "v0.2-M: profile and manifest" {
+    CCAMMProgram p = base();
+    p.profile = "ccam-0.1";
+    assert(verdict(p) == "wrong_profile");
+    p = base();
+    p.manifest.push("network");
+    assert(verdict(p) == "invalid_capability_kind");
+    p = base();
+    p.manifest.push("out");
+    assert(verdict(p) == "invalid_manifest");
+}
+
+test "v0.2-M: descriptor table" {
+    CCAMMProgram p = base();
+    p.descriptors[0].name = "9Pt";
+    assert(verdict(p) == "invalid_descriptor_name");
+    p = base();
+    p.descriptors[1].name = "Pt";
+    assert(verdict(p) == "duplicate_descriptor");
+    p = base();
+    p.descriptors[1].kind = "map";
+    assert(verdict(p) == "invalid_descriptor_kind");
+    p = base();
+    p.descriptors[0].element = "int";
+    assert(verdict(p) == "descriptor_shape");
+    p = base();
+    p.descriptors[1].members.push("Pt");
+    assert(verdict(p) == "descriptor_shape");
+    p = base();
+    ccam_m_add_field(p.descriptors[5], "int", false);
+    assert(verdict(p) == "descriptor_shape");
+    p = base();
+    ccam_m_add_field(p.descriptors[0], "ref Missing", false);
+    assert(verdict(p) == "unknown_descriptor");
+    p = base();
+    p.descriptors.push(ccam_m_array("Caps", "cap out"));
+    assert(verdict(p) == "capability_in_array");
+    p = base();
+    CCAMMDescriptor holder = ccam_m_record("Holder");
+    ccam_m_add_field(holder, "cap env", false);
+    p.descriptors.push(holder);
+    assert(verdict(p) == "capability_not_in_manifest");
+    p = base();
+    p.descriptors.push(ccam_m_group("Empty", new List<string>()));
+    assert(verdict(p) == "empty_variant_group");
+    p = base();
+    List<string> m = new List<string>();
+    m.push("Ints");
+    p.descriptors.push(ccam_m_group("Bad", m));
+    assert(verdict(p) == "variant_member_not_record");
+    p = base();
+    p.descriptors[5].members.push("Circle");
+    assert(verdict(p) == "duplicate_variant_member");
+    p = base();
+    List<string> m2 = new List<string>();
+    m2.push("Circle");
+    p.descriptors.push(ccam_m_group("Other", m2));
+    assert(verdict(p) == "undecided:Q-V2");
+    p = base();
+    List<string> m3 = new List<string>();
+    m3.push("Missing");
+    p.descriptors.push(ccam_m_group("Other", m3));
+    assert(verdict(p) == "unknown_descriptor");
+}
+
+test "v0.2-M: register type tags are closed" {
+    List<string> bad = new List<string>();
+    bad.push("Int");
+    bad.push("int ?");
+    bad.push("ref");
+    bad.push("ref ");
+    bad.push("ref  Pt");
+    bad.push("bytes");
+    bad.push("void");
+    bad.push("cap out?");
+    bad.push("int??");
+    bad.push("");
+    for (int i = 0; i < bad.len(); i += 1) {
+        CCAMMProgram p = base();
+        p.functions[1].register_types.push(bad[i]);
+        string v = verdict(p);
+        assert(v == "invalid_type");
+    }
+    CCAMMProgram p = base();
+    p.functions[1].register_types.push("bytes untrusted");
+    assert(verdict(p) == "invalid_label");
+    p = base();
+    p.functions[1].register_types.push("cap net");
+    assert(verdict(p) == "invalid_capability_kind");
+    p = base();
+    p.functions[1].register_types.push("ref Gone?");
+    assert(verdict(p) == "unknown_descriptor");
+    p = base();
+    p.functions[1].register_types.push("cap env");
+    assert(verdict(p) == "capability_not_in_manifest");
+    p = base();
+    p.functions[2].return_type = "cap args";
+    assert(verdict(p) == "capability_not_in_manifest");
+    p = base();
+    p.functions[2].return_type = "Void";
+    assert(verdict(p) == "invalid_type");
+}
+
+test "v0.2-M: labels other than trusted wait for the label checker" {
+    CCAMMProgram p = base();
+    p.functions[1].register_types.push("bytes tainted");
+    assert(verdict(p) == "label_not_admitted");
+    p = base();
+    ccam_m_add_field(p.descriptors[0], "bytes secret", false);
+    assert(verdict(p) == "label_not_admitted");
+    p = base();
+    p.descriptors[1].element = "bytes html?";
+    assert(verdict(p) == "label_not_admitted");
+    p = base();
+    p.functions[2].return_type = "bytes log";
+    assert(verdict(p) == "label_not_admitted");
+}
+
+test "v0.2-M: literal and diagnostic tables" {
+    CCAMMProgram p = base();
+    p.literals[0].push(256);
+    assert(verdict(p) == "invalid_literal_byte");
+    p = base();
+    p.literals[0].push(-1);
+    assert(verdict(p) == "invalid_literal_byte");
+    p = base();
+    p.diagnostics[0].message = "";
+    assert(verdict(p) == "invalid_diagnostic");
+    p = base();
+    p.diagnostics[0].cwe = 0;
+    assert(verdict(p) == "invalid_diagnostic");
+}
+
+test "v0.2-M: functions and the entry" {
+    CCAMMProgram p = base();
+    p.functions = new List<CCAMMFunction>();
+    assert(verdict(p) == "no_functions");
+    // Function names follow v0.1 (M-SUB-01): any non-empty UTF-8 text without NUL, at most
+    // 1,024 bytes.
+    List<string> bad_names = new List<string>();
+    bad_names.push("");
+    bad_names.push("a" + char_str(0) + "b");
+    bad_names.push("x" + char_str(0xFF));
+    bad_names.push(char_str(0xC3));
+    bad_names.push(char_str(0xC0) + char_str(0x80));
+    bad_names.push(char_str(0xED) + char_str(0xA0) + char_str(0x80));
+    bad_names.push(char_str(0xF4) + char_str(0x90) + char_str(0x80) + char_str(0x80));
+    string long_name = "";
+    for (int i = 0; i < 1025; i += 1) { long_name = long_name + "n"; }
+    bad_names.push(long_name);
+    for (int i = 0; i < bad_names.len(); i += 1) {
+        p = base();
+        p.functions[1].name = bad_names[i];
+        assert(verdict(p) == "invalid_function_name");
+    }
+    p = base();
+    p.functions[2].name = "f-" + char_str(0xC3) + char_str(0xBC) + " 1";
+    put(p, 32, ccam_m_call(0, false, p.functions[2].name, ccam_m_ints0()));
+    assert(verdict(p) == "ok");
+    p = base();
+    p.functions[2].name = long_name.slice(0, 1024);
+    put(p, 32, ccam_m_call(0, false, p.functions[2].name, ccam_m_ints0()));
+    assert(verdict(p) == "ok");
+    p = base();
+    p.functions[2].name = "helper";
+    assert(verdict(p) == "duplicate_function");
+    p = base();
+    p.functions[2].instructions = new List<CCAMMInstr>();
+    assert(verdict(p) == "empty_function");
+    p = base();
+    p.functions[1].parameter_count = 3;
+    assert(verdict(p) == "invalid_parameter_count");
+    p = base();
+    p.functions[1].parameter_count = -1;
+    assert(verdict(p) == "invalid_parameter_count");
+    p = base();
+    p.entry = "missing";
+    assert(verdict(p) == "invalid_entry");
+    p = base();
+    p.entry = "helper";
+    assert(verdict(p) == "entry_signature");
+    p = base();
+    p.manifest = new List<string>();
+    p.manifest.push("exit");
+    p.manifest.push("out");
+    assert(verdict(p) == "entry_signature");
+    p = base();
+    p.functions[0].parameter_count = 1;
+    assert(verdict(p) == "entry_signature");
+    p = base();
+    p.functions[0].return_type = "int?";
+    assert(verdict(p) == "entry_signature");
+}
+
+test "v0.2-M: instruction objects are closed" {
+    CCAMMProgram p = base();
+    at(p, 2).regs.push(R_I0);
+    assert(verdict(p) == "instruction_shape");
+    p = base();
+    at(p, 2).imm = 1;
+    assert(verdict(p) == "instruction_shape");
+    p = base();
+    at(p, 2).name = "x";
+    assert(verdict(p) == "instruction_shape");
+    p = base();
+    at(p, 2).args.push(R_I0);
+    assert(verdict(p) == "instruction_shape");
+    p = base();
+    at(p, 0).flag = true;
+    assert(verdict(p) == "instruction_shape");
+    p = base();
+    at(p, 2).has_dst = true;
+    assert(verdict(p) == "instruction_shape");
+    p = base();
+    at(p, 34).targets.push(0);
+    assert(verdict(p) == "instruction_shape");
+    p = base();
+    put(p, 2, ccam_m_op3("add_f", R_I0, R_I0, R_I1));
+    assert(verdict(p) == "unknown_opcode");
+}
+
+test "v0.2-M: v0.1 operand rules" {
+    CCAMMProgram p = base();
+    put(p, 2, ccam_m_op3("add_i", R_I0, R_I0, 99));
+    assert(verdict(p) == "invalid_register");
+    p = base();
+    put(p, 2, ccam_m_op3("add_i", R_I0, R_I0, -1));
+    assert(verdict(p) == "invalid_register");
+    p = base();
+    put(p, 2, ccam_m_op3("sub_i", R_I0, R_B, R_I1));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 3, ccam_m_op3("eq_i", R_I0, R_I1, R_I0));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 5, ccam_m_const_b(R_I0, true));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 2, ccam_m_op2("move", R_I0, R_B));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 2, ccam_m_op2("move", R_PTQ, R_PT));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 34, ccam_m_branch(R_B, 35, 37));
+    assert(verdict(p) == "invalid_target");
+    p = base();
+    put(p, 34, ccam_m_branch(R_I0, 35, 36));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 34, ccam_m_jump(-1));
+    assert(verdict(p) == "invalid_target");
+    p = base();
+    put(p, 36, ccam_m_trap("Bad"));
+    assert(verdict(p) == "invalid_trap_reason");
+    p = base();
+    put(p, 36, ccam_m_trap("stop_here"));
+    assert(verdict(p) == "ok");
+    p = base();
+    put(p, 36, ccam_m_op1("ret", R_B));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 36, ccam_m_instr("ret_void"));
+    assert(verdict(p) == "return_type");
+    p = base();
+    p.functions[2].instructions[0] = ccam_m_op1("ret", 0);
+    assert(verdict(p) == "invalid_register");
+}
+
+test "v0.2-M: calls" {
+    CCAMMProgram p = base();
+    put(p, 31, ccam_m_call(R_I0, true, "absent", ccam_m_ints1(R_I1)));
+    assert(verdict(p) == "unknown_function");
+    p = base();
+    put(p, 31, ccam_m_call(R_I0, true, "helper", ccam_m_ints2(R_I1, R_I1)));
+    assert(verdict(p) == "call_arity");
+    p = base();
+    put(p, 31, ccam_m_call(R_I0, true, "helper", ccam_m_ints1(R_B)));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 31, ccam_m_call(0, false, "helper", ccam_m_ints1(R_I1)));
+    assert(verdict(p) == "call_destination");
+    p = base();
+    put(p, 32, ccam_m_call(R_I0, true, "nothing", ccam_m_ints0()));
+    assert(verdict(p) == "call_destination");
+    p = base();
+    put(p, 31, ccam_m_call(R_B, true, "helper", ccam_m_ints1(R_I1)));
+    assert(verdict(p) == "type_mismatch");
+}
+
+test "v0.2-M: records" {
+    CCAMMProgram p = base();
+    put(p, 6, ccam_m_new_record(R_PT, "Ints", ccam_m_ints2(R_I0, R_I1)));
+    assert(verdict(p) == "descriptor_mismatch");
+    p = base();
+    put(p, 6, ccam_m_new_record(R_PT, "Pt", ccam_m_ints1(R_I0)));
+    assert(verdict(p) == "undecided:Q-R1");
+    p = base();
+    put(p, 6, ccam_m_new_record(R_PT, "Pt", ccam_m_ints2(R_I0, R_B)));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 6, ccam_m_new_record(R_PTQ, "Pt", ccam_m_ints2(R_I0, R_I1)));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 6, ccam_m_new_record(R_INTS, "Ints", ccam_m_ints0()));
+    assert(verdict(p) == "descriptor_mismatch");
+    p = base();
+    put(p, 7, ccam_m_get_field(R_I1, R_PT, 2));
+    assert(verdict(p) == "invalid_field");
+    p = base();
+    put(p, 7, ccam_m_get_field(R_I1, R_PTQ, 1));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 7, ccam_m_get_field(R_B, R_PT, 1));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 8, ccam_m_set_field(R_PT, 1, R_I1));
+    assert(verdict(p) == "immutable_field");
+    p = base();
+    put(p, 8, ccam_m_set_field(R_PT, -1, R_I1));
+    assert(verdict(p) == "invalid_field");
+}
+
+test "v0.2-M: arrays" {
+    CCAMMProgram p = base();
+    put(p, 9, ccam_m_new_array(R_INTS, "Ints", R_I0, R_B));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 9, ccam_m_new_array(R_INTS, "Pt", R_I0, R_I1));
+    assert(verdict(p) == "descriptor_mismatch");
+    p = base();
+    put(p, 9, ccam_m_new_array(R_PT, "Pt", R_I0, R_I1));
+    assert(verdict(p) == "descriptor_mismatch");
+    p = base();
+    put(p, 9, ccam_m_new_array(R_INTS, "Ints", R_B, R_I1));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 10, ccam_m_op2("array_len", R_B, R_INTS));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 12, ccam_m_op3("array_get", R_I0, R_INTS, R_B));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 12, ccam_m_op3("array_get", R_B, R_INTS, R_I1));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 11, ccam_m_op3("array_set", R_PT, R_I1, R_I0));
+    assert(verdict(p) == "descriptor_mismatch");
+    p = base();
+    p.descriptors.push(ccam_m_array("Ints2", "int"));
+    p.functions[0].register_types.push("ref Ints2");
+    put(p, 13, ccam_m_op5("array_copy", R_INTS, R_I1, 13, R_I1, R_I1));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 13, ccam_m_op5("array_copy", R_INTS, R_B, R_INTS, R_I1, R_I1));
+    assert(verdict(p) == "type_mismatch");
+}
+
+test "v0.2-M: byte strings" {
+    CCAMMProgram p = base();
+    put(p, 14, ccam_m_bytes_lit(R_S, 1));
+    assert(verdict(p) == "invalid_literal");
+    p = base();
+    put(p, 14, ccam_m_bytes_lit(R_SQ, 0));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 15, ccam_m_op2("bytes_len", R_I0, R_SQ));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 16, ccam_m_op3("bytes_at", R_I0, R_S, R_B));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 17, ccam_m_op4("bytes_slice", R_SQ, R_S, R_I1, R_I1));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 18, ccam_m_op3("bytes_concat", R_S, R_S, R_I0));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 19, ccam_m_op2("bytes_from_byte", R_S, R_B));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 20, ccam_m_op3("bytes_eq", R_I0, R_S, R_S));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 21, ccam_m_op3("bytes_cmp", R_B, R_S, R_S));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 22, ccam_m_op2("int_to_bytes", R_SQ, R_I0));
+    assert(verdict(p) == "type_mismatch");
+}
+
+test "v0.2-M: optionals" {
+    CCAMMProgram p = base();
+    put(p, 23, ccam_m_op2("some", R_IQ, R_I0));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 23, ccam_m_op2("some", R_SQ, R_PT));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 23, ccam_m_op2("some", R_PT, R_PT));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 24, ccam_m_op2("unwrap", R_PT, R_NODEQ));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 25, ccam_m_op2("box", R_IQ, R_B));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 25, ccam_m_op2("box", R_I0, R_I0));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 25, ccam_m_op2("unbox", R_I0, R_IQ));
+    assert(verdict(p) == "undecided:Q-O1");
+    p = base();
+    put(p, 26, ccam_m_op1("const_none", R_S));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 27, ccam_m_branch_none(R_S, 28, 28));
+    assert(verdict(p) == "type_mismatch");
+}
+
+test "v0.2-M: checks, effects and capabilities" {
+    CCAMMProgram p = base();
+    put(p, 28, ccam_m_check(R_B, 1));
+    assert(verdict(p) == "invalid_diagnostic");
+    p = base();
+    put(p, 28, ccam_m_check(R_I0, 0));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 29, ccam_m_effect(0, false, R_EXIT, "write_stdout", ccam_m_ints1(R_S)));
+    assert(verdict(p) == "unknown_effect");
+    p = base();
+    put(p, 29, ccam_m_effect(0, false, R_I0, "write_stdout", ccam_m_ints1(R_S)));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 29, ccam_m_effect(R_I0, true, R_OUT, "write_stdout", ccam_m_ints1(R_S)));
+    assert(verdict(p) == "effect_signature");
+    p = base();
+    put(p, 29, ccam_m_effect(0, false, R_OUT, "write_stdout", ccam_m_ints1(R_SQ)));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 30, ccam_m_effect(0, false, R_OUT, "flush", ccam_m_ints1(R_S)));
+    assert(verdict(p) == "effect_signature");
+    p = base();
+    put(p, 35, ccam_m_effect(0, false, R_EXIT, "exit", ccam_m_ints1(R_B)));
+    assert(verdict(p) == "type_mismatch");
+    p = base();
+    put(p, 35, ccam_m_effect(0, false, R_EXIT, "exit", ccam_m_ints0()));
+    assert(verdict(p) == "effect_signature");
+    p = base();
+    put(p, 29, ccam_m_effect(0, false, R_OUT, "read_line", ccam_m_ints0()));
+    assert(verdict(p) == "unknown_effect");
+}
+
+// A one-function program with the given manifest; registers: the capabilities in manifest
+// order, then `int`, `bytes trusted`.
+CCAMMProgram caps_program(List<string> manifest) {
+    CCAMMProgram p = ccam_m_program("main");
+    List<string> t = new List<string>();
+    for (int i = 0; i < manifest.len(); i += 1) {
+        p.manifest.push(manifest[i]);
+        t.push("cap " + manifest[i]);
+    }
+    t.push("int");
+    t.push("bytes trusted");
+    CCAMMFunction f = ccam_m_function("main", t, manifest.len(), "int");
+    f.instructions.push(ccam_m_const_i(manifest.len(), 0));
+    f.instructions.push(ccam_m_op1("ret", manifest.len()));
+    p.functions.push(f);
+    return p;
+}
+
+test "v0.2-M: effects the profile leaves open are undecided" {
+    List<string> m = new List<string>();
+    m.push("args");
+    m.push("in");
+    m.push("env");
+    m.push("fs_read");
+    m.push("fs_write");
+    m.push("random");
+    CCAMMProgram p = caps_program(m);
+    assert(verdict(p) == "ok");
+    put(p, 0, ccam_m_effect(6, true, 0, "arg_count", ccam_m_ints0()));
+    assert(verdict(p) == "ok");
+    put(p, 0, ccam_m_effect(7, true, 0, "arg", ccam_m_ints2(6, 6)));
+    assert(verdict(p) == "undecided:Q-E1");
+    put(p, 0, ccam_m_effect(7, true, 1, "read_line", ccam_m_ints0()));
+    assert(verdict(p) == "undecided:Q-E1");
+    put(p, 0, ccam_m_effect(7, true, 2, "env", ccam_m_ints2(7, 6)));
+    assert(verdict(p) == "undecided:Q-E1");
+    put(p, 0, ccam_m_effect(7, true, 3, "read_file", ccam_m_ints2(7, 6)));
+    assert(verdict(p) == "undecided:Q-E1");
+    put(p, 0, ccam_m_effect(6, true, 4, "write_file", ccam_m_ints2(7, 7)));
+    assert(verdict(p) == "undecided:Q-E1");
+    put(p, 0, ccam_m_effect(7, true, 5, "random_bytes", ccam_m_ints1(6)));
+    assert(verdict(p) == "undecided:Q-E1");
+    put(p, 0, ccam_m_effect(6, true, 0, "arg_count", ccam_m_ints1(6)));
+    assert(verdict(p) == "effect_signature");
+    put(p, 0, ccam_m_effect(7, true, 0, "arg_count", ccam_m_ints0()));
+    assert(verdict(p) == "type_mismatch");
+}
+
+test "v0.2-M: instructions the profile leaves open are undecided" {
+    CCAMMProgram p = base();
+    put(p, 2, ccam_m_op2("match_tag", R_PT, R_I0));
+    assert(verdict(p) == "undecided:Q-V1");
+    put(p, 2, ccam_m_op3("ref_same", R_B, R_PT, R_PT));
+    assert(verdict(p) == "undecided:Q-R3");
+    put(p, 2, ccam_m_relabel(R_S, R_S, "taint"));
+    assert(verdict(p) == "undecided:Q-L2");
+    put(p, 2, ccam_m_op1("intrinsic", R_S));
+    assert(verdict(p) == "undecided:Q-I1");
+    put(p, 2, ccam_m_op3("secret_eq", R_B, R_S, R_S));
+    assert(verdict(p) == "label_not_admitted");
+}
+
+test "v0.2-M: control flow may not fall off a function" {
+    CCAMMProgram p = base();
+    put(p, 36, ccam_m_op2("move", R_I0, R_I0));
+    CCAMMValidation v = ccam_m_validate(p);
+    assert(!v.ok && v.error == "falls_off_function" && v.function == 0 && v.pc == 36);
+    // An unreachable last instruction may be anything well formed.
+    p = base();
+    p.functions[0].instructions.push(ccam_m_op2("move", R_I0, R_I0));
+    assert(verdict(p) == "ok");
+    // A reachable infinite loop is allowed.
+    p = base();
+    put(p, 36, ccam_m_jump(36));
+    assert(verdict(p) == "ok");
+}
+
+test "v0.2-M: errors carry their location" {
+    CCAMMProgram p = base();
+    put(p, 12, ccam_m_op3("array_get", R_I0, R_INTS, R_B));
+    CCAMMValidation v = ccam_m_validate(p);
+    assert(!v.ok && v.function == 0 && v.pc == 12);
+    if (let _x = v.validated) { assert(false); }
+}
+
+test "v0.2-M: the validated program is a copy" {
+    CCAMMProgram p = base();
+    CCAMMValidation v = ccam_m_validate(p);
+    assert(v.ok);
+    put(p, 2, ccam_m_op3("add_i", R_I0, R_B, 99));
+    p.descriptors[0].fields[0].type = "bool";
+    p.literals[0][0] = 999;
+    if (let ok = v.validated) {
+        assert(ccam_m_v_functions(ok)[0].instructions[2].regs[2] == R_I1);
+        assert(ccam_m_v_descs(ok)[0].field_types[0].kind == CCAM_M_INT);
+        List<List<int>> lits = ccam_m_v_literals(ok);
+        assert(lits[0][0] == 'h');
+        // The accessors hand out copies: changing one changes nothing validated.
+        lits[0][0] = 0;
+        ccam_m_v_functions(ok)[0].instructions[2].regs[2] = 99;
+        ccam_m_v_descs(ok)[0].field_mutable[1] = true;
+        assert(ccam_m_v_literals(ok)[0][0] == 'h');
+        assert(ccam_m_v_functions(ok)[0].instructions[2].regs[2] == R_I1);
+        assert(!ccam_m_v_descs(ok)[0].field_mutable[1]);
+        assert(ccam_m_v_entry(ok) == 0 && ccam_m_v_manifest(ok).len() == 2);
+        assert(ccam_m_v_diagnostics(ok)[0].cwe == 125);
+    } else {
+        assert(false);
+    }
+}

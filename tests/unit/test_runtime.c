@@ -2116,6 +2116,31 @@ static void test_gc_generational_policy(void) {
     cap_gc.since = cap_gc.threshold;
     CHECK(cap_gc_alloc(room + 1, 1) != NULL);
     CHECK(cap_gc.full_total == fulls + 1 && cap_gc.minor_total == minors + 1);
+    /* The heap-growth rule: a collection is full once the heap has grown by more than M
+       since the last full collection left it; at exactly M it is still minor. */
+    cap_gc_collect();
+    size_t saved_heap_at_full = cap_gc.heap_at_full;
+    CHECK(saved_heap_at_full == cap_gc.heap);
+    CHECK(cap_gc.heap > M + 1);                            /* so that heap - M - 1 below is meaningful */
+    cap_gc.heap_at_full = cap_gc.heap - M;
+    minors = cap_gc.minor_total;
+    fulls = cap_gc.full_total;
+    cap_gc_collect_kind(0);
+    CHECK(cap_gc.minor_total == minors + 1 && cap_gc.full_total == fulls);
+    cap_gc.heap_at_full = cap_gc.heap - M - 1;
+    cap_gc_collect_kind(0);
+    CHECK(cap_gc.full_total == fulls + 1);
+    /* Under a heap limit every collection is full once more than an eighth of it is in use. */
+    size_t saved_limit = cap_gc.max_heap;
+    cap_gc.max_heap = 8 * cap_gc.heap;
+    minors = cap_gc.minor_total;
+    fulls = cap_gc.full_total;
+    cap_gc_collect_kind(0);
+    CHECK(cap_gc.minor_total == minors + 1);
+    cap_gc.max_heap = 8 * cap_gc.heap - 8;
+    cap_gc_collect_kind(0);
+    CHECK(cap_gc.full_total == fulls + 1);
+    cap_gc.max_heap = saved_limit;
     cap_gc.live_at_full = saved_at_full;
     cap_gc.gen = saved_gen;
     cap_gc.barriered = saved_barriered;
