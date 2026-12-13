@@ -704,9 +704,10 @@ The tests that use only `api.cap` are not listed.
 The compiler had a second role, `PRIV_SEACHEST_INTERNAL` (8), for the three modules that called
 `sc_sha256` (`compiler/native.cap`, `compiler/seachest_pin.cap`, `compiler/privileged_pin.cap`).
 Decision 12 of 13 December 2026 removed it with its list (`PRIV_SEACHEST_COMPILER`): the compiler
-now hashes through Seachest's public interface, on a digest-only handle
-(`seachest_open_digests()`, opened once per run in `compiler/digests.cap`), and any error from it
-stops the compiler. Bit 8 is not reused. So no production build reaches Seachest's internals.
+now hashes through Seachest's public, handle-free digest (`seachest_sha256_unapproved()` in
+`lib/seachest/sha256_public.cap`, called from `compiler/digests.cap`; decision 13 amended decision
+12 to avoid a module handle in the compiler), and any refusal stops the compiler. The compiler
+includes only that file, its checks (`sha256_kat.cap`) and `sha256.cap` of Seachest. Bit 8 is not reused. So no production build reaches Seachest's internals.
 
 The role counts only in a build that passes `--seachest-tests`, which only the test toolchain
 accepts, and `--release` refuses that flag (exit 2) for every command that makes a program
@@ -793,8 +794,8 @@ modules) is in the test table only, and the last two are *gated*: held only unde
 - `bin/capstan`, run as `capstan`, refuses both options before running anything.
 - The native drivers refuse both options.
 - The production table pins no Seachest test and no test module.
-- The compiler has no Seachest role: it hashes through Seachest's public digest-only handle
-  (decision 12, 13 December 2026). So the compiler builds itself, its language server and its
+- The compiler has no Seachest role: it hashes through Seachest's public, handle-free digest
+  (decisions 12 and 13, 13 December 2026). So the compiler builds itself, its language server and its
   native drivers with no test option, and reaches no internal of Seachest.
 - `compiler/authority_test.cap` is the only implementation of a test grant:
   - `--seachest-tests` marks the build as Seachest's own tests, so the texts the test table pins

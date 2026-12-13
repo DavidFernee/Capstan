@@ -36,8 +36,6 @@ export void native_usage() {
 
 int main() {
     List<Tainted> arguments = args(4096, 4096, 16777216);
-    // The run's one digest-only Seachest handle, opened on its first digest (compiler/digests.cap).
-    CompilerDigests digests = compiler_digests();
     Ctx context = new Ctx{
         files: new List<string>(),
         sources: new List<Tainted>(),
@@ -172,8 +170,8 @@ int main() {
         if (let source = loaded) {
             budget.source_bytes += source.len();
             context.sources.push(source);
-            members[file_index] = seachest_member(digests, path, source);
-            if (seachest_copy_differs(digests, path, source)) {
+            members[file_index] = seachest_member(path, source);
+            if (seachest_copy_differs(path, source)) {
                 report(context, file_index, 0, true, "CWE-494",
                     "lib/seachest/" + seachest_rel(path) + " is not Seachest as this compiler pins it (its text differs from the compiler's copy or SHA-256, or it is no file of Seachest); a modified, substituted or added Seachest file is refused");
                 continue;
@@ -232,7 +230,7 @@ int main() {
     // Which files are privileged (option A, and Seachest's test authority), as the compiler decides
     // it: by their content (compiler/privileged_pin.cap), never by their path.
     List<int> privileges = new List<int>();
-    for (int pf = 0; pf < context.sources.len(); pf += 1) { privileges.push(privileged_member(digests, context.sources[pf])); }
+    for (int pf = 0; pf < context.sources.len(); pf += 1) { privileges.push(privileged_member(context.sources[pf])); }
     checker.privileged_files = privileges;
     check_program(checker, declarations, true);
     print_diags(context);

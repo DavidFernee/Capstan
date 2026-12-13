@@ -78,12 +78,18 @@ needs one algorithm only.
 Each algorithm's **known-answer self-test** runs the first time that algorithm is used, and
 the result is remembered. `seachest_self_test(m)` reruns all of them, and the integrity test.
 
-`seachest_open_digests()` returns a **digest-only handle**, for a program that only hashes (the
-Capstan compiler uses one). Opening it does steps 1 and 2 but not 3: it has no DRBG, so it
+`seachest_open_digests()` returns a **digest-only handle**, for a program that only hashes and
+wants approved digests. Opening it does steps 1 and 2 but not 3: it has no DRBG, so it
 skips the entropy source's start-up and memory. It serves `seachest_sha256` and
 `seachest_digest` (and the status, self-test and zeroise services); every other service
 returns `Error` with the reason "digest-only handle", without putting the module in the error
 state. Its digests are approved on the same terms as `seachest_open()`'s.
+
+`seachest_sha256_unapproved(msg)` (import `lib/seachest/sha256_public.cap`, not `api.cap`) gives a
+SHA-256 digest with **no handle at all**: it runs SHA-256's known-answer test before each digest
+and refuses in the error state, but runs no integrity test, so its result
+(`SeachestUnapprovedDigest.Ok(digest, approved)`) always has `approved = false`. The Capstan
+compiler hashes with it. Use a handle when you need an approved digest.
 
 `seachest_status(m)` reports:
 
@@ -409,8 +415,9 @@ it can see a password flowing in.
   one with a KEM, or wrap it under a key-wrapping key both can use.
 - **Choose a GCM IV.** Reused IVs break GCM, so Seachest makes them.
 - **Get a raw ECDH or ML-KEM shared secret.** It goes through the KDF first.
-- **Call Seachest's internals.** Only `lib/seachest/api.cap` is public. Its own helpers are
-  `private`, and the other files' functions are refused outside `lib/seachest/` (CWE-284).
+- **Call Seachest's internals.** Only `lib/seachest/api.cap` and `lib/seachest/sha256_public.cap`
+  are public. api.cap's own helpers are `private`, and the other files' functions are refused
+  outside `lib/seachest/` (CWE-284).
 - **Draw OS randomness yourself.** `os_random_bytes` is reserved for Seachest; use
   `seachest_random`.
 - **Recover from the error state** without a new process.

@@ -657,7 +657,6 @@ struct Server {
     List<Doc> docs;
     JParse jp;
     StandardOutput so;  // the JSON-RPC stream to the client
-    CompilerDigests digests;  // the server's one digest-only Seachest handle, opened on first use (compiler/digests.cap)
 }
 
 // Send one message: the Content-Length header, then the body.
@@ -1101,15 +1100,15 @@ Ctx check_doc(Server srv, Doc doc, List<string> names, List<int> at_line, List<i
         // file's name, never by its path (compiler/seachest_pin.cap).
         List<bool> members = new List<bool>();
         for (int sf = 0; sf < ctx.files.len() && sf < ctx.sources.len(); sf += 1) {
-            members.push(seachest_member(srv.digests, ctx.files[sf], ctx.sources[sf]));
+            members.push(seachest_member(ctx.files[sf], ctx.sources[sf]));
         }
         c.seachest_files = members;
         // Which files are privileged (option A), as the compiler decides it: by their content.
         List<int> privileges = new List<int>();
         for (int pf = 0; pf < ctx.sources.len(); pf += 1) {
-            int p = privileged_member(srv.digests, ctx.sources[pf]);
+            int p = privileged_member(ctx.sources[pf]);
             // The test table's gated rows count only with privilegedTests (option B), never in a release check.
-            if (srv.privileged_tests && !srv.release) { p = p | test_gated_privileges(privileged_gated(srv.digests, ctx.sources[pf])); }
+            if (srv.privileged_tests && !srv.release) { p = p | test_gated_privileges(privileged_gated(ctx.sources[pf])); }
             privileges.push(p);
         }
         // As capstanc --privileged-tests: every privilege for the document itself (file 0), the one
@@ -1445,7 +1444,7 @@ void framing_error(StandardOutput so, string why) {
 }
 
 int serve(StandardOutput so, Directory? work, Directory? std) {
-    Server srv = new Server{state: S_NEW, utf8: false, strict: false, release: false, privileged_tests: false, root: taint(""), stdlib: "", work: work, std: std, docs: new List<Doc>(), jp: new JParse{s: taint(""), pos: 0, err: "", values: 0, string_bytes: 0, string_parts: 0}, so: so, digests: compiler_digests()};
+    Server srv = new Server{state: S_NEW, utf8: false, strict: false, release: false, privileged_tests: false, root: taint(""), stdlib: "", work: work, std: std, docs: new List<Doc>(), jp: new JParse{s: taint(""), pos: 0, err: "", values: 0, string_bytes: 0, string_parts: 0}, so: so};
     // T1: `capstan lsp` passes --stdlib with its own lib/std, so `import std "name";` is checked
     // against the library the compiler uses. Nothing else sets it.
     List<Tainted> a = args(2, 4096, 8192);

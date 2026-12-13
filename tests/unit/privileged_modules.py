@@ -238,9 +238,9 @@ def check_compiler(root, capstanc, src, work):
 
 
 def copy_seachest_beside(root, src, folder):
-    """The compiler imports lib/seachest/api.cap, which imports the rest of Seachest: a copy of the
-    compiler's sources with api.cap in folder needs Seachest's other files beside it."""
-    if "lib/seachest/api.cap" in src:
+    """The compiler's Seachest files import others of Seachest (sha256_public.cap imports
+    sha256_kat.cap): a copy of the compiler's sources needs Seachest's other files beside them."""
+    if any(f.startswith("lib/seachest/") for f in src):
         seachest = os.path.join(root, "lib", "seachest")
         for n in sorted(os.listdir(seachest)):
             if n.endswith(".cap") and not os.path.exists(os.path.join(folder, n)):
@@ -250,7 +250,7 @@ def copy_seachest_beside(root, src, folder):
 # The compiler modules that called sc_sha256 before decision 12, and the call each now makes
 # through Seachest's public interface (compiler/digests.cap) instead.
 FORMER_INTERNAL_CALLERS = ("compiler/native.cap", "compiler/seachest_pin.cap", "compiler/privileged_pin.cap")
-PUBLIC_CALL = "compiler_sha256(digests, "
+PUBLIC_CALL = "compiler_sha256("
 
 
 def check_no_seachest_role(root, capstanc, src, work, test):
@@ -450,7 +450,7 @@ def check_closure(root, capstanc, src, table, work):
     driver = os.path.join(ver, "native_driver.cap")
     shutil.copy(os.path.join(root, "tools", "native_driver.cap"), driver)
     front = [os.path.join(root, f) for f in ("compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap",
-                                             "compiler/seachest_embed.cap", "lib/seachest/api.cap", "compiler/digests.cap", "compiler/seachest_pin.cap",
+                                             "compiler/seachest_embed.cap", "lib/seachest/sha256.cap", "lib/seachest/sha256_public.cap", "compiler/digests.cap", "compiler/seachest_pin.cap",
                                              "compiler/privileged_pin.cap", table)]
     backend = [os.path.join(ver, f) for f in ("ccam_core.cap", "ccam_calls.cap", "ccam_lowering.cap", "ccam_native_x64.cap", "ccam_direct_elf.cap")]
     code, out = run([capstanc, "check"] + front + backend + [driver], proj)

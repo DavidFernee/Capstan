@@ -1,33 +1,32 @@
 #!/usr/bin/env python3
-"""Seachest's digest-only handle (seachest_open_digests), the handle the compiler hashes with.
+"""Seachest's digests without a DRBG: the handle-free digest the compiler uses, and the
+digest-only handle.
 
     check.py CAPSTANC CC [CFLAGS...]
 
-Decision 12 (docs/architecture/DECISIONS-2026-12-13.md): the compiler hashes through Seachest's
-public interface, on a handle that runs the integrity test and the digest self-tests and refuses
-every service needing randomness. digests.cap uses only the public interface, so it is built with
-no test option, as a C build and (on Linux x86-64) natively, and every line must equal the
-expected line:
+Decisions 12 and 13 (docs/architecture/DECISIONS-2026-12-13.md): the compiler hashes through
+Seachest's public interface, with seachest_sha256_unapproved (lib/seachest/sha256_public.cap): no
+handle, no DRBG, no integrity test, and its result is never approved. Programs that want approved
+digests without a DRBG use the digest-only handle, seachest_open_digests() (api.cap).
 
-- the handle's digests equal hashlib's (the known answers, and what the internal functions give,
-  which the compiler used before), approved only in the native build, whose integrity test
-  verified the sealed image;
-- every service needing randomness (random bytes, every key generation, encapsulation, sealing,
-  GMAC, signing) refuses it with the handle's reason, and so does every other service but the
-  digests, each without putting the module in the error state;
-- the module stays operational, another handle keeps its DRBG, and zeroisation ends the handle.
-
-stop.cap, one of Seachest's pinned tests (built with --seachest-tests, so CAPSTANC is the test
-compiler), runs the compiler's own compiler/digests.cap, unchanged, after a SHA-256 self-test
-failure made process-wide: the compiler's digest must stop the program with Seachest's error,
-whether its handle was opened before the failure or is opened after it.
-
-Then, natively, the compiler itself: the production native compiler carries Seachest, so its first
-digest runs Seachest's integrity test over its own image. With one byte changed in a Seachest
-function it never calls before that test (located with the symbol map of a native build of the
-compiler), it must stop with Seachest's error instead of computing any digest.
+- public.cap, an ordinary program built with sha256_public.cap alone and no option: the digest is
+  hashlib's (FIPS 180-4 known answers), never approved, and invalid input is refused, in a C build
+  and natively.
+- A program may call the public digest without privilege, but not what lies behind it: sc_sha256,
+  the checks in sha256_kat.cap, and the failure-test service (without --seachest-tests, or from a
+  file whose text is not a pinned Seachest test) are refused; so is ignoring the error.
+- One implementation: the public digest and the compiler's helper hold no SHA-256 code of their
+  own; the public digest calls sc_sha256, and only sha256.cap in lib/seachest/ holds SHA-256's
+  round constants and compression function.
+- stop.cap, one of Seachest's pinned tests (built with --seachest-tests, so CAPSTANC is the test
+  compiler), runs the compiler's own compiler/digests.cap, unchanged: after the public digest's own
+  known-answer test is made to fail, or after a handle's SHA-256 self-test fails process-wide, the
+  compiler's next digest stops the program with Seachest's error, in a C build and natively.
+- digests.cap: the digest-only handle's digests equal hashlib's, approved only in the native
+  build, whose integrity test verified the sealed image; every other service (randomness first)
+  refuses it with the handle's reason, without putting the module in the error state.
 """
-import hashlib, os, platform, struct, subprocess, sys, tempfile
+import hashlib, os, platform, re, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
@@ -35,7 +34,6 @@ REASON = ("digest-only handle (seachest_open_digests): it serves only seachest_s
           "seachest_digest; it has no DRBG and makes no keys")
 VERIFIED = "verified"
 NOT_APPLICABLE = "not applicable: a C build carries no sealed code block (only the native executable is the validated module)"
-STOP = "error: Seachest refused a SHA-256 digest the compiler needs (error state: integrity test failed"
 REFUSED = ["random", "mac-key-generate", "cmac-key-generate", "aead-key-generate", "wrap-key-generate",
            "signing-key-generate-p256", "signing-key-generate-p384", "signing-key-generate-mldsa",
            "signing-key-generate-hybrid", "kem-key-generate-p256", "kem-key-generate-p384",
@@ -45,10 +43,6 @@ REFUSED = ["random", "mac-key-generate", "cmac-key-generate", "aead-key-generate
            "pbkdf2", "verify-p256", "rsa-verify", "aead-open", "gmac-verify", "mac", "mac-verify",
            "cmac", "cmac-verify", "kem-decapsulate", "kem-decapsulate-aead", "aead-key-wrap",
            "aead-key-unwrap", "wrap-key-wrap", "wrap-key-unwrap"]
-SRC = ["compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap", "compiler/ranges.cap",
-       "compiler/codegen.cap", "compiler/native.cap", "compiler/seachest_embed.cap", "lib/seachest/api.cap",
-       "compiler/digests.cap", "compiler/seachest_pin.cap", "compiler/privileged_pin.cap", "build/privileged_table.cap",
-       "compiler/authority_production.cap", "compiler/main.cap"]
 CAST_STOP = "error: Seachest refused a SHA-256 digest the compiler needs (error state: "
 BROKEN = "broken error state: SHA-256 self-test failed"
 
@@ -97,128 +91,124 @@ def compare(what, got, want):
         sys.exit(1)
 
 
-def file_offset(image, addr):
-    """The file offset of virtual address addr in a 64-bit ELF (its PT_LOAD segments)."""
-    phoff, = struct.unpack_from("<Q", image, 32)
-    phentsize, phnum = struct.unpack_from("<HH", image, 54)
-    for i in range(phnum):
-        o = phoff + i * phentsize
-        ptype, _, offset, vaddr, _, filesz = struct.unpack_from("<IIQQQQ", image, o)
-        if ptype == 1 and vaddr <= addr < vaddr + filesz:
-            return offset + (addr - vaddr)
-    raise ValueError(f"address {addr:#x} is not in a loaded segment")
-
-
 def cast_failure_stops(label, exe):
     """stop.cap: after a SHA-256 self-test failure, the compiler's digest stops the program."""
-    for arg, before in (([], ["before 32"]), (["first"], [])):
-        r = run([exe] + arg)
+    for arg in ("own", "handle"):
+        r = run([exe, arg])
         lines = r.stdout.splitlines()
-        if (r.returncode != 1 or lines[:len(before) + 1] != before + [BROKEN] or len(lines) != len(before) + 2
+        if (r.returncode != 1 or lines[:2] != ["before 32", BROKEN] or len(lines) != 3
                 or not lines[-1].startswith(CAST_STOP) or "not stopped" in r.stdout):
-            print(f"FAIL {label} stop.cap {' '.join(arg)}: the compiler's digest did not stop after a SHA-256 self-test failure "
+            print(f"FAIL {label} stop.cap {arg}: the compiler's digest did not stop after a SHA-256 self-test failure "
                   f"(exit {r.returncode}):\n{r.stdout[-1200:]}{r.stderr[-400:]}")
             sys.exit(1)
 
 
-def compiler_stops(capstanc, d):
-    """A native production compiler with one byte of a Seachest function changed stops at its first
-    digest, with Seachest's error; unchanged, it compiles the same program."""
-    src = [os.path.join(ROOT, f) for f in SRC]
-    if not all(os.path.exists(f) for f in src):
-        return "skipped (the privileged table is not built)"
-    cn, cmap = os.path.join(d, "capn"), os.path.join(d, "capn.map")
-    r = run([capstanc, "native", "-o", cn, "--rt", os.path.join(ROOT, "lib/native/rt.cap"), "--map", cmap] + src)
+def public_expected():
+    h = lambda data: hashlib.sha256(data).hexdigest() + " false"
+    return ["abc " + h(b"abc"), "empty " + h(b""), "448 " + h(fill(56, 0)), "1000 " + h(fill(1000, 7)),
+            "not-bytes error input is not a list of bytes", "negative error input is not a list of bytes",
+            "abc-again " + h(b"abc")]
+
+
+# Programs that must not compile beside sha256_public.cap: they reach behind the public digest,
+# or ignore its error.
+MUST_FAIL = {
+    "internal-sha256": ("void main() { println(to_text(sc_sha256(new List<int>()).len())); }",
+                        "error[CWE-284]: sc_sha256() is internal to Seachest"),
+    "internal-checks": ("void main() { println(sc_sha256_unapproved_refusal(new List<int>(), true)); }",
+                        "error[CWE-284]: sc_sha256_unapproved_refusal() is internal to Seachest"),
+    "internal-constant": ("void main() { println(to_text(SC_SHA256_MAX_INPUT)); }",
+                          "is internal to Seachest"),
+    "failure-service": ("void main() { match (seachest_sha256_unapproved_for_failure_test(new List<int>())) { case Ok(d, a) { println(to_text(d.len())); } case Error(w) { println(w); } } }",
+                        "error[CWE-489]: seachest_sha256_unapproved_for_failure_test() is for Seachest's own tests"),
+    "ignore-error": ("void main() { match (seachest_sha256_unapproved(new List<int>())) { case Ok(d, a) { println(to_text(d.len())); } } }",
+                     "CWE-478"),
+}
+
+
+def must_fail(capstanc, d):
+    public = os.path.join(ROOT, "lib/seachest/sha256_public.cap")
+    for name, (src, want) in MUST_FAIL.items():
+        f = os.path.join(d, name + ".cap")
+        open(f, "w").write(src + "\n")
+        for opts in ([], ["--seachest-tests"]) if name == "failure-service" else ([],):
+            r = run([capstanc, "check"] + opts + [public, f])
+            if r.returncode == 0 or want not in r.stdout:
+                print(f"FAIL {name} {' '.join(opts)}: not refused with {want!r} (exit {r.returncode}):\n{r.stdout[-800:]}")
+                sys.exit(1)
+
+
+def one_implementation():
+    """No second SHA-256: only sha256.cap holds its round constants and compression function; the
+    public digest calls sc_sha256 and the compiler's helper calls the public digest."""
+    strip = lambda t: re.sub(r"//[^\n]*", " ", t)
+    holders = []
+    seachest = os.path.join(ROOT, "lib/seachest")
+    for n in sorted(os.listdir(seachest)):
+        if n.endswith(".cap"):
+            text = strip(open(os.path.join(seachest, n)).read())
+            # SHA-256's round constants, and a compression function over them, exist once.
+            if re.search(r"0x428a2f98\b", text, re.I) or re.search(r"void sc_sha256_compress\(", text):
+                holders.append(n)
+    if holders != ["sha256.cap"]:
+        print(f"FAIL SHA-256's round constants or compression are in {holders}, not in sha256.cap alone")
+        sys.exit(1)
+    public = strip(open(os.path.join(seachest, "sha256_public.cap")).read())
+    helper = strip(open(os.path.join(ROOT, "compiler/digests.cap")).read())
+    if public.count("sc_sha256(msg)") != 2 or re.search(r"sc_sha256_(block|compress|k)\b", public):
+        print("FAIL sha256_public.cap does not take its digest from sc_sha256 alone")
+        sys.exit(1)
+    if "seachest_sha256_unapproved(bytes)" not in helper or re.search(r"sc_sha256|0x[0-9a-f]{8}", helper, re.I):
+        print("FAIL compiler/digests.cap does not take its digest from seachest_sha256_unapproved alone")
+        sys.exit(1)
+
+
+def build_run(capstanc, cc, flags, d, name, files, opts=(), native=False, check=True):
+    exe = os.path.join(d, name)
+    if native:
+        r = run([capstanc, "native"] + list(opts) + ["-o", exe, "--rt", os.path.join(ROOT, "lib/native/rt.cap")] + files)
+    else:
+        c = exe + ".c"
+        r = run([capstanc, "build"] + list(opts) + ["-o", c] + files)
+        if r.returncode == 0:
+            r = run([cc] + flags + [c, "-o", exe])
     if r.returncode != 0:
-        print("FAIL native build of the compiler:\n" + (r.stdout + r.stderr)[-1500:])
+        print(f"FAIL build of {name}:\n" + (r.stdout + r.stderr)[-1500:])
         sys.exit(1)
-    os.chmod(cn, 0o755)
-    target = None
-    for line in open(cmap):
-        parts = line.split()
-        if len(parts) >= 2 and parts[-1] == "sc_mldsa_verify_mu":
-            target = int(parts[0], 16)
-    if target is None:
-        print("FAIL the compiler's symbol map has no sc_mldsa_verify_mu")
-        sys.exit(1)
-    # A program whose loading needs a digest: it imports Seachest, whose files the compiler pins.
-    prog = [os.path.join(ROOT, "lib/seachest/api.cap"), os.path.join(HERE, "digests.cap")]
-    r = run([cn, "check"] + prog)
-    if r.returncode != 0:
-        print("FAIL the unchanged native compiler did not check digests.cap:\n" + (r.stdout + r.stderr)[-1500:])
-        sys.exit(1)
-    image = bytearray(open(cn, "rb").read())
-    at = file_offset(image, target + 8)
-    image[at] ^= 0x01
-    bad = os.path.join(d, "capn-bad")
-    open(bad, "wb").write(image)
-    os.chmod(bad, 0o755)
-    r = run([bad, "check"] + prog)
-    if r.returncode != 1 or STOP not in r.stdout:
-        print(f"FAIL the native compiler with a changed Seachest byte did not stop (exit {r.returncode}):\n" + (r.stdout + r.stderr)[-1500:])
-        sys.exit(1)
-    # A program that needs no digest is still checked: the module is opened on the first digest.
-    plain = os.path.join(d, "plain.cap")
-    open(plain, "w").write("int main() { return 0; }\n")
-    r = run([bad, "check", plain])
-    if r.returncode != 0:
-        print(f"FAIL the changed native compiler refused a program that needs no digest (exit {r.returncode}):\n" + r.stdout[-800:])
-        sys.exit(1)
-    return "the native compiler with one Seachest byte changed stops at its first digest"
+    os.chmod(exe, 0o755)
+    return exe
 
 
 def main():
     capstanc, cc, flags = sys.argv[1], sys.argv[2], sys.argv[3:]
-    prog = [os.path.join(ROOT, "lib/seachest/api.cap"), os.path.join(HERE, "digests.cap")]
+    native = platform.system() == "Linux" and platform.machine() in ("x86_64", "AMD64")
+    public = [os.path.join(ROOT, "lib/seachest/sha256_public.cap"), os.path.join(HERE, "public.cap")]
+    handle = [os.path.join(ROOT, "lib/seachest/api.cap"), os.path.join(HERE, "digests.cap")]
+    stop = [os.path.join(ROOT, "lib/seachest/api.cap"), os.path.join(ROOT, "lib/seachest/sha256_public.cap"),
+            os.path.join(ROOT, "compiler/digests.cap"), os.path.join(HERE, "stop.cap")]
+    one_implementation()
     with tempfile.TemporaryDirectory() as d:
-        c, cexe = os.path.join(d, "d.c"), os.path.join(d, "dc")
-        r = run([capstanc, "build", "--strict", "-o", c] + prog)
-        if r.returncode != 0:
-            print("FAIL C build:\n" + (r.stdout + r.stderr)[-1500:])
-            sys.exit(1)
-        r = run([cc] + flags + [c, "-o", cexe])
-        if r.returncode != 0:
-            print("FAIL cc:\n" + r.stderr[-1500:])
-            sys.exit(1)
-        r = run([cexe])
-        if r.returncode != 0:
-            print(f"FAIL C run (exit {r.returncode}):\n" + (r.stdout + r.stderr)[-1500:])
-            sys.exit(1)
-        compare("C build", r.stdout, expected(False))
-        stop = [os.path.join(ROOT, "lib/seachest/api.cap"), os.path.join(ROOT, "compiler/digests.cap"), os.path.join(HERE, "stop.cap")]
-        sc, scexe = os.path.join(d, "s.c"), os.path.join(d, "sc")
-        r = run([capstanc, "build", "--seachest-tests", "-o", sc] + stop)
-        if r.returncode != 0:
-            print("FAIL C build of stop.cap (CAPSTANC must be the test compiler):\n" + (r.stdout + r.stderr)[-1500:])
-            sys.exit(1)
-        r = run([cc] + flags + [sc, "-o", scexe])
-        if r.returncode != 0:
-            print("FAIL cc stop.cap:\n" + r.stderr[-1500:])
-            sys.exit(1)
-        cast_failure_stops("C", scexe)
-        note = "native: skipped (not Linux x86-64)"
-        if platform.system() == "Linux" and platform.machine() in ("x86_64", "AMD64"):
-            n = os.path.join(d, "dn")
-            r = run([capstanc, "native", "-o", n, "--rt", os.path.join(ROOT, "lib/native/rt.cap")] + prog)
+        must_fail(capstanc, d)
+        for label, nat in (("C", False), ("native", True)) if native else (("C", False),):
+            exe = build_run(capstanc, cc, flags, d, "public-" + label, public, native=nat)
+            r = run([exe])
             if r.returncode != 0:
-                print("FAIL native build:\n" + (r.stdout + r.stderr)[-1500:])
+                print(f"FAIL public.cap {label} (exit {r.returncode}):\n" + (r.stdout + r.stderr)[-1500:])
                 sys.exit(1)
-            os.chmod(n, 0o755)
-            r = run([n])
+            compare(f"public.cap {label}", r.stdout, public_expected())
+            exe = build_run(capstanc, cc, flags, d, "stop-" + label, stop, opts=["--seachest-tests"], native=nat)
+            cast_failure_stops(label, exe)
+            exe = build_run(capstanc, cc, flags, d, "handle-" + label, handle, native=nat)
+            r = run([exe])
             if r.returncode != 0:
-                print(f"FAIL native run (exit {r.returncode}):\n" + (r.stdout + r.stderr)[-1500:])
+                print(f"FAIL digests.cap {label} (exit {r.returncode}):\n" + (r.stdout + r.stderr)[-1500:])
                 sys.exit(1)
-            compare("native build", r.stdout, expected(True))
-            sn = os.path.join(d, "sn")
-            r = run([capstanc, "native", "--seachest-tests", "-o", sn, "--rt", os.path.join(ROOT, "lib/native/rt.cap")] + stop)
-            if r.returncode != 0:
-                print("FAIL native build of stop.cap:\n" + (r.stdout + r.stderr)[-1500:])
-                sys.exit(1)
-            os.chmod(sn, 0o755)
-            cast_failure_stops("native", sn)
-            note = "native: approved after the integrity test; " + compiler_stops(capstanc, d)
-    print(f"seachest digest-only handle: digests equal hashlib's, {len(REFUSED)} other services refused "
-          f"without entering the error state; the compiler's digest stops after a SHA-256 self-test failure; {note}")
+            compare(f"digests.cap {label}", r.stdout, expected(nat))
+    print(f"seachest digests without a DRBG: the public handle-free digest agrees with hashlib, is never approved, "
+          f"and needs no privilege, while {len(MUST_FAIL)} programs reaching behind it or ignoring its error are refused; "
+          f"SHA-256 has one implementation; the compiler's digest stops after a known-answer failure (its own or a handle's); "
+          f"the digest-only handle agrees with hashlib (approved natively) and {len(REFUSED)} other services refuse it "
+          f"without entering the error state ({'C and native' if native else 'C only: not Linux x86-64'})")
 
 
 if __name__ == "__main__":

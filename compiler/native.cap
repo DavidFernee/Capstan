@@ -4332,7 +4332,7 @@ List<int> nx_sealed_words() {
 // Not sealed: only run-time state: the fixed words outside nx_sealed_words (the heap, the
 // collector's state and settings, the stack limit, the process flags and jitter calibration,
 // the digest itself) and the constant slots, which init_globals writes at start-up.
-void nx_seal_seachest(NGen g, CompilerDigests digests, int data_start, int entry) {
+void nx_seal_seachest(NGen g, int data_start, int entry) {
     int data_end = g.data.len();
     d_set64(g, NX_DATA_BASE + ND_SEACHEST_CODE, NX_TEXT_BASE);
     d_set64(g, NX_DATA_BASE + ND_SEACHEST_CODE + 8, NX_TEXT_BASE + NX_HDR + g.code.len());
@@ -4349,7 +4349,7 @@ void nx_seal_seachest(NGen g, CompilerDigests digests, int data_start, int entry
     for (int k = 0; k < words.len(); k += 1) {
         for (int b = 0; b < 8; b += 1) { image.push(g.data[words[k] + b]); }
     }
-    List<int> digest = compiler_sha256(digests, image);
+    List<int> digest = compiler_sha256(image);
     for (int k2 = 0; k2 < 32; k2 += 1) { g.data[ND_SEACHEST_DIGEST + k2] = digest[k2]; }
 }
 
@@ -4362,7 +4362,7 @@ bool nx_omitted(NGen g, Node d) {
     return d.k == N_FN && d.file == g.rt_file && !g.c.net_ipv4 && d.s.len() > 8 && d.s.slice(0, 8) == "rt_net4_";
 }
 
-export string? native_generate(Checker c, CompilerDigests digests, List<Node> decls, int rt_file, string map_path, List<string> map_out, List<string> file_names, bool kernel) {
+export string? native_generate(Checker c, List<Node> decls, int rt_file, string map_path, List<string> map_out, List<string> file_names, bool kernel) {
     NGen g = new NGen{c: c, rt_file: rt_file, code: new List<int>(), data: new List<int>(),
         lab_pos: new List<int>(), fix_at: new List<int>(), fix_lab: new List<int>(),
         fn_lab: new Map<int>(), rt_lab: new Map<int>(), lits: new Map<int>(), globals: new Map<int>(),
@@ -4474,7 +4474,7 @@ export string? native_generate(Checker c, CompilerDigests digests, List<Node> de
         patch32(g.code, g.k_rx_at, rx_end);
         entry = g.k_entry;
     }
-    if (any_seachest) { nx_seal_seachest(g, digests, sealed_data_start, entry); }
+    if (any_seachest) { nx_seal_seachest(g, sealed_data_start, entry); }
     // The symbol map is a file the operator named (--map): main writes it (arg_write, S2).
     if (map_path != "") { map_out.push(native_symbol_map(g)); }
     return elf_image(g, entry);

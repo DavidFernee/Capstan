@@ -1,28 +1,18 @@
-// The compiler's SHA-256 digests (decision 12 of docs/architecture/DECISIONS-2026-12-13.md). The
-// compiler hashes in three places: it pins Seachest's files (seachest_pin.cap), it checks the pins
-// of its privileged modules (privileged_pin.cap), and it seals Seachest's image into a native
-// executable (native.cap). Each goes through Seachest's public interface, lib/seachest/api.cap,
-// like any other program: the compiler has no privilege to reach Seachest's internals.
+// The compiler's SHA-256 digests (decisions 12 and 13 of docs/architecture/DECISIONS-2026-12-13.md).
+// The compiler hashes in three places: it pins Seachest's files (seachest_pin.cap), it checks the
+// pins of its privileged modules (privileged_pin.cap), and it seals Seachest's image into a native
+// executable (native.cap). Each goes through Seachest's public, handle-free digest,
+// seachest_sha256_unapproved (lib/seachest/sha256_public.cap), as any program may: the compiler
+// has no privilege to reach Seachest's internals, and it needs no module handle, DRBG or
+// integrity test to hash.
 //
-// A run of the compiler opens one digest-only handle (seachest_open_digests: the integrity test
-// and the SHA-256 self-test, no DRBG), on its first digest, and keeps it in a CompilerDigests that
-// the caller passes down. Any error from Seachest stops the compiler: its self-test or integrity
-// test failed, so the module is in the error state, or an input is over its 64 MiB limit
-// (SEACHEST_MAX_DIGEST_INPUT). No digest is ever computed another way.
+// Any refusal stops the compiler: Seachest is in the error state for this process, its SHA-256
+// known-answer test failed, or an input is over its 64 MiB limit. No digest is ever computed
+// another way.
 
-// The run's handle: none until the first digest, then the one handle.
-export struct CompilerDigests {
-    List<SeachestModule> handle;
-}
-
-export CompilerDigests compiler_digests() {
-    return new CompilerDigests{handle: new List<SeachestModule>()};
-}
-
-// The SHA-256 of bytes, from Seachest; on any error, a message and exit status 1.
-export List<int> compiler_sha256(CompilerDigests d, List<int> bytes) {
-    if (d.handle.len() == 0) { d.handle.push(seachest_open_digests()); }
-    match (seachest_sha256(d.handle[0], bytes)) {
+// The SHA-256 of bytes, from Seachest; on any refusal, a message and exit status 1.
+export List<int> compiler_sha256(List<int> bytes) {
+    match (seachest_sha256_unapproved(bytes)) {
         case Ok(digest, _approved) { return digest; }
         case Error(why) {
             println("error: Seachest refused a SHA-256 digest the compiler needs (" + why + "); the compiler stops, since it computes digests only through Seachest");

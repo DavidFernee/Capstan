@@ -19,7 +19,7 @@ percentiles, and takes the largest |t|.
   it, and only in a build that passes `--seachest-tests`, which only the test toolchain accepts,
   and only the tests whose text the test toolchain pins (a file's location grants nothing). No
   production build reaches it or any other internal of Seachest, the compiler included: the
-  compiler hashes through the public digest-only handle (`seachest_open_digests()`).
+  compiler hashes through the public handle-free digest (`seachest_sha256_unapproved()`).
 - **The build:** the native build, which is the build intended for validation (nothing is
   validated yet).
 - **Preparation:** inputs are made a batch at a time before any is timed, so both classes
