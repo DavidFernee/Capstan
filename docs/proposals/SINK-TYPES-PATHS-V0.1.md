@@ -221,8 +221,15 @@ once, before `main`, and the issuers use only what was accepted then:
   variable from the environment; a native program's environment cannot change after start-up,
   and its runtime records in one fixed word (`RT_D_PREOPENS`) that the variable was accepted. The
   native runtime checks it on its 1 MiB start-up heap, before the heap proper exists, so nothing
-  it allocates stays and `CAPSTAN_MAX_HEAP` limits the program exactly as before; for that, it
-  refuses the variable when the arguments total more than 256 KiB.
+  it allocates stays and `CAPSTAN_MAX_HEAP` limits the program exactly as before. That check
+  allocates only the variable's copy (at most 64 KiB), one short `/proc/self/stat` line and one
+  stat result per distinct descriptor: the digest is computed as a stream over the argument bytes
+  and the entries are parsed in place, so the number and size of the arguments do not matter.
+  More than 1024 distinct descriptors refuse the variable (fail closed).
+- Issuing does not check the variable again. The C runtime and stage 0 look the argument up in
+  the table recorded at start-up; the native runtime finds its entry in the same accepted text
+  in one linear pass, allocating only a copy of the variable on the program's heap, and recomputes
+  no digest.
 - The argument must still exist (position, length, and for `p` a last name that `validate_name`
   accepts), and in a set-ID process nothing is issued, as before.
 

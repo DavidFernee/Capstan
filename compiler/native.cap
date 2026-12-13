@@ -1442,6 +1442,30 @@ void emit_intrinsic(NGen g, string name) {
         bind(g, none_l);
         if (name == "rt_argv_len" || name == "rt_env_len") { mov_ri(g, RAX, 0); } else { mov_ri(g, RAX, d_string(g, "")); }
         bind(g, fin);
+    } else if (name == "rt_argv_byte") {
+        // Byte k of argument i, or -1 if i is not an argument or k is negative. The caller
+        // (lib/native/rt.cap) asks only for k below the length rt_argv_len gave it.
+        int none_l = new_label(g);
+        int fin = new_label(g);
+        mov_ri(g, RDX, NX_DATA_BASE);
+        load(g, RAX, RBP, arg_disp(0, 2));
+        alu_ri(g, 7, RAX, 0);
+        jcc_l(g, CC_L, none_l);
+        op_rm(g, 59, RAX, RDX, ND_ARGC);
+        jcc_l(g, CC_GE, none_l);
+        load(g, RSI, RDX, ND_ARGV);
+        shift_ri(g, 4, RAX, 3);
+        op_rr(g, 1, RSI, RAX);
+        load(g, RSI, RSI, 0);
+        load(g, RAX, RBP, arg_disp(1, 2));
+        alu_ri(g, 7, RAX, 0);
+        jcc_l(g, CC_L, none_l);
+        op_rr(g, 1, RSI, RAX);
+        loadb(g, RAX, RSI, 0);
+        jmp_l(g, fin);
+        bind(g, none_l);
+        mov_ri(g, RAX, -1);
+        bind(g, fin);
     } else if (name == "rt_open_ro") {
         int ok = new_label(g);
         load(g, RDI, RBP, arg_disp(0, 1));
@@ -2198,7 +2222,7 @@ void emit_intrinsic(NGen g, string name) {
 bool is_intrinsic(string name) {
     return name == "rt_sys_write_err" || name == "rt_sys_exit" || name == "rt_argc" || name == "rt_envc"
         || name == "rt_env_len" || name == "rt_env_copy" || name == "rt_phys_bytes" || name == "rt_argv_len"
-        || name == "rt_argv_copy" || name == "rt_open_ro" || name == "rt_fstat_reg" || name == "rt_read_chunk"
+        || name == "rt_argv_copy" || name == "rt_argv_byte" || name == "rt_open_ro" || name == "rt_fstat_reg" || name == "rt_read_chunk"
         || name == "rt_close" || name == "rt_file_name" || name == "rt_map_key" || name == "rt_open_wr"
         || name == "rt_write_fd" || name == "rt_close_ok" || name == "rt_list_drop_last" || name == "rt_as_words"
         || name == "rt_stdin_byte" || name == "rt_stdin_take" || name == "rt_stdin_line" || name == "rt_flush" || name == "rt_flush_left" || name == "rt_out_raw" || name == "rt_zero"

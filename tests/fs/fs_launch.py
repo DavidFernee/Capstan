@@ -18,6 +18,10 @@ descriptor number, in CAPSTAN_PREOPENS; bin/capstan-launch is that launcher. tes
   stale      a variable reaches no program the launcher did not run: one the launched program
              ran as a child, or ran by exec with other arguments, gets nothing; nor does a stage 0
              program launched with the wrong --command-words.
+  many       a launch with thousands of short arguments still passes its directory (the native
+             runtime checks the variable on its start-up heap and computes the digest as a stream).
+  parity     a digest computed by the C runtime's own cap_preopen_digest is accepted by every
+             runtime for the same arguments.
   late       the variable is read once, before main: a descriptor the program opened itself
              (fs_preopen_late.cap: a read-only subdirectory) is never issued, with wider rights,
              as an argument's directory, and nothing is written.
@@ -83,6 +87,7 @@ d = digest([os.fsencode(a) for a in cmd[words:]])
 pid = os.getpid()
 if mode == "other-pid": pid += 1
 if mode == "other-digest": d = "%016x" % (int(d, 16) ^ 1)
+if mode.startswith("given:"): d = mode[6:]
 os.environ["CAPSTAN_PREOPENS"] = spec if mode == "raw" else "%d:%s;%s" % (pid, d, spec)
 os.execv(cmd[0], cmd)
 """
@@ -130,6 +135,12 @@ def main():
         late["stage 0"] = [sys.executable, "-I", lc[:-2] + "0.py"]
         hand_py = os.path.join(tmp, "hand.py")
         with open(hand_py, "w") as hf: hf.write(HAND)
+        # The C runtime's digest of a command line (cap_preopen_digest), for the parity case.
+        dtool = os.path.join(tmp, "cdigest")
+        with open(dtool + ".c", "w") as df:
+            df.write('#include "capstan_rt.h"\nint main(int argc, char **argv) {\n    cap_argc = argc; cap_argv = argv;\n'
+                     '    char d[17];\n    if (!cap_preopen_digest(d)) return 1;\n    puts(d);\n    return 0;\n}\n')
+        subprocess.run([cc, "-O1", "-std=gnu11", "-w", "-I" + os.path.join(root, "runtime"), dtool + ".c", "-o", dtool], check=True)
         work = os.path.join(tmp, "w")
         rr = os.path.join(work, "rr")
         os.makedirs(os.path.join(rr, "d"))
@@ -210,6 +221,23 @@ def main():
                 check(label, "late, control: the launcher's descriptor", launcher(root) + ["--command-words", str(len(lcmd))] + lcmd + ["other"],
                       ["issued 0"])
                 os.remove(os.path.join(rr, "other", "planted.txt"))
+                # Many: thousands of short arguments through the launcher.
+                many = ["x"] * 3000 + ["y" * 300] * 20
+                check(label, "many: %d arguments through the launcher" % (1 + len(many)),
+                      launcher(root) + ["--command-words", str(len(lcmd))] + lcmd + ["other"] + many, ["issued 0"])
+                os.remove(os.path.join(rr, "other", "planted.txt"))
+                # Parity: the C runtime's digest of the same arguments, given by hand.
+                pargs = ["other", "\u00e9 longer than eight bytes", "", "x" * 17] + ["a"] * 40
+                cd = subprocess.run([dtool] + pargs, capture_output=True, text=True, check=True).stdout.strip()
+                od = os.open(os.path.join(rr, "other"), dir_flags)
+                try:
+                    check(label, "parity: the C runtime's digest", hand + ["0:d:%d" % od, str(len(lcmd)), "given:" + cd] + lcmd + pargs,
+                          ["issued 0"], None, (od,))
+                    check(label, "parity: another digest is refused", hand + ["0:d:%d" % od, str(len(lcmd)), "given:%016x" % (int(cd, 16) ^ 2)] + lcmd + pargs,
+                          ["arg-directory none"], None, (od,))
+                finally:
+                    os.close(od)
+                os.remove(os.path.join(rr, "other", "planted.txt"))
                 via = launcher(root) + ["--command-words", str(len(cmd))] + cmd + ["roots"]
                 check(label, "launcher: missing parent", via + ["d", "missing/file.txt"],
                       ISSUED[:3] + ["arg-parent none"] + TAIL)
@@ -244,7 +272,8 @@ def main():
           "descriptors passed by hand, bound to the process and its arguments, are issued; non-directories, closed or "
           "standard descriptors, duplicates, positions past the arguments, another process's ID or command line's digest "
           "and malformed variables give none; a variable reaches no program the launcher did not run (a child, an exec with "
-          "other arguments, a wrong --command-words); a descriptor the program opened itself is never issued; the launcher refuses a missing parent or directory and a symlinked last name, follows a "
+          "other arguments, a wrong --command-words); thousands of arguments still pass; the C runtime's digest is accepted by "
+          "every runtime; a descriptor the program opened itself is never issued; the launcher refuses a missing parent or directory and a symlinked last name, follows a "
           "symlinked directory part as the shell does, and rejects bad usage" % (runs, ", ".join(b[0] for b in builds)))
 
 

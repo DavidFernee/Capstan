@@ -104,8 +104,8 @@ def main():
     nf = bodies(n, r"^(?:[A-Za-z<>?\[\]]+\s+)(?P<name>rt_\w+)\([^;{]*\)\s*\{")
     n_opens = re.compile(r"\brt_(sys_openat2?|fs_walk\w*|dir_open_\w+)\s*\(|\brt_open_ro\((?!\"/proc/self/[a-z]+\"\))|-\s*100\b")
     n_issuers = ["rt_host_arg_directory", "rt_host_arg_parent", "rt_fs_issue_preopen", "rt_fs_preopen_fd",
-                 "rt_fs_arg", "rt_arg_name", "rt_fs_arg_cut", "rt_fs_preopens_init", "rt_fs_preopens_entries",
-                 "rt_fs_argv_digest", "rt_fs_getpid", "rt_fs_number"]
+                 "rt_fs_arg", "rt_arg_name", "rt_fs_arg_cut", "rt_fs_preopens_init", "rt_fs_preopens_scan",
+                 "rt_fs_digest_matches", "rt_fs_digest_byte", "rt_fs_getpid", "rt_fs_num_end", "rt_fs_num_val"]
     check_issuers(fails, "native runtime", nf, n_issuers, n_opens, re.compile(r"\b(rt_\w+)\s*\("))
     for m in re.finditer(r"\brt_sys_openat2?\(\s*-100\s*,\s*(?P<arg>[^,]*),|\brt_open_ro\((?P<arg2>[^)]*)\)", n):
         arg = (m.group("arg") or m.group("arg2") or "").strip()
