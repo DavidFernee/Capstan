@@ -495,7 +495,7 @@ actor's constructor or behaviours may block.** Capstan has no actors yet, so not
 and sequential programs keep their blocking builtins (D23): the checker computes what the rule
 needs (`blocks_summaries` in `compiler/checker.cap`), and actor declarations (A9) will apply it by
 calling `check_no_blocking` for the constructor and every behaviour of every actor (actor Main's
-constructor excepted, below), which will be
+constructor within the limits below), which will be
 `error[CWE-833]` naming the chain of calls to the waiting builtin. Nothing changes at run time.
 Stage 0 performs none of this.
 
@@ -518,15 +518,23 @@ Stage 0 performs none of this.
   Seachest's function behind a hash builtin (so `hash_password` blocks through Seachest's seeding
   of its generator), and a closure where it is created. Counting a closure where it is created is
   sound because a function value is NotSendable: every closure an actor calls was created by code
-  the actor itself runs, or is held by a constant. A constant whose type can hold a function value
-  (`const List<fn(int) -> int> HANDLERS = make_handlers();`, or a struct constant with a function
-  field) holds closures its initialiser made, and actor Main may read it (A5), so a read of such a
-  constant counts as running everything its initialiser may run.
-- **Actor Main's constructor is exempt.** It runs before any other actor exists, so a wait there
-  can neither deadlock nor starve another actor, and A8 lets it call `exit()` and the
-  host-authority issuers, several of which block. Its behaviours are checked like every other
-  actor's. (This exemption was decided in the concurrency review of 13 December 2026 and is for
-  David to confirm.)
+  the actor itself runs, or is held by a constant.
+- **No actor reads a constant that can hold a function value.** A constant is an object, so code
+  other than its initialiser can store a closure into one (`HS.push(...)` on a
+  `const List<fn(int) -> int>`, or an assignment to a struct constant's function field), and no
+  summary follows that store. So no actor, actor Main included, may read a constant whose type
+  can hold a function value (through optionals, lists, maps, struct fields and enum payloads):
+  `error[CWE-567]`, with the chain of calls to the read. Sequential programs keep such constants.
+  As defence in depth, a read of one also counts as running everything its initialiser may run.
+- **Actor Main's constructor may wait, within two limits.** Before its first spawn no other actor
+  exists, so a wait there can neither deadlock nor starve another actor, and A8 lets it call
+  `exit()` and the host-authority issuers, several of which block. So the waiting calls it makes
+  itself are allowed, but: (1) every closure it creates, directly or through anything it runs,
+  must not block, since a closure can be kept in Main's state and run later by a behaviour; and
+  (2) no waiting call may be reachable after its first spawn. Rule (2) is static, and A11 checks
+  it when `spawn` exists; the runtime therefore need not hold spawned actors back until the
+  constructor returns. Main's behaviours are checked like every other actor's. (This exemption
+  was decided in the concurrency review of 13 December 2026 and is for David to confirm.)
 - **Waiting loops.** A loop that waits (an event loop around `display_receive`, as programs on
   `lib/watch/` write) blocks through the builtin it waits in; `lib/watch/` itself only computes
   how long to wait.

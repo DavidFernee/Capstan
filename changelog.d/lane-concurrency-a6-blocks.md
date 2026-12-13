@@ -16,3 +16,7 @@
   `--blocks-as-actor` and `--blocks-as-main-new` apply the rule to one function through
   `check_no_blocking`; the fail-closed default for unclassified builtins is tested; only one query
   flag is accepted at a time.
+- A6 after re-review: no actor, actor Main included, may read a constant that can hold a function
+  value (code other than its initialiser can store a closure into it); actor Main's constructor
+  may wait itself, but every closure it creates must not block, and no wait may be reachable after
+  its first spawn (A11 checks that once spawn exists).

@@ -1408,6 +1408,24 @@ if out="$("$C" check --blocks-as-main-new through "$ROOT/tests/blocks/table.cap"
 else bad "blocks effect" "Main's constructor refused: $out"; fi
 if out="$("$C" check --blocks-as-actor closure_free "$ROOT/tests/blocks/table.cap" 2>&1)" && [[ -z "$out" ]]; then ok "blocks: a behaviour that never waits is accepted"
 else bad "blocks effect" "closure_free() refused: $out"; fi
+# No actor, actor Main included, may read a constant that can hold a function value: code other
+# than the initialiser can store a closure into it (a List push, a struct field assignment).
+for f in escape_list escape_struct; do
+  for how in actor main-new; do
+    if out="$("$C" check --blocks-as-$how behave "$ROOT/tests/blocks/$f.cap" 2>&1)"; then bad "blocks effect" "$f.cap: behave() accepted (--blocks-as-$how)"
+    elif grep -qF "error[CWE-567]: function behave (checked as" <<<"$out" && grep -qF "may read a constant that can hold a function value" <<<"$out"; then ok "blocks: $f.cap, reading a function-holding constant is refused (--blocks-as-$how)"
+    else bad "blocks effect" "$f.cap: $out"; fi
+  done
+done
+# Actor Main's constructor may wait itself, but no closure it creates, directly or through a call,
+# may block (a behaviour could run it later).
+for fn in ctor_keeps ctor_through; do
+  if out="$("$C" check --blocks-as-main-new $fn "$ROOT/tests/blocks/main_constructor.cap" 2>&1)"; then bad "blocks effect" "$fn accepted as actor Main's constructor"
+  elif grep -qF "error[CWE-833]: function $fn (checked as actor Main's constructor) creates a closure at" <<<"$out"; then ok "blocks: actor Main's constructor creating a closure that may block is refused ($fn)"
+  else bad "blocks effect" "$fn: $out"; fi
+done
+if out="$("$C" check --blocks-as-main-new ctor_waits "$ROOT/tests/blocks/main_constructor.cap" 2>&1)" && [[ -z "$out" ]]; then ok "blocks: actor Main's constructor may itself wait"
+else bad "blocks effect" "ctor_waits refused: $out"; fi
 if out="$("$C" check --blocks --sendable "$ROOT/tests/blocks/table.cap" 2>&1)"; then bad "blocks effect" "two query flags accepted"
 elif grep -qF "only one query flag at a time" <<<"$out"; then ok "blocks: only one query flag at a time"
 else bad "blocks effect" "$out"; fi

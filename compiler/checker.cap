@@ -9491,10 +9491,17 @@ void check_lock_order(Checker c, List<Node> decls) {
 // function value is the one exception, since its closures were made by its initialiser: actor
 // Main may read it (A5), so a read of it counts as running everything its initialiser may run.
 //
-// Actor Main's constructor is exempt (a decision of the concurrency review of 13 December 2026,
-// for David to confirm): it runs before any other actor exists, so a wait there can neither
-// deadlock nor starve another actor, and A8 lets it call exit() and the host-authority issuers,
-// several of which block. Actor Main's behaviours are checked like every other actor's.
+// Actor Main's constructor is partly exempt (a decision of the concurrency review of 13 December
+// 2026, for David to confirm): calls it makes itself may wait, because before its first spawn no
+// other actor exists to deadlock or starve, and A8 lets it call exit() and the host-authority
+// issuers, several of which block. Two limits keep the exemption from leaking: every closure it
+// creates, directly or through anything it runs, must not block (a closure can be kept in Main's
+// state and run by a behaviour), and no wait may be reachable after its first spawn (a static rule
+// A11 checks when spawn exists). Actor Main's behaviours are checked like every other actor's.
+//
+// No actor, actor Main included, may read a constant that can hold a function value: constants
+// are objects, so code other than the initialiser can store a closure into one, and no summary
+// follows such a store. The initialiser summary above stays as defence in depth.
 //
 // The classification is an allow-list both ways: blocks_builtin names every builtin that may
 // wait and every builtin that never does, and a builtin it does not name (a host builtin added
@@ -9545,8 +9552,11 @@ export string blocks_builtin(string f) {
 export bool builtin_waits(string f) { return blocks_builtin(f) != ""; }
 
 export struct Blocks {
-    Map<string> via;    // function -> what makes it block: "b:name" a builtin it calls, "f:name" a function it may run
-    Map<Node> at;       // function -> where its own body calls the builtin, if it does
+    Map<string> via;            // function -> what makes it block: "b:name" a builtin it calls, "f:name" a function it may run
+    Map<Node> at;               // function -> where its own body calls the builtin, if it does
+    Map<string> fnc;            // function -> how it may read a constant that can hold a function value: "c:NAME" by name, "f:name" through a function
+    Map<Node> fnc_at;           // function -> where its own body reads that constant, if it does
+    Map<List<string>> callees;  // function -> what its body may run (the forward edges)
 }
 
 // The builtin a call node names, if it is one this pass classifies itself: not one of the
@@ -9595,7 +9605,7 @@ string blocks_show(string name) {
 }
 
 export Blocks blocks_summaries(Checker c, List<Node> decls) {
-    Blocks b = new Blocks{via: new Map<string>(), at: new Map<Node>()};
+    Blocks b = new Blocks{via: new Map<string>(), at: new Map<Node>(), fnc: new Map<string>(), fnc_at: new Map<Node>(), callees: new Map<List<string>>()};
     // A constant that can hold a function value holds closures its initialiser made, not code
     // the reader runs, so a read of it counts as running everything its initialiser may run (an
     // over-approximation of the closures it holds): constant "const:NAME" is an owner whose body
@@ -9609,6 +9619,7 @@ export Blocks blocks_summaries(Checker c, List<Node> decls) {
     ConstOrder o = new ConstOrder{c: c, rank: new Map<int>(), late: new Map<int>(), late_const: new Map<string>(), late_via: new Map<string>()};
     Map<List<string>> callers = new Map<List<string>>();
     List<string> work = new List<string>();
+    List<string> fwork = new List<string>();
     for (int f = 0; f < decls.len(); f += 1) {
         Node fd = decls[f];
         string owner = fd.s;
@@ -9632,7 +9643,14 @@ export Blocks blocks_summaries(Checker c, List<Node> decls) {
             }
             string t = co_target(o, n);
             if (t != "") { targets.push(t); }
-            if (n.k == N_VAR && n.n == 1 && fn_consts.has(n.s)) { targets.push("const:" + n.s); }
+            if (n.k == N_VAR && n.n == 1 && fn_consts.has(n.s)) {
+                targets.push("const:" + n.s);
+                if (fd.k != N_CONST && !b.fnc.has(owner)) {
+                    b.fnc.set(owner, "c:" + n.s);
+                    b.fnc_at.set(owner, n);
+                    fwork.push(owner);
+                }
+            }
             for (int k = n.kids.len() - 1; k >= 0; k -= 1) { pending.push(n.kids[k]); }
         }
         // A protected function evaluates its policy again on entry.
@@ -9641,6 +9659,7 @@ export Blocks blocks_summaries(Checker c, List<Node> decls) {
             if (!callers.has(targets[t2])) { callers.set(targets[t2], new List<string>()); }
             if (let cl = callers.get(targets[t2])) { cl.push(owner); }
         }
+        if (let _bd2 = body) { b.callees.set(owner, targets); }
     }
     // Each function is marked once and passes the mark to each caller once: linear in the
     // number of call sites.
@@ -9656,7 +9675,68 @@ export Blocks blocks_summaries(Checker c, List<Node> decls) {
             }
         }
     }
+    // The same for reads of constants that can hold a function value.
+    while (fwork.len() > 0) {
+        string fcallee = fwork[fwork.len() - 1];
+        fwork.pop();
+        if (let fcl = callers.get(fcallee)) {
+            for (int j2 = 0; j2 < fcl.len(); j2 += 1) {
+                if (!b.fnc.has(fcl[j2])) {
+                    b.fnc.set(fcl[j2], "f:" + fcallee);
+                    fwork.push(fcl[j2]);
+                }
+            }
+        }
+    }
     return b;
+}
+
+// "f(), which calls g(), which reads constant 'HS' at file:line": how fn reaches a constant that
+// can hold a function value; "" if it does not.
+export string fnc_chain(Checker c, Blocks b, string fn) {
+    if (!b.fnc.has(fn)) { return ""; }
+    string out = blocks_show(fn);
+    string cur = fn;
+    for (int hop = 0; hop < 6; hop += 1) {
+        string v = "";
+        if (let v0 = b.fnc.get(cur)) { v = v0; }
+        string name = v.slice(2, v.len());
+        if (v.len() > 1 && v.at(0) == 'c') {
+            string where = "";
+            if (let n = b.fnc_at.get(cur)) {
+                if (n.file >= 0 && n.file < c.ctx.files.len()) { where = " at " + c.ctx.files[n.file] + ":" + int_to_str(n.line); }
+            }
+            return out + ", which reads constant '" + name + "'" + where;
+        }
+        out = out + ", which calls " + blocks_show(name);
+        cur = name;
+    }
+    return out + ", and so on";
+}
+
+// The closures running fn may create, directly or through anything it may run, in a fixed order.
+List<string> blocks_closures_made(Blocks b, string fn) {
+    List<string> out = new List<string>();
+    Map<int> seen = new Map<int>();
+    List<string> todo = new List<string>();
+    todo.push(fn);
+    seen.set(fn, 1);
+    while (todo.len() > 0) {
+        string cur = todo[0];
+        List<string> rest = new List<string>();
+        for (int r = 1; r < todo.len(); r += 1) { rest.push(todo[r]); }
+        todo = rest;
+        if (cur.len() > 9 && cur.slice(0, 9) == "$closure$") { out.push(cur); }
+        if (let cs = b.callees.get(cur)) {
+            for (int i = 0; i < cs.len(); i += 1) {
+                if (!seen.has(cs[i])) {
+                    seen.set(cs[i], 1);
+                    todo.push(cs[i]);
+                }
+            }
+        }
+    }
+    return out;
 }
 
 // Whether running fn may block.
@@ -9690,8 +9770,31 @@ export string blocks_chain(Checker c, Blocks b, string fn) {
 // an actor runs may wait, except actor Main's constructor (main_new), which runs before any other
 // actor exists. One error, at `at`, naming the chain to the waiting builtin.
 export void check_no_blocking(Checker c, Blocks b, Node at, string fn, string what, bool main_new) {
-    if (main_new || !fn_blocks(b, fn)) { return; }
-    error_at(c.ctx, at, "CWE-833", what + " may block: " + blocks_chain(c, b, fn) + "; an actor must never wait, since a waiting actor holds its worker and can deadlock the program: do the waiting in actor Main's constructor, before other actors exist, or through the runtime's asynchronous I/O, which answers with a message");
+    // No actor, actor Main included, may read a constant that can hold a function value: code
+    // other than its initialiser can store a closure into it (constants are objects), and that
+    // closure was checked by no actor rule. Sequential programs keep such constants.
+    if (b.fnc.has(fn)) {
+        error_at(c.ctx, at, "CWE-567", what + " may read a constant that can hold a function value (" + fnc_chain(c, b, fn) + "); any code can store a closure into it, which no actor rule has checked, so no actor may read it: pass the function to the actor in a message or at spawn instead");
+    }
+    if (!main_new) {
+        if (fn_blocks(b, fn)) {
+            error_at(c.ctx, at, "CWE-833", what + " may block: " + blocks_chain(c, b, fn) + "; an actor must never wait, since a waiting actor holds its worker and can deadlock the program: do the waiting in actor Main's constructor, before it spawns any actor, or through the runtime's asynchronous I/O, which answers with a message");
+        }
+        return;
+    }
+    // Actor Main's constructor may itself wait (before its first spawn, which A11 checks), but a
+    // closure it creates may be kept in its state and run later by one of its behaviours, so every
+    // closure it creates, directly or through anything it runs, must not block.
+    List<string> made = blocks_closures_made(b, fn);
+    for (int i = 0; i < made.len(); i += 1) {
+        if (fn_blocks(b, made[i])) {
+            string where = "";
+            if (let cf = c.fns.get(made[i])) {
+                if (cf.file >= 0 && cf.file < c.ctx.files.len()) { where = " at " + c.ctx.files[cf.file] + ":" + int_to_str(cf.line); }
+            }
+            error_at(c.ctx, at, "CWE-833", what + " creates a closure" + where + " that may block: " + blocks_chain(c, b, made[i]) + "; the constructor may wait itself, but a closure it makes can be kept and run later by a behaviour, where nothing may wait");
+        }
+    }
 }
 
 // capstanc check --blocks-as-actor FUNCTION / --blocks-as-main-new FUNCTION: A9's rule applied to
