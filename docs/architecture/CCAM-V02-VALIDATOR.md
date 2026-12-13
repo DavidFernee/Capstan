@@ -120,6 +120,12 @@ The profile's rules, with the reading taken where the text needs one:
     other function runs after init has returned, so in a validated program the evaluator's
     `already_initialised` and `uninitialised_field` traps for globals are unreachable and stay
     only as defensive checks.
+  - **Static classification** (re-review of #1103, M1): constants are an immutable binding, as
+    in SPEC, so a constant's array or mutable field may be changed by sequential code and the
+    validator accepts it. For each globals field it records (`ccam_m_v_globals_static`) whether
+    the field is Static by SPEC's list (`int`, `bool`, an enum without payloads, optionals of
+    these, or a byte string every path writes from a `bytes_lit`); everything else is confined.
+    The actor profile enforces A5 and decision 17 on it.
   - **For the label work** (decisions 9 and 19, the implicit-flow mirror, I8): `match_tag`
     counts as a branch on the label of the tag it reads, which is the label of the value the
     variant was built from where that was decided by input; and building a variant (`new_record`
