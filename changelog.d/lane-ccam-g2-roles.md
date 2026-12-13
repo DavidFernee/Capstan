@@ -7,3 +7,4 @@
   write, effect or protected call through anything it runs; and `ref_same` (now decided, Q-R3)
   is valid only in policies and authorize, and runs in the evaluator. In the profile, the schema,
   the validator, the evaluator and vectors (`verification/ccam_m_g2_roles_tests.cap`).
+  Lands with G2-4a (#1131) and G2-4c, none alone.
