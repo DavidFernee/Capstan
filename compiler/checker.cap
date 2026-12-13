@@ -47,6 +47,27 @@ export bool file_in_seachest(Checker c, int file) {
 
 // True when file is an audited decoder (compiler/seachest_pin.cap, decoder_text_pinned: its text
 // is pinned), the only place unmark() is allowed. A checker no loader told has none.
+// Files not yet migrated to labelled bytes (IMPLICIT-FLOW-V0.1 step 3, decision 19). In them
+// at() and len() of Tainted text still give int, and the byte-access rule R1 is not yet applied.
+// The list exists only on the implicit-flow stack: each step-3b pull request migrates one
+// decoder with its consumers and removes its entries, and the stack does not land until the list
+// is empty (a test then requires that).
+bool unmigrated(Checker c, int file) {
+    if (file < 0 || file >= c.ctx.files.len()) { return false; }
+    string p = normal_path(c.ctx.files[file]);
+    List<string> pending = new List<string>();
+    pending.push("compiler/lexer.cap"); pending.push("compiler/ast.cap"); pending.push("compiler/seachest_pin.cap");
+    pending.push("lib/std/utf8.cap"); pending.push("lib/std/text.cap"); pending.push("lib/std/num.cap");
+    pending.push("lib/std/encoding.cap"); pending.push("lib/std/regex.cap"); pending.push("lib/shackle/cbor.cap");
+    pending.push("lib/shroud/wayland_wire.cap"); pending.push("tools/lsp.cap"); pending.push("tools/fmt.cap");
+    pending.push("tools/native_check.cap"); pending.push("tools/inventory.cap");
+    for (int i = 0; i < pending.len(); i += 1) {
+        string q = pending[i];
+        if (p == q || (p.len() > q.len() && p.slice(p.len() - q.len() - 1, p.len()) == "/" + q)) { return true; }
+    }
+    return false;
+}
+
 export bool file_is_decoder(Checker c, int file) {
     return file >= 0 && file < c.decoder_files.len() && c.decoder_files[file];
 }
@@ -275,6 +296,22 @@ void expect_type(Checker c, Node at, Type from, Type to, string where) {
     // exemption covers value flows, so a label may be dropped by assignment there and nowhere else.
     if (c.whole_pinned) { from = unlabel_deep(from); }
     if (!assignable(from, to)) { mismatch(c, at, from, to, where); }
+}
+
+// A write at a position computed from input (xs[i] = v, insert, remove_at) records input in where
+// it writes, so the list must hold labelled values (decision 19 and R4 for numbers).
+void labelled_write(Checker c, Node at, Type index, Type el) {
+    if (!is_labelled(index) || c.whole_pinned) { return; }
+    if (is_labelled(el) || el.k == TY_TAINT || el.k == TY_ERR) { return; }
+    error_at(c.ctx, at, "CWE-20", "a write at a position computed from input records input in a List<" + type_str(el) + ">; such a list must hold labelled values (List<Tainted int>, List<Tainted bool> or List<Tainted>) (decision 19)");
+}
+
+// The value a labelled index selects from a list of el (decision 19).
+Type labelled_selection(Checker c, Node at, Type el) {
+    if (el.k == TY_INT || el.k == TY_BOOL) { return mk_labelled(el.k); }
+    if (el.k == TY_TAINT || el.k == TY_ERR) { return el; }
+    error_at(c.ctx, at, "CWE-20", "a position computed from input may select only numbers, Booleans or untrusted text (decision 19); selecting " + type_str(el) + " by input would read input back without its label");
+    return mk_type(TY_ERR);
 }
 
 // t with every label removed, inside lists, maps and optionals too.
@@ -537,8 +574,15 @@ Type check_expr(Checker c, Node e) {
     }
     if (k == N_INDEX) {
         Type lt2 = check_expr(c, e.kids[0]);
-        expect_type(c, e, unlabel(check_expr(c, e.kids[1])), mk_type(TY_INT), "index");
-        if (lt2.k == TY_LIST) { return typed(e, lt2.args[0]); }
+        Type it2 = check_expr(c, e.kids[1]);
+        expect_type(c, e, unlabel(it2), mk_type(TY_INT), "index");
+        if (lt2.k == TY_LIST) {
+            // Decision 19: a position computed from input may select numbers, Booleans and
+            // untrusted text, and what it selects is input (labelled). It may not select trusted
+            // text or a value whose parts would read back unlabelled (a struct, a list, an enum).
+            if (is_labelled(it2) && !c.whole_pinned) { return typed(e, labelled_selection(c, e, lt2.args[0])); }
+            return typed(e, lt2.args[0]);
+        }
         if (lt2.k == TY_OPT) {
             error_at(c.ctx, e, "CWE-476", "indexing a value that may be none; unwrap it with if (let x = ...)");
         } else if (lt2.k == TY_STR || lt2.k == TY_TAINT) {
@@ -2047,9 +2091,15 @@ Type check_method(Checker c, Node e) {
         // (decision 16). Everywhere else input is decomposed by declared operations only
         // (validators, regex with a constant pattern, lib/std/text's split and searches).
         Type scalar = mk_type(TY_INT);
-        if (rt.k == TY_TAINT) { scalar = mk_labelled(TY_INT); }
+        if (rt.k == TY_TAINT && !unmigrated(c, e.file)) { scalar = mk_labelled(TY_INT); }
         if (m == "len") { want_args(c, e, 1, 0, "len"); return scalar; }
-        if ((m == "at" || m == "slice") && rt.k == TY_TAINT && !file_is_decoder(c, e.file) && !c.whole_pinned) {
+        // A labelled position selects trusted text by input (decision 19): refused.
+        if (m == "slice" && rt.k == TY_STR) {
+            for (int sj = 1; sj < e.kids.len(); sj += 1) {
+                if (is_labelled(ty_of(e.kids[sj]))) { error_at(c.ctx, e, "CWE-20", "a slice of trusted text at a position computed from input selects trusted text by input (decision 19); the result would be input rebuilt without its label"); }
+            }
+        }
+        if ((m == "at" || m == "slice") && rt.k == TY_TAINT && !file_is_decoder(c, e.file) && !c.whole_pinned && !unmigrated(c, e.file)) {
             error_at(c.ctx, e, "CWE-20", m + "() on untrusted input is reserved for the audited decoders (IMPLICIT-FLOW-V0.1 R1): decompose input with a validator, a regex with a constant pattern, or lib/std/text (split, find, prefix and suffix tests)");
         }
         if (m == "at") {
@@ -2071,11 +2121,14 @@ Type check_method(Checker c, Node e) {
         if (m == "remove_at") {
             want_args(c, e, 1, 1, "remove_at");
             if (e.kids.len() == 2) { expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), "remove_at()"); }
+            if (e.kids.len() == 2) { labelled_write(c, e, ty_of(e.kids[1]), el); }
+            if (e.kids.len() == 2 && is_labelled(ty_of(e.kids[1])) && !c.whole_pinned) { return labelled_selection(c, e, el); }
             return el;
         }
         if (m == "insert") {
             want_args(c, e, 1, 2, "insert");
             if (e.kids.len() == 3) {
+                labelled_write(c, e, ty_of(e.kids[1]), el);
                 expect_type(c, e, unlabel(ty_of(e.kids[1])), mk_type(TY_INT), "insert() position");
                 expect_type(c, e, ty_of(e.kids[2]), el, "insert()");
             }
@@ -3599,6 +3652,9 @@ void check_stmt(Checker c, Node s) {
         Node target = s.kids[0];
         Type tt = check_expr(c, target);
         Type rv = check_expr(c, s.kids[1]);
+        if (target.k == N_INDEX && target.kids.len() == 2 && ty_of(target.kids[0]).k == TY_LIST) {
+            labelled_write(c, s, ty_of(target.kids[1]), ty_of(target.kids[0]).args[0]);
+        }
         if (!lvalue_ok(target)) {
             error_at(c.ctx, s, "", "cannot assign to this expression");
             return;

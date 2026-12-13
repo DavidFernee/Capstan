@@ -85,7 +85,7 @@ def big(root):
             if n not in (b".", b"..") and b"/" not in n: names.add(n)
         for n in names:
             open(os.path.join(top.encode(), n), "wb").close()
-        want = [".".join(str(b) for b in n) for n in sorted(names)]
+        want = [n.hex() for n in sorted(names)]
         src = os.path.join(root, "tests", "fs", "fs_list.cap")
         c = os.path.join(tmp, "l.c"); cexe = os.path.join(tmp, "l"); nexe = os.path.join(tmp, "ln")
         cc = os.path.join(root, "build", "capstanc")
