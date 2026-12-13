@@ -83,6 +83,12 @@ def snapshot(top):
                 with open(p, "rb") as f: out[rel] = ("file", f.read())
     return out
 
+def launched(root, cmd):
+    """cmd run through bin/capstan-launch (decision 18), which opens the directories its
+    arguments name and passes them already open: the program itself opens no path."""
+    return [sys.executable, "-I", "-S", os.path.join(root, "bin", "capstan-launch"), "--command-words", str(len(cmd))] + cmd
+
+
 def main():
     root = os.path.abspath(sys.argv[1])
     src = os.path.join(root, "tests", "fs", "fs_escape.cap")
@@ -130,7 +136,7 @@ def main():
             want_cases = cases(outside)
 
             # 1. Every operation on every name.
-            got = subprocess.run(cmd + ["ops", top] + [n for n, _ in want_cases], capture_output=True, text=True, timeout=120)
+            got = subprocess.run(launched(root, cmd) + ["ops", top] + [n for n, _ in want_cases], capture_output=True, text=True, timeout=120)
             want = ["%d %s %s" % (i, op, r) for i, (_, rs) in enumerate(want_cases) for op, r in zip(OPS, rs)]
             want += ["sub-inside ok", "sub-dotdot not-a-path", "sub-uplink %d" % DENIED, "sub-uplink-list %d" % DENIED]
             lines = got.stdout.splitlines()
@@ -161,7 +167,7 @@ def main():
                      (os.path.join(top, "in.txt"), "none"),                    # not a directory
                      (os.path.join(top, "missing"), "none"),
                      ("root", "issued"), ("", "none")]
-            got = subprocess.run(cmd + ["roots"] + [r for r, _ in roots], capture_output=True, text=True, timeout=120, cwd=work)
+            got = subprocess.run(launched(root, cmd) + ["roots"] + [r for r, _ in roots], capture_output=True, text=True, timeout=120, cwd=work)
             lines = got.stdout.splitlines()
             for i, (r, w) in enumerate(roots):
                 g = lines[i] if i < len(lines) else "<missing>"
@@ -174,7 +180,7 @@ def main():
                 os.mkdir(os.path.join(top, "m"))
                 bind_cases = [("m/secret.txt", [str(DENIED)] * 7), ("m", last_link_codes())]
                 got = subprocess.run(["unshare", "-rm", "sh", "-c", 'mount --bind "$1" "$2" && shift 2 && exec "$@"', "sh",
-                                      outside, os.path.join(top, "m")] + cmd + ["ops", top] + [n for n, _ in bind_cases],
+                                      outside, os.path.join(top, "m")] + launched(root, cmd) + ["ops", top] + [n for n, _ in bind_cases],
                                      capture_output=True, text=True, timeout=120)
                 lines = got.stdout.splitlines()
                 want = ["%d %s %s" % (i, op, r) for i, (_, rs) in enumerate(bind_cases) for op, r in zip(OPS, rs)]

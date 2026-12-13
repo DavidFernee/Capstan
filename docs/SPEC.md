@@ -493,11 +493,82 @@ Struct values are intended to be references to heap objects, not inline copies o
 
 These are language-level semantics. They do not prescribe a particular collector or object layout. A runtime implementation must preserve them across allocation, collection, compiler lowering and native execution.
 
+## Concurrency: the blocks effect
+
+**Status:** not yet stable. Part A6 of the concurrency plan
+(`docs/proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md` §4.1, under David's decisions D2 and D23 of
+10 December 2026). An actor never waits: a behaviour runs to completion on a worker thread, and a
+call that waits for the outside world would hold the worker, starve the scheduler and, with
+request-reply, could deadlock the program (CWE-833). The rule: **nothing reachable from an
+actor's constructor or behaviours may block.** Capstan has no actors yet, so nothing is refused,
+and sequential programs keep their blocking builtins (D23): the checker computes what the rule
+needs (`blocks_summaries` in `compiler/checker.cap`), and actor declarations (A9) will apply it by
+calling `check_no_blocking` for the constructor and every behaviour of every actor (actor Main's
+constructor within the limits below), which will be
+`error[CWE-833]` naming the chain of calls to the waiting builtin. Nothing changes at run time.
+Stage 0 performs none of this.
+
+- **Builtins.** Every builtin is classified, and `tests/blocks/builtins.txt` records the class of
+  each. A builtin *blocks* if it may wait for the terminal or a standard stream (`read_line`,
+  `read_bytes`, and `print`, `println`, `flush` and `stdout_write`, because a write to a full pipe
+  waits), a file or directory (the root issuers `host_start_directory`, `host_temp_directory`,
+  `host_arg_directory` and `host_arg_parent`, `dir_*` except `dir_error`, `arg_write` and
+  `arg_write_c`; the removed `read_file`, `write_*_file`, `workspace_*` and string
+  `host_directory` keep their class while their names are reserved), another process or a database (`run`,
+  `sql_query`), the display server (`host_display`, `display_send`, `display_receive`,
+  `display_read_fd`, `host_shm`, `shm_create`, `shm_write_pixels`), the network (`tcp_connect`,
+  `tcp_send`, `tcp_receive`, `udp_open`, `udp_send`, `udp_receive`), the entropy source
+  (`os_random_bytes`, `hash_password`, which draws a salt), the closing of a host handle
+  (`host_close`) or the end of the process (`exit`, which flushes standard output). Every other
+  builtin computes, reads memory the runtime already holds, or reads a clock, and does not block.
+  A builtin the classification does not name counts as blocking: the rule fails closed, and the
+  test fails until the new builtin is classified.
+  A policy never blocks: it may not act on the world (CWE-862), and every builtin that blocks
+  does.
+- **What a function may run.** A function or policy blocks if anything it may run blocks, to a
+  fixed point: calls (methods, generic instances and interface methods are resolved to their
+  function by then), the policy of a protected function, `authorize` and the test assertions,
+  Seachest's function behind a hash builtin (so `hash_password` blocks through Seachest's seeding
+  of its generator), and a closure where it is created. Counting a closure where it is created is
+  sound because a function value is NotSendable: every closure an actor calls was created by code
+  the actor itself runs, or is held by a constant.
+- **No actor reads a constant that can hold a function value.** A constant is an object, so code
+  other than its initialiser can store a closure into one (`HS.push(...)` on a
+  `const List<fn(int) -> int>`, or an assignment to a struct constant's function field), and no
+  summary follows that store. So no actor, actor Main included, may read a constant whose type
+  can hold a function value (through optionals, lists, maps, struct fields and enum payloads):
+  `error[CWE-567]`, with the chain of calls to the read. Sequential programs keep such constants.
+  As defence in depth, a read of one also counts as running everything its initialiser may run.
+- **Actor Main's constructor may wait, within two limits.** Before its first spawn no other actor
+  exists, so a wait there can neither deadlock nor starve another actor, and A8 lets it call
+  `exit()` and the host-authority issuers, several of which block. So the waiting calls it makes
+  itself are allowed, but: (1) every closure it creates, directly or through anything it runs,
+  must not block, since a closure can be kept in Main's state and run later by a behaviour; and
+  (2) no waiting call may be reachable after its first spawn. Rule (2) is static, and A11 checks
+  it when `spawn` exists; the runtime therefore need not hold spawned actors back until the
+  constructor returns. Main's behaviours are checked like every other actor's. (David's decision 17
+  of 13 December 2026, #1094.)
+- **Waiting loops.** A loop that waits (an event loop around `display_receive`, as programs on
+  `lib/watch/` write) blocks through the builtin it waits in; `lib/watch/` itself only computes
+  how long to wait.
+
+`capstanc check --blocks files...` checks the program and then prints one line
+`blocks builtin NAME: blocks|does not block` for every builtin, and one line
+`file:line: blocks f(), which calls g(), which calls read_line() at file:line, which may wait`
+for every function and policy that may block (a closure is shown as `a closure`, an instance with
+its type arguments), then `blocks unclassified builtin: blocks`, showing that a builtin the
+classification does not name counts as blocking. `tests/blocks/table.cap` covers each way a
+blocking call can be reached. `capstanc check --blocks-as-actor FUNCTION` and
+`--blocks-as-main-new FUNCTION` apply the rule, through `check_no_blocking`, to one function as if
+it were an actor's behaviour or actor Main's constructor, so the rule is tested before actors
+exist. Only one query flag is accepted at a time.
+
 ## Concurrency: sendable classification
 
 **Status:** not yet stable. Part A4 of the concurrency plan
 (`docs/proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md` on `lane/runtime/concurrency-plan`, with
-David's decisions D1, D18, D24 and D25 of 10 December 2026). Capstan has no actors yet, so no
+David's decisions D1, D18, D24 and D25 of 10 December 2026, and decision 1 of 11 December 2026
+(`docs/architecture/DECISIONS-2026-12-11.md`), which makes `Secret` Move). Capstan has no actors yet, so no
 value is ever sent: the checker computes the classification (`sendable_type`, `sendable_expr` in
 `compiler/checker.cap`) and `capstanc check --sendable` reports it, and nothing else uses it until
 actor declarations and sends (A9, A10) make it a rule. Nothing changes at run time. Stage 0
@@ -512,9 +583,9 @@ special rule. Anything not named below is NotSendable: the classification fails 
 | Class | On send | Types |
 |---|---|---|
 | Static | the receiver may be given the same value: it is immutable and has no identity | `int`, `bool`, an enum none of whose variants has a payload, an optional of these; a string literal as an expression |
-| Copy | deep-copied into the receiver's heap; aliasing and cycles inside the value preserved | every plain or `public` struct, an enum with payloads, `List<T>`, `Map<T>`, `string`, `Tainted` (label kept), `Secret` (copied into secret pages), `Html`, `LogText`, `CsvText`, `NetAddress` (an address and port, holding no resource; the authority is the `TcpAuthority` or `UdpAuthority` made from it), provided every reachable part is Static or Copy |
-| Move | handed over by identity, never copied; A10 will require that the sender gives it up (below: not yet checked) | the host authorities and owned host handles (`Directory`, `Environment`, `TcpAuthority`, `UdpAuthority`, `TcpStream`, `UdpChannel`, `NetDeadline`, `ShmAuthority`, `SharedMemory`, `DisplayConnection`, `StandardOutput`, `MonotonicClock`, `BootClock`, `WallClock`), and an optional or enum value carrying one directly (`Directory?`, `Result<TcpStream, E>`); the linear runtime objects `Credit`, `Link`, `Reply` and `Budget` when they exist |
-| NotSendable | refused | `Grant<P>`; function values (a closure can capture references); lockable and linear structs; `opaque` structs (their module may rely on there being one value: a DRBG state, a key's use count, a key it zeroises); `sensitive` structs (their access rules do not yet extend to another actor); structs with a `private` field (an invariant of their module); every struct declared in Seachest; a struct or enum with a modifier this table does not name; a Move type reached through a struct, `List` or `Map` (another name for the container would keep the authority); any type containing one of these; any type this table does not name |
+| Copy | deep-copied into the receiver's heap; aliasing and cycles inside the value preserved | every plain or `public` struct, an enum with payloads, `List<T>`, `Map<T>`, `string`, `Tainted` (label kept), `Html`, `LogText`, `CsvText`, `NetAddress` (an address and port, holding no resource; the authority is the `TcpAuthority` or `UdpAuthority` made from it), provided every reachable part is Static or Copy |
+| Move | handed over by identity, never copied; A10 will require that the sender gives it up (below: not yet checked) | the host authorities and owned host handles (`Directory`, `Environment`, `TcpAuthority`, `UdpAuthority`, `TcpStream`, `UdpChannel`, `NetDeadline`, `ShmAuthority`, `SharedMemory`, `DisplayConnection`, `StandardOutput`, `MonotonicClock`, `BootClock`, `WallClock`); `Secret`; and an optional or enum value carrying one directly (`Directory?`, `Result<TcpStream, E>`, `Secret?`); the linear runtime objects `Credit`, `Link`, `Reply` and `Budget` when they exist |
+| NotSendable | refused | `Grant<P>`; function values (a closure can capture references); lockable and linear structs; `opaque` structs (their module may rely on there being one value: a DRBG state, a key's use count, a key it zeroises); `sensitive` structs (their access rules do not yet extend to another actor); structs with a `private` field (an invariant of their module); every struct declared in Seachest; a struct or enum with a modifier this table does not name; a Move type reached through a struct, `List` or `Map` (another name for the container would keep the authority or the secret: a struct with a `Secret` field is NotSendable); any type containing one of these; any type this table does not name |
 
 - **Strings (D24).** The type `string` is Copy: a string computed at run time lives in the heap of
   the actor that made it, and a type cannot say whether a value was computed. A string literal is
@@ -525,16 +596,37 @@ special rule. Anything not named below is NotSendable: the classification fails 
 - **Static values are never pointers into a sender's heap.** Today `int?` and every enum value are
   allocated on the heap; P3 rebuilds such a value in the receiver (its tag or its integer) unless
   it lives in static data, and P2 moves string literals' storage out of every actor heap.
-- **Move is not yet checked; A10 will require it.** Today nothing is sent, and host handles are not
-  linear in the checker. Move is sound only once A10's send rule enforces: (a) a Move value is sent
-  only from a local binding that is dead afterwards and has no other live alias, so host handles
-  and every enum or optional carrying one become affine (assignment and a `match` or `if (let ...)`
-  binding consume them); (b) never from a field, from a parameter still used afterwards, or from a
-  closure capture; (c) close and ownership tracking move to the receiver. A user's
-  `linear struct` is not Move: it stands for a resource of the actor that holds it.
-- **Secret.** A `Secret` is Copy (D25). A10's deep copy must place it in the receiver's secret
-  pages, zeroised when freed; the sender's copy stays live, so the key material is resident twice
-  until one side drops it.
+- **Move is not yet checked; A10 will require it.** Today nothing is sent, and host handles and
+  `Secret` values are not linear in the checker. Move is sound only once A10 enforces the rules
+  below, which make host handles, `Secret` values and every enum or optional carrying one affine
+  (used at most once), so that no second name for a value survives to become a cross-heap alias
+  once it is sent. A10 implements exactly this list:
+  1. **Consuming operations.** Each of these consumes a Move value held in a local: sending it;
+     assigning it to another variable; binding it in a `match` or `if (let ...)`; passing it as an
+     argument to a function, a method or an enum constructor (after `Sealed s = Sealed.Key(k);`
+     the name `k` is dead); using it as a field value of a struct literal; wrapping it in an
+     optional; returning it.
+  2. **Only locals are consumed.** A Move value is read only from a local binding that is still
+     live, and only by a consuming operation. Reading one out of any other place (a field
+     `x.f` or `self.f`, a `List` or `Map` element, a parameter that is still used afterwards) is
+     refused, except by an operation that moves it out and leaves the place without it.
+  3. **Dead after use.** After a consuming operation the local is dead: any later use is refused.
+  4. **Branches.** At the join of `if`, `match` and `&&`/`||`, a value consumed on any path is dead
+     afterwards.
+  5. **Loops.** A Move local declared outside a loop may not be consumed inside the loop unless it
+     is assigned a fresh value on every iteration before the next consumption.
+  6. **Closures.** Capturing a Move value consumes it. The value may not be consumed inside the
+     closure's body (a closure may run many times), and the closure that captured it is itself not
+     sendable (A4: function values are NotSendable).
+  7. **Ownership.** Close and ownership tracking move to the receiver with the value.
+
+  A user's `linear struct` is not Move: it stands for a resource of the actor that holds it.
+- **Secret.** A `Secret` is Move (decision 1 of 11 December 2026, revising D25, which had it
+  copied into the receiver's secret pages). The sender gives it up, so only one copy of the key
+  material exists; A10 enforces the move as for every Move type. Like a host authority, a `Secret`
+  reached through a struct, `List` or `Map` is NotSendable, because another name for the container
+  would keep it; an optional or enum value carrying one directly (`Secret?`,
+  `Result<Secret, E>`) is Move.
 - **Opaque and module state.** An `opaque` struct, a struct with a `private` field and every
   Seachest struct are NotSendable, and so is anything that reaches one by any path (a field, a
   `List` or `Map` element, an optional, an enum payload, a generic instance's argument). There is
@@ -547,6 +639,55 @@ declared local of every function and test, one line
 initialiser's class differs from the type's (a string literal). Generic functions report one line
 per instance. `tests/sendable/table.cap` lists every type kind with its expected class, and
 `tests/sendable/seachest/probe.cap` Seachest's types.
+
+## Concurrency: constants confined
+
+**Status:** not yet stable. Part A5 of the concurrency plan
+(`docs/proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md`, decision D5 option (a), adopted by David on
+10 December 2026). A constant is set once, before `main` runs, and any function may read it by
+name, so under the actor model a constant whose value has identity is state shared by every
+actor that reads it. The rule: **a constant that is not Static may be read only by sequential code
+and by `actor Main`.** Capstan has no actors yet, so nothing is refused: the checker computes what
+the rule needs (`const_read_summaries` in `compiler/checker.cap`), and actor declarations (A9)
+will apply it by calling `check_confined_constants` for the constructor and every behaviour of
+every actor other than `actor Main`, which will be `error[CWE-567]`. Nothing changes at run time.
+Stage 0 performs none of this.
+
+- **Static constants.** A constant is Static when its type is Static in the sendable
+  classification (`int`, `bool`, an enum without payloads, an optional of these), or when its
+  initialiser is a string literal: its value is then the literal's static data, which is in no
+  actor's heap (D24). Every other constant is *confined*: `string` computed at start-up, structs,
+  enums with payloads, `List`, `Map`, function values and the rest. A constant's initialiser is
+  not a read by an actor: it runs once, before `main`.
+- **Static constants are read in place, so their storage is in no actor heap (P2).** Today an
+  `int?`, every enum value and a string are heap objects, so a Static constant of such a type (an
+  `int?`, a plain enum value, a string literal, an enum computed at start-up) is a pointer into the
+  heap of the code that initialised it. When per-actor heaps exist, an actor reading one would
+  hold a pointer into another heap; P2 must therefore place every Static constant's value outside
+  any actor heap (in static data or an immutable area no collector frees), as it does for string
+  literals.
+- **What a function may read.** For every function and policy, the checker computes the confined
+  constants that running it may read: by name in its own body, or through anything it may run, to
+  a fixed point. What a body may run is what the constant-order rule follows: calls (methods,
+  generic instances and interface methods are resolved to their function by then), the policy of
+  a protected function, `authorize` and the test assertions, Seachest's function behind a hash
+  builtin, and a closure where it is created. Counting a closure where it is created is sound
+  because a function value is NotSendable and cannot be held by a Static constant: every closure
+  an actor calls was created by code the actor itself runs.
+- **Where the rule bites.** A9 checks the constructor and behaviours of each actor except
+  `actor Main`; the message names the chain of calls that reaches the constant. The way out is to
+  pass the value to the actor in a message or at spawn (it is copied, D1), or to make the
+  constant Static.
+
+`capstanc check --const-reads files...` checks the program and then prints one line
+`file:line: const-reads constant NAME: type: Static|confined` for every constant, and one line
+`file:line: const-reads f() reads A, B` for every function and policy that may read a confined
+constant (a closure is shown as `a closure`, an instance with its type arguments).
+`tests/confined/table.cap` covers each way a read can be reached.
+`capstanc check --const-reads-as-actor FUNCTION files...` applies the rule, through
+`check_confined_constants`, to one function as if it were the behaviour of an actor other than
+`actor Main`, so the rule and its message are tested before actors exist. Only one query flag is
+accepted at a time.
 
 ## Statements
 
@@ -684,7 +825,7 @@ explicitly. Their meaning therefore never depends on precedence.
 | `display_expect_fd(c)` → `int`, `display_read_fd(c, size, max)` → `Tainted?` | inbound descriptors, such as the keymap of `wl_keyboard.keymap`. `display_expect_fd` announces exactly one descriptor: 0; the connection's status if it is poisoned or closed; or `HOST_INVALID_ARGUMENT` (-1) if one is already expected or held. A later `display_receive` keeps that one descriptor (close-on-exec, never visible to the program) if it arrives alone while none is held. Any other inbound descriptor is closed and poisons the connection (`HOST_PROTOCOL_VIOLATION`). `display_read_fd` gives the held descriptor's first `size` bytes, read from offset 0, as untrusted text, and closes the descriptor exactly once on every path. It needs `0 <= size <= max <= 2^20`, and `max` must be an integer literal or a named constant (CWE-789). It gives `none` with the connection unchanged if no descriptor is held (none announced, or already read). It gives `none` and poisons the connection with `HOST_LIMIT_EXCEEDED` if `size`/`max` are out of range, and with `HOST_PROTOCOL_VIOLATION` if the descriptor is not a regular file of at least `size` bytes, or a read fails or ends early: a pipe or socket is refused, never read, so it never blocks. Ignoring `display_expect_fd`'s result is warning CWE-252 |
 | `shm_create(auth, n)` → `SharedMemory?`, `shm_write_pixels(m, offset, px, first, count)` → `int` | an anonymous, sealed (no grow, no shrink) object of exactly `n` bytes within the authority's remaining budget; `shm_write_pixels` writes the low 32 bits of each `int` as little-endian words, range-checked before any write; 0 or a negative HostError |
 | `host_env("NAMES")` → `Environment?`, `env_get(e, "NAME", max)` → `Tainted?` | environment variables as a capability ([ENV-CAPABILITY-V0.1.md](proposals/ENV-CAPABILITY-V0.1.md)). `host_env` is an issuer, callable only in `main` or a test (CWE-250); `NAMES` must be a string literal of 1..32 distinct names separated by commas, each a letter or `_` followed by letters, digits and `_`, at most 128 bytes (CWE-732), and gives `none` in a set-user-ID or set-group-ID process, whose environment belongs to its less privileged caller. `env_get`'s name must be a literal that some `host_env` in the program grants, outside tests for code outside tests when the program has a `main` (compile time, CWE-862); a name the given Environment does not grant, or a closed Environment, stops the program (CWE-862, CWE-672). The value is `Tainted` (CWE-20), `none` if the variable is not set and `""` if it is set and empty; a limit outside 0..2^20 or a longer value stops the program (CWE-789). Nothing sets or unsets a variable (thread safety; CWE-426, CWE-427). `Environment` is Move |
-| `host_start_directory("rights")`, `host_arg_directory(i, "rights")`, `host_arg_parent(i, "rights")`, `host_temp_directory()` → `Directory?`; `arg_name(i)` → `PathName?` | the root issuers ([SINK-TYPES-PATHS-V0.1.md](proposals/SINK-TYPES-PATHS-V0.1.md)): callable only in `main` or a test (CWE-250), rights a literal (CWE-732), and none takes text from the program. `host_start_directory` is the directory the program was started in; `host_arg_directory(i, …)` the directory command-line argument `i` names (`i` is a position in `args()`), and `host_arg_parent(i, …)` the directory that holds the file argument `i` names, whose name there is `arg_name(i)` (none if the argument's last name is not a name). The runtime reads the argument itself and resolves it once as the operator's shell would (relative to the start directory, links followed); the file's own name is never followed afterwards. In a set-user-ID or set-group-ID process these three give none. `host_temp_directory` is a new, empty directory with a random name, mode 0700, created exclusively in the system's temporary location (`/tmp`; `/private/tmp` on macOS; never `$TMPDIR`), with every right, removed at `host_close` if it is empty |
+| `host_start_directory("rights")`, `host_arg_directory(i, "rights")`, `host_arg_parent(i, "rights")`, `host_temp_directory()` → `Directory?`; `arg_name(i)` → `PathName?` | the root issuers ([SINK-TYPES-PATHS-V0.1.md](proposals/SINK-TYPES-PATHS-V0.1.md)): callable only in `main` or a test (CWE-250), rights a literal (CWE-732), and none takes text from the program. `host_start_directory` is the directory the program was started in; `host_arg_directory(i, …)` the directory command-line argument `i` names (`i` is a position in `args()`), and `host_arg_parent(i, …)` the directory that holds the file argument `i` names, whose name there is `arg_name(i)` (none if the argument's last name is not a name). No runtime opens a path from the command line (decision 18): whatever launches the program opens the directory, resolved once as the operator's shell would (relative to the start directory, links followed), and passes it already open, as WASI preopens are; `bin/capstan-launch` does this for every argument (the directory it names, if it is one, and the directory that holds its last name), `bin/capstan run` and the toolchain programs run through it, and the runtime issues only a duplicate, close-on-exec, of a descriptor listed by number in `CAPSTAN_PREOPENS` (`PID:DIGEST;I:K:F,...`; `K` is `d` for `host_arg_directory`, `p` for `host_arg_parent`), read once before `main` and refused whole unless it is bound to this process ID and a digest of these arguments and every descriptor is then an open directory ([SINK-TYPES-PATHS-V0.1.md](proposals/SINK-TYPES-PATHS-V0.1.md) section 2.1). A program run without a launcher gets none from these two. The file's own name is opened only beneath the passed directory and never followed. In a set-user-ID or set-group-ID process these three give none. `host_temp_directory` is a new, empty directory with a random name, mode 0700, created exclusively in the system's temporary location (`/tmp`; `/private/tmp` on macOS; never `$TMPDIR`), with every right, removed at `host_close` if it is empty |
 | `dir_sub(d, rel, "rights")` → `Directory?` | std/fs directory capabilities, on both backends. `rights` (here and in the issuers) must be a string literal of `read`, `write`, `create` and `list`, comma-separated, each at most once (CWE-732). `dir_sub` opens the subdirectory `rel` (a `RelPath`) with at most its parent's rights (asking for more gives none and `HOST_FS_DENIED`); closing a Directory revokes every Directory made from it. Linux and macOS (component-wise `openat` with `O_NOFOLLOW`; `/tmp` and `/var` are symlinks on macOS, so name `/private/tmp`), and stage 0 on both; elsewhere every issuer gives `none` |
 | `dir_read(d, rel, max)` → `Tainted?`, `dir_list(d, rel, max)`, `dir_list(d, max)` → `List<Tainted>?` | `rel` is a `RelPath`, resolved beneath `d` one component at a time, each opened without following a symlink relative to the descriptor of the one before, with no symlink (at any component), magic link or mount crossing. **Exact names:** each component must be, byte for byte, the name stored in the directory it is looked up in; where the file system would match another spelling (case folding, a normalisation form, an 8.3 short name) the operation fails with `HOST_FS_NAME_COLLISION` (-24) instead of reaching that entry, on every operation and every file system. Where a directory may fold names and cannot be listed (search permission only), the stored spelling cannot be learned, so a name is accepted only where it is provably exact: on a directory that may fold as Linux's utf8 casefolding does (ext4, f2fs, tmpfs), a probe spelling that every kernel's tables fold together with the name (from code points Unicode 3.2 assigned) must miss, or else the name must not be reached with U+00AD inserted (the kernel drops default-ignorable code points) and must be the only spelling of its fold key under the pinned UCD 15.1.0 (full case folding and canonical decomposition, generated into every runtime); `1;2` is never taken for exact, since U+037E folds to `;`. On xfs, the ascii-ci flag is read and, where it is set or unreadable, a case-swapped probe decides. Each component is one name opened beneath the one before with no link, magic link or mount crossing (a bind mount included); a directory needs only search permission to be passed through, and is listed (the entry must hold the name and the inode reached) only where its file system may match another spelling; a directory that may and cannot be listed is refused. `dir_read` needs `read`, reads only a regular file with one link and at most `max` (0..2^30) bytes, and never opens a FIFO, device or socket for reading, so it cannot block. `dir_list` needs `list` and gives the names in `rel` (`dir_list(d, max)` for `d` itself), sorted by bytes, without `.` and `..`, or none past `max` (1..2^20) names. Both are untrusted input; on none, `dir_error(d)` says why |
 | `dir_write(d, rel, data)`, `dir_create(d, rel, data)`, `dir_make(d, rel)`, `dir_remove(d, rel)`, `dir_remove_dir(d, rel)` → `int` | 0 or a negative error. `dir_write` replaces a regular file atomically (temporary file in the same directory, fsync, rename, directory fsync), needing `write`, or `create` for a new file; it never follows or replaces a symlink. A new file (by `dir_write` or `dir_create`) is given its name by a rename that never replaces whatever appeared meanwhile (`renameat2` with `RENAME_NOREPLACE` on Linux, `renameatx_np` with `RENAME_EXCL` on macOS, else a hard link), keeping the temporary file's mode; on a file system with neither (vfat, exfat or SMB without them) it fails with `HOST_UNSUPPORTED` rather than risk a replacement. `dir_create` needs `create` and fails with `HOST_FS_EXISTS` if anything is there; the content is complete before the name appears. `dir_make` needs `create`; `dir_remove` needs `write` and removes only a regular file; `dir_remove_dir(d, rel)` needs `write` and removes only an empty directory (one that is not empty fails with `HOST_FS_EXISTS`, anything else with `HOST_FS_NOT_REGULAR`), never recursively, so a program can leave a `host_temp_directory()` empty for `host_close` to remove. `data` is fixed text (a literal, a `const string`, or a join of those) or `Bytes` (SINK-TYPES-V0.1 decision S2: no format-agnostic write of computed text, CWE-434). `Bytes` is written only by the writer of its maker's format, never by `dir_write` or `dir_create` (CWE-434): `dir_write_png` (`.png`, Shroud's `png_write`), `dir_write_bin` (`.bin`, `.elf`), `dir_write_asm` (`.s`), `dir_write_cap` (`.cap`, the formatter), `dir_write_exec` (a name with no `.`: an executable), or `arg_write(i, data)`, which writes the file the operator named as command-line argument `i` (beneath its directory, never through a link; `main` or a test only) for the compiler's executables and symbol maps. `arg_write_c(i, data)` writes `CSource` the same way, to a name whose last extension is `.c` or `.h` (the operator chose the rest: `capstanc -o out.gen.c`). Ignoring the result is warning CWE-252 |
@@ -1135,7 +1276,9 @@ When the language gains a feature, add its area here and its tests together.
 | `decl.interface` | interfaces, impls, constraints and static dispatch |
 | `decl.try` | `Result` and `?` error propagation |
 | `decl.closure` | function types and closures |
+| `concurrency.blocks` | the blocks effect (not yet stable): which builtins and functions may wait |
 | `concurrency.sendable` | the sendable classification (not yet stable): Static, Copy, Move, NotSendable |
+| `concurrency.confined` | constants confined (not yet stable): which constants are not Static, and which functions may read them |
 | `stmt.control` | `if`, `while`, `for`, `break`, `continue` |
 | `stmt.assign` | assignment and compound assignment, `++`, `--` |
 | `stmt.match` | `match`, exhaustiveness, bindings |

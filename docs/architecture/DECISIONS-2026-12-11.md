@@ -2,7 +2,7 @@
 
 David accepted each recommendation below on 11 December 2026 (12:29 Melbourne). Each entry names the design document it changes or the work it starts. Where the change is not yet implemented, this record is the authority until the implementing pull request updates its own document.
 
-1. **`Secret` is moved, not copied, when sent between actors.** This changes concurrency decision D18 and the A4 sendable classification (`docs/SPEC.md`, "Concurrency: sendable classification"): `Secret` moves from Copy to Move. The sender gives it up, so only one copy of the key material exists. A10 enforces the move, as it does for every Move type.
+1. **`Secret` is moved, not copied, when sent between actors.** This changes concurrency decision D25 (corrected from "D18" on 13 December 2026: D25 is the decision on secrets across actors) and the A4 sendable classification (`docs/SPEC.md`, "Concurrency: sendable classification"): `Secret` moves from Copy to Move. The sender gives it up, so only one copy of the key material exists. A10 enforces the move, as it does for every Move type.
 2. **ARM64 register x18 is excluded by type.** A register type that cannot hold x18 (R4) or register 31 is introduced with the A3 register allocator. Until then the encoder accepts x18; nothing allocates registers yet. See `research/arm64/` and the proof-route record (#947).
 3. **Termination defaults** (`docs/proposals/TERMINATION-V0.1.md`):
    - The ratchet stays exact, with no slack.

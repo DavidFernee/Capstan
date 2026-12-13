@@ -1,0 +1,16 @@
+// spec: concurrency.blocks
+// Actor Main's constructor may wait itself (ctor_waits), but a closure it creates may be kept in
+// its state and run later by a behaviour (behave), so every closure it creates must not block:
+// ctor_keeps is refused as actor Main's constructor, and so is ctor_through, which creates the
+// closure through a call. behave() itself only calls a function value, which runs no named code.
+int asks() { if (let line = read_line(64)) { return line.len(); } return 0; }
+struct State { fn(int) -> int act; }
+State make_state() { return new State{act: |int n| -> int { return n + asks(); }}; }
+State ctor_keeps() { return new State{act: |int n| -> int { return n + asks(); }}; }
+State ctor_through() { return make_state(); }
+int ctor_waits() { return asks(); }
+int behave(State s) { fn(int) -> int h = s.act; return h(1); }
+int main() {
+    println(int_to_str(behave(ctor_keeps()) + behave(ctor_through()) + ctor_waits()));
+    return 0;
+}

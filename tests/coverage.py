@@ -21,6 +21,8 @@ Writes docs/COVERAGE.md (per-file totals and the lines no test reaches). With
 import glob, json, math, os, platform, re, shutil, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Decision 18: a program reaches the directories its command line names only through bin/capstan-launch.
+LAUNCH = [sys.executable, "-I", "-S", os.path.join(ROOT, "bin", "capstan-launch")]
 GCC = os.environ.get("COVERAGE_CC", "gcc")
 GCOV = os.environ.get("GCOV", "gcov")
 RT = os.path.join(ROOT, "runtime")
@@ -38,6 +40,19 @@ SELF = []
 # with Seachest's pins so that it tells which files are Seachest as the compiler does.
 FRONT = SRC[:SOURCES.index("compiler/native.cap")]
 LSP_FRONT = FRONT + [os.path.join(ROOT, f) for f in ("compiler/seachest_embed.cap", "lib/seachest/sha256.cap", "lib/seachest/sha256_public.cap", "compiler/digests.cap", "compiler/seachest_pin.cap", "compiler/privileged_pin.cap", "build/privileged_table.cap", "compiler/authority_production.cap")]
+
+def launch_wrap(exe):
+    """Decision 18: exe becomes exe + ".bin", and exe a script that runs it through
+    bin/capstan-launch, as the Makefile's build/capstanc is, so that every caller (and every
+    script given it as CAPSTANC) runs the program with the directories its arguments name
+    already open."""
+    os.replace(exe, exe + ".bin")
+    launcher = os.path.join(ROOT, "bin", "capstan-launch")
+    with open(exe, "w") as f:
+        f.write('#!/bin/sh\nexec "%s" -I -S "%s" "%s.bin" "$@"\n' % (sys.executable, launcher, exe))
+    os.chmod(exe, 0o700)
+    return exe
+
 
 
 def run(cmd, **kw):
@@ -168,6 +183,7 @@ def gcov_json_lines(objdir, gcda, sources, counts):
     except (ValueError, KeyError, TypeError) as exc:
         raise ValueError(f"unrecognised gcov JSON report for {gcda}: {exc}") from exc
     observed = 0
+    found = {s: 0 for s in sources}
     for entry in files:
         if entry.get("file") not in sources:
             continue
@@ -179,6 +195,12 @@ def gcov_json_lines(objdir, gcda, sources, counts):
                 raise ValueError(f"unrecognised gcov JSON line record in {gcda}: {line}")
             per[num] = per.get(num, False) or count > 0
             observed += 1
+            found[entry["file"]] += 1
+    # Every source gcov could not open must be accounted for here, even when other sources of
+    # the unit had text records: one with no JSON entry or no lines is an error, not a skip.
+    empty = sorted(s for s, n in found.items() if n == 0)
+    if empty:
+        raise ValueError(f"no line records in gcov's JSON report for {gcda} for the unopened source(s) {empty}")
     return observed
 
 
@@ -203,6 +225,7 @@ def compiler(work, counts, branches=None):
     r = run([GCC] + FLAGS + [os.path.join(d, "stage-test.c"), "-o", exe])
     if r.returncode:
         sys.exit("instrumented compiler did not build:\n" + r.stderr.decode()[:2000])
+    launch_wrap(exe)
     out = os.path.join(work, "out.c")
     jobs = []
     for f in tests("tests/accept", "tests/gc", "tests/runtime", "tests/reject", "tests/diagnostics", "examples", "bench", "tests/fmt", "tools"):
@@ -319,7 +342,7 @@ def formatter(work, counts, branches=None):
         checked_workload("formatter build prerequisite", ["make", "-s", "-C", ROOT, "fmt"])
     shutil.copy(os.path.join(ROOT, "build/fmt.c"), d)
     exe = os.path.join(d, "capstanfmt")
-    if run([GCC] + FLAGS + [os.path.join(d, "fmt.c"), "-o", exe]).returncode:
+    if run([GCC] + FLAGS + [os.path.join(d, "fmt.c"), "-o", exe]).returncode or not launch_wrap(exe):
         sys.exit("instrumented formatter did not build")
     scratch = os.path.join(work, "fmt-inputs")
     os.makedirs(scratch)
@@ -408,12 +431,12 @@ def runtime(work, counts, branches=None):
             raise ValueError(f"{label}: runtime rejection fixture lacks expected diagnostic")
         allowed = (101,) if is_negative else (0,)
         marker = expected[0] if is_negative else None
-        checked_workload(label + " execution", [exe] + args, timeout=120,
+        checked_workload(label + " execution", LAUNCH + [exe] + args, timeout=120,
                          env=env, input=stdin, allowed=allowed, expected_stderr=marker)
         if "tests/gc/" not in f and "// env:" not in source:
             # Preserve the same input and arguments in the stress workload.
             stress_args = [tempfile.mkdtemp(dir=d)] if args else []
-            checked_workload(label + " GC stress", [exe] + stress_args,
+            checked_workload(label + " GC stress", LAUNCH + [exe] + stress_args,
                              timeout=120, env=dict(env, CAPSTAN_GC_STRESS="7"),
                              input=stdin, allowed=allowed, expected_stderr=marker)
         else:

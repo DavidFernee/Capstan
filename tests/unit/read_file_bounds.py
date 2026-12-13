@@ -11,6 +11,10 @@ sources must be rejected before reading: a byte ceiling is not a deadline.
 import os, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Decision 18: a program reaches the files its command line names only through the directories
+# bin/capstan-launch opens and passes. launched(cmd) runs cmd (its program is all of cmd) so.
+def launched(cmd):
+    return [sys.executable, "-I", "-S", os.path.join(ROOT, "bin", "capstan-launch"), "--command-words", str(len(cmd))] + cmd
 PROGRAM = """void show(string label, Tainted? t) {
     if (let s = t) { println(label + ": " + int_to_str(s.len()) + " bytes"); } else { println(label + ": none"); }
 }
@@ -51,7 +55,7 @@ def main():
         subprocess.run([capstanc, "build", "-o", cap[:-4] + ".c", cap], check=True, stdout=subprocess.DEVNULL)
         subprocess.run([cc] + flags + [cap[:-4] + ".c", "-o", cap[:-4]], check=True)
         subprocess.run([sys.executable, "-I", os.path.join(ROOT, "bootstrap/capstan0.py"), cap[:-4] + ".py", cap], check=True)
-        for label, cmd in (("native", [cap[:-4], d]), ("stage 0", [sys.executable, "-I", cap[:-4] + ".py", d])):
+        for label, cmd in (("native", launched([cap[:-4]]) + [d]), ("stage 0", launched([sys.executable, "-I", cap[:-4] + ".py"]) + [d])):
             for idle_writer in (False, True):
                 # O_RDWR keeps a FIFO writer present but idle. This used to hang
                 # when the native runtime cleared O_NONBLOCK before calling fread().
