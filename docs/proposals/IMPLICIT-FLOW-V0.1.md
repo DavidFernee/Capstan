@@ -1,0 +1,424 @@
+# Implicit flow v0.1: text that input chooses is input
+
+**Status:** proposal, for David's decision. Nothing here is implemented or normative. Written
+against `main` at `f7aa1473` on branch `lane/language/implicit-flow-design`. Coordination issue:
+[#1033](https://github.com/DavidFernee/Capstan/issues/1033).
+**Direction it answers:** David, 13 December 2026, on the implicit flow that decision S6 accepts:
+"I'm not happy that can be done. Can we close it another way?" Governing rule: "Our design
+principle must always be to make vulnerabilities inexpressible."
+**Author:** Claude (review session, language-design sub-agent).
+**Related:** [SINK-TYPES-V0.1.md](SINK-TYPES-V0.1.md) §6 limit 5 and decision S6; CCAM question
+Q-L7 (`docs/architecture/CCAM-V02-VALIDATOR.md` on `lane/ccam/v02m-implicit-flow`, #1105) and
+Q-L6 (integer labels); input labels D1 in [docs/SPEC.md](../SPEC.md).
+
+## 1. The problem
+
+This program compiles on `main`, with `capstanc check --release`, and prints `<`:
+
+```java
+if (let line = read_line(1024)) {
+    if (line.at(0) == 60) { println("<"); }
+}
+```
+
+No value flows from `line` to the output. The program *chose* a trusted literal because of a byte
+of input. Repeated for every byte value and every position, a program rebuilds attacker-chosen
+output out of literals the programmer wrote, and every literal is trusted at its sink:
+
+| Sink | What a literal gets that computed text does not |
+|---|---|
+| `print`, `println` | literal parts are written as they stand; computed parts pass through `escape_log()` (S1). A loop that prints `""` (a line break) or a literal containing a control byte when it sees one in the input forges log lines (CWE-117) |
+| `stdout_write`, `write_file`, `dir_write` | data channels that take any trusted `string`; text rebuilt this way is trusted |
+| `LogText`, `CsvText`, and the planned `CSource`, `JsonText`, `Arg` | these join only with themselves and with literals, so a literal chosen by input is joined as markup |
+| `Html` | already resists: every `Html` value must be complete markup, so `h = h + "<"` is refused (CWE-79). Input can choose only among complete fragments |
+
+The repository already contains the attack as an *accepted* test:
+`tests/accept/provenance_binding_identity.cap` does `int item = input.at(0); if (item == 0) {
+println("input"); }`. And the compiler does it legitimately all the time: the lexer selects
+operator text from a literal table by comparing source bytes (`lex_op`, `compiler/lexer.cap`), the
+diagnostic renderer re-encodes the source excerpt byte by byte into `LogText` (`compiler/ast.cap`,
+the `ch == 92` branch), and the code generator writes C chosen by node kinds that came from those
+bytes.
+
+S6 (9 December) accepted this on the ground that "text rebuilt in this way reaches a sink only as
+data". That holds for text rebuilt *into a `string`* that is later printed (it is computed, so it is
+encoded), but not for literals written to a sink, or joined into a text type, under a branch on
+input. The CCAM review found the same pattern one level down (`bytes_at` → `eq_i` → `branch` →
+`bytes_lit "<"` → output, Q-L7) and correctly declined a CCAM-only rule, because it would refuse
+programs the language accepts, the compiler first among them. So the rule belongs in the source
+language, and CCAM mirrors it.
+
+## 2. What the language does today
+
+**Labels.** `Tainted` is a type; every input source returns it (SPEC, built-in functions). Scalars
+have no label: `t.at(i)` is a plain `int`, `t.len()` a plain `int`, a comparison a plain `bool`.
+
+**Data flow, not control flow.** `check_laundering` (`compiler/checker.cap`, "laundering analysis")
+marks integers read with `.at()` from `Tainted` as *derived*, follows them through arithmetic,
+locals, fields, collections, returns and integer parameters, and refuses two sinks: `char_str()`
+of a derived integer, and trusted text *selected* by one (an index, a slice bound, a map key). Its
+own header says: "Not tracked: information carried only by control flow." S0 deletes this
+analysis once the sink types land (#991 showed it cannot be both sound and usable).
+
+**D1 does count implicit flows, for one property.** The input-label analysis for public routes
+(SPEC, "Input labels (D1, CWE-862)") is whole-program and alias-aware, and "a branch on labelled
+data labels what it encloses, and the whole function if the branch can leave early; a function
+called under such a branch labels its heap writes". It runs only for programs with a public type or
+route, and it protects confidentiality across requests (L1, L2), not sinks. It shows that a pc label
+is implementable in this checker, and it is the code a full option A would extend.
+
+**Operations that decompose `Tainted` into scalars** (all on `main`):
+
+| Operation | Result today | Carries the input's bits? |
+|---|---|---|
+| `t.at(i)` | `int`, unlabelled (laundering analysis marks it derived) | yes, a whole byte |
+| `t.len()` | `int`, unlabelled (marked derived) | yes, the length |
+| `t.slice(a, b)` | `Tainted` | stays labelled, but a one-byte slice compared with a literal is a byte decision |
+| `t == "lit"`, `t != "lit"` | `bool`, unlabelled | one bit per comparison |
+| `validate_int(t)`, `validate_range(t, lo, hi)` | `int?`, unlabelled | the whole value; `n == 60` then decides a byte |
+| `validate_ident(t)`, `validate_path(t)` | `string?` | the whole text, as a constructor's output (S0) |
+| `regex_match` / `regex_search` | `RegexMatch`: `matched()` bool, `start(k)`/`end(k)` int, `group(k)` `Tainted?` | positions and one bit; captures stay labelled |
+| `text_find`, `text_count`, `text_split` (`lib/std/text.cap`) | `int`, `int`, `List<Tainted>?` | positions and counts; the parts stay labelled, the list length does not |
+| `char_str(c)` | `string` | refused for a derived `c` by the laundering analysis |
+| `taint_char(c)` | `Tainted` | labelled |
+| `int_to_str(n)`, `$"{n}"` | `string`, fixed text for `println` (S1) | digits only; the laundering analysis marks it derived |
+| list length of `List<Tainted>`, loop trip counts | `int`, unlabelled | the count |
+
+There is no iteration construct over the bytes of a `Tainted`; byte loops are `for (i < t.len())`
+with `t.at(i)`.
+
+## 3. What can be closed, and what cannot
+
+Any rule that lets input *decide* anything that is visible in output admits some rebuilding: a
+program that prints `"yes"` or `"no"` for a well-formedness check has let input choose a literal.
+And a compiler is, by definition, a program whose trusted output is chosen by its input at the
+resolution of its tokens. So "input never selects a literal" would forbid every program that reacts
+to input. The line that can be drawn, and that this proposal draws, is between two quantities:
+
+- **Unbounded rebuilding.** A loop over the input (its bytes, its parts, its length) chooses a
+  literal at each step, so the attacker controls output of any length, symbol by symbol. This is
+  the attack, and the proposal makes it inexpressible outside a fixed, audited set of decoder
+  modules.
+- **Choice bounded by program text.** Outside such a loop, input can choose only at the decisions
+  the source spells out, among the literals the source spells out: one choice per executed
+  decision point, with no repetition controlled by input. To reproduce *m* attacker symbols from
+  an alphabet of *k*, the source must contain *m* decision points over *k* literals. This cannot be
+  closed without forbidding programs that react to input; it is not a laundering channel, because
+  the whole output language is written in the program.
+
+Repetition alone (printing the same literal block *n* times, for an input-controlled *n*) is a third,
+harmless quantity: the output lies in L\* for a fixed L chosen by the programmer, and text types
+whose literals are closed under concatenation (as `Html`'s complete-markup rule makes them) are
+safe under it.
+
+Timing and termination are excluded throughout, as in S6: whether and when the program stops can
+truncate fixed output at an input-chosen point, which yields only prefixes of programmer text.
+
+## 4. Options
+
+Each option is described with: what it closes; what it rejects; how the compiler and the standard
+library change; the CCAM mirror; the cost. "Variants" are: **V1** character by character
+(`at` → compare → literal); **V2** integer codes (`validate_int` → `n == 60` → literal); **V3**
+length (`len` or a list length → loop or compare → literal); **V4** loops that count up to a value
+and then branch on the counter; **V5** branch tables (a 256-way `if` or `match` over a byte or an
+enum); **V6** helper functions (the literal is written inside a callee called under the branch);
+**V7** early exit (`if (b == 60) { return; }` followed by output).
+
+### Option A: full information-flow control
+
+A program-counter integrity label. Every `if`, `while`, `for`, `match`, `&&`, `||` and `?:` whose
+condition depends on labelled data labels the region it controls, and the rest of the function or
+loop when the region can leave early. Every write in a labelled region labels its target; calls in
+a labelled region label the callee's writes; a sink write in a labelled region is refused unless
+the condition passed through an explicit declassification point. This is Denning's model with a
+checked declassifier, and what D1 already does for public routes.
+
+- **Closes:** V1 to V7, and every rebuilding into a `string` as well (even text that a sink would
+  encode). Sound up to the declassifiers, timing and termination.
+- **Rejects:** without declassifiers, every program whose output depends on input in any way: every
+  diagnostic of the compiler (400 `error_at`/`warn_at`/`report` calls in `compiler/checker.cap`,
+  all under branches on nodes that descend from source bytes), every one of the 152 `emit` sites in
+  `compiler/codegen.cap` and `compiler/native.cap`, every "invalid input" message. With
+  declassifiers, it rejects whatever does not declassify, and the declassifiers are free to be
+  written anywhere, so the residual is wherever a programmer puts one.
+- **Compiler and library:** every decision the front end makes (token kind, keyword, operator,
+  node kind) must be declassified, in the lexer and in the parser, and the checker's labels must
+  flow through the whole tree; the analysis has to be whole-program and alias-aware (the D1
+  machinery, run on every program rather than only on those with public routes).
+- **CCAM:** a pc label on every `branch`, labels on every heap cell, and a `declassify` instruction;
+  the validator re-checks it (it is the D1 label checker extended to control).
+- **Cost:** the highest. It reintroduces a whole-program data-flow analysis, which is exactly what
+  S0 removed because #991 showed it could not be both sound and usable (128 false errors in the
+  compiler from the sound data-flow version alone). Months, and a proof obligation over aliasing.
+
+### Option B: opaque tainted text
+
+No character or byte access to `Tainted` at all: no `at`, no positional `slice`, no byte loops.
+Decomposition only through declared parsers and validators (to an integer, an enum, a validated
+identifier, a match against a fixed pattern, a split on a literal separator) or escapers. Every
+scalar derived from `Tainted` stays labelled: `Tainted int`, `Tainted bool` (spelled in section 6),
+part of the type, so no analysis is needed to track it.
+
+- **Closes:** V1 directly (no byte access), and makes V2, V3 and V4 *visible* (the scalar is
+  labelled), but labels alone forbid nothing: `if (n == 60) { println("<"); }` with a labelled `n`
+  is still accepted unless a rule says what a labelled condition may not do. V5 and V6 likewise.
+  Bytes-as-scalars disappear from application code; the channel moves to whole values.
+- **Rejects:** every byte loop over `Tainted` outside the standard library. Census (section 5):
+  148 `at` and 113 `len` sites in 33 files, of which 11 are libraries and the compiler and the rest
+  tests and tools.
+- **Compiler and library:** the decoders (`lib/std/utf8.cap`, `encoding.cap`, `text.cap`,
+  `num.cap`, `regex.cap`, `lib/shackle/cbor.cap`, `lib/shroud/wayland_wire.cap`) and the
+  compiler's lexer and excerpt renderer *are* byte-level decomposition; they must keep `at`, so B
+  needs a boundary: byte access only in declared decoder modules, as the transport builtins are
+  private to `lib/net/` today (SINK-TYPES-V0.1 §6, limit 2).
+- **CCAM:** `bytes_at` and `bytes_len` of tainted bytes give labelled integers (the integer-label
+  option of Q-L6); `bytes_at` on tainted bytes is permitted only in functions that carry a decoder
+  mark.
+- **Cost:** moderate. A type qualifier on scalars, checked locally like `Tainted` itself; signature
+  changes in the decoders; no whole-program analysis.
+
+### Option C: a sink-local rule
+
+A sink may not be reached, and a literal may not be joined into a sink type, under control that
+depends on a labelled scalar. Comparisons of whole tainted values against fixed text, and the
+presence bit of a validator, count as declassified decisions.
+
+- **Closes:** V1, V2, V3 at the sink itself. Alone, it misses V6 (the literal is written in a
+  callee, unless callees are checked under the caller's control) and V7 (an early exit makes the
+  rest of the function input-dependent without enclosing it), and it misses literals stored under
+  the branch and sunk outside it (`if (b == 60) { s = s + "<"; } ... stdout_write(out, s);`). Each
+  of those needs part of A's machinery. And whole-value comparisons reopen V1 if positional slicing
+  stays: `if (t.slice(i, i + 1) == "<")`.
+- **Rejects:** precise-tracker census: 1 sink site in 1 file (the accepted provenance test above);
+  2 files if whole-value comparisons were not declassified.
+- **Compiler and library:** little, *as long as* labels on scalars are as weak as today's derived
+  marks, which do not survive the token list, so the code generator is never reached. With sound
+  labels it rejects the compiler like A.
+- **CCAM:** an output (and `bytes_lit` into a typed text) under a `branch` on a labelled integer is
+  rejected; needs integer labels (Q-L6) and a local pc.
+- **Cost:** low on today's tracker, but today's tracker is the unsound analysis S0 deletes; on sound
+  labels the cost is B's.
+
+### Option D (recommended): B and C together, with a repetition rule and a decoder boundary
+
+Labels in the type (B) make the sink-local rule (C) sound without a data-flow analysis; a pc rule
+restricted to *literal text* keeps ordinary data output writable; and a decoder boundary admits the
+compiler and the standard library by name, as a short audited list. Section 6 states the rules;
+the summary here is in the same form as A to C.
+
+- **Closes:** V1 to V7 in application code, and every unbounded rebuilding (section 3) outside the
+  decoder modules. What remains is the program-text-bounded choice of section 3 and the decoder
+  list, both stated in section 6.4.
+- **Rejects:** the census in section 5: byte access in 22 non-decoder files (tests and tools,
+  mostly by design: they test byte access or are tools that should call `lib/std/text`); literal
+  text under labelled control in 5 non-decoder files on the precise tracker (the provenance test,
+  `tests/fs/fs_list.cap`, a route-label reject test, `tools/fmt.cap`, `tools/native_check.cap`). Ordinary output in
+  loops over input stays writable: `println(line)` and `println("> " + line)` are allowed
+  (repetition, section 6.2), and messages chosen by validator presence (`if (let p =
+  validate_range(...)) { ... } else { println("bad port"); }`) are decisions.
+- **Compiler:** the lexer and the diagnostic excerpt renderer are decoder modules; token kinds and
+  operator text leave the lexer as decisions; numbers leave as labelled integers and are written
+  into generated code only as integer holes (digits; the Q-L6 argument accepted for
+  `int_to_bytes`). The parser, checker and code generator branch on decided values and are
+  unchanged. The `ch == 92` re-encoding loop in `compiler/ast.cap` moves into the decoder or
+  becomes `escape_log`.
+- **Library:** the seven decoders above declare themselves decoders; their exported results are
+  decisions (enums, presence bits, decided lists) with labelled leaves. A test fails if a decoder
+  exports an injective byte decision (section 6.4).
+- **CCAM:** integer labels (Q-L6 option a); a local pc per function, computed from `branch`
+  conditions; output and typed-text `bytes_lit` refused under a labelled pc; a `decide` instruction
+  that only decoder-marked functions may use; per-function pc-safety summaries, re-checked by the
+  validator. Q-L7 becomes a rule, and CCAM and the language agree again.
+- **Cost:** B's qualifier, plus a syntax-directed region check per function with a bottom-up
+  summary of which functions may be called in a labelled region. No alias analysis. Estimated as a
+  stacked series of the size of the `const`-parameter work (section 8).
+
+## 5. Census
+
+**Method.** A throw-away checker pass (153 lines, on a local copy of `compiler/checker.cap`, not
+part of this pull request) ran after the laundering fixpoint, using its "derived" facts as the label
+of scalars, and walked every function and test with a pc of *none*, *whole-value* (a condition that
+mentions a `Tainted` value but no derived scalar) or *scalar*. It entered callees whose integer or
+Boolean parameters receive derived values, three rounds deep. It reported: byte access (`at`) and
+`len` on `Tainted`; validator integers; and, under a labelled pc, sink calls, text-type joins,
+string writes and pushes, text returns, and literal text passed to a user function. Each of the
+1,360 `.cap` files under `tests/`, `lib/`, `examples/` and `tools/` was checked on its own, and the
+compiler as one program. 444 files and the compiler type-check standalone; the other 916 are
+almost all `tests/reject` (522) and `tests/diagnostics` (245), which fail by design, plus files
+that need their importer. Sites are counted once even when several programs import the file.
+
+**Caveat.** The derived facts are those of the analysis #991 showed unsound: they are lost across
+the token list, the parser and most aggregates. So the scalar-pc numbers are a *lower bound* for
+options A and C on sound labels. The upper bound for A on the compiler is structural: every node
+descends from source bytes, so every diagnostic and every emitted line is under labelled control.
+
+| Measure | Sites | Files | Where |
+|---|---|---|---|
+| `at` on `Tainted` (B) | 148 | 18 | lexer 28, `wayland_wire` 25, `encoding` 20, `text` 19, `cbor` 12, `utf8` 8, `tools/native_check` 7, tests |
+| `len` on `Tainted` (B, if `len` is removed rather than labelled) | 113 | 31 | `text` 20, `cbor` 10, lexer 9, `tools/fmt` 9, `utf8` 8, tests |
+| B, any of the two | 261 | 33 | 11 libraries and compiler files, 22 tests and tools |
+| sink under scalar pc (C, strict) | 1 | 1 | `tests/accept/provenance_binding_identity.cap` (the attack itself) |
+| sink under any labelled pc (C without declassified comparisons) | 2 | 2 | adds `tools/fmt.cap:667` (`println(path)` under `if (out == src)`) |
+| literal text under scalar pc: joins, writes, returns, literal arguments (D's region rule) | 84 | 8 | lexer 37 (`lex_op`, `invisible_name`, `credential_format`), `cbor` 19, `tools/fmt` 14, `tools/native_check` 9, `compiler/ast.cap` 2 (excerpt renderer), 3 tests |
+| everything above under any labelled pc (A on today's tracker) | 101 | 10 | adds `tools/inventory.cap` (15), `tools/fmt.cap:667`, `compiler/main.cap` (1) |
+| validator integers (V2 sources) | 13 | 11 | tests, `lexer`, `chronometer` |
+| A on sound labels, compiler alone | ~550 | 4+ | 400 diagnostics in `checker.cap`, 152 `emit` sites in `codegen.cap` and `native.cap`, and the lexer |
+
+**Reading.** Few programs on `main` hold input as `Tainted` long enough to branch on it: most
+consume `args()` (`List<string>`, until D3 makes it `List<Tainted>`) or decode through the
+libraries. So the real cost falls on the decoders, which every option except A-with-declassifiers
+must treat specially, and on the compiler under A. Under D, the decoders and the compiler front end
+change their signatures; outside them, the census finds three non-test files (`tools/fmt.cap`,
+`tools/native_check.cap`, `tools/inventory.cap`), all tools with hand-written byte scanners that
+`lib/std/text` already covers (`tools/inventory.cap` branches only on whole values, which D treats
+as decisions). When D3 lands, every program that reads its arguments joins the
+population; the rules of section 6 are designed so that the ordinary forms (print a part, validate
+then branch on presence) stay legal.
+
+**Representative rejections.**
+
+```java
+// compiler/lexer.cap, lex_op: literal operator text chosen by source bytes (D: decoder; A: declassify)
+if (c == op.at(0) && d == op.at(1)) { add_tok(lx, T_OP, op, 0); ... }
+
+// compiler/ast.cap, source_excerpt: a hand-written escaper into LogText (D: decoder or escape_log)
+if (ch == 92) { out = out + escape_log(src.slice(run, i)) + "\\"; ... }
+
+// tools/fmt.cap: a byte scanner in a tool (D: use lib/std/text, or the tool becomes a decoder)
+while (is_alpha(ch(s, s.pos)) || is_digit(ch(s, s.pos))) { s.pos += 1; }
+
+// tests/accept/provenance_binding_identity.cap: the attack, accepted today (D: refused; the test
+// moves to tests/reject with this proposal's rule as its expected error)
+int item = input.at(0); if (item == 0) { println("input"); }
+```
+
+## 6. Recommendation: option D
+
+The one-line rule: **text that input chooses is input.** A literal written under control that input
+decides is not trusted program text; it may reach a sink only as `Tainted` data, which every sink
+encodes or refuses.
+
+### 6.1 Labelled scalars and opaque text (from B)
+
+- **R1. Opaque text.** Outside decoder modules (6.3), `Tainted` has no `at`, no indexing and no
+  positional `slice`. Decomposition is by declared operations only: validators and parsers
+  (`validate_int`, `validate_range`, `validate_ident`, `validate_path`, `parse_enum`), `regex_match`
+  and `regex_search` with a constant pattern, `text_split` on a literal separator, prefix, suffix and
+  containment tests against literal text, and the escapers. `len()` stays, with a labelled result.
+- **R2. Labelled scalars.** An `int` or `bool` computed from `Tainted` (its length, a validator's
+  value, a regex position, a decoder's byte, a comparison or arithmetic on any of these) has type
+  `Tainted int` or `Tainted bool`. The label is part of the type: parameters, fields, returns and
+  list elements say it, an unlabelled `int` never accepts a labelled one, and no analysis is
+  needed to follow it. A labelled integer prints and interpolates as digits (data, not markup), and
+  may be an `int` hole in a text type, a bound SQL parameter, a size or a `run()` value position.
+  `char_str` of a labelled integer gives `Tainted`; so does `int_to_str` if David prefers
+  (decision I4).
+
+### 6.2 Labelled regions (from C, restricted to literal text)
+
+- **R3. Regions.** The body of an `if`, `while`, `for`, `match`, `&&`, `||` or `?:` whose condition
+  has a labelled type is a *labelled region*, and so is the rest of a function or loop after a
+  `return`, `break` or `continue` inside one (V7). A loop whose trip count is labelled (a loop over
+  input parts, `while (i < n)` with a labelled `n`) makes its body a *repetition region*.
+- **R4. What a labelled region may not do.** In a labelled region, no literal text (a string
+  literal, a `const`, or a value joined from them) may reach a sink, be joined into a text type
+  (`Html`, `LogText`, `CsvText`, `CSource`, `JsonText`, `Arg`), be stored into a variable, field or
+  collection declared outside the region, or be returned, unless its type there is `Tainted`
+  (`taint("...")` says "this text was chosen by input"). Computed data is unaffected: `println(x)`
+  of a computed `x` is already encoded (S1) and stays legal. A function may be called in a labelled
+  region only if its own body passes R4 when checked as a labelled region; this is a bottom-up
+  summary over the call graph (V6), computed once per function, recursion taken as passing until
+  shown otherwise.
+- **R5. Repetition regions.** In a repetition region, literal output and joins at the region's own
+  level are allowed: they repeat one fixed block, which section 3 shows is harmless when literals
+  are closed under concatenation. But a decision taken *inside* a repetition region does not
+  declassify (R6): its region is labelled, so per-element choice (`for each part: if (part == "<")
+  { print("<"); }`) is refused. Writes to outer variables in a repetition region are labelled, so a
+  counter that counted to an input value is labelled afterwards (V4).
+- **R6. Decisions.** The only unlabelled `bool` or enum computed from input is a *decision*: a
+  comparison of a whole `Tainted` value with literal text; the presence bit of a validator or
+  parser (`if (let p = validate_range(t, 1, 65535))` decides; `p` stays labelled); `parse_enum(t,
+  [literal table])`; and `regex_match(...).matched()` for a constant pattern. A decision outside any
+  labelled or repetition region yields an unlabelled result, and literal output under it is allowed
+  (one choice per decision point: section 3's bounded case). Inside a labelled or repetition region,
+  a decision is labelled like any other comparison.
+
+### 6.3 The decoder boundary
+
+- **R7. Decoders.** A module declared a decoder (a `decoder` marker on the file, permitted only
+  under `lib/std/`, `lib/net/`, `lib/shackle/`, `lib/shroud/` and `compiler/`, and listed in the
+  audit, as transport builtins are today) may use `at` and positional `slice` on `Tainted`, and its
+  decisions declassify inside repetition regions: that is what a decoder is. Its exported results
+  are decided structures with labelled leaves: `List<Token>` whose `kind` is an enum, whose text is
+  `Tainted` or a validated identifier, and whose numbers are `Tainted int`. The compiler's lexer and
+  excerpt renderer, and the seven library decoders named in section 4, are the initial list.
+
+### 6.4 What stays open, stated plainly
+
+1. **Choice bounded by program text** (section 3). A program with *m* decision points outside any
+   repetition region can reproduce *m* attacker-chosen symbols from the literals it spells out,
+   for example a 256-way `if` chain over `parse_enum(t, [...])` written out once. It cannot repeat
+   the choice per element of the input, so it cannot rebuild input of unbounded length. This form
+   cannot be closed without forbidding all output that depends on any decision about input (every
+   error message), and it is not laundering: the program's whole output language is in its text.
+   A cheap partial bound is possible and is decision I7: refuse a `match` or `if` chain with more
+   than a fixed number of arms (say 64) over a single decided value outside decoders.
+2. **The decoder list.** A decoder's declassification is trusted, like a constructor (SINK-TYPES
+   §6, limit 1). The rule that keeps it honest is enforced by a test, as S6 enforces the sink
+   inventory: no decoder exports an injective decision on bytes (an enum or table with one
+   alternative per byte value, or per code point), and every decoder is named in the audit. The
+   compiler, by being a compiler, is a decoder whose output is chosen by its input at token
+   resolution; that is its purpose and limit 3 of SINK-TYPES ("influence remains") covers it.
+3. **Timing and termination**, excluded as in S6, and **confidentiality** of `Secret`, reviewed
+   separately.
+
+### 6.5 Why not the others
+
+A is sound but returns to whole-program data-flow analysis, which S0 abandoned on evidence, and
+still needs declassifiers whose placement it cannot constrain. B alone labels without forbidding.
+C alone is either unsound (today's tracker) or B in disguise (sound labels) and misses V6 and V7.
+D keeps every rule local to a function or to a type, as the sink types do, so the claim stays a
+type-soundness argument rather than a data-flow fact.
+
+## 7. Decisions for David
+
+| | Question | Recommendation |
+|---|---|---|
+| I1 | Replace S6's "close it at the sinks" with option D (section 6): text that input chooses is input? | Yes |
+| I2 | Remove `at`, indexing and positional `slice` on `Tainted` outside decoder modules (R1)? | Yes; 22 test and tool files change, the tools to `lib/std/text` |
+| I3 | Labelled scalars as a type (`Tainted int`, `Tainted bool`), with validators returning a labelled value and an unlabelled presence bit (R2, R6)? | Yes. This also answers CCAM Q-L6 (integer labels) |
+| I4 | Does `int_to_str` of a labelled integer give `Tainted` (stricter), or a `string` of digits (S1's fixed text today)? | `string` of digits: digits are data, and the Q-L6 argument for `int_to_bytes` already accepts it |
+| I5 | Labelled and repetition regions with the literal-text rule R3 to R5, including early exits and callee summaries? | Yes |
+| I6 | The decoder boundary R7: a `decoder` marker allowed only in `lib/std/`, `lib/net/`, `lib/shackle/`, `lib/shroud/` and `compiler/`, counted in the audit, with a test that no decoder exports an injective byte decision? | Yes |
+| I7 | Bound the size of a decision table outside decoders (for example, at most 64 arms over one decided value)? | No for now: it narrows the bounded residual but does not close it, and it would refuse legitimate keyword tables. Revisit with the first real program that wants more |
+| I8 | Mirror in CCAM: integer labels, local pc, refusal of output and typed `bytes_lit` under a labelled pc, `decide` only in decoder-marked functions; Q-L7 becomes a rule? | Yes, in the same release as the source rule, so the validator never refuses what the checker accepts |
+| I9 | Move `tests/accept/provenance_binding_identity.cap` to `tests/reject` with the new error once the rule lands? | Yes: it is the attack, accepted |
+
+## 8. Order of work, if approved
+
+Each step is a small stacked pull request that leaves the tree compiling.
+
+1. `Tainted int` and `Tainted bool` in the checker, both backends, stage 0 and SPEC, with the
+   validators' new result types (I3).
+2. The `decoder` marker and the audit entry; mark the seven library decoders and the compiler's
+   lexer and excerpt renderer (I6).
+3. R1: remove byte access outside decoders; migrate the tests and the three tools (I2).
+4. R3 to R6: the region check and the callee summary; move the provenance test (I5, I9).
+5. CCAM: integer labels, pc, `decide`; Q-L7 closed (I8).
+6. The decoder-export test, the atlas wording for CWE-20 and CWE-117, and the HOL statement next
+   to the sink-type theorem: no literal reaches a sink under a labelled pc outside a decoder.
+
+## 9. Prior art
+
+- Dorothy Denning and Peter Denning, "Certification of Programs for Secure Information Flow",
+  *Communications of the ACM* 20(7), 1977: the pc label and implicit flows.
+- Dennis Volpano, Geoffrey Smith and Cynthia Irvine, "A Sound Type System for Secure Flow
+  Analysis", *Journal of Computer Security* 4(2-3), 1996: implicit flow as a type system.
+- Andrew Myers, "JFlow: Practical Mostly-Static Information Flow Control", POPL 1999, and the Jif
+  language: labels in types, with explicit declassification.
+- Andrei Sabelfeld and David Sands, "Declassification: Dimensions and Principles", *Journal of
+  Computer Security* 17(5), 2009: what is released, by whom and where, which section 6 answers with
+  "decisions, at decision points, decoders only for repetition".
+- Aslan Askarov, Sebastian Hunt, Andrei Sabelfeld and David Sands, "Termination-Insensitive
+  Noninterference Leaks More Than Just a Bit", ESORICS 2008: why loops over input are the dangerous
+  amplifier, and why R5 targets repetition rather than single decisions.
