@@ -24,6 +24,8 @@ from cryptography.hazmat.primitives import hashes
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+sys.path.insert(0, os.path.dirname(HERE))
+from katfile import write_kat  # requests as program text (IMPLICIT-FLOW-V0.1 decision 19)
 HASHES = {1: hashes.SHA256, 2: hashes.SHA384, 3: hashes.SHA512, 4: hashes.SHA256, 5: hashes.SHA384, 6: hashes.SHA512}
 
 
@@ -156,7 +158,7 @@ def cases(native):
 
 def run(exe, native, label):
     reqs = cases(native)
-    p = subprocess.run([exe], input="".join(r + "\n" for r, _ in reqs), capture_output=True, text=True, timeout=1500)
+    p = subprocess.run([exe], capture_output=True, text=True, timeout=1500)
     got = p.stdout.splitlines()
     if p.returncode != 0 or len(got) != len(reqs):
         return "FAIL %s build: exit %d, %d answers for %d requests\n%s" % (label, p.returncode, len(got), len(reqs), p.stderr[-500:]), 0
@@ -175,7 +177,9 @@ def main():
     native = platform.system() == "Linux" and platform.machine() in ("x86_64", "AMD64")
     with tempfile.TemporaryDirectory() as d:
         c, exe = os.path.join(d, "r.c"), os.path.join(d, "r")
-        r = subprocess.run([capstanc, "build", "--strict", "-o", c, api, prog], capture_output=True, text=True)
+        kat = os.path.join(d, "kat.cap")
+        write_kat(kat, [r for r, _ in cases(False)])
+        r = subprocess.run([capstanc, "build", "--strict", "-o", c, api, prog, kat], capture_output=True, text=True)
         if r.returncode != 0:
             print("FAIL the RSA program does not compile:\n" + (r.stdout + r.stderr)[-2000:])
             return 1
@@ -183,7 +187,9 @@ def main():
         why, count = run(exe, False, "C")
         if not why and native:
             nexe = os.path.join(d, "n")
-            r = subprocess.run([capstanc, "native", "-o", nexe, "--rt", os.path.join(ROOT, "lib", "native", "rt.cap"), api, prog],
+            nkat = os.path.join(d, "nkat.cap")
+            write_kat(nkat, [r for r, _ in cases(True)])
+            r = subprocess.run([capstanc, "native", "-o", nexe, "--rt", os.path.join(ROOT, "lib", "native", "rt.cap"), api, prog, nkat],
                                capture_output=True, text=True)
             if r.returncode != 0:
                 print("FAIL the RSA program does not build natively:\n" + (r.stdout + r.stderr)[-2000:])
