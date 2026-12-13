@@ -6522,8 +6522,8 @@ bool desugar_try(Mono m, MonoEnv env, Node b, int i) {
         error_at(m.ctx, tr, "CAP-TRY", "? is for Result values; unwrap an optional with if (let ...)");
         return true;
     }
-    Node rd = tr;
-    if (let r0 = result_decl(m)) { rd = r0; } else {
+    // A declared Result's variants are checked where the rewritten code uses them (Ok, Err).
+    if (let _rd = result_decl(m)) {} else {
         error_at(m.ctx, tr, "CAP-TRY", "? needs a Result value: declare enum Result<T, E> { Ok(T value), Err(E error) }");
         return true;
     }
@@ -6547,7 +6547,6 @@ bool desugar_try(Mono m, MonoEnv env, Node b, int i) {
         error_at(m.ctx, tr, "CAP-TRY", "? returns the Err from this function, so the function must return a Result with the same error type (it returns " + type_str(rt) + ")");
         return true;
     }
-    if (rd.kids.len() < 2) { return true; }
     m.try_count += 1;
     string suffix = int_to_str(m.try_count);
     string tmp = "$try" + suffix;
