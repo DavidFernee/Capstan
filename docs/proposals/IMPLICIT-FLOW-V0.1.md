@@ -318,10 +318,11 @@ encodes or refuses.
   value, a regex position, a decoder's byte, a comparison or arithmetic on any of these) has type
   `Tainted int` or `Tainted bool`. The label is part of the type: parameters, fields, returns and
   list elements say it, an unlabelled `int` never accepts a labelled one, and no analysis is
-  needed to follow it. A labelled integer prints and interpolates as digits (data, not markup), and
-  may be an `int` hole in a text type, a bound SQL parameter, a size or a `run()` value position.
-  `char_str` of a labelled integer gives `Tainted`; so does `int_to_str` if David prefers
-  (decision I4).
+  needed to follow it. A labelled integer may be a bound SQL parameter, a size or a `run()` value
+  position, and `print`/`println` write its digits as they stand. Turned into text in any other
+  way (`int_to_str`, interpolation, `char_str`) it gives `Tainted` text (decision 11 of 13
+  December 2026, amending I4: as a trusted `string`, the digits compared with fixed text were an
+  unlabelled decision about the number, found by the adversarial tests of #1110).
 
 ### 6.2 Labelled regions (from C, restricted to literal text)
 
@@ -329,8 +330,12 @@ encodes or refuses.
   has a labelled type is a *labelled region*, and so is the rest of a function or loop after a
   `return`, `break` or `continue` inside one (V7). A loop whose trip count is labelled (a loop over
   input parts, `while (i < n)` with a labelled `n`) makes its body a *repetition region*.
-- **R4. What a labelled region may not do.** In a labelled region, no literal text (a string
-  literal, a `const`, or a value joined from them) may reach a sink, be joined into a text type
+- **R4. What a labelled region may not do.** In a labelled region, no write to a variable, field
+  or collection declared outside the region is allowed unless its type there is labelled
+  (`Tainted`, `Tainted int`, `Tainted bool`), numbers included: `if (b == 60) { k = 60; }` would
+  otherwise rebuild `b` in `k` (extended to numbers within decision 9, 13 December 2026, after the
+  adversarial tests of #1110). And no literal text (a string literal, a `const`, or a value joined
+  from them) may reach a sink, be joined into a text type
   (`Html`, `LogText`, `CsvText`, `CSource`, `JsonText`, `Arg`), be stored into a variable, field or
   collection declared outside the region, or be returned, unless its type there is `Tainted`
   (`taint("...")` says "this text was chosen by input"). Computed data is unaffected: `println(x)`
@@ -361,6 +366,12 @@ encodes or refuses.
   are decided structures with labelled leaves: `List<Token>` whose `kind` is an enum, whose text is
   `Tainted` or a validated identifier, and whose numbers are `Tainted int`. The compiler's lexer and
   excerpt renderer, and the seven library decoders named in section 4, are the initial list.
+  **Unmarking (decision 10, 13 December 2026).** An audited decoder, identified by the pinned
+  SHA-256 of its text (not its path), may turn a `Tainted int` or `Tainted bool` it decoded into an
+  unlabelled number with `unmark()`; never text or bytes. Every site is counted in the audit and
+  held under a ceiling in CI. An unmarked number stays input for the laundering analysis and for
+  R4, and a decoder's decisions do not declassify unmarked values inside a loop whose trip count
+  comes from input (#1110).
 
 ### 6.4 What stays open, stated plainly
 
@@ -396,7 +407,7 @@ type-soundness argument rather than a data-flow fact.
 | I1 | Replace S6's "close it at the sinks" with option D (section 6): text that input chooses is input? | Yes |
 | I2 | Remove `at`, indexing and positional `slice` on `Tainted` outside decoder modules (R1)? | Yes; 22 test and tool files change, the tools to `lib/std/text` |
 | I3 | Labelled scalars as a type (`Tainted int`, `Tainted bool`), with validators returning a labelled value and an unlabelled presence bit (R2, R6)? | Yes. This also answers CCAM Q-L6 (integer labels) |
-| I4 | Does `int_to_str` of a labelled integer give `Tainted` (stricter), or a `string` of digits (S1's fixed text today)? | `string` of digits: digits are data, and the Q-L6 argument for `int_to_bytes` already accepts it |
+| I4 (amended by decision 11) | Does `int_to_str` of a labelled integer give `Tainted` (stricter), or a `string` of digits (S1's fixed text today)? | Was: `string` of digits. Amended 13 December 2026 (decision 11): any conversion to text gives `Tainted`; `print`/`println` still write the digits |
 | I5 | Labelled and repetition regions with the literal-text rule R3 to R5, including early exits and callee summaries? | Yes |
 | I6 | The decoder boundary R7: a `decoder` marker allowed only in `lib/std/`, `lib/net/`, `lib/shackle/`, `lib/shroud/` and `compiler/`, counted in the audit, with a test that no decoder exports an injective byte decision? | Yes |
 | I7 (not adopted for now) | Bound the size of a decision table outside decoders (for example, at most 64 arms over one decided value)? | No for now: it narrows the bounded residual but does not close it, and it would refuse legitimate keyword tables. Revisit with the first real program that wants more |
