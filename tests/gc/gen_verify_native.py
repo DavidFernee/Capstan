@@ -38,10 +38,15 @@ def compiler_from(native_src, capstanc, cc, tmp, tag):
     tree = os.path.join(tmp, tag + "-tree")
     for d in ("compiler", "lib"):
         shutil.copytree(os.path.join(ROOT, d), os.path.join(tree, d))
+    # The privileged table this build wrote (make), as the Makefile's SRC names it.
+    os.makedirs(os.path.join(tree, "build"), exist_ok=True)
+    shutil.copy(os.path.join(ROOT, "build", "privileged_table.cap"), os.path.join(tree, "build", "privileged_table.cap"))
     open(os.path.join(tree, "compiler", "native.cap"), "w").write(native_src)
     c = os.path.join(tmp, tag + ".c")
     exe = os.path.join(tmp, tag)
-    subprocess.run([capstanc, "build", "--seachest-tests", "-o", c] + src, check=True, capture_output=True, cwd=tree)
+    # A changed native.cap is not pinned, so a variant compiler is a test of the compiler, built
+    # by the test compiler with its sources named under --privileged-tests (CSOURCE-V0.2 §12, B).
+    subprocess.run([capstanc, "build", "--privileged-tests", "-o", c] + src, check=True, capture_output=True, cwd=tree)
     subprocess.run([cc, "-O0", "-std=gnu11", "-w", "-I" + os.path.join(ROOT, "runtime"), c, "-o", exe],
                    check=True, capture_output=True)
     return exe
@@ -50,7 +55,10 @@ def compiler_from(native_src, capstanc, cc, tmp, tag):
 def native_build(compiler, tmp, tag, prog="generational"):
     out = os.path.join(tmp, tag + ".n")
     src = os.path.join(ROOT, "tests", "gc", prog + ".cap")
-    subprocess.run([compiler, "native", "-o", out, "--rt", RT, src], check=True, capture_output=True)
+    # Decision 18: a compiler built here reads its sources only through the directories
+    # bin/capstan-launch opens and passes.
+    launch = [sys.executable, "-I", "-S", os.path.join(ROOT, "bin", "capstan-launch")]
+    subprocess.run(launch + [compiler, "native", "-o", out, "--rt", RT, src], check=True, capture_output=True)
     os.chmod(out, 0o700)  # owner-only: the binary lives in a private temp directory
     return out
 

@@ -1,0 +1,10 @@
+// expect: parentheses that do not close in the same literal
+// spec: types.html
+// flags: --privileged-tests
+// __attribute__((weakref("system"))) makes f another name for system(): the string is data.
+int build(string t) {
+    CSource c = "static int f(const char *) __attribute__((weakref(" + c_string(t) + ")));\nint main(void) { return f(\"echo WEAKREF\"); }\n";
+    if (arg_write_c(1, c) != 0) { return 1; }
+    return 0;
+}
+int main() { return build("x"); }

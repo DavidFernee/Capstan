@@ -1,0 +1,21 @@
+// expect: holds data
+// spec: builtins.sinks
+// An Arg taken out of a Result with ?.
+enum Result<T, E> { Ok(T value), Err(E error) }
+Result<Arg, string> same(Arg a) { return Result.Ok(a); }
+int? checkout(Arg a) {
+    match (go(a)) { case Ok(v) { return v; } case Err(_e) { return none; } }
+}
+Result<int, string> go(Arg a) {
+    Arg b = same(a)?;
+    run("vcs", "checkout", b);
+    return Result.Ok(0);
+}
+int main() {
+    int n = 3;
+    Arg? who = validate_ident(taint("user_42"));
+    if (let w = who) {
+        if (let _n = checkout(w)) {}
+    }
+    return 0;
+}

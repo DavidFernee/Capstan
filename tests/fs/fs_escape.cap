@@ -1,13 +1,26 @@
 // Escape attempts against a Directory, driven by tests/fs/fs_escape.py, which builds the tree,
 // chooses the names and checks this output and that nothing outside the root changed.
-//   fs_escape roots CANDIDATE...   prints whether host_directory() issues each candidate
+//   fs_escape roots CANDIDATE...   prints whether host_arg_directory() issues each candidate
 //   fs_escape ops ROOT NAME...     tries every operation on each name beneath ROOT
 string outcome(Directory d, bool ok) {
     if (ok) { return "ok"; }
     return int_to_str(dir_error(d));
 }
 
-void attempt(Directory d, string n, string rel) {
+// A name is a RelPath only through validate_path(), which refuses "..", absolute names, "." and
+// empty components before any operation can be asked (SINK-TYPES-PATHS-V0.1); what it accepts
+// meets the runtime's resolution beneath d.
+void attempt(Directory d, string n, Tainted text) {
+    if (let rel = validate_path(text)) {
+        attempt_path(d, n, rel);
+    } else {
+        List<string> ops = new List<string>();
+        ops.push("read"); ops.push("write"); ops.push("create"); ops.push("make"); ops.push("remove"); ops.push("list"); ops.push("sub");
+        for (int i = 0; i < ops.len(); i += 1) { println(n + " " + ops[i] + " not-a-path"); }
+    }
+}
+
+void attempt_path(Directory d, string n, RelPath rel) {
     bool got = false;
     if (let _t = dir_read(d, rel, 1024)) { got = true; }
     println(n + " read " + outcome(d, got));
@@ -24,11 +37,11 @@ void attempt(Directory d, string n, string rel) {
 }
 
 int main() {
-    List<string> a = args(64, 4096, 65536);
+    List<Tainted> a = args(64, 4096, 65536);
     if (a.len() < 2) { return 2; }
     if (a[0] == "roots") {
         for (int i = 1; i < a.len(); i += 1) {
-            if (let d = host_directory(a[i], "read,list")) {
+            if (let d = host_arg_directory(i, "read,list")) {
                 println(int_to_str(i) + " issued");
                 host_close(d);
             } else {
@@ -38,16 +51,14 @@ int main() {
         return 0;
     }
     if (a[0] != "ops" || a.len() < 3) { return 2; }
-    if (let d = host_directory(a[1], "read,write,create,list")) {
+    if (let d = host_arg_directory(1, "read,write,create,list")) {
         for (int i = 2; i < a.len(); i += 1) { attempt(d, int_to_str(i - 2), a[i]); }
         // The same from an attenuated sub-directory: its own root is the limit.
         if (let s = dir_sub(d, "sub", "read,list")) {
             bool got = false;
             if (let _t = dir_read(s, "deep/leaf.txt", 1024)) { got = true; }
             println("sub-inside " + outcome(s, got));
-            got = false;
-            if (let _t = dir_read(s, "../in.txt", 1024)) { got = true; }
-            println("sub-dotdot " + outcome(s, got));
+            if (let _p = validate_path("../in.txt")) { println("sub-dotdot is a path"); } else { println("sub-dotdot not-a-path"); }
             got = false;
             if (let _t = dir_read(s, "up/in.txt", 1024)) { got = true; }
             println("sub-uplink " + outcome(s, got));

@@ -10,6 +10,9 @@ usage: escapes_agree.py C_EXECUTABLE NATIVE_EXECUTABLE SCRATCH_DIR [seed]"""
 import os, random, subprocess, sys
 
 cexe, nexe, work = sys.argv[1], sys.argv[2], sys.argv[3]
+# Decision 18: the programs reach the file they write only through the directory
+# bin/capstan-launch opens and passes.
+LAUNCH = [sys.executable, "-I", "-S", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "bin", "capstan-launch")]
 r = random.Random(int(sys.argv[4]) if len(sys.argv) > 4 else 1)
 os.makedirs(work, exist_ok=True)
 
@@ -53,7 +56,7 @@ def run(exe, mode, data, tag, env=None):
     path = os.path.join(work, tag + ".html")
     if os.path.exists(path):
         os.remove(path)
-    p = subprocess.run([exe, mode.split("-")[0], path], input=data, capture_output=True, env=env, timeout=300)
+    p = subprocess.run(LAUNCH + [exe, mode.split("-")[0], path], input=data, capture_output=True, env=env, timeout=300)
     html = open(path, "rb").read() if os.path.exists(path) else None
     return p.returncode, p.stdout, p.stderr, html
 

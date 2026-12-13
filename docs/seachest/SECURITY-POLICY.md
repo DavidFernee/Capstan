@@ -157,9 +157,15 @@ all of the following hold:
 
 A C build, which carries no sealed image, could never be the validated module, so its
 results always report `approved = false`. Nor could a build compiled with `--seachest-tests`
-(Seachest's own tests, and the compiler): it may reach the module's internals and its test
-services, so every result it reports, the builtins' indicator included, is
-`approved = false`. The compiler fixes this when it compiles the program (the
+(Seachest's own tests, built only by the test compiler `build/capstanc-test`; the production
+compiler has no such option): it may reach the module's internals and its test services, so
+every result it reports, the builtins' indicator included, is `approved = false`.
+*(Draft pending the Seachest lane's sign-off, #1033.)* The compiler itself is not such a build:
+three of its modules (`compiler/native.cap`, `compiler/seachest_pin.cap`,
+`compiler/privileged_pin.cap`) call one internal, `sc_sha256`, in every build, by their pinned
+text (the Makefile's `PRIV_SEACHEST_COMPILER`), to seal Seachest's image and to identify pinned
+files. They use no test service, clock or jitter control, and no program the compiler builds
+gains that access (CSOURCE-V0.2 section 12, option B). The compiler fixes this when it compiles the program (the
 `seachest_test_build()` builtin becomes a constant), so no run-time setting changes it.
 Seachest's tests read what a validated build would report through
 `seachest_approved_for_test()` and `seachest_builtins_approved_for_test()`, which only such

@@ -2,10 +2,15 @@
 // spec: types.html builtins.escapers
 // CWE-79: '<!-' followed by a negative number's '-' opens a comment, which ends at '-->' inside the quoted value.
 int main() {
-    if (let t = read_line(65536)) {
-        int n = 0 - 1;
-        Html page = "<!-" + to_text(n) + "x><a title=\"--><script>" + escape_html(t) + "\"></script>";
-        bool ok = write_html_file("p.html", page);
+    if (let cwd = host_start_directory("write,create")) {
+        if (let t = read_line(65536)) {
+            int n = 0 - 1;
+            Html page = "<!-" + to_text(n) + "x><a title=\"--><script>" + escape_html(t) + "\"></script>";
+            bool ok = (dir_write_html(cwd, "p.html", page) == 0);
+        }
+        return 0;
+    } else {
+        println("cannot open the start directory");
+        return 1;
     }
-    return 0;
 }

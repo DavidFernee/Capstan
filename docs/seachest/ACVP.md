@@ -50,7 +50,7 @@ that the shared code is right; they are not claimed. The same holds for ACVP-AES
   seeds and m, ML-DSA's seed), or ML-DSA's internal interface; and for the parameter sets
   Seachest does not offer (ML-KEM-512/768, ML-DSA-44/65), which it answers as extra evidence
   that the shared code is right. It is a build of Seachest's own tests, so it is compiled
-  with `--seachest-tests`.
+  by the test compiler (`build/capstanc-test`) with `--seachest-tests`.
 - [`tools/seachest/acvp/acvp.py`](../../tools/seachest/acvp/acvp.py) turns an ACVP prompt
   into requests and assembles the ACVP response (`acvp.py answer RUNNER prompt.json
   response.json`). As in libacvp's harness for OpenSSL, the KDA's fixed info is assembled
@@ -113,7 +113,7 @@ To repeat the run against the full samples:
 ```sh
 git clone --depth 1 --filter=blob:none --sparse https://github.com/usnistgov/ACVP-Server.git
 (cd ACVP-Server && git sparse-checkout set gen-val/json-files)
-build/capstanc native --seachest-tests -o runner --rt lib/native/rt.cap lib/seachest/api.cap tests/seachest/acvp/runner.cap && chmod +x runner
+build/capstanc-test native --seachest-tests -o runner --rt lib/native/rt.cap lib/seachest/api.cap tests/seachest/acvp/runner.cap && chmod +x runner
 cd ACVP-Server/gen-val/json-files
 SEACHEST_ACVP_OWN_RANDOMNESS=1 python3 -I path/to/tools/seachest/acvp/acvp.py check path/to/runner SHA2-256-1.0 ...
 ```

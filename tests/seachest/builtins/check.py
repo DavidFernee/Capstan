@@ -234,9 +234,11 @@ def main():
         if r.returncode == 0 or "error[CWE-494]" not in r.stdout or "backdoor.cap" not in r.stdout:
             print("FAIL an extra file in lib/seachest/ must be refused (CWE-494):\n" + r.stdout[-800:])
             return 1
-        # A file's location alone grants nothing (third audit, L-4): a directory named
-        # tests/seachest/ or a file named compiler/native.cap reaches the internals only in a
-        # build that passes --seachest-tests.
+        # A file's location grants nothing (third audit, L-4): a directory named
+        # tests/seachest/ or a file named compiler/native.cap does not reach the internals,
+        # without --seachest-tests or with it. The flag grants them only to the texts the
+        # compiler's build pins (compiler/checker.cap, seachest_internals_granted), and these
+        # are not among them.
         for rel in ("elsewhere/tests/seachest/peek.cap", "elsewhere/compiler/native.cap"):
             path = os.path.join(d, rel)
             os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -248,15 +250,15 @@ def main():
                 print("FAIL %s must not reach Seachest's internals without --seachest-tests:\n%s" % (rel, r.stdout[-800:]))
                 return 1
             r = subprocess.run([capstanc, "build", "--seachest-tests", "-o", os.path.join(d, "t.c"), api_path, path], capture_output=True, text=True)
-            if r.returncode != 0:
-                print("FAIL %s with --seachest-tests should build:\n%s" % (rel, r.stdout[-800:]))
+            if r.returncode == 0 or "sc_sha256() is internal to Seachest" not in r.stdout:
+                print("FAIL %s must not reach Seachest's internals with --seachest-tests either (its text is not pinned):\n%s" % (rel, r.stdout[-800:]))
                 return 1
     why = indicator(capstanc, cc, flags)
     if why:
         print(why)
         return 1
     print("seachest builtins: a program's own hash()/needs_rehash() is refused (CWE-694); a dependency cannot replace the builtins; hash() beside Seachest's API agrees with hashlib; the module boundary matches normalised paths; "
-          "every Seachest file is pinned (a changed API, algorithm or self-test file, or an extra file, is refused however its path is spelt); a file's location alone grants no access to the internals; "
+          "every Seachest file is pinned (a changed API, algorithm or self-test file, or an extra file, is refused however its path is spelt); a file's location grants no access to the internals, with --seachest-tests or without it; "
           "the builtins' indicator follows the integrity test, the registration and the error state, and is false in a --seachest-tests build (5 cases, C and native)")
     return 0
 
