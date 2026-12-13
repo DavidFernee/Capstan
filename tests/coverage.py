@@ -167,6 +167,7 @@ def gcov_json_lines(objdir, gcda, sources, counts):
     except (ValueError, KeyError, TypeError) as exc:
         raise ValueError(f"unrecognised gcov JSON report for {gcda}: {exc}") from exc
     observed = 0
+    found = {s: 0 for s in sources}
     for entry in files:
         if entry.get("file") not in sources:
             continue
@@ -178,6 +179,12 @@ def gcov_json_lines(objdir, gcda, sources, counts):
                 raise ValueError(f"unrecognised gcov JSON line record in {gcda}: {line}")
             per[num] = per.get(num, False) or count > 0
             observed += 1
+            found[entry["file"]] += 1
+    # Every source gcov could not open must be accounted for here, even when other sources of
+    # the unit had text records: one with no JSON entry or no lines is an error, not a skip.
+    empty = sorted(s for s, n in found.items() if n == 0)
+    if empty:
+        raise ValueError(f"no line records in gcov's JSON report for {gcda} for the unopened source(s) {empty}")
     return observed
 
 
