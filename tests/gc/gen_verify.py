@@ -61,7 +61,8 @@ def generated_field_store(field):
         out = []
         pos = 0
         removed = 0
-        for m in re.finditer(r"(\w+)->(?:%s) = " % field, c_text):
+        # The emitter writes `o -> f` (C source built as CSource separates its tokens).
+        for m in re.finditer(r"(\w+) ?-> ?(?:%s) = " % field, c_text):
             if m.start() < pos:
                 continue
             end = statement_end(c_text, m.end())
@@ -83,7 +84,7 @@ def literal_allocated_first(rt_dir, c_text):
     The literal can then be promoted by a collection inside its own fields, and its stores are
     no longer fresh."""
     m = None
-    for c in re.finditer(r"S_Box \*(_t\d+) = \(S_Box \*\)cap_alloc\(sizeof\(S_Box\)\); ", c_text):
+    for c in re.finditer(r"cv_St_Box \* (cv_t\d+) = \(cv_St_Box \*\)cap_alloc\(sizeof\(cv_St_Box\)\); ", c_text):
         if 'CAP_LIT("lit", 3)' in c_text[max(0, c.start() - 400):c.start()]:
             m = c
             break
@@ -105,10 +106,10 @@ def literal_allocated_first(rt_dir, c_text):
 
 
 INJECTIONS = [
-    ("generated store to a string field", generated_field_store("f_name"), "generational"),
-    ("generated store to a struct field", generated_field_store("f_next"), "generational"),
-    ("generated store to an enum field", generated_field_store("f_shape"), "generational"),
-    ("generated store after unboxed optionals", generated_field_store("f_owner"), "generational"),
+    ("generated store to a string field", generated_field_store("cv_f_name"), "generational"),
+    ("generated store to a struct field", generated_field_store("cv_f_next"), "generational"),
+    ("generated store to an enum field", generated_field_store("cv_f_shape"), "generational"),
+    ("generated store after unboxed optionals", generated_field_store("cv_f_owner"), "generational"),
     ("struct literal allocated before its fields", literal_allocated_first, "generational"),
     ("grant arguments (gen_authorize)", generated_field_store("recheck|args"), "grant_roots"),
     ("runtime list set", runtime_injection(
