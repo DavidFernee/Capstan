@@ -123,6 +123,21 @@ David Fernée made these decisions in his conversation with the Claude review se
     exempt (a PIN is a short number; an identifier validator accepts most passwords). This
     closes `hash(validate_ident(x))`, `hash(escape_json(x))`, and rebuilding input piece by piece
     through `validate_ident(part) == "lt"` inside a loop over the input's parts.
+16. **The pinned compiler compiling itself counts as one audited decoder** (15:55). Under
+    decision 15 and R4/I5 the compiler could not compile itself: it validates identifiers from
+    the source, loops over declarations whose number the source decides, compares names and
+    stores results under those comparisons. When every file of the program is in the compiler's
+    pinned set (the whole-program rule recorded under decision 10), every file counts as an
+    audited decoder, so the compiler's own decisions about its source declassify, including on
+    origin-marked text and unmarked numbers inside loops counted by input. Only that exact
+    program qualifies; a copy of any compiler file in another program gets nothing, and every
+    program the compiler compiles is checked under the full rules. The compiler's output stays
+    protected by the C-source sink type.
+17. **Actor Main's constructor may wait, narrowly** (15:55), confirming #1093's exemption in the
+    form the re-review required: it covers only waits the constructor performs itself, only
+    before it starts any other actor (checked statically: no waiting call reachable after the
+    first spawn), and every closure it creates, directly or transitively, must still pass the
+    no-waiting check. No actor, Main included, may read a constant that holds a function value.
 
 ## Recorded for review, not a decision of David's
 
