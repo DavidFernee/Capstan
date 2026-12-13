@@ -76,6 +76,15 @@ David Fernée made these decisions in his conversation with the Claude review se
     hole) still writes its plain digits, because the output routine encodes what it prints and
     allows no comparison. The same holds for validators: a labelled number's digits wrapped back
     in `taint` cannot launder it through `validate_int`.
+12. **The compiler goes through Seachest's public interface** (14:13): the compiler's three uses
+    of SHA-256 (pinning Seachest's files, sealing the native image, checking privileged pins) call
+    a public Seachest service instead of `sc_sha256`, and the compiler's privilege to reach
+    Seachest's internals (`PRIV_SEACHEST_INTERNAL`) is removed with its pin list. Because opening
+    a full module handle seeds the DRBG, which a hash does not need, Seachest gains a digest-only
+    handle that runs the SHA-256 self-test and the integrity test and refuses every service that
+    needs randomness; its design needs the Seachest lane's review. Any error from it stops the
+    build. Done as its own pull request immediately after #1074 and #1085, so that it does not
+    delay them; until then Seachest's security policy states the compiler's current exception.
 
 ## Recorded for review, not a decision of David's
 
