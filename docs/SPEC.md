@@ -668,6 +668,16 @@ explicitly. Their meaning therefore never depends on precedence.
 
 In v0.1, `sql_query` and `run` are demonstration sinks: they print what they would execute.
 
+### Decoded numbers in the standard library (not yet stable)
+
+Every number a `lib/std` decoder computes from input is labelled (decision 19): `text_find`,
+`text_count`, `utf8_count`, `utf8_error_offset`, `utf8_floor_boundary` and the code points of
+`utf8_decode_scalars` are `Tainted int` (or lists of them), `text_starts_with`, `text_ends_with`,
+`text_ascii_eq_ignore_case`, `text_contains` and `utf8_is_valid` are `Tainted bool`, `num_parse_*`
+give `Tainted int?`, and `regex_budget`, the step counts and the spans of a match are
+`Tainted int`. `utf8_encode` takes a `List<Tainted int>`. Functions over trusted text (`*_text`)
+are unchanged.
+
 ### Regular expressions (`std/regex`, not yet stable)
 
 `lib/std/regex.cap` ([REGEX-V0.1.md](proposals/REGEX-V0.1.md)) matches in linear time; there is no
@@ -680,7 +690,7 @@ other regular-expression engine (CWE-1333).
 - `regex_match(re, input, max_steps)` matches the whole input; `regex_search(re, input, max_steps)`
   finds the leftmost-first match anywhere. Both take `Tainted` and return a `RegexMatch` with
   `status()` (`REGEX_MATCHED`, `REGEX_NO_MATCH`, `REGEX_OVER_BUDGET`, `REGEX_BAD_UTF8`),
-  `matched()`, `refused()`, `steps()`, `start(k)`, `end(k)` (byte offsets, -1 if group `k` took no
+  `matched()`, `refused()`, `steps()`, `start(k)`, `end(k)` (byte offsets as `Tainted int`, since positions in input are input (decision 19); -1 if group `k` took no
   part) and `group(k)` → `Tainted?`. `regex_budget(re, n)` is a step budget that always suffices
   for `n` bytes; steps count all the work, including the working memory a match allocates and
   every capture slot it copies.
