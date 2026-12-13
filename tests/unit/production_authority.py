@@ -100,7 +100,7 @@ def main():
                         fail("build/capstanc %s %s %s: not refused (exit %d): %s" % (cmd[0], " ".join(release), option, code, out[:300]))
         # The native drivers, built as bin/capstan builds them, called directly.
         common = ["compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap",
-                  "compiler/seachest_embed.cap", "lib/seachest/sha256.cap", "compiler/seachest_pin.cap",
+                  "compiler/seachest_embed.cap", "lib/seachest/api.cap", "compiler/digests.cap", "compiler/seachest_pin.cap",
                   "compiler/privileged_pin.cap", "build/privileged_table.cap"]
         drivers = {
             "native_driver": common + ["verification/ccam_core.cap", "verification/ccam_calls.cap", "verification/ccam_lowering.cap",
