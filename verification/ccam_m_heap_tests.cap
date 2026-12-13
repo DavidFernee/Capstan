@@ -190,3 +190,19 @@ test "v0.2-M charges: a failed check is the same if its diagnostic is" {
     CCAMMChargeReport w = ccam_m_compare_charges(must(failing(false)), must(wrong), cfg(), ccam_m_input());
     assert(!w.ok && w.reason == "outcome_differs");
 }
+
+test "v0.2-M heap: the machine's copy of the environment is zeroed when the run ends" {
+    CCAMMInput input = ccam_m_input();
+    input.env_names.push("TOKEN");
+    input.env_values.push(ccam_m_ascii("abc"));
+    CCAMMMachine m = start(bytes_program().p, cfg(), input);
+    assert(!ccam_m_input_wiped(m));
+    ccam_m_run(m);
+    assert(halts(m, 1) && ccam_m_input_wiped(m) && ccam_m_exit_wipes(m) == 0);
+    // Also when the run ends in a trap, including the step limit.
+    CCAMMMachine t = start(bytes_program().p, ccam_m_config(3, 4, 1048576), input);
+    ccam_m_run(t);
+    assert(traps(t, "step_limit_exceeded", 3) && ccam_m_input_wiped(t));
+    // The caller's own input record is untouched.
+    assert(input.env_values[0][0] == 'a');
+}

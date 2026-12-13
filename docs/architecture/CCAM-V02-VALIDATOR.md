@@ -147,6 +147,12 @@ return values or copies (`ccam_m_outcome`, `ccam_m_trace`, `ccam_m_steps`,
   collection off, before every allocation and before every third, and require the same trace,
   outcome, step count and peak reachable size: collection is unobservable, including where the
   envelope traps.
+- **The wiping log is self-attesting** (review, LOW): the evaluator zeroes a byte string and then
+  records that it holds only zeros, so the log shows the reference collector does what §11
+  obligation 4 asks of a native one; it is not evidence about any native collector, whose wiping
+  must be shown by its own tests. When a run ends, the evaluator also zeroes every live `secret`
+  byte string (`ccam_m_exit_wipes`) and its own copy of the environment values
+  (`ccam_m_input_wiped`).
 - **Charge comparison.** `ccam_m_compare_charges(a, b, config, input)` runs two validated programs
   on the same input and reports whether they are observably equivalent (same trace; same
   outcome kind, value, trap code, explicit-trap reason and failed check's diagnostic entry; trap
