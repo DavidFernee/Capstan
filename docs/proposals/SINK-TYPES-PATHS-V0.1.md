@@ -219,7 +219,10 @@ once, before `main`, and the issuers use only what was accepted then:
   so a number can never come to name a descriptor the program opened itself (with other rights);
   each issue is a fresh duplicate, close-on-exec. The C runtime and stage 0 then remove the
   variable from the environment; a native program's environment cannot change after start-up,
-  and its runtime records in one fixed word (`RT_D_PREOPENS`) that the variable was accepted.
+  and its runtime records in one fixed word (`RT_D_PREOPENS`) that the variable was accepted. The
+  native runtime checks it on its 1 MiB start-up heap, before the heap proper exists, so nothing
+  it allocates stays and `CAPSTAN_MAX_HEAP` limits the program exactly as before; for that, it
+  refuses the variable when the arguments total more than 256 KiB.
 - The argument must still exist (position, length, and for `p` a last name that `validate_name`
   accepts), and in a set-ID process nothing is issued, as before.
 

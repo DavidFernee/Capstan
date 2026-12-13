@@ -16,16 +16,22 @@ test "source_excerpt gives the diagnostic's line, made safe for a terminal" {
     // a log file and its bytes read back.
     bool raw_escape = true;
     bool quoted_escape = false;
-    if (let x = source_excerpt(c, hostile)) {
-        if (write_log_file("/tmp/capstan-ast-diagnostics-excerpt.log", x)) {
-            if (let back = read_file("/tmp/capstan-ast-diagnostics-excerpt.log", 4096)) {
-                raw_escape = false;
-                for (int i = 0; i < back.len(); i += 1) {
-                    if (back.at(i) == 27) { raw_escape = true; }
-                    if (i + 1 < back.len() && back.at(i) == 92 && back.at(i + 1) == 'x') { quoted_escape = true; }
+    // The log file is written beneath a new private temporary directory (no file operation
+    // takes a string: SINK-TYPES-PATHS-V0.1), and removed with it.
+    if (let t = host_temp_directory()) {
+        if (let x = source_excerpt(c, hostile)) {
+            if (dir_write_log(t, "excerpt.log", x) == 0) {
+                if (let back = dir_read(t, "excerpt.log", 4096)) {
+                    raw_escape = false;
+                    for (int i = 0; i < back.len(); i += 1) {
+                        if (back.at(i) == 27) { raw_escape = true; }
+                        if (i + 1 < back.len() && back.at(i) == 92 && back.at(i + 1) == 'x') { quoted_escape = true; }
+                    }
                 }
+                assert(dir_remove(t, "excerpt.log") == 0);
             }
         }
+        host_close(t);
     }
     assert(!raw_escape);     // a line with an escape byte is shown without the byte itself,
     assert(quoted_escape);   // which is quoted as \xHH

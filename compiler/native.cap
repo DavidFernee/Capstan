@@ -4093,6 +4093,15 @@ void emit_start(NGen g, List<Node> decls) {
     store(g, RDX, ND_HEAP, RAX);
     call_l(g, fn_label(g, "rt_gc_stress"));
     push_r(g, RAX);
+    // The directories the launcher passed (decision 18), checked once before the program runs,
+    // also on the start-up heap from its beginning: nothing it allocates is kept (it records its
+    // verdict in ND_PREOPENS), so the program's heap and its limit are exactly as without it.
+    mov_ri(g, RDX, NX_DATA_BASE);
+    load(g, RAX, RDX, ND_HEAP_END);
+    mov_ri(g, RCX, NX_BOOT_HEAP);
+    op_rr(g, 41, RAX, RCX);
+    store(g, RDX, ND_HEAP, RAX);
+    call_l(g, fn_label(g, "rt_fs_preopens_init"));
     mov_ri(g, RDX, NX_DATA_BASE);
     mov_ri(g, RCX, g.nfiles);
     store(g, RDX, ND_NFILES, RCX);
@@ -4205,8 +4214,6 @@ void emit_start(NGen g, List<Node> decls) {
     bind(g, consts);
     // rbp = 0 ends the frame chain the collector walks.
     mov_ri(g, RBP, 0);
-    // The directories the launcher passed (decision 18), checked once before the program runs.
-    call_l(g, fn_label(g, "rt_fs_preopens_init"));
     call_l(g, rt_label(g, "init_globals"));
     call_l(g, fn_label(g, "main"));
     bool int_main = false;
