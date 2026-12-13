@@ -1,0 +1,31 @@
+// expect: CWE-833
+// spec: decl.lockable
+// A lock taken three calls away is still taken under the caller's lock: the summaries of what a
+// function may lock follow calls to a fixpoint (one round per level), so Page then Inode through
+// settle -> stage -> touch is refused.
+
+lockable struct Inode { int size; }
+lockable struct Page { int dirty; }
+
+lock_order Inode < Page;
+
+void touch(Inode i) {
+    locking (i) { i.size += 1; }
+}
+
+void stage(Inode i) {
+    touch(i);
+}
+
+void settle(Inode i) {
+    stage(i);
+}
+
+void write_back(Page p, Inode i) {
+    locking (p) {
+        p.dirty = 0;
+        settle(i);
+    }
+}
+
+int main() { return 0; }
