@@ -3491,8 +3491,9 @@ static int64_t cap_fs_open_root(CapStr *root) {
 
 /* Root issuers (SINK-TYPES-PATHS-V0.1 section 2, decisions D2, D5, D6). None takes text from
    the program: the start directory, a new private temporary directory, or a command-line
-   argument named by its position, read by the runtime itself. The checker allows them only
-   in main or a test, with literal rights. */
+   argument named by its position, whose directory the launcher opened and passed (decision 18:
+   no issuer opens a path from the command line). The checker allows them only in main or a
+   test, with literal rights. */
 
 /* Whether this process runs with privileges its invoker does not have (set-user-ID or
    set-group-ID): then argv and the working directory belong to a less privileged caller, and
@@ -3526,7 +3527,8 @@ static CapHost *cap_host_start_directory(CapStr *rights) {
 #endif
 }
 
-/* The text of command-line argument i (0 is the first after the program name), or NULL. */
+/* The text of command-line argument i (0 is the first after the program name), or NULL. Only
+   arg_name reads it, for the last name; no issuer opens it (decision 18). */
 static const char *cap_fs_arg(int64_t i) {
     if (i < 0 || i >= (int64_t)cap_argc - 1 || cap_fs_secure_process()) return NULL;
     const char *a = cap_argv[i + 1];
@@ -3534,15 +3536,155 @@ static const char *cap_fs_arg(int64_t i) {
     return n == 0 || n > 4096 ? NULL : a;
 }
 
-/* host_arg_directory(i, "rights"): argument i names a directory, resolved as the operator's
-   shell would resolve it (relative to the start directory, links followed), once. */
+/* Preopened directories (decision 18; SINK-TYPES-PATHS-V0.1 section 2.1). The runtime never opens
+   a path taken from the command line. Whatever launches the program (bin/capstan-launch) opens
+   each directory the operator named and passes the open descriptor, listed in the environment
+   variable
+
+       CAPSTAN_PREOPENS=PID:DIGEST;I:K:F,I:K:F,...
+
+   PID is the process the launcher ran (it execs the program, so the ID is kept). DIGEST is 16
+   lowercase hexadecimal digits of SipHash-1-3 with key 0 over the program's arguments (argv[1]
+   on), each as its length in decimal, ':' and its bytes. I is an argument's position (0 is the
+   first after the program name), K is 'd' for the directory the argument names
+   (host_arg_directory) or 'p' for the directory that holds its last name (host_arg_parent), and
+   F is the descriptor, 3 or more. The variable holds no path.
+
+   cap_preopens_init reads it once, before main (the generated main calls it). It refuses the
+   whole variable if it is over 64 KiB or malformed, if PID is not this process or DIGEST not
+   these arguments (so a variable inherited by another program, or written for another command
+   line, gives nothing), or if any entry is listed twice, names a position past the last
+   argument or a descriptor that is not an open directory now, or if the entries name more than
+   1024 distinct descriptors. Otherwise it records the
+   entries, marks each descriptor close-on-exec and never closes it, so its number cannot later
+   name a descriptor the program opened itself. The variable is then removed from the
+   environment either way. The issuers use only what was recorded. */
+#define CAP_PREOPEN_MAX 65536
+#define CAP_PREOPEN_MAX_FDS 1024
+static int64_t *cap_preopen_tab = NULL;   /* [position, kind, descriptor] per entry */
+static int64_t cap_preopen_n = 0;
+
+/* The digest of argv[1] on, as 16 hexadecimal digits, into out[17]; false if it cannot be made. */
+static bool cap_preopen_digest(char out[17]) {
+    size_t total = 0;
+    for (int k = 1; k < cap_argc; k++) {
+        size_t n = strlen(cap_argv[k]);
+        if (n > SIZE_MAX / 2 - total - 32) return false;
+        total += n + 21;
+    }
+    unsigned char *buf = (unsigned char *)malloc(total + 1);
+    if (!buf) return false;
+    size_t at = 0;
+    for (int k = 1; k < cap_argc; k++) {
+        size_t n = strlen(cap_argv[k]);
+        int w = snprintf((char *)buf + at, total + 1 - at, "%zu:", n);
+        if (w < 0 || (size_t)w >= total + 1 - at) { free(buf); return false; }
+        at += (size_t)w;
+        memcpy(buf + at, cap_argv[k], n);
+        at += n;
+    }
+    uint64_t h = cap_siphash(buf, at, 0, 0, 1, 3);
+    free(buf);
+    snprintf(out, 17, "%016llx", (unsigned long long)h);
+    return true;
+}
+
+/* A decimal number of 1 to 9 digits at v[*k], or -1. */
+static int64_t cap_preopen_number(const char *v, size_t n, size_t *k) {
+    int64_t x = 0;
+    size_t start = *k;
+    while (*k < n && v[*k] >= '0' && v[*k] <= '9') {
+        if (*k - start >= 9) return -1;
+        x = x * 10 + (v[(*k)++] - '0');
+    }
+    return *k == start ? -1 : x;
+}
+
+static void cap_preopens_parse(const char *v) {
+    size_t n = strnlen(v, CAP_PREOPEN_MAX + 1);
+    if (n == 0 || n > CAP_PREOPEN_MAX) return;
+    size_t k = 0;
+    int64_t pid = cap_preopen_number(v, n, &k);
+    if (pid < 0 || pid != (int64_t)getpid() || k >= n || v[k++] != ':') return;
+    char want[17];
+    if (!cap_preopen_digest(want) || n - k < 17 || memcmp(v + k, want, 16) != 0 || v[k + 16] != ';') return;
+    k += 17;
+    size_t most = (n - k) / 6 + 1;
+    int64_t *tab = (int64_t *)calloc(most * 3, sizeof(int64_t));
+    if (!tab) return;
+    int64_t count = 0, distinct = 0;
+    while (k < n) {
+        if (count >= (int64_t)most) { free(tab); return; }
+        int64_t pos = cap_preopen_number(v, n, &k);
+        if (pos < 0 || k + 2 >= n || v[k] != ':' || (v[k + 1] != 'd' && v[k + 1] != 'p') || v[k + 2] != ':') { free(tab); return; }
+        int64_t kind = v[k + 1];
+        k += 3;
+        int64_t fd = cap_preopen_number(v, n, &k);
+        if (fd < 3 || fd > INT_MAX || pos >= (int64_t)cap_argc - 1) { free(tab); return; }
+        if (k < n) {
+            if (v[k] != ',' || k + 1 == n) { free(tab); return; }
+            k++;
+        }
+        bool seen_fd = false;
+        for (int64_t j = 0; j < count; j++) {
+            if (tab[3 * j] == pos && tab[3 * j + 1] == kind) { free(tab); return; }
+            if (tab[3 * j + 2] == fd) seen_fd = true;
+        }
+        if (!seen_fd) {
+            /* A descriptor repeated across entries is checked once; more than
+               CAP_PREOPEN_MAX_FDS distinct descriptors refuse the variable, as in every runtime. */
+            if (++distinct > CAP_PREOPEN_MAX_FDS) { free(tab); return; }
+            struct stat st;
+            if (fstat((int)fd, &st) != 0 || !S_ISDIR(st.st_mode)) { free(tab); return; }
+        }
+        tab[3 * count] = pos; tab[3 * count + 1] = kind; tab[3 * count + 2] = fd;
+        count++;
+    }
+    if (count == 0) { free(tab); return; }
+    for (int64_t j = 0; j < count; j++) {
+        int flags = fcntl((int)tab[3 * j + 2], F_GETFD);
+        if (flags >= 0) (void)fcntl((int)tab[3 * j + 2], F_SETFD, flags | FD_CLOEXEC);
+    }
+    cap_preopen_tab = tab;
+    cap_preopen_n = count;
+}
+
+static void cap_preopens_init(void) {
+    const char *v = getenv("CAPSTAN_PREOPENS");
+    if (!v) return;
+    cap_preopens_parse(v);
+    (void)unsetenv("CAPSTAN_PREOPENS");
+}
+
+/* The descriptor recorded for (i, kind), or -1. */
+static int cap_fs_preopen_fd(int64_t i, char kind) {
+    for (int64_t j = 0; j < cap_preopen_n; j++)
+        if (cap_preopen_tab[3 * j] == i && cap_preopen_tab[3 * j + 1] == kind) return (int)cap_preopen_tab[3 * j + 2];
+    return -1;
+}
+
+/* Issue the handle recorded for (i, kind): a duplicate, close-on-exec, of a descriptor that is
+   still a directory. The recorded descriptor stays open. */
+static CapHost *cap_fs_issue_preopen(int64_t i, char kind, int64_t bits) {
+#if defined(CAP_FS_SUPPORTED)
+    if (bits <= 0 || !cap_fs_arg(i)) return NULL;
+    int src = cap_fs_preopen_fd(i, kind);
+    if (src < 0) return NULL;
+    struct stat st;
+    if (fstat(src, &st) != 0 || !S_ISDIR(st.st_mode)) return NULL;
+    int fd = fcntl(src, F_DUPFD_CLOEXEC, 3);
+    return fd < 0 ? NULL : cap_fs_issue(fd, bits);
+#else
+    (void)i; (void)kind; (void)bits;
+    return NULL;
+#endif
+}
+
+/* host_arg_directory(i, "rights"): the directory argument i names, as the launcher opened it
+   (relative to the start directory, links followed, once). None if none was passed. */
 static CapHost *cap_host_arg_directory(int64_t i, CapStr *rights) {
 #if defined(CAP_FS_SUPPORTED)
-    int64_t bits = cap_fs_rights(rights);
-    const char *a = cap_fs_arg(i);
-    if (bits <= 0 || !a) return NULL;
-    int fd = open(a, CAP_FS_DIR_FLAGS);
-    return fd < 0 ? NULL : cap_fs_issue(fd, bits);
+    return cap_fs_issue_preopen(i, 'd', cap_fs_rights(rights));
 #else
     (void)i; (void)rights;
     return NULL;
@@ -3566,25 +3708,15 @@ static CapStr *cap_arg_name(int64_t i) {
     return cap_str_new(a + cut, (int64_t)strlen(a) - cut);
 }
 
-/* host_arg_parent(i, "rights"): argument i names a file; the directory that holds it, whose
-   part of the argument is resolved as the shell would (links followed), once. The file is then
-   arg_name(i) beneath it, and is never reached through a link (D6). None if the argument's last
-   name is not a name. */
+/* host_arg_parent(i, "rights"): argument i names a file; the directory that holds it, as the
+   launcher opened it (the argument up to its last '/', or the start directory; links followed,
+   once). The file is then arg_name(i) beneath it, and is never reached through a link (D6). None
+   if the argument's last name is not a name, or if no directory was passed. */
 static CapHost *cap_host_arg_parent(int64_t i, CapStr *rights) {
 #if defined(CAP_FS_SUPPORTED)
-    int64_t bits = cap_fs_rights(rights);
     const char *a = cap_fs_arg(i);
-    if (bits <= 0 || !a) return NULL;
-    int64_t cut = cap_fs_arg_cut(a);
-    if (cut < 0) return NULL;
-    int fd;
-    if (cut == 0) {
-        fd = open(".", CAP_FS_DIR_FLAGS);
-    } else {
-        CapStr *dir = cap_str_new(a, cut);   /* keeps its trailing '/': "/" stays the root */
-        fd = open(dir->data, CAP_FS_DIR_FLAGS);
-    }
-    return fd < 0 ? NULL : cap_fs_issue(fd, bits);
+    if (!a || cap_fs_arg_cut(a) < 0) return NULL;
+    return cap_fs_issue_preopen(i, 'p', cap_fs_rights(rights));
 #else
     (void)i; (void)rights;
     return NULL;

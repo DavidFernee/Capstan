@@ -55,7 +55,10 @@ def compiler_from(native_src, capstanc, cc, tmp, tag):
 def native_build(compiler, tmp, tag, prog="generational"):
     out = os.path.join(tmp, tag + ".n")
     src = os.path.join(ROOT, "tests", "gc", prog + ".cap")
-    subprocess.run([compiler, "native", "-o", out, "--rt", RT, src], check=True, capture_output=True)
+    # Decision 18: a compiler built here reads its sources only through the directories
+    # bin/capstan-launch opens and passes.
+    launch = [sys.executable, "-I", "-S", os.path.join(ROOT, "bin", "capstan-launch")]
+    subprocess.run(launch + [compiler, "native", "-o", out, "--rt", RT, src], check=True, capture_output=True)
     os.chmod(out, 0o700)  # owner-only: the binary lives in a private temp directory
     return out
 

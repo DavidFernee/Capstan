@@ -57,7 +57,8 @@ def read(path):
 
 def checkout(base):
     """The files `capstan native --x64` needs, laid out as in the repository."""
-    for rel in ("bin/capstan", "build/capstanc", "lib/native/rt.cap"):
+    # build/capstanc is a wrapper that runs build/capstanc.bin through bin/capstan-launch (decision 18).
+    for rel in ("bin/capstan", "bin/capstan-launch", "build/capstanc", "build/capstanc.bin", "lib/native/rt.cap"):
         os.makedirs(os.path.dirname(os.path.join(base, rel)), exist_ok=True)
         shutil.copy2(os.path.join(ROOT, rel), os.path.join(base, rel))
     os.makedirs(os.path.join(base, "t"))

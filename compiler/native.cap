@@ -99,7 +99,8 @@ const int ND_MINORS = 5008;                // minor collections since the last f
 const int ND_LIVE_AT_FULL = 5016;          // live bytes after the last full collection
 const int ND_MINOR_TOTAL = 5024;           // statistics
 const int ND_FULL_TOTAL = 5032;
-const int ND_FIXED_END = 5040;
+const int ND_PREOPENS = 5040;              // rt.cap RT_D_PREOPENS: CAPSTAN_PREOPENS accepted (decision 18)
+const int ND_FIXED_END = 5048;
 const int NX_SMALL_BLOCK = 512;
 const int NX_PANIC_RESERVE = 65536;        // beyond the heap limit, for the CWE-400 message            // blocks up to this size have exact-size free lists
 const int NX_IN_CAP = 65536;
@@ -1441,6 +1442,30 @@ void emit_intrinsic(NGen g, string name) {
         bind(g, none_l);
         if (name == "rt_argv_len" || name == "rt_env_len") { mov_ri(g, RAX, 0); } else { mov_ri(g, RAX, d_string(g, "")); }
         bind(g, fin);
+    } else if (name == "rt_argv_byte") {
+        // Byte k of argument i, or -1 if i is not an argument or k is negative. The caller
+        // (lib/native/rt.cap) asks only for k below the length rt_argv_len gave it.
+        int none_l = new_label(g);
+        int fin = new_label(g);
+        mov_ri(g, RDX, NX_DATA_BASE);
+        load(g, RAX, RBP, arg_disp(0, 2));
+        alu_ri(g, 7, RAX, 0);
+        jcc_l(g, CC_L, none_l);
+        op_rm(g, 59, RAX, RDX, ND_ARGC);
+        jcc_l(g, CC_GE, none_l);
+        load(g, RSI, RDX, ND_ARGV);
+        shift_ri(g, 4, RAX, 3);
+        op_rr(g, 1, RSI, RAX);
+        load(g, RSI, RSI, 0);
+        load(g, RAX, RBP, arg_disp(1, 2));
+        alu_ri(g, 7, RAX, 0);
+        jcc_l(g, CC_L, none_l);
+        op_rr(g, 1, RSI, RAX);
+        loadb(g, RAX, RSI, 0);
+        jmp_l(g, fin);
+        bind(g, none_l);
+        mov_ri(g, RAX, -1);
+        bind(g, fin);
     } else if (name == "rt_open_ro") {
         int ok = new_label(g);
         load(g, RDI, RBP, arg_disp(0, 1));
@@ -1681,6 +1706,57 @@ void emit_intrinsic(NGen g, string name) {
         load(g, R8, RBP, arg_disp(0, 1));
         mov_ri(g, RCX, 1);
         store(g, R8, 24, RCX);   // heap-store: scalar (elements-are-references flag)
+    } else if (name == "rt_list_fill") {
+        // A new, empty list l given n words, each v, in one allocation. The caller checks
+        // 0 <= n <= 2^44; the size is checked here again (unsigned, so a negative n fails
+        // too) before n * 8 is computed. The payload comes zeroed, so v == 0 needs no fill.
+        int nofill = new_label(g);
+        int plain = new_label(g);
+        int toobig = new_label(g);
+        int filled = new_label(g);
+        load(g, RCX, RBP, arg_disp(1, 4));
+        mov_ri(g, RDX, 17592186044416);             // 2^44 words
+        op_rr(g, 57, RCX, RDX);
+        jcc_l(g, CC_A, toobig);
+        op_rr(g, 133, RCX, RCX);
+        jcc_l(g, CC_E, nofill);
+        mov_rr(g, RDI, RCX);
+        shift_ri(g, 4, RDI, 3);
+        mov_ri(g, RSI, atomic_desc(g));
+        load(g, R8, RBP, arg_disp(0, 4));
+        load(g, R9, R8, 24);
+        op_rr(g, 133, R9, R9);
+        jcc_l(g, CC_E, plain);
+        mov_ri(g, RSI, refarray_desc(g));
+        bind(g, plain);
+        call_l(g, rt_label(g, "alloc"));
+        load(g, R8, RBP, arg_disp(0, 4));
+        load(g, RCX, RBP, arg_disp(1, 4));
+        store(g, R8, 8, RCX);                       // heap-store: scalar (capacity)
+        store(g, R8, 0, RCX);                       // heap-store: scalar (length)
+        mov_rr(g, R9, RAX);
+        store_heap(g, R8, 16, R9);                  // the header takes the new storage
+        load(g, RDX, RBP, arg_disp(2, 4));
+        op_rr(g, 133, RDX, RDX);
+        jcc_l(g, CC_E, nofill);
+        mov_rr(g, RDI, RAX);
+        mov_rr(g, RAX, RDX);
+        nb(g, 252);                             // cld
+        nb(g, 243);                             // heap-copy: fresh (rep stosq: rcx words of rax at rdi, into storage allocated just before; barriered below)
+        nb(g, 72);
+        nb(g, 171);
+        // The native backend has no fresh exemption: a reference array that now holds v
+        // gets the barrier once, after the fill (a barrier covers the whole object).
+        load(g, R8, RBP, arg_disp(0, 4));
+        load(g, RCX, R8, 24);
+        op_rr(g, 133, RCX, RCX);
+        jcc_l(g, CC_E, nofill);
+        emit_barrier(g, R9);
+        bind(g, nofill);
+        jmp_l(g, filled);
+        bind(g, toobig);
+        panic_with(g, "list size in new List<T>(n, v) is negative or exceeds the limit on one list", "CWE-789", 0, arg_disp(3, 4));
+        bind(g, filled);
     } else if (name == "rt_env_slice") {
         // n bytes from byte `from` of environment entry i (bounds checked by the caller).
         mov_ri(g, RDX, NX_DATA_BASE);
@@ -2146,11 +2222,11 @@ void emit_intrinsic(NGen g, string name) {
 bool is_intrinsic(string name) {
     return name == "rt_sys_write_err" || name == "rt_sys_exit" || name == "rt_argc" || name == "rt_envc"
         || name == "rt_env_len" || name == "rt_env_copy" || name == "rt_phys_bytes" || name == "rt_argv_len"
-        || name == "rt_argv_copy" || name == "rt_open_ro" || name == "rt_fstat_reg" || name == "rt_read_chunk"
+        || name == "rt_argv_copy" || name == "rt_argv_byte" || name == "rt_open_ro" || name == "rt_fstat_reg" || name == "rt_read_chunk"
         || name == "rt_close" || name == "rt_file_name" || name == "rt_map_key" || name == "rt_open_wr"
         || name == "rt_write_fd" || name == "rt_close_ok" || name == "rt_list_drop_last" || name == "rt_as_words"
         || name == "rt_stdin_byte" || name == "rt_stdin_take" || name == "rt_stdin_line" || name == "rt_flush" || name == "rt_flush_left" || name == "rt_out_raw" || name == "rt_zero"
-        || name == "rt_data_base" || name == "rt_list_set_refs" || name == "rt_env_slice" || name == "rt_random16"
+        || name == "rt_data_base" || name == "rt_list_set_refs" || name == "rt_list_fill" || name == "rt_env_slice" || name == "rt_random16"
         || name == "rt_sys_socket_unix" || name == "rt_sys_connect_unix" || name == "rt_sys_fcntl" || name == "rt_sys_sendmsg"
         || name == "rt_sys_recvmsg" || name == "rt_sys_poll" || name == "rt_sys_clock_ns" || name == "rt_sys_clock_id_ns" || name == "rt_sys_memfd"
         || name == "rt_sys_ftruncate" || name == "rt_sys_pwrite" || name == "rt_pack_px"
@@ -4041,6 +4117,15 @@ void emit_start(NGen g, List<Node> decls) {
     store(g, RDX, ND_HEAP, RAX);
     call_l(g, fn_label(g, "rt_gc_stress"));
     push_r(g, RAX);
+    // The directories the launcher passed (decision 18), checked once before the program runs,
+    // also on the start-up heap from its beginning: nothing it allocates is kept (it records its
+    // verdict in ND_PREOPENS), so the program's heap and its limit are exactly as without it.
+    mov_ri(g, RDX, NX_DATA_BASE);
+    load(g, RAX, RDX, ND_HEAP_END);
+    mov_ri(g, RCX, NX_BOOT_HEAP);
+    op_rr(g, 41, RAX, RCX);
+    store(g, RDX, ND_HEAP, RAX);
+    call_l(g, fn_label(g, "rt_fs_preopens_init"));
     mov_ri(g, RDX, NX_DATA_BASE);
     mov_ri(g, RCX, g.nfiles);
     store(g, RDX, ND_NFILES, RCX);

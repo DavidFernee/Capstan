@@ -30,6 +30,10 @@ int rt_argv_len(int i, int limit) { return i + limit; }
 // INTRINSIC: the first n bytes of argument i (n from rt_argv_len).
 string rt_argv_copy(int i, int n) { if (i < n) { return ""; } return ""; }
 
+// INTRINSIC: byte k of argument i, or -1 if i is not an argument or k is negative; the caller
+// asks only for k below the length rt_argv_len gave it.
+int rt_argv_byte(int i, int k) { return i + k; }
+
 // INTRINSIC: number of environment entries.
 int rt_envc() { return 0; }
 
@@ -86,6 +90,11 @@ int rt_data_base() { return 0; }
 
 // INTRINSIC: mark a new, empty list as holding references, so the collector follows them.
 void rt_list_set_refs(List<int> l) { if (l.len() < 0) { return; } }
+
+// INTRINSIC: give a new, empty list n elements, each the word v, in one allocation. The
+// caller checks 0 <= n <= 2^44 first (rt_list_new_filled); the intrinsic checks it again,
+// stopping with the same message at loc.
+void rt_list_fill(List<int> l, int n, int v, int loc) { if (l.len() < 0 || n < 0 || v < 0 || loc < 0) { return; } }
 
 // INTRINSIC: n bytes of environment entry i, starting at byte from.
 string rt_env_slice(int i, int from, int n) { if (i + from + n < 0) { return ""; } return ""; }
@@ -533,7 +542,8 @@ const int RT_D_SEACHEST_DIGEST = 4928;
 const int RT_D_SEACHEST_JITTER = 4960;
 const int RT_D_SEACHEST_PRE = 4968;
 const int RT_D_HEAP_SHORT = 4984;
-const int RT_D_FIXED_END = 5040;
+const int RT_D_PREOPENS = 5040;     // nonzero: CAPSTAN_PREOPENS was accepted at start-up (decision 18)
+const int RT_D_FIXED_END = 5048;
 const int RT_BOOT_HEAP = 1048576;
 
 // A failed check. No allocation: the heap may be what is wrong.
@@ -2624,7 +2634,7 @@ List<int> rt_list_new_filled(bool refs, int n, int v, int loc) {
     if (n < 0 || n > 17592186044416) { rt_panic("list size in new List<T>(n, v) is negative or exceeds the limit on one list", "CWE-789", loc); }
     List<int> l = new List<int>();
     if (refs) { rt_list_set_refs(l); }
-    for (int i = 0; i < n; i += 1) { l.push(v); }
+    rt_list_fill(l, n, v, loc);
     return l;
 }
 
@@ -3732,13 +3742,284 @@ string rt_fs_arg(int i) {
     return rt_argv_copy(i + 1, n);
 }
 
-RtHost? rt_host_arg_directory(int i, string rights) {
-    int bits = rt_fs_rights(rights);
-    string a = rt_fs_arg(i);
-    if (bits <= 0 || a.len() == 0) { return none; }
-    int fd = rt_sys_openat(-100, a, 2686976, 0);
+// cap_preopens_init (decision 18; runtime/capstan_rt.h has the rules): CAPSTAN_PREOPENS is
+// PID:DIGEST;I:K:F,... bound to this process and these arguments. It is checked once, before
+// main (rt_fs_preopens_init, called by the start-up code on the 1 MiB start-up heap, before the
+// heap proper exists, so nothing it allocates stays), and RT_D_PREOPENS records that it was
+// accepted; its descriptors are then kept open, close-on-exec, for the whole run, so their
+// numbers cannot later name a descriptor the program opened. A native program's environment
+// cannot change after start-up, so each issue finds its entry in the same accepted text (one
+// linear pass; only the variable's copy is allocated, on the program's heap). The start-up check
+// allocates a 17-byte copy of the start of each environment entry (to find the variable), the
+// variable's value (at most 64 KiB; a longer one is refused before it is copied), this process's
+// /proc/self/stat line, and one stat result per distinct descriptor: the digest is computed as a stream over the argument
+// bytes (rt_argv_byte), and entries are parsed in place, without lists. More than 1024 distinct
+// descriptors refuse the variable (fail closed).
+
+// The index just past the decimal digits of v at k (k itself if there are none).
+int rt_fs_num_end(string v, int k) {
+    int at = k;
+    while (at < v.len() && v.at(at) >= 48 && v.at(at) <= 57) { at += 1; }
+    return at;
+}
+
+// The value of the digits v[k, end): -1 if there are none or more than nine.
+int rt_fs_num_val(string v, int k, int end) {
+    if (end == k || end - k > 9) { return -1; }
+    int x = 0;
+    for (int at = k; at < end; at += 1) { x = x * 10 + (v.at(at) - 48); }
+    return x;
+}
+
+// This process's ID, from /proc/self/stat, or -1.
+int rt_fs_getpid() {
+    int fd = rt_open_ro("/proc/self/stat");
+    if (fd < 0) { return -1; }
+    string head = "";
+    if (let chunk = rt_read_chunk(fd, 64)) { head = chunk; }
+    rt_close(fd);
+    int end = rt_fs_num_end(head, 0);
+    if (end >= head.len() || head.at(end) != 32) { return -1; }
+    return rt_fs_num_val(head, 0, end);
+}
+
+// The number of decimal digits of n >= 0.
+int rt_fs_digits(int n) {
+    int d = 1;
+    int x = n;
+    while (x >= 10) {
+        x = x / 10;
+        d += 1;
+    }
+    return d;
+}
+
+// Byte j of argument k's part of the digest's input, whose argument is n bytes long and has
+// d decimal digits: the digits of n, ':', then the argument's bytes.
+int rt_fs_digest_byte(int k, int n, int d, int j) {
+    if (j < d) {
+        int p = 1;
+        for (int e = 0; e < d - 1 - j; e += 1) { p = p * 10; }
+        return 48 + (n / p) % 10;
+    }
+    if (j == d) { return 58; }
+    return rt_argv_byte(k, j - d - 1);
+}
+
+// Whether v[at, at + 16) is the digest of this program's arguments: SipHash-1-3, key 0, over
+// each argument as its length in decimal, ':' and its bytes (cap_preopen_digest in
+// runtime/capstan_rt.h), computed as a stream, with no allocation.
+bool rt_fs_digest_matches(string v, int at) {
+    if (at < 0 || v.len() - at < 16) { return false; }
+    int v0 = 0x736f6d6570736575;
+    int v1 = 0x646f72616e646f6d;
+    int v2 = 0x6c7967656e657261;
+    int v3 = 0x7465646279746573;
+    int m = 0;
+    int fill = 0;
+    int total = 0;
+    int args = rt_argc();
+    // Phase 0: the arguments' bytes, a block of 8 at a time. Phase 1: the last block (the
+    // leftover bytes and the length). Phase 2: v2 ^= 0xff, then three rounds.
+    int k = 1;
+    int n = 0;
+    int d = 0;
+    int j = 0;
+    int seg = 0;
+    if (k < args) {
+        n = rt_argv_len(k, 1073741824);
+        d = rt_fs_digits(n);
+        seg = d + 1 + n;
+    }
+    int phase = 0;
+    while (phase < 3) {
+        int rounds = 1;
+        bool block = false;
+        if (phase == 0) {
+            while (k < args && j >= seg) {
+                k += 1;
+                j = 0;
+                if (k < args) {
+                    n = rt_argv_len(k, 1073741824);
+                    d = rt_fs_digits(n);
+                    seg = d + 1 + n;
+                }
+            }
+            if (k >= args) {
+                phase = 1;
+                m = m | wrapping_shl(total & 255, 56);
+                block = true;
+            } else {
+                int b = rt_fs_digest_byte(k, n, d, j);
+                if (b < 0) { return false; }
+                m = m | wrapping_shl(b, 8 * fill);
+                fill += 1;
+                total += 1;
+                j += 1;
+                if (fill == 8) { block = true; }
+            }
+        } else {
+            v2 = v2 ^ 0xff;
+            rounds = 3;
+            block = true;
+        }
+        if (block) {
+            if (phase < 2) { v3 = v3 ^ m; }
+            for (int r = 0; r < rounds; r += 1) {
+                v0 = wrapping_add(v0, v1);
+                v1 = rt_rotl(v1, 13);
+                v1 = v1 ^ v0;
+                v0 = rt_rotl(v0, 32);
+                v2 = wrapping_add(v2, v3);
+                v3 = rt_rotl(v3, 16);
+                v3 = v3 ^ v2;
+                v0 = wrapping_add(v0, v3);
+                v3 = rt_rotl(v3, 21);
+                v3 = v3 ^ v0;
+                v2 = wrapping_add(v2, v1);
+                v1 = rt_rotl(v1, 17);
+                v1 = v1 ^ v2;
+                v2 = rt_rotl(v2, 32);
+            }
+            if (phase < 2) { v0 = v0 ^ m; }
+            m = 0;
+            fill = 0;
+            if (phase > 0) { phase += 1; }
+        }
+    }
+    int h = v0 ^ v1 ^ v2 ^ v3;
+    for (int q = 0; q < 16; q += 1) {
+        int nib = (h >>> (4 * (15 - q))) & 15;
+        int c = 48 + nib;
+        if (nib >= 10) { c = 87 + nib; }
+        if (v.at(at + q) != c) { return false; }
+    }
+    return true;
+}
+
+// The value of CAPSTAN_PREOPENS, none if it is absent, or "" (which every check refuses) if it
+// is over 64 KiB. Unlike rt_env it copies a value only after its length is known: each entry's
+// first 17 bytes are copied to find the variable, and its value only if it is at most 64 KiB.
+string? rt_fs_preopens_value() {
+    string name = "CAPSTAN_PREOPENS=";
+    int n = rt_envc();
+    for (int e = 0; e < n; e += 1) {
+        int len = rt_env_len(e, 65536 + 17);
+        if (len >= 17) {
+            string head = rt_env_copy(e, 17);
+            if (head == name) {
+                if (len > 65536 + 17) { return ""; }
+                return rt_env_slice(e, 17, len - 17);
+            }
+        }
+    }
+    return none;
+}
+
+// Checks CAPSTAN_PREOPENS whole, at start-up: -2 if any rule refuses it (or it is absent),
+// otherwise the descriptor recorded for argument i and kind 100 ('d') or 112 ('p'), or -1 if
+// there is none; rt_fs_preopens_init asks with i = -1 (-1 when it is accepted).
+int rt_fs_preopens_scan(int i, int kind) {
+    if (let v = rt_fs_preopens_value()) {
+        if (v.len() == 0 || v.len() > 65536) { return -2; }
+        int pend = rt_fs_num_end(v, 0);
+        int pid = rt_fs_num_val(v, 0, pend);
+        if (pid < 0 || pid != rt_fs_getpid() || pend >= v.len() || v.at(pend) != 58) { return -2; }
+        int dat = pend + 1;
+        if (v.len() - dat < 17 || v.at(dat + 16) != 59 || !rt_fs_digest_matches(v, dat)) { return -2; }
+        int first = dat + 17;
+        if (first >= v.len()) { return -2; }
+        int found = -1;
+        int distinct = 0;
+        int k = first;
+        while (k < v.len()) {
+            int pe = rt_fs_num_end(v, k);
+            int pos = rt_fs_num_val(v, k, pe);
+            if (pos < 0 || pe + 2 >= v.len() || v.at(pe) != 58 || (v.at(pe + 1) != 100 && v.at(pe + 1) != 112) || v.at(pe + 2) != 58) { return -2; }
+            int kd = v.at(pe + 1);
+            int fe = rt_fs_num_end(v, pe + 3);
+            int fd = rt_fs_num_val(v, pe + 3, fe);
+            if (fd < 3 || pos >= rt_argc() - 1) { return -2; }
+            int next = fe;
+            if (next < v.len()) {
+                if (v.at(next) != 44 || next + 1 == v.len()) { return -2; }
+                next += 1;
+            }
+            // The entries before this one: the same argument and kind refuses the variable; the
+            // same descriptor needs no second check.
+            bool seen_fd = false;
+            int q = first;
+            while (q < k) {
+                int qe = rt_fs_num_end(v, q);
+                int qpos = rt_fs_num_val(v, q, qe);
+                int qkd = v.at(qe + 1);
+                int qfe = rt_fs_num_end(v, qe + 3);
+                int qfd = rt_fs_num_val(v, qe + 3, qfe);
+                if (qpos == pos && qkd == kd) { return -2; }
+                if (qfd == fd) { seen_fd = true; }
+                q = qfe + 1;
+            }
+            if (!seen_fd) {
+                distinct += 1;
+                if (distinct > 1024) { return -2; }
+                string st = rt_sys_stat(fd, "", 4096);
+                if (rt_le(st, 0, 8) != 0 || rt_stat_type(st) != 16384) { return -2; }
+            }
+            if (pos == i && kd == kind) { found = fd; }
+            k = next;
+        }
+        return found;
+    }
+    return -2;
+}
+
+void rt_fs_preopens_init() {
+    if (rt_fs_preopens_scan(-1, 0) != -1) { return; }
+    if (let v = rt_fs_preopens_value()) {
+        int dat = rt_fs_num_end(v, 0) + 1;
+        int k = dat + 17;
+        while (k < v.len()) {
+            int pe = rt_fs_num_end(v, k);
+            int fe = rt_fs_num_end(v, pe + 3);
+            rt_sys_fcntl(rt_fs_num_val(v, pe + 3, fe), 2, 1);
+            k = fe + 1;
+        }
+    }
+    rt_set_word(RT_D_PREOPENS, 1);
+}
+
+// cap_fs_preopen_fd: the descriptor recorded for argument i and kind 100 ('d') or 112 ('p'), or -1.
+// The variable was checked whole at start-up and cannot have changed since, so this only finds
+// the entry: one linear pass, allocating only the variable's copy.
+int rt_fs_preopen_fd(int i, int kind) {
+    if (rt_word(RT_D_PREOPENS) == 0) { return -1; }
+    if (let v = rt_fs_preopens_value()) {
+        int k = rt_fs_num_end(v, 0) + 18;
+        while (k < v.len()) {
+            int pe = rt_fs_num_end(v, k);
+            int fe = rt_fs_num_end(v, pe + 3);
+            if (pe + 1 < v.len() && rt_fs_num_val(v, k, pe) == i && v.at(pe + 1) == kind) { return rt_fs_num_val(v, pe + 3, fe); }
+            k = fe + 1;
+        }
+    }
+    return -1;
+}
+
+// cap_fs_issue_preopen: a duplicate, close-on-exec (F_DUPFD_CLOEXEC 1030), of the recorded
+// descriptor, if it is still a directory; the recorded descriptor stays open.
+RtHost? rt_fs_issue_preopen(int i, int kind, int bits) {
+    if (bits <= 0 || rt_fs_arg(i).len() == 0) { return none; }
+    int src = rt_fs_preopen_fd(i, kind);
+    if (src < 0) { return none; }
+    string st = rt_sys_stat(src, "", 4096);
+    if (rt_le(st, 0, 8) != 0 || rt_stat_type(st) != 16384) { return none; }
+    int fd = rt_sys_fcntl(src, 1030, 3);
     if (fd < 0) { return none; }
     return rt_fs_issue(fd, bits);
+}
+
+RtHost? rt_host_arg_directory(int i, string rights) {
+    return rt_fs_issue_preopen(i, 100, rt_fs_rights(rights));
 }
 
 // cap_fs_arg_cut: the offset of the argument's last name, or -1 if it is not a name.
@@ -3760,16 +4041,9 @@ string? rt_arg_name(int i) {
 }
 
 RtHost? rt_host_arg_parent(int i, string rights) {
-    int bits = rt_fs_rights(rights);
     string a = rt_fs_arg(i);
-    if (bits <= 0 || a.len() == 0) { return none; }
-    int cut = rt_fs_arg_cut(a);
-    if (cut < 0) { return none; }
-    string dir = ".";
-    if (cut > 0) { dir = a.slice(0, cut); }
-    int fd = rt_sys_openat(-100, dir, 2686976, 0);
-    if (fd < 0) { return none; }
-    return rt_fs_issue(fd, bits);
+    if (a.len() == 0 || rt_fs_arg_cut(a) < 0) { return none; }
+    return rt_fs_issue_preopen(i, 112, rt_fs_rights(rights));
 }
 
 // cap_host_temp_directory: a new directory capstan-<24 hex digits>, mode 0700, in /tmp (opened

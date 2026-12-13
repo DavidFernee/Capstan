@@ -35,6 +35,8 @@ import glob, os, random, re, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Decision 18: a program reaches the directories its command line names only through bin/capstan-launch.
+LAUNCH = [sys.executable, "-I", "-S", os.path.join(ROOT, "bin", "capstan-launch")]
 CC = os.environ.get("CC", "cc")
 NAMES = ("ast", "lexer", "parser", "checker", "ranges", "codegen", "native", "main")
 # Every source file of the compiler, in the Makefile's order (SRC): the modules above, which
@@ -244,6 +246,19 @@ def _limit_output():
     resource.setrlimit(resource.RLIMIT_FSIZE, (64 << 20, 64 << 20))   # a runaway writer gets SIGXFSZ
 
 
+def launch_wrap(exe):
+    """Decision 18: exe becomes exe + ".bin", and exe a script that runs it through
+    bin/capstan-launch, as the Makefile's build/capstanc is, so that every caller (and every
+    script given it as CAPSTANC) runs the program with the directories its arguments name
+    already open."""
+    os.replace(exe, exe + ".bin")
+    launcher = os.path.join(ROOT, "bin", "capstan-launch")
+    with open(exe, "w") as f:
+        f.write('#!/bin/sh\nexec "%s" -I -S "%s" "%s.bin" "$@"\n' % (sys.executable, launcher, exe))
+    os.chmod(exe, 0o700)
+    return exe
+
+
 def run(cmd, input=None, timeout=60, env=None, cwd=None):
     """Run cmd with its output going to files capped at 64 MB, so a runaway program
     (a mutant's, say) cannot exhaust this process's memory. None on timeout."""
@@ -312,7 +327,7 @@ def oracles(mc, d):
         io = "/tests/io/" in f
         stdin = open(f[:-4] + ".in", "rb").read() if io else b""
         scratch = tempfile.mkdtemp(dir=d)
-        p = run([exe] + ([scratch] if io else []), input=stdin)
+        p = run(LAUNCH + [exe] + ([scratch] if io else []), input=stdin)
         if p is None or p.returncode != 0 or p.stdout != open(f[:-4] + ".out", "rb").read():
             return f"{os.path.relpath(f, ROOT)} output changed"
         want = expect(f, "expect-proved")
@@ -373,7 +388,7 @@ def build_mutant(src_texts, target, mutation, d):
     result = run([CC, "-O1", "-std=gnu11", "-w", "-I" + RT, c, "-o", exe], timeout=600)
     if result is None or result.returncode != 0:
         return None
-    return exe
+    return launch_wrap(exe)
 
 
 def replay(log):

@@ -16,9 +16,17 @@ the fail-closed handling in force and, where one exists, the reading the text se
 | File | Contents |
 |---|---|
 | `verification/ccam_m.cap` | In-memory program document, register type parser, descriptor table, instruction and control-flow validation, the `CCAMMValidated` capability that only the validator creates |
+| `verification/ccam_m_labels.cap` | The independent label checker (§4 of the profile), run by the validator on the resolved program |
+| `verification/ccam_m_label_tests.cap` | Label and secret vectors: sinks, concatenation, secret reads, literals (M-LABEL-01), and evaluator traces for secret confinement and wiping (M-SECRET-01) |
 | `verification/ccam_m_forge_validated_probe.cap`, `verification/ccam_m_forge_resolved_probe.cap` | Programs that must not compile: building a `CCAMMValidated` or a resolved program outside the validator, or reading or changing one (`tests/run.sh` requires `CAP-PRIVATE` errors and no others) |
 | `verification/ccam_m_validate_tests.cap` | Validator conformance vectors: an accepted program using every admitted construct, and negative vectors for each rule |
 | `docs/architecture/ccam-v0.2-m.schema.json` | The closed JSON schema of the program document |
+| `verification/ccam_m_eval.cap` | The reference evaluator: values, frames, heap, effects, trace and outcomes |
+| `verification/ccam_m_v01.cap` | v0.1 programs (the in-memory form of `ccam_calls.cap`) as v0.2-M documents, for M-SUB-01 |
+| `verification/ccam_m_eval_tests.cap` | Evaluator conformance vectors, including the M-SUB-01 differential runs against the v0.1 call machine |
+| `verification/ccam_m_charges.cap` | Charge comparison between two programs on one input (for the optimiser rule proposed in #1091, Q4) |
+| `verification/ccam_m_testkit.cap` | Builders shared by the vector files (test support only) |
+| `verification/ccam_m_heap_tests.cap` | Heap vectors: unobservable collection, the envelope, the wiping log, charge comparison |
 | `tests/test_ccam_m_schema.py` | Keeps the schema in agreement with the validator (opcode sets, closed objects, type-tag pattern; with `jsonschema` installed, sample documents and negative controls) |
 
 The resolved program is an opaque struct: only `ccam_m.cap` builds or reads it, and the
@@ -88,14 +96,103 @@ The profile's rules, with the reading taken where the text needs one:
   optional type.
 - Byte strings: `bytes_slice` preserves the type, `int_to_bytes` gives `bytes trusted`,
   `bytes_from_byte` gives only `trusted` or `tainted`, `bytes_eq`/`bytes_cmp` refuse `secret`.
-- **Label admission (step 1, first pull request):** until the independent label checker is part
-  of validation, `trusted` is the only label admitted anywhere (`label_not_admitted`), and
-  `bytes_concat` takes only `trusted` operands. This keeps every intermediate stage fail-closed.
-- Effects: `out.write_stdout` and `out.write_stderr` take one `bytes trusted` or `bytes log`
-  (§4 rule 2: terminal output) and give nothing; `out.flush()` and `exit.exit(int)` give nothing;
+- **Labels** are checked by the independent label checker (§3c), which every program must also
+  pass. (In the first pull request of the stack, before the checker existed, only `trusted` was
+  admitted.)
+- Effects: `out.write_stdout` and `out.write_stderr` take one byte string, whose label the label
+  checker restricts to `trusted` or `log` (§4 rule 2: terminal output), and give nothing; `out.flush()` and `exit.exit(int)` give nothing;
   `args.arg_count()` gives `int`; `env.secret_env(bytes trusted)` gives `bytes secret?` (§8). An
   operation of another kind or name is `unknown_effect`; the remaining operations of the §8 table
   are undecided (Q-E1).
+
+## 3a. Evaluator
+
+`ccam_m_machine(validated, config, input)` takes only a `CCAMMValidated` and copies the program
+(through the validator's accessors) and the input record. The machine is an opaque struct: only
+the evaluator builds it or changes its state, and everyone else reads it through accessors that
+return values or copies (`ccam_m_outcome`, `ccam_m_trace`, `ccam_m_steps`,
+`ccam_m_peak_reachable`, `ccam_m_heap_objects`, `ccam_m_machine_diagnostic`).
+`verification/ccam_m_forge_machine_probe.cap` must not compile. The configuration is `max_steps` (≥ 0), `max_depth` (≥ 1) and
+`heap_guarantee` G; the input record (§9) holds the argument vector and the environment.
+
+- **Steps and limits** are v0.1's: one step per instruction, the limit checked before the
+  instruction, a trapping instruction consumes its step, calls check depth after reading
+  arguments. The M-SUB-01 vectors compare outcome, trap location and step count with the v0.1
+  call machine on the same programs.
+- **`depth_guarantee` is not modelled** (review, LOW). §7 makes `call_depth_exceeded` a *may*
+  outcome above a declared `depth_guarantee`. The evaluator has only `max_depth` and traps
+  exactly when a call would exceed it, so it reads the guarantee as equal to `max_depth`: a
+  native backend conforms if it never traps at or below the depth the evaluator was run with.
+- **Identities** are a counter; nothing depends on host state, so a run is a function of the
+  program, configuration and input record (M-DET-01). Literals are not interned: each
+  `bytes_lit` allocates (the profile allows either).
+- **Heap envelope (§7).** The evaluator computes the reachable size after every allocation
+  (roots: all registers of all frames, the allocation's destination counted with its new
+  value, and the operands the new object keeps) and traps `heap_exhausted` exactly when that
+  size would exceed G. This takes the may-trap whenever the profile allows it, and never traps
+  where an allocation must succeed. G is limited to 0..2^31, so the profile's length limits
+  (2^31 for arrays and concatenations) are always met before an allocation could fit in G; this
+  is why no trap is needed for a concatenation longer than 2^31, which the profile does not
+  name (Q-B1). The largest reachable size after any allocation is kept as `peak_reachable`.
+- **Observable behaviour** (§8, §10) is the trace of effects (`write_stdout`, `write_stderr`,
+  `flush`, with their bytes) and the outcome (`Halt`, `HaltVoid`, `Exit`, or `Trap` with code,
+  function, instruction index and detail: the reason of an explicit trap, the diagnostic index
+  of `check_failed`).
+
+## 3b. Collection and charge comparison
+
+- **Collection (M-GC-01).** With `collect_every = k > 0` the evaluator reclaims every object
+  unreachable from the current roots before every k-th allocation. A reclaimed byte string is
+  zeroed before it is dropped and each reclamation is logged (`CCAMMReclaim`: object, kind,
+  label, length, wiped), which is how the reference collector models §11 obligation 4. Marking
+  that reaches a reclaimed object sets `collector_defect`. The vectors run programs with
+  collection off, before every allocation and before every third, and require the same trace,
+  outcome, step count and peak reachable size: collection is unobservable, including where the
+  envelope traps.
+- **The wiping log is self-attesting** (review, LOW): the evaluator zeroes a byte string and then
+  records that it holds only zeros, so the log shows the reference collector does what §11
+  obligation 4 asks of a native one; it is not evidence about any native collector, whose wiping
+  must be shown by its own tests. When a run ends, the evaluator also zeroes every live `secret`
+  byte string (`ccam_m_exit_wipes`) and its own copy of the environment values
+  (`ccam_m_input_wiped`).
+- **Charge comparison.** `ccam_m_compare_charges(a, b, config, input)` runs two validated programs
+  on the same input and reports whether they are observably equivalent (same trace; same
+  outcome kind, value, trap code, explicit-trap reason and failed check's diagnostic entry; trap
+  locations are ignored, since an optimisation may move them), whether B's steps and peak
+  reachable size are at most A's, and whether the comparison is conclusive (no resource trap in
+  either run: `step_limit_exceeded`, `call_depth_exceeded` and `heap_exhausted` depend on the
+  charges themselves). The profile states no relation between two programs: this is the harness
+  for the rule the optimiser design proposes (#1091, Q4), not an obligation of the profile.
+
+## 3c. Label checker
+
+`verification/ccam_m_labels.cap` enforces §4 on the program actually lowered, with code that
+shares nothing with the compiler's checker (RFC §21.1 item 2). It runs after structural
+validation, on the resolved program. It relies on the structural validator's type parser
+(`ccam_m_parse_type`): every type it inspects has been parsed and checked there, so labels are
+always one of the eight and the checked operands are non-optional byte strings.
+
+A pass over the instructions is enough. Types are exact and labels are part of them, so moves,
+calls, fields, cells and optionals carry a label unchanged. Only these instructions make a byte
+string with a label different from their operands', read a byte string's bytes, or hand one to a
+sink:
+
+| Rule | Instructions | Error |
+|---|---|---|
+| Sinks accept only their labels (§4.2) | `write_stdout`, `write_stderr`: `trusted` or `log` | `label_sink` |
+| Secrets are not read (§4.3) | `bytes_at`, `bytes_eq`, `bytes_cmp` on `secret` | `label_secret_read` |
+| | `bytes_len`, `bytes_slice` on `secret` | `undecided:Q-S1` |
+| | `secret_eq` needs two `secret` operands | `undecided:Q-S2` otherwise |
+| Concatenation (§4.4, SPEC's `+`) | `trusted+trusted` → `trusted`; `tainted` with `trusted`/`tainted` → `tainted`; `html+html`, `html+trusted`, `trusted+html` → `html`; `log+log` → `log`; `csv+csv` → `csv`. The result register must have the table's label | `label_concat`; `log`/`csv` with `trusted`: `undecided:Q-L1` |
+| Literals (Q-L4) | `bytes_lit` into `secret` | `label_secret_literal` |
+| New bytes (§6) | `bytes_from_byte` only into `tainted`: integers carry no label, so a byte read from tainted text must not come back as trusted (review finding B1) | `undecided:Q-L6` for `trusted`; `label_result` for the others |
+| No rule exists (Q-L5) | any type with `sql` or `shell` | `undecided:Q-L5` |
+
+`relabel` and the intrinsics, the profile's sanitiser routes, are not admitted (Q-L2, Q-I1). So
+no label is ever raised: tainted bytes reach no sink, and secret bytes leave only as the boolean
+of `secret_eq`. The vectors check that in the evaluator: secrets read with `secret_env` from the
+input record never appear in the trace, and a reclaimed secret is logged as wiped (its storage
+held only zeros when dropped), while one still reachable is not reclaimed.
 
 ## 4. Open questions for the project owner
 
@@ -111,13 +208,17 @@ in force is fail-closed.
 | Q-R3 | `ref_same` is "for policy-grant role binding only", which a validator cannot check; which operand types it takes is not said | Rejected |
 | Q-O1 | `unbox` lists no check and names no trap for `None`; and whether `some`/`unwrap` also apply to `int?`/`bool?` | `unbox` rejected; `some`/`unwrap` only for `ref` and `bytes` |
 | Q-G1 | **Globals.** "A record held in a distinguished root the entry frame receives": as which parameter, with which initial field values? | Programs have no globals |
-| Q-E1 | **Effect signatures.** `arg(i, max)` (result optional? out of range?), `env(name, max)` (an over-long value?), `read_line`/`read_bytes` (labels, optional results, limits), `read_file(path, max)` (the path's label; the path types of 9 December say no string names a place), `write_file` and the "typed writers" (labels; paths), `random_bytes` (label), and when `effect_failed` is raised | Rejected (`undecided:Q-E1`) |
+| Q-E1 | **Effect signatures.** `arg(i, max)` (result optional? out of range?), `env(name, max)` (an over-long value?), `read_line`/`read_bytes` (labels, optional results, limits), `read_file(path, max)` (the path's label; the path types of 9 December say no string names a place), `write_file` and the "typed writers" (labels; paths), `random_bytes` (label), and when `effect_failed` is raised Also, for the one admitted operation, `secret_env(name)`: the profile gives neither the name's label (the validator requires `trusted`) nor whether a value too large for the envelope traps `heap_exhausted` (the evaluator allocates it like any byte string, so it can) (review, LOW) | Rejected (`undecided:Q-E1`), except `secret_env` as stated |
 | Q-E2 | §4 makes terminal output accept `trusted` and `log`. The language now separates `print` (computed parts encoded by the compiler) from `stdout_write` (a data channel taking trusted text only). Which does `write_stdout` model, and does `write_stderr` take the same labels? | As the profile says: `trusted` and `log`, for both |
-| Q-L1 | **Concatenation labels.** §4 rule 4 defers to SPEC, whose rule depends on whether a trusted operand is fixed text: `LogText` and `CsvText` join only fixed text, while `Html` joins any trusted `string`. CCAM types do not distinguish fixed text | (Label checker) `trusted+trusted`, `tainted` with `trusted`/`tainted` → `tainted`, `html+html`, `html+trusted` → `html`, `log+log`, `csv+csv`; `log+trusted` and `csv+trusted` rejected |
-| Q-L2 | **`relabel`.** Does it run the named sanitiser (escaping changes the bytes; `validate_*` gives an optional), or only change the label of bytes an `intrinsic` produced? §4's table also lets "any" label become `tainted`, which would let `secret` bytes out through a validator, against rule 3 | Rejected (the label checker admits only `via: "taint"` from a non-secret label, which changes no byte) |
+| Q-L1 | **Concatenation labels.** §4 rule 4 defers to SPEC, whose rule depends on whether a trusted operand is fixed text: `LogText` and `CsvText` join only fixed text, while `Html` joins any trusted `string`. CCAM types do not distinguish fixed text | `trusted+trusted`, `tainted` with `trusted`/`tainted` → `tainted`, `html+html`, `html+trusted` → `html`, `log+log`, `csv+csv`; `log+trusted` and `csv+trusted` rejected |
+| Q-L2 | **`relabel`.** Does it run the named sanitiser (escaping changes the bytes; `validate_*` gives an optional), or only change the label of bytes an `intrinsic` produced? §4's table also lets "any" label become `tainted`, which would let `secret` bytes out through a validator, against rule 3 | Rejected |
 | Q-L3 | **`trust`.** §4 lowers `trust(t, reason)` to an audited `relabel`; the owner has since made `trust()` a compile error in release builds and decided to delete it (S0–S5, 8–9 December) | No audited relabel is admitted |
-| Q-L4 | Which labels may a literal carry? A `secret` literal is a hard-coded credential; `html`/`log`/`csv` literals are fixed text, which SPEC accepts | (Label checker) `trusted`, `tainted`, `html`, `log`, `csv` |
+| Q-L4 | Which labels may a literal carry? A `secret` literal is a hard-coded credential; `html`/`log`/`csv` literals are fixed text, which SPEC accepts | `trusted`, `tainted`, `html`, `log`, `csv` (not `secret`) |
 | Q-L5 | `sql` and `shell` have no source type left (sink types; `sql_query`/`run` take literals) and no rule in the profile | Rejected wherever they appear |
-| Q-S1 | Does `bytes_len` "read the bytes" of a `secret` (SPEC: operand lengths are public)? May `bytes_slice`/`bytes_concat` copy secret bytes into another `secret`? | Rejected for `secret` |
+| Q-S1 | Does `bytes_len` "read the bytes" of a `secret` (SPEC: operand lengths are public)? May `bytes_slice`/`bytes_concat` copy secret bytes into another `secret`? Note (review finding M1): a secret's length is observable regardless, through the heap envelope, since its abstract size is `16 + length` rounded up to 8 and whether an allocation traps `heap_exhausted` depends on it; SPEC already treats secret lengths as public | Rejected for `secret` |
+| Q-S2 | `secret_eq`'s operand labels (SPEC: `secret_eq(secret, other)`) | Both `secret` |
 | Q-S2 | `secret_eq`'s operand labels (SPEC: `secret_eq(secret, other)`) | (Label checker) both `secret` |
+| Q-E3 | `exit(code)` with a code outside 0..255: the profile does not say what the status is | `effect_failed` with detail `undecided:Q-E3` (review finding M2) |
+| Q-L6 | May `bytes_from_byte` make `trusted` bytes? Integers carry no label in CCAM, so the byte may have been read from tainted text (`bytes_at`), and SPEC's rule (`char_str` of an untrusted byte is refused, CWE-20) needs provenance CCAM lacks. Options: integer labels, or only `tainted` results | Only `tainted` (review finding B1). `int_to_bytes` stays `trusted`: its output is only `-` and digits, which carry no markup, and no byte string but a tainted one can be rebuilt from them; the review accepted this reasoning |
+| Q-B1 | A concatenation longer than 2^31 has no named trap (§6) | Unreachable: G ≤ 2^31, so `heap_exhausted` comes first |
 | Q-I1 | **Intrinsics.** The closed table is not enumerated; the passwordless decision of 8 December removed password hashing, so §4's "a password hash record is `trusted`" no longer applies | Rejected |

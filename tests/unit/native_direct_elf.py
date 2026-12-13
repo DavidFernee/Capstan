@@ -243,7 +243,9 @@ def compare_ccam_vectors(capstan, directory):
         timeout=60,
     )
     vectors = subprocess.run(
-        [generator, directory], capture_output=True, text=True, check=True, timeout=10,
+        # Decision 18: the generator reaches its output directory only as bin/capstan-launch opens it.
+        [sys.executable, "-I", "-S", repo / "bin/capstan-launch", generator, directory],
+        capture_output=True, text=True, check=True, timeout=10,
     ).stdout.splitlines()
     expected_trap = {
         "fuel-before-overflow": ("step_limit_exceeded", 2, 2, ""),

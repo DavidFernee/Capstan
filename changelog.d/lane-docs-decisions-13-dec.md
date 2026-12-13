@@ -1,0 +1,1 @@
+- Record David's decisions of 13 December 2026: RFC Amendment 1 (managed CCAM v0.2-M) approved and the native backend moves onto validated CCAM before native optimisation; native benchmarks gated on instruction counts.

@@ -1421,18 +1421,69 @@ def b_arg_name(i):
     a = _fs_arg(i)
     if a is None or _fs_arg_cut(a) < 0: return None
     return a[_fs_arg_cut(a):].decode("latin-1")
+# Preopened directories (decision 18): cap_preopens_init in runtime/capstan_rt.h, the same
+# decisions. No issuer opens a path from the command line; the launcher passes descriptors in
+# CAPSTAN_PREOPENS (PID:DIGEST;I:K:F,...), read once here, before main, and then removed.
+def _fs_siphash13(data):
+    M = (1 << 64) - 1
+    v = [0x736f6d6570736575, 0x646f72616e646f6d, 0x6c7967656e657261, 0x7465646279746573]
+    def rotl(x, b): return ((x << b) | (x >> (64 - b))) & M
+    def rounds(n):
+        for _ in range(n):
+            v[0] = (v[0] + v[1]) & M; v[1] = rotl(v[1], 13); v[1] ^= v[0]; v[0] = rotl(v[0], 32)
+            v[2] = (v[2] + v[3]) & M; v[3] = rotl(v[3], 16); v[3] ^= v[2]
+            v[0] = (v[0] + v[3]) & M; v[3] = rotl(v[3], 21); v[3] ^= v[0]
+            v[2] = (v[2] + v[1]) & M; v[1] = rotl(v[1], 17); v[1] ^= v[2]; v[2] = rotl(v[2], 32)
+    full = len(data) - len(data) % 8
+    for i in range(0, full, 8):
+        m = int.from_bytes(data[i:i + 8], "little")
+        v[3] ^= m; rounds(1); v[0] ^= m
+    m = ((len(data) & 0xFF) << 56) | int.from_bytes(data[full:], "little")
+    v[3] ^= m; rounds(1); v[0] ^= m
+    v[2] ^= 0xFF; rounds(3)
+    return v[0] ^ v[1] ^ v[2] ^ v[3]
+def _fs_preopens_parse(v):
+    args = [os.fsencode(a) for a in sys.argv[1:]]
+    def number(x): return int(x) if 0 < len(x) <= 9 and all("0" <= c <= "9" for c in x) else -1
+    if not 0 < len(v) <= 65536 or ";" not in v: return []
+    head, _, body = v.partition(";")
+    pid, _, digest = head.partition(":")
+    if number(pid) != os.getpid(): return []
+    want = "%016x" % _fs_siphash13(b"".join(str(len(a)).encode() + b":" + a for a in args))
+    if digest != want or body == "": return []
+    tab = {}
+    for entry in body.split(","):
+        part = entry.split(":")
+        if len(part) != 3 or part[1] not in ("d", "p"): return []
+        pos, fd = number(part[0]), number(part[2])
+        if pos < 0 or fd < 3 or pos >= len(args) or (pos, part[1]) in tab: return []
+        try:
+            if not stat.S_ISDIR(os.fstat(fd).st_mode): return []
+        except OSError: return []
+        tab[(pos, part[1])] = fd
+    if len(set(tab.values())) > 1024: return []
+    for fd in tab.values():
+        try: os.set_inheritable(fd, False)
+        except OSError: return []
+    return tab
+_FS_PREOPENS = {}
+if "CAPSTAN_PREOPENS" in os.environ:
+    _FS_PREOPENS = _fs_preopens_parse(os.environ["CAPSTAN_PREOPENS"]) or {}
+    del os.environ["CAPSTAN_PREOPENS"]
+def _fs_issue_preopen(i, kind, bits):
+    if not _FS_OK or bits <= 0 or _fs_arg(i) is None: return None
+    src = _FS_PREOPENS.get((i, kind))
+    if src is None: return None
+    try:
+        if not stat.S_ISDIR(os.fstat(src).st_mode): return None
+        return _fs_issue(os.dup(src), bits)
+    except OSError: return None
 def b_host_arg_directory(i, rights):
-    bits, a = _fs_rights(rights), _fs_arg(i)
-    if not _FS_OK or bits <= 0 or a is None: return None
-    try: return _fs_issue(os.open(a, _FS_HANDLE), bits)
-    except OSError: return None
+    return _fs_issue_preopen(i, "d", _fs_rights(rights))
 def b_host_arg_parent(i, rights):
-    bits, a = _fs_rights(rights), _fs_arg(i)
-    if not _FS_OK or bits <= 0 or a is None: return None
-    cut = _fs_arg_cut(a)
-    if cut < 0: return None
-    try: return _fs_issue(os.open(a[:cut] if cut else b".", _FS_HANDLE), bits)
-    except OSError: return None
+    a = _fs_arg(i)
+    if a is None or _fs_arg_cut(a) < 0: return None
+    return _fs_issue_preopen(i, "p", _fs_rights(rights))
 def b_host_temp_directory():
     if not _FS_OK: return None
     try:
