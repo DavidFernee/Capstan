@@ -97,6 +97,22 @@ David Fernée made these decisions in his conversation with the Claude review se
     stays available to programs that want approved digests without a DRBG. Both need the
     Seachest lane's review. Separately, David asked whether storing a password as a plain hash
     (CWE-916) can be made inexpressible; that is being investigated as its own piece of work.
+14. **Fast hashes of input closed** (15:41), from the CWE-916 investigation, which found that main
+    accepts at least four ways to store a fast hash of typed input (`hash()` of validated or
+    escaped text, a hand-written hash over its bytes, Seachest's SHA-256 over copied-out bytes),
+    while the atlas lists CWE-916, 759 and 760 as prevented:
+    a. CWE-916, 759 and 760 are closed by the passwordless design (decision 7; no password field
+       in typed Html, Gangway or Shroud) together with the rules below, and the atlas says
+       plainly that a password typed into free text cannot be recognised by the compiler.
+    b. An unkeyed digest of input-derived data may only be compared with an expected value (a
+       declared decision yielding a bool); it can never be stored, sent or printed.
+    c. Input digests that must be stored or published (ETags, deduplication) go through AES-CMAC
+       under an opaque, deployment-held Seachest key, so a leaked store cannot be attacked
+       offline. Unkeyed digests of program-owned data (the compiler's pins, decision 13) are
+       unaffected.
+    Whether "came from input" survives validators and escapers for digest purposes (without
+    which b and c can be bypassed by one validator call) is still open; David asked for more
+    detail.
 
 ## Recorded for review, not a decision of David's
 
