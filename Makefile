@@ -11,7 +11,7 @@ endif
 # (tools/privileged_table.py) and compiled into the compiler; it pins each module's SHA-256, so a
 # module is privileged by its content, never by its path. PRIV_COMPILER is the compiler itself
 # (every privilege); the others are the encoders section 5.5 of SINK-TYPES-PATHS-V0.1 lists.
-PRIV_COMPILER   = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/native.cap compiler/seachest_embed.cap lib/seachest/sha256.cap compiler/seachest_pin.cap compiler/privileged_pin.cap compiler/authority_production.cap compiler/main.cap
+PRIV_COMPILER   = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/native.cap compiler/seachest_embed.cap lib/seachest/api.cap compiler/digests.cap compiler/seachest_pin.cap compiler/privileged_pin.cap compiler/authority_production.cap compiler/main.cap
 # The test toolchain's authority module (option B, CSOURCE-V0.2 section 12): a compiler module, so
 # the production compiler can build the test compiler; it is in no production build (SRC).
 PRIV_COMPILER_TEST = compiler/authority_test.cap
@@ -119,16 +119,17 @@ PRIV_NET_RECEIVE = lib/net/address.cap lib/net/net_errors.cap lib/net/sealed.cap
                   tests/net/tcp4_client.cap tests/net/tcp_client.cap tests/net/udp_client.cap \
                   tests/net/tcp_client_ipv4.cap tests/net/udp_client_ipv4.cap
 # The files that may reach Seachest's internals, pinned by content (compiler/checker.cap,
-# seachest_internals_granted): the compiler modules that call sc_sha256 (a production privilege),
-# and Seachest's own tests that need its internals, its test services or its clock and jitter
-# controls, which only the test table pins (PRIV_TABLE_TEST), for the test compiler's
-# --seachest-tests. A file's path grants nothing, so tests/seachest/evil.cap is an ordinary
-# program. Adding a file to either list is a change of authority and is reviewed as one.
-PRIV_SEACHEST_COMPILER = compiler/native.cap compiler/seachest_pin.cap compiler/privileged_pin.cap
+# seachest_internals_granted): Seachest's own tests that need its internals, its test services or
+# its clock and jitter controls, which only the test table pins (PRIV_TABLE_TEST), for the test
+# compiler's --seachest-tests. No production build pins any: the compiler itself hashes through
+# Seachest's public interface (compiler/digests.cap; decision 12, 13 December 2026). A file's path
+# grants nothing, so tests/seachest/evil.cap is an ordinary program. Adding a file to the list is a
+# change of authority and is reviewed as one.
 PRIV_SEACHEST_TESTS = tests/seachest/acvp/runner.cap \
                   tests/seachest/api/api_test.cap \
                   tests/seachest/bignum/bignum.cap \
                   tests/seachest/builtins/indicator_failed.cap \
+                  tests/seachest/digests/stop.cap \
                   tests/seachest/jitter/capture.cap \
                   tests/seachest/jitter/health.cap \
                   tests/seachest/jitter/once.cap \
@@ -148,7 +149,7 @@ PRIV_SEACHEST_TESTS = tests/seachest/acvp/runner.cap \
                   tests/seachest/timing/timing.cap \
                   tests/seachest/zeroise/zeroise.cap
 PRIV_TABLE      = build/privileged_table.cap
-SRC      = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/native.cap compiler/seachest_embed.cap lib/seachest/sha256.cap compiler/seachest_pin.cap compiler/privileged_pin.cap build/privileged_table.cap compiler/authority_production.cap compiler/main.cap
+SRC      = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/native.cap compiler/seachest_embed.cap lib/seachest/api.cap compiler/digests.cap compiler/seachest_pin.cap compiler/privileged_pin.cap build/privileged_table.cap compiler/authority_production.cap compiler/main.cap
 # The test toolchain (option B, CSOURCE-V0.2 section 12): the same compiler with the test authority
 # module and the test table, which adds Seachest's tests. Nothing released is built from it.
 PRIV_TABLE_TEST = build/privileged_table_test.cap
@@ -159,10 +160,9 @@ RT       = runtime/capstan_rt.h runtime/capstan_gc.h
 
 all: bootstrap fmt lsp test-toolchain
 
-$(PRIV_TABLE): Makefile tools/privileged_table.py $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT) $(PRIV_SEACHEST_COMPILER) $(PRIV_DEPENDENCIES) $(PRIV_NET_RECEIVE)
+$(PRIV_TABLE): Makefile tools/privileged_table.py $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT) $(PRIV_DEPENDENCIES) $(PRIV_NET_RECEIVE)
 	@mkdir -p build
 	python3 -I tools/privileged_table.py $@ --compiler $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) --file-bytes $(PRIV_FILE_BYTES) --json-text $(PRIV_JSON_TEXT) \
-	    --seachest-compiler $(PRIV_SEACHEST_COMPILER) \
 	    --dependencies $(PRIV_DEPENDENCIES) --net-receive $(PRIV_NET_RECEIVE)
 
 # The fixed test modules of the compiler's own tests (option B), pinned in the test table only with
@@ -171,14 +171,17 @@ PRIV_TEST_MODULES = $(shell grep -v '^\#' tests/privileged-test-modules.txt)
 
 # The test table: the production table, Seachest's tests (PRIV_SEACHEST_TESTS) and the fixed test
 # modules (PRIV_TEST_MODULES). Only the test toolchain is built with it.
-$(PRIV_TABLE_TEST): Makefile tools/privileged_table.py tests/privileged-test-modules.txt $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT) $(PRIV_SEACHEST_COMPILER) $(PRIV_SEACHEST_TESTS) $(PRIV_DEPENDENCIES) $(PRIV_NET_RECEIVE) $(PRIV_TEST_MODULES)
+$(PRIV_TABLE_TEST): Makefile tools/privileged_table.py tests/privileged-test-modules.txt $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT) $(PRIV_SEACHEST_TESTS) $(PRIV_DEPENDENCIES) $(PRIV_NET_RECEIVE) $(PRIV_TEST_MODULES)
 	@mkdir -p build
 	python3 -I tools/privileged_table.py $@ --compiler $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) --file-bytes $(PRIV_FILE_BYTES) --json-text $(PRIV_JSON_TEXT) \
-	    --seachest-compiler $(PRIV_SEACHEST_COMPILER) --seachest-tests $(PRIV_SEACHEST_TESTS) \
+	    --seachest-tests $(PRIV_SEACHEST_TESTS) \
 	    --dependencies $(PRIV_DEPENDENCIES) --net-receive $(PRIV_NET_RECEIVE) --test-modules $(PRIV_TEST_MODULES)
 
 # Stage 0 (Python) translates the compiler so it can run once.
-build/stage1.py: bootstrap/capstan0.py $(SRC)
+# Seachest's files: the compiler imports lib/seachest/api.cap, which imports the rest.
+SEACHEST_SRC = $(wildcard lib/seachest/*.cap)
+
+build/stage1.py: bootstrap/capstan0.py $(SRC) $(SEACHEST_SRC)
 	@mkdir -p build
 	python3 bootstrap/capstan0.py $@ $(SRC)
 
@@ -190,7 +193,7 @@ build/capstanc2: build/stage2.c $(RT)
 	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime $< -o $@
 
 # Stage 2 (native) compiles itself again; the output must be identical.
-build/stage3.c: build/capstanc2 $(SRC)
+build/stage3.c: build/capstanc2 $(SRC) $(SEACHEST_SRC)
 	./build/capstanc2 build -o $@ $(SRC)
 
 build/capstanc: build/stage3.c $(RT)
@@ -204,7 +207,7 @@ bootstrap: build/capstanc
 # compile itself to an identical file: a native fixpoint with no C compiler,
 # assembler, linker or C library in the loop.
 NATIVE_RT = lib/native/rt.cap
-build/capstanc-native: build/capstanc $(SRC) $(NATIVE_RT)
+build/capstanc-native: build/capstanc $(SRC) $(SEACHEST_SRC) $(NATIVE_RT)
 	./build/capstanc native -o build/capstanc-n1 --rt $(NATIVE_RT) $(SRC)
 	chmod 755 build/capstanc-n1
 	./build/capstanc-n1 native -o build/capstanc-n2 --rt $(NATIVE_RT) $(SRC)
@@ -227,11 +230,11 @@ fmt: build/capstanfmt
 
 # The language server, written in Capstan and built together with the compiler's front
 # end so that it reports exactly what the compiler reports.
-# Seachest's pins (seachest_embed, sha256, seachest_pin) let it tell which files are Seachest,
-# as the compiler does (seachest_pin.cap reaches sha256.cap's internals by its pinned text).
+# Seachest's pins (seachest_embed, seachest_pin) let it tell which files are Seachest, as the
+# compiler does, hashing through Seachest's public interface (api.cap, compiler/digests.cap).
 # The privileged table and privileged_pin let it tell which files are the compiler's privileged
 # modules, as the compiler does (option A).
-LSP_SRC  = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/seachest_embed.cap lib/seachest/sha256.cap compiler/seachest_pin.cap compiler/privileged_pin.cap $(PRIV_TABLE) compiler/authority_production.cap tools/lsp.cap
+LSP_SRC  = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/seachest_embed.cap lib/seachest/api.cap compiler/digests.cap compiler/seachest_pin.cap compiler/privileged_pin.cap $(PRIV_TABLE) compiler/authority_production.cap tools/lsp.cap
 build/capstan-lsp: build/capstanc $(LSP_SRC) $(RT)
 	./build/capstanc build -o build/lsp.c $(LSP_SRC)
 	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime build/lsp.c -o $@

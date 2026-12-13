@@ -17,12 +17,13 @@
 // declared in compiler/checker.cap, which enforces them.
 
 // The privileges of a file whose text is src: those the compiler's table pins for its SHA-256, or
-// none. Only a file whose length is pinned is hashed.
-export int privileged_member(Tainted src) {
+// none. Only a file whose length is pinned is hashed, through Seachest's public interface
+// (compiler/digests.cap; an error stops the compiler).
+export int privileged_member(CompilerDigests digests, Tainted src) {
     if (!privileged_length(src.len())) { return 0; }
     List<int> bytes = new List<int>();
     for (int i = 0; i < src.len(); i += 1) { bytes.push(src.at(i)); }
-    return privileged_pinned(privileged_hex(sc_sha256(bytes)));
+    return privileged_pinned(privileged_hex(compiler_sha256(digests, bytes)));
 }
 
 string privileged_hex(List<int> b) {

@@ -28,6 +28,12 @@
 //   seachest_open_known_answer_test() seeds the DRBG from caller bytes for testing; such
 //   a handle is never approved: its status says so and every result it gives carries
 //   approved = false.
+// - seachest_open_digests() gives a digest-only handle, for a caller that needs only hashes
+//   (the Capstan compiler pinning files and sealing native images): it runs the integrity
+//   test and the digest self-tests like any handle, but it has no DRBG and no noise source.
+//   It serves only seachest_sha256 and seachest_digest; every other service refuses it with
+//   an error, and does so in the two places every service passes through (seachest_ready
+//   and seachest_draw), so a service added later cannot forget to.
 //
 // Capstan has no mutable globals, so the module's state lives on a handle, except for
 // the error state, which is process-wide. A program should open one handle in main and
@@ -152,6 +158,11 @@ const int SEACHEST_CAST_CMAC = 16384;
 const int SEACHEST_CAST_RSA = 32768;
 const int SEACHEST_CAST_ALL = 65535;
 const int SEACHEST_CAST_COUNT = 16;
+// The self-tests a digest-only handle (seachest_open_digests) may run: SHA-256, SHA-384/512
+// and SHA-3 (SEACHEST_CAST_SHA256 | SEACHEST_CAST_SHA512 | SEACHEST_CAST_SHA3). A service that
+// needs any other algorithm, the DRBG included, is refused on such a handle (seachest_ready).
+const int SEACHEST_DIGEST_CASTS = 7;
+const string SEACHEST_DIGESTS_ONLY = "digest-only handle (seachest_open_digests): it serves only seachest_sha256 and seachest_digest; it has no DRBG and makes no keys";
 
 // Test-only flags for seachest_open_for_failure_test: make every pairwise consistency
 // test fail; feed a stuck noise source into the entropy start-up test.
@@ -181,6 +192,7 @@ opaque struct SeachestModule {
     bool failed;
     bool zeroised;
     bool test_mode;
+    bool digests_only;   // seachest_open_digests: SHA-2 and SHA-3 only; no DRBG, no keys
     string reason;
     int passed;
     int corrupt;
@@ -287,7 +299,7 @@ enum SeachestAeadEncapsulation { Ok(List<int> ciphertext, SeachestAeadKey key, b
 // 1,024 samples, then conditioned entropy input and nonce. Any failure leaves the handle
 // in the error state.
 SeachestModule seachest_open() {
-    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: false, reason: "", passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(SC_ENTROPY_H), noise: sc_jitter_none(), integrity: "not run (test handle)", id: os_random_bytes(16)};
+    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: false, digests_only: false, reason: "", passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(SC_ENTROPY_H), noise: sc_jitter_none(), integrity: "not run (test handle)", id: os_random_bytes(16)};
     m.integrity = "not run";
     if ((seachest_process_flags(0) & SEACHEST_PROCESS_FAILED) != 0) {
         seachest_fail(m, "the module is in the error state for this process");
@@ -296,6 +308,26 @@ SeachestModule seachest_open() {
     if (!seachest_integrity_test(m, false)) { return m; }
     m.noise = sc_jitter_open();
     seachest_seed(m, sc_noise_samples(m.noise, 1024));
+    return m;
+}
+
+// A digest-only handle: the same pre-operational integrity test as seachest_open(), and the
+// digest self-tests before each algorithm's first use, but no noise source and no DRBG, which a
+// hash does not need (the noise source's start-up test and working set are the cost of
+// seachest_open()). It serves seachest_sha256 and seachest_digest. Every other service returns
+// Error on it without entering the error state: seachest_ready refuses any self-test outside
+// SEACHEST_DIGEST_CASTS, which is every algorithm but the digests and includes CTR_DRBG, and
+// seachest_draw, the only way to the DRBG, refuses the handle as well. Its results are
+// approved on the same terms as seachest_open()'s (not a test handle; the integrity test has
+// verified the sealed image; not a --seachest-tests build). Any failure leaves the handle,
+// and the process, in the error state, as for seachest_open().
+SeachestModule seachest_open_digests() {
+    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: false, digests_only: true, reason: SEACHEST_DIGESTS_ONLY, passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(SC_ENTROPY_H), noise: sc_jitter_none(), integrity: "not run", id: os_random_bytes(16)};
+    if ((seachest_process_flags(0) & SEACHEST_PROCESS_FAILED) != 0) {
+        seachest_fail(m, "the module is in the error state for this process");
+        return m;
+    }
+    seachest_integrity_test(m, false);
     return m;
 }
 
@@ -355,7 +387,7 @@ private List<int> seachest_conditioned(SeachestModule m) {
 // approved module: its status says so, and every result carries approved = false.
 // Never use it for real keys: the caller's bytes are the keys' only entropy.
 SeachestModule seachest_open_known_answer_test(List<int> entropy, List<int> nonce) {
-    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: true, reason: "", passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(SC_ENTROPY_H), noise: sc_jitter_none(), integrity: "not run (test handle)", id: os_random_bytes(16)};
+    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: true, digests_only: false, reason: "", passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(SC_ENTROPY_H), noise: sc_jitter_none(), integrity: "not run (test handle)", id: os_random_bytes(16)};
     if (entropy.len() < 32 || entropy.len() > 4096 || nonce.len() < 16 || nonce.len() > 4096) {
         seachest_fail_from(m, "known-answer handle: entropy must be 32..4096 bytes and nonce 16..4096 bytes", SEACHEST_FAIL_LOCAL);
         return m;
@@ -445,11 +477,14 @@ bool seachest_approved_for_test(SeachestModule m) {
     return seachest_approved_core(m);
 }
 
-// Run every self-test now, whether or not it has run before, and report the state.
+// Run every self-test now, whether or not it has run before, and report the state. On a
+// digest-only handle (seachest_open_digests), every self-test it may run: the digests'.
 SeachestStatus seachest_self_test(SeachestModule m) {
     if (!m.failed && !m.zeroised) {
         m.passed = 0;
-        if (seachest_ready(m, SEACHEST_CAST_ALL) && !m.test_mode) { seachest_integrity_test(m, true); }
+        int casts = SEACHEST_CAST_ALL;
+        if (m.digests_only) { casts = SEACHEST_DIGEST_CASTS; }
+        if (seachest_ready(m, casts) && !m.test_mode) { seachest_integrity_test(m, true); }
     }
     return seachest_status(m);
 }
@@ -1356,6 +1391,8 @@ private void seachest_fail_from(SeachestModule m, string why, int cause) {
 // interval has run out, the DRBG is reseeded from the entropy source first. A DRBG or
 // entropy-source error puts the module in the error state.
 private List<int> seachest_draw(SeachestModule m, int n) {
+    // A digest-only handle has no DRBG (seachest_open_digests): no random byte, ever.
+    if (m.digests_only) { return new List<int>(); }
     for (int attempt = 0; attempt < 2; attempt += 1) {
         if (m.failed || m.zeroised || !sc_drbg_live(m.drbg)) { return new List<int>(); }
         match (sc_drbg_generate(m.drbg, n, new List<int>(), false, new List<int>())) {
@@ -1382,6 +1419,7 @@ private List<int> seachest_draw(SeachestModule m, int n) {
 
 private string seachest_draw_reason(SeachestModule m) {
     if (m.failed || m.zeroised) { return m.reason; }
+    if (m.digests_only) { return SEACHEST_DIGESTS_ONLY; }
     if (m.test_mode) { return "the test handle's DRBG needs reseeding, and a test handle has no entropy source"; }
     return "the DRBG is not seeded";
 }
@@ -1588,6 +1626,9 @@ private bool seachest_ready(SeachestModule m, int casts) {
         return false;
     }
     if (m.zeroised) { return false; }
+    // A digest-only handle serves the digests and nothing else: refused, not failed (its reason
+    // says why), before any self-test runs.
+    if (m.digests_only && (casts & ~SEACHEST_DIGEST_CASTS) != 0) { return false; }
     for (int i = 0; i < SEACHEST_CAST_COUNT; i += 1) {
         int bit = 1 << i;
         if ((casts & bit) != 0 && (m.passed & bit) == 0) {

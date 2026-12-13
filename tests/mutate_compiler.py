@@ -41,10 +41,10 @@ NAMES = ("ast", "lexer", "parser", "checker", "ranges", "codegen", "native", "ma
 # are the ones read for mutation sites, and the Seachest files the compiler is built with.
 # tools/assurance/test_mutation_campaign.py fails if this list and the Makefile's differ.
 SOURCES = ("compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap", "compiler/ranges.cap",
-           "compiler/codegen.cap", "compiler/native.cap", "compiler/seachest_embed.cap", "lib/seachest/sha256.cap",
-           "compiler/seachest_pin.cap", "compiler/privileged_pin.cap", "build/privileged_table.cap",
+           "compiler/codegen.cap", "compiler/native.cap", "compiler/seachest_embed.cap", "lib/seachest/api.cap",
+           "compiler/digests.cap", "compiler/seachest_pin.cap", "compiler/privileged_pin.cap", "build/privileged_table.cap",
            "compiler/authority_production.cap", "compiler/main.cap")
-# The compiler reaches Seachest's internals by its pinned text, with no option.
+# The compiler hashes through Seachest's public interface (compiler/digests.cap): no option.
 SELF_FLAGS = []
 RT = os.path.join(ROOT, "runtime")
 CF = ["-O1", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-Wno-unused-parameter", "-Wno-unused-variable",

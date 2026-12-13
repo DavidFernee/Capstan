@@ -397,6 +397,8 @@ string recorded_name(Source s) {
 // privileged_named: under --privileged-tests, the number of leading sources (the files the operator
 // named, not --rt) that have every privilege; 0 otherwise.
 export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Source map_file, bool kernel, string stdlib, Directory? std_dir, bool net_ipv4, int privileged_named, bool sendable, Emitted em) {
+    // The run's one digest-only Seachest handle, opened on its first digest (compiler/digests.cap).
+    CompilerDigests digests = compiler_digests();
     CompileBudget budget = new_compile_budget();
     List<Node> decls = new List<Node>();
     Map<int> loaded = new Map<int>();
@@ -483,10 +485,10 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
         if (let src = read_source(here, file_limit)) {
             budget.source_bytes += src.len();
             ctx.sources.push(src);
-            members[index] = seachest_member(path, src);
-            privileges[index] = privileged_member(src);
+            members[index] = seachest_member(digests, path, src);
+            privileges[index] = privileged_member(digests, src);
             if (ofile < 0 && qi - 1 < privileged_named) { named_privileges[index] = test_named_privileges(); }
-            if (seachest_copy_differs(path, src)) {
+            if (seachest_copy_differs(digests, path, src)) {
                 report(ctx, index, 0, true, "CWE-494", "lib/seachest/" + seachest_rel(path) + " is not Seachest as this compiler pins it (its text differs from the compiler's copy or SHA-256, or it is no file of Seachest); a modified, substituted or added Seachest file is refused");
                 continue;
             }
@@ -580,7 +582,7 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
         for (int f = 0; f < ctx.files.len(); f += 1) {
             if (ctx.files[f] == rt_path) { rt_file = f; }
         }
-        if (let image = native_generate(c, decls, rt_file, map_file.name, em.map, names, kernel)) {
+        if (let image = native_generate(c, digests, decls, rt_file, map_file.name, em.map, names, kernel)) {
             em.image = image;
             return 0;
         }

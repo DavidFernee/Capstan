@@ -135,8 +135,8 @@ call:
 all of the following hold:
 
 - the algorithm is approved (all are);
-- the handle came from `seachest_open()`, not a test constructor, and is operational
-  (neither zeroised nor in the error state);
+- the handle came from `seachest_open()` or `seachest_open_digests()`, not a test
+  constructor, and is operational (neither zeroised nor in the error state);
 - the key, if any, was made or imported by that same handle;
 - the integrity test has verified the sealed image (native build);
 - the parameters are within those registered for CAVP testing: for the one-step KDF
@@ -157,13 +157,27 @@ all of the following hold:
 
 A C build, which carries no sealed image, could never be the validated module, so its
 results always report `approved = false`. Nor could a build compiled with `--seachest-tests`
-(Seachest's own tests, and the compiler): it may reach the module's internals and its test
-services, so every result it reports, the builtins' indicator included, is
-`approved = false`. The compiler fixes this when it compiles the program (the
+(Seachest's own tests, which only the test toolchain builds): it may reach the module's
+internals and its test services, so every result it reports, the builtins' indicator included,
+is `approved = false`. No other build reaches the internals. The Capstan compiler is an
+ordinary caller of the module: it hashes (pinning Seachest's files, checking its privileged
+modules' pins, sealing native images) through `seachest_open_digests()` and
+`seachest_sha256()`, and stops if they return an error (decision 12, 13 December 2026). The compiler fixes this when it compiles the program (the
 `seachest_test_build()` builtin becomes a constant), so no run-time setting changes it.
 Seachest's tests read what a validated build would report through
 `seachest_approved_for_test()` and `seachest_builtins_approved_for_test()`, which only such
 a build may call (CWE-489).
+
+**The digest-only handle.** `seachest_open_digests()` returns a handle for a caller that needs
+only digests. Opening it runs the same pre-operational integrity test as `seachest_open()`, and
+the digest self-tests run before each digest's first use, but it has no noise source and no
+DRBG: nothing is seeded, so it costs neither the entropy source's start-up test nor its working
+set. It serves `seachest_sha256` and `seachest_digest`, and the status, self-test and zeroise
+services. Every other service returns `Error` on it, with the reason "digest-only handle", and
+the module stays operational. The refusal is made where every service passes: the self-test
+gate refuses, on such a handle, any algorithm but SHA-2 and SHA-3 (CTR_DRBG included), and the
+one internal function that draws from the DRBG refuses the handle too, so a service added later
+cannot serve it by omission. Its digests are approved on the same terms as `seachest_open()`'s.
 
 **The builtins' indicator.** `hash()`, `hash_verify()`, `hash_password()`,
 `verify_password()` and `needs_rehash()` take no handle and return plain values, so their
@@ -182,6 +196,7 @@ integrity test, and always false in a C build. The registration covers PBKDF2 at
 | Service | Function | Approved security functions | SSPs (G generate, R read, W write, E execute, Z zeroise) |
 | --- | --- | --- | --- |
 | Open / pre-operational self-test | `seachest_open` | integrity test, DRBG instantiate | DRBG state: G; entropy input: G, Z |
+| Open a digest-only handle / pre-operational self-test | `seachest_open_digests` | integrity test (SHA-256) | none (no DRBG, no keys) |
 | Show status | `seachest_status`, `seachest_builtins_approved` | none | none |
 | Self-test on demand | `seachest_self_test` | all CASTs, integrity test | none |
 | Zeroise | `seachest_zeroise`, `seachest_*_key_zeroise` | none | DRBG state, keys: Z |
@@ -344,9 +359,9 @@ must be assessed again on each tested platform ([ENTROPY.md](ENTROPY.md)):
 
 | State | Entered by | Services | Left by |
 | --- | --- | --- | --- |
-| Power-on / pre-operational | `seachest_open()` | none | integrity test passes, then DRBG seeded: operational; any failure: error |
-| Operational | the above | all | any self-test, PCT, health-test or integrity failure: error; `seachest_zeroise`: zeroised |
-| Zeroised | `seachest_zeroise` | status only (every other service returns `Error`) | a new handle (`seachest_open()`) |
+| Power-on / pre-operational | `seachest_open()`, `seachest_open_digests()` | none | integrity test passes, then (`seachest_open()` only) DRBG seeded: operational; any failure: error |
+| Operational | the above | all (a digest-only handle: the digests, status, self-test and zeroise) | any self-test, PCT, health-test or integrity failure: error; `seachest_zeroise`: zeroised |
+| Zeroised | `seachest_zeroise` | status only (every other service returns `Error`) | a new handle (`seachest_open()` or `seachest_open_digests()`) |
 | Error | any failure | status only | process exit |
 
 ## 11. Life-cycle assurance
@@ -419,8 +434,10 @@ These are known gaps, stated so a laboratory and NIST see them up front.
    or must be compiled out. The failure-test service (`seachest_open_for_failure_test`),
    which corrupts self-tests on purpose and can put the process in the error state, and the
    two `*_for_test` indicators can be called only from a build that passes
-   `--seachest-tests` (CWE-489), whose results are never approved. The compiler recognises
-   these test services by their declaration in `api.cap`.
+   `--seachest-tests` (CWE-489), which only the test toolchain accepts and whose results are
+   never approved. The compiler recognises these test services by their declaration in
+   `api.cap`. No production build reaches the module's internals or its test services, the
+   compiler included: it uses the public digest-only handle (§4).
    The prototype drivers that `capstan native` builds without `--x64`
    (`tools/native_driver.cap`, `tools/native_aggregate_driver.cap`) load sources without the
    compiler's pins of Seachest's files. They are not the build intended for validation and

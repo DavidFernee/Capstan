@@ -78,15 +78,22 @@ needs one algorithm only.
 Each algorithm's **known-answer self-test** runs the first time that algorithm is used, and
 the result is remembered. `seachest_self_test(m)` reruns all of them, and the integrity test.
 
+`seachest_open_digests()` returns a **digest-only handle**, for a program that only hashes (the
+Capstan compiler uses one). Opening it does steps 1 and 2 but not 3: it has no DRBG, so it
+skips the entropy source's start-up and memory. It serves `seachest_sha256` and
+`seachest_digest` (and the status, self-test and zeroise services); every other service
+returns `Error` with the reason "digest-only handle", without putting the module in the error
+state. Its digests are approved on the same terms as `seachest_open()`'s.
+
 `seachest_status(m)` reports:
 
 | Field | Meaning |
 | --- | --- |
 | `name`, `version` | `Seachest`, `0.3.0` |
 | `operational` | false once the module is in the error state or zeroised |
-| `approved_mode` | true for a handle from `seachest_open()` in a build whose integrity test verified |
+| `approved_mode` | true for a handle from `seachest_open()` or `seachest_open_digests()` in a build whose integrity test verified |
 | `integrity` | `verified`, `not applicable: ...` (C build), or `failed` |
-| `random_available` | whether the DRBG is seeded |
+| `random_available` | whether the DRBG is seeded (never, on a digest-only handle) |
 | `reason` | why the module is not operational, if it is not |
 
 ### The error state
@@ -114,7 +121,7 @@ Every `Ok` result carries `approved: bool`. It is true when the result came from
 approved algorithm, in an approved handle, in a build whose integrity test verified. In
 practice:
 
-- **native build, `seachest_open()`:** approved;
+- **native build, `seachest_open()` or `seachest_open_digests()`:** approved;
 - **C build:** never approved. A C build could never be the validated module, because there
   is no sealed image to check;
 - **`seachest_open_known_answer_test(entropy, nonce)`:** never approved. That handle seeds

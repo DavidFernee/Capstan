@@ -696,23 +696,24 @@ the flag. The bootstrap fixpoint (C and native) shows the real compiler builds.
 internals to any file under a `compiler/` or `tests/seachest/` path, the same class of path rule as
 rv22 (`tests/seachest/evil.cap` reached the internals, the nanosecond clock and the failure-test
 service). It is now pinned by the same table ([SEACHEST-TESTS-PIN-V0.1.md](SEACHEST-TESTS-PIN-V0.1.md)),
-with two roles of its own, apart from `PRIV_ALL`:
+with a role of its own, apart from `PRIV_ALL`: `PRIV_SEACHEST_TESTS` (16), for the Makefile's
+`PRIV_SEACHEST_TESTS`, the 23 Seachest tests that need its internals, its test services
+(`seachest_open_for_failure_test`, the `*_for_test` indicators) or its clock and jitter controls.
+The tests that use only `api.cap` are not listed.
 
-- `PRIV_SEACHEST_INTERNAL` (8), for the Makefile's `PRIV_SEACHEST_COMPILER`: the compiler modules
-  that call Seachest's internals (`compiler/native.cap`, `compiler/seachest_pin.cap`,
-  `compiler/privileged_pin.cap`, each of which calls `sc_sha256`);
-- `PRIV_SEACHEST_TESTS` (16), for `PRIV_SEACHEST_TESTS`: the 22 Seachest tests that need its
-  internals, its test services (`seachest_open_for_failure_test`, the `*_for_test` indicators) or
-  its clock and jitter controls. The seven tests that use only `api.cap` are not listed.
+The compiler had a second role, `PRIV_SEACHEST_INTERNAL` (8), for the three modules that called
+`sc_sha256` (`compiler/native.cap`, `compiler/seachest_pin.cap`, `compiler/privileged_pin.cap`).
+Decision 12 of 13 December 2026 removed it with its list (`PRIV_SEACHEST_COMPILER`): the compiler
+now hashes through Seachest's public interface, on a digest-only handle
+(`seachest_open_digests()`, opened once per run in `compiler/digests.cap`), and any error from it
+stops the compiler. Bit 8 is not reused. So no production build reaches Seachest's internals.
 
-Either role counts only in a build that passes `--seachest-tests`, and `--release` refuses that
-flag (exit 2) for every command that makes a program; `check`, which makes none, keeps it, so that
-the compiler's sources still pass `check --strict --release --seachest-tests` (tests/run.sh). Test services, the clock and the jitter calibration need `PRIV_SEACHEST_TESTS`; the
-compiler's role does not include them. `--privileged-tests` adds `PRIV_SEACHEST_INTERNAL` (never the
-test role) to the files it names, so that a mutant of `compiler/native.cap` still builds in the
-mutation campaign; it already grants `PRIV_ALL`, which is the stronger privilege. The table test
-(`tests/unit/privileged_modules.py`) checks both lists exactly and that no other text holds a
-Seachest role, and refuses a forged `tests/seachest/evil.cap`, `compiler/evil.cap` and
+The role counts only in a build that passes `--seachest-tests`, which only the test toolchain
+accepts, and `--release` refuses that flag (exit 2) for every command that makes a program
+(`check`, which makes none, keeps it). `--privileged-tests` grants `PRIV_ALL`, never the test role. The table test
+(`tests/unit/privileged_modules.py`) checks the list exactly, that no other text holds a Seachest
+role and that no table pins bit 8, refuses each of the three former callers with its `sc_sha256`
+call put back (under `--privileged-tests` too), and refuses a forged `tests/seachest/evil.cap`, `compiler/evil.cap` and
 `ordinary/evil.cap`, a one-byte change to `tests/seachest/timer/timer.cap`, and the genuine timer
 test without the flag, or built or tested with `--release`.
 
@@ -783,16 +784,15 @@ are built from the same sources except for one module and one table:
 - `bin/capstan`, run as `capstan`, refuses both options before running anything.
 - The native drivers refuse both options.
 - The production table pins no Seachest test and no test module.
-- The compiler's own Seachest role (`PRIV_SEACHEST_INTERNAL`: `native.cap`, `seachest_pin.cap` and
-  `privileged_pin.cap` call `sc_sha256`) is a production privilege, by pinned text like the C source
-  privilege. So the compiler builds itself, its language server and its native drivers with no
-  test option.
+- The compiler has no Seachest role: it hashes through Seachest's public digest-only handle
+  (decision 12, 13 December 2026). So the compiler builds itself, its language server and its
+  native drivers with no test option, and reaches no internal of Seachest.
 - `compiler/authority_test.cap` is the only implementation of a test grant:
   - `--seachest-tests` marks the build as Seachest's own tests, so the texts the test table pins
     for Seachest's tests (`PRIV_SEACHEST_TESTS`) reach its internals, test services, clock and
     jitter controls. `seachest_test_build()` is then true, so no result is approved.
-  - `--privileged-tests` gives the files named on the command line every option-A privilege and
-    the compiler's Seachest role, never Seachest's test role. The test language server's
+  - `--privileged-tests` gives the files named on the command line every option-A privilege,
+    never Seachest's test role. The test language server's
     `privilegedTests` option does the same for the open document.
 - The test table pins everything the production table pins, and also:
   - Seachest's tests;
@@ -851,9 +851,10 @@ with the closure rule; adding a file to a list is an authority change):
   `sealed.cap`, and the five network client tests.
 - Pinned dependencies without a privilege (`PRIV_DEPENDENCY`): the 53 `verification/` modules the
   drivers and CCAM modules use, and the rest of `lib/shroud/`.
-- Seachest's internals (`PRIV_SEACHEST_INTERNAL`): the three compiler modules above.
+- Seachest's internals: nothing (the compiler's former role, `PRIV_SEACHEST_INTERNAL`, was removed
+  by decision 12).
 
-Test table only: Seachest's 22 tests (`PRIV_SEACHEST_TESTS`) and the 310 fixed test modules
+Test table only: Seachest's 23 tests (`PRIV_SEACHEST_TESTS`) and the 310 fixed test modules
 (`PRIV_ALL`).
 
 **For David.** Beyond the compiler's own modules, the table pins: the formatter
