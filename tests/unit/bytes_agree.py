@@ -31,6 +31,10 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Decision 18: a program reaches the files its command line names only through the directories
+# bin/capstan-launch opens and passes. launched(cmd) runs cmd (its program is all of cmd) so.
+def launched(cmd):
+    return [sys.executable, "-I", "-S", os.path.join(ROOT, "bin", "capstan-launch"), "--command-words", str(len(cmd))] + cmd
 MAX = 1 << 30
 
 DRIVER = r'''
@@ -404,7 +408,7 @@ def main():
         with open(path, "wb") as f:
             f.write(encode(ops))
         for name, cmd in impls:
-            got = subprocess.run(cmd + [path], capture_output=True, timeout=120)
+            got = subprocess.run(launched(cmd) + [path], capture_output=True, timeout=120)
             lines = got.stdout.decode("latin-1").split("\n")
             if lines and lines[-1] == "":
                 lines.pop()

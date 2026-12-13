@@ -54,6 +54,17 @@ WFLAGS="-O2 -std=gnu11 $HARDEN_FLAGS -Wall -Wextra -Werror -Wno-unused-function 
 SAN="-O1 -g -std=gnu11 $HARDEN_FLAGS -w -fsanitize=address,undefined -fno-sanitize-recover=all -I$ROOT/runtime"
 export ASAN_OPTIONS=detect_leaks=0:detect_stack_use_after_return=0
 PY="python3 -I"
+# Decision 18: a compiled program reaches the files and directories its command line names only
+# through bin/capstan-launch, which opens them outside the program and passes them already open.
+# build/capstanc and the other toolchain programs are wrappers that do this themselves; every
+# other program the suite runs with arguments is run through LAUNCH (with --command-words 3 for
+# a stage 0 program run as $PY prog.py).
+LAUNCH=(python3 -I -S "$ROOT/bin/capstan-launch")
+# launch_wrap EXE: a compiled program the suite hands on (a compiler built here, a tool): EXE becomes
+# EXE.bin, and EXE a script that runs it through the launcher, as the Makefile's build/NAME are.
+launch_wrap() {
+  mv -f -- "$1" "$1.bin" && printf '#!/bin/sh\nexec python3 -I -S "%s" "%s.bin" "$@"\n' "$ROOT/bin/capstan-launch" "$1" >"$1" && chmod 755 -- "$1"
+}
 SRC=$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,native,seachest_embed}.cap "$ROOT"/lib/seachest/sha256.cap "$ROOT"/compiler/{seachest_pin,privileged_pin}.cap "$ROOT"/build/privileged_table.cap "$ROOT"/compiler/authority_production.cap "$ROOT"/compiler/main.cap)
 # The compiler reaches Seachest's internals (its loader pins Seachest's files by SHA-256 and its
 # native backend seals Seachest's image) by its pinned text, with no option (PRIV_SEACHEST_INTERNAL).
@@ -1710,8 +1721,8 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
   }
   native_same() {   # native_same name [env...] -- args... : run both, compare all three channels
     local name="$1"; shift; local envs=(); while [[ $# -gt 0 && "$1" != "--" ]]; do envs+=("$1"); shift; done; [[ $# -gt 0 ]] && shift
-    (cd "$tmp" && env ${envs[@]+"${envs[@]}"} timeout 60 "./$name.c" "$@" >"$name.co" 2>"$name.ce" </dev/null; echo "status $?" >>"$name.ce")
-    (cd "$tmp" && env ${envs[@]+"${envs[@]}"} timeout 60 "./$name.n" "$@" >"$name.no" 2>"$name.ne" </dev/null; echo "status $?" >>"$name.ne")
+    (cd "$tmp" && env ${envs[@]+"${envs[@]}"} timeout 60 "${LAUNCH[@]}" "./$name.c" "$@" >"$name.co" 2>"$name.ce" </dev/null; echo "status $?" >>"$name.ce")
+    (cd "$tmp" && env ${envs[@]+"${envs[@]}"} timeout 60 "${LAUNCH[@]}" "./$name.n" "$@" >"$name.no" 2>"$name.ne" </dev/null; echo "status $?" >>"$name.ne")
     cmp -s "$tmp/$name.co" "$tmp/$name.no" && cmp -s "$tmp/$name.ce" "$tmp/$name.ne"
   }
   nall=0; nnat=0; nfail=0; nrefused=0
@@ -1803,7 +1814,7 @@ PYEOF
   iofail=0
   for f in "$ROOT"/tests/io/*.cap; do
     d1="$(mktemp -d)"
-    if "$(cfor "$f")" native -o "$tmp/io.n" --rt "$NRT" $(tflags "$f") "$f" >/dev/null 2>&1 && chmod +x "$tmp/io.n" && "$tmp/io.n" "$d1" <"${f%.cap}.in" >"$tmp/io.nout" 2>&1 && cmp -s "${f%.cap}.out" "$tmp/io.nout"; then :; else bad "native io/$(basename "$f")" "differs from the expected output"; iofail=1; fi
+    if "$(cfor "$f")" native -o "$tmp/io.n" --rt "$NRT" $(tflags "$f") "$f" >/dev/null 2>&1 && chmod +x "$tmp/io.n" && "${LAUNCH[@]}" "$tmp/io.n" "$d1" <"${f%.cap}.in" >"$tmp/io.nout" 2>&1 && cmp -s "${f%.cap}.out" "$tmp/io.nout"; then :; else bad "native io/$(basename "$f")" "differs from the expected output"; iofail=1; fi
     rm -rf "$d1"
   done
   (( iofail )) || ok "standard input, read_line, read_bytes and files: the io programs give their expected output"
@@ -1813,7 +1824,7 @@ PYEOF
     ok "native language server: $out; fuzzed sessions clean"
   else bad "native language server" "${out:-} ${out2:-} $(head -2 "$tmp/lspn.err")"; fi
   if "$C" native -o "$tmp/fmt.n" --rt "$NRT" "$ROOT/tools/fmt.cap" >/dev/null 2>&1 && chmod +x "$tmp/fmt.n" &&
-     out="$(cd "$ROOT" && $PY tests/fmt/perturb.py "$tmp/fmt.n" 2 "${FUZZ_SEED:-$RANDOM}" $STYLED_NATIVE 2>&1)"; then
+     launch_wrap "$tmp/fmt.n" && out="$(cd "$ROOT" && $PY tests/fmt/perturb.py "$tmp/fmt.n" 2 "${FUZZ_SEED:-$RANDOM}" $STYLED_NATIVE 2>&1)"; then
     ok "native formatter: $out"
   else bad "native formatter" "${out:-build failed}"; fi
   # Milestone N5: the precise collector. Collecting at every allocation, every program
@@ -1959,8 +1970,8 @@ PYEOF
     ok "$out"
   else bad "native run-time words" "$out"; fi
   # Milestones N2-N4: the whole compiler, compiled natively.
-  if "$C" native -o "$tmp/capn1" --rt "$NRT" $SRCF >"$tmp/capn.err" 2>&1 && chmod +x "$tmp/capn1" &&
-     "$C" native -o "$tmp/capn1t" --rt "$NRT" $TEST_SRC >>"$tmp/capn.err" 2>&1 && chmod +x "$tmp/capn1t"; then
+  if "$C" native -o "$tmp/capn1" --rt "$NRT" $SRCF >"$tmp/capn.err" 2>&1 && chmod +x "$tmp/capn1" && launch_wrap "$tmp/capn1" &&
+     "$C" native -o "$tmp/capn1t" --rt "$NRT" $TEST_SRC >>"$tmp/capn.err" 2>&1 && chmod +x "$tmp/capn1t" && launch_wrap "$tmp/capn1t"; then
     # N2: the same diagnostics, status and generated C as the C-built compiler on every source.
     n2runs=0; n2fail=0
     for f in "$ROOT"/tests/accept/*.cap "$ROOT"/tests/reject/*.cap "$ROOT"/tests/diagnostics/*.cap "$ROOT"/tests/runtime/*.cap \
@@ -2023,7 +2034,7 @@ PYEOF
     if "$C" build -o "$tmp/ccev.c" "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" \
          "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_core.cap" "$ROOT/verification/ccam_calls.cap" \
          "$ROOT/verification/ccam_lowering.cap" "$ROOT/tools/ccam_eval.cap" >/dev/null 2>&1 &&
-       "$CC" $CFLAGS "$tmp/ccev.c" -o "$tmp/ccev" 2>/dev/null; then
+       "$CC" $CFLAGS "$tmp/ccev.c" -o "$tmp/ccev" 2>/dev/null && launch_wrap "$tmp/ccev"; then
       if out="$($PY "$ROOT/tests/native/ccam_fuzz.py" "$tmp/ccev" "$C" "$NRT" "$CCAM_N" "${CAPSTAN_FUZZ_SEED:-1}" 2>&1)"; then
         printf '#!/bin/sh\n"%s" "$@" | sed "0,/1/s//0/"\n' "$tmp/ccev" > "$tmp/ccev-wrong"; chmod +x "$tmp/ccev-wrong"
         if $PY "$ROOT/tests/native/ccam_fuzz.py" "$tmp/ccev-wrong" "$C" "$NRT" 30 1 >/dev/null 2>&1; then
@@ -2033,11 +2044,11 @@ PYEOF
     else bad "native vs CCAM" "the CCAM evaluator driver failed to build"; fi
     # Independent image validation (tools/native_check.cap): permissions, layout, entry and
     # collector metadata of the executables just built, and negative controls.
-    if "$C" build -o "$tmp/nchk.c" "$ROOT/tools/native_check.cap" >/dev/null 2>&1 && "$CC" $CFLAGS "$tmp/nchk.c" -o "$tmp/nchk" 2>/dev/null &&
+    if "$C" build -o "$tmp/nchk.c" "$ROOT/tools/native_check.cap" >/dev/null 2>&1 && "$CC" $CFLAGS "$tmp/nchk.c" -o "$tmp/nchk" 2>/dev/null && launch_wrap "$tmp/nchk" &&
        "$C" native -o "$tmp/capnm" --map "$tmp/capnm.sym" --rt "$NRT" $SRCF >/dev/null 2>&1; then
       vfail=0
       out="$("$tmp/nchk" "$tmp/capnm" "$tmp/capnm.sym" 2>&1)" || { bad "native_check" "rejects the native compiler: $out"; vfail=1; }
-      for exe in "$tmp"/feat.n "$tmp"/maps.n "$tmp"/lex.n "$tmp"/cry.n "$tmp"/lsp.n "$tmp"/fmt.n; do
+      for exe in "$tmp"/feat.n "$tmp"/maps.n "$tmp"/lex.n "$tmp"/cry.n "$tmp"/lsp.n "$tmp"/fmt.n.bin; do
         [[ -f "$exe" ]] && { "$tmp/nchk" "$exe" >/dev/null 2>&1 || { bad "native_check" "rejects $(basename "$exe")"; vfail=1; }; }
       done
       # Negative controls: writable code, executable stack, entry outside the code, and a
@@ -2063,11 +2074,11 @@ PYEOF
       (( vfail )) || ok "native_check independently validates the native executables (${out#ok: }); tampered images are rejected"
     else bad "native_check" "build failed"; fi
     # N4: the native compiler compiles itself natively, and that reproduces itself exactly.
-    if "$tmp/capn1" native -o "$tmp/capn2" --rt "$NRT" $SRCF >/dev/null 2>&1 && chmod +x "$tmp/capn2" &&
-       "$tmp/capn2" native -o "$tmp/capn3" --rt "$NRT" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn1" "$tmp/capn2" && cmp -s "$tmp/capn2" "$tmp/capn3"; then
+    if "$tmp/capn1" native -o "$tmp/capn2" --rt "$NRT" $SRCF >/dev/null 2>&1 && chmod +x "$tmp/capn2" && launch_wrap "$tmp/capn2" &&
+       "$tmp/capn2" native -o "$tmp/capn3" --rt "$NRT" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn1.bin" "$tmp/capn2.bin" && cmp -s "$tmp/capn2.bin" "$tmp/capn3"; then
       ok "N4: native fixpoint: the compiler rebuilds itself with no C compiler, assembler, linker or C library ($(wc -c < "$tmp/capn3") bytes)"
     else bad "N4" "the native compiler does not reproduce itself exactly"; fi
-    if [[ -f "$ROOT/build/stage1.py" ]] && python3 "$ROOT/build/stage1.py" native -o "$tmp/capn0" --rt "$NRT" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn0" "$tmp/capn1"; then
+    if [[ -f "$ROOT/build/stage1.py" ]] && "${LAUNCH[@]}" --command-words 2 python3 "$ROOT/build/stage1.py" native -o "$tmp/capn0" --rt "$NRT" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn0" "$tmp/capn1.bin"; then
       ok "N4: the Python seed emits the native compiler directly, identical to the fixpoint (a bootstrap with no C compiler at any step)"
     else bad "N4 seed" "stage 1 under Python does not produce the native fixpoint"; fi
   else bad "native compiler" "the compiler does not compile natively: $(head -3 "$tmp/capn.err")"; fi
@@ -2107,8 +2118,8 @@ section "io: standard input and files, native and stage 0"
 for f in "$ROOT"/tests/io/*.cap; do
   n="io/$(basename "$f")"; in="${f%.cap}.in"; d1="$(mktemp -d)"; d2="$(mktemp -d)"
   if ! "$(cfor "$f")" build -o "$tmp/io.c" $(tflags "$f") "$f" >"$tmp/log" 2>&1 || ! "$CC" $WFLAGS "$tmp/io.c" -o "$tmp/io" 2>>"$tmp/log"; then bad "$n" "$(head -3 "$tmp/log")"; continue; fi
-  "$tmp/io" "$d1" <"$in" >"$tmp/io.native" 2>&1; c1=$?
-  $PY "$ROOT/bootstrap/capstan0.py" "$tmp/io0.py" "$f" && $PY "$tmp/io0.py" "$d2" <"$in" >"$tmp/io.s0" 2>&1; c2=$?
+  "${LAUNCH[@]}" "$tmp/io" "$d1" <"$in" >"$tmp/io.native" 2>&1; c1=$?
+  $PY "$ROOT/bootstrap/capstan0.py" "$tmp/io0.py" "$f" && "${LAUNCH[@]}" --command-words 3 $PY "$tmp/io0.py" "$d2" <"$in" >"$tmp/io.s0" 2>&1; c2=$?
   if [[ $c1 -ne 0 ]] || ! diff -u "${f%.cap}.out" "$tmp/io.native" >"$tmp/diff"; then bad "$n" "exit $c1"; cat "$tmp/diff"
   elif [[ $c2 -ne 0 ]] || ! cmp -s "$tmp/io.native" "$tmp/io.s0"; then bad "$n" "stage 0 disagrees"; diff "$tmp/io.native" "$tmp/io.s0" | head
   else ok "$n (expected output; stage 0 agrees)"; fi
@@ -2295,7 +2306,7 @@ if out="$($PY "$ROOT/tests/fuzz/witness.py" $WIT_N "${FUZZ_SEED:-$RANDOM}" 2>&1)
 section "sanitizers"
 "$C" build -o "$tmp/ref.c" $SRCF    # reference output for this checkout's paths
 if "$CC" $SAN "$ROOT/build/stage3.c" -o "$tmp/san" 2>/dev/null; then
-  if CAPSTAN_GC_STRESS=3000 "$tmp/san" build -o "$tmp/san.c" $SRCF && cmp -s "$tmp/san.c" "$tmp/ref.c"; then ok "compiler under ASan+UBSan (with GC stress) reproduces itself"; else bad "sanitized compiler" "failed"; fi
+  if CAPSTAN_GC_STRESS=3000 "${LAUNCH[@]}" "$tmp/san" build -o "$tmp/san.c" $SRCF && cmp -s "$tmp/san.c" "$tmp/ref.c"; then ok "compiler under ASan+UBSan (with GC stress) reproduces itself"; else bad "sanitized compiler" "failed"; fi
   "$CC" $SAN "$ROOT/tests/unit/test_runtime.c" -o "$tmp/unit_san" && "$tmp/unit_san" >/dev/null && ok "runtime unit tests under ASan+UBSan" || bad "unit sanitized" "failed"
   sanfail=0
   for f in "$ROOT"/tests/accept/*.cap "$ROOT"/examples/*.cap "$ROOT"/tests/gc/integrity.cap; do
@@ -2303,20 +2314,20 @@ if "$CC" $SAN "$ROOT/build/stage3.c" -o "$tmp/san" 2>/dev/null; then
   done
   (( sanfail )) || ok "all conformance programs and examples clean under ASan+UBSan with GC stress"
   "$C" build -o "$tmp/fmtsan.c" "$ROOT/tools/fmt.cap" >/dev/null 2>&1 && "$CC" $SAN "$tmp/fmtsan.c" -o "$tmp/fmtsan" && cp "$ROOT/tests/fmt/layout.cap" $SRC "$tmp/" 2>/dev/null
-  if CAPSTAN_GC_STRESS=200 "$tmp/fmtsan" "$tmp/layout.cap" "$tmp"/{ast,lexer,parser,checker,ranges,codegen,main}.cap && cmp -s "$tmp/layout.cap" "$ROOT/tests/fmt/layout.fmt"; then ok "formatter clean under ASan+UBSan with GC stress"; else bad "sanitized formatter" "failed"; fi
+  if CAPSTAN_GC_STRESS=200 "${LAUNCH[@]}" "$tmp/fmtsan" "$tmp/layout.cap" "$tmp"/{ast,lexer,parser,checker,ranges,codegen,main}.cap && cmp -s "$tmp/layout.cap" "$ROOT/tests/fmt/layout.fmt"; then ok "formatter clean under ASan+UBSan with GC stress"; else bad "sanitized formatter" "failed"; fi
 else
   echo "  skip  sanitizers not available for $CC"
 fi
 
 section "bootstrap"
-if "$C" build -o "$tmp/self.c" $SRCF && "$CC" $CFLAGS "$tmp/self.c" -o "$tmp/self" && "$tmp/self" build -o "$tmp/self2.c" $SRCF && cmp -s "$tmp/self.c" "$tmp/self2.c"; then ok "compiler reproduces itself byte for byte"; else bad "fixpoint" "self-compilation differs"; fi
+if "$C" build -o "$tmp/self.c" $SRCF && "$CC" $CFLAGS "$tmp/self.c" -o "$tmp/self" && "${LAUNCH[@]}" "$tmp/self" build -o "$tmp/self2.c" $SRCF && cmp -s "$tmp/self.c" "$tmp/self2.c"; then ok "compiler reproduces itself byte for byte"; else bad "fixpoint" "self-compilation differs"; fi
 if "$C" check --strict --release $SRCF >"$tmp/log" 2>&1; then ok "compiler passes its own --strict --release checks"; else bad "strict" "$(head -3 "$tmp/log")"; fi
 if "$CC" $WFLAGS "$ROOT/build/stage3.c" -o "$tmp/werror" 2>"$tmp/cc"; then ok "compiler's generated C is warning-free"; else bad "compiler -Werror" "$(head -3 "$tmp/cc")"; fi
 for alt in clang gcc; do
   command -v $alt >/dev/null && [[ "$($alt --version 2>&1)" != "$($CC --version 2>&1)" ]] || continue
-  if $alt $CFLAGS "$ROOT/build/stage3.c" -o "$tmp/alt" && "$tmp/alt" build -o "$tmp/alt.c" $SRCF && cmp -s "$tmp/alt.c" "$tmp/ref.c"; then ok "compiler built with $alt reproduces itself"; else bad "$alt" "differs"; fi
+  if $alt $CFLAGS "$ROOT/build/stage3.c" -o "$tmp/alt" && "${LAUNCH[@]}" "$tmp/alt" build -o "$tmp/alt.c" $SRCF && cmp -s "$tmp/alt.c" "$tmp/ref.c"; then ok "compiler built with $alt reproduces itself"; else bad "$alt" "differs"; fi
 done
-rm -f "$tmp/s0.py"; $PY "$ROOT/bootstrap/capstan0.py" "$tmp/s1.py" $SRC && $PY "$tmp/s1.py" build -o "$tmp/s1.c" $SRCF && cmp -s "$tmp/s1.c" "$tmp/ref.c" \
+rm -f "$tmp/s0.py"; $PY "$ROOT/bootstrap/capstan0.py" "$tmp/s1.py" $SRC && "${LAUNCH[@]}" --command-words 3 $PY "$tmp/s1.py" build -o "$tmp/s1.c" $SRCF && cmp -s "$tmp/s1.c" "$tmp/ref.c" \
   && ok "stage 0 still bootstraps to the identical compiler" || bad "stage 0 bootstrap" "differs"
 
 section "examples"

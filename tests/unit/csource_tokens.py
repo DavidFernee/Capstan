@@ -75,6 +75,10 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Decision 18: a program reaches the files its command line names only through the directories
+# bin/capstan-launch opens and passes. launched(argv) runs argv (its program is all of argv) so.
+def launched(argv):
+    return [sys.executable, "-I", "-S", os.path.join(ROOT, "bin", "capstan-launch"), "--command-words", str(len(argv))] + argv
 
 DRIVER = r'''
 int hexv(int c) { if (c >= 'a') { return c - 'a' + 10; } return c - '0'; }
@@ -218,7 +222,7 @@ class Impl:
         open(inp, "wb").write(b"".join(k.encode() + p + b"\n" for k, p in records))
         if os.path.exists(outp):
             os.remove(outp)
-        p = subprocess.run(self.argv + [inp, outp], capture_output=True)
+        p = subprocess.run(launched(self.argv) + [inp, outp], capture_output=True)
         data = open(outp, "rb").read() if os.path.exists(outp) else None
         return p.returncode, p.stderr, data
 
@@ -1300,7 +1304,7 @@ def check_joins(capstanc, work, r, count):
         subprocess.run([cc, "-O0", "-std=gnu11", "-w", "-I" + os.path.join(ROOT, "runtime"), run_c, "-o", run_exe], check=True)
         if os.path.exists(run_out):
             os.remove(run_out)
-        p = subprocess.run([run_exe, run_out], capture_output=True)
+        p = subprocess.run(launched([run_exe]) + [run_out], capture_output=True)
         got = open(run_out, "rb").read().split(b"\n/*@@*/\n")[:-1] if p.returncode == 0 and os.path.exists(run_out) else None
         if got is None or len(got) != len(accepted):
             fail("joins: the accepted functions did not run (exit %d): %s" % (p.returncode, p.stderr.decode("latin-1")[:200]))

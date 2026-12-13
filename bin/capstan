@@ -25,6 +25,11 @@ if [[ "$(basename "$0")" == capstan-test ]]; then
   LSP="$ROOT/build/capstan-lsp-test"
   LSP_TARGET=build/capstan-lsp-test
 fi
+# Every compiled program, the compiler included, reaches the files and directories its command line
+# names only through bin/capstan-launch, which opens them outside the program and passes them
+# already open (decision 18). build/capstanc and the other toolchain programs are wrappers that do
+# this themselves; a program this script builds and runs is run through LAUNCH.
+LAUNCH=(python3 -I -S "$ROOT/bin/capstan-launch")
 # The standard library ships with the compiler (T1): `import std "name";` reads $STDLIB/name.cap.
 STDLIB="$ROOT/lib/std"
 CC="${CC:-cc}"
@@ -115,7 +120,7 @@ case "$cmd" in
   run)
     "$CAPSTANC" build -o "$tmp/out.c" --stdlib "$STDLIB" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
     "$CC" $CFLAGS $HARDEN_FLAGS "$tmp/out.c" -o "$tmp/prog"
-    "$tmp/prog" ${progargs[@]+"${progargs[@]}"} ;;
+    "${LAUNCH[@]}" "$tmp/prog" ${progargs[@]+"${progargs[@]}"} ;;
   test)
     "$CAPSTANC" test -o "$tmp/out.c" --stdlib "$STDLIB" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
     "$CC" $CFLAGS $HARDEN_FLAGS "$tmp/out.c" -o "$tmp/tests"
@@ -208,14 +213,14 @@ case "$cmd" in
     done
     if [[ "$direct" -gt 0 ]]; then
       output_tmp="$(mktemp -d -- "$out.XXXXXXXX")"
-      "$tmp/native-driver" --root "$workspace_root" -o "$output_tmp/program" --direct \
+      "${LAUNCH[@]}" "$tmp/native-driver" --root "$workspace_root" -o "$output_tmp/program" --direct \
         ${direct_steps[@]+"${direct_steps[@]}"} ${direct_record[@]+"${direct_record[@]}"} \
         ${flags[@]+"${flags[@]}"} ${native_files[@]+"${native_files[@]}"}
       chmod 700 -- "$output_tmp/program"
       mv -fT -- "$output_tmp/program" "$out"
       exit 0
     fi
-    "$tmp/native-driver" --root "$workspace_root" -o "$tmp/out.s" ${flags[@]+"${flags[@]}"} ${native_files[@]+"${native_files[@]}"}
+    "${LAUNCH[@]}" "$tmp/native-driver" --root "$workspace_root" -o "$tmp/out.s" ${flags[@]+"${flags[@]}"} ${native_files[@]+"${native_files[@]}"}
     "${AS:-as}" --64 "$tmp/out.s" -o "$tmp/out.o"
     "${LD:-ld}" -o "$out" "$tmp/out.o"
     if readelf -l "$out" | grep -q "INTERP"; then
