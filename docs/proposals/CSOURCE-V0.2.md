@@ -701,8 +701,10 @@ with two roles of its own, apart from `PRIV_ALL`:
 - `PRIV_SEACHEST_INTERNAL` (8), for the Makefile's `PRIV_SEACHEST_COMPILER`: the compiler modules
   that call Seachest's internals (`compiler/native.cap`, `compiler/seachest_pin.cap`,
   `compiler/privileged_pin.cap`, each of which calls `sc_sha256`);
-- `PRIV_SEACHEST_TESTS` (16), for `PRIV_SEACHEST_TESTS`: the 22 Seachest tests that need its
-  internals, its test services (`seachest_open_for_failure_test`, the `*_for_test` indicators) or
+- `PRIV_SEACHEST_TESTS` (16), for `PRIV_SEACHEST_TESTS`: the 22 Seachest tests, and the five Aldis
+  known-answer tests, that need its
+  internals, its test services (`seachest_open_known_answer_test`, whose DRBG the caller seeds,
+  `seachest_open_for_failure_test`, the `*_for_test` indicators) or
   its clock and jitter controls. The seven tests that use only `api.cap` are not listed.
 
 Either role counts only in a build that passes `--seachest-tests`, and `--release` refuses that
@@ -865,12 +867,12 @@ with the closure rule; adding a file to a list is an authority change):
   drivers and CCAM modules use, and the rest of `lib/shroud/`.
 - Seachest's internals (`PRIV_SEACHEST_INTERNAL`): the three compiler modules above.
 
-Test table only: Seachest's 22 tests (`PRIV_SEACHEST_TESTS`, under `--seachest-tests`), the five
+Test table only: Seachest's 22 tests and Aldis's five known-answer tests (`PRIV_SEACHEST_TESTS`, under `--seachest-tests`), the five
 network client tests (`PRIV_NET_RECEIVE`, under `--privileged-tests`) and the 310 fixed test
 modules (`PRIV_ALL`, under `--privileged-tests`).
 
 **For David.** Beyond the compiler's own modules, the table pins: the formatter
 (`tools/fmt.cap`), the native drivers and the CCAM modules built into them, and Shroud's PNG
-encoder (`file_bytes()`); Shroud's accessibility encoder (`json_text()`); and now the 22 Seachest
+encoder (`file_bytes()`); Shroud's accessibility encoder (`json_text()`); and now the 22 Seachest and five Aldis
 tests. Each of these lists is an authority decision. A change to any listed file changes its
 digest, so the table is rebuilt from the Makefile on every build and is never committed.

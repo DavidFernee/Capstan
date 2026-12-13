@@ -71,6 +71,10 @@ MUST_FAIL = {
     "read-state": ("void main() { SeachestModule m = seachest_open(); if (m.failed) { println(\"x\"); } }", "CAP-PRIVATE"),
     "write-state": ("void main() { SeachestModule m = seachest_open(); m.failed = false; }", "CAP-PRIVATE"),
     "forge-handle": ("void main() { SeachestModule m = new SeachestModule{failed: false, zeroised: false, reason: \"\", passed: 1, corrupt: 0}; println(seachest_status(m).name); }", "CAP-PRIVATE"),
+    # Test services (CWE-489): a production program cannot open a handle whose DRBG it seeds itself
+    # (every key, nonce and IV would be its choice), nor one that fails on purpose.
+    "known-answer-handle": ("void main() { SeachestModule m = seachest_open_known_answer_test(new List<int>(), new List<int>()); println(seachest_status(m).name); }", "CWE-489"),
+    "failure-handle": ("void main() { SeachestModule m = seachest_open_for_failure_test(0); println(seachest_status(m).name); }", "CWE-489"),
     "ignore-error": ("void main() { SeachestModule m = seachest_open(); match (seachest_sha256(m, new List<int>())) { case Ok(d, a) { println(to_text(d.len()) + to_text(a)); } } }", "CWE-478"),
 }
 

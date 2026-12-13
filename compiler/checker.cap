@@ -4594,12 +4594,16 @@ void check_module_access(Checker c, Node use, Node decl, string what) {
 
 // A test service of Seachest: a function of lib/seachest/api.cap named seachest_..._for_...test
 // (seachest_open_for_failure_test, seachest_approved_for_test,
-// seachest_builtins_approved_for_test). Not seachest_self_test or
-// seachest_open_known_answer_test, which are services of the module.
+// seachest_builtins_approved_for_test), and seachest_open_known_answer_test, whose DRBG the caller
+// seeds. Not seachest_self_test, which is a service of the module.
 bool seachest_test_service(Checker c, int file, string name) {
     if (!file_in_seachest(c, file)) { return false; }
     string path = c.ctx.files[file];
     if (path.slice(dir_end(path), path.len()) != "api.cap") { return false; }
+    // The known-answer-test handle seeds the DRBG from the caller's bytes, so every key, nonce and
+    // IV it makes is the caller's choice (CWE-330, CWE-338), and it runs no integrity test: a
+    // test service too, though its name does not say so.
+    if (name == "seachest_open_known_answer_test") { return true; }
     if (name.len() < 14 || name.slice(0, 9) != "seachest_" || name.slice(name.len() - 4, name.len()) != "test") { return false; }
     for (int i = 9; i + 5 <= name.len(); i += 1) {
         if (name.slice(i, i + 5) == "_for_") { return true; }
