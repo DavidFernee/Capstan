@@ -13,6 +13,8 @@ import os, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+sys.path.insert(0, os.path.dirname(HERE))
+from katfile import write_kat  # requests as program text (IMPLICIT-FLOW-V0.1 decision 19)
 LIBS = ["lib/seachest/ecdsa.cap"]
 FILES = ["field.txt", "points.txt", "keygen.txt", "keyver.txt", "ecdh.txt", "kas.txt", "sign.txt", "sigver.txt", "ecdsa.txt"]
 
@@ -34,14 +36,15 @@ def main():
     cases = load()
     with tempfile.TemporaryDirectory() as d:
         c, exe = os.path.join(d, "ecc.c"), os.path.join(d, "ecc")
-        srcs = [os.path.join(ROOT, p) for p in LIBS] + [os.path.join(HERE, "ecc.cap")]
+        srcs = [os.path.join(ROOT, p) for p in LIBS] + [os.path.join(HERE, "ecc.cap"), os.path.join(d, "kat.cap")]
+        write_kat(srcs[-1], [req for _, req, _ in cases])
         built = subprocess.run([capstanc, "build", "--strict", "--seachest-tests", "-o", c] + srcs, capture_output=True, text=True)
         if built.returncode != 0:
             print("FAIL the L4 files do not compile with --strict:\n" + (built.stdout + built.stderr)[-2000:])
             return 1
         subprocess.run([cc] + flags + [c, "-o", exe, "-lm"], check=True)
         start = time.monotonic()
-        p = subprocess.run([exe], input="".join(req + "\n" for _, req, _ in cases), capture_output=True, text=True, timeout=900)
+        p = subprocess.run([exe], capture_output=True, text=True, timeout=900)
         took = time.monotonic() - start
     got = p.stdout.splitlines()
     if p.returncode != 0 or len(got) != len(cases):
