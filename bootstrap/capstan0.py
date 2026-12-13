@@ -1588,24 +1588,29 @@ def _fs_replace(pdir, tmp, name, may_create):
     def drop():
         try: os.unlink(tmp, dir_fd=pdir)
         except OSError: pass
+    # The temporary name is removed only while it holds this write's file (device and inode
+    # taken before the exchange) or the regular file it replaced (as the C runtime).
+    try: mine = os.stat(tmp, dir_fd=pdir, follow_symlinks=False)
+    except OSError as x: drop(); return _fs_errno(x)
     if swap is not None:
         if swap() == 0:
-            try:
-                old = os.stat(tmp, dir_fd=pdir, follow_symlinks=False)
-                ok = stat.S_ISREG(old.st_mode) and old.st_nlink == 1
-            except OSError: ok = False
-            if not ok:
-                swap(); drop()
-                return _HE_FS_NOT_REGULAR
-            drop()
-            return 0
+            try: old = os.stat(tmp, dir_fd=pdir, follow_symlinks=False)
+            except OSError: return 0          # the new content is in place
+            if stat.S_ISREG(old.st_mode) and old.st_nlink == 1:
+                drop(); return 0
+            back = swap()
+            try: now = os.stat(tmp, dir_fd=pdir, follow_symlinks=False)
+            except OSError: now = None
+            if back == 0 and now is not None and (now.st_dev, now.st_ino) == (mine.st_dev, mine.st_ino):
+                drop(); return _HE_FS_NOT_REGULAR
+            return _HE_PLATFORM            # both names left as they are
         e = ctypes.get_errno()
     if e == E.ENOENT:
         if not may_create:
             drop(); return _HE_FS_DENIED
         try: _fs_place_new(pdir, tmp, name); return 0
         except OSError as x: return _fs_errno(x)
-    if e in (E.EINVAL, E.ENOSYS, E.EOPNOTSUPP):
+    if e in (E.EINVAL, E.ENOSYS, E.EOPNOTSUPP, getattr(E, "ENOTSUP", E.EOPNOTSUPP)):
         if not may_create:
             drop(); return _HE_UNSUPPORTED
         try: os.rename(tmp, name, src_dir_fd=pdir, dst_dir_fd=pdir); return 0
