@@ -89,11 +89,12 @@ def big(root):
         src = os.path.join(root, "tests", "fs", "fs_list.cap")
         c = os.path.join(tmp, "l.c"); cexe = os.path.join(tmp, "l"); nexe = os.path.join(tmp, "ln")
         cc = os.path.join(root, "build", "capstanc")
-        subprocess.run([cc, "build", "--strict", "-o", c, src], check=True)
+        std = ["--stdlib", os.path.join(root, "lib", "std")]
+        subprocess.run([cc, "build", "--strict"] + std + ["-o", c, src], check=True)
         subprocess.run([os.environ.get("CC", "cc"), "-O2", "-std=gnu11", "-w"] + WALK + ["-I" + os.path.join(root, "runtime"), c, "-o", cexe], check=True)
         builds = [("C, component-wise resolution" if WALK else "C", cexe)]
         if sys.platform.startswith("linux") and os.uname().machine == "x86_64" and not WALK:
-            subprocess.run([cc, "native", "--strict", "--rt", os.path.join(root, "lib", "native", "rt.cap"), "-o", nexe, src], check=True)
+            subprocess.run([cc, "native", "--strict"] + std + ["--rt", os.path.join(root, "lib", "native", "rt.cap"), "-o", nexe, src], check=True)
             os.chmod(nexe, 0o700)
             builds.append(("native", nexe))
         if not WALK:
