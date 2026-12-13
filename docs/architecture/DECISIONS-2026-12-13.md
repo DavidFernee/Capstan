@@ -148,6 +148,16 @@ David Fernée made these decisions in his conversation with the Claude review se
     launcher. A file's last name is opened only beneath its passed handle, under the exact-name
     rule. This removes the two CodeQL path-injection alerts by removing the pattern, and lands in
     the same train as #1074 and #1085.
+19. **Decoded numbers keep their label everywhere** (18:21: "Let's do the responsible thing. We
+    want a production language, not a high school project."). Once the bytes and length of
+    untrusted text are labelled (step 3), every number a decoder produces from input (UTF-8 code
+    points, text positions, Wayland fields, CBOR integers) stays labelled or origin-marked through
+    the decoder's interface and every consumer (Shroud, Shackle, Aldis, the language server, the
+    tools). Comparisons of such numbers are decisions about input, arithmetic keeps the mark, and
+    only turning one into text or using it to look up trusted text is refused. Library decoders do
+    not hand back ordinary numbers (that would let a decoder rebuild input as trusted text one code
+    point at a time), and the byte-by-byte rule of decision 9 is not narrowed. Accepted cost:
+    several days of migration across the decoders and their consumers.
 
 ## Recorded for review, not a decision of David's
 
