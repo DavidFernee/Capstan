@@ -168,7 +168,7 @@ Seachest's tests read what a validated build would report through
 `seachest_approved_for_test()` and `seachest_builtins_approved_for_test()`, which only such
 a build may call (CWE-489).
 
-*(Draft pending the Seachest lane's sign-off, #1033.)* **The handle-free digest.**
+*(Draft pending the review session's sign-off after independent review, #1033.)* **The handle-free digest.**
 `seachest_sha256_unapproved(msg)`, in its own public file `lib/seachest/sha256_public.cap`,
 gives a SHA-256 digest with no module handle: it needs no DRBG, no entropy source and no
 integrity test, and it does not load `api.cap`. Before every digest it refuses if the module is
