@@ -138,6 +138,16 @@ David Fernée made these decisions in his conversation with the Claude review se
     before it starts any other actor (checked statically: no waiting call reachable after the
     first spawn), and every closure it creates, directly or transitively, must still pass the
     no-waiting check. No actor, Main included, may read a constant that holds a function value.
+18. **Decision 8 is built as a launcher** (16:52). The runtimes (C, native, stage 0) never open a
+    path: `host_arg_directory` and `host_arg_parent` take only descriptors the launcher passed
+    (numbers only, never a path), check each is a directory, duplicate it close-on-exec, and
+    otherwise give none. A launcher script outside the program opens each directory named on the
+    command line (the directory itself, or a file argument's parent) and passes the handles;
+    `build/capstanc` becomes a wrapper over the real compiler binary so existing commands keep
+    working, and `bin/capstan run` and the test harnesses run compiled programs through the
+    launcher. A file's last name is opened only beneath its passed handle, under the exact-name
+    rule. This removes the two CodeQL path-injection alerts by removing the pattern, and lands in
+    the same train as #1074 and #1085.
 
 ## Recorded for review, not a decision of David's
 
