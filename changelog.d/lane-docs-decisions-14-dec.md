@@ -1,0 +1,1 @@
+- Record David's decision of 14 December 2026: Seachest's internals carry implicit-flow labels, reached in stages behind a compiler-enforced boundary rule and a transitional exemption list that only shrinks to empty.
