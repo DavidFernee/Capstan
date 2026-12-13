@@ -579,7 +579,7 @@ bool ccam_m_fail(CCAMMCheck c, string error) {
 // ---------------------------------------------------------------------------------------------
 // Descriptors (profile §3).
 
-bool ccam_m_validate_descriptors(CCAMMCheck c, CCAMMProgram p, Map<int> names, List<CCAMMDesc> out) {
+bool ccam_m_validate_descriptors(CCAMMCheck c, CCAMMProgram p, Map<int> names, List<CCAMMDesc> out, List<int> manifest) {
     if (p.descriptors.len() > CCAM_M_MAX_DESCRIPTORS) { return ccam_m_fail(c, "too_many_descriptors"); }
     for (int i = 0; i < p.descriptors.len(); i += 1) {
         CCAMMDescriptor d = p.descriptors[i];
@@ -608,6 +608,11 @@ bool ccam_m_validate_descriptors(CCAMMCheck c, CCAMMProgram p, Map<int> names, L
             for (int f = 0; f < d.fields.len(); f += 1) {
                 CCAMMTypeResult t = ccam_m_parse_type(d.fields[f].type, names, false);
                 if (!t.ok) { return ccam_m_fail(c, t.error); }
+                // A capability field of a kind the manifest does not declare could never be
+                // filled; it is rejected, as for registers (review, LOW).
+                if (t.type.kind == CCAM_M_CAP && !ccam_m_kind_in(manifest, t.type.cap)) {
+                    return ccam_m_fail(c, "capability_not_in_manifest");
+                }
                 r.field_types.push(t.type);
                 r.field_mutable.push(d.fields[f].mutable);
             }
@@ -1095,7 +1100,7 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
         r.manifest.push(k);
     }
     Map<int> names = new Map<int>();
-    if (!ccam_m_validate_descriptors(c, p, names, r.descs)) { return false; }
+    if (!ccam_m_validate_descriptors(c, p, names, r.descs, r.manifest)) { return false; }
     // Literal table: bytes 0..255 within the admission limits, copied.
     if (p.literals.len() > CCAM_M_MAX_LITERALS) { return ccam_m_fail(c, "too_many_literals"); }
     int total = 0;
@@ -1197,6 +1202,13 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
     }
     c.function = -1;
     return true;
+}
+
+bool ccam_m_kind_in(List<int> manifest, int k) {
+    for (int i = 0; i < manifest.len(); i += 1) {
+        if (manifest[i] == k) { return true; }
+    }
+    return false;
 }
 
 bool ccam_m_manifest_has(CCAMMResolved r, int k) {
