@@ -429,7 +429,7 @@ A2–A4, P1–P2 and N1–N2 should start before D17–D21 are settled, because 
 | D10 | **Heap and profile** | (a) one shared heap, stop-the-world, concurrency a separately versioned profile outside the G1 single-thread contract; (b) per-task heaps | **(a).** (b) turns a checker bug into dangling cross-heap pointers rather than catching it. The G1 contracts stay single-threaded; concurrency gets its own versioned contract when N-series starts |
 | D11 | **Stage 0** | refuse concurrency, or translate it | **Refuse.** The compiler does not need threads; C and native agree under seeds instead |
 | D12 | **A7's reach** | error intra-procedurally (A7), warning, or drop | **Error, intra-procedurally**, with the message telling the programmer to re-read under the same lock |
-| D13 | **Secrets and authorities across tasks** | `Secret` copied into secret pages, or move-only; host authorities move-only or main-only | **`Secret`: copied (pointer-free, wiped on collection). Host authorities: move-only, never copied. `Grant`: never crosses** |
+| D13 | **Secrets and authorities across tasks** | `Secret` copied into secret pages, or move-only; host authorities move-only or main-only | **`Secret`: copied (pointer-free, wiped on collection). Host authorities: move-only, never copied. `Grant`: never crosses** *(superseded: re-scoped as D25, and `Secret` moves since 11 December 2026; see the D25 row)* |
 | D14 | **Structured scopes** | linear `Task<R>` handles only, or also a `scope { }` construct with fail-fast sibling cancellation | **Handles only for 1.0.** Linearity already forbids detach; with D3 there is no task failure to propagate. A `scope` construct can come with task failure, if ever |
 
 ### 5.1 David's decisions (10 December 2026)

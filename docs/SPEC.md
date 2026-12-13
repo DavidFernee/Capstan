@@ -520,8 +520,11 @@ special rule. Anything not named below is NotSendable: the classification fails 
 - **Move is not yet checked; A10 will require it.** Today nothing is sent, and host handles and `Secret`
   values are not linear in the checker. Move is sound only once A10's send rule enforces: (a) a Move value is sent
   only from a local binding that is dead afterwards and has no other live alias, so host handles,
-  `Secret` values and every enum or optional carrying one become affine (assignment and a `match` or `if (let ...)`
-  binding consume them); (b) never from a field, from a parameter still used afterwards, or from a
+  `Secret` values and every enum or optional carrying one become affine: assignment, a `match` or
+  `if (let ...)` binding, passing the value as an argument (to a function, a method or an enum
+  constructor: after `Sealed s = Sealed.Key(k);` the name `k` is dead), wrapping it in an optional,
+  and capturing it in a closure each consume it, so no second name for the value survives to
+  become a cross-heap alias once it is sent; (b) never from a field, from a parameter still used afterwards, or from a
   closure capture; (c) close and ownership tracking move to the receiver. A user's
   `linear struct` is not Move: it stands for a resource of the actor that holds it.
 - **Secret.** A `Secret` is Move (decision 1 of 11 December 2026, revising D25, which had it
