@@ -3539,48 +3539,122 @@ static const char *cap_fs_arg(int64_t i) {
 /* Preopened directories (decision 18; SINK-TYPES-PATHS-V0.1 section 2.1). The runtime never opens
    a path taken from the command line. Whatever launches the program (bin/capstan-launch) opens
    each directory the operator named and passes the open descriptor, listed in the environment
-   variable CAPSTAN_PREOPENS as comma-separated entries I:K:F: I is the argument's position (0 is
-   the first after the program name), K is 'd' for the directory the argument names
-   (host_arg_directory) or 'p' for the directory that holds its last name (host_arg_parent), and F
-   is the descriptor, 3 or more. Only digits, ':', ',' and the two letters are read: the variable
-   holds no path. A malformed variable gives no handle at all, and an I:K listed twice gives none
-   for that argument. The descriptor found for (i, kind), or -1. */
+   variable
+
+       CAPSTAN_PREOPENS=PID:DIGEST;I:K:F,I:K:F,...
+
+   PID is the process the launcher ran (it execs the program, so the ID is kept). DIGEST is 16
+   lowercase hexadecimal digits of SipHash-1-3 with key 0 over the program's arguments (argv[1]
+   on), each as its length in decimal, ':' and its bytes. I is an argument's position (0 is the
+   first after the program name), K is 'd' for the directory the argument names
+   (host_arg_directory) or 'p' for the directory that holds its last name (host_arg_parent), and
+   F is the descriptor, 3 or more. The variable holds no path.
+
+   cap_preopens_init reads it once, before main (the generated main calls it). It refuses the
+   whole variable if it is over 64 KiB or malformed, if PID is not this process or DIGEST not
+   these arguments (so a variable inherited by another program, or written for another command
+   line, gives nothing), or if any entry is listed twice, names a position past the last
+   argument or a descriptor that is not an open directory now. Otherwise it records the
+   entries, marks each descriptor close-on-exec and never closes it, so its number cannot later
+   name a descriptor the program opened itself. The variable is then removed from the
+   environment either way. The issuers use only what was recorded. */
 #define CAP_PREOPEN_MAX 65536
-static int cap_fs_preopen_fd(int64_t i, char kind) {
-    const char *v = getenv("CAPSTAN_PREOPENS");
-    if (!v) return -1;
-    size_t n = strnlen(v, CAP_PREOPEN_MAX + 1);
-    if (n == 0 || n > CAP_PREOPEN_MAX) return -1;
-    int found = -1, seen = 0;
-    size_t k = 0;
-    while (k < n) {
-        int64_t num[2] = {0, 0};
-        char kd = 0;
-        for (int part = 0; part < 3; part++) {
-            if (part == 1) {
-                if (k >= n || (v[k] != 'd' && v[k] != 'p')) return -1;
-                kd = v[k++];
-            } else {
-                int64_t x = 0;
-                size_t start = k;
-                while (k < n && v[k] >= '0' && v[k] <= '9') {
-                    if (k - start >= 9) return -1;   /* at most nine digits: no overflow */
-                    x = x * 10 + (v[k++] - '0');
-                }
-                if (k == start) return -1;
-                num[part / 2] = x;
-            }
-            if (part < 2) { if (k >= n || v[k] != ':') return -1; k++; }
-        }
-        if (k < n) { if (v[k] != ',' || k + 1 == n) return -1; k++; }
-        if (num[1] < 3 || num[1] > INT_MAX) return -1;
-        if (num[0] == i && kd == kind) { found = (int)num[1]; seen++; }
+static int64_t *cap_preopen_tab = NULL;   /* [position, kind, descriptor] per entry */
+static int64_t cap_preopen_n = 0;
+
+/* The digest of argv[1] on, as 16 hexadecimal digits, into out[17]; false if it cannot be made. */
+static bool cap_preopen_digest(char out[17]) {
+    size_t total = 0;
+    for (int k = 1; k < cap_argc; k++) {
+        size_t n = strlen(cap_argv[k]);
+        if (n > SIZE_MAX / 2 - total - 32) return false;
+        total += n + 21;
     }
-    return seen == 1 ? found : -1;
+    unsigned char *buf = (unsigned char *)malloc(total + 1);
+    if (!buf) return false;
+    size_t at = 0;
+    for (int k = 1; k < cap_argc; k++) {
+        size_t n = strlen(cap_argv[k]);
+        int w = snprintf((char *)buf + at, total + 1 - at, "%zu:", n);
+        if (w < 0 || (size_t)w >= total + 1 - at) { free(buf); return false; }
+        at += (size_t)w;
+        memcpy(buf + at, cap_argv[k], n);
+        at += n;
+    }
+    uint64_t h = cap_siphash(buf, at, 0, 0, 1, 3);
+    free(buf);
+    snprintf(out, 17, "%016llx", (unsigned long long)h);
+    return true;
 }
 
-/* Issue the handle the launcher passed for (i, kind): a directory, duplicated close-on-exec so
-   the program holds its own descriptor; the launcher's descriptor is marked close-on-exec too. */
+/* A decimal number of 1 to 9 digits at v[*k], or -1. */
+static int64_t cap_preopen_number(const char *v, size_t n, size_t *k) {
+    int64_t x = 0;
+    size_t start = *k;
+    while (*k < n && v[*k] >= '0' && v[*k] <= '9') {
+        if (*k - start >= 9) return -1;
+        x = x * 10 + (v[(*k)++] - '0');
+    }
+    return *k == start ? -1 : x;
+}
+
+static void cap_preopens_parse(const char *v) {
+    size_t n = strnlen(v, CAP_PREOPEN_MAX + 1);
+    if (n == 0 || n > CAP_PREOPEN_MAX) return;
+    size_t k = 0;
+    int64_t pid = cap_preopen_number(v, n, &k);
+    if (pid < 0 || pid != (int64_t)getpid() || k >= n || v[k++] != ':') return;
+    char want[17];
+    if (!cap_preopen_digest(want) || n - k < 17 || memcmp(v + k, want, 16) != 0 || v[k + 16] != ';') return;
+    k += 17;
+    size_t most = (n - k) / 6 + 1;
+    int64_t *tab = (int64_t *)calloc(most * 3, sizeof(int64_t));
+    if (!tab) return;
+    int64_t count = 0;
+    while (k < n) {
+        if (count >= (int64_t)most) { free(tab); return; }
+        int64_t pos = cap_preopen_number(v, n, &k);
+        if (pos < 0 || k + 2 >= n || v[k] != ':' || (v[k + 1] != 'd' && v[k + 1] != 'p') || v[k + 2] != ':') { free(tab); return; }
+        int64_t kind = v[k + 1];
+        k += 3;
+        int64_t fd = cap_preopen_number(v, n, &k);
+        if (fd < 3 || fd > INT_MAX || pos >= (int64_t)cap_argc - 1) { free(tab); return; }
+        if (k < n) {
+            if (v[k] != ',' || k + 1 == n) { free(tab); return; }
+            k++;
+        }
+        for (int64_t j = 0; j < count; j++)
+            if (tab[3 * j] == pos && tab[3 * j + 1] == kind) { free(tab); return; }
+        struct stat st;
+        if (fstat((int)fd, &st) != 0 || !S_ISDIR(st.st_mode)) { free(tab); return; }
+        tab[3 * count] = pos; tab[3 * count + 1] = kind; tab[3 * count + 2] = fd;
+        count++;
+    }
+    if (count == 0) { free(tab); return; }
+    for (int64_t j = 0; j < count; j++) {
+        int flags = fcntl((int)tab[3 * j + 2], F_GETFD);
+        if (flags >= 0) (void)fcntl((int)tab[3 * j + 2], F_SETFD, flags | FD_CLOEXEC);
+    }
+    cap_preopen_tab = tab;
+    cap_preopen_n = count;
+}
+
+static void cap_preopens_init(void) {
+    const char *v = getenv("CAPSTAN_PREOPENS");
+    if (!v) return;
+    cap_preopens_parse(v);
+    (void)unsetenv("CAPSTAN_PREOPENS");
+}
+
+/* The descriptor recorded for (i, kind), or -1. */
+static int cap_fs_preopen_fd(int64_t i, char kind) {
+    for (int64_t j = 0; j < cap_preopen_n; j++)
+        if (cap_preopen_tab[3 * j] == i && cap_preopen_tab[3 * j + 1] == kind) return (int)cap_preopen_tab[3 * j + 2];
+    return -1;
+}
+
+/* Issue the handle recorded for (i, kind): a duplicate, close-on-exec, of a descriptor that is
+   still a directory. The recorded descriptor stays open. */
 static CapHost *cap_fs_issue_preopen(int64_t i, char kind, int64_t bits) {
 #if defined(CAP_FS_SUPPORTED)
     if (bits <= 0 || !cap_fs_arg(i)) return NULL;
@@ -3588,8 +3662,6 @@ static CapHost *cap_fs_issue_preopen(int64_t i, char kind, int64_t bits) {
     if (src < 0) return NULL;
     struct stat st;
     if (fstat(src, &st) != 0 || !S_ISDIR(st.st_mode)) return NULL;
-    int flags = fcntl(src, F_GETFD);
-    if (flags >= 0) (void)fcntl(src, F_SETFD, flags | FD_CLOEXEC);
     int fd = fcntl(src, F_DUPFD_CLOEXEC, 3);
     return fd < 0 ? NULL : cap_fs_issue(fd, bits);
 #else

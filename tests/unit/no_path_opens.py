@@ -4,9 +4,12 @@ A program gets a Directory for a command-line argument only as a descriptor its 
 passed (bin/capstan-launch, CAPSTAN_PREOPENS); a program cannot obtain a Directory from any string.
 This reads the three runtimes' source and checks:
 
-  issuers   the functions behind host_arg_directory, host_arg_parent and arg_name, and the reading
-            of CAPSTAN_PREOPENS, call nothing that opens by name: no open/openat/fopen/openat2 and
-            no component walk.
+  issuers   the functions behind host_arg_directory, host_arg_parent and arg_name, the reading of
+            CAPSTAN_PREOPENS, and every runtime function they call (one level), open nothing by
+            name: no open, open64, openat, openat64, fopen, opendir, syscall() or SYS_open*, no
+            component walk, and no process-relative directory (AT_FDCWD, or -100 in the native
+            runtime, even through a variable). The one open allowed there is of a fixed /proc
+            file (the native runtime's process ID).
   argv      the command line is read only by the functions that read an argument's text
             (cap_fs_arg, the args builtin, host_arg_address), and none of them opens anything.
   absolute  every open that is not beneath a descriptor (open, fopen, openat at AT_FDCWD) names a
@@ -46,6 +49,23 @@ def py_bodies(src):
     return out
 
 
+def check_issuers(fails, label, table, names, forbidden, callee):
+    """Each function in names, and each function of table it calls, must not match forbidden."""
+    seen = []
+    for name in names:
+        if name not in table:
+            fails.append("%s: %s not found" % (label, name))
+            continue
+        for f in [name] + [c for c in callee.findall(table[name]) if c in table and c != name]:
+            if f in seen: continue
+            seen.append(f)
+            m = forbidden.search(table[f])
+            if m:
+                via = "" if f == name else " (called by %s)" % name
+                fails.append("%s: %s%s opens by name or from the process's directory: %s" % (label, f, via, m.group(0)))
+    return seen
+
+
 def main():
     root = sys.argv[1]
     fails = []
@@ -57,13 +77,13 @@ def main():
 
     # The C runtime.
     cf = bodies(c, r"^static [^;{=]*?\b(?P<name>cap_\w+)\([^;{]*\)\s*\{")
-    c_opens = re.compile(r"\b(open|openat|fopen|opendir|fdopendir)\s*\(|SYS_openat2|\bcap_fs_(walk|step|open_root)\s*\(|\bcap_dir_open_\w+\s*\(")
+    c_opens = re.compile(r"\b(open|open64|openat|openat64|fopen|fopen64|opendir|fdopendir|syscall)\s*\(|\bSYS_open\w*|\bAT_FDCWD\b"
+                         r"|\bcap_fs_(walk|step|open_root)\s*\(|\bcap_dir_open_\w+\s*\(")
     c_issuers = ["cap_host_arg_directory", "cap_host_arg_parent", "cap_fs_issue_preopen", "cap_fs_preopen_fd",
-                 "cap_fs_arg", "cap_arg_name", "cap_fs_arg_cut"]
-    for name in c_issuers:
-        if name not in cf: fails.append("C runtime: %s not found" % name)
-        elif c_opens.search(cf[name]): fails.append("C runtime: %s opens by name: %s" % (name, c_opens.search(cf[name]).group(0)))
-    argv_readers = ["cap_fs_arg", "cap_args_bounded", "cap_host_arg_address"]
+                 "cap_fs_arg", "cap_arg_name", "cap_fs_arg_cut", "cap_preopens_init", "cap_preopens_parse",
+                 "cap_preopen_digest", "cap_preopen_number"]
+    check_issuers(fails, "C runtime", cf, c_issuers, c_opens, re.compile(r"\b(cap_\w+)\s*\("))
+    argv_readers = ["cap_fs_arg", "cap_args_bounded", "cap_host_arg_address", "cap_preopen_digest"]
     for name, body in cf.items():
         if "cap_argv" in body and name not in argv_readers:
             fails.append("C runtime: %s reads the command line (only %s may)" % (name, ", ".join(argv_readers)))
@@ -82,12 +102,11 @@ def main():
 
     # The native runtime.
     nf = bodies(n, r"^(?:[A-Za-z<>?\[\]]+\s+)(?P<name>rt_\w+)\([^;{]*\)\s*\{")
-    n_opens = re.compile(r"\brt_(sys_openat2?|open_ro|fs_walk\w*|dir_open_\w+)\s*\(")
+    n_opens = re.compile(r"\brt_(sys_openat2?|fs_walk\w*|dir_open_\w+)\s*\(|\brt_open_ro\((?!\"/proc/self/[a-z]+\"\))|-\s*100\b")
     n_issuers = ["rt_host_arg_directory", "rt_host_arg_parent", "rt_fs_issue_preopen", "rt_fs_preopen_fd",
-                 "rt_fs_arg", "rt_arg_name", "rt_fs_arg_cut"]
-    for name in n_issuers:
-        if name not in nf: fails.append("native runtime: %s not found" % name)
-        elif n_opens.search(nf[name]): fails.append("native runtime: %s opens by name: %s" % (name, n_opens.search(nf[name]).group(0)))
+                 "rt_fs_arg", "rt_arg_name", "rt_fs_arg_cut", "rt_fs_preopens_init", "rt_fs_preopens_entries",
+                 "rt_fs_argv_digest", "rt_fs_getpid", "rt_fs_number"]
+    check_issuers(fails, "native runtime", nf, n_issuers, n_opens, re.compile(r"\b(rt_\w+)\s*\("))
     for m in re.finditer(r"\brt_sys_openat2?\(\s*-100\s*,\s*(?P<arg>[^,]*),|\brt_open_ro\((?P<arg2>[^)]*)\)", n):
         arg = (m.group("arg") or m.group("arg2") or "").strip()
         if arg.startswith('"') or arg == "string path": continue   # rt_open_ro's own definition
@@ -97,14 +116,17 @@ def main():
 
     # Stage 0's runtime (its PRELUDE).
     pf = py_bodies(s0)
-    p_opens = re.compile(r"\bos\.open\s*\(|(?<![\w.])open\s*\(|\b_fs_walk\s*\(|\b_dir_open\w*\s*\(")
-    p_issuers = ["b_host_arg_directory", "b_host_arg_parent", "_fs_issue_preopen", "_fs_preopen_fd", "_fs_arg", "b_arg_name",
-                 "_fs_arg_cut"]
-    for name in p_issuers:
-        if name not in pf: fails.append("stage 0: %s not found" % name)
-        elif p_opens.search(pf[name]): fails.append("stage 0: %s opens by name: %s" % (name, p_opens.search(pf[name]).group(0)))
+    p_opens = re.compile(r"\bos\.(open|openat)\s*\(|(?<![\w.])open\s*\(|\b_fs_walk\s*\(|\b_dir_open\w*\s*\(|\bAT_FDCWD\b|\bos\.(scandir|listdir|stat)\s*\(")
+    p_issuers = ["b_host_arg_directory", "b_host_arg_parent", "_fs_issue_preopen", "_fs_preopens_parse", "_fs_siphash13",
+                 "_fs_arg", "b_arg_name", "_fs_arg_cut"]
+    check_issuers(fails, "stage 0", pf, p_issuers, p_opens, re.compile(r"\b(_\w+|b_\w+)\s*\("))
+    if "_FS_PREOPENS = {}" in s0 and "def _fs_issue_preopen" in s0:
+        top = s0[s0.index("_FS_PREOPENS = {}"):s0.index("def _fs_issue_preopen")]
+        if p_opens.search(top): fails.append("stage 0: the start-up reading of CAPSTAN_PREOPENS opens by name")
+    else:
+        fails.append("stage 0: the start-up reading of CAPSTAN_PREOPENS not found")
     for name, body in pf.items():
-        if "sys.argv" in body and name not in ("_fs_arg", "b_args", "_args_bounded", "b_host_arg_address", "_net_arg"):
+        if "sys.argv" in body and name not in ("_fs_arg", "b_args", "_args_bounded", "b_host_arg_address", "_net_arg", "_fs_preopens_parse"):
             if p_opens.search(body): fails.append("stage 0: %s reads the command line and opens" % name)
     for m in re.finditer(r"\bos\.open\((?P<arg>[^,]*),(?P<rest>[^\n]*)", s0):
         if "dir_fd=" in m.group("rest"): continue

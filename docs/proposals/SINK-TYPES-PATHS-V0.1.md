@@ -192,37 +192,56 @@ operator's choice give none: there the caller is not the authority. A test's nat
 **2.1 Preopened directories (decision 18, 13 December 2026).** A program never opens a path
 string taken from its command line: whatever launches it opens each directory and passes the
 handle already open, as WASI preopens are (decision 8, built as a launcher). The runtimes (C,
-native, stage 0) open nothing for `host_arg_directory` and `host_arg_parent`; they read the
-environment variable `CAPSTAN_PREOPENS`, comma-separated entries `I:K:F` where `I` is the
-argument's position, `K` is `d` (the directory argument `I` names, for `host_arg_directory`) or
-`p` (the directory that holds its last name, for `host_arg_parent`) and `F` is a descriptor
-number of 3 or more. The variable holds digits, two letters and separators, never a path; a
-malformed one gives no handle at all, and an entry listed twice gives none for its argument. Each
-descriptor is checked to be a directory (`fstat`) and duplicated close-on-exec, and the launcher's
-own copy is marked close-on-exec. The argument must still exist (position, length, and for `p` a
-last name that `validate_name` accepts), and in a set-ID process nothing is issued, as before.
+native, stage 0) open nothing for `host_arg_directory` and `host_arg_parent`. They read the
+environment variable
+
+    CAPSTAN_PREOPENS=PID:DIGEST;I:K:F,I:K:F,...
+
+once, before `main`, and the issuers use only what was accepted then:
+
+- `PID` is the process the launcher ran (it execs the program, which keeps the ID). `DIGEST` is
+  16 lowercase hexadecimal digits of SipHash-1-3 with key 0 over the program's arguments, each as
+  its length in decimal, `:` and its bytes. The variable is bound to one process and one command
+  line: a program the launched one runs (as a child, or by exec with other arguments) and a
+  program launched with the wrong `--command-words` get nothing, even though they inherit it.
+- `I` is an argument's position, `K` is `d` (the directory argument `I` names, for
+  `host_arg_directory`) or `p` (the directory that holds its last name, for `host_arg_parent`)
+  and `F` is a descriptor number of 3 or more. The variable holds digits, two letters, hex digits
+  and separators, never a path.
+- The whole variable is refused if it is over 64 KiB (it fails closed: a launch passing that
+  many directories gives none), malformed, bound to another process or other arguments, or if any
+  entry is listed twice, names a position past the last argument, or names a descriptor that is
+  not an open directory at start-up.
+- An accepted variable's descriptors are marked close-on-exec and kept open for the whole run,
+  so a number can never come to name a descriptor the program opened itself (with other rights);
+  each issue is a fresh duplicate, close-on-exec. The C runtime and stage 0 then remove the
+  variable from the environment; a native program's environment cannot change after start-up,
+  and its runtime records in one fixed word (`RT_D_PREOPENS`) that the variable was accepted.
+- The argument must still exist (position, length, and for `p` a last name that `validate_name`
+  accepts), and in a set-ID process nothing is issued, as before.
 
 `bin/capstan-launch [--command-words N] PROGRAM [ARG...]` is the launcher. For each argument it
 opens, relative to the start directory and following links as the shell would, the directory the
 argument names (if it is one) and the directory that holds its last name (the argument up to its
 last `/`, or `.`); it does not guess which arguments are paths, so the program's authority is
 exactly what it was when the runtime opened the argument itself. On Linux the directories are
-opened `O_PATH` (search permission is enough, as in the runtimes), elsewhere read-only. A missing
+opened `O_PATH` (search permission is enough, as in the runtimes), elsewhere read-only; always at
+descriptor 3 or above (a closed standard descriptor is first opened on `/dev/null`). A missing
 directory or parent gets no descriptor and the issuer gives none; a file argument's last name is
 not opened by the launcher at all, and the runtime opens it only beneath the passed directory, so
 a link there is still refused (`HOST_FS_DENIED`). The launcher is a Python script using only the
 interpreter's built-in modules (`errno`, `os`, `sys`): bash cannot open `O_PATH`, and a
-search-only directory (mode 0711) must stay usable. `build/capstanc` and the other toolchain
-programs are built as `build/NAME.bin` with `build/NAME` a wrapper that runs them through it, so
-every existing command line keeps working; `bin/capstan run`, `bin/capstan native` (its drivers)
-and the test harnesses run compiled programs through it. A shell can do the same by hand:
-
-    CAPSTAN_PREOPENS=0:d:9 ./program reports 9<reports
-
-(with `O_RDONLY`, so the directory must be readable). Run with no launcher, a program gets no
-Directory from any argument. `tests/fs/fs_launch.py` tests the runtimes and the launcher;
-`tests/unit/no_path_opens.py` checks the runtimes' source: no issuer opens a path, and every open
-not beneath a descriptor names a fixed path.
+search-only directory (mode 0711) must stay usable. Run without `-I -S` (by its shebang), it runs
+itself again isolated before doing anything, so `PYTHONPATH` and site packages never apply.
+`build/capstanc` and the other toolchain programs are built as `build/NAME.bin` with `build/NAME`
+a wrapper that finds itself through any symlink (`readlink -f`) and runs `NAME.bin` through the
+launcher, so every existing command line keeps working; `bin/capstan run`, `bin/capstan native`
+(its drivers) and the test harnesses run compiled programs through it. Another launcher may write
+the variable itself, following the rules above. Run with no launcher, a program gets no Directory
+from any argument. `tests/fs/fs_launch.py` tests the runtimes and the launcher, the refusals above
+included; `tests/unit/no_path_opens.py` checks the runtimes' source: no issuer, and no runtime
+function an issuer calls, opens a path or uses the process's directory, and every open not beneath
+a descriptor names a fixed path.
 
 **Untrusted text.**
 

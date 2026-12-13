@@ -533,7 +533,8 @@ const int RT_D_SEACHEST_DIGEST = 4928;
 const int RT_D_SEACHEST_JITTER = 4960;
 const int RT_D_SEACHEST_PRE = 4968;
 const int RT_D_HEAP_SHORT = 4984;
-const int RT_D_FIXED_END = 5040;
+const int RT_D_PREOPENS = 5040;     // nonzero: CAPSTAN_PREOPENS was accepted at start-up (decision 18)
+const int RT_D_FIXED_END = 5048;
 const int RT_BOOT_HEAP = 1048576;
 
 // A failed check. No allocation: the heap may be what is wrong.
@@ -3732,65 +3733,140 @@ string rt_fs_arg(int i) {
     return rt_argv_copy(i + 1, n);
 }
 
-// cap_fs_preopen_fd (decision 18): the descriptor the launcher passed in CAPSTAN_PREOPENS for
-// argument i and kind 100 ('d') or 112 ('p'), or -1. No issuer opens a path from the command line.
-int rt_fs_preopen_fd(int i, int kind) {
+// cap_preopens_init (decision 18; runtime/capstan_rt.h has the rules): CAPSTAN_PREOPENS is
+// PID:DIGEST;I:K:F,... bound to this process and these arguments. It is checked once, before
+// main (rt_fs_preopens_init, called by the start-up code before the constants), and
+// RT_D_PREOPENS records that it was accepted; its descriptors are then kept open, close-on-exec,
+// for the whole run, so their numbers cannot later name a descriptor the program opened. A
+// native program's environment cannot change after start-up, so the issuers read the same
+// accepted text again.
+
+// The decimal digits of n >= 0.
+string rt_fs_dec(int n) {
+    if (n == 0) { return "0"; }
+    string out = "";
+    int x = n;
+    while (x > 0) {
+        out = char_str('0' + x % 10) + out;
+        x = x / 10;
+    }
+    return out;
+}
+
+// A decimal number of 1 to 9 digits from v at k: [value, next], or [-1, k].
+List<int> rt_fs_number(string v, int k) {
+    List<int> r = new List<int>();
+    int x = 0;
+    int at = k;
+    while (at < v.len() && v.at(at) >= 48 && v.at(at) <= 57) {
+        if (at - k >= 9) { r.push(-1); r.push(k); return r; }
+        x = x * 10 + (v.at(at) - 48);
+        at += 1;
+    }
+    if (at == k) { x = -1; }
+    r.push(x);
+    r.push(at);
+    return r;
+}
+
+// This process's ID, from /proc/self/stat, or -1.
+int rt_fs_getpid() {
+    int fd = rt_open_ro("/proc/self/stat");
+    if (fd < 0) { return -1; }
+    string head = "";
+    if (let chunk = rt_read_chunk(fd, 64)) { head = chunk; }
+    rt_close(fd);
+    List<int> n = rt_fs_number(head, 0);
+    if (n[0] < 0 || n[1] >= head.len() || head.at(n[1]) != 32) { return -1; }
+    return n[0];
+}
+
+// The digest of the program's arguments: 16 hexadecimal digits of SipHash-1-3 (key 0) over each
+// argument as its length in decimal, ':' and its bytes; "" if an argument is over 16 MiB.
+string rt_fs_argv_digest() {
+    List<string> parts = new List<string>();
+    for (int k = 1; k < rt_argc(); k += 1) {
+        int n = rt_argv_len(k, 16777216);
+        if (n > 16777216) { return ""; }
+        parts.push(rt_fs_dec(n) + ":");
+        parts.push(rt_argv_copy(k, n));
+    }
+    int h = rt_siphash13(join(parts, ""), 0, 0);
+    string digits = "0123456789abcdef";
+    string out = "";
+    for (int k = 15; k >= 0; k -= 1) {
+        int d = (h >>> (4 * k)) & 15;
+        out = out + digits.slice(d, d + 1);
+    }
+    return out;
+}
+
+// The accepted entries of CAPSTAN_PREOPENS as [position, kind, descriptor] triples, or an empty
+// list if any rule refuses it.
+List<int> rt_fs_preopens_entries() {
+    List<int> none_ok = new List<int>();
+    List<int> tab = new List<int>();
     if (let v = rt_env("CAPSTAN_PREOPENS")) {
-        if (v.len() == 0 || v.len() > 65536) { return -1; }
-        int found = -1;
-        int seen = 0;
-        int k = 0;
+        if (v.len() == 0 || v.len() > 65536) { return none_ok; }
+        List<int> pid = rt_fs_number(v, 0);
+        int k = pid[1];
+        if (pid[0] < 0 || pid[0] != rt_fs_getpid() || k >= v.len() || v.at(k) != 58) { return none_ok; }
+        k += 1;
+        string want = rt_fs_argv_digest();
+        if (want.len() != 16 || v.len() - k < 17 || v.slice(k, k + 16) != want || v.at(k + 16) != 59) { return none_ok; }
+        k += 17;
+        int count = 0;
         while (k < v.len()) {
-            int arg = 0;
-            int fd = 0;
-            int kd = 0;
-            for (int part = 0; part < 3; part += 1) {
-                if (part == 1) {
-                    if (k >= v.len()) { return -1; }
-                    int c = v.at(k);
-                    if (c != 100 && c != 112) { return -1; }
-                    kd = c;
-                    k += 1;
-                } else {
-                    int x = 0;
-                    int start = k;
-                    while (k < v.len() && v.at(k) >= 48 && v.at(k) <= 57) {
-                        if (k - start >= 9) { return -1; }
-                        x = x * 10 + (v.at(k) - 48);
-                        k += 1;
-                    }
-                    if (k == start) { return -1; }
-                    if (part == 0) { arg = x; } else { fd = x; }
-                }
-                if (part < 2) {
-                    if (k >= v.len() || v.at(k) != 58) { return -1; }
-                    k += 1;
-                }
-            }
+            List<int> pos = rt_fs_number(v, k);
+            k = pos[1];
+            if (pos[0] < 0 || k + 2 >= v.len() || v.at(k) != 58 || (v.at(k + 1) != 100 && v.at(k + 1) != 112) || v.at(k + 2) != 58) { return none_ok; }
+            int kind = v.at(k + 1);
+            List<int> fd = rt_fs_number(v, k + 3);
+            k = fd[1];
+            if (fd[0] < 3 || pos[0] >= rt_argc() - 1) { return none_ok; }
             if (k < v.len()) {
-                if (v.at(k) != 44 || k + 1 == v.len()) { return -1; }
+                if (v.at(k) != 44 || k + 1 == v.len()) { return none_ok; }
                 k += 1;
             }
-            if (fd < 3) { return -1; }
-            if (arg == i && kd == kind) {
-                found = fd;
-                seen += 1;
+            for (int j = 0; j < count; j += 1) {
+                if (tab[3 * j] == pos[0] && tab[3 * j + 1] == kind) { return none_ok; }
             }
+            string st = rt_sys_stat(fd[0], "", 4096);
+            if (rt_le(st, 0, 8) != 0 || rt_stat_type(st) != 16384) { return none_ok; }
+            tab.push(pos[0]);
+            tab.push(kind);
+            tab.push(fd[0]);
+            count += 1;
         }
-        if (seen == 1) { return found; }
+    }
+    return tab;
+}
+
+void rt_fs_preopens_init() {
+    List<int> tab = rt_fs_preopens_entries();
+    if (tab.len() == 0) { return; }
+    for (int j = 0; j < tab.len(); j += 3) { rt_sys_fcntl(tab[j + 2], 2, 1); }
+    rt_set_word(RT_D_PREOPENS, 1);
+}
+
+// cap_fs_preopen_fd: the descriptor recorded for argument i and kind 100 ('d') or 112 ('p'), or -1.
+int rt_fs_preopen_fd(int i, int kind) {
+    if (rt_word(RT_D_PREOPENS) == 0) { return -1; }
+    List<int> tab = rt_fs_preopens_entries();
+    for (int j = 0; j < tab.len(); j += 3) {
+        if (tab[j] == i && tab[j + 1] == kind) { return tab[j + 2]; }
     }
     return -1;
 }
 
-// cap_fs_issue_preopen: the passed descriptor, if it is a directory, duplicated close-on-exec
-// (F_DUPFD_CLOEXEC 1030); the launcher's descriptor is marked close-on-exec (F_SETFD 2).
+// cap_fs_issue_preopen: a duplicate, close-on-exec (F_DUPFD_CLOEXEC 1030), of the recorded
+// descriptor, if it is still a directory; the recorded descriptor stays open.
 RtHost? rt_fs_issue_preopen(int i, int kind, int bits) {
     if (bits <= 0 || rt_fs_arg(i).len() == 0) { return none; }
     int src = rt_fs_preopen_fd(i, kind);
     if (src < 0) { return none; }
     string st = rt_sys_stat(src, "", 4096);
     if (rt_le(st, 0, 8) != 0 || rt_stat_type(st) != 16384) { return none; }
-    rt_sys_fcntl(src, 2, 1);
     int fd = rt_sys_fcntl(src, 1030, 3);
     if (fd < 0) { return none; }
     return rt_fs_issue(fd, bits);

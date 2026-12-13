@@ -99,7 +99,8 @@ const int ND_MINORS = 5008;                // minor collections since the last f
 const int ND_LIVE_AT_FULL = 5016;          // live bytes after the last full collection
 const int ND_MINOR_TOTAL = 5024;           // statistics
 const int ND_FULL_TOTAL = 5032;
-const int ND_FIXED_END = 5040;
+const int ND_PREOPENS = 5040;              // rt.cap RT_D_PREOPENS: CAPSTAN_PREOPENS accepted (decision 18)
+const int ND_FIXED_END = 5048;
 const int NX_SMALL_BLOCK = 512;
 const int NX_PANIC_RESERVE = 65536;        // beyond the heap limit, for the CWE-400 message            // blocks up to this size have exact-size free lists
 const int NX_IN_CAP = 65536;
@@ -4153,6 +4154,8 @@ void emit_start(NGen g, List<Node> decls) {
     bind(g, consts);
     // rbp = 0 ends the frame chain the collector walks.
     mov_ri(g, RBP, 0);
+    // The directories the launcher passed (decision 18), checked once before the program runs.
+    call_l(g, fn_label(g, "rt_fs_preopens_init"));
     call_l(g, rt_label(g, "init_globals"));
     call_l(g, fn_label(g, "main"));
     bool int_main = false;

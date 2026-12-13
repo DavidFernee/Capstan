@@ -7,12 +7,20 @@ descriptor number, in CAPSTAN_PREOPENS; bin/capstan-launch is that launcher. tes
 
   direct     run without the launcher: no Directory from any argument, whatever it names (the
              start and temporary directories are unaffected).
-  by hand    descriptors a shell or another launcher opened itself and listed in CAPSTAN_PREOPENS
-             are issued exactly as the launcher's are.
-  forged     what the runtimes refuse: a descriptor that is not a directory, one that is not open,
-             one below 3, an argument listed twice, and every malformed variable (a path, a
-             trailing comma, an unknown kind, ten digits, spaces, another separator): a malformed
-             variable gives no handle at all, even for its well-formed entries.
+  by hand    descriptors another launcher opened itself and listed in CAPSTAN_PREOPENS, bound to
+             the process and its arguments (PID:DIGEST;..., computed here by an independent
+             SipHash-1-3), are issued exactly as the launcher's are.
+  forged     what the runtimes refuse, each refusing the whole variable: a descriptor that is not
+             a directory, one that is not open, one below 3, an argument listed twice, a position
+             past the last argument, another process's ID, another command line's digest, and
+             every malformed variable (a path, a trailing comma, an unknown kind, ten digits,
+             spaces, another separator, no header).
+  stale      a variable reaches no program the launcher did not run: one the launched program
+             ran as a child, or ran by exec with other arguments, gets nothing; nor does a stage 0
+             program launched with the wrong --command-words.
+  late       the variable is read once, before main: a descriptor the program opened itself
+             (fs_preopen_late.cap: a read-only subdirectory) is never issued, with wider rights,
+             as an argument's directory, and nothing is written.
   launcher   the refusals the runtimes made before decision 18, now made where the launcher
              opens: a missing parent, a missing directory, a directory argument that names a file,
              and a file argument whose last name is a symlink (never followed, -20); a symlink
@@ -33,7 +41,51 @@ ISSUED = ["arg-directory ok I", "arg-directory-of-file none", "arg-directory-out
           "arg-name file.txt", "arg-parent ok F"] + TAIL
 NONE = ["arg-directory none", "arg-directory-of-file none", "arg-directory-out-of-range none", "arg-parent none"] + TAIL
 DIR_ONLY = ISSUED[:3] + ["arg-parent none"] + TAIL
-PARENT_ONLY = NONE[:3] + ISSUED[3:5] + TAIL
+
+
+# SipHash-1-3 with key 0, written here independently of the launcher and the runtimes, and the
+# digest of a command line's arguments (each as its length in decimal, ':', its bytes).
+SIPHASH = r"""
+def siphash13(data):
+    mask = (1 << 64) - 1
+    v0, v1, v2, v3 = 0x736f6d6570736575, 0x646f72616e646f6d, 0x6c7967656e657261, 0x7465646279746573
+    def rotl(x, b): return ((x << b) | (x >> (64 - b))) & mask
+    tail = len(data) % 8
+    words = [int.from_bytes(data[i:i + 8], "little") for i in range(0, len(data) - tail, 8)]
+    words.append(((len(data) & 0xFF) << 56) | int.from_bytes(data[len(data) - tail:], "little"))
+    def sipround(v0, v1, v2, v3):
+        v0 = (v0 + v1) & mask; v1 = rotl(v1, 13) ^ v0; v0 = rotl(v0, 32)
+        v2 = (v2 + v3) & mask; v3 = rotl(v3, 16) ^ v2
+        v0 = (v0 + v3) & mask; v3 = rotl(v3, 21) ^ v0
+        v2 = (v2 + v1) & mask; v1 = rotl(v1, 17) ^ v2; v2 = rotl(v2, 32)
+        return v0, v1, v2, v3
+    for m in words:
+        v3 ^= m
+        v0, v1, v2, v3 = sipround(v0, v1, v2, v3)
+        v0 ^= m
+    v2 ^= 0xFF
+    for _ in range(3):
+        v0, v1, v2, v3 = sipround(v0, v1, v2, v3)
+    return v0 ^ v1 ^ v2 ^ v3
+
+def digest(args):
+    return "%016x" % siphash13(b"".join(str(len(a)).encode() + b":" + a for a in args))
+"""
+
+# A launcher of its own, for the "by hand", "forged" and "late" cases: it puts its own process ID
+# and the digest of the program's arguments in front of the entries it is given (or gets the part
+# it is told to wrong), then execs the program, which keeps the process ID.
+HAND = SIPHASH + r"""
+import os, sys
+spec, words, mode = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+cmd = sys.argv[4:]
+d = digest([os.fsencode(a) for a in cmd[words:]])
+pid = os.getpid()
+if mode == "other-pid": pid += 1
+if mode == "other-digest": d = "%016x" % (int(d, 16) ^ 1)
+os.environ["CAPSTAN_PREOPENS"] = spec if mode == "raw" else "%d:%s;%s" % (pid, d, spec)
+os.execv(cmd[0], cmd)
+"""
 
 
 def launcher(root):
@@ -65,6 +117,19 @@ def main():
         subprocess.run([sys.executable, "-I", os.path.join(root, "bootstrap", "capstan0.py"), s0, src], check=True)
         builds.append(("stage 0", [sys.executable, "-I", s0]))
 
+        late_src = os.path.join(root, "tests", "fs", "fs_preopen_late.cap")
+        lc = os.path.join(tmp, "late.c")
+        subprocess.run([capstanc, "build", "-o", lc, late_src], check=True)
+        subprocess.run([cc, "-O2", "-std=gnu11", "-w", "-I" + os.path.join(root, "runtime"), lc, "-o", lc[:-2]], check=True)
+        late = {"C backend": [lc[:-2]]}
+        if any(b[0] == "native backend" for b in builds):
+            subprocess.run([capstanc, "native", "--rt", os.path.join(root, "lib", "native", "rt.cap"), "-o", lc[:-2] + "-n", late_src], check=True)
+            os.chmod(lc[:-2] + "-n", 0o700)
+            late["native backend"] = [lc[:-2] + "-n"]
+        subprocess.run([sys.executable, "-I", os.path.join(root, "bootstrap", "capstan0.py"), lc[:-2] + "0.py", late_src], check=True)
+        late["stage 0"] = [sys.executable, "-I", lc[:-2] + "0.py"]
+        hand_py = os.path.join(tmp, "hand.py")
+        with open(hand_py, "w") as hf: hf.write(HAND)
         work = os.path.join(tmp, "w")
         rr = os.path.join(work, "rr")
         os.makedirs(os.path.join(rr, "d"))
@@ -95,29 +160,56 @@ def main():
                 except OSError: break
                 closed += 1
             forged = [
-                ("not a directory", "1:d:%d,2:p:%d" % (f, f), NONE),
-                ("not open", "1:d:%d,2:p:%d" % (closed, closed), NONE),
-                ("an argument listed twice", "1:d:%d,1:d:%d,2:p:%d" % (d, d, d), PARENT_ONLY),
-                ("standard input", "1:d:0,2:p:%d" % d, NONE),
-                ("a path", "1:d:%s,2:p:%d" % (os.path.join(rr, "d"), d), NONE),
-                ("a trailing comma", "1:d:%d,2:p:%d," % (d, d), NONE),
-                ("an unknown kind", "1:x:%d,2:p:%d" % (d, d), NONE),
-                ("ten digits", "1:d:%010d,2:p:%d" % (d, d), NONE),
-                ("a space", "1:d:%d, 2:p:%d" % (d, d), NONE),
-                ("another separator", "1:d:%d;2:p:%d" % (d, d), NONE),
-                ("empty", "", NONE),
+                ("not a directory", "1:d:%d,2:p:%d" % (f, f), "bound"),
+                ("not open", "1:d:%d,2:p:%d" % (closed, d), "bound"),
+                ("an argument listed twice", "1:d:%d,1:d:%d,2:p:%d" % (d, d, d), "bound"),
+                ("a position past the last argument", "1:d:%d,2:p:%d,7:d:%d" % (d, d, d), "bound"),
+                ("standard input", "1:d:0,2:p:%d" % d, "bound"),
+                ("a path", "1:d:%s,2:p:%d" % (os.path.join(rr, "d"), d), "bound"),
+                ("a trailing comma", "1:d:%d,2:p:%d," % (d, d), "bound"),
+                ("an unknown kind", "1:x:%d,2:p:%d" % (d, d), "bound"),
+                ("ten digits", "1:d:%010d,2:p:%d" % (d, d), "bound"),
+                ("a space", "1:d:%d, 2:p:%d" % (d, d), "bound"),
+                ("another separator", "1:d:%d;2:p:%d" % (d, d), "bound"),
+                ("no entries", "", "bound"),
+                ("another process's ID", "1:d:%d,2:p:%d" % (d, d), "other-pid"),
+                ("another command line's digest", "1:d:%d,2:p:%d" % (d, d), "other-digest"),
+                ("no header (the format before binding)", "1:d:%d,2:p:%d" % (d, d), "raw"),
             ]
             for label, cmd in builds:
+                hand = [sys.executable, "-I", "-S", hand_py]
                 check(label, "launched", launcher(root) + ["--command-words", str(len(cmd))] + cmd + ["roots", "d", "d/file.txt"], ISSUED)
                 check(label, "direct", cmd + ["roots", "d", "d/file.txt"], NONE)
                 check(label, "direct, absolute paths", cmd + ["roots", os.path.join(rr, "d"), os.path.join(rr, "d", "file.txt")], NONE)
-                by_hand = dict(base_env, CAPSTAN_PREOPENS="1:d:%d,2:p:%d,7:d:%d" % (d, d, d))
-                check(label, "by hand", cmd + ["roots", "d", "d/file.txt"], ISSUED, by_hand, (d,))
-                only_dir = dict(base_env, CAPSTAN_PREOPENS="1:d:%d" % d)
-                check(label, "by hand, directory only", cmd + ["roots", "d", "d/file.txt"], DIR_ONLY, only_dir, (d,))
-                for what, value, want in forged:
-                    check(label, "forged: " + what, cmd + ["roots", "d", "d/file.txt"], want,
-                          dict(base_env, CAPSTAN_PREOPENS=value), (d, f))
+                check(label, "by hand", hand + ["1:d:%d,2:p:%d" % (d, d), str(len(cmd)), "bound"] + cmd + ["roots", "d", "d/file.txt"],
+                      ISSUED, None, (d,))
+                check(label, "by hand, directory only", hand + ["1:d:%d" % d, str(len(cmd)), "bound"] + cmd + ["roots", "d", "d/file.txt"],
+                      DIR_ONLY, None, (d,))
+                for what, value, mode in forged:
+                    check(label, "forged: " + what, hand + [value, str(len(cmd)), mode] + cmd + ["roots", "d", "d/file.txt"],
+                          NONE, None, (d, f))
+                # Stale: the launched program is a shell script that runs the program again.
+                nodir = ["arg-directory none"] + NONE[1:4] + ["arg-name-of-directory nodir"] + TAIL[1:]
+                for what, line, want in (("run by exec with other arguments", "exec %s roots nodir d/file.txt", nodir),
+                                         ("run as a child with the same arguments", "%s roots d d/file.txt", NONE)):
+                    script = os.path.join(tmp, "stale.sh")
+                    with open(script, "w") as sf:
+                        sf.write(line % " ".join("'%s'" % w for w in cmd) + "\n")
+                    check(label, "stale: " + what, launcher(root) + ["--command-words", "2", "sh", script, "roots", "d", "d/file.txt"], want)
+                if len(cmd) > 1:
+                    check(label, "stale: wrong --command-words", launcher(root) + cmd + ["roots", "d", "d/file.txt"], NONE)
+                # Late: a descriptor the program opened itself, named for argument 0.
+                os.makedirs(os.path.join(rr, "sub"), exist_ok=True)
+                os.makedirs(os.path.join(rr, "other"), exist_ok=True)
+                lcmd = late[label]
+                for n in range(3, 13):
+                    check(label, "late: descriptor %d" % n, hand + ["0:d:%d" % n, str(len(lcmd)), "bound"] + lcmd + ["other"],
+                          ["arg-directory none"])
+                if os.path.exists(os.path.join(rr, "sub", "planted.txt")) or os.path.exists(os.path.join(rr, "other", "planted.txt")):
+                    fails.append("%s late: a file was written" % label)
+                check(label, "late, control: the launcher's descriptor", launcher(root) + ["--command-words", str(len(lcmd))] + lcmd + ["other"],
+                      ["issued 0"])
+                os.remove(os.path.join(rr, "other", "planted.txt"))
                 via = launcher(root) + ["--command-words", str(len(cmd))] + cmd + ["roots"]
                 check(label, "launcher: missing parent", via + ["d", "missing/file.txt"],
                       ISSUED[:3] + ["arg-parent none"] + TAIL)
@@ -138,12 +230,21 @@ def main():
             runs += 1
             if got.returncode != 126 or not got.stderr.startswith("capstan-launch: "):
                 fails.append("launcher usage %r: want exit 126 and a message, got %d %r" % (argv[4:], got.returncode, got.stderr[:200]))
+        # The toolchain wrapper finds itself through a symlink: a link to build/capstanc runs
+        # build/capstanc.bin, which reads the source the link's command line names.
+        link = os.path.join(tmp, "capstanc-link")
+        os.symlink(capstanc, link)
+        got = subprocess.run([link, "check", src], capture_output=True, text=True, timeout=300)
+        runs += 1
+        if got.returncode != 0: fails.append("a symlink to build/capstanc: exit %d %s" % (got.returncode, (got.stdout + got.stderr)[-200:]))
     if fails:
         for line in fails[:30]: print("FAIL  " + line)
         sys.exit(1)
     print("pass  preopened directories (decision 18): %d runs on %s; without the launcher no argument gives a Directory; "
-          "descriptors passed by hand are issued; non-directories, closed or standard descriptors, duplicates and malformed "
-          "variables give none; the launcher refuses a missing parent or directory and a symlinked last name, follows a "
+          "descriptors passed by hand, bound to the process and its arguments, are issued; non-directories, closed or "
+          "standard descriptors, duplicates, positions past the arguments, another process's ID or command line's digest "
+          "and malformed variables give none; a variable reaches no program the launcher did not run (a child, an exec with "
+          "other arguments, a wrong --command-words); a descriptor the program opened itself is never issued; the launcher refuses a missing parent or directory and a symlinked last name, follows a "
           "symlinked directory part as the shell does, and rejects bad usage" % (runs, ", ".join(b[0] for b in builds)))
 
 
