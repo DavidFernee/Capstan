@@ -113,10 +113,12 @@ PRIV_DEPENDENCIES = lib/shroud/color.cap \
                   verification/native_elf64.cap \
                   verification/native_link_model.cap \
                   verification/native_rel32.cap
-# tcp_receive() and udp_receive() (raw network bytes) belong to the network library and the network
-# tests that exercise it, pinned by content with the same closure rule, never by a lib/net/ path.
-PRIV_NET_RECEIVE = lib/net/address.cap lib/net/net_errors.cap lib/net/sealed.cap \
-                  tests/net/tcp4_client.cap tests/net/tcp_client.cap tests/net/udp_client.cap \
+# tcp_receive() and udp_receive() (raw network bytes) belong to the network library, pinned by
+# content with the same closure rule, never by a lib/net/ path. The network client tests that
+# exercise the raw receive are pinned in the test table only, gated on --privileged-tests
+# (PRIV_NET_RECEIVE_TESTS, option B), so no production program can use one as a back door.
+PRIV_NET_RECEIVE = lib/net/address.cap lib/net/net_errors.cap lib/net/sealed.cap
+PRIV_NET_RECEIVE_TESTS = tests/net/tcp4_client.cap tests/net/tcp_client.cap tests/net/udp_client.cap \
                   tests/net/tcp_client_ipv4.cap tests/net/udp_client_ipv4.cap
 # The files that may reach Seachest's internals, pinned by content (compiler/checker.cap,
 # seachest_internals_granted): the compiler modules that call sc_sha256 (a production privilege),
@@ -157,7 +159,9 @@ RT       = runtime/capstan_rt.h runtime/capstan_gc.h
 
 .PHONY: all bootstrap native fmt lsp test-toolchain test clean
 
-all: bootstrap fmt lsp test-toolchain
+# The test toolchain is not part of `all` (option B): `make test-toolchain` builds it, and
+# tests/run.sh does so itself.
+all: bootstrap fmt lsp
 
 $(PRIV_TABLE): Makefile tools/privileged_table.py $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT) $(PRIV_SEACHEST_COMPILER) $(PRIV_DEPENDENCIES) $(PRIV_NET_RECEIVE)
 	@mkdir -p build
@@ -171,11 +175,12 @@ PRIV_TEST_MODULES = $(shell grep -v '^\#' tests/privileged-test-modules.txt)
 
 # The test table: the production table, Seachest's tests (PRIV_SEACHEST_TESTS) and the fixed test
 # modules (PRIV_TEST_MODULES). Only the test toolchain is built with it.
-$(PRIV_TABLE_TEST): Makefile tools/privileged_table.py tests/privileged-test-modules.txt $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT) $(PRIV_SEACHEST_COMPILER) $(PRIV_SEACHEST_TESTS) $(PRIV_DEPENDENCIES) $(PRIV_NET_RECEIVE) $(PRIV_TEST_MODULES)
+$(PRIV_TABLE_TEST): Makefile tools/privileged_table.py tests/privileged-test-modules.txt $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT) $(PRIV_SEACHEST_COMPILER) $(PRIV_SEACHEST_TESTS) $(PRIV_DEPENDENCIES) $(PRIV_NET_RECEIVE) $(PRIV_NET_RECEIVE_TESTS) $(PRIV_TEST_MODULES)
 	@mkdir -p build
 	python3 -I tools/privileged_table.py $@ --compiler $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) --file-bytes $(PRIV_FILE_BYTES) --json-text $(PRIV_JSON_TEXT) \
 	    --seachest-compiler $(PRIV_SEACHEST_COMPILER) --seachest-tests $(PRIV_SEACHEST_TESTS) \
-	    --dependencies $(PRIV_DEPENDENCIES) --net-receive $(PRIV_NET_RECEIVE) --test-modules $(PRIV_TEST_MODULES)
+	    --dependencies $(PRIV_DEPENDENCIES) --net-receive $(PRIV_NET_RECEIVE) \
+	    --net-receive-tests $(PRIV_NET_RECEIVE_TESTS) --test-modules $(PRIV_TEST_MODULES)
 
 # Stage 0 (Python) translates the compiler so it can run once.
 build/stage1.py: bootstrap/capstan0.py $(SRC)

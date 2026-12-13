@@ -485,6 +485,8 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
             ctx.sources.push(src);
             members[index] = seachest_member(path, src);
             privileges[index] = privileged_member(src);
+            // The test table's gated rows count only under --privileged-tests (option B).
+            if (privileged_named > 0) { privileges[index] = privileges[index] | test_gated_privileges(privileged_gated(src)); }
             if (ofile < 0 && qi - 1 < privileged_named) { named_privileges[index] = test_named_privileges(); }
             if (seachest_copy_differs(path, src)) {
                 report(ctx, index, 0, true, "CWE-494", "lib/seachest/" + seachest_rel(path) + " is not Seachest as this compiler pins it (its text differs from the compiler's copy or SHA-256, or it is no file of Seachest); a modified, substituted or added Seachest file is refused");

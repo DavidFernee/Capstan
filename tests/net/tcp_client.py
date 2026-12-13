@@ -68,7 +68,9 @@ def run(cmd, **kw):
 
 def build_c(capstanc, cc, cflags, tmp, files, name, extra=()):
     c, exe = os.path.join(tmp, name + ".c"), os.path.join(tmp, name)
-    r = run([capstanc, "build", "--strict", *extra, "-o", c] + files)
+    # The client tests' raw receive is a gated row of the test table: the test compiler grants it
+    # only under --privileged-tests (option B, CSOURCE-V0.2 section 12).
+    r = run([capstanc, "build", "--strict", "--privileged-tests", *extra, "-o", c] + files)
     if r.returncode != 0:
         sys.exit(f"{name} does not compile:\n{r.stdout}{r.stderr}")
     v4 = ["-DCAPSTAN_NET_IPV4=1"] if "--net-ipv4" in extra else []      # the switch is not in the C text
@@ -80,7 +82,7 @@ def build_c(capstanc, cc, cflags, tmp, files, name, extra=()):
 
 def build_native(capstanc, tmp, files, name, extra=()):
     exe, sym = os.path.join(tmp, name + "-native"), os.path.join(tmp, name + ".map")
-    r = run([capstanc, "native", *extra, "-o", exe, "--map", sym, "--rt", "lib/native/rt.cap"] + files)
+    r = run([capstanc, "native", "--privileged-tests", *extra, "-o", exe, "--map", sym, "--rt", "lib/native/rt.cap"] + files)
     if r.returncode != 0:
         sys.exit(f"{name}: the native backend did not build it:\n{r.stdout}{r.stderr}")
     os.chmod(exe, 0o700)

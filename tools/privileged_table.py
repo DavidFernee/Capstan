@@ -30,7 +30,11 @@ The lists come from the Makefile and nowhere else:
                 those keep their privilege under the closure rule, with no privilege of their own
                 (PRIV_DEPENDENCY);
   --test-modules       the fixed test modules of the compiler's own tests, for the test table only
-                (option B, CSOURCE-V0.2 section 12): every option-A privilege (PRIV_ALL).
+                (option B, CSOURCE-V0.2 section 12): every option-A privilege (PRIV_ALL), gated:
+                held only in a test build that passes --privileged-tests (the byte above the
+                privileges a text always has; compiler/privileged_pin.cap, privileged_gated);
+  --net-receive-tests  the network client tests, for the test table only: the raw receive
+                (PRIV_NET_RECEIVE), gated in the same way.
 
 A module is privileged by its text, never by its path: the paths below are comments. The same
 text pinned under two lists gets the union of their privileges. The output is deterministic
@@ -47,13 +51,14 @@ PRIV_NET_RECEIVE, PRIV_DEPENDENCY = 32, 64           # raw network receive; a pi
 GROUPS = {"--compiler": PRIV_ALL, "--file-bytes": PRIV_FILE_BYTES, "--json-text": PRIV_JSON_TEXT,
           "--seachest-compiler": PRIV_SEACHEST_INTERNAL, "--seachest-tests": PRIV_SEACHEST_TESTS,
           "--net-receive": PRIV_NET_RECEIVE, "--dependencies": PRIV_DEPENDENCY,
-          "--test-modules": PRIV_ALL}
+          "--test-modules": PRIV_ALL << 8, "--net-receive-tests": PRIV_NET_RECEIVE << 8}
 
 
 def main(argv):
     if len(argv) < 3 or argv[1] not in GROUPS:
         sys.exit("usage: privileged_table.py OUT --compiler FILE... [--file-bytes FILE...] [--json-text FILE...] "
-                 "[--seachest-compiler FILE...] [--seachest-tests FILE...] [--net-receive FILE...] [--dependencies FILE...]")
+                 "[--seachest-compiler FILE...] [--seachest-tests FILE...] [--net-receive FILE...] [--dependencies FILE...] "
+                 "[--net-receive-tests FILE...] [--test-modules FILE...]")
     out = argv[0]
     rows = {}        # digest -> [privileges, length, names]
     group = None
