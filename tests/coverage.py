@@ -50,7 +50,7 @@ def launch_wrap(exe):
     launcher = os.path.join(ROOT, "bin", "capstan-launch")
     with open(exe, "w") as f:
         f.write('#!/bin/sh\nexec "%s" -I -S "%s" "%s.bin" "$@"\n' % (sys.executable, launcher, exe))
-    os.chmod(exe, 0o755)
+    os.chmod(exe, 0o700)
     return exe
 
 
