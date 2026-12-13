@@ -44,7 +44,8 @@ A program is an object with exactly `profile` (`"ccam-0.2-m"`, §14), `entry`, `
 - **Function names** follow CCAM v0.1 (M-SUB-01): any non-empty, well-formed UTF-8 text without
   NUL, at most 1,024 bytes, compared byte for byte.
 - **Register types** (§2): `int`, `bool`, `int?`, `bool?`, `ref D`, `ref D?`, `bytes L`,
-  `bytes L?`, `cap K`; `void` only as a return type. Nothing else parses.
+  `bytes L?`, `cap K`; `void` only as a return type. Nothing else parses. A `cap K` register, field or return
+  type is valid only if K is in the manifest.
 - **Literal table:** byte strings, each byte 0–255. **Diagnostic table** (§10): message (1–4,096
   bytes), CWE (≥ 1) and location.
 
