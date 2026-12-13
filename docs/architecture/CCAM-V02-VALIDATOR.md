@@ -114,6 +114,10 @@ return values or copies (`ccam_m_outcome`, `ccam_m_trace`, `ccam_m_steps`,
   instruction, a trapping instruction consumes its step, calls check depth after reading
   arguments. The M-SUB-01 vectors compare outcome, trap location and step count with the v0.1
   call machine on the same programs.
+- **`depth_guarantee` is not modelled** (review, LOW). §7 makes `call_depth_exceeded` a *may*
+  outcome above a declared `depth_guarantee`. The evaluator has only `max_depth` and traps
+  exactly when a call would exceed it, so it reads the guarantee as equal to `max_depth`: a
+  native backend conforms if it never traps at or below the depth the evaluator was run with.
 - **Identities** are a counter; nothing depends on host state, so a run is a function of the
   program, configuration and input record (M-DET-01). Literals are not interned: each
   `bytes_lit` allocates (the profile allows either).
@@ -144,7 +148,7 @@ in force is fail-closed.
 | Q-R3 | `ref_same` is "for policy-grant role binding only", which a validator cannot check; which operand types it takes is not said | Rejected |
 | Q-O1 | `unbox` lists no check and names no trap for `None`; and whether `some`/`unwrap` also apply to `int?`/`bool?` | `unbox` rejected; `some`/`unwrap` only for `ref` and `bytes` |
 | Q-G1 | **Globals.** "A record held in a distinguished root the entry frame receives": as which parameter, with which initial field values? | Programs have no globals |
-| Q-E1 | **Effect signatures.** `arg(i, max)` (result optional? out of range?), `env(name, max)` (an over-long value?), `read_line`/`read_bytes` (labels, optional results, limits), `read_file(path, max)` (the path's label; the path types of 9 December say no string names a place), `write_file` and the "typed writers" (labels; paths), `random_bytes` (label), and when `effect_failed` is raised | Rejected (`undecided:Q-E1`) |
+| Q-E1 | **Effect signatures.** `arg(i, max)` (result optional? out of range?), `env(name, max)` (an over-long value?), `read_line`/`read_bytes` (labels, optional results, limits), `read_file(path, max)` (the path's label; the path types of 9 December say no string names a place), `write_file` and the "typed writers" (labels; paths), `random_bytes` (label), and when `effect_failed` is raised Also, for the one admitted operation, `secret_env(name)`: the profile gives neither the name's label (the validator requires `trusted`) nor whether a value too large for the envelope traps `heap_exhausted` (the evaluator allocates it like any byte string, so it can) (review, LOW) | Rejected (`undecided:Q-E1`), except `secret_env` as stated |
 | Q-E2 | §4 makes terminal output accept `trusted` and `log`. The language now separates `print` (computed parts encoded by the compiler) from `stdout_write` (a data channel taking trusted text only). Which does `write_stdout` model, and does `write_stderr` take the same labels? | As the profile says: `trusted` and `log`, for both |
 | Q-L1 | **Concatenation labels.** §4 rule 4 defers to SPEC, whose rule depends on whether a trusted operand is fixed text: `LogText` and `CsvText` join only fixed text, while `Html` joins any trusted `string`. CCAM types do not distinguish fixed text | (Label checker) `trusted+trusted`, `tainted` with `trusted`/`tainted` → `tainted`, `html+html`, `html+trusted` → `html`, `log+log`, `csv+csv`; `log+trusted` and `csv+trusted` rejected |
 | Q-L2 | **`relabel`.** Does it run the named sanitiser (escaping changes the bytes; `validate_*` gives an optional), or only change the label of bytes an `intrinsic` produced? §4's table also lets "any" label become `tainted`, which would let `secret` bytes out through a validator, against rule 3 | Rejected (the label checker admits only `via: "taint"` from a non-secret label, which changes no byte) |
