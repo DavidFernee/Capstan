@@ -1,9 +1,14 @@
 # CCAM v0.2-M, amendment 1: answers to the step-1 questions, for acceptance as a set
 
-**Status:** proposed by the review session's CCAM sub-agent, 13 December 2026, for the project
-owner to accept as a set, as he accepted the G1 contract answers. Nothing here changes the
-validator, the evaluator or the profile until it is accepted. Once accepted, the answers are
-written into `CCAM-V02-MANAGED.md` and implemented, each with vectors, in step 2's stack.
+**Status:** **group 1 accepted as a set** by the project owner on 13 December 2026, 11:54
+(`docs/architecture/DECISIONS-2026-12-13.md`, decision 6), which also chose to complete the
+profile in place as `ccam-0.2-m`. The password builtins are removed (decision 7), so G1-8 and
+G2-13 stand as written. Groups 2 and 3 remain proposed. Accepted answers are written into
+`CCAM-V02-MANAGED.md` and implemented, each with vectors, in step 2's stack; the validator keeps
+rejecting what groups 2 and 3 would decide.
+
+Proposed by the review session's CCAM sub-agent, 13 December 2026, for acceptance as a set, as
+the G1 contract answers were accepted.
 
 **What it answers:**
 
@@ -29,13 +34,13 @@ Where nothing settles a question, the entry says **design choice**. It then give
 recommendation that makes the vulnerability inexpressible (David's governing rule) and the main
 alternative.
 
-**Versioning.** Profile §14 says new instructions need a new profile version, and Amendment 2 D3
+**Versioning** (decided: completed in place, decision 6). Profile §14 says new instructions need a new profile version, and Amendment 2 D3
 freezes a profile once proofs are stated against it. No proof is stated against v0.2-M, and
 nothing outside step 1's stack implements it. **Recommendation:** these answers complete
 `ccam-0.2-m` itself, and the profile is frozen when they are written into it. Alternative: call
 the completed profile `ccam-0.3-m` and leave v0.2-M as a never-implemented draft.
 
-## Group 1: needed to start step 2
+## Group 1: needed to start step 2 (accepted 13 December 2026, decision 6)
 
 Step 2's first stages (migration plan 2.1–2.6) need these answers. They cover the lowering
 framework, strings and literals, structs and lists, constants, enums, `match` and closures,
