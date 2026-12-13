@@ -14,3 +14,5 @@
   mutable field may change in sequential code, as SPEC allows), and the validator classifies each
   globals field as Static or confined exactly as SPEC's "constants confined" section does, for the
   actor profile to enforce A5 and decision 17 on.
+  Variant groups are always confined until a plain source enum can be marked, since a
+  defunctionalised function value has the same shape (fail closed).
