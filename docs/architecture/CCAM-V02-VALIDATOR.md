@@ -18,6 +18,7 @@ the fail-closed handling in force and, where one exists, the reading the text se
 | `verification/ccam_m.cap` | In-memory program document, register type parser, descriptor table, instruction and control-flow validation, the `CCAMMValidated` capability that only the validator creates |
 | `verification/ccam_m_labels.cap` | The independent label checker (§4 of the profile), run by the validator on the resolved program |
 | `verification/ccam_m_label_tests.cap` | Label and secret vectors: sinks, concatenation, secret reads, literals (M-LABEL-01), and evaluator traces for secret confinement and wiping (M-SECRET-01) |
+| `verification/ccam_m_forge_validated_probe.cap`, `verification/ccam_m_forge_resolved_probe.cap` | Programs that must not compile: building a `CCAMMValidated` or a resolved program outside the validator, or reading or changing one (`tests/run.sh` requires `CAP-PRIVATE` errors and no others) |
 | `verification/ccam_m_validate_tests.cap` | Validator conformance vectors: an accepted program using every admitted construct, and negative vectors for each rule |
 | `docs/architecture/ccam-v0.2-m.schema.json` | The closed JSON schema of the program document |
 | `verification/ccam_m_eval.cap` | The reference evaluator: values, frames, heap, effects, trace and outcomes |
@@ -28,7 +29,9 @@ the fail-closed handling in force and, where one exists, the reading the text se
 | `verification/ccam_m_heap_tests.cap` | Heap vectors: unobservable collection, the envelope, the wiping log, charge comparison |
 | `tests/test_ccam_m_schema.py` | Keeps the schema in agreement with the validator (opcode sets, closed objects, type-tag pattern; with `jsonschema` installed, sample documents and negative controls) |
 
-As for v0.1, the validator checks the in-memory form; a JSON decoder following
+The resolved program is an opaque struct: only `ccam_m.cap` builds or reads it, and the
+evaluator receives deep copies of its parts through the `ccam_m_v_*` accessors. As for v0.1,
+the validator checks the in-memory form; a JSON decoder following
 [CCAM-JSON-DECODER.md](CCAM-JSON-DECODER.md) is separate work.
 
 ## 2. Program document
@@ -43,6 +46,8 @@ A program is an object with exactly `profile` (`"ccam-0.2-m"`, §14), `entry`, `
   `{"kind": "array", "name", "element"}`, `{"kind": "variant_group", "name", "members"}`. Names
   are 1–256 bytes of `[A-Za-z_][A-Za-z0-9_.:]*`, compared byte for byte. A type may name any
   declared descriptor, so recursion through references is allowed.
+- **Function names** follow CCAM v0.1 (M-SUB-01): any non-empty, well-formed UTF-8 text without
+  NUL, at most 1,024 bytes, compared byte for byte.
 - **Register types** (§2): `int`, `bool`, `int?`, `bool?`, `ref D`, `ref D?`, `bytes L`,
   `bytes L?`, `cap K`; `void` only as a return type. Nothing else parses.
 - **Literal table:** byte strings, each byte 0–255. **Diagnostic table** (§10): message (1–4,096
@@ -102,7 +107,11 @@ The profile's rules, with the reading taken where the text needs one:
 ## 3a. Evaluator
 
 `ccam_m_machine(validated, config, input)` takes only a `CCAMMValidated` and copies the program
-and the input record. The configuration is `max_steps` (≥ 0), `max_depth` (≥ 1) and
+(through the validator's accessors) and the input record. The machine is an opaque struct: only
+the evaluator builds it or changes its state, and everyone else reads it through accessors that
+return values or copies (`ccam_m_outcome`, `ccam_m_trace`, `ccam_m_steps`,
+`ccam_m_peak_reachable`, `ccam_m_heap_objects`, `ccam_m_machine_diagnostic`).
+`verification/ccam_m_forge_machine_probe.cap` must not compile. The configuration is `max_steps` (≥ 0), `max_depth` (≥ 1) and
 `heap_guarantee` G; the input record (§9) holds the argument vector and the environment.
 
 - **Steps and limits** are v0.1's: one step per instruction, the limit checked before the
@@ -163,7 +172,7 @@ sink:
 | | `secret_eq` needs two `secret` operands | `undecided:Q-S2` otherwise |
 | Concatenation (§4.4, SPEC's `+`) | `trusted+trusted` → `trusted`; `tainted` with `trusted`/`tainted` → `tainted`; `html+html`, `html+trusted`, `trusted+html` → `html`; `log+log` → `log`; `csv+csv` → `csv`. The result register must have the table's label | `label_concat`; `log`/`csv` with `trusted`: `undecided:Q-L1` |
 | Literals (Q-L4) | `bytes_lit` into `secret` | `label_secret_literal` |
-| New bytes (§6) | `bytes_from_byte` only `trusted` or `tainted` | `label_result` |
+| New bytes (§6) | `bytes_from_byte` only into `tainted`: integers carry no label, so a byte read from tainted text must not come back as trusted (review finding B1) | `undecided:Q-L6` for `trusted`; `label_result` for the others |
 | No rule exists (Q-L5) | any type with `sql` or `shell` | `undecided:Q-L5` |
 
 `relabel` and the intrinsics, the profile's sanitiser routes, are not admitted (Q-L2, Q-I1). So
@@ -193,7 +202,10 @@ in force is fail-closed.
 | Q-L3 | **`trust`.** §4 lowers `trust(t, reason)` to an audited `relabel`; the owner has since made `trust()` a compile error in release builds and decided to delete it (S0–S5, 8–9 December) | No audited relabel is admitted |
 | Q-L4 | Which labels may a literal carry? A `secret` literal is a hard-coded credential; `html`/`log`/`csv` literals are fixed text, which SPEC accepts | `trusted`, `tainted`, `html`, `log`, `csv` (not `secret`) |
 | Q-L5 | `sql` and `shell` have no source type left (sink types; `sql_query`/`run` take literals) and no rule in the profile | Rejected wherever they appear |
-| Q-S1 | Does `bytes_len` "read the bytes" of a `secret` (SPEC: operand lengths are public)? May `bytes_slice`/`bytes_concat` copy secret bytes into another `secret`? | Rejected for `secret` |
+| Q-S1 | Does `bytes_len` "read the bytes" of a `secret` (SPEC: operand lengths are public)? May `bytes_slice`/`bytes_concat` copy secret bytes into another `secret`? Note (review finding M1): a secret's length is observable regardless, through the heap envelope, since its abstract size is `16 + length` rounded up to 8 and whether an allocation traps `heap_exhausted` depends on it; SPEC already treats secret lengths as public | Rejected for `secret` |
 | Q-S2 | `secret_eq`'s operand labels (SPEC: `secret_eq(secret, other)`) | Both `secret` |
+| Q-S2 | `secret_eq`'s operand labels (SPEC: `secret_eq(secret, other)`) | (Label checker) both `secret` |
+| Q-E3 | `exit(code)` with a code outside 0..255: the profile does not say what the status is | `effect_failed` with detail `undecided:Q-E3` (review finding M2) |
+| Q-L6 | May `bytes_from_byte` make `trusted` bytes? Integers carry no label in CCAM, so the byte may have been read from tainted text (`bytes_at`), and SPEC's rule (`char_str` of an untrusted byte is refused, CWE-20) needs provenance CCAM lacks. Options: integer labels, or only `tainted` results | Only `tainted` (review finding B1). `int_to_bytes` stays `trusted`: digits and `-` only |
 | Q-B1 | A concatenation longer than 2^31 has no named trap (§6) | Unreachable: G ≤ 2^31, so `heap_exhausted` comes first |
 | Q-I1 | **Intrinsics.** The closed table is not enumerated; the passwordless decision of 8 December removed password hashing, so §4's "a password hash record is `trusted`" no longer applies | Rejected |

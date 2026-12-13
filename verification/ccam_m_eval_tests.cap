@@ -19,7 +19,7 @@ test "v0.2-M eval: arithmetic and halt" {
     emit(g, ccam_m_op3("add_i", 0, 0, 1));
     emit(g, ccam_m_op1("ret", 0));
     CCAMMMachine m = run(g.p);
-    assert(halts(m, 42) && m.steps == 4);
+    assert(halts(m, 42) && ccam_m_steps(m) == 4);
 }
 
 test "v0.2-M eval: v0.1 traps keep their codes and locations" {
@@ -29,7 +29,7 @@ test "v0.2-M eval: v0.1 traps keep their codes and locations" {
     emit(g, ccam_m_op3("add_i", 0, 0, 1));
     emit(g, ccam_m_op1("ret", 0));
     CCAMMMachine m = run(g.p);
-    assert(traps(m, "integer_overflow", 2) && m.outcome.function == "main" && m.steps == 3);
+    assert(traps(m, "integer_overflow", 2) && ccam_m_outcome(m).function == "main" && ccam_m_steps(m) == 3);
     g.f.instructions[1] = ccam_m_const_i(1, 0);
     g.f.instructions[2] = ccam_m_op3("div_i", 0, 0, 1);
     assert(traps(run(g.p), "division_by_zero", 2));
@@ -39,21 +39,21 @@ test "v0.2-M eval: v0.1 traps keep their codes and locations" {
     g.f.instructions[3] = ccam_m_trap("stop_here");
     g.f.instructions[2] = ccam_m_jump(3);
     CCAMMMachine t = run(g.p);
-    assert(traps(t, "explicit_trap", 3) && t.outcome.detail == "stop_here");
+    assert(traps(t, "explicit_trap", 3) && ccam_m_outcome(t).detail == "stop_here");
 }
 
 test "v0.2-M eval: step limit" {
     Prog g = prog(none_list(), none_list(), "void");
     emit(g, ccam_m_jump(0));
     CCAMMMachine m = run_with(g.p, ccam_m_config(25, 4, 0), ccam_m_input());
-    assert(traps(m, "step_limit_exceeded", 0) && m.steps == 25);
+    assert(traps(m, "step_limit_exceeded", 0) && ccam_m_steps(m) == 25);
 }
 
 test "v0.2-M eval: calls, recursion and call depth" {
     Prog g = factorial_program();
     assert(halts(run(g.p), 3628800));
     CCAMMMachine m = run_with(g.p, ccam_m_config(100000, 5, 0), ccam_m_input());
-    assert(traps(m, "call_depth_exceeded", 6) && m.outcome.function == "fact");
+    assert(traps(m, "call_depth_exceeded", 6) && ccam_m_outcome(m).function == "fact");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -111,8 +111,8 @@ test "v0.2-M eval: array bounds and lengths" {
 test "v0.2-M eval: byte strings" {
     CCAMMMachine m = run(bytes_program().p);
     assert(halts(m, 1));
-    assert(same_bytes(ccam_m_stdout(m), "helloel!-9223372036854775808"));
-    assert(m.trace.len() == 2 && m.trace[0].kind == CCAM_M_EV_STDOUT);
+    assert(same_bytes(ccam_m_stdout(m), "helloelhello-9223372036854775808"));
+    assert(ccam_m_trace(m).len() == 2 && ccam_m_trace(m)[0].kind == CCAM_M_EV_STDOUT);
 }
 
 test "v0.2-M eval: byte string traps" {
@@ -175,7 +175,7 @@ test "v0.2-M eval: checks report their diagnostic" {
     emit(g, ccam_m_check(0, 1));
     emit(g, ccam_m_instr("ret_void"));
     CCAMMMachine m = run(g.p);
-    assert(traps(m, "check_failed", 3) && m.outcome.detail == "1");
+    assert(traps(m, "check_failed", 3) && ccam_m_outcome(m).detail == "1");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -195,15 +195,15 @@ test "v0.2-M eval: effects follow the input record and form the trace" {
     input.args.push(ccam_m_ascii("b"));
     input.args.push(ccam_m_ascii(""));
     CCAMMMachine m = run_with(g.p, cfg(), input);
-    assert(m.outcome.kind == CCAM_M_OUT_EXIT && m.outcome.value == 3 && m.steps == 5);
-    assert(m.trace.len() == 2 && m.trace[0].kind == CCAM_M_EV_STDERR && same_bytes(m.trace[0].bytes, "err"));
-    assert(m.trace[1].kind == CCAM_M_EV_FLUSH);
+    assert(ccam_m_outcome(m).kind == CCAM_M_OUT_EXIT && ccam_m_outcome(m).value == 3 && ccam_m_steps(m) == 5);
+    assert(ccam_m_trace(m).len() == 2 && ccam_m_trace(m)[0].kind == CCAM_M_EV_STDERR && same_bytes(ccam_m_trace(m)[0].bytes, "err"));
+    assert(ccam_m_trace(m)[1].kind == CCAM_M_EV_FLUSH);
     assert(ccam_m_stdout(m).len() == 0);
     // The machine keeps its own copy of the input record.
     CCAMMMachine fresh = start(g.p, cfg(), input);
     input.args.push(ccam_m_ascii("late"));
     ccam_m_run(fresh);
-    assert(fresh.outcome.value == 3);
+    assert(ccam_m_outcome(fresh).value == 3);
 }
 
 test "v0.2-M eval: machine configuration and input are checked" {
@@ -226,7 +226,7 @@ test "v0.2-M eval: machine configuration and input are checked" {
         CCAMMMachineResult r = ccam_m_machine(ok, ccam_m_config(0, 1, 0), ccam_m_input());
         if (let m = r.machine) {
             ccam_m_run(m);
-            assert(traps(m, "step_limit_exceeded", 0) && m.steps == 0);
+            assert(traps(m, "step_limit_exceeded", 0) && ccam_m_steps(m) == 0);
         } else {
             assert(false);
         }
@@ -258,20 +258,20 @@ test "v0.2-M eval: an allocation within G must succeed, one beyond it traps" {
 test "v0.2-M eval: unreachable objects do not count against G (M-ENV-01)" {
     // 1,000 records of 24 bytes each, one live at a time: G = 48 suffices.
     CCAMMMachine m = run_with(loop_program(1000, false).p, ccam_m_config(1000000, 4, 48), ccam_m_input());
-    assert(halts(m, 1000) && m.peak_reachable == 24);
+    assert(halts(m, 1000) && ccam_m_peak_reachable(m) == 24);
     // Kept in a chain, the 3rd record exceeds 48.
     CCAMMMachine k = run_with(loop_program(1000, true).p, ccam_m_config(1000000, 4, 48), ccam_m_input());
-    assert(traps(k, "heap_exhausted", 5) && k.peak_reachable == 48);
+    assert(traps(k, "heap_exhausted", 5) && ccam_m_peak_reachable(k) == 48);
     CCAMMMachine big = run_with(loop_program(100, true).p, ccam_m_config(1000000, 4, 2400), ccam_m_input());
-    assert(halts(big, 100) && big.peak_reachable == 2400);
+    assert(halts(big, 100) && ccam_m_peak_reachable(big) == 2400);
 }
 
 test "v0.2-M eval: execution is deterministic (M-DET-01)" {
     Prog g = bytes_program();
     CCAMMMachine a = run(g.p);
     CCAMMMachine b = run(g.p);
-    assert(ccam_m_same_outcome(a.outcome, b.outcome) && ccam_m_same_trace(a.trace, b.trace));
-    assert(a.steps == b.steps && a.peak_reachable == b.peak_reachable && a.heap.len() == b.heap.len());
+    assert(ccam_m_same_outcome(ccam_m_outcome(a), ccam_m_outcome(b)) && ccam_m_same_trace(ccam_m_trace(a), ccam_m_trace(b)));
+    assert(ccam_m_steps(a) == ccam_m_steps(b) && ccam_m_peak_reachable(a) == ccam_m_peak_reachable(b) && ccam_m_heap_objects(a) == ccam_m_heap_objects(b));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -347,11 +347,11 @@ bool same_as_v01(List<CCAMFunction> fns, int max_steps, int max_depth) {
     while (!old.halted) { ccam_call_machine_step(old); }
     CCAMMMachine m = run_with(ccam_m_from_v01(fns, 0), ccam_m_config(max_steps, max_depth, 0), ccam_m_input());
     if (old.trap_code != "") {
-        return m.outcome.kind == CCAM_M_OUT_TRAP && m.outcome.trap == old.trap_code &&
-            m.outcome.function == old.trap_function && m.outcome.pc == old.trap_pc &&
-            m.outcome.detail == old.trap_detail && m.steps == old.steps;
+        return ccam_m_outcome(m).kind == CCAM_M_OUT_TRAP && ccam_m_outcome(m).trap == old.trap_code &&
+            ccam_m_outcome(m).function == old.trap_function && ccam_m_outcome(m).pc == old.trap_pc &&
+            ccam_m_outcome(m).detail == old.trap_detail && ccam_m_steps(m) == old.steps;
     }
-    return m.outcome.kind == CCAM_M_OUT_HALT && m.outcome.value == old.halt_value && m.steps == old.steps;
+    return ccam_m_outcome(m).kind == CCAM_M_OUT_HALT && ccam_m_outcome(m).value == old.halt_value && ccam_m_steps(m) == old.steps;
 }
 
 test "v0.2-M eval: v0.1 programs behave the same (M-SUB-01)" {
@@ -370,4 +370,29 @@ test "v0.2-M eval: v0.1 extensions are not v0.1" {
     List<CCAMFunction> fns = v01_factorial(3);
     fns[0].instructions[0] = ccam_instruction(CCAM_OP_EMIT_BYTES);
     assert(ccam_m_validate(ccam_m_from_v01(fns, 0)).error == "unknown_opcode");
+}
+
+test "v0.2-M eval: exit codes outside 0..255 are undecided (Q-E3)" {
+    List<int> codes = ccam_m_ints3(-1, 256, 255);
+    for (int i = 0; i < codes.len(); i += 1) {
+        Prog g = prog(names("exit", "", "", ""), names("int", "", "", ""), "int");
+        emit(g, ccam_m_const_i(1, codes[i]));
+        emit(g, ccam_m_effect(0, false, 0, "exit", ccam_m_ints1(1)));
+        emit(g, ccam_m_op1("ret", 1));
+        CCAMMMachine m = run(g.p);
+        if (codes[i] == 255) {
+            assert(ccam_m_outcome(m).kind == CCAM_M_OUT_EXIT && ccam_m_outcome(m).value == 255);
+        } else {
+            assert(traps(m, "effect_failed", 1) && ccam_m_outcome(m).detail == "undecided:Q-E3");
+        }
+    }
+}
+
+test "v0.2-M eval: v0.1 function names carry over (M-SUB-01)" {
+    List<CCAMFunction> fns = v01_factorial(5);
+    fns[1].name = "fact-" + char_str(0xC3) + char_str(0xBC) + " 1";
+    assert(same_as_v01(fns, 100000, 64));
+    List<CCAMFunction> deep = v01_factorial(10);
+    deep[1].name = "f" + char_str(0xE2) + char_str(0x82) + char_str(0xAC);
+    assert(same_as_v01(deep, 100000, 4));
 }

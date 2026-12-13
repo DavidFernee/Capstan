@@ -84,7 +84,7 @@ CCAMMProgram base() {
     c.push(ccam_m_op3("bytes_at", R_I0, R_S, R_I1));                           // 16
     c.push(ccam_m_op4("bytes_slice", R_S, R_S, R_I1, R_I1));                   // 17
     c.push(ccam_m_op3("bytes_concat", R_S, R_S, R_S));                         // 18
-    c.push(ccam_m_op2("bytes_from_byte", R_S, R_I0));                          // 19
+    c.push(ccam_m_bytes_lit(R_S, 0));                                          // 19 (bytes_from_byte is in the label vectors)
     c.push(ccam_m_op3("bytes_eq", R_B, R_S, R_S));                             // 20
     c.push(ccam_m_op3("bytes_cmp", R_I0, R_S, R_S));                           // 21
     c.push(ccam_m_op2("int_to_bytes", R_S, R_I0));                             // 22
@@ -281,9 +281,32 @@ test "v0.2-M: functions and the entry" {
     CCAMMProgram p = base();
     p.functions = new List<CCAMMFunction>();
     assert(verdict(p) == "no_functions");
+    // Function names follow v0.1 (M-SUB-01): any non-empty UTF-8 text without NUL, at most
+    // 1,024 bytes.
+    List<string> bad_names = new List<string>();
+    bad_names.push("");
+    bad_names.push("a" + char_str(0) + "b");
+    bad_names.push("x" + char_str(0xFF));
+    bad_names.push(char_str(0xC3));
+    bad_names.push(char_str(0xC0) + char_str(0x80));
+    bad_names.push(char_str(0xED) + char_str(0xA0) + char_str(0x80));
+    bad_names.push(char_str(0xF4) + char_str(0x90) + char_str(0x80) + char_str(0x80));
+    string long_name = "";
+    for (int i = 0; i < 1025; i += 1) { long_name = long_name + "n"; }
+    bad_names.push(long_name);
+    for (int i = 0; i < bad_names.len(); i += 1) {
+        p = base();
+        p.functions[1].name = bad_names[i];
+        assert(verdict(p) == "invalid_function_name");
+    }
     p = base();
-    p.functions[1].name = "a b";
-    assert(verdict(p) == "invalid_function_name");
+    p.functions[2].name = "f-" + char_str(0xC3) + char_str(0xBC) + " 1";
+    put(p, 32, ccam_m_call(0, false, p.functions[2].name, ccam_m_ints0()));
+    assert(verdict(p) == "ok");
+    p = base();
+    p.functions[2].name = long_name.slice(0, 1024);
+    put(p, 32, ccam_m_call(0, false, p.functions[2].name, ccam_m_ints0()));
+    assert(verdict(p) == "ok");
     p = base();
     p.functions[2].name = "helper";
     assert(verdict(p) == "duplicate_function");
@@ -668,13 +691,19 @@ test "v0.2-M: the validated program is a copy" {
     p.descriptors[0].fields[0].type = "bool";
     p.literals[0][0] = 999;
     if (let ok = v.validated) {
-        CCAMMResolved r = ccam_m_validated_copy(ok);
-        assert(r.functions[0].instructions[2].regs[2] == R_I1);
-        assert(r.descs[0].field_types[0].kind == CCAM_M_INT);
-        assert(r.literals[0][0] == 'h');
-        r.literals[0][0] = 0;
-        CCAMMResolved again = ccam_m_validated_copy(ok);
-        assert(again.literals[0][0] == 'h');
+        assert(ccam_m_v_functions(ok)[0].instructions[2].regs[2] == R_I1);
+        assert(ccam_m_v_descs(ok)[0].field_types[0].kind == CCAM_M_INT);
+        List<List<int>> lits = ccam_m_v_literals(ok);
+        assert(lits[0][0] == 'h');
+        // The accessors hand out copies: changing one changes nothing validated.
+        lits[0][0] = 0;
+        ccam_m_v_functions(ok)[0].instructions[2].regs[2] = 99;
+        ccam_m_v_descs(ok)[0].field_mutable[1] = true;
+        assert(ccam_m_v_literals(ok)[0][0] == 'h');
+        assert(ccam_m_v_functions(ok)[0].instructions[2].regs[2] == R_I1);
+        assert(!ccam_m_v_descs(ok)[0].field_mutable[1]);
+        assert(ccam_m_v_entry(ok) == 0 && ccam_m_v_manifest(ok).len() == 2);
+        assert(ccam_m_v_diagnostics(ok)[0].cwe == 125);
     } else {
         assert(false);
     }
