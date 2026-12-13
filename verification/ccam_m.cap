@@ -665,9 +665,8 @@ bool ccam_m_validate_descriptors(CCAMMCheck c, CCAMMProgram p, Map<int> names, L
                     for (int q = 0; q < r.members.len(); q += 1) {
                         if (r.members[q] == k) { return ccam_m_fail(c, "duplicate_variant_member"); }
                     }
-                    // The profile does not say whether a record may belong to two groups (Q-V2):
-                    // until it does, a record belongs to at most one.
-                    if (out[k].group != -1) { return ccam_m_fail(c, "undecided:Q-V2"); }
+                    // A record belongs to at most one group (amendment 1, G1-2, deciding Q-V2).
+                    if (out[k].group != -1) { return ccam_m_fail(c, "member_of_two_groups"); }
                     out[k].group = i;
                     r.members.push(k);
                 } else {
@@ -881,6 +880,8 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         int d = ccam_m_ref_of(c, r.descs, f.types[g[0]], CCAM_M_DESC_RECORD);
         if (d < 0) { return false; }
         if (r.descs[d].name != ins.name) { return ccam_m_fail(c, "descriptor_mismatch"); }
+        // §5a: the globals record is made once, by the machine, never by an instruction.
+        if (d == r.globals) { return ccam_m_fail(c, "globals_constructed"); }
         // The profile allows uninitialised fields (§5) but does not say whether `args` may be
         // shorter than the field list (Q-R1); until it does, every field is initialised.
         if (ins.args.len() != r.descs[d].field_types.len()) { return ccam_m_fail(c, "undecided:Q-R1"); }
@@ -1119,6 +1120,24 @@ bool ccam_m_terminal(string op) {
         op == "ret_void" || op == "trap";
 }
 
+// The successors of the instruction at `pc`; -1 for falling off the end of the function.
+List<int> ccam_m_successors(CCAMMRFunction f, int pc) {
+    CCAMMInstr ins = f.instructions[pc];
+    List<int> succ = new List<int>();
+    if (ins.op == "jump" || ins.op == "branch" || ins.op == "branch_none" || ins.op == "match_tag") {
+        for (int t = 0; t < ins.targets.len(); t += 1) { succ.push(ins.targets[t]); }
+    } else {
+        if (!ccam_m_terminal(ins.op)) {
+            if (pc + 1 >= f.instructions.len()) {
+                succ.push(-1);
+            } else {
+                succ.push(pc + 1);
+            }
+        }
+    }
+    return succ;
+}
+
 // No reachable instruction may fall off the end of its function (CCAM.md §3.1).
 bool ccam_m_validate_flow(CCAMMCheck c, CCAMMRFunction f) {
     int n = f.instructions.len();
@@ -1130,26 +1149,168 @@ bool ccam_m_validate_flow(CCAMMCheck c, CCAMMRFunction f) {
     while (next < work.len()) {
         int pc = work[next];
         next += 1;
-        CCAMMInstr ins = f.instructions[pc];
-        List<int> succ = new List<int>();
-        if (ins.op == "jump" || ins.op == "branch" || ins.op == "branch_none" || ins.op == "match_tag") {
-            for (int t = 0; t < ins.targets.len(); t += 1) { succ.push(ins.targets[t]); }
-        } else {
-            if (!ccam_m_terminal(ins.op)) {
-                if (pc + 1 >= n) {
-                    c.pc = pc;
-                    return ccam_m_fail(c, "falls_off_function");
-                }
-                succ.push(pc + 1);
-            }
-        }
+        List<int> succ = ccam_m_successors(f, pc);
         for (int s = 0; s < succ.len(); s += 1) {
+            if (succ[s] < 0) {
+                c.pc = pc;
+                return ccam_m_fail(c, "falls_off_function");
+            }
             if (!seen[succ[s]]) {
                 seen[succ[s]] = true;
                 work.push(succ[s]);
             }
         }
     }
+    return ccam_m_validate_case_blocks(c, f);
+}
+
+// G1-1, review of #1103: each case of a match_tag starts its own block, entered only from that
+// match_tag. Its targets are distinct, none is the function's first instruction (entered on
+// call), and no other instruction jumps or falls through to one. So a case's code runs only
+// after its own narrowing, and never after another case's.
+bool ccam_m_validate_case_blocks(CCAMMCheck c, CCAMMRFunction f) {
+    int n = f.instructions.len();
+    List<int> preds = new List<int>(n, 0);
+    preds[0] = 1;
+    for (int pc = 0; pc < n; pc += 1) {
+        List<int> succ = ccam_m_successors(f, pc);
+        for (int s = 0; s < succ.len(); s += 1) {
+            if (succ[s] >= 0) {
+                int t = succ[s];
+                preds[t] += 1;
+            }
+        }
+    }
+    for (int pc = 0; pc < n; pc += 1) {
+        CCAMMInstr ins = f.instructions[pc];
+        if (ins.op != "match_tag") { continue; }
+        c.pc = pc;
+        for (int k = 0; k < ins.targets.len(); k += 1) {
+            for (int j = 0; j < k; j += 1) {
+                if (ins.targets[j] == ins.targets[k]) { return ccam_m_fail(c, "match_case_shared"); }
+            }
+        }
+        for (int k = 0; k < ins.targets.len(); k += 1) {
+            if (preds[ins.targets[k]] != 1) { return ccam_m_fail(c, "match_case_entered_elsewhere"); }
+        }
+    }
+    c.pc = -1;
+    return true;
+}
+
+// Definite assignment of the globals (§5a; SPEC: reading a constant before it has a value is a
+// compile error, CWE-457; review of #1103). Every function other than init runs after init has
+// returned. So the validator proves, over init's control flow, that:
+// - no `init_global` writes a field that may already be written (no second write, in a loop
+//   or otherwise);
+// - no `get_global` in init, and no function init calls (directly or through others), reads a
+//   field that is not written on every path to that point;
+// - every field is written on every path to init's `ret_void`.
+// The evaluator's `already_initialised` and `uninitialised_field` traps for globals are then
+// unreachable in a validated program, and stay as defensive checks.
+bool ccam_m_validate_globals_init(CCAMMCheck c, CCAMMResolved r) {
+    int nf = r.descs[r.globals].field_types.len();
+    // The fields each function may read, itself or through its callees (a fixed point over the
+    // call graph; init is never called).
+    List<List<bool>> reads = new List<List<bool>>();
+    for (int i = 0; i < r.functions.len(); i += 1) {
+        List<bool> rd = new List<bool>(nf, false);
+        CCAMMRFunction f = r.functions[i];
+        for (int k = 0; k < f.instructions.len(); k += 1) {
+            if (f.instructions[k].op == "get_global") { rd[f.instructions[k].imm] = true; }
+        }
+        reads.push(rd);
+    }
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        for (int i = 0; i < r.functions.len(); i += 1) {
+            CCAMMRFunction f = r.functions[i];
+            for (int k = 0; k < f.callees.len(); k += 1) {
+                int callee = f.callees[k];
+                if (callee < 0) { continue; }
+                for (int q = 0; q < nf; q += 1) {
+                    if (reads[callee][q] && !reads[i][q]) {
+                        reads[i][q] = true;
+                        changed = true;
+                    }
+                }
+            }
+        }
+    }
+    // Forward analysis over init: `must` (written on every path) shrinks and `may` (written on
+    // some path) grows as states join, so a failure found on the way is a failure at the fixed
+    // point.
+    CCAMMRFunction init = r.functions[r.init];
+    c.function = r.init;
+    int n = init.instructions.len();
+    List<bool> visited = new List<bool>(n, false);
+    List<List<bool>> must = new List<List<bool>>();
+    List<List<bool>> may = new List<List<bool>>();
+    for (int pc = 0; pc < n; pc += 1) {
+        must.push(new List<bool>(nf, false));
+        may.push(new List<bool>(nf, false));
+    }
+    visited[0] = true;
+    List<int> work = new List<int>();
+    work.push(0);
+    int next = 0;
+    while (next < work.len()) {
+        int pc = work[next];
+        next += 1;
+        c.pc = pc;
+        CCAMMInstr ins = init.instructions[pc];
+        List<bool> m = new List<bool>();
+        List<bool> y = new List<bool>();
+        for (int q = 0; q < nf; q += 1) {
+            m.push(must[pc][q]);
+            y.push(may[pc][q]);
+        }
+        if (ins.op == "init_global") {
+            if (y[ins.imm]) { return ccam_m_fail(c, "global_written_twice"); }
+            m[ins.imm] = true;
+            y[ins.imm] = true;
+        }
+        if (ins.op == "get_global" && !m[ins.imm]) { return ccam_m_fail(c, "global_read_before_init"); }
+        if (ins.op == "call") {
+            int callee = init.callees[pc];
+            for (int q = 0; q < nf; q += 1) {
+                if (reads[callee][q] && !m[q]) { return ccam_m_fail(c, "global_read_before_init"); }
+            }
+        }
+        if (ins.op == "ret_void") {
+            for (int q = 0; q < nf; q += 1) {
+                if (!m[q]) { return ccam_m_fail(c, "global_not_initialised"); }
+            }
+        }
+        List<int> succ = ccam_m_successors(init, pc);
+        for (int s = 0; s < succ.len(); s += 1) {
+            int t = succ[s];
+            bool grew = false;
+            if (!visited[t]) {
+                visited[t] = true;
+                for (int q = 0; q < nf; q += 1) {
+                    must[t][q] = m[q];
+                    may[t][q] = y[q];
+                }
+                grew = true;
+            } else {
+                for (int q = 0; q < nf; q += 1) {
+                    if (must[t][q] && !m[q]) {
+                        must[t][q] = false;
+                        grew = true;
+                    }
+                    if (!may[t][q] && y[q]) {
+                        may[t][q] = true;
+                        grew = true;
+                    }
+                }
+            }
+            if (grew) { work.push(t); }
+        }
+    }
+    c.function = -1;
+    c.pc = -1;
     return true;
 }
 
@@ -1256,6 +1417,8 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
             for (int k = 0; k < r.descs[gd].field_mutable.len(); k += 1) {
                 if (r.descs[gd].field_mutable[k]) { return ccam_m_fail(c, "invalid_globals"); }
             }
+            // Made only by the machine (§5a), so never a variant member.
+            if (r.descs[gd].group != -1) { return ccam_m_fail(c, "globals_in_group"); }
             r.globals = gd;
         } else {
             return ccam_m_fail(c, "invalid_globals");
@@ -1299,6 +1462,8 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
         c.pc = -1;
         if (!ccam_m_validate_flow(c, f)) { return false; }
     }
+    // Globals (§5a): every constant is written exactly once, and read only once written.
+    if (r.globals >= 0 && !ccam_m_validate_globals_init(c, r)) { return false; }
     // Labels (§4), checked by the independent label checker on the resolved program.
     CCAMMLabelResult lr = ccam_m_check_labels(r.descs, r.functions);
     if (!lr.ok) {

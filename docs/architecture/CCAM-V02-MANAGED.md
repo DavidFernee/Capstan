@@ -160,10 +160,15 @@ descriptor, all of whose fields are immutable, and an **init** function, which t
 arguments, returns nothing, is not the entry and is called by no instruction. Before anything
 runs, the machine allocates the globals record with every field uninitialised and runs init;
 when init returns, the entry starts. `init_global` writes a field once and is valid only in
-init; a second write traps `already_initialised`. `get_global` reads a field and traps
-`uninitialised_field` if it is unset (SPEC makes reading a constant before it has a value a
-compile error, CWE-457, so the trap is defensive). The globals record is a root. No instruction
-can change a constant after init.
+init. `get_global` reads a field. The validator proves definite assignment over init's control
+flow (SPEC makes reading a constant before it has a value a compile error, CWE-457): no field is
+written twice on any path, loops included; nothing init reads, itself or through the functions
+it calls, is read before it is written on every path; and every field is written on every path
+to init's return. So a second write (`already_initialised`) and a read of an unset field
+(`uninitialised_field`) are validation errors, and the evaluator's traps for them are only
+defensive. The globals record is made by the machine alone: no `new_record` builds one, and it
+is no variant member. The globals record is a root. No instruction can change a constant after
+init.
 
 ## 6. Instructions
 
@@ -195,9 +200,9 @@ the first failing check determines the trap.
 | `branch_none` | `src, if_none, if_some` | |
 | `box`, `unbox` | `dst, src` | for `int?` and `bool?`; `unbox` traps `none_unwrapped` on `None`. |
 | `as_group` | `dst, src` | `src` is `ref D`, `dst` is `ref G`, and D is a member of G. Cannot fail. |
-| `match_tag` | `obj, cases` | `obj` is a non-optional `ref G`; `cases` lists every member of G exactly once as `{desc, dst, target}`. Writes the narrowed `ref D` to the case's `dst` and jumps to its `target`. No default. A terminator. |
-| `get_global` | `dst, field` | §5a; traps `uninitialised_field` if unset. |
-| `init_global` | `field, src` | §5a; only in init; traps `already_initialised` on a second write. |
+| `match_tag` | `obj, cases` | `obj` is a non-optional `ref G`; `cases` lists every member of G exactly once as `{desc, dst, target}`. Writes the narrowed `ref D` to the case's `dst` and jumps to its `target`. No default. A terminator. Each case's target is distinct and is entered only from this `match_tag` (no other jump, branch or fall-through reaches it, and it is not the function's first instruction). |
+| `get_global` | `dst, field` | §5a; a read before the write is a validation error (defensive trap `uninitialised_field`). |
+| `init_global` | `field, src` | §5a; only in init; a second write is a validation error (defensive trap `already_initialised`). |
 | `ref_same` | `dst, a, b` | identity equality, for policy-grant role binding only (SPEC: struct identity is not a general `==`). |
 | `check` | `cond, diag` | if `cond` is false, trap `check_failed` with detail `diag` (section 10). |
 | `secret_eq` | `dst, a, b` | constant-time comparison obligation (section 11). |
