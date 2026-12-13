@@ -653,6 +653,18 @@ else
   bad "CCAM multi-function evaluator" "$out"
 fi
 
+section "Capstan-native verification: CCAM v0.2-M validator (managed profile)"
+if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m.cap" "$ROOT/verification/ccam_m_validate_tests.cap" 2>&1)"; then
+  ok "v0.2-M descriptors, register types, closed instructions, entry and manifest, undecided constructs rejected"
+else
+  bad "CCAM v0.2-M validator" "$out"
+fi
+if out="$($PY "$ROOT/tests/test_ccam_m_schema.py" 2>&1)"; then
+  ok "v0.2-M closed schema agrees with the validator"
+else
+  bad "CCAM v0.2-M schema" "$out"
+fi
+
 section "Capstan-native verification: Bosun bounded storage kernel"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/lib/bosun/storage.cap" 2>&1)"; then
   ok "bounded regions, aggregate admission, independent flat oracle, typed bytes and reset semantics"

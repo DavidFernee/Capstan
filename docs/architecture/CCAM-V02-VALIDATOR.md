@@ -1,0 +1,117 @@
+# CCAM v0.2-M validator and evaluator: implementation notes and open questions
+
+**Status:** implementation record for RFC §21.3 step 1 (decision 1 of 13 December 2026,
+`DECISIONS-2026-12-13.md`). The profile is [CCAM-V02-MANAGED.md](CCAM-V02-MANAGED.md); this
+document does not change it. It says how the Capstan implementation reads the profile, which
+points the profile leaves open, and how each open point is handled until the project owner
+decides it.
+
+**Rule for open points:** where the profile does not decide something the validator must decide,
+the construct is **rejected** with the error `undecided:<question>`. Nothing undecided is
+admitted, and nothing here chooses a semantics on the owner's behalf. Each question in §4 has
+the fail-closed handling in force and, where one exists, the reading the text seems to point to.
+
+## 1. Files
+
+| File | Contents |
+|---|---|
+| `verification/ccam_m.cap` | In-memory program document, register type parser, descriptor table, instruction and control-flow validation, the `CCAMMValidated` capability that only the validator creates |
+| `verification/ccam_m_validate_tests.cap` | Validator conformance vectors: an accepted program using every admitted construct, and negative vectors for each rule |
+| `docs/architecture/ccam-v0.2-m.schema.json` | The closed JSON schema of the program document |
+| `tests/test_ccam_m_schema.py` | Keeps the schema in agreement with the validator (opcode sets, closed objects, type-tag pattern; with `jsonschema` installed, sample documents and negative controls) |
+
+As for v0.1, the validator checks the in-memory form; a JSON decoder following
+[CCAM-JSON-DECODER.md](CCAM-JSON-DECODER.md) is separate work.
+
+## 2. Program document
+
+A program is an object with exactly `profile` (`"ccam-0.2-m"`, §14), `entry`, `manifest`,
+`descriptors`, `literals`, `diagnostics` and `functions`.
+
+- **Manifest:** distinct capability kinds (§8). The entry function's parameters are exactly one
+  `cap K` per manifest entry, in manifest order, and it returns `int` or `void`. A register type
+  `cap K` for a kind not in the manifest is rejected, since no such capability can exist.
+- **Descriptors** (§3): `{"kind": "record", "name", "fields": [{"type", "mutable"}]}`,
+  `{"kind": "array", "name", "element"}`, `{"kind": "variant_group", "name", "members"}`. Names
+  are 1–256 bytes of `[A-Za-z_][A-Za-z0-9_.:]*`, compared byte for byte. A type may name any
+  declared descriptor, so recursion through references is allowed.
+- **Register types** (§2): `int`, `bool`, `int?`, `bool?`, `ref D`, `ref D?`, `bytes L`,
+  `bytes L?`, `cap K`; `void` only as a return type. Nothing else parses.
+- **Literal table:** byte strings, each byte 0–255. **Diagnostic table** (§10): message (1–4,096
+  bytes), CWE (≥ 1) and location.
+
+Instruction objects carry the profile's field names (§6). The in-memory form keeps them in fixed
+positions:
+
+| Opcode | `regs` | other parts |
+|---|---|---|
+| v0.1 opcodes | as CCAM.md §3.1, in field order | `imm` = `value` (`const_i`), `flag` = `value` (`const_b`), `targets`, `name` = `function`/`reason`, `args` |
+| `new_record` | `dst` | `name` = `desc`, `args` |
+| `get_field` / `set_field` | `dst, obj` / `obj, src` | `imm` = `field` |
+| `new_array` | `dst, len, init` | `name` = `desc` |
+| `array_len`, `array_get`, `array_set`, `array_copy` | field order | |
+| `bytes_lit` | `dst` | `imm` = `literal` |
+| `bytes_len`, `bytes_at`, `bytes_slice`, `bytes_concat`, `bytes_from_byte`, `bytes_eq`, `bytes_cmp`, `int_to_bytes`, `secret_eq` | field order | |
+| `relabel` | `dst, src` | `name` = `via` |
+| `some`, `unwrap`, `box`, `unbox`, `const_none` | field order | |
+| `branch_none` | `src` | `targets` = `if_none, if_some` |
+| `check` | `cond` | `imm` = `diag` |
+| `effect` | `dst` (if not null), `cap` | `name` = `operation`, `args` |
+
+Every part an opcode does not use must hold its default, which is the in-memory form of the
+schema's closed objects (`instruction_shape`).
+
+## 3. Rules implemented
+
+All of CCAM v0.1's static rules (CCAM.md §3.1) carry over unchanged, including the
+fall-through rule (a reachable non-terminal instruction needs a successor; a reachable infinite
+loop is allowed). `effect` is not treated as terminal, even `exit`: a successor is required.
+
+The profile's rules, with the reading taken where the text needs one:
+
+- Types are exact; there are no implicit conversions (§2). `move` needs identical types, so
+  `ref D` never moves into `ref D?` (only `some` converts).
+- `new_record`: `dst` is `ref D` for the record named by `desc`; one argument per field, each of
+  the field's exact type (see Q-R1). `get_field`/`set_field`: a non-optional `ref D` (Q-R2), a
+  field index in range, the field's exact type; `set_field` only on a mutable field.
+- Arrays: `new_array` needs `ref A` for the array named by `desc`, an `int` length and an `init`
+  of the element type. `array_copy` needs both arrays of the same descriptor (layouts are nominal,
+  §1). Arrays cannot hold capabilities (§8: only records that declare a capability field).
+- `some`/`unwrap` convert between `ref D` and `ref D?`, and `bytes L` and `bytes L?`; `box`
+  converts `int`/`bool` into `int?`/`bool?` (§2, §6). `const_none` and `branch_none` need an
+  optional type.
+- Byte strings: `bytes_slice` preserves the type, `int_to_bytes` gives `bytes trusted`,
+  `bytes_from_byte` gives only `trusted` or `tainted`, `bytes_eq`/`bytes_cmp` refuse `secret`.
+- **Label admission (step 1, first pull request):** until the independent label checker is part
+  of validation, `trusted` is the only label admitted anywhere (`label_not_admitted`), and
+  `bytes_concat` takes only `trusted` operands. This keeps every intermediate stage fail-closed.
+- Effects: `out.write_stdout` and `out.write_stderr` take one `bytes trusted` or `bytes log`
+  (§4 rule 2: terminal output) and give nothing; `out.flush()` and `exit.exit(int)` give nothing;
+  `args.arg_count()` gives `int`; `env.secret_env(bytes trusted)` gives `bytes secret?` (§8). An
+  operation of another kind or name is `unknown_effect`; the remaining operations of the §8 table
+  are undecided (Q-E1).
+
+## 4. Open questions for the project owner
+
+Each is a point the validator or evaluator must decide and the profile does not. The handling
+in force is fail-closed.
+
+| Id | Question | Handling now |
+|---|---|---|
+| Q-V1 | **Variant groups.** No instruction converts a member's `ref D` into `ref G` or back, and `match_tag`'s `desc_targets` has no stated form; it is not said whether `get_field` applies to `ref G` | `match_tag` rejected; `ref G` is a valid type that no instruction can fill |
+| Q-V2 | May a record belong to more than one variant group? | At most one |
+| Q-R1 | May `new_record` take fewer arguments than fields? §5 allows uninitialised fields and `get_field` checks for one, but §6 does not say how one arises | Exactly one argument per field |
+| Q-R2 | `get_field` checks "`obj` non-`None`", which implies an optional object, but no trap is named for `None` | Only non-optional `ref D` |
+| Q-R3 | `ref_same` is "for policy-grant role binding only", which a validator cannot check; which operand types it takes is not said | Rejected |
+| Q-O1 | `unbox` lists no check and names no trap for `None`; and whether `some`/`unwrap` also apply to `int?`/`bool?` | `unbox` rejected; `some`/`unwrap` only for `ref` and `bytes` |
+| Q-G1 | **Globals.** "A record held in a distinguished root the entry frame receives": as which parameter, with which initial field values? | Programs have no globals |
+| Q-E1 | **Effect signatures.** `arg(i, max)` (result optional? out of range?), `env(name, max)` (an over-long value?), `read_line`/`read_bytes` (labels, optional results, limits), `read_file(path, max)` (the path's label; the path types of 9 December say no string names a place), `write_file` and the "typed writers" (labels; paths), `random_bytes` (label), and when `effect_failed` is raised | Rejected (`undecided:Q-E1`) |
+| Q-E2 | §4 makes terminal output accept `trusted` and `log`. The language now separates `print` (computed parts encoded by the compiler) from `stdout_write` (a data channel taking trusted text only). Which does `write_stdout` model, and does `write_stderr` take the same labels? | As the profile says: `trusted` and `log`, for both |
+| Q-L1 | **Concatenation labels.** §4 rule 4 defers to SPEC, whose rule depends on whether a trusted operand is fixed text: `LogText` and `CsvText` join only fixed text, while `Html` joins any trusted `string`. CCAM types do not distinguish fixed text | (Label checker) `trusted+trusted`, `tainted` with `trusted`/`tainted` → `tainted`, `html+html`, `html+trusted` → `html`, `log+log`, `csv+csv`; `log+trusted` and `csv+trusted` rejected |
+| Q-L2 | **`relabel`.** Does it run the named sanitiser (escaping changes the bytes; `validate_*` gives an optional), or only change the label of bytes an `intrinsic` produced? §4's table also lets "any" label become `tainted`, which would let `secret` bytes out through a validator, against rule 3 | Rejected (the label checker admits only `via: "taint"` from a non-secret label, which changes no byte) |
+| Q-L3 | **`trust`.** §4 lowers `trust(t, reason)` to an audited `relabel`; the owner has since made `trust()` a compile error in release builds and decided to delete it (S0–S5, 8–9 December) | No audited relabel is admitted |
+| Q-L4 | Which labels may a literal carry? A `secret` literal is a hard-coded credential; `html`/`log`/`csv` literals are fixed text, which SPEC accepts | (Label checker) `trusted`, `tainted`, `html`, `log`, `csv` |
+| Q-L5 | `sql` and `shell` have no source type left (sink types; `sql_query`/`run` take literals) and no rule in the profile | Rejected wherever they appear |
+| Q-S1 | Does `bytes_len` "read the bytes" of a `secret` (SPEC: operand lengths are public)? May `bytes_slice`/`bytes_concat` copy secret bytes into another `secret`? | Rejected for `secret` |
+| Q-S2 | `secret_eq`'s operand labels (SPEC: `secret_eq(secret, other)`) | (Label checker) both `secret` |
+| Q-I1 | **Intrinsics.** The closed table is not enumerated; the passwordless decision of 8 December removed password hashing, so §4's "a password hash record is `trusted`" no longer applies | Rejected |
