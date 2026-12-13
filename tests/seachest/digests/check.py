@@ -200,7 +200,7 @@ def build_run(capstanc, cc, flags, d, name, files, opts=(), native=False, check=
     if r.returncode != 0:
         print(f"FAIL build of {name}:\n" + (r.stdout + r.stderr)[-1500:])
         sys.exit(1)
-    os.chmod(exe, 0o755)
+    os.chmod(exe, 0o700)
     return exe
 
 
