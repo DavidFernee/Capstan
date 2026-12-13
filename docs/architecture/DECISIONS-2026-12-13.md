@@ -27,6 +27,24 @@ David Fernée made these decisions in his conversation with the Claude review se
 5. **Merge the queue and report the repository state** (08:31), and **continue concurrency
    (v0.7) today, provided the pull requests get in** (10:52).
 
+6. **CCAM v0.2-M amendment, group 1 accepted as a set** (11:54), the fifteen answers of
+   `docs/proposals/CCAM-V02-M-AMENDMENT-1.md` (#1100) needed to start §21.3 step 2. Among them:
+   a variant converts to its group only through an explicit instruction, and `match_tag` must
+   list every variant, so type confusion cannot be written; constants become write-once globals
+   set by a generated `init` before the entry; `relabel` is deleted, so every label change is an
+   intrinsic that computes its result (escapers, validators, `taint`); `trust()` is deleted.
+   **The profile is completed in place as `ccam-0.2-m`** rather than renumbered, since no proof
+   is yet stated against it.
+7. **The password builtins are removed** (11:54): `hash_password` and `needs_rehash` leave the
+   language, recording in the repository the passwordless decision of 8 December 2026 ("no
+   password authentication anywhere in Capstan"). SPEC is updated by the pull request that
+   removes them.
+8. **Directories reach programs as already-open handles** (11:54): a program never opens a path
+   string taken from its command line. Whatever launches the program (`bin/capstan`, or the
+   shell) opens the directory and passes the handle, as WASI preopens do; `main` receives only
+   the handle. Done as a follow-up immediately after #1074; it removes the two CodeQL
+   path-injection alerts by removing the pattern, not by dismissing them.
+
 ## Recorded for review, not a decision of David's
 
 - **#1074, CSOURCE-V0.2 §12 option B** (test authority only in a separately built test
