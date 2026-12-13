@@ -2365,7 +2365,7 @@ else bad "test runner" "exit $code: $out"; fi
 
 section "fmt"
 F="$ROOT/build/capstanfmt"
-if "$C" build -o "$tmp/fmt.c" "$ROOT/tools/fmt.cap" >"$tmp/log" 2>&1 && "$CC" $WFLAGS "$tmp/fmt.c" -o "$F" 2>>"$tmp/log"; then
+if "$C" build -o "$tmp/fmt.c" "$ROOT/tools/fmt.cap" >"$tmp/log" 2>&1 && "$CC" $WFLAGS "$tmp/fmt.c" -o "$F.bin" 2>>"$tmp/log"; then
   if [[ "$(grep -c 'warning\[' "$tmp/log")" == 1 ]] && grep -q 'warning\[AUDIT\]' "$tmp/log"; then ok "formatter builds warning-free C; its single trust() is reported as AUDIT"
   else bad "fmt build" "expected exactly one AUDIT warning: $(head -3 "$tmp/log")"; fi
 else bad "fmt build" "$(head -3 "$tmp/log")"; fi
@@ -2484,7 +2484,7 @@ esac
 section "lsp"
 L="$ROOT/build/capstan-lsp"
 LSP_SRC="$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,seachest_embed}.cap) $ROOT/lib/seachest/sha256.cap $ROOT/compiler/seachest_pin.cap $ROOT/compiler/privileged_pin.cap $ROOT/build/privileged_table.cap $ROOT/compiler/authority_production.cap $ROOT/tools/lsp.cap"
-if "$C" build -o "$tmp/lsp.c" $LSP_SRC >"$tmp/log" 2>&1 && "$CC" $WFLAGS "$tmp/lsp.c" -o "$L" 2>>"$tmp/log"; then
+if "$C" build -o "$tmp/lsp.c" $LSP_SRC >"$tmp/log" 2>&1 && "$CC" $WFLAGS "$tmp/lsp.c" -o "$L.bin" 2>>"$tmp/log"; then
   if [[ ! -s "$tmp/log" ]]; then ok "language server builds with no warnings and no trust(); warning-free C"; else bad "lsp build" "$(head -3 "$tmp/log")"; fi
 else bad "lsp build" "$(head -3 "$tmp/log")"; fi
 if out="$($PY "$ROOT/tests/lsp/sessions.py" "$L" 2>&1)"; then ok "$out"; else bad "lsp sessions" "$out"; fi
