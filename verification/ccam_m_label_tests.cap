@@ -143,19 +143,43 @@ test "v0.2-M labels: errors are located, in every function" {
 }
 
 test "v0.2-M labels: the concatenation table is closed" {
-    // Every pair of the eight labels: only the listed pairs have a result.
-    int defined = 0;
-    int undecided = 0;
+    // The full 64-entry table, row a (left operand) by column b (right operand), labels in the
+    // order trusted, tainted, secret, html, log, csv, sql, shell. 0: rejected; -1: undecided
+    // (Q-L1); otherwise the result label.
+    int t = CCAM_M_LABEL_TRUSTED;
+    int u = CCAM_M_LABEL_TAINTED;
+    int h = CCAM_M_LABEL_HTML;
+    int l = CCAM_M_LABEL_LOG;
+    int c = CCAM_M_LABEL_CSV;
+    List<List<int>> want = new List<List<int>>();
+    want.push(ints8(t, u, 0, h, -1, -1, 0, 0));     // trusted
+    want.push(ints8(u, u, 0, 0, 0, 0, 0, 0));       // tainted
+    want.push(ints8(0, 0, 0, 0, 0, 0, 0, 0));       // secret
+    want.push(ints8(h, 0, 0, h, 0, 0, 0, 0));       // html
+    want.push(ints8(-1, 0, 0, 0, l, 0, 0, 0));      // log
+    want.push(ints8(-1, 0, 0, 0, 0, c, 0, 0));      // csv
+    want.push(ints8(0, 0, 0, 0, 0, 0, 0, 0));       // sql
+    want.push(ints8(0, 0, 0, 0, 0, 0, 0, 0));       // shell
     for (int a = 1; a <= 8; a += 1) {
         for (int b = 1; b <= 8; b += 1) {
             int r = ccam_m_concat_label(a, b);
-            if (r > 0) { defined += 1; }
-            if (r == -1) { undecided += 1; }
-            if (a == CCAM_M_LABEL_SECRET || b == CCAM_M_LABEL_SECRET) { assert(r == 0); }
-            if (r == CCAM_M_LABEL_TRUSTED) { assert(a == CCAM_M_LABEL_TRUSTED && b == CCAM_M_LABEL_TRUSTED); }
+            if (r != want[a - 1][b - 1]) { println("concat " + int_to_str(a) + "+" + int_to_str(b)); }
+            assert(r == want[a - 1][b - 1]);
         }
     }
-    assert(defined == 9 && undecided == 4);
+}
+
+List<int> ints8(int a, int b, int c, int d, int e, int f, int g, int h) {
+    List<int> x = new List<int>();
+    x.push(a);
+    x.push(b);
+    x.push(c);
+    x.push(d);
+    x.push(e);
+    x.push(f);
+    x.push(g);
+    x.push(h);
+    return x;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -257,8 +281,10 @@ test "v0.2-M secrets: reclaimed secrets are wiped" {
         }
     }
     // The secret read from API_KEY becomes unreachable at instruction 10; the allocation at 12
-    // reclaims it. The other secret is still in a register and is not reclaimed.
+    // reclaims it. The other secret is still in a register and is not reclaimed; it is zeroed
+    // when the run ends, as is the machine's copy of the environment.
     assert(wiped_secrets == 1 && !ccam_m_collector_defect(m));
+    assert(ccam_m_exit_wipes(m) == 1 && ccam_m_input_wiped(m));
     // Kept, neither is reclaimed: wiping is due at reuse of storage, not before.
     CCAMMMachine k = run_with(secret_program(true).p, c, secrets(WITNESS, WITNESS));
     for (int i = 0; i < ccam_m_reclaimed(k).len(); i += 1) { assert(ccam_m_reclaimed(k)[i].label != CCAM_M_LABEL_SECRET); }
