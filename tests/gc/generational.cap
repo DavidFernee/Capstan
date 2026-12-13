@@ -1,0 +1,93 @@
+// spec: memory.gc
+// Old objects stored into after they have survived collections: a struct field (plain and
+// compound assignment), a list element (set, insert, remove), a map value (new key and an
+// existing key), an enum payload, a struct and an enum literal whose fields allocate, and a
+// list grown while old. Run with CAPSTAN_GC_STRESS and CAPSTAN_GC_GEN_VERIFY=1: every minor
+// collection is checked against a full one (docs/architecture/GENERATIONAL-GC.md).
+struct Box { string name; Box? next; List<string> items; }
+enum Shape { Circle(string label), Square(Box box), Empty }
+struct Holder { Shape shape; int count; Map<string> names; }
+// An unboxed int? (two words) before a reference: the reference's offset counts them.
+struct Tally { int? best; List<int> hist; Box? owner; bool? seen; string note; }
+
+string label(Shape s) {
+    match (s) {
+        case Circle(l) { return "circle " + l; }
+        case Square(b) { return "square " + b.name; }
+        case Empty { return "empty"; }
+    }
+}
+
+// A generic list instantiated at int (rv33 NOTE): generics are monomorphised before code
+// generation, so its storage is an integer list's on both backends, and the stores into it
+// below (which the native backend leaves without a barrier in user code) are into
+// pointer-free storage.
+List<T> filled<T>(T v, int n) {
+    List<T> out = new List<T>();
+    for (int i = 0; i < n; i += 1) { out.push(v); }
+    return out;
+}
+
+Box fresh_box(string name) {
+    return new Box{name: name + "-" + int_to_str(name.len()), next: none, items: new List<string>()};
+}
+
+int main() {
+    Box b = fresh_box("first");
+    Holder h = new Holder{shape: Shape.Circle("start"), count: 0, names: new Map<string>()};
+    List<Box> boxes = new List<Box>();
+    List<Shape> circles = new List<Shape>();
+    List<int> generic_ints = filled(0, 8);
+    Tally t = new Tally{best: none, hist: new List<int>(), owner: none, seen: none, note: "start"};
+    for (int i = 0; i < 200; i += 1) {
+        string _junk = "junk " + int_to_str(i) + " " + int_to_str(i * i);
+        b.name = "name" + int_to_str(i);
+        b.name += "!";
+        b.items.push("item" + int_to_str(i));
+        if (b.items.len() > 3) { b.items[1] = "replaced" + int_to_str(i); }
+        if (b.items.len() > 6) { b.items.insert(2, "inserted" + int_to_str(i)); }
+        if (b.items.len() > 9) { string _gone = b.items.remove_at(0); }
+        b.next = fresh_box("next" + int_to_str(i));
+        h.names.set("fixed", "value" + int_to_str(i));
+        h.names.set("k" + int_to_str(i % 7), "v" + int_to_str(i));
+        h.names.set("g" + int_to_str(i), "grow" + int_to_str(i));   // the map grows while old
+        // Each store into an old object is followed by an allocation before any other store
+        // into the same object, so a missing barrier is not hidden by the next one.
+        h.count += 1;
+        h.shape = Shape.Square(fresh_box("sq" + int_to_str(i)));
+        // The payload is the last allocation: the variant's block, allocated before it, may
+        // have been promoted by then.
+        circles.push(Shape.Circle("c" + int_to_str(i)));
+        t.best = i * 3;
+        t.hist.push(i);
+        generic_ints[i % 8] = i * 1000003;
+        if (t.hist.len() > 5) { t.hist[2] = i * 7; }
+        t.seen = i % 2 == 0;
+        t.owner = fresh_box("own" + int_to_str(i));
+        t.note = "note" + int_to_str(i);
+        boxes.push(new Box{name: "lit" + int_to_str(i), next: fresh_box("in" + int_to_str(i)), items: new List<string>()});
+        if (boxes.len() > 2) { boxes[1] = fresh_box("swap" + int_to_str(i)); }
+    }
+    int bad = 0;
+    if (b.name != "name199!") { bad += 1; }
+    if (let n = b.next) { if (n.name != "next199-7") { bad += 1; } } else { bad += 1; }
+    if (let v = h.names.get("fixed")) { if (v != "value199") { bad += 1; } } else { bad += 1; }
+    if (h.names.keys().len() != 208) { bad += 1; }
+    if (let gv = h.names.get("g150")) { if (gv != "grow150") { bad += 1; } } else { bad += 1; }
+    for (int j = 0; j < boxes.len(); j += 1) {
+        if (let inner = boxes[j].next) {
+            if (inner.name != "in" + int_to_str(j) + "-" + int_to_str(2 + int_to_str(j).len())) { bad += 1; }
+        } else if (j != 1) { bad += 1; }
+    }
+    for (int k = 0; k < circles.len(); k += 1) {
+        if (label(circles[k]) != "circle c" + int_to_str(k)) { bad += 1; }
+    }
+    if (let b2 = t.best) { if (b2 != 597) { bad += 1; } } else { bad += 1; }
+    if (let o = t.owner) { if (o.name != "own199-6") { bad += 1; } } else { bad += 1; }
+    if (generic_ints[7] != 199 * 1000003) { bad += 1; }
+    if (t.note != "note199" || t.hist[2] != 1393 || t.hist.len() != 200) { bad += 1; }
+    println(label(h.shape) + " count " + int_to_str(h.count));
+    println("items " + int_to_str(b.items.len()) + " " + b.items[0] + " " + b.items[1] + " " + b.items[2]);
+    println("boxes " + int_to_str(boxes.len()) + " " + boxes[1].name + " errors " + int_to_str(bad));
+    return 0;
+}
