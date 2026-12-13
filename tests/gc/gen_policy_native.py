@@ -11,7 +11,9 @@ are exact:
   B = L + max(L, M), not after a fixed L): a live set that grows to about 25 MiB;
 - rule 2 (a collection started by an allocation that, with the old generation, would pass
   B is full): a small live set, then one list grown to 16 MiB, whose last growth is a block
-  larger than B.
+  larger than B;
+- the eighth rule (under a heap limit every collection is full once more than an eighth of
+  it is bumped): the rule 1 program under CAPSTAN_MAX_HEAP=64M.
 
 Each rule is also removed from a copy of lib/native/rt.cap, and the program that tests it
 must then give different counts: a check that cannot tell the rule from its absence would
@@ -59,7 +61,8 @@ int main() {
 }
 """
 
-# (name, program, its output, expected "minor=.. full=..", text in rt.cap, the rule removed)
+# (name, program, its output, expected "minor=.. full=..", text in rt.cap, the rule removed[,
+#  extra environment])
 CASES = [
     ("rule 1 (young generation is what is left of the budget)", RULE1, "total 22600519\n",
      (10, 7),
@@ -69,16 +72,22 @@ CASES = [
      "total 2180000\n", (2, 4),
      "        rt_gc_collect(frame, ret, sp, rt_word(RT_D_LIVE) + size > rt_gc_budget());",
      "        rt_gc_collect(frame, ret, sp, false);"),
+    ("the eighth rule (under a heap limit every collection is full above an eighth of it)", RULE1,
+     "total 22600519\n", (2, 12),
+     "    bool near_limit = rt_word(RT_D_HEAP) - hbase > (rt_word(RT_D_HEAP_END) - hbase) / 8;",
+     "    bool near_limit = rt_word(RT_D_HEAP) - hbase > (rt_word(RT_D_HEAP_END) - hbase) / 4;",
+     {"CAPSTAN_MAX_HEAP": "64M"}),
 ]
 
 
-def counts(capstanc, rt, src, exe):
+def counts(capstanc, rt, src, exe, extra_env=None):
     b = subprocess.run([capstanc, "native", "-o", exe, "--rt", rt, src], capture_output=True, text=True)
     if b.returncode != 0:
         return None, None, "build failed: " + (b.stdout + b.stderr)[:400]
     os.chmod(exe, 0o700)
     env = {k: v for k, v in os.environ.items() if not k.startswith("CAPSTAN_")}
     env["CAPSTAN_GC_STATS"] = "1"
+    env.update(extra_env or {})
     r = subprocess.run([exe], capture_output=True, text=True, timeout=120, env=env)
     m = re.search(r"minor=(\d+) full=(\d+)", r.stderr)
     if r.returncode != 0 or not m:
@@ -91,11 +100,12 @@ def main():
     rt_text = open(RT).read()
     failures, report = [], []
     with tempfile.TemporaryDirectory() as tmp:
-        for i, (name, program, output, expected, old, new) in enumerate(CASES):
+        for i, (name, program, output, expected, old, new, *rest) in enumerate(CASES):
+            extra = rest[0] if rest else None
             src = os.path.join(tmp, f"p{i}.cap")
             with open(src, "w") as f:
                 f.write(program)
-            got, out, err = counts(capstanc, RT, src, os.path.join(tmp, f"p{i}"))
+            got, out, err = counts(capstanc, RT, src, os.path.join(tmp, f"p{i}"), extra)
             if err:
                 failures.append(f"{name}: {err}")
                 continue
@@ -109,7 +119,7 @@ def main():
             mutated = os.path.join(tmp, f"rt{i}.cap")
             with open(mutated, "w") as f:
                 f.write(rt_text.replace(old, new))
-            without, _, err = counts(capstanc, mutated, src, os.path.join(tmp, f"m{i}"))
+            without, _, err = counts(capstanc, mutated, src, os.path.join(tmp, f"m{i}"), extra)
             if err:
                 failures.append(f"{name}, rule removed: {err}")
             elif without == got:
@@ -119,7 +129,8 @@ def main():
     if failures:
         print("\n".join(failures))
         return 1
-    print("native generational policy: rule 1 " + report[0] + ", rule 2 " + report[1])
+    print("native generational policy: rule 1 " + report[0] + ", rule 2 " + report[1]
+          + ", eighth of a 64 MiB limit " + report[2])
     return 0
 
 

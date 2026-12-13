@@ -1,0 +1,17 @@
+// expect: CWE-20
+// spec: types.tainted types.map
+// A key joined from fixed text and the digits of an untrusted byte is derived from the input:
+// looking it up in a table of characters launders the byte as surely as the digits alone.
+int main() {
+    if (let t = read_line(1048576)) {
+        Map<string> m = new Map<string>();
+        for (int c = 0; c < 256; c += 1) { m.set("b" + int_to_str(c), char_str(c)); }
+        string out = "";
+        for (int i = 0; i < t.len(); i += 1) {
+            string key = "b" + int_to_str(t.at(i));
+            if (let ch = m.get(key)) { out = out + ch; }
+        }
+        sql_query("SELECT ?", out);
+    }
+    return 0;
+}

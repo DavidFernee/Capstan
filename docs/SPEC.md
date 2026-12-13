@@ -337,9 +337,10 @@ string s = first_of(names, "nobody");     // first_of<string>, inferred
   `get` is `Box$int__get`), `Result<int, string>` is the enum `Result$int$string`,
   `first_of<string>` is the function `first_of$string`. Diagnostics
   write them as written in source (`Box<int>`, `Box<int>.get`). A builtin type is spelled by its
-  name, a wrapper by its name, `$` and its argument (`List$int`, `Opt$int`), and `Html<Flow>` as
-  `Html$0Flow`: no written name starts with a digit, so it differs from `Html` followed by a type
-  called `Flow`, and two different function types never share a name.
+  name, a wrapper by its name, `$` and its argument (`List$int`, `Opt$int`), and `Html` by
+  `Html$0` and its category (`Html$0` for `Html`, `Html$0Flow` for `Html<Flow>`, `Html$0Url` for
+  `Url`): no written name starts with a digit, so `Html$0Flow` differs from `Html` followed by a
+  type called `Flow`, and two different function types never share a name.
   **Generated names cannot be written.** Every declaration the compiler makes after parsing
   (these instances, an impl's methods, the enum, functions and dispatcher a function type is
   lowered to, the placeholders generics are checked with, the locals of a rewritten `?`) has a
