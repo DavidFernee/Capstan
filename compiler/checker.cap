@@ -2154,7 +2154,13 @@ Type check_method(Checker c, Node e) {
     }
     if (rt.k == TY_LIST) {
         Type el = rt.args[0];
-        if (m == "len") { want_args(c, e, 1, 0, "len"); return mk_type(TY_INT); }
+        // The length of a list of input pieces (text_split's parts, decoded numbers) is input too
+        // (decision 19): it counts separators or values the input chose.
+        if (m == "len") {
+            want_args(c, e, 1, 0, "len");
+            if ((el.k == TY_TAINT || is_labelled(el)) && !unmigrated(c, e.file)) { return mk_labelled(TY_INT); }
+            return mk_type(TY_INT);
+        }
         if (m == "pop") { want_args(c, e, 1, 0, "pop"); return mk_wrap(TY_OPT, el); }
         if (m == "clear") { want_args(c, e, 1, 0, "clear"); return mk_type(TY_VOID); }
         if (m == "remove_at") {
