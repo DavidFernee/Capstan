@@ -1323,7 +1323,19 @@ static void cap_out_int(long long v) {
     if (n > 0) cap_out_write(b, (size_t)n);
 }
 
-__attribute__((noreturn)) static void cap_exit(int64_t code) { exit((int)code); }
+/* The status a program reports must reach its environment unchanged: the C library keeps only
+   the low 8 bits, so exit(256) would report success and exit(-1) would report 255. A status
+   outside 0..255 is a failed run-time check (CWE-681, decision 3 of 14 December 2026), for
+   exit() and for the value main returns alike. */
+#define CAP_STATUS_OK(code) ((code) >= 0 && (code) <= 255)
+__attribute__((noreturn)) static void cap_exit(int64_t code, int64_t loc) {
+    if (CAP_UNLIKELY(!CAP_STATUS_OK(code))) cap_panic("exit status outside 0..255", "CWE-681", loc);
+    exit((int)code);
+}
+static int cap_main_status(int64_t code, int64_t loc) {
+    if (CAP_UNLIKELY(!CAP_STATUS_OK(code))) cap_panic("main returned an exit status outside 0..255", "CWE-681", loc);
+    return (int)code;
+}
 
 #define CAP_ARGS_MAX_COUNT 4096
 #define CAP_ARGS_MAX_ARG_BYTES ((int64_t)1 << 20)

@@ -1618,6 +1618,27 @@ if "$C" build -o "$tmp/oas.c" "$ROOT/tests/native/output_at_stop.cap" >"$tmp/log
   else bad "output before a stop" "lost or wrong status for:$oasfail"; fi
 else bad "output before a stop" "tests/native/output_at_stop.cap did not build: $(head -2 "$tmp/log" "$tmp/cc" 2>/dev/null)"; fi
 
+# The status a program reports (decision 3 of 14 December 2026): 0..255 reaches the environment
+# unchanged, from exit() or from main's result; any other value stops the program with CWE-681
+# and status 101 instead of reporting its low 8 bits (256 as success, -1 as 255). The C build and
+# stage 0; the native section compares the native build with the C build on the same runs.
+if "$C" build -o "$tmp/xst.c" "$ROOT/tests/native/exit_status.cap" >"$tmp/log" 2>&1 && "$CC" $WFLAGS "$tmp/xst.c" -o "$tmp/xst" 2>"$tmp/cc" &&
+   $PY "$ROOT/bootstrap/capstan0.py" "$tmp/xst0.py" "$ROOT/tests/native/exit_status.cap" >"$tmp/log" 2>&1; then
+  xfail=""
+  for m in exit return; do for v in 0:0 255:255 256:101 -1:101 4294967296:101 9223372036854775807:101; do
+    val="${v%%:*}"; want="${v#*:}"
+    for how in c s0; do
+      if [[ $how == c ]]; then err="$("$tmp/xst" "$m" "$val" 2>&1 >/dev/null)"; code=$?
+      else err="$($PY "$tmp/xst0.py" "$m" "$val" 2>&1 >/dev/null)"; code=$?; fi
+      if [[ $code -ne $want ]]; then xfail="$xfail $how:$m($val)=$code"
+      elif [[ $want -eq 101 ]] && ! grep -qF -- "[CWE-681 prevented]" <<<"$err"; then xfail="$xfail $how:$m($val):no-CWE-681"
+      elif [[ $want -ne 101 && -n "$err" ]]; then xfail="$xfail $how:$m($val):stderr"; fi
+    done
+  done; done
+  if [[ -z "$xfail" ]]; then ok "exit status: 0 and 255 reach the environment; 256, -1, 2^32 and INT_MAX stop with CWE-681 (status 101), from exit() and from main, in C and stage 0"
+  else bad "exit status" "wrong status or message for:$xfail"; fi
+else bad "exit status" "tests/native/exit_status.cap did not build: $(head -2 "$tmp/log" "$tmp/cc" 2>/dev/null)"; fi
+
 section "ranges: run-time checks proved unnecessary"
 for f in $(grep -l '^// expect-proved: ' "$ROOT"/tests/*/*.cap); do
   n="${f#$ROOT/tests/}"; want="$(sed -n 's|^// expect-proved: ||p' "$f" | head -1)"
@@ -1839,6 +1860,16 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
     for i in $(seq 0 18); do native_same chk -- "$i" || { bad "native check $i" "message, CWE or status differs"; cfail=1; }; done
   else bad "native checks" "build failed"; cfail=1; fi
   (( cfail )) || ok "all 18 run-time checks stop with the C backend's message, CWE and status"
+  # The status a program reports (decision 3 of 14 December 2026): the native build agrees with
+  # the C build (output, message and status) for 0, 255, 256, -1, 2^32 and INT_MAX, from exit()
+  # and from main's result; the runtime section checks the C build's statuses themselves.
+  xfail=0
+  if native_pair xst "$ROOT/tests/native/exit_status.cap"; then
+    for m in exit return; do for v in 0 255 256 -1 4294967296 9223372036854775807; do
+      native_same xst -- "$m" "$v" || { bad "native exit status: $m $v" "message, CWE or status differs from the C build"; xfail=1; }
+    done; done
+  else bad "native exit status" "build failed: $(head -2 "$tmp/xst.nerr" 2>/dev/null)"; xfail=1; fi
+  (( xfail )) || ok "exit status: exit() and main's result stop with CWE-681 outside 0..255, as in the C build"
   if out="$($PY "$ROOT/tests/unit/native_path_names.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "native executables independent of the checkout location (#877)" "$out"; fi
   if "$C" native -o "$tmp/unsup" --rt "$NRT" "$ROOT/tests/native/unsupported.cap" >"$tmp/unsup.err" 2>&1 || [[ -e "$tmp/unsup" ]] || ! grep -q "internal to the native runtime" "$tmp/unsup.err"; then
     bad "native refusal" "a program calling the runtime's raw memory access was not refused"

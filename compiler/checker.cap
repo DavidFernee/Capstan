@@ -1116,6 +1116,7 @@ List<string> c_vocab_rows() {
     v.push("cap_escape_json");               // runtime function (capstan_rt.h): encoder or validator; takes the value it encodes
     v.push("cap_escape_log");                // runtime function (capstan_rt.h): encoder or validator; takes the value it encodes
     v.push("cap_exit");                      // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
+    v.push("cap_main_status");               // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
     v.push("cap_file_names");                // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
     v.push("cap_files");                     // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
     v.push("cap_flush");                     // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
@@ -2620,6 +2621,13 @@ bool security_name(Node e) {
 // A shift count written as a literal (possibly negated) that is outside 0..63.
 bool bad_literal_count(Node n) {
     if (n.k == N_INT) { return n.n < 0 || n.n > 63; }
+    return n.k == N_NEG && n.kids[0].k == N_INT && n.kids[0].n != 0;
+}
+
+// An exit status written as a literal (possibly negated) outside 0..255: the run-time check
+// (CWE-681) would always stop the program there, so it is refused when compiled.
+bool bad_literal_status(Node n) {
+    if (n.k == N_INT) { return n.n < 0 || n.n > 255; }
     return n.k == N_NEG && n.kids[0].k == N_INT && n.kids[0].n != 0;
 }
 
@@ -5666,7 +5674,12 @@ Type check_call(Checker c, Node e) {
     }
     if (f == "exit") {
         want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "exit()"); }
+        if (n == 1) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "exit()");
+            if (bad_literal_status(e.kids[0])) {
+                error_at(c.ctx, e.kids[0], "CWE-681", "exit status " + literal_text(e.kids[0]) + " is outside 0..255: the environment would see only its low 8 bits, so the program would always stop here");
+            }
+        }
         return mk_type(TY_VOID);
     }
     if (f == "join") {
@@ -6358,6 +6371,9 @@ void check_stmt(Checker c, Node s) {
                 error_at(c.ctx, s, "", "void function cannot return a value");
             } else {
                 expect_value(c, text_value(s, 0, c.ret), s.kids[0], rt, c.ret, "return");
+                if (c.fn_name == "main" && !c.in_test && c.ret.k == TY_INT && bad_literal_status(s.kids[0])) {
+                    error_at(c.ctx, s.kids[0], "CWE-681", "main returns exit status " + literal_text(s.kids[0]) + ", which is outside 0..255: the environment would see only its low 8 bits, so the program would always stop here");
+                }
             }
         }
         return;

@@ -394,7 +394,20 @@ void rt_note_peak() {
 // limit (NX_PANIC_RESERVE), as rt_heap_exhausted does: a program that ends with its heap
 // grown to the limit still reports its statistics and exits with its own status, instead of
 // stopping with "out of memory".
-void rt_exit(int code) {
+// A status outside 0..255 is a failed run-time check (CWE-681): the kernel keeps only its low
+// 8 bits, so 256 would report success. exit() gives its call's location; the start-up code
+// gives main's result and main's location (rt_main_status).
+void rt_exit(int code, int loc) {
+    if (code < 0 || code > 255) { rt_panic("exit status outside 0..255", "CWE-681", loc); }
+    rt_end(code);
+}
+
+void rt_main_status(int code, int loc) {
+    if (code < 0 || code > 255) { rt_panic("main returned an exit status outside 0..255", "CWE-681", loc); }
+    rt_end(code);
+}
+
+void rt_end(int code) {
     if (rt_word(RT_D_STATS) != 0) {
         rt_note_peak();
         int collections = rt_word(RT_D_COLLECTIONS);
