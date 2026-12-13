@@ -116,6 +116,10 @@ The language enforces the interfaces:
 
 - **Results must be handled.** Every service result is an enum with an `Error` variant,
   and the checker rejects a `match` that does not handle every variant.
+- **Results cannot be forged.** Every result enum of `api.cap` is an `opaque enum`: only
+  `api.cap` constructs its values, so no caller can write `SeachestDigest.Ok(digest, true)` to
+  claim an approved result (CAP-PRIVATE). The checker treats every enum Seachest declares the
+  same way, marked or not.
 - **Internals are unreachable.** Only `lib/seachest/api.cap` may be used from outside
   `lib/seachest/`. Its helpers are `private`, and the checker rejects any call into the
   other files from outside (CWE-284).

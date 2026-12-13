@@ -1,0 +1,21 @@
+// spec: decl.import types.enum
+// An opaque enum's values come from its module (tests/accept/lib/opaque_enum_result.cap); any
+// other file may hold, pass and match them, but not construct them
+// (tests/reject/opaque_enum_construct*.cap).
+import "lib/opaque_enum_result.cap";
+
+string show(Sealed s) {
+    match (s) {
+        case Ok(v, approved) { return "ok " + to_text(v) + " " + to_text(approved); }
+        case Error(why) { return "error " + why; }
+        case Pending { return "pending"; }
+    }
+}
+
+int main() {
+    println(show(sealed_make(3)));
+    println(show(sealed_make(42)));
+    println(show(sealed_make(0)));
+    println(show(sealed_make(-1)));
+    return 0;
+}

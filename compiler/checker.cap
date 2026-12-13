@@ -377,6 +377,7 @@ Type check_enum_value(Checker c, Node e, int first) {
     string ename = e.kids[0].s;
     if (let en = c.enums.get(ename)) {
         if (private_elsewhere(c, e, en, "enum")) { return mk_type(TY_ERR); }
+        if (enum_construction_refused(c, e, en)) { return mk_type(TY_ERR); }
         List<string> names = new List<string>();
         for (int i = 0; i < en.kids.len(); i += 1) {
             Node v = en.kids[i];
@@ -406,6 +407,24 @@ Type check_enum_value(Checker c, Node e, int first) {
         error_at(c.ctx, e, "", "enum " + ename + " has no variant '" + e.s + "'" + suggest(e.s, names));
     }
     return mk_type(TY_ERR);
+}
+
+// Whether e, a construction of a variant of en (E.V or E.V(...)), is refused: the variants of an
+// `opaque enum`, and of every enum Seachest declares (its result enums carry the approved-service
+// indicator, which only the module may set), may be constructed only in the declaring file. Elsewhere
+// a value of such an enum can only be received and matched, so no program can forge one, for
+// example `SeachestDigest.Ok(d, true)`.
+bool enum_construction_refused(Checker c, Node e, Node en) {
+    if (e.file == en.file) { return false; }
+    if (en.s3 == "opaque") {
+        error_at(c.ctx, e, "CAP-PRIVATE", "opaque enum " + en.s + " may be constructed only within its defining module; elsewhere its values can only be matched");
+        return true;
+    }
+    if (file_in_seachest(c, en.file)) {
+        error_at(c.ctx, e, "CAP-PRIVATE", "enum " + en.s + " is Seachest's: only the module constructs its values (they carry its approved-service indicator); elsewhere they can only be matched");
+        return true;
+    }
+    return false;
 }
 
 bool simple_enum(Checker c, string name) {

@@ -503,6 +503,8 @@ class Parser:
             return ("import", "std:" + path if from_std else path)
         if self.at("public") and self.at("enum", 1):  # `public enum` (R3)
             self.p += 1
+        if self.at("opaque") and self.at("enum", 1):  # `opaque enum`: construction is the checker's to refuse
+            self.p += 1
         tk0 = self.peek()
         if tk0.kind == "id" and tk0.text == "export" and self.peek(1).kind in ("id", "kw"):
             self.p += 1           # module visibility does not change what a program does
