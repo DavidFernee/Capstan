@@ -659,6 +659,15 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m.cap" "$ROOT/verif
 else
   bad "CCAM v0.2-M validator" "$out"
 fi
+for probe in validated resolved; do
+  if out="$( "$C" check "$ROOT/verification/ccam_m_forge_${probe}_probe.cap" 2>&1)"; then
+    bad "v0.2-M ${probe} program opacity" "an importing module built or changed a ${probe} program"
+  elif grep -qF "error[CAP-PRIVATE]" <<<"$out" && ! grep -F "error[" <<<"$out" | grep -qvF "error[CAP-PRIVATE]"; then
+    ok "v0.2-M ${probe} program cannot be built, read or changed outside the validator"
+  else
+    bad "v0.2-M ${probe} program opacity" "$out"
+  fi
+done
 if out="$($PY "$ROOT/tests/test_ccam_m_schema.py" 2>&1)"; then
   ok "v0.2-M closed schema agrees with the validator"
 else
