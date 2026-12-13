@@ -448,7 +448,7 @@ List<CCAMMInstr> code2(CCAMMInstr a, CCAMMInstr b) {
     return l;
 }
 
-test "v0.2-M g1: Static globals as SPEC lists them (int, bool, optionals, plain enums, literal strings)" {
+test "v0.2-M g1: Static globals as SPEC lists them (int, bool, optionals, literal strings)" {
     assert(static_of(one_global(descs0(), "int", names("int", "", "", ""), code1(ccam_m_const_i(0, 7)))) == "static");
     assert(static_of(one_global(descs0(), "bool?", names("bool?", "bool", "", ""),
         code2(ccam_m_const_b(1, true), ccam_m_op2("box", 0, 1)))) == "static");
@@ -457,7 +457,12 @@ test "v0.2-M g1: Static globals as SPEC lists them (int, bool, optionals, plain 
         code1(ccam_m_bytes_lit(0, 0)))) == "static");
     assert(static_of(one_global(descs0(), "bytes trusted", names("bytes trusted", "", "", ""),
         code2(ccam_m_bytes_lit(0, 0), ccam_m_op3("bytes_concat", 0, 0, 0)))) == "confined");
-    // An enum without payloads, and an optional of one.
+}
+
+test "v0.2-M g1: every variant group is confined until plain enums are marked (review of #1103)" {
+    // A payload-free enum would be Static in SPEC, but a defunctionalised function value with no
+    // captures (G1-13) has exactly the same shape, and function values are confined (SPEC,
+    // decision 17). CCAM cannot tell them apart yet, so both are confined: fail closed.
     List<CCAMMDescriptor> colour = descs0();
     colour.push(ccam_m_record("Red"));
     colour.push(ccam_m_record("Green"));
@@ -466,10 +471,19 @@ test "v0.2-M g1: Static globals as SPEC lists them (int, bool, optionals, plain 
     members.push("Green");
     colour.push(ccam_m_group("Colour", members));
     assert(static_of(one_global(colour, "ref Colour", names("ref Colour", "ref Red", "", ""),
-        code2(ccam_m_new_record(1, "Red", ccam_m_ints0()), ccam_m_op2("as_group", 0, 1)))) == "static");
+        code2(ccam_m_new_record(1, "Red", ccam_m_ints0()), ccam_m_op2("as_group", 0, 1)))) == "confined");
     List<CCAMMInstr> opt = code2(ccam_m_new_record(1, "Red", ccam_m_ints0()), ccam_m_op2("as_group", 2, 1));
     opt.push(ccam_m_op2("some", 0, 2));
-    assert(static_of(one_global(colour, "ref Colour?", names("ref Colour?", "ref Red", "ref Colour", ""), opt)) == "static");
+    assert(static_of(one_global(colour, "ref Colour?", names("ref Colour?", "ref Red", "ref Colour", ""), opt)) == "confined");
+    // const fn() -> int F = f; lowered: the environment of f (no captures) as the only member
+    // of the function type's group.
+    List<CCAMMDescriptor> fnty = descs0();
+    fnty.push(ccam_m_record("Fn_f"));
+    List<string> fm = new List<string>();
+    fm.push("Fn_f");
+    fnty.push(ccam_m_group("FnType_int", fm));
+    assert(static_of(one_global(fnty, "ref FnType_int", names("ref FnType_int", "ref Fn_f", "", ""),
+        code2(ccam_m_new_record(1, "Fn_f", ccam_m_ints0()), ccam_m_op2("as_group", 0, 1)))) == "confined");
 }
 
 test "v0.2-M g1: confined globals (review M1 vectors)" {
