@@ -29,6 +29,7 @@ export struct Checker {
     bool privileged;            // inside a protected function, policy or test
     int next_binding_id;        // unique within this checked compilation
     string fn_name;             // the function being checked; "" in tests and policies
+    bool main_status;           // main's int result is the process status (0..255, CWE-681); false only in the CCAM tools, whose Halt carries all 64 bits
     List<Node> held;            // K1.2: paths whose lock is held (enclosing locking blocks)
     Map<Node> fn_names;         // every function and policy as declared, generic ones included
     List<bool> seachest_files;  // per file of ctx.files: part of Seachest (seachest_member, set by the loader)
@@ -6371,7 +6372,7 @@ void check_stmt(Checker c, Node s) {
                 error_at(c.ctx, s, "", "void function cannot return a value");
             } else {
                 expect_value(c, text_value(s, 0, c.ret), s.kids[0], rt, c.ret, "return");
-                if (c.fn_name == "main" && !c.in_test && c.ret.k == TY_INT && bad_literal_status(s.kids[0])) {
+                if (c.main_status && c.fn_name == "main" && !c.in_test && c.ret.k == TY_INT && bad_literal_status(s.kids[0])) {
                     error_at(c.ctx, s.kids[0], "CWE-681", "main returns exit status " + literal_text(s.kids[0]) + ", which is outside 0..255: the environment would see only its low 8 bits, so the program would always stop here");
                 }
             }
@@ -7619,7 +7620,7 @@ export Checker new_checker(Ctx ctx) {
         policy_ids: new Map<int>(), consts: new Map<Node>(), const_types: new Map<Type>(),
         scopes: new List<Map<Type>>(), depth: 0, ret: mk_type(TY_VOID), loops: 0,
         in_test: false, in_policy: false, denials: new Map<int>(), asserts: 0,
-        used: new List<Map<int>>(), decl_at: new List<Map<Node>>(), enums: new Map<Node>(), privileged: false, next_binding_id: 1, fn_name: "",
+        used: new List<Map<int>>(), decl_at: new List<Map<Node>>(), enums: new Map<Node>(), privileged: false, next_binding_id: 1, fn_name: "", main_status: true,
         held: new List<Node>(), fn_names: new Map<Node>(), seachest_files: new List<bool>(),
         privileged_files: new List<int>(), priv_seen: new Map<int>(), privileged_named: new List<int>(), priv_why: new List<string>(),
         cvocab: new Map<int>(), cvocab_ready: false, cvocab_seen: new Map<int>(), display: new Map<string>()
