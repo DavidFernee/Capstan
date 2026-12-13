@@ -27,7 +27,9 @@ jobs:
       - name: Record revision and bootstrap compiler
         run: |
           git rev-parse HEAD 'HEAD^{tree}'
-          make bootstrap
+          # The test toolchain too: the native group's oracle builds its generator with it
+          # (bin/capstan-test), and building it there, per group, is slow on a fresh runner.
+          make bootstrap test-toolchain
           git rev-parse 'HEAD^{tree}' > "${RUNNER_TEMP}/bootstrap-tree.txt"
           tar -cf "${RUNNER_TEMP}/bootstrap.tar" build -C "${RUNNER_TEMP}" bootstrap-tree.txt
           sha256sum build/capstanc
