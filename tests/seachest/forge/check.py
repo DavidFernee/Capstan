@@ -13,7 +13,8 @@ For every enum declared in lib/seachest/*.cap, read from the source so that a ne
 covered without editing this test, and for each of its variants, a program beside api.cap that
 constructs that variant (its values taken from parameters, so any payload type can be supplied)
 must be refused with error[CAP-PRIVATE] naming the enum. A program that only matches a result,
-as every caller does, must still compile.
+as every caller does, must still compile, and so must a closure (whose generated enum the checker
+gives file 0) with api.cap named first or last.
 """
 import os, re, subprocess, sys, tempfile
 
@@ -72,8 +73,17 @@ def main():
         if r.returncode != 0:
             print("FAIL a program matching a Seachest result was refused:\n" + r.stdout[-800:])
             return 1
+        # The enums the checker generates for closure types belong to no file of Seachest, even when
+        # Seachest's api.cap is the first file named (file 0): a closure stays constructible.
+        lam = os.path.join(d, "closure.cap")
+        open(lam, "w").write("int main() { fn(int) -> int g = |int x| x + 1; println(to_text(g(1))); return 0; }\n")
+        for order in ([api, lam], [lam, api]):
+            r = run([capstanc, "check"] + order)
+            if r.returncode != 0:
+                print("FAIL a closure beside Seachest was refused (files %s):\n%s" % ([os.path.basename(f) for f in order], r.stdout[-800:]))
+                return 1
     print("seachest forge: %d variants of %d Seachest enums (%d opaque result enums of api.cap) cannot be constructed "
-          "outside their declaring file; matching a result still compiles" % (cases, len(found), len(api_enums)))
+          "outside their declaring file; matching a result, and a closure beside api.cap in either order, still compile" % (cases, len(found), len(api_enums)))
     return 0
 
 

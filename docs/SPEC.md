@@ -144,7 +144,10 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   Other files may hold, pass, return and `match` the values the module gives them. So a module
   whose results carry a status it vouches for (Seachest's approved-service indicator) cannot have
   a result forged. Every enum Seachest declares is treated so whether marked or not, and its
-  result enums in `api.cap` are marked `opaque`.
+  result enums in `api.cap` are marked `opaque`. The enums the compiler generates for closure
+  types belong to no source file and are never refused. Stage 0 (`bootstrap/capstan0.py`) checks
+  no module privacy at all (CAP-PRIVATE): it exists only to build the compiler, which then checks
+  every program, its own sources included.
 - **Module visibility** (V0.5-DESIGN.md section 6, with `export` as the keyword, David's decision
   of 8 December 2026). Each source file is a module. A top-level struct, enum, interface,
   function, constant or policy is private to its file unless it is declared `export`

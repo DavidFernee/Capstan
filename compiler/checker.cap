@@ -416,12 +416,15 @@ Type check_enum_value(Checker c, Node e, int first) {
 // example `SeachestDigest.Ok(d, true)`.
 bool enum_construction_refused(Checker c, Node e, Node en) {
     if (e.file == en.file) { return false; }
+    // The enums the checker generates for closure types ($fn$..., emit_fn_types) belong to no
+    // source file (they are given file 0, which may be a file of Seachest): never refused.
+    if (is_fn_enum(en.s)) { return false; }
     if (en.s3 == "opaque") {
-        error_at(c.ctx, e, "CAP-PRIVATE", "opaque enum " + en.s + " may be constructed only within its defining module; elsewhere its values can only be matched");
+        error_at(c.ctx, e, "CAP-PRIVATE", "opaque enum " + en.s + " may be constructed only within its defining source file; elsewhere its values can only be matched");
         return true;
     }
     if (file_in_seachest(c, en.file)) {
-        error_at(c.ctx, e, "CAP-PRIVATE", "enum " + en.s + " is Seachest's: only the module constructs its values (they carry its approved-service indicator); elsewhere they can only be matched");
+        error_at(c.ctx, e, "CAP-PRIVATE", "enum " + en.s + " is Seachest's: only its defining source file constructs its values (they carry Seachest's approved-service indicator); elsewhere they can only be matched");
         return true;
     }
     return false;
