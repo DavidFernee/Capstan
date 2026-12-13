@@ -39,6 +39,8 @@ List<int> squares(int n) {
 }
 
 int statics() { return LIMIT + DERIVED + GREETING.len(); }    // Static constants are not reported
+// The hash builtins run Seachest's functions, whose constants are all Static: an actor may hash.
+string hashes(string s) { if (verify_password(s, hash(s))) { return hash(s); } return hash_password(s); }
 int colour() { if (FAVOURITE == Colour.Red && ON) { return 1; } return 0; }
 
 int direct() { return TABLE[0]; }                   // const-reads: direct() reads TABLE
@@ -74,7 +76,7 @@ int calls_guarded(User u) { if (let g = authorize Admin(u)) { return guarded(g, 
 
 int main() {                                        // const-reads: main() reads INDEX, JOINED, NAMES, ORIGIN, SHAPE, TABLE
     println(int_to_str(statics() + colour() + deeper() + two(1) + generic() + method() + closure_made() + closure_unused() + closure_free()));
-    println(interface_call());
+    println(interface_call() + hashes("x"));
     User u = new User{id: 0};
     println(int_to_str(authorises(u) + calls_guarded(u)));
     if (let m = MAYBE) { println(int_to_str(m)); }

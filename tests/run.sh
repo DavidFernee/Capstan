@@ -1399,6 +1399,13 @@ else bad "sendable" "$out"; fi
 # them, from `capstanc check --const-reads`, against the table's `// const-reads:` comments.
 section "constants confined: the summaries of reads of constants that are not Static (concurrency A5)"
 if out="$($PY "$ROOT/tests/confined/run.py" "$C" "$ROOT/tests/confined/table.cap" 2>&1)"; then ok "$out"; else bad "constants confined" "$out"; fi
+# Negative control: a changed row is caught.
+sed 's|// const-reads: direct() reads TABLE$|// const-reads: direct() reads NAMES|' "$ROOT/tests/confined/table.cap" >"$tmp/confined.cap"
+if out="$($PY "$ROOT/tests/confined/run.py" "$C" "$tmp/confined.cap" 2>&1)"; then bad "constants confined" "a changed row was not caught"
+elif grep -qF "summaries differ" <<<"$out"; then ok "constants confined: a changed row is caught"
+else bad "constants confined" "$out"; fi
+if out="$("$C" check --const-reads-as-actor hashes "$ROOT/tests/confined/table.cap" 2>&1)" && [[ -z "$out" ]]; then ok "constants confined: an actor may use the hash builtins (Seachest's constants are Static)"
+else bad "constants confined" "hashes() refused: $out"; fi
 if out="$("$C" build -o "$tmp/x.c" --const-reads "$ROOT/tests/confined/table.cap" 2>&1)"; then bad "constants confined" "--const-reads accepted outside check"
 elif grep -qF -- "--const-reads applies to check only" <<<"$out"; then ok "--const-reads applies to check only"
 else bad "constants confined" "$out"; fi
