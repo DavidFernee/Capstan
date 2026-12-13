@@ -31,3 +31,30 @@ David Fernée made these decisions in his conversation with the Claude review se
    - **The end state is no exemption.** The work is complete when the list is empty and nothing
      in Seachest is trusted to keep labels right on its own. Decision 16's exemption for the
      pinned compiler is unaffected.
+2. **CCAM v0.2-M amendment 1, the rest of the amendment approved as recommended** (10:05). David
+   approved all 23 items of "Decisions for David" in `docs/proposals/CCAM-V02-M-AMENDMENT-1.md`
+   (#1100, head a19db9ee), each as that list recommends ("Yes, continue"). In particular:
+   - **R1 and R2 replace G1-7 and G1-8**, re-approved in their revised form after decisions 15
+     and 19 of 13 December:
+     - intrinsics, validators and escapers keep the origin mark, and refuse derived operands;
+     - a value derived from marked input, a digest included, may only be compared, which closes
+       decision 14b by every route.
+   - **G1-6 is confirmed with decision 17** and definite assignment over init. A second write or
+     an early read of a write-once global is a validation error.
+   - **G2-3:** `Map` uses a deterministic table with a bounded worst case and no random key, so
+     the compiler does not need Seachest's DRBG (decision 13).
+   - **G2-14:** linearity is checked in v0.2-M, reversing G3-2.
+   - **G2-15:** decision 16's exemption for the pinned compiler is carried in CCAM keyed to the
+     validator's own pinned input, never a flag the lowering sets.
+   - **G2-16:** a binary label for `Bytes` and `ByteInt`, so binary data never becomes text.
+   - **G2-17 (Q-E3):** an `exit` status outside 0..255 is a failed run-time check (CWE-681,
+     status 101), in the source language and in CCAM together.
+   - **The remaining items are approved as listed:**
+     - G2-1, G2-2, G2-4 to G2-12 and G3-3;
+     - G3-1 (the actor profile, designed after step 3);
+     - G3-4 (lock discipline in the validator).
+
+     G2-13 is editorial.
+3. **The `exit` status is fixed in the language now** (10:05). It has been a live bug: the C
+   runtime keeps only the low 8 bits of the status, so `exit(256)` reports success. It is fixed in
+   the source language straight away, separately from the CCAM work, as G2-17 specifies.
