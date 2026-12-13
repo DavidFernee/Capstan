@@ -153,7 +153,9 @@ export struct CCAMMRFunction {
     List<int> callees;
 }
 
-export struct CCAMMResolved {
+// The resolved program is opaque: only the validator in this file builds or reads it. The
+// evaluator receives deep copies of its parts through the ccam_m_v_* accessors below.
+export opaque struct CCAMMResolved {
     int entry;
     List<int> manifest;
     List<CCAMMDesc> descs;
@@ -424,6 +426,50 @@ export bool ccam_m_valid_name(string s) {
     if (!ccam_m_name_start(s.at(0))) { return false; }
     for (int i = 1; i < s.len(); i += 1) {
         if (!ccam_m_name_part(s.at(i))) { return false; }
+    }
+    return true;
+}
+
+// A function name: as CCAM v0.1 §2 (M-SUB-01), a non-empty string of Unicode scalar values
+// (well-formed UTF-8, no surrogates) with no NUL, at most 1,024 bytes (ccam_calls.cap's limit).
+// Compared byte for byte; no folding or normalisation.
+export bool ccam_m_valid_function_name(string s) {
+    if (s.len() < 1 || s.len() > 1024) { return false; }
+    int i = 0;
+    while (i < s.len()) {
+        int c = s.at(i);
+        int n = 0;
+        int min = 0;
+        int cp = 0;
+        if (c == 0) { return false; }
+        if (c < 0x80) {
+            n = 0;
+            cp = c;
+        } else if (c >= 0xC2 && c <= 0xDF) {
+            n = 1;
+            cp = c - 0xC0;
+            min = 0x80;
+        } else if (c >= 0xE0 && c <= 0xEF) {
+            n = 2;
+            cp = c - 0xE0;
+            min = 0x800;
+        } else if (c >= 0xF0 && c <= 0xF4) {
+            n = 3;
+            cp = c - 0xF0;
+            min = 0x10000;
+        } else {
+            return false;
+        }
+        if (i + n >= s.len()) { return false; }
+        for (int k = 1; k <= n; k += 1) {
+            int d = s.at(i + k);
+            if (d < 0x80 || d > 0xBF) { return false; }
+            cp = cp * 64 + (d - 0x80);
+        }
+        if (n > 0 && cp < min) { return false; }
+        if (cp >= 0xD800 && cp <= 0xDFFF) { return false; }
+        if (cp > 0x10FFFF) { return false; }
+        i += n + 1;
     }
     return true;
 }
@@ -1079,7 +1125,7 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
     for (int i = 0; i < p.functions.len(); i += 1) {
         CCAMMFunction f = p.functions[i];
         c.function = i;
-        if (!ccam_m_valid_name(f.name)) { return ccam_m_fail(c, "invalid_function_name"); }
+        if (!ccam_m_valid_function_name(f.name)) { return ccam_m_fail(c, "invalid_function_name"); }
         if (fnames.has(f.name)) { return ccam_m_fail(c, "duplicate_function"); }
         fnames.set(f.name, i);
         if (f.register_types.len() > CCAM_M_MAX_REGISTERS) { return ccam_m_fail(c, "too_many_registers"); }
@@ -1143,7 +1189,7 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
         if (!ccam_m_validate_flow(c, f)) { return false; }
     }
     // Labels (§4), checked by the independent label checker on the resolved program.
-    CCAMMLabelResult lr = ccam_m_check_labels(r);
+    CCAMMLabelResult lr = ccam_m_check_labels(r.descs, r.functions);
     if (!lr.ok) {
         c.function = lr.function;
         c.pc = lr.pc;
@@ -1173,17 +1219,17 @@ export CCAMMInstr ccam_m_instr_copy(CCAMMInstr s) {
     };
 }
 
-// A deep copy of the validated program, for the evaluator. Changing the copy cannot change
-// what the validator accepted.
-export CCAMMResolved ccam_m_validated_copy(CCAMMValidated v) {
-    CCAMMResolved s = v.program;
-    CCAMMResolved r = new CCAMMResolved{
-        entry: s.entry, manifest: ccam_m_ints_copy(s.manifest), descs: new List<CCAMMDesc>(),
-        literals: new List<List<int>>(), diagnostics: new List<CCAMMDiagnostic>(),
-        functions: new List<CCAMMRFunction>()
-    };
-    for (int i = 0; i < s.descs.len(); i += 1) {
-        CCAMMDesc d = s.descs[i];
+// Read-only access to a validated program, for the evaluator. Each accessor returns a deep
+// copy: changing it cannot change what the validator accepted, and the validated program itself
+// is reachable only through the opaque CCAMMValidated.
+export int ccam_m_v_entry(CCAMMValidated v) { return v.program.entry; }
+
+export List<int> ccam_m_v_manifest(CCAMMValidated v) { return ccam_m_ints_copy(v.program.manifest); }
+
+export List<CCAMMDesc> ccam_m_v_descs(CCAMMValidated v) {
+    List<CCAMMDesc> out = new List<CCAMMDesc>();
+    for (int i = 0; i < v.program.descs.len(); i += 1) {
+        CCAMMDesc d = v.program.descs[i];
         CCAMMDesc n = new CCAMMDesc{
             kind: d.kind, name: d.name, field_types: new List<CCAMMType>(),
             field_mutable: new List<bool>(), element: ccam_m_type_copy(d.element),
@@ -1193,15 +1239,30 @@ export CCAMMResolved ccam_m_validated_copy(CCAMMValidated v) {
             n.field_types.push(ccam_m_type_copy(d.field_types[f]));
             n.field_mutable.push(d.field_mutable[f]);
         }
-        r.descs.push(n);
+        out.push(n);
     }
-    for (int i = 0; i < s.literals.len(); i += 1) { r.literals.push(ccam_m_ints_copy(s.literals[i])); }
-    for (int i = 0; i < s.diagnostics.len(); i += 1) {
-        CCAMMDiagnostic d = s.diagnostics[i];
-        r.diagnostics.push(new CCAMMDiagnostic{message: d.message, cwe: d.cwe, location: d.location});
+    return out;
+}
+
+export List<List<int>> ccam_m_v_literals(CCAMMValidated v) {
+    List<List<int>> out = new List<List<int>>();
+    for (int i = 0; i < v.program.literals.len(); i += 1) { out.push(ccam_m_ints_copy(v.program.literals[i])); }
+    return out;
+}
+
+export List<CCAMMDiagnostic> ccam_m_v_diagnostics(CCAMMValidated v) {
+    List<CCAMMDiagnostic> out = new List<CCAMMDiagnostic>();
+    for (int i = 0; i < v.program.diagnostics.len(); i += 1) {
+        CCAMMDiagnostic d = v.program.diagnostics[i];
+        out.push(new CCAMMDiagnostic{message: d.message, cwe: d.cwe, location: d.location});
     }
-    for (int i = 0; i < s.functions.len(); i += 1) {
-        CCAMMRFunction f = s.functions[i];
+    return out;
+}
+
+export List<CCAMMRFunction> ccam_m_v_functions(CCAMMValidated v) {
+    List<CCAMMRFunction> out = new List<CCAMMRFunction>();
+    for (int i = 0; i < v.program.functions.len(); i += 1) {
+        CCAMMRFunction f = v.program.functions[i];
         CCAMMRFunction n = new CCAMMRFunction{
             name: f.name, types: new List<CCAMMType>(), parameter_count: f.parameter_count,
             return_type: ccam_m_type_copy(f.return_type), instructions: new List<CCAMMInstr>(),
@@ -1209,7 +1270,7 @@ export CCAMMResolved ccam_m_validated_copy(CCAMMValidated v) {
         };
         for (int t = 0; t < f.types.len(); t += 1) { n.types.push(ccam_m_type_copy(f.types[t])); }
         for (int k = 0; k < f.instructions.len(); k += 1) { n.instructions.push(ccam_m_instr_copy(f.instructions[k])); }
-        r.functions.push(n);
+        out.push(n);
     }
-    return r;
+    return out;
 }

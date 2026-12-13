@@ -120,6 +120,7 @@ test "v0.2-M labels: literals and new bytes" {
     assert(label_verdict(ccam_m_bytes_lit(C, 0)) == "ok");
     assert(label_verdict(ccam_m_bytes_lit(S, 0)) == "label_secret_literal");
     assert(label_verdict(ccam_m_op2("bytes_from_byte", U, I)) == "ok");
+    assert(label_verdict(ccam_m_op2("bytes_from_byte", T, I)) == "undecided:Q-L6");
     assert(label_verdict(ccam_m_op2("bytes_from_byte", H, I)) == "label_result");
     assert(label_verdict(ccam_m_op2("bytes_from_byte", S, I)) == "label_result");
     assert(label_verdict(ccam_m_op2("int_to_bytes", U, I)) == "type_mismatch");
@@ -219,8 +220,8 @@ bool contains(List<int> hay, string needle) {
 }
 
 bool trace_mentions(CCAMMMachine m, string needle) {
-    for (int i = 0; i < m.trace.len(); i += 1) {
-        if (contains(m.trace[i].bytes, needle)) { return true; }
+    for (int i = 0; i < ccam_m_trace(m).len(); i += 1) {
+        if (contains(ccam_m_trace(m)[i].bytes, needle)) { return true; }
     }
     return false;
 }
@@ -234,7 +235,7 @@ test "v0.2-M secrets: only secret_eq's answer leaves (M-SECRET-01)" {
     assert(!trace_mentions(same, "w1tness") && !trace_mentions(diff, "w1tness"));
     // An absent variable is none.
     CCAMMMachine absent = run_with(g.p, cfg(), ccam_m_input());
-    assert(halts(absent, 0) && absent.trace.len() == 0);
+    assert(halts(absent, 0) && ccam_m_trace(absent).len() == 0);
     // Writing the secret is not a program that validates.
     Prog leak = secret_program(true);
     leak.f.instructions[15] = out(S);
@@ -247,20 +248,20 @@ test "v0.2-M secrets: reclaimed secrets are wiped" {
     CCAMMMachine m = run_with(secret_program(false).p, c, secrets(WITNESS, WITNESS));
     assert(halts(m, 0) && same_bytes(ccam_m_stdout(m), "same"));
     int wiped_secrets = 0;
-    for (int i = 0; i < m.reclaimed.len(); i += 1) {
-        CCAMMReclaim r = m.reclaimed[i];
+    for (int i = 0; i < ccam_m_reclaimed(m).len(); i += 1) {
+        CCAMMReclaim r = ccam_m_reclaimed(m)[i];
         if (r.label == CCAM_M_LABEL_SECRET) {
             assert(r.wiped && r.length == WITNESS.len());
-            assert(m.heap[r.object].bytes.len() == 0 && !m.heap[r.object].live);
+            assert(ccam_m_object_bytes(m, r.object) == 0 && !ccam_m_object_live(m, r.object));
             wiped_secrets += 1;
         }
     }
     // The secret read from API_KEY becomes unreachable at instruction 10; the allocation at 12
     // reclaims it. The other secret is still in a register and is not reclaimed.
-    assert(wiped_secrets == 1 && !m.collector_defect);
+    assert(wiped_secrets == 1 && !ccam_m_collector_defect(m));
     // Kept, neither is reclaimed: wiping is due at reuse of storage, not before.
     CCAMMMachine k = run_with(secret_program(true).p, c, secrets(WITNESS, WITNESS));
-    for (int i = 0; i < k.reclaimed.len(); i += 1) { assert(k.reclaimed[i].label != CCAM_M_LABEL_SECRET); }
+    for (int i = 0; i < ccam_m_reclaimed(k).len(); i += 1) { assert(ccam_m_reclaimed(k)[i].label != CCAM_M_LABEL_SECRET); }
 }
 
 test "v0.2-M secrets: collection does not change the run" {
@@ -268,5 +269,38 @@ test "v0.2-M secrets: collection does not change the run" {
     c.collect_every = 1;
     CCAMMMachine a = run_with(secret_program(false).p, cfg(), secrets(WITNESS, WITNESS));
     CCAMMMachine b = run_with(secret_program(false).p, c, secrets(WITNESS, WITNESS));
-    assert(ccam_m_same_outcome(a.outcome, b.outcome) && ccam_m_same_trace(a.trace, b.trace) && a.steps == b.steps);
+    assert(ccam_m_same_outcome(ccam_m_outcome(a), ccam_m_outcome(b)) && ccam_m_same_trace(ccam_m_trace(a), ccam_m_trace(b)) && ccam_m_steps(a) == ccam_m_steps(b));
+}
+
+// Review finding B1: an integer read from tainted text must not come back as trusted bytes.
+test "v0.2-M labels: a tainted byte cannot be rebuilt as trusted or html text" {
+    List<CCAMMInstr> b = new List<CCAMMInstr>();
+    b.push(ccam_m_bytes_lit(U, 0));                     // tainted "x"
+    b.push(ccam_m_const_i(I, 0));
+    b.push(ccam_m_op3("bytes_at", I, U, I));            // I = a tainted byte
+    b.push(ccam_m_op2("bytes_from_byte", T, I));        // laundering attempt
+    b.push(cat(H, H, T));                               // the html route: trusted joins html
+    CCAMMValidation v = ccam_m_validate(labelled(b).p);
+    assert(!v.ok && v.error == "undecided:Q-L6" && v.pc == 3);
+    // Directly into html, or log, is not a byte constructor's label at all.
+    b[3] = ccam_m_op2("bytes_from_byte", H, I);
+    assert(ccam_m_validate(labelled(b).p).error == "label_result");
+    b[3] = ccam_m_op2("bytes_from_byte", L, I);
+    assert(ccam_m_validate(labelled(b).p).error == "label_result");
+    // Rebuilt as tainted, it stays tainted: it cannot join html or reach a sink.
+    b[3] = ccam_m_op2("bytes_from_byte", U, I);
+    b[4] = cat(H, H, U);
+    assert(ccam_m_validate(labelled(b).p).error == "label_concat");
+    b[4] = out(U);
+    assert(ccam_m_validate(labelled(b).p).error == "label_sink");
+    // int_to_bytes of the same integer gives only '-' and digits, which carry no markup, and no
+    // byte string but a tainted one can be rebuilt from them.
+    b[3] = ccam_m_op2("int_to_bytes", T, I);
+    b[4] = cat(H, H, T);
+    assert(ccam_m_validate(labelled(b).p).ok);
+    List<CCAMMInstr> run_b = new List<CCAMMInstr>();
+    run_b.push(ccam_m_bytes_lit(H, 0));
+    for (int i = 0; i < b.len(); i += 1) { run_b.push(b[i]); }
+    CCAMMMachine m = run_with(labelled(run_b).p, cfg(), ccam_m_input());
+    assert(halts(m, 0));
 }

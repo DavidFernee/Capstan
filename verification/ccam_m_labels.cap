@@ -11,7 +11,9 @@
 // from its operands', read the bytes of one, or hand one to a sink. `relabel` and the
 // intrinsics, the profile's sanitiser routes, are not admitted yet (Q-L2, Q-I1), so no label is
 // ever raised or lowered: tainted bytes can reach no sink, and secret bytes leave only as the
-// boolean of `secret_eq`.
+// boolean of `secret_eq`. Integers carry no label, which is why `bytes_from_byte` may make only
+// tainted bytes; `int_to_bytes` stays trusted because its output is only `-` and digits, which
+// carry no markup and from which no byte string but a tainted one can be rebuilt.
 //
 // Open points (docs/architecture/CCAM-V02-VALIDATOR.md §4) are rejected as undecided.
 import "ccam_m.cap";
@@ -81,8 +83,13 @@ string ccam_m_label_instruction(CCAMMRFunction f, CCAMMInstr ins) {
         return "";
     }
     if (op == "bytes_from_byte") {
+        // Integers carry no label, so an integer may hold a byte read from tainted text
+        // (`bytes_at`). Making a trusted byte string from one would launder that byte (review
+        // finding B1; SPEC refuses `char_str()` of a byte of untrusted text, CWE-20, a rule that
+        // needs provenance CCAM does not have). Only `tainted` is admitted (Q-L6).
         int l = ccam_m_label_at(f, g[0]);
-        if (l != CCAM_M_LABEL_TRUSTED && l != CCAM_M_LABEL_TAINTED) { return "label_result"; }
+        if (l == CCAM_M_LABEL_TRUSTED) { return "undecided:Q-L6"; }
+        if (l != CCAM_M_LABEL_TAINTED) { return "label_result"; }
         return "";
     }
     if (op == "secret_eq") {
@@ -98,9 +105,9 @@ string ccam_m_label_instruction(CCAMMRFunction f, CCAMMInstr ins) {
     return "";
 }
 
-export CCAMMLabelResult ccam_m_check_labels(CCAMMResolved r) {
-    for (int d = 0; d < r.descs.len(); d += 1) {
-        CCAMMDesc desc = r.descs[d];
+export CCAMMLabelResult ccam_m_check_labels(List<CCAMMDesc> descs, List<CCAMMRFunction> functions) {
+    for (int d = 0; d < descs.len(); d += 1) {
+        CCAMMDesc desc = descs[d];
         for (int k = 0; k < desc.field_types.len(); k += 1) {
             string e = ccam_m_label_type_error(desc.field_types[k]);
             if (e != "") { return ccam_m_label_fail(e, -1, -1); }
@@ -108,8 +115,8 @@ export CCAMMLabelResult ccam_m_check_labels(CCAMMResolved r) {
         string e = ccam_m_label_type_error(desc.element);
         if (e != "") { return ccam_m_label_fail(e, -1, -1); }
     }
-    for (int i = 0; i < r.functions.len(); i += 1) {
-        CCAMMRFunction f = r.functions[i];
+    for (int i = 0; i < functions.len(); i += 1) {
+        CCAMMRFunction f = functions[i];
         for (int k = 0; k < f.types.len(); k += 1) {
             string e = ccam_m_label_type_error(f.types[k]);
             if (e != "") { return ccam_m_label_fail(e, i, -1); }

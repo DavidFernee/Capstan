@@ -22,9 +22,9 @@ bool unobservable(CCAMMProgram p, CCAMMConfig base) {
         CCAMMConfig c = ccam_m_config(base.max_steps, base.max_depth, base.heap_guarantee);
         c.collect_every = every[k];
         CCAMMMachine gc = run_with(p, c, ccam_m_input());
-        if (!ccam_m_same_outcome(plain.outcome, gc.outcome) || !ccam_m_same_trace(plain.trace, gc.trace)) { return false; }
-        if (plain.steps != gc.steps || plain.peak_reachable != gc.peak_reachable) { return false; }
-        if (gc.collector_defect || plain.reclaimed.len() != 0) { return false; }
+        if (!ccam_m_same_outcome(ccam_m_outcome(plain), ccam_m_outcome(gc)) || !ccam_m_same_trace(ccam_m_trace(plain), ccam_m_trace(gc))) { return false; }
+        if (ccam_m_steps(plain) != ccam_m_steps(gc) || ccam_m_peak_reachable(plain) != ccam_m_peak_reachable(gc)) { return false; }
+        if (ccam_m_collector_defect(gc) || ccam_m_reclaimed(plain).len() != 0) { return false; }
     }
     return true;
 }
@@ -47,9 +47,9 @@ test "v0.2-M heap: the collector reclaims only unreachable objects" {
     // Collection runs before each allocation: the record from the previous iteration is
     // unreachable by then (its register is about to be overwritten but still holds it, so the
     // one before it is the one reclaimed).
-    assert(m.reclaimed.len() == 98 && !m.collector_defect);
+    assert(ccam_m_reclaimed(m).len() == 98 && !ccam_m_collector_defect(m));
     CCAMMMachine k = run_with(loop_program(100, true).p, collecting(1), ccam_m_input());
-    assert(halts(k, 100) && k.reclaimed.len() == 0);
+    assert(halts(k, 100) && ccam_m_reclaimed(k).len() == 0);
 }
 
 // Builds a 3-byte string in a loop by concatenation, overwriting the register each time.
@@ -74,10 +74,10 @@ Prog bytes_loop_program(int n) {
 test "v0.2-M heap: reclaimed byte strings are wiped, and the log says so" {
     CCAMMMachine m = run_with(bytes_loop_program(20).p, collecting(1), ccam_m_input());
     assert(halts(m, 20) && same_bytes(ccam_m_stdout(m), "abcabc"));
-    assert(m.reclaimed.len() > 0);
+    assert(ccam_m_reclaimed(m).len() > 0);
     int wiped_bytes = 0;
-    for (int i = 0; i < m.reclaimed.len(); i += 1) {
-        CCAMMReclaim r = m.reclaimed[i];
+    for (int i = 0; i < ccam_m_reclaimed(m).len(); i += 1) {
+        CCAMMReclaim r = ccam_m_reclaimed(m)[i];
         assert(r.kind == CCAM_M_OBJ_BYTES && r.wiped && r.label == CCAM_M_LABEL_TRUSTED);
         assert(r.length == 3 || r.length == 6);
         wiped_bytes += r.length;

@@ -112,8 +112,21 @@ export struct CCAMMOutcome {
     string detail;
 }
 
-export struct CCAMMMachine {
-    CCAMMResolved program;
+// The evaluator's own copy of a validated program, built from the validator's accessors. It is
+// reachable only through an opaque machine, so nothing outside this file can change it.
+struct CCAMMProgramCopy {
+    int entry;
+    List<int> manifest;
+    List<CCAMMDesc> descs;
+    List<List<int>> literals;
+    List<CCAMMDiagnostic> diagnostics;
+    List<CCAMMRFunction> functions;
+}
+
+// Opaque (review finding B2): only ccam_m_machine builds a machine, from a validated program, and
+// only this file reads or changes its state; everyone else uses the read-only accessors below.
+export opaque struct CCAMMMachine {
+    CCAMMProgramCopy program;
     CCAMMConfig config;
     CCAMMInput input;
     List<CCAMMFrame> frames;
@@ -192,7 +205,10 @@ export CCAMMMachineResult ccam_m_machine(CCAMMValidated v, CCAMMConfig config, C
     for (int i = 0; i < input.env_values.len(); i += 1) {
         if (!ccam_m_all_bytes(input.env_values[i])) { return ccam_m_machine_error("invalid_input"); }
     }
-    CCAMMResolved p = ccam_m_validated_copy(v);
+    CCAMMProgramCopy p = new CCAMMProgramCopy{
+        entry: ccam_m_v_entry(v), manifest: ccam_m_v_manifest(v), descs: ccam_m_v_descs(v),
+        literals: ccam_m_v_literals(v), diagnostics: ccam_m_v_diagnostics(v), functions: ccam_m_v_functions(v)
+    };
     CCAMMInput own = new CCAMMInput{
         args: ccam_m_copy_bytes_list(input.args), env_names: new List<string>(),
         env_values: ccam_m_copy_bytes_list(input.env_values)
@@ -811,6 +827,12 @@ bool ccam_m_exec_effect(CCAMMMachine m, CCAMMInstr ins) {
         return true;
     }
     if (op == "exit") {
+        // Exit codes outside 0..255 have no meaning the profile states (Q-E3, review finding M2).
+        int code = ccam_m_get(m, ins.args[0]).i;
+        if (code < 0 || code > 255) {
+            ccam_m_fault_at(m, "effect_failed", "undecided:Q-E3");
+            return false;
+        }
         m.halted = true;
         m.outcome = ccam_m_running();
         m.outcome.kind = CCAM_M_OUT_EXIT;
@@ -863,4 +885,59 @@ export List<int> ccam_m_stdout(CCAMMMachine m) {
         }
     }
     return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Read-only accessors. Each returns a value or a copy; none can change the machine.
+
+export bool ccam_m_halted(CCAMMMachine m) { return m.halted; }
+
+export int ccam_m_steps(CCAMMMachine m) { return m.steps; }
+
+export int ccam_m_peak_reachable(CCAMMMachine m) { return m.peak_reachable; }
+
+export int ccam_m_heap_objects(CCAMMMachine m) { return m.heap.len(); }
+
+export CCAMMOutcome ccam_m_outcome(CCAMMMachine m) {
+    CCAMMOutcome o = m.outcome;
+    return new CCAMMOutcome{
+        kind: o.kind, value: o.value, bool_value: o.bool_value, trap: o.trap, function: o.function,
+        pc: o.pc, detail: o.detail
+    };
+}
+
+export List<CCAMMEvent> ccam_m_trace(CCAMMMachine m) {
+    List<CCAMMEvent> out = new List<CCAMMEvent>();
+    for (int i = 0; i < m.trace.len(); i += 1) {
+        List<int> b = new List<int>();
+        for (int k = 0; k < m.trace[i].bytes.len(); k += 1) { b.push(m.trace[i].bytes[k]); }
+        out.push(new CCAMMEvent{kind: m.trace[i].kind, bytes: b});
+    }
+    return out;
+}
+
+// The diagnostic entry at index i of the running program, for comparing failed checks.
+export CCAMMDiagnostic? ccam_m_machine_diagnostic(CCAMMMachine m, int i) {
+    if (i < 0 || i >= m.program.diagnostics.len()) { return none; }
+    CCAMMDiagnostic d = m.program.diagnostics[i];
+    return new CCAMMDiagnostic{message: d.message, cwe: d.cwe, location: d.location};
+}
+
+export bool ccam_m_collector_defect(CCAMMMachine m) { return m.collector_defect; }
+
+export List<CCAMMReclaim> ccam_m_reclaimed(CCAMMMachine m) {
+    List<CCAMMReclaim> out = new List<CCAMMReclaim>();
+    for (int i = 0; i < m.reclaimed.len(); i += 1) {
+        CCAMMReclaim r = m.reclaimed[i];
+        out.push(new CCAMMReclaim{object: r.object, kind: r.kind, label: r.label, length: r.length, wiped: r.wiped});
+    }
+    return out;
+}
+
+// Whether object i is still live, and the length of its byte storage (0 once reclaimed).
+export bool ccam_m_object_live(CCAMMMachine m, int i) { return i >= 0 && i < m.heap.len() && m.heap[i].live; }
+
+export int ccam_m_object_bytes(CCAMMMachine m, int i) {
+    if (i < 0 || i >= m.heap.len()) { return -1; }
+    return m.heap[i].bytes.len();
 }
