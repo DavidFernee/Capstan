@@ -1721,53 +1721,58 @@ void test_blend_bounds(Tally t) {
 }
 
 int main() {
-    Font? regular = none;
-    Font? bold = none;
-    if (let r = read_file("lib/shroud/fonts/DejaVuSans-Latin.ttf", 16777216)) { regular = font_load(r); }
-    if (let b = read_file("lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf", 16777216)) { bold = font_load(b); }
-    Tally t = new Tally{failed: 0, passed: 0};
-    if (let f = regular) {
-        if (let fb = bold) {
-            test_checked_geometry_arithmetic(t);
-            test_checked_geometry_small_domain(t);
-            test_checked_rectangles_and_constraints(t);
-            test_layout(t, new_ui(f, fb, light_theme(), 640, 480, 256));
-            test_buttons_and_guard(t, new_ui(f, fb, light_theme(), 640, 480, 256));
-            test_duplicate_keys(t, new_ui(f, fb, light_theme(), 640, 480, 256));
-            test_duplicate_key_collisions(t, new_ui(f, fb, light_theme(), 640, 480, 256));
-            test_disabled_hit_blocking(t, new_ui(f, fb, light_theme(), 640, 480, 256));
-            test_host_cancellation(t, new_ui(f, fb, light_theme(), 640, 480, 256));
-            test_keyboard(t, new_ui(f, fb, light_theme(), 640, 480, 256));
-            test_text_field(t, new_ui(f, fb, light_theme(), 640, 480, 256));
-            test_single_line_unicode_controls(t, new_ui(f, fb, light_theme(), 640, 480, 256));
-            test_single_line_oversized_paste(t, new_ui(f, fb, light_theme(), 640, 480, 256));
-            test_utf8_byte_ends(t);
-            test_unicode_logical_preservation(t);
-            test_unicode_semantic_sequences(t);
-            test_caret_byte_positions(t, new_ui(f, fb, light_theme(), 640, 480, 256));
-            test_a11y_utf8_encoder(t);
-            test_a11y(t, new_ui(f, fb, light_theme(), 640, 480, 256));
-            test_a11y_untrusted(t, new_ui(f, fb, light_theme(), 640, 480, 256));
-            test_a11y_malformed_utf8(t);
-            test_a11y_json_escaping(t);
-            test_scroll(t, new_ui(f, fb, light_theme(), 640, 480, 256));
-            test_display_list(t, f);
-            test_path_flatten_preflight(t);
-            test_display_payload_byte_budget(t);
-            test_display_work_budget(t);
-            test_blend_bounds(t);
-            test_ui_state_pruning(t, new_ui(f, fb, light_theme(), 640, 480, 256));
-            test_resize(t, f, fb);
-            test_scale(t, f, fb);
+    if (let cwd = host_start_directory("read")) {
+        Font? regular = none;
+        Font? bold = none;
+        if (let r = dir_read(cwd, "lib/shroud/fonts/DejaVuSans-Latin.ttf", 16777216)) { regular = font_load(r); }
+        if (let b = dir_read(cwd, "lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf", 16777216)) { bold = font_load(b); }
+        Tally t = new Tally{failed: 0, passed: 0};
+        if (let f = regular) {
+            if (let fb = bold) {
+                test_checked_geometry_arithmetic(t);
+                test_checked_geometry_small_domain(t);
+                test_checked_rectangles_and_constraints(t);
+                test_layout(t, new_ui(f, fb, light_theme(), 640, 480, 256));
+                test_buttons_and_guard(t, new_ui(f, fb, light_theme(), 640, 480, 256));
+                test_duplicate_keys(t, new_ui(f, fb, light_theme(), 640, 480, 256));
+                test_duplicate_key_collisions(t, new_ui(f, fb, light_theme(), 640, 480, 256));
+                test_disabled_hit_blocking(t, new_ui(f, fb, light_theme(), 640, 480, 256));
+                test_host_cancellation(t, new_ui(f, fb, light_theme(), 640, 480, 256));
+                test_keyboard(t, new_ui(f, fb, light_theme(), 640, 480, 256));
+                test_text_field(t, new_ui(f, fb, light_theme(), 640, 480, 256));
+                test_single_line_unicode_controls(t, new_ui(f, fb, light_theme(), 640, 480, 256));
+                test_single_line_oversized_paste(t, new_ui(f, fb, light_theme(), 640, 480, 256));
+                test_utf8_byte_ends(t);
+                test_unicode_logical_preservation(t);
+                test_unicode_semantic_sequences(t);
+                test_caret_byte_positions(t, new_ui(f, fb, light_theme(), 640, 480, 256));
+                test_a11y_utf8_encoder(t);
+                test_a11y(t, new_ui(f, fb, light_theme(), 640, 480, 256));
+                test_a11y_untrusted(t, new_ui(f, fb, light_theme(), 640, 480, 256));
+                test_a11y_malformed_utf8(t);
+                test_a11y_json_escaping(t);
+                test_scroll(t, new_ui(f, fb, light_theme(), 640, 480, 256));
+                test_display_list(t, f);
+                test_path_flatten_preflight(t);
+                test_display_payload_byte_budget(t);
+                test_display_work_budget(t);
+                test_blend_bounds(t);
+                test_ui_state_pruning(t, new_ui(f, fb, light_theme(), 640, 480, 256));
+                test_resize(t, f, fb);
+                test_scale(t, f, fb);
+            }
+        } else {
+            println("FAIL fonts: could not load lib/shroud/fonts");
+            return 1;
         }
+        test_untrusted_display(t);
+        test_themes(t);
+        test_raster(t);
+        println($"{t.passed} passed, {t.failed} failed");
+        if (t.failed > 0) { return 1; }
+        return 0;
     } else {
-        println("FAIL fonts: could not load lib/shroud/fonts");
+        println("cannot open the start directory");
         return 1;
     }
-    test_untrusted_display(t);
-    test_themes(t);
-    test_raster(t);
-    println($"{t.passed} passed, {t.failed} failed");
-    if (t.failed > 0) { return 1; }
-    return 0;
 }

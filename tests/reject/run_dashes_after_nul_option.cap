@@ -1,0 +1,12 @@
+// expect: a number computed at run time is data
+// spec: builtins.sinks
+// Review rv7: run() takes data only as the value of an option, so this is refused whatever
+// stands before the number; "--" no longer carries the argument.
+// The program reads an argument up to a NUL: "--force\0=x" is --force, which carries no value,
+// so the "--" after it may be its value. An option's name before '=' must be plain text.
+int main() {
+    if (let t = read_line(4096)) {
+        if (let n = validate_int(t)) { run("echo", "--force\0=x", "--", n); }
+    }
+    return 0;
+}

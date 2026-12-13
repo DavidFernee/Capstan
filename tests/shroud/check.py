@@ -29,6 +29,11 @@ FONTS = ["lib/shroud/fonts/DejaVuSans-Latin.ttf", "lib/shroud/fonts/DejaVuSans-B
 GOLDEN = os.path.join(ROOT, "tests/shroud/golden.txt")
 
 
+# Decision 18: a program reaches the files its command line names only through the directories
+# bin/capstan-launch opens and passes.
+LAUNCH = [sys.executable, "-I", "-S", os.path.join(ROOT, "bin", "capstan-launch")]
+
+
 def build(capstanc, cc, cflags, tmp, main, name):
     c = os.path.join(tmp, name + ".c")
     exe = os.path.join(tmp, name)
@@ -42,7 +47,7 @@ def build(capstanc, cc, cflags, tmp, main, name):
 
 
 def run(exe, *args, check=True):
-    r = subprocess.run([exe] + list(args), cwd=ROOT, capture_output=True, text=True)
+    r = subprocess.run(LAUNCH + [exe] + list(args), cwd=ROOT, capture_output=True, text=True)
     if check and r.returncode != 0:
         sys.exit(f"{os.path.basename(exe)} {' '.join(args[:1])}: exit {r.returncode}\n{r.stdout}{r.stderr}")
     return r
@@ -431,7 +436,7 @@ def check_single_line_budget(capstanc, cc, cflags, tmp):
         f.write(b"A\n" * 32768)
     env = os.environ.copy()
     env["CAPSTAN_GC_STATS"] = "1"
-    r = subprocess.run([exe, source], cwd=ROOT, capture_output=True, text=True, env=env)
+    r = subprocess.run(LAUNCH + [exe, source], cwd=ROOT, capture_output=True, text=True, env=env)
     if r.returncode != 0:
         sys.exit(f"single-line budget: exit {r.returncode}:\n{r.stdout}{r.stderr}")
     if r.stdout != "32768\n65\n65\n":

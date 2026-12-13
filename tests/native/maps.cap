@@ -2,44 +2,49 @@
 // list insert/remove_at/sort/clear, and write_file. Identical to the C build.
 struct Box { string name; int n; }
 int main() {
-    Map<int> m = new Map<int>();
-    Map<Box> b = new Map<Box>();
-    Map<string> s = new Map<string>();
-    for (int i = 0; i < 20000; i += 1) {
-        string k = "k" + int_to_str((i * 7919) % 20011);
-        m.set(k, i);
-        if (i % 3 == 0) { b.set(k, new Box{name: k, n: i}); }
-        if (i % 5 == 0) { s.set(int_to_str(i % 97), k); }
+    if (let cwd = host_start_directory("read,write,create")) {
+        Map<int> m = new Map<int>();
+        Map<Box> b = new Map<Box>();
+        Map<string> s = new Map<string>();
+        for (int i = 0; i < 20000; i += 1) {
+            string k = "k" + int_to_str((i * 7919) % 20011);
+            m.set(k, i);
+            if (i % 3 == 0) { b.set(k, new Box{name: k, n: i}); }
+            if (i % 5 == 0) { s.set(int_to_str(i % 97), k); }
+        }
+        int sum = 0;
+        for (int j = 0; j < 20011; j += 1) {
+            if (let v = m.get("k" + int_to_str(j))) { sum = sum + v; }
+        }
+        println(int_to_str(m.keys().len()) + " " + int_to_str(b.keys().len()) + " " + int_to_str(s.keys().len()) + " " + int_to_str(sum));
+        for (int r = 0; r < 20000; r += 2) { if (m.remove("k" + int_to_str(r))) { sum = sum - 1; } }
+        List<string> ks = m.keys();
+        println(int_to_str(ks.len()) + " " + ks[0] + " " + ks[ks.len() - 1] + " " + int_to_str(sum));
+        List<string> sk = s.keys();
+        println(join(sk, ","));
+        if (let bx = b.get("k0")) { println(bx.name + " " + int_to_str(bx.n)); }
+        if (b.has("nope") || !b.has("k0")) { println("bad"); }
+        if (let none_box = b.get("nope")) { println("bad " + none_box.name); } else { println("absent"); }
+        List<int> xs = new List<int>();
+        for (int i = 0; i < 50; i += 1) { xs.push((i * 37) % 23 - 11); }
+        xs.sort();
+        int x0 = xs.remove_at(0);
+        xs.insert(3, 999);
+        xs.insert(xs.len(), -5);
+        List<string> words = new List<string>();
+        words.push("pear"); words.push("apple"); words.push("Apple"); words.push(""); words.push("app"); words.push("pear");
+        words.sort();
+        List<string> nums = new List<string>();
+        for (int i = 0; i < xs.len(); i += 1) { nums.push(int_to_str(xs[i])); }
+        println(int_to_str(x0) + " " + join(nums, " ") + " | " + join(words, ","));
+        xs.clear();
+        println(int_to_str(xs.len()));
+        if (!(dir_write_log(cwd, "out.txt", "written " + int_to_str(sum)) == 0)) { println("write failed"); }
+        if (let back = dir_read(cwd, "out.txt", 100)) { println(escape_log(back)); }
+        println(to_text(dir_write(cwd, "no-such-dir/f", "x") == 0) + " " + to_text(dir_write(cwd, "no/such/dir/f", "x") == 0));
+        return 0;
+    } else {
+        println("cannot open the start directory");
+        return 1;
     }
-    int sum = 0;
-    for (int j = 0; j < 20011; j += 1) {
-        if (let v = m.get("k" + int_to_str(j))) { sum = sum + v; }
-    }
-    println(int_to_str(m.keys().len()) + " " + int_to_str(b.keys().len()) + " " + int_to_str(s.keys().len()) + " " + int_to_str(sum));
-    for (int r = 0; r < 20000; r += 2) { if (m.remove("k" + int_to_str(r))) { sum = sum - 1; } }
-    List<string> ks = m.keys();
-    println(int_to_str(ks.len()) + " " + ks[0] + " " + ks[ks.len() - 1] + " " + int_to_str(sum));
-    List<string> sk = s.keys();
-    println(join(sk, ","));
-    if (let bx = b.get("k0")) { println(bx.name + " " + int_to_str(bx.n)); }
-    if (b.has("nope") || !b.has("k0")) { println("bad"); }
-    if (let none_box = b.get("nope")) { println("bad " + none_box.name); } else { println("absent"); }
-    List<int> xs = new List<int>();
-    for (int i = 0; i < 50; i += 1) { xs.push((i * 37) % 23 - 11); }
-    xs.sort();
-    int x0 = xs.remove_at(0);
-    xs.insert(3, 999);
-    xs.insert(xs.len(), -5);
-    List<string> words = new List<string>();
-    words.push("pear"); words.push("apple"); words.push("Apple"); words.push(""); words.push("app"); words.push("pear");
-    words.sort();
-    List<string> nums = new List<string>();
-    for (int i = 0; i < xs.len(); i += 1) { nums.push(int_to_str(xs[i])); }
-    println(int_to_str(x0) + " " + join(nums, " ") + " | " + join(words, ","));
-    xs.clear();
-    println(int_to_str(xs.len()));
-    if (!write_file("out.txt", "written " + int_to_str(sum))) { println("write failed"); }
-    if (let back = read_file("out.txt", 100)) { println(escape_log(back)); }
-    println(to_text(write_file("", "x")) + " " + to_text(write_file("/no/such/dir/f", "x")));
-    return 0;
 }

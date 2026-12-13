@@ -73,9 +73,11 @@ void apply(Model m, Ui ui, Event e) {
     for (int i = 0; i < msgs.len(); i += 1) { update(m, msgs[i]); }
 }
 
-void shot(Ui ui, Model m, string dir, string name, int t) {
+void shot(Ui ui, Model m, Directory dir, string name, int t) {
     ui.render(view_of(m), t);
-    if (!png_write(dir + "/" + name + ".png", ui.pixmap)) { println("could not write " + name); }
+    bool ok = false;
+    if (let p = validate_name(name + ".png")) { ok = png_write(dir, p, ui.pixmap); }
+    if (!ok) { println("could not write " + name); }
 }
 
 // The centre of the view with this key in the last frame, in FX.
@@ -94,7 +96,7 @@ void click(Model m, Ui ui, string id, int t) {
     ui.render(view_of(m), t + 100);
 }
 
-void run(Ui ui, string dir, string tag) {
+void run(Ui ui, Directory dir, string tag) {
     Model m = new Model{name: taint(""), password: taint(""), subscribe: false, notifications: true, plan: 1, volume: 40, saved: 0, status: ""};
     shot(ui, m, dir, tag + "-1-empty", 1000);
     click(m, ui, "name", 2000);
@@ -113,7 +115,9 @@ void run(Ui ui, string dir, string tag) {
     apply(m, ui, key_event(KEY_TAB, 0, 4200));
     shot(ui, m, dir, tag + "-3-created", 4300);
     if (let tree = a11y_tree(ui)) {
-        if (!write_file(dir + "/" + tag + "-a11y.json", a11y_json(tree) + "\n")) { println("could not write the accessibility tree"); }
+        int wrote = -1;
+        if (let p = validate_name(tag + "-a11y.json")) { wrote = dir_write_json(dir, p, a11y_json_text(tree) + "\n"); }
+        if (wrote != 0) { println("could not write the accessibility tree"); }
     }
     List<string> problems = a11y_problems(ui);
     for (int i = 0; i < problems.len(); i += 1) { println("accessibility: " + problems[i]); }
@@ -121,20 +125,30 @@ void run(Ui ui, string dir, string tag) {
 }
 
 int main() {
-    List<string> a = args(1, 4096, 4096);
-    string dir = ".";
-    if (a.len() > 0) { dir = a[0]; }
-    Font? regular = none;
-    Font? bold = none;
-    if (let r = read_file("lib/shroud/fonts/DejaVuSans-Latin.ttf", 16777216)) { regular = font_load(r); }
-    if (let b = read_file("lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf", 16777216)) { bold = font_load(b); }
-    if (let f = regular) {
-        if (let fb = bold) {
-            run(new_ui(f, fb, light_theme(), 560, 520, 256), dir, "light");
-            run(new_ui(f, fb, dark_theme(), 560, 520, 256), dir, "dark");
-            return 0;
+    if (let cwd = host_start_directory("read")) {
+        List<Tainted> a = args(1, 4096, 4096);
+        // The output directory: the operator's argument, or the start directory.
+        Directory? out = none;
+        if (a.len() > 0) { out = host_arg_directory(0, "write,create"); } else { out = host_start_directory("write,create"); }
+        Font? regular = none;
+        Font? bold = none;
+        if (let r = dir_read(cwd, "lib/shroud/fonts/DejaVuSans-Latin.ttf", 16777216)) { regular = font_load(r); }
+        if (let b = dir_read(cwd, "lib/shroud/fonts/DejaVuSans-Bold-Latin.ttf", 16777216)) { bold = font_load(b); }
+        if (let f = regular) {
+            if (let fb = bold) {
+                if (let dir = out) {
+                    run(new_ui(f, fb, light_theme(), 560, 520, 256), dir, "light");
+                    run(new_ui(f, fb, dark_theme(), 560, 520, 256), dir, "dark");
+                    return 0;
+                }
+                println("cannot open the output directory");
+                return 1;
+            }
         }
+        println("could not load the fonts; run from the repository root");
+        return 1;
+    } else {
+        println("cannot open the start directory");
+        return 1;
     }
-    println("could not load the fonts; run from the repository root");
-    return 1;
 }

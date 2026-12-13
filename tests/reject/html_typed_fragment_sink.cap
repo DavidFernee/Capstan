@@ -1,11 +1,16 @@
-// expect: an Html<Flow> fragment cannot stand where Html<Document> is expected, in write_html_file() data
+// expect: an Html<Flow> fragment cannot stand where Html<Document> is expected, in dir_write_html() data
 // spec: types.html builtins.escapers
 // Typed HTML: only a whole document is written.
 int main() {
-    if (let t = read_line(65536)) {
-        Html<Phrasing> ph = html"<em>{t}</em>";
-        Html<Flow> fl = html"<p>{t}</p>";
-        bool ok = write_html_file("a.html", fl);
+    if (let cwd = host_start_directory("write,create")) {
+        if (let t = read_line(65536)) {
+            Html<Phrasing> ph = html"<em>{t}</em>";
+            Html<Flow> fl = html"<p>{t}</p>";
+            bool ok = (dir_write_html(cwd, "a.html", fl) == 0);
+        }
+        return 0;
+    } else {
+        println("cannot open the start directory");
+        return 1;
     }
-    return 0;
 }

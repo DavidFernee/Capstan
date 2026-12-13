@@ -7,7 +7,7 @@ directory, a FIFO with a writer attached that never writes (a read that blocked 
 a file with a second hard link, and a subdirectory. Everything the program must refuse it
 must refuse without following, blocking or changing anything.
 
-Usage: python3 -I tests/fs/fs_ops.py ROOT [--sanitize | --native | --stage0 | --big | --expect-unsupported] [--walk]
+Usage: python3 -I tests/fs/fs_ops.py ROOT [--sanitize | --native | --stage0 | --big | --expect-unsupported] [--walk] [--no-rename2]
 
 --walk builds the C runtime with -DCAP_FS_FORCE_WALK, which selects on Linux the component-wise
 resolution that macOS always uses (runtime/capstan_rt.h, cap_fs_walk), so that code is run
@@ -16,9 +16,22 @@ against the same hostile tree on every platform.
 import os, subprocess, sys, tempfile, threading, time
 
 WALK = ["-DCAP_FS_FORCE_WALK"] if "--walk" in sys.argv else []
+# --no-rename2: the C runtime as on a file system with no rename that never replaces, so a new
+# file is placed by the hard-link fallback of cap_fs_place_new (rv14 L3).
+WALK += ["-DCAP_FS_TEST_NO_RENAME2"] if "--no-rename2" in sys.argv else []
 
-HE = {"INVALID_ARGUMENT": -1, "INVALID_CAPABILITY": -2, "LIMIT": -8, "DENIED": -20,
+# The C runtime under --no-rename2 cannot exchange, so a Directory without create rights is
+# refused a replacement (fail closed); stage 0 and the native runtime ignore that switch.
+NO_EXCHANGE = "--no-rename2" in sys.argv and "--native" not in sys.argv and "--stage0" not in sys.argv
+
+HE = {"INVALID_ARGUMENT": -1, "INVALID_CAPABILITY": -2, "LIMIT": -8, "UNSUPPORTED": -15, "DENIED": -20,
       "NOT_FOUND": -21, "EXISTS": -22, "NOT_REGULAR": -23}
+
+def launched(root, cmd):
+    """cmd run through bin/capstan-launch (decision 18), which opens the directories its
+    arguments name and passes them already open: the program itself opens no path."""
+    return [sys.executable, "-I", "-S", os.path.join(root, "bin", "capstan-launch"), "--command-words", str(len(cmd))] + cmd
+
 
 def expected():
     e = HE
@@ -30,8 +43,8 @@ def expected():
         "read-symlink-out none %d" % e["DENIED"],
         "read-symlink-in none %d" % e["DENIED"],
         "read-through-dirlink none %d" % e["DENIED"],
-        "read-dotdot none %d" % e["INVALID_ARGUMENT"],
-        "read-absolute none %d" % e["INVALID_ARGUMENT"],
+        "read-dotdot not-a-path",
+        "read-absolute not-a-path",
         "read-fifo none %d" % e["NOT_REGULAR"],
         "read-hardlink none %d" % e["NOT_REGULAR"],
         "read-directory none %d" % e["NOT_REGULAR"],
@@ -57,10 +70,13 @@ def expected():
         "sub-widen none %d" % e["DENIED"],
         "sub-after-parent-closed none %d" % e["INVALID_CAPABILITY"],
         "read-after-close none %d" % e["INVALID_CAPABILITY"],
-        "relative root none",
+        "missing argument root none",
         "readonly-write %d" % e["DENIED"],
         "readonly-create %d" % e["DENIED"],
         "readonly-list none %d" % e["DENIED"],
+        "writeonly-replace %d" % (e["UNSUPPORTED"] if NO_EXCHANGE else 0),
+        "writeonly-new %d" % e["DENIED"],
+        "writeonly-over-dir %d" % e["NOT_REGULAR"],
     ]
 
 def big(root):
@@ -102,11 +118,11 @@ def big(root):
             builds.append(("stage 0", [sys.executable, "-I", s0]))
         for name, exe in builds:
             exe = exe if isinstance(exe, list) else [exe]
-            got = subprocess.run(exe + [top, "5000"], capture_output=True, text=True, timeout=120).stdout.splitlines()
+            got = subprocess.run(launched(root, exe) + [top, "5000"], capture_output=True, text=True, timeout=120).stdout.splitlines()
             if got != want:
                 print("FAIL %s backend: listing of 3,000 names differs from Python's (%d lines)" % (name, len(got)))
                 sys.exit(1)
-            over = subprocess.run(exe + [top, "2999"], capture_output=True, text=True, timeout=120).stdout.strip()
+            over = subprocess.run(launched(root, exe) + [top, "2999"], capture_output=True, text=True, timeout=120).stdout.strip()
             if over != "none -8":
                 print("FAIL %s backend: 3,000 names against a limit of 2,999 gave %r" % (name, over[:80]))
                 sys.exit(1)
@@ -160,14 +176,14 @@ def main():
                             "-fno-sanitize-recover=undefined"] + WALK + ["-I" + os.path.join(root, "runtime"), c, "-o", san], check=True)
             exe = san
             env["CAPSTAN_GC_STRESS"] = "1"
-        got = subprocess.run((exe if isinstance(exe, list) else [exe]) + [top], capture_output=True, text=True, timeout=120, env=env)
+        got = subprocess.run(launched(root, exe if isinstance(exe, list) else [exe]) + [top], capture_output=True, text=True, timeout=120, env=env)
         lines = got.stdout.splitlines()
         if "--expect-unsupported" in sys.argv:
             # No confinement is implemented for this platform: the issuer must refuse, nothing else.
             if got.stdout.strip() != "no directory" or got.returncode != 1:
-                print("FAIL host_directory() should give none here: %r" % got.stdout[:300])
+                print("FAIL host_arg_directory() should give none here: %r" % got.stdout[:300])
                 sys.exit(1)
-            print("pass  std/fs: host_directory() gives none on a platform with no confinement implemented")
+            print("pass  std/fs: host_arg_directory() gives none on a platform with no confinement implemented")
             return
         want = expected()
         fails = []
@@ -181,6 +197,8 @@ def main():
             with open(os.path.join(top, p)) as f: return f.read()
         if text("plain.txt") != "replaced": fails.append("plain.txt not replaced")
         if text("made.txt") != "made": fails.append("made.txt wrong")
+        if text("sub/inner.txt") != ("inner" if NO_EXCHANGE else "write-only"): fails.append("sub/inner.txt: write without create")
+        if os.path.exists(os.path.join(top, "sub", "wo-new.txt")): fails.append("a write without create created sub/wo-new.txt")
         if open(outside).read() != "SECRET": fails.append("the file outside the root changed")
         if os.path.exists(os.path.join(top, "sub", "new.txt")): fails.append("sub/new.txt not removed")
         if os.path.exists(os.path.join(top, "sub", "x.txt")): fails.append("wrote through a directory symlink")
@@ -200,7 +218,7 @@ def main():
         elif WALK or sys.platform == "darwin":
             mode += ", component-wise resolution"
         print("pass  std/fs host operations (%s): %d checks, symlinks, FIFO, hard link, "
-              "traversal, rights, attenuation and revocation" % (mode, len(want) + 8))
+              "traversal, rights, attenuation, revocation and write without create" % (mode, len(want) + 10))
 
 if __name__ == "__main__":
     main()

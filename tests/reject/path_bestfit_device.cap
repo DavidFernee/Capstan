@@ -1,0 +1,10 @@
+// expect: error[CWE-22]: "\xef\xbc\xae\xef\xbc\xb5\xef\xbc\xac.txt" is not a path: a Windows best-fit conversion turns it into a name that begins with '-', names a device or is an 8.3 alias NAME~N (decision D9)
+// spec: types.path
+// rv22: fullwidth NUL.txt becomes NUL.txt under every Windows best-fit table, which opens the
+// NUL device in a program that passes the name to an "A" API.
+int main() {
+    if (let d = host_start_directory("read")) {
+        if (let t = dir_read(d, "ＮＵＬ.txt", 4096)) { println(escape_log(t)); }
+    }
+    return 0;
+}

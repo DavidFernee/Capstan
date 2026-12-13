@@ -1,0 +1,34 @@
+// spec: decl.lockable
+// What a function may lock is followed through its own calls only: holding a Page lock while
+// calling a helper that takes no lock (nor does anything it calls) is fine, even though another function takes an Inode lock
+// (which, under lock_order Inode < Page, may not be taken while a Page lock is held).
+
+lockable struct Inode { int size; }
+lockable struct Page { int dirty; }
+
+lock_order Inode < Page;
+
+void grow(Inode i) {
+    locking (i) { i.size += 1; }
+}
+
+int twice(int n) { return n * 2; }
+
+int doubled(int n) { return twice(n); }
+
+int mark(Page p) {
+    int d = 0;
+    locking (p) {
+        p.dirty = doubled(p.dirty + 1);
+        d = p.dirty;
+    }
+    return d;
+}
+
+int main() {
+    Inode i = new Inode{size: 0};
+    Page p = new Page{dirty: 0};
+    grow(i);
+    println(int_to_str(mark(p)) + " " + int_to_str(mark(p)));
+    return 0;
+}

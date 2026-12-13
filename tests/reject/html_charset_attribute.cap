@@ -3,9 +3,14 @@
 // CWE-79: a charset chosen by the input (ISO-2022-JP) lets escape sequences swallow the markup after
 // it; escaped text is refused in charset, sandbox, allow, attributionsrc, target, formtarget and rel.
 int main() {
-    if (let t = read_line(65536)) {
-        Html page = "<meta charset=\"" + escape_html(t) + "\"><p>x</p>";
-        bool ok = write_html_file("p.html", page);
+    if (let cwd = host_start_directory("write,create")) {
+        if (let t = read_line(65536)) {
+            Html page = "<meta charset=\"" + escape_html(t) + "\"><p>x</p>";
+            bool ok = (dir_write_html(cwd, "p.html", page) == 0);
+        }
+        return 0;
+    } else {
+        println("cannot open the start directory");
+        return 1;
     }
-    return 0;
 }
