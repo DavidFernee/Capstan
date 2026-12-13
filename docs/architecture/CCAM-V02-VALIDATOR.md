@@ -49,7 +49,8 @@ A program is an object with exactly `profile` (`"ccam-0.2-m"`, §14), `entry`, `
 - **Function names** follow CCAM v0.1 (M-SUB-01): any non-empty, well-formed UTF-8 text without
   NUL, at most 1,024 bytes, compared byte for byte.
 - **Register types** (§2): `int`, `bool`, `int?`, `bool?`, `ref D`, `ref D?`, `bytes L`,
-  `bytes L?`, `cap K`; `void` only as a return type. Nothing else parses.
+  `bytes L?`, `cap K`; `void` only as a return type. Nothing else parses. A `cap K` register, field or return
+  type is valid only if K is in the manifest.
 - **Literal table:** byte strings, each byte 0–255. **Diagnostic table** (§10): message (1–4,096
   bytes), CWE (≥ 1) and location.
 
@@ -118,6 +119,10 @@ return values or copies (`ccam_m_outcome`, `ccam_m_trace`, `ccam_m_steps`,
   instruction, a trapping instruction consumes its step, calls check depth after reading
   arguments. The M-SUB-01 vectors compare outcome, trap location and step count with the v0.1
   call machine on the same programs.
+- **`depth_guarantee` is not modelled** (review, LOW). §7 makes `call_depth_exceeded` a *may*
+  outcome above a declared `depth_guarantee`. The evaluator has only `max_depth` and traps
+  exactly when a call would exceed it, so it reads the guarantee as equal to `max_depth`: a
+  native backend conforms if it never traps at or below the depth the evaluator was run with.
 - **Identities** are a counter; nothing depends on host state, so a run is a function of the
   program, configuration and input record (M-DET-01). Literals are not interned: each
   `bytes_lit` allocates (the profile allows either).
@@ -144,6 +149,12 @@ return values or copies (`ccam_m_outcome`, `ccam_m_trace`, `ccam_m_steps`,
   collection off, before every allocation and before every third, and require the same trace,
   outcome, step count and peak reachable size: collection is unobservable, including where the
   envelope traps.
+- **The wiping log is self-attesting** (review, LOW): the evaluator zeroes a byte string and then
+  records that it holds only zeros, so the log shows the reference collector does what §11
+  obligation 4 asks of a native one; it is not evidence about any native collector, whose wiping
+  must be shown by its own tests. When a run ends, the evaluator also zeroes every live `secret`
+  byte string (`ccam_m_exit_wipes`) and its own copy of the environment values
+  (`ccam_m_input_wiped`).
 - **Charge comparison.** `ccam_m_compare_charges(a, b, config, input)` runs two validated programs
   on the same input and reports whether they are observably equivalent (same trace; same
   outcome kind, value, trap code, explicit-trap reason and failed check's diagnostic entry; trap
@@ -157,7 +168,9 @@ return values or copies (`ccam_m_outcome`, `ccam_m_trace`, `ccam_m_steps`,
 
 `verification/ccam_m_labels.cap` enforces §4 on the program actually lowered, with code that
 shares nothing with the compiler's checker (RFC §21.1 item 2). It runs after structural
-validation, on the resolved program.
+validation, on the resolved program. It relies on the structural validator's type parser
+(`ccam_m_parse_type`): every type it inspects has been parsed and checked there, so labels are
+always one of the eight and the checked operands are non-optional byte strings.
 
 A pass over the instructions is enough. Types are exact and labels are part of them, so moves,
 calls, fields, cells and optionals carry a label unchanged. Only these instructions make a byte
@@ -195,7 +208,7 @@ in force is fail-closed.
 | Q-R3 | `ref_same` is "for policy-grant role binding only", which a validator cannot check; which operand types it takes is not said | Rejected |
 | Q-O1 | `unbox` lists no check and names no trap for `None`; and whether `some`/`unwrap` also apply to `int?`/`bool?` | `unbox` rejected; `some`/`unwrap` only for `ref` and `bytes` |
 | Q-G1 | **Globals.** "A record held in a distinguished root the entry frame receives": as which parameter, with which initial field values? | Programs have no globals |
-| Q-E1 | **Effect signatures.** `arg(i, max)` (result optional? out of range?), `env(name, max)` (an over-long value?), `read_line`/`read_bytes` (labels, optional results, limits), `read_file(path, max)` (the path's label; the path types of 9 December say no string names a place), `write_file` and the "typed writers" (labels; paths), `random_bytes` (label), and when `effect_failed` is raised | Rejected (`undecided:Q-E1`) |
+| Q-E1 | **Effect signatures.** `arg(i, max)` (result optional? out of range?), `env(name, max)` (an over-long value?), `read_line`/`read_bytes` (labels, optional results, limits), `read_file(path, max)` (the path's label; the path types of 9 December say no string names a place), `write_file` and the "typed writers" (labels; paths), `random_bytes` (label), and when `effect_failed` is raised Also, for the one admitted operation, `secret_env(name)`: the profile gives neither the name's label (the validator requires `trusted`) nor whether a value too large for the envelope traps `heap_exhausted` (the evaluator allocates it like any byte string, so it can) (review, LOW) | Rejected (`undecided:Q-E1`), except `secret_env` as stated |
 | Q-E2 | §4 makes terminal output accept `trusted` and `log`. The language now separates `print` (computed parts encoded by the compiler) from `stdout_write` (a data channel taking trusted text only). Which does `write_stdout` model, and does `write_stderr` take the same labels? | As the profile says: `trusted` and `log`, for both |
 | Q-L1 | **Concatenation labels.** §4 rule 4 defers to SPEC, whose rule depends on whether a trusted operand is fixed text: `LogText` and `CsvText` join only fixed text, while `Html` joins any trusted `string`. CCAM types do not distinguish fixed text | `trusted+trusted`, `tainted` with `trusted`/`tainted` → `tainted`, `html+html`, `html+trusted` → `html`, `log+log`, `csv+csv`; `log+trusted` and `csv+trusted` rejected |
 | Q-L2 | **`relabel`.** Does it run the named sanitiser (escaping changes the bytes; `validate_*` gives an optional), or only change the label of bytes an `intrinsic` produced? §4's table also lets "any" label become `tainted`, which would let `secret` bytes out through a validator, against rule 3 | Rejected |
@@ -206,6 +219,6 @@ in force is fail-closed.
 | Q-S2 | `secret_eq`'s operand labels (SPEC: `secret_eq(secret, other)`) | Both `secret` |
 | Q-S2 | `secret_eq`'s operand labels (SPEC: `secret_eq(secret, other)`) | (Label checker) both `secret` |
 | Q-E3 | `exit(code)` with a code outside 0..255: the profile does not say what the status is | `effect_failed` with detail `undecided:Q-E3` (review finding M2) |
-| Q-L6 | May `bytes_from_byte` make `trusted` bytes? Integers carry no label in CCAM, so the byte may have been read from tainted text (`bytes_at`), and SPEC's rule (`char_str` of an untrusted byte is refused, CWE-20) needs provenance CCAM lacks. Options: integer labels, or only `tainted` results | Only `tainted` (review finding B1). `int_to_bytes` stays `trusted`: digits and `-` only |
+| Q-L6 | May `bytes_from_byte` make `trusted` bytes? Integers carry no label in CCAM, so the byte may have been read from tainted text (`bytes_at`), and SPEC's rule (`char_str` of an untrusted byte is refused, CWE-20) needs provenance CCAM lacks. Options: integer labels, or only `tainted` results | Only `tainted` (review finding B1). `int_to_bytes` stays `trusted`: its output is only `-` and digits, which carry no markup, and no byte string but a tainted one can be rebuilt from them; the review accepted this reasoning |
 | Q-B1 | A concatenation longer than 2^31 has no named trap (§6) | Unreachable: G ≤ 2^31, so `heap_exhausted` comes first |
 | Q-I1 | **Intrinsics.** The closed table is not enumerated; the passwordless decision of 8 December removed password hashing, so §4's "a password hash record is `trusted`" no longer applies | Rejected |

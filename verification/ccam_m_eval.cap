@@ -140,6 +140,8 @@ export opaque struct CCAMMMachine {
     int peak_reachable;
     int allocations;
     List<CCAMMReclaim> reclaimed;
+    // Live secret byte strings zeroed when the run ended.
+    int exit_wipes;
     // Set if marking ever reached a reclaimed object: a collector defect, never expected.
     bool collector_defect;
 }
@@ -221,7 +223,7 @@ export CCAMMMachineResult ccam_m_machine(CCAMMValidated v, CCAMMConfig config, C
         },
         input: own, frames: new List<CCAMMFrame>(), depth: 0, heap: new List<CCAMMObject>(),
         steps: 0, halted: false, outcome: ccam_m_running(), trace: new List<CCAMMEvent>(),
-        peak_reachable: 0, allocations: 0, reclaimed: new List<CCAMMReclaim>(), collector_defect: false
+        peak_reachable: 0, allocations: 0, reclaimed: new List<CCAMMReclaim>(), exit_wipes: 0, collector_defect: false
     };
     CCAMMRFunction entry = p.functions[p.entry];
     CCAMMFrame f = ccam_m_new_frame(entry, p.entry);
@@ -440,6 +442,7 @@ export void ccam_m_step(CCAMMMachine m) {
     if (m.halted) { return; }
     if (m.steps >= m.config.max_steps) {
         ccam_m_fault(m, "step_limit_exceeded");
+        ccam_m_finish(m);
         return;
     }
     m.steps += 1;
@@ -447,6 +450,23 @@ export void ccam_m_step(CCAMMMachine m) {
     CCAMMRFunction fn = m.program.functions[f.function];
     CCAMMInstr ins = fn.instructions[f.pc];
     if (ccam_m_exec(m, f, fn, ins)) { f.pc += 1; }
+    if (m.halted) { ccam_m_finish(m); }
+}
+
+// At the end of a run everything is reclaimed, so the machine zeroes what it still holds of
+// secrets: every live `secret` byte string, and its own copy of the environment values (any of
+// which `secret_env` may have read). Nothing can observe this: the run is over.
+void ccam_m_finish(CCAMMMachine m) {
+    for (int i = 0; i < m.heap.len(); i += 1) {
+        CCAMMObject o = m.heap[i];
+        if (o.live && o.kind == CCAM_M_OBJ_BYTES && o.label == CCAM_M_LABEL_SECRET) {
+            for (int k = 0; k < o.bytes.len(); k += 1) { o.bytes[k] = 0; }
+            m.exit_wipes += 1;
+        }
+    }
+    for (int i = 0; i < m.input.env_values.len(); i += 1) {
+        for (int k = 0; k < m.input.env_values[i].len(); k += 1) { m.input.env_values[i][k] = 0; }
+    }
 }
 
 export void ccam_m_run(CCAMMMachine m) {
@@ -940,4 +960,25 @@ export bool ccam_m_object_live(CCAMMMachine m, int i) { return i >= 0 && i < m.h
 export int ccam_m_object_bytes(CCAMMMachine m, int i) {
     if (i < 0 || i >= m.heap.len()) { return -1; }
     return m.heap[i].bytes.len();
+}
+
+export int ccam_m_exit_wipes(CCAMMMachine m) { return m.exit_wipes; }
+
+// Whether every byte of the machine's copy of the environment values is zero.
+export bool ccam_m_input_wiped(CCAMMMachine m) {
+    for (int i = 0; i < m.input.env_values.len(); i += 1) {
+        for (int k = 0; k < m.input.env_values[i].len(); k += 1) {
+            if (m.input.env_values[i][k] != 0) { return false; }
+        }
+    }
+    return true;
+}
+
+// Whether every byte of object i is zero (true for a reclaimed object, whose storage is gone).
+export bool ccam_m_object_zeroed(CCAMMMachine m, int i) {
+    if (i < 0 || i >= m.heap.len()) { return false; }
+    for (int k = 0; k < m.heap[i].bytes.len(); k += 1) {
+        if (m.heap[i].bytes[k] != 0) { return false; }
+    }
+    return true;
 }
