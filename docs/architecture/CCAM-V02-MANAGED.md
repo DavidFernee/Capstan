@@ -110,6 +110,13 @@ declarations alone; the program supplies no lists of permitted functions:
   function of that module (`private_field`); init, generated to set every constant, writes all of
   them. The globals record takes no attribute.
 
+**Modules are authenticated by content (G2-4c).** A module name is the source file's identity
+(a path, or `seachest:<file>`). Reserved modules (`seachest:*`, `lib/*` and every module the
+compiler pins as privileged) are valid only when the program's canonical fragment for them has
+exactly the digest the build pinned (`CCAM-V02-VALIDATOR.md` §2b); a program's own modules are
+not pinned, and a hand-written document is kept out of production by the toolchain, not the
+validator.
+
 **Roles and grants (G2-4b, G2-5).** A function may carry a role: `policy`, `protected` or
 `authorize` (each of the last two naming its policy P), or `test`. A record may be the grant of a
 policy P (SPEC's `Grant<P>`), and a record may be `sensitive`. The validator checks SPEC's

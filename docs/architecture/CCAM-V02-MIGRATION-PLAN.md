@@ -219,7 +219,7 @@ Each step is a stack of small pull requests with vectors, as in step 1.
 | # | Work | Waits on | Size |
 |---|---|---|---|
 | 2.0 | Owner's answers to the blocking questions (§6, first group) | — | — |
-| 2.1 | Lowering framework: `ccam_lowering.cap` emits v0.2-M documents; scalar parity with the v0.1 lowering, checked by M-SUB-01 through the lowering | — | 800 |
+| 2.1 | Lowering framework: `ccam_lowering.cap` emits v0.2-M documents; scalar parity with the v0.1 lowering, checked by M-SUB-01 through the lowering. **Acceptance conditions (Q-M1, layers 1 and 2):** no production entry point loads a CCAM document from a file or JSON; documents are constructible only in the lowering module, in memory; loaders exist only in test-toolchain files; the lowering takes each module name from the checker's file identity (pinned text for `lib/` and Seachest), never from declaration text; `tests/test_ccam_m_production_boundary.py` lists the lowering module as the one exception; and the build writes the fragment pins of every reserved module into `build/ccam_pins.cap` through `tools/privileged_table.py` (G2-4c). If documents are ever cached or shipped between processes, they are sealed as the native image is (layer 4) | — | 800 |
 | 2.2 | Evaluator performance: integer dispatch, the amortised envelope, driver `tools/ccam_m_eval.cap` | — | 900 |
 | 2.3 | Strings and literals, runtime checks with the diagnostic table and the exact source messages | Integer labels and the pc rule (2.14) for `char_str`, `int_to_str` and interpolation; the rest can start | 1,200 |
 | 2.4 | Structs as records, `List<T>` as a library over arrays, reference optionals | — | 1,500 + 400 library |
