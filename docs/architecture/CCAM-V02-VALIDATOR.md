@@ -231,7 +231,11 @@ The profile's rules, with the reading taken where the text needs one:
   (CWE-772), `linear_released_twice` (CWE-1341), `linear_use_after_release` (CWE-672),
   `linear_paths_differ`, `linear_stored`, `linear_misuse`; `destroy` only in the record's module
   (`construction_restricted`). Moving linear fields and destroying records that hold them are
-  `undecided:G2-14b`. Vectors: `verification/ccam_m_g2_linear_tests.cap`.
+  `undecided:G2-14b`. A third state, "an optional that may be none" (after `const_none`, or a
+  linear optional parameter), is accepted by `branch_none` and `unwrap` and must agree at joins
+  like the others (review of #1136, M1). A value held on a path that ends in a trap is accepted:
+  the program stops (L1; the kernel profile decides whether that is acceptable for kernel
+  resources, K1.1). Vectors: `verification/ccam_m_g2_linear_tests.cap`.
 - **Sink types** (G2-6 part a; profile §3a): a `sink` record is opaque, of a known kind
   (`CSource`, `CChunk`, `Url`, `RelPath`, `PathName`, `NetAddress`, `Arg`), deeply immutable
   (review of #1135, S1: `int`, `bool`, byte strings, or references to same-module records that

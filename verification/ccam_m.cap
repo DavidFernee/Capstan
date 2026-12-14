@@ -2093,9 +2093,12 @@ List<int> ccam_m_lin_copy(List<int> l) {
 // Consuming a register: its value moves (a call argument, a return, a move, a store into a
 // linear record or a variant, as_group, some, unwrap, match_tag, destroy). Consuming an empty
 // one releases twice (CWE-1341).
+// States: 0 holds nothing; 1 holds a value; 2 holds an optional that may be none (after
+// const_none, or a linear optional parameter; review of #1136, M1): branch_none and unwrap
+// accept it, as SPEC's `Lease? x = none; if (let y = x) { ... }` does.
 string ccam_m_lin_use(List<bool> lt, List<int> l, int r) {
     if (!lt[r]) { return ""; }
-    if (l[r] != 1) { return "linear_released_twice"; }
+    if (l[r] == 0) { return "linear_released_twice"; }
     l[r] = 0;
     return "";
 }
@@ -2104,14 +2107,14 @@ string ccam_m_lin_use(List<bool> lt, List<int> l, int r) {
 // set_field of a plain field, branch_none's test, ref_same). Borrowing an empty one uses a value
 // after its release (CWE-672).
 string ccam_m_lin_borrow(List<bool> lt, List<int> l, int r) {
-    if (lt[r] && l[r] != 1) { return "linear_use_after_release"; }
+    if (lt[r] && l[r] == 0) { return "linear_use_after_release"; }
     return "";
 }
 
 // Writing a register that still holds a value would lose it (CWE-772).
 string ccam_m_lin_def(List<bool> lt, List<int> l, int r, int now) {
     if (!lt[r]) { return ""; }
-    if (l[r] == 1) { return "linear_overwritten"; }
+    if (l[r] != 0) { return "linear_overwritten"; }
     l[r] = now;
     return "";
 }
@@ -2126,8 +2129,12 @@ CCAMMLinStep ccam_m_lin_transfer(CCAMMResolved r, CCAMMRFunction f, List<bool> l
     string e = "";
     bool handled = true;
     if (op == "move" || op == "as_group" || op == "some" || op == "unwrap") {
+        // A move keeps the state (an optional that may be none stays one); the others make a
+        // value that is held.
+        int now = 1;
+        if (op == "move" && lt[g[1]]) { now = l[g[1]]; }
         e = ccam_m_lin_use(lt, l, g[1]);
-        if (e == "") { e = ccam_m_lin_def(lt, l, g[0], 1); }
+        if (e == "") { e = ccam_m_lin_def(lt, l, g[0], now); }
     } else if (op == "call" || op == "new_record") {
         for (int a = 0; a < ins.args.len() && e == ""; a += 1) { e = ccam_m_lin_use(lt, l, ins.args[a]); }
         if (e == "" && g.len() > 0) { e = ccam_m_lin_def(lt, l, g[0], 1); }
@@ -2136,7 +2143,7 @@ CCAMMLinStep ccam_m_lin_transfer(CCAMMResolved r, CCAMMRFunction f, List<bool> l
     } else if (op == "destroy") {
         e = ccam_m_lin_use(lt, l, g[0]);
     } else if (op == "const_none") {
-        e = ccam_m_lin_def(lt, l, g[0], 0);
+        e = ccam_m_lin_def(lt, l, g[0], 2);
     } else if (op == "get_field" || op == "set_field") {
         int obj = g[1];
         int val = g[0];
@@ -2154,9 +2161,13 @@ CCAMMLinStep ccam_m_lin_transfer(CCAMMResolved r, CCAMMRFunction f, List<bool> l
     } else if (op == "branch_none") {
         e = ccam_m_lin_borrow(lt, l, g[0]);
         if (e != "") { return ccam_m_lin_fail(e); }
-        // On the None branch the optional holds nothing to release.
+        // On the None branch the optional holds nothing to release; on the Some branch it holds
+        // a value.
         List<int> empty = ccam_m_lin_copy(l);
-        if (lt[g[0]]) { empty[g[0]] = 0; }
+        if (lt[g[0]]) {
+            empty[g[0]] = 0;
+            l[g[0]] = 1;
+        }
         st.succ.push(ins.targets[0]);
         st.states.push(empty);
         st.succ.push(ins.targets[1]);
@@ -2190,7 +2201,7 @@ CCAMMLinStep ccam_m_lin_transfer(CCAMMResolved r, CCAMMRFunction f, List<bool> l
     // Leaving the function: nothing may still hold a value (CWE-772).
     if (op == "ret" || op == "ret_void") {
         for (int k = 0; k < l.len(); k += 1) {
-            if (l[k] == 1) { return ccam_m_lin_fail("linear_leaked"); }
+            if (l[k] != 0) { return ccam_m_lin_fail("linear_leaked"); }
         }
     }
     for (int k = 0; k < succ.len(); k += 1) {
@@ -2222,7 +2233,11 @@ bool ccam_m_validate_linearity(CCAMMCheck c, CCAMMResolved r) {
         for (int pc = 0; pc < n; pc += 1) { at.push(new List<int>()); }
         List<int> start = new List<int>();
         for (int k = 0; k < f.types.len(); k += 1) {
-            if (lt[k] && k < f.parameter_count) { start.push(1); } else { start.push(0); }
+            if (lt[k] && k < f.parameter_count) {
+                if (f.types[k].optional) { start.push(2); } else { start.push(1); }
+            } else {
+                start.push(0);
+            }
         }
         at[0] = start;
         visited[0] = true;

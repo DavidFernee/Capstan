@@ -120,7 +120,11 @@ proves, over each function's control flow, that every linear value is released e
 every path: by a call argument, a return, `move`, a store into a new linear record or a variant
 (`new_record`, `as_group`, `some`, `unwrap`), `match_tag` (which moves the group's value into the
 case's register), or `destroy` in the record's module. A function's linear parameters start
-held. Kept at a return or overwritten while held is `linear_leaked` or `linear_overwritten`
+held. A linear optional that may be none (after `const_none`, or a linear optional parameter) is
+a third state: `branch_none` and `unwrap` accept it, so SPEC's `Lease? x = none; if (let y = x)
+{ ... }` is valid; it must still be tested before the function returns, it may not be
+overwritten, and it does not join a held or released state unless the paths are made equal
+explicitly (review of #1136, M1). Kept at a return or overwritten while held is `linear_leaked` or `linear_overwritten`
 (CWE-772); consumed when already released is `linear_released_twice` (CWE-1341); read after
 release is `linear_use_after_release` (CWE-672); paths that disagree at a join, including a
 release inside a loop that may run again, are `linear_paths_differ`. A linear value may sit only
@@ -130,6 +134,12 @@ of a record, or into an existing one, and destroying a record that has a linear 
 (`undecided:G2-14b`), as are `Secret` and host authorities as Move values. CCAM has no borrowed
 parameter: a function that takes a linear value releases it (a method that borrows its receiver
 in the source must be lowered so that the value comes back, which part b decides).
+
+**A path that stops holds nothing to release** (review of #1136, L1). A linear value still held
+on a path that ends in `trap`, a failed `check`, `unwrap` of `None` or any other trap is accepted:
+the program stops there, and SPEC's "every path" covers the ways out of a function that continue
+the program (returns, `break`, `continue`). Whether stopping while holding a kernel resource is
+acceptable is the kernel profile's question (K1.1), not this profile's.
 
 **Sink types (G2-6).** A record may be a sink type: `CSource`, `CChunk`, `Url`, `RelPath`,
 `PathName`, `NetAddress` or `Arg` (SPEC's types that are safe by construction and are not text

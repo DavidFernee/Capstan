@@ -8,3 +8,6 @@
   an array or a constant. The review's two programs for #1131 are now these errors, and the
   construction vector is back. Moving linear fields, destroying records that hold them, `Secret`
   and authorities as Move values are part b.
+  After review: a linear optional that may be none (after `const_none`, or a linear optional
+  parameter) is a third state that `branch_none` and `unwrap` accept, as SPEC's if-let does; and a
+  value held on a path that stops (a trap) is documented as accepted.
