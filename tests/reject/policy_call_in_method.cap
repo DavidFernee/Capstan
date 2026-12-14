@@ -1,0 +1,12 @@
+// expect: error[CWE-862]: policy 'CanEdit' is evaluated only by authorize
+// spec: auth.policy
+// Decision 4 of 14 December 2026: a method is not a policy.
+struct User { int id; }
+struct Doc { int owner; }
+policy CanEdit(User u, Doc d) { return u.id == d.owner; }
+test "deny" { assert_denied CanEdit(new User{id: 1}, new Doc{owner: 2}); }
+struct Probe {
+    User u;
+    bool edits(Doc d) { return CanEdit(self.u, d); }
+}
+int main() { Probe p = new Probe{u: new User{id: 1}}; if (p.edits(new Doc{owner: 1})) { return 1; } return 0; }
