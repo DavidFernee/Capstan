@@ -716,37 +716,41 @@ methods, closures, policies and tests alike:
 - a `match` with no `case`, only an `else`, whatever its subject: it runs whatever the value is;
 - a store of an obligation into a name (a local, a parameter, an `if (let ...)` or `case`
   binding), whatever the name (unlike the unused-variable warning, CWE-563, `_` does not exempt
-  it), unless, from the store:
-  - **on every path** the name is read, or given another value, before its scope ends, the
-    function returns (a `?` that returns its `Err` included), or a `break` or `continue`
-    leaves its scope behind: dropping it on any path is a discard (`Saved r = save(1); if (c)
-    { return 1; } print(r);` is refused); and
-  - **on some path** it is read before it is given another value: a value replaced on every
-    path before anything reads it is a dead store (`r = save(1); r = save(2);`, or every branch
-    of an `if` replacing it).
-
-  So a default that some branches replace and that is read where it is not replaced
-  (`Saved r = save(n); if (c) { r = save(0); } print(r);`) is accepted, and so is a retry loop
-  that reads the result at the top of each round and leaves only after reading it.
+  it), unless, from the store, the name is read **on every path** before the value is lost:
+  before the name is given another value, its scope ends, the function returns (a `?` that
+  returns its `Err` included), or a `break` or `continue` leaves its scope behind. Dropping it on
+  any path is a discard, and replacing it is dropping it: `Saved r = save(1); if (c) { return
+  1; } print(r);`, `r = save(1); r = save(2);` and a default that one branch replaces
+  (`Saved r = save(n); if (c) { r = save(0); } print(r);`) are all refused. Choose, then call
+  (`int k = n; if (c) { k = 0; } Saved r = save(k);`), or read the first value before replacing
+  it. A retry loop that reads its result at the top of each round and leaves only after reading
+  it is accepted.
 
 *Reading* is any use as a value: a comparison, an argument (passing it to a function the
 program wrote counts, as a use that is visible in the source and deliberate), a return, a
-match subject, an interpolation, a field of a new value. Assigning to a name is not reading it.
-*Obligations move*: copying a name that holds one (`Saved b = r;`, `b = r;`, `r = r;`),
+match subject, an interpolation, a field of a new value. Assigning to a name is not reading it,
+nor is calling a built-in method that reads no element (`xs.len()`, `xs.push(v)`, `m.has(k)`)
+on it, and a statement that only removes an element (`xs.pop();`, `m.remove(k);`) drops it
+rather than reading the collection; a loop whose condition asks a collection's length (`i < xs.len()`) and whose body reads
+the collection reads it, even on the path where it is empty.
+*Obligations move*: copying a name that may hold one (`Saved b = r;`, `b = r;`, `r = r;`),
 wrapping it or a call's result in a new value (a struct value, an enum value, `Result.Ok(r)`,
-a closure that captures it), or unwrapping it (`if (let x = r)`; `match (r) { case Ok(v) ...
-}` for each binding whose type is an enum or an optional one) moves the obligation to the name
-that receives the value, which must then meet the same rule; a closure that carries one is read
-by calling it or passing it on. A store of an obligation into a field or an element
-(`b.s = save(1)`, `xs[0] = save(1)`) is refused when the next statement that touches the same
-field or element (with only simple statements between that call nothing and do not read the
-object) replaces it. Beyond that, what happens to a value held in an object is not followed,
-since other names may refer to the same object: storing a result in an object is passing it on.
+a closure that captures it, or what a call given such a closure returns when that can hold a
+closure), or unwrapping it (`if (let x = r)`; `match (r) { case Ok(v) ... }` for each binding
+whose type is an enum or an optional one, when the subject is a result or a name that may hold
+one) moves the obligation to the name that receives the value, which must then meet the same
+rule; a closure that carries one is read by calling it or passing it on. Storing an obligation
+into an object (`b.s = save(1)`, `xs[i] = save(1)`, `xs.push(save(1))`, `m.set(k, save(1))`)
+gives it to the local at the root of the object (`b`, `xs`, `m`), which must then be read on
+every path; returning the object or passing it on reads it. A parameter's object is exempt:
+the caller sees it. A field or element given a result and replaced by the next statement that
+touches it, with nothing in between that calls or reads the object, is reported as that.
 
 The checker decides this with two analyses over each body, after `?` has been rewritten into a
 `match` whose `Err` case returns and closures into values: forward, which names may hold an
 unread obligation (so which stores carry one, including moves); backward, which names are read
-on every path, and on some path, before they are lost (to a fixed point for loops). There is
+on every path before they are lost (to a fixed point for loops; a loop that does not settle
+refuses the body rather than guess). There is
 deliberately no form that says "ignore this". A function value is lowered to an enum but is not
 one in the language, so dropping a returned closure is not this rule's. An enum that carries a
 linear value is refused by the linear rule (CWE-772) wherever it is dropped, which says what is

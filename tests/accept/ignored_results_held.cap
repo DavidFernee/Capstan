@@ -71,16 +71,23 @@ int main() {
         case Ok(v) { record(v); }
         case Err(e) { println(e); }
     }
-    // A default that one branch replaces: on the path where it is not replaced, it is read.
-    Saved b = save(3);
-    if (i > 100) { b = save(-1); }
-    println("default: " + describe(b));
+    // Choose, then call: the result is read on every path.
+    int k = 3;
+    if (i > 100) { k = -1; }
+    Saved b = save(k);
+    println("chosen: " + describe(b));
+    // Read, then replace, then read again.
+    Saved c = save(4);
+    string first = describe(c);
+    if (i > 2) { c = save(-1); }
+    println("reread: " + first + " " + describe(c));
     // A retry loop: the result is read at the top of each round, and the loop is left only
     // after reading it.
     println($"retried: {retry()}");
-    // A built-in method's result is an element, not an outcome: dropping it is allowed.
+    // A built-in method's result is an element, not a call's result: dropping one that came
+    // from no call (Saved.Written here) is allowed.
     List<Saved> xs = new List<Saved>();
-    xs.push(save(4));
+    xs.push(Saved.Written);
     xs.pop();
     println($"left: {xs.len()}");
     return 0;

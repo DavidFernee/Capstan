@@ -114,36 +114,39 @@ would discard it unread. The same holds for a call in parentheses, and for the c
 `for` statement (§12.6).
 
 A variable, parameter or binding that is given a result shall, from the point where it is given
-it, be read on every path before the result is lost, and on some path before it is given
-another value. A name is given a result by its declaration (§12.2), by an assignment with `=`
-(§12.3), by `if (let ...)` (§12.5), or as a binding of a `case` (§12.7) whose type is an enum
-type or an optional one. A name is *read* when an expression evaluates it; being the target of
-`=` is not reading it. On a path, the result is *lost* where the scope of the name ends, where
-the function returns (a `?` that returns its `Err` included, §10.3), or where a `break` or
-`continue` statement leaves the scope of the name; giving the name another value ends the path
-for the first requirement and satisfies it. A path through a `while` or `for` statement may
-repeat its body any number of times.
+it, be read on every path before the result is lost. A name is given a result by its
+declaration (§12.2), by an assignment with `=` (§12.3), by `if (let ...)` (§12.5), or as a
+binding of a `case` (§12.7) whose type is an enum type or an optional one, of a `match` whose
+subject is a result or a name that may hold one. A name is *read* when an expression evaluates
+it, except as the target of `=` and except as the receiver of a method of a list or map that
+reads no element (`len`, `push`, `set`, `insert`, `has`, `keys`, `clear`, `sort`), or of an
+expression statement that only removes an element (`pop`, `remove_at`, `remove`); a `while` or
+`for` statement whose condition calls `len` on a name and whose body reads that name reads it.
+On a path, the result is *lost* where the name is given another value, where the scope of the
+name ends, where the function returns (a `?` that returns its `Err` included, §10.3), or where
+a `break` or `continue` statement leaves the scope of the name. A path through a `while` or
+`for` statement may repeat its body any number of times.
 
 A result moves with the value that holds it, whatever its name: a name is also given a result
 when it is given the value of a name that may, on some path to that point, hold one that has
-not been read (`b = r;`, `r = r;`),
-a new value built from such a name or from a call that produces a result (a struct value, an
-enum value, or a closure that captures such a name, §11), the value an `if (let ...)` unwraps
-from such a name, or a `case` binding of an enum type or an optional one, of a `match` whose
-subject is such a name. A closure that holds a result is read when it is called or otherwise
-evaluated.
+not been read (`b = r;`, `r = r;`); a new value built from such a name or from a call that
+produces a result (a struct value, an enum value, or a closure that captures such a name, §11);
+the value of a call given such a closure, when its type can hold a function value; the value an
+`if (let ...)` unwraps from such a name; or a `case` binding as above. A closure that holds a
+result is read when it is called or otherwise evaluated.
 
-A result given to a field or an element (`b.s = f()`, `xs[0] = f()`) shall not be replaced by
-the next statement of the same block that touches the same field or element, when the
-statements between them are declarations, assignments and expression statements that contain
-no call and do not read the object.
+A result stored into a field or an element of an object (`b.s = f()`, `xs[i] = f()`), or added
+to a list or map by `push`, `set` or `insert`, is given to the variable at the root of the
+object (`b`, `xs`), which is then subject to the rule above, unless that variable is a
+parameter. A result given to a field or an element shall also not be replaced by the next
+statement of the same block that touches the same field or element, when the statements
+between them are declarations, assignments and expression statements that contain no call and
+do not read the object.
 
 There is no form of statement that discards a result; a program examines it with `match`
 (§12.7), propagates it with `?` (§10.3), or passes it on. The reference implementation reports
-a violation of these constraints as `CWE-252`, in every mode.
-
-NOTE A result given to a field or an element is otherwise passed on: other names may refer to
-the same object, so what happens to it after that is not followed.
+a violation of these constraints as `CWE-252`, in every mode. If its analysis of a function
+does not reach a fixed point, it refuses the function rather than guess.
 
 ### Semantics
 
@@ -221,8 +224,8 @@ The statement shall have at least one `case`: a `match` with only an `else` clau
 examines its subject, and would discard a result without examining it (§12.4). The reference
 implementation reports a violation as `CWE-252`.
 
-If the subject is a call or a `?` expression, the bindings of its cases are subject to the
-constraint of §12.4 on names that hold results.
+If the subject is a result or a name that may hold one, the bindings of its cases are subject to
+the constraint of §12.4 on names that hold results.
 
 ### Semantics
 

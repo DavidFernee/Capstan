@@ -7816,7 +7816,7 @@ void check_fn(Checker c, Node f) {
     Node body = f.kids[f.n];
     check_block(c, body);
     pop_scope(c);
-    check_results_flow(c, body);
+    check_results_flow(c, body, param_names(f));
     if (rt.k != TY_VOID && !always_returns(body)) {
         error_at(c.ctx, f, "", "function '" + f.s + "' can reach its end without returning a value");
     }
@@ -7887,29 +7887,27 @@ void error_252(Checker c, Node at, string msg) {
 // ---- ignored results held in names (decision 5 of 11 December 2026, CWE-252) --------------
 // A call's Result, enum or optional enum is an *obligation*: it must be read. Reading is any use
 // as a value: a comparison, an argument, a return, a field of a new value, a match subject, an
-// interpolation. Assigning to a name is not reading it. A store of an obligation into a name (a
-// local, a parameter, an if (let ...) or case binding) is refused unless, from the store,
-//   - on every path the name is read or given another value before its scope ends, the
-//     function returns (a `?` that returns an Err included) or a break or continue leaves its
-//     scope behind: dropping it on any path is a discard; and
-//   - on some path it is read before it is given another value: a value replaced on every path
-//     before anything reads it (a dead store) is a discard too.
-// (So a default that some branches replace, `Saved r = save(n); if (c) { r = save(0); }` with r
-// read after, is accepted: on the path where it is not replaced, it is read.)
-// Obligations move: copying a name that holds one (`b = r;`, `r = r;`), wrapping it or a call's
-// result in a new value (a struct or enum value, `Result.Ok(r)`, a closure that captures it),
-// or unwrapping it (`if (let x = r)`; `match (r) { case Ok(v) ... }` for each binding whose type
-// is an enum or an optional one) moves the obligation to the name that receives the value, which
-// must then meet the same rule; a capturing closure is read by calling it or passing it on.
-// Two analyses over the checked body of each function, policy and test (after `?` has been
-// rewritten into a match whose Err case returns, and closures into values and functions):
-// forward, which names may hold an unread obligation (so which stores carry one); backward,
-// which names are read on every path (or some path) before they are killed (so whether a
-// store's obligation is met). Loops are analysed to their fixed points. A store of an
-// obligation into a field or an element (`b.s = save(1)`) is refused only when the same field
-// or element is stored again in the same block before anything else happens (a dead store);
-// what happens to a value held in an object after that is not followed, since other names may
-// refer to the object.
+// interpolation; not being assigned to, and not being the receiver of a built-in method that
+// reads no element (`xs.len()`, `xs.push(v)`). A store of an obligation into a name (a local, a
+// parameter, an if (let ...) or case binding) is refused unless, from the store, the name is
+// read on every path before the value is lost: before the name is given another value, its
+// scope ends, the function returns (a `?` that returns an Err included), or a break or continue
+// leaves its scope behind. Dropping it on any path, replacing it included, is a discard.
+// Obligations move: copying a name that may hold one (`b = r;`, `r = r;`), wrapping it or a
+// call's result in a new value (a struct or enum value, `Result.Ok(r)`, a closure that captures
+// it, or what a call given such a closure returns when it can hold a closure), or unwrapping it
+// (`if (let x = r)`; `match (r) { case Ok(v) ... }` for each binding whose type is an enum or an
+// optional one) moves the obligation to the name that receives the value, which must then meet
+// the same rule. Storing one into an object (`b.s = v`, `xs[i] = v`, `xs.push(v)`, `m.set(k, v)`)
+// gives it to the local at the object's root, which must then be read; not to a parameter, whose
+// object the caller sees. A loop whose condition asks a collection's length and whose body reads
+// the collection reads it. Two analyses over the checked body of each function, policy and test
+// (after `?` has been rewritten into a match whose Err case returns, and closures into values
+// and functions): forward, which names may hold an unread obligation (so which stores carry
+// one); backward, which names are read on every path before they are lost (so whether a store's
+// obligation is met). Loops are analysed to their fixed points; one that does not settle refuses
+// the body (fail closed). A field or element given a result and replaced by the next statement
+// that touches it is reported as such.
 
 // A set of names, or every name but some (`all`: m holds the exceptions).
 struct RSet {
@@ -8002,7 +8000,47 @@ bool rs_eq(RSet a, RSet b) {
 // Adds every name e reads: every name in it (a closure's captures included, once it is a value).
 void rs_reads(RSet a, Node e) {
     if (e.k == N_VAR) { rs_add(a, e.s); }
-    for (int i = 0; i < e.kids.len(); i += 1) { rs_reads(a, e.kids[i]); }
+    for (int i = 0; i < e.kids.len(); i += 1) {
+        if (i == 0 && receiver_only(e)) { continue; }
+        rs_reads(a, e.kids[i]);
+    }
+}
+
+// A built-in method that neither reads the elements of the collection it is called on nor
+// returns one (`xs.len()`, `xs.push(v)`, `m.set(k, v)`): its receiver, a name, is not read.
+bool receiver_only(Node e) {
+    if (e.k != N_METHOD || e.kids.len() == 0 || e.kids[0].k != N_VAR) { return false; }
+    string m = e.s;
+    return m == "len" || m == "push" || m == "set" || m == "insert" || m == "has" || m == "keys" || m == "clear" || m == "sort" || m == "append";
+}
+
+// A statement that only removes an element (`xs.pop();`, `xs.remove_at(i);`, `m.remove(k);`)
+// drops it unread: it does not read the collection.
+bool drops_element(Node s) {
+    if (s.k != N_EXPR || s.kids.len() == 0) { return false; }
+    Node e = s.kids[0];
+    return e.k == N_METHOD && e.kids.len() > 0 && e.kids[0].k == N_VAR && (e.s == "pop" || e.s == "remove_at" || e.s == "remove");
+}
+
+// A built-in method that adds a value to its receiver (`xs.push(v)`, `m.set(k, v)`).
+bool adds_to_receiver(Node e) {
+    return e.k == N_METHOD && e.kids.len() > 0 && (e.s == "push" || e.s == "set" || e.s == "insert" || e.s == "append");
+}
+
+// What an assignment's target reads: not its root (`b` in `b.s = v`), but every index in it.
+void target_reads(RSet a, Node t) {
+    if (t.k == N_GETF) { target_reads(a, t.kids[0]); }
+    if (t.k == N_INDEX) {
+        target_reads(a, t.kids[0]);
+        rs_reads(a, t.kids[1]);
+    }
+}
+
+// The local at the root of a target or receiver path (`b` in `b.s`, `xs` in `xs[i].f`), or "".
+string path_root(Node t) {
+    if (t.k == N_VAR) { return t.s; }
+    if (t.k == N_GETF || t.k == N_INDEX) { return path_root(t.kids[0]); }
+    return "";
 }
 
 // The analysis of one function body. Frames describe where a statement is, so that what follows
@@ -8019,18 +8057,18 @@ struct ResFlow {
     List<int> fnext;
     List<List<string>> fkill;   // per frame: bindings whose scope ends with the frame's block
     bool report;
-    bool must;              // backward: "on every path" (true) or "on some path" (false)
+    bool must;              // backward: always "on every path" (kept for bw_join)
+    Map<int> params;        // the body's parameters: the caller sees objects they refer to
+    bool diverged;          // a fixed point was not reached: the body is refused
     List<Map<int>> brk;     // forward: per enclosing loop, the names pending at its breaks
     List<Map<int>> cont;    // forward: per enclosing loop, the names pending at its continues
 }
 
-// Backward, for each name: on every path (must) or on some path (may) from here, is it read
-// before its value is lost? A store satisfies "every path" (the value it replaces was either read
-// or replaced, which the second rule judges) and ends "some path" (a later read reads the new
-// value). The end of a name's scope, a return, and leaving a loop by break or continue do what
-// follows them.
+// Backward, for each name: on every path from here, is it read before its value is lost? A
+// store loses the value it replaces; so do the end of a name's scope, a return, and leaving a
+// loop by break or continue.
 void bw_store(ResFlow f, RSet r, string n) {
-    if (f.must) { rs_add(r, n); } else { rs_kill(r, n); }
+    rs_kill(r, n);
 }
 
 RSet bw_join(ResFlow f, RSet a, RSet b) {
@@ -8050,6 +8088,12 @@ RSet bw_stmt(ResFlow f, Node s, RSet after, RSet brk, RSet cnt) {
         RSet r = rs_copy(after);
         if (s.s == "=" && s.kids[0].k == N_VAR) {
             bw_store(f, r, s.kids[0].s);
+            rs_reads(r, s.kids[1]);
+            return r;
+        }
+        if (s.s == "=") {
+            // Storing into a field or element neither reads the object nor replaces it.
+            target_reads(r, s.kids[0]);
             rs_reads(r, s.kids[1]);
             return r;
         }
@@ -8104,6 +8148,10 @@ RSet bw_stmt(ResFlow f, Node s, RSet after, RSet brk, RSet cnt) {
         return r;
     }
     RSet r = rs_copy(after);
+    if (drops_element(s)) {
+        for (int a = 1; a < s.kids[0].kids.len(); a += 1) { rs_reads(r, s.kids[0].kids[a]); }
+        return r;
+    }
     rs_reads(r, s);
     return r;
 }
@@ -8120,6 +8168,24 @@ RSet bw_seq(ResFlow f, Node b, int from, RSet end, RSet brk, RSet cnt) {
 }
 
 bool literal_true(Node e) { return e.k == N_BOOL && e.n == 1; }
+
+// A loop whose condition asks a collection's length (`i < xs.len()`) and whose body reads the
+// collection iterates over it: it reads every element there is, so it reads the collection,
+// including on the path where there is none and the body never runs.
+void iterates_reads(RSet h, Node cond, Node body) {
+    List<string> sized = new List<string>();
+    len_receivers(cond, sized);
+    for (int i = 0; i < sized.len(); i += 1) {
+        RSet rd = rs_none();
+        rs_reads(rd, body);
+        if (rs_has(rd, sized[i])) { rs_add(h, sized[i]); }
+    }
+}
+
+void len_receivers(Node e, List<string> out) {
+    if (e.k == N_METHOD && e.s == "len" && e.kids.len() > 0 && e.kids[0].k == N_VAR) { out.push(e.kids[0].s); }
+    for (int i = 0; i < e.kids.len(); i += 1) { len_receivers(e.kids[i], out); }
+}
 
 // What holds at the head of loop s (before its condition), to its fixed point: from every name
 // for "every path", from none for "some path".
@@ -8140,10 +8206,12 @@ RSet loop_head(ResFlow f, Node s, RSet after) {
         if (!literal_true(cond)) { h2 = bw_join(f, b, after); }
         h2 = rs_copy(h2);
         rs_reads(h2, cond);
+        iterates_reads(h2, cond, body);
         if (rs_eq(h2, h)) { return h2; }
         h = h2;
     }
-    return h;
+    f.diverged = true;
+    return rs_none();
 }
 
 // What holds after the point frame k describes.
@@ -8223,7 +8291,18 @@ bool pf_eq(Map<int> a, Map<int> b) {
 
 void pf_reads(Map<int> p, Node e) {
     if (e.k == N_VAR) { p.remove(e.s); }
-    for (int i = 0; i < e.kids.len(); i += 1) { pf_reads(p, e.kids[i]); }
+    for (int i = 0; i < e.kids.len(); i += 1) {
+        if (i == 0 && receiver_only(e)) { continue; }
+        pf_reads(p, e.kids[i]);
+    }
+}
+
+void pf_target_reads(Map<int> p, Node t) {
+    if (t.k == N_GETF) { pf_target_reads(p, t.kids[0]); }
+    if (t.k == N_INDEX) {
+        pf_target_reads(p, t.kids[0]);
+        pf_reads(p, t.kids[1]);
+    }
 }
 
 // The obligation e's value carries, given the names p that may hold one: a call's result, a
@@ -8231,6 +8310,13 @@ void pf_reads(Map<int> p, Node e) {
 Node? carried(ResFlow f, Node e, Map<int> p) {
     if (e.k == N_CALL) {
         if (discards_enum(f.c, ty_of(e))) { return e; }
+        // A call given a value that holds an obligation, whose result can hold a function value
+        // (a closure that captured it), carries the obligation on.
+        if (holds_fn_value(ty_of(e))) {
+            for (int i = 0; i < e.kids.len(); i += 1) {
+                if (e.kids[i].k == N_VAR && p.has(e.kids[i].s)) { return e.kids[i]; }
+            }
+        }
         return none;
     }
     if (e.k == N_VAR) {
@@ -8245,6 +8331,14 @@ Node? carried(ResFlow f, Node e, Map<int> p) {
     return none;
 }
 
+bool holds_fn_value(Type t) {
+    if (is_fn_enum(t.name)) { return true; }
+    for (int i = 0; i < t.args.len(); i += 1) {
+        if (holds_fn_value(t.args[i])) { return true; }
+    }
+    return false;
+}
+
 // How a report names where an obligation came from.
 string origin_text(Node o) {
     if (o.k == N_VAR && o.s.len() > 7 && o.s.slice(0, 7) == "$try_ok") { return "the " + type_str(ty_of(o)) + " that ? returned"; }
@@ -8253,20 +8347,23 @@ string origin_text(Node o) {
 }
 
 // A store of an obligation (from origin o) into name at node at: refused unless, from here, the
-// name is read on every path before its value is lost, and read on some path before it is
-// replaced.
+// name is read on every path before its value is lost (replaced included).
 void check_store(ResFlow f, Node at, string name, Node o, Node value, string how) {
     if (!f.report || name.len() == 0 || name.at(0) == '$') { return; }
     f.must = true;
-    bool every = rs_has(cont_at(f, f.fkind.len() - 1), name);
-    f.must = false;
-    bool some = rs_has(cont_at(f, f.fkind.len() - 1), name);
-    if (every && some) { return; }
+    if (rs_has(cont_at(f, f.fkind.len() - 1), name)) { return; }
     string what = origin_text(o);
     if (value.k != N_CALL && value.k != N_VAR) { what = "a value holding " + what; }
-    string why = "on some path nothing reads it before its scope ends, the function returns or a loop is left";
-    if (every) { why = "it is replaced before anything reads it, on every path"; }
-    error_252(f.c, at, "'" + name + "' " + how + " " + what + ", and " + why + ", so the result is ignored; read it (match on it) on every path");
+    error_252(f.c, at, "'" + name + "' " + how + " " + what + ", and on some path nothing reads it before it is replaced, its scope ends, the function returns or a loop is left, so the result is ignored; read it (match on it) on every path");
+}
+
+// An obligation stored into an object (a field, an element, or by a built-in method that adds to
+// it) goes to the local at the root of the object, which must then be read on every path. Not
+// to a parameter: the caller sees the object.
+void give_root(ResFlow f, Map<int> q, Node at, string root, Node o, Node value, string how) {
+    if (root == "" || f.params.has(root)) { return; }
+    q.set(root, 1);
+    check_store(f, at, root, o, value, how);
 }
 
 // Forward through statement s with p pending before it; returns what is pending after it.
@@ -8297,11 +8394,35 @@ Map<int> fw_stmt(ResFlow f, Node s, Map<int> p) {
             }
             return q;
         }
-        if (s.s == "=" && f.report) {
-            if (let ob = carried(f, s.kids[1], p)) { field_dead_store(f, s, ob); }
+        if (s.s == "=") {
+            Node? fo = carried(f, s.kids[1], p);
+            pf_target_reads(q, t);
+            pf_reads(q, s.kids[1]);
+            if (let ob = fo) {
+                if (f.report) { field_dead_store(f, s, ob); }
+                // The object now holds the obligation: its root local must be read.
+                give_root(f, q, s, path_root(t), ob, s.kids[1], "has, in " + store_path_text(t) + ",");
+            }
+            return q;
         }
         pf_reads(q, s);
         return q;
+    }
+    if (drops_element(s)) {
+        Map<int> q3 = pf_copy(p);
+        for (int a3 = 1; a3 < s.kids[0].kids.len(); a3 += 1) { pf_reads(q3, s.kids[0].kids[a3]); }
+        return q3;
+    }
+    if (k == N_EXPR && adds_to_receiver(s.kids[0])) {
+        Node m = s.kids[0];
+        Node? ao = none;
+        for (int a = 1; a < m.kids.len(); a += 1) {
+            if (let o1 = carried(f, m.kids[a], p)) { ao = o1; }
+        }
+        Map<int> q2 = pf_copy(p);
+        pf_reads(q2, s);
+        if (let ob2 = ao) { give_root(f, q2, s, path_root(m.kids[0]), ob2, ob2, "has, added by ." + m.s + "(),"); }
+        return q2;
     }
     if (k == N_RETURN) { return pf_dead(); }
     if (k == N_BREAK) {
@@ -8410,11 +8531,12 @@ Map<int> fw_loop(ResFlow f, Node s, Map<int> p) {
         pop_frame(f);
     }
     Map<int> head = pf_copy(q);
-    for (int round = 0; round < 64; round += 1) {
+    bool settled = false;
+    for (int round = 0; round < 64 && !settled; round += 1) {
         LoopPass lp = fw_loop_pass(f, s, q, head);
-        if (pf_eq(lp.head, head)) { break; }
-        head = lp.head;
+        if (pf_eq(lp.head, head)) { settled = true; } else { head = lp.head; }
     }
+    if (!settled) { f.diverged = true; }
     f.report = report;
     if (report && s.k == N_FOR) {
         // The initialiser's stores, reported now that the loop's continuation is known.
@@ -8494,7 +8616,8 @@ string path_base(Node t) {
 
 string store_path_text(Node t) {
     if (t.k == N_GETF) { return store_path_text(t.kids[0]) + "." + t.s; }
-    if (t.k == N_INDEX) { return store_path_text(t.kids[0]) + "[" + int_to_str(t.kids[1].n) + "]"; }
+    if (t.k == N_INDEX && t.kids[1].k == N_INT) { return store_path_text(t.kids[0]) + "[" + int_to_str(t.kids[1].n) + "]"; }
+    if (t.k == N_INDEX) { return store_path_text(t.kids[0]) + "[...]"; }
     return t.s;
 }
 
@@ -8516,9 +8639,20 @@ bool has_call(Node n) {
 
 // Runs both analyses over a checked body (a function's, a policy's or a test's), with its
 // parameters' names (a parameter holds no obligation until it is given one).
-void check_results_flow(Checker c, Node body) {
-    ResFlow f = new ResFlow{c: c, fkind: new List<int>(), fnode: new List<Node>(), fnext: new List<int>(), fkill: new List<List<string>>(), report: true, must: true, brk: new List<Map<int>>(), cont: new List<Map<int>>()};
+void check_results_flow(Checker c, Node body, Map<int> params) {
+    ResFlow f = new ResFlow{c: c, fkind: new List<int>(), fnode: new List<Node>(), fnext: new List<int>(), fkill: new List<List<string>>(), report: true, must: true, params: params, diverged: false, brk: new List<Map<int>>(), cont: new List<Map<int>>()};
     Map<int> _end = fw_block(f, body, new Map<int>(), new List<Node>(), none, new List<string>());
+    if (f.diverged) {
+        // Fail closed: a bound that could only be guessed refuses the body.
+        error_at(c.ctx, body, "CWE-252", "the analysis of results held in names did not reach a fixed point in this body, so the compiler refuses it rather than guess; simplify its loops (and please report it)");
+    }
+}
+
+// The parameters of a function or policy declaration, as a set of names.
+Map<int> param_names(Node d) {
+    Map<int> m = new Map<int>();
+    for (int i = 0; i < d.n && i < d.kids.len(); i += 1) { m.set(d.kids[i].s, 1); }
+    return m;
 }
 
 // What to do with a result that must not be ignored: `?` applies to a Result only.
@@ -11631,7 +11765,7 @@ Wit check_concrete(Checker c, List<Node> decls, bool need_main) {
             bind_params(c, d4);
             check_block(c, d4.kids[d4.n]);
             pop_scope(c);
-            check_results_flow(c, d4.kids[d4.n]);
+            check_results_flow(c, d4.kids[d4.n], param_names(d4));
             c.in_policy = false;
             check_policy(c, d4);
         }
@@ -11643,7 +11777,7 @@ Wit check_concrete(Checker c, List<Node> decls, bool need_main) {
             c.privileged = true;
             int before = c.asserts;
             check_block(c, d4.kids[0]);
-            check_results_flow(c, d4.kids[0]);
+            check_results_flow(c, d4.kids[0], new Map<int>());
             c.in_test = false;
             if (c.asserts == before) {
                 warn_at(c.ctx, d4, "CAP-TEST", "test \"" + d4.s + "\" asserts nothing");
