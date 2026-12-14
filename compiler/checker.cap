@@ -7958,12 +7958,58 @@ bool rs_has(RSet a, string n) {
     return a.m.has(n);
 }
 
-void rs_add(RSet a, string n) {
-    if (a.all) { a.m.remove(n); } else { a.m.set(n, 1); }
+// The sets are never changed once made: rs_with and rs_without return a changed copy only when
+// something changes, so that a statement that changes nothing shares its successor's set. While
+// a store is checked (f.tracking), only the names it stored are followed (f.track): the sets stay
+// as small as that, and most statements change nothing.
+bool rs_tracked(ResFlow f, string n) { return !f.tracking || f.track.has(n); }
+
+// a with names added (read).
+RSet rs_with(ResFlow f, RSet a, List<string> names) {
+    RSet out = a;
+    bool copied = false;
+    for (int i = 0; i < names.len(); i += 1) {
+        string n = names[i];
+        if (rs_tracked(f, n) && !rs_has(out, n)) {
+            if (!copied) {
+                out = rs_copy(a);
+                copied = true;
+            }
+            if (out.all) { out.m.remove(n); } else { out.m.set(n, 1); }
+        }
+    }
+    return out;
 }
 
-void rs_kill(RSet a, string n) {
-    if (a.all) { a.m.set(n, 1); } else { a.m.remove(n); }
+// a with names removed (their values lost).
+RSet rs_without(ResFlow f, RSet a, List<string> names) {
+    RSet out = a;
+    bool copied = false;
+    for (int i = 0; i < names.len(); i += 1) {
+        string n = names[i];
+        if (rs_tracked(f, n) && rs_has(out, n)) {
+            if (!copied) {
+                out = rs_copy(a);
+                copied = true;
+            }
+            if (out.all) { out.m.set(n, 1); } else { out.m.remove(n); }
+        }
+    }
+    return out;
+}
+
+RSet rs_with1(ResFlow f, RSet a, string n) {
+    if (!rs_tracked(f, n) || rs_has(a, n)) { return a; }
+    List<string> one = new List<string>();
+    one.push(n);
+    return rs_with(f, a, one);
+}
+
+RSet rs_without1(ResFlow f, RSet a, string n) {
+    if (!rs_tracked(f, n) || !rs_has(a, n)) { return a; }
+    List<string> one = new List<string>();
+    one.push(n);
+    return rs_without(f, a, one);
 }
 
 RSet rs_inter(RSet a, RSet b) {
@@ -8025,11 +8071,11 @@ bool rs_eq(RSet a, RSet b) {
     return true;
 }
 
-// Adds every name e reads: every name in it (a closure's captures included, once it is a value).
-void rs_reads(ResFlow f, RSet a, Node e) {
+// a with every name e reads: every name in it (a closure's captures included, once it is a value).
+RSet rs_reads(ResFlow f, RSet a, Node e) {
     List<string> names = new List<string>();
     collect_reads(f, e, true, names);
-    for (int i = 0; i < names.len(); i += 1) { rs_add(a, names[i]); }
+    return rs_with(f, a, names);
 }
 
 // A container: a struct, list or map value. One that holds an obligation is read only by a use
@@ -8206,12 +8252,10 @@ bool adds_to_receiver(Node e) {
 }
 
 // What an assignment's target reads: not its root (`b` in `b.s = v`), but every index in it.
-void target_reads(ResFlow f, RSet a, Node t) {
-    if (t.k == N_GETF) { target_reads(f, a, t.kids[0]); }
-    if (t.k == N_INDEX) {
-        target_reads(f, a, t.kids[0]);
-        rs_reads(f, a, t.kids[1]);
-    }
+RSet target_reads(ResFlow f, RSet a, Node t) {
+    if (t.k == N_GETF) { return target_reads(f, a, t.kids[0]); }
+    if (t.k == N_INDEX) { return rs_reads(f, target_reads(f, a, t.kids[0]), t.kids[1]); }
+    return a;
 }
 
 // The name at the root of a path, as a node.
@@ -8253,15 +8297,15 @@ struct ResFlow {
     bool diverged;          // a fixed point was not reached: the body is refused
     List<Map<int>> brk;     // forward: per enclosing loop, the names pending at its breaks
     List<Map<int>> cont;    // forward: per enclosing loop, the names pending at its continues
+    bool tracking;          // only the names in track matter (see rs_tracked)
+    Map<int> track;
 }
 
 // Backward, for each name: on every path from here, is it read before its value is lost? A
 // store loses the value it replaces; so do the end of a name's scope, a return, and leaving a
 // loop by break or continue.
-void bw_store(ResFlow f, RSet r, string n) {
-    rs_kill(r, n);
-    List<string> ks = keys_of(f, n);
-    for (int i = 0; i < ks.len(); i += 1) { rs_kill(r, ks[i]); }
+RSet bw_store(ResFlow f, RSet r, string n) {
+    return rs_without(f, rs_without1(f, r, n), keys_of(f, n));
 }
 
 RSet bw_join(ResFlow f, RSet a, RSet b) {
@@ -8271,57 +8315,36 @@ RSet bw_join(ResFlow f, RSet a, RSet b) {
 
 RSet bw_stmt(ResFlow f, Node s, RSet after, RSet brk, RSet cnt) {
     int k = s.k;
-    if (k == N_DECL) {
-        RSet r = rs_copy(after);
-        bw_store(f, r, s.s);
-        rs_reads(f, r, s.kids[0]);
-        return r;
-    }
+    if (k == N_DECL) { return rs_reads(f, bw_store(f, after, s.s), s.kids[0]); }
     if (k == N_ASSIGN) {
-        RSet r = rs_copy(after);
-        if (s.s == "=" && s.kids[0].k == N_VAR) {
-            bw_store(f, r, s.kids[0].s);
-            rs_reads(f, r, s.kids[1]);
-            return r;
-        }
+        if (s.s == "=" && s.kids[0].k == N_VAR) { return rs_reads(f, bw_store(f, after, s.kids[0].s), s.kids[1]); }
         if (s.s == "=") {
             // Storing into a field or element neither reads the object nor replaces it; storing
             // into a field followed as a key replaces that field's value.
+            RSet r = after;
             string sroot = path_root(s.kids[0]);
-            if (sroot != "") {
-                List<string> killed = keys_under(f, sroot, store_path_text(s.kids[0]));
-                for (int kk = 0; kk < killed.len(); kk += 1) { rs_kill(r, killed[kk]); }
-            }
-            target_reads(f, r, s.kids[0]);
-            rs_reads(f, r, s.kids[1]);
-            return r;
+            if (sroot != "") { r = rs_without(f, r, keys_under(f, sroot, store_path_text(s.kids[0]))); }
+            return rs_reads(f, target_reads(f, r, s.kids[0]), s.kids[1]);
         }
-        rs_reads(f, r, s);
-        return r;
+        return rs_reads(f, after, s);
     }
-    if (k == N_RETURN) {
-        RSet r = rs_none();
-        rs_reads(f, r, s);
-        return r;
-    }
-    if (k == N_BREAK) { return rs_copy(brk); }
-    if (k == N_CONTINUE) { return rs_copy(cnt); }
+    if (k == N_RETURN) { return rs_reads(f, rs_none(), s); }
+    if (k == N_BREAK) { return brk; }
+    if (k == N_CONTINUE) { return cnt; }
     if (k == N_BLOCK) { return bw_seq(f, s, 0, after, brk, cnt); }
     if (k == N_IF) {
         RSet th = bw_seq(f, s.kids[1], 0, after, brk, cnt);
-        if (s.n == 1) { rs_kill(th, s.s2); }
+        if (s.n == 1) { th = rs_without1(f, th, s.s2); }
         RSet el = after;
         if (s.kids.len() > 2) { el = bw_seq(f, s.kids[2], 0, after, brk, cnt); }
-        RSet r = bw_join(f, th, el);
-        rs_reads(f, r, s.kids[0]);
-        return r;
+        return rs_reads(f, bw_join(f, th, el), s.kids[0]);
     }
     if (k == N_WHILE || k == N_FOR) {
         RSet h = loop_head(f, s, after);
         if (k == N_FOR) {
             RSet r2 = bw_stmt(f, s.kids[0], h, brk, cnt);
             // The initialiser's name ends with the loop.
-            if (s.kids[0].k == N_DECL) { rs_kill(r2, s.kids[0].s); }
+            if (s.kids[0].k == N_DECL) { r2 = rs_without1(f, r2, s.kids[0].s); }
             return r2;
         }
         return h;
@@ -8332,32 +8355,25 @@ RSet bw_stmt(ResFlow f, Node s, RSet after, RSet brk, RSet cnt) {
         for (int i = 1; i < s.kids.len(); i += 1) {
             Node cs = s.kids[i];
             RSet b = bw_seq(f, cs.kids[cs.kids.len() - 1], 0, after, brk, cnt);
-            for (int j = 0; j + 1 < cs.kids.len(); j += 1) { rs_kill(b, cs.kids[j].s); }
+            for (int j = 0; j + 1 < cs.kids.len(); j += 1) { b = rs_without1(f, b, cs.kids[j].s); }
             if (first) { r = b; } else { r = bw_join(f, r, b); }
             first = false;
         }
         if (s.n != 1 || first) { r = bw_join(f, r, after); }
-        r = rs_copy(r);
-        rs_reads(f, r, s.kids[0]);
-        return r;
+        return rs_reads(f, r, s.kids[0]);
     }
-    if (k == N_LOCKING) {
-        RSet r = bw_seq(f, s.kids[1], 0, after, brk, cnt);
-        rs_reads(f, r, s.kids[0]);
-        return r;
-    }
-    RSet r = rs_copy(after);
-    rs_reads(f, r, s);
-    return r;
+    if (k == N_LOCKING) { return rs_reads(f, bw_seq(f, s.kids[1], 0, after, brk, cnt), s.kids[0]); }
+    return rs_reads(f, after, s);
 }
 
 // Backward through the statements of block b from index from, given what follows the block:
 // at its end, the names it declares end (their values, if unread, are lost there).
 RSet bw_seq(ResFlow f, Node b, int from, RSet end, RSet brk, RSet cnt) {
-    RSet r = rs_copy(end);
+    List<string> decls = new List<string>();
     for (int d = 0; d < b.kids.len(); d += 1) {
-        if (b.kids[d].k == N_DECL) { rs_kill(r, b.kids[d].s); }
+        if (b.kids[d].k == N_DECL) { decls.push(b.kids[d].s); }
     }
+    RSet r = rs_without(f, end, decls);
     for (int i = b.kids.len() - 1; i >= from; i -= 1) { r = bw_stmt(f, b.kids[i], r, brk, cnt); }
     return r;
 }
@@ -8379,6 +8395,7 @@ string canonical_container(ResFlow f, Node s) {
         Node c = s.kids[0];
         if (c.k == N_BIN && c.s == ">" && c.kids[1].k == N_INT && c.kids[1].n == 0 && is_len_of(c.kids[0])) {
             string q = c.kids[0].kids[0].s;
+            if (!rs_tracked(f, q)) { return ""; }
             if (!changes(s.kids[1], q, "pop") && every_path_reads(s.kids[1].kids, 0, 3, q, "") && elements_read(f, s.kids[1], 3, q, "")) { return q; }
         }
         return "";
@@ -8396,13 +8413,12 @@ string canonical_container(ResFlow f, Node s) {
         if (step.k != N_ASSIGN || step.s != "+=" || step.kids[0].k != N_VAR || step.kids[0].s != i || step.kids[1].k != N_INT || step.kids[1].n != 1) { return ""; }
         Node lst = cond.kids[1].kids[0];
         string w = path_root(lst);
+        // A struct followed by its keys: the loop reads the key of that list.
+        string read = key_for_path(f, w, store_path_text(lst));
+        if (read == "") { read = w; }
+        if (!rs_tracked(f, read)) { return ""; }
         if (assigns_name(body, i) || changes_path(body, w, store_path_text(lst))) { return ""; }
-        if (every_path_reads(body.kids, 0, 4, store_path_text(lst), i) && elements_read(f, body, 4, store_path_text(lst), i)) {
-            // A struct followed by its keys: the loop reads the key of that list.
-            string key = key_for_path(f, w, store_path_text(lst));
-            if (key != "") { return key; }
-            return w;
-        }
+        if (every_path_reads(body.kids, 0, 4, store_path_text(lst), i) && elements_read(f, body, 4, store_path_text(lst), i)) { return read; }
         return "";
     }
     if (!is_len_of(cond.kids[1])) { return ""; }
@@ -8413,9 +8429,11 @@ string canonical_container(ResFlow f, Node s) {
     // The keys of a map: the map read whole is the one m.get(ks[i]) reads.
     string m = map_of_keys(f, xs);
     if (m != "") {
+        if (!rs_tracked(f, m)) { return ""; }
         if (!changes(body, m, "") && every_path_reads(body.kids, 0, 2, m, xs + "\n" + i) && elements_read(f, body, 2, m, xs + "\n" + i)) { return m; }
         return "";
     }
+    if (!rs_tracked(f, xs)) { return ""; }
     if (every_path_reads(body.kids, 0, 1, xs, i) && elements_read(f, body, 1, xs, i)) { return xs; }
     return "";
 }
@@ -8436,6 +8454,8 @@ bool elements_read(ResFlow f, Node body, int kind, string a, string b) {
         string sb = f.elem_b;
         List<string> skeys = keys_of(f, "$elem");
         bool smust = f.must;
+        bool stracking = f.tracking;
+        f.tracking = false;
         f.elem_kind = kind;
         f.elem_a = a;
         f.elem_b = b;
@@ -8454,6 +8474,7 @@ bool elements_read(ResFlow f, Node body, int kind, string a, string b) {
         f.keys.remove("$elem");
         if (skeys.len() > 0) { f.keys.set("$elem", skeys); }
         f.must = smust;
+        f.tracking = stracking;
         return ok;
     }
     return true;
@@ -8628,18 +8649,14 @@ RSet loop_head(ResFlow f, Node s, RSet after) {
     // element; not when a break, a return or a `?` leaves it early, which leaves the rest unread.
     RSet done = after;
     string whole = canonical_container(f, s);
-    if (whole != "") {
-        done = rs_copy(after);
-        rs_add(done, whole);
-    }
+    if (whole != "") { done = rs_with1(f, after, whole); }
     for (int round = 0; round < 64; round += 1) {
         RSet next_iter = h;
         if (s.k == N_FOR) { next_iter = bw_stmt(f, s.kids[2], h, rs_none(), rs_none()); }
         RSet b = bw_seq(f, body, 0, next_iter, after, next_iter);
         RSet h2 = b;
         if (!literal_true(cond)) { h2 = bw_join(f, b, done); }
-        h2 = rs_copy(h2);
-        rs_reads(f, h2, cond);
+        h2 = rs_reads(f, h2, cond);
         if (rs_eq(h2, h)) { return h2; }
         h = h2;
     }
@@ -8663,13 +8680,11 @@ RSet cont_at(ResFlow f, int k) {
                 break;
             }
         }
-        RSet end = rs_copy(cont_at(f, k - 1));
-        List<string> ends = f.fkill[k];
-        for (int e = 0; e < ends.len(); e += 1) { rs_kill(end, ends[e]); }
+        RSet end = rs_without(f, cont_at(f, k - 1), f.fkill[k]);
         return bw_seq(f, n, f.fnext[k], end, brk, cnt);
     }
-    RSet after = rs_copy(cont_at(f, k - 1));
-    if (n.k == N_FOR && n.kids[0].k == N_DECL) { rs_kill(after, n.kids[0].s); }
+    RSet after = cont_at(f, k - 1);
+    if (n.k == N_FOR && n.kids[0].k == N_DECL) { after = rs_without1(f, after, n.kids[0].s); }
     RSet h = loop_head(f, n, after);
     if (kind == FR_STEP) { return bw_stmt(f, n.kids[2], h, rs_none(), rs_none()); }
     return h;
@@ -8690,11 +8705,41 @@ void pop_frame(ResFlow f) {
 }
 
 // Forward: which names may hold an unread obligation. A Map<int> of names; `dead` (no path
-// reaches here) is a map holding "$dead".
+// reaches here) is a map holding "$dead". The maps are never changed once made, so that a
+// statement that changes nothing shares its predecessor's map: pf_with and pf_without make a
+// changed copy only when something changes. A map with a pending name also holds "$any", so
+// that the common case (nothing pending) costs no allocation at all.
 Map<int> pf_copy(Map<int> a) {
     Map<int> m = new Map<int>();
     List<string> ks = a.keys();
     for (int i = 0; i < ks.len(); i += 1) { m.set(ks[i], 1); }
+    return m;
+}
+
+// p with names pending too.
+Map<int> pf_with(Map<int> p, List<string> names) {
+    if (names.len() == 0) { return p; }
+    bool fresh = !p.has("$any");
+    for (int i = 0; i < names.len() && !fresh; i += 1) {
+        if (!p.has(names[i])) { fresh = true; }
+    }
+    if (!fresh) { return p; }
+    Map<int> m = pf_copy(p);
+    m.set("$any", 1);
+    for (int j = 0; j < names.len(); j += 1) { m.set(names[j], 1); }
+    return m;
+}
+
+// p without names.
+Map<int> pf_without(Map<int> p, List<string> names) {
+    if (!p.has("$any")) { return p; }
+    bool found = false;
+    for (int i = 0; i < names.len() && !found; i += 1) {
+        if (p.has(names[i])) { found = true; }
+    }
+    if (!found) { return p; }
+    Map<int> m = pf_copy(p);
+    for (int j = 0; j < names.len(); j += 1) { m.remove(names[j]); }
     return m;
 }
 
@@ -8705,15 +8750,16 @@ Map<int> pf_dead() {
 }
 
 Map<int> pf_join(Map<int> a, Map<int> b) {
-    if (a.has("$dead")) { return pf_copy(b); }
-    if (b.has("$dead")) { return pf_copy(a); }
-    Map<int> m = pf_copy(a);
-    List<string> kb = b.keys();
-    for (int i = 0; i < kb.len(); i += 1) { m.set(kb[i], 1); }
-    return m;
+    if (a.has("$dead")) { return b; }
+    if (b.has("$dead")) { return a; }
+    if (!b.has("$any")) { return a; }
+    if (!a.has("$any")) { return b; }
+    return pf_with(a, b.keys());
 }
 
 bool pf_eq(Map<int> a, Map<int> b) {
+    if (a.has("$dead") != b.has("$dead")) { return false; }
+    if (!a.has("$any") && !b.has("$any")) { return true; }
     List<string> ka = a.keys();
     if (ka.len() != b.keys().len()) { return false; }
     for (int i = 0; i < ka.len(); i += 1) {
@@ -8722,18 +8768,17 @@ bool pf_eq(Map<int> a, Map<int> b) {
     return true;
 }
 
-void pf_reads(ResFlow f, Map<int> p, Node e) {
+Map<int> pf_reads(ResFlow f, Map<int> p, Node e) {
+    if (!p.has("$any")) { return p; }
     List<string> names = new List<string>();
     collect_reads(f, e, true, names);
-    for (int i = 0; i < names.len(); i += 1) { p.remove(names[i]); }
+    return pf_without(p, names);
 }
 
-void pf_target_reads(ResFlow f, Map<int> p, Node t) {
-    if (t.k == N_GETF) { pf_target_reads(f, p, t.kids[0]); }
-    if (t.k == N_INDEX) {
-        pf_target_reads(f, p, t.kids[0]);
-        pf_reads(f, p, t.kids[1]);
-    }
+Map<int> pf_target_reads(ResFlow f, Map<int> p, Node t) {
+    if (t.k == N_GETF) { return pf_target_reads(f, p, t.kids[0]); }
+    if (t.k == N_INDEX) { return pf_reads(f, pf_target_reads(f, p, t.kids[0]), t.kids[1]); }
+    return p;
 }
 
 // The obligation e's value carries, given the names p that may hold one: a call's result, a
@@ -8804,7 +8849,16 @@ void check_store(ResFlow f, Node at, string name, Node o, Node value, string how
 void check_store_names(ResFlow f, Node at, string name, List<string> names, Node o, Node value, string how) {
     if (!f.report || name.len() == 0 || name.at(0) == '$') { return; }
     f.must = true;
+    // Only these names are followed back (rs_tracked).
+    bool stracking = f.tracking;
+    Map<int> strack = f.track;
+    Map<int> tr = new Map<int>();
+    for (int t = 0; t < names.len(); t += 1) { tr.set(names[t], 1); }
+    f.tracking = true;
+    f.track = tr;
     RSet after = cont_at(f, f.fkind.len() - 1);
+    f.tracking = stracking;
+    f.track = strack;
     string missing = "";
     for (int i = 0; i < names.len() && missing == ""; i += 1) {
         if (!rs_has(after, names[i])) { missing = names[i]; }
@@ -8826,8 +8880,8 @@ void check_store_names(ResFlow f, Node at, string name, List<string> names, Node
 // to a parameter: the caller sees the object.
 // A parameter's object is exempt only for an obligation moved in from a name (passing it on to
 // the caller): a call's result the function itself stores there must be read by the function.
-void give_root(ResFlow f, Map<int> q, Node at, string root, string path, Node o, Node value, string how) {
-    if (root == "" || (f.params.has(root) && o.k == N_VAR && !is_try_ok(o))) { return; }
+Map<int> give_root(ResFlow f, Map<int> q, Node at, string root, string path, Node o, Node value, string how) {
+    if (root == "" || (f.params.has(root) && o.k == N_VAR && !is_try_ok(o))) { return q; }
     // A struct followed by its keys holds it in the key the path falls in.
     string key = key_for_path(f, root, path);
     List<string> names = pend_names(f, root);
@@ -8835,19 +8889,21 @@ void give_root(ResFlow f, Map<int> q, Node at, string root, string path, Node o,
         names = new List<string>();
         names.push(key);
     }
-    for (int i = 0; i < names.len(); i += 1) { q.set(names[i], 1); }
     check_store_names(f, at, root, names, o, value, how);
+    return pf_with(q, names);
 }
 
-void pend_set(ResFlow f, Map<int> q, string name) {
-    List<string> ns = pend_names(f, name);
-    for (int i = 0; i < ns.len(); i += 1) { q.set(ns[i], 1); }
+Map<int> pend_set(ResFlow f, Map<int> q, string name) {
+    return pf_with(q, pend_names(f, name));
 }
 
-void pend_clear(ResFlow f, Map<int> q, string name) {
-    q.remove(name);
+Map<int> pend_clear(ResFlow f, Map<int> q, string name) {
+    if (!q.has("$any")) { return q; }
+    List<string> ns = new List<string>();
+    ns.push(name);
     List<string> ks = keys_of(f, name);
-    for (int i = 0; i < ks.len(); i += 1) { q.remove(ks[i]); }
+    for (int i = 0; i < ks.len(); i += 1) { ns.push(ks[i]); }
+    return pf_without(q, ns);
 }
 
 // ---- operations that drop an element (review of #1143, under the design principle) ----
@@ -8978,50 +9034,44 @@ bool taken_first(ResFlow f, Node s, Node container, Node op) {
 Map<int> fw_stmt(ResFlow f, Node s, Map<int> p) {
     if (p.has("$dead")) { return p; }
     int k = s.k;
-    if (f.report) { check_drops(f, s, p); }
+    if (f.report && p.has("$any")) { check_drops(f, s, p); }
     if (k == N_DECL) {
         Node? o = carried(f, s.kids[0], p);
-        Map<int> q = pf_copy(p);
-        pf_reads(f, q, s.kids[0]);
-        pend_clear(f, q, s.s);
+        Map<int> q = pend_clear(f, pf_reads(f, p, s.kids[0]), s.s);
         if (let ob = o) {
-            pend_set(f, q, s.s);
+            q = pend_set(f, q, s.s);
             check_store(f, s, s.s, ob, s.kids[0], "holds");
         }
         return q;
     }
     if (k == N_ASSIGN) {
-        Map<int> q = pf_copy(p);
+        Map<int> q = p;
         Node t = s.kids[0];
         if (s.s == "=" && t.k == N_VAR) {
             Node? o = carried(f, s.kids[1], p);
-            pf_reads(f, q, s.kids[1]);
-            pend_clear(f, q, t.s);
+            q = pend_clear(f, pf_reads(f, p, s.kids[1]), t.s);
             if (let ob = o) {
-                pend_set(f, q, t.s);
+                q = pend_set(f, q, t.s);
                 check_store(f, s, t.s, ob, s.kids[1], "is given");
             }
             return q;
         }
         if (s.s == "=") {
             Node? fo = carried(f, s.kids[1], p);
-            pf_target_reads(f, q, t);
-            pf_reads(f, q, s.kids[1]);
+            q = pf_reads(f, pf_target_reads(f, p, t), s.kids[1]);
             string troot = path_root(t);
-            if (troot != "") {
+            if (troot != "" && q.has("$any")) {
                 // Storing into a field followed as a key replaces what it held.
-                List<string> killed = keys_under(f, troot, store_path_text(t));
-                for (int kk = 0; kk < killed.len(); kk += 1) { q.remove(killed[kk]); }
+                q = pf_without(q, keys_under(f, troot, store_path_text(t)));
             }
             if (let ob = fo) {
                 if (f.report && keys_of(f, troot).len() == 0) { field_dead_store(f, s, ob); }
                 // The object now holds the obligation: its root local must be read.
-                give_root(f, q, s, troot, store_path_text(t), ob, s.kids[1], "has, in " + store_path_text(t) + ",");
+                q = give_root(f, q, s, troot, store_path_text(t), ob, s.kids[1], "has, in " + store_path_text(t) + ",");
             }
             return q;
         }
-        pf_reads(f, q, s);
-        return q;
+        return pf_reads(f, p, s);
     }
     if (k == N_EXPR && adds_to_receiver(s.kids[0])) {
         Node m = s.kids[0];
@@ -9029,9 +9079,8 @@ Map<int> fw_stmt(ResFlow f, Node s, Map<int> p) {
         for (int a = 1; a < m.kids.len(); a += 1) {
             if (let o1 = carried(f, m.kids[a], p)) { ao = o1; }
         }
-        Map<int> q2 = pf_copy(p);
-        pf_reads(f, q2, s);
-        if (let ob2 = ao) { give_root(f, q2, s, path_root(m.kids[0]), store_path_text(m.kids[0]), ob2, ob2, "has, added by ." + m.s + "(),"); }
+        Map<int> q2 = pf_reads(f, p, s);
+        if (let ob2 = ao) { q2 = give_root(f, q2, s, path_root(m.kids[0]), store_path_text(m.kids[0]), ob2, ob2, "has, added by ." + m.s + "(),"); }
         return q2;
     }
     if (k == N_RETURN) { return pf_dead(); }
@@ -9047,8 +9096,7 @@ Map<int> fw_stmt(ResFlow f, Node s, Map<int> p) {
     if (k == N_IF) {
         Node? o = none;
         if (s.n == 1) { o = carried(f, s.kids[0], p); }
-        Map<int> q = pf_copy(p);
-        pf_reads(f, q, s.kids[0]);
+        Map<int> q = pf_reads(f, p, s.kids[0]);
         List<Node> binds = new List<Node>();
         List<string> ends = new List<string>();
         if (s.n == 1) {
@@ -9065,8 +9113,7 @@ Map<int> fw_stmt(ResFlow f, Node s, Map<int> p) {
     if (k == N_WHILE || k == N_FOR) { return fw_loop(f, s, p); }
     if (k == N_MATCH) {
         Node? o = carried(f, s.kids[0], p);
-        Map<int> q = pf_copy(p);
-        pf_reads(f, q, s.kids[0]);
+        Map<int> q = pf_reads(f, p, s.kids[0]);
         Map<int> out = pf_dead();
         Type mt = ty_of(s.kids[0]);
         for (int i = 1; i < s.kids.len(); i += 1) {
@@ -9094,13 +9141,9 @@ Map<int> fw_stmt(ResFlow f, Node s, Map<int> p) {
         return out;
     }
     if (k == N_LOCKING) {
-        Map<int> q = pf_copy(p);
-        pf_reads(f, q, s.kids[0]);
-        return fw_block(f, s.kids[1], q, new List<Node>(), none, new List<string>());
+        return fw_block(f, s.kids[1], pf_reads(f, p, s.kids[0]), new List<Node>(), none, new List<string>());
     }
-    Map<int> q = pf_copy(p);
-    pf_reads(f, q, s);
-    return q;
+    return pf_reads(f, p, s);
 }
 
 // Forward through block b. binds are the bindings (an if (let ...) or case's) that receive the
@@ -9108,12 +9151,12 @@ Map<int> fw_stmt(ResFlow f, Node s, Map<int> p) {
 Map<int> fw_block(ResFlow f, Node b, Map<int> p, List<Node> binds, Node? o, List<string> ends) {
     push_frame(f, FR_SEQ, b, 0);
     f.fkill[f.fkill.len() - 1] = ends;
-    Map<int> q = pf_copy(p);
+    Map<int> q = p;
     if (let ob = o) {
         for (int i = 0; i < binds.len(); i += 1) {
             string name = binds[i].s;
             if (binds[i].k == N_IF) { name = binds[i].s2; }
-            pend_set(f, q, name);
+            q = pend_set(f, q, name);
             string how = "holds a value from";
             if (binds[i].k == N_IF) { how = "holds what is unwrapped from"; }
             check_store(f, binds[i], name, ob, ob, how);
@@ -9142,7 +9185,7 @@ Map<int> fw_loop(ResFlow f, Node s, Map<int> p) {
         q = fw_stmt(f, s.kids[0], p);
         pop_frame(f);
     }
-    Map<int> head = pf_copy(q);
+    Map<int> head = q;
     bool settled = false;
     for (int round = 0; round < 64 && !settled; round += 1) {
         LoopPass lp = fw_loop_pass(f, s, q, head);
@@ -9170,8 +9213,7 @@ LoopPass fw_loop_pass(ResFlow f, Node s, Map<int> q, Map<int> head) {
         body = s.kids[3];
         kind = FR_STEP;
     }
-    Map<int> pc = pf_copy(head);
-    pf_reads(f, pc, cond);
+    Map<int> pc = pf_reads(f, head, cond);
     f.brk.push(pf_dead());
     f.cont.push(pf_dead());
     push_frame(f, kind, s, 0);
@@ -9190,9 +9232,22 @@ LoopPass fw_loop_pass(ResFlow f, Node s, Map<int> q, Map<int> head) {
     Map<int> out = brks;
     if (!literal_true(cond)) {
         // Ended by its condition, a canonical iteration has read its container.
-        Map<int> done = pf_copy(pc);
-        string whole = canonical_container(f, s);
-        if (whole != "") { done.remove(whole); }
+        Map<int> done = pc;
+        if (pc.has("$any")) {
+            // Only a container pending here matters (rs_tracked).
+            bool stracking = f.tracking;
+            Map<int> strack = f.track;
+            f.tracking = true;
+            f.track = pc;
+            string whole = canonical_container(f, s);
+            f.tracking = stracking;
+            f.track = strack;
+            if (whole != "") {
+                List<string> w1 = new List<string>();
+                w1.push(whole);
+                done = pf_without(pc, w1);
+            }
+        }
         out = pf_join(done, brks);
     }
     return new LoopPass{out: out, head: pf_join(q, again)};
@@ -9211,15 +9266,13 @@ void field_dead_store(ResFlow f, Node s, Node o) {
     for (int j = f.fnext[top]; j < b.kids.len(); j += 1) {
         Node st = b.kids[j];
         if (st.k == N_ASSIGN && st.s == "=" && same_store_path(st.kids[0], t)) {
-            RSet rd = rs_none();
-            rs_reads(f, rd, st.kids[1]);
+            RSet rd = rs_reads(f, rs_none(), st.kids[1]);
             if (!rs_has(rd, base)) {
                 error_252(f.c, s, "this stores " + origin_text(o) + " in " + store_path_text(t) + ", and the next statement that touches it replaces it before anything reads it, so the result is ignored; read it first");
             }
             return;
         }
-        RSet rd2 = rs_none();
-        rs_reads(f, rd2, st);
+        RSet rd2 = rs_reads(f, rs_none(), st);
         if (rs_has(rd2, base) || has_call(st) || (st.k != N_ASSIGN && st.k != N_DECL && st.k != N_EXPR)) { return; }
     }
 }
@@ -9258,7 +9311,7 @@ bool has_call(Node n) {
 // Runs both analyses over a checked body (a function's, a policy's or a test's), with its
 // parameters' names (a parameter holds no obligation until it is given one).
 void check_results_flow(Checker c, Node body, Map<int> params, Node? decl) {
-    ResFlow f = new ResFlow{c: c, fkind: new List<int>(), fnode: new List<Node>(), fnext: new List<int>(), fkill: new List<List<string>>(), report: true, must: true, params: params, body: body, keys: new Map<List<string>>(), guards: new List<Node>(), elem_kind: 0, elem_a: "", elem_b: "", diverged: false, brk: new List<Map<int>>(), cont: new List<Map<int>>()};
+    ResFlow f = new ResFlow{c: c, fkind: new List<int>(), fnode: new List<Node>(), fnext: new List<int>(), fkill: new List<List<string>>(), report: true, must: true, params: params, body: body, keys: new Map<List<string>>(), guards: new List<Node>(), elem_kind: 0, elem_a: "", elem_b: "", diverged: false, brk: new List<Map<int>>(), cont: new List<Map<int>>(), tracking: false, track: new Map<int>()};
     collect_keys(f, body);
     if (let d = decl) {
         for (int i = 0; i < d.n && i < d.kids.len(); i += 1) { note_keys(f, d.kids[i].s, ty_of(d.kids[i])); }
