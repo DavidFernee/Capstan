@@ -1,0 +1,22 @@
+// The compiler's SHA-256 digests (decisions 12 and 13 of docs/architecture/DECISIONS-2026-12-13.md).
+// The compiler hashes in three places: it pins Seachest's files (seachest_pin.cap), it checks the
+// pins of its privileged modules (privileged_pin.cap), and it seals Seachest's image into a native
+// executable (native.cap). Each goes through Seachest's public, handle-free digest,
+// seachest_sha256_unapproved (lib/seachest/sha256_public.cap), as any program may: the compiler
+// has no privilege to reach Seachest's internals, and it needs no module handle, DRBG or
+// integrity test to hash.
+//
+// Any refusal stops the compiler: Seachest is in the error state for this process, its SHA-256
+// known-answer test failed, or an input is over its 64 MiB limit. No digest is ever computed
+// another way.
+
+// The SHA-256 of bytes, from Seachest; on any refusal, a message and exit status 1.
+export List<int> compiler_sha256(List<int> bytes) {
+    match (seachest_sha256_unapproved(bytes)) {
+        case Ok(digest) { return digest; }
+        case Error(why) {
+            println("error: Seachest refused a SHA-256 digest the compiler needs (" + why + "); the compiler stops, since it computes digests only through Seachest");
+            exit(1);
+        }
+    }
+}

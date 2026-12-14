@@ -47,11 +47,13 @@ into the executable of every program that uses it.
   (allocation and collection, input/output), the operating system and its random-number
   interface, and every caller.
 
-The module contains no non-approved algorithm (§2.3). It has one non-approved service: the
+The module contains no non-approved algorithm (§2.3). It has two non-approved services: the
 known-answer-test handle, `seachest_open_known_answer_test(entropy, nonce)`, which seeds
-the DRBG from caller-supplied bytes so that tests are reproducible. Every result from that
-handle reports `approved = false` (§4). Whether a production build may keep it is open
-item 8 in §13.
+the DRBG from caller-supplied bytes so that tests are reproducible, and the handle-free
+digest, `seachest_sha256_unapproved(msg)` (§4), which runs SHA-256's known-answer test but no
+integrity test. Every result from the first reports `approved = false`; the second's result has
+no approved field (§4). Whether a production
+build may keep the known-answer-test handle is open item 8 in §13.
 
 ### 2.2 Approved algorithms
 
@@ -116,9 +118,10 @@ The language enforces the interfaces:
 
 - **Results must be handled.** Every service result is an enum with an `Error` variant,
   and the checker rejects a `match` that does not handle every variant.
-- **Internals are unreachable.** Only `lib/seachest/api.cap` may be used from outside
-  `lib/seachest/`. Its helpers are `private`, and the checker rejects any call into the
-  other files from outside (CWE-284).
+- **Internals are unreachable.** Only Seachest's public files, `lib/seachest/api.cap` and
+  `lib/seachest/sha256_public.cap` (the handle-free digest), may be used from outside
+  `lib/seachest/`. api.cap's helpers are `private`, and the checker rejects any call into the
+  other files from outside (CWE-284), `sc_sha256` included.
 - **Restricted builtins.** The ones that serve the module (`os_random_bytes` and the
   process-flag and integrity builtins) may be called only from `lib/seachest/`.
 
@@ -135,8 +138,8 @@ call:
 all of the following hold:
 
 - the algorithm is approved (all are);
-- the handle came from `seachest_open()`, not a test constructor, and is operational
-  (neither zeroised nor in the error state);
+- the handle came from `seachest_open()` or `seachest_open_digests()`, not a test
+  constructor, and is operational (neither zeroised nor in the error state);
 - the key, if any, was made or imported by that same handle;
 - the integrity test has verified the sealed image (native build);
 - the parameters are within those registered for CAVP testing: for the one-step KDF
@@ -159,17 +162,46 @@ A C build, which carries no sealed image, could never be the validated module, s
 results always report `approved = false`. Nor could a build compiled with `--seachest-tests`
 (Seachest's own tests, built only by the test compiler `build/capstanc-test`; the production
 compiler has no such option): it may reach the module's internals and its test services, so
-every result it reports, the builtins' indicator included, is `approved = false`.
-*(Draft pending the Seachest lane's sign-off, #1033.)* The compiler itself is not such a build:
-three of its modules (`compiler/native.cap`, `compiler/seachest_pin.cap`,
-`compiler/privileged_pin.cap`) call one internal, `sc_sha256`, in every build, by their pinned
-text (the Makefile's `PRIV_SEACHEST_COMPILER`), to seal Seachest's image and to identify pinned
-files. They use no test service, clock or jitter control, and no program the compiler builds
-gains that access (CSOURCE-V0.2 section 12, option B). The compiler fixes this when it compiles the program (the
+every result it reports, the builtins' indicator included, is `approved = false`. No other
+build reaches the internals (see the compiler below). The compiler fixes this when it compiles the program (the
 `seachest_test_build()` builtin becomes a constant), so no run-time setting changes it.
 Seachest's tests read what a validated build would report through
 `seachest_approved_for_test()` and `seachest_builtins_approved_for_test()`, which only such
 a build may call (CWE-489).
+
+*(Draft pending the review session's sign-off after independent review, #1033.)* **The handle-free digest.**
+`seachest_sha256_unapproved(msg)`, in its own public file `lib/seachest/sha256_public.cap`,
+gives a SHA-256 digest with no module handle: it needs no DRBG, no entropy source and no
+integrity test, and it does not load `api.cap`. Before every digest it refuses if the module is
+in the process-wide error state, runs SHA-256's known-answer test (the "abc" vector of the
+SHA-256 CAST) and checks the input as `seachest_sha256` does (at most 64 MiB of bytes). A failed
+known-answer test puts the module in the process-wide error state, as a handle's failed self-test
+does. The digest is `sc_sha256`, the module's one SHA-256 implementation. Its result is never
+approved: no integrity test vouches for the code that computed it, and its result type,
+`SeachestUnapprovedDigest.Ok(digest)`, has no approved field to set. It is the one production
+service that outputs data before the integrity test; the test handles do too, in test builds
+only (§10, "Data output before the integrity test"; §13, item 10). (The
+known-answer test runs before each digest, not once per process, because the process-wide flags
+have no free bit.)
+
+The Capstan compiler is an ordinary caller of the module: it hashes (pinning Seachest's files,
+checking its privileged modules' pins, sealing native images) through
+`seachest_sha256_unapproved`, and any refusal stops the build (decisions 12 and 13, 13 December
+2026). It has no privilege to reach the internals; the former one (`PRIV_SEACHEST_INTERNAL`,
+three compiler modules calling `sc_sha256`) was removed. The compiler's digests are build
+bookkeeping (identifying pinned texts, sealing an image for the integrity test), not
+cryptographic results it reports as approved.
+
+**The digest-only handle.** `seachest_open_digests()` returns a handle for a caller that needs
+only digests. Opening it runs the same pre-operational integrity test as `seachest_open()`, and
+the digest self-tests run before each digest's first use, but it has no noise source and no
+DRBG: nothing is seeded, so it costs neither the entropy source's start-up test nor its working
+set. It serves `seachest_sha256` and `seachest_digest`, and the status, self-test and zeroise
+services. Every other service returns `Error` on it, with the reason "digest-only handle", and
+the module stays operational. The refusal is made where every service passes: the self-test
+gate refuses, on such a handle, any algorithm but SHA-2 and SHA-3 (CTR_DRBG included), and the
+one internal function that draws from the DRBG refuses the handle too, so a service added later
+cannot serve it by omission. Its digests are approved on the same terms as `seachest_open()`'s.
 
 **The builtins' indicator.** `hash()`, `hash_verify()`, `hash_password()`,
 `verify_password()` and `needs_rehash()` take no handle and return plain values, so their
@@ -188,6 +220,8 @@ integrity test, and always false in a C build. The registration covers PBKDF2 at
 | Service | Function | Approved security functions | SSPs (G generate, R read, W write, E execute, Z zeroise) |
 | --- | --- | --- | --- |
 | Open / pre-operational self-test | `seachest_open` | integrity test, DRBG instantiate | DRBG state: G; entropy input: G, Z |
+| Open a digest-only handle / pre-operational self-test | `seachest_open_digests` | integrity test (SHA-256) | none (no DRBG, no keys) |
+| Digest without a handle (non-approved) | `seachest_sha256_unapproved` | SHA-256 (its known-answer test before each digest) | none |
 | Show status | `seachest_status`, `seachest_builtins_approved` | none | none |
 | Self-test on demand | `seachest_self_test` | all CASTs, integrity test | none |
 | Zeroise | `seachest_zeroise`, `seachest_*_key_zeroise` | none | DRBG state, keys: Z |
@@ -350,10 +384,41 @@ must be assessed again on each tested platform ([ENTROPY.md](ENTROPY.md)):
 
 | State | Entered by | Services | Left by |
 | --- | --- | --- | --- |
-| Power-on / pre-operational | `seachest_open()` | none | integrity test passes, then DRBG seeded: operational; any failure: error |
-| Operational | the above | all | any self-test, PCT, health-test or integrity failure: error; `seachest_zeroise`: zeroised |
-| Zeroised | `seachest_zeroise` | status only (every other service returns `Error`) | a new handle (`seachest_open()`) |
+| Power-on / pre-operational | `seachest_open()`, `seachest_open_digests()` | none, **except** `seachest_sha256_unapproved` (see below) | integrity test passes, then (`seachest_open()` only) DRBG seeded: operational; any failure: error |
+| Operational | the above | all (a digest-only handle: the digests, status, self-test and zeroise) | any self-test, PCT, health-test or integrity failure: error; `seachest_zeroise`: zeroised |
+| Zeroised | `seachest_zeroise` | status only (every other service returns `Error`) | a new handle (`seachest_open()` or `seachest_open_digests()`) |
 | Error | any failure | status only | process exit |
+| Test (test toolchain only) | `seachest_open_known_answer_test()` (DRBG seeded from the caller's bytes), `seachest_open_for_failure_test()` (self-tests made to fail) | all, never approved; no integrity test is run | any failure: error (a failure the test caused on purpose stays the handle's own) |
+
+**Data output before the integrity test.**
+*(Draft pending the review session's sign-off after independent review, #1033.)* Two kinds of
+service output data without the integrity test having passed, and neither is ever approved:
+
+- **The test handles.** `seachest_open_known_answer_test` and `seachest_open_for_failure_test`
+  never run the integrity test, yet serve every service (digests, DRBG output, keys,
+  ciphertexts) with `approved = false`. They are test services (CWE-489): only pinned tests,
+  built with `--seachest-tests` by the test toolchain, may open them, and a production compiler
+  refuses every call. (The known-answer-test handle's gate is #1118, the companion pull request to this
+  one; until it merges, any program can open that handle, which is item 8 of §13.)
+- **The handle-free digest**, the one production service outside the requirement.
+  `seachest_sha256_unapproved` (§4) runs SHA-256's known-answer test before every digest but not
+the integrity test, so it can output a digest while the module is still pre-operational: before
+any handle or builtin has run the integrity test in the process, or in a process that never runs
+it. ISO/IEC 19790:2012 requires the pre-operational self-tests to pass before the module outputs
+data through its data output interface (§7.10.2; the clause number is to be confirmed against
+the standard's text). The digest is therefore never approved, and it is stated here as a
+non-approved service outside that requirement (§13, item 10). Running the integrity test inside
+it was measured on 13 December 2026: the Capstan compiler, the service's main caller, carries a
+sealed Seachest block, and the runtime builds the sealed image as a list of 8-byte words
+(`rt_seachest_code_block`), so the compiler's first digest would need 64 to 72 MiB of heap and
+about 0.25 s, which breaks the compiler's 64 MiB self-compilation bound. That cost belongs to the
+runtime, not to the test; once the runtime streams the integrity hash, the service should run
+the integrity test (once per process, through the existing flag) and this exception should go.
+The Capstan compiler computes with it the reference digest it seals into every native image
+carrying Seachest, against which that image's own integrity test later compares: the reference
+is produced by a non-approved digest of a module whose own integrity test has not run in the
+compiler (only its SHA-256 known-answer test has). A wrong reference would make the program's
+integrity test fail, closed, not pass.
 
 ## 11. Life-cycle assurance
 
@@ -425,8 +490,14 @@ These are known gaps, stated so a laboratory and NIST see them up front.
    or must be compiled out. The failure-test service (`seachest_open_for_failure_test`),
    which corrupts self-tests on purpose and can put the process in the error state, and the
    two `*_for_test` indicators can be called only from a build that passes
-   `--seachest-tests` (CWE-489), whose results are never approved. The compiler recognises
-   these test services by their declaration in `api.cap`.
+   `--seachest-tests` (CWE-489), which only the test toolchain accepts and whose results are
+   never approved. The compiler recognises these test services by their declaration in
+   `api.cap`. No production build reaches the module's internals or its test services, the
+   compiler included: it uses the public handle-free digest (§4). The handle-free digest's
+   failure-test service, `seachest_sha256_unapproved_for_failure_test`, declared in Seachest's
+   other public file `lib/seachest/sha256_public.cap`, is gated the same way, and so is
+   `seachest_ready_for_test` in `api.cap`. The compiler recognises test services by their
+   declaration in either public file.
    The prototype drivers that `capstan native` builds without `--x64`
    (`tools/native_driver.cap`, `tools/native_aggregate_driver.cap`) load sources without the
    compiler's pins of Seachest's files. They are not the build intended for validation and
@@ -442,3 +513,11 @@ These are known gaps, stated so a laboratory and NIST see them up front.
    (`seachest_kem_*_aead`), which use the same encoding under a different label, and to whether
    IG C.H accepts the sender-seals, receiver-opens split as the module's count of the key's
    invocations.
+10. **The handle-free digest before the integrity test.** *(Draft pending the review session's
+   sign-off after independent review, #1033.)* `seachest_sha256_unapproved`
+   (`lib/seachest/sha256_public.cap`) outputs a non-approved digest without running the
+   integrity test (§10, "Data output before the integrity test"). The laboratory should confirm whether a
+   non-approved service may output data before the pre-operational integrity test passes
+   (ISO/IEC 19790:2012 §7.10.2, to be confirmed), or whether the service must run the test, or
+   must be outside the module boundary. The intended fix is to run the integrity test inside the
+   service once the runtime builds the sealed image without materialising it as a word list.

@@ -14,7 +14,8 @@ manifest to state the same, rather than trusting what it states:
 - Canonical form. The file must be exactly json.dumps(manifest, indent=2, sort_keys=True,
   ensure_ascii=True) plus a newline, so its identity, the SHA-256 of its bytes, is
   reproducible without a JSON library's choices.
-- Services. Every public function of lib/seachest/api.cap is in exactly one service.
+- Services. Every public function of lib/seachest/api.cap and sha256_public.cap (Seachest's
+  public files) is in exactly one service.
 - Algorithms of each service. The self-tests a service's functions demand (every
   SEACHEST_CAST_* reachable from them through the module's own functions, outside the
   self-test machinery) are exactly the self-tests of the algorithms the service lists, and
@@ -168,7 +169,12 @@ ENTROPY = "ENTROPY"
 ENTROPY_FILES = {"entropy.cap", "jitter.cap"}
 MIN_STRENGTH = 112
 # The self-test machinery: reached by every service, it runs self-tests, not services.
-MACHINERY = {"seachest_ready", "seachest_run_cast", "seachest_fail", "seachest_cast_name"}
+# Seachest's public files (compiler/checker.cap, seachest_public_file): api.cap, and the
+# handle-free digest sha256_public.cap with the checks behind it (sha256_kat.cap), whose
+# comparisons are the service's as api.cap's are.
+PUBLIC_FILES = ("api.cap", "sha256_public.cap")
+SERVICE_FILES = ("api.cap", "sha256_public.cap", "sha256_kat.cap")
+MACHINERY = {"seachest_ready", "seachest_ready_digest", "seachest_ready_for", "seachest_run_cast", "seachest_fail", "seachest_cast_name"}
 
 
 def unit_of_subject(subject):
@@ -448,7 +454,7 @@ class Source:
                 one = re.match(r"^(private\s+)?[A-Za-z][A-Za-z0-9_<>, ?]*\s([a-z][a-z0-9_]*)\((.*)\)\s*\{.*\}\s*$", lines[i])
                 if one:
                     self.funcs[one.group(2)] = (fn, re.sub(r"//.*", "", lines[i]))
-                    if fn == "api.cap" and not one.group(1) and one.group(2).startswith("seachest_"):
+                    if fn in PUBLIC_FILES and not one.group(1) and one.group(2).startswith("seachest_"):
                         self.public.add(one.group(2))
                     i += 1
                     continue
@@ -459,7 +465,7 @@ class Source:
                         j += 1
                     body = "\n".join(re.sub(r"//.*", "", ln) for ln in lines[i:j + 1])
                     self.funcs[mt.group(2)] = (fn, body)
-                    if fn == "api.cap" and not mt.group(1) and mt.group(2).startswith("seachest_"):
+                    if fn in PUBLIC_FILES and not mt.group(1) and mt.group(2).startswith("seachest_"):
                         self.public.add(mt.group(2))
                     i = j
                 i += 1
@@ -480,6 +486,10 @@ class Source:
         out = set()
         for g in names:
             out |= set(re.findall(r"\bSEACHEST_CAST_[A-Z0-9]+\b", self.funcs[g][1]))
+            # The handle-free digest runs SHA-256's known-answer test itself (sha256_kat.cap), the
+            # same "abc" vector as SEACHEST_CAST_SHA256.
+            if re.search(r"\bsc_sha256_kat_matches\(", self.funcs[g][1]):
+                out.add("SEACHEST_CAST_SHA256")
         if "SEACHEST_CAST_ALL" in out:
             out.discard("SEACHEST_CAST_ALL")
             out |= {"ALL"}
@@ -605,14 +615,14 @@ def against_module(m, src, registration):
                          % (k, bn, b["subject"], b["refuse"], limit_text(lim), " when " + b["when"] if "when" in b else ""))
         approval_text = []
         for g in reach:
-            if src.funcs[g][0] == "api.cap":
+            if src.funcs[g][0] in SERVICE_FILES:
                 approval_text += approval_segments(src.funcs[g][1])
         for an, b in sv.get("approval", {}).items():
             lim = b["limit"]
             if "local" in lim:
                 assigned = set()
                 for g in reach:
-                    if src.funcs[g][0] == "api.cap":
+                    if src.funcs[g][0] in SERVICE_FILES:
                         if re.search(r"\b" + re.escape(lim["local"]) + r"\s*(\+\+|--)", src.funcs[g][1]):
                             assigned.add("<++ or -->")
                         for mt in re.finditer(r"\b" + re.escape(lim["local"]) + r"\s*([+\-*/%&|^]?=)(?!=)\s*([^;]*);", src.funcs[g][1]):
@@ -856,7 +866,7 @@ def completeness_errors(k, sv, src, m):
     approved = {(b["subject"], b["accept"], limit_text(b["limit"])) for b in sv.get("approval", {}).values()}
     reach = src.closure([f for f in sv["functions"] if f in src.funcs])
     for f in sorted(reach):
-        if src.funcs[f][0] != "api.cap":
+        if src.funcs[f][0] not in SERVICE_FILES:
             continue
         body = src.funcs[f][1]
         ps = params(body.split("\n", 1)[0])
@@ -922,7 +932,7 @@ def hash_errors(k, sv, src):
         e.append("service %s lists the SHA-3 functions %s, but its algorithms use %s" % (k, sorted(listed3), sorted(sha3)))
     used2 = set()
     for g in reach:
-        if src.funcs[g][0] != "api.cap":
+        if src.funcs[g][0] not in SERVICE_FILES:
             continue
         body = src.funcs[g][1]
         used2 |= {CONSTRUCTORS[x] for x in re.findall(r"\b(sc_sha[0-9]+)\(", body) if x in CONSTRUCTORS}

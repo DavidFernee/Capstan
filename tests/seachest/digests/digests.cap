@@ -1,0 +1,241 @@
+// spec: builtins.crypto
+// Seachest's digest-only handle (seachest_open_digests; decision 12 of 13 December 2026): the
+// handle the compiler hashes with. Built with lib/seachest/api.cap and run by check.py, as a C
+// build and natively; it uses only the public interface, so it needs no test option. Each line is
+// "<what> <result>"; check.py computes the expected lines with Python's hashlib.
+//
+// It shows that the handle gives the digests the internal functions give (known answers), and
+// that every other service refuses it, those needing randomness first among them, with the
+// handle's own reason and without putting the module in the error state. Keys for the services
+// that take one come from a known-answer handle, so that each refusal is the digest-only
+// handle's and not a missing key's.
+
+List<int> text_bytes(string s) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < s.len(); i += 1) { out.push(s.at(i)); }
+    return out;
+}
+
+List<int> fill(int n, int v) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < n; i += 1) { out.push((v + i) & 255); }
+    return out;
+}
+
+string hex(List<int> b) {
+    string digits = "0123456789abcdef";
+    List<string> parts = new List<string>();
+    for (int i = 0; i < b.len(); i += 1) {
+        parts.push(digits.slice(b[i] >>> 4, (b[i] >>> 4) + 1));
+        parts.push(digits.slice(b[i] & 15, (b[i] & 15) + 1));
+    }
+    return join(parts, "");
+}
+
+void status(string what, SeachestModule m) {
+    SeachestStatus s = seachest_status(m);
+    println(what + " operational=" + to_text(s.operational) + " random=" + to_text(s.random_available) + " approved=" + to_text(s.approved_mode) + " integrity=" + s.integrity + " [" + s.reason + "]");
+}
+
+void digest(string what, SeachestDigest r) {
+    match (r) {
+        case Ok(d, approved) { println(what + " " + hex(d) + " " + to_text(approved)); }
+        case Error(why) { println(what + " error " + why); }
+    }
+}
+
+void out(string what, SeachestBytes r) {
+    match (r) {
+        case Ok(b, approved) { println(what + " " + hex(b) + " " + to_text(approved)); }
+        case Error(why) { println(what + " refused " + why); }
+    }
+}
+
+void check(string what, SeachestCheck r) {
+    match (r) {
+        case Ok(valid, _approved) { println(what + " SERVED " + to_text(valid)); }
+        case Error(why) { println(what + " refused " + why); }
+    }
+}
+
+void served(string what, string why) {
+    if (why == "") { println(what + " SERVED"); } else { println(what + " refused " + why); }
+}
+
+string mac_key(SeachestMacKeyResult r) {
+    match (r) {
+        case Ok(_k, _a) { return ""; }
+        case Error(why) { return why; }
+    }
+}
+
+string cmac_key(SeachestCmacKeyResult r) {
+    match (r) {
+        case Ok(_k, _a) { return ""; }
+        case Error(why) { return why; }
+    }
+}
+
+string aead_key(SeachestAeadKeyResult r) {
+    match (r) {
+        case Ok(_k, _a) { return ""; }
+        case Error(why) { return why; }
+    }
+}
+
+string wrap_key(SeachestWrapKeyResult r) {
+    match (r) {
+        case Ok(_k, _a) { return ""; }
+        case Error(why) { return why; }
+    }
+}
+
+string signing_key(SeachestSigningKeyResult r) {
+    match (r) {
+        case Ok(_k, _a) { return ""; }
+        case Error(why) { return why; }
+    }
+}
+
+string kem_key(SeachestKemKeyResult r) {
+    match (r) {
+        case Ok(_k, _a) { return ""; }
+        case Error(why) { return why; }
+    }
+}
+
+string encapsulation(SeachestEncapsulation r) {
+    match (r) {
+        case Ok(_c, _k, _a) { return ""; }
+        case Error(why) { return why; }
+    }
+}
+
+string aead_encapsulation(SeachestAeadEncapsulation r) {
+    match (r) {
+        case Ok(_c, _k, _a) { return ""; }
+        case Error(why) { return why; }
+    }
+}
+
+void main() {
+    SeachestModule d = seachest_open_digests();
+    status("status-open", d);
+
+    // The digests: known answers (FIPS 180-4 and 202 examples), and SHA-256 by both services.
+    List<int> abc = text_bytes("abc");
+    digest("sha256-abc", seachest_sha256(d, abc));
+    out("digest-sha256-abc", seachest_digest(d, SEACHEST_SHA256, abc));
+    out("digest-sha384-abc", seachest_digest(d, SEACHEST_SHA384, abc));
+    out("digest-sha512-abc", seachest_digest(d, SEACHEST_SHA512, abc));
+    out("digest-sha3-256-abc", seachest_digest(d, SEACHEST_SHA3_256, abc));
+    out("digest-sha3-512-abc", seachest_digest(d, SEACHEST_SHA3_512, abc));
+    digest("sha256-empty", seachest_sha256(d, new List<int>()));
+    digest("sha256-1000", seachest_sha256(d, fill(1000, 7)));
+    List<int> bad = fill(3, 0);
+    bad.push(256);
+    digest("sha256-not-bytes", seachest_sha256(d, bad));
+
+    // Keys from another handle, for the services that take one.
+    List<int> e = fill(48, 1);
+    SeachestModule kat = seachest_open_known_answer_test(e, fill(16, 9));
+    SeachestAeadKey? aead = none;
+    match (seachest_aead_key_import(kat, fill(32, 3))) {
+        case Ok(k, _a) { aead = k; }
+        case Error(why) { println("setup aead " + why); }
+    }
+    SeachestSigningKey? sk = none;
+    match (seachest_signing_key_generate(kat, SEACHEST_ECDSA_P256)) {
+        case Ok(k, _a) { sk = k; }
+        case Error(why) { println("setup signing " + why); }
+    }
+    SeachestKemKey? kk = none;
+    match (seachest_kem_key_generate(kat, SEACHEST_ECDH_P256)) {
+        case Ok(k, _a) { kk = k; }
+        case Error(why) { println("setup kem " + why); }
+    }
+    SeachestWrapKey? wk = none;
+    match (seachest_wrap_key_import(kat, fill(32, 5))) {
+        case Ok(k, _a) { wk = k; }
+        case Error(why) { println("setup wrap " + why); }
+    }
+    SeachestMacKey? mk = none;
+    match (seachest_mac_key_import(kat, SEACHEST_SHA256, fill(32, 6))) {
+        case Ok(k, _a) { mk = k; }
+        case Error(why) { println("setup mac " + why); }
+    }
+    SeachestCmacKey? ck = none;
+    match (seachest_cmac_key_import(kat, fill(32, 8))) {
+        case Ok(k, _a) { ck = k; }
+        case Error(why) { println("setup cmac " + why); }
+    }
+
+    // Every service that needs randomness.
+    out("random", seachest_random(d, 16));
+    served("mac-key-generate", mac_key(seachest_mac_key_generate(d, SEACHEST_SHA256)));
+    served("cmac-key-generate", cmac_key(seachest_cmac_key_generate(d)));
+    served("aead-key-generate", aead_key(seachest_aead_key_generate(d)));
+    served("wrap-key-generate", wrap_key(seachest_wrap_key_generate(d)));
+    served("signing-key-generate-p256", signing_key(seachest_signing_key_generate(d, SEACHEST_ECDSA_P256)));
+    served("signing-key-generate-p384", signing_key(seachest_signing_key_generate(d, SEACHEST_ECDSA_P384)));
+    served("signing-key-generate-mldsa", signing_key(seachest_signing_key_generate(d, SEACHEST_MLDSA_87)));
+    served("signing-key-generate-hybrid", signing_key(seachest_signing_key_generate(d, SEACHEST_SIG_HYBRID)));
+    served("kem-key-generate-p256", kem_key(seachest_kem_key_generate(d, SEACHEST_ECDH_P256)));
+    served("kem-key-generate-p384", kem_key(seachest_kem_key_generate(d, SEACHEST_ECDH_P384)));
+    served("kem-key-generate-mlkem", kem_key(seachest_kem_key_generate(d, SEACHEST_MLKEM_1024)));
+    served("kem-key-generate-hybrid", kem_key(seachest_kem_key_generate(d, SEACHEST_KEM_HYBRID)));
+    served("kem-encapsulate-p256", encapsulation(seachest_kem_encapsulate(d, SEACHEST_ECDH_P256, fill(64, 2), new List<int>(), 32)));
+    served("kem-encapsulate-mlkem", encapsulation(seachest_kem_encapsulate(d, SEACHEST_MLKEM_1024, fill(1568, 2), new List<int>(), 32)));
+    served("kem-encapsulate-aead-p256", aead_encapsulation(seachest_kem_encapsulate_aead(d, SEACHEST_ECDH_P256, fill(64, 2), new List<int>())));
+    if (let k = aead) {
+        out("aead-seal", seachest_aead_seal(d, k, new List<int>(), abc));
+        out("gmac", seachest_gmac(d, k, abc));
+    }
+    if (let k = sk) { out("sign", seachest_sign(d, k, abc, new List<int>())); }
+
+    // And every other service: the handle serves the digests only.
+    served("mac-key-import", mac_key(seachest_mac_key_import(d, SEACHEST_SHA256, fill(32, 6))));
+    served("cmac-key-import", cmac_key(seachest_cmac_key_import(d, fill(32, 8))));
+    served("aead-key-import", aead_key(seachest_aead_key_import(d, fill(32, 3))));
+    served("wrap-key-import", wrap_key(seachest_wrap_key_import(d, fill(32, 5))));
+    out("kdf", seachest_kdf(d, fill(32, 4), fill(8, 0), 32));
+    out("hkdf", seachest_hkdf(d, SEACHEST_SHA256, fill(32, 4), fill(16, 0), fill(8, 0), 32));
+    out("pbkdf2", seachest_pbkdf2(d, SEACHEST_SHA256, fill(16, 4), fill(16, 0), 1000, 32));
+    check("verify-p256", seachest_verify(d, SEACHEST_ECDSA_P256, fill(64, 1), abc, new List<int>(), fill(64, 2)));
+    check("rsa-verify", seachest_rsa_verify(d, 1, fill(256, 1), fill(3, 1), abc, fill(256, 2)));
+    if (let k = aead) {
+        out("aead-open", seachest_aead_open(d, k, new List<int>(), fill(44, 0)));
+        check("gmac-verify", seachest_gmac_verify(d, k, abc, fill(28, 0)));
+    }
+    if (let k = mk) {
+        out("mac", seachest_mac(d, k, abc));
+        check("mac-verify", seachest_mac_verify(d, k, abc, fill(32, 0)));
+    }
+    if (let k = ck) {
+        out("cmac", seachest_cmac(d, k, abc));
+        check("cmac-verify", seachest_cmac_verify(d, k, abc, fill(16, 0)));
+    }
+    if (let k = kk) {
+        out("kem-decapsulate", seachest_kem_decapsulate(d, k, fill(64, 2), new List<int>(), 32));
+        served("kem-decapsulate-aead", aead_key(seachest_kem_decapsulate_aead(d, k, fill(64, 2), new List<int>())));
+    }
+    if (let w = wk) {
+        if (let k = aead) { out("aead-key-wrap", seachest_aead_key_wrap(d, w, k)); }
+        served("aead-key-unwrap", aead_key(seachest_aead_key_unwrap(d, w, fill(48, 0))));
+        out("wrap-key-wrap", seachest_wrap_key_wrap(d, w, w));
+        served("wrap-key-unwrap", wrap_key(seachest_wrap_key_unwrap(d, w, fill(48, 0))));
+    }
+
+    // None of that put the module in the error state: the handle still serves its digests, the
+    // on-demand self-test passes, and another handle still works.
+    status("status-after-refusals", d);
+    digest("sha256-abc-again", seachest_sha256(d, abc));
+    SeachestStatus st = seachest_self_test(d);
+    println("self-test operational=" + to_text(st.operational) + " [" + st.reason + "]");
+    match (seachest_random(kat, 4)) {
+        case Ok(_b, _a) { println("other-handle-random served"); }
+        case Error(why) { println("other-handle-random " + why); }
+    }
+    seachest_zeroise(d);
+    digest("after-zeroise", seachest_sha256(d, abc));
+}

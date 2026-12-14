@@ -202,7 +202,7 @@ class CompilerSourceListTests(unittest.TestCase):
         self.assertEqual(self.makefile_variable("PRIV_TABLE_TEST"), ["build/privileged_table_test.cap"])
         args = []
         for flag, var in (("--compiler", "PRIV_COMPILER"), ("--compiler", "PRIV_COMPILER_TEST"), ("--file-bytes", "PRIV_FILE_BYTES"),
-                          ("--json-text", "PRIV_JSON_TEXT"), ("--seachest-compiler", "PRIV_SEACHEST_COMPILER"),
+                          ("--json-text", "PRIV_JSON_TEXT"),
                           ("--dependencies", "PRIV_DEPENDENCIES"), ("--net-receive", "PRIV_NET_RECEIVE")):
             files = self.makefile_variable(var)
             for f in files:

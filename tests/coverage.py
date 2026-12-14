@@ -27,19 +27,19 @@ GCC = os.environ.get("COVERAGE_CC", "gcc")
 GCOV = os.environ.get("GCOV", "gcov")
 RT = os.path.join(ROOT, "runtime")
 FLAGS = ["-O0", "--coverage", "-std=gnu11", "-w", "-I" + RT]
-# The compiler's own sources, in the Makefile's order (SRC). The compiler reaches Seachest's
-# internals by its pinned text, with no option.
+# The compiler's own sources, in the Makefile's order (SRC). The compiler hashes through
+# Seachest's public interface (compiler/digests.cap), with no option.
 # tools/assurance/test_mutation_campaign.py fails if this list and the Makefile's differ.
 SOURCES = ("compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap", "compiler/ranges.cap",
            "compiler/codegen.cap", "compiler/native.cap", "compiler/seachest_embed.cap", "lib/seachest/sha256.cap",
-           "compiler/seachest_pin.cap", "compiler/privileged_pin.cap", "build/privileged_table.cap",
+           "lib/seachest/sha256_public.cap", "compiler/digests.cap", "compiler/seachest_pin.cap", "compiler/privileged_pin.cap", "build/privileged_table.cap",
            "compiler/authority_production.cap", "compiler/main.cap")
 SRC = [os.path.join(ROOT, f) for f in SOURCES]
 SELF = []
 # The front end alone (everything before the native backend), as the language server is built,
 # with Seachest's pins so that it tells which files are Seachest as the compiler does.
 FRONT = SRC[:SOURCES.index("compiler/native.cap")]
-LSP_FRONT = FRONT + [os.path.join(ROOT, f) for f in ("compiler/seachest_embed.cap", "lib/seachest/sha256.cap", "compiler/seachest_pin.cap", "compiler/privileged_pin.cap", "build/privileged_table.cap", "compiler/authority_production.cap")]
+LSP_FRONT = FRONT + [os.path.join(ROOT, f) for f in ("compiler/seachest_embed.cap", "lib/seachest/sha256.cap", "lib/seachest/sha256_public.cap", "compiler/digests.cap", "compiler/seachest_pin.cap", "compiler/privileged_pin.cap", "build/privileged_table.cap", "compiler/authority_production.cap")]
 
 def launch_wrap(exe):
     """Decision 18: exe becomes exe + ".bin", and exe a script that runs it through

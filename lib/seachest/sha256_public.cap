@@ -1,0 +1,33 @@
+// Seachest's handle-free digest: a public file of the module, beside api.cap. Any program may
+// call what it declares; it imports only sha256.cap and its checks (sha256_kat.cap), never
+// api.cap, so it needs no module handle, no DRBG, no entropy source and no integrity test.
+// The Capstan compiler hashes with it (compiler/digests.cap; decision 13, 13 December 2026).
+//
+// Its result is never approved: it runs SHA-256's known-answer test, but not the integrity test
+// of a validated build, and it outputs a digest without one, which is the module's one exception
+// to running the pre-operational tests before data output (docs/seachest/SECURITY-POLICY.md, §10
+// and §13 item 10). A program that needs approved digests uses a handle from api.cap
+// (seachest_open_digests() for digests alone). It refuses, with Error, while the module is in the
+// process-wide error state, and a failed known-answer test puts the module there, as a handle's
+// does. The digest is sc_sha256 (sha256.cap), the module's one SHA-256 implementation.
+
+import "sha256.cap";
+import "sha256_kat.cap";
+
+// The result carries no approved field at all: there is nothing a caller could set to true.
+enum SeachestUnapprovedDigest { Ok(List<int> digest), Error(string reason) }
+
+// The SHA-256 digest of msg (at most 64 MiB of bytes 0..255), not approved.
+SeachestUnapprovedDigest seachest_sha256_unapproved(List<int> msg) {
+    string why = sc_sha256_unapproved_refusal(msg, false);
+    if (why != "") { return SeachestUnapprovedDigest.Error(why); }
+    return SeachestUnapprovedDigest.Ok(sc_sha256(msg));
+}
+
+// For Seachest's own tests (a --seachest-tests build only, CWE-489): the same, with the
+// known-answer test made to fail, which puts the module in the process-wide error state.
+SeachestUnapprovedDigest seachest_sha256_unapproved_for_failure_test(List<int> msg) {
+    string why = sc_sha256_unapproved_refusal(msg, true);
+    if (why != "") { return SeachestUnapprovedDigest.Error(why); }
+    return SeachestUnapprovedDigest.Ok(sc_sha256(msg));
+}

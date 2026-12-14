@@ -1,0 +1,57 @@
+// Seachest internal: the checks behind seachest_sha256_unapproved (sha256_public.cap), the one
+// service that needs no module handle. Before every digest it refuses if the module is in the
+// process-wide error state, runs SHA-256's known-answer test (FIPS 180-4's "abc" example) and
+// checks the input as seachest_sha256 does. A failed known-answer test puts the module in the
+// process-wide error state, as a handle's failed self-test does (api.cap, seachest_fail_from):
+// every handle and builtin refuses from then on. The digest itself is sc_sha256 (sha256.cap),
+// the module's one SHA-256 implementation.
+//
+// The known-answer test runs before each digest rather than once per process: the process-wide
+// flags have no free bit (seachest_process_flags takes 1, 2 and 4, all in use), and the test costs
+// one 64-byte block.
+
+import "sha256.cap";
+
+// The bound of seachest_sha256 (api.cap, SEACHEST_MAX_DIGEST_INPUT): 64 MiB.
+const int SC_SHA256_MAX_INPUT = 67108864;
+// The process-wide error state's bit (api.cap, SEACHEST_PROCESS_FAILED). This file cannot import
+// api.cap; tests/seachest/digests/check.py checks that both constants equal api.cap's, and that the
+// known answer below is selftest.cap's (sc_cast_sha256).
+const int SC_SHA256_PROCESS_FAILED = 1;
+
+// "" if a digest of msg may be given, or why not. corrupt makes the known-answer test fail, for
+// Seachest's own tests only (seachest_sha256_unapproved_for_failure_test).
+string sc_sha256_unapproved_refusal(List<int> msg, bool corrupt) {
+    if ((seachest_process_flags(0) & SC_SHA256_PROCESS_FAILED) != 0) { return "error state: the module is in the error state for this process"; }
+    List<int> abc = new List<int>();
+    abc.push(97); abc.push(98); abc.push(99);
+    if (!sc_sha256_kat_matches(sc_sha256(abc), corrupt)) {
+        seachest_process_flags(SC_SHA256_PROCESS_FAILED);
+        return "error state: SHA-256 self-test failed";
+    }
+    if (msg.len() > SC_SHA256_MAX_INPUT) { return "input longer than 64 MiB"; }
+    int bad = 0;
+    for (int i = 0; i < msg.len(); i += 1) { bad = bad | (msg[i] & ~0xFF); }
+    if (bad != 0) { return "input is not a list of bytes"; }
+    return "";
+}
+
+// Whether got is SHA-256("abc") (FIPS 180-4, example B.1); with corrupt, compared with a wrong
+// answer, so that the test fails. got is sc_sha256's output, always 32 bytes (and every read of
+// it is bounds-checked).
+bool sc_sha256_kat_matches(List<int> got, bool corrupt) {
+    string want = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    if (corrupt) { want = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ae"; }
+    string digits = "0123456789abcdef";
+    int diff = 0;
+    for (int i = 0; i < 32; i += 1) {
+        int hi = 0;
+        int lo = 0;
+        for (int d = 0; d < 16; d += 1) {
+            if (want.at(2 * i) == digits.at(d)) { hi = d; }
+            if (want.at(2 * i + 1) == digits.at(d)) { lo = d; }
+        }
+        diff = diff | (got[i] ^ (hi * 16 + lo));
+    }
+    return diff == 0;
+}

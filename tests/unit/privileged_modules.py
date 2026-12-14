@@ -15,11 +15,17 @@ native one where it exists; production and test, option B) must:
   5. (test compilers) under --privileged-tests, grant the privileges to the files named on the
      command line and not to a file they import;
   6. (production compilers) refuse --privileged-tests and --seachest-tests in every mode: the
-     production toolchain grants no test authority (option B).
+     production toolchain grants no test authority (option B);
+  7. refuse each of the three compiler modules that used to call Seachest's internal sc_sha256
+     (native.cap, seachest_pin.cap, privileged_pin.cap) with that call put back: the compiler has
+     no Seachest role any more (decision 12, 13 December 2026), so the copy, beside the unchanged
+     compiler, is refused for reaching the internals (CWE-284), and (test compilers) so is the
+     same copy named under --privileged-tests, which grants every privilege there is.
 
 It also checks the build's table (build/privileged_table.cap): it pins every module of the
 Makefile's PRIV_COMPILER with every privilege, does not pin itself, and PRIV_COMPILER is exactly
-the Makefile's SRC without the table.
+the Makefile's SRC without the table. No table pins any text with the retired bit 8 (the
+compiler's former Seachest role, PRIV_SEACHEST_INTERNAL), and the Makefile has no list for it.
 """
 import hashlib
 import os
@@ -30,7 +36,7 @@ import sys
 import tempfile
 
 PRIV_ALL = 7
-PRIV_SEACHEST_INTERNAL, PRIV_SEACHEST_TESTS = 8, 16
+PRIV_SEACHEST_RETIRED, PRIV_SEACHEST_TESTS = 8, 16   # 8: the compiler's former Seachest role, removed
 PRIV_NET_RECEIVE, PRIV_DEPENDENCY = 32, 64
 
 
@@ -105,16 +111,15 @@ def check_table(root):
     compiler_test = make_list(root, "PRIV_COMPILER_TEST")
     if compiler_test != ["compiler/authority_test.cap"]:
         fail("PRIV_COMPILER_TEST must be compiler/authority_test.cap alone: %s" % compiler_test)
-    sc_compiler = make_list(root, "PRIV_SEACHEST_COMPILER")
+    if re.search(r"^PRIV_SEACHEST_COMPILER\s*=", open(os.path.join(root, "Makefile")).read(), re.M):
+        fail("the Makefile still lists compiler modules that reach Seachest's internals (PRIV_SEACHEST_COMPILER)")
     sc_tests = make_list(root, "PRIV_SEACHEST_TESTS")
-    if not set(sc_compiler) <= set(compiler):
-        fail("PRIV_SEACHEST_COMPILER names a file that is not the compiler's: %s" % sorted(set(sc_compiler) - set(compiler)))
     if not sc_tests or any(not f.startswith("tests/seachest/") for f in sc_tests):
         fail("PRIV_SEACHEST_TESTS must name Seachest's own tests and only them: %s" % sc_tests)
-    seachest_roles = PRIV_SEACHEST_INTERNAL | PRIV_SEACHEST_TESTS
+    seachest_roles = PRIV_SEACHEST_RETIRED | PRIV_SEACHEST_TESTS
     want = {}
     for f in compiler + compiler_test:
-        want[digest_of(root, f)] = (f, PRIV_ALL | (PRIV_SEACHEST_INTERNAL if f in sc_compiler else 0))
+        want[digest_of(root, f)] = (f, PRIV_ALL)
     for group, bit in (("PRIV_FILE_BYTES", 2), ("PRIV_JSON_TEXT", 4)):
         for f in make_list(root, group):
             digest = digest_of(root, f)
@@ -182,6 +187,8 @@ def check_table(root):
                 fail("the %s table gives a Seachest role to %s that its list does not" % (which, wanted[digest][0]))
         if digest_of(root, path) in pinned:
             fail("the %s table pins itself" % which)
+        if any(p & PRIV_SEACHEST_RETIRED for p in pinned.values()):
+            fail("the %s table pins a text with the retired Seachest role of the compiler (bit 8)" % which)
     # Option B: the production table pins no Seachest test, so no production build has its role.
     if any(p & PRIV_SEACHEST_TESTS for p in table_rows(root, table[0]).values()):
         fail("the production table pins a text with Seachest's test role")
@@ -189,7 +196,7 @@ def check_table(root):
         fail("the production table has a gated row (a test-only privilege)")
     # No production list names a test file (review of #1074 and #1085: a test pinned in the
     # production table is one `export` away from a back door).
-    for group in ("PRIV_COMPILER", "PRIV_FILE_BYTES", "PRIV_JSON_TEXT", "PRIV_DEPENDENCIES", "PRIV_NET_RECEIVE", "PRIV_SEACHEST_COMPILER"):
+    for group in ("PRIV_COMPILER", "PRIV_FILE_BYTES", "PRIV_JSON_TEXT", "PRIV_DEPENDENCIES", "PRIV_NET_RECEIVE"):
         for f in make_list(root, group):
             if f.startswith("tests/"):
                 fail("%s, a production list, names the test file %s" % (group, f))
@@ -217,6 +224,7 @@ def check_compiler(root, capstanc, src, work):
         dst = os.path.join(copy, os.path.basename(f))
         shutil.copyfile(os.path.join(root, f), dst)
         files.append(dst)
+    copy_seachest_beside(root, src, copy)
     code, out = run([capstanc, "check"] + files)
     if code != 0 or "privilege" in out:
         fail("%s: an unchanged copy of the compiler's sources is not privileged by its content (exit %d): %s" % (name, code, out[:600]))
@@ -227,6 +235,50 @@ def check_compiler(root, capstanc, src, work):
     if code != 1 or not re.search(r"codegen\.cap:\d+:\d+: error\[CWE-94\]: C source .* is a privilege of the compiler's privileged modules", out):
         fail("%s: a copy of compiler/codegen.cap with one byte changed was not refused (exit %d): %s" % (name, code, out[:600]))
 
+
+
+def copy_seachest_beside(root, src, folder):
+    """The compiler's Seachest files import others of Seachest (sha256_public.cap imports
+    sha256_kat.cap): a copy of the compiler's sources needs Seachest's other files beside them."""
+    if any(f.startswith("lib/seachest/") for f in src):
+        seachest = os.path.join(root, "lib", "seachest")
+        for n in sorted(os.listdir(seachest)):
+            if n.endswith(".cap") and not os.path.exists(os.path.join(folder, n)):
+                shutil.copyfile(os.path.join(seachest, n), os.path.join(folder, n))
+
+
+# The compiler modules that called sc_sha256 before decision 12, and the call each now makes
+# through Seachest's public interface (compiler/digests.cap) instead.
+FORMER_INTERNAL_CALLERS = ("compiler/native.cap", "compiler/seachest_pin.cap", "compiler/privileged_pin.cap")
+PUBLIC_CALL = "compiler_sha256("
+
+
+def check_no_seachest_role(root, capstanc, src, work, test):
+    """7. The compiler's former Seachest role is gone: each module that called sc_sha256, with that
+    call put back, is refused for reaching Seachest's internals, beside the unchanged compiler; and
+    in a test compiler, even when --privileged-tests names it."""
+    name = os.path.basename(capstanc)
+    for module in FORMER_INTERNAL_CALLERS:
+        folder = os.path.join(work, "former", os.path.basename(module)[:-4])
+        os.makedirs(folder)
+        files = []
+        for f in src:
+            dst = os.path.join(folder, os.path.basename(f))
+            data = open(os.path.join(root, f), encoding="latin-1").read()
+            if f == module:
+                if data.count(PUBLIC_CALL) != 1:
+                    fail("%s no longer makes exactly one public digest call (%s): review this test" % (module, PUBLIC_CALL))
+                data = data.replace(PUBLIC_CALL, "sc_sha256(")
+            open(dst, "w", encoding="latin-1").write(data)
+            files.append(dst)
+        copy_seachest_beside(root, src, folder)
+        want = re.compile(re.escape(os.path.basename(module)) + r":\d+:\d+: error\[CWE-284\]: [^\n]*sc_sha256[^\n]* is internal to Seachest")
+        named = [os.path.join(folder, os.path.basename(module))]
+        for extra in (([], files), (["--privileged-tests"], named + [f for f in files if f not in named])) if test else (([], files),):
+            code, out = run([capstanc, "check"] + extra[0] + extra[1])
+            if code != 1 or not want.search(out):
+                fail("%s: %s with its former sc_sha256 call was not refused for reaching Seachest's internals%s (exit %d): %s"
+                     % (name, module, " under --privileged-tests" if extra[0] else "", code, out[:900]))
 
 
 def check_net_tests(root, capstanc, work, test):
@@ -398,7 +450,7 @@ def check_closure(root, capstanc, src, table, work):
     driver = os.path.join(ver, "native_driver.cap")
     shutil.copy(os.path.join(root, "tools", "native_driver.cap"), driver)
     front = [os.path.join(root, f) for f in ("compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap",
-                                             "compiler/seachest_embed.cap", "lib/seachest/sha256.cap", "compiler/seachest_pin.cap",
+                                             "compiler/seachest_embed.cap", "lib/seachest/sha256.cap", "lib/seachest/sha256_public.cap", "compiler/digests.cap", "compiler/seachest_pin.cap",
                                              "compiler/privileged_pin.cap", table)]
     backend = [os.path.join(ver, f) for f in ("ccam_core.cap", "ccam_calls.cap", "ccam_lowering.cap", "ccam_native_x64.cap", "ccam_direct_elf.cap")]
     code, out = run([capstanc, "check"] + front + backend + [driver], proj)
@@ -436,6 +488,7 @@ def check_closure(root, capstanc, src, table, work):
             data = data + b"// changed\n"
         open(dest, "wb").write(data)
         sources.append(dest)
+    copy_seachest_beside(root, src, os.path.join(tree, "lib", "seachest"))
     code, out = run([capstanc, "check"] + sources, proj)
     if code != 1 or "error[CWE-94]" not in out or "ranges.cap, whose text is not pinned" not in out:
         fail("%s: the compiler beside a changed ranges.cap kept its C source privilege (exit %d): %s" % (name, code, out[:900]))
@@ -469,6 +522,8 @@ def main():
         with tempfile.TemporaryDirectory() as work:
             check_compiler(root, os.path.abspath(capstanc), src, work)
             check_closure(root, os.path.abspath(capstanc), src, table, work)
+        with tempfile.TemporaryDirectory() as work:
+            check_no_seachest_role(root, os.path.abspath(capstanc), src, work, capstanc in test)
     for capstanc in production:
         with tempfile.TemporaryDirectory() as work:
             check_production_refuses(os.path.abspath(capstanc), work)
@@ -481,7 +536,8 @@ def main():
             check_seachest_tests(root, os.path.abspath(capstanc), work)
     print("privileged modules: %d pinned texts; %d production and %d test compiler(s) refuse proj/compiler/evil.cap and "
           "a one-byte change to codegen.cap, accept the unchanged sources anywhere; a pinned module loses its privilege "
-          "beside an unpinned module it uses (driver, PNG encoder, compiler); lib/net/x.cap gets no raw receive by its path; "
+          "beside an unpinned module it uses (driver, PNG encoder, compiler); the compiler's three former callers of "
+          "sc_sha256, with that call put back, are refused (no Seachest role, even under --privileged-tests); lib/net/x.cap gets no raw receive by its path; "
           "the production compilers refuse --privileged-tests and --seachest-tests (option B); the test compilers refuse "
           "them with --release, grant --privileged-tests to named files only, and give Seachest test authority only to "
           "unchanged pinned bytes with the flag" % (rows, len(production), len(test)))

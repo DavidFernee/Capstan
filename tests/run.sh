@@ -65,9 +65,10 @@ LAUNCH=(python3 -I -S "$ROOT/bin/capstan-launch")
 launch_wrap() {
   mv -f -- "$1" "$1.bin" && printf '#!/bin/sh\nexec python3 -I -S "%s" "%s.bin" "$@"\n' "$ROOT/bin/capstan-launch" "$1" >"$1" && chmod 755 -- "$1"
 }
-SRC=$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,native,seachest_embed}.cap "$ROOT"/lib/seachest/sha256.cap "$ROOT"/compiler/{seachest_pin,privileged_pin}.cap "$ROOT"/build/privileged_table.cap "$ROOT"/compiler/authority_production.cap "$ROOT"/compiler/main.cap)
-# The compiler reaches Seachest's internals (its loader pins Seachest's files by SHA-256 and its
-# native backend seals Seachest's image) by its pinned text, with no option (PRIV_SEACHEST_INTERNAL).
+SRC=$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,native,seachest_embed}.cap "$ROOT"/lib/seachest/{sha256,sha256_public}.cap "$ROOT"/compiler/{digests,seachest_pin,privileged_pin}.cap "$ROOT"/build/privileged_table.cap "$ROOT"/compiler/authority_production.cap "$ROOT"/compiler/main.cap)
+# The compiler hashes (its loader pins Seachest's files by SHA-256 and its native backend seals
+# Seachest's image) through Seachest's public, handle-free digest, lib/seachest/sha256_public.cap
+# (compiler/digests.cap).
 SRCF="$SRC"
 # The test compiler's sources: the test authority module and the test table (Makefile TEST_SRC).
 TEST_SRC="$(sed -e "s|$ROOT/build/privileged_table.cap|$ROOT/build/privileged_table_test.cap|" -e "s|$ROOT/compiler/authority_production.cap|$ROOT/compiler/authority_test.cap|" <<<"$SRC")"
@@ -986,7 +987,7 @@ fi
 fi  # shard rest
 if in_shard native; then  # shard native
 section "Production native code-label fixups"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/compiler/ranges.cap" "$ROOT/compiler/codegen.cap" "$ROOT/compiler/native.cap" "$ROOT/compiler/seachest_embed.cap" "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/compiler/privileged_pin.cap" "$ROOT/build/privileged_table.cap" "$ROOT/tests/native/rel32_fixups.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/compiler/ranges.cap" "$ROOT/compiler/codegen.cap" "$ROOT/compiler/native.cap" "$ROOT/compiler/seachest_embed.cap" "$ROOT/lib/seachest/sha256.cap" "$ROOT/lib/seachest/sha256_public.cap" "$ROOT/compiler/digests.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/compiler/privileged_pin.cap" "$ROOT/build/privileged_table.cap" "$ROOT/tests/native/rel32_fixups.cap" 2>&1)"; then
   ok "production rel32 boundaries and failure atomicity"
 else
   bad "production rel32 fixups" "$out"
@@ -1912,7 +1913,7 @@ PYEOF
   done
   (( iofail )) || ok "standard input, read_line, read_bytes and files: the io programs give their expected output"
   # The tools, compiled natively, against their own test drivers.
-  if "$C" native -o "$tmp/lsp.n" --rt "$NRT" "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,seachest_embed}.cap "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/compiler/privileged_pin.cap" "$ROOT/build/privileged_table.cap" "$ROOT/compiler/authority_production.cap" "$ROOT/tools/lsp.cap" >"$tmp/lspn.err" 2>&1 && chmod +x "$tmp/lsp.n" &&
+  if "$C" native -o "$tmp/lsp.n" --rt "$NRT" "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,seachest_embed}.cap "$ROOT/lib/seachest/sha256.cap" "$ROOT/lib/seachest/sha256_public.cap" "$ROOT/compiler/digests.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/compiler/privileged_pin.cap" "$ROOT/build/privileged_table.cap" "$ROOT/compiler/authority_production.cap" "$ROOT/tools/lsp.cap" >"$tmp/lspn.err" 2>&1 && chmod +x "$tmp/lsp.n" &&
      out="$($PY "$ROOT/tests/lsp/sessions.py" "$tmp/lsp.n" 2>&1)" && out2="$($PY "$ROOT/tests/lsp/fuzz.py" "$tmp/lsp.n" 40 "${FUZZ_SEED:-$RANDOM}" 2>&1)"; then
     ok "native language server: $out; fuzzed sessions clean"
   else bad "native language server" "${out:-} ${out2:-} $(head -2 "$tmp/lspn.err")"; fi
@@ -2560,7 +2561,7 @@ esac
 
 section "lsp"
 L="$ROOT/build/capstan-lsp"
-LSP_SRC="$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,seachest_embed}.cap) $ROOT/lib/seachest/sha256.cap $ROOT/compiler/seachest_pin.cap $ROOT/compiler/privileged_pin.cap $ROOT/build/privileged_table.cap $ROOT/compiler/authority_production.cap $ROOT/tools/lsp.cap"
+LSP_SRC="$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,seachest_embed}.cap) $ROOT/lib/seachest/sha256.cap $ROOT/lib/seachest/sha256_public.cap $ROOT/compiler/digests.cap $ROOT/compiler/seachest_pin.cap $ROOT/compiler/privileged_pin.cap $ROOT/build/privileged_table.cap $ROOT/compiler/authority_production.cap $ROOT/tools/lsp.cap"
 if "$C" build -o "$tmp/lsp.c" $LSP_SRC >"$tmp/log" 2>&1 && "$CC" $WFLAGS "$tmp/lsp.c" -o "$L.bin" 2>>"$tmp/log"; then
   if [[ ! -s "$tmp/log" ]]; then ok "language server builds with no warnings and no trust(); warning-free C"; else bad "lsp build" "$(head -3 "$tmp/log")"; fi
 else bad "lsp build" "$(head -3 "$tmp/log")"; fi

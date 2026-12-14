@@ -63,9 +63,10 @@ export const int PRIV_JSON_TEXT = 4;    // json_text()
 export const int PRIV_ALL = 7;
 // Seachest's internals, in a build that passes --seachest-tests (seachest_internals_granted), are
 // reached only by pinned text as well: never by a file's path (tests/seachest/evil.cap or
-// proj/compiler/evil.cap is an ordinary program). These two roles are apart from PRIV_ALL, which
-// --privileged-tests grants, and from each other.
-export const int PRIV_SEACHEST_INTERNAL = 8;   // the compiler modules that call Seachest's internals (sc_sha256)
+// proj/compiler/evil.cap is an ordinary program). The role is apart from PRIV_ALL, which
+// --privileged-tests grants. Bit 8 was the compiler's own reach into the internals
+// (PRIV_SEACHEST_INTERNAL), removed by decision 12 of 13 December 2026: the compiler hashes through
+// Seachest's public, handle-free digest like any program (compiler/digests.cap). It is not reused.
 export const int PRIV_SEACHEST_TESTS = 16;     // Seachest's own tests: its internals, its test services, its clock and jitter controls
 export const int PRIV_NET_RECEIVE = 32;        // the network library (and its tests): tcp_receive() and udp_receive(), raw network bytes
 export const int PRIV_DEPENDENCY = 64;         // a pinned dependency of the file_bytes() and json_text() modules: no privilege, only an identity
@@ -170,7 +171,7 @@ int privilege_compatible(int have, int pins) {
     int ok = pins & PRIV_CSOURCE;
     if ((pins & (PRIV_FILE_BYTES | PRIV_DEPENDENCY)) != 0) { ok = ok | PRIV_FILE_BYTES; }
     if ((pins & (PRIV_JSON_TEXT | PRIV_DEPENDENCY)) != 0) { ok = ok | PRIV_JSON_TEXT; }
-    if (pins != 0) { ok = ok | PRIV_SEACHEST_INTERNAL | PRIV_SEACHEST_TESTS | PRIV_NET_RECEIVE | PRIV_DEPENDENCY; }
+    if (pins != 0) { ok = ok | PRIV_SEACHEST_TESTS | PRIV_NET_RECEIVE | PRIV_DEPENDENCY; }
     return ok;
 }
 
@@ -4554,11 +4555,13 @@ bool const_text(Checker c, Node e, int depth) {
 // Module boundaries for functions and constants (design §2.3 of
 // docs/architecture/SEACHEST-CRYPTO-MODULE.md, open question 2):
 // - a `private` function or constant is visible only in the file that declares it;
-// - a function or constant declared in Seachest (lib/seachest/) outside its public API
-//   file, api.cap, is visible only to Seachest's own files; and, in a build that passes
-//   --seachest-tests, to its pinned tests and the pinned compiler modules whose native
-//   backend hashes Seachest's sealed image and whose loader pins Seachest's files, by their
-//   text and never by their path (seachest_internals_granted). So a program can reach the module only through api.cap,
+// - a function or constant declared in Seachest (lib/seachest/) outside its public files
+//   (seachest_public_file: api.cap, and sha256_public.cap, the handle-free digest) is
+//   visible only to Seachest's own files; and, in a build that passes --seachest-tests (the
+//   test toolchain only), to its pinned tests, by their text and never by their path
+//   (seachest_internals_granted). No other file reaches them, the compiler's own modules
+//   included: the compiler hashes through sha256_public.cap (compiler/digests.cap). So a
+//   program can reach the module only through its public files,
 //   where the self-tests, the error state and the key handles are enforced. The hash and
 //   password builtins reach builtins.cap through code generation, not through a call the
 //   program wrote. Which files are Seachest is decided by the loader from the module's
@@ -4586,21 +4589,29 @@ void check_module_access(Checker c, Node use, Node decl, string what) {
         }
     }
     string dp = c.ctx.files[decl.file];
-    if (file_in_seachest(c, decl.file) && dp.slice(dir_end(dp), dp.len()) != "api.cap") {
+    if (file_in_seachest(c, decl.file) && !seachest_public_file(dp.slice(dir_end(dp), dp.len()))) {
         if (!file_in_seachest(c, use.file) && !seachest_internals_granted(c, use.file)) {
             error_at(c.ctx, use, "CWE-284", what + " is internal to Seachest, Capstan's cryptographic module; use the services in lib/seachest/api.cap");
         }
     }
 }
 
-// A test service of Seachest: a function of lib/seachest/api.cap named seachest_..._for_...test
-// (seachest_open_for_failure_test, seachest_approved_for_test,
-// seachest_builtins_approved_for_test). Not seachest_self_test or
+// Seachest's public files, by base name (the file is Seachest only by its pinned text,
+// file_in_seachest): api.cap, the module's API, and sha256_public.cap, its handle-free digest
+// (decision 13, 13 December 2026), which any program may call. Every other file of Seachest is
+// internal.
+bool seachest_public_file(string base) {
+    return base == "api.cap" || base == "sha256_public.cap";
+}
+
+// A test service of Seachest: a function of a public Seachest file (seachest_public_file) named
+// seachest_..._for_...test (seachest_open_for_failure_test, seachest_approved_for_test,
+// seachest_builtins_approved_for_test, seachest_sha256_unapproved_for_failure_test). Not seachest_self_test or
 // seachest_open_known_answer_test, which are services of the module.
 bool seachest_test_service(Checker c, int file, string name) {
     if (!file_in_seachest(c, file)) { return false; }
     string path = c.ctx.files[file];
-    if (path.slice(dir_end(path), path.len()) != "api.cap") { return false; }
+    if (!seachest_public_file(path.slice(dir_end(path), path.len()))) { return false; }
     if (name.len() < 14 || name.slice(0, 9) != "seachest_" || name.slice(name.len() - 4, name.len()) != "test") { return false; }
     for (int i = 9; i + 5 <= name.len(); i += 1) {
         if (name.slice(i, i + 5) == "_for_") { return true; }
@@ -4609,22 +4620,21 @@ bool seachest_test_service(Checker c, int file, string name) {
 }
 
 // Whether file (an index into ctx.files) may reach Seachest's internals although it is not part
-// of the module, by its pinned text (privileged_pin.cap) and never by its path:
-// - the compiler modules that hash Seachest's sealed image and pin its files (the Makefile's
-//   PRIV_SEACHEST_COMPILER, PRIV_SEACHEST_INTERNAL): a production privilege, like the compiler's
-//   C source privilege, so the compiler builds itself with no test option;
-// - Seachest's own tests (PRIV_SEACHEST_TESTS), only in a build that passes --seachest-tests,
-//   which only the test compiler accepts (CSOURCE-V0.2 section 12, option B); the production
-//   table pins no Seachest test at all.
-// Neither tests/seachest/evil.cap nor proj/compiler/evil.cap, nor a pinned text with one byte
-// changed, reaches the internals.
+// of the module, by its pinned text (privileged_pin.cap) and never by its path: only Seachest's
+// own tests (PRIV_SEACHEST_TESTS), only in a build that passes --seachest-tests, which only the
+// test compiler accepts (CSOURCE-V0.2 section 12, option B); the production table pins no
+// Seachest test at all. No production build reaches the internals: the compiler's own modules
+// hash through Seachest's public interface (compiler/digests.cap; decision 12 of 13 December
+// 2026 removed their former privilege, PRIV_SEACHEST_INTERNAL). Neither tests/seachest/evil.cap
+// nor proj/compiler/evil.cap, nor a pinned text with one byte changed, nor an unchanged copy of a
+// compiler module that once called sc_sha256, reaches the internals.
 bool seachest_internals_granted(Checker c, int file) {
-    return file_privileged(c, file, PRIV_SEACHEST_INTERNAL) || seachest_tests_granted(c, file);
+    return seachest_tests_granted(c, file);
 }
 
 // Whether file may use what exists only for Seachest's own tests (its test services, its
 // nanosecond clock and the jitter calibration): a pinned Seachest test, in a build that passes
-// --seachest-tests. The compiler's own role (PRIV_SEACHEST_INTERNAL) does not include it.
+// --seachest-tests.
 bool seachest_tests_granted(Checker c, int file) {
     return c.ctx.seachest_tests && file_privileged(c, file, PRIV_SEACHEST_TESTS);
 }

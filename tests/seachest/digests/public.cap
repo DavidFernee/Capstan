@@ -1,0 +1,44 @@
+// spec: builtins.crypto
+// Seachest's handle-free digest, seachest_sha256_unapproved (lib/seachest/sha256_public.cap;
+// decision 13 of 13 December 2026), the digest the compiler uses. An ordinary program: built by
+// check.py with lib/seachest/sha256_public.cap alone (not api.cap) and no option, as a C build and
+// natively. Each line is "<what> <result>"; check.py computes the expected lines with hashlib.
+
+List<int> fill(int n, int v) {
+    List<int> out = new List<int>();
+    for (int i = 0; i < n; i += 1) { out.push((v + i) & 255); }
+    return out;
+}
+
+string hex(List<int> b) {
+    string digits = "0123456789abcdef";
+    List<string> parts = new List<string>();
+    for (int i = 0; i < b.len(); i += 1) {
+        parts.push(digits.slice(b[i] >>> 4, (b[i] >>> 4) + 1));
+        parts.push(digits.slice(b[i] & 15, (b[i] & 15) + 1));
+    }
+    return join(parts, "");
+}
+
+void digest(string what, SeachestUnapprovedDigest r) {
+    match (r) {
+        case Ok(d) { println(what + " " + hex(d)); }
+        case Error(why) { println(what + " error " + why); }
+    }
+}
+
+void main() {
+    List<int> abc = new List<int>();
+    abc.push(97); abc.push(98); abc.push(99);
+    digest("abc", seachest_sha256_unapproved(abc));
+    digest("empty", seachest_sha256_unapproved(new List<int>()));
+    digest("448", seachest_sha256_unapproved(fill(56, 0)));
+    digest("1000", seachest_sha256_unapproved(fill(1000, 7)));
+    List<int> bad = fill(3, 0);
+    bad.push(256);
+    digest("not-bytes", seachest_sha256_unapproved(bad));
+    List<int> negative = fill(3, 0);
+    negative.push(-1);
+    digest("negative", seachest_sha256_unapproved(negative));
+    digest("abc-again", seachest_sha256_unapproved(abc));
+}
