@@ -57,3 +57,26 @@ git clone https://github.com/FIRSTdotorg/cvss-v4-calculator.git /tmp/first-sb1
 git -C /tmp/first-sb1 checkout --detach c5b0d409ae9f57c44264c6ce5f27d89298e1d32a
 node check-sb1.cjs /tmp/first-sb1
 ```
+
+## SB-2 • excluding High and Critical Base scores
+
+[SB2.lean](CapstanVerification/SB2.lean) uses the same pinned table as SB-1. For each fixed pair of impact triples, **the maximum across all 144 remaining Base assignments is below 7.0 if and only if each of VC, VI, VA, SC, SI and SA is None or Low**. These levels describe individual impacts, distinct from overall severity.
+
+| Impact profiles | Count | Maximum over the other five metrics |
+|---|---:|---|
+| All six None | 1 | 0.0 |
+| Only None or Low, at least one Low | 63 | 6.9 for each profile |
+| At least one High | 665 | At least 7.7 for each profile |
+
+The 64 qualifying profiles span 9,216 assignments. Other profiles can still yield particular scores below 7.0. The calculator check over all 104,976 assignments found 29,278 High and 2,557 Critical. These are mathematical counts only. Reuse the reproduction commands above, including check-sb1.cjs, which checks both bounds.
+
+The kernel checks the equivalence, tightness, an SB-1 profile outside SB-2, the conditional transfer and the implication from SB-2 to SB-1. The converse from a model's score ceiling to the six restrictions needs the additional assumption that the maximum is attainable for each case. That assumption may fail in a restricted deployment.
+
+### Production obligations
+
+1. Establish a complete case universe and faithful ratings, including every outcome of composed systems and multiple defensible ratings. Missing ratings must prevent certification.
+2. For the vulnerable system prove separate upper bounds for confidentiality, integrity and availability. Derive them from independently specified assets, permitted disclosures, authorised state changes and service obligations. Do not treat a resource limit as a guarantee that a service remains available.
+3. Repeat for subsequent systems. An unmodelled dependency cannot be assigned None by default. Provide an independent argument for each absent effect.
+4. Prove these properties survive compilation and execution. If an impact may be High, justify a narrower range of other metrics and score those cases separately or leave SB-2 unresolved.
+
+This is a score-table result and a conditional model theorem. It neither changes the language nor establishes a production Capstan ceiling. The earlier SB-1B design questions on #1149 remain open.

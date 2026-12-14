@@ -14,7 +14,7 @@ const keys = ['AV','AC','AT','PR','UI','VC','VI','VA','SC','SI','SA'];
 assert.deepEqual(keys.map(k=>metrics[k].join('')),['NALP','LH','NP','NLH','NPA',...Array(6).fill('HLN')]);
 const v = Object.fromEntries(Object.keys(metrics).map(k=>[k,'X']));
 const bins = Array.from({length:729},()=>({count:0,max:-1}));
-let total=0,critical=0;
+let total=0,critical=0,high=0,inside=0;
 function walk(i,id) {
   if(i===keys.length) {
     const n=Number(score(v))*10;
@@ -23,6 +23,11 @@ function walk(i,id) {
     bins[id].max=Math.max(bins[id].max,n);
     total++;
     if(n>=90) critical++;
+    else if(n>=70) high++;
+    if(keys.slice(5).every(k=>v[k]!=='H')) {
+      inside++;
+      assert(n<70);
+    }
     return;
   }
   const k=keys[i];
@@ -44,3 +49,12 @@ assert.deepEqual(table,maxima);
 assert.equal(critical,2557);
 assert.equal(maxima.filter(n=>n<90).length,344);
 console.log('All 729 maxima agree with the Lean input table.');
+// SB-2. Reconstruct the six impacts from the base-three row number.
+assert.equal(inside,64*144);
+for (const [i,n] of maxima.entries()) {
+  const levels=i.toString(3).padStart(6,'0');
+  if (levels.includes('2')) assert(n>=77);
+  else assert.equal(n,i===0 ? 0 : 69);
+}
+assert.equal(maxima.filter(n=>n<70).length,64);
+console.log({high,inside,below70:maxima.filter(n=>n<70).length});
