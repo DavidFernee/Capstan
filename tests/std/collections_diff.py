@@ -2,13 +2,18 @@
 """Differential test of lib/std/collections.cap against a Python model.
 
 A random program of set operations (add, remove, has on a capacity-300 Set<int> over a key space
-of 400, so it fills up, refuses and drains), queue operations (capacity 50) and sorts runs through
-the Capstan driver; every result must equal the model's, and the set's AVL invariants are checked
-every 50 operations.
+of 400, so it fills up, refuses and drains), queue operations (capacity 50), sorts of ints, stable
+sorts of tagged records (keys from a small range, so ties are common and the tags show whether
+equal keys kept their order), and lower_bound, find_sorted and dedup_sorted on sorted tagged
+records runs through the Capstan driver; every result must equal the model's, and the set's
+invariants (Set.valid()) are checked every 50 operations.
 
 Usage: python3 -I tests/std/collections_diff.py [ROOT] [--ops N] [--seed S] [--native]
 """
-import os, random, subprocess, sys, tempfile
+import bisect, os, random, subprocess, sys, tempfile
+
+def show_recs(rs):
+    return " ".join("%d:%d" % r for r in rs)
 
 def program(n, seed):
     rnd = random.Random(seed)
@@ -32,12 +37,29 @@ def program(n, seed):
             else: out.append("0")
         elif r < 0.9:
             ops.append("q"); out.append(str(q.pop(0)) if q else "none")
-        else:
+        elif r < 0.85:
             xs = [rnd.choice((rnd.randrange(-5, 5), rnd.randrange(-2**62, 2**62))) for _ in range(rnd.randrange(0, 40))]
             ops.append("s " + " ".join(map(str, xs)) if xs else "s"); out.append(" ".join(map(str, sorted(xs))))
+        elif r < 0.92:
+            # Python's sort is stable: records with equal keys keep their tags in order.
+            ks = [rnd.randrange(-3, 4) for _ in range(rnd.randrange(0, 40))]
+            ops.append("t " + " ".join(map(str, ks)) if ks else "t")
+            out.append(show_recs(sorted(((k, t) for t, k in enumerate(ks)), key=lambda r: r[0])))
+        else:
+            ks = sorted(rnd.randrange(-4, 5) for _ in range(rnd.randrange(0, 20)))
+            v = rnd.randrange(-6, 7)
+            ops.append("l %d" % v + "".join(" %d" % k for k in ks))
+            lb = bisect.bisect_left(ks, v)
+            found = str(lb) if lb < len(ks) and ks[lb] == v else "none"
+            dedup = [(k, t) for t, k in enumerate(ks) if t == 0 or ks[t - 1] < k]
+            out.append("%d %s | %s" % (lb, found, show_recs(dedup)))
         if i % 50 == 49:
             ops.append("c"); out.append("1 %d: %s" % (len(s), " ".join(map(str, sorted(s)))))
     return ops, out
+
+# Decision 18: a program reaches the file its command line names only through the directory
+# bin/capstan-launch opens and passes.
+LAUNCH = [sys.executable, "-I", "-S", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "bin", "capstan-launch")]
 
 def main():
     argv = sys.argv[1:]
@@ -68,7 +90,7 @@ def main():
             builds.append(("native backend", nexe))
         failed = False
         for name, prog in builds:
-            got = subprocess.run([prog, data], capture_output=True, text=True, timeout=600)
+            got = subprocess.run(LAUNCH + [prog, data], capture_output=True, text=True, timeout=600)
             lines = got.stdout.splitlines()
             if got.returncode != 0 or len(lines) != len(want):
                 print("FAIL %s: exit %d, %d lines for %d operations\n%s" % (name, got.returncode,

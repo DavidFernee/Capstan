@@ -92,9 +92,13 @@ test "searching sorted lists" {
     assert(coll_lower_bound(xs, 4) == 3);
     assert(coll_lower_bound(xs, 9) == 6);
     assert(coll_lower_bound(xs, 10) == 7);
-    assert(coll_find_sorted(xs, 5) == 3);
-    assert(coll_find_sorted(xs, 6) == -1);
-    assert(coll_find_sorted(new List<int>(), 1) == -1);
+    if (let i = coll_find_sorted(xs, 5)) { assert(i == 3); } else { assert(false); }
+    if (let i = coll_find_sorted(xs, 3)) { assert(i == 1); } else { assert(false); }
+    if (let i = coll_find_sorted(xs, 9)) { assert(i == 6); } else { assert(false); }
+    if (let _i = coll_find_sorted(xs, 6)) { assert(false); }
+    if (let _i = coll_find_sorted(xs, 0)) { assert(false); }
+    if (let _i = coll_find_sorted(xs, 10)) { assert(false); }
+    if (let _i = coll_find_sorted(new List<int>(), 1)) { assert(false); }
     assert(digits(coll_dedup_sorted(xs)) == "13579");
 }
 
@@ -107,8 +111,9 @@ test "sets add, find and remove, and stay balanced" {
         assert(s.has(0));
         assert(s.has(499));
         assert(!s.has(500));
-        for (int i = 0; i < 500; i += 2) { assert(s.remove(i)); }
-        assert(!s.remove(0));
+        for (int i = 0; i < 500; i += 2) { assert(s.remove(i) == SetRemove.Removed); }
+        assert(s.remove(0) == SetRemove.Absent);
+        assert(s.remove(1000) == SetRemove.Absent);
         assert(s.size() == 250);
         assert(s.valid());
         List<int> items = s.items();
@@ -128,8 +133,9 @@ test "a set refuses to grow past its capacity" {
         assert(s.add("c") == SetAdd.Full);
         assert(s.add("a") == SetAdd.Present);
         assert(s.size() == 2);
-        assert(s.remove("a"));
+        assert(s.remove("a") == SetRemove.Removed);
         assert(s.add("c") == SetAdd.Added);
+        assert(s.valid());
     } else {
         assert(false);
     }
@@ -168,12 +174,14 @@ test "a set's count stays exact under an order that is not a strict weak order" 
 
 test "queues are first in, first out and bounded" {
     if (let q = coll_queue_new<int>(3)) {
-        assert(q.push(1));
-        assert(q.push(2));
-        assert(q.push(3));
-        assert(!q.push(4));
+        assert(q.push(1) == QueuePush.Pushed);
+        assert(q.push(2) == QueuePush.Pushed);
+        assert(q.push(3) == QueuePush.Pushed);
+        assert(q.push(4) == QueuePush.Full);
+        assert(q.size() == 3);
         if (let v = q.pop()) { assert(v == 1); } else { assert(false); }
-        assert(q.push(4));
+        assert(q.push(4) == QueuePush.Pushed);
+        assert(q.push(5) == QueuePush.Full);
         if (let v = q.pop()) { assert(v == 2); } else { assert(false); }
         if (let v = q.pop()) { assert(v == 3); } else { assert(false); }
         if (let v = q.pop()) { assert(v == 4); } else { assert(false); }
@@ -183,4 +191,258 @@ test "queues are first in, first out and bounded" {
         assert(false);
     }
     if (let _q = coll_queue_new<int>(0)) { assert(false); }
+}
+
+// An order that is honest except that its n-th call, counted in a shared Ctr, gives the wrong
+// answer: not a strict weak order.
+struct Flip { int v; Ctr c; }
+impl Ordered<Flip> for Flip {
+    bool less(Flip self, Flip other) {
+        self.c.calls += 1;
+        bool r = self.v < other.v;
+        if (self.c.calls == self.c.liar) { return !r; }
+        return r;
+    }
+}
+
+test "remove keeps the count equal to the node count under an order that lies once" {
+    // For every position of the one wrong comparison, removing any element of a 15-element set
+    // changes the count exactly when a node leaves the tree, and reports which happened.
+    Ctr c = new Ctr{calls: 0, liar: 0};
+    for (int liar = 1; liar <= 10; liar += 1) {
+        for (int victim = 0; victim < 16; victim += 1) {
+            if (let s = coll_set_new<Flip>(15)) {
+                c.liar = 0;
+                for (int i = 0; i < 15; i += 1) { assert(s.add(new Flip{v: i, c: c}) == SetAdd.Added); }
+                assert(s.valid());
+                c.calls = 0;
+                c.liar = liar;
+                SetRemove r = s.remove(new Flip{v: victim, c: c});
+                c.liar = 0;
+                int n = s.items().len();
+                assert(s.size() == n);
+                if (r == SetRemove.Removed) { assert(n == 14); } else { assert(n == 15); }
+                assert(s.valid());                          // honest again, nothing was moved wrongly
+            } else {
+                assert(false);
+            }
+        }
+    }
+}
+
+// An order that is honest except that it calls an element equal to lie "less" than itself, so a
+// search for that element by comparisons always misses it.
+struct Ctl { int lie; int first; bool rec; }
+struct K { int v; Ctl c; }
+impl Ordered<K> for K {
+    bool less(K self, K other) {
+        if (self.c.rec) {
+            self.c.first = other.v;
+            self.c.rec = false;
+        }
+        if (self.v == other.v && self.v == self.c.lie) { return true; }
+        return self.v < other.v;
+    }
+}
+
+test "regression: removing a two-child node under an order that misses its successor" {
+    // Each round removes the root, a two-child node, while the order makes any search for the
+    // root's successor miss. Removal must still detach exactly one node, so the count and the
+    // tree agree and the capacity holds (before the fix: 29 nodes in a capacity-3 set).
+    Ctl c = new Ctl{lie: -1, first: -1, rec: false};
+    int cap = 3;
+    if (let s = coll_set_new<K>(cap)) {
+        assert(s.add(new K{v: 1, c: c}) == SetAdd.Added);
+        assert(s.add(new K{v: 2, c: c}) == SetAdd.Added);
+        assert(s.add(new K{v: 3, c: c}) == SetAdd.Added);
+        int next = 4;
+        for (int round = 0; round < 50; round += 1) {
+            // has() compares with the root first, which tells us the root's value.
+            c.rec = true;
+            bool _h = s.has(new K{v: -100, c: c});
+            int root = c.first;
+            List<K> it = s.items();
+            int m = -1;
+            for (int i = 0; i < it.len(); i += 1) {
+                if (m < 0 && it[i].v > root) { m = it[i].v; }
+            }
+            c.lie = m;
+            assert(s.remove(new K{v: root, c: c}) == SetRemove.Removed);
+            c.lie = -1;
+            assert(s.add(new K{v: next, c: c}) == SetAdd.Added);
+            next += 1;
+            assert(s.items().len() == s.size());
+            assert(s.size() <= cap);
+            assert(s.valid());
+        }
+    } else {
+        assert(false);
+    }
+}
+
+// A key that a program changes after adding it to a set: a plain bug, with an honest order.
+struct MKey { int v; }
+impl Ordered<MKey> for MKey {
+    bool less(MKey self, MKey other) { return self.v < other.v; }
+}
+
+test "regression: a key changed after insertion cannot make the count disagree with the tree" {
+    if (let s = coll_set_new<MKey>(7)) {
+        List<MKey> ms = new List<MKey>();
+        for (int i = 1; i <= 7; i += 1) {
+            MKey m = new MKey{v: i * 10};
+            ms.push(m);
+            assert(s.add(m) == SetAdd.Added);
+        }
+        assert(s.valid());
+        // 60 is the root of the right subtree (the root is 40); its successor search for 50 would
+        // now go the wrong way at it.
+        ms[5].v = 0;
+        assert(!s.valid());                                 // the order no longer holds
+        assert(s.remove(new MKey{v: 40}) == SetRemove.Removed);
+        assert(s.size() == 6);
+        assert(s.items().len() == 6);
+    } else {
+        assert(false);
+    }
+}
+
+// A shared comparison counter, and a switch that makes less answer at random.
+struct Cnt { int calls; int seed; bool lie; }
+struct E { int v; int tag; Cnt c; }
+impl Ordered<E> for E {
+    bool less(E self, E other) {
+        self.c.calls += 1;
+        if (self.c.lie) {
+            self.c.seed = (self.c.seed * 1103515245 + 12345) % 2147483648;
+            return (self.c.seed / 65536) % 2 == 0;
+        }
+        return self.v < other.v;
+    }
+}
+
+test "regression: under a random order the count stays the node count and within capacity" {
+    Cnt c = new Cnt{calls: 0, seed: 99, lie: true};
+    if (let s = coll_set_new<E>(64)) {
+        for (int i = 0; i < 5000; i += 1) {
+            SetAdd _a = s.add(new E{v: i, tag: 0, c: c});
+            if (i % 3 == 0) { SetRemove _r = s.remove(new E{v: i - 1, tag: 0, c: c}); }
+            if (i % 97 == 0) {
+                assert(s.size() == s.items().len());
+                assert(s.size() >= 0 && s.size() <= 64);
+            }
+        }
+        assert(s.size() == s.items().len());
+        assert(s.size() >= 0 && s.size() <= 64);
+        // Removing everything that is left, by shape-independent identity, empties it exactly.
+        List<E> left = s.items();
+        c.lie = false;
+        int before = s.size();
+        int removed = 0;
+        for (int i = 0; i < left.len(); i += 1) {
+            if (s.remove(left[i]) == SetRemove.Removed) { removed += 1; }
+        }
+        assert(s.size() == before - removed);
+        assert(s.size() == s.items().len());
+    } else {
+        assert(false);
+    }
+    // Sorting and searching under the same order stay in bounds.
+    List<E> xs = new List<E>();
+    for (int i = 0; i < 500; i += 1) { xs.push(new E{v: i, tag: i, c: c}); }
+    c.lie = true;
+    coll_sort(xs);
+    assert(xs.len() == 500);
+    int lb = coll_lower_bound(xs, new E{v: 3, tag: 0, c: c});
+    assert(lb >= 0 && lb <= 500);
+    if (let i = coll_find_sorted(xs, new E{v: 3, tag: 0, c: c})) { assert(i >= 0 && i < 500); }
+    assert(coll_dedup_sorted(xs).len() <= 500);
+}
+
+int ceil_log2(int n) {
+    int k = 0;
+    int p = 1;
+    while (p < n) {
+        p = p * 2;
+        k += 1;
+    }
+    return k;
+}
+
+// The bits of i, the low k of them, reversed: the bit-reversal permutation makes every merge of a
+// bottom-up merge sort interleave its two runs, its worst case.
+int bit_reverse(int i, int k) {
+    int r = 0;
+    int x = i;
+    for (int j = 0; j < k; j += 1) {
+        r = r * 2 + x % 2;
+        x = x / 2;
+    }
+    return r;
+}
+
+test "sort makes at most n * ceil(log2 n) comparisons on sorted, reversed and adversarial input" {
+    Cnt c = new Cnt{calls: 0, seed: 7, lie: false};
+    for (int n = 1; n <= 1100; n += 37) {
+        int k = ceil_log2(n);
+        for (int shape = 0; shape < 6; shape += 1) {
+            List<E> xs = new List<E>();
+            if (shape == 4) {
+                // Bit-reversal order of 0..2^k-1, keeping those below n.
+                int p = 1;
+                for (int j = 0; j < k; j += 1) { p = p * 2; }
+                for (int i = 0; i < p; i += 1) {
+                    int v = bit_reverse(i, k);
+                    if (v < n) { xs.push(new E{v: v, tag: xs.len(), c: c}); }
+                }
+            } else {
+                for (int i = 0; i < n; i += 1) {
+                    int v = i;                                  // 0: sorted
+                    if (shape == 1) { v = n - i; }              // 1: reversed
+                    if (shape == 2) { v = (i * 7919) % 101; }   // 2: scattered, many equal
+                    if (shape == 3) { v = i % 2; }              // 3: alternating
+                    if (shape == 5) { v = 0; }                  // 5: all equivalent
+                    xs.push(new E{v: v, tag: i, c: c});
+                }
+            }
+            assert(xs.len() == n);
+            c.calls = 0;
+            coll_sort(xs);
+            assert(c.calls <= n * k);
+            for (int i = 1; i < n; i += 1) {
+                assert(xs[i - 1].v <= xs[i].v);
+                if (xs[i - 1].v == xs[i].v) { assert(xs[i - 1].tag < xs[i].tag); }
+            }
+        }
+    }
+    // Exactly 2^k: the bit-reversal input reaches the bound's order of magnitude.
+    List<E> w = new List<E>();
+    for (int i = 0; i < 1024; i += 1) { w.push(new E{v: bit_reverse(i, 10), tag: i, c: c}); }
+    c.calls = 0;
+    coll_sort(w);
+    assert(c.calls <= 1024 * 10);
+    assert(c.calls > 1024 * 9);
+}
+
+test "valid checks the count and the whole order" {
+    if (let s = coll_set_new<MKey>(10)) {
+        assert(s.valid());
+        List<MKey> ms = new List<MKey>();
+        for (int i = 0; i < 10; i += 1) {
+            MKey m = new MKey{v: i};
+            ms.push(m);
+            assert(s.add(m) == SetAdd.Added);
+        }
+        assert(s.valid());
+        assert(s.add(new MKey{v: 99}) == SetAdd.Full);
+        // Adding 0..9 in order gives the root 3 with left child 1, whose right child is the leaf 2.
+        // Making it 4 keeps 1 < 4 (every parent and child still in order) but puts 4 left of 3:
+        // only the whole-order check sees it.
+        ms[2].v = 4;
+        assert(!s.valid());
+        ms[2].v = 2;
+        assert(s.valid());
+    } else {
+        assert(false);
+    }
 }
