@@ -6,9 +6,10 @@
 //   s N...            sort the numbers; prints them sorted
 //   t K...            sort records with keys K and tags 0, 1, ...; prints them as key:tag, so a
 //                     sort that is not stable shows
-//   l V K...          on records with sorted keys K and tags 0, 1, ...: prints
+//   l V K...          on records with keys K (usually sorted) and tags 0, 1, ...: prints
 //                     coll_lower_bound, coll_find_sorted (or none) for key V, then | and
-//                     coll_dedup_sorted as key:tag (which of each run it keeps)
+//                     coll_dedup_sorted as key:tag (which of each run it keeps), or none if
+//                     it refused unsorted keys
 //   c                 check the set's invariants and print its size and items
 
 import std "core";
@@ -93,8 +94,9 @@ int main() {
                             Rec v = new Rec{key: num(w[1]), tag: -1};
                             string found = "none";
                             if (let at = coll_find_sorted(rs, v)) { found = int_to_str(at); }
-                            println(int_to_str(coll_lower_bound(rs, v)) + " " + found + " | "
-                                + show_recs(coll_dedup_sorted(rs)));
+                            string dedup = "none";
+                            if (let d = coll_dedup_sorted(rs)) { dedup = show_recs(d); }
+                            println(int_to_str(coll_lower_bound(rs, v)) + " " + found + " | " + dedup);
                         } else if (op == 99) {
                             println(text_flag(s.valid()) + " " + int_to_str(s.size()) + ": " + show(s.items()));
                         }

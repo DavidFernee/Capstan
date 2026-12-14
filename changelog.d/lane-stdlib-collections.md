@@ -4,7 +4,9 @@
   also defines `Ordered<T>`, with impls for `int` (numeric order) and for `string` and `Tainted`
   (byte-lexicographic), plus `core_less` and `core_same`. `std/collections` adds a stable merge
   sort (at most n·⌈log2 n⌉ comparisons), `coll_is_sorted`, `coll_lower_bound`,
-  `coll_find_sorted` (an `int?`, `none` when absent) and `coll_dedup_sorted`. It also adds
+  `coll_find_sorted` (an `int?`, `none` when absent) and `coll_dedup_sorted` (a `List<T>?`,
+  `none` for unsorted input rather than a list that keeps its duplicates; for membership checks
+  on untrusted data, use `Set`). It also adds
   `Set<T>` (an AVL tree) and `Queue<T>` (two stacks), each with a capacity fixed at creation
   (`coll_set_new<T>(n)`, `coll_queue_new<T>(n)`). Every operation has a guaranteed bound:
   O(n log n) sorting, O(log n) set operations, O(1) push and amortised O(1) pop (a single pop may
@@ -19,4 +21,4 @@
   `tests/std/collections_tests.cap` (including such orders, mutated keys and the sort's comparison
   bound) and a differential test against a Python model on both backends
   (`tests/std/collections_diff.py`, covering sets, queues, sorting, stability, searching and
-  deduplication). `lib/std/` and `tests/std/` are now in the formatter check.
+  deduplication of sorted and unsorted input; it fails if any kind of operation is never run). `lib/std/` and `tests/std/` are now in the formatter check.

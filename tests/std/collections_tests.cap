@@ -99,7 +99,10 @@ test "searching sorted lists" {
     if (let _i = coll_find_sorted(xs, 0)) { assert(false); }
     if (let _i = coll_find_sorted(xs, 10)) { assert(false); }
     if (let _i = coll_find_sorted(new List<int>(), 1)) { assert(false); }
-    assert(digits(coll_dedup_sorted(xs)) == "13579");
+    if (let d = coll_dedup_sorted(xs)) { assert(digits(d) == "13579"); } else { assert(false); }
+    if (let d = coll_dedup_sorted(new List<int>())) { assert(d.len() == 0); } else { assert(false); }
+    if (let d = coll_dedup_sorted(ints("7"))) { assert(digits(d) == "7"); } else { assert(false); }
+    if (let d = coll_dedup_sorted(ints("2222"))) { assert(digits(d) == "2"); } else { assert(false); }
 }
 
 test "sets add, find and remove, and stay balanced" {
@@ -356,7 +359,29 @@ test "regression: under a random order the count stays the node count and within
     int lb = coll_lower_bound(xs, new E{v: 3, tag: 0, c: c});
     assert(lb >= 0 && lb <= 500);
     if (let i = coll_find_sorted(xs, new E{v: 3, tag: 0, c: c})) { assert(i >= 0 && i < 500); }
-    assert(coll_dedup_sorted(xs).len() <= 500);
+    if (let d = coll_dedup_sorted(xs)) { assert(d.len() <= 500); }
+}
+
+test "dedup refuses unsorted input instead of keeping its duplicates" {
+    // Unsorted, with duplicates that are not neighbours: passing it through would keep both 1s.
+    if (let _d = coll_dedup_sorted(ints("121"))) { assert(false); }
+    if (let _d = coll_dedup_sorted(ints("10"))) { assert(false); }
+    if (let _d = coll_dedup_sorted(ints("1233452"))) { assert(false); }
+    // Equivalent neighbours are not "less", so sorted runs are accepted; the first of each run is
+    // kept.
+    List<Rec> rs = new List<Rec>();
+    rs.push(new Rec{key: 1, tag: 0});
+    rs.push(new Rec{key: 1, tag: 1});
+    rs.push(new Rec{key: 2, tag: 2});
+    if (let d = coll_dedup_sorted(rs)) {
+        assert(d.len() == 2);
+        assert(d[0].tag == 0);
+        assert(d[1].tag == 2);
+    } else {
+        assert(false);
+    }
+    rs.push(new Rec{key: 0, tag: 3});
+    if (let _d = coll_dedup_sorted(rs)) { assert(false); }
 }
 
 int ceil_log2(int n) {

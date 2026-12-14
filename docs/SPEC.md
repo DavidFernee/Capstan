@@ -888,12 +888,16 @@ so discarding the result is `error[CWE-252]` and "absent" cannot be used as an i
   extra slots. `coll_is_sorted(xs)` → `bool`.
 - On sorted lists: `coll_lower_bound(xs, v)` → `int`, the first index whose element is not less
   than `v`, or `xs.len()` (an insertion point, always valid); `coll_find_sorted(xs, v)` → `int?`,
-  the index of the first element equivalent to `v`, or `none`; `coll_dedup_sorted(xs)` → a new
-  list keeping the first of each run of equivalent elements.
+  the index of the first element equivalent to `v`, or `none`; `coll_dedup_sorted(xs)` →
+  `List<T>?`, a new list keeping the first of each run of equivalent elements, or `none` if `xs`
+  is not sorted (some element is less than the one before it), so unsorted input is refused rather
+  than returned with its duplicates. `coll_is_sorted`, `coll_lower_bound` and `coll_find_sorted`
+  do not check that their input is sorted; on unsorted input their answers are meaningless but in
+  bounds. For membership and uniqueness checks on untrusted data, use a `Set`.
 - `coll_set_new<T>(capacity)` → `Set<T>?` (`none` outside 1..`COLL_MAX_CAPACITY`): an AVL tree.
   `add(v)` → `SetAdd` (`Added`, `Present`, `Full`), `remove(v)` → `SetRemove` (`Removed`,
-  `Absent`), `has(v)` → `bool`, `size()`, and `items()` (ascending); all but `items()` (O(n)) are
-  O(log n). `valid()` checks the stored heights and balance, that `items()` is strictly
+  `Absent`), `has(v)` → `bool`, `size()`, and `items()` (ascending). `add`, `remove` and `has`
+  are O(log n), `size()` O(1), and `items()` and `valid()` O(n). `valid()` checks the stored heights and balance, that `items()` is strictly
   increasing, and that 0 ≤ count ≤ capacity with count equal to the number of nodes.
 - `coll_queue_new<T>(capacity)` → `Queue<T>?`: a FIFO made of two stacks. `push(v)` →
   `QueuePush` (`Pushed`, `Full`) in O(1); `pop()` → `T?` in amortised O(1), though a single pop
