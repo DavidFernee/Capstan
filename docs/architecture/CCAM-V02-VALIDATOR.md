@@ -116,12 +116,26 @@ exactly the code the build pinned.
   every run (tests/run.sh, the forge probes). Until the lowering exists (step 2.1) the production
   table pins no fragment, so every reserved module is refused. The vectors that exercise a
   matching pin use a table generated from `tests/ccam/fragment-pins.txt`.
+- **What pinned code may depend on** (review of #1133): a reserved module's functions call only
+  reserved modules' functions, its types and fields name only reserved descriptors, and its
+  policy names and grants refer only to reserved policies (`reserved_depends_on_unpinned`);
+  pinned code reads no constant, since constants are set in init, outside every fragment
+  (`reserved_reads_global`, until each constant joins its module's fragment); protected(P) for a
+  reserved policy P lives in P's module (`protected_module`); and a sensitive record of a
+  reserved module is opened only by that module's code (`sensitive_access`). A defunctionalised
+  dispatch function the validator recognises may become an exception with the lowering.
+- **The test toolchain** gets its own pins, `build/ccam_pins_test.cap`, written by the test
+  table's run with `--ccam-test-toolchain`; only there does `ccam_test_toolchain()` hold, and
+  only then are test functions admitted (review of #1132, B3).
 - **What a pin does not cover:** a program module that is not reserved. Two pieces of code that
   both claim the program's own module `vault` come from the same author, and no validator can
   tell which is genuine (in the source too, one file may hold both). Against a hand-written
   document that does this, the defence is layer 1: no production entry point accepts a CCAM
   document it did not lower itself (`CCAM-V02-MIGRATION-PLAN.md`, step 2.1;
-  `tests/test_ccam_m_production_boundary.py`).
+  `tests/test_ccam_m_production_boundary.py`, which finds every production program from the
+  Makefile's own build commands, follows their imports transitively, and refuses any mention of
+  the v0.2-M document or validator; the built binaries keep no Capstan function names, so it does
+  not search them).
 
 **The canonical fragment** of module M, from which its pin is computed (reproduced independently
 by `tests/test_ccam_m_fragment.py`):
@@ -219,8 +233,9 @@ The profile's rules, with the reading taken where the text needs one:
   (`construction_restricted`). Moving linear fields and destroying records that hold them are
   `undecided:G2-14b`. Vectors: `verification/ccam_m_g2_linear_tests.cap`.
 - **Sink types** (G2-6 part a; profile §3a): a `sink` record is opaque, of a known kind
-  (`CSource`, `CChunk`, `Url`, `RelPath`, `PathName`, `NetAddress`, `Arg`), with only immutable
-  fields, one descriptor per kind, in a reserved module (`invalid_sink`, `duplicate_sink`); with
+  (`CSource`, `CChunk`, `Url`, `RelPath`, `PathName`, `NetAddress`, `Arg`), deeply immutable
+  (review of #1135, S1: `int`, `bool`, byte strings, or references to same-module records that
+  are deeply immutable in turn; no array, group or capability), one descriptor per kind, in a reserved module (`invalid_sink`, `duplicate_sink`); with
   G2-4 and G2-4c, only the module's pinned code builds or reads one. Vectors:
   `verification/ccam_m_g2_sinks_tests.cap` and the pinned `lib/sink_vector` in
   `ccam_m_g2_pinned_tests.cap`. The effects' side (exact descriptors) is part b, with G2-2.
@@ -228,7 +243,10 @@ The profile's rules, with the reading taken where the text needs one:
   §Authorisation signatures, grants made only by authorize for their policy and never stored,
   returned or taken elsewhere, sensitive fields only in protected functions, policies and tests,
   policies that do not act (a fixed point over the call graph), and `ref_same` only in policies
-  and authorize. Vectors: `verification/ccam_m_g2_roles_tests.cap`.
+  and authorize. After review of #1132: authorize's generated shape is checked (B1), only
+  policies and authorize for P call P (decision 4; M1), role `test` is refused until G2-4c can
+  tell the test toolchain apart (B3), and the termination side channel of policies is recorded,
+  not closed (L1). Grant binding and the per-call re-check (B2) are pending a design decision. Vectors: `verification/ccam_m_g2_roles_tests.cap`.
 - **Labels** are checked by the independent label checker (§3c), which every program must also
   pass. (In the first pull request of the stack, before the checker existed, only `trusted` was
   admitted.)

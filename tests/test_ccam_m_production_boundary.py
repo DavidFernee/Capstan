@@ -2,50 +2,96 @@
 """Layer 1 of Q-M1 (amendment 1, G2-4c; CCAM-V02-MIGRATION-PLAN.md step 2.1): no production entry
 point accepts a CCAM v0.2-M document it did not lower itself.
 
-Until the lowering of step 2.1 exists, no module of the production toolchain (the Makefile's SRC,
-LSP_SRC and the other production programs' sources) may name the v0.2-M document or validator at
-all. When the lowering lands, LOWERING lists its one module: the only production module that may
-build a document (in memory, never from a file or JSON), and every loader stays in test-only
-files. A production module that names CCAMM* or ccam_m_* outside that list fails this test.
+The production programs are found from the Makefile itself: `make -n -B` for the production
+targets (the compiler and its bootstrap stages, the native compiler, the formatter and the
+language server) lists every command that compiles Capstan, and each one's .cap arguments are the
+program's roots. Every module they import, transitively (`import "x.cap";` relative to the
+importing file, `import std "name";` from lib/std), is a production module. None may mention the
+v0.2-M document or validator: `ccam_m` as a name or path part (ccam_m_validate, an import of
+verification/ccam_m.cap) or `CCAMM` anywhere in its text fails this test. When the lowering of step 2.1 lands,
+LOWERING lists its one module, the only production module that may build a document (in memory,
+never from a file or JSON); every loader stays in test-only files.
+
+The built binaries are not searched: the compiler does not keep Capstan function names in its
+output (checked: build/capstanc.bin holds none of the compiler's own), so a symbol search would
+prove nothing; the source closure is the check.
 """
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-MAKEFILE = ROOT / "Makefile"
 # The production module that lowers to v0.2-M in memory (none yet; step 2.1 adds it).
 LOWERING: set[str] = set()
-PRODUCTION_VARS = ("SRC", "LSP_SRC", "PRIV_COMPILER")
-NAMES = re.compile(r"\b(CCAMM[A-Za-z]*|ccam_m_[a-z0-9_]+|ccam_fragment_pin)\b")
+TARGETS = ["bootstrap", "native", "fmt", "lsp"]
+COMPILE = re.compile(r"(capstan0\.py|stage1\.py build|capstanc2? build|capstanc(-n\d)? native|capstanc build)")
+IMPORT = re.compile(r'^\s*import\s+(std\s+)?"([^"]+)"\s*;', re.M)
+# `ccam_m` as a name or path part (ccam_m_validate, ccam_m.cap, ccam_m_eval.cap), and CCAMM*;
+# not unrelated names that merely start with the letters (ccam_memory_*).
+FORBIDDEN = re.compile(r"ccam_m(?![a-z0-9])|CCAMM")
 
 
-def production_modules() -> set[str]:
-    text = MAKEFILE.read_text(encoding="utf-8").replace("\\\n", " ")
+def roots() -> set[str]:
+    out = subprocess.run(["make", "-n", "-B", "-C", str(ROOT)] + TARGETS, capture_output=True, text=True, check=True).stdout
     found: set[str] = set()
-    for line in text.splitlines():
-        m = re.match(r"^([A-Z_]+)\s*:?=\s*(.*)$", line)
-        if m and m.group(1) in PRODUCTION_VARS:
-            for word in m.group(2).split():
-                if word.endswith(".cap") and not word.startswith("build/") and not word.startswith("$("):
-                    found.add(word)
+    for line in out.replace("\\\n", " ").splitlines():
+        if "privileged_table.py" in line or not COMPILE.search(line):
+            continue
+        for word in line.split():
+            if word.endswith(".cap"):
+                found.add(word)
     return found
 
 
-class ProductionBoundary(unittest.TestCase):
-    def test_production_modules_found(self):
-        mods = production_modules()
-        self.assertIn("compiler/main.cap", mods)
-        self.assertIn("compiler/native.cap", mods)
+def closure(start: set[str]) -> set[str]:
+    seen: set[str] = set()
+    work = sorted(start)
+    while work:
+        rel = work.pop()
+        if rel in seen:
+            continue
+        seen.add(rel)
+        path = ROOT / rel
+        if not path.exists():
+            continue
+        for std, name in IMPORT.findall(path.read_text(encoding="utf-8")):
+            if std:
+                dep = Path("lib/std") / (name + ".cap")
+            else:
+                dep = (Path(rel).parent / name)
+            work.append(str(Path(*[p for p in dep.parts])).replace("\\", "/"))
+    return seen
 
-    def test_no_production_module_names_the_v02m_document(self):
-        for rel in sorted(production_modules() - LOWERING):
-            text = (ROOT / rel).read_text(encoding="utf-8")
-            hit = NAMES.search(text)
-            self.assertIsNone(hit, f"{rel} names {hit.group(0) if hit else ''}: a production module may "
-                                   "not build or load a CCAM v0.2-M document (Q-M1 layer 1)")
+
+class ProductionBoundary(unittest.TestCase):
+    def test_production_programs_found(self):
+        mods = closure(roots())
+        for must in ("compiler/main.cap", "compiler/native.cap", "tools/fmt.cap", "tools/lsp.cap"):
+            self.assertIn(must, mods)
+
+    def test_no_production_module_mentions_the_v02m_document(self):
+        for rel in sorted(closure(roots()) - LOWERING):
+            path = ROOT / rel
+            if not path.exists():
+                continue
+            hit = FORBIDDEN.search(path.read_text(encoding="utf-8"))
+            self.assertIsNone(hit, f"{rel} mentions {hit.group(0) if hit else ''}: a production module may not "
+                                   "build or load a CCAM v0.2-M document (Q-M1 layer 1)")
+
+    def test_the_check_sees_an_import(self):
+        # A module that imports the validator is caught through its import, whatever it names.
+        probe = ROOT / "build" / "ccam_m_boundary_probe.cap"
+        probe.parent.mkdir(exist_ok=True)
+        probe.write_text('import "../verification/ccam_m.cap";\n', encoding="utf-8")
+        try:
+            mods = closure({"build/ccam_m_boundary_probe.cap"})
+            self.assertIn("verification/ccam_m.cap", {str(Path(m)) for m in (Path(x).as_posix() for x in mods)} |
+                          {str((ROOT / m).resolve().relative_to(ROOT)) for m in mods if (ROOT / m).exists()})
+        finally:
+            probe.unlink()
 
 
 if __name__ == "__main__":

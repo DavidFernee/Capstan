@@ -86,3 +86,36 @@ test "v0.2-M G2-6: every sink kind is known" {
         assert(verdict(with(sink_rec("lib/x", "S", kinds[i])).p) == "module_not_pinned");
     }
 }
+
+test "v0.2-M G2-6: a sink value is deeply immutable (review of #1135, S1)" {
+    // The reviewer's program: a RelPath whose field refers to an array the program can change.
+    Prog g = with(sink_rec("lib/x", "RelPath", "RelPath"));
+    g.p.descriptors.push(t_array("Ints", "int"));
+    g.p.descriptors[0].fields[0].type = "ref Ints";
+    assert(verdict(g.p) == "invalid_sink");
+    // A record with a mutable field, two levels down, or in another module.
+    g = with(sink_rec("lib/x", "RelPath", "RelPath"));
+    CCAMMDescriptor seg = t_record("Seg");
+    seg.module = "lib/x";
+    ccam_m_add_field(seg, "bytes trusted", false);
+    CCAMMDescriptor inner = t_record("Inner");
+    inner.module = "lib/x";
+    ccam_m_add_field(inner, "int", true);
+    ccam_m_add_field(seg, "ref Inner?", false);
+    g.p.descriptors.push(seg);
+    g.p.descriptors.push(inner);
+    g.p.descriptors[0].fields[0].type = "ref Seg";
+    assert(verdict(g.p) == "invalid_sink");
+    g.p.descriptors[2].fields[0].mutable = false;
+    assert(verdict(g.p) == "module_not_pinned");                               // deeply immutable
+    g.p.descriptors[2].module = "lib/y";
+    assert(verdict(g.p) == "invalid_sink");
+    // A capability or a group is not a value a sink holds.
+    g = with(sink_rec("lib/x", "RelPath", "RelPath"));
+    g.p.descriptors.push(t_record("A"));
+    List<string> members = new List<string>();
+    members.push("A");
+    g.p.descriptors.push(t_group("G", members));
+    g.p.descriptors[0].fields[0].type = "ref G";
+    assert(verdict(g.p) == "invalid_sink");
+}

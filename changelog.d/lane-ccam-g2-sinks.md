@@ -5,3 +5,4 @@
   cannot declare its own. The canonical fragment includes the `sink` field. Vectors with the
   production table and with a pinned `lib/sink_vector`. The effects that take them come with
   G2-2.
+  After review: a sink record is deeply immutable, not only its own fields.

@@ -10,3 +10,8 @@
   not compile. A production-boundary test keeps every production module from building or loading
   a v0.2-M document (layer 1), and the migration plan makes that an acceptance condition of step
   2.1. Lands with G2-4a (#1131) and G2-4b (#1132), none alone.
+  After review: pinned code depends only on pinned code (calls, types, policies, grants) and reads
+  no constant; protected functions for a pinned policy and readers of a pinned sensitive record
+  live in that module; the test toolchain has its own pins, the only ones that admit test
+  functions; and the production-boundary test follows imports from every production program the
+  Makefile builds.
