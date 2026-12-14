@@ -32,6 +32,10 @@ import tempfile
 PRIV_ALL = 7
 PRIV_SEACHEST_INTERNAL, PRIV_SEACHEST_TESTS = 8, 16
 PRIV_NET_RECEIVE, PRIV_DEPENDENCY = 32, 64
+PRIV_SEACHEST_TEST_SERVICES = 128
+# The Aldis known-answer tests, which need Seachest's known-answer-test handle (a test service).
+ALDIS_KAT_TESTS = ["tests/aldis/p4_fail_closed.cap", "tests/aldis/p4_handshake.cap", "tests/aldis/p4_kat.cap",
+                   "tests/aldis/p5_kat.cap", "tests/aldis/p5_ratchet.cap"]
 
 
 def fail(msg):
@@ -111,7 +115,11 @@ def check_table(root):
         fail("PRIV_SEACHEST_COMPILER names a file that is not the compiler's: %s" % sorted(set(sc_compiler) - set(compiler)))
     if not sc_tests or any(not f.startswith("tests/seachest/") for f in sc_tests):
         fail("PRIV_SEACHEST_TESTS must name Seachest's own tests and only them: %s" % sc_tests)
-    seachest_roles = PRIV_SEACHEST_INTERNAL | PRIV_SEACHEST_TESTS
+    # The tests granted Seachest's test services alone: exactly the five Aldis known-answer tests.
+    sc_services = make_list(root, "PRIV_SEACHEST_TEST_SERVICES")
+    if sorted(sc_services) != ALDIS_KAT_TESTS:
+        fail("PRIV_SEACHEST_TEST_SERVICES must be exactly the Aldis known-answer tests %s: %s" % (ALDIS_KAT_TESTS, sc_services))
+    seachest_roles = PRIV_SEACHEST_INTERNAL | PRIV_SEACHEST_TESTS | PRIV_SEACHEST_TEST_SERVICES
     want = {}
     for f in compiler + compiler_test:
         want[digest_of(root, f)] = (f, PRIV_ALL | (PRIV_SEACHEST_INTERNAL if f in sc_compiler else 0))
@@ -134,6 +142,20 @@ def check_table(root):
         if digest in want:
             fail("%s has the text of a module of another list" % f)
         want_test[digest] = (f, PRIV_SEACHEST_TESTS)
+    for f in sc_services:
+        digest = digest_of(root, f)
+        if digest in want_test:
+            fail("%s has the text of a module of another list" % f)
+        want_test[digest] = (f, PRIV_SEACHEST_TEST_SERVICES)
+    # What the Aldis known-answer tests run besides Seachest: dependencies with no privilege, in
+    # the test table only, so that those tests keep their Seachest test role (closure rule).
+    for f in make_list(root, "PRIV_SEACHEST_TEST_DEPENDENCIES"):
+        if not (f.startswith("lib/aldis/") or f.startswith("tests/aldis/")):
+            fail("PRIV_SEACHEST_TEST_DEPENDENCIES names %s, which is not Aldis's" % f)
+        digest = digest_of(root, f)
+        if digest in want_test:
+            fail("%s has the text of a module of another list" % f)
+        want_test[digest] = (f, PRIV_DEPENDENCY)
     # The network client tests (option B): a gated row of the test table only, PRIV_NET_RECEIVE in
     # the byte the test compiler reads only under --privileged-tests (privileged_gated).
     for f in make_list(root, "PRIV_NET_RECEIVE_TESTS"):
@@ -183,8 +205,8 @@ def check_table(root):
         if digest_of(root, path) in pinned:
             fail("the %s table pins itself" % which)
     # Option B: the production table pins no Seachest test, so no production build has its role.
-    if any(p & PRIV_SEACHEST_TESTS for p in table_rows(root, table[0]).values()):
-        fail("the production table pins a text with Seachest's test role")
+    if any(p & (PRIV_SEACHEST_TESTS | PRIV_SEACHEST_TEST_SERVICES) for p in table_rows(root, table[0]).values()):
+        fail("the production table pins a text with Seachest's test role or its test services")
     if any(p >> 8 for p in table_rows(root, table[0]).values()):
         fail("the production table has a gated row (a test-only privilege)")
     # No production list names a test file (review of #1074 and #1085: a test pinned in the
@@ -272,6 +294,23 @@ def check_production_refuses(capstanc, work):
                     fail("%s: the production compiler accepted %s (exit %d): %s" % (name, option, code, out[:300]))
 
 
+def check_production_test_handles(root, capstanc, work):
+    """A production program cannot open Seachest's test handles: the known-answer-test handle
+    (whose DRBG it would seed, making every key, nonce and IV its own choice) and the failure-test
+    handle, in check, build and test, with --release or without (CWE-489)."""
+    name = os.path.basename(capstanc)
+    api = os.path.join(root, "lib", "seachest", "api.cap")
+    for fn, call in (("seachest_open_known_answer_test", "seachest_open_known_answer_test(new List<int>(), new List<int>())"),
+                     ("seachest_open_for_failure_test", "seachest_open_for_failure_test(0)")):
+        prog = os.path.join(work, fn + ".cap")
+        open(prog, "w").write("int main() { SeachestModule m = %s; println(seachest_status(m).name); return 0; }\n" % call)
+        for mode in (["check"], ["build", "-o", os.path.join(work, "t.c")], ["test", "-o", os.path.join(work, "t.c")]):
+            for release in ([], ["--release"]):
+                code, out = run([capstanc] + mode[:1] + release + mode[1:] + [api, prog])
+                if code != 1 or "error[CWE-489]: %s() is for Seachest's own tests" % fn not in out:
+                    fail("%s: a production program reached %s (%s %s, exit %d): %s" % (name, fn, mode[0], " ".join(release), code, out[:400]))
+
+
 def check_test_options(root, capstanc, work):
     """The test compiler's --privileged-tests (option B: only there)."""
     name = os.path.basename(capstanc)
@@ -351,6 +390,15 @@ def check_seachest_tests(root, capstanc, work):
     code, out = run([capstanc, "check", "--seachest-tests", api, evil], proj)
     if code != 1 or "error[CWE-489]: seachest_open_for_failure_test() is for Seachest's own tests" not in out:
         fail("%s: forged failure-test service not refused (exit %d): %s" % (name, code, out[:800]))
+    # The known-answer-test handle is a test service too (its DRBG is seeded from the caller's
+    # bytes): refused to an unpinned file with --seachest-tests, and with --privileged-tests.
+    kat = os.path.join(proj, "tests", "seachest", "kat.cap")
+    open(kat, "w").write(
+        "int main() { SeachestModule m = seachest_open_known_answer_test(new List<int>(), new List<int>()); return 0; }\n")
+    for extra in ([], ["--privileged-tests"]):
+        code, out = run([capstanc, "check", "--seachest-tests"] + extra + [api, kat], proj)
+        if code != 1 or "error[CWE-489]: seachest_open_known_answer_test() is for Seachest's own tests" not in out:
+            fail("%s: forged known-answer-test handle not refused %s(exit %d): %s" % (name, " ".join(extra), code, out[:800]))
     # --privileged-tests is no Seachest test authority: not the failure-test service, not the clock.
     code, out = run([capstanc, "check", "--seachest-tests", "--privileged-tests", evil, api], proj)
     if code != 1 or "error[CWE-489]: seachest_open_for_failure_test() is for Seachest's own tests" not in out:
@@ -472,6 +520,7 @@ def main():
     for capstanc in production:
         with tempfile.TemporaryDirectory() as work:
             check_production_refuses(os.path.abspath(capstanc), work)
+            check_production_test_handles(root, os.path.abspath(capstanc), work)
             check_net_tests(root, os.path.abspath(capstanc), work, False)
     for capstanc in test:
         with tempfile.TemporaryDirectory() as work:
@@ -482,7 +531,7 @@ def main():
     print("privileged modules: %d pinned texts; %d production and %d test compiler(s) refuse proj/compiler/evil.cap and "
           "a one-byte change to codegen.cap, accept the unchanged sources anywhere; a pinned module loses its privilege "
           "beside an unpinned module it uses (driver, PNG encoder, compiler); lib/net/x.cap gets no raw receive by its path; "
-          "the production compilers refuse --privileged-tests and --seachest-tests (option B); the test compilers refuse "
+          "the production compilers refuse --privileged-tests and --seachest-tests (option B) and Seachest's test handles (CWE-489); the test compilers refuse "
           "them with --release, grant --privileged-tests to named files only, and give Seachest test authority only to "
           "unchanged pinned bytes with the flag" % (rows, len(production), len(test)))
 

@@ -66,10 +66,11 @@ export const int PRIV_ALL = 7;
 // reached only by pinned text as well: never by a file's path (tests/seachest/evil.cap or
 // proj/compiler/evil.cap is an ordinary program). These two roles are apart from PRIV_ALL, which
 // --privileged-tests grants, and from each other.
-export const int PRIV_SEACHEST_INTERNAL = 8;   // the compiler modules that call Seachest's internals (sc_sha256)
-export const int PRIV_SEACHEST_TESTS = 16;     // Seachest's own tests: its internals, its test services, its clock and jitter controls
-export const int PRIV_NET_RECEIVE = 32;        // the network library (and its tests): tcp_receive() and udp_receive(), raw network bytes
-export const int PRIV_DEPENDENCY = 64;         // a pinned dependency of the file_bytes() and json_text() modules: no privilege, only an identity
+export const int PRIV_SEACHEST_INTERNAL = 8;        // the compiler modules that call Seachest's internals (sc_sha256)
+export const int PRIV_SEACHEST_TESTS = 16;          // Seachest's own tests: its internals, its test services, its clock and jitter controls
+export const int PRIV_NET_RECEIVE = 32;             // the network library (and its tests): tcp_receive() and udp_receive(), raw network bytes
+export const int PRIV_DEPENDENCY = 64;              // a pinned dependency of the file_bytes() and json_text() modules: no privilege, only an identity
+export const int PRIV_SEACHEST_TEST_SERVICES = 128; // Seachest's test services alone (its known-answer-test handle): not its internals, clock or jitter controls
 
 // A pinned module's privilege holds only while everything it runs is pinned too (review rv37,
 // B1). Names are global, so a pinned module calls whatever declaration of a name the program
@@ -171,7 +172,7 @@ int privilege_compatible(int have, int pins) {
     int ok = pins & PRIV_CSOURCE;
     if ((pins & (PRIV_FILE_BYTES | PRIV_DEPENDENCY)) != 0) { ok = ok | PRIV_FILE_BYTES; }
     if ((pins & (PRIV_JSON_TEXT | PRIV_DEPENDENCY)) != 0) { ok = ok | PRIV_JSON_TEXT; }
-    if (pins != 0) { ok = ok | PRIV_SEACHEST_INTERNAL | PRIV_SEACHEST_TESTS | PRIV_NET_RECEIVE | PRIV_DEPENDENCY; }
+    if (pins != 0) { ok = ok | PRIV_SEACHEST_INTERNAL | PRIV_SEACHEST_TESTS | PRIV_NET_RECEIVE | PRIV_DEPENDENCY | PRIV_SEACHEST_TEST_SERVICES; }
     return ok;
 }
 
@@ -4582,6 +4583,13 @@ bool const_text(Checker c, Node e, int depth) {
 //   name, so a modified or extra file cannot join the module however its path is spelt, and the
 //   loader refuses one that takes Seachest's place or that Seachest would run (CWE-494). The module's validated boundary is its build (the pinned files of
 //   lib/seachest/) and its integrity test.
+// A function a declaration names without calling it (a route's loader or handler): the same module
+// boundary as a call of it (check_module_access), so naming a function never reaches what calling
+// it could not.
+void route_name_access(Checker c, Node use, Node decl) {
+    check_module_access(c, use, decl, use.s + "()");
+}
+
 void check_module_access(Checker c, Node use, Node decl, string what) {
     string kind = "function";
     if (decl.k == N_CONST) { kind = "constant"; }
@@ -4596,7 +4604,7 @@ void check_module_access(Checker c, Node use, Node decl, string what) {
         // the *_for_test indicators report what a build of the validated module would. Only a
         // build that passes --seachest-tests may call them, from its tests (CWE-489, debug code
         // in production). The rule follows the declaration (its file and name), not a message.
-        if (!file_in_seachest(c, use.file) && !seachest_tests_granted(c, use.file)) {
+        if (!file_in_seachest(c, use.file) && !seachest_test_services_granted(c, use.file)) {
             error_at(c.ctx, use, "CWE-489", decl.s + "() is for Seachest's own tests; build them with --seachest-tests");
         }
     }
@@ -4610,12 +4618,16 @@ void check_module_access(Checker c, Node use, Node decl, string what) {
 
 // A test service of Seachest: a function of lib/seachest/api.cap named seachest_..._for_...test
 // (seachest_open_for_failure_test, seachest_approved_for_test,
-// seachest_builtins_approved_for_test). Not seachest_self_test or
-// seachest_open_known_answer_test, which are services of the module.
+// seachest_builtins_approved_for_test), and seachest_open_known_answer_test, whose DRBG the caller
+// seeds. Not seachest_self_test, which is a service of the module.
 bool seachest_test_service(Checker c, int file, string name) {
     if (!file_in_seachest(c, file)) { return false; }
     string path = c.ctx.files[file];
     if (path.slice(dir_end(path), path.len()) != "api.cap") { return false; }
+    // The known-answer-test handle seeds the DRBG from the caller's bytes, so every key, nonce and
+    // IV it makes is the caller's choice (CWE-330, CWE-338), and it runs no integrity test: a
+    // test service too, though its name does not say so.
+    if (name == "seachest_open_known_answer_test") { return true; }
     if (name.len() < 14 || name.slice(0, 9) != "seachest_" || name.slice(name.len() - 4, name.len()) != "test") { return false; }
     for (int i = 9; i + 5 <= name.len(); i += 1) {
         if (name.slice(i, i + 5) == "_for_") { return true; }
@@ -4642,6 +4654,15 @@ bool seachest_internals_granted(Checker c, int file) {
 // --seachest-tests. The compiler's own role (PRIV_SEACHEST_INTERNAL) does not include it.
 bool seachest_tests_granted(Checker c, int file) {
     return c.ctx.seachest_tests && file_privileged(c, file, PRIV_SEACHEST_TESTS);
+}
+
+// Whether file may call Seachest's test services (seachest_test_service: its test handles and
+// *_for_test indicators), in a build that passes --seachest-tests: Seachest's own pinned tests
+// (PRIV_SEACHEST_TESTS), and the tests pinned for the test services alone
+// (PRIV_SEACHEST_TEST_SERVICES: the Aldis known-answer tests), which reach no internal, clock or
+// jitter control.
+bool seachest_test_services_granted(Checker c, int file) {
+    return seachest_tests_granted(c, file) || (c.ctx.seachest_tests && file_privileged(c, file, PRIV_SEACHEST_TEST_SERVICES));
 }
 
 // The index just past the last '/' of path (0 if there is none).
@@ -13560,6 +13581,11 @@ void check_routes(Checker c, List<Node> decls) {
             // the loader: X? L(R), with X's fields exactly P's parameters
             if (!c.fns.has(ln.s)) { error_at(c.ctx, ln, "", "route " + key + ": loader '" + ln.s + "' is not a function"); }
             if (let l = c.fns.get(ln.s)) {
+                // A route names its loader and handler without calling them, but each is run, so
+                // the module boundary applies as to a call: a private function of another file
+                // (CAP-PRIVATE), Seachest's internals (CWE-284) and its test services (CWE-489) are
+                // refused here as at a call site (route_name_access).
+                route_name_access(c, ln, l);
                 if (l.s2 != "") {
                     error_at(c.ctx, ln, "", "route " + key + ": loader '" + l.s + "' must not be protected");
                 } else {
@@ -13617,6 +13643,7 @@ void check_routes(Checker c, List<Node> decls) {
             // route, unprotected with P's parameters
             if (!c.fns.has(hn.s)) { error_at(c.ctx, hn, "CWE-862", "route " + key + ": handler '" + hn.s + "' is not a function"); }
             if (let h = c.fns.get(hn.s)) {
+                route_name_access(c, hn, h);
                 if (r.n == 0 && h.s2 != p.s) {
                     error_at(c.ctx, hn, "CWE-862", "route " + key + ": handler '" + h.s + "' must be protected(" + p.s + "), so that it runs only with a grant of the route's policy");
                 } else if (r.n == 0 && !rt_same(rt_params(h, 1), want)) {
