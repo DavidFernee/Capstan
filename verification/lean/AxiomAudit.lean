@@ -1,3 +1,4 @@
+import CapstanVerification.TransactionReturn
 import CapstanVerification.CredentialConfinement
 import CapstanVerification.CredentialVerifierPolicy
 import NativeMemoryLifecycle
@@ -501,3 +502,11 @@ import CapstanVerification.InjectionValue
 #print axioms CapstanVerification.TransactionOutput.steps_full
 #print axioms CapstanVerification.TransactionOutput.exact_fit
 #print axioms CapstanVerification.TransactionOutput.one_byte_short
+
+#print axioms CapstanVerification.TransactionReturn.return_guard
+#print axioms CapstanVerification.TransactionReturn.lower_length
+#print axioms CapstanVerification.TransactionReturn.public_run
+#print axioms CapstanVerification.TransactionReturn.lower_correct
+#print axioms CapstanVerification.TransactionReturn.run_fits
+#print axioms CapstanVerification.TransactionReturn.terminal_fits
+#print axioms CapstanVerification.TransactionReturn.commit_before_return

@@ -37,3 +37,4 @@ import NativeBoundedMarker
 
 import CapstanVerification.CredentialConfinement
 import CapstanVerification.CredentialVerifierPolicy
+import CapstanVerification.TransactionReturn

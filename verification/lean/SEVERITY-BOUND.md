@@ -126,6 +126,12 @@ No subsequent system is modelled. All six impact classifications remain unassign
 
 These are model assumptions about visibility and publication. Deployment still requires authority provenance, persistence, real I/O and scheduling semantics, and a refinement proof for compiled transactions. No CVSS impact is assigned.
 
+### Returning after the final reply
+
+[TransactionReturn.lean](CapstanVerification/TransactionReturn.lean) specialises a known public operation list, phase and fixed policy to a list of reply bits. For arbitrary finite lists, emitting those bits and returning gives exactly the output state and trap behaviour of the transaction model followed by a void return. The return guard agrees with the signed integer admission function in NativeMachineBridge. That bridge omits output and uses mathematical integers. Machine code, real I/O and compilation of private state updates remain outside this result.
+
+For **n** attempts, successful return requires and suffices to have **n + 1 remaining steps and n remaining bytes** in this fragment. The extra step is required even for zero attempts. With four steps and four bytes the example publishes the staged value and emits four positive replies, then traps on return. A caller cannot infer rollback from that trap. If the design requires completion after publication, reserving the return step before starting would cover this fragment. Real workloads also require bounds for all intervening instructions. No transaction semantics change is assumed.
+
 ### Evaluator comparison
 
 From the repository root with Lean and the test compiler available, run in a clean checkout under Bash.
@@ -141,9 +147,9 @@ bin/capstan-test test verification/ccam_assurance_transition_tests.cap
   generated=$(mktemp ../reply_XXXXXXXX.cap)
   trap 'rm -f "$generated"' EXIT
   lake env lean --run TransactionOutputCheck.lean > "$generated"
-  test "$(grep -c '^    check_reply' "$generated")" = 1116
+  test "$(grep -c '^    assert(check_reply' "$generated")" = 2232
   ../../bin/capstan-test test "$generated"
 )
 ```
 
-The generator uses writes and out-of-phase commits to produce every binary reply sequence of length 0 through 4. For each of 31 sequences, fuel and capacity independently range from 0 through 5. All 1,116 comparisons passed for halt status, trap, steps and exact bytes. The existing transition suite passed 55 tests including imports. The generated suite passed 83 including imports. Counts overlap. The Capstan evaluator executes only the byte emissions, stopping before the trailing return. This checks bounded output behaviour alone.
+The generator uses writes and out-of-phase commits to produce every binary reply sequence of length 0 through 4. For each of 31 sequences, fuel and capacity independently range from 0 through 5. Each case runs twice, once up to the return and once including it. All 2,232 comparisons passed for halt status, absence of a return value, trap, steps and exact bytes. The existing transition suite passed 55 tests including imports. The generated suite passed 83 including imports. Counts overlap. Only byte emissions and the trailing void return execute in the Capstan evaluator. The cell and policy remain in Lean.
