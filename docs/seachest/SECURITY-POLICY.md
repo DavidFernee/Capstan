@@ -327,9 +327,11 @@ before it is returned:
 
 **Entropy-source health tests** (SP 800-90B §4.4), on the raw samples of Seachest's
 CPU-jitter noise source, with α = 2^-20 and a credited min-entropy of H = 3 bits per 8-bit
-sample, or H = 2 on macOS (David's decision of 14 December 2026). The platform's H is fixed
-when the program is built, from the C compiler's target (the native backend targets only
-Linux, so the validated environment uses H = 3); no program can change it. H = 3 was
+sample, or H = 2 on macOS (David's decision of 14 December 2026). The runtime decides the
+platform: a C build counts as macOS when the C compiler defines `__APPLE__` or `__MACH__`,
+and otherwise when `uname()` names `Darwin` at run time, with a `uname()` failure counted as
+macOS. The native backend targets only Linux, so the validated environment uses H = 3. No
+program text selects it. H = 3 was
 assessed for the source's first, fixed 64-step definition only; the calibrated source must
 be assessed again on each tested platform ([ENTROPY.md](ENTROPY.md)):
 
@@ -387,7 +389,7 @@ These are known gaps, stated so a laboratory and NIST see them up front.
      calibrated to the timer, so that assessment no longer covers it: the calibrated source
      must be assessed afresh. The module uses H = 3, and H = 2 on macOS.
    - **macOS (14 December 2026).** The weekly SP 800-90B assessment failed its restart sanity
-     check on macOS in 5 of 22 assessments of the 16 MiB walk at 1,024 steps or more, where
+     check on macOS in 6 of 22 assessments of the 16 MiB walk at 1,024 steps or more, where
      at most about 1% per assessment is expected by chance (about 15% for at least one
      failure in a week of 16 jobs). Two runs measured H_I of 2.39 and 2.18 bits. Linux passed
      every assessment. macOS is therefore credited with 2 bits, with the cutoffs and the

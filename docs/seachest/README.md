@@ -148,15 +148,16 @@ public file is `api.cap`.
     run to run.
   - **Since 14 December 2026, macOS is credited with 2 bits per sample, and elsewhere 3**
     (David's decision; [ENTROPY.md](ENTROPY.md)).
-    - The weekly SP 800-90B assessment failed its restart sanity check on macOS in 5 of 22
-      assessments of the 16 MiB walk at 1,024 steps or more (3 and 6 December). At most about
+    - The weekly SP 800-90B assessment failed its restart sanity check on macOS in 6 of 22
+      assessments of the 16 MiB walk at 1,024 steps or more (3, 6 and 14 December). At most about
       1% per assessment is expected by chance, or about 15% for at least one failure in a
       week of 16 jobs.
     - Two macOS runs measured 2.39 and 2.18 bits, below the 3 then credited. Linux passed
       every assessment.
     - At H = 2 the cutoffs are 11 and 325, and each conditioned block takes 288 samples
-      instead of 192, so it still carries 576 credited bits. The choice is fixed at build
-      time from the C compiler's target, and no program can change it.
+      instead of 192, so it still carries 576 credited bits. The runtime decides: the C
+      compiler's macros (`__APPLE__`, `__MACH__`) and, failing those, `uname()` at run time,
+      with a failure counted as Darwin. No program text selects it.
     - The operating system's 256 bits, mixed into every seed and never credited, are what
       keep keys strong if the jitter estimate is wrong.
     - macOS stays at 2 bits until an assessment of the 64 MiB walk passes the non-IID and

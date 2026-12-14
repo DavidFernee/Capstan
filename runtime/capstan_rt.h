@@ -29,6 +29,7 @@
 #include <string.h>
 #include <setjmp.h>
 #include <sys/stat.h>
+#include <sys/utsname.h>
 #include <fcntl.h>
 #include <dirent.h>
 #include <unistd.h>
@@ -946,16 +947,21 @@ static int64_t cap_seachest_clock_ns(void) {
 #endif
 }
 
-/* seachest_darwin(): 1 when this runtime was compiled for macOS (Darwin, any architecture),
-   else 0. Seachest credits its CPU-jitter noise source with less entropy per sample there
-   (lib/seachest/selftest.cap, sc_entropy_h). The answer is fixed when the C compiler builds
-   the program, from its target: no argument, environment variable or program text can
-   change it. */
+/* seachest_darwin(): 1 when the program runs on macOS (Darwin, any architecture), else 0.
+   Seachest credits its CPU-jitter noise source with less entropy per sample there
+   (lib/seachest/selftest.cap, sc_entropy_h), so every doubt resolves to 1, the lower credit:
+   - a build for Darwin (__APPLE__ or __MACH__ defined by the C compiler) is 1 outright;
+   - any other build asks uname() at run time, and is 1 if the system is "Darwin", so
+     undefining the macros (CC="cc -U__APPLE__") does not lift macOS to 3 bits;
+   - if uname() fails, it is 1.
+   It takes no argument and reads no environment variable. */
 static int64_t cap_seachest_darwin(void) {
-#if defined(__APPLE__)
+#if defined(__APPLE__) || defined(__MACH__)
     return 1;
 #else
-    return 0;
+    struct utsname u;
+    if (uname(&u) != 0) return 1;
+    return strcmp(u.sysname, "Darwin") == 0 ? 1 : 0;
 #endif
 }
 

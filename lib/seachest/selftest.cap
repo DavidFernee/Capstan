@@ -45,10 +45,11 @@ int sc_entropy_h_for(int darwin) {
 }
 
 // The H credited on the platform this program runs on: every entropy source the module and
-// its builtins set up uses it (sc_entropy_new(sc_entropy_h())). seachest_darwin() is fixed
-// when the program is built, from the C compiler's target (__APPLE__); the native backend
-// targets only Linux and gives 0. No argument, environment variable or program text can
-// select the table, so a program cannot run macOS at 3 bits.
+// its builtins set up uses it (sc_entropy_new(sc_entropy_h())). seachest_darwin() is the
+// runtime's answer: in a C build, 1 when the C compiler defines __APPLE__ or __MACH__, and
+// otherwise when uname() names Darwin at run time, a uname() failure counting as Darwin; the
+// native backend targets only Linux and gives 0. No argument, environment variable or program
+// text selects the table, so a program cannot run macOS at 3 bits.
 int sc_entropy_h() {
     return sc_entropy_h_for(seachest_darwin());
 }

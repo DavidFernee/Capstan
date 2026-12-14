@@ -21,7 +21,7 @@ x86-64, the validated module; with the C backend elsewhere) and checks:
   sample fewer. The platform the program reports (seachest_darwin(), sc_entropy_h()) must
   match the one this check runs on, so the macOS runner of the main CI tests the macOS path;
   Every sc_entropy_new in lib/seachest/ must take sc_entropy_h(), and only selftest.cap may
-  name the constants;
+  name the constants or call sc_entropy_h_for (comments and literals are ignored);
 - the noise source's raw samples pass the module's own SP 800-90B start-up and continuous
   health tests at this platform's H, over 1,024 samples and 1,000 blocks (192 samples each
   at H = 3, 288 at H = 2), as seachest_open() uses them;
@@ -48,7 +48,7 @@ x86-64, the validated module; with the C backend elsewhere) and checks:
   must succeed or refuse cleanly ("the noise source refused to start"), never fail a health
   test.
 """
-import hashlib, math, os, platform, subprocess, sys, tempfile
+import hashlib, math, os, platform, re, subprocess, sys, tempfile
 from fractions import Fraction
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -204,22 +204,51 @@ def per_block(h):
     return -(-576 // h)
 
 
+def code_only(text):
+    """Capstan source with its comments and the contents of its string and character literals
+    blanked, so that a name in a comment or a message is not mistaken for a use."""
+    out, i, n = [], 0, len(text)
+    while i < n:
+        c = text[i]
+        if text.startswith("//", i):
+            while i < n and text[i] != "\n":
+                i += 1
+        elif text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            i = n if end < 0 else end + 2
+            out.append(" ")
+        elif c in "\"'":
+            out.append(c)
+            i += 1
+            while i < n and text[i] != c and text[i] != "\n":
+                i += 2 if text[i] == "\\" else 1
+            out.append(c)
+            i += 1
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+
 def platform_table(capstanc, cc, flags, native, api):
     """Both platforms' parameters, and that this build uses the one for this platform."""
     darwin = platform.system() == "Darwin"
-    # Every entropy source the module and its builtins set up takes this platform's H: no file
-    # names either constant except selftest.cap, which defines the table.
+    # Every entropy source the module and its builtins set up takes this platform's H. Only
+    # selftest.cap, which defines the table, names its constants or chooses a row of it
+    # (sc_entropy_h_for); comments and literals are ignored.
     lib = os.path.join(ROOT, "lib", "seachest")
     for name in sorted(os.listdir(lib)):
         if not name.endswith(".cap"):
             continue
         with open(os.path.join(lib, name)) as f:
-            text = f.read()
-        calls = text.count("sc_entropy_new(") - (1 if name == "entropy.cap" else 0)
-        if text.count("sc_entropy_new(sc_entropy_h())") != calls:
+            text = code_only(f.read())
+        uses = re.findall(r"\bsc_entropy_new\s*\(", text)
+        good = re.findall(r"\bsc_entropy_new\s*\(\s*sc_entropy_h\s*\(\s*\)\s*\)", text)
+        defined = len(re.findall(r"\bScEntropy\s+sc_entropy_new\s*\(", text))
+        if len(uses) - defined != len(good):
             return "FAIL lib/seachest/%s sets up an entropy source with an H other than sc_entropy_h()" % name
-        if name != "selftest.cap" and "SC_ENTROPY_H" in text:
-            return "FAIL lib/seachest/%s names SC_ENTROPY_H directly; only sc_entropy_h() chooses the platform's H" % name
+        if name != "selftest.cap" and re.search(r"\b(SC_ENTROPY_H\w*|sc_entropy_h_for)\b", text):
+            return "FAIL lib/seachest/%s names the H table directly; only sc_entropy_h() chooses the platform's H" % name
     want_tables = {0: (H_OTHER, 8, 182, 192), 1: (H_DARWIN, 11, 325, 288)}
     for d, (h, rct, apt, n) in want_tables.items():
         if (rct_cutoff(h), apt_cutoff(h), per_block(h)) != (rct, apt, n):
