@@ -238,9 +238,9 @@ the following, whatever the program says:
 1. **Only declared sanitisers change a label.** The instruction `relabel` exists for
    exactly the conversions in the table below, each naming a library sanitiser whose
    result the validator accepts. Every other label change is a validation error.
-2. **Sinks accept only their labels.** `emit` (terminal output) accepts `trusted` and
-   `log`; file writers accept the labels SPEC allows for each; `secret` is accepted by no
-   output sink.
+2. **Sinks accept only their labels.** `print` (terminal output) accepts `log`
+   and `write` (a data channel) only `trusted` (G1-11); file writers accept the labels SPEC
+   allows for each; `secret` is accepted by no output sink.
 3. **Secrets do not flow into non-secret values.** No instruction reads the bytes of a
    `secret` string except `secret_eq` (constant-time comparison) and the declared key
    derivation and hashing intrinsics; their results are `bool` or labelled `secret`/
@@ -417,14 +417,21 @@ capability field, and cannot be converted to anything.
 
 | Kind | Operations |
 |---|---|
-| `out` | `write_stdout(bytes)`, `write_stderr(bytes)`, `flush` |
-| `in` | `read_line`, `read_bytes(n)` |
-| `args` | `arg_count`, `arg(i, max)` (results `tainted`) |
+| `stdout`, `stderr` | `print(bytes log)`, `write(bytes trusted)`, `flush` |
+| `stdin` | `read_line(max)`, `read_bytes(n)` (results `bytes tainted?`) |
+| `args` | `arg_count`, `arg(i, max)` (result `bytes tainted?`) |
 | `env` | `env(name, max)` (result `tainted?`), `secret_env(name)` (result `secret?`) |
-| `fs_read` | `read_file(path, max)` (result `tainted?`) |
-| `fs_write` | `write_file(path, data)` and the typed writers |
 | `exit` | `exit(code)` |
 | `random` | `random_bytes(n)` |
+
+The kinds are the language's authorities (G1-11 and G2-2a, decision 2 of 14 December):
+`StandardOutput` and `StandardError` for `stdout` and `stderr`, `StandardInput`, `Args`,
+`Environment`, `Exit` and `Random`. `print` models the language's `print`, whose computed
+parts the compiler has encoded (`log`); `write` models `stdout_write`, a data channel that
+takes trusted text only. An argument longer than `max`, a line longer than its bound, or a
+bound outside 0..2^20 is `effect_failed` (CWE-789); an index out of range and end of input
+give `None`. Directories and preopened files (G2-2b), and the environment and random
+operations (G2-2c), are not yet admitted.
 
 The validator checks label signatures on every effect (section 4). The observable
 behaviour of a program is its trace of effects plus its outcome (section 10); two

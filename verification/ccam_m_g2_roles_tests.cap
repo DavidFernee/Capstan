@@ -193,18 +193,18 @@ test "v0.2-M G2-4b: a policy decides and does not act, through any call" {
     CCAMMValidation v = ccam_m_validate(g.p);
     assert(!v.ok && v.error == "policy_acts" && v.function == 1);
     // Through a helper that performs an effect two calls down.
-    g = prog(names("out", "", "", ""), names("int", "", "", ""), "int");
+    g = prog(names("stdout", "", "", ""), names("int", "", "", ""), "int");
     // A policy can reach an effect only through a capability it is passed.
-    CCAMMFunction p = role_fn("P", "policy", "", names("cap out", "bool", "", ""), 1, "bool");
+    CCAMMFunction p = role_fn("P", "policy", "", names("cap stdout", "bool", "", ""), 1, "bool");
     p.instructions.push(ccam_m_call(0, false, "h1", ccam_m_ints1(0)));
     p.instructions.push(ccam_m_const_b(1, true));
     p.instructions.push(ccam_m_op1("ret", 1));
     g.p.functions.push(p);
-    CCAMMFunction h1 = t_function("h1", names("cap out", "", "", ""), 1, "void");
+    CCAMMFunction h1 = t_function("h1", names("cap stdout", "", "", ""), 1, "void");
     h1.instructions.push(ccam_m_call(0, false, "h2", ccam_m_ints1(0)));
     h1.instructions.push(ccam_m_instr("ret_void"));
     g.p.functions.push(h1);
-    CCAMMFunction h2 = t_function("h2", names("cap out", "", "", ""), 1, "void");
+    CCAMMFunction h2 = t_function("h2", names("cap stdout", "", "", ""), 1, "void");
     h2.instructions.push(ccam_m_effect(0, false, 0, "flush", ccam_m_ints0()));
     h2.instructions.push(ccam_m_instr("ret_void"));
     g.p.functions.push(h2);

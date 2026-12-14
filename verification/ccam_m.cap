@@ -131,12 +131,13 @@ export const int CCAM_M_LABEL_CSV = 6;
 export const int CCAM_M_LABEL_SQL = 7;
 export const int CCAM_M_LABEL_SHELL = 8;
 
-export const int CCAM_M_CAP_OUT = 1;
-export const int CCAM_M_CAP_IN = 2;
+// Amendment 1, G2-2 part a: the language's own authorities replace the profile's eight kinds
+// (`out`, `in`, `fs_read` and `fs_write` are gone: no string names a place, D1).
+export const int CCAM_M_CAP_STDOUT = 1;
+export const int CCAM_M_CAP_STDIN = 2;
 export const int CCAM_M_CAP_ARGS = 3;
 export const int CCAM_M_CAP_ENV = 4;
-export const int CCAM_M_CAP_FS_READ = 5;
-export const int CCAM_M_CAP_FS_WRITE = 6;
+export const int CCAM_M_CAP_STDERR = 5;
 export const int CCAM_M_CAP_EXIT = 7;
 export const int CCAM_M_CAP_RANDOM = 8;
 
@@ -471,12 +472,11 @@ export int ccam_m_label_of(string s) {
 }
 
 export int ccam_m_cap_of(string s) {
-    if (s == "out") { return CCAM_M_CAP_OUT; }
-    if (s == "in") { return CCAM_M_CAP_IN; }
+    if (s == "stdout") { return CCAM_M_CAP_STDOUT; }
+    if (s == "stderr") { return CCAM_M_CAP_STDERR; }
+    if (s == "stdin") { return CCAM_M_CAP_STDIN; }
     if (s == "args") { return CCAM_M_CAP_ARGS; }
     if (s == "env") { return CCAM_M_CAP_ENV; }
-    if (s == "fs_read") { return CCAM_M_CAP_FS_READ; }
-    if (s == "fs_write") { return CCAM_M_CAP_FS_WRITE; }
     if (s == "exit") { return CCAM_M_CAP_EXIT; }
     if (s == "random") { return CCAM_M_CAP_RANDOM; }
     return 0;
@@ -861,17 +861,18 @@ bool ccam_m_validate_effect(CCAMMCheck c, CCAMMRFunction f, CCAMMInstr ins) {
     int k = ct.cap;
     string op = ins.name;
     bool known = false;
-    if (k == CCAM_M_CAP_OUT) { known = op == "write_stdout" || op == "write_stderr" || op == "flush"; }
-    if (k == CCAM_M_CAP_IN) { known = op == "read_line" || op == "read_bytes"; }
+    if (k == CCAM_M_CAP_STDOUT) { known = op == "print" || op == "write" || op == "flush"; }
+    if (k == CCAM_M_CAP_STDERR) { known = op == "print" || op == "write" || op == "flush"; }
+    if (k == CCAM_M_CAP_STDIN) { known = op == "read_line" || op == "read_bytes"; }
     if (k == CCAM_M_CAP_ARGS) { known = op == "arg_count" || op == "arg"; }
     if (k == CCAM_M_CAP_ENV) { known = op == "env" || op == "secret_env"; }
-    if (k == CCAM_M_CAP_FS_READ) { known = op == "read_file"; }
-    if (k == CCAM_M_CAP_FS_WRITE) { known = op == "write_file"; }
     if (k == CCAM_M_CAP_EXIT) { known = op == "exit"; }
     if (k == CCAM_M_CAP_RANDOM) { known = op == "random_bytes"; }
     if (!known) { return ccam_m_fail(c, "unknown_effect"); }
-    if (op == "write_stdout" || op == "write_stderr") {
-        // The accepted labels (§4 rule 2) are the label checker's.
+    if (op == "print" || op == "write") {
+        // G1-11: one ordered stream per standard output or error; `print` takes only `log` (the
+        // compiler's encoding of computed parts), `write` only `trusted` (the data channel). The
+        // label checker enforces the labels.
         if (ins.has_dst || ins.args.len() != 1) { return ccam_m_fail(c, "effect_signature"); }
         return ccam_m_bytes_of(c, f.types[ins.args[0]]) != 0;
     }
@@ -887,13 +888,26 @@ bool ccam_m_validate_effect(CCAMMCheck c, CCAMMRFunction f, CCAMMInstr ins) {
         if (!ins.has_dst || ins.args.len() != 0) { return ccam_m_fail(c, "effect_signature"); }
         return ccam_m_is_int(c, f, ins.regs[0]);
     }
+    if (op == "arg" || op == "read_line" || op == "read_bytes") {
+        // G2-2a: arg(i, max), read_line(max) and read_bytes(n) give `bytes tainted?` (None out of
+        // range or at the end of input); a bound out of range, or an argument or line longer
+        // than its bound, stops the program (effect_failed, CWE-789).
+        int nargs = 1;
+        if (op == "arg") { nargs = 2; }
+        if (!ins.has_dst || ins.args.len() != nargs) { return ccam_m_fail(c, "effect_signature"); }
+        for (int a = 0; a < nargs; a += 1) {
+            if (!ccam_m_is_int(c, f, ins.args[a])) { return false; }
+        }
+        return ccam_m_is(c, f, ins.regs[0], ccam_m_t_bytes(CCAM_M_LABEL_TAINTED, true));
+    }
     if (op == "secret_env") {
         // §8: secret_env(name) gives `secret?`. The name is a trusted string.
         if (!ins.has_dst || ins.args.len() != 1) { return ccam_m_fail(c, "effect_signature"); }
         if (!ccam_m_is(c, f, ins.args[0], ccam_m_t_bytes(CCAM_M_LABEL_TRUSTED, false))) { return false; }
         return ccam_m_is(c, f, ins.regs[0], ccam_m_t_bytes(CCAM_M_LABEL_SECRET, true));
     }
-    return ccam_m_fail(c, "undecided:Q-E1");
+    // env and random_bytes: G2-2 part c.
+    return ccam_m_fail(c, "undecided:G2-2c");
 }
 
 bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f,

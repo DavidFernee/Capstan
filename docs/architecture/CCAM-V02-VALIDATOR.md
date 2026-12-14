@@ -263,11 +263,17 @@ The profile's rules, with the reading taken where the text needs one:
 - **Labels** are checked by the independent label checker (§3c), which every program must also
   pass. (In the first pull request of the stack, before the checker existed, only `trusted` was
   admitted.)
-- Effects: `out.write_stdout` and `out.write_stderr` take one byte string, whose label the label
-  checker restricts to `trusted` or `log` (§4 rule 2: terminal output), and give nothing; `out.flush()` and `exit.exit(int)` give nothing;
-  `args.arg_count()` gives `int`; `env.secret_env(bytes trusted)` gives `bytes secret?` (§8). An
-  operation of another kind or name is `unknown_effect`; the remaining operations of the §8 table
-  are undecided (Q-E1).
+- Effects (G1-11, G2-2a): capabilities are the language's authorities, of kinds `stdout`,
+  `stderr`, `stdin`, `args`, `env`, `exit` and `random`. On `stdout` and `stderr`, `print` takes
+  one byte string the label checker restricts to `log`, `write` one restricted to `trusted`
+  (§3c), and `flush()` takes nothing; all give nothing. `exit.exit(int)` gives nothing;
+  `args.arg_count()` gives `int`; `args.arg(int, int)`, `stdin.read_line(int)` and
+  `stdin.read_bytes(int)` give `bytes tainted?`; `env.secret_env(bytes trusted)` gives
+  `bytes secret?` (§8). In the evaluator an index out of range and end of input give `None`;
+  a bound outside 0..2^20, an argument longer than its bound and a line longer than its bound
+  are `effect_failed` with detail `CWE-789`; `read_line` stops at and consumes byte 10. The
+  kinds `out`, `in`, `fs_read` and `fs_write` are `invalid_capability_kind`; `env.env` and
+  `random.random_bytes` are `undecided:G2-2c`; any other operation is `unknown_effect`.
 
 ## 3a. Evaluator
 
@@ -298,8 +304,8 @@ return values or copies (`ccam_m_outcome`, `ccam_m_trace`, `ccam_m_steps`,
   (2^31 for arrays and concatenations) are always met before an allocation could fit in G; this
   is why no trap is needed for a concatenation longer than 2^31, which the profile does not
   name (Q-B1). The largest reachable size after any allocation is kept as `peak_reachable`.
-- **Observable behaviour** (§8, §10) is the trace of effects (`write_stdout`, `write_stderr`,
-  `flush`, with their bytes) and the outcome (`Halt`, `HaltVoid`, `Exit`, or `Trap` with code,
+- **Observable behaviour** (§8, §10) is the trace of effects (`print`, `write` and
+  `flush`, each on standard output or standard error, with their bytes) and the outcome (`Halt`, `HaltVoid`, `Exit`, or `Trap` with code,
   function, instruction index and detail: the reason of an explicit trap, the diagnostic index
   of `check_failed`).
 
@@ -343,7 +349,7 @@ sink:
 
 | Rule | Instructions | Error |
 |---|---|---|
-| Sinks accept only their labels (§4.2) | `write_stdout`, `write_stderr`: `trusted` or `log` | `label_sink` |
+| Sinks accept only their labels (§4.2) | `print`: `log`; `write`: `trusted` | `label_sink` |
 | Secrets are not read (§4.3) | `bytes_at`, `bytes_eq`, `bytes_cmp` on `secret` | `label_secret_read` |
 | | `bytes_len`, `bytes_slice` on `secret` | `undecided:Q-S1` |
 | | `secret_eq` needs two `secret` operands | `undecided:Q-S2` otherwise |
@@ -377,8 +383,8 @@ in force is fail-closed.
 | Q-R3 | `ref_same` is "for policy-grant role binding only", which a validator cannot check; which operand types it takes is not said | **Decided** (G2-5): two non-optional references of one descriptor, giving `bool`, only in policies and authorize (`ref_same_restricted`) |
 | Q-O1 | `unbox` lists no check and names no trap for `None`; and whether `some`/`unwrap` also apply to `int?`/`bool?` | **Decided** (G1-5): `unbox` traps `none_unwrapped`; `some`/`unwrap` for `ref` and `bytes` only |
 | Q-G1 | **Globals.** "A record held in a distinguished root the entry frame receives": as which parameter, with which initial field values? | **Decided** (G1-6): write-once globals set by the init function (profile §5a) |
-| Q-E1 | **Effect signatures.** `arg(i, max)` (result optional? out of range?), `env(name, max)` (an over-long value?), `read_line`/`read_bytes` (labels, optional results, limits), `read_file(path, max)` (the path's label; the path types of 9 December say no string names a place), `write_file` and the "typed writers" (labels; paths), `random_bytes` (label), and when `effect_failed` is raised. Also, for the one admitted operation, `secret_env(name)`: the profile gives neither the name's label (the validator requires `trusted`) nor whether a value too large for the envelope traps `heap_exhausted` (the evaluator allocates it like any byte string, so it can) (review, LOW) | Rejected (`undecided:Q-E1`), except `secret_env` as stated |
-| Q-E2 | §4 makes terminal output accept `trusted` and `log`. The language now separates `print` (computed parts encoded by the compiler) from `stdout_write` (a data channel taking trusted text only). Which does `write_stdout` model, and does `write_stderr` take the same labels? | As the profile says: `trusted` and `log`, for both |
+| Q-E1 | **Effect signatures.** `arg(i, max)` (result optional? out of range?), `env(name, max)` (an over-long value?), `read_line`/`read_bytes` (labels, optional results, limits), `read_file(path, max)` (the path's label; the path types of 9 December say no string names a place), `write_file` and the "typed writers" (labels; paths), `random_bytes` (label), and when `effect_failed` is raised. Also, for the one admitted operation, `secret_env(name)`: the profile gives neither the name's label (the validator requires `trusted`) nor whether a value too large for the envelope traps `heap_exhausted` (the evaluator allocates it like any byte string, so it can) (review, LOW) | **Decided** (G2-2a) for `arg`, `read_line`, `read_bytes` as §3 states; `env`, `random_bytes` wait for G2-2c, files for G2-2b |
+| Q-E2 | §4 makes terminal output accept `trusted` and `log`. The language now separates `print` (computed parts encoded by the compiler) from `stdout_write` (a data channel taking trusted text only). Which does `write_stdout` model, and does `write_stderr` take the same labels? | **Decided** (G1-11): both, as `print` (`log`) and `write` (`trusted`), on `stdout` and `stderr` alike |
 | Q-L1 | **Concatenation labels.** §4 rule 4 defers to SPEC, whose rule depends on whether a trusted operand is fixed text: `LogText` and `CsvText` join only fixed text, while `Html` joins any trusted `string`. CCAM types do not distinguish fixed text | **Decided** (G1-9): as stated; fixed text is a labelled literal, computed text is escaped first |
 | Q-L2 | **`relabel`.** Does it run the named sanitiser (escaping changes the bytes; `validate_*` gives an optional), or only change the label of bytes an `intrinsic` produced? §4's table also lets "any" label become `tainted`, which would let `secret` bytes out through a validator, against rule 3 | Rejected |
 | Q-L3 | **`trust`.** §4 lowers `trust(t, reason)` to an audited `relabel`; the owner has since made `trust()` a compile error in release builds and decided to delete it (S0–S5, 8–9 December) | **Decided** (G1-12): no audited relabel |
