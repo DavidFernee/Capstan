@@ -12,3 +12,4 @@
   gains A4, A5 with decision 17, A6 and opaque result enums. Ends with a numbered list of the
   decisions left for David, all approved as recommended on 14 December (decision 2 of
   14 December): each entry and each list item is marked Approved.
+  G2-17 records an approved refinement: CCAM traps a fixed `exit_status` code instead of `check_failed` with a program-supplied diagnostic.

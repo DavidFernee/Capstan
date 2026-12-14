@@ -466,6 +466,12 @@ gain instructions.*
 
 **G2-17. Q-E3: `exit(code)` outside 0..255.** *Design choice* (a language change too).
 - **Approved** (decision 2 of 14 December). The source side is done separately and first (decision 3 of 14 December, `lane/runtime/exit-status`); CCAM's check uses the same range, CWE and status as that fix, and its vectors are taken from the fix's tests.
+- **Approved refinement** (review session, 14 December): CCAM traps with its own fixed code
+  `exit_status` (detail `CWE-681`) instead of `check_failed` with a program-supplied diagnostic,
+  so a program cannot supply its own message; §10 maps the code to the language's message
+  (`exit status outside 0..255`) and status 101, so the observable output is the same. A main
+  result outside 0..255 is the same check at the process boundary (`main returned an exit
+  status outside 0..255`). Implemented in #1139.
 - **Recommendation:** a code outside 0..255 stops the program as a failed run-time check
   (CWE-681, status 101), in the source and in CCAM (`check_failed` with that diagnostic), in the
   same release (I8). Today the C runtime passes the code to `exit()`, which keeps its low 8 bits,
