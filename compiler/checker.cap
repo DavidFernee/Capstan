@@ -8046,6 +8046,15 @@ bool is_container_type(Type t) {
 // `b.s`): what was taken is then an obligation of its own (carried), and the container still
 // holds the rest.
 void collect_reads(ResFlow f, Node e, bool whole, List<string> out) {
+    if (f.elem_kind > 0 && node_is_pattern(e, f.elem_kind, f.elem_a, f.elem_b)) {
+        // The element a canonical loop takes, followed as the name "$elem" (elements_read).
+        if (whole || !is_container_type(ty_of(e))) {
+            out.push("$elem");
+            List<string> eks = keys_of(f, "$elem");
+            for (int k = 0; k < eks.len(); k += 1) { out.push(eks[k]); }
+        }
+        return;
+    }
     if (e.k == N_VAR) {
         if (whole || !is_container_type(ty_of(e))) {
             out.push(e.s);
@@ -8064,6 +8073,15 @@ void collect_reads(ResFlow f, Node e, bool whole, List<string> out) {
         return;
     }
     if (e.k == N_GETF) {
+        string ep = elem_path(f, e);
+        if (ep != "") {
+            // A field of the element a canonical loop takes, followed as "$elem".
+            if (!is_container_type(ty_of(e)) || whole) {
+                List<string> eu = keys_under(f, "$elem", ep);
+                for (int k = 0; k < eu.len(); k += 1) { out.push(eu[k]); }
+            }
+            return;
+        }
         // A struct local is followed field by field: reading a field that holds an obligation
         // (an enum, or a list or map used whole, or a struct field used whole) reads it.
         if (let rv = root_var(e)) {
@@ -8080,6 +8098,18 @@ void collect_reads(ResFlow f, Node e, bool whole, List<string> out) {
         return;
     }
     for (int j = 0; j < e.kids.len(); j += 1) { collect_reads(f, e.kids[j], true, out); }
+}
+
+// The path of a field access over the element a canonical loop takes (`$elem.s` for `bs[i].s`),
+// or "".
+string elem_path(ResFlow f, Node e) {
+    if (f.elem_kind == 0) { return ""; }
+    if (node_is_pattern(e, f.elem_kind, f.elem_a, f.elem_b)) { return "$elem"; }
+    if (e.k == N_GETF) {
+        string base = elem_path(f, e.kids[0]);
+        if (base != "") { return base + "." + e.s; }
+    }
+    return "";
 }
 
 // ---- struct obligations, field by field ----
@@ -8211,6 +8241,9 @@ struct ResFlow {
     Map<int> params;        // the body's parameters: the caller sees objects they refer to
     Node body;              // the whole body (the canonical map iteration looks up its keys list)
     Map<List<string>> keys; // struct locals and parameters followed field by field (keys_of)
+    int elem_kind;          // while elements_read runs: the canonical pattern, followed as "$elem"
+    string elem_a;
+    string elem_b;
     bool diverged;          // a fixed point was not reached: the body is refused
     List<Map<int>> brk;     // forward: per enclosing loop, the names pending at its breaks
     List<Map<int>> cont;    // forward: per enclosing loop, the names pending at its continues
@@ -8340,7 +8373,7 @@ string canonical_container(ResFlow f, Node s) {
         Node c = s.kids[0];
         if (c.k == N_BIN && c.s == ">" && c.kids[1].k == N_INT && c.kids[1].n == 0 && is_len_of(c.kids[0])) {
             string q = c.kids[0].kids[0].s;
-            if (!changes(s.kids[1], q, "pop") && every_path_reads(s.kids[1].kids, 0, 3, q, "")) { return q; }
+            if (!changes(s.kids[1], q, "pop") && every_path_reads(s.kids[1].kids, 0, 3, q, "") && elements_read(f, s.kids[1], 3, q, "")) { return q; }
         }
         return "";
     }
@@ -8357,8 +8390,8 @@ string canonical_container(ResFlow f, Node s) {
         if (step.k != N_ASSIGN || step.s != "+=" || step.kids[0].k != N_VAR || step.kids[0].s != i || step.kids[1].k != N_INT || step.kids[1].n != 1) { return ""; }
         Node lst = cond.kids[1].kids[0];
         string w = path_root(lst);
-        if (assigns_name(body, i) || changes(body, w, "")) { return ""; }
-        if (every_path_reads(body.kids, 0, 4, store_path_text(lst), i)) {
+        if (assigns_name(body, i) || changes_path(body, w, store_path_text(lst))) { return ""; }
+        if (every_path_reads(body.kids, 0, 4, store_path_text(lst), i) && elements_read(f, body, 4, store_path_text(lst), i)) {
             // A struct followed by its keys: the loop reads the key of that list.
             string key = key_for_path(f, w, store_path_text(lst));
             if (key != "") { return key; }
@@ -8374,11 +8407,81 @@ string canonical_container(ResFlow f, Node s) {
     // The keys of a map: the map read whole is the one m.get(ks[i]) reads.
     string m = map_of_keys(f, xs);
     if (m != "") {
-        if (!changes(body, m, "") && every_path_reads(body.kids, 0, 2, m, xs + "\n" + i)) { return m; }
+        if (!changes(body, m, "") && every_path_reads(body.kids, 0, 2, m, xs + "\n" + i) && elements_read(f, body, 2, m, xs + "\n" + i)) { return m; }
         return "";
     }
-    if (every_path_reads(body.kids, 0, 1, xs, i)) { return xs; }
+    if (every_path_reads(body.kids, 0, 1, xs, i) && elements_read(f, body, 1, xs, i)) { return xs; }
     return "";
+}
+
+// What the loop body takes out each time (the pattern) is a value of its own: it must be read
+// on every path through the body, by the usual rule, before the body ends or a break, continue
+// or return leaves it. A struct element is read when each field that holds an obligation is
+// (`bs[i].s` and `bs[i].t`), a list or map element when it is used whole, an enum element
+// wherever it is evaluated. Taking it into a name (`Box b = bs[i]`) reads it, and the name then
+// holds it. Done by the backward analysis with the pattern as a name of its own, "$elem".
+bool elements_read(ResFlow f, Node body, int kind, string a, string b) {
+    Node? pn = pattern_node(body, kind, a, b);
+    if (let en = pn) {
+        Type t = ty_of(en);
+        if (!discards_enum(f.c, t)) { return true; }
+        int sk = f.elem_kind;
+        string sa = f.elem_a;
+        string sb = f.elem_b;
+        List<string> skeys = keys_of(f, "$elem");
+        bool smust = f.must;
+        f.elem_kind = kind;
+        f.elem_a = a;
+        f.elem_b = b;
+        f.keys.remove("$elem");
+        note_keys(f, "$elem", t);
+        f.must = true;
+        RSet r0 = bw_seq(f, body, 0, rs_none(), rs_none(), rs_none());
+        List<string> need = pend_names(f, "$elem");
+        bool ok = true;
+        for (int i = 0; i < need.len(); i += 1) {
+            if (!rs_has(r0, need[i])) { ok = false; }
+        }
+        f.elem_kind = sk;
+        f.elem_a = sa;
+        f.elem_b = sb;
+        f.keys.remove("$elem");
+        if (skeys.len() > 0) { f.keys.set("$elem", skeys); }
+        f.must = smust;
+        return ok;
+    }
+    return true;
+}
+
+Node? pattern_node(Node e, int kind, string a, string b) {
+    if (node_is_pattern(e, kind, a, b)) { return e; }
+    for (int i = 0; i < e.kids.len(); i += 1) {
+        if (let found = pattern_node(e.kids[i], kind, a, b)) { return found; }
+    }
+    return none;
+}
+
+// Changes to the list at path (`w.xs`) in a field-path loop: assigning to it, to anything above
+// it (`w = ...`) or into it, or a method that changes a collection on it. Changes to other fields
+// of w (`w.n += 1`) are not.
+bool changes_path(Node n, string root, string path) {
+    if (n.k == N_METHOD && n.kids.len() > 0 && path_root(n.kids[0]) == root) {
+        string m = n.s;
+        bool mut = m == "push" || m == "pop" || m == "set" || m == "clear" || m == "remove" || m == "remove_at" || m == "insert" || m == "sort" || m == "append";
+        if (mut && path_under(store_path_text(n.kids[0]), path)) { return true; }
+    }
+    if (n.k == N_ASSIGN && path_root(n.kids[0]) == root) {
+        string t = store_path_text(n.kids[0]);
+        if (path_under(path, t) || path_under(t, path) || path_under_index(t, path)) { return true; }
+    }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        if (changes_path(n.kids[i], root, path)) { return true; }
+    }
+    return false;
+}
+
+bool path_under_index(string t, string path) {
+    return t.len() > path.len() && t.slice(0, path.len()) == path && t.at(path.len()) == '[';
 }
 
 bool is_len_of_field(Node e) {
@@ -8432,6 +8535,16 @@ bool changes(Node n, string x, string allowed) {
 
 // Is pattern `kind` in e: 1, xs[i] (a = xs, b = i); 2, m.get(ks[i]) (a = m, b = "ks\ni");
 // 3, q.pop() (a = q)?
+bool node_is_pattern(Node e, int kind, string a, string b) {
+    if (kind == 1 && e.k == N_INDEX && e.kids[0].k == N_VAR && e.kids[0].s == a && e.kids[1].k == N_VAR && e.kids[1].s == b) { return true; }
+    if (kind == 4 && e.k == N_INDEX && e.kids[0].k == N_GETF && store_path_text(e.kids[0]) == a && e.kids[1].k == N_VAR && e.kids[1].s == b) { return true; }
+    if (kind == 2 && e.k == N_METHOD && e.s == "get" && e.kids.len() == 2 && e.kids[0].k == N_VAR && e.kids[0].s == a) {
+        Node k = e.kids[1];
+        if (k.k == N_INDEX && k.kids[0].k == N_VAR && k.kids[1].k == N_VAR && k.kids[0].s + "\n" + k.kids[1].s == b) { return true; }
+    }
+    return kind == 3 && e.k == N_METHOD && e.s == "pop" && e.kids.len() == 1 && e.kids[0].k == N_VAR && e.kids[0].s == a;
+}
+
 bool has_pattern(Node e, int kind, string a, string b) {
     if (kind == 1 && e.k == N_INDEX && e.kids[0].k == N_VAR && e.kids[0].s == a && e.kids[1].k == N_VAR && e.kids[1].s == b) { return true; }
     if (kind == 2 && e.k == N_METHOD && e.s == "get" && e.kids.len() == 2 && e.kids[0].k == N_VAR && e.kids[0].s == a) {
@@ -9012,7 +9125,7 @@ bool has_call(Node n) {
 // Runs both analyses over a checked body (a function's, a policy's or a test's), with its
 // parameters' names (a parameter holds no obligation until it is given one).
 void check_results_flow(Checker c, Node body, Map<int> params, Node? decl) {
-    ResFlow f = new ResFlow{c: c, fkind: new List<int>(), fnode: new List<Node>(), fnext: new List<int>(), fkill: new List<List<string>>(), report: true, must: true, params: params, body: body, keys: new Map<List<string>>(), diverged: false, brk: new List<Map<int>>(), cont: new List<Map<int>>()};
+    ResFlow f = new ResFlow{c: c, fkind: new List<int>(), fnode: new List<Node>(), fnext: new List<int>(), fkill: new List<List<string>>(), report: true, must: true, params: params, body: body, keys: new Map<List<string>>(), elem_kind: 0, elem_a: "", elem_b: "", diverged: false, brk: new List<Map<int>>(), cont: new List<Map<int>>()};
     collect_keys(f, body);
     if (let d = decl) {
         for (int i = 0; i < d.n && i < d.kids.len(); i += 1) { note_keys(f, d.kids[i].s, ty_of(d.kids[i])); }

@@ -168,7 +168,20 @@ it still holds must be read there in some other way (passed on or returned, for 
   in the same way and `B` changes `q` in no other way: it reads `q`;
 - `for (int i = 0; i < w.f.len(); i += 1) B` over a list in a field of a variable `w` (a path of
   fields), where on every path through `B` the expression `w.f[i]` is evaluated in the same way
-  and `B` neither assigns to `i` nor changes `w`: it reads `w`.
+  and `B` neither assigns to `i` nor changes the list `w.f` (assigns to it, to anything above it
+  such as `w`, or into it, or calls one of the methods above on it); other fields of `w` may
+  change: it reads `w.f`.
+
+In each form, the expression the body evaluates (`xs[i]`, `m.get(ks[i])`, `q.pop()` or
+`w.f[i]`) takes an element, which is a result of its own and shall be read on every path through
+`B`, before `B` ends or a `break`, `continue` or `return` leaves it, by the rules above: an
+element of an enum type, or an optional one, wherever it is evaluated; an element of a list or
+map type when it is used whole; an element of a struct type when each of its fields whose type
+is an obligation type is read (`bs[i].s` and `bs[i].t`), or when it is used whole, for example
+by being given to a variable (`Box b = bs[i];`, after which the variable holds it). Reading
+another field of the element (`bs[i].n`), or calling a method of a list or map on it that reads
+no element (`ll[i].len()`), reads nothing; if the element is not read, the statement does not
+read the container.
 
 No other loop reads a container: a counting `while` (`while (i < xs.len()) { ... i += 1; }`),
 or a take inside an inner loop of the body, which may run no times, does not. A program that

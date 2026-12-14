@@ -774,13 +774,21 @@ are:
 - `while (q.len() > 0) { ... }`, whose body pops (`q.pop()`) on every path in the same way and
   changes `q` in no other way;
 - `for (int i = 0; i < w.xs.len(); i += 1) { ... }` over a list in a field of a local, whose
-  body reads `w.xs[i]` on every path in the same way and changes neither `w` nor `i`.
+  body reads `w.xs[i]` on every path in the same way and changes neither `i` nor the list
+  `w.xs` (no assignment to it, to `w` or into it, and no mutator on it); other fields of `w` may
+  change (`w.n += 1`).
 
 No other loop reads a container: not a counting `while` (`while (i < xs.len()) { ... i += 1; }`),
 nor a take inside an inner loop of the body, which may run no times. Copy the element to a local
 in a canonical body, or pass the container whole to a function.
 
-What each iteration takes out must then be read on every path, by the usual rule. A field or
+What each iteration takes out is a value of its own, which must be read on every path through
+the body, before it ends or a `break`, `continue` or `return` leaves it, by the usual rule: an
+enum element wherever it is evaluated; a list or map element when used whole; a struct element
+when each of its result fields is read (`bs[i].s` and `bs[i].t`) or when it is used whole (for
+example given to a local, `Box b = bs[i];`, which then holds it). Reading another field
+(`bs[i].n`) or calling a method that reads no element (`ll[i].len()`) on it reads nothing, and
+then the loop does not read the container. A field or
 element given a result and replaced by the next statement that touches it, with nothing in
 between that calls or reads the object, is reported as that.
 
