@@ -201,9 +201,11 @@ struct SeachestStatus {
     string reason;
 }
 
-enum SeachestDigest { Ok(List<int> digest, bool approved), Error(string reason) }
-enum SeachestBytes { Ok(List<int> bytes, bool approved), Error(string reason) }
-enum SeachestCheck { Ok(bool valid, bool approved), Error(string reason) }
+// Every result enum is opaque: only this module constructs its values, so no caller can forge a
+// result or its approved-service indicator (SeachestDigest.Ok(d, true) is refused outside api.cap).
+opaque enum SeachestDigest { Ok(List<int> digest, bool approved), Error(string reason) }
+opaque enum SeachestBytes { Ok(List<int> bytes, bool approved), Error(string reason) }
+opaque enum SeachestCheck { Ok(bool valid, bool approved), Error(string reason) }
 
 // An AES-256 key for CMAC (SP 800-38B). For AES-GMAC, use an AEAD key
 // (seachest_gmac): GMAC is GCM with no plaintext, and shares the AEAD key's IV count.
@@ -268,17 +270,17 @@ opaque struct SeachestWrapKey {
     SeachestModule owner;
 }
 
-enum SeachestMacKeyResult { Ok(SeachestMacKey key, bool approved), Error(string reason) }
-enum SeachestCmacKeyResult { Ok(SeachestCmacKey key, bool approved), Error(string reason) }
-enum SeachestWrapKeyResult { Ok(SeachestWrapKey key, bool approved), Error(string reason) }
-enum SeachestAeadKeyResult { Ok(SeachestAeadKey key, bool approved), Error(string reason) }
-enum SeachestSigningKeyResult { Ok(SeachestSigningKey key, bool approved), Error(string reason) }
-enum SeachestKemKeyResult { Ok(SeachestKemKey key, bool approved), Error(string reason) }
+opaque enum SeachestMacKeyResult { Ok(SeachestMacKey key, bool approved), Error(string reason) }
+opaque enum SeachestCmacKeyResult { Ok(SeachestCmacKey key, bool approved), Error(string reason) }
+opaque enum SeachestWrapKeyResult { Ok(SeachestWrapKey key, bool approved), Error(string reason) }
+opaque enum SeachestAeadKeyResult { Ok(SeachestAeadKey key, bool approved), Error(string reason) }
+opaque enum SeachestSigningKeyResult { Ok(SeachestSigningKey key, bool approved), Error(string reason) }
+opaque enum SeachestKemKeyResult { Ok(SeachestKemKey key, bool approved), Error(string reason) }
 // ciphertext goes to the holder of the private key; shared_key is the derived key.
-enum SeachestEncapsulation { Ok(List<int> ciphertext, List<int> shared_key, bool approved), Error(string reason) }
+opaque enum SeachestEncapsulation { Ok(List<int> ciphertext, List<int> shared_key, bool approved), Error(string reason) }
 // ciphertext goes to the holder of the private key; key is an AES-256-GCM key for sealing
 // that never leaves the module.
-enum SeachestAeadEncapsulation { Ok(List<int> ciphertext, SeachestAeadKey key, bool approved), Error(string reason) }
+opaque enum SeachestAeadEncapsulation { Ok(List<int> ciphertext, SeachestAeadKey key, bool approved), Error(string reason) }
 
 // --- The module -------------------------------------------------------------------------
 
