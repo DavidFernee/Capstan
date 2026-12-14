@@ -28,7 +28,8 @@ ROOT = Path(__file__).resolve().parents[1]
 LOWERING: set[str] = set()
 TARGETS = ["bootstrap", "native", "fmt", "lsp"]
 COMPILE = re.compile(r"(capstan0\.py|stage1\.py build|capstanc2? build|capstanc(-n\d)? native|capstanc build)")
-IMPORT = re.compile(r'^\s*import\s+(std\s+)?"([^"]+)"\s*;', re.M)
+# Unanchored (review of #1133): an import anywhere on a line counts.
+IMPORT = re.compile(r'\bimport\s+(std\s+)?"([^"]+)"')
 # `ccam_m` as a name or path part (ccam_m_validate, ccam_m.cap, ccam_m_eval.cap), and CCAMM*;
 # not unrelated names that merely start with the letters (ccam_memory_*).
 FORBIDDEN = re.compile(r"ccam_m(?![a-z0-9])|CCAMM")
@@ -80,6 +81,11 @@ class ProductionBoundary(unittest.TestCase):
             hit = FORBIDDEN.search(path.read_text(encoding="utf-8"))
             self.assertIsNone(hit, f"{rel} mentions {hit.group(0) if hit else ''}: a production module may not "
                                    "build or load a CCAM v0.2-M document (Q-M1 layer 1)")
+
+    def test_test_pins_are_never_production(self):
+        # The test toolchain's pins admit test functions (ccam_test_toolchain); no production
+        # program may be built with them.
+        self.assertNotIn("build/ccam_pins_test.cap", closure(roots()))
 
     def test_the_check_sees_an_import(self):
         # A module that imports the validator is caught through its import, whatever it names.
