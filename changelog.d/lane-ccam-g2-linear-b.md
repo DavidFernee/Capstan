@@ -7,3 +7,5 @@
   overwritten or opened (CWE-1341), and which a call may not lend and move at once. `Secret` and
   host authorities as Move values arrive with A10. The canonical fragment includes the borrowed
   list (spec, Python encoder and vector pins updated).
+  Also: a run-time vector for the protected re-check (CWE-367), and the migration plan records
+  binding for bool, optional and enum roles as a gate on step 2, with a design sketch.
