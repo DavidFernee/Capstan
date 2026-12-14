@@ -9,6 +9,8 @@ const int CCAM_X64_MAX_ARGUMENTS = 6;
 const int CCAM_X64_MAX_NATIVE_INSTRUCTIONS = 8192;
 const int CCAM_X64_MAX_NATIVE_REGISTERS = 65536;
 const int CCAM_X64_MAX_NATIVE_STACK_BYTES = 33554432;
+// The message of the CWE-681 stop for a status outside 0..255 (the C runtime's, without file:line).
+const string CCAM_X64_EXIT_STATUS_MESSAGE = "runtime check failed: main returned an exit status outside 0..255 [CWE-681 prevented]";
 
 export struct CCAMNativeResult {
     bool ok;
@@ -453,6 +455,14 @@ export CCAMNativeResult ccam_x64_emit_linux_elf(
     ccam_x64_line(output, "    testq %rax, %rax");
     ccam_x64_line(output, "    js .Lcap_trap_signal_setup");
     ccam_x64_line(output, "    call " + ccam_x64_function_label(entry_function));
+    if (entry.return_type == CCAM_RETURN_INT) {
+        // main's int result is the process status, which must be in 0..255: the kernel keeps
+        // only its low 8 bits, so 256 would report success. Any other value (negative ones
+        // too, compared unsigned) is a failed run-time check, CWE-681, status 101, as in the
+        // C and native runtimes (decision 3 of 14 December 2026).
+        ccam_x64_line(output, "    cmpq $255, %rax");
+        ccam_x64_line(output, "    ja .Lcap_trap_exit_status");
+    }
     ccam_x64_line(output, "    movq %rax, %rdi");
     ccam_x64_line(output, "    jmp .Lcap_exit");
     for (int f = 0; f < functions.len(); f += 1) {
@@ -489,12 +499,22 @@ export CCAMNativeResult ccam_x64_emit_linux_elf(
     ccam_x64_line(output, ".Lcap_output_failure:");
     ccam_x64_line(output, "    movq $77, %rdi");
     ccam_x64_line(output, "    jmp .Lcap_exit");
+    ccam_x64_line(output, ".Lcap_trap_exit_status:");
+    ccam_x64_line(output, "    movq $1, %rax");
+    ccam_x64_line(output, "    movq $2, %rdi");
+    ccam_x64_line(output, "    leaq cap_exit_status_message(%rip), %rsi");
+    ccam_x64_line(output, "    movq $" + int_to_str(CCAM_X64_EXIT_STATUS_MESSAGE.len() + 1) + ", %rdx");
+    ccam_x64_line(output, "    syscall");
+    ccam_x64_line(output, "    movq $101, %rdi");
+    ccam_x64_line(output, "    jmp .Lcap_exit");
     ccam_x64_line(output, ".Lcap_trap_signal_setup:");
     ccam_x64_line(output, "    movq $78, %rdi");
     ccam_x64_line(output, "    jmp .Lcap_exit");
     ccam_x64_line(output, ".Lcap_exit:");
     ccam_x64_line(output, "    movq $60, %rax");
     ccam_x64_line(output, "    syscall");
+    ccam_x64_line(output, ".section .rodata");
+    ccam_x64_line(output, "cap_exit_status_message: .ascii \"" + CCAM_X64_EXIT_STATUS_MESSAGE + "\\n\"");
     ccam_x64_line(output, ".bss");
     ccam_x64_line(output, ".align 16");
     ccam_x64_line(output, "cap_steps: .zero 8");

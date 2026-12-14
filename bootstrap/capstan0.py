@@ -1860,7 +1860,15 @@ def b_args(max_count, max_arg_bytes, max_total_bytes):
             _panic("command-line argument bytes exceed explicit bound", "CWE-789")
         total += size
     return list(values)
-def b_exit(c): sys.stdout.flush(); sys.exit(c)
+# A status outside 0..255 is a failed run-time check (CWE-681): the environment would see only
+# its low 8 bits, so 256 would report success. The same holds for the value main returns.
+def b_exit(c):
+    if not 0 <= c <= 255: _panic("exit status outside 0..255", "CWE-681")
+    sys.stdout.flush(); sys.exit(c)
+def _main_status(r):
+    if not isinstance(r, int): return 0
+    if not 0 <= r <= 255: _panic("main returned an exit status outside 0..255", "CWE-681")
+    return r
 def b_join(l, sep): return sep.join(l)
 def b_assert(c):
     if not c: _panic("assertion failed", "CWE-617")
@@ -2896,7 +2904,7 @@ class Gen:
         self.emit(0, "if __name__ == '__main__':")
         self.emit(1, "_r = fn_main()")
         self.emit(1, "sys.stdout.flush()")
-        self.emit(1, "sys.exit(_r if isinstance(_r, int) else 0)")
+        self.emit(1, "sys.exit(_main_status(_r))")
         return "\n".join(self.out) + "\n"
 
 

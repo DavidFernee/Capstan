@@ -233,6 +233,12 @@ int main() {
     }
 
     Checker checker = new_checker(context);
+    // The assembler path's main returns the process status, which must be in 0..255 (CWE-681,
+    // checked again at run time by its start-up code). The direct ELF instead reports main's
+    // whole 64-bit result on fd 3 and exits 0; it is evidence for the CCAM tests, offered only
+    // by the test toolchain (bin/capstan-test), so only there is the rule not applied. The CCAM
+    // side of decision 3 of 14 December 2026 (G2-17) is separate work.
+    checker.main_status = !direct;
     checker.seachest_files = members;
     // Which files are privileged (option A, and Seachest's test authority), as the compiler decides
     // it: by their content (compiler/privileged_pin.cap), never by their path.
