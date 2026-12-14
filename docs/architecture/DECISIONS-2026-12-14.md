@@ -58,3 +58,12 @@ David Fernée made these decisions in his conversation with the Claude review se
 3. **The `exit` status is fixed in the language now** (10:05). It has been a live bug: the C
    runtime keeps only the low 8 bits of the status, so `exit(256)` reports success. It is fixed in
    the source language straight away, separately from the CCAM work, as G2-17 specifies.
+4. **Only policies and `authorize` may call a policy** (11:02). An independent review of
+   CCAM's authorisation rules (#1132) found that ordinary code could call a policy directly. A
+   policy reads sensitive fields and returns a `bool`, so repeated calls leak sensitive data one
+   bit at a time. Asked whether that should be allowed, David answered from the governing rule:
+   "vulnerabilities should be inexpressible by design". So:
+   - A policy may be called only from another policy or from `authorize` for that policy.
+   - Anything else is refused at compile time in the source language and by the CCAM
+     validator.
+   - Both land in the same release (decision 9, I8).
