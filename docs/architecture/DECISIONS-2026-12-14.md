@@ -97,3 +97,18 @@ David Fernée made these decisions in his conversation with the Claude review se
    changed so that its macOS hold considers only main's CI workflows. Until that change is on
    main, David approved (20:03) landing trains past the hold, on two conditions: every check on
    the train is green, and main's own CI is green.
+7. **The severity goal is SB-4, scoped to what the language answers for** (22:27–22:28). #1149 (from the
+   Codex lane) proposed a CVSS v4.0 Base ceiling of 3.9. David set the stronger goal himself,
+   if it can be proved: SB-4, every in-scope finding scores 0.0, so all six impacts are None.
+   - "In-scope" means a finding the language is answerable for. That is either a program
+     behaving outside the meaning of its source, at any stage (checker, CCAM, lowering, native
+     code, runtime or host adapters), or an instance of a weakness class Capstan claims to
+     exclude, as the CWE atlas lists. No language can bound the impact of an application that
+     does what its author wrote.
+   - SB-4 is proved one guarantee or weakness class at a time, first for a named profile
+     (Aldis on Linux native). It is a research goal, not a v1.0 release gate.
+   - The review session leads the CVSS work. #1149 is to be split into three parts: the
+     transaction-model results, the CVSS table proofs (as a research appendix kept out of CI),
+     and the release-rule text.
+   - The release-scorecard rule is still undecided: should a release be blocked by any
+     unresolved Medium-or-worse finding in Capstan's own deliverables?
