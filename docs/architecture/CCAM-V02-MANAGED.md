@@ -147,8 +147,10 @@ policy P (SPEC's `Grant<P>`), and a record may be `sensitive`. The validator che
 - **every call of a protected function checks its grant** (review of #1132, B2; the
   coordinator's option a): protected(P) begins with a fixed prologue that reads each field of
   the grant, calls the generated binding policy `P$bound` on the fields and the arguments bound
-  to them (every other parameter bound to exactly one role; a role the function does not take
-  compares the field with itself), `check`s the result with a CWE-639 diagnostic, calls P on
+  to them (the mapping is canonical, as the lowering takes it from the source: for each type, the
+  function's i-th parameter of that type binds P's i-th role of that type; it takes every role of
+  a repeated type or none, SPEC's CWE-639 rule; a role it does not take compares the field with
+  itself; every parameter binds a role; otherwise `protected_roles`), `check`s the result with a CWE-639 diagnostic, calls P on
   the grant's fields again and `check`s that with a CWE-367 diagnostic; nothing precedes it,
   and nothing after it calls P or `P$bound` (`protected_prologue`, `policy_called`).
   `P$bound` (role `bound`, naming P) is the only one for P, in P's module (`binding_duplicate`,
