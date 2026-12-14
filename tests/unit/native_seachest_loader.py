@@ -40,7 +40,8 @@ def expect_no_pin_rejection(cli, workspace, output, aggregate, *sources):
 
 
 def main():
-    cli = (ROOT / "bin/capstan").resolve()
+    # --direct is offered only by the test toolchain (bin/capstan-test).
+    cli = (ROOT / "bin/capstan-test").resolve()
     with tempfile.TemporaryDirectory(prefix="capstan-native-seachest-") as tmp:
         base = Path(tmp)
         for aggregate in (False, True):

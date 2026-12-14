@@ -77,7 +77,8 @@ def check_case(cli, root, aggregate, pinned_bytes, case):
 
 def main():
     repo = Path(sys.argv[1]).resolve()
-    cli = repo / "bin/capstan"
+    # --direct and --direct-aggregate are offered only by the test toolchain (bin/capstan-test).
+    cli = repo / "bin/capstan-test"
     pinned_bytes = (repo / "lib/seachest/sha256.cap").read_bytes()
     cases = ("genuine", "modified", "nested-substitute", "unknown", "normalized", "imported")
 
