@@ -184,9 +184,24 @@ no element (`ll[i].len()`), reads nothing; if the element is not read, the state
 read the container.
 
 No other loop reads a container: a counting `while` (`while (i < xs.len()) { ... i += 1; }`),
-or a take inside an inner loop of the body, which may run no times, does not. A program that
+a take inside an inner loop of the body, which may run no times, and direct nested indexing
+(`ll[i][j]` in an inner loop) do not; for the last, bind the inner list first
+(`List<T> inner = ll[i];`) and iterate over it. A program that
 needs one copies the element to a local in the canonical body, or passes the container whole to
 a function.
+
+On a list or map that may hold a result that has not been read, an operation that can drop an
+element shall not be used unless the element was taken first: the expression statements
+`xs.pop();` and `xs.remove_at(i);`, the method `m.remove(k)` (which yields only a `bool`)
+wherever it appears, `xs.clear()`, an assignment `xs[i] = v`, and `m.set(k, v)`, which may
+replace an entry. The element was taken first if a declaration earlier in the same block, with
+nothing between that changes the container or a name in the index or key, takes it (`T old =
+xs[i];` or `T? old = m.get(k);`, the same index or key written the same way), or if the
+operation is in the first block of `if (let old = m.get(k))`; and, for `m.set(k, v)`, if it is
+in the first block of `if (!m.has(k))`, where nothing is replaced. What was taken is then a
+result of its own, by the rules above. `xs.pop()` as an expression, `xs.remove_at(i)` given to
+a name, and `xs.sort()` drop nothing. A container that holds no unread result may be changed
+freely.
 
 A result given to a field or an element shall also not be replaced by the next statement of the
 same block that touches the same field or element, when the statements between them are

@@ -8145,6 +8145,11 @@ void note_keys(ResFlow f, string name, Type t) {
 
 void collect_keys(ResFlow f, Node n) {
     if (n.k == N_DECL) { note_keys(f, n.s, ty_of(n)); }
+    if (n.k == N_IF && n.n == 1) {
+        // An if (let ...) binding of a struct is followed field by field too.
+        Type ct = ty_of(n.kids[0]);
+        if (ct.k == TY_OPT && ct.args.len() == 1) { note_keys(f, n.s2, ct.args[0]); }
+    }
     for (int i = 0; i < n.kids.len(); i += 1) { collect_keys(f, n.kids[i]); }
 }
 
@@ -8241,6 +8246,7 @@ struct ResFlow {
     Map<int> params;        // the body's parameters: the caller sees objects they refer to
     Node body;              // the whole body (the canonical map iteration looks up its keys list)
     Map<List<string>> keys; // struct locals and parameters followed field by field (keys_of)
+    List<Node> guards;      // the if statements whose first block the forward pass is in
     int elem_kind;          // while elements_read runs: the canonical pattern, followed as "$elem"
     string elem_a;
     string elem_b;
@@ -8844,10 +8850,135 @@ void pend_clear(ResFlow f, Map<int> q, string name) {
     for (int i = 0; i < ks.len(); i += 1) { q.remove(ks[i]); }
 }
 
+// ---- operations that drop an element (review of #1143, under the design principle) ----
+// On a list or map that may hold an unread obligation, an operation that can drop an element
+// drops what it holds: `xs.pop();`, `xs.remove_at(i);` and `m.remove(k)` (which yields only a
+// bool) as statements or anywhere, `xs.clear()`, `xs[i] = v` and `m.set(k, v)`. They are
+// refused unless the element was taken first, so that its obligation moved to a name that must
+// be read: `T old = xs[i];` (or `T? old = m.get(k);`) earlier in the same block, or inside
+// `if (let old = m.get(k)) { ... }`; or, for `m.set(k, v)`, inside `if (!m.has(k)) { ... }`, where
+// nothing is replaced. The language has no map insertion that refuses to overwrite, so that
+// guard is the way to add to a map that holds results. A container nothing unread is in (before
+// the first store, or after a canonical iteration) may be changed freely.
+void check_drops(ResFlow f, Node s, Map<int> p) {
+    int k = s.k;
+    if (k == N_EXPR && s.kids[0].k == N_METHOD) {
+        Node m = s.kids[0];
+        if (m.kids.len() > 0 && (m.s == "pop" || m.s == "remove_at")) {
+            string fix = "take it with if (let x = " + store_path_text(m.kids[0]) + ".pop()) { ... } and read it";
+            if (m.s == "remove_at") { fix = "take it (T x = " + store_path_text(m.kids[0]) + ".remove_at(i);) and read it"; }
+            drop_site(f, s, p, m.kids[0], m, "." + m.s + "() drops an element without reading it", fix);
+        }
+        if (m.kids.len() == 3 && m.s == "set" && ty_of(m.kids[0]).k == TY_MAP) {
+            drop_site(f, s, p, m.kids[0], m, ".set() may replace an entry without reading it", "take the old entry first (if (let old = m.get(k)) { ... }) and read it, or add only under if (!m.has(k)) { ... }: the language has no map insertion that refuses to overwrite");
+        }
+    }
+    if (k == N_ASSIGN && s.s == "=" && s.kids[0].k == N_INDEX) {
+        drop_site(f, s, p, s.kids[0].kids[0], s.kids[0], "this replaces an element without reading it", "take it first (T old = " + store_path_text(s.kids[0].kids[0]) + "[i];) and read it");
+    }
+    List<Node> own = own_exprs(s);
+    for (int i = 0; i < own.len(); i += 1) { drops_in(f, s, p, own[i]); }
+}
+
+// The expressions a statement evaluates itself (not those of the blocks it contains).
+List<Node> own_exprs(Node s) {
+    List<Node> out = new List<Node>();
+    int k = s.k;
+    if (k == N_DECL || k == N_EXPR || k == N_RETURN || k == N_IF || k == N_WHILE || k == N_MATCH) {
+        if (s.kids.len() > 0) { out.push(s.kids[0]); }
+    }
+    if (k == N_ASSIGN) {
+        out.push(s.kids[0]);
+        out.push(s.kids[1]);
+    }
+    if (k == N_FOR && s.kids.len() > 1) { out.push(s.kids[1]); }
+    return out;
+}
+
+void drops_in(ResFlow f, Node s, Map<int> p, Node e) {
+    if (e.k == N_METHOD && e.kids.len() > 0) {
+        if (e.s == "clear") { drop_site(f, s, p, e.kids[0], e, ".clear() drops every element without reading them", "read the collection whole first (iterate over it, or pass it on)"); }
+        if (e.s == "remove" && ty_of(e.kids[0]).k == TY_MAP) { drop_site(f, s, p, e.kids[0], e, ".remove() drops an entry without reading it", "take it first (if (let old = m.get(k)) { ... }) and read it"); }
+    }
+    for (int i = 0; i < e.kids.len(); i += 1) { drops_in(f, s, p, e.kids[i]); }
+}
+
+// Does the container at path may hold an unread obligation here?
+bool container_pending(ResFlow f, Map<int> p, Node path) {
+    string root = path_root(path);
+    if (root == "") { return false; }
+    string key = key_for_path(f, root, store_path_text(path));
+    if (key != "") { return p.has(key); }
+    if (keys_of(f, root).len() > 0) { return false; }
+    return any_pending(f, p, root);
+}
+
+void drop_site(ResFlow f, Node s, Map<int> p, Node container, Node op, string what, string fix) {
+    if (!container_pending(f, p, container)) { return; }
+    if (taken_first(f, s, container, op)) { return; }
+    error_252(f.c, s, "'" + store_path_text(container) + "' may still hold an unread result, and " + what + ", so that result would be ignored; " + fix);
+}
+
+// A text for an index or key expression, to compare one with another: a name, a literal or a
+// path of fields; "" for anything else (which then matches nothing).
+string expr_text(Node e) {
+    if (e.k == N_VAR) { return e.s; }
+    if (e.k == N_INT) { return int_to_str(e.n); }
+    if (e.k == N_STR) { return "\"" + e.s + "\""; }
+    if (e.k == N_GETF) {
+        string b = expr_text(e.kids[0]);
+        if (b != "") { return b + "." + e.s; }
+    }
+    return "";
+}
+
+// The element (or entry) an operation names: the index or key text, or "".
+string op_index_text(Node op) {
+    if (op.k == N_INDEX) { return expr_text(op.kids[1]); }
+    if (op.k == N_METHOD && (op.s == "remove_at" || op.s == "remove" || op.s == "set") && op.kids.len() > 1) { return expr_text(op.kids[1]); }
+    return "";
+}
+
+// Is e a take of that element: c[idx] or c.get(idx)?
+bool takes_element(Node e, string cpath, string idx) {
+    if (e.k == N_INDEX && store_path_text(e.kids[0]) == cpath && expr_text(e.kids[1]) == idx) { return true; }
+    return e.k == N_METHOD && e.s == "get" && e.kids.len() == 2 && store_path_text(e.kids[0]) == cpath && expr_text(e.kids[1]) == idx;
+}
+
+bool taken_first(ResFlow f, Node s, Node container, Node op) {
+    string idx = op_index_text(op);
+    if (idx == "") { return false; }
+    string cpath = store_path_text(container);
+    // Inside if (let old = c.get(idx)), or for set, if (!c.has(idx)).
+    for (int g = f.guards.len() - 1; g >= 0; g -= 1) {
+        Node gi = f.guards[g];
+        if (gi.n == 1 && takes_element(gi.kids[0], cpath, idx)) { return true; }
+        if (op.k == N_METHOD && op.s == "set") {
+            Node c = gi.kids[0];
+            if (gi.n != 1 && c.k == N_NOT && c.kids[0].k == N_METHOD && c.kids[0].s == "has" && c.kids[0].kids.len() == 2
+                && store_path_text(c.kids[0].kids[0]) == cpath && expr_text(c.kids[0].kids[1]) == idx) { return true; }
+        }
+    }
+    // T old = c[idx]; (or c.get(idx)) earlier in the same block, with nothing in between that
+    // changes the container or a name in idx.
+    int top = f.fkind.len() - 1;
+    if (top < 0 || f.fkind[top] != FR_SEQ) { return false; }
+    Node b = f.fnode[top];
+    int here = f.fnext[top] - 1;
+    string root = path_root(container);
+    for (int j = here - 1; j >= 0; j -= 1) {
+        Node st = b.kids[j];
+        if (st.k == N_DECL && takes_element(st.kids[0], cpath, idx)) { return true; }
+        if (changes_path(st, root, cpath) || assigns_name(st, idx)) { return false; }
+    }
+    return false;
+}
+
 // Forward through statement s with p pending before it; returns what is pending after it.
 Map<int> fw_stmt(ResFlow f, Node s, Map<int> p) {
     if (p.has("$dead")) { return p; }
     int k = s.k;
+    if (f.report) { check_drops(f, s, p); }
     if (k == N_DECL) {
         Node? o = carried(f, s.kids[0], p);
         Map<int> q = pf_copy(p);
@@ -8924,7 +9055,9 @@ Map<int> fw_stmt(ResFlow f, Node s, Map<int> p) {
             binds.push(s);
             ends.push(s.s2);
         }
+        f.guards.push(s);
         Map<int> th = fw_block(f, s.kids[1], q, binds, o, ends);
+        f.guards.pop();
         Map<int> el = q;
         if (s.kids.len() > 2) { el = fw_block(f, s.kids[2], q, new List<Node>(), none, new List<string>()); }
         return pf_join(th, el);
@@ -9125,7 +9258,7 @@ bool has_call(Node n) {
 // Runs both analyses over a checked body (a function's, a policy's or a test's), with its
 // parameters' names (a parameter holds no obligation until it is given one).
 void check_results_flow(Checker c, Node body, Map<int> params, Node? decl) {
-    ResFlow f = new ResFlow{c: c, fkind: new List<int>(), fnode: new List<Node>(), fnext: new List<int>(), fkill: new List<List<string>>(), report: true, must: true, params: params, body: body, keys: new Map<List<string>>(), elem_kind: 0, elem_a: "", elem_b: "", diverged: false, brk: new List<Map<int>>(), cont: new List<Map<int>>()};
+    ResFlow f = new ResFlow{c: c, fkind: new List<int>(), fnode: new List<Node>(), fnext: new List<int>(), fkill: new List<List<string>>(), report: true, must: true, params: params, body: body, keys: new Map<List<string>>(), guards: new List<Node>(), elem_kind: 0, elem_a: "", elem_b: "", diverged: false, brk: new List<Map<int>>(), cont: new List<Map<int>>()};
     collect_keys(f, body);
     if (let d = decl) {
         for (int i = 0; i < d.n && i < d.kids.len(); i += 1) { note_keys(f, d.kids[i].s, ty_of(d.kids[i])); }
