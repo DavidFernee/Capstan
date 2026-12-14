@@ -21,6 +21,7 @@ import CapstanVerification.ExplicitTrap
 import CapstanVerification.Visibility
 import CapstanVerification.TransactionTypestate
 import CapstanVerification.SeverityBound
+import CapstanVerification.SB1
 import CapstanVerification.GenerationalHandles
 import CapstanVerification.CollectorSemantics
 import CapstanVerification.ReferenceSemantics
@@ -453,3 +454,6 @@ import CapstanVerification.InjectionValue
 #print axioms CapstanVerification.SeverityBound.commit_requires_decision
 #print axioms CapstanVerification.SeverityBound.abort_after_decision_impossible
 #print axioms CapstanVerification.SeverityBound.successful_path
+#print axioms CapstanVerification.SeverityBound.SB1.exact_table
+#print axioms CapstanVerification.SeverityBound.SB1.tight
+#print axioms CapstanVerification.SeverityBound.SB1.sb1

@@ -30,3 +30,30 @@ Next, establish which source operations correspond to this model, prove trace pr
 ## Reproduce
 
 From verification/lean with the pinned toolchain run `lake build CapstanVerification --wfail` and `lake env lean AxiomAudit.lean`. The root imports the module. The audit reports dependencies of all six results. Reviewers should check the model boundaries separately from proof compilation.
+
+## SB-1 • a sharp Base-score bound for an impact-restricted profile
+
+SB-1 excludes Critical (score at least 9.0). The original 3.9 goal remains separate. This section uses the eleven CVSS v4.0 Base metrics, with all optional metrics undefined. It does not cover Threat or Environmental scoring.
+
+For a fixed pair of impact triples, allow **every** combination of the five remaining Base metrics. Under the checked table, the maximum is below 9.0 exactly when at least one of these statements holds.
+
+1. None of vulnerable-system confidentiality, integrity or availability has High impact.
+2. None of the three subsequent-system impacts is High, and vulnerable-system confidentiality and integrity are not both High.
+
+The first condition alone caps the score at 7.9. Across the union the cap is 8.8 and is attained. Outside the union at least one assignment reaches 9.0 or above. That does not force a particular finding outside the union to be Critical. A more restrictive deployment may justify fewer metric assignments.
+
+### Evidence and trust boundary
+
+- [FIRST specification](https://www.first.org/cvss/v4.0/specification-document), Tables 22 and 24–30. The extraction uses [FIRST's calculator at c5b0d409](https://github.com/FIRSTdotorg/cvss-v4-calculator/tree/c5b0d409ae9f57c44264c6ce5f27d89298e1d32a). [check-sb1.cjs](check-sb1.cjs) enumerates 144 combinations per impact pair and checks each maximum against the embedded data. Of 104,976 assignments, 2,557 rate Critical. Of 729 impact pairs, 344 meet SB-1 uniformly. Counts describe a Cartesian product, not probabilities or observed Capstan findings.
+- [SB1.lean](CapstanVerification/SB1.lean) indexes each triple by 9 × confidentiality + 3 × integrity + availability with None, Low and High encoded as 0, 1 and 2. The index of a pair is 27 × vulnerable + subsequent. Entry i occupies bits 7i through 7i+6 in a natural number and stores tenths. The Lean kernel checks the exact equivalence and bounds for the supplied table. The calculator, extraction and fidelity to FIRST are external dependencies. This is not a verified implementation of FIRST's scoring algorithm.
+- The theorem sb1 transfers the bound to a model with complete ratings, faithful upper bounds and the proved impact restriction. The last premise is a new programme obligation. For a production claim, define the asset and system boundaries independently of the desired result. Derive the six impacts from permitted behaviour and justify completeness, including service loss, effects across boundaries and combinations. Prove the restriction through source, CCAM, native code, runtime and deployment. Do not delete cases from the universe merely because their impacts exceed the rule. If the restriction fails, use independently justified constraints on the other metrics or leave SB-1 open. Transaction ordering by itself does not imply these impact bounds.
+
+### Reproduce the independent table check
+
+From verification/lean, using Node.js and a trusted calculator checkout, run the following in addition to the Lean build and audit above. The script reads the pinned Git objects and executes the calculator code locally. It does not download code.
+
+```sh
+git clone https://github.com/FIRSTdotorg/cvss-v4-calculator.git /tmp/first-sb1
+git -C /tmp/first-sb1 checkout --detach c5b0d409ae9f57c44264c6ce5f27d89298e1d32a
+node check-sb1.cjs /tmp/first-sb1
+```
