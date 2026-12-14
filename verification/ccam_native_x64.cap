@@ -72,6 +72,9 @@ string ccam_x64_output_data_label(int function_index, int instruction_index) {
     return ".Lcap_out_f" + int_to_str(function_index) + "_i" + int_to_str(instruction_index);
 }
 
+// G2-17: as the language's runtime reports a main result outside 0..255 (#1134).
+const string CCAM_X64_MAIN_STATUS_MESSAGE = "runtime check failed: main returned an exit status outside 0..255 [CWE-681 prevented]\n";
+
 void ccam_x64_emit_output_literals(List<string> output, List<CCAMFunction> functions) {
     bool has_literals = false;
     for (int f = 0; f < functions.len(); f += 1) {
@@ -454,6 +457,11 @@ export CCAMNativeResult ccam_x64_emit_linux_elf(
     ccam_x64_line(output, "    js .Lcap_trap_signal_setup");
     ccam_x64_line(output, "    call " + ccam_x64_function_label(entry_function));
     ccam_x64_line(output, "    movq %rax, %rdi");
+    // G2-17 (decision 3 of 14 December): main's result is the process status only within
+    // 0..255; the kernel keeps its low 8 bits, so 256 would report success. Unsigned, so a
+    // negative result is above 255 too. A void main returns 0.
+    ccam_x64_line(output, "    cmpq $255, %rax");
+    ccam_x64_line(output, "    ja .Lcap_trap_main_status");
     ccam_x64_line(output, "    jmp .Lcap_exit");
     for (int f = 0; f < functions.len(); f += 1) {
         if (!ccam_x64_emit_function(output, functions, f)) {
@@ -492,9 +500,26 @@ export CCAMNativeResult ccam_x64_emit_linux_elf(
     ccam_x64_line(output, ".Lcap_trap_signal_setup:");
     ccam_x64_line(output, "    movq $78, %rdi");
     ccam_x64_line(output, "    jmp .Lcap_exit");
+    // The language's message, CWE and status 101 (CWE-681). A failed write of the message
+    // still stops with 101.
+    ccam_x64_line(output, ".Lcap_trap_main_status:");
+    ccam_x64_line(output, "    movq $1, %rax");
+    ccam_x64_line(output, "    movq $2, %rdi");
+    ccam_x64_line(output, "    leaq cap_main_status_message(%rip), %rsi");
+    ccam_x64_line(output, "    movq $" + int_to_str(CCAM_X64_MAIN_STATUS_MESSAGE.len()) + ", %rdx");
+    ccam_x64_line(output, "    syscall");
+    ccam_x64_line(output, "    movq $101, %rdi");
+    ccam_x64_line(output, "    jmp .Lcap_exit");
     ccam_x64_line(output, ".Lcap_exit:");
     ccam_x64_line(output, "    movq $60, %rax");
     ccam_x64_line(output, "    syscall");
+    ccam_x64_line(output, ".section .rodata");
+    ccam_x64_line(output, "cap_main_status_message:");
+    List<string> message = new List<string>();
+    for (int i = 0; i < CCAM_X64_MAIN_STATUS_MESSAGE.len(); i += 1) {
+        message.push(int_to_str(CCAM_X64_MAIN_STATUS_MESSAGE.at(i)));
+    }
+    ccam_x64_line(output, "    .byte " + join(message, ", "));
     ccam_x64_line(output, ".bss");
     ccam_x64_line(output, ".align 16");
     ccam_x64_line(output, "cap_steps: .zero 8");
@@ -635,6 +660,21 @@ test "CCAM x86-64 remainder preserves INT64_MIN modulo negative one" {
         host_start_directory("write,create"),
         "int main() { int minimum = -9223372036854775807 - 1; return minimum % -1; }",
         "build/ccam-native-x64-rem-min.s", 100, 16));
+}
+
+test "CCAM x86-64 backend checks that main returns a status in 0..255 (G2-17, CWE-681)" {
+    // The values of the language's tests (#1134): 256, -1, 2^32 and INT_MAX stop with status
+    // 101 and the language's message; 255 is reported as it is.
+    assert(ccam_x64_write_test_program(host_start_directory("write,create"),
+        "int main() { int s = 255; return s + 1; }", "build/ccam-native-x64-main-256.s", 100, 16));
+    assert(ccam_x64_write_test_program(host_start_directory("write,create"),
+        "int main() { int s = 0; return s - 1; }", "build/ccam-native-x64-main-negative.s", 100, 16));
+    assert(ccam_x64_write_test_program(host_start_directory("write,create"),
+        "int main() { int s = 4294967296; return s; }", "build/ccam-native-x64-main-2-32.s", 100, 16));
+    assert(ccam_x64_write_test_program(host_start_directory("write,create"),
+        "int main() { int s = 9223372036854775807; return s; }", "build/ccam-native-x64-main-max.s", 100, 16));
+    assert(ccam_x64_write_test_program(host_start_directory("write,create"),
+        "int main() { int s = 255; return s; }", "build/ccam-native-x64-main-255.s", 100, 16));
 }
 
 test "CCAM x86-64 backend emits step and call-depth guards" {

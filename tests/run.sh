@@ -1107,6 +1107,17 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lex
     native_run ccam-native-x64-step-limit 73
     native_run ccam-native-x64-depth-limit 74
     native_run ccam-native-x64-uninitialised 75
+    # G2-17: main's result outside 0..255 stops with the language's message and status 101.
+    native_run ccam-native-x64-main-255 255
+    for name in ccam-native-x64-main-256 ccam-native-x64-main-negative ccam-native-x64-main-2-32 ccam-native-x64-main-max; do
+      native_run "$name" 101
+      main_err="$("$tmp/$name" 2>&1 >/dev/null)"
+      if [[ "$main_err" == "runtime check failed: main returned an exit status outside 0..255 [CWE-681 prevented]" ]]; then
+        ok "freestanding $name reports the language's exit-status message (CWE-681)"
+      else
+        bad "freestanding $name exit-status message" "got '$main_err'"
+      fi
+    done
     native_run_output() {
       local name="$1" expected="$2" expected_bytes="$3" status
       if ! grep -Fq 'cmpq $-4, %rax' "$ROOT/build/$name.s" ||

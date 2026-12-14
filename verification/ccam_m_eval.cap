@@ -82,6 +82,8 @@ export struct CCAMMInput {
     List<List<int>> args;
     List<string> env_names;
     List<List<int>> env_values;
+    // G2-2a: the bytes standard input will give, in order.
+    List<int> stdin;
 }
 
 export struct CCAMMConfig {
@@ -132,6 +134,8 @@ export opaque struct CCAMMMachine {
     // The globals record (§5a), or -1; and whether the init function is still running.
     int globals_obj;
     bool in_init;
+    // How much of standard input has been read (G2-2a).
+    int stdin_pos;
     CCAMMConfig config;
     CCAMMInput input;
     List<CCAMMFrame> frames;
@@ -162,7 +166,8 @@ export struct CCAMMMachineResult {
 
 export CCAMMInput ccam_m_input() {
     return new CCAMMInput{
-        args: new List<List<int>>(), env_names: new List<string>(), env_values: new List<List<int>>()
+        args: new List<List<int>>(), env_names: new List<string>(), env_values: new List<List<int>>(),
+        stdin: new List<int>()
     };
 }
 
@@ -212,21 +217,23 @@ export CCAMMMachineResult ccam_m_machine(CCAMMValidated v, CCAMMConfig config, C
     for (int i = 0; i < input.env_values.len(); i += 1) {
         if (!ccam_m_all_bytes(input.env_values[i])) { return ccam_m_machine_error("invalid_input"); }
     }
+    if (!ccam_m_all_bytes(input.stdin)) { return ccam_m_machine_error("invalid_input"); }
     CCAMMProgramCopy p = new CCAMMProgramCopy{
         entry: ccam_m_v_entry(v), globals: ccam_m_v_globals(v), init: ccam_m_v_init(v), manifest: ccam_m_v_manifest(v), descs: ccam_m_v_descs(v),
         literals: ccam_m_v_literals(v), diagnostics: ccam_m_v_diagnostics(v), functions: ccam_m_v_functions(v)
     };
     CCAMMInput own = new CCAMMInput{
         args: ccam_m_copy_bytes_list(input.args), env_names: new List<string>(),
-        env_values: ccam_m_copy_bytes_list(input.env_values)
+        env_values: ccam_m_copy_bytes_list(input.env_values), stdin: new List<int>()
     };
+    for (int i = 0; i < input.stdin.len(); i += 1) { own.stdin.push(input.stdin[i]); }
     for (int i = 0; i < input.env_names.len(); i += 1) { own.env_names.push(input.env_names[i]); }
     CCAMMMachine m = new CCAMMMachine{
         program: p, config: new CCAMMConfig{
         max_steps: config.max_steps, max_depth: config.max_depth,
         heap_guarantee: config.heap_guarantee, collect_every: config.collect_every
         },
-        globals_obj: -1, in_init: false,
+        globals_obj: -1, in_init: false, stdin_pos: 0,
         input: own, frames: new List<CCAMMFrame>(), depth: 0, heap: new List<CCAMMObject>(),
         steps: 0, halted: false, outcome: ccam_m_running(), trace: new List<CCAMMEvent>(),
         peak_reachable: 0, allocations: 0, reclaimed: new List<CCAMMReclaim>(), exit_wipes: 0, collector_defect: false
@@ -908,18 +915,23 @@ bool ccam_m_exec_ret(CCAMMMachine m, CCAMMFrame f, CCAMMInstr ins) {
     return false;
 }
 
+// The largest bound arg, read_line and read_bytes accept (SPEC: a single argument at most
+// 2^20 bytes).
+export const int CCAM_M_MAX_INPUT_BOUND = 1048576;
+
 bool ccam_m_exec_effect(CCAMMMachine m, CCAMMInstr ins) {
     int capreg = ins.regs[ins.regs.len() - 1];
     if (!ccam_m_readable(m, capreg) || !ccam_m_read_all(m, ins.args)) { return false; }
     if (ccam_m_get(m, capreg).kind != CCAM_M_V_CAP) { return ccam_m_fault(m, "invalid_reference"); }
     string op = ins.name;
-    if (op == "write_stdout" || op == "write_stderr") {
+    if (op == "print" || op == "write") {
+        // G1-11: print and write share one ordered stream per capability.
         int o = ccam_m_obj(m, ins.args[0], CCAM_M_OBJ_BYTES);
         if (o < 0) { return false; }
         List<int> b = new List<int>();
         for (int k = 0; k < m.heap[o].bytes.len(); k += 1) { b.push(m.heap[o].bytes[k]); }
         int kind = CCAM_M_EV_STDOUT;
-        if (op == "write_stderr") { kind = CCAM_M_EV_STDERR; }
+        if (ccam_m_get(m, capreg).i == CCAM_M_CAP_STDERR) { kind = CCAM_M_EV_STDERR; }
         m.trace.push(new CCAMMEvent{kind: kind, bytes: b});
         return true;
     }
@@ -928,10 +940,12 @@ bool ccam_m_exec_effect(CCAMMMachine m, CCAMMInstr ins) {
         return true;
     }
     if (op == "exit") {
-        // Exit codes outside 0..255 have no meaning the profile states (Q-E3, review finding M2).
+        // G2-17 (decision 2 of 14 December, matching the language's decision 3): a status
+        // outside 0..255 is a failed run-time check (CWE-681, status 101), since the
+        // environment would see only its low 8 bits and 256 would report success.
         int code = ccam_m_get(m, ins.args[0]).i;
         if (code < 0 || code > 255) {
-            ccam_m_fault_at(m, "effect_failed", "undecided:Q-E3");
+            ccam_m_fault_at(m, "exit_status", "CWE-681");
             return false;
         }
         m.halted = true;
@@ -943,6 +957,48 @@ bool ccam_m_exec_effect(CCAMMMachine m, CCAMMInstr ins) {
     if (op == "arg_count") {
         ccam_m_set(m, ins.regs[0], ccam_m_vint(m.input.args.len()));
         return true;
+    }
+    if (op == "arg") {
+        // G2-2a: None out of range; an argument longer than its bound stops (CWE-789).
+        int i = ccam_m_get(m, ins.args[0]).i;
+        int max = ccam_m_get(m, ins.args[1]).i;
+        if (max < 0 || max > CCAM_M_MAX_INPUT_BOUND) { ccam_m_fault_at(m, "effect_failed", "CWE-789"); return false; }
+        if (i < 0 || i >= m.input.args.len()) {
+            ccam_m_set(m, ins.regs[0], ccam_m_vnone());
+            return true;
+        }
+        if (m.input.args[i].len() > max) { ccam_m_fault_at(m, "effect_failed", "CWE-789"); return false; }
+        List<int> a = new List<int>();
+        for (int k = 0; k < m.input.args[i].len(); k += 1) { a.push(m.input.args[i][k]); }
+        return ccam_m_new_bytes(m, ins.regs[0], a);
+    }
+    if (op == "read_line" || op == "read_bytes") {
+        // G2-2a: read_line(max) gives the next line without its newline; read_bytes(n) up to n
+        // bytes; None at the end of input. A bound out of range, or a line longer than max,
+        // stops (CWE-789).
+        int bound = ccam_m_get(m, ins.args[0]).i;
+        if (bound < 0 || bound > CCAM_M_MAX_INPUT_BOUND) { ccam_m_fault_at(m, "effect_failed", "CWE-789"); return false; }
+        if (m.stdin_pos >= m.input.stdin.len()) {
+            ccam_m_set(m, ins.regs[0], ccam_m_vnone());
+            return true;
+        }
+        List<int> b = new List<int>();
+        int pos = m.stdin_pos;
+        if (op == "read_bytes") {
+            while (pos < m.input.stdin.len() && b.len() < bound) {
+                b.push(m.input.stdin[pos]);
+                pos += 1;
+            }
+        } else {
+            while (pos < m.input.stdin.len() && m.input.stdin[pos] != 10) {
+                if (b.len() == bound) { ccam_m_fault_at(m, "effect_failed", "CWE-789"); return false; }
+                b.push(m.input.stdin[pos]);
+                pos += 1;
+            }
+            if (pos < m.input.stdin.len()) { pos += 1; }
+        }
+        m.stdin_pos = pos;
+        return ccam_m_new_bytes(m, ins.regs[0], b);
     }
     if (op == "secret_env") {
         int o = ccam_m_obj(m, ins.args[0], CCAM_M_OBJ_BYTES);
@@ -998,6 +1054,35 @@ export int ccam_m_steps(CCAMMMachine m) { return m.steps; }
 export int ccam_m_peak_reachable(CCAMMMachine m) { return m.peak_reachable; }
 
 export int ccam_m_heap_objects(CCAMMMachine m) { return m.heap.len(); }
+
+// G2-17: the process status and standard-error text of a finished run, as the language's
+// runtime gives them (§10). `mapped` is false while the machine runs, for a `bool` result, and
+// for the trap codes whose source message this evaluator does not yet produce.
+export struct CCAMMStatus {
+    bool mapped;
+    int status;
+    string stderr;
+}
+
+export const string CCAM_M_EXIT_STATUS_MESSAGE = "runtime check failed: exit status outside 0..255 [CWE-681 prevented]";
+export const string CCAM_M_MAIN_STATUS_MESSAGE = "runtime check failed: main returned an exit status outside 0..255 [CWE-681 prevented]";
+
+export CCAMMStatus ccam_m_status(CCAMMMachine m) {
+    CCAMMOutcome o = m.outcome;
+    if (o.kind == CCAM_M_OUT_HALT_VOID) { return new CCAMMStatus{mapped: true, status: 0, stderr: ""}; }
+    if (o.kind == CCAM_M_OUT_EXIT) { return new CCAMMStatus{mapped: true, status: o.value, stderr: ""}; }
+    if (o.kind == CCAM_M_OUT_HALT && m.program.functions[m.program.entry].return_type.kind == CCAM_M_INT && !m.program.functions[m.program.entry].return_type.optional) {
+        // The value main returns is its status, with the same range as exit.
+        if (o.value < 0 || o.value > 255) {
+            return new CCAMMStatus{mapped: true, status: 101, stderr: CCAM_M_MAIN_STATUS_MESSAGE + "\n"};
+        }
+        return new CCAMMStatus{mapped: true, status: o.value, stderr: ""};
+    }
+    if (o.kind == CCAM_M_OUT_TRAP && o.trap == "exit_status") {
+        return new CCAMMStatus{mapped: true, status: 101, stderr: CCAM_M_EXIT_STATUS_MESSAGE + "\n"};
+    }
+    return new CCAMMStatus{mapped: false, status: -1, stderr: ""};
+}
 
 export CCAMMOutcome ccam_m_outcome(CCAMMMachine m) {
     CCAMMOutcome o = m.outcome;
