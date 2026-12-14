@@ -194,14 +194,40 @@ On a list or map that may hold a result that has not been read, an operation tha
 element shall not be used unless the element was taken first: the expression statements
 `xs.pop();` and `xs.remove_at(i);`, the method `m.remove(k)` (which yields only a `bool`)
 wherever it appears, `xs.clear()`, an assignment `xs[i] = v`, and `m.set(k, v)`, which may
-replace an entry. The element was taken first if a declaration earlier in the same block, with
-nothing between that changes the container or a name in the index or key, takes it (`T old =
-xs[i];` or `T? old = m.get(k);`, the same index or key written the same way), or if the
-operation is in the first block of `if (let old = m.get(k))`; and, for `m.set(k, v)`, if it is
-in the first block of `if (!m.has(k))`, where nothing is replaced. What was taken is then a
-result of its own, by the rules above. `xs.pop()` as an expression, `xs.remove_at(i)` given to
-a name, and `xs.sort()` drop nothing. A container that holds no unread result may be changed
-freely.
+replace an entry. The element was taken first in these cases (the same index or key written the
+same way):
+
+- a declaration earlier in the same block takes it (`T old = xs[i];` or `T? old = m.get(k);`);
+- a statement `if (let old = m.get(k)) { ... }` earlier in the same block takes it;
+- the operation is in the first block of `if (let old = m.get(k))`;
+- for `m.set(k, v)` only, the operation is in the first block of `if (!m.has(k))`, where nothing
+  is replaced.
+
+In each case nothing between the take (or the guard) and the operation shall change the
+container through any name that shares it, pass it to a function, or assign a name the index or
+key uses. The operation shall be the first that changes the container there, and shall not be
+inside a loop that does not also contain the take or the guard. What was taken is then a result
+of its own, by the rules above. `m.set(K, v)` also replaces nothing, and is allowed, when:
+
+- `m` is a variable declared with `new Map<T>()` in the function, and is never assigned, shared
+  with another name, or passed to a function before the set;
+- every key ever stored in `m` is a constant (a literal or a named constant), and all of them
+  differ;
+- no set of `m` is inside a loop.
+
+A computed key still needs one of the forms above. `xs.pop()` as an expression,
+`xs.remove_at(i)` given to a name, and `xs.sort()` drop nothing. A container that holds no
+unread result may be changed freely.
+
+Names that share an object (`ys = xs`, `List<T> ys = b.xs`, `b.xs = xs`, `new Bag{xs: xs}`,
+`outer.push(xs)`) all hold what is stored into it. A result stored through one of them is
+given to every name that shares the object by then, and each of them shall be read as above
+and is subject to the operations above. When the store is inside a loop, every name that may
+ever share the object counts. A parameter of a type that can hold a result may hold the caller's
+unread results. So may a closure's capture, since a closure is a function of its captures. For
+the operations above, such a parameter counts as holding them, so a function that clears or pops
+a list it was given without reading it is refused. Passing a container whole to a function
+otherwise remains a use of it.
 
 A result given to a field or an element shall also not be replaced by the next statement of the
 same block that touches the same field or element, when the statements between them are

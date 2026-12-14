@@ -793,18 +793,47 @@ nor a take inside an inner loop of the body, which may run no times, nor direct 
 (`ll[i][j]` in an inner loop). Copy the element to a local in a canonical body (`List<T> inner =
 ll[i];`), or pass the container whole to a function.
 
-**Dropping elements.** On a list or map that may hold an unread obligation, an operation that can
-drop an element drops the obligation it holds, so it is refused unless the element was taken
-first and is then read by the usual rule: `xs.pop();` and `xs.remove_at(i);` as statements (take
-with `if (let x = xs.pop()) { ... }` or `T x = xs.remove_at(i);`), `m.remove(k)` anywhere (it
-yields only a `bool`), `xs.clear()`, `xs[i] = v` and `m.set(k, v)`. Taken first means a
-declaration earlier in the same block takes the same element (`Saved old = xs[i];`, `Saved? old =
-m.get(k);`) with nothing between that changes the container or the index, or the operation is
-inside `if (let old = m.get(k)) { ... }`. The language has no map insertion that refuses to
-overwrite, so `m.set(k, v)` on a map that may hold results is accepted only after taking the old
-entry or inside `if (!m.has(k)) { ... }`, where nothing is replaced. `xs.sort()` drops nothing.
-A container that holds nothing unread (before its first result, or after a canonical iteration)
-may be changed freely.
+**Dropping elements.** On a list or map that may hold an unread obligation, an operation that
+can drop an element drops the obligation it holds. So it is refused unless the element was taken
+first, and what was taken is then read by the usual rule. The operations are:
+
+- `xs.pop();` and `xs.remove_at(i);` as statements (take with `if (let x = xs.pop()) { ... }` or
+  `T x = xs.remove_at(i);`);
+- `m.remove(k)` anywhere (it yields only a `bool`);
+- `xs.clear()`, `xs[i] = v` and `m.set(k, v)`.
+
+Taken first means one of these, with the same index or key written the same way:
+
+- a declaration earlier in the same block takes the element (`Saved old = xs[i];`,
+  `Saved? old = m.get(k);`);
+- an `if (let old = m.get(k)) { ... }` statement earlier in the same block takes it;
+- the operation is inside `if (let old = m.get(k)) { ... }`;
+- for `m.set(k, v)`, the operation is inside `if (!m.has(k)) { ... }`, where nothing is replaced.
+
+In every case nothing between the take (or guard) and the operation may change the container
+through any name that shares it, pass it to a function, or assign a name the key uses. The
+operation must be the first change there, and not inside a loop the take or guard is outside.
+
+The language has no map insertion that refuses to overwrite. Apart from those forms, `m.set(K, v)`
+is accepted when:
+
+- `m` is a local made with `new Map<T>()`, never assigned, shared or passed to a function before
+  the set;
+- every key ever stored in it is a distinct constant (a literal or a named constant);
+- no set of it is in a loop.
+
+Computed keys need a guard. `xs.sort()` drops nothing. A container that holds nothing unread
+(before its first result, or after a canonical iteration) may be changed freely.
+
+**Shared objects, parameters and closures.**
+- **Shared objects.** Names that share a list, map or struct (`ys = xs`, `List<T> ys = b.xs`,
+  `b.xs = xs`, `new Bag{xs: xs}`, `outer.push(xs)`) all hold what is stored into it. A result
+  stored through one is given to every name sharing the object by then (in a loop, to every name
+  that ever shares it), for both the whole-use rule and the drop rule.
+- **Parameters and closures.** A parameter whose type can hold an obligation counts as holding one
+  for the drop rule only. So a helper that clears, pops or overwrites a caller's results without
+  reading them is refused. A closure is a function of its captures, so the same holds for a
+  captured container. Passing a container whole to a helper stays a visible use otherwise.
 
 What each iteration takes out is a value of its own, which must be read on every path through
 the body, before it ends or a `break`, `continue` or `return` leaves it, by the usual rule: an

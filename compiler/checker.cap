@@ -8321,6 +8321,11 @@ struct ResFlow {
     List<Map<int>> cont;    // forward: per enclosing loop, the names pending at its continues
     bool tracking;          // only the names in track matter (see rs_tracked)
     Map<int> track;
+    List<int> gdepth;       // per guard: the index of the frame of its first block
+    List<Node> al_at;       // aliases: the statements that make two names share an object
+    List<string> al_a;
+    List<string> al_b;
+    bool param_drops;       // a parameter's type can hold an obligation (drops are checked)
 }
 
 // Backward, for each name: on every path from here, is it read before its value is lost? A
@@ -8912,7 +8917,120 @@ Map<int> give_root(ResFlow f, Map<int> q, Node at, string root, string path, Nod
         names.push(key);
     }
     check_store_names(f, at, root, names, o, value, how);
-    return pf_with(q, names);
+    Map<int> out = pf_with(q, names);
+    // Every name that may share the object holds it too (review of #1143, round 8).
+    List<string> al = aliases_at(f, root, at);
+    for (int i = 0; i < al.len(); i += 1) {
+        string a = al[i];
+        if (!(f.params.has(a) && o.k == N_VAR && !is_try_ok(o))) {
+            List<string> an = pend_names(f, a);
+            check_store_names(f, at, a, an, o, value, "shares an object with '" + root + "', which " + how);
+            out = pf_with(out, an);
+        }
+    }
+    return out;
+}
+
+// ---- aliases (review of #1143, round 8) ----
+// A list, map or struct that can hold an obligation is an object that several names can share:
+// `ys = xs`, `List<T> ys = b.xs`, `b.xs = xs`, `new Bag{xs: xs}`, `outer.push(xs)`. Each such
+// statement is recorded, and an obligation stored through one name is held by every name that
+// shares the object by then: through the statements before the store, or through any of them
+// when the store is inside a loop (a sound over-approximation of the order).
+void alias_sources(ResFlow f, Node e, List<string> out) {
+    if (e.k == N_VAR || e.k == N_GETF || e.k == N_INDEX) {
+        Type t = ty_of(e);
+        if (is_container_type(t) && discards_enum(f.c, t)) {
+            if (let rv = root_var(e)) { out.push(rv.s); }
+        }
+        return;
+    }
+    if (e.k == N_NEW || e.k == N_INIT || e.k == N_NEWLIST || e.k == N_ENUMVAL) {
+        for (int i = 0; i < e.kids.len(); i += 1) { alias_sources(f, e.kids[i], out); }
+    }
+}
+
+void collect_aliases(ResFlow f, Node n) {
+    List<string> src = new List<string>();
+    string dst = "";
+    if (n.k == N_DECL && n.kids.len() > 0) {
+        dst = n.s;
+        alias_sources(f, n.kids[0], src);
+    }
+    if (n.k == N_ASSIGN && n.s == "=") {
+        dst = path_root(n.kids[0]);
+        alias_sources(f, n.kids[1], src);
+    }
+    if (adds_to_receiver(n)) {
+        dst = path_root(n.kids[0]);
+        for (int a = 1; a < n.kids.len(); a += 1) { alias_sources(f, n.kids[a], src); }
+    }
+    for (int i = 0; i < src.len(); i += 1) {
+        if (dst != "" && src[i] != dst) {
+            f.al_at.push(n);
+            f.al_a.push(dst);
+            f.al_b.push(src[i]);
+        }
+    }
+    for (int k = 0; k < n.kids.len(); k += 1) { collect_aliases(f, n.kids[k]); }
+}
+
+// Does a come before b in the source? Statements carry no column: the first column of what they
+// contain stands for it. Unknown on one line counts as before (the sound side).
+bool before(Node a, Node b) {
+    if (a.file != b.file || a.line != b.line) { return a.file != b.file || a.line < b.line; }
+    int ca = first_col(a, 0);
+    int cb = first_col(b, 0);
+    return ca == 0 || cb == 0 || ca < cb;
+}
+
+int first_col(Node n, int depth) {
+    if (n.col > 0 || depth > 64) { return n.col; }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        int c = first_col(n.kids[i], depth + 1);
+        if (c > 0) { return c; }
+    }
+    return 0;
+}
+
+bool in_loop(ResFlow f) {
+    for (int j = 0; j < f.fkind.len(); j += 1) {
+        if (f.fkind[j] != FR_SEQ) { return true; }
+    }
+    return false;
+}
+
+// The other names that may share name's object at node at (none: through every recorded
+// statement).
+List<string> aliases_at(ResFlow f, string name, Node? at) {
+    List<string> out = new List<string>();
+    if (f.al_a.len() == 0) { return out; }
+    bool all = true;
+    if (let _a0 = at) { all = in_loop(f); }
+    Map<int> group = new Map<int>();
+    group.set(name, 1);
+    bool grew = true;
+    while (grew) {
+        grew = false;
+        for (int i = 0; i < f.al_a.len(); i += 1) {
+            bool active = all;
+            if (let a1 = at) { if (!active) { active = before(f.al_at[i], a1); } }
+            if (active && group.has(f.al_a[i]) != group.has(f.al_b[i])) {
+                group.set(f.al_a[i], 1);
+                group.set(f.al_b[i], 1);
+                grew = true;
+            }
+        }
+    }
+    List<string> ks = group.keys();
+    for (int k = 0; k < ks.len(); k += 1) {
+        if (ks[k] != name) { out.push(ks[k]); }
+    }
+    return out;
+}
+
+List<string> aliases_of(ResFlow f, string name) {
+    return aliases_at(f, name, none);
 }
 
 Map<int> pend_set(ResFlow f, Map<int> q, string name) {
@@ -8933,11 +9051,16 @@ Map<int> pend_clear(ResFlow f, Map<int> q, string name) {
 // drops what it holds: `xs.pop();`, `xs.remove_at(i);` and `m.remove(k)` (which yields only a
 // bool) as statements or anywhere, `xs.clear()`, `xs[i] = v` and `m.set(k, v)`. They are
 // refused unless the element was taken first, so that its obligation moved to a name that must
-// be read: `T old = xs[i];` (or `T? old = m.get(k);`) earlier in the same block, or inside
-// `if (let old = m.get(k)) { ... }`; or, for `m.set(k, v)`, inside `if (!m.has(k)) { ... }`, where
-// nothing is replaced. The language has no map insertion that refuses to overwrite, so that
-// guard is the way to add to a map that holds results. A container nothing unread is in (before
-// the first store, or after a canonical iteration) may be changed freely.
+// be read: `T old = xs[i];` (or `T? old = m.get(k);`, or `if (let old = m.get(k)) { ... }`)
+// earlier in the same block, or inside `if (let old = m.get(k)) { ... }`; or, for `m.set(k, v)`,
+// inside `if (!m.has(k)) { ... }`, where nothing is replaced. Between the take or guard and the
+// operation nothing may change the container (through any name sharing it), pass it to a
+// function or assign a name in the key, and no loop may come between (taken_first). The
+// language has no map insertion that refuses to overwrite: a guard, or distinct constant keys in
+// a local map (distinct_const_set), is the way to add to a map that holds results. A container
+// nothing unread is in (before the first store, or after a canonical iteration) may be changed
+// freely; a parameter (a closure's capture included) whose type can hold an obligation may hold
+// the caller's, so for these operations it counts as holding one (round 8).
 void check_drops(ResFlow f, Node s, Map<int> p) {
     int k = s.k;
     if (k == N_EXPR && s.kids[0].k == N_METHOD) {
@@ -8948,7 +9071,7 @@ void check_drops(ResFlow f, Node s, Map<int> p) {
             drop_site(f, s, p, m.kids[0], m, "." + m.s + "() drops an element without reading it", fix);
         }
         if (m.kids.len() == 3 && m.s == "set" && ty_of(m.kids[0]).k == TY_MAP) {
-            drop_site(f, s, p, m.kids[0], m, ".set() may replace an entry without reading it", "take the old entry first (if (let old = m.get(k)) { ... }) and read it, or add only under if (!m.has(k)) { ... }: the language has no map insertion that refuses to overwrite");
+            drop_site(f, s, p, m.kids[0], m, ".set() may replace an entry without reading it", "take the old entry first (if (let old = m.get(k)) { ... }, or T? old = m.get(k);) and read it, or add only under if (!m.has(k)) { ... }, or use only distinct constant keys in a local map: the language has no map insertion that refuses to overwrite");
         }
     }
     if (k == N_ASSIGN && s.s == "=" && s.kids[0].k == N_INDEX) {
@@ -8992,9 +9115,132 @@ bool container_pending(ResFlow f, Map<int> p, Node path) {
 }
 
 void drop_site(ResFlow f, Node s, Map<int> p, Node container, Node op, string what, string fix) {
-    if (!container_pending(f, p, container)) { return; }
+    string who = "'" + store_path_text(container) + "' may still hold an unread result";
+    if (!container_pending(f, p, container)) {
+        // A parameter (a closure's captures are its function's parameters) whose type can hold
+        // an obligation may hold the caller's unread results (review of #1143, round 8).
+        if (!(f.params.has(path_root(container)) && discards_enum(f.c, ty_of(container)))) { return; }
+        who = "'" + store_path_text(container) + "' comes from outside this function (a parameter, or a closure's capture), so it may hold unread results";
+    }
     if (taken_first(f, s, container, op)) { return; }
-    error_252(f.c, s, "'" + store_path_text(container) + "' may still hold an unread result, and " + what + ", so that result would be ignored; " + fix);
+    if (op.k == N_METHOD && op.s == "set" && distinct_const_set(f, container, op)) { return; }
+    error_252(f.c, s, who + ", and " + what + ", so that result would be ignored; " + fix);
+}
+
+// The names an index or key expression uses.
+void key_names(Node e, List<string> out) {
+    if (e.k == N_VAR) { out.push(e.s); }
+    for (int i = 0; i < e.kids.len(); i += 1) { key_names(e.kids[i], out); }
+}
+
+// Does statement st, between a take (or guard) and a drop, change the container (through any
+// name that may share it), pass it to a function, or assign a name the key uses?
+bool between_dirty(ResFlow f, Node st, string root, string cpath, List<string> knames) {
+    if (changes_path(st, root, cpath) || passes_whole(st, root)) { return true; }
+    List<string> al = aliases_of(f, root);
+    for (int i = 0; i < al.len(); i += 1) {
+        if (changes(st, al[i], "") || passes_whole(st, al[i])) { return true; }
+    }
+    for (int k = 0; k < knames.len(); k += 1) {
+        if (assigns_name(st, knames[k])) { return true; }
+    }
+    return false;
+}
+
+// Is a path rooted at name an argument of a call in n?
+bool passes_whole(Node n, string name) {
+    if (n.k == N_CALL) {
+        for (int i = 0; i < n.kids.len(); i += 1) {
+            if (path_root(n.kids[i]) == name) { return true; }
+        }
+    }
+    for (int j = 0; j < n.kids.len(); j += 1) {
+        if (passes_whole(n.kids[j], name)) { return true; }
+    }
+    return false;
+}
+
+// From the first block of the guard whose frame is d to the statement checked: only blocks (no
+// loop, which would run the drop again), and nothing dirty before it in any of them.
+bool clean_since(ResFlow f, int d, string root, string cpath, List<string> knames) {
+    for (int j = d; j < f.fkind.len(); j += 1) {
+        if (f.fkind[j] != FR_SEQ) { return false; }
+        Node b = f.fnode[j];
+        for (int i = 0; i + 1 < f.fnext[j]; i += 1) {
+            if (between_dirty(f, b.kids[i], root, cpath, knames)) { return false; }
+        }
+    }
+    return true;
+}
+
+// ---- distinct constant keys (review of #1143, round 8) ----
+// m.set(K, v) cannot replace anything when m is a local map made here with new Map, never
+// assigned, copied or captured, not passed to a function before this set, every key ever stored
+// in it is a constant (a literal, or a named constant), all of them differ, and no set of it is
+// inside a loop.
+struct MapScan {
+    bool ok;
+    int decls;
+    Map<int> seen;
+    Node at;                // the set checked: a call given the map before it may have added any key
+}
+
+string const_key(ResFlow f, Node e) {
+    if (e.k == N_STR) { return "s" + e.s; }
+    if (e.k == N_INT) { return "i" + int_to_str(e.n); }
+    if (e.k == N_VAR && !f.params.has(e.s) && !declares(f.body, e.s)) {
+        if (let d = f.c.consts.get(e.s)) {
+            if (d.kids.len() > 0 && (d.kids[0].k == N_STR || d.kids[0].k == N_INT)) { return const_key(f, d.kids[0]); }
+        }
+    }
+    return "";
+}
+
+bool declares(Node n, string name) {
+    if (n.k == N_DECL && n.s == name) { return true; }
+    if (n.k == N_IF && n.n == 1 && n.s2 == name) { return true; }
+    if (n.k == N_CASE) {
+        for (int b = 0; b + 1 < n.kids.len(); b += 1) {
+            if (n.kids[b].s == name) { return true; }
+        }
+    }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        if (declares(n.kids[i], name)) { return true; }
+    }
+    return false;
+}
+
+bool distinct_const_set(ResFlow f, Node container, Node op) {
+    if (container.k != N_VAR) { return false; }
+    string m = container.s;
+    if (f.params.has(m) || aliases_of(f, m).len() > 0) { return false; }
+    MapScan st = new MapScan{ok: true, decls: 0, seen: new Map<int>(), at: op};
+    scan_map(f, f.body, m, 0, st);
+    return st.ok && st.decls == 1;
+}
+
+void scan_map(ResFlow f, Node n, string m, int loops, MapScan st) {
+    if (!st.ok) { return; }
+    if (n.k == N_DECL && n.s == m) {
+        st.decls += 1;
+        if (n.kids.len() == 0 || n.kids[0].k != N_NEWMAP) { st.ok = false; }
+    }
+    if (n.k == N_IF && n.n == 1 && n.s2 == m) { st.ok = false; }
+    if (n.k == N_ASSIGN && path_root(n.kids[0]) == m) { st.ok = false; }
+    if (n.k == N_CALL) {
+        for (int a = 0; a < n.kids.len(); a += 1) {
+            if (path_root(n.kids[a]) == m && before(n, st.at)) { st.ok = false; }
+        }
+    }
+    if (n.k == N_METHOD && n.kids.len() > 0 && n.kids[0].k == N_VAR && n.kids[0].s == m && n.s == "set") {
+        string key = "";
+        if (n.kids.len() == 3) { key = const_key(f, n.kids[1]); }
+        if (key == "" || loops > 0 || st.seen.has(key)) { st.ok = false; }
+        st.seen.set(key, 1);
+    }
+    int inner = loops;
+    if (n.k == N_WHILE || n.k == N_FOR) { inner = loops + 1; }
+    for (int i = 0; i < n.kids.len(); i += 1) { scan_map(f, n.kids[i], m, inner, st); }
 }
 
 // A text for an index or key expression, to compare one with another: a name, a literal or a
@@ -9027,27 +9273,33 @@ bool taken_first(ResFlow f, Node s, Node container, Node op) {
     string idx = op_index_text(op);
     if (idx == "") { return false; }
     string cpath = store_path_text(container);
-    // Inside if (let old = c.get(idx)), or for set, if (!c.has(idx)).
+    string root = path_root(container);
+    List<string> knames = new List<string>();
+    if (op.kids.len() > 1) { key_names(op.kids[1], knames); }
+    // Inside if (let old = c.get(idx)), or for set, if (!c.has(idx)): the first drop of that
+    // element there, with nothing between the guard and it that changes the container or a name
+    // in idx, and no loop between them.
     for (int g = f.guards.len() - 1; g >= 0; g -= 1) {
         Node gi = f.guards[g];
-        if (gi.n == 1 && takes_element(gi.kids[0], cpath, idx)) { return true; }
+        bool guard = gi.n == 1 && takes_element(gi.kids[0], cpath, idx);
         if (op.k == N_METHOD && op.s == "set") {
             Node c = gi.kids[0];
             if (gi.n != 1 && c.k == N_NOT && c.kids[0].k == N_METHOD && c.kids[0].s == "has" && c.kids[0].kids.len() == 2
-                && store_path_text(c.kids[0].kids[0]) == cpath && expr_text(c.kids[0].kids[1]) == idx) { return true; }
+                && store_path_text(c.kids[0].kids[0]) == cpath && expr_text(c.kids[0].kids[1]) == idx) { guard = true; }
         }
+        if (guard && clean_since(f, f.gdepth[g], root, cpath, knames)) { return true; }
     }
-    // T old = c[idx]; (or c.get(idx)) earlier in the same block, with nothing in between that
-    // changes the container or a name in idx.
+    // T old = c[idx]; (or c.get(idx)), or if (let old = c.get(idx)) { ... }, earlier in the same
+    // block, with nothing in between (the if included) that changes the container or a name in idx.
     int top = f.fkind.len() - 1;
     if (top < 0 || f.fkind[top] != FR_SEQ) { return false; }
     Node b = f.fnode[top];
     int here = f.fnext[top] - 1;
-    string root = path_root(container);
     for (int j = here - 1; j >= 0; j -= 1) {
         Node st = b.kids[j];
         if (st.k == N_DECL && takes_element(st.kids[0], cpath, idx)) { return true; }
-        if (changes_path(st, root, cpath) || assigns_name(st, idx)) { return false; }
+        if (st.k == N_IF && st.n == 1 && takes_element(st.kids[0], cpath, idx)) { return !between_dirty(f, st, root, cpath, knames); }
+        if (between_dirty(f, st, root, cpath, knames)) { return false; }
     }
     return false;
 }
@@ -9056,7 +9308,7 @@ bool taken_first(ResFlow f, Node s, Node container, Node op) {
 Map<int> fw_stmt(ResFlow f, Node s, Map<int> p) {
     if (p.has("$dead")) { return p; }
     int k = s.k;
-    if (f.report && p.has("$any")) { check_drops(f, s, p); }
+    if (f.report && (p.has("$any") || f.param_drops)) { check_drops(f, s, p); }
     if (k == N_DECL) {
         Node? o = carried(f, s.kids[0], p);
         Map<int> q = pend_clear(f, pf_reads(f, p, s.kids[0]), s.s);
@@ -9126,8 +9378,10 @@ Map<int> fw_stmt(ResFlow f, Node s, Map<int> p) {
             ends.push(s.s2);
         }
         f.guards.push(s);
+        f.gdepth.push(f.fkind.len());
         Map<int> th = fw_block(f, s.kids[1], q, binds, o, ends);
         f.guards.pop();
+        f.gdepth.pop();
         Map<int> el = q;
         if (s.kids.len() > 2) { el = fw_block(f, s.kids[2], q, new List<Node>(), none, new List<string>()); }
         return pf_join(th, el);
@@ -9333,10 +9587,14 @@ bool has_call(Node n) {
 // Runs both analyses over a checked body (a function's, a policy's or a test's), with its
 // parameters' names (a parameter holds no obligation until it is given one).
 void check_results_flow(Checker c, Node body, Map<int> params, Node? decl) {
-    ResFlow f = new ResFlow{c: c, fkind: new List<int>(), fnode: new List<Node>(), fnext: new List<int>(), fkill: new List<List<string>>(), report: true, must: true, params: params, body: body, keys: new Map<List<string>>(), guards: new List<Node>(), elem_kind: 0, elem_a: "", elem_b: "", diverged: false, brk: new List<Map<int>>(), cont: new List<Map<int>>(), tracking: false, track: new Map<int>()};
+    ResFlow f = new ResFlow{c: c, fkind: new List<int>(), fnode: new List<Node>(), fnext: new List<int>(), fkill: new List<List<string>>(), report: true, must: true, params: params, body: body, keys: new Map<List<string>>(), guards: new List<Node>(), elem_kind: 0, elem_a: "", elem_b: "", diverged: false, brk: new List<Map<int>>(), cont: new List<Map<int>>(), tracking: false, track: new Map<int>(), gdepth: new List<int>(), al_at: new List<Node>(), al_a: new List<string>(), al_b: new List<string>(), param_drops: false};
     collect_keys(f, body);
+    collect_aliases(f, body);
     if (let d = decl) {
-        for (int i = 0; i < d.n && i < d.kids.len(); i += 1) { note_keys(f, d.kids[i].s, ty_of(d.kids[i])); }
+        for (int i = 0; i < d.n && i < d.kids.len(); i += 1) {
+            note_keys(f, d.kids[i].s, ty_of(d.kids[i]));
+            if (discards_enum(c, ty_of(d.kids[i]))) { f.param_drops = true; }
+        }
     }
     Map<int> _end = fw_block(f, body, new Map<int>(), new List<Node>(), none, new List<string>());
     if (f.diverged) {
