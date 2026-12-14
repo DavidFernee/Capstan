@@ -388,3 +388,49 @@ test "v0.2-M G2-4b: the prologue and the binding policy have their generated sha
     CCAMMValidation v = ccam_m_validate(g.p);
     assert(!v.ok && v.error == "binding_called" && v.function == 0 && v.pc == 6);
 }
+
+test "v0.2-M G2-4b: generated shapes never overwrite a parameter (review of #1132, H1)" {
+    // The reviewer's Neg program: authorize writes P's result into the parameter it then binds,
+    // so the grant would bind `true` where the policy approved `false`.
+    Prog g = prog(none_list(), names("int", "", "", ""), "int");
+    g.p.descriptors.push(t_record("Grant_Neg"));
+    g.p.descriptors[0].grant_of = "Neg";
+    ccam_m_add_field(g.p.descriptors[0], "bool", false);
+    CCAMMFunction neg = role_fn("Neg", "policy", "", names("bool", "bool", "", ""), 1, "bool");
+    neg.instructions.push(ccam_m_op2("not_b", 1, 0));
+    neg.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(neg);
+    CCAMMFunction au = role_fn("authorize_Neg", "authorize", "Neg",
+        names("bool", "ref Grant_Neg", "ref Grant_Neg?", ""), 1, "ref Grant_Neg?");
+    au.instructions.push(ccam_m_call(0, true, "Neg", ccam_m_ints1(0)));          // r0 = Neg(r0)
+    au.instructions.push(ccam_m_branch(0, 2, 5));
+    au.instructions.push(ccam_m_new_record(1, "Grant_Neg", ccam_m_ints1(0)));
+    au.instructions.push(ccam_m_op2("some", 2, 1));
+    au.instructions.push(ccam_m_op1("ret", 2));
+    au.instructions.push(ccam_m_op1("const_none", 2));
+    au.instructions.push(ccam_m_op1("ret", 2));
+    g.p.functions.push(au);
+    emit(g, ccam_m_const_i(0, 0));
+    emit(g, ccam_m_op1("ret", 0));
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "authorize_shape" && v.function == 2);
+    // The same class in the binding policy (its result register is its comparison register)
+    // and in the prologue. (authorize's grant and optional registers differ in type from its
+    // result and from each other, so only the result can alias a parameter.)
+    g = docs();
+    g.p.functions[4].instructions[2] = ccam_m_const_b(2, true);
+    g.p.functions[4].instructions[3] = ccam_m_op1("ret", 2);
+    g.p.functions[4].instructions[4] = ccam_m_const_b(2, false);
+    g.p.functions[4].instructions[5] = ccam_m_op1("ret", 2);
+    assert(verdict(g.p) == "binding_shape");
+    g = docs();
+    g.p.functions[3].instructions[0] = ccam_m_get_field(1, 0, 0);               // overwrites doc
+    g.p.functions[3].instructions[1] = ccam_m_call(4, true, "Owns$bound", ccam_m_ints2(1, 1));
+    g.p.functions[3].instructions[3] = ccam_m_call(5, true, "Owns", ccam_m_ints1(1));
+    v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "protected_prologue" && v.function == 3);
+    g = docs();
+    g.p.functions[3].instructions[3] = ccam_m_call(4, true, "Owns", ccam_m_ints1(3));
+    g.p.functions[3].instructions[4] = ccam_m_check(4, 1);
+    assert(verdict(g.p) == "protected_prologue");
+}

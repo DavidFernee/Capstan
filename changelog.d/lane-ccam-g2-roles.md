@@ -15,3 +15,4 @@
   Every call of a protected function now checks its grant: a fixed prologue binds the grant to
   the arguments through a generated binding policy `P$bound` (CWE-639) and runs the policy again
   (CWE-367), both checked in shape.
+  The generated shapes' destination registers never alias a parameter or each other (review H1).
