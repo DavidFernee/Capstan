@@ -1,0 +1,20 @@
+// expect: error[CWE-252]: the SetAdd that IntSet.add() returns is ignored
+// stage0: refuses: error[CWE-252]
+// spec: types.enum decl.method
+// A method's enum result, as std/collections' sets return SetAdd: dropping it is refused.
+enum SetAdd { Added, AlreadyPresent }
+struct IntSet {
+    List<int> xs;
+    SetAdd add(int x) {
+        for (int i = 0; i < self.xs.len(); i += 1) {
+            if (self.xs[i] == x) { return SetAdd.AlreadyPresent; }
+        }
+        self.xs.push(x);
+        return SetAdd.Added;
+    }
+}
+int main() {
+    IntSet s = new IntSet{xs: new List<int>()};
+    s.add(3);
+    return 0;
+}

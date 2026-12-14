@@ -1,0 +1,15 @@
+// expect: error[CWE-252]: the Saved that Store.put() returns is ignored
+// expect-stage0: CWE-252
+// spec: types.enum decl.method
+// Two structs with a method of one name, one returning an enum and one not: the receiver's type
+// decides, and the enum result may not be dropped.
+enum Saved { Written, Unchanged }
+struct Log { List<int> xs; void put(int x) { self.xs.push(x); } }
+struct Store { List<int> xs; Saved put(int x) { self.xs.push(x); return Saved.Written; } }
+int main() {
+    Log l = new Log{xs: new List<int>()};
+    l.put(1);
+    Store s = new Store{xs: new List<int>()};
+    s.put(2);
+    return 0;
+}

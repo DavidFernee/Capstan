@@ -31,6 +31,12 @@ declaration, nor the name of a constant: a declaration cannot hide another. The 
 implementation reports the violation as `CAP-SHADOW`. Two blocks neither of which contains the
 other may declare variables of the same name.
 
+If the type is an enum type (§7.5), an instance of a generic enum such as `Result<T, E>`
+included, and the initialiser is a call or a `?` expression (§10.3), the variable shall be
+named in some expression in its scope, whatever its name: a variable that is never read would
+discard the result, which §12.4 forbids. The reference implementation reports the violation as
+`CWE-252`.
+
 ### Semantics
 
 A variable declaration evaluates the initialiser, creates a variable and stores the value in
@@ -95,6 +101,14 @@ NOTE In step 5 the index is checked again, because evaluating `e` may have short
 
 An expression used as a statement shall be a call: a function call, a call of a function
 value, or a method call (§13.4).
+
+The type of the call shall not be an enum type (§7.5), an instance of a generic enum such as
+`Result<T, E>` (§8, §10) included: the value of such a call says how the call went, and the
+statement would discard it unread. The same holds for a call in parentheses, and for the
+clauses of a `for` statement (§12.6). There is no form of statement that discards such a
+value; a program examines it with `match` (§12.7), propagates it with `?` (§10.3), or passes it
+on. A function type (§11) is not an enum type. The reference implementation reports a
+violation as `CWE-252`, in every mode.
 
 ### Semantics
 
@@ -167,6 +181,10 @@ scope is the case's block.
 **Exhaustiveness.** Every variant of the enum shall be named by a case, unless the statement
 has an `else` clause. The reference implementation reports a violation as `CWE-478`.
 
+If the subject is a call or a `?` expression, the statement shall have at least one `case`: a
+`match` with only an `else` clause would discard the result without examining it (§12.4). The
+reference implementation reports a violation as `CWE-252`.
+
 ### Semantics
 
 The subject is evaluated once. If a case names the variant of its value, variables for that
@@ -217,3 +235,5 @@ with that value. `return;` completes it without a value.
 {{example: reject/stmt_shadow.cap}}
 
 {{example: reject/stmt_match_not_exhaustive.cap}}
+
+{{example: reject/stmt_ignored_result.cap}}

@@ -266,11 +266,23 @@ void push_scope(Checker c) {
 
 // Leaving a scope reports locals that were declared but never read (CWE-563).
 // A local the compiler made (`$try_ok1`) is not the program's to use.
+// A local that holds a call's Result or other enum and is never read drops that result as surely
+// as a statement would (decision 5 of 11 December 2026): that is error CWE-252 in every build,
+// whatever its name, since a name beginning with `_` would otherwise be a way to ignore one.
 void pop_scope(Checker c) {
     int top = c.depth - 1;
     List<string> names = c.decl_at[top].keys();
     for (int i = 0; i < names.len(); i += 1) {
-        if (!c.used[top].has(names[i]) && names[i].at(0) != '_' && names[i].at(0) != '$') {
+        bool dropped = false;
+        if (!c.used[top].has(names[i]) && names[i].at(0) != '$') {
+            if (let dn = c.decl_at[top].get(names[i])) {
+                if (dn.k == N_DECL && dn.kids.len() > 0 && holds_call_result(dn.kids[0]) && discards_enum(c, ty_of(dn.kids[0]))) {
+                    error_at(c.ctx, dn, "CWE-252", "'" + names[i] + "' holds the " + type_str(ty_of(dn.kids[0])) + " that " + call_text(dn.kids[0]) + " returned, and nothing reads it, so the result is ignored; " + handle_hint(ty_of(dn.kids[0])));
+                    dropped = true;
+                }
+            }
+        }
+        if (!dropped && !c.used[top].has(names[i]) && names[i].at(0) != '_' && names[i].at(0) != '$') {
             if (let at = c.decl_at[top].get(names[i])) {
                 warn_at(c.ctx, at, "CWE-563", "'" + names[i] + "' is never used; remove it, or name it _" + names[i] + " if that is intended");
             }
@@ -6298,6 +6310,11 @@ void check_stmt(Checker c, Node s) {
         if (ex.k != N_CALL && ex.k != N_METHOD && et.k != TY_ERR) {
             error_at(c.ctx, s, "", "expression result is unused");
         }
+        if ((ex.k == N_CALL || ex.k == N_METHOD) && discards_enum(c, et)) {
+            // A Result, or any enum, says how the call went (decision 5 of 11 December 2026): a
+            // statement would drop it unread. In every build; no form of statement ignores one.
+            error_at(c.ctx, s, "CWE-252", "the " + type_str(et) + " that " + call_text(ex) + " returns is ignored; " + handle_hint(et));
+        }
         if (ex.k == N_CALL && (ex.s == "dir_write" || ex.s == "dir_write_json" || ex.s == "dir_write_png" || ex.s == "dir_write_bin" || ex.s == "dir_write_asm" || ex.s == "dir_write_cap" || ex.s == "dir_write_exec" || ex.s == "arg_write" || ex.s == "arg_write_c" || ex.s == "dir_write_c" || ex.s == "dir_write_html" || ex.s == "dir_write_log" || ex.s == "dir_write_csv" || ex.s == "dir_create" || ex.s == "dir_make" || ex.s == "dir_remove" || ex.s == "dir_remove_dir")) {
             warn_at(c.ctx, s, "CWE-252", "result of " + ex.s + "() is ignored; a negative result means nothing was changed");
         }
@@ -6451,6 +6468,11 @@ void check_match(Checker c, Node s) {
                     push_scope(c);
                     for (int b = 0; b < nb && b < vn.kids.len(); b += 1) {
                         declare(c, cs.kids[b], cs.kids[b].s, ty_of(vn.kids[b]));
+                        if (cs.kids[b].s3 == "$try_dropped" && discards_enum(c, ty_of(vn.kids[b]))) {
+                            // `e?;` propagates an Err, and drops the Ok value: refused when that
+                            // value is itself a Result or another enum (decision 5, CWE-252).
+                            error_at(c.ctx, cs.kids[b], "CWE-252", "the " + type_str(ty_of(vn.kids[b])) + " that ? takes out of " + mt.name + ".Ok is ignored; declare a variable for it and match on it");
+                        }
                     }
                     check_block(c, body);
                     pop_scope(c);
@@ -6462,6 +6484,11 @@ void check_match(Checker c, Node s) {
         List<string> missing = new List<string>();
         for (int m = 0; m < en.kids.len(); m += 1) {
             if (!seen.has(en.kids[m].s) && !(fn_value && en.kids[m].s == "Never$")) { missing.push(en.kids[m].s); }
+        }
+        if (has_else && seen.keys().len() == 0 && holds_call_result(s.kids[0]) && discards_enum(c, mt)) {
+            // A match with no case runs its else whatever the call returned: it reads the
+            // result without looking at it, a way of ignoring it (decision 5, CWE-252).
+            error_at(c.ctx, s, "CWE-252", "this match has no case, so the " + type_str(mt) + " that " + call_text(s.kids[0]) + " returns is ignored; handle at least one variant");
         }
         if (missing.len() > 0 && !has_else) {
             error_at(c.ctx, s, "CWE-478", "match on " + mt.name + " does not handle " + join(missing, ", ") + "; add those cases or an else branch");
@@ -7793,6 +7820,45 @@ bool is_generated_name(string name) {
 // The enum a function type was lowered to.
 bool is_fn_enum(string name) {
     return name.len() > 4 && name.slice(0, 4) == "$fn$";
+}
+
+// Ignored results (decision 5 of 11 December 2026): a value of a Result instance or any other
+// enum may not be dropped unread. A function value is lowered to an enum, but the program never
+// wrote one: dropping a closure drops no outcome, so it is not this rule's. An enum that carries
+// a linear value is refused by the linear rule instead, whenever it is dropped (CWE-772, "the
+// ... produced here is never released"), which names what is lost more exactly.
+bool discards_enum(Checker c, Type t) {
+    return t.k == TY_ENUM && !is_fn_enum(t.name) && !contains_linear(c, t);
+}
+
+// What to do with a result that must not be ignored: `?` applies to a Result only.
+string handle_hint(Type t) {
+    string n = type_str(t);
+    if (n.len() > 7 && n.slice(0, 7) == "Result<") { return "match on it, or propagate it with ?"; }
+    return "match on it";
+}
+
+// Is this initialiser a call's result: a call, or the value `e?` took out of a Result (the
+// rewritten `T x = e?;` initialises x from the Ok case's `$try_ok` binding)?
+bool holds_call_result(Node e) {
+    if (e.k == N_CALL || e.k == N_METHOD) { return true; }
+    return e.k == N_VAR && e.s.len() > 7 && e.s.slice(0, 7) == "$try_ok";
+}
+
+// How a diagnostic names a call: `f()`, `.m()`, or `Set.add()` for a method the checker has
+// resolved to its function `Set__add`. The names of instances and of calls through a function
+// value contain `$`; the diagnostics show those by their display forms (display_names).
+string call_text(Node e) {
+    if (e.k == N_METHOD) { return "." + e.s + "()"; }
+    if (e.k == N_VAR) { return "?"; }
+    if (e.s.len() > 6 && e.s.slice(0, 6) == "$apply") { return e.s; }
+    for (int d = 0; d < e.s.len(); d += 1) {
+        if (e.s.at(d) == '$') { return e.s + "()"; }
+    }
+    for (int i = 1; i + 2 < e.s.len(); i += 1) {
+        if (e.s.slice(i, i + 2) == "__") { return e.s.slice(0, i) + "." + e.s.slice(i + 2, e.s.len()) + "()"; }
+    }
+    return e.s + "()";
 }
 
 // ---- module visibility (V0.5-DESIGN.md section 6) ---------------------------------
@@ -9385,7 +9451,9 @@ bool desugar_try(Mono m, MonoEnv env, Node b, int i) {
     Node okv = mk_node(N_VAR, tr.file, tr.line);
     okv.s = po.s;
     if (st.k == N_EXPR && st.kids.len() == 1 && st.kids[0].k == N_TRY) {
-        // `e?;`: the value is dropped.
+        // `e?;`: the value is dropped. If it is itself a Result or another enum, the checker
+        // refuses that (CWE-252, decision 5 of 11 December 2026), as for a call statement.
+        po.s3 = "$try_dropped";
     } else if (st.k == N_TRY) {
         ob.kids.push(okv);
     } else {

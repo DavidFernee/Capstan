@@ -34,6 +34,12 @@ I64MIN_T = -(1 << 63)   # the value stage 0's lexer gives 0x8000000000000000
 LOG_FNS = set()        # functions declared to return LogText (see Parser.log_vars)
 FN_VARS = []           # (name, file, line) of each parameter or variable with a written function type
 FN_FILES = {}          # function or policy name -> (its file, whether it is exported)
+# Ignored results (decision 5 of 11 December 2026): what each function and method returns, so
+# that a call statement dropping a Result or another enum is refused here as the checker refuses
+# it (error[CWE-252]). Each entry is a set of (head of the type, whether it is optional, whether
+# the head is one of the declaration's type parameters).
+FN_RET = {}            # function name -> set of return-type triples
+METHOD_RET = {}        # method name -> set of return-type triples, one per declaring struct or impl
 # Where else a declaration says LogText (see Parser): a string that meets one of these slots is
 # encoded there, and fixed text is taken as written, as the checker's text_meets() arranges.
 LOG_PARAMS = {}        # function -> positions of its LogText parameters
@@ -358,9 +364,12 @@ class Parser:
             elem_log = name in ("List", "Map") and inner == "LogText"
         elif self.at("<"):
             self.skip_type_args()
+        opt = False
         if self.at("?"):
             self.p += 1
+            opt = True
         self.ty_elem_log, self.ty_fn_log, self.ty_fn_ret_log = elem_log, fn_log, fn_ret_log
+        self.ty_opt = opt      # whether the type just parsed is optional (`T?`)
         return name
 
     def note_slot(self, name, ty):
@@ -568,8 +577,9 @@ class Parser:
             target = self.parse_type()
             self.eat("{")
             while not self.at("}"):
-                self.parse_type()
+                mret = (self.parse_type(), self.ty_opt, False)
                 mname = self.ident()
+                METHOD_RET.setdefault(mname, set()).add(mret)
                 ps = self.params()
                 # the receiver is the first parameter; a call passes the rest
                 LOG_METHODS.setdefault(mname, set()).add(tuple(i - 1 for i in self.param_log if i > 0))
@@ -619,8 +629,10 @@ class Parser:
             fields = []
             while not self.at("}"):
                 fty = self.parse_type()
+                fopt = self.ty_opt
                 fname = self.ident()
                 if self.at("("):
+                    METHOD_RET.setdefault(fname, set()).add((fty, fopt, fty in tparams))
                     if fty == "LogText":
                         self.next_ret_log = True
                     ps = ["self"] + self.params()
@@ -660,8 +672,10 @@ class Parser:
             self.p += 1
             self.eat("("); self.ident(); self.eat(")")
         rt = self.parse_type()
+        rt_opt = self.ty_opt
         name = self.ident()
         self.skip_type_params()
+        FN_RET.setdefault(name, set()).add((rt, rt_opt, rt in self.type_params))
         if rt == "LogText":
             LOG_FNS.add(name)
             self.next_ret_log = True
@@ -770,6 +784,7 @@ class Parser:
     def simple_stmt(self, end=";"):
         if self.is_decl_start():
             ty = self.parse_type()
+            ty_opt = self.ty_opt
             self.fn_var(ty, self.peek())
             name = self.ident()
             ty_slot = (self.ty_elem_log, self.ty_fn_log, self.ty_fn_ret_log)
@@ -780,7 +795,8 @@ class Parser:
             self.note_slot(name, ty)
             if ty == "LogText":
                 e = ("logwant", e)
-            return ("decl", name, e)
+            # The declared type's head and whether it is optional, for the ignored-results rule.
+            return ("decl", name, e, ty, ty_opt)
         e = self.expr()
         if self.at("++") or self.at("--"):
             op = "+=" if self.at("++") else "-="
@@ -1116,6 +1132,13 @@ class _Propagate(Exception):
 def fn__try(r):
     if r.v == "Err": raise _Propagate(r)
     return r.vals[0]
+def _kept(v, where):
+    # Ignored results (decision 5 of 11 December 2026): stage 0 could not tell from the
+    # declarations whether this statement's call returns an enum, so it checks the value.
+    # It stops before the statement's value could be dropped, as reject tests' expect-stage0 say.
+    if isinstance(v, _Enum):
+        _panic(where + ": the result is an enum and is ignored; match on it", "CWE-252")
+    return v
 class _Enum:
     __slots__ = ("v", "vals")
     def __init__(self, v, vals): self.v, self.vals = v, vals
@@ -2397,6 +2420,16 @@ METHODS = {
 }
 
 
+def _reads(t, name):
+    """Whether tree `t` names the local `name` (stage 0's names for a local: var, lvar, cvar)."""
+    if isinstance(t, tuple):
+        if len(t) >= 2 and t[0] in ("var", "lvar", "cvar") and t[1] == name:
+            return True
+        return any(_reads(c, name) for c in t)
+    if isinstance(t, list):
+        return any(_reads(c, name) for c in t)
+    return False
+
 def _uses_try(t):
     """Whether a body applies postfix ? itself; a ? inside a closure belongs to the closure."""
     if isinstance(t, tuple):
@@ -2725,8 +2758,69 @@ class Gen:
     def body(self, ind, stmts):
         if not stmts:
             self.emit(ind, "pass")
-        for s in stmts:
+        for i, s in enumerate(stmts):
+            if s[0] == "decl":
+                self.decl_read(s, stmts[i + 1:])
             self.stmt(ind, s)
+
+    # -- ignored results (decision 5 of 11 December 2026, error[CWE-252]) --
+    # Stage 0 has no checker, but a program that drops a Result or another enum would run in the
+    # first compiler it builds, so it refuses what the checker refuses (check_stmt's N_EXPR and
+    # pop_scope): a call statement, or a local that holds a call's result and is never read.
+    # Without types, it knows what a call returns from the declarations: a function's, or every
+    # method of that name. Where that is not enough (a method whose declarations disagree, a
+    # generic result, a call of a function value, or the value `e?;` takes out of a Result),
+    # the statement keeps a check that stops before going on if the value is an enum's.
+
+    def ret_kind(self, sigs):
+        """"enum" if every declaration returns a (non-optional) enum, "no" if none can, else "maybe"."""
+        kinds = {"maybe" if g and not o else ("enum" if (h in self.enums and not o) else "no") for h, o, g in sigs}
+        if not kinds: return "no"
+        return kinds.pop() if len(kinds) == 1 else "maybe"
+
+    def result_kind(self, x):
+        """What a call expression's value can be, for the ignored-results rule."""
+        if not isinstance(x, tuple) or not x: return "no"
+        if x[0] == "call":
+            if x[1] == "_try": return "maybe"          # the Ok value of `e?`
+            if any(x[1] in sc for sc in self.scopes): return "maybe"    # a function value
+            if x[1] in BUILTINS: return "no"
+            return self.ret_kind(FN_RET.get(x[1], set()))
+        if x[0] == "method":
+            if self.enum_ref(x[1]): return "no"        # a variant written as a value
+            if x[2] not in self.methods: return "no"
+            k = self.ret_kind(METHOD_RET.get(x[2], set()))
+            # A built-in method of that name (a List's push) may be the one called.
+            return "maybe" if k == "enum" and x[2] in METHODS else k
+        return "no"
+
+    def call_text(self, x):
+        if x[0] == "method": return f".{x[2]}()"
+        return "?" if x[1] == "_try" else f"{x[1]}()"
+
+    def ignored(self, what):
+        raise SystemExit(f"{self.cur_file or '<constants>'}: error[CWE-252]: {what}; match on it")
+
+    def decl_read(self, s, rest):
+        """A local declared with an enum type from a call, and never read in its scope, drops the
+        call's result (checker: pop_scope). Names are never shadowed, so any use in the rest of
+        its block is a use of this local."""
+        if len(s) < 5 or s[3] not in self.enums or s[4]: return
+        init = s[2]
+        if not (isinstance(init, tuple) and init and init[0] in ("call", "method")): return
+        if init[0] == "call" and init[1] != "_try" and (init[1] in BUILTINS or any(init[1] in sc for sc in self.scopes)): return
+        if init[0] == "method" and self.enum_ref(init[1]): return
+        if not _reads(rest, s[1]):
+            self.ignored(f"'{s[1]}' holds the {s[3]} that {self.call_text(init)} returned, and nothing reads it, so the result is ignored")
+
+    def kept(self, x):
+        """The Python for an expression statement `x;` under the ignored-results rule."""
+        k = self.result_kind(x)
+        if k == "enum":
+            self.ignored(f"the result of {self.call_text(x)} is an enum and is ignored")
+        if k == "maybe":
+            return f"_kept({self.e(x)}, {(self.cur_file or '<constants>') + ': ' + self.call_text(x)!r})"
+        return self.e(x)
 
     def stmt(self, ind, s):
         self.cur_ind = ind
@@ -2775,7 +2869,7 @@ class Gen:
             else:
                 self.emit(ind, f"{self.e(tgt)} = {rhs}")
         elif k == "expr":
-            self.emit(ind, self.e(s[1]))
+            self.emit(ind, self.kept(s[1]))
         elif k == "return":
             self.emit(ind, "return" if s[1] is None else f"return {self.e(s[1])}")
         elif k == "break":
@@ -2808,6 +2902,8 @@ class Gen:
             self.loops.pop()
         elif k == "for":
             self.scopes.append(set())
+            if s[1][0] == "decl":
+                self.decl_read(s[1], [s[2], s[3], s[4]])
             self.stmt(ind, s[1])
             self.emit(ind, f"while {self.e(s[2])}:")
             self.loops.append(s[3])
@@ -2816,6 +2912,12 @@ class Gen:
             self.stmt(ind + 1, s[3])
             self.scopes.pop()
         elif k == "match":
+            subj = s[1]
+            if all(v is None for v, _b, _body in s[2]) and isinstance(subj, tuple) and subj and (
+                    subj[0] == "call" or (subj[0] == "method" and not self.enum_ref(subj[1]))):
+                # A match with no case ignores the enum its subject's call returned (checker:
+                # check_match, CWE-252); a match's subject is always an enum.
+                self.ignored(f"this match has no case, so the result of {self.call_text(subj)} is ignored")
             t = self.fresh()
             self.emit(ind, f"{t} = {self.e(s[1])}")
             first = True

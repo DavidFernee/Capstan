@@ -438,6 +438,10 @@ one may come before. Nor may it stand on the right of `&&` or `||`, which may no
 (`ok && d(1)? > 0`): write an `if`. Several `?` in evaluation order are fine
 (`add(d(1)?, d(2)?)`).
 
+`e?;` on its own propagates an `Err` and drops the `Ok` value, which is allowed unless that value
+is itself an enum (CWE-252, "Ignored results" under "Statements"). A `Result` itself is never
+dropped: a call statement whose value is one is an error.
+
 ## Function types and closures
 
 ```java
@@ -695,6 +699,32 @@ accepted at a time.
 `if (let x = opt) {...} else {...}`, `while (cond) {...}`, `for (init; cond; step) {...}`,
 `return expr;`, `break;`, `continue;`, and expression statements (calls only).
 Braces are required around every body.
+
+**Ignored results (CWE-252).** A call whose value is an enum, `Result<T, E>` or any other
+instance of a generic enum included, says how the call went, and nothing may drop that value
+unread (decision 5 of 11 December 2026). Each of these is an error in every build, with or
+without `--strict` or `--release`, in functions, methods, closures and tests alike:
+
+- a call statement, `f();`, `s.add(x);`, a call of a function value, or the call in
+  parentheses (`(f());`), including a `for` statement's clauses;
+- `e?;` when the value `?` takes out of `Ok` is itself an enum (`Result<SetAdd, E>`): the `Err`
+  would propagate and the `SetAdd` would be dropped;
+- a local declared with such a value from a call or a `?` (`SetAdd r = s.add(x);`) that is never
+  read in its scope, whatever its name: unlike the unused-variable warning (CWE-563), a name
+  beginning with `_` does not exempt it;
+- a `match` on such a call with no `case`, only an `else`, which runs whatever the call returned.
+
+There is deliberately no form that says "ignore this": the program examines the value with
+`match`, propagates it with `?`, or passes it on (assigns it to a variable that is read, passes
+it as an argument, returns it, or compares it). A function value is lowered to an enum but is
+not one in the language, so dropping a returned closure is not this rule's. An enum that carries
+a linear value is refused by the linear rule (CWE-772) wherever it is dropped, which says what
+is lost more exactly. Stage 0 (`bootstrap/capstan0.py`), which has no types, refuses the same
+programs from the declarations (what each function and method returns) and, where those cannot
+tell (a method whose declarations disagree, a generic result, a call of a function value, the
+value of `e?;`), stops with CWE-252 at the statement before the value is dropped. The `int`
+results of `dir_write()` and the other host operations listed under "Warnings" are a separate
+rule, a warning.
 
 ## Expressions
 
@@ -1150,7 +1180,7 @@ claimed to provide that property.
 
 ## Warnings
 
-Warnings are errors under `--strict`. Names starting with `_` are exempt from the unused-variable warning.
+Warnings are errors under `--strict`. Names starting with `_` are exempt from the unused-variable warning, but not from the error for a local that holds a call's enum result and is never read ("Ignored results" under "Statements").
 
 | Code | Warning |
 |---|---|
@@ -1164,7 +1194,7 @@ Warnings are errors under `--strict`. Names starting with `_` are exempt from th
 | CWE-617 | `assert()` outside a test |
 | CWE-783 | `&&` inside `||` without parentheses |
 | CWE-489 | (error in `--release`) a debug switch constant left on |
-| CWE-252 | result of `dir_write()` (and the other `dir_` operations that change a file) ignored |
+| CWE-252 | result of `dir_write()` (and the other `dir_` operations that change a file), `stdout_write()`, `tcp_send()`, `udp_send()` or `display_expect_fd()` ignored: these return an `int` status, and ignoring one is a warning. Ignoring a call's `Result` or other enum value is not a warning but an error in every build ("Ignored results" under "Statements") |
 | CWE-639 | policy ignores one of its parameters |
 | CAP-ROLE | policy compares against a string literal |
 | CAP-TEST | policy without a denial test (an error in every build), or test that asserts nothing |
