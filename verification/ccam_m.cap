@@ -925,7 +925,10 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
             // Review of #1132, M1, decided by David (decision 4 of 14 December): only policies
             // and authorize for P may call policy P; not main, tests, protected functions,
             // other authorizes, or a defunctionalised dispatch function holding P as a value.
-            if (callee.role == "policy" && f.role != "policy" && !(f.role == "authorize" && f.policy_name == callee.name)) {
+            // A protected function's prologue also runs its policy (B2); ccam_m_validate_binding
+            // checks that the call is there and nowhere else in it.
+            bool runs_own = (f.role == "authorize" || f.role == "protected") && f.policy_name == callee.name;
+            if (callee.role == "policy" && f.role != "policy" && f.role != "bound" && !runs_own) {
                 return ccam_m_fail(c, "policy_called");
             }
             // Review of #1132, B3: only test code calls test code.
@@ -1220,7 +1223,7 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         // it was issued for; only in policies and authorize (SPEC: identity is not a general ==).
         if (!ccam_m_shape(c, ins, 3, false, 0, false, false, false)) { return false; }
         if (!ccam_m_regs_ok(c, f, g)) { return false; }
-        if (f.role != "policy" && f.role != "authorize") { return ccam_m_fail(c, "ref_same_restricted"); }
+        if (f.role != "policy" && f.role != "authorize" && f.role != "bound") { return ccam_m_fail(c, "ref_same_restricted"); }
         CCAMMType a = f.types[g[1]];
         CCAMMType b = f.types[g[2]];
         if (a.kind != CCAM_M_REF || a.optional || !ccam_m_type_eq(a, b)) { return ccam_m_fail(c, "type_mismatch"); }
@@ -1273,21 +1276,21 @@ bool ccam_m_validate_roles(CCAMMCheck c, CCAMMResolved r, Map<int> fnames) {
         CCAMMRFunction f = r.functions[i];
         c.function = i;
         string role = f.role;
-        if (role != "" && role != "policy" && role != "protected" && role != "authorize" && role != "test") {
+        if (role != "" && role != "policy" && role != "protected" && role != "authorize" && role != "test" && role != "bound") {
             return ccam_m_fail(c, "invalid_role");
         }
         // Review of #1132, B3: a test function may read sensitive records, so production code
         // must not contain one. Refused until the test toolchain can be told apart (G2-4c's
         // generated pins).
         if (role == "test") { return ccam_m_fail(c, "test_role_restricted"); }
-        if (role == "protected" || role == "authorize") {
+        if (role == "protected" || role == "authorize" || role == "bound") {
             bool ok = false;
             if (let k = fnames.get(f.policy_name)) { ok = r.functions[k].role == "policy"; }
             if (!ok) { return ccam_m_fail(c, "invalid_role"); }
         } else {
             if (f.policy_name != "") { return ccam_m_fail(c, "invalid_role"); }
         }
-        if (role == "policy" && (f.return_type.kind != CCAM_M_BOOL || f.return_type.optional)) {
+        if ((role == "policy" || role == "bound") && (f.return_type.kind != CCAM_M_BOOL || f.return_type.optional)) {
             return ccam_m_fail(c, "policy_signature");
         }
         if (role == "protected") {
@@ -1371,6 +1374,149 @@ bool ccam_m_validate_authorize(CCAMMCheck c, CCAMMResolved r, Map<int> fnames) {
     return true;
 }
 
+// Review of #1132, B2 (coordinator's option a, 14 December): a protected function begins with a
+// fixed prologue, and each policy P has one generated binding policy, P$bound.
+//
+// Prologue of protected(P) F(Grant<P> g, a1, ..., an), for P with k parameters:
+//     j       get_field t_j = g.j                      for j = 0 .. k-1
+//     k       call b1 = P$bound(t_0..t_{k-1}, x_0..x_{k-1})
+//     k+1     check b1, d   (d's CWE is 639: the grant is bound to these arguments)
+//     k+2     call b2 = P(t_0..t_{k-1})
+//     k+3     check b2, e   (e's CWE is 367: the policy still holds now)
+// where each x_j is either t_j (a role F does not take) or one of F's parameters a_i of the same
+// type, and every a_i is bound to exactly one role (SPEC: no unbound parameter). Nothing else may
+// precede it, and nothing after it calls P or P$bound.
+//
+// P$bound(f_0..f_{k-1}, v_0..v_{k-1}) compares each pair and returns their conjunction:
+//     2j      c = cmp_j(j, k+j)                        ref_same for a reference to a record,
+//                                                      eq_i for int, bytes_eq for a byte string
+//     2j+1    branch c, 2j+2, 2k+2
+//     2k      const_b r, true;   2k+1  ret r
+//     2k+2    const_b r, false;  2k+3  ret r
+// It is the only function with role `bound` for P, in P's module, and only a protected prologue
+// for P calls it. Roles of other types (bool, optionals, enums) are refused for now
+// (undecided:binding_type): SPEC compares enums by tag and payload, which needs its own shape.
+bool ccam_m_validate_binding(CCAMMCheck c, CCAMMResolved r, Map<int> fnames) {
+    List<string> seen = new List<string>();
+    for (int i = 0; i < r.functions.len(); i += 1) {
+        CCAMMRFunction f = r.functions[i];
+        if (f.role != "bound") { continue; }
+        c.function = i;
+        for (int k = 0; k < seen.len(); k += 1) {
+            if (seen[k] == f.policy_name) { return ccam_m_fail(c, "binding_duplicate"); }
+        }
+        seen.push(f.policy_name);
+        CCAMMRFunction pol = r.functions[ccam_m_fn_index(fnames, f.policy_name)];
+        if (f.module != pol.module) { return ccam_m_fail(c, "binding_module"); }
+        int k = pol.parameter_count;
+        bool ok = f.parameter_count == 2 * k && f.instructions.len() == 2 * k + 4 && f.return_type.kind == CCAM_M_BOOL && !f.return_type.optional;
+        for (int j = 0; j < k && ok; j += 1) {
+            CCAMMType t = pol.types[j];
+            if (!ccam_m_type_eq(f.types[j], t) || !ccam_m_type_eq(f.types[k + j], t)) { ok = false; }
+        }
+        if (!ok) { return ccam_m_fail(c, "binding_shape"); }
+        int cr = -1;
+        for (int j = 0; j < k; j += 1) {
+            CCAMMType t = pol.types[j];
+            string want = "";
+            if (t.kind == CCAM_M_REF && !t.optional && r.descs[t.desc].kind == CCAM_M_DESC_RECORD) { want = "ref_same"; }
+            if (t.kind == CCAM_M_INT && !t.optional) { want = "eq_i"; }
+            if (t.kind == CCAM_M_BYTES && !t.optional) { want = "bytes_eq"; }
+            if (want == "") { return ccam_m_fail(c, "undecided:binding_type"); }
+            CCAMMInstr cmp = f.instructions[2 * j];
+            CCAMMInstr br = f.instructions[2 * j + 1];
+            if (j == 0) { cr = cmp.regs[0]; }
+            ok = cmp.op == want && cmp.regs[0] == cr && cmp.regs[1] == j && cmp.regs[2] == k + j;
+            ok = ok && br.op == "branch" && br.regs[0] == cr && br.targets[0] == 2 * j + 2 && br.targets[1] == 2 * k + 2;
+            if (!ok) { return ccam_m_fail(c, "binding_shape"); }
+        }
+        List<CCAMMInstr> is = f.instructions;
+        int rr = is[2 * k].regs[0];
+        ok = is[2 * k].op == "const_b" && is[2 * k].flag && is[2 * k + 1].op == "ret" && is[2 * k + 1].regs[0] == rr;
+        ok = ok && is[2 * k + 2].op == "const_b" && !is[2 * k + 2].flag && is[2 * k + 2].regs[0] == rr;
+        ok = ok && is[2 * k + 3].op == "ret" && is[2 * k + 3].regs[0] == rr;
+        if (!ok) { return ccam_m_fail(c, "binding_shape"); }
+    }
+    for (int i = 0; i < r.functions.len(); i += 1) {
+        CCAMMRFunction f = r.functions[i];
+        c.function = i;
+        // Only a protected prologue calls P$bound, and P itself only there (beside policies and
+        // authorize, decision 4).
+        int start = 0;
+        if (f.role == "protected") {
+            if (!ccam_m_validate_prologue(c, r, fnames, f)) { return false; }
+            CCAMMRFunction pol = r.functions[ccam_m_fn_index(fnames, f.policy_name)];
+            start = pol.parameter_count + 4;
+        }
+        for (int k = start; k < f.instructions.len(); k += 1) {
+            int callee = f.callees[k];
+            if (callee < 0) { continue; }
+            c.pc = k;
+            string cr = r.functions[callee].role;
+            if (cr == "bound") { return ccam_m_fail(c, "binding_called"); }
+            if (cr == "policy" && f.role == "protected") { return ccam_m_fail(c, "policy_called"); }
+        }
+        c.pc = -1;
+    }
+    c.function = -1;
+    return true;
+}
+
+int ccam_m_fn_index(Map<int> fnames, string name) {
+    if (let k = fnames.get(name)) { return k; }
+    return -1;
+}
+
+bool ccam_m_validate_prologue(CCAMMCheck c, CCAMMResolved r, Map<int> fnames, CCAMMRFunction f) {
+    CCAMMRFunction pol = r.functions[ccam_m_fn_index(fnames, f.policy_name)];
+    int k = pol.parameter_count;
+    int bi = ccam_m_fn_index(fnames, f.policy_name + "$bound");
+    if (bi < 0 || r.functions[bi].role != "bound" || r.functions[bi].policy_name != pol.name) {
+        return ccam_m_fail(c, "protected_prologue");
+    }
+    if (f.instructions.len() < k + 4) { return ccam_m_fail(c, "protected_prologue"); }
+    List<CCAMMInstr> is = f.instructions;
+    List<int> t = new List<int>();
+    for (int j = 0; j < k; j += 1) {
+        CCAMMInstr gf = is[j];
+        if (gf.op != "get_field" || gf.regs[1] != 0 || gf.imm != j) { return ccam_m_fail(c, "protected_prologue"); }
+        for (int q = 0; q < t.len(); q += 1) {
+            if (t[q] == gf.regs[0]) { return ccam_m_fail(c, "protected_prologue"); }
+        }
+        t.push(gf.regs[0]);
+    }
+    CCAMMInstr cb = is[k];
+    bool ok = cb.op == "call" && cb.name == r.functions[bi].name && cb.has_dst && cb.args.len() == 2 * k;
+    List<int> used = new List<int>(f.parameter_count, 0);
+    for (int j = 0; j < k && ok; j += 1) {
+        if (cb.args[j] != t[j]) { ok = false; }
+        int x = cb.args[k + j];
+        if (x != t[j]) {
+            if (x < 1 || x >= f.parameter_count || !ccam_m_type_eq(f.types[x], pol.types[j])) {
+                ok = false;
+            } else {
+                used[x] = used[x] + 1;
+            }
+        }
+    }
+    for (int x = 1; x < f.parameter_count && ok; x += 1) {
+        if (used[x] != 1) { ok = false; }
+    }
+    ok = ok && ccam_m_is_check(r, is[k + 1], cb.regs[0], 639);
+    CCAMMInstr cp = is[k + 2];
+    ok = ok && cp.op == "call" && cp.name == pol.name && cp.has_dst && cp.args.len() == k;
+    for (int j = 0; j < k && ok; j += 1) {
+        if (cp.args[j] != t[j]) { ok = false; }
+    }
+    ok = ok && ccam_m_is_check(r, is[k + 3], cp.regs[0], 367);
+    if (!ok) { return ccam_m_fail(c, "protected_prologue"); }
+    return true;
+}
+
+bool ccam_m_is_check(CCAMMResolved r, CCAMMInstr ins, int cond, int cwe) {
+    return ins.op == "check" && ins.regs[0] == cond && r.diagnostics[ins.imm].cwe == cwe;
+}
+
 bool ccam_m_is_identity(List<int> args, int n) {
     if (args.len() != n) { return false; }
     for (int k = 0; k < n; k += 1) {
@@ -1414,7 +1560,7 @@ bool ccam_m_validate_policies(CCAMMCheck c, CCAMMResolved r) {
         }
     }
     for (int i = 0; i < n; i += 1) {
-        if (r.functions[i].role == "policy" && acts[i]) {
+        if ((r.functions[i].role == "policy" || r.functions[i].role == "bound") && acts[i]) {
             c.function = i;
             return ccam_m_fail(c, "policy_acts");
         }
@@ -1838,6 +1984,8 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
     // Policies decide and do not act (G2-4b); authorize has its generated shape (review B1).
     if (!ccam_m_validate_policies(c, r)) { return false; }
     if (!ccam_m_validate_authorize(c, r, fnames)) { return false; }
+    // Protected prologues and binding policies (review B2).
+    if (!ccam_m_validate_binding(c, r, fnames)) { return false; }
     // Labels (§4), checked by the independent label checker on the resolved program.
     CCAMMLabelResult lr = ccam_m_check_labels(r.descs, r.functions);
     if (!lr.ok) {
