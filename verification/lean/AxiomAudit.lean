@@ -1,3 +1,4 @@
+import CapstanVerification.TransactionAdmission
 import CapstanVerification.TransactionReturn
 import CapstanVerification.CredentialConfinement
 import CapstanVerification.CredentialVerifierPolicy
@@ -510,3 +511,14 @@ import CapstanVerification.InjectionValue
 #print axioms CapstanVerification.TransactionReturn.run_fits
 #print axioms CapstanVerification.TransactionReturn.terminal_fits
 #print axioms CapstanVerification.TransactionReturn.commit_before_return
+
+#print axioms CapstanVerification.TransactionAdmission.exact_gate
+#print axioms CapstanVerification.TransactionAdmission.admitted
+#print axioms CapstanVerification.TransactionAdmission.rejected
+#print axioms CapstanVerification.TransactionAdmission.trap_atomic
+#print axioms CapstanVerification.TransactionAdmission.run_accounting
+#print axioms CapstanVerification.TransactionAdmission.admitted_trace
+#print axioms CapstanVerification.TransactionAdmission.reply_count
+#print axioms CapstanVerification.TransactionAdmission.next_budget
+#print axioms CapstanVerification.TransactionAdmission.four_steps_reject
+#print axioms CapstanVerification.TransactionAdmission.five_steps_commit

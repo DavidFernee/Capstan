@@ -153,3 +153,18 @@ bin/capstan-test test verification/ccam_assurance_transition_tests.cap
 ```
 
 The generator uses writes and out-of-phase commits to produce every binary reply sequence of length 0 through 4. For each of 31 sequences, fuel and capacity independently range from 0 through 5. Each case runs twice, once up to the return and once including it. All 2,232 comparisons passed for halt status, absence of a return value, trap, steps and exact bytes. The existing transition suite passed 55 tests including imports. The generated suite passed 83 including imports. Counts overlap. Only byte emissions and the trailing void return execute in the Capstan evaluator. The cell and policy remain in Lean.
+
+### Proposed whole-batch admission
+
+[TransactionAdmission.lean](CapstanVerification/TransactionAdmission.lean) checks the full budget before starting. This optional experiment assumes an exclusive snapshot of both counters and an external check whose own cost is excluded. It changes observable behaviour on short budgets, so adopting it needs a design decision.
+
+| Four requests, four bytes free | Existing fragment | Proposed admission |
+|---|---|---|
+| Four steps free | Publishes, emits four replies, then traps on return | Rejects before the first operation |
+| Five steps free | Publishes and returns | Same result and trace |
+
+The gate accepts exactly when the original fragment can finish. Every trap under the gate preserves the entire initial cell, byte trace and counters. Insufficient steps take precedence at admission even if ordinary execution would reach a byte limit first. On success, the original batch determines the final cell. The trace extends the previous bytes by exactly the computed replies. A denied request still consumes a reply and can occur in a successfully returned batch.
+
+For two successive batches of lengths **m** and **n**, after the first succeeds the second fits exactly when the original available budget covered **m + n + 2 steps** and **m + n bytes**. Even an empty batch needs its return step.
+
+The evaluator comparisons above cover the original fragment. The gate exists only in Lean. Shared budgets, concurrent changes, additional instructions and external publication failures require separate treatment. No general rollback or severity claim follows.
