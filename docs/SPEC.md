@@ -1035,7 +1035,9 @@ claimed to provide that property.
   [ROUTES-C1](architecture/ROUTES-C1.md)). The router calls the loader on the request, evaluates
   the policy on the loader's result and, if it holds, calls the handler with the grant; the
   application never writes that `authorize`. So a route without an access check cannot be
-  written (CWE-862):
+  written (CWE-862). The loader and handler are named, not called, but they run, so the module
+  boundary applies to them as to a call: a private function of another file (CAP-PRIVATE), a
+  function internal to Seachest (CWE-284) and a Seachest test service (CWE-489) are refused there:
   - the method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. The pattern is `/` or `/` followed by
     segments, each either a parameter `{name}` filling the whole segment (each name once) or
     static text. Patterns match the normalised request path, so `.` and `..` segments, empty
