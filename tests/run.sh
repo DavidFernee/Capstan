@@ -1012,7 +1012,7 @@ else
   bad "direct CCAM ELF profile validation" "$out"
 fi
 if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
-  if out="$($PY "$ROOT/tests/unit/native_direct_elf.py" "$ROOT/bin/capstan" 2>&1)"; then
+  if out="$($PY "$ROOT/tests/unit/native_direct_elf.py" "$ROOT/bin/capstan-test" 2>&1)"; then
     ok "direct CCAM ELF executes and preserves full-width results and arithmetic traps"
   else
     bad "direct CCAM ELF execution" "$out"
@@ -1137,6 +1137,36 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lex
     else
       bad "capstan native CLI" "source-to-freestanding-ELF build failed"
     fi
+
+    # The status (decision 3 of 14 December 2026): the assembler-backed `capstan native` stops with
+    # CWE-681 and status 101 when main returns a value outside 0..255 (computed, so only the start-up
+    # check sees it), refuses a literal one when compiling, and does not build exit(), which its CCAM
+    # subset lacks. --direct and --direct-aggregate, whose images always exit 0, exist only in
+    # capstan-test: the production CLI refuses them with status 2 and writes nothing.
+    mkdir -p "$tmp/nstatus"; lsfail=""
+    for v in "256:n = 256:101" "-1:n = 0 - 1:101" "2^32:n = 4294967296:101" "255:n = 255:255" "0:n = 0:0"; do
+      label="${v%%:*}"; rest="${v#*:}"; assign="${rest%%:*}"; want="${rest#*:}"
+      printf 'int main() {\n    int n = 7;\n    for (int i = 0; i < 2; i += 1) { %s; }\n    println("before");\n    return n;\n}\n' "$assign" >"$tmp/nstatus/s.cap"
+      rm -f "$tmp/nstatus/s"
+      if ! "$ROOT/bin/capstan" native --root "$tmp/nstatus" "$tmp/nstatus/s.cap" -o "$tmp/nstatus/s" >"$tmp/nstatus/build.out" 2>&1; then lsfail="$lsfail $label:build"; continue; fi
+      "$tmp/nstatus/s" >"$tmp/nstatus/out" 2>"$tmp/nstatus/err"; code=$?
+      if [[ $code -ne $want || "$(cat "$tmp/nstatus/out")" != before ]]; then lsfail="$lsfail $label:status=$code"
+      elif [[ $want -eq 101 ]] && ! grep -qxF "runtime check failed: main returned an exit status outside 0..255 [CWE-681 prevented]" "$tmp/nstatus/err"; then lsfail="$lsfail $label:message"
+      elif [[ $want -ne 101 && -s "$tmp/nstatus/err" ]]; then lsfail="$lsfail $label:stderr"; fi
+    done
+    for bad_src in 'int main() { return 256; }' 'int main() { return -1; }' 'int main() { exit(7); return 0; }'; do
+      printf '%s\n' "$bad_src" >"$tmp/nstatus/r.cap"; rm -f "$tmp/nstatus/r"
+      if "$ROOT/bin/capstan" native --root "$tmp/nstatus" "$tmp/nstatus/r.cap" -o "$tmp/nstatus/r" >"$tmp/nstatus/r.out" 2>&1 || [[ -e "$tmp/nstatus/r" ]]; then lsfail="$lsfail refused($bad_src)"; fi
+    done
+    grep -q 'error\[CWE-681\]' <(printf 'int main() { return 256; }\n' >"$tmp/nstatus/r.cap"; "$ROOT/bin/capstan" native --root "$tmp/nstatus" "$tmp/nstatus/r.cap" -o "$tmp/nstatus/r" 2>&1) || lsfail="$lsfail literal:no-CWE-681"
+    for mode in "--direct" "--direct --direct-aggregate" "--direct --direct-record"; do
+      rm -f "$tmp/nstatus/d"
+      "$ROOT/bin/capstan" native $mode --root "$tmp/nstatus" "$tmp/nstatus/s.cap" -o "$tmp/nstatus/d" >"$tmp/nstatus/d.out" 2>&1; code=$?
+      if [[ $code -ne 2 || -e "$tmp/nstatus/d" ]] || ! grep -q "only in the test toolchain" "$tmp/nstatus/d.out"; then lsfail="$lsfail production($mode)=$code"; fi
+    done
+    if [[ -z "$lsfail" ]]; then
+      ok "capstan native (assembler path): main returning 256, -1 or 2^32 stops with CWE-681 (status 101), 255 and 0 pass; literal statuses and exit() refused; --direct modes only in capstan-test"
+    else bad "capstan native exit status" "wrong for:$lsfail"; fi
 
     if "$ROOT/bin/capstan" native --root "$ROOT" "$ROOT/tests/fixtures/native_reject_parent_import.cap" -o "$tmp/rejected-native" >"$tmp/native-import.out" 2>&1; then
       bad "native CLI import confinement" "parent-directory import was accepted"
@@ -1380,6 +1410,18 @@ expect_reject() {   # dir label
 section "reject: vulnerabilities rejected at compile time"; expect_reject reject
 section "diagnostics: ordinary errors"; expect_reject diagnostics
 
+section "stage 0 refuses what the compiler refuses: calls of policies and policies as values (decision 4)"
+# Stage 0 has no checker, but a call of a policy or a policy used as a value would run in the
+# first compiler it builds; it refuses each of these reject tests before generating any code.
+for f in "$ROOT"/tests/reject/policy_call*.cap "$ROOT"/tests/reject/policy_as_value*.cap "$ROOT"/tests/reject/public_policy_calls_policy.cap; do
+  n="reject/$(basename "$f")"
+  # Stage 0 skips tests (it builds the first compiler, which has none), so a call in one never runs there.
+  [[ "$n" == reject/policy_call_in_test.cap ]] && continue
+  if out="$($PY "$ROOT/bootstrap/capstan0.py" "$tmp/s0r.py" "$f" 2>&1)"; then bad "$n" "stage 0 translated it"
+  elif grep -qF -- "error[CWE-862]: policy '" <<<"$out" || grep -qF -- "is private to" <<<"$out"; then ok "$n  (stage 0: $(tail -1 <<<"$out" | sed 's|^[^ ]* ||' | cut -c1-60)...)"
+  else bad "$n" "stage 0: $(tail -1 <<<"$out")"; fi
+done
+
 section "policy witnesses: the compiler's evaluation of denial tests agrees with the built tests (CWE-863)"
 # Every build is refused unless the compiler has itself evaluated an assert_denied for every
 # policy and found it denied (compiler/checker.cap, "witnesses of refusal"). The guarantee rests
@@ -1618,6 +1660,27 @@ if "$C" build -o "$tmp/oas.c" "$ROOT/tests/native/output_at_stop.cap" >"$tmp/log
   else bad "output before a stop" "lost or wrong status for:$oasfail"; fi
 else bad "output before a stop" "tests/native/output_at_stop.cap did not build: $(head -2 "$tmp/log" "$tmp/cc" 2>/dev/null)"; fi
 
+# The status a program reports (decision 3 of 14 December 2026): 0..255 reaches the environment
+# unchanged, from exit() or from main's result; any other value stops the program with CWE-681
+# and status 101 instead of reporting its low 8 bits (256 as success, -1 as 255). The C build and
+# stage 0; the native section compares the native build with the C build on the same runs.
+if "$C" build -o "$tmp/xst.c" "$ROOT/tests/native/exit_status.cap" >"$tmp/log" 2>&1 && "$CC" $WFLAGS "$tmp/xst.c" -o "$tmp/xst" 2>"$tmp/cc" &&
+   $PY "$ROOT/bootstrap/capstan0.py" "$tmp/xst0.py" "$ROOT/tests/native/exit_status.cap" >"$tmp/log" 2>&1; then
+  xfail=""
+  for m in exit return; do for v in 0:0 255:255 256:101 -1:101 4294967296:101 9223372036854775807:101; do
+    val="${v%%:*}"; want="${v#*:}"
+    for how in c s0; do
+      if [[ $how == c ]]; then err="$("$tmp/xst" "$m" "$val" 2>&1 >/dev/null)"; code=$?
+      else err="$($PY "$tmp/xst0.py" "$m" "$val" 2>&1 >/dev/null)"; code=$?; fi
+      if [[ $code -ne $want ]]; then xfail="$xfail $how:$m($val)=$code"
+      elif [[ $want -eq 101 ]] && ! grep -qF -- "[CWE-681 prevented]" <<<"$err"; then xfail="$xfail $how:$m($val):no-CWE-681"
+      elif [[ $want -ne 101 && -n "$err" ]]; then xfail="$xfail $how:$m($val):stderr"; fi
+    done
+  done; done
+  if [[ -z "$xfail" ]]; then ok "exit status: 0 and 255 reach the environment; 256, -1, 2^32 and INT_MAX stop with CWE-681 (status 101), from exit() and from main, in C and stage 0"
+  else bad "exit status" "wrong status or message for:$xfail"; fi
+else bad "exit status" "tests/native/exit_status.cap did not build: $(head -2 "$tmp/log" "$tmp/cc" 2>/dev/null)"; fi
+
 section "ranges: run-time checks proved unnecessary"
 for f in $(grep -l '^// expect-proved: ' "$ROOT"/tests/*/*.cap); do
   n="${f#$ROOT/tests/}"; want="$(sed -n 's|^// expect-proved: ||p' "$f" | head -1)"
@@ -1839,6 +1902,16 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
     for i in $(seq 0 18); do native_same chk -- "$i" || { bad "native check $i" "message, CWE or status differs"; cfail=1; }; done
   else bad "native checks" "build failed"; cfail=1; fi
   (( cfail )) || ok "all 18 run-time checks stop with the C backend's message, CWE and status"
+  # The status a program reports (decision 3 of 14 December 2026): the native build agrees with
+  # the C build (output, message and status) for 0, 255, 256, -1, 2^32 and INT_MAX, from exit()
+  # and from main's result; the runtime section checks the C build's statuses themselves.
+  xfail=0
+  if native_pair xst "$ROOT/tests/native/exit_status.cap"; then
+    for m in exit return; do for v in 0 255 256 -1 4294967296 9223372036854775807; do
+      native_same xst -- "$m" "$v" || { bad "native exit status: $m $v" "message, CWE or status differs from the C build"; xfail=1; }
+    done; done
+  else bad "native exit status" "build failed: $(head -2 "$tmp/xst.nerr" 2>/dev/null)"; xfail=1; fi
+  (( xfail )) || ok "exit status: exit() and main's result stop with CWE-681 outside 0..255, as in the C build"
   if out="$($PY "$ROOT/tests/unit/native_path_names.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "native executables independent of the checkout location (#877)" "$out"; fi
   if "$C" native -o "$tmp/unsup" --rt "$NRT" "$ROOT/tests/native/unsupported.cap" >"$tmp/unsup.err" 2>&1 || [[ -e "$tmp/unsup" ]] || ! grep -q "internal to the native runtime" "$tmp/unsup.err"; then
     bad "native refusal" "a program calling the runtime's raw memory access was not refused"
@@ -2320,7 +2393,7 @@ if "$CC" $SAN "$tmp/san.c" -o "$tmp/san" 2>/dev/null; then
 fi
 
 section "aldis: the messenger's P4 handshake and P5 ratchet (lib/aldis/)"
-if out="$($PY "$ROOT/tests/aldis/check.py" "$ROOT/bin/capstan" 2>&1)"; then ok "$out"; else bad "aldis" "$out"; fi
+if out="$($PY "$ROOT/tests/aldis/check.py" "$ROOT/bin/capstan-test" 2>&1)"; then ok "$out"; else bad "aldis" "$out"; fi
 
 section "halyard: Capstan-native Media Core, Shanty and Deadeye"
 for media_file in "$ROOT/lib/halyard/core.cap" "$ROOT/lib/halyard/shanty.cap" "$ROOT/lib/halyard/deadeye.cap" "$ROOT/lib/halyard/mp4.cap" "$ROOT/lib/halyard/mp4_tables.cap" "$ROOT/lib/halyard/mp4_sample_entries.cap" "$ROOT/lib/halyard/mp4_tracks.cap"; do

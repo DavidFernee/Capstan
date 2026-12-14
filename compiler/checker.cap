@@ -29,6 +29,7 @@ export struct Checker {
     bool privileged;            // inside a protected function, policy or test
     int next_binding_id;        // unique within this checked compilation
     string fn_name;             // the function being checked; "" in tests and policies
+    bool main_status;           // main's int result is the process status (0..255, CWE-681); false only in the CCAM tools, whose Halt carries all 64 bits
     List<Node> held;            // K1.2: paths whose lock is held (enclosing locking blocks)
     Map<Node> fn_names;         // every function and policy as declared, generic ones included
     List<bool> seachest_files;  // per file of ctx.files: part of Seachest (seachest_member, set by the loader)
@@ -65,10 +66,11 @@ export const int PRIV_ALL = 7;
 // reached only by pinned text as well: never by a file's path (tests/seachest/evil.cap or
 // proj/compiler/evil.cap is an ordinary program). These two roles are apart from PRIV_ALL, which
 // --privileged-tests grants, and from each other.
-export const int PRIV_SEACHEST_INTERNAL = 8;   // the compiler modules that call Seachest's internals (sc_sha256)
-export const int PRIV_SEACHEST_TESTS = 16;     // Seachest's own tests: its internals, its test services, its clock and jitter controls
-export const int PRIV_NET_RECEIVE = 32;        // the network library (and its tests): tcp_receive() and udp_receive(), raw network bytes
-export const int PRIV_DEPENDENCY = 64;         // a pinned dependency of the file_bytes() and json_text() modules: no privilege, only an identity
+export const int PRIV_SEACHEST_INTERNAL = 8;        // the compiler modules that call Seachest's internals (sc_sha256)
+export const int PRIV_SEACHEST_TESTS = 16;          // Seachest's own tests: its internals, its test services, its clock and jitter controls
+export const int PRIV_NET_RECEIVE = 32;             // the network library (and its tests): tcp_receive() and udp_receive(), raw network bytes
+export const int PRIV_DEPENDENCY = 64;              // a pinned dependency of the file_bytes() and json_text() modules: no privilege, only an identity
+export const int PRIV_SEACHEST_TEST_SERVICES = 128; // Seachest's test services alone (its known-answer-test handle): not its internals, clock or jitter controls
 
 // A pinned module's privilege holds only while everything it runs is pinned too (review rv37,
 // B1). Names are global, so a pinned module calls whatever declaration of a name the program
@@ -170,7 +172,7 @@ int privilege_compatible(int have, int pins) {
     int ok = pins & PRIV_CSOURCE;
     if ((pins & (PRIV_FILE_BYTES | PRIV_DEPENDENCY)) != 0) { ok = ok | PRIV_FILE_BYTES; }
     if ((pins & (PRIV_JSON_TEXT | PRIV_DEPENDENCY)) != 0) { ok = ok | PRIV_JSON_TEXT; }
-    if (pins != 0) { ok = ok | PRIV_SEACHEST_INTERNAL | PRIV_SEACHEST_TESTS | PRIV_NET_RECEIVE | PRIV_DEPENDENCY; }
+    if (pins != 0) { ok = ok | PRIV_SEACHEST_INTERNAL | PRIV_SEACHEST_TESTS | PRIV_NET_RECEIVE | PRIV_DEPENDENCY | PRIV_SEACHEST_TEST_SERVICES; }
     return ok;
 }
 
@@ -1116,6 +1118,7 @@ List<string> c_vocab_rows() {
     v.push("cap_escape_json");               // runtime function (capstan_rt.h): encoder or validator; takes the value it encodes
     v.push("cap_escape_log");                // runtime function (capstan_rt.h): encoder or validator; takes the value it encodes
     v.push("cap_exit");                      // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
+    v.push("cap_main_status");               // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
     v.push("cap_file_names");                // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
     v.push("cap_files");                     // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
     v.push("cap_flush");                     // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
@@ -2518,6 +2521,12 @@ Type check_expr_kind(Checker c, Node e) {
             error_at(c.ctx, e, "", "'" + e.s + "' is an enum; write " + e.s + ".Variant");
             return typed(e, mk_type(TY_ERR));
         }
+        if (c.policies.has(e.s)) {
+            // There is no conversion from a named function to a function value, and for a policy
+            // there must never be one: a value could be called anywhere, later (decision 4).
+            error_at(c.ctx, e, "CWE-862", "policy '" + e.s + "' is not a value: a policy is evaluated only by authorize, and a function value could be called anywhere");
+            return typed(e, mk_type(TY_ERR));
+        }
         error_at(c.ctx, e, "", "unknown variable '" + e.s + "'" + suggest(e.s, visible_names(c)));
         return typed(e, mk_type(TY_ERR));
     }
@@ -2642,6 +2651,13 @@ bool security_name(Node e) {
 // A shift count written as a literal (possibly negated) that is outside 0..63.
 bool bad_literal_count(Node n) {
     if (n.k == N_INT) { return n.n < 0 || n.n > 63; }
+    return n.k == N_NEG && n.kids[0].k == N_INT && n.kids[0].n != 0;
+}
+
+// An exit status written as a literal (possibly negated) outside 0..255: the run-time check
+// (CWE-681) would always stop the program there, so it is refused when compiled.
+bool bad_literal_status(Node n) {
+    if (n.k == N_INT) { return n.n < 0 || n.n > 255; }
     return n.k == N_NEG && n.kids[0].k == N_INT && n.kids[0].n != 0;
 }
 
@@ -4589,6 +4605,13 @@ bool const_text(Checker c, Node e, int depth) {
 //   name, so a modified or extra file cannot join the module however its path is spelt, and the
 //   loader refuses one that takes Seachest's place or that Seachest would run (CWE-494). The module's validated boundary is its build (the pinned files of
 //   lib/seachest/) and its integrity test.
+// A function a declaration names without calling it (a route's loader or handler): the same module
+// boundary as a call of it (check_module_access), so naming a function never reaches what calling
+// it could not.
+void route_name_access(Checker c, Node use, Node decl) {
+    check_module_access(c, use, decl, use.s + "()");
+}
+
 void check_module_access(Checker c, Node use, Node decl, string what) {
     string kind = "function";
     if (decl.k == N_CONST) { kind = "constant"; }
@@ -4603,7 +4626,7 @@ void check_module_access(Checker c, Node use, Node decl, string what) {
         // the *_for_test indicators report what a build of the validated module would. Only a
         // build that passes --seachest-tests may call them, from its tests (CWE-489, debug code
         // in production). The rule follows the declaration (its file and name), not a message.
-        if (!file_in_seachest(c, use.file) && !seachest_tests_granted(c, use.file)) {
+        if (!file_in_seachest(c, use.file) && !seachest_test_services_granted(c, use.file)) {
             error_at(c.ctx, use, "CWE-489", decl.s + "() is for Seachest's own tests; build them with --seachest-tests");
         }
     }
@@ -4617,12 +4640,16 @@ void check_module_access(Checker c, Node use, Node decl, string what) {
 
 // A test service of Seachest: a function of lib/seachest/api.cap named seachest_..._for_...test
 // (seachest_open_for_failure_test, seachest_approved_for_test,
-// seachest_builtins_approved_for_test). Not seachest_self_test or
-// seachest_open_known_answer_test, which are services of the module.
+// seachest_builtins_approved_for_test), and seachest_open_known_answer_test, whose DRBG the caller
+// seeds. Not seachest_self_test, which is a service of the module.
 bool seachest_test_service(Checker c, int file, string name) {
     if (!file_in_seachest(c, file)) { return false; }
     string path = c.ctx.files[file];
     if (path.slice(dir_end(path), path.len()) != "api.cap") { return false; }
+    // The known-answer-test handle seeds the DRBG from the caller's bytes, so every key, nonce and
+    // IV it makes is the caller's choice (CWE-330, CWE-338), and it runs no integrity test: a
+    // test service too, though its name does not say so.
+    if (name == "seachest_open_known_answer_test") { return true; }
     if (name.len() < 14 || name.slice(0, 9) != "seachest_" || name.slice(name.len() - 4, name.len()) != "test") { return false; }
     for (int i = 9; i + 5 <= name.len(); i += 1) {
         if (name.slice(i, i + 5) == "_for_") { return true; }
@@ -4649,6 +4676,15 @@ bool seachest_internals_granted(Checker c, int file) {
 // --seachest-tests. The compiler's own role (PRIV_SEACHEST_INTERNAL) does not include it.
 bool seachest_tests_granted(Checker c, int file) {
     return c.ctx.seachest_tests && file_privileged(c, file, PRIV_SEACHEST_TESTS);
+}
+
+// Whether file may call Seachest's test services (seachest_test_service: its test handles and
+// *_for_test indicators), in a build that passes --seachest-tests: Seachest's own pinned tests
+// (PRIV_SEACHEST_TESTS), and the tests pinned for the test services alone
+// (PRIV_SEACHEST_TEST_SERVICES: the Aldis known-answer tests), which reach no internal, clock or
+// jitter control.
+bool seachest_test_services_granted(Checker c, int file) {
+    return seachest_tests_granted(c, file) || (c.ctx.seachest_tests && file_privileged(c, file, PRIV_SEACHEST_TEST_SERVICES));
 }
 
 // The index just past the last '/' of path (0 if there is none).
@@ -5047,7 +5083,10 @@ Type check_call(Checker c, Node e) {
         return ty_of(fnode);
     }
     if (c.policies.has(f)) {
-        error_at(c.ctx, e, "CWE-862", "policies are not called directly; use authorize " + f + "(...) to obtain a grant");
+        // Only authorize (and the evaluations the compiler generates: the router's, after the
+        // loader, and each protected call's re-check) runs a policy; nothing calls one, another
+        // policy included (David's decision 4 of 14 December 2026, as corrected).
+        error_at(c.ctx, e, "CWE-862", "policy '" + f + "' is evaluated only by authorize: a call anywhere else, in another policy too, would reveal what it reads, a bit at each call; use authorize " + f + "(...) to obtain a grant");
         return mk_type(TY_ERR);
     }
     for (int i = 0; i < e.kids.len(); i += 1) { check_expr(c, e.kids[i]); }
@@ -5688,7 +5727,12 @@ Type check_call(Checker c, Node e) {
     }
     if (f == "exit") {
         want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "exit()"); }
+        if (n == 1) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "exit()");
+            if (bad_literal_status(e.kids[0])) {
+                error_at(c.ctx, e.kids[0], "CWE-681", "exit status " + literal_text(e.kids[0]) + " is outside 0..255: the environment would see only its low 8 bits, so the program would always stop here");
+            }
+        }
         return mk_type(TY_VOID);
     }
     if (f == "join") {
@@ -6380,6 +6424,9 @@ void check_stmt(Checker c, Node s) {
                 error_at(c.ctx, s, "", "void function cannot return a value");
             } else {
                 expect_value(c, text_value(s, 0, c.ret), s.kids[0], rt, c.ret, "return");
+                if (c.main_status && c.fn_name == "main" && !c.in_test && c.ret.k == TY_INT && bad_literal_status(s.kids[0])) {
+                    error_at(c.ctx, s.kids[0], "CWE-681", "main returns exit status " + literal_text(s.kids[0]) + ", which is outside 0..255: the environment would see only its low 8 bits, so the program would always stop here");
+                }
             }
         }
         return;
@@ -7625,7 +7672,7 @@ export Checker new_checker(Ctx ctx) {
         policy_ids: new Map<int>(), consts: new Map<Node>(), const_types: new Map<Type>(),
         scopes: new List<Map<Type>>(), depth: 0, ret: mk_type(TY_VOID), loops: 0,
         in_test: false, in_policy: false, denials: new Map<int>(), asserts: 0,
-        used: new List<Map<int>>(), decl_at: new List<Map<Node>>(), enums: new Map<Node>(), privileged: false, next_binding_id: 1, fn_name: "",
+        used: new List<Map<int>>(), decl_at: new List<Map<Node>>(), enums: new Map<Node>(), privileged: false, next_binding_id: 1, fn_name: "", main_status: true,
         held: new List<Node>(), fn_names: new Map<Node>(), seachest_files: new List<bool>(),
         privileged_files: new List<int>(), priv_seen: new Map<int>(), privileged_named: new List<int>(), priv_why: new List<string>(),
         cvocab: new Map<int>(), cvocab_ready: false, cvocab_seen: new Map<int>(), display: new Map<string>()
@@ -7826,7 +7873,9 @@ bool visible_from(List<bool> seachest, Node decl, int use_file) {
 void need_visible(Ctx ctx, VisScope sc, Map<Node> named, string name, Node at, string kind) {
     if (let d = named.get(name)) {
         if (!visible_from(sc.seachest, d, at.file)) {
-            error_at(ctx, at, "CAP-PRIVATE", kind + " '" + name + "' is private to " + ctx.files[d.file] + "; mark its declaration `export` to use it from another file");
+            string what = kind;
+            if (d.k == N_POLICY) { what = "policy"; }
+            error_at(ctx, at, "CAP-PRIVATE", what + " '" + name + "' is private to " + ctx.files[d.file] + "; mark its declaration `export` to use it from another file");
         }
     }
 }
@@ -13554,6 +13603,11 @@ void check_routes(Checker c, List<Node> decls) {
             // the loader: X? L(R), with X's fields exactly P's parameters
             if (!c.fns.has(ln.s)) { error_at(c.ctx, ln, "", "route " + key + ": loader '" + ln.s + "' is not a function"); }
             if (let l = c.fns.get(ln.s)) {
+                // A route names its loader and handler without calling them, but each is run, so
+                // the module boundary applies as to a call: a private function of another file
+                // (CAP-PRIVATE), Seachest's internals (CWE-284) and its test services (CWE-489) are
+                // refused here as at a call site (route_name_access).
+                route_name_access(c, ln, l);
                 if (l.s2 != "") {
                     error_at(c.ctx, ln, "", "route " + key + ": loader '" + l.s + "' must not be protected");
                 } else {
@@ -13611,6 +13665,7 @@ void check_routes(Checker c, List<Node> decls) {
             // route, unprotected with P's parameters
             if (!c.fns.has(hn.s)) { error_at(c.ctx, hn, "CWE-862", "route " + key + ": handler '" + hn.s + "' is not a function"); }
             if (let h = c.fns.get(hn.s)) {
+                route_name_access(c, hn, h);
                 if (r.n == 0 && h.s2 != p.s) {
                     error_at(c.ctx, hn, "CWE-862", "route " + key + ": handler '" + h.s + "' must be protected(" + p.s + "), so that it runs only with a grant of the route's policy");
                 } else if (r.n == 0 && !rt_same(rt_params(h, 1), want)) {

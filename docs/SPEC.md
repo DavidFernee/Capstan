@@ -797,7 +797,7 @@ explicitly. Their meaning therefore never depends on precedence.
 | `args(max_count, max_bytes, max_total)` → `List<Tainted>` | command-line arguments, **untrusted input** for every caller ([SINK-TYPES-PATHS-V0.1.md](proposals/SINK-TYPES-PATHS-V0.1.md) C13): the operator is authority, not a source of well-formed text. Comparing an argument with fixed text (`a[i] == "--release"`) is allowed; text comes out of one through a validator or escaper, and a file it names is opened by its position (`host_arg_directory`, `host_arg_parent`, `arg_name`), never by its text. Within explicit bounds: at most `max_count` arguments (≤ 4,096), each at most `max_bytes` bytes (≤ 2^20) and `max_total` bytes together (≤ 2^24). Bounds outside those ranges, or arguments beyond them, stop the program (CWE-789) before anything is allocated |
 | `read_line(max)` → `Tainted?` | untrusted input, with an explicit byte limit. (Files are read with `dir_read` beneath a `Directory`; `read_file`, `write_file`, `write_html_file`, `write_log_file`, `write_csv_file`, `workspace_open`, `workspace_read_file`, `workspace_close` and the string form `host_directory(root, …)` are removed by [SINK-TYPES-PATHS-V0.1.md](proposals/SINK-TYPES-PATHS-V0.1.md): no file operation takes a string. Their names are reserved for one release and say what replaces them.) The compiler and its tools read source files of at most 16 MiB. `read_line` gives one line without its `\n`, every byte kept (NUL included), or `none` at end of input. `max` must be 0..1,048,576 (otherwise CWE-789); a line whose payload exceeds `max` bytes, excluding the terminating newline, stops the program (CWE-789) before the next byte is appended |
 | `read_bytes(n)` → `Tainted?`, `flush()` | `read_bytes` reads exactly `n` bytes of standard input (fewer only if the input ends first), every byte kept, or gives `none` at end of input; `read_bytes(0)` is `""`. `n` outside 0..2^30 stops the program (CWE-789); memory grows with the bytes read, not with `n`. `flush()` writes out everything printed so far, for programs that converse over a pipe (a language server, say) |
-| `join(list, sep)`, `exit(code)`, `assert(cond)` | `List<string>` joins to `string`; `List<Tainted>` joins to `Tainted` and preserves untrusted provenance; `List<CSource>` joins to `CSource`, and its separator must then be fixed text that is not empty and begins and ends with a separator byte; `List<CChunk>` joins to `CChunk`, with a fixed separator that is empty or ends with a separator byte (CWE-116; see the `CSource` and `CChunk` rows). The runtime computes the output size and allocates the result once. |
+| `join(list, sep)`, `exit(code)`, `assert(cond)` | `List<string>` joins to `string`; `List<Tainted>` joins to `Tainted` and preserves untrusted provenance; `List<CSource>` joins to `CSource`, and its separator must then be fixed text that is not empty and begins and ends with a separator byte; `List<CChunk>` joins to `CChunk`, with a fixed separator that is empty or ends with a separator byte (CWE-116; see the `CSource` and `CChunk` rows). The runtime computes the output size and allocates the result once. `exit(code)` ends the program with status `code`, which must be in 0..255: any other stops it with CWE-681 (status 101), and a literal outside 0..255 is refused when compiled (see "Memory and limits"). |
 | `validate_ident(t)` → `string?`, `validate_int(t)` → `int?` | validators: the safe ways out of `Tainted`. An identifier is 1 to 255 ASCII letters, digits and `_`, not starting with a digit. Where an `Arg?` is wanted (an initialiser, a `return`, an argument and the other value positions), a `validate_ident()` call gives `Arg?`: no call of `run()` accepts it in this version (decision S3a), and it returns there with declared program interfaces. It is the only validator that gives an `Arg` |
 | `escape_html(t)` → `Html`, `escape_log(t)` → `LogText`, `escape_c(t)` → `string` | escapers. `escape_c()` gives the body of a C string literal as a `string`: no sink accepts it and nothing takes it as C source, because a body is C only between quotes and whether a `string` is a well-formed body could only be checked at run time. `c_string()` gives the whole literal as `CSource` from the bytes themselves. `escape_log()` may explicitly re-encode an existing contextual value (`Html`, `CsvText` or `LogText`) for terminal/log output. `escape_html()` output is safe in element text and in a quoted attribute value; joined to literal HTML in the same expression, it is an error (CWE-79) inside a tag outside a quoted value, in an event-handler (`on…`) or URL or style attribute (`href`, `src`, `action`, `style` and others), or inside `<script>`, `<style>` or a comment |
 | `trust(t, "justification")` → `string` | explicit escape hatch for development builds: reported as an AUDIT warning, and an error (CWE-20) under `--release`, so no release build contains one |
@@ -958,6 +958,21 @@ claimed to provide that property.
   Locals may be assigned. All a policy gives back is its `bool`, so it cannot change, print or
   copy out what it was asked about, a `sensitive` struct included, while refusing.
 - `authorize P(args)` evaluates the policy and returns `Grant<P>?`.
+- **Only `authorize` evaluates a policy** (David's decision 4 of 14 December 2026, as corrected
+  the same day: the existing rule, clarified, not widened; `error[CWE-862]`). A policy reads what
+  it is asked about, sensitive fields included, and answers with a `bool`, so code that could ask
+  it again and again would learn what it reads a bit at a time. Nothing calls a policy: not
+  `main`, a test (which evaluates one only with `authorize`, `assert_denied` and
+  `assert_granted`), a function, a method, an instance of a generic, an interface method reached
+  through a bound, a constant's initialiser, a route's loader, a closure, or another policy,
+  public or not, in the same file or another (an exported policy is no more callable; another
+  file's private one cannot be named at all, `CAP-PRIVATE`). A condition two policies share goes
+  in a helper function both call. A policy is never a value: no named function converts to a
+  function value, and naming a policy anywhere but in `authorize`, the two assertions,
+  `protected(...)` or a route is `error[CWE-862]` ("policy 'P' is not a value"), in a policy too.
+  The evaluations the compiler generates are the only others: the router's, after the loader, and
+  each protected call's re-check (below). Stage 0, which has no checker, refuses the same calls
+  and values before generating anything. The CCAM validator has the same rule (#1132).
 - A `Grant<P>` can only come from `authorize`. It can't be constructed, stored in
   a field, collection or constant, or returned from a function.
 - `protected(P)` functions must take `Grant<P>` as their first parameter. Only
@@ -1030,7 +1045,9 @@ claimed to provide that property.
   [ROUTES-C1](architecture/ROUTES-C1.md)). The router calls the loader on the request, evaluates
   the policy on the loader's result and, if it holds, calls the handler with the grant; the
   application never writes that `authorize`. So a route without an access check cannot be
-  written (CWE-862):
+  written (CWE-862). The loader and handler are named, not called, but they run, so the module
+  boundary applies to them as to a call: a private function of another file (CAP-PRIVATE), a
+  function internal to Seachest (CWE-284) and a Seachest test service (CWE-489) are refused there:
   - the method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. The pattern is `/` or `/` followed by
     segments, each either a parameter `{name}` filling the whole segment (each name once) or
     static text. Patterns match the normalised request path, so `.` and `..` segments, empty
@@ -1147,6 +1164,14 @@ claimed to provide that property.
 - A program stopped by a runtime check exits with code 101.
   A failed `assert()` (and a failed `assert_denied` or `assert_granted`) is such a stop and
   reports CWE-617, in the C backend, the native backend and stage 0.
+- The status a program reports, from `exit(code)` or as the `int` that `main` returns, is in 0..255
+  and reaches the environment unchanged. Any other value is a failed run-time check, CWE-681 (status
+  101), with the message `exit status outside 0..255` for `exit()` (at the call) and `main returned
+  an exit status outside 0..255` for `main` (at its declaration), in the C backend, the native
+  backend and stage 0: the environment would otherwise see only the low 8 bits, so `exit(256)` would
+  report success and `exit(-1)` 255 (decision 3 of 14 December 2026). A status written as a literal
+  (possibly negated) outside 0..255, as `exit(256)` or `return -1;` in `main`, is refused when
+  compiled with `error[CWE-681]`; a value computed at run time is checked when the program ends.
 - The compiler may leave out a check that it proves can never fail (range analysis); this
   never changes what a program does. `--keep-checks` keeps every check.
 

@@ -50,8 +50,12 @@ into the executable of every program that uses it.
 The module contains no non-approved algorithm (§2.3). It has one non-approved service: the
 known-answer-test handle, `seachest_open_known_answer_test(entropy, nonce)`, which seeds
 the DRBG from caller-supplied bytes so that tests are reproducible. Every result from that
-handle reports `approved = false` (§4). Whether a production build may keep it is open
-item 8 in §13.
+handle reports `approved = false` (§4). It is a test service: only Seachest's pinned tests (and
+the Aldis known-answer tests, pinned for the test services alone and not the module's internals),
+built with `--seachest-tests` by the test
+toolchain, may call it (CWE-489); a production compiler refuses any call to it, so no
+production program can make keys, nonces or IVs from a DRBG it seeded itself. See open item 8
+in §13.
 
 ### 2.2 Approved algorithms
 
@@ -358,6 +362,10 @@ must be assessed again on each tested platform ([ENTROPY.md](ENTROPY.md)):
 | Operational | the above | all | any self-test, PCT, health-test or integrity failure: error; `seachest_zeroise`: zeroised |
 | Zeroised | `seachest_zeroise` | status only (every other service returns `Error`) | a new handle (`seachest_open()`) |
 | Error | any failure | status only | process exit |
+| Test (test toolchain only) | `seachest_open_known_answer_test()` (DRBG seeded from the caller's bytes), `seachest_open_for_failure_test()` (self-tests made to fail) | all, never approved; no integrity test is run | any failure: error (a failure the test caused on purpose stays the handle's own) |
+
+The test handles are test services (CWE-489): only pinned tests built with `--seachest-tests` by
+the test toolchain may open them; a production compiler refuses every call.
 
 ## 11. Life-cycle assurance
 
@@ -424,12 +432,15 @@ These are known gaps, stated so a laboratory and NIST see them up front.
    machine. They should be repeated on the tested platform. The compile-time
    constant-time checker of the design (§8) is not yet built. No claim is made at Level 1.
 7. **A third independent review** of the module, then a frozen candidate version.
-8. **The known-answer-test handle.** It is a non-approved service (§2.1). The laboratory
-   should confirm whether it may stay in a production build, reporting `approved = false`,
-   or must be compiled out. The failure-test service (`seachest_open_for_failure_test`),
-   which corrupts self-tests on purpose and can put the process in the error state, and the
-   two `*_for_test` indicators can be called only from a build that passes
-   `--seachest-tests` (CWE-489), whose results are never approved. The compiler recognises
+8. **The known-answer-test handle.** It is a non-approved service (§2.1), and a test
+   service: like the failure-test service (`seachest_open_for_failure_test`), which corrupts
+   self-tests on purpose and can put the process in the error state, and the two `*_for_test`
+   indicators, it can be called only from a pinned test in a build that passes
+   `--seachest-tests` (CWE-489), which only the test toolchain accepts and whose results are
+   never approved. Until 13 December 2026 any program could open it, and so make keys and nonces
+   from caller-chosen entropy with no integrity test; the production compiler now refuses it.
+   Its code is still part of every build of `api.cap`: the laboratory should confirm whether
+   that is acceptable or whether it must be compiled out. The compiler recognises
    these test services by their declaration in `api.cap`.
    The prototype drivers that `capstan native` builds without `--x64`
    (`tools/native_driver.cap`, `tools/native_aggregate_driver.cap`) load sources without the
