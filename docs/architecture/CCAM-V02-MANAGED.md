@@ -134,7 +134,25 @@ policy P (SPEC's `Grant<P>`), and a record may be `sensitive`. The validator che
   cell or constant, performs an effect, or calls a protected function or authorize
   (`policy_acts`);
 - `ref_same` (identity of two non-optional references of one descriptor, giving `bool`) only in
-  policies and authorize (`ref_same_restricted`).
+  policies and authorize (`ref_same_restricted`);
+- authorize for P is generated, so its shape is fixed (review of #1132, B1): exactly one per P
+  (`authorize_duplicate`), in P's module (`authorize_module`), consisting of a call of P on its
+  own parameters, a branch on the result, the grant built from those parameters on the true
+  branch and returned as `some`, and `none` returned otherwise (`authorize_shape`); the grant's
+  fields have P's parameter types;
+- only policies and authorize for P call P (decision 4 of 14 December; `policy_called`), so
+  neither main, tests, protected functions nor a defunctionalised dispatch function can ask a
+  policy about a sensitive record;
+- role `test` is refused (`test_role_restricted`) until the validator can tell a test-toolchain
+  document from a production one (G2-4c), since a test function reads sensitive records; and only
+  test code may call a test function (`test_called`).
+
+Not yet enforced (review of #1132, B2, design pending): that a grant is bound to the values it was
+issued for when a protected function is called (CWE-639) and that the policy still holds then
+(CWE-367). A policy's termination is also a side channel: a policy that traps or fails a check on
+some inputs and not others tells its caller one bit about a sensitive record through the outcome;
+the validator does not close it (it would need total policies), and the source's policy analysis
+is the defence (review L1).
 
 `lockable` (G3-4) is reserved and refused until its rules are in the validator. A lowering bug can still declare a descriptor or a function in the wrong module; the
 restriction is then wrong in the same way as the declaration, which is what the source checker

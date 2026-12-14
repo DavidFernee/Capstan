@@ -215,7 +215,10 @@ The profile's rules, with the reading taken where the text needs one:
   §Authorisation signatures, grants made only by authorize for their policy and never stored,
   returned or taken elsewhere, sensitive fields only in protected functions, policies and tests,
   policies that do not act (a fixed point over the call graph), and `ref_same` only in policies
-  and authorize. Vectors: `verification/ccam_m_g2_roles_tests.cap`.
+  and authorize. After review of #1132: authorize's generated shape is checked (B1), only
+  policies and authorize for P call P (decision 4; M1), role `test` is refused until G2-4c can
+  tell the test toolchain apart (B3), and the termination side channel of policies is recorded,
+  not closed (L1). Grant binding and the per-call re-check (B2) are pending a design decision. Vectors: `verification/ccam_m_g2_roles_tests.cap`.
 - **Labels** are checked by the independent label checker (§3c), which every program must also
   pass. (In the first pull request of the stack, before the checker existed, only `trusted` was
   admitted.)
