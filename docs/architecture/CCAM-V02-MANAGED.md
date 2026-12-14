@@ -144,10 +144,10 @@ policy P (SPEC's `Grant<P>`), and a record may be `sensitive`. The validator che
   fields have P's parameter types, and the result, grant and optional registers are none of the
   parameters and distinct (review H1: otherwise P's result could overwrite the value it
   approved before the grant binds it; the prologue and `P$bound` have the same rule);
-- only policies and authorize for P call P (decision 4 of 14 December; `policy_called`, CWE-862 as
-  in the source checker), so
-  neither main, tests, protected functions nor a defunctionalised dispatch function can ask a
-  policy about a sensitive record;
+- only authorize for P calls P (decision 4 of 14 December, as David corrected it the same day;
+  `policy_called`, CWE-862 as in the source checker), besides the protected prologue's call
+  that is part of its generated shape, so neither main, tests, protected functions, other
+  policies nor a defunctionalised dispatch function can ask a policy about a sensitive record;
 - role `test` is refused (`test_role_restricted`) until the validator can tell a test-toolchain
   document from a production one (G2-4c), since a test function reads sensitive records; and only
   test code may call a test function (`test_called`).
