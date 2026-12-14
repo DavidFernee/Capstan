@@ -2510,6 +2510,12 @@ Type check_expr_kind(Checker c, Node e) {
             error_at(c.ctx, e, "", "'" + e.s + "' is an enum; write " + e.s + ".Variant");
             return typed(e, mk_type(TY_ERR));
         }
+        if (c.policies.has(e.s)) {
+            // There is no conversion from a named function to a function value, and for a policy
+            // there must never be one: a value could be called anywhere, later (decision 4).
+            error_at(c.ctx, e, "CWE-862", "policy '" + e.s + "' is not a value: a policy is evaluated only by authorize, and a function value could be called anywhere");
+            return typed(e, mk_type(TY_ERR));
+        }
         error_at(c.ctx, e, "", "unknown variable '" + e.s + "'" + suggest(e.s, visible_names(c)));
         return typed(e, mk_type(TY_ERR));
     }
@@ -5046,7 +5052,10 @@ Type check_call(Checker c, Node e) {
         return ty_of(fnode);
     }
     if (c.policies.has(f)) {
-        error_at(c.ctx, e, "CWE-862", "policies are not called directly; use authorize " + f + "(...) to obtain a grant");
+        // Only authorize (and the evaluations the compiler generates: the router's, after the
+        // loader, and each protected call's re-check) runs a policy; nothing calls one, another
+        // policy included (David's decision 4 of 14 December 2026, as corrected).
+        error_at(c.ctx, e, "CWE-862", "policy '" + f + "' is evaluated only by authorize: a call anywhere else, in another policy too, would reveal what it reads, a bit at each call; use authorize " + f + "(...) to obtain a grant");
         return mk_type(TY_ERR);
     }
     for (int i = 0; i < e.kids.len(); i += 1) { check_expr(c, e.kids[i]); }
@@ -7887,7 +7896,9 @@ bool visible_from(List<bool> seachest, Node decl, int use_file) {
 void need_visible(Ctx ctx, VisScope sc, Map<Node> named, string name, Node at, string kind) {
     if (let d = named.get(name)) {
         if (!visible_from(sc.seachest, d, at.file)) {
-            error_at(ctx, at, "CAP-PRIVATE", kind + " '" + name + "' is private to " + ctx.files[d.file] + "; mark its declaration `export` to use it from another file");
+            string what = kind;
+            if (d.k == N_POLICY) { what = "policy"; }
+            error_at(ctx, at, "CAP-PRIVATE", what + " '" + name + "' is private to " + ctx.files[d.file] + "; mark its declaration `export` to use it from another file");
         }
     }
 }
