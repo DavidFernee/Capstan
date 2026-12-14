@@ -4,7 +4,7 @@
   calibrates and discards its first sample as production does. Until now it assessed candidate
   walks of at most 16 MiB at fixed step counts, so no SP 800-90B run had covered the shipped
   source. `tests/seachest/jitter/collect.py` builds the capture itself (natively on Linux, with
-  the C backend on macOS) and records every process's calibration in `machine.txt`; the capture
+  the C backend and bin/capstan's compiler flags on macOS) and records every process's calibration in `machine.txt`; the capture
   prints its calibration after the samples. The restart test runs verbose, and
   `tests/seachest/jitter/restart_xmax.py` says which row or column holds X_max. The matrix is
   three runs each on Linux and macOS; the header gives the cost, the chance-failure rate (at

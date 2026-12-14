@@ -5,15 +5,17 @@
 
 Builds tests/seachest/jitter/capture.cap with lib/seachest/jitter.cap and --seachest-tests
 (CAPSTANC is the test compiler, build/capstanc-test): natively on Linux x86-64, the build
-intended for validation, and with the C backend and CC elsewhere, as a program on that
-platform is built. The capture samples through the module's own code (sc_jitter_open,
+intended for validation, and with the C backend and CC elsewhere, with the flags bin/capstan
+uses (C_FLAGS below), as a program on that platform is built. The capture samples through the module's own code (sc_jitter_open,
 sc_jitter_take), so the source assessed is the one that ships: the 64 MiB walk
 (SC_JITTER_WORDS), calibrated in each process, after a fresh clock read and a discarded
 sample. Then it writes, one byte per 8-bit sample, as NIST's SP800-90B_EntropyAssessment
 reads them:
 
-- OUT_DIR/sequential.bin: N consecutive samples from one source (default 1,000,000:
-  SP 800-90B §3.1.1);
+- OUT_DIR/sequential.bin: N consecutive samples from one source, in one continuous take
+  (default 1,000,000: SP 800-90B §3.1.1). Production instead takes 1,024 samples for the
+  start-up test and then one block at a time (192 samples at H = 3, 288 at H = 2), each take
+  after a fresh clock read and a discarded sample;
 - OUT_DIR/restart.bin: R restarts of S samples each, each restart a new process, so a new
   source from power-up, calibrating afresh (default 1,000 x 1,000, row by row: SP 800-90B
   §3.1.4.1);
@@ -48,6 +50,14 @@ def run(exe, n):
     return data, (quantum, steps)
 
 
+# The flags bin/capstan compiles a C build with (its CFLAGS and HARDEN_FLAGS), so the capture's
+# timing matches a program built as it ships: optimisation, stack protector, position-independent
+# code, and no sibling-call optimisation all change the code the walk runs.
+C_FLAGS = ["-O2", "-std=gnu11", "-w", "-fstack-protector-strong", "-fPIE", "-fno-optimize-sibling-calls"]
+if platform.system() == "Linux":
+    C_FLAGS += ["-pie", "-D_FORTIFY_SOURCE=2"]
+
+
 def build(capstanc, cc, out):
     native = platform.system() == "Linux" and platform.machine() in ("x86_64", "AMD64")
     exe = os.path.join(out, "capture")
@@ -58,7 +68,7 @@ def build(capstanc, cc, out):
     else:
         r = subprocess.run([capstanc, "build", "--strict", "--seachest-tests", "-o", exe + ".c"] + prog, capture_output=True, text=True)
         if r.returncode == 0:
-            r = subprocess.run([cc, "-O2", "-std=gnu11", "-I", os.path.join(ROOT, "runtime"), exe + ".c", "-o", exe, "-lm"],
+            r = subprocess.run([cc] + C_FLAGS + ["-I" + os.path.join(ROOT, "runtime"), exe + ".c", "-o", exe, "-lm"],
                                capture_output=True, text=True)
     if r.returncode != 0:
         raise SystemExit("capture program does not build:\n" + (r.stdout + r.stderr)[-2000:])
