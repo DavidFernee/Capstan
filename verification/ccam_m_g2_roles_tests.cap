@@ -50,10 +50,30 @@ Prog docs() {
     au.instructions.push(ccam_m_op1("const_none", 3));                           // 5
     au.instructions.push(ccam_m_op1("ret", 3));                                  // 6
     g.p.functions.push(au);
-    CCAMMFunction rd = role_fn("read_doc", "protected", "Owns", names("ref Grant_Owns", "ref Doc", "int", ""), 2, "int");
-    rd.instructions.push(ccam_m_get_field(2, 1, 0));
-    rd.instructions.push(ccam_m_op1("ret", 2));
+    // read_doc(grant, doc), protected(Owns): the checked prologue (review B2) binds the grant to
+    // this doc (CWE-639) and runs Owns again (CWE-367), then reads the owner.
+    g.p.diagnostics.push(new CCAMMDiagnostic{message: "grant not issued for these arguments", cwe: 639, location: "read_doc"});
+    g.p.diagnostics.push(new CCAMMDiagnostic{message: "policy Owns no longer holds", cwe: 367, location: "read_doc"});
+    CCAMMFunction rd = role_fn("read_doc", "protected", "Owns", names("ref Grant_Owns", "ref Doc", "int", "ref Doc"), 2, "int");
+    rd.register_types.push("bool");                                             // reg 4
+    rd.register_types.push("bool");                                             // reg 5
+    rd.instructions.push(ccam_m_get_field(3, 0, 0));                            // 0 t0 = grant.0
+    rd.instructions.push(ccam_m_call(4, true, "Owns$bound", ccam_m_ints2(3, 1))); // 1
+    rd.instructions.push(ccam_m_check(4, 0));                                   // 2 CWE-639
+    rd.instructions.push(ccam_m_call(5, true, "Owns", ccam_m_ints1(3)));        // 3
+    rd.instructions.push(ccam_m_check(5, 1));                                   // 4 CWE-367
+    rd.instructions.push(ccam_m_get_field(2, 1, 0));                            // 5
+    rd.instructions.push(ccam_m_op1("ret", 2));                                 // 6
     g.p.functions.push(rd);
+    // Owns$bound(field, arg): the generated binding policy.
+    CCAMMFunction bd = role_fn("Owns$bound", "bound", "Owns", names("ref Doc", "ref Doc", "bool", "bool"), 2, "bool");
+    bd.instructions.push(ccam_m_op3("ref_same", 2, 0, 1));                      // 0
+    bd.instructions.push(ccam_m_branch(2, 2, 4));                               // 1
+    bd.instructions.push(ccam_m_const_b(3, true));                              // 2
+    bd.instructions.push(ccam_m_op1("ret", 3));                                 // 3
+    bd.instructions.push(ccam_m_const_b(3, false));                             // 4
+    bd.instructions.push(ccam_m_op1("ret", 3));                                 // 5
+    g.p.functions.push(bd);
     emit(g, ccam_m_const_i(0, 7));                                               // 0
     emit(g, ccam_m_new_record(1, "Doc", ccam_m_ints1(0)));                       // 1
     emit(g, ccam_m_call(2, true, "authorize_Owns", ccam_m_ints1(1)));            // 2
@@ -82,8 +102,8 @@ test "v0.2-M G2-4b: a grant cannot be forged, read, stored, returned or taken el
     // Not even an authorize for another policy.
     g = docs();
     g.p.functions.push(role_fn("Other", "policy", "", names("bool", "", "", ""), 0, "bool"));
-    g.p.functions[5 - 1].instructions.push(ccam_m_const_b(0, false));
-    g.p.functions[5 - 1].instructions.push(ccam_m_op1("ret", 0));
+    g.p.functions[5].instructions.push(ccam_m_const_b(0, false));
+    g.p.functions[5].instructions.push(ccam_m_op1("ret", 0));
     g.p.functions[2].policy_name = "Other";
     assert(verdict(g.p) == "authorize_signature");
     // main reads the grant's bound value.
@@ -241,7 +261,7 @@ test "v0.2-M G2-4b: authorize is the one generated authorize for its policy (rev
     evil.instructions.push(ccam_m_op1("ret", 2));
     g.p.functions.push(evil);
     CCAMMValidation v = ccam_m_validate(g.p);
-    assert(!v.ok && v.error == "authorize_duplicate" && v.function == 4);
+    assert(!v.ok && v.error == "authorize_duplicate" && v.function == 5);
     // Alone, in another module than the policy (main calls it as authorize_Owns).
     evil.name = "authorize_Owns";
     g.p.functions[2] = evil;
@@ -289,16 +309,82 @@ test "v0.2-M G2-4b: a policy is run only by its authorize (review of #1132, M1)"
     g.p.functions[2].instructions[0] = ccam_m_call(1, true, "Both", ccam_m_ints1(0));
     v = ccam_m_validate(g.p);
     assert(!v.ok && v.error == "policy_called" && v.function == 2 && v.pc == 0);
+    // A protected function runs its policy in its prologue only (review B2), not in its body.
     g = docs();
-    g.p.functions[3].register_types.push("bool");                            // reg 3
-    g.p.functions[3].instructions.insert(0, ccam_m_call(3, true, "Owns", ccam_m_ints1(1)));
+    g.p.functions[3].register_types.push("bool");                            // reg 6
+    g.p.functions[3].instructions.insert(5, ccam_m_call(6, true, "Owns", ccam_m_ints1(1)));
     v = ccam_m_validate(g.p);
-    assert(!v.ok && v.error == "policy_called" && v.function == 3 && v.pc == 0);
+    assert(!v.ok && v.error == "policy_called" && v.function == 3 && v.pc == 5);
     g = docs();
     CCAMMFunction dispatch = t_function("dispatch_fn_Doc_bool", names("ref Doc", "bool", "", ""), 1, "bool");
     dispatch.instructions.push(ccam_m_call(1, true, "Owns", ccam_m_ints1(0)));
     dispatch.instructions.push(ccam_m_op1("ret", 1));
     g.p.functions.push(dispatch);
     v = ccam_m_validate(g.p);
-    assert(!v.ok && v.error == "policy_called" && v.function == 4 && v.pc == 0);
+    assert(!v.ok && v.error == "policy_called" && v.function == 5 && v.pc == 0);
+}
+
+test "v0.2-M G2-4b: a grant opens only the records it was issued for (review of #1132, B2)" {
+    // The reviewer's program: a grant issued for doc A (owner 7) used to read doc B (owner 8).
+    // Without the prologue, refused.
+    Prog g = docs();
+    g.f.register_types.push("ref Doc");                                        // reg 4
+    g.f.instructions[6] = ccam_m_new_record(4, "Doc", ccam_m_ints1(0));
+    g.f.instructions[7] = ccam_m_call(0, true, "read_doc", ccam_m_ints2(3, 4));
+    g.f.instructions.push(ccam_m_op1("ret", 0));
+    g.f.instructions.insert(6, ccam_m_const_i(0, 8));
+    assert(verdict(g.p) == "ok");
+    // With the prologue (docs() has it), it runs and stops on the binding check (CWE-639).
+    CCAMMMachine m = run(g.p);
+    assert(traps(m, "check_failed", 2) && ccam_m_outcome(m).function == "read_doc");
+    // The same program with read_doc's prologue removed is refused.
+    List<CCAMMInstr> bare = new List<CCAMMInstr>();
+    bare.push(ccam_m_get_field(2, 1, 0));
+    bare.push(ccam_m_op1("ret", 2));
+    g.p.functions[3].instructions = bare;
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "protected_prologue" && v.function == 3);
+}
+
+test "v0.2-M G2-4b: the prologue and the binding policy have their generated shapes (review B2)" {
+    // Checks with the wrong CWEs, or swapped.
+    Prog g = docs();
+    g.p.functions[3].instructions[2] = ccam_m_check(4, 1);
+    assert(verdict(g.p) == "protected_prologue");
+    // The policy not run again.
+    g = docs();
+    g.p.functions[3].instructions[3] = ccam_m_const_b(5, true);
+    assert(verdict(g.p) == "protected_prologue");
+    // The argument not bound: the field compared with itself while doc is a parameter.
+    g = docs();
+    g.p.functions[3].instructions[1] = ccam_m_call(4, true, "Owns$bound", ccam_m_ints2(3, 3));
+    assert(verdict(g.p) == "protected_prologue");
+    // Something before the prologue.
+    g = docs();
+    g.p.functions[3].instructions.insert(0, ccam_m_const_i(2, 0));
+    assert(verdict(g.p) == "protected_prologue");
+    // No binding policy at all.
+    g = docs();
+    g.p.functions[4].name = "Other$bound";
+    assert(verdict(g.p) == "unknown_function");
+    // A binding policy that always says yes, in another module, or a second one.
+    g = docs();
+    g.p.functions[4].instructions[0] = ccam_m_const_b(2, true);
+    assert(verdict(g.p) == "binding_shape");
+    g = docs();
+    g.p.functions[4].module = "other";
+    assert(verdict(g.p) == "binding_module");
+    g = docs();
+    CCAMMFunction second = role_fn("Owns$bound2", "bound", "Owns", names("ref Doc", "ref Doc", "bool", "bool"), 2, "bool");
+    second.instructions = g.p.functions[4].instructions;
+    g.p.functions.push(second);
+    assert(verdict(g.p) == "binding_duplicate");
+    // Only a protected prologue calls it.
+    g = docs();
+    g.f.register_types.push("bool");                                           // reg 4
+    g.f.instructions[6] = ccam_m_call(4, true, "Owns$bound", ccam_m_ints2(1, 1));
+    g.f.instructions[7] = ccam_m_const_i(0, 0);
+    g.f.instructions.push(ccam_m_op1("ret", 0));
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "binding_called" && v.function == 0 && v.pc == 6);
 }
