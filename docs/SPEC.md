@@ -146,6 +146,16 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   `sensitive` and `opaque` may both modify a struct declaration, in either order. An opaque
   struct is still a reference type; this modifier does not provide unique ownership, borrowing
   or lifetime safety.
+- `opaque enum Result { Ok(int v, bool approved), Error(string why) }` (or `public opaque enum`)
+  lets only the defining source file construct the enum's values: `Result.Ok(1, true)`,
+  `Result.Error("x")` and a variant without values alike are refused elsewhere (CAP-PRIVATE).
+  Other files may hold, pass, return and `match` the values the module gives them. So a module
+  whose results carry a status it vouches for (Seachest's approved-service indicator) cannot have
+  a result forged. Every enum Seachest declares is treated so whether marked or not, and its
+  result enums in `api.cap` are marked `opaque`. The enums the compiler generates for closure
+  types belong to no source file and are never refused. Stage 0 (`bootstrap/capstan0.py`) checks
+  no module privacy at all (CAP-PRIVATE): it exists only to build the compiler, which then checks
+  every program, its own sources included.
 - **Module visibility** (V0.5-DESIGN.md section 6, with `export` as the keyword, David's decision
   of 8 December 2026). Each source file is a module. A top-level struct, enum, interface,
   function, constant or policy is private to its file unless it is declared `export`

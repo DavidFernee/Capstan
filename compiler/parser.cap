@@ -1066,11 +1066,19 @@ Node parse_decl(Parser p) {
         expect(p, ";");
         return lo;
     }
-    // `public enum`: like `public struct`, its payloads may be served without authorisation (R3)
-    if (at(p, "enum") || (at(p, "public") && at_k(p, 1, "enum"))) {
+    // `public enum`: like `public struct`, its payloads may be served without authorisation (R3).
+    // `opaque enum`: its variants may be constructed only within its defining module; elsewhere a
+    // value of it can only be matched (the checker, check_enum_value).
+    bool opaque_enum = at(p, "opaque") && at_k(p, 1, "enum");
+    bool public_opaque_enum = at(p, "public") && at_k(p, 1, "opaque") && at_k(p, 2, "enum");
+    if (at(p, "enum") || (at(p, "public") && at_k(p, 1, "enum")) || opaque_enum || public_opaque_enum) {
         Node en = node_here(p, N_ENUM);
         if (at(p, "public")) {
             en.s2 = "public";
+            advance(p);
+        }
+        if (at(p, "opaque")) {
+            en.s3 = "opaque";
             advance(p);
         }
         advance(p);
