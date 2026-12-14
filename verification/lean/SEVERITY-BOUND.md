@@ -103,3 +103,15 @@ Over 104,976 Base assignments, FIRST returned 144 None, 15,438 Low, 57,559 Mediu
 For an optional second check, pass a trusted clone of [Red Hat Product Security's calculator](https://github.com/RedHatProductSecurity/cvss-v4-calculator/tree/b0930b7646be5892492df16ba81cd8d8423eb49a) as the second directory argument to check-sb1.cjs. It executes the pinned Git object. With Node.js 24.24.0, 522 numeric scores differed. All classifications at zero and below 4.0 and all 729 pairs of extrema agreed. The cause of those numerical differences remains unverified. Do not infer full equivalence of the calculators.
 
 The remaining Capstan obligation is to derive impact bounds from independently specified assets, permitted behaviour and service guarantees. In a restricted profile, justify every excluded metric assignment before calculating a conditional maximum. Never infer None from missing evidence. No production claim, acceptance policy or language feature changes here.
+
+## SB-1B pilot • transaction observations
+
+[TransactionObservations.lean](CapstanVerification/TransactionObservations.lean) models one in-memory transaction with private staged and committed natural numbers. The initial phase and operation sequence are provisionally public. The observer sees one acceptance bit per attempt and the final phase. Rejection preserves the cell and processing continues. The successful-trace theorem links the all-accepted case to the earlier fail-fast model.
+
+| Property checked for finite sequences | Evidence still required |
+|---|---|
+| Equal initial phases and operation sequences yield equal response bits and final phase, even if payloads differ. A separate theorem shows the phase itself can be distinguished. | Decide whether phases and operation sequences are public. Account for timing, resource use and any additional output. |
+| A committed-value change requires an accepted commit from the decision phase and publishes the staged value. Without a commit the committed value is unchanged. | Establish who may request operations, ownership, persistence and correspondence with actual effects. |
+| Every finite request list produces exactly as many responses as requests. | Specify a workload and service deadline. The model has no scheduler, failures of external services or elapsed time. |
+
+No subsequent system is modelled. All six impact classifications remain unassigned. This pilot does not establish a CVSS ceiling, authorise disclosure, change the language or bind CCAM to a new representation.

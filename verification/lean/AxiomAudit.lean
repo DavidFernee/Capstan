@@ -24,6 +24,7 @@ import CapstanVerification.SeverityBound
 import CapstanVerification.SB1
 import CapstanVerification.SB2
 import CapstanVerification.SB34
+import CapstanVerification.TransactionObservations
 import CapstanVerification.GenerationalHandles
 import CapstanVerification.CollectorSemantics
 import CapstanVerification.ReferenceSemantics
@@ -473,3 +474,13 @@ import CapstanVerification.InjectionValue
 #print axioms CapstanVerification.SeverityBound.SB34.sb3_implies_sb2
 #print axioms CapstanVerification.SeverityBound.SB34.sb3_requires_none_if_attained
 #print axioms CapstanVerification.SeverityBound.SB34.restricted_separation
+#print axioms CapstanVerification.TransactionObservations.reject_stutters
+#print axioms CapstanVerification.TransactionObservations.publication
+#print axioms CapstanVerification.TransactionObservations.refinement
+#print axioms CapstanVerification.TransactionObservations.noninterference
+#print axioms CapstanVerification.TransactionObservations.response_count
+#print axioms CapstanVerification.TransactionObservations.successful_trace
+#print axioms CapstanVerification.TransactionObservations.commit_example
+#print axioms CapstanVerification.TransactionObservations.abort_example
+#print axioms CapstanVerification.TransactionObservations.no_commit_preserves
+#print axioms CapstanVerification.TransactionObservations.phase_observable
