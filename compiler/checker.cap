@@ -8951,6 +8951,11 @@ void alias_sources(ResFlow f, Node e, List<string> out) {
 }
 
 void collect_aliases(ResFlow f, Node n) {
+    bool maker = (n.k == N_DECL && n.kids.len() > 0) || (n.k == N_ASSIGN && n.s == "=") || adds_to_receiver(n);
+    if (!maker) {
+        for (int k0 = 0; k0 < n.kids.len(); k0 += 1) { collect_aliases(f, n.kids[k0]); }
+        return;
+    }
     List<string> src = new List<string>();
     string dst = "";
     if (n.k == N_DECL && n.kids.len() > 0) {
@@ -9063,6 +9068,7 @@ Map<int> pend_clear(ResFlow f, Map<int> q, string name) {
 // the caller's, so for these operations it counts as holding one (round 8).
 void check_drops(ResFlow f, Node s, Map<int> p) {
     int k = s.k;
+    if (k != N_ASSIGN && !has_drop_method(s, 0)) { return; }
     if (k == N_EXPR && s.kids[0].k == N_METHOD) {
         Node m = s.kids[0];
         if (m.kids.len() > 0 && (m.s == "pop" || m.s == "remove_at")) {
@@ -9079,6 +9085,16 @@ void check_drops(ResFlow f, Node s, Map<int> p) {
     }
     List<Node> own = own_exprs(s);
     for (int i = 0; i < own.len(); i += 1) { drops_in(f, s, p, own[i]); }
+}
+
+// Does n call a method that can drop an element (a quick test before the full check)?
+bool has_drop_method(Node n, int depth) {
+    if (n.k == N_METHOD && (n.s == "pop" || n.s == "remove_at" || n.s == "set" || n.s == "clear" || n.s == "remove")) { return true; }
+    if (depth > 0 && (n.k == N_BLOCK || n.k == N_CLOSURE)) { return false; }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        if (has_drop_method(n.kids[i], depth + 1)) { return true; }
+    }
+    return false;
 }
 
 // The expressions a statement evaluates itself (not those of the blocks it contains).
