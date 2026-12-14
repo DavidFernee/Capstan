@@ -41,17 +41,7 @@ export struct Checker {
     bool cvocab_ready;
     Map<int> cvocab_seen;       // vocabulary faults already reported, by place and name
     Map<string> display;        // generated instance name -> as written (Pair$int$bool -> Pair<int, bool>)
-    // Ignored results (decision 5 of 11 December 2026, CWE-252): the locals, parameters and
-    // bindings of the function being checked that hold a Result or other enum a call returned and
-    // that nothing has read since it was stored. See "ignored results" below.
-    Map<Node> pend;             // name -> the declaration, assignment or binding that stored it
-    Map<Node> pend_rhs;         // name -> the call (or `?` value, or match subject) it came from
-    Map<Type> pend_ty;          // name -> the type of what was stored
-    Map<int> pend_region;       // name -> the straight-line region the store is in
-    List<int> regions;          // per scope: its straight-line region
-    int next_region;
-    int inherit_region;         // scopes still to be pushed that continue the enclosing region
-    Map<Node> inst_site;        // generic instance -> the call or type that first made it
+    Map<Node> inst_site;        // generic instance -> the call or type that first made it (CWE-252 reports)
 }
 
 // True when file (an index into ctx.files) is part of Seachest, Capstan's cryptographic module.
@@ -263,53 +253,26 @@ Type typed(Node n, Type t) {
 // ---- scopes -------------------------------------------------------------------
 
 void push_scope(Checker c) {
-    if (c.depth == 0) {
-        // A function, policy, test or constant begins: nothing of another one is pending.
-        c.pend = new Map<Node>();
-        c.pend_rhs = new Map<Node>();
-        c.pend_ty = new Map<Type>();
-        c.pend_region = new Map<int>();
-        c.inherit_region = 0;
-    }
-    int region = c.next_region;
-    if (c.inherit_region > 0 && c.depth > 0) {
-        // The rest of a block that `?` moved into the Ok case of its match: the same straight
-        // line as the statements before it.
-        region = c.regions[c.depth - 1];
-        c.inherit_region -= 1;
-    } else {
-        c.next_region += 1;
-    }
     if (c.depth < c.scopes.len()) {
         c.scopes[c.depth] = new Map<Type>();
         c.used[c.depth] = new Map<int>();
         c.decl_at[c.depth] = new Map<Node>();
-        c.regions[c.depth] = region;
     } else {
         c.scopes.push(new Map<Type>());
         c.used.push(new Map<int>());
         c.decl_at.push(new Map<Node>());
-        c.regions.push(region);
     }
     c.depth += 1;
 }
 
 // Leaving a scope reports locals that were declared but never read (CWE-563).
-// A local the compiler made (`$try_ok1`) is not the program's to use.
-// A local that holds a call's Result or other enum and is never read drops that result as surely
-// as a statement would (decision 5 of 11 December 2026): that is error CWE-252 in every build,
-// whatever its name, since a name beginning with `_` would otherwise be a way to ignore one.
+// A local the compiler made (`$try_ok1`) is not the program's to use. (A local that holds a
+// call's result and loses it unread is CWE-252, an error: see "ignored results held in names".)
 void pop_scope(Checker c) {
     int top = c.depth - 1;
     List<string> names = c.decl_at[top].keys();
     for (int i = 0; i < names.len(); i += 1) {
-        bool dropped = false;
-        if (let st = c.pend.get(names[i])) {
-            // Its scope ends with a call's result in it that nothing has read.
-            unread_result(c, names[i], st);
-            dropped = true;
-        }
-        if (!dropped && !c.used[top].has(names[i]) && names[i].at(0) != '_' && names[i].at(0) != '$') {
+        if (!c.used[top].has(names[i]) && names[i].at(0) != '_' && names[i].at(0) != '$') {
             if (let at = c.decl_at[top].get(names[i])) {
                 warn_at(c.ctx, at, "CWE-563", "'" + names[i] + "' is never used; remove it, or name it _" + names[i] + " if that is intended");
             }
@@ -329,7 +292,6 @@ Type? lookup_local(Checker c, string name) {
     for (int i = c.depth - 1; i >= 0; i -= 1) {
         if (let t = c.scopes[i].get(name)) {
             c.used[i].set(name, 1);
-            if (c.pend.has(name)) { drop_pending(c, name); }
             return t;
         }
     }
@@ -6280,36 +6242,12 @@ void check_stmt(Checker c, Node s) {
         expect_value(c, text_value(s, 0, dt), s.kids[0], vt, dt, "initialiser of '" + s.s + "'");
         check_hardcoded(c, s, s.s, s.kids[0]);
         declare(c, s, s.s, dt);
-        note_store(c, s, s.s, s.kids[0], vt, holds_call_result(s.kids[0]) && discards_enum(c, vt));
         return;
     }
     if (k == N_ASSIGN) {
         Node target = s.kids[0];
-        // Assigning to a name is not reading it: a result pending in it stays pending.
-        bool plain = s.s == "=" && target.k == N_VAR;
-        Node? held_st = none;
-        Node? held_rhs = none;
-        Type? held_ty = none;
-        int held_region = 0;
-        if (plain) {
-            held_st = c.pend.get(target.s);
-            held_rhs = c.pend_rhs.get(target.s);
-            held_ty = c.pend_ty.get(target.s);
-            if (let hr = c.pend_region.get(target.s)) { held_region = hr; }
-        }
         Type tt = check_expr(c, target);
-        if (let hs = held_st) {
-            c.pend.set(target.s, hs);
-            if (let hrhs = held_rhs) { c.pend_rhs.set(target.s, hrhs); }
-            if (let hty = held_ty) { c.pend_ty.set(target.s, hty); }
-            c.pend_region.set(target.s, held_region);
-        }
         Type rv = check_expr(c, s.kids[1]);
-        if (plain) {
-            if (let _local = find_local(c, target.s)) {
-                note_store(c, s, target.s, s.kids[1], rv, holds_call_result(s.kids[1]) && discards_enum(c, rv));
-            }
-        }
         if (!lvalue_ok(target)) {
             error_at(c.ctx, s, "", "cannot assign to this expression");
             return;
@@ -6401,7 +6339,6 @@ void check_stmt(Checker c, Node s) {
             } else {
                 push_scope(c);
                 declare(c, s, s.s2, ct.args[0]);
-                note_store(c, s, s.s2, s.kids[0], ct.args[0], holds_call_result(s.kids[0]) && discards_enum(c, ct));
                 check_block(c, s.kids[1]);
                 pop_scope(c);
             }
@@ -6429,23 +6366,16 @@ void check_stmt(Checker c, Node s) {
         c.loops += 1;
         check_block(c, s.kids[1]);
         c.loops -= 1;
-        loop_reads(c, s);
         return;
     }
     if (k == N_FOR) {
         push_scope(c);
         check_stmt(c, s.kids[0]);
         expect_type(c, s, check_expr(c, s.kids[1]), mk_type(TY_BOOL), "for condition");
-        // The step runs after the body: a straight-line region of its own.
-        int for_region = c.regions[c.depth - 1];
-        c.regions[c.depth - 1] = c.next_region;
-        c.next_region += 1;
         check_stmt(c, s.kids[2]);
-        c.regions[c.depth - 1] = for_region;
         c.loops += 1;
         check_block(c, s.kids[3]);
         c.loops -= 1;
-        loop_reads(c, s);
         pop_scope(c);
         return;
     }
@@ -6534,11 +6464,6 @@ void check_match(Checker c, Node s) {
                     if (nb != vn.kids.len()) {
                         error_at(c.ctx, cs, "", "case " + cs.s + " binds " + int_to_str(nb) + " value(s) but " + mt.name + "." + cs.s + " carries " + int_to_str(vn.kids.len()));
                     }
-                    if (nb > 0 && cs.kids[0].s.len() > 7 && cs.kids[0].s.slice(0, 7) == "$try_ok") {
-                        // The rest of the block `?` was written in: its binding's scope and its
-                        // block continue the straight line before the `?`.
-                        c.inherit_region = 2;
-                    }
                     push_scope(c);
                     for (int b = 0; b < nb && b < vn.kids.len(); b += 1) {
                         Type bt = ty_of(vn.kids[b]);
@@ -6548,9 +6473,6 @@ void check_match(Checker c, Node s) {
                             // value is itself a Result or another enum (decision 5, CWE-252).
                             error_252(c, cs.kids[b], "the " + type_str(bt) + " that ? takes out of " + mt.name + ".Ok is ignored; declare a variable for it and match on it");
                         }
-                        // A binding of a call's result that holds an enum must be read, whatever
-                        // its name: `case Ok(_v) {}` would drop the Saved in a Result<Saved, E>.
-                        note_store(c, cs.kids[b], cs.kids[b].s, s.kids[0], bt, holds_call_result(s.kids[0]) && discards_enum(c, bt));
                     }
                     check_block(c, body);
                     pop_scope(c);
@@ -7734,8 +7656,7 @@ export Checker new_checker(Ctx ctx) {
         held: new List<Node>(), fn_names: new Map<Node>(), seachest_files: new List<bool>(),
         privileged_files: new List<int>(), priv_seen: new Map<int>(), privileged_named: new List<int>(), priv_why: new List<string>(),
         cvocab: new Map<int>(), cvocab_ready: false, cvocab_seen: new Map<int>(), display: new Map<string>(),
-        pend: new Map<Node>(), pend_rhs: new Map<Node>(), pend_ty: new Map<Type>(), pend_region: new Map<int>(),
-        regions: new List<int>(), next_region: 1, inherit_region: 0, inst_site: new Map<Node>()
+        inst_site: new Map<Node>()
     };
 }
 
@@ -7874,6 +7795,7 @@ void check_fn(Checker c, Node f) {
     Node body = f.kids[f.n];
     check_block(c, body);
     pop_scope(c);
+    check_results_flow(c, body);
     if (rt.k != TY_VOID && !always_returns(body)) {
         error_at(c.ctx, f, "", "function '" + f.s + "' can reach its end without returning a value");
     }
@@ -7921,9 +7843,19 @@ bool discards_enum(Checker c, Type t) {
 
 // Reports an ignored result. In a generic instance, the program's text is the generic body, so
 // the report also names the call that made the instance.
+// Does an instance name contain a placeholder (`$type$T`): a generic body checked for every T?
+bool has_placeholder(string s) {
+    for (int i = 0; i + 6 <= s.len(); i += 1) {
+        if (s.slice(i, i + 6) == "$type$") { return true; }
+    }
+    return false;
+}
+
 void error_252(Checker c, Node at, string msg) {
     string where = "";
-    if (let site = c.inst_site.get(c.fn_name)) {
+    if (has_placeholder(c.fn_name)) {
+        where = " (in a generic body, checked for every type argument)";
+    } else if (let site = c.inst_site.get(c.fn_name)) {
         string file = "";
         if (site.file >= 0 && site.file < c.ctx.files.len()) { file = c.ctx.files[site.file]; }
         where = " (in " + c.fn_name + ", made for the call at " + file + ":" + int_to_str(site.line) + ":" + int_to_str(site.col) + ")";
@@ -7931,86 +7863,641 @@ void error_252(Checker c, Node at, string msg) {
     error_at(c.ctx, at, "CWE-252", msg + where);
 }
 
-// ---- ignored results held in variables -------------------------------------------------
-// A local, parameter or binding that is given a call's Result or other enum must be read before
-// the value is lost, whatever its name: the store is "pending" until an expression reads the
-// name (assigning to it is not reading it). It is refused (CWE-252) when
-//   - its scope ends while a store is pending (the value was never read), or
-//   - it is stored to again, in the same straight-line region (the same block, or the rest of
-//     the block that `?` moved into a match), while a store is pending: a dead store.
-// Branches and loops are treated conservatively, so that only what is certain is refused: a read
-// anywhere after the store counts, in any branch; a store in another block replaces the pending
-// one without an error; and at the end of a loop, a name the loop reads anywhere (its condition,
-// its step or its body, which run again after the store) is no longer pending. Stage 0 applies
-// the same rules (bootstrap/capstan0.py, Flow).
+// ---- ignored results held in names (decision 5 of 11 December 2026, CWE-252) --------------
+// A call's Result, enum or optional enum is an *obligation*: it must be read. Reading is any use
+// as a value: a comparison, an argument, a return, a field of a new value, a match subject, an
+// interpolation. Assigning to a name is not reading it. A store of an obligation into a name (a
+// local, a parameter, an if (let ...) or case binding) is refused unless, from the store,
+//   - on every path the name is read or given another value before its scope ends, the
+//     function returns (a `?` that returns an Err included) or a break or continue leaves its
+//     scope behind: dropping it on any path is a discard; and
+//   - on some path it is read before it is given another value: a value replaced on every path
+//     before anything reads it (a dead store) is a discard too.
+// (So a default that some branches replace, `Saved r = save(n); if (c) { r = save(0); }` with r
+// read after, is accepted: on the path where it is not replaced, it is read.)
+// Obligations move: copying a name that holds one (`b = r;`, `r = r;`), wrapping it or a call's
+// result in a new value (a struct or enum value, `Result.Ok(r)`, a closure that captures it),
+// or unwrapping it (`if (let x = r)`; `match (r) { case Ok(v) ... }` for each binding whose type
+// is an enum or an optional one) moves the obligation to the name that receives the value, which
+// must then meet the same rule; a capturing closure is read by calling it or passing it on.
+// Two analyses over the checked body of each function, policy and test (after `?` has been
+// rewritten into a match whose Err case returns, and closures into values and functions):
+// forward, which names may hold an unread obligation (so which stores carry one); backward,
+// which names are read on every path (or some path) before they are killed (so whether a
+// store's obligation is met). Loops are analysed to their fixed points. A store of an
+// obligation into a field or an element (`b.s = save(1)`) is refused only when the same field
+// or element is stored again in the same block before anything else happens (a dead store);
+// what happens to a value held in an object after that is not followed, since other names may
+// refer to the object.
 
-int cur_region(Checker c) {
-    if (c.depth == 0) { return 0; }
-    return c.regions[c.depth - 1];
+// A set of names, or every name but some (`all`: m holds the exceptions).
+struct RSet {
+    bool all;
+    Map<int> m;
 }
 
-// `name` is given a new value at `at`: from rhs, of type t, if `tracked` (a call's enum result).
-void note_store(Checker c, Node at, string name, Node rhs, Type t, bool tracked) {
-    if (name.len() > 0 && name.at(0) == '$') { return; }
-    if (let prev = c.pend.get(name)) {
-        int pr = 0;
-        if (let r = c.pend_region.get(name)) { pr = r; }
-        if (pr == cur_region(c)) {
-            Node prhs = rhs;
-            if (let pv = c.pend_rhs.get(name)) { prhs = pv; }
-            Type pt = t;
-            if (let ptv = c.pend_ty.get(name)) { pt = ptv; }
-            error_252(c, at, "'" + name + "' still holds the " + type_str(pt) + " that " + call_text(prhs) + " returned at line " + int_to_str(prev.line) + ", which nothing has read, and this replaces it, so that result is ignored; " + handle_hint(pt) + " first");
+RSet rs_none() { return new RSet{all: false, m: new Map<int>()}; }
+RSet rs_every() { return new RSet{all: true, m: new Map<int>()}; }
+
+RSet rs_copy(RSet a) {
+    Map<int> m = new Map<int>();
+    List<string> ks = a.m.keys();
+    for (int i = 0; i < ks.len(); i += 1) { m.set(ks[i], 1); }
+    return new RSet{all: a.all, m: m};
+}
+
+bool rs_has(RSet a, string n) {
+    if (a.all) { return !a.m.has(n); }
+    return a.m.has(n);
+}
+
+void rs_add(RSet a, string n) {
+    if (a.all) { a.m.remove(n); } else { a.m.set(n, 1); }
+}
+
+void rs_kill(RSet a, string n) {
+    if (a.all) { a.m.set(n, 1); } else { a.m.remove(n); }
+}
+
+RSet rs_inter(RSet a, RSet b) {
+    RSet out = rs_none();
+    if (a.all && b.all) {
+        out = rs_copy(a);
+        List<string> kb = b.m.keys();
+        for (int i = 0; i < kb.len(); i += 1) { out.m.set(kb[i], 1); }
+        return out;
+    }
+    RSet small = a;
+    RSet other = b;
+    if (a.all) {
+        small = b;
+        other = a;
+    }
+    List<string> ks = small.m.keys();
+    for (int i = 0; i < ks.len(); i += 1) {
+        if (rs_has(other, ks[i])) { out.m.set(ks[i], 1); }
+    }
+    return out;
+}
+
+RSet rs_union(RSet a, RSet b) {
+    if (a.all && b.all) {
+        RSet out = rs_every();
+        List<string> ka = a.m.keys();
+        for (int i = 0; i < ka.len(); i += 1) {
+            if (b.m.has(ka[i])) { out.m.set(ka[i], 1); }
         }
-        drop_pending(c, name);
+        return out;
     }
-    if (tracked) {
-        c.pend.set(name, at);
-        c.pend_rhs.set(name, rhs);
-        c.pend_ty.set(name, t);
-        c.pend_region.set(name, cur_region(c));
+    if (a.all || b.all) {
+        RSet every = a;
+        RSet some = b;
+        if (b.all) {
+            every = b;
+            some = a;
+        }
+        RSet out2 = rs_copy(every);
+        List<string> ks = some.m.keys();
+        for (int j = 0; j < ks.len(); j += 1) { out2.m.remove(ks[j]); }
+        return out2;
+    }
+    RSet out3 = rs_copy(a);
+    List<string> kb = b.m.keys();
+    for (int k = 0; k < kb.len(); k += 1) { out3.m.set(kb[k], 1); }
+    return out3;
+}
+
+bool rs_eq(RSet a, RSet b) {
+    if (a.all != b.all) { return false; }
+    List<string> ka = a.m.keys();
+    List<string> kb = b.m.keys();
+    if (ka.len() != kb.len()) { return false; }
+    for (int i = 0; i < ka.len(); i += 1) {
+        if (!b.m.has(ka[i])) { return false; }
+    }
+    return true;
+}
+
+// Adds every name e reads: every name in it (a closure's captures included, once it is a value).
+void rs_reads(RSet a, Node e) {
+    if (e.k == N_VAR) { rs_add(a, e.s); }
+    for (int i = 0; i < e.kids.len(); i += 1) { rs_reads(a, e.kids[i]); }
+}
+
+// The analysis of one function body. Frames describe where a statement is, so that what follows
+// a store can be worked out: SEQ (a block, and the index of the statement after the current one),
+// HEAD (the head of a loop: its condition next) and STEP (a for loop's step next).
+const int FR_SEQ = 1;
+const int FR_HEAD = 2;
+const int FR_STEP = 3;
+
+struct ResFlow {
+    Checker c;
+    List<int> fkind;
+    List<Node> fnode;
+    List<int> fnext;
+    List<List<string>> fkill;   // per frame: bindings whose scope ends with the frame's block
+    bool report;
+    bool must;              // backward: "on every path" (true) or "on some path" (false)
+    List<Map<int>> brk;     // forward: per enclosing loop, the names pending at its breaks
+    List<Map<int>> cont;    // forward: per enclosing loop, the names pending at its continues
+}
+
+// Backward, for each name: on every path (must) or on some path (may) from here, is it read
+// before its value is lost? A store satisfies "every path" (the value it replaces was either read
+// or replaced, which the second rule judges) and ends "some path" (a later read reads the new
+// value). The end of a name's scope, a return, and leaving a loop by break or continue do what
+// follows them.
+void bw_store(ResFlow f, RSet r, string n) {
+    if (f.must) { rs_add(r, n); } else { rs_kill(r, n); }
+}
+
+RSet bw_join(ResFlow f, RSet a, RSet b) {
+    if (f.must) { return rs_inter(a, b); }
+    return rs_union(a, b);
+}
+
+RSet bw_stmt(ResFlow f, Node s, RSet after, RSet brk, RSet cnt) {
+    int k = s.k;
+    if (k == N_DECL) {
+        RSet r = rs_copy(after);
+        bw_store(f, r, s.s);
+        rs_reads(r, s.kids[0]);
+        return r;
+    }
+    if (k == N_ASSIGN) {
+        RSet r = rs_copy(after);
+        if (s.s == "=" && s.kids[0].k == N_VAR) {
+            bw_store(f, r, s.kids[0].s);
+            rs_reads(r, s.kids[1]);
+            return r;
+        }
+        rs_reads(r, s);
+        return r;
+    }
+    if (k == N_RETURN) {
+        RSet r = rs_none();
+        rs_reads(r, s);
+        return r;
+    }
+    if (k == N_BREAK) { return rs_copy(brk); }
+    if (k == N_CONTINUE) { return rs_copy(cnt); }
+    if (k == N_BLOCK) { return bw_seq(f, s, 0, after, brk, cnt); }
+    if (k == N_IF) {
+        RSet th = bw_seq(f, s.kids[1], 0, after, brk, cnt);
+        if (s.n == 1) { rs_kill(th, s.s2); }
+        RSet el = after;
+        if (s.kids.len() > 2) { el = bw_seq(f, s.kids[2], 0, after, brk, cnt); }
+        RSet r = bw_join(f, th, el);
+        rs_reads(r, s.kids[0]);
+        return r;
+    }
+    if (k == N_WHILE || k == N_FOR) {
+        RSet h = loop_head(f, s, after);
+        if (k == N_FOR) {
+            RSet r2 = bw_stmt(f, s.kids[0], h, brk, cnt);
+            // The initialiser's name ends with the loop.
+            if (s.kids[0].k == N_DECL) { rs_kill(r2, s.kids[0].s); }
+            return r2;
+        }
+        return h;
+    }
+    if (k == N_MATCH) {
+        RSet r = after;
+        bool first = true;
+        for (int i = 1; i < s.kids.len(); i += 1) {
+            Node cs = s.kids[i];
+            RSet b = bw_seq(f, cs.kids[cs.kids.len() - 1], 0, after, brk, cnt);
+            for (int j = 0; j + 1 < cs.kids.len(); j += 1) { rs_kill(b, cs.kids[j].s); }
+            if (first) { r = b; } else { r = bw_join(f, r, b); }
+            first = false;
+        }
+        if (s.n != 1 || first) { r = bw_join(f, r, after); }
+        r = rs_copy(r);
+        rs_reads(r, s.kids[0]);
+        return r;
+    }
+    if (k == N_LOCKING) {
+        RSet r = bw_seq(f, s.kids[1], 0, after, brk, cnt);
+        rs_reads(r, s.kids[0]);
+        return r;
+    }
+    RSet r = rs_copy(after);
+    rs_reads(r, s);
+    return r;
+}
+
+// Backward through the statements of block b from index from, given what follows the block:
+// at its end, the names it declares end (their values, if unread, are lost there).
+RSet bw_seq(ResFlow f, Node b, int from, RSet end, RSet brk, RSet cnt) {
+    RSet r = rs_copy(end);
+    for (int d = 0; d < b.kids.len(); d += 1) {
+        if (b.kids[d].k == N_DECL) { rs_kill(r, b.kids[d].s); }
+    }
+    for (int i = b.kids.len() - 1; i >= from; i -= 1) { r = bw_stmt(f, b.kids[i], r, brk, cnt); }
+    return r;
+}
+
+bool literal_true(Node e) { return e.k == N_BOOL && e.n == 1; }
+
+// What holds at the head of loop s (before its condition), to its fixed point: from every name
+// for "every path", from none for "some path".
+RSet loop_head(ResFlow f, Node s, RSet after) {
+    RSet h = rs_none();
+    if (f.must) { h = rs_every(); }
+    Node cond = s.kids[0];
+    Node body = s.kids[1];
+    if (s.k == N_FOR) {
+        cond = s.kids[1];
+        body = s.kids[3];
+    }
+    for (int round = 0; round < 64; round += 1) {
+        RSet next_iter = h;
+        if (s.k == N_FOR) { next_iter = bw_stmt(f, s.kids[2], h, rs_none(), rs_none()); }
+        RSet b = bw_seq(f, body, 0, next_iter, after, next_iter);
+        RSet h2 = b;
+        if (!literal_true(cond)) { h2 = bw_join(f, b, after); }
+        h2 = rs_copy(h2);
+        rs_reads(h2, cond);
+        if (rs_eq(h2, h)) { return h2; }
+        h = h2;
+    }
+    return h;
+}
+
+// What holds after the point frame k describes.
+RSet cont_at(ResFlow f, int k) {
+    if (k < 0) { return rs_none(); }
+    int kind = f.fkind[k];
+    Node n = f.fnode[k];
+    if (kind == FR_SEQ) {
+        RSet brk = rs_none();
+        RSet cnt = rs_none();
+        for (int j = k - 1; j >= 0; j -= 1) {
+            if (f.fkind[j] != FR_SEQ) {
+                brk = cont_at(f, j - 1);
+                cnt = loop_head(f, f.fnode[j], brk);
+                if (f.fnode[j].k == N_FOR) { cnt = bw_stmt(f, f.fnode[j].kids[2], cnt, rs_none(), rs_none()); }
+                break;
+            }
+        }
+        RSet end = rs_copy(cont_at(f, k - 1));
+        List<string> ends = f.fkill[k];
+        for (int e = 0; e < ends.len(); e += 1) { rs_kill(end, ends[e]); }
+        return bw_seq(f, n, f.fnext[k], end, brk, cnt);
+    }
+    RSet after = rs_copy(cont_at(f, k - 1));
+    if (n.k == N_FOR && n.kids[0].k == N_DECL) { rs_kill(after, n.kids[0].s); }
+    RSet h = loop_head(f, n, after);
+    if (kind == FR_STEP) { return bw_stmt(f, n.kids[2], h, rs_none(), rs_none()); }
+    return h;
+}
+
+void push_frame(ResFlow f, int kind, Node n, int next) {
+    f.fkind.push(kind);
+    f.fnode.push(n);
+    f.fnext.push(next);
+    f.fkill.push(new List<string>());
+}
+
+void pop_frame(ResFlow f) {
+    f.fkind.pop();
+    f.fnode.pop();
+    f.fnext.pop();
+    f.fkill.pop();
+}
+
+// Forward: which names may hold an unread obligation. A Map<int> of names; `dead` (no path
+// reaches here) is a map holding "$dead".
+Map<int> pf_copy(Map<int> a) {
+    Map<int> m = new Map<int>();
+    List<string> ks = a.keys();
+    for (int i = 0; i < ks.len(); i += 1) { m.set(ks[i], 1); }
+    return m;
+}
+
+Map<int> pf_dead() {
+    Map<int> m = new Map<int>();
+    m.set("$dead", 1);
+    return m;
+}
+
+Map<int> pf_join(Map<int> a, Map<int> b) {
+    if (a.has("$dead")) { return pf_copy(b); }
+    if (b.has("$dead")) { return pf_copy(a); }
+    Map<int> m = pf_copy(a);
+    List<string> kb = b.keys();
+    for (int i = 0; i < kb.len(); i += 1) { m.set(kb[i], 1); }
+    return m;
+}
+
+bool pf_eq(Map<int> a, Map<int> b) {
+    List<string> ka = a.keys();
+    if (ka.len() != b.keys().len()) { return false; }
+    for (int i = 0; i < ka.len(); i += 1) {
+        if (!b.has(ka[i])) { return false; }
+    }
+    return true;
+}
+
+void pf_reads(Map<int> p, Node e) {
+    if (e.k == N_VAR) { p.remove(e.s); }
+    for (int i = 0; i < e.kids.len(); i += 1) { pf_reads(p, e.kids[i]); }
+}
+
+// The obligation e's value carries, given the names p that may hold one: a call's result, a
+// name that holds one, or a new value that holds one of those. None if it carries none.
+Node? carried(ResFlow f, Node e, Map<int> p) {
+    if (e.k == N_CALL) {
+        if (discards_enum(f.c, ty_of(e))) { return e; }
+        return none;
+    }
+    if (e.k == N_VAR) {
+        if (p.has(e.s)) { return e; }
+        return none;
+    }
+    if (e.k == N_ENUMVAL || e.k == N_NEW || e.k == N_INIT || e.k == N_NEWLIST) {
+        for (int i = 0; i < e.kids.len(); i += 1) {
+            if (let o = carried(f, e.kids[i], p)) { return o; }
+        }
+    }
+    return none;
+}
+
+// How a report names where an obligation came from.
+string origin_text(Node o) {
+    if (o.k == N_VAR && o.s.len() > 7 && o.s.slice(0, 7) == "$try_ok") { return "the " + type_str(ty_of(o)) + " that ? returned"; }
+    if (o.k == N_VAR) { return "the unread result held in '" + o.s + "'"; }
+    return "the " + type_str(ty_of(o)) + " that " + call_text(o) + " returned";
+}
+
+// A store of an obligation (from origin o) into name at node at: refused unless, from here, the
+// name is read on every path before its value is lost, and read on some path before it is
+// replaced.
+void check_store(ResFlow f, Node at, string name, Node o, Node value, string how) {
+    if (!f.report || name.len() == 0 || name.at(0) == '$') { return; }
+    f.must = true;
+    bool every = rs_has(cont_at(f, f.fkind.len() - 1), name);
+    f.must = false;
+    bool some = rs_has(cont_at(f, f.fkind.len() - 1), name);
+    if (every && some) { return; }
+    string what = origin_text(o);
+    if (value.k != N_CALL && value.k != N_VAR) { what = "a value holding " + what; }
+    string why = "on some path nothing reads it before its scope ends, the function returns or a loop is left";
+    if (every) { why = "it is replaced before anything reads it, on every path"; }
+    error_252(f.c, at, "'" + name + "' " + how + " " + what + ", and " + why + ", so the result is ignored; read it (match on it) on every path");
+}
+
+// Forward through statement s with p pending before it; returns what is pending after it.
+Map<int> fw_stmt(ResFlow f, Node s, Map<int> p) {
+    if (p.has("$dead")) { return p; }
+    int k = s.k;
+    if (k == N_DECL) {
+        Node? o = carried(f, s.kids[0], p);
+        Map<int> q = pf_copy(p);
+        pf_reads(q, s.kids[0]);
+        q.remove(s.s);
+        if (let ob = o) {
+            q.set(s.s, 1);
+            check_store(f, s, s.s, ob, s.kids[0], "holds");
+        }
+        return q;
+    }
+    if (k == N_ASSIGN) {
+        Map<int> q = pf_copy(p);
+        Node t = s.kids[0];
+        if (s.s == "=" && t.k == N_VAR) {
+            Node? o = carried(f, s.kids[1], p);
+            pf_reads(q, s.kids[1]);
+            q.remove(t.s);
+            if (let ob = o) {
+                q.set(t.s, 1);
+                check_store(f, s, t.s, ob, s.kids[1], "is given");
+            }
+            return q;
+        }
+        if (s.s == "=" && f.report) {
+            if (let ob = carried(f, s.kids[1], p)) { field_dead_store(f, s, ob); }
+        }
+        pf_reads(q, s);
+        return q;
+    }
+    if (k == N_RETURN) { return pf_dead(); }
+    if (k == N_BREAK) {
+        if (f.brk.len() > 0) { f.brk[f.brk.len() - 1] = pf_join(f.brk[f.brk.len() - 1], p); }
+        return pf_dead();
+    }
+    if (k == N_CONTINUE) {
+        if (f.cont.len() > 0) { f.cont[f.cont.len() - 1] = pf_join(f.cont[f.cont.len() - 1], p); }
+        return pf_dead();
+    }
+    if (k == N_BLOCK) { return fw_block(f, s, p, new List<Node>(), none, new List<string>()); }
+    if (k == N_IF) {
+        Node? o = none;
+        if (s.n == 1) { o = carried(f, s.kids[0], p); }
+        Map<int> q = pf_copy(p);
+        pf_reads(q, s.kids[0]);
+        List<Node> binds = new List<Node>();
+        List<string> ends = new List<string>();
+        if (s.n == 1) {
+            binds.push(s);
+            ends.push(s.s2);
+        }
+        Map<int> th = fw_block(f, s.kids[1], q, binds, o, ends);
+        Map<int> el = q;
+        if (s.kids.len() > 2) { el = fw_block(f, s.kids[2], q, new List<Node>(), none, new List<string>()); }
+        return pf_join(th, el);
+    }
+    if (k == N_WHILE || k == N_FOR) { return fw_loop(f, s, p); }
+    if (k == N_MATCH) {
+        Node? o = carried(f, s.kids[0], p);
+        Map<int> q = pf_copy(p);
+        pf_reads(q, s.kids[0]);
+        Map<int> out = pf_dead();
+        Type mt = ty_of(s.kids[0]);
+        for (int i = 1; i < s.kids.len(); i += 1) {
+            Node cs = s.kids[i];
+            List<Node> binds = new List<Node>();
+            Node? co = none;
+            if (let ob = o) {
+                // The bindings that hold an enum (or an optional one) take the obligation over.
+                if (let en = f.c.enums.get(mt.name)) {
+                    for (int v = 0; v < en.kids.len(); v += 1) {
+                        if (en.kids[v].s == cs.s) {
+                            for (int b = 0; b + 1 < cs.kids.len() && b < en.kids[v].kids.len(); b += 1) {
+                                if (discards_enum(f.c, ty_of(en.kids[v].kids[b]))) { binds.push(cs.kids[b]); }
+                            }
+                        }
+                    }
+                }
+                co = ob;
+            }
+            List<string> cends = new List<string>();
+            for (int b2 = 0; b2 + 1 < cs.kids.len(); b2 += 1) { cends.push(cs.kids[b2].s); }
+            out = pf_join(out, fw_block(f, cs.kids[cs.kids.len() - 1], q, binds, co, cends));
+        }
+        if (s.n != 1) { out = pf_join(out, q); }
+        return out;
+    }
+    if (k == N_LOCKING) {
+        Map<int> q = pf_copy(p);
+        pf_reads(q, s.kids[0]);
+        return fw_block(f, s.kids[1], q, new List<Node>(), none, new List<string>());
+    }
+    Map<int> q = pf_copy(p);
+    pf_reads(q, s);
+    return q;
+}
+
+// Forward through block b. binds are the bindings (an if (let ...) or case's) that receive the
+// obligation o as the block begins.
+Map<int> fw_block(ResFlow f, Node b, Map<int> p, List<Node> binds, Node? o, List<string> ends) {
+    push_frame(f, FR_SEQ, b, 0);
+    f.fkill[f.fkill.len() - 1] = ends;
+    Map<int> q = pf_copy(p);
+    if (let ob = o) {
+        for (int i = 0; i < binds.len(); i += 1) {
+            string name = binds[i].s;
+            if (binds[i].k == N_IF) { name = binds[i].s2; }
+            q.set(name, 1);
+            string how = "holds a value from";
+            if (binds[i].k == N_IF) { how = "holds what is unwrapped from"; }
+            check_store(f, binds[i], name, ob, ob, how);
+        }
+    }
+    for (int i = 0; i < b.kids.len(); i += 1) {
+        f.fnext[f.fnext.len() - 1] = i + 1;
+        q = fw_stmt(f, b.kids[i], q);
+    }
+    pop_frame(f);
+    return q;
+}
+
+// Forward through a loop, to its fixed point, then once more reporting.
+struct LoopPass {
+    Map<int> out;
+    Map<int> head;
+}
+
+Map<int> fw_loop(ResFlow f, Node s, Map<int> p) {
+    bool report = f.report;
+    f.report = false;
+    Map<int> q = p;
+    if (s.k == N_FOR) {
+        push_frame(f, FR_HEAD, s, 0);
+        q = fw_stmt(f, s.kids[0], p);
+        pop_frame(f);
+    }
+    Map<int> head = pf_copy(q);
+    for (int round = 0; round < 64; round += 1) {
+        LoopPass lp = fw_loop_pass(f, s, q, head);
+        if (pf_eq(lp.head, head)) { break; }
+        head = lp.head;
+    }
+    f.report = report;
+    if (report && s.k == N_FOR) {
+        // The initialiser's stores, reported now that the loop's continuation is known.
+        push_frame(f, FR_HEAD, s, 0);
+        Map<int> _again = fw_stmt(f, s.kids[0], p);
+        pop_frame(f);
+    }
+    return fw_loop_pass(f, s, q, head).out;
+}
+
+// One pass over a loop's body (and step), from what may be pending at its head: what is
+// pending after the loop, and at its head again.
+LoopPass fw_loop_pass(ResFlow f, Node s, Map<int> q, Map<int> head) {
+    Node cond = s.kids[0];
+    Node body = s.kids[1];
+    int kind = FR_HEAD;
+    if (s.k == N_FOR) {
+        cond = s.kids[1];
+        body = s.kids[3];
+        kind = FR_STEP;
+    }
+    Map<int> pc = pf_copy(head);
+    pf_reads(pc, cond);
+    f.brk.push(pf_dead());
+    f.cont.push(pf_dead());
+    push_frame(f, kind, s, 0);
+    Map<int> end = fw_block(f, body, pc, new List<Node>(), none, new List<string>());
+    pop_frame(f);
+    Map<int> conts = f.cont[f.cont.len() - 1];
+    Map<int> brks = f.brk[f.brk.len() - 1];
+    f.cont.pop();
+    f.brk.pop();
+    Map<int> again = pf_join(end, conts);
+    if (s.k == N_FOR) {
+        push_frame(f, FR_HEAD, s, 0);
+        again = fw_stmt(f, s.kids[2], again);
+        pop_frame(f);
+    }
+    Map<int> out = brks;
+    if (!literal_true(cond)) { out = pf_join(pc, brks); }
+    return new LoopPass{out: out, head: pf_join(q, again)};
+}
+
+// A store of an obligation into a field or element: refused when the same field or element is
+// stored again in the same block before anything else happens (anything but simple statements
+// that neither call nor read the object).
+void field_dead_store(ResFlow f, Node s, Node o) {
+    int top = f.fkind.len() - 1;
+    if (top < 0 || f.fkind[top] != FR_SEQ) { return; }
+    Node t = s.kids[0];
+    string base = path_base(t);
+    if (base == "") { return; }
+    Node b = f.fnode[top];
+    for (int j = f.fnext[top]; j < b.kids.len(); j += 1) {
+        Node st = b.kids[j];
+        if (st.k == N_ASSIGN && st.s == "=" && same_store_path(st.kids[0], t)) {
+            RSet rd = rs_none();
+            rs_reads(rd, st.kids[1]);
+            if (!rs_has(rd, base)) {
+                error_252(f.c, s, "this stores " + origin_text(o) + " in " + store_path_text(t) + ", and the next statement that touches it replaces it before anything reads it, so the result is ignored; read it first");
+            }
+            return;
+        }
+        RSet rd2 = rs_none();
+        rs_reads(rd2, st);
+        if (rs_has(rd2, base) || has_call(st) || (st.k != N_ASSIGN && st.k != N_DECL && st.k != N_EXPR)) { return; }
     }
 }
 
-void drop_pending(Checker c, string name) {
-    c.pend.remove(name);
-    c.pend_rhs.remove(name);
-    c.pend_ty.remove(name);
-    c.pend_region.remove(name);
+// The name at the root of a path `x.f`, `x[3]`, `x.f.g`, or "" for any other target.
+string path_base(Node t) {
+    if (t.k == N_VAR) { return t.s; }
+    if (t.k == N_GETF) { return path_base(t.kids[0]); }
+    if (t.k == N_INDEX && t.kids[1].k == N_INT) { return path_base(t.kids[0]); }
+    return "";
 }
 
-// A pending store reaches the end of its name's scope unread.
-void unread_result(Checker c, string name, Node st) {
-    Node rhs = st;
-    if (let rv = c.pend_rhs.get(name)) { rhs = rv; }
-    Type t = mk_type(TY_ERR);
-    if (let tv = c.pend_ty.get(name)) { t = tv; }
-    drop_pending(c, name);
-    if (st.k == N_PARAM) {
-        error_252(c, st, "'" + name + "' holds a " + type_str(t) + " from the " + type_str(ty_of(rhs)) + " that " + call_text(rhs) + " returned, and nothing reads it, so that result is ignored; " + handle_hint(t));
-    } else if (st.k == N_ASSIGN) {
-        error_252(c, st, "'" + name + "' is given the " + type_str(t) + " that " + call_text(rhs) + " returned, and nothing reads it afterwards, so the result is ignored; " + handle_hint(t));
-    } else {
-        error_252(c, st, "'" + name + "' holds the " + type_str(t) + " that " + call_text(rhs) + " returned, and nothing reads it, so the result is ignored; " + handle_hint(t));
-    }
+string store_path_text(Node t) {
+    if (t.k == N_GETF) { return store_path_text(t.kids[0]) + "." + t.s; }
+    if (t.k == N_INDEX) { return store_path_text(t.kids[0]) + "[" + int_to_str(t.kids[1].n) + "]"; }
+    return t.s;
 }
 
-// Does n read the name: any use but as the target of a plain `=`?
-bool reads_name(Node n, string name) {
-    if (n.k == N_VAR && n.s == name) { return true; }
-    if (n.k == N_ASSIGN && n.s == "=" && n.kids.len() == 2 && n.kids[0].k == N_VAR) { return reads_name(n.kids[1], name); }
+bool same_store_path(Node a, Node b) {
+    if (a.k != b.k) { return false; }
+    if (a.k == N_VAR) { return a.s == b.s; }
+    if (a.k == N_GETF) { return a.s == b.s && same_store_path(a.kids[0], b.kids[0]); }
+    if (a.k == N_INDEX) { return a.kids[1].k == N_INT && b.kids[1].k == N_INT && a.kids[1].n == b.kids[1].n && same_store_path(a.kids[0], b.kids[0]); }
+    return false;
+}
+
+bool has_call(Node n) {
+    if (n.k == N_CALL || n.k == N_METHOD) { return true; }
     for (int i = 0; i < n.kids.len(); i += 1) {
-        if (reads_name(n.kids[i], name)) { return true; }
+        if (has_call(n.kids[i])) { return true; }
     }
     return false;
 }
 
-// After a loop: what it reads anywhere is read again after any store in it.
-void loop_reads(Checker c, Node loop) {
-    List<string> names = c.pend.keys();
-    for (int i = 0; i < names.len(); i += 1) {
-        if (reads_name(loop, names[i])) { drop_pending(c, names[i]); }
-    }
+// Runs both analyses over a checked body (a function's, a policy's or a test's), with its
+// parameters' names (a parameter holds no obligation until it is given one).
+void check_results_flow(Checker c, Node body) {
+    ResFlow f = new ResFlow{c: c, fkind: new List<int>(), fnode: new List<Node>(), fnext: new List<int>(), fkill: new List<List<string>>(), report: true, must: true, brk: new List<Map<int>>(), cont: new List<Map<int>>()};
+    Map<int> _end = fw_block(f, body, new Map<int>(), new List<Node>(), none, new List<string>());
 }
 
 // What to do with a result that must not be ignored: `?` applies to a Result only.
@@ -8039,6 +8526,16 @@ string call_text(Node e) {
     if (e.k == N_METHOD) { return "." + e.s + "()"; }
     if (e.k == N_VAR) { return "?"; }
     if (e.s.len() > 6 && e.s.slice(0, 6) == "$apply") { return e.s; }
+    if (has_placeholder(e.s) || (e.s.len() > 6 && e.s.slice(0, 6) == "$impl$")) {
+        // A generic body checked for every T, or an interface method: no display form; the
+        // method's own name, or the function's before its type arguments.
+        for (int m = e.s.len() - 2; m > 0; m -= 1) {
+            if (e.s.slice(m, m + 2) == "__") { return "." + e.s.slice(m + 2, e.s.len()) + "()"; }
+        }
+        for (int d0 = 1; d0 < e.s.len(); d0 += 1) {
+            if (e.s.at(d0) == '$') { return e.s.slice(0, d0) + "()"; }
+        }
+    }
     for (int d = 0; d < e.s.len(); d += 1) {
         if (e.s.at(d) == '$') { return e.s + "()"; }
     }
@@ -11113,6 +11610,7 @@ Wit check_concrete(Checker c, List<Node> decls, bool need_main) {
             bind_params(c, d4);
             check_block(c, d4.kids[d4.n]);
             pop_scope(c);
+            check_results_flow(c, d4.kids[d4.n]);
             c.in_policy = false;
             check_policy(c, d4);
         }
@@ -11124,6 +11622,7 @@ Wit check_concrete(Checker c, List<Node> decls, bool need_main) {
             c.privileged = true;
             int before = c.asserts;
             check_block(c, d4.kids[0]);
+            check_results_flow(c, d4.kids[0]);
             c.in_test = false;
             if (c.asserts == before) {
                 warn_at(c.ctx, d4, "CAP-TEST", "test \"" + d4.s + "\" asserts nothing");

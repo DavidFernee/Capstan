@@ -702,53 +702,68 @@ Braces are required around every body.
 
 **Ignored results (CWE-252).** A call whose value is an enum, `Result<T, E>` or any other
 instance of a generic enum included, or an optional one (`Saved?`, `Result<int, E>?`: a `?` in a
-signature does not switch the rule off), says how the call went, and nothing may drop that value
-unread (decision 5 of 11 December 2026). The calls are those of the program's functions and
-methods and of function values; what a built-in collection method returns (`xs.pop()`,
-`m.get(k)`) is an element, not an outcome, and is not this rule's. Each of these is an error in
-every build, with or without `--strict` or `--release`, in functions, methods, closures, policies
-and tests alike:
+signature does not switch the rule off), says how the call went: its value is an *obligation*,
+and nothing may drop it unread (decision 5 of 11 December 2026). The calls are those of the
+program's functions and methods and of function values; what a built-in collection method
+returns (`xs.pop()`, `m.get(k)`) is an element, not an outcome, and is not this rule's. Each of
+these is an error in every build, with or without `--strict` or `--release`, in functions,
+methods, closures, policies and tests alike:
 
 - a call statement, `f();`, `s.add(x);`, a call of a function value, or the call in
   parentheses (`(f());`), including a `for` statement's clauses;
 - `e?;` when the value `?` takes out of `Ok` is itself an enum (`Result<SetAdd, E>`): the `Err`
   would propagate and the `SetAdd` would be dropped;
-- a local, parameter or binding given such a value that is not read before it is lost, whatever
-  its name (unlike the unused-variable warning, CWE-563, a name beginning with `_` does not
-  exempt it). It is given one by a declaration (`SetAdd r = s.add(x);`), an assignment
-  (`r = s.add(x);`; assigning to a name is not reading it), `if (let x = f())` with an optional
-  enum, a `case` binding of a `match` on such a call (`case Ok(v)` of a `Result<Saved, E>`
-  binds a `Saved`), or a `?` (`r = f()?;`). It is lost when its scope ends, or when the name is
-  given another value in the same straight line of statements before anything reads it (a dead
-  store: `r = save(1); r = save(2);`);
-- a `match` with no `case`, only an `else`, whatever its subject: it runs whatever the value is.
+- a `match` with no `case`, only an `else`, whatever its subject: it runs whatever the value is;
+- a store of an obligation into a name (a local, a parameter, an `if (let ...)` or `case`
+  binding), whatever the name (unlike the unused-variable warning, CWE-563, `_` does not exempt
+  it), unless, from the store:
+  - **on every path** the name is read, or given another value, before its scope ends, the
+    function returns (a `?` that returns its `Err` included), or a `break` or `continue`
+    leaves its scope behind: dropping it on any path is a discard (`Saved r = save(1); if (c)
+    { return 1; } print(r);` is refused); and
+  - **on some path** it is read before it is given another value: a value replaced on every
+    path before anything reads it is a dead store (`r = save(1); r = save(2);`, or every branch
+    of an `if` replacing it).
 
-Branches and loops are treated conservatively, refusing only what is certain: a read anywhere
-after the store counts, in any branch (`if (debug) { print(r); }` reads `r`); a store in another
-block (a branch, a loop body) replaces a pending one without an error; and after a loop, a name
-the loop reads anywhere (its condition, step or body, which run again after a store in it) counts
-as read. So `Step s = step(0); while (s == Step.Again) { s = step(i); }` is accepted. What this
-leaves open is a value overwritten or dropped on one path only (stored in one branch and read
-only in the other, or stored before a loop and overwritten in its body).
+  So a default that some branches replace and that is read where it is not replaced
+  (`Saved r = save(n); if (c) { r = save(0); } print(r);`) is accepted, and so is a retry loop
+  that reads the result at the top of each round and leaves only after reading it.
 
-There is deliberately no form that says "ignore this": the program examines the value with
-`match`, propagates it with `?`, or passes it on (assigns it to a variable that is read, passes
-it as an argument, returns it, or compares it). Passing it to a function the program wrote, one
-that does nothing with it, is a use too, but a visible and deliberate one: it is in the source,
-under a name a reviewer can see. A function value is lowered to an enum but is not one in the
-language, so dropping a returned closure is not this rule's. An enum that carries a linear value
-is refused by the linear rule (CWE-772) wherever it is dropped, which says what is lost more
-exactly; a `match` with no case is refused as CWE-252 whatever it is given. In a generic body
-refused for one instantiation, the error also names the call that made that instance.
+*Reading* is any use as a value: a comparison, an argument (passing it to a function the
+program wrote counts, as a use that is visible in the source and deliberate), a return, a
+match subject, an interpolation, a field of a new value. Assigning to a name is not reading it.
+*Obligations move*: copying a name that holds one (`Saved b = r;`, `b = r;`, `r = r;`),
+wrapping it or a call's result in a new value (a struct value, an enum value, `Result.Ok(r)`,
+a closure that captures it), or unwrapping it (`if (let x = r)`; `match (r) { case Ok(v) ...
+}` for each binding whose type is an enum or an optional one) moves the obligation to the name
+that receives the value, which must then meet the same rule; a closure that carries one is read
+by calling it or passing it on. A store of an obligation into a field or an element
+(`b.s = save(1)`, `xs[0] = save(1)`) is refused when the next statement that touches the same
+field or element (with only simple statements between that call nothing and do not read the
+object) replaces it. Beyond that, what happens to a value held in an object is not followed,
+since other names may refer to the same object: storing a result in an object is passing it on.
 
-Stage 0 (`bootstrap/capstan0.py`), which has no types, applies the same rules in the same order
-(its `Flow`): it refuses outright what it knows from the declarations (what each function and
-method returns, each local's declared type) to be an enum, and where those cannot tell (a method
-whose declarations disagree, a generic result, a call of a function value, the value of `?`, a
-`case` binding) it keeps a check that stops the program with CWE-252 before the value is
-dropped, if it is an enum's. It never refuses or stops a program the checker accepts. The `int`
-results of `dir_write()` and the other host operations listed under "Warnings" are a separate
-rule, a warning.
+The checker decides this with two analyses over each body, after `?` has been rewritten into a
+`match` whose `Err` case returns and closures into values: forward, which names may hold an
+unread obligation (so which stores carry one, including moves); backward, which names are read
+on every path, and on some path, before they are lost (to a fixed point for loops). There is
+deliberately no form that says "ignore this". A function value is lowered to an enum but is not
+one in the language, so dropping a returned closure is not this rule's. An enum that carries a
+linear value is refused by the linear rule (CWE-772) wherever it is dropped, which says what is
+lost more exactly. In a generic body refused for one instantiation, the error also names the
+call that made that instance; in a generic body checked for every type argument, it says so.
+
+Stage 0 (`bootstrap/capstan0.py`), which has no types, refuses the statements: a call
+statement whose function's declarations (or the declarations of every method of that name)
+return an enum or an optional one, and a `match` with no case. A method whose name is also a
+built-in method's (`pop`, `get`) may be the built-in, so stage 0 accepts those statements and
+leaves them to the checker. Where the declarations cannot tell (methods whose declarations
+disagree, a generic result, a call of a function value, the value of `e?;`), the statement keeps
+a check that stops the program with CWE-252 if the value is an enum's. Stage 0 does not run the
+analysis of results held in names: it accepts those programs, and leaves them to the checker.
+So stage 0 never refuses or stops a program the checker accepts. The `int` results of
+`dir_write()` and the other host operations listed under "Warnings" are a separate rule, a
+warning.
 
 ## Expressions
 
@@ -1219,7 +1234,7 @@ claimed to provide that property.
 
 ## Warnings
 
-Warnings are errors under `--strict`. Names starting with `_` are exempt from the unused-variable warning, but not from the error for a local, parameter or binding that holds a call's enum result and is not read before it is lost ("Ignored results" under "Statements").
+Warnings are errors under `--strict`. Names starting with `_` are exempt from the unused-variable warning, but not from the error for a local, parameter or binding that holds a call's enum result and is not read on every path ("Ignored results" under "Statements").
 
 | Code | Warning |
 |---|---|

@@ -1,6 +1,6 @@
 // spec: types.enum types.optional decl.try stmt.assign stmt.match
 // Decision 5 of 11 December 2026 (CWE-252): a call's Result, enum or optional enum held in a
-// variable must be read before it is lost. Each of these reads it, and is accepted.
+// variable must be read on every path before it is lost. Each of these does, and is accepted.
 enum Result<T, E> { Ok(T value), Err(E error) }
 enum Step { Again, Done }
 enum Saved { Written, Unchanged }
@@ -24,6 +24,22 @@ string describe(Saved s) {
     match (s) {
         case Written { return "written"; }
         case Unchanged { return "unchanged"; }
+    }
+}
+Result<int, string> attempt(int i) {
+    if (i < 2) { return Result.Err("busy"); }
+    return Result.Ok(i * 10);
+}
+int retry() {
+    int i = 0;
+    Result<int, string> r = attempt(i);
+    while (true) {
+        match (r) {
+            case Ok(v) { return v; }
+            case Err(e) { println("retry: " + e); }
+        }
+        i += 1;
+        r = attempt(i);
     }
 }
 // Passing a result to a function is a use the program wrote.
@@ -55,9 +71,13 @@ int main() {
         case Ok(v) { record(v); }
         case Err(e) { println(e); }
     }
-    // Read on one branch only: a read anywhere after the store counts.
+    // A default that one branch replaces: on the path where it is not replaced, it is read.
     Saved b = save(3);
-    if (i > 100) { println("unlikely: " + describe(b)); }
+    if (i > 100) { b = save(-1); }
+    println("default: " + describe(b));
+    // A retry loop: the result is read at the top of each round, and the loop is left only
+    // after reading it.
+    println($"retried: {retry()}");
     // A built-in method's result is an element, not an outcome: dropping it is allowed.
     List<Saved> xs = new List<Saved>();
     xs.push(save(4));

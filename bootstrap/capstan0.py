@@ -2424,187 +2424,6 @@ METHODS = {
 }
 
 
-class Flow:
-    """The checker's rules for results held in variables (compiler/checker.cap, "ignored results
-    held in variables"), over stage 0's tree, in the order the checker visits it. A store is
-    "certain" when stage 0 knows from the declarations that the value is an enum or an optional
-    one (it refuses the program when such a store is lost), and "maybe" when it is a call whose
-    type it cannot tell (it keeps a check after the store, Gen.guard). Lost means: its name's
-    scope ends, or the name is stored to again in the same straight-line region, while the store
-    is pending (no expression has read the name since). Branches and loops are treated as the
-    checker treats them: a read anywhere after the store counts, a store in another block replaces
-    the pending one without an error, and a loop's reads anywhere count after it."""
-
-    def __init__(self, gen):
-        self.g = gen
-        self.region = 0
-
-    def function(self, params, body):
-        self.pending = {}       # name -> (certain, key, region, what)
-        self.types = {}         # local -> the head of its declared type
-        self.scopes = []        # [names declared, region]
-        self.push()
-        for p in params:
-            self.scopes[-1][0].add(p)
-        self.block(body)
-        self.pop()
-
-    def push(self, region=None):
-        if region is None:
-            self.region += 1
-            region = self.region
-        self.scopes.append([set(), region])
-
-    def pop(self):
-        names, _r = self.scopes.pop()
-        for n in names:
-            if n in self.pending:
-                self.lost(n, "nothing reads it")
-
-    def cur(self):
-        return self.scopes[-1][1]
-
-    def local(self, n):
-        return any(n in sc[0] for sc in self.scopes)
-
-    def lost(self, n, why):
-        certain, key, _r, what = self.pending.pop(n)
-        if certain:
-            self.g.ignored(f"'{n}' holds {what}, and {why}, so the result is ignored")
-        self.g.guards.add(key)
-
-    def store(self, n, key, value, certain):
-        if n.startswith("$"): return
-        if n in self.pending and self.pending[n][2] == self.cur():
-            self.lost(n, "this replaces it before anything reads it")
-        self.pending.pop(n, None)
-        if self.g.call_like(value):
-            what = f"the value {self.g.call_text(value)} returned"
-            self.pending[n] = (certain, key, self.cur(), what)
-
-    def reads(self, x):
-        for n in list(self.pending):
-            if _reads_name(x, n):
-                del self.pending[n]
-        for clo in _closures(x):
-            # A closure is a function of its own (the checker lowers it to one).
-            saved = (self.pending, self.types, self.scopes)
-            self.function(clo[1], clo[2])
-            self.pending, self.types, self.scopes = saved
-
-    def kind(self, x):
-        return self.g.result_kind(x, self.local)
-
-    def block(self, stmts, region=None):
-        self.push(region)
-        for st in stmts:
-            self.stmt(st)
-        self.pop()
-
-    def stmt(self, st):
-        k = st[0]
-        if k == "block":
-            self.block(st[1])
-        elif k == "decl":
-            self.reads(st[2])
-            self.scopes[-1][0].add(st[1])
-            self.types[st[1]] = st[3] if len(st) > 3 else None
-            init = st[2]
-            certain = self.g.call_like(init) and len(st) > 3 and st[3] in self.g.enums
-            self.store(st[1], id(st), init, certain)
-        elif k == "assign":
-            tgt, op, rhs = st[1], st[2], st[3]
-            if op == "=" and tgt[0] == "var" and self.local(tgt[1]):
-                self.reads(rhs)
-                certain = self.g.call_like(rhs) and (self.types.get(tgt[1]) in self.g.enums or self.kind(rhs) == "enum")
-                self.store(tgt[1], id(st), rhs, certain)
-            else:
-                self.reads(tgt)
-                self.reads(rhs)
-        elif k in ("expr", "return"):
-            if st[1] is not None:
-                self.reads(st[1])
-        elif k == "if":
-            cond = st[1]
-            if isinstance(cond, tuple) and cond[0] == "let":
-                self.reads(cond[2])
-                self.push()
-                self.scopes[-1][0].add(cond[1])
-                self.store(cond[1], id(st), cond[2], self.kind(cond[2]) == "enum")
-                self.block(st[2])
-                self.pop()
-            else:
-                self.reads(cond)
-                self.block(st[2])
-            if st[3] is not None:
-                self.block(st[3])
-        elif k == "while":
-            self.reads(st[1])
-            self.block(st[2])
-            self.loop(st)
-        elif k == "for":
-            self.push()
-            self.stmt(st[1])
-            self.reads(st[2])
-            here = self.scopes[-1][1]
-            self.region += 1
-            self.scopes[-1][1] = self.region     # the step: a region of its own
-            self.stmt(st[3])
-            self.scopes[-1][1] = here
-            self.block(st[4])
-            self.loop(st)
-            self.pop()
-        elif k == "match":
-            self.reads(st[1])
-            for ci, (v, binds, body) in enumerate(st[2]):
-                if v is None:
-                    self.block(body)
-                    continue
-                self.push()
-                for i, b in enumerate(binds):
-                    self.scopes[-1][0].add(b)
-                    # The payload's type is not known here: a check, never a refusal.
-                    self.store(b, (id(st), v, i), st[1], False)
-                self.block(body)
-                self.pop()
-
-    def loop(self, st):
-        for n in list(self.pending):
-            if _reads_name(st, n):
-                del self.pending[n]
-
-
-def _reads_name(t, name):
-    """Whether t reads the local `name`: any use but as the target of a plain `=` (the checker's
-    reads_name)."""
-    if isinstance(t, tuple):
-        if not t: return False
-        if t[0] in ("var", "lvar", "cvar") and len(t) >= 2 and t[1] == name:
-            return True
-        if t[0] == "assign" and len(t) == 4 and t[2] == "=" and isinstance(t[1], tuple) and t[1][:1] == ("var",):
-            return _reads_name(t[3], name)
-        return any(_reads_name(c, name) for c in t)
-    if isinstance(t, list):
-        return any(_reads_name(c, name) for c in t)
-    return False
-
-
-def _closures(t):
-    """The closures written in an expression, outermost first (a closure's own closures are
-    found when its body is analysed)."""
-    out = []
-    def walk(x):
-        if isinstance(x, tuple):
-            if x[:1] == ("closure",):
-                out.append(x)
-                return
-            for c in x: walk(c)
-        elif isinstance(x, list):
-            for c in x: walk(c)
-    walk(t)
-    return out
-
-
 def _uses_try(t):
     """Whether a body applies postfix ? itself; a ? inside a closure belongs to the closure."""
     if isinstance(t, tuple):
@@ -2684,7 +2503,6 @@ def _in_seachest(path):
 class Gen:
     def __init__(self):
         self.enums = set()
-        self.guards = set()     # stores the flow pass found lost unread, which may be enums (Flow)
         self.methods = set()
         self.out = [PRELUDE]
         self.tmp = 0
@@ -2955,16 +2773,17 @@ class Gen:
 
     # -- ignored results (decision 5 of 11 December 2026, error[CWE-252]) --
     # Stage 0 has no checker, but a program that drops a Result or another enum (or an optional
-    # one) would run in the first compiler it builds, so it refuses what the checker refuses: a
-    # call statement (check_stmt's N_EXPR), a match with no case (check_match), and a local,
-    # parameter or binding that holds a call's result and is not read before it is lost (the
-    # checker's "ignored results held in variables", by the same rules: see Flow below).
-    # Without types, it knows what a call returns from the declarations: a function's, or every
-    # method of that name. Where that is not enough (a method whose declarations disagree, a
-    # generic result, a call of a function value, the value `e?` takes out of a Result, a case
-    # binding), the program keeps a check that stops, with CWE-252, if the value is an enum's.
-    # It never refuses or stops a program the checker accepts: what it refuses outright it knows
-    # to be an enum, and only an enum (or an optional one) is an _Enum when the program runs.
+    # one) would run in the first compiler it builds, so it refuses the statements that do: a
+    # call statement (check_stmt's N_EXPR) and a match with no case (check_match). Without
+    # types, it knows what a call returns from the declarations: a function's, or every method
+    # of that name (a method named like a built-in, such as pop or get, may be the built-in, so
+    # it leaves that to the checker). Where the declarations cannot tell (a method whose
+    # declarations disagree, a generic result, a call of a function value, the value `e?;`
+    # takes out of a Result), the statement keeps a check that stops, with CWE-252, if the value
+    # is an enum's. The checker's rule for results held in names (every path must read them) is
+    # the checker's alone: stage 0 accepts those programs. So it never refuses or stops a
+    # program the checker accepts: what it refuses outright it knows to be an enum, and only an
+    # enum (or an optional one) is an _Enum when the program runs.
 
     def ret_kind(self, sigs):
         """"enum" if every declaration returns an enum or an optional one, "no" if none can,
@@ -3007,15 +2826,6 @@ class Gen:
         if x[0] == "call": return x[1] not in BUILTINS or x[1] == "_try"
         return x[0] == "method" and not self.enum_ref(x[1]) and x[2] in self.methods and x[2] not in METHODS
 
-    def guard(self, ind, key, name):
-        """After a store the flow pass found to be lost unread: stop if it holds an enum."""
-        if key in self.guards:
-            where = f"{self.cur_file or '<constants>'}: '{name}'"
-            self.emit(ind, f"_kept(u_{name}, {where!r})")
-
-    def flow_fn(self, params, body):
-        """Runs the checker's rules for results held in variables over one function body."""
-        Flow(self).function(params, body)
 
     def kept(self, x):
         """The Python for an expression statement `x;` under the ignored-results rule."""
@@ -3034,7 +2844,6 @@ class Gen:
         elif k == "decl":
             self.emit(ind, f"u_{s[1]} = {self.e(s[2])}")
             self.scopes[-1].add(s[1])
-            self.guard(ind, id(s), s[1])
         elif k == "assign":
             tgt, op, rhs = s[1], s[2], self.e(s[3])
             if op != "=" and tgt[0] == "field":
@@ -3073,8 +2882,6 @@ class Gen:
                 self.emit(ind, f"_setidx({self.e(tgt[1])}, {self.e(tgt[2])}, {rhs})")
             else:
                 self.emit(ind, f"{self.e(tgt)} = {rhs}")
-                if tgt[0] == "var":
-                    self.guard(ind, id(s), tgt[1])
         elif k == "expr":
             self.emit(ind, self.kept(s[1]))
         elif k == "return":
@@ -3095,7 +2902,6 @@ class Gen:
                 self.emit(ind, f"if {t} is not None:")
                 self.emit(ind + 1, f"u_{cond[1]} = {t}")
                 self.bind_check(ind + 1, cond[1])
-                self.guard(ind + 1, id(s), cond[1])
                 bound = (cond[1],)
             else:
                 self.emit(ind, f"if {self.e(cond)}:")
@@ -3135,7 +2941,6 @@ class Gen:
                     for i, b in enumerate(binds):
                         self.emit(ind + 1, f"u_{b} = {t}.vals[{i}]")
                         self.bind_check(ind + 1, b)
-                        self.guard(ind + 1, (id(s), v, i), b)
                 self.scoped(ind + 1, body, binds or ())
                 first = False
         else:
@@ -3176,7 +2981,6 @@ class Gen:
             if d[0] == "fn":
                 self.cur_file = FN_FILES[d[1]][0]   # never None in a function body
                 self.cur_fn = d[1]
-                self.flow_fn(d[2], d[3])
                 self.emit(0, f"def fn_{d[1]}({', '.join('u_' + p for p in d[2])}):")
                 self.fn_body(1, d[3], d[2])
         self.cur_file = None
