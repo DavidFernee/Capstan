@@ -8855,10 +8855,6 @@ bool holds_fn_value(Type t) {
     return false;
 }
 
-bool is_try_ok(Node o) {
-    return o.k == N_VAR && o.s.len() > 7 && o.s.slice(0, 7) == "$try_ok";
-}
-
 // How a report names where an obligation came from.
 string origin_text(Node o) {
     if (o.k == N_VAR && o.s.len() > 7 && o.s.slice(0, 7) == "$try_ok") { return "the " + type_str(ty_of(o)) + " that ? returned"; }
@@ -8903,12 +8899,16 @@ void check_store_names(ResFlow f, Node at, string name, List<string> names, Node
 }
 
 // An obligation stored into an object (a field, an element, or by a built-in method that adds to
-// it) goes to the local at the root of the object, which must then be read on every path. Not
-// to a parameter: the caller sees the object.
-// A parameter's object is exempt only for an obligation moved in from a name (passing it on to
-// the caller): a call's result the function itself stores there must be read by the function.
+// it) goes to the local at the root of the object, which must then be read on every path. That
+// holds for a parameter's object too (review of #1143, round 9): each function is responsible
+// for the obligations it creates, and the forward pass follows only those (a call's result made
+// here, and what moves it: locals, copies, wrappers, takes). An obligation that entered from
+// outside (a parameter's value, or a capture) is the caller's and is never followed here, so
+// storing it into a parameter's object (`void put(Box b, Saved s) { b.s = s; }`) asks nothing
+// of this function; one made here (`Saved s = save(); p.push(s);`) must be read here first, or
+// the parameter read after it (returned, for example).
 Map<int> give_root(ResFlow f, Map<int> q, Node at, string root, string path, Node o, Node value, string how) {
-    if (root == "" || (f.params.has(root) && o.k == N_VAR && !is_try_ok(o))) { return q; }
+    if (root == "") { return q; }
     // A struct followed by its keys holds it in the key the path falls in.
     string key = key_for_path(f, root, path);
     List<string> names = pend_names(f, root);
@@ -8922,11 +8922,9 @@ Map<int> give_root(ResFlow f, Map<int> q, Node at, string root, string path, Nod
     List<string> al = aliases_at(f, root, at);
     for (int i = 0; i < al.len(); i += 1) {
         string a = al[i];
-        if (!(f.params.has(a) && o.k == N_VAR && !is_try_ok(o))) {
-            List<string> an = pend_names(f, a);
-            check_store_names(f, at, a, an, o, value, "shares an object with '" + root + "', which " + how);
-            out = pf_with(out, an);
-        }
+        List<string> an = pend_names(f, a);
+        check_store_names(f, at, a, an, o, value, "shares an object with '" + root + "', which " + how);
+        out = pf_with(out, an);
     }
     return out;
 }

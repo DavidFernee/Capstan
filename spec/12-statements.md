@@ -138,11 +138,15 @@ otherwise evaluated.
 
 A result stored into a field or an element of an object (`b.s = f()`, `xs[i] = f()`), or added
 to a list or map by `push`, `set`, `insert` or `append` called on any path from a variable
-(`w.xs.push(f())`), is given to the variable at the root of the object (`b`, `xs`, `w`). A
-parameter's object is exempt only for a result moved into it from a name (which the function
-passes on to its caller): a result the function's own call produced and stored into a
-parameter's object (`p.push(f())`, `p.last = f()`) is given to the parameter, which the
-function must read in turn. A variable of a list or map type that holds a result is *read*
+(`w.xs.push(f())`), is given to the variable at the root of the object (`b`, `xs`, `w`). This
+holds for a parameter's object too. Each function is responsible for the results it creates:
+callers for those of the calls they make, callees for those of theirs. A result that a call in
+the function produced, directly or through variables, copies, wrapping or taking (`p.push(f())`,
+`T s = f(); p.push(s);`, `p.last = s`), shall be read in the function before it is stored into
+a parameter's object, or the parameter shall be read after it (returned, for example). A value
+that entered the function from outside (a parameter's value, or a closure's capture) is the
+caller's, and storing it into a parameter's object asks nothing of the function
+(`void put(Box b, Saved s) { b.s = s; }`). A variable of a list or map type that holds a result is *read*
 only when it is used whole: as an argument of a call, as the value of a `return` statement, as
 a value stored or copied (which moves the result, as above), or as a field of a new value.
 Taking an element out of it does not read it, nor does calling a method of a list or map on any

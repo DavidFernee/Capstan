@@ -752,10 +752,14 @@ rule; a closure that carries one is read by calling it or passing it on.
 
 **Containers.** Storing an obligation into an object (`b.s = save(1)`, `xs[i] = save(1)`, or the
 built-in methods `push`, `set`, `insert` and `append`) gives it to the local at the root of the
-object (`b`, `xs`, `m`, and `w` for `w.xs.push(v)`). A parameter's object is exempt only for an
-obligation moved into it from a name, which the function passes on to its caller; a call's
-result that the function itself stores into a parameter's object (`p.push(save(1))`, `s.last =
-save(1)`) must be read by that function on every path, or returned. A list or map that holds an
+object (`b`, `xs`, `m`, and `w` for `w.xs.push(v)`). That holds for a parameter's object too, under a
+boundary contract: callers are responsible for the obligations they create, and callees for the
+ones they create. An obligation that originates in a call made in the function, directly or
+through locals, copies, wrappers or takes (`p.push(save(1))`, `Saved s = save(1); p.push(s);`,
+`b.s = s`), must be read in the function before it is stored into a parameter's object, or the
+parameter read after it on every path (returned, for example). An obligation that entered from
+outside (a parameter's value, or a closure's capture) is the caller's, so a helper may store it
+into a parameter's object (`void put(Box b, Saved s) { b.s = s; }`). A list or map that holds an
 obligation is read only **whole**: passed as an argument, returned, or stored or copied into
 something (which moves it, as above). Reading one element (`xs[0]`) does not read it, since one
 element read cannot stand for the others; nor does calling a built-in method on it, on any path
