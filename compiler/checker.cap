@@ -8196,9 +8196,10 @@ string elem_path(ResFlow f, Node e) {
 // of its fields whose types are obligation types (`rp.s`; a struct field's own such fields,
 // `b.inner.s`; a list or map field, `w.xs`, which is read whole as a list is). The struct is read
 // when every key is read on every path, or when it is used whole (which reads every key).
+// (The list returned is never changed by its callers: a name with no keys shares one empty list.)
 List<string> keys_of(ResFlow f, string name) {
     if (let ks = f.keys.get(name)) { return ks; }
-    return new List<string>();
+    return f.no_keys;
 }
 
 void struct_keys(Checker c, Type t, string prefix, int depth, List<string> out) {
@@ -8337,6 +8338,7 @@ struct ResFlow {
     List<string> al_a;
     List<string> al_b;
     bool param_drops;       // a parameter's type can hold an obligation (drops are checked)
+    List<string> no_keys;   // keys_of for a name with none (shared, never changed)
 }
 
 // Backward, for each name: on every path from here, is it read before its value is lost? A
@@ -9688,7 +9690,7 @@ bool has_call(Node n) {
 // Runs both analyses over a checked body (a function's, a policy's or a test's), with its
 // parameters' names (a parameter holds no obligation until it is given one).
 void check_results_flow(Checker c, Node body, Map<int> params, Node? decl) {
-    ResFlow f = new ResFlow{c: c, fkind: new List<int>(), fnode: new List<Node>(), fnext: new List<int>(), fkill: new List<List<string>>(), report: true, must: true, params: params, body: body, keys: new Map<List<string>>(), guards: new List<Node>(), elem_kind: 0, elem_a: "", elem_b: "", diverged: false, brk: new List<Map<int>>(), cont: new List<Map<int>>(), tracking: false, track: new Map<int>(), gdepth: new List<int>(), al_at: new List<Node>(), al_a: new List<string>(), al_b: new List<string>(), param_drops: false};
+    ResFlow f = new ResFlow{c: c, fkind: new List<int>(), fnode: new List<Node>(), fnext: new List<int>(), fkill: new List<List<string>>(), report: true, must: true, params: params, body: body, keys: new Map<List<string>>(), guards: new List<Node>(), elem_kind: 0, elem_a: "", elem_b: "", diverged: false, brk: new List<Map<int>>(), cont: new List<Map<int>>(), tracking: false, track: new Map<int>(), gdepth: new List<int>(), al_at: new List<Node>(), al_a: new List<string>(), al_b: new List<string>(), param_drops: false, no_keys: new List<string>()};
     collect_keys(f, body);
     collect_aliases(f, body);
     if (let d = decl) {
