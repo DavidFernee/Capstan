@@ -16,3 +16,4 @@
   the arguments through a generated binding policy `P$bound` (CWE-639) and runs the policy again
   (CWE-367), both checked in shape.
   The generated shapes' destination registers never alias a parameter or each other (review H1).
+  A protected function's parameters bind the policy's roles canonically, a repeated type all or none (review of #1132).
