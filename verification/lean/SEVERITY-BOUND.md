@@ -80,3 +80,26 @@ The kernel checks the equivalence, tightness, an SB-1 profile outside SB-2, the 
 4. Prove these properties survive compilation and execution. If an impact may be High, justify a narrower range of other metrics and score those cases separately or leave SB-2 unresolved.
 
 This is a score-table result and a conditional model theorem. It neither changes the language nor establishes a production Capstan ceiling. The earlier SB-1B design questions on #1149 remain open.
+
+## SB-3 and SB-4 • when the bounds coincide
+
+SB-3 means a CVSS v4.0 Base score below 4.0. This research note defines SB-4 as a Base score of 0.0 for every rated in-scope case. Neither missing evidence nor an unscored finding counts as zero. A score of zero does not establish absence of defects or safety in a particular deployment.
+
+[SB34.lean](CapstanVerification/SB34.lean) uses SB-1's maximum table and a minimum table in the same encoding. Both are checked against FIRST by the same reproduction command. The kernel proves the following results over the extracted tables.
+
+| Question for a fixed impact profile | SB-3 | SB-4 |
+|---|---|---|
+| Do **all** 144 assignments qualify? | Only when all six impacts are None | Only when all six impacts are None |
+| Does **any** assignment qualify? | Exactly when the three vulnerable-system impacts are None or Low | Only when all six impacts are None |
+
+There is one uniformly qualifying profile out of 729 for either target. Every other profile has a maximum of at least 6.9. For 215 additional profiles, some assignments meet SB-3 and others do not. A restricted case with the table minimum 1.0 and maximum 6.9 illustrates why proving SB-3 in a restricted model need not prove SB-4. A minimum alone provides no universal guarantee.
+
+The implication chain is SB-4 → SB-3 → SB-2 → SB-1. The conditional SB-4 theorem requires rating coverage, a faithful score bound and all six impacts proved None. Conversely, the proof that SB-3 forces every impact to be None assumes the maximum can occur for each case. Keep that assumption explicit.
+
+### Reproduction and limitations
+
+Over 104,976 Base assignments, FIRST returned 144 None, 15,438 Low, 57,559 Medium, 29,278 High and 2,557 Critical. The largest observed Low score was 2.4. The policy boundary remains 3.9. These counts and extrema come from enumeration, not a Lean implementation of the scoring algorithm.
+
+For an optional second check, pass a trusted clone of [Red Hat Product Security's calculator](https://github.com/RedHatProductSecurity/cvss-v4-calculator/tree/b0930b7646be5892492df16ba81cd8d8423eb49a) as the second directory argument to check-sb1.cjs. It executes the pinned Git object. With Node.js 24.24.0, 522 numeric scores differed. All classifications at zero and below 4.0 and all 729 pairs of extrema agreed. The cause of those numerical differences remains unverified. Do not infer full equivalence of the calculators.
+
+The remaining Capstan obligation is to derive impact bounds from independently specified assets, permitted behaviour and service guarantees. In a restricted profile, justify every excluded metric assignment before calculating a conditional maximum. Never infer None from missing evidence. No production claim, acceptance policy or language feature changes here.

@@ -13,13 +13,37 @@ const [metrics,score] = new Function(src+'\nreturn [expectedMetricOrder, v=>cvss
 const keys = ['AV','AC','AT','PR','UI','VC','VI','VA','SC','SI','SA'];
 assert.deepEqual(keys.map(k=>metrics[k].join('')),['NALP','LH','NP','NLH','NPA',...Array(6).fill('HLN')]);
 const v = Object.fromEntries(Object.keys(metrics).map(k=>[k,'X']));
-const bins = Array.from({length:729},()=>({count:0,max:-1}));
+const bins = Array.from({length:729},()=>({count:0,max:-1,min:101}));
+// Optional cross-check. Only use a trusted checkout of the indicated revision.
+const alternate=process.argv[3];
+let otherScore,differences=0;
+const otherBins=bins.map(()=>({max:-1,min:101}));
+if(alternate) {
+  const otherPin='b0930b7646be5892492df16ba81cd8d8423eb49a';
+  const code=execFileSync('git',['-C',alternate,'show',otherPin+':cvss40.js'],{encoding:'utf8'});
+  const mod={exports:{}};
+  new Function('module',code)(mod);
+  otherScore=()=>new mod.exports.CVSS40('CVSS:4.0/'+keys.map(k=>k+':'+v[k]).join('/')).score;
+}
+const histogram=Array(101).fill(0);
 let total=0,critical=0,high=0,inside=0;
 function walk(i,id) {
   if(i===keys.length) {
     const n=Number(score(v))*10;
     assert(Number.isInteger(n) && n>=0 && n<=100);
     bins[id].count++;
+    bins[id].min=Math.min(bins[id].min,n);
+    histogram[n]++;
+    if(otherScore) {
+      const a=10*otherScore();
+      assert(Number.isInteger(a) && a>=0 && a<=100);
+      if(a!==n) differences++;
+      assert.equal(a<40,n<40);
+      assert.equal(a===0,n===0);
+      otherBins[id].min=Math.min(otherBins[id].min,a);
+      otherBins[id].max=Math.max(otherBins[id].max,a);
+    }
+    assert.equal(n===0,id===0);
     bins[id].max=Math.max(bins[id].max,n);
     total++;
     if(n>=90) critical++;
@@ -58,3 +82,22 @@ for (const [i,n] of maxima.entries()) {
 }
 assert.equal(maxima.filter(n=>n<70).length,64);
 console.log({high,inside,below70:maxima.filter(n=>n<70).length});
+// SB-3 and SB-4. Distinguish individual assignments from uniform bounds.
+const count=(lo,hi)=>histogram.slice(lo,hi+1).reduce((a,b)=>a+b,0);
+const minima=bins.map(b=>b.min);
+console.log({none:histogram[0],low:count(1,39),medium:count(40,69),
+  possibleBelow40:minima.filter(n=>n<40).length,at39:histogram[39]});
+const sb34=fs.readFileSync(path.join(__dirname,'CapstanVerification','SB34.lean'),'utf8');
+const packedMin=BigInt(sb34.match(/def packedMin : Nat := ([0-9]+)/)[1]);
+assert.equal(packedMin >> BigInt(7*729),0n);
+assert.deepEqual(bins.map((_,i)=>Number((packedMin >> BigInt(7*i)) & 127n)),minima);
+assert.deepEqual([count(0,0),count(1,39),count(40,69),high,critical],[144,15438,57559,29278,2557]);
+assert.equal(minima.filter(n=>n<40).length,216);
+assert.equal(maxima.filter(n=>n<40).length,1);
+assert.equal(maxima.filter(n=>n===0).length,1);
+assert(histogram[24]>0 && count(25,39)===0);
+if(otherScore) {
+  assert.deepEqual(otherBins.map(b=>b.min),minima);
+  assert.deepEqual(otherBins.map(b=>b.max),maxima);
+  console.log({differences,thresholdDisagreements:0,extremaDisagreements:0});
+}

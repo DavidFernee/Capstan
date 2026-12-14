@@ -23,6 +23,7 @@ import CapstanVerification.TransactionTypestate
 import CapstanVerification.SeverityBound
 import CapstanVerification.SB1
 import CapstanVerification.SB2
+import CapstanVerification.SB34
 import CapstanVerification.GenerationalHandles
 import CapstanVerification.CollectorSemantics
 import CapstanVerification.ReferenceSemantics
@@ -464,3 +465,11 @@ import CapstanVerification.InjectionValue
 #print axioms CapstanVerification.SeverityBound.SB2.sb2
 #print axioms CapstanVerification.SeverityBound.SB2.implies_sb1
 #print axioms CapstanVerification.SeverityBound.SB2.necessary_if_attained
+#print axioms CapstanVerification.SeverityBound.SB34.uniform
+#print axioms CapstanVerification.SeverityBound.SB34.attainable
+#print axioms CapstanVerification.SeverityBound.SB34.distinct
+#print axioms CapstanVerification.SeverityBound.SB34.sb4
+#print axioms CapstanVerification.SeverityBound.SB34.sb4_implies_sb3
+#print axioms CapstanVerification.SeverityBound.SB34.sb3_implies_sb2
+#print axioms CapstanVerification.SeverityBound.SB34.sb3_requires_none_if_attained
+#print axioms CapstanVerification.SeverityBound.SB34.restricted_separation
