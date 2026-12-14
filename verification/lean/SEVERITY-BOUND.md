@@ -189,3 +189,21 @@ After any prefix, denying commit for the following batches preserves the committ
 For example, write, prepare and decide in batch zero. Deny commit in batch one and restore permission in batch two. A fresh commit request in batch two publishes the staged value. The accumulated replies are 1, 1, 1, 0, 1. Restoring permission alone does not issue a request.
 
 The [database history contract](../../docs/database/TRANSACTION-HISTORY-SEMANTICS.md) already distinguishes cancellation before and after a commit decision. A caller cannot cancel a recorded decision after that boundary. This proof concerns permission to perform an operation in the in-memory model. It establishes neither durability nor eventual completion by a recovery service. The schedule is external and fixed across compared runs. Mid-batch changes, multiple principals and authorisation of recovery remain separate obligations.
+
+### Multiple callers and a fixed owner
+
+[TransactionPrincipals.lean](CapstanVerification/TransactionPrincipals.lean) models one cell with an immutable owner and a trusted caller identity per batch. The proposed rule requires both ownership and a current operation grant. It assumes identity has already been authenticated. It does not implement identity checks, delegation, transfer or a recovery principal.
+
+* Every finite sequence of non-owner batches leaves the whole cell unchanged, including its private staged value.
+* For mixed callers, a changed final committed value implies an owner batch with a current commit grant. The witness identifies a batch where the committed value differs between the prefixes immediately before and after it.
+* An admitted non-owner batch of N requests still consumes N + 1 steps and N bytes. Preserving the cell alone gives no per-caller availability guarantee.
+
+### Progress snapshot for this proposal
+
+| Measure | Complete | Scope |
+|---|---:|---|
+| Conditional score bounds | 4/4 (100%) | SB-1 through SB-4 on the supplied Base-score tables |
+| Capstan transfer obligations closed | 0/3 (0%) | Rating coverage, impact coverage and end-to-end preservation |
+| Universal Capstan guarantees established | 0/4 (0%) | All four remain conditional |
+
+The axiom audit covers 23 theorems in the severity and scoring modules and 64 in the transaction pilot modules above. These counts measure checked work. The three transfer obligations share dependencies and have no estimated effort weights. The percentages report closure only.

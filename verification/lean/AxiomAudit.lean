@@ -1,3 +1,4 @@
+import CapstanVerification.TransactionPrincipals
 import CapstanVerification.TransactionRevocation
 import CapstanVerification.TransactionSeries
 import CapstanVerification.TransactionAdmission
@@ -541,3 +542,10 @@ import CapstanVerification.InjectionValue
 #print axioms CapstanVerification.TransactionRevocation.restored_permission
 #print axioms CapstanVerification.TransactionRevocation.pending_batch
 #print axioms CapstanVerification.TransactionRevocation.pending_interval
+
+#print axioms CapstanVerification.TransactionPrincipals.permission
+#print axioms CapstanVerification.TransactionPrincipals.outsider_batch
+#print axioms CapstanVerification.TransactionPrincipals.outsider_gate
+#print axioms CapstanVerification.TransactionPrincipals.outsiders
+#print axioms CapstanVerification.TransactionPrincipals.commit_witness
+#print axioms CapstanVerification.TransactionPrincipals.denied_cost
