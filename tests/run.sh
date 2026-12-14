@@ -1012,7 +1012,7 @@ else
   bad "direct CCAM ELF profile validation" "$out"
 fi
 if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
-  if out="$($PY "$ROOT/tests/unit/native_direct_elf.py" "$ROOT/bin/capstan" 2>&1)"; then
+  if out="$($PY "$ROOT/tests/unit/native_direct_elf.py" "$ROOT/bin/capstan-test" 2>&1)"; then
     ok "direct CCAM ELF executes and preserves full-width results and arithmetic traps"
   else
     bad "direct CCAM ELF execution" "$out"
@@ -1137,6 +1137,36 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lex
     else
       bad "capstan native CLI" "source-to-freestanding-ELF build failed"
     fi
+
+    # The status (decision 3 of 14 December 2026): the assembler-backed `capstan native` stops with
+    # CWE-681 and status 101 when main returns a value outside 0..255 (computed, so only the start-up
+    # check sees it), refuses a literal one when compiling, and does not build exit(), which its CCAM
+    # subset lacks. --direct and --direct-aggregate, whose images always exit 0, exist only in
+    # capstan-test: the production CLI refuses them with status 2 and writes nothing.
+    mkdir -p "$tmp/nstatus"; lsfail=""
+    for v in "256:n = 256:101" "-1:n = 0 - 1:101" "2^32:n = 4294967296:101" "255:n = 255:255" "0:n = 0:0"; do
+      label="${v%%:*}"; rest="${v#*:}"; assign="${rest%%:*}"; want="${rest#*:}"
+      printf 'int main() {\n    int n = 7;\n    for (int i = 0; i < 2; i += 1) { %s; }\n    println("before");\n    return n;\n}\n' "$assign" >"$tmp/nstatus/s.cap"
+      rm -f "$tmp/nstatus/s"
+      if ! "$ROOT/bin/capstan" native --root "$tmp/nstatus" "$tmp/nstatus/s.cap" -o "$tmp/nstatus/s" >"$tmp/nstatus/build.out" 2>&1; then lsfail="$lsfail $label:build"; continue; fi
+      "$tmp/nstatus/s" >"$tmp/nstatus/out" 2>"$tmp/nstatus/err"; code=$?
+      if [[ $code -ne $want || "$(cat "$tmp/nstatus/out")" != before ]]; then lsfail="$lsfail $label:status=$code"
+      elif [[ $want -eq 101 ]] && ! grep -qxF "runtime check failed: main returned an exit status outside 0..255 [CWE-681 prevented]" "$tmp/nstatus/err"; then lsfail="$lsfail $label:message"
+      elif [[ $want -ne 101 && -s "$tmp/nstatus/err" ]]; then lsfail="$lsfail $label:stderr"; fi
+    done
+    for bad_src in 'int main() { return 256; }' 'int main() { return -1; }' 'int main() { exit(7); return 0; }'; do
+      printf '%s\n' "$bad_src" >"$tmp/nstatus/r.cap"; rm -f "$tmp/nstatus/r"
+      if "$ROOT/bin/capstan" native --root "$tmp/nstatus" "$tmp/nstatus/r.cap" -o "$tmp/nstatus/r" >"$tmp/nstatus/r.out" 2>&1 || [[ -e "$tmp/nstatus/r" ]]; then lsfail="$lsfail refused($bad_src)"; fi
+    done
+    grep -q 'error\[CWE-681\]' <(printf 'int main() { return 256; }\n' >"$tmp/nstatus/r.cap"; "$ROOT/bin/capstan" native --root "$tmp/nstatus" "$tmp/nstatus/r.cap" -o "$tmp/nstatus/r" 2>&1) || lsfail="$lsfail literal:no-CWE-681"
+    for mode in "--direct" "--direct --direct-aggregate" "--direct --direct-record"; do
+      rm -f "$tmp/nstatus/d"
+      "$ROOT/bin/capstan" native $mode --root "$tmp/nstatus" "$tmp/nstatus/s.cap" -o "$tmp/nstatus/d" >"$tmp/nstatus/d.out" 2>&1; code=$?
+      if [[ $code -ne 2 || -e "$tmp/nstatus/d" ]] || ! grep -q "only in the test toolchain" "$tmp/nstatus/d.out"; then lsfail="$lsfail production($mode)=$code"; fi
+    done
+    if [[ -z "$lsfail" ]]; then
+      ok "capstan native (assembler path): main returning 256, -1 or 2^32 stops with CWE-681 (status 101), 255 and 0 pass; literal statuses and exit() refused; --direct modes only in capstan-test"
+    else bad "capstan native exit status" "wrong for:$lsfail"; fi
 
     if "$ROOT/bin/capstan" native --root "$ROOT" "$ROOT/tests/fixtures/native_reject_parent_import.cap" -o "$tmp/rejected-native" >"$tmp/native-import.out" 2>&1; then
       bad "native CLI import confinement" "parent-directory import was accepted"
