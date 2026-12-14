@@ -17,3 +17,4 @@
   (CWE-367), both checked in shape.
   The generated shapes' destination registers never alias a parameter or each other (review H1).
   A protected function's parameters bind the policy's roles canonically, a repeated type all or none (review of #1132).
+  `policy_called` is CWE-862, as the source checker reports it (#1138).
