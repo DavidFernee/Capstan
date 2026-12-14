@@ -700,10 +700,13 @@ accepted at a time.
 `return expr;`, `break;`, `continue;`, and expression statements (calls only).
 Braces are required around every body.
 
-**Ignored results (CWE-252).** A call whose value is an enum, `Result<T, E>` or any other
-instance of a generic enum included, or an optional one (`Saved?`, `Result<int, E>?`: a `?` in a
-signature does not switch the rule off), says how the call went: its value is an *obligation*,
-and nothing may drop it unread (decision 5 of 11 December 2026). The calls are those of the
+**Ignored results (CWE-252).** A call whose value has a type that is or contains an enum
+(`Result<T, E>` or any other instance of a generic enum included) or an optional one (`Saved?`,
+`Result<int, E>?`: a `?` in a signature does not switch the rule off) says how the call went:
+its value is an *obligation*, and nothing may drop it unread (decision 5 of 11 December 2026).
+"Contains" is through list or map elements and struct fields, so `List<Result<int, E>>` and a
+struct with a `Saved` field are obligation types too (linear payloads and function values are
+excepted, as below). The calls are those of the
 program's functions and methods and of function values; what a built-in collection method
 returns (`xs.pop()`, `m.get(k)`) is an element, not an outcome, and is not this rule's. Each of
 these is an error in every build, with or without `--strict` or `--release`, in functions,
@@ -737,19 +740,25 @@ whose type is an enum or an optional one, when the subject is a result or a name
 one) moves the obligation to the name that receives the value, which must then meet the same
 rule; a closure that carries one is read by calling it or passing it on.
 
-**Containers.** Storing an obligation into an object (`b.s = save(1)`, `xs[i] = save(1)`, or
-the built-in methods `push`, `set`, `insert` and `append`) gives it to the local at the root of
-the object (`b`, `xs`, `m`, and `w` for `w.xs.push(v)`); a parameter's object is exempt, since
-the caller sees it. A container (a struct, list or map) that holds an obligation is read only
-**whole**: passed as an argument, returned, or stored or copied into something (which moves it,
-as above). A container field of it used whole counts (`count(b.got)` reads `b`). Reading one
-element or field (`xs[0]`, `b.n`, `b.s`) does not read it: one element read cannot stand for
-the others, and fields are not followed one by one. Nor does calling a built-in method on it,
-on any path from its root (`xs.len()`, `w.xs.len()`, `m.has(k)`, `m.keys()`, `xs.clear()`,
-`xs.sort()`, and the adding and removing methods). Taking an element out (`xs[i]`, `xs.pop()`,
-`xs.remove_at(i)`, `m.get(k)`, or a field `b.s`) is a move, as `b = r` is: what is taken is an
-obligation of its own, and the container still holds the rest. Three loops read a container
-whole, because they read every element:
+**Containers.** Storing an obligation into an object (`b.s = save(1)`, `xs[i] = save(1)`, or the
+built-in methods `push`, `set`, `insert` and `append`) gives it to the local at the root of the
+object (`b`, `xs`, `m`, and `w` for `w.xs.push(v)`). A parameter's object is exempt only for an
+obligation moved into it from a name, which the function passes on to its caller; a call's
+result that the function itself stores into a parameter's object (`p.push(save(1))`, `s.last =
+save(1)`) must be read by that function on every path, or returned. A container (a struct, list
+or map) that holds an obligation is read only **whole**: passed as an argument, returned, or
+stored or copied into something (which moves it, as above). A container field of it used whole
+counts (`count(b.got)` reads `b`). Reading one element or field (`xs[0]`, `b.n`, `b.s`) does not
+read it: one element read cannot stand for the others, and fields are not followed one by one.
+Nor does calling a built-in method on it, on any path from its root (`xs.len()`, `w.xs.len()`,
+`m.has(k)`, `m.keys()`, `xs.clear()`, `xs.sort()`, and the adding and removing methods). Taking
+an element out (`xs[i]`, `xs.pop()`, `xs.remove_at(i)`, `m.get(k)`, or a field `b.s`) is a move,
+as `b = r` is: what is taken is an obligation of its own, and the container still holds the
+rest. Four loops read a container whole, but only on the path where the loop ends because its
+condition is false, having taken every element. A `break`, `return` or `?` that leaves the loop
+early leaves the container unread on that path, so what it still holds must be read there some
+other way (passed on or returned); returning at the first failure and dropping the rest is a
+discard. The loops are:
 
 - `for (int i = 0; i < xs.len(); i += 1) { ... }`, whose body reads `xs[i]` on every path
   before any `break`, `continue` or `return`, and changes neither `xs` (no `push`, `pop`, `set`,
@@ -758,7 +767,13 @@ whole, because they read every element:
   once and never changed, whose body reads `m.get(ks[i])` on every path in the same way and
   changes neither `m` nor `ks`;
 - `while (q.len() > 0) { ... }`, whose body pops (`q.pop()`) on every path in the same way and
-  changes `q` in no other way.
+  changes `q` in no other way;
+- `for (int i = 0; i < w.xs.len(); i += 1) { ... }` over a list in a field of a local, whose
+  body reads `w.xs[i]` on every path in the same way and changes neither `w` nor `i`.
+
+No other loop reads a container: not a counting `while` (`while (i < xs.len()) { ... i += 1; }`),
+nor a take inside an inner loop of the body, which may run no times. Copy the element to a local
+in a canonical body, or pass the container whole to a function.
 
 What each iteration takes out must then be read on every path, by the usual rule. A field or
 element given a result and replaced by the next statement that touches it, with nothing in

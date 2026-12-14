@@ -43,6 +43,7 @@ export struct Checker {
     Map<string> display;        // generated instance name -> as written (Pair$int$bool -> Pair<int, bool>)
     Map<Node> inst_site;        // generic instance -> the call or type that first made it (CWE-252 reports)
     Map<int> seen252;           // CWE-252 reports already made (each is made once)
+    Map<int> oblig_types;       // type -> 1 if it is or contains an obligation type (discards_enum)
 }
 
 // True when file (an index into ctx.files) is part of Seachest, Capstan's cryptographic module.
@@ -7678,7 +7679,7 @@ export Checker new_checker(Ctx ctx) {
         held: new List<Node>(), fn_names: new Map<Node>(), seachest_files: new List<bool>(),
         privileged_files: new List<int>(), priv_seen: new Map<int>(), privileged_named: new List<int>(), priv_why: new List<string>(),
         cvocab: new Map<int>(), cvocab_ready: false, cvocab_seen: new Map<int>(), display: new Map<string>(),
-        inst_site: new Map<Node>(), seen252: new Map<int>()
+        inst_site: new Map<Node>(), seen252: new Map<int>(), oblig_types: new Map<int>()
     };
 }
 
@@ -7858,9 +7859,27 @@ bool is_fn_enum(string name) {
 // ... produced here is never released"), which names what is lost more exactly.
 // An optional enum (`Saved?`, `Result<int, string>?`) is one too: it is none, or the enum, and
 // one `?` written in a signature must not switch the rule off.
+// The rule is recursive (review of #1143, under the design principle): a type is an obligation
+// type if it is, or contains through list or map elements or struct fields, an enum, a Result or
+// an optional of either. A list of Results a call returns is as much an outcome as one Result.
 bool discards_enum(Checker c, Type t) {
     if (t.k == TY_OPT && t.args.len() == 1) { return discards_enum(c, t.args[0]); }
-    return t.k == TY_ENUM && !is_fn_enum(t.name) && !contains_linear(c, t);
+    if (t.k == TY_ENUM) { return !is_fn_enum(t.name) && !contains_linear(c, t); }
+    if (t.k != TY_LIST && t.k != TY_MAP && t.k != TY_STRUCT) { return false; }
+    if (contains_linear(c, t)) { return false; }
+    string key = type_str(t);
+    if (let known = c.oblig_types.get(key)) { return known == 1; }
+    c.oblig_types.set(key, 0);   // a recursive type is decided by its other parts
+    bool holds = false;
+    if (t.k == TY_LIST || t.k == TY_MAP) {
+        if (t.args.len() > 0) { holds = discards_enum(c, t.args[0]); }
+    } else if (let sd = c.structs.get(t.name)) {
+        for (int i = 0; i < sd.kids.len() && !holds; i += 1) {
+            if (sd.kids[i].k == N_FIELD && discards_enum(c, ty_of(sd.kids[i]))) { holds = true; }
+        }
+    }
+    if (holds) { c.oblig_types.set(key, 1); }
+    return holds;
 }
 
 // Reports an ignored result. In a generic instance, the program's text is the generic body, so
@@ -7902,10 +7921,12 @@ void error_252(Checker c, Node at, string msg) {
 // (`if (let x = r)`; `match (r) { case Ok(v) ... }` for each binding whose type is an enum or an
 // optional one) moves the obligation to the name that receives the value, which must then meet
 // the same rule. Storing one into an object (`b.s = v`, `xs[i] = v`, `xs.push(v)`, `m.set(k, v)`,
-// on any path from the root) gives it to the local at the object's root; not to a parameter,
-// whose object the caller sees. A container (struct, list or map) that holds one is read only
+// on any path from the root) gives it to the local at the object's root; to a parameter too
+// when it is a call's result the function produced (only one moved in from a name is passed on
+// to the caller, give_root). Obligation types are recursive (discards_enum). A container (struct, list or map) that holds one is read only
 // whole (collect_reads): as an argument, a return value, a stored or copied value, or by one of
-// the three canonical iterations (canonical_container). Taking an element or field out of it is
+// the four canonical iterations (canonical_container), when it ends by its condition (a break,
+// return or `?` out of it leaves the container unread on that path, loop_head). Taking an element or field out of it is
 // a move (carried), and the container keeps the rest. Two analyses over the checked body of each function, policy and test
 // (after `?` has been rewritten into a match whose Err case returns, and closures into values
 // and functions): forward, which names may hold an unread obligation (so which stores carry
@@ -8148,18 +8169,11 @@ RSet bw_stmt(ResFlow f, Node s, RSet after, RSet brk, RSet cnt) {
     }
     if (k == N_WHILE || k == N_FOR) {
         RSet h = loop_head(f, s, after);
-        string whole = canonical_container(f, s);
         if (k == N_FOR) {
             RSet r2 = bw_stmt(f, s.kids[0], h, brk, cnt);
             // The initialiser's name ends with the loop.
             if (s.kids[0].k == N_DECL) { rs_kill(r2, s.kids[0].s); }
-            if (whole != "") { rs_add(r2, whole); }
             return r2;
-        }
-        if (whole != "") {
-            RSet h3 = rs_copy(h);
-            rs_add(h3, whole);
-            return h3;
         }
         return h;
     }
@@ -8227,7 +8241,17 @@ string canonical_container(ResFlow f, Node s) {
     Node body = s.kids[3];
     if (init.k != N_DECL || init.kids[0].k != N_INT || init.kids[0].n != 0) { return ""; }
     string i = init.s;
-    if (cond.k != N_BIN || cond.s != "<" || cond.kids[0].k != N_VAR || cond.kids[0].s != i || !is_len_of(cond.kids[1])) { return ""; }
+    if (cond.k != N_BIN || cond.s != "<" || cond.kids[0].k != N_VAR || cond.kids[0].s != i || cond.kids[1].k != N_METHOD) { return ""; }
+    if (is_len_of_field(cond.kids[1])) {
+        // A list in a field of a local (`i < w.xs.len()` reading `w.xs[i]`), w not changed.
+        if (step.k != N_ASSIGN || step.s != "+=" || step.kids[0].k != N_VAR || step.kids[0].s != i || step.kids[1].k != N_INT || step.kids[1].n != 1) { return ""; }
+        Node lst = cond.kids[1].kids[0];
+        string w = path_root(lst);
+        if (assigns_name(body, i) || changes(body, w, "")) { return ""; }
+        if (every_path_reads(body.kids, 0, 4, store_path_text(lst), i)) { return w; }
+        return "";
+    }
+    if (!is_len_of(cond.kids[1])) { return ""; }
     if (step.k != N_ASSIGN || step.s != "+=" || step.kids[0].k != N_VAR || step.kids[0].s != i || step.kids[1].k != N_INT || step.kids[1].n != 1) { return ""; }
     if (assigns_name(body, i)) { return ""; }
     string xs = cond.kids[1].kids[0].s;
@@ -8240,6 +8264,13 @@ string canonical_container(ResFlow f, Node s) {
     }
     if (every_path_reads(body.kids, 0, 1, xs, i)) { return xs; }
     return "";
+}
+
+bool is_len_of_field(Node e) {
+    if (e.k != N_METHOD || e.s != "len" || e.kids.len() != 1 || e.kids[0].k != N_GETF) { return false; }
+    Node t = e.kids[0];
+    while (t.k == N_GETF) { t = t.kids[0]; }
+    return t.k == N_VAR;
 }
 
 bool is_len_of(Node e) {
@@ -8292,6 +8323,7 @@ bool has_pattern(Node e, int kind, string a, string b) {
         Node k = e.kids[1];
         if (k.k == N_INDEX && k.kids[0].k == N_VAR && k.kids[1].k == N_VAR && k.kids[0].s + "\n" + k.kids[1].s == b) { return true; }
     }
+    if (kind == 4 && e.k == N_INDEX && e.kids[0].k == N_GETF && store_path_text(e.kids[0]) == a && e.kids[1].k == N_VAR && e.kids[1].s == b) { return true; }
     if (kind == 3 && e.k == N_METHOD && e.s == "pop" && e.kids.len() == 1 && e.kids[0].k == N_VAR && e.kids[0].s == a) { return true; }
     for (int i = 0; i < e.kids.len(); i += 1) {
         if (has_pattern(e.kids[i], kind, a, b)) { return true; }
@@ -8358,12 +8390,20 @@ RSet loop_head(ResFlow f, Node s, RSet after) {
         cond = s.kids[1];
         body = s.kids[3];
     }
+    // A canonical iteration reads its container when it ends by its condition, having taken every
+    // element; not when a break, a return or a `?` leaves it early, which leaves the rest unread.
+    RSet done = after;
+    string whole = canonical_container(f, s);
+    if (whole != "") {
+        done = rs_copy(after);
+        rs_add(done, whole);
+    }
     for (int round = 0; round < 64; round += 1) {
         RSet next_iter = h;
         if (s.k == N_FOR) { next_iter = bw_stmt(f, s.kids[2], h, rs_none(), rs_none()); }
         RSet b = bw_seq(f, body, 0, next_iter, after, next_iter);
         RSet h2 = b;
-        if (!literal_true(cond)) { h2 = bw_join(f, b, after); }
+        if (!literal_true(cond)) { h2 = bw_join(f, b, done); }
         h2 = rs_copy(h2);
         rs_reads(h2, cond);
         if (rs_eq(h2, h)) { return h2; }
@@ -8504,6 +8544,10 @@ bool holds_fn_value(Type t) {
     return false;
 }
 
+bool is_try_ok(Node o) {
+    return o.k == N_VAR && o.s.len() > 7 && o.s.slice(0, 7) == "$try_ok";
+}
+
 // How a report names where an obligation came from.
 string origin_text(Node o) {
     if (o.k == N_VAR && o.s.len() > 7 && o.s.slice(0, 7) == "$try_ok") { return "the " + type_str(ty_of(o)) + " that ? returned"; }
@@ -8529,8 +8573,10 @@ void check_store(ResFlow f, Node at, string name, Node o, Node value, string how
 // An obligation stored into an object (a field, an element, or by a built-in method that adds to
 // it) goes to the local at the root of the object, which must then be read on every path. Not
 // to a parameter: the caller sees the object.
+// A parameter's object is exempt only for an obligation moved in from a name (passing it on to
+// the caller): a call's result the function itself stores there must be read by the function.
 void give_root(ResFlow f, Map<int> q, Node at, string root, Node o, Node value, string how) {
-    if (root == "" || f.params.has(root)) { return; }
+    if (root == "" || (f.params.has(root) && o.k == N_VAR && !is_try_ok(o))) { return; }
     q.set(root, 1);
     check_store(f, at, root, o, value, how);
 }
@@ -8708,13 +8754,7 @@ Map<int> fw_loop(ResFlow f, Node s, Map<int> p) {
         Map<int> _again = fw_stmt(f, s.kids[0], p);
         pop_frame(f);
     }
-    Map<int> out = fw_loop_pass(f, s, q, head).out;
-    string whole = canonical_container(f, s);
-    if (whole != "") {
-        out = pf_copy(out);
-        out.remove(whole);
-    }
-    return out;
+    return fw_loop_pass(f, s, q, head).out;
 }
 
 // One pass over a loop's body (and step), from what may be pending at its head: what is
@@ -8746,7 +8786,13 @@ LoopPass fw_loop_pass(ResFlow f, Node s, Map<int> q, Map<int> head) {
         pop_frame(f);
     }
     Map<int> out = brks;
-    if (!literal_true(cond)) { out = pf_join(pc, brks); }
+    if (!literal_true(cond)) {
+        // Ended by its condition, a canonical iteration has read its container.
+        Map<int> done = pf_copy(pc);
+        string whole = canonical_container(f, s);
+        if (whole != "") { done.remove(whole); }
+        out = pf_join(done, brks);
+    }
     return new LoopPass{out: out, head: pf_join(q, again)};
 }
 
@@ -8828,6 +8874,7 @@ Map<int> param_names(Node d) {
 // What to do with a result that must not be ignored: `?` applies to a Result only.
 string handle_hint(Type t) {
     if (t.k == TY_OPT) { return "unwrap it with if (let ...) and match on it"; }
+    if (t.k == TY_LIST || t.k == TY_MAP || t.k == TY_STRUCT) { return "read it whole: pass it on, return it, or iterate over every element"; }
     string n = type_str(t);
     if (n.len() > 7 && n.slice(0, 7) == "Result<") { return "match on it, or propagate it with ?"; }
     return "match on it";

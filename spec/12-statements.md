@@ -104,10 +104,12 @@ An expression used as a statement shall be a call: a function call, a call of a 
 value, or a method call (§13.4).
 
 A *result* is a value produced by a call of a function, method or function value, or by a `?`
-expression (§10.3), whose type is an enum type (§7.5), an instance of a generic enum such as
-`Result<T, E>` (§8, §10) included, or an optional type `T?` whose `T` is one. What the methods
-of lists and maps (§14.3, §14.4) return is an element, not a result. A function type (§11) is
-not an enum type.
+expression (§10.3), whose type is or contains an enum type (§7.5), an instance of a generic enum
+such as `Result<T, E>` (§8, §10) included, or an optional type `T?` whose `T` is one: a type
+that is one of these, or a list or map type whose element type, or a struct type one of whose
+fields' types, is or contains one (`List<Result<int, E>>`, a struct with a `Saved` field). What
+the methods of lists and maps (§14.3, §14.4) return is an element, not a result. A function
+type (§11) is not an enum type.
 
 The value of the call shall not be a result: a result says how the call went, and the statement
 would discard it unread. The same holds for a call in parentheses, and for the clauses of a
@@ -136,14 +138,19 @@ otherwise evaluated.
 
 A result stored into a field or an element of an object (`b.s = f()`, `xs[i] = f()`), or added
 to a list or map by `push`, `set`, `insert` or `append` called on any path from a variable
-(`w.xs.push(f())`), is given to the variable at the root of the object (`b`, `xs`, `w`),
-unless that variable is a parameter. A variable of a struct, list or map type that holds a
+(`w.xs.push(f())`), is given to the variable at the root of the object (`b`, `xs`, `w`). A
+parameter's object is exempt only for a result moved into it from a name (which the function
+passes on to its caller): a result the function's own call produced and stored into a
+parameter's object (`p.push(f())`, `p.last = f()`) is given to the parameter, which the
+function must read in turn. A variable of a struct, list or map type that holds a
 result is *read* only when it is used whole: as an argument of a call, as the value of a
 `return` statement, as a value stored or copied (which moves the result, as above), or as a
 field of a new value; or when a field of it whose type is a struct, list or map type is used
 whole in the same way. Taking an element or a field out of it does not read it, nor does
 calling a method of a list or map on any path from it. It is also read by each of these
-statements, which read every element:
+statements, when it ends because its condition is false, having taken every element; a `break`,
+`return` or `?` that leaves the statement early leaves the variable unread on that path, so what
+it still holds must be read there in some other way (passed on or returned, for example):
 
 - `for (int i = 0; i < xs.len(); i += 1) B`, where on every path through `B` the expression
   `xs[i]` is evaluated before any `break`, `continue` or `return`, and `B` neither assigns to `i`
@@ -153,7 +160,15 @@ statements, which read every element:
   where on every path through `B` the expression `m.get(ks[i])` is evaluated in the same way and
   `B` changes neither `m` nor `ks`: it reads `m`;
 - `while (q.len() > 0) B`, where on every path through `B` the expression `q.pop()` is evaluated
-  in the same way and `B` changes `q` in no other way: it reads `q`.
+  in the same way and `B` changes `q` in no other way: it reads `q`;
+- `for (int i = 0; i < w.f.len(); i += 1) B` over a list in a field of a variable `w` (a path of
+  fields), where on every path through `B` the expression `w.f[i]` is evaluated in the same way
+  and `B` neither assigns to `i` nor changes `w`: it reads `w`.
+
+No other loop reads a container: a counting `while` (`while (i < xs.len()) { ... i += 1; }`),
+or a take inside an inner loop of the body, which may run no times, does not. A program that
+needs one copies the element to a local in the canonical body, or passes the container whole to
+a function.
 
 A result given to a field or an element shall also not be replaced by the next statement of the
 same block that touches the same field or element, when the statements between them are
