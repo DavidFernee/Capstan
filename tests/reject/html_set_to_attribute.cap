@@ -3,9 +3,14 @@
 // CWE-79: <set to=...> and similar attributes act on another attribute, so escaped text is refused there.
 // (Inside <svg> the scan stops following foreign content altogether; html_svg_style covers that.)
 int main() {
-    if (let t = read_line(65536)) {
-        Html page = "<a><set attributeName=\"href\" to=\"" + escape_html(t) + "\"/></a>";
-        bool ok = write_html_file("p.html", page);
+    if (let cwd = host_start_directory("write,create")) {
+        if (let t = read_line(65536)) {
+            Html page = "<a><set attributeName=\"href\" to=\"" + escape_html(t) + "\"/></a>";
+            bool ok = (dir_write_html(cwd, "p.html", page) == 0);
+        }
+        return 0;
+    } else {
+        println("cannot open the start directory");
+        return 1;
     }
-    return 0;
 }

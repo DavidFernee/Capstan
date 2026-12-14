@@ -31,23 +31,26 @@ def run(cmd, **kw):
 
 def build(capstanc, cc, cflags, tmp, src, name, extra=()):
     c, exe = os.path.join(tmp, name + ".c"), os.path.join(tmp, name)
-    r = run([capstanc, "build", "--strict", *extra, "-o", c] + LIBS + [src])
+    # The client tests' raw receive is a gated row of the test table: the test compiler grants it
+    # only under --privileged-tests (option B, CSOURCE-V0.2 section 12).
+    r = run([capstanc, "build", "--strict", "--privileged-tests", *extra, "-o", c] + LIBS + [src])
     if r.returncode != 0:
         sys.exit(f"{name} does not compile:\n{r.stdout}{r.stderr}")
-    r = run([cc] + cflags + ["-I", os.path.join(ROOT, "runtime"), c, "-o", exe])
+    v4 = ["-DCAPSTAN_NET_IPV4=1"] if "--net-ipv4" in extra else []      # the switch is not in the C text
+    r = run([cc] + cflags + v4 + ["-I", os.path.join(ROOT, "runtime"), c, "-o", exe])
     if r.returncode != 0:
         sys.exit(f"{name}: C compiler failed:\n{r.stderr}")
     out = [exe]
     if platform.machine() == "x86_64":
         nexe, sym = exe + "-native", exe + ".map"
-        r = run([capstanc, "native", *extra, "-o", nexe, "--map", sym, "--rt", "lib/native/rt.cap"] + LIBS + [src])
+        r = run([capstanc, "native", "--privileged-tests", *extra, "-o", nexe, "--map", sym, "--rt", "lib/native/rt.cap"] + LIBS + [src])
         if r.returncode != 0:
             sys.exit(f"{name}: the native backend did not build it:\n{r.stdout}{r.stderr}")
         os.chmod(nexe, 0o700)
         if ("--net-ipv4" in extra) != ("rt_net4_host_udp" in open(sym).read()):
             sys.exit(f"{name}: the native IPv4 family is {'missing' if extra else 'present'}")
         out.append(nexe)
-    pre = run([cc, "-E", "-I", os.path.join(ROOT, "runtime"), c])
+    pre = run([cc, "-E"] + v4 + ["-I", os.path.join(ROOT, "runtime"), c])
     if ("--net-ipv4" in extra) != ("cap_host_udp4" in pre.stdout):
         sys.exit(f"{name}: the C runtime's IPv4 family is {'missing' if extra else 'present'}")
     return out
@@ -132,13 +135,15 @@ def main():
     except OSError:
         have6 = False
     with tempfile.TemporaryDirectory() as tmp:
-        d = os.path.join(tmp, "tests", "net")
-        os.makedirs(d)
+        # The IPv4 variant is checked in (the raw receive belongs to texts pinned by content, the
+        # Makefile's PRIV_NET_RECEIVE, not to a tests/net/ path: review rv37, B2); it must be
+        # exactly udp_client.cap with host_udp4.
         text = open(os.path.join(ROOT, "tests/net/udp_client.cap")).read()
         if text.count('host_udp(peer, ') != 1:
             sys.exit('tests/net/udp_client.cap: expected exactly one host_udp(peer, ...)')
-        v4src = os.path.join(d, "udp_client4.cap")
-        open(v4src, "w").write(text.replace('host_udp(peer, ', 'host_udp4(peer, '))
+        v4src = os.path.join(ROOT, "tests/net/udp_client_ipv4.cap")
+        if open(v4src).read() != text.replace('host_udp(peer, ', 'host_udp4(peer, '):
+            sys.exit("tests/net/udp_client_ipv4.cap is not udp_client.cap with host_udp4: regenerate it")
         six = build(capstanc, cc, cflags, tmp, "tests/net/udp_client.cap", "udp_client")
         four = build(capstanc, cc, cflags, tmp, v4src, "udp_client4", ["--net-ipv4"])
         launcher = seccomp_launcher(cc, tmp)

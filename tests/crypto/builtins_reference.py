@@ -64,7 +64,10 @@ def build(capstanc, cc, work, native):
 
 
 def call(exe, *args):
-    r = subprocess.run([exe, *args], capture_output=True, text=True, timeout=900)
+    # Decision 18: crypto.cap reaches the file it hashes only through the directory
+    # bin/capstan-launch opens and passes.
+    launch = [sys.executable, "-I", "-S", os.path.join(ROOT, "bin", "capstan-launch")]
+    r = subprocess.run(launch + [exe, *args], capture_output=True, text=True, timeout=900)
     return r.stdout.strip() if r.returncode == 0 else f"status {r.returncode}"
 
 

@@ -55,10 +55,12 @@ programs and examples compile natively and behave identically").
 
 ## What a native program looks like
 
-- **Values.** Every value is one 64-bit word: integers, booleans (0 or 1), and
-  references to heap objects. `none` is 0; an optional `int` or `bool` refers to a box.
-  Strings are `[length][bytes][NUL]`; lists are `[length][capacity][items]`; a struct
-  is one word per field, in declaration order.
+- **Values.** Integers, booleans (0 or 1) and references to heap objects are one
+  64-bit word. Since #1061, scalar optionals (`int?` and `bool?`) in locals and struct
+  fields are two words (value and presence); parameters, results and payloads retain
+  the one-word boxed ABI, with `none` represented by 0 and conversions at boundaries.
+  Strings are `[length][bytes][NUL]`; lists are `[length][capacity][items]`;
+  struct fields follow declaration order, with two words for each scalar optional.
 - **Calls.** Arguments are pushed left to right; the result returns in `rax`; the
   caller removes the arguments. Temporaries live on the stack, so operands are always
   evaluated left to right, as the language requires.
@@ -117,6 +119,11 @@ scanning, and no word is treated as a reference unless the compiler says it is o
   same summary line as the C runtime at exit. When the heap limit is reached, a small
   reserve beyond it is used to report the CWE-400 check; the summary line at exit is built
   in the same reserve, so a program that ends with its heap at the limit still reports it.
+- Collection is generational (docs/architecture/GENERATIONAL-GC.md): marks are sticky, a
+  minor collection starts from the blocks the write barrier remembered (header bit 1, kept on
+  the mark stack between collections). `CAPSTAN_GC_GEN=0` makes every collection full;
+  `CAPSTAN_GC_GEN_VERIFY=1` checks invariant (I) and compares each minor collection with a
+  full mark. The summary line reports `minor=` and `full=` counts.
 - `CAPSTAN_GC_VERIFY` (native only, for testing) checks root completeness while a program
   runs: freed blocks are quarantined, not reused. Each is marked as freed, its payload
   filled with a pattern. If a later collection reaches one through a recorded root, an

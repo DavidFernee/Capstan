@@ -124,7 +124,7 @@ def main():
             expr = " + ".join(parts)
             prog = ("int main() {\n    Tainted t = taint(\"" + MARK + "\");\n    Tainted u = taint(\"<u>\");\n"
                     "    int n = 0 - 12;\n    int m = 7;\n    bool b = true;\n    Html page = " + expr + ";\n"
-                    "    bool ok = write_html_file(\"/tmp/capstan-oracle.html\", page);\n    return 0;\n}\n")
+                    "    if (let d = host_temp_directory()) { int w = dir_write_html(d, \"oracle.html\", page) + dir_remove(d, \"oracle.html\"); host_close(d); if (w != 0) { return 1; } }\n    return 0;\n}\n")
             with open(src, "w") as fh:
                 fh.write(prog)
             r = subprocess.run([capstanc, "check", src], capture_output=True, text=True)

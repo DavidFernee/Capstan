@@ -5,6 +5,11 @@ struct Request { string user; int id; }
 struct HomeArgs { string user; }
 public policy Anyone(string user) { return true; }
 HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
-string home(string user) { string out = "no"; if (let t = read_file("s", 99)) { if (t.len() > 3) { out = "yes"; } } return out; }
+string home(string user) { string out = "no"; if (let t = outside(99)) { if (t.len() > 3) { out = "yes"; } } return out; }
 route GET "/" public policy Anyone load load_home handle home;
 int main() { return 0; }
+// SINK-TYPES-PATHS-V0.1: read_file() is gone. Data from outside the program reaches a public route
+// only through a protected function, so it is read here, behind a grant, from standard input.
+policy Insider(string user) { return user == "admin"; }
+protected(Insider) Tainted? outside_read(Grant<Insider> g, string user) { return read_line(4096); }
+Tainted? outside(int max) { if (let g = authorize Insider("admin")) { return outside_read(g, "admin"); } return none; }

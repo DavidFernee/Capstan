@@ -3,14 +3,34 @@
 #   capstan run   file.cap... [-- program args]
 #   capstan build file.cap... -o program [--release] [--strict]
 #   capstan native --x64 file.cap... -o program [--release] [--strict]   (Linux x86-64: no C compiler, compiler/native.cap)
-#   capstan native [--direct [--direct-steps N] [--direct-record | --direct-aggregate]] [--root DIR] file.cap... -o program [--release] [--strict] (Linux x86-64 prototype)
+#   capstan native [--root DIR] file.cap... -o program [--release] [--strict]   (Linux x86-64 prototype, through CCAM and the assembler)
+#   capstan-test native --direct [--direct-steps N] [--direct-record | --direct-aggregate] ...   (test toolchain only: CCAM evidence; main's result on fd 3, status 0)
 #   capstan test  file.cap...           [--strict]
 #   capstan check file.cap...           [--release] [--strict]
 #   capstan fmt   file.cap...           [--check]
 #   capstan lsp                         (language server on stdin/stdout, started by an editor)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Production and test toolchains (CSOURCE-V0.2 section 12, option B). Run as `capstan`, this is the
+# production CLI: it runs build/capstanc and build/capstan-lsp, which grant no test authority, and
+# refuses --seachest-tests and --privileged-tests. Run as `capstan-test` (bin/capstan-test, which sources
+# this file), it is the test CLI: it runs build/capstanc-test and build/capstan-lsp-test, built
+# by `make test-toolchain` and never released, and passes those options on.
 CAPSTANC="$ROOT/build/capstanc"
+LSP="$ROOT/build/capstan-lsp"
+LSP_TARGET=lsp
+TEST_TOOLCHAIN=0
+if [[ "$(basename "$0")" == capstan-test ]]; then
+  TEST_TOOLCHAIN=1
+  CAPSTANC="$ROOT/build/capstanc-test"
+  LSP="$ROOT/build/capstan-lsp-test"
+  LSP_TARGET=build/capstan-lsp-test
+fi
+# Every compiled program, the compiler included, reaches the files and directories its command line
+# names only through bin/capstan-launch, which opens them outside the program and passes them
+# already open (decision 18). build/capstanc and the other toolchain programs are wrappers that do
+# this themselves; a program this script builds and runs is run through LAUNCH.
+LAUNCH=(python3 -I -S "$ROOT/bin/capstan-launch")
 # The standard library ships with the compiler (T1): `import std "name";` reads $STDLIB/name.cap.
 STDLIB="$ROOT/lib/std"
 CC="${CC:-cc}"
@@ -18,9 +38,12 @@ CFLAGS="-O2 -std=gnu11 -w -I$ROOT/runtime"
 HARDEN_FLAGS="-fstack-protector-strong -fPIE -fno-optimize-sibling-calls"
 if [[ "$(uname -s)" == "Linux" ]]; then HARDEN_FLAGS="$HARDEN_FLAGS -pie -D_FORTIFY_SOURCE=2"; fi
 
-if [[ ! -x "$CAPSTANC" ]]; then
+if [[ ! -x "$ROOT/build/capstanc" ]]; then
   echo "capstan: bootstrapping the compiler (first run)..." >&2
   make -s -C "$ROOT" bootstrap >&2
+fi
+if [[ "$TEST_TOOLCHAIN" == 1 && ! -x "$CAPSTANC" ]]; then
+  make -s -C "$ROOT" build/capstanc-test >&2
 fi
 
 cmd="${1:-}"; shift || true
@@ -29,8 +52,8 @@ if [[ "$cmd" == fmt ]]; then
   exec "$ROOT/build/capstanfmt" "$@"
 fi
 if [[ "$cmd" == lsp ]]; then
-  [[ -x "$ROOT/build/capstan-lsp" ]] || make -s -C "$ROOT" lsp >&2
-  exec "$ROOT/build/capstan-lsp" --stdlib "$ROOT/lib/std" "$@"
+  [[ -x "$LSP" ]] || make -s -C "$ROOT" "$LSP_TARGET" >&2
+  exec "$LSP" --stdlib "$ROOT/lib/std" "$@"
 fi
 files=(); flags=(); out=""; workspace_root=""; direct=0; x64=0; direct_steps=(); direct_record=(); direct_aggregate=0; progargs=()
 while [[ $# -gt 0 ]]; do
@@ -44,7 +67,13 @@ while [[ $# -gt 0 ]]; do
     --direct-steps)
       [[ $# -ge 2 ]] || { echo "capstan native: --direct-steps requires a budget" >&2; exit 2; }
       direct_steps=("$1" "$2"); shift 2 ;;
-    --release|--strict|--keep-checks|--seachest-tests) flags+=("$1"); shift ;;
+    --release|--strict|--keep-checks) flags+=("$1"); shift ;;
+    --seachest-tests|--privileged-tests)
+      if [[ "$TEST_TOOLCHAIN" != 1 ]]; then
+        echo "capstan: $1 exists only in the test toolchain (capstan-test); the production CLI grants no test authority" >&2
+        exit 2
+      fi
+      flags+=("$1"); shift ;;
     --) shift; progargs=("$@"); break ;;
     *) files+=("$1"); shift ;;
   esac
@@ -60,6 +89,13 @@ if [[ "$x64" -gt 0 && ( "$cmd" != "native" || "$direct" -gt 0 || -n "$workspace_
   exit 2
 fi
 
+# --direct (and --direct-aggregate) write main's 64-bit result to fd 3 or standard output and exit
+# 0, so their status says nothing about the program: CCAM evidence for the test suite, never a
+# way to build a program (decision 3 of 14 December 2026, CWE-681). Only capstan-test offers them.
+if [[ ( "$direct" -gt 0 || "$direct_aggregate" -gt 0 ) && "$TEST_TOOLCHAIN" != 1 ]]; then
+  echo "capstan native: --direct and --direct-aggregate exist only in the test toolchain (capstan-test): they report main's result on fd 3 or standard output and always exit 0, so the exit status would not be the program's (CWE-681); use capstan native without them, or --x64" >&2
+  exit 2
+fi
 if [[ "$direct" -gt 0 && "$cmd" != "native" ]]; then
   echo "capstan: --direct is supported only by the native command" >&2
   exit 2
@@ -92,7 +128,7 @@ case "$cmd" in
   run)
     "$CAPSTANC" build -o "$tmp/out.c" --stdlib "$STDLIB" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
     "$CC" $CFLAGS $HARDEN_FLAGS "$tmp/out.c" -o "$tmp/prog"
-    "$tmp/prog" ${progargs[@]+"${progargs[@]}"} ;;
+    "${LAUNCH[@]}" "$tmp/prog" ${progargs[@]+"${progargs[@]}"} ;;
   test)
     "$CAPSTANC" test -o "$tmp/out.c" --stdlib "$STDLIB" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
     "$CC" $CFLAGS $HARDEN_FLAGS "$tmp/out.c" -o "$tmp/tests"
@@ -104,18 +140,33 @@ case "$cmd" in
     }
     [[ -n "$out" ]] || { echo "capstan native: needs -o program" >&2; exit 2; }
     if [[ "$x64" -gt 0 ]]; then
-      # The executable records each input's name for run-time check messages (#877). Name
-      # the runtime by its place in the repository and absolute source paths relative to
-      # the current directory, so the executable does not depend on where the checkout is.
-      prefix_maps=(--path-prefix-map "$ROOT/lib/native/rt.cap=lib/native/rt.cap" --path-prefix-map "$ROOT/lib/std=lib/std" --path-prefix-map "$(pwd)=")
-      if [[ "$(pwd -P)" != "$(pwd)" ]]; then prefix_maps+=(--path-prefix-map "$(pwd -P)="); fi
-      "$CAPSTANC" native -o "$tmp/prog" --rt "$ROOT/lib/native/rt.cap" --stdlib "$STDLIB" "${prefix_maps[@]}" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
+      # The executable records each input's name for run-time check messages (#877): path_text()
+      # of its path beneath --root, relative by construction (SINK-TYPES-PATHS-V0.1 section 5.4).
+      # Sources are named relative to the current directory, so the executable does not depend
+      # on where the checkout is; an absolute source must be beneath the current directory.
+      x64_root="$(pwd -P)"
+      x64_files=()
+      for file in ${files[@]+"${files[@]}"}; do
+        if [[ "$file" == /* ]]; then
+          if [[ "$file" == "$x64_root/"* ]]; then
+            file="${file#"$x64_root"/}"
+          elif [[ "$file" == "$(pwd)/"* ]]; then
+            file="${file#"$(pwd)"/}"
+          else
+            echo "capstan native: an absolute source must be beneath the current directory" >&2
+            exit 2
+          fi
+        fi
+        while [[ "$file" == ./* ]]; do file="${file#./}"; done
+        x64_files+=("$file")
+      done
+      "$CAPSTANC" native -o "$tmp/prog" --rt "$ROOT/lib/native/rt.cap" --stdlib "$STDLIB" --root "$x64_root" ${flags[@]+"${flags[@]}"} ${x64_files[@]+"${x64_files[@]}"}
       chmod 755 "$tmp/prog"
       mv -f -- "$tmp/prog" "$out"
       exit 0
     fi
     if [[ "$direct_aggregate" -gt 0 ]]; then
-      "$CAPSTANC" build --seachest-tests -o "$tmp/native-driver.c" \
+      "$ROOT/build/capstanc" build -o "$tmp/native-driver.c" \
         "$ROOT/compiler/ast.cap" \
         "$ROOT/compiler/lexer.cap" \
         "$ROOT/compiler/parser.cap" \
@@ -123,10 +174,12 @@ case "$cmd" in
         "$ROOT/compiler/seachest_embed.cap" \
         "$ROOT/lib/seachest/sha256.cap" \
         "$ROOT/compiler/seachest_pin.cap" \
+        "$ROOT/compiler/privileged_pin.cap" \
+        "$ROOT/build/privileged_table.cap" \
         "$ROOT/verification/ccam_aggregate_native_checked_entry.cap" \
         "$ROOT/tools/native_aggregate_driver.cap"
     else
-    "$CAPSTANC" build --seachest-tests -o "$tmp/native-driver.c" \
+    "$ROOT/build/capstanc" build -o "$tmp/native-driver.c" \
       "$ROOT/compiler/ast.cap" \
       "$ROOT/compiler/lexer.cap" \
       "$ROOT/compiler/parser.cap" \
@@ -134,6 +187,8 @@ case "$cmd" in
       "$ROOT/compiler/seachest_embed.cap" \
       "$ROOT/lib/seachest/sha256.cap" \
       "$ROOT/compiler/seachest_pin.cap" \
+      "$ROOT/compiler/privileged_pin.cap" \
+      "$ROOT/build/privileged_table.cap" \
       "$ROOT/verification/ccam_core.cap" \
       "$ROOT/verification/ccam_calls.cap" \
       "$ROOT/verification/ccam_lowering.cap" \
@@ -166,14 +221,14 @@ case "$cmd" in
     done
     if [[ "$direct" -gt 0 ]]; then
       output_tmp="$(mktemp -d -- "$out.XXXXXXXX")"
-      "$tmp/native-driver" --root "$workspace_root" -o "$output_tmp/program" --direct \
+      "${LAUNCH[@]}" "$tmp/native-driver" --root "$workspace_root" -o "$output_tmp/program" --direct \
         ${direct_steps[@]+"${direct_steps[@]}"} ${direct_record[@]+"${direct_record[@]}"} \
         ${flags[@]+"${flags[@]}"} ${native_files[@]+"${native_files[@]}"}
       chmod 700 -- "$output_tmp/program"
       mv -fT -- "$output_tmp/program" "$out"
       exit 0
     fi
-    "$tmp/native-driver" --root "$workspace_root" -o "$tmp/out.s" ${flags[@]+"${flags[@]}"} ${native_files[@]+"${native_files[@]}"}
+    "${LAUNCH[@]}" "$tmp/native-driver" --root "$workspace_root" -o "$tmp/out.s" ${flags[@]+"${flags[@]}"} ${native_files[@]+"${native_files[@]}"}
     "${AS:-as}" --64 "$tmp/out.s" -o "$tmp/out.o"
     "${LD:-ld}" -o "$out" "$tmp/out.o"
     if readelf -l "$out" | grep -q "INTERP"; then

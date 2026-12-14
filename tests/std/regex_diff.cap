@@ -14,7 +14,7 @@ string spans(RegexMatch m, int groups) {
 }
 
 int main() {
-    List<string> a = args(1, 4096, 4096);
+    List<Tainted> a = args(1, 4096, 4096);
     if (a.len() != 1) { println("usage: regex_diff FILE"); return 2; }
     List<Regex> pats = new List<Regex>();
     for (int i = 0; i < diff_pattern_count(); i += 1) {
@@ -25,7 +25,13 @@ int main() {
             return 1;
         }
     }
-    if (let data = read_file(a[0], 16777216)) {
+    // The record file named by the argument, opened by its position (SINK-TYPES-PATHS-V0.1).
+    Tainted? records = none;
+    if (let dir = host_arg_parent(0, "read")) {
+        if (let name = arg_name(0)) { records = dir_read(dir, name, 16777216); }
+        host_close(dir);
+    }
+    if (let data = records) {
         int i = 0;
         while (i + 4 <= data.len()) {
             int pi = data.at(i) * 256 + data.at(i + 1);

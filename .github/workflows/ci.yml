@@ -33,7 +33,9 @@ jobs:
         # still tests every change before it reaches main, through the train.
         target: ${{ fromJSON((github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/')) && '[{"os":"ubuntu-latest","cc":"gcc"},{"os":"ubuntu-latest","cc":"clang"},{"os":"macos-latest","cc":"clang"}]' || '[{"os":"ubuntu-latest","cc":"gcc"}]') }}
         shard: ${{ fromJSON(github.event_name == 'schedule' && '["all"]' || '["hol","hol2","native","rest","rest2"]') }}
-    runs-on: ${{ matrix.target.os }}
+    # The nightly's Linux jobs run on ubuntu-24.04, pinned, so that a new runner toolchain cannot
+    # move the C side of the native benchmark gate's instruction counts unnoticed.
+    runs-on: ${{ (github.event_name == 'schedule' && matrix.target.os == 'ubuntu-latest') && 'ubuntu-24.04' || matrix.target.os }}
     env:
       CC: ${{ matrix.target.cc }}
       CAPSTAN_SHARD: ${{ matrix.shard }}
@@ -45,6 +47,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # tools/unicode/gen_names.py and tests/unit/path_names_agree.py check the path-name tables
+      # against Python's own Unicode data, which must be the pinned UCD 15.1.0: Python 3.13. Only
+      # that check runs with it (CAPSTAN_UCD_PY, tests/run.sh); every other test keeps the
+      # runner's python3, with its packages (pyca/cryptography for Seachest's cross-checks).
+      - name: Python with the pinned Unicode data (UCD 15.1.0)
+        id: ucd-python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13"
+          update-environment: false
+      - name: Name the UCD Python for the path-name check
+        env:
+          UCD_PY: ${{ steps.ucd-python.outputs.python-path }}
+        run: echo "CAPSTAN_UCD_PY=${UCD_PY}" >> "${GITHUB_ENV}"
       - name: Record baseline identity and toolchain
         run: |
           git rev-parse HEAD 'HEAD^{tree}'
@@ -78,6 +94,13 @@ jobs:
           python3 -m venv "${RUNNER_TEMP}/merge-train-venv"
           "${RUNNER_TEMP}/merge-train-venv/bin/pip" install --quiet --require-hashes --only-binary :all: -r tools/merge_train/requirements.txt
           echo "CAPSTAN_MERGE_TRAIN_PY=${RUNNER_TEMP}/merge-train-venv/bin/python" >> "${GITHUB_ENV}"
+      - name: Valgrind for the native benchmark gate (nightly, Linux)
+        # bench/run.sh (tests/run.sh --full) gates the native backend on cachegrind instruction
+        # counts; the runner image has no valgrind.
+        if: github.event_name == 'schedule' && runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends valgrind
       - name: Test suite
         run: |
           if [ "${EVENT}" = "schedule" ]; then bash tests/run.sh --full; else bash tests/run.sh; fi

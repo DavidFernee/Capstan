@@ -398,13 +398,17 @@ static void test_escape_log(void) {
    file it spells on every target (CWE-32, CWE-33, CWE-42, CWE-43, CWE-66, CWE-67, CWE-72). */
 static void test_paths(void) {
     const char *good[] = {"a", "dir/file.txt", "a-b_c.d", "x/y/z", "a..b", ".hidden", "v1.2.3/notes", "file...name",
-                          "CONSOLE", "con1", "COM", "COMA", "LPT10", "nul_", "a.con", "x/.h.txt"};
+                          "CONSOLE", "con1", "COM", "COMA", "LPT10", "nul_", "a.con", "x/.h.txt",
+                          /* Unicode names (SINK-TYPES-PATHS-V0.1, D4): an inner space, punctuation, NFC */
+                          "a b", "~root", "a;b", "$HOME", "caf\xc3\xa9"};
     for (size_t i = 0; i < sizeof good / sizeof *good; i++) {
         CapStr *in = cap_str_new(good[i], (int64_t)strlen(good[i]));
         CHECK(str_is(cap_validate_path(in), good[i], in->len));
     }
     const char *bad[] = {"", "/etc/passwd", "..", ".", "../x", "a/../b", "a/..", "a/./b", "./a", "a//b", "a/", "/",
-                         "a b", "a\\b", "~root", "C:x", "a;b", "$HOME", "a\nb", "caf\xc3\xa9",
+                         "a\\b", "C:x", "a\nb", " a", "a ", "-x", "a/-x", "a*", "a?", "a|b", "<a>", "\"a",
+                         /* not NFC, a format control (ZWJ), a C1 control, invalid UTF-8 (D4) */
+                         "cafe\xcc\x81", "x\xe2\x80\x8dy", "x\xc2\x85", "x\xff",
                          /* all-dot and ".."-prefixed names (CWE-32, CWE-33) and the resource fork (CWE-72) */
                          "...", "....", "a/...", "..x", "file/..namedfork/rsrc", "..namedfork", "._file", "dir/._x",
                          /* trailing dots, which Windows strips (CWE-42, CWE-43) */
@@ -485,39 +489,46 @@ static void test_secret_eq(void) {
 static void test_files(void) {
     char dir[] = "/tmp/capstan-unit-XXXXXX";
     CHECK(mkdtemp(dir) != NULL);
-    char path[256];
-    snprintf(path, sizeof path, "%s/data.bin", dir);
+    /* Files through a Directory (SINK-TYPES-PATHS-V0.1: no file operation takes a string). The
+       directory is issued as the start directory, so the test changes into it and back. */
+    int back = open(".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    CHECK(back >= 0 && chdir(dir) == 0);
+    CapHost *d = cap_host_start_directory(CAP_LIT("read,write,create,list", 22));
+    CHECK(d != NULL && fchdir(back) == 0);
+    close(back);
+    CapStr *p = CAP_LIT("data.bin", 8);
     char all[256];
     for (int i = 0; i < 256; i++) all[i] = (char)i;
-    CapStr *p = cap_str_new(path, (int64_t)strlen(path));
-    CHECK(cap_write_file(p, cap_str_new(all, 256)));
-    CHECK(str_is(cap_read_file_max(p, 256, 0), all, 256));
-    CHECK(cap_read_file_max(p, 255, 0) == NULL);
-    CHECK(str_is(cap_read_file(p), all, 256));
-    CHECK(cap_write_file(p, CAP_LIT("", 0)));
-    CHECK(str_is(cap_read_file(p), "", 0));
+    CHECK(cap_dir_write(d, p, cap_str_new(all, 256)) == 0);
+    CHECK(str_is(cap_dir_read(d, p, 256, 0), all, 256));
+    CHECK(cap_dir_read(d, p, 255, 0) == NULL && cap_dir_error(d) == CAP_HE_LIMIT_EXCEEDED);
+    CHECK(cap_dir_write(d, p, CAP_LIT("", 0)) == 0);
+    CHECK(str_is(cap_dir_read(d, p, 256, 0), "", 0));
     /* larger than the read chunk, so the buffer must grow */
     char *big = (char *)malloc(300000);
     for (int i = 0; i < 300000; i++) big[i] = (char)(i * 7);
-    CHECK(cap_write_file(p, cap_str_new(big, 300000)));
-    CHECK(str_is(cap_read_file(p), big, 300000));
+    CHECK(cap_dir_write(d, p, cap_str_new(big, 300000)) == 0);
+    CHECK(str_is(cap_dir_read(d, p, 300000, 0), big, 300000));
     free(big);
-    CHECK(cap_read_file(cap_str_new(dir, (int64_t)strlen(dir))) == NULL);            /* a directory */
-    CHECK(cap_read_file(CAP_LIT("/nonexistent/capstan", 20)) == NULL);
-    CHECK(cap_read_file(CAP_LIT("", 0)) == NULL);
-    char nul[300];
-    int nn = snprintf(nul, sizeof nul, "%s/data.bin", dir);
-    nul[strlen(dir)] = 0;                                                              /* "<dir>\0data.bin" */
-    CHECK(cap_read_file(cap_str_new(nul, nn)) == NULL);
-    CHECK(!cap_write_file(cap_str_new(nul, nn), CAP_LIT("x", 1)));
-    CHECK(!cap_write_file(CAP_LIT("/nonexistent/capstan/x", 22), CAP_LIT("x", 1)));
-    CHECK(!cap_write_file(cap_str_new(dir, (int64_t)strlen(dir)), CAP_LIT("x", 1)));
-    CapStr *proc = cap_read_file(CAP_LIT("/proc/self/status", 17));                   /* size 0 on Linux */
-#if defined(__linux__)
-    CHECK(proc && proc->len > 0);
-#else
-    (void)proc;
-#endif
+    CHECK(cap_dir_make(d, CAP_LIT("sub", 3)) == 0);
+    CHECK(cap_dir_read(d, CAP_LIT("sub", 3), 10, 0) == NULL && cap_dir_error(d) == CAP_HE_FS_NOT_REGULAR);
+    CHECK(cap_dir_read(d, CAP_LIT("missing", 7), 10, 0) == NULL && cap_dir_error(d) == CAP_HE_FS_NOT_FOUND);
+    /* The second line behind the RelPath type: the runtime refuses, before any system call, the
+       names no RelPath can hold, for every operation. */
+    const char *bad[] = {"../x", "/x", "a//b", ".", "", "a/./b", "x/..", "a\0b"};
+    const int64_t bad_len[] = {4, 2, 4, 1, 0, 5, 4, 3};
+    for (int k = 0; k < 8; k++) {
+        CapStr *r = cap_str_new(bad[k], bad_len[k]);
+        CHECK(cap_dir_read(d, r, 10, 0) == NULL && cap_dir_error(d) == CAP_HE_INVALID_ARGUMENT);
+        CHECK(cap_dir_write(d, r, CAP_LIT("x", 1)) == CAP_HE_INVALID_ARGUMENT);
+        CHECK(cap_dir_create(d, r, CAP_LIT("x", 1)) == CAP_HE_INVALID_ARGUMENT);
+        CHECK(cap_dir_make(d, r) == CAP_HE_INVALID_ARGUMENT);
+        CHECK(cap_dir_remove(d, r) == CAP_HE_INVALID_ARGUMENT);
+        CHECK(cap_dir_sub(d, r, CAP_LIT("read", 4)) == NULL && cap_dir_error(d) == CAP_HE_INVALID_ARGUMENT);
+        if (bad_len[k] > 0) CHECK(cap_dir_list(d, r, 10, 0) == NULL && cap_dir_error(d) == CAP_HE_INVALID_ARGUMENT);
+    }
+    CHECK(cap_dir_remove(d, p) == 0);
+    cap_host_close(d);
     /* read_line(): from a file standing in for standard input */
     char in[256];
     snprintf(in, sizeof in, "%s/stdin.txt", dir);
@@ -574,7 +585,9 @@ static void test_files(void) {
     CHECK(rejected);
     CHECK(cap_read_line() == NULL);
     remove(in);
-    remove(path);
+    char sub[300];
+    snprintf(sub, sizeof sub, "%s/sub", dir);
+    rmdir(sub);
     rmdir(dir);
 }
 
@@ -1168,7 +1181,7 @@ static void test_arithmetic(void) {
 
 /* Zero the stack below the caller, so stale pointers left by earlier tests (the
    collector is conservative) cannot keep their objects alive. */
-__attribute__((noinline)) static void scrub_stack(int depth) {
+CAP_NO_SANITIZE static void scrub_stack(int depth) {
     volatile char pad[4096];
     memset((char *)pad, 0, sizeof pad);
     if (depth > 0) scrub_stack(depth - 1);
@@ -1177,7 +1190,7 @@ __attribute__((noinline)) static void scrub_stack(int depth) {
 /* The collector must keep objects reachable only through interior pointers,
    large objects, registered globals, and nested structures. */
 #define CAP_DISGUISE_GC ((uintptr_t)0x3c3c3c3c3c3c3c3cULL)
-__attribute__((noinline)) static void scrub_stack(int depth);
+CAP_NO_SANITIZE static void scrub_stack(int depth);
 static CapStr *global_root;
 static void test_gc(void) {
     cap_gc_root((void **)&global_root);
@@ -1630,6 +1643,7 @@ static void test_secret_page_free_stack(void) {
     free(page.free_slots);
     free(page.alloc);
     free(page.mark);
+    free(page.dirty);
     free(memory);
 }
 
@@ -1829,10 +1843,32 @@ static void trigger_buffer_limit(void) {
     CapBuf b = cap_buf_new(8);
     cap_buf_put(&b, "x", (int64_t)CAP_MAX_LEN);
 }
-static void trigger_workspace_limit(void) { (void)cap_workspace_read_file(-1, CAP_LIT("a", 1), -1, 0); }
+static void trigger_dir_read_limit(void) {
+    CapHost *d = cap_host_start_directory(CAP_LIT("read", 4));
+    if (d) (void)cap_dir_read(d, CAP_LIT("a", 1), -1, 0);
+}
 static void trigger_read_line_limit(void) { (void)cap_read_line_max(-1, 0); }
 static void trigger_secret_env_limit(void) { (void)cap_secret_env_bounded(CAP_LIT("PATH", 4), -1, 0); }
 static void trigger_secret_env_value(void) { (void)cap_secret_env_bounded(CAP_LIT("CAPSTAN_UNIT_SECRET", 19), 2, 0); }
+
+/* host_temp_directory's name: written from a table, bounded by the buffer, never truncated. */
+static void test_temp_directory_name(void) {
+#if defined(CAP_FS_SUPPORTED)
+    unsigned char r[12] = {0x00, 0x01, 0x7f, 0x80, 0xab, 0xff, 0x10, 0x09, 0xfe, 0x5a, 0xa5, 0x33};
+    char name[40];
+    memset(name, 'x', sizeof name);
+    CHECK(cap_fs_temp_name(name, sizeof name, r, sizeof r) == 1);
+    CHECK(strcmp(name, "capstan-00017f80abff1009fe5aa533") == 0);
+    char exact[33];
+    CHECK(cap_fs_temp_name(exact, sizeof exact, r, sizeof r) == 1);
+    CHECK(strlen(exact) == 32);
+    char tight[32];
+    memset(tight, 'y', sizeof tight);
+    CHECK(cap_fs_temp_name(tight, sizeof tight, r, sizeof r) == 0);
+    CHECK(tight[0] == 'y' && tight[31] == 'y');   /* nothing written when it does not fit */
+    CHECK(cap_fs_temp_name(name, sizeof name, r, SIZE_MAX / 2) == 0);
+#endif
+}
 
 static void test_runtime_bound_checks(void) {
     CHECK(expect_runtime_panic(trigger_perm_null_source));
@@ -1859,7 +1895,7 @@ static void test_runtime_bound_checks(void) {
         cap_argc = saved_argc; cap_argv = saved_argv;
     }
     CHECK(expect_runtime_panic(trigger_buffer_limit));
-    CHECK(expect_runtime_panic(trigger_workspace_limit));
+    CHECK(expect_runtime_panic(trigger_dir_read_limit));
     CHECK(expect_runtime_panic(trigger_read_line_limit));
     CHECK(expect_runtime_panic(trigger_secret_env_limit));
     setenv("CAPSTAN_UNIT_SECRET", "abcdef", 1);
@@ -1883,11 +1919,6 @@ static void test_runtime_bound_checks(void) {
     CHECK(!cap_workspace_components_ok(CAP_LIT("a//b", 4), false));
     CHECK(!cap_workspace_components_ok(CAP_LIT("./a", 3), false));
     CHECK(cap_workspace_components_ok(CAP_LIT("a/b.cap", 7), false));
-    int fd = open("/dev/null", O_RDONLY | O_CLOEXEC);
-    CHECK(fd >= 0);
-    cap_workspace_close(fd);
-    CHECK(fcntl(fd, F_GETFD) == -1 && errno == EBADF);
-    cap_workspace_close(-1);
 }
 
 /* Audit I4 (Seachest design §7): the C runtime keeps no stale copy of a program's data.
@@ -1929,6 +1960,223 @@ static void test_collector_clears_freed_blocks(void) {
     CHECK(count_marker_in_heap() <= 8);     /* a few may stay reachable from the stack */
 }
 
+/* Generational collection (docs/architecture/GENERATIONAL-GC.md): an old object that
+   is stored into with the barrier keeps the young object alive through a minor
+   collection; the barrier's last-address filter is cleared by each collection; without
+   the barrier a minor collection does not trace the old object; and the verification
+   mode stops a program whose minor collection would free a reachable object. */
+static CapList *gen_holder;
+static uintptr_t gen_young;
+__attribute__((noinline)) static void gen_store_young(int barrier) {
+    CapStr *y = cap_str_new("young-object-xyz", 16);
+    gen_holder->items[0] = cap_vp(y);
+    if (barrier) cap_gc_wb(gen_holder->items);
+    gen_young = (uintptr_t)y ^ CAP_DISGUISE_GC;
+}
+__attribute__((noinline)) static void gen_minor_clean(void) {
+    scrub_stack(16);
+    __asm__ volatile("" ::: "memory");
+#if defined(__x86_64__)
+    __asm__ volatile("xor %%r12d, %%r12d\n\txor %%r13d, %%r13d\n\txor %%r14d, %%r14d\n\txor %%r15d, %%r15d\n\txor %%ebx, %%ebx" ::: "r12", "r13", "r14", "r15", "rbx", "memory");
+#endif
+    cap_gc_collect_kind(0);
+}
+static int gen_young_allocated(void) {
+    uintptr_t a = gen_young ^ CAP_DISGUISE_GC;
+    CapPage *pg = cap_gc_page_of(a);
+    if (!pg) return 0;
+    return pg->alloc[(a - (uintptr_t)pg->base) / pg->objsize];
+}
+static int gen_card_set(void) {
+    uintptr_t a = (uintptr_t)gen_holder->items;
+    CapPage *pg = cap_gc_page_of(a);
+    if (!pg) {
+        CapLarge *l = cap_gc_large_of(&cap_gc, a);
+        return l && l->dirty;
+    }
+    return pg->dirty[(a - (uintptr_t)pg->base) / pg->objsize];
+}
+static int gen_young_intact(void) {
+    CapStr *y = (CapStr *)(gen_young ^ CAP_DISGUISE_GC);
+    return gen_young_allocated() && y->len == 16 && memcmp(y->data, "young-object-xyz", 16) == 0;
+}
+static void test_gc_generational(void) {
+    int saved = cap_gc.gen;
+    cap_gc.gen = 1;
+    cap_gc.barriered = 1;     /* as cap_gc_init_barriered: these tests make their own barriers */
+    int saved_verify = cap_gc.gen_verify;
+    cap_gc.gen_verify = 0;    /* the parent breaks the barrier on purpose; the children set it */
+    cap_gc_root((void **)&gen_holder);
+    gen_holder = cap_list_new();
+    cap_list_push(gen_holder, cap_vp(NULL));
+    cap_gc_collect();                          /* full: the holder and its items are old */
+    size_t minors = cap_gc.minor_total;
+    for (int round = 0; round < 2; round++) {  /* the second round needs the filter cleared */
+        gen_store_young(1);
+        gen_minor_clean();
+        CHECK(gen_young_intact());
+    }
+    CHECK(cap_gc.minor_total == minors + 2);
+    /* Without the barrier the holder's storage is not remembered (its card stays clear), so
+       a minor collection would not trace it; with the barrier it is. Checked on the cards,
+       not by whether the young object is freed: a stale word on the conservatively scanned
+       stack may keep it either way (as under the sanitizers). */
+    gen_store_young(0);
+    cap_gc_wb_flush(&cap_gc);
+    CHECK(!gen_card_set());
+    gen_store_young(1);
+    cap_gc_wb_flush(&cap_gc);
+    CHECK(gen_card_set());
+    gen_minor_clean();
+    CHECK(!gen_card_set());                     /* a collection clears every card */
+    gen_holder->items[0] = cap_vp(NULL);    /* storing null needs no barrier */
+    pid_t pid = fork();
+    CHECK(pid >= 0);
+    if (pid == 0) {
+        (void)freopen("/dev/null", "w", stdout);
+        (void)freopen("/dev/null", "w", stderr);
+        cap_gc.gen_verify = 1;
+        gen_store_young(0);
+        size_t m0 = cap_gc.minor_total;
+        gen_minor_clean();
+        _exit(cap_gc.minor_total == m0 ? 3 : gen_young_allocated() ? 4 : 0);
+    }
+    if (pid > 0) {
+        int status = 0;
+        pid_t waited;
+        do { waited = waitpid(pid, &status, 0); } while (waited < 0 && errno == EINTR);
+        CHECK(waited == pid && WIFEXITED(status) && WEXITSTATUS(status) == 101);
+    }
+    /* The young object also reachable from a root: only the invariant check sees the
+       missed barrier (the full mark and the minor both keep the object). */
+    pid = fork();
+    CHECK(pid >= 0);
+    if (pid == 0) {
+        (void)freopen("/dev/null", "w", stdout);
+        (void)freopen("/dev/null", "w", stderr);
+        cap_gc.gen_verify = 1;
+        CapStr *volatile kept = cap_str_new("also-from-a-root", 16);
+        gen_holder->items[0] = cap_vp(kept);
+        cap_gc_collect_kind(0);
+        _exit(kept->len == 16 ? 0 : 5);
+    }
+    if (pid > 0) {
+        int status = 0;
+        pid_t waited;
+        do { waited = waitpid(pid, &status, 0); } while (waited < 0 && errno == EINTR);
+        CHECK(waited == pid && WIFEXITED(status) && WEXITSTATUS(status) == 101);
+    }
+    /* With the barrier, the same store passes the verification mode. */
+    pid = fork();
+    CHECK(pid >= 0);
+    if (pid == 0) {
+        (void)freopen("/dev/null", "w", stdout);
+        (void)freopen("/dev/null", "w", stderr);
+        cap_gc.gen_verify = 1;
+        gen_store_young(1);
+        gen_minor_clean();
+        _exit(gen_young_intact() ? 0 : 6);
+    }
+    if (pid > 0) {
+        int status = 0;
+        pid_t waited;
+        do { waited = waitpid(pid, &status, 0); } while (waited < 0 && errno == EINTR);
+        CHECK(waited == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    }
+    gen_holder = NULL;
+    cap_gc.gen = saved;
+    cap_gc.gen_verify = saved_verify;
+    cap_gc_collect();
+}
+
+/* The minor/full policy keeps the heap within the budget of a full-only collector
+   (GENERATIONAL-GC.md section 3): after a minor collection the young generation is what is
+   left of L + max(L, CAP_MIN_THRESHOLD), never less than CAP_MIN_THRESHOLD, and an
+   allocation that would take the old generation past that budget gets a full collection. */
+static void test_gc_generational_policy(void) {
+    size_t saved_at_full = cap_gc.live_at_full, saved_live = cap_gc.live;
+    size_t M = CAP_MIN_THRESHOLD, L = 4 * CAP_MIN_THRESHOLD;
+    cap_gc.live_at_full = 0;
+    CHECK(cap_gc_budget(&cap_gc) == M);                    /* a small heap: L + M */
+    cap_gc.live_at_full = L;
+    CHECK(cap_gc_budget(&cap_gc) == 2 * L);
+    cap_gc.live = L;
+    CHECK(!cap_gc_full_for(&cap_gc, L));                    /* exactly the budget */
+    CHECK(cap_gc_full_for(&cap_gc, L + 1));
+    cap_gc.live = L + L / 2;                                /* old garbage and survivors */
+    CHECK(!cap_gc_full_for(&cap_gc, L / 2));
+    CHECK(cap_gc_full_for(&cap_gc, L / 2 + 1));
+    cap_gc.live = SIZE_MAX - 1;                             /* saturates, never wraps */
+    CHECK(cap_gc_full_for(&cap_gc, 16));
+    cap_gc.live_at_full = saved_at_full;
+    cap_gc.live = saved_live;
+    /* A real minor collection: the next collection comes no later than the budget allows. */
+    int saved_gen = cap_gc.gen, saved_barriered = cap_gc.barriered;
+    cap_gc.gen = 1;
+    cap_gc.barriered = 1;
+    cap_gc_collect();
+    size_t minors = cap_gc.minor_total;
+    cap_gc_collect_kind(0);
+    CHECK(cap_gc.minor_total == minors + 1);
+    size_t budget = cap_gc_budget(&cap_gc);
+    CHECK(cap_gc.threshold >= M);
+    CHECK(cap_gc.threshold == M || cap_gc.live + cap_gc.threshold == budget);
+    CHECK(cap_gc.live + cap_gc.threshold <= (budget > cap_gc.live + M ? budget : cap_gc.live + M));
+    /* Rule 1 where it matters: with L = 4M (as if the last full collection had found that
+       much live) a minor collection leaves far less than B - M old, so the next one comes
+       after exactly what is left of the budget, not after a fixed L. */
+    cap_gc_collect();
+    cap_gc.live_at_full = L;
+    minors = cap_gc.minor_total;
+    cap_gc_collect_kind(0);
+    CHECK(cap_gc.minor_total == minors + 1);
+    CHECK(cap_gc.live < L);
+    CHECK(cap_gc.threshold == cap_gc_budget(&cap_gc) - cap_gc.live);
+    /* Rule 2 through the allocator: the old generation at L + L/4 (the most the old-growth
+       rule leaves to a minor) and an allocation that starts a collection. One that keeps
+       old + n within B gets a minor collection; one byte more gets a full one. */
+    size_t room = cap_gc_budget(&cap_gc) - (L + L / 4);    /* 3M: more than M, so no other rule */
+    cap_gc.live = L + L / 4;
+    cap_gc.since = cap_gc.threshold;
+    minors = cap_gc.minor_total;
+    size_t fulls = cap_gc.full_total;
+    CHECK(cap_gc_alloc(room, 1) != NULL);
+    CHECK(cap_gc.minor_total == minors + 1 && cap_gc.full_total == fulls);
+    cap_gc.live = L + L / 4;
+    cap_gc.since = cap_gc.threshold;
+    CHECK(cap_gc_alloc(room + 1, 1) != NULL);
+    CHECK(cap_gc.full_total == fulls + 1 && cap_gc.minor_total == minors + 1);
+    /* The heap-growth rule: a collection is full once the heap has grown by more than M
+       since the last full collection left it; at exactly M it is still minor. */
+    cap_gc_collect();
+    size_t saved_heap_at_full = cap_gc.heap_at_full;
+    CHECK(saved_heap_at_full == cap_gc.heap);
+    CHECK(cap_gc.heap > M + 1);                            /* so that heap - M - 1 below is meaningful */
+    cap_gc.heap_at_full = cap_gc.heap - M;
+    minors = cap_gc.minor_total;
+    fulls = cap_gc.full_total;
+    cap_gc_collect_kind(0);
+    CHECK(cap_gc.minor_total == minors + 1 && cap_gc.full_total == fulls);
+    cap_gc.heap_at_full = cap_gc.heap - M - 1;
+    cap_gc_collect_kind(0);
+    CHECK(cap_gc.full_total == fulls + 1);
+    /* Under a heap limit every collection is full once more than an eighth of it is in use. */
+    size_t saved_limit = cap_gc.max_heap;
+    cap_gc.max_heap = 8 * cap_gc.heap;
+    minors = cap_gc.minor_total;
+    fulls = cap_gc.full_total;
+    cap_gc_collect_kind(0);
+    CHECK(cap_gc.minor_total == minors + 1);
+    cap_gc.max_heap = 8 * cap_gc.heap - 8;
+    cap_gc_collect_kind(0);
+    CHECK(cap_gc.full_total == fulls + 1);
+    cap_gc.max_heap = saved_limit;
+    cap_gc.live_at_full = saved_at_full;
+    cap_gc.gen = saved_gen;
+    cap_gc.barriered = saved_barriered;
+    cap_gc_collect();
+}
+
 int main(void) {
     cap_gc_init();
     cap_files = unit_files;
@@ -1949,6 +2197,7 @@ int main(void) {
     test_string_allocation_bounds();
     test_gc_allocator_arithmetic();
     test_gc_invariant_checks();
+    test_temp_directory_name();
     test_runtime_bound_checks();
     test_runtime_growth_arithmetic();
     test_collections();
@@ -1971,6 +2220,8 @@ int main(void) {
     test_secret_wipe();
     test_gc_secret_free_slots();
     test_gc_large_secret_mapping();
+    test_gc_generational();
+    test_gc_generational_policy();
     printf("runtime unit tests: %d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

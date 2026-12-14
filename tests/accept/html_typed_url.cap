@@ -2,6 +2,7 @@
 // Typed HTML: url() accepts relative, http, https and mailto URLs and refuses javascript:, data:,
 // vbscript:, hidden whitespace and quotes; a Url stands as the whole value of href.
 int main() {
+    Directory? scratch = host_temp_directory();
     List<string> tries = new List<string>();
     tries.push("/about?q=1"); tries.push("https://example.org/a"); tries.push("HTTP://x"); tries.push("mailto:a@b.c");
     tries.push("javascript:alert(1)"); tries.push("JavaScript:x"); tries.push("java\tscript:x"); tries.push(" /x");
@@ -11,11 +12,15 @@ int main() {
         Tainted t = taint(tries[i]);
         if (let u = url(t)) {
             Html<Phrasing> link = html"<a href=\"{u}\">{t}</a>";
-            if (!write_html_file("/tmp/capstan-url.html", html"<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>u</title></head><body><p>{link}</p></body></html>")) { return 1; }
+            if (let s = scratch) { if (dir_write_html(s, "url.html", html"<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>u</title></head><body><p>{link}</p></body></html>") != 0) { return 1; } }
             println("ok " + int_to_str(i));
         } else {
             println("refused " + int_to_str(i));
         }
+    }
+    if (let t = scratch) {
+        if (dir_remove(t, "url.html") != 0) { return 1; }
+        host_close(t);
     }
     return 0;
 }

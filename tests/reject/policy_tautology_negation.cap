@@ -1,0 +1,8 @@
+// expect: grants every request whatever its arguments
+// spec: auth.policy
+// A negated value is still the same value on both sides: -u.level == -u.level holds for every
+// request, so the policy refuses nothing.
+struct User { int id; int level; }
+policy CanRead(User u) { return -u.level == -u.level; }
+test "granted" { assert_granted CanRead(new User{id: 1, level: 2}); }
+int main() { return 0; }
