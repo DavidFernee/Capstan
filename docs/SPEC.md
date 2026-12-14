@@ -728,34 +728,52 @@ methods, closures, policies and tests alike:
 
 *Reading* is any use as a value: a comparison, an argument (passing it to a function the
 program wrote counts, as a use that is visible in the source and deliberate), a return, a
-match subject, an interpolation, a field of a new value. Assigning to a name is not reading it,
-nor is calling a built-in method that reads no element (`xs.len()`, `xs.push(v)`, `m.has(k)`)
-on it, and a statement that only removes an element (`xs.pop();`, `m.remove(k);`) drops it
-rather than reading the collection; a loop whose condition asks a collection's length (`i < xs.len()`) and whose body reads
-the collection reads it, even on the path where it is empty.
+match subject, an interpolation, a field of a new value. Assigning to a name is not reading it.
 *Obligations move*: copying a name that may hold one (`Saved b = r;`, `b = r;`, `r = r;`),
 wrapping it or a call's result in a new value (a struct value, an enum value, `Result.Ok(r)`,
 a closure that captures it, or what a call given such a closure returns when that can hold a
 closure), or unwrapping it (`if (let x = r)`; `match (r) { case Ok(v) ... }` for each binding
 whose type is an enum or an optional one, when the subject is a result or a name that may hold
 one) moves the obligation to the name that receives the value, which must then meet the same
-rule; a closure that carries one is read by calling it or passing it on. Storing an obligation
-into an object (`b.s = save(1)`, `xs[i] = save(1)`, `xs.push(save(1))`, `m.set(k, save(1))`)
-gives it to the local at the root of the object (`b`, `xs`, `m`), which must then be read on
-every path; returning the object or passing it on reads it. A parameter's object is exempt:
-the caller sees it. A field or element given a result and replaced by the next statement that
-touches it, with nothing in between that calls or reads the object, is reported as that.
+rule; a closure that carries one is read by calling it or passing it on.
+
+**Containers.** Storing an obligation into an object (`b.s = save(1)`, `xs[i] = save(1)`, or
+the built-in methods `push`, `set`, `insert` and `append`) gives it to the local at the root of
+the object (`b`, `xs`, `m`, and `w` for `w.xs.push(v)`); a parameter's object is exempt, since
+the caller sees it. A container (a struct, list or map) that holds an obligation is read only
+**whole**: passed as an argument, returned, or stored or copied into something (which moves it,
+as above). A container field of it used whole counts (`count(b.got)` reads `b`). Reading one
+element or field (`xs[0]`, `b.n`, `b.s`) does not read it: one element read cannot stand for
+the others, and fields are not followed one by one. Nor does calling a built-in method on it,
+on any path from its root (`xs.len()`, `w.xs.len()`, `m.has(k)`, `m.keys()`, `xs.clear()`,
+`xs.sort()`, and the adding and removing methods). Taking an element out (`xs[i]`, `xs.pop()`,
+`xs.remove_at(i)`, `m.get(k)`, or a field `b.s`) is a move, as `b = r` is: what is taken is an
+obligation of its own, and the container still holds the rest. Three loops read a container
+whole, because they read every element:
+
+- `for (int i = 0; i < xs.len(); i += 1) { ... }`, whose body reads `xs[i]` on every path
+  before any `break`, `continue` or `return`, and changes neither `xs` (no `push`, `pop`, `set`,
+  `insert`, `append`, `clear`, `remove`, `remove_at`, `sort` or assignment) nor `i`;
+- `List<K> ks = m.keys(); for (int i = 0; i < ks.len(); i += 1) { ... }`, with `ks` declared
+  once and never changed, whose body reads `m.get(ks[i])` on every path in the same way and
+  changes neither `m` nor `ks`;
+- `while (q.len() > 0) { ... }`, whose body pops (`q.pop()`) on every path in the same way and
+  changes `q` in no other way.
+
+What each iteration takes out must then be read on every path, by the usual rule. A field or
+element given a result and replaced by the next statement that touches it, with nothing in
+between that calls or reads the object, is reported as that.
 
 The checker decides this with two analyses over each body, after `?` has been rewritten into a
 `match` whose `Err` case returns and closures into values: forward, which names may hold an
 unread obligation (so which stores carry one, including moves); backward, which names are read
 on every path before they are lost (to a fixed point for loops; a loop that does not settle
-refuses the body rather than guess). There is
-deliberately no form that says "ignore this". A function value is lowered to an enum but is not
-one in the language, so dropping a returned closure is not this rule's. An enum that carries a
-linear value is refused by the linear rule (CWE-772) wherever it is dropped, which says what is
-lost more exactly. In a generic body refused for one instantiation, the error also names the
-call that made that instance; in a generic body checked for every type argument, it says so.
+refuses the body rather than guess). There is deliberately no form that says "ignore this".
+A function value is lowered to an enum but is not one in the language, so dropping a returned
+closure is not this rule's. An enum that carries a linear value is refused by the linear rule
+(CWE-772) wherever it is dropped, which says what is lost more exactly. In a generic body
+refused for one instantiation, the error also names the call that made that instance; in a
+generic body checked for every type argument, it says so.
 
 Stage 0 (`bootstrap/capstan0.py`), which has no types, refuses the statements: a call
 statement whose function's declarations (or the declarations of every method of that name)

@@ -118,30 +118,47 @@ it, be read on every path before the result is lost. A name is given a result by
 declaration (§12.2), by an assignment with `=` (§12.3), by `if (let ...)` (§12.5), or as a
 binding of a `case` (§12.7) whose type is an enum type or an optional one, of a `match` whose
 subject is a result or a name that may hold one. A name is *read* when an expression evaluates
-it, except as the target of `=` and except as the receiver of a method of a list or map that
-reads no element (`len`, `push`, `set`, `insert`, `has`, `keys`, `clear`, `sort`), or of an
-expression statement that only removes an element (`pop`, `remove_at`, `remove`); a `while` or
-`for` statement whose condition calls `len` on a name and whose body reads that name reads it.
-On a path, the result is *lost* where the name is given another value, where the scope of the
-name ends, where the function returns (a `?` that returns its `Err` included, §10.3), or where
-a `break` or `continue` statement leaves the scope of the name. A path through a `while` or
-`for` statement may repeat its body any number of times.
+it, except as the target of `=`; a name of a struct, list or map type that holds a result is
+read only as described below. On a path, the result is *lost* where the name is given another
+value, where the scope of the name ends, where the function returns (a `?` that returns its
+`Err` included, §10.3), or where a `break` or `continue` statement leaves the scope of the
+name. A path through a `while` or `for` statement may repeat its body any number of times.
 
 A result moves with the value that holds it, whatever its name: a name is also given a result
 when it is given the value of a name that may, on some path to that point, hold one that has
 not been read (`b = r;`, `r = r;`); a new value built from such a name or from a call that
 produces a result (a struct value, an enum value, or a closure that captures such a name, §11);
 the value of a call given such a closure, when its type can hold a function value; the value an
-`if (let ...)` unwraps from such a name; or a `case` binding as above. A closure that holds a
-result is read when it is called or otherwise evaluated.
+`if (let ...)` unwraps from such a name; an element or field taken out of such a name, by an
+index expression, a field access, or the methods `pop`, `remove_at` and `get` (§14.3, §14.4);
+or a `case` binding as above. A closure that holds a result is read when it is called or
+otherwise evaluated.
 
 A result stored into a field or an element of an object (`b.s = f()`, `xs[i] = f()`), or added
-to a list or map by `push`, `set` or `insert`, is given to the variable at the root of the
-object (`b`, `xs`), which is then subject to the rule above, unless that variable is a
-parameter. A result given to a field or an element shall also not be replaced by the next
-statement of the same block that touches the same field or element, when the statements
-between them are declarations, assignments and expression statements that contain no call and
-do not read the object.
+to a list or map by `push`, `set`, `insert` or `append` called on any path from a variable
+(`w.xs.push(f())`), is given to the variable at the root of the object (`b`, `xs`, `w`),
+unless that variable is a parameter. A variable of a struct, list or map type that holds a
+result is *read* only when it is used whole: as an argument of a call, as the value of a
+`return` statement, as a value stored or copied (which moves the result, as above), or as a
+field of a new value; or when a field of it whose type is a struct, list or map type is used
+whole in the same way. Taking an element or a field out of it does not read it, nor does
+calling a method of a list or map on any path from it. It is also read by each of these
+statements, which read every element:
+
+- `for (int i = 0; i < xs.len(); i += 1) B`, where on every path through `B` the expression
+  `xs[i]` is evaluated before any `break`, `continue` or `return`, and `B` neither assigns to `i`
+  nor changes `xs` (assigns to it or into it, or calls `push`, `pop`, `set`, `insert`, `append`,
+  `clear`, `remove`, `remove_at` or `sort` on a path from it): it reads `xs`;
+- the same form over a list `ks` declared once, as `List<K> ks = m.keys();`, and never changed,
+  where on every path through `B` the expression `m.get(ks[i])` is evaluated in the same way and
+  `B` changes neither `m` nor `ks`: it reads `m`;
+- `while (q.len() > 0) B`, where on every path through `B` the expression `q.pop()` is evaluated
+  in the same way and `B` changes `q` in no other way: it reads `q`.
+
+A result given to a field or an element shall also not be replaced by the next statement of the
+same block that touches the same field or element, when the statements between them are
+declarations, assignments and expression statements that contain no call and do not read the
+object.
 
 There is no form of statement that discards a result; a program examines it with `match`
 (§12.7), propagates it with `?` (§10.3), or passes it on. The reference implementation reports

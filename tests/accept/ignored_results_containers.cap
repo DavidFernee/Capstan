@@ -1,0 +1,79 @@
+// spec: types.enum types.list types.map types.struct
+// Decision 5 of 11 December 2026 (CWE-252): a container that holds results is read whole: by
+// passing it on, returning it, or one of the three canonical iterations, which read every
+// element. Each of these is accepted.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+int count_written(List<Saved> xs) {
+    int w = 0;
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (xs[i] == Saved.Written) { w += 1; }
+    }
+    return w;
+}
+// Collected, then passed on whole.
+int collect_and_pass() {
+    List<Saved> xs = new List<Saved>();
+    for (int i = -1; i < 3; i += 1) { xs.push(save(i)); }
+    return count_written(xs);
+}
+// Collected, then returned.
+List<Saved> collect_and_return() {
+    List<Saved> xs = new List<Saved>();
+    xs.push(save(1));
+    xs.push(save(-1));
+    return xs;
+}
+// A list in a struct, passed whole to a helper.
+struct Batch { List<Saved> got; }
+int batch() {
+    Batch b = new Batch{got: new List<Saved>()};
+    b.got.push(save(1));
+    return count_written(b.got);
+}
+// Canonical iteration over a list: every element is read.
+int list_iteration() {
+    List<Saved> xs = new List<Saved>();
+    xs.push(save(1));
+    xs.push(save(-1));
+    int u = 0;
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (xs[i] == Saved.Unchanged) { u += 1; }
+    }
+    return u;
+}
+// Canonical iteration over a map by its keys: every value is read.
+int map_iteration() {
+    Map<Saved> m = new Map<Saved>();
+    m.set("a", save(1));
+    m.set("b", save(-1));
+    List<string> ks = m.keys();
+    int w = 0;
+    for (int i = 0; i < ks.len(); i += 1) {
+        if (let v = m.get(ks[i])) {
+            if (v == Saved.Written) { w += 1; }
+        }
+    }
+    return w;
+}
+// Canonical drain: every element is popped and read.
+int drain() {
+    List<Saved> q = new List<Saved>();
+    q.push(save(1));
+    q.push(save(-1));
+    int u = 0;
+    while (q.len() > 0) {
+        if (let x = q.pop()) {
+            if (x == Saved.Unchanged) { u += 1; }
+        }
+    }
+    return u;
+}
+int main() {
+    println($"{collect_and_pass()} {count_written(collect_and_return())} {batch()}");
+    println($"{list_iteration()} {map_iteration()} {drain()}");
+    return 0;
+}
