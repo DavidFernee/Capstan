@@ -7,7 +7,7 @@ open TransactionOutput TransactionReturn TransactionObservations
 def enough (o : OutputMachineState) (n : Nat) : Bool :=
   decide (n + 1 ≤ o.maxSteps - o.steps ∧ n ≤ o.trace.maxBytes - o.trace.bytes.length)
 
-def admit (p : Policy) (c : Cell) (o : OutputMachineState) (rs : List Request) :
+def executeAdmittedBatch (p : Policy) (c : Cell) (o : OutputMachineState) (rs : List Request) :
     Cell × OutputStepOutcome :=
   if rs.length + 1 ≤ o.maxSteps - o.steps then
     if rs.length ≤ o.trace.maxBytes - o.trace.bytes.length then
@@ -22,14 +22,14 @@ theorem exact_gate (p : Policy) (c : Cell) (o : OutputMachineState) (rs : List R
 
 theorem admitted (p : Policy) (c : Cell) (o : OutputMachineState) (rs : List Request)
     (h : enough o rs.length = true) :
-    admit p c o rs = ((batch p c o rs).1, finish (batch p c o rs).2) := by
+    executeAdmittedBatch p c o rs = ((batch p c o rs).1, finish (batch p c o rs).2) := by
   simp [enough] at h
-  simp [admit, h.1, h.2]
+  simp [executeAdmittedBatch, h.1, h.2]
 
 theorem rejected (p : Policy) (c : Cell) (o : OutputMachineState) (rs : List Request)
     (h : enough o rs.length = false) :
-    ∃ e, admit p c o rs = (c, .trapped e o) := by
-  unfold admit
+    ∃ e, executeAdmittedBatch p c o rs = (c, .trapped e o) := by
+  unfold executeAdmittedBatch
   split
   · split
     · simp [enough, *] at h
@@ -37,7 +37,7 @@ theorem rejected (p : Policy) (c : Cell) (o : OutputMachineState) (rs : List Req
   · exact ⟨_, rfl⟩
 
 theorem trap_atomic (p : Policy) (c d : Cell) (o t : OutputMachineState)
-    (rs : List Request) (e : OutputTrap) (h : admit p c o rs = (d, .trapped e t)) :
+    (rs : List Request) (e : OutputTrap) (h : executeAdmittedBatch p c o rs = (d, .trapped e t)) :
     d = c ∧ t = o := by
   cases ha : enough o rs.length with
   | false =>
@@ -74,7 +74,7 @@ theorem run_accounting (o t : OutputMachineState) (bs : List Bool)
 
 theorem admitted_trace (p : Policy) (c : Cell) (o : OutputMachineState) (rs : List Request)
     (h : enough o rs.length = true) :
-    ∃ t, admit p c o rs = ((batch p c o rs).1, .advanced t) ∧
+    ∃ t, executeAdmittedBatch p c o rs = ((batch p c o rs).1, .advanced t) ∧
       t.steps = o.steps + rs.length + 1 ∧ t.maxSteps = o.maxSteps ∧
       t.trace.bytes = o.trace.bytes ++ (lower p c.phase (rs.map Prod.fst)).flatMap reply ∧
       t.trace.maxBytes = o.trace.maxBytes := by
@@ -89,7 +89,7 @@ theorem reply_count (bs : List Bool) : (bs.flatMap reply).length = bs.length := 
 
 -- Two independently returning batches require two return steps.
 theorem next_budget (p : Policy) (c : Cell) (o t : OutputMachineState)
-    (rs : List Request) (n : Nat) (h : (admit p c o rs).2 = .advanced t) :
+    (rs : List Request) (n : Nat) (h : (executeAdmittedBatch p c o rs).2 = .advanced t) :
     enough t n = true ↔ rs.length + n + 2 ≤ o.maxSteps - o.steps ∧
       rs.length + n ≤ o.trace.maxBytes - o.trace.bytes.length := by
   cases ha : enough o rs.length with
@@ -106,11 +106,11 @@ theorem next_budget (p : Policy) (c : Cell) (o t : OutputMachineState)
     omega
 
 theorem four_steps_reject (x y : Nat) :
-    admit (fun _ => true) ⟨.open,0,x⟩ (start 4) (requests y) =
+    executeAdmittedBatch (fun _ => true) ⟨.open,0,x⟩ (start 4) (requests y) =
       (⟨.open,0,x⟩, .trapped .instructionLimit (start 4)) := by rfl
 
 theorem five_steps_commit (x y : Nat) :
-    let z := admit (fun _ => true) ⟨.open,0,x⟩ { start 4 with maxSteps := 5 } (requests y)
+    let z := executeAdmittedBatch (fun _ => true) ⟨.open,0,x⟩ { start 4 with maxSteps := 5 } (requests y)
     z.1.committed = y ∧ ∃ t, z.2 = .advanced t ∧ t.steps = 5 ∧
       t.trace.bytes = [1,1,1,1] := by
   exact ⟨rfl, _, rfl, rfl, rfl⟩

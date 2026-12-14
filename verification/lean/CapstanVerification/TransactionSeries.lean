@@ -11,7 +11,7 @@ def series (p : Policy) (c : Cell) (o : OutputMachineState) :
     Script → Cell × List Event
   | [] => (c, [])
   | rs :: rest =>
-    let z := admit p c o rs
+    let z := executeAdmittedBatch p c o rs
     match z.2 with
     | .trapped _ _ => (z.1, [observe z])
     | .advanced t =>
@@ -23,11 +23,11 @@ def shape (xs : Script) := xs.map (fun rs => rs.map Prod.fst)
 theorem gate_public (p : Policy) (a b : Cell) (o : OutputMachineState)
     (xs ys : List Request) (phase : a.phase = b.phase)
     (ops : xs.map Prod.fst = ys.map Prod.fst) :
-    observe (admit p a o xs) = observe (admit p b o ys) := by
+    observe (executeAdmittedBatch p a o xs) = observe (executeAdmittedBatch p b o ys) := by
   have len : xs.length = ys.length := by simpa using congrArg List.length ops
   have h := noninterference p a b o xs ys phase ops
   simp only [observe, Prod.mk.injEq] at h
-  simp only [admit, len]
+  simp only [executeAdmittedBatch, len]
   split
   · split <;> simp [observe, phase, h.1, h.2]
   · simp [observe, phase]
@@ -47,14 +47,14 @@ theorem history_public (p : Policy) (a b : Cell) (o : OutputMachineState)
       have ho := congrArg Prod.snd eq
       simp only [observe] at hp ho
       simp only [series, eq, ho]
-      cases (admit p b o y).2 with
+      cases (executeAdmittedBatch p b o y).2 with
       | trapped => rfl
       | advanced t => exact congrArg (List.cons _) (ih _ _ t ys hp ops.2)
 
 theorem gate_preserves (p : Policy) (c : Cell) (o : OutputMachineState)
     (rs : List Request) (deny : p .commit = false) :
-    (admit p c o rs).1.committed = c.committed := by
-  unfold admit
+    (executeAdmittedBatch p c o rs).1.committed = c.committed := by
+  unfold executeAdmittedBatch
   split
   · split
     · exact no_authority_no_change p c o rs deny
@@ -69,7 +69,7 @@ theorem series_preserves (p : Policy) (c : Cell) (o : OutputMachineState)
   | cons x xs ih =>
     have keep := gate_preserves p c o x deny
     simp only [series]
-    cases (admit p c o x).2 with
+    cases (executeAdmittedBatch p c o x).2 with
     | trapped => exact keep
     | advanced t => exact (ih _ t).trans keep
 

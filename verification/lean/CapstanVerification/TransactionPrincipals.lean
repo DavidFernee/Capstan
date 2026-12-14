@@ -31,8 +31,8 @@ theorem outsider_batch (a : Context) (i : Nat) (c : Cell) (o : OutputMachineStat
 
 theorem outsider_gate (a : Context) (i : Nat) (c : Cell) (o : OutputMachineState)
     (rs : List Request) (h : a.caller i ≠ a.owner) :
-    (admit (effective a i) c o rs).1 = c := by
-  unfold admit
+    (executeAdmittedBatch (effective a i) c o rs).1 = c := by
+  unfold executeAdmittedBatch
   split
   · split
     · exact outsider_batch a i c o rs h
@@ -48,7 +48,7 @@ theorem outsiders (a : Context) (i : Nat) (c : Cell) (o : OutputMachineState)
     simp only [List.length_cons] at h
     have keep := outsider_gate a i c o x (h i (by omega) (by omega))
     simp only [execute, keep]
-    cases (admit (effective a i) c o x).2 with
+    cases (executeAdmittedBatch (effective a i) c o x).2 with
     | trapped => rfl
     | advanced t => exact ih (i+1) t (fun j _ _ => h j (by omega) (by omega))
 
@@ -62,7 +62,7 @@ theorem commit_witness (a : Context) (i : Nat) (c : Cell) (o : OutputMachineStat
   induction xs generalizing i c o with
   | nil => exact False.elim (h rfl)
   | cons x xs ih =>
-    by_cases change : (admit (effective a i) c o x).1.committed ≠ c.committed
+    by_cases change : (executeAdmittedBatch (effective a i) c o x).1.committed ≠ c.committed
     · have yes : effective a i .commit = true := by
         cases he : effective a i .commit with
         | false => exact False.elim (change (gate_preserves _ _ _ _ he))
@@ -70,10 +70,10 @@ theorem commit_witness (a : Context) (i : Nat) (c : Cell) (o : OutputMachineStat
       obtain ⟨owner, grant⟩ := (permission a i .commit).mp yes
       refine ⟨i, Nat.le_refl i, by simp, owner, grant, ?_⟩
       simp only [Nat.sub_self, List.take_zero, List.take_succ_cons, execute]
-      cases (admit (effective a i) c o x).2 <;> exact change
+      cases (executeAdmittedBatch (effective a i) c o x).2 <;> exact change
     · have same := Classical.not_not.mp change
       simp only [execute] at h
-      cases he : (admit (effective a i) c o x).2 with
+      cases he : (executeAdmittedBatch (effective a i) c o x).2 with
       | trapped => rw [he] at h; exact False.elim (h same)
       | advanced t =>
         rw [he, ← same] at h
@@ -86,7 +86,7 @@ theorem commit_witness (a : Context) (i : Nat) (c : Cell) (o : OutputMachineStat
 -- Preserving the cell does not imply preserving the shared budget.
 theorem denied_cost (a : Context) (i : Nat) (c : Cell) (o : OutputMachineState)
     (rs : List Request) (other : a.caller i ≠ a.owner) (fits : enough o rs.length = true) :
-    ∃ t, admit (effective a i) c o rs = (c, .advanced t) ∧
+    ∃ t, executeAdmittedBatch (effective a i) c o rs = (c, .advanced t) ∧
       t.steps = o.steps + rs.length + 1 ∧
       t.trace.bytes.length = o.trace.bytes.length + rs.length := by
   obtain ⟨t, eq, steps, _, bytes, _⟩ := admitted_trace (effective a i) c o rs fits

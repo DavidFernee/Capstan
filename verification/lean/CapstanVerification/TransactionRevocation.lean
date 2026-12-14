@@ -10,7 +10,7 @@ def execute (p : Schedule) (i : Nat) (c : Cell) (o : OutputMachineState) :
     Script → Cell × List Event
   | [] => (c, [])
   | x :: xs =>
-    let z := admit (p i) c o x
+    let z := executeAdmittedBatch (p i) c o x
     match z.2 with
     | .trapped _ _ => (z.1, [observe z])
     | .advanced t =>
@@ -23,7 +23,7 @@ theorem fixed (p : Policy) (i : Nat) (c : Cell) (o : OutputMachineState) (xs : S
   | nil => rfl
   | cons x xs ih =>
     simp only [execute, series, ih]
-    cases (admit p c o x).2 <;> rfl
+    cases (executeAdmittedBatch p c o x).2 <;> rfl
 
 theorem schedule_public (p : Schedule) (i : Nat) (a b : Cell) (o : OutputMachineState)
     (xs ys : Script) (phase : a.phase = b.phase) (ops : shape xs = shape ys) :
@@ -40,7 +40,7 @@ theorem schedule_public (p : Schedule) (i : Nat) (a b : Cell) (o : OutputMachine
       have ho := congrArg Prod.snd eq
       simp only [observe] at hp ho
       simp only [execute, eq, ho]
-      cases (admit (p i) b o y).2 with
+      cases (executeAdmittedBatch (p i) b o y).2 with
       | trapped => rfl
       | advanced t => exact congrArg (List.cons _) (ih (i+1) _ _ t ys hp ops.2)
 
@@ -53,7 +53,7 @@ theorem denied_interval (p : Schedule) (i : Nat) (c : Cell) (o : OutputMachineSt
     simp only [List.length_cons] at deny
     have keep := gate_preserves (p i) c o x (deny i (by omega) (by omega))
     simp only [execute]
-    cases (admit (p i) c o x).2 with
+    cases (executeAdmittedBatch (p i) c o x).2 with
     | trapped => exact keep
     | advanced t =>
       exact (ih (i+1) _ t (fun j _ _ => deny j (by omega) (by omega))).trans keep
@@ -69,7 +69,7 @@ theorem revoke_after (p : Schedule) (i : Nat) (c : Cell) (o : OutputMachineState
   | cons x xs ih =>
     simp only [List.length_cons] at deny
     simp only [List.cons_append, execute]
-    cases (admit (p i) c o x).2 with
+    cases (executeAdmittedBatch (p i) c o x).2 with
     | trapped => rfl
     | advanced t => exact ih (i+1) _ t (fun j _ _ => deny j (by omega) (by omega))
 
@@ -113,15 +113,15 @@ theorem pending_interval (p : Schedule) (i x y : Nat) (o : OutputMachineState)
   | nil => rfl
   | cons rs xs ih =>
     simp only [List.length_cons] at deny
-    have keep : (admit (p i) ⟨.commitDecided,y,x⟩ o rs).1 = ⟨.commitDecided,y,x⟩ := by
-      unfold admit
+    have keep : (executeAdmittedBatch (p i) ⟨.commitDecided,y,x⟩ o rs).1 = ⟨.commitDecided,y,x⟩ := by
+      unfold executeAdmittedBatch
       split
       · split
         · exact pending_batch _ _ _ _ _ (deny i (by omega) (by omega))
         · rfl
       · rfl
     simp only [execute, keep]
-    cases (admit (p i) ⟨.commitDecided,y,x⟩ o rs).2 with
+    cases (executeAdmittedBatch (p i) ⟨.commitDecided,y,x⟩ o rs).2 with
     | trapped => rfl
     | advanced t => exact ih (i+1) t (fun j _ _ => deny j (by omega) (by omega))
 
