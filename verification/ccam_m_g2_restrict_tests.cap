@@ -305,3 +305,22 @@ test "v0.2-M G2-4: modules and attributes are well formed" {
     g.p.descriptors.push(arr);
     assert(verdict(g.p) == "invalid_attribute");
 }
+
+test "v0.2-M G2-4: a group lists only records of its own module (review of #1137)" {
+    // main declares a group over vault's opaque record, to build a Vault through it.
+    Prog g = vault_prog(attrs1("opaque"), "");
+    List<string> members = new List<string>();
+    members.push("Vault");
+    g.p.descriptors.push(t_group("AnyVault", members));
+    assert(verdict(g.p) == "variant_member_module");
+    // The same with a record whose one field is private to vault.
+    g = vault_prog(new List<string>(), "vault");
+    g.p.descriptors.push(t_group("AnyVault", members));
+    assert(verdict(g.p) == "variant_member_module");
+    // A group in vault's own module may list it.
+    g = vault_prog(attrs1("opaque"), "");
+    CCAMMDescriptor own = t_group("AnyVault", members);
+    own.module = "vault";
+    g.p.descriptors.push(own);
+    assert(verdict(g.p) == "ok");
+}

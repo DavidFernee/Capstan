@@ -358,7 +358,7 @@ test "v0.2-M G2-4b: the prologue and the binding policy have their generated sha
     // The argument not bound: the field compared with itself while doc is a parameter.
     g = docs();
     g.p.functions[3].instructions[1] = ccam_m_call(4, true, "Owns$bound", ccam_m_ints2(3, 3));
-    assert(verdict(g.p) == "protected_prologue");
+    assert(verdict(g.p) == "protected_roles");
     // Something before the prologue.
     g = docs();
     g.p.functions[3].instructions.insert(0, ccam_m_const_i(2, 0));
@@ -468,4 +468,116 @@ test "v0.2-M G2-4b: a protected call re-runs the policy (CWE-367, review of #113
     assert(verdict(g.p) == "ok");
     CCAMMMachine mm = run(g.p);
     assert(traps(mm, "check_failed", 4) && ccam_m_outcome(mm).function == "read_doc");
+}
+
+// Policy Xfer(Acct from, Acct to) holds when from's owner is 7; withdraw is protected(Xfer).
+// Functions: 0 main, 1 Xfer, 2 authorize_Xfer, 3 Xfer$bound, 4 withdraw.
+Prog xfer(List<string> wtypes, int wparams, List<int> bound_args) {
+    Prog g = prog(none_list(), names("int", "ref Acct", "ref Acct", "ref Grant_Xfer?"), "int");
+    g.f.register_types.push("ref Grant_Xfer");                                 // reg 4
+    CCAMMDescriptor acct = t_record("Acct");
+    ccam_m_add_field(acct, "int", false);
+    g.p.descriptors.push(acct);
+    CCAMMDescriptor gr = t_record("Grant_Xfer");
+    gr.grant_of = "Xfer";
+    ccam_m_add_field(gr, "ref Acct", false);
+    ccam_m_add_field(gr, "ref Acct", false);
+    g.p.descriptors.push(gr);
+    g.p.diagnostics.push(new CCAMMDiagnostic{message: "grant not issued for these arguments", cwe: 639, location: "withdraw"});
+    g.p.diagnostics.push(new CCAMMDiagnostic{message: "policy Xfer no longer holds", cwe: 367, location: "withdraw"});
+    CCAMMFunction pol = role_fn("Xfer", "policy", "", names("ref Acct", "ref Acct", "int", "int"), 2, "bool");
+    pol.register_types.push("bool");
+    pol.instructions.push(ccam_m_get_field(2, 0, 0));
+    pol.instructions.push(ccam_m_const_i(3, 7));
+    pol.instructions.push(ccam_m_op3("eq_i", 4, 2, 3));
+    pol.instructions.push(ccam_m_op1("ret", 4));
+    g.p.functions.push(pol);
+    CCAMMFunction au = role_fn("authorize_Xfer", "authorize", "Xfer",
+        names("ref Acct", "ref Acct", "bool", "ref Grant_Xfer"), 2, "ref Grant_Xfer?");
+    au.register_types.push("ref Grant_Xfer?");
+    au.instructions.push(ccam_m_call(2, true, "Xfer", ccam_m_ints2(0, 1)));
+    au.instructions.push(ccam_m_branch(2, 2, 5));
+    au.instructions.push(ccam_m_new_record(3, "Grant_Xfer", ccam_m_ints2(0, 1)));
+    au.instructions.push(ccam_m_op2("some", 4, 3));
+    au.instructions.push(ccam_m_op1("ret", 4));
+    au.instructions.push(ccam_m_op1("const_none", 4));
+    au.instructions.push(ccam_m_op1("ret", 4));
+    g.p.functions.push(au);
+    CCAMMFunction bd = role_fn("Xfer$bound", "bound", "Xfer", names("ref Acct", "ref Acct", "ref Acct", "ref Acct"), 4, "bool");
+    bd.register_types.push("bool");                                            // reg 4
+    bd.register_types.push("bool");                                            // reg 5
+    bd.instructions.push(ccam_m_op3("ref_same", 4, 0, 2));
+    bd.instructions.push(ccam_m_branch(4, 2, 6));
+    bd.instructions.push(ccam_m_op3("ref_same", 4, 1, 3));
+    bd.instructions.push(ccam_m_branch(4, 4, 6));
+    bd.instructions.push(ccam_m_const_b(5, true));
+    bd.instructions.push(ccam_m_op1("ret", 5));
+    bd.instructions.push(ccam_m_const_b(5, false));
+    bd.instructions.push(ccam_m_op1("ret", 5));
+    g.p.functions.push(bd);
+    // withdraw's registers: its parameters, then t0, t1 (ref Acct), b1, b2 (bool), int.
+    CCAMMFunction w = role_fn("withdraw", "protected", "Xfer", wtypes, wparams, "int");
+    int t0 = wparams;
+    w.register_types.push("ref Acct");
+    w.register_types.push("ref Acct");
+    w.register_types.push("bool");
+    w.register_types.push("bool");
+    w.register_types.push("int");
+    List<int> bargs = new List<int>();
+    bargs.push(t0);
+    bargs.push(t0 + 1);
+    for (int i = 0; i < bound_args.len(); i += 1) {
+        int x = bound_args[i];
+        if (x < 0) { x = t0 + (0 - x - 1); }                                  // -1: t0, -2: t1
+        bargs.push(x);
+    }
+    w.instructions.push(ccam_m_get_field(t0, 0, 0));
+    w.instructions.push(ccam_m_get_field(t0 + 1, 0, 1));
+    w.instructions.push(ccam_m_call(t0 + 2, true, "Xfer$bound", bargs));
+    w.instructions.push(ccam_m_check(t0 + 2, 0));
+    w.instructions.push(ccam_m_call(t0 + 3, true, "Xfer", ccam_m_ints2(t0, t0 + 1)));
+    w.instructions.push(ccam_m_check(t0 + 3, 1));
+    w.instructions.push(ccam_m_get_field(t0 + 4, 1, 0));
+    w.instructions.push(ccam_m_op1("ret", t0 + 4));
+    g.p.functions.push(w);
+    emit(g, ccam_m_const_i(0, 7));
+    emit(g, ccam_m_new_record(1, "Acct", ccam_m_ints1(0)));                    // A, owner 7
+    emit(g, ccam_m_const_i(0, 9));
+    emit(g, ccam_m_new_record(2, "Acct", ccam_m_ints1(0)));                    // B, owner 9
+    emit(g, ccam_m_call(3, true, "authorize_Xfer", ccam_m_ints2(1, 2)));
+    emit(g, ccam_m_op2("unwrap", 4, 3));
+    if (wparams == 2) {
+        emit(g, ccam_m_call(0, true, "withdraw", ccam_m_ints2(4, 2)));          // operates on B
+    } else {
+        List<int> args = new List<int>();
+        args.push(4);
+        args.push(1);
+        args.push(2);
+        emit(g, ccam_m_call(0, true, "withdraw", args));
+    }
+    emit(g, ccam_m_op1("ret", 0));
+    return g;
+}
+
+test "v0.2-M G2-4b: a repeated role type binds all or none, in order (review of #1132)" {
+    // The reviewer's program: withdraw(G g, Acct a) binds a to `to` and compares `from` with
+    // itself, then operates on B (owner 9) under a grant for (A, B). Refused: Acct is taken for
+    // one of its two roles (SPEC: all policy parameters of a type or none, CWE-639).
+    Prog g = xfer(names("ref Grant_Xfer", "ref Acct", "", ""), 2, ccam_m_ints2(-1, 1));
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "protected_roles" && v.function == 4);
+    // The same with a bound to `from`.
+    g = xfer(names("ref Grant_Xfer", "ref Acct", "", ""), 2, ccam_m_ints2(1, -2));
+    assert(verdict(g.p) == "protected_roles");
+    // withdraw(G g, Acct x, Acct y): x binds from, y binds to (the canonical order) is valid and
+    // runs; swapped is refused.
+    g = xfer(names("ref Grant_Xfer", "ref Acct", "ref Acct", ""), 3, ccam_m_ints2(1, 2));
+    assert(verdict(g.p) == "ok");
+    assert(halts(run(g.p), 7));
+    g = xfer(names("ref Grant_Xfer", "ref Acct", "ref Acct", ""), 3, ccam_m_ints2(2, 1));
+    assert(verdict(g.p) == "protected_roles");
+    // Taking neither Acct role is valid (both compared with themselves)... but then withdraw has
+    // an unbound parameter here, so the version without Acct parameters is the valid one.
+    g = xfer(names("ref Grant_Xfer", "ref Acct", "ref Acct", ""), 3, ccam_m_ints2(-1, -2));
+    assert(verdict(g.p) == "protected_roles");
 }
