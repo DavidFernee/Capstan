@@ -133,6 +133,21 @@ whenever any shard did not pass, so they are set aside with the shards they refl
 - *`main`'s tip.* Each run also looks at `main`'s tip. macOS jobs GitHub never started there are
   re-run one by one (at most twice; if spent or every request is refused, reported once), and a
   macOS job that ran and failed there is reported once. Either holds all trains until macOS passes.
+  Every workflow counts, whatever event started its run (the nightly full `ci` run holds like its
+  push run; `release.yml` and any workflow not known to the tool count too), except the
+  measurement workflows in `SET_ASIDE`: today only `seachest-entropy.yml`, whose statistical
+  tests can fail on a runner's hardware whatever the code. Its runs are set aside, logged and never
+  re-run, and only when positively identified: GitHub Actions' check run (app `github-actions`)
+  whose details URL names a run that the full listing of the commit's workflow runs shows with
+  the tip's head sha, the check run's own check suite and a path in `SET_ASIDE`. A run that cannot
+  be identified that way, or a listing that cannot be read, is kept (and holds); a never-started
+  macOS job that could not be identified is not re-run on a guess, and the hold asks for it to be
+  checked by hand. Both that hold and an unreadable listing are reported once on #1033, and a
+  listing cut off at the tool's limit is logged. A test pins `SET_ASIDE` against
+  `.github/workflows/`, so adding to it is a deliberate change. The runs are looked up only when a macOS job on the tip did not pass.
+- *`main` is red.* Before building a train the tool refuses while a check on `main`'s tip is red,
+  with the same scope: a red run of any workflow but those in `SET_ASIDE` (any event) stops
+  building; a red `seachest-entropy` run does not. Unidentified runs count (fail closed).
 - *One run at a time, on one worker.* An acting run takes an exclusive lock
   (`merge-train.lock` in the clone's common git directory, shared by its worktrees) and exits if
   another run holds it, so two runs cannot both pass the checks above and land. The lock is
