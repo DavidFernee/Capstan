@@ -147,7 +147,9 @@ policy P (SPEC's `Grant<P>`), and a record may be `sensitive`. The validator che
   (`authorize_duplicate`), in P's module (`authorize_module`), consisting of a call of P on its
   own parameters, a branch on the result, the grant built from those parameters on the true
   branch and returned as `some`, and `none` returned otherwise (`authorize_shape`); the grant's
-  fields have P's parameter types;
+  fields have P's parameter types, and the result, grant and optional registers are none of the
+  parameters and distinct (review H1: otherwise P's result could overwrite the value it
+  approved before the grant binds it; the prologue and `P$bound` have the same rule);
 - only policies and authorize for P call P (decision 4 of 14 December; `policy_called`), so
   neither main, tests, protected functions nor a defunctionalised dispatch function can ask a
   policy about a sensitive record;
