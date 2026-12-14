@@ -758,7 +758,7 @@ else
   bad "CCAM v0.2-M G2-6a sink types" "$out"
 fi
 pins_vec="$ROOT/build/ccam_pins_vectors.cap"
-if ! out="$($PY "$ROOT/tools/privileged_table.py" "$ROOT/build/ccam_pins_vectors_unused.cap" --compiler "$ROOT/compiler/main.cap" --ccam-out "$pins_vec" --ccam-fragment-pins "$ROOT/tests/ccam/fragment-pins.txt" 2>&1)"; then
+if ! out="$($PY "$ROOT/tools/privileged_table.py" "$ROOT/build/ccam_pins_vectors_unused.cap" --compiler "$ROOT/compiler/main.cap" --ccam-out "$pins_vec" --ccam-fragment-pins "$ROOT/tests/ccam/fragment-pins.txt" --ccam-test-toolchain 2>&1)"; then
   bad "CCAM v0.2-M G2-4c pinned-fragment table" "$out"
 elif out="$( CCAM_PINS="$pins_vec" "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_pinned_tests.cap" 2>&1)"; then
   ok "v0.2-M amendment 1 G2-4c and G2-6a: a pinned module validates only with exactly its pinned fragment; its sink type is built only there"

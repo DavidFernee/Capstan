@@ -941,6 +941,14 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         if (let k = fnames.get(ins.name)) {
             CCAMMRFunction callee = r.functions[k];
             if (k == r.init) { return ccam_m_fail(c, "init_called"); }
+            // Review of #1132, M1, decided by David (decision 4 of 14 December): only policies
+            // and authorize for P may call policy P; not main, tests, protected functions,
+            // other authorizes, or a defunctionalised dispatch function holding P as a value.
+            if (callee.role == "policy" && f.role != "policy" && !(f.role == "authorize" && f.policy_name == callee.name)) {
+                return ccam_m_fail(c, "policy_called");
+            }
+            // Review of #1132, B3: only test code calls test code.
+            if (callee.role == "test" && f.role != "test") { return ccam_m_fail(c, "test_called"); }
             if (ins.args.len() != callee.parameter_count) { return ccam_m_fail(c, "call_arity"); }
             for (int a = 0; a < ins.args.len(); a += 1) {
                 if (!ccam_m_is(c, f, ins.args[a], callee.types[a])) { return false; }
@@ -1016,6 +1024,11 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         // (SPEC, CWE-862); a grant's bound values only in authorize and protected code for its
         // policy.
         if (r.descs[d].is_sensitive && f.role != "protected" && f.role != "policy" && f.role != "test") {
+            return ccam_m_fail(c, "sensitive_access");
+        }
+        // Review of #1133, P1: a sensitive record of a reserved (pinned) module is opened only
+        // by that module's own code, so no role function written elsewhere reaches it.
+        if (r.descs[d].is_sensitive && ccam_m_reserved_module(r.descs[d].module) && f.module != r.descs[d].module) {
             return ccam_m_fail(c, "sensitive_access");
         }
         string gp = r.descs[d].grant_of;
@@ -1264,6 +1277,37 @@ bool ccam_m_may_access(string private_to, CCAMMRFunction f) {
     return private_to == "" || private_to == f.module;
 }
 
+// Review of #1135, S1: a sink record's fields are deeply immutable, so nothing reached through
+// a sink value can change after its constructor checked it: `int`, `bool`, byte strings (each
+// optional or not), or references to records of the same module that are sink records or whose
+// fields are all immutable and of these kinds, recursively. No array, group or capability.
+bool ccam_m_deep_immutable(List<CCAMMDesc> descs, CCAMMType t, string module, List<bool> visiting) {
+    if (t.kind == CCAM_M_INT || t.kind == CCAM_M_BOOL || t.kind == CCAM_M_BYTES) { return true; }
+    if (t.kind != CCAM_M_REF) { return false; }
+    CCAMMDesc d = descs[t.desc];
+    if (d.kind != CCAM_M_DESC_RECORD || d.module != module) { return false; }
+    if (visiting[t.desc]) { return true; }
+    visiting[t.desc] = true;
+    for (int k = 0; k < d.field_types.len(); k += 1) {
+        if (d.field_mutable[k] || !ccam_m_deep_immutable(descs, d.field_types[k], module, visiting)) { return false; }
+    }
+    return true;
+}
+
+bool ccam_m_validate_sink_fields(CCAMMCheck c, List<CCAMMDesc> descs) {
+    for (int i = 0; i < descs.len(); i += 1) {
+        if (descs[i].sink == "") { continue; }
+        for (int k = 0; k < descs[i].field_types.len(); k += 1) {
+            List<bool> visiting = new List<bool>(descs.len(), false);
+            visiting[i] = true;
+            if (!ccam_m_deep_immutable(descs, descs[i].field_types[k], descs[i].module, visiting)) {
+                return ccam_m_fail(c, "invalid_sink");
+            }
+        }
+    }
+    return true;
+}
+
 // G2-6: the sink types SPEC guarantees by construction that are not text labels (Html,
 // LogText and CsvText are the labels html, log and csv, §4).
 bool ccam_m_sink_kind(string k) {
@@ -1294,6 +1338,10 @@ bool ccam_m_validate_roles(CCAMMCheck c, CCAMMResolved r, Map<int> fnames) {
         if (role != "" && role != "policy" && role != "protected" && role != "authorize" && role != "test") {
             return ccam_m_fail(c, "invalid_role");
         }
+        // Review of #1132, B3: a test function may read sensitive records, so production code
+        // must not contain one. Only a validator built for the test toolchain admits it (G2-4c:
+        // ccam_test_toolchain, generated with the pins).
+        if (role == "test" && !ccam_test_toolchain()) { return ccam_m_fail(c, "test_role_restricted"); }
         if (role == "protected" || role == "authorize") {
             bool ok = false;
             if (let k = fnames.get(f.policy_name)) { ok = r.functions[k].role == "policy"; }
@@ -1324,6 +1372,72 @@ bool ccam_m_validate_roles(CCAMMCheck c, CCAMMResolved r, Map<int> fnames) {
         }
     }
     c.function = -1;
+    return true;
+}
+
+// Review of #1132, B1: authorize for P is generated, so its shape is fixed and checked: it is
+// the only authorize for P, in P's module, and runs exactly
+//     0 call b = P(p0, ..., pk-1)        (its own parameters, in order)
+//     1 branch b, 2, 5
+//     2 new_record g = Grant<P>(p0, ..., pk-1)
+//     3 some o, g
+//     4 ret o
+//     5 const_none o
+//     6 ret o
+// with P's parameter types, and Grant<P>'s fields of exactly those types: a grant is minted only
+// on P's true branch, bound to the values P approved.
+bool ccam_m_validate_authorize(CCAMMCheck c, CCAMMResolved r, Map<int> fnames) {
+    List<string> seen = new List<string>();
+    for (int i = 0; i < r.functions.len(); i += 1) {
+        CCAMMRFunction f = r.functions[i];
+        if (f.role != "authorize") { continue; }
+        c.function = i;
+        for (int k = 0; k < seen.len(); k += 1) {
+            if (seen[k] == f.policy_name) { return ccam_m_fail(c, "authorize_duplicate"); }
+        }
+        seen.push(f.policy_name);
+        int pi = -1;
+        if (let x = fnames.get(f.policy_name)) { pi = x; }
+        CCAMMRFunction pol = r.functions[pi];
+        if (f.module != pol.module) { return ccam_m_fail(c, "authorize_module"); }
+        int n = pol.parameter_count;
+        bool ok = f.parameter_count == n && f.instructions.len() == 7;
+        for (int k = 0; k < n && ok; k += 1) {
+            if (!ccam_m_type_eq(f.types[k], pol.types[k])) { ok = false; }
+        }
+        int gd = f.return_type.desc;
+        if (ok) { ok = r.descs[gd].field_types.len() == n; }
+        for (int k = 0; k < n && ok; k += 1) {
+            if (!ccam_m_type_eq(r.descs[gd].field_types[k], pol.types[k])) { ok = false; }
+        }
+        if (ok) {
+            List<CCAMMInstr> is = f.instructions;
+            CCAMMInstr call = is[0];
+            ok = call.op == "call" && call.name == pol.name && call.has_dst && ccam_m_is_identity(call.args, n);
+            int b = -1;
+            if (ok) { b = call.regs[0]; }
+            ok = ok && is[1].op == "branch" && is[1].regs[0] == b && is[1].targets[0] == 2 && is[1].targets[1] == 5;
+            ok = ok && is[2].op == "new_record" && is[2].name == r.descs[gd].name && ccam_m_is_identity(is[2].args, n);
+            int g = -1;
+            if (ok) { g = is[2].regs[0]; }
+            ok = ok && is[3].op == "some" && is[3].regs[1] == g;
+            int o = -1;
+            if (ok) { o = is[3].regs[0]; }
+            ok = ok && is[4].op == "ret" && is[4].regs[0] == o;
+            ok = ok && is[5].op == "const_none" && is[5].regs[0] == o;
+            ok = ok && is[6].op == "ret" && is[6].regs[0] == o;
+        }
+        if (!ok) { return ccam_m_fail(c, "authorize_shape"); }
+    }
+    c.function = -1;
+    return true;
+}
+
+bool ccam_m_is_identity(List<int> args, int n) {
+    if (args.len() != n) { return false; }
+    for (int k = 0; k < n; k += 1) {
+        if (args[k] != k) { return false; }
+    }
     return true;
 }
 
@@ -1815,7 +1929,77 @@ export string ccam_m_fragment_digest(CCAMMProgram p, string module) {
 // have a pinned fragment, and the program's fragment for it must have exactly that digest. A
 // constant private to a reserved module is refused outright: its initialiser runs in init,
 // outside the module's fragment, so no pin could cover it yet.
+// Review of #1133, P3: a reserved fragment depends only on reserved modules: what it calls,
+// the descriptors its types and fields name, its policy and its grant's policy. Otherwise code
+// outside the pin would decide what the pinned code does. (A defunctionalised dispatch function
+// the validator recognises may become an exception with the lowering; none is made yet.)
+bool ccam_m_reserved_type_ok(CCAMMResolved r, CCAMMType t) {
+    if (t.kind != CCAM_M_REF) { return true; }
+    return ccam_m_reserved_module(r.descs[t.desc].module);
+}
+
+bool ccam_m_validate_reserved_closure(CCAMMCheck c, CCAMMResolved r) {
+    for (int i = 0; i < r.descs.len(); i += 1) {
+        CCAMMDesc d = r.descs[i];
+        if (!ccam_m_reserved_module(d.module)) { continue; }
+        for (int k = 0; k < d.field_types.len(); k += 1) {
+            if (!ccam_m_reserved_type_ok(r, d.field_types[k])) { return ccam_m_fail(c, "reserved_depends_on_unpinned"); }
+        }
+        if (d.kind == CCAM_M_DESC_ARRAY && !ccam_m_reserved_type_ok(r, d.element)) { return ccam_m_fail(c, "reserved_depends_on_unpinned"); }
+        for (int k = 0; k < d.members.len(); k += 1) {
+            if (!ccam_m_reserved_module(r.descs[d.members[k]].module)) { return ccam_m_fail(c, "reserved_depends_on_unpinned"); }
+        }
+        if (d.grant_of != "") {
+            for (int q = 0; q < r.functions.len(); q += 1) {
+                if (r.functions[q].name == d.grant_of && !ccam_m_reserved_module(r.functions[q].module)) {
+                    return ccam_m_fail(c, "reserved_depends_on_unpinned");
+                }
+            }
+        }
+    }
+    for (int i = 0; i < r.functions.len(); i += 1) {
+        CCAMMRFunction f = r.functions[i];
+        // Review of #1133, P1: protected(P) for a policy of a reserved module lives in it.
+        if (f.role == "protected") {
+            for (int q = 0; q < r.functions.len(); q += 1) {
+                CCAMMRFunction pol = r.functions[q];
+                if (pol.name == f.policy_name && ccam_m_reserved_module(pol.module) && pol.module != f.module) {
+                    c.function = i;
+                    return ccam_m_fail(c, "protected_module");
+                }
+            }
+        }
+        if (!ccam_m_reserved_module(f.module)) { continue; }
+        c.function = i;
+        for (int k = 0; k < f.types.len(); k += 1) {
+            if (!ccam_m_reserved_type_ok(r, f.types[k])) { return ccam_m_fail(c, "reserved_depends_on_unpinned"); }
+        }
+        if (!ccam_m_reserved_type_ok(r, f.return_type)) { return ccam_m_fail(c, "reserved_depends_on_unpinned"); }
+        if (f.policy_name != "") {
+            for (int q = 0; q < r.functions.len(); q += 1) {
+                if (r.functions[q].name == f.policy_name && !ccam_m_reserved_module(r.functions[q].module)) {
+                    return ccam_m_fail(c, "reserved_depends_on_unpinned");
+                }
+            }
+        }
+        for (int k = 0; k < f.instructions.len(); k += 1) {
+            c.pc = k;
+            int callee = f.callees[k];
+            if (callee >= 0 && !ccam_m_reserved_module(r.functions[callee].module)) {
+                return ccam_m_fail(c, "reserved_depends_on_unpinned");
+            }
+            // Review of #1133, P2: constants are set in init, outside every fragment, so pinned
+            // code reads none until each constant belongs to its module's fragment.
+            if (f.instructions[k].op == "get_global") { return ccam_m_fail(c, "reserved_reads_global"); }
+        }
+        c.pc = -1;
+    }
+    c.function = -1;
+    return true;
+}
+
 bool ccam_m_validate_modules(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
+    if (!ccam_m_validate_reserved_closure(c, r)) { return false; }
     List<string> seen = new List<string>();
     for (int i = 0; i < p.descriptors.len(); i += 1) { seen.push(p.descriptors[i].module); }
     for (int i = 0; i < p.functions.len(); i += 1) { seen.push(p.functions[i].module); }
@@ -1875,6 +2059,8 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
     }
     Map<int> names = new Map<int>();
     if (!ccam_m_validate_descriptors(c, p, names, r.descs, r.manifest)) { return false; }
+    // G2-6, review of #1135 (S1): a sink value is deeply immutable.
+    if (!ccam_m_validate_sink_fields(c, r.descs)) { return false; }
     // Literal table: bytes 0..255 within the admission limits, copied.
     if (p.literals.len() > CCAM_M_MAX_LITERALS) { return ccam_m_fail(c, "too_many_literals"); }
     int total = 0;
@@ -2007,8 +2193,9 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
     }
     // Globals (§5a): every constant is written exactly once, and read only once written.
     if (r.globals >= 0 && !ccam_m_validate_globals_init(c, r)) { return false; }
-    // Policies decide and do not act (G2-4b).
+    // Policies decide and do not act (G2-4b); authorize has its generated shape (review B1).
     if (!ccam_m_validate_policies(c, r)) { return false; }
+    if (!ccam_m_validate_authorize(c, r, fnames)) { return false; }
     // Reserved modules are pinned by content (G2-4c).
     if (!ccam_m_validate_modules(c, p, r)) { return false; }
     // Labels (§4), checked by the independent label checker on the resolved program.
