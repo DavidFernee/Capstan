@@ -20,6 +20,7 @@ import CapstanVerification.ProgramValidator
 import CapstanVerification.ExplicitTrap
 import CapstanVerification.Visibility
 import CapstanVerification.TransactionTypestate
+import CapstanVerification.SeverityBound
 import CapstanVerification.GenerationalHandles
 import CapstanVerification.CollectorSemantics
 import CapstanVerification.ReferenceSemantics
@@ -446,3 +447,9 @@ import CapstanVerification.InjectionValue
 -- Bounded marker result/certificate contract.
 #print axioms CapstanNativeBoundedMarker.certificateCheck_sound
 #print axioms CapstanNativeBoundedMarker.complete_result_is_certificate
+#print axioms CapstanVerification.SeverityBound.boundary
+#print axioms CapstanVerification.SeverityBound.transfer
+#print axioms CapstanVerification.SeverityBound.observed_subset_insufficient
+#print axioms CapstanVerification.SeverityBound.commit_requires_decision
+#print axioms CapstanVerification.SeverityBound.abort_after_decision_impossible
+#print axioms CapstanVerification.SeverityBound.successful_path

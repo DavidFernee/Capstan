@@ -1,0 +1,1 @@
+- Propose a no-waiver Medium-or-higher release rule and add a conditional Lean severity theorem, a countermodel and transaction trace proofs.

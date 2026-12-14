@@ -16,6 +16,7 @@ import CapstanVerification.Output
 import CapstanVerification.ExplicitTrap
 import CapstanVerification.Visibility
 import CapstanVerification.TransactionTypestate
+import CapstanVerification.SeverityBound
 import CapstanVerification.InjectionChecker
 import CapstanVerification.InjectionSinks
 import CapstanVerification.InjectionValue
