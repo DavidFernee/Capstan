@@ -24,8 +24,9 @@ Each run does the following:
      a `Macos-Owed:` trailer. They are never a member's failure. While a debt (read from main's
      first-parent history) is open, or main's tip has macOS jobs never started or red, no train is
      built or landed (tend_macos): at most one landing is ever untested on macOS. On main's tip
-     only runs that test main's code count: scheduled runs, and workflows that run neither on pull
-     requests nor on pushes to main (seachest-entropy), are set aside (tip_scope).
+     only runs of workflows that test main's code count, whatever their event: workflows that run
+     neither on pull requests nor on pushes to main (seachest-entropy, release) are set aside
+     (tip_scope). The same scope applies to the "main is red" check before a train is built.
   2. If no train is open (or one has just landed or closed), build the next: up to --batch eligible
      pull requests (default 6, at most 8), oldest approval first, each merged with --no-ff onto
      current main. One that
@@ -334,10 +335,6 @@ def workflow_tests_main(text):
     return m if branches is not None else not m
 
 
-# Events whose runs on main's tip measure or report rather than test the commit pushed: the
-# nightly full `ci` run (its native benchmark gate) and the weekly seachest-entropy assessment.
-# A red macOS job in such a run is not a failure of main's code as trains test it, and never holds.
-TIP_IGNORED_EVENTS = frozenset({"schedule"})
 ACTIONS_RUN = re.compile(r"/actions/runs/(\d+)/")
 
 
@@ -1146,19 +1143,20 @@ class Run:
             self._triggers[(path, ref)] = workflow_triggers(self.workflow_text(path, ref))
         return self._triggers[(path, ref)]
 
-    def tip_scope(self, sha, runs):
-        """The check runs of main's tip that the macOS hold looks at: (kept, set aside, errors).
+    def tip_scope(self, sha, runs, macos_only=True):
+        """The check runs of main's tip that judge main's code: (kept, set aside, errors). Used by
+        the macOS hold (tend_macos) and by build's "main is red" check.
 
-        The hold is about main's code as trains and pushes to main test it. A check run is set
-        aside only when it is positively identified as belonging to an Actions run that was
-        started by a schedule (TIP_IGNORED_EVENTS: nightly ci, weekly seachest-entropy) or whose
-        workflow, as of main's tip, runs neither on pull requests nor on pushes to main
-        (workflow_tests_main is False: seachest-entropy dispatched by hand). Everything else is
-        kept: a check run with no Actions run, a run not listed, a workflow that cannot be read
-        (fail closed). The workflow runs are read only when a macOS-named job did not pass, so a
-        green tip costs no extra request; if they cannot be read, every run is kept and the
-        error holds, as for any unreadable macOS state."""
-        doubtful = [r for r in runs if "(macos-" in (r.get("name") or "")
+        A check run is set aside only when it is positively identified as belonging to an Actions
+        run of a workflow that, as of main's tip, runs neither on pull requests (and so in trains)
+        nor on pushes to main (workflow_tests_main is False: seachest-entropy, release), whatever
+        the event that started the run. A run of a workflow that tests main's code counts whatever
+        its event: the nightly full `ci` run holds like its push run. Everything else is kept: a
+        check run with no Actions run, a run not listed, a workflow that cannot be read (fail
+        closed). The workflow runs are read only when a job that matters (a macOS-named one with
+        macos_only, any job otherwise) did not pass, so a green tip costs no extra request; if
+        they cannot be read, every run is kept and the error is returned."""
+        doubtful = [r for r in runs if (not macos_only or "(macos-" in (r.get("name") or ""))
                     and r.get("status") == "completed" and r.get("conclusion") not in OK_CONCLUSIONS]
         if not doubtful:
             return runs, [], []
@@ -1176,16 +1174,14 @@ class Run:
                 continue
             if w["id"] not in verdict:
                 path = (w.get("path") or "").split("@")[0]
-                if w.get("event") in TIP_IGNORED_EVENTS:
-                    verdict[w["id"]] = "%s (%s run)" % (path or "workflow run %d" % w["id"], w["event"])
-                else:
-                    try:
-                        tests = workflow_tests_main(self.workflow_text(path, sha))
-                    except (RuntimeError, KeyError, TypeError, ValueError) as e:
-                        errors.append("workflow of run %s: %s" % (w["id"], e))
-                        tests = None
-                    verdict[w["id"]] = ("%s (runs neither on pull requests nor on pushes to main)" % path
-                                        if tests is False else None)
+                try:
+                    tests = workflow_tests_main(self.workflow_text(path, sha))
+                except (RuntimeError, KeyError, TypeError, ValueError) as e:
+                    errors.append("workflow of run %s: %s" % (w["id"], e))
+                    tests = None
+                verdict[w["id"]] = ("%s, %s run (runs neither on pull requests nor on pushes to main)"
+                                    % (path, w.get("event") or "unknown")
+                                    if tests is False else None)
             if verdict[w["id"]] is None:
                 kept.append(r)
             else:
@@ -1355,7 +1351,12 @@ class Run:
         return order_candidates(cands)
 
     def build(self, main_sha, forced=None):
-        j = self.judge(main_sha)
+        # Only workflows that test main's code count (tip_scope, fail closed): a red measurement
+        # run (seachest-entropy) does not stop trains; a red run of ci, scheduled or not, does.
+        j = self.judge(main_sha, scope=lambda s, r: self.tip_scope(s, r, macos_only=False))
+        if j["set_aside"]:
+            self.log("main's tip: not considered (runs of workflows that do not test main's code): %s"
+                     % ", ".join(sorted(j["set_aside"])))
         if j["state"] == "red":
             self.log("main %s is red (%s); no train until it is fixed" % (
                 main_sha[:12], ", ".join(failing_checks(j["effective"], j["statuses"]))))
@@ -1625,8 +1626,8 @@ class Run:
             holds.append("macOS debts unreadable: %s" % e)
         j = self.judge(main_sha, scope=self.tip_scope)
         if j["set_aside"]:
-            self.log("macOS on main's tip: not considered (scheduled or measurement runs, which do "
-                     "not test main's code as trains do): %s" % ", ".join(sorted(j["set_aside"])))
+            self.log("macOS on main's tip: not considered (runs of workflows that do not test "
+                     "main's code): %s" % ", ".join(sorted(j["set_aside"])))
         if j["errors"]:
             holds.append("macOS jobs on main's tip could not be classified (%s)" % "; ".join(j["errors"]))
         red = macos_failures(j["runs"])

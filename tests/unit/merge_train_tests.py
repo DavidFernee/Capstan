@@ -1279,10 +1279,10 @@ ENTROPY_YML = ("name: seachest-entropy\non:\n  workflow_dispatch:\n  schedule:\n
 
 
 class MacosHoldScope(unittest.TestCase):
-    """The macOS hold on main's tip looks only at runs that test main's code: not at a scheduled
-    run (nightly ci, weekly seachest-entropy) nor at a workflow that runs neither on pull requests
-    nor on pushes to main. Seen 14 December 2026: a red seachest-entropy `assess (macos-latest, ...)`
-    job on main's tip held a fully green train."""
+    """The macOS hold on main's tip, and build's "main is red" check, look only at runs of
+    workflows that test main's code (whatever their event), not at a workflow that runs neither on
+    pull requests nor on pushes to main. Seen 14 December 2026: a red seachest-entropy `assess
+    (macos-latest, ...)` job on main's tip held a fully green train."""
 
     coord = MacosCapacity.coord
 
@@ -1337,7 +1337,8 @@ class MacosHoldScope(unittest.TestCase):
         name = self.entropy(gh)
         logs = []
         self.assertEqual(self.holds(gh, logs), [])
-        self.assertTrue(any("not considered" in l and name in l and "schedule run" in l for l in logs))
+        self.assertTrue(any("not considered" in l and name in l and "schedule run" in l
+                            and "seachest-entropy" in l for l in logs))
         self.assertEqual(self.coord(gh), [])
         self.no_reruns(gh)   # its never-started capture job is not re-run either
 
@@ -1348,13 +1349,67 @@ class MacosHoldScope(unittest.TestCase):
         self.assertEqual(self.holds(gh), [])
         self.no_reruns(gh)
 
-    def test_nightly_ci_run_does_not_hold_but_its_push_run_does(self):
+    def test_red_nightly_ci_run_holds_like_its_push_run(self):
+        # The nightly full ci run tests main's code: its macOS failures hold, whatever the event.
+        for event in ("schedule", "push", "workflow_dispatch"):
+            gh = self.eligible()
+            CapacityChecks({"hol": "failure"}, event=event).install(gh, MAIN)
+            self.entropy(gh)
+            holds = self.holds(gh)
+            self.assertEqual(len(holds), 1, event)
+            self.assertIn("test (macos-latest, clang, hol) (failure)", holds[0])
+            self.assertNotIn("assess", holds[0])
+
+    def built(self, gh):
+        logs = []
+        run = mt.Run(gh, None, log=logs.append)
+        run.build(MAIN)
+        return any("train plan" in l for l in logs), logs
+
+    def test_build_ignores_a_red_measurement_run(self):
         gh = self.eligible()
-        CapacityChecks({"hol": "failure"}, event="schedule").install(gh, MAIN)
-        self.assertEqual(self.holds(gh), [])
+        CapacityChecks({}).install(gh, MAIN)
+        name = self.entropy(gh)
+        built, logs = self.built(gh)
+        self.assertTrue(built, logs)
+        self.assertFalse(any("is red" in l for l in logs), logs)
+        self.assertTrue(any("not considered" in l and name in l for l in logs), logs)
+
+    def test_build_stops_for_a_red_run_that_tests_main(self):
+        # A red Linux leg (scheduled or pushed) of ci on main's tip stops building, measurement
+        # run or not beside it.
+        for event in ("schedule", "push"):
+            gh = self.eligible()
+            CapacityChecks({}, linux_fail=[LINUX[0:1] + ("rest",)], event=event).install(gh, MAIN)
+            self.entropy(gh)
+            built, logs = self.built(gh)
+            self.assertFalse(built, (event, logs))
+            red = [l for l in logs if "is red" in l]
+            self.assertEqual(len(red), 1, logs)
+            self.assertIn("test (ubuntu-latest, gcc, rest) (failure)", red[0])
+            self.assertNotIn("assess", red[0])
+
+    def test_build_fails_closed_on_unidentified_runs(self):
         gh = self.eligible()
-        CapacityChecks({"hol": "failure"}, event="push").install(gh, MAIN)
-        self.assertEqual(len(self.holds(gh)), 1)
+        CapacityChecks({}).install(gh, MAIN)
+        self.entropy(gh, listed=False)
+        self.assertFalse(self.built(gh)[0])
+        gh = self.eligible()
+        CapacityChecks({}).install(gh, MAIN)
+        self.entropy(gh)
+        del gh.workflow_files[ENTROPY]
+        self.assertFalse(self.built(gh)[0])
+        gh = self.eligible()
+        CapacityChecks({}).install(gh, MAIN)
+        self.entropy(gh)
+        get = gh.get
+
+        def failing(path):
+            if path.startswith("actions/runs?"):
+                raise RuntimeError("gh api: HTTP 502")
+            return get(path)
+        gh.get = failing
+        self.assertFalse(self.built(gh)[0])
 
     def test_red_macos_ci_leg_on_main_holds(self):
         gh = self.eligible()
