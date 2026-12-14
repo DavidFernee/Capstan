@@ -1273,6 +1273,150 @@ def git(cwd, *args):
     return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
 
 
+ENTROPY = ".github/workflows/seachest-entropy.yml"
+ENTROPY_YML = ("name: seachest-entropy\non:\n  workflow_dispatch:\n  schedule:\n"
+               "    - cron: \"41 17 * * 0\"\njobs:\n")
+
+
+class MacosHoldScope(unittest.TestCase):
+    """The macOS hold on main's tip looks only at runs that test main's code: not at a scheduled
+    run (nightly ci, weekly seachest-entropy) nor at a workflow that runs neither on pull requests
+    nor on pushes to main. Seen 14 December 2026: a red seachest-entropy `assess (macos-latest, ...)`
+    job on main's tip held a fully green train."""
+
+    coord = MacosCapacity.coord
+
+    def holds(self, gh, logs=None):
+        """What tend_macos holds trains for (a green train lands only when this is empty)."""
+        return mt.Run(gh, None, log=(logs.append if logs is not None else lambda *a: None)).tend_macos(MAIN)
+
+    def eligible(self):
+        gh = MacosCapacity.eligible(self)
+        gh.workflow_files[ENTROPY] = ENTROPY_YML
+        return gh
+
+    def entropy(self, gh, event="schedule", run_id=66, listed=True):
+        """seachest-entropy's run on main's tip: one macOS capture GitHub never started and the
+        assess job that then failed (it runs on Linux but is named after the macOS capture)."""
+        cap = run_("capture (macos-latest, 2097152 words, 4096 steps, run 2)", "cancelled", run_id=run_id)
+        bad = run_("assess (macos-latest, 2097152 words, 4096 steps, run 2)", "failure", run_id=run_id)
+        ok = run_("assess (ubuntu-latest, 8192 words, 64 steps, run 1)", run_id=run_id)
+        runs, statuses = gh.checks_.get(MAIN, ([], []))
+        gh.checks_[MAIN] = (runs + [cap, bad, ok], statuses)
+        gh.jobs[cap["id"]] = dict(job_(cap["id"], run_id=run_id), name=cap["name"])
+        gh.annotations[cap["id"]] = [NOT_ACQUIRED]
+        gh.workflow_runs[run_id] = {"id": run_id, "path": ENTROPY}
+        if listed:
+            gh.runs.setdefault(MAIN, []).append({"id": run_id, "path": ENTROPY, "event": event,
+                                                 "status": "completed", "conclusion": "failure"})
+        return bad["name"]
+
+    def no_reruns(self, gh):
+        self.assertFalse(any(w[1].endswith("/rerun") for w in gh.writes))
+
+    def test_real_workflows(self):
+        # The workflows whose macOS legs the hold must keep covering, and those it must not.
+        wf = os.path.join(ROOT, ".github", "workflows")
+
+        def read(n):
+            with open(os.path.join(wf, n), encoding="utf-8") as f:
+                return f.read()
+        for n in ("ci.yml", "anchor-smoke.yml", "portable-assurance.yml",
+                  "native-systematic-assurance.yml"):
+            self.assertIs(mt.workflow_tests_main(read(n)), True, n)
+        for n in ("seachest-entropy.yml", "release.yml"):
+            self.assertIs(mt.workflow_tests_main(read(n)), False, n)
+        self.assertIsNone(mt.workflow_tests_main("on: [push\n"))
+        self.assertIsNone(mt.workflow_tests_main("on:\n  push:\n    branches: ['!main']\n"))
+        self.assertIs(mt.workflow_tests_main("on:\n  push:\n    branches-ignore: [main]\n"), False)
+        self.assertIs(mt.workflow_tests_main("on: merge_group\n"), True)
+
+    def test_red_scheduled_entropy_run_does_not_hold(self):
+        gh = self.eligible()
+        CapacityChecks({}).install(gh, MAIN)
+        name = self.entropy(gh)
+        logs = []
+        self.assertEqual(self.holds(gh, logs), [])
+        self.assertTrue(any("not considered" in l and name in l and "schedule run" in l for l in logs))
+        self.assertEqual(self.coord(gh), [])
+        self.no_reruns(gh)   # its never-started capture job is not re-run either
+
+    def test_entropy_dispatched_by_hand_does_not_hold(self):
+        gh = self.eligible()
+        CapacityChecks({}).install(gh, MAIN)
+        self.entropy(gh, event="workflow_dispatch")
+        self.assertEqual(self.holds(gh), [])
+        self.no_reruns(gh)
+
+    def test_nightly_ci_run_does_not_hold_but_its_push_run_does(self):
+        gh = self.eligible()
+        CapacityChecks({"hol": "failure"}, event="schedule").install(gh, MAIN)
+        self.assertEqual(self.holds(gh), [])
+        gh = self.eligible()
+        CapacityChecks({"hol": "failure"}, event="push").install(gh, MAIN)
+        self.assertEqual(len(self.holds(gh)), 1)
+
+    def test_red_macos_ci_leg_on_main_holds(self):
+        gh = self.eligible()
+        CapacityChecks({"native": "failure"}).install(gh, MAIN)
+        self.entropy(gh)
+        logs = []
+        self.assertEqual(len(self.holds(gh, logs)), 1)
+        hold = [l for l in logs if l.startswith("macOS hold: macOS red on main's tip")]
+        self.assertEqual(len(hold), 1, logs)
+        self.assertIn("test (macos-latest, clang, native) (failure)", hold[0])
+        self.assertNotIn("assess", hold[0])
+        red = [b for b in self.coord(gh) if "macOS is red on `main`" in b]
+        self.assertEqual(len(red), 1)
+        self.assertNotIn("assess", red[0])
+
+    def test_macos_ci_leg_never_started_holds_and_asks_for_a_rerun(self):
+        gh = self.eligible()
+        c = CapacityChecks({"hol": "capacity"}).install(gh, MAIN)
+        self.entropy(gh)
+        logs = []
+        self.assertEqual(len(self.holds(gh, logs)), 1)
+        hold = [l for l in logs if l.startswith("macOS hold: main's tip: GitHub never started")]
+        self.assertEqual(len(hold), 1, logs)
+        self.assertIn(HOL, hold[0])
+        self.assertIn("re-run requested", hold[0])
+        self.assertNotIn("capture", hold[0])
+        hol = next(r for r in c.runs if r["name"] == HOL)
+        reruns = [w[1] for w in gh.writes if w[1].endswith("/rerun")]
+        self.assertEqual(reruns, ["actions/jobs/%d/rerun" % hol["id"]])
+
+    def test_unidentified_runs_are_kept(self):
+        # Fail closed: a run the listing does not show, a workflow that cannot be read, or a
+        # listing that cannot be read keeps the red job in the hold.
+        gh = self.eligible()
+        CapacityChecks({}).install(gh, MAIN)
+        self.entropy(gh, listed=False)
+        self.assertEqual(len(self.holds(gh)), 2)   # red assess; its capture re-run
+        gh = self.eligible()
+        CapacityChecks({}).install(gh, MAIN)
+        self.entropy(gh, event="workflow_dispatch")
+        gh.workflow_files[ENTROPY] = "on: [push\n"
+        self.assertEqual(len(self.holds(gh)), 2)
+        gh = self.eligible()
+        CapacityChecks({}).install(gh, MAIN)
+        self.entropy(gh, event="workflow_dispatch")
+        del gh.workflow_files[ENTROPY]
+        self.assertTrue(any("could not be classified" in h for h in self.holds(gh)))
+        gh = self.eligible()
+        CapacityChecks({}).install(gh, MAIN)
+        self.entropy(gh)
+        get = gh.get
+
+        def failing(path):   # the workflow-run listing fails
+            if path.startswith("actions/runs?"):
+                raise RuntimeError("gh api: HTTP 502")
+            return get(path)
+        gh.get = failing
+        holds = self.holds(gh)
+        self.assertTrue(any("could not be classified" in h for h in holds), holds)
+        self.assertTrue(any("assess (macos-latest" in h for h in holds), holds)
+
+
 class GitCompare:
     """The REST calls approval_covers_head makes, answered from a real repository."""
 

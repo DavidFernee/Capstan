@@ -133,6 +133,13 @@ whenever any shard did not pass, so they are set aside with the shards they refl
 - *`main`'s tip.* Each run also looks at `main`'s tip. macOS jobs GitHub never started there are
   re-run one by one (at most twice; if spent or every request is refused, reported once), and a
   macOS job that ran and failed there is reported once. Either holds all trains until macOS passes.
+  Only runs that test `main`'s code count: a run started by a `schedule` (the nightly full `ci`
+  run, the weekly seachest-entropy assessment) and a run of a workflow that, as of the tip, runs
+  neither on pull requests (and so in trains) nor on pushes to `main` (seachest-entropy dispatched
+  by hand) are set aside and logged, never re-run, and never hold. A run is set aside only when it
+  is identified as such; a check run with no Actions run, one GitHub does not list, or a workflow
+  that cannot be read is kept, and a listing that cannot be read holds. The runs are looked up
+  only when a macOS job on the tip did not pass.
 - *One run at a time, on one worker.* An acting run takes an exclusive lock
   (`merge-train.lock` in the clone's common git directory, shared by its worktrees) and exits if
   another run holds it, so two runs cannot both pass the checks above and land. The lock is
