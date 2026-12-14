@@ -1,0 +1,285 @@
+// Conformance vectors for CCAM v0.2-M amendment 1, G2-14 part b (approved 14 December 2026):
+// linear fields moved out of a record and back in (SPEC's open records), variant payloads
+// bound by a match, and borrowed parameters (SPEC: a method borrows its receiver and cannot
+// release it; `take` consumes), with the rules B1-B3 the coordinator approved.
+import "ccam_m.cap";
+import "ccam_m_eval.cap";
+import "ccam_m_testkit.cap";
+
+string verdict(CCAMMProgram p) {
+    CCAMMValidation v = ccam_m_validate(p);
+    if (v.ok) { return "ok"; }
+    return v.error;
+}
+
+bool fails(CCAMMProgram p, string error, int function, int pc) {
+    CCAMMValidation v = ccam_m_validate(p);
+    return !v.ok && v.error == error && v.function == function && v.pc == pc;
+}
+
+CCAMMFunction res_fn(string name, List<string> types, int params, string ret) {
+    CCAMMFunction f = t_function(name, types, params, ret);
+    f.module = "res";
+    return f;
+}
+
+// Module res: Lease(int id), linear; Pair(Lease a), linear, whose field may be moved out and put
+// back. Functions: 1 res.take, 2 res.give(lease) -> id, 3 res.pack(lease) -> Pair,
+// 4 res.split(pair) -> Lease (moves the lease out, ends the pair), 5 res.id_of(borrowed lease).
+// main's registers: 0 int, 1 ref Lease, 2 ref Pair, 3 ref Lease.
+Prog pairs() {
+    Prog g = prog(none_list(), names("int", "ref Lease", "ref Pair", "ref Lease"), "int");
+    CCAMMDescriptor lease = t_record("Lease");
+    lease.module = "res";
+    lease.attributes.push("linear");
+    ccam_m_add_field(lease, "int", false);
+    g.p.descriptors.push(lease);
+    CCAMMDescriptor pair = t_record("Pair");
+    pair.module = "res";
+    pair.attributes.push("linear");
+    ccam_m_add_field(pair, "ref Lease", true);
+    g.p.descriptors.push(pair);
+    CCAMMFunction take = res_fn("res.take", names("int", "ref Lease", "", ""), 0, "ref Lease");
+    take.instructions.push(ccam_m_const_i(0, 5));
+    take.instructions.push(ccam_m_new_record(1, "Lease", ccam_m_ints1(0)));
+    take.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(take);
+    CCAMMFunction give = res_fn("res.give", names("ref Lease", "int", "", ""), 1, "int");
+    give.instructions.push(ccam_m_get_field(1, 0, 0));
+    give.instructions.push(ccam_m_op1("destroy", 0));
+    give.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(give);
+    CCAMMFunction pack = res_fn("res.pack", names("ref Lease", "ref Pair", "", ""), 1, "ref Pair");
+    pack.instructions.push(ccam_m_new_record(1, "Pair", ccam_m_ints1(0)));
+    pack.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(pack);
+    CCAMMFunction split = res_fn("res.split", names("ref Pair", "ref Lease", "", ""), 1, "ref Lease");
+    split.instructions.push(ccam_m_get_field(1, 0, 0));                         // move a out
+    split.instructions.push(ccam_m_op1("destroy", 0));                          // end the pair
+    split.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(split);
+    CCAMMFunction id_of = res_fn("res.id_of", names("ref Lease", "int", "", ""), 1, "int");
+    id_of.borrowed.push(0);
+    id_of.instructions.push(ccam_m_get_field(1, 0, 0));
+    id_of.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(id_of);
+    return g;
+}
+
+// pairs() with a main that returns 0.
+Prog pairs_min() {
+    Prog g = pairs();
+    emit(g, ccam_m_const_i(0, 0));
+    emit(g, ccam_m_op1("ret", 0));
+    return g;
+}
+
+// main: take, pack, split, give.
+Prog roundtrip() {
+    Prog g = pairs();
+    emit(g, ccam_m_call(1, true, "res.take", ccam_m_ints0()));                  // 0
+    emit(g, ccam_m_call(2, true, "res.pack", ccam_m_ints1(1)));                 // 1
+    emit(g, ccam_m_call(3, true, "res.split", ccam_m_ints1(2)));                // 2
+    emit(g, ccam_m_call(0, true, "res.give", ccam_m_ints1(3)));                 // 3
+    emit(g, ccam_m_op1("ret", 0));                                              // 4
+    return g;
+}
+
+test "v0.2-M G2-14b: a linear field moves out, and the record then ends" {
+    Prog g = roundtrip();
+    assert(verdict(g.p) == "ok");
+    assert(halts(run(g.p), 5));
+}
+
+test "v0.2-M G2-14b: an open record is not used whole; a field moves out once and back once" {
+    // Moving the lease out twice (CWE-1341).
+    Prog g = roundtrip();
+    g.p.functions[4].register_types.push("ref Lease");                        // reg 2
+    g.p.functions[4].instructions.insert(1, ccam_m_get_field(2, 0, 0));
+    assert(fails(g.p, "linear_released_twice", 4, 1));
+    // Returning the open pair whole (CWE-772).
+    g = roundtrip();
+    CCAMMFunction peel = res_fn("res.peel", names("ref Pair", "ref Lease", "", ""), 1, "ref Pair");
+    peel.instructions.push(ccam_m_get_field(1, 0, 0));
+    peel.instructions.push(ccam_m_op1("ret", 0));
+    g.p.functions.push(peel);
+    assert(fails(g.p, "linear_record_open", 6, 1));
+    // Putting it back makes the pair whole again; putting one into a full slot loses it.
+    peel.instructions[1] = ccam_m_set_field(0, 0, 1);
+    peel.instructions.push(ccam_m_op1("ret", 0));
+    assert(verdict(g.p) == "ok");
+    peel.instructions.insert(0, ccam_m_set_field(0, 0, 1));
+    peel.instructions.insert(0, ccam_m_call(1, true, "res.take", ccam_m_ints0()));
+    assert(fails(g.p, "linear_overwritten", 6, 1));
+    // Moving a linear struct's field out in another module (SPEC: CAP-PRIVATE).
+    g = roundtrip();
+    g.f.instructions[2] = ccam_m_get_field(3, 2, 0);
+    assert(fails(g.p, "private_field", 0, 2));
+}
+
+test "v0.2-M G2-14b: a linear enum's payload is bound by the match, in any module" {
+    // MaybeLease = { Has(Lease), NoLease }: main builds Has (an enum value, SPEC: any module),
+    // matches it, moves the lease out of the Has case and ends the case record.
+    Prog g = pairs();
+    CCAMMDescriptor has = t_record("Has");
+    has.module = "res";
+    has.attributes.push("linear");
+    has.attributes.push("variant");                                           // the lowering's mark
+    ccam_m_add_field(has, "ref Lease", false);
+    g.p.descriptors.push(has);
+    g.p.descriptors.push(t_record("NoLease"));
+    g.p.descriptors[3].module = "res";
+    List<string> members = new List<string>();
+    members.push("Has");
+    members.push("NoLease");
+    CCAMMDescriptor grp = t_group("MaybeLease", members);
+    grp.module = "res";
+    g.p.descriptors.push(grp);
+    g.f.register_types.push("ref Has");                                        // reg 4
+    g.f.register_types.push("ref MaybeLease");                                 // reg 5
+    g.f.register_types.push("ref NoLease");                                    // reg 6
+    emit(g, ccam_m_call(1, true, "res.take", ccam_m_ints0()));                  // 0
+    emit(g, ccam_m_new_record(4, "Has", ccam_m_ints1(1)));                      // 1
+    emit(g, ccam_m_op2("as_group", 5, 4));                                      // 2
+    emit(g, ccam_m_match_tag(5, members, ccam_m_ints2(4, 6), ccam_m_ints2(4, 8))); // 3
+    emit(g, ccam_m_get_field(3, 4, 0));                                         // 4 Has: lease out
+    emit(g, ccam_m_op1("destroy", 4));                                          // 5 end the case
+    emit(g, ccam_m_call(0, true, "res.give", ccam_m_ints1(3)));                 // 6
+    emit(g, ccam_m_op1("ret", 0));                                              // 7
+    emit(g, ccam_m_const_i(0, 0));                                              // 8 NoLease
+    emit(g, ccam_m_op1("ret", 0));                                              // 9
+    assert(verdict(g.p) == "ok");
+    assert(halts(run(g.p), 5));
+    // Ending the case with the lease still in it (CWE-772).
+    g.f.instructions[4] = ccam_m_const_i(0, 0);
+    g.f.instructions[6] = ccam_m_const_i(0, 0);
+    assert(fails(g.p, "linear_leaked", 0, 5));
+}
+
+test "v0.2-M G2-14b: a borrowed parameter is read, never released, stored or kept" {
+    // id_of borrows: the caller still owns the lease afterwards and gives it back.
+    Prog g = pairs();
+    emit(g, ccam_m_call(1, true, "res.take", ccam_m_ints0()));                  // 0
+    emit(g, ccam_m_call(0, true, "res.id_of", ccam_m_ints1(1)));                // 1
+    emit(g, ccam_m_call(0, true, "res.give", ccam_m_ints1(1)));                 // 2
+    emit(g, ccam_m_op1("ret", 0));                                              // 3
+    assert(verdict(g.p) == "ok");
+    assert(halts(run(g.p), 5));
+    // Forgetting to give it back after the borrow: the caller still holds it.
+    g.f.instructions[2] = ccam_m_const_i(0, 0);
+    assert(fails(g.p, "linear_leaked", 0, 3));
+    // A method that releases its borrowed receiver, stores it, or moves a field out of it.
+    g = pairs_min();
+    g.p.functions[5].instructions[0] = ccam_m_call(1, true, "res.give", ccam_m_ints1(0));
+    assert(fails(g.p, "linear_borrowed_released", 5, 0));
+    g = pairs_min();
+    g.p.functions[5].register_types.push("ref Pair");                          // reg 2
+    g.p.functions[5].instructions[0] = ccam_m_new_record(2, "Pair", ccam_m_ints1(0));
+    assert(fails(g.p, "linear_borrowed_released", 5, 0));
+    g = pairs_min();
+    CCAMMFunction peek = res_fn("res.peek", names("ref Pair", "ref Lease", "int", ""), 1, "int");
+    peek.borrowed.push(0);
+    peek.instructions.push(ccam_m_get_field(1, 0, 0));
+    peek.instructions.push(ccam_m_const_i(2, 0));
+    peek.instructions.push(ccam_m_op1("ret", 2));
+    g.p.functions.push(peek);
+    assert(fails(g.p, "linear_borrowed_released", 6, 0));
+    // A borrowed parameter is not overwritten.
+    g = pairs_min();
+    g.p.functions[5].instructions[0] = ccam_m_call(0, true, "res.take", ccam_m_ints0());
+    assert(fails(g.p, "linear_overwritten", 5, 0));
+}
+
+test "v0.2-M G2-14b: lending and moving in one call; lending what is gone; the h.f pattern" {
+    // swap(borrowed a, take b): lending and moving the same lease in one call.
+    Prog g = pairs();
+    CCAMMFunction both = res_fn("res.both", names("ref Lease", "ref Lease", "int", ""), 2, "int");
+    both.borrowed.push(0);
+    both.instructions.push(ccam_m_call(2, true, "res.give", ccam_m_ints1(1)));
+    both.instructions.push(ccam_m_op1("ret", 2));
+    g.p.functions.push(both);
+    emit(g, ccam_m_call(1, true, "res.take", ccam_m_ints0()));                  // 0
+    emit(g, ccam_m_call(0, true, "res.both", ccam_m_ints2(1, 1)));              // 1
+    emit(g, ccam_m_op1("ret", 0));                                              // 2
+    assert(fails(g.p, "linear_borrow_conflict", 0, 1));
+    // Lending a lease already given back (CWE-672).
+    g = pairs();
+    emit(g, ccam_m_call(1, true, "res.take", ccam_m_ints0()));                  // 0
+    emit(g, ccam_m_call(0, true, "res.give", ccam_m_ints1(1)));                 // 1
+    emit(g, ccam_m_call(0, true, "res.id_of", ccam_m_ints1(1)));                // 2
+    emit(g, ccam_m_op1("ret", 0));                                              // 3
+    assert(fails(g.p, "linear_use_after_release", 0, 2));
+    // SPEC's `h.f.method()`: in res, move the lease out of the pair, lend it, put it back.
+    g = pairs_min();
+    CCAMMFunction inner = res_fn("res.inner_id", names("ref Pair", "ref Lease", "int", ""), 1, "int");
+    inner.borrowed.push(0);
+    g.p.functions.push(inner);
+    // A borrowed pair cannot lend its field this way (moving out of a borrowed record, CWE-1341).
+    inner.instructions.push(ccam_m_get_field(1, 0, 0));
+    inner.instructions.push(ccam_m_call(2, true, "res.id_of", ccam_m_ints1(1)));
+    inner.instructions.push(ccam_m_set_field(0, 0, 1));
+    inner.instructions.push(ccam_m_op1("ret", 2));
+    assert(fails(g.p, "linear_borrowed_released", 6, 0));
+    // An owned pair can, and is whole again afterwards.
+    inner.borrowed = new List<int>();
+    inner.return_type = "ref Pair";
+    inner.register_types.push("int");                                          // reg 3
+    inner.instructions[3] = ccam_m_op1("ret", 0);
+    assert(verdict(g.p) == "ok");
+    // Lending an open record whole is refused.
+    inner.instructions[1] = ccam_m_call(2, true, "res.pair_id", ccam_m_ints1(0));
+    CCAMMFunction pair_id = res_fn("res.pair_id", names("ref Pair", "int", "", ""), 1, "int");
+    pair_id.borrowed.push(0);
+    pair_id.instructions.push(ccam_m_const_i(1, 0));
+    pair_id.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(pair_id);
+    assert(fails(g.p, "linear_record_open", 6, 1));
+    // Borrowed indices are parameters, once each.
+    g = pairs_min();
+    g.p.functions[5].borrowed.push(0);
+    assert(fails(g.p, "invalid_borrowed", 5, -1));
+    g = pairs_min();
+    g.p.functions[5].borrowed[0] = 1;
+    assert(fails(g.p, "invalid_borrowed", 5, -1));
+}
+
+test "v0.2-M G2-14b: a linear struct cannot be passed off as a variant (review of #1137)" {
+    // The reviewer's program: main declares LG{Lease} over res's linear struct, then builds a
+    // Lease, moves its id out and destroys it. Refused: a group lists only its own module's records.
+    Prog g = pairs();
+    List<string> members = new List<string>();
+    members.push("Lease");
+    g.p.descriptors.push(t_group("LG", members));
+    emit(g, ccam_m_const_i(0, 42));
+    emit(g, ccam_m_new_record(1, "Lease", ccam_m_ints1(0)));
+    emit(g, ccam_m_get_field(0, 1, 0));
+    emit(g, ccam_m_op1("destroy", 1));
+    emit(g, ccam_m_op1("ret", 0));
+    assert(verdict(g.p) == "variant_member_module");
+    // In res's own group, but not marked `variant`: still a linear struct, so main may not build
+    // it, move a field out of it, or end it.
+    CCAMMDescriptor lg = g.p.descriptors[2];
+    lg.module = "res";
+    assert(verdict(g.p) == "construction_restricted");
+    g.f.instructions[1] = ccam_m_call(1, true, "res.take", ccam_m_ints0());
+    g.f.instructions[2] = ccam_m_const_i(0, 0);
+    assert(fails(g.p, "construction_restricted", 0, 3));
+    // A variant mark on a record in no group is malformed.
+    g = pairs_min();
+    g.p.descriptors[0].attributes.push("variant");
+    assert(verdict(g.p) == "invalid_attribute");
+}
+
+test "v0.2-M G2-14b: a variant's private payload stays private (review of #1137)" {
+    // A record with a field private to res, listed by main's group: refused like any other.
+    Prog g = pairs_min();
+    CCAMMDescriptor secret = t_record("Secretish");
+    secret.module = "res";
+    ccam_m_add_field(secret, "int", false);
+    secret.fields[0].private_to = "res";
+    g.p.descriptors.push(secret);
+    List<string> members = new List<string>();
+    members.push("Secretish");
+    g.p.descriptors.push(t_group("SG", members));
+    assert(verdict(g.p) == "variant_member_module");
+}

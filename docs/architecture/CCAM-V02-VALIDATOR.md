@@ -148,7 +148,8 @@ by `tests/test_ccam_m_fragment.py`):
 - Descriptor = kind, name, attributes (**sorted** bytewise, as a list of strings), `grant_of`, `sink`,
   fields (a list of: type, mutable as boolean, `private_to`), element, members (in the
   document's order). Its module is not repeated.
-- Function = name, role, policy, register types (list of strings), parameter count (`i64`),
+- Function = name, role, policy, borrowed parameters (list of `i64`), register types (list of
+  strings), parameter count (`i64`),
   return type, instructions (a list).
 - Instruction = op, regs (list of `i64`), `has_dst` (boolean), imm (`i64`), targets (list of
   `i64`), flag (boolean), name, args (list of `i64`), cases (list of strings), then a payload
@@ -230,14 +231,19 @@ The profile's rules, with the reading taken where the text needs one:
   held), and equality required at every join. Errors `linear_leaked`, `linear_overwritten`
   (CWE-772), `linear_released_twice` (CWE-1341), `linear_use_after_release` (CWE-672),
   `linear_paths_differ`, `linear_stored`, `linear_misuse`; `destroy` only in the record's module
-  (`construction_restricted`). Moving linear fields and destroying records that hold them are
-  `undecided:G2-14b`. A third state, "an optional that may be none" (after `const_none`, or a
+  (`construction_restricted`), except a variant's record (part b). A third state, "an optional that may be none" (after `const_none`, or a
   linear optional parameter), is accepted by `branch_none` and `unwrap` and must agree at joins
   like the others (review of #1136, M1). A linear optional parameter starts in the may-be-none
   state; the callee must test it with `branch_none` or `unwrap`, or pass it on, before returning.
   This is conservative and safe (review of #1136, L2). A value held on a path that ends in a trap is accepted:
   the program stops (L1; the kernel profile decides whether that is acceptable for kernel
   resources, K1.1). Vectors: `verification/ccam_m_g2_linear_tests.cap`.
+- **Linear fields and borrowed parameters** (G2-14 part b; profile §3a): the state vector gains
+  one slot per linear field of each register holding a linear record, and a fourth register
+  state, borrowed. Moving a field out opens the record; it is put back by `set_field`; `destroy`
+  needs every linear field out; a borrowed parameter is read and lent, never consumed. Errors
+  `linear_record_open`, `linear_borrowed_released` (CWE-1341), `linear_borrow_conflict`,
+  `invalid_borrowed`. Vectors: `verification/ccam_m_g2_linear_b_tests.cap`.
 - **Sink types** (G2-6 part a; profile §3a): a `sink` record is opaque, of a known kind
   (`CSource`, `CChunk`, `Url`, `RelPath`, `PathName`, `NetAddress`, `Arg`), deeply immutable
   (review of #1135, S1: `int`, `bool`, byte strings, or references to same-module records that

@@ -206,8 +206,9 @@ test "v0.2-M G2-14a: where a linear value may sit, and destroy" {
     open.instructions.push(ccam_m_get_field(1, 0, 0));
     open.instructions.push(ccam_m_op1("ret", 1));
     g.p.functions.push(open);
-    assert(fails(g.p, "undecided:G2-14b", 3, 0));
-    // destroy only in the record's module, only of a linear record, not with a linear field.
+    // With part b (G2-14b) the move out is allowed, and the open pair is then kept: leaked.
+    assert(fails(g.p, "linear_leaked", 3, 1));
+    // destroy only in the record's module and only of a linear record.
     g = basic();
     g.f.instructions[1] = ccam_m_op1("destroy", 1);
     g.f.instructions[2] = ccam_m_const_i(0, 0);
@@ -223,7 +224,8 @@ test "v0.2-M G2-14a: where a linear value may sit, and destroy" {
     end.instructions.push(ccam_m_op1("destroy", 0));
     end.instructions.push(ccam_m_instr("ret_void"));
     g.p.functions.push(end);
-    assert(fails(g.p, "undecided:G2-14b", 3, 0));
+    // Part b: destroying the pair while its lease is still in it is refused (SPEC, CWE-772).
+    assert(fails(g.p, "linear_leaked", 3, 0));
 }
 
 test "v0.2-M G2-14a: an optional that may be none is released by if-let (review of #1136, M1)" {

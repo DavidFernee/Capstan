@@ -131,11 +131,26 @@ explicitly (review of #1136, M1). Kept at a return or overwritten while held is 
 release is `linear_use_after_release` (CWE-672); paths that disagree at a join, including a
 release inside a loop that may run again, are `linear_paths_differ`. A linear value may sit only
 in a register or in a field of a linear record, never in a plain record, an array or a constant
-(`linear_stored`); no other instruction takes one (`linear_misuse`). Moving a linear field out
-of a record, or into an existing one, and destroying a record that has a linear field, are part b
-(`undecided:G2-14b`), as are `Secret` and host authorities as Move values. CCAM has no borrowed
-parameter: a function that takes a linear value releases it (a method that borrows its receiver
-in the source must be lowered so that the value comes back, which part b decides).
+(`linear_stored`); no other instruction takes one (`linear_misuse`).
+
+**Linear fields and borrowing (G2-14, part b).** SPEC's open records: in the module that declares
+a linear struct (for a variant's record, in any module that matched it), `get_field` of a
+linear field moves it out, and the record is then open: it cannot be used or lent as a whole
+(`linear_record_open`), the same field cannot move out again (`linear_released_twice`), and
+`set_field` puts a moved field back (into a field that still holds one, `linear_overwritten`);
+`destroy` ends a record only once all its linear fields are out (`linear_leaked`). A variant's
+record of a linear enum is built, and ended once its payload is out, in any module (SPEC: an enum
+value carrying a linear value is made anywhere, and a match binds its payload); this holds only
+for a record the lowering marks `variant`, which must be in a group of its own module (review of
+#1137): a linear struct listed in a group stays a linear struct, built, opened and ended only in
+its module. A function lists
+the parameters it **borrows** (`borrowed`; SPEC: a method borrows its receiver, an interface
+method unless marked `take`): a borrowed linear parameter may be read and lent on, never
+released, stored, overwritten or opened (`linear_borrowed_released`, CWE-1341), and it is not
+released at the return; at a call, an argument in a borrowed position must be held and not
+open, stays with the caller, and may not also be moved by the same call (`linear_borrow_conflict`).
+SPEC's `h.f.method()` is lowered by moving `h.f` out, lending it, and putting it back. `Secret`
+and host authorities as Move values arrive with A10 (SPEC: "Move is not yet checked").
 
 **A path that stops holds nothing to release** (review of #1136, L1). A linear value still held
 on a path that ends in `trap`, a failed `check`, `unwrap` of `None` or any other trap is accepted:
