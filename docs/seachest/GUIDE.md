@@ -438,7 +438,11 @@ Every AES-256-GCM key a module handle makes from a secret counts its seals on on
 the whole handle, against the 2^32 limit for random IVs. Derivation is deterministic, so the
 same key bytes can be reached again (the secret again, a copy, the same HKDF inputs, the same
 KEM ciphertext, the same HMAC step); one count for all of them means no route restarts any
-key's count. After 2^32 such seals the handle refuses to seal under keys made from secrets.
+key's count. The trade-off: every key made from a secret under one module handle shares
+2^32 seals in all, not 2^32 each. After that, sealing under any key made from a secret on
+that handle fails closed, and a program needs a new module handle (and new keys) to go on.
+That is a limit on availability, not on safety: no key is ever used beyond the limit for
+random IVs.
 Such a key cannot be wrapped. A known-answer test handle serves none of these services outside
 Seachest's own tests (`--seachest-tests`): its DRBG is seeded from the caller's bytes, so
 every key would be a constant of the program.
