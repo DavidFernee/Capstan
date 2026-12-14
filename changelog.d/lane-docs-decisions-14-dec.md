@@ -1,4 +1,4 @@
 - Record David's decisions of 14 December 2026:
   - Seachest's internals carry implicit-flow labels, reached in stages behind a compiler-enforced boundary rule and a transitional exemption list that only shrinks to empty.
   - CCAM v0.2-M amendment 1 is approved as recommended, including the revised G1-7 and G1-8, linearity in v0.2-M, and the binary label.
-  - An `exit` status outside 0..255 becomes a failed run-time check; and only policies and `authorize` may call a policy.
+  - An `exit` status outside 0..255 becomes a failed run-time check; and only `authorize` runs a policy, as the language already enforced.
