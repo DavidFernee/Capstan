@@ -139,7 +139,9 @@ class Gen:
         lines += body
         lines.append("    int result = %s;" % self.int_expr([], calls, 3))
         lines.append("    emit(result);")
-        lines.append("    return result % 256;")
+        # main's result is the process status, which must be in 0..255 (CWE-681 otherwise);
+        # result % 256 is negative for a negative result, so it is brought into range.
+        lines.append("    return (result % 256 + 256) % 256;")
         lines.append("}")
         return "\n".join(lines) + "\n"
 

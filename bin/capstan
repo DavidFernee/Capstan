@@ -3,7 +3,8 @@
 #   capstan run   file.cap... [-- program args]
 #   capstan build file.cap... -o program [--release] [--strict]
 #   capstan native --x64 file.cap... -o program [--release] [--strict]   (Linux x86-64: no C compiler, compiler/native.cap)
-#   capstan native [--direct [--direct-steps N] [--direct-record | --direct-aggregate]] [--root DIR] file.cap... -o program [--release] [--strict] (Linux x86-64 prototype)
+#   capstan native [--root DIR] file.cap... -o program [--release] [--strict]   (Linux x86-64 prototype, through CCAM and the assembler)
+#   capstan-test native --direct [--direct-steps N] [--direct-record | --direct-aggregate] ...   (test toolchain only: CCAM evidence; main's result on fd 3, status 0)
 #   capstan test  file.cap...           [--strict]
 #   capstan check file.cap...           [--release] [--strict]
 #   capstan fmt   file.cap...           [--check]
@@ -88,6 +89,13 @@ if [[ "$x64" -gt 0 && ( "$cmd" != "native" || "$direct" -gt 0 || -n "$workspace_
   exit 2
 fi
 
+# --direct (and --direct-aggregate) write main's 64-bit result to fd 3 or standard output and exit
+# 0, so their status says nothing about the program: CCAM evidence for the test suite, never a
+# way to build a program (decision 3 of 14 December 2026, CWE-681). Only capstan-test offers them.
+if [[ ( "$direct" -gt 0 || "$direct_aggregate" -gt 0 ) && "$TEST_TOOLCHAIN" != 1 ]]; then
+  echo "capstan native: --direct and --direct-aggregate exist only in the test toolchain (capstan-test): they report main's result on fd 3 or standard output and always exit 0, so the exit status would not be the program's (CWE-681); use capstan native without them, or --x64" >&2
+  exit 2
+fi
 if [[ "$direct" -gt 0 && "$cmd" != "native" ]]; then
   echo "capstan: --direct is supported only by the native command" >&2
   exit 2
