@@ -220,6 +220,37 @@ do
 done
 ```
 
+### Bosun persistence and recovery fragment
+
+[BosunRecovery.lean](CapstanVerification/BosunRecovery.lean) encodes the eight valid combinations of lifecycle phase, durability, visibility and acknowledgement in the [reference model](../bosuns_locker_protocol.cap). It covers persistence, acknowledgement and recovery only. Each failed operation retains the prior snapshot. Repeating recovery with the same evidence gives the same status and state. Once acknowledged, the state survives any finite sequence of these operations, including rejected operations. This does not imply that recovery always succeeds.
+
+| Initial phase | Commit record found | No record found |
+|---|---|---|
+| Unstarted | Reject | Reject |
+| Active, preparing, aborting or aborted | Reject | Resolve aborted |
+| Commit decided | Resolve durable, unacknowledged | Resolve aborted |
+| Durable or acknowledged | Retain state | Reject inconsistent evidence |
+
+The reference model distinguishes crash resolution from caller cancellation. The result for a pending decision assumes the supplied log observation is authoritative. A failed read cannot be treated as proof of absence. The model has no representation of read failure or uncertain evidence.
+
+For the same transaction, after recovery from a pending decision, acknowledgement succeeds exactly when the commit log position is positive and covered by the durable log position. The preservation result assumes a fixed commit position and a nondecreasing durable position. The single-commit storage model also caps the durable position at the commit position once a commit is appended. The proof does not establish that disk writes obey these premises or that the correct record was selected.
+
+[The test generator](BosunRecoveryCheck.lean) compares all eight valid snapshots at budgets 0, 1 and 17 across four event choices. All 96 cases matched on status, resulting state and preservation of the input. A further 19 valid log snapshots, including the maximum signed 64-bit position, agreed on crash survival and both acknowledgement paths. All 128 tests passed including 13 imported tests. These comparisons omit error strings and malformed input. The implementation still needs a verified connection from storage and recovery code to the model.
+
+Run from the repository root under Bash with the test compiler built.
+
+```bash
+set -e
+cd verification/lean
+lake build CapstanVerification --wfail
+lake env lean AxiomAudit.lean
+generated=$(mktemp ../bosun_XXXXXXXX.cap)
+trap 'rm -f "$generated"' EXIT
+lake env lean --run BosunRecoveryCheck.lean > "$generated"
+test "$(grep -c '^test "Bosun ' "$generated")" = 115
+../../bin/capstan-test test "$generated"
+```
+
 ### Progress snapshot for this proposal
 
 | Measure | Complete | Scope |
@@ -228,4 +259,4 @@ done
 | Capstan transfer obligations closed | 0/3 (0%) | Rating coverage, impact coverage and end-to-end preservation |
 | Universal Capstan guarantees established | 0/4 (0%) | All four remain conditional |
 
-The axiom audit covers 23 theorems in the severity and scoring modules and 71 in the transaction pilot modules. These counts measure checked work. The three transfer obligations share dependencies and have no estimated effort weights. The percentages report closure only.
+The axiom audit covers 23 theorems in the severity and scoring modules, 71 in the transaction pilot modules and 13 in the Bosun recovery fragment. These counts measure checked work. The three transfer obligations share dependencies and have no estimated effort weights. The percentages report closure only.

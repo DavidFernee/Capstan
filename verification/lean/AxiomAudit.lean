@@ -1,3 +1,4 @@
+import CapstanVerification.BosunRecovery
 import CapstanVerification.TransactionIndependence
 import CapstanVerification.TransactionPrincipals
 import CapstanVerification.TransactionRevocation
@@ -558,3 +559,17 @@ import CapstanVerification.InjectionValue
 #print axioms CapstanVerification.TransactionIndependence.distinct_steps
 #print axioms CapstanVerification.TransactionIndependence.adjacent_swap
 #print axioms CapstanVerification.TransactionIndependence.accepted_trace
+
+#print axioms CapstanVerification.BosunRecovery.rejected_unchanged
+#print axioms CapstanVerification.BosunRecovery.ack_iff
+#print axioms CapstanVerification.BosunRecovery.recovery_result
+#print axioms CapstanVerification.BosunRecovery.replay
+#print axioms CapstanVerification.BosunRecovery.disagreement
+#print axioms CapstanVerification.BosunRecovery.decided_resolution
+#print axioms CapstanVerification.BosunRecovery.budget_preserved
+#print axioms CapstanVerification.BosunRecovery.visible_step
+#print axioms CapstanVerification.BosunRecovery.visible_trace
+#print axioms CapstanVerification.BosunRecovery.ack_stable
+#print axioms CapstanVerification.BosunRecovery.log_ack
+#print axioms CapstanVerification.BosunRecovery.stable_log
+#print axioms CapstanVerification.BosunRecovery.acknowledged_recovery
