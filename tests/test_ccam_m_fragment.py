@@ -50,7 +50,7 @@ def fragment(module, descriptors, functions) -> bytes:
     descriptors = sorted(descriptors, key=lambda d: d["name"].encode())
     out += u32(len(descriptors))
     for d in descriptors:
-        out += s(d["kind"]) + s(d["name"]) + strs(sorted(d["attributes"], key=str.encode)) + s(d["grant_of"])
+        out += s(d["kind"]) + s(d["name"]) + strs(sorted(d["attributes"], key=str.encode)) + s(d["grant_of"]) + s(d["sink"])
         out += u32(len(d["fields"]))
         for f in d["fields"]:
             out += s(f["type"]) + boolean(f["mutable"]) + s(f["private_to"])
@@ -70,7 +70,7 @@ def digest(frag: bytes) -> str:
 
 class FragmentPins(unittest.TestCase):
     def test_pinned_vector_reproduces(self):
-        token = {"kind": "record", "name": "Token", "attributes": ["opaque"], "grant_of": "",
+        token = {"kind": "record", "name": "Token", "attributes": ["opaque"], "grant_of": "", "sink": "",
                  "fields": [{"type": "int", "mutable": False, "private_to": ""}], "element": "", "members": []}
         make = {"name": "make", "role": "", "policy": "", "register_types": ["int", "ref Token"],
                 "parameter_count": 0, "return_type": "ref Token",

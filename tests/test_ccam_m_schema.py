@@ -89,7 +89,7 @@ class SchemaDocuments(unittest.TestCase):
         self.doc = {
             "profile": "ccam-0.2-m", "entry": "main", "globals": None, "init": None,
             "manifest": ["out"],
-            "descriptors": [{"kind": "record", "name": "Pt", "module": "main", "attributes": [], "grant_of": "",
+            "descriptors": [{"kind": "record", "name": "Pt", "module": "main", "attributes": [], "grant_of": "", "sink": "",
                              "fields": [{"type": "int", "mutable": True, "private_to": ""}]}],
             "literals": [[104, 105]], "diagnostics": [],
             "functions": [{
@@ -121,6 +121,7 @@ class SchemaDocuments(unittest.TestCase):
             lambda d: d["descriptors"][0]["attributes"].append("public"),
             lambda d: d["descriptors"][0]["fields"][0].update(private_to="a/../b"),
             lambda d: d["descriptors"][0].update(module="/abs"),
+            lambda d: d["descriptors"][0].update(sink="Html"),
             lambda d: d["functions"][0].pop("module"),
             lambda d: d["functions"][0]["register_types"].append("bytes untrusted"),
             lambda d: d["functions"][0]["instructions"][2].update(value=2**63),
