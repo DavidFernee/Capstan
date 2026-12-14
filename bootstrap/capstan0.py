@@ -33,6 +33,10 @@ GENERIC_WORDS = {"List", "Map", "Grant", "Html"}
 I64MIN_T = -(1 << 63)   # the value stage 0's lexer gives 0x8000000000000000
 LOG_FNS = set()        # functions declared to return LogText (see Parser.log_vars)
 FN_VARS = []           # (name, file, line) of each parameter or variable with a written function type
+# A policy's name in the generated program: no Capstan identifier begins with a digit, so no
+# function, method or other declaration of the program can have it (a function called
+# pol_CanEdit once was policy CanEdit's, and authorize CanEdit called that function).
+POL = "0pol_"
 FN_FILES = {}          # function or policy name -> (its file, whether it is exported)
 # Where else a declaration says LogText (see Parser): a string that meets one of these slots is
 # encoded there, and fixed text is taken as written, as the checker's text_meets() arranges.
@@ -655,7 +659,7 @@ class Parser:
             self.p += 1
             name = self.ident()
             ps = self.params()
-            return ("fn", "pol_" + name, ps, self.block())
+            return ("fn", POL + name, ps, self.block())
         if self.at("protected"):
             self.p += 1
             self.eat("("); self.ident(); self.eat(")")
@@ -2508,7 +2512,7 @@ class Gen:
         place of, as the checker's declare() words it, or "" when the name is free."""
         if name in BUILTINS: return "a builtin function"
         if self.visible(name, file): return "a function"
-        if self.visible("pol_" + name, file): return "a policy"
+        if self.visible(POL + name, file): return "a policy"
         return ""
 
     def bind_check(self, ind, name):
@@ -2536,11 +2540,11 @@ class Gen:
         if k == "lit":
             return x[1]
         if k == "var" or k == "cvar" or k == "lvar":
-            if k == "var" and ("pol_" + x[1]) in self.fns and not any(x[1] in sc for sc in self.scopes):
+            if k == "var" and (POL + x[1]) in self.fns and not any(x[1] in sc for sc in self.scopes):
                 # No named function is a value, and a policy must never be one: a value could
                 # be called anywhere (decision 4 of 14 December 2026), as the checker refuses.
                 raise SystemExit(f"{self.cur_file or '<constants>'}: error[CWE-862]: policy '{x[1]}' is not a value: "
-                                 "a policy may be called only by another policy or by authorize")
+                                 "a policy is evaluated only by authorize")
             return "u_" + x[1]
         if k == "logwant":
             return f"_aslog({self.log_enc(x[1])})"
@@ -2624,8 +2628,8 @@ class Gen:
                 # like a function was called). Another file's private function is invisible here,
                 # so a local may have its name, and the call is the local's.
                 return f"u_{x[1]}({', '.join(self.e(a) for a in x[2])})"
-            if x[1] not in BUILTINS and ("pol_" + x[1]) in self.fns:
-                return self.policy_call(x)
+            if x[1] not in BUILTINS and (POL + x[1]) in self.fns:
+                self.policy_call(x[1])
             fn = ("b_" if x[1] in BUILTINS else "fn_") + x[1]
             if x[1] in ("print", "println") and len(x[2]) == 1:
                 return f"{fn}({self.log_enc(x[2][0])})"
@@ -2675,24 +2679,17 @@ class Gen:
             inits = [(f, ("logwant", v) if f in logf else v) for f, v in x[2]]
             return f"S_{x[1]}({', '.join('u_' + f + '=' + self.e(v) for f, v in inits)})"
         if k == "authorize":
-            return f"_authorize(fn_pol_{x[1]}, [{', '.join(self.e(a) for a in x[2])}])"
+            return f"_authorize(fn_{POL}{x[1]}, [{', '.join(self.e(a) for a in x[2])}])"
         raise SystemExit(f"stage0: cannot translate {k}")
 
-    def policy_call(self, x):
-        """A call of a policy (decision 4 of 14 December 2026): only another policy may make one,
-        in its own body and not in a closure there, as the checker's check_call() and mono rule
-        say; anything else is refused before any code runs. The policy must be visible from the
-        caller's file. Stage 0 has no checker, so it refuses here what the compiler refuses."""
-        name = x[1]
+    def policy_call(self, name):
+        """A call of a policy: only authorize evaluates one (decision 4 of 14 December 2026, as
+        corrected), so every call, in another policy too, is refused before any code runs, as
+        the checker's check_call() refuses it. Stage 0 has no checker, so it refuses it here."""
         cur = getattr(self, "cur_fn", None)
-        where = f"'{cur[4:]}'" if cur and cur.startswith("pol_") else (f"'{cur}'" if cur else "a constant's initialiser")
-        if not (cur and cur.startswith("pol_") and not getattr(self, "in_closure", 0)):
-            raise SystemExit(f"{self.cur_file or '<constants>'}: error[CWE-862]: policy '{name}' is called in {where}"
-                             f"{' (in a closure)' if getattr(self, 'in_closure', 0) else ''}; a policy may be called only by "
-                             "another policy (in its own body, not in a closure) or by authorize")
-        if not self.visible("pol_" + name, self.cur_file):
-            raise SystemExit(f"{self.cur_file}: error: policy '{name}' is private to its file")
-        return f"fn_pol_{name}({', '.join(self.e(a) for a in x[2])})"
+        where = f"policy '{cur[len(POL):]}'" if cur and cur.startswith(POL) else (f"'{cur}'" if cur else "a constant's initialiser")
+        raise SystemExit(f"{self.cur_file or '<constants>'}: error[CWE-862]: policy '{name}' is called in {where}"
+                         f"{' (in a closure)' if getattr(self, 'in_closure', 0) else ''}; a policy is evaluated only by authorize")
 
     # print() and println() encode every computed part of their argument with escape_log() and
     # leave fixed text as written (the checker's log_encode). Stage 0 has no types, so the parts

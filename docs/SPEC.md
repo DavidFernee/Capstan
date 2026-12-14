@@ -948,28 +948,21 @@ claimed to provide that property.
   Locals may be assigned. All a policy gives back is its `bool`, so it cannot change, print or
   copy out what it was asked about, a `sensitive` struct included, while refusing.
 - `authorize P(args)` evaluates the policy and returns `Grant<P>?`.
-- **Only policies and `authorize` call a policy** (David's decision 4 of 14 December 2026,
-  `error[CWE-862]`). A policy reads what it is asked about, sensitive fields included, and answers
-  with a `bool`, so code that could ask it again and again would learn what it reads a bit at a
-  time. A policy may call another policy, `Q(args)` giving `bool`, directly in its own body. Every
-  other call of a policy is refused: in `main`, a test (which evaluates one only with `authorize`,
-  `assert_denied` and `assert_granted`), a function, a method, an instance of a generic, an
-  interface method reached through a bound, a constant's initialiser, a route's loader, and a
-  closure, even one written in a policy (its function is ordinary code, which the policy could
-  hand to anything it calls). A policy is never a value: no named function converts to a function
-  value, and naming a policy anywhere but in such a call, `authorize`, the two assertions,
-  `protected(...)` or a route is `error[CWE-862]` ("policy 'P' is not a value"), in a policy
-  too. A public policy grants every request and may be named only by a route, so it neither calls
-  a policy nor is called by one (`error[CWE-862]`). The evaluations the compiler generates are
-  unchanged: the router's, after the loader, and each protected call's re-check (below). A policy
-  called by another is compiled as a copy, an ordinary function with a generated name (`$policy$Q`)
-  that no program can write and only policies call, so every rule that follows what a policy runs
-  (that it does not act, does not block or take locks, the order of constants, input labels, the
-  witness and symbolic evaluators, the privileges) follows the call like any function a policy
-  calls; a policy that calls itself, directly or not, is recursion like any other, and the
-  compiler's evaluator does not follow it past 48 nested calls (an `assert_denied` it cannot
-  finish is no witness of refusal). Stage 0, which has no checker, refuses the
-  same calls and values before generating anything. The CCAM validator has the same rule (#1132).
+- **Only `authorize` evaluates a policy** (David's decision 4 of 14 December 2026, as corrected
+  the same day: the existing rule, clarified, not widened; `error[CWE-862]`). A policy reads what
+  it is asked about, sensitive fields included, and answers with a `bool`, so code that could ask
+  it again and again would learn what it reads a bit at a time. Nothing calls a policy: not
+  `main`, a test (which evaluates one only with `authorize`, `assert_denied` and
+  `assert_granted`), a function, a method, an instance of a generic, an interface method reached
+  through a bound, a constant's initialiser, a route's loader, a closure, or another policy,
+  public or not, in the same file or another (an exported policy is no more callable; another
+  file's private one cannot be named at all, `CAP-PRIVATE`). A condition two policies share goes
+  in a helper function both call. A policy is never a value: no named function converts to a
+  function value, and naming a policy anywhere but in `authorize`, the two assertions,
+  `protected(...)` or a route is `error[CWE-862]` ("policy 'P' is not a value"), in a policy too.
+  The evaluations the compiler generates are the only others: the router's, after the loader, and
+  each protected call's re-check (below). Stage 0, which has no checker, refuses the same calls
+  and values before generating anything. The CCAM validator has the same rule (#1132).
 - A `Grant<P>` can only come from `authorize`. It can't be constructed, stored in
   a field, collection or constant, or returned from a function.
 - `protected(P)` functions must take `Grant<P>` as their first parameter. Only

@@ -1380,6 +1380,18 @@ expect_reject() {   # dir label
 section "reject: vulnerabilities rejected at compile time"; expect_reject reject
 section "diagnostics: ordinary errors"; expect_reject diagnostics
 
+section "stage 0 refuses what the compiler refuses: calls of policies and policies as values (decision 4)"
+# Stage 0 has no checker, but a call of a policy or a policy used as a value would run in the
+# first compiler it builds; it refuses each of these reject tests before generating any code.
+for f in "$ROOT"/tests/reject/policy_call*.cap "$ROOT"/tests/reject/policy_as_value*.cap "$ROOT"/tests/reject/public_policy_calls_policy.cap; do
+  n="reject/$(basename "$f")"
+  # Stage 0 skips tests (it builds the first compiler, which has none), so a call in one never runs there.
+  [[ "$n" == reject/policy_call_in_test.cap ]] && continue
+  if out="$($PY "$ROOT/bootstrap/capstan0.py" "$tmp/s0r.py" "$f" 2>&1)"; then bad "$n" "stage 0 translated it"
+  elif grep -qF -- "error[CWE-862]: policy '" <<<"$out" || grep -qF -- "is private to" <<<"$out"; then ok "$n  (stage 0: $(tail -1 <<<"$out" | sed 's|^[^ ]* ||' | cut -c1-60)...)"
+  else bad "$n" "stage 0: $(tail -1 <<<"$out")"; fi
+done
+
 section "policy witnesses: the compiler's evaluation of denial tests agrees with the built tests (CWE-863)"
 # Every build is refused unless the compiler has itself evaluated an assert_denied for every
 # policy and found it denied (compiler/checker.cap, "witnesses of refusal"). The guarantee rests
