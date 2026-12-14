@@ -142,3 +142,91 @@ test "v0.2-M G2-4c: the canonical fragment depends only on the module's own code
     l2.p.functions[1].instructions[0] = ccam_m_bytes_lit(2, 0);
     assert(ccam_m_fragment_digest(l1.p, "app/vault") != ccam_m_fragment_digest(l2.p, "app/vault"));
 }
+
+// Review of #1133: a pinned module's policy, sensitive record and code cannot be reached or
+// steered from outside it. A sensitive Doc and policy Owns in lib/res.
+Prog res_docs() {
+    Prog g = prog(none_list(), names("int", "", "", ""), "int");
+    CCAMMDescriptor doc = t_record("Doc");
+    doc.module = "lib/res";
+    doc.attributes.push("sensitive");
+    ccam_m_add_field(doc, "int", false);
+    g.p.descriptors.push(doc);
+    CCAMMDescriptor gr = t_record("Grant_Owns");
+    gr.module = "lib/res";
+    gr.grant_of = "Owns";
+    ccam_m_add_field(gr, "ref Doc", false);
+    g.p.descriptors.push(gr);
+    CCAMMFunction pol = t_function("Owns", names("ref Doc", "int", "int", "bool"), 1, "bool");
+    pol.module = "lib/res";
+    pol.role = "policy";
+    pol.instructions.push(ccam_m_get_field(1, 0, 0));
+    pol.instructions.push(ccam_m_const_i(2, 7));
+    pol.instructions.push(ccam_m_op3("eq_i", 3, 1, 2));
+    pol.instructions.push(ccam_m_op1("ret", 3));
+    g.p.functions.push(pol);
+    emit(g, ccam_m_const_i(0, 0));
+    emit(g, ccam_m_op1("ret", 0));
+    return g;
+}
+
+test "v0.2-M G2-4c: role functions for a pinned policy live in its module (review of #1133, P1)" {
+    Prog g = res_docs();
+    assert(verdict(g.p) == "module_not_pinned");                               // as expected
+    // protected(Owns) written in main.
+    CCAMMFunction pr = t_function("peek", names("ref Grant_Owns", "int", "", ""), 1, "int");
+    pr.role = "protected";
+    pr.policy_name = "Owns";
+    pr.instructions.push(ccam_m_const_i(1, 0));
+    pr.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(pr);
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "protected_module" && v.function == 2);
+    // A policy written in main reading the pinned sensitive record.
+    g = res_docs();
+    CCAMMFunction spy = t_function("Spy", names("ref Doc", "int", "int", "bool"), 1, "bool");
+    spy.role = "policy";
+    spy.instructions.push(ccam_m_get_field(1, 0, 0));
+    spy.instructions.push(ccam_m_const_i(2, 7));
+    spy.instructions.push(ccam_m_op3("eq_i", 3, 1, 2));
+    spy.instructions.push(ccam_m_op1("ret", 3));
+    g.p.functions.push(spy);
+    v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "sensitive_access" && v.function == 2 && v.pc == 0);
+}
+
+test "v0.2-M G2-4c: pinned code depends only on pinned code (review of #1133, P2, P3)" {
+    // lib/res's policy reads a constant (set in init, outside every pin).
+    Prog g = res_docs();
+    CCAMMDescriptor consts = t_record("Consts");
+    ccam_m_add_field(consts, "int", false);
+    g.p.descriptors.push(consts);
+    g.p.globals = "Consts";
+    g.p.init = "init";
+    CCAMMFunction init = t_function("init", names("int", "", "", ""), 0, "void");
+    init.instructions.push(ccam_m_const_i(0, 7));
+    init.instructions.push(ccam_m_init_global(0, 0));
+    init.instructions.push(ccam_m_instr("ret_void"));
+    g.p.functions.push(init);
+    g.p.functions[1].instructions[1] = ccam_m_get_global(2, 0);
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "reserved_reads_global" && v.function == 1 && v.pc == 1);
+    // lib/res's policy calls a helper in main, which decides for it.
+    g = res_docs();
+    CCAMMFunction helper = t_function("helper", names("int", "", "", ""), 0, "int");
+    helper.instructions.push(ccam_m_const_i(0, 7));
+    helper.instructions.push(ccam_m_op1("ret", 0));
+    g.p.functions.push(helper);
+    g.p.functions[1].instructions[1] = ccam_m_call(2, true, "helper", ccam_m_ints0());
+    v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "reserved_depends_on_unpinned" && v.function == 1 && v.pc == 1);
+    // A pinned record whose field names a main record; a pinned grant of main's policy.
+    g = res_docs();
+    g.p.descriptors.push(t_record("Mine"));
+    ccam_m_add_field(g.p.descriptors[0], "ref Mine", false);
+    assert(verdict(g.p) == "reserved_depends_on_unpinned");
+    g = res_docs();
+    g.p.functions[1].module = "main";
+    g.p.functions[1].instructions[0] = ccam_m_const_i(1, 7);                  // reads no Doc
+    assert(verdict(g.p) == "reserved_depends_on_unpinned");
+}

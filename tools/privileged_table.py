@@ -36,7 +36,8 @@ The lists come from the Makefile and nowhere else:
   --net-receive-tests  the network client tests, for the test table only: the raw receive
                 (PRIV_NET_RECEIVE), gated in the same way.
 
-With --ccam-out CCAM_OUT (and optionally --ccam-fragment-pins PINS), the same run also writes
+With --ccam-out CCAM_OUT (and optionally --ccam-fragment-pins PINS and --ccam-test-toolchain, for
+the test table only), the same run also writes
 CCAM_OUT, the CCAM v0.2-M validator's module pins (amendment 1, G2-4c; CCAM-V02-VALIDATOR.md
 section 2b), so that the validator and the compiler read one source of truth:
 
@@ -45,6 +46,7 @@ section 2b), so that the validator and the compiler read one source of truth:
     ccam_fragment_pin(module)   the SHA-256 (lower-case hex) of the canonical CCAM fragment pinned
                                 for that module, or "" (PINS: "module digest" lines; the lowering
                                 of step 2.1 will produce it; until then there are none)
+    ccam_test_toolchain()       true only in the test toolchain's table
 
 A module is privileged by its text, never by its path: the paths below are comments. The same
 text pinned under two lists gets the union of their privileges. The output is deterministic
@@ -64,7 +66,7 @@ GROUPS = {"--compiler": PRIV_ALL, "--file-bytes": PRIV_FILE_BYTES, "--json-text"
           "--test-modules": PRIV_ALL << 8, "--net-receive-tests": PRIV_NET_RECEIVE << 8}
 
 
-def ccam_text(paths, pins_file):
+def ccam_text(paths, pins_file, test_toolchain=False):
     pins = {}
     if pins_file:
         for raw in open(pins_file, encoding="utf-8"):
@@ -91,7 +93,10 @@ def ccam_text(paths, pins_file):
               "export string ccam_fragment_pin(string module) {"]
     for module in sorted(pins):
         lines.append('    if (module == "%s") { return "%s"; }' % (module, pins[module]))
-    lines += ['    return "";', "}", ""]
+    lines += ['    return "";', "}", "",
+              "// Whether this validator is built for the test toolchain (option B, #1085): only then are",
+              "// test functions admitted (review of #1132, B3).",
+              "export bool ccam_test_toolchain() { return %s; }" % ("true" if test_toolchain else "false"), ""]
     return "\n".join(lines)
 
 
@@ -103,10 +108,14 @@ def write(out, text):
 
 
 def main(argv):
-    ccam_out, ccam_pins = None, None
+    ccam_out, ccam_pins, ccam_test = None, None, False
     rest = []
     i = 0
     while i < len(argv):
+        if argv[i] == "--ccam-test-toolchain":
+            ccam_test = True
+            i += 1
+            continue
         if argv[i] in ("--ccam-out", "--ccam-fragment-pins") and i + 1 < len(argv):
             if argv[i] == "--ccam-out":
                 ccam_out = argv[i + 1]
@@ -160,7 +169,7 @@ def main(argv):
     lines += ["    return 0;", "}", ""]
     write(out, "\n".join(lines))
     if ccam_out:
-        write(ccam_out, ccam_text(paths, ccam_pins))
+        write(ccam_out, ccam_text(paths, ccam_pins, ccam_test))
 
 
 if __name__ == "__main__":

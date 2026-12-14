@@ -95,3 +95,24 @@ test "v0.2-M G2-4c: any change to a pinned module's code is refused" {
     helper.module = "main";
     assert(verdict(g.p) == "ok");
 }
+
+test "v0.2-M G2-4c: the test toolchain's pins admit test functions (review of #1132, B3)" {
+    // This file runs with a table generated with --ccam-test-toolchain; the production table
+    // refuses role test (ccam_m_g2_roles_tests.cap).
+    assert(ccam_test_toolchain());
+    Prog g = prog(none_list(), names("int", "", "", ""), "int");
+    g.f.role = "test";
+    emit(g, ccam_m_const_i(0, 0));
+    emit(g, ccam_m_op1("ret", 0));
+    assert(verdict(g.p) == "ok");
+    // Only test code calls test code.
+    CCAMMFunction helper = t_function("helper", names("int", "", "", ""), 0, "int");
+    helper.role = "test";
+    helper.instructions.push(ccam_m_const_i(0, 1));
+    helper.instructions.push(ccam_m_op1("ret", 0));
+    g.p.functions.push(helper);
+    g.f.instructions[0] = ccam_m_call(0, true, "helper", ccam_m_ints0());
+    assert(verdict(g.p) == "ok");
+    g.f.role = "";
+    assert(verdict(g.p) == "test_called");
+}
