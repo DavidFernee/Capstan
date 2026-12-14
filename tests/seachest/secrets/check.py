@@ -146,8 +146,10 @@ REFUSED = {
     "hmac-shared-key": "an HMAC chain step is keyed by a Chain secret, not Shared",
     "kem-16": "a Shared secret is 32 or 48 bytes",
     "wrap-secret-key": "a key made from a secret cannot be wrapped: it stays in the module, with its invocation count",
+    "limit-over": "this module handle has sealed 2^32 times under keys made from secrets, the limit for any one of them",
+    "limit-other-key": "this module handle has sealed 2^32 times under keys made from secrets, the limit for any one of them",
 }
-ACCEPTED = ["registry-after-one-zeroised", "registry-after-all-zeroised"]
+ACCEPTED = ["limit-last-seal", "registry-after-one-zeroised", "registry-after-all-zeroised"]
 # 13 secrets are live when the registry test starts; the bound is 65,536 per handle.
 FIXED = ["registry full after 65523 more: too many live secrets on this module handle: zeroise those no longer needed",
          "kem agree " + b"both sides".hex(), "done",
@@ -213,6 +215,8 @@ MUST_FAIL = {
     "import-in-production": ("void main() { SeachestModule m = seachest_open(); match (seachest_secret_import_for_test(m, SeachestUsage.Root, new List<int>())) "
                              "{ case Ok(s, _a) { seachest_secret_zeroise(s); } case Error(w) { println(w); } } }",
                              "error[CWE-489]: seachest_secret_import_for_test() is for Seachest's own tests"),
+    "preset-count-in-production": ("void main() { SeachestModule m = seachest_open(); seachest_preset_derived_seals_for_test(m, 0); }",
+                                   "error[CWE-489]: seachest_preset_derived_seals_for_test() is for Seachest's own tests"),
     "compare-equal": (two("if (a == b) { println(\"same\"); }"), "error: cannot compare SeachestSecret with SeachestSecret"),
     "compare-unequal": (two("if (a != b) { println(\"differ\"); }"), "error: cannot compare SeachestSecret with SeachestSecret"),
     "order": (two("if (a < b) { println(\"less\"); }"), "error: '<' needs int operands"),

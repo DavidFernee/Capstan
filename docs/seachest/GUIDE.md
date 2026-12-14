@@ -441,8 +441,11 @@ KEM ciphertext, the same HMAC step); one count for all of them means no route re
 key's count. The trade-off: every key made from a secret under one module handle shares
 2^32 seals in all, not 2^32 each. After that, sealing under any key made from a secret on
 that handle fails closed, and a program needs a new module handle (and new keys) to go on.
-That is a limit on availability, not on safety: no key is ever used beyond the limit for
-random IVs.
+That is a limit on availability, not on safety: no key is used beyond the limit for random
+IVs by this module handle. A peer holding the same secret (the other end of a ratchet)
+seals under its own count, which this handle cannot see; that is why seals under keys made
+from secrets are not approved, like seals under an imported AEAD key ("The approved-service
+indicator" above).
 Such a key cannot be wrapped. A known-answer test handle serves none of these services outside
 Seachest's own tests (`--seachest-tests`): its DRBG is seeded from the caller's bytes, so
 every key would be a constant of the program.

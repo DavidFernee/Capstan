@@ -40,6 +40,36 @@ SEACHEST = {
 }
 
 
+# Each list function's whole body apart from its literal pushes, comments and whitespace, as it
+# stood when the list was introduced: any other change to the function (an added
+# `if (base == "evil.cap") { return true; }`, a changed match rule) fails, so the list is the
+# only thing that decides which files are listed.
+SKELETON = {
+    "unmigrated_path": (
+        "bool unmigrated_path(string p) { List<string> pending = new List<string>(); "
+        "for (int i = 0; i < pending.len(); i += 1) { string q = pending[i]; "
+        "if (q.at(0) == '=') { if (p == q.slice(1, q.len())) { return true; } } "
+        "else if (q.at(0) == '~') { string base = q.slice(1, q.len()); "
+        "if (p == base || (p.len() > base.len() && p.slice(p.len() - base.len() - 1, p.len()) == \"/\" + base)) { return true; } } "
+        "else if (q.at(q.len() - 1) == '/') { if (path_in_dir(p, q)) { return true; } } "
+        "else if (p == q || (p.len() > q.len() && p.slice(p.len() - q.len() - 1, p.len()) == \"/\" + q)) { return true; } } "
+        "return false; }"),
+    "seachest_transitional": (
+        "bool seachest_transitional(Checker c, int file) { "
+        "if (!file_in_seachest(c, file) || file >= c.ctx.files.len()) { return false; } "
+        "string p = c.ctx.files[file]; string base = p.slice(dir_end(p), p.len()); "
+        "List<string> pending = new List<string>(); "
+        "for (int i = 0; i < pending.len(); i += 1) { if (base == pending[i]) { return true; } } "
+        "return false; }"),
+}
+
+
+def skeleton(body):
+    body = re.sub(r'pending\.push\("[^"\\]*"\);', "", body)
+    body = re.sub(r"//[^\n]*", "", body)
+    return re.sub(r"\s+", " ", body).strip()
+
+
 def entries(text, function):
     """The strings a function of checker.cap pushes onto its `pending` list. Every push must
     take one plain string literal: a push of a variable, a call or a join (`pending.push(e)`,
@@ -47,6 +77,8 @@ def entries(text, function):
     m = re.search(r"^bool " + function + r"\(.*?^}", text, re.M | re.S)
     if not m:
         raise SystemExit("FAIL: compiler/checker.cap has no function %s" % function)
+    if skeleton(m.group(0)) != SKELETON[function]:
+        raise SystemExit("FAIL: %s has changed apart from its list; only literal pushes may be removed from it" % function)
     body = re.sub(r"//[^\n]*", "", m.group(0))
     pushes = re.findall(r"\.\s*push\s*\(", body)
     literal = re.findall(r'pending\.push\("([^"\\]*)"\);', body)
@@ -88,7 +120,8 @@ def main():
     for mutant in ('pending.push("api.cap"); pending.push(e);', 'pending.push("a" + "pi.cap");', 'pending.push(name());',
                    'pending.push("api.cap"); pending.insert(0, "evil.cap");', 'pending.push("api.cap"); pending.set(0, "evil.cap");',
                    'pending.push("api.cap"); pending[0] = "evil.cap";', 'pending.push("api.cap"); pending = more();',
-                   'pending.push("api.cap"); add(pending);', 'pending.push("api.cap"); pending.extend(more());'):
+                   'pending.push("api.cap"); add(pending);', 'pending.push("api.cap"); pending.extend(more());',
+                   'pending.push("api.cap"); if (base == "evil.cap") { return true; }'):
         try:
             entries(text.replace('pending.push("api.cap");', mutant, 1), "seachest_transitional")
         except SystemExit:
