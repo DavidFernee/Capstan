@@ -286,7 +286,7 @@ test "v0.2-M G2-4b: authorize is the one generated authorize for its policy (rev
     assert(verdict(g.p) == "authorize_shape");
 }
 
-test "v0.2-M G2-4b: a policy is run only by its authorize (review of #1132, M1)" {
+test "v0.2-M G2-4b: a policy is run only by its authorize, never by another policy (review of #1132, M1)" {
     // main asks the policy directly, which would let it learn a sensitive record bit by bit.
     Prog g = docs();
     g.f.register_types.push("bool");                                         // reg 4
@@ -295,17 +295,26 @@ test "v0.2-M G2-4b: a policy is run only by its authorize (review of #1132, M1)"
     g.f.instructions[4] = ccam_m_op1("ret", 0);
     CCAMMValidation v = ccam_m_validate(g.p);
     assert(!v.ok && v.error == "policy_called" && v.function == 0 && v.pc == 2);
-    // Decision 4 of 14 December: another policy may.
+    // Nor may another policy (David, 14 December 12:28, correcting decision 4: the source
+    // language refuses it, CWE-862).
     g = docs();
     CCAMMFunction both = role_fn("Both", "policy", "", names("ref Doc", "bool", "", ""), 1, "bool");
     both.instructions.push(ccam_m_call(1, true, "Owns", ccam_m_ints1(0)));
     both.instructions.push(ccam_m_op1("ret", 1));
     g.p.functions.push(both);
+    v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "policy_called" && v.function == 5 && v.pc == 0);
+    // A policy that does not call one is accepted, so the refusal above is the call's.
+    g = docs();
+    CCAMMFunction plain = role_fn("Both", "policy", "", names("ref Doc", "bool", "", ""), 1, "bool");
+    plain.instructions.push(ccam_m_const_b(1, false));
+    plain.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(plain);
     assert(verdict(g.p) == "ok");
-    // But not authorize for another policy, a protected function, or a defunctionalised
+    // Nor authorize for another policy, a protected function, or a defunctionalised
     // dispatch function (taking the policy as a function value).
     g = docs();
-    g.p.functions.push(both);
+    g.p.functions.push(plain);
     g.p.functions[2].instructions[0] = ccam_m_call(1, true, "Both", ccam_m_ints1(0));
     v = ccam_m_validate(g.p);
     assert(!v.ok && v.error == "policy_called" && v.function == 2 && v.pc == 0);

@@ -967,14 +967,15 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         if (let k = fnames.get(ins.name)) {
             CCAMMRFunction callee = r.functions[k];
             if (k == r.init) { return ccam_m_fail(c, "init_called"); }
-            // Review of #1132, M1, decided by David (decision 4 of 14 December): only policies
-            // and authorize for P may call policy P; not main, tests, protected functions,
-            // other authorizes, or a defunctionalised dispatch function holding P as a value.
-            // CWE-862, as the source checker reports a policy called outside a policy (#1138).
-            // A protected function's prologue also runs its policy (B2); ccam_m_validate_binding
-            // checks that the call is there and nowhere else in it.
+            // Review of #1132, M1, decided by David (decision 4 of 14 December, corrected by him
+            // on 14 December at 12:28): only authorize for P may call policy P; not main, tests,
+            // protected functions, other authorizes, other policies, the binding policy, or a
+            // defunctionalised dispatch function holding P as a value. CWE-862, as the source
+            // checker reports it. A protected function's prologue also runs its policy (B2), as
+            // part of the generated shape; ccam_m_validate_binding checks that the call is there
+            // and nowhere else in it.
             bool runs_own = (f.role == "authorize" || f.role == "protected") && f.policy_name == callee.name;
-            if (callee.role == "policy" && f.role != "policy" && f.role != "bound" && !runs_own) {
+            if (callee.role == "policy" && !runs_own) {
                 return ccam_m_fail(c, "policy_called");
             }
             // Review of #1132, B3: only test code calls test code.
