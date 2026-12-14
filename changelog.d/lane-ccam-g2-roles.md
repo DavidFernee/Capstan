@@ -12,3 +12,7 @@
   module, running P and minting the grant only on its true branch); only policies and authorize
   for P call a policy (decision 4 of 14 December); role `test` is refused until the test
   toolchain can be told apart; the policies' termination side channel is recorded.
+  Every call of a protected function now checks its grant: a fixed prologue binds the grant to
+  the arguments through a generated binding policy `P$bound` (CWE-639) and runs the policy again
+  (CWE-367), both checked in shape.
+  The generated shapes' destination registers never alias a parameter or each other (review H1).

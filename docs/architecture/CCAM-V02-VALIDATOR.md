@@ -233,7 +233,9 @@ The profile's rules, with the reading taken where the text needs one:
   (`construction_restricted`). Moving linear fields and destroying records that hold them are
   `undecided:G2-14b`. A third state, "an optional that may be none" (after `const_none`, or a
   linear optional parameter), is accepted by `branch_none` and `unwrap` and must agree at joins
-  like the others (review of #1136, M1). A value held on a path that ends in a trap is accepted:
+  like the others (review of #1136, M1). A linear optional parameter starts in the may-be-none
+  state; the callee must test it with `branch_none` or `unwrap`, or pass it on, before returning.
+  This is conservative and safe (review of #1136, L2). A value held on a path that ends in a trap is accepted:
   the program stops (L1; the kernel profile decides whether that is acceptable for kernel
   resources, K1.1). Vectors: `verification/ccam_m_g2_linear_tests.cap`.
 - **Sink types** (G2-6 part a; profile §3a): a `sink` record is opaque, of a known kind
@@ -250,7 +252,8 @@ The profile's rules, with the reading taken where the text needs one:
   and authorize. After review of #1132: authorize's generated shape is checked (B1), only
   policies and authorize for P call P (decision 4; M1), role `test` is refused until G2-4c can
   tell the test toolchain apart (B3), and the termination side channel of policies is recorded,
-  not closed (L1). Grant binding and the per-call re-check (B2) are pending a design decision. Vectors: `verification/ccam_m_g2_roles_tests.cap`.
+  not closed (L1). Grant binding and the per-call re-check (B2) are enforced through the checked
+  protected prologue and the generated binding policy `P$bound` (profile §3a). Vectors: `verification/ccam_m_g2_roles_tests.cap`.
 - **Labels** are checked by the independent label checker (§3c), which every program must also
   pass. (In the first pull request of the stack, before the checker existed, only `trusted` was
   admitted.)

@@ -173,7 +173,9 @@ policy P (SPEC's `Grant<P>`), and a record may be `sensitive`. The validator che
   (`authorize_duplicate`), in P's module (`authorize_module`), consisting of a call of P on its
   own parameters, a branch on the result, the grant built from those parameters on the true
   branch and returned as `some`, and `none` returned otherwise (`authorize_shape`); the grant's
-  fields have P's parameter types;
+  fields have P's parameter types, and the result, grant and optional registers are none of the
+  parameters and distinct (review H1: otherwise P's result could overwrite the value it
+  approved before the grant binds it; the prologue and `P$bound` have the same rule);
 - only policies and authorize for P call P (decision 4 of 14 December; `policy_called`), so
   neither main, tests, protected functions nor a defunctionalised dispatch function can ask a
   policy about a sensitive record;
@@ -181,9 +183,21 @@ policy P (SPEC's `Grant<P>`), and a record may be `sensitive`. The validator che
   document from a production one (G2-4c), since a test function reads sensitive records; and only
   test code may call a test function (`test_called`).
 
-Not yet enforced (review of #1132, B2, design pending): that a grant is bound to the values it was
-issued for when a protected function is called (CWE-639) and that the policy still holds then
-(CWE-367). A policy's termination is also a side channel: a policy that traps or fails a check on
+- **every call of a protected function checks its grant** (review of #1132, B2; the
+  coordinator's option a): protected(P) begins with a fixed prologue that reads each field of
+  the grant, calls the generated binding policy `P$bound` on the fields and the arguments bound
+  to them (every other parameter bound to exactly one role; a role the function does not take
+  compares the field with itself), `check`s the result with a CWE-639 diagnostic, calls P on
+  the grant's fields again and `check`s that with a CWE-367 diagnostic; nothing precedes it,
+  and nothing after it calls P or `P$bound` (`protected_prologue`, `policy_called`).
+  `P$bound` (role `bound`, naming P) is the only one for P, in P's module (`binding_duplicate`,
+  `binding_module`), called only by protected prologues (`binding_called`), and has a fixed
+  shape: one comparison per role, `ref_same` for a reference to a record, `eq_i` for `int`,
+  `bytes_eq` for a byte string, joined by branches into one `bool` (`binding_shape`); roles of
+  other types (bool, optionals, enums, which SPEC compares by tag and payload) are refused for now
+  (`undecided:binding_type`). `ref_same` stays within policies, authorize and binding policies.
+
+ A policy's termination is also a side channel: a policy that traps or fails a check on
 some inputs and not others tells its caller one bit about a sensitive record through the outcome;
 the validator does not close it (it would need total policies), and the source's policy analysis
 is the defence (review L1).
