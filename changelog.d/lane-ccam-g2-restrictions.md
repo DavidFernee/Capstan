@@ -9,3 +9,5 @@
   After review: `linear` is refused as `undecided:G2-14` until the linearity analysis lands; an
   unset module is refused (the constructors no longer default one); and opaque groups are
   confined constants. Lands with G2-4b (#1132) and G2-4c, none alone.
+  A variant group lists only records of its own module (review of #1137), so no module reaches another's
+  opaque, private or linear record through a group it declares.

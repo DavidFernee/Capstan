@@ -715,6 +715,10 @@ bool ccam_m_validate_descriptors(CCAMMCheck c, CCAMMProgram p, Map<int> names, L
             for (int m = 0; m < d.members.len(); m += 1) {
                 if (let k = names.get(d.members[m])) {
                     if (out[k].kind != CCAM_M_DESC_RECORD) { return ccam_m_fail(c, "variant_member_not_record"); }
+                    // Review of #1137: a group lists only records declared in its own module, so
+                    // another module cannot make an opaque, private or linear record a "variant"
+                    // and build or open it through the group's exemptions.
+                    if (out[k].module != r.module) { return ccam_m_fail(c, "variant_member_module"); }
                     for (int q = 0; q < r.members.len(); q += 1) {
                         if (r.members[q] == k) { return ccam_m_fail(c, "duplicate_variant_member"); }
                     }

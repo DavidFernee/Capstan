@@ -96,6 +96,8 @@ field may be **private to** a module, which must be the record's own; every fiel
 record is private to its module. The validator **derives** who may do what from these
 declarations alone; the program supplies no lists of permitted functions:
 
+- a variant group lists only records declared in its own module (`variant_member_module`), so
+  no module can reach another's opaque, private or linear record through a group it declares;
 - `new_record` of an opaque or linear record, or of a record with a private field, only in a
   function of the declaring module (SPEC: no struct literal of these outside their file);
   `new_record` of a member of an opaque group, and `as_group` into an opaque group, only in the
