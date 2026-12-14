@@ -1,0 +1,79 @@
+// spec: types.enum types.list types.struct decl.function decl.generic
+// Decision 5 of 11 December 2026 (CWE-252), the follow-up to #1143: a result passed to a function
+// together with a container that can hold it goes to the container, which the caller then reads
+// whole; a helper that stores its own result in its parameter reads the parameter itself (by
+// iterating over it) or returns it. Each of these is accepted.
+enum Saved { Written, Unchanged }
+struct Holder {
+    Saved s;
+}
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+string describe(Saved s) {
+    match (s) {
+        case Written { return "written"; }
+        case Unchanged { return "unchanged"; }
+    }
+}
+int count_written(List<Saved> xs) {
+    int w = 0;
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (xs[i] == Saved.Written) { w += 1; }
+    }
+    return w;
+}
+void store(List<Saved> q, Saved v) {
+    q.push(v);
+}
+void store_any<T>(List<T> q, T v) {
+    q.push(v);
+}
+void set_saved(Holder b, Saved v) {
+    b.s = v;
+}
+// Only logs its arguments, but the caller cannot tell: it reads the list afterwards.
+void log_both(List<Saved> q, Saved v) {
+    println($"{q.len()} " + describe(v));
+}
+// Stores its own result, then reads the parameter by iterating over it.
+int fill_and_count(List<Saved> p) {
+    p.push(save(1));
+    int w = 0;
+    for (int i = 0; i < p.len(); i += 1) {
+        if (p[i] == Saved.Written) { w += 1; }
+    }
+    return w;
+}
+// Stores its own result, then returns the parameter.
+List<Saved> fill_and_return(List<Saved> p) {
+    p.push(save(-1));
+    return p;
+}
+// A collection filled by a storing helper, and read by the caller afterwards.
+int collect_pass() {
+    List<Saved> xs = new List<Saved>();
+    store(xs, save(1));
+    store_any(xs, save(-1));
+    for (int i = 0; i < 2; i += 1) { store(xs, save(i)); }
+    return count_written(xs);
+}
+string setter() {
+    Holder b = new Holder{s: Saved.Unchanged};
+    set_saved(b, save(2));
+    return describe(b.s);
+}
+int logged() {
+    List<Saved> xs = new List<Saved>();
+    log_both(xs, save(3));
+    return count_written(xs);
+}
+int main() {
+    List<Saved> ys = new List<Saved>();
+    int filled = fill_and_count(ys);
+    List<Saved> zs = new List<Saved>();
+    int returned = count_written(fill_and_return(zs));
+    println($"{collect_pass()} " + setter() + $" {logged()} {filled} {returned}");
+    return 0;
+}

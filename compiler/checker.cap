@@ -8165,6 +8165,17 @@ void collect_reads(ResFlow f, Node e, bool whole, List<string> out) {
         collect_reads(f, e.kids[0], whole && is_container_type(ty_of(e)), out);
         return;
     }
+    if (e.k == N_CALL) {
+        // Passing a parameter (a closure's capture included) on to a function does not read what
+        // this function stored in it: only iterating over it, reading its fields or returning it
+        // does (review of #1143, follow-up). A parameter holds nothing to read otherwise.
+        for (int a = 0; a < e.kids.len(); a += 1) {
+            Node x = e.kids[a];
+            bool param_whole = (x.k == N_VAR || x.k == N_GETF) && f.params.has(path_root(x)) && is_container_type(ty_of(x));
+            if (!param_whole) { collect_reads(f, x, true, out); }
+        }
+        return;
+    }
     for (int j = 0; j < e.kids.len(); j += 1) { collect_reads(f, e.kids[j], true, out); }
 }
 
@@ -9319,10 +9330,83 @@ bool taken_first(ResFlow f, Node s, Node container, Node op) {
 }
 
 // Forward through statement s with p pending before it; returns what is pending after it.
+// ---- results passed to a function with a container (review of #1143, follow-up) ----
+// A call given a result (or a value holding one) together with a list, map or struct that can hold
+// it may store the result there (`store(xs, save(1))`, `setb(b, r)`, a helper through a helper):
+// the caller does not look inside the callee, so the result goes to that container argument,
+// which must then be read whole by the usual rules. The same for a closure created with both
+// captured. In a statement of its own the container is given the result after the statement;
+// in a condition, a match subject or a returned value, where no later statement of the same
+// block can read the container first, the call is refused: make it a statement of its own.
+bool holds_type(Checker c, Type t, Type want, int depth) {
+    if (depth > 8) { return false; }
+    if (type_str(t) == type_str(want)) { return true; }
+    if (want.k == TY_OPT && want.args.len() == 1 && holds_type(c, t, want.args[0], depth)) { return true; }
+    if (t.k == TY_LIST || t.k == TY_MAP || t.k == TY_OPT) {
+        for (int i = 0; i < t.args.len(); i += 1) {
+            if (holds_type(c, t.args[i], want, depth + 1)) { return true; }
+        }
+        return false;
+    }
+    if (t.k == TY_STRUCT) {
+        if (let sd = c.structs.get(t.name)) {
+            for (int j = 0; j < sd.kids.len(); j += 1) {
+                if (holds_type(c, ty_of(sd.kids[j]), want, depth + 1)) { return true; }
+            }
+        }
+    }
+    return false;
+}
+
+bool routes_call(ResFlow f, Node e) {
+    return e.k == N_CALL || (e.k == N_ENUMVAL && is_fn_enum(ty_of(e).name));
+}
+
+// Through the calls in e (evaluated by statement s, with p pending before it): give each result
+// passed with a container to the container (refuse: report instead).
+Map<int> route_expr(ResFlow f, Node s, Node e, Map<int> p, Map<int> q, bool refuse) {
+    if (routes_call(f, e)) { q = route_one(f, s, e, p, q, refuse); }
+    for (int i = 0; i < e.kids.len(); i += 1) { q = route_expr(f, s, e.kids[i], p, q, refuse); }
+    return q;
+}
+
+Map<int> route_one(ResFlow f, Node s, Node e, Map<int> p, Map<int> q, bool refuse) {
+    for (int i = 0; i < e.kids.len(); i += 1) {
+        Node a = e.kids[i];
+        if (let o = carried(f, a, p)) {
+            for (int j = 0; j < e.kids.len(); j += 1) {
+                Node c = e.kids[j];
+                string root = path_root(c);
+                bool path = c.k == N_VAR || c.k == N_GETF || c.k == N_INDEX;
+                if (j != i && path && root != "" && !(a.k == N_VAR && a.s == root) && is_container_type(ty_of(c)) && holds_type(f.c, ty_of(c), ty_of(a), 0)) {
+                    string via = "passed with it to " + call_text(e);
+                    if (e.k == N_ENUMVAL) { via = "captured with it by a closure"; }
+                    if (refuse) {
+                        if (f.report) {
+                            error_252(f.c, s, "this gives " + origin_text(o) + " to " + call_text(e) + " together with '" + store_path_text(c) + "', which may then hold it, and nothing can read '" + store_path_text(c) + "' after it here (in a condition, a match subject or a returned value); make the call a statement of its own and read '" + store_path_text(c) + "' after it");
+                        }
+                    } else {
+                        q = give_root(f, q, s, root, store_path_text(c), o, a, "may hold, " + via + ",");
+                    }
+                }
+            }
+        }
+    }
+    return q;
+}
+
 Map<int> fw_stmt(ResFlow f, Node s, Map<int> p) {
     if (p.has("$dead")) { return p; }
     int k = s.k;
     if (f.report && (p.has("$any") || f.param_drops)) { check_drops(f, s, p); }
+    Map<int> q0 = fw_stmt_core(f, s, p);
+    bool compound = k == N_IF || k == N_WHILE || k == N_FOR || k == N_MATCH || k == N_LOCKING || k == N_BLOCK || k == N_RETURN || k == N_BREAK || k == N_CONTINUE;
+    if (compound || q0.has("$dead")) { return q0; }
+    return route_expr(f, s, s, p, q0, false);
+}
+
+Map<int> fw_stmt_core(ResFlow f, Node s, Map<int> p) {
+    int k = s.k;
     if (k == N_DECL) {
         Node? o = carried(f, s.kids[0], p);
         Map<int> q = pend_clear(f, pf_reads(f, p, s.kids[0]), s.s);
@@ -9371,7 +9455,10 @@ Map<int> fw_stmt(ResFlow f, Node s, Map<int> p) {
         if (let ob2 = ao) { q2 = give_root(f, q2, s, path_root(m.kids[0]), store_path_text(m.kids[0]), ob2, ob2, "has, added by ." + m.s + "(),"); }
         return q2;
     }
-    if (k == N_RETURN) { return pf_dead(); }
+    if (k == N_RETURN) {
+        if (s.kids.len() > 0) { Map<int> _r = route_expr(f, s, s.kids[0], p, p, true); }
+        return pf_dead();
+    }
     if (k == N_BREAK) {
         if (f.brk.len() > 0) { f.brk[f.brk.len() - 1] = pf_join(f.brk[f.brk.len() - 1], p); }
         return pf_dead();
@@ -9384,7 +9471,7 @@ Map<int> fw_stmt(ResFlow f, Node s, Map<int> p) {
     if (k == N_IF) {
         Node? o = none;
         if (s.n == 1) { o = carried(f, s.kids[0], p); }
-        Map<int> q = pf_reads(f, p, s.kids[0]);
+        Map<int> q = route_expr(f, s, s.kids[0], p, pf_reads(f, p, s.kids[0]), true);
         List<Node> binds = new List<Node>();
         List<string> ends = new List<string>();
         if (s.n == 1) {
@@ -9403,7 +9490,7 @@ Map<int> fw_stmt(ResFlow f, Node s, Map<int> p) {
     if (k == N_WHILE || k == N_FOR) { return fw_loop(f, s, p); }
     if (k == N_MATCH) {
         Node? o = carried(f, s.kids[0], p);
-        Map<int> q = pf_reads(f, p, s.kids[0]);
+        Map<int> q = route_expr(f, s, s.kids[0], p, pf_reads(f, p, s.kids[0]), true);
         Map<int> out = pf_dead();
         Type mt = ty_of(s.kids[0]);
         for (int i = 1; i < s.kids.len(); i += 1) {
@@ -9431,7 +9518,7 @@ Map<int> fw_stmt(ResFlow f, Node s, Map<int> p) {
         return out;
     }
     if (k == N_LOCKING) {
-        return fw_block(f, s.kids[1], pf_reads(f, p, s.kids[0]), new List<Node>(), none, new List<string>());
+        return fw_block(f, s.kids[1], route_expr(f, s, s.kids[0], p, pf_reads(f, p, s.kids[0]), true), new List<Node>(), none, new List<string>());
     }
     return pf_reads(f, p, s);
 }
@@ -9503,7 +9590,7 @@ LoopPass fw_loop_pass(ResFlow f, Node s, Map<int> q, Map<int> head) {
         body = s.kids[3];
         kind = FR_STEP;
     }
-    Map<int> pc = pf_reads(f, head, cond);
+    Map<int> pc = route_expr(f, s, cond, head, pf_reads(f, head, cond), true);
     f.brk.push(pf_dead());
     f.cont.push(pf_dead());
     push_frame(f, kind, s, 0);
