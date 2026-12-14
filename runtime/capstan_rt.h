@@ -946,6 +946,19 @@ static int64_t cap_seachest_clock_ns(void) {
 #endif
 }
 
+/* seachest_darwin(): 1 when this runtime was compiled for macOS (Darwin, any architecture),
+   else 0. Seachest credits its CPU-jitter noise source with less entropy per sample there
+   (lib/seachest/selftest.cap, sc_entropy_h). The answer is fixed when the C compiler builds
+   the program, from its target: no argument, environment variable or program text can
+   change it. */
+static int64_t cap_seachest_darwin(void) {
+#if defined(__APPLE__)
+    return 1;
+#else
+    return 0;
+#endif
+}
+
 /* seachest_code_block() and seachest_code_digest(): a C build carries no sealed Seachest
    code block (only the native backend's executable is the validated module), so both are
    empty and Seachest reports its integrity test as not applicable. */

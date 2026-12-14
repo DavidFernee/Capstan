@@ -6,9 +6,25 @@
 Builds tests/seachest/jitter/health.cap with lib/seachest/api.cap (natively on Linux
 x86-64, the validated module; with the C backend elsewhere) and checks:
 
+- the min-entropy credited per sample is this platform's (David's decision of 14 December
+  2026): H = 2 on macOS (Darwin, every architecture) and H = 3 elsewhere, with every value
+  derived from it. platform.cap prints both tables, which must be exactly these:
+
+      platform   H  repetition count  adaptive proportion (of 1,024)  samples per block
+      macOS      2  11                325                             288
+      elsewhere  3   8                182                             192
+
+  The cutoffs and block sizes are recomputed here from SP 800-90B (section 4.4.1:
+  1 + ceil(20 / H); section 4.4.2: 1 + CRITBINOM(1024, 2^-H, 1 - 2^-20), exactly, with
+  rational arithmetic; and ceil(576 / H), so that a block always carries 576 credited bits).
+  Each table's source must condition a block into SHA-512 of its samples, and refuse one
+  sample fewer. The platform the program reports (seachest_darwin(), sc_entropy_h()) must
+  match the one this check runs on, so the macOS runner of the main CI tests the macOS path;
+  Every sc_entropy_new in lib/seachest/ must take sc_entropy_h(), and only selftest.cap may
+  name the constants;
 - the noise source's raw samples pass the module's own SP 800-90B start-up and continuous
-  health tests at the module's H, over 1,024 + 1,000 x 192 samples, as seachest_open()
-  uses them;
+  health tests at this platform's H, over 1,024 samples and 1,000 blocks (192 samples each
+  at H = 3, 288 at H = 2), as seachest_open() uses them;
 - the samples' most-common-value min-entropy estimate (SP 800-90B §6.3.1, with its 99%
   upper bound on the probability) is at least H, a cheap guard against a regression such
   as a coarse clock. The full assessment is NIST's tool (docs/seachest/ENTROPY.md);
@@ -32,7 +48,8 @@ x86-64, the validated module; with the C backend elsewhere) and checks:
   must succeed or refuse cleanly ("the noise source refused to start"), never fail a health
   test.
 """
-import math, os, platform, subprocess, sys, tempfile
+import hashlib, math, os, platform, subprocess, sys, tempfile
+from fractions import Fraction
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
@@ -163,6 +180,74 @@ def once_per_process(capstanc, cc, flags, native):
         return "calibration kept for the process (%s steps, reused, write-once, 512 refused); %s" % (first, preset)
 
 
+# The credited min-entropy per sample: H = 2 on macOS, 3 elsewhere (lib/seachest/selftest.cap).
+H_DARWIN, H_OTHER = 2, 3
+
+
+def rct_cutoff(h):
+    """SP 800-90B section 4.4.1 at alpha = 2^-20: 1 + ceil(20 / H)."""
+    return 1 + -(-20 // h)
+
+
+def apt_cutoff(h, w=1024, alpha=Fraction(1, 2 ** 20)):
+    """SP 800-90B section 4.4.2: 1 + CRITBINOM(W, 2^-H, 1 - alpha), exactly."""
+    p, cdf = Fraction(1, 2 ** h), Fraction(0)
+    for k in range(w + 1):
+        cdf += math.comb(w, k) * p ** k * (1 - p) ** (w - k)
+        if cdf >= 1 - alpha:
+            return k + 1
+    return 0
+
+
+def per_block(h):
+    """Samples conditioned per 64-byte block: 576 credited bits (512 + 64) at H bits each."""
+    return -(-576 // h)
+
+
+def platform_table(capstanc, cc, flags, native, api):
+    """Both platforms' parameters, and that this build uses the one for this platform."""
+    darwin = platform.system() == "Darwin"
+    # Every entropy source the module and its builtins set up takes this platform's H: no file
+    # names either constant except selftest.cap, which defines the table.
+    lib = os.path.join(ROOT, "lib", "seachest")
+    for name in sorted(os.listdir(lib)):
+        if not name.endswith(".cap"):
+            continue
+        with open(os.path.join(lib, name)) as f:
+            text = f.read()
+        calls = text.count("sc_entropy_new(") - (1 if name == "entropy.cap" else 0)
+        if text.count("sc_entropy_new(sc_entropy_h())") != calls:
+            return "FAIL lib/seachest/%s sets up an entropy source with an H other than sc_entropy_h()" % name
+        if name != "selftest.cap" and "SC_ENTROPY_H" in text:
+            return "FAIL lib/seachest/%s names SC_ENTROPY_H directly; only sc_entropy_h() chooses the platform's H" % name
+    want_tables = {0: (H_OTHER, 8, 182, 192), 1: (H_DARWIN, 11, 325, 288)}
+    for d, (h, rct, apt, n) in want_tables.items():
+        if (rct_cutoff(h), apt_cutoff(h), per_block(h)) != (rct, apt, n):
+            return "FAIL SP 800-90B gives H = %d cutoffs %d and %d and %d samples per block, not %d, %d and %d" % (
+                h, rct_cutoff(h), apt_cutoff(h), per_block(h), rct, apt, n)
+    with tempfile.TemporaryDirectory() as d:
+        exe = os.path.join(d, "platform")
+        why = build(capstanc, cc, flags, [api, os.path.join(HERE, "platform.cap")], exe, native, internals=True)
+        if why:
+            return "FAIL the platform-table program does not build:\n" + why
+        p = subprocess.run([exe], capture_output=True, text=True, timeout=600)
+    lines = [l.split() for l in p.stdout.splitlines()]
+    if p.returncode != 0 or len(lines) != 3:
+        return "FAIL the platform-table program (exit %d): %s" % (p.returncode, (p.stdout + p.stderr)[-500:])
+    here = ["platform", "1" if darwin else "0", "h", str(H_DARWIN if darwin else H_OTHER)]
+    if lines[0] != here:
+        return "FAIL on %s the program must report %s, not %s" % (platform.system(), " ".join(here), " ".join(lines[0]))
+    for k, d in enumerate((0, 1)):
+        h, rct, apt, n = want_tables[d]
+        block = bytes((i * 37 + 11) & 255 for i in range(1024, 1024 + n))
+        want = ["table", str(d), "h", str(h), "rct", str(rct), "apt", str(apt), "per-block", str(n), "short", "0", "block", hashlib.sha512(block).hexdigest()]
+        if lines[k + 1] != want:
+            return "FAIL the %s table must be %s, not %s" % ("macOS" if d else "non-macOS", " ".join(want), " ".join(lines[k + 1]))
+    return ("credited H = %d on this platform (%s); tables H = 3 (cutoffs 8, 182; 192 samples per block) and "
+            "H = 2 on macOS (cutoffs 11, 325; 288 samples per block) match SP 800-90B and condition a block into its SHA-512"
+            % (H_DARWIN if darwin else H_OTHER, platform.system()))
+
+
 def coarse_clock(capstanc, cc, flags, api):
     """Calibration against simulated clocks (Linux, C build, LD_PRELOAD shim)."""
     if platform.system() != "Linux":
@@ -224,6 +309,11 @@ def main():
         return 1
     head = lines[0].split()
     h = int(head[1])
+    want_h = H_DARWIN if platform.system() == "Darwin" else H_OTHER
+    want_head = [str(want_h), "rct", str(rct_cutoff(want_h)), "apt", str(apt_cutoff(want_h)), "per-block", str(per_block(want_h))]
+    if head[1:8] != want_head:
+        print("FAIL the health program must run at this platform's H = %d (%s): %s" % (want_h, " ".join(want_head), lines[0]))
+        return 1
     if not lines[1].startswith("health passed "):
         print("FAIL the noise source failed the module's health tests at H = %d: %s" % (h, lines[1]))
         return 1
@@ -234,6 +324,10 @@ def main():
     h_mcv = -math.log2(p_u)
     if h_mcv < h:
         print("FAIL most-common-value estimate %.2f bits per sample is below the module's H = %d" % (h_mcv, h))
+        return 1
+    table = platform_table(capstanc, cc, flags, native, api)
+    if table.startswith("FAIL"):
+        print(table)
         return 1
     gate = fresh_starts(capstanc, cc, flags, native, api)
     if gate.startswith("FAIL"):
@@ -250,7 +344,7 @@ def main():
     build_name = "native" if native else "C"
     print("seachest jitter: %d raw samples pass the module's health tests at H = %d (cutoffs %s and %s); "
           "most-common-value estimate %.2f bits per sample; calibrated to quantum %s ns, %s steps; %s build; %s; %s"
-          % (n, h, head[3], head[5], h_mcv, field(head, "quantum"), field(head, "steps"), build_name, once + "; " + gate, coarse))
+          % (n, h, head[3], head[5], h_mcv, field(head, "quantum"), field(head, "steps"), build_name, table + "; " + once + "; " + gate, coarse))
     return 0
 
 

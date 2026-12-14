@@ -134,6 +134,7 @@ PRIV_SEACHEST_TESTS = tests/seachest/acvp/runner.cap \
                   tests/seachest/jitter/capture.cap \
                   tests/seachest/jitter/health.cap \
                   tests/seachest/jitter/once.cap \
+                  tests/seachest/jitter/platform.cap \
                   tests/seachest/kw/kw.cap \
                   tests/seachest/l1b-sha2-hmac-kdf/l1b.cap \
                   tests/seachest/l2-drbg/l2.cap \

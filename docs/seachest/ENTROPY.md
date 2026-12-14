@@ -14,8 +14,9 @@ operating system's certified source, is kept below for the record.
 | Noise source | CPU execution-time jitter, non-physical, no IID claim. A raw sample is the low 8 bits of the time a piece of work takes, counted in the clock's quantum. The work is a walk through 64 MiB of memory (16 MiB until 4 December 2026) (larger than the last-level cache of the machines assessed) driven by a linear congruential generator, with arithmetic on each step. Its length is at least 1,024 steps, and calibration (below) may lengthen it. | [`lib/seachest/jitter.cap`](../../lib/seachest/jitter.cap) |
 | Calibration | Each source, when opened, measures the clock's quantum from 4,096 back-to-back reads (the gcd of the deltas; a reported resolution is never trusted). It then doubles the walk from 1,024 steps until, in each of two consecutive blocks of 2,048 samples, no value occurs more than 64 times and no run of 5 identical values occurs, up to 65,536 steps. The first source to calibrate keeps its walk length for the process (`seachest_jitter_steps`, write-once, cleared at native start-up); later sources reuse it. A clock that never moves, or one still too concentrated at 65,536 steps, makes the source refuse to start. The module then fails closed: there is no other source. Calibration credits no entropy, and its rule is part of the noise source's definition. | `jitter.cap` |
 | Timer | `seachest_clock_ns()`: nanoseconds from CLOCK_MONOTONIC, or on macOS the raw uptime clock (#815; macOS's CLOCK_MONOTONIC counts whole microseconds). Readable only by Seachest's `jitter.cap` and, in a `--seachest-tests` build, Seachest's tests | the C and native runtimes |
-| Health tests | SP 800-90B §4: start-up test over 1,024 samples; continuous repetition count test (cutoff 8) and adaptive proportion test (window 1,024, cutoff 182), α = 2^-20, at H = 3 | [`lib/seachest/entropy.cap`](../../lib/seachest/entropy.cap) |
-| Conditioning | SHA-512, a vetted conditioning function (§3.1.5.1.1), over 192 samples per 64-byte output | `entropy.cap` |
+| Credited min-entropy | **H = 3 bits per sample everywhere except macOS, and H = 2 on macOS** (Darwin, every architecture), by David's decision of 14 December 2026 (below). `sc_entropy_h()` chooses it from `seachest_darwin()`, which the C runtime answers from the C compiler's target (`__APPLE__`) and the native runtime (Linux only) always answers 0. No argument, environment variable or program text can choose it, so no program can run macOS at 3 bits | [`lib/seachest/selftest.cap`](../../lib/seachest/selftest.cap), the C and native runtimes |
+| Health tests | SP 800-90B §4: start-up test over 1,024 samples; continuous repetition count test and adaptive proportion test (window 1,024), α = 2^-20, with cutoffs derived from H: 8 and 182 at H = 3, 11 and 325 at H = 2 | [`lib/seachest/entropy.cap`](../../lib/seachest/entropy.cap) |
+| Conditioning | SHA-512, a vetted conditioning function (§3.1.5.1.1), over ceil(576 / H) samples per 64-byte output: 192 at H = 3, 288 at H = 2, so every output carries the same 576 credited bits | `entropy.cap` |
 | Use | the CTR_DRBG's entropy input and nonce, at instantiation and every reseed; a health-test failure puts the module in the error state | [`lib/seachest/selftest.cap`](../../lib/seachest/selftest.cap), `api.cap` |
 | Operating-system randomness | `getrandom` / `/dev/urandom`, mixed into the DRBG's personalisation string, **never credited as entropy** | `selftest.cap` |
 
@@ -48,7 +49,39 @@ The first version of the source walked 64 KiB (which stays in the cache) for a f
 
 Peak memory is about twice the working set because the list grows by doubling while it is filled; the language has no way to allocate a list at its final size. These figures are for this machine only: macOS, other processors and memory-constrained targets have not been measured, and the 64 MiB source's start-up there remains to be checked.
 
-**On Linux** (the native build, the one intended for validation) the repaired source with the **16 MiB** walk assessed above is well above H = 3 on every runner measured. That evidence is for 16 MiB only; it is not evidence for the 64 MiB walk, whose assessment is pending. **On macOS** it is not settled, and one run measured **below the H = 3 the module assumes** (2.39 bits at 4,096 steps). Results swing between runs and the longer walks fail the restart test, plausibly from Apple's mix of performance and efficiency cores and its frequency scaling. A C build is never the validated module; macOS needs its own assessment before it is named as an environment. CI's gate is that 50 fresh starts of the module, each a new process, all succeed on every runner (`tests/seachest/jitter/check.py`); the full run 47042970372 passed it on Linux (gcc, clang) and macOS.
+**On Linux** (the native build, the one intended for validation) the repaired source with the **16 MiB** walk assessed above is well above H = 3 on every runner measured. That evidence is for 16 MiB only; it is not evidence for the 64 MiB walk, whose assessment is pending. **On macOS** it was not settled, and one run measured **below the 3 bits then credited** (2.39 bits at 4,096 steps). Results swing between runs and the longer walks fail the restart test, plausibly from Apple's mix of performance and efficiency cores and its frequency scaling. Since 14 December 2026 macOS is credited with 2 bits (below). A C build is never the validated module; macOS needs its own assessment before it is named as an environment. CI's gate is that 50 fresh starts of the module, each a new process, all succeed on every runner (`tests/seachest/jitter/check.py`); the full run 47042970372 passed it on Linux (gcc, clang) and macOS.
+
+## macOS at 2 bits per sample, 14 December 2026
+
+The weekly [`seachest-entropy`](../../.github/workflows/seachest-entropy.yml) assessment kept failing the SP 800-90B restart sanity check (§3.1.4.3) on macOS. Each assessment's false-positive rate is at most about 1%. The check is calibrated to fail a sound source about 1% of the time, at the source's own H_I, and less when H_I underestimates. So a week of 16 jobs should still see at least one failure about 15% of the time (1 − 0.99^16). One failure is not a finding; macOS's rate is:
+
+- **5 of 22** macOS assessments of the 16 MiB walk at 1,024 steps or more that produced a result failed the restart sanity check (3 December, run 47040894958: 3 of 6; 6 December, run 47717378266: 2 of 6). At 1% each, 5 or more failures in 22 has a probability of about 2 × 10^-6. A sixth macOS job failed on 14 December because its capture was cancelled and it had no samples.
+- Two macOS runs measured H_I below 3 bits at 4,096 steps: **2.39** (3 December) and **2.18** (6 December).
+- **Linux passed** every assessment of the 16 MiB walk at 1,024 steps or more, in every run: H_I 5.54 to 7.35 bits, restart sanity check passed.
+
+| Runner | Run | Walk (16 MiB) | H_I (non-IID) | Restart sanity check (X_max) |
+| --- | --- | --- | --- | --- |
+| macOS, Apple silicon, C build | 6 Dec, 47717378266 | 1,024 steps | 4.42, 4.42 | passed (82); **failed** (85) |
+| macOS, Apple silicon, C build | 6 Dec, 47717378266 | 4,096 steps | **2.18**, 5.96 | passed (191); **failed** (71) |
+| macOS, Apple silicon, C build | 6 Dec, 47717378266 | 16,384 steps | 6.64, 6.64 | passed (27, 31) |
+| macOS, Apple silicon, C build | 14 Dec, 49232978528 | 1,024 steps | 4.42, 4.86 | passed (68, 55) |
+| macOS, Apple silicon, C build | 14 Dec, 49232978528 | 4,096 steps | 3.78; no data (capture cancelled) | passed (106) |
+| macOS, Apple silicon, C build | 14 Dec, 49232978528 | 16,384 steps | 3.67, 7.11 | passed (118, 20) |
+| Linux x86-64 (AMD EPYC and Intel Xeon), native | 6 and 14 Dec | 1,024, 4,096 and 16,384 steps | 5.95 to 7.35 | all passed |
+
+The 14 December run's failed job was re-run twice, and each re-run failed the same way: a re-run re-reads the same samples artifact (here, the missing one), so it is no new evidence.
+
+**The decision** (David, 14 December 2026, 20:00 Melbourne time; `docs/architecture/DECISIONS-2026-12-14.md`, decision 5):
+
+- **On macOS, Seachest credits 2 bits per sample; elsewhere it keeps 3.** Everything that depends on H follows from it, computed rather than written separately:
+  - the repetition count cutoff is 1 + ceil(20 / H), so 11 at H = 2 (8 at H = 3);
+  - the adaptive proportion cutoff is 1 + CRITBINOM(1024, 2^-H, 1 − 2^-20), so 325 at H = 2 (182 at H = 3). Exactly, P(X ≥ 325) = 7.2 × 10^-7 and P(X ≥ 324) = 1.0 × 10^-6 for X ~ Binomial(1024, 1/4), either side of 2^-20 = 9.5 × 10^-7;
+  - each 64-byte conditioned block takes ceil(576 / H) samples, so 288 at H = 2 (192 at H = 3), and still carries the 576 credited bits that vetted conditioning needs for full entropy.
+- **The choice is fixed when the program is built**, from the C compiler's target. The native backend targets only Linux. No program can lower it.
+- **The operating system's randomness stays mixed into every seed**, exactly as before: 256 bits from the operating system (`/dev/urandom` in the C runtime) in the personalisation string of every DRBG instantiation, never credited. A reseed updates that state rather than replacing it. If the program cannot read them, it stops. **That input is what keeps keys strong if the jitter estimate is wrong**: the credited claim on macOS was not supported, but no key depended on it alone.
+- **macOS stays at 2 bits until an assessment of the 64 MiB walk passes the non-IID and restart tests on repeated runs.** No 90B run has yet assessed the shipped 64 MiB walk; the weekly workflow is being changed to do so, through the module's own sampling.
+- **If an assessment measures below 2 bits on macOS, macOS becomes unsupported** for Seachest's entropy.
+- The health tests at H = 2 still fail closed at run time if the source does worse than 2 bits.
 
 **The assessment below is of the original 64 KiB / 64-step definition on the development machine.** It does not cover the repaired source, which must be assessed on every operating environment named for validation, at the smallest walk calibration can choose there (1,024 steps), for each build.
 
@@ -80,20 +113,25 @@ own noise-source code and holds samples in memory until collection ends.
 | Vetted conditioning (§3.1.5.1.2) | the Output_Entropy formula, exact arithmetic | n_in 1,536, n_out 512, nw 512, h_in 576: **h_out = 512.000 bits** (full entropy; also SP 800-90C's rule h_in ≥ n_out + 64) |
 
 **The module's figure:** H = 3 bits per sample (`SC_ENTROPY_H`), the whole number below
-3.580. It sets the health-test cutoffs and the amount conditioned.
+3.580, everywhere except macOS, where it is 2 (`SC_ENTROPY_H_DARWIN`, since 14 December 2026).
+It sets the health-test cutoffs and the amount conditioned.
 
 **In CI**, [`tests/seachest/jitter/check.py`](../../tests/seachest/jitter/check.py) collects
-193,024 raw samples on every change. They must pass the module's own health tests at H = 3,
-and their most-common-value estimate must be at least H, to guard against a regression
-such as a coarse clock. The L2 test checks the health tests themselves with stuck, biased
-and at-the-cutoff streams for every H.
+1,024 + 1,000 blocks of raw samples on every change (193,024 at H = 3; 289,024 on macOS at
+H = 2). They must pass the module's own health tests at the platform's H, and their
+most-common-value estimate must be at least H, to guard against a regression such as a
+coarse clock. It also checks both platforms' tables (H, both cutoffs, samples per block,
+recomputed from SP 800-90B) and that the platform it runs on uses its own, so the macOS
+runner of the main CI tests the macOS path. The L2 test checks the health tests themselves
+with stuck, biased and at-the-cutoff streams for every H.
 
 ## What remains for an ESV certificate
 
 1. **Per-platform data, collected by the laboratory.** The assessment above is one
    development virtual machine. ESV needs data from each operating environment named on
    the certificate, under its normal and extreme conditions (load, frequency scaling,
-   idle). Each must give H ≥ 3, or `SC_ENTROPY_H` is lowered.
+   idle). Each must give at least the H credited there (3 bits, or 2 on macOS), or the
+   credit is lowered.
 2. **The entropy justification.** A description of the noise source, why its timing
    varies, what could reduce the variation (a quiet single-tenant core, a fixed frequency,
    a coarse timer), and how the health tests would catch that. Drafting it is the next

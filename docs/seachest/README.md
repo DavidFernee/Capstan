@@ -122,9 +122,10 @@ public file is `api.cap`.
   - A raw sample is the time a walk of at least 1,024 steps takes. The source
     calibrates the walk once per process, and refuses to start, so the module fails
     closed, on a clock or machine where no walk up to 65,536 steps gives enough variation.
-  - SP 800-90B start-up and continuous health tests run on every sample at H = 3 bits per
-    sample, and SHA-512 conditions the samples into the CTR_DRBG's entropy input and
-    nonce.
+  - SP 800-90B start-up and continuous health tests run on every sample at the credited
+    min-entropy H, and SHA-512 conditions the samples into the CTR_DRBG's entropy input and
+    nonce. H is 3 bits per sample, or 2 on macOS (below); the cutoffs and the samples per
+    conditioned block follow from it.
   - The operating system's randomness is mixed into the DRBG's personalisation string and
     never credited as entropy.
 - **The source was repaired on 3 December.**
@@ -144,7 +145,23 @@ public file is `api.cap`.
     memory at peak ([GUIDE.md](GUIDE.md)).
   - On macOS, the C runtime's clock counted whole microseconds until #815, which reads the
     raw uptime clock instead (about 41 ns). Even with that clock, macOS results vary from
-    run to run, and one run measured 2.39 bits, **below the H = 3 the module assumes**.
+    run to run.
+  - **Since 14 December 2026, macOS is credited with 2 bits per sample, and elsewhere 3**
+    (David's decision; [ENTROPY.md](ENTROPY.md)).
+    - The weekly SP 800-90B assessment failed its restart sanity check on macOS in 5 of 22
+      assessments of the 16 MiB walk at 1,024 steps or more (3 and 6 December). At most about
+      1% per assessment is expected by chance, or about 15% for at least one failure in a
+      week of 16 jobs.
+    - Two macOS runs measured 2.39 and 2.18 bits, below the 3 then credited. Linux passed
+      every assessment.
+    - At H = 2 the cutoffs are 11 and 325, and each conditioned block takes 288 samples
+      instead of 192, so it still carries 576 credited bits. The choice is fixed at build
+      time from the C compiler's target, and no program can change it.
+    - The operating system's 256 bits, mixed into every seed and never credited, are what
+      keep keys strong if the jitter estimate is wrong.
+    - macOS stays at 2 bits until an assessment of the 64 MiB walk passes the non-IID and
+      restart tests on repeated runs. If one measures below 2 bits, macOS becomes
+      unsupported.
   - CI requires 50 fresh starts of the module, each in a new process, to succeed on every
     runner, Linux and macOS.
 
