@@ -172,6 +172,7 @@ export struct CCAMMDesc {
     bool is_opaque;
     bool is_linear;
     bool is_sensitive;
+    bool is_variant;
     string grant_of;
     string sink;
     // Per field: the module that alone may read or write it, or "" (G2-4).
@@ -665,7 +666,8 @@ bool ccam_m_validate_descriptors(CCAMMCheck c, CCAMMProgram p, Map<int> names, L
         bool opaque_attr = false;
         bool linear_attr = false;
         bool sensitive_attr = false;
-        if (d.attributes.len() > 3) { return ccam_m_fail(c, "invalid_attribute"); }
+        bool variant_attr = false;
+        if (d.attributes.len() > 4) { return ccam_m_fail(c, "invalid_attribute"); }
         for (int a = 0; a < d.attributes.len(); a += 1) {
             string at = d.attributes[a];
             if (at == "lockable") { return ccam_m_fail(c, "undecided:G3-4"); }
@@ -676,6 +678,12 @@ bool ccam_m_validate_descriptors(CCAMMCheck c, CCAMMProgram p, Map<int> names, L
             }
             if (at == "linear" && !linear_attr && kind == CCAM_M_DESC_RECORD) {
                 linear_attr = true;
+                known = true;
+            }
+            // Review of #1137: `variant` marks a record the lowering made for an enum's variant (in
+            // the enum's group and module), never a linear struct.
+            if (at == "variant" && !variant_attr && kind == CCAM_M_DESC_RECORD) {
+                variant_attr = true;
                 known = true;
             }
             if (at == "sensitive" && !sensitive_attr && kind == CCAM_M_DESC_RECORD) {
@@ -706,7 +714,7 @@ bool ccam_m_validate_descriptors(CCAMMCheck c, CCAMMProgram p, Map<int> names, L
         }
         out.push(new CCAMMDesc{
             kind: kind, name: d.name, module: d.module, is_opaque: opaque_attr, is_linear: linear_attr,
-            is_sensitive: sensitive_attr, grant_of: d.grant_of, sink: d.sink,
+            is_sensitive: sensitive_attr, is_variant: variant_attr, grant_of: d.grant_of, sink: d.sink,
             field_private_to: new List<string>(), field_types: new List<CCAMMType>(),
             field_mutable: new List<bool>(), element: ccam_m_t_void(), members: new List<int>(),
             group: -1
@@ -985,7 +993,7 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         // G2-14b: a variant's record carries its payload only, so any module that matched it may
         // end it once its linear fields are out (SPEC: a match consumes the enum and binds its
         // payload); a linear struct only in its module.
-        if (r.descs[d].group < 0 && f.module != r.descs[d].module) { return ccam_m_fail(c, "construction_restricted"); }
+        if (!r.descs[d].is_variant && f.module != r.descs[d].module) { return ccam_m_fail(c, "construction_restricted"); }
         return true;
     }
     if (op == "ret_void") {
@@ -1043,7 +1051,7 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         if (!ccam_m_may_access(r.descs[d].field_private_to[ins.imm], f)) { return ccam_m_fail(c, "private_field"); }
         // G2-14b: a linear struct's linear field moves out or back in only in its module (SPEC:
         // CAP-PRIVATE elsewhere); a variant's payload, in any module that matched it.
-        if (ccam_m_linear_type(r.descs, r.descs[d].field_types[ins.imm]) && r.descs[d].group < 0 && f.module != r.descs[d].module) {
+        if (ccam_m_linear_type(r.descs, r.descs[d].field_types[ins.imm]) && !r.descs[d].is_variant && f.module != r.descs[d].module) {
             return ccam_m_fail(c, "private_field");
         }
         // G2-4b: a sensitive record's fields only in protected functions, policies and tests
@@ -1290,7 +1298,7 @@ bool ccam_m_may_construct(CCAMMResolved r, CCAMMRFunction f, int d) {
     CCAMMDesc x = r.descs[d];
     // A linear struct is built only in its module; a variant record of a linear enum anywhere
     // (SPEC: `Result.Ok(r)` moves r into a new value, in any module).
-    bool restricted = x.is_opaque || (x.is_linear && x.group < 0);
+    bool restricted = x.is_opaque || (x.is_linear && !x.is_variant);
     for (int k = 0; k < x.field_private_to.len(); k += 1) {
         if (x.field_private_to[k] != "") { restricted = true; }
     }
@@ -2618,6 +2626,11 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
     }
     Map<int> names = new Map<int>();
     if (!ccam_m_validate_descriptors(c, p, names, r.descs, r.manifest)) { return false; }
+    // Review of #1137: a `variant` record is a member of a group (of its own module, which
+    // groups enforce); the exemptions for an enum's payload apply only to such records.
+    for (int i = 0; i < r.descs.len(); i += 1) {
+        if (r.descs[i].is_variant && r.descs[i].group < 0) { return ccam_m_fail(c, "invalid_attribute"); }
+    }
     // G2-6, review of #1135 (S1): a sink value is deeply immutable.
     if (!ccam_m_validate_sink_fields(c, r.descs)) { return false; }
     // Literal table: bytes 0..255 within the admission limits, copied.
@@ -2833,7 +2846,7 @@ export List<CCAMMDesc> ccam_m_v_descs(CCAMMValidated v) {
         CCAMMDesc d = v.program.descs[i];
         CCAMMDesc n = new CCAMMDesc{
             kind: d.kind, name: d.name, module: d.module, is_opaque: d.is_opaque, is_linear: d.is_linear,
-            is_sensitive: d.is_sensitive, grant_of: d.grant_of, sink: d.sink,
+            is_sensitive: d.is_sensitive, is_variant: d.is_variant, grant_of: d.grant_of, sink: d.sink,
             field_private_to: ccam_m_strings_copy(d.field_private_to), field_types: new List<CCAMMType>(),
             field_mutable: new List<bool>(), element: ccam_m_type_copy(d.element),
             members: ccam_m_ints_copy(d.members), group: d.group

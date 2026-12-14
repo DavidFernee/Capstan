@@ -9,3 +9,4 @@
   list (spec, Python encoder and vector pins updated).
   Also: a run-time vector for the protected re-check (CWE-367), and the migration plan records
   binding for bool, optional and enum roles as a gate on step 2, with a design sketch.
+  The enum-payload exemptions apply only to records marked `variant` in their own module's group, never to a linear struct (review of #1137).

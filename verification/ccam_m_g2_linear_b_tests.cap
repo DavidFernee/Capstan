@@ -124,6 +124,7 @@ test "v0.2-M G2-14b: a linear enum's payload is bound by the match, in any modul
     CCAMMDescriptor has = t_record("Has");
     has.module = "res";
     has.attributes.push("linear");
+    has.attributes.push("variant");                                           // the lowering's mark
     ccam_m_add_field(has, "ref Lease", false);
     g.p.descriptors.push(has);
     g.p.descriptors.push(t_record("NoLease"));
@@ -240,4 +241,45 @@ test "v0.2-M G2-14b: lending and moving in one call; lending what is gone; the h
     g = pairs_min();
     g.p.functions[5].borrowed[0] = 1;
     assert(fails(g.p, "invalid_borrowed", 5, -1));
+}
+
+test "v0.2-M G2-14b: a linear struct cannot be passed off as a variant (review of #1137)" {
+    // The reviewer's program: main declares LG{Lease} over res's linear struct, then builds a
+    // Lease, moves its id out and destroys it. Refused: a group lists only its own module's records.
+    Prog g = pairs();
+    List<string> members = new List<string>();
+    members.push("Lease");
+    g.p.descriptors.push(t_group("LG", members));
+    emit(g, ccam_m_const_i(0, 42));
+    emit(g, ccam_m_new_record(1, "Lease", ccam_m_ints1(0)));
+    emit(g, ccam_m_get_field(0, 1, 0));
+    emit(g, ccam_m_op1("destroy", 1));
+    emit(g, ccam_m_op1("ret", 0));
+    assert(verdict(g.p) == "variant_member_module");
+    // In res's own group, but not marked `variant`: still a linear struct, so main may not build
+    // it, move a field out of it, or end it.
+    CCAMMDescriptor lg = g.p.descriptors[2];
+    lg.module = "res";
+    assert(verdict(g.p) == "construction_restricted");
+    g.f.instructions[1] = ccam_m_call(1, true, "res.take", ccam_m_ints0());
+    g.f.instructions[2] = ccam_m_const_i(0, 0);
+    assert(fails(g.p, "construction_restricted", 0, 3));
+    // A variant mark on a record in no group is malformed.
+    g = pairs_min();
+    g.p.descriptors[0].attributes.push("variant");
+    assert(verdict(g.p) == "invalid_attribute");
+}
+
+test "v0.2-M G2-14b: a variant's private payload stays private (review of #1137)" {
+    // A record with a field private to res, listed by main's group: refused like any other.
+    Prog g = pairs_min();
+    CCAMMDescriptor secret = t_record("Secretish");
+    secret.module = "res";
+    ccam_m_add_field(secret, "int", false);
+    secret.fields[0].private_to = "res";
+    g.p.descriptors.push(secret);
+    List<string> members = new List<string>();
+    members.push("Secretish");
+    g.p.descriptors.push(t_group("SG", members));
+    assert(verdict(g.p) == "variant_member_module");
 }

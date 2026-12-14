@@ -140,7 +140,10 @@ linear field moves it out, and the record is then open: it cannot be used or len
 `set_field` puts a moved field back (into a field that still holds one, `linear_overwritten`);
 `destroy` ends a record only once all its linear fields are out (`linear_leaked`). A variant's
 record of a linear enum is built, and ended once its payload is out, in any module (SPEC: an enum
-value carrying a linear value is made anywhere, and a match binds its payload). A function lists
+value carrying a linear value is made anywhere, and a match binds its payload); this holds only
+for a record the lowering marks `variant`, which must be in a group of its own module (review of
+#1137): a linear struct listed in a group stays a linear struct, built, opened and ended only in
+its module. A function lists
 the parameters it **borrows** (`borrowed`; SPEC: a method borrows its receiver, an interface
 method unless marked `take`): a borrowed linear parameter may be read and lent on, never
 released, stored, overwritten or opened (`linear_borrowed_released`, CWE-1341), and it is not
