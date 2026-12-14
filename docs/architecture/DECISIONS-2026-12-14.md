@@ -110,5 +110,7 @@ David Fernée made these decisions in his conversation with the Claude review se
    - The review session leads the CVSS work. #1149 is to be split into three parts: the
      transaction-model results, the CVSS table proofs (as a research appendix kept out of CI),
      and the release-rule text.
-   - The release-scorecard rule is still undecided: should a release be blocked by any
-     unresolved Medium-or-worse finding in Capstan's own deliverables?
+   - Order (22:31): "We'll finish the language and proofs first." The CVSS work, including the
+     release-scorecard rule (should a release be blocked by any unresolved Medium-or-worse
+     finding in Capstan's own deliverables?), comes after the language and its proofs are
+     complete.
