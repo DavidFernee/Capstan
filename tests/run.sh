@@ -762,6 +762,11 @@ if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_linear_tes
 else
   bad "CCAM v0.2-M G2-14a linearity" "$out"
 fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_linear_b_tests.cap" 2>&1)"; then
+  ok "v0.2-M amendment 1 G2-14b: linear fields moved out and back (open records), variant payloads, borrowed parameters"
+else
+  bad "CCAM v0.2-M G2-14b linear fields and borrowing" "$out"
+fi
 pins_vec="$ROOT/build/ccam_pins_vectors.cap"
 if ! out="$($PY "$ROOT/tools/privileged_table.py" "$ROOT/build/ccam_pins_vectors_unused.cap" --compiler "$ROOT/compiler/main.cap" --ccam-out "$pins_vec" --ccam-fragment-pins "$ROOT/tests/ccam/fragment-pins.txt" --ccam-test-toolchain 2>&1)"; then
   bad "CCAM v0.2-M G2-4c pinned-fragment table" "$out"
