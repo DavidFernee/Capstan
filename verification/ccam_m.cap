@@ -922,6 +922,14 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         if (let k = fnames.get(ins.name)) {
             CCAMMRFunction callee = r.functions[k];
             if (k == r.init) { return ccam_m_fail(c, "init_called"); }
+            // Review of #1132, M1, decided by David (decision 4 of 14 December): only policies
+            // and authorize for P may call policy P; not main, tests, protected functions,
+            // other authorizes, or a defunctionalised dispatch function holding P as a value.
+            if (callee.role == "policy" && f.role != "policy" && !(f.role == "authorize" && f.policy_name == callee.name)) {
+                return ccam_m_fail(c, "policy_called");
+            }
+            // Review of #1132, B3: only test code calls test code.
+            if (callee.role == "test" && f.role != "test") { return ccam_m_fail(c, "test_called"); }
             if (ins.args.len() != callee.parameter_count) { return ccam_m_fail(c, "call_arity"); }
             for (int a = 0; a < ins.args.len(); a += 1) {
                 if (!ccam_m_is(c, f, ins.args[a], callee.types[a])) { return false; }
@@ -1268,6 +1276,10 @@ bool ccam_m_validate_roles(CCAMMCheck c, CCAMMResolved r, Map<int> fnames) {
         if (role != "" && role != "policy" && role != "protected" && role != "authorize" && role != "test") {
             return ccam_m_fail(c, "invalid_role");
         }
+        // Review of #1132, B3: a test function may read sensitive records, so production code
+        // must not contain one. Refused until the test toolchain can be told apart (G2-4c's
+        // generated pins).
+        if (role == "test") { return ccam_m_fail(c, "test_role_restricted"); }
         if (role == "protected" || role == "authorize") {
             bool ok = false;
             if (let k = fnames.get(f.policy_name)) { ok = r.functions[k].role == "policy"; }
@@ -1298,6 +1310,72 @@ bool ccam_m_validate_roles(CCAMMCheck c, CCAMMResolved r, Map<int> fnames) {
         }
     }
     c.function = -1;
+    return true;
+}
+
+// Review of #1132, B1: authorize for P is generated, so its shape is fixed and checked: it is
+// the only authorize for P, in P's module, and runs exactly
+//     0 call b = P(p0, ..., pk-1)        (its own parameters, in order)
+//     1 branch b, 2, 5
+//     2 new_record g = Grant<P>(p0, ..., pk-1)
+//     3 some o, g
+//     4 ret o
+//     5 const_none o
+//     6 ret o
+// with P's parameter types, and Grant<P>'s fields of exactly those types: a grant is minted only
+// on P's true branch, bound to the values P approved.
+bool ccam_m_validate_authorize(CCAMMCheck c, CCAMMResolved r, Map<int> fnames) {
+    List<string> seen = new List<string>();
+    for (int i = 0; i < r.functions.len(); i += 1) {
+        CCAMMRFunction f = r.functions[i];
+        if (f.role != "authorize") { continue; }
+        c.function = i;
+        for (int k = 0; k < seen.len(); k += 1) {
+            if (seen[k] == f.policy_name) { return ccam_m_fail(c, "authorize_duplicate"); }
+        }
+        seen.push(f.policy_name);
+        int pi = -1;
+        if (let x = fnames.get(f.policy_name)) { pi = x; }
+        CCAMMRFunction pol = r.functions[pi];
+        if (f.module != pol.module) { return ccam_m_fail(c, "authorize_module"); }
+        int n = pol.parameter_count;
+        bool ok = f.parameter_count == n && f.instructions.len() == 7;
+        for (int k = 0; k < n && ok; k += 1) {
+            if (!ccam_m_type_eq(f.types[k], pol.types[k])) { ok = false; }
+        }
+        int gd = f.return_type.desc;
+        if (ok) { ok = r.descs[gd].field_types.len() == n; }
+        for (int k = 0; k < n && ok; k += 1) {
+            if (!ccam_m_type_eq(r.descs[gd].field_types[k], pol.types[k])) { ok = false; }
+        }
+        if (ok) {
+            List<CCAMMInstr> is = f.instructions;
+            CCAMMInstr call = is[0];
+            ok = call.op == "call" && call.name == pol.name && call.has_dst && ccam_m_is_identity(call.args, n);
+            int b = -1;
+            if (ok) { b = call.regs[0]; }
+            ok = ok && is[1].op == "branch" && is[1].regs[0] == b && is[1].targets[0] == 2 && is[1].targets[1] == 5;
+            ok = ok && is[2].op == "new_record" && is[2].name == r.descs[gd].name && ccam_m_is_identity(is[2].args, n);
+            int g = -1;
+            if (ok) { g = is[2].regs[0]; }
+            ok = ok && is[3].op == "some" && is[3].regs[1] == g;
+            int o = -1;
+            if (ok) { o = is[3].regs[0]; }
+            ok = ok && is[4].op == "ret" && is[4].regs[0] == o;
+            ok = ok && is[5].op == "const_none" && is[5].regs[0] == o;
+            ok = ok && is[6].op == "ret" && is[6].regs[0] == o;
+        }
+        if (!ok) { return ccam_m_fail(c, "authorize_shape"); }
+    }
+    c.function = -1;
+    return true;
+}
+
+bool ccam_m_is_identity(List<int> args, int n) {
+    if (args.len() != n) { return false; }
+    for (int k = 0; k < n; k += 1) {
+        if (args[k] != k) { return false; }
+    }
     return true;
 }
 
@@ -1757,8 +1835,9 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
     }
     // Globals (§5a): every constant is written exactly once, and read only once written.
     if (r.globals >= 0 && !ccam_m_validate_globals_init(c, r)) { return false; }
-    // Policies decide and do not act (G2-4b).
+    // Policies decide and do not act (G2-4b); authorize has its generated shape (review B1).
     if (!ccam_m_validate_policies(c, r)) { return false; }
+    if (!ccam_m_validate_authorize(c, r, fnames)) { return false; }
     // Labels (§4), checked by the independent label checker on the resolved program.
     CCAMMLabelResult lr = ccam_m_check_labels(r.descs, r.functions);
     if (!lr.ok) {

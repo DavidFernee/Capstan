@@ -8,3 +8,7 @@
   is valid only in policies and authorize, and runs in the evaluator. In the profile, the schema,
   the validator, the evaluator and vectors (`verification/ccam_m_g2_roles_tests.cap`).
   Lands with G2-4a (#1131) and G2-4c, none alone.
+  After review: authorize for P has a fixed, checked shape (the one authorize for P, in P's
+  module, running P and minting the grant only on its true branch); only policies and authorize
+  for P call a policy (decision 4 of 14 December); role `test` is refused until the test
+  toolchain can be told apart; the policies' termination side channel is recorded.
