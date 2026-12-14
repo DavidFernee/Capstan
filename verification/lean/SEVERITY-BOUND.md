@@ -198,6 +198,28 @@ The [database history contract](../../docs/database/TRANSACTION-HISTORY-SEMANTIC
 * For mixed callers, a changed final committed value implies an owner batch with a current commit grant. The witness identifies a batch where the committed value differs between the prefixes immediately before and after it.
 * An admitted non-owner batch of N requests still consumes N + 1 steps and N bytes. Preserving the cell alone gives no per-caller availability guarantee.
 
+### Independent resource transitions
+
+[TransactionIndependence.lean](CapstanVerification/TransactionIndependence.lean) uses the existing [linear transaction context](../../docs/architecture/TRANSACTION-TYPESTATE-FORMAL-MODEL.md) directly. It adds no owner policy or admission gate. For any finite action list, swapping adjacent actions on distinct resource identities preserves the final checked context or rejection. The prefix and suffix are arbitrary. Every accepted trace starting with a linear context preserves linearity and the ordered resource identities.
+
+This equality concerns the final optional context. It says nothing about diagnostic order, intermediate visibility, shared storage, I/O or resource contention. Two transaction identifiers can still refer to overlapping database data.
+
+| Evidence level | Checked here | Dependency for stronger claims |
+|---|---|---|
+| Design | Seven checked theorems about the existing context and its transitions | Justify the correspondence of abstract identities to runtime resources |
+| Executable reference models | Bosun protocol 13/13, storage assurance 46/46, WAL crash 6/6 and history 7/7 | Map the richer persistence and acknowledgement phases to the abstract protocol |
+| Compiler and runtime | The typestate design identifies the model as separate from the compiler | Verify source ownership rules, branch joins, rejection fixtures, CCAM and native preservation, and concrete storage recovery |
+
+Reference results are from the PR tree at `7bcff4a2`. Suites include imported tests and overlap. The protocol suite checks rejection of abort after the decision and rejection of acknowledgement before durability. Neither test establishes a refinement theorem. Reproduce from the repository root with the test compiler built.
+
+```bash
+set -e
+for suite in bosuns_locker_protocol bosun_assurance_storage_tests bosun_wal_crash_tests bosuns_locker_history
+do
+  bin/capstan-test test "verification/$suite.cap"
+done
+```
+
 ### Progress snapshot for this proposal
 
 | Measure | Complete | Scope |
@@ -206,4 +228,4 @@ The [database history contract](../../docs/database/TRANSACTION-HISTORY-SEMANTIC
 | Capstan transfer obligations closed | 0/3 (0%) | Rating coverage, impact coverage and end-to-end preservation |
 | Universal Capstan guarantees established | 0/4 (0%) | All four remain conditional |
 
-The axiom audit covers 23 theorems in the severity and scoring modules and 64 in the transaction pilot modules above. These counts measure checked work. The three transfer obligations share dependencies and have no estimated effort weights. The percentages report closure only.
+The axiom audit covers 23 theorems in the severity and scoring modules and 71 in the transaction pilot modules. These counts measure checked work. The three transfer obligations share dependencies and have no estimated effort weights. The percentages report closure only.

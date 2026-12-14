@@ -1,3 +1,4 @@
+import CapstanVerification.TransactionIndependence
 import CapstanVerification.TransactionPrincipals
 import CapstanVerification.TransactionRevocation
 import CapstanVerification.TransactionSeries
@@ -549,3 +550,11 @@ import CapstanVerification.InjectionValue
 #print axioms CapstanVerification.TransactionPrincipals.outsiders
 #print axioms CapstanVerification.TransactionPrincipals.commit_witness
 #print axioms CapstanVerification.TransactionPrincipals.denied_cost
+
+#print axioms CapstanVerification.TransactionIndependence.lookup_other
+#print axioms CapstanVerification.TransactionIndependence.updates_commute
+#print axioms CapstanVerification.TransactionIndependence.advance_other
+#print axioms CapstanVerification.TransactionIndependence.accepted_update
+#print axioms CapstanVerification.TransactionIndependence.distinct_steps
+#print axioms CapstanVerification.TransactionIndependence.adjacent_swap
+#print axioms CapstanVerification.TransactionIndependence.accepted_trace

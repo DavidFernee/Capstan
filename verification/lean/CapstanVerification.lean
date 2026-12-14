@@ -42,3 +42,4 @@ import CapstanVerification.TransactionAdmission
 import CapstanVerification.TransactionSeries
 import CapstanVerification.TransactionRevocation
 import CapstanVerification.TransactionPrincipals
+import CapstanVerification.TransactionIndependence
