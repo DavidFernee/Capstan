@@ -87,10 +87,10 @@ RETIRED = {"retired", "reason", "replacement"}
 
 # Vocabularies.
 ENVIRONMENTS = {"capstan-native-linux-x86-64": "Capstan native backend, Linux x86-64"}
-UNITS = {"bytes", "iterations", "invocations"}
+UNITS = {"bytes", "iterations", "invocations", "secrets"}
 # A bound's unit follows from its name.
 UNIT_OF_NAME = [(r"Bytes(Min|Max)?$", "bytes"), (r"^iterations(Min|Max)$", "iterations"), (r"^workMax$", "iterations"),
-                (r"^invocationsPerKeyMax$", "invocations")]
+                (r"^invocationsPerKeyMax$", "invocations"), (r"Secrets(Min|Max)$", "secrets")]
 REFUSALS = {"<", ">", "<=", ">=", "!=", "=="}
 PURPOSES = {"message-authentication", "authenticated-encryption", "digital-signature", "key-establishment",
             "key-derivation", "password-based-key-derivation", "key-wrapping"}
@@ -149,7 +149,7 @@ INDICATOR = {
 # Key handle types and the purpose a service that takes or returns one serves.
 KEY_TYPES = {"SeachestMacKey": "message-authentication", "SeachestCmacKey": "message-authentication", "SeachestAeadKey": "authenticated-encryption",
              "SeachestSigningKey": "digital-signature", "SeachestKemKey": "key-establishment",
-             "SeachestWrapKey": "key-wrapping"}
+             "SeachestWrapKey": "key-wrapping", "SeachestSecret": "key-derivation"}
 # Purposes of services that hold no key handle, from the algorithm that defines them.
 KDF_PURPOSES = {"HKDF": "key-derivation", "KDA-OneStep": "key-derivation", "PBKDF2": "password-based-key-derivation",
                 "RSA-SigVer": "digital-signature"}
@@ -172,7 +172,10 @@ MACHINERY = {"seachest_ready", "seachest_run_cast", "seachest_fail", "seachest_c
 
 
 def unit_of_subject(subject):
-    """What a bound's subject counts: invocations of a key, iterations, else bytes."""
+    """What a bound's subject counts: invocations of a key, iterations, secret handles (the
+    input and output lists of seachest_hkdf_secrets), else bytes."""
+    if subject in ("inputs.len()", "parts.len()"):
+        return "secrets"
     if subject.endswith(".uses"):
         return "invocations"
     if subject == "iterations":
