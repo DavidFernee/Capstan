@@ -1,3 +1,4 @@
+import CapstanVerification.TransactionRevocation
 import CapstanVerification.TransactionSeries
 import CapstanVerification.TransactionAdmission
 import CapstanVerification.TransactionReturn
@@ -531,3 +532,12 @@ import CapstanVerification.InjectionValue
 #print axioms CapstanVerification.TransactionSeries.stop_on_rejection
 #print axioms CapstanVerification.TransactionSeries.committed_prefix
 #print axioms CapstanVerification.TransactionSeries.series_budget
+
+#print axioms CapstanVerification.TransactionRevocation.fixed
+#print axioms CapstanVerification.TransactionRevocation.schedule_public
+#print axioms CapstanVerification.TransactionRevocation.denied_interval
+#print axioms CapstanVerification.TransactionRevocation.revoke_after
+#print axioms CapstanVerification.TransactionRevocation.pending_decision
+#print axioms CapstanVerification.TransactionRevocation.restored_permission
+#print axioms CapstanVerification.TransactionRevocation.pending_batch
+#print axioms CapstanVerification.TransactionRevocation.pending_interval

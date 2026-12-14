@@ -179,3 +179,13 @@ The evaluator comparisons above cover the original fragment. The gate exists onl
 * Rejection preserves the state at the start of the rejected batch. For example, with five steps and four bytes, the four-request example commits and returns. A following empty batch cannot return and is rejected. The earlier value remains published and no later batch runs.
 
 This is per-batch admission. A caller requiring all-or-nothing execution across batches needs a separate contract. Batch boundaries are public inputs because they determine return costs. Changing principals, changing permissions, concurrent writers and recovery after interruption remain outside the model.
+
+### Revocation at batch boundaries
+
+[TransactionRevocation.lean](CapstanVerification/TransactionRevocation.lean) takes a public sequence of permission predicates for one owner. Each batch uses its indexed predicate throughout. A constant schedule reproduces the earlier series exactly. Equal public histories still follow under the same schedule, starting index, phase, output state, batch boundaries and operation sequence.
+
+After any prefix, denying commit for the following batches preserves the committed value throughout that interval. This holds even if earlier work exhausted the budget. For a cell already in `commitDecided`, the stronger result holds that the **entire cell** stays unchanged for every finite request sequence during denial. The output and counters can still change.
+
+For example, write, prepare and decide in batch zero. Deny commit in batch one and restore permission in batch two. A fresh commit request in batch two publishes the staged value. The accumulated replies are 1, 1, 1, 0, 1. Restoring permission alone does not issue a request.
+
+The [database history contract](../../docs/database/TRANSACTION-HISTORY-SEMANTICS.md) already distinguishes cancellation before and after a commit decision. A caller cannot cancel a recorded decision after that boundary. This proof concerns permission to perform an operation in the in-memory model. It establishes neither durability nor eventual completion by a recovery service. The schedule is external and fixed across compared runs. Mid-batch changes, multiple principals and authorisation of recovery remain separate obligations.
