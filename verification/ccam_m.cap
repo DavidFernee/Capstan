@@ -1372,6 +1372,10 @@ bool ccam_m_validate_authorize(CCAMMCheck c, CCAMMResolved r, Map<int> fnames) {
             ok = ok && is[4].op == "ret" && is[4].regs[0] == o;
             ok = ok && is[5].op == "const_none" && is[5].regs[0] == o;
             ok = ok && is[6].op == "ret" && is[6].regs[0] == o;
+            // Review of #1132, H1: the result, grant and optional registers are none of the
+            // parameters and are distinct, so nothing overwrites a value P approved before the
+            // grant binds it.
+            ok = ok && ccam_m_fresh_regs(ccam_m_ints3(b, g, o), n);
         }
         if (!ok) { return ccam_m_fail(c, "authorize_shape"); }
     }
@@ -1440,6 +1444,11 @@ bool ccam_m_validate_binding(CCAMMCheck c, CCAMMResolved r, Map<int> fnames) {
         ok = is[2 * k].op == "const_b" && is[2 * k].flag && is[2 * k + 1].op == "ret" && is[2 * k + 1].regs[0] == rr;
         ok = ok && is[2 * k + 2].op == "const_b" && !is[2 * k + 2].flag && is[2 * k + 2].regs[0] == rr;
         ok = ok && is[2 * k + 3].op == "ret" && is[2 * k + 3].regs[0] == rr;
+        // H1's class: the comparison and result registers are no parameter and distinct.
+        List<int> dests = new List<int>();
+        dests.push(rr);
+        if (k > 0) { dests.push(cr); }
+        ok = ok && ccam_m_fresh_regs(dests, 2 * k);
         if (!ok) { return ccam_m_fail(c, "binding_shape"); }
     }
     for (int i = 0; i < r.functions.len(); i += 1) {
@@ -1514,12 +1523,31 @@ bool ccam_m_validate_prologue(CCAMMCheck c, CCAMMResolved r, Map<int> fnames, CC
         if (cp.args[j] != t[j]) { ok = false; }
     }
     ok = ok && ccam_m_is_check(r, is[k + 3], cp.regs[0], 367);
+    // H1's class: the field copies and both results are no parameter and distinct, so the
+    // prologue cannot overwrite an argument before it is compared or used.
+    if (ok) {
+        List<int> dests = ccam_m_ints_copy(t);
+        dests.push(cb.regs[0]);
+        dests.push(cp.regs[0]);
+        ok = ccam_m_fresh_regs(dests, f.parameter_count);
+    }
     if (!ok) { return ccam_m_fail(c, "protected_prologue"); }
     return true;
 }
 
 bool ccam_m_is_check(CCAMMResolved r, CCAMMInstr ins, int cond, int cwe) {
     return ins.op == "check" && ins.regs[0] == cond && r.diagnostics[ins.imm].cwe == cwe;
+}
+
+// Registers that are all at or above `first` (no parameter) and pairwise distinct.
+bool ccam_m_fresh_regs(List<int> rs, int first) {
+    for (int i = 0; i < rs.len(); i += 1) {
+        if (rs[i] < first) { return false; }
+        for (int j = 0; j < i; j += 1) {
+            if (rs[j] == rs[i]) { return false; }
+        }
+    }
+    return true;
 }
 
 bool ccam_m_is_identity(List<int> args, int n) {
