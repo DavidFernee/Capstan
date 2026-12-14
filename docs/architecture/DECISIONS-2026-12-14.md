@@ -94,4 +94,6 @@ David Fernée made these decisions in his conversation with the Claude review se
      at H = 2 fail closed at run time if the source does worse.
 6. **Train #1142 (#1138) landed past the merge train's macOS hold** (20:00). The hold was caused
    by the weekly entropy measurement above, not by main's own CI. The merge train is being
-   changed so that its macOS hold considers only main's CI workflows.
+   changed so that its macOS hold considers only main's CI workflows. Until that change is on
+   main, David approved (20:03) landing trains past the hold, on two conditions: every check on
+   the train is green, and main's own CI is green.
