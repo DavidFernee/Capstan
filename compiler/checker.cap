@@ -2496,6 +2496,12 @@ Type check_expr_kind(Checker c, Node e) {
             error_at(c.ctx, e, "", "'" + e.s + "' is an enum; write " + e.s + ".Variant");
             return typed(e, mk_type(TY_ERR));
         }
+        if (c.policies.has(e.s)) {
+            // There is no conversion from a named function to a function value, and for a policy
+            // there must never be one: a value could be called anywhere, later (decision 4).
+            error_at(c.ctx, e, "CWE-862", "policy '" + e.s + "' is not a value: a policy may be called only by another policy or by authorize, and a function value could be called anywhere");
+            return typed(e, mk_type(TY_ERR));
+        }
         error_at(c.ctx, e, "", "unknown variable '" + e.s + "'" + suggest(e.s, visible_names(c)));
         return typed(e, mk_type(TY_ERR));
     }
@@ -5025,7 +5031,7 @@ Type check_call(Checker c, Node e) {
         return ty_of(fnode);
     }
     if (c.policies.has(f)) {
-        error_at(c.ctx, e, "CWE-862", "policies are not called directly; use authorize " + f + "(...) to obtain a grant");
+        error_at(c.ctx, e, "CWE-862", "policy '" + f + "' may be called only by another policy (in its own body, not in a closure) or by authorize: its answer reveals what it reads, a bit at each call; use authorize " + f + "(...) to obtain a grant");
         return mk_type(TY_ERR);
     }
     for (int i = 0; i < e.kids.len(); i += 1) { check_expr(c, e.kids[i]); }
@@ -7738,7 +7744,8 @@ void check_fn(Checker c, Node f) {
     }
     c.ret = rt;
     c.depth = 0;
-    c.privileged = f.s2 != "";
+    // A copy of a policy, which only policies call, reads what the policy reads.
+    c.privileged = f.s2 != "" || is_policy_copy(f.s);
     c.fn_name = f.s;
     push_scope(c);
     bind_params(c, f);
@@ -7804,7 +7811,9 @@ bool visible_from(List<bool> seachest, Node decl, int use_file) {
 void need_visible(Ctx ctx, VisScope sc, Map<Node> named, string name, Node at, string kind) {
     if (let d = named.get(name)) {
         if (!visible_from(sc.seachest, d, at.file)) {
-            error_at(ctx, at, "CAP-PRIVATE", kind + " '" + name + "' is private to " + ctx.files[d.file] + "; mark its declaration `export` to use it from another file");
+            string what = kind;
+            if (d.k == N_POLICY) { what = "policy"; }
+            error_at(ctx, at, "CAP-PRIVATE", what + " '" + name + "' is private to " + ctx.files[d.file] + "; mark its declaration `export` to use it from another file");
         }
     }
 }
@@ -8304,6 +8313,9 @@ export struct Mono {
     Map<string> fn_keys;         // function-type enum name -> structural key of its types
     Map<int> fn_clash;           // name clashes between function types already reported
     bool in_temp;                // rewriting a declaration that is checked, then dropped
+    bool in_policy;              // rewriting a policy's body, or a copy of one (not a closure in it)
+    bool in_public;              // ... of a public policy
+    Map<Node> policy_src;        // policy name -> its declaration as written, before any rewriting
     List<Node> out;
     List<Node> work;             // instances still to rewrite
     int count;
@@ -10061,6 +10073,8 @@ Type? mono_expr(Mono m, MonoEnv env, Node e, Type? expected, int depth) {
             // an interface method: resolved to its impl for this instance's receiver type
         } else if (targs.len() > 0) {
             e.s = instantiate_fn(m, e, e.s, targs);
+        } else if (m.in_policy) {
+            if (let pq = m.policy_src.get(e.s)) { e.s = policy_copy(m, e, pq); }
         }
         if (let fd0 = concrete_decl(m, e.s)) { callee = fd0; }
         List<Type> ats = new List<Type>();
@@ -10302,6 +10316,10 @@ void mono_stmt(Mono m, MonoEnv env, Node n, int depth) {
 // A function, policy or test: parameters in scope, then the body.
 void mono_decl(Mono m, Node d) {
     m.in_temp = m.temp.has(d.s);
+    // A closure's function is not the policy it was written in: a policy called there stays a
+    // call that check_call() refuses.
+    m.in_policy = d.k == N_POLICY || is_policy_copy(d.s);
+    m.in_public = d.k == N_POLICY && d.s2 == "public";
     if (d.k != N_FN && d.k != N_POLICY && d.k != N_TEST) {
         mono_node(m, d, 0);
         return;
@@ -10325,6 +10343,72 @@ void mono_decl(Mono m, Node d) {
         }
     }
     for (int b = d.n; b < d.kids.len(); b += 1) { mono_stmt(m, env, d.kids[b], 1); }
+}
+
+// ---- policies called by policies (decision 4 of 14 December 2026) --------------------------
+// Only policies and `authorize` may call a policy: a policy reads sensitive data and answers
+// with a bool, so code that could ask it again and again would learn what it reads a bit at a
+// time (CWE-862). A call of a policy written directly in another policy's body (not in a closure
+// there, whose function is ordinary code that may outlive the call) is rewritten here into a
+// call of a copy of the called policy, `$policy$Q`, an ordinary function made from Q's text as
+// written. Every whole-program rule (a policy decides and does not act, blocking, locks,
+// constant order, labels, the witness and symbolic evaluators, the privilege closure) then
+// follows it like any function a policy calls, and both backends compile it like one. No program
+// can write the name, so only policies call it; check_fn() lets it read sensitive fields, as
+// the policy it copies may. Any other call of a policy is left as written and refused by
+// check_call(). A public policy grants every request and may be named only by a route, so it
+// neither calls a policy nor is called by one.
+// Drops each diagnostic from index `from` on that repeats one reported before `from`.
+void drop_repeated_diags(Ctx ctx, int from) {
+    List<Diag> fresh = new List<Diag>();
+    for (int i = from; i < ctx.diags.len(); i += 1) {
+        Diag d = ctx.diags[i];
+        bool repeat = false;
+        for (int j = 0; j < from && !repeat; j += 1) {
+            Diag e = ctx.diags[j];
+            repeat = e.file == d.file && e.line == d.line && e.col == d.col && e.error == d.error && e.code == d.code && e.msg == d.msg;
+        }
+        if (!repeat) { fresh.push(d); }
+    }
+    while (ctx.diags.len() > from) { ctx.diags.pop(); }
+    for (int k = 0; k < fresh.len(); k += 1) { ctx.diags.push(fresh[k]); }
+}
+
+export bool is_policy_copy(string name) {
+    return name.len() > 8 && name.slice(0, 8) == "$policy$";
+}
+
+bool calls_a_policy(Node n, Map<int> pnames, int depth) {
+    if (depth > 4000) { return true; }
+    if (n.k == N_CALL && pnames.has(n.s)) { return true; }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        if (calls_a_policy(n.kids[i], pnames, depth + 1)) { return true; }
+    }
+    return false;
+}
+
+string policy_copy(Mono m, Node at, Node q) {
+    if (q.s2 == "public") {
+        error_at(m.ctx, at, "CWE-862", "public policy '" + q.s + "' grants every request, so it may be named only by a route; a policy may not call it");
+        return q.s;
+    }
+    if (m.in_public) {
+        error_at(m.ctx, at, "CWE-862", "a public policy may not call policy '" + q.s + "': its answer is served to anyone, so what '" + q.s + "' reads would be served a bit at a time");
+        return q.s;
+    }
+    string name = "$policy$" + q.s;
+    if (m.decl_of.has(name)) { return name; }
+    Node fn = subst_node(m, q, new List<string>(), new List<Type>());
+    fn.k = N_FN;
+    fn.s = name;
+    fn.s2 = "";
+    fn.ty = mk_type(TY_BOOL);
+    m.out.push(fn);
+    m.work.push(fn);
+    m.concrete.set(name, 1);
+    m.decl_of.set(name, fn);
+    m.display.set(name, q.s);
+    return name;
 }
 
 // Whether a declaration uses closures or function types (so the instantiation pass must run).
@@ -10365,7 +10449,19 @@ MonoResult monomorphise(Ctx ctx, List<Node> decls) {
     for (int i = 0; i < decls.len(); i += 1) {
         if (is_generic_decl(decls[i]) || decls[i].k == N_INTERFACE || decls[i].k == N_IMPL || has_closure(decls[i], 0)) { any = true; }
     }
-    Mono m = new Mono{ctx: ctx, gstructs: new Map<Node>(), gfns: new Map<Node>(), made: new Map<string>(), per_generic: new Map<int>(), concrete: new Map<int>(), decl_of: new Map<Node>(), inst_generic: new Map<string>(), inst_args: new Map<List<Type>>(), display: new Map<string>(), temp: new Map<int>(), ifaces: new Map<Node>(), impls: new Map<int>(), try_count: 0, closure_count: 0, fn_sigs: new Map<List<Type>>(), fn_keys: new Map<string>(), fn_clash: new Map<int>(), fn_variants: new Map<List<Node>>(), in_temp: false, out: new List<Node>(), work: new List<Node>(), count: 0};
+    Mono m = new Mono{ctx: ctx, gstructs: new Map<Node>(), gfns: new Map<Node>(), made: new Map<string>(), per_generic: new Map<int>(), concrete: new Map<int>(), decl_of: new Map<Node>(), inst_generic: new Map<string>(), inst_args: new Map<List<Type>>(), display: new Map<string>(), temp: new Map<int>(), ifaces: new Map<Node>(), impls: new Map<int>(), try_count: 0, closure_count: 0, fn_sigs: new Map<List<Type>>(), fn_keys: new Map<string>(), fn_clash: new Map<int>(), fn_variants: new Map<List<Node>>(), in_temp: false, in_policy: false, in_public: false, policy_src: new Map<Node>(), out: new List<Node>(), work: new List<Node>(), count: 0};
+    // Decision 4 of 14 December 2026: a policy may be called by another policy. Each policy is
+    // kept as written, so that a policy another one calls is copied from its own text (below).
+    Map<int> pnames = new Map<int>();
+    for (int pj = 0; pj < decls.len(); pj += 1) {
+        if (decls[pj].k == N_POLICY && decls[pj].s != "") { pnames.set(decls[pj].s, 1); }
+    }
+    for (int pk = 0; pk < decls.len(); pk += 1) {
+        if (decls[pk].k == N_POLICY && decls[pk].s != "" && !m.policy_src.has(decls[pk].s)) {
+            m.policy_src.set(decls[pk].s, subst_node(m, decls[pk], new List<string>(), new List<Type>()));
+            if (calls_a_policy(decls[pk], pnames, 0)) { any = true; }
+        }
+    }
     for (int j = 0; j < decls.len(); j += 1) {
         Node d = decls[j];
         if (d.k == N_INTERFACE) {
@@ -10822,7 +10918,13 @@ Wit check_concrete(Checker c, List<Node> decls, bool need_main) {
     }
     for (int i4 = 0; i4 < decls.len(); i4 += 1) {
         Node d4 = decls[i4];
-        if (d4.k == N_FN) { check_fn(c, d4); }
+        if (d4.k == N_FN && is_policy_copy(d4.s)) {
+            // A copy of a policy is its text checked again: what it reports, the policy has
+            // reported already (it comes earlier in decls), so only what is new is kept.
+            int seen0 = c.ctx.diags.len();
+            check_fn(c, d4);
+            drop_repeated_diags(c.ctx, seen0);
+        } else if (d4.k == N_FN) { check_fn(c, d4); }
         if (d4.k == N_POLICY) {
             c.fn_name = "";
             check_params(c, d4);

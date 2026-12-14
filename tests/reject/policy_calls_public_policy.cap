@@ -1,0 +1,14 @@
+// expect: error[CWE-862]: public policy 'Anyone' grants every request, so it may be named only by a route; a policy may not call it
+// spec: auth.policy
+// Decision 4 of 14 December 2026, with the decisions of 10 December: a public policy may be
+// named only by a route, so no policy calls one.
+struct Request { string user; int id; }
+struct HomeArgs { string user; }
+public policy Anyone(string user) { return true; }
+policy IsAda(string user) { return Anyone(user) && user == "ada"; }
+test "deny" { assert_denied IsAda("bob"); }
+HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
+public struct Page { string title; }
+Page home(string user) { return new Page{title: "Home"}; }
+route GET "/" public policy Anyone load load_home handle home;
+int main() { return 0; }
