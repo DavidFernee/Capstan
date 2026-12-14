@@ -133,16 +133,20 @@ whenever any shard did not pass, so they are set aside with the shards they refl
 - *`main`'s tip.* Each run also looks at `main`'s tip. macOS jobs GitHub never started there are
   re-run one by one (at most twice; if spent or every request is refused, reported once), and a
   macOS job that ran and failed there is reported once. Either holds all trains until macOS passes.
-  Only runs of workflows that test `main`'s code count, whatever event started them: the
-  nightly full `ci` run holds like its push run. A run of a workflow that, as of the tip, runs
-  neither on pull requests (and so in trains) nor on pushes to `main` (seachest-entropy, release)
-  is set aside and logged, never re-run, and never holds. A run is set aside only when it is
-  identified as such; a check run with no Actions run, one GitHub does not list, or a workflow
-  that cannot be read is kept, and a listing that cannot be read holds. The runs are looked up
-  only when a macOS job on the tip did not pass.
+  Every workflow counts, whatever event started its run (the nightly full `ci` run holds like its
+  push run; `release.yml` and any workflow not known to the tool count too), except the
+  measurement workflows in `SET_ASIDE`: today only `seachest-entropy.yml`, whose statistical
+  tests can fail on a runner's hardware whatever the code. Its runs are set aside, logged and never
+  re-run, and only when positively identified: GitHub Actions' check run (app `github-actions`)
+  whose details URL names a run that the full listing of the commit's workflow runs shows with
+  the tip's head sha, the check run's own check suite and a path in `SET_ASIDE`. A run that cannot
+  be identified that way, or a listing that cannot be read, is kept (and holds); a never-started
+  macOS job that could not be identified is not re-run on a guess, and the hold asks for it to be
+  checked by hand. A test pins `SET_ASIDE` against `.github/workflows/`, so adding to it is a
+  deliberate change. The runs are looked up only when a macOS job on the tip did not pass.
 - *`main` is red.* Before building a train the tool refuses while a check on `main`'s tip is red,
-  with the same scope: a red run of a workflow that tests `main`'s code (any event) stops building;
-  a red measurement run (seachest-entropy) does not. Unidentified runs count (fail closed).
+  with the same scope: a red run of any workflow but those in `SET_ASIDE` (any event) stops
+  building; a red `seachest-entropy` run does not. Unidentified runs count (fail closed).
 - *One run at a time, on one worker.* An acting run takes an exclusive lock
   (`merge-train.lock` in the clone's common git directory, shared by its worktrees) and exits if
   another run holds it, so two runs cannot both pass the checks above and land. The lock is
