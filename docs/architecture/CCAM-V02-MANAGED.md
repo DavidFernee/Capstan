@@ -96,6 +96,8 @@ field may be **private to** a module, which must be the record's own; every fiel
 record is private to its module. The validator **derives** who may do what from these
 declarations alone; the program supplies no lists of permitted functions:
 
+- a variant group lists only records declared in its own module (`variant_member_module`), so
+  no module can reach another's opaque, private or linear record through a group it declares;
 - `new_record` of an opaque or linear record, or of a record with a private field, only in a
   function of the declaring module (SPEC: no struct literal of these outside their file);
   `new_record` of a member of an opaque group, and `as_group` into an opaque group, only in the
@@ -152,8 +154,10 @@ policy P (SPEC's `Grant<P>`), and a record may be `sensitive`. The validator che
 - **every call of a protected function checks its grant** (review of #1132, B2; the
   coordinator's option a): protected(P) begins with a fixed prologue that reads each field of
   the grant, calls the generated binding policy `P$bound` on the fields and the arguments bound
-  to them (every other parameter bound to exactly one role; a role the function does not take
-  compares the field with itself), `check`s the result with a CWE-639 diagnostic, calls P on
+  to them (the mapping is canonical, as the lowering takes it from the source: for each type, the
+  function's i-th parameter of that type binds P's i-th role of that type; it takes every role of
+  a repeated type or none, SPEC's CWE-639 rule; a role it does not take compares the field with
+  itself; every parameter binds a role; otherwise `protected_roles`), `check`s the result with a CWE-639 diagnostic, calls P on
   the grant's fields again and `check`s that with a CWE-367 diagnostic; nothing precedes it,
   and nothing after it calls P or `P$bound` (`protected_prologue`, `policy_called`).
   `P$bound` (role `bound`, naming P) is the only one for P, in P's module (`binding_duplicate`,

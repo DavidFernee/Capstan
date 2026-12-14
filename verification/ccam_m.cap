@@ -740,6 +740,10 @@ bool ccam_m_validate_descriptors(CCAMMCheck c, CCAMMProgram p, Map<int> names, L
                 if (let k = names.get(d.members[m])) {
                     if (out[k].kind != CCAM_M_DESC_RECORD) { return ccam_m_fail(c, "variant_member_not_record"); }
                     if (out[k].grant_of != "") { return ccam_m_fail(c, "grant_stored"); }
+                    // Review of #1137: a group lists only records declared in its own module, so
+                    // another module cannot make an opaque, private or linear record a "variant"
+                    // and build or open it through the group's exemptions.
+                    if (out[k].module != r.module) { return ccam_m_fail(c, "variant_member_module"); }
                     for (int q = 0; q < r.members.len(); q += 1) {
                         if (r.members[q] == k) { return ccam_m_fail(c, "duplicate_variant_member"); }
                     }
@@ -1501,20 +1505,39 @@ bool ccam_m_validate_prologue(CCAMMCheck c, CCAMMResolved r, Map<int> fnames, CC
     }
     CCAMMInstr cb = is[k];
     bool ok = cb.op == "call" && cb.name == r.functions[bi].name && cb.has_dst && cb.args.len() == 2 * k;
-    List<int> used = new List<int>(f.parameter_count, 0);
     for (int j = 0; j < k && ok; j += 1) {
         if (cb.args[j] != t[j]) { ok = false; }
-        int x = cb.args[k + j];
-        if (x != t[j]) {
-            if (x < 1 || x >= f.parameter_count || !ccam_m_type_eq(f.types[x], pol.types[j])) {
-                ok = false;
-            } else {
-                used[x] = used[x] + 1;
+    }
+    if (!ok) { return ccam_m_fail(c, "protected_prologue"); }
+    // Review of #1132 (role binding): the mapping from F's parameters to P's roles is fixed, as
+    // the lowering takes it from the source. For each type, F's i-th parameter of that type (after
+    // the grant) binds P's i-th role of that type; F takes every role of a type or none of them
+    // (SPEC, CWE-639: "must take all policy parameters of type T or none"); a role F does not take
+    // compares the grant field with itself; and every parameter of F binds a role.
+    for (int j = 0; j < k; j += 1) {
+        int nth = 0;
+        int roles_of_t = 0;
+        for (int q = 0; q < k; q += 1) {
+            if (ccam_m_type_eq(pol.types[q], pol.types[j])) {
+                if (q < j) { nth += 1; }
+                roles_of_t += 1;
             }
         }
+        List<int> params_of_t = new List<int>();
+        for (int x = 1; x < f.parameter_count; x += 1) {
+            if (ccam_m_type_eq(f.types[x], pol.types[j])) { params_of_t.push(x); }
+        }
+        if (params_of_t.len() != 0 && params_of_t.len() != roles_of_t) { return ccam_m_fail(c, "protected_roles"); }
+        int want = t[j];
+        if (params_of_t.len() != 0) { want = params_of_t[nth]; }
+        if (cb.args[k + j] != want) { return ccam_m_fail(c, "protected_roles"); }
     }
-    for (int x = 1; x < f.parameter_count && ok; x += 1) {
-        if (used[x] != 1) { ok = false; }
+    for (int x = 1; x < f.parameter_count; x += 1) {
+        bool bound = false;
+        for (int j = 0; j < k; j += 1) {
+            if (cb.args[k + j] == x) { bound = true; }
+        }
+        if (!bound) { return ccam_m_fail(c, "protected_roles"); }
     }
     ok = ok && ccam_m_is_check(r, is[k + 1], cb.regs[0], 639);
     CCAMMInstr cp = is[k + 2];
