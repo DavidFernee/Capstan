@@ -1464,6 +1464,56 @@ class MacosHoldScope(unittest.TestCase):
             self.assertIn("test (ubuntu-latest, gcc, rest) (failure)", red[0])
             self.assertNotIn("assess", red[0])
 
+    def test_build_scope_covers_every_job(self):
+        # The only red seachest-entropy job is Linux-named: build must still set it aside (a
+        # macOS-only scope would keep it and refuse to build).
+        gh = self.eligible()
+        CapacityChecks({}).install(gh, MAIN)
+        bad = run_("assess (ubuntu-latest, 2097152 words, 4096 steps, run 1)", "failure", run_id=66)
+        gh.checks_[MAIN] = (gh.checks_[MAIN][0] + [bad], [])
+        gh.runs[MAIN].append({"id": 66, "path": ENTROPY, "event": "schedule", "head_sha": MAIN,
+                              "check_suite_id": suite_of(66)})
+        built, logs = self.built(gh)
+        self.assertTrue(built, logs)
+        self.assertTrue(any("not considered" in l and bad["name"] in l for l in logs), logs)
+        # The same job from ci (a workflow that counts) stops building.
+        gh.runs[MAIN][-1]["path"] = ".github/workflows/ci.yml"
+        self.assertFalse(self.built(gh)[0])
+
+    def test_unclassified_holds_are_reported_once(self):
+        gh = self.eligible()
+        CapacityChecks({}).install(gh, MAIN)
+        self.entropy(gh, listed=False)
+        self.holds(gh)
+        self.holds(gh)
+        notes = [b for b in self.coord(gh) if "could not be identified" in b]
+        self.assertEqual(len(notes), 1, self.coord(gh))
+        self.assertIn("capture (macos-latest", notes[0])
+        self.assertIn(mt.MACOS_TIP_UNCLASSIFIED_MARKER.format(sha=MAIN, what="unidentified"), notes[0])
+        gh = self.eligible()
+        CapacityChecks({}).install(gh, MAIN)
+        self.entropy(gh)
+        self.fail_listing(gh)
+        self.holds(gh)
+        self.holds(gh)
+        notes = [b for b in self.coord(gh) if "Could not read the workflow runs" in b]
+        self.assertEqual(len(notes), 1, self.coord(gh))
+        self.assertIn("HTTP 502", notes[0])
+
+    def test_truncated_listing_is_logged(self):
+        gh = self.eligible()
+        CapacityChecks({}).install(gh, MAIN)
+        self.entropy(gh)
+        filler = [{"id": 9000 + i, "path": ".github/workflows/ci.yml", "event": "push",
+                   "head_sha": MAIN, "check_suite_id": 1} for i in range(mt.TIP_RUNS_LIMIT)]
+        gh.runs[MAIN] = filler + gh.runs[MAIN]
+        get_all = gh.get_all
+        gh.get_all = lambda path, key=None, limit=3000: get_all(path, key=key, limit=limit)[:limit]
+        logs = []
+        holds = self.holds(gh, logs)
+        self.assertTrue(any("truncated" in l for l in logs), logs)
+        self.assertTrue(any("assess (macos-latest" in h for h in holds), holds)  # kept
+
     def test_build_fails_closed_on_unidentified_runs(self):
         # (Not a regression test: the tool before this scope stopped here too, for every run.)
         gh = self.eligible()

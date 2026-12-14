@@ -142,8 +142,9 @@ whenever any shard did not pass, so they are set aside with the shards they refl
   the tip's head sha, the check run's own check suite and a path in `SET_ASIDE`. A run that cannot
   be identified that way, or a listing that cannot be read, is kept (and holds); a never-started
   macOS job that could not be identified is not re-run on a guess, and the hold asks for it to be
-  checked by hand. A test pins `SET_ASIDE` against `.github/workflows/`, so adding to it is a
-  deliberate change. The runs are looked up only when a macOS job on the tip did not pass.
+  checked by hand. Both that hold and an unreadable listing are reported once on #1033, and a
+  listing cut off at the tool's limit is logged. A test pins `SET_ASIDE` against
+  `.github/workflows/`, so adding to it is a deliberate change. The runs are looked up only when a macOS job on the tip did not pass.
 - *`main` is red.* Before building a train the tool refuses while a check on `main`'s tip is red,
   with the same scope: a red run of any workflow but those in `SET_ASIDE` (any event) stops
   building; a red `seachest-entropy` run does not. Unidentified runs count (fail closed).

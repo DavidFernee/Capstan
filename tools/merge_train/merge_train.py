@@ -236,6 +236,10 @@ MACOS_UNRUN_MARKER = "<!-- merge-train-macos-unrun:{sha}:{what} -->"
 MACOS_DISPATCH_FAILED_MARKER = "<!-- merge-train-macos-dispatch-failed:{sha}:{path} -->"
 MACOS_RERUN_FAILED_MARKER = "<!-- merge-train-macos-rerun-failed:{sha}:{what} -->"
 MACOS_DEBT_UNREADABLE_MARKER = "<!-- merge-train-macos-debt-unreadable:{sha} -->"
+# main's tip: the workflow-run listing could not be read ("listing"), or a never-started macOS job
+# could not be identified and was not re-run ("unidentified").
+MACOS_TIP_UNCLASSIFIED_MARKER = "<!-- merge-train-macos-tip-unclassified:{sha}:{what} -->"
+TIP_RUNS_LIMIT = 3000  # workflow runs read for one commit; past it, unlisted runs are kept
 
 
 def _branch_matches(patterns, branch="main"):
@@ -1067,6 +1071,7 @@ class Run:
         set_aside, errors, unclassified = [], [], set()
         if scope is not None:
             runs, set_aside, errors, unclassified = scope(sha, runs)
+        scope_errors = list(errors)
         cap, cap_errors = capacity_cancelled(self.gh, runs)
         errors = errors + cap_errors
         waivable = {}
@@ -1088,7 +1093,7 @@ class Run:
         eff, waived = effective_runs(runs, set(waivable))
         return {"runs": runs, "statuses": statuses, "effective": eff, "waived": waived,
                 "capacity": cap, "waivable": waivable, "errors": errors, "set_aside": set_aside,
-                "unclassified": unclassified,
+                "unclassified": unclassified, "scope_errors": scope_errors,
                 "state": checks_state(eff, statuses)}
 
     def workflow_path(self, run_id):
@@ -1130,7 +1135,12 @@ class Run:
         if not doubtful:
             return runs, [], [], set()
         try:
-            listed = self.gh.get_all("actions/runs?head_sha=%s" % sha, key="workflow_runs")
+            listed = self.gh.get_all("actions/runs?head_sha=%s" % sha, key="workflow_runs",
+                                     limit=TIP_RUNS_LIMIT)
+            if len(listed) >= TIP_RUNS_LIMIT:
+                # Runs past the limit are not listed, so their check runs are kept (fail closed).
+                self.log("main's tip %s: the workflow-run listing was truncated at %d runs; runs "
+                         "past it are kept" % (sha[:12], len(listed)))
             by_id = {w["id"]: w for w in listed if isinstance(w, dict) and "id" in w}
         except (RuntimeError, KeyError, TypeError, ValueError) as e:
             return runs, [], ["workflow runs of main's tip: %s" % e], {r.get("id") for r in doubtful}
@@ -1592,7 +1602,15 @@ class Run:
             holds.append("macOS debts unreadable: %s" % e)
         j = self.judge(main_sha, scope=self.tip_scope)
         if j["set_aside"]:
-            self.log("macOS on main's tip: not considered (measurement workflows, SET_ASIDE): %s" % ", ".join(sorted(j["set_aside"])))
+            self.log("macOS on main's tip: not considered (measurement workflows, SET_ASIDE): %s"
+                     % ", ".join(sorted(j["set_aside"])))
+        if j["scope_errors"]:
+            self.report_once(MACOS_TIP_UNCLASSIFIED_MARKER.format(sha=main_sha, what="listing"),
+                             "%s Could not read the workflow runs of `main` at `%s` (%s), so its "
+                             "macOS jobs cannot be told apart from measurement runs. Every job "
+                             "counts and nothing is re-run; no train is built or landed until "
+                             "they can be read." % (WORKER_PREFIX, main_sha,
+                                                    "; ".join(j["scope_errors"])[:300]))
         if j["errors"]:
             holds.append("macOS jobs on main's tip could not be classified (%s)" % "; ".join(j["errors"]))
         red = macos_failures(j["runs"])
@@ -1604,6 +1622,12 @@ class Run:
         unknown = {rid: x for rid, x in j["capacity"].items() if rid in j["unclassified"]}
         if unknown:
             # Kept (fail closed), but never re-run on a guess: it could be a measurement job.
+            self.report_once(MACOS_TIP_UNCLASSIFIED_MARKER.format(sha=main_sha, what="unidentified"),
+                             "%s GitHub never started %s on `main` at `%s`, and the workflow run "
+                             "of each could not be identified, so they are not re-run. No train "
+                             "is built or landed until they pass; please check and re-run them by "
+                             "hand." % (WORKER_PREFIX, ", ".join("`%s`" % n for n in sorted(
+                                 x.get("name") or str(x["id"]) for x in unknown.values())), main_sha))
             holds.append("main's tip: GitHub never started %s, and its workflow run could not be "
                          "identified; not re-run: please check it by hand" % ", ".join(
                              sorted(x.get("name") or str(x["id"]) for x in unknown.values())))
