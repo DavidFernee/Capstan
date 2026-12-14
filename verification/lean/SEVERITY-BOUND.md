@@ -115,3 +115,35 @@ The remaining Capstan obligation is to derive impact bounds from independently s
 | Every finite request list produces exactly as many responses as requests. | Specify a workload and service deadline. The model has no scheduler, failures of external services or elapsed time. |
 
 No subsequent system is modelled. All six impact classifications remain unassigned. This pilot does not establish a CVSS ceiling, authorise disclosure, change the language or bind CCAM to a new representation.
+
+## SB-1B pilot • bounded replies
+
+[TransactionOutput.lean](CapstanVerification/TransactionOutput.lean) adds a fixed public permission predicate for one principal and one resource. Each attempt costs one abstract output step and one byte, including rejection. A candidate cell becomes visible only when the reply advances. A trap preserves the current cell and ends the batch. Earlier successes remain visible.
+
+* A committed value can change only on an allowed commit from the decision phase with a successful positive reply. Denying commit throughout preserves that value across the batch.
+* A finite batch completes exactly when remaining steps and remaining bytes each cover the request count. Instruction exhaustion takes priority. Output exhaustion consumes one step. With four steps, write, prepare, decide and commit succeed with four bytes. Three bytes leave the old committed value and the decision pending.
+* Equal public phase, operations, policy and initial output machine yield equal public outcomes across private payloads. A deterministic receiver folding those bytes from the same state agrees in both runs. Both runs may still cause effects.
+
+These are model assumptions about visibility and publication. Deployment still requires authority provenance, persistence, real I/O and scheduling semantics, and a refinement proof for compiled transactions. No CVSS impact is assigned.
+
+### Evaluator comparison
+
+From the repository root with Lean and the test compiler available, run in a clean checkout under Bash.
+
+```bash
+set -e
+make -j3 build/capstanc-test
+bin/capstan-test test verification/ccam_assurance_transition_tests.cap
+(
+  cd verification/lean
+  lake build CapstanVerification --wfail
+  lake env lean AxiomAudit.lean
+  generated=$(mktemp ../reply_XXXXXXXX.cap)
+  trap 'rm -f "$generated"' EXIT
+  lake env lean --run TransactionOutputCheck.lean > "$generated"
+  test "$(grep -c '^    check_reply' "$generated")" = 1116
+  ../../bin/capstan-test test "$generated"
+)
+```
+
+The generator uses writes and out-of-phase commits to produce every binary reply sequence of length 0 through 4. For each of 31 sequences, fuel and capacity independently range from 0 through 5. All 1,116 comparisons passed for halt status, trap, steps and exact bytes. The existing transition suite passed 55 tests including imports. The generated suite passed 83 including imports. Counts overlap. The Capstan evaluator executes only the byte emissions, stopping before the trailing return. This checks bounded output behaviour alone.

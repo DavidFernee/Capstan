@@ -25,6 +25,7 @@ import CapstanVerification.SB1
 import CapstanVerification.SB2
 import CapstanVerification.SB34
 import CapstanVerification.TransactionObservations
+import CapstanVerification.TransactionOutput
 import CapstanVerification.GenerationalHandles
 import CapstanVerification.CollectorSemantics
 import CapstanVerification.ReferenceSemantics
@@ -484,3 +485,19 @@ import CapstanVerification.InjectionValue
 #print axioms CapstanVerification.TransactionObservations.abort_example
 #print axioms CapstanVerification.TransactionObservations.no_commit_preserves
 #print axioms CapstanVerification.TransactionObservations.phase_observable
+#print axioms CapstanVerification.TransactionOutput.denied
+#print axioms CapstanVerification.TransactionOutput.trap_preserves_cell
+#print axioms CapstanVerification.TransactionOutput.authorized_publication
+#print axioms CapstanVerification.TransactionOutput.no_authority_no_change
+#print axioms CapstanVerification.TransactionOutput.projected
+#print axioms CapstanVerification.TransactionOutput.erase_payload
+#print axioms CapstanVerification.TransactionOutput.noninterference
+#print axioms CapstanVerification.TransactionOutput.emit_cost
+#print axioms CapstanVerification.TransactionOutput.emit_fits
+#print axioms CapstanVerification.TransactionOutput.visible_fits
+#print axioms CapstanVerification.TransactionOutput.batch_fits
+#print axioms CapstanVerification.TransactionOutput.receiver_agreement
+#print axioms CapstanVerification.TransactionOutput.output_full
+#print axioms CapstanVerification.TransactionOutput.steps_full
+#print axioms CapstanVerification.TransactionOutput.exact_fit
+#print axioms CapstanVerification.TransactionOutput.one_byte_short

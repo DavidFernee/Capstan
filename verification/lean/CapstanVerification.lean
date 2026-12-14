@@ -21,6 +21,7 @@ import CapstanVerification.SB1
 import CapstanVerification.SB2
 import CapstanVerification.SB34
 import CapstanVerification.TransactionObservations
+import CapstanVerification.TransactionOutput
 import CapstanVerification.InjectionChecker
 import CapstanVerification.InjectionSinks
 import CapstanVerification.InjectionValue
