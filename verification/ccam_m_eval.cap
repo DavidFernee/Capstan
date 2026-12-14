@@ -940,10 +940,12 @@ bool ccam_m_exec_effect(CCAMMMachine m, CCAMMInstr ins) {
         return true;
     }
     if (op == "exit") {
-        // Exit codes outside 0..255 have no meaning the profile states (Q-E3, review finding M2).
+        // G2-17 (decision 2 of 14 December, matching the language's decision 3): a status
+        // outside 0..255 is a failed run-time check (CWE-681, status 101), since the
+        // environment would see only its low 8 bits and 256 would report success.
         int code = ccam_m_get(m, ins.args[0]).i;
         if (code < 0 || code > 255) {
-            ccam_m_fault_at(m, "effect_failed", "undecided:Q-E3");
+            ccam_m_fault_at(m, "exit_status", "CWE-681");
             return false;
         }
         m.halted = true;
@@ -1052,6 +1054,35 @@ export int ccam_m_steps(CCAMMMachine m) { return m.steps; }
 export int ccam_m_peak_reachable(CCAMMMachine m) { return m.peak_reachable; }
 
 export int ccam_m_heap_objects(CCAMMMachine m) { return m.heap.len(); }
+
+// G2-17: the process status and standard-error text of a finished run, as the language's
+// runtime gives them (§10). `mapped` is false while the machine runs, for a `bool` result, and
+// for the trap codes whose source message this evaluator does not yet produce.
+export struct CCAMMStatus {
+    bool mapped;
+    int status;
+    string stderr;
+}
+
+export const string CCAM_M_EXIT_STATUS_MESSAGE = "runtime check failed: exit status outside 0..255 [CWE-681 prevented]";
+export const string CCAM_M_MAIN_STATUS_MESSAGE = "runtime check failed: main returned an exit status outside 0..255 [CWE-681 prevented]";
+
+export CCAMMStatus ccam_m_status(CCAMMMachine m) {
+    CCAMMOutcome o = m.outcome;
+    if (o.kind == CCAM_M_OUT_HALT_VOID) { return new CCAMMStatus{mapped: true, status: 0, stderr: ""}; }
+    if (o.kind == CCAM_M_OUT_EXIT) { return new CCAMMStatus{mapped: true, status: o.value, stderr: ""}; }
+    if (o.kind == CCAM_M_OUT_HALT && m.program.functions[m.program.entry].return_type.kind == CCAM_M_INT && !m.program.functions[m.program.entry].return_type.optional) {
+        // The value main returns is its status, with the same range as exit.
+        if (o.value < 0 || o.value > 255) {
+            return new CCAMMStatus{mapped: true, status: 101, stderr: CCAM_M_MAIN_STATUS_MESSAGE + "\n"};
+        }
+        return new CCAMMStatus{mapped: true, status: o.value, stderr: ""};
+    }
+    if (o.kind == CCAM_M_OUT_TRAP && o.trap == "exit_status") {
+        return new CCAMMStatus{mapped: true, status: 101, stderr: CCAM_M_EXIT_STATUS_MESSAGE + "\n"};
+    }
+    return new CCAMMStatus{mapped: false, status: -1, stderr: ""};
+}
 
 export CCAMMOutcome ccam_m_outcome(CCAMMMachine m) {
     CCAMMOutcome o = m.outcome;

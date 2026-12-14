@@ -449,20 +449,60 @@ test "v0.2-M eval: v0.1 extensions are not v0.1" {
     assert(ccam_m_validate(ccam_m_from_v01(fns, 0)).error == "unknown_opcode");
 }
 
-test "v0.2-M eval: exit codes outside 0..255 are undecided (Q-E3)" {
+// G2-17: the codes and statuses of the language's tests (#1134: tests/runtime/exit_status_*,
+// main_status_*, tests/native/exit_status.cap): 0, 255, 256, -1, 2^32 and INT_MAX.
+test "v0.2-M eval: an exit status outside 0..255 is a failed run-time check (G2-17, CWE-681)" {
     List<int> codes = ccam_m_ints3(-1, 256, 255);
+    codes.push(0);
+    codes.push(4294967296);
+    codes.push(9223372036854775807);
     for (int i = 0; i < codes.len(); i += 1) {
         Prog g = prog(names("exit", "", "", ""), names("int", "", "", ""), "int");
         emit(g, ccam_m_const_i(1, codes[i]));
         emit(g, ccam_m_effect(0, false, 0, "exit", ccam_m_ints1(1)));
         emit(g, ccam_m_op1("ret", 1));
         CCAMMMachine m = run(g.p);
-        if (codes[i] == 255) {
-            assert(ccam_m_outcome(m).kind == CCAM_M_OUT_EXIT && ccam_m_outcome(m).value == 255);
+        CCAMMStatus st = ccam_m_status(m);
+        if (codes[i] == 255 || codes[i] == 0) {
+            assert(ccam_m_outcome(m).kind == CCAM_M_OUT_EXIT && ccam_m_outcome(m).value == codes[i]);
+            assert(st.mapped && st.status == codes[i] && st.stderr == "");
         } else {
-            assert(traps(m, "effect_failed", 1) && ccam_m_outcome(m).detail == "undecided:Q-E3");
+            assert(traps(m, "exit_status", 1) && ccam_m_outcome(m).detail == "CWE-681");
+            assert(st.mapped && st.status == 101);
+            assert(st.stderr == "runtime check failed: exit status outside 0..255 [CWE-681 prevented]\n");
         }
     }
+}
+
+test "v0.2-M eval: the value main returns is a status in 0..255 (G2-17, CWE-681)" {
+    List<int> codes = ccam_m_ints3(-1, 256, 255);
+    codes.push(0);
+    codes.push(4294967296);
+    codes.push(9223372036854775807);
+    for (int i = 0; i < codes.len(); i += 1) {
+        Prog g = prog(none_list(), names("int", "", "", ""), "int");
+        emit(g, ccam_m_const_i(0, codes[i]));
+        emit(g, ccam_m_op1("ret", 0));
+        CCAMMMachine m = run(g.p);
+        // The outcome keeps the whole result (differential tests compare it); the status is
+        // what the process reports.
+        assert(halts(m, codes[i]));
+        CCAMMStatus st = ccam_m_status(m);
+        if (codes[i] == 255 || codes[i] == 0) {
+            assert(st.mapped && st.status == codes[i] && st.stderr == "");
+        } else {
+            assert(st.mapped && st.status == 101);
+            assert(st.stderr == "runtime check failed: main returned an exit status outside 0..255 [CWE-681 prevented]\n");
+        }
+    }
+    Prog v = prog(none_list(), none_list(), "void");
+    emit(v, ccam_m_instr("ret_void"));
+    CCAMMStatus sv = ccam_m_status(run(v.p));
+    assert(sv.mapped && sv.status == 0 && sv.stderr == "");
+    // Other traps keep their own messages, which this evaluator does not yet produce.
+    Prog t = prog(none_list(), none_list(), "void");
+    emit(t, ccam_m_trap("stop"));
+    assert(!ccam_m_status(run(t.p)).mapped);
 }
 
 test "v0.2-M eval: v0.1 function names carry over (M-SUB-01)" {

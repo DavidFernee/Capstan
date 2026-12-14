@@ -422,7 +422,7 @@ capability field, and cannot be converted to anything.
 | `stdin` | `read_line(max)`, `read_bytes(n)` (results `bytes tainted?`) |
 | `args` | `arg_count`, `arg(i, max)` (result `bytes tainted?`) |
 | `env` | `env(name, max)` (result `tainted?`), `secret_env(name)` (result `secret?`) |
-| `exit` | `exit(code)` |
+| `exit` | `exit(code)`, `code` in 0..255 (otherwise trap `exit_status`, G2-17) |
 | `random` | `random_bytes(n)` |
 
 The kinds are the language's authorities (G1-11 and G2-2a, decision 2 of 14 December):
@@ -453,8 +453,20 @@ detail)`.
 
 New trap codes: `index_out_of_bounds`, `invalid_length`, `invalid_byte`,
 `none_unwrapped`, `uninitialised_field`, `already_initialised`, `heap_exhausted`, `check_failed`,
-`effect_failed`, and the defensive `invalid_reference`, `descriptor_mismatch` (which
+`effect_failed`, `exit_status`, and the defensive `invalid_reference`, `descriptor_mismatch` (which
 validation makes unreachable).
+
+**Exit status (G2-17, decision 2 of 14 December, matching the language's decision 3).** A
+process status is in 0..255; the kernel keeps only the low 8 bits, so `exit(256)` would
+report success. `exit(code)` with `code` outside 0..255 traps `exit_status` (detail
+`CWE-681`), reported as `runtime check failed: exit status outside 0..255 [CWE-681
+prevented]` with status 101. `Halt(v)` keeps the entry's whole result (differential tests
+compare it), and when the entry returns `int` the process status is `v` if it is in 0..255;
+otherwise `runtime check failed: main returned an exit status outside 0..255 [CWE-681
+prevented]` with status 101. `HaltVoid` is status 0 and `Exit(c)` is status `c`. The
+evaluator gives this mapping as `ccam_m_status`; the freestanding x86-64 backend
+(`verification/ccam_native_x64.cap`) checks main's result the same way. The direct ELF
+image writes main's whole result to its result descriptor and is not a process status.
 
 Source programs report a failed run-time check as `runtime check failed: <message>
 [CWE-n prevented]` with status 101. The program carries a closed **diagnostic table**:
