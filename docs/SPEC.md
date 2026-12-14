@@ -745,20 +745,25 @@ built-in methods `push`, `set`, `insert` and `append`) gives it to the local at 
 object (`b`, `xs`, `m`, and `w` for `w.xs.push(v)`). A parameter's object is exempt only for an
 obligation moved into it from a name, which the function passes on to its caller; a call's
 result that the function itself stores into a parameter's object (`p.push(save(1))`, `s.last =
-save(1)`) must be read by that function on every path, or returned. A container (a struct, list
-or map) that holds an obligation is read only **whole**: passed as an argument, returned, or
-stored or copied into something (which moves it, as above). A container field of it used whole
-counts (`count(b.got)` reads `b`). Reading one element or field (`xs[0]`, `b.n`, `b.s`) does not
-read it: one element read cannot stand for the others, and fields are not followed one by one.
-Nor does calling a built-in method on it, on any path from its root (`xs.len()`, `w.xs.len()`,
-`m.has(k)`, `m.keys()`, `xs.clear()`, `xs.sort()`, and the adding and removing methods). Taking
-an element out (`xs[i]`, `xs.pop()`, `xs.remove_at(i)`, `m.get(k)`, or a field `b.s`) is a move,
-as `b = r` is: what is taken is an obligation of its own, and the container still holds the
-rest. Four loops read a container whole, but only on the path where the loop ends because its
-condition is false, having taken every element. A `break`, `return` or `?` that leaves the loop
-early leaves the container unread on that path, so what it still holds must be read there some
-other way (passed on or returned); returning at the first failure and dropping the rest is a
-discard. The loops are:
+save(1)`) must be read by that function on every path, or returned. A list or map that holds an
+obligation is read only **whole**: passed as an argument, returned, or stored or copied into
+something (which moves it, as above). Reading one element (`xs[0]`) does not read it, since one
+element read cannot stand for the others; nor does calling a built-in method on it, on any path
+from its root (`xs.len()`, `w.xs.len()`, `m.has(k)`, `m.keys()`, `xs.clear()`, `xs.sort()`, and
+the adding and removing methods). Taking an element out (`xs[i]`, `xs.pop()`, `xs.remove_at(i)`,
+`m.get(k)`) is a move, as `b = r` is: what is taken is an obligation of its own, and the
+container still holds the rest. A struct local or parameter is followed **field by field**: each
+field whose type is an obligation type is held on its own (a struct field by its own such
+fields), and the struct is read on a path when every one of them is read there, or when it is
+used whole. Reading an enum or optional field (`desc(rp.s)`) reads it, and moves its result as a
+taken element does; a list or map field is read when used whole (`count(b.got)`); a field of
+another type (`b.n`) reads nothing. So `Report rp = report(1); println(desc(rp.s));` is accepted
+when `s` is its only result field, and reading one of two result fields is refused. Four loops
+read a container whole, but only on the path where the loop ends because its condition is false,
+having taken every element. A `break`, `return` or `?` that leaves the loop early leaves the
+container unread on that path, so what it still holds must be read there some other way (passed
+on or returned); returning at the first failure and dropping the rest is a discard. The loops
+are:
 
 - `for (int i = 0; i < xs.len(); i += 1) { ... }`, whose body reads `xs[i]` on every path
   before any `break`, `continue` or `return`, and changes neither `xs` (no `push`, `pop`, `set`,

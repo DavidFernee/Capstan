@@ -142,12 +142,17 @@ to a list or map by `push`, `set`, `insert` or `append` called on any path from 
 parameter's object is exempt only for a result moved into it from a name (which the function
 passes on to its caller): a result the function's own call produced and stored into a
 parameter's object (`p.push(f())`, `p.last = f()`) is given to the parameter, which the
-function must read in turn. A variable of a struct, list or map type that holds a
-result is *read* only when it is used whole: as an argument of a call, as the value of a
-`return` statement, as a value stored or copied (which moves the result, as above), or as a
-field of a new value; or when a field of it whose type is a struct, list or map type is used
-whole in the same way. Taking an element or a field out of it does not read it, nor does
-calling a method of a list or map on any path from it. It is also read by each of these
+function must read in turn. A variable of a list or map type that holds a result is *read*
+only when it is used whole: as an argument of a call, as the value of a `return` statement, as
+a value stored or copied (which moves the result, as above), or as a field of a new value.
+Taking an element out of it does not read it, nor does calling a method of a list or map on any
+path from it. A variable or parameter of a struct type is followed field by field: each of its
+fields whose type is an obligation type is held on its own (a field of a struct type by its own
+such fields, in turn), and the variable is read on a path when every one of them is read on that
+path, or when the variable is used whole as above. A field of an enum type, or an optional one,
+is read wherever it is evaluated (which moves its result, as a taken element is); a field of a
+list or map type is read when it is used whole. Reading a field whose type is not an obligation
+type (`b.n`) reads nothing. A list or map is also read by each of these
 statements, when it ends because its condition is false, having taken every element; a `break`,
 `return` or `?` that leaves the statement early leaves the variable unread on that path, so what
 it still holds must be read there in some other way (passed on or returned, for example):
