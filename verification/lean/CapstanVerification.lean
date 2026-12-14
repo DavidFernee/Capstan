@@ -39,3 +39,4 @@ import CapstanVerification.CredentialConfinement
 import CapstanVerification.CredentialVerifierPolicy
 import CapstanVerification.TransactionReturn
 import CapstanVerification.TransactionAdmission
+import CapstanVerification.TransactionSeries

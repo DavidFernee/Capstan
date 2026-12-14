@@ -168,3 +168,14 @@ The gate accepts exactly when the original fragment can finish. Every trap under
 For two successive batches of lengths **m** and **n**, after the first succeeds the second fits exactly when the original available budget covered **m + n + 2 steps** and **m + n bytes**. Even an empty batch needs its return step.
 
 The evaluator comparisons above cover the original fragment. The gate exists only in Lean. Shared budgets, concurrent changes, additional instructions and external publication failures require separate treatment. No general rollback or severity claim follows.
+
+### Successive batches under one policy
+
+[TransactionSeries.lean](CapstanVerification/TransactionSeries.lean) carries the private cell and remaining budget from one admitted batch to the next. It records the phase and full output outcome after each batch and stops on the first budget rejection. A denied operation can still produce a negative reply within a successfully returned batch.
+
+* For **N requests in B batches**, every batch returns exactly when **N + B steps and N bytes** are available initially. Empty batches count toward B. An empty series costs nothing.
+* With equal initial phase, output state, policy, operations and batch boundaries, private payloads cannot change the recorded history. This includes the first trap, the counters and all intermediate traces. Timing and private cell contents are outside the observation.
+* A fixed policy denying commit preserves the initial committed value throughout any finite series, since the preservation theorem applies to every prefix.
+* Rejection preserves the state at the start of the rejected batch. For example, with five steps and four bytes, the four-request example commits and returns. A following empty batch cannot return and is rejected. The earlier value remains published and no later batch runs.
+
+This is per-batch admission. A caller requiring all-or-nothing execution across batches needs a separate contract. Batch boundaries are public inputs because they determine return costs. Changing principals, changing permissions, concurrent writers and recovery after interruption remain outside the model.

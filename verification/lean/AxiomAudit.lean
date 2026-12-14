@@ -1,3 +1,4 @@
+import CapstanVerification.TransactionSeries
 import CapstanVerification.TransactionAdmission
 import CapstanVerification.TransactionReturn
 import CapstanVerification.CredentialConfinement
@@ -522,3 +523,11 @@ import CapstanVerification.InjectionValue
 #print axioms CapstanVerification.TransactionAdmission.next_budget
 #print axioms CapstanVerification.TransactionAdmission.four_steps_reject
 #print axioms CapstanVerification.TransactionAdmission.five_steps_commit
+
+#print axioms CapstanVerification.TransactionSeries.gate_public
+#print axioms CapstanVerification.TransactionSeries.history_public
+#print axioms CapstanVerification.TransactionSeries.gate_preserves
+#print axioms CapstanVerification.TransactionSeries.series_preserves
+#print axioms CapstanVerification.TransactionSeries.stop_on_rejection
+#print axioms CapstanVerification.TransactionSeries.committed_prefix
+#print axioms CapstanVerification.TransactionSeries.series_budget
