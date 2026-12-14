@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "https://github.com/DavidFernee/Capstan/blob/main/docs/architecture/ccam-v0.2-m.schema.json",
  "title": "Capstan Core Abstract Machine v0.2-M (managed profile) program",
- "$comment": "Closed structural schema for CCAM-V02-MANAGED.md. Cross-field rules (types, labels, descriptors, control flow) are in the prose and in verification/ccam_m.cap, whose in-memory instruction form maps these named fields to positional operands as CCAM-V02-VALIDATOR.md section 2 lists. ref_same and intrinsic have no instruction object: the profile leaves their operands open (CCAM-V02-VALIDATOR.md section 4). Amendment 1, G2-4: descriptors and functions name their module; descriptors carry attributes (sensitive is refused until G2-4b and lockable until G3-4) and record fields a private_to module.",
+ "$comment": "Closed structural schema for CCAM-V02-MANAGED.md. Cross-field rules (types, labels, descriptors, control flow) are in the prose and in verification/ccam_m.cap, whose in-memory instruction form maps these named fields to positional operands as CCAM-V02-VALIDATOR.md section 2 lists. intrinsic has no instruction object: the profile leaves its operands open (CCAM-V02-VALIDATOR.md section 4). Amendment 1, G2-4: descriptors and functions name their module; descriptors carry attributes (lockable is refused until G3-4) and record fields a private_to module. G2-4b/G2-5: functions carry a role and its policy; records a grant_of; ref_same (operands a, b) is valid only in policies and authorize. Review B2: role bound marks the generated binding policy P$bound.",
  "type": "object",
  "required": [
   "profile",
@@ -148,7 +148,8 @@
       "name",
       "module",
       "attributes",
-      "fields"
+      "fields",
+      "grant_of"
      ],
      "additionalProperties": false,
      "properties": {
@@ -205,6 +206,17 @@
          }
         }
        }
+      },
+      "grant_of": {
+       "$comment": "G2-4b: empty, or the name of policy P's function for SPEC's Grant<P>",
+       "anyOf": [
+        {
+         "const": ""
+        },
+        {
+         "$ref": "#/$defs/function_name"
+        }
+       ]
       }
      }
     },
@@ -309,6 +321,8 @@
    "required": [
     "name",
     "module",
+    "role",
+    "policy",
     "register_types",
     "parameter_count",
     "return_type",
@@ -321,6 +335,27 @@
     },
     "module": {
      "$ref": "#/$defs/name"
+    },
+    "role": {
+     "enum": [
+      "",
+      "policy",
+      "protected",
+      "authorize",
+      "test",
+      "bound"
+     ]
+    },
+    "policy": {
+     "$comment": "G2-4b: for protected and authorize, policy P's function; otherwise empty (policy_name in the in-memory form)",
+     "anyOf": [
+      {
+       "const": ""
+      },
+      {
+       "$ref": "#/$defs/function_name"
+      }
+     ]
     },
     "register_types": {
      "type": "array",
@@ -1174,6 +1209,30 @@
        "$ref": "#/$defs/index"
       },
       "src": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst",
+      "a",
+      "b"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "ref_same"
+      },
+      "dst": {
+       "$ref": "#/$defs/index"
+      },
+      "a": {
+       "$ref": "#/$defs/index"
+      },
+      "b": {
        "$ref": "#/$defs/index"
       }
      }
