@@ -48,9 +48,8 @@ A program is an object with exactly `profile` (`"ccam-0.2-m"`, §14), `entry`, `
   are 1–256 bytes of `[A-Za-z_][A-Za-z0-9_.:]*`, compared byte for byte. A type may name any
   declared descriptor, so recursion through references is allowed. Attributes (G2-4, profile
   §3a): `opaque` and `linear` on records, `opaque` on variant groups, none on arrays, each at most
-  once (`invalid_attribute`); `sensitive` is `undecided:G2-4b`, `linear` `undecided:G2-14` (review
-  of #1131, B1: construction alone does not make a value linear) and `lockable`
-  `undecided:G3-4` until their parts of the stack. The constructors leave the module empty,
+  once (`invalid_attribute`); `lockable` is `undecided:G3-4` until G3-4. (`linear` was refused
+  as `undecided:G2-14` until the linearity analysis landed: review of #1131, B1.) The constructors leave the module empty,
   which is `invalid_module`; the vectors name `main` through the testkit's `t_*` wrappers. `private_to` is empty or a module, which for every record but
   the globals record must be the record's own (`invalid_privacy`); a malformed module is
   `invalid_module`.
@@ -225,6 +224,20 @@ The profile's rules, with the reading taken where the text needs one:
   module (`construction_restricted`); `get_field`/`set_field` of a private field (every field of
   an opaque record), including on a narrowed member, and `get_global` of a private constant,
   only in that module (`private_field`). Vectors: `verification/ccam_m_g2_restrict_tests.cap`.
+- **Linearity** (G2-14 part a; profile §3a): a forward analysis per function over the
+  registers whose type is linear (held or not), with successor-specific states for
+  `branch_none` (the None branch holds nothing) and `match_tag` (each case's register becomes
+  held), and equality required at every join. Errors `linear_leaked`, `linear_overwritten`
+  (CWE-772), `linear_released_twice` (CWE-1341), `linear_use_after_release` (CWE-672),
+  `linear_paths_differ`, `linear_stored`, `linear_misuse`; `destroy` only in the record's module
+  (`construction_restricted`). Moving linear fields and destroying records that hold them are
+  `undecided:G2-14b`. A third state, "an optional that may be none" (after `const_none`, or a
+  linear optional parameter), is accepted by `branch_none` and `unwrap` and must agree at joins
+  like the others (review of #1136, M1). A linear optional parameter starts in the may-be-none
+  state; the callee must test it with `branch_none` or `unwrap`, or pass it on, before returning.
+  This is conservative and safe (review of #1136, L2). A value held on a path that ends in a trap is accepted:
+  the program stops (L1; the kernel profile decides whether that is acceptable for kernel
+  resources, K1.1). Vectors: `verification/ccam_m_g2_linear_tests.cap`.
 - **Sink types** (G2-6 part a; profile §3a): a `sink` record is opaque, of a known kind
   (`CSource`, `CChunk`, `Url`, `RelPath`, `PathName`, `NetAddress`, `Arg`), deeply immutable
   (review of #1135, S1: `int`, `bool`, byte strings, or references to same-module records that

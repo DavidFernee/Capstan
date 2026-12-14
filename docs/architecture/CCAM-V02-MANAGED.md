@@ -88,9 +88,8 @@ undeclared descriptor. Recursive record types are allowed (through references).
 
 Every descriptor and every function names the **module** that declares it (a name, as for
 descriptors). A descriptor may carry attributes: `opaque` on a record (SPEC's opaque struct) or
-on a variant group (an opaque enum), and `linear` on a record (SPEC's linear struct; refused as
-`undecided:G2-14` until the validator checks linearity, since a construction rule alone would
-leave a linear value free to be copied, dropped or stored). An empty module is refused, so a
+on a variant group (an opaque enum), and `linear` on a record (SPEC's linear struct, checked as
+below). An empty module is refused, so a
 lowering cannot leave one unset. A record
 field may be **private to** a module, which must be the record's own; every field of an opaque
 record is private to its module. The validator **derives** who may do what from these
@@ -116,6 +115,33 @@ compiler pins as privileged) are valid only when the program's canonical fragmen
 exactly the digest the build pinned (`CCAM-V02-VALIDATOR.md` §2b); a program's own modules are
 not pinned, and a hand-written document is kept out of production by the toolchain, not the
 validator.
+
+**Linearity (G2-14, part a).** A register holds a linear value when its type is a reference
+(optional or not) to a linear record, or to a variant group with a linear member. The validator
+proves, over each function's control flow, that every linear value is released exactly once on
+every path: by a call argument, a return, `move`, a store into a new linear record or a variant
+(`new_record`, `as_group`, `some`, `unwrap`), `match_tag` (which moves the group's value into the
+case's register), or `destroy` in the record's module. A function's linear parameters start
+held. A linear optional that may be none (after `const_none`, or a linear optional parameter) is
+a third state: `branch_none` and `unwrap` accept it, so SPEC's `Lease? x = none; if (let y = x)
+{ ... }` is valid; it must still be tested before the function returns, it may not be
+overwritten, and it does not join a held or released state unless the paths are made equal
+explicitly (review of #1136, M1). Kept at a return or overwritten while held is `linear_leaked` or `linear_overwritten`
+(CWE-772); consumed when already released is `linear_released_twice` (CWE-1341); read after
+release is `linear_use_after_release` (CWE-672); paths that disagree at a join, including a
+release inside a loop that may run again, are `linear_paths_differ`. A linear value may sit only
+in a register or in a field of a linear record, never in a plain record, an array or a constant
+(`linear_stored`); no other instruction takes one (`linear_misuse`). Moving a linear field out
+of a record, or into an existing one, and destroying a record that has a linear field, are part b
+(`undecided:G2-14b`), as are `Secret` and host authorities as Move values. CCAM has no borrowed
+parameter: a function that takes a linear value releases it (a method that borrows its receiver
+in the source must be lowered so that the value comes back, which part b decides).
+
+**A path that stops holds nothing to release** (review of #1136, L1). A linear value still held
+on a path that ends in `trap`, a failed `check`, `unwrap` of `None` or any other trap is accepted:
+the program stops there, and SPEC's "every path" covers the ways out of a function that continue
+the program (returns, `break`, `continue`). Whether stopping while holding a kernel resource is
+acceptable is the kernel profile's question (K1.1), not this profile's.
 
 **Sink types (G2-6).** A record may be a sink type: `CSource`, `CChunk`, `Url`, `RelPath`,
 `PathName`, `NetAddress` or `Arg` (SPEC's types that are safe by construction and are not text
@@ -334,6 +360,7 @@ the first failing check determines the trap.
 | `box`, `unbox` | `dst, src` | for `int?` and `bool?`; `unbox` traps `none_unwrapped` on `None`. |
 | `as_group` | `dst, src` | `src` is `ref D`, `dst` is `ref G`, and D is a member of G. Cannot fail. |
 | `match_tag` | `obj, cases` | `obj` is a non-optional `ref G`; `cases` lists every member of G exactly once as `{desc, dst, target}`. Writes the narrowed `ref D` to the case's `dst` and jumps to its `target`. No default. A terminator. Each case's target is distinct and is entered only from this `match_tag` (no other jump, branch or fall-through reaches it, and it is not the function's first instruction). |
+| `destroy` | `src` | ends the linear record in `src` (no run-time effect); only in the record's module, and only of a record with no linear field (G2-14a). |
 | `get_global` | `dst, field` | §5a; a read before the write is a validation error (defensive trap `uninitialised_field`). |
 | `init_global` | `field, src` | §5a; only in init; a second write is a validation error (defensive trap `already_initialised`). |
 | `ref_same` | `dst, a, b` | identity equality of two non-optional references of one descriptor, giving `bool`; only in policies and authorize (G2-5; SPEC: struct identity is not a general `==`). |
