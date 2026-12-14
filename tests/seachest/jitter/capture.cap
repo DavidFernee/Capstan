@@ -1,10 +1,12 @@
 // spec: builtins.crypto
 // Raw-sample capture for the SP 800-90B assessment of Seachest's CPU-jitter noise source
 // (lib/seachest/jitter.cap). Reads one line: the number of samples. Collects them from a
-// fresh source, exactly as the module does, holding them in memory, and only then prints
-// them, 64 to a line as hex, so that output does not disturb the timing being sampled.
-// tests/seachest/jitter/collect.py turns the lines into the one-byte-per-sample binary
-// files NIST's SP800-90B_EntropyAssessment reads.
+// fresh source, exactly as the module does (the shipped 64 MiB walk, calibrated in this
+// process, after a fresh clock read and a discarded sample), holding them in memory, and only
+// then prints them, 64 to a line as hex, so that output does not disturb the timing being
+// sampled. A last line, "profile <quantum ns> <steps>", records the calibration this process
+// chose (sc_jitter_profile). tests/seachest/jitter/collect.py turns the lines into the
+// one-byte-per-sample binary files NIST's SP800-90B_EntropyAssessment reads.
 
 void main() {
     int n = 1000;
@@ -16,7 +18,9 @@ void main() {
         }
         if (v > 0 && v <= 10000000) { n = v; }
     }
-    List<int> s = sc_jitter_samples(n);
+    ScJitter j = sc_jitter_open();
+    List<int> s = sc_jitter_take(j, n);
+    List<int> prof = sc_jitter_profile(j);
     string digits = "0123456789abcdef";
     for (int i = 0; i < s.len(); i += 64) {
         List<string> parts = new List<string>();
@@ -26,4 +30,5 @@ void main() {
         }
         println(join(parts, ""));
     }
+    println("profile " + to_text(prof[0]) + " " + to_text(prof[1]));
 }
