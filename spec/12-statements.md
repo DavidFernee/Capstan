@@ -31,11 +31,8 @@ declaration, nor the name of a constant: a declaration cannot hide another. The 
 implementation reports the violation as `CAP-SHADOW`. Two blocks neither of which contains the
 other may declare variables of the same name.
 
-If the type is an enum type (§7.5), an instance of a generic enum such as `Result<T, E>`
-included, and the initialiser is a call or a `?` expression (§10.3), the variable shall be
-named in some expression in its scope, whatever its name: a variable that is never read would
-discard the result, which §12.4 forbids. The reference implementation reports the violation as
-`CWE-252`.
+If the initialiser is a result (§12.4), the variable is subject to the constraint of §12.4 on
+names that hold results.
 
 ### Semantics
 
@@ -63,6 +60,10 @@ The left-hand expression, the *target*, shall be
   of a capture);
 - a field access `e.f` (§13.4); or
 - an index expression `e[i]` (§13.4).
+
+If the target is a name and the right-hand expression of `=` is a result (§12.4), the name is
+subject to the constraint of §12.4 on names that hold results. Assigning to a name does not
+read it.
 
 For `=`, the right-hand expression shall be assignable to the type of the target.
 
@@ -102,13 +103,36 @@ NOTE In step 5 the index is checked again, because evaluating `e` may have short
 An expression used as a statement shall be a call: a function call, a call of a function
 value, or a method call (§13.4).
 
-The type of the call shall not be an enum type (§7.5), an instance of a generic enum such as
-`Result<T, E>` (§8, §10) included: the value of such a call says how the call went, and the
-statement would discard it unread. The same holds for a call in parentheses, and for the
-clauses of a `for` statement (§12.6). There is no form of statement that discards such a
-value; a program examines it with `match` (§12.7), propagates it with `?` (§10.3), or passes it
-on. A function type (§11) is not an enum type. The reference implementation reports a
-violation as `CWE-252`, in every mode.
+A *result* is a value produced by a call of a function, method or function value, or by a `?`
+expression (§10.3), whose type is an enum type (§7.5), an instance of a generic enum such as
+`Result<T, E>` (§8, §10) included, or an optional type `T?` whose `T` is one. What the methods
+of lists and maps (§14.3, §14.4) return is an element, not a result. A function type (§11) is
+not an enum type.
+
+The value of the call shall not be a result: a result says how the call went, and the statement
+would discard it unread. The same holds for a call in parentheses, and for the clauses of a
+`for` statement (§12.6).
+
+A variable, parameter or binding that is given a result shall be read before the result is
+lost, whatever its name. A name is given a result by its declaration (§12.2), by an assignment
+with `=` (§12.3), by `if (let ...)` (§12.5), or as a binding of a `case` of a `match` whose
+subject is a call or a `?` expression (§12.7). A name is read when an expression evaluates it;
+being the target of `=` is not reading it. The result is lost if
+
+- the scope of the name ends before any statement after the one that gave the result, in the
+  order they are written, reads the name; or
+- a later statement of the same block (the step of a `for` statement counts as a block of its
+  own) gives the name another value before any statement in between reads it.
+
+A read in any branch counts, and a read anywhere in a `while` or `for` statement counts as
+following each store in that statement, since the statement may run again.
+
+There is no form of statement that discards a result; a program examines it with `match`
+(§12.7), propagates it with `?` (§10.3), or passes it on. The reference implementation reports
+a violation of these constraints as `CWE-252`, in every mode.
+
+NOTE These rules refuse only what is certain. A result given to a name in one branch and read
+only in another, or given before a loop and replaced in its body, is not refused.
 
 ### Semantics
 
@@ -125,7 +149,8 @@ The expression is evaluated and its value, if it has one, is discarded.
 Without `let`, the condition shall have type `bool`.
 
 With `let`, the expression shall have an optional type `T?`. The identifier is a *binding* of
-type `T`, subject to the constraint on names of §12.2, whose scope is the first block.
+type `T`, subject to the constraint on names of §12.2, whose scope is the first block. If the
+expression is a result (§12.4), so is the value the binding is given.
 
 ### Semantics
 
@@ -181,9 +206,12 @@ scope is the case's block.
 **Exhaustiveness.** Every variant of the enum shall be named by a case, unless the statement
 has an `else` clause. The reference implementation reports a violation as `CWE-478`.
 
-If the subject is a call or a `?` expression, the statement shall have at least one `case`: a
-`match` with only an `else` clause would discard the result without examining it (§12.4). The
-reference implementation reports a violation as `CWE-252`.
+The statement shall have at least one `case`: a `match` with only an `else` clause never
+examines its subject, and would discard a result without examining it (§12.4). The reference
+implementation reports a violation as `CWE-252`.
+
+If the subject is a call or a `?` expression, the bindings of its cases are subject to the
+constraint of §12.4 on names that hold results.
 
 ### Semantics
 
@@ -237,3 +265,5 @@ with that value. `return;` completes it without a value.
 {{example: reject/stmt_match_not_exhaustive.cap}}
 
 {{example: reject/stmt_ignored_result.cap}}
+
+{{example: reject/stmt_result_assigned.cap}}

@@ -1,0 +1,23 @@
+// expect: error[CWE-252]: '_o' holds the Saved? that maybe_save() returned, and nothing reads it
+// stage0: refuses: error[CWE-252]
+// spec: types.enum types.optional
+// An optional enum held in a local that is never read.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+string describe(Saved s) {
+    match (s) {
+        case Written { return "written"; }
+        case Unchanged { return "unchanged"; }
+    }
+}
+Saved? maybe_save(int n) {
+    if (n < 0) { return none; }
+    return save(n);
+}
+int main() {
+    Saved? _o = maybe_save(1);
+    return 0;
+}

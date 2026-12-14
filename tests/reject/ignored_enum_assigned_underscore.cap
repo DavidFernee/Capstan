@@ -1,0 +1,20 @@
+// expect: error[CWE-252]: '_r' is given the Saved that save() returned, and nothing reads it afterwards
+// stage0: refuses: error[CWE-252]
+// spec: types.enum stmt.assign
+// Nor does a name beginning with _ make an assigned result one that may be ignored.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+string describe(Saved s) {
+    match (s) {
+        case Written { return "written"; }
+        case Unchanged { return "unchanged"; }
+    }
+}
+int main() {
+    Saved _r = Saved.Written;
+    _r = save(1);
+    return 0;
+}

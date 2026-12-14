@@ -701,28 +701,52 @@ accepted at a time.
 Braces are required around every body.
 
 **Ignored results (CWE-252).** A call whose value is an enum, `Result<T, E>` or any other
-instance of a generic enum included, says how the call went, and nothing may drop that value
-unread (decision 5 of 11 December 2026). Each of these is an error in every build, with or
-without `--strict` or `--release`, in functions, methods, closures and tests alike:
+instance of a generic enum included, or an optional one (`Saved?`, `Result<int, E>?`: a `?` in a
+signature does not switch the rule off), says how the call went, and nothing may drop that value
+unread (decision 5 of 11 December 2026). The calls are those of the program's functions and
+methods and of function values; what a built-in collection method returns (`xs.pop()`,
+`m.get(k)`) is an element, not an outcome, and is not this rule's. Each of these is an error in
+every build, with or without `--strict` or `--release`, in functions, methods, closures, policies
+and tests alike:
 
 - a call statement, `f();`, `s.add(x);`, a call of a function value, or the call in
   parentheses (`(f());`), including a `for` statement's clauses;
 - `e?;` when the value `?` takes out of `Ok` is itself an enum (`Result<SetAdd, E>`): the `Err`
   would propagate and the `SetAdd` would be dropped;
-- a local declared with such a value from a call or a `?` (`SetAdd r = s.add(x);`) that is never
-  read in its scope, whatever its name: unlike the unused-variable warning (CWE-563), a name
-  beginning with `_` does not exempt it;
-- a `match` on such a call with no `case`, only an `else`, which runs whatever the call returned.
+- a local, parameter or binding given such a value that is not read before it is lost, whatever
+  its name (unlike the unused-variable warning, CWE-563, a name beginning with `_` does not
+  exempt it). It is given one by a declaration (`SetAdd r = s.add(x);`), an assignment
+  (`r = s.add(x);`; assigning to a name is not reading it), `if (let x = f())` with an optional
+  enum, a `case` binding of a `match` on such a call (`case Ok(v)` of a `Result<Saved, E>`
+  binds a `Saved`), or a `?` (`r = f()?;`). It is lost when its scope ends, or when the name is
+  given another value in the same straight line of statements before anything reads it (a dead
+  store: `r = save(1); r = save(2);`);
+- a `match` with no `case`, only an `else`, whatever its subject: it runs whatever the value is.
+
+Branches and loops are treated conservatively, refusing only what is certain: a read anywhere
+after the store counts, in any branch (`if (debug) { print(r); }` reads `r`); a store in another
+block (a branch, a loop body) replaces a pending one without an error; and after a loop, a name
+the loop reads anywhere (its condition, step or body, which run again after a store in it) counts
+as read. So `Step s = step(0); while (s == Step.Again) { s = step(i); }` is accepted. What this
+leaves open is a value overwritten or dropped on one path only (stored in one branch and read
+only in the other, or stored before a loop and overwritten in its body).
 
 There is deliberately no form that says "ignore this": the program examines the value with
 `match`, propagates it with `?`, or passes it on (assigns it to a variable that is read, passes
-it as an argument, returns it, or compares it). A function value is lowered to an enum but is
-not one in the language, so dropping a returned closure is not this rule's. An enum that carries
-a linear value is refused by the linear rule (CWE-772) wherever it is dropped, which says what
-is lost more exactly. Stage 0 (`bootstrap/capstan0.py`), which has no types, refuses the same
-programs from the declarations (what each function and method returns) and, where those cannot
-tell (a method whose declarations disagree, a generic result, a call of a function value, the
-value of `e?;`), stops with CWE-252 at the statement before the value is dropped. The `int`
+it as an argument, returns it, or compares it). Passing it to a function the program wrote, one
+that does nothing with it, is a use too, but a visible and deliberate one: it is in the source,
+under a name a reviewer can see. A function value is lowered to an enum but is not one in the
+language, so dropping a returned closure is not this rule's. An enum that carries a linear value
+is refused by the linear rule (CWE-772) wherever it is dropped, which says what is lost more
+exactly; a `match` with no case is refused as CWE-252 whatever it is given. In a generic body
+refused for one instantiation, the error also names the call that made that instance.
+
+Stage 0 (`bootstrap/capstan0.py`), which has no types, applies the same rules in the same order
+(its `Flow`): it refuses outright what it knows from the declarations (what each function and
+method returns, each local's declared type) to be an enum, and where those cannot tell (a method
+whose declarations disagree, a generic result, a call of a function value, the value of `?`, a
+`case` binding) it keeps a check that stops the program with CWE-252 before the value is
+dropped, if it is an enum's. It never refuses or stops a program the checker accepts. The `int`
 results of `dir_write()` and the other host operations listed under "Warnings" are a separate
 rule, a warning.
 
@@ -1195,7 +1219,7 @@ claimed to provide that property.
 
 ## Warnings
 
-Warnings are errors under `--strict`. Names starting with `_` are exempt from the unused-variable warning, but not from the error for a local that holds a call's enum result and is never read ("Ignored results" under "Statements").
+Warnings are errors under `--strict`. Names starting with `_` are exempt from the unused-variable warning, but not from the error for a local, parameter or binding that holds a call's enum result and is not read before it is lost ("Ignored results" under "Statements").
 
 | Code | Warning |
 |---|---|
@@ -1209,7 +1233,7 @@ Warnings are errors under `--strict`. Names starting with `_` are exempt from th
 | CWE-617 | `assert()` outside a test |
 | CWE-783 | `&&` inside `||` without parentheses |
 | CWE-489 | (error in `--release`) a debug switch constant left on |
-| CWE-252 | result of `dir_write()` (and the other `dir_` operations that change a file), `stdout_write()`, `tcp_send()`, `udp_send()` or `display_expect_fd()` ignored: these return an `int` status, and ignoring one is a warning. Ignoring a call's `Result` or other enum value is not a warning but an error in every build ("Ignored results" under "Statements") |
+| CWE-252 | result of `dir_write()` (and the other `dir_` operations that change a file), `stdout_write()`, `tcp_send()`, `udp_send()` or `display_expect_fd()` ignored: these return an `int` status, and ignoring one is a warning. Ignoring a call's `Result`, other enum or optional enum value, in a statement, a variable or a binding, is not a warning but an error in every build ("Ignored results" under "Statements") |
 | CWE-639 | policy ignores one of its parameters |
 | CAP-ROLE | policy compares against a string literal |
 | CAP-TEST | policy without a denial test (an error in every build), or test that asserts nothing |

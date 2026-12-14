@@ -1,0 +1,29 @@
+// expect: error[CWE-252]: 'a' is given the Saved that ? returned, and nothing reads it afterwards
+// stage0: refuses: error[CWE-252]
+// spec: decl.try stmt.assign
+// The value ? takes out of a Result, assigned to a local that is never read afterwards.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+string describe(Saved s) {
+    match (s) {
+        case Written { return "written"; }
+        case Unchanged { return "unchanged"; }
+    }
+}
+enum Result<T, E> { Ok(T value), Err(E error) }
+Result<Saved, string> checked_save(int n) { return Result.Ok(save(n)); }
+Result<int, string> work() {
+    Saved a = Saved.Written;
+    println(describe(a));
+    a = checked_save(1)?;
+    return Result.Ok(0);
+}
+int main() {
+    match (work()) {
+        case Ok(v) { return v; }
+        case Err(e) { println(e); return 1; }
+    }
+}

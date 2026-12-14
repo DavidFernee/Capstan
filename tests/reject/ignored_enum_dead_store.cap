@@ -1,0 +1,21 @@
+// expect: error[CWE-252]: 'r' still holds the Saved that save() returned at line
+// stage0: refuses: error[CWE-252]
+// spec: types.enum stmt.assign
+// A dead store: the first result is replaced before anything reads it, although the second is read.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+string describe(Saved s) {
+    match (s) {
+        case Written { return "written"; }
+        case Unchanged { return "unchanged"; }
+    }
+}
+int main() {
+    Saved r = save(1);
+    r = save(2);
+    println(describe(r));
+    return 0;
+}

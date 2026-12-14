@@ -1,0 +1,25 @@
+// expect: error[CWE-252]: '_v' holds a Saved from the Result<Saved, string> that checked_save() returned, and nothing reads it
+// expect-stage0: CWE-252
+// spec: decl.try stmt.match
+// Matching a Result is not enough if a case drops the enum it carries, whatever the binding's name.
+// Stage 0 does not know the payload's type, and stops when the case runs.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+string describe(Saved s) {
+    match (s) {
+        case Written { return "written"; }
+        case Unchanged { return "unchanged"; }
+    }
+}
+enum Result<T, E> { Ok(T value), Err(E error) }
+Result<Saved, string> checked_save(int n) { return Result.Ok(save(n)); }
+int main() {
+    match (checked_save(1)) {
+        case Ok(_v) { println("ok"); }
+        case Err(e) { println(e); }
+    }
+    return 0;
+}
