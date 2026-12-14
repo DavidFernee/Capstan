@@ -29,6 +29,7 @@ export struct Checker {
     bool privileged;            // inside a protected function, policy or test
     int next_binding_id;        // unique within this checked compilation
     string fn_name;             // the function being checked; "" in tests and policies
+    bool main_status;           // main's int result is the process status (0..255, CWE-681); false only in the CCAM tools, whose Halt carries all 64 bits
     List<Node> held;            // K1.2: paths whose lock is held (enclosing locking blocks)
     Map<Node> fn_names;         // every function and policy as declared, generic ones included
     List<bool> seachest_files;  // per file of ctx.files: part of Seachest (seachest_member, set by the loader)
@@ -1117,6 +1118,7 @@ List<string> c_vocab_rows() {
     v.push("cap_escape_json");               // runtime function (capstan_rt.h): encoder or validator; takes the value it encodes
     v.push("cap_escape_log");                // runtime function (capstan_rt.h): encoder or validator; takes the value it encodes
     v.push("cap_exit");                      // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
+    v.push("cap_main_status");               // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
     v.push("cap_file_names");                // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
     v.push("cap_files");                     // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
     v.push("cap_flush");                     // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
@@ -2497,6 +2499,12 @@ Type check_expr_kind(Checker c, Node e) {
             error_at(c.ctx, e, "", "'" + e.s + "' is an enum; write " + e.s + ".Variant");
             return typed(e, mk_type(TY_ERR));
         }
+        if (c.policies.has(e.s)) {
+            // There is no conversion from a named function to a function value, and for a policy
+            // there must never be one: a value could be called anywhere, later (decision 4).
+            error_at(c.ctx, e, "CWE-862", "policy '" + e.s + "' is not a value: a policy is evaluated only by authorize, and a function value could be called anywhere");
+            return typed(e, mk_type(TY_ERR));
+        }
         error_at(c.ctx, e, "", "unknown variable '" + e.s + "'" + suggest(e.s, visible_names(c)));
         return typed(e, mk_type(TY_ERR));
     }
@@ -2621,6 +2629,13 @@ bool security_name(Node e) {
 // A shift count written as a literal (possibly negated) that is outside 0..63.
 bool bad_literal_count(Node n) {
     if (n.k == N_INT) { return n.n < 0 || n.n > 63; }
+    return n.k == N_NEG && n.kids[0].k == N_INT && n.kids[0].n != 0;
+}
+
+// An exit status written as a literal (possibly negated) outside 0..255: the run-time check
+// (CWE-681) would always stop the program there, so it is refused when compiled.
+bool bad_literal_status(Node n) {
+    if (n.k == N_INT) { return n.n < 0 || n.n > 255; }
     return n.k == N_NEG && n.kids[0].k == N_INT && n.kids[0].n != 0;
 }
 
@@ -5046,7 +5061,10 @@ Type check_call(Checker c, Node e) {
         return ty_of(fnode);
     }
     if (c.policies.has(f)) {
-        error_at(c.ctx, e, "CWE-862", "policies are not called directly; use authorize " + f + "(...) to obtain a grant");
+        // Only authorize (and the evaluations the compiler generates: the router's, after the
+        // loader, and each protected call's re-check) runs a policy; nothing calls one, another
+        // policy included (David's decision 4 of 14 December 2026, as corrected).
+        error_at(c.ctx, e, "CWE-862", "policy '" + f + "' is evaluated only by authorize: a call anywhere else, in another policy too, would reveal what it reads, a bit at each call; use authorize " + f + "(...) to obtain a grant");
         return mk_type(TY_ERR);
     }
     for (int i = 0; i < e.kids.len(); i += 1) { check_expr(c, e.kids[i]); }
@@ -5687,7 +5705,12 @@ Type check_call(Checker c, Node e) {
     }
     if (f == "exit") {
         want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "exit()"); }
+        if (n == 1) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "exit()");
+            if (bad_literal_status(e.kids[0])) {
+                error_at(c.ctx, e.kids[0], "CWE-681", "exit status " + literal_text(e.kids[0]) + " is outside 0..255: the environment would see only its low 8 bits, so the program would always stop here");
+            }
+        }
         return mk_type(TY_VOID);
     }
     if (f == "join") {
@@ -6379,6 +6402,9 @@ void check_stmt(Checker c, Node s) {
                 error_at(c.ctx, s, "", "void function cannot return a value");
             } else {
                 expect_value(c, text_value(s, 0, c.ret), s.kids[0], rt, c.ret, "return");
+                if (c.main_status && c.fn_name == "main" && !c.in_test && c.ret.k == TY_INT && bad_literal_status(s.kids[0])) {
+                    error_at(c.ctx, s.kids[0], "CWE-681", "main returns exit status " + literal_text(s.kids[0]) + ", which is outside 0..255: the environment would see only its low 8 bits, so the program would always stop here");
+                }
             }
         }
         return;
@@ -7624,7 +7650,7 @@ export Checker new_checker(Ctx ctx) {
         policy_ids: new Map<int>(), consts: new Map<Node>(), const_types: new Map<Type>(),
         scopes: new List<Map<Type>>(), depth: 0, ret: mk_type(TY_VOID), loops: 0,
         in_test: false, in_policy: false, denials: new Map<int>(), asserts: 0,
-        used: new List<Map<int>>(), decl_at: new List<Map<Node>>(), enums: new Map<Node>(), privileged: false, next_binding_id: 1, fn_name: "",
+        used: new List<Map<int>>(), decl_at: new List<Map<Node>>(), enums: new Map<Node>(), privileged: false, next_binding_id: 1, fn_name: "", main_status: true,
         held: new List<Node>(), fn_names: new Map<Node>(), seachest_files: new List<bool>(),
         privileged_files: new List<int>(), priv_seen: new Map<int>(), privileged_named: new List<int>(), priv_why: new List<string>(),
         cvocab: new Map<int>(), cvocab_ready: false, cvocab_seen: new Map<int>(), display: new Map<string>()
@@ -7825,7 +7851,9 @@ bool visible_from(List<bool> seachest, Node decl, int use_file) {
 void need_visible(Ctx ctx, VisScope sc, Map<Node> named, string name, Node at, string kind) {
     if (let d = named.get(name)) {
         if (!visible_from(sc.seachest, d, at.file)) {
-            error_at(ctx, at, "CAP-PRIVATE", kind + " '" + name + "' is private to " + ctx.files[d.file] + "; mark its declaration `export` to use it from another file");
+            string what = kind;
+            if (d.k == N_POLICY) { what = "policy"; }
+            error_at(ctx, at, "CAP-PRIVATE", what + " '" + name + "' is private to " + ctx.files[d.file] + "; mark its declaration `export` to use it from another file");
         }
     }
 }
