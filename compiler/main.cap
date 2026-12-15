@@ -662,6 +662,10 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
     c.run_names = names;
     // The code generators read the checked tree and never change a type: equal ones are shared.
     share_types(decls);
+    // The test toolchain checks that code generation changed no type (share_types is sound
+    // only while nothing writes a Type after checking: tests/unit/types_after_check.py).
+    int fingerprint = 0;
+    if (test_toolchain()) { fingerprint = types_fingerprint(decls); }
     if (cmd == "native") {
         int rt_file = -1;
         for (int f = 0; f < ctx.files.len(); f += 1) {
@@ -669,6 +673,7 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
         }
         if (let image = native_generate(c, decls, rt_file, map_file.name, em.map, names, kernel)) {
             em.image = image;
+            if (test_toolchain() && types_fingerprint(decls) != fingerprint) { return types_changed(); }
             return 0;
         }
         print_diags(ctx);
@@ -676,5 +681,11 @@ export int compile(Ctx ctx, string cmd, List<Source> paths, string rt_path, Sour
         return 1;
     }
     em.c_source = generate_lines(c, decls, cmd == "test");
+    if (test_toolchain() && types_fingerprint(decls) != fingerprint) { return types_changed(); }
     return 0;
+}
+
+int types_changed() {
+    println("capstanc: internal error: a type fingerprint changed during code generation (a Type was written after share_types)");
+    return 1;
 }

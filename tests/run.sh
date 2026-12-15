@@ -2150,8 +2150,10 @@ PYEOF
   # The collector's placement near the limit must not make other programs need a larger heap
   # to help the compiler fit (review of #1163).
   if out="$($PY "$ROOT/tests/gc/heap_minimum.py" "$C" 2>&1)"; then ok "$out"; else bad "native minimum heaps" "$out"; fi
+  # Every block the native allocator makes is at least RT_MIN_BLOCK bytes (emit_alloc's clamp).
+  if out="$($PY "$ROOT/tests/native/alloc_min_block.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "native allocator minimum block" "$out"; fi
   # share_types (compiler/ast.cap) is sound only while nothing after checking writes a Type.
-  if out="$($PY "$ROOT/tests/unit/types_after_check.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "types after checking" "$out"; fi
+  if out="$($PY "$ROOT/tests/unit/types_after_check.py" "$ROOT" "$CT" 2>&1)"; then ok "$out"; else bad "types after checking" "$out"; fi
   # Run-time state starts zero whatever the executable file holds (review of #821).
   if out="$($PY "$ROOT/tests/native/runtime_words.py" "$ROOT" "$C" 2>&1)"; then
     ok "$out"

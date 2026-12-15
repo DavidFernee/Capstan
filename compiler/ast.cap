@@ -363,6 +363,32 @@ string shared_type_key(Type t) {
     return key;
 }
 
+// A fingerprint of every node's type, in tree order (the test toolchain's compile compares
+// it before and after code generation: tests/unit/types_after_check.py). Equal trees give
+// equal fingerprints; a Type changed in place almost surely changes it.
+export int types_fingerprint(List<Node> decls) {
+    int h = 0;
+    List<Node> pending = new List<Node>();
+    for (int i = decls.len() - 1; i >= 0; i -= 1) { pending.push(decls[i]); }
+    while (pending.len() > 0) {
+        Node node = pending[pending.len() - 1];
+        pending.pop();
+        int th = 1;
+        if (let t = node.ty) { th = type_fingerprint(t); }
+        h = (h * 1000003 + th) % 2147483647;
+        for (int k = node.kids.len() - 1; k >= 0; k -= 1) { pending.push(node.kids[k]); }
+    }
+    return h;
+}
+
+int type_fingerprint(Type t) {
+    int h = (t.k * 131 + t.name.len() + 7) % 2147483647;
+    for (int i = 0; i < t.name.len(); i += 1) { h = (h * 257 + t.name.at(i)) % 2147483647; }
+    h = (h * 31 + t.args.len()) % 2147483647;
+    for (int j = 0; j < t.args.len(); j += 1) { h = (h * 1000003 + type_fingerprint(t.args[j])) % 2147483647; }
+    return h;
+}
+
 export Node mk_node(int k, int file, int line) {
     return new Node{k: k, s: "", s2: "", s3: "", n: 0, binding_id: 0, line: line, col: 0, file: file, kids: new List<Node>(), ty: none};
 }
