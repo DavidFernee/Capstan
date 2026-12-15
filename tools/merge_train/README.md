@@ -8,8 +8,12 @@ standard library, plus `git` for the merges.
 ```
 python3 -I tools/merge_train/merge_train.py --dry-run --no-local   # who is eligible, and why not
 python3 -I tools/merge_train/merge_train.py --dry-run              # also trial-merge locally
-python3 -I tools/merge_train/merge_train.py --batch 6              # act (one step per run)
 ```
+
+Acting runs belong to the GitHub Action (below). The tool refuses to act without `--dry-run` unless
+it runs with `--as-action` inside GitHub Actions (`GITHUB_ACTIONS=true`). If the Action is
+disabled or broken, `--emergency-manual-run` lets a session act by hand: say so on #1033 first, and
+make sure no Action run is in progress (the two do not share a lock).
 
 **Dependency:** PyYAML, pinned by hash in `tools/merge_train/requirements.txt`, to read workflow
 triggers. Install it into a virtual environment (`python3 -m venv .venv-mt && .venv-mt/bin/pip
@@ -48,7 +52,8 @@ A pull request is eligible when it meets all of the following:
   resolution or an "evil merge" that edits code therefore needs a fresh approval. This check needs
   the local clone. With `--no-local`, an approval covers only the exact approved head.
 - It touches none of `lib/hol/kernel.cap`, `lib/hol/replay.cap`, `CLAUDE.md`, `AGENTS.md`,
-  `.github/copilot-instructions.md` or `.github/workflows/`. Those still need David himself.
+  `.github/copilot-instructions.md`, `.github/workflows/` or `tools/merge_train/` (the merge
+  train's own code, which runs with the merge token). Those still need David himself.
 - Every check on its head has completed and passed (success, neutral or skipped), and the `ci`
   workflow is among them (`supply-chain` is present).
 - A one-member train with it has not failed at this head since its latest approval.
@@ -155,8 +160,7 @@ whenever any shard did not pass, so they are set aside with the shards they refl
   another run holds it, so two runs cannot both pass the checks above and land. The lock is
   local: **the tool must run on one worker machine only.** Two workers on different machines
   could both land, breaking the invariant the debt check relies on. `--dry-run` takes no lock.
-  Once the GitHub Action below is enabled it is that worker: agent sessions run the tool only
-  with `--dry-run`.
+  The GitHub Action below is that worker, and the tool enforces it (see above).
 - *Its own workflow.* The Action's job runs on `main`'s tip. Its check run (pending while it runs,
   red if a run failed) is no verdict on `main`'s code, so `merge-train.yml` (`SELF_WORKFLOW`) is
   set aside there like `SET_ASIDE`, with the same positive identification. Judging a failed train
@@ -166,39 +170,107 @@ whenever any shard did not pass, so they are set aside with the shards they refl
 ## Running as a GitHub Action
 
 `.github/workflows/merge-train.yml` runs one step every half hour (`11,41 * * * *`) and on
-`workflow_dispatch` (with a `dry-run` input), only on `main`, from `main`'s own checkout, never
-from a pull request's code. It never triggers on `pull_request_target` or any event a pull request
-author controls. Its runs share one concurrency group without cancelling, so two never act at
-once; a run that finds a train open continues it (`open_trains` recognises a train opened under
-either name), so a run interrupted after opening one does not open a second.
+`workflow_dispatch` (with a `dry-run` input), only on `main` and from `main`'s own checkout. It
+never triggers on `pull_request_target`, `workflow_run` or any other event a pull request author
+controls. Its runs share one concurrency group without cancelling, so two never act at once. A run
+that finds a train open continues it (`open_trains` recognises a train opened under either name),
+so a run interrupted after opening one does not open a second. Each run also deletes its own
+`train/<date>-<n>` branches that are the head of no open pull request (left behind by an
+interrupted run); other `train/*` branches are not its own and are left alone.
+
+**Two jobs: no pull request's code runs where the token is.** Building a train regenerates the
+reports, which runs the members' code (`make bootstrap`, the generators). A child process can read
+its parent's environment, so scrubbing variables would not protect the token. So:
+
+- **`prepare`** has no environment and no secret, and only read permissions. It runs the tool with
+  `--dry-run --as-action --prepare-dir`: it trial-merges the next train, regenerates the reports,
+  and hands on `plan.json` (`main`, the batch, the members merged, the merged commit, the regen
+  commit) and `train.bundle` as an artifact kept for one day. Everything in it is untrusted.
+- **`train`** (`environment: merge-train`) runs nothing but `main`'s copy of this tool, and git.
+  With `--as-action --prebuilt` it never regenerates. It builds only when the prepared plan is for
+  the same `main` and the same batch at the same heads. It redoes the merges itself, in pure git,
+  and requires its tree to be identical to the prepared merge. It takes the prepared regen commit
+  only if that commit is a child of the prepared merge and changes nothing but the `REGENERATORS`
+  files, as regular files. It then writes its own regen commit through the index, with the
+  prepared blobs. Otherwise it opens nothing and reports once on #1033. Tests pin all of this:
+  `OneWorkerAndPrivilege`, `PreparedBuild` and `WorkflowPinned`.
+
+A train therefore waits one run after a landing, because the prepare job could not know the new
+`main`.
 
 - **Token.** The tool acts with `MERGE_TRAIN_TOKEN`, a fine-grained personal access token of
-  `DavidFernee`, not with `GITHUB_TOKEN`: a pull request opened or a branch pushed with
-  `GITHUB_TOKEN` starts no `pull_request` or `push` workflow, so the train's CI (`ci` on
-  `pull_request`, and every other pull-request workflow) would never run, and neither would
-  `main`'s push CI after a landing, which pays macOS debts and keeps the tip checks meaningful.
-  Acting as `DavidFernee` also keeps every author check above unchanged. The workflow's own
-  `GITHUB_TOKEN` is read-only (`contents: read`), as `tests/supply/workflows.py` requires. The
-  token is held as a secret of the `merge-train` environment, which only `main` may use, so no
-  other branch's workflow can read it. Without it each run does nothing and says so.
-  Repository access: only `DavidFernee/Capstan`. Permissions: Contents read and write (fetch,
-  push `train/*` branches, merge, delete train branches); Pull requests read and write (open,
-  read, close and comment on trains and members); Issues read and write (comments on #1033 and
-  members); Actions read and write (read runs and jobs, re-run cancelled jobs, dispatch workflows
-  for macOS debts); Checks read; Commit statuses read; Metadata read (always included).
-  Workflows is not needed: a member that touches `.github/workflows/` never rides.
+  `DavidFernee`, not with `GITHUB_TOKEN`. A pull request opened or a branch pushed with
+  `GITHUB_TOKEN` starts no `pull_request` or `push` workflow. The train's CI (`ci` on
+  `pull_request`, and every other pull-request workflow) would never run. Neither would `main`'s
+  push CI after a landing, which pays macOS debts and keeps the tip checks meaningful. Acting as
+  `DavidFernee` also keeps every author check above unchanged.
+  - The workflow's own `GITHUB_TOKEN` is `contents: read`. The prepare job adds read access to
+    pull requests, issues, Actions, checks and statuses.
+  - Without the secret a run does nothing and says so. Once the repository variable
+    `MERGE_TRAIN_ENABLED` is `true`, a missing secret fails the run instead.
+  - The `train` job warns 14 days before the token expires, read from the
+    `github-authentication-token-expiration` response header. It warns as a workflow warning and
+    once on #1033.
+  - **Rotate the token every 90 days:** create the new one, replace the secret, then revoke the
+    old one.
+  - In the medium term, a GitHub App installation token would be better than a personal token:
+    short-lived, scoped to the installation, and not tied to David's account. It would need the
+    author checks (`OWNER_LOGIN`) to accept the App's bot account.
 - **Who it says it is.** With `--as-action` the tool writes as `**Merge train (GitHub Action):**`
   and ends its commits with `Agent: Merge train (GitHub Action)`. It recognises its trains,
   landings and comments under either that name or the session's (`WORKER_PREFIXES`,
-  `AGENT_TRAILERS`). Neither name can read as the approving session's: an approval is still only
-  a comment from `DavidFernee` that starts with `**Claude (review session):**`, and the tool's
-  own comments never count, although they come from the same account (tests: `ActionMode`).
-- **Summary and reports.** Each run appends a summary to `$GITHUB_STEP_SUMMARY` (`--summary`):
-  what was eligible, not eligible or held and why, what it opened, closed or landed, the holds,
-  and the full log. Holds and failures the tool already reports go to #1033 once, as before
-  (`report_once`, which counts only markers posted by `DavidFernee`). A run that fails with an
-  error is red; once the workflow has failed three runs in a row the tool posts one comment on
-  #1033 per `main` commit (marker `merge-train-action-failing:<sha>`).
+  `AGENT_TRAILERS`). Neither name can read as the approving session's. An approval is still only a
+  comment from `DavidFernee` that starts with `**Claude (review session):**` and has an anchored
+  `OK to merge at <sha>` line. The tool's own comments never count, although they come from the
+  same account (tests: `ActionMode`).
+- **Summary and reports.** Each run appends a summary to `$GITHUB_STEP_SUMMARY` (`--summary`). It
+  lists what was eligible, what was not eligible or held and why, what the run opened, closed or
+  landed, the holds, and the full log.
+  - Holds and failures the tool already reports go to #1033 once, as before (`report_once`, which
+    counts only markers posted by `DavidFernee`).
+  - A run that fails with an error is red. Once the workflow has failed three runs in a row, the
+    tool posts one comment on #1033 per `main` commit (marker `merge-train-action-failing:<sha>`).
+- **Required checks.** A member's or train's `supply-chain` check counts only from the
+  `github-actions` app: any app can post a check run of any name.
+
+### Settings (David)
+
+In this order:
+
+1. **Environment `merge-train`** (Settings, Environments), created *before* the secret.
+   Deployment branches and tags: *Selected branches*, exactly `main`.
+2. **Token.** A fine-grained personal access token. Resource owner `DavidFernee`, repository
+   access only `DavidFernee/Capstan`, expiry 90 days. Repository permissions:
+   - Contents: read and write (fetch; push `train/*` branches; merge; delete train branches).
+   - Pull requests: read and write (open, read, close and comment on trains and members).
+   - Issues: read and write (comments on #1033 and on members).
+   - Actions: read and write (read runs and jobs; re-run never-started macOS jobs; dispatch
+     workflows for macOS debts).
+   - Checks: read.
+   - Commit statuses: read.
+   - Metadata: read (always included).
+   - Nothing else. Workflows is not needed, because a member that touches `.github/workflows/`
+     never rides.
+
+   Store it as the **environment secret** `MERGE_TRAIN_TOKEN` of `merge-train`, never as a
+   repository secret: `pull_request` workflows of same-repository branches can read those.
+3. **Repository variable** `MERGE_TRAIN_ENABLED=true`, once the secret is in place.
+4. **Branch ruleset on `main`** (default branch):
+   - restrict deletions;
+   - block force pushes;
+   - require a pull request before merging, with 0 approvals, allowed merge method *Merge*, and
+     no bypass list;
+   - require status checks to pass: `supply-chain` from GitHub Actions, with "require branches
+     to be up to date" on.
+
+   The train already waits for every check. The `Macos-Owed:` record relies on `main`'s history
+   not being rewritten.
+5. **Tag ruleset** on `v*`: restrict updates and deletion, with no bypass list, so that a release
+   tag can never be moved or removed. The token acts as David, so a ruleset that lets David create
+   tags lets the token create them too. Only a GitHub App, which is a different actor, can be kept
+   from creating tags while David can still create them.
+6. **Environment `release`**, with David as required reviewer, for the release workflow's
+   publishing job. Changing `release.yml` to use it is a separate, David-merged change.
 
 **The train's own changes are mechanical.** Apart from the merges themselves, a train can carry two changes that no one reviewed. Both are made by the tool, and both stay mechanical:
 

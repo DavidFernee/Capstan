@@ -1,15 +1,21 @@
 name: merge-train
 # Runs the merge train (tools/merge_train/merge_train.py, README.md there) so that approved pull
-# requests keep landing without an agent session. One run takes one step of the train and exits.
+# requests keep landing without an agent session. One run takes one step of the train.
 #
-# Only on a schedule and by hand, and only on main: the job runs main's own copy of the tool,
-# never a pull request's code. The tool acts with MERGE_TRAIN_TOKEN, a fine-grained token of the
-# owner's account held as a secret of the `merge-train` environment (which only main may use),
-# not with GITHUB_TOKEN: pushes and pull requests made with GITHUB_TOKEN start no `push` or
-# `pull_request` workflow, so the train's CI, and main's CI after a landing, would never run.
-# GITHUB_TOKEN therefore only reads the checkout. Without the secret the run does nothing.
+# Only on a schedule and by hand, and only on main. Two jobs, so that no pull request's code ever
+# runs where the merge token can be reached:
+#   prepare  no secret, read-only GITHUB_TOKEN. A dry run of the tool that trial-merges the next
+#            train and runs the generators in it (the members' code: make bootstrap, the report
+#            generators), then hands the result on as an artifact (plan.json, train.bundle).
+#   train    environment merge-train, MERGE_TRAIN_TOKEN. Runs nothing but main's own copy of the
+#            tool (and git): it redoes the merges in pure git, checks that the tree is identical to
+#            the prepared one and that the prepared regen commit changes only the generated
+#            reports, and only then pushes, opens, lands and comments.
+# The token is a fine-grained token of the owner's account, not GITHUB_TOKEN: pushes and pull
+# requests made with GITHUB_TOKEN start no `push` or `pull_request` workflow, so the train's CI,
+# and main's CI after a landing, would never run. tests/unit/merge_train_tests.py pins all this.
 on:
-  # Every half hour. The run itself is one short Linux job; it starts no macOS job except to re-run
+  # Every half hour. Each run is two short Linux jobs; it starts no macOS job except to re-run
   # one GitHub never started on main or to pay a macOS debt there (at most twice each), so the
   # schedule does not add to macOS demand: one train is open at a time, and its CI takes about as
   # long as the interval. Off the hour, where scheduled runs queue.
@@ -29,11 +35,48 @@ concurrency:
   group: merge-train
   cancel-in-progress: false
 jobs:
-  train:
-    name: merge-train
+  prepare:
+    name: merge-train prepare
     if: github.repository == 'DavidFernee/Capstan' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      actions: read
+      checks: read
+      statuses: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Merge-train dependency (PyYAML, pinned by hash)
+        run: |
+          python3 -m venv "${RUNNER_TEMP}/merge-train-venv"
+          "${RUNNER_TEMP}/merge-train-venv/bin/pip" install --quiet --require-hashes --only-binary :all: -r tools/merge_train/requirements.txt
+      - name: Trial-build the next train (runs the members' code; no secret in this job)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/prepared"
+          "${RUNNER_TEMP}/merge-train-venv/bin/python" -I tools/merge_train/merge_train.py --dry-run --as-action --batch 8 \
+            --prepare-dir "${RUNNER_TEMP}/prepared" --summary "${GITHUB_STEP_SUMMARY}"
+      - name: Hand the trial build on
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: merge-train-prepared
+          path: ${{ runner.temp }}/prepared
+          if-no-files-found: ignore
+          retention-days: 1
+  train:
+    name: merge-train
+    needs: prepare
+    # Also after a failed prepare job: an open train is still handled; nothing new is built.
+    if: ${{ !cancelled() && github.repository == 'DavidFernee/Capstan' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     environment: merge-train
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,20 +87,32 @@ jobs:
         run: |
           python3 -m venv "${RUNNER_TEMP}/merge-train-venv"
           "${RUNNER_TEMP}/merge-train-venv/bin/pip" install --quiet --require-hashes --only-binary :all: -r tools/merge_train/requirements.txt
+      - name: Take the prepare job's trial build (untrusted; checked by the tool)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: merge-train-prepared
+          path: ${{ runner.temp }}/prepared
       - name: Run the merge train (one step)
         env:
           GH_TOKEN: ${{ secrets.MERGE_TRAIN_TOKEN }}
+          ENABLED: ${{ vars.MERGE_TRAIN_ENABLED }}
           DRY_RUN: ${{ inputs.dry-run }}
         run: |
           if [ -z "${GH_TOKEN}" ]; then
+            if [ "${ENABLED}" = "true" ]; then
+              echo "::error::MERGE_TRAIN_ENABLED is true but MERGE_TRAIN_TOKEN is not set (tools/merge_train/README.md)."
+              exit 1
+            fi
             echo "::warning::MERGE_TRAIN_TOKEN is not set, so the merge train did nothing (tools/merge_train/README.md)."
             echo "Merge train: not run, because the MERGE_TRAIN_TOKEN secret is not set." >> "${GITHUB_STEP_SUMMARY}"
             exit 0
           fi
+          mkdir -p "${RUNNER_TEMP}/prepared"
           # git (the train's fetches and push) reads the token from the environment when it asks;
           # it is never written to disk (hence single quotes: expanded by the helper, not here).
           # shellcheck disable=SC2016
           git config --global credential.https://github.com.helper '!f() { echo username=x-access-token; echo "password=${GH_TOKEN}"; }; f'
-          args=(--batch 8 --as-action --summary "${GITHUB_STEP_SUMMARY}")
+          args=(--batch 8 --as-action --prebuilt "${RUNNER_TEMP}/prepared" --summary "${GITHUB_STEP_SUMMARY}")
           if [ "${DRY_RUN}" = "true" ]; then args+=(--dry-run); fi
           "${RUNNER_TEMP}/merge-train-venv/bin/python" -I tools/merge_train/merge_train.py "${args[@]}"
