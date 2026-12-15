@@ -730,6 +730,22 @@ else
   bad "Bosun bounded storage kernel" "$out"
 fi
 
+section "std/core and std/collections: Result, Ordered, sorting, searching, Set and Queue (lib/std/)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/tests/std/collections_tests.cap" 2>&1)"; then
+  ok "std/collections: $(tail -n 1 <<<"$out")"
+else
+  bad "std/collections tests" "$out"
+fi
+# Random set, queue and sort operations against a Python model; the native backend on Linux x86-64.
+coll_native=""
+if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then coll_native="--native"; fi
+# shellcheck disable=SC2086  # coll_native is empty or one word
+if out="$(python3 -I "$ROOT/tests/std/collections_diff.py" "$ROOT" $coll_native 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "std/collections differential test" "$out"
+fi
+
 section "chronometer: monotonic clock, durations, deadlines and embargoes (lib/std/chronometer.cap)"
 if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/tests/chronometer/chronometer_tests.cap" 2>&1)"; then
   ok "chronometer: $(tail -n 1 <<<"$out")"
@@ -2194,10 +2210,16 @@ PYEOF
       ok "native compiler output identical with generational collection off"
     else bad "native CAPSTAN_GC_GEN=0" "output differs"; fi
     ngpeak="$(CAPSTAN_GC_GEN=0 CAPSTAN_GC_STATS=1 "$tmp/capn1" build -o "$tmp/capn-gp.c" $SRCF 2>&1 >/dev/null | sed -n 's/.* peak_heap=\([0-9]*\).*/\1/p' | tail -1)"
-    if [[ -n "$ngpeak" ]] && CAPSTAN_GC_GEN=0 CAPSTAN_MAX_HEAP="$ngpeak" "$tmp/capn1" build -o "$tmp/capn-gl0.c" $SRCF >/dev/null 2>&1 &&
-       CAPSTAN_MAX_HEAP="$ngpeak" "$tmp/capn1" build -o "$tmp/capn-gl1.c" $SRCF >/dev/null 2>"$tmp/capn-gl.err" && cmp -s "$tmp/capn-gl1.c" "$tmp/capc-stage.c"; then
+    if [[ -z "$ngpeak" ]]; then bad "native generational heap limit" "no peak_heap from the full-collection self-compile"
+    elif ! CAPSTAN_GC_GEN=0 CAPSTAN_MAX_HEAP="$ngpeak" "$tmp/capn1" build -o "$tmp/capn-gl0.c" $SRCF >/dev/null 2>"$tmp/capn-gl0.err"; then
+      bad "native generational heap limit" "limit $ngpeak: full collections alone (CAPSTAN_GC_GEN=0) stopped: $(tail -1 "$tmp/capn-gl0.err")"
+    elif ! CAPSTAN_MAX_HEAP="$ngpeak" "$tmp/capn1" build -o "$tmp/capn-gl1.c" $SRCF >/dev/null 2>"$tmp/capn-gl1.err"; then
+      bad "native generational heap limit" "limit $ngpeak: generational collection stopped: $(tail -1 "$tmp/capn-gl1.err")"
+    elif ! cmp -s "$tmp/capn-gl1.c" "$tmp/capc-stage.c"; then
+      bad "native generational heap limit" "limit $ngpeak: output differs from the C-built compiler's"
+    else
       ok "native: generational collection fits the compiler within its full-collection peak heap ($(( ngpeak / 1048576 )) MiB)"
-    else bad "native generational heap limit" "limit ${ngpeak:-?}: $(tail -1 "$tmp/capn-gl.err")"; fi
+    fi
     if (( FULL )); then
       if CAPSTAN_GC_STRESS=500 "$tmp/capn1" build -o "$tmp/capn-stress.c" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn-stress.c" "$tmp/capc-stage.c"; then
         ok "N5: the native compiler compiles itself collecting every 500 allocations, output identical"
@@ -2444,11 +2466,22 @@ if CAPSTAN_GC_STRESS=1000 CAPSTAN_GC_GEN_VERIFY=1 "$C" build -o "$tmp/genself.c"
 if CAPSTAN_GC_GEN=0 "$C" build -o "$tmp/nogen.c" $SRCF && cmp -s "$tmp/nogen.c" "$tmp/self.c"; then ok "compiler output identical with generational collection off"; else bad "CAPSTAN_GC_GEN=0 self-compile" "output differs"; fi
 # A program that fits under a heap limit with full collections fits with generations too:
 # the compiler, at exactly the peak heap of its full-collection self-compile.
+# The full-collection run is not exactly repeatable: the stack is scanned conservatively, so
+# what a stale word keeps alive depends on the address layout (ASLR), and a few kilobytes more
+# or less move collections. A run at the limit may then need a collection there, which must be
+# able to give back the empty pages it keeps (cap_gc_release_spares_for, GENERATIONAL-GC.md
+# section 3). Each step reports its own failure.
 genpeak="$(CAPSTAN_GC_GEN=0 CAPSTAN_GC_STATS=1 "$C" build -o "$tmp/genpeak.c" $SRCF 2>&1 >/dev/null | sed -n 's/.* peak_heap=\([0-9]*\).*/\1/p')"
-if [[ -n "$genpeak" ]] && CAPSTAN_GC_GEN=0 CAPSTAN_MAX_HEAP="$genpeak" "$C" build -o "$tmp/genlim0.c" $SRCF >/dev/null 2>&1 &&
-   CAPSTAN_MAX_HEAP="$genpeak" "$C" build -o "$tmp/genlim1.c" $SRCF >/dev/null 2>"$tmp/genlim.err" && cmp -s "$tmp/genlim1.c" "$tmp/self.c"; then
+if [[ -z "$genpeak" ]]; then bad "generational heap limit" "no peak_heap from the full-collection self-compile"
+elif ! CAPSTAN_GC_GEN=0 CAPSTAN_MAX_HEAP="$genpeak" "$C" build -o "$tmp/genlim0.c" $SRCF >/dev/null 2>"$tmp/genlim0.err"; then
+  bad "generational heap limit" "limit $genpeak: full collections alone (CAPSTAN_GC_GEN=0) stopped: $(tail -1 "$tmp/genlim0.err")"
+elif ! CAPSTAN_MAX_HEAP="$genpeak" "$C" build -o "$tmp/genlim1.c" $SRCF >/dev/null 2>"$tmp/genlim1.err"; then
+  bad "generational heap limit" "limit $genpeak: generational collection stopped: $(tail -1 "$tmp/genlim1.err")"
+elif ! cmp -s "$tmp/genlim1.c" "$tmp/self.c"; then
+  bad "generational heap limit" "limit $genpeak: output differs from the compiler's own"
+else
   ok "generational collection fits the compiler within its full-collection peak heap ($(( genpeak / 1048576 )) MiB)"
-else bad "generational heap limit" "limit ${genpeak:-?}: $(tail -1 "$tmp/genlim.err")"; fi
+fi
 
 section "limits"
 $PY -c "n=100000; open('$tmp/deep.cap','w').write('int main() { return ' + '('*n + '1' + ')'*n + '; }\n')"
@@ -2539,7 +2572,7 @@ done
 # Every source file in the repository follows the house style, except the diagnostics
 # and recovery tests (their columns and lexical errors are what they test), formatter inputs and
 # files marked `// fmt: off` (a lexical test that needs tabs and CRLF).
-STYLED=$(cd "$ROOT" && grep -L '^// fmt: off' compiler/*.cap tools/*.cap lib/*.cap lib/shroud/*.cap lib/shackle/*.cap lib/aldis/*.cap lib/net/*.cap examples/*.cap examples/shroud/*.cap bench/*.cap lib/seachest/*.cap tests/{accept,reject,runtime,gc,io,crypto,seachest,shroud,shackle,aldis,net}/*.cap 2>/dev/null)
+STYLED=$(cd "$ROOT" && grep -L '^// fmt: off' compiler/*.cap tools/*.cap lib/*.cap lib/std/*.cap lib/shroud/*.cap lib/shackle/*.cap lib/aldis/*.cap lib/net/*.cap examples/*.cap examples/shroud/*.cap bench/*.cap lib/seachest/*.cap tests/{accept,reject,runtime,gc,io,crypto,seachest,shroud,shackle,aldis,net,std,chronometer}/*.cap 2>/dev/null)
 if out="$(cd "$ROOT" && "$F" --check $STYLED)"; then
   ok "$(wc -w <<<"$STYLED") repository sources are formatted"
 else
