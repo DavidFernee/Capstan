@@ -238,7 +238,7 @@ count: instructions=1015279273
 
 It replaces valgrind's instruction count (cachegrind's `Ir`), which can no longer run a Capstan
 program: ASLR and DEP are mandatory, valgrind's code cache is writable and executable, and no
-switch turns the check off (decision 12 of 15 December 2026). The instrumented image runs with
+switch turns the check off (decisions 12 and 13 of 15 December 2026). The instrumented image runs with
 ASLR and DEP on, has no writable and executable memory, and is deterministic. The choice is made
 when the program is compiled; nothing at run time turns it on or off, and an image built without
 the flag is byte-for-byte what it was before the flag existed.
