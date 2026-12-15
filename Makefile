@@ -1,9 +1,12 @@
 # Capstan build. `make` bootstraps the self-hosted compiler and verifies the fixpoint.
 CC      ?= cc
 CFLAGS  ?= -O2 -std=gnu11 -Wall -Wno-unused-function -Wno-unused-variable -Wno-unused-but-set-variable -Wno-parentheses-equality
+# ASLR and DEP are mandatory (decisions 4 and 5 of 15 December 2026): the toolchain is
+# position-independent, with a non-executable stack and no writable and executable segment, as
+# bin/capstan builds every program; each refuses to run otherwise (runtime/capstan_platform.h).
 HARDEN_FLAGS = -fstack-protector-strong -fPIE -fno-optimize-sibling-calls
 ifeq ($(shell uname -s),Linux)
-HARDEN_FLAGS += -pie -D_FORTIFY_SOURCE=2
+HARDEN_FLAGS += -pie -D_FORTIFY_SOURCE=2 -Wl,-z,noexecstack -Wl,-z,relro -Wl,-z,now
 endif
 # The compiler's privileged modules (option A, docs/proposals/CSOURCE-V0.2.md sections 11 and 12):
 # only a module whose text is pinned here may build or write C (CSource) or call the format

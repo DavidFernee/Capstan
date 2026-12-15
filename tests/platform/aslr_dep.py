@@ -35,7 +35,7 @@ STATUS = 104
 NEEDLE = "capstan: refusing to run:"
 HARDEN = ["-fstack-protector-strong", "-fPIE", "-fno-optimize-sibling-calls"]
 if LINUX:
-    HARDEN += ["-pie", "-D_FORTIFY_SOURCE=2"]
+    HARDEN += ["-pie", "-Wl,-z,noexecstack", "-Wl,-z,relro", "-Wl,-z,now"]
 
 passed, failed, skipped = [], [], []
 
@@ -178,7 +178,7 @@ def main():
             skip("a program linked without PIE", "the C compiler cannot link one: " + err.strip()[:200])
 
         es = os.path.join(WORK, "platform_execstack")
-        good, err = cc(base + HARDEN + ["-Wl,-z,execstack", gen, "-o", es])
+        good, err = cc(base + HARDEN[:-3] + ["-Wl,-z,execstack", gen, "-o", es])
         if good:
             expect_refused("a program with an executable stack is refused", run([es]), "executable stack")
         else:
@@ -246,7 +246,86 @@ int main(int argc, char **argv) {
     else:
         skip("platform cases", "neither Linux nor macOS")
 
+    driver(prog)
     print("%d passed, %d failed, %d skipped" % (len(passed), len(failed), len(skipped)))
+
+
+def driver(prog):
+    """bin/capstan refuses to produce an executable, or to run one, that lacks ASLR or DEP or
+    would load a library without DEP. The driver takes no linker options, so each case is a C
+    compiler (CC) that adds one to every link, as a misconfigured or hostile toolchain could."""
+    capstan = os.path.join(ROOT, "bin", "capstan")
+    src = os.path.join(WORK, "platform.cap")
+    real_cc = shutil.which(CC) or CC
+
+    def wrapper(name, extra):
+        path = os.path.join(WORK, "cc-" + name)
+        with open(path, "w") as f:
+            f.write('#!/bin/sh\nexec "%s" "$@" %s\n' % (real_cc, " ".join("'%s'" % a for a in extra)))
+        os.chmod(path, 0o755)
+        return path
+
+    out = os.path.join(WORK, "driver-ok")
+    r = run([capstan, "build", src, "-o", out], {"CC": real_cc})
+    if r.returncode != 0 or not os.path.exists(out):
+        bad("bin/capstan build with the driver's flags", r.stderr.decode(errors="replace").strip()[:300])
+    else:
+        expect_ran("bin/capstan build produces a program that runs", run([out]))
+    if not LINUX:
+        skip("bin/capstan refusals", "Linux only: they use GNU linker options; macOS output is checked by every build")
+        return
+    cases = [("no PIE", ["-no-pie"], "not position-independent"),
+             ("an executable stack", ["-Wl,-z,execstack"], "asks for an executable stack")]
+    lib = os.path.join(WORK, "libexecstack.so")
+    if os.path.exists(lib):
+        cases.append(("a library that asks for an executable stack",
+                      ["-L" + WORK, "-Wl,--no-as-needed", "-lexecstack", "-Wl,-rpath," + WORK], "libexecstack.so"))
+    nostack = os.path.join(WORK, "libnostack.so")
+    if os.path.exists(nostack):
+        cases.append(("a library without PT_GNU_STACK",
+                      ["-L" + WORK, "-Wl,--no-as-needed", "-lnostack", "-Wl,-rpath," + WORK], "libnostack.so has no PT_GNU_STACK"))
+    for i, (what, extra, needle) in enumerate(cases):
+        cc_path = wrapper(str(i), extra)
+        for cmd in ("build", "run"):
+            out = os.path.join(WORK, "driver-bad-%d-%s" % (i, cmd))
+            argv = [capstan, cmd, src] + (["-o", out] if cmd == "build" else [])
+            r = run(argv, {"CC": cc_path})
+            err = r.stderr.decode(errors="replace")
+            name = "bin/capstan %s refuses %s" % (cmd, what)
+            if r.returncode == 0 or r.stdout:
+                bad(name, "status %d, output %r" % (r.returncode, r.stdout[:60]))
+            elif "capstan: refusing the executable:" not in err or needle not in err:
+                bad(name, "the diagnostic does not say %r: %s" % (needle, err.strip()[:300]))
+            elif cmd == "build" and os.path.exists(out):
+                bad(name, "an executable was left at -o")
+            else:
+                ok(name)
+
+    # The native backend's executable: a non-executable PT_GNU_STACK and no segment both
+    # writable and executable (docs/NATIVE-BACKEND.md, "ASLR and DEP").
+    if os.uname().machine != "x86_64":
+        skip("the native backend's ELF", "the native backend targets x86-64 only")
+        return
+    native = os.path.join(WORK, "platform-native")
+    r = subprocess.run([capstan, "native", "--x64", "platform.cap", "-o", native], cwd=WORK,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if r.returncode != 0:
+        bad("capstan native --x64", r.stderr.decode(errors="replace").strip()[:300])
+        return
+    data = open(native, "rb").read()
+    phoff, = struct.unpack_from("<Q", data, 0x20)
+    phentsize, phnum = struct.unpack_from("<HH", data, 0x36)
+    heads = [struct.unpack_from("<II", data, phoff + i * phentsize) for i in range(phnum)]
+    stacks = [f for t, f in heads if t == 0x6474E551]
+    if len(stacks) != 1 or stacks[0] & 1:
+        bad("the native ELF's PT_GNU_STACK", "%r" % heads)
+    elif any(t == 1 and f & 2 and f & 1 for t, f in heads):
+        bad("the native ELF has no writable and executable segment", "%r" % heads)
+    elif any(t in (2, 3) for t, f in heads):
+        bad("the native ELF loads nothing", "it has PT_INTERP or PT_DYNAMIC: %r" % heads)
+    else:
+        ok("the native ELF has a non-executable PT_GNU_STACK and no writable and executable segment")
+    expect_ran("the native program runs", run([native]))
 
 
 main()
