@@ -1,0 +1,63 @@
+name: merge-train
+# Runs the merge train (tools/merge_train/merge_train.py, README.md there) so that approved pull
+# requests keep landing without an agent session. One run takes one step of the train and exits.
+#
+# Only on a schedule and by hand, and only on main: the job runs main's own copy of the tool,
+# never a pull request's code. The tool acts with MERGE_TRAIN_TOKEN, a fine-grained token of the
+# owner's account held as a secret of the `merge-train` environment (which only main may use),
+# not with GITHUB_TOKEN: pushes and pull requests made with GITHUB_TOKEN start no `push` or
+# `pull_request` workflow, so the train's CI, and main's CI after a landing, would never run.
+# GITHUB_TOKEN therefore only reads the checkout. Without the secret the run does nothing.
+on:
+  # Every half hour. The run itself is one short Linux job; it starts no macOS job except to re-run
+  # one GitHub never started on main or to pay a macOS debt there (at most twice each), so the
+  # schedule does not add to macOS demand: one train is open at a time, and its CI takes about as
+  # long as the interval. Off the hour, where scheduled runs queue.
+  schedule:
+    - cron: "11,41 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: "Print the plan only: push, comment and merge nothing"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+# Two runs never act at once: a run waits for the one before it (the tool's own lock is local to
+# one clone, so it cannot serialise runs on different runners).
+concurrency:
+  group: merge-train
+  cancel-in-progress: false
+jobs:
+  train:
+    name: merge-train
+    if: github.repository == 'DavidFernee/Capstan' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: merge-train
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Merge-train dependency (PyYAML, pinned by hash)
+        run: |
+          python3 -m venv "${RUNNER_TEMP}/merge-train-venv"
+          "${RUNNER_TEMP}/merge-train-venv/bin/pip" install --quiet --require-hashes --only-binary :all: -r tools/merge_train/requirements.txt
+      - name: Run the merge train (one step)
+        env:
+          GH_TOKEN: ${{ secrets.MERGE_TRAIN_TOKEN }}
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::warning::MERGE_TRAIN_TOKEN is not set, so the merge train did nothing (tools/merge_train/README.md)."
+            echo "Merge train: not run, because the MERGE_TRAIN_TOKEN secret is not set." >> "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+          # git (the train's fetches and push) reads the token from the environment when it asks;
+          # it is never written to disk (hence single quotes: expanded by the helper, not here).
+          # shellcheck disable=SC2016
+          git config --global credential.https://github.com.helper '!f() { echo username=x-access-token; echo "password=${GH_TOKEN}"; }; f'
+          args=(--batch 8 --as-action --summary "${GITHUB_STEP_SUMMARY}")
+          if [ "${DRY_RUN}" = "true" ]; then args+=(--dry-run); fi
+          "${RUNNER_TEMP}/merge-train-venv/bin/python" -I tools/merge_train/merge_train.py "${args[@]}"
