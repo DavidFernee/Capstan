@@ -15,8 +15,9 @@
  *    credential does not linger in freed memory (CWE-244).
  *  - The heap has a limit (CAPSTAN_MAX_HEAP, default three quarters of
  *    physical memory). Exceeding it stops the program safely (CWE-400).
- *  - Pages left empty by a collection are returned to the operating system
- *    (madvise), beyond a reserve kept for reuse, and are reused before new
+ *  - Pages left empty by a collection are released to the operating system
+ *    (madvise; reclaimable rather than returned on macOS, see cap_gc_release),
+ *    beyond a reserve kept for reuse, and are reused before new
  *    memory is requested. Their addresses stay reserved, so a stale pointer
  *    into one is still recognised as pointing at nothing.
  *  - Roots: the machine stack, callee-saved registers (spilled with setjmp),
@@ -154,7 +155,7 @@ typedef struct CapPage {
     uint32_t inverse;        /* (offset * inverse) >> 32 == offset / objsize for every offset in the page */
     int atomic;
     int spare;               /* empty and in the spare list, not in any free list */
-    int released;            /* spare, and its memory has been returned to the OS */
+    int released;            /* spare, released with madvise and not counted in the heap */
     uint8_t *alloc;
     uint8_t *mark;           /* sticky: set from the collection an object survives until the next full one */
     uint8_t *dirty;          /* the cards: one per slot, set for an old object stored into since the last collection */
@@ -580,7 +581,8 @@ static void cap_gc_range(uintptr_t a, uintptr_t b) {
 }
 
 /* Move an empty page to the spare list, from which any size class can take it.
-   With `release`, its memory also goes back to the operating system. Either
+   With `release`, it is also released (cap_gc_release: given back to the operating
+   system on Linux, made reclaimable on macOS) and no longer counted in the heap. Either
    way the address range stays reserved and the page stays in the page table
    with nothing allocated, so a stale pointer into it still maps to nothing. */
 /* Update accounting only after the OS confirms the page-release advice.
@@ -597,6 +599,15 @@ static void cap_gc_account_release(CapPage *pg, int advice_succeeded) {
 static void cap_gc_release(CapPage *pg) {
     if (pg->released) return;
     int advised = 0;
+    /* What success means differs. Linux MADV_DONTNEED drops the page at once: its
+       memory goes back and the page reads as zeros when next touched. macOS MADV_FREE
+       only accepts the advice: the page stays resident, with its old contents, until
+       the system reclaims it under memory pressure (without pressure the resident size
+       does not fall), so there the memory is reclaimable rather than returned. On both,
+       a released page is no longer counted in cap_gc.heap, which is what
+       CAPSTAN_MAX_HEAP limits, and is charged again when reused, so the counted heap
+       still holds the limit. Its old contents are no program data: the sweep cleared
+       (or, for secrets, wiped) every slot, and only free-list links remain. */
 #if defined(__APPLE__)
     advised = madvise(pg->base, CAP_PAGE_SIZE, MADV_FREE) == 0;
 #elif defined(MADV_DONTNEED)
@@ -1260,6 +1271,29 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
 /* A full collection: everything unreachable is freed. */
 static void cap_gc_collect(void) { cap_gc_collect_kind(1); }
 
+/* Under a heap limit, the empty pages a collection keeps for reuse (the spare reserve, up
+   to twice the live size) are counted in the heap until they are released. After the full
+   collection a limit starts, an allocation that would still pass the limit first releases
+   spares, oldest first, until it fits, so the limit does not refuse it on account of empty
+   pages the collector kept. Two paths need it:
+   - a large object cannot use spare pages at all;
+   - a new small-object page is taken from the end of the spare list, and the sweep appends
+     the pages it releases there, so when the live size falls, released pages (charged
+     again on reuse) can sit at the end while older unreleased spares, still counted,
+     sit before them.
+   A released spare is charged again when it is reused, so the heap still never exceeds
+   the limit. Without this, a self-compile at exactly its own measured peak stopped with
+   CWE-400 whenever a few kilobytes of conservative retention moved a collection, with 30
+   MB of empty pages held (GENERATIONAL-GC.md section 3).
+   Called only straight after a full collection: what it releases is part of what that
+   collection left, so heap_at_full (the base of the full-collection trigger in
+   cap_gc_collect_kind) is lowered with the heap, as if the sweep had released it. */
+static void cap_gc_release_spares_for(size_t amount) {
+    for (size_t i = 0; i < cap_gc.nspare && cap_gc_heap_would_exceed(amount); i++)
+        cap_gc_release(cap_gc.spare[i]);
+    if (cap_gc.heap < cap_gc.heap_at_full) cap_gc.heap_at_full = cap_gc.heap;
+}
+
 /* ---- allocation ------------------------------------------------------------ */
 
 static void *cap_gc_alloc(size_t n, int atomic) {
@@ -1287,6 +1321,7 @@ static void *cap_gc_alloc(size_t n, int atomic) {
         }
         if (cap_gc_heap_would_exceed(alloc_size)) {
             cap_gc_collect();
+            cap_gc_release_spares_for(alloc_size);
             if (cap_gc_heap_would_exceed(alloc_size))
                 cap_panic("memory limit exceeded (raise it with CAPSTAN_MAX_HEAP)", "CWE-400", 0);
         }
@@ -1331,6 +1366,7 @@ static void *cap_gc_alloc(size_t n, int atomic) {
         if (cap_gc_heap_would_exceed(page_charge)) {
             cap_gc_collect();
             if (!cap_gc_has_free(atomic, cls)) {
+                cap_gc_release_spares_for(CAP_PAGE_SIZE);
                 page_charge = cap_gc.nspare && !cap_gc.spare[cap_gc.nspare - 1]->released
                             ? 0 : (size_t)CAP_PAGE_SIZE;
                 if (cap_gc_heap_would_exceed(page_charge))
