@@ -1152,6 +1152,30 @@ claimed to provide that property.
 - Running out of memory for a physical reason (the operating system refuses memory or address space before the
   limit is reached, for example under `ulimit -v`) stops the program with `capstan: out of memory` and status
   102. It is never reported as the limit being exceeded, on either runtime.
+- **ASLR and DEP are mandatory** (decisions 4 and 5 of 15 December 2026). Every program, and every program
+  of the toolchain, checks its own process before `main`, before its constants are initialised, and
+  refuses to run unless address-space layout randomisation and data execution prevention both hold. It
+  then writes `capstan: refusing to run: <reason> [ASLR and DEP are mandatory: ...]` to standard error and
+  exits with status 104, having run none of the program. It refuses when:
+  - ASLR is off: on Linux, the process's personality has `ADDR_NO_RANDOMIZE` (`setarch -R`, a debugger),
+    `/proc/sys/kernel/randomize_va_space` is anything but 2 (at 1 the heap is not randomised apart from
+    the executable), or the executable is not position-independent (`ET_EXEC`, or loaded at its link
+    address); on macOS, the executable lacks `MH_PIE` or was not slid (lldb, `_POSIX_SPAWN_DISABLE_ASLR`);
+  - any memory is both writable and executable: on Linux, any line of `/proc/self/maps`, an executable
+    stack, or the personality's `READ_IMPLIES_EXEC`; on macOS, any region of the address space
+    (`mach_vm_region`);
+  - any loaded object lacks DEP: the executable, the dynamic loader or any library (`LD_PRELOAD` and
+    `DYLD_INSERT_LIBRARIES` included) with a segment that is (or, on macOS, may become) both writable and
+    executable, or that asks for an executable stack (`PT_GNU_STACK` with `PF_X`, or none at all;
+    `MH_ALLOW_STACK_EXECUTION`). This is how no library without DEP is ever called (decision 5): the
+    libraries a program is linked against now (the C library and the loader) are checked every time it
+    starts.
+  What cannot be established is refused too (an unreadable `/proc`, an unknown system): the check fails
+  closed. There is no option or variable that turns it off. It is in `runtime/capstan_platform.h` (the C
+  runtime). The native backend's executables do not make it yet (spec Annex E.1.2). The language
+  has no foreign-function interface and neither runtime loads a library after start-up (no `dlopen`); any
+  facility that later loads or calls a library must refuse one without DEP in the same way. Programs that
+  need writable and executable memory to observe a program, such as valgrind, cannot run Capstan programs.
 - Secrets are kept in their own memory and zeroed when collected (CWE-244).
 - String literals in known credential formats (payment, cloud, source-hosting and chat tokens, private keys) are rejected (CWE-798).
   Comments are scanned too: a line or block comment holding a word of 12–256 bytes in one of those
