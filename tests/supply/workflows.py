@@ -9,6 +9,10 @@
   reach scripts through `env:` instead.
 - Every actions/checkout sets `persist-credentials: false`.
 - Write permissions are allowlisted per workflow and job; CodeQL result upload is restricted to its analysis job.
+- No Actions cache: no actions/cache (or its restore/save parts), and no caching by a setup-*
+  action (`cache:` other than false, `cache-dependency-path:`; setup-go and setup-node, which
+  cache by default, must turn it off). A cache written by one run is read by later ones,
+  including privileged ones (merge-train.yml), so it could carry code across that boundary.
 
 Line-based (no YAML library) so it runs with `python3 -I` anywhere.
 Usage: python3 -I tests/supply/workflows.py [DIR]   (default .github/workflows)
@@ -32,6 +36,17 @@ ALLOWED_WRITES = {
 USES = re.compile(r"^\s*(?:-\s+)?uses:\s*(\S+)(.*)$")
 PINNED = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$")
 UNTRUSTED = re.compile(r"\$\{\{[^}]*\b(github\.event\.|github\.head_ref|secrets\.|inputs\.)")
+
+
+def step_with(lines, i, indent):
+    """The stripped lines of the step that starts at line i (a `uses:` line at indent)."""
+    block = []
+    for l2 in lines[i + 1:]:
+        ind = len(l2) - len(l2.lstrip())
+        if l2.strip() and (ind < indent or (ind == indent and l2.strip().startswith("- "))):
+            break
+        block.append(l2.strip())
+    return block
 
 
 def check(name, text, errors):
@@ -78,6 +93,19 @@ def check(name, text, errors):
                 err(i, f"action '{ref}' is not pinned by a full commit id")
             elif not re.search(r"#\s*v\d+(\.\d+)*", rest):
                 err(i, f"pinned action '{ref}' has no '# vX.Y.Z' version comment")
+            if re.match(r"actions/cache(/[A-Za-z0-9_-]+)?@", ref):
+                err(i, f"'{ref}': the Actions cache is not allowed")
+            if re.search(r"/setup-[A-Za-z0-9_-]+@", ref):
+                block = step_with(lines, i, indent)
+                values = [m.group(1).split("#")[0].strip().strip("'\"") for m in
+                          (re.match(r"cache:(.*)$", b) for b in block) if m]
+                if any(v != "false" for v in values) or any(b.startswith("cache-dependency-path:") for b in block):
+                    err(i, f"'{ref}': caching by a setup action is not allowed")
+                if re.search(r"/setup-go@", ref) and not any(re.match(r"cache:\s*['\"]?false", b) for b in block):
+                    err(i, f"'{ref}': setup-go caches by default; set 'cache: false' (caching is not allowed)")
+                if re.search(r"/setup-node@", ref) and not any(
+                        re.match(r"package-manager-cache:\s*['\"]?false", b) for b in block):
+                    err(i, f"'{ref}': setup-node caches by default; set 'package-manager-cache: false' (caching is not allowed)")
             if ref.startswith("actions/checkout@"):
                 block = []
                 for l2 in lines[i + 1:]:

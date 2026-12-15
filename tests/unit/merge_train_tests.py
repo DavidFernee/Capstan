@@ -2480,7 +2480,7 @@ class PreparedBuild(unittest.TestCase):
             mt.write_prepared(d, wt, self.main, batch, merged, {"files": ["docs/CONFORMANCE.md"], "commit": "x"})
         finally:
             git(self.clone, "worktree", "remove", "--force", wt)
-        self.rejected(d, why="mode 120000")
+        self.rejected(d, why="mode `120000`")
 
     def test_tampered_merge_is_rejected(self):
         def tamper(wt):
@@ -2499,12 +2499,98 @@ class PreparedBuild(unittest.TestCase):
         run = self.rejected(os.path.join(self.tmp.name, "missing"))
         self.assertTrue(any(k == "idle" for k, _ in run.events))
 
+    def test_bundle_must_be_a_plain_bundle(self):
+        d, _ = self.prepare()
+        b = os.path.join(d, mt.BUNDLE_FILE)
+        real = os.path.join(self.tmp.name, "real.bundle")
+        os.rename(b, real)
+        os.symlink(real, b)                                   # a symbolic link
+        self.rejected(d, why="not a regular file")
+        os.unlink(b)
+        with open(b, "wb") as f:
+            f.write(b"PACK not a bundle\n")                    # no bundle header
+        self.rejected(d, why="no v2 or v3 git bundle header")
+        old = mt.BUNDLE_MAX
+        os.unlink(b)
+        os.rename(real, b)
+        try:
+            mt.BUNDLE_MAX = 10                                # over the size cap
+            self.rejected(d, why="larger than 10 bytes")
+        finally:
+            mt.BUNDLE_MAX = old
+        # A plan that is a symbolic link, or too large, is no plan.
+        plan = os.path.join(d, mt.PLAN_FILE)
+        os.rename(plan, plan + ".real")
+        os.symlink(plan + ".real", plan)
+        self.assertIsNone(mt.load_prepared(d))
+
+    def test_report_names_members_not_the_hand_on(self):
+        d, _ = self.prepare(regen_files=(("docs/CONFORMANCE.md", "g\n"), ("x`<!-- y -->`\nz", "evil\n")))
+        gh, run, _ = self.privileged(d)
+        body = [w for w in gh.writes if w[1] == "issues/1033/comments"][0][2]["body"]
+        self.assertIn(mt.PREPARED_REJECTED_MARKER.format(sha=self.main, members="1@%s,2@%s" % (
+            self.heads[1][:12], self.heads[2][:12])), body)
+        self.assertNotIn("<!-- y", body)
+        self.assertEqual(body.count("<!--"), 1)
+        self.assertIn("`x???--?y?--???z`", body)
+
     def test_malformed_plan_is_ignored(self):
         d, plan = self.prepare()
         for bad in ({}, dict(plan, main="x"), dict(plan, regen=5), dict(plan, batch=[[1, "zz"]]), []):
             with open(os.path.join(d, mt.PLAN_FILE), "w") as f:
                 json.dump(bad, f)
             self.assertIsNone(mt.load_prepared(d), bad)
+
+
+class PlainPaths(unittest.TestCase):
+    """C2: the files the tool reads and writes in a merged worktree must not lead out of it."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.wt = os.path.join(self.tmp.name, "wt")
+        self.out = os.path.join(self.tmp.name, "outside")
+        os.makedirs(os.path.join(self.wt, "docs", "assurance"))
+        os.makedirs(self.out)
+        with open(os.path.join(self.wt, "CHANGELOG.md"), "w") as f:
+            f.write("x\n")
+
+    def test_plain_path(self):
+        P = mt.plain_path
+        self.assertTrue(P(self.wt, "CHANGELOG.md"))
+        self.assertTrue(P(self.wt, "docs/assurance/new.json"))     # need not exist
+        self.assertTrue(P(self.wt, "docs", "dir"))
+        for bad in ("/etc/passwd", "../x", "docs/../CHANGELOG.md", "./CHANGELOG.md", ".git/config",
+                    "docs//x", "", None, "a\\b"):
+            self.assertFalse(P(self.wt, bad), bad)
+        self.assertFalse(P(self.wt, "docs"))                       # a directory, not a file
+        self.assertFalse(P(self.wt, "CHANGELOG.md", "dir"))
+        self.assertFalse(P(self.wt, "CHANGELOG.md/x"))              # through a file
+        os.symlink(self.out, os.path.join(self.wt, "changelog.d"))
+        self.assertFalse(P(self.wt, "changelog.d", "dir"))
+        self.assertFalse(P(self.wt, "changelog.d/pr-1.md"))
+        os.symlink(os.path.join(self.out, "f"), os.path.join(self.wt, "docs", "assurance", "e.json"))
+        self.assertFalse(P(self.wt, "docs/assurance/e.json"))
+
+    def test_register_through_a_link_is_refused(self):
+        reg = os.path.join(self.wt, mt.REGISTER)
+        with open(os.path.join(self.out, "reg.json"), "w") as f:
+            json.dump({"production_path": [{"path": "CHANGELOG.md"}]}, f)
+        os.symlink(os.path.join(self.out, "reg.json"), reg)
+        self.assertIsNone(mt.record_register_digests(self.wt, {"CHANGELOG.md"}))
+        os.unlink(reg)
+        with open(reg, "w") as f:
+            json.dump({"production_path": [{"path": "secret"}, {"path": "/etc/hostname"}]}, f)
+        os.symlink("/etc/hostname", os.path.join(self.wt, "secret"))
+        self.assertIsNone(mt.record_register_digests(self.wt, {"secret"}))
+        self.assertIsNone(mt.record_register_digests(self.wt, {"/etc/hostname"}))
+        with open(reg) as f:
+            self.assertNotIn("sha256", f.read())                    # nothing written
+
+    def test_changelog_through_a_link_is_refused(self):
+        os.symlink(self.out, os.path.join(self.wt, "changelog.d"))
+        self.assertIsNone(mt.convert_legacy_changelog(self.wt, "HEAD", {"pr": 1}))
+        self.assertEqual(os.listdir(self.out), [])
 
 
 class TokenAndOrphans(unittest.TestCase):
@@ -2535,20 +2621,37 @@ class TokenAndOrphans(unittest.TestCase):
             self.assertEqual(len(posted), 1 if warned else 0)
 
     def test_orphaned_train_branches_are_deleted(self):
-        gh, run = TrainHandling.setup(self, [1], (green() + [
-            {"name": "x", "status": "queued", "conclusion": None}], []))
-        refs = ["train/2026-12-01-1", "train/2026-11-30-2", "train/2026-11-30-3",
-                "train/reports-at-6fffd736", "train/2026-11-30-3x"]   # not the tool's: kept
-        get_all = gh.get_all
+        # Only branches the Action made (its trailer on the head commit), of the tool's own form,
+        # and the head of no open pull request. Older and hand-run trains' branches stay (C1).
+        action, session = sha("a"), sha("s")
+        refs = [("train/2026-12-01-1", action),       # the open train
+                ("train/2026-11-30-2", action),       # the Action's, orphaned: deleted
+                ("train/2026-11-30-3", session),      # a hand-run train's: kept
+                ("train/reports-at-6fffd736", action), ("train/2026-11-30-3x", action)]
+        messages = {action: "Merge #1\n\nAgent: Merge train (GitHub Action)\n",
+                    session: "Merge #1\n\nAgent: Claude (review session)\n"}
+        for dry, want in ((False, "deleted"), (True, "would be deleted")):
+            gh, run = TrainHandling.setup(self, [1], (green() + [
+                {"name": "x", "status": "queued", "conclusion": None}], []))
+            gh.dry_run = dry
+            get_all, get = gh.get_all, gh.get
 
-        def listing(path, **kw):
-            if path == "git/matching-refs/heads/train":
-                return [{"ref": "refs/heads/" + r} for r in refs]
-            return get_all(path, **kw)
-        gh.get_all = listing
-        run.run()
-        deleted = [w[1] for w in gh.writes if w[0] == "DELETE"]
-        self.assertEqual(deleted, ["git/refs/heads/train/2026-11-30-2", "git/refs/heads/train/2026-11-30-3"])
+            def listing(path, **kw):
+                if path == "git/matching-refs/heads/train":
+                    return [{"ref": "refs/heads/" + r, "object": {"sha": h}} for r, h in refs]
+                return get_all(path, **kw)
+
+            def commit(path):
+                if path.startswith("commits/") and path.count("/") == 1:
+                    return {"commit": {"message": messages[path.split("/")[1]]}}
+                return get(path)
+            gh.get_all, gh.get = listing, commit
+            run.run()
+            deleted = [w[1] for w in gh.writes if w[0] == "DELETE"]
+            self.assertEqual(deleted, ["git/refs/heads/train/2026-11-30-2"])
+            notes = [t for k, t in run.events if k == "closed"]
+            self.assertEqual(len(notes), 1)
+            self.assertTrue(notes[0].endswith(want), notes)
 
 
 class WorkflowPinned(unittest.TestCase):
@@ -2586,6 +2689,12 @@ class WorkflowPinned(unittest.TestCase):
         self.assertEqual(train["environment"], "merge-train")
         self.assertEqual(train["needs"], "prepare")
         self.assertNotIn("permissions", train)   # the top level's contents: read
+        self.assertEqual(train["env"], {"GIT_CONFIG_NOSYSTEM": "1", "GIT_LFS_SKIP_SMUDGE": "1"})
+        run = [st["run"] for st in train["steps"] if "merge_train.py" in st.get("run", "")][0]
+        self.assertLess(run.index("git config --global transfer.fsckObjects true"),
+                        run.index("merge_train.py"))
+        # No Actions cache anywhere (tests/supply/workflows.py checks every workflow).
+        self.assertNotIn("actions/cache", self.text)
 
     def test_secrets_only_in_one_step(self):
         steps = [(name, s) for name in self.jobs for s in self.jobs[name]["steps"]]

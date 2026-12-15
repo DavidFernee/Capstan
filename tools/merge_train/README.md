@@ -179,9 +179,14 @@ whenever any shard did not pass, so they are set aside with the shards they refl
 never triggers on `pull_request_target`, `workflow_run` or any other event a pull request author
 controls. Its runs share one concurrency group without cancelling, so two never act at once. A run
 that finds a train open continues it (`open_trains` recognises a train opened under either name),
-so a run interrupted after opening one does not open a second. Each run also deletes its own
-`train/<date>-<n>` branches that are the head of no open pull request (left behind by an
-interrupted run); other `train/*` branches are not its own and are left alone.
+so a run interrupted after opening one does not open a second. Each run also deletes branches
+the Action made and left behind:
+- they are `train/<date>-<n>` branches;
+- they are the head of no open pull request;
+- their head commit carries `Agent: Merge train (GitHub Action)`.
+
+Older train branches, those of hand-run trains and any other `train/*` branch are left alone;
+deleting them is David's call. A dry run says what it "would delete".
 
 **Two jobs: no pull request's code runs where the token is.** Building a train regenerates the
 reports, which runs the members' code (`make bootstrap`, the generators). A child process can read
@@ -197,8 +202,18 @@ its parent's environment, so scrubbing variables would not protect the token. So
   and requires its tree to be identical to the prepared merge. It takes the prepared regen commit
   only if that commit is a child of the prepared merge and changes nothing but the `REGENERATORS`
   files, as regular files. It then writes its own regen commit through the index, with the
-  prepared blobs. Otherwise it opens nothing and reports once on #1033. Tests pin all of this:
-  `OneWorkerAndPrivilege`, `PreparedBuild` and `WorkflowPinned`.
+  prepared blobs. Otherwise it opens nothing and reports once on #1033. The report is keyed on
+  `main` and the members it merged itself, never on anything the hand-on chose, and quotes the
+  hand-on's paths only in backticks, sanitised and cut short. Before reading the hand-on, the job
+  checks two things. `plan.json` and `train.bundle` must be regular files, not links, under a size
+  cap. The bundle must start with a v2 or v3 git bundle header. Its git reads no system
+  configuration (`GIT_CONFIG_NOSYSTEM`), smudges no LFS object, and checks every fetched object
+  (`transfer.fsckObjects`). The few files it reads and writes in the merged worktree (the
+  changelog, the boundary register and the evidence files it lists) must be plain paths, with no
+  symbolic link on the way (`plain_path`); otherwise that member's mechanical step is refused.
+  No workflow uses the Actions cache (`tests/supply/workflows.py`): a cache written by one run is
+  read by later ones, the privileged job included. Tests pin all of this:
+  `OneWorkerAndPrivilege`, `PreparedBuild`, `PlainPaths`, `TokenAndOrphans` and `WorkflowPinned`.
 
 A train therefore waits one run after a landing, because the prepare job could not know the new
 `main`.

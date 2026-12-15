@@ -113,17 +113,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: someone/action@0123456789abcdef0123456789abcdef01234567
+      - uses: actions/cache@0123456789abcdef0123456789abcdef01234567 # v4.0.0
+      - uses: actions/setup-python@0123456789abcdef0123456789abcdef01234567 # v6.0.0
+        with:
+          cache: pip
       - run: echo "${{ github.event.pull_request.title }}"
       - run: |
           curl -H "token: ${{ secrets.TOKEN }}" example.invalid
 YML
 out="$($PY "$ROOT/tests/supply/workflows.py" "$tmp/wf" 2>&1)"
 n=0
-for want in "pull_request_target" "exactly 'contents: read'" "not pinned" "persist-credentials" "no '# vX.Y.Z'" "untrusted data"; do
+for want in "pull_request_target" "exactly 'contents: read'" "not pinned" "persist-credentials" "no '# vX.Y.Z'" "untrusted data" "Actions cache is not allowed" "caching by a setup action"; do
   grep -qF -- "$want" <<<"$out" && n=$((n+1))
 done
-if [[ $n == 6 && "$(grep -c 'untrusted data' <<<"$out")" == 2 ]]; then ok "workflow rules reject unpinned actions, write permissions, pull_request_target and untrusted expansions"
-else bad "workflow rules" "caught $n of 6: $out"; fi
+if [[ $n == 8 && "$(grep -c 'untrusted data' <<<"$out")" == 2 ]]; then ok "workflow rules reject unpinned actions, write permissions, pull_request_target, untrusted expansions and caches"
+else bad "workflow rules" "caught $n of 8: $out"; fi
 
 echo "supply chain: $pass passed, $fail failed"
 [[ $fail -eq 0 ]]

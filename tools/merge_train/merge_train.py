@@ -48,6 +48,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -895,8 +896,30 @@ REGEN_SUBJECT = "Regenerate generated files after merging the train"
 # tree is identical to the prepared one, and takes from the bundle only the regenerated files, and
 # only if the prepared regen commit sits on that very tree and changes nothing but GENERATED.
 PLAN_FILE, BUNDLE_FILE = "plan.json", "train.bundle"
+PLAN_MAX, BUNDLE_MAX = 1 << 20, 512 << 20
+BUNDLE_HEADERS = (b"# v2 git bundle\n", b"# v3 git bundle\n")
 SHA40 = re.compile(r"[0-9a-f]{40}")
-PREPARED_REJECTED_MARKER = "<!-- merge-train-prepared-rejected:{sha}:{head} -->"
+# Keyed on main and the members as this job merged them, never on anything the hand-on chose.
+PREPARED_REJECTED_MARKER = "<!-- merge-train-prepared-rejected:{sha}:{members} -->"
+
+
+def untrusted(text, n=80):
+    """Text from the hand-on (a path), safe to quote: in backticks, without backticks, markup
+    or control characters, and cut to n characters."""
+    t = re.sub(r"[^A-Za-z0-9._/+-]", "?", str(text))
+    return "`%s`" % (t[:n] + ("..." if len(t) > n else ""))
+
+
+def hand_on_file(in_dir, name, limit):
+    """The path of a hand-on file if the directory and the file are real (lstat: no symbolic
+    link), the file is regular and at most limit bytes; else None."""
+    try:
+        d, f = os.lstat(in_dir), os.lstat(os.path.join(in_dir, name))
+    except OSError:
+        return None
+    if not stat.S_ISDIR(d.st_mode) or not stat.S_ISREG(f.st_mode) or f.st_size > limit:
+        return None
+    return os.path.join(in_dir, name)
 
 
 def write_prepared(out_dir, wt, main_sha, batch, merged, regen_note):
@@ -916,10 +939,11 @@ def write_prepared(out_dir, wt, main_sha, batch, merged, regen_note):
 
 def load_prepared(in_dir):
     """The prepare job's plan, checked for shape (it is untrusted data), or None."""
-    if not in_dir:
+    path = hand_on_file(in_dir, PLAN_FILE, PLAN_MAX) if in_dir else None
+    if path is None:
         return None
     try:
-        with open(os.path.join(in_dir, PLAN_FILE), encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             plan = json.load(f)
     except (OSError, ValueError):
         return None
@@ -940,7 +964,12 @@ def apply_prepared(wt, in_dir, plan, log):
     it was rejected). Runs nothing but git."""
     head = git(wt, "rev-parse", "HEAD").stdout.strip()
     tree = git(wt, "rev-parse", head + "^{tree}").stdout.strip()
-    bundle = os.path.join(in_dir, BUNDLE_FILE)
+    bundle = hand_on_file(in_dir, BUNDLE_FILE, BUNDLE_MAX)
+    if bundle is None:
+        return None, "the bundle is missing, not a regular file, or larger than %d bytes" % BUNDLE_MAX
+    with open(bundle, "rb") as f:
+        if f.read(len(BUNDLE_HEADERS[0])) not in BUNDLE_HEADERS:
+            return None, "the bundle has no v2 or v3 git bundle header"
     if git(wt, "fetch", "--quiet", "--no-tags", bundle, "HEAD", check=False).returncode != 0:
         return None, "the bundle could not be read"
     tip = git(wt, "rev-parse", "FETCH_HEAD").stdout.strip()
@@ -961,9 +990,9 @@ def apply_prepared(wt, in_dir, plan, log):
     for meta, path in changes:
         new_mode = meta.split()[1]
         if path not in GENERATED:
-            return None, "the prepared regen commit changes %r, which is not a generated report" % path
+            return None, "the prepared regen commit changes %s, which is not a generated report" % untrusted(path)
         if new_mode not in ("100644", "000000"):
-            return None, "the prepared regen commit gives %s mode %s" % (path, new_mode)
+            return None, "the prepared regen commit gives %s mode %s" % (untrusted(path), untrusted(new_mode, 8))
     files = sorted(p for _, p in changes)
     if not files:
         return None, None
@@ -981,6 +1010,34 @@ def apply_prepared(wt, in_dir, plan, log):
 
 
 CHANGELOG_DIR = "changelog.d"
+
+
+def plain_path(wt, rel, kind="file"):
+    """True if rel is a plain relative path in the worktree wt (no absolute path, no '.' or '..'
+    part, no .git) and nothing on the way to it is a symbolic link (lstat); and if it exists, it is
+    a regular file (kind 'file') or a directory ('dir'). The tool reads and writes a few files of a
+    merged worktree (the changelog, the boundary register, its evidence files), whose content
+    the members control; Python would follow a link out of the worktree."""
+    if not isinstance(rel, str) or not rel or rel.startswith("/") or "\\" in rel or "\0" in rel:
+        return False
+    parts = rel.split("/")
+    if any(x in ("", ".", "..", ".git") for x in parts):
+        return False
+    cur = wt
+    for i, part in enumerate(parts):
+        cur = os.path.join(cur, part)
+        try:
+            st = os.lstat(cur)
+        except FileNotFoundError:
+            return True
+        except OSError:
+            return False
+        last = i == len(parts) - 1
+        if stat.S_ISLNK(st.st_mode) or (not last and not stat.S_ISDIR(st.st_mode)):
+            return False
+        if last and not (stat.S_ISREG(st.st_mode) if kind == "file" else stat.S_ISDIR(st.st_mode)):
+            return False
+    return True
 UNRELEASED = re.compile(r"^## [^\n]*\(unreleased\)[^\n]*\n", re.MULTILINE)
 
 
@@ -1020,18 +1077,30 @@ def legacy_changelog_fragment(main_log, merged_log, fragment_texts):
 
 def convert_legacy_changelog(wt, main_sha, member):
     """Move a legacy member's CHANGELOG.md entries to changelog.d/pr-<N>.md in a mechanical commit.
-    Returns the fragment path, or None if there was nothing to convert."""
-    merged_log = open(os.path.join(wt, "CHANGELOG.md"), encoding="utf-8").read()
+    Returns the fragment path, or None if there was nothing to convert (or a path on the way is
+    not plain: plain_path; CI's changelog check then reports the member)."""
+    if not plain_path(wt, "CHANGELOG.md") or not plain_path(wt, CHANGELOG_DIR, "dir"):
+        return None
+    with open(os.path.join(wt, "CHANGELOG.md"), encoding="utf-8") as f:
+        merged_log = f.read()
     main_log = git(wt, "show", "%s:CHANGELOG.md" % main_sha).stdout
     if merged_log == main_log:
         return None
     d = os.path.join(wt, CHANGELOG_DIR)
-    texts = [open(os.path.join(d, f), encoding="utf-8").read() for f in sorted(os.listdir(d))
-             if f.endswith(".md") and f != "README.md"] if os.path.isdir(d) else []
+    names = [f for f in sorted(os.listdir(d)) if f.endswith(".md") and f != "README.md"] \
+        if os.path.isdir(d) else []
+    if not all(plain_path(wt, "%s/%s" % (CHANGELOG_DIR, f)) for f in names):
+        return None
+    texts = []
+    for f in names:
+        with open(os.path.join(d, f), encoding="utf-8") as fh:
+            texts.append(fh.read())
     body = legacy_changelog_fragment(main_log, merged_log, texts)
     if body is None:
         return None
     path = "%s/pr-%d.md" % (CHANGELOG_DIR, member["pr"])
+    if not plain_path(wt, path):
+        return None
     with open(os.path.join(wt, "CHANGELOG.md"), "w", encoding="utf-8") as f:
         f.write(main_log)
     if body:
@@ -1074,7 +1143,10 @@ def legacy_register_bump(wt, member_sha):
 
 
 def record_register_digests(wt, paths):
-    """Record the current sha256 of each listed evidence file in the (new-format) register."""
+    """Record the current sha256 of each listed evidence file in the (new-format) register. None
+    if it is not that format, or the register or a listed file is not a plain path (plain_path)."""
+    if not plain_path(wt, REGISTER) or not all(plain_path(wt, p) for p in paths):
+        return None
     path = os.path.join(wt, REGISTER)
     with open(path, encoding="utf-8") as f:
         reg = json.load(f)
@@ -1086,6 +1158,8 @@ def record_register_digests(wt, paths):
     recorded = set()
     for e in entries:
         if e.get("path") in paths:
+            if not plain_path(wt, e["path"]):
+                return None
             with open(os.path.join(wt, e["path"]), "rb") as fh:
                 e["sha256"] = hashlib.sha256(fh.read()).hexdigest()
             recorded.add(e["path"])
@@ -1141,6 +1215,8 @@ def union_resolve(wt, member_sha=None, member=None):
         try:
             subprocess.run(["git", "merge-file", "--union", stages[2], stages[1], stages[3]],
                            cwd=wt, capture_output=True)
+            if not plain_path(wt, f):
+                return False
             shutil.copyfile(stages[2], os.path.join(wt, f))
         finally:
             for p in stages.values():
@@ -1633,7 +1709,8 @@ class Run:
                 regen_note, why = apply_prepared(wt, self.prebuilt, plan, self.log)
                 if why:
                     self.note("hold", "prepared build rejected: " + why)
-                    self.report_once(PREPARED_REJECTED_MARKER.format(sha=main_sha, head=plan["merged"]),
+                    self.report_once(PREPARED_REJECTED_MARKER.format(sha=main_sha, members=",".join(
+                                         "%d@%s" % (m["pr"], m["sha"][:12]) for m in merged)),
                                      "%s The prepare job's build of %s on `main` `%s` was rejected: %s. "
                                      "No train was opened from it. The prepare job runs the members' "
                                      "code, so this may be a member tampering with the build; please "
@@ -1974,20 +2051,38 @@ class Run:
         return expiry
 
     def clean_orphans(self):
-        """Delete the tool's own train branches (train/<date>-<n>, TOOL_BRANCH; any other train/*
-        branch is someone else's) that are the head of no open pull request (left behind when a
-        run stopped between pushing a train and opening its pull request, or failed to delete a
-        closed train's branch). Runs are serialised, so none is a train being built."""
-        refs = [r["ref"][len("refs/heads/"):] for r in self.gh.get_all("git/matching-refs/heads/train", limit=500)
+        """Delete branches the Action created and left behind: train/<date>-<n> (TOOL_BRANCH)
+        branches that are the head of no open pull request (every page) and whose head commit
+        carries the Action's own trailer (ACTION_IDENTITY). Anything else (branches of trains run
+        by hand, closed trains of before the Action, other train/* branches) is left alone:
+        deleting those is David's call. Runs are serialised, so none is a train being built."""
+        refs = [(r["ref"][len("refs/heads/"):], (r.get("object") or {}).get("sha"))
+                for r in self.gh.get_all("git/matching-refs/heads/train", limit=10 ** 6)
                 if TOOL_BRANCH.fullmatch(r.get("ref") or "")]
         if not refs:
             return
-        heads = {p["head"]["ref"] for p in self.gh.get_all("pulls?state=open", limit=300)
+        heads = {p["head"]["ref"] for p in self.gh.get_all("pulls?state=open", limit=10 ** 6)
                  if ((p["head"].get("repo") or {}).get("full_name") or self.gh.repo) == self.gh.repo}
-        for ref in refs:
-            if ref not in heads:
-                self.note("closed", "orphaned branch `%s` (no open pull request) deleted" % ref)
-                self.delete_branch(ref)
+        for ref, head in refs:
+            if ref in heads or not head or not self.made_by_action(head):
+                continue
+            self.note("closed", "orphaned branch `%s` (made by the Action; no open pull request) %s" % (
+                ref, "would be deleted" if self.gh.dry_run else "deleted"))
+            self.delete_branch(ref)
+
+    def made_by_action(self, sha):
+        """Whether commit sha's message carries the Action's trailer (read from the local clone
+        when it has the commit, else from the API)."""
+        msg = None
+        if self.repo_dir is not None and SHA40.fullmatch(sha or "") and git(
+                self.repo_dir, "cat-file", "-e", sha + "^{commit}", check=False).returncode == 0:
+            msg = git(self.repo_dir, "show", "-s", "--format=%B", sha).stdout
+        if msg is None:
+            try:
+                msg = ((self.gh.get("commits/%s" % sha) or {}).get("commit") or {}).get("message") or ""
+            except (RuntimeError, KeyError):
+                return False
+        return ACTION_IDENTITY[1] in [l.strip() for l in msg.splitlines()]
 
     def report_once(self, marker, text):
         """Post text with marker on the coordination issue unless the tool has already posted the

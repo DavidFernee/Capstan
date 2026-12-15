@@ -11,7 +11,13 @@
   - refuses to act outside the Action unless given `--emergency-manual-run`;
   - warns 14 days before the token expires;
   - reports a run that keeps failing once on #1033;
-  - deletes its own orphaned `train/<date>-<n>` branches;
+  - deletes only orphaned branches that the Action itself created (`train/<date>-<n>`, carrying
+    its trailer), and leaves older ones alone;
+  - refuses symbolic links on the paths it reads or writes in a merged worktree;
+  - checks the hand-on bundle's type, size and header before fetching it, with
+    `transfer.fsckObjects`;
   - accepts `supply-chain` only from GitHub Actions;
   - sets its own workflow's runs aside on `main`'s tip.
 - `tools/merge_train/` joins the paths only David merges.
+- `tests/supply/workflows.py` forbids the Actions cache (`actions/cache`, and caching by setup
+  actions) in every workflow.

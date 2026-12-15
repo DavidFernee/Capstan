@@ -78,6 +78,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: merge-train
+    # git here reads no system configuration and smudges no LFS object; fetched objects are checked
+    # (transfer.fsckObjects, set below): the bundle and the members' commits are untrusted.
+    env:
+      GIT_CONFIG_NOSYSTEM: "1"
+      GIT_LFS_SKIP_SMUDGE: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -109,6 +114,7 @@ jobs:
             exit 0
           fi
           mkdir -p "${RUNNER_TEMP}/prepared"
+          git config --global transfer.fsckObjects true
           # git (the train's fetches and push) reads the token from the environment when it asks;
           # it is never written to disk (hence single quotes: expanded by the helper, not here).
           # shellcheck disable=SC2016
