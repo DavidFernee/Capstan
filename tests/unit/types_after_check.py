@@ -11,7 +11,8 @@ Tainted wrapper from all of them at once). Two checks make that assumption a rul
 
 Static (always):
 1. Every top-level function of the compiler's files is read by brace depth, so a function on
-   one line or with its signature split across lines is read like any other. The functions
+   one line, with its signature split across lines, or generic (`f<T>(...)`) is read like any
+   other. The functions
    that run after share_types are those reached from the code generators' entry points
    (generate_lines, native_generate): a name of a function anywhere in a body counts as a
    reference (a call or a function value), and a method call `.m(` reaches every function
@@ -20,14 +21,18 @@ Static (always):
    receiver this test cannot show is not a Type (a variable counts as one if any declaration
    of its name in the function, a shadowing one included, is not a known non-Type), an
    assignment to an element of `.args`, or a changing method called on `.args`.
-3. A List<Type> may hold some Type's `.args`: every List<Type> parameter, and every List<Type>
-   local given anything but `new List<Type>()`, is such an alias, and so is the result of any
-   call; a changing method called on one, or an assignment to one of its elements, is
-   reported.
+3. Anything whose static type mentions Type, or a type parameter that may stand for it, at
+   any depth (List<Type>, List<Type>?, List<List<Type>>, Map<List<Type>>, List<T>) may hold
+   some Type's `.args`: every such parameter, every such local given anything but a new
+   object, every name `let` binds from an expression that mentions one of them, `.args` or
+   a call, and the result of any call, is an alias. A changing method called on an alias, an
+   assignment to one of its elements, and a change to an element of a container of them
+   (`s[0].push(x)`, `s[0][1] = x`) are reported.
 4. struct Type has exactly the fields k, name and args, so a new field is noticed here.
 5. Negative controls: planted writes in a function the generators reach, one of each kind,
    including a one-line function, a split signature, a List<Type> parameter changed in a
-   helper, `.args` returned by a helper and pushed to, a shadowed name, and a function value.
+   helper, `.args` returned by a helper and pushed to, a shadowed name, a function value, a
+   generic function, a nested list, an optional unwrapped by if-let, and a map.
 
 Run time (with CAPSTAN_TEST, the test toolchain's compiler): a build by the test compiler
 fingerprints every node's type after share_types and again after code generation, and stops
@@ -79,15 +84,15 @@ def blank(text):
     return "".join(out)
 
 
-HEADER = re.compile(r"^\s*(?:export\s+)?(?P<ret>[A-Za-z_][\w<>?, ]*?)\s+(?P<name>[A-Za-z_]\w*)\s*\((?P<params>[^()]*)\)\s*$", re.S)
+HEADER = re.compile(r"^\s*(?:export\s+)?(?P<ret>[A-Za-z_][\w<>?, ]*?)\s+(?P<name>[A-Za-z_]\w*)\s*(?:<(?P<tparams>[\w\s,:+]*)>)?\s*\((?P<params>[^()]*(?:\([^()]*\)[^()]*)*)\)\s*$", re.S)
 
 
 def split_params(params):
     out, depth, cur = [], 0, ""
     for ch in params:
-        if ch == "<":
+        if ch in "<(":
             depth += 1
-        elif ch == ">":
+        elif ch in ">)":
             depth -= 1
         if ch == "," and depth == 0:
             out.append(cur)
@@ -126,7 +131,9 @@ def functions(sources):
                     m = HEADER.match(header)
                     if m and m.group("ret").split()[0] not in ("struct", "enum", "interface", "impl"):
                         line = raw.count("\n", 0, start + len(header) - len(header.lstrip())) + 1
+                        tparams = [t.split(":")[0].strip() for t in (m.group("tparams") or "").split(",") if t.strip()]
                         fns[m.group("name")] = {"path": path, "line": line, "ret": re.sub(r"\s+", "", m.group("ret").replace("export", "")),
+                                                "tparams": tparams,
                                                 "params": split_params(m.group("params")), "body": text[i + 1:j - 1],
                                                 "body_at": raw.count("\n", 0, i) + 1}
                     i = j
@@ -188,13 +195,46 @@ def writes(fns, names):
             if t in KEYWORDS:
                 continue
             decls.setdefault(v, []).append(t)
-        # List<Type> names that may hold a Type's .args.
-        aliases = {v for t, v in fn["params"] if is_type_list(t)}
+        # Names that may hold a Type's .args, or a container holding one: every parameter and
+        # variable whose type mentions Type (or a type parameter, which may stand for Type) at
+        # any depth, optionals included, other than a Type itself; a local List<Type> only
+        # ever given a new list is fresh. A name bound by `let` from an expression that
+        # mentions such a name, `.args` or a call's result is one too.
+        tps = fn.get("tparams", [])
+
+        def holds_type(t):
+            return bool(re.search(r"\bType\b", t)) or any(re.search(r"\b" + re.escape(tp) + r"\b", t) for tp in tps)
+
+        def deep(t):
+            # a container of containers that may hold a Type's .args (its elements may be aliases)
+            return holds_type(t) and t.count("<") >= 2 or any(re.search(r"<\s*" + re.escape(tp) + r"\b", t) for tp in tps)
+
+        aliases, containers = set(), set()
+        for t, v in fn["params"]:
+            if holds_type(t) and not is_type(t):
+                aliases.add(v)
+            if deep(t) or (holds_type(t) and t.startswith("Map<")):
+                containers.add(v)
         for v, ts in decls.items():
-            if any(is_type_list(t) for t in ts):
-                for m in re.finditer(r"\b" + v + r"\s*=(?!=)\s*([^;]*);", body):
-                    if not re.fullmatch(r"\s*new\s+List<Type\??>\s*\(\s*\)\s*", m.group(1)):
+            for t in ts:
+                if not holds_type(t) or is_type(t):
+                    continue
+                if deep(t) or t.startswith("Map<"):
+                    containers.add(v)
+                for m in re.finditer(r"(?<![\w.])" + v + r"\s*=(?!=)\s*([^;]*);", body):
+                    if not re.fullmatch(r"\s*new\s+[\w<>?, ]+\(\s*\)\s*", m.group(1)):
                         aliases.add(v)
+        changed = True
+        while changed:
+            changed = False
+            for m in re.finditer(r"\blet\s+([a-z_]\w*)\s*=\s*([^)]*(?:\([^()]*\)[^)]*)*)\)", body):
+                v, rhs = m.group(1), m.group(2)
+                if v in aliases:
+                    continue
+                names = set(re.findall(r"\b([a-z_]\w*)\b", rhs))
+                if ".args" in rhs or names & (aliases | containers) or re.search(r"\w\s*\(", rhs):
+                    aliases.add(v)
+                    changed = True
 
         def where(off):
             return f"{fn['path']}:{fn['body_at'] + body.count(chr(10), 0, off)} ({f})"
@@ -210,7 +250,10 @@ def writes(fns, names):
             found.append(f"{where(m.start())}: calls .args.{m.group(1)}() on a Type")
         for a in aliases:
             for m in re.finditer(r"(?<![\w.])" + a + r"\s*(?:\.\s*(" + MUT + r")\s*\(|\[[^\]]*\]\s*=(?!=))", body):
-                found.append(f"{where(m.start())}: changes {a}, a List<Type> that may hold a Type's .args")
+                found.append(f"{where(m.start())}: changes {a}, which may hold a Type's .args")
+        for c in containers | aliases:
+            for m in re.finditer(r"(?<![\w.])" + c + r"\s*(?:\[[^\]]*\]\s*)+(?:\.\s*(" + MUT + r")\s*\(|=(?!=))", body):
+                found.append(f"{where(m.start())}: changes an element of {c}, which may be a Type's .args")
         for m in re.finditer(r"\)\s*\.\s*(" + MUT + r")\s*\(", body):
             found.append(f"{where(m.start())}: calls .{m.group(1)}() on a call's result, which may be a Type's .args")
     return found
@@ -248,6 +291,10 @@ PLANTS = {
     ".args returned by a helper, kept and pushed to": ("List<Type> tac_args2(Type t) {\n    return t.args;\n}\n", "    List<Type> held = tac_args2(ty_of(s));\n    held.push(mk_type(1));\n"),
     "a shadowed name": ("", "    if (s.line == 7) { Node t9 = s; }\n    Type t9 = ty_of(s);\n    t9.k = 5;\n"),
     "a split signature": ("void tac_zap2(int a,\n             Type t) {\n    t.k = 0;\n}\n", "    tac_zap2(1, ty_of(s));\n"),
+    "a generic function": ("void tac_put<T>(List<T> xs, T v) { xs.push(v); }\n", "    tac_put(ty_of(s).args, mk_type(9));\n"),
+    "a nested list": ("", "    List<List<Type>> stash = new List<List<Type>>();\n    stash.push(ty_of(s).args);\n    stash[0].push(mk_type(1));\n"),
+    "an optional unwrapped with if-let": ("", "    List<Type>? oa = ty_of(s).args;\n    if (let la = oa) { la.push(mk_type(1)); }\n"),
+    "a map": ("", "    Map<List<Type>> mm = new Map<List<Type>>();\n    mm.set(\"a\", ty_of(s).args);\n    if (let lb = mm.get(\"a\")) { lb.push(mk_type(1)); }\n"),
     "a function value": ("void tac_zap3(Type t) { t.name = \"x\"; }\n", "    apply_later(tac_zap3);\n"),
 }
 
