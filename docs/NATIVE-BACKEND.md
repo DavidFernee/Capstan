@@ -87,7 +87,8 @@ programs and examples compile natively and behave identically").
 - **ASLR and DEP** (decisions 4 and 5 of 15 December 2026). Before anything else, on the
   start-up heap, `rt_platform_check` (`lib/native/rt.cap`) checks the process and the program
   refuses to run, with `capstan: refusing to run: ...` and status 104, as the C runtime does
-  (`runtime/capstan_platform.h`): when the personality (the `personality` system call) has `ADDR_NO_RANDOMIZE`
+  (`runtime/capstan_platform.h`): when the personality (the `personality` system call) has `ADDR_NO_RANDOMIZE`, or any flag outside
+  the C runtime's allow-list
   (`setarch -R`) or `READ_IMPLIES_EXEC`; when `/proc/sys/kernel/randomize_va_space` is not 2 (full randomisation: decision 6 of 15
   December 2026);
   when its own program headers (read where the executable is mapped, through the checked
@@ -95,7 +96,9 @@ programs and examples compile natively and behave identically").
   writable and executable `PT_LOAD`, an executable `PT_GNU_STACK` or none, or a `PT_INTERP` or
   `PT_DYNAMIC` (a native executable loads no library, so none without DEP can be called); or
   when any line of `/proc/self/maps` is both writable and executable, or the stack is
-  executable. What it cannot read is refused. It reads no `/proc/self` file of mode 0400, which a
+  executable. What it cannot read is refused, and so is a maps file over 128 KiB (with status
+  104, before the start-up heap could run out). Each check works on a value and is tested on its
+  own, and removing any of them fails `tests/platform/native_checks.py`. It reads no `/proc/self` file of mode 0400, which a
   set-user-ID process cannot read, so set-user-ID programs are checked in full and run. The Helm kernel target makes no such check.
   `bin/capstan native` also checks the executable it writes (`tools/aslr_dep_check.py
   --native`) and keeps none that fails.

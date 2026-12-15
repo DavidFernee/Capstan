@@ -4,3 +4,7 @@
   headers with a writable and executable segment, an executable or missing `PT_GNU_STACK` or a dynamic
   loader, and any writable and executable mapping or executable stack in `/proc/self/maps`. Native
   executables are still `ET_EXEC` at fixed addresses (not yet position-independent; spec Annex E.1.2).
+- The native check uses the C runtime's personality allow-list, refuses a maps file over 128 KiB
+  with status 104 (before the start-up heap could run out), and works on values:
+  `tests/platform/native_checks.py` runs 32 vectors through it and shows that removing any of its
+  14 checks changes a verdict (review of #1162).

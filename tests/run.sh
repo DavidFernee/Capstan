@@ -1294,6 +1294,8 @@ else
 fi
 # Each check, removed from a copy of the header, makes the harness fail.
 if out="$($PY "$ROOT/tests/platform/mutate_checks.py" "$ROOT" "$CC" "$tmp/platform-mutations" 2>&1)"; then ok "$out"; else bad "ASLR and DEP check mutations" "$out"; fi
+# The native runtime's checks on their own values, each shown necessary by removing it.
+if out="$($PY "$ROOT/tests/platform/native_checks.py" "$ROOT" "$C" "$tmp/platform-native" 2>&1)"; then ok "$out"; else bad "native ASLR and DEP checks" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/escape_roundtrip.py" 2>&1)"; then ok "$out"; else bad "escape round trip" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/ranges_props.py" 2>&1)"; then ok "$out"; else bad "range properties" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/codegen_literal_order.py" "$C" "$tmp" 2>&1)"; then ok "$out"; else bad "literal operand sequencing" "$out"; fi
