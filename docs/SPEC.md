@@ -1158,8 +1158,8 @@ claimed to provide that property.
   then writes `capstan: refusing to run: <reason> [ASLR and DEP are mandatory: ...]` to standard error and
   exits with status 104, having run none of the program. It refuses when:
   - ASLR is off: on Linux, the process's personality has `ADDR_NO_RANDOMIZE` (`setarch -R`, a debugger),
-    `/proc/sys/kernel/randomize_va_space` is anything but 2 (at 1 the heap is not randomised apart from
-    the executable), or the executable is not position-independent (`ET_EXEC`, or loaded at its link
+    `/proc/sys/kernel/randomize_va_space` is anything but 2 (full randomisation, decision 6 of 15
+    December 2026: at 1 the heap is not randomised apart from the executable, and 1 and 0 are refused), or the executable is not position-independent (`ET_EXEC`, or loaded at its link
     address); on macOS, the executable lacks `MH_PIE` or was not slid (lldb, `_POSIX_SPAWN_DISABLE_ASLR`);
   - any memory is both writable and executable: on Linux, any line of `/proc/self/maps`, an executable
     stack, or the personality's `READ_IMPLIES_EXEC`; on macOS, any region of the address space
