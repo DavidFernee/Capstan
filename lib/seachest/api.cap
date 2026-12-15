@@ -289,7 +289,7 @@ opaque enum SeachestAeadEncapsulation { Ok(List<int> ciphertext, SeachestAeadKey
 // 1,024 samples, then conditioned entropy input and nonce. Any failure leaves the handle
 // in the error state.
 SeachestModule seachest_open() {
-    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: false, reason: "", passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(SC_ENTROPY_H), noise: sc_jitter_none(), integrity: "not run (test handle)", id: os_random_bytes(16)};
+    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: false, reason: "", passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(sc_entropy_h()), noise: sc_jitter_none(), integrity: "not run (test handle)", id: os_random_bytes(16)};
     m.integrity = "not run";
     if ((seachest_process_flags(0) & SEACHEST_PROCESS_FAILED) != 0) {
         seachest_fail(m, "the module is in the error state for this process");
@@ -357,7 +357,7 @@ private List<int> seachest_conditioned(SeachestModule m) {
 // approved module: its status says so, and every result carries approved = false.
 // Never use it for real keys: the caller's bytes are the keys' only entropy.
 SeachestModule seachest_open_known_answer_test(List<int> entropy, List<int> nonce) {
-    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: true, reason: "", passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(SC_ENTROPY_H), noise: sc_jitter_none(), integrity: "not run (test handle)", id: os_random_bytes(16)};
+    SeachestModule m = new SeachestModule{failed: false, zeroised: false, test_mode: true, reason: "", passed: 0, corrupt: 0, drbg: sc_unseeded_drbg(), entropy: sc_entropy_new(sc_entropy_h()), noise: sc_jitter_none(), integrity: "not run (test handle)", id: os_random_bytes(16)};
     if (entropy.len() < 32 || entropy.len() > 4096 || nonce.len() < 16 || nonce.len() > 4096) {
         seachest_fail_from(m, "known-answer handle: entropy must be 32..4096 bytes and nonce 16..4096 bytes", SEACHEST_FAIL_LOCAL);
         return m;
