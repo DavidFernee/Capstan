@@ -434,7 +434,10 @@ As in V0.5-DESIGN.md section 5, `e?` takes a value of an instance of the program
 `Result<T, E>` (declared as above, variants `Ok` and `Err`). If it is `Ok(v)`, the expression is
 `v`; if it is `Err(x)`, the enclosing function returns `Err(x)`. The function must return a
 `Result` with exactly the same error type; nothing is converted. `?` on an optional is an error
-(unwrap optionals with `if (let ...)`).
+(unwrap optionals with `if (let ...)`). The standard library declares this `Result` once, in
+`std/core` (`import std "core";`), and its modules that report errors use it; top-level names are
+unique across a program, so a program that imports one of them uses that declaration and does not
+declare its own.
 
 There is no hidden control transfer: before checking, the statement is rewritten into a local
 holding the operand, a `match` whose `Err` arm returns, and an `Ok` arm holding the statement and
@@ -1047,6 +1050,43 @@ other regular-expression engine (CWE-1333).
 - Whether an input matches never differs from Python's `re`, but captures and search spans can
   where an unbounded repetition's body matches the empty string: such an iteration is never taken
   (`(a*)*` on `aa` captures `0..2`, Python `2..2`). See the design note, §6.
+
+### Ordering and collections (`std/core`, `std/collections`, not yet stable)
+
+`lib/std/core.cap` declares `Result<T, E>` and `Ordered<T>` (`bool less(T self, T other)`, which
+must be a strict weak order), with impls for `int` (numeric order) and for `string` and `Tainted`
+(bytewise lexicographic, a proper prefix first). `lib/std/collections.cap` (STDLIB-V06-PLAN P3)
+builds on it. Every operation's cost is bounded whatever the input (CWE-407), and every container
+has a capacity fixed when it is made, at most `COLL_MAX_CAPACITY` (2^24) (CWE-400/770).
+Operations that can fail or find nothing return an enum or an optional, never a `bool` or `-1`,
+so discarding the result is `error[CWE-252]` and "absent" cannot be used as an index.
+
+- `coll_sort(xs)`: a stable bottom-up merge sort in place, at most n·⌈log2 n⌉ comparisons and n
+  extra slots. `coll_is_sorted(xs)` → `bool`.
+- On sorted lists: `coll_lower_bound(xs, v)` → `int`, the first index whose element is not less
+  than `v`, or `xs.len()` (an insertion point, always valid); `coll_find_sorted(xs, v)` → `int?`,
+  the index of the first element equivalent to `v`, or `none`; `coll_dedup_sorted(xs)` →
+  `List<T>?`, a new list keeping the first of each run of equivalent elements, or `none` if `xs`
+  is not sorted (some element is less than the one before it), so unsorted input is refused rather
+  than returned with its duplicates. `coll_is_sorted`, `coll_lower_bound` and `coll_find_sorted`
+  do not check that their input is sorted; on unsorted input their answers are meaningless but in
+  bounds. For membership and uniqueness checks on untrusted data, use a `Set`.
+- `coll_set_new<T>(capacity)` → `Set<T>?` (`none` outside 1..`COLL_MAX_CAPACITY`): an AVL tree.
+  `add(v)` → `SetAdd` (`Added`, `Present`, `Full`), `remove(v)` → `SetRemove` (`Removed`,
+  `Absent`), `has(v)` → `bool`, `size()`, and `items()` (ascending). `add`, `remove` and `has`
+  are O(log n), `size()` O(1), and `items()` and `valid()` O(n). `valid()` checks the stored heights and balance, that `items()` is strictly
+  increasing, and that 0 ≤ count ≤ capacity with count equal to the number of nodes.
+- `coll_queue_new<T>(capacity)` → `Queue<T>?`: a FIFO made of two stacks. `push(v)` →
+  `QueuePush` (`Pushed`, `Full`) in O(1); `pop()` → `T?` in amortised O(1), though a single pop
+  may move up to `capacity` elements; `size()`. Its backing storage can reach 2 × capacity slots.
+  Elements cannot be optional (`coll_queue_new<int?>` is refused, at present with an error that
+  points into the library).
+- With an order that is not a strict weak order (a stateful or random `less`, or a key changed
+  after it was added to a set), results such as membership and the order of `items()` are wrong,
+  but every index is still checked, a set's height and balance depend only on its shape, and its
+  count changes exactly when a node is physically added or detached (removal takes a two-child
+  node's successor by shape, with no comparisons), so it always equals the number of nodes and
+  stays within 0..capacity.
 
 
 ## Hash and password schemes
