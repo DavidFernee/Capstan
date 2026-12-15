@@ -1,3 +1,3 @@
-- Recorded David's decisions 13–15 of 15 December 2026: exact executed-instruction counting for
+- Recorded David's decisions 13–16 of 15 December 2026: exact executed-instruction counting for
   native benchmarks; lldb debugging without pre-opened directories accepted; and the attach
-  entitlement on macOS debug builds only.
+  entitlement on macOS debug builds only; and the merge train stays a hand-run tool.

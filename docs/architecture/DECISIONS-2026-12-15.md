@@ -34,3 +34,7 @@ David Fernée made these decisions in his conversation with the Claude review se
 15. **macOS debug builds may be debugged** (22:03). Debug builds made by `capstan debug`, and
     only those, carry the `com.apple.security.get-task-allow` entitlement, so that lldb can
     attach to a program signed with the hardened runtime. `capstan build` never adds it.
+16. **The merge train stays a hand-run tool** (22:39). This replaces decision 7: the GitHub
+    Action (#1164) and its cache hardening (#1174) are closed, with their branches kept. No token,
+    environment or variable is created. The approval fix (#1169) goes ahead, because hand runs use
+    it too.
