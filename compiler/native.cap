@@ -4105,6 +4105,18 @@ void emit_start(NGen g, List<Node> decls) {
     mov_ri(g, RCX, NX_BOOT_HEAP);
     op_rr(g, 1, RAX, RCX);
     store(g, RDX, ND_HEAP_END, RAX);
+    if (!g.kernel) {
+        // ASLR and DEP (decisions 4 and 5 of 15 December 2026): before anything else, the
+        // process is checked and the program refuses to run without them (rt_platform_check,
+        // status 104), on the start-up heap, which is then used again from its beginning.
+        // The Helm kernel has no process to check: it builds its own page tables.
+        call_l(g, fn_label(g, "rt_platform_check"));
+        mov_ri(g, RDX, NX_DATA_BASE);
+        load(g, RAX, RDX, ND_HEAP_END);
+        mov_ri(g, RCX, NX_BOOT_HEAP);
+        op_rr(g, 41, RAX, RCX);
+        store(g, RDX, ND_HEAP, RAX);
+    }
     call_l(g, fn_label(g, "rt_heap_limit"));
     push_r(g, RAX);
     // The rest of the environment (CAPSTAN_GC_STRESS, CAPSTAN_GC_STATS) is read here too,

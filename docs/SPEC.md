@@ -1177,7 +1177,8 @@ claimed to provide that property.
   checks the executable and every library the dynamic loader would load for it (`tools/aslr_dep_check.py`):
   if any lacks ASLR or DEP, no executable is produced and nothing is run. On macOS, system libraries exist
   only in the dyld shared cache, so they are checked when the program starts. There is no option or variable that turns it off. It is in `runtime/capstan_platform.h` (the C
-  runtime). The native backend's executables do not make it yet (spec Annex E.1.2). The language
+  runtime); the native runtime makes the same check (docs/NATIVE-BACKEND.md, "ASLR and DEP"), but its
+  executables are not yet position-independent (spec Annex E.1.2). The language
   has no foreign-function interface and neither runtime loads a library after start-up (no `dlopen`); any
   facility that later loads or calls a library must refuse one without DEP in the same way. Programs that
   need writable and executable memory to observe a program, such as valgrind, cannot run Capstan programs.

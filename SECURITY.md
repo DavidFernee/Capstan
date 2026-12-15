@@ -32,7 +32,8 @@ any memory is both writable and executable, or when any loaded object lacks DEP;
 tell, it refuses (`runtime/capstan_platform.h`; [docs/SPEC.md](docs/SPEC.md), "Memory and
 limits"). There is no switch to turn this off. A way to run a Capstan program, or to have one
 call a library, without these protections is a vulnerability: please report it. The native
-backend's executables are not yet position-independent (the specification's Annex E.1.2).
+backend's executables are not yet position-independent
+([docs/NATIVE-BACKEND.md](docs/NATIVE-BACKEND.md), "ASLR and DEP").
 
 ## How to report
 

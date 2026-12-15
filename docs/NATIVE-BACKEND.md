@@ -84,6 +84,24 @@ programs and examples compile natively and behave identically").
   limit's CWE-400.
 - **Pages.** Code is mapped read+execute, data read+write, and the stack is not
   executable: no page is ever both writable and executable.
+- **ASLR and DEP** (decisions 4 and 5 of 15 December 2026). Before anything else, on the
+  start-up heap, `rt_platform_check` (`lib/native/rt.cap`) checks the process and the program
+  refuses to run, with `capstan: refusing to run: ...` and status 104, as the C runtime does
+  (`runtime/capstan_platform.h`): when `/proc/self/personality` has `ADDR_NO_RANDOMIZE`
+  (`setarch -R`) or `READ_IMPLIES_EXEC`; when `/proc/sys/kernel/randomize_va_space` is not 2;
+  when its own program headers (found through `AT_PHDR` in `/proc/self/auxv`) have a
+  writable and executable `PT_LOAD`, an executable `PT_GNU_STACK` or none, or a `PT_INTERP` or
+  `PT_DYNAMIC` (a native executable loads no library, so none without DEP can be called); or
+  when any line of `/proc/self/maps` is both writable and executable, or the stack is
+  executable. What it cannot read is refused. The Helm kernel target makes no such check.
+  `bin/capstan native` also checks the executable it writes (`tools/aslr_dep_check.py
+  --native`) and keeps none that fails.
+  **Not yet done: position independence.** The executable is `ET_EXEC`, with its code at
+  0x400000 and its data at 0x10000000; only its stack, heap and buffers are randomised. Code
+  addresses data by absolute immediates and the collector's tables hold absolute addresses, so
+  a position-independent executable needs RIP-relative addressing throughout the backend and a
+  start-up relocation of the data's address words (outside the sealed image Seachest hashes).
+  Until then the native backend does not meet §15.1 of the specification in full (Annex E.1.2).
 - **Unsupported constructs are refused.** A program using something the backend
   cannot compile yet gets an error naming it, and no executable is written.
 

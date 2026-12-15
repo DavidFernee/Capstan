@@ -327,6 +327,29 @@ def driver(prog):
         ok("the native ELF has a non-executable PT_GNU_STACK and no writable and executable segment")
     expect_ran("the native program runs", run([native]))
 
+    # The native runtime's own start-up check (lib/native/rt.cap, rt_platform_check): ASLR off,
+    # and copies of the executable patched to have a writable and executable code segment, an
+    # executable stack, or no PT_GNU_STACK. No Capstan program can make any of these itself.
+    setarch = shutil.which("setarch")
+    if setarch and run([setarch, os.uname().machine, "-R", "true"]).returncode == 0:
+        expect_refused("a native program with ASLR off (setarch -R) is refused",
+                       run([setarch, os.uname().machine, "-R", native]), "ADDR_NO_RANDOMIZE")
+    else:
+        skip("a native program under setarch -R", "setarch is missing or personality(2) is not permitted here")
+    PT_LOAD, PT_GNU_STACK = 1, 0x6474E551
+    for name, change, needle in (
+            ("a writable and executable code segment", lambda t, f: (t, f | 2) if t == PT_LOAD and f & 1 else None,
+             "both writable and executable"),
+            ("an executable stack", lambda t, f: (t, f | 1) if t == PT_GNU_STACK else None, "executable stack"),
+            ("no PT_GNU_STACK", lambda t, f: (0, 0) if t == PT_GNU_STACK else None, "no PT_GNU_STACK")):
+        patched = native + "-" + name.split()[-1].replace(" ", "-")
+        shutil.copyfile(native, patched)
+        os.chmod(patched, 0o755)
+        if not elf_patch(patched, change):
+            bad("patch the native executable for " + name, "no program header to patch")
+            continue
+        expect_refused("a native program with %s is refused" % name, run([patched]), needle)
+
 
 main()
 sys.exit(1 if failed else 0)

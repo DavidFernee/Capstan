@@ -272,6 +272,161 @@ void rt_oom() {
     rt_sys_exit(102);
 }
 
+// ---- ASLR and DEP (decisions 4 and 5 of 15 December 2026) ----------------------
+//
+// cap_platform_check (runtime/capstan_platform.h), for the native runtime. The start-up code
+// calls rt_platform_check before anything else reads the environment, on the start-up heap
+// from its beginning (nothing it allocates is kept), and before the program's constants and
+// main. The program refuses to run, writing "capstan: refusing to run: ..." to standard error
+// with status 104, unless:
+//   - ASLR: /proc/self/personality has neither ADDR_NO_RANDOMIZE (0x0040000, `setarch -R`)
+//     nor READ_IMPLIES_EXEC (0x0400000), and /proc/sys/kernel/randomize_va_space is 2;
+//   - DEP: the executable's own program headers, found through AT_PHDR and AT_PHNUM in
+//     /proc/self/auxv, have a PT_GNU_STACK without PF_X, no PT_LOAD both writable and
+//     executable, and no PT_INTERP or PT_DYNAMIC (a native executable loads no library, so
+//     none without DEP can be called); and no line of /proc/self/maps is both writable and
+//     executable, and the stack is not executable.
+// What cannot be read or parsed is refused (fail closed). The executable itself is static and
+// not yet position-independent (ET_EXEC at fixed addresses: spec Annex E.1.2,
+// docs/NATIVE-BACKEND.md "ASLR and DEP"); its stack, heap and buffers are randomised.
+
+void rt_platform_refuse(string why) {
+    rt_sys_write_err("capstan: refusing to run: " + why + " [ASLR and DEP are mandatory: decisions 4 and 5 of 15 December 2026]\n");
+    rt_sys_exit(104);
+}
+
+// All of the open file fd (closed here), at most limit bytes; none if fd < 0, on a read
+// error, or if the file is longer.
+string? rt_platform_slurp(int fd, int limit) {
+    if (fd < 0) { return none; }
+    List<string> parts = new List<string>();
+    int total = 0;
+    bool more = true;
+    while (more) {
+        if (let chunk = rt_read_chunk(fd, 4096)) {
+            if (chunk.len() == 0) { more = false; } else {
+                total += chunk.len();
+                if (total > limit) { rt_close(fd); return none; }
+                parts.push(chunk);
+            }
+        } else {
+            rt_close(fd);
+            return none;
+        }
+    }
+    rt_close(fd);
+    return join(parts, "");
+}
+
+// The value of the hexadecimal digits of s before its first newline (at most 16), or -1.
+int rt_platform_hex(string s) {
+    int v = 0;
+    int digits = 0;
+    for (int i = 0; i < s.len() && s.at(i) != 10; i += 1) {
+        int c = s.at(i);
+        int d = -1;
+        if (c >= 48 && c <= 57) { d = c - 48; }
+        if (c >= 97 && c <= 102) { d = c - 87; }
+        if (c >= 65 && c <= 70) { d = c - 55; }
+        if (d < 0 || digits >= 15) { return -1; }
+        v = v * 16 + d;
+        digits += 1;
+    }
+    if (digits == 0) { return -1; }
+    return v;
+}
+
+// The value of auxiliary-vector entry kind in aux, or -1 if it is absent.
+int rt_platform_aux(string aux, int kind) {
+    for (int off = 0; off + 16 <= aux.len(); off += 16) {
+        int k = rt_le(aux, off, 8);
+        if (k == 0) { return -1; }
+        if (k == kind) { return rt_le(aux, off + 8, 8); }
+    }
+    return -1;
+}
+
+// The first reason to refuse, or "" if ASLR and DEP hold.
+string rt_platform_problem() {
+    string? pers = rt_platform_slurp(rt_open_ro("/proc/self/personality"), 64);
+    int p = -1;
+    if (let ps = pers) { p = rt_platform_hex(ps); }
+    if (p < 0) { return "the process's personality cannot be read, so ASLR cannot be established"; }
+    if ((p & 262144) != 0) {
+        return "address-space layout randomisation is turned off for this process (personality ADDR_NO_RANDOMIZE, as `setarch -R` sets)";
+    }
+    if ((p & 4194304) != 0) {
+        return "the process's personality has READ_IMPLIES_EXEC, which makes every readable mapping executable";
+    }
+    string? va = rt_platform_slurp(rt_open_ro("/proc/sys/kernel/randomize_va_space"), 64);
+    if (let v = va) {
+        if (v != "2\n" && v != "2") {
+            string shown = v;
+            if (shown.len() > 0 && shown.at(shown.len() - 1) == 10) { shown = shown.slice(0, shown.len() - 1); }
+            if (shown.len() > 16) { shown = shown.slice(0, 16); }
+            return "address-space layout randomisation is not complete: /proc/sys/kernel/randomize_va_space is " + shown + ", not 2";
+        }
+    } else {
+        return "/proc/sys/kernel/randomize_va_space cannot be read, so ASLR cannot be established";
+    }
+    string? auxv = rt_platform_slurp(rt_open_ro("/proc/self/auxv"), 65536);
+    int phdr = -1;
+    int phnum = -1;
+    int phent = -1;
+    if (let a = auxv) {
+        phdr = rt_platform_aux(a, 3);
+        phent = rt_platform_aux(a, 4);
+        phnum = rt_platform_aux(a, 5);
+    }
+    if (phdr <= 0 || phnum <= 0 || phnum > 64 || phent != 56) {
+        return "the executable's program headers are not in the auxiliary vector, so DEP cannot be established";
+    }
+    bool stack = false;
+    for (int i = 0; i < phnum; i += 1) {
+        int w = rt_peek(phdr + 56 * i);
+        int kind = w & 4294967295;
+        int flags = (w >>> 32) & 4294967295;
+        if (kind == 1 && (flags & 3) == 3) { return "the executable has a segment that is both writable and executable"; }
+        if (kind == 2 || kind == 3) { return "the executable would load libraries (PT_INTERP or PT_DYNAMIC), which a native executable never does"; }
+        if (kind == 1685382481) {
+            stack = true;
+            if ((flags & 1) != 0) { return "the executable asks for an executable stack (PT_GNU_STACK with PF_X)"; }
+        }
+    }
+    if (!stack) { return "the executable has no PT_GNU_STACK, which the loader reads as a request for an executable stack"; }
+    string? maps = rt_platform_slurp(rt_open_ro("/proc/self/maps"), 524288);
+    if (let m = maps) {
+        int line = 0;
+        int lines = 0;
+        while (line < m.len()) {
+            int end = line;
+            while (end < m.len() && m.at(end) != 10) { end += 1; }
+            if (end == m.len()) { return "/proc/self/maps ends in the middle of a line"; }
+            int sp = line;
+            while (sp < end && m.at(sp) != 32) { sp += 1; }
+            if (sp + 5 > end) { return "/proc/self/maps has a line that cannot be parsed"; }
+            string range = m.slice(line, sp);
+            bool w = m.at(sp + 2) == 119;
+            bool x = m.at(sp + 3) == 120;
+            string text = m.slice(line, end);
+            bool is_stack = text.len() >= 7 && text.slice(text.len() - 7, text.len()) == "[stack]";
+            if (w && x) { return "memory is both writable and executable at " + range; }
+            if (is_stack && x) { return "the stack is executable at " + range; }
+            lines += 1;
+            line = end + 1;
+        }
+        if (lines == 0) { return "/proc/self/maps is empty"; }
+    } else {
+        return "/proc/self/maps cannot be read, so no mapping can be shown not to be both writable and executable";
+    }
+    return "";
+}
+
+void rt_platform_check() {
+    string why = rt_platform_problem();
+    if (why != "") { rt_platform_refuse(why); }
+}
+
 // ---- start-up -----------------------------------------------------------------
 
 // getenv: the value of the first entry NAME=value, or none.

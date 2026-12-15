@@ -25,8 +25,8 @@ three is for the language's owner to decide.
 **E.1.2 The native backend's executables are not position-independent.** §15.1 requires the
 addresses of a program's code and data to be randomised. The native backend (`capstanc native`,
 `capstan native --x64`) writes a static `ET_EXEC` executable whose code and data are at fixed
-addresses, and it makes no check of §15.1 before the program starts. The compiler's C backend and
-its runtime meet §15.1 in full.
+addresses; its stack, heap and buffers are randomised, and its start-up check refuses every other
+condition of §15.1. The compiler's C backend and its runtime meet §15.1 in full.
 
 Entries for the following were removed when the compiler was corrected: a constant read before
 it had a value (§7.3, now `CWE-457`); holes of interpolated strings that were not one expression
