@@ -326,14 +326,28 @@ export Type mk_wrap(int k, Type inner) {
 // the holes they leave join the dead blocks around them (lib/native/rt.cap, rt_sweep).
 export void share_types(List<Node> decls) {
     Map<Type> seen = new Map<Type>();
+    // Most are a plain kind (int, bool, string, void): those are found by kind, with no key.
+    List<Type> plain = new List<Type>();
+    List<bool> have = new List<bool>();
     List<Node> pending = new List<Node>();
     for (int i = 0; i < decls.len(); i += 1) { pending.push(decls[i]); }
     while (pending.len() > 0) {
         Node node = pending[pending.len() - 1];
         pending.pop();
         if (let t = node.ty) {
-            string key = shared_type_key(t);
-            if (let same = seen.get(key)) { node.ty = same; } else { seen.set(key, t); }
+            if (t.name == "" && t.args.len() == 0 && t.k >= 0) {
+                while (plain.len() <= t.k) {
+                    plain.push(t);
+                    have.push(false);
+                }
+                if (have[t.k]) { node.ty = plain[t.k]; } else {
+                    plain[t.k] = t;
+                    have[t.k] = true;
+                }
+            } else {
+                string key = shared_type_key(t);
+                if (let same = seen.get(key)) { node.ty = same; } else { seen.set(key, t); }
+            }
         }
         for (int k = 0; k < node.kids.len(); k += 1) { pending.push(node.kids[k]); }
     }
