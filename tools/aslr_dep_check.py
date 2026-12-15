@@ -111,23 +111,70 @@ def loader_list(path, interp):
     if r.returncode != 0:
         raise Refused("the dynamic loader %s cannot list the libraries of %s: %s"
                       % (interp, path, r.stderr.decode(errors="replace").strip()[:300]))
-    libs = []
-    for line in r.stdout.decode("utf-8", "surrogateescape").splitlines():
-        line = line.strip()
+    return parse_loader_list(r.stdout.decode("utf-8", "surrogateescape"), path)
+
+
+# The lines `LOADER --list FILE` writes (glibc's rtld, as ldd shows them), parsed strictly:
+#   NAME => /PATH (0xADDR)     a library the loader found
+#   /PATH (0xADDR)             the loader itself, or a library named by path
+#   NAME (0xADDR)              the kernel's vDSO, by its name: linux-vdso.so.1, linux-vdso64.so.1
+#                              or linux-gate.so.1 (no file; checked at start-up through
+#                              AT_SYSINFO_EHDR)
+#   (0xADDR)                   the vDSO where the loader has no name for it (seen on GitHub's
+#                              Ubuntu runners): at most one such line
+# Anything else (a library not found, a relative path, an unknown form) is refused.
+_ADDR = r"\(0x[0-9a-fA-F]+\)"
+_VDSO_NAMES = ("linux-vdso.so.1", "linux-vdso64.so.1", "linux-gate.so.1")
+
+
+def parse_loader_list(text, path):
+    import re
+    libs, unnamed = [], 0
+    for raw in text.splitlines():
+        line = raw.strip()
         if not line:
             continue
-        if "not found" in line:
-            raise Refused("a library of %s is not found: %s" % (path, line))
-        target = line.split("=>", 1)[1].strip() if "=>" in line else line
-        target = target.split(" (0x", 1)[0].strip()
-        if not target:
-            continue              # the vDSO: no file, mapped by the kernel and checked at start-up
-        if not target.startswith("/"):
-            if target.startswith("linux-vdso") or target.startswith("linux-gate"):
+        m = re.fullmatch(r"(\S+) => (/\S(?:.*\S)?) " + _ADDR, line)
+        if m:
+            libs.append(m.group(2))
+            continue
+        m = re.fullmatch(r"(/\S(?:.*\S)?) " + _ADDR, line)
+        if m:
+            libs.append(m.group(1))
+            continue
+        m = re.fullmatch(r"(\S+) " + _ADDR, line)
+        if m and m.group(1) in _VDSO_NAMES:
+            continue
+        if re.fullmatch(_ADDR, line):
+            unnamed += 1
+            if unnamed == 1:
                 continue
-            raise Refused("the dynamic loader names a library of %s that is not an absolute path: %s" % (path, line))
-        libs.append(target)
+        raise Refused("the dynamic loader's list of the libraries of %s has a line that cannot be parsed: %r" % (path, line))
     return libs
+
+
+def self_test():
+    """The parser on the forms the loader writes, and on lines it must refuse."""
+    good = ("\tlinux-vdso.so.1 (0x00007ffd5e9f1000)\n"
+            "\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007f4a3c400000)\n"
+            "\t/lib64/ld-linux-x86-64.so.2 (0x00007f4a3c6a1000)\n")
+    if parse_loader_list(good, "p") != ["/lib/x86_64-linux-gnu/libc.so.6", "/lib64/ld-linux-x86-64.so.2"]:
+        raise AssertionError("the usual list is misread")
+    if parse_loader_list("\t(0x00007debe0a2f000)\n\tlibm.so.6 => /usr/lib/libm.so.6 (0x1)\n", "p") != ["/usr/lib/libm.so.6"]:
+        raise AssertionError("an unnamed vDSO line is misread")
+    bad = ["\tlibfoo.so.1 => not found\n",
+           "\tlibfoo.so.1 => libfoo.so.1 (0x1000)\n",
+           "\tlibfoo.so.1 (0x1000)\n",
+           "\tsomething unexpected\n",
+           "\t(0x1000)\n\t(0x2000)\n",
+           "\tlinux-vdso.so.1 => (0x1000) extra\n"]
+    for text in bad:
+        try:
+            parse_loader_list(text, "p")
+        except Refused:
+            continue
+        raise AssertionError("accepted %r" % text)
+    return "aslr_dep_check: the loader's list parser accepts the vDSO, library and loader lines and refuses %d malformed lists" % len(bad)
 
 
 def check_elf(path, data, native):
@@ -222,6 +269,9 @@ def check_macho(path, data):
 
 def main(argv):
     native = False
+    if argv == ["--self-test"]:
+        print(self_test())
+        return 0
     if argv and argv[0] == "--native":
         native, argv = True, argv[1:]
     if len(argv) != 1:

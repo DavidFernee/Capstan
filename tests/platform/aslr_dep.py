@@ -256,6 +256,11 @@ def driver(prog):
     compiler (CC) that adds one to every link, as a misconfigured or hostile toolchain could."""
     capstan = os.path.join(ROOT, "bin", "capstan")
     src = os.path.join(WORK, "platform.cap")
+    r = run([sys.executable, "-I", "-S", os.path.join(ROOT, "tools", "aslr_dep_check.py"), "--self-test"])
+    if r.returncode == 0:
+        ok(r.stdout.decode().strip())
+    else:
+        bad("tools/aslr_dep_check.py --self-test", (r.stdout + r.stderr).decode(errors="replace").strip()[:400])
     real_cc = shutil.which(CC) or CC
 
     def wrapper(name, extra):
