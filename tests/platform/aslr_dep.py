@@ -300,9 +300,10 @@ def driver(prog):
     if os.path.exists(nostack):
         cases.append(("a library without PT_GNU_STACK",
                       ["-L" + WORK, "-Wl,--no-as-needed", "-lnostack", "-Wl,-rpath," + WORK], "libnostack.so has no PT_GNU_STACK"))
-    # The decoy (review of #1161): a library linked by a path that holds a newline makes the
-    # loader's list show a second, forged vDSO line, and the benign file named by the first
-    # half of the path instead of the library loaded.
+    # The decoy (review of #1161): a library linked by a path that holds a newline made the
+    # loader's list show a forged vDSO line and the benign file named by the first half of the
+    # path instead of the library loaded. The check no longer reads that list; a DT_NEEDED
+    # name with a control character is refused.
     if os.path.exists(lib):
         nl = os.path.join(WORK, "nl")
         os.makedirs(nl, exist_ok=True)
@@ -310,8 +311,8 @@ def driver(prog):
         decoy = benign + " (0x1)\n\tlinux-vdso.so.1"
         shutil.copyfile(os.path.join(WORK, "libok.so") if os.path.exists(os.path.join(WORK, "libok.so")) else lib, benign)
         shutil.copyfile(lib, decoy)
-        cases.append(("a library whose path forges a line of the loader's list", ["-Wl,--no-as-needed", decoy],
-                      "more than one vDSO line"))
+        cases.append(("a library whose path would forge a line of the loader's list", ["-Wl,--no-as-needed", decoy],
+                      "control character"))
     for i, (what, extra, needle) in enumerate(cases):
         cc_path = wrapper(str(i), extra)
         for cmd in ("build", "run"):
