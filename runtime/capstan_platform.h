@@ -193,36 +193,48 @@ static bool cap_platform_randomize_va_space(char *why, size_t n) {
    headers are loaded (GNU ld and lld), so this needs no PT_PHDR: a static-pie executable has
    none. Built by the driver, it is static-pie and has no PT_INTERP and no DT_NEEDED: no
    dynamic loader runs before this check, so no preloaded library can either. */
-extern const ElfW(Ehdr) __ehdr_start __attribute__((weak, visibility("hidden")));
+extern const unsigned char __ehdr_start[] __attribute__((weak, visibility("hidden")));
 
+/* __ehdr_start is declared as bytes of unknown extent, and the header and program headers are
+   copied out of them: the program headers lie beyond the ELF header, so reaching them through a
+   pointer to an Ehdr object would read outside that object (UBSan's object-size check). */
 static bool cap_platform_main_pie(char *why, size_t n) {
-    const ElfW(Ehdr) *eh = &__ehdr_start;
-    if (!eh || memcmp(eh->e_ident, ELFMAG, SELFMAG) != 0 || eh->e_phentsize != sizeof(ElfW(Phdr))) {
+    const unsigned char *base = __ehdr_start;
+    ElfW(Ehdr) eh;
+    if (!base) {
         cap_platform_say(why, n, "the executable's ELF header cannot be found, so position independence "
                          "cannot be established", NULL, NULL);
         cap_platform_fix(why, n, "build the program with `capstan build`");
         return false;
     }
-    const ElfW(Phdr) *ph = (const ElfW(Phdr) *)((const char *)eh + eh->e_phoff);
+    memcpy(&eh, base, sizeof eh);
+    if (memcmp(eh.e_ident, ELFMAG, SELFMAG) != 0 || eh.e_phentsize != sizeof(ElfW(Phdr)) || eh.e_phnum == 0) {
+        cap_platform_say(why, n, "the executable's ELF header cannot be found, so position independence "
+                         "cannot be established", NULL, NULL);
+        cap_platform_fix(why, n, "build the program with `capstan build`");
+        return false;
+    }
     uintptr_t bias = 0;
     bool loaded = false;
-    for (size_t i = 0; i < eh->e_phnum; i++) {
-        if (ph[i].p_type == PT_LOAD && ph[i].p_offset == 0) {
-            bias = (uintptr_t)eh - ph[i].p_vaddr;
+    for (size_t i = 0; i < eh.e_phnum; i++) {
+        ElfW(Phdr) ph;
+        memcpy(&ph, base + eh.e_phoff + i * sizeof ph, sizeof ph);
+        if (ph.p_type == PT_LOAD && ph.p_offset == 0) {
+            bias = (uintptr_t)base - ph.p_vaddr;
             loaded = true;
             break;
         }
     }
-    if (eh->e_type != ET_DYN || !loaded || bias == 0) {
+    if (eh.e_type != ET_DYN || !loaded || bias == 0) {
         cap_platform_say(why, n, "the executable is not position-independent (ELF type ",
-                         eh->e_type == ET_EXEC ? "ET_EXEC" : eh->e_type == ET_DYN ? "ET_DYN loaded at its link address" : "unknown",
+                         eh.e_type == ET_EXEC ? "ET_EXEC" : eh.e_type == ET_DYN ? "ET_DYN loaded at its link address" : "unknown",
                          "), so its code and data are not randomised");
         cap_platform_fix(why, n, "build the program with `capstan build`, which links it position-independent");
         return false;
     }
     /* The kernel's view of the same headers, when it gives one, must agree. */
     unsigned long at_phdr = getauxval(AT_PHDR);
-    if (at_phdr && at_phdr != (uintptr_t)ph) {
+    if (at_phdr && at_phdr != (uintptr_t)(base + eh.e_phoff)) {
         cap_platform_say(why, n, "the executable's program headers are not where its ELF header says, "
                          "so position independence cannot be established", NULL, NULL);
         cap_platform_fix(why, n, "build the program with `capstan build`");
