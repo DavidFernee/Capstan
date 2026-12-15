@@ -587,13 +587,13 @@ void emit_ic_report(NGen g) {
 //
 // A length decoder for the instructions this backend emits in a Linux image. Anything else is
 // reported (len 0), so an instruction the counts do not know about fails the build instead of
-// being miscounted.
+// being miscounted. An instruction's kind: 0 straight-line; 1 ends a block (ret, syscall, ud2,
+// hlt, int3, an indirect call or jump); 2 a direct branch or call to target, ending a block; 3 a
+// rep-prefixed string instruction; 4 one that can stop early (repe or repne cmps, scas).
 
 export struct IcInsn {
     int len;        // 0: not decoded
-    int kind;       // 0 straight-line; 1 ends a block (ret, syscall, ud2, hlt, int3, indirect);
-                    // 2 a direct branch or call to target, ending a block; 3 a rep-prefixed
-                    // string instruction; 4 one that can stop early (repe/repne cmps, scas)
+    int kind;
     int target;     // kind 2: the code offset it goes to
 }
 
@@ -857,7 +857,6 @@ bool ic_finish(NGen g) {
     }
     return false;
 }
-
 
 // ---- x86-64 encoding -----------------------------------------------------------
 
