@@ -208,10 +208,11 @@ PYEOF
 # Numbering tables that two branches can both extend without a merge conflict: node and type kinds
 # in the compiler, and host handle kinds, which the C and native runtimes must number alike.
 if out="$($PY "$ROOT/tests/unit/const_tables.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "const tables" "$out"; fi
-# The native backend's benchmark limits (bench/native-limits.tsv) may only go down; the bench
-# section (--full) measures against them, and this check runs on every pull request.
-if out="$($PY "$ROOT/bench/limits.py" check 2>&1)"; then ok "$out"; else bad "native benchmark limits" "$out"; fi
-if out="$($PY "$ROOT/tests/unit/bench_limits.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "native benchmark limits refusals" "$out"; fi
+# The benchmark gate's counter limits (bench/counter-limits.tsv) may only go down; the bench
+# section (--full) measures against them, and these checks run on every pull request.
+if out="$($PY "$ROOT/bench/limits.py" check 2>&1)"; then ok "$out"; else bad "benchmark counter limits" "$out"; fi
+if out="$($PY "$ROOT/tests/unit/bench_limits.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "benchmark counter limits refusals" "$out"; fi
+if out="$($PY "$ROOT/tests/unit/bench_gate.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "benchmark gate measurement refusals" "$out"; fi
 
 section "HTML contexts (CWE-79): differential test against a WHATWG parser"
 # Every Html join the checker accepts must put its escaped text where html5lib (a WHATWG-conformant
@@ -2695,7 +2696,8 @@ if (( FULL )); then
   else bad "compiler mutation" "$(grep SURVIVED <<<"$out" | head -5; tail -1 <<<"$out")"; fi
 
   section "bench"
-  if out="$("$ROOT/bench/run.sh" 2>&1)"; then ok "benchmarks within limit"; echo "$out" | sed 's/^/        /'; else bad "bench" "$out"; fi
+  # Capstan's own counters, gated; timed runs, reported (no valgrind: decision 12 of 15 December 2026).
+  if out="$("$ROOT/bench/run.sh" 2>&1)"; then ok "benchmark counters within their limits"; echo "$out" | sed 's/^/        /'; else bad "bench" "$out"; fi
 fi
 
 section "Capstan-native verification: exact x86-64 emitter encodings and relocations"
