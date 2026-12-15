@@ -69,6 +69,9 @@ static void want(bool got, bool expected, const char *why, const char *what, con
     } else if (!expected && needle && !strstr(why, needle)) {
         failures++;
         fprintf(stderr, "FAIL %s: the refusal does not say \"%s\": %s\n", what, needle, why);
+    } else if (!expected && !strstr(why, "; to fix it, ")) {
+        failures++;   /* decision 12: every refusal says how to fix the environment */
+        fprintf(stderr, "FAIL %s: the refusal does not say how to fix it: %s\n", what, why);
     }
 }
 

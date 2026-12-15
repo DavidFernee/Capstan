@@ -9,27 +9,28 @@ itself checks again at start-up (runtime/capstan_platform.h, lib/native/rt.cap).
   python3 -I -S tools/aslr_dep_check.py [--native] FILE
 
 ELF (Linux):
-  - the file is position-independent: ET_DYN. With --native, the executable written by the
-    native backend, which is static and not yet position-independent (see
-    docs/NATIVE-BACKEND.md, "ASLR and DEP"): ET_EXEC is accepted, but it must have no
-    PT_INTERP and no PT_DYNAMIC, so it loads nothing;
+  - the file is static-pie: ET_DYN with a PT_DYNAMIC whose DT_FLAGS_1 has DF_1_PIE, and no
+    PT_INTERP and no DT_NEEDED, so no dynamic loader starts it and no library is loaded into it
+    (decision 9: nothing, LD_PRELOAD and LD_AUDIT included, runs before its start-up check). With
+    --native, the executable written by the native backend, which is static and not yet
+    position-independent (spec Annex E.1.2): ET_EXEC is accepted, but it must have no PT_INTERP
+    and no PT_DYNAMIC;
   - it has a PT_GNU_STACK without PF_X (a missing one means an executable stack to the
-    loader) and no PT_LOAD both writable and executable;
-  - every shared object it could load, and the loader itself, meets the same two DEP conditions. The libraries are found from
-    the DT_NEEDED entries of the executable and, transitively, of each library, checking every
-    file the loader could choose (needed_libraries), without running the loader or reading its
-    text.
+    loader) and no PT_LOAD both writable and executable.
 Mach-O (macOS):
   - the file is a 64-bit Mach-O executable with MH_PIE and without MH_ALLOW_STACK_EXECUTION,
-    and no segment's initial or maximum protection is both writable and executable;
+    no segment's initial or maximum protection is both writable and executable, and its code
+    signature has the hardened-runtime flag (CS_RUNTIME, `codesign -o runtime`), under which
+    dyld ignores DYLD_INSERT_LIBRARIES (decision 9);
   - every library it names (LC_LOAD_DYLIB and its kin) that exists as a file meets the same
     DEP conditions. System libraries on macOS 11 and later exist only in the dyld shared
     cache, not as files; those are checked when the program starts.
+Every refusal says how to fix it (decision 12).
 
 Anything that cannot be read or parsed is refused (fail closed). Exit status 0 and no output
 when the file passes; otherwise one line per finding on standard error and status 1.
 """
-import os, struct, subprocess, sys
+import os, struct, sys
 
 PT_LOAD, PT_DYNAMIC, PT_INTERP, PT_GNU_STACK = 1, 2, 3, 0x6474E551
 PF_X, PF_W = 1, 2
@@ -42,6 +43,8 @@ LC_SEGMENT_64 = 0x19
 LC_LOAD_DYLIB, LC_LOAD_WEAK_DYLIB, LC_REEXPORT_DYLIB, LC_LAZY_LOAD_DYLIB, LC_LOAD_UPWARD_DYLIB = (
     0xC, 0x80000018, 0x8000001F, 0x20, 0x80000023)
 VM_PROT_WRITE, VM_PROT_EXECUTE = 2, 4
+LC_CODE_SIGNATURE = 0x1D
+CS_RUNTIME = 0x10000
 
 
 class Refused(Exception):
@@ -78,248 +81,107 @@ def elf_dep(path, phdrs, what):
     found = []
     stacks = [f for t, f in phdrs if t == PT_GNU_STACK]
     if not stacks:
-        found.append("%s %s has no PT_GNU_STACK, which the loader reads as a request for an executable stack" % (what, path))
+        found.append("%s %s has no PT_GNU_STACK, which the loader reads as a request for an executable stack; "
+                     "to fix it, link it with -Wl,-z,noexecstack" % (what, path))
     elif any(f & PF_X for f in stacks):
-        found.append("%s %s asks for an executable stack (PT_GNU_STACK with PF_X)" % (what, path))
+        found.append("%s %s asks for an executable stack (PT_GNU_STACK with PF_X); to fix it, link it without "
+                     "-z execstack" % (what, path))
     if any(t == PT_LOAD and f & PF_W and f & PF_X for t, f in phdrs):
-        found.append("%s %s has a segment that is both writable and executable" % (what, path))
+        found.append("%s %s has a segment that is both writable and executable; to fix it, link it without "
+                     "-N, --omagic or a linker script that merges code and data" % (what, path))
     return found
 
 
-def elf_interp(data, path):
-    e_type, = struct.unpack_from("<H", data, 16)
-    phoff, = struct.unpack_from("<Q", data, 32)
-    phnum, = struct.unpack_from("<H", data, 56)
-    for i in range(phnum):
-        at = phoff + i * 56
-        p_type, = struct.unpack_from("<I", data, at)
-        if p_type == PT_INTERP:
-            off, = struct.unpack_from("<Q", data, at + 8)
-            size, = struct.unpack_from("<Q", data, at + 32)
-            if off + size > len(data) or size == 0:
-                raise Refused("%s has a PT_INTERP that cannot be parsed" % path)
-            return data[off:off + size].rstrip(b"\0").decode("utf-8", "surrogateescape")
-    return None
-
-
-# The libraries an executable would load, found without running the loader and without reading
-# any text it writes (review of #1161: a library path holding a newline could forge a line of
-# `ld.so --list`, and GitHub's runners print an unexplained unnamed line). For every DT_NEEDED
-# name of the executable and, transitively, of each library found, every file the loader could
-# choose is checked: the name itself if it holds a slash; otherwise that name in each directory
-# of the requesting object's DT_RPATH (with its loaders' DT_RPATH) or DT_RUNPATH ($ORIGIN
-# expanded), every /etc/ld.so.cache entry for it, and the system directories with their
-# glibc-hwcaps subdirectories. Libraries in /etc/ld.so.preload are checked too. A name that
-# holds a control character, a name no candidate answers, an unknown $-token and an unreadable
-# cache are refused. Checking every candidate, not only the one the loader picks, can only
-# refuse more; the program checks what was actually loaded again when it starts.
-_SYSTEM_DIRS = ("/lib/x86_64-linux-gnu", "/usr/lib/x86_64-linux-gnu", "/lib/aarch64-linux-gnu",
-                "/usr/lib/aarch64-linux-gnu", "/lib64", "/usr/lib64", "/lib", "/usr/lib")
-_HWCAPS = ("x86-64-v2", "x86-64-v3", "x86-64-v4")
-
-
-def _control(text):
-    return any(ord(c) < 32 or ord(c) == 127 for c in text)
+DF_1_PIE = 0x08000000
+DT_NEEDED, DT_FLAGS_1 = 1, 0x6FFFFFFB
 
 
 def elf_dynamic(path, data):
-    """(DT_NEEDED names, DT_RPATH entries, DT_RUNPATH entries) of an ELF file."""
+    """(number of DT_NEEDED entries, DT_FLAGS_1) of an ELF file; (0, 0) without PT_DYNAMIC."""
     phoff, = struct.unpack_from("<Q", data, 32)
     phnum, = struct.unpack_from("<H", data, 56)
-    loads, dyn = [], None
+    dyn = None
     for i in range(phnum):
         at = phoff + i * 56
-        p_type, _, p_offset, p_vaddr, _, p_filesz = struct.unpack_from("<IIQQQQ", data, at)
-        if p_type == PT_LOAD:
-            loads.append((p_vaddr, p_offset, p_filesz))
-        elif p_type == PT_DYNAMIC:
+        p_type, _, p_offset, _, _, p_filesz = struct.unpack_from("<IIQQQQ", data, at)
+        if p_type == PT_DYNAMIC:
             dyn = (p_offset, p_filesz)
     if dyn is None:
-        return [], [], []
+        return 0, 0
     off, size = dyn
     if off + size > len(data):
         raise Refused("%s has a PT_DYNAMIC outside the file" % path)
-    needed, rpath, runpath, strtab, strsz = [], [], [], None, None
+    needed, flags1 = 0, 0
     for at in range(off, off + size - 15, 16):
         tag, val = struct.unpack_from("<qQ", data, at)
         if tag == 0:
             break
-        if tag == 1:
-            needed.append(val)
-        elif tag == 15:
-            rpath.append(val)
-        elif tag == 29:
-            runpath.append(val)
-        elif tag == 5:
-            strtab = val
-        elif tag == 10:
-            strsz = val
-    if not (needed or rpath or runpath):
-        return [], [], []
-    if strtab is None or strsz is None:
-        raise Refused("%s has dynamic entries but no string table" % path)
-    base = None
-    for vaddr, offset, filesz in loads:
-        if vaddr <= strtab < vaddr + filesz:
-            base = offset + (strtab - vaddr)
-    if base is None or base + strsz > len(data):
-        raise Refused("%s has a string table outside its loaded segments" % path)
-
-    def text(k):
-        if k >= strsz:
-            raise Refused("%s has a dynamic entry outside its string table" % path)
-        end = data.index(b"\0", base + k, base + strsz)
-        t = data[base + k:end].decode("utf-8", "surrogateescape")
-        if _control(t):
-            raise Refused("%s names a library or a search path with a control character: %r" % (path, t))
-        return t
-    names = [text(k) for k in needed]
-    if any(not n for n in names):
-        raise Refused("%s has a DT_NEEDED entry with an empty name" % path)
-    return names, [t for k in rpath for t in text(k).split(":")], [t for k in runpath for t in text(k).split(":")]
-
-
-def _expand(entry, obj):
-    origin = os.path.dirname(os.path.realpath(obj))
-    out = entry.replace("${ORIGIN}", origin).replace("$ORIGIN", origin)
-    if "$" in out:
-        raise Refused("%s has a search path with a token the check does not expand: %r" % (obj, entry))
-    return out or "."
-
-
-def ld_cache(path="/etc/ld.so.cache"):
-    """name -> [paths] from glibc's cache (format glibc-ld.so.cache1.1); {} if there is none."""
-    if not os.path.exists(path):
-        return {}
-    data = read(path)
-    magic = b"glibc-ld.so.cache1.1"
-    start = data.find(magic)
-    if start < 0:
-        raise Refused("%s is not in a format the check reads" % path)
-    nlibs, _ = struct.unpack_from("<II", data, start + 20)
-    first = start + 48
-    if first + nlibs * 24 > len(data):
-        raise Refused("%s cannot be parsed" % path)
-
-    def string(off):
-        at = start + off
-        if not start <= at < len(data):
-            raise Refused("%s cannot be parsed" % path)
-        return data[at:data.index(b"\0", at)].decode("utf-8", "surrogateescape")
-    cache = {}
-    for k in range(nlibs):
-        _, key, value = struct.unpack_from("<iII", data, first + 24 * k)
-        cache.setdefault(string(key), []).append(string(value))
-    return cache
-
-
-def _same_kind(data, exe_data):
-    return data[:4] == b"\x7fELF" and data[4] == exe_data[4] and data[18:20] == exe_data[18:20]
-
-
-def needed_libraries(exe, exe_data):
-    """Every file the loader could load for exe, its interpreter excluded."""
-    cache = ld_cache()
-    found, queue, seen = [], [], set()
-    names, rpath, runpath = elf_dynamic(exe, exe_data)
-    exe_rpath = [] if runpath else [_expand(e, exe) for e in rpath]
-    queue = [(n, exe, rpath, runpath) for n in names]
-    if os.path.exists("/etc/ld.so.preload"):
-        for n in read("/etc/ld.so.preload").decode("utf-8", "surrogateescape").split():
-            queue.append((n, exe, [], []))
-    while queue:
-        name, obj, o_rpath, o_runpath = queue.pop(0)
-        if (name, obj) in seen:
-            continue
-        seen.add((name, obj))
-        if "/" in name:
-            candidates = [name if name.startswith("/") else os.path.join(os.path.dirname(obj), name)]
-        else:
-            dirs = []
-            if not o_runpath:
-                dirs += [_expand(e, obj) for e in o_rpath] + exe_rpath
-            dirs += [_expand(e, obj) for e in o_runpath]
-            for d in _SYSTEM_DIRS:
-                dirs += [os.path.join(d, "glibc-hwcaps", h) for h in _HWCAPS] + [d]
-            candidates = [os.path.join(d, name) for d in dirs] + cache.get(name, [])
-        hits = []
-        for c in candidates:
-            if not os.path.isfile(c):
-                continue
-            data = read(c)
-            if not _same_kind(data, exe_data):
-                continue
-            real = os.path.realpath(c)
-            hits.append(c)
-            if real in {os.path.realpath(f) for f in found}:
-                continue
-            found.append(c)
-            n2, r2, u2 = elf_dynamic(c, data)
-            queue += [(n, c, r2, u2) for n in n2]
-        if not hits:
-            raise Refused("%s needs %s, which is not found where the loader would look" % (exe, name))
-    return found
+        if tag == DT_NEEDED:
+            needed += 1
+        elif tag == DT_FLAGS_1:
+            flags1 = val
+    return needed, flags1
 
 
 def self_test():
-    """The resolver refuses what it cannot check: a DT_NEEDED name or search path with a control
-    character (the decoy of the review of #1161), and reads the system's loader cache."""
-    import tempfile
-    cache = ld_cache()
-    if os.path.exists("/etc/ld.so.cache") and not cache:
-        raise AssertionError("the loader cache was read as empty")
-    refused = 0
-    for bad in ("libq.so (0x1)\n\tlinux-vdso.so.1", "lib\x01.so", "lib\x7f.so"):
-        strtab = b"\0" + bad.encode() + b"\0"
-        # A minimal ELF64: one PT_LOAD over the whole file, one PT_DYNAMIC with DT_NEEDED,
-        # DT_STRTAB and DT_STRSZ.
-        ph_off, dyn_off, str_off = 64, 64 + 2 * 56, 64 + 2 * 56 + 4 * 16
-        total = str_off + len(strtab)
+    """The checks of an ELF executable's linking and of a Mach-O code signature, on files built
+    here: a static-pie executable passes; one with PT_INTERP, with DT_NEEDED, or without
+    DF_1_PIE is refused; a code signature without the hardened-runtime flag is refused."""
+    def elf(interp, needed, flags1):
+        ph_off, dyn_off = 64, 64 + 4 * 56
+        total = dyn_off + 4 * 16
         data = bytearray(total)
         data[:4] = b"\x7fELF"
         data[4], data[5] = 2, 1
         struct.pack_into("<HH", data, 16, ET_DYN, 62)
         struct.pack_into("<Q", data, 32, ph_off)
-        struct.pack_into("<HH", data, 54, 56, 2)
+        struct.pack_into("<HH", data, 54, 56, 4)
         struct.pack_into("<IIQQQQQQ", data, ph_off, PT_LOAD, 5, 0, 0, 0, total, total, 4096)
         struct.pack_into("<IIQQQQQQ", data, ph_off + 56, PT_DYNAMIC, 6, dyn_off, dyn_off, dyn_off, 64, 64, 8)
-        struct.pack_into("<qQqQqQqQ", data, dyn_off, 1, 1, 5, str_off, 10, len(strtab), 0, 0)
-        data[str_off:] = strtab
-        try:
-            elf_dynamic("t", bytes(data))
-        except Refused:
-            refused += 1
-            continue
-        raise AssertionError("accepted a DT_NEEDED name %r" % bad)
-    return ("aslr_dep_check: the library resolver reads the loader cache (%d names) and refuses %d DT_NEEDED "
-            "names with a control character" % (len(cache), refused))
+        struct.pack_into("<IIQQQQQQ", data, ph_off + 112, PT_GNU_STACK, 6, 0, 0, 0, 0, 0, 16)
+        struct.pack_into("<IIQQQQQQ", data, ph_off + 168, PT_INTERP if interp else 0, 4, 0, 0, 0, 1, 1, 1)
+        dyn = [(DT_FLAGS_1, flags1)] + ([(DT_NEEDED, 1)] if needed else []) + [(0, 0)]
+        for k, (t, v) in enumerate(dyn):
+            struct.pack_into("<qQ", data, dyn_off + 16 * k, t, v)
+        return bytes(data)
+    cases = [(elf(False, False, DF_1_PIE), 0), (elf(True, False, DF_1_PIE), 1), (elf(False, True, DF_1_PIE), 1),
+             (elf(False, False, 0), 1)]
+    for data, refusals in cases:
+        found = check_elf("t", data, False)
+        if bool(found) != bool(refusals):
+            raise AssertionError("an ELF case gave %r" % found)
+
+    def signature(flags):
+        cd = bytearray(44)
+        struct.pack_into(">IIII", cd, 0, 0xFADE0C02, len(cd), 0x20400, flags)
+        blob = struct.pack(">III", 0xFADE0CC0, 12 + 8 + len(cd), 1) + struct.pack(">II", 0, 20) + bytes(cd)
+        return blob
+    if not macho_hardened(signature(CS_RUNTIME), "t") or macho_hardened(signature(0), "t"):
+        raise AssertionError("the hardened-runtime flag is misread")
+    return ("aslr_dep_check: static-pie accepted; PT_INTERP, DT_NEEDED and a missing DF_1_PIE refused; "
+            "the hardened-runtime flag read from a code signature")
 
 
 def check_elf(path, data, native):
     found = []
     e_type, phdrs = elf_phdrs(path, data)
     types = {t for t, _ in phdrs}
+    needed, flags1 = elf_dynamic(path, data)
+    if PT_INTERP in types or needed:
+        found.append("%s would be started by a dynamic loader or load libraries (PT_INTERP or DT_NEEDED), so code "
+                     "could run before its start-up check (decision 9); to fix it, build it with `capstan build`, "
+                     "which links it static-pie" % path)
     if native:
         if e_type not in (ET_EXEC, ET_DYN):
             found.append("%s is not an executable" % path)
         if PT_INTERP in types or PT_DYNAMIC in types:
-            found.append("%s is a native executable that would load libraries" % path)
-    elif e_type != ET_DYN:
-        found.append("%s is not position-independent (ELF type %s, not ET_DYN): it would not be randomised"
-                     % (path, "ET_EXEC" if e_type == ET_EXEC else e_type))
+            found.append("%s is a native executable that would load libraries; to fix it, build it with "
+                         "`capstan native --x64`" % path)
+    elif e_type != ET_DYN or PT_DYNAMIC not in types or not flags1 & DF_1_PIE:
+        found.append("%s is not static-pie (ELF type %s, %s): it would not be randomised, or not on its own; to fix "
+                     "it, build it with `capstan build`" % (path, "ET_EXEC" if e_type == ET_EXEC else e_type,
+                                                          "DF_1_PIE set" if flags1 & DF_1_PIE else "no DF_1_PIE"))
     found += elf_dep(path, phdrs, "the executable")
-    interp = None if native else elf_interp(data, path)
-    if interp:
-        objects = [interp] + needed_libraries(path, data)
-        seen = set()
-        for lib in objects:
-            real = os.path.realpath(lib)
-            if real in seen:
-                continue
-            seen.add(real)
-            lib_data = read(lib)
-            _, lib_phdrs = elf_phdrs(lib, lib_data)
-            found += elf_dep(lib, lib_phdrs, "the library")
     return found
 
 
@@ -347,15 +209,36 @@ def macho_commands(path, data):
 def macho_dep(path, flags, cmds, what):
     found = []
     if flags & MH_ALLOW_STACK_EXECUTION:
-        found.append("%s %s asks for an executable stack (MH_ALLOW_STACK_EXECUTION)" % (what, path))
+        found.append("%s %s asks for an executable stack (MH_ALLOW_STACK_EXECUTION); to fix it, link it without "
+                     "-allow_stack_execute" % (what, path))
     for cmd, body in cmds:
         if cmd == LC_SEGMENT_64 and len(body) >= 72:
             name = body[8:24].rstrip(b"\0").decode(errors="replace")
             maxprot, initprot = struct.unpack_from("<ii", body, 56)
             wx = VM_PROT_WRITE | VM_PROT_EXECUTE
             if initprot & wx == wx or maxprot & wx == wx:
-                found.append("%s %s has a segment (%s) that may be both writable and executable" % (what, path, name))
+                found.append("%s %s has a segment (%s) that may be both writable and executable; to fix it, link it "
+                             "without -segprot giving that segment write and execute" % (what, path, name))
     return found
+
+
+def macho_hardened(blob, path):
+    """True if the code signature blob's CodeDirectory has the hardened-runtime flag."""
+    if len(blob) < 12:
+        raise Refused("%s has a code signature that cannot be parsed" % path)
+    magic, length, count = struct.unpack_from(">III", blob, 0)
+    if magic != 0xFADE0CC0 or length > len(blob) or 12 + 8 * count > length:
+        raise Refused("%s has a code signature that cannot be parsed" % path)
+    for k in range(count):
+        slot, off = struct.unpack_from(">II", blob, 12 + 8 * k)
+        if slot == 0:
+            if off + 16 > length:
+                raise Refused("%s has a code directory that cannot be parsed" % path)
+            cd_magic, _, _, flags = struct.unpack_from(">IIII", blob, off)
+            if cd_magic != 0xFADE0C02:
+                raise Refused("%s has a code directory that cannot be parsed" % path)
+            return bool(flags & CS_RUNTIME)
+    raise Refused("%s has a code signature without a code directory" % path)
 
 
 def check_macho(path, data):
@@ -364,8 +247,20 @@ def check_macho(path, data):
     if filetype != MH_EXECUTE:
         found.append("%s is not a Mach-O executable" % path)
     if not flags & MH_PIE:
-        found.append("%s is not position-independent (no MH_PIE): it would not be randomised" % path)
+        found.append("%s is not position-independent (no MH_PIE): it would not be randomised; to fix it, build "
+                     "it with `capstan build`" % path)
     found += macho_dep(path, flags, cmds, "the executable")
+    sigs = [body for cmd, body in cmds if cmd == LC_CODE_SIGNATURE and len(body) >= 16]
+    if len(sigs) != 1:
+        found.append("%s is not signed with the hardened runtime, so dyld would honour DYLD_INSERT_LIBRARIES "
+                     "(decision 9); to fix it, build it with `capstan build`, which signs it "
+                     "(codesign -s - -o runtime)" % path)
+    else:
+        dataoff, datasize = struct.unpack_from("<II", sigs[0], 8)
+        if dataoff + datasize > len(data) or not macho_hardened(data[dataoff:dataoff + datasize], path):
+            found.append("%s is not signed with the hardened runtime, so dyld would honour DYLD_INSERT_LIBRARIES "
+                         "(decision 9); to fix it, build it with `capstan build`, which signs it "
+                         "(codesign -s - -o runtime)" % path)
     for cmd, body in cmds:
         if cmd in (LC_LOAD_DYLIB, LC_LOAD_WEAK_DYLIB, LC_REEXPORT_DYLIB, LC_LAZY_LOAD_DYLIB, LC_LOAD_UPWARD_DYLIB):
             off, = struct.unpack_from("<I", body, 8)

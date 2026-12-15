@@ -262,9 +262,11 @@ int main(int argc, char **argv) {
 
 
 def driver(prog):
-    """bin/capstan refuses to produce an executable, or to run one, that lacks ASLR or DEP or
-    would load a library without DEP. The driver takes no linker options, so each case is a C
-    compiler (CC) that adds one to every link, as a misconfigured or hostile toolchain could."""
+    """bin/capstan builds every program so that nothing runs before its start-up check (decision
+    9): static-pie against musl on Linux, signed with the hardened runtime on macOS. It refuses
+    to produce an executable, or to run one, that lacks ASLR or DEP or would be started by a
+    dynamic loader. The driver takes no linker options, so each refusal case is a C compiler
+    (CAPSTAN_MUSL_CC) that adds one to every link, as a misconfigured or hostile toolchain could."""
     capstan = os.path.join(ROOT, "bin", "capstan")
     src = os.path.join(WORK, "platform.cap")
     r = run([sys.executable, "-I", "-S", os.path.join(ROOT, "tools", "aslr_dep_check.py"), "--self-test"])
@@ -272,63 +274,86 @@ def driver(prog):
         ok(r.stdout.decode().strip())
     else:
         bad("tools/aslr_dep_check.py --self-test", (r.stdout + r.stderr).decode(errors="replace").strip()[:400])
-    real_cc = shutil.which(CC) or CC
-
-    def wrapper(name, extra):
-        path = os.path.join(WORK, "cc-" + name)
-        with open(path, "w") as f:
-            f.write('#!/bin/sh\nexec "%s" "$@" %s\n' % (real_cc, " ".join("'%s'" % a for a in extra)))
-        os.chmod(path, 0o755)
-        return path
+    musl = shutil.which(os.environ.get("CAPSTAN_MUSL_CC", "musl-gcc")) if LINUX else None
+    if LINUX and not musl:
+        bad("bin/capstan on Linux", "musl-gcc is not installed (apt-get install musl-tools): decision 9 needs it")
+        return
 
     out = os.path.join(WORK, "driver-ok")
-    r = run([capstan, "build", src, "-o", out], {"CC": real_cc})
+    r = run([capstan, "build", src, "-o", out])
     if r.returncode != 0 or not os.path.exists(out):
         bad("bin/capstan build with the driver's flags", r.stderr.decode(errors="replace").strip()[:300])
+        return
+    expect_ran("bin/capstan build produces a program that runs", run([out]))
+
+    # Nothing is preloaded into a program the driver built: a library named in LD_PRELOAD or
+    # DYLD_INSERT_LIBRARIES never runs, not even its constructor, and the program runs.
+    marker_c = os.path.join(WORK, "marker.c")
+    open(marker_c, "w").write('#include <unistd.h>\n__attribute__((constructor)) static void m(void) '
+                              '{ (void)!write(1, "PRELOADED\\n", 10); }\n')
+    if LINUX:
+        marker = os.path.join(WORK, "libmarker.so")
+        built, err = cc(["-shared", "-fPIC", "-O2", marker_c, "-o", marker, "-Wl,-z,noexecstack"])
+        variables = ("LD_PRELOAD", "LD_AUDIT")
     else:
-        expect_ran("bin/capstan build produces a program that runs", run([out]))
+        marker = os.path.join(WORK, "libmarker.dylib")
+        built, err = cc(["-dynamiclib", "-O2", marker_c, "-o", marker])
+        variables = ("DYLD_INSERT_LIBRARIES",)
+    if not built:
+        bad("build a library to preload", err[:300])
+    else:
+        for var in variables:
+            expect_ran("a library in %s never runs in a program the driver built" % var, run([out], {var: marker}))
     if not LINUX:
         skip("bin/capstan refusals", "Linux only: they use GNU linker options; macOS output is checked by every build")
         return
-    cases = [("no PIE", ["-no-pie"], "not position-independent"),
-             ("an executable stack", ["-Wl,-z,execstack"], "asks for an executable stack")]
-    lib = os.path.join(WORK, "libexecstack.so")
-    if os.path.exists(lib):
-        cases.append(("a library that asks for an executable stack",
-                      ["-L" + WORK, "-Wl,--no-as-needed", "-lexecstack", "-Wl,-rpath," + WORK], "libexecstack.so"))
-    nostack = os.path.join(WORK, "libnostack.so")
-    if os.path.exists(nostack):
-        cases.append(("a library without PT_GNU_STACK",
-                      ["-L" + WORK, "-Wl,--no-as-needed", "-lnostack", "-Wl,-rpath," + WORK], "libnostack.so has no PT_GNU_STACK"))
-    # The decoy (review of #1161): a library linked by a path that holds a newline made the
-    # loader's list show a forged vDSO line and the benign file named by the first half of the
-    # path instead of the library loaded. The check no longer reads that list; a DT_NEEDED
-    # name with a control character is refused.
-    if os.path.exists(lib):
-        nl = os.path.join(WORK, "nl")
-        os.makedirs(nl, exist_ok=True)
-        benign = os.path.join(nl, "q")
-        decoy = benign + " (0x1)\n\tlinux-vdso.so.1"
-        shutil.copyfile(os.path.join(WORK, "libok.so") if os.path.exists(os.path.join(WORK, "libok.so")) else lib, benign)
-        shutil.copyfile(lib, decoy)
-        cases.append(("a library whose path would forge a line of the loader's list", ["-Wl,--no-as-needed", decoy],
-                      "control character"))
-    for i, (what, extra, needle) in enumerate(cases):
-        cc_path = wrapper(str(i), extra)
+    readelf = run(["readelf", "-lW", out]).stdout.decode()
+    if "INTERP" in readelf or "DYN" not in run(["readelf", "-hW", out]).stdout.decode():
+        bad("the driver's executable is static-pie", readelf[:300])
+    else:
+        ok("the driver's executable is static-pie: no PT_INTERP, no dynamic loader")
+
+    def wrapper(name, extra, dynamic=False):
+        """A C compiler that adds extra to every link; with dynamic, one that also links
+        dynamically (against the system's C library) whatever the driver asks."""
+        path = os.path.join(WORK, "cc-" + name)
+        with open(path, "w") as f:
+            if dynamic:
+                f.write('#!/bin/sh\nfor a do shift; [ "$a" = -static-pie ] && a=-pie; set -- "$@" "$a"; done\n'
+                        'exec "%s" "$@" %s\n' % (shutil.which(CC) or CC, " ".join("'%s'" % a for a in extra)))
+            else:
+                f.write('#!/bin/sh\nexec "%s" "$@" %s\n' % (musl, " ".join("'%s'" % a for a in extra)))
+        os.chmod(path, 0o755)
+        return path
+
+    lib = os.path.join(WORK, "libdep.so")
+    lib_ok, err = cc(["-shared", "-fPIC", "-O2", marker_c, "-o", lib, "-Wl,-z,noexecstack"])
+    cases = [("no PIE", ["-no-pie"], "not static-pie", False),
+             ("an executable stack", ["-Wl,-z,execstack"], "asks for an executable stack", False),
+             ("a dynamically linked executable", [], "dynamic loader or load libraries", True)]
+    if lib_ok:
+        cases.append(("a library (DT_NEEDED)", ["-Wl,--no-as-needed", lib], "dynamic loader or load libraries", True))
+    for i, (what, extra, needle, dynamic) in enumerate(cases):
+        cc_path = wrapper(str(i), extra, dynamic)
         for cmd in ("build", "run"):
-            out = os.path.join(WORK, "driver-bad-%d-%s" % (i, cmd))
-            argv = [capstan, cmd, src] + (["-o", out] if cmd == "build" else [])
-            r = run(argv, {"CC": cc_path})
+            o = os.path.join(WORK, "driver-bad-%d-%s" % (i, cmd))
+            argv = [capstan, cmd, src] + (["-o", o] if cmd == "build" else [])
+            r = run(argv, {"CAPSTAN_MUSL_CC": cc_path})
             err = r.stderr.decode(errors="replace")
             name = "bin/capstan %s refuses %s" % (cmd, what)
             if r.returncode == 0 or r.stdout:
                 bad(name, "status %d, output %r" % (r.returncode, r.stdout[:60]))
-            elif "capstan: refusing the executable:" not in err or needle not in err:
-                bad(name, "the diagnostic does not say %r: %s" % (needle, err.strip()[:300]))
-            elif cmd == "build" and os.path.exists(out):
+            elif "capstan: refusing the executable:" not in err or needle not in err or "to fix it" not in err:
+                bad(name, "the diagnostic does not say %r and how to fix it: %s" % (needle, err.strip()[:300]))
+            elif cmd == "build" and os.path.exists(o):
                 bad(name, "an executable was left at -o")
             else:
                 ok(name)
+    r = run([capstan, "build", src, "-o", os.path.join(WORK, "no-musl")], {"CAPSTAN_MUSL_CC": "/nonexistent/musl-gcc"})
+    if r.returncode == 2 and "musl-tools" in r.stderr.decode(errors="replace"):
+        ok("without a musl compiler the driver refuses and says how to install one")
+    else:
+        bad("the driver without musl", "status %d: %s" % (r.returncode, r.stderr.decode(errors="replace")[:300]))
 
     # The native backend's executable: a non-executable PT_GNU_STACK and no segment both
     # writable and executable (docs/NATIVE-BACKEND.md, "ASLR and DEP").

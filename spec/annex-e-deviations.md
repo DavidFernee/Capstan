@@ -28,15 +28,7 @@ addresses of a program's code and data to be randomised. The native backend (`ca
 addresses; its stack, heap and buffers are randomised, and its start-up check refuses every other
 condition of §15.1.
 
-**E.1.3 Code can run before the start-up check.** The C runtime checks §15.1 in a constructor of
-the executable. On Linux, a library named in `LD_PRELOAD` or `LD_AUDIT`, and the IFUNC resolvers
-and constructors of every library loaded at start-up, run before it; on macOS, so do the
-initialisers of a library named in `DYLD_INSERT_LIBRARIES`. Such code can change what the check
-sees (the personality, the stack's protection, its own listing among the loaded objects) before
-the check runs, so §15.1 holds against the program's own code and the system's libraries but not
-against a hostile environment that can set those variables.
-
-**E.1.4 Native routes without a start-up check.** The CCAM route (`capstan native` without
+**E.1.3 Native routes without a start-up check.** The CCAM route (`capstan native` without
 `--x64`, through the assembler and linker) and `--direct` write executables that make no check of
 §15.1 before they start.
 

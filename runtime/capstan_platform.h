@@ -87,6 +87,16 @@ static void cap_platform_say(char *why, size_t n, const char *a, const char *b, 
     cap_platform_say5(why, n, a, b, c, NULL, NULL);
 }
 
+/* Every refusal says how to fix the environment (decision 12 of 15 December 2026); nothing turns
+   a check off. */
+static void cap_platform_fix(char *why, size_t n, const char *hint) {
+    size_t at = strlen(why);
+    const char *parts[2] = {"; to fix it, ", hint};
+    for (int i = 0; i < 2; i++)
+        for (const char *p = parts[i]; *p && at + 1 < n; p++) why[at++] = *p;
+    if (n) why[at < n ? at : n - 1] = 0;
+}
+
 #if defined(__linux__)
 
 #define CAP_ADDR_NO_RANDOMIZE 0x0040000UL
@@ -123,17 +133,20 @@ static bool cap_platform_personality_ok(unsigned long p, char *why, size_t n) {
     if (p & CAP_ADDR_NO_RANDOMIZE) {
         cap_platform_say(why, n, "address-space layout randomisation is turned off for this process "
                          "(personality ADDR_NO_RANDOMIZE, as `setarch -R` sets)", NULL, NULL);
+        cap_platform_fix(why, n, "run it without `setarch -R`; under gdb, `set disable-randomization off`");
         return false;
     }
     if (p & CAP_READ_IMPLIES_EXEC) {
         cap_platform_say(why, n, "the process's personality has READ_IMPLIES_EXEC, which makes every "
                          "readable mapping executable", NULL, NULL);
+        cap_platform_fix(why, n, "run it without `setarch -X`");
         return false;
     }
     if (p & ~CAP_PER_ALLOWED) {
         cap_platform_say(why, n, "the process's personality has a flag or execution domain that is not "
                          "known to leave address-space layout randomisation and DEP intact "
                          "(such as `setarch -L`, `-Z`, `-3` or `-B`)", NULL, NULL);
+        cap_platform_fix(why, n, "run it without the `setarch` option that set the flag");
         return false;
     }
     return true;
@@ -143,6 +156,7 @@ static bool cap_platform_personality(char *why, size_t n) {
     long p = syscall(SYS_personality, 0xffffffffUL);
     if (p == -1) {
         cap_platform_say(why, n, "the process's personality cannot be read, so ASLR cannot be established", NULL, NULL);
+        cap_platform_fix(why, n, "allow the personality(2) system call where the program runs");
         return false;
     }
     return cap_platform_personality_ok((unsigned long)p, why, n);
@@ -160,6 +174,7 @@ static bool cap_platform_va_space_ok(const char *buf, size_t len, char *why, siz
     shown[k] = 0;
     cap_platform_say5(why, n, "address-space layout randomisation is not complete: "
                       "/proc/sys/kernel/randomize_va_space is \"", shown, "\", not 2", NULL, NULL);
+    cap_platform_fix(why, n, "set `kernel.randomize_va_space = 2` (`sysctl -w kernel.randomize_va_space=2`)");
     return false;
 }
 
@@ -167,43 +182,62 @@ static bool cap_platform_randomize_va_space(char *why, size_t n) {
     char buf[32];
     if (!cap_platform_read_small("/proc/sys/kernel/randomize_va_space", buf, sizeof buf)) {
         cap_platform_say(why, n, "/proc/sys/kernel/randomize_va_space cannot be read, so ASLR cannot be established", NULL, NULL);
+        cap_platform_fix(why, n, "mount /proc and let the program read /proc/sys/kernel/randomize_va_space");
         return false;
     }
     return cap_platform_va_space_ok(buf, strlen(buf), why, n);
 }
 
-/* The main executable is position-independent: its ELF header (mapped by the PT_LOAD at
-   file offset 0) says ET_DYN, and the kernel loaded it at a nonzero bias. */
+/* The main executable is position-independent and was loaded at a nonzero bias. Its own ELF
+   header is found through __ehdr_start, which the linker defines in every executable whose
+   headers are loaded (GNU ld and lld), so this needs no PT_PHDR: a static-pie executable has
+   none. Built by the driver, it is static-pie and has no PT_INTERP and no DT_NEEDED: no
+   dynamic loader runs before this check, so no preloaded library can either. */
+extern const unsigned char __ehdr_start[] __attribute__((weak, visibility("hidden")));
+
+/* __ehdr_start is declared as bytes of unknown extent, and the header and program headers are
+   copied out of them: the program headers lie beyond the ELF header, so reaching them through a
+   pointer to an Ehdr object would read outside that object (UBSan's object-size check). */
 static bool cap_platform_main_pie(char *why, size_t n) {
-    unsigned long at_phdr = getauxval(AT_PHDR), at_phnum = getauxval(AT_PHNUM), at_phent = getauxval(AT_PHENT);
-    if (!at_phdr || !at_phnum || at_phent != sizeof(ElfW(Phdr))) {
-        cap_platform_say(why, n, "the executable's program headers are not in the auxiliary vector, "
-                         "so position independence cannot be established", NULL, NULL);
+    const unsigned char *base = __ehdr_start;
+    ElfW(Ehdr) eh;
+    if (!base) {
+        cap_platform_say(why, n, "the executable's ELF header cannot be found, so position independence "
+                         "cannot be established", NULL, NULL);
+        cap_platform_fix(why, n, "build the program with `capstan build`");
         return false;
     }
-    const ElfW(Phdr) *ph = (const ElfW(Phdr) *)at_phdr;
-    uintptr_t bias = 0;
-    bool have_bias = false;
-    for (unsigned long i = 0; i < at_phnum; i++) {
-        if (ph[i].p_type == PT_PHDR) { bias = at_phdr - ph[i].p_vaddr; have_bias = true; }
+    memcpy(&eh, base, sizeof eh);
+    if (memcmp(eh.e_ident, ELFMAG, SELFMAG) != 0 || eh.e_phentsize != sizeof(ElfW(Phdr)) || eh.e_phnum == 0) {
+        cap_platform_say(why, n, "the executable's ELF header cannot be found, so position independence "
+                         "cannot be established", NULL, NULL);
+        cap_platform_fix(why, n, "build the program with `capstan build`");
+        return false;
     }
-    const ElfW(Ehdr) *eh = NULL;
-    for (unsigned long i = 0; i < at_phnum; i++) {
-        if (ph[i].p_type == PT_LOAD && ph[i].p_offset == 0 && ph[i].p_filesz >= sizeof(ElfW(Ehdr))) {
-            if (!have_bias) break;
-            eh = (const ElfW(Ehdr) *)(bias + ph[i].p_vaddr);
+    uintptr_t bias = 0;
+    bool loaded = false;
+    for (size_t i = 0; i < eh.e_phnum; i++) {
+        ElfW(Phdr) ph;
+        memcpy(&ph, base + eh.e_phoff + i * sizeof ph, sizeof ph);
+        if (ph.p_type == PT_LOAD && ph.p_offset == 0) {
+            bias = (uintptr_t)base - ph.p_vaddr;
+            loaded = true;
             break;
         }
     }
-    if (!eh || memcmp(eh->e_ident, ELFMAG, SELFMAG) != 0) {
-        cap_platform_say(why, n, "the executable's ELF header cannot be found, so position independence "
-                         "cannot be established", NULL, NULL);
+    if (eh.e_type != ET_DYN || !loaded || bias == 0) {
+        cap_platform_say(why, n, "the executable is not position-independent (ELF type ",
+                         eh.e_type == ET_EXEC ? "ET_EXEC" : eh.e_type == ET_DYN ? "ET_DYN loaded at its link address" : "unknown",
+                         "), so its code and data are not randomised");
+        cap_platform_fix(why, n, "build the program with `capstan build`, which links it position-independent");
         return false;
     }
-    if (eh->e_type != ET_DYN || bias == 0) {
-        cap_platform_say(why, n, "the executable is not position-independent (ELF type ",
-                         eh->e_type == ET_EXEC ? "ET_EXEC" : eh->e_type == ET_DYN ? "ET_DYN loaded at its link address" : "unknown",
-                         "), so its code and data are not randomised; link it with -pie");
+    /* The kernel's view of the same headers, when it gives one, must agree. */
+    unsigned long at_phdr = getauxval(AT_PHDR);
+    if (at_phdr && at_phdr != (uintptr_t)(base + eh.e_phoff)) {
+        cap_platform_say(why, n, "the executable's program headers are not where its ELF header says, "
+                         "so position independence cannot be established", NULL, NULL);
+        cap_platform_fix(why, n, "build the program with `capstan build`");
         return false;
     }
     return true;
@@ -231,6 +265,7 @@ static bool cap_platform_maps_feed(struct cap_platform_maps_state *st, const cha
             st->path[st->pathlen < sizeof st->path ? st->pathlen : sizeof st->path - 1] = 0;
             if (st->plen != 4 || st->rlen == 0) {
                 cap_platform_say(why, n, "/proc/self/maps has a line that cannot be parsed", NULL, NULL);
+                cap_platform_fix(why, n, "run it on a Linux kernel whose /proc/self/maps has the usual format");
                 return false;
             }
             st->lines++;
@@ -239,10 +274,12 @@ static bool cap_platform_maps_feed(struct cap_platform_maps_state *st, const cha
             if (w && x) {
                 cap_platform_say5(why, n, "memory is both writable and executable at ", st->range,
                                   st->pathlen ? " (" : "", st->pathlen ? st->path : "", st->pathlen ? ")" : "");
+                cap_platform_fix(why, n, "run it without the tool or library that made that memory (a debugger's or profiler's code such as valgrind's, or a library in LD_PRELOAD or LD_AUDIT)");
                 return false;
             }
             if (stack && x) {
                 cap_platform_say(why, n, "the stack is executable at ", st->range, NULL);
+                cap_platform_fix(why, n, "unset LD_PRELOAD and LD_AUDIT, or rebuild the library that asks for an executable stack with -Wl,-z,noexecstack");
                 return false;
             }
             st->rlen = st->plen = st->pathlen = 0;
@@ -272,10 +309,12 @@ static bool cap_platform_maps_feed(struct cap_platform_maps_state *st, const cha
 static bool cap_platform_maps_end(const struct cap_platform_maps_state *st, char *why, size_t n) {
     if (st->field != 0 || st->rlen || st->plen || st->in_field) {
         cap_platform_say(why, n, "/proc/self/maps ends in the middle of a line", NULL, NULL);
+        cap_platform_fix(why, n, "mount /proc where the program runs");
         return false;
     }
     if (st->lines == 0) {
         cap_platform_say(why, n, "/proc/self/maps is empty", NULL, NULL);
+        cap_platform_fix(why, n, "mount /proc where the program runs");
         return false;
     }
     return true;
@@ -287,6 +326,7 @@ static bool cap_platform_maps(char *why, size_t n) {
     if (fd < 0) {
         cap_platform_say(why, n, "/proc/self/maps cannot be opened, so no mapping can be shown not to be "
                          "both writable and executable", NULL, NULL);
+        cap_platform_fix(why, n, "mount /proc and let the program read /proc/self/maps");
         return false;
     }
     struct cap_platform_maps_state st;
@@ -298,6 +338,7 @@ static bool cap_platform_maps(char *why, size_t n) {
         if (r < 0) {
             close(fd);
             cap_platform_say(why, n, "/proc/self/maps cannot be read", NULL, NULL);
+            cap_platform_fix(why, n, "mount /proc and let the program read /proc/self/maps");
             return false;
         }
         if (r == 0) break;
@@ -317,12 +358,14 @@ static bool cap_platform_phdrs_ok(const ElfW(Phdr) *ph, size_t phnum, bool vdso,
         const ElfW(Phdr) *p = &ph[i];
         if (p->p_type == PT_LOAD && (p->p_flags & PF_W) && (p->p_flags & PF_X)) {
             cap_platform_say(why, n, name, " has a segment that is both writable and executable", lib);
+            cap_platform_fix(why, n, "unset LD_PRELOAD and LD_AUDIT, or rebuild that object without a writable and executable segment");
             return false;
         }
         if (p->p_type == PT_GNU_STACK) {
             gnu_stack = true;
             if (p->p_flags & PF_X) {
                 cap_platform_say(why, n, name, " asks for an executable stack (PT_GNU_STACK with PF_X)", lib);
+                cap_platform_fix(why, n, "unset LD_PRELOAD and LD_AUDIT, or rebuild that object with -Wl,-z,noexecstack");
                 return false;
             }
         }
@@ -330,6 +373,7 @@ static bool cap_platform_phdrs_ok(const ElfW(Phdr) *ph, size_t phnum, bool vdso,
     if (!gnu_stack && !vdso) {
         cap_platform_say(why, n, name, " has no PT_GNU_STACK, which the loader reads as a request for an "
                          "executable stack", lib);
+        cap_platform_fix(why, n, "unset LD_PRELOAD and LD_AUDIT, or rebuild that object with -Wl,-z,noexecstack");
         return false;
     }
     return true;
@@ -339,6 +383,7 @@ static bool cap_platform_phdrs_ok(const ElfW(Phdr) *ph, size_t phnum, bool vdso,
 static bool cap_platform_objects_listed(int count, char *why, size_t n) {
     if (count == 0) {
         cap_platform_say(why, n, "the loaded objects cannot be listed, so none can be shown to have DEP", NULL, NULL);
+        cap_platform_fix(why, n, "build the program with `capstan build`");
         return false;
     }
     return true;
@@ -388,27 +433,32 @@ static bool cap_platform_image(uint32_t i, char *why, size_t n) {
     if (!name) name = i == 0 ? "the executable" : "an unnamed image";
     if (!h) {
         cap_platform_say(why, n, "the header of ", name, " cannot be read");
+        cap_platform_fix(s->why, s->n, "unset DYLD_INSERT_LIBRARIES");
         return false;
     }
     if (h->magic != MH_MAGIC_64) {
         cap_platform_say(why, n, name, " is not a 64-bit Mach-O image", NULL);
+        cap_platform_fix(why, n, "unset DYLD_INSERT_LIBRARIES");
         return false;
     }
     if (h->flags & MH_ALLOW_STACK_EXECUTION) {
         cap_platform_say(why, n, name, " asks for an executable stack (MH_ALLOW_STACK_EXECUTION; "
                          "a library without DEP is never loaded)", NULL);
+        cap_platform_fix(why, n, "unset DYLD_INSERT_LIBRARIES, or rebuild that image without -allow_stack_execute");
         return false;
     }
     if (i == 0) {
         if (!(h->flags & MH_PIE)) {
             cap_platform_say(why, n, "the executable is not position-independent (no MH_PIE), so it is "
                              "not randomised", NULL, NULL);
+            cap_platform_fix(why, n, "build the program with `capstan build`");
             return false;
         }
         if (_dyld_get_image_vmaddr_slide(0) == 0) {
             cap_platform_say(why, n, "address-space layout randomisation is turned off for this process "
                              "(the executable was not slid, as a debugger or _POSIX_SPAWN_DISABLE_ASLR "
                              "arranges)", NULL, NULL);
+            cap_platform_fix(why, n, "run it without disabling ASLR; under lldb, `settings set target.disable-aslr false`");
             return false;
         }
     }
@@ -418,6 +468,7 @@ static bool cap_platform_image(uint32_t i, char *why, size_t n) {
         const struct load_command *c = (const struct load_command *)lc;
         if (c->cmdsize < sizeof *c) {
             cap_platform_say(why, n, "a load command of ", name, " cannot be parsed");
+            cap_platform_fix(why, n, "unset DYLD_INSERT_LIBRARIES");
             return false;
         }
         if (c->cmd == LC_SEGMENT_64) {
@@ -426,6 +477,7 @@ static bool cap_platform_image(uint32_t i, char *why, size_t n) {
             if ((seg->initprot & wx) == wx || (seg->maxprot & wx) == wx) {
                 cap_platform_say(why, n, name, " has a segment that may be both writable and executable "
                                  "(a library without DEP is never loaded)", NULL);
+                cap_platform_fix(why, n, "unset DYLD_INSERT_LIBRARIES, or rebuild that image without a writable and executable segment");
                 return false;
             }
         }
@@ -452,11 +504,13 @@ static bool cap_platform_regions(char *why, size_t n) {
         if (kr != KERN_SUCCESS) {
             cap_platform_say(why, n, "the address space cannot be listed (mach_vm_region_recurse), so no "
                              "region can be shown not to be both writable and executable", NULL, NULL);
+            cap_platform_fix(why, n, "run it where the task may inspect its own address space");
             return false;
         }
         if (info.is_submap) {
             if (depth >= 64) {
                 cap_platform_say(why, n, "the address space's submaps nest too deeply to be listed", NULL, NULL);
+                cap_platform_fix(why, n, "run it where the task may inspect its own address space");
                 return false;
             }
             depth++;
@@ -465,6 +519,7 @@ static bool cap_platform_regions(char *why, size_t n) {
         regions++;
         if ((info.protection & (VM_PROT_WRITE | VM_PROT_EXECUTE)) == (VM_PROT_WRITE | VM_PROT_EXECUTE)) {
             cap_platform_say(why, n, "memory is both writable and executable in this process", NULL, NULL);
+            cap_platform_fix(why, n, "run it without the tool or library that made that memory (a debugger's or profiler's code, or a library in DYLD_INSERT_LIBRARIES)");
             return false;
         }
         if (addr + size <= addr) break;
@@ -472,6 +527,7 @@ static bool cap_platform_regions(char *why, size_t n) {
     }
     if (!regions) {
         cap_platform_say(why, n, "the address space cannot be listed (no regions)", NULL, NULL);
+        cap_platform_fix(why, n, "run it where the task may inspect its own address space");
         return false;
     }
     return true;
@@ -481,6 +537,7 @@ static bool cap_platform_check(char *why, size_t n) {
     uint32_t count = _dyld_image_count();
     if (count == 0) {
         cap_platform_say(why, n, "the loaded images cannot be listed, so none can be shown to have DEP", NULL, NULL);
+        cap_platform_fix(why, n, "build the program with `capstan build`");
         return false;
     }
     for (uint32_t i = 0; i < count; i++)
@@ -493,14 +550,18 @@ static bool cap_platform_check(char *why, size_t n) {
 static bool cap_platform_check(char *why, size_t n) {
     cap_platform_say(why, n, "this system is not one on which the runtime can establish ASLR and DEP "
                      "(Linux and macOS only)", NULL, NULL);
+    cap_platform_fix(why, n, "run it on Linux or macOS");
     return false;
 }
 
 #endif
 
 /* Before main: refuse to run, on standard error with status 104, unless ASLR and DEP hold.
-   There is no switch that leaves this out. */
-__attribute__((constructor)) static void cap_platform_start(void) {
+   There is no switch that leaves this out. Priority 101 puts it first among constructors. In the
+   static-pie musl executables the driver builds on Linux, nothing of the program runs before it:
+   there is no dynamic loader, musl runs no DT_PREINIT_ARRAY in a static executable and has no
+   IFUNC, so only musl's own start-up precedes it. */
+__attribute__((constructor(101))) static void cap_platform_start(void) {
     char why[CAP_PLATFORM_WHY];
     if (cap_platform_check(why, sizeof why)) return;
     static const char head[] = "capstan: refusing to run: ";

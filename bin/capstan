@@ -36,17 +36,39 @@ STDLIB="$ROOT/lib/std"
 CC="${CC:-cc}"
 CFLAGS="-O2 -std=gnu11 -w -I$ROOT/runtime"
 # ASLR and DEP are mandatory (decisions 4 and 5 of 15 December 2026): every executable is
-# position-independent, with a non-executable stack and no segment both writable and executable.
-# On Linux the flags say so explicitly (and relocations are read-only after start-up); on macOS
-# PIE and a non-executable stack are the linker's defaults, and nothing here turns them off.
-# Whatever the C compiler does with them, check_output below refuses an executable, or a library
-# it would load, that lacks them; the program checks its own process again before main.
+# position-independent, with a non-executable stack and no segment both writable and executable,
+# and no library is ever loaded into it, so none can run before its start-up check (decision 9).
+# - Linux: static-pie against musl (CAPSTAN_MUSL_CC, by default musl-gcc): no dynamic loader, no
+#   DT_NEEDED, so LD_PRELOAD and LD_AUDIT have nothing to act on; relocations are read-only
+#   after start-up.
+# - macOS: PIE and a non-executable stack are the linker's defaults, and every executable is
+#   signed with the hardened runtime (codesign -o runtime), under which dyld ignores
+#   DYLD_INSERT_LIBRARIES.
+# check_output then refuses an executable that does not have all of this (tools/aslr_dep_check.py),
+# and the program checks its own process again before main.
 HARDEN_FLAGS="-fstack-protector-strong -fPIE -fno-optimize-sibling-calls"
-if [[ "$(uname -s)" == "Linux" ]]; then HARDEN_FLAGS="$HARDEN_FLAGS -pie -D_FORTIFY_SOURCE=2 -Wl,-z,noexecstack -Wl,-z,relro -Wl,-z,now"; fi
-# check_output [--native] FILE: refuse (delete FILE, status 1) unless FILE and every library it
-# would load have ASLR and DEP (tools/aslr_dep_check.py says what is checked).
+LINK_CC="$CC"
+if [[ "$(uname -s)" == "Linux" ]]; then
+  LINK_CC="${CAPSTAN_MUSL_CC:-musl-gcc}"
+  HARDEN_FLAGS="$HARDEN_FLAGS -static-pie -D_FORTIFY_SOURCE=2 -Wl,-z,noexecstack -Wl,-z,relro -Wl,-z,now"
+fi
+need_link_cc() {
+  if [[ "$(uname -s)" == "Linux" ]] && ! command -v "$LINK_CC" >/dev/null 2>&1; then
+    echo "capstan: programs are built static-pie against musl on Linux (decision 9 of 15 December 2026), and $LINK_CC was not found; to fix it, install musl (Debian and Ubuntu: apt-get install musl-tools), or name a musl C compiler in CAPSTAN_MUSL_CC" >&2
+    exit 2
+  fi
+}
+# check_output [--native] FILE: on macOS, sign a C-backend executable with the hardened runtime;
+# then refuse (delete FILE, status 1) unless FILE has ASLR and DEP and loads no library.
 check_output() {
   local file="${*: -1}"
+  if [[ "$(uname -s)" == "Darwin" && "$1" != "--native" ]]; then
+    if ! codesign -s - -o runtime -f "$file" >/dev/null 2>&1; then
+      rm -f -- "$file"
+      echo "capstan: the executable could not be signed with the hardened runtime (codesign -s - -o runtime); no executable was produced" >&2
+      exit 1
+    fi
+  fi
   if ! python3 -I -S "$ROOT/tools/aslr_dep_check.py" "$@"; then
     rm -f -- "$file"
     echo "capstan: no executable was produced" >&2
@@ -140,17 +162,17 @@ case "$cmd" in
   build)
     [[ -n "$out" ]] || { echo "capstan build: needs -o program" >&2; exit 2; }
     "$CAPSTANC" build -o "$tmp/out.c" --stdlib "$STDLIB" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
-    "$CC" $CFLAGS $HARDEN_FLAGS "$tmp/out.c" -o "$tmp/prog"
+    need_link_cc; "$LINK_CC" $CFLAGS $HARDEN_FLAGS "$tmp/out.c" -o "$tmp/prog"
     check_output "$tmp/prog"
     mv -f -- "$tmp/prog" "$out" ;;
   run)
     "$CAPSTANC" build -o "$tmp/out.c" --stdlib "$STDLIB" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
-    "$CC" $CFLAGS $HARDEN_FLAGS "$tmp/out.c" -o "$tmp/prog"
+    need_link_cc; "$LINK_CC" $CFLAGS $HARDEN_FLAGS "$tmp/out.c" -o "$tmp/prog"
     check_output "$tmp/prog"
     "${LAUNCH[@]}" "$tmp/prog" ${progargs[@]+"${progargs[@]}"} ;;
   test)
     "$CAPSTANC" test -o "$tmp/out.c" --stdlib "$STDLIB" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
-    "$CC" $CFLAGS $HARDEN_FLAGS "$tmp/out.c" -o "$tmp/tests"
+    need_link_cc; "$LINK_CC" $CFLAGS $HARDEN_FLAGS "$tmp/out.c" -o "$tmp/tests"
     check_output "$tmp/tests"
     "$tmp/tests" ;;
   native)
@@ -217,7 +239,7 @@ case "$cmd" in
       "$ROOT/verification/ccam_direct_elf.cap" \
       "$ROOT/tools/native_driver.cap"
     fi
-    "$CC" $CFLAGS $HARDEN_FLAGS "$tmp/native-driver.c" -o "$tmp/native-driver"
+    need_link_cc; "$LINK_CC" $CFLAGS $HARDEN_FLAGS "$tmp/native-driver.c" -o "$tmp/native-driver"
     check_output "$tmp/native-driver"
     workspace_root="${workspace_root:-$(pwd -P)}"
     workspace_root="$(cd "$workspace_root" 2>/dev/null && pwd -P)" || {
