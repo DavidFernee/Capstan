@@ -109,7 +109,10 @@ def elf_patch(path, change):
 
 
 def main():
-    os.makedirs(WORK, exist_ok=True)
+    # A fresh work directory: nothing from an earlier run (a library, a built program) may stand
+    # in for what this run builds.
+    shutil.rmtree(WORK, ignore_errors=True)
+    os.makedirs(WORK)
     src = os.path.join(WORK, "platform.cap")
     open(src, "w").write('void main() { print("platform ok\\n"); }\n')
     gen = os.path.join(WORK, "platform.c")
@@ -154,6 +157,14 @@ def main():
                 skip("setarch -R and -X", "personality(2) is not permitted here: %s" % probe.stderr.decode(errors="replace").strip()[:200])
             else:
                 expect_refused("ASLR off (setarch -R) is refused", run([setarch, machine, "-R", prog]), "ADDR_NO_RANDOMIZE")
+                # The personality is an allow-list: every other flag setarch can set is refused.
+                for flag, needle in (("-L", "not known"), ("-Z", "not known"), ("-3", "not known"), ("-B", "not known")):
+                    kept = run([setarch, machine, flag, "cat", "/proc/self/personality"])
+                    if kept.returncode != 0 or kept.stdout.decode().strip() in ("", "00000000"):
+                        skip("setarch %s" % flag, "the flag does not reach the program here")
+                        continue
+                    expect_refused("a personality flag outside the allow-list (setarch %s) is refused" % flag,
+                                   run([setarch, machine, flag, prog]), needle)
                 # The kernel recomputes READ_IMPLIES_EXEC at exec from the executable (a binary
                 # with a non-executable PT_GNU_STACK clears it on x86-64 since Linux 5.8); the
                 # case applies only where the flag survives exec.

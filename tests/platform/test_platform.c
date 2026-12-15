@@ -11,7 +11,11 @@
  *     again;
  *   - on Linux, the personality flags ADDR_NO_RANDOMIZE and READ_IMPLIES_EXEC are each
  *     refused (the check reads the flag; the layout this process already has is unchanged);
- *   - every refusal names the reason.
+ *   - every refusal names the reason;
+ *   - on Linux, each parser is also called on its own with values the system will not give
+ *     here: randomize_va_space "1", "0", "22", "2 " and "", malformed and W+X lines of
+ *     /proc/self/maps (fed in pieces, as reads may split them), an empty maps, program headers
+ *     with each fault, an empty object list, and every personality flag setarch can set.
  * A system that will not create a writable and executable mapping at all (Apple silicon
  * without MAP_JIT, a kernel or policy that enforces W^X) is reported as such, and that case
  * is skipped with its reason; the others still run.
@@ -55,8 +59,123 @@ static void *map_rwx(void) {
     return p;
 }
 
+#if defined(__linux__)
+/* A refusal: the function returned false and said needle. */
+static void want(bool got, bool expected, const char *why, const char *what, const char *needle) {
+    checks++;
+    if (got != expected) {
+        failures++;
+        fprintf(stderr, "FAIL %s: %s (%s)\n", what, got ? "accepted" : "refused", why);
+    } else if (!expected && needle && !strstr(why, needle)) {
+        failures++;
+        fprintf(stderr, "FAIL %s: the refusal does not say \"%s\": %s\n", what, needle, why);
+    }
+}
+
+static void va_space(const char *text, size_t len, bool expected, const char *what) {
+    char why[CAP_PLATFORM_WHY] = "";
+    want(cap_platform_va_space_ok(text, len, why, sizeof why), expected, why, what, "randomize_va_space");
+}
+
+/* maps text fed in pieces of size step, then ended. */
+static bool maps_text(const char *text, size_t step, char *why, size_t n) {
+    struct cap_platform_maps_state st;
+    memset(&st, 0, sizeof st);
+    size_t len = strlen(text);
+    for (size_t at = 0; at < len; at += step) {
+        size_t k = len - at < step ? len - at : step;
+        if (!cap_platform_maps_feed(&st, text + at, k, why, n)) return false;
+    }
+    return cap_platform_maps_end(&st, why, n);
+}
+
+static void maps(const char *text, bool expected, const char *what, const char *needle) {
+    size_t steps[] = {1, 3, 7, 4096};
+    for (size_t i = 0; i < sizeof steps / sizeof steps[0]; i++) {
+        char why[CAP_PLATFORM_WHY] = "";
+        want(maps_text(text, steps[i], why, sizeof why), expected, why, what, needle);
+    }
+}
+
+static void phdrs(const ElfW(Phdr) *ph, size_t n, bool vdso, bool expected, const char *what, const char *needle) {
+    char why[CAP_PLATFORM_WHY] = "";
+    want(cap_platform_phdrs_ok(ph, n, vdso, "obj", "", why, sizeof why), expected, why, what, needle);
+}
+
+static void personality_value(unsigned long p, bool expected, const char *what, const char *needle) {
+    char why[CAP_PLATFORM_WHY] = "";
+    want(cap_platform_personality_ok(p, why, sizeof why), expected, why, what, needle);
+}
+
+/* Each parser on its own, on values the system will not produce here (decision 6 and the rest). */
+static void parsers(void) {
+    va_space("2\n", 2, true, "randomize_va_space 2");
+    va_space("2", 1, true, "randomize_va_space 2 without a newline");
+    va_space("1\n", 2, false, "randomize_va_space 1");
+    va_space("0\n", 2, false, "randomize_va_space 0");
+    va_space("22\n", 3, false, "randomize_va_space 22");
+    va_space("2 \n", 3, false, "randomize_va_space \"2 \"");
+    va_space("2\n\n", 3, false, "randomize_va_space with two newlines");
+    va_space("", 0, false, "randomize_va_space empty");
+    va_space("3\n", 2, false, "randomize_va_space 3");
+
+    const char *ok =
+        "55d0c0a00000-55d0c0a01000 r--p 00000000 08:01 123 /usr/bin/prog\n"
+        "55d0c0a01000-55d0c0a02000 r-xp 00001000 08:01 123 /usr/bin/prog with spaces\n"
+        "7ffd1e3a0000-7ffd1e3c1000 rw-p 00000000 00:00 0                          [stack]\n"
+        "7ffd1e3fa000-7ffd1e3fc000 r-xp 00000000 00:00 0                          [vdso]\n"
+        "7f00aa000000-7f00aa021000 rw-p 00000000 00:00 0\n";
+    maps(ok, true, "ordinary maps", NULL);
+    maps("7f00aa000000-7f00aa021000 rwxp 00000000 00:00 0\n", false, "maps: an anonymous W+X line",
+         "both writable and executable at 7f00aa000000-7f00aa021000");
+    maps("55d0c0a01000-55d0c0a02000 rwxp 00001000 08:01 123 /lib/libwx.so\n", false, "maps: a W+X file mapping",
+         "(/lib/libwx.so)");
+    maps("7ffd1e3a0000-7ffd1e3c1000 r-xp 00000000 00:00 0 [stack]\n", false, "maps: an executable stack",
+         "the stack is executable");
+    maps("7ffd1e3a0000-7ffd1e3c1000 rw-p 00000000 00:00 0 [stack:1234]\n", true, "maps: a thread's stack, not executable", NULL);
+    maps("7ffd1e3a0000-7ffd1e3c1000 rwx 00000000 00:00 0\n", false, "maps: permissions of three characters", "cannot be parsed");
+    maps("7ffd1e3a0000-7ffd1e3c1000 rw-pp 00000000 00:00 0\n", false, "maps: permissions of five characters", "cannot be parsed");
+    maps("7ffd1e3a0000-7ffd1e3c1000\n", false, "maps: a line without permissions", "cannot be parsed");
+    maps("\n", false, "maps: an empty line", "cannot be parsed");
+    maps("", false, "maps: no lines at all", "is empty");
+    maps("7f00aa000000-7f00aa021000 rw-p 00000000 00:00 0", false, "maps: no final newline", "middle of a line");
+
+    ElfW(Phdr) good[3], ph[3];
+    memset(good, 0, sizeof good);
+    good[0].p_type = PT_LOAD; good[0].p_flags = PF_R | PF_X;
+    good[1].p_type = PT_LOAD; good[1].p_flags = PF_R | PF_W;
+    good[2].p_type = PT_GNU_STACK; good[2].p_flags = PF_R | PF_W;
+    phdrs(good, 3, false, true, "headers with DEP", NULL);
+    memcpy(ph, good, sizeof ph); ph[0].p_flags |= PF_W;
+    phdrs(ph, 3, false, false, "a W+X PT_LOAD", "both writable and executable");
+    phdrs(ph, 3, true, false, "a W+X PT_LOAD in the vDSO", "both writable and executable");
+    memcpy(ph, good, sizeof ph); ph[2].p_flags |= PF_X;
+    phdrs(ph, 3, false, false, "an executable PT_GNU_STACK", "executable stack");
+    phdrs(good, 2, false, false, "no PT_GNU_STACK", "no PT_GNU_STACK");
+    phdrs(good, 2, true, true, "the vDSO without PT_GNU_STACK", NULL);
+
+    char why[CAP_PLATFORM_WHY] = "";
+    want(cap_platform_objects_listed(0, why, sizeof why), false, why, "no loaded object listed", "cannot be listed");
+    want(cap_platform_objects_listed(3, why, sizeof why), true, why, "three loaded objects listed", NULL);
+
+    personality_value(0, true, "personality PER_LINUX", NULL);
+    personality_value(0x0020000UL | 0x1000000UL, true, "personality UNAME26 and SHORT_INODE", NULL);
+    personality_value(0x0040000UL, false, "personality ADDR_NO_RANDOMIZE (setarch -R)", "ADDR_NO_RANDOMIZE");
+    personality_value(0x0400000UL, false, "personality READ_IMPLIES_EXEC (setarch -X)", "READ_IMPLIES_EXEC");
+    personality_value(0x0200000UL, false, "personality ADDR_COMPAT_LAYOUT (setarch -L)", "not known");
+    personality_value(0x0100000UL, false, "personality MMAP_PAGE_ZERO (setarch -Z)", "not known");
+    personality_value(0x8000000UL, false, "personality ADDR_LIMIT_3GB (setarch -3)", "not known");
+    personality_value(0x0800000UL, false, "personality ADDR_LIMIT_32BIT (setarch -B)", "not known");
+    personality_value(0x0008UL, false, "personality PER_LINUX32", "not known");
+    personality_value(0x10000000UL, false, "an unknown personality flag", "not known");
+}
+#endif
+
 int main(void) {
     expect(true, "the process as it started", NULL);
+#if defined(__linux__)
+    parsers();
+#endif
 
     void *p = map_rwx();
     if (p == MAP_FAILED) {

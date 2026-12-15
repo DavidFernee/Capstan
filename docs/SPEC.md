@@ -1157,13 +1157,15 @@ claimed to provide that property.
   refuses to run unless address-space layout randomisation and data execution prevention both hold. It
   then writes `capstan: refusing to run: <reason> [ASLR and DEP are mandatory: ...]` to standard error and
   exits with status 104, having run none of the program. It refuses when:
-  - ASLR is off: on Linux, the process's personality has `ADDR_NO_RANDOMIZE` (`setarch -R`, a debugger),
+  - ASLR is off: on Linux, the process's personality has `ADDR_NO_RANDOMIZE` (`setarch -R`, a debugger)
+    or any flag outside an allow-list of those that leave memory alone (`setarch -L`, `-Z`, `-3` and `-B`
+    are refused),
     `/proc/sys/kernel/randomize_va_space` is anything but 2 (full randomisation, decision 6 of 15
     December 2026: at 1 the heap is not randomised apart from the executable, and 1 and 0 are refused), or the executable is not position-independent (`ET_EXEC`, or loaded at its link
     address); on macOS, the executable lacks `MH_PIE` or was not slid (lldb, `_POSIX_SPAWN_DISABLE_ASLR`);
   - any memory is both writable and executable: on Linux, any line of `/proc/self/maps`, an executable
     stack, or the personality's `READ_IMPLIES_EXEC`; on macOS, any region of the address space
-    (`mach_vm_region`);
+    (`mach_vm_region_recurse`, submaps included);
   - any loaded object lacks DEP: the executable, the dynamic loader or any library (`LD_PRELOAD` and
     `DYLD_INSERT_LIBRARIES` included) with a segment that is (or, on macOS, may become) both writable and
     executable, or that asks for an executable stack (`PT_GNU_STACK` with `PF_X`, or none at all;
@@ -1171,7 +1173,9 @@ claimed to provide that property.
     libraries a program is linked against now (the C library and the loader) are checked every time it
     starts.
   What cannot be established is refused too (an unreadable `/proc`, an unknown system): the check fails
-  closed. There is no option or variable that turns it off. It is in `runtime/capstan_platform.h` (the C
+  closed. There is no option or variable that turns it off. It does not hold against a hostile
+  environment: on Linux a library named in `LD_PRELOAD` or `LD_AUDIT` (on macOS, `DYLD_INSERT_LIBRARIES`)
+  runs before the check and can change what it sees (spec Annex E.1.3). It is in `runtime/capstan_platform.h` (the C
   runtime). The native backend's executables do not make it yet (spec Annex E.1.2). The language
   has no foreign-function interface and neither runtime loads a library after start-up (no `dlopen`); any
   facility that later loads or calls a library must refuse one without DEP in the same way. Programs that
