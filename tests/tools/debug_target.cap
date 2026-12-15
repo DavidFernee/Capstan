@@ -1,0 +1,14 @@
+// Run by tests/tools/debug_profile.py under `capstan debug`: a directory named on the command
+// line must reach the program already open (bin/capstan-launch), as under `capstan run`, and
+// its arguments and exit status must come through the debugger unchanged.
+int main() {
+    List<Tainted> a = args(2, 4096, 4096);
+    if (a.len() != 2) { return 2; }
+    println($"second argument: {a[1].len()} bytes");
+    if (let d = host_arg_directory(0, "read,write,create")) {
+        println("directory: " + to_text(dir_write(d, "written.txt", "written under the debugger\n") == 0));
+    } else {
+        println("directory: none");
+    }
+    return 3;
+}
