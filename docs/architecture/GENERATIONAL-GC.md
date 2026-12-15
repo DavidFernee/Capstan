@@ -180,6 +180,28 @@ store would go unrecorded: this is exactly the kind of mistake the verification 
   report the heap limit exceeded or out of memory runs a full collection first and decides
   on what is left after it (rv24 L3; in the native allocator the `collected` flag must not
   let a minor stand in for that full collection).
+- Nor for memory the collector only keeps (C). A full collection keeps up to twice the live
+  size in empty pages for reuse (the spare reserve), counted in the heap until they are
+  released. After the full collection a limit starts, an allocation that would still pass
+  the limit first releases spares, oldest first, until it fits (`cap_gc_release_spares_for`).
+  Both allocation paths need it: a large object cannot use spare pages at all, and a new
+  small-object page is taken from the end of the spare list, where the sweep appends the
+  pages it releases when the live size falls, so older unreleased spares, still counted,
+  can sit before them. A released spare is charged again when it is reused, so the counted
+  heap still holds the limit. Released means `madvise`: on Linux (`MADV_DONTNEED`) the
+  memory goes back at once and the page reads as zeros; on macOS (`MADV_FREE`) it is only
+  reclaimable, staying resident with its old contents until the system needs the memory.
+  Either way it holds no program data (the sweep cleared or wiped every slot; only
+  free-list links remain), and the limit is on the counted heap, not the resident size.
+  Without this the compiler's self-compilation under a limit of its own full-only peak
+  stopped with CWE-400 now and then on CI; reproduced locally, it stopped at its final 3.5
+  MB allocation (the C text) with 486 empty pages (31.9 MB) held. The full-only run itself
+  varies: the stack is scanned conservatively, and what a stale word keeps alive depends on
+  the address layout (with ASLR off every run of the self-compilation collects identically;
+  with it on, a quarter to a half of the runs differ by up to a few kilobytes of live data
+  at some collection). A run whose collections moved needed a collection at the limit, which
+  could then free nothing the limit counted. Shifting each collection by under 8 KB stopped
+  36 of 108 runs at a measured peak before the change and none of 120 after it.
 - Only a full collection clears marks. Every path that cleared a mark as part of sweeping
   (the C all-marked page shortcut, the per-slot clear, secret pages, large objects; the
   native sweep's `hdr - 1` and `rt_sweep_quarantine`) keeps it now (rv24 L6).
