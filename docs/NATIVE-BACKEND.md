@@ -90,7 +90,8 @@ programs and examples compile natively and behave identically").
   (`runtime/capstan_platform.h`): when `/proc/self/personality` has `ADDR_NO_RANDOMIZE`
   (`setarch -R`) or `READ_IMPLIES_EXEC`; when `/proc/sys/kernel/randomize_va_space` is not 2 (full randomisation: decision 6 of 15
   December 2026);
-  when its own program headers (found through `AT_PHDR` in `/proc/self/auxv`) have a
+  when its own program headers (read from `/proc/self/exe`, their number agreeing with
+  `AT_PHNUM` in `/proc/self/auxv`; no raw memory) have a
   writable and executable `PT_LOAD`, an executable `PT_GNU_STACK` or none, or a `PT_INTERP` or
   `PT_DYNAMIC` (a native executable loads no library, so none without DEP can be called); or
   when any line of `/proc/self/maps` is both writable and executable, or the stack is

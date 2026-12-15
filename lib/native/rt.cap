@@ -281,8 +281,8 @@ void rt_oom() {
 // with status 104, unless:
 //   - ASLR: /proc/self/personality has neither ADDR_NO_RANDOMIZE (0x0040000, `setarch -R`)
 //     nor READ_IMPLIES_EXEC (0x0400000), and /proc/sys/kernel/randomize_va_space is 2;
-//   - DEP: the executable's own program headers, found through AT_PHDR and AT_PHNUM in
-//     /proc/self/auxv, have a PT_GNU_STACK without PF_X, no PT_LOAD both writable and
+//   - DEP: the executable's own program headers, read from /proc/self/exe (their number agreeing
+//     with AT_PHNUM in /proc/self/auxv), have a PT_GNU_STACK without PF_X, no PT_LOAD both writable and
 //     executable, and no PT_INTERP or PT_DYNAMIC (a native executable loads no library, so
 //     none without DEP can be called); and no line of /proc/self/maps is both writable and
 //     executable, and the stack is not executable.
@@ -312,6 +312,26 @@ string? rt_platform_slurp(int fd, int limit) {
         } else {
             rt_close(fd);
             return none;
+        }
+    }
+    rt_close(fd);
+    return join(parts, "");
+}
+
+// The first bytes of the open file fd (closed here), until at least n have been read or the
+// file ends: "" if fd < 0 or on a read error.
+string rt_platform_head(int fd, int n) {
+    if (fd < 0) { return ""; }
+    List<string> parts = new List<string>();
+    int total = 0;
+    while (total < n) {
+        if (let chunk = rt_read_chunk(fd, 4096)) {
+            if (chunk.len() == 0) { rt_close(fd); return join(parts, ""); }
+            total += chunk.len();
+            parts.push(chunk);
+        } else {
+            rt_close(fd);
+            return "";
         }
     }
     rt_close(fd);
@@ -369,23 +389,31 @@ string rt_platform_problem() {
     } else {
         return "/proc/sys/kernel/randomize_va_space cannot be read, so ASLR cannot be established";
     }
+    // The program headers, from the executable the kernel mapped (/proc/self/exe), read as a
+    // file: no raw memory (lib/native/rt.cap reaches memory only through its checked
+    // accessors). AT_PHNUM in the auxiliary vector must agree with the file's count.
     string? auxv = rt_platform_slurp(rt_open_ro("/proc/self/auxv"), 65536);
-    int phdr = -1;
     int phnum = -1;
     int phent = -1;
     if (let a = auxv) {
-        phdr = rt_platform_aux(a, 3);
         phent = rt_platform_aux(a, 4);
         phnum = rt_platform_aux(a, 5);
     }
-    if (phdr <= 0 || phnum <= 0 || phnum > 64 || phent != 56) {
+    if (phnum <= 0 || phnum > 64 || phent != 56) {
         return "the executable's program headers are not in the auxiliary vector, so DEP cannot be established";
+    }
+    string head = rt_platform_head(rt_open_ro("/proc/self/exe"), 64 + 56 * 64);
+    if (head.len() < 64 || head.at(0) != 127 || head.at(1) != 69 || head.at(2) != 76 || head.at(3) != 70) {
+        return "the executable's ELF header cannot be read from /proc/self/exe, so DEP cannot be established";
+    }
+    int phoff = rt_le(head, 32, 8);
+    if (rt_le(head, 54, 2) != 56 || rt_le(head, 56, 2) != phnum || phoff < 64 || phoff > 4096 || phoff + 56 * phnum > head.len()) {
+        return "the executable's program headers cannot be read from /proc/self/exe, so DEP cannot be established";
     }
     bool stack = false;
     for (int i = 0; i < phnum; i += 1) {
-        int w = rt_peek(phdr + 56 * i);
-        int kind = w & 4294967295;
-        int flags = (w >>> 32) & 4294967295;
+        int kind = rt_le(head, phoff + 56 * i, 4);
+        int flags = rt_le(head, phoff + 56 * i + 4, 4);
         if (kind == 1 && (flags & 3) == 3) { return "the executable has a segment that is both writable and executable"; }
         if (kind == 2 || kind == 3) { return "the executable would load libraries (PT_INTERP or PT_DYNAMIC), which a native executable never does"; }
         if (kind == 1685382481) {
