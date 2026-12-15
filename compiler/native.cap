@@ -65,6 +65,7 @@ const int ND_INLEN = 4224;
 const int ND_HEAP_BASE = 4232;             // first block of the collected heap
 const int ND_TRIGGER = 4240;               // collect when ND_ALLOCATED passes this
 const int ND_FREE = 4248;                  // 65 free-list heads: [0] large, [s / 8] blocks of s bytes
+const int ND_MERGED = 4264;                // ND_FREE + 16 (no block is 16 bytes): runs merged near the limit (rt_sweep)
 const int ND_BITMAP = 4768;                // one bit per heap word: set at each block start
 const int ND_MARKSTACK = 4776;
 const int ND_INGC = 4784;                  // nonzero: allocate without collecting
@@ -719,8 +720,14 @@ void emit_alloc(NGen g) {
     bind(g, big_size);
     bind(g, bump);
     // Reuse freed memory before growing the heap: if the large free list has blocks,
-    // the slow path splits one.
+    // the slow path splits one. So it does if the last sweep merged runs of dead blocks
+    // into small blocks of sizes that may not be asked for (near the heap limit, rt_sweep):
+    // without this the heap would grow past them, and they would be used only once it
+    // reached its limit.
     load(g, RAX, R8, ND_FREE);
+    op_rr(g, 133, RAX, RAX);
+    jcc_l(g, CC_NE, slow);
+    load(g, RAX, R8, ND_MERGED);
     op_rr(g, 133, RAX, RAX);
     jcc_l(g, CC_NE, slow);
     load(g, RAX, R8, ND_HEAP);                  // the bump pointer

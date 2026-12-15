@@ -719,6 +719,13 @@ int rt_free_head(int size) {
 // set while that class's list may be non-empty: bit size / 8 - 1.
 const int RT_D_CLASSES = 4256;
 
+// RT_D_FREE + 16 (no list uses it either) is nonzero after a sweep near the limit that merged
+// a run of dead blocks into one small block (rt_sweep). While it is, the allocator's fast path
+// takes no fresh memory when the list of its size is empty: the slow path looks first for a
+// larger small block to split (rt_take_free), so the merged blocks are used before the heap
+// grows. Every sweep clears it with the list heads.
+const int RT_D_MERGED = 4264;
+
 void rt_free_block(int block, int size) {
     if (size < RT_MIN_BLOCK || !rt_in_heap(block, size)) { rt_mem_fault("freeing a block that is not inside the heap", "CWE-787"); }
     rt_set_hword(block, rt_word(RT_D_FREE_DESC));
@@ -1245,13 +1252,19 @@ void rt_check_sweep(int base, int end) {
 // (programs allocate the same sizes again, so exact-size reuse is the common case),
 // except that a run of 4 KiB or more becomes one large block any size can split. A run
 // that reaches the bump pointer gives its space back to it.
-// Near the limit (merge: more than an eighth of it bumped, as rt_gc_collect decides), every
-// run of two or more dead blocks becomes one block. Blocks are never moved, so a heap near its
-// limit has only the holes between live blocks to offer: kept apart, the small dead blocks
-// between long-lived ones could serve only requests of their own sizes, and a request a
-// little larger than any of them would find no room while a third of the heap was free (a
-// self-compilation of the compiler within 64 MiB, N5). Far from the limit, exact-size reuse
-// is kept: it is faster, and the room above the heap serves the rest.
+// Near the limit (merge: more than an eighth of it bumped, as rt_gc_collect decides), a run
+// of two or more dead blocks also becomes one block when it is longer than 256 bytes or its
+// blocks average more than 48 bytes. Blocks are never moved, so a heap near its limit has
+// only the holes between live blocks to offer: kept apart, dead blocks of many sizes between
+// long-lived ones could serve only requests of their own sizes, and a request a little larger
+// than any of them would find no room while a third of the heap was free (the compiler
+// compiling itself within 64 MiB, N5). Runs of a few small blocks keep their sizes: a program
+// that frees many small objects (short strings) asks for the same sizes again, and a merged
+// block split for them leaves remainders too small to use, so merging those made such a
+// program need a larger heap (tests/gc/heap_minimum.py). While merged blocks of at most
+// RT_SMALL_BLOCK bytes exist, the allocator splits them before it grows the heap
+// (RT_D_MERGED). Far from the limit, exact-size reuse is kept: it is faster, and the room
+// above the heap serves the rest.
 void rt_sweep(bool clear_marks, bool merge) {
     int base = rt_word(RT_D_HEAP_BASE);
     int end = rt_word(RT_D_HEAP);
@@ -1268,6 +1281,8 @@ void rt_sweep(bool clear_marks, bool merge) {
     int bitmap = rt_word(RT_D_BITMAP);
     int heads = rt_data_base() + RT_D_FREE;
     int classes = 0;
+    int merged = 0;
+    int nblk = 0;
     // A marked header is odd; the free descriptor must not look like one.
     if ((free & 1) != 0) { rt_mem_fault("a corrupted free descriptor", "CWE-787"); }
     while (end - p >= 16) {
@@ -1286,14 +1301,16 @@ void rt_sweep(bool clear_marks, bool merge) {
             live += size;
             if (run != 0) {
                 // The dead blocks [run, p) go back on the free lists. A run of 4 KiB or
-                // more becomes one large block (rt_free_block), and near the limit any run
-                // of two or more blocks becomes one block of its size. A shorter one keeps its
+                // more becomes one large block (rt_free_block), and so, near the limit, does
+                // a run of nblk >= 2 blocks that is longer than 256 bytes or whose blocks
+                // average more than 48 bytes (above rt_sweep). A shorter one keeps its
                 // blocks, linked here in address order exactly as rt_free_block links one:
                 // every block of the run was walked just above, so each lies in
                 // [base, end), which rt_check_sweep showed to be in the heap, and each
                 // size is checked again to stay within the run. The list heads are the
                 // fixed words RT_D_FREE + 24 .. RT_D_FREE + RT_SMALL_BLOCK and RT_D_FREE.
-                if (p - run >= 4096 || (merge && run + rt_peek(run + 8) != p)) {
+                if (p - run >= 4096 || (merge && nblk >= 2 && (p - run > 256 || p - run > 48 * nblk))) {
+                    if (p - run <= RT_SMALL_BLOCK) { merged = 1; }
                     rt_free_block(run, p - run);
                 } else {
                     int q = run;
@@ -1322,12 +1339,17 @@ void rt_sweep(bool clear_marks, bool merge) {
                 rt_poke(at, rt_peek(at) & ~wrapping_shl(1, index & 63));
                 rt_zero(p + 16, size - 16);
             }
-            if (run == 0) { run = p; }
+            if (run == 0) {
+                run = p;
+                nblk = 0;
+            }
+            nblk += 1;
         }
         p += size;
     }
     if (p != end) { rt_mem_fault("a corrupted block size", "CWE-787"); }
     rt_set_word(RT_D_CLASSES, rt_word(RT_D_CLASSES) | classes);
+    rt_set_word(RT_D_MERGED, merged);
     if (run != 0) { rt_set_word(RT_D_HEAP, run); }
     rt_set_word(RT_D_LIVE, live);
     // The next collection after max(4 MiB, live bytes) more allocation: the heap stays
