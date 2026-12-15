@@ -16,16 +16,43 @@ import "entropy.cap";
 import "jitter.cap";
 import "core_kat.cap";
 
-// The min-entropy per raw sample of the CPU-jitter noise source (jitter.cap), for the
-// health-test cutoffs and the number of samples conditioned (design §12 L2): health-test
-// cutoffs 8 (repetition count) and 182 (adaptive proportion), and 192 samples per
-// conditioned 64-byte block. An assumption, not yet an assessed figure for the repaired
-// source: NIST's SP800-90B_EntropyAssessment gave its earlier 16 MiB walk 5.5 to 7.3 bits per
-// sample on GitHub's Linux AMD EPYC runners, but as little as 2.39 on one macOS run; the
-// 64 MiB walk used since 4 December 2026 is not yet assessed (docs/seachest/ENTROPY.md).
-// Each environment named for validation must assess at least this, at the smallest walk
-// calibration can choose.
+// The min-entropy credited per raw sample of the CPU-jitter noise source (jitter.cap), H,
+// from which entropy.cap derives the health-test cutoffs and the number of samples
+// conditioned (design §12 L2). It depends on the platform (David's decision of 14 December
+// 2026; docs/seachest/ENTROPY.md):
+//
+// - SC_ENTROPY_H, 3 bits, everywhere but macOS, and in the validated environment (native
+//   Linux x86-64): repetition count cutoff 8, adaptive proportion cutoff 182 of 1,024, and
+//   192 samples per conditioned 64-byte block. NIST's SP800-90B_EntropyAssessment gave the
+//   16 MiB walk 5.5 to 7.3 bits per sample on GitHub's Linux AMD EPYC runners.
+// - SC_ENTROPY_H_DARWIN, 2 bits, on macOS (Darwin, every architecture): cutoffs 11 and 325,
+//   and 288 samples per block, so each block still carries 576 credited bits. On macOS the
+//   assessment failed its restart test in 6 of 22 runs at 16 MiB and 1,024 steps or more,
+//   and measured as little as 2.18 and 2.39 bits per sample.
+//
+// Neither is yet an assessed figure for the 64 MiB walk used since 4 December 2026. macOS
+// stays at 2 bits until a 64 MiB assessment passes the non-IID and restart tests on repeated
+// runs; if one measures below 2 bits, macOS becomes unsupported. Each environment named for
+// validation must assess at least its figure, at the smallest walk calibration can choose.
 const int SC_ENTROPY_H = 3;
+const int SC_ENTROPY_H_DARWIN = 2;
+
+// The H credited on a platform: SC_ENTROPY_H_DARWIN when darwin is not 0 (macOS), else
+// SC_ENTROPY_H. Internal, like every sc_ function: no program can call it to choose its own.
+int sc_entropy_h_for(int darwin) {
+    if (darwin != 0) { return SC_ENTROPY_H_DARWIN; }
+    return SC_ENTROPY_H;
+}
+
+// The H credited on the platform this program runs on: every entropy source the module and
+// its builtins set up uses it (sc_entropy_new(sc_entropy_h())). seachest_darwin() is the
+// runtime's answer: in a C build, 1 when the C compiler defines __APPLE__ or __MACH__, and
+// otherwise when uname() names Darwin at run time, a uname() failure counting as Darwin; the
+// native backend targets only Linux and gives 0. No argument, environment variable or program
+// text selects the table, so a program cannot run macOS at 3 bits.
+int sc_entropy_h() {
+    return sc_entropy_h_for(seachest_darwin());
+}
 
 List<int> sc_text_bytes(string s) {
     List<int> out = new List<int>();

@@ -1,0 +1,24 @@
+// expect: error[CWE-252]: the Saved? that A.fetch() returns is ignored
+// stage0: refuses: error[CWE-252]
+// spec: types.enum types.optional decl.method
+// Two methods of one name, one returning Saved? and one Saved: both are enums to the rule.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+string describe(Saved s) {
+    match (s) {
+        case Written { return "written"; }
+        case Unchanged { return "unchanged"; }
+    }
+}
+struct A { int n; Saved? fetch(int k) { return Saved.Written; } }
+struct B { int n; Saved fetch(int k) { return Saved.Written; } }
+int main() {
+    A a = new A{n: 1};
+    a.fetch(1);
+    B b = new B{n: 2};
+    println(describe(b.fetch(2)));
+    return 0;
+}

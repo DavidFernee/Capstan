@@ -1182,9 +1182,14 @@ static void test_arithmetic(void) {
 /* Zero the stack below the caller, so stale pointers left by earlier tests (the
    collector is conservative) cannot keep their objects alive. */
 CAP_NO_SANITIZE static void scrub_stack(int depth) {
-    volatile char pad[4096];
-    memset((char *)pad, 0, sizeof pad);
+    /* Volatile element stores, not memset on a cast-away-volatile pointer: the
+       compiler deleted that as a dead store to a local and turned the recursion
+       into an empty loop, so the stack was never scrubbed. The asm after the
+       call keeps this frame (and so the recursion) alive. */
+    volatile unsigned char pad[4096];
+    for (size_t i = 0; i < sizeof pad; i++) pad[i] = 0;
     if (depth > 0) scrub_stack(depth - 1);
+    __asm__ volatile("" :: "r"(pad) : "memory");
 }
 
 /* The collector must keep objects reachable only through interior pointers,
@@ -1238,6 +1243,8 @@ __attribute__((noinline)) static void collect_clean(void) {
     __asm__ volatile("" ::: "memory");
 #if defined(__x86_64__)
     __asm__ volatile("xor %%r12d, %%r12d\n\txor %%r13d, %%r13d\n\txor %%r14d, %%r14d\n\txor %%r15d, %%r15d\n\txor %%ebx, %%ebx" ::: "r12", "r13", "r14", "r15", "rbx", "memory");
+#elif defined(__aarch64__)
+    __asm__ volatile("mov x19, xzr\n\tmov x20, xzr\n\tmov x21, xzr\n\tmov x22, xzr\n\tmov x23, xzr\n\tmov x24, xzr\n\tmov x25, xzr\n\tmov x26, xzr\n\tmov x27, xzr\n\tmov x28, xzr" ::: "x19", "x20", "x21", "x22", "x23", "x24", "x25", "x26", "x27", "x28", "memory");
 #endif
     cap_gc_collect();
 }
@@ -1321,6 +1328,7 @@ static void test_gc_large_secret_mapping(void) {
     large_secret_wipe_clean = 1;
     cap_gc_test_secret_wipe_hook = observe_large_secret_wipe;
     make_large_secrets_for_wipe();
+    scrub_stack(16);   /* clear the dead frame of make_large_secrets_for_wipe from this frame */
     collect_clean();
     int retained = 0;
     for (int j = 0; j < CAP_NLARGE_SECRETS; j++) {
@@ -1978,6 +1986,8 @@ __attribute__((noinline)) static void gen_minor_clean(void) {
     __asm__ volatile("" ::: "memory");
 #if defined(__x86_64__)
     __asm__ volatile("xor %%r12d, %%r12d\n\txor %%r13d, %%r13d\n\txor %%r14d, %%r14d\n\txor %%r15d, %%r15d\n\txor %%ebx, %%ebx" ::: "r12", "r13", "r14", "r15", "rbx", "memory");
+#elif defined(__aarch64__)
+    __asm__ volatile("mov x19, xzr\n\tmov x20, xzr\n\tmov x21, xzr\n\tmov x22, xzr\n\tmov x23, xzr\n\tmov x24, xzr\n\tmov x25, xzr\n\tmov x26, xzr\n\tmov x27, xzr\n\tmov x28, xzr" ::: "x19", "x20", "x21", "x22", "x23", "x24", "x25", "x26", "x27", "x28", "memory");
 #endif
     cap_gc_collect_kind(0);
 }

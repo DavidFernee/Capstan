@@ -1,0 +1,34 @@
+// expect: error[CWE-252]: 'p' has, added by .push(), the Saved that save() returned, and on some path
+// spec: types.enum types.list decl.function
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// A call's result stored into a parameter's object must be read by the function itself: the caller cannot see that it is there.
+enum Result<T, E> { Ok(T value), Err(E error) }
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+Saved? maybe_save(int n) {
+    if (n < 0) { return none; }
+    return save(n);
+}
+Result<Saved, string> checked_save(int n) {
+    if (n > 100) { return Result.Err("too large"); }
+    return Result.Ok(save(n));
+}
+string describe(Saved s) {
+    match (s) {
+        case Written { return "written"; }
+        case Unchanged { return "unchanged"; }
+    }
+}
+void fill(List<Saved> p) {
+    p.push(save(1));
+    p.push(save(-1));
+}
+int main() {
+    List<Saved> xs = new List<Saved>();
+    fill(xs);
+    for (int i = 0; i < xs.len(); i += 1) { println(describe(xs[i])); }
+    return 0;
+}
