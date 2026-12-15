@@ -279,16 +279,28 @@ void rt_oom() {
 // from its beginning (nothing it allocates is kept), and before the program's constants and
 // main. The program refuses to run, writing "capstan: refusing to run: ..." to standard error
 // with status 104, unless:
-//   - ASLR: /proc/self/personality has neither ADDR_NO_RANDOMIZE (0x0040000, `setarch -R`)
-//     nor READ_IMPLIES_EXEC (0x0400000), and /proc/sys/kernel/randomize_va_space is 2;
-//   - DEP: the executable's own program headers, read from /proc/self/exe (their number agreeing
-//     with AT_PHNUM in /proc/self/auxv), have a PT_GNU_STACK without PF_X, no PT_LOAD both writable and
+//   - ASLR: the personality (a system call) has neither ADDR_NO_RANDOMIZE (0x0040000,
+//     `setarch -R`) nor READ_IMPLIES_EXEC (0x0400000), and /proc/sys/kernel/randomize_va_space
+//     is 2 (decision 6);
+//   - DEP: the executable's own program headers, read where it is mapped through the checked
+//     accessor rt_image_word, have a PT_GNU_STACK without PF_X, no PT_LOAD both writable and
 //     executable, and no PT_INTERP or PT_DYNAMIC (a native executable loads no library, so
 //     none without DEP can be called); and no line of /proc/self/maps is both writable and
 //     executable, and the stack is not executable.
 // What cannot be read or parsed is refused (fail closed). The executable itself is static and
 // not yet position-independent (ET_EXEC at fixed addresses: spec Annex E.1.2,
 // docs/NATIVE-BACKEND.md "ASLR and DEP"); its stack, heap and buffers are randomised.
+
+// INTRINSIC: personality(0xffffffff): the process's personality, or -errno.
+int rt_sys_personality() { return 0; }
+
+// The executable's ELF header and program headers: word k (0 <= k < 29) of the first 232 bytes
+// (NX_HDR) of the text segment, which the native backend places at 0x400000. A checked accessor,
+// for the start-up check only; any other word stops the program.
+int rt_image_word(int k) {
+    if (k < 0 || k >= 29) { rt_mem_fault("a read outside the executable's headers", "CWE-125"); }
+    return rt_peek(4194304 + 8 * k);
+}
 
 void rt_platform_refuse(string why) {
     rt_sys_write_err("capstan: refusing to run: " + why + " [ASLR and DEP are mandatory: decisions 4 and 5 of 15 December 2026]\n");
@@ -318,59 +330,11 @@ string? rt_platform_slurp(int fd, int limit) {
     return join(parts, "");
 }
 
-// The first bytes of the open file fd (closed here), until at least n have been read or the
-// file ends: "" if fd < 0 or on a read error.
-string rt_platform_head(int fd, int n) {
-    if (fd < 0) { return ""; }
-    List<string> parts = new List<string>();
-    int total = 0;
-    while (total < n) {
-        if (let chunk = rt_read_chunk(fd, 4096)) {
-            if (chunk.len() == 0) { rt_close(fd); return join(parts, ""); }
-            total += chunk.len();
-            parts.push(chunk);
-        } else {
-            rt_close(fd);
-            return "";
-        }
-    }
-    rt_close(fd);
-    return join(parts, "");
-}
-
-// The value of the hexadecimal digits of s before its first newline (at most 16), or -1.
-int rt_platform_hex(string s) {
-    int v = 0;
-    int digits = 0;
-    for (int i = 0; i < s.len() && s.at(i) != 10; i += 1) {
-        int c = s.at(i);
-        int d = -1;
-        if (c >= 48 && c <= 57) { d = c - 48; }
-        if (c >= 97 && c <= 102) { d = c - 87; }
-        if (c >= 65 && c <= 70) { d = c - 55; }
-        if (d < 0 || digits >= 15) { return -1; }
-        v = v * 16 + d;
-        digits += 1;
-    }
-    if (digits == 0) { return -1; }
-    return v;
-}
-
-// The value of auxiliary-vector entry kind in aux, or -1 if it is absent.
-int rt_platform_aux(string aux, int kind) {
-    for (int off = 0; off + 16 <= aux.len(); off += 16) {
-        int k = rt_le(aux, off, 8);
-        if (k == 0) { return -1; }
-        if (k == kind) { return rt_le(aux, off + 8, 8); }
-    }
-    return -1;
-}
-
 // The first reason to refuse, or "" if ASLR and DEP hold.
 string rt_platform_problem() {
-    string? pers = rt_platform_slurp(rt_open_ro("/proc/self/personality"), 64);
-    int p = -1;
-    if (let ps = pers) { p = rt_platform_hex(ps); }
+    // personality(0xffffffff), a system call: /proc/self/personality is unreadable in a
+    // set-user-ID process (the kernel makes it non-dumpable, and the file root's, mode 0400).
+    int p = rt_sys_personality();
     if (p < 0) { return "the process's personality cannot be read, so ASLR cannot be established"; }
     if ((p & 262144) != 0) {
         return "address-space layout randomisation is turned off for this process (personality ADDR_NO_RANDOMIZE, as `setarch -R` sets)";
@@ -389,31 +353,24 @@ string rt_platform_problem() {
     } else {
         return "/proc/sys/kernel/randomize_va_space cannot be read, so ASLR cannot be established";
     }
-    // The program headers, from the executable the kernel mapped (/proc/self/exe), read as a
-    // file: no raw memory (lib/native/rt.cap reaches memory only through its checked
-    // accessors). AT_PHNUM in the auxiliary vector must agree with the file's count.
-    string? auxv = rt_platform_slurp(rt_open_ro("/proc/self/auxv"), 65536);
-    int phnum = -1;
-    int phent = -1;
-    if (let a = auxv) {
-        phent = rt_platform_aux(a, 4);
-        phnum = rt_platform_aux(a, 5);
+    // The program headers, as the kernel mapped them: the executable's first NX_HDR bytes,
+    // read through rt_image_word (a checked accessor). No /proc file is needed, so this holds
+    // in a set-user-ID process too, where /proc/self/auxv and the like are unreadable.
+    int w0 = rt_image_word(0);
+    if ((w0 & 4294967295) != 1179403647) {
+        return "the executable's ELF header is not where the native backend places it, so DEP cannot be established";
     }
-    if (phnum <= 0 || phnum > 64 || phent != 56) {
-        return "the executable's program headers are not in the auxiliary vector, so DEP cannot be established";
-    }
-    string head = rt_platform_head(rt_open_ro("/proc/self/exe"), 64 + 56 * 64);
-    if (head.len() < 64 || head.at(0) != 127 || head.at(1) != 69 || head.at(2) != 76 || head.at(3) != 70) {
-        return "the executable's ELF header cannot be read from /proc/self/exe, so DEP cannot be established";
-    }
-    int phoff = rt_le(head, 32, 8);
-    if (rt_le(head, 54, 2) != 56 || rt_le(head, 56, 2) != phnum || phoff < 64 || phoff > 4096 || phoff + 56 * phnum > head.len()) {
-        return "the executable's program headers cannot be read from /proc/self/exe, so DEP cannot be established";
+    int phoff = rt_image_word(4);
+    int phent = (rt_image_word(6) >>> 48) & 65535;
+    int phnum = rt_image_word(7) & 65535;
+    if (phent != 56 || phnum <= 0 || phoff < 64 || (phoff & 7) != 0 || phoff + 56 * phnum > 232) {
+        return "the executable's program headers cannot be read, so DEP cannot be established";
     }
     bool stack = false;
     for (int i = 0; i < phnum; i += 1) {
-        int kind = rt_le(head, phoff + 56 * i, 4);
-        int flags = rt_le(head, phoff + 56 * i + 4, 4);
+        int w = rt_image_word((phoff + 56 * i) / 8);
+        int kind = w & 4294967295;
+        int flags = (w >>> 32) & 4294967295;
         if (kind == 1 && (flags & 3) == 3) { return "the executable has a segment that is both writable and executable"; }
         if (kind == 2 || kind == 3) { return "the executable would load libraries (PT_INTERP or PT_DYNAMIC), which a native executable never does"; }
         if (kind == 1685382481) {

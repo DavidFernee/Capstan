@@ -2104,6 +2104,11 @@ void emit_intrinsic(NGen g, string name) {
         load(g, RAX, RSP, 0);
         shift_ri(g, 5, RAX, 48);
         bind(g, done);
+    } else if (name == "rt_sys_personality") {
+        // personality(0xffffffff) reads the personality without changing it; -errno on failure.
+        mov_ri(g, RDI, 4294967295);
+        mov_ri(g, RAX, 135);
+        syscall_i(g);
     } else if (name == "rt_sys_clock_ns") {
         int done = new_label(g);
         alu_ri(g, 5, RSP, 16);
@@ -2229,7 +2234,7 @@ bool is_intrinsic(string name) {
         || name == "rt_data_base" || name == "rt_list_set_refs" || name == "rt_list_fill" || name == "rt_env_slice" || name == "rt_random16"
         || name == "rt_sys_socket_unix" || name == "rt_sys_connect_unix" || name == "rt_sys_fcntl" || name == "rt_sys_sendmsg"
         || name == "rt_sys_recvmsg" || name == "rt_sys_poll" || name == "rt_sys_clock_ns" || name == "rt_sys_clock_id_ns" || name == "rt_sys_memfd"
-        || name == "rt_sys_ftruncate" || name == "rt_sys_pwrite" || name == "rt_pack_px"
+        || name == "rt_sys_personality" || name == "rt_sys_ftruncate" || name == "rt_sys_pwrite" || name == "rt_pack_px"
         || name == "rt_sys_openat2" || name == "rt_sys_openat" || name == "rt_sys_at1" || name == "rt_sys_at2"
         || name == "rt_sys_stat" || name == "rt_sys_fsync" || name == "rt_sys_getdents" || name == "rt_sys_fstatfs" || name == "rt_sys_getflags" || name == "rt_sys_xfsgeom"
         || name == "rt_sys_socket" || name == "rt_sys_connect" || name == "rt_sys_so_error";
