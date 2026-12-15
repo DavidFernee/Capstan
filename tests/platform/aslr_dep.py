@@ -1,0 +1,264 @@
+"""ASLR and DEP are mandatory (decisions 4 and 5 of 15 December 2026): the C runtime's start-up check.
+
+Every program the C backend builds checks its process before main and refuses to run, with a
+diagnostic and status 104, unless ASLR and DEP hold (runtime/capstan_platform.h). This test
+builds a small Capstan program and runs it in each way the check must refuse, and once in the
+way it must accept:
+
+  accept      built with the driver's flags and run normally: prints its output, status 0
+  setarch -R  ASLR turned off for the process (personality ADDR_NO_RANDOMIZE): refused
+  setarch -X  READ_IMPLIES_EXEC: refused
+  no PIE      linked with -no-pie (an ET_EXEC executable): refused
+  execstack   linked with -z execstack: refused
+  LD_PRELOAD  a library that asks for an executable stack; one whose code segment is also
+              writable; one with no PT_GNU_STACK at all (the loader's executable-stack
+              default): each refused, naming the library; a library with DEP: accepted
+  harness     tests/platform/test_platform.c calls the check directly after making memory
+              writable and executable, and after changing the personality
+
+On macOS the program is also started with ASLR disabled through posix_spawn
+(_POSIX_SPAWN_DISABLE_ASLR, what lldb does): refused. The Linux-only cases are reported as
+skipped there, with the reason; a case is also skipped, with its reason, only where the system
+cannot set it up at all (setarch missing or personality(2) not permitted, a linker that
+cannot produce the input). Nothing is skipped silently: each skip is printed.
+
+Usage: python3 -I tests/platform/aslr_dep.py ROOT COMPILER CC WORKDIR
+Prints one line per case and a summary; exits 1 if any case failed.
+"""
+import os, shutil, struct, subprocess, sys
+
+ROOT, CAPSTANC, CC, WORK = sys.argv[1:5]
+RUNTIME = os.path.join(ROOT, "runtime")
+LINUX = sys.platform.startswith("linux")
+DARWIN = sys.platform == "darwin"
+STATUS = 104
+NEEDLE = "capstan: refusing to run:"
+HARDEN = ["-fstack-protector-strong", "-fPIE", "-fno-optimize-sibling-calls"]
+if LINUX:
+    HARDEN += ["-pie", "-D_FORTIFY_SOURCE=2"]
+
+passed, failed, skipped = [], [], []
+
+
+def ok(name):
+    passed.append(name)
+    print("  pass  " + name)
+
+
+def bad(name, why):
+    failed.append(name)
+    print("  FAIL  %s: %s" % (name, why))
+
+
+def skip(name, why):
+    skipped.append(name)
+    print("  skip  %s: %s" % (name, why))
+
+
+def run(argv, env=None):
+    e = dict(os.environ)
+    e.pop("LD_PRELOAD", None)
+    e.pop("DYLD_INSERT_LIBRARIES", None)
+    if env:
+        e.update(env)
+    return subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=e, timeout=120)
+
+
+def cc(args):
+    r = subprocess.run([CC] + args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300)
+    return r.returncode == 0, r.stderr.decode(errors="replace")
+
+
+def expect_refused(name, r, needle):
+    err = r.stderr.decode(errors="replace")
+    if r.returncode != STATUS:
+        bad(name, "status %d, not %d; stderr: %s" % (r.returncode, STATUS, err.strip()[:300]))
+    elif NEEDLE not in err or needle not in err:
+        bad(name, "the diagnostic does not say %r: %s" % (needle, err.strip()[:300]))
+    elif r.stdout:
+        bad(name, "the program ran: it wrote %r" % r.stdout[:60])
+    else:
+        ok(name)
+
+
+def expect_ran(name, r):
+    if r.returncode != 0 or r.stdout != b"platform ok\n":
+        bad(name, "status %d, output %r, stderr %s" % (r.returncode, r.stdout[:60], r.stderr.decode(errors="replace").strip()[:300]))
+    else:
+        ok(name)
+
+
+def elf_patch(path, change):
+    """Rewrite the program headers of the ELF64 little-endian file at path: change(type, flags)
+    returns the new (type, flags) or None to leave a header as it is."""
+    data = bytearray(open(path, "rb").read())
+    if data[:4] != b"\x7fELF" or data[4] != 2 or data[5] != 1:
+        return False
+    phoff, = struct.unpack_from("<Q", data, 0x20)
+    phentsize, phnum = struct.unpack_from("<HH", data, 0x36)
+    done = False
+    for i in range(phnum):
+        at = phoff + i * phentsize
+        ptype, pflags = struct.unpack_from("<II", data, at)
+        new = change(ptype, pflags)
+        if new is not None:
+            struct.pack_into("<II", data, at, new[0], new[1])
+            done = True
+    open(path, "wb").write(bytes(data))
+    return done
+
+
+def main():
+    # A fresh work directory: nothing from an earlier run (a library, a built program) may stand
+    # in for what this run builds.
+    shutil.rmtree(WORK, ignore_errors=True)
+    os.makedirs(WORK)
+    src = os.path.join(WORK, "platform.cap")
+    open(src, "w").write('void main() { print("platform ok\\n"); }\n')
+    gen = os.path.join(WORK, "platform.c")
+    r = subprocess.run([CAPSTANC, "build", "-o", gen, "--stdlib", os.path.join(ROOT, "lib", "std"), src],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if r.returncode != 0:
+        bad("compile the test program", r.stderr.decode(errors="replace"))
+        return
+    base = ["-O2", "-std=gnu11", "-w", "-I" + RUNTIME]
+    prog = os.path.join(WORK, "platform")
+    good, err = cc(base + HARDEN + [gen, "-o", prog])
+    if not good:
+        bad("build the test program", err)
+        return
+    expect_ran("a program built with the driver's flags runs", run([prog]))
+
+    # The harness: the check called directly, after making what no program can.
+    harness = os.path.join(WORK, "test_platform")
+    good, err = cc(["-O2", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-I" + RUNTIME] + HARDEN
+                   + [os.path.join(ROOT, "tests", "platform", "test_platform.c"), "-o", harness])
+    if not good:
+        bad("build tests/platform/test_platform.c", err)
+    else:
+        r = run([harness])
+        out = r.stdout.decode(errors="replace")
+        for line in out.splitlines():
+            if line.startswith("skip: "):
+                skip("check function: a case of tests/platform/test_platform.c", line[6:])
+        if r.returncode == 0:
+            ok("the check function refuses writable and executable memory and a changed personality (%s)" % out.splitlines()[-1])
+        else:
+            bad("the check function (tests/platform/test_platform.c)", r.stderr.decode(errors="replace").strip()[:600])
+
+    if LINUX:
+        setarch = shutil.which("setarch")
+        machine = os.uname().machine
+        if not setarch:
+            skip("setarch -R and -X", "setarch is not installed")
+        else:
+            probe = run([setarch, machine, "-R", "true"])
+            if probe.returncode != 0:
+                skip("setarch -R and -X", "personality(2) is not permitted here: %s" % probe.stderr.decode(errors="replace").strip()[:200])
+            else:
+                expect_refused("ASLR off (setarch -R) is refused", run([setarch, machine, "-R", prog]), "ADDR_NO_RANDOMIZE")
+                # The personality is an allow-list: every other flag setarch can set is refused.
+                for flag, needle in (("-L", "not known"), ("-Z", "not known"), ("-3", "not known"), ("-B", "not known")):
+                    kept = run([setarch, machine, flag, "cat", "/proc/self/personality"])
+                    if kept.returncode != 0 or kept.stdout.decode().strip() in ("", "00000000"):
+                        skip("setarch %s" % flag, "the flag does not reach the program here")
+                        continue
+                    expect_refused("a personality flag outside the allow-list (setarch %s) is refused" % flag,
+                                   run([setarch, machine, flag, prog]), needle)
+                # The kernel recomputes READ_IMPLIES_EXEC at exec from the executable (a binary
+                # with a non-executable PT_GNU_STACK clears it on x86-64 since Linux 5.8); the
+                # case applies only where the flag survives exec.
+                kept = run([setarch, machine, "-X", "cat", "/proc/self/personality"])
+                try:
+                    survives = int(kept.stdout.decode().strip(), 16) & 0x0400000
+                except ValueError:
+                    survives = None
+                if survives is None:
+                    skip("READ_IMPLIES_EXEC (setarch -X)", "/proc/self/personality cannot be read under setarch -X")
+                elif not survives:
+                    skip("READ_IMPLIES_EXEC (setarch -X)", "this kernel clears READ_IMPLIES_EXEC at exec of a "
+                         "non-executable-stack binary (the harness tests the flag directly)")
+                else:
+                    expect_refused("READ_IMPLIES_EXEC (setarch -X) is refused", run([setarch, machine, "-X", prog]), "READ_IMPLIES_EXEC")
+
+        nopie = os.path.join(WORK, "platform_nopie")
+        good, err = cc(base + ["-fno-PIE", "-no-pie", gen, "-o", nopie])
+        if good:
+            expect_refused("a program linked without PIE is refused", run([nopie]), "not position-independent")
+        else:
+            skip("a program linked without PIE", "the C compiler cannot link one: " + err.strip()[:200])
+
+        es = os.path.join(WORK, "platform_execstack")
+        good, err = cc(base + HARDEN + ["-Wl,-z,execstack", gen, "-o", es])
+        if good:
+            expect_refused("a program with an executable stack is refused", run([es]), "executable stack")
+        else:
+            skip("a program with an executable stack", "the linker cannot make one: " + err.strip()[:200])
+
+        lib_c = os.path.join(WORK, "lib.c")
+        open(lib_c, "w").write("int capstan_platform_test_lib(void) { return 1; }\n")
+        libs = {}
+        for name, flags in (("ok", ["-Wl,-z,noexecstack"]), ("execstack", ["-Wl,-z,execstack"]),
+                            ("wx", ["-Wl,-z,noexecstack"]), ("nostack", ["-Wl,-z,noexecstack"])):
+            path = os.path.join(WORK, "lib%s.so" % name)
+            good, err = cc(["-shared", "-fPIC", "-O2", lib_c, "-o", path] + flags)
+            if not good:
+                skip("LD_PRELOAD of a library (%s)" % name, "the linker cannot make it: " + err.strip()[:200])
+                continue
+            libs[name] = path
+        PT_LOAD, PT_GNU_STACK, PF_X, PF_W = 1, 0x6474E551, 1, 2
+        if "wx" in libs and not elf_patch(libs["wx"], lambda t, f: (t, f | PF_W) if t == PT_LOAD and f & PF_X else None):
+            bad("make a library with a writable and executable segment", "no executable PT_LOAD to patch")
+            del libs["wx"]
+        if "nostack" in libs and not elf_patch(libs["nostack"], lambda t, f: (0, 0) if t == PT_GNU_STACK else None):
+            bad("make a library without PT_GNU_STACK", "no PT_GNU_STACK to remove")
+            del libs["nostack"]
+        if "ok" in libs:
+            expect_ran("a preloaded library with DEP is accepted", run([prog], {"LD_PRELOAD": libs["ok"]}))
+        if "execstack" in libs:
+            expect_refused("a preloaded library that asks for an executable stack is refused",
+                           run([prog], {"LD_PRELOAD": libs["execstack"]}), "libexecstack.so")
+        if "wx" in libs:
+            expect_refused("a preloaded library with a writable and executable segment is refused",
+                           run([prog], {"LD_PRELOAD": libs["wx"]}), "libwx.so")
+        if "nostack" in libs:
+            expect_refused("a preloaded library without PT_GNU_STACK is refused",
+                           run([prog], {"LD_PRELOAD": libs["nostack"]}), "libnostack.so has no PT_GNU_STACK")
+    elif DARWIN:
+        for name in ("setarch -R and -X", "no PIE", "-z execstack", "LD_PRELOAD"):
+            skip(name, "Linux only; macOS is tested by the harness, the slide and the posix_spawn case")
+        spawner_c = os.path.join(WORK, "noaslr.c")
+        open(spawner_c, "w").write(r'''
+#include <spawn.h>
+#include <stdio.h>
+#include <sys/wait.h>
+#ifndef _POSIX_SPAWN_DISABLE_ASLR
+#define _POSIX_SPAWN_DISABLE_ASLR 0x0100
+#endif
+extern char **environ;
+int main(int argc, char **argv) {
+    posix_spawnattr_t a; pid_t pid; int st;
+    if (argc < 2 || posix_spawnattr_init(&a) || posix_spawnattr_setflags(&a, _POSIX_SPAWN_DISABLE_ASLR)) return 90;
+    if (posix_spawn(&pid, argv[1], NULL, &a, argv + 1, environ)) return 91;
+    if (waitpid(pid, &st, 0) != pid) return 92;
+    return WIFEXITED(st) ? WEXITSTATUS(st) : 93;
+}
+''')
+        spawner = os.path.join(WORK, "noaslr")
+        good, err = cc(["-O2", spawner_c, "-o", spawner])
+        if not good:
+            bad("build the posix_spawn helper", err)
+        else:
+            r = run([spawner, prog])
+            if r.returncode in (90, 91, 92, 93):
+                skip("ASLR off (_POSIX_SPAWN_DISABLE_ASLR)", "posix_spawn with the flag failed (%d)" % r.returncode)
+            else:
+                expect_refused("ASLR off (_POSIX_SPAWN_DISABLE_ASLR) is refused", r, "not slid")
+    else:
+        skip("platform cases", "neither Linux nor macOS")
+
+    print("%d passed, %d failed, %d skipped" % (len(passed), len(failed), len(skipped)))
+
+
+main()
+sys.exit(1 if failed else 0)
