@@ -355,6 +355,63 @@ def driver(prog):
     else:
         ok("the native ELF has a non-executable PT_GNU_STACK and no writable and executable segment")
     expect_ran("the native program runs", run([native]))
+    setuid_case(prog, native)
+
+    # The native runtime's own start-up check (lib/native/rt.cap, rt_platform_check): ASLR off,
+    # and copies of the executable patched to have a writable and executable code segment, an
+    # executable stack, or no PT_GNU_STACK. No Capstan program can make any of these itself.
+    setarch = shutil.which("setarch")
+    if setarch and run([setarch, os.uname().machine, "-R", "true"]).returncode == 0:
+        expect_refused("a native program with ASLR off (setarch -R) is refused",
+                       run([setarch, os.uname().machine, "-R", native]), "ADDR_NO_RANDOMIZE")
+    else:
+        skip("a native program under setarch -R", "setarch is missing or personality(2) is not permitted here")
+    PT_LOAD, PT_GNU_STACK = 1, 0x6474E551
+    for name, change, needle in (
+            ("a writable and executable code segment", lambda t, f: (t, f | 2) if t == PT_LOAD and f & 1 else None,
+             "both writable and executable"),
+            ("an executable stack", lambda t, f: (t, f | 1) if t == PT_GNU_STACK else None, "executable stack"),
+            ("no PT_GNU_STACK", lambda t, f: (0, 0) if t == PT_GNU_STACK else None, "no PT_GNU_STACK")):
+        patched = native + "-" + name.split()[-1].replace(" ", "-")
+        shutil.copyfile(native, patched)
+        os.chmod(patched, 0o755)
+        if not elf_patch(patched, change):
+            bad("patch the native executable for " + name, "no program header to patch")
+            continue
+        expect_refused("a native program with %s is refused" % name, run([patched]), needle)
+
+
+
+def setuid_case(prog, native):
+    """A set-user-ID program (to nobody, 65534) is checked as fully as any other and runs: the
+    kernel makes such a process non-dumpable, so its /proc/self files that are mode 0400
+    (personality, auxv) are root's and unreadable, and neither runtime may depend on them."""
+    import tempfile
+    sudo = []
+    if os.geteuid() != 0:
+        s = shutil.which("sudo")
+        if not s or subprocess.run([s, "-n", "true"], capture_output=True).returncode != 0:
+            skip("set-user-ID programs", "needs root or sudo -n to make a file set-user-ID to nobody")
+            return
+        sudo = [s, "-n"]
+    d = tempfile.mkdtemp(prefix="capstan-setuid-", dir="/tmp")
+    try:
+        if os.statvfs(d).f_flag & os.ST_NOSUID:
+            skip("set-user-ID programs", "/tmp is mounted nosuid")
+            return
+        os.chmod(d, 0o755)
+        for label, exe in (("C", prog), ("native", native)):
+            copy = os.path.join(d, label)
+            shutil.copyfile(exe, copy)
+            os.chmod(copy, 0o755)
+            r = subprocess.run(sudo + ["chown", "65534:65534", copy], capture_output=True)
+            r2 = subprocess.run(sudo + ["chmod", "4755", copy], capture_output=True)
+            if r.returncode or r2.returncode:
+                skip("a set-user-ID %s program" % label, "chown or chmod failed: %s" % (r.stderr + r2.stderr).decode(errors="replace").strip()[:200])
+                continue
+            expect_ran("a set-user-ID %s program is checked and runs" % label, run([copy]))
+    finally:
+        subprocess.run(sudo + ["rm", "-rf", d], capture_output=True)
 
     # The driver's check of a native executable (--native): one that would load libraries is
     # refused, whatever else it has.
