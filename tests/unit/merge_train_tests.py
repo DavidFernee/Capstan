@@ -253,6 +253,24 @@ class PureDecisions(unittest.TestCase):
         # Only full 40-character SHAs.
         self.assertIsNone(mt.latest_approval([comment(LEAD + " OK to merge at " + h[:12])]))
         self.assertIsNone(mt.latest_approval([comment(LEAD + " OK to merge at " + h + "0")]))
+        # A withdrawal that names the sha withdraws; text that only mentions the phrase approves
+        # nothing; the approval must be a line of its own (or the first line after the name).
+        self.assertIsNone(mt.latest_approval([comment(LEAD + " OK to merge at " + h, "1"),
+                                              comment(LEAD + " Withdrawn: my OK to merge at " + h, "2")]))
+        self.assertIsNone(mt.latest_approval([comment(LEAD + " Withdrawn: my\nOK to merge at " + h)]))
+        self.assertIsNone(mt.latest_approval([comment(LEAD + " Revoked.\n\nOK to merge at " + h)]))
+        self.assertIsNone(mt.latest_approval([comment(LEAD + " it will be OK to merge at " + h)]))
+        self.assertIsNone(mt.latest_approval([comment(LEAD + " Reviewed. It will be\nOK to merge at " + h + " once CI passes")]))
+        self.assertIsNone(mt.latest_approval([comment(LEAD + " Reviewed; OK to merge at " + h)]))
+        self.assertIsNone(mt.latest_approval([comment(LEAD + " Reviewed.\n> OK to merge at " + h)]))
+        self.assertIsNone(mt.latest_approval([comment(LEAD + "\nIs it OK to merge at " + h + "?")]))
+        self.assertEqual(mt.latest_approval([comment(LEAD + " Reviewed.\n\nOK to merge at " + h + ".")])[0], h)
+        self.assertEqual(mt.latest_approval([comment(LEAD + " Reviewed.\n\n  OK to merge at " + h + "  \n")])[0], h)
+        self.assertEqual(mt.latest_approval([comment(LEAD + " OK to merge at " + h.upper())])[0], h)
+        # A later withdrawal that names no sha also cancels; a fresh approval after it stands.
+        self.assertEqual(mt.latest_approval([comment(LEAD + " OK to merge at " + h, "1"),
+                                             comment(LEAD + " Approval is void.", "2"),
+                                             comment(LEAD + " OK to merge at " + h, "3")])[0], h)
         # The latest approval wins.
         h2 = sha("b")
         self.assertEqual(mt.latest_approval([comment(LEAD + " OK to merge at " + h, "1"),
@@ -427,7 +445,7 @@ class Eligibility(unittest.TestCase):
                        "2026-12-01T02:00:00Z")
         _, why = mt.evaluate(self.fake(p, cs + [fail]).gh, p, MAIN)
         self.assertIn("failed at this head", why)
-        again = comment(LEAD + " re-run was a flake. OK to merge at " + sha("a"), "2026-12-01T03:00:00Z")
+        again = comment(LEAD + " re-run was a flake.\n\nOK to merge at " + sha("a"), "2026-12-01T03:00:00Z")
         cand, why = mt.evaluate(self.fake(p, cs + [fail, again]).gh, p, MAIN)
         self.assertIsNone(why)
 

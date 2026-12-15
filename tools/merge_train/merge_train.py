@@ -96,7 +96,10 @@ EXCLUDED_FILES = frozenset({
 EXCLUDED_PREFIXES = (".github/workflows/",)
 
 AGENT_BODY = re.compile(r"^\s*\*\*(Claude|Codex|Copilot|Merge train)\b[^*\n]*:\*\*")
-APPROVAL = re.compile(r"\bOK to merge at\s+`?([0-9a-f]{40})\b", re.IGNORECASE)   # full SHAs only
+# An approval is a line of its own (or the rest of the first line, after the lead's name) that says
+# exactly "OK to merge at <full 40-hex sha>", optionally in backticks and with a final full stop.
+# Text that merely mentions the phrase ("it will be OK to merge at ...") approves nothing.
+APPROVAL = re.compile(r"^OK to merge at `?([0-9a-f]{40})`?\.?$", re.IGNORECASE)
 WITHDRAWAL = re.compile(r"\b(not OK to merge|withdraw\w*|revok\w*|approval (is )?void)\b",
                         re.IGNORECASE)
 # Phrases that hold a pull request wherever they appear in its body or title.
@@ -165,9 +168,13 @@ def hold_reason(pr, comments):
 def latest_approval(comments):
     """The lead session's latest standing approval: (sha, created_at, comment) or None.
 
-    Only comments from the owner's account that start with the lead session's name count. A later
-    lead comment withdrawing approval cancels it. Nothing this tool wrote (under either of its
-    names, WORKER_PREFIXES) ever counts, although it posts through the same account."""
+    Only comments from the owner's account that start with the lead session's name count. A lead
+    comment that matches WITHDRAWAL anywhere is a withdrawal, whatever else it says (so "Withdrawn:
+    my OK to merge at <sha>" withdraws). Otherwise it approves only through an anchored approval
+    line (APPROVAL): the rest of its first line after the lead's name, or any later line, that is
+    exactly "OK to merge at <sha>"; the last such line counts. Nothing
+    this tool wrote (under either of its names, WORKER_PREFIXES) ever counts, although it posts
+    through the same account."""
     found = None
     for c in comments:
         if c["user"]["login"] != OWNER_LOGIN:
@@ -175,11 +182,13 @@ def latest_approval(comments):
         body = (c.get("body") or "").lstrip()
         if is_worker_text(body) or not body.startswith(LEAD_PREFIX):
             continue
-        shas = APPROVAL.findall(body)
-        if shas and not re.search(r"\bnot OK to merge at", body, re.IGNORECASE):
-            found = (shas[-1].lower(), c["created_at"], c)
-        elif WITHDRAWAL.search(body):
+        if WITHDRAWAL.search(body):
             found = None
+            continue
+        lines = [l.strip() for l in body[len(LEAD_PREFIX):].split("\n")]
+        shas = [m.group(1) for m in map(APPROVAL.match, lines) if m]
+        if shas:
+            found = (shas[-1].lower(), c["created_at"], c)
     return found
 
 
