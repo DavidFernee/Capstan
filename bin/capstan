@@ -2,7 +2,8 @@
 # capstan: front end for the Capstan compiler.
 #   capstan run   file.cap... [-- program args]
 #   capstan build file.cap... -o program [--release] [--strict]
-#   capstan native --x64 file.cap... -o program [--release] [--strict]   (Linux x86-64: no C compiler, compiler/native.cap)
+#   capstan native --x64 file.cap... -o program [--release] [--strict] [--count-instructions]   (Linux x86-64: no C compiler, compiler/native.cap;
+#                                    --count-instructions: an instrumented image that reports the instructions it executed)
 #   capstan native [--root DIR] file.cap... -o program [--release] [--strict]   (Linux x86-64 prototype, through CCAM and the assembler)
 #   capstan-test native --direct [--direct-steps N] [--direct-record | --direct-aggregate] ...   (test toolchain only: CCAM evidence; main's result on fd 3, status 0)
 #   capstan test  file.cap...           [--strict]
@@ -55,13 +56,14 @@ if [[ "$cmd" == lsp ]]; then
   [[ -x "$LSP" ]] || make -s -C "$ROOT" "$LSP_TARGET" >&2
   exec "$LSP" --stdlib "$ROOT/lib/std" "$@"
 fi
-files=(); flags=(); out=""; workspace_root=""; direct=0; x64=0; direct_steps=(); direct_record=(); direct_aggregate=0; progargs=()
+files=(); flags=(); out=""; workspace_root=""; direct=0; x64=0; count_instructions=0; direct_steps=(); direct_record=(); direct_aggregate=0; progargs=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -o) out="$2"; shift 2 ;;
     --root) workspace_root="$2"; shift 2 ;;
     --direct) direct=1; shift ;;
     --x64) x64=1; shift ;;
+    --count-instructions) count_instructions=1; flags+=("$1"); shift ;;
     --direct-record) direct_record=("$1"); shift ;;
     --direct-aggregate) direct_aggregate=1; shift ;;
     --direct-steps)
@@ -84,6 +86,10 @@ if [[ -n "$workspace_root" && "$cmd" != "native" ]]; then
   exit 2
 fi
 
+if [[ "$count_instructions" -gt 0 && ( "$cmd" != "native" || "$x64" -eq 0 ) ]]; then
+  echo "capstan: --count-instructions is a mode of native --x64 (docs/NATIVE-BACKEND.md)" >&2
+  exit 2
+fi
 if [[ "$x64" -gt 0 && ( "$cmd" != "native" || "$direct" -gt 0 || -n "$workspace_root" ) ]]; then
   echo "capstan: --x64 is a native-only mode and excludes --direct and --root" >&2
   exit 2
