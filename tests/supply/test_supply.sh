@@ -125,5 +125,35 @@ done
 if [[ $n == 6 && "$(grep -c 'untrusted data' <<<"$out")" == 2 ]]; then ok "workflow rules reject unpinned actions, write permissions, pull_request_target and untrusted expansions"
 else bad "workflow rules" "caught $n of 6: $out"; fi
 
+# The Actions cache: actions/cache, setup caching, actions that cache by default, unreviewed actions.
+mkdir "$tmp/wfc"
+cat > "$tmp/wfc/cache.yml" <<'YML'
+on: push
+permissions:
+  contents: read
+jobs:
+  x:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/cache@0123456789abcdef0123456789abcdef01234567 # v4.0.0
+      - uses: actions/setup-python@0123456789abcdef0123456789abcdef01234567 # v6.0.0
+        with:
+          cache: pip
+      - uses: leanprover/lean-action@0123456789abcdef0123456789abcdef01234567 # v1.5.0
+        with:
+          build: true
+      - uses: leanprover/lean-action@0123456789abcdef0123456789abcdef01234567 # v1.5.0
+        with:
+          use-github-cache: "false"
+      - uses: someone/new-action@0123456789abcdef0123456789abcdef01234567 # v1.0.0
+YML
+out="$($PY "$ROOT/tests/supply/workflows.py" "$tmp/wfc" 2>&1)"
+n=0
+for want in "the Actions cache is not allowed" "'cache: pip' turns on caching" "set 'use-github-cache: \"false\"'" "someone/new-action' is not known"; do
+  grep -qF -- "$want" <<<"$out" && n=$((n+1))
+done
+if [[ $n == 4 && "$(grep -c 'use-github-cache' <<<"$out")" == 1 ]]; then ok "workflow rules reject the Actions cache, setup caching, default-caching actions and unreviewed actions"
+else bad "workflow cache rules" "caught $n of 4: $out"; fi
+
 echo "supply chain: $pass passed, $fail failed"
 [[ $fail -eq 0 ]]

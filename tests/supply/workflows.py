@@ -2,6 +2,12 @@
 """Hardening rules for .github/workflows, checked on every run of the suite.
 
 - Every third-party action is pinned by a full 40-hex commit id, with its version in a comment.
+- No GitHub Actions cache (check_caches). A cache written by one run is read by later runs,
+  including privileged ones (the merge train's train job), and the merge train's prepare job runs
+  approved code that has not yet landed. So no actions/cache; no setup-* action with caching
+  turned on; every action known to cache by default (CACHE_OPT_OUT) must set its opt-out
+  inputs; and every other action must be one reviewed as not caching (NO_CACHE), so a new
+  action is flagged until someone checks it.
 - Every workflow sets top-level `permissions: contents: read` and nothing else.
 - No `pull_request_target` or `workflow_run` triggers (they run with a privileged token on
   untrusted code).
@@ -91,6 +97,75 @@ def check(name, text, errors):
             err(i, f"'{pm.group(1)}: write' is not allowed in job '{job}'")
 
 
+# Actions that use the Actions cache unless told not to, with the inputs that turn it off.
+CACHE_OPT_OUT = {
+    # action.yml: use-github-cache defaults to "true" and runs actions/cache restore/save on .lake.
+    "leanprover/lean-action": {"use-github-cache": "false"},
+    # TRAP caching has an automatic default, and dependency caching may be on by default.
+    "github/codeql-action/init": {"trap-caching": "false", "dependency-caching": "false"},
+    "actions/setup-go": {"cache": "false"},
+    "actions/setup-node": {"package-manager-cache": "false"},
+}
+# Actions reviewed as never using the Actions cache by themselves (setup-* actions only when no
+# caching input turns it on, which check_caches rejects).
+NO_CACHE = frozenset({
+    "actions/checkout", "actions/upload-artifact", "actions/download-artifact",
+    "actions/setup-python", "actions/attest-build-provenance", "actions/configure-pages",
+    "actions/deploy-pages", "actions/upload-pages-artifact", "github/codeql-action/autobuild",
+    "github/codeql-action/analyze", "sigstore/cosign-installer",
+})
+CACHE_INPUT = re.compile(r"^(cache|cache-dependency-path|[a-z-]*-cache|[a-z-]*-caching):\s*(.*)$")
+
+
+def _step_inputs(lines, i, indent):
+    """{input: value} of the `with:` block of the step whose `uses:` is line i (at indent)."""
+    out, in_with, with_indent = {}, False, None
+    for l2 in lines[i + 1:]:
+        if not l2.strip() or l2.lstrip().startswith("#"):
+            continue
+        ind = len(l2) - len(l2.lstrip())
+        if ind < indent or (ind == indent and l2.strip().startswith("- ")):
+            break
+        s = l2.strip()
+        if s == "with:":
+            in_with, with_indent = True, ind
+            continue
+        if in_with and ind <= with_indent:
+            in_with = False
+        if in_with:
+            m = re.match(r"^([A-Za-z0-9_-]+):\s*(.*)$", s)
+            if m:
+                out[m.group(1)] = m.group(2).split(" #")[0].strip().strip("'\"")
+    return out
+
+
+def check_caches(name, text, errors):
+    lines = text.splitlines()
+    for i, l in enumerate(lines):
+        um = USES.match(l)
+        if not um or um.group(1).startswith("./"):
+            continue
+        action = um.group(1).split("@")[0]
+        indent = len(l) - len(l.lstrip())
+        inputs = _step_inputs(lines, i, indent)
+        where = f"{name}:{i + 1}"
+        if re.fullmatch(r"actions/cache(/[A-Za-z0-9_-]+)?", action):
+            errors.append(f"{where}: '{action}': the Actions cache is not allowed")
+        elif action in CACHE_OPT_OUT:
+            for key, off in CACHE_OPT_OUT[action].items():
+                if inputs.get(key) != off:
+                    errors.append(f"{where}: '{action}' uses the Actions cache by default; "
+                                  f"set '{key}: \"{off}\"' (caching is not allowed)")
+        elif action not in NO_CACHE:
+            errors.append(f"{where}: '{action}' is not known not to use the Actions cache; review it "
+                          f"and add it to NO_CACHE or CACHE_OPT_OUT in tests/supply/workflows.py")
+        if re.search(r"/setup-[A-Za-z0-9_-]+$", action) or action in NO_CACHE:
+            for key, value in inputs.items():
+                if CACHE_INPUT.match(f"{key}: {value}") and value not in ("false", ""):
+                    errors.append(f"{where}: '{action}': '{key}: {value}' turns on caching, "
+                                  f"which is not allowed")
+
+
 def main(argv):
     wf = argv[0] if argv else WF
     errors, n, pins = [], 0, set()
@@ -100,6 +175,7 @@ def main(argv):
         with open(os.path.join(wf, f), encoding="utf-8") as fh:
             text = fh.read()
         check(f, text, errors)
+        check_caches(f, text, errors)
         pins.update(m.group(1) for m in map(USES.match, text.splitlines()) if m)
         n += 1
     for e in errors:
