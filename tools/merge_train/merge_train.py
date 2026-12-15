@@ -104,6 +104,7 @@ AGENT_BODY = re.compile(r"^\s*\*\*(Claude|Codex|Copilot|Merge train)\b[^*\n]*:\*
 # exactly "OK to merge at <full 40-hex sha>", optionally in backticks and with a final full stop.
 # Text that merely mentions the phrase ("it will be OK to merge at ...") approves nothing.
 APPROVAL = re.compile(r"^OK to merge at `?([0-9a-f]{40})`?\.?$", re.IGNORECASE)
+APPROVAL_MENTION = re.compile(r"\bOK to merge at\s+`?[0-9a-f]{40}", re.IGNORECASE)
 WITHDRAWAL = re.compile(r"\b(not OK to merge|withdraw\w*|revok\w*|approval (is )?void)\b",
                         re.IGNORECASE)
 # Phrases that hold a pull request wherever they appear in its body or title.
@@ -170,31 +171,61 @@ def hold_reason(pr, comments):
     return "David asked to hold it" if held else None
 
 
-def latest_approval(comments):
-    """The lead session's latest standing approval: (sha, created_at, comment) or None.
+def unfenced_lines(text):
+    """The lines of a Markdown text outside fenced code blocks (``` or ~~~), stripped."""
+    out, fence = [], None
+    for line in (text or "").split("\n"):
+        t = line.strip()
+        m = re.match(r"(`{3,}|~{3,})", t)
+        if fence is None and m:
+            fence = m.group(1)
+        elif fence is not None and t.startswith(fence[0] * len(fence)) and not t.strip(fence[0]):
+            fence = None
+        elif fence is None:
+            out.append(t)
+    return out
 
-    Only comments from the owner's account that start with the lead session's name count. A lead
-    comment that matches WITHDRAWAL anywhere is a withdrawal, whatever else it says (so "Withdrawn:
-    my OK to merge at <sha>" withdraws). Otherwise it approves only through an anchored approval
-    line (APPROVAL): the rest of its first line after the lead's name, or any later line, that is
-    exactly "OK to merge at <sha>"; the last such line counts. Nothing
-    this tool wrote (under either of its names, WORKER_PREFIXES) ever counts, although it posts
-    through the same account."""
-    found = None
+
+def approval_status(comments):
+    """(the lead session's latest standing approval as (sha, created_at, comment), or None; why
+    there is none, or None).
+
+    Only comments from the owner's account that start with the lead session's name count, oldest
+    first, and each replaces what the ones before it said:
+    - one that matches WITHDRAWAL anywhere is a withdrawal, whatever else it says (so "Withdrawn:
+      my OK to merge at <sha>" withdraws). This stays broad: a narrower pattern could let a real
+      withdrawal through, and a false withdrawal only holds a pull request, with its reason shown;
+    - one with an anchored approval line (APPROVAL: the rest of its first line after the lead's
+      name, or a later line, exactly "OK to merge at <sha>", outside fenced code blocks) approves
+      that sha (the last such line);
+    - one that names "OK to merge at <sha>" only in another form approves nothing and cancels any
+      earlier approval, so an older approval never stands in for a newer one written wrongly.
+    Lines in fenced code blocks are ignored. Nothing this tool wrote (under either of its names,
+    WORKER_PREFIXES) ever counts, although it posts through the same account."""
+    found, why = None, None
     for c in comments:
         if c["user"]["login"] != OWNER_LOGIN:
             continue
         body = (c.get("body") or "").lstrip()
         if is_worker_text(body) or not body.startswith(LEAD_PREFIX):
             continue
+        cid = c.get("id", "?")
         if WITHDRAWAL.search(body):
-            found = None
+            found, why = None, "withdrawn by comment %s" % cid
             continue
-        lines = [l.strip() for l in body[len(LEAD_PREFIX):].split("\n")]
+        lines = unfenced_lines(body[len(LEAD_PREFIX):])
         shas = [m.group(1) for m in map(APPROVAL.match, lines) if m]
         if shas:
-            found = (shas[-1].lower(), c["created_at"], c)
-    return found
+            found, why = (shas[-1].lower(), c["created_at"], c), None
+        elif any(APPROVAL_MENTION.search(l) for l in lines):
+            found, why = None, "approval not in the anchored form (comment %s)" % cid
+    return found, why
+
+
+def latest_approval(comments):
+    """The lead session's latest standing approval: (sha, created_at, comment) or None
+    (approval_status says why)."""
+    return approval_status(comments)[0]
 
 
 def failure_marked(comments, head_sha, approved_at):
@@ -808,9 +839,10 @@ def evaluate(gh, pr, main_sha, comments=None, repo_dir=None):
     held = hold_reason(pr, comments)
     if held:
         return None, "held: " + held
-    appr = latest_approval(comments)
+    appr, no_appr = approval_status(comments)
     if not appr:
-        return None, "no standing 'OK to merge at <sha>' from the approving session"
+        return None, "no standing 'OK to merge at <sha>' from the approving session" + (
+            ": " + no_appr if no_appr else "")
     approved, approved_at, _ = appr
     head = pr["head"]["sha"]
     if head != approved and repo_dir is not None:

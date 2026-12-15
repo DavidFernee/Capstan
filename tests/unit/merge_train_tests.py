@@ -278,6 +278,27 @@ class PureDecisions(unittest.TestCase):
         self.assertEqual(mt.latest_approval([comment(LEAD + " OK to merge at " + h, "1"),
                                              comment(LEAD + " Approval is void.", "2"),
                                              comment(LEAD + " OK to merge at " + h, "3")])[0], h)
+        # A1: a later lead comment naming "OK to merge at <sha>" only in another form cancels an
+        # earlier approval (it never falls back to the older one), and says why.
+        late = dict(comment(LEAD + " Re-reviewed after the fix; OK to merge at " + sha("b"), "2"), id=77)
+        found, why = mt.approval_status([comment(LEAD + " OK to merge at " + h, "1"), late])
+        self.assertIsNone(found)
+        self.assertEqual(why, "approval not in the anchored form (comment 77)")
+        # ...and a later anchored approval stands again.
+        self.assertEqual(mt.latest_approval([comment(LEAD + " OK to merge at " + h, "1"), late,
+                                             comment(LEAD + " OK to merge at " + h, "3")])[0], h)
+        # A2: a withdrawal word anywhere voids (fail safe), and the reason names the comment.
+        wd = dict(comment(LEAD + " Note: revoke the old token after rotation.", "2"), id=78)
+        found, why = mt.approval_status([comment(LEAD + " OK to merge at " + h, "1"), wd])
+        self.assertEqual((found, why), (None, "withdrawn by comment 78"))
+        # A3: approval lines in fenced code blocks are ignored, both ways.
+        self.assertIsNone(mt.latest_approval([comment(LEAD + " The form is:\n```\nOK to merge at " + h + "\n```")]))
+        self.assertIsNone(mt.latest_approval([comment(LEAD + " Form:\n~~~~\nOK to merge at " + h + "\n~~~~")]))
+        self.assertEqual(mt.latest_approval([comment(LEAD + " OK to merge at " + h, "1"),
+                                             comment(LEAD + " Example:\n```text\nsee OK to merge at " + h
+                                                     + "\n```\nNothing else.", "2")])[0], h)
+        self.assertEqual(mt.latest_approval([comment(LEAD + " Log:\n```\nx\n```\n\nOK to merge at " + h)])[0], h)
+        self.assertEqual(mt.unfenced_lines("a\n````py\nb\n```\nc\n````\nd"), ["a", "d"])   # a shorter fence does not close
         # The latest approval wins.
         h2 = sha("b")
         self.assertEqual(mt.latest_approval([comment(LEAD + " OK to merge at " + h, "1"),
@@ -363,6 +384,16 @@ class Eligibility(unittest.TestCase):
             _, cs = approved_pr(7, h)
             _, why = mt.evaluate(self.fake(p, cs).gh, p, MAIN)
             self.assertIn(expect, why or "", p)
+
+    def test_no_approval_says_why(self):
+        p = pr(7, sha("a"))
+        cs = [comment(LEAD + " OK to merge at " + sha("a"), "1"),
+              dict(comment(LEAD + " Withdrawn pending a rebase.", "2"), id=91)]
+        _, why = mt.evaluate(self.fake(p, cs).gh, p, MAIN)
+        self.assertTrue(why.endswith(": withdrawn by comment 91"), why)
+        cs[1] = dict(comment(LEAD + " Looks fine, OK to merge at " + sha("a"), "2"), id=92)
+        _, why = mt.evaluate(self.fake(p, cs).gh, p, MAIN)
+        self.assertTrue(why.endswith(": approval not in the anchored form (comment 92)"), why)
 
     def test_no_approval_or_stale(self):
         p = pr(7, sha("a"))
