@@ -1260,6 +1260,20 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
 /* A full collection: everything unreachable is freed. */
 static void cap_gc_collect(void) { cap_gc_collect_kind(1); }
 
+/* Under a heap limit, the empty pages a collection keeps for reuse (the spare reserve, up
+   to twice the live size) are counted in the heap until they are released. A large object
+   cannot use them, so after the collection an allocation that would pass the limit first
+   releases spares, oldest first, until it fits: the limit refuses only memory the program
+   holds, never memory the collector merely keeps for later. A released spare is charged
+   again when it is reused, so the heap still never exceeds the limit. Without this, a
+   self-compile at exactly its own measured peak stopped with CWE-400 whenever a few
+   kilobytes of conservative retention moved a collection, with 30 MB of empty pages held
+   (GENERATIONAL-GC.md section 3). */
+static void cap_gc_release_spares_for(size_t amount) {
+    for (size_t i = 0; i < cap_gc.nspare && cap_gc_heap_would_exceed(amount); i++)
+        cap_gc_release(cap_gc.spare[i]);
+}
+
 /* ---- allocation ------------------------------------------------------------ */
 
 static void *cap_gc_alloc(size_t n, int atomic) {
@@ -1287,6 +1301,7 @@ static void *cap_gc_alloc(size_t n, int atomic) {
         }
         if (cap_gc_heap_would_exceed(alloc_size)) {
             cap_gc_collect();
+            cap_gc_release_spares_for(alloc_size);
             if (cap_gc_heap_would_exceed(alloc_size))
                 cap_panic("memory limit exceeded (raise it with CAPSTAN_MAX_HEAP)", "CWE-400", 0);
         }

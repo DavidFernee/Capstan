@@ -1521,6 +1521,46 @@ __attribute__((noinline)) static void test_gc_reuse_released(void) {
     collect_clean();
 }
 
+/* Under a heap limit, the empty pages a collection keeps for reuse are no reason to refuse a
+   large object: the allocation releases spares until it fits (cap_gc_release_spares_for). The
+   compiler's self-compile at its own measured peak stopped here with CWE-400 whenever a
+   collection moved, with some 30 MB of empty pages held. The limit itself still holds. */
+__attribute__((noinline)) static void test_gc_limit_releases_spares(void) {
+    fill_and_drop();
+    collect_clean();
+    size_t spare_bytes = 0;
+    for (size_t i = 0; i < cap_gc.nspare; i++)
+        if (!cap_gc.spare[i]->released) spare_bytes += CAP_PAGE_SIZE;
+    const size_t big = (size_t)8 << 20;
+    CHECK(spare_bytes > big + ((size_t)1 << 20));             /* the reserve can hold the object */
+    size_t saved_max = cap_gc.max_heap, released_before = cap_gc.released_total;
+    cap_gc.max_heap = cap_gc.heap + ((size_t)1 << 20);         /* 1 MiB of headroom, the object is 8 */
+    unsigned char *p = (unsigned char *)cap_gc_alloc(big, 1);
+    CHECK(p != NULL);
+    CHECK(cap_gc.released_total > released_before);           /* spares went back */
+    CHECK(cap_gc.heap <= cap_gc.max_heap);                    /* and the limit held */
+    p[0] = 1; p[big - 1] = 2;
+    CHECK(p[0] == 1 && p[big - 1] == 2);
+    /* Beyond what the spares could free, the limit is still enforced: a child process asks
+       for more than the limit and must stop with CWE-400. */
+    fflush(NULL);
+    pid_t pid = fork();
+    CHECK(pid >= 0);
+    if (pid == 0) {
+        int devnull = open("/dev/null", O_WRONLY);
+        if (devnull >= 0) { dup2(devnull, 2); close(devnull); }
+        (void)cap_gc_alloc(cap_gc.max_heap, 1);
+        _exit(0);
+    }
+    int status = 0;
+    pid_t waited;
+    do { waited = waitpid(pid, &status, 0); } while (waited < 0 && errno == EINTR);
+    CHECK(waited == pid && WIFEXITED(status) && WEXITSTATUS(status) != 0);
+    p = NULL;
+    cap_gc.max_heap = saved_max;
+    collect_clean();
+}
+
 /* Collected secrets must be wiped (CWE-244). The test keeps only disguised
    addresses, so the collector cannot see references to the secrets. A conservative
    collector may retain a few through stale register values, so the test creates
@@ -2225,6 +2265,7 @@ int main(void) {
     test_secret_page_free_stack();
     test_gc_release();
     test_gc_reuse_released();
+    test_gc_limit_releases_spares();
     test_secret_env_name();
     test_secret_env_equals_name();
     test_secret_wipe();
