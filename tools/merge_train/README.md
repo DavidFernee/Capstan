@@ -35,11 +35,16 @@ A pull request is eligible when it meets all of the following:
 - The approving session has approved it: a comment from `DavidFernee` that starts with
   `**Claude (review session):**` and has a line that says exactly `OK to merge at <sha>` (the rest
   of the first line after the name, or a line of its own; optionally in backticks, with a full
-  stop), with the full
+  stop; lines in fenced code blocks don't count), with the full
   40-character SHA. (Until 9 December 2026 the approver was the native-path lead session. David
   then gave one session all work on the repository and every merge, recorded on #25 (the coordination issue until 9 December 2026; #1033 continues it), so that
-  session reviews each pull request and approves it by commit.) The latest approval counts. A later comment from the lead withdrawing approval
-  cancels it.
+  session reviews each pull request and approves it by commit.) Each later lead comment replaces what came before:
+  - one that matches the withdrawal pattern anywhere withdraws (shown as "withdrawn by comment
+    <id>"). The pattern stays broad on purpose: a false match only holds the pull request, with
+    its reason shown;
+  - one that names `OK to merge at <sha>` only in another form approves nothing and cancels the
+    earlier approval ("approval not in the anchored form"), so an older approval never stands in
+    for a newer one written wrongly.
 - The approval covers the head. The head is either the approved commit itself, or every commit on
   the branch's first-parent line after the approval is a merge of `main` into the branch that adds
   nothing of its own. Its second parent must already be on `main`, and its tree must be exactly
