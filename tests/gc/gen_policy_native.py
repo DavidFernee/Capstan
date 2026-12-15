@@ -72,8 +72,11 @@ CASES = [
      "total 2180000\n", (2, 4),
      "        rt_gc_collect(frame, ret, sp, rt_word(RT_D_LIVE) + size > rt_gc_budget());",
      "        rt_gc_collect(frame, ret, sp, false);"),
+    # Near the limit the sweep also merges every run of dead blocks (rt_sweep): the blocks are
+    # placed differently, and this run makes 13 full collections where it made 12 when each
+    # dead block kept its size. Without the eighth rule it still makes 6 minor and 11 full.
     ("the eighth rule (under a heap limit every collection is full above an eighth of it)", RULE1,
-     "total 22600519\n", (2, 12),
+     "total 22600519\n", (2, 13),
      "    bool near_limit = rt_word(RT_D_HEAP) - hbase > (rt_word(RT_D_HEAP_END) - hbase) / 8;",
      "    bool near_limit = rt_word(RT_D_HEAP) - hbase > (rt_word(RT_D_HEAP_END) - hbase) / 4;",
      {"CAPSTAN_MAX_HEAP": "64M"}),
