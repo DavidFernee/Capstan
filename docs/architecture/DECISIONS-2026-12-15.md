@@ -21,3 +21,5 @@ David Fernée made these decisions in his conversation with the Claude review se
    that asks for an executable stack or has a writable and executable segment is loaded, linked
    or called. This covers the system libraries a program is linked against now, and any library
    loading the language gains later.
+6. **Full randomisation or no Capstan** (13:59). On Linux, `/proc/sys/kernel/randomize_va_space`
+   must be 2. At 1 the heap is not randomised, so a program refuses to run there, as it does at 0.
