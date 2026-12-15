@@ -65,7 +65,6 @@ const int ND_INLEN = 4224;
 const int ND_HEAP_BASE = 4232;             // first block of the collected heap
 const int ND_TRIGGER = 4240;               // collect when ND_ALLOCATED passes this
 const int ND_FREE = 4248;                  // 65 free-list heads: [0] large, [s / 8] blocks of s bytes
-const int ND_MERGED = 4264;                // ND_FREE + 16 (no block is 16 bytes): runs merged near the limit (rt_sweep)
 const int ND_BITMAP = 4768;                // one bit per heap word: set at each block start
 const int ND_MARKSTACK = 4776;
 const int ND_INGC = 4784;                  // nonzero: allocate without collecting
@@ -101,7 +100,9 @@ const int ND_LIVE_AT_FULL = 5016;          // live bytes after the last full col
 const int ND_MINOR_TOTAL = 5024;           // statistics
 const int ND_FULL_TOTAL = 5032;
 const int ND_PREOPENS = 5040;              // rt.cap RT_D_PREOPENS: CAPSTAN_PREOPENS accepted (decision 18)
-const int ND_FIXED_END = 5048;
+const int ND_MERGED = 5048;                // rt.cap RT_D_MERGED: the last sweep merged runs into small blocks
+const int ND_FIXED_END = 5056;
+const int NX_MIN_BLOCK = 24;               // rt.cap RT_MIN_BLOCK: a header and one payload word
 const int NX_SMALL_BLOCK = 512;
 const int NX_PANIC_RESERVE = 65536;        // beyond the heap limit, for the CWE-400 message            // blocks up to this size have exact-size free lists
 const int NX_IN_CAP = 65536;
@@ -695,6 +696,15 @@ void emit_alloc(NGen g) {
     jcc_l(g, CC_A, too_big);
     alu_ri(g, 0, RDI, 23);
     alu_ri(g, 4, RDI, -8);                      // block size: 16-byte header, rounded to 8
+    // At least NX_MIN_BLOCK: a request with no payload would otherwise be a 16-byte block, a
+    // bare header, which the heap never holds (rt_free_block and the sweep refuse one), and
+    // the fast path would read the head of a list no size uses (ND_FREE + 16) as a block.
+    // tests/native/alloc_min_block.py checks this clamp.
+    int sized = new_label(g);
+    alu_ri(g, 7, RDI, NX_MIN_BLOCK);
+    jcc_l(g, CC_AE, sized);
+    mov_ri(g, RDI, NX_MIN_BLOCK);
+    bind(g, sized);
     mov_ri(g, R8, NX_DATA_BASE);
     load(g, RAX, R8, ND_STRESS);
     op_rr(g, 133, RAX, RAX);
