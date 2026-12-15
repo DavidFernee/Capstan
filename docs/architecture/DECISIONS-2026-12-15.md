@@ -23,3 +23,14 @@ David Fernée made these decisions in his conversation with the Claude review se
    loading the language gains later.
 6. **Full randomisation or no Capstan** (13:59). On Linux, `/proc/sys/kernel/randomize_va_space`
    must be 2. At 1 the heap is not randomised, so a program refuses to run there, as it does at 0.
+13. **Exact executed-instruction counting** (22:01). Valgrind's instruction count is lost under
+    decision 12, and it is not given up: the native backend gains an instrumented build that
+    counts every executed instruction of the program's own code exactly, with ASLR and DEP on and
+    no writable-and-executable memory. Benchmark instruction counts are gated with limits that
+    may only go down. Whether the C backend can be counted exactly is assessed separately.
+14. **lldb without pre-opened directories** (22:03). Under lldb, `capstan debug` cannot pass
+    the launcher's pre-opened directories, so the program gets none. That fails closed and is
+    accepted, with a message saying so.
+15. **macOS debug builds may be debugged** (22:03). Debug builds made by `capstan debug`, and
+    only those, carry the `com.apple.security.get-task-allow` entitlement, so that lldb can
+    attach to a program signed with the hardened runtime. `capstan build` never adds it.
