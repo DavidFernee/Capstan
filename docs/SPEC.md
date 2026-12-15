@@ -742,6 +742,19 @@ methods, closures, policies and tests alike:
 *Reading* is any use as a value: a comparison, an argument (passing it to a function the
 program wrote counts, as a use that is visible in the source and deliberate), a return, a
 match subject, an interpolation, a field of a new value. Assigning to a name is not reading it.
+Two exceptions:
+- **A parameter passed on.** A parameter (or a closure's capture) that holds an obligation the
+  function stored in it is not read by passing it on to another function. Only iterating over
+  it, reading its fields or returning it reads it.
+- **A result passed with a container.** A call given an obligation, or a value holding one,
+  together with a list, map or struct argument that can hold it (`store(xs, save(1))`,
+  `set_saved(b, r)`) may store it there. So the obligation goes to that argument, which the
+  caller must then read whole (`store(xs, save(1)); count(xs);`); the caller does not look into
+  the callee. The same holds for a closure created with both captured.
+  - Such a call must be a statement of its own. In a condition, a `match` subject or a returned
+    value, it is refused.
+  - A helper that only logs both arguments is a false positive of this rule; read the container
+    after the call.
 *Obligations move*: copying a name that may hold one (`Saved b = r;`, `b = r;`, `r = r;`),
 wrapping it or a call's result in a new value (a struct value, an enum value, `Result.Ok(r)`,
 a closure that captures it, or what a call given such a closure returns when that can hold a
@@ -759,7 +772,9 @@ through locals, copies, wrappers or takes (`p.push(save(1))`, `Saved s = save(1)
 `b.s = s`), must be read in the function before it is stored into a parameter's object, or the
 parameter read after it on every path (returned, for example). An obligation that entered from
 outside (a parameter's value, or a closure's capture) is the caller's, so a helper may store it
-into a parameter's object (`void put(Box b, Saved s) { b.s = s; }`). A list or map that holds an
+into a parameter's object (`void put(Box b, Saved s) { b.s = s; }`). A call's value is a new
+obligation of the function that made the call, even when the callee returns its argument
+(`p.push(id(s))` is refused where `p.push(new Box{s: s})` is not). A list or map that holds an
 obligation is read only **whole**: passed as an argument, returned, or stored or copied into
 something (which moves it, as above). Reading one element (`xs[0]`) does not read it, since one
 element read cannot stand for the others; nor does calling a built-in method on it, on any path

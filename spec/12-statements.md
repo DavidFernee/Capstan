@@ -146,9 +146,25 @@ the function produced, directly or through variables, copies, wrapping or taking
 a parameter's object, or the parameter shall be read after it (returned, for example). A value
 that entered the function from outside (a parameter's value, or a closure's capture) is the
 caller's, and storing it into a parameter's object asks nothing of the function
-(`void put(Box b, Saved s) { b.s = s; }`). A variable of a list or map type that holds a result is *read*
-only when it is used whole: as an argument of a call, as the value of a `return` statement, as
-a value stored or copied (which moves the result, as above), or as a field of a new value.
+(`void put(Box b, Saved s) { b.s = s; }`). The value of a call is a result the function created,
+whatever the callee does with its arguments (`p.push(id(s))` stores a new result; `p.push(new
+Box{s: s})` stores the parameter's value).
+
+A call given a result, or a value that holds one, together with a list, map or struct argument
+whose type can hold it (on a path from a variable: `store(xs, f())`, `set(b, r)`), may store the
+result there. The result is then given to that argument's variable, as if it had been stored
+into it, so the caller shall read that variable afterwards (`store(xs, f()); count(xs);`); the
+caller does not look into the callee. A closure created with both captured is treated the same
+way. Such a call shall be a statement of its own, or part of one: in a condition, a `match`
+subject or the value of a `return` statement, where nothing in the same statement could read
+the variable after it, it is refused. A function that only inspects both arguments is refused
+in the same way; reading the variable after the call is the remedy.
+
+A variable of a list or map type that holds a result is *read* only when it is used whole: as an
+argument of a call (except a parameter, or a closure's capture, passed on to a function: that
+reads nothing of what this function stored in it, so only iterating over it, reading its fields
+or returning it reads it), as the value of a `return` statement, as a value stored or copied
+(which moves the result, as above), or as a field of a new value.
 Taking an element out of it does not read it, nor does calling a method of a list or map on any
 path from it. A variable or parameter of a struct type is followed field by field: each of its
 fields whose type is an obligation type is held on its own (a field of a struct type by its own
