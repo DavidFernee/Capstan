@@ -15,7 +15,9 @@ run the program. That is, it shall refuse to run when:
 - any object loaded into the process, the program's own executable and every library included,
   permits memory that is both writable and executable or asks for an executable stack.
 
-A program that is refused writes a diagnostic to its standard error stream and reports failure to
+No code of the program, and no library, runs before these conditions are established: only the
+system's own start-up code. A program that is refused writes a diagnostic, which says how to fix
+the environment, to its standard error stream and reports failure to
 the environment with a status distinct from the status of every program that finishes with status
 0. An implementation that cannot establish one of these conditions shall refuse to run. None of
 the program has then been evaluated. How each condition is established is implementation-defined

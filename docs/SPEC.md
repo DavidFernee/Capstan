@@ -1339,18 +1339,25 @@ claimed to provide that property.
     libraries a program is linked against now (the C library and the loader) are checked every time it
     starts.
   What cannot be established is refused too (an unreadable `/proc`, an unknown system): the check fails
-  closed. Before that, `bin/capstan` builds every executable position-independent, with a non-executable
-  stack and no segment both writable and executable (on Linux `-fPIE -pie -Wl,-z,noexecstack -Wl,-z,relro
-  -Wl,-z,now`, also in the Makefile's toolchain builds; on macOS the linker's defaults), and after linking
-  checks the executable and every library the dynamic loader would load for it (`tools/aslr_dep_check.py`):
-  if any lacks ASLR or DEP, no executable is produced and nothing is run. On macOS, system libraries exist
-  only in the dyld shared cache, so they are checked when the program starts. There is no option or variable
-  that turns it off. It does not hold against a hostile environment: on Linux a library named in
-  `LD_PRELOAD` or `LD_AUDIT` (on macOS, `DYLD_INSERT_LIBRARIES`) runs before the check and can change what it
-  sees (spec Annex E.1.3). It is in `runtime/capstan_platform.h` (the C
+  closed. Every refusal ends by saying how to fix the environment (decision 12), for example "under gdb,
+  `set disable-randomization off`", "`sysctl -w kernel.randomize_va_space=2`" or "unset `LD_PRELOAD`";
+  there is no option or variable that turns a check off.
+  Nothing runs before the check (decision 9). On Linux `bin/capstan` (and the Makefile, for the toolchain)
+  builds every program static-pie against musl (`musl-gcc`, or the compiler named in `CAPSTAN_MUSL_CC`;
+  Debian and Ubuntu: `apt-get install musl-tools`) with `-fPIE -static-pie -Wl,-z,noexecstack -Wl,-z,relro
+  -Wl,-z,now`: there is no dynamic loader and no library, so `LD_PRELOAD` and `LD_AUDIT` have nothing to act
+  on, and the check is the program's first constructor (musl runs no `DT_PREINIT_ARRAY` in a static
+  executable and has no IFUNC). On macOS every program is PIE and signed with the hardened runtime
+  (`codesign -s - -o runtime`), under which dyld ignores `DYLD_INSERT_LIBRARIES`. After linking, the
+  driver checks the executable (`tools/aslr_dep_check.py`): on Linux static-pie (`ET_DYN`, `DF_1_PIE`, no
+  `PT_INTERP`, no `DT_NEEDED`), on macOS `MH_PIE` and the hardened-runtime flag, and on both a
+  non-executable stack and no segment both writable and executable; otherwise no executable is produced
+  and nothing is run. The runtime also runs when generated C is compiled outside the driver, as the test
+  suite does for its sanitizer builds; there a dynamic loader exists and a preloaded library could run
+  first. It is in `runtime/capstan_platform.h` (the C
   runtime); the native runtime makes the same check (docs/NATIVE-BACKEND.md, "ASLR and DEP"), but its
   executables are not yet position-independent (spec Annex E.1.2), and the CCAM native route makes none
-  (Annex E.1.4). The language
+  (Annex E.1.3). The language
   has no foreign-function interface and neither runtime loads a library after start-up (no `dlopen`); any
   facility that later loads or calls a library must refuse one without DEP in the same way. Programs that
   need writable and executable memory to observe a program, such as valgrind, cannot run Capstan programs.
