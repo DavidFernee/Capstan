@@ -327,9 +327,26 @@ impl Ordered<E> for E {
 test "regression: under a random order the count stays the node count and within capacity" {
     Cnt c = new Cnt{calls: 0, seed: 99, lie: true};
     if (let s = coll_set_new<E>(64)) {
+        // Under a lying order any outcome is possible, so each is tallied (read) rather than
+        // predicted; every add and every remove reports exactly one outcome.
+        int adds = 0;
+        int removes = 0;
+        int add_outcomes = 0;
+        int remove_outcomes = 0;
         for (int i = 0; i < 5000; i += 1) {
-            SetAdd _a = s.add(new E{v: i, tag: 0, c: c});
-            if (i % 3 == 0) { SetRemove _r = s.remove(new E{v: i - 1, tag: 0, c: c}); }
+            adds += 1;
+            match (s.add(new E{v: i, tag: 0, c: c})) {
+                case Added { add_outcomes += 1; }
+                case Present { add_outcomes += 1; }
+                case Full { add_outcomes += 1; }
+            }
+            if (i % 3 == 0) {
+                removes += 1;
+                match (s.remove(new E{v: i - 1, tag: 0, c: c})) {
+                    case Removed { remove_outcomes += 1; }
+                    case Absent { remove_outcomes += 1; }
+                }
+            }
             if (i % 97 == 0) {
                 assert(s.size() == s.items().len());
                 assert(s.size() >= 0 && s.size() <= 64);
@@ -337,6 +354,7 @@ test "regression: under a random order the count stays the node count and within
         }
         assert(s.size() == s.items().len());
         assert(s.size() >= 0 && s.size() <= 64);
+        assert(add_outcomes == adds && remove_outcomes == removes);
         // Removing everything that is left, by shape-independent identity, empties it exactly.
         List<E> left = s.items();
         c.lie = false;
