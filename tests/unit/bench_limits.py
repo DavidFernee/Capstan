@@ -5,7 +5,9 @@ In a scratch git repository holding a copy of bench/limits.py, a base ledger is 
 then changed. The check must accept an unchanged ledger and a ledger with a tighter row
 appended, and refuse: a row edited in place (its figure rewritten, so its own limit still
 agrees), a tighter later row deleted, a looser row appended, a limit that does not follow from
-its figure, a missing counter, an unknown backend, and an unreadable base.
+its figure (including a collection count given the 5% rounding of a byte count), a missing
+counter, an unknown backend, a counter its backend does not have (code_bytes for the C
+backend), and an unreadable base. The two rounding rules are checked at their edges.
 
   python3 -I tests/unit/bench_limits.py ROOT
 """
@@ -20,21 +22,21 @@ from pathlib import Path
 
 ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).resolve().parents[2])
 HEADER = "date\tcommit\tbenchmark\tbackend\tcounter\tvalue\tlimit"
-BACKENDS = ("native", "c-gcc", "c-clang")
-COUNTERS = ("allocated_bytes", "minor", "full")
+COMMON = ("allocated_bytes", "minor", "full", "peak_heap")
+COUNTERS = {"native": COMMON + ("code_bytes",), "c-gcc": COMMON, "c-clang": COMMON}
 
 
 def row(date: str, bench: str, backend: str, counter: str, value: int, limit: int | None = None) -> str:
     sys.path.insert(0, str(ROOT / "bench"))
     import limits  # noqa: E402  (the module under test, for its rounding rule)
-    lim = limits.limit_of(value) if limit is None else limit
+    lim = limits.limit_of(counter, value) if limit is None else limit
     return "\t".join([date, "abcdef12", bench, backend, counter, str(value), str(lim)])
 
 
 def main() -> int:
     base_rows = [HEADER]
-    for backend in BACKENDS:
-        for counter in COUNTERS:
+    for backend, counters in COUNTERS.items():
+        for counter in counters:
             base_rows.append(row("2026-12-13", "a", backend, counter, 1000))   # limit 1050
     base_rows.append(row("2026-12-14", "a", "native", "allocated_bytes", 800))  # limit 840, tighter
     n = len(base_rows)
@@ -47,8 +49,19 @@ def main() -> int:
         "a limit that does not follow from its figure": (base_rows + [row("2026-12-15", "a", "c-gcc", "minor", 900, 1000)], False),
         "an unknown backend": (base_rows + [row("2026-12-15", "a", "c-tcc", "minor", 900)], False),
         "an unknown counter": (base_rows + [row("2026-12-15", "a", "native", "cycles", 900)], False),
+        "code_bytes for the C backend": (base_rows + [row("2026-12-15", "a", "c-gcc", "code_bytes", 900)], False),
+        "a full count given the byte rounding": (base_rows + [row("2026-12-15", "a", "c-gcc", "full", 5, 6)], False),
+        "a full count with its own rule": (base_rows + [row("2026-12-15", "a", "c-gcc", "full", 5)], True),
     }
     failures = []
+    sys.path.insert(0, str(ROOT / "bench"))
+    import limits  # noqa: E402
+    for counter, value, want in (("minor", 0, 0), ("full", 1, 1), ("full", 5, 5), ("minor", 19, 19),
+                                 ("minor", 20, 21), ("minor", 39, 40), ("minor", 40, 42),
+                                 ("allocated_bytes", 0, 0), ("allocated_bytes", 1, 2), ("peak_heap", 20, 21),
+                                 ("code_bytes", 348, 366), ("allocated_bytes", 100, 105)):
+        if limits.limit_of(counter, value) != want:
+            failures.append(f"limit_of({counter}, {value}) = {limits.limit_of(counter, value)}, expected {want}")
     env = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_") and k != "CAPSTAN_LIMITS_BASE"}
     env.update(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid", GIT_COMMITTER_NAME="t",
                GIT_COMMITTER_EMAIL="t@example.invalid", GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")

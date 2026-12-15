@@ -8,28 +8,39 @@ would for a user, with its start-up check in force (decision 12 of 15 December 2
 For each bench/NAME.cap and its hand-written C equivalent bench/NAME.c:
 
   - Built: the C program with $CC -O2; the Capstan program with `bin/capstan build` (the C
-    backend, the driver's own flags) and, on Linux x86-64 unless NATIVE=0, `bin/capstan native
-    --x64` (the native backend).
+    backend, the driver's own compiler and flags) and, on Linux x86-64 unless NATIVE=0,
+    `bin/capstan native --x64` (the native backend).
   - Run RUNS times each (default 5). A run counts only if it exits with status 0 and prints
     exactly what the C program prints; otherwise the benchmark fails.
-  - Counters, gated. Each Capstan run has CAPSTAN_GC_STATS=1 and a fixed CAPSTAN_MAX_HEAP (the
-    collector's policy depends on the heap limit, which otherwise follows the machine's memory),
-    and no other CAPSTAN_ variable. Its `gc:` line gives the bytes allocated and the minor and
-    full collections. These depend only on the program, the compiler, the runtime and (for the C
-    backend, whose collector scans the stack conservatively) the C compiler family, never on the
-    machine, its load or address randomisation, so every run must give the same figures: a
-    counter that differs between runs fails the gate. Each is compared with its limit in
-    bench/counter-limits.tsv (bench/limits.py: 5% above the measured figure, and limits only go
-    down), per benchmark and backend (`native`, `c-gcc`, `c-clang`). The limits are measured on
-    Linux x86-64, and only Linux is gated; other systems report the counters.
+  - Collector counters, gated. Each Capstan run has CAPSTAN_GC_STATS=1 and a fixed
+    CAPSTAN_MAX_HEAP (the collector's policy depends on the heap limit, which otherwise follows
+    the machine's memory), and no other CAPSTAN_ variable. Its standard error must be exactly the
+    runtime's one statistics line, in that runtime's own field order and ending in a newline, and
+    nothing else (a benchmark prints nothing else there), so a program cannot add or forge one.
+    The line gives the bytes allocated, the minor and full collections and the peak heap. These
+    depend only on the program, the compiler, the runtime and (for the C backend, whose collector
+    scans the stack conservatively) the C compiler family, never on the machine, its load or
+    address randomisation, so every run must give the same figures: a counter that differs
+    between runs fails the gate.
+  - Native code size, gated: `code_bytes`, the executable segment's bytes in the benchmark's
+    native executable less those in an empty program's (bench/base/empty.cap), so the runtime
+    they share cancels out. Native executables are reproducible byte for byte, so it is exact.
+    It stands in, statically, for the executed-instruction count the cachegrind gate measured.
+  - Each counter is compared with its limit in bench/counter-limits.tsv (bench/limits.py), per
+    benchmark and backend: `native`, or `c-gcc`/`c-clang`, the family of the compiler that built
+    the C-backend executable (read from its .comment section, so a driver that compiles with its
+    own compiler, such as musl-gcc, is keyed by that compiler, not by $CC). The limits are
+    measured on Linux x86-64, and only Linux is gated; other systems report the counters.
   - Wall time, reported: the median of the RUNS runs, and the median absolute deviation (MAD) as
     a share of the median. Timing is never gated except by the C backend's long-standing limit
     (MAX_RATIO, default 5.0: the C backend's median over the C program's median), far above
     the noise.
   - Results are written as tab-separated rows to BENCH_RESULTS (default build/bench-results.tsv)
-    for trend tracking. With BENCH_BASELINE naming an earlier results file, a timing that moved by
-    more than the noise tolerance is listed as a note, never as a failure. The tolerance is the
-    larger of 10% and three times the MAD (as a share of the median) of either run.
+    for trend tracking; the nightly keeps them as an artifact. Comparing two runs is manual: with
+    BENCH_BASELINE naming an earlier results file (for example one downloaded from an earlier
+    night), a timing that moved by more than the noise tolerance is listed as a note, never as a
+    failure. The tolerance is the larger of 10% and three times the MAD (as a share of the
+    median) of either run.
 
 Compiler work, reported (not gated, because the compiler's own source grows with every change to
 it): build/capstanc compiling the compiler (the Makefile's SRC) to C and natively, with the same
@@ -47,6 +58,7 @@ import platform
 import re
 import shlex
 import statistics
+import struct
 import subprocess
 import sys
 import tempfile
@@ -58,11 +70,16 @@ sys.path.insert(0, str(ROOT / "bench"))
 import limits  # noqa: E402
 
 HEAP_LIMIT = "1G"
-GC_LINE = re.compile(r"^gc: (.*)$")
-# The `gc:` fields gated, by their name in the ledger. allocated_bytes is the runtime's
-# total_allocated. An allocation count would join them once the runtimes print one.
-GATED = {"allocated_bytes": "total_allocated", "minor": "minor", "full": "full"}
-REPORTED = ("peak_heap",)
+EMPTY = "bench/base/empty.cap"
+# The statistics line of each runtime, field by field, in the order it prints them
+# (runtime/capstan_gc.h cap_gc_report; lib/native/rt.cap rt_end).
+GC_FORMATS = (
+    ("collections", "total_allocated", "live", "heap", "peak_heap", "pages_released", "pages_reused", "minor", "full"),
+    ("collections", "minor", "full", "total_allocated", "live", "heap", "peak_heap"),
+)
+# The `gc:` fields gated, by their name in the ledger. An allocation count would join them once
+# the runtimes print one.
+GATED = {"allocated_bytes": "total_allocated", "minor": "minor", "full": "full", "peak_heap": "peak_heap"}
 NOISE_FLOOR = 0.10
 NOISE_MADS = 3.0
 
@@ -80,21 +97,74 @@ def measured_env() -> dict[str, str]:
 
 
 def parse_gc(stderr: str) -> dict[str, int]:
-    """The fields of the one `gc:` line on standard error; Refused if there is not exactly one,
-    or if a field is malformed or a gated or reported one is missing."""
-    lines = [m.group(1) for m in (GC_LINE.match(line) for line in stderr.splitlines()) if m]
-    if len(lines) != 1:
-        raise Refused(f"expected one gc: statistics line on standard error, found {len(lines)}")
+    """The fields of the runtime's statistics line, which must be the whole of standard error:
+    `gc: ` and one runtime's fields in its own order, each a decimal number, then a newline."""
+    if not stderr.startswith("gc: ") or not stderr.endswith("\n") or stderr.count("\n") != 1:
+        raise Refused("standard error is not exactly one gc: statistics line")
+    items = stderr[4:-1].split(" ")
+    names = tuple(item.partition("=")[0] for item in items)
+    if names not in GC_FORMATS:
+        raise Refused(f"the gc: line's fields are not a runtime's: {' '.join(names)}")
     fields: dict[str, int] = {}
-    for item in lines[0].split():
-        name, eq, value = item.partition("=")
-        if not eq or not re.fullmatch(r"[a-z_]+", name) or not re.fullmatch(r"[0-9]+", value) or name in fields:
+    for item in items:
+        name, _, value = item.partition("=")
+        if not re.fullmatch(r"0|[1-9][0-9]{0,19}", value):
             raise Refused(f"malformed gc: field {item!r}")
         fields[name] = int(value)
-    for name in list(GATED.values()) + list(REPORTED):
-        if name not in fields:
-            raise Refused(f"the gc: line has no {name}")
     return fields
+
+
+def native_text_bytes(path: Path) -> int:
+    """The bytes of an ELF executable's executable PT_LOAD segments (their file sizes)."""
+    data = path.read_bytes()
+    if len(data) < 64 or data[:4] != b"\x7fELF" or data[4] != 2 or data[5] != 1:
+        raise Refused(f"{path.name} is not a 64-bit little-endian ELF file")
+    phoff, = struct.unpack_from("<Q", data, 32)
+    phentsize, phnum = struct.unpack_from("<HH", data, 54)
+    if phentsize != 56 or phoff + phnum * 56 > len(data):
+        raise Refused(f"{path.name}: malformed program headers")
+    total, found = 0, False
+    for i in range(phnum):
+        p_type, p_flags, _, _, _, p_filesz = struct.unpack_from("<IIQQQQ", data, phoff + i * 56)
+        if p_type == 1 and p_flags & 1:
+            total += p_filesz
+            found = True
+    if not found:
+        raise Refused(f"{path.name}: no executable segment")
+    return total
+
+
+def elf_comment(data: bytes) -> bytes | None:
+    """The contents of a 64-bit little-endian ELF file's .comment section, or None if it has none."""
+    if len(data) < 64 or data[:4] != b"\x7fELF" or data[4] != 2 or data[5] != 1:
+        return None
+    shoff, = struct.unpack_from("<Q", data, 40)
+    shentsize, shnum, shstrndx = struct.unpack_from("<HHH", data, 58)
+    if shentsize != 64 or shoff + shnum * 64 > len(data) or shstrndx >= shnum:
+        return None
+    def section(i: int) -> tuple[int, int, int]:
+        name, _, _, _, off, size = struct.unpack_from("<IIQQQQ", data, shoff + i * 64)
+        return name, off, size
+    _, stroff, strsize = section(shstrndx)
+    for i in range(shnum):
+        name, off, size = section(i)
+        if data[stroff + name:stroff + name + 9] == b".comment\x00" and off + size <= len(data):
+            return data[off:off + size]
+    return None
+
+
+def c_family_of(path: Path, cc: str) -> str | None:
+    """The family of the compiler that built an executable, from its .comment section: clang if
+    any entry names clang (a clang build also carries the C library's GCC entries), else gcc if
+    one names GCC. Where there is no .comment (Mach-O), the family of $CC."""
+    comment = elf_comment(path.read_bytes())
+    if comment is None:
+        return cc_family(cc)
+    if b"clang version" in comment:
+        return "clang"
+    if b"GCC: (" in comment:
+        return "gcc"
+    return None
 
 
 def run_once(cmd: list[str], expected: bytes, env: dict[str, str] | None, timeout: float = 600) -> tuple[float, str]:
@@ -121,7 +191,6 @@ def measure(cmd: list[str], expected: bytes, runs: int, counted: bool) -> dict:
     must be the same in every run."""
     times: list[float] = []
     counters: dict[str, int] | None = None
-    reported: dict[str, list[int]] = {k: [] for k in REPORTED}
     for i in range(runs):
         elapsed, err = run_once(cmd, expected, measured_env() if counted else None)
         times.append(elapsed)
@@ -133,9 +202,7 @@ def measure(cmd: list[str], expected: bytes, runs: int, counted: bool) -> dict:
             elif these != counters:
                 diff = ", ".join(f"{k} {counters[k]} then {these[k]}" for k in GATED if these[k] != counters[k])
                 raise Refused(f"counters differ between runs 1 and {i + 1} ({diff}): not deterministic")
-            for k in REPORTED:
-                reported[k].append(fields[k])
-    return {"times": times, "counters": counters, "reported": reported}
+    return {"times": times, "counters": counters}
 
 
 def median_mad(times: list[float]) -> tuple[float, float]:
@@ -191,10 +258,6 @@ def main() -> int:
     if runs < 3:
         print("bench: RUNS must be at least 3 for a median and its deviation")
         return 1
-    fam = cc_family(cc)
-    if fam is None:
-        print(f"bench: the counter limits are per C compiler family (gcc, clang); {cc} is neither")
-        return 1
     errors: list[str] = []
     limit_rows = limits.read(errors)
     if errors:
@@ -203,20 +266,29 @@ def main() -> int:
     limit_of: dict[tuple[str, str, str], int] = {}
     for row in limit_rows:
         limit_of[(row["benchmark"], row["backend"], row["counter"])] = int(row["limit"])
-    backends = [f"c-{fam}"] + (["native"] if native else [])
     # The limits were measured on Linux; elsewhere the C backend's collections may differ (its
     # collector scans the stack conservatively), so the counters are reported there, not gated.
     gate_counters = platform.system() == "Linux"
     capstan = str(ROOT / "bin" / "capstan")
     results: list[list[str]] = []
     status = 0
+    columns = list(GATED) + ["code_bytes"]
     print(f"counters {'gated against bench/counter-limits.tsv' if gate_counters else 'reported, not gated (the limits are measured on Linux)'} "
-          f"(CAPSTAN_MAX_HEAP={HEAP_LIMIT}); "
-          f"wall times are the median of {runs} runs, with the MAD as a share of it")
-    print(f"{'benchmark':<12} {'backend':<8} {'ms':>9} {'MAD':>6} {'x C':>6} "
-          + " ".join(f"{k:>16}" for k in GATED) + f" {'peak_heap':>12}")
+          f"(CAPSTAN_MAX_HEAP={HEAP_LIMIT}); wall times are the median of {runs} runs, with the MAD as a share of it")
+    print(f"{'benchmark':<12} {'backend':<8} {'ms':>9} {'MAD':>6} {'x C':>6} " + " ".join(f"{k:>15}" for k in columns))
     with tempfile.TemporaryDirectory() as tmp:
         t = Path(tmp)
+        empty_text = None
+        if native:
+            b = subprocess.run([capstan, "native", "--x64", "-o", str(t / "empty.native"), EMPTY], cwd=ROOT,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            try:
+                if b.returncode != 0:
+                    raise Refused(f"build failed: {(b.stdout.strip().splitlines() or ['(no message)'])[0]}")
+                empty_text = native_text_bytes(t / "empty.native")
+            except Refused as e:
+                print(f"{EMPTY}: {e}")
+                status = 1
         for src in sorted((ROOT / "bench").glob("*.cap")):
             n = src.stem
             notes: list[str] = []
@@ -232,33 +304,45 @@ def main() -> int:
             c_med, c_mad = median_mad(c["times"])
             print(f"{n:<12} {'C':<8} {c_med * 1000:9.1f} {c_mad * 100:5.1f}%")
             results.append([n, "C", f"{c_med:.6f}", f"{c_mad:.4f}", ""])
-            for backend in backends:
-                exe = t / f"{n}.{backend}"
-                if backend == "native":
+            for kind in (["c"] + (["native"] if native else [])):
+                exe = t / f"{n}.{kind}"
+                if kind == "native":
                     build = [capstan, "native", "--x64", "-o", str(exe), str(src.relative_to(ROOT))]
                 else:
                     build = [capstan, "build", "-o", str(exe), str(src)]
                 b = subprocess.run(build, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
                 if b.returncode != 0:
                     first = (b.stdout.strip().splitlines() or ["(no message)"])[0]
-                    print(f"{n:<12} {backend:<8} build failed: {first}")
+                    print(f"{n:<12} {kind:<8} build failed: {first}")
                     status = 1
                     continue
+                if kind == "native":
+                    backend = "native"
+                else:
+                    fam = c_family_of(exe, cc)
+                    if fam is None:
+                        print(f"{n:<12} c        the C compiler that built it is neither gcc nor clang")
+                        status = 1
+                        continue
+                    backend = f"c-{fam}"
                 try:
                     m = measure([str(exe)], expected, runs, counted=True)
+                    counters = dict(m["counters"])
+                    if backend == "native":
+                        if empty_text is None:
+                            raise Refused(f"no code size: {EMPTY} was not measured")
+                        counters["code_bytes"] = native_text_bytes(exe) - empty_text
                 except Refused as e:
                     print(f"{n:<12} {backend:<8} not measured: {e}")
                     status = 1
                     continue
                 med, mad = median_mad(m["times"])
                 ratio = med / c_med if c_med > 0 else 0.0
-                counters = m["counters"]
-                peak = max(m["reported"]["peak_heap"])
                 print(f"{n:<12} {backend:<8} {med * 1000:9.1f} {mad * 100:5.1f}% {ratio:5.2f}x "
-                      + " ".join(f"{counters[k]:>16}" for k in GATED) + f" {peak:>12}")
+                      + " ".join(f"{counters[k]:>15}" if k in counters else f"{'-':>15}" for k in columns))
                 results.append([n, backend, f"{med:.6f}", f"{mad:.4f}", f"{ratio:.3f}"]
-                               + [f"{k}={counters[k]}" for k in GATED] + [f"peak_heap={peak}"])
-                for k in GATED if gate_counters else ():
+                               + [f"{k}={v}" for k, v in counters.items()])
+                for k in (limits.COUNTERS[backend] if gate_counters else ()):
                     lim = limit_of.get((n, backend, k))
                     if lim is None:
                         notes.append(f"no limit for {n} {backend} {k} in bench/counter-limits.tsv")
@@ -299,9 +383,9 @@ def main() -> int:
                 continue
             med, mad = median_mad(times)
             print(f"{'compiler':<12} {route:<8} {med * 1000:9.1f} {mad * 100:5.1f}% {'':>6} "
-                  + " ".join(f"{fields[v]:>16}" for v in GATED.values()) + f" {fields['peak_heap']:>12}")
+                  + " ".join(f"{fields[v]:>15}" for v in GATED.values()))
             results.append(["compiler", route, f"{med:.6f}", f"{mad:.4f}", ""]
-                           + [f"{k}={fields[v]}" for k, v in GATED.items()] + [f"peak_heap={fields['peak_heap']}"])
+                           + [f"{k}={fields[v]}" for k, v in GATED.items()])
 
     out_path = Path(os.environ.get("BENCH_RESULTS", str(ROOT / "build" / "bench-results.tsv")))
     out_path.parent.mkdir(parents=True, exist_ok=True)

@@ -2,18 +2,24 @@
 """The benchmark gate's counter limits: an append-only ledger whose limits may only go down.
 
 bench/counter-limits.tsv records, for each benchmark, backend (`native`, or the C backend built by
-a C compiler family: `c-gcc`, `c-clang`) and counter (bench/gate.py: allocated_bytes, minor,
-full), the figure measured and the limit set from it: 5% above it, rounded up to a whole number
-(a figure of 0 has the limit 0). The limit in force is the last row for that benchmark, backend
-and counter. A new row is added when a change makes a benchmark allocate or collect less; a row is
-never edited or removed, and a limit is never raised. `check` refuses a ledger that breaks these
-rules, so a raised limit fails the test suite on every pull request:
+a C compiler family: `c-gcc`, `c-clang`) and counter (bench/gate.py), the figure measured and the
+limit set from it. The counters are allocated_bytes, minor, full and peak_heap for every backend,
+and code_bytes for `native` only. The limit is:
+
+  - for a byte count (allocated_bytes, peak_heap, code_bytes): 5% above the figure, rounded up;
+  - for a collection count (minor, full): n + n // 20, so exact below 20 (one more full
+    collection than measured is a regression, not noise: the counts are deterministic).
+
+The limit in force is the last row for that benchmark, backend and counter. A new row is added
+when a change lowers a figure; a row is never edited or removed, and a limit is never raised.
+`check` refuses a ledger that breaks these rules, so a raised limit fails the test suite on every
+pull request:
 
   - the base ledger's rows (header included, comments ignored) must be an exact prefix of this
     one, so a row cannot be edited or removed;
   - no row may raise the limit in force for its benchmark, backend and counter;
-  - each row's limit must follow from its own figure;
-  - every benchmark has a limit for every backend and counter.
+  - each row's limit must follow from its own figure, by the rule for its counter;
+  - every benchmark has a limit for every counter of every backend, and no other.
 
 The base is the ledger at the merge base of HEAD and origin/main, or at CAPSTAN_LIMITS_BASE (a
 revision) when that is set. In GitHub Actions, whose checkouts are shallow: on a pull request,
@@ -37,11 +43,15 @@ LEDGER = Path(__file__).resolve().parent / "counter-limits.tsv"
 ROOT = LEDGER.parent.parent
 REL = "bench/counter-limits.tsv"
 COLUMNS = ["date", "commit", "benchmark", "backend", "counter", "value", "limit"]
-BACKENDS = ("native", "c-gcc", "c-clang")
-COUNTERS = ("allocated_bytes", "minor", "full")
+_COMMON = ("allocated_bytes", "minor", "full", "peak_heap")
+COUNTERS = {"native": _COMMON + ("code_bytes",), "c-gcc": _COMMON, "c-clang": _COMMON}
+BACKENDS = tuple(COUNTERS)
+EXACT_BELOW_20 = ("minor", "full")
 
 
-def limit_of(value: int) -> int:
+def limit_of(counter: str, value: int) -> int:
+    if counter in EXACT_BELOW_20:
+        return value + value // 20
     # 5% above the figure, rounded up to a whole number, in integer arithmetic.
     return -(-value * 105 // 100)
 
@@ -158,13 +168,15 @@ def check() -> list[str]:
             errors.append(f"{at}: no benchmark bench/{row['benchmark']}.cap")
         if row["backend"] not in BACKENDS:
             errors.append(f"{at}: backend {row['backend']!r} is not one of {', '.join(BACKENDS)}")
-        if row["counter"] not in COUNTERS:
-            errors.append(f"{at}: counter {row['counter']!r} is not one of {', '.join(COUNTERS)}")
+        if row["backend"] in COUNTERS and row["counter"] not in COUNTERS[row["backend"]]:
+            errors.append(f"{at}: counter {row['counter']!r} is not one of {', '.join(COUNTERS[row['backend']])}")
         if not re.fullmatch(r"0|[1-9][0-9]*", row["value"]) or not re.fullmatch(r"0|[1-9][0-9]*", row["limit"]):
             errors.append(f"{at}: the figure and the limit must be whole numbers")
             continue
-        if int(row["limit"]) != limit_of(int(row["value"])):
-            errors.append(f"{at}: limit {row['limit']} is not 5% above the figure, rounded up ({limit_of(int(row['value']))})")
+        want = limit_of(row["counter"], int(row["value"]))
+        if int(row["limit"]) != want:
+            rule = "n + n // 20" if row["counter"] in EXACT_BELOW_20 else "5% above the figure, rounded up"
+            errors.append(f"{at}: limit {row['limit']} is not {rule} ({want})")
         key = (row["benchmark"], row["backend"], row["counter"])
         prev = last.get(key)
         if prev is not None and int(row["limit"]) > int(prev["limit"]):
@@ -172,7 +184,7 @@ def check() -> list[str]:
         last[key] = row
     for cap in sorted(LEDGER.parent.glob("*.cap")):
         for backend in BACKENDS:
-            for counter in COUNTERS:
+            for counter in COUNTERS[backend]:
                 if (cap.stem, backend, counter) not in last:
                     errors.append(f"bench/{cap.name}: no {counter} limit for {backend}; measure one and add a row")
     return errors
@@ -203,11 +215,11 @@ def main(argv: list[str]) -> int:
             print("\n".join(errors))
             return 1
         rows = read([])
-        print(f"benchmark counter limits: {len(rows)} ledger rows, each limit 5% above its measured figure and none raised")
+        print(f"benchmark counter limits: {len(rows)} ledger rows, each limit following from its figure and none raised")
         return 0
     if len(argv) == 7 and argv[0] == "row":
         date, commit, benchmark, backend, counter, value = argv[1:]
-        print("\t".join([date, commit, benchmark, backend, counter, str(int(value)), str(limit_of(int(value)))]))
+        print("\t".join([date, commit, benchmark, backend, counter, str(int(value)), str(limit_of(counter, int(value)))]))
         return 0
     print(__doc__, file=sys.stderr)
     return 2
