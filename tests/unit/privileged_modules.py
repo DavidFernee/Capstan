@@ -408,6 +408,24 @@ def check_seachest_tests(root, capstanc, work):
     code, out = run([capstanc, "check", "--seachest-tests", "--privileged-tests", clock], proj)
     if code != 1 or "error[CWE-284]: seachest_clock_ns() is internal to Seachest" not in out:
         fail("%s: --privileged-tests granted the clock (exit %d): %s" % (name, code, out[:800]))
+    # seachest_darwin() selects the entropy credited per sample (2 bits on macOS, 3 elsewhere):
+    # a forged test anywhere, with or without either test flag, is refused, and so is the
+    # genuine platform test outside a --seachest-tests build.
+    darwin_msg = "error[CWE-284]: seachest_darwin() is internal to Seachest"
+    for directory in ("tests/seachest", "compiler", "ordinary"):
+        forged = os.path.join(proj, directory, "darwin.cap")
+        open(forged, "w").write("int main() { return seachest_darwin(); }\n")
+        for flags in ([], ["--seachest-tests"], ["--seachest-tests", "--privileged-tests"]):
+            code, out = run([capstanc, "check"] + flags + [forged], proj)
+            if code != 1 or darwin_msg not in out:
+                fail("%s: forged seachest_darwin() call in %s with %s not refused (exit %d): %s" % (name, directory, flags, code, out[:600]))
+    platform_test = os.path.join(root, "tests", "seachest", "jitter", "platform.cap")
+    code, out = run([capstanc, "check", api, platform_test], proj)
+    if code != 1 or darwin_msg not in out:
+        fail("%s: the platform test without --seachest-tests not refused (exit %d): %s" % (name, code, out[:600]))
+    code, out = run([capstanc, "check", "--seachest-tests", api, platform_test], proj)
+    if code != 0:
+        fail("%s: the pinned platform test with --seachest-tests not accepted (exit %d): %s" % (name, code, out[:600]))
     # A release build is never a test build.
     genuine = os.path.join(proj, "ordinary", "timer.cap")
     open(genuine, "wb").write(original)
