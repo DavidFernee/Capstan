@@ -1,0 +1,33 @@
+// expect: error[CWE-252]: 'rs' has, added by .push(), the Result<Saved, string> that checked_save() returned, and on some path
+// spec: decl.try types.list types.struct
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// Each element's Result field is dropped when the loop reads only its count.
+enum Result<T, E> { Ok(T value), Err(E error) }
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+Saved? maybe_save(int n) {
+    if (n < 0) { return none; }
+    return save(n);
+}
+Result<Saved, string> checked_save(int n) {
+    if (n > 100) { return Result.Err("too large"); }
+    return Result.Ok(save(n));
+}
+string describe(Saved s) {
+    match (s) {
+        case Written { return "written"; }
+        case Unchanged { return "unchanged"; }
+    }
+}
+struct RB { Result<Saved, string> r; int n; }
+int main() {
+    List<RB> rs = new List<RB>();
+    rs.push(new RB{r: checked_save(500), n: 1});
+    int c = 0;
+    for (int i = 0; i < rs.len(); i += 1) { c += rs[i].n; }
+    println($"{c}");
+    return 0;
+}

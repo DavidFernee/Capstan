@@ -1,0 +1,40 @@
+// expect: error[CWE-252]: 'rs' has, added by .push(), the Result<int, string> that attempt() returned, and on some path
+// spec: decl.try types.list
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// Returning at the first failure leaves the later results unread. Check every element, or return the rest.
+enum Result<T, E> { Ok(T value), Err(E error) }
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+Saved? maybe_save(int n) {
+    if (n < 0) { return none; }
+    return save(n);
+}
+Result<Saved, string> checked_save(int n) {
+    if (n > 100) { return Result.Err("too large"); }
+    return Result.Ok(save(n));
+}
+string describe(Saved s) {
+    match (s) {
+        case Written { return "written"; }
+        case Unchanged { return "unchanged"; }
+    }
+}
+Result<int, string> attempt(int n) {
+    if (n > 100) { return Result.Err("too large"); }
+    return Result.Ok(n);
+}
+int first_failure() {
+    List<Result<int, string>> rs = new List<Result<int, string>>();
+    for (int i = 0; i < 3; i += 1) { rs.push(attempt(i * 60)); }
+    for (int i = 0; i < rs.len(); i += 1) {
+        match (rs[i]) {
+            case Ok(_v) {}
+            case Err(e) { println(e); return i; }
+        }
+    }
+    return -1;
+}
+int main() { return first_failure() + 1; }
