@@ -6,7 +6,7 @@
   including privileged ones (the merge train's train job), and the merge train's prepare job runs
   approved code that has not yet landed. So no actions/cache; no setup-* action with caching
   turned on; every action known to cache by default (CACHE_OPT_OUT) must set its opt-out
-  inputs; and every other action must be one reviewed as not caching (NO_CACHE), so a new
+  inputs, and environment variables (CACHE_ENV_OPT_OUT); and every other action must be one reviewed as not caching (NO_CACHE), so a new
   action is flagged until someone checks it.
 - Every workflow sets top-level `permissions: contents: read` and nothing else.
 - No `pull_request_target` or `workflow_run` triggers (they run with a privileged token on
@@ -16,7 +16,9 @@
 - Every actions/checkout sets `persist-credentials: false`.
 - Write permissions are allowlisted per workflow and job; CodeQL result upload is restricted to its analysis job.
 
-Line-based (no YAML library) so it runs with `python3 -I` anywhere.
+Most rules are line-based. check_caches reads the structure with PyYAML (hash-pinned in
+tools/merge_train/requirements.txt), so flow-style mappings and quoted keys cannot hide an action
+or a cache; it also checks that every `uses:` is pinned.
 Usage: python3 -I tests/supply/workflows.py [DIR]   (default .github/workflows)
 """
 import os
@@ -106,6 +108,13 @@ CACHE_OPT_OUT = {
     "actions/setup-go": {"cache": "false"},
     "actions/setup-node": {"package-manager-cache": "false"},
 }
+# ... and the environment variables that must be set where they run (the workflow's, the job's or
+# the step's env). CodeQL's overlay-database cache can be switched on by GitHub's server-side
+# feature flags with no change here; CODEQL_OVERLAY_DATABASE_MODE=none turns it off
+# (codeql-action src/config-utils.ts, checkOverlayEnablement).
+CACHE_ENV_OPT_OUT = {
+    "github/codeql-action/init": {"CODEQL_OVERLAY_DATABASE_MODE": "none"},
+}
 # Actions reviewed as never using the Actions cache by themselves (setup-* actions only when no
 # caching input turns it on, which check_caches rejects).
 NO_CACHE = frozenset({
@@ -114,56 +123,85 @@ NO_CACHE = frozenset({
     "actions/deploy-pages", "actions/upload-pages-artifact", "github/codeql-action/autobuild",
     "github/codeql-action/analyze", "sigstore/cosign-installer",
 })
-CACHE_INPUT = re.compile(r"^(cache|cache-dependency-path|[a-z-]*-cache|[a-z-]*-caching):\s*(.*)$")
+CACHE_INPUT = re.compile(r"^(cache|cache-dependency-path|[a-z-]*-cache|[a-z-]*-caching)$")
 
 
-def _step_inputs(lines, i, indent):
-    """{input: value} of the `with:` block of the step whose `uses:` is line i (at indent)."""
-    out, in_with, with_indent = {}, False, None
-    for l2 in lines[i + 1:]:
-        if not l2.strip() or l2.lstrip().startswith("#"):
-            continue
-        ind = len(l2) - len(l2.lstrip())
-        if ind < indent or (ind == indent and l2.strip().startswith("- ")):
-            break
-        s = l2.strip()
-        if s == "with:":
-            in_with, with_indent = True, ind
-            continue
-        if in_with and ind <= with_indent:
-            in_with = False
-        if in_with:
-            m = re.match(r"^([A-Za-z0-9_-]+):\s*(.*)$", s)
-            if m:
-                out[m.group(1)] = m.group(2).split(" #")[0].strip().strip("'\"")
-    return out
+def _value(v):
+    """A YAML scalar as an action receives it: false -> 'false', None -> ''."""
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    return "" if v is None else str(v).strip()
 
 
 def check_caches(name, text, errors):
-    lines = text.splitlines()
-    for i, l in enumerate(lines):
-        um = USES.match(l)
-        if not um or um.group(1).startswith("./"):
+    """The rules that need the workflow's structure, read with PyYAML, so that flow-style
+    mappings (`with: {cache: pip}`) and quoted keys (`"uses":`) are seen as GitHub sees them: no
+    Actions cache (see the module docstring), and every `uses:` (steps and reusable-workflow jobs)
+    pinned by a full commit id."""
+    try:
+        import yaml
+    except ImportError:
+        errors.append(f"{name}: PyYAML is required (tools/merge_train/requirements.txt; tests/supply/"
+                      f"test_supply.sh uses CAPSTAN_MERGE_TRAIN_PY)")
+        return
+    try:
+        wf = yaml.safe_load(text)
+    except yaml.YAMLError as e:
+        errors.append(f"{name}: does not parse as YAML: {str(e)[:200]}")
+        return
+    if not isinstance(wf, dict):
+        errors.append(f"{name}: not a workflow mapping")
+        return
+    def env_of(x):
+        e = x.get("env") if isinstance(x, dict) else None
+        return {str(k): _value(v) for k, v in e.items()} if isinstance(e, dict) else {}
+    wenv = env_of(wf)
+    jobs = wf.get("jobs") if isinstance(wf.get("jobs"), dict) else {}
+    for jid, job in jobs.items():
+        if not isinstance(job, dict):
             continue
-        action = um.group(1).split("@")[0]
-        indent = len(l) - len(l.lstrip())
-        inputs = _step_inputs(lines, i, indent)
-        where = f"{name}:{i + 1}"
-        if re.fullmatch(r"actions/cache(/[A-Za-z0-9_-]+)?", action):
-            errors.append(f"{where}: '{action}': the Actions cache is not allowed")
-        elif action in CACHE_OPT_OUT:
-            for key, off in CACHE_OPT_OUT[action].items():
-                if inputs.get(key) != off:
-                    errors.append(f"{where}: '{action}' uses the Actions cache by default; "
-                                  f"set '{key}: \"{off}\"' (caching is not allowed)")
-        elif action not in NO_CACHE:
-            errors.append(f"{where}: '{action}' is not known not to use the Actions cache; review it "
-                          f"and add it to NO_CACHE or CACHE_OPT_OUT in tests/supply/workflows.py")
-        if re.search(r"/setup-[A-Za-z0-9_-]+$", action) or action in NO_CACHE:
-            for key, value in inputs.items():
-                if CACHE_INPUT.match(f"{key}: {value}") and value not in ("false", ""):
-                    errors.append(f"{where}: '{action}': '{key}: {value}' turns on caching, "
-                                  f"which is not allowed")
+        if isinstance(job.get("uses"), str) and not job["uses"].startswith("./") \
+                and not PINNED.match(job["uses"]):
+            errors.append(f"{name}: job '{jid}': reusable workflow '{job['uses']}' is not pinned by a full commit id")
+        jenv = dict(wenv, **env_of(job))
+        for k, step in enumerate(job.get("steps") or []):
+            if not isinstance(step, dict) or "uses" not in step:
+                continue
+            where = f"{name}: job '{jid}' step {k + 1}"
+            uses = step["uses"]
+            if not isinstance(uses, str):
+                errors.append(f"{where}: 'uses' is not a string")
+                continue
+            if uses.startswith("./"):
+                continue
+            if not PINNED.match(uses):
+                errors.append(f"{where}: action '{uses}' is not pinned by a full commit id")
+            action = uses.split("@")[0]
+            raw = step.get("with") or {}
+            if not isinstance(raw, dict):
+                errors.append(f"{where}: 'with' is not a mapping")
+                continue
+            inputs = {str(key): _value(v) for key, v in raw.items()}
+            env = dict(jenv, **env_of(step))
+            if re.fullmatch(r"actions/cache(/[A-Za-z0-9_-]+)?", action):
+                errors.append(f"{where}: '{action}': the Actions cache is not allowed")
+            elif action in CACHE_OPT_OUT:
+                for key, off in CACHE_OPT_OUT[action].items():
+                    if inputs.get(key) != off:
+                        errors.append(f"{where}: '{action}' uses the Actions cache by default; "
+                                      f"set '{key}: \"{off}\"' (caching is not allowed)")
+                for key, off in CACHE_ENV_OPT_OUT.get(action, {}).items():
+                    if env.get(key) != off:
+                        errors.append(f"{where}: '{action}' can use the Actions cache; set the "
+                                      f"environment variable '{key}: {off}' on its job or step")
+            elif action not in NO_CACHE:
+                errors.append(f"{where}: '{action}' is not known not to use the Actions cache; review it "
+                              f"and add it to NO_CACHE or CACHE_OPT_OUT in tests/supply/workflows.py")
+            if re.search(r"/setup-[A-Za-z0-9_-]+$", action) or action in NO_CACHE:
+                for key, value in inputs.items():
+                    if CACHE_INPUT.match(key) and value not in ("false", ""):
+                        errors.append(f"{where}: '{action}': '{key}: {value}' turns on caching, "
+                                      f"which is not allowed")
 
 
 def main(argv):

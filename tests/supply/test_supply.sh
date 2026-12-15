@@ -11,6 +11,9 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PY="python3 -I"
+# workflows.py reads workflow structure with PyYAML (hash-pinned in tools/merge_train/requirements.txt);
+# CI installs it and names the interpreter in CAPSTAN_MERGE_TRAIN_PY, as for the merge-train tests.
+WPY="${CAPSTAN_MERGE_TRAIN_PY:-python3} -I"
 V="$ROOT/scripts/verify-release.sh"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 pass=0; fail=0
@@ -101,7 +104,7 @@ if ! "$V" --skip-signatures --skip-attestations "0.4" "$R" >/dev/null 2>&1 && ! 
 else bad "verify-release arguments" "accepted"; fi
 
 # Workflow hardening rules, and that they catch what they should.
-if out="$($PY "$ROOT/tests/supply/workflows.py" 2>&1)"; then ok "$out"; else bad "workflows" "$out"; fi
+if out="$($WPY "$ROOT/tests/supply/workflows.py" 2>&1)"; then ok "$out"; else bad "workflows" "$out"; fi
 mkdir "$tmp/wf"
 cat > "$tmp/wf/bad.yml" <<'YML'
 on: pull_request_target
@@ -117,7 +120,7 @@ jobs:
       - run: |
           curl -H "token: ${{ secrets.TOKEN }}" example.invalid
 YML
-out="$($PY "$ROOT/tests/supply/workflows.py" "$tmp/wf" 2>&1)"
+out="$($WPY "$ROOT/tests/supply/workflows.py" "$tmp/wf" 2>&1)"
 n=0
 for want in "pull_request_target" "exactly 'contents: read'" "not pinned" "persist-credentials" "no '# vX.Y.Z'" "untrusted data"; do
   grep -qF -- "$want" <<<"$out" && n=$((n+1))
@@ -125,7 +128,9 @@ done
 if [[ $n == 6 && "$(grep -c 'untrusted data' <<<"$out")" == 2 ]]; then ok "workflow rules reject unpinned actions, write permissions, pull_request_target and untrusted expansions"
 else bad "workflow rules" "caught $n of 6: $out"; fi
 
-# The Actions cache: actions/cache, setup caching, actions that cache by default, unreviewed actions.
+# The Actions cache: actions/cache, setup caching, actions that cache by default (inputs and
+# environment), unreviewed actions; and what a line-based reader misses (flow-style `with:`, a
+# quoted `"uses":` key, which also escaped the pinning check).
 mkdir "$tmp/wfc"
 cat > "$tmp/wfc/cache.yml" <<'YML'
 on: push
@@ -146,14 +151,33 @@ jobs:
         with:
           use-github-cache: "false"
       - uses: someone/new-action@0123456789abcdef0123456789abcdef01234567 # v1.0.0
+      - uses: github/codeql-action/init@0123456789abcdef0123456789abcdef01234567 # v3.0.0
+        with:
+          trap-caching: false
+          dependency-caching: false
+      - uses: actions/setup-node@0123456789abcdef0123456789abcdef01234567 # v6.0.0
+        with: {package-manager-cache: false, cache: npm}
+      - "uses": actions/setup-go@v5
+  y:
+    runs-on: ubuntu-latest
+    env:
+      CODEQL_OVERLAY_DATABASE_MODE: none
+    steps:
+      - uses: github/codeql-action/init@0123456789abcdef0123456789abcdef01234567 # v3.0.0
+        with: {trap-caching: false, dependency-caching: false}
 YML
-out="$($PY "$ROOT/tests/supply/workflows.py" "$tmp/wfc" 2>&1)"
+out="$($WPY "$ROOT/tests/supply/workflows.py" "$tmp/wfc" 2>&1)"
 n=0
-for want in "the Actions cache is not allowed" "'cache: pip' turns on caching" "set 'use-github-cache: \"false\"'" "someone/new-action' is not known"; do
+for want in "the Actions cache is not allowed" "'cache: pip' turns on caching" "set 'use-github-cache: \"false\"'" \
+    "someone/new-action' is not known" "set the environment variable 'CODEQL_OVERLAY_DATABASE_MODE: none'" \
+    "'cache: npm' turns on caching" "action 'actions/setup-go@v5' is not pinned" "setup-go' uses the Actions cache by default"; do
   grep -qF -- "$want" <<<"$out" && n=$((n+1))
 done
-if [[ $n == 4 && "$(grep -c 'use-github-cache' <<<"$out")" == 1 ]]; then ok "workflow rules reject the Actions cache, setup caching, default-caching actions and unreviewed actions"
-else bad "workflow cache rules" "caught $n of 4: $out"; fi
+# Exactly the one lean-action without the opt-out, and only job x's CodeQL init lacks the variable.
+if [[ $n == 8 && "$(grep -c 'use-github-cache' <<<"$out")" == 1 && "$(grep -c 'CODEQL_OVERLAY_DATABASE_MODE' <<<"$out")" == 1 ]] \
+    && grep -qF "job 'x' step 6: 'github/codeql-action/init' can use" <<<"$out"; then
+  ok "workflow rules reject the Actions cache (inputs, environment, flow style), unreviewed actions and quoted unpinned uses"
+else bad "workflow cache rules" "caught $n of 8: $out"; fi
 
 echo "supply chain: $pass passed, $fail failed"
 [[ $fail -eq 0 ]]
