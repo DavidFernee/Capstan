@@ -1,0 +1,22 @@
+// expect: error[CWE-252]: this match has no case, so it never looks at the Saved it is given
+// stage0: refuses: error[CWE-252]
+// spec: types.enum stmt.match
+// A match with only an else is refused whatever its subject: a local cannot carry the result past the rule.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+string describe(Saved s) {
+    match (s) {
+        case Written { return "written"; }
+        case Unchanged { return "unchanged"; }
+    }
+}
+int main() {
+    Saved r = save(1);
+    match (r) {
+        else { println("saved, or not"); }
+    }
+    return 0;
+}

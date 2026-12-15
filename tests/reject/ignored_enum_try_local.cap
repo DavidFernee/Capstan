@@ -1,0 +1,20 @@
+// expect: error[CWE-252]: 'a' holds the SetAdd that ? returned, and on some path nothing reads it
+// spec: decl.try decl.function
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// The value `e?` takes out of a Result, held in a local that is never read, is dropped too.
+enum Result<T, E> { Ok(T value), Err(E error) }
+enum SetAdd { Added, AlreadyPresent }
+Result<SetAdd, string> add_checked(int x) {
+    if (x < 0) { return Result.Err("negative"); }
+    return Result.Ok(SetAdd.Added);
+}
+Result<int, string> work() {
+    SetAdd a = add_checked(1)?;
+    return Result.Ok(0);
+}
+int main() {
+    match (work()) {
+        case Ok(v) { return v; }
+        case Err(e) { println(e); return 1; }
+    }
+}

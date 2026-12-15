@@ -1,0 +1,21 @@
+// expect: error[CWE-252]: the Saved? that a call through fn() -> Saved? returns is ignored
+// expect-stage0: CWE-252
+// spec: types.enum types.optional decl.closure
+// A function value returning an optional enum. Stage 0 cannot tell what it returns, and stops.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+string describe(Saved s) {
+    match (s) {
+        case Written { return "written"; }
+        case Unchanged { return "unchanged"; }
+    }
+}
+int main() {
+    fn() -> Saved? g = || -> Saved? { return Saved.Written; };
+    g();
+    println("after");
+    return 0;
+}
