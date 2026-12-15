@@ -153,6 +153,50 @@ whenever any shard did not pass, so they are set aside with the shards they refl
   another run holds it, so two runs cannot both pass the checks above and land. The lock is
   local: **the tool must run on one worker machine only.** Two workers on different machines
   could both land, breaking the invariant the debt check relies on. `--dry-run` takes no lock.
+  Once the GitHub Action below is enabled it is that worker: agent sessions run the tool only
+  with `--dry-run`.
+- *Its own workflow.* The Action's job runs on `main`'s tip. Its check run (pending while it runs,
+  red if a run failed) is no verdict on `main`'s code, so `merge-train.yml` (`SELF_WORKFLOW`) is
+  set aside there like `SET_ASIDE`, with the same positive identification. Judging a failed train
+  of one, its base is read with that scope and with pending runs identified too, so the run in
+  progress does not stop the failure from being the member's.
+
+## Running as a GitHub Action
+
+`.github/workflows/merge-train.yml` runs one step every half hour (`11,41 * * * *`) and on
+`workflow_dispatch` (with a `dry-run` input), only on `main`, from `main`'s own checkout, never
+from a pull request's code. It never triggers on `pull_request_target` or any event a pull request
+author controls. Its runs share one concurrency group without cancelling, so two never act at
+once; a run that finds a train open continues it (`open_trains` recognises a train opened under
+either name), so a run interrupted after opening one does not open a second.
+
+- **Token.** The tool acts with `MERGE_TRAIN_TOKEN`, a fine-grained personal access token of
+  `DavidFernee`, not with `GITHUB_TOKEN`: a pull request opened or a branch pushed with
+  `GITHUB_TOKEN` starts no `pull_request` or `push` workflow, so the train's CI (`ci` on
+  `pull_request`, and every other pull-request workflow) would never run, and neither would
+  `main`'s push CI after a landing, which pays macOS debts and keeps the tip checks meaningful.
+  Acting as `DavidFernee` also keeps every author check above unchanged. The workflow's own
+  `GITHUB_TOKEN` is read-only (`contents: read`), as `tests/supply/workflows.py` requires. The
+  token is held as a secret of the `merge-train` environment, which only `main` may use, so no
+  other branch's workflow can read it. Without it each run does nothing and says so.
+  Repository access: only `DavidFernee/Capstan`. Permissions: Contents read and write (fetch,
+  push `train/*` branches, merge, delete train branches); Pull requests read and write (open,
+  read, close and comment on trains and members); Issues read and write (comments on #1033 and
+  members); Actions read and write (read runs and jobs, re-run cancelled jobs, dispatch workflows
+  for macOS debts); Checks read; Commit statuses read; Metadata read (always included).
+  Workflows is not needed: a member that touches `.github/workflows/` never rides.
+- **Who it says it is.** With `--as-action` the tool writes as `**Merge train (GitHub Action):**`
+  and ends its commits with `Agent: Merge train (GitHub Action)`. It recognises its trains,
+  landings and comments under either that name or the session's (`WORKER_PREFIXES`,
+  `AGENT_TRAILERS`). Neither name can read as the approving session's: an approval is still only
+  a comment from `DavidFernee` that starts with `**Claude (review session):**`, and the tool's
+  own comments never count, although they come from the same account (tests: `ActionMode`).
+- **Summary and reports.** Each run appends a summary to `$GITHUB_STEP_SUMMARY` (`--summary`):
+  what was eligible, not eligible or held and why, what it opened, closed or landed, the holds,
+  and the full log. Holds and failures the tool already reports go to #1033 once, as before
+  (`report_once`, which counts only markers posted by `DavidFernee`). A run that fails with an
+  error is red; once the workflow has failed three runs in a row the tool posts one comment on
+  #1033 per `main` commit (marker `merge-train-action-failing:<sha>`).
 
 **The train's own changes are mechanical.** Apart from the merges themselves, a train can carry two changes that no one reviewed. Both are made by the tool, and both stay mechanical:
 

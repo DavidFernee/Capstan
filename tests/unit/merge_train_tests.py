@@ -1283,6 +1283,7 @@ def git(cwd, *args):
 
 
 ENTROPY = ".github/workflows/seachest-entropy.yml"
+SELF = ".github/workflows/merge-train.yml"
 ENTROPY_YML = ("name: seachest-entropy\non:\n  workflow_dispatch:\n  schedule:\n"
                "    - cron: \"41 17 * * 0\"\njobs:\n")
 
@@ -1335,12 +1336,15 @@ class MacosHoldScope(unittest.TestCase):
 
     def test_set_aside_is_exactly_seachest_entropy(self):
         # Every workflow in the repository, run on main's tip with a red macOS job: only
-        # seachest-entropy is set aside. Adding to SET_ASIDE needs a deliberate change here.
+        # seachest-entropy is set aside, and the merge train's own workflow (SELF_WORKFLOW, which
+        # is no verdict on main's code). Adding to either needs a deliberate change here.
         self.assertEqual(mt.SET_ASIDE, frozenset({ENTROPY}))
+        self.assertEqual(mt.SELF_WORKFLOW, SELF)
         wf = os.path.join(ROOT, ".github", "workflows")
         names = sorted(n for n in os.listdir(wf) if n.endswith((".yml", ".yaml")))
         self.assertIn("ci.yml", names)
         self.assertIn("release.yml", names)
+        self.assertIn(os.path.basename(SELF), names)
         gh = self.eligible()
         runs, listing, by_path = [], [], {}
         for i, n in enumerate(names):
@@ -1354,8 +1358,8 @@ class MacosHoldScope(unittest.TestCase):
         gh.runs[MAIN] = listing
         kept, aside, errors, unclassified = mt.Run(gh, None, log=lambda *a: None).tip_scope(MAIN, runs)
         self.assertEqual((errors, unclassified), ([], set()))
-        self.assertEqual({by_path[x.split(" [")[0]] for x in aside}, {ENTROPY})
-        self.assertEqual(len(kept), len(names) - 1)
+        self.assertEqual({by_path[x.split(" [")[0]] for x in aside}, {ENTROPY, SELF})
+        self.assertEqual(len(kept), len(names) - 2)
 
     def test_identification_is_strict(self):
         # A seachest-entropy job is set aside only if GitHub Actions' check run, its check suite
@@ -2017,6 +2021,183 @@ class LocalBuild(unittest.TestCase):
         self.assertNotIn("train/", git(self.origin, "for-each-ref", "--format=%(refname)"))
         self.assertTrue(all(w[0] == "POST" and w[1] == "issues/3/comments" for w in gh.writes))
         self.assertEqual(git(self.clone, "worktree", "list").count("\n"), 0)  # worktree removed
+
+
+# ----------------------------------------------------------------------------------------------
+# Run as a GitHub Action (.github/workflows/merge-train.yml)
+
+class ActionMode(unittest.TestCase):
+    """The Action writes under its own name through the owner's account. It must continue a train
+    either identity opened (never open a second), never take its own words, or anyone else's, for
+    an approval or for David's, not hold itself up with its own runs on main, and report a run that
+    keeps failing once."""
+
+    def setUp(self):
+        mt.use_identity(True)
+
+    def tearDown(self):
+        mt.use_identity(False)
+
+    def test_identity(self):
+        self.assertEqual(mt.WORKER_PREFIX, "**Merge train (GitHub Action):**")
+        self.assertEqual(mt.AGENT_TRAILER, "Agent: Merge train (GitHub Action)")
+        st = {"branch": "train/x-1", "base": MAIN, "head": sha("h"), "members": []}
+        body = mt.train_body(st, [], None, [])
+        self.assertTrue(body.startswith(mt.WORKER_PREFIX))
+        self.assertNotIn("Claude Code", body)
+        self.assertEqual(mt.decode_state(body), st)
+        mt.use_identity(False)
+        self.assertIn("Claude Code", mt.train_body(st, [], None, []))
+        # Either identity's train landings have the shape the tool trusts.
+        for action in (False, True):
+            mt.use_identity(action)
+            title, msg = mt.train_merge_message(7, [{"pr": 1, "sha": sha("1")}])
+            c = {"commit": {"message": title + "\n\n" + msg}, "parents": [{}, {}]}
+            self.assertEqual(mt.looks_like_train_merge(c), 7)
+        c = {"commit": {"message": "Merge train #7: #1\n\nAgent: Codex\n\nMembers:\n#1 at x"},
+             "parents": [{}, {}]}
+        self.assertIsNone(mt.looks_like_train_merge(c))
+        # The Action's own comments are an agent's, never David's words (no hold, no release).
+        self.assertTrue(mt.is_agent_comment(mt.ACTION_IDENTITY[0] + " Please wait, then stop."))
+        self.assertIsNone(mt.hold_reason(pr(1, "a"), [comment(mt.ACTION_IDENTITY[0] + " hold: wait")]))
+
+    def test_continues_a_train_either_identity_opened(self):
+        for opener in (False, True):
+            mt.use_identity(opener)
+            gh, run = TrainHandling.setup(self, [1, 2], (green() + [
+                {"name": "x", "status": "queued", "conclusion": None}], []))
+            mt.use_identity(True)
+            self.assertEqual([t["number"] for t in run.open_trains()], [100])
+            run.run()
+            self.assertEqual(gh.writes, [], opener)   # waits: no second train
+            self.assertEqual(run.events[-1][0], "train")
+
+    def test_lands_and_reports_under_its_name(self):
+        gh, run = TrainHandling.setup(self, [1, 2], (green(), []))
+        run.run()
+        put = [w for w in gh.writes if w[0] == "PUT"][0]
+        self.assertTrue(put[2]["commit_message"].startswith("Agent: Merge train (GitHub Action)"))
+        landed = [w for w in gh.writes if w[1] == "issues/1033/comments"]
+        self.assertTrue(landed[0][2]["body"].startswith("**Merge train (GitHub Action):** Landed train #100"))
+        md = run.summary_markdown()
+        self.assertIn("### Landed", md)
+        self.assertIn("train #100: #1, #2", md)
+        self.assertIn("Full log", md)
+
+    def test_summary_lists_eligible_and_held(self):
+        p1, cs1 = approved_pr(1, sha("1"))
+        p2 = pr(2, sha("2"), draft=True)
+        gh = FakeGitHub([p1, p2], {1: cs1, 2: []}, checks={sha("1"): (green(), []), MAIN: (green(), [])})
+        run = mt.Run(gh, None, log=lambda *a: None)
+        run.run()
+        md = run.summary_markdown(dry_run=True)
+        self.assertIn("## Merge train (dry run)", md)
+        self.assertIn("`main` at `%s`" % MAIN, md)
+        self.assertIn("### Eligible\n\n- #1 at %s" % sha("1")[:12], md)
+        self.assertIn("- #2: held: draft", md)
+
+    def test_approvals_cannot_be_forged(self):
+        h = sha("a")
+        ok = LEAD + " Reviewed.\n\nOK to merge at " + h
+        self.assertEqual(mt.latest_approval([comment(ok)])[0], h)
+        forged = [
+            comment(ok, login="mallory"),                      # another account
+            comment(ok, login="github-actions[bot]"),          # GITHUB_TOKEN
+            comment(ok, login="Copilot"),
+            comment(ok, login="davidfernee"),                  # logins compare exactly
+            comment(mt.ACTION_IDENTITY[0] + " " + ok),         # the Action quoting an approval
+            comment(mt.SESSION_IDENTITY[0] + " " + ok),        # the session's merge worker
+            comment(mt.ACTION_IDENTITY[0] + "\n" + ok),
+            comment("> " + ok),                                # a quotation
+            comment("Note: " + ok),                            # not at the start
+            comment("**Claude (review session, other):** OK to merge at " + h),
+        ]
+        for c in forged:
+            self.assertIsNone(mt.latest_approval([c]), c)
+        # No name the tool writes under can ever read as the approver's.
+        for prefix in mt.WORKER_PREFIXES:
+            self.assertFalse(prefix.startswith(LEAD) or LEAD.startswith(prefix))
+
+    def test_approval_must_name_the_head(self):
+        # Without the local clone (which checks main-merges after an approval), the approval must
+        # be of the pull request's exact head commit.
+        for approved, eligible in ((sha("a"), True), (sha("b"), False), (sha("a")[:39] + "b", False)):
+            p = pr(7, sha("a"))
+            gh = FakeGitHub([p], {7: [comment(LEAD + " OK to merge at " + approved)]},
+                            checks={sha("a"): (green(), [])})
+            cand, why = mt.evaluate(gh, p, MAIN)
+            self.assertEqual(cand is not None, eligible, why)
+        # The Action's own comment carrying the head's sha approves nothing.
+        p = pr(7, sha("a"))
+        gh = FakeGitHub([p], {7: [comment(mt.WORKER_PREFIX + " OK to merge at " + sha("a"))]},
+                        checks={sha("a"): (green(), [])})
+        self.assertIn("no standing", mt.evaluate(gh, p, MAIN)[1])
+
+    def test_report_once_counts_only_the_owner(self):
+        gh = FakeGitHub()
+        run = mt.Run(gh, None, log=lambda *a: None)
+        marker = "<!-- merge-train-test:x -->"
+        gh.comments_[1033] = [comment("planted " + marker, login="mallory")]
+        run.report_once(marker, mt.WORKER_PREFIX + " something")
+        run.report_once(marker, mt.WORKER_PREFIX + " something")
+        posted = [w for w in gh.writes if w[1] == "issues/1033/comments"]
+        self.assertEqual(len(posted), 1)
+        self.assertTrue(posted[0][2]["body"].startswith("**Merge train (GitHub Action):**"))
+
+    def own_run_on_main(self, gh, status, conclusion, path=SELF, run_id=4242):
+        r = run_("merge-train", conclusion, status=status, run_id=run_id)
+        runs, statuses = gh.checks_[MAIN]
+        gh.checks_[MAIN] = (runs + [r], statuses)
+        gh.runs.setdefault(MAIN, []).append({"id": run_id, "path": path, "event": "schedule",
+                                             "head_sha": MAIN, "check_suite_id": suite_of(run_id)})
+
+    def test_own_pending_run_does_not_shield_a_failure(self):
+        # A train of one fails while this very run of the workflow is pending on its base: the
+        # failure is still the member's. A job of another workflow with the same name is not set
+        # aside, so then nobody is blamed (the base is not known good).
+        red = green() + [{"name": "test (ubuntu-latest, gcc)", "status": "completed", "conclusion": "failure"}]
+        for path, blamed in ((SELF, True), (".github/workflows/ci.yml", False)):
+            gh, run = TrainHandling.setup(self, [3], (red[1:], []))
+            self.own_run_on_main(gh, "in_progress", None, path=path)
+            run.run()
+            self.assertEqual(any(w[1] == "issues/3/comments" for w in gh.writes), blamed, path)
+            self.assertIn(("PATCH", "pulls/100", {"state": "closed"}), gh.writes)
+
+    def test_own_failed_run_does_not_make_main_red(self):
+        for path, built in ((SELF, True), (".github/workflows/ci.yml", False)):
+            p, cs = approved_pr(1, sha("1"))
+            gh = FakeGitHub([p], {1: cs}, checks={sha("1"): (green(), []), MAIN: (green(), [])})
+            self.own_run_on_main(gh, "completed", "failure", path=path)
+            logs = []
+            mt.Run(gh, None, log=logs.append).run()
+            self.assertEqual(any("is red" in l for l in logs), not built, logs)
+            self.assertEqual(any("train plan" in l for l in logs), built, logs)
+
+    def test_failing_streak(self):
+        f = lambda i, c, st="completed": {"id": i, "status": st, "conclusion": c}
+        self.assertEqual(mt.failing_streak([]), 0)
+        self.assertEqual(mt.failing_streak([f(3, "failure"), f(2, "failure"), f(1, "success")]), 2)
+        self.assertEqual(mt.failing_streak([f(1, "failure"), f(3, "success"), f(2, "failure")]), 0)
+        self.assertEqual(mt.failing_streak([f(4, None, "in_progress"), f(3, "failure")], 4), 1)
+        self.assertEqual(mt.failing_streak([f(3, "cancelled"), f(2, "failure")]), 0)
+
+    def test_failure_reported_once_after_a_streak(self):
+        gh = FakeGitHub()
+        run = mt.Run(gh, None, log=lambda *a: None)
+        run.main_seen = MAIN
+        prior = lambda n: [{"id": i, "path": SELF, "status": "completed", "conclusion": "failure"}
+                           for i in range(1, n + 1)]
+        gh.runs["x"] = prior(1)          # this would be the second failure in a row: not yet
+        mt.report_action_failure(run, RuntimeError("gh api GET pulls failed: HTTP 502"))
+        self.assertEqual(gh.writes, [])
+        gh.runs["x"] = prior(2)          # the third: reported, once
+        for _ in range(3):
+            mt.report_action_failure(run, RuntimeError("gh api GET pulls failed: HTTP 502"))
+        posted = [w for w in gh.writes if w[1] == "issues/1033/comments"]
+        self.assertEqual(len(posted), 1)
+        body = posted[0][2]["body"]
+        self.assertTrue(body.startswith("**Merge train (GitHub Action):** The merge train workflow has failed 3 runs"))
+        self.assertIn(mt.ACTION_FAILING_MARKER.format(sha=MAIN), body)
 
 
 if __name__ == "__main__":
