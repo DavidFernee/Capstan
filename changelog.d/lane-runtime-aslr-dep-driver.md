@@ -6,3 +6,8 @@
   `PT_GNU_STACK` (or, on macOS, no `MH_ALLOW_STACK_EXECUTION`) and no writable and executable
   segment, and so must every library the dynamic loader would load for it. Otherwise no executable is
   produced. Tested with C compilers that add `-no-pie`, `-z execstack` or a library without DEP.
+- The driver's library check reads the dynamic loader's list strictly: at most one vDSO line, no
+  control characters, and every listed library matched against the DT_NEEDED entries of the
+  executable and, transitively, its libraries, so a library path holding a newline cannot forge a
+  line (review of #1161). Tested with such a path, and with native executables that would load
+  libraries.

@@ -31,9 +31,11 @@ its own process again before `main` and refuses to run, with status 104, when AS
 any memory is both writable and executable, or when any loaded object lacks DEP; when it cannot
 tell, it refuses (`runtime/capstan_platform.h`; [docs/SPEC.md](docs/SPEC.md), "Memory and
 limits"). There is no switch to turn this off. A way to run a Capstan program, or to have one
-call a library, without these protections is a vulnerability: please report it. The native
-backend's executables are not yet position-independent
-([docs/NATIVE-BACKEND.md](docs/NATIVE-BACKEND.md), "ASLR and DEP").
+call a library, without these protections is a vulnerability: please report it. Known gaps,
+recorded in the specification's Annex E: the native backend's executables are not yet
+position-independent (E.1.2; [docs/NATIVE-BACKEND.md](docs/NATIVE-BACKEND.md), "ASLR and DEP"); a
+library named in `LD_PRELOAD`, `LD_AUDIT` or `DYLD_INSERT_LIBRARIES` runs before the check (E.1.3);
+and the CCAM native route and `--direct` make no start-up check (E.1.4).
 
 ## How to report
 
