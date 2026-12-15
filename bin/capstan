@@ -132,9 +132,14 @@ output_tmp=""
 trap 'rm -rf -- "$tmp"; if [[ -n "$output_tmp" ]]; then rm -rf -- "$output_tmp"; fi' EXIT
 case "$cmd" in
   debug|profile)
-    # ASLR and DEP are never turned off for either (decision 12 of 15 December 2026: no switch
-    # turns the check off; the tools fit the rule). gdb and lldb disable address randomisation by
-    # default, so it is switched back on before the program starts; perf changes nothing about the
+    # Neither command turns ASLR or DEP off (decision 12 of 15 December 2026: no switch turns
+    # the check off; the tools fit the rule). That is all they guarantee: the protections are
+    # enforced by the program's own start-up check, which refuses to run (status 104) without
+    # them, and that check is the backstop. gdb and lldb disable address randomisation by
+    # default, so it is switched back on here before the program starts; the order of these
+    # settings is only a default (a debugger's own scripts or its user can change the setting
+    # again, and the program then refuses to run), and any debugger can step past an in-process
+    # check once the program runs, as it can past any other code. perf changes nothing about the
     # process. The program is started through bin/capstan-launch, as by `capstan run`, so the
     # directories its arguments name are passed already open: gdb runs the launcher as its
     # exec-wrapper and takes control when it execs the program (same process, so the preopens'
@@ -142,18 +147,35 @@ case "$cmd" in
     [[ -z "$out" || "$cmd" == profile ]] || { echo "capstan debug: -o is an option of capstan profile (its data file)" >&2; exit 2; }
     [[ ${#files[@]} -gt 0 ]] || { echo "usage: capstan $cmd (file.cap... | program) [-- program args]" >&2; exit 2; }
     if [[ ${#files[@]} -eq 1 && "${files[0]}" != *.cap ]]; then
-      # A program already built (capstan build, capstan native --x64): run as it is.
+      # A program already built (capstan build, capstan native --x64): run as it is, once the
+      # driver's post-link check, where it has one, has passed it (ET_EXEC is the native
+      # backend's executable, which that check takes with --native).
       prog="${files[0]}"
       [[ -f "$prog" && -x "$prog" ]] || { echo "capstan $cmd: $prog is neither a .cap file nor an executable" >&2; exit 2; }
       [[ "$prog" == */* ]] || prog="./$prog"
+      if [[ "$dry_run" != 1 && -f "$ROOT/tools/aslr_dep_check.py" ]]; then
+        check_args=()
+        if [[ "$(head -c 18 -- "$prog" | od -An -tx1 | tr -d ' \n')" == 7f454c46020101*0200 ]]; then check_args=(--native); fi
+        python3 -I -S "$ROOT/tools/aslr_dep_check.py" ${check_args[@]+"${check_args[@]}"} "$prog" || {
+          echo "capstan $cmd: $prog lacks ASLR or DEP, so it is not started" >&2; exit 1; }
+      fi
+    elif [[ "$dry_run" == 1 ]]; then
+      # --dry-run compiles nothing: the program is named PROGRAM in what is printed.
+      prog=PROGRAM
+      echo "# PROGRAM: built from ${files[*]} as capstan build builds, with $([[ "$cmd" == debug ]] && echo "-Og -g" || echo "-O2 -g -fno-omit-frame-pointer")"
     else
-      # Built as `capstan build` builds, with the same hardening, plus debugging information:
-      # -Og for the debugger (it still optimises, so _FORTIFY_SOURCE stays in force), -O2 with
-      # frame pointers for the profiler (the code measured is the code `capstan build` makes).
+      # Built as `capstan build` builds, with the same compiler and hardening, plus debugging
+      # information: -Og for the debugger (it still optimises, so _FORTIFY_SOURCE stays in
+      # force), -O2 with frame pointers for the profiler (the code measured is the code
+      # `capstan build` makes).
       if [[ "$cmd" == debug ]]; then tool_cflags="${CFLAGS/-O2/-Og} -g"; else tool_cflags="$CFLAGS -g -fno-omit-frame-pointer"; fi
       "$CAPSTANC" build -o "$tmp/out.c" --stdlib "$STDLIB" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
-      "$CC" $tool_cflags $HARDEN_FLAGS "$tmp/out.c" -o "$tmp/prog"
-      # The driver's post-link check, where it has one, applies here as to every other link.
+      # Until the driver's static-pie link (#1171) and post-link check (#1161) are on main, these
+      # two steps follow whichever the driver has; once both are, they become unconditional
+      # (need_link_cc; "$LINK_CC" ...; check_output), as for `capstan build`.
+      link_cc="$CC"
+      if declare -F need_link_cc >/dev/null; then need_link_cc; link_cc="$LINK_CC"; fi
+      "$link_cc" $tool_cflags $HARDEN_FLAGS "$tmp/out.c" -o "$tmp/prog"
       if declare -F check_output >/dev/null; then check_output "$tmp/prog"; fi
       prog="$tmp/prog"
     fi
@@ -178,7 +200,7 @@ end
 if !$_isvoid($_exitsignal)
   quit 128 + $_exitsignal
 end
-bt
+bt 25
 quit 128 + $_siginfo.si_signo
 GDB
           tool+=(-nx -batch -x "$tmp/batch.gdb")
@@ -186,13 +208,15 @@ GDB
         tool+=(--args "$prog" ${progargs[@]+"${progargs[@]}"})
       else
         # lldb starts the program itself, with no exec-wrapper, so bin/capstan-launch cannot run
-        # between them: directories named by the program's arguments are not passed.
+        # between them: directories named by the program's arguments are not passed, and the
+        # program gets none (it fails closed; accepted by David, decision 14 of 15 December 2026).
         if [[ ${#progargs[@]} -gt 0 ]]; then
           echo "capstan debug: under lldb the directories the arguments name are not passed (bin/capstan-launch cannot run between lldb and the program); host_arg_directory and host_arg_parent give none" >&2
         fi
         tool=(lldb -O "settings set target.disable-aslr false")
         if [[ "$batch" == 1 ]]; then
-          tool+=(--batch -o "settings show target.disable-aslr" -o run -k "thread backtrace all"
+          # -x: no ~/.lldbinit, as gdb's -nx (a batch run is the same wherever it runs).
+          tool+=(-x --batch -o "settings show target.disable-aslr" -o run -k "thread backtrace -c 25"
                  -k "script import os; t = lldb.process.GetSelectedThread(); os._exit(128 + (t.GetStopReasonDataAtIndex(0) if t.GetStopReason() == lldb.eStopReasonSignal else 0))"
                  -o "script import os; os._exit(lldb.process.GetExitStatus())")
         fi

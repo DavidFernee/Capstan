@@ -31,8 +31,8 @@ LAUNCH = str(ROOT / "bin" / "capstan-launch")
 FORBIDDEN = ("disable-randomization on", "disable-aslr true", "setarch", "ADDR_NO_RANDOMIZE", "personality")
 
 
-def capstan(*args: str, timeout: float = 300) -> subprocess.CompletedProcess:
-    return subprocess.run([CAPSTAN, *args], capture_output=True, text=True, timeout=timeout)
+def capstan(*args: str, timeout: float = 300, env: dict | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run([CAPSTAN, *args], capture_output=True, text=True, timeout=timeout, env=env)
 
 
 def main() -> int:
@@ -102,11 +102,37 @@ def main() -> int:
             else:
                 passed += 1
 
-        # Real runs, where the debugger is installed.
+        # --dry-run compiles nothing: a .cap file that does not even parse is not looked at.
+        bad = tmp / "bad.cap"
+        bad.write_text("int main( {\n")
+        r = capstan("debug", "--dry-run", "--debugger", "gdb", str(bad), "--", "x")
+        lines = [ln for ln in r.stdout.splitlines() if not ln.startswith("#")]
+        if r.returncode != 0 or not r.stdout.startswith("# PROGRAM: built from") or \
+                [shlex.split(ln) for ln in lines] != [expected["gdb"][:expected["gdb"].index("--args")] + ["--args", "PROGRAM", "x"]]:
+            failures.append(f"debug --dry-run on a .cap file compiled it or printed {r.stdout!r} (status {r.returncode}): {r.stderr.strip()}")
+        else:
+            passed += 1
+        # lldb --batch reads no init file (-x), as gdb's batch file runs with -nx.
+        r = capstan("debug", "--dry-run", "--batch", "--debugger", "lldb", str(prog))
+        got = shlex.split(r.stdout)
+        if r.returncode != 0 or got[:4] != ["lldb", "-O", "settings set target.disable-aslr false", "-x"] or "--batch" not in got:
+            failures.append(f"debug --batch (lldb) built {got}")
+        else:
+            passed += 1
+
+        # Real runs, where the debugger is installed. In CI on Linux gdb must be there
+        # (ci.yml installs it for this shard), so its absence fails instead of skipping.
+        tools_dir = ROOT / "tests" / "tools"
+        # A hostile home: init files that turn randomisation off. Batch runs read none of them.
+        home = tmp / "home"
+        home.mkdir()
+        (home / ".gdbinit").write_text("set disable-randomization on\ndefine hook-run\nset disable-randomization on\nend\n")
+        (home / ".lldbinit").write_text("settings set target.disable-aslr true\n")
+        hostile = dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home))
         if platform.system() == "Linux" and shutil.which("gdb"):
             d = tmp / "d"
             d.mkdir()
-            r = capstan("debug", "--batch", str(ROOT / "tests" / "tools" / "debug_target.cap"), "--", str(d), "a b'*")
+            r = capstan("debug", "--batch", str(tools_dir / "debug_target.cap"), "--", str(d), "a b'*")
             out = r.stdout + r.stderr
             written = d / "written.txt"
             if r.returncode != 3:
@@ -117,33 +143,36 @@ def main() -> int:
                 failures.append(f"debug --batch: gdb did not report randomisation on: {out[-600:]}")
             else:
                 passed += 1
-            if Path("/proc/self/personality").exists() and shutil.which("cat"):
-                r = capstan("debug", "--batch", shutil.which("cat"), "--", "/proc/self/personality")
-                lines = [ln for ln in r.stdout.splitlines() if len(ln) == 8 and all(c in "0123456789abcdef" for c in ln)]
-                if r.returncode != 0 or not lines or int(lines[0], 16) & 0x0040000:
-                    failures.append(f"debug --batch: the inferior's personality is {lines} (status {r.returncode}); ADDR_NO_RANDOMIZE must be clear")
-                else:
-                    passed += 1
-            cc = os.environ.get("CC", "cc")
-            crash = tmp / "crash"
-            (tmp / "crash.c").write_text("int main(void) { volatile int *p = 0; return *p; }\n")
-            if subprocess.run(shlex.split(cc) + ["-g", str(tmp / "crash.c"), "-o", str(crash)]).returncode == 0:
-                r = capstan("debug", "--batch", str(crash))
-                if r.returncode != 139 or "#0" not in r.stdout + r.stderr:
-                    failures.append(f"debug --batch on a crash: status {r.returncode}, expected 139 with a backtrace")
-                else:
-                    passed += 1
-            else:
-                notes.append(f"skip  crash backtrace: {cc} cannot build the stand-in")
-        else:
-            notes.append("skip  debug --batch under gdb: gdb is not installed (the command line is checked above)")
-        if platform.system() == "Linux" and shutil.which("lldb") and Path("/proc/self/personality").exists():
-            r = capstan("debug", "--batch", "--debugger", "lldb", shutil.which("cat"), "--", "/proc/self/personality")
-            lines = [ln for ln in r.stdout.splitlines() if len(ln) == 8 and all(c in "0123456789abcdef" for c in ln)]
-            if r.returncode != 0 or not lines or int(lines[0], 16) & 0x0040000:
-                failures.append(f"debug --batch --debugger lldb: personality {lines} (status {r.returncode}); ADDR_NO_RANDOMIZE must be clear")
+            # Randomisation is on in the program itself, also with a hostile home: the program
+            # reads its own /proc/self/personality, beneath the directory the launcher passed.
+            if Path("/proc/self/personality").exists():
+                for label, env in (("", None), (" with a hostile home", hostile)):
+                    r = capstan("debug", "--batch", str(tools_dir / "read_arg_file.cap"), "--", "/proc/self/personality", env=env)
+                    words = [ln[:8] for ln in r.stdout.splitlines() if len(ln) >= 8 and all(c in "0123456789abcdef" for c in ln[:8])]
+                    if r.returncode != 0 or not words or int(words[0], 16) & 0x0040000:
+                        failures.append(f"debug --batch{label}: the program's personality is {words} (status {r.returncode}); ADDR_NO_RANDOMIZE must be clear: {(r.stdout + r.stderr)[-400:]}")
+                    else:
+                        passed += 1
+            # A stop on a signal (runaway recursion reaching the stack guard) gives a backtrace
+            # and 128 + SIGSEGV.
+            r = capstan("debug", "--batch", str(tools_dir / "debug_crash.cap"))
+            if r.returncode != 139 or "#0" not in r.stdout + r.stderr:
+                failures.append(f"debug --batch on a crash: status {r.returncode}, expected 139 with a backtrace")
             else:
                 passed += 1
+        elif platform.system() == "Linux" and os.environ.get("CI"):
+            failures.append("debug --batch under gdb: gdb is not installed, and CI is set (ci.yml installs it on Linux)")
+        else:
+            notes.append("skip  debug --batch under gdb: gdb is not installed (the command line is checked above)")
+        if platform.system() == "Linux" and shutil.which("lldb"):
+            # Under lldb no directory is passed (decision 14): the program gets none and says so.
+            for label, env in (("", None), (" with a hostile home", hostile)):
+                r = capstan("debug", "--batch", "--debugger", "lldb", str(tools_dir / "debug_target.cap"), "--", str(tmp), "x", env=env)
+                out = r.stdout + r.stderr
+                if r.returncode != 3 or "directory: none" not in out or "target.disable-aslr (boolean) = false" not in out:
+                    failures.append(f"debug --batch --debugger lldb{label}: status {r.returncode}: {out[-600:]}")
+                else:
+                    passed += 1
         else:
             notes.append("skip  debug --batch under lldb: lldb is not installed here (the command line is checked above)")
         if not shutil.which("perf"):

@@ -2825,7 +2825,8 @@ fi
 
 section "capstan debug and capstan profile: ASLR and DEP left on, the launcher in between"
 # Decision 12 of 15 December 2026: the tools fit the rule. The exact command lines are checked
-# everywhere; where gdb (or lldb) is installed, a program also runs to completion under it.
+# everywhere; where gdb (or lldb) is installed, programs also run under it. In CI on Linux gdb is
+# installed (ci.yml), and its absence fails the check.
 if out="$($PY "$ROOT/tests/tools/debug_profile.py" "$ROOT" 2>&1)"; then
   grep '^skip' <<<"$out" | sed 's/^/  /' || true; ok "$(tail -1 <<<"$out")"
 else bad "capstan debug and profile" "$out"; fi
