@@ -1,6 +1,6 @@
 - The native compiler compiles itself within a much smaller heap. The smallest limit under
   which it compiles itself (N5) is about 47 MiB, where it needed all of its 64 MiB budget, and
-  its peak under the 64 MiB limit is about 51 MiB. Near the heap limit (more than an eighth of
+  its peak under the 64 MiB limit is about 54 MiB. Near the heap limit (more than an eighth of
   it bumped), the native collector's sweep merges a run of two or more dead blocks into one
   block when its blocks average more than 48 bytes, or when it is longer than 256 bytes and
   its block sizes differ by more than 16; runs of short strings of about one size keep their
