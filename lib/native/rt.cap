@@ -1205,8 +1205,9 @@ void rt_gc_collect(int frame, int ret, int sp, bool want_full) {
     rt_mark_roots(frame, ret, sp, stack);
     if (!full && rt_word(RT_D_GEN_VERIFY) != 0) { rt_verify_minor(frame, ret, sp, stack); }
     // With generations off, marks are not sticky: the sweep clears them as it always did,
-    // and a full collection needs no pass of its own to clear them.
-    rt_sweep(rt_word(RT_D_GEN) == 0);
+    // and a full collection needs no pass of its own to clear them. Near the limit, every
+    // run of dead blocks merges (rt_sweep).
+    rt_sweep(rt_word(RT_D_GEN) == 0, near_limit);
     if (full) {
         rt_set_word(RT_D_LIVE_AT_FULL, rt_word(RT_D_LIVE));
         rt_set_word(RT_D_MINORS, 0);
@@ -1238,7 +1239,14 @@ void rt_check_sweep(int base, int end) {
 // (programs allocate the same sizes again, so exact-size reuse is the common case),
 // except that a run of 4 KiB or more becomes one large block any size can split. A run
 // that reaches the bump pointer gives its space back to it.
-void rt_sweep(bool clear_marks) {
+// Near the limit (merge: more than an eighth of it bumped, as rt_gc_collect decides), every
+// run of two or more dead blocks becomes one block. Blocks are never moved, so a heap near its
+// limit has only the holes between live blocks to offer: kept apart, the small dead blocks
+// between long-lived ones could serve only requests of their own sizes, and a request a
+// little larger than any of them would find no room while a third of the heap was free (a
+// self-compilation of the compiler within 64 MiB, N5). Far from the limit, exact-size reuse
+// is kept: it is faster, and the room above the heap serves the rest.
+void rt_sweep(bool clear_marks, bool merge) {
     int base = rt_word(RT_D_HEAP_BASE);
     int end = rt_word(RT_D_HEAP);
     int free = rt_word(RT_D_FREE_DESC);
@@ -1272,13 +1280,14 @@ void rt_sweep(bool clear_marks) {
             live += size;
             if (run != 0) {
                 // The dead blocks [run, p) go back on the free lists. A run of 4 KiB or
-                // more becomes one large block (rt_free_block). A shorter one keeps its
+                // more becomes one large block (rt_free_block), and near the limit any run
+                // of two or more blocks becomes one block of its size. A shorter one keeps its
                 // blocks, linked here in address order exactly as rt_free_block links one:
                 // every block of the run was walked just above, so each lies in
                 // [base, end), which rt_check_sweep showed to be in the heap, and each
                 // size is checked again to stay within the run. The list heads are the
                 // fixed words RT_D_FREE + 24 .. RT_D_FREE + RT_SMALL_BLOCK and RT_D_FREE.
-                if (p - run >= 4096) {
+                if (p - run >= 4096 || (merge && run + rt_peek(run + 8) != p)) {
                     rt_free_block(run, p - run);
                 } else {
                     int q = run;
