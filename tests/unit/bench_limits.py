@@ -5,7 +5,9 @@ In a scratch git repository holding a copy of bench/limits.py, a base ledger is 
 then changed. The check must accept an unchanged ledger and a ledger with a tighter row
 appended, and refuse: a row edited in place (its figure rewritten, so its own limit still
 agrees), a tighter later row deleted, a looser row appended, a limit that does not follow from
-its figure, a missing counter, an unknown backend, and an unreadable base.
+its figure, a missing counter, an unknown backend, and an unreadable base. Executed instructions
+(native only) follow their own rule, n + n // 20: a row by the rounded-up rule, an instructions
+row for a C backend and a missing native instructions row are refused.
 
   python3 -I tests/unit/bench_limits.py ROOT
 """
@@ -27,7 +29,7 @@ COUNTERS = ("allocated_bytes", "minor", "full")
 def row(date: str, bench: str, backend: str, counter: str, value: int, limit: int | None = None) -> str:
     sys.path.insert(0, str(ROOT / "bench"))
     import limits  # noqa: E402  (the module under test, for its rounding rule)
-    lim = limits.limit_of(value) if limit is None else limit
+    lim = limits.limit_of(value, counter) if limit is None else limit
     return "\t".join([date, "abcdef12", bench, backend, counter, str(value), str(lim)])
 
 
@@ -36,6 +38,7 @@ def main() -> int:
     for backend in BACKENDS:
         for counter in COUNTERS:
             base_rows.append(row("2026-12-13", "a", backend, counter, 1000))   # limit 1050
+    base_rows.append(row("2026-12-13", "a", "native", "instructions", 1000))   # limit 1050
     base_rows.append(row("2026-12-14", "a", "native", "allocated_bytes", 800))  # limit 840, tighter
     n = len(base_rows)
     cases = {
@@ -47,6 +50,10 @@ def main() -> int:
         "a limit that does not follow from its figure": (base_rows + [row("2026-12-15", "a", "c-gcc", "minor", 900, 1000)], False),
         "an unknown backend": (base_rows + [row("2026-12-15", "a", "c-tcc", "minor", 900)], False),
         "an unknown counter": (base_rows + [row("2026-12-15", "a", "native", "cycles", 900)], False),
+        "a tighter instructions row appended": (base_rows + [row("2026-12-15", "a", "native", "instructions", 990)], True),
+        "an instructions limit rounded up (1001: 1052, not 1051)": (base_rows + [row("2026-12-15", "a", "native", "instructions", 1001, 1052)], False),
+        "a looser instructions row appended": (base_rows + [row("2026-12-15", "a", "native", "instructions", 1001)], False),
+        "an instructions row for a C backend": (base_rows + [row("2026-12-15", "a", "c-gcc", "instructions", 900)], False),
     }
     failures = []
     env = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_") and k != "CAPSTAN_LIMITS_BASE"}
@@ -88,6 +95,12 @@ def main() -> int:
         r = check(git("rev-parse", "HEAD"))
         if r.returncode == 0 or "no full limit for c-clang" not in r.stdout:
             failures.append(f"a missing counter: accepted or not named: {r.stdout.strip()}")
+        ledger.write_text("\n".join(r for r in base_rows if "\tinstructions\t" not in r) + "\n")
+        git("add", "-A")
+        git("commit", "-q", "-m", "instructions missing")
+        r = check(git("rev-parse", "HEAD"))
+        if r.returncode == 0 or "no instructions limit for native" not in r.stdout:
+            failures.append(f"a missing instructions limit: accepted or not named: {r.stdout.strip()}")
         ledger.write_text("# comment\n" + "\n".join(base_rows) + "\n")
         for name, b in (("a base that is not a commit", "0" * 40), ("no base and no origin/main", None)):
             r = check(b)
@@ -105,7 +118,7 @@ def main() -> int:
     if failures:
         print("\n".join(failures))
         return 1
-    print(f"benchmark counter limits: {len(cases) + 3} ledger cases; edits, deletions, raises, a missing counter and an unreadable base are refused")
+    print(f"benchmark counter limits: {len(cases) + 4} ledger cases; edits, deletions, raises, a missing counter and an unreadable base are refused")
     return 0
 
 

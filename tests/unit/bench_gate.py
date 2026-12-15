@@ -6,7 +6,10 @@ The gate's measuring functions are run on small stand-in programs. A run that ex
 refused: a crash, a non-zero status, wrong output, no `gc:` line, two of them, a malformed or
 missing field, and counters that differ from one run to the next. The measured environment keeps
 no CAPSTAN_ setting but the statistics and the fixed heap limit, and the timing statistics and
-noise tolerance are those bench/gate.py states.
+noise tolerance are those bench/gate.py states. An instruction-counting run gives its figure only
+if its standard error is exactly one `count: instructions=N` line and every run agrees: anything
+else on standard error, a second count line, a malformed figure, wrong output, a non-zero status
+and figures that vary are refused; its environment is the heap limit and nothing else.
 
   python3 -I tests/unit/bench_gate.py ROOT
 """
@@ -73,6 +76,43 @@ def main() -> int:
         except gate.Refused:
             pass
 
+        # Instruction counts (native --count-instructions): exactness of standard error.
+        counts = {
+            "correct": "import sys\nprint('1')\nsys.stderr.write('count: instructions=1234\\n')\n",
+            "also a gc: line": f"import sys\nprint('1')\nsys.stderr.write({GOOD!r} + '\\ncount: instructions=1\\n')\n",
+            "a forged line first": "import sys\nprint('1')\nsys.stderr.write('count: instructions=1\\ncount: instructions=2\\n')\n",
+            "a forged line run into it": "import sys\nprint('1')\nsys.stderr.write('x count: instructions=2\\n')\n",
+            "no count line": "print('1')\n",
+            "no final newline": "import sys\nprint('1')\nsys.stderr.write('count: instructions=5')\n",
+            "a malformed figure": "import sys\nprint('1')\nsys.stderr.write('count: instructions=05\\n')\n",
+            "wrong output": "import sys\nprint('2')\nsys.stderr.write('count: instructions=5\\n')\n",
+            "non-zero status": "import sys\nprint('1')\nsys.stderr.write('count: instructions=5\\n')\nsys.exit(101)\n",
+            "an environment beyond the heap limit": ("import os, sys\nprint('1')\n"
+                                                     # Python itself may add LC_CTYPE (PEP 538), so that one is set aside.
+                                                     "names = sorted(k for k in os.environ if k != 'LC_CTYPE')\n"
+                                                     "sys.stderr.write('count: instructions=%d\\n' % (len(names) * 1000 + (os.environ.get('CAPSTAN_MAX_HEAP') != '1G')))\n"),
+            "figures that vary": ("import sys, pathlib\np = pathlib.Path(sys.argv[0]).with_suffix('.n')\n"
+                                  "n = int(p.read_text()) if p.exists() else 0\np.write_text(str(n + 1))\n"
+                                  "print('1')\nsys.stderr.write('count: instructions=%d\\n' % (10 + n))\n"),
+        }
+        for name, body in counts.items():
+            exe = tmp / ("count_" + "".join(c if c.isalnum() else "_" for c in name))
+            exe.write_text(f"#!{sys.executable} -I\n" + body)
+            exe.chmod(0o755)
+            try:
+                n = gate.measure_instructions(exe, b"1\n", 3)
+            except gate.Refused as e:
+                if name == "correct":
+                    failures.append(f"a correct instruction count was refused: {e}")
+                continue
+            if name == "an environment beyond the heap limit":
+                if n != 1000:
+                    failures.append(f"an instruction-counting run had an environment beyond CAPSTAN_MAX_HEAP=1G (figure {n})")
+            elif name != "correct":
+                failures.append(f"instruction count, {name}: gave {n}")
+            elif n != 1234:
+                failures.append(f"a correct instruction count gave {n}")
+
     saved = dict(os.environ)
     try:
         os.environ.update(CAPSTAN_GC_STRESS="1", CAPSTAN_GC_GEN="0", CAPSTAN_MAX_HEAP="64M", CAPSTAN_PREOPENS="x")
@@ -93,7 +133,7 @@ def main() -> int:
     if failures:
         print("\n".join(failures))
         return 1
-    print(f"benchmark gate: counters taken only from correct runs that agree; {len(stand_ins) - 1} kinds of bad run refused")
+    print(f"benchmark gate: counters taken only from correct runs that agree; {len(stand_ins) - 1 + len(counts) - 2} kinds of bad run refused")
     return 0
 
 
