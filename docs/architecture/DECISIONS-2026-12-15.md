@@ -55,3 +55,18 @@ run and inspected, not what it can express.
       (allocations, collections) and timed runs.
     - `capstan debug` starts gdb with randomisation left on, and `capstan profile` wraps `perf`.
     - Every refusal message says how to fix the environment.
+13. **Exact executed-instruction counting** (22:01). Valgrind's instruction count is lost under
+    decision 12, and it is not given up: the native backend gains an instrumented build that
+    counts every executed instruction of the program's own code exactly, with ASLR and DEP on and
+    no writable-and-executable memory. Benchmark instruction counts are gated with limits that
+    may only go down. Whether the C backend can be counted exactly is assessed separately.
+14. **lldb without pre-opened directories** (22:03). Under lldb, `capstan debug` cannot pass
+    the launcher's pre-opened directories, so the program gets none. That fails closed and is
+    accepted, with a message saying so.
+15. **macOS debug builds may be debugged** (22:03). Debug builds made by `capstan debug`, and
+    only those, carry the `com.apple.security.get-task-allow` entitlement, so that lldb can
+    attach to a program signed with the hardened runtime. `capstan build` never adds it.
+16. **The merge train stays a hand-run tool** (22:39). This replaces decision 7: the GitHub
+    Action (#1164) and its cache hardening (#1174) are closed, with their branches kept. No token,
+    environment or variable is created. The approval fix (#1169) goes ahead, because hand runs use
+    it too.
