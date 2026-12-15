@@ -1,0 +1,34 @@
+// expect: error[CWE-252]: '_x' holds the List<Saved> that two() returned, and on some path
+// spec: types.enum types.list
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// A list of results a call returned, held in a local that is never read whole.
+enum Result<T, E> { Ok(T value), Err(E error) }
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+Saved? maybe_save(int n) {
+    if (n < 0) { return none; }
+    return save(n);
+}
+Result<Saved, string> checked_save(int n) {
+    if (n > 100) { return Result.Err("too large"); }
+    return Result.Ok(save(n));
+}
+string describe(Saved s) {
+    match (s) {
+        case Written { return "written"; }
+        case Unchanged { return "unchanged"; }
+    }
+}
+List<Saved> two() {
+    List<Saved> xs = new List<Saved>();
+    xs.push(save(1));
+    xs.push(save(2));
+    return xs;
+}
+int main() {
+    List<Saved> _x = two();
+    return 0;
+}

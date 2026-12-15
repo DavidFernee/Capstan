@@ -1,0 +1,22 @@
+// expect: error[CWE-252]: the Saved that identity<Saved>() returns is ignored; match on it (in apply_twice<Saved>, made for the call at
+// expect-stage0: CWE-252
+// spec: types.enum decl.generic
+// A generic body refused for one instantiation: the error names the call that made it.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+string describe(Saved s) {
+    match (s) {
+        case Written { return "written"; }
+        case Unchanged { return "unchanged"; }
+    }
+}
+T identity<T>(T x) { return x; }
+void apply_twice<T>(T x) { identity(x); }
+int main() {
+    apply_twice(save(1));
+    apply_twice(3);
+    return 0;
+}
