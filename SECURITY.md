@@ -20,6 +20,23 @@ Confirmed findings are credited in the hall of fame of the Capstan Challenge
 The challenge is a draft, subject to funding for a foundation to administer the language, and
 offers no prize until that foundation announces it.
 
+## Platform protections
+
+Capstan and every program it compiles run only with address-space layout randomisation (ASLR)
+and data execution prevention (DEP), and never load or call a library without DEP (decisions 4
+and 5 of 15 December 2026). The driver builds every executable position-independent, with a
+non-executable stack and no segment both writable and executable, and refuses to produce one, or
+to link one against a library, that lacks them (`tools/aslr_dep_check.py`). Every program checks
+its own process again before `main` and refuses to run, with status 104, when ASLR is off, when
+any memory is both writable and executable, or when any loaded object lacks DEP; when it cannot
+tell, it refuses (`runtime/capstan_platform.h`; [docs/SPEC.md](docs/SPEC.md), "Memory and
+limits"). There is no switch to turn this off. A way to run a Capstan program, or to have one
+call a library, without these protections is a vulnerability: please report it. Known gaps,
+recorded in the specification's Annex E: the native backend's executables are not yet
+position-independent (E.1.2); a library named in `LD_PRELOAD`, `LD_AUDIT` or
+`DYLD_INSERT_LIBRARIES` runs before the check (E.1.3); and the CCAM native route and `--direct` make
+no start-up check (E.1.4).
+
 ## How to report
 
 Please use GitHub's private vulnerability reporting for this repository

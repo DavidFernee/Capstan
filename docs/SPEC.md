@@ -1379,9 +1379,15 @@ claimed to provide that property.
     libraries a program is linked against now (the C library and the loader) are checked every time it
     starts.
   What cannot be established is refused too (an unreadable `/proc`, an unknown system): the check fails
-  closed. There is no option or variable that turns it off. It does not hold against a hostile
-  environment: on Linux a library named in `LD_PRELOAD` or `LD_AUDIT` (on macOS, `DYLD_INSERT_LIBRARIES`)
-  runs before the check and can change what it sees (spec Annex E.1.3). It is in `runtime/capstan_platform.h` (the C
+  closed. Before that, `bin/capstan` builds every executable position-independent, with a non-executable
+  stack and no segment both writable and executable (on Linux `-fPIE -pie -Wl,-z,noexecstack -Wl,-z,relro
+  -Wl,-z,now`, also in the Makefile's toolchain builds; on macOS the linker's defaults), and after linking
+  checks the executable and every library the dynamic loader would load for it (`tools/aslr_dep_check.py`):
+  if any lacks ASLR or DEP, no executable is produced and nothing is run. On macOS, system libraries exist
+  only in the dyld shared cache, so they are checked when the program starts. There is no option or variable
+  that turns it off. It does not hold against a hostile environment: on Linux a library named in
+  `LD_PRELOAD` or `LD_AUDIT` (on macOS, `DYLD_INSERT_LIBRARIES`) runs before the check and can change what it
+  sees (spec Annex E.1.3). It is in `runtime/capstan_platform.h` (the C
   runtime). The native backend's executables do not make it yet (spec Annex E.1.2). The language
   has no foreign-function interface and neither runtime loads a library after start-up (no `dlopen`); any
   facility that later loads or calls a library must refuse one without DEP in the same way. Programs that

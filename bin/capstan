@@ -35,8 +35,24 @@ LAUNCH=(python3 -I -S "$ROOT/bin/capstan-launch")
 STDLIB="$ROOT/lib/std"
 CC="${CC:-cc}"
 CFLAGS="-O2 -std=gnu11 -w -I$ROOT/runtime"
+# ASLR and DEP are mandatory (decisions 4 and 5 of 15 December 2026): every executable is
+# position-independent, with a non-executable stack and no segment both writable and executable.
+# On Linux the flags say so explicitly (and relocations are read-only after start-up); on macOS
+# PIE and a non-executable stack are the linker's defaults, and nothing here turns them off.
+# Whatever the C compiler does with them, check_output below refuses an executable, or a library
+# it would load, that lacks them; the program checks its own process again before main.
 HARDEN_FLAGS="-fstack-protector-strong -fPIE -fno-optimize-sibling-calls"
-if [[ "$(uname -s)" == "Linux" ]]; then HARDEN_FLAGS="$HARDEN_FLAGS -pie -D_FORTIFY_SOURCE=2"; fi
+if [[ "$(uname -s)" == "Linux" ]]; then HARDEN_FLAGS="$HARDEN_FLAGS -pie -D_FORTIFY_SOURCE=2 -Wl,-z,noexecstack -Wl,-z,relro -Wl,-z,now"; fi
+# check_output [--native] FILE: refuse (delete FILE, status 1) unless FILE and every library it
+# would load have ASLR and DEP (tools/aslr_dep_check.py says what is checked).
+check_output() {
+  local file="${*: -1}"
+  if ! python3 -I -S "$ROOT/tools/aslr_dep_check.py" "$@"; then
+    rm -f -- "$file"
+    echo "capstan: no executable was produced" >&2
+    exit 1
+  fi
+}
 
 if [[ ! -x "$ROOT/build/capstanc" ]]; then
   echo "capstan: bootstrapping the compiler (first run)..." >&2
@@ -124,14 +140,18 @@ case "$cmd" in
   build)
     [[ -n "$out" ]] || { echo "capstan build: needs -o program" >&2; exit 2; }
     "$CAPSTANC" build -o "$tmp/out.c" --stdlib "$STDLIB" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
-    "$CC" $CFLAGS $HARDEN_FLAGS "$tmp/out.c" -o "$out" ;;
+    "$CC" $CFLAGS $HARDEN_FLAGS "$tmp/out.c" -o "$tmp/prog"
+    check_output "$tmp/prog"
+    mv -f -- "$tmp/prog" "$out" ;;
   run)
     "$CAPSTANC" build -o "$tmp/out.c" --stdlib "$STDLIB" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
     "$CC" $CFLAGS $HARDEN_FLAGS "$tmp/out.c" -o "$tmp/prog"
+    check_output "$tmp/prog"
     "${LAUNCH[@]}" "$tmp/prog" ${progargs[@]+"${progargs[@]}"} ;;
   test)
     "$CAPSTANC" test -o "$tmp/out.c" --stdlib "$STDLIB" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
     "$CC" $CFLAGS $HARDEN_FLAGS "$tmp/out.c" -o "$tmp/tests"
+    check_output "$tmp/tests"
     "$tmp/tests" ;;
   native)
     [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]] || {
@@ -162,6 +182,7 @@ case "$cmd" in
       done
       "$CAPSTANC" native -o "$tmp/prog" --rt "$ROOT/lib/native/rt.cap" --stdlib "$STDLIB" --root "$x64_root" ${flags[@]+"${flags[@]}"} ${x64_files[@]+"${x64_files[@]}"}
       chmod 755 "$tmp/prog"
+      check_output --native "$tmp/prog"
       mv -f -- "$tmp/prog" "$out"
       exit 0
     fi
@@ -197,6 +218,7 @@ case "$cmd" in
       "$ROOT/tools/native_driver.cap"
     fi
     "$CC" $CFLAGS $HARDEN_FLAGS "$tmp/native-driver.c" -o "$tmp/native-driver"
+    check_output "$tmp/native-driver"
     workspace_root="${workspace_root:-$(pwd -P)}"
     workspace_root="$(cd "$workspace_root" 2>/dev/null && pwd -P)" || {
       echo "capstan native: workspace root must be an existing directory" >&2
@@ -230,15 +252,17 @@ case "$cmd" in
     fi
     "${LAUNCH[@]}" "$tmp/native-driver" --root "$workspace_root" -o "$tmp/out.s" ${flags[@]+"${flags[@]}"} ${native_files[@]+"${native_files[@]}"}
     "${AS:-as}" --64 "$tmp/out.s" -o "$tmp/out.o"
-    "${LD:-ld}" -o "$out" "$tmp/out.o"
-    if readelf -l "$out" | grep -q "INTERP"; then
+    "${LD:-ld}" -z noexecstack -o "$tmp/prog" "$tmp/out.o"
+    if readelf -l "$tmp/prog" | grep -q "INTERP"; then
       echo "capstan native: linked ELF unexpectedly has a dynamic interpreter" >&2
       exit 1
     fi
-    if [[ -n "$(nm -u "$out")" ]]; then
+    if [[ -n "$(nm -u "$tmp/prog")" ]]; then
       echo "capstan native: linked ELF has undefined external symbols" >&2
       exit 1
     fi
+    check_output --native "$tmp/prog"
+    mv -f -- "$tmp/prog" "$out"
     ;;
   *) echo "usage: capstan (run|build|test|check|native|fmt|lsp) file.cap... [-o program] [--release] [--strict] [--check]" >&2; exit 2 ;;
 esac
