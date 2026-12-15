@@ -1,6 +1,6 @@
 // spec: builtins.crypto
 // Runs Seachest's CPU-jitter noise source through the module's own SP 800-90B health
-// tests at the module's own H (SC_ENTROPY_H): the start-up test, then the continuous
+// tests at the module's own H on this platform (sc_entropy_h()): the start-up test, then the continuous
 // tests while conditioning, as seachest_open() does. Reads one line: the number of
 // conditioned 64-byte blocks to make after start-up. Prints the cutoffs, the result,
 // the calibration (quantum and steps), and a histogram of the raw samples
@@ -19,7 +19,8 @@ void main() {
     // The calibration a fresh source chooses here, for the record.
     ScJitter j = sc_jitter_open();
     List<int> prof = sc_jitter_profile(j);
-    ScEntropy e = sc_entropy_new(SC_ENTROPY_H);
+    int h = sc_entropy_h();
+    ScEntropy e = sc_entropy_new(h);
     List<int> hist = new List<int>();
     for (int i = 0; i < 256; i += 1) { hist.push(0); }
     List<int> start = sc_noise_samples(j, 1024);
@@ -32,7 +33,7 @@ void main() {
         List<int> out = sc_entropy_condition(e, s);
         if (out.len() == 64) { made += 1; } else { ok = false; }
     }
-    println("H " + to_text(SC_ENTROPY_H) + " rct " + to_text(sc_entropy_rct_cutoff(SC_ENTROPY_H)) + " apt " + to_text(sc_entropy_apt_cutoff(SC_ENTROPY_H))
+    println("H " + to_text(h) + " rct " + to_text(sc_entropy_rct_cutoff(h)) + " apt " + to_text(sc_entropy_apt_cutoff(h))
         + " per-block " + to_text(sc_entropy_samples_needed(e)) + " quantum " + to_text(prof[0]) + " steps " + to_text(prof[1]));
     if (ok) { println("health passed " + to_text(made)); } else { println("health failed " + sc_entropy_reason(e)); }
     List<string> parts = new List<string>();

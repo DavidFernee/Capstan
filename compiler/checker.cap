@@ -1196,6 +1196,7 @@ List<string> c_vocab_rows() {
     v.push("cap_sar");                       // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
     v.push("cap_sar_proved");                // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
     v.push("cap_seachest_clock_ns");         // runtime function (capstan_rt.h): Seachest or secret handling
+    v.push("cap_seachest_darwin");           // runtime function (capstan_rt.h): Seachest or secret handling
     v.push("cap_seachest_fail_closed");      // runtime function (capstan_rt.h): Seachest or secret handling
     v.push("cap_seachest_jitter_steps");     // runtime function (capstan_rt.h): Seachest or secret handling
     v.push("cap_seachest_process_flags");    // runtime function (capstan_rt.h): Seachest or secret handling
@@ -4847,6 +4848,7 @@ List<string> builtin_names() {
     b.push("hash"); b.push("hash_verify"); b.push("hash_password"); b.push("verify_password"); b.push("needs_rehash");
     b.push("os_random_bytes"); b.push("seachest_fail_closed"); b.push("seachest_process_flags");
     b.push("seachest_code_block"); b.push("seachest_code_digest"); b.push("seachest_clock_ns"); b.push("seachest_jitter_steps");
+    b.push("seachest_darwin");
     b.push("seachest_test_build");
     b.push("escape_csv"); b.push("c_ident"); b.push("c_digits"); b.push("c_string");
     b.push("bytes"); b.push("bytes_of_text"); b.push("bytes_of_list"); b.push("byte_buffer");
@@ -6111,6 +6113,20 @@ Type check_call(Checker c, Node e) {
         bool source = file_in_seachest(c, e.file) && at.slice(dir_end(at), at.len()) == "jitter.cap";
         if (!source && !seachest_tests_granted(c, e.file)) {
             error_at(c.ctx, e, "CWE-284", "seachest_jitter_steps() is internal to Seachest");
+        }
+        return mk_type(TY_INT);
+    }
+    if (f == "seachest_darwin") {
+        // 1 when the program runs on macOS (Darwin, any architecture), else 0: Seachest credits
+        // its CPU-jitter noise source with 2 bits per sample there and 3 elsewhere (David's
+        // decision of 14 December 2026; lib/seachest/selftest.cap, sc_entropy_h). The C runtime
+        // answers 1 when the C compiler defines __APPLE__ or __MACH__, and otherwise asks
+        // uname() at run time (a failure counts as Darwin); the native runtime, which targets
+        // only Linux, always 0. No argument, environment variable or program text chooses it. Only Seachest may call it, and Seachest's tests in a build that passes
+        // --seachest-tests.
+        want_args(c, e, 0, 0, f);
+        if (!file_in_seachest(c, e.file) && !seachest_tests_granted(c, e.file)) {
+            error_at(c.ctx, e, "CWE-284", "seachest_darwin() is internal to Seachest");
         }
         return mk_type(TY_INT);
     }
@@ -14454,7 +14470,7 @@ export string blocks_builtin(string f) {
     // entropy source, which may wait.
     if (f == "hash" || f == "hash_verify" || f == "verify_password" || f == "needs_rehash") { return ""; }
     if (f == "seachest_process_flags" || f == "seachest_code_block" || f == "seachest_code_digest" || f == "seachest_clock_ns") { return ""; }
-    if (f == "seachest_jitter_steps" || f == "seachest_test_build" || f == "seachest_fail_closed") { return ""; }
+    if (f == "seachest_jitter_steps" || f == "seachest_test_build" || f == "seachest_fail_closed" || f == "seachest_darwin") { return ""; }
     if (f == "args" || f == "secret_env" || f == "host_env" || f == "env_get" || f == "host_arg_address" || f == "net_address") { return ""; }
     if (f == "host_clock" || f == "host_boot_clock" || f == "host_wall_clock" || f == "clock_now_ms" || f == "boot_clock_now_ms" || f == "wall_clock_read") { return ""; }
     if (f == "net_deadline_after" || f == "net_deadline_left_ms" || f == "host_tcp" || f == "host_tcp4" || f == "host_udp" || f == "host_udp4") { return ""; }
