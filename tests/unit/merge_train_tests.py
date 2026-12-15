@@ -2,6 +2,8 @@
 """Unit tests for the merge train (tools/merge_train/merge_train.py), against a fake GitHub and,
 for the build step, real git repositories in a temporary directory. No network."""
 import base64
+import datetime
+import json
 import importlib.util
 import os
 import subprocess
@@ -53,7 +55,8 @@ FULL = tuple("test (%s, %s)" % (p, sh) for p in ("ubuntu-latest, gcc", "ubuntu-l
 
 
 def green(names=("test (ubuntu-latest, gcc)", "supply-chain")):
-    return [{"name": n, "status": "completed", "conclusion": "success"} for n in names]
+    return [{"name": n, "status": "completed", "conclusion": "success", "app": {"slug": "github-actions"}}
+            for n in names]
 
 
 WORKFLOW_FILES = {
@@ -220,6 +223,10 @@ class PureDecisions(unittest.TestCase):
         for f in ("CLAUDE.md", "AGENTS.md", ".github/copilot-instructions.md", "lib/hol/replay.cap"):
             self.assertEqual(mt.touches_excluded([f]), [f])
         self.assertEqual(mt.touches_excluded(["docs/CLAUDE.md.txt", ".github/dependabot.yml"]), [])
+        # The merge train's own code runs with the token: David merges changes to it.
+        for f in ("tools/merge_train/merge_train.py", "tools/merge_train/requirements.txt",
+                  "tools/merge_train/README.md"):
+            self.assertEqual(mt.touches_excluded([f]), [f])
 
     def test_holds(self):
         self.assertEqual(mt.hold_reason(pr(1, "a", draft=True), []), "draft")
@@ -292,6 +299,10 @@ class PureDecisions(unittest.TestCase):
         self.assertEqual(mt.checks_state(green(), [{"state": "error", "context": "c"}]), "red")
         tout = green() + [{"name": "x", "status": "completed", "conclusion": "timed_out"}]
         self.assertEqual(mt.checks_state(tout, []), "red")
+        # supply-chain counts only from GitHub Actions: any app can post a check run of any name.
+        for app in (None, {}, {"slug": "mallory-ci"}):
+            forged = [dict(r, app=app) if r["name"] == "supply-chain" else r for r in green()]
+            self.assertEqual(mt.checks_state(forged, []), "missing", app)
 
     def test_batch_option(self):
         self.assertEqual((mt.BATCH, mt.MAX_BATCH), (6, 8))
@@ -2216,6 +2227,357 @@ class ActionMode(unittest.TestCase):
         body = posted[0][2]["body"]
         self.assertTrue(body.startswith("**Merge train (GitHub Action):** The merge train workflow has failed 3 runs"))
         self.assertIn(mt.ACTION_FAILING_MARKER.format(sha=MAIN), body)
+
+
+class OneWorkerAndPrivilege(unittest.TestCase):
+    """S3: only the Action acts. B1: where the token can be reached, the tool regenerates nothing
+    and runs no repository code; a prepared build is taken only after checks in pure git."""
+
+    def main_exits(self, argv, env=None):
+        import contextlib, io
+        old = dict(os.environ)
+        try:
+            os.environ.pop("GITHUB_ACTIONS", None)
+            os.environ.update(env or {})
+            with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
+                mt.main(argv)
+            return err.getvalue()
+        finally:
+            os.environ.clear()
+            os.environ.update(old)
+
+    def test_acting_needs_the_action(self):
+        self.assertIn("only the GitHub Action acts", self.main_exits([]))
+        self.assertIn("only the GitHub Action acts", self.main_exits(["--as-action", "--prebuilt", "x"]))
+        self.assertIn("only the GitHub Action acts",
+                      self.main_exits(["--prebuilt", "x"], {"GITHUB_ACTIONS": "true"}))
+        self.assertIn("only with --prebuilt", self.main_exits(["--as-action"], {"GITHUB_ACTIONS": "true"}))
+        self.assertIn("only with --prebuilt", self.main_exits(["--as-action", "--emergency-manual-run"],
+                                                             {"GITHUB_ACTIONS": "true"}))
+        self.assertIn("--prepare-dir only with --dry-run",
+                      self.main_exits(["--prepare-dir", "x", "--emergency-manual-run"]))
+
+    def captured_main(self, argv, env):
+        seen = {}
+
+        class FakeRun:
+            def __init__(self, gh, repo_dir, **kw):
+                seen.update(kw, gh=gh)
+                self.events, self.main_seen = [], None
+
+            def check_token_expiry(self):
+                seen["checked_expiry"] = True
+
+            def run(self):
+                pass
+
+            def summary_markdown(self, dry_run=False):
+                return ""
+        old_env, old_run, old_lock = dict(os.environ), mt.Run, mt.acquire_lock
+        try:
+            os.environ.update(env)
+            mt.Run, mt.acquire_lock = FakeRun, (lambda d: None if False else open(os.devnull))
+            self.assertEqual(mt.main(argv), 0)
+        finally:
+            mt.Run, mt.acquire_lock = old_run, old_lock
+            os.environ.clear()
+            os.environ.update(old_env)
+            mt.use_identity(False)
+        return seen
+
+    def test_the_action_never_regenerates(self):
+        seen = self.captured_main(["--as-action", "--prebuilt", "/nonexistent"], {"GITHUB_ACTIONS": "true"})
+        self.assertEqual((seen["regen"], seen["prebuilt"]), (False, "/nonexistent"))
+        self.assertTrue(seen["checked_expiry"])
+        self.assertFalse(mt.Run(FakeGitHub(), None, regen=True, prebuilt="d").regen)
+        # The emergency hand run behaves as before (it runs on the session's own machine).
+        seen = self.captured_main(["--emergency-manual-run"], {})
+        self.assertTrue(seen["regen"])
+
+    def test_regenerators_get_no_token(self):
+        recorded = []
+        real = subprocess.run
+
+        def spy(cmd, *a, **kw):
+            recorded.append((cmd, kw.get("env")))
+            if cmd[0] == "git":
+                return real(cmd, *a, **kw)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        t = tmp.name
+        git(t, "init", "-q", "-b", "main", t)
+        git(t, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "x")
+        try:
+            mt.subprocess.run = spy
+            os.environ["GH_TOKEN"] = "secret-value"
+            mt.regenerate(t, log=lambda *a: None)
+        finally:
+            mt.subprocess.run = real
+            os.environ.pop("GH_TOKEN", None)
+        children = [(c, e) for c, e in recorded if c[0] != "git"]
+        self.assertTrue(children)
+        for cmd, env in children:
+            self.assertIsNotNone(env, cmd)
+            self.assertFalse(set(env) & mt.TOKEN_ENV, cmd)
+
+    def test_privileged_source_runs_no_repository_code(self):
+        # merge_train.py's subprocesses are git and gh, except the regen step (make and the
+        # generators). That step is reached only through regenerate(), which the privileged path
+        # never calls (test_prepared_build_runs_only_git checks it end to end).
+        import ast
+        src = open(os.path.join(ROOT, "tools", "merge_train", "merge_train.py"), encoding="utf-8").read()
+        tree = ast.parse(src)
+        for fn in [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)]:
+            for call in [c for c in ast.walk(fn) if isinstance(c, ast.Call)]:
+                f = call.func
+                if isinstance(f, ast.Attribute) and f.attr in ("run", "Popen", "call", "check_output",
+                                                               "check_call", "system") \
+                        and isinstance(f.value, ast.Name) and f.value.id in ("subprocess", "os"):
+                    arg = call.args[0] if call.args else None
+                    first = arg.elts[0] if isinstance(arg, ast.List) and arg.elts else None
+                    prog = first.value if isinstance(first, ast.Constant) else None
+                    if fn.name == "regenerate":
+                        continue
+                    if fn.name == "_call":   # gh api: cmd = ["gh", "api", ...]
+                        self.assertIn('["gh", "api"', ast.get_source_segment(src, fn))
+                        continue
+                    self.assertIn(prog, ("git", "gh"), "%s runs %s" % (fn.name, ast.dump(arg)[:80]))
+
+
+class PreparedBuild(unittest.TestCase):
+    """The Action's two jobs: the prepare job's hand-on, taken by the privileged job only if its
+    merges, redone in pure git, have the same tree, and the regen commit changes only reports."""
+
+    setUp, tearDown, members = LocalBuild.setUp, LocalBuild.tearDown, LocalBuild.members
+
+    def prepare(self, ns=(1, 2), regen_files=(("docs/CONFORMANCE.md", "generated\n"),), tamper=None):
+        d = os.path.join(self.tmp.name, "prepared")
+        batch = self.members(list(ns))
+        wt, merged, conflicts, _ = mt.build_train_locally(self.clone, self.main, batch,
+                                                          log=lambda *a: None, regen=False)
+        try:
+            for k, v in (("user.name", "t"), ("user.email", "t@example.invalid")):
+                git(wt, "config", k, v)
+            if tamper:
+                tamper(wt)
+            note = None
+            if regen_files:
+                for name, text in regen_files:
+                    os.makedirs(os.path.dirname(os.path.join(wt, name)) or wt, exist_ok=True)
+                    with open(os.path.join(wt, name), "w") as f:
+                        f.write(text)
+                    git(wt, "add", name)
+                git(wt, "commit", "-q", "-m", "regen")
+                note = {"files": [n for n, _ in regen_files], "commit": "x"}
+            plan = mt.write_prepared(d, wt, self.main, batch, merged, note)
+        finally:
+            git(self.clone, "worktree", "remove", "--force", wt)
+        return d, plan
+
+    def privileged(self, d, ns=(1, 2)):
+        clone2 = os.path.join(self.tmp.name, "clone2")
+        if not os.path.isdir(clone2):
+            git(self.tmp.name, "clone", "-q", self.origin, clone2)
+        gh = FakeGitHub(main=self.main)
+        run = mt.Run(gh, clone2, log=lambda *a: None, regen=True, today="2026-12-01", prebuilt=d)
+        run.candidates = lambda main_sha, only=None: self.members(list(ns))
+        recorded, real = [], subprocess.run
+
+        def spy(cmd, *a, **kw):
+            recorded.append(list(cmd))
+            return real(cmd, *a, **kw)
+        mt.subprocess.run = spy
+        try:
+            run.build(self.main)
+        finally:
+            mt.subprocess.run = real
+        return gh, run, recorded
+
+    def branch(self):
+        return git(self.origin, "for-each-ref", "--format=%(refname)", "refs/heads/train/")
+
+    def test_prepared_build_runs_only_git(self):
+        d, plan = self.prepare()
+        self.assertIsNotNone(plan["regen"])
+        gh, run, recorded = self.privileged(d)
+        self.assertTrue(recorded)
+        self.assertEqual({c[0] for c in recorded}, {"git"}, [c for c in recorded if c[0] != "git"])
+        self.assertEqual(self.branch(), "refs/heads/train/2026-12-01-1")
+        head = git(self.origin, "rev-parse", "train/2026-12-01-1")
+        # Its own merges (not the prepare job's commits), then a regen commit with the report.
+        self.assertNotEqual(head, plan["regen"])
+        self.assertEqual(git(self.origin, "rev-parse", head + "^^{tree}"), git(self.clone, "rev-parse", plan["merged"] + "^{tree}"))
+        self.assertEqual(git(self.origin, "show", head + ":docs/CONFORMANCE.md"), "generated")
+        self.assertEqual(git(self.origin, "diff", "--name-only", head + "^", head), "docs/CONFORMANCE.md")
+        self.assertIn(("POST", "pulls"), [(w[0], w[1]) for w in gh.writes])
+
+    def test_without_a_regen_commit(self):
+        d, plan = self.prepare(regen_files=())
+        self.assertIsNone(plan["regen"])
+        gh, run, _ = self.privileged(d)
+        head = git(self.origin, "rev-parse", "train/2026-12-01-1")
+        self.assertEqual(git(self.origin, "rev-parse", head + "^{tree}"), git(self.clone, "rev-parse", plan["merged"] + "^{tree}"))
+
+    def rejected(self, d, ns=(1, 2), why=None):
+        gh, run, _ = self.privileged(d, ns)
+        self.assertEqual(self.branch(), "")
+        self.assertNotIn(("POST", "pulls"), [(w[0], w[1]) for w in gh.writes])
+        if why:
+            reports = [w for w in gh.writes if w[1] == "issues/1033/comments"]
+            self.assertEqual(len(reports), 1)
+            self.assertIn(why, reports[0][2]["body"])
+        return run
+
+    def test_regen_touching_other_files_is_rejected(self):
+        for files in ((("docs/CONFORMANCE.md", "g\n"), ("Makefile", "evil\n")),
+                      (("a.txt", "changed\n"),)):
+            d, _ = self.prepare(regen_files=files)
+            self.rejected(d, why="not a generated report")
+
+    def test_regen_as_symlink_is_rejected(self):
+        d = os.path.join(self.tmp.name, "prepared")
+        batch = self.members([1, 2])
+        wt, merged, _, _ = mt.build_train_locally(self.clone, self.main, batch, log=lambda *a: None, regen=False)
+        try:
+            for k, v in (("user.name", "t"), ("user.email", "t@example.invalid")):
+                git(wt, "config", k, v)
+            os.makedirs(os.path.join(wt, "docs"))
+            os.symlink("/etc/passwd", os.path.join(wt, "docs", "CONFORMANCE.md"))
+            git(wt, "add", "docs/CONFORMANCE.md")
+            git(wt, "commit", "-q", "-m", "regen")
+            mt.write_prepared(d, wt, self.main, batch, merged, {"files": ["docs/CONFORMANCE.md"], "commit": "x"})
+        finally:
+            git(self.clone, "worktree", "remove", "--force", wt)
+        self.rejected(d, why="mode 120000")
+
+    def test_tampered_merge_is_rejected(self):
+        def tamper(wt):
+            with open(os.path.join(wt, "b.txt"), "w") as f:
+                f.write("tampered\n")
+            git(wt, "commit", "-q", "-am", "sneak")
+        d, _ = self.prepare(tamper=tamper)
+        self.rejected(d, why="does not have this merge's tree")
+
+    def test_plan_for_other_members_builds_nothing(self):
+        d, _ = self.prepare(ns=(1,))
+        run = self.rejected(d, ns=(1, 2))
+        self.assertTrue(any(k == "idle" and "no prepared build" in t for k, t in run.events))
+
+    def test_no_hand_on_builds_nothing(self):
+        run = self.rejected(os.path.join(self.tmp.name, "missing"))
+        self.assertTrue(any(k == "idle" for k, _ in run.events))
+
+    def test_malformed_plan_is_ignored(self):
+        d, plan = self.prepare()
+        for bad in ({}, dict(plan, main="x"), dict(plan, regen=5), dict(plan, batch=[[1, "zz"]]), []):
+            with open(os.path.join(d, mt.PLAN_FILE), "w") as f:
+                json.dump(bad, f)
+            self.assertIsNone(mt.load_prepared(d), bad)
+
+
+class TokenAndOrphans(unittest.TestCase):
+    def test_parse_token_expiry(self):
+        resp = "HTTP/2.0 200 OK\r\nGithub-Authentication-Token-Expiration: 2027-03-15 12:00:00 UTC\r\n\r\n{}"
+        self.assertEqual(mt.parse_token_expiry(resp).isoformat(), "2027-03-15T12:00:00+00:00")
+        self.assertEqual(mt.parse_token_expiry(
+            "HTTP/2.0 200 OK\ngithub-authentication-token-expiration: 2027-03-15 12:00:00 +1100\n\n{}"
+        ).isoformat(), "2027-03-15T12:00:00+11:00")
+        self.assertIsNone(mt.parse_token_expiry("HTTP/2.0 200 OK\nx: y\n\n{\"github-authentication-token-expiration: 2027-01-01 00:00:00 UTC\"}"))
+        with self.assertRaises(ValueError):
+            mt.parse_token_expiry("HTTP/2.0 200 OK\ngithub-authentication-token-expiration: soon\n\n")
+
+    def test_expiry_warning_once(self):
+        import contextlib, io
+        now = datetime.datetime(2027, 3, 5, tzinfo=datetime.timezone.utc)
+        for expiry, warned in ((now + datetime.timedelta(days=10), True),
+                               (now + datetime.timedelta(days=40), False), (None, False)):
+            gh = FakeGitHub()
+            gh.token_expiry = lambda e=expiry: e
+            run = mt.Run(gh, None, log=lambda *a: None, now=now)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                run.check_token_expiry()
+                run.check_token_expiry()
+            self.assertEqual("::warning::" in out.getvalue(), warned)
+            posted = [w for w in gh.writes if w[1] == "issues/1033/comments"]
+            self.assertEqual(len(posted), 1 if warned else 0)
+
+    def test_orphaned_train_branches_are_deleted(self):
+        gh, run = TrainHandling.setup(self, [1], (green() + [
+            {"name": "x", "status": "queued", "conclusion": None}], []))
+        refs = ["train/2026-12-01-1", "train/2026-11-30-2", "train/2026-11-30-3",
+                "train/reports-at-6fffd736", "train/2026-11-30-3x"]   # not the tool's: kept
+        get_all = gh.get_all
+
+        def listing(path, **kw):
+            if path == "git/matching-refs/heads/train":
+                return [{"ref": "refs/heads/" + r} for r in refs]
+            return get_all(path, **kw)
+        gh.get_all = listing
+        run.run()
+        deleted = [w[1] for w in gh.writes if w[0] == "DELETE"]
+        self.assertEqual(deleted, ["git/refs/heads/train/2026-11-30-2", "git/refs/heads/train/2026-11-30-3"])
+
+
+class WorkflowPinned(unittest.TestCase):
+    """S5: .github/workflows/merge-train.yml keeps the properties the security review relies on."""
+
+    def setUp(self):
+        import yaml
+        self.path = os.path.join(ROOT, ".github", "workflows", "merge-train.yml")
+        with open(self.path, encoding="utf-8") as f:
+            self.text = f.read()
+        self.wf = yaml.safe_load(self.text)
+        self.jobs = self.wf["jobs"]
+
+    def test_triggers(self):
+        on = self.wf.get("on", self.wf.get(True))
+        self.assertEqual(set(on), {"schedule", "workflow_dispatch"})
+        code = "\n".join(l.split("#")[0] for l in self.text.splitlines())
+        for bad in ("pull_request", "workflow_run", "push:", "issue_comment", "repository_dispatch"):
+            self.assertNotIn(bad, code)
+        self.assertEqual(self.wf["permissions"], {"contents": "read"})
+        self.assertEqual(self.wf["concurrency"], {"group": "merge-train", "cancel-in-progress": False})
+
+    def test_jobs(self):
+        self.assertEqual(set(self.jobs), {"prepare", "train"})
+        prep, train = self.jobs["prepare"], self.jobs["train"]
+        for job in (prep, train):
+            self.assertIn("github.ref == 'refs/heads/main'", job["if"])
+            self.assertIn("github.repository == 'DavidFernee/Capstan'", job["if"])
+            for step in job["steps"]:
+                if str(step.get("uses", "")).startswith("actions/checkout@"):
+                    self.assertIs(step["with"]["persist-credentials"], False)
+                    self.assertNotIn("ref", step["with"])   # main's own commit
+        self.assertNotIn("environment", prep)
+        self.assertTrue(all(v == "read" for v in prep["permissions"].values()))
+        self.assertEqual(train["environment"], "merge-train")
+        self.assertEqual(train["needs"], "prepare")
+        self.assertNotIn("permissions", train)   # the top level's contents: read
+
+    def test_secrets_only_in_one_step(self):
+        steps = [(name, s) for name in self.jobs for s in self.jobs[name]["steps"]]
+        with_secret = [(n, s) for n, s in steps if "secrets." in repr(s)]
+        self.assertEqual(len(with_secret), 1)
+        name, step = with_secret[0]
+        self.assertEqual(name, "train")
+        self.assertEqual(step["env"]["GH_TOKEN"], "${{ secrets.MERGE_TRAIN_TOKEN }}")
+        self.assertEqual(self.text.count("secrets."), 1)
+
+    def test_privileged_job_runs_only_the_tool(self):
+        # Nothing from the merged tree runs where the token is: no make, no repository script but
+        # main's merge_train.py, and that with --as-action --prebuilt (never regenerating).
+        runs = [s["run"] for s in self.jobs["train"]["steps"] if "run" in s]
+        code = "\n".join(l for r in runs for l in r.splitlines() if not l.strip().startswith("#"))
+        self.assertNotRegex(code, r"\bmake\b|\bbash\b|\./|scripts/|tests/|bin/capstan")
+        self.assertEqual(code.count("tools/merge_train/merge_train.py"), 1)
+        self.assertIn("--as-action --prebuilt", code)
+        self.assertNotIn("--emergency-manual-run", self.text)
+        # The prepare job, which runs the members' code, has no secret and acts only in a dry run.
+        prep = "\n".join(s.get("run", "") for s in self.jobs["prepare"]["steps"])
+        self.assertIn("--dry-run --as-action", prep)
+        self.assertIn("--prepare-dir", prep)
 
 
 if __name__ == "__main__":

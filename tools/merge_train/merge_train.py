@@ -3,10 +3,12 @@
 
 GitHub's merge queue needs an organisation-owned repository, so this tool does the same job with
 an ordinary pull request (the "train") that CI tests through `pull_request`. One run takes one
-step and exits; .github/workflows/merge-train.yml runs it every half hour (--as-action).
+step and exits; .github/workflows/merge-train.yml runs it every half hour, as an unprivileged
+prepare job (--dry-run --prepare-dir) and a privileged job (--as-action --prebuilt) that runs no
+repository code (README.md, "Running as a GitHub Action").
 
     python3 -I tools/merge_train/merge_train.py --dry-run    # print the plan; change nothing
-    python3 -I tools/merge_train/merge_train.py              # act
+    python3 -I tools/merge_train/merge_train.py --as-action --prebuilt DIR   # act (the Action only)
 
 Each run does the following:
   1. If a train pull request is open, look at its checks.
@@ -93,7 +95,9 @@ EXCLUDED_FILES = frozenset({
     "lib/hol/kernel.cap", "lib/hol/replay.cap",
     "CLAUDE.md", "AGENTS.md", ".github/copilot-instructions.md",
 })
-EXCLUDED_PREFIXES = (".github/workflows/",)
+# The merge train's own code runs with the merge token, so changes to it are David's to merge,
+# like the workflows.
+EXCLUDED_PREFIXES = (".github/workflows/", "tools/merge_train/")
 
 AGENT_BODY = re.compile(r"^\s*\*\*(Claude|Codex|Copilot|Merge train)\b[^*\n]*:\*\*")
 # An approval is a line of its own (or the rest of the first line, after the lead's name) that says
@@ -123,6 +127,7 @@ FAILED_MARKER = "<!-- merge-train-failed:{sha} -->"
 CONFLICT_MARKER = "<!-- merge-train-conflict:{sha}:{base} -->"
 OK_CONCLUSIONS = frozenset({"success", "neutral", "skipped"})
 REQUIRED_CHECKS = ("supply-chain",)  # proves the `ci` workflow ran on the commit
+REQUIRED_APP = "github-actions"      # ... when it comes from GitHub Actions, not any other app
 
 
 # ----------------------------------------------------------------------------------------------
@@ -219,8 +224,9 @@ def missing_train_platforms(check_runs):
 
 
 def checks_state(check_runs, statuses, required=REQUIRED_CHECKS):
-    """'green', 'pending', 'red', 'cancelled' (only cancelled failures) or 'missing'."""
-    names = {r["name"] for r in check_runs}
+    """'green', 'pending', 'red', 'cancelled' (only cancelled failures) or 'missing'. A required
+    check counts only from GitHub Actions (REQUIRED_APP): any app may post a check run of any name."""
+    names = {r["name"] for r in check_runs if ((r.get("app") or {}).get("slug")) == REQUIRED_APP}
     if not check_runs or any(n not in names for n in required):
         return "missing"
     if any(r["status"] != "completed" for r in check_runs):
@@ -513,6 +519,9 @@ def decode_state(body):
     return json.loads(m.group(1)) if m else None
 
 
+TOOL_BRANCH = re.compile(r"refs/heads/train/\d{4}-\d{2}-\d{2}-\d+")   # what train_branch names
+
+
 def train_branch(date, existing_refs):
     """train/<date>-<n>, n one more than the highest already used that day."""
     used = [int(m.group(1)) for r in existing_refs
@@ -660,6 +669,34 @@ class GitHub:
 
     def comment(self, n, body):
         return self.write("POST", "issues/%d/comments" % n, {"body": body}, "comment on #%d" % n)
+
+    def token_expiry(self):
+        """When the token gh uses expires (a fine-grained token's response header), or None."""
+        r = subprocess.run(["gh", "api", "-i", "rate_limit"], capture_output=True, text=True)
+        if r.returncode != 0:
+            raise RuntimeError("gh api rate_limit failed: %s" % (r.stderr or r.stdout).strip()[:300])
+        return parse_token_expiry(r.stdout)
+
+
+TOKEN_EXPIRY_HEADER = "github-authentication-token-expiration"
+TOKEN_WARN_DAYS = 14
+TOKEN_EXPIRY_MARKER = "<!-- merge-train-token-expiry:{date} -->"
+
+
+def parse_token_expiry(response):
+    """The expiry in an HTTP response's headers (`gh api -i`), as an aware datetime, or None."""
+    head = re.split(r"\r?\n\r?\n", response or "", maxsplit=1)[0]
+    m = re.search(r"^%s:\s*(.+?)\s*$" % TOKEN_EXPIRY_HEADER, head, re.I | re.M)
+    if not m:
+        return None
+    value = m.group(1)
+    for fmt in ("%Y-%m-%d %H:%M:%S UTC", "%Y-%m-%d %H:%M:%S %z", "%Y-%m-%d %H:%M:%S %Z"):
+        try:
+            t = datetime.datetime.strptime(value, fmt)
+        except ValueError:
+            continue
+        return t if t.tzinfo else t.replace(tzinfo=datetime.timezone.utc)
+    raise ValueError("unreadable %s: %r" % (TOKEN_EXPIRY_HEADER, value))
 
 
 def capacity_cancelled(gh, check_runs):
@@ -813,6 +850,103 @@ REGENERATORS = (
     (("docs/CWE-ATLAS.md",), ["python3", "-I", "tests/cwe/atlas.py", "--write-doc"]),
     (("docs/CWE-CATALOGUE.md",), ["python3", "-I", "tests/cwe/catalogue.py", "--write-doc"]),
 )
+
+GENERATED = frozenset(f for files, _ in REGENERATORS for f in files)
+TOKEN_ENV = frozenset({"GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN",
+                       "ACTIONS_RUNTIME_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_TOKEN"})
+REGEN_SUBJECT = "Regenerate generated files after merging the train"
+
+# The Action builds a train in two jobs (.github/workflows/merge-train.yml). The prepare job, which
+# has no secret, runs the tool with --dry-run --prepare-dir: it trial-merges the train and runs the
+# generators (the members' code), then hands on plan.json and train.bundle. The privileged job runs
+# only main's copy of this tool with --prebuilt: it redoes the merges in pure git, checks that its
+# tree is identical to the prepared one, and takes from the bundle only the regenerated files, and
+# only if the prepared regen commit sits on that very tree and changes nothing but GENERATED.
+PLAN_FILE, BUNDLE_FILE = "plan.json", "train.bundle"
+SHA40 = re.compile(r"[0-9a-f]{40}")
+PREPARED_REJECTED_MARKER = "<!-- merge-train-prepared-rejected:{sha}:{head} -->"
+
+
+def write_prepared(out_dir, wt, main_sha, batch, merged, regen_note):
+    """Hand a trial build on from the prepare job: plan.json and a bundle of its commits."""
+    os.makedirs(out_dir, exist_ok=True)
+    head = git(wt, "rev-parse", "HEAD").stdout.strip()
+    pre = git(wt, "rev-parse", "HEAD^").stdout.strip() if regen_note else head
+    plan = {"version": 1, "main": main_sha,
+            "batch": [[c["pr"], c["sha"]] for c in batch],
+            "members": [[m["pr"], m["sha"]] for m in merged],
+            "merged": pre, "regen": head if regen_note else None}
+    git(wt, "bundle", "create", "--quiet", os.path.join(out_dir, BUNDLE_FILE), "HEAD", "^" + main_sha)
+    with open(os.path.join(out_dir, PLAN_FILE), "w", encoding="utf-8") as f:
+        json.dump(plan, f, sort_keys=True)
+    return plan
+
+
+def load_prepared(in_dir):
+    """The prepare job's plan, checked for shape (it is untrusted data), or None."""
+    if not in_dir:
+        return None
+    try:
+        with open(os.path.join(in_dir, PLAN_FILE), encoding="utf-8") as f:
+            plan = json.load(f)
+    except (OSError, ValueError):
+        return None
+    def pairs(x):
+        return (isinstance(x, list) and all(isinstance(e, list) and len(e) == 2 and type(e[0]) is int
+                                            and isinstance(e[1], str) and SHA40.fullmatch(e[1]) for e in x))
+    ok = (isinstance(plan, dict) and plan.get("version") == 1
+          and isinstance(plan.get("main"), str) and SHA40.fullmatch(plan["main"])
+          and pairs(plan.get("batch")) and pairs(plan.get("members"))
+          and isinstance(plan.get("merged"), str) and SHA40.fullmatch(plan["merged"])
+          and (plan.get("regen") is None or (isinstance(plan["regen"], str) and SHA40.fullmatch(plan["regen"]))))
+    return plan if ok else None
+
+
+def apply_prepared(wt, in_dir, plan, log):
+    """In the privileged job: check the prepared build against this worktree (the members merged
+    here in pure git) and copy in its regenerated files. Returns (regen_note, None), or (None, why
+    it was rejected). Runs nothing but git."""
+    head = git(wt, "rev-parse", "HEAD").stdout.strip()
+    tree = git(wt, "rev-parse", head + "^{tree}").stdout.strip()
+    bundle = os.path.join(in_dir, BUNDLE_FILE)
+    if git(wt, "fetch", "--quiet", "--no-tags", bundle, "HEAD", check=False).returncode != 0:
+        return None, "the bundle could not be read"
+    tip = git(wt, "rev-parse", "FETCH_HEAD").stdout.strip()
+    want = plan["regen"] or plan["merged"]
+    if tip != want:
+        return None, "the bundle's head %s is not the plan's %s" % (tip[:12], want[:12])
+    prepared_tree = git(wt, "rev-parse", plan["merged"] + "^{tree}", check=False).stdout.strip()
+    if prepared_tree != tree:
+        return None, "the prepared merge %s does not have this merge's tree" % plan["merged"][:12]
+    if not plan["regen"]:
+        return None, None
+    regen = plan["regen"]
+    parents = git(wt, "rev-list", "--parents", "-n", "1", regen).stdout.split()[1:]
+    if parents != [plan["merged"]]:
+        return None, "the prepared regen commit is not a child of the prepared merge"
+    raw = git(wt, "diff", "--raw", "--no-abbrev", "--no-renames", "-z", plan["merged"], regen).stdout.split("\0")
+    changes = [(raw[i], raw[i + 1]) for i in range(0, len(raw) - 1, 2)]
+    for meta, path in changes:
+        new_mode = meta.split()[1]
+        if path not in GENERATED:
+            return None, "the prepared regen commit changes %r, which is not a generated report" % path
+        if new_mode not in ("100644", "000000"):
+            return None, "the prepared regen commit gives %s mode %s" % (path, new_mode)
+    files = sorted(p for _, p in changes)
+    if not files:
+        return None, None
+    # Through the index only (the prepared blobs, already fetched), never the file system: a
+    # member could have made a directory on the way a symbolic link.
+    for meta, path in changes:
+        if meta.split()[1] == "000000":
+            git(wt, "update-index", "--force-remove", "--", path)
+        else:
+            git(wt, "update-index", "--add", "--cacheinfo", "100644,%s,%s" % (meta.split()[3], path))
+    git(wt, "commit", "--quiet", "--no-verify", "-m", "%s\n\nRegenerated by the merge train's prepare job (prepared "
+        "commit %s); only the generated reports were taken.\n\n%s" % (REGEN_SUBJECT, regen, AGENT_TRAILER))
+    log("  took %s from the prepared regen commit %s" % (", ".join(files), regen[:12]))
+    return {"files": files, "commit": git(wt, "rev-parse", "HEAD").stdout.strip()[:12]}, None
+
 
 CHANGELOG_DIR = "changelog.d"
 UNRELEASED = re.compile(r"^## [^\n]*\(unreleased\)[^\n]*\n", re.MULTILINE)
@@ -1026,29 +1160,41 @@ def build_train_locally(repo_dir, main_sha, members, log, regen=True):
         if fragment:
             m["changelog_fragment"] = fragment
             log("  #%d: moved its CHANGELOG.md entries to %s" % (m["pr"], fragment))
-    regen_note = None
-    if regen and merged:
-        ran = []
-        mk = subprocess.run(["make", "-s", "bootstrap"], cwd=wt, capture_output=True, text=True)
-        if mk.returncode != 0:
-            log("  bootstrap failed; generators not run (CI will report drift): " + mk.stderr[-300:])
-        for _files, cmd in (REGENERATORS if mk.returncode == 0 else ()):
-            r = subprocess.run(cmd, cwd=wt, capture_output=True, text=True,
-                               env=dict(os.environ, CAPSTANC=os.path.join(wt, "build", "capstanc")))
-            if r.returncode != 0:
-                log("  regenerator %s failed (left to CI): %s" % (" ".join(cmd), r.stdout[-300:] + r.stderr[-300:]))
-            ran.append(" ".join(cmd))
-        # Only the generated files themselves are committed; build/ is ignored by git.
-        generated = [f for files, _ in REGENERATORS for f in files]
-        diff = git(wt, "status", "--porcelain", "--", *generated).stdout.split("\n")
-        files = sorted(line[3:] for line in diff if line.strip())
-        if files:
-            git(wt, "add", "--", *files)
-            git(wt, "commit", "--quiet", "-m",
-                "Regenerate generated files after merging the train\n\nRan: %s\n\n%s" % (
-                    "; ".join(ran), AGENT_TRAILER))
-            regen_note = {"files": files, "commit": git(wt, "rev-parse", "HEAD").stdout.strip()[:12]}
+    regen_note = regenerate(wt, log) if (regen and merged) else None
     return wt, merged, conflicts, regen_note
+
+
+def regenerate(wt, log):
+    """Run the generators in a merged worktree and commit what they change, in its own commit.
+    Returns the regen note, or None. This runs the members' code (the Makefile, the compiler, the
+    generators): it must never run where the merge token can be reached. The Action runs it only in
+    its unprivileged prepare job; its privileged job never regenerates (main() forces regen off
+    with --as-action --prebuilt; tests pin it). Tokens are also left out of its environment,
+    although a child process could still read its parent's.
+    """
+    regen_note = None
+    env = {k: v for k, v in os.environ.items() if k not in TOKEN_ENV}
+    ran = []
+    mk = subprocess.run(["make", "-s", "bootstrap"], cwd=wt, capture_output=True, text=True, env=env)
+    if mk.returncode != 0:
+        log("  bootstrap failed; generators not run (CI will report drift): " + mk.stderr[-300:])
+    for _files, cmd in (REGENERATORS if mk.returncode == 0 else ()):
+        r = subprocess.run(cmd, cwd=wt, capture_output=True, text=True,
+                           env=dict(env, CAPSTANC=os.path.join(wt, "build", "capstanc")))
+        if r.returncode != 0:
+            log("  regenerator %s failed (left to CI): %s" % (" ".join(cmd), r.stdout[-300:] + r.stderr[-300:]))
+        ran.append(" ".join(cmd))
+    # Only the generated files themselves are committed; build/ is ignored by git.
+    generated = [f for files, _ in REGENERATORS for f in files]
+    diff = git(wt, "status", "--porcelain", "--", *generated).stdout.split("\n")
+    files = sorted(line[3:] for line in diff if line.strip())
+    if files:
+        git(wt, "add", "--", *files)
+        git(wt, "commit", "--quiet", "-m",
+            REGEN_SUBJECT + "\n\nRan: %s\n\n%s" % (
+                "; ".join(ran), AGENT_TRAILER))
+        regen_note = {"files": files, "commit": git(wt, "rev-parse", "HEAD").stdout.strip()[:12]}
+    return regen_note
 
 
 # ----------------------------------------------------------------------------------------------
@@ -1056,12 +1202,17 @@ def build_train_locally(repo_dir, main_sha, members, log, regen=True):
 
 class Run:
     def __init__(self, gh, repo_dir, log=print, regen=True, today=None, wait_merged=60, batch=BATCH,
-                 now=None):
+                 now=None, prepare_dir=None, prebuilt=None):
         if not 1 <= batch <= MAX_BATCH:
             raise ValueError("batch must be between 1 and %d" % MAX_BATCH)
         self.gh, self.repo_dir, self.regen = gh, repo_dir, regen
         self.lines, self.events, self._log = [], [], log
         self.main_seen = None
+        # prepare_dir: the unprivileged prepare job (dry run) hands its trial build on there.
+        # prebuilt: the privileged job builds only from such a hand-on, and regenerates nothing.
+        self.prepare_dir, self.prebuilt = prepare_dir, prebuilt
+        if prebuilt is not None:
+            self.regen = False
         self.batch = batch
         self.today = today or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
         self.now = now or datetime.datetime.now(datetime.timezone.utc)
@@ -1431,9 +1582,35 @@ class Run:
             "#%d@%s" % (c["pr"], c["sha"][:12]) for c in batch)))
         if self.repo_dir is None:
             return
+        plan = None
+        if self.prebuilt is not None:
+            plan = load_prepared(self.prebuilt)
+            key = [[c["pr"], c["sha"]] for c in batch]
+            if plan is None or plan["main"] != main_sha or plan["batch"] != key:
+                self.note("idle", "no prepared build of this plan (the prepare job saw %s); the "
+                          "next run builds it" % ("nothing usable" if plan is None else "`main` %s, %s" % (
+                              plan["main"][:12], ", ".join("#%d@%s" % (n, h[:12]) for n, h in plan["batch"]))))
+                return
         wt, merged, conflicts, regen_note = build_train_locally(
             self.repo_dir, main_sha, batch, self.log, regen=self.regen)
         try:
+            if plan is not None:
+                if [[m["pr"], m["sha"]] for m in merged] != plan["members"]:
+                    self.note("idle", "the prepared build merged other members; the next run builds afresh")
+                    return
+                regen_note, why = apply_prepared(wt, self.prebuilt, plan, self.log)
+                if why:
+                    self.note("hold", "prepared build rejected: " + why)
+                    self.report_once(PREPARED_REJECTED_MARKER.format(sha=main_sha, head=plan["merged"]),
+                                     "%s The prepare job's build of %s on `main` `%s` was rejected: %s. "
+                                     "No train was opened from it. The prepare job runs the members' "
+                                     "code, so this may be a member tampering with the build; please "
+                                     "check by hand." % (WORKER_PREFIX, ", ".join(
+                                         "#%d" % m["pr"] for m in merged), main_sha, why))
+                    return
+            if self.prepare_dir is not None and merged:
+                write_prepared(self.prepare_dir, wt, main_sha, batch, merged, regen_note)
+                self.log("  handed the trial build on in %s" % self.prepare_dir)
             for c in conflicts:
                 self.note("ineligible", "#%d: conflicts in %s on `main` %s; left out" % (
                     c["pr"], ", ".join(c.get("conflict_files") or []) or "unknown files", main_sha[:12]))
@@ -1740,6 +1917,46 @@ class Run:
             self.note("hold", "macOS hold: " + h)
         return holds
 
+    def check_token_expiry(self):
+        """Warn (a workflow warning, and once on the coordination issue) when the token expires
+        within TOKEN_WARN_DAYS. Returns the expiry, or None if the token has none."""
+        try:
+            expiry = self.gh.token_expiry()
+        except (RuntimeError, ValueError) as e:
+            self.log("could not read the token's expiry: %s" % e)
+            return None
+        if expiry is None:
+            self.log("the token reports no expiry")
+            return None
+        left = expiry - self.now
+        if left <= datetime.timedelta(days=TOKEN_WARN_DAYS):
+            text = ("MERGE_TRAIN_TOKEN expires %s (in %d days); please create a new one and replace "
+                    "the secret (tools/merge_train/README.md)." % (
+                        expiry.strftime("%Y-%m-%d %H:%M UTC"), max(left.days, 0)))
+            print("::warning::" + text)
+            self.note("hold", text)
+            self.report_once(TOKEN_EXPIRY_MARKER.format(date=expiry.strftime("%Y-%m-%d")),
+                             "%s %s" % (WORKER_PREFIX, text))
+        else:
+            self.log("the token expires %s" % expiry.strftime("%Y-%m-%d"))
+        return expiry
+
+    def clean_orphans(self):
+        """Delete the tool's own train branches (train/<date>-<n>, TOOL_BRANCH; any other train/*
+        branch is someone else's) that are the head of no open pull request (left behind when a
+        run stopped between pushing a train and opening its pull request, or failed to delete a
+        closed train's branch). Runs are serialised, so none is a train being built."""
+        refs = [r["ref"][len("refs/heads/"):] for r in self.gh.get_all("git/matching-refs/heads/train", limit=500)
+                if TOOL_BRANCH.fullmatch(r.get("ref") or "")]
+        if not refs:
+            return
+        heads = {p["head"]["ref"] for p in self.gh.get_all("pulls?state=open", limit=300)
+                 if ((p["head"].get("repo") or {}).get("full_name") or self.gh.repo) == self.gh.repo}
+        for ref in refs:
+            if ref not in heads:
+                self.note("closed", "orphaned branch `%s` (no open pull request) deleted" % ref)
+                self.delete_branch(ref)
+
     def report_once(self, marker, text):
         """Post text with marker on the coordination issue unless the tool has already posted the
         marker there (only the owner's account counts: no one else can silence a report)."""
@@ -1751,6 +1968,7 @@ class Run:
     def run(self):
         main_sha = self.main_sha()
         self.log("main is at %s" % main_sha[:12])
+        self.clean_orphans()
         holds = self.tend_macos(main_sha)
         trains = self.open_trains()
         forced = None
@@ -1823,11 +2041,30 @@ def main(argv=None):
     ap.add_argument("--as-action", action="store_true",
                     help="run as .github/workflows/merge-train.yml: write as the GitHub Action, and "
                          "report a run that keeps failing on the coordination issue")
+    ap.add_argument("--prepare-dir", metavar="DIR",
+                    help="with --dry-run (the Action's unprivileged prepare job): hand the trial "
+                         "build on in DIR (plan.json, train.bundle)")
+    ap.add_argument("--prebuilt", metavar="DIR",
+                    help="(the Action's privileged job) build a train only from a prepare job's "
+                         "hand-on in DIR, checked against merges redone in pure git; never regenerate")
+    ap.add_argument("--emergency-manual-run", action="store_true",
+                    help="act outside the GitHub Action. The Action is the only worker: use this "
+                         "only when it is disabled or broken, and say so on the coordination issue")
     ap.add_argument("--summary", metavar="PATH",
                     help="append a Markdown run summary to PATH (the Action passes $GITHUB_STEP_SUMMARY)")
     args = ap.parse_args(argv)
     if not 1 <= args.batch <= MAX_BATCH:
         ap.error("--batch must be between 1 and %d" % MAX_BATCH)
+    in_action = args.as_action and os.environ.get("GITHUB_ACTIONS") == "true"
+    if args.prepare_dir and not args.dry_run:
+        ap.error("--prepare-dir only with --dry-run")
+    if not args.dry_run and not in_action and not args.emergency_manual_run:
+        # One worker (the lock is local to a clone): acting runs belong to the GitHub Action.
+        ap.error("only the GitHub Action acts (--as-action, with GITHUB_ACTIONS=true); use --dry-run, "
+                 "or --emergency-manual-run when the Action is disabled or broken")
+    if args.as_action and not args.dry_run and args.prebuilt is None:
+        # The members' code (bootstrap, generators) never runs where the token can be reached.
+        ap.error("--as-action acts only with --prebuilt (the prepare job's hand-on)")
     gh = GitHub(args.repo, dry_run=args.dry_run)
     repo_dir = None if (args.dry_run and args.no_local) else os.path.abspath(args.repo_dir)
     lock = None
@@ -1837,9 +2074,12 @@ def main(argv=None):
             print("merge train: another run holds the lock; not running", file=sys.stderr)
             return 1
     use_identity(args.as_action)
-    run = Run(gh, repo_dir, regen=not args.no_regen, batch=args.batch)
+    run = Run(gh, repo_dir, regen=not args.no_regen and args.prebuilt is None, batch=args.batch,
+              prepare_dir=args.prepare_dir, prebuilt=args.prebuilt)
     code = 0
     try:
+        if args.as_action and not args.dry_run:
+            run.check_token_expiry()
         run.run()
     except Exception as e:   # reported, then the run fails
         code = 1
