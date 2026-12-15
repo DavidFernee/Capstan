@@ -19,6 +19,14 @@ smallest it needs with the collector of 15 December 2026 (64 KiB resolution):
   short strings, 1 in 4 kept, 300 rounds      19.81M   20.5M    every run merged (21.00M)
   short strings, 1 in 2 kept, 450 rounds      47.94M   50M      (a guard against regressions)
   records, then short strings (two phases)    25.94M   26.75M   flag off (27.50M); no merging (30.12M)
+  records of two sizes, 1 in 3 then 1 in 4/5  36.81M   36.81M   (a known cost, held where it is)
+
+The last program is a known cost of the policy: it needs 35.94M with the collector before
+#1163 (no merging), 2.4% less. Runs of equal records larger than 48 bytes merge, and splitting
+them for records of another size later wastes a little. Narrowing the rule to runs of mixed
+sizes would remove part of that cost (36.19M) but give up much of the two-phase program's gain
+(27.44M instead of 25.94M) and made other record programs worse, so the rule stays; the limit
+is the smallest heap the program needs now, so that it can get no worse unnoticed.
 
 The smallest heap is not always a threshold: with every run merged, a program can run at one
 limit and stop at a slightly larger one, because blocks land in different places. Each limit
@@ -78,6 +86,35 @@ int main() {
 """
 
 
+RECORDS = """
+struct F { int a; int b; int c; int d; int e; }
+struct G { int a; int b; int c; int d; int e; int f; int g; int h; }
+int main() {
+    List<F> kf = new List<F>();
+    List<G> kg = new List<G>();
+    int total = 0;
+    for (int round = 0; round < 150; round += 1) {
+        for (int i = 0; i < 4000; i += 1) {
+            F f = new F{a: i, b: round, c: 0, d: 0, e: 0};
+            if (i % 3 == 0) { kf.push(f); }
+            total += f.a;
+        }
+    }
+    for (int round = 0; round < 150; round += 1) {
+        for (int i = 0; i < 4000; i += 1) {
+            G x = new G{a: i, b: 0, c: 0, d: 0, e: 0, f: 0, g: 0, h: round};
+            F y = new F{a: i, b: round, c: 0, d: 0, e: 0};
+            if (i % 4 == 0) { kg.push(x); }
+            if (i % 5 == 0) { kf.push(y); }
+            total += x.a + y.b;
+        }
+    }
+    println("total " + int_to_str(total + kf.len() + kg.len()));
+    return 0;
+}
+"""
+
+
 def strings(rounds, keep):
     return STRINGS.replace("ROUNDS", str(rounds)).replace("KEEP", str(keep))
 
@@ -88,6 +125,7 @@ CASES = {
     "300/4": (strings(300, 4), "20992K"),
     "450/2": (strings(450, 2), "50M"),
     "phases": (PHASES, "27392K"),
+    "records": (RECORDS, "37696K"),
 }
 
 RULE = "(merge && nblk >= 2 && ((p - run > 256 && largest - smallest > 16) || p - run > 48 * nblk))"

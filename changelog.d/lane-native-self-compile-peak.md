@@ -6,10 +6,12 @@
   its block sizes differ by more than 16; runs of short strings of about one size keep their
   sizes for exact reuse. While merged small blocks exist (a fixed word of its own,
   RT_D_MERGED), the allocator splits them before it grows the heap, and every block is at
-  least 24 bytes. On the programs measured for #1163, none needs a larger heap than before
-  (tests/gc/heap_minimum.py checks four of them, and that each mechanism is needed); other
-  allocation patterns may need slightly more or less. The C generator keeps no text from its
-  range-analysis passes, and after checking the compiler shares equal types among the syntax
+  least 24 bytes. Most programs measured for #1163 need the same heap or less (one 14% less),
+  but some that allocate records of a few fixed sizes need 1-3% more (one needs 36.81 MiB
+  where it needed 35.94 MiB): runs of equal records over 48 bytes merge and are then split
+  for records of another size. tests/gc/heap_minimum.py checks five programs, holds that one
+  at its present minimum, and checks that each mechanism is needed. The C generator keeps no
+  text from its range-analysis passes, and after checking the compiler shares equal types among the syntax
   tree's nodes (tests/unit/types_after_check.py checks from the source that nothing after
   checking writes a type, and the test toolchain compares a fingerprint of every node's type
   before and after code generation). Generated C is unchanged; native executables differ in
