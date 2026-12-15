@@ -15,11 +15,10 @@ ELF (Linux):
     PT_INTERP and no PT_DYNAMIC, so it loads nothing;
   - it has a PT_GNU_STACK without PF_X (a missing one means an executable stack to the
     loader) and no PT_LOAD both writable and executable;
-  - every shared object it would load, as the dynamic loader resolves them
-    (`LOADER --list FILE`, which maps the objects and runs none of their code), and the
-    loader itself, meets the same two DEP conditions. The loader's list is parsed strictly
-    and checked against the DT_NEEDED entries of the executable and, transitively, of each
-    library, so a name holding a newline cannot forge a line.
+  - every shared object it could load, and the loader itself, meets the same two DEP conditions. The libraries are found from
+    the DT_NEEDED entries of the executable and, transitively, of each library, checking every
+    file the loader could choose (needed_libraries), without running the loader or reading its
+    text.
 Mach-O (macOS):
   - the file is a 64-bit Mach-O executable with MH_PIE and without MH_ALLOW_STACK_EXECUTION,
     and no segment's initial or maximum protection is both writable and executable;
@@ -103,69 +102,28 @@ def elf_interp(data, path):
     return None
 
 
-def loader_list(path, interp):
-    """The shared objects the dynamic loader would load for path, as absolute paths."""
-    try:
-        r = subprocess.run([interp, "--list", os.path.abspath(path)], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                           env={"PATH": "/usr/bin:/bin"}, timeout=60)
-    except (OSError, subprocess.TimeoutExpired) as e:
-        raise Refused("the dynamic loader %s cannot list the libraries of %s (%s)" % (interp, path, e))
-    if r.returncode != 0:
-        raise Refused("the dynamic loader %s cannot list the libraries of %s: %s"
-                      % (interp, path, r.stderr.decode(errors="replace").strip()[:300]))
-    return parse_loader_list(r.stdout.decode("utf-8", "surrogateescape"), path)
-
-
-# The lines `LOADER --list FILE` writes (glibc's rtld, as ldd shows them), parsed strictly:
-#   NAME => /PATH (0xADDR)     a library the loader found under the name NAME
-#   /PATH (0xADDR)             the loader itself, or a library named by path
-#   NAME (0xADDR)              the kernel's vDSO, by its name: linux-vdso.so.1, linux-vdso64.so.1
-#                              or linux-gate.so.1 (no file; checked at start-up through
-#                              AT_SYSINFO_EHDR)
-#   (0xADDR)                   the vDSO where the loader has no name for it (seen on GitHub's
-#                              Ubuntu runners)
-# At most one vDSO line in all, named or not. A line with a control character, a library not
-# found, a relative path or any other form is refused. Because a library's name or path may
-# itself hold a newline and so forge a line, the list is also checked against the DT_NEEDED
-# entries of the executable and of every library it lists (check_needed).
-_ADDR = r"\(0x[0-9a-fA-F]+\)"
-_VDSO_NAMES = ("linux-vdso.so.1", "linux-vdso64.so.1", "linux-gate.so.1")
+# The libraries an executable would load, found without running the loader and without reading
+# any text it writes (review of #1161: a library path holding a newline could forge a line of
+# `ld.so --list`, and GitHub's runners print an unexplained unnamed line). For every DT_NEEDED
+# name of the executable and, transitively, of each library found, every file the loader could
+# choose is checked: the name itself if it holds a slash; otherwise that name in each directory
+# of the requesting object's DT_RPATH (with its loaders' DT_RPATH) or DT_RUNPATH ($ORIGIN
+# expanded), every /etc/ld.so.cache entry for it, and the system directories with their
+# glibc-hwcaps subdirectories. Libraries in /etc/ld.so.preload are checked too. A name that
+# holds a control character, a name no candidate answers, an unknown $-token and an unreadable
+# cache are refused. Checking every candidate, not only the one the loader picks, can only
+# refuse more; the program checks what was actually loaded again when it starts.
+_SYSTEM_DIRS = ("/lib/x86_64-linux-gnu", "/usr/lib/x86_64-linux-gnu", "/lib/aarch64-linux-gnu",
+                "/usr/lib/aarch64-linux-gnu", "/lib64", "/usr/lib64", "/lib", "/usr/lib")
+_HWCAPS = ("x86-64-v2", "x86-64-v3", "x86-64-v4")
 
 
 def _control(text):
     return any(ord(c) < 32 or ord(c) == 127 for c in text)
 
 
-def parse_loader_list(text, path):
-    """[(name or None, path)] for each library line, in order."""
-    import re
-    entries, vdso = [], 0
-    for raw in text.split("\n"):
-        line = raw.strip(" \t")
-        if not line:
-            continue
-        if _control(line):
-            raise Refused("the dynamic loader's list of the libraries of %s has a line with a control character: %r" % (path, line))
-        m = re.fullmatch(r"(\S+) => (/\S(?:.*\S)?) " + _ADDR, line)
-        if m:
-            entries.append((m.group(1), m.group(2)))
-            continue
-        m = re.fullmatch(r"(/\S(?:.*\S)?) " + _ADDR, line)
-        if m:
-            entries.append((None, m.group(1)))
-            continue
-        m = re.fullmatch(r"(\S+) " + _ADDR, line)
-        if (m and m.group(1) in _VDSO_NAMES) or re.fullmatch(_ADDR, line):
-            vdso += 1
-            if vdso == 1:
-                continue
-            raise Refused("the dynamic loader's list of the libraries of %s has more than one vDSO line: %r" % (path, line))
-        raise Refused("the dynamic loader's list of the libraries of %s has a line that cannot be parsed: %r" % (path, line))
-    return entries
-
-
-def elf_needed(path, data):
-    """The DT_NEEDED names of an ELF file (empty for one without PT_DYNAMIC)."""
+def elf_dynamic(path, data):
+    """(DT_NEEDED names, DT_RPATH entries, DT_RUNPATH entries) of an ELF file."""
     phoff, = struct.unpack_from("<Q", data, 32)
     phnum, = struct.unpack_from("<H", data, 56)
     loads, dyn = [], None
@@ -177,109 +135,164 @@ def elf_needed(path, data):
         elif p_type == PT_DYNAMIC:
             dyn = (p_offset, p_filesz)
     if dyn is None:
-        return []
+        return [], [], []
     off, size = dyn
     if off + size > len(data):
         raise Refused("%s has a PT_DYNAMIC outside the file" % path)
-    needed, strtab, strsz = [], None, None
+    needed, rpath, runpath, strtab, strsz = [], [], [], None, None
     for at in range(off, off + size - 15, 16):
         tag, val = struct.unpack_from("<qQ", data, at)
         if tag == 0:
             break
         if tag == 1:
             needed.append(val)
+        elif tag == 15:
+            rpath.append(val)
+        elif tag == 29:
+            runpath.append(val)
         elif tag == 5:
             strtab = val
         elif tag == 10:
             strsz = val
-    if not needed:
-        return []
+    if not (needed or rpath or runpath):
+        return [], [], []
     if strtab is None or strsz is None:
-        raise Refused("%s has DT_NEEDED entries but no string table" % path)
+        raise Refused("%s has dynamic entries but no string table" % path)
     base = None
     for vaddr, offset, filesz in loads:
         if vaddr <= strtab < vaddr + filesz:
             base = offset + (strtab - vaddr)
     if base is None or base + strsz > len(data):
         raise Refused("%s has a string table outside its loaded segments" % path)
-    names = []
-    for k in needed:
+
+    def text(k):
         if k >= strsz:
-            raise Refused("%s has a DT_NEEDED entry outside its string table" % path)
+            raise Refused("%s has a dynamic entry outside its string table" % path)
         end = data.index(b"\0", base + k, base + strsz)
-        name = data[base + k:end].decode("utf-8", "surrogateescape")
-        if not name or _control(name):
-            raise Refused("%s names a library with an empty name or a control character: %r" % (path, name))
-        names.append(name)
-    return names
+        t = data[base + k:end].decode("utf-8", "surrogateescape")
+        if _control(t):
+            raise Refused("%s names a library or a search path with a control character: %r" % (path, t))
+        return t
+    names = [text(k) for k in needed]
+    if any(not n for n in names):
+        raise Refused("%s has a DT_NEEDED entry with an empty name" % path)
+    return names, [t for k in rpath for t in text(k).split(":")], [t for k in runpath for t in text(k).split(":")]
 
 
-def check_needed(exe, exe_data, interp, entries):
-    """Every library the loader lists is one a DT_NEEDED entry asks for (of the executable or,
-    transitively, of a listed library), each exactly once, and every name asked for is listed:
-    a line the parser accepted cannot be a decoy."""
-    named, by_path = {}, {}
-    for name, lib in entries:
-        if name is not None:
-            if name in named:
-                raise Refused("the dynamic loader lists the library %s of %s twice" % (name, exe))
-            named[name] = lib
-        else:
-            if lib in by_path:
-                raise Refused("the dynamic loader lists %s for %s twice" % (lib, exe))
-            by_path[lib] = False
-    used = set()
-    queue = list(elf_needed(exe, exe_data))
-    seen = set()
+def _expand(entry, obj):
+    origin = os.path.dirname(os.path.realpath(obj))
+    out = entry.replace("${ORIGIN}", origin).replace("$ORIGIN", origin)
+    if "$" in out:
+        raise Refused("%s has a search path with a token the check does not expand: %r" % (obj, entry))
+    return out or "."
+
+
+def ld_cache(path="/etc/ld.so.cache"):
+    """name -> [paths] from glibc's cache (format glibc-ld.so.cache1.1); {} if there is none."""
+    if not os.path.exists(path):
+        return {}
+    data = read(path)
+    magic = b"glibc-ld.so.cache1.1"
+    start = data.find(magic)
+    if start < 0:
+        raise Refused("%s is not in a format the check reads" % path)
+    nlibs, _ = struct.unpack_from("<II", data, start + 20)
+    first = start + 48
+    if first + nlibs * 24 > len(data):
+        raise Refused("%s cannot be parsed" % path)
+
+    def string(off):
+        at = start + off
+        if not start <= at < len(data):
+            raise Refused("%s cannot be parsed" % path)
+        return data[at:data.index(b"\0", at)].decode("utf-8", "surrogateescape")
+    cache = {}
+    for k in range(nlibs):
+        _, key, value = struct.unpack_from("<iII", data, first + 24 * k)
+        cache.setdefault(string(key), []).append(string(value))
+    return cache
+
+
+def _same_kind(data, exe_data):
+    return data[:4] == b"\x7fELF" and data[4] == exe_data[4] and data[18:20] == exe_data[18:20]
+
+
+def needed_libraries(exe, exe_data):
+    """Every file the loader could load for exe, its interpreter excluded."""
+    cache = ld_cache()
+    found, queue, seen = [], [], set()
+    names, rpath, runpath = elf_dynamic(exe, exe_data)
+    exe_rpath = [] if runpath else [_expand(e, exe) for e in rpath]
+    queue = [(n, exe, rpath, runpath) for n in names]
+    if os.path.exists("/etc/ld.so.preload"):
+        for n in read("/etc/ld.so.preload").decode("utf-8", "surrogateescape").split():
+            queue.append((n, exe, [], []))
     while queue:
-        want = queue.pop(0)
-        if want in seen:
+        name, obj, o_rpath, o_runpath = queue.pop(0)
+        if (name, obj) in seen:
             continue
-        seen.add(want)
-        if want in named:
-            lib, key = named[want], ("n", want)
+        seen.add((name, obj))
+        if "/" in name:
+            candidates = [name if name.startswith("/") else os.path.join(os.path.dirname(obj), name)]
         else:
-            hits = [p for p in by_path if p == want or ("/" not in want and os.path.basename(p) == want)]
-            if len(hits) != 1:
-                raise Refused("%s needs %s, which the dynamic loader's list does not show exactly once" % (exe, want))
-            lib, key = hits[0], ("p", hits[0])
-        used.add(key)
-        queue += elf_needed(lib, read(lib))
-    for name in named:
-        if ("n", name) not in used:
-            raise Refused("the dynamic loader lists %s for %s, which no DT_NEEDED entry asks for" % (name, exe))
-    for lib in by_path:
-        if ("p", lib) not in used and lib != interp:
-            raise Refused("the dynamic loader lists %s for %s, which no DT_NEEDED entry asks for" % (lib, exe))
+            dirs = []
+            if not o_runpath:
+                dirs += [_expand(e, obj) for e in o_rpath] + exe_rpath
+            dirs += [_expand(e, obj) for e in o_runpath]
+            for d in _SYSTEM_DIRS:
+                dirs += [os.path.join(d, "glibc-hwcaps", h) for h in _HWCAPS] + [d]
+            candidates = [os.path.join(d, name) for d in dirs] + cache.get(name, [])
+        hits = []
+        for c in candidates:
+            if not os.path.isfile(c):
+                continue
+            data = read(c)
+            if not _same_kind(data, exe_data):
+                continue
+            real = os.path.realpath(c)
+            hits.append(c)
+            if real in {os.path.realpath(f) for f in found}:
+                continue
+            found.append(c)
+            n2, r2, u2 = elf_dynamic(c, data)
+            queue += [(n, c, r2, u2) for n in n2]
+        if not hits:
+            raise Refused("%s needs %s, which is not found where the loader would look" % (exe, name))
+    return found
 
 
 def self_test():
-    """The parser on the forms the loader writes, and on lists it must refuse."""
-    good = ("\tlinux-vdso.so.1 (0x00007ffd5e9f1000)\n"
-            "\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007f4a3c400000)\n"
-            "\t/lib64/ld-linux-x86-64.so.2 (0x00007f4a3c6a1000)\n")
-    if parse_loader_list(good, "p") != [("libc.so.6", "/lib/x86_64-linux-gnu/libc.so.6"), (None, "/lib64/ld-linux-x86-64.so.2")]:
-        raise AssertionError("the usual list is misread")
-    if parse_loader_list("\t(0x00007debe0a2f000)\n\tlibm.so.6 => /usr/lib/libm.so.6 (0x1)\n", "p") != [("libm.so.6", "/usr/lib/libm.so.6")]:
-        raise AssertionError("an unnamed vDSO line is misread")
-    bad = ["\tlibfoo.so.1 => not found\n",
-           "\tlibfoo.so.1 => libfoo.so.1 (0x1000)\n",
-           "\tlibfoo.so.1 (0x1000)\n",
-           "\tsomething unexpected\n",
-           "\t(0x1000)\n\t(0x2000)\n",
-           "\tlinux-vdso.so.1 => (0x1000) extra\n",
-           # The decoy (review of #1161): a library whose path holds a newline forges a vDSO line.
-           "\tlinux-vdso.so.1 (0x7ffd5e9f1000)\n\t/tmp/nl/q (0x1)\n\tlinux-vdso.so.1 (0x7f4b27842000)\n",
-           "\t(0x7ffd5e9f1000)\n\tlinux-vdso.so.1 (0x7f4b27842000)\n",
-           "\tlibx.so => /tmp/a\x01b (0x1000)\n",
-           "\tlibx.so => /tmp/a\rb (0x1000)\n"]
-    for text in bad:
+    """The resolver refuses what it cannot check: a DT_NEEDED name or search path with a control
+    character (the decoy of the review of #1161), and reads the system's loader cache."""
+    import tempfile
+    cache = ld_cache()
+    if os.path.exists("/etc/ld.so.cache") and not cache:
+        raise AssertionError("the loader cache was read as empty")
+    refused = 0
+    for bad in ("libq.so (0x1)\n\tlinux-vdso.so.1", "lib\x01.so", "lib\x7f.so"):
+        strtab = b"\0" + bad.encode() + b"\0"
+        # A minimal ELF64: one PT_LOAD over the whole file, one PT_DYNAMIC with DT_NEEDED,
+        # DT_STRTAB and DT_STRSZ.
+        ph_off, dyn_off, str_off = 64, 64 + 2 * 56, 64 + 2 * 56 + 4 * 16
+        total = str_off + len(strtab)
+        data = bytearray(total)
+        data[:4] = b"\x7fELF"
+        data[4], data[5] = 2, 1
+        struct.pack_into("<HH", data, 16, ET_DYN, 62)
+        struct.pack_into("<Q", data, 32, ph_off)
+        struct.pack_into("<HH", data, 54, 56, 2)
+        struct.pack_into("<IIQQQQQQ", data, ph_off, PT_LOAD, 5, 0, 0, 0, total, total, 4096)
+        struct.pack_into("<IIQQQQQQ", data, ph_off + 56, PT_DYNAMIC, 6, dyn_off, dyn_off, dyn_off, 64, 64, 8)
+        struct.pack_into("<qQqQqQqQ", data, dyn_off, 1, 1, 5, str_off, 10, len(strtab), 0, 0)
+        data[str_off:] = strtab
         try:
-            parse_loader_list(text, "p")
+            elf_dynamic("t", bytes(data))
         except Refused:
+            refused += 1
             continue
-        raise AssertionError("accepted %r" % text)
-    return "aslr_dep_check: the loader's list parser accepts the vDSO, library and loader lines and refuses %d malformed lists" % len(bad)
+        raise AssertionError("accepted a DT_NEEDED name %r" % bad)
+    return ("aslr_dep_check: the library resolver reads the loader cache (%d names) and refuses %d DT_NEEDED "
+            "names with a control character" % (len(cache), refused))
 
 
 def check_elf(path, data, native):
@@ -297,9 +310,7 @@ def check_elf(path, data, native):
     found += elf_dep(path, phdrs, "the executable")
     interp = None if native else elf_interp(data, path)
     if interp:
-        entries = loader_list(path, interp)
-        check_needed(path, data, interp, entries)
-        objects = [interp] + [lib for _, lib in entries]
+        objects = [interp] + needed_libraries(path, data)
         seen = set()
         for lib in objects:
             real = os.path.realpath(lib)
