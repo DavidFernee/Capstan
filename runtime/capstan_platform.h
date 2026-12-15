@@ -40,8 +40,8 @@
  * no collector, no stdio. cap_platform_check fills `why` and returns false on the first
  * failure; the unit tests call it directly (tests/unit/test_platform.c).
  */
-#ifndef CAPSTAN_PLATFORM_H
-#define CAPSTAN_PLATFORM_H
+#ifndef CAP_PLATFORM_H
+#define CAP_PLATFORM_H
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -430,8 +430,8 @@ static bool cap_platform_check(char *why, size_t n) {
 
 #endif
 
-/* Before main: refuse to run, on standard error with status 104, unless ASLR and DEP hold. */
-#ifndef CAP_PLATFORM_NO_START_CHECK
+/* Before main: refuse to run, on standard error with status 104, unless ASLR and DEP hold.
+   There is no switch that leaves this out. */
 __attribute__((constructor)) static void cap_platform_start(void) {
     char why[CAP_PLATFORM_WHY];
     if (cap_platform_check(why, sizeof why)) return;
@@ -444,6 +444,5 @@ __attribute__((constructor)) static void cap_platform_start(void) {
     (void)r;
     _exit(CAP_PLATFORM_STATUS);
 }
-#endif
 
 #endif
