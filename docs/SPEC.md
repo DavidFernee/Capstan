@@ -448,6 +448,10 @@ one may come before. Nor may it stand on the right of `&&` or `||`, which may no
 (`ok && d(1)? > 0`): write an `if`. Several `?` in evaluation order are fine
 (`add(d(1)?, d(2)?)`).
 
+`e?;` on its own propagates an `Err` and drops the `Ok` value, which is allowed unless that value
+is itself an enum (CWE-252, "Ignored results" under "Statements"). A `Result` itself is never
+dropped: a call statement whose value is one is an error.
+
 ## Function types and closures
 
 ```java
@@ -705,6 +709,168 @@ accepted at a time.
 `if (let x = opt) {...} else {...}`, `while (cond) {...}`, `for (init; cond; step) {...}`,
 `return expr;`, `break;`, `continue;`, and expression statements (calls only).
 Braces are required around every body.
+
+**Ignored results (CWE-252).** A call whose value has a type that is or contains an enum
+(`Result<T, E>` or any other instance of a generic enum included) or an optional one (`Saved?`,
+`Result<int, E>?`: a `?` in a signature does not switch the rule off) says how the call went:
+its value is an *obligation*, and nothing may drop it unread (decision 5 of 11 December 2026).
+"Contains" is through list or map elements and struct fields, so `List<Result<int, E>>` and a
+struct with a `Saved` field are obligation types too (linear payloads and function values are
+excepted, as below). The calls are those of the
+program's functions and methods and of function values; what a built-in collection method
+returns (`xs.pop()`, `m.get(k)`) is an element, not an outcome, and is not this rule's. Each of
+these is an error in every build, with or without `--strict` or `--release`, in functions,
+methods, closures, policies and tests alike:
+
+- a call statement, `f();`, `s.add(x);`, a call of a function value, or the call in
+  parentheses (`(f());`), including a `for` statement's clauses;
+- `e?;` when the value `?` takes out of `Ok` is itself an enum (`Result<SetAdd, E>`): the `Err`
+  would propagate and the `SetAdd` would be dropped;
+- a `match` with no `case`, only an `else`, whatever its subject: it runs whatever the value is;
+- a store of an obligation into a name (a local, a parameter, an `if (let ...)` or `case`
+  binding), whatever the name (unlike the unused-variable warning, CWE-563, `_` does not exempt
+  it), unless, from the store, the name is read **on every path** before the value is lost:
+  before the name is given another value, its scope ends, the function returns (a `?` that
+  returns its `Err` included), or a `break` or `continue` leaves its scope behind. Dropping it on
+  any path is a discard, and replacing it is dropping it: `Saved r = save(1); if (c) { return
+  1; } print(r);`, `r = save(1); r = save(2);` and a default that one branch replaces
+  (`Saved r = save(n); if (c) { r = save(0); } print(r);`) are all refused. Choose, then call
+  (`int k = n; if (c) { k = 0; } Saved r = save(k);`), or read the first value before replacing
+  it. A retry loop that reads its result at the top of each round and leaves only after reading
+  it is accepted.
+
+*Reading* is any use as a value: a comparison, an argument (passing it to a function the
+program wrote counts, as a use that is visible in the source and deliberate), a return, a
+match subject, an interpolation, a field of a new value. Assigning to a name is not reading it.
+*Obligations move*: copying a name that may hold one (`Saved b = r;`, `b = r;`, `r = r;`),
+wrapping it or a call's result in a new value (a struct value, an enum value, `Result.Ok(r)`,
+a closure that captures it, or what a call given such a closure returns when that can hold a
+closure), or unwrapping it (`if (let x = r)`; `match (r) { case Ok(v) ... }` for each binding
+whose type is an enum or an optional one, when the subject is a result or a name that may hold
+one) moves the obligation to the name that receives the value, which must then meet the same
+rule; a closure that carries one is read by calling it or passing it on.
+
+**Containers.** Storing an obligation into an object (`b.s = save(1)`, `xs[i] = save(1)`, or the
+built-in methods `push`, `set`, `insert` and `append`) gives it to the local at the root of the
+object (`b`, `xs`, `m`, and `w` for `w.xs.push(v)`). That holds for a parameter's object too, under a
+boundary contract: callers are responsible for the obligations they create, and callees for the
+ones they create. An obligation that originates in a call made in the function, directly or
+through locals, copies, wrappers or takes (`p.push(save(1))`, `Saved s = save(1); p.push(s);`,
+`b.s = s`), must be read in the function before it is stored into a parameter's object, or the
+parameter read after it on every path (returned, for example). An obligation that entered from
+outside (a parameter's value, or a closure's capture) is the caller's, so a helper may store it
+into a parameter's object (`void put(Box b, Saved s) { b.s = s; }`). A list or map that holds an
+obligation is read only **whole**: passed as an argument, returned, or stored or copied into
+something (which moves it, as above). Reading one element (`xs[0]`) does not read it, since one
+element read cannot stand for the others; nor does calling a built-in method on it, on any path
+from its root (`xs.len()`, `w.xs.len()`, `m.has(k)`, `m.keys()`, `xs.clear()`, `xs.sort()`, and
+the adding and removing methods). Taking an element out (`xs[i]`, `xs.pop()`, `xs.remove_at(i)`,
+`m.get(k)`) is a move, as `b = r` is: what is taken is an obligation of its own, and the
+container still holds the rest. A struct local or parameter is followed **field by field**: each
+field whose type is an obligation type is held on its own (a struct field by its own such
+fields), and the struct is read on a path when every one of them is read there, or when it is
+used whole. Reading an enum or optional field (`desc(rp.s)`) reads it, and moves its result as a
+taken element does; a list or map field is read when used whole (`count(b.got)`); a field of
+another type (`b.n`) reads nothing. So `Report rp = report(1); println(desc(rp.s));` is accepted
+when `s` is its only result field, and reading one of two result fields is refused. Four loops
+read a container whole, but only on the path where the loop ends because its condition is false,
+having taken every element. A `break`, `return` or `?` that leaves the loop early leaves the
+container unread on that path, so what it still holds must be read there some other way (passed
+on or returned); returning at the first failure and dropping the rest is a discard. The loops
+are:
+
+- `for (int i = 0; i < xs.len(); i += 1) { ... }`, whose body reads `xs[i]` on every path
+  before any `break`, `continue` or `return`, and changes neither `xs` (no `push`, `pop`, `set`,
+  `insert`, `append`, `clear`, `remove`, `remove_at`, `sort` or assignment) nor `i`;
+- `List<K> ks = m.keys(); for (int i = 0; i < ks.len(); i += 1) { ... }`, with `ks` declared
+  once and never changed, whose body reads `m.get(ks[i])` on every path in the same way and
+  changes neither `m` nor `ks`;
+- `while (q.len() > 0) { ... }`, whose body pops (`q.pop()`) on every path in the same way and
+  changes `q` in no other way;
+- `for (int i = 0; i < w.xs.len(); i += 1) { ... }` over a list in a field of a local, whose
+  body reads `w.xs[i]` on every path in the same way and changes neither `i` nor the list
+  `w.xs` (no assignment to it, to `w` or into it, and no mutator on it); other fields of `w` may
+  change (`w.n += 1`).
+
+No other loop reads a container: not a counting `while` (`while (i < xs.len()) { ... i += 1; }`),
+nor a take inside an inner loop of the body, which may run no times, nor direct nested indexing
+(`ll[i][j]` in an inner loop). Copy the element to a local in a canonical body (`List<T> inner =
+ll[i];`), or pass the container whole to a function.
+
+**Dropping elements.** On a list or map that may hold an unread obligation, an operation that
+can drop an element drops the obligation it holds. So it is refused unless the element was taken
+first, and what was taken is then read by the usual rule. The operations are:
+
+- `xs.pop();` and `xs.remove_at(i);` as statements (take with `if (let x = xs.pop()) { ... }` or
+  `T x = xs.remove_at(i);`);
+- `m.remove(k)` anywhere (it yields only a `bool`);
+- `xs.clear()`, `xs[i] = v` and `m.set(k, v)`.
+
+Taken first means one of these, with the same index or key written the same way:
+
+- a declaration earlier in the same block takes the element (`Saved old = xs[i];`,
+  `Saved? old = m.get(k);`);
+- an `if (let old = m.get(k)) { ... }` statement earlier in the same block takes it;
+- the operation is inside `if (let old = m.get(k)) { ... }`;
+- for `m.set(k, v)`, the operation is inside `if (!m.has(k)) { ... }`, where nothing is replaced.
+
+In every case nothing between the take (or guard) and the operation may change the container
+through any name that shares it, pass it to a function, or assign a name the key uses. The
+operation must be the first change there, and not inside a loop the take or guard is outside.
+
+The language has no map insertion that refuses to overwrite. Apart from those forms, `m.set(K, v)`
+is accepted when:
+
+- `m` is a local made with `new Map<T>()`, never assigned, shared or passed to a function before
+  the set;
+- every key ever stored in it is a distinct constant (a literal or a named constant);
+- no set of it is in a loop.
+
+Computed keys need a guard. `xs.sort()` drops nothing. A container that holds nothing unread
+(before its first result, or after a canonical iteration) may be changed freely.
+
+**Shared objects, parameters and closures.**
+- **Shared objects.** Names that share a list, map or struct (`ys = xs`, `List<T> ys = b.xs`,
+  `b.xs = xs`, `new Bag{xs: xs}`, `outer.push(xs)`) all hold what is stored into it. A result
+  stored through one is given to every name sharing the object by then (in a loop, to every name
+  that ever shares it), for both the whole-use rule and the drop rule.
+- **Parameters and closures.** A parameter whose type can hold an obligation counts as holding one
+  for the drop rule only. So a helper that clears, pops or overwrites a caller's results without
+  reading them is refused. A closure is a function of its captures, so the same holds for a
+  captured container. Passing a container whole to a helper stays a visible use otherwise.
+
+What each iteration takes out is a value of its own, which must be read on every path through
+the body, before it ends or a `break`, `continue` or `return` leaves it, by the usual rule: an
+enum element wherever it is evaluated; a list or map element when used whole; a struct element
+when each of its result fields is read (`bs[i].s` and `bs[i].t`) or when it is used whole (for
+example given to a local, `Box b = bs[i];`, which then holds it). Reading another field
+(`bs[i].n`) or calling a method that reads no element (`ll[i].len()`) on it reads nothing, and
+then the loop does not read the container. A field or
+element given a result and replaced by the next statement that touches it, with nothing in
+between that calls or reads the object, is reported as that.
+
+The checker decides this with two analyses over each body, after `?` has been rewritten into a
+`match` whose `Err` case returns and closures into values: forward, which names may hold an
+unread obligation (so which stores carry one, including moves); backward, which names are read
+on every path before they are lost (to a fixed point for loops; a loop that does not settle
+refuses the body rather than guess). There is deliberately no form that says "ignore this".
+A function value is lowered to an enum but is not one in the language, so dropping a returned
+closure is not this rule's. An enum that carries a linear value is refused by the linear rule
+(CWE-772) wherever it is dropped, which says what is lost more exactly. In a generic body
+refused for one instantiation, the error also names the call that made that instance; in a
+generic body checked for every type argument, it says so.
+
+Stage 0 (`bootstrap/capstan0.py`), which has no types, refuses the statements: a call
+statement whose function's declarations (or the declarations of every method of that name)
+return an enum or an optional one, and a `match` with no case. A method whose name is also a
+built-in method's (`pop`, `get`) may be the built-in, so stage 0 accepts those statements and
+leaves them to the checker. Where the declarations cannot tell (methods whose declarations
+disagree, a generic result, a call of a function value, the value of `e?;`), the statement keeps
+a check that stops the program with CWE-252 if the value is an enum's. Stage 0 does not run the
+analysis of results held in names: it accepts those programs, and leaves them to the checker.
+So stage 0 never refuses or stops a program the checker accepts. The `int` results of
+`dir_write()` and the other host operations listed under "Warnings" are a separate rule, a
+warning.
 
 ## Expressions
 
@@ -1157,13 +1323,15 @@ claimed to provide that property.
   refuses to run unless address-space layout randomisation and data execution prevention both hold. It
   then writes `capstan: refusing to run: <reason> [ASLR and DEP are mandatory: ...]` to standard error and
   exits with status 104, having run none of the program. It refuses when:
-  - ASLR is off: on Linux, the process's personality has `ADDR_NO_RANDOMIZE` (`setarch -R`, a debugger),
+  - ASLR is off: on Linux, the process's personality has `ADDR_NO_RANDOMIZE` (`setarch -R`, a debugger)
+    or any flag outside an allow-list of those that leave memory alone (`setarch -L`, `-Z`, `-3` and `-B`
+    are refused),
     `/proc/sys/kernel/randomize_va_space` is anything but 2 (full randomisation, decision 6 of 15
     December 2026: at 1 the heap is not randomised apart from the executable, and 1 and 0 are refused), or the executable is not position-independent (`ET_EXEC`, or loaded at its link
     address); on macOS, the executable lacks `MH_PIE` or was not slid (lldb, `_POSIX_SPAWN_DISABLE_ASLR`);
   - any memory is both writable and executable: on Linux, any line of `/proc/self/maps`, an executable
     stack, or the personality's `READ_IMPLIES_EXEC`; on macOS, any region of the address space
-    (`mach_vm_region`);
+    (`mach_vm_region_recurse`, submaps included);
   - any loaded object lacks DEP: the executable, the dynamic loader or any library (`LD_PRELOAD` and
     `DYLD_INSERT_LIBRARIES` included) with a segment that is (or, on macOS, may become) both writable and
     executable, or that asks for an executable stack (`PT_GNU_STACK` with `PF_X`, or none at all;
@@ -1176,7 +1344,10 @@ claimed to provide that property.
   -Wl,-z,now`, also in the Makefile's toolchain builds; on macOS the linker's defaults), and after linking
   checks the executable and every library the dynamic loader would load for it (`tools/aslr_dep_check.py`):
   if any lacks ASLR or DEP, no executable is produced and nothing is run. On macOS, system libraries exist
-  only in the dyld shared cache, so they are checked when the program starts. There is no option or variable that turns it off. It is in `runtime/capstan_platform.h` (the C
+  only in the dyld shared cache, so they are checked when the program starts. There is no option or variable
+  that turns it off. It does not hold against a hostile environment: on Linux a library named in
+  `LD_PRELOAD` or `LD_AUDIT` (on macOS, `DYLD_INSERT_LIBRARIES`) runs before the check and can change what it
+  sees (spec Annex E.1.3). It is in `runtime/capstan_platform.h` (the C
   runtime). The native backend's executables do not make it yet (spec Annex E.1.2). The language
   has no foreign-function interface and neither runtime loads a library after start-up (no `dlopen`); any
   facility that later loads or calls a library must refuse one without DEP in the same way. Programs that
@@ -1207,7 +1378,7 @@ claimed to provide that property.
 
 ## Warnings
 
-Warnings are errors under `--strict`. Names starting with `_` are exempt from the unused-variable warning.
+Warnings are errors under `--strict`. Names starting with `_` are exempt from the unused-variable warning, but not from the error for a local, parameter or binding that holds a call's enum result and is not read on every path ("Ignored results" under "Statements").
 
 | Code | Warning |
 |---|---|
@@ -1221,7 +1392,7 @@ Warnings are errors under `--strict`. Names starting with `_` are exempt from th
 | CWE-617 | `assert()` outside a test |
 | CWE-783 | `&&` inside `||` without parentheses |
 | CWE-489 | (error in `--release`) a debug switch constant left on |
-| CWE-252 | result of `dir_write()` (and the other `dir_` operations that change a file) ignored |
+| CWE-252 | result of `dir_write()` (and the other `dir_` operations that change a file), `stdout_write()`, `tcp_send()`, `udp_send()` or `display_expect_fd()` ignored: these return an `int` status, and ignoring one is a warning. Ignoring a call's `Result`, other enum or optional enum value, in a statement, a variable or a binding, is not a warning but an error in every build ("Ignored results" under "Statements") |
 | CWE-639 | policy ignores one of its parameters |
 | CAP-ROLE | policy compares against a string literal |
 | CAP-TEST | policy without a denial test (an error in every build), or test that asserts nothing |

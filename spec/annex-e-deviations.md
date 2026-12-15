@@ -25,8 +25,19 @@ three is for the language's owner to decide.
 **E.1.2 The native backend's executables are not position-independent.** §15.1 requires the
 addresses of a program's code and data to be randomised. The native backend (`capstanc native`,
 `capstan native --x64`) writes a static `ET_EXEC` executable whose code and data are at fixed
-addresses, and it makes no check of §15.1 before the program starts. The compiler's C backend and
-its runtime meet §15.1 in full.
+addresses, and it makes no check of §15.1 before the program starts.
+
+**E.1.3 Code can run before the start-up check.** The C runtime checks §15.1 in a constructor of
+the executable. On Linux, a library named in `LD_PRELOAD` or `LD_AUDIT`, and the IFUNC resolvers
+and constructors of every library loaded at start-up, run before it; on macOS, so do the
+initialisers of a library named in `DYLD_INSERT_LIBRARIES`. Such code can change what the check
+sees (the personality, the stack's protection, its own listing among the loaded objects) before
+the check runs, so §15.1 holds against the program's own code and the system's libraries but not
+against a hostile environment that can set those variables.
+
+**E.1.4 Native routes without a start-up check.** The CCAM route (`capstan native` without
+`--x64`, through the assembler and linker) and `--direct` write executables that make no check of
+§15.1 before they start.
 
 Entries for the following were removed when the compiler was corrected: a constant read before
 it had a value (§7.3, now `CWE-457`); holes of interpolated strings that were not one expression

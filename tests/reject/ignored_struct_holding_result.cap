@@ -1,0 +1,30 @@
+// expect: error[CWE-252]: the R that make() returns is ignored
+// spec: types.enum types.struct
+// No stage-0 marker: stage 0 cannot tell from the declarations that this type holds a result, and accepts it (docs/SPEC.md).
+// A struct that holds a result is a result too: a call statement may not drop it.
+enum Result<T, E> { Ok(T value), Err(E error) }
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+Saved? maybe_save(int n) {
+    if (n < 0) { return none; }
+    return save(n);
+}
+Result<Saved, string> checked_save(int n) {
+    if (n > 100) { return Result.Err("too large"); }
+    return Result.Ok(save(n));
+}
+string describe(Saved s) {
+    match (s) {
+        case Written { return "written"; }
+        case Unchanged { return "unchanged"; }
+    }
+}
+struct R { Saved s; }
+R make() { return new R{s: save(1)}; }
+int main() {
+    make();
+    return 0;
+}

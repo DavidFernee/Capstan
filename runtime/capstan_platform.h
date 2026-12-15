@@ -13,8 +13,9 @@
  * runtime does not know) the program refuses as well: the check fails closed.
  *
  * Linux
- *   - ASLR: the process's personality has neither ADDR_NO_RANDOMIZE (`setarch -R`) nor
- *     READ_IMPLIES_EXEC; /proc/sys/kernel/randomize_va_space is exactly 2 (full
+ *   - ASLR: the process's personality is the Linux domain with no flag but those that leave
+ *     memory alone (an allow-list: ADDR_NO_RANDOMIZE from `setarch -R`, READ_IMPLIES_EXEC,
+ *     ADDR_COMPAT_LAYOUT and every other flag are refused); /proc/sys/kernel/randomize_va_space is exactly 2 (full
  *     randomisation, the kernel's default: at 1 the heap that brk grows is not randomised
  *     apart from the image, so a leaked heap address gives the image's); and the main
  *     executable is position-independent (its ELF type is ET_DYN and it was loaded at a
@@ -32,13 +33,16 @@
  *     posix_spawn's _POSIX_SPAWN_DISABLE_ASLR leave it at 0).
  *   - DEP: no loaded image has MH_ALLOW_STACK_EXECUTION, or a segment whose initial or
  *     maximum protection is both writable and executable; no region of the address space is
- *     currently both writable and executable (mach_vm_region). Apple silicon enforces W^X in
+ *     currently both writable and executable (mach_vm_region_recurse, submaps included).
+ *     A segment's maximum protection is kept in the rule: an image whose segment may be made
+ *     writable and executable later is a library without DEP (decision 5), and the macOS CI
+ *     runs on Apple silicon pass it with every system library. Apple silicon enforces W^X in
  *     hardware as well; the check is the same on both architectures.
  * Any other system: refused, since nothing above can be established there.
  *
  * The check uses only system calls and the C library's loader interfaces: no allocation,
  * no collector, no stdio. cap_platform_check fills `why` and returns false on the first
- * failure; the unit tests call it directly (tests/unit/test_platform.c).
+ * failure; the unit tests call it directly (tests/platform/test_platform.c).
  */
 #ifndef CAP_PLATFORM_H
 #define CAP_PLATFORM_H
@@ -108,23 +112,55 @@ static bool cap_platform_read_small(const char *path, char *buf, size_t n) {
     return true;
 }
 
+/* The personality is an allow-list: the Linux execution domain (PER_LINUX, 0) with no flag but
+   those that change nothing about memory (UNAME26, SHORT_INODE, WHOLE_SECONDS,
+   STICKY_TIMEOUTS). ADDR_NO_RANDOMIZE (`setarch -R`) and READ_IMPLIES_EXEC are named in the
+   refusal; any other flag or domain, such as ADDR_COMPAT_LAYOUT (`-L`), MMAP_PAGE_ZERO (`-Z`),
+   ADDR_LIMIT_3GB (`-3`) or ADDR_LIMIT_32BIT (`-B`), or one unknown today, is refused too. */
+#define CAP_PER_ALLOWED (0x0020000UL | 0x1000000UL | 0x2000000UL | 0x4000000UL)
+
+static bool cap_platform_personality_ok(unsigned long p, char *why, size_t n) {
+    if (p & CAP_ADDR_NO_RANDOMIZE) {
+        cap_platform_say(why, n, "address-space layout randomisation is turned off for this process "
+                         "(personality ADDR_NO_RANDOMIZE, as `setarch -R` sets)", NULL, NULL);
+        return false;
+    }
+    if (p & CAP_READ_IMPLIES_EXEC) {
+        cap_platform_say(why, n, "the process's personality has READ_IMPLIES_EXEC, which makes every "
+                         "readable mapping executable", NULL, NULL);
+        return false;
+    }
+    if (p & ~CAP_PER_ALLOWED) {
+        cap_platform_say(why, n, "the process's personality has a flag or execution domain that is not "
+                         "known to leave address-space layout randomisation and DEP intact "
+                         "(such as `setarch -L`, `-Z`, `-3` or `-B`)", NULL, NULL);
+        return false;
+    }
+    return true;
+}
+
 static bool cap_platform_personality(char *why, size_t n) {
     long p = syscall(SYS_personality, 0xffffffffUL);
     if (p == -1) {
         cap_platform_say(why, n, "the process's personality cannot be read, so ASLR cannot be established", NULL, NULL);
         return false;
     }
-    if ((unsigned long)p & CAP_ADDR_NO_RANDOMIZE) {
-        cap_platform_say(why, n, "address-space layout randomisation is turned off for this process "
-                         "(personality ADDR_NO_RANDOMIZE, as `setarch -R` sets)", NULL, NULL);
-        return false;
-    }
-    if ((unsigned long)p & CAP_READ_IMPLIES_EXEC) {
-        cap_platform_say(why, n, "the process's personality has READ_IMPLIES_EXEC, which makes every "
-                         "readable mapping executable", NULL, NULL);
-        return false;
-    }
-    return true;
+    return cap_platform_personality_ok((unsigned long)p, why, n);
+}
+
+/* The contents of /proc/sys/kernel/randomize_va_space (len bytes): exactly "2", with or without
+   one final newline (full randomisation, decision 6 of 15 December 2026). Anything else,
+   "1", "0", "22", "2 " or nothing, is refused. */
+static bool cap_platform_va_space_ok(const char *buf, size_t len, char *why, size_t n) {
+    if ((len == 1 || (len == 2 && buf[1] == '\n')) && buf[0] == '2') return true;
+    char shown[24];
+    size_t k = 0;
+    for (; k < len && k < sizeof shown - 1 && buf[k] != '\n'; k++)
+        shown[k] = (buf[k] >= 32 && buf[k] < 127) ? buf[k] : '?';
+    shown[k] = 0;
+    cap_platform_say5(why, n, "address-space layout randomisation is not complete: "
+                      "/proc/sys/kernel/randomize_va_space is \"", shown, "\", not 2", NULL, NULL);
+    return false;
 }
 
 static bool cap_platform_randomize_va_space(char *why, size_t n) {
@@ -133,15 +169,7 @@ static bool cap_platform_randomize_va_space(char *why, size_t n) {
         cap_platform_say(why, n, "/proc/sys/kernel/randomize_va_space cannot be read, so ASLR cannot be established", NULL, NULL);
         return false;
     }
-    if (!(buf[0] == '2' && (buf[1] == '\n' || buf[1] == 0) && (buf[1] == 0 || buf[2] == 0))) {
-        buf[sizeof buf - 1] = 0;
-        char *nl = strchr(buf, '\n');
-        if (nl) *nl = 0;
-        cap_platform_say(why, n, "address-space layout randomisation is not complete: "
-                         "/proc/sys/kernel/randomize_va_space is ", buf, ", not 2");
-        return false;
-    }
-    return true;
+    return cap_platform_va_space_ok(buf, strlen(buf), why, n);
 }
 
 /* The main executable is position-independent: its ELF header (mapped by the PT_LOAD at
@@ -181,9 +209,78 @@ static bool cap_platform_main_pie(char *why, size_t n) {
     return true;
 }
 
-/* /proc/self/maps, read a buffer at a time: no line may be both writable and executable,
-   and the stack may not be executable. Only the address range and the permissions (the
-   first two fields) and, for a refusal, the start of the path are kept. */
+/* /proc/self/maps, parsed a buffer at a time (cap_platform_maps_feed, then cap_platform_maps_end):
+   no line may be both writable and executable, and the stack may not be executable. Only the
+   address range and the permissions (the first two fields) and, for a refusal, the start of the
+   path are kept; a line may continue in the next buffer. */
+struct cap_platform_maps_state {
+    char range[64], perms[8], path[256];
+    size_t rlen, plen, pathlen;
+    int field;               /* 0 range, 1 perms, 2 offset, 3 device, 4 inode, 5 path */
+    bool in_field;
+    unsigned long lines;
+};
+
+static bool cap_platform_maps_feed(struct cap_platform_maps_state *st, const char *buf, size_t len,
+                                   char *why, size_t n) {
+    for (size_t i = 0; i < len; i++) {
+        char ch = buf[i];
+        if (ch == '\n') {
+            st->range[st->rlen < sizeof st->range ? st->rlen : sizeof st->range - 1] = 0;
+            st->perms[st->plen < sizeof st->perms ? st->plen : sizeof st->perms - 1] = 0;
+            st->path[st->pathlen < sizeof st->path ? st->pathlen : sizeof st->path - 1] = 0;
+            if (st->plen != 4 || st->rlen == 0) {
+                cap_platform_say(why, n, "/proc/self/maps has a line that cannot be parsed", NULL, NULL);
+                return false;
+            }
+            st->lines++;
+            bool w = st->perms[1] == 'w', x = st->perms[2] == 'x';
+            bool stack = strncmp(st->path, "[stack", 6) == 0;
+            if (w && x) {
+                cap_platform_say5(why, n, "memory is both writable and executable at ", st->range,
+                                  st->pathlen ? " (" : "", st->pathlen ? st->path : "", st->pathlen ? ")" : "");
+                return false;
+            }
+            if (stack && x) {
+                cap_platform_say(why, n, "the stack is executable at ", st->range, NULL);
+                return false;
+            }
+            st->rlen = st->plen = st->pathlen = 0;
+            st->field = 0;
+            st->in_field = false;
+            continue;
+        }
+        bool space = ch == ' ' || ch == '\t';
+        if (st->field < 5) {
+            if (space) {
+                if (st->in_field) { st->field++; st->in_field = false; }
+                continue;
+            }
+            st->in_field = true;
+            if (st->field == 0 && st->rlen < sizeof st->range - 1) st->range[st->rlen++] = ch;
+            if (st->field == 1) { if (st->plen < sizeof st->perms - 1) st->perms[st->plen] = ch; st->plen++; }
+            continue;
+        }
+        /* field 5 begins after the inode's trailing spaces */
+        if (!st->pathlen && space) continue;
+        if (st->pathlen < sizeof st->path - 1) st->path[st->pathlen] = ch;
+        st->pathlen++;
+    }
+    return true;
+}
+
+static bool cap_platform_maps_end(const struct cap_platform_maps_state *st, char *why, size_t n) {
+    if (st->field != 0 || st->rlen || st->plen || st->in_field) {
+        cap_platform_say(why, n, "/proc/self/maps ends in the middle of a line", NULL, NULL);
+        return false;
+    }
+    if (st->lines == 0) {
+        cap_platform_say(why, n, "/proc/self/maps is empty", NULL, NULL);
+        return false;
+    }
+    return true;
+}
+
 static bool cap_platform_maps(char *why, size_t n) {
     int fd;
     do { fd = open("/proc/self/maps", O_RDONLY | O_CLOEXEC | O_NOCTTY); } while (fd < 0 && errno == EINTR);
@@ -192,11 +289,9 @@ static bool cap_platform_maps(char *why, size_t n) {
                          "both writable and executable", NULL, NULL);
         return false;
     }
+    struct cap_platform_maps_state st;
+    memset(&st, 0, sizeof st);
     char buf[4096];
-    char range[64], perms[8], path[256];
-    size_t rlen = 0, plen = 0, pathlen = 0;
-    int field = 0;           /* 0 range, 1 perms, 2 offset, 3 device, 4 inode, 5 path */
-    bool in_field = false, any = false;
     for (;;) {
         ssize_t r = read(fd, buf, sizeof buf);
         if (r < 0 && errno == EINTR) continue;
@@ -206,61 +301,44 @@ static bool cap_platform_maps(char *why, size_t n) {
             return false;
         }
         if (r == 0) break;
-        for (ssize_t i = 0; i < r; i++) {
-            char ch = buf[i];
-            if (ch == '\n') {
-                range[rlen < sizeof range ? rlen : sizeof range - 1] = 0;
-                perms[plen < sizeof perms ? plen : sizeof perms - 1] = 0;
-                path[pathlen < sizeof path ? pathlen : sizeof path - 1] = 0;
-                if (plen != 4) {
-                    close(fd);
-                    cap_platform_say(why, n, "/proc/self/maps has a line that cannot be parsed", NULL, NULL);
-                    return false;
-                }
-                any = true;
-                bool w = perms[1] == 'w', x = perms[2] == 'x';
-                bool stack = strncmp(path, "[stack", 6) == 0;
-                if (w && x) {
-                    close(fd);
-                    cap_platform_say5(why, n, "memory is both writable and executable at ", range,
-                                      pathlen ? " (" : "", pathlen ? path : "", pathlen ? ")" : "");
-                    return false;
-                }
-                if (stack && x) {
-                    close(fd);
-                    cap_platform_say(why, n, "the stack is executable at ", range, NULL);
-                    return false;
-                }
-                rlen = plen = pathlen = 0;
-                field = 0;
-                in_field = false;
-                continue;
-            }
-            bool space = ch == ' ' || ch == '\t';
-            if (field < 5) {
-                if (space) {
-                    if (in_field) { field++; in_field = false; }
-                    continue;
-                }
-                in_field = true;
-                if (field == 0 && rlen < sizeof range - 1) range[rlen++] = ch;
-                if (field == 1) { if (plen < sizeof perms - 1) perms[plen] = ch; plen++; }
-                continue;
-            }
-            /* field 5 begins after the inode's trailing spaces */
-            if (!pathlen && space) continue;
-            if (pathlen < sizeof path - 1) path[pathlen] = ch;
-            pathlen++;
-        }
-        /* A line may continue in the next buffer: the parser's state carries over. */
+        if (!cap_platform_maps_feed(&st, buf, (size_t)r, why, n)) { close(fd); return false; }
     }
     close(fd);
-    if (field != 0 || rlen || plen) {
-        cap_platform_say(why, n, "/proc/self/maps ends in the middle of a line", NULL, NULL);
+    return cap_platform_maps_end(&st, why, n);
+}
+
+/* One loaded object's program headers: no PT_LOAD both writable and executable, and a
+   PT_GNU_STACK without PF_X (none at all is refused, except for the kernel's vDSO). lib is
+   appended to a library's refusal (decision 5). */
+static bool cap_platform_phdrs_ok(const ElfW(Phdr) *ph, size_t phnum, bool vdso, const char *name,
+                                  const char *lib, char *why, size_t n) {
+    bool gnu_stack = false;
+    for (size_t i = 0; i < phnum; i++) {
+        const ElfW(Phdr) *p = &ph[i];
+        if (p->p_type == PT_LOAD && (p->p_flags & PF_W) && (p->p_flags & PF_X)) {
+            cap_platform_say(why, n, name, " has a segment that is both writable and executable", lib);
+            return false;
+        }
+        if (p->p_type == PT_GNU_STACK) {
+            gnu_stack = true;
+            if (p->p_flags & PF_X) {
+                cap_platform_say(why, n, name, " asks for an executable stack (PT_GNU_STACK with PF_X)", lib);
+                return false;
+            }
+        }
+    }
+    if (!gnu_stack && !vdso) {
+        cap_platform_say(why, n, name, " has no PT_GNU_STACK, which the loader reads as a request for an "
+                         "executable stack", lib);
         return false;
     }
-    if (!any) {
-        cap_platform_say(why, n, "/proc/self/maps is empty", NULL, NULL);
+    return true;
+}
+
+/* After the walk: a walk that listed nothing cannot show anything has DEP. */
+static bool cap_platform_objects_listed(int count, char *why, size_t n) {
+    if (count == 0) {
+        cap_platform_say(why, n, "the loaded objects cannot be listed, so none can be shown to have DEP", NULL, NULL);
         return false;
     }
     return true;
@@ -275,30 +353,12 @@ static int cap_platform_object(struct dl_phdr_info *info, size_t size, void *dat
     const char *name = info->dlpi_name && info->dlpi_name[0] ? info->dlpi_name : (s->count == 1 ? "the executable" : "an unnamed object");
     /* For a library, why it is refused: decision 5. */
     const char *lib = s->count == 1 ? "" : " (a library without DEP is never loaded)";
-    bool vdso = false, gnu_stack = false;
+    bool vdso = false;
     for (int i = 0; i < info->dlpi_phnum; i++) {
         const ElfW(Phdr) *p = &info->dlpi_phdr[i];
         if (p->p_type == PT_LOAD && p->p_offset == 0 && s->vdso && info->dlpi_addr + p->p_vaddr == s->vdso) vdso = true;
     }
-    for (int i = 0; i < info->dlpi_phnum; i++) {
-        const ElfW(Phdr) *p = &info->dlpi_phdr[i];
-        if (p->p_type == PT_LOAD && (p->p_flags & PF_W) && (p->p_flags & PF_X)) {
-            cap_platform_say(s->why, s->n, name, " has a segment that is both writable and executable", lib);
-            s->ok = false;
-            return 1;
-        }
-        if (p->p_type == PT_GNU_STACK) {
-            gnu_stack = true;
-            if (p->p_flags & PF_X) {
-                cap_platform_say(s->why, s->n, name, " asks for an executable stack (PT_GNU_STACK with PF_X)", lib);
-                s->ok = false;
-                return 1;
-            }
-        }
-    }
-    if (!gnu_stack && !vdso) {
-        cap_platform_say(s->why, s->n, name, " has no PT_GNU_STACK, which the loader reads as a request for an "
-                         "executable stack", lib);
+    if (!cap_platform_phdrs_ok(info->dlpi_phdr, info->dlpi_phnum, vdso, name, lib, s->why, s->n)) {
         s->ok = false;
         return 1;
     }
@@ -308,11 +368,8 @@ static int cap_platform_object(struct dl_phdr_info *info, size_t size, void *dat
 static bool cap_platform_objects(char *why, size_t n) {
     struct cap_platform_objects s = {why, n, true, (uintptr_t)getauxval(AT_SYSINFO_EHDR), 0};
     dl_iterate_phdr(cap_platform_object, &s);
-    if (s.ok && s.count == 0) {
-        cap_platform_say(why, n, "the loaded objects cannot be listed, so none can be shown to have DEP", NULL, NULL);
-        return false;
-    }
-    return s.ok;
+    if (!s.ok) return false;
+    return cap_platform_objects_listed(s.count, why, n);
 }
 
 static bool cap_platform_check(char *why, size_t n) {
@@ -377,22 +434,33 @@ static bool cap_platform_image(uint32_t i, char *why, size_t n) {
     return true;
 }
 
+/* Every region of the address space, submaps included (mach_vm_region_recurse descends into
+   a submap, such as the dyld shared cache's, instead of reporting it as one region): none may
+   currently be both writable and executable. A region's maximum protection is not used:
+   ordinary anonymous memory has VM_PROT_ALL as its maximum. */
 static bool cap_platform_regions(char *why, size_t n) {
     mach_vm_address_t addr = 0;
+    natural_t depth = 0;
     int regions = 0;
     for (;;) {
         mach_vm_size_t size = 0;
-        vm_region_basic_info_data_64_t info;
-        mach_msg_type_number_t count = VM_REGION_BASIC_INFO_COUNT_64;
-        mach_port_t object = MACH_PORT_NULL;
-        kern_return_t kr = mach_vm_region(mach_task_self(), &addr, &size, VM_REGION_BASIC_INFO_64,
-                                          (vm_region_info_t)&info, &count, &object);
-        if (object != MACH_PORT_NULL) mach_port_deallocate(mach_task_self(), object);
+        vm_region_submap_info_data_64_t info;
+        mach_msg_type_number_t count = VM_REGION_SUBMAP_INFO_COUNT_64;
+        kern_return_t kr = mach_vm_region_recurse(mach_task_self(), &addr, &size, &depth,
+                                                  (vm_region_recurse_info_t)&info, &count);
         if (kr == KERN_INVALID_ADDRESS) break;        /* past the last region */
         if (kr != KERN_SUCCESS) {
-            cap_platform_say(why, n, "the address space cannot be listed (mach_vm_region), so no region "
-                             "can be shown not to be both writable and executable", NULL, NULL);
+            cap_platform_say(why, n, "the address space cannot be listed (mach_vm_region_recurse), so no "
+                             "region can be shown not to be both writable and executable", NULL, NULL);
             return false;
+        }
+        if (info.is_submap) {
+            if (depth >= 64) {
+                cap_platform_say(why, n, "the address space's submaps nest too deeply to be listed", NULL, NULL);
+                return false;
+            }
+            depth++;
+            continue;                                  /* the same address, one level down */
         }
         regions++;
         if ((info.protection & (VM_PROT_WRITE | VM_PROT_EXECUTE)) == (VM_PROT_WRITE | VM_PROT_EXECUTE)) {
