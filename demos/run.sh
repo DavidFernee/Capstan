@@ -9,10 +9,11 @@ case "$demo" in
   windward) file=windward.cap ;;
   horizon) file=Horizon.cap; libs+=(lib/keel/mesh.cap) ;;
   last-light) file=LastLight.cap; libs+=(lib/keel/mesh.cap) ;;
+  purser) file=Purser.cap ;;
   aldis) file=Aldis.cap ;;
   chartroom) file=Chartroom.cap ;;
   last-albatross) file=Film.cap; libs=() ;;
-  *) echo 'Choose windward, horizon, last-light, aldis, chartroom or last-albatross' >&2; exit 2 ;;
+  *) echo 'Choose windward, horizon, last-light, aldis, chartroom, purser or last-albatross' >&2; exit 2 ;;
 esac
 case "$demo:$mode" in
   *:check|windward:web|horizon:web|aldis:web|chartroom:web|last-light:web|last-albatross:film) ;;
@@ -30,6 +31,19 @@ case "$demo" in
       (cd "$out"; python3 studio.py; python3 ambient.py; bash finish.sh)
     fi
     echo "Film output in $out"
+    exit 0 ;;
+ purser)
+    cp lib/shroud/fonts/*.ttf "$out/"
+    (
+      cd "$out"
+      if [[ $mode == open ]]; then
+        ../../../bin/capstan-launch ./app
+      else
+        checks=$(mktemp -d ./checks-XXXXXXXX)
+        ../../../bin/capstan-launch ./app "$checks"
+        echo "Test journal, CSV exports and PNGs in $out/$checks"
+      fi
+    )
     exit 0 ;;
  aldis|chartroom)
     cp lib/shroud/fonts/*.ttf "$out/"

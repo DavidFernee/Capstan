@@ -19,6 +19,7 @@ The launcher builds each example separately with strict checking. It writes gene
 | [Last Light](last-light/) | `bash demos/run.sh last-light open` | Select a sail and trim with the arrows. Down releases selection. Steer through 12 of 16 gates. The browser game has its own simulation. |
 | [Chartroom](chartroom/) | `bash demos/run.sh chartroom open` | Choose a sheet, jump to a detail, then drag to pan. Home resets. Compare two sheets in the browser. Historical study only, never navigation. |
 | [Aldis](aldis/) | `bash demos/run.sh aldis open` | Explore six desktop sections and 16 fixture states. The browser storyboard uses the same click targets. No transport, cryptography, real identity checks or live calls. |
+| [Purser](purser/) | `bash demos/run.sh purser open` | Count stores, request supplies and reconcile partial deliveries on a training ship. [Lookout design](purser/LOOKOUT.md) |
 | [The Last Albatross](last-albatross/) | `bash demos/run.sh last-albatross film` | Render the 180-second film and ten-second opening with ambient sound. Omit `film` to emit just the 2,160 SVG drawings. |
 
 ## Dependencies and sources

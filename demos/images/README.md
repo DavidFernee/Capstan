@@ -52,3 +52,12 @@
 - [File transfer](aldis/Aldis-File-transfer.png)
 - [Identity](aldis/Aldis-Identity.png)
 - [Settings](aldis/Aldis-Settings.png)
+
+## [Purser](../purser/)
+
+- [Inventory](purser/Inventory.png)
+- [Stocktake](purser/Stocktake.png)
+- [Requests](purser/Requests.png)
+- [Confirm](purser/Confirm.png)
+- [Delivery](purser/Delivery.png)
+- [Journal](purser/Journal.png)

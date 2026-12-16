@@ -1,1 +1,1 @@
-- Add six runnable Capstan demos under `demos/`, with headless checks, offline browser companions and a short film rendering pipeline.
+- Add seven runnable Capstan demos under `demos/`, including the Purser stores ledger, with headless checks, offline browser companions for five demos and a short film rendering pipeline. Propose Lookout for assisted stocktaking.
