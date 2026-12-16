@@ -1,0 +1,201 @@
+// Chartroom | historical facsimiles. Coordinates are image pixels only.
+struct Sheet { string title; string who; string credit; string detail; int u; int v; int w; int h; Tainted rgb; }
+struct Desk { int id; int z; int dx; int dy; int ax; int ay; bool drag; }
+Desk desk(int id){return new Desk{id:id,z:100,dx:0,dy:0,ax:0,ay:0,drag:false};}
+bool load_sheet(Directory cwd,List<Sheet> sheets,string file,int w,int h,string title,string who,string credit,string detail,int u,int v){
+ if(let p=validate_name(file)){
+  if(let bytes=dir_read(cwd,p,16000000)){
+   if(bytes.len()!=w*h*3){return false;}
+   sheets.push(new Sheet{title:title,who:who,credit:credit,detail:detail,u:u,v:v,w:w,h:h,rgb:bytes});return true;
+  }
+ }
+ return false;
+}
+int span(Sheet s,int w,int h){return int_min(w,h*s.w/s.h);}
+void bounds(Desk d,Sheet s){
+ int w=span(s,852,600)*d.z/100;
+ int h=w*s.h/s.w;
+ int dx=int_max(0,(w-852)/2);
+ int dy=int_max(0,(h-600)/2);
+ d.dx=clamp(d.dx,-dx,dx);d.dy=clamp(d.dy,-dy,dy);
+}
+void zoom_to(Desk d,Sheet s,int z){
+ int k=clamp(z,100,1600);
+ d.dx=d.dx*k/d.z;d.dy=d.dy*k/d.z;d.z=k;bounds(d,s);
+}
+void picture(Pixmap pm,Sheet s,int x,int y,int w,int h,int z,int dx,int dy){
+ int width=span(s,w,h)*z/100;
+ int height=width*s.h/s.w;
+ int left=x+(w-width)/2+dx;
+ int top=y+(h-height)/2+dy;
+ for(int j=int_max(y,top);j<int_min(y+h,top+height);j+=1){
+  int row=(j-top)*s.h/height*s.w;
+  for(int i=int_max(x,left);i<int_min(x+w,left+width);i+=1){
+   int at=(row+(i-left)*s.w/width)*3;
+   pm.px[j*1200+i]=hex_rgb(s.rgb.at(at)*65536+s.rgb.at(at+1)*256+s.rgb.at(at+2));
+  }
+ }
+}
+void tile_bg(Canvas c,int x,int y,int w,int h,int color){
+ c.fill_round_rect(rect_px(x,y,w,h),fx(5),solid(hex_rgb(color)));
+}
+void words(Canvas c,Font f,int size,int x,int y,string msg,int color){
+ List<int> cp=text_codepoints(msg);
+ int _right=draw_glyphs(c,f,fx(size),cp,0,cp.len(),fx(x),fx(y),hex_rgb(color));
+}
+void paint(Pixmap pm,List<Sheet> sheets,Font f,Font b,Desk d){
+ for(int i=0;i<960000;i+=1){pm.px[i]=hex_rgb(0x0D2430);}
+ Canvas c=new_canvas(pm);
+ Sheet s=sheets[d.id];
+ int gold=0xEBBD77; int ink=0xF9EFD9; int pale=0xABBFBE;
+ tile_bg(c,0,0,292,800,0x122F3B);
+ words(c,b,28,22,49,"Chartroom",ink);
+ words(c,f,13,24,75,"CAPSTAN    /    SOUTHERN SEAS",gold);
+ words(c,b,13,22,126,"COLLECTION     01 - 04",pale);
+ for(int i=0;i<4;i+=1){
+  Sheet item=sheets[i]; int y=147+i*114;
+  int bg=0x1B3B47;int text=ink;int sub=pale;
+  if(i==d.id){bg=gold;text=0x102633;sub=0x2E4041;}
+  tile_bg(c,12,y,268,103,bg);
+  picture(pm,item,22,y+12,66,79,100,0,0);
+  words(c,b,16,99,y+43,item.title,text);
+  words(c,f,13,99,y+68,item.who,sub);
+ }
+ words(c,b,13,22,657,"READING THE CHART",gold);
+ words(c,f,15,22,689,"Drag to pan. Use + or - to zoom.",pale);
+ words(c,f,15,22,715,"Tab changes sheet. Home fits.",pale);
+ words(c,f,13,22,771,"Historical use only. Not for navigation.",pale);
+ words(c,b,25,316,48,s.title,ink);
+ words(c,f,15,316,76,s.who,gold);
+ tile_bg(c,721,26,194,48,0x21515B);words(c,b,15,735,56,s.detail,ink);
+ tile_bg(c,927,26,48,48,0x23424D);words(c,b,22,946,57,"-",ink);
+ words(c,b,16,984,56,$"{d.z}%",ink);
+ tile_bg(c,1050,26,48,48,0x23424D);words(c,b,22,1064,57,"+",ink);
+ tile_bg(c,1110,26,66,48,gold);words(c,b,16,1131,56,"Fit",0x112E38);
+ tile_bg(c,308,103,876,624,0x071821);
+ picture(pm,s,320,115,852,600,d.z,d.dx,d.dy);
+ words(c,f,15,317,767,s.credit,pale);
+ words(c,b,13,1084,767,$"PLATE   0{d.id+1}",gold);
+}
+Desk input(Desk d,Event e,List<Sheet> sheets){
+ Sheet s=sheets[d.id];
+ int x=fx_floor(e.x);int y=fx_floor(e.y);
+ if(e.kind==EV_POINTER_UP || e.kind==EV_POINTER_CANCEL || e.kind==EV_POINTER_LEAVE || e.kind==EV_FOCUS_LOST){d.drag=false;}
+ if(e.kind==EV_POINTER_MOVE && d.drag){d.dx=x-d.ax;d.dy=y-d.ay;bounds(d,s);}
+ if(e.kind==EV_POINTER_DOWN){
+  if(x>=12 && x<280 && y>=147 && y<603 && (y-147)%114<103){return desk((y-147)/114);}
+  if(y>=26 && y<74){
+   if(x>=1110 && x<1176){return desk(d.id);}
+   if(x>=927 && x<975){zoom_to(d,s,d.z/2);}
+   if(x>=1050 && x<1098){zoom_to(d,s,d.z*2);}
+   if(x>=721 && x<915){
+    d.z=400;int w=span(s,852,600)*4;
+    d.dx=w*(500-s.u)/1000;d.dy=w*s.h/s.w*(500-s.v)/1000;bounds(d,s);
+   }
+  }
+  if(x>=320 && x<1172 && y>=115 && y<715){d.drag=true;d.ax=x-d.dx;d.ay=y-d.dy;}
+ }
+ if(e.kind==EV_KEY){
+  if(e.key==KEY_TAB){return desk((d.id+1)%4);}
+  if(e.key==KEY_HOME){return desk(d.id);}
+  if(e.key==KEY_PAGE_UP){zoom_to(d,s,d.z*2);}
+  if(e.key==KEY_PAGE_DOWN){zoom_to(d,s,d.z/2);}
+  if(e.key==KEY_LEFT){d.dx+=80;}if(e.key==KEY_RIGHT){d.dx-=80;}
+  if(e.key==KEY_UP){d.dy+=80;}if(e.key==KEY_DOWN){d.dy-=80;}bounds(d,s);
+ }
+ return d;
+}
+int play_game(WaylandWindow w,List<Sheet> sheets,Font f,Font b) {
+    if (!wayland_open(w,"Chartroom","dev.capstan.chartroom",1200,800)) { return 1; }
+    Desk r=desk(0);
+    Pixmap pm=new_pixmap(1200,800);
+    Pixmap screen=new_pixmap(w.width,w.height);
+    bool dirty=true;
+    while (!w.closed && w.error==0) {
+        if (w.resized) {
+            w.resized=false;
+            if (!pixmap_size_valid(w.width,w.height)) { wayland_close(w); return 1; }
+            screen=new_pixmap(w.width,w.height);
+            dirty=true;
+        }
+        if (dirty) {
+            paint(pm,sheets,f,b,r);
+            if (w.width==1200 && w.height==800) {
+                if (wayland_present(w,pm)) { dirty=false; }
+            } else {
+                for (int y=0;y<w.height;y+=1) {
+                    for (int x=0;x<w.width;x+=1) {
+                        screen.px[y*w.width+x]=pm.px[(y*800/w.height)*1200+x*1200/w.width];
+                    }
+                }
+                if (wayland_present(w,screen)) { dirty=false; }
+            }
+        }
+        List<Event> events=wayland_poll(w,10);
+        for (int j=0;j<events.len();j+=1) {
+            Event e=events[j];
+            if ((e.kind==EV_POINTER_DOWN || e.kind==EV_POINTER_MOVE) && w.width>0 && w.height>0) {
+                e.x=e.x*1200/w.width; e.y=e.y*800/w.height;
+            }
+            r=input(r,e,sheets);
+            dirty=true;
+        }
+    }
+    wayland_close(w);
+    if (w.error!=0) { return 1; }
+    return 0;
+}
+bool save_game(Directory out,Pixmap pm,string name) {
+    if (let p=validate_name(name+".png")) { return png_write(out,p,pm); }
+    return false;
+}
+bool run_checks(Directory out,List<Sheet> sheets,Font f,Font b){
+ Pixmap pm=new_pixmap(1200,800);Desk d=desk(0);
+ for(int i=0;i<4;i+=1){
+  d=input(d,pointer_event(EV_POINTER_DOWN,fx(85),fx(174+i*114),0),sheets);
+  if(d.id!=i || d.z!=100){return false;}
+  paint(pm,sheets,f,b,d);if(!save_game(out,pm,$"Sheet{i}")){return false;}
+  d=input(d,pointer_event(EV_POINTER_DOWN,fx(751),fx(40),0),sheets);
+  if(d.z!=400){return false;}
+  paint(pm,sheets,f,b,d);if(!save_game(out,pm,$"Detail{i}")){return false;}
+  d=input(d,key_event(KEY_HOME,0,0),sheets);
+  d=input(d,key_event(KEY_PAGE_UP,0,0),sheets);
+  d=input(d,pointer_event(EV_POINTER_DOWN,fx(701),fx(313),0),sheets);
+  d=input(d,pointer_event(EV_POINTER_MOVE,fx(721),fx(323),0),sheets);
+  if(d.z!=200 || d.dy!=10){return false;}
+  d=input(d,pointer_event(EV_POINTER_UP,fx(721),fx(323),0),sheets);
+  if(d.drag){return false;}
+ }
+ return true;
+}
+int main(){
+    if (let cwd=host_start_directory("read")) {
+        List<Sheet> sheets=new List<Sheet>();
+        if(!load_sheet(cwd,sheets,"Flinders.rgb",2400,1690,"Terra Australis","M. Flinders   /   1814","National Library of Australia    /    nla.obj-232588549","View Bass Strait",690,825)){return 1;}
+        if(!load_sheet(cwd,sheets,"River.rgb",2400,1947,"Endeavour River","J. Cook et al.   /   1770","Royal Museums Greenwich    /    D3471    /    Cook, Gibson and Bowen","View river mouth",212,610)){return 1;}
+        if(!load_sheet(cwd,sheets,"Cook.rgb",1093,1508,"New Zealand","J. Cook   /   1770","Project Gutenberg    /    Cook's journal, 1893 edition","View Cook Strait",653,538)){return 1;}
+        if(!load_sheet(cwd,sheets,"Tasman.rgb",1400,1081,"Bonaparte map","A. Tasman   /   1644","State Library of New South Wales    /    Bonaparte Tasman map","View inscription",570,810)){return 1;}
+        Font? regular=none;
+        Font? bold=none;
+        if (let raw=dir_read(cwd,"DejaVuSans-Latin.ttf",16777216)) { regular=font_load(raw); }
+        if (let raw=dir_read(cwd,"DejaVuSans-Bold-Latin.ttf",16777216)) { bold=font_load(raw); }
+        if (let f=regular) {
+            if (let b=bold) {
+                List<Tainted> a=args(1,4096,4096);
+                if (a.len()==1) {
+                    if (let out=host_arg_directory(0,"write,create")) {
+                        if (run_checks(out,sheets,f,b)) { println("Chartroom checks passed."); return 0; }
+                    }
+                    return 1;
+                }
+                if (let conn=host_display()) {
+                    if (let shm=host_shm(268435456)) {
+                        if (let clock=host_clock()) { return play_game(wayland_window(conn,shm,clock),sheets,f,b); }
+                    }
+                }
+            }
+        }
+    }
+    println("Run in the chart folder with Wayland, or supply a test directory.");
+    return 1;
+}

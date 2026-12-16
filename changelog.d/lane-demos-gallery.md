@@ -1,0 +1,1 @@
+- Add six runnable Capstan demos under `demos/`, with headless checks, offline browser companions and a short film rendering pipeline.
