@@ -1,0 +1,53 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chartroom • Southern Seas</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b202a;color:#f9efd9;font:15px/1.45 system-ui,sans-serif}header,nav,footer,.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,footer{justify-content:space-between}header{padding:16px 3vw;border-bottom:1px solid #39535b}h1{font:34px Georgia,serif;margin:0}small{color:#ebbd77;letter-spacing:.15em;font-size:11px}button,select{background:#1b3b47;border:1px solid #395865;border-radius:6px;font:inherit;color:inherit;padding:9px 14px;cursor:pointer}button:hover,select:hover{border-color:#ebbd77}button[aria-pressed=true],.focus{color:#102632;background:#ebbd77}button:focus-visible,.sea:focus-visible{outline:3px solid #7ddfda}nav{padding:18px 3vw;display:grid;grid-template-columns:repeat(4,1fr)}nav button{display:flex;align-items:center;gap:12px;text-align:left}nav img{width:62px;height:50px;object-fit:contain}nav span{font-size:12px}nav b{display:block;font-size:16px}main{padding:0 3vw;display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(440px,100%),1fr))}article{min-width:0;background:#102f39;border:1px solid #395865;border-radius:9px;overflow:hidden}.bar{padding:10px 14px;gap:7px}select{margin-right:auto;max-width:100%}.sea{height:clamp(350px,62vh,960px);position:relative;overflow:hidden;cursor:grab;touch-action:none;user-select:none;background:#06171f}.sea:active{cursor:grabbing}.sea img{position:absolute;pointer-events:none}output{min-width:54px;text-align:center;font-size:13px}p{margin:12px 16px;color:#c9d8d8}a{color:#f3c888}footer{padding:16px 3vw;color:#adbfbe;font-size:13px}@media(max-width:900px){nav{grid-template-columns:1fr 1fr;gap:6px}nav img{display:none}nav b{font-size:14px}nav button{padding:6px 10px}.bar{padding:8px;gap:5px}.bar button,select{font-size:13px;padding:9px}header small{display:none}.sea{height:53vh}}
+</style>
+<header><h1>Chartroom</h1><small>CAPSTAN &nbsp; / &nbsp; SOUTHERN SEAS &nbsp; • &nbsp; 1644–1814</small><button id="compare" aria-pressed="false">Compare charts</button></header><nav aria-label="Choose the first chart"></nav><main></main>
+<footer><span>Drag to pan · Scroll or double-click to zoom · Home to fit · Arrow keys to move</span><span>Historical charts only. Do not use for navigation.</span></footer>
+<template><article><div class="bar"><select aria-label="Chart"></select><button class="focus"></button><button aria-label="Zoom out">−</button><output></output><button aria-label="Zoom in">+</button><button>Fit</button></div><div class="sea" tabindex="0"><img draggable="false"></div><p></p></article></template>
+<script>
+const sheets=DATASET;
+const $=s=>document.querySelector(s),nav=$('nav'),main=$('main'),comparison=$('#compare');
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+function layout(w,h,W,H,z,x,y){
+ const k=Math.min(w/W,h/H)*z,sw=W*k,sh=H*k;
+ const mx=Math.max(0,(sw-w)/2),my=Math.max(0,(sh-h)/2);
+ return {sw,sh,x:clamp(x,-mx,mx),y:clamp(y,-my,my)}
+}
+function create(n,primary){
+ const el=$('template').content.firstElementChild.cloneNode(true);main.append(el);
+ const sea=el.querySelector('.sea'),img=el.querySelector('img'),sel=el.querySelector('select'),out=el.querySelector('output');
+ const [spot,minus,plus,fit]=el.querySelectorAll('button');
+ let s,z=1,x=0,y=0,drag=null;
+ sheets.forEach((item,i)=>sel.add(new Option(item.title,i)));
+ function paint(){
+ const w=sea.clientWidth,h=sea.clientHeight,L=layout(w,h,s.w,s.h,z,x,y);x=L.x;y=L.y;
+ Object.assign(img.style,{width:L.sw+'px',height:L.sh+'px',left:(w-L.sw)/2+x+'px',top:(h-L.sh)/2+y+'px'});out.value=Math.round(z*100)+'%';
+ return L
+ }
+ function zoom(r,a=0,b=0){let k=clamp(z*r,1,16);x=a+(x-a)*k/z;y=b+(y-b)*k/z;z=k;paint()}
+ function reset(){z=1;x=y=0;paint()}
+ function choose(i){
+ s=sheets[i];sel.value=i;img.src=s.img;img.alt=s.title+' • '+s.by;spot.textContent=s.focus;
+ const note=el.querySelector('p'),link=document.createElement('a');link.href=s.url;link.target='_blank';link.rel='noopener';link.textContent='Source record ↗';
+ note.textContent=s.by+' · '+s.credit+' · ';note.append(link);
+ if(primary)Array.from(nav.children).forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
+ reset()
+ }
+ sel.onchange=()=>choose(+sel.value);minus.onclick=()=>zoom(.5);plus.onclick=()=>zoom(2);fit.onclick=reset;
+ spot.onclick=()=>{z=4;const L=paint();x=(.5-s.u)*L.sw;y=(.5-s.v)*L.sh;paint()};
+ sea.onpointerdown=e=>{if(!e.isPrimary)return;sea.focus({preventScroll:true});sea.setPointerCapture(e.pointerId);drag=[e.clientX-x,e.clientY-y,e.pointerId]};
+ sea.onpointermove=e=>{if(drag&&drag[2]===e.pointerId){x=e.clientX-drag[0];y=e.clientY-drag[1];paint()}};
+ sea.onpointerup=sea.onpointercancel=sea.onlostpointercapture=()=>drag=null;
+ function here(e,r){const a=sea.getBoundingClientRect();zoom(r,e.clientX-a.left-a.width/2,e.clientY-a.top-a.height/2)}
+ sea.addEventListener('wheel',e=>{e.preventDefault();here(e,Math.exp(-clamp(e.deltaY,-140,140)*.003))},{passive:false});
+ sea.ondblclick=e=>here(e,2);
+ sea.onkeydown=e=>{const f={ArrowRight:()=>x-=70,ArrowLeft:()=>x+=70,ArrowDown:()=>y-=70,ArrowUp:()=>y+=70,Home:reset,'+':()=>zoom(2),'=':()=>zoom(2),'-':()=>zoom(.5)}[e.key];if(f){e.preventDefault();f();paint()}};
+ choose(n);const observer=new ResizeObserver(paint);observer.observe(sea);
+ return {choose,get id(){return +sel.value},close(){observer.disconnect();el.remove()}}
+}
+sheets.forEach((s,i)=>{const b=document.createElement('button');b.innerHTML='<img alt=""><span><b></b>'+s.by+'</span>';b.querySelector('img').src=s.img;b.querySelector('b').textContent=s.title;b.onclick=()=>first.choose(i);nav.append(b)});
+const first=create(0,true);let second;
+comparison.onclick=()=>{if(second){second.close();second=null}else second=create(first.id===0?3:0,false);
+ comparison.setAttribute('aria-pressed',String(!!second));comparison.textContent=second?'Close comparison':'Compare charts'};
+</script></html>
