@@ -1,5 +1,7 @@
 # Capstan demos
 
+[Browse the LinkedIn images](images/README.md)
+
 Run these from the repository root on Linux. Start with the rig guide to check the compiler and Shroud without opening a window.
 
 ```sh
