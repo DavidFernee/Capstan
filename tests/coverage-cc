@@ -10,6 +10,10 @@ real="${COVERAGE_CC:-gcc}"
 for a in "$@"; do
   case "$a" in -c|-E|-S|-M|-MM|-fsyntax-only|--version|-dumpversion|-dumpmachine|-v) exec "$real" "$@" ;; esac
 done
+if ! command -v musl-gcc >/dev/null 2>&1; then
+  echo "coverage-cc: instrumented programs are linked static-pie against musl, as every Capstan program is (decision 9 of 15 December 2026), and musl-gcc was not found; to fix it, install musl (Debian and Ubuntu: apt-get install musl-tools)" >&2
+  exit 2
+fi
 tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"' EXIT
 REALGCC="$real" musl-gcc -O2 -w -c "$ROOT/tests/coverage_musl.c" -o "$tmp/coverage_musl.o"

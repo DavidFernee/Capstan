@@ -30,8 +30,13 @@ usage: gen.py [count] [seed]
 """
 import os, random, subprocess, sys, tempfile
 
+# Every Capstan program is linked as it ships, by tools/capstan-cc (static-pie against musl on
+# Linux, the hardened runtime on macOS): one linked any other way refuses to run. CC, if set,
+# names the C compiler under it.
+CAPSTAN_LINK = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tools", "capstan-cc")
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-CC = os.environ.get("CC", "cc")
+CC = CAPSTAN_LINK
 CAPSTANC = os.environ.get("CAPSTANC", os.path.join(ROOT, "build/capstanc"))   # another compiler, e.g. a mutant
 BIG = [0, 1, 2, 3, 7, 10, 255, 1000, 65536, 2147483647, 4611686018427387904, 9223372036854775807]
 

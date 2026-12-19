@@ -4,9 +4,9 @@
 # the Makefile (the toolchain) and the test suite (tests/run.sh, every Capstan program it builds
 # from generated C) all link through this one script, so what the tests run is what ships. There is
 # no option that leaves anything out.
-# - Linux: static-pie against musl, with no dynamic loader and no library (CAPSTAN_MUSL_CC, by
-#   default musl-gcc; Debian and Ubuntu: apt-get install musl-tools). The compiler is checked to
-#   be musl's (glibc's headers define __GLIBC__). _FORTIFY_SOURCE is not used: musl ignores it.
+# - Linux: static-pie against musl, with no dynamic loader and no library (CAPSTAN_MUSL_CC; by
+#   default tools/musl-clang if CC is Clang, else musl-gcc; Debian and Ubuntu: apt-get install
+#   musl-tools). The compiler is checked to be musl's (glibc's headers define __GLIBC__). _FORTIFY_SOURCE is not used: musl ignores it.
 #   Relocations are read-only after start-up (-z relro -z now; the program's start-up check
 #   makes PT_GNU_RELRO read-only, which musl's static start-up does not), and the stack is not
 #   executable.
@@ -27,7 +27,15 @@ for a in "$@"; do
 done
 case "$(uname -s)" in
   Linux)
-    cc="${CAPSTAN_MUSL_CC:-musl-gcc}"
+    cc="${CAPSTAN_MUSL_CC:-}"
+    if [[ -z "$cc" ]]; then
+      # CC, where it names a C compiler (not this script), says which: Clang against musl's
+      # headers (tools/musl-clang) or musl-gcc.
+      cc=musl-gcc
+      if [[ -n "${CC:-}" && "$(basename -- "$CC")" != capstan-cc ]] && "$CC" --version 2>/dev/null | grep -q clang; then
+        cc="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/musl-clang"
+      fi
+    fi
     if ! command -v "$cc" >/dev/null 2>&1; then
       echo "capstan: programs are built static-pie against musl on Linux (decision 9 of 15 December 2026), and $cc was not found; to fix it, install musl (Debian and Ubuntu: apt-get install musl-tools), or name a musl C compiler in CAPSTAN_MUSL_CC" >&2
       exit 2
