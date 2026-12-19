@@ -90,8 +90,9 @@ export struct CCAMMFunction {
     // Review of #1131 (blocking 1): whether another module may call it; false (the
     // constructors\' default) is private to the module (CAP-PRIVATE).
     bool exported;
-    // G2-4b: "" for ordinary code, or "policy", "protected", "authorize" or "test"; and, for
-    // protected and authorize, the name of the policy function P.
+    // G2-4b: "" for ordinary code, or "policy", "protected", "authorize", "test" or "bound" (the
+    // generated binding policy P$bound, review B2); and, for protected, authorize and bound, the
+    // name of the policy function P.
     string role;
     string policy_name;
     List<string> register_types;
@@ -690,9 +691,14 @@ bool ccam_m_validate_descriptors(CCAMMCheck c, CCAMMProgram p, Map<int> names, L
             }
             if (!known) { return ccam_m_fail(c, "invalid_attribute"); }
         }
-        // G2-4b: a grant is a record of its own kind, with no other attribute.
+        // G2-4b: a grant is a record of its own kind, with no other attribute. Its fields are
+        // immutable (review of the stack, should-fix 5): the values P approved cannot be changed
+        // after authorize binds them, so a grant cannot be re-aimed at other arguments.
         if (d.grant_of != "") {
             if (kind != CCAM_M_DESC_RECORD || d.attributes.len() != 0) { return ccam_m_fail(c, "invalid_grant"); }
+            for (int f = 0; f < d.fields.len(); f += 1) {
+                if (d.fields[f].mutable) { return ccam_m_fail(c, "invalid_grant"); }
+            }
         }
         out.push(new CCAMMDesc{
             kind: kind, name: d.name, module: d.module, exported: d.exported, is_opaque: opaque_attr, is_linear: linear_attr,
@@ -1323,7 +1329,15 @@ bool ccam_m_validate_roles(CCAMMCheck c, CCAMMResolved r, Map<int> fnames) {
         string gp = r.descs[i].grant_of;
         if (gp == "") { continue; }
         bool ok = false;
-        if (let k = fnames.get(gp)) { ok = r.functions[k].role == "policy"; }
+        if (let k = fnames.get(gp)) {
+            ok = r.functions[k].role == "policy";
+            // Review of #1131 (blocking 1): Grant<P> names P, which must be visible where the
+            // grant is declared (the source's CAP-PRIVATE).
+            if (ok && !ccam_m_visible(r.functions[k].module, r.functions[k].exported, r.descs[i].module)) {
+                c.function = k;
+                return ccam_m_fail(c, "private_function");
+            }
+        }
         if (!ok) { return ccam_m_fail(c, "invalid_grant"); }
     }
     for (int i = 0; i < r.functions.len(); i += 1) {

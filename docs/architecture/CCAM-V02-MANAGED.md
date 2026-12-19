@@ -130,6 +130,8 @@ policy P (SPEC's `Grant<P>`), and a record may be `sensitive`. The validator che
 - a policy returns `bool`; `protected(P)` takes `Grant<P>` as its first parameter; `authorize P`
   returns `Grant<P>?` (`policy_signature`, `protected_signature`, `authorize_signature`,
   `invalid_role`, `invalid_grant`);
+- a grant's fields are immutable, so the values P approved cannot be changed once bound, and its
+  policy must be visible in the grant's module (`invalid_grant`, `private_function`);
 - a grant is made only by `new_record` in authorize for its policy (`grant_forged`); its bound
   values are read only in authorize and protected code for that policy (`grant_read`); it is never
   a field, array element or variant member (`grant_stored`), returned by anything but authorize

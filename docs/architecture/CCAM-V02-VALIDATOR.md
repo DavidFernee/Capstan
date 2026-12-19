@@ -168,7 +168,11 @@ The profile's rules, with the reading taken where the text needs one:
   policies and authorize for P call P (decision 4; M1), role `test` is refused until G2-4c can
   tell the test toolchain apart (B3), and the termination side channel of policies is recorded,
   not closed (L1). Grant binding and the per-call re-check (B2) are enforced through the checked
-  protected prologue and the generated binding policy `P$bound` (profile §3a). Vectors: `verification/ccam_m_g2_roles_tests.cap`.
+  protected prologue and the generated binding policy `P$bound` (profile §3a). After the review
+  of the stack: a grant's fields are immutable and its policy visible in its module
+  (`invalid_grant`, `private_function`), and vectors fail if the prologue's rules are removed
+  (an unbound parameter whose type matches no role; the CWE-367 re-check missing, on the wrong
+  register or with the wrong CWE). Vectors: `verification/ccam_m_g2_roles_tests.cap`.
 - **Labels** are checked by the independent label checker (§3c), which every program must also
   pass. (In the first pull request of the stack, before the checker existed, only `trusted` was
   admitted.)
