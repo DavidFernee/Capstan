@@ -1525,6 +1525,61 @@ skipped unread and answered with -32600), 4,096-byte header lines, 32 header lin
 JSON nesting of 64 levels, 1,000 open documents and 256 MiB of text in all, 1,000
 diagnostics per document, 256 imported files.
 
+## Debugging and profiling
+
+```
+capstan debug   (files.cap... | program) [--batch] [--debugger gdb|lldb] [--dry-run] [-- args...]
+capstan profile (files.cap... | program) [-o perf.data] [--dry-run] [-- args...]
+```
+
+ASLR and DEP are mandatory, and nothing turns the start-up check off (decisions 4, 5 and 12 of
+15 December 2026). A program started under a debugger's defaults, which switch address
+randomisation off, therefore refuses to run with status 104.
+
+These two commands start a debugger or profiler that **never turns the protections off
+itself**. That is all they guarantee:
+
+- The protections are enforced by the program's own start-up check, which is the backstop.
+- The settings below are only defaults. A debugger's scripts, or its user, can change them
+  again, and the program then refuses to run.
+- Any debugger can step past an in-process check once the program is running, as it can step
+  past any other code.
+
+What the commands do:
+
+- **What they run.** Given `.cap` files, they build the program as `capstan build` does, with
+  the same compiler, hardening flags and post-link check, adding debugging information. For
+  `debug` that is `-Og -g`: it still optimises, so `_FORTIFY_SOURCE` stays in force. For
+  `profile` it is `-O2 -g -fno-omit-frame-pointer`. Given one executable that is not a `.cap`
+  file (from `capstan build -o` or `capstan native --x64 -o`), they run it as it is, once the
+  driver's post-link check has passed it.
+- **The launcher.** The program is started through `bin/capstan-launch`, as by `capstan run`, so
+  the directories its arguments name are passed already open (`host_arg_directory`,
+  `host_arg_parent`).
+- **`capstan debug`** starts gdb by default, or lldb on macOS or with `--debugger lldb`.
+  - gdb gets `set disable-randomization off` before its init files are read and again after
+    them. The launcher is gdb's `exec-wrapper`: gdb takes control when the launcher execs the
+    program, in the same process, so the preopened directories stay bound to that process.
+  - lldb gets `settings set target.disable-aslr false`. lldb has no exec-wrapper, so under lldb
+    the directories named by arguments are not passed, and the program gets none: it fails
+    closed (accepted by decision 14). The command says so when there are arguments.
+  - `--batch` reads no init file (gdb `-nx`, lldb `-x`) and runs the program to the end. It
+    prints a backtrace (25 frames) if the program stops on a signal, and exits with the
+    program's status, or 128 plus the signal's number.
+- **`capstan profile`** runs `perf record -g` (Linux), writing to the `-o` file (default
+  `perf.data`), then `perf report`.
+  - perf changes nothing about the process: randomisation, DEP and the program's own check are
+    as in an ordinary run.
+  - If perf records nothing because `perf_event_open` is refused, lower
+    `kernel.perf_event_paranoid`; that setting has nothing to do with ASLR or DEP.
+  - On other systems the command refuses with status 2 for now. On macOS, use Instruments' Time
+    Profiler on a program built with `capstan build -o`.
+- **`--dry-run`** prints the exact command line and runs nothing. It compiles nothing either: a
+  program to be built from `.cap` files is named `PROGRAM`, after a comment line saying how it
+  would be built.
+- **Valgrind is not offered.** Its code cache is writable and executable, so it cannot run a
+  Capstan program. The nightly benchmark gate uses Capstan's own counters instead.
+
 ## Conformance areas
 
 Every area below must be covered by at least one test that declares it with a

@@ -9,6 +9,8 @@
 #   capstan check file.cap...           [--release] [--strict]
 #   capstan fmt   file.cap...           [--check]
 #   capstan lsp                         (language server on stdin/stdout, started by an editor)
+#   capstan debug   (file.cap... | program) [--batch] [--debugger gdb|lldb] [--dry-run] [-- program args]
+#   capstan profile (file.cap... | program) [-o perf.data] [--dry-run] [-- program args]   (Linux: perf)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Production and test toolchains (CSOURCE-V0.2 section 12, option B). Run as `capstan`, this is the
@@ -94,8 +96,17 @@ if [[ "$cmd" == lsp ]]; then
   exec "$LSP" --stdlib "$ROOT/lib/std" "$@"
 fi
 files=(); flags=(); out=""; workspace_root=""; direct=0; x64=0; direct_steps=(); direct_record=(); direct_aggregate=0; progargs=()
+batch=0; dry_run=0; debugger=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --batch|--debugger)
+      [[ "$cmd" == debug ]] || { echo "capstan: $1 is an option of capstan debug" >&2; exit 2; }
+      if [[ "$1" == --batch ]]; then batch=1; shift; continue; fi
+      [[ $# -ge 2 && ( "$2" == gdb || "$2" == lldb ) ]] || { echo "capstan debug: --debugger takes gdb or lldb" >&2; exit 2; }
+      debugger="$2"; shift 2 ;;
+    --dry-run)
+      [[ "$cmd" == debug || "$cmd" == profile ]] || { echo "capstan: --dry-run is an option of capstan debug and capstan profile" >&2; exit 2; }
+      dry_run=1; shift ;;
     -o) out="$2"; shift 2 ;;
     --root) workspace_root="$2"; shift 2 ;;
     --direct) direct=1; shift ;;
@@ -158,6 +169,121 @@ tmp="$(mktemp -d)"
 output_tmp=""
 trap 'rm -rf -- "$tmp"; if [[ -n "$output_tmp" ]]; then rm -rf -- "$output_tmp"; fi' EXIT
 case "$cmd" in
+  debug|profile)
+    # Neither command turns ASLR or DEP off (decision 12 of 15 December 2026: no switch turns
+    # the check off; the tools fit the rule). That is all they guarantee: the protections are
+    # enforced by the program's own start-up check, which refuses to run (status 104) without
+    # them, and that check is the backstop. gdb and lldb disable address randomisation by
+    # default, so it is switched back on here before the program starts; the order of these
+    # settings is only a default (a debugger's own scripts or its user can change the setting
+    # again, and the program then refuses to run), and any debugger can step past an in-process
+    # check once the program runs, as it can past any other code. perf changes nothing about the
+    # process. The program is started through bin/capstan-launch, as by `capstan run`, so the
+    # directories its arguments name are passed already open: gdb runs the launcher as its
+    # exec-wrapper and takes control when it execs the program (same process, so the preopens'
+    # process binding holds), and perf follows the same exec.
+    [[ -z "$out" || "$cmd" == profile ]] || { echo "capstan debug: -o is an option of capstan profile (its data file)" >&2; exit 2; }
+    [[ ${#files[@]} -gt 0 ]] || { echo "usage: capstan $cmd (file.cap... | program) [-- program args]" >&2; exit 2; }
+    if [[ ${#files[@]} -eq 1 && "${files[0]}" != *.cap ]]; then
+      # A program already built (capstan build, capstan native --x64): run as it is, once the
+      # driver's post-link check, where it has one, has passed it (ET_EXEC is the native
+      # backend's executable, which that check takes with --native).
+      prog="${files[0]}"
+      [[ -f "$prog" && -x "$prog" ]] || { echo "capstan $cmd: $prog is neither a .cap file nor an executable" >&2; exit 2; }
+      [[ "$prog" == */* ]] || prog="./$prog"
+      if [[ "$dry_run" != 1 && -f "$ROOT/tools/aslr_dep_check.py" ]]; then
+        check_args=()
+        if [[ "$(head -c 18 -- "$prog" | od -An -tx1 | tr -d ' \n')" == 7f454c46020101*0200 ]]; then check_args=(--native); fi
+        python3 -I -S "$ROOT/tools/aslr_dep_check.py" ${check_args[@]+"${check_args[@]}"} "$prog" || {
+          echo "capstan $cmd: $prog lacks ASLR or DEP, so it is not started" >&2; exit 1; }
+      fi
+    elif [[ "$dry_run" == 1 ]]; then
+      # --dry-run compiles nothing: the program is named PROGRAM in what is printed.
+      prog=PROGRAM
+      echo "# PROGRAM: built from ${files[*]} as capstan build builds, with $([[ "$cmd" == debug ]] && echo "-Og -g" || echo "-O2 -g -fno-omit-frame-pointer")"
+    else
+      # Built as `capstan build` builds, with the same compiler and hardening, plus debugging
+      # information: -Og for the debugger (it still optimises, so _FORTIFY_SOURCE stays in
+      # force), -O2 with frame pointers for the profiler (the code measured is the code
+      # `capstan build` makes).
+      if [[ "$cmd" == debug ]]; then tool_cflags="${CFLAGS/-O2/-Og} -g"; else tool_cflags="$CFLAGS -g -fno-omit-frame-pointer"; fi
+      "$CAPSTANC" build -o "$tmp/out.c" --stdlib "$STDLIB" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
+      # Until the driver's static-pie link (#1171) and post-link check (#1161) are on main, these
+      # two steps follow whichever the driver has; once both are, they become unconditional
+      # (need_link_cc; "$LINK_CC" ...; check_output), as for `capstan build`.
+      link_cc="$CC"
+      if declare -F need_link_cc >/dev/null; then need_link_cc; link_cc="$LINK_CC"; fi
+      "$link_cc" $tool_cflags $HARDEN_FLAGS "$tmp/out.c" -o "$tmp/prog"
+      if declare -F check_output >/dev/null; then check_output "$tmp/prog"; fi
+      prog="$tmp/prog"
+    fi
+    # shell-quote for the debugger's exec-wrapper, which gdb runs with the shell
+    sq() { local q="'\\''"; printf "'%s'" "${1//\'/$q}"; }
+    os="$(uname -s)"
+    if [[ "$cmd" == debug ]]; then
+      [[ -n "$debugger" ]] || { if [[ "$os" == Darwin ]]; then debugger=lldb; else debugger=gdb; fi; }
+      if [[ "$debugger" == gdb ]]; then
+        tool=(gdb -q -iex "set disable-randomization off" -iex "set startup-with-shell on"
+              -ex "set disable-randomization off"
+              -ex "set exec-wrapper $(sq python3) -I -S $(sq "$ROOT/bin/capstan-launch")")
+        if [[ "$batch" == 1 ]]; then
+          # Run to the end, with a backtrace if it stops on a signal; exit with the program's
+          # status, or 128 plus the signal's number.
+          cat >"$tmp/batch.gdb" <<'GDB'
+show disable-randomization
+run
+if !$_isvoid($_exitcode)
+  quit $_exitcode
+end
+if !$_isvoid($_exitsignal)
+  quit 128 + $_exitsignal
+end
+bt 25
+quit 128 + $_siginfo.si_signo
+GDB
+          tool+=(-nx -batch -x "$tmp/batch.gdb")
+        fi
+        tool+=(--args "$prog" ${progargs[@]+"${progargs[@]}"})
+      else
+        # lldb starts the program itself, with no exec-wrapper, so bin/capstan-launch cannot run
+        # between them: directories named by the program's arguments are not passed, and the
+        # program gets none (it fails closed; accepted by David, decision 14 of 15 December 2026).
+        if [[ ${#progargs[@]} -gt 0 ]]; then
+          echo "capstan debug: under lldb the directories the arguments name are not passed (bin/capstan-launch cannot run between lldb and the program); host_arg_directory and host_arg_parent give none" >&2
+        fi
+        tool=(lldb -O "settings set target.disable-aslr false")
+        if [[ "$batch" == 1 ]]; then
+          # -x: no ~/.lldbinit, as gdb's -nx (a batch run is the same wherever it runs).
+          tool+=(-x --batch -o "settings show target.disable-aslr" -o run -k "thread backtrace -c 25"
+                 -k "script import os; t = lldb.process.GetSelectedThread(); os._exit(128 + (t.GetStopReasonDataAtIndex(0) if t.GetStopReason() == lldb.eStopReasonSignal else 0))"
+                 -o "script import os; os._exit(lldb.process.GetExitStatus())")
+        fi
+        tool+=(-- "$prog" ${progargs[@]+"${progargs[@]}"})
+      fi
+    else
+      if [[ "$os" != Linux ]]; then
+        echo "capstan profile: not yet supported on $os; build the program with capstan build -o and profile it with the system's profiler (on macOS, Instruments' Time Profiler), which runs it unchanged" >&2
+        exit 2
+      fi
+      data="${out:-perf.data}"
+      tool=(perf record -g -o "$data" -- "${LAUNCH[@]}" "$prog" ${progargs[@]+"${progargs[@]}"})
+    fi
+    if [[ "$dry_run" == 1 ]]; then
+      printf '%q' "${tool[0]}"; printf ' %q' "${tool[@]:1}"; printf '\n'
+      [[ "$cmd" == debug ]] || { printf '%q ' perf report -i; printf '%q\n' "$data"; }
+      exit 0
+    fi
+    command -v "${tool[0]}" >/dev/null || { echo "capstan $cmd: ${tool[0]} is not installed" >&2; exit 2; }
+    status=0
+    "${tool[@]}" || status=$?
+    if [[ "$cmd" == profile ]]; then
+      if [[ -s "$data" ]]; then
+        perf report -i "$data" || true
+      else
+        echo "capstan profile: perf recorded nothing; if perf_event_open was refused, lower kernel.perf_event_paranoid (it has nothing to do with ASLR or DEP)" >&2
+      fi
+    fi
+    exit "$status" ;;
   check) exec "$CAPSTANC" check --stdlib "$STDLIB" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"} ;;
   build)
     [[ -n "$out" ]] || { echo "capstan build: needs -o program" >&2; exit 2; }
@@ -286,5 +412,5 @@ case "$cmd" in
     check_output --native "$tmp/prog"
     mv -f -- "$tmp/prog" "$out"
     ;;
-  *) echo "usage: capstan (run|build|test|check|native|fmt|lsp) file.cap... [-o program] [--release] [--strict] [--check]" >&2; exit 2 ;;
+  *) echo "usage: capstan (run|build|test|check|native|debug|profile|fmt|lsp) file.cap... [-o program] [--release] [--strict] [--check]" >&2; exit 2 ;;
 esac

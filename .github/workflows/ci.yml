@@ -92,6 +92,14 @@ jobs:
             ${{ runner.temp }}/g0-tree.txt
             ${{ runner.temp }}/g0-digests.txt
           if-no-files-found: error
+      - name: gdb for the capstan debug tests (Linux; shards rest2 and all)
+        # tests/tools/debug_profile.py runs programs under gdb (`capstan debug --batch`); with CI
+        # set, a missing gdb on Linux fails it rather than skipping. From the runner's signed
+        # Ubuntu archive.
+        if: runner.os == 'Linux' && (matrix.shard == 'rest2' || matrix.shard == 'all')
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends gdb
       - name: Merge-train test dependency (PyYAML, pinned by hash)
         # tools/merge_train reads workflow triggers with PyYAML, which macOS runners lack; its
         # tests run with this interpreter (tests/run.sh, CAPSTAN_MERGE_TRAIN_PY).
