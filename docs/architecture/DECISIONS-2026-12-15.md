@@ -78,3 +78,8 @@ run and inspected, not what it can express.
     check before any program code, with the same refusals and messages, and the post-link check
     holds their output to the same rules. No route, released or test-only, produces a program
     without the check. Annex E.1.3 is removed when this lands.
+18. **The nightly is never made red again** (09:38). A change lands on main only after passing
+    exactly what the nightly runs: the full suite (`tests/run.sh --full`) on Linux with gcc, Linux
+    with clang, and macOS with clang. Trains run those jobs and land only when they are green on
+    the train's exact head; a direct merge needs the same. The PRs already in flight land once the
+    nightly is green again and this guard is in place (09:37).
