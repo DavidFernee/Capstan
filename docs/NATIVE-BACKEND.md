@@ -278,11 +278,14 @@ environment (for the `CAPSTAN_` settings), so its size changes the figure: the b
 runs with exactly `CAPSTAN_MAX_HEAP=1G` and nothing else. Three things a program can do make the
 figure vary between runs by design: reading the clock, reading randomness (`os_random_bytes`,
 Seachest's DRBG), and Seachest's jitter entropy source, whose calibration loops on timing; a
-program that uses them is measured for its other work only. `Map` hashes with SipHash under a
-random per-process key (CWE-407), so its probe sequences, and with them the figure, would vary
-too (by 0.02% for the `strings` benchmark): **an instrumented image uses a fixed key**. It is
-therefore a measuring instrument, never a program to ship: `--count-instructions` is refused
-with `--release` and with `--kernel`, and with any other command than `native`.
+program that uses them is measured for its other work only. The same holds for `Map`, which
+hashes with SipHash under a random per-process key (CWE-407): its probe sequences, and with them
+the figure, vary from run to run (by about 0.02% for a map-heavy program). **An instrumented
+image keeps every protection of a plain one** (decision 19: no build mode may weaken a
+protection), so the key stays random, and a benchmark whose count is gated does not use `Map`
+(`bench/strings.cap` compares words with a table indexed by number). `--count-instructions` can
+be combined with `--release`; it is refused with `--kernel` and with any other command than
+`native`.
 
 **Cost.** An instrumented image runs about twice as long as the plain one, and its text is about
 twice the size (20 bytes per block).

@@ -2083,17 +2083,6 @@ void emit_intrinsic(NGen g, string name) {
         load(g, RAX, RDX, ND_MAPKEY_SET);
         op_rr(g, 133, RAX, RAX);
         jcc_l(g, CC_NE, have);
-        if (g.ic) {
-            // An instrumented build (--count-instructions) uses a fixed key, so that probe
-            // sequences, and with them the count, are the same in every run: with a random key
-            // the strings benchmark's count varied by 0.02% between runs. Such an image is a
-            // measuring instrument, never a release build (main.cap refuses --release with it).
-            mov_ri(g, RAX, 8317987319222330741);    // 0x736f6d6570736575 ("somepseu"), as in SipHash
-            store(g, RDX, ND_MAPKEY, RAX);
-            mov_ri(g, RAX, 7237128888997146477);    // 0x646f72616e646f6d ("dorandom")
-            store(g, RDX, ND_MAPKEY + 8, RAX);
-            jmp_l(g, got);
-        }
         bind(g, again);
         mov_ri(g, RDI, NX_DATA_BASE + ND_MAPKEY);
         mov_ri(g, RSI, 16);

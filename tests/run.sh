@@ -1919,16 +1919,13 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
     nnat=$((nnat+1))
     envs="$(sed -n 's|^// env: ||p' "$f" | head -1)"
     native_same conf $envs -- || { bad "native ${f#$ROOT/}" "differs from the C build"; nfail=1; }
-    # The same program counting its instructions behaves identically (a measuring build is never
-    # a release build, so a program built with --release is left out).
-    if [[ " $(tflags "$f") " != *" --release "* ]]; then
-      rm -f "$tmp/conf.ic"
-      if "$(cfor "$f")" native -o "$tmp/conf.ic" --rt "$NRT" --count-instructions $(tflags "$f") "$f" >"$tmp/conf.icerr" 2>&1 && chmod +x "$tmp/conf.ic" &&
-         native_counted conf $envs --; then
-        ncounted=$((ncounted+1))
-      else
-        bad "native --count-instructions ${f#$ROOT/}" "the instrumented build differs from the plain one: $(head -2 "$tmp/conf.icerr")"; nfail=1
-      fi
+    # The same program counting its instructions behaves identically.
+    rm -f "$tmp/conf.ic"
+    if "$(cfor "$f")" native -o "$tmp/conf.ic" --rt "$NRT" --count-instructions $(tflags "$f") "$f" >"$tmp/conf.icerr" 2>&1 && chmod +x "$tmp/conf.ic" &&
+       native_counted conf $envs --; then
+      ncounted=$((ncounted+1))
+    else
+      bad "native --count-instructions ${f#$ROOT/}" "the instrumented build differs from the plain one: $(head -2 "$tmp/conf.icerr")"; nfail=1
     fi
   done
   (( nfail )) || ok "$nnat of $nall conformance programs and examples compile natively and behave identically ($nrefused refused with a diagnostic); $ncounted also counting their instructions, identically but for the count line"

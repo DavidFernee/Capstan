@@ -15,9 +15,12 @@ and against its own definition:
   - hand-countable: a loop of n iterations counts exactly c + k*n for n = 0, 1, 10, 100, 1000.
   - the same: an instrumented image prints what the uninstrumented one prints, on both
     channels, with the same status; its standard error has exactly one count line, the last.
-  - determinism: the same program and input give the same figure in every run (ASLR on; a map
-    is hashed with a fixed key in an instrumented build), and the same build gives the same image.
-  - refusals: --count-instructions with --release, with --kernel and for the C backend.
+  - determinism: the same program and input give the same figure in every run (ASLR on), and the
+    same build gives the same image.
+  - no weakened protection (decision 19): an instrumented image keeps the map's random
+    per-process hash key, so a map program's figure varies between runs; and a --release build
+    can count.
+  - refusals: --count-instructions with --kernel and for the C backend.
 
 Usage: icount.py <root> <capstanc> <cc>
 """
@@ -122,20 +125,35 @@ def main():
             if k <= 0 or any(figures[n] != figures[0] + k * n for n in figures):
                 fails.append(f"a loop of n iterations is not c + k*n: {figures}")
 
-        # Determinism: a map (fixed key in an instrumented build), three runs; and the same image twice.
-        if exes := pair(os.path.join(here, "maps.cap"), "maps"):
-            runs = {counted("maps", exes, step=False) for _ in range(3)}
+        # Determinism: three runs give one figure; and the same image twice.
+        if exes := pair(os.path.join(here, "strings.cap"), "strings_again"):
+            runs = {counted("strings", exes, step=False) for _ in range(3)}
             if len(runs) != 1:
-                fails.append(f"maps: the figure differs between runs: {sorted(x for x in runs if x is not None)}")
-            again = os.path.join(tmp, "maps.ic2")
-            build(os.path.join(here, "maps.cap"), again, "--count-instructions")
+                fails.append(f"strings: the figure differs between runs: {sorted(x for x in runs if x is not None)}")
+            again = os.path.join(tmp, "strings.ic2")
+            build(os.path.join(here, "strings.cap"), again, "--count-instructions")
             if open(again, "rb").read() != open(exes[1], "rb").read():
-                fails.append("maps: two instrumented builds of the same program differ")
+                fails.append("strings: two instrumented builds of the same program differ")
+
+        # No weakened protection (decision 19). The map's hash key stays random per process in an
+        # instrumented image (CWE-407), so a map program's probe sequences, and its figure, vary:
+        # five runs that all agree would mean a fixed key (the chance with a random one is negligible).
+        if exes := pair(os.path.join(here, "maps.cap"), "maps"):
+            runs = [counted("maps", exes, step=False) for _ in range(5)]
+            if None not in runs and len(set(runs)) == 1:
+                fails.append(f"maps: five runs gave the same figure {runs[0]}: the hash key is not random per process")
+        # A --release build counts too: counting weakens nothing a release build relies on.
+        rel_src = os.path.join(here, "stops.cap")
+        plain_r, inst_r = os.path.join(tmp, "stops_r"), os.path.join(tmp, "stops_r.ic")
+        if build(rel_src, plain_r, "--release").returncode == 0 and \
+                build(rel_src, inst_r, "--release", "--count-instructions").returncode == 0:
+            counted("stops --release", (plain_r, inst_r), args=("1",))
+        else:
+            fails.append("--count-instructions with --release does not build")
 
         # Refusals.
         src = os.path.join(here, "strings.cap")
-        for flags, why in ((("--count-instructions", "--release"), "--release"),
-                           (("--count-instructions", "--kernel"), "--kernel")):
+        for flags, why in ((("--count-instructions", "--kernel"), "--kernel"),):
             out = os.path.join(tmp, "refused")
             if os.path.exists(out):
                 os.remove(out)
