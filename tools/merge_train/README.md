@@ -53,6 +53,31 @@ A pull request is eligible when it meets all of the following:
 
 Candidates ride oldest approval first, at most `--batch` to a train (default 6, at most 8).
 
+## The full suite: a train runs exactly what the nightly runs
+
+David, 20 December 2026: "We're not to make the nightly red again." A train pull request
+(`train/*`) runs `ci`'s full run, the same jobs, inputs and runner images as the nightly
+(`tests/run.sh --full`, unsharded): `test (ubuntu-latest, gcc, all)`,
+`test (ubuntu-latest, clang, all)` and `test (macos-latest, clang, all)`. One condition in
+`.github/workflows/ci.yml` decides a full run for the schedule, for trains and for a
+`workflow_dispatch` with `full: true`, and `tests/unit/run_shards.py` checks that it is the same
+at every place, with nothing decided by the schedule event alone. The tool lands a train only when
+all three jobs completed with `success` on the train's exact head (`full_suite_state`, read from
+the check runs as GitHub gives them). A missing or pending one is waited for. A cancelled one is
+re-run, at most twice, and never waived under the macOS capacity rule below, which still covers
+other workflows' macOS jobs. A red one fails the train like any other check. A platform's gate
+job (`test (<os>, <cc>)`) never stands in for its full-suite job.
+
+A full run takes about as long as the nightly's slowest job: 2¾ to 4¾ hours of wall time per
+train on the hosted runners (December 2026), on each of the three platforms in parallel.
+
+**Direct merges follow the same rule.** A pull request merged outside a train (one that changes
+`.github/workflows/`, which David merges himself) needs the full suite green on the commit that
+lands. Dispatch `ci` with `full: true` on the pull request's branch, once it is up to date with
+`main` (`gh api repos/DavidFernee/Capstan/actions/workflows/ci.yml/dispatches -f ref=<branch>
+-f 'inputs[full]=true'`). Merge only when its three `test (…, all)` jobs passed on that exact head, and
+only if `main` has not moved since; if it has, merge `main` in and run it again.
+
 ## One run
 
 Each run takes one step:
@@ -67,14 +92,17 @@ Each run takes one step:
 | failed, several members | close it. The next train carries the first half (bisection), and the rest rejoin later in the usual order. |
 | failed, one member | the failure is that pull request's. Comment on it with the failing checks (and a marker that keeps it out until its head changes or the lead approves it again), tell #25, and close the train. |
 | only cancelled jobs | re-run them, at most twice, then wait |
-| everything passed except macOS jobs GitHub never started (below), and macOS is known good on `main` | land it with a `Macos-Owed:` trailer in the merge commit, tell #1033, and stop: no train is built or landed until macOS has passed on `main` |
+| full suite (`test (…, all)` on all three platforms) not yet green on the head, though every other check is | wait; re-run it if cancelled (never waived); close it if a platform's job never ran |
+| everything passed except macOS jobs GitHub never started of a workflow other than `ci`'s full suite (below), and macOS is known good on `main` | land it with a `Macos-Owed:` trailer in the merge commit, tell #1033, and stop: no train is built or landed until macOS has passed on `main` |
 
 **macOS runner capacity** (David's rule of 10 December 2026). GitHub sometimes never starts a
 macOS job: no hosted runner acquires it, and after a while it ends `cancelled`. A train may land
-when the only jobs that did not pass are such macOS jobs, of any workflow (`ci`'s `test (macos-…,
-<cc>, <shard>)`, anchor-smoke's `anchor (macos-latest, clang)`, portable-assurance's `portable
+when the only jobs that did not pass are such macOS jobs, of any workflow other than `ci`'s full
+suite (anchor-smoke's `anchor (macos-latest, clang)`, portable-assurance's `portable
 (macos-latest, clang)`), and every Linux job and every other check passed on the train's exact
-commit. The per-platform gates `test (<os>, <cc>)` fail (or are cancelled with the gate matrix)
+commit. Since 20 December 2026 `test (macos-latest, clang, all)` is never waived: it is re-run,
+and the train waits (above). On `main`, whose push runs are sharded, the rule below still reads
+`ci`'s `test (macos-…, <cc>, <shard>)` jobs. The per-platform gates `test (<os>, <cc>)` fail (or are cancelled with the gate matrix)
 whenever any shard did not pass, so they are set aside with the shards they reflect.
 
 - *Strict detection.* A job counts only if its check run is `cancelled`, its Actions job

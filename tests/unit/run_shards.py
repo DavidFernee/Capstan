@@ -29,7 +29,24 @@ OPEN = re.compile(r"^if in_shard ([a-z0-9]+); then  # shard \1$")
 CLOSE = re.compile(r"^fi  # shard ([a-z0-9]+)$")
 SECTION = re.compile(r"^\s*section [\"$]")
 SUMMARY = re.compile(r'^echo "\$pass passed')
-MATRIX = re.compile(r"""fromJSON\(github\.event_name == 'schedule' && '\["all"\]' \|\| '(\[[^']*\])'\)""")
+# A full run (tests/run.sh --full, unsharded): the nightly, every merge train and a dispatch with
+# full: true. ci.yml writes this one condition wherever it chooses between a full run and the
+# shards, so that a train runs exactly what the nightly runs (David, 20 December 2026).
+FULL_RUN = ("(github.event_name == 'schedule' || (github.event_name == 'pull_request' && "
+            "startsWith(github.head_ref, 'train/')) || (github.event_name == 'workflow_dispatch' && inputs.full))")
+MATRIX = re.compile(r"""fromJSON\(""" + re.escape(FULL_RUN) + r""" && '\["all"\]' \|\| '(\[[^']*\])'\)""")
+# Each place ci.yml decides between a full run and the shards, written with FULL_RUN (or env.FULL /
+# ${FULL}, which is set from it): the shard matrix, the pinned Linux image, FULL itself, the xkb
+# header rule, the valgrind install, the --full switch and the coverage evidence.
+FULL_USES = (
+    "        shard: ${{ fromJSON(" + FULL_RUN + " && '[\"all\"]' || '[\"hol\",\"hol2\",\"native\",\"rest\",\"rest2\"]') }}",
+    "    runs-on: ${{ (" + FULL_RUN + " && matrix.target.os == 'ubuntu-latest') && 'ubuntu-24.04' || matrix.target.os }}",
+    "      FULL: ${{ " + FULL_RUN + " }}",
+    "      XKB_REQUIRE_PINNED_HEADERS: ${{ " + FULL_RUN + " && '1' || '0' }}",
+    "        if: env.FULL == 'true' && runner.os == 'Linux'",
+    '          if [ "${FULL}" = true ]; then bash tests/run.sh --full; else bash tests/run.sh; fi',
+    "        if: success() && env.FULL == 'true' && runner.os == 'Linux'",
+)
 
 
 def check_run_sh(text):
@@ -148,11 +165,26 @@ def check_generated(text):
     return []
 
 
+def check_full_run(text):
+    """ci.yml decides a full run by FULL_RUN, the same at every place, and nowhere by its event
+    alone: a train must run what the nightly runs."""
+    errors = []
+    lines = text.splitlines()
+    for want in FULL_USES:
+        if lines.count(want) != 1:
+            errors.append("ci.yml: expected exactly once: %s" % want.strip())
+    for i, line in enumerate(lines, 1):
+        if "'schedule'" in line and line not in FULL_USES:
+            errors.append("ci.yml line %d: decides by the schedule event alone; use the full-run condition: %s"
+                          % (i, line.strip()[:100]))
+    return errors
+
+
 def check_workflow(text):
     m = MATRIX.search(text)
     if not m:
-        return ["ci.yml: no shard matrix of the form fromJSON(github.event_name == 'schedule' && "
-                "'[\"all\"]' || '[...]')"]
+        return ["ci.yml: no shard matrix of the form fromJSON(<full run> && '[\"all\"]' || '[...]'), "
+                "with the full-run condition FULL_RUN"]
     got = re.findall(r'"([a-z0-9]+)"', m.group(1))
     if sorted(got) != sorted(SHARDS):
         return ["ci.yml: pull-request shards are %s, not %s" % (got, list(SHARDS))]
@@ -177,7 +209,13 @@ def self_test():
     }
     for what, text in bad.items():
         assert check_run_sh(text)[0], "self-test: %s was not rejected" % what
-    wf = """shard: ${{ fromJSON(github.event_name == 'schedule' && '["all"]' || '["hol","hol2","native","rest","rest2"]') }}"""
+    wf = FULL_USES[0]
+    assert check_full_run("\n".join(FULL_USES)) == [], check_full_run("\n".join(FULL_USES))
+    assert check_full_run("\n".join(FULL_USES[1:])), "the shard matrix without the full-run condition"
+    assert check_full_run("\n".join(FULL_USES).replace("'train/'", "'trains/'")), "trains not full"
+    assert check_full_run("\n".join(FULL_USES) + "\n        if: github.event_name == 'schedule'"), "a nightly-only step"
+    assert check_workflow(wf.replace(" || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'train/'))", "")), \
+        "a matrix whose trains are not full"
     assert check_workflow(wf) == []
     assert check_workflow(wf.replace(',"rest"', ""))
     assert check_workflow(wf.replace(',"hol2"', "")), "the second HOL shard missing from the workflow"
@@ -221,7 +259,7 @@ def main(argv):
         errors += check_hol_parts(run_sh)
     with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
         text = f.read()
-        errors += check_workflow(text) + check_generated(text)
+        errors += check_workflow(text) + check_generated(text) + check_full_run(text)
     for name in PLATFORM_WORKFLOWS:
         with open(os.path.join(ROOT, ".github", "workflows", name), encoding="utf-8") as f:
             errors += check_platforms(name, f.read())

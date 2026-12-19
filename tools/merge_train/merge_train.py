@@ -166,22 +166,58 @@ def failure_marked(comments, head_sha, approved_at):
 
 
 # A train must pass `ci` on every platform: ordinary pull requests may test only one (#740), trains
-# test all. Before #740 a platform's job is `test (<os>, <cc>)`; after it, three shard jobs
-# `test (<os>, <cc>, hol|native|rest)`. Either form counts.
+# test all. A platform's gate job is `test (<os>, <cc>)`; its test jobs are `test (<os>, <cc>, <shard>)`.
+# Since 20 December 2026 a train runs exactly what the nightly runs (David: "We're not to make the
+# nightly red again"): ci.yml gives trains the nightly's full run, `tests/run.sh --full` unsharded,
+# so each platform has one test job, `test (<os>, <cc>, all)`. A train lands only when all three
+# passed on its exact head (full_suite_state); no capacity rule waives them.
 TRAIN_PLATFORMS = ("ubuntu-latest, gcc", "ubuntu-latest, clang", "macos-latest, clang")
-TRAIN_SHARDS = ("hol", "hol2", "native", "rest", "rest2")  # ci.yml's shard matrix (a test compares)
+TRAIN_SHARDS = ("all",)  # ci.yml's full-run shard matrix, which trains and the nightly use (a test compares)
+PUSH_SHARDS = ("hol", "hol2", "native", "rest", "rest2")  # ci.yml's other shard matrix: pushes to main, pull requests
+FULL_SUITE_JOBS = tuple("test (%s, all)" % p for p in TRAIN_PLATFORMS)
+
+
+def full_suite_state(check_runs):
+    """How the nightly's jobs stand on a train's commit, from its check runs as GitHub gives them
+    (not effective_runs: a macOS job GitHub never started is not waived here). 'green' only when
+    every one of FULL_SUITE_JOBS completed with success; else 'missing' (one never appeared, or
+    was skipped), 'pending', 'cancelled' (only cancellations) or 'red'."""
+    by_name = {}
+    for r in check_runs:
+        if r.get("name") in FULL_SUITE_JOBS:
+            by_name.setdefault(r["name"], []).append(r)
+    states = []
+    for name in FULL_SUITE_JOBS:
+        rs = by_name.get(name)
+        if not rs:
+            return "missing"
+        # A re-run adds a check run of the same name; every one of them must have passed or be the
+        # re-run of a cancelled one: judge by the latest (highest id) of each name.
+        r = max(rs, key=lambda x: x.get("id") or 0)
+        if r.get("status") != "completed":
+            states.append("pending")
+        elif r.get("conclusion") == "success":
+            states.append("green")
+        elif r.get("conclusion") == "skipped":
+            return "missing"
+        elif r.get("conclusion") == "cancelled":
+            states.append("cancelled")
+        else:
+            states.append("red")
+    for st in ("red", "pending", "cancelled"):
+        if st in states:
+            return st
+    return "green"
 
 
 def missing_train_platforms(check_runs):
-    """The platforms whose `ci` test jobs are absent from a train's checks."""
-    # A skipped shard did not test its platform, so it does not count as present.
+    """The platforms whose `ci` test jobs are absent from a train's checks: each platform needs
+    its full-suite job itself. A gate job (`test (<os>, <cc>)`) no longer stands in for it, since a
+    gate passes whenever the jobs it waits for passed, whatever they ran."""
+    # A skipped job did not test its platform, so it does not count as present.
     names = {r["name"] for r in check_runs if r.get("conclusion") != "skipped"}
-    # A gate under the old name counts only if it actually ran and passed (a skipped job would
-    # otherwise stand in for a platform that never ran).
-    gates = {r["name"] for r in check_runs if r.get("conclusion") == "success"}
     return [p for p in TRAIN_PLATFORMS
-            if "test (%s)" % p not in gates
-            and not all("test (%s, %s)" % (p, s) in names for s in TRAIN_SHARDS)]
+            if not all("test (%s, %s)" % (p, s) in names for s in TRAIN_SHARDS)]
 
 
 def checks_state(check_runs, statuses, required=REQUIRED_CHECKS):
@@ -1191,6 +1227,14 @@ class Run:
                             "intact?" % (WORKER_PREFIX, n, "; ".join(missing)))
             self.close_train(train, "its checks did not include every platform (%s)." % "; ".join(missing))
             return True, None
+        full = full_suite_state(j["runs"])
+        if st == "green" and full != "green":
+            # Everything else passed, but the nightly's own jobs did not all pass on this commit:
+            # not landed (David, 20 December 2026). A macOS full-suite job GitHub never started is
+            # re-run like any cancelled job, never waived; one that is missing is waited for.
+            self.log("train #%d: the full suite (%s) is %s on %s; not landed" % (
+                n, ", ".join(FULL_SUITE_JOBS), full, head[:12]))
+            st = "pending" if full == "missing" else full
         members_ok = True
         if state and st == "green":
             members_ok = self.members_still_ok(state, main_sha)
@@ -1249,6 +1293,9 @@ class Run:
                 ", ".join(failing), ", ".join("#%d" % m["pr"] for m in half)))
             return False, {"bisect_of": n, "prs": [m["pr"] for m in half]}
         # land
+        if full_suite_state(j["runs"]) != "green":   # unreachable after the check above; kept as a guard
+            self.log("train #%d: refusing to land without the full suite green on %s" % (n, head[:12]))
+            return True, None
         owed = {}
         for x in j["waivable"].values():
             owed.setdefault(x["workflow_path"], []).append(x["check_name"])

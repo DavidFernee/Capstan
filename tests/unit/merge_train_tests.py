@@ -568,14 +568,18 @@ class TrainHandling(unittest.TestCase):
         run.run()
         self.assertEqual(gh.writes, [])
 
-    def test_train_platforms_either_naming(self):
+    def test_train_platforms_need_the_full_suite_jobs(self):
+        # A passed gate no longer stands in for a platform's full-suite job (20 December 2026).
         old = green(("test (ubuntu-latest, gcc)", "test (ubuntu-latest, clang)", "test (macos-latest, clang)"))
-        self.assertEqual(mt.missing_train_platforms(old), [])
+        self.assertEqual(mt.missing_train_platforms(old), list(mt.TRAIN_PLATFORMS))
+        shards = green(tuple("test (%s, %s)" % (p, sh) for p in mt.TRAIN_PLATFORMS for sh in mt.PUSH_SHARDS))
+        self.assertEqual(mt.missing_train_platforms(shards), list(mt.TRAIN_PLATFORMS))
         self.assertEqual(mt.missing_train_platforms(green(FULL)), [])
         self.assertEqual(mt.missing_train_platforms(green(FULL[:-1])), ["macos-latest, clang"])
         self.assertEqual(len(mt.missing_train_platforms(green(FULL[:len(mt.TRAIN_SHARDS)]))), 2)
         skipped = [{"name": "test (macos-latest, clang)", "status": "completed", "conclusion": "skipped"}]
-        self.assertEqual(mt.missing_train_platforms(green(FULL[:-3]) + skipped), ["macos-latest, clang"])
+        skipped = [{"name": "test (macos-latest, clang, all)", "status": "completed", "conclusion": "skipped"}]
+        self.assertEqual(mt.missing_train_platforms(green(FULL[:-1]) + skipped), ["macos-latest, clang"])
 
     def test_cancelled_reruns(self):
         canc = green() + [{"name": "test (macos-latest, clang)", "status": "completed", "conclusion": "cancelled"}]
@@ -628,7 +632,7 @@ class CapacityChecks:
     'superseded' (cancelled after it started), 'failure' (ran and failed), 'pending'."""
 
     def __init__(self, mac, linux_fail=(), run_id=77, attempt=1, anchor=None, anchor_run=88,
-                 event="push"):
+                 event="push", shards=mt.PUSH_SHARDS):
         self.runs, self.jobs, self.notes = [], {}, {}
         self.event = event
         self.paths = {run_id: ".github/workflows/ci.yml",
@@ -641,12 +645,12 @@ class CapacityChecks:
                 self.runs.append(run_("anchor (%s)" % p, run_id=anchor_run))
             self.mac_job("anchor (macos-latest, clang)", anchor, anchor_run)
         for p in LINUX:
-            for sh in mt.TRAIN_SHARDS:
+            for sh in shards:
                 bad = (p, sh) in linux_fail
                 self.runs.append(run_(("test (%s, %s)" % (p, sh)), "failure" if bad else "success",
                                       run_id=run_id))
         any_bad = bool(linux_fail)
-        for sh in mt.TRAIN_SHARDS:
+        for sh in shards:
             kind = mac.get(sh, "success")
             self.mac_job("test (macos-latest, clang, %s)" % sh, kind, run_id)
             any_bad = any_bad or kind not in ("success", "pending")
@@ -751,8 +755,10 @@ class MacosCapacity(unittest.TestCase):
         self.assertEqual(self.state(c)[0], "pending")
 
     def setup(self, members, mac, main=MAIN, **kw):
+        # The train's own checks: its `ci` run is the nightly's full run, one job per platform
+        # (mac is keyed by "all").
         gh, run = TrainHandling.setup(self, members, ([], []), main=main, full=False)
-        CapacityChecks(mac, **kw).install(gh, sha("h"))
+        CapacityChecks(mac, shards=mt.TRAIN_SHARDS, **kw).install(gh, sha("h"))
         return gh, run
 
     def coord(self, gh):
@@ -801,7 +807,9 @@ class MacosCapacity(unittest.TestCase):
             dict(commit, commit={"message": "Macos-Owed: ci.yml[x] (#5)\n\n" + msg})))
 
     def test_capacity_only_lands_with_the_debt_in_the_merge_commit_and_stops(self):
-        gh, run = self.setup([1, 2], {"hol": "capacity", "native": "capacity", "rest": "capacity"})
+        # The full suite passed everywhere; only another workflow's macOS job (anchor-smoke, not
+        # the nightly's) was never started: that one is still waived, as a debt.
+        gh, run = self.setup([1, 2], {}, anchor="capacity")
         built = []
         run.build = lambda main_sha, forced=None: built.append(main_sha)
         run.run()
@@ -810,16 +818,14 @@ class MacosCapacity(unittest.TestCase):
         # The debt is written by the call that merges, as a trailer of the merge commit naming
         # each waived job.
         self.assertTrue(put[0][2]["commit_message"].endswith(
-            "\n\nMacos-Owed: ci.yml[test (macos-latest, clang, hol); test (macos-latest, clang, native); "
-            "test (macos-latest, clang, rest)]"))
+            "\n\nMacos-Owed: anchor-smoke.yml[anchor (macos-latest, clang)]"))
         self.assertEqual(put[0][2]["commit_title"], "Merge train #100: #1, #2")
         self.assertEqual(built, [])  # no next train in the same run
         notes = self.coord(gh)
         self.assertEqual(len(notes), 1)
         self.assertIn("Landed train #100", notes[0])
         self.assertIn("macOS capacity rule", notes[0])
-        for sh in ("hol", "native", "rest"):
-            self.assertIn("`test (macos-latest, clang, %s)`" % sh, notes[0])
+        self.assertIn("`anchor (macos-latest, clang)`", notes[0])
         self.assertNotIn("<!--", notes[0])  # comments only report
         self.assertEqual(self.member_comments(gh, [1, 2]), [])
         self.assertFalse(any("rerun" in w[1] or "dispatches" in w[1] for w in gh.writes))
@@ -1136,15 +1142,15 @@ class MacosCapacity(unittest.TestCase):
         self.assertEqual(self.member_comments(gh, [3]), [])
 
     def test_real_macos_failure_is_blamed(self):
-        gh, run = self.setup([3], {"native": "failure", "hol": "capacity"})
+        gh, run = self.setup([3], {"all": "failure"}, anchor="capacity")
         run.run()
         self.assertFalse(any(w[0] == "PUT" for w in gh.writes))
         c = self.member_comments(gh, [3])
         self.assertEqual(len(c), 1)
-        self.assertIn("test (macos-latest, clang, native) (failure)", c[0][2]["body"])
+        self.assertIn("test (macos-latest, clang, all) (failure)", c[0][2]["body"])
 
     def test_single_member_macos_failure_while_base_untested_is_not_blamed(self):
-        gh, run = self.setup([3], {"native": "failure"})
+        gh, run = self.setup([3], {"all": "failure"})
         CapacityChecks({"hol": "capacity"}).install(gh, MAIN)  # the base's macOS never ran
         run.run()
         self.assertEqual(self.member_comments(gh, [3]), [])
@@ -1152,7 +1158,7 @@ class MacosCapacity(unittest.TestCase):
         self.assertIn(("PATCH", "pulls/100", {"state": "closed"}), gh.writes)
 
     def test_superseded_cancellation_is_rerun_not_landed(self):
-        gh, run = self.setup([1, 2], {"hol": "superseded"})
+        gh, run = self.setup([1, 2], {"all": "superseded"})
         run.run()
         self.assertEqual([w[1] for w in gh.writes], ["actions/runs/77/rerun-failed-jobs"])
 
@@ -1164,14 +1170,25 @@ class MacosCapacity(unittest.TestCase):
         self.assertEqual(seen["forced"], {"bisect_of": 100, "prs": [1, 2]})
         self.assertFalse(any(w[0] == "PUT" for w in gh.writes))
 
-    def test_mixed_capacity_and_superseded_reruns(self):
-        gh, run = self.setup([1], {"hol": "capacity", "rest": "superseded"})
+    def test_full_suite_capacity_is_rerun_never_waived(self):
+        # Since 20 December 2026 a train runs the nightly's full suite, and lands only when it
+        # passed on every platform: a macOS full-suite job GitHub never started is re-run, never
+        # waived into a Macos-Owed debt (it was waived before, as a shard).
+        gh, run = self.setup([1], {"all": "capacity"})
+        logs = []
+        run.log = logs.append
         run.run()
         self.assertEqual([w[1] for w in gh.writes], ["actions/runs/77/rerun-failed-jobs"])
+        self.assertTrue(any("full suite" in l and "cancelled" in l for l in logs), logs)
+        # Re-runs spent: the train is closed, not landed.
+        gh, run = self.setup([1], {"all": "capacity"}, attempt=mt.MAX_RERUNS + 1)
+        run.run()
+        self.assertFalse(any(w[0] == "PUT" for w in gh.writes))
+        self.assertIn(("PATCH", "pulls/100", {"state": "closed"}), gh.writes)
 
     def test_run_with_a_real_failed_job_is_never_rerun(self):
-        gh, run = self.setup([1], {"hol": "superseded"})
-        gh.run_jobs[77].append({"id": 5, "name": "test (ubuntu-latest, gcc, hol)", "status": "completed",
+        gh, run = self.setup([1], {"all": "superseded"})
+        gh.run_jobs[77].append({"id": 5, "name": "test (ubuntu-latest, gcc, all)", "status": "completed",
                                 "conclusion": "failure", "labels": ["ubuntu-latest"]})
         self.assertEqual(run.cancelled_runs(sha("h")), [])
         gh.run_jobs[77].pop()
@@ -1179,8 +1196,50 @@ class MacosCapacity(unittest.TestCase):
                                 "conclusion": "failure", "labels": ["ubuntu-latest"]})
         self.assertEqual(run.cancelled_runs(sha("h")), [77])  # only a gate failed: re-run
 
+    def test_full_suite_state(self):
+        ok = [run_(n) for n in mt.FULL_SUITE_JOBS]
+        self.assertEqual(mt.full_suite_state(ok + [run_("supply-chain")]), "green")
+        self.assertEqual(mt.full_suite_state(ok[:-1]), "missing")
+        self.assertEqual(mt.full_suite_state(ok[:-1] + [run_(mt.FULL_SUITE_JOBS[-1], "skipped")]), "missing")
+        self.assertEqual(mt.full_suite_state(ok[:-1] + [run_(mt.FULL_SUITE_JOBS[-1], None, "queued")]), "pending")
+        self.assertEqual(mt.full_suite_state(ok[:-1] + [run_(mt.FULL_SUITE_JOBS[-1], "cancelled")]), "cancelled")
+        for bad in ("failure", "timed_out", "neutral", "action_required"):
+            self.assertEqual(mt.full_suite_state(ok[:-1] + [run_(mt.FULL_SUITE_JOBS[-1], bad)]), "red", bad)
+        # A red job wins over a pending one; the latest run of a re-run job is the one that counts.
+        self.assertEqual(mt.full_suite_state([run_(mt.FULL_SUITE_JOBS[0], "failure")] + ok[1:-1]
+                                             + [run_(mt.FULL_SUITE_JOBS[-1], None, "queued")]), "red")
+        first = run_(mt.FULL_SUITE_JOBS[-1], "cancelled", rid=10)
+        self.assertEqual(mt.full_suite_state(ok[:-1] + [first, run_(mt.FULL_SUITE_JOBS[-1], rid=11)]), "green")
+        self.assertEqual(mt.full_suite_state(ok[:-1] + [run_(mt.FULL_SUITE_JOBS[-1], rid=11), first]), "green")
+        self.assertEqual(mt.full_suite_state(ok[:-1] + [run_(mt.FULL_SUITE_JOBS[-1], rid=9), first]), "cancelled")
+        # Shard jobs and gates never stand in for the full suite.
+        self.assertEqual(mt.full_suite_state(green(FULL[:-1]) + green((HOL, "test (macos-latest, clang)"))), "missing")
+
+    def test_train_lands_only_with_the_full_suite_green_on_its_head(self):
+        # Every check of the train passes except that the nightly's own jobs are not all green.
+        for how, want in (("pending", "wait"), ("missing", "wait"), ("red", "failed")):
+            gh, run = self.setup([1, 2], {"all": "pending"} if how == "pending" else {},
+                                 linux_fail=[("ubuntu-latest, clang", "all")] if how == "red" else ())
+            if how == "missing":
+                runs, st = gh.checks_[sha("h")]
+                gh.checks_[sha("h")] = ([r for r in runs if r["name"] != "test (ubuntu-latest, clang, all)"], st)
+                # the platform gates still report success: they must not stand in for the job
+                for r in gh.checks_[sha("h")][0]:
+                    if r["name"] == "test (ubuntu-latest, clang)":
+                        r["conclusion"] = "success"
+            logs = []
+            run.log = logs.append
+            run.run()
+            self.assertFalse(any(w[0] == "PUT" for w in gh.writes), how)
+            if want == "failed":
+                self.assertIn(("PATCH", "pulls/100", {"state": "closed"}), gh.writes)
+        # And with all three green it lands.
+        gh, run = self.setup([1, 2], {})
+        run.run()
+        self.assertEqual([w[1] for w in gh.writes if w[0] == "PUT"], ["pulls/100/merge"])
+
     def test_lookup_error_neither_lands_nor_blames(self):
-        gh, run = self.setup([3], {"hol": "capacity"})
+        gh, run = self.setup([3], {"all": "capacity"})
         gh.annotations.clear()
         logs = []
         run.log = logs.append
@@ -1242,10 +1301,16 @@ class MacosCapacity(unittest.TestCase):
         self.assertEqual(gh.writes, [])
 
     def test_train_shards_match_ci(self):
+        # ci.yml gives trains the nightly's full run (one `all` job per platform) and pushes and
+        # ordinary pull requests the five shards.
         text = open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8").read()
-        m = mt.re.search(r"shard: \$\{\{ fromJSON\([^\n]*'(\[\"hol\"[^']*\])'", text)
+        m = mt.re.search(r"shard: \$\{\{ fromJSON\(\((.*)\) && '(\[[^']*\])' \|\| '(\[[^']*\])'\) \}\}", text)
         self.assertIsNotNone(m)
-        self.assertEqual(tuple(mt.json.loads(m.group(1))), mt.TRAIN_SHARDS)
+        self.assertIn("github.event_name == 'schedule'", m.group(1))
+        self.assertIn("startsWith(github.head_ref, 'train/')", m.group(1))
+        self.assertEqual(tuple(mt.json.loads(m.group(2))), mt.TRAIN_SHARDS)
+        self.assertEqual(tuple(mt.json.loads(m.group(3))), mt.PUSH_SHARDS)
+        self.assertEqual(mt.FULL_SUITE_JOBS, tuple("test (%s, all)" % p for p in mt.TRAIN_PLATFORMS))
 
     def test_workflow_triggers(self):
         wf = lambda f: mt.workflow_triggers(open(os.path.join(ROOT, ".github", "workflows", f),
