@@ -249,13 +249,22 @@ test "v0.2-M G2-5: ref_same only in policies and authorize, on one descriptor" {
     assert(verdict(g.p) == "type_mismatch");
 }
 
+// Every descriptor and function exported, for vectors that move a declaration into another
+// module and test a rule other than visibility (review of #1131, blocking 1).
+void export_all(Prog g) {
+    for (int i = 0; i < g.p.descriptors.len(); i += 1) { g.p.descriptors[i].exported = true; }
+    for (int i = 0; i < g.p.functions.len(); i += 1) { g.p.functions[i].exported = true; }
+}
+
 test "v0.2-M G2-4b: authorize is the one generated authorize for its policy (review of #1132, B1)" {
     // The reviewer's evil_auth: another module declares itself authorize for Owns and mints a
     // grant without running the policy.
     Prog g = docs();
+    export_all(g);
     CCAMMFunction evil = role_fn("evil_auth", "authorize", "Owns",
         names("ref Doc", "ref Grant_Owns", "ref Grant_Owns?", ""), 1, "ref Grant_Owns?");
     evil.module = "evil";
+    evil.exported = true;
     evil.instructions.push(ccam_m_new_record(1, "Grant_Owns", ccam_m_ints1(0)));
     evil.instructions.push(ccam_m_op2("some", 2, 1));
     evil.instructions.push(ccam_m_op1("ret", 2));
@@ -382,6 +391,7 @@ test "v0.2-M G2-4b: the prologue and the binding policy have their generated sha
     assert(verdict(g.p) == "binding_shape");
     g = docs();
     g.p.functions[4].module = "other";
+    export_all(g);
     assert(verdict(g.p) == "binding_module");
     g = docs();
     CCAMMFunction second = role_fn("Owns$bound2", "bound", "Owns", names("ref Doc", "ref Doc", "bool", "bool"), 2, "bool");
