@@ -55,6 +55,9 @@ A program is an object with exactly `profile` (`"ccam-0.2-m"`, §14), `entry`, `
   the globals record must be the record's own (`invalid_privacy`); a malformed module is
   `invalid_module`.
 - **Functions** carry a `module` too (`invalid_module`).
+- **Exports** (review of #1131): every descriptor and function has a boolean `exported`; the
+  constructors leave it false, so a declaration is private to its module unless the lowering
+  says otherwise.
 - **Function names** follow CCAM v0.1 (M-SUB-01): any non-empty, well-formed UTF-8 text without
   NUL, at most 1,024 bytes, compared byte for byte.
 - **Register types** (§2): `int`, `bool`, `int?`, `bool?`, `ref D`, `ref D?`, `bytes L`,
@@ -147,7 +150,13 @@ The profile's rules, with the reading taken where the text needs one:
   `new_record` of a member of an opaque group and `as_group` into one, only in the declaring
   module (`construction_restricted`); `get_field`/`set_field` of a private field (every field of
   an opaque record), including on a narrowed member, and `get_global` of a private constant,
-  only in that module (`private_field`). Vectors: `verification/ccam_m_g2_restrict_tests.cap`.
+  only in that module (`private_field`). Visibility across modules (review of #1131, the
+  source's CAP-PRIVATE and CWE-284): a `call` to another module's non-exported function is
+  `private_function`; a register, return, field or element type naming another module's
+  non-exported descriptor is `private_type` (a private constant's type is checked in its own
+  module); a call into a `seachest:` module other than `seachest:api.cap` from outside Seachest
+  is `seachest_internal`, exported or not; and every variant group of a `seachest:` module is
+  opaque, marked or not. Vectors: `verification/ccam_m_g2_restrict_tests.cap`.
 - **Labels** are checked by the independent label checker (§3c), which every program must also
   pass. (In the first pull request of the stack, before the checker existed, only `trusted` was
   admitted.)

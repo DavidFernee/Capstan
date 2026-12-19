@@ -89,11 +89,11 @@ class SchemaDocuments(unittest.TestCase):
         self.doc = {
             "profile": "ccam-0.2-m", "entry": "main", "globals": None, "init": None,
             "manifest": ["out"],
-            "descriptors": [{"kind": "record", "name": "Pt", "module": "main", "attributes": [],
+            "descriptors": [{"kind": "record", "name": "Pt", "module": "main", "exported": False, "attributes": [],
                              "fields": [{"type": "int", "mutable": True, "private_to": ""}]}],
             "literals": [[104, 105]], "diagnostics": [],
             "functions": [{
-                "name": "main", "module": "main", "register_types": ["cap out", "bytes trusted", "int"],
+                "name": "main", "module": "main", "exported": True, "register_types": ["cap out", "bytes trusted", "int"],
                 "parameter_count": 1, "return_type": "int",
                 "instructions": [
                     {"op": "bytes_lit", "dst": 1, "literal": 0},
@@ -119,6 +119,9 @@ class SchemaDocuments(unittest.TestCase):
             lambda d: d["descriptors"][0]["attributes"].append("public"),
             lambda d: d["descriptors"][0]["fields"][0].update(private_to="no/slash"),
             lambda d: d["functions"][0].pop("module"),
+            lambda d: d["functions"][0].pop("exported"),
+            lambda d: d["functions"][0].update(exported="yes"),
+            lambda d: d["descriptors"][0].pop("exported"),
             lambda d: d["functions"][0]["register_types"].append("bytes untrusted"),
             lambda d: d["functions"][0]["instructions"][2].update(value=2**63),
             lambda d: d.pop("diagnostics"),
