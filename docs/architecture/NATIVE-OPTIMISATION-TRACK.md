@@ -55,6 +55,8 @@ The native instruction counts measured on 15 December 2026, the first `instructi
 | fib | 1,015,279,273 | 1,066,043,236 |
 | strings | 18,266,211,069 | 19,179,521,622 |
 
+`strings` was rewritten on 20 December 2026 (decision 19): a counting build keeps the map's random per-process hash key, so a benchmark that uses `Map` has no exact count. It now compares each word with a table indexed by number, and its rows were measured again: 5,850,226,652 instructions, limit 6,142,737,984.
+
 The cachegrind limits in force until 15 December 2026, set on 13 December 2026 at e33c3eb8 (Ubuntu 24.04, gcc 13.3.0, clang 18.1.3), are kept here as the record of the native backend's starting point:
 
 | Benchmark | Ir ratio, gcc | Limit, gcc | Ir ratio, clang | Limit, clang |
