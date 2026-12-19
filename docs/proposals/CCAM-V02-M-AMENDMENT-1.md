@@ -1,18 +1,16 @@
 # CCAM v0.2-M, amendment 1: answers to the step-1 questions, for acceptance as a set
 
-**Status:** **group 1 accepted as a set** by the project owner on 13 December 2026, 11:54
-(`docs/architecture/DECISIONS-2026-12-13.md`, decision 6), which also chose to complete the
-profile in place as `ccam-0.2-m`. The password builtins are removed (decision 7). Groups 2 and 3
-remain proposed. Accepted answers are written into `CCAM-V02-MANAGED.md` and implemented, each
-with vectors, in step 2's stack; the validator keeps rejecting what groups 2 and 3 would decide.
-
-**Revised on 14 December after two independent reviews.** Decisions made after group 1 was
-accepted (15: validators keep an origin mark; 14b/c: digests of marked data are compare-only;
-19: decoded numbers keep their label; 17, 18, and decision 1 of 14 December) contradict two
-accepted answers, G1-7 and G1-8. Their superseding revisions (R1, R2, below G1-15) **need David's
-re-approval**; until then neither is implemented. The review also reversed G3-2 (linearity is
-checked in v0.2-M, now G2-14), rewrote G2-3 and G2-4, and added G2-15 to G2-17 and G3-4. Every
-point left for David is in the numbered list at the end, "Decisions for David".
+**Status:** **approved in full.** Group 1 was accepted as a set by the project owner on
+13 December 2026, 11:54 (`docs/architecture/DECISIONS-2026-12-13.md`, decision 6), which also
+chose to complete the profile in place as `ccam-0.2-m`. After two independent reviews the
+amendment was revised on 14 December, and David approved every item of "Decisions for David"
+as recommended on 14 December 2026, 10:05 (`DECISIONS-2026-12-14.md`, decision 2, #1126): R1 and
+R2 replace G1-7 and G1-8, and groups 2 and 3 are approved. The source side of G2-17 (the `exit`
+status) is fixed in the language separately (decision 3 of 14 December); CCAM's side matches it.
+The password builtins are removed (decision 7 of 13 December). Approved answers are written into
+`CCAM-V02-MANAGED.md` and implemented, each with vectors: R1, R2 and G2-15 with the CCAM label
+step of the implicit-flow stack (I8, migration plan step 2.14), the rest of group 2 as its own
+stack of pull requests; the validator keeps rejecting each point until its implementation lands.
 
 Proposed by the review session's CCAM sub-agent, 13 December 2026, for acceptance as a set, as
 the G1 contract answers were accepted.
@@ -102,15 +100,21 @@ optionals and terminal output.
   - *As implemented (#1103, after review):* the validator proves definite assignment over
     `init`, so a second write or an early read is a validation error (CWE-457) and the traps
     are defensive; the globals record is never built by `new_record` nor a variant member.
-- **Reason:** constants cannot be changed after initialisation by any instruction, so a lowering
-  bug cannot overwrite a constant.
+  - *Immutable binding (re-review of #1103, M1):* as in SPEC, the binding is immutable, not the
+    object: sequential code may change a constant's array or mutable field, as SPEC allows
+    (`C.push(...)` on a `const List`). The validator classifies each globals field as Static or
+    confined exactly as SPEC's "constants confined" section does, and G3-1 enforces A5 and
+    decision 17 on that classification. Whether constants should be deeply immutable in the
+    language is a separate question for David.
+- **Reason:** no instruction can rebind a constant after initialisation, so a lowering bug
+  cannot overwrite one.
 - **Grounding:** SPEC has no mutable globals, only constants. Constants get their values before
   `main`, in declaration order, and reading one early is `error[CWE-457]`.
 - **Alternative:** a mutable globals record passed to the entry as a parameter, as §6 literally
   reads. It is simpler, but a lowering bug could then rewrite a constant.
 
 **G1-7. Q-L2: `relabel`.** *Settled in direction.* **Superseded by R1 below** (decision 15),
-pending David's re-approval; `relabel` stays deleted.
+approved on 14 December (decision 2); `relabel` stays deleted.
 - **Recommendation:** delete `relabel`. Every label change is an `intrinsic` that computes its
   result from its input bytes, with a declared label signature:
   - `escape_html`, `escape_log` and `escape_csv` give `html`, `log` and `csv`;
@@ -126,7 +130,7 @@ pending David's re-approval; `relabel` stays deleted.
   `taint(s) → Tainted` (a `Secret` cannot be read).
 
 **G1-8. Q-I1: the intrinsic table.** *Settled in content.* **Superseded by R2 below**
-(decisions 14 and 15), pending David's re-approval.
+(decisions 14 and 15), approved on 14 December (decision 2).
 - **Recommendation:** the closed table is:
   - the escapers and validators of G1-7, plus `taint`;
   - `secret_eq`, already an instruction.
@@ -201,9 +205,9 @@ no profile change.*
 - **Grounding:** §7's must-succeed/may-trap envelope. The compiler's run allocates millions of
   objects.
 
-### Superseding revisions of G1-7 and G1-8 (need David's re-approval)
+### Superseding revisions of G1-7 and G1-8 (approved, decision 2 of 14 December)
 
-**R1. Supersedes G1-7: intrinsics keep the origin mark.** *Design, re-approval needed.*
+**R1. Supersedes G1-7: intrinsics keep the origin mark.** *Design.* **Approved** (decision 2 of 14 December), replacing G1-7.
 - **Why G1-7 no longer stands:** decision 15 makes validators and escapers remove `Tainted` but
   keep a "came from input" mark, which flows through everything computed from the value,
   numbers included (decisions 15 and 19). G1-7's signatures (`validate_ident` gives
@@ -230,8 +234,8 @@ no profile change.*
   analysis (`derived(unmark(e)) = true`, #1110). The CCAM rule lands with the source rule (I8),
   in step 2.14 of the migration plan.
 
-**R2. Supersedes G1-8: the intrinsic table, and compare-only digests.** *Design, re-approval
-needed.*
+**R2. Supersedes G1-8: the intrinsic table, and compare-only digests.** *Design.*
+**Approved** (decision 2 of 14 December), replacing G1-8.
 - **Recommendation:** the closed table is R1's escapers and validators, `taint`, `secret_eq` (an
   instruction), `text_of_bytes` if G2-16 is accepted, and `unmark` (decision 10) only under
   G2-15's exemption. Hashing and the rest of Seachest stay library code, compiled through CCAM
@@ -250,10 +254,11 @@ needed.*
 - **Grounding:** decisions 13, 14, 15; decision 1 of 14 December (Seachest's public functions
   take labelled input and return labelled results, except a declared yes/no).
 
-## Group 2: needed before step 2 completes
+## Group 2: needed before step 2 completes (approved 14 December 2026, decision 2)
 
 **G2-1. P1: bit operations and wrapping arithmetic.** *Settled in semantics; the profile must
 gain instructions.*
+- **Approved** (decision 2 of 14 December).
 - **Recommendation:** add `and_i`, `or_i`, `xor_i`, `not_i`; `shl_i`, which traps
   `invalid_shift` outside 0..63 and `integer_overflow` when a bit is lost; `shr_i` and `ushr_i`,
   which trap `invalid_shift`; and `wrapping_add`, `wrapping_sub`, `wrapping_mul` and
@@ -269,6 +274,7 @@ gain instructions.*
   `Map`'s SipHash and Seachest need them.
 
 **G2-2. Q-E1 and P4: effects and capabilities.** *Settled in direction by SPEC's host API.*
+- **Approved** (decision 2 of 14 December).
 - **Recommendation:** replace the profile's eight capability kinds with the language's own
   authorities, issued only to the entry (SPEC: issuers are callable only in `main` or a test):
   - `Args`: `arg_count`; `arg(i, max)` gives `bytes tainted?`, `None` out of range.
@@ -302,6 +308,7 @@ gain instructions.*
   (`secret_env` stays main-only until v0.7).
 
 **G2-3. P11: `Map`'s key.** *Design choice* (the first answer is withdrawn).
+- **Approved: option (b)** (decision 2 of 14 December).
 - **Why the first answer fails:** it drew the SipHash key from Seachest's DRBG, but decision 13
   keeps the compiler off the full Seachest module and its DRBG, and the compiler is `Map`'s
   largest user (273 uses).
@@ -321,6 +328,7 @@ gain instructions.*
 
 **G2-4. P6: construction and read restrictions** (grants, `opaque`, `sensitive`, `public`,
 `linear`, opaque enums, module privacy). *Design choice.*
+- **Approved** (decision 2 of 14 December).
 - **Recommendation:** the validator **derives** the restrictions; the lowering supplies no lists.
   Descriptors carry attributes (`opaque`, `sensitive`, `grant_of: P`, `linear`, `lockable`,
   private fields) and every descriptor and function has a module-qualified name (§3). From those
@@ -345,6 +353,7 @@ gain instructions.*
   this reason (RFC §21.1 item 2).
 
 **G2-5. Q-R3: `ref_same`.** *Settled in use.*
+- **Approved** (decision 2 of 14 December).
 - **Recommendation:** operands are two non-optional references of the same descriptor, giving
   `bool`. It is allowed only in generated policy and `authorize` functions, by G2-4's lists.
 - **Grounding:** SPEC §"Proposed reference values": identity is "not exposed as a general `==`",
@@ -352,6 +361,7 @@ gain instructions.*
 
 **G2-6. P5: sink types** (`CSource`, the CSV field/row/file types, `Url`, `RelPath`, `PathName`,
 `NetAddress`). *Design choice.*
+- **Approved** (decision 2 of 14 December).
 - **Recommendation:** they are records whose descriptors G2-4 restricts to their constructor
   functions. The constructors are library code or intrinsics, each with its validity rule and
   vectors. Effects that take them (G2-2) require exactly those descriptors.
@@ -361,12 +371,14 @@ gain instructions.*
   no structure.
 
 **G2-7. Q-S1: a secret's length and slices.** *Settled.*
+- **Approved** (decision 2 of 14 December).
 - **Recommendation:** `bytes_len` on `secret` is allowed. `bytes_slice` and `bytes_concat` on
   `secret` stay refused.
 - **Grounding:** SPEC §Secret comparison ("treat both lengths as public"); SPEC §Types (a `Secret`
   cannot be "concatenated … or read").
 
 **G2-8. Q-S2: `secret_eq`'s operands.** *Settled.*
+- **Approved** (decision 2 of 14 December).
 - **Recommendation:** the first operand is `secret`; the second is `secret`, `trusted` or
   `tainted`. The result is `bool`.
 - **Grounding:** this is the checker's rule (`checker.cap`, `secret_eq`: first `Secret`, second
@@ -374,22 +386,26 @@ gain instructions.*
   common case.
 
 **G2-9. Q-L5: `sql` and `shell`.** *Settled.*
+- **Approved** (decision 2 of 14 December).
 - **Recommendation:** remove both labels from the profile.
 - **Grounding:** `sql_query` takes a literal and bound parameters, and `run` takes literals and
   `--name=` integers (S3, S3a). No source type carries either label.
 
 **G2-10. Q-B1: over-long concatenation.** *Design choice, minor.*
+- **Approved** (decision 2 of 14 December).
 - **Recommendation:** state that G is at most 2^31, so `heap_exhausted` covers it, as step 1
   does.
 - **Alternative:** a named trap `invalid_length`.
 
 **G2-11. P9: termination budgets.** *Settled for sequential code.*
+- **Approved** (decision 2 of 14 December).
 - **Recommendation:** no machine budget. Loops and recursion carry compile-time termination
   arguments (T1–T10), so CCAM needs nothing beyond `max_steps`. Handler step budgets and hop
   budgets (D16(2), D16(3)) belong to the actor profile (Group 3).
 - **Grounding:** `TERMINATION-V0.1.md` (adopted 10 December).
 
 **G2-12. P13: the charge rule.** *Design choice.*
+- **Approved** (decision 2 of 14 December).
 - **Recommendation:** add obligation **M-OPT-01**: for validated programs A and B, where B is an
   optimisation of A, and for every input record and configuration under which **A** does not
   end in a resource trap:
@@ -408,12 +424,14 @@ gain instructions.*
 - **Alternative:** per-stage benchmark gates only.
 
 **G2-13. P14: docs fix.** *Not a decision.*
+- Editorial (decision 2 of 14 December).
 - **Recommendation:** the docs lane updates the profile's status line (Amendment 1 approved;
   step 1 implemented). It folds this amendment into the profile, and removes SPEC's password
   builtins in line with the decision of 8 December. (The status line is updated in #1103; the
   builtins are removed by decision 7.)
 
 **G2-14. P7: linearity, in v0.2-M** (moved from G3-2, reversed). *Design choice.*
+- **Approved** (decision 2 of 14 December).
 - **Recommendation:** the validator checks linearity now: a register of a `linear` descriptor
   (SPEC's `linear struct`, K1.1, and every type that holds one, A2/A3), and Move values
   (`Secret`, host authorities, per `DECISIONS-2026-12-11` item 1), is released exactly once on
@@ -426,6 +444,7 @@ gain instructions.*
 - **Grounding:** SPEC's `linear struct` rules; DESIGN-MAP K1.1.
 
 **G2-15. P15: the pinned compiler's exemption (decision 16) in CCAM.** *Design choice.*
+- **Approved: option (c)** (decision 2 of 14 December).
 - **Options:** (a) a flag or a "decoder" mark in the CCAM document, set by the lowering: any
   document could carry it, so the exemption would be expressible to every program; (b) no
   exemption: the compiler's own lowered program fails R4/I5 and the origin mark, so step 2's
@@ -439,6 +458,7 @@ gain instructions.*
   in the audit beside the `unmark` sites.
 
 **G2-16. P16: binary data is not text.** *Design choice.*
+- **Approved** (decision 2 of 14 December).
 - **Recommendation:** a **binary** label on `bytes`: no sink accepts it; it joins only binary;
   `bytes_at` and `bytes_len` of it give an integer with the binary label (SPEC's `ByteInt`, which
   never becomes an unlabelled `int`); `bytes_from_byte` and `int_to_bytes` of a binary-labelled
@@ -451,6 +471,14 @@ gain instructions.*
   more code, the same effect, and no help for `ByteInt`.
 
 **G2-17. Q-E3: `exit(code)` outside 0..255.** *Design choice* (a language change too).
+- **Approved** (decision 2 of 14 December). The source side is done separately and first (decision 3 of 14 December, `lane/runtime/exit-status`); CCAM's check uses the same range, CWE and status as that fix, and its vectors are taken from the fix's tests.
+- **Proposed refinement** (review session, 14 December; awaiting David's confirmation, not yet
+  approved): CCAM traps with its own fixed code
+  `exit_status` (detail `CWE-681`) instead of `check_failed` with a program-supplied diagnostic,
+  so a program cannot supply its own message; §10 maps the code to the language's message
+  (`exit status outside 0..255`) and status 101, so the observable output is the same. A main
+  result outside 0..255 is the same check at the process boundary (`main returned an exit
+  status outside 0..255`). Implemented in #1139.
 - **Recommendation:** a code outside 0..255 stops the program as a failed run-time check
   (CWE-681, status 101), in the source and in CCAM (`check_failed` with that diagnostic), in the
   same release (I8). Today the C runtime passes the code to `exit()`, which keeps its low 8 bits,
@@ -459,9 +487,10 @@ gain instructions.*
 - **Alternative:** a compile-time error only for constant codes, with the run-time check for the
   rest; this is the same rule with an earlier diagnostic, and can be added later.
 
-## Group 3: later
+## Group 3: later (approved 14 December 2026, decision 2)
 
 **G3-1. P3: concurrency (v0.7).** *Settled in design; needs its own profile.*
+- **Approved** (decision 2 of 14 December).
 - **Recommendation:** a separate profile `ccam-0.3-a` (actors), designed after step 3. It covers:
   - actor identities with a per-actor heap and envelope (D2, D10);
   - the compiler-generated copier as the only path between heaps (D1, D24);
@@ -472,9 +501,10 @@ gain instructions.*
   - handler step and hop budgets (D16, D21, D28);
   - A4 sendability (only `Static`, `Copy` and `Move` values cross; opaque, lockable and linear
     structs, closures and grants never do);
-  - A5 confined constants, and decision 17: no actor, Main included, reads a global whose type
-    can hold a function value (a defunctionalised function type's variant group, which the
-    descriptor marks);
+  - A5 confined constants, and decision 17, enforced on the validator's Static classification
+    of globals fields (#1103, profile §5a): an actor other than `Main` reads only Static
+    globals, and no actor, Main included, reads a global whose type can hold a function value
+    (a defunctionalised function type's variant group, which the descriptor marks);
   - A6: nothing that blocks is reachable from an actor's constructor or behaviours, with
     decision 17's narrow exemption for Main's constructor before its first spawn;
   - opaque result enums (#1116) not sendable, and constructed only by their module (G2-4);
@@ -488,6 +518,7 @@ G2-14 (linearity is sequential: K1.1, CWE-772, CWE-1341, CWE-672). The actor pro
 moves across actors (A10).
 
 **G3-3. P8: input labels and classification.** *Design choice.*
+- **Approved** (decision 2 of 14 December).
 - **Recommendation:** an input-label dimension on byte strings and records, checked by the label
   checker, when the HTTP server (Topsail) makes public routes run. Classification levels follow
   the classification RFC.
@@ -496,6 +527,7 @@ moves across actors (A10).
 
 **G3-4. P17: the lock discipline** (`lockable`, `locking`, `lock_order`; K1.2–K1.4). *Design
 choice.*
+- **Approved** (decision 2 of 14 December).
 - **Recommendation:** a `lockable` descriptor attribute; `lock_enter path` and `lock_exit path`
   instructions; the validator keeps the set of held locks at each instruction and checks that a
   lockable record's fields are read or written only while it is held (CWE-667), that every way
@@ -508,41 +540,43 @@ choice.*
 
 ## Decisions for David
 
-Group 1 is accepted (decision 6). These are what remain, one line each: the item, its kind, and
-the recommendation. "Settled" means SPEC or an earlier decision already fixes it, "design" that
-it is a choice, "editorial" that it changes no rule.
+Group 1 is accepted (decision 6). These were what remained, one line each: the item, its kind,
+and the recommendation. "Settled" means SPEC or an earlier decision already fixes it, "design"
+that it is a choice, "editorial" that it changes no rule. **David approved all 23 as recommended
+on 14 December 2026, 10:05 (decision 2 of 14 December, #1126).**
 
 1. **R1, revised G1-7** (intrinsics keep the origin mark; validators and escapers refuse derived
-   operands) — design, **re-approval** — approve.
+   operands) — design, re-approval — approve. **Approved** (re-approved).
 2. **R2, revised G1-8** (intrinsic table; derived values compare-only, which closes 14b by every
-   route) — design, **re-approval** — approve.
+   route) — design, re-approval — approve. **Approved** (re-approved).
 3. **G1-6 with decision 17** (write-once globals, now with definite assignment over init; actors
-   never read a global that can hold a function value) — settled — confirm.
-4. **G2-1** (bit and wrapping operations; results keep labels and marks) — settled — approve.
+   never read a global that can hold a function value) — settled — confirm. **Approved.**
+4. **G2-1** (bit and wrapping operations; results keep labels and marks) — settled — approve. **Approved.**
 5. **G2-2** (the language's authorities as capabilities; directories only as the launcher's
-   preopens) — settled — approve.
+   preopens) — settled — approve. **Approved.**
 6. **G2-3** (`Map`'s key) — design — (b), a deterministic table with a bounded worst case, no
-   key.
+   key. **Approved.**
 7. **G2-4** (construction and read restrictions derived by the validator from attributes and
-   module names) — design — approve.
-8. **G2-5** (`ref_same` only in policies and `authorize`) — settled — approve.
-9. **G2-6** (sink types as restricted records) — design — approve.
-10. **G2-7** (a secret's length is public; no slice or join of a secret) — settled — approve.
+   module names) — design — approve. **Approved.**
+8. **G2-5** (`ref_same` only in policies and `authorize`) — settled — approve. **Approved.**
+9. **G2-6** (sink types as restricted records) — design — approve. **Approved.**
+10. **G2-7** (a secret's length is public; no slice or join of a secret) — settled — approve. **Approved.**
 11. **G2-8** (`secret_eq`: first `secret`, second `secret`, `trusted` or `tainted`) — settled —
-    approve.
-12. **G2-9** (remove the `sql` and `shell` labels) — settled — approve.
-13. **G2-10** (G at most 2^31, so no extra trap) — design, minor — approve.
-14. **G2-11** (no machine budget for sequential code) — settled — approve.
-15. **G2-12** (M-OPT-01, including no new resource trap in B) — design — approve.
-16. **G2-13** (docs fix) — editorial — nothing to decide (done in #1103 and decision 7).
-17. **G2-14** (linearity checked in v0.2-M, reversing G3-2) — design — approve.
+    approve. **Approved.**
+12. **G2-9** (remove the `sql` and `shell` labels) — settled — approve. **Approved.**
+13. **G2-10** (G at most 2^31, so no extra trap) — design, minor — approve. **Approved.**
+14. **G2-11** (no machine budget for sequential code) — settled — approve. **Approved.**
+15. **G2-12** (M-OPT-01, including no new resource trap in B) — design — approve. **Approved.**
+16. **G2-13** (docs fix) — editorial — nothing to decide (done in #1103 and decision 7). **Approved.**
+17. **G2-14** (linearity checked in v0.2-M, reversing G3-2) — design — approve. **Approved.**
 18. **G2-15** (decision 16's exemption in CCAM) — design — (c), keyed to the validator's pinned
-    input, never a flag.
-19. **G2-16** (a binary label for `Bytes` and `ByteInt`) — design — approve the label.
+    input, never a flag. **Approved.**
+19. **G2-16** (a binary label for `Bytes` and `ByteInt`) — design — approve the label. **Approved.**
 20. **G2-17 / Q-E3** (`exit` outside 0..255) — design — a failed run-time check (CWE-681,
-    status 101), source and CCAM together.
+    status 101), source and CCAM together. **Approved.** (The refinement to a fixed
+    `exit_status` trap code is proposed, awaiting David's confirmation.)
 21. **G3-1** (the actor profile, now with A4, A5 and decision 17, A6, opaque result enums, locks)
-    — settled in design — approve, designed after step 3.
-22. **G3-3** (input labels and classification in CCAM, with Topsail) — design — approve.
+    — settled in design — approve, designed after step 3. **Approved.**
+22. **G3-3** (input labels and classification in CCAM, with Topsail) — design — approve. **Approved.**
 23. **G3-4** (the lock discipline in the validator; lockable code not lowered until then) —
-    design — approve.
+    design — approve. **Approved.**

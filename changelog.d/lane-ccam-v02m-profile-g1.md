@@ -10,3 +10,9 @@
   evaluator, with vectors for each rule (`verification/ccam_m_g1_tests.cap`). The profile also
   records literal labels, concatenation by SPEC's rule, no `trust()`, monomorphised generics and
   defunctionalised closures.
+- CCAM v0.2-M globals keep SPEC's rule for constants, an immutable binding (a constant's array or
+  mutable field may change in sequential code, as SPEC allows), and the validator classifies each
+  globals field as Static or confined exactly as SPEC's "constants confined" section does, for the
+  actor profile to enforce A5 and decision 17 on.
+  Variant groups are always confined until a plain source enum can be marked, since a
+  defunctionalised function value has the same shape (fail closed).

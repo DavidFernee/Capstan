@@ -389,3 +389,161 @@ test "v0.2-M g1: each match_tag case is its own block (review of #1103)" {
     v = ccam_m_validate(g.p);
     assert(!v.ok && v.error == "match_case_entered_elsewhere" && v.pc == 3);
 }
+
+// Review of #1103 (M1) and the coordinator's ruling: v0.2-M keeps SPEC's rule for constants, an
+// immutable binding. SPEC lets sequential code change a constant's object ("Sequential programs
+// keep such constants"; `C.push(...)` on a `const List`), so the validator accepts it; what
+// actors may read is the actor profile's rule (G3-1: A5 and decision 17), on the Static
+// classification the validator computes for each globals field.
+
+// One globals field of type `ft`, set by init from register 0 after `code`; main returns 0.
+Prog one_global(List<CCAMMDescriptor> descs, string ft, List<string> init_regs, List<CCAMMInstr> code) {
+    Prog g = prog(none_list(), names("int", "", "", ""), "int");
+    for (int i = 0; i < descs.len(); i += 1) { g.p.descriptors.push(descs[i]); }
+    CCAMMDescriptor d = ccam_m_record("Consts");
+    ccam_m_add_field(d, ft, false);
+    g.p.descriptors.push(d);
+    g.p.literals.push(ccam_m_ascii("hi"));
+    g.p.globals = "Consts";
+    g.p.init = "init";
+    CCAMMFunction init = ccam_m_function("init", init_regs, 0, "void");
+    for (int i = 0; i < code.len(); i += 1) { init.instructions.push(code[i]); }
+    init.instructions.push(ccam_m_init_global(0, 0));
+    init.instructions.push(ccam_m_instr("ret_void"));
+    g.p.functions.push(init);
+    emit(g, ccam_m_const_i(0, 0));
+    emit(g, ccam_m_op1("ret", 0));
+    return g;
+}
+
+// The Static classification of field 0, or "invalid:<error>".
+string static_of(Prog g) {
+    CCAMMValidation v = ccam_m_validate(g.p);
+    if (!v.ok) { return "invalid:" + v.error; }
+    if (let x = v.validated) {
+        List<bool> st = ccam_m_v_globals_static(x);
+        if (st.len() == 1 && st[0]) { return "static"; }
+        if (st.len() == 1) { return "confined"; }
+    }
+    return "missing";
+}
+
+CCAMMDescriptor rec1(string name, string ft, bool mutable) {
+    CCAMMDescriptor d = ccam_m_record(name);
+    ccam_m_add_field(d, ft, mutable);
+    return d;
+}
+
+List<CCAMMDescriptor> descs0() { return new List<CCAMMDescriptor>(); }
+
+List<CCAMMInstr> code1(CCAMMInstr a) {
+    List<CCAMMInstr> l = new List<CCAMMInstr>();
+    l.push(a);
+    return l;
+}
+
+List<CCAMMInstr> code2(CCAMMInstr a, CCAMMInstr b) {
+    List<CCAMMInstr> l = code1(a);
+    l.push(b);
+    return l;
+}
+
+test "v0.2-M g1: Static globals as SPEC lists them (int, bool, optionals, literal strings)" {
+    assert(static_of(one_global(descs0(), "int", names("int", "", "", ""), code1(ccam_m_const_i(0, 7)))) == "static");
+    assert(static_of(one_global(descs0(), "bool?", names("bool?", "bool", "", ""),
+        code2(ccam_m_const_b(1, true), ccam_m_op2("box", 0, 1)))) == "static");
+    // A string constant initialised by a literal is Static; a computed one is confined.
+    assert(static_of(one_global(descs0(), "bytes trusted", names("bytes trusted", "", "", ""),
+        code1(ccam_m_bytes_lit(0, 0)))) == "static");
+    assert(static_of(one_global(descs0(), "bytes trusted", names("bytes trusted", "", "", ""),
+        code2(ccam_m_bytes_lit(0, 0), ccam_m_op3("bytes_concat", 0, 0, 0)))) == "confined");
+}
+
+test "v0.2-M g1: every variant group is confined until plain enums are marked (review of #1103)" {
+    // A payload-free enum would be Static in SPEC, but a defunctionalised function value with no
+    // captures (G1-13) has exactly the same shape, and function values are confined (SPEC,
+    // decision 17). CCAM cannot tell them apart yet, so both are confined: fail closed.
+    List<CCAMMDescriptor> colour = descs0();
+    colour.push(ccam_m_record("Red"));
+    colour.push(ccam_m_record("Green"));
+    List<string> members = new List<string>();
+    members.push("Red");
+    members.push("Green");
+    colour.push(ccam_m_group("Colour", members));
+    assert(static_of(one_global(colour, "ref Colour", names("ref Colour", "ref Red", "", ""),
+        code2(ccam_m_new_record(1, "Red", ccam_m_ints0()), ccam_m_op2("as_group", 0, 1)))) == "confined");
+    List<CCAMMInstr> opt = code2(ccam_m_new_record(1, "Red", ccam_m_ints0()), ccam_m_op2("as_group", 2, 1));
+    opt.push(ccam_m_op2("some", 0, 2));
+    assert(static_of(one_global(colour, "ref Colour?", names("ref Colour?", "ref Red", "ref Colour", ""), opt)) == "confined");
+    // const fn() -> int F = f; lowered: the environment of f (no captures) as the only member
+    // of the function type's group.
+    List<CCAMMDescriptor> fnty = descs0();
+    fnty.push(ccam_m_record("Fn_f"));
+    List<string> fm = new List<string>();
+    fm.push("Fn_f");
+    fnty.push(ccam_m_group("FnType_int", fm));
+    assert(static_of(one_global(fnty, "ref FnType_int", names("ref FnType_int", "ref Fn_f", "", ""),
+        code2(ccam_m_new_record(1, "Fn_f", ccam_m_ints0()), ccam_m_op2("as_group", 0, 1)))) == "confined");
+}
+
+test "v0.2-M g1: confined globals (review M1 vectors)" {
+    // An array.
+    List<CCAMMDescriptor> ints = descs0();
+    ints.push(ccam_m_array("Ints", "int"));
+    List<CCAMMInstr> mk = code2(ccam_m_const_i(1, 1), ccam_m_const_i(2, 0));
+    mk.push(ccam_m_new_array(0, "Ints", 1, 2));
+    assert(static_of(one_global(ints, "ref Ints", names("ref Ints", "int", "int", ""), mk)) == "confined");
+    // A record with a mutable field.
+    List<CCAMMDescriptor> box = descs0();
+    box.push(rec1("Cell", "int", true));
+    assert(static_of(one_global(box, "ref Cell", names("ref Cell", "int", "", ""),
+        code2(ccam_m_const_i(1, 1), ccam_m_new_record(0, "Cell", ccam_m_ints1(1))))) == "confined");
+    // A mutable field two levels down.
+    List<CCAMMDescriptor> tree = descs0();
+    tree.push(rec1("Inner", "int", true));
+    tree.push(rec1("Mid", "ref Inner", false));
+    tree.push(rec1("Outer", "ref Mid", false));
+    List<CCAMMInstr> nest = code2(ccam_m_const_i(3, 1), ccam_m_new_record(2, "Inner", ccam_m_ints1(3)));
+    nest.push(ccam_m_new_record(1, "Mid", ccam_m_ints1(2)));
+    nest.push(ccam_m_new_record(0, "Outer", ccam_m_ints1(1)));
+    assert(static_of(one_global(tree, "ref Outer", names("ref Outer", "ref Mid", "ref Inner", "int"), nest)) == "confined");
+    // A variant group with one mutable member.
+    List<CCAMMDescriptor> v = descs0();
+    v.push(rec1("Fixed", "int", false));
+    v.push(rec1("Moving", "int", true));
+    List<string> members = new List<string>();
+    members.push("Fixed");
+    members.push("Moving");
+    v.push(ccam_m_group("Either", members));
+    List<CCAMMInstr> mv = code2(ccam_m_const_i(2, 1), ccam_m_new_record(1, "Fixed", ccam_m_ints1(2)));
+    mv.push(ccam_m_op2("as_group", 0, 1));
+    assert(static_of(one_global(v, "ref Either", names("ref Either", "ref Fixed", "int", ""), mv)) == "confined");
+    // A tree of immutable records is deeply immutable, but SPEC classifies every struct
+    // constant as confined, so it is not Static either.
+    tree[0] = rec1("Inner", "int", false);
+    assert(static_of(one_global(tree, "ref Outer", names("ref Outer", "ref Mid", "ref Inner", "int"), nest)) == "confined");
+}
+
+test "v0.2-M g1: a constant's object may change in sequential code, as SPEC allows (review M1)" {
+    // const Ints C = [0]; main: C[0] = 99; return C[0]. Valid, halts with 99.
+    Prog g = prog(none_list(), names("ref Ints", "int", "int", "int"), "int");
+    g.p.descriptors.push(ccam_m_array("Ints", "int"));
+    g.p.descriptors.push(rec1("Consts", "ref Ints", false));
+    g.p.globals = "Consts";
+    g.p.init = "init";
+    CCAMMFunction init = ccam_m_function("init", names("ref Ints", "int", "int", ""), 0, "void");
+    init.instructions.push(ccam_m_const_i(1, 1));
+    init.instructions.push(ccam_m_const_i(2, 0));
+    init.instructions.push(ccam_m_new_array(0, "Ints", 1, 2));
+    init.instructions.push(ccam_m_init_global(0, 0));
+    init.instructions.push(ccam_m_instr("ret_void"));
+    g.p.functions.push(init);
+    emit(g, ccam_m_get_global(0, 0));
+    emit(g, ccam_m_const_i(1, 0));
+    emit(g, ccam_m_const_i(2, 99));
+    emit(g, ccam_m_op3("array_set", 0, 1, 2));
+    emit(g, ccam_m_op3("array_get", 3, 0, 1));
+    emit(g, ccam_m_op1("ret", 3));
+    assert(halts(run(g.p), 99));
+    assert(static_of(g) == "confined");
+}

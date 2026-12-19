@@ -185,6 +185,23 @@ defensive. The globals record is made by the machine alone: no `new_record` buil
 is no variant member. The globals record is a root. No instruction can change a constant after
 init.
 
+**Immutable binding, not deep immutability.** As in SPEC, what cannot change is the binding: a
+globals field always refers to the same value. The object it refers to may be changed by
+sequential code where its own type allows (an array cell, a mutable record field): SPEC lets a
+program change a constant's object (`C.push(...)` on a `const List`; "sequential programs keep
+such constants"), and the validator accepts what the checker accepts (I8). The validator
+computes, for each globals field, whether it is **Static** in SPEC's sense ("Concurrency:
+constants confined"), failing closed where CCAM cannot yet tell: its type is `int` or `bool`
+or an optional of these, or it is a byte string initialised by a literal (every path writes it
+from a `bytes_lit`). Every other field (records, arrays, every variant group, computed strings)
+is **confined**, however immutable it is. SPEC's payload-free enums are Static, but in CCAM a
+defunctionalised function value with no captures (G1-13) is the same shape, a group of
+field-less records, and function values are confined (decision 17); so every group is confined
+until the profile can mark a plain source enum positively. The
+actor profile (amendment 1, G3-1) enforces A5 (an actor other than `Main` reads only Static
+globals) and decision 17 (no actor reads a global that can hold a function value) on this
+classification.
+
 ## 6. Instructions
 
 All v0.1 instructions are unchanged. The profile adds the following, each one step.

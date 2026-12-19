@@ -167,6 +167,9 @@ export opaque struct CCAMMResolved {
     // The globals record descriptor and init function, or -1.
     int globals;
     int init;
+    // Per globals field: whether it is Static (SPEC, "Concurrency: constants confined"), the
+    // classification the actor profile (amendment 1, G3-1) enforces A5 and decision 17 on.
+    List<bool> globals_static;
     List<int> manifest;
     List<CCAMMDesc> descs;
     List<List<int>> literals;
@@ -1247,10 +1250,16 @@ bool ccam_m_validate_globals_init(CCAMMCheck c, CCAMMResolved r) {
     List<bool> visited = new List<bool>(n, false);
     List<List<bool>> must = new List<List<bool>>();
     List<List<bool>> may = new List<List<bool>>();
+    // For the Static classification: registers that hold, on every path, the value a
+    // `bytes_lit` wrote (a constant whose initialiser is a string literal is Static).
+    int nr = init.types.len();
+    List<List<bool>> lit = new List<List<bool>>();
     for (int pc = 0; pc < n; pc += 1) {
         must.push(new List<bool>(nf, false));
         may.push(new List<bool>(nf, false));
+        lit.push(new List<bool>(nr, false));
     }
+    List<bool> from_literal = new List<bool>(nf, true);
     visited[0] = true;
     List<int> work = new List<int>();
     work.push(0);
@@ -1262,11 +1271,14 @@ bool ccam_m_validate_globals_init(CCAMMCheck c, CCAMMResolved r) {
         CCAMMInstr ins = init.instructions[pc];
         List<bool> m = new List<bool>();
         List<bool> y = new List<bool>();
+        List<bool> l = new List<bool>();
         for (int q = 0; q < nf; q += 1) {
             m.push(must[pc][q]);
             y.push(may[pc][q]);
         }
+        for (int q = 0; q < nr; q += 1) { l.push(lit[pc][q]); }
         if (ins.op == "init_global") {
+            if (!l[ins.regs[0]]) { from_literal[ins.imm] = false; }
             if (y[ins.imm]) { return ccam_m_fail(c, "global_written_twice"); }
             m[ins.imm] = true;
             y[ins.imm] = true;
@@ -1283,6 +1295,9 @@ bool ccam_m_validate_globals_init(CCAMMCheck c, CCAMMResolved r) {
                 if (!m[q]) { return ccam_m_fail(c, "global_not_initialised"); }
             }
         }
+        // Conservatively, any other instruction with a register operand may have written its
+        // first register (the destination, for every instruction that has one).
+        if (ins.regs.len() > 0) { l[ins.regs[0]] = ins.op == "bytes_lit"; }
         List<int> succ = ccam_m_successors(init, pc);
         for (int s = 0; s < succ.len(); s += 1) {
             int t = succ[s];
@@ -1293,8 +1308,15 @@ bool ccam_m_validate_globals_init(CCAMMCheck c, CCAMMResolved r) {
                     must[t][q] = m[q];
                     may[t][q] = y[q];
                 }
+                for (int q = 0; q < nr; q += 1) { lit[t][q] = l[q]; }
                 grew = true;
             } else {
+                for (int q = 0; q < nr; q += 1) {
+                    if (lit[t][q] && !l[q]) {
+                        lit[t][q] = false;
+                        grew = true;
+                    }
+                }
                 for (int q = 0; q < nf; q += 1) {
                     if (must[t][q] && !m[q]) {
                         must[t][q] = false;
@@ -1309,6 +1331,28 @@ bool ccam_m_validate_globals_init(CCAMMCheck c, CCAMMResolved r) {
             if (grew) { work.push(t); }
         }
     }
+    // The Static classification of each field (SPEC, "Concurrency: constants confined"): a
+    // constant is Static when its type is `int`, `bool`, an enum without payloads, or an
+    // optional of these, or when its initialiser is a string literal. CCAM cannot yet tell a
+    // plain enum from a defunctionalised function value, so it classifies only `int`, `bool`,
+    // their optionals and literal strings as Static, and every group as confined. Everything else (structs,
+    // enums with payloads, lists, maps, function values, computed strings) is confined, however
+    // immutable it is: SPEC lets sequential code change a constant's object (`C.push(...)`), and
+    // v0.2-M, which is sequential, keeps that. The actor profile (G3-1) enforces A5 and decision
+    // 17 on this classification.
+    CCAMMDesc gl = r.descs[r.globals];
+    for (int q = 0; q < nf; q += 1) {
+        CCAMMType t = gl.field_types[q];
+        bool st = false;
+        if (t.kind == CCAM_M_INT || t.kind == CCAM_M_BOOL) { st = true; }
+        if (t.kind == CCAM_M_BYTES && !t.optional) { st = from_literal[q]; }
+        // A variant group is never Static here, payload-free or not (review of #1103, HIGH):
+        // a defunctionalised function value with no captures (G1-13) is exactly a group of
+        // field-less records, and SPEC makes function values confined (decision 17). A group
+        // becomes Static only once the profile can mark it positively as a plain source enum;
+        // until then this fails closed.
+        r.globals_static.push(st);
+    }
     c.function = -1;
     c.pc = -1;
     return true;
@@ -1320,7 +1364,7 @@ bool ccam_m_validate_globals_init(CCAMMCheck c, CCAMMResolved r) {
 export CCAMMValidation ccam_m_validate(CCAMMProgram p) {
     CCAMMCheck c = new CCAMMCheck{ok: true, error: "", function: -1, pc: -1};
     CCAMMResolved r = new CCAMMResolved{
-        entry: -1, globals: -1, init: -1, manifest: new List<int>(), descs: new List<CCAMMDesc>(),
+        entry: -1, globals: -1, init: -1, globals_static: new List<bool>(), manifest: new List<int>(), descs: new List<CCAMMDesc>(),
         literals: new List<List<int>>(), diagnostics: new List<CCAMMDiagnostic>(),
         functions: new List<CCAMMRFunction>()
     };
@@ -1518,6 +1562,14 @@ export int ccam_m_v_entry(CCAMMValidated v) { return v.program.entry; }
 export int ccam_m_v_globals(CCAMMValidated v) { return v.program.globals; }
 
 export int ccam_m_v_init(CCAMMValidated v) { return v.program.init; }
+
+// Per globals field, whether it is Static (SPEC's classification; see
+// ccam_m_validate_globals_init). Empty for a program without globals.
+export List<bool> ccam_m_v_globals_static(CCAMMValidated v) {
+    List<bool> l = new List<bool>();
+    for (int i = 0; i < v.program.globals_static.len(); i += 1) { l.push(v.program.globals_static[i]); }
+    return l;
+}
 
 export List<int> ccam_m_v_manifest(CCAMMValidated v) { return ccam_m_ints_copy(v.program.manifest); }
 
