@@ -51,6 +51,22 @@ The emitted program maintains process-global step and call-depth counters. At st
 
 The legacy assembler-backed path maps dynamic trap classes to distinct process exit statuses and does not preserve full-width integer results or structured trap locations/details. Linux process status exposes only the low eight bits, so it is not a lossless encoding of CCAM `Halt(Int64)`. The [later direct ELF profile](#g0-pinned-direct-elf-profile) supports a bounded scalar call subset and parameterless integer or (record mode only) void entry. Raw-result mode writes an eight-byte signed integer result to fd 3; opt-in `--direct-record` writes an experimental CCAMRES v1 record carrying integer return or void return/trap outcome, charged steps, function index/name and PC (plus explicit-trap detail). This is useful execution evidence, not a stable public ABI or complete CCAM outcome equivalence. It uses one write to a regular file and treats short/interrupted writes as transport failure. The bounded retry protocol, production record consumer and whole-program refinement remain open. Unsupported instructions, argument counts, entry signatures, and invalid machine limits are rejected by the emitter before assembly is returned. The native backend also applies stricter expansion ceilings of 8,192 total instructions and 65,536 aggregate registers after CCAM validation and before assembly emission; these are backend resource limits, not changes to the CCAM language limits.
 
+## ASLR and DEP at start-up (decision 17)
+
+Both routes run the language's start-up check before any program code: the personality
+allow-list, `randomize_va_space` equal to 2, the program headers (no writable and executable
+`PT_LOAD`, no `PT_INTERP` or `PT_DYNAMIC`, a non-executable `PT_GNU_STACK`) and `/proc/self/maps`
+(no writable and executable line, no executable stack); a refusal says how to fix it and exits with
+status 104. The check is `runtime/capstan_startup_x64.s`, position-independent and self-contained.
+`bin/capstan` links it as the entry point of the assembler route (`ld -e cap_startup_entry`, then
+`_start`) and appends its machine code (`tools/ccam_startup_x64.hex`) to a `--direct` image
+inside the image's one read+execute segment, with the entry point moved to it and its final jump
+patched to the image's own entry (`tools/ccam_startup.py wrap`). The emitters are unchanged; the
+driver refuses a CCAM executable whose entry point is not the check (`tools/aslr_dep_check.py
+--ccam`). The check runs on the kernel's initial stack, uses about 4.3 KiB below it, and leaves
+`%rsp` and the other registers as the kernel set them before it jumps to the program's entry, so
+the program's own stack use and the `--direct` stack bound above it are unchanged.
+
 ## 4. Validation and testing
 
 The emitter first calls the multi-function CCAM validator. Tests generate assembly from checked Capstan source for a direct `add(19, 23)` call and inspect the freestanding `_start`, direct function calls, syscall use and configured resource limits, with no C include or Capstan runtime reference.

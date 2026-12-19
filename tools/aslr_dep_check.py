@@ -6,7 +6,7 @@ disabled can never be called by a Capstan executable". bin/capstan runs this on 
 executable it links, before the executable is put where it was asked for or run; the program
 itself checks again at start-up (runtime/capstan_platform.h, lib/native/rt.cap).
 
-  python3 -I -S tools/aslr_dep_check.py [--native] FILE
+  python3 -I -S tools/aslr_dep_check.py [--native | --ccam] FILE
 
 ELF (Linux):
   - the file is static-pie: ET_DYN with a PT_DYNAMIC whose DT_FLAGS_1 has DF_1_PIE, and no
@@ -14,7 +14,9 @@ ELF (Linux):
     (decision 9: nothing, LD_PRELOAD and LD_AUDIT included, runs before its start-up check). With
     --native, the executable written by the native backend, which is static and not yet
     position-independent (spec Annex E.1.2): ET_EXEC is accepted, but it must have no PT_INTERP
-    and no PT_DYNAMIC;
+    and no PT_DYNAMIC. With --ccam, an executable of the CCAM routes (`capstan native` without
+    --x64, and --direct): as --native, and its entry point must be the ASLR and DEP start-up
+    check of runtime/capstan_startup_x64.s (decision 17; tools/ccam_startup.py verify);
   - it has a PT_GNU_STACK without PF_X (a missing one means an executable stack to the
     loader) and no PT_LOAD both writable and executable.
 Mach-O (macOS):
@@ -280,21 +282,41 @@ def check_macho(path, data):
     return found
 
 
+def check_ccam_startup(path, data):
+    """A CCAM executable (--ccam) starts with the ASLR and DEP check (decision 17):
+    tools/ccam_startup.py verify, loaded by its path (python3 -I puts no directory on sys.path)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "ccam_startup", os.path.join(os.path.dirname(os.path.abspath(__file__)), "ccam_startup.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    try:
+        module.verify(data)
+    except module.Refused as e:
+        return ["%s: %s, so it would run without the ASLR and DEP start-up check (decision 17); to fix it, "
+                "build it with `capstan native`" % (path, e)]
+    return []
+
+
 def main(argv):
-    native = False
+    native = ccam = False
+    if argv and argv[0] == "--ccam":
+        native, ccam, argv = True, True, ["--native"] + argv[1:]
     if argv == ["--self-test"]:
         print(self_test())
         return 0
     if argv and argv[0] == "--native":
         native, argv = True, argv[1:]
     if len(argv) != 1:
-        print("usage: aslr_dep_check.py [--native] FILE", file=sys.stderr)
+        print("usage: aslr_dep_check.py [--native | --ccam] FILE", file=sys.stderr)
         return 2
     path = argv[0]
     try:
         data = read(path)
         if data[:4] == b"\x7fELF":
             found = check_elf(path, data, native)
+            if ccam:
+                found += check_ccam_startup(path, data)
         elif native:
             found = ["%s is not an ELF file" % path]
         else:

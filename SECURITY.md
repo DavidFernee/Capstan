@@ -34,10 +34,10 @@ limits"). There is no switch to turn this off. A way to run a Capstan program, o
 call a library, without these protections is a vulnerability: please report it. Nothing runs before
 that check: on Linux every program is static-pie against musl, with no dynamic loader and no
 library, and on macOS it is signed with the hardened runtime, so `LD_PRELOAD`, `LD_AUDIT` and
-`DYLD_INSERT_LIBRARIES` have nothing to act on. Known gaps, recorded in the specification's Annex E:
-the native backend's executables are not yet position-independent (E.1.2;
-[docs/NATIVE-BACKEND.md](docs/NATIVE-BACKEND.md), "ASLR and DEP"), and the CCAM native route and
-`--direct` make no start-up check (E.1.3).
+`DYLD_INSERT_LIBRARIES` have nothing to act on. Every route makes the check, the native
+backend's and the CCAM routes included (`runtime/capstan_startup_x64.s`). Known gap, recorded in
+the specification's Annex E.1.2: the native backend's and the CCAM routes' executables are not yet
+position-independent ([docs/NATIVE-BACKEND.md](docs/NATIVE-BACKEND.md), "ASLR and DEP").
 
 ## How to report
 
