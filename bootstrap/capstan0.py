@@ -2430,13 +2430,18 @@ METHODS = {
 
 def _uses_try(t):
     """Whether a body applies postfix ? itself; a ? inside a closure belongs to the closure."""
-    if isinstance(t, tuple):
-        if t[:1] == ("closure",):
-            return False
-        if t[:2] == ("call", "_try"):
-            return True
-    if isinstance(t, (tuple, list)):
-        return any(_uses_try(c) for c in t)
+    # Walked with an explicit stack: a long chain is a tree as deep as it is long, deeper than
+    # CPython lets recursion through any() go.
+    todo = [t]
+    while todo:
+        t = todo.pop()
+        if isinstance(t, tuple):
+            if t[:1] == ("closure",):
+                continue
+            if t[:2] == ("call", "_try"):
+                return True
+        if isinstance(t, (tuple, list)):
+            todo.extend(t)
     return False
 
 
@@ -2592,6 +2597,9 @@ class Gen:
         if k == "bin":
             if x[1] == "+" and self.is_log(x):
                 return self.log_enc(x)       # text joined to LogText is encoded
+            flat = self.flat_chain(x)
+            if flat is not None:
+                return flat
             op, a, b = x[1], self.e(x[2]), self.e(x[3])
             if op == "+":
                 if self.fixed_text(x[2]): a = f"_Fx({a})"
@@ -2735,6 +2743,52 @@ class Gen:
         if not positions:
             return args
         return [("logwant", a) if i in positions else a for i, a in enumerate(args)]
+
+    # Long chains, as in compiler/codegen.cap (SPINE_FLAT): a chain such as `a || b || c` or
+    # `a + b - c` is a left spine of "bin" nodes, and generated one node at a time it nests one
+    # bracket level per term, while CPython refuses more than 200 nested parentheses. A spine
+    # longer than SPINE_FLAT is generated flat: `&&` and `||` as one `and`/`or` chain (left to
+    # right, short-circuiting), arithmetic, bitwise and text joins through one temporary,
+    # `(t := a, t := _plus(t, b), t := _sub(t, c), t)[-1]`, each node with the same helper and
+    # operand order as before.
+    SPINE_FLAT = 16
+    ACCUMULATES = ("+", "-", "*", "/", "%", "<<", ">>", ">>>", "&", "|", "^")
+
+    def flat_chain(self, x):
+        op = x[1]
+        logic = op in ("&&", "||")
+        if not logic and op not in self.ACCUMULATES:
+            return None
+        spine, n = [], x
+        while n[0] == "bin" and (n[1] == op if logic else n[1] in self.ACCUMULATES):
+            spine.append(n)
+            n = n[2]
+        if len(spine) <= self.SPINE_FLAT:
+            return None
+        if logic:
+            parts = [self.e(n)] + [self.e(s[3]) for s in reversed(spine)]
+            return "(" + (" and " if op == "&&" else " or ").join(f"({p})" for p in parts) + ")"
+        t = self.fresh()
+        items = [f"({t} := {self.e(n)})"]
+        for s in reversed(spine):
+            a, b = t, self.e(s[3])
+            if s[1] == "+":
+                if self.fixed_text(s[2]): a = f"_Fx({a})"
+                if self.fixed_text(s[3]): b = f"_Fx({b})"
+            items.append(f"({t} := {self.arith(s[1], a, b)})")
+        return "(" + ", ".join(items) + ")[-1]"
+
+    @staticmethod
+    def arith(op, a, b):
+        if op == "+": return f"_plus({a}, {b})"
+        if op == "-": return f"_sub({a}, {b})"
+        if op == "*": return f"_mul({a}, {b})"
+        if op == "/": return f"_div({a}, {b})"
+        if op == "%": return f"_mod({a}, {b})"
+        if op == "<<": return f"_shl({a}, {b})"
+        if op == ">>": return f"_sar({a}, {b})"
+        if op == ">>>": return f"_shr({a}, {b})"
+        return f"({a} {op} {b})"
 
     def fixed_text(self, x):
         k = x[0]

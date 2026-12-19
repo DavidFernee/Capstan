@@ -88,7 +88,13 @@ def main(argv):
         "",
         "// Whether a pinned module is n bytes long: only a file of one of these lengths is hashed.",
         "export bool privileged_length(int n) {",
-        "    return " + " || ".join("n == %d" % n for n in lengths) + ";",
+    ]
+    # One statement per length, not one `||` chain: the test table has hundreds of lengths, and a
+    # chain that long is an expression as deep as it is long (the C backend bounds the brackets
+    # it generates for a chain, but a table of statements does not depend on that).
+    lines += ["    if (n == %d) { return true; }" % n for n in lengths]
+    lines += [
+        "    return false;",
         "}",
         "",
         "// The privileges (compiler/privileged_pin.cap, PRIV_*) pinned for a module whose text has the",
