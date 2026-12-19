@@ -172,8 +172,8 @@ def main():
             os.chmod(exe, 0o700)
         elif "--sanitize" in sys.argv:
             san = exe + "-san"
-            subprocess.run([os.environ.get("CC", "cc"), "-O1", "-g", "-std=gnu11", "-w", "-fsanitize=address,undefined",
-                            "-fno-sanitize-recover=undefined"] + WALK + ["-I" + os.path.join(root, "runtime"), c, "-o", san], check=True)
+            subprocess.run([os.environ.get("CC", "cc"), "-O1", "-g", "-std=gnu11", "-w", "-fsanitize=undefined",
+                            "-fsanitize-trap=undefined", "-fno-sanitize-recover=undefined"] + WALK + ["-I" + os.path.join(root, "runtime"), c, "-o", san], check=True)
             exe = san
             env["CAPSTAN_GC_STRESS"] = "1"
         got = subprocess.run(launched(root, exe if isinstance(exe, list) else [exe]) + [top], capture_output=True, text=True, timeout=120, env=env)
@@ -210,7 +210,7 @@ def main():
         if fails:
             print("FAIL std/fs host operations:\n  " + "\n  ".join(fails))
             sys.exit(1)
-        mode = "C backend under ASan+UBSan with a collection at every allocation" if "--sanitize" in sys.argv else "C backend"
+        mode = "C backend under UBSan (trap mode) with a collection at every allocation" if "--sanitize" in sys.argv else "C backend"
         if "--native" in sys.argv:
             mode = "native backend, system calls from lib/native/rt.cap"
         if "--stage0" in sys.argv:

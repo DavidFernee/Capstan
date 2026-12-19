@@ -1,28 +1,40 @@
 """ASLR and DEP are mandatory (decisions 4 and 5 of 15 December 2026): the C runtime's start-up check.
 
-Every program the C backend builds checks its process before main and refuses to run, with a
-diagnostic and status 104, unless ASLR and DEP hold (runtime/capstan_platform.h). This test
-builds a small Capstan program and runs it in each way the check must refuse, and once in the
-way it must accept:
+Every Capstan program checks its process before main (CAP_PROGRAM_ENTRY, runtime/capstan_platform.h)
+and refuses to run, with a diagnostic that says how to fix it and status 104, unless ASLR and DEP
+hold and, on Linux, the program is static (decision 9 and the ruling on P2 of 20 December 2026: no
+dynamic loader started it and no library ran before the check). Every program is linked by
+tools/capstan-cc. This test builds a small Capstan program and runs it in each way the check must
+refuse, and in the ways it must accept:
 
-  accept      built with the driver's flags and run normally: prints its output, status 0
-  setarch -R  ASLR turned off for the process (personality ADDR_NO_RANDOMIZE): refused
-  setarch -X  READ_IMPLIES_EXEC: refused
-  no PIE      linked with -no-pie (an ET_EXEC executable): refused
+  accept      linked by tools/capstan-cc and run normally: prints its output, status 0
+  program     tests/platform/test_program.c: the check runs before every other constructor, and
+              the executable's relocation data is read-only once it has run
+  setarch -R  ASLR turned off for the process (personality ADDR_NO_RANDOMIZE): refused, before
+              any other constructor
+  setarch -X  READ_IMPLIES_EXEC: refused (where the flag survives exec)
+  no PIE      a static executable linked without PIE (ET_EXEC): refused
   execstack   linked with -z execstack: refused
-  LD_PRELOAD  a library that asks for an executable stack; one whose code segment is also
-              writable; one with no PT_GNU_STACK at all (the loader's executable-stack
-              default): each refused, naming the library; a library with DEP: accepted
-  harness     tests/platform/test_platform.c calls the check directly after making memory
-              writable and executable, and after changing the personality
+  dynamic     linked dynamically against the system's C library: refused (PT_INTERP), also with a
+              library in LD_PRELOAD, whether the library has DEP, asks for an executable stack,
+              has a writable and executable segment or has no PT_GNU_STACK
+  LD_PRELOAD  a library in LD_PRELOAD or LD_AUDIT never runs in a static program, which runs
+  stack       a program that recurses without bound stops with CWE-674 (status 101), not a
+              crash, under `ulimit -s 65536` too (musl's main-thread stack bound)
+  harness     tests/platform/test_platform.c calls the check functions directly after making
+              memory writable and executable, and after changing the personality, and on
+              made-up ELF images (PT_INTERP, DT_NEEDED, ET_EXEC, AT_PHDR disagreeing)
 
 On macOS the program is also started with ASLR disabled through posix_spawn
-(_POSIX_SPAWN_DISABLE_ASLR, what lldb does): refused. The Linux-only cases are reported as
-skipped there, with the reason; a case is also skipped, with its reason, only where the system
-cannot set it up at all (setarch missing or personality(2) not permitted, a linker that
-cannot produce the input). Nothing is skipped silently: each skip is printed.
+(_POSIX_SPAWN_DISABLE_ASLR, what lldb does): refused; and with a library in
+DYLD_INSERT_LIBRARIES, which never runs. The Linux-only cases are reported as skipped there,
+with the reason; a case is also skipped, with its reason, only where the system cannot set it up
+at all (setarch missing or personality(2) not permitted, a linker that cannot produce the input).
+Nothing is skipped silently: each skip is printed.
 
 Usage: python3 -I tests/platform/aslr_dep.py ROOT COMPILER CC WORKDIR
+CC is the system's C compiler, for the harness and the dynamic cases; programs are linked by
+tools/capstan-cc (with CAPSTAN_MUSL_CC from the environment on Linux).
 Prints one line per case and a summary; exits 1 if any case failed.
 """
 import os, shutil, struct, subprocess, sys
@@ -33,6 +45,7 @@ LINUX = sys.platform.startswith("linux")
 DARWIN = sys.platform == "darwin"
 STATUS = 104
 NEEDLE = "capstan: refusing to run:"
+LINK = os.path.join(ROOT, "tools", "capstan-cc")
 HARDEN = ["-fstack-protector-strong", "-fPIE", "-fno-optimize-sibling-calls"]
 if LINUX:
     HARDEN += ["-pie", "-Wl,-z,noexecstack", "-Wl,-z,relro", "-Wl,-z,now"]
@@ -64,9 +77,14 @@ def run(argv, env=None):
     return subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=e, timeout=120)
 
 
-def cc(args):
-    r = subprocess.run([CC] + args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300)
+def cc(args, compiler=None):
+    r = subprocess.run([compiler or CC] + args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300)
     return r.returncode == 0, r.stderr.decode(errors="replace")
+
+
+def link(args):
+    """Link as every Capstan program is linked (tools/capstan-cc)."""
+    return cc(args, LINK)
 
 
 def expect_refused(name, r, needle):
@@ -123,11 +141,11 @@ def main():
         return
     base = ["-O2", "-std=gnu11", "-w", "-I" + RUNTIME]
     prog = os.path.join(WORK, "platform")
-    good, err = cc(base + HARDEN + [gen, "-o", prog])
+    good, err = link(base + [gen, "-o", prog])
     if not good:
         bad("build the test program", err)
         return
-    expect_ran("a program built with the driver's flags runs", run([prog]))
+    expect_ran("a program linked by tools/capstan-cc runs", run([prog]))
 
     # The harness: the check called directly, after making what no program can.
     harness = os.path.join(WORK, "test_platform")
@@ -146,7 +164,22 @@ def main():
         else:
             bad("the check function (tests/platform/test_platform.c)", r.stderr.decode(errors="replace").strip()[:600])
 
+    # The program entry: the check runs before every other constructor, and leaves the
+    # executable's relocation data read-only.
+    entry = os.path.join(WORK, "test_program")
+    good, err = link(["-O2", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-I" + RUNTIME,
+                      os.path.join(ROOT, "tests", "platform", "test_program.c"), "-o", entry])
+    if not good:
+        bad("build tests/platform/test_program.c", err)
+    else:
+        r = run([entry])
+        if r.returncode == 0 and b"constructor ran" in r.stdout and b"program entry ok" in r.stdout:
+            ok("the program entry runs its check first and leaves PT_GNU_RELRO read-only (tests/platform/test_program.c)")
+        else:
+            bad("tests/platform/test_program.c", "status %d: %s" % (r.returncode, (r.stdout + r.stderr).decode(errors="replace").strip()[:400]))
+
     if LINUX:
+        stack_case()
         setarch = shutil.which("setarch")
         machine = os.uname().machine
         if not setarch:
@@ -157,6 +190,9 @@ def main():
                 skip("setarch -R and -X", "personality(2) is not permitted here: %s" % probe.stderr.decode(errors="replace").strip()[:200])
             else:
                 expect_refused("ASLR off (setarch -R) is refused", run([setarch, machine, "-R", prog]), "ADDR_NO_RANDOMIZE")
+                if os.path.exists(entry):
+                    expect_refused("ASLR off (setarch -R) is refused before any other constructor runs",
+                                   run([setarch, machine, "-R", entry]), "ADDR_NO_RANDOMIZE")
                 # The personality is an allow-list: every other flag setarch can set is refused.
                 for flag, needle in (("-L", "not known"), ("-Z", "not known"), ("-3", "not known"), ("-B", "not known")):
                     kept = run([setarch, machine, flag, "cat", "/proc/self/personality"])
@@ -181,19 +217,33 @@ def main():
                 else:
                     expect_refused("READ_IMPLIES_EXEC (setarch -X) is refused", run([setarch, machine, "-X", prog]), "READ_IMPLIES_EXEC")
 
+        musl = shutil.which(os.environ.get("CAPSTAN_MUSL_CC", "musl-gcc"))
         nopie = os.path.join(WORK, "platform_nopie")
-        good, err = cc(base + ["-fno-PIE", "-no-pie", gen, "-o", nopie])
-        if good:
-            expect_refused("a program linked without PIE is refused", run([nopie]), "not position-independent")
+        if not musl:
+            bad("a static program linked without PIE", "no musl C compiler (CAPSTAN_MUSL_CC; apt-get install musl-tools)")
         else:
-            skip("a program linked without PIE", "the C compiler cannot link one: " + err.strip()[:200])
+            good, err = cc(base + ["-fno-PIE", "-no-pie", "-static", "-Wl,-z,noexecstack", gen, "-o", nopie], musl)
+            if good:
+                expect_refused("a static program linked without PIE is refused", run([nopie]), "not position-independent")
+            else:
+                bad("a static program linked without PIE", "musl's C compiler cannot link one: " + err.strip()[:200])
 
         es = os.path.join(WORK, "platform_execstack")
-        good, err = cc(base + HARDEN[:-3] + ["-Wl,-z,execstack", gen, "-o", es])
+        good, err = link(base + ["-Wl,-z,execstack", gen, "-o", es])
         if good:
             expect_refused("a program with an executable stack is refused", run([es]), "executable stack")
         else:
             skip("a program with an executable stack", "the linker cannot make one: " + err.strip()[:200])
+
+        # A program linked dynamically (against the system's C library, as a C compiler links by
+        # default) is refused: a dynamic loader started it.
+        dyn = os.path.join(WORK, "platform_dynamic")
+        good, err = cc(base + HARDEN + [gen, "-o", dyn])
+        if not good:
+            bad("build a dynamically linked program", err.strip()[:300])
+            dyn = None
+        else:
+            expect_refused("a dynamically linked program is refused", run([dyn]), "PT_INTERP")
 
         lib_c = os.path.join(WORK, "lib.c")
         open(lib_c, "w").write("int capstan_platform_test_lib(void) { return 1; }\n")
@@ -203,7 +253,7 @@ def main():
             path = os.path.join(WORK, "lib%s.so" % name)
             good, err = cc(["-shared", "-fPIC", "-O2", lib_c, "-o", path] + flags)
             if not good:
-                skip("LD_PRELOAD of a library (%s)" % name, "the linker cannot make it: " + err.strip()[:200])
+                bad("build a library to preload (%s)" % name, err.strip()[:200])
                 continue
             libs[name] = path
         PT_LOAD, PT_GNU_STACK, PF_X, PF_W = 1, 0x6474E551, 1, 2
@@ -213,19 +263,19 @@ def main():
         if "nostack" in libs and not elf_patch(libs["nostack"], lambda t, f: (0, 0) if t == PT_GNU_STACK else None):
             bad("make a library without PT_GNU_STACK", "no PT_GNU_STACK to remove")
             del libs["nostack"]
-        if "ok" in libs:
-            expect_ran("a preloaded library with DEP is accepted", run([prog], {"LD_PRELOAD": libs["ok"]}))
-        if "execstack" in libs:
-            expect_refused("a preloaded library that asks for an executable stack is refused",
-                           run([prog], {"LD_PRELOAD": libs["execstack"]}), "libexecstack.so")
-        if "wx" in libs:
-            expect_refused("a preloaded library with a writable and executable segment is refused",
-                           run([prog], {"LD_PRELOAD": libs["wx"]}), "libwx.so")
-        if "nostack" in libs:
-            expect_refused("a preloaded library without PT_GNU_STACK is refused",
-                           run([prog], {"LD_PRELOAD": libs["nostack"]}), "libnostack.so has no PT_GNU_STACK")
+        # Each refused in a dynamically linked program, whatever the library: a dynamic loader
+        # started the program. In a static program the library is never loaded: it runs.
+        for name, what in (("ok", "with DEP"), ("execstack", "that asks for an executable stack"),
+                           ("wx", "with a writable and executable segment"), ("nostack", "without PT_GNU_STACK")):
+            if name not in libs:
+                continue
+            if dyn:
+                expect_refused("a dynamically linked program with a library %s in LD_PRELOAD is refused" % what,
+                               run([dyn], {"LD_PRELOAD": libs[name]}), "PT_INTERP")
+            expect_ran("a static program with a library %s in LD_PRELOAD runs, without it" % what,
+                       run([prog], {"LD_PRELOAD": libs[name]}))
     elif DARWIN:
-        for name in ("setarch -R and -X", "no PIE", "-z execstack", "LD_PRELOAD"):
+        for name in ("setarch -R and -X", "no PIE", "-z execstack", "a dynamically linked program", "LD_PRELOAD", "ulimit -s"):
             skip(name, "Linux only; macOS is tested by the harness, the slide and the posix_spawn case")
         spawner_c = os.path.join(WORK, "noaslr.c")
         open(spawner_c, "w").write(r'''
@@ -319,8 +369,11 @@ def driver(prog):
         path = os.path.join(WORK, "cc-" + name)
         with open(path, "w") as f:
             if dynamic:
-                f.write('#!/bin/sh\nfor a do shift; [ "$a" = -static-pie ] && a=-pie; set -- "$@" "$a"; done\n'
-                        'exec "%s" "$@" %s\n' % (shutil.which(CC) or CC, " ".join("'%s'" % a for a in extra)))
+                # It answers tools/capstan-cc's check that it is musl's (the preprocessor run)
+                # with musl's headers, and links with the system's compiler.
+                f.write('#!/bin/sh\ncase " $* " in *" -E "*) exec "%s" "$@" ;; esac\n'
+                        'for a do shift; [ "$a" = -static-pie ] && a=-pie; set -- "$@" "$a"; done\n'
+                        'exec "%s" "$@" %s\n' % (musl, shutil.which(CC) or CC, " ".join("'%s'" % a for a in extra)))
             else:
                 f.write('#!/bin/sh\nexec "%s" "$@" %s\n' % (musl, " ".join("'%s'" % a for a in extra)))
         os.chmod(path, 0o755)
@@ -354,6 +407,12 @@ def driver(prog):
         ok("without a musl compiler the driver refuses and says how to install one")
     else:
         bad("the driver without musl", "status %d: %s" % (r.returncode, r.stderr.decode(errors="replace")[:300]))
+    r = run([capstan, "build", src, "-o", os.path.join(WORK, "glibc")], {"CAPSTAN_MUSL_CC": shutil.which(CC) or CC})
+    e = r.stderr.decode(errors="replace")
+    if r.returncode == 2 and "does not compile against musl" in e and "musl-tools" in e and not os.path.exists(os.path.join(WORK, "glibc")):
+        ok("a C compiler that is not musl's, named in CAPSTAN_MUSL_CC, is refused, saying how to fix it")
+    else:
+        bad("the driver with a glibc compiler in CAPSTAN_MUSL_CC", "status %d: %s" % (r.returncode, e[:300]))
 
     # The native backend's executable: a non-executable PT_GNU_STACK and no segment both
     # writable and executable (docs/NATIVE-BACKEND.md, "ASLR and DEP").
@@ -381,6 +440,18 @@ def driver(prog):
         ok("the native ELF has a non-executable PT_GNU_STACK and no writable and executable segment")
     expect_ran("the native program runs", run([native]))
     setuid_case(prog, native)
+    # The driver's check of a native executable (--native): one that would load libraries is
+    # refused, whatever else it has.
+    for kind, label in ((2, "PT_DYNAMIC"), (3, "PT_INTERP")):
+        patched = os.path.join(WORK, "native-%s" % label)
+        shutil.copyfile(native, patched)
+        elf_patch(patched, lambda t, f, kind=kind: (kind, f) if t == 0x6474E551 else None)
+        r = run([sys.executable, "-I", "-S", os.path.join(ROOT, "tools", "aslr_dep_check.py"), "--native", patched])
+        err = r.stderr.decode(errors="replace")
+        if r.returncode == 1 and "would load libraries" in err:
+            ok("the driver refuses a native executable with %s" % label)
+        else:
+            bad("the driver refuses a native executable with %s" % label, "status %d: %s" % (r.returncode, err.strip()[:300]))
 
     # The native runtime's own start-up check (lib/native/rt.cap, rt_platform_check): ASLR off,
     # and copies of the executable patched to have a writable and executable code segment, an
@@ -405,6 +476,31 @@ def driver(prog):
             continue
         expect_refused("a native program with %s is refused" % name, run([patched]), needle)
 
+
+
+def stack_case():
+    """Unbounded recursion stops with CWE-674 (status 101), with the default stack limit and
+    with `ulimit -s 65536`: musl does not report the main thread's whole stack (RLIMIT_STACK),
+    and the runtime's bound must not be the smaller extent musl reports."""
+    src = os.path.join(ROOT, "tests", "runtime", "stack_overflow.cap")
+    gen = os.path.join(WORK, "stack.c")
+    exe = os.path.join(WORK, "stack")
+    r = subprocess.run([CAPSTANC, "build", "-o", gen, src], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    good, err = link(["-O2", "-std=gnu11", "-w", "-I" + RUNTIME, gen, "-o", exe]) if r.returncode == 0 else (False, r.stderr.decode(errors="replace"))
+    if not good:
+        bad("build tests/runtime/stack_overflow.cap", err.strip()[:300])
+        return
+    for limit in (None, "65536"):
+        argv = [exe] if limit is None else ["sh", "-c", 'ulimit -s %s && exec "$0"' % limit, exe]
+        r = run(argv)
+        err = r.stderr.decode(errors="replace")
+        name = "unbounded recursion stops with CWE-674" + ("" if limit is None else " under ulimit -s %s" % limit)
+        if r.returncode == 101 and "CWE-674" in err:
+            ok(name)
+        elif limit and r.returncode != 101 and "ulimit" in err:
+            skip(name, "the stack limit cannot be raised here: " + err.strip()[:200])
+        else:
+            bad(name, "status %d: %s" % (r.returncode, err.strip()[:300]))
 
 
 def setuid_case(prog, native):
@@ -438,18 +534,6 @@ def setuid_case(prog, native):
     finally:
         subprocess.run(sudo + ["rm", "-rf", d], capture_output=True)
 
-    # The driver's check of a native executable (--native): one that would load libraries is
-    # refused, whatever else it has.
-    for kind, label in ((2, "PT_DYNAMIC"), (3, "PT_INTERP")):
-        patched = os.path.join(WORK, "native-%s" % label)
-        shutil.copyfile(native, patched)
-        elf_patch(patched, lambda t, f, kind=kind: (kind, f) if t == 0x6474E551 else None)
-        r = run([sys.executable, "-I", "-S", os.path.join(ROOT, "tools", "aslr_dep_check.py"), "--native", patched])
-        err = r.stderr.decode(errors="replace")
-        if r.returncode == 1 and "would load libraries" in err:
-            ok("the driver refuses a native executable with %s" % label)
-        else:
-            bad("the driver refuses a native executable with %s" % label, "status %d: %s" % (r.returncode, err.strip()[:300]))
 
 
 main()

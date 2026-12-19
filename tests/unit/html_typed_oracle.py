@@ -131,7 +131,7 @@ def main():
             if subprocess.run([capstanc, "build", "-o", c_out, src], capture_output=True).returncode != 0:
                 continue
             accepted += 1
-            subprocess.run(["cc", "-w", "-I", rt, c_out, "-o", exe], check=True)
+            subprocess.run([os.environ.get("CC", "cc"), "-w", "-I", rt, c_out, "-o", exe], check=True)
             subprocess.run([exe], cwd=d, check=True)
             with open(os.path.join(d, "page.html"), encoding="utf-8") as fh:
                 page = fh.read()

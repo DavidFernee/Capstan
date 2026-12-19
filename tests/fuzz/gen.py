@@ -19,8 +19,9 @@ list shrinks in the body, in the condition or through a call, and recursive
 functions whose parameters the analysis bounds from every call site. If the analysis
 ever dropped a check that could fire, the two runs would disagree.
 
-Every third program is also built with AddressSanitizer and UBSan (including
-signed-overflow detection) and must behave identically. That catches an
+Every third program is also built with UBSan in trap mode (including signed-overflow and
+bounds detection; not AddressSanitizer, under which a Capstan program cannot run) and must
+behave identically. That catches an
 operation whose check was wrongly proved unnecessary and that misbehaves even when the output happens to match:
 signed overflow in C is undefined, and an out-of-bounds read may return a
 plausible value.
@@ -300,8 +301,12 @@ def _run_or_raise(cmd, **kw):
     return r
 
 
-SAN = ["-O1", "-g", "-fsanitize=address,undefined", "-fsanitize=signed-integer-overflow,shift,bounds",
-       "-fno-sanitize-recover=all", "-fno-omit-frame-pointer"]
+# UndefinedBehaviorSanitizer in trap mode: a Capstan program cannot run under AddressSanitizer,
+# whose runtime is a library the dynamic loader loads, and a program started by a dynamic loader
+# refuses to run (runtime/capstan_platform.h). Trap mode needs no runtime library, so the program
+# is linked static by CC (tools/capstan-cc, from tests/run.sh) as every program is.
+SAN = ["-O1", "-g", "-fsanitize=undefined", "-fsanitize=signed-integer-overflow,shift,bounds",
+       "-fsanitize-trap=undefined", "-fno-sanitize-recover=all", "-fno-omit-frame-pointer"]
 SAN_ENV = dict(os.environ, ASAN_OPTIONS="detect_leaks=0:detect_stack_use_after_return=0", UBSAN_OPTIONS="print_stacktrace=1")
 _san_ok = None
 
@@ -366,7 +371,7 @@ def main():
             open(path, "w").write(src)
             print(f"FAIL program {i} (seed {seed}) saved to {path}\n{err}")
             sys.exit(1)
-    san = f", {(count + 2) // 3} also clean under ASan+UBSan" if _san_ok else ""
+    san = f", {(count + 2) // 3} also clean under UBSan (trap mode)" if _san_ok else ""
     print(f"differential fuzz: {count} random programs agree (native vs stage 0){san}; {stops} stopped safely at run time")
 
 

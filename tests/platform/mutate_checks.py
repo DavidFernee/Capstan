@@ -32,6 +32,19 @@ LINUX = [
     ("personality ADDR_NO_RANDOMIZE", "    if (p & CAP_ADDR_NO_RANDOMIZE) {", "    if (0) {"),
     ("personality READ_IMPLIES_EXEC", "    if (p & CAP_READ_IMPLIES_EXEC) {", "    if (0) {"),
     ("the personality allow-list", "    if (p & ~CAP_PER_ALLOWED) {", "    if (0) {"),
+    ("a position-independent executable", "    if (eh.e_type != ET_DYN || !loaded || bias == 0) {", "    if (0) {"),
+    ("the ELF header agreeing with AT_PHDR", "    if (at_phdr && at_phdr != (uintptr_t)(base + eh.e_phoff)) {", "    if (0) {"),
+    ("no PT_INTERP in the program", "        if (ph.p_type == PT_INTERP) {", "        if (0) {"),
+    ("no DT_NEEDED in the program", "                if (d.d_tag == DT_NEEDED) {", "                if (0) {"),
+    ("relocation data still writable", "            if (st->relro_hi && w && lo < st->relro_hi && hi > st->relro_lo) {", "            if (0) {"),
+]
+# Checks of the program entry itself, shown with tests/platform/test_program.c, linked as a
+# Capstan program is (tools/capstan-cc): (name, text, replacement, how the program must fail).
+PROGRAM = [
+    ("the program entry runs first among constructors (priority 101)",
+     "__attribute__((constructor(101))) static void cap_platform_start", "__attribute__((constructor)) static void cap_platform_start",
+     "setarch"),
+    ("the relocation data made read-only", "    if (mprotect((void *)lo, hi - lo, PROT_READ) != 0) {", "    if (0) {", "run"),
 ]
 
 
@@ -69,11 +82,42 @@ def main():
             fails.append("%s: the mutated harness does not build: %s" % (name, out))
         elif code == 0:
             fails.append("%s: removing it leaves tests/platform/test_platform.c passing" % name)
+    program = os.path.join(ROOT, "tests", "platform", "test_program.c")
+    capstan_cc = os.path.join(ROOT, "tools", "capstan-cc")
+    setarch = shutil.which("setarch")
+    for k, (name, old, new, how) in enumerate(PROGRAM):
+        if text.count(old) != 1:
+            fails.append("%s: the text to remove is not in the header exactly once" % name)
+            continue
+        if how == "setarch" and (not setarch or subprocess.run([setarch, os.uname().machine, "-R", "true"]).returncode):
+            print("skip: %s: setarch -R is not available here" % name)
+            continue
+        d = os.path.join(WORK, "p%d" % k)
+        os.makedirs(d)
+        exe = os.path.join(d, "program")
+        for header_dir in (os.path.join(ROOT, "runtime"), d):
+            if header_dir == d:
+                with open(os.path.join(d, "capstan_platform.h"), "w") as f:
+                    f.write(text.replace(old, new))
+            b = subprocess.run([capstan_cc, "-O1", "-std=gnu11", "-w", "-I" + header_dir, program, "-o", exe],
+                               capture_output=True, text=True)
+            if b.returncode != 0:
+                fails.append("%s: the program does not build: %s" % (name, b.stderr[-300:]))
+                break
+            argv = [setarch, os.uname().machine, "-R", exe] if how == "setarch" else [exe]
+            r = subprocess.run(argv, capture_output=True, text=True, timeout=60)
+            good = (r.returncode == 104 and "constructor ran" not in r.stdout) if how == "setarch" else r.returncode == 0
+            if header_dir != d and not good:
+                fails.append("%s: tests/platform/test_program.c fails with the unchanged header: %s" % (name, (r.stdout + r.stderr)[-300:]))
+                break
+            if header_dir == d and good:
+                fails.append("%s: removing it leaves tests/platform/test_program.c passing" % name)
     if fails:
         for f in fails:
             print("FAIL " + f)
         return 1
-    print("platform check mutations: each of %d checks, removed, makes tests/platform/test_platform.c fail" % len(LINUX))
+    print("platform check mutations: each of %d checks, removed, makes tests/platform/test_platform.c fail, and each of %d "
+          "program-entry checks, removed, makes tests/platform/test_program.c fail" % (len(LINUX), len(PROGRAM)))
     return 0
 
 

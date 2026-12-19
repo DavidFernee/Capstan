@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# musl-clang ARGS...: Clang as a musl C compiler, for CAPSTAN_MUSL_CC (tools/capstan-cc) where the
+# test suite runs with CC=clang. Compiles with Clang against musl's headers, and links with
+# musl-gcc, whose specs know musl's start files. Linux x86-64 with musl-tools only.
+set -euo pipefail
+inc=/usr/include/x86_64-linux-musl
+res="$(clang -print-resource-dir)"
+cflags=(-nostdinc -isystem "$inc" -isystem "$res/include")
+link=1
+for a in "$@"; do
+  case "$a" in -c|-E|-S|-fsyntax-only|-M|-MM|--version|-dumpversion|-dumpmachine|-v) link=0 ;; esac
+done
+if [[ $link == 0 ]]; then exec clang "${cflags[@]}" "$@"; fi
+# Compile every C source (from standard input too) to an object, then link the objects with musl-gcc.
+tmp="$(mktemp -d)"
+trap 'rm -rf -- "$tmp"' EXIT
+args=()
+k=0
+for a in "$@"; do
+  case "$a" in
+    *.c) k=$((k + 1)); args+=("$tmp/$k.o") ;;
+    *) args+=("$a") ;;
+  esac
+done
+copts=()
+for a in "$@"; do
+  case "$a" in -Wl,*) ;; -I*|-D*|-U*|-O*|-std=*|-W*|-w|-f*|-g*|-m*|-pthread) copts+=("$a") ;; esac
+done
+k=0
+for a in "$@"; do
+  case "$a" in
+    *.c) k=$((k + 1)); clang "${cflags[@]}" "${copts[@]}" -c "$a" -o "$tmp/$k.o" ;;
+  esac
+done
+lopts=()
+for a in "${args[@]}"; do
+  case "$a" in -Wl,*) lopts+=("$a") ;; -I*|-D*|-U*|-std=*|-W*|-w|-g*) ;; *) lopts+=("$a") ;; esac
+done
+musl-gcc "${lopts[@]}"

@@ -55,6 +55,10 @@
 #include <pthread.h>
 #include <signal.h>
 #include <unistd.h>
+#if defined(__linux__)
+#include <sys/resource.h>
+#include <sys/syscall.h>
+#endif
 #include <sys/mman.h>
 #if !defined(MAP_ANONYMOUS) && defined(MAP_ANON)
 #define MAP_ANONYMOUS MAP_ANON
@@ -468,6 +472,22 @@ static void cap_gc_init(void) {
     if (pthread_getattr_np(pthread_self(), &attr) == 0) {
         int stack_result = pthread_attr_getstack(&attr, &addr, &size);
         pthread_attr_destroy(&attr);
+#if !defined(__GLIBC__)
+        /* musl (the static-pie programs bin/capstan builds, decision 9) reports for the main
+           thread only the part of its stack mapped so far, not the RLIMIT_STACK extent the kernel
+           lets it grow to as glibc does; the guard would then sit inside the stack's reach, and
+           deep recursion would meet it as an invalid access instead of the CWE-674 check. The
+           main thread's stack is therefore taken to reach RLIMIT_STACK below its top, as glibc
+           reports it. */
+        if (stack_result == 0 && (pid_t)syscall(SYS_gettid) == getpid()) {
+            struct rlimit rl;
+            if (getrlimit(RLIMIT_STACK, &rl) == 0 && rl.rlim_cur != RLIM_INFINITY && rl.rlim_cur > size &&
+                rl.rlim_cur <= ((rlim_t)1 << 40) && (uintptr_t)addr + size >= rl.rlim_cur) {
+                addr = (void *)((uintptr_t)addr + size - rl.rlim_cur);
+                size = rl.rlim_cur;
+            }
+        }
+#endif
         if (stack_result == 0) {
             uintptr_t stack_low, stack_high;
             if (!cap_gc_stack_bounds((uintptr_t)addr, size, &stack_low, &stack_high))
