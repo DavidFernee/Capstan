@@ -1358,6 +1358,57 @@ claimed to provide that property.
 - Running out of memory for a physical reason (the operating system refuses memory or address space before the
   limit is reached, for example under `ulimit -v`) stops the program with `capstan: out of memory` and status
   102. It is never reported as the limit being exceeded, on either runtime.
+- **ASLR and DEP are mandatory** (decisions 4 and 5 of 15 December 2026). Every program, and every program
+  of the toolchain, checks its own process before `main`, before its constants are initialised, and
+  refuses to run unless address-space layout randomisation and data execution prevention both hold. It
+  then writes `capstan: refusing to run: <reason> [ASLR and DEP are mandatory: ...]` to standard error and
+  exits with status 104, having run none of the program. It refuses when:
+  - ASLR is off: on Linux, the process's personality has `ADDR_NO_RANDOMIZE` (`setarch -R`, a debugger)
+    or any flag outside an allow-list of those that leave memory alone (`setarch -L`, `-Z`, `-3` and `-B`
+    are refused),
+    `/proc/sys/kernel/randomize_va_space` is anything but 2 (full randomisation, decision 6 of 15
+    December 2026: at 1 the heap is not randomised apart from the executable, and 1 and 0 are refused), or the executable is not position-independent (`ET_EXEC`, or loaded at its link
+    address); on macOS, the executable lacks `MH_PIE` or was not slid (lldb, `_POSIX_SPAWN_DISABLE_ASLR`);
+  - any memory is both writable and executable: on Linux, any line of `/proc/self/maps`, an executable
+    stack, or the personality's `READ_IMPLIES_EXEC`; on macOS, any region of the address space
+    (`mach_vm_region_recurse`, submaps included);
+  - any loaded object lacks DEP: the executable, the dynamic loader or any library (`LD_PRELOAD` and
+    `DYLD_INSERT_LIBRARIES` included) with a segment that is (or, on macOS, may become) both writable and
+    executable, or that asks for an executable stack (`PT_GNU_STACK` with `PF_X`, or none at all;
+    `MH_ALLOW_STACK_EXECUTION`). This is how no library without DEP is ever called (decision 5): the
+    libraries a program is linked against now (the C library and the loader) are checked every time it
+    starts;
+  - a library could have run before the check: on Linux, the executable has a `PT_INTERP` (a dynamic
+    loader started it) or a `DT_NEEDED`, so a program linked dynamically, as a C compiler links by
+    default or as AddressSanitizer needs, is refused, `LD_PRELOAD` or not; on macOS, the kernel does
+    not report the hardened runtime for the process (`csops`, `CS_RUNTIME`), or an image other than
+    dyld is loaded that is not in the dyld shared cache.
+  What cannot be established is refused too (an unreadable `/proc`, an unknown system): the check fails
+  closed. Every refusal ends by saying how to fix the environment (decision 12), for example "under gdb,
+  `set disable-randomization off`", "`sysctl -w kernel.randomize_va_space=2`" or "unset `LD_PRELOAD`";
+  there is no option or variable that turns a check off.
+  Nothing runs before the check (decision 9). On Linux `bin/capstan` (and the Makefile, for the toolchain)
+  builds every program static-pie against musl (`musl-gcc`, or the compiler named in `CAPSTAN_MUSL_CC`;
+  Debian and Ubuntu: `apt-get install musl-tools`) with `-fPIE -static-pie -Wl,-z,noexecstack -Wl,-z,relro
+  -Wl,-z,now`: there is no dynamic loader and no library, so `LD_PRELOAD` and `LD_AUDIT` have nothing to act
+  on, and the check is the program's first constructor (`CAP_PROGRAM_ENTRY`, priority 101, which every C
+  file the compiler generates has; musl runs no `DT_PREINIT_ARRAY` in a static executable and has no
+  IFUNC). musl's static start-up does not make the relocation data (`PT_GNU_RELRO`) read-only: the check
+  does, first, and refuses to run if it is still writable. Every link goes through one script,
+  `tools/capstan-cc`, which the driver, the Makefile and the test suite all use. On macOS every program is PIE and signed with the hardened runtime
+  (`codesign -s - -o runtime`), under which dyld ignores `DYLD_INSERT_LIBRARIES`. After linking, the
+  driver checks the executable (`tools/aslr_dep_check.py`): on Linux static-pie (`ET_DYN`, `DF_1_PIE`, no
+  `PT_INTERP`, no `DT_NEEDED`), on macOS `MH_PIE` and the hardened-runtime flag, and on both a
+  non-executable stack and no segment both writable and executable; otherwise no executable is produced
+  and nothing is run. Generated C compiled outside the driver is checked the same way when it starts, so
+  it runs only if it was linked as `tools/capstan-cc` links it: the test suite runs Capstan programs under
+  UndefinedBehaviorSanitizer in trap mode, which needs no library, and not under AddressSanitizer. It is in `runtime/capstan_platform.h` (the C
+  runtime); the native runtime makes the same check (docs/NATIVE-BACKEND.md, "ASLR and DEP"), but its
+  executables are not yet position-independent (spec Annex E.1.2), and the CCAM native route makes none
+  (Annex E.1.3). The language
+  has no foreign-function interface and neither runtime loads a library after start-up (no `dlopen`); any
+  facility that later loads or calls a library must refuse one without DEP in the same way. Programs that
+  need writable and executable memory to observe a program, such as valgrind, cannot run Capstan programs.
 - Secrets are kept in their own memory and zeroed when collected (CWE-244).
 - String literals in known credential formats (payment, cloud, source-hosting and chat tokens, private keys) are rejected (CWE-798).
   Comments are scanned too: a line or block comment holding a word of 12–256 bytes in one of those

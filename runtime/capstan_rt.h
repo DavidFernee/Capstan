@@ -56,6 +56,9 @@ struct cap_open_how { uint64_t flags; uint64_t mode; uint64_t resolve; };
 #define CAP_RESOLVE_NO_SYMLINKS   0x04
 #define CAP_RESOLVE_BENEATH       0x08
 #endif
+/* Before main, every program checks that ASLR and DEP hold and refuses to run otherwise
+   (decisions 4 and 5 of 15 December 2026). */
+#include "capstan_platform.h"
 #include "capstan_gc.h"
 
 /* ------------------------------------------------------------------ */

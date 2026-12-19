@@ -30,6 +30,11 @@ import subprocess
 import sys
 import tempfile
 
+# Every Capstan program is linked as it ships, by tools/capstan-cc (static-pie against musl on
+# Linux, the hardened runtime on macOS): one linked any other way refuses to run. CC, if set,
+# names the C compiler under it.
+CAPSTAN_LINK = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tools", "capstan-cc")
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # Decision 18: a program reaches the files its command line names only through the directories
 # bin/capstan-launch opens and passes. launched(cmd) runs cmd (its program is all of cmd) so.
@@ -378,7 +383,7 @@ def main():
     capstanc = os.path.abspath(argv[0])
     count = int(argv[1]) if len(argv) > 1 else 150
     r = random.Random(int(argv[2]) if len(argv) > 2 else 1)
-    cc = os.environ.get("CC", "cc")
+    cc = CAPSTAN_LINK
     work = tempfile.mkdtemp()
     src = os.path.join(work, "bytes_driver.cap")
     with open(src, "w") as f:
