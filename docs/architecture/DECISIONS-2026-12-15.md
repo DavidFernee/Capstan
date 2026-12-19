@@ -70,3 +70,11 @@ run and inspected, not what it can express.
     Action (#1164) and its cache hardening (#1174) are closed, with their branches kept. No token,
     environment or variable is created. The approval fix (#1169) goes ahead, because hand runs use
     it too.
+
+## 20 December 2026
+
+17. **The CCAM runtime gets the start-up check now** (09:31). Decision 11 is met by closing the
+    gap, not by an exception: the CCAM `capstan native` route and `--direct` run the same start-up
+    check before any program code, with the same refusals and messages, and the post-link check
+    holds their output to the same rules. No route, released or test-only, produces a program
+    without the check. Annex E.1.3 is removed when this lands.
