@@ -83,3 +83,6 @@ run and inspected, not what it can express.
     with clang, and macOS with clang. Trains run those jobs and land only when they are green on
     the train's exact head; a direct merge needs the same. The PRs already in flight land once the
     nightly is green again and this guard is in place (09:37).
+19. **No build mode weakens a protection** (09:43). Instruction-counting builds keep the random
+    per-process map key that resists hash flooding (CWE-407); benchmarks are written so that their
+    counts stay exact with it. The same holds for every build mode, released or not.
