@@ -472,6 +472,13 @@ gain instructions.*
 
 **G2-17. Q-E3: `exit(code)` outside 0..255.** *Design choice* (a language change too).
 - **Approved** (decision 2 of 14 December). The source side is done separately and first (decision 3 of 14 December, `lane/runtime/exit-status`); CCAM's check uses the same range, CWE and status as that fix, and its vectors are taken from the fix's tests.
+- **Proposed refinement** (review session, 14 December; awaiting David's confirmation, not yet
+  approved): CCAM traps with its own fixed code
+  `exit_status` (detail `CWE-681`) instead of `check_failed` with a program-supplied diagnostic,
+  so a program cannot supply its own message; §10 maps the code to the language's message
+  (`exit status outside 0..255`) and status 101, so the observable output is the same. A main
+  result outside 0..255 is the same check at the process boundary (`main returned an exit
+  status outside 0..255`). Implemented in #1139.
 - **Recommendation:** a code outside 0..255 stops the program as a failed run-time check
   (CWE-681, status 101), in the source and in CCAM (`check_failed` with that diagnostic), in the
   same release (I8). Today the C runtime passes the code to `exit()`, which keeps its low 8 bits,
@@ -566,7 +573,8 @@ on 14 December 2026, 10:05 (decision 2 of 14 December, #1126).**
     input, never a flag. **Approved.**
 19. **G2-16** (a binary label for `Bytes` and `ByteInt`) — design — approve the label. **Approved.**
 20. **G2-17 / Q-E3** (`exit` outside 0..255) — design — a failed run-time check (CWE-681,
-    status 101), source and CCAM together. **Approved.**
+    status 101), source and CCAM together. **Approved.** (The refinement to a fixed
+    `exit_status` trap code is proposed, awaiting David's confirmation.)
 21. **G3-1** (the actor profile, now with A4, A5 and decision 17, A6, opaque result enums, locks)
     — settled in design — approve, designed after step 3. **Approved.**
 22. **G3-3** (input labels and classification in CCAM, with Topsail) — design — approve. **Approved.**
