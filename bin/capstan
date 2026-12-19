@@ -186,12 +186,14 @@ case "$cmd" in
     [[ ${#files[@]} -gt 0 ]] || { echo "usage: capstan $cmd (file.cap... | program) [-- program args]" >&2; exit 2; }
     if [[ ${#files[@]} -eq 1 && "${files[0]}" != *.cap ]]; then
       # A program already built (capstan build, capstan native --x64): run as it is, once the
-      # driver's post-link check, where it has one, has passed it (ET_EXEC is the native
-      # backend's executable, which that check takes with --native).
+      # driver's post-link check has passed it (ET_EXEC is the native backend's executable,
+      # which that check takes with --native). On macOS it keeps its own signature: a program
+      # built by `capstan build` lacks get-task-allow, so lldb may not be able to attach to it;
+      # give `capstan debug` the .cap files instead.
       prog="${files[0]}"
       [[ -f "$prog" && -x "$prog" ]] || { echo "capstan $cmd: $prog is neither a .cap file nor an executable" >&2; exit 2; }
       [[ "$prog" == */* ]] || prog="./$prog"
-      if [[ "$dry_run" != 1 && -f "$ROOT/tools/aslr_dep_check.py" ]]; then
+      if [[ "$dry_run" != 1 ]]; then
         check_args=()
         if [[ "$(head -c 18 -- "$prog" | od -An -tx1 | tr -d ' \n')" == 7f454c46020101*0200 ]]; then check_args=(--native); fi
         python3 -I -S "$ROOT/tools/aslr_dep_check.py" ${check_args[@]+"${check_args[@]}"} "$prog" || {
@@ -208,13 +210,20 @@ case "$cmd" in
       # `capstan build` makes).
       if [[ "$cmd" == debug ]]; then tool_cflags="${CFLAGS/-O2/-Og} -g"; else tool_cflags="$CFLAGS -g -fno-omit-frame-pointer"; fi
       "$CAPSTANC" build -o "$tmp/out.c" --stdlib "$STDLIB" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
-      # Until the driver's static-pie link (#1171) and post-link check (#1161) are on main, these
-      # two steps follow whichever the driver has; once both are, they become unconditional
-      # (need_link_cc; "$LINK_CC" ...; check_output), as for `capstan build`.
-      link_cc="$CC"
-      if declare -F need_link_cc >/dev/null; then need_link_cc; link_cc="$LINK_CC"; fi
-      "$link_cc" $tool_cflags $HARDEN_FLAGS "$tmp/out.c" -o "$tmp/prog"
-      if declare -F check_output >/dev/null; then check_output "$tmp/prog"; fi
+      need_link_cc; "$LINK_CC" $tool_cflags $HARDEN_FLAGS "$tmp/out.c" -o "$tmp/prog"
+      check_output "$tmp/prog"
+      if [[ "$cmd" == debug && "$(uname -s)" == Darwin ]]; then
+        # Decision 15 of 15 December 2026: on macOS a build made by `capstan debug`, and only
+        # such a build, is signed with the hardened runtime and the get-task-allow entitlement,
+        # so that lldb may attach to it. `capstan build` never adds it. The executable is then
+        # checked again (the hardened runtime is still required).
+        if ! codesign -s - -o runtime --entitlements "$ROOT/tools/debug-entitlements.plist" -f "$tmp/prog" >/dev/null 2>&1; then
+          echo "capstan debug: the debug build could not be signed with the hardened runtime and get-task-allow; nothing was started" >&2
+          exit 1
+        fi
+        # Checked again directly: check_output would sign it afresh, without the entitlement.
+        python3 -I -S "$ROOT/tools/aslr_dep_check.py" "$tmp/prog" || { echo "capstan: no executable was produced" >&2; exit 1; }
+      fi
       prog="$tmp/prog"
     fi
     # shell-quote for the debugger's exec-wrapper, which gdb runs with the shell

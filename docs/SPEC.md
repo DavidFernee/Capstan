@@ -1560,6 +1560,10 @@ What the commands do:
   - gdb gets `set disable-randomization off` before its init files are read and again after
     them. The launcher is gdb's `exec-wrapper`: gdb takes control when the launcher execs the
     program, in the same process, so the preopened directories stay bound to that process.
+  - On macOS a build made by `capstan debug` from `.cap` files, and only such a build, is
+    signed with the hardened runtime and the `com.apple.security.get-task-allow` entitlement,
+    so that lldb can attach to it (decision 15). `capstan build` never adds that entitlement.
+    A ready-built program keeps its own signature.
   - lldb gets `settings set target.disable-aslr false`. lldb has no exec-wrapper, so under lldb
     the directories named by arguments are not passed, and the program gets none: it fails
     closed (accepted by decision 14). The command says so when there are arguments.

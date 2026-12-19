@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import os
 import platform
+import plistlib
 import shlex
 import shutil
 import subprocess
@@ -175,6 +176,38 @@ def main() -> int:
                     passed += 1
         else:
             notes.append("skip  debug --batch under lldb: lldb is not installed here (the command line is checked above)")
+        # Decision 15: get-task-allow is for `capstan debug` builds on macOS only. The entitlements
+        # file grants exactly that; bin/capstan names it once, in the debug and profile command;
+        # and on macOS a `capstan build` output does not carry it while a debug build runs under lldb.
+        ent = ROOT / "tools" / "debug-entitlements.plist"
+        try:
+            granted = plistlib.loads(ent.read_bytes())
+        except (OSError, plistlib.InvalidFileException) as e:
+            granted = f"unreadable: {e}"
+        driver = (ROOT / "bin" / "capstan").read_text()
+        case = driver[driver.index("  debug|profile)"):driver.index("  check)")]
+        if granted != {"com.apple.security.get-task-allow": True}:
+            failures.append(f"tools/debug-entitlements.plist grants {granted}, expected only get-task-allow")
+        elif driver.count("debug-entitlements.plist") != 1 or "debug-entitlements.plist" not in case:
+            failures.append("bin/capstan must name tools/debug-entitlements.plist once, in the debug command only")
+        else:
+            passed += 1
+        if platform.system() == "Darwin" and shutil.which("codesign"):
+            built = tmp / "built"
+            r = capstan("build", "-o", str(built), str(tools_dir / "debug_target.cap"))
+            shown = subprocess.run(["codesign", "-d", "--entitlements", "-", str(built)], capture_output=True, text=True)
+            if r.returncode != 0 or not built.exists():
+                failures.append(f"capstan build on macOS failed: {r.stderr.strip()[-300:]}")
+            elif "get-task-allow" in shown.stdout + shown.stderr:
+                failures.append("a capstan build output carries get-task-allow; only capstan debug builds may")
+            else:
+                passed += 1
+            if shutil.which("lldb"):
+                r = capstan("debug", "--batch", str(tools_dir / "debug_target.cap"), "--", str(tmp), "x")
+                if r.returncode != 3 or "directory: none" not in r.stdout + r.stderr:
+                    failures.append(f"capstan debug --batch under lldb on macOS: status {r.returncode}: {(r.stdout + r.stderr)[-600:]}")
+                else:
+                    passed += 1
         if not shutil.which("perf"):
             notes.append("skip  profile under perf: perf is not installed (the command line is checked above)")
 
