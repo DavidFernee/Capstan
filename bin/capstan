@@ -165,8 +165,9 @@ case "$cmd" in
     [[ ${#files[@]} -gt 0 ]] || { echo "usage: capstan $cmd (file.cap... | program) [-- program args]" >&2; exit 2; }
     if [[ ${#files[@]} -eq 1 && "${files[0]}" != *.cap ]]; then
       # A program already built (capstan build, capstan native --x64): run as it is, once the
-      # driver's post-link check, where it has one, has passed it (ET_EXEC is the native
-      # backend's executable, which that check takes with --native).
+      # driver's post-link check has passed it. On macOS it keeps its own signature, without
+      # get-task-allow, so lldb may not be able to attach to it: give `capstan debug` the .cap
+      # files instead.
       prog="${files[0]}"
       [[ -f "$prog" && -x "$prog" ]] || { echo "capstan $cmd: $prog is neither a .cap file nor an executable" >&2; exit 2; }
       [[ "$prog" == */* ]] || prog="./$prog"
@@ -190,8 +191,24 @@ case "$cmd" in
       # `capstan build` makes).
       if [[ "$cmd" == debug ]]; then tool_cflags="${CFLAGS/-O2/-Og} -g"; else tool_cflags="$CFLAGS -g -fno-omit-frame-pointer"; fi
       "$CAPSTANC" build -o "$tmp/out.c" --stdlib "$STDLIB" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
+      # The build lives only in "$tmp" (mktemp -d: mode 0700, under TMPDIR), which the EXIT trap
+      # removes; TERM and HUP are made to exit so that it runs then too. Only SIGKILL, which no
+      # trap can catch, leaves it behind.
+      trap 'exit 143' TERM; trap 'exit 129' HUP
       "${LINK[@]}" $tool_cflags "$tmp/out.c" -o "$tmp/prog"
       check_output "$tmp/prog"
+      if [[ "$cmd" == debug && "$(uname -s)" == Darwin ]]; then
+        # Decision 15 of 15 December 2026: on macOS a build made by `capstan debug`, and only
+        # such a build, is signed (by tools/capstan-cc, with the hardened runtime) and then
+        # signed again here with the hardened runtime and the get-task-allow entitlement, so
+        # that lldb may attach to it. `capstan build` never adds it, and tools/aslr_dep_check.py
+        # refuses it, and every other entitlement, unless given --debug-build, as here.
+        if ! why="$(codesign -s - -o runtime --entitlements "$ROOT/tools/debug-entitlements.plist" -f "$tmp/prog" 2>&1)"; then
+          echo "capstan debug: the debug build could not be signed with the hardened runtime and get-task-allow (codesign: ${why:-no message}); nothing was started; to fix it, make sure codesign runs (xcode-select --install), or debug a program built with capstan build" >&2
+          exit 1
+        fi
+        python3 -I -S "$ROOT/tools/aslr_dep_check.py" --debug-build "$tmp/prog" || { echo "capstan debug: the debug build was not started" >&2; exit 1; }
+      fi
       prog="$tmp/prog"
     fi
     # shell-quote for the debugger's exec-wrapper, which gdb runs with the shell

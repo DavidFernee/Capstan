@@ -6,7 +6,7 @@ disabled can never be called by a Capstan executable". bin/capstan runs this on 
 executable it links, before the executable is put where it was asked for or run; the program
 itself checks again at start-up (runtime/capstan_platform.h, lib/native/rt.cap).
 
-  python3 -I -S tools/aslr_dep_check.py [--native] FILE
+  python3 -I -S tools/aslr_dep_check.py [--native | --debug-build] FILE
 
 ELF (Linux):
   - the file is static-pie: ET_DYN with a PT_DYNAMIC whose DT_FLAGS_1 has DF_1_PIE, and no
@@ -22,6 +22,14 @@ Mach-O (macOS):
     no segment's initial or maximum protection is both writable and executable, and its code
     signature has the hardened-runtime flag (CS_RUNTIME, `codesign -o runtime`), under which
     dyld ignores DYLD_INSERT_LIBRARIES (decision 9);
+  - its code signature grants no entitlement: an entitlement can switch protections of the
+    hardened runtime off again (com.apple.security.cs.allow-unsigned-executable-memory,
+    cs.disable-executable-page-protection, cs.allow-dyld-environment-variables with
+    cs.disable-library-validation, ...). The one exception is
+    com.apple.security.get-task-allow, which lets a debugger attach, and only with
+    --debug-build: bin/capstan passes that for the build `capstan debug` makes on macOS, and
+    for nothing else (decision 15). Both the XML and the DER entitlement blobs are read; one
+    that cannot be read is refused;
   - every library it names (LC_LOAD_DYLIB and its kin) that exists as a file meets the same
     DEP conditions. System libraries on macOS 11 and later exist only in the dyld shared
     cache, not as files; those are checked when the program starts.
@@ -45,6 +53,8 @@ LC_LOAD_DYLIB, LC_LOAD_WEAK_DYLIB, LC_REEXPORT_DYLIB, LC_LAZY_LOAD_DYLIB, LC_LOA
 VM_PROT_WRITE, VM_PROT_EXECUTE = 2, 4
 LC_CODE_SIGNATURE = 0x1D
 CS_RUNTIME = 0x10000
+CSSLOT_ENTITLEMENTS, CSSLOT_DER_ENTITLEMENTS = 5, 7
+GET_TASK_ALLOW = "com.apple.security.get-task-allow"
 
 
 class Refused(Exception):
@@ -126,7 +136,8 @@ def elf_dynamic(path, data):
 def self_test():
     """The checks of an ELF executable's linking and of a Mach-O code signature, on files built
     here: a static-pie executable passes; one with PT_INTERP, with DT_NEEDED, or without
-    DF_1_PIE is refused; a code signature without the hardened-runtime flag is refused."""
+    DF_1_PIE is refused; a code signature without the hardened-runtime flag, in its primary
+    code directory or in any alternate one, is refused."""
     def elf(interp, needed, flags1):
         ph_off, dyn_off = 64, 64 + 4 * 56
         total = dyn_off + 4 * 16
@@ -151,15 +162,63 @@ def self_test():
         if bool(found) != bool(refusals):
             raise AssertionError("an ELF case gave %r" % found)
 
-    def signature(flags):
-        cd = bytearray(44)
-        struct.pack_into(">IIII", cd, 0, 0xFADE0C02, len(cd), 0x20400, flags)
-        blob = struct.pack(">III", 0xFADE0CC0, 12 + 8 + len(cd), 1) + struct.pack(">II", 0, 20) + bytes(cd)
-        return blob
-    if not macho_hardened(signature(CS_RUNTIME), "t") or macho_hardened(signature(0), "t"):
+    def signature(*directories):
+        """A SuperBlob with a CodeDirectory for each (slot, flags)."""
+        head = 12 + 8 * len(directories)
+        index, body = b"", b""
+        for slot, flags in directories:
+            cd = bytearray(44)
+            struct.pack_into(">IIII", cd, 0, 0xFADE0C02, len(cd), 0x20400, flags)
+            index += struct.pack(">II", slot, head + len(body))
+            body += bytes(cd)
+        return struct.pack(">III", 0xFADE0CC0, head + len(body), len(directories)) + index + body
+    if not macho_hardened(signature((0, CS_RUNTIME)), "t") or macho_hardened(signature((0, 0)), "t"):
         raise AssertionError("the hardened-runtime flag is misread")
+    if not macho_hardened(signature((0, CS_RUNTIME), (0x1000, CS_RUNTIME)), "t"):
+        raise AssertionError("an alternate code directory with the flag is refused")
+    if macho_hardened(signature((0, CS_RUNTIME), (0x1000, 0)), "t") or macho_hardened(signature((0, CS_RUNTIME), (0x1004, 0)), "t"):
+        raise AssertionError("an alternate code directory without the hardened-runtime flag is accepted")
+    try:
+        macho_hardened(signature((0x1000, CS_RUNTIME)), "t")
+        raise AssertionError("a code signature without the primary code directory is accepted")
+    except Refused:
+        pass
+    def entitled(xml_keys, der_keys):
+        """A SuperBlob with a hardened code directory and XML and DER entitlement blobs."""
+        import plistlib
+        blobs = [(0, struct.pack(">IIII", 0xFADE0C02, 44, 0x20400, CS_RUNTIME) + bytes(28))]
+        if xml_keys is not None:
+            x = plistlib.dumps({k: True for k in xml_keys}, fmt=plistlib.FMT_XML)
+            blobs.append((CSSLOT_ENTITLEMENTS, struct.pack(">II", 0xFADE7171, 8 + len(x)) + x))
+        if der_keys is not None:
+            pairs = b"".join(b"\x30" + bytes([len(kb) + 5]) + b"\x0c" + bytes([len(kb)]) + kb + b"\x01\x01\xff"
+                             for kb in (k.encode() for k in der_keys))
+            der = b"\x70" + bytes([len(pairs) + 5]) + b"\x02\x01\x01" + b"\xb0" + bytes([len(pairs)]) + pairs
+            blobs.append((CSSLOT_DER_ENTITLEMENTS, struct.pack(">II", 0xFADE7172, 8 + len(der)) + der))
+        head = 12 + 8 * len(blobs)
+        index, body = b"", b""
+        for slot, b in blobs:
+            index += struct.pack(">II", slot, head + len(body))
+            body += b
+        return struct.pack(">III", 0xFADE0CC0, head + len(body), len(blobs)) + index + body
+    gta, bad = [GET_TASK_ALLOW], ["com.apple.security.cs.allow-unsigned-executable-memory"]
+    cases = [((None, None), False, 0), ((gta, gta), True, 0), ((gta, gta), False, 1), ((bad, bad), True, 1),
+             ((gta, bad), True, 1), ((bad, None), True, 1), ((None, bad), True, 1),
+             ((["com.apple.security.cs.disable-executable-page-protection"], None), False, 1),
+             ((["com.apple.security.cs.allow-dyld-environment-variables",
+                "com.apple.security.cs.disable-library-validation"], None), True, 2)]
+    for (xml_keys, der_keys), debug_build, refusals in cases:
+        got = macho_entitlement_findings(entitled(xml_keys, der_keys), "t", debug_build)
+        if len(got) != refusals:
+            raise AssertionError("entitlements %r %r (debug build %r) gave %r" % (xml_keys, der_keys, debug_build, got))
+    try:
+        macho_entitlements(entitled(gta, None)[:-5], "t")
+        raise AssertionError("a truncated entitlement blob is accepted")
+    except Refused:
+        pass
     return ("aslr_dep_check: static-pie accepted; PT_INTERP, DT_NEEDED and a missing DF_1_PIE refused; "
-            "the hardened-runtime flag read from a code signature")
+            "the hardened-runtime flag read from every code directory of a code signature, alternates included; "
+            "every entitlement refused, from XML or DER, but get-task-allow on a debug build")
 
 
 def check_elf(path, data, native):
@@ -223,25 +282,112 @@ def macho_dep(path, flags, cmds, what):
 
 
 def macho_hardened(blob, path):
-    """True if the code signature blob's CodeDirectory has the hardened-runtime flag."""
+    """True if every CodeDirectory of the code signature blob has the hardened-runtime flag: the
+    primary one (slot 0) and each alternate one (slots 0x1000 to 0x1004, SHA-256 and other hash
+    types beside SHA-1), since the kernel may validate the binary against any of them."""
     if len(blob) < 12:
         raise Refused("%s has a code signature that cannot be parsed" % path)
     magic, length, count = struct.unpack_from(">III", blob, 0)
     if magic != 0xFADE0CC0 or length > len(blob) or 12 + 8 * count > length:
         raise Refused("%s has a code signature that cannot be parsed" % path)
+    directories = 0
+    primary = False
     for k in range(count):
         slot, off = struct.unpack_from(">II", blob, 12 + 8 * k)
-        if slot == 0:
+        if slot == 0 or 0x1000 <= slot <= 0x1004:
             if off + 16 > length:
                 raise Refused("%s has a code directory that cannot be parsed" % path)
             cd_magic, _, _, flags = struct.unpack_from(">IIII", blob, off)
             if cd_magic != 0xFADE0C02:
                 raise Refused("%s has a code directory that cannot be parsed" % path)
-            return bool(flags & CS_RUNTIME)
-    raise Refused("%s has a code signature without a code directory" % path)
+            if not flags & CS_RUNTIME:
+                return False
+            directories += 1
+            primary = primary or slot == 0
+    if not primary:
+        raise Refused("%s has a code signature without a code directory" % path)
+    return directories > 0
 
 
-def check_macho(path, data):
+def der_strings(der):
+    """Every UTF8String in a DER encoding (entitlement keys, and any string values)."""
+    out, stack = [], [der]
+    while stack:
+        buf, i = stack.pop(), 0
+        while i < len(buf):
+            tag = buf[i]
+            i += 1
+            if (tag & 0x1F) == 0x1F:                     # a high tag number: its bytes follow
+                while i < len(buf) and buf[i] & 0x80:
+                    i += 1
+                i += 1
+            if i >= len(buf):
+                raise ValueError("truncated")
+            n = buf[i]
+            i += 1
+            if n & 0x80:
+                k = n & 0x7F
+                if k == 0 or k > 4 or i + k > len(buf):
+                    raise ValueError("bad length")
+                n = int.from_bytes(buf[i:i + k], "big")
+                i += k
+            if i + n > len(buf):
+                raise ValueError("truncated")
+            body = buf[i:i + n]
+            i += n
+            if tag == 0x0C:
+                out.append(body.decode("utf-8"))
+            elif tag & 0x20:                             # constructed: look inside
+                stack.append(body)
+    return out
+
+
+def macho_entitlements(blob, path):
+    """The entitlement keys of a code signature blob, from its XML and its DER entitlement blobs
+    (a key in either counts). Refused if either cannot be read."""
+    import plistlib
+    keys = set()
+    _, length, count = struct.unpack_from(">III", blob, 0)
+    for k in range(count):
+        slot, off = struct.unpack_from(">II", blob, 12 + 8 * k)
+        if slot not in (CSSLOT_ENTITLEMENTS, CSSLOT_DER_ENTITLEMENTS):
+            continue
+        if off + 8 > length:
+            raise Refused("%s has entitlements that cannot be read" % path)
+        magic, size = struct.unpack_from(">II", blob, off)
+        if size < 8 or off + size > length:
+            raise Refused("%s has entitlements that cannot be read" % path)
+        payload = blob[off + 8:off + size]
+        try:
+            if slot == CSSLOT_ENTITLEMENTS and magic == 0xFADE7171:
+                d = plistlib.loads(payload, fmt=plistlib.FMT_XML)
+                if not isinstance(d, dict):
+                    raise ValueError("not a dictionary")
+                keys.update(d)
+            elif slot == CSSLOT_DER_ENTITLEMENTS and magic == 0xFADE7172:
+                keys.update(der_strings(payload))
+            else:
+                raise ValueError("unknown blob")
+        except Exception:
+            raise Refused("%s has entitlements that cannot be read" % path) from None
+    return keys
+
+
+def macho_entitlement_findings(blob, path, debug_build):
+    allowed = {GET_TASK_ALLOW} if debug_build else set()
+    found = []
+    for key in sorted(macho_entitlements(blob, path) - allowed):
+        if key == GET_TASK_ALLOW:
+            found.append("%s grants %s, which only a build made by `capstan debug` may carry (decision 15); "
+                         "to fix it, build it with `capstan build`, which signs it without entitlements" % (path, key))
+        else:
+            found.append("%s grants the entitlement %s, which could switch a protection of the hardened runtime "
+                         "off (decision 9); to fix it, build it with `capstan build`, which signs it without "
+                         "entitlements" % (path, key))
+    return found
+
+
+def check_macho(path, data, debug_build=False):
     found = []
     filetype, flags, cmds = macho_commands(path, data)
     if filetype != MH_EXECUTE:
@@ -261,6 +407,8 @@ def check_macho(path, data):
             found.append("%s is not signed with the hardened runtime, so dyld would honour DYLD_INSERT_LIBRARIES "
                          "(decision 9); to fix it, build it with `capstan build`, which signs it "
                          "(codesign -s - -o runtime)" % path)
+        else:
+            found += macho_entitlement_findings(data[dataoff:dataoff + datasize], path, debug_build)
     for cmd, body in cmds:
         if cmd in (LC_LOAD_DYLIB, LC_LOAD_WEAK_DYLIB, LC_REEXPORT_DYLIB, LC_LAZY_LOAD_DYLIB, LC_LOAD_UPWARD_DYLIB):
             off, = struct.unpack_from("<I", body, 8)
@@ -285,10 +433,13 @@ def main(argv):
     if argv == ["--self-test"]:
         print(self_test())
         return 0
+    debug_build = False
     if argv and argv[0] == "--native":
         native, argv = True, argv[1:]
+    elif argv and argv[0] == "--debug-build":
+        debug_build, argv = True, argv[1:]
     if len(argv) != 1:
-        print("usage: aslr_dep_check.py [--native] FILE", file=sys.stderr)
+        print("usage: aslr_dep_check.py [--native | --debug-build] FILE", file=sys.stderr)
         return 2
     path = argv[0]
     try:
@@ -298,7 +449,7 @@ def main(argv):
         elif native:
             found = ["%s is not an ELF file" % path]
         else:
-            found = check_macho(path, data)
+            found = check_macho(path, data, debug_build)
     except Refused as e:
         found = [str(e)]
     for f in found:
