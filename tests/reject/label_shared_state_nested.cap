@@ -1,0 +1,22 @@
+// expect: route GET / is public, so what its handler 'home' returns is served to anyone, but it carries data from outside the program; serve only what the program itself wrote
+// spec: decl.route
+// D1: state reachable from a constant through a field of a field outlives the request too, so a requester's data read back from it is another user's.
+struct Request { string user; int id; }
+struct HomeArgs { string user; }
+public policy Anyone(string user) { return true; }
+HomeArgs? load_home(Request r) { return new HomeArgs{user: r.user}; }
+route GET "/" public policy Anyone load load_home handle home;
+int main() { return 0; }
+string sec() { if (let t = outside(99)) { if (let v = validate_ident(t)) { return v; } } return ""; }
+struct Inner { List<string> xs; }
+struct Outer { Inner in; }
+const Outer STATE = new Outer{in: new Inner{xs: new List<string>()}};
+policy NonEmpty(string u) { return u.len() > 0; }
+protected(NonEmpty) void remember(Grant<NonEmpty> g, string u) { STATE.in.xs.push(u); }
+protected(NonEmpty) string all(Grant<NonEmpty> g) { return join(STATE.in.xs, ","); }
+string home(string user) { string out = ""; if (let g = authorize NonEmpty(user)) { remember(g, user); out = all(g); } return out; }
+// SINK-TYPES-PATHS-V0.1: read_file() is gone. Data from outside the program reaches a public route
+// only through a protected function, so it is read here, behind a grant, from standard input.
+policy Insider(string user) { return user == "admin"; }
+protected(Insider) Tainted? outside_read(Grant<Insider> g, string user) { return read_line(4096); }
+Tainted? outside(int max) { if (let g = authorize Insider("admin")) { return outside_read(g, "admin"); } return none; }
