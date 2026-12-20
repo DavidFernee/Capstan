@@ -275,6 +275,10 @@ static uintptr_t (*cap_gc_test_collector_word_hook)(void) = NULL;
    when it lies below that base. */
 static uintptr_t cap_gc_test_collector_word_at = 0;
 static char *cap_gc_test_scan_base = NULL;
+/* A watched address range: the address of the first scanned word that points into it. */
+static uintptr_t cap_gc_test_watch = 0, cap_gc_test_watch_end = 0, cap_gc_test_watch_hit = 0;
+/* The entry's jmp_buf in the last allocation that collected. */
+static uintptr_t cap_gc_test_entry_regs = 0;
 #endif
 
 static void cap_gc_report(void) {
@@ -953,6 +957,10 @@ CAP_NO_SANITIZE static void cap_gc_scan(char *a, char *b) {
     uintptr_t lo = cap_gc.lo, hi = cap_gc.hi;
     for (; p + sizeof(void *) <= (uintptr_t)b; p += sizeof(void *)) {
         uintptr_t v = *(uintptr_t *)p;
+#ifdef CAP_GC_TESTING
+        if (cap_gc_test_watch && !cap_gc_test_watch_hit && v >= cap_gc_test_watch && v < cap_gc_test_watch_end)
+            cap_gc_test_watch_hit = p;
+#endif
         if (v >= lo && v < hi) cap_gc_consider(v);
     }
 }
@@ -1382,6 +1390,9 @@ CAP_NO_SANITIZE static void *cap_gc_alloc_collecting(size_t n, int atomic) {
        deeper frame left there (review of #1191). */
     memset(&regs, 0, sizeof regs);
     setjmp(regs);
+#ifdef CAP_GC_TESTING
+    cap_gc_test_entry_regs = (uintptr_t)&regs;
+#endif
     void *p = cap_gc_alloc_below_entry(n, atomic);
     __asm__ __volatile__("" : : "r"(&regs) : "memory");   /* regs stays live, and in this frame */
     return p;
