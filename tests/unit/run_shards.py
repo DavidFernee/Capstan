@@ -16,14 +16,20 @@ rest2). This checks, without running anything, that:
     of the platforms, but merge-train pull requests (train/*) and every other event run all three
     (ubuntu-latest/gcc, ubuntu-latest/clang, macos-latest/clang), so no platform is dropped;
   - ci.yml decides a full run (the nightly, merge trains, a dispatch with full: true) by one
-    condition everywhere, and refers to how a run was triggered (the event, its payload, the refs,
-    the whole github context, the variables GitHub sets from them, any part of the word schedule)
-    only on an allowlist of exact lines (TRIGGER_LINES), matched case-insensitively on every line;
+    condition everywhere, and refers to how a run was triggered (the github context in any form,
+    GitHub's variables other than a few that say nothing about the trigger, the event payload's
+    file, the names event_name, head_ref, base_ref and workflow_ref, any part of the word
+    schedule), matched case-insensitively on every line, only on an allowlist of exact lines
+    (TRIGGER_LINES), each of which appears exactly as often, and under exactly the keys, PLACES
+    gives; and every `uses:` is a step's use of another repository's action pinned to a commit
+    (no reusable workflows, no local or own-repository actions, which would get the caller's
+    context unchecked);
   - no file in bench/, bin/, scripts/, tests/, tools/ or the Makefile (scripts, Capstan, C, JS;
-    scanned as bytes) names one of GitHub's event or ref variables, the GITHUB_-prefixed EVENT_*,
-    HEAD_REF, BASE_REF and REF*, except on the exact lines EVENT_READS lists with a reason.
-    These are textual checks: a name assembled at run time, or a variable read by a program they
-    do not scan, is not caught, and is left to review.
+    scanned as bytes) names one of GitHub's variables other than those safe ones, or the event
+    payload's file, except on the exact lines EVENT_READS lists with a reason.
+    These are textual checks: a name assembled at run time, a variable read by a program they do
+    not scan (a third-party action, for one), is not caught, and is left to review; YAML anchors,
+    aliases and merge keys, which could move a line without moving its text, are refused.
 With --self-test it also checks that these rules reject a section outside a block, a nested block,
 mismatched ends, code between blocks, a shard missing from the workflow, and a HOL part that is
 run twice, not run, not reported or reported in the wrong shard.
@@ -174,60 +180,137 @@ def check_generated(text):
     return []
 
 
-# ci.yml's references to how a run was triggered: the event and its payload, the refs, the whole
-# github context, and the variables GitHub sets from them in every step. Matched case-insensitively
-# (expression contexts are case-insensitive: github.EVENT_NAME is github.event_name), on every line,
-# comment lines and the lines of folded (>-) and literal (|) blocks included, and so is any part of
-# the word schedule ('sched', as format('{0}{1}','sched','ule') or contains() would use it).
+# ci.yml's references to how a run was triggered, matched case-insensitively (expression contexts
+# are case-insensitive: github.EVENT_NAME is github.event_name) on every line, comment lines and
+# the lines of folded (>-) and literal (|) blocks included:
+#   - the github context in any form: any property (github.event, github.ref, github.workflow_ref,
+#     github.actor...), github[...], github alone (toJSON(github), ${{ github }}, format('{0}',
+#     github)); `github` inside a URL, a path or a longer name (https://github.com, .github/) is not
+#     the context;
+#   - any of GitHub's GITHUB_-prefixed variables but those in SAFE_GH_VARS (the event name,
+#     the refs, the workflow ref, the actor..., read in run: steps);
+#   - the event payload by its path (event[.]json, _github[_]workflow) and these names however reached:
+#     event_name, head_ref, base_ref, workflow_ref, and any part of the word schedule ('sched', as
+#     format('{0}{1}','sched','ule') or contains() would use it).
+# GitHub's variables that say nothing about the trigger: files a step writes to, the checkout and
+# whether this is Actions at all.
+SAFE_GH_VARS = ("ENV", "OUTPUT", "PATH", "STEP_SUMMARY", "WORKSPACE", "ACTIONS")
 TRIGGER_REFS = re.compile(
-    r"event_name|github\s*\.\s*event|head_ref|base_ref|github\s*\.\s*ref|github\s*\[|"
-    r"tojson\s*\(\s*github|\$\{\{\s*github\s*\}\}|[(,]\s*github\s*[),]|"
-    r"github_(event|head_ref|base_ref|ref)|sched",
+    r"(?<![\w/.-])github(?![\w-])|github_(?!(%s)\b)\w+|event_name|head_ref|base_ref|workflow_ref|"
+    r"_github[_]workflow|event\.json|sched" % "|".join(SAFE_GH_VARS),
     re.IGNORECASE)
 # The pull-request platform matrix (check_platforms checks it), written the same in every job.
 TARGET_LINE = ("        target: ${{ fromJSON((github.event_name != 'pull_request' || startsWith(github.head_ref, "
           "'train/')) && '[{\"os\":\"ubuntu-latest\",\"cc\":\"gcc\"},{\"os\":\"ubuntu-latest\",\"cc\":\"clang\"},"
           "{\"os\":\"macos-latest\",\"cc\":\"clang\"}]' || '[{\"os\":\"ubuntu-latest\",\"cc\":\"gcc\"}]') }}")
+GROUP_LINE = "  group: ci-${{ github.ref }}"
+CANCEL_LINE = "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}"
 # The only lines of ci.yml that may refer to the trigger (an allowlist, exact lines): FULL_USES, and
-# these, none of which changes what a test job runs.
+# these, none of which changes what a test job runs. Each must appear exactly as often as given, and
+# only where given: PLACES lists, for each occurrence, the keys that enclose it, innermost first.
 TRIGGER_LINES = FULL_USES + (
-    "  schedule:",                                                   # the nightly trigger itself
-    "  group: ci-${{ github.ref }}",                                 # concurrency: one run per ref
-    "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}",  # a newer PR commit cancels
-    TARGET_LINE,                                                     # platforms (check_platforms)
-    "      " + GENERATED,                                            # report freshness (check_generated)
+    "  schedule:",                     # the nightly trigger itself
+    GROUP_LINE,                        # concurrency: one run per ref
+    CANCEL_LINE,                       # a newer pull-request commit cancels the older run
+    TARGET_LINE,                       # platforms (check_platforms)
+    "      " + GENERATED,              # report freshness (check_generated)
 )
+PLACES = {
+    "  schedule:": [("on:",)],
+    GROUP_LINE: [("concurrency:",)],
+    CANCEL_LINE: [("concurrency:",)],
+    TARGET_LINE: [("      matrix:", "    strategy:", "  test:", "jobs:"),
+                  ("      matrix:", "    strategy:", "  test-gate:", "jobs:")],
+    "      " + GENERATED: [("    env:", "  test:", "jobs:")],
+}
+# A step may use an action only from another repository, pinned to a commit; a job may not call a
+# workflow (`uses:` on a job), and nothing may use this repository's own workflows or actions
+# (./ or DavidFernee/Capstan), which would run with the caller's github context, unchecked here.
+STEP_USES = re.compile(r"^(      - |        )uses: (?!davidfernee/capstan[/@])[\w.-]+/[\w.-]+@[0-9a-f]{40}( #.*)?$",
+                       re.IGNORECASE)
+
+
+# YAML anchors (&a), aliases (*a) and merge keys (<<:), as a value or a list item.
+ANCHOR = re.compile(r"<<\s*:|:\s+[&*][\w-]|^\s*-\s+[&*][\w-]|^\s*[&*][\w-]")
+
+
+def enclosing(lines, i):
+    """The keys that enclose line i (0-based), innermost first: each earlier line, not blank and
+    not a comment, indented less than the one before it."""
+    out, indent = [], len(lines[i]) - len(lines[i].lstrip(" "))
+    for j in range(i - 1, -1, -1):
+        line = lines[j]
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        k = len(line) - len(line.lstrip(" "))
+        if k < indent:
+            out.append(line.rstrip())
+            indent = k
+            if k == 0:
+                break
+    return tuple(out)
+
+
+def previous_code(lines, i):
+    for j in range(i - 1, -1, -1):
+        if lines[j].strip() and not lines[j].lstrip().startswith("#"):
+            return lines[j]
+    return None
 
 
 def check_full_run(text):
     """ci.yml decides a full run by FULL_RUN, the same at every place, and refers to how it was
     triggered nowhere else: every line that matches TRIGGER_REFS must be one of TRIGGER_LINES,
-    exactly, so a train must run what the nightly runs. The schedule trigger appears once."""
+    exactly. FULL_USES appear once each; every other allowed line appears exactly as often as
+    PLACES says, each time under the keys PLACES gives (group and cancel-in-progress directly under
+    the top-level concurrency:, one after the other). Every `uses:` is a step's, of another
+    repository's action pinned to a commit (STEP_USES)."""
     errors = []
     lines = text.splitlines()
     for want in FULL_USES:
         if lines.count(want) != 1:
             errors.append("ci.yml: expected exactly once: %s" % want.strip())
-    if lines.count("  schedule:") > 1:
-        errors.append("ci.yml: more than one schedule trigger")
+    for want, places in PLACES.items():
+        found = sorted(enclosing(lines, i) for i, l in enumerate(lines) if l == want)
+        if found != sorted(places):
+            errors.append("ci.yml: expected %d time(s), under %s: %s; found under %s"
+                          % (len(places), " and ".join(" < ".join(p) for p in places), want.strip(),
+                             " and ".join(" < ".join(p) for p in found) or "nothing"))
+    for i, l in enumerate(lines):
+        if l == GROUP_LINE and previous_code(lines, i) != "concurrency:":
+            errors.append("ci.yml line %d: the concurrency group must come first under concurrency:" % (i + 1))
+        if l == CANCEL_LINE and previous_code(lines, i) != GROUP_LINE:
+            errors.append("ci.yml line %d: cancel-in-progress must follow the concurrency group" % (i + 1))
     for i, line in enumerate(lines, 1):
         if TRIGGER_REFS.search(line) and line not in TRIGGER_LINES:
             errors.append("ci.yml line %d: refers to the event, the refs or the github context outside "
                           "the lines allowed to (TRIGGER_LINES); decide a full-run difference by FULL: %s"
                           % (i, line.strip()[:100]))
+        if ANCHOR.search(line) and not line.lstrip().startswith("#"):
+            errors.append("ci.yml line %d: a YAML anchor, alias or merge key, which could carry an allowed "
+                          "line somewhere PLACES does not check: %s" % (i, line.strip()[:100]))
+        if re.search(r"\buses\s*:", line, re.IGNORECASE) and not line.lstrip().startswith("#") \
+                and not STEP_USES.match(line):
+            errors.append("ci.yml line %d: a reusable workflow, a local action or an unpinned action; "
+                          "only another repository's action pinned to a commit may be used: %s"
+                          % (i, line.strip()[:100]))
     return errors
 
 
-# The scripts in the repository must not tell the nightly from a train either: GitHub sets these
-# variables in every step, whatever ci.yml passes. Every read of them (case-insensitively) in
-# SCRIPT_DIRS, recursively, and SCRIPT_FILES must be listed in EVENT_READS, as an exact line with
-# why it is not a full-run switch. A file is scanned as bytes, so one that is not UTF-8 is scanned
-# too, never skipped. Not caught: a name assembled at run time ("GITHUB_" + "REF", os.environ
-# iterated) or read by a program this scan does not cover; review catches those.
+# The scripts in the repository must not tell the nightly from a train either: GitHub sets its
+# variables in every step, whatever ci.yml passes, and writes the event payload to a file. In
+# SCRIPT_DIRS, recursively, and SCRIPT_FILES, every line that names one of GitHub's GITHUB_-prefixed
+# variables other than SAFE_GH_VARS (the event name and path, the refs, the workflow ref, the
+# actor...), or the payload's file (event[.]json, _github[_]workflow), matched case-insensitively, must
+# be listed in EVENT_READS, as an exact line with why it is not a full-run switch. A file is scanned
+# as bytes, so one that is not UTF-8 is scanned too, never skipped. Not caught: a name assembled at
+# run time ("GIT" "HUB_REF", os.environ iterated), or read by a program outside these files (a
+# third-party action ci.yml uses, for one); review catches those.
 SCRIPT_DIRS = ("bench", "bin", "scripts", "tests", "tools")
 SCRIPT_FILES = ("Makefile",)
 SCRIPT_SUFFIXES = (".py", ".sh", ".bash", ".mk", ".cap", ".c", ".h", ".js", "")
-EVENT_VARS = re.compile(rb"GITHUB_(EVENT|HEAD_REF|BASE_REF|REF)", re.IGNORECASE)
+EVENT_VARS = re.compile(rb"github_(?!(%s)\b)\w+|_github[_]workflow|event\.json"
+                        % "|".join(SAFE_GH_VARS).encode(), re.IGNORECASE)
 EVENT_READS = {
     # Both choose the revision whose ledger this one must extend (a pull request: its base; main and
     # tags: the file itself; else main's tip), not what runs. A train is a pull request and is
@@ -252,9 +335,9 @@ def check_event_reads(files):
             except UnicodeDecodeError:
                 line = None   # not UTF-8: never one of EVENT_READS
             if (path, line) not in EVENT_READS:
-                errors.append("%s line %d: reads the event or the refs, which can tell the nightly from a "
-                              "train; key a full-run difference on ci.yml's FULL (or a variable set from it) "
-                              "instead: %s" % (path, i, raw.decode("utf-8", "replace").strip()[:100]))
+                errors.append("%s line %d: reads the event, the refs or the event payload, which can tell the "
+                              "nightly from a train; key a full-run difference on ci.yml's FULL (or a variable "
+                              "set from it) instead: %s" % (path, i, raw.decode("utf-8", "replace").strip()[:100]))
     return errors
 
 
@@ -306,7 +389,15 @@ def self_test():
     # (Environment names are written with @G for the prefix, so that this file itself matches no
     # EVENT_VARS line and needs no exemption from the script scan.)
     G = lambda t: t.replace("@G", "GIT" + "HUB")
-    allowed = "\n".join(TRIGGER_LINES)
+    pin = "@" + "0" * 40
+    allowed = "\n".join((
+        "on:", "  schedule:", "    - cron: \"17 15 * * *\"", "concurrency:", GROUP_LINE, CANCEL_LINE,
+        "jobs:", "  test:", "    strategy:", "      matrix:", "        # platforms", TARGET_LINE, FULL_USES[0],
+        FULL_USES[1], "    env:", "      CC: gcc", "      " + GENERATED, FULL_USES[2], FULL_USES[3],
+        "    steps:", "      - uses: actions/checkout" + pin + " # v7", "      - name: valgrind", FULL_USES[4],
+        "        run: |", FULL_USES[5], "      - name: evidence", FULL_USES[6],
+        "        uses: actions/upload-artifact" + pin,
+        "  test-gate:", "    strategy:", "      matrix:", TARGET_LINE, "    steps:", "      - run: true"))
     assert check_full_run(allowed) == [], check_full_run(allowed)
     forms = (
         '          if [ "${EVENT}" = "schedule" ]; then bash tests/run.sh --full; fi',
@@ -345,9 +436,64 @@ def self_test():
         "  # a schedule comment",
         "  group: ci-${{ github.ref }}-x",
     )
+    forms += (
+        # The workflow ref, the event payload by its path, and other properties of the context.
+        "        if: endsWith(github.workflow_ref, 'refs/heads/main')",
+        G('          case "$@G_WORKFLOW_REF" in *refs/heads/main) full=1 ;; esac'),
+        '          jq -r .schedule "$RUNNER_TEMP/_github' + '_workflow/event' + '.json"',
+        "          test -s event" + ".json && full=1",
+        "        if: github.actor == 'DavidFernee'",
+        G('          [ "$@G_ACTOR" = DavidFernee ] || full=1'),
+        # Each pattern on its own: github.event alone, and github[...] alone.
+        "        if: github.event.pull_request == null",
+        "      E: ${{ github['workflow_ref'] }}",
+        "      E: ${{ GitHub [ 'actor' ] }}",
+        # Reusable workflows and this repository's actions run with the caller's github context.
+        "    uses: ./.github/workflows/x.yml",
+        "      - uses: ./.github/actions/x",
+        "        uses: ./tools/action",
+        "      - uses: DavidFernee/Capstan/.github/workflows/x.yml" + pin,
+        "      - uses: davidfernee/capstan" + pin,
+        "      - uses: actions/checkout@v4",
+        "    uses: other/repo/.github/workflows/x.yml" + pin,
+        # Anchors, aliases and merge keys.
+        "env: *conc",
+        "  <<: *conc",
+        "concurrency: &conc",
+        "      - *step",
+    )
     for form in forms:
         assert check_full_run(allowed + "\n" + form), "not caught: " + form
-    assert check_full_run(allowed + "\n  schedule:"), "a second schedule trigger"
+    # The allowed lines, each only as often and only where PLACES says.
+    def swap(old, new):
+        assert old in allowed, old
+        return allowed.replace(old, new, 1)
+    moved = {
+        "a second schedule trigger": allowed + "\n  schedule:",
+        "schedule under env": swap("concurrency:\n", "env:\n  schedule:\nconcurrency:\n"),
+        "group and cancel-in-progress also under a top-level env": swap(
+            "jobs:\n", "env:\n%s\n%s\njobs:\n" % (GROUP_LINE, CANCEL_LINE)),
+        "group and cancel-in-progress under env instead": swap("concurrency:\n", "env:\n"),
+        "cancel-in-progress also under env": swap("jobs:\n", "env:\n%s\njobs:\n" % CANCEL_LINE),
+        "cancel-in-progress before group": swap("%s\n%s" % (GROUP_LINE, CANCEL_LINE),
+                                                "%s\n%s" % (CANCEL_LINE, GROUP_LINE)),
+        "a key between concurrency and group": swap("concurrency:\n", "concurrency:\n  x: 1\n"),
+        "group under a job's concurrency": swap("    steps:\n      - run: true",
+                                                "    concurrency:\n  " + GROUP_LINE + "\n    steps:\n      - run: true"),
+        "a third target": swap("    steps:\n      - run: true",
+                               "    steps:\n      - run: true\n  x:\n    strategy:\n      matrix:\n" + TARGET_LINE),
+        "the target twice in one job": swap(TARGET_LINE + "\n" + FULL_USES[0],
+                                            TARGET_LINE + "\n" + TARGET_LINE + "\n" + FULL_USES[0]),
+        "a target moved to env": swap("    env:\n      CC: gcc", "    env:\n" + TARGET_LINE + "\n      CC: gcc"),
+        "the generated rule twice": swap("      " + GENERATED, "      " + GENERATED + "\n      " + GENERATED),
+        "the generated rule in the gate": swap("    steps:\n      - run: true",
+                                               "    env:\n      " + GENERATED + "\n    steps:\n      - run: true"),
+        "the generated rule moved": swap("      CC: gcc\n      " + GENERATED, "      CC: gcc").replace(
+            "    steps:\n      - run: true", "    env:\n      " + GENERATED + "\n    steps:\n      - run: true"),
+        "the group missing": swap(GROUP_LINE + "\n", ""),
+    }
+    for what, text in moved.items():
+        assert check_full_run(text), "not caught: " + what
     assert check_full_run("\n".join(FULL_USES[1:])), "the shard matrix without the full-run condition"
     assert check_full_run("\n".join(FULL_USES).replace("'train/'", "'trains/'")), "trains not full"
     limits = G('if os.environ.get("@G_EVENT_NAME") == "pull_request":')
@@ -366,6 +512,10 @@ def self_test():
                        ("tests/x.cap", G('string e = env_get("@G_EVENT_NAME");')),
                        ("tests/x.c", G('const char *e = getenv("@G_HEAD_REF");')),
                        ("tests/x.js", G("const e = process.env.@G_EVENT_NAME;")),
+                       ("tests/x.py", G("ref = os.environ['@G_WORKFLOW_REF']")),
+                       ("tests/x.sh", G('[ "$@G_ACTOR" = DavidFernee ] || full=1')),
+                       ("tests/x.sh", 'jq -r .schedule "$RUNNER_TEMP/_github' + '_workflow/event' + '.json"'),
+                       ("tests/x.py", "payload = json.load(open('event" + ".json'))"),
                        ("bench/other.py", limits),
                        ("bench/limits.py", limits + "  # changed")):
         assert check_event_reads([(path, (line + "\n").encode())]), "not caught: %s: %s" % (path, line)

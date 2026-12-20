@@ -1262,7 +1262,7 @@ class MacosCapacity(unittest.TestCase):
         self.assertEqual(mt.full_suite_state(ok + [run_(last, rid=10), run_(last, "skipped", rid=11)]), "skipped")
         self.assertEqual(mt.full_suite_state(ok + [run_(last, "skipped", rid=10), run_(last, rid=11)]), "skipped")
 
-    def test_github_fetches_every_attempt_for_the_full_suite(self):
+    def test_check_attempts_fetch_every_attempt_for_the_full_suite(self):
         paths = []
 
         class G(mt.GitHub):

@@ -3,15 +3,20 @@
   `workflow_dispatch` with `full: true` the same full run, decided by one condition: `tests/run.sh
   --full` unsharded on ubuntu-24.04 gcc and clang and macOS clang, with the same xkb header rule.
   `tests/unit/run_shards.py` checks this with allowlists. In `ci.yml`, every line that refers to
-  how a run was triggered (the event name or payload, `head_ref`, `base_ref`, `github.ref`, the
-  whole `github` context, the `GITHUB_EVENT_*`, `GITHUB_HEAD_REF`, `GITHUB_BASE_REF` and
-  `GITHUB_REF*` variables, or any part of the word schedule), matched case-insensitively, must
-  be one of a fixed list of exact lines. In `bench/`, `bin/`, `scripts/`, `tests/`, `tools/` and
-  the `Makefile` (scripts, Capstan, C and JavaScript, scanned as bytes), those variables may be
-  named only on exact lines listed with a reason (two in `bench/limits.py`, which choose the
-  ledger's base revision). These are textual checks: a variable name assembled at run time is
-  not caught and is left to review. `tests/shroud/check_xkb.py` now keys only on
-  `XKB_REQUIRE_PINNED_HEADERS`, which `ci.yml` sets from the full-run condition.
+  how a run was triggered (the `github` context in any form, GitHub's `GITHUB_` variables other
+  than a few that say nothing about it, the event payload's file, `event_name`, `head_ref`,
+  `base_ref`, `workflow_ref`, or any part of the word schedule), matched case-insensitively,
+  must be one of a fixed list of exact lines, each appearing exactly as often and under exactly
+  the keys expected (the concurrency group and `cancel-in-progress` directly under the top-level
+  `concurrency:`). Every `uses:` must be a step's use of another repository's action pinned to a
+  commit: no reusable workflows and no local or own-repository actions, which would get the
+  caller's context unchecked. YAML anchors, aliases and merge keys are refused. In `bench/`,
+  `bin/`, `scripts/`, `tests/`, `tools/` and the `Makefile` (scripts, Capstan, C and JavaScript,
+  scanned as bytes), those variables and the payload's file may be named only on exact lines
+  listed with a reason (two in `bench/limits.py`, which choose the ledger's base revision).
+  These are textual checks: a name assembled at run time, or one read by a program they do not
+  scan (a third-party action), is not caught and is left to review. `tests/shroud/check_xkb.py`
+  now keys only on `XKB_REQUIRE_PINNED_HEADERS`, which `ci.yml` sets from the full-run condition.
   The merge train lands a train only when `test (<platform>, all)` passed on its exact head on
   all three platforms, judged on every attempt (check runs fetched with `filter=all`, every
   page): a failed, timed-out or action-required attempt fails the train even if a re-run passed,
