@@ -1,9 +1,9 @@
 // spec: types.int types.bool types.list
 // Long chains of one operator, 900 terms each (the parser counts each term towards its nesting
 // limit of 1000, CWE-674): `||`, `&&`, `+`, mixed `+`, `-` and `*`, `^`,
-// and text joins. The C backend generates a chain longer than 16 terms flat instead of one
-// bracket level per term (SPINE_FLAT in compiler/codegen.cap), because Clang refuses C nested
-// more than 256 brackets deep. Each chain must keep left-to-right evaluation and
+// and text joins; and a 300-term text join to LogText. The C backend generates a chain longer
+// than 16 terms flat instead of one bracket level per term (SPINE_FLAT in compiler/codegen.cap),
+// because Clang refuses C nested more than 256 brackets deep. Each chain must keep left-to-right evaluation and
 // short-circuiting, which the calls record, and give the values of the nested form.
 
 bool hit(List<int> seen, int i, int k) {
@@ -944,6 +944,57 @@ string join_all(List<int> seen) {
         + int_to_str(val(seen, 895, 5)) + int_to_str(val(seen, 896, 6)) + int_to_str(val(seen, 897, 7)) + int_to_str(val(seen, 898, 8)) + int_to_str(val(seen, 899, 9)) + ">";
 }
 
+// Text joined to LogText (300 terms: a LogText parameter, 150 computed parts and 149 fixed
+// separators). Each computed part is encoded where it meets the LogText, fixed text is kept as
+// written, and stage 0 generates the chain flat too (CPython refuses more than 200 nested
+// parentheses).
+string piece(List<int> seen, int i) {
+    seen.push(i);
+    if (i % 25 == 0) { return "\n" + int_to_str(i); }
+    return int_to_str(i);
+}
+
+LogText log_join(List<int> seen, LogText head) {
+    return head + piece(seen, 0) + "|" + piece(seen, 1) + "|" + piece(seen, 2) + "|" + piece(seen, 3) + "|"
+        + piece(seen, 4) + "|" + piece(seen, 5) + "|" + piece(seen, 6) + "|" + piece(seen, 7) + "|"
+        + piece(seen, 8) + "|" + piece(seen, 9) + "|" + piece(seen, 10) + "|" + piece(seen, 11) + "|"
+        + piece(seen, 12) + "|" + piece(seen, 13) + "|" + piece(seen, 14) + "|" + piece(seen, 15) + "|"
+        + piece(seen, 16) + "|" + piece(seen, 17) + "|" + piece(seen, 18) + "|" + piece(seen, 19) + "|"
+        + piece(seen, 20) + "|" + piece(seen, 21) + "|" + piece(seen, 22) + "|" + piece(seen, 23) + "|"
+        + piece(seen, 24) + "|" + piece(seen, 25) + "|" + piece(seen, 26) + "|" + piece(seen, 27) + "|"
+        + piece(seen, 28) + "|" + piece(seen, 29) + "|" + piece(seen, 30) + "|" + piece(seen, 31) + "|"
+        + piece(seen, 32) + "|" + piece(seen, 33) + "|" + piece(seen, 34) + "|" + piece(seen, 35) + "|"
+        + piece(seen, 36) + "|" + piece(seen, 37) + "|" + piece(seen, 38) + "|" + piece(seen, 39) + "|"
+        + piece(seen, 40) + "|" + piece(seen, 41) + "|" + piece(seen, 42) + "|" + piece(seen, 43) + "|"
+        + piece(seen, 44) + "|" + piece(seen, 45) + "|" + piece(seen, 46) + "|" + piece(seen, 47) + "|"
+        + piece(seen, 48) + "|" + piece(seen, 49) + "|" + piece(seen, 50) + "|" + piece(seen, 51) + "|"
+        + piece(seen, 52) + "|" + piece(seen, 53) + "|" + piece(seen, 54) + "|" + piece(seen, 55) + "|"
+        + piece(seen, 56) + "|" + piece(seen, 57) + "|" + piece(seen, 58) + "|" + piece(seen, 59) + "|"
+        + piece(seen, 60) + "|" + piece(seen, 61) + "|" + piece(seen, 62) + "|" + piece(seen, 63) + "|"
+        + piece(seen, 64) + "|" + piece(seen, 65) + "|" + piece(seen, 66) + "|" + piece(seen, 67) + "|"
+        + piece(seen, 68) + "|" + piece(seen, 69) + "|" + piece(seen, 70) + "|" + piece(seen, 71) + "|"
+        + piece(seen, 72) + "|" + piece(seen, 73) + "|" + piece(seen, 74) + "|" + piece(seen, 75) + "|"
+        + piece(seen, 76) + "|" + piece(seen, 77) + "|" + piece(seen, 78) + "|" + piece(seen, 79) + "|"
+        + piece(seen, 80) + "|" + piece(seen, 81) + "|" + piece(seen, 82) + "|" + piece(seen, 83) + "|"
+        + piece(seen, 84) + "|" + piece(seen, 85) + "|" + piece(seen, 86) + "|" + piece(seen, 87) + "|"
+        + piece(seen, 88) + "|" + piece(seen, 89) + "|" + piece(seen, 90) + "|" + piece(seen, 91) + "|"
+        + piece(seen, 92) + "|" + piece(seen, 93) + "|" + piece(seen, 94) + "|" + piece(seen, 95) + "|"
+        + piece(seen, 96) + "|" + piece(seen, 97) + "|" + piece(seen, 98) + "|" + piece(seen, 99) + "|"
+        + piece(seen, 100) + "|" + piece(seen, 101) + "|" + piece(seen, 102) + "|" + piece(seen, 103) + "|"
+        + piece(seen, 104) + "|" + piece(seen, 105) + "|" + piece(seen, 106) + "|" + piece(seen, 107) + "|"
+        + piece(seen, 108) + "|" + piece(seen, 109) + "|" + piece(seen, 110) + "|" + piece(seen, 111) + "|"
+        + piece(seen, 112) + "|" + piece(seen, 113) + "|" + piece(seen, 114) + "|" + piece(seen, 115) + "|"
+        + piece(seen, 116) + "|" + piece(seen, 117) + "|" + piece(seen, 118) + "|" + piece(seen, 119) + "|"
+        + piece(seen, 120) + "|" + piece(seen, 121) + "|" + piece(seen, 122) + "|" + piece(seen, 123) + "|"
+        + piece(seen, 124) + "|" + piece(seen, 125) + "|" + piece(seen, 126) + "|" + piece(seen, 127) + "|"
+        + piece(seen, 128) + "|" + piece(seen, 129) + "|" + piece(seen, 130) + "|" + piece(seen, 131) + "|"
+        + piece(seen, 132) + "|" + piece(seen, 133) + "|" + piece(seen, 134) + "|" + piece(seen, 135) + "|"
+        + piece(seen, 136) + "|" + piece(seen, 137) + "|" + piece(seen, 138) + "|" + piece(seen, 139) + "|"
+        + piece(seen, 140) + "|" + piece(seen, 141) + "|" + piece(seen, 142) + "|" + piece(seen, 143) + "|"
+        + piece(seen, 144) + "|" + piece(seen, 145) + "|" + piece(seen, 146) + "|" + piece(seen, 147) + "|"
+        + piece(seen, 148) + "|" + piece(seen, 149);
+}
+
 int main() {
     List<int> seen = new List<int>();
     println("|| no term true: " + yes(any_hit(seen, -1)) + "; " + order(seen));
@@ -956,5 +1007,8 @@ int main() {
     println("mixed + - *: " + int_to_str(mixed(1)));
     string j = join_all(seen);
     println("join: " + int_to_str(j.len()) + " bytes, " + j.slice(0, 12) + ".." + j.slice(j.len() - 12, j.len()) + "; " + order(seen));
+    LogText lj = log_join(seen, escape_log("start\t"));
+    println(lj);
+    println("log join: " + order(seen));
     return 0;
 }

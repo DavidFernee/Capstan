@@ -2814,6 +2814,18 @@ class Gen:
             def opnd(y):
                 inner = y[1] if y[0] == "logwant" else y
                 return f"_Fx({self.log_enc(y)})" if self.fixed_text(inner) else self.log_enc(y)
+            # A long join is generated flat, as flat_chain does for other chains: the left spine
+            # of joins the nested form would encode one _plus( per term, through one temporary,
+            # each node with the same operands and helpers in the same order.
+            spine, n = [], x
+            while n[0] == "bin" and n[1] == "+" and (n is x or not self.fixed_text(n)):
+                spine.append(n)
+                n = n[2]
+            if len(spine) > self.SPINE_FLAT:
+                t = self.fresh()
+                items = [f"({t} := {opnd(n)})"]
+                items += [f"({t} := _plus({t}, {opnd(s[3])}))" for s in reversed(spine)]
+                return "(" + ", ".join(items) + ")[-1]"
             return f"_plus({opnd(x[2])}, {opnd(x[3])})"
         if k == "call" and x[1] in ("int_to_str", "to_text") and x[1] in BUILTINS and len(x[2]) == 1:
             if x[1] == "to_text" and self.fixed_text(x[2][0]): return self.e(x)
