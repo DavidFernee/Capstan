@@ -1272,6 +1272,34 @@ class MacosCapacity(unittest.TestCase):
         G().check_attempts(sha("h"))
         self.assertEqual(paths, ["repos/%s/commits/%s/check-runs?filter=all&per_page=100&page=1" % (mt.REPO, sha("h"))])
 
+    def test_more_than_100_check_runs_are_paginated(self):
+        # 250 check runs on a train's head: GitHub gives at most 100 a page, so the failed attempt
+        # of a full-suite job on the third page must still be read, and fail the train.
+        last = mt.FULL_SUITE_JOBS[-1]
+        every = [run_("lint (%d)" % i, rid=1000 + i) for i in range(246)]
+        for k, n in enumerate(mt.FULL_SUITE_JOBS):   # the latest attempts, all green, on page 1
+            every.insert(10 + k, run_(n, rid=2000 + k))
+        every.insert(230, run_(last, "failure", rid=1500))   # an earlier attempt, on page 3
+        self.assertEqual(len(every), 250)
+        paths = []
+
+        class G(mt.GitHub):
+            def _call(self, method, path, body=None):
+                paths.append(path)
+                page = int(mt.re.search(r"[?&]page=(\d+)", path).group(1))
+                return {"check_runs": every[100 * (page - 1):100 * page]}
+        got = G().check_attempts(sha("h"))
+        self.assertEqual(len(got), 250)
+        self.assertEqual([p.rsplit("page=", 1)[1] for p in paths], ["1", "2", "3"])
+        self.assertTrue(all("filter=all&per_page=100" in p for p in paths), paths)
+        self.assertEqual(mt.full_suite_state(got), "red")
+        self.assertEqual(mt.full_suite_state(got[:200]), "green")   # what one page short would show
+        # Exactly 200 (two full pages) asks for a third, empty page and stops.
+        del every[200:]
+        paths.clear()
+        self.assertEqual(len(G().check_attempts(sha("h"))), 200)
+        self.assertEqual(len(paths), 3)
+
     def attempts(self, gh, *conclusions):
         """The train's check runs with the Linux gcc full-suite job tried once per conclusion, in
         order; checks_ (the latest of each name) shows only the last attempt."""
