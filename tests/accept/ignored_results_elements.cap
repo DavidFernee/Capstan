@@ -1,0 +1,38 @@
+// spec: types.enum types.list types.struct
+// Decision 5 of 11 December 2026 (CWE-252): what a canonical loop takes out of a container is a
+// value of its own. A struct element is read when each field that holds a result is read on every
+// path through the body; a list in a field may be iterated while other fields change. Each of
+// these is accepted.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+struct Two { Saved s; Saved t; int n; }
+// Both result fields of every element are read.
+int both_fields() {
+    List<Two> bs = new List<Two>();
+    bs.push(new Two{s: save(1), t: save(-1), n: 1});
+    bs.push(new Two{s: save(-2), t: save(2), n: 2});
+    int c = 0;
+    for (int i = 0; i < bs.len(); i += 1) {
+        if (bs[i].s == Saved.Written) { c += 1; }
+        if (bs[i].t == Saved.Written) { c += 10; }
+    }
+    return c;
+}
+// A list in a field, iterated while another field of the same struct counts.
+struct Bag { List<Saved> xs; int n; }
+int field_loop() {
+    Bag g = new Bag{xs: new List<Saved>(), n: 0};
+    g.xs.push(save(1));
+    g.xs.push(save(-1));
+    for (int i = 0; i < g.xs.len(); i += 1) {
+        if (g.xs[i] == Saved.Written) { g.n += 1; }
+    }
+    return g.n;
+}
+int main() {
+    println($"{both_fields()} {field_loop()}");
+    return 0;
+}

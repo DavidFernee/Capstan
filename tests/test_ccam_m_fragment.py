@@ -50,7 +50,7 @@ def fragment(module, descriptors, functions) -> bytes:
     descriptors = sorted(descriptors, key=lambda d: d["name"].encode())
     out += u32(len(descriptors))
     for d in descriptors:
-        out += s(d["kind"]) + s(d["name"]) + strs(sorted(d["attributes"], key=str.encode)) + s(d["grant_of"]) + s(d["sink"])
+        out += s(d["kind"]) + s(d["name"]) + boolean(d["exported"]) + strs(sorted(d["attributes"], key=str.encode)) + s(d["grant_of"]) + s(d["sink"])
         out += u32(len(d["fields"]))
         for f in d["fields"]:
             out += s(f["type"]) + boolean(f["mutable"]) + s(f["private_to"])
@@ -58,7 +58,7 @@ def fragment(module, descriptors, functions) -> bytes:
     functions = sorted(functions, key=lambda f: f["name"].encode())
     out += u32(len(functions))
     for f in functions:
-        out += s(f["name"]) + s(f["role"]) + s(f["policy"]) + ints(f["borrowed"]) + strs(f["register_types"]) + i64(f["parameter_count"])
+        out += s(f["name"]) + boolean(f["exported"]) + s(f["role"]) + s(f["policy"]) + ints(f["borrowed"]) + strs(f["register_types"]) + i64(f["parameter_count"])
         out += s(f["return_type"]) + u32(len(f["instructions"])) + b"".join(f["instructions"])
     return out
 
@@ -70,17 +70,25 @@ def digest(frag: bytes) -> str:
 
 class FragmentPins(unittest.TestCase):
     def test_pinned_vector_reproduces(self):
-        token = {"kind": "record", "name": "Token", "attributes": ["opaque"], "grant_of": "", "sink": "",
+        token = {"kind": "record", "name": "Token", "exported": True, "attributes": ["opaque"], "grant_of": "", "sink": "",
                  "fields": [{"type": "int", "mutable": False, "private_to": ""}], "element": "", "members": []}
-        make = {"name": "make", "role": "", "policy": "", "borrowed": [], "register_types": ["int", "ref Token"],
+        secret = {"kind": "record", "name": "Secret", "exported": False, "attributes": [], "grant_of": "", "sink": "",
+                  "fields": [{"type": "int", "mutable": False, "private_to": ""}], "element": "", "members": []}
+        make = {"name": "make", "exported": True, "role": "", "policy": "", "borrowed": [], "register_types": ["int", "ref Token"],
                 "parameter_count": 0, "return_type": "ref Token",
                 "instructions": [instr("const_i", [0], imm=41),
                                  instr("new_record", [1], name="Token", args=[0]),
                                  instr("ret", [1])]}
-        value = {"name": "value", "role": "", "policy": "", "borrowed": [], "register_types": ["ref Token", "int"],
+        value = {"name": "value", "exported": True, "role": "", "policy": "", "borrowed": [], "register_types": ["ref Token", "int"],
                  "parameter_count": 1, "return_type": "int",
                  "instructions": [instr("get_field", [1, 0], imm=0), instr("ret", [1])]}
-        frag = fragment("lib/pinned_vector", [token], [value, make])
+        hidden = {"name": "hidden", "exported": False, "role": "", "policy": "", "borrowed": [], "register_types": ["int", "ref Secret"],
+                  "parameter_count": 0, "return_type": "int",
+                  "instructions": [instr("const_i", [0], imm=5),
+                                   instr("new_record", [1], name="Secret", args=[0]),
+                                   instr("get_field", [0, 1], imm=0),
+                                   instr("ret", [0])]}
+        frag = fragment("lib/pinned_vector", [token, secret], [value, hidden, make])
         pins = dict(line.split() for line in PINS.read_text().splitlines()
                     if line.strip() and not line.startswith("#"))
         self.assertEqual(digest(frag), pins["lib/pinned_vector"])

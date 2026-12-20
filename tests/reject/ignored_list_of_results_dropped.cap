@@ -1,0 +1,34 @@
+// expect: error[CWE-252]: the List<Result<Saved, string>> that save_all() returns is ignored
+// spec: decl.try types.list
+// No stage-0 marker: stage 0 cannot tell from the declarations that this type holds a result, and accepts it (docs/SPEC.md).
+// A list of Results is a result: a call statement may not drop it.
+enum Result<T, E> { Ok(T value), Err(E error) }
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+Saved? maybe_save(int n) {
+    if (n < 0) { return none; }
+    return save(n);
+}
+Result<Saved, string> checked_save(int n) {
+    if (n > 100) { return Result.Err("too large"); }
+    return Result.Ok(save(n));
+}
+string describe(Saved s) {
+    match (s) {
+        case Written { return "written"; }
+        case Unchanged { return "unchanged"; }
+    }
+}
+List<Result<Saved, string>> save_all() {
+    List<Result<Saved, string>> rs = new List<Result<Saved, string>>();
+    rs.push(checked_save(1));
+    rs.push(checked_save(500));
+    return rs;
+}
+int main() {
+    save_all();
+    return 0;
+}

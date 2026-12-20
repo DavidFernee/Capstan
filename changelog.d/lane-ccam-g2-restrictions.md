@@ -11,3 +11,10 @@
   confined constants. Lands with G2-4b (#1132) and G2-4c, none alone.
   A variant group lists only records of its own module (review of #1137), so no module reaches another's
   opaque, private or linear record through a group it declares.
+  Functions and types follow the source's visibility (independent review of the stack, blocking
+  1): every descriptor and function says whether its module exports it, and a call to another
+  module's non-exported function (`private_function`) or a type naming another module's
+  non-exported descriptor (`private_type`) is refused, as the source's CAP-PRIVATE; a call into a
+  Seachest file other than `seachest:api.cap` from outside Seachest is refused
+  (`seachest_internal`, the source's CWE-284); and every variant group of a Seachest module is
+  opaque, marked or not.

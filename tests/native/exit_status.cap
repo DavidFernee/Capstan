@@ -1,0 +1,14 @@
+// The status a program reports (decision 3 of 14 December 2026). Run by tests/run.sh with two
+// arguments: `exit` or `return`, and the status. A status in 0..255 reaches the environment
+// unchanged, from exit() or from main's result; any other stops the program with CWE-681
+// (status 101), whatever its low 8 bits are. Each backend (C, native, stage 0) is run on
+// 0, 255, 256, -1 and a large value both ways.
+int main() {
+    List<Tainted> a = args(2, 32, 64);
+    if (a.len() != 2) { return 2; }
+    int code = 0;
+    if (let v = validate_int(a[1])) { code = v; } else { return 3; }
+    println("status " + int_to_str(code));
+    if (a[0] == "exit") { exit(code); }
+    return code;
+}
