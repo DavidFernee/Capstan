@@ -10,7 +10,7 @@ the reference implementation's (§4.5), verified in the source named.
 | The wording of diagnostics, and what they identify beyond file and line (§4.2) | `file:line:column: error[code]: message` (the column and the code are not always present), followed by the source line |
 | The wording of the message written when a program stops (§15.3) | `file:line: runtime check failed: description [identifier prevented]`; for `CWE-674`, the same without `file:line:`; `runtime/capstan_rt.h` |
 | The status reported when a program stops (§15.3) | 101 |
-| How the `int` status of a program that finishes is represented to the environment (§15.2) | passed to the C library's `exit`; on POSIX systems the environment sees the low 8 bits (300 is seen as 44, −1 as 255) |
+| How the status of a program that finishes is represented to the environment (§15.2) | passed unchanged to the C library's `exit` (the native backend: the `exit_group` system call); a value outside 0 to 255 never reaches it (§15.2) |
 | When unreachable storage is reclaimed (§14.6) | by a garbage collector, at times it chooses; `runtime/capstan_gc.h` |
 
 ## C.2 Implementation limits

@@ -18,3 +18,7 @@
   The generated shapes' destination registers never alias a parameter or each other (review H1).
   A protected function's parameters bind the policy's roles canonically, a repeated type all or none (review of #1132).
   `policy_called` is CWE-862, as the source checker reports it (#1138).
+  After the independent review of the stack: a grant's fields are immutable (`invalid_grant`), so
+  the values its policy approved cannot be re-aimed; `Grant<P>` names a policy visible in the
+  grant's module (`private_function`); and new vectors fail if the prologue's "every parameter
+  binds a role" rule or its CWE-367 re-check (missing, wrong register, wrong CWE) is removed.

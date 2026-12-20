@@ -15,3 +15,10 @@
   live in that module; the test toolchain has its own pins, the only ones that admit test
   functions; and the production-boundary test follows imports from every production program the
   Makefile builds.
+  After the independent review of the stack: the canonical fragment encodes each declaration's
+  `exported` flag, so a pin also fixes what a reserved module lets others call and name (the
+  vector pins are regenerated for it); init is never in a reserved module (`reserved_init`), since
+  its `init_global` indices point into the unpinned globals record; and vectors show a program
+  refused a pinned library's private function and type and Seachest's internals, and admitted
+  their exported ones (Seachest's vectors move here from the G2-4a file, now that `seachest:`
+  modules are reserved).

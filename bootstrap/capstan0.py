@@ -33,7 +33,17 @@ GENERIC_WORDS = {"List", "Map", "Grant", "Html"}
 I64MIN_T = -(1 << 63)   # the value stage 0's lexer gives 0x8000000000000000
 LOG_FNS = set()        # functions declared to return LogText (see Parser.log_vars)
 FN_VARS = []           # (name, file, line) of each parameter or variable with a written function type
+# A policy's name in the generated program: no Capstan identifier begins with a digit, so no
+# function, method or other declaration of the program can have it (a function called
+# pol_CanEdit once was policy CanEdit's, and authorize CanEdit called that function).
+POL = "0pol_"
 FN_FILES = {}          # function or policy name -> (its file, whether it is exported)
+# Ignored results (decision 5 of 11 December 2026): what each function and method returns, so
+# that a call statement dropping a Result or another enum is refused here as the checker refuses
+# it (error[CWE-252]). Each entry is a set of (head of the type, whether it is optional, whether
+# the head is one of the declaration's type parameters).
+FN_RET = {}            # function name -> set of return-type triples
+METHOD_RET = {}        # method name -> set of return-type triples, one per declaring struct or impl
 # Where else a declaration says LogText (see Parser): a string that meets one of these slots is
 # encoded there, and fixed text is taken as written, as the checker's text_meets() arranges.
 LOG_PARAMS = {}        # function -> positions of its LogText parameters
@@ -358,9 +368,12 @@ class Parser:
             elem_log = name in ("List", "Map") and inner == "LogText"
         elif self.at("<"):
             self.skip_type_args()
+        opt = False
         if self.at("?"):
             self.p += 1
+            opt = True
         self.ty_elem_log, self.ty_fn_log, self.ty_fn_ret_log = elem_log, fn_log, fn_ret_log
+        self.ty_opt = opt      # whether the type just parsed is optional (`T?`)
         return name
 
     def note_slot(self, name, ty):
@@ -547,6 +560,8 @@ class Parser:
             return ("import", "std:" + path if from_std else path)
         if self.at("public") and self.at("enum", 1):  # `public enum` (R3)
             self.p += 1
+        if self.at("opaque") and self.at("enum", 1):  # `opaque enum`: construction is the checker's to refuse
+            self.p += 1
         tk0 = self.peek()
         if tk0.kind == "id" and tk0.text == "export" and self.peek(1).kind in ("id", "kw"):
             self.p += 1           # module visibility does not change what a program does
@@ -568,8 +583,9 @@ class Parser:
             target = self.parse_type()
             self.eat("{")
             while not self.at("}"):
-                self.parse_type()
+                mret = (self.parse_type(), self.ty_opt, False)
                 mname = self.ident()
+                METHOD_RET.setdefault(mname, set()).add(mret)
                 ps = self.params()
                 # the receiver is the first parameter; a call passes the rest
                 LOG_METHODS.setdefault(mname, set()).add(tuple(i - 1 for i in self.param_log if i > 0))
@@ -619,8 +635,10 @@ class Parser:
             fields = []
             while not self.at("}"):
                 fty = self.parse_type()
+                fopt = self.ty_opt
                 fname = self.ident()
                 if self.at("("):
+                    METHOD_RET.setdefault(fname, set()).add((fty, fopt, fty in tparams))
                     if fty == "LogText":
                         self.next_ret_log = True
                     ps = ["self"] + self.params()
@@ -655,13 +673,15 @@ class Parser:
             self.p += 1
             name = self.ident()
             ps = self.params()
-            return ("fn", "pol_" + name, ps, self.block())
+            return ("fn", POL + name, ps, self.block())
         if self.at("protected"):
             self.p += 1
             self.eat("("); self.ident(); self.eat(")")
         rt = self.parse_type()
+        rt_opt = self.ty_opt
         name = self.ident()
         self.skip_type_params()
+        FN_RET.setdefault(name, set()).add((rt, rt_opt, rt in self.type_params))
         if rt == "LogText":
             LOG_FNS.add(name)
             self.next_ret_log = True
@@ -770,6 +790,7 @@ class Parser:
     def simple_stmt(self, end=";"):
         if self.is_decl_start():
             ty = self.parse_type()
+            ty_opt = self.ty_opt
             self.fn_var(ty, self.peek())
             name = self.ident()
             ty_slot = (self.ty_elem_log, self.ty_fn_log, self.ty_fn_ret_log)
@@ -780,7 +801,8 @@ class Parser:
             self.note_slot(name, ty)
             if ty == "LogText":
                 e = ("logwant", e)
-            return ("decl", name, e)
+            # The declared type's head and whether it is optional, for the ignored-results rule.
+            return ("decl", name, e, ty, ty_opt)
         e = self.expr()
         if self.at("++") or self.at("--"):
             op = "+=" if self.at("++") else "-="
@@ -987,7 +1009,7 @@ BUILTINS = {
     "print", "println", "int_to_str", "char_str", "read_line",
     "args", "exit", "join", "assert", "validate_ident", "validate_int", "escape_c",
     "escape_html", "escape_log", "trust", "taint", "sql_query", "run", "secret_env",
-    "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash", "os_random_bytes", "seachest_fail_closed", "seachest_process_flags", "seachest_code_block", "seachest_code_digest", "seachest_clock_ns", "seachest_jitter_steps",
+    "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash", "os_random_bytes", "seachest_fail_closed", "seachest_process_flags", "seachest_code_block", "seachest_code_digest", "seachest_clock_ns", "seachest_jitter_steps", "seachest_darwin",
     "escape_csv", "c_ident", "c_digits", "c_string", "validate_path", "validate_name", "path_join", "path_text", "validate_range", "to_text",
     "bytes", "bytes_of_text", "bytes_of_list", "byte_buffer", "text_of_bytes",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
@@ -1116,6 +1138,13 @@ class _Propagate(Exception):
 def fn__try(r):
     if r.v == "Err": raise _Propagate(r)
     return r.vals[0]
+def _kept(v, where):
+    # Ignored results (decision 5 of 11 December 2026): stage 0 could not tell from the
+    # declarations whether this statement's call returns an enum, so it checks the value.
+    # It stops before the statement's value could be dropped, as reject tests' expect-stage0 say.
+    if isinstance(v, _Enum):
+        _panic(where + ": the result is an enum and is ignored; match on it", "CWE-252")
+    return v
 class _Enum:
     __slots__ = ("v", "vals")
     def __init__(self, v, vals): self.v, self.vals = v, vals
@@ -1856,7 +1885,15 @@ def b_args(max_count, max_arg_bytes, max_total_bytes):
             _panic("command-line argument bytes exceed explicit bound", "CWE-789")
         total += size
     return list(values)
-def b_exit(c): sys.stdout.flush(); sys.exit(c)
+# A status outside 0..255 is a failed run-time check (CWE-681): the environment would see only
+# its low 8 bits, so 256 would report success. The same holds for the value main returns.
+def b_exit(c):
+    if not 0 <= c <= 255: _panic("exit status outside 0..255", "CWE-681")
+    sys.stdout.flush(); sys.exit(c)
+def _main_status(r):
+    if not isinstance(r, int): return 0
+    if not 0 <= r <= 255: _panic("main returned an exit status outside 0..255", "CWE-681")
+    return r
 def b_join(l, sep): return sep.join(l)
 def b_assert(c):
     if not c: _panic("assertion failed", "CWE-617")
@@ -2340,6 +2377,8 @@ def b_seachest_code_block():
 def b_seachest_clock_ns():
     import time
     return time.monotonic_ns()
+def b_seachest_darwin():
+    return 1 if sys.platform == "darwin" else 0
 def b_seachest_code_digest():
     return []
 def b_seachest_fail_closed(what, cwe):
@@ -2508,7 +2547,7 @@ class Gen:
         place of, as the checker's declare() words it, or "" when the name is free."""
         if name in BUILTINS: return "a builtin function"
         if self.visible(name, file): return "a function"
-        if self.visible("pol_" + name, file): return "a policy"
+        if self.visible(POL + name, file): return "a policy"
         return ""
 
     def bind_check(self, ind, name):
@@ -2536,6 +2575,11 @@ class Gen:
         if k == "lit":
             return x[1]
         if k == "var" or k == "cvar" or k == "lvar":
+            if k == "var" and (POL + x[1]) in self.fns and not any(x[1] in sc for sc in self.scopes):
+                # No named function is a value, and a policy must never be one: a value could
+                # be called anywhere (decision 4 of 14 December 2026), as the checker refuses.
+                raise SystemExit(f"{self.cur_file or '<constants>'}: error[CWE-862]: policy '{x[1]}' is not a value: "
+                                 "a policy is evaluated only by authorize")
             return "u_" + x[1]
         if k == "logwant":
             return f"_aslog({self.log_enc(x[1])})"
@@ -2619,6 +2663,8 @@ class Gen:
                 # like a function was called). Another file's private function is invisible here,
                 # so a local may have its name, and the call is the local's.
                 return f"u_{x[1]}({', '.join(self.e(a) for a in x[2])})"
+            if x[1] not in BUILTINS and (POL + x[1]) in self.fns:
+                self.policy_call(x[1])
             fn = ("b_" if x[1] in BUILTINS else "fn_") + x[1]
             if x[1] in ("print", "println") and len(x[2]) == 1:
                 return f"{fn}({self.log_enc(x[2][0])})"
@@ -2668,8 +2714,17 @@ class Gen:
             inits = [(f, ("logwant", v) if f in logf else v) for f, v in x[2]]
             return f"S_{x[1]}({', '.join('u_' + f + '=' + self.e(v) for f, v in inits)})"
         if k == "authorize":
-            return f"_authorize(fn_pol_{x[1]}, [{', '.join(self.e(a) for a in x[2])}])"
+            return f"_authorize(fn_{POL}{x[1]}, [{', '.join(self.e(a) for a in x[2])}])"
         raise SystemExit(f"stage0: cannot translate {k}")
+
+    def policy_call(self, name):
+        """A call of a policy: only authorize evaluates one (decision 4 of 14 December 2026, as
+        corrected), so every call, in another policy too, is refused before any code runs, as
+        the checker's check_call() refuses it. Stage 0 has no checker, so it refuses it here."""
+        cur = getattr(self, "cur_fn", None)
+        where = f"policy '{cur[len(POL):]}'" if cur and cur.startswith(POL) else (f"'{cur}'" if cur else "a constant's initialiser")
+        raise SystemExit(f"{self.cur_file or '<constants>'}: error[CWE-862]: policy '{name}' is called in {where}"
+                         f"{' (in a closure)' if getattr(self, 'in_closure', 0) else ''}; a policy is evaluated only by authorize")
 
     # print() and println() encode every computed part of their argument with escape_log() and
     # leave fixed text as written (the checker's log_encode). Stage 0 has no types, so the parts
@@ -2720,6 +2775,71 @@ class Gen:
         for s in stmts:
             self.stmt(ind, s)
 
+    # -- ignored results (decision 5 of 11 December 2026, error[CWE-252]) --
+    # Stage 0 has no checker, but a program that drops a Result or another enum (or an optional
+    # one) would run in the first compiler it builds, so it refuses the statements that do: a
+    # call statement (check_stmt's N_EXPR) and a match with no case (check_match). Without
+    # types, it knows what a call returns from the declarations: a function's, or every method
+    # of that name (a method named like a built-in, such as pop or get, may be the built-in, so
+    # it leaves that to the checker). Where the declarations cannot tell (a method whose
+    # declarations disagree, a generic result, a call of a function value, the value `e?;`
+    # takes out of a Result), the statement keeps a check that stops, with CWE-252, if the value
+    # is an enum's. The checker's rule for results held in names (every path must read them) is
+    # the checker's alone: stage 0 accepts those programs. So it never refuses or stops a
+    # program the checker accepts: what it refuses outright it knows to be an enum, and only an
+    # enum (or an optional one) is an _Enum when the program runs.
+
+    def ret_kind(self, sigs):
+        """"enum" if every declaration returns an enum or an optional one, "no" if none can,
+        else "maybe"."""
+        kinds = {"maybe" if g else ("enum" if h in self.enums else "no") for h, o, g in sigs}
+        if not kinds: return "no"
+        return kinds.pop() if len(kinds) == 1 else "maybe"
+
+    def result_kind(self, x, local=None):
+        """What a call expression's value can be, for the ignored-results rule. `local` tells
+        whether a name is a local (a call of it is a call of a function value)."""
+        if not isinstance(x, tuple) or not x: return "no"
+        if local is None:
+            local = lambda n: any(n in sc for sc in self.scopes)
+        if x[0] == "call":
+            if x[1] == "_try": return "maybe"          # the Ok value of `e?`
+            if local(x[1]): return "maybe"             # a function value
+            if x[1] in BUILTINS: return "no"
+            return self.ret_kind(FN_RET.get(x[1], set()))
+        if x[0] == "method":
+            if self.enum_ref(x[1]): return "no"        # a variant written as a value
+            # What a built-in method returns (a List's pop) is an element, not an outcome, and
+            # not the rule's; where a method of the program's has a built-in's name, the call
+            # may be the built-in, so stage 0 leaves it to the checker.
+            if x[2] not in self.methods or x[2] in METHODS: return "no"
+            return self.ret_kind(METHOD_RET.get(x[2], set()))
+        return "no"
+
+    def call_text(self, x):
+        if x[0] == "method": return f".{x[2]}()"
+        return "?" if x[1] == "_try" else f"{x[1]}()"
+
+    def ignored(self, what):
+        raise SystemExit(f"{self.cur_file or '<constants>'}: error[CWE-252]: {what}; match on it")
+
+    def call_like(self, x):
+        """Whether x is a call whose value the checker counts as a call's result (holds_call_result):
+        a call of a function or function value, a method call, or `e?`."""
+        if not isinstance(x, tuple) or not x: return False
+        if x[0] == "call": return x[1] not in BUILTINS or x[1] == "_try"
+        return x[0] == "method" and not self.enum_ref(x[1]) and x[2] in self.methods and x[2] not in METHODS
+
+
+    def kept(self, x):
+        """The Python for an expression statement `x;` under the ignored-results rule."""
+        k = self.result_kind(x)
+        if k == "enum":
+            self.ignored(f"the result of {self.call_text(x)} is an enum and is ignored")
+        if k == "maybe":
+            return f"_kept({self.e(x)}, {(self.cur_file or '<constants>') + ': ' + self.call_text(x)!r})"
+        return self.e(x)
+
     def stmt(self, ind, s):
         self.cur_ind = ind
         k = s[0]
@@ -2767,7 +2887,7 @@ class Gen:
             else:
                 self.emit(ind, f"{self.e(tgt)} = {rhs}")
         elif k == "expr":
-            self.emit(ind, self.e(s[1]))
+            self.emit(ind, self.kept(s[1]))
         elif k == "return":
             self.emit(ind, "return" if s[1] is None else f"return {self.e(s[1])}")
         elif k == "break":
@@ -2808,6 +2928,12 @@ class Gen:
             self.stmt(ind + 1, s[3])
             self.scopes.pop()
         elif k == "match":
+            subj = s[1]
+            if all(v is None for v, _b, _body in s[2]):
+                # A match with no case never looks at its subject, which is always an enum
+                # (checker: check_match, CWE-252), whatever the subject is.
+                what = f"the result of {self.call_text(subj)}" if self.call_like(subj) else "its subject"
+                self.ignored(f"this match has no case, so {what} is ignored")
             t = self.fresh()
             self.emit(ind, f"{t} = {self.e(s[1])}")
             first = True
@@ -2858,9 +2984,11 @@ class Gen:
         for d in decls:
             if d[0] == "fn":
                 self.cur_file = FN_FILES[d[1]][0]   # never None in a function body
+                self.cur_fn = d[1]
                 self.emit(0, f"def fn_{d[1]}({', '.join('u_' + p for p in d[2])}):")
                 self.fn_body(1, d[3], d[2])
         self.cur_file = None
+        self.cur_fn = None
         # After the functions, so constant initialisers may call them. A constant whose value is
         # an integer or Boolean literal has it from the start, as in the compiler's backends:
         # a function called by another constant's initialiser may read it wherever it is declared.
@@ -2874,7 +3002,7 @@ class Gen:
         self.emit(0, "if __name__ == '__main__':")
         self.emit(1, "_r = fn_main()")
         self.emit(1, "sys.stdout.flush()")
-        self.emit(1, "sys.exit(_r if isinstance(_r, int) else 0)")
+        self.emit(1, "sys.exit(_main_status(_r))")
         return "\n".join(self.out) + "\n"
 
 

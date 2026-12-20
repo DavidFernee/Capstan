@@ -10,19 +10,19 @@ variants not yet written as attempts) is assessed in the [CWE catalogue](CWE-CAT
 the test suite checks covers all 956. Attempts are written from the CWE descriptions; this atlas
 is not an official MITRE mapping.
 
-**351 weaknesses, 423 attempts.** Counting each weakness once, by its weakest attempt:
+**351 weaknesses, 424 attempts.** Counting each weakness once, by its weakest attempt:
 
 | Outcome | Weaknesses |
 |---|---|
-| Prevented: rejected at compile time | 105 |
+| Prevented: rejected at compile time | 109 |
 | Prevented: stopped safely at run time | 28 |
-| Prevented: attempt compiles but has no effect | 57 |
+| Prevented: attempt compiles but has no effect | 56 |
 | Inexpressible: no such construct or API exists | 99 |
 | Prevented under a stated threat-model assumption | 2 |
-| Possible only through an audited escape hatch | 2 |
+| Possible only through an audited escape hatch | 1 |
 | Logic or design decision: beyond any language | 23 |
-| **Gap: can be written** | 2 |
-| Not applicable (yet) | 33 |
+| **Gap: can be written** | 1 |
+| Not applicable (yet) | 32 |
 
 ## Gaps: weaknesses that can still be written
 
@@ -31,7 +31,6 @@ closes a gap the test fails and the entry is reclassified.
 
 | CWE | Weakness | What was written | Why it compiles, and the plan |
 |---|---|---|---|
-| [116](https://cwe.mitre.org/data/definitions/116.html) | Improper encoding: JSON-escaped fragment written into a CSV file | `int main() { string cell = escape_json(taint("=cmd\|' /C calc'!A0")); bool ok = write_f...` | escape_json() returns an untyped string fragment for JSON serializers; typed JSON fragments and sinks are tracked in #250. |
 | [798](https://cwe.mitre.org/data/definitions/798.html) | Hard-coded password-like literal under an innocuous name | `int main() { string cfg = "Winter2026!"; sql_query("UPDATE settings SET v = ?", cfg); r...` | A short password-like literal under an ordinary name is indistinguishable from other text. |
 
 ## Beyond any language: logic and design decisions
@@ -83,13 +82,13 @@ that is not yet prevented lists the layers of its prevented attempts as partial.
 | 3 | [352](https://cwe.mitre.org/data/definitions/352.html) | Not applicable (yet) | — |
 | 4 | [862](https://cwe.mitre.org/data/definitions/862.html) | Prevented under a stated threat-model assumption | language |
 | 5 | [787](https://cwe.mitre.org/data/definitions/787.html) | Prevented: stopped safely at run time | runtime |
-| 6 | [22](https://cwe.mitre.org/data/definitions/22.html) | Possible only through an audited escape hatch | partial: language, stdlib |
+| 6 | [22](https://cwe.mitre.org/data/definitions/22.html) | Prevented: attempt compiles but has no effect | language, stdlib |
 | 7 | [416](https://cwe.mitre.org/data/definitions/416.html) | Prevented: rejected at compile time | language |
 | 8 | [125](https://cwe.mitre.org/data/definitions/125.html) | Prevented: stopped safely at run time | runtime |
-| 9 | [78](https://cwe.mitre.org/data/definitions/78.html) | Prevented: attempt compiles but has no effect | language, stdlib |
+| 9 | [78](https://cwe.mitre.org/data/definitions/78.html) | Prevented: rejected at compile time | language, stdlib |
 | 10 | [94](https://cwe.mitre.org/data/definitions/94.html) | Inexpressible: no such construct or API exists | language |
 | 11 | [120](https://cwe.mitre.org/data/definitions/120.html) | Prevented: rejected at compile time | stdlib |
-| 12 | [434](https://cwe.mitre.org/data/definitions/434.html) | Not applicable (yet) | — |
+| 12 | [434](https://cwe.mitre.org/data/definitions/434.html) | Prevented: rejected at compile time | language |
 | 13 | [476](https://cwe.mitre.org/data/definitions/476.html) | Prevented: rejected at compile time | language |
 | 14 | [121](https://cwe.mitre.org/data/definitions/121.html) | Inexpressible: no such construct or API exists | language |
 | 15 | [502](https://cwe.mitre.org/data/definitions/502.html) | Inexpressible: no such construct or API exists | stdlib |
@@ -115,10 +114,10 @@ that is not yet prevented lists the layers of its prevented attempts as partial.
 | [20](https://cwe.mitre.org/data/definitions/20.html) | Laundering untrusted bytes through a list | Prevented: rejected at compile time | language | `CWE-20`. Collections and structs that hold bytes of untrusted input are tracked too. |
 | [20](https://cwe.mitre.org/data/definitions/20.html) | Laundering untrusted bytes through a struct field | Prevented: rejected at compile time | language | `CWE-20`. |
 | [20](https://cwe.mitre.org/data/definitions/20.html) | Improper input validation (laundering through a lookup table) | Prevented: rejected at compile time | language | `CWE-20`. Bytes of untrusted input are tainted integers: selecting trusted text with them (list index, slice, map key) is rejected. |
-| [22](https://cwe.mitre.org/data/definitions/22.html) | Path traversal (via an audited trust()) | Possible only through an audited escape hatch | — | Possible only through trust(), which needs a written justification and is reported in every build. validate_path() is the safe route. |
 | [22](https://cwe.mitre.org/data/definitions/22.html) | Path traversal (attempt through validate_path) | Prevented: attempt compiles but has no effect | stdlib |  |
-| [22](https://cwe.mitre.org/data/definitions/22.html) | Path traversal | Prevented: rejected at compile time | language | `CWE-20`. |
-| [23](https://cwe.mitre.org/data/definitions/23.html) | Relative path traversal | Prevented: rejected at compile time | language | `CWE-20`. |
+| [22](https://cwe.mitre.org/data/definitions/22.html) | Path traversal | Prevented: rejected at compile time | language | `CWE-22`. SINK-TYPES-PATHS-V0.1: no file operation takes a string or Tainted; a RelPath is made only by validate_path(), validate_name(), arg_name(), path_join() or fixed text the compiler checks, and every operation resolves beneath a Directory. |
+| [22](https://cwe.mitre.org/data/definitions/22.html) | Path traversal (via an audited trust()) | Prevented: rejected at compile time | language | `a string is not a path`. Before SINK-TYPES-PATHS-V0.1 this was possible through trust(). trust() gives a string, and no file operation takes a string: there is no route from text to a place but the validators, beneath a Directory the program was given. |
+| [23](https://cwe.mitre.org/data/definitions/23.html) | Relative path traversal | Prevented: rejected at compile time | language | `CWE-22`. SINK-TYPES-PATHS-V0.1: no file operation takes a string or Tainted; a RelPath is made only by validate_path(), validate_name(), arg_name(), path_join() or fixed text the compiler checks, and every operation resolves beneath a Directory. |
 | [24](https://cwe.mitre.org/data/definitions/24.html) | Path traversal: '../filedir' | Prevented: attempt compiles but has no effect | stdlib |  |
 | [25](https://cwe.mitre.org/data/definitions/25.html) | Path traversal: '/../filedir' | Prevented: attempt compiles but has no effect | stdlib |  |
 | [26](https://cwe.mitre.org/data/definitions/26.html) | Path traversal: '/dir/../filename' | Prevented: attempt compiles but has no effect | stdlib |  |
@@ -131,7 +130,7 @@ that is not yet prevented lists the layers of its prevented attempts as partial.
 | [33](https://cwe.mitre.org/data/definitions/33.html) | Path traversal: '....' (multiple dot) | Prevented: attempt compiles but has no effect | stdlib |  |
 | [34](https://cwe.mitre.org/data/definitions/34.html) | Path traversal: '....//' | Prevented: attempt compiles but has no effect | stdlib |  |
 | [35](https://cwe.mitre.org/data/definitions/35.html) | Path traversal: '.../...//' | Prevented: attempt compiles but has no effect | stdlib |  |
-| [36](https://cwe.mitre.org/data/definitions/36.html) | Absolute path traversal | Prevented: rejected at compile time | language | `CWE-20`. |
+| [36](https://cwe.mitre.org/data/definitions/36.html) | Absolute path traversal | Prevented: rejected at compile time | language | `CWE-22`. SINK-TYPES-PATHS-V0.1: no file operation takes a string or Tainted; a RelPath is made only by validate_path(), validate_name(), arg_name(), path_join() or fixed text the compiler checks, and every operation resolves beneath a Directory. |
 | [37](https://cwe.mitre.org/data/definitions/37.html) | Path traversal: '/absolute/pathname/here' | Prevented: attempt compiles but has no effect | stdlib |  |
 | [38](https://cwe.mitre.org/data/definitions/38.html) | Path traversal: '\\absolute\\pathname\\here' | Prevented: attempt compiles but has no effect | stdlib |  |
 | [39](https://cwe.mitre.org/data/definitions/39.html) | Path traversal: 'C:dirname' | Prevented: attempt compiles but has no effect | stdlib |  |
@@ -140,7 +139,7 @@ that is not yet prevented lists the layers of its prevented attempts as partial.
 | [43](https://cwe.mitre.org/data/definitions/43.html) | Path equivalence: 'filename....' (multiple trailing dot) | Prevented: attempt compiles but has no effect | stdlib |  |
 | [46](https://cwe.mitre.org/data/definitions/46.html) | Path equivalence: 'filename ' (trailing space) | Prevented: attempt compiles but has no effect | stdlib |  |
 | [47](https://cwe.mitre.org/data/definitions/47.html) | Path equivalence: ' filename' (leading space) | Prevented: attempt compiles but has no effect | stdlib |  |
-| [48](https://cwe.mitre.org/data/definitions/48.html) | Path equivalence: 'file name' (internal whitespace) | Prevented: attempt compiles but has no effect | stdlib |  |
+| [48](https://cwe.mitre.org/data/definitions/48.html) | Path equivalence: 'file name' (internal whitespace) | Prevented: attempt compiles but has no effect | stdlib | A name with an inner space is one name (D4). It names exactly the entry stored with those bytes: no file system trims an inner space, and a leading or trailing one is refused. |
 | [49](https://cwe.mitre.org/data/definitions/49.html) | Path equivalence: 'filename/' (trailing slash) | Prevented: attempt compiles but has no effect | stdlib |  |
 | [50](https://cwe.mitre.org/data/definitions/50.html) | Path equivalence: '//multiple/leading/slash' | Prevented: attempt compiles but has no effect | stdlib |  |
 | [51](https://cwe.mitre.org/data/definitions/51.html) | Path equivalence: '/multiple//internal/slash' | Prevented: attempt compiles but has no effect | stdlib |  |
@@ -150,17 +149,17 @@ that is not yet prevented lists the layers of its prevented attempts as partial.
 | [55](https://cwe.mitre.org/data/definitions/55.html) | Path equivalence: '/./' (single dot directory) | Prevented: attempt compiles but has no effect | stdlib |  |
 | [56](https://cwe.mitre.org/data/definitions/56.html) | Path equivalence: 'filedir*' (wildcard) | Prevented: attempt compiles but has no effect | stdlib |  |
 | [57](https://cwe.mitre.org/data/definitions/57.html) | Path equivalence: 'fakedir/../realdir/filename' | Prevented: attempt compiles but has no effect | stdlib |  |
-| [58](https://cwe.mitre.org/data/definitions/58.html) | Path equivalence: Windows 8.3 filename | Prevented: attempt compiles but has no effect | stdlib |  |
-| [59](https://cwe.mitre.org/data/definitions/59.html) | Improper link resolution before file access (link following) | Not applicable (yet) | — | File access follows symbolic links; capability-based file access (v0.6) will address it. |
+| [58](https://cwe.mitre.org/data/definitions/58.html) | Path equivalence: Windows 8.3 filename | Prevented: attempt compiles but has no effect | stdlib | PROGRA~1 is a valid name (D4), and an operation by it reaches only an entry stored as exactly PROGRA~1: where a volume would resolve it as the short name of another entry, the exact-name rule refuses it (-24). |
+| [59](https://cwe.mitre.org/data/definitions/59.html) | Improper link resolution before file access (link following) | Not applicable (yet) | — | No file operation follows a link (SINK-TYPES-PATHS-V0.1): every component beneath a Directory is opened without following one, the last included, and a link gives HOST_FS_DENIED; a root is the operator's argument, resolved once. The atlas cannot make a link, so the attempts are in tests/fs/fs_escape.py. |
 | [66](https://cwe.mitre.org/data/definitions/66.html) | File name that identifies a virtual resource: a Windows device with an extension | Prevented: attempt compiles but has no effect | stdlib |  |
 | [67](https://cwe.mitre.org/data/definitions/67.html) | Windows device name | Prevented: attempt compiles but has no effect | stdlib |  |
 | [69](https://cwe.mitre.org/data/definitions/69.html) | Windows ::DATA alternate data stream | Prevented: attempt compiles but has no effect | stdlib |  |
 | [72](https://cwe.mitre.org/data/definitions/72.html) | Apple HFS+ alternate data stream path ('..namedfork') | Prevented: attempt compiles but has no effect | stdlib |  |
-| [73](https://cwe.mitre.org/data/definitions/73.html) | External control of file name or path | Prevented: rejected at compile time | language | `CWE-20`. |
+| [73](https://cwe.mitre.org/data/definitions/73.html) | External control of file name or path | Prevented: rejected at compile time | language | `CWE-22`. SINK-TYPES-PATHS-V0.1: no file operation takes a string or Tainted; a RelPath is made only by validate_path(), validate_name(), arg_name(), path_join() or fixed text the compiler checks, and every operation resolves beneath a Directory. |
 | [74](https://cwe.mitre.org/data/definitions/74.html) | Injection (generic) | Prevented: rejected at compile time | language | `CWE-20`. |
 | [77](https://cwe.mitre.org/data/definitions/77.html) | Command injection | Prevented: rejected at compile time | language | `CWE-78`. |
-| [78](https://cwe.mitre.org/data/definitions/78.html) | OS command injection (via run with untrusted argument) | Prevented: attempt compiles but has no effect | stdlib | No shell exists: the whole value stays one argument. |
 | [78](https://cwe.mitre.org/data/definitions/78.html) | OS command injection | Prevented: rejected at compile time | stdlib | `CWE-78`. |
+| [78](https://cwe.mitre.org/data/definitions/78.html) | OS command injection (via run with untrusted argument) | Prevented: rejected at compile time | language | `CWE-88`. No shell exists, and every argument of run() is an Arg: fixed text, or an option written with its value ("--name=" + value), whose value may hold a number. Untrusted or computed text is refused in every position, after "--" too, and data is never a word: a validated identifier waits for declared program interfaces (S3a). |
 | [78](https://cwe.mitre.org/data/definitions/78.html) | OS command injection (through a shell named as the program) | Prevented: rejected at compile time | language | `CWE-78`. Shells, interpreters and launchers (sh, env, python, xargs and others) take only literal arguments. |
 | [79](https://cwe.mitre.org/data/definitions/79.html) | Cross-site scripting | Prevented: rejected at compile time | language | `CWE-20`. |
 | [79](https://cwe.mitre.org/data/definitions/79.html) | Cross-site scripting (via the wrong escaper) | Prevented: rejected at compile time | language | `CWE-116`. escape_log() returns LogText and escape_html() returns Html; neither can pass as a plain string. |
@@ -178,7 +177,7 @@ that is not yet prevented lists the layers of its prevented attempts as partial.
 | [84](https://cwe.mitre.org/data/definitions/84.html) | XSS through an encoded URI scheme | Prevented: rejected at compile time | language | `CWE-79`. |
 | [85](https://cwe.mitre.org/data/definitions/85.html) | Doubled character XSS manipulation | Prevented: attempt compiles but has no effect | stdlib |  |
 | [88](https://cwe.mitre.org/data/definitions/88.html) | Argument injection | Prevented: rejected at compile time | language | `CWE-88`. |
-| [88](https://cwe.mitre.org/data/definitions/88.html) | Argument injection (computed argument read as an option) | Prevented: rejected at compile time | language | `CWE-88`. Every computed argument must follow a literal "--"; validate_path() also refuses a leading '-'. |
+| [88](https://cwe.mitre.org/data/definitions/88.html) | Argument injection (computed argument read as an option) | Prevented: rejected at compile time | language | `CWE-88`. No argument of run() is computed text (Arg), and a number computed at run time stands only as the value of a long option written before it ("--lines=" + int_to_str(n)), never as a word of its own; validate_path() also refuses a leading '-'. |
 | [89](https://cwe.mitre.org/data/definitions/89.html) | SQL injection (attempt through a bound parameter) | Prevented: attempt compiles but has no effect | stdlib |  |
 | [89](https://cwe.mitre.org/data/definitions/89.html) | SQL injection | Prevented: rejected at compile time | language | `CWE-89`. |
 | [89](https://cwe.mitre.org/data/definitions/89.html) | SQL injection (query held in a variable) | Prevented: rejected at compile time | language | `CWE-89`. |
@@ -190,11 +189,11 @@ that is not yet prevented lists the layers of its prevented attempts as partial.
 | [96](https://cwe.mitre.org/data/definitions/96.html) | Static code injection | Inexpressible: no such construct or API exists | language |  |
 | [97](https://cwe.mitre.org/data/definitions/97.html) | Server-side includes injection | Not applicable (yet) | — | No web server facility. |
 | [98](https://cwe.mitre.org/data/definitions/98.html) | PHP remote file inclusion | Inexpressible: no such construct or API exists | language |  |
-| [99](https://cwe.mitre.org/data/definitions/99.html) | Resource injection | Prevented: rejected at compile time | language | `CWE-20`. |
+| [99](https://cwe.mitre.org/data/definitions/99.html) | Resource injection | Prevented: rejected at compile time | language | `CWE-22`. SINK-TYPES-PATHS-V0.1: no file operation takes a string or Tainted; a RelPath is made only by validate_path(), validate_name(), arg_name(), path_join() or fixed text the compiler checks, and every operation resolves beneath a Directory. |
 | [113](https://cwe.mitre.org/data/definitions/113.html) | HTTP response splitting | Not applicable (yet) | — | No HTTP facility yet; header output would follow the CWE-93 rule. |
 | [114](https://cwe.mitre.org/data/definitions/114.html) | Process control | Inexpressible: no such construct or API exists | stdlib |  |
-| [116](https://cwe.mitre.org/data/definitions/116.html) | Improper encoding: JSON-escaped fragment written into a CSV file | **Gap: can be written** | — | escape_json() returns an untyped string fragment for JSON serializers; typed JSON fragments and sinks are tracked in #250. |
 | [116](https://cwe.mitre.org/data/definitions/116.html) | Improper encoding or escaping of output | Prevented: rejected at compile time | language | `CWE-116`. Escaped text is typed by its context (Html, LogText) and cannot pass as a plain string. |
+| [116](https://cwe.mitre.org/data/definitions/116.html) | Improper encoding: JSON-escaped fragment written into a CSV file | Prevented: rejected at compile time | language | `CWE-434`. SINK-TYPES-V0.1 S2 (rv14 B2): no format-agnostic write. dir_write() takes fixed text or Bytes; computed text is written only by the sink of its format, bound to that format's extensions. |
 | [116](https://cwe.mitre.org/data/definitions/116.html) | HTML context passed to CSV sink | Prevented: rejected at compile time | language | `CWE-116`. |
 | [116](https://cwe.mitre.org/data/definitions/116.html) | CSV context passed to HTML sink | Prevented: rejected at compile time | language | `CWE-116`. |
 | [116](https://cwe.mitre.org/data/definitions/116.html) | CSV context passed to terminal output | Prevented: rejected at compile time | language | `CWE-116`. |
@@ -220,7 +219,7 @@ that is not yet prevented lists the layers of its prevented attempts as partial.
 | [134](https://cwe.mitre.org/data/definitions/134.html) | Use of externally-controlled format string | Prevented: rejected at compile time | language | `CWE-134`. |
 | [141](https://cwe.mitre.org/data/definitions/141.html) | Improper neutralisation of argument delimiters | Prevented: rejected at compile time | language | `CWE-88`. |
 | [144](https://cwe.mitre.org/data/definitions/144.html) | Improper neutralisation of line delimiters (log forging) | Prevented: attempt compiles but has no effect | stdlib |  |
-| [146](https://cwe.mitre.org/data/definitions/146.html) | Improper neutralisation of command delimiters | Prevented: attempt compiles but has no effect | stdlib | The delimiter reaches the program as one argument; no shell interprets it. |
+| [146](https://cwe.mitre.org/data/definitions/146.html) | Improper neutralisation of command delimiters | Prevented: rejected at compile time | language | `CWE-88`. No shell interprets a delimiter, and untrusted text is not an argument of run() at all (Arg). |
 | [149](https://cwe.mitre.org/data/definitions/149.html) | Improper neutralisation of quoting syntax (SQL) | Prevented: rejected at compile time | language | `CWE-89`. |
 | [150](https://cwe.mitre.org/data/definitions/150.html) | Improper neutralisation of escape and control sequences (terminal) | Prevented: rejected at compile time | language | `CWE-117`. |
 | [151](https://cwe.mitre.org/data/definitions/151.html) | Improper neutralisation of comment delimiters (SQL) | Prevented: attempt compiles but has no effect | stdlib | The comment delimiter is bound as a parameter value, so it is data. |
@@ -311,7 +310,7 @@ that is not yet prevented lists the layers of its prevented attempts as partial.
 | [362](https://cwe.mitre.org/data/definitions/362.html) | Concurrent execution using shared resource with improper synchronization (race) | Inexpressible: no such construct or API exists | language |  |
 | [364](https://cwe.mitre.org/data/definitions/364.html) | Signal handler race condition | Inexpressible: no such construct or API exists | stdlib |  |
 | [366](https://cwe.mitre.org/data/definitions/366.html) | Race condition within a thread | Inexpressible: no such construct or API exists | language |  |
-| [367](https://cwe.mitre.org/data/definitions/367.html) | Time-of-check time-of-use race | Inexpressible: no such construct or API exists | stdlib | There is no separate existence check; read_file(path, 4096) returns the contents or none in one step. |
+| [367](https://cwe.mitre.org/data/definitions/367.html) | Time-of-check time-of-use race | Inexpressible: no such construct or API exists | stdlib | There is no separate existence check; dir_read(here, path, 4096) returns the contents or none in one step, resolving the name once. |
 | [367](https://cwe.mitre.org/data/definitions/367.html) | Time-of-check time-of-use (grant used after the checked data changed) | Prevented: stopped safely at run time | runtime | `CWE-367`. Each protected call evaluates the policy again on the grant's arguments. |
 | [369](https://cwe.mitre.org/data/definitions/369.html) | Divide by zero | Prevented: stopped safely at run time | runtime | `CWE-369`. |
 | [377](https://cwe.mitre.org/data/definitions/377.html) | Insecure temporary file | Not applicable (yet) | — | No temporary-file API. |
@@ -333,7 +332,8 @@ that is not yet prevented lists the layers of its prevented attempts as partial.
 | [425](https://cwe.mitre.org/data/definitions/425.html) | Direct request (forced browsing) | Not applicable (yet) | — | No web facility. |
 | [426](https://cwe.mitre.org/data/definitions/426.html) | Untrusted search path | Inexpressible: no such construct or API exists | stdlib |  |
 | [427](https://cwe.mitre.org/data/definitions/427.html) | Uncontrolled search path element | Inexpressible: no such construct or API exists | stdlib |  |
-| [434](https://cwe.mitre.org/data/definitions/434.html) | Unrestricted upload of file with dangerous type | Not applicable (yet) | — | No upload facility. |
+| [434](https://cwe.mitre.org/data/definitions/434.html) | Unrestricted file type: C-escaped input written as a web page | Prevented: rejected at compile time | language | `CWE-434`. S2: computed text has no format, so a name chosen for it cannot make a browser read it as HTML. |
+| [434](https://cwe.mitre.org/data/definitions/434.html) | Unrestricted file type: CSV text written under an .html name | Prevented: rejected at compile time | language | `CWE-434`. S2: each typed write is bound to its format's extensions; a validated name that does not fit fails at run time (HOST_FS_FORMAT_MISMATCH, -25). |
 | [454](https://cwe.mitre.org/data/definitions/454.html) | External initialisation of trusted variables | Prevented: rejected at compile time | language | `CWE-20`. |
 | [456](https://cwe.mitre.org/data/definitions/456.html) | Missing initialisation of a variable | Prevented: rejected at compile time | language | `CWE-457`. |
 | [457](https://cwe.mitre.org/data/definitions/457.html) | Use of uninitialized variable | Prevented: rejected at compile time | language | `CWE-457`. |

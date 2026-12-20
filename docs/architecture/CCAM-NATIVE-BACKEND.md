@@ -49,13 +49,13 @@ Each CCAM virtual register is assigned an eight-byte value slot and an eight-byt
 
 The emitted program maintains process-global step and call-depth counters. At startup it maps a dedicated stack sized from the largest function frame and configured maximum depth, rounds the usable region to 4 KiB, and keeps the page below it inaccessible. The stack starts 16-byte aligned. The backend applies a 32 MiB stack budget independently of the host process's default stack limit. It checks the step budget before dispatching each CCAM instruction and checks call depth before entering a callee. The initial frame counts as depth one, matching the reference evaluator.
 
-The legacy assembler-backed path maps dynamic trap classes to distinct process exit statuses and does not preserve full-width integer results or structured trap locations/details. Linux process status exposes only the low eight bits, so it is not a lossless encoding of CCAM `Halt(Int64)`. Since G2-17 (decision 3 of 14 December 2026), a main result outside 0..255 is not passed to the kernel: the program writes `runtime check failed: main returned an exit status outside 0..255 [CWE-681 prevented]` to standard error and exits with status 101, as the language's runtime does, so 256 can no longer report success. The [later direct ELF profile](#g0-pinned-direct-elf-profile) supports a bounded scalar call subset and parameterless integer or (record mode only) void entry. Raw-result mode writes an eight-byte signed integer result to fd 3; opt-in `--direct-record` writes an experimental CCAMRES v1 record carrying integer return or void return/trap outcome, charged steps, function index/name and PC (plus explicit-trap detail). This is useful execution evidence, not a stable public ABI or complete CCAM outcome equivalence. It uses one write to a regular file and treats short/interrupted writes as transport failure. The bounded retry protocol, production record consumer and whole-program refinement remain open. Unsupported instructions, argument counts, entry signatures, and invalid machine limits are rejected by the emitter before assembly is returned. The native backend also applies stricter expansion ceilings of 8,192 total instructions and 65,536 aggregate registers after CCAM validation and before assembly emission; these are backend resource limits, not changes to the CCAM language limits.
+The legacy assembler-backed path maps dynamic trap classes to distinct process exit statuses and does not preserve full-width integer results or structured trap locations/details. Linux process status exposes only the low eight bits, so it is not a lossless encoding of CCAM `Halt(Int64)`. The [later direct ELF profile](#g0-pinned-direct-elf-profile) supports a bounded scalar call subset and parameterless integer or (record mode only) void entry. Raw-result mode writes an eight-byte signed integer result to fd 3; opt-in `--direct-record` writes an experimental CCAMRES v1 record carrying integer return or void return/trap outcome, charged steps, function index/name and PC (plus explicit-trap detail). This is useful execution evidence, not a stable public ABI or complete CCAM outcome equivalence. It uses one write to a regular file and treats short/interrupted writes as transport failure. The bounded retry protocol, production record consumer and whole-program refinement remain open. Unsupported instructions, argument counts, entry signatures, and invalid machine limits are rejected by the emitter before assembly is returned. The native backend also applies stricter expansion ceilings of 8,192 total instructions and 65,536 aggregate registers after CCAM validation and before assembly emission; these are backend resource limits, not changes to the CCAM language limits.
 
 ## 4. Validation and testing
 
 The emitter first calls the multi-function CCAM validator. Tests generate assembly from checked Capstan source for a direct `add(19, 23)` call and inspect the freestanding `_start`, direct function calls, syscall use and configured resource limits, with no C include or Capstan runtime reference.
 
-On Linux x86-64, the integration test assembles with `as --64`, links directly with `ld`, and executes the resulting ELF. The current executable corpus covers a loop/conditional, bounded recursion on the dedicated stack, arithmetic and division traps, step limit, call-depth limit, uninitialised-register reads, Hello World output, exact NUL/UTF-8 output bytes, output-budget rejection, broken-pipe failure, and main results outside 0..255 (status 101 with the CWE-681 message). Each ELF is checked to have no `PT_INTERP` program header and no undefined external symbols before execution. These tests establish useful execution evidence for the prototype, not complete CCAM outcome equivalence: the process exit status is lossy for full-width returns, trap identity/details are incomplete, and the output adapter has platform-specific failure behaviour. The tests do not use a C compiler or C runtime to build or run target programs. Other CI platforms currently check code generation only; the Linux ELF artifact is not portable to macOS or Windows.
+On Linux x86-64, the integration test assembles with `as --64`, links directly with `ld`, and executes the resulting ELF. The current executable corpus covers a loop/conditional, bounded recursion on the dedicated stack, arithmetic and division traps, step limit, call-depth limit, uninitialised-register reads, Hello World output, exact NUL/UTF-8 output bytes, output-budget rejection and broken-pipe failure. Each ELF is checked to have no `PT_INTERP` program header and no undefined external symbols before execution. These tests establish useful execution evidence for the prototype, not complete CCAM outcome equivalence: the process exit status is lossy for full-width returns, trap identity/details are incomplete, and the output adapter has platform-specific failure behaviour. The tests do not use a C compiler or C runtime to build or run target programs. Other CI platforms currently check code generation only; the Linux ELF artifact is not portable to macOS or Windows.
 
 ## 5. Explicit gaps
 
@@ -78,7 +78,12 @@ The direct ELF sections below describe the later prototype after [bounded calls 
 
 ## Direct ELF prototype
 
-On Linux x86-64, `capstan native --direct --root . main.cap -o program` uses the
+Only the test toolchain offers it (decision 3 of 14 December 2026): its image exits 0 whatever
+`main` returns, so `capstan native --direct` is refused (exit 2) and the CCAM tests use
+`capstan-test`. The assembler-backed `capstan native` stops with CWE-681 and status 101 when `main`
+returns a value outside 0..255, as the other backends do.
+
+On Linux x86-64, `capstan-test native --direct --root . main.cap -o program` uses the
 same workspace loader, source checker and CCAM lowering as the assembler-backed
 command. The backend validates the CCAM and writes a static ELF image directly.
 The image has one read/execute load segment and an explicit non-executable stack.
@@ -163,7 +168,7 @@ Calls targeting the process entry are rejected.
 
 ### Experimental versioned terminal record
 
-Use `capstan native --direct --direct-record --root . main.cap -o program`
+Use `capstan-test native --direct --direct-record --root . main.cap -o program`
 to opt in to the scalar subset of the proposed CCAMRES v1 format. Pass a
 fresh writable regular file on descriptor 3. The raw-result mode remains
 the default.

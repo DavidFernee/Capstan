@@ -17,9 +17,11 @@ bool fails(CCAMMProgram p, string error, int function, int pc) {
     return !v.ok && v.error == error && v.function == function && v.pc == pc;
 }
 
+// res exports what main names and calls (review of #1131's visibility rules).
 CCAMMFunction res_fn(string name, List<string> types, int params, string ret) {
     CCAMMFunction f = t_function(name, types, params, ret);
     f.module = "res";
+    f.exported = true;
     return f;
 }
 
@@ -31,11 +33,13 @@ Prog pairs() {
     Prog g = prog(none_list(), names("int", "ref Lease", "ref Pair", "ref Lease"), "int");
     CCAMMDescriptor lease = t_record("Lease");
     lease.module = "res";
+    lease.exported = true;
     lease.attributes.push("linear");
     ccam_m_add_field(lease, "int", false);
     g.p.descriptors.push(lease);
     CCAMMDescriptor pair = t_record("Pair");
     pair.module = "res";
+    pair.exported = true;
     pair.attributes.push("linear");
     ccam_m_add_field(pair, "ref Lease", true);
     g.p.descriptors.push(pair);
@@ -123,17 +127,20 @@ test "v0.2-M G2-14b: a linear enum's payload is bound by the match, in any modul
     Prog g = pairs();
     CCAMMDescriptor has = t_record("Has");
     has.module = "res";
+    has.exported = true;
     has.attributes.push("linear");
     has.attributes.push("variant");                                           // the lowering's mark
     ccam_m_add_field(has, "ref Lease", false);
     g.p.descriptors.push(has);
     g.p.descriptors.push(t_record("NoLease"));
     g.p.descriptors[3].module = "res";
+    g.p.descriptors[3].exported = true;
     List<string> members = new List<string>();
     members.push("Has");
     members.push("NoLease");
     CCAMMDescriptor grp = t_group("MaybeLease", members);
     grp.module = "res";
+    grp.exported = true;
     g.p.descriptors.push(grp);
     g.f.register_types.push("ref Has");                                        // reg 4
     g.f.register_types.push("ref MaybeLease");                                 // reg 5
@@ -260,6 +267,7 @@ test "v0.2-M G2-14b: a linear struct cannot be passed off as a variant (review o
     // it, move a field out of it, or end it.
     CCAMMDescriptor lg = g.p.descriptors[2];
     lg.module = "res";
+    lg.exported = true;
     assert(verdict(g.p) == "construction_restricted");
     g.f.instructions[1] = ccam_m_call(1, true, "res.take", ccam_m_ints0());
     g.f.instructions[2] = ccam_m_const_i(0, 0);
@@ -275,6 +283,7 @@ test "v0.2-M G2-14b: a variant's private payload stays private (review of #1137)
     Prog g = pairs_min();
     CCAMMDescriptor secret = t_record("Secretish");
     secret.module = "res";
+    secret.exported = true;
     ccam_m_add_field(secret, "int", false);
     secret.fields[0].private_to = "res";
     g.p.descriptors.push(secret);

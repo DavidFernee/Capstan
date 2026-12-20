@@ -1,0 +1,23 @@
+// expect: error[CWE-252]: the Saved? that maybe_save() returns is ignored
+// stage0: refuses: error[CWE-252]
+// spec: types.enum types.optional
+// An optional enum is none or the enum: a ? in the signature does not switch the rule off.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+string describe(Saved s) {
+    match (s) {
+        case Written { return "written"; }
+        case Unchanged { return "unchanged"; }
+    }
+}
+Saved? maybe_save(int n) {
+    if (n < 0) { return none; }
+    return save(n);
+}
+int main() {
+    maybe_save(1);
+    return 0;
+}

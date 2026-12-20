@@ -59,6 +59,21 @@ ROOTS = ["arg-directory ok I", "arg-directory-of-file none", "arg-directory-out-
          "temp-rmdir-full -22", "temp-rm-f 0", "temp-rmdir 0", "temp closed"]
 
 
+def folds(top):
+    """Whether the volume holding top finds a name under another case or another canonically
+    equivalent spelling (U+037E for ';'): probed with two files of its own, then removed."""
+    probe = os.path.join(top, "fold-probe")
+    os.makedirs(probe)
+    try:
+        open(os.path.join(probe, "Case"), "w").close()
+        open(os.path.join(probe, "1\u037e2").encode("utf-8"), "w").close()
+        return os.path.exists(os.path.join(probe, "CASE")) or os.path.exists(os.path.join(probe, "1;2"))
+    finally:
+        for n in os.listdir(probe.encode()):
+            os.remove(os.path.join(probe.encode(), n))
+        os.rmdir(probe)
+
+
 def tree(top):
     os.makedirs(os.path.join(top, "fr", "sub"))
     for rel, text in (("fr/secret.key", "S"), ("fr/sub/inner.txt", "I"), ("fr/plain.txt", "P")):
@@ -119,12 +134,25 @@ def main():
         fs0 = os.path.join(tmp, "n0-probe-fail.py")
         open(fs0, "w").write(s0_src.replace("_FS_TEST_PROBE_FAIL = False", "_FS_TEST_PROBE_FAIL = True"))
         builds.append(("stage 0, failing probe", [sys.executable, "-I", fs0], 6))
-        for k, (label, cmd, folding) in enumerate(builds):
+        # Whether the volume under the test's directory folds names itself, as macOS's APFS and
+        # HFS+ do by default (case, and canonically equivalent Unicode such as U+037E for ';').
+        # There the real rule applies to every lookup: the expected results are those of a folding
+        # directory that can be listed (FOLD, UNICODE[1]). The simulated search-only Linux kernels
+        # (2 to 6) model folding on top of a volume that compares bytes, so they run only there.
+        volume_folds = folds(tmp)
+        simulated_skipped = []
+        for k, (label, cmd, mode) in enumerate(builds):
+            folding = mode
+            if volume_folds:
+                if mode >= 2:
+                    simulated_skipped.append(label)
+                    continue
+                folding = 1
             work = os.path.join(tmp, "w%d" % k)
             tree(work)
             before = sorted(os.listdir(os.path.join(work, "fr")))
             checks = [("unicode", ["unicode", "ur"], UNICODE[folding])]
-            if folding == 0:
+            if mode == 0:
                 os.makedirs(os.path.join(work, "fm"))
                 checks.append(("formats", ["formats", "fm"], FORMATS))
             if folding in (0, 1):
@@ -151,7 +179,10 @@ def main():
         for f in fails[:20]: print("FAIL  " + f)
         sys.exit(1)
     print("pass  root issuers and the exact-name rule: %d runs on %s; every other spelling refused (-24) on folding lookups, U+037E and U+1FEF for ';' and '`' included, and in a search-only folding directory every name not provably exact; typed writes refused (-25) under a name of another format; no temporary directory left"
-          % (runs, ", ".join(b[0] for b in builds)))
+          % (runs, ", ".join(b[0] for b in builds if b[0] not in simulated_skipped)))
+    if simulated_skipped:
+        print("      this volume folds names itself, so the real rule was tested on it (every other spelling refused, -24); "
+              "the simulated search-only Linux kernels run where the volume compares bytes: %s" % ", ".join(simulated_skipped))
 
 
 if __name__ == "__main__":

@@ -29,6 +29,7 @@
 #include <string.h>
 #include <setjmp.h>
 #include <sys/stat.h>
+#include <sys/utsname.h>
 #include <fcntl.h>
 #include <dirent.h>
 #include <unistd.h>
@@ -946,6 +947,24 @@ static int64_t cap_seachest_clock_ns(void) {
 #endif
 }
 
+/* seachest_darwin(): 1 when the program runs on macOS (Darwin, any architecture), else 0.
+   Seachest credits its CPU-jitter noise source with less entropy per sample there
+   (lib/seachest/selftest.cap, sc_entropy_h), so every doubt resolves to 1, the lower credit:
+   - a build for Darwin (__APPLE__ or __MACH__ defined by the C compiler) is 1 outright;
+   - any other build asks uname() at run time, and is 1 if the system is "Darwin", so
+     undefining the macros (CC="cc -U__APPLE__") does not lift macOS to 3 bits;
+   - if uname() fails, it is 1.
+   It takes no argument and reads no environment variable. */
+static int64_t cap_seachest_darwin(void) {
+#if defined(__APPLE__) || defined(__MACH__)
+    return 1;
+#else
+    struct utsname u;
+    if (uname(&u) != 0) return 1;
+    return strcmp(u.sysname, "Darwin") == 0 ? 1 : 0;
+#endif
+}
+
 /* seachest_code_block() and seachest_code_digest(): a C build carries no sealed Seachest
    code block (only the native backend's executable is the validated module), so both are
    empty and Seachest reports its integrity test as not applicable. */
@@ -1323,7 +1342,19 @@ static void cap_out_int(long long v) {
     if (n > 0) cap_out_write(b, (size_t)n);
 }
 
-__attribute__((noreturn)) static void cap_exit(int64_t code) { exit((int)code); }
+/* The status a program reports must reach its environment unchanged: the C library keeps only
+   the low 8 bits, so exit(256) would report success and exit(-1) would report 255. A status
+   outside 0..255 is a failed run-time check (CWE-681, decision 3 of 14 December 2026), for
+   exit() and for the value main returns alike. */
+#define CAP_STATUS_OK(code) ((code) >= 0 && (code) <= 255)
+__attribute__((noreturn)) static void cap_exit(int64_t code, int64_t loc) {
+    if (CAP_UNLIKELY(!CAP_STATUS_OK(code))) cap_panic("exit status outside 0..255", "CWE-681", loc);
+    exit((int)code);
+}
+static int cap_main_status(int64_t code, int64_t loc) {
+    if (CAP_UNLIKELY(!CAP_STATUS_OK(code))) cap_panic("main returned an exit status outside 0..255", "CWE-681", loc);
+    return (int)code;
+}
 
 #define CAP_ARGS_MAX_COUNT 4096
 #define CAP_ARGS_MAX_ARG_BYTES ((int64_t)1 << 20)

@@ -1,0 +1,9 @@
+// expect: route target 'serve_secret' is private to
+// spec: decl.route decl.import
+// A route's handler is named, not called, but it runs: a private function of another file is
+// refused as a handler as it would be at a call (CAP-PRIVATE).
+import "route_private/lib.cap";
+public policy Anyone(string user) { return true; }
+ViewArgs? load_view(Request r) { return new ViewArgs{user: r.user}; }
+route GET "/" public policy Anyone load load_view handle serve_secret;
+int main() { return 0; }

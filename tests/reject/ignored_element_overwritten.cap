@@ -1,0 +1,49 @@
+// expect: error[CWE-252]: 'xs' may still hold an unread result, and this replaces an element without reading it
+// spec: types.enum types.list
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// Overwriting an element drops the result it held.
+enum Result<T, E> { Ok(T value), Err(E error) }
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+Saved? maybe_save(int n) {
+    if (n < 0) { return none; }
+    return save(n);
+}
+Result<Saved, string> checked_save(int n) {
+    if (n > 100) { return Result.Err("too large"); }
+    return Result.Ok(save(n));
+}
+string describe(Saved s) {
+    match (s) {
+        case Written { return "written"; }
+        case Unchanged { return "unchanged"; }
+    }
+}
+int count_written(List<Saved> xs) {
+    int w = 0;
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (xs[i] == Saved.Written) { w += 1; }
+    }
+    return w;
+}
+int count_keys(Map<Saved> m) {
+    List<string> ks = m.keys();
+    int w = 0;
+    for (int i = 0; i < ks.len(); i += 1) {
+        if (let v = m.get(ks[i])) {
+            if (v == Saved.Written) { w += 1; }
+        }
+    }
+    return w;
+}
+int main() {
+    List<Saved> xs = new List<Saved>();
+    xs.push(save(-1));
+    println("x");
+    xs[0] = Saved.Written;
+    println($"{count_written(xs)}");
+    return 0;
+}
