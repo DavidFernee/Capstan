@@ -50,8 +50,12 @@ into the executable of every program that uses it.
 The module contains no non-approved algorithm (§2.3). It has one non-approved service: the
 known-answer-test handle, `seachest_open_known_answer_test(entropy, nonce)`, which seeds
 the DRBG from caller-supplied bytes so that tests are reproducible. Every result from that
-handle reports `approved = false` (§4). Whether a production build may keep it is open
-item 8 in §13.
+handle reports `approved = false` (§4). It is a test service: only Seachest's pinned tests (and
+the Aldis known-answer tests, pinned for the test services alone and not the module's internals),
+built with `--seachest-tests` by the test
+toolchain, may call it (CWE-489); a production compiler refuses any call to it, so no
+production program can make keys, nonces or IVs from a DRBG it seeded itself. See open item 8
+in §13.
 
 ### 2.2 Approved algorithms
 
@@ -116,6 +120,10 @@ The language enforces the interfaces:
 
 - **Results must be handled.** Every service result is an enum with an `Error` variant,
   and the checker rejects a `match` that does not handle every variant.
+- **Results cannot be forged.** Every result enum of `api.cap` is an `opaque enum`: only
+  `api.cap` constructs its values, so no caller can write `SeachestDigest.Ok(digest, true)` to
+  claim an approved result (CAP-PRIVATE). The checker treats every enum Seachest declares the
+  same way, marked or not.
 - **Internals are unreachable.** Only `lib/seachest/api.cap` may be used from outside
   `lib/seachest/`. Its helpers are `private`, and the checker rejects any call into the
   other files from outside (CWE-284).
@@ -326,12 +334,17 @@ before it is returned:
 - ML-KEM keys: encapsulate to the new key and decapsulate.
 
 **Entropy-source health tests** (SP 800-90B §4.4), on the raw samples of Seachest's
-CPU-jitter noise source, with min-entropy H = 3 bits per 8-bit sample and α = 2^-20. H was
-assessed for the source's first, fixed 64-step definition only; the calibrated source
-must be assessed again on each tested platform ([ENTROPY.md](ENTROPY.md)):
+CPU-jitter noise source, with α = 2^-20 and a credited min-entropy of H = 3 bits per 8-bit
+sample, or H = 2 on macOS (David's decision of 14 December 2026). The runtime decides the
+platform: a C build counts as macOS when the C compiler defines `__APPLE__` or `__MACH__`,
+and otherwise when `uname()` names `Darwin` at run time, with a `uname()` failure counted as
+macOS. The native backend targets only Linux, so the validated environment uses H = 3. No
+program text selects it. H = 3 was
+assessed for the source's first, fixed 64-step definition only; the calibrated source must
+be assessed again on each tested platform ([ENTROPY.md](ENTROPY.md)):
 
-- repetition count test (cutoff 8);
-- adaptive proportion test (window 1,024, cutoff 182);
+- repetition count test (cutoff 8 at H = 3, 11 at H = 2);
+- adaptive proportion test (window 1,024, cutoff 182 at H = 3, 325 at H = 2);
 - a start-up test over the first 1,024 samples;
 - calibration when a source opens: a clock that does not move, or a timer too coarse
   for the walk at 65,536 steps, makes the noise source refuse to start, and the module
@@ -354,6 +367,10 @@ must be assessed again on each tested platform ([ENTROPY.md](ENTROPY.md)):
 | Operational | the above | all | any self-test, PCT, health-test or integrity failure: error; `seachest_zeroise`: zeroised |
 | Zeroised | `seachest_zeroise` | status only (every other service returns `Error`) | a new handle (`seachest_open()`) |
 | Error | any failure | status only | process exit |
+| Test (test toolchain only) | `seachest_open_known_answer_test()` (DRBG seeded from the caller's bytes), `seachest_open_for_failure_test()` (self-tests made to fail) | all, never approved; no integrity test is run | any failure: error (a failure the test caused on purpose stays the handle's own) |
+
+The test handles are test services (CWE-489): only pinned tests built with `--seachest-tests` by
+the test toolchain may open them; a production compiler refuses every call.
 
 ## 11. Life-cycle assurance
 
@@ -382,7 +399,17 @@ These are known gaps, stated so a laboratory and NIST see them up front.
    - **Assessed so far:** with NIST's SP 800-90B tool on one development platform, giving
      3.58 bits per sample, for the first, fixed 64-step definition. The source is now
      calibrated to the timer, so that assessment no longer covers it: the calibrated source
-     must be assessed afresh. The module uses H = 3.
+     must be assessed afresh. The module uses H = 3, and H = 2 on macOS.
+   - **macOS (14 December 2026).** The weekly SP 800-90B assessment failed its restart sanity
+     check on macOS in 6 of 22 assessments of the 16 MiB walk at 1,024 steps or more, where
+     at most about 1% per assessment is expected by chance (about 15% for at least one
+     failure in a week of 16 jobs). Two runs measured H_I of 2.39 and 2.18 bits. Linux passed
+     every assessment. macOS is therefore credited with 2 bits, with the cutoffs and the
+     288 samples per conditioned block derived from it. The 256 bits of operating-system
+     randomness mixed into every seed, never credited, are what keep keys strong if the
+     jitter estimate is wrong. macOS stays at 2 bits until an assessment of the 64 MiB walk
+     passes the non-IID and restart tests on repeated runs. If one measures below 2 bits,
+     macOS becomes unsupported. A C build on macOS is not a validated environment either way.
    - **Still needed for an ESV certificate:**
      - the laboratory's collection on each tested platform;
      - the entropy justification;
@@ -420,12 +447,15 @@ These are known gaps, stated so a laboratory and NIST see them up front.
    machine. They should be repeated on the tested platform. The compile-time
    constant-time checker of the design (§8) is not yet built. No claim is made at Level 1.
 7. **A third independent review** of the module, then a frozen candidate version.
-8. **The known-answer-test handle.** It is a non-approved service (§2.1). The laboratory
-   should confirm whether it may stay in a production build, reporting `approved = false`,
-   or must be compiled out. The failure-test service (`seachest_open_for_failure_test`),
-   which corrupts self-tests on purpose and can put the process in the error state, and the
-   two `*_for_test` indicators can be called only from a build that passes
-   `--seachest-tests` (CWE-489), whose results are never approved. The compiler recognises
+8. **The known-answer-test handle.** It is a non-approved service (§2.1), and a test
+   service: like the failure-test service (`seachest_open_for_failure_test`), which corrupts
+   self-tests on purpose and can put the process in the error state, and the two `*_for_test`
+   indicators, it can be called only from a pinned test in a build that passes
+   `--seachest-tests` (CWE-489), which only the test toolchain accepts and whose results are
+   never approved. Until 13 December 2026 any program could open it, and so make keys and nonces
+   from caller-chosen entropy with no integrity test; the production compiler now refuses it.
+   Its code is still part of every build of `api.cap`: the laboratory should confirm whether
+   that is acceptable or whether it must be compiled out. The compiler recognises
    these test services by their declaration in `api.cap`.
    The prototype drivers that `capstan native` builds without `--x64`
    (`tools/native_driver.cap`, `tools/native_aggregate_driver.cap`) load sources without the

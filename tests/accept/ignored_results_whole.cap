@@ -1,0 +1,89 @@
+// spec: types.enum types.list types.struct decl.try decl.function
+// Decision 5 of 11 December 2026 (CWE-252): the forms that read every result a container holds,
+// on every path. Each of these is accepted.
+enum Result<T, E> { Ok(T value), Err(E error) }
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+Result<int, string> attempt(int n) {
+    if (n > 100) { return Result.Err("too large"); }
+    return Result.Ok(n);
+}
+// Check every element: the first failure is remembered, and the loop runs to its end.
+int first_failure() {
+    List<Result<int, string>> rs = new List<Result<int, string>>();
+    for (int i = 0; i < 3; i += 1) { rs.push(attempt(i * 60)); }
+    int first = -1;
+    for (int i = 0; i < rs.len(); i += 1) {
+        match (rs[i]) {
+            case Ok(_v) {}
+            case Err(e) {
+                if (first < 0) {
+                    println(e);
+                    first = i;
+                }
+            }
+        }
+    }
+    return first;
+}
+// Or stop early and hand back what is left, whole.
+List<Saved> until_unchanged(List<Saved> input) {
+    List<Saved> rest = new List<Saved>();
+    for (int i = 0; i < input.len(); i += 1) {
+        Saved s = input[i];
+        if (s == Saved.Unchanged) {
+            rest.push(s);
+            return rest;
+        }
+    }
+    return rest;
+}
+int count_unchanged(List<Saved> xs) {
+    int u = 0;
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (xs[i] == Saved.Unchanged) { u += 1; }
+    }
+    return u;
+}
+// A list in a field of a local, iterated by the counting loop over that field.
+struct W { List<Saved> xs; }
+int field_iteration() {
+    W w = new W{xs: new List<Saved>()};
+    w.xs.push(save(1));
+    w.xs.push(save(-1));
+    int c = 0;
+    for (int i = 0; i < w.xs.len(); i += 1) {
+        if (w.xs[i] == Saved.Written) { c += 1; }
+    }
+    return c;
+}
+// A result moved into a parameter's object from a name is passed on to the caller, who reads it.
+void keep(List<Saved> out, Saved s) { out.push(s); }
+int moved_into_parameter() {
+    List<Saved> got = new List<Saved>();
+    Saved s = save(-1);
+    keep(got, s);
+    return count_unchanged(got);
+}
+// A struct that holds results, returned by a call and passed whole to a helper.
+struct Report { Saved status; int n; }
+Report report(int n) { return new Report{status: save(n), n: n}; }
+string describe(Report r) {
+    if (r.status == Saved.Written) { return $"written {r.n}"; }
+    return $"unchanged {r.n}";
+}
+int main() {
+    println($"first failure: {first_failure()}");
+    List<Saved> all = new List<Saved>();
+    all.push(save(1));
+    all.push(save(-1));
+    all.push(save(2));
+    println($"rest: {count_unchanged(until_unchanged(all))}");
+    println($"field: {field_iteration()}");
+    println($"moved: {moved_into_parameter()}");
+    println(describe(report(3)));
+    return 0;
+}

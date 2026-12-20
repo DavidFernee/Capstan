@@ -1,0 +1,29 @@
+// expect: error[CWE-252]: '_xs' has, added by .push(), the Saved that save() returned, and on some path nothing reads it before it is replaced
+// spec: types.enum types.list
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// A result pushed into a local list gives the list the obligation: it must be read.
+enum Result<T, E> { Ok(T value), Err(E error) }
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+Saved? maybe_save(int n) {
+    if (n < 0) { return none; }
+    return save(n);
+}
+Result<Saved, string> checked_save(int n) {
+    if (n > 100) { return Result.Err("too large"); }
+    return Result.Ok(save(n));
+}
+string describe(Saved s) {
+    match (s) {
+        case Written { return "written"; }
+        case Unchanged { return "unchanged"; }
+    }
+}
+int main() {
+    List<Saved> _xs = new List<Saved>();
+    _xs.push(save(1));
+    return 0;
+}

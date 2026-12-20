@@ -2751,6 +2751,7 @@ string prelude_builtin(string f) {
     if (f == "seachest_code_digest") { return "rt_seachest_code_digest"; }
     if (f == "seachest_clock_ns") { return "rt_seachest_clock_ns"; }
     if (f == "seachest_jitter_steps") { return "rt_seachest_jitter_steps"; }
+    if (f == "seachest_darwin") { return "rt_seachest_darwin"; }
     if (f == "secret_env") { return "rt_secret_env"; }
     if (f == "secret_eq") { return "rt_ct_eq"; }
     if (f == "assert") { return "rt_assert"; }
@@ -2889,7 +2890,7 @@ void nx_call(NGen g, Node e) {
             tpush(g, nx_ref(ty_of(e.kids[i])));
         }
         int n2 = e.kids.len();
-        if (f == "bytes_of_list" || f == "byte_buffer" || f == "Bytes.at" || f == "Bytes.slice" || f == "ByteBuffer.at" || f == "ByteBuffer.set" || f == "ByteBuffer.push" || f == "ByteBuffer.append" || f == "c_ident" || f == "c_digits" || f == "dir_read" || f == "dir_list" || f == "args" || f == "taint_char" || f == "$argnat" || f == "read_line" || f == "read_bytes" || f == "secret_env" || f == "env_get" || f == "assert" || f == "os_random_bytes" || f == "seachest_fail_closed" || f == "seachest_process_flags" || f == "seachest_jitter_steps") {
+        if (f == "bytes_of_list" || f == "byte_buffer" || f == "Bytes.at" || f == "Bytes.slice" || f == "ByteBuffer.at" || f == "ByteBuffer.set" || f == "ByteBuffer.push" || f == "ByteBuffer.append" || f == "c_ident" || f == "c_digits" || f == "dir_read" || f == "dir_list" || f == "args" || f == "exit" || f == "taint_char" || f == "$argnat" || f == "read_line" || f == "read_bytes" || f == "secret_env" || f == "env_get" || f == "assert" || f == "os_random_bytes" || f == "seachest_fail_closed" || f == "seachest_process_flags" || f == "seachest_jitter_steps") {
             push_loc(g, e);
             n2 += 1;
         }
@@ -4241,10 +4242,14 @@ void emit_start(NGen g, List<Node> decls) {
     call_l(g, rt_label(g, "init_globals"));
     call_l(g, fn_label(g, "main"));
     bool int_main = false;
-    if (let m = g.c.fns.get("main")) { int_main = ty_of(m).k == TY_INT; }
+    int main_loc = 0;
+    if (let m = g.c.fns.get("main")) { int_main = ty_of(m).k == TY_INT; main_loc = loc_of(m); }
     if (!int_main) { mov_ri(g, RAX, 0); }
     push_r(g, RAX);
-    call_l(g, fn_label(g, "rt_exit"));
+    // A status outside 0..255 stops the program (CWE-681), at main's declaration, as in C.
+    mov_ri(g, RAX, main_loc);
+    push_r(g, RAX);
+    call_l(g, fn_label(g, "rt_main_status"));
 }
 
 void elf_u16(List<int> o, int v) {
