@@ -1279,9 +1279,21 @@ static void test_gc_stack_bounds(void) {
 
 /* #1190: a collection the allocator starts does not treat a word in the collector's own frame
    as a root. The test plants the address of a dropped large object there (the collector keeps
-   it in a volatile local for the whole collection); the object must be freed. A collection
-   started directly (cap_gc_collect, no allocator entry) still scans its own frame, which only
-   keeps more alive. */
+   it in a volatile local for the whole collection). Two checks:
+     - structural, in every build: the collection's stack scan began above the planted word;
+     - observed, in builds without AddressSanitizer: the object is freed. Under ASan the
+       observation failed once on CI (gcc 15, -O1) and passed on another run of the same sources:
+       ASan's stack redzones are never cleared, so a stale copy of the address can survive in one
+       above the scan base, in the program's own stack, where a conservative scan rightly counts
+       it. Without ASan the test clears the stack below itself first, and the observation is
+       deterministic. The structural check is what decides under ASan.
+   A collection started directly (cap_gc_collect, no allocator entry) still scans its own frame,
+   which only keeps more alive. */
+#if defined(CAP_ASAN)
+#define GC_OBSERVE_FREED 0
+#else
+#define GC_OBSERVE_FREED 1
+#endif
 #define COLLECTOR_WORD_MASK ((uintptr_t)0x5a5a5a5a5a5a5a5aULL)
 static uintptr_t collector_word_disguised;
 static uintptr_t plant_collector_word(void) { return collector_word_disguised ^ COLLECTOR_WORD_MASK; }
@@ -1328,7 +1340,9 @@ static void test_gc_collector_frame_not_a_root(void) {
     allocate_small_to_collect();
     cap_gc.stress = 0;
     cap_gc_test_collector_word_hook = NULL;
-    CHECK(!large_object_present(collector_word_disguised));
+    CHECK(cap_gc_test_scan_base != NULL);
+    CHECK(cap_gc_test_collector_word_at < (uintptr_t)cap_gc_test_scan_base);
+    if (GC_OBSERVE_FREED) CHECK(!large_object_present(collector_word_disguised));
     CHECK(cap_gc_entry_low == NULL);
     /* Started directly, with no allocator entry: scanned from the collector's own frame, the
        planted word keeps the object (the conservative fallback); the next collection frees it. */
@@ -1336,6 +1350,7 @@ static void test_gc_collector_frame_not_a_root(void) {
     cap_gc_test_collector_word_hook = plant_collector_word;
     cap_gc_collect();
     cap_gc_test_collector_word_hook = NULL;
+    CHECK(cap_gc_test_scan_base == NULL);
     CHECK(large_object_present(collector_word_disguised));
     cap_gc.stress = stress;
     cap_gc.stress_count = count;
@@ -1404,7 +1419,7 @@ static void test_gc_register_root_at_allocator_entry(void) {
         cap_gc.stress_count = 0;
         (void)held_in_register_across_allocation(e, 0, which);
         cap_gc.stress = 0;
-        CHECK(!large_object_present(e));
+        if (GC_OBSERVE_FREED) CHECK(!large_object_present(e));   /* see GC_OBSERVE_FREED */
     }
     cap_gc.stress = stress;
     cap_gc.stress_count = count;
