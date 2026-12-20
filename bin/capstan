@@ -170,30 +170,28 @@ case "$cmd" in
       prog="${files[0]}"
       [[ -f "$prog" && -x "$prog" ]] || { echo "capstan $cmd: $prog is neither a .cap file nor an executable" >&2; exit 2; }
       [[ "$prog" == */* ]] || prog="./$prog"
-      if [[ "$dry_run" != 1 && -f "$ROOT/tools/aslr_dep_check.py" ]]; then
+      if [[ "$dry_run" != 1 ]]; then
+        # A native-backend image (recognised by its exact layout, tools/native_image.py) is
+        # checked as one (--native accepts its ET_EXEC); anything else as a C-backend program.
         check_args=()
-        if [[ "$(head -c 18 -- "$prog" | od -An -tx1 | tr -d ' \n')" == 7f454c46020101*0200 ]]; then check_args=(--native); fi
+        if python3 -I -S "$ROOT/tools/native_image.py" "$prog" 2>/dev/null; then check_args=(--native); fi
         python3 -I -S "$ROOT/tools/aslr_dep_check.py" ${check_args[@]+"${check_args[@]}"} "$prog" || {
-          echo "capstan $cmd: $prog lacks ASLR or DEP, so it is not started" >&2; exit 1; }
+          echo "capstan $cmd: $prog lacks ASLR or DEP, so it is not started; to fix it, build it with capstan build or capstan native --x64, or give capstan $cmd the .cap files" >&2; exit 1; }
       fi
     elif [[ "$dry_run" == 1 ]]; then
       # --dry-run compiles nothing: the program is named PROGRAM in what is printed.
       prog=PROGRAM
       echo "# PROGRAM: built from ${files[*]} as capstan build builds, with $([[ "$cmd" == debug ]] && echo "-Og -g" || echo "-O2 -g -fno-omit-frame-pointer")"
     else
-      # Built as `capstan build` builds, with the same compiler and hardening, plus debugging
-      # information: -Og for the debugger (it still optimises, so _FORTIFY_SOURCE stays in
-      # force), -O2 with frame pointers for the profiler (the code measured is the code
+      # Built as `capstan build` builds: linked by tools/capstan-cc with the same hardening and
+      # then checked by check_output, with debugging information added. -Og for the debugger
+      # (it still optimises, so _FORTIFY_SOURCE stays in force where capstan-cc uses it, on
+      # macOS), -O2 with frame pointers for the profiler (the code measured is the code
       # `capstan build` makes).
       if [[ "$cmd" == debug ]]; then tool_cflags="${CFLAGS/-O2/-Og} -g"; else tool_cflags="$CFLAGS -g -fno-omit-frame-pointer"; fi
       "$CAPSTANC" build -o "$tmp/out.c" --stdlib "$STDLIB" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
-      # Until the driver's static-pie link (#1171) and post-link check (#1161) are on main, these
-      # two steps follow whichever the driver has; once both are, they become unconditional
-      # (need_link_cc; "$LINK_CC" ...; check_output), as for `capstan build`.
-      link_cc="$CC"
-      if declare -F need_link_cc >/dev/null; then need_link_cc; link_cc="$LINK_CC"; fi
-      "$link_cc" $tool_cflags $HARDEN_FLAGS "$tmp/out.c" -o "$tmp/prog"
-      if declare -F check_output >/dev/null; then check_output "$tmp/prog"; fi
+      "${LINK[@]}" $tool_cflags "$tmp/out.c" -o "$tmp/prog"
+      check_output "$tmp/prog"
       prog="$tmp/prog"
     fi
     # shell-quote for the debugger's exec-wrapper, which gdb runs with the shell
@@ -252,7 +250,16 @@ GDB
       [[ "$cmd" == debug ]] || { printf '%q ' perf report -i; printf '%q\n' "$data"; }
       exit 0
     fi
-    command -v "${tool[0]}" >/dev/null || { echo "capstan $cmd: ${tool[0]} is not installed" >&2; exit 2; }
+    if ! command -v "${tool[0]}" >/dev/null; then
+      case "${tool[0]}" in
+        gdb) hint="Debian and Ubuntu: apt-get install gdb; Fedora: dnf install gdb; or use --debugger lldb" ;;
+        lldb) hint="macOS: xcode-select --install; Debian and Ubuntu: apt-get install lldb" ;;
+        perf) hint="Debian and Ubuntu: apt-get install linux-tools-common linux-tools-\$(uname -r); Fedora: dnf install perf" ;;
+        *) hint="install it" ;;
+      esac
+      echo "capstan $cmd: ${tool[0]} is not installed; to fix it, $hint" >&2
+      exit 2
+    fi
     status=0
     "${tool[@]}" || status=$?
     if [[ "$cmd" == profile ]]; then

@@ -1549,7 +1549,9 @@ itself**. That is all they guarantee:
 
 - The protections are enforced by the program's own start-up check, which is the backstop.
 - The settings below are only defaults. A debugger's scripts, or its user, can change them
-  again, and the program then refuses to run.
+  again: a hostile `~/.gdbinit` (a `hook-run`) or `~/.lldbinit` (an alias of `run`), for
+  example. The program then refuses to run with status 104, and the test suite checks both
+  cases.
 - Any debugger can step past an in-process check once the program is running, as it can step
   past any other code.
 
@@ -1557,10 +1559,13 @@ What the commands do:
 
 - **What they run.** Given `.cap` files, they build the program as `capstan build` does, with
   the same compiler, hardening flags and post-link check, adding debugging information. For
-  `debug` that is `-Og -g`: it still optimises, so `_FORTIFY_SOURCE` stays in force. For
+  `debug` that is `-Og -g`: it still optimises, so `_FORTIFY_SOURCE` stays in force where the
+  driver uses it (macOS; musl ignores it). For
   `profile` it is `-O2 -g -fno-omit-frame-pointer`. Given one executable that is not a `.cap`
   file (from `capstan build -o` or `capstan native --x64 -o`), they run it as it is, once the
-  driver's post-link check has passed it.
+  driver's post-link check has passed it. A native-backend image is recognised by its exact
+  layout (`tools/native_image.py`) and checked as one. Anything else is checked as a C-backend
+  program, so a C program linked `-static -no-pie` is refused before it starts.
 - **The launcher.** The program is started through `bin/capstan-launch`, as by `capstan run`, so
   the directories its arguments name are passed already open (`host_arg_directory`,
   `host_arg_parent`).

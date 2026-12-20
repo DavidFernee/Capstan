@@ -31,8 +31,9 @@ LAUNCH = str(ROOT / "bin" / "capstan-launch")
 FORBIDDEN = ("disable-randomization on", "disable-aslr true", "setarch", "ADDR_NO_RANDOMIZE", "personality")
 
 
-def capstan(*args: str, timeout: float = 300, env: dict | None = None) -> subprocess.CompletedProcess:
-    return subprocess.run([CAPSTAN, *args], capture_output=True, text=True, timeout=timeout, env=env)
+def capstan(*args: str, timeout: float = 300, env: dict | None = None, stdin: str | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run([CAPSTAN, *args], capture_output=True, text=True, timeout=timeout, env=env,
+                          input=stdin, stdin=None if stdin is not None else subprocess.DEVNULL)
 
 
 def main() -> int:
@@ -127,7 +128,8 @@ def main() -> int:
         home = tmp / "home"
         home.mkdir()
         (home / ".gdbinit").write_text("set disable-randomization on\ndefine hook-run\nset disable-randomization on\nend\n")
-        (home / ".lldbinit").write_text("settings set target.disable-aslr true\n")
+        (home / ".lldbinit").write_text("settings set target.disable-aslr true\ncommand unalias run\n"
+                                        "command alias run process launch --disable-aslr true --\n")
         hostile = dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home))
         if platform.system() == "Linux" and shutil.which("gdb"):
             d = tmp / "d"
@@ -175,6 +177,51 @@ def main() -> int:
                     passed += 1
         else:
             notes.append("skip  debug --batch under lldb: lldb is not installed here (the command line is checked above)")
+        # Interactive use reads the init files. A hostile one can turn randomisation off again
+        # (gdb: a hook-run; lldb: run aliased to launch with ASLR disabled), and then the
+        # program's own start-up check is the backstop: it refuses to run, status 104.
+        built = tmp / "built"
+        if capstan("build", "-o", str(built), str(tools_dir / "debug_target.cap")).returncode != 0:
+            failures.append("capstan build of debug_target.cap failed")
+        else:
+            if platform.system() == "Linux" and shutil.which("gdb"):
+                r = capstan("debug", str(built), "--", str(tmp), "x", env=hostile, stdin="run\nprint $_exitcode\nquit\n")
+                out = r.stdout + r.stderr
+                if "= 104" not in out or "refusing to run" not in out:
+                    failures.append(f"interactive gdb with a hostile ~/.gdbinit: the program was not refused (104): {out[-600:]}")
+                else:
+                    passed += 1
+            if shutil.which("lldb") and platform.system() in ("Linux", "Darwin"):
+                r = capstan("debug", "--debugger", "lldb", str(built), "--", str(tmp), "x", env=hostile,
+                            stdin="script lldb.debugger.SetAsync(False)\nrun\nquit\n")
+                out = r.stdout + r.stderr
+                if "status = 104" not in out or "refusing to run" not in out:
+                    failures.append(f"interactive lldb with a hostile ~/.lldbinit: the program was not refused (104): {out[-600:]}")
+                else:
+                    passed += 1
+        # A ready-built ET_EXEC is checked as a native image only if it is one: a native
+        # executable is started; a C program linked -static -no-pie is refused before it starts.
+        if platform.system() == "Linux" and platform.machine() == "x86_64" and shutil.which("gdb"):
+            nat = tmp / "nat"
+            r = subprocess.run([CAPSTAN, "native", "--x64", "-o", str(nat), "tests/tools/read_arg_file.cap"], cwd=ROOT,
+                               capture_output=True, text=True)
+            if r.returncode != 0:
+                failures.append(f"capstan native --x64 failed: {r.stderr.strip()[-300:]}")
+            else:
+                r = capstan("debug", "--batch", str(nat), "--", "/proc/self/personality")
+                if r.returncode != 0 or not r.stdout.lstrip().startswith(("Disabling", "0")) or "00000000" not in r.stdout:
+                    failures.append(f"debug --batch of a native executable: status {r.returncode}: {(r.stdout + r.stderr)[-400:]}")
+                else:
+                    passed += 1
+            if shutil.which("musl-gcc"):
+                (tmp / "nopie.c").write_text("int main(void) { return 0; }\n")
+                nopie = tmp / "nopie"
+                if subprocess.run(["musl-gcc", "-static", "-no-pie", str(tmp / "nopie.c"), "-o", str(nopie)]).returncode == 0:
+                    r = capstan("debug", "--batch", str(nopie))
+                    if r.returncode != 1 or "not started" not in r.stderr:
+                        failures.append(f"debug of a -static -no-pie C program: status {r.returncode}, expected a refusal before it starts: {r.stderr[-300:]}")
+                    else:
+                        passed += 1
         if not shutil.which("perf"):
             notes.append("skip  profile under perf: perf is not installed (the command line is checked above)")
 
