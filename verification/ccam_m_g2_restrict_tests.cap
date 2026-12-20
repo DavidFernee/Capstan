@@ -480,6 +480,11 @@ test "v0.2-M G2-4: Seachest's test services are refused outside Seachest (N1, CW
     Prog other = test_service_call("seachest_open_for_failure_test", "");
     other.p.functions[1].module = "other";
     assert(verdict(other.p) == "ok");
+    // A name without the `test` suffix is not a test service (second re-review): refused only by
+    // the pin, as any service of api.cap is here.
+    assert(verdict(test_service_call("seachest_open_for_failure", "").p) == "module_not_pinned");
+    // Nor is one without the `seachest_` prefix.
+    assert(verdict(test_service_call("crypto_open_for_failure_test", "").p) == "module_not_pinned");
     // An ordinary service of api.cap is refused only by the pin (production pins none).
     assert(verdict(test_service_call("seachest_self_test", "").p) == "module_not_pinned");
 }

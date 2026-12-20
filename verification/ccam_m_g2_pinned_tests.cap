@@ -374,20 +374,46 @@ test "v0.2-M G2-4c: init is never in a reserved module (review of the stack, 7)"
     assert(halts(run(g.p), 3));
 }
 
-test "v0.2-M G2-4: the test toolchain admits Seachest's test services to test functions only (N1)" {
-    // This file runs with the test toolchain's pins: a test function may call them; any other
-    // function outside Seachest may not (CWE-489).
+// The pinned Seachest test modules of this file's table (tests/run.sh passes them to
+// tools/privileged_table.py as --seachest-tests and --seachest-test-services): main, a test
+// function, is put in one of them and calls one service.
+Prog pinned_test_caller(string module, string service) {
+    Prog g = seachest_prog(service);
+    g.f.module = module;
+    g.f.role = "test";
+    return g;
+}
+
+test "v0.2-M G2-4: only pinned Seachest test modules may call its test services (N1)" {
+    // Second re-review: the source admits them only to files pinned as Seachest's tests or as
+    // users of its test services, in a --seachest-tests build. So a test function in an
+    // ordinary module is refused, even in the test toolchain, and so is any other function.
+    assert(ccam_seachest_test_module("tests/seachest/api/api_test.cap"));
+    assert(!ccam_seachest_test_module("main"));
     List<string> services = test_services();
+    CCAMMValidation v = ccam_m_validate(seachest_prog(services[0]).p);
     for (int i = 0; i < services.len(); i += 1) {
         Prog g = seachest_prog(services[i]);
-        CCAMMValidation v = ccam_m_validate(g.p);
+        v = ccam_m_validate(g.p);
         assert(!v.ok && v.error == "seachest_test_service" && v.function == 0 && v.pc == 0);
         g.f.role = "test";
-        assert(verdict(g.p) == "ok");
-        assert(halts(run(g.p), 6));
+        v = ccam_m_validate(g.p);
+        assert(!v.ok && v.error == "seachest_test_service" && v.function == 0 && v.pc == 0);
     }
+    // A test function in a pinned Seachest test module: admitted, from either list.
+    Prog g = pinned_test_caller("tests/seachest/api/api_test.cap", "seachest_open_for_failure_test");
+    assert(verdict(g.p) == "ok");
+    assert(halts(run(g.p), 6));
+    g = pinned_test_caller("tests/aldis/p4_kat.cap", "seachest_open_known_answer_test");
+    assert(verdict(g.p) == "ok");
+    assert(halts(run(g.p), 6));
+    // The same module, but not a test function: refused.
+    g = pinned_test_caller("tests/seachest/api/api_test.cap", "seachest_open_for_failure_test");
+    g.f.role = "";
+    v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "seachest_test_service" && v.function == 0 && v.pc == 0);
     // From Seachest's own code, any function may: main calls api.cap's self check.
-    Prog g = seachest_prog("seachest.self_check");
+    g = seachest_prog("seachest.self_check");
     assert(verdict(g.p) == "ok");
     assert(halts(run(g.p), 6));
 }
