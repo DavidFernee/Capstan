@@ -165,8 +165,9 @@ case "$cmd" in
     [[ ${#files[@]} -gt 0 ]] || { echo "usage: capstan $cmd (file.cap... | program) [-- program args]" >&2; exit 2; }
     if [[ ${#files[@]} -eq 1 && "${files[0]}" != *.cap ]]; then
       # A program already built (capstan build, capstan native --x64): run as it is, once the
-      # driver's post-link check, where it has one, has passed it (ET_EXEC is the native
-      # backend's executable, which that check takes with --native).
+      # driver's post-link check has passed it. On macOS it keeps its own signature, without
+      # get-task-allow, so lldb may not be able to attach to it: give `capstan debug` the .cap
+      # files instead.
       prog="${files[0]}"
       [[ -f "$prog" && -x "$prog" ]] || { echo "capstan $cmd: $prog is neither a .cap file nor an executable" >&2; exit 2; }
       [[ "$prog" == */* ]] || prog="./$prog"
