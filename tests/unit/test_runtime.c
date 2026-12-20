@@ -1389,39 +1389,164 @@ static void test_gc_collector_frame_not_a_root(void) {
 
 /* A pointer the program holds only in a callee-saved register when it calls the allocator is
    a root of the collection that allocation starts: the allocator's entry frame spills it. The
-   object is reached only through the register (its address is otherwise kept disguised). */
-#if defined(__x86_64__) || defined(__aarch64__)
-/* Two callee-saved registers, so that a register the entry happens to save for its own use
-   cannot make the test pass by chance (review of #1191). */
-#if defined(__x86_64__)
-#define HELD_REG "rbx"
-#define HELD_REG2 "r12"
+   object is reached only through the register (its address is otherwise kept disguised).
+
+   The routine that holds it is written in assembly, so that no optimisation level can move the
+   pointer to the stack (at -O0 a C register variable lives in its frame; Apple clang -O0 kept a
+   copy there, on CI). held_regs(disguised, mask, mode, clear, alloc) puts disguised ^ mask in one
+   callee-saved register (mode 1: rbx or x19; mode 2: r12 or x28; mode 0: none, the control),
+   with no other copy anywhere, calls clear() and then alloc(), and returns that register's value
+   disguised again (0 in mode 0). Two registers, so that a register the entry happens to save for
+   its own use cannot make the test pass by chance (review of #1191).
+   The test clears the stack below itself just before each call, so that no frame between it and
+   the allocator's entry (the C wrapper below, at -O0 especially) can hold a stale copy of the
+   address left there by dropped_large_object at the same depth (review of #1191).
+   With the entry's spill removed, the test fails with gcc and clang at -O0, and with clang at -O1
+   to -O3; with gcc at -O1 to -O3 the freed object's memory is reused first and the runtime stops
+   in an earlier test. Under ASan the stack cannot be cleared that way (redzones), so the plain
+   builds are the ones that tell. */
+#if defined(__APPLE__)
+#define HELD_REGS_SYM "_capstan_test_held_regs"
+#define HELD_REGS_TYPE ""
+#define HELD_REGS_SIZE ""
+#define HELD_REGS_SECTION ".pushsection __TEXT,__text,regular,pure_instructions\n"
 #else
-#define HELD_REG "x19"
-#define HELD_REG2 "x28"
+#define HELD_REGS_SYM "capstan_test_held_regs"
+#define HELD_REGS_TYPE ".type " HELD_REGS_SYM ", %function\n"
+#define HELD_REGS_SIZE ".size " HELD_REGS_SYM ", .-" HELD_REGS_SYM "\n"
+#define HELD_REGS_SECTION ".pushsection .text\n"
 #endif
+uintptr_t capstan_test_held_regs(uintptr_t disguised, uintptr_t mask, uintptr_t mode,
+                                 void (*clear)(void), void (*alloc)(void));
+#if defined(__x86_64__)
+/* System V: arguments in rdi, rsi, rdx, rcx, r8; rbx, rbp, r12-r15 callee-saved. */
+__asm__(
+    HELD_REGS_SECTION
+    ".p2align 4\n"
+    ".globl " HELD_REGS_SYM "\n"
+    HELD_REGS_TYPE
+    HELD_REGS_SYM ":\n"
+    "    .cfi_startproc\n"
+    "    pushq %rbx\n"
+    "    .cfi_adjust_cfa_offset 8\n"
+    "    .cfi_rel_offset %rbx, 0\n"
+    "    pushq %r12\n"
+    "    .cfi_adjust_cfa_offset 8\n"
+    "    .cfi_rel_offset %r12, 0\n"
+    "    pushq %r13\n"
+    "    .cfi_adjust_cfa_offset 8\n"
+    "    .cfi_rel_offset %r13, 0\n"
+    "    pushq %r14\n"
+    "    .cfi_adjust_cfa_offset 8\n"
+    "    .cfi_rel_offset %r14, 0\n"
+    "    pushq %r15\n"                    /* five pushes: rsp is 16-byte aligned for the calls */
+    "    .cfi_adjust_cfa_offset 8\n"
+    "    .cfi_rel_offset %r15, 0\n"
+    "    movq %rsi, %r13\n"               /* mask */
+    "    movq %rdx, %r14\n"               /* mode */
+    "    movq %r8, %r15\n"                /* alloc */
+    "    xorl %ebx, %ebx\n"
+    "    xorl %r12d, %r12d\n"
+    "    movq %rdi, %rax\n"
+    "    xorq %rsi, %rax\n"               /* the pointer, in rax only */
+    "    cmpq $1, %r14\n"
+    "    jne 1f\n"
+    "    movq %rax, %rbx\n"
+    "1:  cmpq $2, %r14\n"
+    "    jne 2f\n"
+    "    movq %rax, %r12\n"
+    "2:  xorl %eax, %eax\n"               /* now in rbx or r12 only (or nowhere) */
+    "    callq *%rcx\n"                   /* clear() */
+    "    callq *%r15\n"                   /* alloc(): collects */
+    "    xorl %eax, %eax\n"
+    "    cmpq $1, %r14\n"
+    "    jne 3f\n"
+    "    movq %rbx, %rax\n"
+    "    xorq %r13, %rax\n"
+    "3:  cmpq $2, %r14\n"
+    "    jne 4f\n"
+    "    movq %r12, %rax\n"
+    "    xorq %r13, %rax\n"
+    "4:  xorl %ebx, %ebx\n"
+    "    xorl %r12d, %r12d\n"
+    "    popq %r15\n"
+    "    .cfi_adjust_cfa_offset -8\n"
+    "    popq %r14\n"
+    "    .cfi_adjust_cfa_offset -8\n"
+    "    popq %r13\n"
+    "    .cfi_adjust_cfa_offset -8\n"
+    "    popq %r12\n"
+    "    .cfi_adjust_cfa_offset -8\n"
+    "    popq %rbx\n"
+    "    .cfi_adjust_cfa_offset -8\n"
+    "    retq\n"
+    "    .cfi_endproc\n"
+    HELD_REGS_SIZE
+    ".popsection\n");
+#define HAVE_HELD_REGS 1
+#elif defined(__aarch64__)
+/* AAPCS64 (Linux and Apple): arguments in x0-x4; x19-x28, x29 callee-saved; x18 untouched. */
+__asm__(
+    HELD_REGS_SECTION
+    ".p2align 2\n"
+    ".globl " HELD_REGS_SYM "\n"
+    HELD_REGS_TYPE
+    HELD_REGS_SYM ":\n"
+    "    .cfi_startproc\n"
+    "    stp x29, x30, [sp, #-64]!\n"
+    "    .cfi_def_cfa_offset 64\n"
+    "    .cfi_offset x29, -64\n"
+    "    .cfi_offset x30, -56\n"
+    "    mov x29, sp\n"
+    "    stp x19, x20, [sp, #16]\n"
+    "    .cfi_offset x19, -48\n"
+    "    .cfi_offset x20, -40\n"
+    "    stp x21, x22, [sp, #32]\n"
+    "    .cfi_offset x21, -32\n"
+    "    .cfi_offset x22, -24\n"
+    "    stp x27, x28, [sp, #48]\n"
+    "    .cfi_offset x27, -16\n"
+    "    .cfi_offset x28, -8\n"
+    "    mov x20, x1\n"                   /* mask */
+    "    mov x27, x2\n"                   /* mode */
+    "    mov x21, x3\n"                   /* clear */
+    "    mov x22, x4\n"                   /* alloc */
+    "    mov x19, xzr\n"
+    "    mov x28, xzr\n"
+    "    eor x9, x0, x1\n"                /* the pointer, in x9 only */
+    "    cmp x27, #1\n"
+    "    csel x19, x9, x19, eq\n"
+    "    cmp x27, #2\n"
+    "    csel x28, x9, x28, eq\n"
+    "    mov x9, xzr\n"                   /* now in x19 or x28 only (or nowhere) */
+    "    blr x21\n"                       /* clear() */
+    "    blr x22\n"                       /* alloc(): collects */
+    "    mov x0, xzr\n"
+    "    cmp x27, #1\n"
+    "    eor x9, x19, x20\n"
+    "    csel x0, x9, x0, eq\n"
+    "    cmp x27, #2\n"
+    "    eor x9, x28, x20\n"
+    "    csel x0, x9, x0, eq\n"
+    "    mov x9, xzr\n"
+    "    ldp x27, x28, [sp, #48]\n"
+    "    ldp x21, x22, [sp, #32]\n"
+    "    ldp x19, x20, [sp, #16]\n"
+    "    ldp x29, x30, [sp], #64\n"
+    "    .cfi_def_cfa_offset 0\n"
+    "    ret\n"
+    "    .cfi_endproc\n"
+    HELD_REGS_SIZE
+    ".popsection\n");
+#define HAVE_HELD_REGS 1
+#endif
+
+#if defined(HAVE_HELD_REGS)
 __attribute__((noinline)) static uintptr_t held_in_register_across_allocation(uintptr_t disguised, int keep, int which) {
-    uintptr_t out;
-    if (which == 0) {
-        register uintptr_t held __asm__(HELD_REG) = disguised ^ COLLECTOR_WORD_MASK;
-        __asm__ __volatile__("" : "+r"(held));  /* the only copy is in the register */
-        if (!keep) held = 0;                    /* the control: nothing holds it */
-        __asm__ __volatile__("" : "+r"(held));
-        clear_stack_below();
-        allocate_small_to_collect();            /* collects: stress is 1 */
-        __asm__ __volatile__("" : "+r"(held));
-        out = held ^ COLLECTOR_WORD_MASK;      /* disguised again before it leaves the register */
-    } else {
-        register uintptr_t held2 __asm__(HELD_REG2) = disguised ^ COLLECTOR_WORD_MASK;
-        __asm__ __volatile__("" : "+r"(held2));
-        if (!keep) held2 = 0;
-        __asm__ __volatile__("" : "+r"(held2));
-        clear_stack_below();
-        allocate_small_to_collect();
-        __asm__ __volatile__("" : "+r"(held2));
-        out = held2 ^ COLLECTOR_WORD_MASK;
-    }
-    return out;
+    uintptr_t mode = keep ? (uintptr_t)(which + 1) : 0;
+    uintptr_t out = capstan_test_held_regs(disguised, COLLECTOR_WORD_MASK, mode, clear_stack_below,
+                                           allocate_small_to_collect);
+    return keep ? out : disguised;
 }
 
 __attribute__((noinline)) static int disguised_bytes_intact(uintptr_t disguised) {
@@ -1439,6 +1564,7 @@ static void test_gc_register_root_at_allocator_entry(void) {
         uintptr_t d = dropped_large_object(n);
         cap_gc.stress = 1;
         cap_gc.stress_count = 0;
+        clear_stack_below();
         uintptr_t back = held_in_register_across_allocation(d, 1, which);
         cap_gc.stress = 0;
         CHECK(back == d);
@@ -1450,6 +1576,7 @@ static void test_gc_register_root_at_allocator_entry(void) {
         watch_disguised(e, n);
         cap_gc.stress = 1;
         cap_gc.stress_count = 0;
+        clear_stack_below();
         (void)held_in_register_across_allocation(e, 0, which);
         cap_gc.stress = 0;
         check_freed_or_entry_residual(e, (uintptr_t)&test_frame, __LINE__);
