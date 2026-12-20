@@ -1279,9 +1279,15 @@ static void test_gc_stack_bounds(void) {
 
 /* #1190: a collection the allocator starts does not treat a word in the collector's own frame
    as a root. The test plants the address of a dropped large object there (the collector keeps
-   it in a volatile local for the whole collection); the object must be freed. A collection
-   started directly (cap_gc_collect, no allocator entry) still scans its own frame, which only
-   keeps more alive. */
+   it in a volatile local for the whole collection). Two checks:
+     - structural, in every build: the collection's stack scan began above the planted word;
+     - observed: the object is freed.
+   The observation once failed under ASan with gcc 15 (and reproduces with gcc 13 and 14 at -O0
+   under ASan): the stale address was in the part of the entry's jmp_buf that setjmp does not
+   write, which cap_gc_alloc_collecting now clears first. The structural check alone would not
+   notice a scan that records the base but begins elsewhere; the observation does.
+   A collection started directly (cap_gc_collect, no allocator entry) still scans its own frame,
+   which only keeps more alive. */
 #define COLLECTOR_WORD_MASK ((uintptr_t)0x5a5a5a5a5a5a5a5aULL)
 static uintptr_t collector_word_disguised;
 static uintptr_t plant_collector_word(void) { return collector_word_disguised ^ COLLECTOR_WORD_MASK; }
@@ -1328,6 +1334,8 @@ static void test_gc_collector_frame_not_a_root(void) {
     allocate_small_to_collect();
     cap_gc.stress = 0;
     cap_gc_test_collector_word_hook = NULL;
+    CHECK(cap_gc_test_scan_base != NULL);
+    CHECK(cap_gc_test_collector_word_at < (uintptr_t)cap_gc_test_scan_base);
     CHECK(!large_object_present(collector_word_disguised));
     CHECK(cap_gc_entry_low == NULL);
     /* Started directly, with no allocator entry: scanned from the collector's own frame, the
@@ -1336,6 +1344,7 @@ static void test_gc_collector_frame_not_a_root(void) {
     cap_gc_test_collector_word_hook = plant_collector_word;
     cap_gc_collect();
     cap_gc_test_collector_word_hook = NULL;
+    CHECK(cap_gc_test_scan_base == NULL);
     CHECK(large_object_present(collector_word_disguised));
     cap_gc.stress = stress;
     cap_gc.stress_count = count;

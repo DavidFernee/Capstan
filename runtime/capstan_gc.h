@@ -270,6 +270,11 @@ static void (*cap_gc_test_secret_wipe_hook)(const void *, size_t) = NULL;
 /* Gives a word that a collection keeps in its own frame for its whole length, as a spilled
    register or a local of the collector can hold the address of a dropped object (#1190). */
 static uintptr_t (*cap_gc_test_collector_word_hook)(void) = NULL;
+/* Where the last collection kept the hook's word, and where its stack scan began (NULL when it
+   scanned from its own frame, with no allocator entry): the word is outside the scan exactly
+   when it lies below that base. */
+static uintptr_t cap_gc_test_collector_word_at = 0;
+static char *cap_gc_test_scan_base = NULL;
 #endif
 
 static void cap_gc_report(void) {
@@ -1087,8 +1092,14 @@ CAP_NO_SANITIZE static void cap_gc_mark_roots(CapHeap *h, char *regs, size_t nre
         if ((uintptr_t)cap_gc_entry_low < (uintptr_t)cap_gc_stack_low ||
             (uintptr_t)cap_gc_entry_low >= (uintptr_t)cap_gc.stack_top)
             cap_panic("allocator entry frame outside the thread stack", "CWE-682", 0);
+#ifdef CAP_GC_TESTING
+        cap_gc_test_scan_base = cap_gc_entry_low;
+#endif
         cap_gc_scan(cap_gc_entry_low, cap_gc.stack_top);
     } else {
+#ifdef CAP_GC_TESTING
+        cap_gc_test_scan_base = NULL;
+#endif
         cap_gc_scan(regs, regs + nregs);
         cap_gc_scan_stack();
     }
@@ -1120,9 +1131,11 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
     CapHeap *h = &cap_gc;
     jmp_buf regs;                       /* spill callee-saved registers onto the stack */
     __builtin_unwind_init();
+    memset(&regs, 0, sizeof regs);      /* setjmp leaves part of it unwritten (cap_gc_alloc_collecting) */
     setjmp(regs);
 #ifdef CAP_GC_TESTING
     volatile uintptr_t test_collector_word = cap_gc_test_collector_word_hook ? cap_gc_test_collector_word_hook() : 0;
+    cap_gc_test_collector_word_at = (uintptr_t)&test_collector_word;
 #endif
     h->collections = cap_gc_saturating_add(h->collections, 1);
     if (h->nlarge) qsort(h->large, h->nlarge, sizeof(CapLarge), cap_gc_large_cmp);
@@ -1364,6 +1377,10 @@ CAP_NO_SANITIZE static void *cap_gc_alloc_below_entry(size_t n, int atomic) {
 CAP_NO_SANITIZE static void *cap_gc_alloc_collecting(size_t n, int atomic) {
     jmp_buf regs;
     __builtin_unwind_init();
+    /* setjmp writes only part of a jmp_buf (glibc leaves __saved_mask, 128 bytes, untouched), and
+       the rest is scanned with this frame: cleared first, it cannot hold an address an earlier,
+       deeper frame left there (review of #1191). */
+    memset(&regs, 0, sizeof regs);
     setjmp(regs);
     void *p = cap_gc_alloc_below_entry(n, atomic);
     __asm__ __volatile__("" : : "r"(&regs) : "memory");   /* regs stays live, and in this frame */
