@@ -50,6 +50,8 @@ section 2b), so that the validator and the compiler read one source of truth:
                                 for that module, or "" (PINS: "module digest" lines; the lowering
                                 of step 2.1 will produce it; until then there are none)
     ccam_test_toolchain()       true only in the test toolchain's table
+    ccam_seachest_test_module(name)  whether name is a module pinned as Seachest's tests or as a
+                                user of its test services; only in the test toolchain's table
 
 A module is privileged by its text, never by its path: the paths below are comments. The same
 text pinned under two lists gets the union of their privileges. The output is deterministic
@@ -71,7 +73,15 @@ GROUPS = {"--compiler": PRIV_ALL, "--file-bytes": PRIV_FILE_BYTES, "--json-text"
           "--test-modules": PRIV_ALL << 8, "--net-receive-tests": PRIV_NET_RECEIVE << 8}
 
 
-def ccam_text(paths, pins_file, test_toolchain=False):
+# The repository root: CCAM module names are paths relative to it, however the tool was called.
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def ccam_module(path):
+    return os.path.relpath(os.path.abspath(path), ROOT).replace(os.sep, "/")
+
+
+def ccam_text(paths, pins_file, test_toolchain=False, seachest_tests=()):
     pins = {}
     if pins_file:
         for raw in open(pins_file, encoding="utf-8"):
@@ -91,7 +101,7 @@ def ccam_text(paths, pins_file, test_toolchain=False):
         "// reserved, and valid only if its fragment is pinned.",
         "export bool ccam_privileged_path(string name) {",
     ]
-    for path in sorted(set(paths)):
+    for path in sorted({ccam_module(p) for p in paths}):
         lines.append('    if (name == "%s") { return true; }' % path)
     lines += ["    return false;", "}", "",
               "// The SHA-256 of the canonical CCAM fragment pinned for module, or \"\" if none is.",
@@ -101,7 +111,16 @@ def ccam_text(paths, pins_file, test_toolchain=False):
     lines += ['    return "";', "}", "",
               "// Whether this validator is built for the test toolchain (option B, #1085): only then are",
               "// test functions admitted (review of #1132, B3).",
-              "export bool ccam_test_toolchain() { return %s; }" % ("true" if test_toolchain else "false"), ""]
+              "export bool ccam_test_toolchain() { return %s; }" % ("true" if test_toolchain else "false"), "",
+              "// Second re-review of the CCAM stack: the modules pinned as Seachest's tests or as users of",
+              "// its test services (--seachest-tests, --seachest-test-services), which alone may call",
+              "// Seachest's test services, and only in the test toolchain's table; none in production, as",
+              "// the source admits them only in a build that passes --seachest-tests.",
+              "export bool ccam_seachest_test_module(string name) {"]
+    if test_toolchain:
+        for path in sorted({ccam_module(p) for p in seachest_tests}):
+            lines.append('    if (name == "%s") { return true; }' % path)
+    lines += ["    return false;", "}", ""]
     return "\n".join(lines)
 
 
@@ -138,6 +157,7 @@ def main(argv):
     out = argv[0]
     rows = {}        # digest -> [privileges, length, names]
     paths = []
+    seachest_tests = []
     group = None
     for arg in argv[1:]:
         if arg in GROUPS:
@@ -151,6 +171,8 @@ def main(argv):
         row[0] |= group
         row[2].append(arg)
         paths.append(arg)
+        if group in (PRIV_SEACHEST_TESTS, PRIV_SEACHEST_TEST_SERVICES):
+            seachest_tests.append(arg)
     if not any(r[0] & PRIV_CSOURCE for r in rows.values()):
         sys.exit("privileged_table.py: no --compiler modules")
     lengths = sorted({r[1] for r in rows.values()})
@@ -174,7 +196,7 @@ def main(argv):
     lines += ["    return 0;", "}", ""]
     write(out, "\n".join(lines))
     if ccam_out:
-        write(ccam_out, ccam_text(paths, ccam_pins, ccam_test))
+        write(ccam_out, ccam_text(paths, ccam_pins, ccam_test, seachest_tests))
 
 
 if __name__ == "__main__":

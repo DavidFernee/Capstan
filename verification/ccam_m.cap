@@ -1360,11 +1360,14 @@ bool ccam_m_test_service_name(string name) {
 // service is refused to every caller outside Seachest whatever its flag; the source admits
 // Seachest's own pinned tests in a --seachest-tests build, which CCAM admits only with the test
 // toolchain (ccam_m_test_services_admitted).
-// Whether caller may use Seachest's test services: only a test function, and only in a validator
-// built for the test toolchain (G2-4c: ccam_test_toolchain, generated with the pins), as the
-// source admits them only to Seachest's tests in a --seachest-tests build.
+// Whether caller may use Seachest's test services, as the source admits them only to the files
+// pinned as Seachest's tests or as users of its test services, in a --seachest-tests build
+// (compiler/checker.cap, seachest_test_services_granted): all three of a validator built for
+// the test toolchain, a test function, and a module the test pins list
+// (ccam_seachest_test_module, generated with the pins; never true in production). Such a module
+// is reserved, so it validates only with its pinned fragment.
 bool ccam_m_test_services_admitted(CCAMMRFunction caller) {
-    return ccam_test_toolchain() && caller.role == "test";
+    return ccam_test_toolchain() && caller.role == "test" && ccam_seachest_test_module(caller.module);
 }
 
 export string ccam_m_call_error(CCAMMRFunction callee, CCAMMRFunction caller) {

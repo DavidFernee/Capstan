@@ -125,8 +125,9 @@ declarations alone; the program supplies no lists of permitted functions:
   caller's bytes seed the DRBG, and every `seachest_..._for_...test`, decided by name as the
   source checker decides them) are refused to every caller outside Seachest, whatever their flag
   (`seachest_test_service`; the source's CWE-489). The source admits Seachest's pinned tests in a
-  `--seachest-tests` build; CCAM admits only a `test` function under the test toolchain's pins
-  (G2-4c), and none before them;
+  `--seachest-tests` build; CCAM admits only a `test` function in a module the test
+  toolchain's pins list as a Seachest test (G2-4c: `ccam_seachest_test_module`, from the
+  `--seachest-tests` and `--seachest-test-services` lists), and none in production or before G2-4c;
 - every **constant** (a field of the globals record) names the module that declares it and
   whether it exports it; a private constant (`private_to`) is private to that module and not
   exported, and no other record's field names a module (`invalid_field_module`,
