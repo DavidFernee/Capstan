@@ -24,3 +24,6 @@
   set up fails. New `tests/unit/sendable_fail_closed.cap`: types the sendable classification does
   not know are NotSendable. `tests/unit/policy_budget.py` takes the policy-budget cases out of
   `tests/run.sh` so the coverage run can use them too.
+- Language server: a `netIpv4` initialization option, as `capstanc --net-ipv4`, so a project built
+  with the IPv4 network family is checked in the editor as the compiler checks it. The agreement
+  test (`tests/lsp/sessions.py`) passes it for files whose `// flags:` line holds `--net-ipv4`.
