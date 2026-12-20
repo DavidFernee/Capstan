@@ -128,8 +128,10 @@ exactly the code the build pinned.
   a reserved module, since its `init_global` indices point into the globals record, which no pin
   covers (`reserved_init`; review of the stack); no constant is declared by a reserved module
   and the globals record is in none (`reserved_constant`; re-review, N2), until constants join
-  their module's fragment; Seachest's test services are admitted only to a `test` function in
-  the test toolchain (`ccam_m_test_services_admitted`; re-review, N1); protected(P) for a
+  their module's fragment; Seachest's test services are admitted only when the validator is the
+  test toolchain's, the caller is a `test` function and its module is one the test pins list as
+  Seachest's tests or as users of its test services (`ccam_m_test_services_admitted`,
+  `ccam_seachest_test_module`; re-review, N1, and second re-review); protected(P) for a
   reserved policy P lives in P's module (`protected_module`); and a sensitive record of a
   reserved module is opened only by that module's code (`sensitive_access`). Because the
   fragment includes each declaration's `exported` flag, a pin also fixes what a reserved module
@@ -137,7 +139,10 @@ exactly the code the build pinned.
   dispatch function the validator recognises may become an exception with the lowering.
 - **The test toolchain** gets its own pins, `build/ccam_pins_test.cap`, written by the test
   table's run with `--ccam-test-toolchain`; only there does `ccam_test_toolchain()` hold, and
-  only then are test functions admitted (review of #1132, B3).
+  only then are test functions admitted (review of #1132, B3). Only there, too, does
+  `ccam_seachest_test_module(name)` list the modules passed as `--seachest-tests` and
+  `--seachest-test-services`; in production it is false for every name. Module names in the
+  pins are paths relative to the repository, however the tool is called.
 - **What a pin does not cover:** a program module that is not reserved. Two pieces of code that
   both claim the program's own module `vault` come from the same author, and no validator can
   tell which is genuine (in the source too, one file may hold both). Against a hand-written
@@ -245,8 +250,8 @@ The profile's rules, with the reading taken where the text needs one:
   opaque, marked or not. Re-review (N1, N2): a call from outside Seachest to a test service of
   `seachest:api.cap` (`seachest_open_known_answer_test`, `seachest_..._for_...test`, by the
   checker's own name rule, whole or after the last `.` or `:`) is `seachest_test_service`
-  (CWE-489), admitted only to a `test` function under the test toolchain once G2-4c's pins
-  exist; every constant names its declaring `module` and `exported` (a private constant is
+  (CWE-489), admitted only to a `test` function of a pinned Seachest test module under the
+  test toolchain once G2-4c's pins exist; every constant names its declaring `module` and `exported` (a private constant is
   private to that module and not exported, `invalid_privacy`; other records' fields name none,
   `invalid_field_module`), and `get_global` is `private_constant` or `seachest_internal` by the
   same rules as a call. Vectors: `verification/ccam_m_g2_restrict_tests.cap`.
