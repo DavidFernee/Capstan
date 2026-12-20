@@ -1588,6 +1588,16 @@ for fn in ctor_keeps ctor_through; do
 done
 if out="$("$C" check --blocks-as-main-new ctor_waits "$ROOT/tests/blocks/main_constructor.cap" 2>&1)" && [[ -z "$out" ]]; then ok "blocks: actor Main's constructor may itself wait"
 else bad "blocks effect" "ctor_waits refused: $out"; fi
+# A chain of more than six calls ends with ", and so on"; a function the program lacks is reported.
+if out="$("$C" check --blocks-as-actor deep_wait "$ROOT/tests/blocks/long_chains.cap" 2>&1)"; then bad "blocks effect" "deep_wait() accepted as an actor's behaviour"
+elif grep -qF "which calls w7(), and so on; an actor must never wait" <<<"$out"; then ok "blocks: a long chain of calls to a wait is cut short (and so on)"
+else bad "blocks effect" "$out"; fi
+if out="$("$C" check --blocks-as-actor deep_read "$ROOT/tests/blocks/long_chains.cap" 2>&1)"; then bad "blocks effect" "deep_read() accepted as an actor's behaviour"
+elif grep -qF "which calls r7(), and so on); any code can store a closure into it" <<<"$out"; then ok "blocks: a long chain of calls to a function-holding constant (an enum payload) is cut short"
+else bad "blocks effect" "$out"; fi
+if out="$("$C" check --blocks-as-actor nosuch "$ROOT/tests/blocks/table.cap" 2>&1)"; then bad "blocks effect" "a missing function was accepted"
+elif grep -qF -- "--blocks-as-actor: the program has no function 'nosuch'" <<<"$out"; then ok "blocks: a function the program lacks is reported"
+else bad "blocks effect" "$out"; fi
 if out="$("$C" check --blocks --sendable "$ROOT/tests/blocks/table.cap" 2>&1)"; then bad "blocks effect" "two query flags accepted"
 elif grep -qF "only one query flag at a time" <<<"$out"; then ok "blocks: only one query flag at a time"
 else bad "blocks effect" "$out"; fi
@@ -1621,6 +1631,9 @@ elif [[ "$(grep -c 'error\[CWE-567\]' <<<"$out")" == 2 ]] && grep -qF "function 
 else bad "constants confined" "$out"; fi
 if out="$("$C" check --const-reads-as-actor statics "$ROOT/tests/confined/table.cap" 2>&1)" && [[ -z "$out" ]]; then ok "constants confined: a behaviour reading only Static constants is accepted"
 else bad "constants confined" "statics() refused: $out"; fi
+if out="$("$C" check --const-reads-as-actor nosuch "$ROOT/tests/confined/table.cap" 2>&1)"; then bad "constants confined" "a missing function was accepted"
+elif grep -qF -- "--const-reads-as-actor: the program has no function 'nosuch'" <<<"$out"; then ok "constants confined: a function the program lacks is reported"
+else bad "constants confined" "$out"; fi
 if out="$("$C" check --const-reads --sendable "$ROOT/tests/confined/table.cap" 2>&1)"; then bad "constants confined" "two query flags accepted"
 elif grep -qF "only one query flag at a time" <<<"$out"; then ok "only one query flag at a time"
 else bad "constants confined" "$out"; fi

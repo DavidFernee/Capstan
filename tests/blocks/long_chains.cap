@@ -1,0 +1,23 @@
+// spec: concurrency.blocks
+// Concurrency A6/A9: the reasons given for a refusal follow the chain of calls, and a chain longer
+// than six calls ends with ", and so on" (tests/run.sh and tests/coverage.py check these).
+// deep_wait() waits seven calls down; deep_read() reads, seven calls down, a constant whose enum
+// payload can hold a function value. Each is refused as the behaviour of an actor.
+enum Step { Plain(int n), Call(fn(int) -> int f) }
+const List<Step> STEPS = new List<Step>();
+int asks() { if (let line = read_line(64)) { return line.len(); } return 0; }
+int w7() { return asks(); }
+int w6() { return w7(); }
+int w5() { return w6(); }
+int w4() { return w5(); }
+int w3() { return w4(); }
+int w2() { return w3(); }
+int deep_wait() { return w2(); }
+int r7() { return STEPS.len(); }
+int r6() { return r7(); }
+int r5() { return r6(); }
+int r4() { return r5(); }
+int r3() { return r4(); }
+int r2() { return r3(); }
+int deep_read() { return r2(); }
+int main() { STEPS.push(Step.Plain(1)); return deep_wait() + deep_read(); }
