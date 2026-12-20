@@ -1,0 +1,14 @@
+// expect: was not evaluated: the compiler does not evaluate this assignment
+// spec: auth.policy auth.tests modes
+// flags: --release
+// The compiler does not evaluate a store into a list element. Not being able to tell is not acceptance: a release build is refused.
+struct User { int id; }
+struct Doc { int owner; }
+policy CanRead(User u, Doc d) { return u.id == d.owner; }
+test "denied" {
+    List<int> ids = new List<int>();
+    ids.push(1);
+    ids[0] = 22;
+    assert_denied CanRead(new User{id: ids[0]}, new Doc{owner: 1});
+}
+int main() { return 0; }

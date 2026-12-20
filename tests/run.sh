@@ -1051,6 +1051,13 @@ if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/compiler/ast.cap" "$ROOT/tes
 else
   bad "compiler/ast.cap diagnostic helpers" "$out"
 fi
+# The sendable classification fails closed: a type kind, host type, struct kind or modifier that a
+# later change adds before classifying it is NotSendable (tests/unit/sendable_fail_closed.cap).
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/tests/unit/sendable_fail_closed.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+  ok "sendable classification: what is not classified is NotSendable"
+else
+  bad "sendable classification fails closed" "$out"
+fi
 
 fi  # shard rest
 if in_shard native; then  # shard native
@@ -1500,7 +1507,7 @@ section "policy witnesses: the compiler's evaluation of denial tests agrees with
 # test passes; where it finds one granted, that test fails when run. A file the compiler refuses
 # cannot be built as it is, so its policies are rewritten as functions first
 # (tests/fuzz/policy_functions.py), which computes the same decisions.
-for f in "$ROOT/tests/accept/policy_witness.cap" "$ROOT/tests/accept/policy_witness_order.cap" "$ROOT/tests/accept/policy_witness_after_access.cap"; do
+for f in "$ROOT/tests/accept/policy_witness.cap" "$ROOT/tests/accept/policy_witness_order.cap" "$ROOT/tests/accept/policy_witness_after_access.cap" "$ROOT/tests/accept/policy_witness_optional.cap"; do
   n="accept/$(basename "$f")"; want="$(grep -c '^test ' "$f")"
   if "$C" check --release "$f" >"$tmp/log" 2>&1 && "$C" test -o "$tmp/pw.c" "$f" >>"$tmp/log" 2>&1 && "$CC" $CFLAGS "$tmp/pw.c" -o "$tmp/pw" \
      && "$tmp/pw" >"$tmp/pwout" 2>&1 && grep -q "^$want test(s), 0 failed" "$tmp/pwout"; then ok "$n: every denial the compiler found is a test that passes"
@@ -1543,42 +1550,9 @@ else bad "public policy audit note" "exit $code: $(head -2 <<<"$out")"; fi
 f="$ROOT/tests/accept/access_witness.cap"
 if "$C" check --release "$f" >"$tmp/log" 2>&1; then ok "accept/access_witness.cap: every clause is shown to refuse a constructed request"
 else bad "access witnesses" "$(head -3 "$tmp/log")"; fi
-# Deciding whether a policy can refuse takes bounded time, and running out of budget is an
-# error, never acceptance. A chain of 40 bool locals, each used twice by the next, took time
-# doubling with each local (26 s for 24) while every use re-read its definition; each case here
-# must be decided within 10 s (about 0.01 s is usual, 0.1 s for one that uses up its budget,
-# 1.5 s for 30 that use up the compilation's).
-if out="$($PY - "$C" "$tmp/chain.cap" <<'PYEOF' 2>&1
-import subprocess, sys
-capstanc, path = sys.argv[1], sys.argv[2]
-n = 40
-head = "struct User { int id; }\n"
-tail = 'test "denied" { assert_denied P(new User{id: 2}); }\nint main() { return 0; }\n'
-chain = "".join("    bool a%d = a%d || a%d;\n" % (i, i - 1, i - 1) for i in range(1, n + 1))
-calls = "bool f0(User u) { return false; }\n" + "".join("bool f%d(User u) { return f%d(u) || f%d(u); }\n" % (i, i - 1, i - 1) for i in range(1, n + 1))
-cases = [
-    ("a chain of bool locals that can refuse", head + "policy P(User u) {\n    bool a0 = u.id == 1;\n" + chain + "    return a%d;\n}\n" % n + tail, 0, None),
-    ("a chain of bool locals that cannot refuse", head + "policy P(User u) {\n    bool a0 = u.id == u.id;\n" + chain + "    return a%d;\n}\n" % n + tail, 1, "grants every request whatever its arguments"),
-    ("a chain of calls that doubles at each level", head + calls + "policy P(User u) { return f%d(u) || u.id == 1; }\n" % n + tail, 1, "is too complex to show it can refuse"),
-    # Review rv23 L2: one budget for the whole compilation, so many policies cannot add up to
-    # an unbounded compile time; once it is spent, every policy not yet shown is refused.
-    ("30 policies whose tests each use up their own budget", head + calls + "".join(
-        'policy P%d(User u) { return f%d(u) || u.id == %d; }\ntest "d%d" { assert_denied P%d(new User{id: 2000}); }\n' % (k, n, k, k, k)
-        for k in range(30)) + "int main() { return 0; }\n", 1, "budget of 5000000 evaluation steps was spent"),
-]
-for name, source, want_code, want_text in cases:
-    for flags in ([], ["--release"]):
-        with open(path, "w") as fh:
-            fh.write(source)
-        try:
-            r = subprocess.run([capstanc, "check"] + flags + [path], capture_output=True, text=True, timeout=10)
-        except subprocess.TimeoutExpired:
-            sys.exit("%s %s: not decided within 10 s" % (name, " ".join(flags)))
-        text = r.stdout + r.stderr
-        if r.returncode != want_code or (want_text is not None and want_text not in text):
-            sys.exit("%s %s: exit %d, expected %d%s: %s" % (name, " ".join(flags), r.returncode, want_code, " and '%s'" % want_text if want_text else "", text[:300]))
-PYEOF
-)"; then ok "policies with 40 chained locals or calls, and 30 policies that spend the compilation's budget, are decided or refused within 10 s"; else bad "policy analysis budget" "$out"; fi
+# Deciding whether a policy can refuse takes bounded time, and running out of budget is an error
+# (tests/unit/policy_budget.py, which says why).
+if out="$($PY "$ROOT/tests/unit/policy_budget.py" "$C" "$tmp/chain.cap" 10 2>&1)"; then ok "policies with 40 chained locals or calls, and 30 policies that spend the compilation's budget, are decided or refused within 10 s"; else bad "policy analysis budget" "$out"; fi
 # A diagnostics or reject test that says `// stage0: refuses` is refused by stage 0 too, with a
 # message of its own and not a Python traceback: what the lexer and the parser refuse, stage 0
 # refuses, and so does what it can see without types (a variable with a written function type
@@ -1642,6 +1616,21 @@ for fn in ctor_keeps ctor_through; do
 done
 if out="$("$C" check --blocks-as-main-new ctor_waits "$ROOT/tests/blocks/main_constructor.cap" 2>&1)" && [[ -z "$out" ]]; then ok "blocks: actor Main's constructor may itself wait"
 else bad "blocks effect" "ctor_waits refused: $out"; fi
+# A chain of more than six calls ends with ", and so on"; a function the program lacks is reported.
+if out="$("$C" check --blocks-as-actor deep_wait "$ROOT/tests/blocks/long_chains.cap" 2>&1)"; then bad "blocks effect" "deep_wait() accepted as an actor's behaviour"
+elif grep -qF "which calls w7(), and so on; an actor must never wait" <<<"$out"; then ok "blocks: a long chain of calls to a wait is cut short (and so on)"
+else bad "blocks effect" "$out"; fi
+if out="$("$C" check --blocks-as-actor deep_read "$ROOT/tests/blocks/long_chains.cap" 2>&1)"; then bad "blocks effect" "deep_read() accepted as an actor's behaviour"
+elif grep -qF "which calls r7(), and so on); any code can store a closure into it" <<<"$out"; then ok "blocks: a long chain of calls to a function-holding constant (an enum payload) is cut short"
+else bad "blocks effect" "$out"; fi
+if out="$("$C" check --blocks-as-actor reads_plain "$ROOT/tests/blocks/long_chains.cap" 2>&1)" && [[ -z "$out" ]]; then ok "blocks: a behaviour reading constants that can hold no function value is accepted"
+else bad "blocks effect" "reads_plain() refused: $out"; fi
+if out="$("$C" check --blocks-as-actor nosuch "$ROOT/tests/blocks/table.cap" 2>&1)"; then bad "blocks effect" "a missing function was accepted"
+elif grep -qF -- "--blocks-as-actor: the program has no function 'nosuch'" <<<"$out"; then ok "blocks: a function the program lacks is reported"
+else bad "blocks effect" "$out"; fi
+if out="$("$C" check --blocks-as-main-new nosuch "$ROOT/tests/blocks/table.cap" 2>&1)"; then bad "blocks effect" "a missing function was accepted (--blocks-as-main-new)"
+elif grep -qF -- "--blocks-as-main-new: the program has no function 'nosuch'" <<<"$out"; then ok "blocks: a function the program lacks is reported under the flag that named it"
+else bad "blocks effect" "$out"; fi
 if out="$("$C" check --blocks --sendable "$ROOT/tests/blocks/table.cap" 2>&1)"; then bad "blocks effect" "two query flags accepted"
 elif grep -qF "only one query flag at a time" <<<"$out"; then ok "blocks: only one query flag at a time"
 else bad "blocks effect" "$out"; fi
@@ -1675,6 +1664,9 @@ elif [[ "$(grep -c 'error\[CWE-567\]' <<<"$out")" == 2 ]] && grep -qF "function 
 else bad "constants confined" "$out"; fi
 if out="$("$C" check --const-reads-as-actor statics "$ROOT/tests/confined/table.cap" 2>&1)" && [[ -z "$out" ]]; then ok "constants confined: a behaviour reading only Static constants is accepted"
 else bad "constants confined" "statics() refused: $out"; fi
+if out="$("$C" check --const-reads-as-actor nosuch "$ROOT/tests/confined/table.cap" 2>&1)"; then bad "constants confined" "a missing function was accepted"
+elif grep -qF -- "--const-reads-as-actor: the program has no function 'nosuch'" <<<"$out"; then ok "constants confined: a function the program lacks is reported"
+else bad "constants confined" "$out"; fi
 if out="$("$C" check --const-reads --sendable "$ROOT/tests/confined/table.cap" 2>&1)"; then bad "constants confined" "two query flags accepted"
 elif grep -qF "only one query flag at a time" <<<"$out"; then ok "only one query flag at a time"
 else bad "constants confined" "$out"; fi
@@ -2687,6 +2679,9 @@ Linux)
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --walk --no-rename2 2>&1)"; then ok "${out#pass  } (hard-link fallback for a new file; no exchange, so write without create is refused, -15)"; else bad "std/fs host operations (no renameat2)" "$out"; fi
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --walk --sanitize 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (component-wise resolution, sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --walk --big 2>&1)"; then ok "${out#pass  }"; else bad "std/fs large listing (component-wise resolution)" "$out"; fi
+  # Faults made from outside the program (seccomp, /dev/full, a mount namespace without
+  # /dev/urandom): the runtime's status for each, or its stop. A fault that cannot be set up fails.
+  if out="$($PY "$ROOT/tests/unit/runtime_faults.py" "$ROOT" "$C" "$CC" $CFLAGS 2>&1)"; then ok "${out#pass  }"; else bad "runtime faults" "$out"; fi
   ;;
 Darwin)
   # The C runtime resolves names one component at a time (cap_fs_walk), as on Linux.
