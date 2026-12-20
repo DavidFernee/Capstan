@@ -137,9 +137,12 @@ declarations alone; the program supplies no lists of permitted functions:
 **The lowering's obligations.** The validator reads visibility only from these declarations, so
 the lowering must set them as the source decides: `exported` outside Seachest exactly when the
 declaration is `export`, and in Seachest unless it is `private` (Seachest's files see each
-other's declarations); a variant record takes its enum's flag; the generated `P$bound` and
-`Grant<P>` take P's flag; and every constant names its declaring module and takes its `export`
-flag. Seachest's test services are refused by name whatever their flag.
+other's declarations), for functions, types and constants alike; a variant record takes its
+enum's flag; the generated `P$bound` and `Grant<P>` take P's flag; and every constant names its
+declaring module and takes its flag by the same rule. Seachest's test services are refused by
+name whatever their flag, so a function's CCAM name is its source name, or that name qualified
+with a prefix ending in `.` or `:`, the only separators (the validator tests the name whole and
+after the last `.` or `:`).
 
 `sensitive` (G2-4b) and `lockable` (G3-4) are reserved and refused until their rules are in the
 validator. A lowering bug can still declare a descriptor or a function in the wrong module; the
