@@ -58,6 +58,9 @@ A program is an object with exactly `profile` (`"ccam-0.2-m"`, §14), `entry`, `
   `authorize`, `test`) and a `policy` (the policy function's name for protected and authorize,
   otherwise empty; `policy_name` in memory, since `policy` is a keyword). Records carry
   `grant_of` (empty, or the policy whose `Grant<P>` they are).
+- **Exports** (review of #1131): every descriptor and function has a boolean `exported`; the
+  constructors leave it false, so a declaration is private to its module unless the lowering
+  says otherwise.
 - **Function names** follow CCAM v0.1 (M-SUB-01): any non-empty, well-formed UTF-8 text without
   NUL, at most 1,024 bytes, compared byte for byte.
 - **Register types** (§2): `int`, `bool`, `int?`, `bool?`, `ref D`, `ref D?`, `bytes L`,
@@ -224,7 +227,13 @@ The profile's rules, with the reading taken where the text needs one:
   `new_record` of a member of an opaque group and `as_group` into one, only in the declaring
   module (`construction_restricted`); `get_field`/`set_field` of a private field (every field of
   an opaque record), including on a narrowed member, and `get_global` of a private constant,
-  only in that module (`private_field`). Vectors: `verification/ccam_m_g2_restrict_tests.cap`.
+  only in that module (`private_field`). Visibility across modules (review of #1131, the
+  source's CAP-PRIVATE and CWE-284): a `call` to another module's non-exported function is
+  `private_function`; a register, return, field or element type naming another module's
+  non-exported descriptor is `private_type` (a private constant's type is checked in its own
+  module); a call into a `seachest:` module other than `seachest:api.cap` from outside Seachest
+  is `seachest_internal`, exported or not; and every variant group of a `seachest:` module is
+  opaque, marked or not. Vectors: `verification/ccam_m_g2_restrict_tests.cap`.
 - **Roles, grants and sensitive records** (G2-4 part b and G2-5; profile §3a): SPEC's
   §Authorisation signatures, grants made only by authorize for their policy and never stored,
   returned or taken elsewhere, sensitive fields only in protected functions, policies and tests,
@@ -233,7 +242,11 @@ The profile's rules, with the reading taken where the text needs one:
   policies and authorize for P call P (decision 4; M1), role `test` is refused until G2-4c can
   tell the test toolchain apart (B3), and the termination side channel of policies is recorded,
   not closed (L1). Grant binding and the per-call re-check (B2) are enforced through the checked
-  protected prologue and the generated binding policy `P$bound` (profile §3a). Vectors: `verification/ccam_m_g2_roles_tests.cap`.
+  protected prologue and the generated binding policy `P$bound` (profile §3a). After the review
+  of the stack: a grant's fields are immutable and its policy visible in its module
+  (`invalid_grant`, `private_function`), and vectors fail if the prologue's rules are removed
+  (an unbound parameter whose type matches no role; the CWE-367 re-check missing, on the wrong
+  register or with the wrong CWE). Vectors: `verification/ccam_m_g2_roles_tests.cap`.
 - **Labels** are checked by the independent label checker (§3c), which every program must also
   pass. (In the first pull request of the stack, before the checker existed, only `trusted` was
   admitted.)
