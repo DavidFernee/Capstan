@@ -163,6 +163,9 @@ Values are created by enum value expressions (§13.4) and examined by `match` (�
 A program shall declare exactly one function named `main`, with no parameters and no type
 parameters, and with result type `int` or `void`.
 
+The expression of a `return` statement in the body of `main` shall not be an integer literal, or
+`-` applied to one, whose value is outside the range 0 to 255 (§15.2).
+
 ### Semantics
 
 Execution of a program is specified in §15.
@@ -182,6 +185,8 @@ Execution of a program is specified in §15.
 {{example: reject/decl_missing_return.cap}}
 
 {{example: reject/decl_duplicate_name.cap}}
+
+{{example: reject/decl_main_status_literal.cap}}
 
 {{example: reject/decl_const_read_early.cap}}
 

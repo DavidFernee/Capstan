@@ -1,0 +1,37 @@
+// spec: types.enum types.struct
+// Decision 5 of 11 December 2026 (CWE-252): a struct that holds results a call returned is
+// followed field by field. Reading every field that holds a result, on every path, reads it;
+// fields of other types (n) need not be read. Each of these is accepted.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+string describe(Saved s) {
+    match (s) {
+        case Written { return "written"; }
+        case Unchanged { return "unchanged"; }
+    }
+}
+struct Pair { Saved first; Saved second; int n; }
+Pair both(int n) { return new Pair{first: save(n), second: save(-n), n: n}; }
+struct Box { Saved s; }
+Box made() {
+    Box b = new Box{s: Saved.Written};
+    b.s = save(1);
+    return b;
+}
+struct Nest { Box inner; Saved own; }
+Nest nest() { return new Nest{inner: made(), own: save(-1)}; }
+int main() {
+    // Both result fields read.
+    Pair p = both(1);
+    println(describe(p.first) + " " + describe(p.second));
+    // The only result field read; the struct came back from a call.
+    Box b = made();
+    println(describe(b.s));
+    // A struct inside a struct: its own result field is read, and so is the outer one.
+    Nest n = nest();
+    println(describe(n.inner.s) + " " + describe(n.own));
+    return 0;
+}

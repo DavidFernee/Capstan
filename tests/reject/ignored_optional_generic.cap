@@ -1,0 +1,22 @@
+// expect: error[CWE-252]: the Saved? that keep<Saved?>() returns is ignored
+// expect-stage0: CWE-252
+// spec: types.enum types.optional decl.generic
+// A generic result that is an optional enum once instantiated. Stage 0 cannot tell T, and stops.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+string describe(Saved s) {
+    match (s) {
+        case Written { return "written"; }
+        case Unchanged { return "unchanged"; }
+    }
+}
+T keep<T>(T x) { return x; }
+int main() {
+    Saved? o = save(1);
+    keep<Saved?>(o);
+    println("after");
+    return 0;
+}

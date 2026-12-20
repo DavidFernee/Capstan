@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Aldis core library (lib/aldis/): known answers and the test programs.
 
-    check.py [CAPSTAN]          CAPSTAN defaults to bin/capstan
+    check.py [CAPSTAN]          CAPSTAN defaults to bin/capstan-test (the test toolchain)
 
 1. Recomputes every KAT_ constant in tests/aldis/*_kat.cap from an independent model: the
    typed encoding, transcript, signed-record message and key schedule written again here in
    Python over hashlib and hmac, never through Seachest. A constant that differs fails.
-2. Builds and runs each test program with `capstan test --strict` against
+2. Builds and runs each test program with `capstan-test test --strict --seachest-tests` against
    lib/seachest/api.cap and lib/aldis/. Programs that drive a whole handshake or ratchet link
    tests/aldis/agree_double.cap in place of lib/aldis/agree.cap (a test double for the ECDH
    service Seachest does not offer yet; see lib/aldis/README.md). p4_fail_closed.cap links the
@@ -145,7 +145,9 @@ def run_programs(capstan):
         files = [os.path.join(ROOT, "lib", "seachest", "api.cap")] + [os.path.join(ROOT, "lib", "aldis", f + ".cap") for f in LIB]
         files.append(os.path.join(HERE, "agree_double.cap") if agree == "double" else os.path.join(ROOT, "lib", "aldis", "agree.cap"))
         files.append(os.path.join(HERE, prog))
-        p = subprocess.run([capstan, "test", "--strict"] + files, capture_output=True, text=True, timeout=1800)
+        # The test toolchain, with --seachest-tests: each program opens Seachest's known-answer-test
+        # handle, a test service that only Seachest's pinned tests (these among them) may call.
+        p = subprocess.run([capstan, "test", "--strict", "--seachest-tests"] + files, capture_output=True, text=True, timeout=1800)
         out = p.stdout + p.stderr
         m = re.search(r"(\d+) test\(s\), (\d+) failed", out)
         if p.returncode != 0 or not m or m.group(2) != "0":
@@ -156,7 +158,7 @@ def run_programs(capstan):
 
 
 def main():
-    capstan = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "bin", "capstan")
+    capstan = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "bin", "capstan-test")
     model = expected()
     found, bad = check_kats(model)
     if bad:

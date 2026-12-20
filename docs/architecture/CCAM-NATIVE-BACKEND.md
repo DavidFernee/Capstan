@@ -78,7 +78,12 @@ The direct ELF sections below describe the later prototype after [bounded calls 
 
 ## Direct ELF prototype
 
-On Linux x86-64, `capstan native --direct --root . main.cap -o program` uses the
+Only the test toolchain offers it (decision 3 of 14 December 2026): its image exits 0 whatever
+`main` returns, so `capstan native --direct` is refused (exit 2) and the CCAM tests use
+`capstan-test`. The assembler-backed `capstan native` stops with CWE-681 and status 101 when `main`
+returns a value outside 0..255, as the other backends do.
+
+On Linux x86-64, `capstan-test native --direct --root . main.cap -o program` uses the
 same workspace loader, source checker and CCAM lowering as the assembler-backed
 command. The backend validates the CCAM and writes a static ELF image directly.
 The image has one read/execute load segment and an explicit non-executable stack.
@@ -163,7 +168,7 @@ Calls targeting the process entry are rejected.
 
 ### Experimental versioned terminal record
 
-Use `capstan native --direct --direct-record --root . main.cap -o program`
+Use `capstan-test native --direct --direct-record --root . main.cap -o program`
 to opt in to the scalar subset of the proposed CCAMRES v1 format. Pass a
 fresh writable regular file on descriptor 3. The raw-result mode remains
 the default.

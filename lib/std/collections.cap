@@ -1,0 +1,412 @@
+// std/collections: sorting, searching, ordered sets and bounded queues (stdlib lane,
+// STDLIB-V06 P3). Programs load it with `import std "collections";`; it imports std/core for
+// Ordered, which a program that implements Ordered for its own types imports too.
+//
+//   coll_sort(xs)                stable merge sort, O(n log n) comparisons whatever the input
+//   coll_is_sorted(xs)
+//   coll_lower_bound(xs, v)      first index whose element is not less than v, in sorted xs
+//   coll_find_sorted(xs, v)      the index of the first element equivalent to v, or none
+//   coll_dedup_sorted(xs)        sorted xs without equivalent neighbours, or none if not sorted
+//   Set<T>                       an AVL tree with a fixed capacity: O(log n) add, has, remove
+//   Queue<T>                     a FIFO with a fixed capacity: O(1) push, amortised O(1) pop
+//
+// Complexity is guaranteed, not expected: no operation's cost depends on input chosen to collide
+// or to hit a worst case (compare quicksort's quadratic inputs, CWE-407). Sets and queues take a
+// capacity when created and refuse to grow past it, so a stream of untrusted elements cannot use
+// unbounded memory (CWE-400/770). Recursion is bounded by the AVL height, at most 1.44 log2 of
+// the capacity (about 35 levels at the largest capacity).
+//
+// Operations that can fail or find nothing return an enum or an optional (SetAdd, SetRemove,
+// QueuePush, int?), never a bool or -1: discarding an enum is error[CWE-252] (decision 5 of
+// 11 December), and an optional must be unwrapped before it can be used as an index.
+//
+// Element order comes only from Ordered.less, which must be a strict weak order. With an order
+// that is not one (a stateful or random less, or a key changed after it was added to a Set),
+// results such as has(), items() order and which element remove() takes are wrong, but nothing
+// is unsafe: every index is bounds-checked, the tree's height and balance depend only on its
+// shape, and a Set's count changes exactly when a node is physically added to or detached from the
+// tree (remove takes a two-child node's successor by shape, following left links, with no
+// comparisons). So whatever less does, the count equals the number of nodes and stays within
+// 0..capacity; only the order of the elements, which valid() checks, depends on less.
+
+import std "core";
+
+// The largest capacity a Set or Queue may have: 2^24 elements.
+export const int COLL_MAX_CAPACITY = 16777216;
+
+// The result of Set.add. An enum rather than an int code, so that a full set cannot be mistaken
+// for success by comparing with the wrong constant (CWE-253); match must name every case.
+export enum SetAdd { Added, Present, Full }
+
+// The result of Set.remove: Removed, or Absent (no equivalent element was found; the set is
+// unchanged).
+export enum SetRemove { Removed, Absent }
+
+// The result of Queue.push: Pushed, or Full (the queue holds capacity elements; it is unchanged).
+export enum QueuePush { Pushed, Full }
+
+// ---------------------------------------------------------------- sorting and searching
+
+// Sorts xs in place, stably (equivalent elements keep their order), with at most
+// n * ceil(log2 n) comparisons, whatever the input, and n extra slots: a bottom-up merge sort
+// makes ceil(log2 n) passes of fewer than n comparisons each.
+export void coll_sort<T: Ordered<T>>(List<T> xs) {
+    int n = xs.len();
+    if (n < 2) { return; }
+    List<T> buf = new List<T>();
+    for (int i = 0; i < n; i += 1) { buf.push(xs[i]); }
+    List<T> src = xs;
+    List<T> dst = buf;
+    bool in_xs = true;
+    int width = 1;
+    while (width < n) {
+        int lo = 0;
+        while (lo < n) {
+            int mid = lo + width;
+            if (mid > n) { mid = n; }
+            int hi = mid + width;
+            if (hi > n) { hi = n; }
+            int i = lo;
+            int j = mid;
+            for (int k = lo; k < hi; k += 1) {
+                // Take from the right run only when it is strictly less: stability.
+                if (i < mid && (j >= hi || !src[j].less(src[i]))) {
+                    dst[k] = src[i];
+                    i += 1;
+                } else {
+                    dst[k] = src[j];
+                    j += 1;
+                }
+            }
+            lo = hi;
+        }
+        List<T> t = src;
+        src = dst;
+        dst = t;
+        in_xs = !in_xs;
+        if (width > n / 2) { break; }
+        width = width * 2;
+    }
+    if (!in_xs) {
+        for (int i = 0; i < n; i += 1) { xs[i] = src[i]; }
+    }
+}
+
+// Whether xs is in non-decreasing order.
+export bool coll_is_sorted<T: Ordered<T>>(List<T> xs) {
+    for (int i = 1; i < xs.len(); i += 1) {
+        if (xs[i].less(xs[i - 1])) { return false; }
+    }
+    return true;
+}
+
+// The first index i of sorted xs with !(xs[i] < v), or xs.len() if every element is less.
+export int coll_lower_bound<T: Ordered<T>>(List<T> xs, T v) {
+    int lo = 0;
+    int hi = xs.len();
+    while (lo < hi) {
+        int mid = lo + (hi - lo) / 2;
+        if (xs[mid].less(v)) { lo = mid + 1; } else { hi = mid; }
+    }
+    return lo;
+}
+
+// The index of the first element of sorted xs equivalent to v, or none. (An optional rather than
+// -1, so that "absent" cannot be used as an index by mistake.)
+export int? coll_find_sorted<T: Ordered<T>>(List<T> xs, T v) {
+    int i = coll_lower_bound(xs, v);
+    if (i < xs.len() && !v.less(xs[i])) { return i; }
+    return none;
+}
+
+// Sorted xs with each run of equivalent elements reduced to its first, or none if xs is not
+// sorted (an element less than the one before it). Unsorted input is refused rather than passed
+// through with its duplicates, since a caller may rely on the result being unique; for membership
+// checks on untrusted data, use a Set. (An optional rather than a Result: there is one way to
+// fail, as for coll_find_sorted and coll_set_new.)
+export List<T>? coll_dedup_sorted<T: Ordered<T>>(List<T> xs) {
+    List<T> out = new List<T>();
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (out.len() == 0) {
+            out.push(xs[i]);
+        } else {
+            T last = out[out.len() - 1];
+            if (xs[i].less(last)) { return none; }
+            if (last.less(xs[i])) { out.push(xs[i]); }
+        }
+    }
+    return out;
+}
+
+// ---------------------------------------------------------------- Set (AVL tree)
+
+export struct CollNode<T> {
+    T v;
+    CollNode<T>? l;
+    CollNode<T>? r;
+    int h;
+}
+
+// Whether the last insert or remove changed the tree.
+struct CollFlag { bool b; }
+
+// The node coll_remove_min detached.
+struct CollSlot<T> { CollNode<T>? node; }
+
+private int coll_height<T>(CollNode<T>? n) {
+    if (let x = n) { return x.h; }
+    return 0;
+}
+
+private void coll_fix<T>(CollNode<T> n) {
+    int a = coll_height(n.l);
+    int b = coll_height(n.r);
+    if (a > b) { n.h = a + 1; } else { n.h = b + 1; }
+}
+
+private CollNode<T> coll_rotate_right<T>(CollNode<T> y) {
+    if (let x = y.l) {
+        y.l = x.r;
+        coll_fix(y);
+        x.r = y;
+        coll_fix(x);
+        return x;
+    }
+    return y;
+}
+
+private CollNode<T> coll_rotate_left<T>(CollNode<T> x) {
+    if (let y = x.r) {
+        x.r = y.l;
+        coll_fix(x);
+        y.l = x;
+        coll_fix(y);
+        return y;
+    }
+    return x;
+}
+
+// n with its height recomputed and the AVL balance (|left - right| <= 1) restored.
+private CollNode<T> coll_balance<T>(CollNode<T> n) {
+    coll_fix(n);
+    int bf = coll_height(n.l) - coll_height(n.r);
+    if (bf > 1) {
+        if (let l = n.l) {
+            if (coll_height(l.l) < coll_height(l.r)) { n.l = coll_rotate_left(l); }
+        }
+        return coll_rotate_right(n);
+    }
+    if (bf < -1) {
+        if (let r = n.r) {
+            if (coll_height(r.r) < coll_height(r.l)) { n.r = coll_rotate_right(r); }
+        }
+        return coll_rotate_left(n);
+    }
+    return n;
+}
+
+private CollNode<T> coll_insert<T: Ordered<T>>(CollNode<T>? n, T v, CollFlag f) {
+    if (let x = n) {
+        T xv = x.v;
+        if (v.less(xv)) {
+            x.l = coll_insert(x.l, v, f);
+        } else if (xv.less(v)) {
+            x.r = coll_insert(x.r, v, f);
+        } else {
+            return x;
+        }
+        return coll_balance(x);
+    }
+    f.b = true;
+    return new CollNode<T>{v: v, l: none, r: none, h: 1};
+}
+
+// Detaches the least node of the tree n by shape alone, following left links with no
+// comparisons, stores it in out.node and returns what remains of n, rebalanced. Exactly one node
+// leaves the tree, whatever the order says.
+private CollNode<T>? coll_remove_min<T>(CollNode<T> n, CollSlot<T> out) {
+    if (let l = n.l) {
+        n.l = coll_remove_min(l, out);
+        return coll_balance(n);
+    }
+    out.node = n;
+    return n.r;
+}
+
+private CollNode<T>? coll_remove<T: Ordered<T>>(CollNode<T>? n, T v, CollFlag f) {
+    if (let x = n) {
+        T xv = x.v;
+        if (v.less(xv)) {
+            x.l = coll_remove(x.l, v, f);
+            return coll_balance(x);
+        }
+        if (xv.less(v)) {
+            x.r = coll_remove(x.r, v, f);
+            return coll_balance(x);
+        }
+        // x is the node to remove; exactly one node leaves the tree below, so f.b is set here.
+        f.b = true;
+        if (let l = x.l) {
+            if (let r = x.r) {
+                // Two children: detach the right subtree's least node by shape (no comparisons,
+                // so it cannot be missed) and move its element into x.
+                CollSlot<T> slot = new CollSlot<T>{node: none};
+                x.r = coll_remove_min(r, slot);
+                if (let m = slot.node) { x.v = m.v; }
+                return coll_balance(x);
+            }
+            return l;
+        }
+        return x.r;
+    }
+    return none;
+}
+
+private bool coll_has<T: Ordered<T>>(CollNode<T>? n, T v) {
+    if (let x = n) {
+        T xv = x.v;
+        if (v.less(xv)) { return coll_has(x.l, v); }
+        if (xv.less(v)) { return coll_has(x.r, v); }
+        return true;
+    }
+    return false;
+}
+
+private void coll_walk<T>(CollNode<T>? n, List<T> out) {
+    if (let x = n) {
+        coll_walk(x.l, out);
+        out.push(x.v);
+        coll_walk(x.r, out);
+    }
+}
+
+// The height of n if every node's stored height is right, every node is AVL-balanced
+// (|left - right| <= 1) and every node is ordered after its left child and before its right child;
+// -1 otherwise. Only neighbouring nodes are compared: Set.valid() checks the whole order.
+private int coll_check<T: Ordered<T>>(CollNode<T>? n) {
+    if (let x = n) {
+        int a = coll_check(x.l);
+        int b = coll_check(x.r);
+        if (a < 0 || b < 0) { return -1; }
+        T xv = x.v;
+        if (let l = x.l) {
+            T lv = l.v;
+            if (!lv.less(xv)) { return -1; }
+        }
+        if (let r = x.r) {
+            if (!xv.less(r.v)) { return -1; }
+        }
+        int h = a + 1;
+        if (b > a) { h = b + 1; }
+        if (h != x.h || a - b > 1 || b - a > 1) { return -1; }
+        return h;
+    }
+    return 0;
+}
+
+// An ordered set of at most capacity elements. Create it with coll_set_new.
+export struct Set<T: Ordered<T>> {
+    private CollNode<T>? root;
+    private int count;
+    private int capacity;
+
+    // The number of elements.
+    int size() { return self.count; }
+
+    // Whether an element equivalent to v is present.
+    bool has(T v) { return coll_has(self.root, v); }
+
+    // Adds v: Added, Present (an equivalent element is already there; the set is unchanged), or
+    // Full (the set holds capacity elements; it is unchanged).
+    SetAdd add(T v) {
+        if (coll_has(self.root, v)) { return SetAdd.Present; }
+        if (self.count >= self.capacity) { return SetAdd.Full; }
+        CollFlag f = new CollFlag{b: false};
+        self.root = coll_insert(self.root, v, f);
+        // Count only an insertion that happened: with an order that is not a strict weak order,
+        // the insert can meet an equivalent element that has() did not find.
+        if (!f.b) { return SetAdd.Present; }
+        self.count += 1;
+        return SetAdd.Added;
+    }
+
+    // Removes the element equivalent to v: Removed, or Absent (none was found; unchanged).
+    SetRemove remove(T v) {
+        CollFlag f = new CollFlag{b: false};
+        self.root = coll_remove(self.root, v, f);
+        // f.b is set only when a node was physically detached, so the count stays the node count.
+        if (!f.b) { return SetRemove.Absent; }
+        self.count -= 1;
+        return SetRemove.Removed;
+    }
+
+    // The elements in ascending order.
+    List<T> items() {
+        List<T> out = new List<T>();
+        coll_walk(self.root, out);
+        return out;
+    }
+
+    // Whether the set satisfies its invariants; for tests. It checks that every stored height is
+    // right and every node AVL-balanced, that items() (the in-order walk) is strictly increasing
+    // under the order, that 0 <= count <= capacity, and that count equals the number of nodes.
+    bool valid() {
+        if (coll_check(self.root) < 0) { return false; }
+        List<T> xs = self.items();
+        for (int i = 1; i < xs.len(); i += 1) {
+            if (!xs[i - 1].less(xs[i])) { return false; }
+        }
+        return self.count >= 0 && self.count <= self.capacity && xs.len() == self.count;
+    }
+}
+
+// An empty set holding at most capacity elements, or none if capacity is outside
+// 1..COLL_MAX_CAPACITY. The element type is named at the call: coll_set_new<string>(100).
+export Set<T>? coll_set_new<T: Ordered<T>>(int capacity) {
+    if (capacity < 1 || capacity > COLL_MAX_CAPACITY) { return none; }
+    return new Set<T>{root: none, count: 0, capacity: capacity};
+}
+
+// ---------------------------------------------------------------- Queue
+
+// A first-in, first-out queue of at most capacity elements. Create it with coll_queue_new.
+//
+// It is two stacks: push appends to an inbox in O(1); pop takes from an outbox and, when the
+// outbox is empty, first moves the whole inbox into it, reversed. Each element is moved once, so
+// pops cost amortised O(1), but a single pop may move up to capacity elements. The two lists
+// together never hold more than capacity elements, but each keeps the storage it has grown to, so
+// the backing storage can reach 2 x capacity slots.
+export struct Queue<T> {
+    private List<T> inbox;
+    private List<T> outbox;
+    private int capacity;
+
+    // The number of elements.
+    int size() { return self.inbox.len() + self.outbox.len(); }
+
+    // Appends v: Pushed, or Full (the queue holds capacity elements; it is unchanged).
+    QueuePush push(T v) {
+        if (self.size() >= self.capacity) { return QueuePush.Full; }
+        self.inbox.push(v);
+        return QueuePush.Pushed;
+    }
+
+    // Removes and returns the oldest element, or none if the queue is empty.
+    T? pop() {
+        if (self.outbox.len() == 0) {
+            // Move the inbox over, reversed, so the oldest is on top. Each element moves once
+            // overall, though this one pop may move up to capacity of them.
+            while (true) {
+                if (let v = self.inbox.pop()) { self.outbox.push(v); } else { break; }
+            }
+        }
+        return self.outbox.pop();
+    }
+}
+
+// An empty queue holding at most capacity elements, or none if capacity is outside
+// 1..COLL_MAX_CAPACITY: coll_queue_new<int>(64).
+export Queue<T>? coll_queue_new<T>(int capacity) {
+    if (capacity < 1 || capacity > COLL_MAX_CAPACITY) { return none; }
+    return new Queue<T>{inbox: new List<T>(), outbox: new List<T>(), capacity: capacity};
+}

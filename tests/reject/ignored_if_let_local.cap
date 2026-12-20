@@ -1,0 +1,29 @@
+// expect: error[CWE-252]: '_s' holds what is unwrapped from the unread result held in 'o', and on some path nothing reads it
+// spec: types.enum types.optional
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// Unwrapping a local that holds an optional result moves its obligation into the binding.
+enum Result<T, E> { Ok(T value), Err(E error) }
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+Saved? maybe_save(int n) {
+    if (n < 0) { return none; }
+    return save(n);
+}
+Result<Saved, string> checked_save(int n) {
+    if (n > 100) { return Result.Err("too large"); }
+    return Result.Ok(save(n));
+}
+string describe(Saved s) {
+    match (s) {
+        case Written { return "written"; }
+        case Unchanged { return "unchanged"; }
+    }
+}
+int main() {
+    Saved? o = maybe_save(1);
+    if (let _s = o) { println("some"); }
+    return 0;
+}
