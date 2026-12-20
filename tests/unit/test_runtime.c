@@ -1284,9 +1284,11 @@ static void test_gc_stack_bounds(void) {
      - observed: the object is freed. In a build without ASan, exactly that. Under ASan, the test
        cannot clear the stack below itself (ASan's redzones are never written), so the
        allocator's entry frames can keep a stale copy of the address in their padding, which is
-       not cleared (#1192). There the object must be freed, or kept only by a word between the
-       scan base and the test's own frame; the collector records which word kept it
-       (cap_gc_test_watch). Seen on CI with gcc 15 -O1 under ASan, after the entry's jmp_buf was
+       not cleared (#1192), and so can the test's own helper frames below it. There the object
+       must be freed, or kept only by a word between the scan base and the test's own frame (the
+       entry frames and the helper frames: never a collector frame, which is below the base); the
+       collector records which word kept it (cap_gc_test_watch). The stack is scanned upwards
+       from the base before any heap object, so a word below the base would be the first hit. Seen on CI with gcc 15 -O1 under ASan, after the entry's jmp_buf was
        cleared (cap_gc_alloc_collecting).
    The structural check alone would not notice a scan that records the base but begins
    elsewhere; the observation does, in every build.
@@ -1314,8 +1316,10 @@ __attribute__((noinline)) static void watch_disguised(uintptr_t disguised, size_
 }
 
 /* After a collection the allocator started: the watched object is freed, or (under ASan only) it
-   was kept by a word between the collection's scan base and the frame at test_frame, in the
-   allocator's entry frames (#1192). Never by a word below the base, or anywhere else. */
+   was kept by a word between the collection's scan base and the frame at test_frame: in the
+   allocator's entry frames (#1192) or in the test's helper frames between them. Never by a word
+   below the base, or anywhere else. Under ASan this also lets the register test's control pass
+   with a copy of the address left in a helper frame; the builds without ASan check that strictly. */
 static void check_freed_or_entry_residual(uintptr_t disguised, uintptr_t test_frame, int line) {
     checks++;
     int present = large_object_present(disguised);
@@ -1326,8 +1330,10 @@ static void check_freed_or_entry_residual(uintptr_t disguised, uintptr_t test_fr
     if (base && hit >= base && hit < test_frame) return;
 #endif
     failures++;
-    fprintf(stderr, "FAIL %s:%d: dropped object kept; word at base%+lld (test frame at base%+lld)\n",
-            __FILE__, line, base && hit ? (long long)(hit - base) : 0LL, base ? (long long)(test_frame - base) : 0LL);
+    if (!base) fprintf(stderr, "FAIL %s:%d: dropped object kept; the collection had no scan base\n", __FILE__, line);
+    else if (!hit) fprintf(stderr, "FAIL %s:%d: dropped object kept; no scanned stack word points into it\n", __FILE__, line);
+    else fprintf(stderr, "FAIL %s:%d: dropped object kept; word at base%+lld (test frame at base%+lld)\n",
+                 __FILE__, line, (long long)(hit - base), (long long)(test_frame - base));
 }
 
 /* Overwrite the stack below the caller, where frames that are gone can still hold a real
