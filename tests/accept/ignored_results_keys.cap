@@ -1,0 +1,73 @@
+// spec: types.enum types.map decl.const
+// Decision 5 of 11 December 2026 (CWE-252), round 8 of the review of #1143: a local map is
+// given results under distinct constant keys (literals and named constants), which cannot
+// replace one another; and an entry's result is taken and read, by if (let ...) or into a
+// name, before the entry is replaced. Each of these is accepted.
+enum Saved { Written, Unchanged }
+const string FIRST = "first";
+const string SECOND = "second";
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+string describe(Saved s) {
+    match (s) {
+        case Written { return "written"; }
+        case Unchanged { return "unchanged"; }
+    }
+}
+int count_keys(Map<Saved> m) {
+    List<string> ks = m.keys();
+    int w = 0;
+    for (int i = 0; i < ks.len(); i += 1) {
+        if (let v = m.get(ks[i])) {
+            if (v == Saved.Written) { w += 1; }
+        }
+    }
+    return w;
+}
+// Distinct constant keys: nothing is replaced.
+int constant_keys() {
+    Map<Saved> m = new Map<Saved>();
+    m.set(FIRST, save(1));
+    m.set(SECOND, save(-1));
+    m.set("third", save(3));
+    return count_keys(m);
+}
+// The same, the map iterated here.
+int constant_keys_iterated() {
+    Map<Saved> m = new Map<Saved>();
+    m.set("a", save(1));
+    m.set("b", save(-1));
+    List<string> ks = m.keys();
+    int w = 0;
+    for (int i = 0; i < ks.len(); i += 1) {
+        if (let v = m.get(ks[i])) {
+            if (v == Saved.Written) { w += 1; }
+        }
+    }
+    return w;
+}
+// The old entry read by if (let ...) before the set that replaces it.
+int read_then_replace() {
+    Map<Saved> m = new Map<Saved>();
+    string k = "a";
+    m.set(k, save(-1));
+    if (let old = m.get(k)) { println("replacing " + describe(old)); }
+    m.set(k, save(2));
+    return count_keys(m);
+}
+// The old entry taken into a name and read before the set.
+int take_then_replace() {
+    Map<Saved> m = new Map<Saved>();
+    string k = "b";
+    m.set(k, save(1));
+    Saved? old = m.get(k);
+    if (let o = old) { println("replacing " + describe(o)); }
+    m.set(k, save(-2));
+    return count_keys(m);
+}
+int main() {
+    println($"{constant_keys()} {constant_keys_iterated()} {read_then_replace()} {take_then_replace()}");
+    return 0;
+}

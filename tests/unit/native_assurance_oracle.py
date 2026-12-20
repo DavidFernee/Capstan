@@ -43,6 +43,9 @@ def main():
     with tempfile.TemporaryDirectory(prefix="native-assurance-") as tmp:
         directory = Path(tmp)
         generator = directory / "generate"
+        # The test toolchain is built first, on its own: bin/capstan-test builds it on first use,
+        # which on a fresh runner took longer than the generator build's own time limit below.
+        subprocess.run(["make", "-s", "-C", root, "build/capstanc-test"], check=True, timeout=1200)
         subprocess.run([capstan, "build", "--strict", "--privileged-tests",
                         root / "verification/ccam_direct_elf.cap",
                         root / "tests/unit/native_assurance_vectors.cap",

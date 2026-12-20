@@ -1182,9 +1182,14 @@ static void test_arithmetic(void) {
 /* Zero the stack below the caller, so stale pointers left by earlier tests (the
    collector is conservative) cannot keep their objects alive. */
 CAP_NO_SANITIZE static void scrub_stack(int depth) {
-    volatile char pad[4096];
-    memset((char *)pad, 0, sizeof pad);
+    /* Volatile element stores, not memset on a cast-away-volatile pointer: the
+       compiler deleted that as a dead store to a local and turned the recursion
+       into an empty loop, so the stack was never scrubbed. The asm after the
+       call keeps this frame (and so the recursion) alive. */
+    volatile unsigned char pad[4096];
+    for (size_t i = 0; i < sizeof pad; i++) pad[i] = 0;
     if (depth > 0) scrub_stack(depth - 1);
+    __asm__ volatile("" :: "r"(pad) : "memory");
 }
 
 /* The collector must keep objects reachable only through interior pointers,
@@ -1238,6 +1243,8 @@ __attribute__((noinline)) static void collect_clean(void) {
     __asm__ volatile("" ::: "memory");
 #if defined(__x86_64__)
     __asm__ volatile("xor %%r12d, %%r12d\n\txor %%r13d, %%r13d\n\txor %%r14d, %%r14d\n\txor %%r15d, %%r15d\n\txor %%ebx, %%ebx" ::: "r12", "r13", "r14", "r15", "rbx", "memory");
+#elif defined(__aarch64__)
+    __asm__ volatile("mov x19, xzr\n\tmov x20, xzr\n\tmov x21, xzr\n\tmov x22, xzr\n\tmov x23, xzr\n\tmov x24, xzr\n\tmov x25, xzr\n\tmov x26, xzr\n\tmov x27, xzr\n\tmov x28, xzr" ::: "x19", "x20", "x21", "x22", "x23", "x24", "x25", "x26", "x27", "x28", "memory");
 #endif
     cap_gc_collect();
 }
@@ -1321,6 +1328,7 @@ static void test_gc_large_secret_mapping(void) {
     large_secret_wipe_clean = 1;
     cap_gc_test_secret_wipe_hook = observe_large_secret_wipe;
     make_large_secrets_for_wipe();
+    scrub_stack(16);   /* clear the dead frame of make_large_secrets_for_wipe from this frame */
     collect_clean();
     int retained = 0;
     for (int j = 0; j < CAP_NLARGE_SECRETS; j++) {
@@ -1511,6 +1519,123 @@ __attribute__((noinline)) static void test_gc_reuse_released(void) {
     CHECK(ok);
     keep = NULL;
     collect_clean();
+}
+
+/* Under a heap limit, the empty pages a collection keeps for reuse are no reason to refuse a
+   large object: the allocation releases spares until it fits (cap_gc_release_spares_for). The
+   compiler's self-compile at its own measured peak stopped here with CWE-400 whenever a
+   collection moved, with some 30 MB of empty pages held. The limit itself still holds. */
+__attribute__((noinline)) static void test_gc_limit_releases_spares(void) {
+    fill_and_drop();
+    collect_clean();
+    size_t spare_bytes = 0;
+    for (size_t i = 0; i < cap_gc.nspare; i++)
+        if (!cap_gc.spare[i]->released) spare_bytes += CAP_PAGE_SIZE;
+    const size_t big = (size_t)8 << 20;
+    CHECK(spare_bytes > big + ((size_t)1 << 20));             /* the reserve can hold the object */
+    size_t saved_max = cap_gc.max_heap;
+    cap_gc.max_heap = cap_gc.heap + ((size_t)1 << 20);         /* 1 MiB of headroom, the object is 8 */
+    /* Both allocations run in child processes, so a CWE-400 stop fails this test by name
+       instead of ending the whole run. The first must succeed within the limit. */
+    fflush(NULL);
+    pid_t pid = fork();
+    CHECK(pid >= 0);
+    if (pid == 0) {
+        size_t released_before = cap_gc.released_total;
+        unsigned char *p = (unsigned char *)cap_gc_alloc(big, 1);
+        if (!p) _exit(3);
+        if (cap_gc.released_total <= released_before) _exit(4);   /* spares went back */
+        if (cap_gc.heap > cap_gc.max_heap) _exit(5);              /* and the limit held */
+        p[0] = 1; p[big - 1] = 2;
+        _exit(p[0] == 1 && p[big - 1] == 2 ? 0 : 6);
+    }
+    int status = 0;
+    pid_t waited;
+    do { waited = waitpid(pid, &status, 0); } while (waited < 0 && errno == EINTR);
+    CHECK(waited == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    /* Beyond what the spares could free, the limit is still enforced: a child process asks
+       for more than the limit and must stop with CWE-400. */
+    pid = fork();
+    CHECK(pid >= 0);
+    if (pid == 0) {
+        int devnull = open("/dev/null", O_WRONLY);
+        if (devnull >= 0) { dup2(devnull, 2); close(devnull); }
+        (void)cap_gc_alloc(cap_gc.max_heap, 1);
+        _exit(0);
+    }
+    do { waited = waitpid(pid, &status, 0); } while (waited < 0 && errno == EINTR);
+    CHECK(waited == pid && WIFEXITED(status) && WEXITSTATUS(status) == 101);
+    cap_gc.max_heap = saved_max;
+    collect_clean();
+}
+
+/* The same on the small-object path. When the live size falls, the sweep releases the
+   pages it empties and appends them to the end of the spare list, while older unreleased
+   spares (still counted in the heap) sit before them. A new page comes from the end, so it
+   is charged a page, and at the limit the allocation stopped with CWE-400 though the heap
+   held empty pages enough. It must release those spares instead. */
+static void **limit_page_head;
+__attribute__((noinline)) static void limit_page_build(size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        void **o = (void **)cap_gc_alloc(1024, 0);
+        o[0] = limit_page_head;
+        cap_gc_wb(o);
+        limit_page_head = o;
+    }
+}
+__attribute__((noinline)) static void limit_page_garbage(size_t n) {
+    for (size_t i = 0; i < n; i++) (void)cap_gc_alloc(200, 1);
+}
+__attribute__((noinline)) static int limit_page_scenario(void) {
+    const size_t n = 2000;
+    const int cls = cap_class_of[(n + 15) >> 4];
+    cap_gc_root((void **)&limit_page_head);
+    /* Sized from what earlier tests left live (more under the sanitizers): the garbage
+       must outnumber the reserve the second collection keeps, twice max(base, M), and the
+       live data must make the first collection's reserve larger still. */
+    collect_clean();
+    size_t base = cap_gc.live > CAP_MIN_THRESHOLD ? cap_gc.live : CAP_MIN_THRESHOLD;
+    size_t garbage = 2 * base + ((size_t)16 << 20);
+    size_t live = CAP_MIN_THRESHOLD + ((size_t)8 << 20);
+    cap_gc.threshold = (size_t)1 << 40;
+    limit_page_build(live / 1024);
+    limit_page_garbage(garbage / 200);
+    collect_clean();                         /* a large reserve: the garbage pages are kept */
+    limit_page_head = NULL;                  /* the live size falls */
+    collect_clean();                         /* the emptied pages are released, at the end */
+    size_t unreleased = 0;
+    for (size_t i = 0; i < cap_gc.nspare; i++)
+        if (!cap_gc.spare[i]->released) unreleased++;
+    /* The case under test: a released page last, unreleased spares before it. */
+    if (!cap_gc.nspare || !cap_gc.spare[cap_gc.nspare - 1]->released) return 3;
+    if (unreleased == 0) return 4;
+    /* Use up any free slots of the size class, so the allocation needs a new page. The
+       fillers stay reachable: if they were garbage, the collection at the limit would free
+       their slots and no new page would be needed. */
+    cap_gc.threshold = (size_t)1 << 40;
+    while (cap_gc_has_free(0, cls)) {
+        void **o = (void **)cap_gc_alloc(n, 0);
+        o[0] = limit_page_head;
+        cap_gc_wb(o);
+        limit_page_head = o;
+    }
+    size_t released_before = cap_gc.released_total;
+    cap_gc.max_heap = cap_gc.heap;           /* at the limit */
+    void *p = cap_gc_alloc(n, 0);
+    if (!p) return 5;
+    if (cap_gc.released_total <= released_before) return 6;   /* a spare went back */
+    if (cap_gc.heap > cap_gc.max_heap) return 7;              /* and the limit held */
+    return 0;
+}
+__attribute__((noinline)) static void test_gc_limit_page_releases_spares(void) {
+    fflush(NULL);
+    pid_t pid = fork();
+    CHECK(pid >= 0);
+    if (pid == 0) _exit(limit_page_scenario());
+    int status = 0;
+    pid_t waited;
+    do { waited = waitpid(pid, &status, 0); } while (waited < 0 && errno == EINTR);
+    CHECK(waited == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
 }
 
 /* Collected secrets must be wiped (CWE-244). The test keeps only disguised
@@ -1978,6 +2103,8 @@ __attribute__((noinline)) static void gen_minor_clean(void) {
     __asm__ volatile("" ::: "memory");
 #if defined(__x86_64__)
     __asm__ volatile("xor %%r12d, %%r12d\n\txor %%r13d, %%r13d\n\txor %%r14d, %%r14d\n\txor %%r15d, %%r15d\n\txor %%ebx, %%ebx" ::: "r12", "r13", "r14", "r15", "rbx", "memory");
+#elif defined(__aarch64__)
+    __asm__ volatile("mov x19, xzr\n\tmov x20, xzr\n\tmov x21, xzr\n\tmov x22, xzr\n\tmov x23, xzr\n\tmov x24, xzr\n\tmov x25, xzr\n\tmov x26, xzr\n\tmov x27, xzr\n\tmov x28, xzr" ::: "x19", "x20", "x21", "x22", "x23", "x24", "x25", "x26", "x27", "x28", "memory");
 #endif
     cap_gc_collect_kind(0);
 }
@@ -2215,6 +2342,8 @@ int main(void) {
     test_secret_page_free_stack();
     test_gc_release();
     test_gc_reuse_released();
+    test_gc_limit_releases_spares();
+    test_gc_limit_page_releases_spares();
     test_secret_env_name();
     test_secret_env_equals_name();
     test_secret_wipe();

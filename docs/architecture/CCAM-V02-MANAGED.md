@@ -107,7 +107,19 @@ declarations alone; the program supplies no lists of permitted functions:
 - a globals field may be private to the module that declares the constant (any module: the
   globals record holds the constants of every module), and `get_global` of it is valid only in a
   function of that module (`private_field`); init, generated to set every constant, writes all of
-  them. The globals record takes no attribute.
+  them. The globals record takes no attribute;
+- every descriptor and function also says whether its module **exports** it (review of #1131).
+  A `call` to another module's function that is not exported is refused (`private_function`),
+  and so is any type that names another module's descriptor that is not exported: a register
+  type, a return type, a field or element type (`private_type`; a private constant's type is
+  checked in the module that declares the constant). These are the source's CAP-PRIVATE. The
+  lowering sets `exported` for a declaration the source lets other files use;
+- a function of a Seachest module other than `seachest:api.cap` is called only from Seachest's
+  own modules, exported or not (`seachest_internal`; the source's CWE-284), so a program reaches
+  Seachest only through its public interface. The source's grant of Seachest's internals to
+  the pinned compiler modules and Seachest's tests has no CCAM form, and CCAM grants none;
+- every variant group of a Seachest module is opaque, marked or not, so only Seachest builds
+  its results.
 
 **Modules are authenticated by content (G2-4c).** A module name is the source file's identity
 (a path, or `seachest:<file>`). Reserved modules (`seachest:*`, `lib/*` and every module the
@@ -159,6 +171,8 @@ policy P (SPEC's `Grant<P>`), and a record may be `sensitive`. The validator che
 - a policy returns `bool`; `protected(P)` takes `Grant<P>` as its first parameter; `authorize P`
   returns `Grant<P>?` (`policy_signature`, `protected_signature`, `authorize_signature`,
   `invalid_role`, `invalid_grant`);
+- a grant's fields are immutable, so the values P approved cannot be changed once bound, and its
+  policy must be visible in the grant's module (`invalid_grant`, `private_function`);
 - a grant is made only by `new_record` in authorize for its policy (`grant_forged`); its bound
   values are read only in authorize and protected code for that policy (`grant_read`); it is never
   a field, array element or variant member (`grant_stored`), returned by anything but authorize

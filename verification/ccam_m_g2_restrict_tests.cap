@@ -26,7 +26,7 @@ CCAMMDescriptor rec_in(string module, string name) {
 
 // A record `Vault` declared in module "vault" with two int fields; `vault.make` builds one and
 // `vault.peek` reads field 1; main (module "main") does whatever `body` says, with registers
-// 0 int, 1 ref Vault.
+// 0 int, 1 ref Vault. Vault and both functions are exported, so main may name and call them.
 Prog vault_prog(List<string> attrs, string private1) {
     Prog g = prog(none_list(), names("int", "ref Vault", "", ""), "int");
     CCAMMDescriptor d = rec_in("vault", "Vault");
@@ -34,14 +34,17 @@ Prog vault_prog(List<string> attrs, string private1) {
     ccam_m_add_field(d, "int", true);
     d.fields[1].private_to = private1;
     d.attributes = attrs;
+    d.exported = true;
     g.p.descriptors.push(d);
     CCAMMFunction make = fn_in("vault", "vault.make", names("int", "ref Vault", "", ""), "ref Vault");
+    make.exported = true;
     make.instructions.push(ccam_m_const_i(0, 7));
     make.instructions.push(ccam_m_new_record(1, "Vault", ccam_m_ints2(0, 0)));
     make.instructions.push(ccam_m_op1("ret", 1));
     g.p.functions.push(make);
     CCAMMFunction peek = fn_in("vault", "vault.peek", names("ref Vault", "int", "", ""), "int");
     peek.parameter_count = 1;
+    peek.exported = true;
     peek.instructions.push(ccam_m_get_field(1, 0, 1));
     peek.instructions.push(ccam_m_op1("ret", 1));
     g.p.functions.push(peek);
@@ -171,22 +174,28 @@ Prog res_prog(bool is_opaque) {
     ccam_m_add_field(okd, "int", false);
     ccam_m_add_field(okd, "int", false);
     okd.fields[1].private_to = "res";
+    okd.exported = true;
     g.p.descriptors.push(okd);
-    g.p.descriptors.push(rec_in("res", "Err"));
+    CCAMMDescriptor errd = rec_in("res", "Err");
+    errd.exported = true;
+    g.p.descriptors.push(errd);
     List<string> members = new List<string>();
     members.push("Ok");
     members.push("Err");
     CCAMMDescriptor grp = t_group("Res", members);
     grp.module = "res";
+    grp.exported = true;
     if (is_opaque) { grp.attributes.push("opaque"); }
     g.p.descriptors.push(grp);
     CCAMMFunction mk = fn_in("res", "res.ok", names("int", "ref Ok", "ref Res", ""), "ref Res");
+    mk.exported = true;
     mk.instructions.push(ccam_m_const_i(0, 5));
     mk.instructions.push(ccam_m_new_record(1, "Ok", ccam_m_ints2(0, 0)));
     mk.instructions.push(ccam_m_op2("as_group", 2, 1));
     mk.instructions.push(ccam_m_op1("ret", 2));
     g.p.functions.push(mk);
     CCAMMFunction err = fn_in("res", "res.err", names("ref Err", "ref Res", "", ""), "ref Res");
+    err.exported = true;
     err.instructions.push(ccam_m_new_record(0, "Err", ccam_m_ints0()));
     err.instructions.push(ccam_m_op2("as_group", 1, 0));
     err.instructions.push(ccam_m_op1("ret", 1));
@@ -250,6 +259,7 @@ Prog private_const() {
     init.instructions.push(ccam_m_instr("ret_void"));
     g.p.functions.push(init);
     CCAMMFunction rd = fn_in("cfg", "cfg.read", names("int", "", "", ""), "int");
+    rd.exported = true;
     rd.instructions.push(ccam_m_get_global(0, 0));
     rd.instructions.push(ccam_m_op1("ret", 0));
     g.p.functions.push(rd);
@@ -323,4 +333,109 @@ test "v0.2-M G2-4: a group lists only records of its own module (review of #1137
     own.module = "vault";
     g.p.descriptors.push(own);
     assert(verdict(g.p) == "ok");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Review of #1131 (blocking 1): functions and types are visible across modules only as the
+// source allows. A call to another module's non-exported function is `private_function`, and a
+// type naming another module's non-exported descriptor `private_type` (the source's
+// CAP-PRIVATE); a call into a Seachest file other than api.cap from outside Seachest is
+// `seachest_internal` (the source's CWE-284). Seachest's modules are reserved from G2-4c on, so
+// its vectors are in ccam_m_g2_pinned_tests.cap, with pins.
+
+test "v0.2-M G2-4: another module's private function is not called (CAP-PRIVATE)" {
+    Prog g = vault_prog(new List<string>(), "");
+    assert(verdict(g.p) == "ok");
+    g.p.functions[1].exported = false;                     // vault.make
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "private_function" && v.function == 0 && v.pc == 0);
+    g = vault_prog(new List<string>(), "");
+    g.p.functions[2].exported = false;                     // vault.peek
+    v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "private_function" && v.function == 0 && v.pc == 1);
+    // Within its own module a private function is called freely.
+    g = vault_prog(new List<string>(), "");
+    g.p.functions[2].exported = false;
+    CCAMMFunction both = fn_in("vault", "vault.both", names("ref Vault", "int", "", ""), "int");
+    both.exported = true;
+    both.instructions.push(ccam_m_call(0, true, "vault.make", ccam_m_ints0()));
+    both.instructions.push(ccam_m_call(1, true, "vault.peek", ccam_m_ints1(0)));
+    both.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(both);
+    g.f.instructions[0] = ccam_m_call(0, true, "vault.both", ccam_m_ints0());
+    g.f.instructions[1] = ccam_m_op1("ret", 0);
+    g.f.instructions[2] = ccam_m_op1("ret", 0);
+    assert(verdict(g.p) == "ok");
+    assert(halts(run(g.p), 7));
+}
+
+// Module "main" names vault's record in the way `use` says, and vault's record is exported or
+// not. Nothing else uses it, so only the type reference decides.
+Prog type_use(bool exported, string use) {
+    Prog g = prog(none_list(), names("int", "", "", ""), "int");
+    CCAMMDescriptor d = rec_in("vault", "Vault");
+    ccam_m_add_field(d, "int", false);
+    d.exported = exported;
+    g.p.descriptors.push(d);
+    if (use == "register") { g.f.register_types.push("ref Vault?"); }
+    if (use == "return") {
+        CCAMMFunction f = fn_in("main", "main.never", new List<string>(), "ref Vault");
+        f.instructions.push(ccam_m_trap("never"));
+        g.p.functions.push(f);
+    }
+    if (use == "field") {
+        CCAMMDescriptor box = t_record("Box");
+        ccam_m_add_field(box, "ref Vault?", false);
+        g.p.descriptors.push(box);
+    }
+    if (use == "element") { g.p.descriptors.push(t_array("Vaults", "ref Vault?")); }
+    emit(g, ccam_m_const_i(0, 3));
+    emit(g, ccam_m_op1("ret", 0));
+    return g;
+}
+
+test "v0.2-M G2-4: another module's private type is not named (CAP-PRIVATE)" {
+    List<string> uses = new List<string>();
+    uses.push("register");
+    uses.push("return");
+    uses.push("field");
+    uses.push("element");
+    for (int i = 0; i < uses.len(); i += 1) {
+        assert(verdict(type_use(true, uses[i]).p) == "ok");
+        assert(verdict(type_use(false, uses[i]).p) == "private_type");
+    }
+    CCAMMValidation v = ccam_m_validate(type_use(false, "register").p);
+    assert(v.function == 0 && v.pc == -1);
+    // A private type is named freely in its own module.
+    Prog g = type_use(false, "field");
+    g.p.descriptors[1].module = "vault";
+    assert(verdict(g.p) == "ok");
+}
+
+// A constant of vault's private record type, initialised by vault's own init.
+Prog private_type_const(string private_to) {
+    Prog g = prog(none_list(), names("int", "", "", ""), "int");
+    CCAMMDescriptor d = rec_in("vault", "Vault");
+    g.p.descriptors.push(d);
+    CCAMMDescriptor consts = t_record("Consts");
+    ccam_m_add_field(consts, "ref Vault", false);
+    consts.fields[0].private_to = private_to;
+    g.p.descriptors.push(consts);
+    g.p.globals = "Consts";
+    g.p.init = "init";
+    CCAMMFunction init = fn_in("vault", "init", names("ref Vault", "", "", ""), "void");
+    init.instructions.push(ccam_m_new_record(0, "Vault", ccam_m_ints0()));
+    init.instructions.push(ccam_m_init_global(0, 0));
+    init.instructions.push(ccam_m_instr("ret_void"));
+    g.p.functions.push(init);
+    emit(g, ccam_m_const_i(0, 3));
+    emit(g, ccam_m_op1("ret", 0));
+    return g;
+}
+
+test "v0.2-M G2-4: a constant of a private type is private to its module" {
+    // The constant belongs to vault: its type is vault's own.
+    assert(verdict(private_type_const("vault").p) == "ok");
+    // A public constant of vault's private type would hand it to every module.
+    assert(verdict(private_type_const("").p) == "private_type");
 }

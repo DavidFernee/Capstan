@@ -14,16 +14,19 @@ string verdict(CCAMMProgram p) {
 }
 
 // A record Vault (opaque, in module `home`) made by `home.make`; main is in module `main`, or in
-// `home` when it is an impostor, in which case it builds the Vault itself.
+// `home` when it is an impostor, in which case it builds the Vault itself. Vault and home.make
+// are exported, so main may name and call them (review of #1131).
 Prog vault_in(string home, bool impostor) {
     Prog g = prog(none_list(), names("int", "ref Vault", "", ""), "int");
     CCAMMDescriptor d = t_record("Vault");
     d.module = home;
     d.attributes.push("opaque");
+    d.exported = true;
     ccam_m_add_field(d, "int", false);
     g.p.descriptors.push(d);
     CCAMMFunction mk = t_function("home.make", names("int", "ref Vault", "", ""), 0, "ref Vault");
     mk.module = home;
+    mk.exported = true;
     mk.instructions.push(ccam_m_const_i(0, 7));
     mk.instructions.push(ccam_m_new_record(1, "Vault", ccam_m_ints1(0)));
     mk.instructions.push(ccam_m_op1("ret", 1));
@@ -144,22 +147,26 @@ test "v0.2-M G2-4c: the canonical fragment depends only on the module's own code
 }
 
 // Review of #1133: a pinned module's policy, sensitive record and code cannot be reached or
-// steered from outside it. A sensitive Doc and policy Owns in lib/res.
+// steered from outside it. A sensitive Doc and policy Owns in lib/res, all exported (review of
+// #1131), so these vectors reach the G2-4c rules rather than visibility.
 Prog res_docs() {
     Prog g = prog(none_list(), names("int", "", "", ""), "int");
     CCAMMDescriptor doc = t_record("Doc");
     doc.module = "lib/res";
     doc.attributes.push("sensitive");
+    doc.exported = true;
     ccam_m_add_field(doc, "int", false);
     g.p.descriptors.push(doc);
     CCAMMDescriptor gr = t_record("Grant_Owns");
     gr.module = "lib/res";
     gr.grant_of = "Owns";
+    gr.exported = true;
     ccam_m_add_field(gr, "ref Doc", false);
     g.p.descriptors.push(gr);
     CCAMMFunction pol = t_function("Owns", names("ref Doc", "int", "int", "bool"), 1, "bool");
     pol.module = "lib/res";
     pol.role = "policy";
+    pol.exported = true;
     pol.instructions.push(ccam_m_get_field(1, 0, 0));
     pol.instructions.push(ccam_m_const_i(2, 7));
     pol.instructions.push(ccam_m_op3("eq_i", 3, 1, 2));
@@ -214,6 +221,7 @@ test "v0.2-M G2-4c: pinned code depends only on pinned code (review of #1133, P2
     // lib/res's policy calls a helper in main, which decides for it.
     g = res_docs();
     CCAMMFunction helper = t_function("helper", names("int", "", "", ""), 0, "int");
+    helper.exported = true;
     helper.instructions.push(ccam_m_const_i(0, 7));
     helper.instructions.push(ccam_m_op1("ret", 0));
     g.p.functions.push(helper);
@@ -222,7 +230,9 @@ test "v0.2-M G2-4c: pinned code depends only on pinned code (review of #1133, P2
     assert(!v.ok && v.error == "reserved_depends_on_unpinned" && v.function == 1 && v.pc == 1);
     // A pinned record whose field names a main record; a pinned grant of main's policy.
     g = res_docs();
-    g.p.descriptors.push(t_record("Mine"));
+    CCAMMDescriptor mine = t_record("Mine");
+    mine.exported = true;
+    g.p.descriptors.push(mine);
     ccam_m_add_field(g.p.descriptors[0], "ref Mine", false);
     assert(verdict(g.p) == "reserved_depends_on_unpinned");
     g = res_docs();

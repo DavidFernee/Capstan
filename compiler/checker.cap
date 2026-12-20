@@ -29,6 +29,7 @@ export struct Checker {
     bool privileged;            // inside a protected function, policy or test
     int next_binding_id;        // unique within this checked compilation
     string fn_name;             // the function being checked; "" in tests and policies
+    bool main_status;           // main's int result is the process status (0..255, CWE-681); false only in the CCAM tools, whose Halt carries all 64 bits
     List<Node> held;            // K1.2: paths whose lock is held (enclosing locking blocks)
     Map<Node> fn_names;         // every function and policy as declared, generic ones included
     List<bool> seachest_files;  // per file of ctx.files: part of Seachest (seachest_member, set by the loader)
@@ -40,6 +41,9 @@ export struct Checker {
     bool cvocab_ready;
     Map<int> cvocab_seen;       // vocabulary faults already reported, by place and name
     Map<string> display;        // generated instance name -> as written (Pair$int$bool -> Pair<int, bool>)
+    Map<Node> inst_site;        // generic instance -> the call or type that first made it (CWE-252 reports)
+    Map<int> seen252;           // CWE-252 reports already made (each is made once)
+    Map<int> oblig_types;       // type -> 1 if it is or contains an obligation type (discards_enum)
 }
 
 // True when file (an index into ctx.files) is part of Seachest, Capstan's cryptographic module.
@@ -65,10 +69,11 @@ export const int PRIV_ALL = 7;
 // reached only by pinned text as well: never by a file's path (tests/seachest/evil.cap or
 // proj/compiler/evil.cap is an ordinary program). These two roles are apart from PRIV_ALL, which
 // --privileged-tests grants, and from each other.
-export const int PRIV_SEACHEST_INTERNAL = 8;   // the compiler modules that call Seachest's internals (sc_sha256)
-export const int PRIV_SEACHEST_TESTS = 16;     // Seachest's own tests: its internals, its test services, its clock and jitter controls
-export const int PRIV_NET_RECEIVE = 32;        // the network library (and its tests): tcp_receive() and udp_receive(), raw network bytes
-export const int PRIV_DEPENDENCY = 64;         // a pinned dependency of the file_bytes() and json_text() modules: no privilege, only an identity
+export const int PRIV_SEACHEST_INTERNAL = 8;        // the compiler modules that call Seachest's internals (sc_sha256)
+export const int PRIV_SEACHEST_TESTS = 16;          // Seachest's own tests: its internals, its test services, its clock and jitter controls
+export const int PRIV_NET_RECEIVE = 32;             // the network library (and its tests): tcp_receive() and udp_receive(), raw network bytes
+export const int PRIV_DEPENDENCY = 64;              // a pinned dependency of the file_bytes() and json_text() modules: no privilege, only an identity
+export const int PRIV_SEACHEST_TEST_SERVICES = 128; // Seachest's test services alone (its known-answer-test handle): not its internals, clock or jitter controls
 
 // A pinned module's privilege holds only while everything it runs is pinned too (review rv37,
 // B1). Names are global, so a pinned module calls whatever declaration of a name the program
@@ -170,7 +175,7 @@ int privilege_compatible(int have, int pins) {
     int ok = pins & PRIV_CSOURCE;
     if ((pins & (PRIV_FILE_BYTES | PRIV_DEPENDENCY)) != 0) { ok = ok | PRIV_FILE_BYTES; }
     if ((pins & (PRIV_JSON_TEXT | PRIV_DEPENDENCY)) != 0) { ok = ok | PRIV_JSON_TEXT; }
-    if (pins != 0) { ok = ok | PRIV_SEACHEST_INTERNAL | PRIV_SEACHEST_TESTS | PRIV_NET_RECEIVE | PRIV_DEPENDENCY; }
+    if (pins != 0) { ok = ok | PRIV_SEACHEST_INTERNAL | PRIV_SEACHEST_TESTS | PRIV_NET_RECEIVE | PRIV_DEPENDENCY | PRIV_SEACHEST_TEST_SERVICES; }
     return ok;
 }
 
@@ -264,7 +269,8 @@ void push_scope(Checker c) {
 }
 
 // Leaving a scope reports locals that were declared but never read (CWE-563).
-// A local the compiler made (`$try_ok1`) is not the program's to use.
+// A local the compiler made (`$try_ok1`) is not the program's to use. (A local that holds a
+// call's result and loses it unread is CWE-252, an error: see "ignored results held in names".)
 void pop_scope(Checker c) {
     int top = c.depth - 1;
     List<string> names = c.decl_at[top].keys();
@@ -1116,6 +1122,7 @@ List<string> c_vocab_rows() {
     v.push("cap_escape_json");               // runtime function (capstan_rt.h): encoder or validator; takes the value it encodes
     v.push("cap_escape_log");                // runtime function (capstan_rt.h): encoder or validator; takes the value it encodes
     v.push("cap_exit");                      // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
+    v.push("cap_main_status");               // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
     v.push("cap_file_names");                // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
     v.push("cap_files");                     // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
     v.push("cap_flush");                     // runtime function (capstan_rt.h): input, output or stop of the runtime; takes values
@@ -1189,6 +1196,7 @@ List<string> c_vocab_rows() {
     v.push("cap_sar");                       // runtime function (capstan_rt.h): checked integer arithmetic; operands are values
     v.push("cap_sar_proved");                // runtime function (capstan_rt.h): UNCHECKED; the emitter uses it only where the range prover has discharged the check
     v.push("cap_seachest_clock_ns");         // runtime function (capstan_rt.h): Seachest or secret handling
+    v.push("cap_seachest_darwin");           // runtime function (capstan_rt.h): Seachest or secret handling
     v.push("cap_seachest_fail_closed");      // runtime function (capstan_rt.h): Seachest or secret handling
     v.push("cap_seachest_jitter_steps");     // runtime function (capstan_rt.h): Seachest or secret handling
     v.push("cap_seachest_process_flags");    // runtime function (capstan_rt.h): Seachest or secret handling
@@ -2421,6 +2429,7 @@ Type check_enum_value(Checker c, Node e, int first) {
     string ename = e.kids[0].s;
     if (let en = c.enums.get(ename)) {
         if (private_elsewhere(c, e, en, "enum")) { return mk_type(TY_ERR); }
+        if (enum_construction_refused(c, e, en)) { return mk_type(TY_ERR); }
         List<string> names = new List<string>();
         for (int i = 0; i < en.kids.len(); i += 1) {
             Node v = en.kids[i];
@@ -2450,6 +2459,27 @@ Type check_enum_value(Checker c, Node e, int first) {
         error_at(c.ctx, e, "", "enum " + ename + " has no variant '" + e.s + "'" + suggest(e.s, names));
     }
     return mk_type(TY_ERR);
+}
+
+// Whether e, a construction of a variant of en (E.V or E.V(...)), is refused: the variants of an
+// `opaque enum`, and of every enum Seachest declares (its result enums carry the approved-service
+// indicator, which only the module may set), may be constructed only in the declaring file. Elsewhere
+// a value of such an enum can only be received and matched, so no program can forge one, for
+// example `SeachestDigest.Ok(d, true)`.
+bool enum_construction_refused(Checker c, Node e, Node en) {
+    if (e.file == en.file) { return false; }
+    // The enums the checker generates for closure types ($fn$..., emit_fn_types) belong to no
+    // source file (they are given file 0, which may be a file of Seachest): never refused.
+    if (is_fn_enum(en.s)) { return false; }
+    if (en.s3 == "opaque") {
+        error_at(c.ctx, e, "CAP-PRIVATE", "opaque enum " + en.s + " may be constructed only within its defining source file; elsewhere its values can only be matched");
+        return true;
+    }
+    if (file_in_seachest(c, en.file)) {
+        error_at(c.ctx, e, "CAP-PRIVATE", "enum " + en.s + " is Seachest's: only its defining source file constructs its values (they carry Seachest's approved-service indicator); elsewhere they can only be matched");
+        return true;
+    }
+    return false;
 }
 
 bool simple_enum(Checker c, string name) {
@@ -2494,6 +2524,12 @@ Type check_expr_kind(Checker c, Node e) {
         }
         if (c.enums.has(e.s)) {
             error_at(c.ctx, e, "", "'" + e.s + "' is an enum; write " + e.s + ".Variant");
+            return typed(e, mk_type(TY_ERR));
+        }
+        if (c.policies.has(e.s)) {
+            // There is no conversion from a named function to a function value, and for a policy
+            // there must never be one: a value could be called anywhere, later (decision 4).
+            error_at(c.ctx, e, "CWE-862", "policy '" + e.s + "' is not a value: a policy is evaluated only by authorize, and a function value could be called anywhere");
             return typed(e, mk_type(TY_ERR));
         }
         error_at(c.ctx, e, "", "unknown variable '" + e.s + "'" + suggest(e.s, visible_names(c)));
@@ -2620,6 +2656,13 @@ bool security_name(Node e) {
 // A shift count written as a literal (possibly negated) that is outside 0..63.
 bool bad_literal_count(Node n) {
     if (n.k == N_INT) { return n.n < 0 || n.n > 63; }
+    return n.k == N_NEG && n.kids[0].k == N_INT && n.kids[0].n != 0;
+}
+
+// An exit status written as a literal (possibly negated) outside 0..255: the run-time check
+// (CWE-681) would always stop the program there, so it is refused when compiled.
+bool bad_literal_status(Node n) {
+    if (n.k == N_INT) { return n.n < 0 || n.n > 255; }
     return n.k == N_NEG && n.kids[0].k == N_INT && n.kids[0].n != 0;
 }
 
@@ -4567,6 +4610,13 @@ bool const_text(Checker c, Node e, int depth) {
 //   name, so a modified or extra file cannot join the module however its path is spelt, and the
 //   loader refuses one that takes Seachest's place or that Seachest would run (CWE-494). The module's validated boundary is its build (the pinned files of
 //   lib/seachest/) and its integrity test.
+// A function a declaration names without calling it (a route's loader or handler): the same module
+// boundary as a call of it (check_module_access), so naming a function never reaches what calling
+// it could not.
+void route_name_access(Checker c, Node use, Node decl) {
+    check_module_access(c, use, decl, use.s + "()");
+}
+
 void check_module_access(Checker c, Node use, Node decl, string what) {
     string kind = "function";
     if (decl.k == N_CONST) { kind = "constant"; }
@@ -4581,7 +4631,7 @@ void check_module_access(Checker c, Node use, Node decl, string what) {
         // the *_for_test indicators report what a build of the validated module would. Only a
         // build that passes --seachest-tests may call them, from its tests (CWE-489, debug code
         // in production). The rule follows the declaration (its file and name), not a message.
-        if (!file_in_seachest(c, use.file) && !seachest_tests_granted(c, use.file)) {
+        if (!file_in_seachest(c, use.file) && !seachest_test_services_granted(c, use.file)) {
             error_at(c.ctx, use, "CWE-489", decl.s + "() is for Seachest's own tests; build them with --seachest-tests");
         }
     }
@@ -4595,12 +4645,16 @@ void check_module_access(Checker c, Node use, Node decl, string what) {
 
 // A test service of Seachest: a function of lib/seachest/api.cap named seachest_..._for_...test
 // (seachest_open_for_failure_test, seachest_approved_for_test,
-// seachest_builtins_approved_for_test). Not seachest_self_test or
-// seachest_open_known_answer_test, which are services of the module.
+// seachest_builtins_approved_for_test), and seachest_open_known_answer_test, whose DRBG the caller
+// seeds. Not seachest_self_test, which is a service of the module.
 bool seachest_test_service(Checker c, int file, string name) {
     if (!file_in_seachest(c, file)) { return false; }
     string path = c.ctx.files[file];
     if (path.slice(dir_end(path), path.len()) != "api.cap") { return false; }
+    // The known-answer-test handle seeds the DRBG from the caller's bytes, so every key, nonce and
+    // IV it makes is the caller's choice (CWE-330, CWE-338), and it runs no integrity test: a
+    // test service too, though its name does not say so.
+    if (name == "seachest_open_known_answer_test") { return true; }
     if (name.len() < 14 || name.slice(0, 9) != "seachest_" || name.slice(name.len() - 4, name.len()) != "test") { return false; }
     for (int i = 9; i + 5 <= name.len(); i += 1) {
         if (name.slice(i, i + 5) == "_for_") { return true; }
@@ -4627,6 +4681,15 @@ bool seachest_internals_granted(Checker c, int file) {
 // --seachest-tests. The compiler's own role (PRIV_SEACHEST_INTERNAL) does not include it.
 bool seachest_tests_granted(Checker c, int file) {
     return c.ctx.seachest_tests && file_privileged(c, file, PRIV_SEACHEST_TESTS);
+}
+
+// Whether file may call Seachest's test services (seachest_test_service: its test handles and
+// *_for_test indicators), in a build that passes --seachest-tests: Seachest's own pinned tests
+// (PRIV_SEACHEST_TESTS), and the tests pinned for the test services alone
+// (PRIV_SEACHEST_TEST_SERVICES: the Aldis known-answer tests), which reach no internal, clock or
+// jitter control.
+bool seachest_test_services_granted(Checker c, int file) {
+    return seachest_tests_granted(c, file) || (c.ctx.seachest_tests && file_privileged(c, file, PRIV_SEACHEST_TEST_SERVICES));
 }
 
 // The index just past the last '/' of path (0 if there is none).
@@ -4785,6 +4848,7 @@ List<string> builtin_names() {
     b.push("hash"); b.push("hash_verify"); b.push("hash_password"); b.push("verify_password"); b.push("needs_rehash");
     b.push("os_random_bytes"); b.push("seachest_fail_closed"); b.push("seachest_process_flags");
     b.push("seachest_code_block"); b.push("seachest_code_digest"); b.push("seachest_clock_ns"); b.push("seachest_jitter_steps");
+    b.push("seachest_darwin");
     b.push("seachest_test_build");
     b.push("escape_csv"); b.push("c_ident"); b.push("c_digits"); b.push("c_string");
     b.push("bytes"); b.push("bytes_of_text"); b.push("bytes_of_list"); b.push("byte_buffer");
@@ -5025,7 +5089,10 @@ Type check_call(Checker c, Node e) {
         return ty_of(fnode);
     }
     if (c.policies.has(f)) {
-        error_at(c.ctx, e, "CWE-862", "policies are not called directly; use authorize " + f + "(...) to obtain a grant");
+        // Only authorize (and the evaluations the compiler generates: the router's, after the
+        // loader, and each protected call's re-check) runs a policy; nothing calls one, another
+        // policy included (David's decision 4 of 14 December 2026, as corrected).
+        error_at(c.ctx, e, "CWE-862", "policy '" + f + "' is evaluated only by authorize: a call anywhere else, in another policy too, would reveal what it reads, a bit at each call; use authorize " + f + "(...) to obtain a grant");
         return mk_type(TY_ERR);
     }
     for (int i = 0; i < e.kids.len(); i += 1) { check_expr(c, e.kids[i]); }
@@ -5666,7 +5733,12 @@ Type check_call(Checker c, Node e) {
     }
     if (f == "exit") {
         want_args(c, e, 0, 1, f);
-        if (n == 1) { expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "exit()"); }
+        if (n == 1) {
+            expect_type(c, e, ty_of(e.kids[0]), mk_type(TY_INT), "exit()");
+            if (bad_literal_status(e.kids[0])) {
+                error_at(c.ctx, e.kids[0], "CWE-681", "exit status " + literal_text(e.kids[0]) + " is outside 0..255: the environment would see only its low 8 bits, so the program would always stop here");
+            }
+        }
         return mk_type(TY_VOID);
     }
     if (f == "join") {
@@ -6044,6 +6116,20 @@ Type check_call(Checker c, Node e) {
         }
         return mk_type(TY_INT);
     }
+    if (f == "seachest_darwin") {
+        // 1 when the program runs on macOS (Darwin, any architecture), else 0: Seachest credits
+        // its CPU-jitter noise source with 2 bits per sample there and 3 elsewhere (David's
+        // decision of 14 December 2026; lib/seachest/selftest.cap, sc_entropy_h). The C runtime
+        // answers 1 when the C compiler defines __APPLE__ or __MACH__, and otherwise asks
+        // uname() at run time (a failure counts as Darwin); the native runtime, which targets
+        // only Linux, always 0. No argument, environment variable or program text chooses it. Only Seachest may call it, and Seachest's tests in a build that passes
+        // --seachest-tests.
+        want_args(c, e, 0, 0, f);
+        if (!file_in_seachest(c, e.file) && !seachest_tests_granted(c, e.file)) {
+            error_at(c.ctx, e, "CWE-284", "seachest_darwin() is internal to Seachest");
+        }
+        return mk_type(TY_INT);
+    }
     if (f == "seachest_test_build") {
         // Whether this program was compiled with --seachest-tests: a build of Seachest's own
         // tests or of the compiler, which can reach the module's internals and its test
@@ -6284,6 +6370,11 @@ void check_stmt(Checker c, Node s) {
         if (ex.k != N_CALL && ex.k != N_METHOD && et.k != TY_ERR) {
             error_at(c.ctx, s, "", "expression result is unused");
         }
+        if (ex.k == N_CALL && discards_enum(c, et)) {
+            // A Result, or any enum, says how the call went (decision 5 of 11 December 2026): a
+            // statement would drop it unread. In every build; no form of statement ignores one.
+            error_252(c, s, "the " + type_str(et) + " that " + call_text(ex) + " returns is ignored; " + handle_hint(et));
+        }
         if (ex.k == N_CALL && (ex.s == "dir_write" || ex.s == "dir_write_json" || ex.s == "dir_write_png" || ex.s == "dir_write_bin" || ex.s == "dir_write_asm" || ex.s == "dir_write_cap" || ex.s == "dir_write_exec" || ex.s == "arg_write" || ex.s == "arg_write_c" || ex.s == "dir_write_c" || ex.s == "dir_write_html" || ex.s == "dir_write_log" || ex.s == "dir_write_csv" || ex.s == "dir_create" || ex.s == "dir_make" || ex.s == "dir_remove" || ex.s == "dir_remove_dir")) {
             warn_at(c.ctx, s, "CWE-252", "result of " + ex.s + "() is ignored; a negative result means nothing was changed");
         }
@@ -6358,6 +6449,9 @@ void check_stmt(Checker c, Node s) {
                 error_at(c.ctx, s, "", "void function cannot return a value");
             } else {
                 expect_value(c, text_value(s, 0, c.ret), s.kids[0], rt, c.ret, "return");
+                if (c.main_status && c.fn_name == "main" && !c.in_test && c.ret.k == TY_INT && bad_literal_status(s.kids[0])) {
+                    error_at(c.ctx, s.kids[0], "CWE-681", "main returns exit status " + literal_text(s.kids[0]) + ", which is outside 0..255: the environment would see only its low 8 bits, so the program would always stop here");
+                }
             }
         }
         return;
@@ -6433,7 +6527,13 @@ void check_match(Checker c, Node s) {
                     }
                     push_scope(c);
                     for (int b = 0; b < nb && b < vn.kids.len(); b += 1) {
-                        declare(c, cs.kids[b], cs.kids[b].s, ty_of(vn.kids[b]));
+                        Type bt = ty_of(vn.kids[b]);
+                        declare(c, cs.kids[b], cs.kids[b].s, bt);
+                        if (cs.kids[b].s3 == "$try_dropped" && discards_enum(c, bt)) {
+                            // `e?;` propagates an Err, and drops the Ok value: refused when that
+                            // value is itself a Result or another enum (decision 5, CWE-252).
+                            error_252(c, cs.kids[b], "the " + type_str(bt) + " that ? takes out of " + mt.name + ".Ok is ignored; declare a variable for it and match on it");
+                        }
                     }
                     check_block(c, body);
                     pop_scope(c);
@@ -6445,6 +6545,16 @@ void check_match(Checker c, Node s) {
         List<string> missing = new List<string>();
         for (int m = 0; m < en.kids.len(); m += 1) {
             if (!seen.has(en.kids[m].s) && !(fn_value && en.kids[m].s == "Never$")) { missing.push(en.kids[m].s); }
+        }
+        if (has_else && seen.keys().len() == 0 && !fn_value) {
+            // A match with no case runs its else whatever its subject is: it reads the value
+            // without looking at it, a way of ignoring a result (decision 5, CWE-252). Whatever
+            // the subject, so that a local cannot carry the result past this rule.
+            if (holds_call_result(s.kids[0])) {
+                error_252(c, s, "this match has no case, so the " + type_str(mt) + " that " + call_text(s.kids[0]) + " returns is ignored; handle at least one variant");
+            } else {
+                error_252(c, s, "this match has no case, so it never looks at the " + type_str(mt) + " it is given; handle at least one variant");
+            }
         }
         if (missing.len() > 0 && !has_else) {
             error_at(c.ctx, s, "CWE-478", "match on " + mt.name + " does not handle " + join(missing, ", ") + "; add those cases or an else branch");
@@ -7603,10 +7713,11 @@ export Checker new_checker(Ctx ctx) {
         policy_ids: new Map<int>(), consts: new Map<Node>(), const_types: new Map<Type>(),
         scopes: new List<Map<Type>>(), depth: 0, ret: mk_type(TY_VOID), loops: 0,
         in_test: false, in_policy: false, denials: new Map<int>(), asserts: 0,
-        used: new List<Map<int>>(), decl_at: new List<Map<Node>>(), enums: new Map<Node>(), privileged: false, next_binding_id: 1, fn_name: "",
+        used: new List<Map<int>>(), decl_at: new List<Map<Node>>(), enums: new Map<Node>(), privileged: false, next_binding_id: 1, fn_name: "", main_status: true,
         held: new List<Node>(), fn_names: new Map<Node>(), seachest_files: new List<bool>(),
         privileged_files: new List<int>(), priv_seen: new Map<int>(), privileged_named: new List<int>(), priv_why: new List<string>(),
-        cvocab: new Map<int>(), cvocab_ready: false, cvocab_seen: new Map<int>(), display: new Map<string>()
+        cvocab: new Map<int>(), cvocab_ready: false, cvocab_seen: new Map<int>(), display: new Map<string>(),
+        inst_site: new Map<Node>(), seen252: new Map<int>(), oblig_types: new Map<int>()
     };
 }
 
@@ -7745,6 +7856,7 @@ void check_fn(Checker c, Node f) {
     Node body = f.kids[f.n];
     check_block(c, body);
     pop_scope(c);
+    check_results_flow(c, body, param_names(f), f);
     if (rt.k != TY_VOID && !always_returns(body)) {
         error_at(c.ctx, f, "", "function '" + f.s + "' can reach its end without returning a value");
     }
@@ -7778,6 +7890,1802 @@ bool is_fn_enum(string name) {
     return name.len() > 4 && name.slice(0, 4) == "$fn$";
 }
 
+// Ignored results (decision 5 of 11 December 2026): a value of a Result instance or any other
+// enum may not be dropped unread. A function value is lowered to an enum, but the program never
+// wrote one: dropping a closure drops no outcome, so it is not this rule's. An enum that carries
+// a linear value is refused by the linear rule instead, whenever it is dropped (CWE-772, "the
+// ... produced here is never released"), which names what is lost more exactly.
+// An optional enum (`Saved?`, `Result<int, string>?`) is one too: it is none, or the enum, and
+// one `?` written in a signature must not switch the rule off.
+// The rule is recursive (review of #1143, under the design principle): a type is an obligation
+// type if it is, or contains through list or map elements or struct fields, an enum, a Result or
+// an optional of either. A list of Results a call returns is as much an outcome as one Result.
+bool discards_enum(Checker c, Type t) {
+    if (t.k == TY_OPT && t.args.len() == 1) { return discards_enum(c, t.args[0]); }
+    if (t.k == TY_ENUM) { return !is_fn_enum(t.name) && !contains_linear(c, t); }
+    if (t.k != TY_LIST && t.k != TY_MAP && t.k != TY_STRUCT) { return false; }
+    if (contains_linear(c, t)) { return false; }
+    string key = type_str(t);
+    if (let known = c.oblig_types.get(key)) { return known == 1; }
+    c.oblig_types.set(key, 0);   // a recursive type is decided by its other parts
+    bool holds = false;
+    if (t.k == TY_LIST || t.k == TY_MAP) {
+        if (t.args.len() > 0) { holds = discards_enum(c, t.args[0]); }
+    } else if (let sd = c.structs.get(t.name)) {
+        for (int i = 0; i < sd.kids.len() && !holds; i += 1) {
+            if (sd.kids[i].k == N_FIELD && discards_enum(c, ty_of(sd.kids[i]))) { holds = true; }
+        }
+    }
+    if (holds) { c.oblig_types.set(key, 1); }
+    return holds;
+}
+
+// Reports an ignored result. In a generic instance, the program's text is the generic body, so
+// the report also names the call that made the instance.
+// Does an instance name contain a placeholder (`$type$T`): a generic body checked for every T?
+bool has_placeholder(string s) {
+    for (int i = 0; i + 6 <= s.len(); i += 1) {
+        if (s.slice(i, i + 6) == "$type$") { return true; }
+    }
+    return false;
+}
+
+void error_252(Checker c, Node at, string msg) {
+    string where = "";
+    if (has_placeholder(c.fn_name)) {
+        where = " (in a generic body, checked for every type argument)";
+    } else if (let site = c.inst_site.get(c.fn_name)) {
+        string file = "";
+        if (site.file >= 0 && site.file < c.ctx.files.len()) { file = c.ctx.files[site.file]; }
+        where = " (in " + c.fn_name + ", made for the call at " + file + ":" + int_to_str(site.line) + ":" + int_to_str(site.col) + ")";
+    }
+    string key = int_to_str(at.file) + ":" + int_to_str(at.line) + ":" + int_to_str(at.col) + ":" + msg + where;
+    if (c.seen252.has(key)) { return; }
+    c.seen252.set(key, 1);
+    error_at(c.ctx, at, "CWE-252", msg + where);
+}
+
+// ---- ignored results held in names (decision 5 of 11 December 2026, CWE-252) --------------
+// A call's Result, enum or optional enum is an *obligation*: it must be read. Reading is any use
+// as a value: a comparison, an argument, a return, a field of a new value, a match subject, an
+// interpolation; not being assigned to (and, for a container, see below). A store of an obligation into a name (a local, a
+// parameter, an if (let ...) or case binding) is refused unless, from the store, the name is
+// read on every path before the value is lost: before the name is given another value, its
+// scope ends, the function returns (a `?` that returns an Err included), or a break or continue
+// leaves its scope behind. Dropping it on any path, replacing it included, is a discard.
+// Obligations move: copying a name that may hold one (`b = r;`, `r = r;`), wrapping it or a
+// call's result in a new value (a struct or enum value, `Result.Ok(r)`, a closure that captures
+// it, or what a call given such a closure returns when it can hold a closure), or unwrapping it
+// (`if (let x = r)`; `match (r) { case Ok(v) ... }` for each binding whose type is an enum or an
+// optional one) moves the obligation to the name that receives the value, which must then meet
+// the same rule. Storing one into an object (`b.s = v`, `xs[i] = v`, `xs.push(v)`, `m.set(k, v)`,
+// on any path from the root) gives it to the local at the object's root; to a parameter too
+// when it is a call's result the function produced (only one moved in from a name is passed on
+// to the caller, give_root). Obligation types are recursive (discards_enum). A struct local or
+// parameter is followed field by field (keys_of): it is read when each field that holds an
+// obligation is read, or when it is used whole. A container (struct, list or map) that holds one is read only
+// whole (collect_reads): as an argument, a return value, a stored or copied value, or by one of
+// the four canonical iterations (canonical_container), when it ends by its condition (a break,
+// return or `?` out of it leaves the container unread on that path, loop_head). Taking an element or field out of it is
+// a move (carried), and the container keeps the rest. Two analyses over the checked body of each function, policy and test
+// (after `?` has been rewritten into a match whose Err case returns, and closures into values
+// and functions): forward, which names may hold an unread obligation (so which stores carry
+// one); backward, which names are read on every path before they are lost (so whether a store's
+// obligation is met). Loops are analysed to their fixed points; one that does not settle refuses
+// the body (fail closed). A field or element given a result and replaced by the next statement
+// that touches it is reported as such.
+
+// A set of names, or every name but some (`all`: m holds the exceptions).
+struct RSet {
+    bool all;
+    Map<int> m;
+}
+
+RSet rs_none() { return new RSet{all: false, m: new Map<int>()}; }
+RSet rs_every() { return new RSet{all: true, m: new Map<int>()}; }
+
+RSet rs_copy(RSet a) {
+    Map<int> m = new Map<int>();
+    List<string> ks = a.m.keys();
+    for (int i = 0; i < ks.len(); i += 1) { m.set(ks[i], 1); }
+    return new RSet{all: a.all, m: m};
+}
+
+bool rs_has(RSet a, string n) {
+    if (a.all) { return !a.m.has(n); }
+    return a.m.has(n);
+}
+
+// The sets are never changed once made: rs_with and rs_without return a changed copy only when
+// something changes, so that a statement that changes nothing shares its successor's set. While
+// a store is checked (f.tracking), only the names it stored are followed (f.track): the sets stay
+// as small as that, and most statements change nothing.
+bool rs_tracked(ResFlow f, string n) { return !f.tracking || f.track.has(n); }
+
+// a with names added (read).
+RSet rs_with(ResFlow f, RSet a, List<string> names) {
+    RSet out = a;
+    bool copied = false;
+    for (int i = 0; i < names.len(); i += 1) {
+        string n = names[i];
+        if (rs_tracked(f, n) && !rs_has(out, n)) {
+            if (!copied) {
+                out = rs_copy(a);
+                copied = true;
+            }
+            if (out.all) { out.m.remove(n); } else { out.m.set(n, 1); }
+        }
+    }
+    return out;
+}
+
+// a with names removed (their values lost).
+RSet rs_without(ResFlow f, RSet a, List<string> names) {
+    RSet out = a;
+    bool copied = false;
+    for (int i = 0; i < names.len(); i += 1) {
+        string n = names[i];
+        if (rs_tracked(f, n) && rs_has(out, n)) {
+            if (!copied) {
+                out = rs_copy(a);
+                copied = true;
+            }
+            if (out.all) { out.m.set(n, 1); } else { out.m.remove(n); }
+        }
+    }
+    return out;
+}
+
+RSet rs_with1(ResFlow f, RSet a, string n) {
+    if (!rs_tracked(f, n) || rs_has(a, n)) { return a; }
+    List<string> one = new List<string>();
+    one.push(n);
+    return rs_with(f, a, one);
+}
+
+RSet rs_without1(ResFlow f, RSet a, string n) {
+    if (!rs_tracked(f, n) || !rs_has(a, n)) { return a; }
+    List<string> one = new List<string>();
+    one.push(n);
+    return rs_without(f, a, one);
+}
+
+RSet rs_inter(RSet a, RSet b) {
+    RSet out = rs_none();
+    if (a.all && b.all) {
+        out = rs_copy(a);
+        List<string> kb = b.m.keys();
+        for (int i = 0; i < kb.len(); i += 1) { out.m.set(kb[i], 1); }
+        return out;
+    }
+    RSet small = a;
+    RSet other = b;
+    if (a.all) {
+        small = b;
+        other = a;
+    }
+    List<string> ks = small.m.keys();
+    for (int i = 0; i < ks.len(); i += 1) {
+        if (rs_has(other, ks[i])) { out.m.set(ks[i], 1); }
+    }
+    return out;
+}
+
+RSet rs_union(RSet a, RSet b) {
+    if (a.all && b.all) {
+        RSet out = rs_every();
+        List<string> ka = a.m.keys();
+        for (int i = 0; i < ka.len(); i += 1) {
+            if (b.m.has(ka[i])) { out.m.set(ka[i], 1); }
+        }
+        return out;
+    }
+    if (a.all || b.all) {
+        RSet every = a;
+        RSet some = b;
+        if (b.all) {
+            every = b;
+            some = a;
+        }
+        RSet out2 = rs_copy(every);
+        List<string> ks = some.m.keys();
+        for (int j = 0; j < ks.len(); j += 1) { out2.m.remove(ks[j]); }
+        return out2;
+    }
+    RSet out3 = rs_copy(a);
+    List<string> kb = b.m.keys();
+    for (int k = 0; k < kb.len(); k += 1) { out3.m.set(kb[k], 1); }
+    return out3;
+}
+
+bool rs_eq(RSet a, RSet b) {
+    if (a.all != b.all) { return false; }
+    List<string> ka = a.m.keys();
+    List<string> kb = b.m.keys();
+    if (ka.len() != kb.len()) { return false; }
+    for (int i = 0; i < ka.len(); i += 1) {
+        if (!b.m.has(ka[i])) { return false; }
+    }
+    return true;
+}
+
+// a with every name e reads: every name in it (a closure's captures included, once it is a value).
+RSet rs_reads(ResFlow f, RSet a, Node e) {
+    List<string> names = new List<string>();
+    collect_reads(f, e, true, names);
+    return rs_with(f, a, names);
+}
+
+// A container: a struct, list or map value. One that holds an obligation is read only by a use
+// of it whole (see collect_reads).
+bool is_container_type(Type t) {
+    return t.k == TY_STRUCT || t.k == TY_LIST || t.k == TY_MAP;
+}
+
+// The names e reads. A name of any other type is read wherever it appears. A container is read
+// only where it is used whole (`whole`): as an argument, a return value, a value stored or
+// copied (which moves what it holds), or a field of a new value; and so is a container field of
+// it used whole (`count(b.got)` reads b). Not as the receiver of a built-in method (`xs.len()`,
+// `xs.push(v)`, `xs.pop()`, `m.get(k)`), nor by taking one element or field out of it (`xs[i]`,
+// `b.s`): what was taken is then an obligation of its own (carried), and the container still
+// holds the rest.
+void collect_reads(ResFlow f, Node e, bool whole, List<string> out) {
+    if (f.elem_kind > 0 && node_is_pattern(e, f.elem_kind, f.elem_a, f.elem_b)) {
+        // The element a canonical loop takes, followed as the name "$elem" (elements_read).
+        if (whole || !is_container_type(ty_of(e))) {
+            out.push("$elem");
+            List<string> eks = keys_of(f, "$elem");
+            for (int k = 0; k < eks.len(); k += 1) { out.push(eks[k]); }
+        }
+        return;
+    }
+    if (e.k == N_VAR) {
+        if (whole || !is_container_type(ty_of(e))) {
+            out.push(e.s);
+            List<string> ks = keys_of(f, e.s);
+            for (int k = 0; k < ks.len(); k += 1) { out.push(ks[k]); }
+        }
+        return;
+    }
+    if (e.k == N_METHOD) {
+        for (int i = 0; i < e.kids.len(); i += 1) { collect_reads(f, e.kids[i], i > 0, out); }
+        return;
+    }
+    if (e.k == N_INDEX) {
+        collect_reads(f, e.kids[0], false, out);
+        collect_reads(f, e.kids[1], true, out);
+        return;
+    }
+    if (e.k == N_GETF) {
+        string ep = elem_path(f, e);
+        if (ep != "") {
+            // A field of the element a canonical loop takes, followed as "$elem".
+            if (!is_container_type(ty_of(e)) || whole) {
+                List<string> eu = keys_under(f, "$elem", ep);
+                for (int k = 0; k < eu.len(); k += 1) { out.push(eu[k]); }
+            }
+            return;
+        }
+        // A struct local is followed field by field: reading a field that holds an obligation
+        // (an enum, or a list or map used whole, or a struct field used whole) reads it.
+        if (let rv = root_var(e)) {
+            if (keys_of(f, rv.s).len() > 0) {
+                Type ft = ty_of(e);
+                if (!is_container_type(ft) || whole) {
+                    List<string> under = keys_under(f, rv.s, store_path_text(e));
+                    for (int k = 0; k < under.len(); k += 1) { out.push(under[k]); }
+                }
+                return;
+            }
+        }
+        collect_reads(f, e.kids[0], whole && is_container_type(ty_of(e)), out);
+        return;
+    }
+    for (int j = 0; j < e.kids.len(); j += 1) { collect_reads(f, e.kids[j], true, out); }
+}
+
+// The path of a field access over the element a canonical loop takes (`$elem.s` for `bs[i].s`),
+// or "".
+string elem_path(ResFlow f, Node e) {
+    if (f.elem_kind == 0) { return ""; }
+    if (node_is_pattern(e, f.elem_kind, f.elem_a, f.elem_b)) { return "$elem"; }
+    if (e.k == N_GETF) {
+        string base = elem_path(f, e.kids[0]);
+        if (base != "") { return base + "." + e.s; }
+    }
+    return "";
+}
+
+// ---- struct obligations, field by field ----
+// A struct local (or parameter) whose type holds obligations is followed by its *keys*: the paths
+// of its fields whose types are obligation types (`rp.s`; a struct field's own such fields,
+// `b.inner.s`; a list or map field, `w.xs`, which is read whole as a list is). The struct is read
+// when every key is read on every path, or when it is used whole (which reads every key).
+List<string> keys_of(ResFlow f, string name) {
+    if (let ks = f.keys.get(name)) { return ks; }
+    return new List<string>();
+}
+
+void struct_keys(Checker c, Type t, string prefix, int depth, List<string> out) {
+    if (t.k != TY_STRUCT) { return; }
+    if (let sd = c.structs.get(t.name)) {
+        for (int i = 0; i < sd.kids.len(); i += 1) {
+            Node fd = sd.kids[i];
+            if (fd.k != N_FIELD || !discards_enum(c, ty_of(fd))) { continue; }
+            string path = prefix + "." + fd.s;
+            int before = out.len();
+            if (ty_of(fd).k == TY_STRUCT && depth < 4) { struct_keys(c, ty_of(fd), path, depth + 1, out); }
+            if (out.len() == before) { out.push(path); }
+        }
+    }
+}
+
+void note_keys(ResFlow f, string name, Type t) {
+    if (t.k != TY_STRUCT || !discards_enum(f.c, t)) { return; }
+    List<string> ks = new List<string>();
+    struct_keys(f.c, t, name, 0, ks);
+    if (ks.len() > 0) { f.keys.set(name, ks); }
+}
+
+void collect_keys(ResFlow f, Node n) {
+    if (n.k == N_DECL) { note_keys(f, n.s, ty_of(n)); }
+    if (n.k == N_IF && n.n == 1) {
+        // An if (let ...) binding of a struct is followed field by field too.
+        Type ct = ty_of(n.kids[0]);
+        if (ct.k == TY_OPT && ct.args.len() == 1) { note_keys(f, n.s2, ct.args[0]); }
+    }
+    for (int i = 0; i < n.kids.len(); i += 1) { collect_keys(f, n.kids[i]); }
+}
+
+bool path_under(string k, string path) {
+    if (k == path) { return true; }
+    if (k.len() <= path.len()) { return false; }
+    if (k.slice(0, path.len()) != path) { return false; }
+    return k.at(path.len()) == '.';
+}
+
+// The keys of root at or under path (`rp.s` under `rp.s`; `b.inner.s` under `b.inner`).
+List<string> keys_under(ResFlow f, string root, string path) {
+    List<string> out = new List<string>();
+    List<string> ks = keys_of(f, root);
+    for (int i = 0; i < ks.len(); i += 1) {
+        if (path_under(ks[i], path)) { out.push(ks[i]); }
+    }
+    return out;
+}
+
+// The key a store or receiver path falls in (`w.xs` for `w.xs[0]` or `w.xs.push`), or "".
+string key_for_path(ResFlow f, string root, string path) {
+    List<string> ks = keys_of(f, root);
+    for (int i = 0; i < ks.len(); i += 1) {
+        string k = ks[i];
+        if (k == path) { return k; }
+        if (path.len() > k.len() && path.slice(0, k.len()) == k && (path.at(k.len()) == '.' || path.at(k.len()) == '[')) { return k; }
+    }
+    return "";
+}
+
+// What a store of an obligation into a name pends: its keys if it is a struct followed field by
+// field, or the name.
+List<string> pend_names(ResFlow f, string name) {
+    List<string> ks = keys_of(f, name);
+    if (ks.len() > 0) { return ks; }
+    List<string> one = new List<string>();
+    one.push(name);
+    return one;
+}
+
+bool any_pending(ResFlow f, Map<int> p, string name) {
+    if (p.has(name)) { return true; }
+    List<string> ks = keys_of(f, name);
+    for (int i = 0; i < ks.len(); i += 1) {
+        if (p.has(ks[i])) { return true; }
+    }
+    return false;
+}
+
+// A built-in method that adds a value to its receiver (`xs.push(v)`, `m.set(k, v)`).
+bool adds_to_receiver(Node e) {
+    return e.k == N_METHOD && e.kids.len() > 0 && (e.s == "push" || e.s == "set" || e.s == "insert" || e.s == "append");
+}
+
+// What an assignment's target reads: not its root (`b` in `b.s = v`), but every index in it.
+RSet target_reads(ResFlow f, RSet a, Node t) {
+    if (t.k == N_GETF) { return target_reads(f, a, t.kids[0]); }
+    if (t.k == N_INDEX) { return rs_reads(f, target_reads(f, a, t.kids[0]), t.kids[1]); }
+    return a;
+}
+
+// The name at the root of a path, as a node.
+Node? root_var(Node t) {
+    if (t.k == N_VAR) { return t; }
+    if (t.k == N_GETF || t.k == N_INDEX) { return root_var(t.kids[0]); }
+    return none;
+}
+
+// The local at the root of a target or receiver path (`b` in `b.s`, `xs` in `xs[i].f`), or "".
+string path_root(Node t) {
+    if (t.k == N_VAR) { return t.s; }
+    if (t.k == N_GETF || t.k == N_INDEX) { return path_root(t.kids[0]); }
+    return "";
+}
+
+// The analysis of one function body. Frames describe where a statement is, so that what follows
+// a store can be worked out: SEQ (a block, and the index of the statement after the current one),
+// HEAD (the head of a loop: its condition next) and STEP (a for loop's step next).
+const int FR_SEQ = 1;
+const int FR_HEAD = 2;
+const int FR_STEP = 3;
+
+struct ResFlow {
+    Checker c;
+    List<int> fkind;
+    List<Node> fnode;
+    List<int> fnext;
+    List<List<string>> fkill;   // per frame: bindings whose scope ends with the frame's block
+    bool report;
+    bool must;              // backward: always "on every path" (kept for bw_join)
+    Map<int> params;        // the body's parameters: the caller sees objects they refer to
+    Node body;              // the whole body (the canonical map iteration looks up its keys list)
+    Map<List<string>> keys; // struct locals and parameters followed field by field (keys_of)
+    List<Node> guards;      // the if statements whose first block the forward pass is in
+    int elem_kind;          // while elements_read runs: the canonical pattern, followed as "$elem"
+    string elem_a;
+    string elem_b;
+    bool diverged;          // a fixed point was not reached: the body is refused
+    List<Map<int>> brk;     // forward: per enclosing loop, the names pending at its breaks
+    List<Map<int>> cont;    // forward: per enclosing loop, the names pending at its continues
+    bool tracking;          // only the names in track matter (see rs_tracked)
+    Map<int> track;
+    List<int> gdepth;       // per guard: the index of the frame of its first block
+    List<Node> al_at;       // aliases: the statements that make two names share an object
+    List<string> al_a;
+    List<string> al_b;
+    bool param_drops;       // a parameter's type can hold an obligation (drops are checked)
+}
+
+// Backward, for each name: on every path from here, is it read before its value is lost? A
+// store loses the value it replaces; so do the end of a name's scope, a return, and leaving a
+// loop by break or continue.
+RSet bw_store(ResFlow f, RSet r, string n) {
+    return rs_without(f, rs_without1(f, r, n), keys_of(f, n));
+}
+
+RSet bw_join(ResFlow f, RSet a, RSet b) {
+    if (f.must) { return rs_inter(a, b); }
+    return rs_union(a, b);
+}
+
+RSet bw_stmt(ResFlow f, Node s, RSet after, RSet brk, RSet cnt) {
+    int k = s.k;
+    if (k == N_DECL) { return rs_reads(f, bw_store(f, after, s.s), s.kids[0]); }
+    if (k == N_ASSIGN) {
+        if (s.s == "=" && s.kids[0].k == N_VAR) { return rs_reads(f, bw_store(f, after, s.kids[0].s), s.kids[1]); }
+        if (s.s == "=") {
+            // Storing into a field or element neither reads the object nor replaces it; storing
+            // into a field followed as a key replaces that field's value.
+            RSet r = after;
+            string sroot = path_root(s.kids[0]);
+            if (sroot != "") { r = rs_without(f, r, keys_under(f, sroot, store_path_text(s.kids[0]))); }
+            return rs_reads(f, target_reads(f, r, s.kids[0]), s.kids[1]);
+        }
+        return rs_reads(f, after, s);
+    }
+    if (k == N_RETURN) { return rs_reads(f, rs_none(), s); }
+    if (k == N_BREAK) { return brk; }
+    if (k == N_CONTINUE) { return cnt; }
+    if (k == N_BLOCK) { return bw_seq(f, s, 0, after, brk, cnt); }
+    if (k == N_IF) {
+        RSet th = bw_seq(f, s.kids[1], 0, after, brk, cnt);
+        if (s.n == 1) { th = rs_without1(f, th, s.s2); }
+        RSet el = after;
+        if (s.kids.len() > 2) { el = bw_seq(f, s.kids[2], 0, after, brk, cnt); }
+        return rs_reads(f, bw_join(f, th, el), s.kids[0]);
+    }
+    if (k == N_WHILE || k == N_FOR) {
+        RSet h = loop_head(f, s, after);
+        if (k == N_FOR) {
+            RSet r2 = bw_stmt(f, s.kids[0], h, brk, cnt);
+            // The initialiser's name ends with the loop.
+            if (s.kids[0].k == N_DECL) { r2 = rs_without1(f, r2, s.kids[0].s); }
+            return r2;
+        }
+        return h;
+    }
+    if (k == N_MATCH) {
+        RSet r = after;
+        bool first = true;
+        for (int i = 1; i < s.kids.len(); i += 1) {
+            Node cs = s.kids[i];
+            RSet b = bw_seq(f, cs.kids[cs.kids.len() - 1], 0, after, brk, cnt);
+            for (int j = 0; j + 1 < cs.kids.len(); j += 1) { b = rs_without1(f, b, cs.kids[j].s); }
+            if (first) { r = b; } else { r = bw_join(f, r, b); }
+            first = false;
+        }
+        if (s.n != 1 || first) { r = bw_join(f, r, after); }
+        return rs_reads(f, r, s.kids[0]);
+    }
+    if (k == N_LOCKING) { return rs_reads(f, bw_seq(f, s.kids[1], 0, after, brk, cnt), s.kids[0]); }
+    return rs_reads(f, after, s);
+}
+
+// Backward through the statements of block b from index from, given what follows the block:
+// at its end, the names it declares end (their values, if unread, are lost there).
+RSet bw_seq(ResFlow f, Node b, int from, RSet end, RSet brk, RSet cnt) {
+    List<string> decls = new List<string>();
+    for (int d = 0; d < b.kids.len(); d += 1) {
+        if (b.kids[d].k == N_DECL) { decls.push(b.kids[d].s); }
+    }
+    RSet r = rs_without(f, end, decls);
+    for (int i = b.kids.len() - 1; i >= from; i -= 1) { r = bw_stmt(f, b.kids[i], r, brk, cnt); }
+    return r;
+}
+
+bool literal_true(Node e) { return e.k == N_BOOL && e.n == 1; }
+
+// ---- canonical iteration: the uses of a whole container that read every element --------------
+// A container that holds obligations is read whole by one of three loops, and by nothing else
+// that looks at it a piece at a time:
+//   for (int i = 0; i < xs.len(); i += 1) { ... xs[i] ... }
+//   (List<K> ks = m.keys();) for (int i = 0; i < ks.len(); i += 1) { ... m.get(ks[i]) ... }
+//   while (q.len() > 0) { ... q.pop() ... }
+// where the body reads the element (the pattern) on every path before any break, continue or
+// return, and changes neither the container, nor the index, nor the keys list (the drain pops
+// and nothing else). What the body takes out is an obligation of its own, by the usual rule.
+// The name of the container the loop s reads whole, or "".
+string canonical_container(ResFlow f, Node s) {
+    if (s.k == N_WHILE) {
+        Node c = s.kids[0];
+        if (c.k == N_BIN && c.s == ">" && c.kids[1].k == N_INT && c.kids[1].n == 0 && is_len_of(c.kids[0])) {
+            string q = c.kids[0].kids[0].s;
+            if (!rs_tracked(f, q)) { return ""; }
+            if (!changes(s.kids[1], q, "pop") && every_path_reads(s.kids[1].kids, 0, 3, q, "") && elements_read(f, s.kids[1], 3, q, "")) { return q; }
+        }
+        return "";
+    }
+    if (s.k != N_FOR) { return ""; }
+    Node init = s.kids[0];
+    Node cond = s.kids[1];
+    Node step = s.kids[2];
+    Node body = s.kids[3];
+    if (init.k != N_DECL || init.kids[0].k != N_INT || init.kids[0].n != 0) { return ""; }
+    string i = init.s;
+    if (cond.k != N_BIN || cond.s != "<" || cond.kids[0].k != N_VAR || cond.kids[0].s != i || cond.kids[1].k != N_METHOD) { return ""; }
+    if (is_len_of_field(cond.kids[1])) {
+        // A list in a field of a local (`i < w.xs.len()` reading `w.xs[i]`), w not changed.
+        if (step.k != N_ASSIGN || step.s != "+=" || step.kids[0].k != N_VAR || step.kids[0].s != i || step.kids[1].k != N_INT || step.kids[1].n != 1) { return ""; }
+        Node lst = cond.kids[1].kids[0];
+        string w = path_root(lst);
+        // A struct followed by its keys: the loop reads the key of that list.
+        string read = key_for_path(f, w, store_path_text(lst));
+        if (read == "") { read = w; }
+        if (!rs_tracked(f, read)) { return ""; }
+        if (assigns_name(body, i) || changes_path(body, w, store_path_text(lst))) { return ""; }
+        if (every_path_reads(body.kids, 0, 4, store_path_text(lst), i) && elements_read(f, body, 4, store_path_text(lst), i)) { return read; }
+        return "";
+    }
+    if (!is_len_of(cond.kids[1])) { return ""; }
+    if (step.k != N_ASSIGN || step.s != "+=" || step.kids[0].k != N_VAR || step.kids[0].s != i || step.kids[1].k != N_INT || step.kids[1].n != 1) { return ""; }
+    if (assigns_name(body, i)) { return ""; }
+    string xs = cond.kids[1].kids[0].s;
+    if (changes(body, xs, "")) { return ""; }
+    // The keys of a map: the map read whole is the one m.get(ks[i]) reads.
+    string m = map_of_keys(f, xs);
+    if (m != "") {
+        if (!rs_tracked(f, m)) { return ""; }
+        if (!changes(body, m, "") && every_path_reads(body.kids, 0, 2, m, xs + "\n" + i) && elements_read(f, body, 2, m, xs + "\n" + i)) { return m; }
+        return "";
+    }
+    if (!rs_tracked(f, xs)) { return ""; }
+    if (every_path_reads(body.kids, 0, 1, xs, i) && elements_read(f, body, 1, xs, i)) { return xs; }
+    return "";
+}
+
+// What the loop body takes out each time (the pattern) is a value of its own: it must be read
+// on every path through the body, by the usual rule, before the body ends or a break, continue
+// or return leaves it. A struct element is read when each field that holds an obligation is
+// (`bs[i].s` and `bs[i].t`), a list or map element when it is used whole, an enum element
+// wherever it is evaluated. Taking it into a name (`Box b = bs[i]`) reads it, and the name then
+// holds it. Done by the backward analysis with the pattern as a name of its own, "$elem".
+bool elements_read(ResFlow f, Node body, int kind, string a, string b) {
+    Node? pn = pattern_node(body, kind, a, b);
+    if (let en = pn) {
+        Type t = ty_of(en);
+        if (!discards_enum(f.c, t)) { return true; }
+        int sk = f.elem_kind;
+        string sa = f.elem_a;
+        string sb = f.elem_b;
+        List<string> skeys = keys_of(f, "$elem");
+        bool smust = f.must;
+        bool stracking = f.tracking;
+        f.tracking = false;
+        f.elem_kind = kind;
+        f.elem_a = a;
+        f.elem_b = b;
+        f.keys.remove("$elem");
+        note_keys(f, "$elem", t);
+        f.must = true;
+        RSet r0 = bw_seq(f, body, 0, rs_none(), rs_none(), rs_none());
+        List<string> need = pend_names(f, "$elem");
+        bool ok = true;
+        for (int i = 0; i < need.len(); i += 1) {
+            if (!rs_has(r0, need[i])) { ok = false; }
+        }
+        f.elem_kind = sk;
+        f.elem_a = sa;
+        f.elem_b = sb;
+        f.keys.remove("$elem");
+        if (skeys.len() > 0) { f.keys.set("$elem", skeys); }
+        f.must = smust;
+        f.tracking = stracking;
+        return ok;
+    }
+    return true;
+}
+
+Node? pattern_node(Node e, int kind, string a, string b) {
+    if (node_is_pattern(e, kind, a, b)) { return e; }
+    for (int i = 0; i < e.kids.len(); i += 1) {
+        if (let found = pattern_node(e.kids[i], kind, a, b)) { return found; }
+    }
+    return none;
+}
+
+// Changes to the list at path (`w.xs`) in a field-path loop: assigning to it, to anything above
+// it (`w = ...`) or into it, or a method that changes a collection on it. Changes to other fields
+// of w (`w.n += 1`) are not.
+bool changes_path(Node n, string root, string path) {
+    if (n.k == N_METHOD && n.kids.len() > 0 && path_root(n.kids[0]) == root) {
+        string m = n.s;
+        bool mut = m == "push" || m == "pop" || m == "set" || m == "clear" || m == "remove" || m == "remove_at" || m == "insert" || m == "sort" || m == "append";
+        if (mut && path_under(store_path_text(n.kids[0]), path)) { return true; }
+    }
+    if (n.k == N_ASSIGN && path_root(n.kids[0]) == root) {
+        string t = store_path_text(n.kids[0]);
+        if (path_under(path, t) || path_under(t, path) || path_under_index(t, path)) { return true; }
+    }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        if (changes_path(n.kids[i], root, path)) { return true; }
+    }
+    return false;
+}
+
+bool path_under_index(string t, string path) {
+    return t.len() > path.len() && t.slice(0, path.len()) == path && t.at(path.len()) == '[';
+}
+
+bool is_len_of_field(Node e) {
+    if (e.k != N_METHOD || e.s != "len" || e.kids.len() != 1 || e.kids[0].k != N_GETF) { return false; }
+    Node t = e.kids[0];
+    while (t.k == N_GETF) { t = t.kids[0]; }
+    return t.k == N_VAR;
+}
+
+bool is_len_of(Node e) {
+    return e.k == N_METHOD && e.s == "len" && e.kids.len() == 1 && e.kids[0].k == N_VAR;
+}
+
+// The map whose keys the list ks holds: declared once, as `List<K> ks = m.keys();`, and never
+// assigned or changed in the body. "" otherwise.
+string map_of_keys(ResFlow f, string ks) {
+    List<Node> decls = new List<Node>();
+    decls_named(f.body, ks, decls);
+    if (decls.len() != 1 || assigns_name(f.body, ks) || changes(f.body, ks, "")) { return ""; }
+    Node init = decls[0].kids[0];
+    if (init.k == N_METHOD && init.s == "keys" && init.kids.len() == 1 && init.kids[0].k == N_VAR) { return init.kids[0].s; }
+    return "";
+}
+
+void decls_named(Node n, string name, List<Node> out) {
+    if (n.k == N_DECL && n.s == name) { out.push(n); }
+    for (int i = 0; i < n.kids.len(); i += 1) { decls_named(n.kids[i], name, out); }
+}
+
+bool assigns_name(Node n, string name) {
+    if (n.k == N_ASSIGN && n.kids[0].k == N_VAR && n.kids[0].s == name) { return true; }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        if (assigns_name(n.kids[i], name)) { return true; }
+    }
+    return false;
+}
+
+// Does n change the container named x (other than by the method `allowed`): a built-in method
+// that changes a collection on a path rooted at x, or an assignment to x or into it?
+bool changes(Node n, string x, string allowed) {
+    if (n.k == N_METHOD && n.kids.len() > 0 && path_root(n.kids[0]) == x && n.s != allowed) {
+        string m = n.s;
+        if (m == "push" || m == "pop" || m == "set" || m == "clear" || m == "remove" || m == "remove_at" || m == "insert" || m == "sort" || m == "append") { return true; }
+    }
+    if (n.k == N_ASSIGN && path_root(n.kids[0]) == x) { return true; }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        if (changes(n.kids[i], x, allowed)) { return true; }
+    }
+    return false;
+}
+
+// Is pattern `kind` in e: 1, xs[i] (a = xs, b = i); 2, m.get(ks[i]) (a = m, b = "ks\ni");
+// 3, q.pop() (a = q)?
+bool node_is_pattern(Node e, int kind, string a, string b) {
+    if (kind == 1 && e.k == N_INDEX && e.kids[0].k == N_VAR && e.kids[0].s == a && e.kids[1].k == N_VAR && e.kids[1].s == b) { return true; }
+    if (kind == 4 && e.k == N_INDEX && e.kids[0].k == N_GETF && store_path_text(e.kids[0]) == a && e.kids[1].k == N_VAR && e.kids[1].s == b) { return true; }
+    if (kind == 2 && e.k == N_METHOD && e.s == "get" && e.kids.len() == 2 && e.kids[0].k == N_VAR && e.kids[0].s == a) {
+        Node k = e.kids[1];
+        if (k.k == N_INDEX && k.kids[0].k == N_VAR && k.kids[1].k == N_VAR && k.kids[0].s + "\n" + k.kids[1].s == b) { return true; }
+    }
+    return kind == 3 && e.k == N_METHOD && e.s == "pop" && e.kids.len() == 1 && e.kids[0].k == N_VAR && e.kids[0].s == a;
+}
+
+bool has_pattern(Node e, int kind, string a, string b) {
+    if (kind == 1 && e.k == N_INDEX && e.kids[0].k == N_VAR && e.kids[0].s == a && e.kids[1].k == N_VAR && e.kids[1].s == b) { return true; }
+    if (kind == 2 && e.k == N_METHOD && e.s == "get" && e.kids.len() == 2 && e.kids[0].k == N_VAR && e.kids[0].s == a) {
+        Node k = e.kids[1];
+        if (k.k == N_INDEX && k.kids[0].k == N_VAR && k.kids[1].k == N_VAR && k.kids[0].s + "\n" + k.kids[1].s == b) { return true; }
+    }
+    if (kind == 4 && e.k == N_INDEX && e.kids[0].k == N_GETF && store_path_text(e.kids[0]) == a && e.kids[1].k == N_VAR && e.kids[1].s == b) { return true; }
+    if (kind == 3 && e.k == N_METHOD && e.s == "pop" && e.kids.len() == 1 && e.kids[0].k == N_VAR && e.kids[0].s == a) { return true; }
+    for (int i = 0; i < e.kids.len(); i += 1) {
+        if (has_pattern(e.kids[i], kind, a, b)) { return true; }
+    }
+    return false;
+}
+
+bool has_transfer(Node n) {
+    if (n.k == N_BREAK || n.k == N_CONTINUE || n.k == N_RETURN) { return true; }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        if (has_transfer(n.kids[i])) { return true; }
+    }
+    return false;
+}
+
+// Does every path through the statements from index `from` meet the pattern before a break,
+// continue or return (or the end)? A statement meets it if the expressions it evaluates first (an
+// initialiser, an assignment, an expression, a condition, a match subject, a returned value)
+// hold it; an if or match meets it if every branch does; a statement that does not meet it and
+// can transfer control fails; any other is passed over.
+bool every_path_reads(List<Node> ks, int from, int kind, string a, string b) {
+    for (int i = from; i < ks.len(); i += 1) {
+        Node s = ks[i];
+        int k = s.k;
+        if (k == N_DECL || k == N_EXPR || k == N_ASSIGN || k == N_RETURN) {
+            if (has_pattern(s, kind, a, b)) { return true; }
+            if (k == N_RETURN) { return false; }
+        } else if (k == N_BREAK || k == N_CONTINUE) {
+            return false;
+        } else if (k == N_IF) {
+            if (has_pattern(s.kids[0], kind, a, b)) { return true; }
+            bool th = every_path_reads(s.kids[1].kids, 0, kind, a, b);
+            bool el = false;
+            if (s.kids.len() > 2) { el = every_path_reads(s.kids[2].kids, 0, kind, a, b); }
+            if (th && el) { return true; }
+            if (has_transfer(s)) { return false; }
+        } else if (k == N_MATCH) {
+            if (has_pattern(s.kids[0], kind, a, b)) { return true; }
+            bool all = s.n == 1 && s.kids.len() > 1;
+            for (int c = 1; c < s.kids.len(); c += 1) {
+                Node cs = s.kids[c];
+                if (!every_path_reads(cs.kids[cs.kids.len() - 1].kids, 0, kind, a, b)) { all = false; }
+            }
+            if (all) { return true; }
+            if (has_transfer(s)) { return false; }
+        } else if (k == N_BLOCK) {
+            if (every_path_reads(s.kids, 0, kind, a, b)) { return true; }
+            if (has_transfer(s)) { return false; }
+        } else {
+            if (has_transfer(s)) { return false; }
+        }
+    }
+    return false;
+}
+
+// What holds at the head of loop s (before its condition), to its fixed point: from every name
+// for "every path", from none for "some path".
+RSet loop_head(ResFlow f, Node s, RSet after) {
+    RSet h = rs_none();
+    if (f.must) { h = rs_every(); }
+    Node cond = s.kids[0];
+    Node body = s.kids[1];
+    if (s.k == N_FOR) {
+        cond = s.kids[1];
+        body = s.kids[3];
+    }
+    // A canonical iteration reads its container when it ends by its condition, having taken every
+    // element; not when a break, a return or a `?` leaves it early, which leaves the rest unread.
+    RSet done = after;
+    string whole = canonical_container(f, s);
+    if (whole != "") { done = rs_with1(f, after, whole); }
+    for (int round = 0; round < 64; round += 1) {
+        RSet next_iter = h;
+        if (s.k == N_FOR) { next_iter = bw_stmt(f, s.kids[2], h, rs_none(), rs_none()); }
+        RSet b = bw_seq(f, body, 0, next_iter, after, next_iter);
+        RSet h2 = b;
+        if (!literal_true(cond)) { h2 = bw_join(f, b, done); }
+        h2 = rs_reads(f, h2, cond);
+        if (rs_eq(h2, h)) { return h2; }
+        h = h2;
+    }
+    f.diverged = true;
+    return rs_none();
+}
+
+// What holds after the point frame k describes.
+RSet cont_at(ResFlow f, int k) {
+    if (k < 0) { return rs_none(); }
+    int kind = f.fkind[k];
+    Node n = f.fnode[k];
+    if (kind == FR_SEQ) {
+        RSet brk = rs_none();
+        RSet cnt = rs_none();
+        for (int j = k - 1; j >= 0; j -= 1) {
+            if (f.fkind[j] != FR_SEQ) {
+                brk = cont_at(f, j - 1);
+                cnt = loop_head(f, f.fnode[j], brk);
+                if (f.fnode[j].k == N_FOR) { cnt = bw_stmt(f, f.fnode[j].kids[2], cnt, rs_none(), rs_none()); }
+                break;
+            }
+        }
+        RSet end = rs_without(f, cont_at(f, k - 1), f.fkill[k]);
+        return bw_seq(f, n, f.fnext[k], end, brk, cnt);
+    }
+    RSet after = cont_at(f, k - 1);
+    if (n.k == N_FOR && n.kids[0].k == N_DECL) { after = rs_without1(f, after, n.kids[0].s); }
+    RSet h = loop_head(f, n, after);
+    if (kind == FR_STEP) { return bw_stmt(f, n.kids[2], h, rs_none(), rs_none()); }
+    return h;
+}
+
+void push_frame(ResFlow f, int kind, Node n, int next) {
+    f.fkind.push(kind);
+    f.fnode.push(n);
+    f.fnext.push(next);
+    f.fkill.push(new List<string>());
+}
+
+void pop_frame(ResFlow f) {
+    f.fkind.pop();
+    f.fnode.pop();
+    f.fnext.pop();
+    f.fkill.pop();
+}
+
+// Forward: which names may hold an unread obligation. A Map<int> of names; `dead` (no path
+// reaches here) is a map holding "$dead". The maps are never changed once made, so that a
+// statement that changes nothing shares its predecessor's map: pf_with and pf_without make a
+// changed copy only when something changes. A map with a pending name also holds "$any", so
+// that the common case (nothing pending) costs no allocation at all.
+Map<int> pf_copy(Map<int> a) {
+    Map<int> m = new Map<int>();
+    List<string> ks = a.keys();
+    for (int i = 0; i < ks.len(); i += 1) { m.set(ks[i], 1); }
+    return m;
+}
+
+// p with names pending too.
+Map<int> pf_with(Map<int> p, List<string> names) {
+    if (names.len() == 0) { return p; }
+    bool fresh = !p.has("$any");
+    for (int i = 0; i < names.len() && !fresh; i += 1) {
+        if (!p.has(names[i])) { fresh = true; }
+    }
+    if (!fresh) { return p; }
+    Map<int> m = pf_copy(p);
+    m.set("$any", 1);
+    for (int j = 0; j < names.len(); j += 1) { m.set(names[j], 1); }
+    return m;
+}
+
+// p without names.
+Map<int> pf_without(Map<int> p, List<string> names) {
+    if (!p.has("$any")) { return p; }
+    bool found = false;
+    for (int i = 0; i < names.len() && !found; i += 1) {
+        if (p.has(names[i])) { found = true; }
+    }
+    if (!found) { return p; }
+    Map<int> m = pf_copy(p);
+    for (int j = 0; j < names.len(); j += 1) { m.remove(names[j]); }
+    return m;
+}
+
+Map<int> pf_dead() {
+    Map<int> m = new Map<int>();
+    m.set("$dead", 1);
+    return m;
+}
+
+Map<int> pf_join(Map<int> a, Map<int> b) {
+    if (a.has("$dead")) { return b; }
+    if (b.has("$dead")) { return a; }
+    if (!b.has("$any")) { return a; }
+    if (!a.has("$any")) { return b; }
+    return pf_with(a, b.keys());
+}
+
+bool pf_eq(Map<int> a, Map<int> b) {
+    if (a.has("$dead") != b.has("$dead")) { return false; }
+    if (!a.has("$any") && !b.has("$any")) { return true; }
+    List<string> ka = a.keys();
+    if (ka.len() != b.keys().len()) { return false; }
+    for (int i = 0; i < ka.len(); i += 1) {
+        if (!b.has(ka[i])) { return false; }
+    }
+    return true;
+}
+
+Map<int> pf_reads(ResFlow f, Map<int> p, Node e) {
+    if (!p.has("$any")) { return p; }
+    List<string> names = new List<string>();
+    collect_reads(f, e, true, names);
+    return pf_without(p, names);
+}
+
+Map<int> pf_target_reads(ResFlow f, Map<int> p, Node t) {
+    if (t.k == N_GETF) { return pf_target_reads(f, p, t.kids[0]); }
+    if (t.k == N_INDEX) { return pf_reads(f, pf_target_reads(f, p, t.kids[0]), t.kids[1]); }
+    return p;
+}
+
+// The obligation e's value carries, given the names p that may hold one: a call's result, a
+// name that holds one, or a new value that holds one of those. None if it carries none.
+Node? carried(ResFlow f, Node e, Map<int> p) {
+    if (e.k == N_CALL) {
+        if (discards_enum(f.c, ty_of(e))) { return e; }
+        // A call given a value that holds an obligation, whose result can hold a function value
+        // (a closure that captured it), carries the obligation on.
+        if (holds_fn_value(ty_of(e))) {
+            for (int i = 0; i < e.kids.len(); i += 1) {
+                if (e.kids[i].k == N_VAR && any_pending(f, p, e.kids[i].s)) { return e.kids[i]; }
+            }
+        }
+        return none;
+    }
+    if (e.k == N_VAR) {
+        if (any_pending(f, p, e.s)) { return e; }
+        return none;
+    }
+    if (e.k == N_ENUMVAL || e.k == N_NEW || e.k == N_INIT || e.k == N_NEWLIST) {
+        for (int i = 0; i < e.kids.len(); i += 1) {
+            if (let o = carried(f, e.kids[i], p)) { return o; }
+        }
+    }
+    // Taking an element or a field out of a container that holds an obligation moves it, as a
+    // copy of a name does; the container keeps the rest.
+    bool take = e.k == N_INDEX || e.k == N_GETF || (e.k == N_METHOD && (e.s == "pop" || e.s == "remove_at" || e.s == "get"));
+    if (take && e.kids.len() > 0 && (discards_enum(f.c, ty_of(e)) || is_container_type(ty_of(e)))) {
+        if (let rv = root_var(e.kids[0])) {
+            if (p.has(rv.s)) { return rv; }
+            // A field of a struct followed by its keys: the key it reads must be pending.
+            List<string> under = keys_under(f, rv.s, store_path_text(e));
+            for (int u = 0; u < under.len(); u += 1) {
+                if (p.has(under[u])) { return rv; }
+            }
+        }
+    }
+    return none;
+}
+
+bool holds_fn_value(Type t) {
+    if (is_fn_enum(t.name)) { return true; }
+    for (int i = 0; i < t.args.len(); i += 1) {
+        if (holds_fn_value(t.args[i])) { return true; }
+    }
+    return false;
+}
+
+// How a report names where an obligation came from.
+string origin_text(Node o) {
+    if (o.k == N_VAR && o.s.len() > 7 && o.s.slice(0, 7) == "$try_ok") { return "the " + type_str(ty_of(o)) + " that ? returned"; }
+    if (o.k == N_VAR) { return "the unread result held in '" + o.s + "'"; }
+    return "the " + type_str(ty_of(o)) + " that " + call_text(o) + " returned";
+}
+
+// A store of an obligation (from origin o) into name at node at: refused unless, from here, the
+// name is read on every path before its value is lost (replaced included).
+void check_store(ResFlow f, Node at, string name, Node o, Node value, string how) {
+    check_store_names(f, at, name, pend_names(f, name), o, value, how);
+}
+
+// The same for a store whose obligation is pending in names (a struct's keys, or one key).
+void check_store_names(ResFlow f, Node at, string name, List<string> names, Node o, Node value, string how) {
+    if (!f.report || name.len() == 0 || name.at(0) == '$') { return; }
+    f.must = true;
+    // Only these names are followed back (rs_tracked).
+    bool stracking = f.tracking;
+    Map<int> strack = f.track;
+    Map<int> tr = new Map<int>();
+    for (int t = 0; t < names.len(); t += 1) { tr.set(names[t], 1); }
+    f.tracking = true;
+    f.track = tr;
+    RSet after = cont_at(f, f.fkind.len() - 1);
+    f.tracking = stracking;
+    f.track = strack;
+    string missing = "";
+    for (int i = 0; i < names.len() && missing == ""; i += 1) {
+        if (!rs_has(after, names[i])) { missing = names[i]; }
+    }
+    if (missing == "") { return; }
+    string field = "";
+    if (missing != name) { field = " (its field " + missing + ", or the whole of it)"; }
+    string what = origin_text(o);
+    if (o.k == N_VAR && (value.k == N_INDEX || value.k == N_GETF || value.k == N_METHOD)) {
+        what = "an element taken from '" + o.s + "' (which holds an unread result)";
+    } else if (value.k != N_CALL && value.k != N_VAR) {
+        what = "a value holding " + what;
+    }
+    error_252(f.c, at, "'" + name + "' " + how + " " + what + ", and on some path nothing reads it before it is replaced, its scope ends, the function returns or a loop is left, so the result is ignored; read it" + field + " (match on it) on every path");
+}
+
+// An obligation stored into an object (a field, an element, or by a built-in method that adds to
+// it) goes to the local at the root of the object, which must then be read on every path. That
+// holds for a parameter's object too (review of #1143, round 9): each function is responsible
+// for the obligations it creates, and the forward pass follows only those (a call's result made
+// here, and what moves it: locals, copies, wrappers, takes). An obligation that entered from
+// outside (a parameter's value, or a capture) is the caller's and is never followed here, so
+// storing it into a parameter's object (`void put(Box b, Saved s) { b.s = s; }`) asks nothing
+// of this function; one made here (`Saved s = save(); p.push(s);`) must be read here first, or
+// the parameter read after it (returned, for example).
+Map<int> give_root(ResFlow f, Map<int> q, Node at, string root, string path, Node o, Node value, string how) {
+    if (root == "") { return q; }
+    // A struct followed by its keys holds it in the key the path falls in.
+    string key = key_for_path(f, root, path);
+    List<string> names = pend_names(f, root);
+    if (key != "") {
+        names = new List<string>();
+        names.push(key);
+    }
+    check_store_names(f, at, root, names, o, value, how);
+    Map<int> out = pf_with(q, names);
+    // Every name that may share the object holds it too (review of #1143, round 8).
+    List<string> al = aliases_at(f, root, at);
+    for (int i = 0; i < al.len(); i += 1) {
+        string a = al[i];
+        List<string> an = pend_names(f, a);
+        check_store_names(f, at, a, an, o, value, "shares an object with '" + root + "', which " + how);
+        out = pf_with(out, an);
+    }
+    return out;
+}
+
+// ---- aliases (review of #1143, round 8) ----
+// A list, map or struct that can hold an obligation is an object that several names can share:
+// `ys = xs`, `List<T> ys = b.xs`, `b.xs = xs`, `new Bag{xs: xs}`, `outer.push(xs)`. Each such
+// statement is recorded, and an obligation stored through one name is held by every name that
+// shares the object by then: through the statements before the store, or through any of them
+// when the store is inside a loop (a sound over-approximation of the order).
+void alias_sources(ResFlow f, Node e, List<string> out) {
+    if (e.k == N_VAR || e.k == N_GETF || e.k == N_INDEX) {
+        Type t = ty_of(e);
+        if (is_container_type(t) && discards_enum(f.c, t)) {
+            if (let rv = root_var(e)) { out.push(rv.s); }
+        }
+        return;
+    }
+    if (e.k == N_NEW || e.k == N_INIT || e.k == N_NEWLIST || e.k == N_ENUMVAL) {
+        for (int i = 0; i < e.kids.len(); i += 1) { alias_sources(f, e.kids[i], out); }
+    }
+}
+
+void collect_aliases(ResFlow f, Node n) {
+    bool maker = (n.k == N_DECL && n.kids.len() > 0) || (n.k == N_ASSIGN && n.s == "=") || adds_to_receiver(n);
+    if (!maker) {
+        for (int k0 = 0; k0 < n.kids.len(); k0 += 1) { collect_aliases(f, n.kids[k0]); }
+        return;
+    }
+    List<string> src = new List<string>();
+    string dst = "";
+    if (n.k == N_DECL && n.kids.len() > 0) {
+        dst = n.s;
+        alias_sources(f, n.kids[0], src);
+    }
+    if (n.k == N_ASSIGN && n.s == "=") {
+        dst = path_root(n.kids[0]);
+        alias_sources(f, n.kids[1], src);
+    }
+    if (adds_to_receiver(n)) {
+        dst = path_root(n.kids[0]);
+        for (int a = 1; a < n.kids.len(); a += 1) { alias_sources(f, n.kids[a], src); }
+    }
+    for (int i = 0; i < src.len(); i += 1) {
+        if (dst != "" && src[i] != dst) {
+            f.al_at.push(n);
+            f.al_a.push(dst);
+            f.al_b.push(src[i]);
+        }
+    }
+    for (int k = 0; k < n.kids.len(); k += 1) { collect_aliases(f, n.kids[k]); }
+}
+
+// Does a come before b in the source? Statements carry no column: the first column of what they
+// contain stands for it. Unknown on one line counts as before (the sound side).
+bool before(Node a, Node b) {
+    if (a.file != b.file || a.line != b.line) { return a.file != b.file || a.line < b.line; }
+    int ca = first_col(a, 0);
+    int cb = first_col(b, 0);
+    return ca == 0 || cb == 0 || ca < cb;
+}
+
+int first_col(Node n, int depth) {
+    if (n.col > 0 || depth > 64) { return n.col; }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        int c = first_col(n.kids[i], depth + 1);
+        if (c > 0) { return c; }
+    }
+    return 0;
+}
+
+bool in_loop(ResFlow f) {
+    for (int j = 0; j < f.fkind.len(); j += 1) {
+        if (f.fkind[j] != FR_SEQ) { return true; }
+    }
+    return false;
+}
+
+// The other names that may share name's object at node at (none: through every recorded
+// statement).
+List<string> aliases_at(ResFlow f, string name, Node? at) {
+    List<string> out = new List<string>();
+    if (f.al_a.len() == 0) { return out; }
+    bool all = true;
+    if (let _a0 = at) { all = in_loop(f); }
+    Map<int> group = new Map<int>();
+    group.set(name, 1);
+    bool grew = true;
+    while (grew) {
+        grew = false;
+        for (int i = 0; i < f.al_a.len(); i += 1) {
+            bool active = all;
+            if (let a1 = at) { if (!active) { active = before(f.al_at[i], a1); } }
+            if (active && group.has(f.al_a[i]) != group.has(f.al_b[i])) {
+                group.set(f.al_a[i], 1);
+                group.set(f.al_b[i], 1);
+                grew = true;
+            }
+        }
+    }
+    List<string> ks = group.keys();
+    for (int k = 0; k < ks.len(); k += 1) {
+        if (ks[k] != name) { out.push(ks[k]); }
+    }
+    return out;
+}
+
+List<string> aliases_of(ResFlow f, string name) {
+    return aliases_at(f, name, none);
+}
+
+Map<int> pend_set(ResFlow f, Map<int> q, string name) {
+    return pf_with(q, pend_names(f, name));
+}
+
+Map<int> pend_clear(ResFlow f, Map<int> q, string name) {
+    if (!q.has("$any")) { return q; }
+    List<string> ns = new List<string>();
+    ns.push(name);
+    List<string> ks = keys_of(f, name);
+    for (int i = 0; i < ks.len(); i += 1) { ns.push(ks[i]); }
+    return pf_without(q, ns);
+}
+
+// ---- operations that drop an element (review of #1143, under the design principle) ----
+// On a list or map that may hold an unread obligation, an operation that can drop an element
+// drops what it holds: `xs.pop();`, `xs.remove_at(i);` and `m.remove(k)` (which yields only a
+// bool) as statements or anywhere, `xs.clear()`, `xs[i] = v` and `m.set(k, v)`. They are
+// refused unless the element was taken first, so that its obligation moved to a name that must
+// be read: `T old = xs[i];` (or `T? old = m.get(k);`, or `if (let old = m.get(k)) { ... }`)
+// earlier in the same block, or inside `if (let old = m.get(k)) { ... }`; or, for `m.set(k, v)`,
+// inside `if (!m.has(k)) { ... }`, where nothing is replaced. Between the take or guard and the
+// operation nothing may change the container (through any name sharing it), pass it to a
+// function or assign a name in the key, and no loop may come between (taken_first). The
+// language has no map insertion that refuses to overwrite: a guard, or distinct constant keys in
+// a local map (distinct_const_set), is the way to add to a map that holds results. A container
+// nothing unread is in (before the first store, or after a canonical iteration) may be changed
+// freely; a parameter (a closure's capture included) whose type can hold an obligation may hold
+// the caller's, so for these operations it counts as holding one (round 8).
+void check_drops(ResFlow f, Node s, Map<int> p) {
+    int k = s.k;
+    if (k != N_ASSIGN && !has_drop_method(s, 0)) { return; }
+    if (k == N_EXPR && s.kids[0].k == N_METHOD) {
+        Node m = s.kids[0];
+        if (m.kids.len() > 0 && (m.s == "pop" || m.s == "remove_at")) {
+            string fix = "take it with if (let x = " + store_path_text(m.kids[0]) + ".pop()) { ... } and read it";
+            if (m.s == "remove_at") { fix = "take it (T x = " + store_path_text(m.kids[0]) + ".remove_at(i);) and read it"; }
+            drop_site(f, s, p, m.kids[0], m, "." + m.s + "() drops an element without reading it", fix);
+        }
+        if (m.kids.len() == 3 && m.s == "set" && ty_of(m.kids[0]).k == TY_MAP) {
+            drop_site(f, s, p, m.kids[0], m, ".set() may replace an entry without reading it", "take the old entry first (if (let old = m.get(k)) { ... }, or T? old = m.get(k);) and read it, or add only under if (!m.has(k)) { ... }, or use only distinct constant keys in a local map: the language has no map insertion that refuses to overwrite");
+        }
+    }
+    if (k == N_ASSIGN && s.s == "=" && s.kids[0].k == N_INDEX) {
+        drop_site(f, s, p, s.kids[0].kids[0], s.kids[0], "this replaces an element without reading it", "take it first (T old = " + store_path_text(s.kids[0].kids[0]) + "[i];) and read it");
+    }
+    List<Node> own = own_exprs(s);
+    for (int i = 0; i < own.len(); i += 1) { drops_in(f, s, p, own[i]); }
+}
+
+// Does n call a method that can drop an element (a quick test before the full check)?
+bool has_drop_method(Node n, int depth) {
+    if (n.k == N_METHOD && (n.s == "pop" || n.s == "remove_at" || n.s == "set" || n.s == "clear" || n.s == "remove")) { return true; }
+    if (depth > 0 && (n.k == N_BLOCK || n.k == N_CLOSURE)) { return false; }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        if (has_drop_method(n.kids[i], depth + 1)) { return true; }
+    }
+    return false;
+}
+
+// The expressions a statement evaluates itself (not those of the blocks it contains).
+List<Node> own_exprs(Node s) {
+    List<Node> out = new List<Node>();
+    int k = s.k;
+    if (k == N_DECL || k == N_EXPR || k == N_RETURN || k == N_IF || k == N_WHILE || k == N_MATCH) {
+        if (s.kids.len() > 0) { out.push(s.kids[0]); }
+    }
+    if (k == N_ASSIGN) {
+        out.push(s.kids[0]);
+        out.push(s.kids[1]);
+    }
+    if (k == N_FOR && s.kids.len() > 1) { out.push(s.kids[1]); }
+    return out;
+}
+
+void drops_in(ResFlow f, Node s, Map<int> p, Node e) {
+    if (e.k == N_METHOD && e.kids.len() > 0) {
+        if (e.s == "clear") { drop_site(f, s, p, e.kids[0], e, ".clear() drops every element without reading them", "read the collection whole first (iterate over it, or pass it on)"); }
+        if (e.s == "remove" && ty_of(e.kids[0]).k == TY_MAP) { drop_site(f, s, p, e.kids[0], e, ".remove() drops an entry without reading it", "take it first (if (let old = m.get(k)) { ... }) and read it"); }
+    }
+    for (int i = 0; i < e.kids.len(); i += 1) { drops_in(f, s, p, e.kids[i]); }
+}
+
+// Does the container at path may hold an unread obligation here?
+bool container_pending(ResFlow f, Map<int> p, Node path) {
+    string root = path_root(path);
+    if (root == "") { return false; }
+    string key = key_for_path(f, root, store_path_text(path));
+    if (key != "") { return p.has(key); }
+    if (keys_of(f, root).len() > 0) { return false; }
+    return any_pending(f, p, root);
+}
+
+void drop_site(ResFlow f, Node s, Map<int> p, Node container, Node op, string what, string fix) {
+    string who = "'" + store_path_text(container) + "' may still hold an unread result";
+    if (!container_pending(f, p, container)) {
+        // A parameter (a closure's captures are its function's parameters) whose type can hold
+        // an obligation may hold the caller's unread results (review of #1143, round 8).
+        if (!(f.params.has(path_root(container)) && discards_enum(f.c, ty_of(container)))) { return; }
+        who = "'" + store_path_text(container) + "' comes from outside this function (a parameter, or a closure's capture), so it may hold unread results";
+    }
+    if (taken_first(f, s, container, op)) { return; }
+    if (op.k == N_METHOD && op.s == "set" && distinct_const_set(f, container, op)) { return; }
+    error_252(f.c, s, who + ", and " + what + ", so that result would be ignored; " + fix);
+}
+
+// The names an index or key expression uses.
+void key_names(Node e, List<string> out) {
+    if (e.k == N_VAR) { out.push(e.s); }
+    for (int i = 0; i < e.kids.len(); i += 1) { key_names(e.kids[i], out); }
+}
+
+// Does statement st, between a take (or guard) and a drop, change the container (through any
+// name that may share it), pass it to a function, or assign a name the key uses?
+bool between_dirty(ResFlow f, Node st, string root, string cpath, List<string> knames) {
+    if (changes_path(st, root, cpath) || passes_whole(st, root)) { return true; }
+    List<string> al = aliases_of(f, root);
+    for (int i = 0; i < al.len(); i += 1) {
+        if (changes(st, al[i], "") || passes_whole(st, al[i])) { return true; }
+    }
+    for (int k = 0; k < knames.len(); k += 1) {
+        if (assigns_name(st, knames[k])) { return true; }
+    }
+    return false;
+}
+
+// Is a path rooted at name an argument of a call in n?
+bool passes_whole(Node n, string name) {
+    if (n.k == N_CALL) {
+        for (int i = 0; i < n.kids.len(); i += 1) {
+            if (path_root(n.kids[i]) == name) { return true; }
+        }
+    }
+    for (int j = 0; j < n.kids.len(); j += 1) {
+        if (passes_whole(n.kids[j], name)) { return true; }
+    }
+    return false;
+}
+
+// From the first block of the guard whose frame is d to the statement checked: only blocks (no
+// loop, which would run the drop again), and nothing dirty before it in any of them.
+bool clean_since(ResFlow f, int d, string root, string cpath, List<string> knames) {
+    for (int j = d; j < f.fkind.len(); j += 1) {
+        if (f.fkind[j] != FR_SEQ) { return false; }
+        Node b = f.fnode[j];
+        for (int i = 0; i + 1 < f.fnext[j]; i += 1) {
+            if (between_dirty(f, b.kids[i], root, cpath, knames)) { return false; }
+        }
+    }
+    return true;
+}
+
+// ---- distinct constant keys (review of #1143, round 8) ----
+// m.set(K, v) cannot replace anything when m is a local map made here with new Map, never
+// assigned, copied or captured, not passed to a function before this set, every key ever stored
+// in it is a constant (a literal, or a named constant), all of them differ, and no set of it is
+// inside a loop.
+struct MapScan {
+    bool ok;
+    int decls;
+    Map<int> seen;
+    Node at;                // the set checked: a call given the map before it may have added any key
+}
+
+string const_key(ResFlow f, Node e) {
+    if (e.k == N_STR) { return "s" + e.s; }
+    if (e.k == N_INT) { return "i" + int_to_str(e.n); }
+    if (e.k == N_VAR && !f.params.has(e.s) && !declares(f.body, e.s)) {
+        if (let d = f.c.consts.get(e.s)) {
+            if (d.kids.len() > 0 && (d.kids[0].k == N_STR || d.kids[0].k == N_INT)) { return const_key(f, d.kids[0]); }
+        }
+    }
+    return "";
+}
+
+bool declares(Node n, string name) {
+    if (n.k == N_DECL && n.s == name) { return true; }
+    if (n.k == N_IF && n.n == 1 && n.s2 == name) { return true; }
+    if (n.k == N_CASE) {
+        for (int b = 0; b + 1 < n.kids.len(); b += 1) {
+            if (n.kids[b].s == name) { return true; }
+        }
+    }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        if (declares(n.kids[i], name)) { return true; }
+    }
+    return false;
+}
+
+bool distinct_const_set(ResFlow f, Node container, Node op) {
+    if (container.k != N_VAR) { return false; }
+    string m = container.s;
+    if (f.params.has(m) || aliases_of(f, m).len() > 0) { return false; }
+    MapScan st = new MapScan{ok: true, decls: 0, seen: new Map<int>(), at: op};
+    scan_map(f, f.body, m, 0, st);
+    return st.ok && st.decls == 1;
+}
+
+void scan_map(ResFlow f, Node n, string m, int loops, MapScan st) {
+    if (!st.ok) { return; }
+    if (n.k == N_DECL && n.s == m) {
+        st.decls += 1;
+        if (n.kids.len() == 0 || n.kids[0].k != N_NEWMAP) { st.ok = false; }
+    }
+    if (n.k == N_IF && n.n == 1 && n.s2 == m) { st.ok = false; }
+    if (n.k == N_ASSIGN && path_root(n.kids[0]) == m) { st.ok = false; }
+    if (n.k == N_CALL) {
+        for (int a = 0; a < n.kids.len(); a += 1) {
+            if (path_root(n.kids[a]) == m && before(n, st.at)) { st.ok = false; }
+        }
+    }
+    if (n.k == N_METHOD && n.kids.len() > 0 && n.kids[0].k == N_VAR && n.kids[0].s == m && n.s == "set") {
+        string key = "";
+        if (n.kids.len() == 3) { key = const_key(f, n.kids[1]); }
+        if (key == "" || loops > 0 || st.seen.has(key)) { st.ok = false; }
+        st.seen.set(key, 1);
+    }
+    int inner = loops;
+    if (n.k == N_WHILE || n.k == N_FOR) { inner = loops + 1; }
+    for (int i = 0; i < n.kids.len(); i += 1) { scan_map(f, n.kids[i], m, inner, st); }
+}
+
+// A text for an index or key expression, to compare one with another: a name, a literal or a
+// path of fields; "" for anything else (which then matches nothing).
+string expr_text(Node e) {
+    if (e.k == N_VAR) { return e.s; }
+    if (e.k == N_INT) { return int_to_str(e.n); }
+    if (e.k == N_STR) { return "\"" + e.s + "\""; }
+    if (e.k == N_GETF) {
+        string b = expr_text(e.kids[0]);
+        if (b != "") { return b + "." + e.s; }
+    }
+    return "";
+}
+
+// The element (or entry) an operation names: the index or key text, or "".
+string op_index_text(Node op) {
+    if (op.k == N_INDEX) { return expr_text(op.kids[1]); }
+    if (op.k == N_METHOD && (op.s == "remove_at" || op.s == "remove" || op.s == "set") && op.kids.len() > 1) { return expr_text(op.kids[1]); }
+    return "";
+}
+
+// Is e a take of that element: c[idx] or c.get(idx)?
+bool takes_element(Node e, string cpath, string idx) {
+    if (e.k == N_INDEX && store_path_text(e.kids[0]) == cpath && expr_text(e.kids[1]) == idx) { return true; }
+    return e.k == N_METHOD && e.s == "get" && e.kids.len() == 2 && store_path_text(e.kids[0]) == cpath && expr_text(e.kids[1]) == idx;
+}
+
+bool taken_first(ResFlow f, Node s, Node container, Node op) {
+    string idx = op_index_text(op);
+    if (idx == "") { return false; }
+    string cpath = store_path_text(container);
+    string root = path_root(container);
+    List<string> knames = new List<string>();
+    if (op.kids.len() > 1) { key_names(op.kids[1], knames); }
+    // Inside if (let old = c.get(idx)), or for set, if (!c.has(idx)): the first drop of that
+    // element there, with nothing between the guard and it that changes the container or a name
+    // in idx, and no loop between them.
+    for (int g = f.guards.len() - 1; g >= 0; g -= 1) {
+        Node gi = f.guards[g];
+        bool guard = gi.n == 1 && takes_element(gi.kids[0], cpath, idx);
+        if (op.k == N_METHOD && op.s == "set") {
+            Node c = gi.kids[0];
+            if (gi.n != 1 && c.k == N_NOT && c.kids[0].k == N_METHOD && c.kids[0].s == "has" && c.kids[0].kids.len() == 2
+                && store_path_text(c.kids[0].kids[0]) == cpath && expr_text(c.kids[0].kids[1]) == idx) { guard = true; }
+        }
+        if (guard && clean_since(f, f.gdepth[g], root, cpath, knames)) { return true; }
+    }
+    // T old = c[idx]; (or c.get(idx)), or if (let old = c.get(idx)) { ... }, earlier in the same
+    // block, with nothing in between (the if included) that changes the container or a name in idx.
+    int top = f.fkind.len() - 1;
+    if (top < 0 || f.fkind[top] != FR_SEQ) { return false; }
+    Node b = f.fnode[top];
+    int here = f.fnext[top] - 1;
+    for (int j = here - 1; j >= 0; j -= 1) {
+        Node st = b.kids[j];
+        if (st.k == N_DECL && takes_element(st.kids[0], cpath, idx)) { return true; }
+        if (st.k == N_IF && st.n == 1 && takes_element(st.kids[0], cpath, idx)) { return !between_dirty(f, st, root, cpath, knames); }
+        if (between_dirty(f, st, root, cpath, knames)) { return false; }
+    }
+    return false;
+}
+
+// Forward through statement s with p pending before it; returns what is pending after it.
+Map<int> fw_stmt(ResFlow f, Node s, Map<int> p) {
+    if (p.has("$dead")) { return p; }
+    int k = s.k;
+    if (f.report && (p.has("$any") || f.param_drops)) { check_drops(f, s, p); }
+    if (k == N_DECL) {
+        Node? o = carried(f, s.kids[0], p);
+        Map<int> q = pend_clear(f, pf_reads(f, p, s.kids[0]), s.s);
+        if (let ob = o) {
+            q = pend_set(f, q, s.s);
+            check_store(f, s, s.s, ob, s.kids[0], "holds");
+        }
+        return q;
+    }
+    if (k == N_ASSIGN) {
+        Map<int> q = p;
+        Node t = s.kids[0];
+        if (s.s == "=" && t.k == N_VAR) {
+            Node? o = carried(f, s.kids[1], p);
+            q = pend_clear(f, pf_reads(f, p, s.kids[1]), t.s);
+            if (let ob = o) {
+                q = pend_set(f, q, t.s);
+                check_store(f, s, t.s, ob, s.kids[1], "is given");
+            }
+            return q;
+        }
+        if (s.s == "=") {
+            Node? fo = carried(f, s.kids[1], p);
+            q = pf_reads(f, pf_target_reads(f, p, t), s.kids[1]);
+            string troot = path_root(t);
+            if (troot != "" && q.has("$any")) {
+                // Storing into a field followed as a key replaces what it held.
+                q = pf_without(q, keys_under(f, troot, store_path_text(t)));
+            }
+            if (let ob = fo) {
+                if (f.report && keys_of(f, troot).len() == 0) { field_dead_store(f, s, ob); }
+                // The object now holds the obligation: its root local must be read.
+                q = give_root(f, q, s, troot, store_path_text(t), ob, s.kids[1], "has, in " + store_path_text(t) + ",");
+            }
+            return q;
+        }
+        return pf_reads(f, p, s);
+    }
+    if (k == N_EXPR && adds_to_receiver(s.kids[0])) {
+        Node m = s.kids[0];
+        Node? ao = none;
+        for (int a = 1; a < m.kids.len(); a += 1) {
+            if (let o1 = carried(f, m.kids[a], p)) { ao = o1; }
+        }
+        Map<int> q2 = pf_reads(f, p, s);
+        if (let ob2 = ao) { q2 = give_root(f, q2, s, path_root(m.kids[0]), store_path_text(m.kids[0]), ob2, ob2, "has, added by ." + m.s + "(),"); }
+        return q2;
+    }
+    if (k == N_RETURN) { return pf_dead(); }
+    if (k == N_BREAK) {
+        if (f.brk.len() > 0) { f.brk[f.brk.len() - 1] = pf_join(f.brk[f.brk.len() - 1], p); }
+        return pf_dead();
+    }
+    if (k == N_CONTINUE) {
+        if (f.cont.len() > 0) { f.cont[f.cont.len() - 1] = pf_join(f.cont[f.cont.len() - 1], p); }
+        return pf_dead();
+    }
+    if (k == N_BLOCK) { return fw_block(f, s, p, new List<Node>(), none, new List<string>()); }
+    if (k == N_IF) {
+        Node? o = none;
+        if (s.n == 1) { o = carried(f, s.kids[0], p); }
+        Map<int> q = pf_reads(f, p, s.kids[0]);
+        List<Node> binds = new List<Node>();
+        List<string> ends = new List<string>();
+        if (s.n == 1) {
+            binds.push(s);
+            ends.push(s.s2);
+        }
+        f.guards.push(s);
+        f.gdepth.push(f.fkind.len());
+        Map<int> th = fw_block(f, s.kids[1], q, binds, o, ends);
+        f.guards.pop();
+        f.gdepth.pop();
+        Map<int> el = q;
+        if (s.kids.len() > 2) { el = fw_block(f, s.kids[2], q, new List<Node>(), none, new List<string>()); }
+        return pf_join(th, el);
+    }
+    if (k == N_WHILE || k == N_FOR) { return fw_loop(f, s, p); }
+    if (k == N_MATCH) {
+        Node? o = carried(f, s.kids[0], p);
+        Map<int> q = pf_reads(f, p, s.kids[0]);
+        Map<int> out = pf_dead();
+        Type mt = ty_of(s.kids[0]);
+        for (int i = 1; i < s.kids.len(); i += 1) {
+            Node cs = s.kids[i];
+            List<Node> binds = new List<Node>();
+            Node? co = none;
+            if (let ob = o) {
+                // The bindings that hold an enum (or an optional one) take the obligation over.
+                if (let en = f.c.enums.get(mt.name)) {
+                    for (int v = 0; v < en.kids.len(); v += 1) {
+                        if (en.kids[v].s == cs.s) {
+                            for (int b = 0; b + 1 < cs.kids.len() && b < en.kids[v].kids.len(); b += 1) {
+                                if (discards_enum(f.c, ty_of(en.kids[v].kids[b]))) { binds.push(cs.kids[b]); }
+                            }
+                        }
+                    }
+                }
+                co = ob;
+            }
+            List<string> cends = new List<string>();
+            for (int b2 = 0; b2 + 1 < cs.kids.len(); b2 += 1) { cends.push(cs.kids[b2].s); }
+            out = pf_join(out, fw_block(f, cs.kids[cs.kids.len() - 1], q, binds, co, cends));
+        }
+        if (s.n != 1) { out = pf_join(out, q); }
+        return out;
+    }
+    if (k == N_LOCKING) {
+        return fw_block(f, s.kids[1], pf_reads(f, p, s.kids[0]), new List<Node>(), none, new List<string>());
+    }
+    return pf_reads(f, p, s);
+}
+
+// Forward through block b. binds are the bindings (an if (let ...) or case's) that receive the
+// obligation o as the block begins.
+Map<int> fw_block(ResFlow f, Node b, Map<int> p, List<Node> binds, Node? o, List<string> ends) {
+    push_frame(f, FR_SEQ, b, 0);
+    f.fkill[f.fkill.len() - 1] = ends;
+    Map<int> q = p;
+    if (let ob = o) {
+        for (int i = 0; i < binds.len(); i += 1) {
+            string name = binds[i].s;
+            if (binds[i].k == N_IF) { name = binds[i].s2; }
+            q = pend_set(f, q, name);
+            string how = "holds a value from";
+            if (binds[i].k == N_IF) { how = "holds what is unwrapped from"; }
+            check_store(f, binds[i], name, ob, ob, how);
+        }
+    }
+    for (int i = 0; i < b.kids.len(); i += 1) {
+        f.fnext[f.fnext.len() - 1] = i + 1;
+        q = fw_stmt(f, b.kids[i], q);
+    }
+    pop_frame(f);
+    return q;
+}
+
+// Forward through a loop, to its fixed point, then once more reporting.
+struct LoopPass {
+    Map<int> out;
+    Map<int> head;
+}
+
+Map<int> fw_loop(ResFlow f, Node s, Map<int> p) {
+    bool report = f.report;
+    f.report = false;
+    Map<int> q = p;
+    if (s.k == N_FOR) {
+        push_frame(f, FR_HEAD, s, 0);
+        q = fw_stmt(f, s.kids[0], p);
+        pop_frame(f);
+    }
+    Map<int> head = q;
+    bool settled = false;
+    for (int round = 0; round < 64 && !settled; round += 1) {
+        LoopPass lp = fw_loop_pass(f, s, q, head);
+        if (pf_eq(lp.head, head)) { settled = true; } else { head = lp.head; }
+    }
+    if (!settled) { f.diverged = true; }
+    f.report = report;
+    if (report && s.k == N_FOR) {
+        // The initialiser's stores, reported now that the loop's continuation is known.
+        push_frame(f, FR_HEAD, s, 0);
+        Map<int> _again = fw_stmt(f, s.kids[0], p);
+        pop_frame(f);
+    }
+    return fw_loop_pass(f, s, q, head).out;
+}
+
+// One pass over a loop's body (and step), from what may be pending at its head: what is
+// pending after the loop, and at its head again.
+LoopPass fw_loop_pass(ResFlow f, Node s, Map<int> q, Map<int> head) {
+    Node cond = s.kids[0];
+    Node body = s.kids[1];
+    int kind = FR_HEAD;
+    if (s.k == N_FOR) {
+        cond = s.kids[1];
+        body = s.kids[3];
+        kind = FR_STEP;
+    }
+    Map<int> pc = pf_reads(f, head, cond);
+    f.brk.push(pf_dead());
+    f.cont.push(pf_dead());
+    push_frame(f, kind, s, 0);
+    Map<int> end = fw_block(f, body, pc, new List<Node>(), none, new List<string>());
+    pop_frame(f);
+    Map<int> conts = f.cont[f.cont.len() - 1];
+    Map<int> brks = f.brk[f.brk.len() - 1];
+    f.cont.pop();
+    f.brk.pop();
+    Map<int> again = pf_join(end, conts);
+    if (s.k == N_FOR) {
+        push_frame(f, FR_HEAD, s, 0);
+        again = fw_stmt(f, s.kids[2], again);
+        pop_frame(f);
+    }
+    Map<int> out = brks;
+    if (!literal_true(cond)) {
+        // Ended by its condition, a canonical iteration has read its container.
+        Map<int> done = pc;
+        if (pc.has("$any")) {
+            // Only a container pending here matters (rs_tracked).
+            bool stracking = f.tracking;
+            Map<int> strack = f.track;
+            f.tracking = true;
+            f.track = pc;
+            string whole = canonical_container(f, s);
+            f.tracking = stracking;
+            f.track = strack;
+            if (whole != "") {
+                List<string> w1 = new List<string>();
+                w1.push(whole);
+                done = pf_without(pc, w1);
+            }
+        }
+        out = pf_join(done, brks);
+    }
+    return new LoopPass{out: out, head: pf_join(q, again)};
+}
+
+// A store of an obligation into a field or element: refused when the same field or element is
+// stored again in the same block before anything else happens (anything but simple statements
+// that neither call nor read the object).
+void field_dead_store(ResFlow f, Node s, Node o) {
+    int top = f.fkind.len() - 1;
+    if (top < 0 || f.fkind[top] != FR_SEQ) { return; }
+    Node t = s.kids[0];
+    string base = path_base(t);
+    if (base == "") { return; }
+    Node b = f.fnode[top];
+    for (int j = f.fnext[top]; j < b.kids.len(); j += 1) {
+        Node st = b.kids[j];
+        if (st.k == N_ASSIGN && st.s == "=" && same_store_path(st.kids[0], t)) {
+            RSet rd = rs_reads(f, rs_none(), st.kids[1]);
+            if (!rs_has(rd, base)) {
+                error_252(f.c, s, "this stores " + origin_text(o) + " in " + store_path_text(t) + ", and the next statement that touches it replaces it before anything reads it, so the result is ignored; read it first");
+            }
+            return;
+        }
+        RSet rd2 = rs_reads(f, rs_none(), st);
+        if (rs_has(rd2, base) || has_call(st) || (st.k != N_ASSIGN && st.k != N_DECL && st.k != N_EXPR)) { return; }
+    }
+}
+
+// The name at the root of a path `x.f`, `x[3]`, `x.f.g`, or "" for any other target.
+string path_base(Node t) {
+    if (t.k == N_VAR) { return t.s; }
+    if (t.k == N_GETF) { return path_base(t.kids[0]); }
+    if (t.k == N_INDEX && t.kids[1].k == N_INT) { return path_base(t.kids[0]); }
+    return "";
+}
+
+string store_path_text(Node t) {
+    if (t.k == N_GETF) { return store_path_text(t.kids[0]) + "." + t.s; }
+    if (t.k == N_INDEX && t.kids[1].k == N_INT) { return store_path_text(t.kids[0]) + "[" + int_to_str(t.kids[1].n) + "]"; }
+    if (t.k == N_INDEX) { return store_path_text(t.kids[0]) + "[...]"; }
+    return t.s;
+}
+
+bool same_store_path(Node a, Node b) {
+    if (a.k != b.k) { return false; }
+    if (a.k == N_VAR) { return a.s == b.s; }
+    if (a.k == N_GETF) { return a.s == b.s && same_store_path(a.kids[0], b.kids[0]); }
+    if (a.k == N_INDEX) { return a.kids[1].k == N_INT && b.kids[1].k == N_INT && a.kids[1].n == b.kids[1].n && same_store_path(a.kids[0], b.kids[0]); }
+    return false;
+}
+
+bool has_call(Node n) {
+    if (n.k == N_CALL || n.k == N_METHOD) { return true; }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        if (has_call(n.kids[i])) { return true; }
+    }
+    return false;
+}
+
+// Runs both analyses over a checked body (a function's, a policy's or a test's), with its
+// parameters' names (a parameter holds no obligation until it is given one).
+void check_results_flow(Checker c, Node body, Map<int> params, Node? decl) {
+    ResFlow f = new ResFlow{c: c, fkind: new List<int>(), fnode: new List<Node>(), fnext: new List<int>(), fkill: new List<List<string>>(), report: true, must: true, params: params, body: body, keys: new Map<List<string>>(), guards: new List<Node>(), elem_kind: 0, elem_a: "", elem_b: "", diverged: false, brk: new List<Map<int>>(), cont: new List<Map<int>>(), tracking: false, track: new Map<int>(), gdepth: new List<int>(), al_at: new List<Node>(), al_a: new List<string>(), al_b: new List<string>(), param_drops: false};
+    collect_keys(f, body);
+    collect_aliases(f, body);
+    if (let d = decl) {
+        for (int i = 0; i < d.n && i < d.kids.len(); i += 1) {
+            note_keys(f, d.kids[i].s, ty_of(d.kids[i]));
+            if (discards_enum(c, ty_of(d.kids[i]))) { f.param_drops = true; }
+        }
+    }
+    Map<int> _end = fw_block(f, body, new Map<int>(), new List<Node>(), none, new List<string>());
+    if (f.diverged) {
+        // Fail closed: a bound that could only be guessed refuses the body.
+        error_at(c.ctx, body, "CWE-252", "the analysis of results held in names did not reach a fixed point in this body, so the compiler refuses it rather than guess; simplify its loops (and please report it)");
+    }
+}
+
+// The parameters of a function or policy declaration, as a set of names.
+Map<int> param_names(Node d) {
+    Map<int> m = new Map<int>();
+    for (int i = 0; i < d.n && i < d.kids.len(); i += 1) { m.set(d.kids[i].s, 1); }
+    return m;
+}
+
+// What to do with a result that must not be ignored: `?` applies to a Result only.
+string handle_hint(Type t) {
+    if (t.k == TY_OPT) { return "unwrap it with if (let ...) and match on it"; }
+    if (t.k == TY_LIST || t.k == TY_MAP || t.k == TY_STRUCT) { return "read it whole: pass it on, return it, or iterate over every element"; }
+    string n = type_str(t);
+    if (n.len() > 7 && n.slice(0, 7) == "Result<") { return "match on it, or propagate it with ?"; }
+    return "match on it";
+}
+
+// Is this (checked) expression a call's result: a call of a function, method or function value
+// (the checker has made each method call of the program's a call, N_CALL), or the value `e?`
+// took out of a Result (the rewritten `T x = e?;` initialises x from the Ok case's `$try_ok`
+// binding)? What a built-in method returns (`xs.pop()`, `m.get(k)`) is an element of a
+// collection, not an outcome of the call, and is not this rule's: the built-in methods that
+// remain N_METHOD after checking.
+bool holds_call_result(Node e) {
+    if (e.k == N_CALL) { return true; }
+    return e.k == N_VAR && e.s.len() > 7 && e.s.slice(0, 7) == "$try_ok";
+}
+
+// How a diagnostic names a call: `f()`, `.m()`, or `Set.add()` for a method the checker has
+// resolved to its function `Set__add`. The names of instances and of calls through a function
+// value contain `$`; the diagnostics show those by their display forms (display_names).
+string call_text(Node e) {
+    if (e.k == N_METHOD) { return "." + e.s + "()"; }
+    if (e.k == N_VAR) { return "?"; }
+    if (e.s.len() > 6 && e.s.slice(0, 6) == "$apply") { return e.s; }
+    if (has_placeholder(e.s) || (e.s.len() > 6 && e.s.slice(0, 6) == "$impl$")) {
+        // A generic body checked for every T, or an interface method: no display form; the
+        // method's own name, or the function's before its type arguments.
+        for (int m = e.s.len() - 2; m > 0; m -= 1) {
+            if (e.s.slice(m, m + 2) == "__") { return "." + e.s.slice(m + 2, e.s.len()) + "()"; }
+        }
+        for (int d0 = 1; d0 < e.s.len(); d0 += 1) {
+            if (e.s.at(d0) == '$') { return e.s.slice(0, d0) + "()"; }
+        }
+    }
+    for (int d = 0; d < e.s.len(); d += 1) {
+        if (e.s.at(d) == '$') { return e.s + "()"; }
+    }
+    for (int i = 1; i + 2 < e.s.len(); i += 1) {
+        if (e.s.slice(i, i + 2) == "__") { return e.s.slice(0, i) + "." + e.s.slice(i + 2, e.s.len()) + "()"; }
+    }
+    return e.s + "()";
+}
+
 // ---- module visibility (V0.5-DESIGN.md section 6) ---------------------------------
 // Each source file is a module. A top-level declaration (struct, enum, interface, function,
 // constant, policy) is private to its file unless marked `export`; `private` may be written to
@@ -7804,7 +9712,9 @@ bool visible_from(List<bool> seachest, Node decl, int use_file) {
 void need_visible(Ctx ctx, VisScope sc, Map<Node> named, string name, Node at, string kind) {
     if (let d = named.get(name)) {
         if (!visible_from(sc.seachest, d, at.file)) {
-            error_at(ctx, at, "CAP-PRIVATE", kind + " '" + name + "' is private to " + ctx.files[d.file] + "; mark its declaration `export` to use it from another file");
+            string what = kind;
+            if (d.k == N_POLICY) { what = "policy"; }
+            error_at(ctx, at, "CAP-PRIVATE", what + " '" + name + "' is private to " + ctx.files[d.file] + "; mark its declaration `export` to use it from another file");
         }
     }
 }
@@ -8294,6 +10204,7 @@ export struct Mono {
     Map<string> inst_generic;    // instance name -> its generic declaration's name
     Map<List<Type>> inst_args;   // instance name -> its type arguments
     Map<string> display;         // instance name -> how diagnostics write it (`Box<int>`, `Box<int>.get`)
+    Map<Node> sites;             // function instance -> the call or type that first made it
     Map<int> temp;               // placeholder types and instances made from them: checked, then dropped
     Map<Node> ifaces;            // interface name -> declaration
     Map<int> impls;              // impl key ($impl$I$A$for$X) -> 1
@@ -8540,6 +10451,7 @@ string instantiate_struct(Mono m, Node at, string name, List<Type> args) {
                         m.out.push(mc);
                         m.work.push(mc);
                         m.decl_of.set(mc.s, mc);
+                        m.sites.set(mc.s, at);
                         if (m.temp.has(inst)) { m.temp.set(mc.s, 1); }
                         m.display.set(mc.s, generic_display(name, args) + "." + fnames[i].slice(name.len() + 2, fnames[i].len()));
                     }
@@ -8564,6 +10476,7 @@ string instantiate_fn(Mono m, Node at, string name, List<Type> args) {
             m.work.push(copy);
             m.decl_of.set(inst, copy);
             m.display.set(inst, generic_display(name, args));
+            m.sites.set(inst, at);
         }
         return inst;
     }
@@ -9368,7 +11281,9 @@ bool desugar_try(Mono m, MonoEnv env, Node b, int i) {
     Node okv = mk_node(N_VAR, tr.file, tr.line);
     okv.s = po.s;
     if (st.k == N_EXPR && st.kids.len() == 1 && st.kids[0].k == N_TRY) {
-        // `e?;`: the value is dropped.
+        // `e?;`: the value is dropped. If it is itself a Result or another enum, the checker
+        // refuses that (CWE-252, decision 5 of 11 December 2026), as for a call statement.
+        po.s3 = "$try_dropped";
     } else if (st.k == N_TRY) {
         ob.kids.push(okv);
     } else {
@@ -10356,6 +12271,7 @@ bool is_generic_decl(Node d) {
 struct MonoResult {
     Map<string> display;
     Map<int> temp;
+    Map<Node> sites;
 }
 
 // Rewrites decls in place: generic declarations are replaced by their instances, plus, for each
@@ -10365,7 +12281,7 @@ MonoResult monomorphise(Ctx ctx, List<Node> decls) {
     for (int i = 0; i < decls.len(); i += 1) {
         if (is_generic_decl(decls[i]) || decls[i].k == N_INTERFACE || decls[i].k == N_IMPL || has_closure(decls[i], 0)) { any = true; }
     }
-    Mono m = new Mono{ctx: ctx, gstructs: new Map<Node>(), gfns: new Map<Node>(), made: new Map<string>(), per_generic: new Map<int>(), concrete: new Map<int>(), decl_of: new Map<Node>(), inst_generic: new Map<string>(), inst_args: new Map<List<Type>>(), display: new Map<string>(), temp: new Map<int>(), ifaces: new Map<Node>(), impls: new Map<int>(), try_count: 0, closure_count: 0, fn_sigs: new Map<List<Type>>(), fn_keys: new Map<string>(), fn_clash: new Map<int>(), fn_variants: new Map<List<Node>>(), in_temp: false, out: new List<Node>(), work: new List<Node>(), count: 0};
+    Mono m = new Mono{ctx: ctx, gstructs: new Map<Node>(), gfns: new Map<Node>(), made: new Map<string>(), per_generic: new Map<int>(), concrete: new Map<int>(), decl_of: new Map<Node>(), inst_generic: new Map<string>(), inst_args: new Map<List<Type>>(), display: new Map<string>(), sites: new Map<Node>(), temp: new Map<int>(), ifaces: new Map<Node>(), impls: new Map<int>(), try_count: 0, closure_count: 0, fn_sigs: new Map<List<Type>>(), fn_keys: new Map<string>(), fn_clash: new Map<int>(), fn_variants: new Map<List<Node>>(), in_temp: false, out: new List<Node>(), work: new List<Node>(), count: 0};
     for (int j = 0; j < decls.len(); j += 1) {
         Node d = decls[j];
         if (d.k == N_INTERFACE) {
@@ -10393,7 +12309,7 @@ MonoResult monomorphise(Ctx ctx, List<Node> decls) {
     if (!any) {
         // No generic declarations: still refuse type arguments, which nothing can satisfy.
         for (int u = 0; u < decls.len(); u += 1) { mono_node(m, decls[u], 0); }
-        return new MonoResult{display: m.display, temp: m.temp};
+        return new MonoResult{display: m.display, temp: m.temp, sites: m.sites};
     }
     for (int ii = 0; ii < decls.len(); ii += 1) {
         if (decls[ii].k == N_IMPL) { register_impl(m, decls[ii]); }
@@ -10440,7 +12356,7 @@ MonoResult monomorphise(Ctx ctx, List<Node> decls) {
     emit_fn_types(m);
     while (decls.len() > 0) { decls.pop(); }
     for (int o = 0; o < m.out.len(); o += 1) { decls.push(m.out[o]); }
-    return new MonoResult{display: m.display, temp: m.temp};
+    return new MonoResult{display: m.display, temp: m.temp, sites: m.sites};
 }
 
 bool display_ident_byte(int c) {
@@ -10713,6 +12629,7 @@ export void check_program(Checker c, List<Node> decls, bool need_main) {
     int exposures = check_visibility(c.ctx, c.seachest_files, decls, renamed);
     if (error_count(c.ctx) > exposures) { return; }
     MonoResult mr = monomorphise(c.ctx, decls);
+    c.inst_site = mr.sites;
     privilege_closure(c, decls);
     Wit? wit = none;
     if (error_count(c.ctx) == exposures) { wit = check_concrete(c, decls, need_main); }
@@ -10834,6 +12751,7 @@ Wit check_concrete(Checker c, List<Node> decls, bool need_main) {
             bind_params(c, d4);
             check_block(c, d4.kids[d4.n]);
             pop_scope(c);
+            check_results_flow(c, d4.kids[d4.n], param_names(d4), d4);
             c.in_policy = false;
             check_policy(c, d4);
         }
@@ -10845,6 +12763,7 @@ Wit check_concrete(Checker c, List<Node> decls, bool need_main) {
             c.privileged = true;
             int before = c.asserts;
             check_block(c, d4.kids[0]);
+            check_results_flow(c, d4.kids[0], new Map<int>(), none);
             c.in_test = false;
             if (c.asserts == before) {
                 warn_at(c.ctx, d4, "CAP-TEST", "test \"" + d4.s + "\" asserts nothing");
@@ -12551,7 +14470,7 @@ export string blocks_builtin(string f) {
     // entropy source, which may wait.
     if (f == "hash" || f == "hash_verify" || f == "verify_password" || f == "needs_rehash") { return ""; }
     if (f == "seachest_process_flags" || f == "seachest_code_block" || f == "seachest_code_digest" || f == "seachest_clock_ns") { return ""; }
-    if (f == "seachest_jitter_steps" || f == "seachest_test_build" || f == "seachest_fail_closed") { return ""; }
+    if (f == "seachest_jitter_steps" || f == "seachest_test_build" || f == "seachest_fail_closed" || f == "seachest_darwin") { return ""; }
     if (f == "args" || f == "secret_env" || f == "host_env" || f == "env_get" || f == "host_arg_address" || f == "net_address") { return ""; }
     if (f == "host_clock" || f == "host_boot_clock" || f == "host_wall_clock" || f == "clock_now_ms" || f == "boot_clock_now_ms" || f == "wall_clock_read") { return ""; }
     if (f == "net_deadline_after" || f == "net_deadline_left_ms" || f == "host_tcp" || f == "host_tcp4" || f == "host_udp" || f == "host_udp4") { return ""; }
@@ -13532,6 +15451,11 @@ void check_routes(Checker c, List<Node> decls) {
             // the loader: X? L(R), with X's fields exactly P's parameters
             if (!c.fns.has(ln.s)) { error_at(c.ctx, ln, "", "route " + key + ": loader '" + ln.s + "' is not a function"); }
             if (let l = c.fns.get(ln.s)) {
+                // A route names its loader and handler without calling them, but each is run, so
+                // the module boundary applies as to a call: a private function of another file
+                // (CAP-PRIVATE), Seachest's internals (CWE-284) and its test services (CWE-489) are
+                // refused here as at a call site (route_name_access).
+                route_name_access(c, ln, l);
                 if (l.s2 != "") {
                     error_at(c.ctx, ln, "", "route " + key + ": loader '" + l.s + "' must not be protected");
                 } else {
@@ -13589,6 +15513,7 @@ void check_routes(Checker c, List<Node> decls) {
             // route, unprotected with P's parameters
             if (!c.fns.has(hn.s)) { error_at(c.ctx, hn, "CWE-862", "route " + key + ": handler '" + hn.s + "' is not a function"); }
             if (let h = c.fns.get(hn.s)) {
+                route_name_access(c, hn, h);
                 if (r.n == 0 && h.s2 != p.s) {
                     error_at(c.ctx, hn, "CWE-862", "route " + key + ": handler '" + h.s + "' must be protected(" + p.s + "), so that it runs only with a grant of the route's policy");
                 } else if (r.n == 0 && !rt_same(rt_params(h, 1), want)) {

@@ -1,0 +1,33 @@
+// expect: error[CWE-252]: 'bs' has, added by .push(), the Saved that save() returned, and on some path
+// spec: types.enum types.list types.struct
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// A canonical loop that reads only another field of each element leaves the element's result unread.
+enum Result<T, E> { Ok(T value), Err(E error) }
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+Saved? maybe_save(int n) {
+    if (n < 0) { return none; }
+    return save(n);
+}
+Result<Saved, string> checked_save(int n) {
+    if (n > 100) { return Result.Err("too large"); }
+    return Result.Ok(save(n));
+}
+string describe(Saved s) {
+    match (s) {
+        case Written { return "written"; }
+        case Unchanged { return "unchanged"; }
+    }
+}
+struct Box { Saved s; int n; }
+int main() {
+    List<Box> bs = new List<Box>();
+    bs.push(new Box{s: save(1), n: 0});
+    int c = 0;
+    for (int i = 0; i < bs.len(); i += 1) { c += bs[i].n; }
+    println($"{c}");
+    return 0;
+}
