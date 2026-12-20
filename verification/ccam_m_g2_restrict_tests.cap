@@ -122,6 +122,7 @@ test "v0.2-M G2-4: linear is refused until linearity is checked (review of #1131
     g.p.descriptors.push(t_array("Leases", "ref Vault"));
     CCAMMDescriptor consts = t_record("Consts");
     ccam_m_add_field(consts, "ref Vault", false);
+    t_constants_in(consts, "main");
     g.p.descriptors.push(consts);
     g.p.globals = "Consts";
     g.p.init = "init";
@@ -149,6 +150,7 @@ test "v0.2-M G2-4: an opaque payload-free enum is a confined constant (review of
     g.p.descriptors.push(colour);
     CCAMMDescriptor consts = t_record("Consts");
     ccam_m_add_field(consts, "ref Colour", false);
+    t_constants_in(consts, "main");
     g.p.descriptors.push(consts);
     g.p.globals = "Consts";
     g.p.init = "init";
@@ -250,6 +252,7 @@ Prog private_const() {
     ccam_m_add_field(d, "int", false);
     ccam_m_add_field(d, "int", false);
     d.fields[0].private_to = "cfg";
+    t_constants_in(d, "main");
     g.p.descriptors.push(d);
     g.p.globals = "Consts";
     g.p.init = "init";
@@ -420,6 +423,7 @@ Prog private_type_const(string private_to) {
     CCAMMDescriptor consts = t_record("Consts");
     ccam_m_add_field(consts, "ref Vault", false);
     consts.fields[0].private_to = private_to;
+    t_constants_in(consts, "main");
     g.p.descriptors.push(consts);
     g.p.globals = "Consts";
     g.p.init = "init";
@@ -499,4 +503,122 @@ test "v0.2-M G2-4: every group of a Seachest module is opaque, marked or not (re
     g.f.instructions.push(ccam_m_op1("ret", 0));
     v = ccam_m_validate(g.p);
     assert(!v.ok && v.error == "construction_restricted" && v.pc == 4);
+}
+
+// Re-review of the stack (N1): Seachest's test services. api.cap exports them, as the source's
+// api.cap does, but a caller outside Seachest is refused by name (CWE-489) unless the test
+// toolchain admits it (from G2-4c on); here no toolchain exists, so every outside call is refused.
+Prog test_service_prog(string service, string caller_module) {
+    Prog g = seachest_prog("seachest.digest");
+    CCAMMFunction svc = fn_in("seachest:api.cap", service, names("int", "", "", ""), "int");
+    svc.exported = true;
+    svc.instructions.push(ccam_m_const_i(0, 6));
+    svc.instructions.push(ccam_m_op1("ret", 0));
+    g.p.functions.push(svc);
+    CCAMMFunction user = fn_in(caller_module, "user.call", names("int", "", "", ""), "int");
+    user.exported = true;
+    user.instructions.push(ccam_m_call(0, true, service, ccam_m_ints0()));
+    user.instructions.push(ccam_m_op1("ret", 0));
+    g.p.functions.push(user);
+    g.f.instructions[0] = ccam_m_call(0, true, "user.call", ccam_m_ints0());
+    return g;
+}
+
+test "v0.2-M G2-4: Seachest's test services are refused outside Seachest (N1, CWE-489)" {
+    List<string> services = new List<string>();
+    services.push("seachest_open_known_answer_test");
+    services.push("seachest_open_for_failure_test");
+    services.push("seachest_approved_for_test");
+    services.push("seachest_builtins_approved_for_test");
+    services.push("seachest.seachest_open_for_failure_test");
+    for (int i = 0; i < services.len(); i += 1) {
+        CCAMMValidation v = ccam_m_validate(test_service_prog(services[i], "main").p);
+        assert(!v.ok && v.error == "seachest_test_service" && v.pc == 0);
+        // From Seachest's own files they are services like any other.
+        Prog g = test_service_prog(services[i], "seachest:api.cap");
+        assert(verdict(g.p) == "ok");
+        assert(halts(run(g.p), 6));
+    }
+    // Names the source does not treat as test services are ordinary services of api.cap.
+    assert(verdict(test_service_prog("seachest_self_test", "main").p) == "ok");
+    assert(verdict(test_service_prog("seachest_open_for_failure", "main").p) == "ok");
+    // The same names in another module than api.cap are not Seachest's services.
+    Prog g = test_service_prog("seachest_open_for_failure_test", "main");
+    g.p.functions[4].module = "other";
+    assert(verdict(g.p) == "ok");
+}
+
+// Re-review of the stack (N2): constants declared in module `decl`, exported or not, read by
+// main (or by `reader`'s function). Consts {int} with value 4.
+Prog const_prog(string decl, bool exported, string reader) {
+    Prog g = prog(none_list(), names("int", "", "", ""), "int");
+    CCAMMDescriptor consts = t_record("Consts");
+    ccam_m_add_field(consts, "int", false);
+    consts.fields[0].module = decl;
+    consts.fields[0].exported = exported;
+    g.p.descriptors.push(consts);
+    g.p.globals = "Consts";
+    g.p.init = "init";
+    CCAMMFunction init = t_function("init", names("int", "", "", ""), 0, "void");
+    init.instructions.push(ccam_m_const_i(0, 4));
+    init.instructions.push(ccam_m_init_global(0, 0));
+    init.instructions.push(ccam_m_instr("ret_void"));
+    g.p.functions.push(init);
+    CCAMMFunction rd = fn_in(reader, "reader.get", names("int", "", "", ""), "int");
+    rd.exported = true;
+    rd.instructions.push(ccam_m_get_global(0, 0));
+    rd.instructions.push(ccam_m_op1("ret", 0));
+    g.p.functions.push(rd);
+    emit(g, ccam_m_call(0, true, "reader.get", ccam_m_ints0()));
+    emit(g, ccam_m_op1("ret", 0));
+    return g;
+}
+
+test "v0.2-M G2-4: a constant follows its declaring module's visibility (N2)" {
+    // Exported: anyone reads it.
+    assert(halts(run(const_prog("cfg", true, "main").p), 4));
+    // Not exported: only its module (CAP-PRIVATE).
+    assert(halts(run(const_prog("cfg", false, "cfg").p), 4));
+    CCAMMValidation v = ccam_m_validate(const_prog("cfg", false, "main").p);
+    assert(!v.ok && v.error == "private_constant" && v.function == 2 && v.pc == 0);
+    // A constant of a Seachest file other than api.cap, exported or not: only Seachest (CWE-284).
+    v = ccam_m_validate(const_prog("seachest:sha2.cap", true, "main").p);
+    assert(!v.ok && v.error == "seachest_internal" && v.function == 2 && v.pc == 0);
+    assert(verdict(const_prog("seachest:sha2.cap", true, "seachest:api.cap").p) == "ok");
+    assert(verdict(const_prog("seachest:api.cap", true, "main").p) == "ok");
+}
+
+test "v0.2-M G2-4: every constant names its module, consistently (N2)" {
+    // No module: refused, as an unset module is everywhere.
+    assert(verdict(const_prog("", true, "main").p) == "invalid_module");
+    // A private constant is private to the module that declares it, and not exported.
+    Prog g = const_prog("cfg", false, "cfg");
+    g.p.descriptors[0].fields[0].private_to = "cfg";
+    assert(verdict(g.p) == "ok");
+    g.p.descriptors[0].fields[0].private_to = "other";
+    assert(verdict(g.p) == "invalid_privacy");
+    g.p.descriptors[0].fields[0].private_to = "cfg";
+    g.p.descriptors[0].fields[0].exported = true;
+    assert(verdict(g.p) == "invalid_privacy");
+    // Fields of every other record name no module.
+    g = const_prog("cfg", true, "main");
+    CCAMMDescriptor pt = t_record("Pt");
+    ccam_m_add_field(pt, "int", false);
+    pt.fields[0].module = "main";
+    g.p.descriptors.push(pt);
+    assert(verdict(g.p) == "invalid_field_module");
+    pt.fields[0].module = "";
+    pt.fields[0].exported = true;
+    assert(verdict(g.p) == "invalid_field_module");
+}
+
+test "v0.2-M G2-4: a constant's type is checked in its declaring module (N2)" {
+    // An exported constant of vault's private type, declared by vault (and set by vault's init):
+    // its type is vault's own. The same constant declared by main names vault's private type.
+    Prog g = private_type_const("");
+    g.p.descriptors[1].fields[0].module = "vault";
+    g.p.descriptors[1].fields[0].exported = true;
+    assert(verdict(g.p) == "ok");
+    g.p.descriptors[1].fields[0].module = "main";
+    assert(verdict(g.p) == "private_type");
 }
