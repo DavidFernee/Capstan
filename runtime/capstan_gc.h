@@ -1131,6 +1131,7 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
     CapHeap *h = &cap_gc;
     jmp_buf regs;                       /* spill callee-saved registers onto the stack */
     __builtin_unwind_init();
+    memset(&regs, 0, sizeof regs);      /* setjmp leaves part of it unwritten (cap_gc_alloc_collecting) */
     setjmp(regs);
 #ifdef CAP_GC_TESTING
     volatile uintptr_t test_collector_word = cap_gc_test_collector_word_hook ? cap_gc_test_collector_word_hook() : 0;
@@ -1376,6 +1377,10 @@ CAP_NO_SANITIZE static void *cap_gc_alloc_below_entry(size_t n, int atomic) {
 CAP_NO_SANITIZE static void *cap_gc_alloc_collecting(size_t n, int atomic) {
     jmp_buf regs;
     __builtin_unwind_init();
+    /* setjmp writes only part of a jmp_buf (glibc leaves __saved_mask, 128 bytes, untouched), and
+       the rest is scanned with this frame: cleared first, it cannot hold an address an earlier,
+       deeper frame left there (review of #1191). */
+    memset(&regs, 0, sizeof regs);
     setjmp(regs);
     void *p = cap_gc_alloc_below_entry(n, atomic);
     __asm__ __volatile__("" : : "r"(&regs) : "memory");   /* regs stays live, and in this frame */
