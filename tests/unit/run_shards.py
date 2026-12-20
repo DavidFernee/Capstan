@@ -14,7 +14,11 @@ rest2). This checks, without running anything, that:
     and nothing else runs or reports a part;
   - in ci.yml, portable-assurance.yml and anchor-smoke.yml, ordinary pull requests may run a subset
     of the platforms, but merge-train pull requests (train/*) and every other event run all three
-    (ubuntu-latest/gcc, ubuntu-latest/clang, macos-latest/clang), so no platform is dropped.
+    (ubuntu-latest/gcc, ubuntu-latest/clang, macos-latest/clang), so no platform is dropped;
+  - ci.yml decides a full run (the nightly, merge trains, a dispatch with full: true) by one
+    condition everywhere, never by the schedule alone in any form, and passes the bare event name
+    to no step; and no script in the repository reads GITHUB_EVENT_NAME or GITHUB_EVENT_PATH
+    except where EVENT_READS lists it, so a script cannot tell the nightly from a train either.
 With --self-test it also checks that these rules reject a section outside a block, a nested block,
 mismatched ends, code between blocks, a shard missing from the workflow, and a HOL part that is
 run twice, not run, not reported or reported in the wrong shard.
@@ -165,19 +169,90 @@ def check_generated(text):
     return []
 
 
+# Any mention of the schedule, in any quoting or form: github.event_name == 'schedule' or
+# == "schedule", github.event.schedule, a shell test such as [ "${EVENT}" = "schedule" ], and so on.
+SCHEDULE = re.compile(r"schedule", re.IGNORECASE)
+# The bare event name handed to a step or a script (EVENT: ${{ github.event_name }}), which a
+# script could then compare with the schedule out of this check's sight.
+BARE_EVENT = re.compile(r"\$\{\{\s*github\.event_name\s*\}\}")
+
+
 def check_full_run(text):
     """ci.yml decides a full run by FULL_RUN, the same at every place, and nowhere by its event
-    alone: a train must run what the nightly runs."""
+    alone: a train must run what the nightly runs. Outside FULL_USES the schedule appears only as
+    the trigger itself (`  schedule:` under `on:`) and in comment lines, and the bare event name is
+    passed to nothing."""
     errors = []
     lines = text.splitlines()
     for want in FULL_USES:
         if lines.count(want) != 1:
             errors.append("ci.yml: expected exactly once: %s" % want.strip())
+    triggers = 0
     for i, line in enumerate(lines, 1):
-        if "'schedule'" in line and line not in FULL_USES:
+        code = line.strip()
+        if line in FULL_USES or code.startswith("#"):
+            continue
+        if line == "  schedule:":
+            triggers += 1
+            continue
+        if SCHEDULE.search(line):
             errors.append("ci.yml line %d: decides by the schedule event alone; use the full-run condition: %s"
-                          % (i, line.strip()[:100]))
+                          % (i, code[:100]))
+        if BARE_EVENT.search(line):
+            errors.append("ci.yml line %d: passes the bare event name on, so a step or script could key on "
+                          "the schedule; pass FULL instead: %s" % (i, code[:100]))
+    if triggers > 1:
+        errors.append("ci.yml: more than one schedule trigger")
     return errors
+
+
+# The scripts a full run invokes must not tell the nightly from a train by the event either:
+# GitHub sets GITHUB_EVENT_NAME (and GITHUB_EVENT_PATH, whose payload names the schedule) in every
+# step, whatever ci.yml passes. Each read of them in the repository's scripts is listed here, with
+# why it is not a full-run switch; any other is an error. Checked: SCRIPT_DIRS, recursively, and
+# SCRIPT_FILES.
+SCRIPT_DIRS = ("bench", "bin", "scripts", "tests", "tools")
+SCRIPT_FILES = ("Makefile",)
+SCRIPT_SUFFIXES = (".py", ".sh", ".bash", ".mk", "")
+EVENT_VARS = re.compile(r"GITHUB_EVENT_(NAME|PATH)")
+EVENT_READS = {
+    # Chooses the revision whose ledger this one must extend (a pull request: its base), not what
+    # runs; a train is a pull request and is compared with main, which is at least as strict as the
+    # nightly comparing main with itself.
+    ("bench/limits.py", 'if os.environ.get("GITHUB_EVENT_NAME") == "pull_request":'),
+}
+
+
+def check_event_reads(files):
+    """files: (path relative to ROOT, text). Every read of GITHUB_EVENT_NAME or GITHUB_EVENT_PATH
+    must be one listed in EVENT_READS; this file itself is exempt."""
+    errors = []
+    for path, text in files:
+        if path == "tests/unit/run_shards.py":
+            continue
+        for i, line in enumerate(text.splitlines(), 1):
+            if EVENT_VARS.search(line) and (path, line.strip()) not in EVENT_READS:
+                errors.append("%s line %d: reads the event, which can tell the nightly from a train; key a "
+                              "full-run difference on ci.yml's FULL (or a variable set from it) instead: %s"
+                              % (path, i, line.strip()[:100]))
+    return errors
+
+
+def script_files():
+    out = []
+    paths = [os.path.join(ROOT, f) for f in SCRIPT_FILES]
+    for d in SCRIPT_DIRS:
+        for dirpath, dirnames, filenames in os.walk(os.path.join(ROOT, d)):
+            dirnames[:] = sorted(n for n in dirnames if not n.startswith("."))
+            paths += [os.path.join(dirpath, n) for n in sorted(filenames)
+                      if os.path.splitext(n)[1] in SCRIPT_SUFFIXES]
+    for path in paths:
+        try:
+            with open(path, encoding="utf-8") as f:
+                out.append((os.path.relpath(path, ROOT).replace(os.sep, "/"), f.read()))
+        except (OSError, UnicodeDecodeError):
+            continue
+    return out
 
 
 def check_workflow(text):
@@ -214,6 +289,29 @@ def self_test():
     assert check_full_run("\n".join(FULL_USES[1:])), "the shard matrix without the full-run condition"
     assert check_full_run("\n".join(FULL_USES).replace("'train/'", "'trains/'")), "trains not full"
     assert check_full_run("\n".join(FULL_USES) + "\n        if: github.event_name == 'schedule'"), "a nightly-only step"
+    # The schedule in any quoting or form, and the bare event name passed on (negative controls).
+    for form in ('          if [ "${EVENT}" = "schedule" ]; then bash tests/run.sh --full; fi',
+                 '        if: github.event_name == "schedule"',
+                 "        if: ${{ github.event.schedule != '' }}",
+                 "        if: github.event.schedule",
+                 '        if: contains(github.event_name, \'sched\') || github.event_name == "SCHEDULE"',
+                 "      NIGHTLY: ${{ github.event_name == 'schedule' }}",
+                 "      EVENT: ${{ github.event_name }}",
+                 "      EVENT: ${{github.event_name}}",
+                 "    schedule:"):
+        assert check_full_run("\n".join(FULL_USES) + "\n" + form), "not caught: " + form
+    trig = "on:\n  schedule:\n    - cron: \"17 15 * * *\"      # nightly full run\n  # a schedule comment\n"
+    assert check_full_run(trig + "\n".join(FULL_USES)) == [], check_full_run(trig + "\n".join(FULL_USES))
+    assert check_full_run(trig + "  schedule:\n" + "\n".join(FULL_USES)), "a second schedule trigger"
+    limits = 'if os.environ.get("GITHUB_EVENT_NAME") == "pull_request":'
+    assert check_event_reads([("bench/limits.py", "        " + limits + "\n")]) == []
+    for path, line in (("tests/shroud/check_xkb.py",
+                        'if os.environ.get("GITHUB_EVENT_NAME") == "schedule" or os.environ.get("X") == "1":'),
+                       ("tests/x.sh", 'if [ "$GITHUB_EVENT_NAME" = schedule ]; then full=1; fi'),
+                       ("tests/x.py", "nightly = os.environ['GITHUB_EVENT_NAME'] == 'schedule'"),
+                       ("tests/x.py", "payload = json.load(open(os.environ['GITHUB_EVENT_PATH']))"),
+                       ("bench/other.py", limits)):
+        assert check_event_reads([(path, line + "\n")]), "not caught: %s: %s" % (path, line)
     assert check_workflow(wf.replace(" || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'train/'))", "")), \
         "a matrix whose trains are not full"
     assert check_workflow(wf) == []
@@ -260,6 +358,7 @@ def main(argv):
     with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
         text = f.read()
         errors += check_workflow(text) + check_generated(text) + check_full_run(text)
+    errors += check_event_reads(script_files())
     for name in PLATFORM_WORKFLOWS:
         with open(os.path.join(ROOT, ".github", "workflows", name), encoding="utf-8") as f:
             errors += check_platforms(name, f.read())

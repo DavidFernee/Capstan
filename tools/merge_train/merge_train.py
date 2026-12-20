@@ -177,37 +177,58 @@ PUSH_SHARDS = ("hol", "hol2", "native", "rest", "rest2")  # ci.yml's other shard
 FULL_SUITE_JOBS = tuple("test (%s, all)" % p for p in TRAIN_PLATFORMS)
 
 
-def full_suite_state(check_runs):
-    """How the nightly's jobs stand on a train's commit, from its check runs as GitHub gives them
-    (not effective_runs: a macOS job GitHub never started is not waived here). 'green' only when
-    every one of FULL_SUITE_JOBS completed with success; else 'missing' (one never appeared, or
-    was skipped), 'pending', 'cancelled' (only cancellations) or 'red'."""
+# How an attempt of a full-suite job may end without the train failing: success, or cancelled (a
+# cancelled attempt never finished, so a later attempt may supersede it). Any other conclusion on
+# any attempt (failure, timed_out, action_required, neutral, stale, startup_failure...) is final for
+# that head: decision 18 forbids landing a commit whose full suite failed once and then passed on a
+# re-run.
+FULL_SUITE_SUPERSEDABLE = ("cancelled",)
+
+
+def full_suite_state(attempts):
+    """How the nightly's jobs stand on a train's commit. attempts: every check run of the commit,
+    every attempt included (GitHub's filter=all, GitHub.check_attempts), not only the latest of
+    each name; and not effective_runs, so a macOS job GitHub never started is not waived here.
+
+    'red' if any attempt of any of FULL_SUITE_JOBS completed with a conclusion other than
+    success, cancelled or skipped: a later success never supersedes it. Else 'skipped' if any
+    attempt was skipped (it did not run the suite; only a cancelled attempt may be superseded, so
+    the train is closed, not waited for). Else 'missing' if a job has no attempt at all; else, by
+    the latest attempt (highest id) of each job, 'pending' if one has not completed, 'cancelled'
+    if one was cancelled, and 'green' only when the latest attempt of every job succeeded."""
     by_name = {}
-    for r in check_runs:
+    for r in attempts:
         if r.get("name") in FULL_SUITE_JOBS:
             by_name.setdefault(r["name"], []).append(r)
+    every = [r for rs in by_name.values() for r in rs]
+    if any(r.get("status") == "completed"
+           and r.get("conclusion") not in ("success", "skipped") + FULL_SUITE_SUPERSEDABLE for r in every):
+        return "red"
+    if any(r.get("status") == "completed" and r.get("conclusion") == "skipped" for r in every):
+        return "skipped"
+    if any(name not in by_name for name in FULL_SUITE_JOBS):
+        return "missing"
     states = []
     for name in FULL_SUITE_JOBS:
-        rs = by_name.get(name)
-        if not rs:
-            return "missing"
-        # A re-run adds a check run of the same name; every one of them must have passed or be the
-        # re-run of a cancelled one: judge by the latest (highest id) of each name.
-        r = max(rs, key=lambda x: x.get("id") or 0)
+        r = max(by_name[name], key=lambda x: x.get("id") or 0)
         if r.get("status") != "completed":
             states.append("pending")
         elif r.get("conclusion") == "success":
             states.append("green")
-        elif r.get("conclusion") == "skipped":
-            return "missing"
-        elif r.get("conclusion") == "cancelled":
-            states.append("cancelled")
         else:
-            states.append("red")
-    for st in ("red", "pending", "cancelled"):
+            states.append("cancelled")
+    for st in ("pending", "cancelled"):
         if st in states:
             return st
     return "green"
+
+
+def full_suite_failures(attempts):
+    """The full-suite attempts that make full_suite_state 'red', as failing_checks writes them."""
+    return sorted(set("%s (%s)" % (r["name"], r.get("conclusion"))
+                  for r in attempts
+                  if r.get("name") in FULL_SUITE_JOBS and r.get("status") == "completed"
+                  and r.get("conclusion") not in ("success", "skipped") + FULL_SUITE_SUPERSEDABLE))
 
 
 def missing_train_platforms(check_runs):
@@ -649,6 +670,11 @@ class GitHub:
         runs = self.get_all("commits/%s/check-runs" % sha, key="check_runs")
         statuses = self.get("commits/%s/status" % sha).get("statuses", [])
         return runs, statuses
+
+    def check_attempts(self, sha):
+        """Every check run of a commit, re-run attempts included: GitHub's default (filter=latest)
+        gives only the latest of each name, which would hide a failure that a re-run turned green."""
+        return self.get_all("commits/%s/check-runs?filter=all" % sha, key="check_runs")
 
     def is_ancestor(self, ancestor, descendant):
         if ancestor == descendant:
@@ -1227,14 +1253,34 @@ class Run:
                             "intact?" % (WORKER_PREFIX, n, "; ".join(missing)))
             self.close_train(train, "its checks did not include every platform (%s)." % "; ".join(missing))
             return True, None
-        full = full_suite_state(j["runs"])
-        if st == "green" and full != "green":
-            # Everything else passed, but the nightly's own jobs did not all pass on this commit:
-            # not landed (David, 20 December 2026). A macOS full-suite job GitHub never started is
-            # re-run like any cancelled job, never waived; one that is missing is waited for.
+        # The nightly's own jobs, judged on every attempt on this commit (decision 18): a failure
+        # that a re-run turned green still fails the train.
+        attempts = self.gh.check_attempts(head)
+        full = full_suite_state(attempts)
+        full_failed = full_suite_failures(attempts)
+        if full == "red" and st in ("green", "cancelled"):
+            self.log("train #%d: the full suite failed on %s (%s); not landed" % (
+                n, head[:12], ", ".join(full_failed)))
+            st = "red"
+        elif full in ("skipped", "missing") and st == "green":
+            # Every other check finished, but a full-suite job was skipped or never ran: waiting
+            # would wait for ever. Blame no pull request; close it so the next run builds afresh.
+            self.log("train #%d: the full suite is %s on %s" % (n, full, head[:12]))
+            self.gh.comment(COORDINATION_ISSUE, "%s Train #%d finished its checks, but a full-suite "
+                            "job (%s) was %s on its head `%s`, so it was not landed. Is the "
+                            "workflow's full-run condition intact?" % (
+                                WORKER_PREFIX, n, ", ".join(FULL_SUITE_JOBS),
+                                "skipped" if full == "skipped" else "never run", head[:12]))
+            self.close_train(train, "a full-suite job was %s on its head." % (
+                "skipped" if full == "skipped" else "never run"))
+            return True, None
+        elif st == "green" and full != "green":
+            # Everything else passed, but the nightly's own jobs have not all passed yet: not
+            # landed (David, 20 December 2026). A macOS full-suite job GitHub never started is
+            # re-run like any cancelled job, never waived.
             self.log("train #%d: the full suite (%s) is %s on %s; not landed" % (
                 n, ", ".join(FULL_SUITE_JOBS), full, head[:12]))
-            st = "pending" if full == "missing" else full
+            st = full
         members_ok = True
         if state and st == "green":
             members_ok = self.members_still_ok(state, main_sha)
@@ -1263,6 +1309,7 @@ class Run:
             return False, None
         if action == "failed":
             failing = failing_checks(runs, statuses)
+            failing = sorted(set(failing) | set(full_failed))   # a failed attempt re-run to green included
             members = state["members"]
             if len(members) == 1:
                 m = members[0]
@@ -1293,7 +1340,7 @@ class Run:
                 ", ".join(failing), ", ".join("#%d" % m["pr"] for m in half)))
             return False, {"bisect_of": n, "prs": [m["pr"] for m in half]}
         # land
-        if full_suite_state(j["runs"]) != "green":   # unreachable after the check above; kept as a guard
+        if full_suite_state(attempts) != "green":   # unreachable after the check above; kept as a guard
             self.log("train #%d: refusing to land without the full suite green on %s" % (n, head[:12]))
             return True, None
         owed = {}

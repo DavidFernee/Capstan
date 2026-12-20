@@ -62,11 +62,17 @@ David, 20 December 2026: "We're not to make the nightly red again." A train pull
 `.github/workflows/ci.yml` decides a full run for the schedule, for trains and for a
 `workflow_dispatch` with `full: true`, and `tests/unit/run_shards.py` checks that it is the same
 at every place, with nothing decided by the schedule event alone. The tool lands a train only when
-all three jobs completed with `success` on the train's exact head (`full_suite_state`, read from
-the check runs as GitHub gives them). A missing or pending one is waited for. A cancelled one is
-re-run, at most twice, and never waived under the macOS capacity rule below, which still covers
-other workflows' macOS jobs. A red one fails the train like any other check. A platform's gate
-job (`test (<os>, <cc>)`) never stands in for its full-suite job.
+all three jobs completed with `success` on the train's exact head (`full_suite_state`). It judges
+every attempt of each job on that head (the check runs fetched with `filter=all`, not GitHub's
+default, which shows only the latest attempt): an attempt that ended in `failure`, `timed_out`,
+`action_required` or any other conclusion but `success`, `cancelled` or `skipped` fails the train
+even if a re-run later passed (decision 18), and is named when the train is blamed. Only a
+cancelled attempt may be superseded by a later success. A pending one is waited for. A cancelled
+one is re-run, at most twice, and never waived under the macOS capacity rule below, which still
+covers other workflows' macOS jobs. A skipped attempt, or a job that never ran once every other
+check has finished, closes the train without blaming anyone and is reported on #1033, rather than
+being waited for. A platform's gate job (`test (<os>, <cc>)`) never stands in for its full-suite
+job.
 
 A full run takes about as long as the nightly's slowest job: 2¾ to 4¾ hours of wall time per
 train on the hosted runners (December 2026), on each of the three platforms in parallel.
@@ -92,7 +98,7 @@ Each run takes one step:
 | failed, several members | close it. The next train carries the first half (bisection), and the rest rejoin later in the usual order. |
 | failed, one member | the failure is that pull request's. Comment on it with the failing checks (and a marker that keeps it out until its head changes or the lead approves it again), tell #25, and close the train. |
 | only cancelled jobs | re-run them, at most twice, then wait |
-| full suite (`test (…, all)` on all three platforms) not yet green on the head, though every other check is | wait; re-run it if cancelled (never waived); close it if a platform's job never ran |
+| full suite (`test (…, all)` on all three platforms) not yet green on the head, though every other check is | wait; re-run it if cancelled (never waived); close it, blaming no one, if a job was skipped or never ran; fail it if any attempt failed, even one re-run to green |
 | everything passed except macOS jobs GitHub never started of a workflow other than `ci`'s full suite (below), and macOS is known good on `main` | land it with a `Macos-Owed:` trailer in the merge commit, tell #1033, and stop: no train is built or landed until macOS has passed on `main` |
 
 **macOS runner capacity** (David's rule of 10 December 2026). GitHub sometimes never starts a

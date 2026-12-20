@@ -51,10 +51,10 @@ jobs:
       # Ordinary pull requests defer the byte-for-byte freshness of generated reports to the merge
       # train, which regenerates them; trains, pushes, manual runs and the nightly check it.
       CAPSTAN_GENERATED: ${{ (github.event_name == 'pull_request' && !startsWith(github.head_ref, 'train/')) && 'defer' || 'check' }}
-      EVENT: ${{ github.event_name }}
       FULL: ${{ (github.event_name == 'schedule' || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'train/')) || (github.event_name == 'workflow_dispatch' && inputs.full)) }}
-      # A full run fails when the X11 headers no longer match the pinned table (the nightly did by
-      # its event alone, tests/shroud/check_xkb.py), so a train sees what the nightly would.
+      # A full run fails when the X11 headers no longer match the pinned table
+      # (tests/shroud/check_xkb.py, which reads only this, never the event), so a train sees what
+      # the nightly would.
       XKB_REQUIRE_PINNED_HEADERS: ${{ (github.event_name == 'schedule' || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'train/')) || (github.event_name == 'workflow_dispatch' && inputs.full)) && '1' || '0' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

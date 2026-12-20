@@ -90,6 +90,7 @@ class FakeGitHub:
         self.comments_ = comments or {}
         self.files = files or {}
         self.checks_ = checks or {}
+        self.attempts_ = {}     # commit sha -> every attempt of its check runs (default: checks_)
         self.compares = compares or {}
         self.main = main
         self.dry_run = dry_run
@@ -192,6 +193,9 @@ class FakeGitHub:
 
     def checks(self, s):
         return self.checks_.get(s, ([], []))
+
+    def check_attempts(self, s):
+        return self.attempts_.get(s, self.checks_.get(s, ([], []))[0])
 
     def is_ancestor(self, a, d):
         return self.compares.get((a, d), {"status": "behind"})["status"] in ("ahead", "identical")
@@ -1200,7 +1204,9 @@ class MacosCapacity(unittest.TestCase):
         ok = [run_(n) for n in mt.FULL_SUITE_JOBS]
         self.assertEqual(mt.full_suite_state(ok + [run_("supply-chain")]), "green")
         self.assertEqual(mt.full_suite_state(ok[:-1]), "missing")
-        self.assertEqual(mt.full_suite_state(ok[:-1] + [run_(mt.FULL_SUITE_JOBS[-1], "skipped")]), "missing")
+        # A skipped job did not run the suite: its own state, which closes the train, not "missing",
+        # which waits.
+        self.assertEqual(mt.full_suite_state(ok[:-1] + [run_(mt.FULL_SUITE_JOBS[-1], "skipped")]), "skipped")
         self.assertEqual(mt.full_suite_state(ok[:-1] + [run_(mt.FULL_SUITE_JOBS[-1], None, "queued")]), "pending")
         self.assertEqual(mt.full_suite_state(ok[:-1] + [run_(mt.FULL_SUITE_JOBS[-1], "cancelled")]), "cancelled")
         for bad in ("failure", "timed_out", "neutral", "action_required"):
@@ -1237,6 +1243,85 @@ class MacosCapacity(unittest.TestCase):
         gh, run = self.setup([1, 2], {})
         run.run()
         self.assertEqual([w[1] for w in gh.writes if w[0] == "PUT"], ["pulls/100/merge"])
+
+    def test_full_suite_judged_on_every_attempt(self):
+        # Decision 18: GitHub's default (filter=latest) hides an attempt that a re-run replaced.
+        # Every attempt counts; only a cancelled one may be superseded by a later success.
+        last = mt.FULL_SUITE_JOBS[-1]
+        ok = [run_(n) for n in mt.FULL_SUITE_JOBS[:-1]]
+        for bad in ("failure", "timed_out", "action_required"):
+            self.assertEqual(mt.full_suite_state(ok + [run_(last, bad, rid=10), run_(last, rid=11)]), "red", bad)
+            self.assertEqual(mt.full_suite_failures(ok + [run_(last, bad, rid=10), run_(last, rid=11)]),
+                             ["%s (%s)" % (last, bad)])
+        # ... while a later attempt is still running, too.
+        self.assertEqual(mt.full_suite_state(ok + [run_(last, "failure", rid=10), run_(last, None, "queued", rid=11)]), "red")
+        self.assertEqual(mt.full_suite_state(ok + [run_(last, "cancelled", rid=10), run_(last, rid=11)]), "green")
+        self.assertEqual(mt.full_suite_failures(ok + [run_(last, "cancelled", rid=10), run_(last, rid=11)]), [])
+        # A success followed by a skipped re-run, or a skip followed by a success: not "missing" (which
+        # waits), but "skipped", which closes the train.
+        self.assertEqual(mt.full_suite_state(ok + [run_(last, rid=10), run_(last, "skipped", rid=11)]), "skipped")
+        self.assertEqual(mt.full_suite_state(ok + [run_(last, "skipped", rid=10), run_(last, rid=11)]), "skipped")
+
+    def test_github_fetches_every_attempt_for_the_full_suite(self):
+        paths = []
+
+        class G(mt.GitHub):
+            def _call(self, method, path, body=None):
+                paths.append(path)
+                return {"check_runs": []}
+        G().check_attempts(sha("h"))
+        self.assertEqual(paths, ["repos/%s/commits/%s/check-runs?filter=all&per_page=100&page=1" % (mt.REPO, sha("h"))])
+
+    def attempts(self, gh, *conclusions):
+        """The train's check runs with the Linux gcc full-suite job tried once per conclusion, in
+        order; checks_ (the latest of each name) shows only the last attempt."""
+        runs, st = gh.checks_[sha("h")]
+        name = "test (ubuntu-latest, gcc, all)"
+        latest = next(r for r in runs if r["name"] == name)
+        earlier = [run_(name, c, rid=i + 1) for i, c in enumerate(conclusions[:-1])]
+        latest.update(conclusion=conclusions[-1])
+        gh.attempts_[sha("h")] = earlier + runs
+        return name
+
+    def test_red_then_green_is_not_landed(self):
+        gh, run = self.setup([1, 2], {})
+        name = self.attempts(gh, "failure", "success")
+        run.run()
+        self.assertFalse(any(w[0] == "PUT" for w in gh.writes))
+        self.assertIn(("PATCH", "pulls/100", {"state": "closed"}), gh.writes)
+        closing = [w for w in gh.writes if w[1] == "issues/100/comments"]
+        self.assertTrue(any("%s (failure)" % name in w[2]["body"] for w in closing), closing)
+        self.assertFalse(any("rerun" in w[1] for w in gh.writes))
+        # One member alone is blamed, with the failed attempt named.
+        gh, run = self.setup([3], {})
+        self.attempts(gh, "timed_out", "success")
+        run.run()
+        self.assertFalse(any(w[0] == "PUT" for w in gh.writes))
+        c = self.member_comments(gh, [3])
+        self.assertEqual(len(c), 1)
+        self.assertIn("%s (timed_out)" % name, c[0][2]["body"])
+
+    def test_cancelled_then_green_is_landed(self):
+        gh, run = self.setup([1, 2], {})
+        self.attempts(gh, "cancelled", "success")
+        run.run()
+        self.assertEqual([w[1] for w in gh.writes if w[0] == "PUT"], ["pulls/100/merge"])
+
+    def test_success_then_skipped_closes_the_train(self):
+        # Not waited for indefinitely: closed without blame, and the coordination issue told.
+        for conclusions in (("success", "skipped"), ("skipped", "success")):
+            gh, run = self.setup([1, 2], {})
+            self.attempts(gh, *conclusions)
+            run.run()
+            self.assertFalse(any(w[0] == "PUT" for w in gh.writes), conclusions)
+            self.assertIn(("PATCH", "pulls/100", {"state": "closed"}), gh.writes)
+            self.assertEqual(self.member_comments(gh, [1, 2]), [])
+            self.assertEqual(len(self.coord(gh)), 1, conclusions)
+            self.assertIn("so it was not landed", self.coord(gh)[0])
+            # A latest skipped attempt is caught as a missing platform first; an earlier one by the
+            # full-suite judgement.
+            self.assertIn("without the `ci` test jobs" if conclusions[-1] == "skipped" else "full-suite job",
+                          self.coord(gh)[0])
 
     def test_lookup_error_neither_lands_nor_blames(self):
         gh, run = self.setup([3], {"all": "capacity"})
