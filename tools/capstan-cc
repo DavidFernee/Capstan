@@ -6,7 +6,9 @@
 # no option that leaves anything out.
 # - Linux: static-pie against musl, with no dynamic loader and no library (CAPSTAN_MUSL_CC; by
 #   default tools/musl-clang if CC is Clang, else musl-gcc; Debian and Ubuntu: apt-get install
-#   musl-tools). The compiler is checked to be musl's (glibc's headers define __GLIBC__). _FORTIFY_SOURCE is not used: musl ignores it.
+#   musl-tools). The compiler is checked to be musl's (glibc's headers define __GLIBC__).
+#   _FORTIFY_SOURCE=3 comes from the vendored fortify-headers (third_party/fortify-headers),
+#   since musl has none of its own.
 #   Relocations are read-only after start-up (-z relro -z now; the program's start-up check
 #   makes PT_GNU_RELRO read-only, which musl's static start-up does not), and the stack is not
 #   executable.
@@ -44,7 +46,13 @@ case "$(uname -s)" in
       echo "capstan: $cc does not compile against musl (its <stdio.h> is glibc's or it does not run); programs are built static-pie against musl on Linux (decision 9); to fix it, install musl (Debian and Ubuntu: apt-get install musl-tools), or name a musl C compiler in CAPSTAN_MUSL_CC" >&2
       exit 2
     fi
-    exec "$cc" "${HARDEN[@]}" -static-pie -Wl,-z,noexecstack -Wl,-z,relro -Wl,-z,now "$@"
+    # _FORTIFY_SOURCE=3 through fortify-headers (third_party/fortify-headers, pinned in its
+    # VENDORED.json): musl has no fortified functions of its own, and these headers, put before
+    # musl's, check memcpy, read, snprintf and the rest against the sizes the compiler knows,
+    # stopping the program (a trap) on an overflow. They act only with optimisation (-O1 and up).
+    root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+    fortify=(-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 -isystem "$root/third_party/fortify-headers/include")
+    exec "$cc" "${HARDEN[@]}" "${fortify[@]}" -static-pie -Wl,-z,noexecstack -Wl,-z,relro -Wl,-z,now "$@"
     ;;
   Darwin)
     cc="${CAPSTAN_CC:-${CC:-cc}}"

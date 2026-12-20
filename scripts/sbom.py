@@ -9,10 +9,12 @@
 `generate` reads the source archive (as made by `git archive --prefix=capstan-X.Y.Z/`) and records:
 the archive's own hashes, every file in it with its hashes, the tools needed to build and test it
 (a C compiler, make, Python 3 for the stage-0 bootstrap and the tests, bash), and its run-time
-dependencies: only the platform C library. There are no third-party libraries, vendored or
-fetched, and the SBOM says so (CycloneDX composition "complete"). The one piece of third-party
-material in the archive is data, not code: subsets of the DejaVu fonts used by the Shroud GUI
-library (lib/shroud/fonts/), which the SBOM lists with their own licence (see VENDORED).
+dependencies: only the platform C library. There are no third-party libraries fetched at build
+time, and the SBOM says so (CycloneDX composition "complete"). Two pieces of third-party material
+are in the archive, each listed with its own licence and version (see VENDORED): subsets of the
+DejaVu fonts used by the Shroud GUI library (lib/shroud/fonts/), which are data, and
+fortify-headers (third_party/fortify-headers/), header-only C that tools/capstan-cc puts before
+musl's headers so that every program on Linux is built with _FORTIFY_SOURCE.
 
 The output is deterministic: the same archive, commit and timestamp give the same bytes.
 The timestamp is --timestamp, else SOURCE_DATE_EPOCH, else the archive's commit time.
@@ -41,6 +43,9 @@ LICENSE = "Apache-2.0"
 VENDORED = [
     ("lib/shroud/fonts/", "DejaVu Sans and DejaVu Sans Bold, Latin subsets (fonts, data only)", "2.37",
      "Bitstream-Vera", "https://dejavu-fonts.github.io/"),
+    ("third_party/fortify-headers/", "fortify-headers (header-only _FORTIFY_SOURCE for musl, as Alpine Linux ships it; "
+     "tag 3.0.2, commit e7c86620bb0c0f8b868d3e4c8dcdebeeffb99631; file hashes in its VENDORED.json)", "3.0.2",
+     "0BSD", "https://github.com/jvoisin/fortify-headers"),
 ]
 
 # A fixed namespace so the CycloneDX serial number depends only on the archive's digest.
@@ -116,8 +121,10 @@ REQUIREMENTS = [
     ("bash", "bash", "build", "application",
      "Runs the bin/capstan front end and the test suite. Not needed by compiled programs."),
     ("libc", "C standard library (with POSIX threads)", "runtime", "library",
-     "Provided by the platform. The only run-time dependency of the compiler and of the programs it "
-     "builds; the Capstan runtime (runtime/*.h) is included in source form in this archive."),
+     "The only C library the compiler and the programs it builds use. On Linux, musl (supplied by the "
+     "builder: musl-gcc, from musl-tools), linked statically into every executable, with fortify-headers "
+     "(vendored in third_party/fortify-headers/) before its headers; on macOS, the system's. The Capstan "
+     "runtime (runtime/*.h) is included in source form in this archive."),
 ]
 
 
@@ -199,8 +206,10 @@ REQUIREMENTS = [
     ("bash", "bash", "build", "application",
      "Runs the bin/capstan front end and the test suite. Not needed by compiled programs."),
     ("libc", "C standard library (with POSIX threads)", "runtime", "library",
-     "Provided by the platform. The only run-time dependency of the compiler and of the programs it "
-     "builds; the Capstan runtime (runtime/*.h) is included in source form in this archive."),
+     "The only C library the compiler and the programs it builds use. On Linux, musl (supplied by the "
+     "builder: musl-gcc, from musl-tools), linked statically into every executable, with fortify-headers "
+     "(vendored in third_party/fortify-headers/) before its headers; on macOS, the system's. The Capstan "
+     "runtime (runtime/*.h) is included in source form in this archive."),
 ]
 
 

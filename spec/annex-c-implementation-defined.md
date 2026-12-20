@@ -54,8 +54,9 @@ with a diagnostic; a program that exceeds an execution limit stops as §B.3 spec
 The reference runtime reads the environment variables `CAPSTAN_MAX_HEAP` (the storage limit: a
 decimal number of bytes, optionally followed by `K`, `M` or `G`), `CAPSTAN_GC_STRESS`,
 `CAPSTAN_GC_STATS`, `CAPSTAN_GC_GEN` (`0` makes every collection full; collection is
-generational otherwise) and `CAPSTAN_GC_GEN_VERIFY` (`1` checks every minor collection against
-a full one). An invalid value of the first stops the program at start-up with `CWE-1284`, and
+generational otherwise), `CAPSTAN_GC_GEN_VERIFY` (`1` checks every minor collection against
+a full one) and `CAPSTAN_GC_VERIFY` (`1` quarantines every freed block and stops the program with
+`CWE-416` if one changes). An invalid value of the first stops the program at start-up with `CWE-1284`, and
 of the others with `CWE-20`. Generational collection is arranged not to change what fits
 within the storage limit: above an eighth of it every collection is full, and a full collection
 always runs before the limit is reported exceeded. These variables are not part of the language.
