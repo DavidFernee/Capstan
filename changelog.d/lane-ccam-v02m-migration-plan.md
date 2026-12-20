@@ -24,3 +24,6 @@
   constants, and Seachest's test services), and records as open that CCAM grants nothing to the
   pinned compiler modules that call Seachest's internals, so step 2's acceptance waits for a
   grant keyed to the validator's pinned input (G2-15 option (c)).
+  After the second re-review: a Seachest constant is exported unless `private`, as functions
+  are; Seachest's test services are admitted only from the pinned Seachest test modules in the
+  test toolchain; and qualified function names use `.` or `:` as their only separators.
