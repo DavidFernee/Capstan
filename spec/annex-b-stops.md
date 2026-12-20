@@ -29,6 +29,7 @@ that the stop prevents.
 | `CWE-787` | `xs[i] = e`, and the store of `xs[i] += e` and `xs[i] -= e` | *i* < 0 or *i* ≥ the length of `xs` | §12.3 |
 | `CWE-787` | `xs.insert(i, v)` | *i* < 0 or *i* > the length of `xs` | §14.3 |
 | `CWE-704` | `char_str(c)` | *c* < 0 or *c* > 255 | §14.5 |
+| `CWE-681` | the call of `main` completes with a value | the value is < 0 or > 255 | §15.2 |
 
 NOTE The identifier follows the operator, not the direction of the overflow: `a - b` reports
 `CWE-191` whichever bound the difference passes, so `INT_MAX - (-1)` stops with `CWE-191`,
@@ -53,6 +54,8 @@ conforming program that uses only the stable core:
   a defect of the implementation;
 - `CWE-1284` and `CWE-20` are reported at start-up for an invalid value of an environment
   variable that configures the runtime (§C.3);
+- `CWE-681` is also reported by the built-in function `exit`, which is not yet stable, for a
+  status outside 0 to 255, as for the value `main` returns (§15.2);
 - `CWE-617` is also reported by the built-in function `assert`, and `CWE-367`,
   `CWE-639`, `CWE-863`, `CWE-789` (for limits on input) and `CWE-843` belong to features that
   are not yet stable.

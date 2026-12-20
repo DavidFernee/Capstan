@@ -1,0 +1,71 @@
+// spec: decl.try types.enum decl.method
+// Decision 5 of 11 December 2026 (CWE-252): a Result or other enum a call returns may not be
+// dropped. Each way of using one is accepted: matched, propagated with ?, held in a variable that
+// is read, passed on, returned, or compared.
+enum Result<T, E> { Ok(T value), Err(E error) }
+enum SetAdd { Added, AlreadyPresent }
+struct IntSet {
+    List<int> xs;
+    SetAdd add(int x) {
+        for (int i = 0; i < self.xs.len(); i += 1) {
+            if (self.xs[i] == x) { return SetAdd.AlreadyPresent; }
+        }
+        self.xs.push(x);
+        return SetAdd.Added;
+    }
+}
+Result<int, string> digit(int c) {
+    if (c < 48 || c > 57) { return Result.Err("not a digit"); }
+    return Result.Ok(c - 48);
+}
+string describe(SetAdd a) {
+    match (a) {
+        case Added { return "added"; }
+        case AlreadyPresent { return "already present"; }
+    }
+}
+// Returned: the caller has it.
+SetAdd add_twice(IntSet s, int x) {
+    match (s.add(x)) {
+        case Added {}
+        case AlreadyPresent { println("unexpected"); }
+    }
+    return s.add(x);
+}
+// Propagated with ?: an Err goes to the caller; the Ok value here is an int, held and read.
+Result<int, string> two_digits(int a, int b) {
+    int hi = digit(a)?;
+    int lo = digit(b)?;
+    return Result.Ok(hi * 10 + lo);
+}
+// `e?;` drops only the Ok value, and an int is not an outcome: the Err still goes to the caller.
+Result<int, string> check_digit(int c) {
+    digit(c)?;
+    return Result.Ok(1);
+}
+int main() {
+    IntSet s = new IntSet{xs: new List<int>()};
+    // Matched.
+    match (s.add(1)) {
+        case Added { println("1 added"); }
+        case AlreadyPresent { println("1 already present"); }
+    }
+    // Held in a variable that is read.
+    SetAdd again = s.add(1);
+    println("again: " + describe(again));
+    // Passed on as an argument.
+    println("2: " + describe(s.add(2)));
+    // Returned by a function.
+    println("4 twice: " + describe(add_twice(s, 4)));
+    // Compared.
+    if (s.add(3) == SetAdd.Added) { println("3 added"); }
+    match (two_digits(52, 50)) {
+        case Ok(v) { println($"two digits: {v}"); }
+        case Err(e) { println(e); }
+    }
+    match (check_digit(120)) {
+        case Ok(_v) { println("a digit"); }
+        case Err(e) { println("check: " + e); }
+    }
+    return 0;
+}

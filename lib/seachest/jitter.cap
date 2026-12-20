@@ -22,8 +22,9 @@
 // The source is non-physical (SP 800-90B §2.2.1) and makes no IID claim. Its min-entropy
 // per sample, H, must come from an SP 800-90B assessment of raw samples on each tested
 // platform (tests/seachest/jitter/ captures them; NIST's SP800-90B_EntropyAssessment
-// estimates H). Until then Seachest assumes SC_ENTROPY_H (selftest.cap), well below the
-// prototype's estimates. The health tests (entropy.cap) watch every raw sample.
+// estimates H). Until then Seachest credits sc_entropy_h() (selftest.cap): 3 bits per sample,
+// or 2 on macOS, where the assessment has failed its restart test and measured as little as
+// 2.18 bits. The health tests (entropy.cap) watch every raw sample at that H.
 //
 // The walk's pseudo-random addresses are not secret (they are a fixed function of a
 // counter); the secret is the timing. Raw samples are wiped once conditioned.
@@ -52,15 +53,16 @@ const int SC_JITTER_CLOCK_READS = 4096;
 const int SC_JITTER_CAL_SAMPLES = 2048;
 // Calibration accepts a step count when no value occurs more than this often in
 // SC_JITTER_CAL_SAMPLES samples (a most-common-value probability of at most 1/32), so a
-// source the health tests at H = 3 would fail only by chance is not accepted. That
+// source the health tests at H = 3 would fail only by chance is not accepted. The same
+// rule applies on macOS, where H is 2: calibration is not made looser there. That
 // only chooses the walk length; it is not an entropy estimate and gives no margin over
-// H = 3. The most-common-value estimator is not the binding one: in the 64-step
+// H. The most-common-value estimator is not the binding one: in the 64-step
 // assessment it gave 5.74 bits where the final figure was 3.58. It credits nothing: the
-// health tests check every sample at H = 3, and H itself must come from the SP 800-90B
-// assessment of the calibrated source on each environment.
+// health tests check every sample at the platform's H (sc_entropy_h), and H itself must
+// come from the SP 800-90B assessment of the calibrated source on each environment.
 const int SC_JITTER_CAL_MCV = 64;
 // Calibration also refuses a step count whose calibration samples hold a run of this many
-// identical values (the repetition count test fails at 8 for H = 3).
+// identical values (the repetition count test fails at 8 for H = 3, and at 11 for H = 2).
 const int SC_JITTER_CAL_RUN = 5;
 
 int sc_jitter_gcd(int a, int b) {

@@ -1,0 +1,14 @@
+// expect: error[CWE-252]: the SetAdd that Bag<int>.add() returns is ignored
+// stage0: refuses: error[CWE-252]
+// spec: types.enum decl.generic decl.method
+// A method of a generic struct's instance returns the enum all the same.
+enum SetAdd { Added, AlreadyPresent }
+struct Bag<T> {
+    List<T> xs;
+    SetAdd add(T x) { self.xs.push(x); return SetAdd.Added; }
+}
+int main() {
+    Bag<int> b = new Bag<int>{xs: new List<int>()};
+    b.add(1);
+    return 0;
+}
