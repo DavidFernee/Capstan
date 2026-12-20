@@ -455,7 +455,7 @@ capability field, and cannot be converted to anything.
 | `stdin` | `read_line(max)`, `read_bytes(n)` (results `bytes tainted?`) |
 | `args` | `arg_count`, `arg(i, max)` (result `bytes tainted?`) |
 | `env` | `env(name, max)` (result `tainted?`), `secret_env(name)` (result `secret?`) |
-| `exit` | `exit(code)`, `code` in 0..255 (otherwise trap `exit_status`, G2-17) |
+| `exit` | `exit(code)`, `code` in 0..255 (otherwise trap `exit_status`, G2-17; the trap code is proposed) |
 | `random` | `random_bytes(n)` |
 
 The kinds are the language's authorities (G1-11 and G2-2a, decision 2 of 14 December):
@@ -502,6 +502,9 @@ prevented]` with status 101. `HaltVoid` is status 0 and `Exit(c)` is status `c`.
 evaluator gives this mapping as `ccam_m_status`; the freestanding x86-64 backend
 (`verification/ccam_native_x64.cap`) checks main's result the same way. The direct ELF
 image writes main's whole result to its result descriptor and is not a process status.
+**Proposed, not decided:** the fixed trap code `exit_status` (rather than `check_failed` with
+a diagnostic the program supplies) is the proposed refinement of G2-17 in amendment 1,
+awaiting David's confirmation; the range, CWE, message and status above are decided.
 
 Source programs report a failed run-time check as `runtime check failed: <message>
 [CWE-n prevented]` with status 101. The program carries a closed **diagnostic table**:

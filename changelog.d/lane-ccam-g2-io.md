@@ -18,3 +18,5 @@
   backend's check is main's (#1134), so this branch no longer changes the backend; the
   assembler-path test on `main` gains INT_MAX beside 256, -1 and 2^32. Vectors use the
   language's values: 0, 255, 256, -1, 2^32 and INT_MAX.
+  After the re-review: the profile (§8 and §10) marks the fixed `exit_status` trap code as
+  proposed, awaiting David's confirmation, as amendment 1 does.
