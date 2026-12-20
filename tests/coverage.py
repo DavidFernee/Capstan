@@ -408,6 +408,7 @@ def concurrency_queries(exe, work):
     probes += [(["check", "--blocks-as-actor", "deep_wait", chains], 1, "which calls w7(), and so on; an actor must never wait"),
                (["check", "--blocks-as-actor", "deep_read", chains], 1, "which calls r7(), and so on); any code can store a closure into it"),
                (["check", "--blocks-as-actor", "nosuch", table], 1, "--blocks-as-actor: the program has no function 'nosuch'"),
+               (["check", "--blocks-as-main-new", "nosuch", table], 1, "--blocks-as-main-new: the program has no function 'nosuch'"),
                (["check", "--const-reads-as-actor", "nosuch", ctable], 1, "--const-reads-as-actor: the program has no function 'nosuch'")]
     for fn in ("ctor_keeps", "ctor_through"):
         probes.append((["check", "--blocks-as-main-new", fn, os.path.join(blocks, "main_constructor.cap")], 1,

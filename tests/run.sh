@@ -1598,6 +1598,9 @@ else bad "blocks effect" "$out"; fi
 if out="$("$C" check --blocks-as-actor nosuch "$ROOT/tests/blocks/table.cap" 2>&1)"; then bad "blocks effect" "a missing function was accepted"
 elif grep -qF -- "--blocks-as-actor: the program has no function 'nosuch'" <<<"$out"; then ok "blocks: a function the program lacks is reported"
 else bad "blocks effect" "$out"; fi
+if out="$("$C" check --blocks-as-main-new nosuch "$ROOT/tests/blocks/table.cap" 2>&1)"; then bad "blocks effect" "a missing function was accepted (--blocks-as-main-new)"
+elif grep -qF -- "--blocks-as-main-new: the program has no function 'nosuch'" <<<"$out"; then ok "blocks: a function the program lacks is reported under the flag that named it"
+else bad "blocks effect" "$out"; fi
 if out="$("$C" check --blocks --sendable "$ROOT/tests/blocks/table.cap" 2>&1)"; then bad "blocks effect" "two query flags accepted"
 elif grep -qF "only one query flag at a time" <<<"$out"; then ok "blocks: only one query flag at a time"
 else bad "blocks effect" "$out"; fi

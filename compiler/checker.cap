@@ -726,20 +726,31 @@ bool arg_fixed_whole(Checker c, Node e, int depth) {
     return false;
 }
 
-// Whether the fixed text of a run() argument holds a NUL: its literals, the constants it
-// names and their joins. Text nested too deeply to read counts as holding one.
-bool arg_has_nul(Checker c, Node e, int depth) {
-    if (depth > 64) { return true; }
-    if (e.k == N_STR) { return literal_has_nul(e); }
+// What a run() argument's fixed text holds, read through joins, interpolations and string
+// constants: ARG_NUL_NONE, ARG_NUL_FOUND (a NUL byte), or ARG_NUL_DEEP (nested more than 64
+// deep, so not read; the caller refuses it as such, never as holding a NUL).
+const int ARG_NUL_NONE = 0;
+const int ARG_NUL_FOUND = 1;
+const int ARG_NUL_DEEP = 2;
+int arg_nul_scan(Checker c, Node e, int depth) {
+    if (depth > 64) { return ARG_NUL_DEEP; }
+    if (e.k == N_STR) {
+        if (literal_has_nul(e)) { return ARG_NUL_FOUND; }
+        return ARG_NUL_NONE;
+    }
     if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
-        return arg_has_nul(c, e.kids[0], depth + 1) || arg_has_nul(c, e.kids[1], depth + 1);
+        int l = arg_nul_scan(c, e.kids[0], depth + 1);
+        if (l != ARG_NUL_NONE) { return l; }
+        return arg_nul_scan(c, e.kids[1], depth + 1);
     }
-    if (e.k == N_CALL && e.s == "to_text" && e.kids.len() == 1 && !c.fns.has(e.s)) { return arg_has_nul(c, e.kids[0], depth + 1); }
+    if (e.k == N_CALL && e.s == "to_text" && e.kids.len() == 1 && !c.fns.has(e.s)) { return arg_nul_scan(c, e.kids[0], depth + 1); }
     if (e.k == N_VAR && !is_const_param(c, e.s)) {
-        if (let _local = find_local(c, e.s)) { return false; }
-        if (let d = c.consts.get(e.s)) { return d.kids.len() > 0 && ty_of(d).k == TY_STR && arg_has_nul(c, d.kids[0], depth + 1); }
+        if (let _local = find_local(c, e.s)) { return ARG_NUL_NONE; }
+        if (let d = c.consts.get(e.s)) {
+            if (d.kids.len() > 0 && ty_of(d).k == TY_STR) { return arg_nul_scan(c, d.kids[0], depth + 1); }
+        }
     }
-    return false;
+    return ARG_NUL_NONE;
 }
 
 // The value position of run(): the fixed text the argument is seen to begin with is a long
@@ -5964,7 +5975,11 @@ Type check_call(Checker c, Node e) {
         for (int j = 1; j < n; j += 1) {
             Node arg = e.kids[j];
             Type argt = ty_of(arg);
-            if (arg_has_nul(c, arg, 0)) {
+            int nul = arg_nul_scan(c, arg, 0);
+            if (nul == ARG_NUL_DEEP) {
+                // Not read, so refused for that, and not said to hold what was never seen.
+                error_at(c.ctx, arg, "CWE-88", "this argument of run() is nested too deeply to read");
+            } else if (nul == ARG_NUL_FOUND) {
                 // The program reads an argument up to the NUL: not the text that was checked.
                 error_at(c.ctx, arg, "CWE-158", "run() argument must not contain NUL");
             }
@@ -14753,7 +14768,9 @@ export void blocks_as_actor(Checker c, List<Node> decls, string fn, bool main_ne
         if (main_new) { what = "function " + fn + " (checked as actor Main's constructor)"; }
         check_no_blocking(c, blocks_summaries(c, decls), f, fn, what, main_new);
     } else {
-        report(c.ctx, 0, 0, true, "", "--blocks-as-actor: the program has no function '" + fn + "'");
+        string flag = "--blocks-as-actor";
+        if (main_new) { flag = "--blocks-as-main-new"; }
+        report(c.ctx, 0, 0, true, "", flag + ": the program has no function '" + fn + "'");
     }
 }
 
