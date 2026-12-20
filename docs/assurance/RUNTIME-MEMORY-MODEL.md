@@ -40,8 +40,10 @@ The collector's allocation kind must not be confused with a source-level confide
 The current root set consists of:
 
 1. Global locations explicitly registered through `cap_gc_root`.
-2. The current thread's machine stack, scanned conservatively between a local stack marker and the stack top discovered during initialization.
-3. Register values spilled into a `jmp_buf` during collection.
+2. The current thread's machine stack, scanned conservatively up to the stack top discovered during initialization. In an allocation predicted to start a collection (the program's first allocation, stress mode or the collection threshold; `cap_gc_alloc_may_collect`), every collection it starts scans from `cap_gc_entry_low`, a local of `cap_gc_alloc_below_entry`, which lies below the whole frame of `cap_gc_alloc_collecting` and above the allocator's and the collector's frames; so it sees the program's stack and none of the collector's own frames. Any other collection (in an allocation not predicted to collect, such as a large allocation or a page near the heap limit, or a direct `cap_gc_collect`) scans from a marker in its own frame, which is conservative: it can only keep more alive.
+3. Register values. For a collection with `cap_gc_entry_low` set, the program's callee-saved registers as they were when it called the allocator: `cap_gc_alloc_collecting` saves every one in its prologue (`__builtin_unwind_init`) before any of the allocator's code runs, and that save area is in its frame, above the scan base whatever the frame layout. Its `setjmp` copy is in the same frame, but by then the compiler may already have reused the registers, so the prologue save is the guarantee. For any other collection, the registers spilled into a `jmp_buf` at the start of the collection.
+
+The collector's own frames are excluded where it can because their spilled registers and locals hold whatever the allocator and the collector last computed, which can be the address of an object the program has already dropped. Before this rule, such a word kept a dropped 8 or 16 MiB buffer alive in roughly one run in a few hundred of the Shroud PNG budget test, at random, since addresses and the maps' hash keys differ from run to run (#1190).
 
 The collector scans pointer-bearing allocations conservatively. It supports interior pointers: a candidate address inside an allocated object can retain that object. It does not move live objects.
 
