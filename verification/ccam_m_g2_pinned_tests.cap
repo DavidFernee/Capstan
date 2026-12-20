@@ -12,27 +12,43 @@ string verdict(CCAMMProgram p) {
     return v.error;
 }
 
-// Module lib/pinned_vector: an opaque record Token(int) and `make` returning one with 41,
-// `value` reading it. main (module main) makes one and returns its value + 1.
+// Module lib/pinned_vector: an exported opaque record Token(int), exported `make` returning one
+// with 41 and `value` reading it; and a private record Secret(int) with a private `hidden` that
+// builds one with 5 and reads it. main (module main) makes a Token and returns its value + 1.
+// Function indices: 0 main, 1 make, 2 value, 3 hidden; descriptors: 0 Token, 1 Secret.
 Prog pinned() {
     Prog g = prog(none_list(), names("int", "ref Token", "", ""), "int");
     g.p.literals.push(ccam_m_ascii("unused"));
     CCAMMDescriptor tok = t_record("Token");
     tok.module = "lib/pinned_vector";
+    tok.exported = true;
     tok.attributes.push("opaque");
     ccam_m_add_field(tok, "int", false);
     g.p.descriptors.push(tok);
+    CCAMMDescriptor sec = t_record("Secret");
+    sec.module = "lib/pinned_vector";
+    ccam_m_add_field(sec, "int", false);
+    g.p.descriptors.push(sec);
     CCAMMFunction mk = t_function("make", names("int", "ref Token", "", ""), 0, "ref Token");
     mk.module = "lib/pinned_vector";
+    mk.exported = true;
     mk.instructions.push(ccam_m_const_i(0, 41));
     mk.instructions.push(ccam_m_new_record(1, "Token", ccam_m_ints1(0)));
     mk.instructions.push(ccam_m_op1("ret", 1));
     g.p.functions.push(mk);
     CCAMMFunction val = t_function("value", names("ref Token", "int", "", ""), 1, "int");
     val.module = "lib/pinned_vector";
+    val.exported = true;
     val.instructions.push(ccam_m_get_field(1, 0, 0));
     val.instructions.push(ccam_m_op1("ret", 1));
     g.p.functions.push(val);
+    CCAMMFunction hid = t_function("hidden", names("int", "ref Secret", "", ""), 0, "int");
+    hid.module = "lib/pinned_vector";
+    hid.instructions.push(ccam_m_const_i(0, 5));
+    hid.instructions.push(ccam_m_new_record(1, "Secret", ccam_m_ints1(0)));
+    hid.instructions.push(ccam_m_get_field(0, 1, 0));
+    hid.instructions.push(ccam_m_op1("ret", 0));
+    g.p.functions.push(hid);
     emit(g, ccam_m_call(1, true, "make", ccam_m_ints0()));
     emit(g, ccam_m_call(0, true, "value", ccam_m_ints1(1)));
     emit(g, ccam_m_const_i(2 - 1, 0));
@@ -115,4 +131,175 @@ test "v0.2-M G2-4c: the test toolchain's pins admit test functions (review of #1
     assert(verdict(g.p) == "ok");
     g.f.role = "";
     assert(verdict(g.p) == "test_called");
+}
+
+test "v0.2-M G2-4c: a pinned library's private functions and types stay private (review of #1131)" {
+    // Its exported function and type are used in pinned_run; its private function, called from
+    // main, is refused, as is its private type named in main.
+    Prog g = pinned_run();
+    g.f.instructions[2] = ccam_m_call(2, true, "hidden", ccam_m_ints0());
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "private_function" && v.function == 0 && v.pc == 2);
+    g = pinned_run();
+    g.f.register_types.push("ref Secret?");
+    v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "private_type" && v.function == 0);
+    // An exported function or type made private: main's use of it is refused.
+    g = pinned_run();
+    g.p.functions[2].exported = false;
+    assert(verdict(g.p) == "private_function");
+    g = pinned_run();
+    g.p.descriptors[0].exported = false;
+    assert(verdict(g.p) == "private_type");
+    // The pin covers what the module exports: exporting its private function or type to reach
+    // it changes the fragment, and the program is refused.
+    g = pinned_run();
+    g.p.functions[3].exported = true;
+    g.f.instructions[2] = ccam_m_call(2, true, "hidden", ccam_m_ints0());
+    assert(verdict(g.p) == "module_pin_mismatch");
+    g = pinned_run();
+    g.p.descriptors[1].exported = true;
+    g.f.register_types.push("ref Secret?");
+    assert(verdict(g.p) == "module_pin_mismatch");
+}
+
+CCAMMFunction fn_in(string module, string name, List<string> types, string ret) {
+    CCAMMFunction f = t_function(name, types, 0, ret);
+    f.module = module;
+    return f;
+}
+
+// Seachest, pinned. Its public file `seachest:api.cap` exports `seachest.digest`, which calls the
+// internal `sc.compress` of `seachest:sha2.cap` (exported, as Seachest's files call each other),
+// and has a private `seachest.hidden`. It also declares an unmarked group Res with members Ok(int)
+// and Err(), all exported, and exports `res.ok`, which builds an Ok with 5. Function indices
+// after main: 1 sc.compress, 2 seachest.digest, 3 seachest.hidden, 4 res.ok.
+void add_seachest(CCAMMProgram p) {
+    CCAMMFunction inner = fn_in("seachest:sha2.cap", "sc.compress", names("int", "", "", ""), "int");
+    inner.exported = true;
+    inner.instructions.push(ccam_m_const_i(0, 9));
+    inner.instructions.push(ccam_m_op1("ret", 0));
+    p.functions.push(inner);
+    CCAMMFunction api = fn_in("seachest:api.cap", "seachest.digest", names("int", "", "", ""), "int");
+    api.exported = true;
+    api.instructions.push(ccam_m_call(0, true, "sc.compress", ccam_m_ints0()));
+    api.instructions.push(ccam_m_op1("ret", 0));
+    p.functions.push(api);
+    CCAMMFunction hidden = fn_in("seachest:api.cap", "seachest.hidden", names("int", "", "", ""), "int");
+    hidden.instructions.push(ccam_m_const_i(0, 4));
+    hidden.instructions.push(ccam_m_op1("ret", 0));
+    p.functions.push(hidden);
+    CCAMMDescriptor okd = t_record("Ok");
+    okd.module = "seachest:api.cap";
+    okd.exported = true;
+    ccam_m_add_field(okd, "int", false);
+    p.descriptors.push(okd);
+    CCAMMDescriptor errd = t_record("Err");
+    errd.module = "seachest:api.cap";
+    errd.exported = true;
+    p.descriptors.push(errd);
+    CCAMMDescriptor grp = t_group("Res", res_members());
+    grp.module = "seachest:api.cap";
+    grp.exported = true;
+    p.descriptors.push(grp);
+    CCAMMFunction mk = fn_in("seachest:api.cap", "res.ok", names("int", "ref Ok", "ref Res", ""), "ref Res");
+    mk.exported = true;
+    mk.instructions.push(ccam_m_const_i(0, 5));
+    mk.instructions.push(ccam_m_new_record(1, "Ok", ccam_m_ints1(0)));
+    mk.instructions.push(ccam_m_op2("as_group", 2, 1));
+    mk.instructions.push(ccam_m_op1("ret", 2));
+    p.functions.push(mk);
+}
+
+List<string> res_members() {
+    List<string> members = new List<string>();
+    members.push("Ok");
+    members.push("Err");
+    return members;
+}
+
+// main calls whichever `target` names.
+Prog seachest_prog(string target) {
+    Prog g = prog(none_list(), names("int", "", "", ""), "int");
+    add_seachest(g.p);
+    emit(g, ccam_m_call(0, true, target, ccam_m_ints0()));
+    emit(g, ccam_m_op1("ret", 0));
+    return g;
+}
+
+test "v0.2-M G2-4: a program reaches pinned Seachest only through api.cap (CWE-284)" {
+    // Through the exported service of api.cap, which may itself call Seachest's internals.
+    Prog g = seachest_prog("seachest.digest");
+    assert(verdict(g.p) == "ok");
+    assert(halts(run(g.p), 9));
+    // Straight to an internal function, exported or not: refused.
+    g = seachest_prog("sc.compress");
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "seachest_internal" && v.function == 0 && v.pc == 0);
+    g = seachest_prog("sc.compress");
+    g.p.functions[1].exported = false;
+    assert(verdict(g.p) == "private_function");
+    // A function of api.cap that is not exported is private like any other.
+    g = seachest_prog("seachest.hidden");
+    assert(verdict(g.p) == "private_function");
+}
+
+// main gets a Res from Seachest's `res.ok` and matches on it.
+Prog seachest_results() {
+    Prog g = prog(none_list(), names("int", "ref Res", "ref Ok", "ref Err"), "int");
+    add_seachest(g.p);
+    emit(g, ccam_m_call(1, true, "res.ok", ccam_m_ints0()));                                 // 0
+    emit(g, ccam_m_match_tag(1, res_members(), ccam_m_ints2(2, 3), ccam_m_ints2(2, 4)));    // 1
+    emit(g, ccam_m_get_field(0, 2, 0));                                                     // 2 Ok
+    emit(g, ccam_m_op1("ret", 0));                                                          // 3
+    emit(g, ccam_m_const_i(0, 0));                                                          // 4 Err
+    emit(g, ccam_m_op1("ret", 0));                                                          // 5
+    return g;
+}
+
+test "v0.2-M G2-4: every group of a Seachest module is opaque, marked or not (review of #1131)" {
+    // main matches on what Seachest gave it, but may not build a member or view one as the
+    // group, though the group is not marked opaque.
+    Prog g = seachest_results();
+    assert(verdict(g.p) == "ok");
+    assert(halts(run(g.p), 5));
+    g.f.instructions[4] = ccam_m_new_record(3, "Err", ccam_m_ints0());
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "construction_restricted" && v.pc == 4);
+    g = seachest_results();
+    g.f.instructions[4] = ccam_m_op2("as_group", 1, 3);
+    g.f.instructions[5] = ccam_m_const_i(0, 0);
+    g.f.instructions.push(ccam_m_op1("ret", 0));
+    v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "construction_restricted" && v.pc == 4);
+}
+
+// A program whose init is in the pinned module lib/pinned_init: it sets the one public constant.
+Prog init_in(string module) {
+    Prog g = prog(none_list(), names("int", "", "", ""), "int");
+    CCAMMDescriptor consts = t_record("Consts");
+    ccam_m_add_field(consts, "int", false);
+    g.p.descriptors.push(consts);
+    g.p.globals = "Consts";
+    g.p.init = "init";
+    CCAMMFunction init = fn_in(module, "init", names("int", "", "", ""), "void");
+    init.instructions.push(ccam_m_const_i(0, 3));
+    init.instructions.push(ccam_m_init_global(0, 0));
+    init.instructions.push(ccam_m_instr("ret_void"));
+    g.p.functions.push(init);
+    emit(g, ccam_m_get_global(0, 0));
+    emit(g, ccam_m_op1("ret", 0));
+    return g;
+}
+
+test "v0.2-M G2-4c: init is never in a reserved module (review of the stack, 7)" {
+    // Its init_global indices point into the globals record, which no pin covers. Refused even
+    // though lib/pinned_init's fragment is exactly the pinned one.
+    Prog g = init_in("lib/pinned_init");
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "reserved_init" && v.function == 1);
+    // In the program's own module, the same init is valid.
+    g = init_in("main");
+    assert(verdict(g.p) == "ok");
+    assert(halts(run(g.p), 3));
 }

@@ -2077,6 +2077,9 @@ export List<int> ccam_m_fragment(CCAMMProgram p, string module) {
         CCAMMDescriptor d = p.descriptors[di[dord[k]]];
         ccam_m_enc_str(out, d.kind);
         ccam_m_enc_str(out, d.name);
+        // Review of #1131: whether the module exports it, so a pin fixes what other modules
+        // may use as well as what the module does.
+        ccam_m_enc_bool(out, d.exported);
         List<int> aord = ccam_m_sorted(d.attributes);
         ccam_m_enc_u32(out, aord.len());
         for (int a = 0; a < aord.len(); a += 1) { ccam_m_enc_str(out, d.attributes[aord[a]]); }
@@ -2103,6 +2106,7 @@ export List<int> ccam_m_fragment(CCAMMProgram p, string module) {
     for (int k = 0; k < ford.len(); k += 1) {
         CCAMMFunction f = p.functions[fi[ford[k]]];
         ccam_m_enc_str(out, f.name);
+        ccam_m_enc_bool(out, f.exported);
         ccam_m_enc_str(out, f.role);
         ccam_m_enc_str(out, f.policy_name);
         ccam_m_enc_strs(out, f.register_types);
@@ -2202,6 +2206,13 @@ bool ccam_m_validate_reserved_closure(CCAMMCheck c, CCAMMResolved r) {
 }
 
 bool ccam_m_validate_modules(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
+    // Review of the stack, should-fix 7: init writes every constant by its index in the globals
+    // record, which belongs to no pinned fragment, so pinned code could be made to write another
+    // constant than the one it was pinned with. Init is never in a reserved module.
+    if (r.init >= 0 && ccam_m_reserved_module(r.functions[r.init].module)) {
+        c.function = r.init;
+        return ccam_m_fail(c, "reserved_init");
+    }
     if (!ccam_m_validate_reserved_closure(c, r)) { return false; }
     List<string> seen = new List<string>();
     for (int i = 0; i < p.descriptors.len(); i += 1) { seen.push(p.descriptors[i].module); }

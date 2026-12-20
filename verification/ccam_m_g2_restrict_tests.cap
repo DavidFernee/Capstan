@@ -342,7 +342,8 @@ test "v0.2-M G2-4: a group lists only records of its own module (review of #1137
 // source allows. A call to another module's non-exported function is `private_function`, and a
 // type naming another module's non-exported descriptor `private_type` (the source's
 // CAP-PRIVATE); a call into a Seachest file other than api.cap from outside Seachest is
-// `seachest_internal` (the source's CWE-284).
+// `seachest_internal` (the source's CWE-284). Seachest's modules are reserved from G2-4c on, so
+// its vectors are in ccam_m_g2_pinned_tests.cap, with pins.
 
 test "v0.2-M G2-4: another module's private function is not called (CAP-PRIVATE)" {
     Prog g = vault_prog(new List<string>(), "");
@@ -439,65 +440,4 @@ test "v0.2-M G2-4: a constant of a private type is private to its module" {
     assert(verdict(private_type_const("vault").p) == "ok");
     // A public constant of vault's private type would hand it to every module.
     assert(verdict(private_type_const("").p) == "private_type");
-}
-
-// Seachest's public file `seachest:api.cap` exports `seachest.digest`, which calls the internal
-// `sc.compress` of `seachest:sha2.cap` (exported, as Seachest's files call each other); main
-// calls whichever `target` names.
-Prog seachest_prog(string target) {
-    Prog g = prog(none_list(), names("int", "", "", ""), "int");
-    CCAMMFunction inner = fn_in("seachest:sha2.cap", "sc.compress", names("int", "", "", ""), "int");
-    inner.exported = true;
-    inner.instructions.push(ccam_m_const_i(0, 9));
-    inner.instructions.push(ccam_m_op1("ret", 0));
-    g.p.functions.push(inner);
-    CCAMMFunction api = fn_in("seachest:api.cap", "seachest.digest", names("int", "", "", ""), "int");
-    api.exported = true;
-    api.instructions.push(ccam_m_call(0, true, "sc.compress", ccam_m_ints0()));
-    api.instructions.push(ccam_m_op1("ret", 0));
-    g.p.functions.push(api);
-    CCAMMFunction hidden = fn_in("seachest:api.cap", "seachest.hidden", names("int", "", "", ""), "int");
-    hidden.instructions.push(ccam_m_const_i(0, 4));
-    hidden.instructions.push(ccam_m_op1("ret", 0));
-    g.p.functions.push(hidden);
-    emit(g, ccam_m_call(0, true, target, ccam_m_ints0()));
-    emit(g, ccam_m_op1("ret", 0));
-    return g;
-}
-
-test "v0.2-M G2-4: a program reaches Seachest only through api.cap (CWE-284)" {
-    // Through the exported service of api.cap, which may itself call Seachest's internals.
-    Prog g = seachest_prog("seachest.digest");
-    assert(verdict(g.p) == "ok");
-    assert(halts(run(g.p), 9));
-    // Straight to an internal function, exported or not: refused.
-    g = seachest_prog("sc.compress");
-    CCAMMValidation v = ccam_m_validate(g.p);
-    assert(!v.ok && v.error == "seachest_internal" && v.function == 0 && v.pc == 0);
-    g = seachest_prog("sc.compress");
-    g.p.functions[1].exported = false;
-    assert(verdict(g.p) == "private_function");
-    // A function of api.cap that is not exported is private like any other.
-    g = seachest_prog("seachest.hidden");
-    assert(verdict(g.p) == "private_function");
-}
-
-test "v0.2-M G2-4: every group of a Seachest module is opaque, marked or not (review of #1131)" {
-    // res_prog's unmarked group, moved into Seachest: main may no longer build a member or view
-    // one as the group, though it still matches on what Seachest gave it.
-    Prog g = res_prog(false);
-    for (int i = 0; i < 3; i += 1) { g.p.descriptors[i].module = "seachest:api.cap"; }
-    g.p.descriptors[0].fields[1].private_to = "seachest:api.cap";
-    g.p.functions[1].module = "seachest:api.cap";
-    g.p.functions[2].module = "seachest:api.cap";
-    assert(verdict(g.p) == "ok");
-    assert(halts(run(g.p), 5));
-    g.f.instructions[4] = ccam_m_new_record(3, "Err", ccam_m_ints0());
-    CCAMMValidation v = ccam_m_validate(g.p);
-    assert(!v.ok && v.error == "construction_restricted" && v.pc == 4);
-    g.f.instructions[4] = ccam_m_op2("as_group", 1, 3);
-    g.f.instructions[5] = ccam_m_const_i(0, 0);
-    g.f.instructions.push(ccam_m_op1("ret", 0));
-    v = ccam_m_validate(g.p);
-    assert(!v.ok && v.error == "construction_restricted" && v.pc == 4);
 }

@@ -124,9 +124,13 @@ exactly the code the build pinned.
   reserved modules' functions, its types and fields name only reserved descriptors, and its
   policy names and grants refer only to reserved policies (`reserved_depends_on_unpinned`);
   pinned code reads no constant, since constants are set in init, outside every fragment
-  (`reserved_reads_global`, until each constant joins its module's fragment); protected(P) for a
+  (`reserved_reads_global`, until each constant joins its module's fragment); init is never in
+  a reserved module, since its `init_global` indices point into the globals record, which no pin
+  covers (`reserved_init`; review of the stack); protected(P) for a
   reserved policy P lives in P's module (`protected_module`); and a sensitive record of a
-  reserved module is opened only by that module's code (`sensitive_access`). A defunctionalised
+  reserved module is opened only by that module's code (`sensitive_access`). Because the
+  fragment includes each declaration's `exported` flag, a pin also fixes what a reserved module
+  lets other modules call and name (review of #1131). A defunctionalised
   dispatch function the validator recognises may become an exception with the lowering.
 - **The test toolchain** gets its own pins, `build/ccam_pins_test.cap`, written by the test
   table's run with `--ccam-test-toolchain`; only there does `ccam_test_toolchain()` hold, and
@@ -149,10 +153,11 @@ by `tests/test_ccam_m_fragment.py`):
   then its elements.
 - Fragment = string `"ccam-0.2-m/fragment/1"`, string M, then the descriptors whose module is M,
   then the functions whose module is M, each as a list **sorted by name, bytewise**.
-- Descriptor = kind, name, attributes (**sorted** bytewise, as a list of strings), `grant_of`,
+- Descriptor = kind, name, exported (boolean), attributes (**sorted** bytewise, as a list of
+  strings), `grant_of`,
   fields (a list of: type, mutable as boolean, `private_to`), element, members (in the
   document's order). Its module is not repeated.
-- Function = name, role, policy, register types (list of strings), parameter count (`i64`),
+- Function = name, exported (boolean), role, policy, register types (list of strings), parameter count (`i64`),
   return type, instructions (a list).
 - Instruction = op, regs (list of `i64`), `has_dst` (boolean), imm (`i64`), targets (list of
   `i64`), flag (boolean), name, args (list of `i64`), cases (list of strings), then a payload
