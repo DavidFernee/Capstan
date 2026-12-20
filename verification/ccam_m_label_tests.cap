@@ -20,7 +20,7 @@ const int S2 = 11;  // bytes secret
 
 // A program with one register of each label; its body is `body` then `ret 0`.
 Prog labelled(List<CCAMMInstr> body) {
-    Prog g = prog(names("out", "env", "", ""), names("bytes trusted", "bytes tainted", "bytes secret", "bytes html"), "int");
+    Prog g = prog(names("stdout", "env", "", ""), names("bytes trusted", "bytes tainted", "bytes secret", "bytes html"), "int");
     List<string> more = names("bytes log", "bytes csv", "bool", "int");
     for (int i = 0; i < more.len(); i += 1) { g.f.register_types.push(more[i]); }
     g.f.register_types.push("bytes secret?");
@@ -46,20 +46,27 @@ string label_verdict(CCAMMInstr i) {
 
 CCAMMInstr cat(int dst, int a, int b) { return ccam_m_op3("bytes_concat", dst, a, b); }
 
-CCAMMInstr out(int r) { return ccam_m_effect(0, false, 0, "write_stdout", ccam_m_ints1(r)); }
+CCAMMInstr out(int r) { return ccam_m_effect(0, false, 0, "write", ccam_m_ints1(r)); }
 
 // ---------------------------------------------------------------------------------------------
 // Validator: M-LABEL-01.
 
-test "v0.2-M labels: sinks accept only their labels" {
+CCAMMInstr prt(int r) { return ccam_m_effect(0, false, 0, "print", ccam_m_ints1(r)); }
+
+test "v0.2-M labels: sinks accept only their labels (G1-11: one sink per label)" {
+    // write, the data channel, takes only trusted text; print only log text (amendment 1,
+    // G1-11, which replaces §4's "terminal output accepts trusted and log").
     assert(label_verdict(out(T)) == "ok");
-    assert(label_verdict(out(L)) == "ok");
+    assert(label_verdict(out(L)) == "label_sink");
     assert(label_verdict(out(U)) == "label_sink");
     assert(label_verdict(out(S)) == "label_sink");
     assert(label_verdict(out(H)) == "label_sink");
     assert(label_verdict(out(C)) == "label_sink");
-    assert(label_verdict(ccam_m_effect(0, false, 0, "write_stderr", ccam_m_ints1(U))) == "label_sink");
-    assert(label_verdict(ccam_m_effect(0, false, 0, "write_stderr", ccam_m_ints1(L))) == "ok");
+    assert(label_verdict(prt(L)) == "ok");
+    assert(label_verdict(prt(T)) == "label_sink");
+    assert(label_verdict(prt(U)) == "label_sink");
+    assert(label_verdict(prt(S)) == "label_sink");
+    assert(label_verdict(prt(H)) == "label_sink");
 }
 
 test "v0.2-M labels: concatenation follows SPEC's rule for +" {
@@ -132,9 +139,9 @@ test "v0.2-M labels: errors are located, in every function" {
     assert(!v.ok && v.error == "label_sink" && v.function == 0 && v.pc == 0);
     List<string> t = new List<string>();
     t.push("bytes tainted");
-    t.push("cap out");
+    t.push("cap stdout");
     CCAMMFunction h = t_function("helper", t, 2, "void");
-    h.instructions.push(ccam_m_effect(0, false, 1, "write_stdout", ccam_m_ints1(0)));
+    h.instructions.push(ccam_m_effect(0, false, 1, "write", ccam_m_ints1(0)));
     h.instructions.push(ccam_m_instr("ret_void"));
     Prog ok = labelled(new List<CCAMMInstr>());
     ok.p.functions.push(h);
