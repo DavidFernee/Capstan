@@ -696,6 +696,12 @@ bool ccam_m_exec(CCAMMMachine m, CCAMMFrame f, CCAMMRFunction fn, CCAMMInstr ins
         if (op == "bytes_eq") { ccam_m_set(m, g[0], ccam_m_vbool(c == 0)); } else { ccam_m_set(m, g[0], ccam_m_vint(c)); }
         return true;
     }
+    if (op == "ref_same") {
+        // G2-5: identity of two non-optional references (validation fixes their types).
+        if (!ccam_m_readable(m, g[1]) || !ccam_m_readable(m, g[2])) { return false; }
+        ccam_m_set(m, g[0], ccam_m_vbool(ccam_m_get(m, g[1]).i == ccam_m_get(m, g[2]).i));
+        return true;
+    }
     if (op == "secret_eq") {
         // The reference result only; running in time independent of the bytes is a native
         // obligation (§11 obligation 5). SPEC: operand lengths are public.
