@@ -10,8 +10,8 @@
 #   Relocations are read-only after start-up (-z relro -z now; the program's start-up check
 #   makes PT_GNU_RELRO read-only, which musl's static start-up does not), and the stack is not
 #   executable.
-# - macOS: PIE (the linker's default) and signed with the hardened runtime (codesign -s - -o
-#   runtime), under which dyld ignores DYLD_INSERT_LIBRARIES. CAPSTAN_CC, or else CC, names the
+# - macOS: PIE (the linker's default), a __RESTRICT,__restrict section, and signed with the
+#   hardened runtime (codesign -s - -o runtime): dyld ignores DYLD_INSERT_LIBRARIES under either. CAPSTAN_CC, or else CC, names the
 #   C compiler.
 # Every program refuses to run, at start-up, unless it was built so (runtime/capstan_platform.h),
 # and bin/capstan checks its output (tools/aslr_dep_check.py).
@@ -50,7 +50,13 @@ case "$(uname -s)" in
     cc="${CAPSTAN_CC:-${CC:-cc}}"
     # Not this script itself (CC=tools/capstan-cc, as tests/run.sh sets it): the system's compiler.
     if [[ "$(cd "$(dirname "$(command -v "$cc")")" && pwd -P)/$(basename "$cc")" == "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/$(basename "${BASH_SOURCE[0]}")" ]]; then cc=cc; fi
-    "$cc" "${HARDEN[@]}" -D_FORTIFY_SOURCE=2 "$@"
+    # A __RESTRICT,__restrict section makes dyld (and AMFI) ignore DYLD_* variables for the
+    # executable. The hardened runtime should do the same, but it is not always enforced: on the
+    # CI's macOS runners a library in DYLD_INSERT_LIBRARIES was loaded, and its constructor ran,
+    # in a program signed with the hardened runtime alone.
+    restrict=()
+    if [[ $link == 1 ]]; then restrict=(-Wl,-sectcreate,__RESTRICT,__restrict,/dev/null); fi
+    "$cc" "${HARDEN[@]}" -D_FORTIFY_SOURCE=2 "$@" ${restrict[@]+"${restrict[@]}"}
     if [[ $link == 1 && -n "$out" ]]; then
       if ! codesign -s - -o runtime -f "$out" >/dev/null 2>&1; then
         rm -f -- "$out"
