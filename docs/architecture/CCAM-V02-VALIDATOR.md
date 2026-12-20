@@ -43,7 +43,8 @@ A program is an object with exactly `profile` (`"ccam-0.2-m"`, §14), `entry`, `
   `cap K` per manifest entry, in manifest order, and it returns `int` or `void`. A register type
   `cap K` for a kind not in the manifest is rejected, since no such capability can exist.
 - **Descriptors** (§3): `{"kind": "record", "name", "module", "attributes", "fields": [{"type",
-  "mutable", "private_to"}]}`, `{"kind": "array", "name", "module", "attributes", "element"}`,
+  "mutable", "private_to", "module", "exported"}]}` (`module` and `exported` only for a
+  constant, N2), `{"kind": "array", "name", "module", "attributes", "element"}`,
   `{"kind": "variant_group", "name", "module", "attributes", "members"}`. Names and modules
   are 1–256 bytes of `[A-Za-z_][A-Za-z0-9_.:]*`, compared byte for byte. A type may name any
   declared descriptor, so recursion through references is allowed. Attributes (G2-4, profile
@@ -125,7 +126,10 @@ exactly the code the build pinned.
   pinned code reads no constant, since constants are set in init, outside every fragment
   (`reserved_reads_global`, until each constant joins its module's fragment); init is never in
   a reserved module, since its `init_global` indices point into the globals record, which no pin
-  covers (`reserved_init`; review of the stack); protected(P) for a
+  covers (`reserved_init`; review of the stack); no constant is declared by a reserved module
+  and the globals record is in none (`reserved_constant`; re-review, N2), until constants join
+  their module's fragment; Seachest's test services are admitted only to a `test` function in
+  the test toolchain (`ccam_m_test_services_admitted`; re-review, N1); protected(P) for a
   reserved policy P lives in P's module (`protected_module`); and a sensitive record of a
   reserved module is opened only by that module's code (`sensitive_access`). Because the
   fragment includes each declaration's `exported` flag, a pin also fixes what a reserved module
@@ -237,7 +241,14 @@ The profile's rules, with the reading taken where the text needs one:
   non-exported descriptor is `private_type` (a private constant's type is checked in its own
   module); a call into a `seachest:` module other than `seachest:api.cap` from outside Seachest
   is `seachest_internal`, exported or not; and every variant group of a `seachest:` module is
-  opaque, marked or not. Vectors: `verification/ccam_m_g2_restrict_tests.cap`.
+  opaque, marked or not. Re-review (N1, N2): a call from outside Seachest to a test service of
+  `seachest:api.cap` (`seachest_open_known_answer_test`, `seachest_..._for_...test`, by the
+  checker's own name rule, whole or after the last `.` or `:`) is `seachest_test_service`
+  (CWE-489), admitted only to a `test` function under the test toolchain once G2-4c's pins
+  exist; every constant names its declaring `module` and `exported` (a private constant is
+  private to that module and not exported, `invalid_privacy`; other records' fields name none,
+  `invalid_field_module`), and `get_global` is `private_constant` or `seachest_internal` by the
+  same rules as a call. Vectors: `verification/ccam_m_g2_restrict_tests.cap`.
 - **Linearity** (G2-14 part a; profile §3a): a forward analysis per function over the
   registers whose type is linear (held or not), with successor-specific states for
   `branch_none` (the None branch holds nothing) and `match_tag` (each case's register becomes
