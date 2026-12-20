@@ -760,6 +760,7 @@ CSource builtin_c(string f) {
     if (f == "seachest_process_flags") { return "cap_seachest_process_flags"; }
     if (f == "seachest_clock_ns") { return "cap_seachest_clock_ns"; }
     if (f == "seachest_jitter_steps") { return "cap_seachest_jitter_steps"; }
+    if (f == "seachest_darwin") { return "cap_seachest_darwin"; }
     if (f == "seachest_code_block" || f == "seachest_code_digest") { return "cap_seachest_unsealed"; }
     if (f == "wrapping_add") { return "cap_wrapping_add"; }
     if (f == "wrapping_sub") { return "cap_wrapping_sub"; }
@@ -770,7 +771,7 @@ CSource builtin_c(string f) {
 
 bool builtin_needs_loc(string f) {
     if (f == "bytes_of_list" || f == "byte_buffer" || f == "Bytes.at" || f == "Bytes.slice" || f == "ByteBuffer.at" || f == "ByteBuffer.set" || f == "ByteBuffer.push" || f == "ByteBuffer.append") { return true; }
-    return f == "char_str" || f == "join" || f == "c_ident" || f == "c_digits" || f == "c_string" || f == "assert" || f == "wrapping_shl" || f == "read_bytes" || f == "taint_char" || f == "$argnat" || f == "dir_read" || f == "dir_list" || f == "read_line" || f == "args" || f == "secret_env" || f == "env_get" || f == "os_random_bytes" || f == "seachest_fail_closed" || f == "seachest_process_flags" || f == "seachest_jitter_steps";
+    return f == "char_str" || f == "join" || f == "c_ident" || f == "c_digits" || f == "c_string" || f == "assert" || f == "wrapping_shl" || f == "read_bytes" || f == "taint_char" || f == "$argnat" || f == "dir_read" || f == "dir_list" || f == "read_line" || f == "args" || f == "exit" || f == "secret_env" || f == "env_get" || f == "os_random_bytes" || f == "seachest_fail_closed" || f == "seachest_process_flags" || f == "seachest_jitter_steps";
 }
 
 CSource gen_call(Gen g, Node e) {
@@ -1511,7 +1512,9 @@ List<CChunk> generate_pass(Checker c, List<Node> decls, bool test_mode, Rg r) {
     } else {
         if (let m = c.fns.get("main")) {
             if (ty_of(m).k == TY_INT) {
-                emit(g, "int r = (int)cv_fn_main();");
+                // A status outside 0..255 stops the program (CWE-681) instead of reaching the
+                // environment as its low 8 bits; the location is main's declaration.
+                emit(g, "int r = cap_main_status(cv_fn_main(), " + loc(m) + ");");
             } else {
                 emit(g, "cv_fn_main(); int r = 0;");
             }

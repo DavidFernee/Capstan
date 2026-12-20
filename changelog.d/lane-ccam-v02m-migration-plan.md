@@ -15,3 +15,7 @@
   questions for the project owner: how CCAM represents the pinned compiler's exemption
   (decision 16) without making it expressible elsewhere, a binary label so binary data cannot
   become text, and the lock discipline.
+  After the review of the step-1 stack, the Modules row's gate names function and type
+  visibility as well as private fields: a call to another module's non-exported function, a type
+  naming another module's non-exported descriptor, and a call into a Seachest file other than
+  `api.cap` from outside Seachest are refused.
