@@ -99,3 +99,10 @@ run and inspected, not what it can express.
     sessions are unaffected. The registry's overall cap of 65,536 stays, so total memory remains
     bounded. No program can change either limit. This applies to #1128 and the implicit-flow work
     that follows it.
+22. **Merging comes first** (14:46–14:48). The open pull requests are landed in a chain of
+    integration trains, one per major area, each built on the one before and landed only when the
+    full nightly suite is green on its exact head (decision 18): nightly fixes; housekeeping;
+    ASLR and DEP with the developer tooling; CCAM; implicit flow. Fixes are made in the member pull
+    request and re-reviewed, never only in the integration branch. Concurrent development stops
+    until the queue is merged; only fixes that unblock a merge continue. Development resumes
+    afterwards on a develop-and-merge footing, so work does not wait unmerged again.
