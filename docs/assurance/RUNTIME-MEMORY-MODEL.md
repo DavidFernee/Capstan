@@ -40,8 +40,10 @@ The collector's allocation kind must not be confused with a source-level confide
 The current root set consists of:
 
 1. Global locations explicitly registered through `cap_gc_root`.
-2. The current thread's machine stack, scanned conservatively between a local stack marker and the stack top discovered during initialization.
-3. Register values spilled into a `jmp_buf` during collection.
+2. The current thread's machine stack, scanned conservatively up to the stack top discovered during initialization. A collection that an allocation starts in the usual way (the program's first allocation, stress mode or the collection threshold) scans from the bottom of the allocator's entry frame (`cap_gc_alloc_collecting`, marked by `cap_gc_entry_low`), so it sees the program's stack and none of the collector's own frames. Any other collection (a large allocation or a page near the heap limit, or a direct `cap_gc_collect`) scans from a marker in its own frame, which is conservative: it can only keep more alive.
+3. Register values spilled into a `jmp_buf`: for a collection with an allocator entry frame, the program's callee-saved registers as they were when it called the allocator, spilled in that frame before any of the allocator's code runs; otherwise those spilled at the start of the collection.
+
+The collector's own frames are excluded where it can because their spilled registers and locals hold whatever the allocator and the collector last computed, which can be the address of an object the program has already dropped. Before this rule, such a word kept a dropped 8 or 16 MiB buffer alive in roughly one run in a few hundred of the Shroud PNG budget test, at random, since addresses and the maps' hash keys differ from run to run (#1190).
 
 The collector scans pointer-bearing allocations conservatively. It supports interior pointers: a candidate address inside an allocated object can retain that object. It does not move live objects.
 

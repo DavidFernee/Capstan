@@ -317,8 +317,22 @@ def runtime_check(listing):
         errors.append("cap_gc_alloc does not begin with the compiler barrier")
     callers = [f for f, (x, y) in funcs.items() if re.search(r"\bcap_gc_collect(_kind)?\s*\(", text[x:y])]
     for f in callers:
-        if f not in ("cap_gc_alloc", "cap_gc_collect"):
+        if f not in ("cap_gc_alloc", "cap_gc_alloc_body", "cap_gc_collect"):
             errors.append(f"{f} starts a collection: only cap_gc_alloc (after its compiler barrier) may")
+    # cap_gc_alloc_body is the allocator itself, split from its entry so that an allocation that
+    # collects takes its roots in an entry frame of its own (#1190). It is reached only through
+    # cap_gc_alloc, after the barrier: directly, or through cap_gc_alloc_collecting and
+    # cap_gc_alloc_body_out_of_line, which nothing else calls.
+    reach = {"cap_gc_alloc_body": {"cap_gc_alloc", "cap_gc_alloc_body_out_of_line"},
+             "cap_gc_alloc_body_out_of_line": {"cap_gc_alloc_collecting"},
+             "cap_gc_alloc_collecting": {"cap_gc_alloc"}}
+    for callee, allowed in reach.items():
+        if callee not in funcs:
+            errors.append(f"{callee} is missing: the allocator's entry and body are expected as in #1190")
+            continue
+        for f, (x, y) in funcs.items():
+            if f != callee and re.search(r"\b" + callee + r"\s*\(", text[x:y]) and f not in allowed:
+                errors.append(f"{f} calls {callee}: only {sorted(allowed)} may, so every allocation passes cap_gc_alloc's barrier")
     return errors, len(found)
 
 

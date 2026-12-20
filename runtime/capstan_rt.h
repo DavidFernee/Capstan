@@ -80,6 +80,9 @@ __attribute__((noreturn, cold, noinline)) static void cap_panic(const char *what
     const char *file = cap_files ? cap_files[CAP_LOC_FILE(loc)] : "?";
     fprintf(stderr, "%s:%lld: runtime check failed: %s [%s prevented]\n",
             file, CAP_LOC_LINE(loc), what, cwe);
+    /* A failed check inside an allocation leaves the allocator by longjmp: its entry frame is
+       gone, so no later collection may scan from it (cap_gc_entry_low). */
+    cap_gc_entry_low = NULL;
     if (cap_test_mode) longjmp(cap_test_jmp, 1);
     exit(101);
 }

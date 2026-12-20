@@ -1277,6 +1277,126 @@ static void test_gc_stack_bounds(void) {
     CHECK(!cap_gc_stack_bounds(UINTPTR_MAX - 7, 16, &low, &high));
 }
 
+/* #1190: a collection the allocator starts does not treat a word in the collector's own frame
+   as a root. The test plants the address of a dropped large object there (the collector keeps
+   it in a volatile local for the whole collection); the object must be freed. A collection
+   started directly (cap_gc_collect, no allocator entry) still scans its own frame, which only
+   keeps more alive. */
+#define COLLECTOR_WORD_MASK ((uintptr_t)0x5a5a5a5a5a5a5a5aULL)
+static uintptr_t collector_word_disguised;
+static uintptr_t plant_collector_word(void) { return collector_word_disguised ^ COLLECTOR_WORD_MASK; }
+
+/* Whether the large object with this disguised address is still allocated. Out of line, so
+   the real address exists only in a frame that is gone when the test goes on. */
+__attribute__((noinline)) static int large_object_present(uintptr_t disguised) {
+    uintptr_t base = disguised ^ COLLECTOR_WORD_MASK;
+    for (size_t i = 0; i < cap_gc.nlarge; i++)
+        if ((uintptr_t)cap_gc.large[i].base == base) return 1;
+    return 0;
+}
+
+/* Overwrite the stack below the caller, where frames that are gone can still hold a real
+   address that a later frame would leave in place (and a scan would find). */
+__attribute__((noinline)) static void clear_stack_below(void) {
+    volatile unsigned char area[16384];
+    for (size_t i = 0; i < sizeof area; i++) area[i] = 0;
+}
+
+/* The dropped object, made out of line: its address leaves this function only disguised. */
+__attribute__((noinline)) static uintptr_t dropped_large_object(size_t n) {
+    void *p = cap_alloc_atomic(n);
+    memset(p, 0x41, 64);
+    return (uintptr_t)p ^ COLLECTOR_WORD_MASK;
+}
+
+__attribute__((noinline)) static void allocate_small_to_collect(void) {
+    volatile void *q = cap_alloc(16);
+    (void)q;
+}
+
+static void test_gc_collector_frame_not_a_root(void) {
+    size_t n = cap_class_size[CAP_NCLASS - 1] * 4 + 1000;      /* a large object */
+    long stress = cap_gc.stress, count = cap_gc.stress_count;
+    cap_gc_collect();
+    /* Started by the allocator: the planted word is not a root, so the object is freed. */
+    collector_word_disguised = dropped_large_object(n);
+    CHECK(large_object_present(collector_word_disguised));
+    cap_gc_test_collector_word_hook = plant_collector_word;
+    cap_gc.stress = 1;
+    cap_gc.stress_count = 0;
+    clear_stack_below();
+    allocate_small_to_collect();
+    cap_gc.stress = 0;
+    cap_gc_test_collector_word_hook = NULL;
+    CHECK(!large_object_present(collector_word_disguised));
+    CHECK(cap_gc_entry_low == NULL);
+    /* Started directly, with no allocator entry: scanned from the collector's own frame, the
+       planted word keeps the object (the conservative fallback); the next collection frees it. */
+    collector_word_disguised = dropped_large_object(n);
+    cap_gc_test_collector_word_hook = plant_collector_word;
+    cap_gc_collect();
+    cap_gc_test_collector_word_hook = NULL;
+    CHECK(large_object_present(collector_word_disguised));
+    cap_gc.stress = stress;
+    cap_gc.stress_count = count;
+}
+
+/* A pointer the program holds only in a callee-saved register when it calls the allocator is
+   a root of the collection that allocation starts: the allocator's entry frame spills it. The
+   object is reached only through the register (its address is otherwise kept disguised). */
+#if defined(__x86_64__) || defined(__aarch64__)
+#if defined(__x86_64__)
+#define HELD_REG "rbx"
+#else
+#define HELD_REG "x19"
+#endif
+__attribute__((noinline)) static uintptr_t held_in_register_across_allocation(uintptr_t disguised, int keep) {
+    register uintptr_t held __asm__(HELD_REG) = disguised ^ COLLECTOR_WORD_MASK;
+    __asm__ __volatile__("" : "+r"(held));      /* the only copy is in the register */
+    if (!keep) held = 0;                        /* the control: nothing holds it */
+    __asm__ __volatile__("" : "+r"(held));
+    clear_stack_below();
+    allocate_small_to_collect();                /* collects: stress is 1 */
+    __asm__ __volatile__("" : "+r"(held));
+    return held ^ COLLECTOR_WORD_MASK;          /* disguised again before it is returned */
+}
+
+__attribute__((noinline)) static int disguised_bytes_intact(uintptr_t disguised) {
+    const unsigned char *p = (const unsigned char *)(disguised ^ COLLECTOR_WORD_MASK);
+    return p[0] == 0x41 && p[63] == 0x41;
+}
+
+static void test_gc_register_root_at_allocator_entry(void) {
+    size_t n = cap_class_size[CAP_NCLASS - 1] * 4 + 1000;
+    long stress = cap_gc.stress, count = cap_gc.stress_count;
+    cap_gc_collect();
+    /* Held in the register: kept, and intact. */
+    uintptr_t d = dropped_large_object(n);
+    cap_gc.stress = 1;
+    cap_gc.stress_count = 0;
+    uintptr_t back = held_in_register_across_allocation(d, 1);
+    cap_gc.stress = 0;
+    CHECK(back == d);
+    CHECK(large_object_present(d));
+    CHECK(disguised_bytes_intact(d));
+    /* The control, the same with the register cleared first: freed, so it was the register
+       that kept the object above. */
+    uintptr_t e = dropped_large_object(n);
+    cap_gc.stress = 1;
+    cap_gc.stress_count = 0;
+    (void)held_in_register_across_allocation(e, 0);
+    cap_gc.stress = 0;
+    CHECK(!large_object_present(e));
+    cap_gc.stress = stress;
+    cap_gc.stress_count = count;
+}
+#else
+static void test_gc_register_root_at_allocator_entry(void) {
+    fprintf(stderr, "FAIL register-root test has no register for this architecture\n");
+    failures++;
+}
+#endif
+
 #define CAP_NLARGE_SECRETS 16
 static uintptr_t large_secret_addrs[CAP_NLARGE_SECRETS];
 static uintptr_t large_secret_wiped_addrs[CAP_NLARGE_SECRETS];
@@ -2339,6 +2459,8 @@ int main(void) {
     test_gc_metadata_oom();
     test_gc_release_accounting();
     test_gc_stack_bounds();
+    test_gc_collector_frame_not_a_root();
+    test_gc_register_root_at_allocator_entry();
     test_secret_page_free_stack();
     test_gc_release();
     test_gc_reuse_released();
