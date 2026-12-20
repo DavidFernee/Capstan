@@ -915,9 +915,13 @@ bool ccam_m_exec_ret(CCAMMMachine m, CCAMMFrame f, CCAMMInstr ins) {
     return false;
 }
 
-// The largest bound arg, read_line and read_bytes accept (SPEC: a single argument at most
-// 2^20 bytes).
+// The largest bound arg and read_line accept (SPEC: a single argument, or a line, at most 2^20
+// bytes).
 export const int CCAM_M_MAX_INPUT_BOUND = 1048576;
+
+// The largest count read_bytes accepts (SPEC and the runtime's cap_read_bytes: 0..2^30). The
+// machine allocates only the bytes it reads, never the count.
+export const int CCAM_M_MAX_READ_BYTES = 1073741824;
 
 bool ccam_m_exec_effect(CCAMMMachine m, CCAMMInstr ins) {
     int capreg = ins.regs[ins.regs.len() - 1];
@@ -974,10 +978,14 @@ bool ccam_m_exec_effect(CCAMMMachine m, CCAMMInstr ins) {
     }
     if (op == "read_line" || op == "read_bytes") {
         // G2-2a: read_line(max) gives the next line without its newline; read_bytes(n) up to n
-        // bytes; None at the end of input. A bound out of range, or a line longer than max,
-        // stops (CWE-789).
+        // bytes; None at the end of input, except that read_bytes(0) is always "" (SPEC; the
+        // runtime's cap_read_bytes). A bound out of range (0..2^20 for read_line, 0..2^30 for
+        // read_bytes), or a line longer than max, stops (CWE-789).
         int bound = ccam_m_get(m, ins.args[0]).i;
-        if (bound < 0 || bound > CCAM_M_MAX_INPUT_BOUND) { ccam_m_fault_at(m, "effect_failed", "CWE-789"); return false; }
+        int limit = CCAM_M_MAX_INPUT_BOUND;
+        if (op == "read_bytes") { limit = CCAM_M_MAX_READ_BYTES; }
+        if (bound < 0 || bound > limit) { ccam_m_fault_at(m, "effect_failed", "CWE-789"); return false; }
+        if (op == "read_bytes" && bound == 0) { return ccam_m_new_bytes(m, ins.regs[0], new List<int>()); }
         if (m.stdin_pos >= m.input.stdin.len()) {
             ccam_m_set(m, ins.regs[0], ccam_m_vnone());
             return true;

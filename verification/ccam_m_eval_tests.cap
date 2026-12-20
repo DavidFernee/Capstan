@@ -270,7 +270,20 @@ test "v0.2-M eval: standard input is read in order, None at its end (G2-2a)" {
     // read_bytes gives up to n bytes, newlines included.
     assert(halts(run_with(input_prog("read_bytes", 0, 2, 3).p, cfg(), stdin_of("a\nb")), 2001999));
     assert(halts(run_with(input_prog("read_bytes", 0, 0, 1).p, cfg(), stdin_of("a")), 0));
-    assert(traps(run_with(input_prog("read_bytes", 0, CCAM_M_MAX_INPUT_BOUND + 1, 1).p, cfg(), stdin_of("a")), "effect_failed", 4));
+    // read_bytes(0) is "" even at the end of input, as SPEC and the runtime give it, not None.
+    assert(halts(run_with(input_prog("read_bytes", 0, 0, 1).p, cfg(), stdin_of("")), 0));
+    assert(halts(run_with(input_prog("read_bytes", 0, 0, 2).p, cfg(), stdin_of("")), 0));
+    // Its count is 0..2^30 (CWE-789 outside), not read_line's 0..2^20; the machine allocates
+    // only what it reads.
+    assert(halts(run_with(input_prog("read_bytes", 0, CCAM_M_MAX_INPUT_BOUND + 1, 1).p, cfg(), stdin_of("a")), 1));
+    assert(halts(run_with(input_prog("read_bytes", 0, CCAM_M_MAX_READ_BYTES, 1).p, cfg(), stdin_of("ab")), 2));
+    assert(halts(run_with(input_prog("read_bytes", 0, CCAM_M_MAX_READ_BYTES, 1).p, cfg(), stdin_of("")), 999));
+    assert(halts(run_with(input_prog("read_bytes", 0, 1073741824, 1).p, cfg(), stdin_of("a")), 1));   // 2^30
+    assert(traps(run_with(input_prog("read_bytes", 0, 1073741825, 1).p, cfg(), stdin_of("a")), "effect_failed", 4));
+    m = run_with(input_prog("read_bytes", 0, CCAM_M_MAX_READ_BYTES + 1, 1).p, cfg(), stdin_of("a"));
+    assert(traps(m, "effect_failed", 4) && ccam_m_outcome(m).detail == "CWE-789");
+    assert(traps(run_with(input_prog("read_bytes", 0, -1, 1).p, cfg(), stdin_of("a")), "effect_failed", 4));
+    assert(traps(run_with(input_prog("read_line", 0, CCAM_M_MAX_INPUT_BOUND + 1, 1).p, cfg(), stdin_of("a")), "effect_failed", 4));
     // Standard input must be bytes.
     CCAMMInput bad = stdin_of("");
     bad.stdin.push(256);

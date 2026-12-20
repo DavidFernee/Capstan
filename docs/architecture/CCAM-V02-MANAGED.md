@@ -443,9 +443,11 @@ The kinds are the language's authorities (G1-11 and G2-2a, decision 2 of 14 Dece
 `StandardOutput` and `StandardError` for `stdout` and `stderr`, `StandardInput`, `Args`,
 `Environment`, `Exit` and `Random`. `print` models the language's `print`, whose computed
 parts the compiler has encoded (`log`); `write` models `stdout_write`, a data channel that
-takes trusted text only. An argument longer than `max`, a line longer than its bound, or a
-bound outside 0..2^20 is `effect_failed` (CWE-789); an index out of range and end of input
-give `None`. Directories and preopened files (G2-2b), and the environment and random
+takes trusted text only. An argument longer than `max`, a line longer than its bound, a
+bound of `arg` or `read_line` outside 0..2^20, or a count of `read_bytes` outside 0..2^30 is
+`effect_failed` (CWE-789), as in SPEC and the runtime; an index out of range and end of input
+give `None`, except that `read_bytes(0)` is always the empty string, even at end of input.
+Directories and preopened files (G2-2b), and the environment and random
 operations (G2-2c), are not yet admitted.
 
 The validator checks label signatures on every effect (section 4). The observable
