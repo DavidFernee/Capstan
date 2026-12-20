@@ -60,6 +60,10 @@ EXPANSION_EXCEPTIONS = {
     # INT64_C joins the suffix L or LL to its argument; the checker admits only one c_digits()
     # result there (c_mark_intc), and digits with the suffix are one integer constant.
     "INT64_C": {"##"},
+    # The program entry, written once after the runtime's include and never with arguments: a
+    # fixed constructor (priority 101) that runs the ASLR and DEP start-up check
+    # (runtime/capstan_platform.h). No text of the program reaches the attribute.
+    "CAP_PROGRAM_ENTRY": {"__attribute__"},
 }
 
 
