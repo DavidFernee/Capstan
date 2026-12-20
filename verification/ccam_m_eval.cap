@@ -116,6 +116,8 @@ export struct CCAMMOutcome {
 // reachable only through an opaque machine, so nothing outside this file can change it.
 struct CCAMMProgramCopy {
     int entry;
+    int globals;
+    int init;
     List<int> manifest;
     List<CCAMMDesc> descs;
     List<List<int>> literals;
@@ -127,6 +129,9 @@ struct CCAMMProgramCopy {
 // only this file reads or changes its state; everyone else uses the read-only accessors below.
 export opaque struct CCAMMMachine {
     CCAMMProgramCopy program;
+    // The globals record (§5a), or -1; and whether the init function is still running.
+    int globals_obj;
+    bool in_init;
     CCAMMConfig config;
     CCAMMInput input;
     List<CCAMMFrame> frames;
@@ -208,7 +213,7 @@ export CCAMMMachineResult ccam_m_machine(CCAMMValidated v, CCAMMConfig config, C
         if (!ccam_m_all_bytes(input.env_values[i])) { return ccam_m_machine_error("invalid_input"); }
     }
     CCAMMProgramCopy p = new CCAMMProgramCopy{
-        entry: ccam_m_v_entry(v), manifest: ccam_m_v_manifest(v), descs: ccam_m_v_descs(v),
+        entry: ccam_m_v_entry(v), globals: ccam_m_v_globals(v), init: ccam_m_v_init(v), manifest: ccam_m_v_manifest(v), descs: ccam_m_v_descs(v),
         literals: ccam_m_v_literals(v), diagnostics: ccam_m_v_diagnostics(v), functions: ccam_m_v_functions(v)
     };
     CCAMMInput own = new CCAMMInput{
@@ -221,19 +226,36 @@ export CCAMMMachineResult ccam_m_machine(CCAMMValidated v, CCAMMConfig config, C
         max_steps: config.max_steps, max_depth: config.max_depth,
         heap_guarantee: config.heap_guarantee, collect_every: config.collect_every
         },
+        globals_obj: -1, in_init: false,
         input: own, frames: new List<CCAMMFrame>(), depth: 0, heap: new List<CCAMMObject>(),
         steps: 0, halted: false, outcome: ccam_m_running(), trace: new List<CCAMMEvent>(),
         peak_reachable: 0, allocations: 0, reclaimed: new List<CCAMMReclaim>(), exit_wipes: 0, collector_defect: false
     };
-    CCAMMRFunction entry = p.functions[p.entry];
-    CCAMMFrame f = ccam_m_new_frame(entry, p.entry);
-    // §8: the entry receives one capability per manifest kind, in manifest order.
+    if (p.globals >= 0) {
+        // §5a: the globals record exists, every field uninitialised, before anything runs; the
+        // init function runs first, then the entry.
+        int g = ccam_m_alloc(m, CCAM_M_OBJ_RECORD, p.globals, 0);
+        for (int k = 0; k < p.descs[p.globals].field_types.len(); k += 1) {
+            m.heap[g].cells.push(ccam_m_uninit());
+            m.heap[g].init.push(false);
+        }
+        m.globals_obj = g;
+        m.in_init = true;
+        m.frames.push(ccam_m_new_frame(p.functions[p.init], p.init));
+    } else {
+        m.frames.push(ccam_m_entry_frame(p));
+    }
+    m.depth = 1;
+    return new CCAMMMachineResult{ok: true, error: "", machine: m};
+}
+
+// §8: the entry receives one capability per manifest kind, in manifest order.
+CCAMMFrame ccam_m_entry_frame(CCAMMProgramCopy p) {
+    CCAMMFrame f = ccam_m_new_frame(p.functions[p.entry], p.entry);
     for (int i = 0; i < p.manifest.len(); i += 1) {
         f.regs[i] = ccam_m_v(CCAM_M_V_CAP, p.manifest[i], false);
     }
-    m.frames.push(f);
-    m.depth = 1;
-    return new CCAMMMachineResult{ok: true, error: "", machine: m};
+    return f;
 }
 
 bool ccam_m_all_bytes(List<int> b) {
@@ -343,9 +365,9 @@ void ccam_m_mark_value(CCAMMMachine m, CCAMMValue v, List<bool> marked, List<int
     }
 }
 
-// Objects reachable from the roots: every register of every frame (§5; the profile has no
-// globals yet, Q-G1, and capabilities are not objects), except register `skip` of the top frame
-// (-1 for none), plus the values in `extra`.
+// Objects reachable from the roots: every register of every frame and the globals record (§5;
+// capabilities are not objects), except register `skip` of the top frame (-1 for none), plus
+// the values in `extra`.
 export List<bool> ccam_m_reachable(CCAMMMachine m, int skip, List<CCAMMValue> extra) {
     List<bool> marked = new List<bool>(m.heap.len(), false);
     List<int> work = new List<int>();
@@ -356,6 +378,7 @@ export List<bool> ccam_m_reachable(CCAMMMachine m, int skip, List<CCAMMValue> ex
         }
     }
     for (int e = 0; e < extra.len(); e += 1) { ccam_m_mark_value(m, extra[e], marked, work); }
+    if (m.globals_obj >= 0) { ccam_m_mark_value(m, ccam_m_vref(m.globals_obj), marked, work); }
     int next = 0;
     while (next < work.len()) {
         CCAMMObject o = m.heap[work[next]];
@@ -688,6 +711,48 @@ bool ccam_m_exec(CCAMMMachine m, CCAMMFrame f, CCAMMRFunction fn, CCAMMInstr ins
         if (!ccam_m_readable(m, g[1])) { return false; }
         return ccam_m_new_bytes(m, g[0], ccam_m_decimal(ccam_m_get(m, g[1]).i));
     }
+    if (op == "unbox") {
+        if (!ccam_m_readable(m, g[1])) { return false; }
+        if (ccam_m_get(m, g[1]).kind == CCAM_M_V_NONE) { return ccam_m_fault(m, "none_unwrapped"); }
+        int o = ccam_m_obj(m, g[1], CCAM_M_OBJ_BOX);
+        if (o < 0) { return false; }
+        ccam_m_set(m, g[0], m.heap[o].cells[0]);
+        return true;
+    }
+    if (op == "as_group") {
+        if (!ccam_m_readable(m, g[1])) { return false; }
+        ccam_m_set(m, g[0], ccam_m_get(m, g[1]));
+        return true;
+    }
+    if (op == "match_tag") {
+        if (!ccam_m_readable(m, g[0])) { return false; }
+        int o = ccam_m_obj(m, g[0], CCAM_M_OBJ_RECORD);
+        if (o < 0) { return false; }
+        string member = m.program.descs[m.heap[o].desc].name;
+        for (int k = 0; k < ins.cases.len(); k += 1) {
+            if (ins.cases[k] == member) {
+                ccam_m_set(m, ins.args[k], ccam_m_get(m, g[0]));
+                f.pc = ins.targets[k];
+                return false;
+            }
+        }
+        // Validation makes this unreachable: every member has a case.
+        return ccam_m_fault(m, "descriptor_mismatch");
+    }
+    if (op == "get_global") {
+        CCAMMObject gl = m.heap[m.globals_obj];
+        if (!gl.init[ins.imm]) { return ccam_m_fault(m, "uninitialised_field"); }
+        ccam_m_set(m, g[0], gl.cells[ins.imm]);
+        return true;
+    }
+    if (op == "init_global") {
+        if (!ccam_m_readable(m, g[0])) { return false; }
+        CCAMMObject gl = m.heap[m.globals_obj];
+        if (gl.init[ins.imm]) { return ccam_m_fault(m, "already_initialised"); }
+        gl.cells[ins.imm] = ccam_m_vcopy(ccam_m_get(m, g[0]));
+        gl.init[ins.imm] = true;
+        return true;
+    }
     if (op == "some") {
         if (!ccam_m_readable(m, g[1])) { return false; }
         ccam_m_set(m, g[0], ccam_m_get(m, g[1]));
@@ -807,6 +872,12 @@ bool ccam_m_exec_ret(CCAMMMachine m, CCAMMFrame f, CCAMMInstr ins) {
     if (value) {
         if (!ccam_m_readable(m, ins.regs[0])) { return false; }
         v = ccam_m_vcopy(ccam_m_get(m, ins.regs[0]));
+    }
+    if (m.depth == 1 && m.in_init) {
+        // The init function returned: the entry starts, with the globals in place.
+        m.in_init = false;
+        m.frames[0] = ccam_m_entry_frame(m.program);
+        return false;
     }
     if (m.depth == 1) {
         m.halted = true;

@@ -722,6 +722,11 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m_label_tests.cap" 
 else
   bad "CCAM v0.2-M labels and secrets" "$out"
 fi
+if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m_g1_tests.cap" 2>&1)"; then
+  ok "v0.2-M amendment 1 group 1: variant groups (as_group, exhaustive match_tag), unbox, write-once globals"
+else
+  bad "CCAM v0.2-M amendment 1 group 1" "$out"
+fi
 
 section "Capstan-native verification: Bosun bounded storage kernel"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/lib/bosun/storage.cap" 2>&1)"; then
