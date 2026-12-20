@@ -22,11 +22,11 @@
  *    into one is still recognised as pointing at nothing.
  *  - Roots: the machine stack, callee-saved registers (spilled with setjmp),
  *    and global variables registered by the generated code. The stack and
- *    object contents are scanned conservatively. A collection the allocator
- *    starts takes the program's registers and stack where the program called
- *    the allocator (cap_gc_entry_low), never from the collector's own frames,
- *    whose spilled registers and locals can hold the address of an object the
- *    program has already dropped (#1190).
+ *    object contents are scanned conservatively. In an allocation predicted to
+ *    collect, the collection takes the program's registers and stack where the
+ *    program called the allocator (cap_gc_entry_low), never the collector's
+ *    own frames, whose spilled registers and locals can hold the address of an
+ *    object the program has already dropped (#1190).
  *  - Generational (docs/architecture/GENERATIONAL-GC.md): marks are sticky, so
  *    an object that survives a collection stays marked ("old") until the next
  *    full collection clears every mark. A minor collection marks from the roots
@@ -202,15 +202,16 @@ typedef struct CapHeap {
 static CapHeap cap_gc;
 #define CAP_GC_UNLIKELY(x) __builtin_expect(!!(x), 0)
 
-/* While the program is inside the allocator: the lowest address of the allocator's entry frame
-   (cap_gc_alloc), below the program's callee-saved registers, which that frame has spilled
-   (__builtin_unwind_init and setjmp). A collection the allocator starts scans the stack from here
-   up, so it sees every register and stack word of the program and none of the collector's own
-   frames below it. Their spilled registers and locals hold whatever the allocator and the
-   collector last computed, which can be the address of an object the program has dropped: such a
-   word kept a dropped 8 or 16 MiB buffer alive in about one run in a thousand of the PNG budget
-   test, at random (#1190). NULL outside the allocator; a collection started any other way (a
-   direct cap_gc_collect) scans from its own frame, as before, which is conservative. */
+/* While an allocation that collects is inside the allocator: the scan base of its collections,
+   the address of a local of cap_gc_alloc_below_entry, which lies below the whole frame of
+   cap_gc_alloc_collecting, where the program's callee-saved registers are spilled, and above the
+   allocator's and the collector's frames. A collection with this set scans from here up, so it sees
+   every register and stack word of the program and none of the collector's own frames, whose
+   spilled registers and locals hold whatever the allocator and the collector last computed: such a
+   word was sometimes the address of an 8 or 16 MiB buffer the program had dropped, which then
+   stayed alive (about one run in a few hundred of the PNG budget test, at random; #1190). NULL
+   otherwise; a collection started then (a direct cap_gc_collect, or one in an allocation that
+   was not predicted to collect) scans from its own frame, as before, which is conservative. */
 static char *cap_gc_entry_low = NULL;
 static char *cap_gc_stack_low = NULL;     /* the thread stack's lowest address (cap_gc_init) */
 
@@ -1081,8 +1082,8 @@ CAP_NO_SANITIZE static void cap_gc_mark_roots(CapHeap *h, char *regs, size_t nre
         cap_gc_drain();
     }
     if (cap_gc_entry_low) {
-        /* Started by the allocator: the program's registers are spilled in its entry frame,
-           and everything from there up is the program's. */
+        /* In an allocation predicted to collect: from cap_gc_entry_low up is the program's
+           stack, with its callee-saved registers spilled in cap_gc_alloc_collecting's frame. */
         if ((uintptr_t)cap_gc_entry_low < (uintptr_t)cap_gc_stack_low ||
             (uintptr_t)cap_gc_entry_low >= (uintptr_t)cap_gc.stack_top)
             cap_panic("allocator entry frame outside the thread stack", "CWE-682", 0);
@@ -1334,22 +1335,38 @@ static void cap_gc_release_spares_for(size_t amount) {
 
 static inline void *cap_gc_alloc_body(size_t n, int atomic);
 
-/* An allocation that will start a collection (cap_gc_alloc_may_collect): its frame holds the
-   program's callee-saved registers, spilled by __builtin_unwind_init in its prologue and by
-   setjmp into regs, before any of the allocator's own code has run; cap_gc_entry_low marks the
-   bottom of it, so the collection scans the program's stack and registers and none of the frames
-   below (cap_gc_entry_low). Not sanitized and never inlined: regs is on the machine stack, in
-   this frame, under AddressSanitizer too. */
+/* An allocation that will start a collection (cap_gc_alloc_may_collect) runs in three frames:
+
+     cap_gc_alloc_collecting      spills the program's callee-saved registers: its prologue saves
+                                  every one (__builtin_unwind_init), and setjmp copies them again,
+                                  before any of the allocator's code runs
+     cap_gc_alloc_below_entry     sets cap_gc_entry_low to the address of a local of its own
+     cap_gc_alloc_body_out_of_line  the allocator (cap_gc_alloc_body), which may collect
+
+   The collection scans from cap_gc_entry_low up. Whatever the compiler's frame layout, a local of
+   the middle frame lies below the whole of cap_gc_alloc_collecting's frame, so the scan covers
+   that frame's prologue spill, where the program's register values are, and its jmp_buf; and it
+   covers none of the allocator's or the collector's frames, which are below. (A scan base taken
+   from cap_gc_alloc_collecting's own jmp_buf would depend on where the compiler puts the spill
+   relative to it: below locals on some ABIs, such as GCC's classic AArch64 frame.) The first two
+   are not sanitized, so their locals are on the machine stack under AddressSanitizer too. */
 __attribute__((noinline)) static void *cap_gc_alloc_body_out_of_line(size_t n, int atomic) {
     return cap_gc_alloc_body(n, atomic);
+}
+CAP_NO_SANITIZE static void *cap_gc_alloc_below_entry(size_t n, int atomic) {
+    volatile char marker = 0;
+    cap_gc_entry_low = (char *)&marker;
+    void *p = cap_gc_alloc_body_out_of_line(n, atomic);
+    cap_gc_entry_low = NULL;
+    (void)marker;
+    return p;
 }
 CAP_NO_SANITIZE static void *cap_gc_alloc_collecting(size_t n, int atomic) {
     jmp_buf regs;
     __builtin_unwind_init();
     setjmp(regs);
-    cap_gc_entry_low = (char *)&regs;
-    void *p = cap_gc_alloc_body_out_of_line(n, atomic);
-    cap_gc_entry_low = NULL;
+    void *p = cap_gc_alloc_below_entry(n, atomic);
+    __asm__ __volatile__("" : : "r"(&regs) : "memory");   /* regs stays live, and in this frame */
     return p;
 }
 

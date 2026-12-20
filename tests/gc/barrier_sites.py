@@ -321,10 +321,11 @@ def runtime_check(listing):
             errors.append(f"{f} starts a collection: only cap_gc_alloc (after its compiler barrier) may")
     # cap_gc_alloc_body is the allocator itself, split from its entry so that an allocation that
     # collects takes its roots in an entry frame of its own (#1190). It is reached only through
-    # cap_gc_alloc, after the barrier: directly, or through cap_gc_alloc_collecting and
-    # cap_gc_alloc_body_out_of_line, which nothing else calls.
+    # cap_gc_alloc, after the barrier: directly, or through cap_gc_alloc_collecting,
+    # cap_gc_alloc_below_entry and cap_gc_alloc_body_out_of_line, which nothing else calls.
     reach = {"cap_gc_alloc_body": {"cap_gc_alloc", "cap_gc_alloc_body_out_of_line"},
-             "cap_gc_alloc_body_out_of_line": {"cap_gc_alloc_collecting"},
+             "cap_gc_alloc_body_out_of_line": {"cap_gc_alloc_below_entry"},
+             "cap_gc_alloc_below_entry": {"cap_gc_alloc_collecting"},
              "cap_gc_alloc_collecting": {"cap_gc_alloc"}}
     for callee, allowed in reach.items():
         if callee not in funcs:
