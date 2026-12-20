@@ -64,7 +64,8 @@ fi
 # Exported: the test scripts that build generated C take CC from the environment.
 export CC="$ROOT/tools/capstan-cc"
 # tools/capstan-cc adds the hardening flags itself (the stack protector, PIE, a non-executable
-# stack, read-only relocations; _FORTIFY_SOURCE on macOS only: musl ignores it).
+# stack, read-only relocations, and _FORTIFY_SOURCE: on Linux level 3 through the vendored
+# fortify-headers, since musl has none of its own; on macOS the SDK's level 2).
 CFLAGS="-O2 -std=gnu11 -w -I$ROOT/runtime"
 WFLAGS="-O2 -std=gnu11 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter -Wno-unused-variable -Wno-unused-but-set-variable -I$ROOT/runtime"
 [[ "$($HOST_CC --version 2>&1)" == *clang* ]] && WFLAGS="$WFLAGS -Wno-parentheses-equality -Wno-gnu-statement-expression -Wno-gnu-auto-type"
@@ -1334,6 +1335,10 @@ if out="$($PY "$ROOT/tests/platform/aslr_dep.py" "$ROOT" "$C" "$HOST_CC" "$tmp/p
 else
   bad "ASLR and DEP at start-up" "$(grep -E 'FAIL' <<<"$out" | head -10)"
 fi
+# _FORTIFY_SOURCE in every program on Linux: the vendored fortify-headers match their pin, a fortified
+# call past a known-size buffer stops a program linked by tools/capstan-cc, and generated C takes the
+# fortified headers (tests/platform/fortify.py).
+if out="$($PY "$ROOT/tests/platform/fortify.py" "$ROOT" "$C" "$tmp/fortify" 2>&1)"; then ok "$out"; else bad "_FORTIFY_SOURCE" "$out"; fi
 # Each check, removed from a copy of the header, makes the harness fail.
 if out="$($PY "$ROOT/tests/platform/mutate_checks.py" "$ROOT" "$HOST_CC" "$tmp/platform-mutations" 2>&1)"; then ok "$out"; else bad "ASLR and DEP check mutations" "$out"; fi
 # The macOS part of the header compiles (against stand-ins for the Mach-O headers on Linux), with
@@ -2549,8 +2554,10 @@ if out="$($PY "$ROOT/tests/fuzz/witness.py" $WIT_N "${FUZZ_SEED:-$RANDOM}" 2>&1)
 section "sanitizers"
 # Capstan programs (the compiler, the conformance programs, the examples, the formatter, and in
 # their own sections shroud, net, shackle and the language server) run under UBSan in trap mode,
-# linked static as every program is (PSAN, above); the runtime's C unit tests, which are not a
-# program, under ASan and UBSan.
+# linked static as every program is (PSAN, above), and the compiler, the conformance programs and
+# the examples again with the collector's verify mode (CAPSTAN_GC_VERIFY=1); the runtime's C unit
+# tests, which are not a program, under ASan and UBSan, including the paths those programs take
+# through the runtime (tests/unit/test_runtime.c, test_program_paths_*).
 "$C" build -o "$tmp/ref.c" $SRCF    # reference output for this checkout's paths
 printf 'int main(void) { return 0; }\n' > "$tmp/san.c"
 if "$HOST_CC" $SAN "$tmp/san.c" -o "$tmp/hsan" 2>/dev/null; then
@@ -2565,6 +2572,19 @@ if "$CC" $PSAN "$ROOT/build/stage3.c" -o "$tmp/san" 2>/dev/null; then
     "$(cfor "$f")" build -o "$tmp/s.c" $(tflags "$f") "$f" >/dev/null 2>&1 && "$CC" $PSAN "$tmp/s.c" -o "$tmp/s" && CAPSTAN_GC_STRESS=50 "$tmp/s" >/dev/null 2>"$tmp/serr" || { sanfail=1; bad "sanitized $(basename "$f")" "$(tail -3 "$tmp/serr")"; }
   done
   (( sanfail )) || ok "all conformance programs and examples clean under UBSan (trap mode) with GC stress"
+  # In place of AddressSanitizer's use-after-free checks, which no static program can have: the
+  # collector's verify mode (CAPSTAN_GC_VERIFY=1, runtime/capstan_gc.h) poisons every freed block
+  # and never reuses it, and stops (CWE-416) if one is written after it was freed. A read after
+  # free reads the poison, so each program must behave exactly as it does without the mode.
+  vfail=0; vn=0
+  for f in "$ROOT"/tests/accept/*.cap "$ROOT"/examples/*.cap "$ROOT"/tests/gc/integrity.cap; do
+    "$(cfor "$f")" build -o "$tmp/v.c" $(tflags "$f") "$f" >/dev/null 2>&1 && "$CC" $PSAN "$tmp/v.c" -o "$tmp/v" || { vfail=1; bad "verify-mode build $(basename "$f")" "failed"; continue; }
+    (cd "$tmp" && CAPSTAN_GC_STRESS=50 timeout 120 ./v </dev/null >v.plain 2>&1; echo "status $?" >>v.plain)
+    (cd "$tmp" && CAPSTAN_GC_STRESS=50 CAPSTAN_GC_VERIFY=1 timeout 120 ./v </dev/null >v.quar 2>&1; echo "status $?" >>v.quar)
+    if cmp -s "$tmp/v.plain" "$tmp/v.quar"; then vn=$((vn+1)); else vfail=1; bad "verify mode $(basename "$f")" "$(diff "$tmp/v.plain" "$tmp/v.quar" | head -4)"; fi
+  done
+  (( vfail )) || ok "$vn conformance programs and examples behave identically with every freed block quarantined (CAPSTAN_GC_VERIFY=1, a collection every 50 allocations) under UBSan (trap mode)"
+  if CAPSTAN_GC_VERIFY=1 "${LAUNCH[@]}" "$tmp/san" build -o "$tmp/sanv.c" $SRCF && cmp -s "$tmp/sanv.c" "$tmp/ref.c"; then ok "compiler under UBSan (trap mode) with every freed block quarantined (CAPSTAN_GC_VERIFY=1) reproduces itself"; else bad "compiler in verify mode" "failed"; fi
   "$C" build -o "$tmp/fmtsan.c" "$ROOT/tools/fmt.cap" >/dev/null 2>&1 && "$CC" $PSAN "$tmp/fmtsan.c" -o "$tmp/fmtsan" && cp "$ROOT/tests/fmt/layout.cap" $SRC "$tmp/" 2>/dev/null
   if CAPSTAN_GC_STRESS=200 "${LAUNCH[@]}" "$tmp/fmtsan" "$tmp/layout.cap" "$tmp"/{ast,lexer,parser,checker,ranges,codegen,main}.cap && cmp -s "$tmp/layout.cap" "$ROOT/tests/fmt/layout.fmt"; then ok "formatter clean under UBSan (trap mode) with GC stress"; else bad "sanitized formatter" "failed"; fi
 else

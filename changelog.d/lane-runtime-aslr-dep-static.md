@@ -23,3 +23,17 @@
   source's simulated coarse clock is linked into its test program (`-Wl,--wrap=clock_gettime`)
   instead of being preloaded. The macOS part of the start-up check is compiled on every run,
   against stand-in Mach-O headers.
+- Every program on Linux is built with `_FORTIFY_SOURCE=3` again (David's decision of 20 December
+  2026): musl has no fortified functions, so `tools/capstan-cc` puts the vendored fortify-headers
+  3.0.2 (Alpine's, `third_party/fortify-headers`, 0BSD, pinned with each file's sha256 in its
+  `VENDORED.json`, listed in the SBOM and in NOTICE) before musl's headers, with GCC and Clang.
+  `tests/platform/fortify.py` checks the pin, that a `memcpy`, `memset` and `read` past a 16-byte
+  buffer stop a program linked by `tools/capstan-cc` with a trap while 16 bytes do not, and that
+  generated C takes its headers from fortify-headers at level 3.
+- In place of AddressSanitizer for Capstan programs: the C runtime gains `CAPSTAN_GC_VERIFY=1`, as
+  the native runtime has, quarantining every freed block (poisoned, never reused, checked for writes
+  at every collection and at exit, CWE-416); the suite runs the conformance programs, the examples
+  and the compiler's self-compilation with it under UBSan. The runtime's ASan unit tests cover the
+  paths those programs took: packed and integer lists, bytes and byte buffers, text conversions,
+  sorting, map compaction, output and input, collector churn, the quarantine itself, and the fs,
+  net (IPv6 loopback TCP and UDP) and display (Unix socket, descriptor passing) host operations.
