@@ -202,6 +202,27 @@ question.
   grants, sink types and module privacy are all protections the source gives by construction.
   Lowering them as plain records before the validator enforces G2-4 and G2-6 would make each
   forgeable in CCAM, so those rows are blocked until then, and step 3.7 waits for them.
+- **The lowering's visibility obligations** (review of the step-1 stack). The validator keys
+  CAP-PRIVATE and Seachest's CWE-284 to each declaration's `exported` flag (profile §3a), so the
+  lowering must set it exactly as the source decides visibility, or a program the checker
+  refuses could validate:
+  - outside Seachest, `exported` is set exactly when the declaration is `export`;
+  - in Seachest (`seachest:*`), it is set unless the declaration is `private`, since Seachest's
+    files see each other's declarations; Seachest's test services (in `api.cap`,
+    `seachest_open_known_answer_test` and the `seachest_*_for_*test` names) are refused to
+    callers outside Seachest by name whatever their flag, and admitted only in the test
+    toolchain;
+  - a variant record takes its enum's flag;
+  - the generated binding policy `P$bound` takes P's flag, and so does `Grant<P>`;
+  - every constant (globals field) names its declaring module and takes its `export` flag.
+- **Open: the pinned compiler's use of Seachest's internals.** In the source, the pinned
+  compiler modules that call Seachest's internals (`compiler/native.cap`,
+  `compiler/seachest_pin.cap`, `compiler/privileged_pin.cap`) are granted them by their pinned
+  text (`seachest_internals_granted`). CCAM grants nothing: a call from outside `seachest:*` into
+  a Seachest file other than `api.cap` is `seachest_internal`, whoever makes it. So step 2's
+  acceptance condition 1 (every module of `compiler/` lowers to a valid program) cannot pass
+  until a grant exists, and it must be keyed to the validator's own pinned input (option (c)
+  of G2-15, as for decision 16's exemption), never a flag in the document.
 - **Secret.** The label, `secret_env`, `secret_eq`, confinement and wiping are done. Still
   missing: Move semantics (P7, step 2.15) and the length question (Q-S1, G2-7).
 - **Tainted labels.** The label and its sink rules are done, but no source of tainted bytes is

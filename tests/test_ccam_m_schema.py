@@ -90,7 +90,7 @@ class SchemaDocuments(unittest.TestCase):
             "profile": "ccam-0.2-m", "entry": "main", "globals": None, "init": None,
             "manifest": ["stdout"],
             "descriptors": [{"kind": "record", "name": "Pt", "module": "main", "exported": False, "attributes": [], "grant_of": "", "sink": "",
-                             "fields": [{"type": "int", "mutable": True, "private_to": ""}]}],
+                             "fields": [{"type": "int", "mutable": True, "private_to": "", "module": "", "exported": False}]}],
             "literals": [[104, 105]], "diagnostics": [],
             "functions": [{
                 "name": "main", "module": "main", "exported": True, "role": "", "policy": "", "borrowed": [], "register_types": ["cap stdout", "bytes trusted", "int"],
@@ -122,6 +122,8 @@ class SchemaDocuments(unittest.TestCase):
             lambda d: d["descriptors"][0]["fields"][0].update(private_to="a/../b"),
             lambda d: d["descriptors"][0].update(module="/abs"),
             lambda d: d["descriptors"][0].update(sink="Html"),
+            lambda d: d["descriptors"][0]["fields"][0].pop("module"),
+            lambda d: d["descriptors"][0]["fields"][0].update(exported="no"),
             lambda d: d["functions"][0].pop("module"),
             lambda d: d["functions"][0].pop("exported"),
             lambda d: d["functions"][0].update(exported="yes"),

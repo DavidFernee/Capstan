@@ -18,3 +18,9 @@
   Seachest file other than `seachest:api.cap` from outside Seachest is refused
   (`seachest_internal`, the source's CWE-284); and every variant group of a Seachest module is
   opaque, marked or not.
+  After the re-review: Seachest's test services in `seachest:api.cap` (the known-answer-test
+  handle and the `seachest_..._for_...test` names, by the checker's own rule) are refused to
+  callers outside Seachest (`seachest_test_service`, CWE-489); every constant names its declaring
+  module and whether it exports it, and `get_global` follows the same rules as a call
+  (`private_constant`, `seachest_internal`); the profile lists the lowering's obligations for
+  setting these flags.
