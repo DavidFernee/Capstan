@@ -27,9 +27,14 @@ rest2). This checks, without running anything, that:
   - no file in bench/, bin/, scripts/, tests/, tools/ or the Makefile (scripts, Capstan, C, JS;
     scanned as bytes) names one of GitHub's variables other than those safe ones, or the event
     payload's file, except on the exact lines EVENT_READS lists with a reason.
-    These are textual checks: a name assembled at run time, a variable read by a program they do
-    not scan (a third-party action, for one), is not caught, and is left to review; YAML anchors,
-    aliases and merge keys, which could move a line without moving its text, are refused.
+    ci.yml may not grant an OIDC token (id-token, or write-all), whose claims carry the ref and
+    the event; YAML anchors, aliases and merge keys, which could move a line without moving its
+    text, are refused.
+    These are textual checks, and some run-time signals are beyond them: a name assembled at run
+    time; a variable read by a program they do not scan (a third-party action, for one); the
+    checkout's git state (a branch on the nightly, a detached merge commit on a pull request); the
+    payload file reached by a run-time glob; GitHub's public API queried with curl; and an OIDC
+    token obtained some way this check does not see. These are left to review.
 With --self-test it also checks that these rules reject a section outside a block, a nested block,
 mismatched ends, code between blocks, a shard missing from the workflow, and a HOL part that is
 run twice, not run, not reported or reported in the wrong shard.
@@ -230,6 +235,8 @@ STEP_USES = re.compile(r"^(      - |        )uses: (?!davidfernee/capstan[/@])[\
                        re.IGNORECASE)
 
 
+# A permission that grants an OIDC token, at workflow or job level: id-token itself, or write-all.
+OIDC = re.compile(r"id[-_]token|write-all", re.IGNORECASE)
 # YAML anchors (&a), aliases (*a) and merge keys (<<:), as a value or a list item.
 ANCHOR = re.compile(r"<<\s*:|:\s+[&*][\w-]|^\s*-\s+[&*][\w-]|^\s*[&*][\w-]")
 
@@ -286,6 +293,9 @@ def check_full_run(text):
             errors.append("ci.yml line %d: refers to the event, the refs or the github context outside "
                           "the lines allowed to (TRIGGER_LINES); decide a full-run difference by FULL: %s"
                           % (i, line.strip()[:100]))
+        if OIDC.search(line) and not line.lstrip().startswith("#"):
+            errors.append("ci.yml line %d: grants an OIDC token (id-token, or write-all), whose claims carry "
+                          "the ref and the event: %s" % (i, line.strip()[:100]))
         if ANCHOR.search(line) and not line.lstrip().startswith("#"):
             errors.append("ci.yml line %d: a YAML anchor, alias or merge key, which could carry an allowed "
                           "line somewhere PLACES does not check: %s" % (i, line.strip()[:100]))
@@ -456,6 +466,14 @@ def self_test():
         "      - uses: davidfernee/capstan" + pin,
         "      - uses: actions/checkout@v4",
         "    uses: other/repo/.github/workflows/x.yml" + pin,
+        # The payload's directory alone, without the file's name.
+        '          ls "$RUNNER_TEMP"/_github' + '_workflow/',
+        # An OIDC token, at workflow or job level, in either YAML form.
+        "  id-token: write",
+        "      id-token: write",
+        "    permissions: { contents: read, id-token: write }",
+        "permissions: write-all",
+        "    permissions: write-all",
         # Anchors, aliases and merge keys.
         "env: *conc",
         "  <<: *conc",
@@ -494,6 +512,13 @@ def self_test():
     }
     for what, text in moved.items():
         assert check_full_run(text), "not caught: " + what
+    # cancel-in-progress before group, both still under concurrency: caught by the order rule alone.
+    errs = check_full_run(moved["cancel-in-progress before group"])
+    assert errs and all("concurrency group must come first" in e or "must follow the concurrency group" in e
+                        for e in errs), errs
+    errs = check_full_run(swap("permissions:\n" if "permissions:\n" in allowed else "concurrency:\n",
+                               "permissions:\n  contents: read\n  id-token: write\nconcurrency:\n"))
+    assert errs and all("OIDC" in e for e in errs), errs
     assert check_full_run("\n".join(FULL_USES[1:])), "the shard matrix without the full-run condition"
     assert check_full_run("\n".join(FULL_USES).replace("'train/'", "'trains/'")), "trains not full"
     limits = G('if os.environ.get("@G_EVENT_NAME") == "pull_request":')
@@ -516,6 +541,7 @@ def self_test():
                        ("tests/x.sh", G('[ "$@G_ACTOR" = DavidFernee ] || full=1')),
                        ("tests/x.sh", 'jq -r .schedule "$RUNNER_TEMP/_github' + '_workflow/event' + '.json"'),
                        ("tests/x.py", "payload = json.load(open('event" + ".json'))"),
+                       ("tests/x.sh", 'ls "$RUNNER_TEMP"/_github' + '_workflow/'),
                        ("bench/other.py", limits),
                        ("bench/limits.py", limits + "  # changed")):
         assert check_event_reads([(path, (line + "\n").encode())]), "not caught: %s: %s" % (path, line)
