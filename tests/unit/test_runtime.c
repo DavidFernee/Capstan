@@ -1345,20 +1345,37 @@ static void test_gc_collector_frame_not_a_root(void) {
    a root of the collection that allocation starts: the allocator's entry frame spills it. The
    object is reached only through the register (its address is otherwise kept disguised). */
 #if defined(__x86_64__) || defined(__aarch64__)
+/* Two callee-saved registers, so that a register the entry happens to save for its own use
+   cannot make the test pass by chance (review of #1191). */
 #if defined(__x86_64__)
 #define HELD_REG "rbx"
+#define HELD_REG2 "r12"
 #else
 #define HELD_REG "x19"
+#define HELD_REG2 "x28"
 #endif
-__attribute__((noinline)) static uintptr_t held_in_register_across_allocation(uintptr_t disguised, int keep) {
-    register uintptr_t held __asm__(HELD_REG) = disguised ^ COLLECTOR_WORD_MASK;
-    __asm__ __volatile__("" : "+r"(held));      /* the only copy is in the register */
-    if (!keep) held = 0;                        /* the control: nothing holds it */
-    __asm__ __volatile__("" : "+r"(held));
-    clear_stack_below();
-    allocate_small_to_collect();                /* collects: stress is 1 */
-    __asm__ __volatile__("" : "+r"(held));
-    return held ^ COLLECTOR_WORD_MASK;          /* disguised again before it is returned */
+__attribute__((noinline)) static uintptr_t held_in_register_across_allocation(uintptr_t disguised, int keep, int which) {
+    uintptr_t out;
+    if (which == 0) {
+        register uintptr_t held __asm__(HELD_REG) = disguised ^ COLLECTOR_WORD_MASK;
+        __asm__ __volatile__("" : "+r"(held));  /* the only copy is in the register */
+        if (!keep) held = 0;                    /* the control: nothing holds it */
+        __asm__ __volatile__("" : "+r"(held));
+        clear_stack_below();
+        allocate_small_to_collect();            /* collects: stress is 1 */
+        __asm__ __volatile__("" : "+r"(held));
+        out = held ^ COLLECTOR_WORD_MASK;      /* disguised again before it leaves the register */
+    } else {
+        register uintptr_t held2 __asm__(HELD_REG2) = disguised ^ COLLECTOR_WORD_MASK;
+        __asm__ __volatile__("" : "+r"(held2));
+        if (!keep) held2 = 0;
+        __asm__ __volatile__("" : "+r"(held2));
+        clear_stack_below();
+        allocate_small_to_collect();
+        __asm__ __volatile__("" : "+r"(held2));
+        out = held2 ^ COLLECTOR_WORD_MASK;
+    }
+    return out;
 }
 
 __attribute__((noinline)) static int disguised_bytes_intact(uintptr_t disguised) {
@@ -1370,23 +1387,25 @@ static void test_gc_register_root_at_allocator_entry(void) {
     size_t n = cap_class_size[CAP_NCLASS - 1] * 4 + 1000;
     long stress = cap_gc.stress, count = cap_gc.stress_count;
     cap_gc_collect();
-    /* Held in the register: kept, and intact. */
-    uintptr_t d = dropped_large_object(n);
-    cap_gc.stress = 1;
-    cap_gc.stress_count = 0;
-    uintptr_t back = held_in_register_across_allocation(d, 1);
-    cap_gc.stress = 0;
-    CHECK(back == d);
-    CHECK(large_object_present(d));
-    CHECK(disguised_bytes_intact(d));
-    /* The control, the same with the register cleared first: freed, so it was the register
-       that kept the object above. */
-    uintptr_t e = dropped_large_object(n);
-    cap_gc.stress = 1;
-    cap_gc.stress_count = 0;
-    (void)held_in_register_across_allocation(e, 0);
-    cap_gc.stress = 0;
-    CHECK(!large_object_present(e));
+    for (int which = 0; which < 2; which++) {
+        /* Held in the register: kept, and intact. */
+        uintptr_t d = dropped_large_object(n);
+        cap_gc.stress = 1;
+        cap_gc.stress_count = 0;
+        uintptr_t back = held_in_register_across_allocation(d, 1, which);
+        cap_gc.stress = 0;
+        CHECK(back == d);
+        CHECK(large_object_present(d));
+        CHECK(disguised_bytes_intact(d));
+        /* The control, the same with the register cleared first: freed, so it was the register
+           that kept the object above. */
+        uintptr_t e = dropped_large_object(n);
+        cap_gc.stress = 1;
+        cap_gc.stress_count = 0;
+        (void)held_in_register_across_allocation(e, 0, which);
+        cap_gc.stress = 0;
+        CHECK(!large_object_present(e));
+    }
     cap_gc.stress = stress;
     cap_gc.stress_count = count;
 }
