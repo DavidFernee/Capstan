@@ -24,6 +24,9 @@ The lists come from the Makefile and nowhere else:
                 passes --seachest-tests (PRIV_SEACHEST_INTERNAL only);
   --seachest-tests     Seachest's own tests: its internals, test services, clock and jitter
                 controls in a build that passes --seachest-tests (PRIV_SEACHEST_TESTS only);
+  --seachest-test-services  tests that need only Seachest's test services (its known-answer-test
+                handle), not its internals, in a build that passes --seachest-tests
+                (PRIV_SEACHEST_TEST_SERVICES only; the test table only);
   --net-receive        the network library and its tests: tcp_receive() and udp_receive()
                 (PRIV_NET_RECEIVE only);
   --dependencies       the modules the --file-bytes and --json-text modules use: pinned so that
@@ -60,9 +63,11 @@ PRIV_CSOURCE, PRIV_FILE_BYTES, PRIV_JSON_TEXT = 1, 2, 4
 PRIV_ALL = PRIV_CSOURCE | PRIV_FILE_BYTES | PRIV_JSON_TEXT
 PRIV_SEACHEST_INTERNAL, PRIV_SEACHEST_TESTS = 8, 16     # compiler/checker.cap, seachest_internals_granted
 PRIV_NET_RECEIVE, PRIV_DEPENDENCY = 32, 64           # raw network receive; a pinned dependency, no privilege
+PRIV_SEACHEST_TEST_SERVICES = 128                    # Seachest's test services alone, not its internals
 GROUPS = {"--compiler": PRIV_ALL, "--file-bytes": PRIV_FILE_BYTES, "--json-text": PRIV_JSON_TEXT,
           "--seachest-compiler": PRIV_SEACHEST_INTERNAL, "--seachest-tests": PRIV_SEACHEST_TESTS,
           "--net-receive": PRIV_NET_RECEIVE, "--dependencies": PRIV_DEPENDENCY,
+          "--seachest-test-services": PRIV_SEACHEST_TEST_SERVICES,
           "--test-modules": PRIV_ALL << 8, "--net-receive-tests": PRIV_NET_RECEIVE << 8}
 
 

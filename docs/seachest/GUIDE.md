@@ -117,9 +117,11 @@ practice:
 - **native build, `seachest_open()`:** approved;
 - **C build:** never approved. A C build could never be the validated module, because there
   is no sealed image to check;
-- **`seachest_open_known_answer_test(entropy, nonce)`:** never approved. That handle seeds
-  its DRBG from caller bytes so tests are reproducible, and it reports itself as a test
-  handle;
+- **`seachest_open_known_answer_test(entropy, nonce)`:** never approved, and for tests only. That
+  handle seeds its DRBG from caller bytes so tests are reproducible, and it reports itself as a
+  test handle. Only Seachest's pinned tests, built with `--seachest-tests` by the test toolchain,
+  may open it (CWE-489): an ordinary program cannot, so no program's keys come from entropy it
+  chose;
 - **parameters outside those validated:** not approved, though the service still answers.
   The one-step KDF and HKDF are approved with 28 to 8,192 bytes of shared secret and at
   most 256 bytes of output. PBKDF2 is approved with an 8–128-byte password, a 16–512-byte salt, at most
