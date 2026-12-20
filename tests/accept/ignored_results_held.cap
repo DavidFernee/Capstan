@@ -1,0 +1,94 @@
+// spec: types.enum types.optional decl.try stmt.assign stmt.match
+// Decision 5 of 11 December 2026 (CWE-252): a call's Result, enum or optional enum held in a
+// variable must be read on every path before it is lost. Each of these does, and is accepted.
+enum Result<T, E> { Ok(T value), Err(E error) }
+enum Step { Again, Done }
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+Saved? maybe_save(int n) {
+    if (n < 0) { return none; }
+    return save(n);
+}
+Result<Saved, string> checked_save(int n) {
+    if (n > 100) { return Result.Err("too large"); }
+    return Result.Ok(save(n));
+}
+Step step(int i) {
+    if (i >= 3) { return Step.Done; }
+    return Step.Again;
+}
+string describe(Saved s) {
+    match (s) {
+        case Written { return "written"; }
+        case Unchanged { return "unchanged"; }
+    }
+}
+Result<int, string> attempt(int i) {
+    if (i < 2) { return Result.Err("busy"); }
+    return Result.Ok(i * 10);
+}
+int retry() {
+    int i = 0;
+    Result<int, string> r = attempt(i);
+    while (true) {
+        match (r) {
+            case Ok(v) { return v; }
+            case Err(e) { println("retry: " + e); }
+        }
+        i += 1;
+        r = attempt(i);
+    }
+}
+// Passing a result to a function is a use the program wrote.
+void record(Saved s) { println("recorded " + describe(s)); }
+int main() {
+    // Assigned, then read.
+    Saved r = Saved.Unchanged;
+    r = save(1);
+    println("assigned: " + describe(r));
+    // Read, then replaced, then read again.
+    Saved t = save(-1);
+    println("first: " + describe(t));
+    t = save(2);
+    println("second: " + describe(t));
+    // Loop-carried state: the condition reads what the body stores.
+    int i = 0;
+    Step s = step(i);
+    while (s == Step.Again) {
+        i += 1;
+        s = step(i);
+    }
+    println($"steps: {i}");
+    // An optional enum, unwrapped and read.
+    if (let m = maybe_save(5)) { println("maybe: " + describe(m)); }
+    Saved? o = maybe_save(-1);
+    if (let m2 = o) { println("held: " + describe(m2)); } else { println("held: none"); }
+    // A case binding of the enum a Result carries, read.
+    match (checked_save(1)) {
+        case Ok(v) { record(v); }
+        case Err(e) { println(e); }
+    }
+    // Choose, then call: the result is read on every path.
+    int k = 3;
+    if (i > 100) { k = -1; }
+    Saved b = save(k);
+    println("chosen: " + describe(b));
+    // Read, then replace, then read again.
+    Saved c = save(4);
+    string first = describe(c);
+    if (i > 2) { c = save(-1); }
+    println("reread: " + first + " " + describe(c));
+    // A retry loop: the result is read at the top of each round, and the loop is left only
+    // after reading it.
+    println($"retried: {retry()}");
+    // A built-in method's result is an element, not a call's result: dropping one that came
+    // from no call (Saved.Written here) is allowed.
+    List<Saved> xs = new List<Saved>();
+    xs.push(Saved.Written);
+    xs.pop();
+    println($"left: {xs.len()}");
+    return 0;
+}

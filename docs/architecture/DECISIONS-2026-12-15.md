@@ -1,0 +1,57 @@
+# Decisions of 15 December 2026
+
+David Fernée made these decisions in his conversation with the Claude review session on
+15 December 2026 (times are Melbourne, UTC+11). Each is recorded here in the same turn.
+
+1. **Merge #1143 now; close the storing-helper gap in an immediate follow-up** (09:02). The
+   follow-up is #1155, stacked on #1143.
+2. **The review session may reduce the native compiler's peak heap** (10:54), keeping the
+   64 MiB self-compilation budget (N5).
+3. **The 64 MiB N5 budget stays for now** (13:09). The production ceiling is decided after the
+   native compiler's heap profile is measured. The proposal is a reviewed ceiling with headroom,
+   plus a per-pull-request check against regressions.
+4. **ASLR and DEP are mandatory** (13:32): "Capstan cannot run without ASLR or DEP, nor any
+   compiled programs." This applies to the toolchain and to every program it compiles, on every
+   supported platform. Enforcement makes running without them inexpressible: a program never
+   runs with address-space randomisation turned off or with any memory both writable and
+   executable.
+   - The ASLR-off runs used earlier to diagnose the generational heap-limit flake were
+     diagnostic only. Under this decision such a run is refused at start-up.
+5. **A library without DEP can never be called by a Capstan executable** (13:34). No library
+   that asks for an executable stack or has a writable and executable segment is loaded, linked
+   or called. This covers the system libraries a program is linked against now, and any library
+   loading the language gains later.
+6. **Full randomisation or no Capstan** (13:59). On Linux, `/proc/sys/kernel/randomize_va_space`
+   must be 2. At 1 the heap is not randomised, so a program refuses to run there, as it does at 0.
+7. **The merge train runs as a GitHub Action** (15:01). The workflow (#1164) acts with a
+   fine-grained token of DavidFernee held as an environment secret, `MERGE_TRAIN_TOKEN`, in an
+   environment `merge-train` limited to `main`. Once David has created them, together with a
+   ruleset on `main` that blocks force-pushes and deletion, #1164 is merged directly after an
+   independent review (a workflow change cannot ride a train). From then on, sessions run the
+   tool only with `--dry-run`.
+8. **Approvals keep their meaning** (19:56). A pull request stays approved when its head is the
+   approved commit plus clean merges of main. The train runs the full CI on the merged result.
+
+Decisions 9–12 come from the independent review of the ASLR and DEP pull requests
+(#1160–#1162). David accepted the review session's recommendations at 19:56, on the ground that
+the language is more secure and robust as a result. These restrictions govern how a program is
+run and inspected, not what it can express.
+
+9. **Someone who controls the environment is in scope.** A library injected with `LD_PRELOAD`,
+   `LD_AUDIT` or `DYLD_INSERT_LIBRARIES` runs before the start-up check and can defeat it, so:
+   - on Linux, Capstan programs are static position-independent executables (static-pie, built
+     against musl), with no dynamic loader, so nothing can be preloaded and no library is ever
+     loaded;
+   - on macOS, programs use the hardened runtime, under which dyld ignores injected libraries.
+10. **Native executables become position-independent next.** Their code and data load at fixed
+    addresses (spec Annex E.1.2). That is recorded as a deviation until it is fixed, and making
+    them position-independent is the native backend's next priority, ahead of the performance
+    work.
+11. **A route with no start-up check produces no program.** The CCAM `capstan native` route and
+    `--direct` refuse to produce an executable until their runtime has the check.
+12. **No switch turns the check off; the tools fit the rule.**
+    - Valgrind cannot run a Capstan program, because its code cache is writable and executable.
+      The nightly instruction-count gate is replaced by Capstan's own deterministic counters
+      (allocations, collections) and timed runs.
+    - `capstan debug` starts gdb with randomisation left on, and `capstan profile` wraps `perf`.
+    - Every refusal message says how to fix the environment.

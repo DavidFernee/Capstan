@@ -1,0 +1,11 @@
+// expect: error[CWE-862]: policy 'CanEdit' is evaluated only by authorize
+// spec: auth.policy
+// Decision 4 of 14 December 2026: an interface method, reached through a bound, is not a policy.
+struct User { int id; }
+struct Doc { int owner; }
+policy CanEdit(User u, Doc d) { return u.id == d.owner; }
+test "deny" { assert_denied CanEdit(new User{id: 1}, new Doc{owner: 2}); }
+interface Edits<T> { bool edits(T self, Doc d); }
+impl Edits<User> for User { bool edits(User self, Doc d) { return CanEdit(self, d); } }
+bool probe<T: Edits<T>>(T who, Doc d) { return who.edits(d); }
+int main() { if (probe(new User{id: 1}, new Doc{owner: 1})) { return 1; } return 0; }

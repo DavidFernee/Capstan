@@ -45,8 +45,13 @@ first `?` except literals, names, enum values without payload expressions, field
 and `!` applied to those. In particular no call, arithmetic operator or index shall come
 before it in the order of evaluation (§13.2).
 
-NOTE The reference implementation reports violations of the constraints of this clause as
+NOTE The reference implementation reports violations of the constraints above as
 `CAP-TRY`.
+
+If `T` is an enum type (§7.5), `e?` shall not be an expression statement by itself: the
+statement would discard the value `e?` takes out of `Ok` (§12.4). The reference implementation
+reports a violation as `CWE-252`. If `T` is not an enum type, `e?;` is allowed and propagates
+an `Err`.
 
 ### Semantics
 

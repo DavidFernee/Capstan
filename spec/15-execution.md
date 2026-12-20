@@ -8,8 +8,11 @@ declarations (§7.3). It then calls the entry point, `main` (§7.6), with no arg
 ## 15.2 Finishing
 
 A program *finishes* when the call of `main` completes. It reports a status to its environment:
-the value returned, if the result type of `main` is `int`, and 0 if it is `void`. How an `int`
-status is represented to the environment is implementation-defined (§C.1).
+the value returned, if the result type of `main` is `int`, and 0 if it is `void`. The status is
+in the range 0 to 255: if `main` returns a value outside it, the program does not finish but
+stops with `CWE-681` (§15.3, §B.2), because an environment that keeps only part of the value
+could see a different status, such as 0 for 256. How a status is represented to the
+environment is implementation-defined (§C.1).
 
 ## 15.3 Stops
 
@@ -54,3 +57,5 @@ Two stops concern resources rather than the operation being evaluated:
 {{example: stop_call_depth.cap}}
 
 {{example: stop_storage.cap}}
+
+{{example: stop_main_status.cap}}
