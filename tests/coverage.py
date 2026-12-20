@@ -204,13 +204,17 @@ def gcov_json_lines(objdir, gcda, sources, counts):
     return observed
 
 
-def coverage_cc(d):
+def coverage_cc(d, exact=False):
     """A C compiler command that instruments what it builds, with its profile files in d
-    under unique names, for workloads that build and run programs of their own."""
-    cc = os.path.join(d, "coverage-cc")
+    under unique names, for workloads that build and run programs of their own. With exact, it
+    also compiles at -O0 whatever optimisation the workload asks for: gcov attributes optimised
+    code to source lines unreliably (a line that ran is reported as never run), so a workload
+    that builds at -O2 and does not test optimisation itself is measured at -O0."""
+    cc = os.path.join(d, "coverage-cc" + ("-exact" if exact else ""))
+    tail = " + ['-O0']" if exact else ""
     with open(cc, "w") as stream:
         stream.write(f"#!{sys.executable} -I\nimport os, sys, uuid\n"
-                     f"os.execvp({GCC!r}, [{GCC!r}, '--coverage', '-dumpdir', os.path.join({d!r}, 'k' + uuid.uuid4().hex + '-')] + sys.argv[1:])\n")
+                     f"os.execvp({GCC!r}, [{GCC!r}, '--coverage', '-dumpdir', os.path.join({d!r}, 'k' + uuid.uuid4().hex + '-')] + sys.argv[1:]{tail})\n")
     os.chmod(cc, 0o700)   # owner only: the wrapper is run by this process alone
     return cc
 
@@ -333,6 +337,12 @@ def compiler(work, counts, branches=None):
                          + [p for a in args for p in (sorted(glob.glob(os.path.join(ROOT, a))) or [os.path.join(ROOT, a)])],
                          timeout=3000, cwd=ROOT)
     concurrency_queries(exe, work)
+    # The policy analysis's budgets, per assertion and for the whole compilation (tests/run.sh
+    # gives the compiler 10 s a case; the instrumented one is slower, so 300 s here).
+    r = checked_workload("tests/unit/policy_budget.py (instrumented compiler)",
+                         [sys.executable, "-I", os.path.join(ROOT, "tests/unit/policy_budget.py"), exe, os.path.join(work, "chain.cap"), "300"],
+                         timeout=3000, cwd=ROOT)
+    expect_output("tests/unit/policy_budget.py", r, ("pass  policy analysis budget",))
     # validate_name() and validate_path() in the compiler against the C runtime, stage 0 and the
     # rule as written, as tests/run.sh runs it (with the pinned UCD's Python where CI provides one).
     # Its C programs are built with the instrumenting C compiler, into the runtime group's shared
@@ -341,7 +351,7 @@ def compiler(work, counts, branches=None):
     r = checked_workload("tests/unit/path_names_agree.py (instrumented compiler)",
                          [ucd_py, "-I", os.path.join(ROOT, "tests/unit/path_names_agree.py"), ROOT, exe]
                          + (["--native"] if platform.system() == "Linux" and platform.machine() == "x86_64" else []),
-                         timeout=3000, env=dict(os.environ, CC=coverage_cc(shared_runtime_dir(work))), cwd=ROOT)
+                         timeout=3000, env=dict(os.environ, CC=coverage_cc(shared_runtime_dir(work), exact=True)), cwd=ROOT)
     expect_output("tests/unit/path_names_agree.py", r, ("literals in the compiler", "and the rule over unicodedata"))
     gcov_lines(d, counts, branches)
     production_compiler(work, counts, branches)
@@ -407,6 +417,7 @@ def concurrency_queries(exe, work):
     chains = os.path.join(blocks, "long_chains.cap")
     probes += [(["check", "--blocks-as-actor", "deep_wait", chains], 1, "which calls w7(), and so on; an actor must never wait"),
                (["check", "--blocks-as-actor", "deep_read", chains], 1, "which calls r7(), and so on); any code can store a closure into it"),
+               (["check", "--blocks-as-actor", "reads_plain", chains], 0, ""),
                (["check", "--blocks-as-actor", "nosuch", table], 1, "--blocks-as-actor: the program has no function 'nosuch'"),
                (["check", "--blocks-as-main-new", "nosuch", table], 1, "--blocks-as-main-new: the program has no function 'nosuch'"),
                (["check", "--const-reads-as-actor", "nosuch", ctable], 1, "--const-reads-as-actor: the program has no function 'nosuch'")]
@@ -488,6 +499,7 @@ LIBRARY_SCENARIOS = tuple([os.path.join(ROOT, f) for f in files] for files in (
 _FRONT = ("compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "compiler/checker.cap")
 COMPILER_UNIT_TESTS = tuple([f if f.startswith("--") else os.path.join(ROOT, f) for f in files] for files in (
     ("compiler/ast.cap", "tests/unit/ast_diagnostics.cap"),
+    _FRONT + ("tests/unit/sendable_fail_closed.cap",),
     ("--privileged-tests",) + _FRONT + ("verification/ccam_aggregate_native_record_lowering_tests.cap",),   # as tests/run.sh
     _FRONT + ("verification/ccam_aggregate_checked_source_tests.cap",),
     _FRONT + ("verification/ccam_lowering.cap",),
@@ -592,6 +604,7 @@ def runtime(work, counts, branches=None):
     checked_workload("runtime unit execution", [unit], cwd=d)
     # The suite's library checkers build and run their own programs.
     cc = coverage_cc(d)
+    cc_exact = coverage_cc(d, exact=True)   # for the host-directory checkers, which build at -O2
     for script in RUNTIME_CHECKERS:
         checked_workload(script, [sys.executable, "-I", os.path.join(ROOT, script), capstanc, cc] + FLAGS,
                          timeout=3000, cwd=ROOT)
@@ -600,7 +613,7 @@ def runtime(work, counts, branches=None):
             WORKLOADS.append({"label": " ".join((script,) + options), "status": "excluded", "reason": "Linux only"})
             continue
         r = checked_workload(" ".join((script,) + options), [sys.executable, "-I", os.path.join(ROOT, script), ROOT] + list(options),
-                             timeout=3000, env=dict(os.environ, CC=cc), cwd=ROOT)
+                             timeout=3000, env=dict(os.environ, CC=cc_exact), cwd=ROOT)
         expect_output(script, r, markers)
         if b"this volume folds names itself" in r.stdout:
             raise ValueError(f"{script}: the volume folds names, so the simulated folding lookups did not run")
@@ -614,6 +627,27 @@ def runtime(work, counts, branches=None):
         r = checked_workload(label + " (instrumenting C compiler)", [sys.executable, "-I", os.path.join(ROOT, label)] + args,
                              timeout=3000, env=dict(os.environ, CC=cc), cwd=ROOT)
         expect_output(label, r, (marker,))
+    # The compiler's witnesses of refusal against the built tests (tests/run.sh, "policy
+    # witnesses"): where the compiler finds an assert_denied granted, the test built from the file,
+    # its policies rewritten as functions, must fail when run.
+    for i, f in enumerate(sorted(glob.glob(os.path.join(ROOT, "tests/reject/witness_granted_*.cap")))):
+        label = os.path.relpath(f, ROOT)
+        wcap, wc, wexe = os.path.join(d, f"wg{i}.cap"), os.path.join(d, f"wg{i}.c"), os.path.join(d, f"wg{i}")
+        checked_workload(label + " as functions", [sys.executable, "-I", os.path.join(ROOT, "tests/fuzz/policy_functions.py"), f, wcap], cwd=ROOT)
+        checked_workload(label + " Capstan test build", [capstanc, "test", "-o", wc, wcap])
+        checked_workload(label + " host build", [GCC] + FLAGS + [wc, "-o", wexe], cwd=d)
+        r = checked_workload(label + " test run", [wexe], allowed=(1,), cwd=d)
+        if b"FAIL  denied" not in r.stdout:
+            raise ValueError(f"{label}: the built test did not fail its denial: {r.stdout[-500:]!r}")
+    # Faults made from outside the program: stdout on /dev/full, system calls failing under a
+    # seccomp filter, /dev/urandom missing in a mount namespace (as tests/run.sh, Linux only).
+    if platform.system() == "Linux":
+        r = checked_workload("tests/unit/runtime_faults.py (instrumenting C compiler)",
+                             [sys.executable, "-I", os.path.join(ROOT, "tests/unit/runtime_faults.py"), ROOT, capstanc, cc] + FLAGS,
+                             timeout=3000, cwd=ROOT)
+        expect_output("tests/unit/runtime_faults.py", r, ("pass  runtime faults",))
+    else:
+        WORKLOADS.append({"label": "tests/unit/runtime_faults.py", "status": "excluded", "reason": "Linux only"})
     checked_workload("tests/spec/examples_test.py (instrumenting C compiler)",
                      [sys.executable, "-I", os.path.join(ROOT, "tests/spec/examples_test.py"), capstanc, cc, RT], timeout=3000, cwd=ROOT)
     native_workspace(work, cc)

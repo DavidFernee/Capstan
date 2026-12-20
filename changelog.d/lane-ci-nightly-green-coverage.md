@@ -13,3 +13,14 @@
   builtins, routes and access conditions, interface impls, paths, `env_get()` in tests, ignored
   results in generic bodies, deep CSource text, and long chains in `--blocks-as-actor` reasons
   (`tests/blocks/long_chains.cap`, also checked by `tests/run.sh`).
+- Checker: branches no input can reach are removed (the "some path" mode of the results analysis,
+  and the struct-method branches of four analyses, which run after every such call has become a
+  plain call); behaviour is unchanged on every test program. Two diagnostics are corrected:
+  `--blocks-as-main-new` with a missing function names its own flag, and a `run()` argument nested
+  more than 64 joins deep is refused as nested too deeply to read, not as holding a NUL.
+- New `tests/unit/runtime_faults.py` (in `tests/run.sh` and the coverage run): the C runtime's
+  status when standard output is full, when `unlinkat()` or `mkdirat()` fail under a seccomp
+  filter, and its stop (103) without `/dev/urandom` in a mount namespace; a fault that cannot be
+  set up fails. New `tests/unit/sendable_fail_closed.cap`: types the sendable classification does
+  not know are NotSendable. `tests/unit/policy_budget.py` takes the policy-budget cases out of
+  `tests/run.sh` so the coverage run can use them too.

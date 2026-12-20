@@ -2,7 +2,9 @@
 // Concurrency A6/A9: the reasons given for a refusal follow the chain of calls, and a chain longer
 // than six calls ends with ", and so on" (tests/run.sh and tests/coverage.py check these).
 // deep_wait() waits seven calls down; deep_read() reads, seven calls down, a constant whose enum
-// payload can hold a function value. Each is refused as the behaviour of an actor.
+// payload can hold a function value. Each is refused as the behaviour of an actor. reads_plain()
+// reads a constant struct, and an enum, none of whose fields or payloads can hold a function value:
+// accepted.
 enum Step { Plain(int n), Call(fn(int) -> int f) }
 const List<Step> STEPS = new List<Step>();
 int asks() { if (let line = read_line(64)) { return line.len(); } return 0; }
@@ -20,4 +22,8 @@ int r4() { return r5(); }
 int r3() { return r4(); }
 int r2() { return r3(); }
 int deep_read() { return r2(); }
+enum Tag { Bare, Num(int n) }
+struct Pair { int a; Tag t; }
+const Pair PLAIN = new Pair{a: 1, t: Tag.Num(2)};
+int reads_plain() { match (PLAIN.t) { case Bare { return PLAIN.a; } case Num(n) { return n; } } }
 int main() { STEPS.push(Step.Plain(1)); return deep_wait() + deep_read(); }
