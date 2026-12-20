@@ -66,6 +66,7 @@ test "v0.2-M G2-4c: a claim to be Seachest, a library or a privileged module nee
     CCAMMDescriptor consts = t_record("Consts");
     ccam_m_add_field(consts, "int", false);
     consts.fields[0].private_to = "lib/vault";
+    t_constants_in(consts, "main");
     g.p.descriptors.push(consts);
     g.p.globals = "Consts";
     g.p.init = "init";
@@ -207,6 +208,7 @@ test "v0.2-M G2-4c: pinned code depends only on pinned code (review of #1133, P2
     Prog g = res_docs();
     CCAMMDescriptor consts = t_record("Consts");
     ccam_m_add_field(consts, "int", false);
+    t_constants_in(consts, "main");
     g.p.descriptors.push(consts);
     g.p.globals = "Consts";
     g.p.init = "init";
@@ -239,4 +241,27 @@ test "v0.2-M G2-4c: pinned code depends only on pinned code (review of #1133, P2
     g.p.functions[1].module = "main";
     g.p.functions[1].instructions[0] = ccam_m_const_i(1, 7);                  // reads no Doc
     assert(verdict(g.p) == "reserved_depends_on_unpinned");
+}
+
+test "v0.2-M G2-4c: no constant is declared in a reserved module (re-review, N2)" {
+    // Constants are set in init, outside every pin, so neither a constant of a reserved module
+    // nor a globals record in one is admitted until constants join their module's fragment.
+    Prog g = vault_in("main", false);
+    CCAMMDescriptor consts = t_record("Consts");
+    ccam_m_add_field(consts, "int", false);
+    t_constants_in(consts, "main");
+    consts.module = "lib/consts";
+    g.p.descriptors.push(consts);
+    g.p.globals = "Consts";
+    g.p.init = "init";
+    CCAMMFunction init = t_function("init", names("int", "", "", ""), 0, "void");
+    init.instructions.push(ccam_m_const_i(0, 1));
+    init.instructions.push(ccam_m_init_global(0, 0));
+    init.instructions.push(ccam_m_instr("ret_void"));
+    g.p.functions.push(init);
+    assert(verdict(g.p) == "reserved_constant");
+    g.p.descriptors[1].module = "main";
+    assert(verdict(g.p) == "ok");
+    g.p.descriptors[1].fields[0].module = "lib/consts";
+    assert(verdict(g.p) == "reserved_constant");
 }
