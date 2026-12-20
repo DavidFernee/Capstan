@@ -87,7 +87,8 @@ run and inspected, not what it can express.
     per-process map key that resists hash flooding (CWE-407); benchmarks are written so that their
     counts stay exact with it. The same holds for every build mode, released or not.
 20. **An out-of-range exit status is a fixed trap** (13:34). When `main` returns a status outside
-    0..255, the program stops with status 101, the fixed message "exit status outside 0..255" and
+    0..255, the program stops with status 101, a fixed message ("main returned an exit status
+    outside 0..255"; for `exit()`, "exit status outside 0..255", as the C runtime already gives) and
     CWE-681, on every route: the C runtime, the native backend and CCAM (G2-17 of
     `docs/proposals/CCAM-V02-M-AMENDMENT-1.md`, and `CCAM-V02-MANAGED.md`). This replaces the
     wording of decision 2 of 14 December ("check_failed with that diagnostic"): a program never
