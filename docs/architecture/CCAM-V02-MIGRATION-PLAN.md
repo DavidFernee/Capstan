@@ -198,13 +198,17 @@ question.
   refuses could validate:
   - outside Seachest, `exported` is set exactly when the declaration is `export`;
   - in Seachest (`seachest:*`), it is set unless the declaration is `private`, since Seachest's
-    files see each other's declarations; Seachest's test services (in `api.cap`,
-    `seachest_open_known_answer_test` and the `seachest_*_for_*test` names) are refused to
-    callers outside Seachest by name whatever their flag, and admitted only in the test
-    toolchain;
+    files see each other's declarations; this holds for constants as for functions and types;
+  - Seachest's test services (in `api.cap`, `seachest_open_known_answer_test` and the
+    `seachest_*_for_*test` names) are refused to callers outside Seachest by name whatever
+    their flag, and admitted only from the pinned Seachest test modules in the test toolchain;
+  - a function's CCAM name is its source name, or that name qualified with a prefix that ends in
+    `.` or `:`, the only separators; the validator tests a test service's name whole and after
+    the last `.` or `:`, so no other qualification may be used;
   - a variant record takes its enum's flag;
   - the generated binding policy `P$bound` takes P's flag, and so does `Grant<P>`;
-  - every constant (globals field) names its declaring module and takes its `export` flag.
+  - every constant (globals field) names its declaring module and takes the flag the same rule
+    gives: `export` outside Seachest, not `private` in Seachest.
 - **Open: the pinned compiler's use of Seachest's internals.** In the source, the pinned
   compiler modules that call Seachest's internals (`compiler/native.cap`,
   `compiler/seachest_pin.cap`, `compiler/privileged_pin.cap`) are granted them by their pinned
