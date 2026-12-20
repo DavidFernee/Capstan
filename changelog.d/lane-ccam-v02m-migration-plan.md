@@ -19,3 +19,8 @@
   visibility as well as private fields: a call to another module's non-exported function, a type
   naming another module's non-exported descriptor, and a call into a Seachest file other than
   `api.cap` from outside Seachest are refused.
+  After the re-review: the gaps list states the lowering's visibility obligations (how
+  `exported` is set inside and outside Seachest, for variants, `P$bound`, `Grant<P>` and
+  constants, and Seachest's test services), and records as open that CCAM grants nothing to the
+  pinned compiler modules that call Seachest's internals, so step 2's acceptance waits for a
+  grant keyed to the validator's pinned input (G2-15 option (c)).

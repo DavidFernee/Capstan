@@ -147,6 +147,7 @@ Prog consts() {
     CCAMMDescriptor d = t_record("Consts");
     ccam_m_add_field(d, "int", false);
     ccam_m_add_field(d, "bytes trusted", false);
+    t_constants_in(d, "main");
     g.p.descriptors.push(d);
     g.p.literals.push(ccam_m_ascii("hi"));
     g.p.globals = "Consts";
@@ -402,6 +403,7 @@ Prog one_global(List<CCAMMDescriptor> descs, string ft, List<string> init_regs, 
     for (int i = 0; i < descs.len(); i += 1) { g.p.descriptors.push(descs[i]); }
     CCAMMDescriptor d = t_record("Consts");
     ccam_m_add_field(d, ft, false);
+    t_constants_in(d, "main");
     g.p.descriptors.push(d);
     g.p.literals.push(ccam_m_ascii("hi"));
     g.p.globals = "Consts";
@@ -529,6 +531,7 @@ test "v0.2-M g1: a constant's object may change in sequential code, as SPEC allo
     Prog g = prog(none_list(), names("ref Ints", "int", "int", "int"), "int");
     g.p.descriptors.push(t_array("Ints", "int"));
     g.p.descriptors.push(rec1("Consts", "ref Ints", false));
+    t_constants_in(g.p.descriptors[g.p.descriptors.len() - 1], "main");
     g.p.globals = "Consts";
     g.p.init = "init";
     CCAMMFunction init = t_function("init", names("ref Ints", "int", "int", ""), 0, "void");

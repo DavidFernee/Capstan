@@ -120,7 +120,26 @@ declarations alone; the program supplies no lists of permitted functions:
   Seachest only through its public interface. The source's grant of Seachest's internals to
   the pinned compiler modules and Seachest's tests has no CCAM form, and CCAM grants none;
 - every variant group of a Seachest module is opaque, marked or not, so only Seachest builds
-  its results.
+  its results;
+- Seachest's **test services** in `seachest:api.cap` (`seachest_open_known_answer_test`, whose
+  caller's bytes seed the DRBG, and every `seachest_..._for_...test`, decided by name as the
+  source checker decides them) are refused to every caller outside Seachest, whatever their flag
+  (`seachest_test_service`; the source's CWE-489). The source admits Seachest's pinned tests in a
+  `--seachest-tests` build; CCAM admits only a `test` function under the test toolchain's pins
+  (G2-4c), and none before them;
+- every **constant** (a field of the globals record) names the module that declares it and
+  whether it exports it; a private constant (`private_to`) is private to that module and not
+  exported, and no other record's field names a module (`invalid_field_module`,
+  `invalid_privacy`). `get_global` of a constant another module does not export is
+  `private_constant`, and of a constant of a Seachest file other than `api.cap` from outside
+  Seachest `seachest_internal`; a constant's type is checked in its declaring module.
+
+**The lowering's obligations.** The validator reads visibility only from these declarations, so
+the lowering must set them as the source decides: `exported` outside Seachest exactly when the
+declaration is `export`, and in Seachest unless it is `private` (Seachest's files see each
+other's declarations); a variant record takes its enum's flag; the generated `P$bound` and
+`Grant<P>` take P's flag; and every constant names its declaring module and takes its `export`
+flag. Seachest's test services are refused by name whatever their flag.
 
 **Roles and grants (G2-4b, G2-5).** A function may carry a role: `policy`, `protected` or
 `authorize` (each of the last two naming its policy P), or `test`. A record may be the grant of a
