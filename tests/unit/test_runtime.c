@@ -1281,11 +1281,15 @@ static void test_gc_stack_bounds(void) {
    as a root. The test plants the address of a dropped large object there (the collector keeps
    it in a volatile local for the whole collection). Two checks:
      - structural, in every build: the collection's stack scan began above the planted word;
-     - observed: the object is freed.
-   The observation once failed under ASan with gcc 15 (and reproduces with gcc 13 and 14 at -O0
-   under ASan): the stale address was in the part of the entry's jmp_buf that setjmp does not
-   write, which cap_gc_alloc_collecting now clears first. The structural check alone would not
-   notice a scan that records the base but begins elsewhere; the observation does.
+     - observed: the object is freed. In a build without ASan, exactly that. Under ASan, the test
+       cannot clear the stack below itself (ASan's redzones are never written), so the
+       allocator's entry frames can keep a stale copy of the address in their padding, which is
+       not cleared (#1192). There the object must be freed, or kept only by a word between the
+       scan base and the test's own frame; the collector records which word kept it
+       (cap_gc_test_watch). Seen on CI with gcc 15 -O1 under ASan, after the entry's jmp_buf was
+       cleared (cap_gc_alloc_collecting).
+   The structural check alone would not notice a scan that records the base but begins
+   elsewhere; the observation does, in every build.
    A collection started directly (cap_gc_collect, no allocator entry) still scans its own frame,
    which only keeps more alive. */
 #define COLLECTOR_WORD_MASK ((uintptr_t)0x5a5a5a5a5a5a5a5aULL)
@@ -1299,6 +1303,31 @@ __attribute__((noinline)) static int large_object_present(uintptr_t disguised) {
     for (size_t i = 0; i < cap_gc.nlarge; i++)
         if ((uintptr_t)cap_gc.large[i].base == base) return 1;
     return 0;
+}
+
+/* Watch the large object with this disguised address (n bytes): the collector records the first
+   scanned word that points into it. Out of line, like the other helpers. */
+__attribute__((noinline)) static void watch_disguised(uintptr_t disguised, size_t n) {
+    cap_gc_test_watch = disguised ^ COLLECTOR_WORD_MASK;
+    cap_gc_test_watch_end = cap_gc_test_watch + n;
+    cap_gc_test_watch_hit = 0;
+}
+
+/* After a collection the allocator started: the watched object is freed, or (under ASan only) it
+   was kept by a word between the collection's scan base and the frame at test_frame, in the
+   allocator's entry frames (#1192). Never by a word below the base, or anywhere else. */
+static void check_freed_or_entry_residual(uintptr_t disguised, uintptr_t test_frame, int line) {
+    checks++;
+    int present = large_object_present(disguised);
+    uintptr_t hit = cap_gc_test_watch_hit, base = (uintptr_t)cap_gc_test_scan_base;
+    cap_gc_test_watch = cap_gc_test_watch_end = cap_gc_test_watch_hit = 0;
+    if (!present) return;
+#if defined(CAP_ASAN)
+    if (base && hit >= base && hit < test_frame) return;
+#endif
+    failures++;
+    fprintf(stderr, "FAIL %s:%d: dropped object kept; word at base%+lld (test frame at base%+lld)\n",
+            __FILE__, line, base && hit ? (long long)(hit - base) : 0LL, base ? (long long)(test_frame - base) : 0LL);
 }
 
 /* Overwrite the stack below the caller, where frames that are gone can still hold a real
@@ -1321,6 +1350,7 @@ __attribute__((noinline)) static void allocate_small_to_collect(void) {
 }
 
 static void test_gc_collector_frame_not_a_root(void) {
+    volatile char test_frame = 0;
     size_t n = cap_class_size[CAP_NCLASS - 1] * 4 + 1000;      /* a large object */
     long stress = cap_gc.stress, count = cap_gc.stress_count;
     cap_gc_collect();
@@ -1328,6 +1358,7 @@ static void test_gc_collector_frame_not_a_root(void) {
     collector_word_disguised = dropped_large_object(n);
     CHECK(large_object_present(collector_word_disguised));
     cap_gc_test_collector_word_hook = plant_collector_word;
+    watch_disguised(collector_word_disguised, n);
     cap_gc.stress = 1;
     cap_gc.stress_count = 0;
     clear_stack_below();
@@ -1336,7 +1367,7 @@ static void test_gc_collector_frame_not_a_root(void) {
     cap_gc_test_collector_word_hook = NULL;
     CHECK(cap_gc_test_scan_base != NULL);
     CHECK(cap_gc_test_collector_word_at < (uintptr_t)cap_gc_test_scan_base);
-    CHECK(!large_object_present(collector_word_disguised));
+    check_freed_or_entry_residual(collector_word_disguised, (uintptr_t)&test_frame, __LINE__);
     CHECK(cap_gc_entry_low == NULL);
     /* Started directly, with no allocator entry: scanned from the collector's own frame, the
        planted word keeps the object (the conservative fallback); the next collection frees it. */
@@ -1393,6 +1424,7 @@ __attribute__((noinline)) static int disguised_bytes_intact(uintptr_t disguised)
 }
 
 static void test_gc_register_root_at_allocator_entry(void) {
+    volatile char test_frame = 0;
     size_t n = cap_class_size[CAP_NCLASS - 1] * 4 + 1000;
     long stress = cap_gc.stress, count = cap_gc.stress_count;
     cap_gc_collect();
@@ -1409,11 +1441,12 @@ static void test_gc_register_root_at_allocator_entry(void) {
         /* The control, the same with the register cleared first: freed, so it was the register
            that kept the object above. */
         uintptr_t e = dropped_large_object(n);
+        watch_disguised(e, n);
         cap_gc.stress = 1;
         cap_gc.stress_count = 0;
         (void)held_in_register_across_allocation(e, 0, which);
         cap_gc.stress = 0;
-        CHECK(!large_object_present(e));
+        check_freed_or_entry_residual(e, (uintptr_t)&test_frame, __LINE__);
     }
     cap_gc.stress = stress;
     cap_gc.stress_count = count;
@@ -1424,6 +1457,42 @@ static void test_gc_register_root_at_allocator_entry(void) {
     failures++;
 }
 #endif
+
+/* Fill the stack below the caller with this address, as frames that held it would leave it. */
+__attribute__((noinline)) static void fill_stack_below(uintptr_t disguised) {
+    volatile uintptr_t area[512];
+    for (size_t i = 0; i < sizeof area / sizeof area[0]; i++) area[i] = disguised ^ COLLECTOR_WORD_MASK;
+}
+
+/* The allocator's entry frames are allocated over stack that earlier, deeper frames used. With
+   that stack full of a dropped object's address, an allocation that collects may keep the object
+   only through a word of the entry frames' padding, which is not cleared (#1192), and never
+   through the entry's jmp_buf, which setjmp writes only in part and the entry clears first
+   (cap_gc_alloc_collecting). */
+static void test_gc_entry_frames_over_stale_stack(void) {
+    volatile char test_frame = 0;
+    size_t n = cap_class_size[CAP_NCLASS - 1] * 4 + 1000;
+    long stress = cap_gc.stress, count = cap_gc.stress_count;
+    cap_gc_collect();
+    uintptr_t d = dropped_large_object(n);
+    watch_disguised(d, n);
+    cap_gc.stress = 1;
+    cap_gc.stress_count = 0;
+    fill_stack_below(d);
+    allocate_small_to_collect();
+    cap_gc.stress = 0;
+    uintptr_t hit = cap_gc_test_watch_hit, base = (uintptr_t)cap_gc_test_scan_base;
+    uintptr_t regs = cap_gc_test_entry_regs;
+    cap_gc_test_watch = cap_gc_test_watch_end = cap_gc_test_watch_hit = 0;
+    CHECK(base != 0 && regs >= base);
+    if (large_object_present(d)) {
+        CHECK(hit >= base && hit < (uintptr_t)&test_frame);         /* in the entry frames */
+        CHECK(!(hit >= regs && hit < regs + sizeof(jmp_buf)));      /* not in the jmp_buf */
+    }
+    cap_gc_collect();
+    cap_gc.stress = stress;
+    cap_gc.stress_count = count;
+}
 
 #define CAP_NLARGE_SECRETS 16
 static uintptr_t large_secret_addrs[CAP_NLARGE_SECRETS];
@@ -2489,6 +2558,7 @@ int main(void) {
     test_gc_stack_bounds();
     test_gc_collector_frame_not_a_root();
     test_gc_register_root_at_allocator_entry();
+    test_gc_entry_frames_over_stale_stack();
     test_secret_page_free_stack();
     test_gc_release();
     test_gc_reuse_released();
