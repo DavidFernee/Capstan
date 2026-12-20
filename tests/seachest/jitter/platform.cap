@@ -1,0 +1,53 @@
+// spec: builtins.crypto
+// Built with --seachest-tests by tests/seachest/jitter/check.py: the min-entropy Seachest
+// credits per noise sample on each platform (lib/seachest/selftest.cap, sc_entropy_h) and
+// every value derived from it. A test build may read both tables (sc_entropy_h_for); a
+// program cannot, and no program can choose which one its own platform uses. Prints:
+//
+//   platform <seachest_darwin()> h <sc_entropy_h()>
+//   table <darwin> h <H> rct <cutoff> apt <cutoff> per-block <samples> short <bytes> block <SHA-512 hex>
+//
+// for darwin 0 and 1. Each table's source is started on fixed samples (no clock is read),
+// then asked to condition one sample fewer than a block (which must give nothing: too few
+// credited bits) and then exactly a block, whose output check.py compares with SHA-512 of the
+// same samples.
+
+int sample(int i) {
+    return (i * 37 + 11) & 255;
+}
+
+string hex(List<int> b) {
+    string digits = "0123456789abcdef";
+    List<string> parts = new List<string>();
+    for (int i = 0; i < b.len(); i += 1) {
+        parts.push(digits.slice(b[i] >>> 4, (b[i] >>> 4) + 1));
+        parts.push(digits.slice(b[i] & 15, (b[i] & 15) + 1));
+    }
+    return join(parts, "");
+}
+
+void table(int darwin) {
+    int h = sc_entropy_h_for(darwin);
+    ScEntropy e = sc_entropy_new(h);
+    List<int> start = new List<int>();
+    for (int i = 0; i < 1024; i += 1) { start.push(sample(i)); }
+    bool ok = sc_entropy_startup(e, start);
+    int n = sc_entropy_samples_needed(e);
+    List<int> few = new List<int>();
+    for (int i = 0; i + 1 < n; i += 1) { few.push(sample(1024 + i)); }
+    List<int> block = new List<int>();
+    for (int i = 0; i < n; i += 1) { block.push(sample(1024 + i)); }
+    List<int> nothing = sc_entropy_condition(e, few);
+    List<int> out = sc_entropy_condition(e, block);
+    string digest = "failed";
+    if (ok && !sc_entropy_failed(e)) { digest = hex(out); }
+    println("table " + to_text(darwin) + " h " + to_text(h) + " rct " + to_text(sc_entropy_rct_cutoff(h)) + " apt " + to_text(sc_entropy_apt_cutoff(h))
+        + " per-block " + to_text(n) + " short " + to_text(nothing.len()) + " block " + digest);
+}
+
+int main() {
+    println("platform " + to_text(seachest_darwin()) + " h " + to_text(sc_entropy_h()));
+    table(0);
+    table(1);
+    return 0;
+}

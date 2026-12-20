@@ -23,7 +23,10 @@ Each run does the following:
      aside: if everything else passed, the train lands, and its merge commit records the debt in
      a `Macos-Owed:` trailer. They are never a member's failure. While a debt (read from main's
      first-parent history) is open, or main's tip has macOS jobs never started or red, no train is
-     built or landed (tend_macos): at most one landing is ever untested on macOS.
+     built or landed (tend_macos): at most one landing is ever untested on macOS. On main's tip
+     every workflow counts, whatever its event, except the measurement workflows in SET_ASIDE
+     (seachest-entropy), whose runs are set aside only when positively identified (tip_scope).
+     The same scope applies to the "main is red" check before a train is built.
   2. If no train is open (or one has just landed or closed), build the next: up to --batch eligible
      pull requests (default 6, at most 8), oldest approval first, each merged with --no-ff onto
      current main. One that
@@ -233,6 +236,10 @@ MACOS_UNRUN_MARKER = "<!-- merge-train-macos-unrun:{sha}:{what} -->"
 MACOS_DISPATCH_FAILED_MARKER = "<!-- merge-train-macos-dispatch-failed:{sha}:{path} -->"
 MACOS_RERUN_FAILED_MARKER = "<!-- merge-train-macos-rerun-failed:{sha}:{what} -->"
 MACOS_DEBT_UNREADABLE_MARKER = "<!-- merge-train-macos-debt-unreadable:{sha} -->"
+# main's tip: the workflow-run listing could not be read ("listing"), or a never-started macOS job
+# could not be identified and was not re-run ("unidentified").
+MACOS_TIP_UNCLASSIFIED_MARKER = "<!-- merge-train-macos-tip-unclassified:{sha}:{what} -->"
+TIP_RUNS_LIMIT = 3000  # workflow runs read for one commit; past it, unlisted runs are kept
 
 
 def _branch_matches(patterns, branch="main"):
@@ -289,6 +296,16 @@ def workflow_triggers(text):
         return (None if m is None else (m, dispatch))
     m = _branch_matches(ignore)
     return None if m is None else (not m, dispatch)
+
+
+# Measurement workflows whose runs on main's tip are not a verdict on main's code: the weekly
+# SP 800-90B assessment of candidate noise sources (its statistical tests can fail on a runner's
+# hardware whatever the code). Their red or never-started jobs neither hold the macOS hold nor stop
+# a train being built, and are never re-run. Every other workflow counts, including one not known
+# here (release.yml runs the full suite on macOS at tag time). Adding a workflow here is a
+# deliberate change: a test pins this set against .github/workflows/.
+SET_ASIDE = frozenset({".github/workflows/seachest-entropy.yml"})
+ACTIONS_RUN = re.compile(r"/actions/runs/(\d+)/")
 
 
 def is_macos_job(job):
@@ -1009,7 +1026,7 @@ class Run:
         self.today = today or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
         self.now = now or datetime.datetime.now(datetime.timezone.utc)
         self.wait_merged = wait_merged
-        self._paths, self._triggers = {}, {}
+        self._paths, self._triggers, self._texts = {}, {}, {}
 
     def main_sha(self):
         return self.gh.get("branches/main")["commit"]["sha"]
@@ -1044,12 +1061,19 @@ class Run:
                 return False
         return True
 
-    def judge(self, sha):
+    def judge(self, sha, scope=None):
         """The checks of a commit, with macOS capacity cancellations set aside (effective_runs).
         Returns a dict: runs and statuses as GitHub gives them, effective runs, state, waived job
-        names, the capacity-cancelled jobs by check run id, and lookup errors."""
+        names, the capacity-cancelled jobs by check run id, and lookup errors. scope (main's tip
+        only): a function (sha, runs) -> (runs kept, names set aside, errors, unclassified check
+        run ids) applied first (tip_scope)."""
         runs, statuses = self.gh.checks(sha)
-        cap, errors = capacity_cancelled(self.gh, runs)
+        set_aside, errors, unclassified = [], [], set()
+        if scope is not None:
+            runs, set_aside, errors, unclassified = scope(sha, runs)
+        scope_errors = list(errors)
+        cap, cap_errors = capacity_cancelled(self.gh, runs)
+        errors = errors + cap_errors
         waivable = {}
         for rid, job in cap.items():
             try:
@@ -1068,7 +1092,8 @@ class Run:
                          "workflow_dispatch: not waived" % (job.get("name") or rid, path))
         eff, waived = effective_runs(runs, set(waivable))
         return {"runs": runs, "statuses": statuses, "effective": eff, "waived": waived,
-                "capacity": cap, "waivable": waivable, "errors": errors,
+                "capacity": cap, "waivable": waivable, "errors": errors, "set_aside": set_aside,
+                "unclassified": unclassified, "scope_errors": scope_errors,
                 "state": checks_state(eff, statuses)}
 
     def workflow_path(self, run_id):
@@ -1076,15 +1101,68 @@ class Run:
             self._paths[run_id] = (self.gh.get("actions/runs/%d" % run_id).get("path") or "").split("@")[0]
         return self._paths[run_id]
 
-    def triggers(self, path, ref):
-        """workflow_triggers of a workflow file as of ref."""
-        if (path, ref) not in self._triggers:
+    def workflow_text(self, path, ref):
+        """A workflow file's text as of ref."""
+        if (path, ref) not in self._texts:
             if not path.startswith(".github/workflows/"):
                 raise ValueError("not a workflow file: %r" % path)
             data = self.gh.get("contents/%s?ref=%s" % (path, ref))
-            text = base64.b64decode(data.get("content") or "").decode("utf-8", "replace")
-            self._triggers[(path, ref)] = workflow_triggers(text)
+            self._texts[(path, ref)] = base64.b64decode(data.get("content") or "").decode("utf-8", "replace")
+        return self._texts[(path, ref)]
+
+    def triggers(self, path, ref):
+        """workflow_triggers of a workflow file as of ref."""
+        if (path, ref) not in self._triggers:
+            self._triggers[(path, ref)] = workflow_triggers(self.workflow_text(path, ref))
         return self._triggers[(path, ref)]
+
+    def tip_scope(self, sha, runs, macos_only=True):
+        """The check runs of main's tip that judge main's code: (kept, set aside, errors,
+        unclassified check run ids). Used by the macOS hold (tend_macos) and by build's "main is
+        red" check.
+
+        A check run is set aside only when it is positively identified as a job of an Actions run
+        of a workflow in SET_ASIDE (seachest-entropy) on this very commit: GitHub Actions' check
+        run (app `github-actions`) whose details URL names a run that the listing of the commit's
+        workflow runs (every page) shows with this head sha, a path in SET_ASIDE and the check
+        run's own check suite. Every other run counts, whatever its workflow or event (fail
+        closed). A run that matters but could not be identified (no such run listed, a mismatch,
+        or a listing that cannot be read) is reported in unclassified: it is kept, and its jobs are
+        never re-run on a guess. The listing is read only when a job that matters (a macOS-named
+        one with macos_only, any job otherwise) did not pass, so a green tip costs no request."""
+        doubtful = [r for r in runs if (not macos_only or "(macos-" in (r.get("name") or ""))
+                    and r.get("status") == "completed" and r.get("conclusion") not in OK_CONCLUSIONS]
+        if not doubtful:
+            return runs, [], [], set()
+        try:
+            listed = self.gh.get_all("actions/runs?head_sha=%s" % sha, key="workflow_runs",
+                                     limit=TIP_RUNS_LIMIT)
+            if len(listed) >= TIP_RUNS_LIMIT:
+                # Runs past the limit are not listed, so their check runs are kept (fail closed).
+                self.log("main's tip %s: the workflow-run listing was truncated at %d runs; runs "
+                         "past it are kept" % (sha[:12], len(listed)))
+            by_id = {w["id"]: w for w in listed if isinstance(w, dict) and "id" in w}
+        except (RuntimeError, KeyError, TypeError, ValueError) as e:
+            return runs, [], ["workflow runs of main's tip: %s" % e], {r.get("id") for r in doubtful}
+        kept, aside, unclassified = [], [], set()
+        doubtful_ids = {r.get("id") for r in doubtful}
+        for r in runs:
+            m = ACTIONS_RUN.search(r.get("details_url") or "")
+            w = by_id.get(int(m.group(1))) if m else None
+            suite = (r.get("check_suite") or {}).get("id")
+            if (w is None or ((r.get("app") or {}).get("slug")) != "github-actions"
+                    or suite is None or w.get("check_suite_id") != suite or w.get("head_sha") != sha):
+                kept.append(r)
+                if r.get("id") in doubtful_ids:
+                    unclassified.add(r.get("id"))
+                continue
+            path = (w.get("path") or "").split("@")[0]
+            if path in SET_ASIDE:
+                aside.append("%s [%s, %s run]" % (r.get("name") or r.get("id"), path,
+                                                  w.get("event") or "unknown"))
+            else:
+                kept.append(r)
+        return kept, aside, [], unclassified
 
     def handle_train(self, train, main_sha, holds=()):
         """Returns (done, next_members): done means stop this run; next_members forces the next
@@ -1249,7 +1327,12 @@ class Run:
         return order_candidates(cands)
 
     def build(self, main_sha, forced=None):
-        j = self.judge(main_sha)
+        # Every workflow but the measurement ones in SET_ASIDE counts (tip_scope, fail closed): a
+        # red seachest-entropy run does not stop trains; a red run of ci, scheduled or not, does.
+        j = self.judge(main_sha, scope=lambda s, r: self.tip_scope(s, r, macos_only=False))
+        if j["set_aside"]:
+            self.log("main's tip: not considered (measurement workflows, SET_ASIDE): %s"
+                     % ", ".join(sorted(j["set_aside"])))
         if j["state"] == "red":
             self.log("main %s is red (%s); no train until it is fixed" % (
                 main_sha[:12], ", ".join(failing_checks(j["effective"], j["statuses"]))))
@@ -1517,21 +1600,44 @@ class Run:
                              "is built or landed until they can be read." % (WORKER_PREFIX, main_sha,
                                                                              str(e)[:300]))
             holds.append("macOS debts unreadable: %s" % e)
-        j = self.judge(main_sha)
+        j = self.judge(main_sha, scope=self.tip_scope)
+        if j["set_aside"]:
+            self.log("macOS on main's tip: not considered (measurement workflows, SET_ASIDE): %s"
+                     % ", ".join(sorted(j["set_aside"])))
+        if j["scope_errors"]:
+            self.report_once(MACOS_TIP_UNCLASSIFIED_MARKER.format(sha=main_sha, what="listing"),
+                             "%s Could not read the workflow runs of `main` at `%s` (%s), so its "
+                             "macOS jobs cannot be told apart from measurement runs. Every job "
+                             "counts and nothing is re-run; no train is built or landed until "
+                             "they can be read." % (WORKER_PREFIX, main_sha,
+                                                    "; ".join(j["scope_errors"])[:300]))
         if j["errors"]:
-            holds.append("cancelled macOS jobs on main's tip could not be classified (%s)" % "; ".join(j["errors"]))
+            holds.append("macOS jobs on main's tip could not be classified (%s)" % "; ".join(j["errors"]))
         red = macos_failures(j["runs"])
         if red:
             self.report_once(MACOS_RED_MARKER.format(sha=main_sha, what="tip"),
                              "%s macOS is red on `main` at `%s`: %s. Please fix it like any other "
                              "failure on `main`." % (WORKER_PREFIX, main_sha, ", ".join(red)))
             holds.append("macOS red on main's tip: %s" % ", ".join(red))
-        if j["capacity"]:
-            jobs = list(j["capacity"].values())
+        unknown = {rid: x for rid, x in j["capacity"].items() if rid in j["unclassified"]}
+        if unknown:
+            # Kept (fail closed), but never re-run on a guess: it could be a measurement job.
+            self.report_once(MACOS_TIP_UNCLASSIFIED_MARKER.format(sha=main_sha, what="unidentified"),
+                             "%s GitHub never started %s on `main` at `%s`, and the workflow run "
+                             "of each could not be identified, so they are not re-run. No train "
+                             "is built or landed until they pass; please check and re-run them by "
+                             "hand." % (WORKER_PREFIX, ", ".join("`%s`" % n for n in sorted(
+                                 x.get("name") or str(x["id"]) for x in unknown.values())), main_sha))
+            holds.append("main's tip: GitHub never started %s, and its workflow run could not be "
+                         "identified; not re-run: please check it by hand" % ", ".join(
+                             sorted(x.get("name") or str(x["id"]) for x in unknown.values())))
+        if any(rid not in unknown for rid in j["capacity"]):
+            jobs = [x for rid, x in j["capacity"].items() if rid not in unknown]
             names = ", ".join(sorted(x.get("name") or str(x["id"]) for x in jobs))
             rr = self.rerun_jobs(jobs)
             if rr == "rerun":
-                holds.append("main's tip: GitHub never started %s; re-run" % names)
+                holds.append("main's tip: GitHub never started %s (no runner acquired it); "
+                             "re-run requested, waiting for it" % names)
             else:
                 self.report_once(MACOS_UNRUN_MARKER.format(sha=main_sha, what="tip"),
                                  "%s GitHub has not started %s on `main` at `%s` (runner capacity)%s, "
