@@ -32,6 +32,21 @@ export CCAMMDescriptor t_group(string name, List<string> members) {
     return d;
 }
 
+// Re-review of the stack (N2): the constants of a globals record name their declaring module. A
+// private constant (private_to) belongs to that module and is not exported; every other
+// constant is declared in `module` and exported.
+export void t_constants_in(CCAMMDescriptor d, string module) {
+    for (int k = 0; k < d.fields.len(); k += 1) {
+        if (d.fields[k].private_to != "") {
+            d.fields[k].module = d.fields[k].private_to;
+            d.fields[k].exported = false;
+        } else {
+            d.fields[k].module = module;
+            d.fields[k].exported = true;
+        }
+    }
+}
+
 export struct Prog {
     CCAMMProgram p;
     CCAMMFunction f;

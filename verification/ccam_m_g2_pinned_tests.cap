@@ -202,6 +202,21 @@ void add_seachest(CCAMMProgram p) {
     grp.module = "seachest:api.cap";
     grp.exported = true;
     p.descriptors.push(grp);
+    // Re-review (N1): two of api.cap's test services, exported as in the source.
+    List<string> services = test_services();
+    for (int i = 0; i < services.len(); i += 1) {
+        CCAMMFunction svc = fn_in("seachest:api.cap", services[i], names("int", "", "", ""), "int");
+        svc.exported = true;
+        svc.instructions.push(ccam_m_const_i(0, 6));
+        svc.instructions.push(ccam_m_op1("ret", 0));
+        p.functions.push(svc);
+    }
+    // Seachest's own code may call its test services.
+    CCAMMFunction chk = fn_in("seachest:api.cap", "seachest.self_check", names("int", "", "", ""), "int");
+    chk.exported = true;
+    chk.instructions.push(ccam_m_call(0, true, "seachest_open_for_failure_test", ccam_m_ints0()));
+    chk.instructions.push(ccam_m_op1("ret", 0));
+    p.functions.push(chk);
     CCAMMFunction mk = fn_in("seachest:api.cap", "res.ok", names("int", "ref Ok", "ref Res", ""), "ref Res");
     mk.exported = true;
     mk.instructions.push(ccam_m_const_i(0, 5));
@@ -209,6 +224,13 @@ void add_seachest(CCAMMProgram p) {
     mk.instructions.push(ccam_m_op2("as_group", 2, 1));
     mk.instructions.push(ccam_m_op1("ret", 2));
     p.functions.push(mk);
+}
+
+List<string> test_services() {
+    List<string> l = new List<string>();
+    l.push("seachest_open_known_answer_test");
+    l.push("seachest_open_for_failure_test");
+    return l;
 }
 
 List<string> res_members() {
@@ -279,6 +301,7 @@ Prog init_in(string module) {
     Prog g = prog(none_list(), names("int", "", "", ""), "int");
     CCAMMDescriptor consts = t_record("Consts");
     ccam_m_add_field(consts, "int", false);
+    t_constants_in(consts, "main");
     g.p.descriptors.push(consts);
     g.p.globals = "Consts";
     g.p.init = "init";
@@ -302,4 +325,22 @@ test "v0.2-M G2-4c: init is never in a reserved module (review of the stack, 7)"
     g = init_in("main");
     assert(verdict(g.p) == "ok");
     assert(halts(run(g.p), 3));
+}
+
+test "v0.2-M G2-4: the test toolchain admits Seachest's test services to test functions only (N1)" {
+    // This file runs with the test toolchain's pins: a test function may call them; any other
+    // function outside Seachest may not (CWE-489).
+    List<string> services = test_services();
+    for (int i = 0; i < services.len(); i += 1) {
+        Prog g = seachest_prog(services[i]);
+        CCAMMValidation v = ccam_m_validate(g.p);
+        assert(!v.ok && v.error == "seachest_test_service" && v.function == 0 && v.pc == 0);
+        g.f.role = "test";
+        assert(verdict(g.p) == "ok");
+        assert(halts(run(g.p), 6));
+    }
+    // From Seachest's own code, any function may: main calls api.cap's self check.
+    Prog g = seachest_prog("seachest.self_check");
+    assert(verdict(g.p) == "ok");
+    assert(halts(run(g.p), 6));
 }

@@ -22,3 +22,7 @@
   refused a pinned library's private function and type and Seachest's internals, and admitted
   their exported ones (Seachest's vectors move here from the G2-4a file, now that `seachest:`
   modules are reserved).
+  After the re-review: the test toolchain admits Seachest's test services to `test` functions
+  only, and the production validator to none (N1); no constant is declared by a reserved module
+  and the globals record is in none (`reserved_constant`, N2); the `seachest:api.cap` vector pin
+  is regenerated for its new test services.
