@@ -9,7 +9,8 @@ before or after it, a forged line written without a newline in front of the runt
 with no newline, fields out of order, an extra or missing field, a malformed value, and counters
 that differ from one run to the next. The measured environment keeps no CAPSTAN_ setting but the
 statistics and the fixed heap limit, and the timing statistics and noise tolerance are those
-bench/gate.py states. The native code size is read from the executable segments of an ELF file
+bench/gate.py states. A refusal for varying counters names each counter and both values, and the
+gate's extra untimed runs of a C-backend program (agree) refuse any variation. The native code size is read from the executable segments of an ELF file
 (and refused for anything else), and a C-backend executable's compiler family from its
 .comment section.
 
@@ -84,6 +85,27 @@ def main() -> int:
                 failures.append(f"{name}: gave counters {m['counters']}")
             elif m["counters"] != {"allocated_bytes": 4096, "minor": 2, "full": 1, "peak_heap": 30} or len(m["times"]) != 3:
                 failures.append(f"a correct program gave {m['counters']} from {len(m['times'])} runs")
+        # A refusal for counters that vary names the counter and both values; agree(), the
+        # gate's extra untimed runs of a C-backend program, refuses any variation too.
+        vary = program(tmp, "vary_again", stand_ins["counters that vary"])
+        try:
+            gate.measure(vary, b"1\n", 3, counted=True)
+            failures.append("varying counters were measured")
+        except gate.Refused as e:
+            if "minor 0 in run 1, 1 in run 2" not in str(e):
+                failures.append(f"the refusal does not name the counter and both values: {e}")
+        steady = program(tmp, "steady", w(GOOD + "\n"))
+        first = gate.measure(steady, b"1\n", 3, counted=True)["counters"]
+        try:
+            gate.agree(steady, b"1\n", 5, first)
+        except gate.Refused as e:
+            failures.append(f"agree() refused a steady program: {e}")
+        try:
+            gate.agree(vary, b"1\n", 5, {"allocated_bytes": 8, "minor": 9, "full": 1, "peak_heap": 1})
+            failures.append("agree() accepted figures that differ from the first run's")
+        except gate.Refused as e:
+            if "minor 9 in run 1" not in str(e):
+                failures.append(f"agree()'s refusal does not name the counter and both values: {e}")
         # An uncounted run (the hand-written C program) needs no gc: line but must still be correct.
         try:
             gate.measure(program(tmp, "plain", "print('1')\n"), b"1\n", 3, counted=False)

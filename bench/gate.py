@@ -42,13 +42,22 @@ For each bench/NAME.cap and its hand-written C equivalent bench/NAME.c:
     failure. The tolerance is the larger of 10% and three times the MAD (as a share of the
     median) of either run.
 
-Compiler work, reported (not gated, because the compiler's own source grows with every change to
-it): build/capstanc compiling the compiler (the Makefile's SRC) to C and natively, with the same
-counters and its wall time.
+For the C backend, whose collector scans the stack conservatively (so how much garbage it keeps
+can vary slightly with what happens to be on the stack), each program is also run COUNTER_RUNS
+more times (default 30), untimed: its gated figures must be the same in every one of those runs
+too. The gate therefore tolerates no variation in a gated figure. Measured on 20 December 2026:
+200 runs of each C benchmark with gcc and with clang gave identical gated figures; only the
+ungated `live` moved (by 16 to 32 bytes, in at most 13 runs of 150).
+
+Compiler work: the native-built compiler (built here from the Makefile's SRC, so its collector is
+precise) compiling the compiler to C and natively, through bin/capstan-launch. Its figures are not
+compared with limits (the compiler's own source grows with every change to it), but they must
+agree in every run, and each run starts with its output removed. On systems without the native
+backend it is not measured. Every "counters differ" message names each counter and both values.
 
   python3 -I bench/gate.py
 
-Environment: CC, NATIVE (0 skips the native backend), RUNS, MAX_RATIO, BENCH_RESULTS,
+Environment: CC, NATIVE (0 skips the native backend), RUNS, COUNTER_RUNS, MAX_RATIO, BENCH_RESULTS,
 BENCH_BASELINE. The measuring functions are tested by tests/unit/bench_gate.py.
 """
 from __future__ import annotations
@@ -200,9 +209,28 @@ def measure(cmd: list[str], expected: bytes, runs: int, counted: bool) -> dict:
             if counters is None:
                 counters = these
             elif these != counters:
-                diff = ", ".join(f"{k} {counters[k]} then {these[k]}" for k in GATED if these[k] != counters[k])
-                raise Refused(f"counters differ between runs 1 and {i + 1} ({diff}): not deterministic")
+                raise Refused(differences({GATED[k]: v for k, v in counters.items()},
+                                          {GATED[k]: v for k, v in these.items()}, 1, i + 1))
     return {"times": times, "counters": counters}
+
+
+def differences(a: dict[str, int], b: dict[str, int], run_a: int, run_b: int) -> str:
+    """'' if the gated figures (by their gc: field names) of two runs agree; otherwise a message
+    naming each counter that differs and both its values."""
+    diff = [f"{k} {a[v]} in run {run_a}, {b[v]} in run {run_b}" for k, v in GATED.items() if a[v] != b[v]]
+    return f"counters differ between runs, so they are not deterministic: {'; '.join(diff)}" if diff else ""
+
+
+def agree(cmd: list[str], expected: bytes, runs: int, first: dict[str, int]) -> None:
+    """Run a counted program RUNS more times, untimed: its gated figures must equal `first` in
+    every run (Refused naming the counter and both values otherwise)."""
+    want = {GATED[k]: v for k, v in first.items()}
+    for i in range(runs):
+        _, err = run_once(cmd, expected, measured_env())
+        got = parse_gc(err)
+        diff = differences(want, got, 1, i + 2)
+        if diff:
+            raise Refused(diff)
 
 
 def median_mad(times: list[float]) -> tuple[float, float]:
@@ -253,6 +281,7 @@ def read_results(path: Path) -> dict[tuple[str, str], tuple[float, float]]:
 def main() -> int:
     cc = os.environ.get("CC", "cc")
     runs = int(os.environ.get("RUNS", "5"))
+    counter_runs = int(os.environ.get("COUNTER_RUNS", "30"))
     max_ratio = float(os.environ.get("MAX_RATIO", "5.0"))
     native = os.environ.get("NATIVE", "1") != "0" and platform.system() == "Linux" and platform.machine() == "x86_64"
     if runs < 3:
@@ -328,6 +357,11 @@ def main() -> int:
                 try:
                     m = measure([str(exe)], expected, runs, counted=True)
                     counters = dict(m["counters"])
+                    if kind == "c":
+                        # The C runtime's collector scans the stack conservatively, and minor, full
+                        # and peak_heap depend on what it keeps: COUNTER_RUNS more runs must give
+                        # the same figures, so no variation is tolerated that was not measured.
+                        agree([str(exe)], expected, counter_runs, m["counters"])
                     if backend == "native":
                         if empty_text is None:
                             raise Refused(f"no code size: {EMPTY} was not measured")
@@ -354,38 +388,55 @@ def main() -> int:
                 print(f"  {n}: {note}")
                 status = 1
 
-        # Compiler work: reported only.
-        print("compiler work (build/capstanc compiling the compiler; reported, not gated)")
-        srcs = makefile_src()
-        for route in ("build", "native"):
-            if route == "native" and not native:
-                continue
-            out = t / ("self.c" if route == "build" else "self")
-            cmd = [str(ROOT / "build" / "capstanc"), route, "-o", str(out)]
-            if route == "native":
-                cmd += ["--rt", "lib/native/rt.cap"]
-            cmd += srcs
-            try:
-                times, fields = [], None
-                for _ in range(runs):
-                    start = time.perf_counter()
-                    r = subprocess.run(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=measured_env())
-                    times.append(time.perf_counter() - start)
-                    if r.returncode != 0:
-                        raise Refused(f"exit status {r.returncode}")
-                    these = parse_gc(r.stderr.decode("utf-8", "replace"))
-                    if fields is not None and any(these[v] != fields[v] for v in GATED.values()):
-                        raise Refused("counters differ between runs: not deterministic")
-                    fields = these
-            except Refused as e:
-                print(f"  compiler {route}: not measured: {e}")
+        # Compiler work: its figures must agree from run to run, measured with the native-built
+        # compiler, whose collector is precise (the C runtime's scans the stack conservatively,
+        # so how much garbage it keeps can vary slightly between runs: see the module notes).
+        if not native:
+            print("compiler work: measured with the native-built compiler, on Linux x86-64 only; not measured here")
+        else:
+            print("compiler work (the native-built compiler compiling the compiler; its figures must agree between runs)")
+            srcs = makefile_src()
+            compiler = t / "capstanc-native"
+            b = subprocess.run([str(ROOT / "build" / "capstanc"), "native", "-o", str(compiler), "--rt", "lib/native/rt.cap", *srcs],
+                               cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            if b.returncode != 0:
+                print(f"  compiler: the native-built compiler failed to build: {(b.stdout.strip().splitlines() or ['(no message)'])[0]}")
                 status = 1
-                continue
-            med, mad = median_mad(times)
-            print(f"{'compiler':<12} {route:<8} {med * 1000:9.1f} {mad * 100:5.1f}% {'':>6} "
-                  + " ".join(f"{fields[v]:>15}" for v in GATED.values()))
-            results.append(["compiler", route, f"{med:.6f}", f"{mad:.4f}", ""]
-                           + [f"{k}={fields[v]}" for k, v in GATED.items()])
+            else:
+                compiler.chmod(0o755)
+            for route in (("build", "native") if b.returncode == 0 else ()):
+                out = t / ("self.c" if route == "build" else "self")
+                # Through the launcher, as the toolchain runs, so the files it names are passed open.
+                cmd = [sys.executable, "-I", "-S", str(ROOT / "bin" / "capstan-launch"), str(compiler), route, "-o", str(out)]
+                if route == "native":
+                    cmd += ["--rt", "lib/native/rt.cap"]
+                cmd += srcs
+                try:
+                    times, fields = [], None
+                    for i in range(runs):
+                        # Every run starts from the same state: the output is removed first (the
+                        # compiler's work differs by a few hundred bytes when it already exists).
+                        out.unlink(missing_ok=True)
+                        start = time.perf_counter()
+                        r = subprocess.run(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=measured_env())
+                        times.append(time.perf_counter() - start)
+                        if r.returncode != 0:
+                            raise Refused(f"exit status {r.returncode}")
+                        these = parse_gc(r.stderr.decode("utf-8", "replace"))
+                        if fields is not None:
+                            diff = differences(fields, these, 1, i + 1)
+                            if diff:
+                                raise Refused(diff)
+                        fields = these
+                except Refused as e:
+                    print(f"  compiler {route}: not measured: {e}")
+                    status = 1
+                    continue
+                med, mad = median_mad(times)
+                print(f"{'compiler':<12} {route:<8} {med * 1000:9.1f} {mad * 100:5.1f}% {'':>6} "
+                      + " ".join(f"{fields[v]:>15}" for v in GATED.values()))
+                results.append(["compiler", route, f"{med:.6f}", f"{mad:.4f}", ""]
+                               + [f"{k}={fields[v]}" for k, v in GATED.items()])
 
     out_path = Path(os.environ.get("BENCH_RESULTS", str(ROOT / "build" / "bench-results.tsv")))
     out_path.parent.mkdir(parents=True, exist_ok=True)
