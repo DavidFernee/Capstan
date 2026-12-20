@@ -1,0 +1,13 @@
+// expect: error[CWE-862]: policy 'IsAdmin' is evaluated only by authorize
+// spec: auth.policy
+// Decision 4 of 14 December 2026 (as corrected by David): only authorize evaluates a policy, so
+// one policy does not call another; a shared condition goes in a helper both policies call.
+struct User { int id; bool admin; }
+struct Doc { int owner; }
+policy IsAdmin(User u) { return u.admin; }
+policy CanEdit(User u, Doc d) { return IsAdmin(u) || u.id == d.owner; }
+test "deny" {
+    assert_denied IsAdmin(new User{id: 2, admin: false});
+    assert_denied CanEdit(new User{id: 2, admin: false}, new Doc{owner: 1});
+}
+int main() { return 0; }
