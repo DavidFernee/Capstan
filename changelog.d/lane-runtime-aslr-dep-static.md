@@ -10,7 +10,9 @@
   a `DT_NEEDED` (a program linked dynamically is refused with status 104, `LD_PRELOAD` or not), its
   headers disagree with `AT_PHDR`, or its `PT_GNU_RELRO`, which the check makes read-only (musl's
   static start-up does not), is still writable. On macOS it refuses unless the kernel reports the
-  hardened runtime (`csops`) and every other image is in the dyld shared cache or is dyld. The
+  hardened runtime (`csops`), the executable has a `__RESTRICT` segment (which `tools/capstan-cc`
+  links in, so that dyld ignores `DYLD_INSERT_LIBRARIES` even where the hardened runtime is not
+  enforced), and every other image is in the dyld shared cache or is dyld. The
   collector's stack bound covers the main thread's whole `RLIMIT_STACK` under musl
   (`ulimit -s 65536` stops deep recursion with CWE-674, not a crash). The driver's post-link check
   requires static-pie on Linux and the hardened-runtime flag in every code directory on macOS.

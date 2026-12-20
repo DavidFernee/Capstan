@@ -77,6 +77,7 @@
 #include <sys/syscall.h>
 #include <sys/mman.h>
 #elif defined(__APPLE__)
+#include <crt_externs.h>
 #include <mach-o/dyld.h>
 #include <mach-o/loader.h>
 #include <mach/mach.h>
@@ -563,10 +564,27 @@ static bool cap_platform_check(char *why, size_t n) {
 
 #elif defined(__APPLE__)
 
-static bool cap_platform_image(uint32_t i, char *why, size_t n) {
+/* The index of the executable among the loaded images: the image whose header is the one the
+   C library names as the executable's (_NSGetMachExecuteHeader). It is image 0 in an ordinary
+   process, but a library in DYLD_INSERT_LIBRARIES may be listed before it, so no index is
+   assumed. */
+static bool cap_platform_main_image(uint32_t count, uint32_t *index, char *why, size_t n) {
+    const struct mach_header *main_header = (const struct mach_header *)_NSGetMachExecuteHeader();
+    for (uint32_t i = 0; main_header && i < count; i++) {
+        if (_dyld_get_image_header(i) == main_header) {
+            *index = i;
+            return true;
+        }
+    }
+    cap_platform_say(why, n, "the executable cannot be found among the loaded images", NULL, NULL);
+    cap_platform_fix(why, n, "unset DYLD_INSERT_LIBRARIES");
+    return false;
+}
+
+static bool cap_platform_image(uint32_t i, bool is_main, char *why, size_t n) {
     const struct mach_header *h = _dyld_get_image_header(i);
     const char *name = _dyld_get_image_name(i);
-    if (!name) name = i == 0 ? "the executable" : "an unnamed image";
+    if (!name) name = is_main ? "the executable" : "an unnamed image";
     if (!h) {
         cap_platform_say(why, n, "the header of ", name, " cannot be read");
         cap_platform_fix(why, n, "unset DYLD_INSERT_LIBRARIES");
@@ -583,14 +601,14 @@ static bool cap_platform_image(uint32_t i, char *why, size_t n) {
         cap_platform_fix(why, n, "unset DYLD_INSERT_LIBRARIES, or rebuild that image without -allow_stack_execute");
         return false;
     }
-    if (i == 0) {
+    if (is_main) {
         if (!(h->flags & MH_PIE)) {
             cap_platform_say(why, n, "the executable is not position-independent (no MH_PIE), so it is "
                              "not randomised", NULL, NULL);
             cap_platform_fix(why, n, "build the program with `capstan build`");
             return false;
         }
-        if (_dyld_get_image_vmaddr_slide(0) == 0) {
+        if (_dyld_get_image_vmaddr_slide(i) == 0) {
             cap_platform_say(why, n, "address-space layout randomisation is turned off for this process "
                              "(the executable was not slid, as a debugger or _POSIX_SPAWN_DISABLE_ASLR "
                              "arranges)", NULL, NULL);
@@ -676,8 +694,10 @@ static bool cap_platform_check(char *why, size_t n) {
         cap_platform_fix(why, n, "build the program with `capstan build`");
         return false;
     }
+    uint32_t main_index = 0;
+    if (!cap_platform_main_image(count, &main_index, why, n)) return false;
     for (uint32_t i = 0; i < count; i++)
-        if (!cap_platform_image(i, why, n)) return false;
+        if (!cap_platform_image(i, i == main_index, why, n)) return false;
     return cap_platform_regions(why, n);
 }
 
@@ -743,12 +763,36 @@ static bool cap_platform_system_image_ok(uint32_t header_flags, const char *name
     return false;
 }
 
+/* The executable has a __RESTRICT segment (tools/capstan-cc links one in), under which dyld
+   ignores DYLD_* variables whatever else holds. */
+static bool cap_platform_restricted_ok(const struct mach_header *h, char *why, size_t n) {
+    if (h && h->magic == MH_MAGIC_64) {
+        const struct mach_header_64 *h64 = (const struct mach_header_64 *)h;
+        const uint8_t *lc = (const uint8_t *)(h64 + 1);
+        for (uint32_t k = 0; k < h64->ncmds; k++) {
+            const struct load_command *c = (const struct load_command *)lc;
+            if (c->cmdsize < sizeof *c) break;
+            if (c->cmd == LC_SEGMENT_64 &&
+                strncmp(((const struct segment_command_64 *)c)->segname, "__RESTRICT", 16) == 0) return true;
+            lc += c->cmdsize;
+        }
+    }
+    cap_platform_say(why, n, "the executable has no __RESTRICT segment, so dyld could load a library named in "
+                     "DYLD_INSERT_LIBRARIES", NULL, NULL);
+    cap_platform_fix(why, n, "build the program with `capstan build`");
+    return false;
+}
+
 __attribute__((unused)) static bool cap_platform_program_check(char *why, size_t n) {
     uint32_t flags = 0;
     int got = csops(getpid(), CAP_CS_OPS_STATUS, &flags, sizeof flags);
     if (!cap_platform_hardened_ok(got, flags, why, n)) return false;
+    if (!cap_platform_restricted_ok((const struct mach_header *)_NSGetMachExecuteHeader(), why, n)) return false;
     uint32_t count = _dyld_image_count();
-    for (uint32_t i = 1; i < count; i++) {
+    uint32_t main_index = 0;
+    if (!cap_platform_main_image(count, &main_index, why, n)) return false;
+    for (uint32_t i = 0; i < count; i++) {
+        if (i == main_index) continue;
         const struct mach_header *h = _dyld_get_image_header(i);
         if (!h || !cap_platform_system_image_ok(h->flags, _dyld_get_image_name(i), why, n)) {
             if (!h) {
