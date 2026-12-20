@@ -189,6 +189,16 @@ question.
   with the source rules of the implicit-flow stack (#1109, #1110, #1114, #1121, #1122, #1124,
   #1128), not before (I8). Until then the validator accepts what the source checker on `main`
   accepts, and the difference is listed as a known gap (Q-L6, Q-L7).
+- **Grant binding for bool, optional and enum roles** (a gate on step 2). The protected prologue
+  and the generated binding policy `P$bound` (review of #1132, B2) compare a grant's bound values
+  with the arguments only for references to records (`ref_same`), `int` (`eq_i`) and byte strings
+  (`bytes_eq`); a policy with a role of any other type is refused (`undecided:binding_type`). So
+  until those shapes are designed, the lowering cannot accept programs SPEC accepts whose policies
+  take a `bool`, an optional or an enum, and step 2's acceptance cannot pass for them. Sketch:
+  `bool` by branch-based equality (branch on each, compare the two outcomes); an optional by
+  `branch_none` on both, `None` equal to `None`, then comparing the payloads by their own rule;
+  an enum by `match_tag` on both, comparing tags (the cases must agree) and then each payload
+  field by its rule, as SPEC binds enums by tag and the values of the active variant's fields.
 - **Construction and read restrictions** (G2-4, G2-6). Opaque, sensitive and public structs,
   grants, sink types and module privacy are all protections the source gives by construction.
   Lowering them as plain records before the validator enforces G2-4 and G2-6 would make each
@@ -256,7 +266,7 @@ Each step is a stack of small pull requests with vectors, as in step 1.
 | 2.9 | Closures and function values (defunctionalised) | — (G1-13) | 700 |
 | 2.10 | Effects the compiler uses: arguments, directory reads under the path types and the launcher's preopens (§3.1), standard output, `print`'s encoding | Q-E1, G2-2, G2-6, G1-11 | 900 |
 | 2.11 | Sanitisers as intrinsics: `escape_*`, `validate_*` | G1-7/G1-8 as revised (origin mark) | 800 |
-| 2.12 | Construction and read restrictions in the validator (G2-4), then sink types, opaque/sensitive/public structs, module privacy, policies and grants lowered as restricted records (G2-5, G2-6) | G2-4, G2-5, G2-6 | 1,200 |
+| 2.12 | Construction and read restrictions in the validator (G2-4), then sink types, opaque/sensitive/public structs, module privacy, policies and grants lowered as restricted records (G2-5, G2-6) | G2-4, G2-5, G2-6, and the binding shapes for bool, optional and enum roles | 1,200 |
 | 2.13 | Acceptance harness: the compiler in the evaluator against the C and native builds, on the corpus and on itself; a CI job sized to fit | 2.1–2.12, 2.14, 2.15 | 400 |
 | 2.14 | Implicit-flow mirror (I8): integer labels (I3, decision 19, including `ByteInt` and the binary label of P16), the origin mark (15), the pc label with R4 and I5 (`branch`, `branch_none` and `match_tag` on a labelled value; building a variant under labelled control is a write), `int_to_bytes` and `bytes_from_byte` by label (11), compare-only digests (14b), `unmark` and the pinned compiler's exemption (P15) | The source rules of the implicit-flow stack, landing in the same release | 1,500 |
 | 2.15 | Linearity in the validator (P7, G2-14 in #1100): `linear` descriptors released exactly once on every path (CWE-772, CWE-1341, CWE-672), Move values (`Secret`, host authorities) | G2-14 decided | 600 |
