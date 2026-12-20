@@ -34,8 +34,13 @@ import os, random, re, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from policy_functions import as_functions  # noqa: E402
 
+# Every Capstan program is linked as it ships, by tools/capstan-cc (static-pie against musl on
+# Linux, the hardened runtime on macOS): one linked any other way refuses to run. CC, if set,
+# names the C compiler under it.
+CAPSTAN_LINK = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tools", "capstan-cc")
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-CC = os.environ.get("CC", "cc")
+CC = CAPSTAN_LINK
 CAPSTANC = os.environ.get("CAPSTANC", os.path.join(ROOT, "build/capstanc"))   # another compiler, e.g. a mutant
 POLICIES = 40
 

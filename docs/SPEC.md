@@ -1377,7 +1377,12 @@ claimed to provide that property.
     executable, or that asks for an executable stack (`PT_GNU_STACK` with `PF_X`, or none at all;
     `MH_ALLOW_STACK_EXECUTION`). This is how no library without DEP is ever called (decision 5): the
     libraries a program is linked against now (the C library and the loader) are checked every time it
-    starts.
+    starts;
+  - a library could have run before the check: on Linux, the executable has a `PT_INTERP` (a dynamic
+    loader started it) or a `DT_NEEDED`, so a program linked dynamically, as a C compiler links by
+    default or as AddressSanitizer needs, is refused, `LD_PRELOAD` or not; on macOS, the kernel does
+    not report the hardened runtime for the process (`csops`, `CS_RUNTIME`), or an image other than
+    dyld is loaded that is not in the dyld shared cache.
   What cannot be established is refused too (an unreadable `/proc`, an unknown system): the check fails
   closed. Every refusal ends by saying how to fix the environment (decision 12), for example "under gdb,
   `set disable-randomization off`", "`sysctl -w kernel.randomize_va_space=2`" or "unset `LD_PRELOAD`";
@@ -1386,15 +1391,18 @@ claimed to provide that property.
   builds every program static-pie against musl (`musl-gcc`, or the compiler named in `CAPSTAN_MUSL_CC`;
   Debian and Ubuntu: `apt-get install musl-tools`) with `-fPIE -static-pie -Wl,-z,noexecstack -Wl,-z,relro
   -Wl,-z,now`: there is no dynamic loader and no library, so `LD_PRELOAD` and `LD_AUDIT` have nothing to act
-  on, and the check is the program's first constructor (musl runs no `DT_PREINIT_ARRAY` in a static
-  executable and has no IFUNC). On macOS every program is PIE and signed with the hardened runtime
+  on, and the check is the program's first constructor (`CAP_PROGRAM_ENTRY`, priority 101, which every C
+  file the compiler generates has; musl runs no `DT_PREINIT_ARRAY` in a static executable and has no
+  IFUNC). musl's static start-up does not make the relocation data (`PT_GNU_RELRO`) read-only: the check
+  does, first, and refuses to run if it is still writable. Every link goes through one script,
+  `tools/capstan-cc`, which the driver, the Makefile and the test suite all use. On macOS every program is PIE and signed with the hardened runtime
   (`codesign -s - -o runtime`), under which dyld ignores `DYLD_INSERT_LIBRARIES`. After linking, the
   driver checks the executable (`tools/aslr_dep_check.py`): on Linux static-pie (`ET_DYN`, `DF_1_PIE`, no
   `PT_INTERP`, no `DT_NEEDED`), on macOS `MH_PIE` and the hardened-runtime flag, and on both a
   non-executable stack and no segment both writable and executable; otherwise no executable is produced
-  and nothing is run. The runtime also runs when generated C is compiled outside the driver, as the test
-  suite does for its sanitizer builds; there a dynamic loader exists and a preloaded library could run
-  first. It is in `runtime/capstan_platform.h` (the C
+  and nothing is run. Generated C compiled outside the driver is checked the same way when it starts, so
+  it runs only if it was linked as `tools/capstan-cc` links it: the test suite runs Capstan programs under
+  UndefinedBehaviorSanitizer in trap mode, which needs no library, and not under AddressSanitizer. It is in `runtime/capstan_platform.h` (the C
   runtime); the native runtime makes the same check (docs/NATIVE-BACKEND.md, "ASLR and DEP"), but its
   executables are not yet position-independent (spec Annex E.1.2). The CCAM routes (`capstan native`
   without `--x64`, through the assembler, and `--direct`) start with the same check
