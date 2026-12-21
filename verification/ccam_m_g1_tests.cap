@@ -14,16 +14,16 @@ Prog shapes(bool square) {
     g.f.register_types.push("int");
     g.f.register_types.push("ref Circle");
     g.f.register_types.push("ref Square");
-    CCAMMDescriptor c = ccam_m_record("Circle");
+    CCAMMDescriptor c = t_record("Circle");
     ccam_m_add_field(c, "int", false);
-    CCAMMDescriptor s = ccam_m_record("Square");
+    CCAMMDescriptor s = t_record("Square");
     ccam_m_add_field(s, "int", false);
     g.p.descriptors.push(c);
     g.p.descriptors.push(s);
     List<string> members = new List<string>();
     members.push("Circle");
     members.push("Square");
-    g.p.descriptors.push(ccam_m_group("Shape", members));
+    g.p.descriptors.push(t_group("Shape", members));
     emit(g, ccam_m_const_i(0, 7));                                      // 0
     if (square) {
         emit(g, ccam_m_new_record(2, "Square", ccam_m_ints1(0)));       // 1
@@ -68,7 +68,7 @@ test "v0.2-M g1: as_group rules" {
     assert(v_of(g.p) == "type_mismatch");
     // A record outside the group.
     g = shapes(false);
-    g.p.descriptors.push(ccam_m_record("Other"));
+    g.p.descriptors.push(t_record("Other"));
     g.f.register_types.push("ref Other");
     g.f.instructions[2] = ccam_m_op2("as_group", 3, 7);
     assert(v_of(g.p) == "not_a_member");
@@ -144,15 +144,16 @@ test "v0.2-M g1: unbox" {
 // Constants: globals Consts {int base, bytes trusted greeting}, init sets them; main reads.
 Prog consts() {
     Prog g = prog(names("out", "", "", ""), names("int", "bytes trusted", "", ""), "int");
-    CCAMMDescriptor d = ccam_m_record("Consts");
+    CCAMMDescriptor d = t_record("Consts");
     ccam_m_add_field(d, "int", false);
     ccam_m_add_field(d, "bytes trusted", false);
+    t_constants_in(d, "main");
     g.p.descriptors.push(d);
     g.p.literals.push(ccam_m_ascii("hi"));
     g.p.globals = "Consts";
     g.p.init = "init";
     List<string> it = names("int", "bytes trusted", "", "");
-    CCAMMFunction init = ccam_m_function("init", it, 0, "void");
+    CCAMMFunction init = t_function("init", it, 0, "void");
     init.instructions.push(ccam_m_const_i(0, 40));
     init.instructions.push(ccam_m_init_global(0, 0));
     init.instructions.push(ccam_m_bytes_lit(1, 0));
@@ -223,7 +224,7 @@ test "v0.2-M g1: globals rules" {
     assert(v_of(g.p) == "invalid_globals");
     // Without globals there is nothing to read.
     Prog plain = prog(none_list(), names("int", "", "", ""), "int");
-    plain.p.descriptors.push(ccam_m_record("Consts"));
+    plain.p.descriptors.push(t_record("Consts"));
     emit(plain, ccam_m_get_global(0, 0));
     emit(plain, ccam_m_op1("ret", 0));
     assert(v_of(plain.p) == "no_globals");
@@ -267,11 +268,11 @@ Prog consts_branching(int shape) {
         b.push(ccam_m_call(0, false, "helper", ccam_m_ints0()));
         if (shape == 3) { b.push(ccam_m_init_global(0, 0)); }
         b.push(ccam_m_instr("ret_void"));
-        CCAMMFunction h = ccam_m_function("helper", names("int", "", "", ""), 0, "void");
+        CCAMMFunction h = t_function("helper", names("int", "", "", ""), 0, "void");
         h.instructions.push(ccam_m_call(0, false, "reader", ccam_m_ints0()));
         h.instructions.push(ccam_m_instr("ret_void"));
         g.p.functions.push(h);
-        CCAMMFunction rd = ccam_m_function("reader", names("int", "", "", ""), 0, "void");
+        CCAMMFunction rd = t_function("reader", names("int", "", "", ""), 0, "void");
         rd.instructions.push(ccam_m_get_global(0, 0));
         rd.instructions.push(ccam_m_instr("ret_void"));
         g.p.functions.push(rd);
@@ -300,7 +301,7 @@ test "v0.2-M g1: globals are definitely assigned by init (review of #1103)" {
 test "v0.2-M g1: only init writes globals, init is never called, the record is the machine's" {
     // init_global in a helper that init calls.
     Prog g = consts();
-    CCAMMFunction h = ccam_m_function("helper", names("int", "", "", ""), 0, "void");
+    CCAMMFunction h = t_function("helper", names("int", "", "", ""), 0, "void");
     h.instructions.push(ccam_m_const_i(0, 1));
     h.instructions.push(ccam_m_init_global(0, 0));
     h.instructions.push(ccam_m_instr("ret_void"));
@@ -322,7 +323,7 @@ test "v0.2-M g1: only init writes globals, init is never called, the record is t
     g = consts();
     List<string> members = new List<string>();
     members.push("Consts");
-    g.p.descriptors.push(ccam_m_group("AnyConsts", members));
+    g.p.descriptors.push(t_group("AnyConsts", members));
     assert(v_of(g.p) == "globals_in_group");
 }
 
@@ -330,7 +331,7 @@ test "v0.2-M g1: a record belongs to at most one group (its own error)" {
     Prog g = shapes(false);
     List<string> again = new List<string>();
     again.push("Circle");
-    g.p.descriptors.push(ccam_m_group("Round", again));
+    g.p.descriptors.push(t_group("Round", again));
     assert(v_of(g.p) == "member_of_two_groups");
 }
 
@@ -400,13 +401,14 @@ test "v0.2-M g1: each match_tag case is its own block (review of #1103)" {
 Prog one_global(List<CCAMMDescriptor> descs, string ft, List<string> init_regs, List<CCAMMInstr> code) {
     Prog g = prog(none_list(), names("int", "", "", ""), "int");
     for (int i = 0; i < descs.len(); i += 1) { g.p.descriptors.push(descs[i]); }
-    CCAMMDescriptor d = ccam_m_record("Consts");
+    CCAMMDescriptor d = t_record("Consts");
     ccam_m_add_field(d, ft, false);
+    t_constants_in(d, "main");
     g.p.descriptors.push(d);
     g.p.literals.push(ccam_m_ascii("hi"));
     g.p.globals = "Consts";
     g.p.init = "init";
-    CCAMMFunction init = ccam_m_function("init", init_regs, 0, "void");
+    CCAMMFunction init = t_function("init", init_regs, 0, "void");
     for (int i = 0; i < code.len(); i += 1) { init.instructions.push(code[i]); }
     init.instructions.push(ccam_m_init_global(0, 0));
     init.instructions.push(ccam_m_instr("ret_void"));
@@ -429,7 +431,7 @@ string static_of(Prog g) {
 }
 
 CCAMMDescriptor rec1(string name, string ft, bool mutable) {
-    CCAMMDescriptor d = ccam_m_record(name);
+    CCAMMDescriptor d = t_record(name);
     ccam_m_add_field(d, ft, mutable);
     return d;
 }
@@ -464,12 +466,12 @@ test "v0.2-M g1: every variant group is confined until plain enums are marked (r
     // captures (G1-13) has exactly the same shape, and function values are confined (SPEC,
     // decision 17). CCAM cannot tell them apart yet, so both are confined: fail closed.
     List<CCAMMDescriptor> colour = descs0();
-    colour.push(ccam_m_record("Red"));
-    colour.push(ccam_m_record("Green"));
+    colour.push(t_record("Red"));
+    colour.push(t_record("Green"));
     List<string> members = new List<string>();
     members.push("Red");
     members.push("Green");
-    colour.push(ccam_m_group("Colour", members));
+    colour.push(t_group("Colour", members));
     assert(static_of(one_global(colour, "ref Colour", names("ref Colour", "ref Red", "", ""),
         code2(ccam_m_new_record(1, "Red", ccam_m_ints0()), ccam_m_op2("as_group", 0, 1)))) == "confined");
     List<CCAMMInstr> opt = code2(ccam_m_new_record(1, "Red", ccam_m_ints0()), ccam_m_op2("as_group", 2, 1));
@@ -478,10 +480,10 @@ test "v0.2-M g1: every variant group is confined until plain enums are marked (r
     // const fn() -> int F = f; lowered: the environment of f (no captures) as the only member
     // of the function type's group.
     List<CCAMMDescriptor> fnty = descs0();
-    fnty.push(ccam_m_record("Fn_f"));
+    fnty.push(t_record("Fn_f"));
     List<string> fm = new List<string>();
     fm.push("Fn_f");
-    fnty.push(ccam_m_group("FnType_int", fm));
+    fnty.push(t_group("FnType_int", fm));
     assert(static_of(one_global(fnty, "ref FnType_int", names("ref FnType_int", "ref Fn_f", "", ""),
         code2(ccam_m_new_record(1, "Fn_f", ccam_m_ints0()), ccam_m_op2("as_group", 0, 1)))) == "confined");
 }
@@ -489,7 +491,7 @@ test "v0.2-M g1: every variant group is confined until plain enums are marked (r
 test "v0.2-M g1: confined globals (review M1 vectors)" {
     // An array.
     List<CCAMMDescriptor> ints = descs0();
-    ints.push(ccam_m_array("Ints", "int"));
+    ints.push(t_array("Ints", "int"));
     List<CCAMMInstr> mk = code2(ccam_m_const_i(1, 1), ccam_m_const_i(2, 0));
     mk.push(ccam_m_new_array(0, "Ints", 1, 2));
     assert(static_of(one_global(ints, "ref Ints", names("ref Ints", "int", "int", ""), mk)) == "confined");
@@ -514,7 +516,7 @@ test "v0.2-M g1: confined globals (review M1 vectors)" {
     List<string> members = new List<string>();
     members.push("Fixed");
     members.push("Moving");
-    v.push(ccam_m_group("Either", members));
+    v.push(t_group("Either", members));
     List<CCAMMInstr> mv = code2(ccam_m_const_i(2, 1), ccam_m_new_record(1, "Fixed", ccam_m_ints1(2)));
     mv.push(ccam_m_op2("as_group", 0, 1));
     assert(static_of(one_global(v, "ref Either", names("ref Either", "ref Fixed", "int", ""), mv)) == "confined");
@@ -527,11 +529,12 @@ test "v0.2-M g1: confined globals (review M1 vectors)" {
 test "v0.2-M g1: a constant's object may change in sequential code, as SPEC allows (review M1)" {
     // const Ints C = [0]; main: C[0] = 99; return C[0]. Valid, halts with 99.
     Prog g = prog(none_list(), names("ref Ints", "int", "int", "int"), "int");
-    g.p.descriptors.push(ccam_m_array("Ints", "int"));
+    g.p.descriptors.push(t_array("Ints", "int"));
     g.p.descriptors.push(rec1("Consts", "ref Ints", false));
+    t_constants_in(g.p.descriptors[g.p.descriptors.len() - 1], "main");
     g.p.globals = "Consts";
     g.p.init = "init";
-    CCAMMFunction init = ccam_m_function("init", names("ref Ints", "int", "int", ""), 0, "void");
+    CCAMMFunction init = t_function("init", names("ref Ints", "int", "int", ""), 0, "void");
     init.instructions.push(ccam_m_const_i(1, 1));
     init.instructions.push(ccam_m_const_i(2, 0));
     init.instructions.push(ccam_m_new_array(0, "Ints", 1, 2));
