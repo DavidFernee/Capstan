@@ -84,6 +84,71 @@ Descriptor identities are module-qualified names, canonical after linking; two
 descriptors with the same name are a validation error. A descriptor cannot refer to an
 undeclared descriptor. Recursive record types are allowed (through references).
 
+### 3a. Modules, attributes and access (amendment 1, G2-4)
+
+Every descriptor and every function names the **module** that declares it (a name, as for
+descriptors). A descriptor may carry attributes: `opaque` on a record (SPEC's opaque struct) or
+on a variant group (an opaque enum), and `linear` on a record (SPEC's linear struct; refused as
+`undecided:G2-14` until the validator checks linearity, since a construction rule alone would
+leave a linear value free to be copied, dropped or stored). An empty module is refused, so a
+lowering cannot leave one unset. A record
+field may be **private to** a module, which must be the record's own; every field of an opaque
+record is private to its module. The validator **derives** who may do what from these
+declarations alone; the program supplies no lists of permitted functions:
+
+- a variant group lists only records declared in its own module (`variant_member_module`), so
+  no module can reach another's opaque, private or linear record through a group it declares;
+- `new_record` of an opaque or linear record, or of a record with a private field, only in a
+  function of the declaring module (SPEC: no struct literal of these outside their file);
+  `new_record` of a member of an opaque group, and `as_group` into an opaque group, only in the
+  group's module (`construction_restricted`);
+- `get_field` and `set_field` of a private field only in a function of that module, including on
+  a member reference narrowed by `match_tag`, so matching on another module's variant never
+  opens its private payload (`private_field`);
+- a globals field may be private to the module that declares the constant (any module: the
+  globals record holds the constants of every module), and `get_global` of it is valid only in a
+  function of that module (`private_field`); init, generated to set every constant, writes all of
+  them. The globals record takes no attribute;
+- every descriptor and function also says whether its module **exports** it (review of #1131).
+  A `call` to another module's function that is not exported is refused (`private_function`),
+  and so is any type that names another module's descriptor that is not exported: a register
+  type, a return type, a field or element type (`private_type`; a private constant's type is
+  checked in the module that declares the constant). These are the source's CAP-PRIVATE. The
+  lowering sets `exported` for a declaration the source lets other files use;
+- a function of a Seachest module other than `seachest:api.cap` is called only from Seachest's
+  own modules, exported or not (`seachest_internal`; the source's CWE-284), so a program reaches
+  Seachest only through its public interface. The source's grant of Seachest's internals to
+  the pinned compiler modules and Seachest's tests has no CCAM form, and CCAM grants none;
+- every variant group of a Seachest module is opaque, marked or not, so only Seachest builds
+  its results;
+- Seachest's **test services** in `seachest:api.cap` (`seachest_open_known_answer_test`, whose
+  caller's bytes seed the DRBG, and every `seachest_..._for_...test`, decided by name as the
+  source checker decides them) are refused to every caller outside Seachest, whatever their flag
+  (`seachest_test_service`; the source's CWE-489). The source admits Seachest's pinned tests in a
+  `--seachest-tests` build; CCAM admits only a `test` function under the test toolchain's pins
+  (G2-4c), and none before them;
+- every **constant** (a field of the globals record) names the module that declares it and
+  whether it exports it; a private constant (`private_to`) is private to that module and not
+  exported, and no other record's field names a module (`invalid_field_module`,
+  `invalid_privacy`). `get_global` of a constant another module does not export is
+  `private_constant`, and of a constant of a Seachest file other than `api.cap` from outside
+  Seachest `seachest_internal`; a constant's type is checked in its declaring module.
+
+**The lowering's obligations.** The validator reads visibility only from these declarations, so
+the lowering must set them as the source decides: `exported` outside Seachest exactly when the
+declaration is `export`, and in Seachest unless it is `private` (Seachest's files see each
+other's declarations), for functions, types and constants alike; a variant record takes its
+enum's flag; the generated `P$bound` and `Grant<P>` take P's flag; and every constant names its
+declaring module and takes its flag by the same rule. Seachest's test services are refused by
+name whatever their flag, so a function's CCAM name is its source name, or that name qualified
+with a prefix ending in `.` or `:`, the only separators (the validator tests the name whole and
+after the last `.` or `:`).
+
+`sensitive` (G2-4b) and `lockable` (G3-4) are reserved and refused until their rules are in the
+validator. A lowering bug can still declare a descriptor or a function in the wrong module; the
+restriction is then wrong in the same way as the declaration, which is what the source checker
+also reads, and no list of exceptions exists to get wrong separately.
+
 ## 4. Security labels on byte strings
 
 Every byte string carries exactly one label from a closed set that mirrors the source
