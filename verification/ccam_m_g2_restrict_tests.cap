@@ -106,36 +106,33 @@ test "v0.2-M G2-4: private fields, and records with one, are the module's" {
     assert(verdict(g.p) == "invalid_privacy");
 }
 
-test "v0.2-M G2-4: linear is refused until linearity is checked (review of #1131, B1)" {
-    // Construction alone would not make a value linear. The review's two programs: a lease
-    // copied into two registers and then dropped; and a lease put in an array and held in a
-    // constant. Both are refused, at the declaration, until G2-14 turns them into CWE-772 and
-    // CWE-1341 errors.
+test "v0.2-M G2-4 and G2-14: the review's linear programs are refused, construction only in the module" {
+    // Review of #1131, B1, now with the linearity analysis (G2-14a): a lease moved into a second
+    // register and both dropped leaks it (CWE-772); used again after the move, it is released
+    // twice (CWE-1341); put in an array or held in a constant, it is stored where a linear value
+    // may not sit.
     Prog g = vault_prog(attrs1("linear"), "");
     g.f.register_types.push("ref Vault");                                     // reg 2
-    g.f.instructions[1] = ccam_m_op2("move", 2, 1);                           // a second copy
+    g.f.instructions[1] = ccam_m_op2("move", 2, 1);
     g.f.instructions[2] = ccam_m_const_i(0, 0);
-    g.f.instructions.push(ccam_m_op1("ret", 0));                              // both dropped
+    g.f.instructions.push(ccam_m_op1("ret", 0));
     CCAMMValidation v = ccam_m_validate(g.p);
-    assert(!v.ok && v.error == "undecided:G2-14" && v.function == -1);
+    assert(!v.ok && v.error == "linear_leaked" && v.function == 0 && v.pc == 3);
+    g.f.instructions[2] = ccam_m_call(0, true, "vault.peek", ccam_m_ints1(1));
+    v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "linear_released_twice" && v.function == 0 && v.pc == 2);
     g = vault_prog(attrs1("linear"), "");
     g.p.descriptors.push(t_array("Leases", "ref Vault"));
+    assert(verdict(g.p) == "linear_stored");
+    g = vault_prog(attrs1("linear"), "");
     CCAMMDescriptor consts = t_record("Consts");
     ccam_m_add_field(consts, "ref Vault", false);
-    t_constants_in(consts, "main");
     g.p.descriptors.push(consts);
-    g.p.globals = "Consts";
-    g.p.init = "init";
-    CCAMMFunction init = t_function("init", names("ref Vault", "ref Leases", "int", ""), 0, "void");
-    init.module = "vault";
-    init.instructions.push(ccam_m_call(0, true, "vault.make", ccam_m_ints0()));
-    init.instructions.push(ccam_m_const_i(2, 2));
-    init.instructions.push(ccam_m_new_array(1, "Leases", 2, 0));
-    init.instructions.push(ccam_m_init_global(0, 0));
-    init.instructions.push(ccam_m_instr("ret_void"));
-    g.p.functions.push(init);
-    v = ccam_m_validate(g.p);
-    assert(!v.ok && v.error == "undecided:G2-14");
+    assert(verdict(g.p) == "linear_stored");
+    // Construction only in the declaring module: main builds a lease itself.
+    g = vault_prog(attrs1("linear"), "");
+    g.f.instructions[0] = ccam_m_new_record(1, "Vault", ccam_m_ints2(0, 0));
+    assert(verdict(g.p) == "construction_restricted");
 }
 
 test "v0.2-M G2-4: an opaque payload-free enum is a confined constant (review of #1131)" {
@@ -313,7 +310,7 @@ test "v0.2-M G2-4: modules and attributes are well formed" {
     // linear is for records; opaque is not for arrays.
     g = res_prog(false);
     g.p.descriptors[2].attributes.push("linear");
-    assert(verdict(g.p) == "undecided:G2-14");
+    assert(verdict(g.p) == "invalid_attribute");
     g = vault_prog(new List<string>(), "");
     CCAMMDescriptor arr = t_array("Ints", "int");
     arr.attributes.push("opaque");
