@@ -672,7 +672,7 @@ bool ccam_m_validate_descriptors(CCAMMCheck c, CCAMMProgram p, Map<int> names, L
         if (d.kind == "variant_group") { kind = CCAM_M_DESC_GROUP; }
         if (kind == 0) { return ccam_m_fail(c, "invalid_descriptor_kind"); }
         names.set(d.name, i);
-        if (!ccam_m_valid_name(d.module)) { return ccam_m_fail(c, "invalid_module"); }
+        if (!ccam_m_valid_module(d.module)) { return ccam_m_fail(c, "invalid_module"); }
         bool opaque_attr = false;
         bool linear_attr = false;
         bool sensitive_attr = false;
@@ -741,7 +741,7 @@ bool ccam_m_validate_descriptors(CCAMMCheck c, CCAMMProgram p, Map<int> names, L
                 // (the globals record, whose constants come from many modules, is checked when
                 // the globals are resolved). An opaque record's fields are all private (SPEC).
                 string pt = d.fields[f].private_to;
-                if (pt != "" && !ccam_m_valid_name(pt)) { return ccam_m_fail(c, "invalid_module"); }
+                if (pt != "" && !ccam_m_valid_module(pt)) { return ccam_m_fail(c, "invalid_module"); }
                 if (r.is_opaque) { pt = r.module; }
                 r.field_private_to.push(pt);
             }
@@ -1040,6 +1040,11 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         // (SPEC, CWE-862); a grant's bound values only in authorize and protected code for its
         // policy.
         if (r.descs[d].is_sensitive && f.role != "protected" && f.role != "policy" && f.role != "test") {
+            return ccam_m_fail(c, "sensitive_access");
+        }
+        // Review of #1133, P1: a sensitive record of a reserved (pinned) module is opened only
+        // by that module's own code, so no role function written elsewhere reaches it.
+        if (r.descs[d].is_sensitive && ccam_m_reserved_module(r.descs[d].module) && f.module != r.descs[d].module) {
             return ccam_m_fail(c, "sensitive_access");
         }
         string gp = r.descs[d].grant_of;
@@ -1355,10 +1360,14 @@ bool ccam_m_test_service_name(string name) {
 // service is refused to every caller outside Seachest whatever its flag; the source admits
 // Seachest's own pinned tests in a --seachest-tests build, which CCAM admits only with the test
 // toolchain (ccam_m_test_services_admitted).
-// Whether caller may use Seachest's test services. No CCAM program may until the test toolchain
-// can be told apart (G2-4c's generated pins).
+// Whether caller may use Seachest's test services, as the source admits them only to the files
+// pinned as Seachest's tests or as users of its test services, in a --seachest-tests build
+// (compiler/checker.cap, seachest_test_services_granted): all three of a validator built for
+// the test toolchain, a test function, and a module the test pins list
+// (ccam_seachest_test_module, generated with the pins; never true in production). Such a module
+// is reserved, so it validates only with its pinned fragment.
 bool ccam_m_test_services_admitted(CCAMMRFunction caller) {
-    return false;
+    return ccam_test_toolchain() && caller.role == "test" && ccam_seachest_test_module(caller.module);
 }
 
 export string ccam_m_call_error(CCAMMRFunction callee, CCAMMRFunction caller) {
@@ -1409,9 +1418,9 @@ bool ccam_m_validate_roles(CCAMMCheck c, CCAMMResolved r, Map<int> fnames) {
             return ccam_m_fail(c, "invalid_role");
         }
         // Review of #1132, B3: a test function may read sensitive records, so production code
-        // must not contain one. Refused until the test toolchain can be told apart (G2-4c's
-        // generated pins).
-        if (role == "test") { return ccam_m_fail(c, "test_role_restricted"); }
+        // must not contain one. Only a validator built for the test toolchain admits it (G2-4c:
+        // ccam_test_toolchain, generated with the pins).
+        if (role == "test" && !ccam_test_toolchain()) { return ccam_m_fail(c, "test_role_restricted"); }
         if (role == "protected" || role == "authorize" || role == "bound") {
             bool ok = false;
             if (let k = fnames.get(f.policy_name)) { ok = r.functions[k].role == "policy"; }
@@ -1993,6 +2002,317 @@ bool ccam_m_validate_globals_init(CCAMMCheck c, CCAMMResolved r) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Module names and pins (amendment 1, G2-4c; CCAM-V02-VALIDATOR.md §2b).
+
+// A module name: the source file's identity as the lowering takes it (a path such as
+// `lib/std/text.cap`, or `seachest:api.cap` for Seachest's files). 1..256 ASCII bytes of
+// letters, digits, `_`, `.`, `:`, `/` and `-`; a letter or `_` first; no empty path segment,
+// no `..` segment and no trailing `/`.
+export bool ccam_m_valid_module(string s) {
+    if (s.len() < 1 || s.len() > CCAM_M_MAX_NAME_BYTES) { return false; }
+    if (!ccam_m_name_start(s.at(0))) { return false; }
+    for (int i = 1; i < s.len(); i += 1) {
+        int ch = s.at(i);
+        if (!ccam_m_name_part(ch) && ch != '/' && ch != '-') { return false; }
+    }
+    if (s.at(s.len() - 1) == '/') { return false; }
+    // Segments between slashes: none empty, none `..`.
+    int start = 0;
+    for (int i = 0; i <= s.len(); i += 1) {
+        if (i == s.len() || s.at(i) == '/') {
+            if (i == start) { return false; }
+            if (i - start == 2 && s.at(start) == '.' && s.at(start + 1) == '.') { return false; }
+            start = i + 1;
+        }
+    }
+    return true;
+}
+
+// Reserved module names, valid only when their fragment is pinned: Seachest's files, the
+// libraries, and every module the compiler pins as privileged (ccam_privileged_path, generated
+// with build/privileged_table.cap).
+export bool ccam_m_reserved_module(string name) {
+    if (name.len() >= 9 && name.slice(0, 9) == "seachest:") { return true; }
+    if (name.len() >= 4 && name.slice(0, 4) == "lib/") { return true; }
+    return ccam_privileged_path(name);
+}
+
+// The canonical encoding (§2b). Integers are 8 bytes big-endian two's complement; lengths and
+// counts 4 bytes big-endian; a string is its length and then its bytes; a boolean one byte.
+void ccam_m_enc_u32(List<int> out, int n) {
+    out.push((n >> 24) & 255);
+    out.push((n >> 16) & 255);
+    out.push((n >> 8) & 255);
+    out.push(n & 255);
+}
+
+void ccam_m_enc_i64(List<int> out, int n) {
+    for (int k = 7; k >= 0; k -= 1) { out.push((n >> (8 * k)) & 255); }
+}
+
+void ccam_m_enc_str(List<int> out, string s) {
+    ccam_m_enc_u32(out, s.len());
+    for (int i = 0; i < s.len(); i += 1) { out.push(s.at(i)); }
+}
+
+void ccam_m_enc_bool(List<int> out, bool b) {
+    if (b) { out.push(1); } else { out.push(0); }
+}
+
+void ccam_m_enc_ints(List<int> out, List<int> l) {
+    ccam_m_enc_u32(out, l.len());
+    for (int i = 0; i < l.len(); i += 1) { ccam_m_enc_i64(out, l[i]); }
+}
+
+void ccam_m_enc_strs(List<int> out, List<string> l) {
+    ccam_m_enc_u32(out, l.len());
+    for (int i = 0; i < l.len(); i += 1) { ccam_m_enc_str(out, l[i]); }
+}
+
+bool ccam_m_bytes_less(string a, string b) {
+    int n = a.len();
+    if (b.len() < n) { n = b.len(); }
+    for (int i = 0; i < n; i += 1) {
+        if (a.at(i) != b.at(i)) { return a.at(i) < b.at(i); }
+    }
+    return a.len() < b.len();
+}
+
+// Indices sorted by name, bytewise.
+List<int> ccam_m_sorted(List<string> keys) {
+    List<int> order = new List<int>();
+    for (int i = 0; i < keys.len(); i += 1) {
+        int j = order.len();
+        order.push(i);
+        while (j > 0 && ccam_m_bytes_less(keys[i], keys[order[j - 1]])) {
+            order[j] = order[j - 1];
+            j -= 1;
+        }
+        order[j] = i;
+    }
+    return order;
+}
+
+void ccam_m_enc_instr(List<int> out, CCAMMProgram p, CCAMMInstr ins) {
+    ccam_m_enc_str(out, ins.op);
+    ccam_m_enc_ints(out, ins.regs);
+    ccam_m_enc_bool(out, ins.has_dst);
+    // A table index is replaced by what it indexes, so the fragment does not depend on where
+    // the program's tables put it: the literal's bytes, or the diagnostic's three parts.
+    List<int> payload = new List<int>();
+    int imm = ins.imm;
+    if (ins.op == "bytes_lit") {
+        imm = 0;
+        List<int> lit = p.literals[ins.imm];
+        for (int b = 0; b < lit.len(); b += 1) { payload.push(lit[b]); }
+    }
+    if (ins.op == "check") {
+        imm = 0;
+        CCAMMDiagnostic d = p.diagnostics[ins.imm];
+        ccam_m_enc_str(payload, d.message);
+        ccam_m_enc_i64(payload, d.cwe);
+        ccam_m_enc_str(payload, d.location);
+    }
+    ccam_m_enc_i64(out, imm);
+    ccam_m_enc_ints(out, ins.targets);
+    ccam_m_enc_bool(out, ins.flag);
+    ccam_m_enc_str(out, ins.name);
+    ccam_m_enc_ints(out, ins.args);
+    ccam_m_enc_strs(out, ins.cases);
+    ccam_m_enc_u32(out, payload.len());
+    for (int b = 0; b < payload.len(); b += 1) { out.push(payload[b]); }
+}
+
+// The canonical encoding of module's fragment: its descriptors and functions, sorted by name.
+export List<int> ccam_m_fragment(CCAMMProgram p, string module) {
+    List<int> out = new List<int>();
+    ccam_m_enc_str(out, "ccam-0.2-m/fragment/1");
+    ccam_m_enc_str(out, module);
+    List<string> dn = new List<string>();
+    List<int> di = new List<int>();
+    for (int i = 0; i < p.descriptors.len(); i += 1) {
+        if (p.descriptors[i].module == module) {
+            dn.push(p.descriptors[i].name);
+            di.push(i);
+        }
+    }
+    List<int> dord = ccam_m_sorted(dn);
+    ccam_m_enc_u32(out, dord.len());
+    for (int k = 0; k < dord.len(); k += 1) {
+        CCAMMDescriptor d = p.descriptors[di[dord[k]]];
+        ccam_m_enc_str(out, d.kind);
+        ccam_m_enc_str(out, d.name);
+        // Review of #1131: whether the module exports it, so a pin fixes what other modules
+        // may use as well as what the module does.
+        ccam_m_enc_bool(out, d.exported);
+        List<int> aord = ccam_m_sorted(d.attributes);
+        ccam_m_enc_u32(out, aord.len());
+        for (int a = 0; a < aord.len(); a += 1) { ccam_m_enc_str(out, d.attributes[aord[a]]); }
+        ccam_m_enc_str(out, d.grant_of);
+        ccam_m_enc_u32(out, d.fields.len());
+        for (int f = 0; f < d.fields.len(); f += 1) {
+            ccam_m_enc_str(out, d.fields[f].type);
+            ccam_m_enc_bool(out, d.fields[f].mutable);
+            ccam_m_enc_str(out, d.fields[f].private_to);
+        }
+        ccam_m_enc_str(out, d.element);
+        ccam_m_enc_strs(out, d.members);
+    }
+    List<string> fnm = new List<string>();
+    List<int> fi = new List<int>();
+    for (int i = 0; i < p.functions.len(); i += 1) {
+        if (p.functions[i].module == module) {
+            fnm.push(p.functions[i].name);
+            fi.push(i);
+        }
+    }
+    List<int> ford = ccam_m_sorted(fnm);
+    ccam_m_enc_u32(out, ford.len());
+    for (int k = 0; k < ford.len(); k += 1) {
+        CCAMMFunction f = p.functions[fi[ford[k]]];
+        ccam_m_enc_str(out, f.name);
+        ccam_m_enc_bool(out, f.exported);
+        ccam_m_enc_str(out, f.role);
+        ccam_m_enc_str(out, f.policy_name);
+        ccam_m_enc_strs(out, f.register_types);
+        ccam_m_enc_i64(out, f.parameter_count);
+        ccam_m_enc_str(out, f.return_type);
+        ccam_m_enc_u32(out, f.instructions.len());
+        for (int n = 0; n < f.instructions.len(); n += 1) { ccam_m_enc_instr(out, p, f.instructions[n]); }
+    }
+    return out;
+}
+
+// The fragment's digest: SHA-256, through Seachest's public hash builtin, of the fragment
+// written as lower-case hex (§2b), as lower-case hex.
+export string ccam_m_fragment_digest(CCAMMProgram p, string module) {
+    List<int> bytes = ccam_m_fragment(p, module);
+    string digits = "0123456789abcdef";
+    List<string> hex = new List<string>();
+    for (int i = 0; i < bytes.len(); i += 1) {
+        hex.push(digits.slice(bytes[i] >> 4, (bytes[i] >> 4) + 1));
+        hex.push(digits.slice(bytes[i] & 15, (bytes[i] & 15) + 1));
+    }
+    string tagged = hash(join(hex, ""));
+    return tagged.slice(tagged.len() - 64, tagged.len());
+}
+
+// G2-4c: every reserved module named by a descriptor, a function or a private constant must
+// have a pinned fragment, and the program's fragment for it must have exactly that digest. A
+// constant private to a reserved module is refused outright: its initialiser runs in init,
+// outside the module's fragment, so no pin could cover it yet.
+// Review of #1133, P3: a reserved fragment depends only on reserved modules: what it calls,
+// the descriptors its types and fields name, its policy and its grant's policy. Otherwise code
+// outside the pin would decide what the pinned code does. (A defunctionalised dispatch function
+// the validator recognises may become an exception with the lowering; none is made yet.)
+bool ccam_m_reserved_type_ok(CCAMMResolved r, CCAMMType t) {
+    if (t.kind != CCAM_M_REF) { return true; }
+    return ccam_m_reserved_module(r.descs[t.desc].module);
+}
+
+bool ccam_m_validate_reserved_closure(CCAMMCheck c, CCAMMResolved r) {
+    for (int i = 0; i < r.descs.len(); i += 1) {
+        CCAMMDesc d = r.descs[i];
+        if (!ccam_m_reserved_module(d.module)) { continue; }
+        for (int k = 0; k < d.field_types.len(); k += 1) {
+            if (!ccam_m_reserved_type_ok(r, d.field_types[k])) { return ccam_m_fail(c, "reserved_depends_on_unpinned"); }
+        }
+        if (d.kind == CCAM_M_DESC_ARRAY && !ccam_m_reserved_type_ok(r, d.element)) { return ccam_m_fail(c, "reserved_depends_on_unpinned"); }
+        for (int k = 0; k < d.members.len(); k += 1) {
+            if (!ccam_m_reserved_module(r.descs[d.members[k]].module)) { return ccam_m_fail(c, "reserved_depends_on_unpinned"); }
+        }
+        if (d.grant_of != "") {
+            for (int q = 0; q < r.functions.len(); q += 1) {
+                if (r.functions[q].name == d.grant_of && !ccam_m_reserved_module(r.functions[q].module)) {
+                    return ccam_m_fail(c, "reserved_depends_on_unpinned");
+                }
+            }
+        }
+    }
+    for (int i = 0; i < r.functions.len(); i += 1) {
+        CCAMMRFunction f = r.functions[i];
+        // Review of #1133, P1: protected(P) for a policy of a reserved module lives in it.
+        if (f.role == "protected") {
+            for (int q = 0; q < r.functions.len(); q += 1) {
+                CCAMMRFunction pol = r.functions[q];
+                if (pol.name == f.policy_name && ccam_m_reserved_module(pol.module) && pol.module != f.module) {
+                    c.function = i;
+                    return ccam_m_fail(c, "protected_module");
+                }
+            }
+        }
+        if (!ccam_m_reserved_module(f.module)) { continue; }
+        c.function = i;
+        for (int k = 0; k < f.types.len(); k += 1) {
+            if (!ccam_m_reserved_type_ok(r, f.types[k])) { return ccam_m_fail(c, "reserved_depends_on_unpinned"); }
+        }
+        if (!ccam_m_reserved_type_ok(r, f.return_type)) { return ccam_m_fail(c, "reserved_depends_on_unpinned"); }
+        if (f.policy_name != "") {
+            for (int q = 0; q < r.functions.len(); q += 1) {
+                if (r.functions[q].name == f.policy_name && !ccam_m_reserved_module(r.functions[q].module)) {
+                    return ccam_m_fail(c, "reserved_depends_on_unpinned");
+                }
+            }
+        }
+        for (int k = 0; k < f.instructions.len(); k += 1) {
+            c.pc = k;
+            int callee = f.callees[k];
+            if (callee >= 0 && !ccam_m_reserved_module(r.functions[callee].module)) {
+                return ccam_m_fail(c, "reserved_depends_on_unpinned");
+            }
+            // Review of #1133, P2: constants are set in init, outside every fragment, so pinned
+            // code reads none until each constant belongs to its module's fragment.
+            if (f.instructions[k].op == "get_global") { return ccam_m_fail(c, "reserved_reads_global"); }
+        }
+        c.pc = -1;
+    }
+    c.function = -1;
+    return true;
+}
+
+bool ccam_m_validate_modules(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
+    // Review of the stack, should-fix 7: init writes every constant by its index in the globals
+    // record, which belongs to no pinned fragment, so pinned code could be made to write another
+    // constant than the one it was pinned with. Init is never in a reserved module.
+    if (r.init >= 0 && ccam_m_reserved_module(r.functions[r.init].module)) {
+        c.function = r.init;
+        return ccam_m_fail(c, "reserved_init");
+    }
+    if (!ccam_m_validate_reserved_closure(c, r)) { return false; }
+    List<string> seen = new List<string>();
+    for (int i = 0; i < p.descriptors.len(); i += 1) { seen.push(p.descriptors[i].module); }
+    for (int i = 0; i < p.functions.len(); i += 1) { seen.push(p.functions[i].module); }
+    if (r.globals >= 0) {
+        List<string> pts = r.descs[r.globals].field_private_to;
+        for (int k = 0; k < pts.len(); k += 1) {
+            if (pts[k] != "" && ccam_m_reserved_module(pts[k])) { return ccam_m_fail(c, "module_not_pinned"); }
+        }
+        // Re-review (N2, P2): no constant is declared by a reserved module, and the globals record
+        // is in none, until constants join their module's fragment: a pinned module's constant
+        // would be set by init, outside every pin.
+        if (ccam_m_reserved_module(r.descs[r.globals].module)) { return ccam_m_fail(c, "reserved_constant"); }
+        for (int k = 0; k < r.globals_module.len(); k += 1) {
+            if (ccam_m_reserved_module(r.globals_module[k])) { return ccam_m_fail(c, "reserved_constant"); }
+        }
+    }
+    List<string> done = new List<string>();
+    for (int i = 0; i < seen.len(); i += 1) {
+        string m = seen[i];
+        if (!ccam_m_reserved_module(m)) { continue; }
+        bool checked = false;
+        for (int k = 0; k < done.len(); k += 1) {
+            if (done[k] == m) { checked = true; }
+        }
+        if (checked) { continue; }
+        done.push(m);
+        string pin = ccam_fragment_pin(m);
+        if (pin == "") { return ccam_m_fail(c, "module_not_pinned"); }
+        if (ccam_m_fragment_digest(p, m) != pin) { return ccam_m_fail(c, "module_pin_mismatch"); }
+    }
+    return true;
+}
+
+// ---------------------------------------------------------------------------------------------
 // Whole program.
 
 export CCAMMValidation ccam_m_validate(CCAMMProgram p) {
@@ -2063,7 +2383,7 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
         if (f.parameter_count < 0 || f.parameter_count > f.register_types.len()) {
             return ccam_m_fail(c, "invalid_parameter_count");
         }
-        if (!ccam_m_valid_name(f.module)) { return ccam_m_fail(c, "invalid_module"); }
+        if (!ccam_m_valid_module(f.module)) { return ccam_m_fail(c, "invalid_module"); }
         CCAMMRFunction rf = new CCAMMRFunction{
             name: f.name, module: f.module, exported: f.exported, role: f.role, policy_name: f.policy_name, types: new List<CCAMMType>(), parameter_count: f.parameter_count,
             return_type: ccam_m_t_void(), instructions: new List<CCAMMInstr>(), callees: new List<int>()
@@ -2128,7 +2448,7 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
                 if (fs[k].module != "" || fs[k].exported) { return ccam_m_fail(c, "invalid_field_module"); }
                 continue;
             }
-            if (!ccam_m_valid_name(fs[k].module)) { return ccam_m_fail(c, "invalid_module"); }
+            if (!ccam_m_valid_module(fs[k].module)) { return ccam_m_fail(c, "invalid_module"); }
             if (fs[k].private_to != "" && (fs[k].private_to != fs[k].module || fs[k].exported)) {
                 return ccam_m_fail(c, "invalid_privacy");
             }
@@ -2196,6 +2516,8 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
     // Policies decide and do not act (G2-4b); authorize has its generated shape (review B1).
     if (!ccam_m_validate_policies(c, r)) { return false; }
     if (!ccam_m_validate_authorize(c, r, fnames)) { return false; }
+    // Reserved modules are pinned by content (G2-4c).
+    if (!ccam_m_validate_modules(c, p, r)) { return false; }
     // Protected prologues and binding policies (review B2).
     if (!ccam_m_validate_binding(c, r, fnames)) { return false; }
     // Labels (§4), checked by the independent label checker on the resolved program.

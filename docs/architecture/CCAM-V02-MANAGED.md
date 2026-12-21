@@ -125,8 +125,9 @@ declarations alone; the program supplies no lists of permitted functions:
   caller's bytes seed the DRBG, and every `seachest_..._for_...test`, decided by name as the
   source checker decides them) are refused to every caller outside Seachest, whatever their flag
   (`seachest_test_service`; the source's CWE-489). The source admits Seachest's pinned tests in a
-  `--seachest-tests` build; CCAM admits only a `test` function under the test toolchain's pins
-  (G2-4c), and none before them;
+  `--seachest-tests` build; CCAM admits only a `test` function in a module the test
+  toolchain's pins list as a Seachest test (G2-4c: `ccam_seachest_test_module`, from the
+  `--seachest-tests` and `--seachest-test-services` lists), and none in production or before G2-4c;
 - every **constant** (a field of the globals record) names the module that declares it and
   whether it exports it; a private constant (`private_to`) is private to that module and not
   exported, and no other record's field names a module (`invalid_field_module`,
@@ -143,6 +144,13 @@ declaring module and takes its flag by the same rule. Seachest's test services a
 name whatever their flag, so a function's CCAM name is its source name, or that name qualified
 with a prefix ending in `.` or `:`, the only separators (the validator tests the name whole and
 after the last `.` or `:`).
+
+**Modules are authenticated by content (G2-4c).** A module name is the source file's identity
+(a path, or `seachest:<file>`). Reserved modules (`seachest:*`, `lib/*` and every module the
+compiler pins as privileged) are valid only when the program's canonical fragment for them has
+exactly the digest the build pinned (`CCAM-V02-VALIDATOR.md` §2b); a program's own modules are
+not pinned, and a hand-written document is kept out of production by the toolchain, not the
+validator.
 
 **Roles and grants (G2-4b, G2-5).** A function may carry a role: `policy`, `protected` or
 `authorize` (each of the last two naming its policy P), or `test`. A record may be the grant of a
