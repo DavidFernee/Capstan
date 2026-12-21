@@ -1,0 +1,21 @@
+// expect: linear field 't.in' is used after it was moved out
+// spec: decl.linear
+// A field of a linear field cannot be read after that linear field was moved out.
+import "linear/kref.cap";
+
+linear struct Inner { Ref a; int n; }
+linear struct Outer { Inner in; int m; }
+void end_inner(Inner i) {
+    Ref r = i.a;
+    put(r);
+    destroy(i);
+}
+int main() {
+    Obj o = new_obj();
+    Outer t = new Outer{in: new Inner{a: get(o), n: 2}, m: 1};
+    Inner i = t.in;
+    end_inner(i);
+    int k = t.in.n;
+    destroy(t);
+    return k;
+}

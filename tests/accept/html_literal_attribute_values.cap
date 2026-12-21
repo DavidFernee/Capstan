@@ -1,0 +1,16 @@
+// spec: types.html
+// Typed HTML literals: attribute values of each kind written as literals: a flag (hidden), a
+// date and time with and without seconds and Z, whole numbers (start, width, height, tabindex),
+// and a URL whose query joins parameters with &amp;.
+int main() {
+    Html<Flow> a = html"<p hidden>x</p><ol start=\"3\"><li>c</li></ol><p tabindex=\"0\">t</p>";
+    Html<Phrasing> b = html"<time datetime=\"2026-12-07T09:30\">a</time><time datetime=\"2026-12-07T23:59:59Z\">b</time><time datetime=\"2024-02-29T00:00Z\">c</time>";
+    Html<Phrasing> c = html"<img src=\"/i.png\" alt=\"i\" width=\"640\" height=\"480\"><a href=\"/s?q=1&amp;r=2\">s</a>";
+    Html<Flow> page = html"{a}<p>{b}{c}</p>";
+    if (let d = host_temp_directory()) {
+        if (dir_write_html(d, "values.html", html"<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>v</title></head><body>{page}</body></html>") == 0) { println("written"); }
+        if (dir_remove(d, "values.html") != 0) { println("not removed"); }
+        host_close(d);
+    }
+    return 0;
+}

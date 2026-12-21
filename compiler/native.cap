@@ -100,7 +100,9 @@ const int ND_LIVE_AT_FULL = 5016;          // live bytes after the last full col
 const int ND_MINOR_TOTAL = 5024;           // statistics
 const int ND_FULL_TOTAL = 5032;
 const int ND_PREOPENS = 5040;              // rt.cap RT_D_PREOPENS: CAPSTAN_PREOPENS accepted (decision 18)
-const int ND_FIXED_END = 5048;
+const int ND_MERGED = 5048;                // rt.cap RT_D_MERGED: the last sweep merged runs into small blocks
+const int ND_FIXED_END = 5056;
+const int NX_MIN_BLOCK = 24;               // rt.cap RT_MIN_BLOCK: a header and one payload word
 const int NX_SMALL_BLOCK = 512;
 const int NX_PANIC_RESERVE = 65536;        // beyond the heap limit, for the CWE-400 message            // blocks up to this size have exact-size free lists
 const int NX_IN_CAP = 65536;
@@ -694,6 +696,15 @@ void emit_alloc(NGen g) {
     jcc_l(g, CC_A, too_big);
     alu_ri(g, 0, RDI, 23);
     alu_ri(g, 4, RDI, -8);                      // block size: 16-byte header, rounded to 8
+    // At least NX_MIN_BLOCK: a request with no payload would otherwise be a 16-byte block, a
+    // bare header, which the heap never holds (rt_free_block and the sweep refuse one), and
+    // the fast path would read the head of a list no size uses (ND_FREE + 16) as a block.
+    // tests/native/alloc_min_block.py checks this clamp.
+    int sized = new_label(g);
+    alu_ri(g, 7, RDI, NX_MIN_BLOCK);
+    jcc_l(g, CC_AE, sized);
+    mov_ri(g, RDI, NX_MIN_BLOCK);
+    bind(g, sized);
     mov_ri(g, R8, NX_DATA_BASE);
     load(g, RAX, R8, ND_STRESS);
     op_rr(g, 133, RAX, RAX);
@@ -719,8 +730,14 @@ void emit_alloc(NGen g) {
     bind(g, big_size);
     bind(g, bump);
     // Reuse freed memory before growing the heap: if the large free list has blocks,
-    // the slow path splits one.
+    // the slow path splits one. So it does if the last sweep merged runs of dead blocks
+    // into small blocks of sizes that may not be asked for (near the heap limit, rt_sweep):
+    // without this the heap would grow past them, and they would be used only once it
+    // reached its limit.
     load(g, RAX, R8, ND_FREE);
+    op_rr(g, 133, RAX, RAX);
+    jcc_l(g, CC_NE, slow);
+    load(g, RAX, R8, ND_MERGED);
     op_rr(g, 133, RAX, RAX);
     jcc_l(g, CC_NE, slow);
     load(g, RAX, R8, ND_HEAP);                  // the bump pointer
