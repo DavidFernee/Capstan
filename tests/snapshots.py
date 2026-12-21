@@ -83,19 +83,18 @@ def main(argv):
                 want_line = want.splitlines()[first] if first < len(want.splitlines()) else "(snapshot ends)"
                 bad.append(f"{rel}: output differs from its snapshot at line {first + 1}:\n"
                            f"    expected: {want_line}\n    got:      {got_line}")
-    for b in bad:
-        print(b)
     # A snapshot with no test (one deleted or renamed) is stale: remove it, or rename it too.
     have = {f[:-4] for f in tests()}
-    for d in DIRS:
-        for e in sorted(glob.glob(os.path.join(ROOT, d, "*.err"))):
-            if e[:-4] not in have:
-                bad.append(f"{os.path.relpath(e, ROOT)}: no {os.path.relpath(e[:-4] + '.cap', ROOT)}")
+    orphans = [f"{os.path.relpath(e, ROOT)}: no {os.path.relpath(e[:-4] + '.cap', ROOT)}"
+               for d in DIRS for e in sorted(glob.glob(os.path.join(ROOT, d, "*.err"))) if e[:-4] not in have]
+    for b in bad + orphans:
+        print(b)
+    extra = f"; {len(orphans)} .err file(s) with no test" if orphans else ""
     if argv[1] == "write":
-        print(f"snapshots: wrote {written} .err files")
+        print(f"snapshots: wrote {written} .err files{extra}")
     else:
-        print(f"snapshots: {len(tests()) - len(bad)} of {len(tests())} tests print exactly their .err file")
-    return 1 if bad else 0
+        print(f"snapshots: {len(tests()) - len(bad)} of {len(tests())} tests print exactly their .err file{extra}")
+    return 1 if bad or orphans else 0
 
 
 if __name__ == "__main__":
