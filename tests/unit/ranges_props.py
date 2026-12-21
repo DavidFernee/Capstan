@@ -24,10 +24,13 @@ CC = os.environ.get("CC", "cc")
 MIN, MAX = -2**63, 2**63 - 1
 SRC_DIR = os.environ.get("CAPSTAN_SRC", os.path.join(ROOT, "compiler"))   # another compiler's sources, e.g. a mutant
 SRC = [os.path.join(SRC_DIR, f"{n}.cap") for n in ("ast", "lexer", "parser", "checker", "ranges", "codegen")]
-# The compiler that builds the driver. It must be the one built from SRC_DIR: the compiler's
-# privileged modules keep their privilege only while their text is the one it pins by SHA-256,
-# so another compiler refuses a mutant's checker.cap and the driver never compiles.
-CAPSTANC = os.environ.get("CAPSTANC", os.path.join(ROOT, "build/capstanc"))
+# Another compiler's sources (a mutant's) are not the texts this compiler pins for its privileged
+# modules, so they lose their privilege by content (option A) and the driver would not compile.
+# They are built as a test of the compiler instead, naming its sources with --privileged-tests
+# (option B), which only the test compiler accepts: as tests/mutate_compiler.py builds a mutant.
+MUTANT = os.path.realpath(SRC_DIR) != os.path.realpath(os.path.join(ROOT, "compiler"))
+BUILD = ([os.path.join(ROOT, "build/capstanc-test"), "build", "--privileged-tests"] if MUTANT
+         else [os.path.join(ROOT, "build/capstanc"), "build"])
 
 
 def fits(v):
@@ -109,7 +112,7 @@ def holds(op, x, v):
 def main():
     work = tempfile.mkdtemp()
     c = os.path.join(work, "props.c")
-    built = subprocess.run([CAPSTANC, "build", "-o", c]
+    built = subprocess.run(BUILD + ["-o", c]
                            + SRC + [os.path.join(ROOT, "tests/unit/ranges_props.cap")],
                            capture_output=True, text=True)
     if built.returncode != 0:
