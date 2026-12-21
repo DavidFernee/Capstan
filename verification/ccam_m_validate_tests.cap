@@ -191,7 +191,7 @@ test "v0.2-M: descriptor table" {
     List<string> m2 = new List<string>();
     m2.push("Circle");
     p.descriptors.push(ccam_m_group("Other", m2));
-    assert(verdict(p) == "undecided:Q-V2");
+    assert(verdict(p) == "member_of_two_groups");
     p = base();
     List<string> m3 = new List<string>();
     m3.push("Missing");
@@ -561,7 +561,11 @@ test "v0.2-M: optionals" {
     assert(verdict(p) == "type_mismatch");
     p = base();
     put(p, 25, ccam_m_op2("unbox", R_I0, R_IQ));
-    assert(verdict(p) == "undecided:Q-O1");
+    assert(verdict(p) == "ok");
+    put(p, 25, ccam_m_op2("unbox", R_I0, R_I1));
+    assert(verdict(p) == "type_mismatch");
+    put(p, 25, ccam_m_op2("unbox", R_B, R_IQ));
+    assert(verdict(p) == "type_mismatch");
     p = base();
     put(p, 26, ccam_m_op1("const_none", R_S));
     assert(verdict(p) == "type_mismatch");
@@ -653,8 +657,6 @@ test "v0.2-M: effects the profile leaves open are undecided" {
 
 test "v0.2-M: instructions the profile leaves open are undecided" {
     CCAMMProgram p = base();
-    put(p, 2, ccam_m_op2("match_tag", R_PT, R_I0));
-    assert(verdict(p) == "undecided:Q-V1");
     put(p, 2, ccam_m_op3("ref_same", R_B, R_PT, R_PT));
     assert(verdict(p) == "undecided:Q-R3");
     put(p, 2, ccam_m_relabel(R_S, R_S, "taint"));

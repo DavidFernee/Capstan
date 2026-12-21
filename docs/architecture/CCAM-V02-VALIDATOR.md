@@ -69,6 +69,9 @@ positions:
 | `relabel` | `dst, src` | `name` = `via` |
 | `some`, `unwrap`, `box`, `unbox`, `const_none` | field order | |
 | `branch_none` | `src` | `targets` = `if_none, if_some` |
+| `as_group` | `dst, src` | |
+| `match_tag` | `obj` | `cases` = member names, `args` = narrowed destinations, `targets`, in the same order |
+| `get_global` / `init_global` | `dst` / `src` | `imm` = `field` |
 | `check` | `cond` | `imm` = `diag` |
 | `effect` | `dst` (if not null), `cap` | `name` = `operation`, `args` |
 
@@ -96,6 +99,40 @@ The profile's rules, with the reading taken where the text needs one:
   optional type.
 - Byte strings: `bytes_slice` preserves the type, `int_to_bytes` gives `bytes trusted`,
   `bytes_from_byte` gives only `trusted` or `tainted`, `bytes_eq`/`bytes_cmp` refuse `secret`.
+- **Group 1 of amendment 1** (variant groups, `unbox`, globals; profile §3, §5a, §6):
+  - A record belongs to at most one variant group (`member_of_two_groups`).
+  - `as_group` takes a member's `ref D` to its group's `ref G`; `match_tag` takes a
+    non-optional `ref G` (so not `ref G?`: unwrap first, which gives `ref G`, never a member)
+    and lists every member once. **Each case is its own block** (review of #1103): the case
+    targets are distinct (`match_case_shared`), and each is entered only from that `match_tag`,
+    never by a jump, a branch, a fall-through or as the function's first instruction
+    (`match_case_entered_elsewhere`). So a case's code runs only after its own narrowing, and
+    no case's code runs after another case's narrowing.
+  - Globals: the globals record is never built by `new_record` (`globals_constructed`) and is
+    never a variant member (`globals_in_group`). `init_global` only in init
+    (`init_outside_init`), and no instruction calls init, init included (`init_called`).
+    **Definite assignment over init** (review of #1103; SPEC: reading a constant before it has
+    a value is a compile error, CWE-457): over init's control flow, no `init_global` writes a
+    field that may already be written (`global_written_twice`, loops included); no `get_global`
+    in init, and no call from init to a function that reads a global itself or through its
+    callees, comes before the field is written on every path (`global_read_before_init`); and
+    every field is written on every path to init's `ret_void` (`global_not_initialised`). Every
+    other function runs after init has returned, so in a validated program the evaluator's
+    `already_initialised` and `uninitialised_field` traps for globals are unreachable and stay
+    only as defensive checks.
+  - **Static classification** (re-review of #1103, M1): constants are an immutable binding, as
+    in SPEC, so a constant's array or mutable field may be changed by sequential code and the
+    validator accepts it. For each globals field it records (`ccam_m_v_globals_static`) whether
+    the field is Static by SPEC's list, failing closed where CCAM cannot yet tell: `int`, `bool`,
+    their optionals, and a byte string every path writes from a `bytes_lit` are Static; every
+    variant group is confined, because a payload-free enum and a defunctionalised function value
+    with no captures have the same shape (review of #1103); everything else is confined.
+    The actor profile enforces A5 and decision 17 on it.
+  - **For the label work** (decisions 9 and 19, the implicit-flow mirror, I8): `match_tag`
+    counts as a branch on the label of the tag it reads, which is the label of the value the
+    variant was built from where that was decided by input; and building a variant (`new_record`
+    of a member, then `as_group`) under control that a labelled value decides is an R4 write
+    like any other. Neither is enforced yet: both arrive with the pc rule.
 - **Labels** are checked by the independent label checker (§3c), which every program must also
   pass. (In the first pull request of the stack, before the checker existed, only `trusted` was
   admitted.)
@@ -196,24 +233,29 @@ held only zeros when dropped), while one still reachable is not reclaimed.
 
 ## 4. Open questions for the project owner
 
+Group 1 of the amendment (`docs/proposals/CCAM-V02-M-AMENDMENT-1.md`) was accepted on 13 December
+2026 (decision 6). Rows marked **Decided** are now specified in the profile and implemented; the
+others stay rejected until decided. (The intrinsics and the split of terminal output, also in
+group 1, arrive in the next pull request of the stack.)
+
 Each is a point the validator or evaluator must decide and the profile does not. The handling
 in force is fail-closed.
 
 | Id | Question | Handling now |
 |---|---|---|
-| Q-V1 | **Variant groups.** No instruction converts a member's `ref D` into `ref G` or back, and `match_tag`'s `desc_targets` has no stated form; it is not said whether `get_field` applies to `ref G` | `match_tag` rejected; `ref G` is a valid type that no instruction can fill |
-| Q-V2 | May a record belong to more than one variant group? | At most one |
-| Q-R1 | May `new_record` take fewer arguments than fields? §5 allows uninitialised fields and `get_field` checks for one, but §6 does not say how one arises | Exactly one argument per field |
-| Q-R2 | `get_field` checks "`obj` non-`None`", which implies an optional object, but no trap is named for `None` | Only non-optional `ref D` |
+| Q-V1 | **Variant groups.** No instruction converts a member's `ref D` into `ref G` or back, and `match_tag`'s `desc_targets` has no stated form; it is not said whether `get_field` applies to `ref G` | **Decided** (amendment 1, G1-1): `as_group`, exhaustive `match_tag` with narrowing; no default |
+| Q-V2 | May a record belong to more than one variant group? | **Decided** (G1-2): at most one group (`member_of_two_groups`) |
+| Q-R1 | May `new_record` take fewer arguments than fields? §5 allows uninitialised fields and `get_field` checks for one, but §6 does not say how one arises | **Decided** (G1-3): exactly one argument per field |
+| Q-R2 | `get_field` checks "`obj` non-`None`", which implies an optional object, but no trap is named for `None` | **Decided** (G1-4): only non-optional `ref D` |
 | Q-R3 | `ref_same` is "for policy-grant role binding only", which a validator cannot check; which operand types it takes is not said | Rejected |
-| Q-O1 | `unbox` lists no check and names no trap for `None`; and whether `some`/`unwrap` also apply to `int?`/`bool?` | `unbox` rejected; `some`/`unwrap` only for `ref` and `bytes` |
-| Q-G1 | **Globals.** "A record held in a distinguished root the entry frame receives": as which parameter, with which initial field values? | Programs have no globals |
-| Q-E1 | **Effect signatures.** `arg(i, max)` (result optional? out of range?), `env(name, max)` (an over-long value?), `read_line`/`read_bytes` (labels, optional results, limits), `read_file(path, max)` (the path's label; the path types of 9 December say no string names a place), `write_file` and the "typed writers" (labels; paths), `random_bytes` (label), and when `effect_failed` is raised Also, for the one admitted operation, `secret_env(name)`: the profile gives neither the name's label (the validator requires `trusted`) nor whether a value too large for the envelope traps `heap_exhausted` (the evaluator allocates it like any byte string, so it can) (review, LOW) | Rejected (`undecided:Q-E1`), except `secret_env` as stated |
+| Q-O1 | `unbox` lists no check and names no trap for `None`; and whether `some`/`unwrap` also apply to `int?`/`bool?` | **Decided** (G1-5): `unbox` traps `none_unwrapped`; `some`/`unwrap` for `ref` and `bytes` only |
+| Q-G1 | **Globals.** "A record held in a distinguished root the entry frame receives": as which parameter, with which initial field values? | **Decided** (G1-6): write-once globals set by the init function (profile §5a) |
+| Q-E1 | **Effect signatures.** `arg(i, max)` (result optional? out of range?), `env(name, max)` (an over-long value?), `read_line`/`read_bytes` (labels, optional results, limits), `read_file(path, max)` (the path's label; the path types of 9 December say no string names a place), `write_file` and the "typed writers" (labels; paths), `random_bytes` (label), and when `effect_failed` is raised. Also, for the one admitted operation, `secret_env(name)`: the profile gives neither the name's label (the validator requires `trusted`) nor whether a value too large for the envelope traps `heap_exhausted` (the evaluator allocates it like any byte string, so it can) (review, LOW) | Rejected (`undecided:Q-E1`), except `secret_env` as stated |
 | Q-E2 | §4 makes terminal output accept `trusted` and `log`. The language now separates `print` (computed parts encoded by the compiler) from `stdout_write` (a data channel taking trusted text only). Which does `write_stdout` model, and does `write_stderr` take the same labels? | As the profile says: `trusted` and `log`, for both |
-| Q-L1 | **Concatenation labels.** §4 rule 4 defers to SPEC, whose rule depends on whether a trusted operand is fixed text: `LogText` and `CsvText` join only fixed text, while `Html` joins any trusted `string`. CCAM types do not distinguish fixed text | `trusted+trusted`, `tainted` with `trusted`/`tainted` → `tainted`, `html+html`, `html+trusted` → `html`, `log+log`, `csv+csv`; `log+trusted` and `csv+trusted` rejected |
+| Q-L1 | **Concatenation labels.** §4 rule 4 defers to SPEC, whose rule depends on whether a trusted operand is fixed text: `LogText` and `CsvText` join only fixed text, while `Html` joins any trusted `string`. CCAM types do not distinguish fixed text | **Decided** (G1-9): as stated; fixed text is a labelled literal, computed text is escaped first |
 | Q-L2 | **`relabel`.** Does it run the named sanitiser (escaping changes the bytes; `validate_*` gives an optional), or only change the label of bytes an `intrinsic` produced? §4's table also lets "any" label become `tainted`, which would let `secret` bytes out through a validator, against rule 3 | Rejected |
-| Q-L3 | **`trust`.** §4 lowers `trust(t, reason)` to an audited `relabel`; the owner has since made `trust()` a compile error in release builds and decided to delete it (S0–S5, 8–9 December) | No audited relabel is admitted |
-| Q-L4 | Which labels may a literal carry? A `secret` literal is a hard-coded credential; `html`/`log`/`csv` literals are fixed text, which SPEC accepts | `trusted`, `tainted`, `html`, `log`, `csv` (not `secret`) |
+| Q-L3 | **`trust`.** §4 lowers `trust(t, reason)` to an audited `relabel`; the owner has since made `trust()` a compile error in release builds and decided to delete it (S0–S5, 8–9 December) | **Decided** (G1-12): no audited relabel |
+| Q-L4 | Which labels may a literal carry? A `secret` literal is a hard-coded credential; `html`/`log`/`csv` literals are fixed text, which SPEC accepts | **Decided** (G1-10): `trusted`, `tainted`, `html`, `log`, `csv` (not `secret`) |
 | Q-L5 | `sql` and `shell` have no source type left (sink types; `sql_query`/`run` take literals) and no rule in the profile | Rejected wherever they appear |
 | Q-S1 | Does `bytes_len` "read the bytes" of a `secret` (SPEC: operand lengths are public)? May `bytes_slice`/`bytes_concat` copy secret bytes into another `secret`? Note (review finding M1): a secret's length is observable regardless, through the heap envelope, since its abstract size is `16 + length` rounded up to 8 and whether an allocation traps `heap_exhausted` depends on it; SPEC already treats secret lengths as public | Rejected for `secret` |
 | Q-S2 | `secret_eq`'s operand labels (SPEC: `secret_eq(secret, other)`) | Both `secret` |
