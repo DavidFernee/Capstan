@@ -305,14 +305,15 @@ def oracles(mc, d):
         raise OSError(f"no test toolchain beside {mc}: {test_toolchain(mc)}")
     for f in sorted(glob.glob(os.path.join(ROOT, "tests/reject/*.cap")) + glob.glob(os.path.join(ROOT, "tests/diagnostics/*.cap"))):
         flags = (expect(f, "flags") or "").split()
-        r = run([compiler_for(mc, flags), "build", "-o", out] + flags + [f])
+        # Run from the repository with the test's relative path, as tests/snapshots.py runs it.
+        r = run([os.path.abspath(compiler_for(mc, flags)), "build", "-o", out] + flags + [os.path.relpath(f, ROOT)], cwd=ROOT)
         if r is None or r.returncode != 1 or expect(f, "expect") not in r.stdout.decode(errors="replace"):
             return f"{os.path.relpath(f, ROOT)} no longer rejected as expected"
         # Its complete output, as tests/snapshots.py compares it: any other message changed.
         snap = f[:-4] + ".err"
         if os.path.exists(snap):
             with open(snap, encoding="utf-8") as g:
-                if r.stdout.decode("utf-8", errors="replace").replace(ROOT + os.sep, "") != g.read():
+                if (r.stdout + r.stderr).decode("utf-8", errors="replace") != g.read():
                     return f"{os.path.relpath(f, ROOT)} prints other than its snapshot"
     # Production refuses the test options (option B): exit 2, and no output written.
     probe = os.path.join(ROOT, "tests/accept/basics.cap")

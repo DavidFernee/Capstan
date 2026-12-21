@@ -36,12 +36,15 @@ def compiler_for(capstanc, flags):
 
 
 def output_of(capstanc, path, out_c, root=ROOT):
-    """The compiler's output for one test, as its .err file holds it."""
+    """The compiler's output for one test, as its .err file holds it: run from the repository
+    with the test's relative path, so the output names no machine path (a checkout path with
+    non-ASCII bytes is printed escaped, so it could not be removed afterwards). Anything on
+    stderr follows stdout, so a change that writes there differs too."""
     flags = flags_of(path)
-    p = subprocess.run([compiler_for(capstanc, flags), "build", "-o", out_c] + flags + [path],
-                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300)
-    text = p.stdout.decode("utf-8", errors="replace").replace(root + os.sep, "")
-    return p.returncode, text
+    p = subprocess.run([os.path.abspath(compiler_for(capstanc, flags)), "build", "-o", out_c] + flags
+                       + [os.path.relpath(path, root)],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300, cwd=root)
+    return p.returncode, (p.stdout + p.stderr).decode("utf-8", errors="replace")
 
 
 def tests(root=ROOT):
@@ -82,6 +85,12 @@ def main(argv):
                            f"    expected: {want_line}\n    got:      {got_line}")
     for b in bad:
         print(b)
+    # A snapshot with no test (one deleted or renamed) is stale: remove it, or rename it too.
+    have = {f[:-4] for f in tests()}
+    for d in DIRS:
+        for e in sorted(glob.glob(os.path.join(ROOT, d, "*.err"))):
+            if e[:-4] not in have:
+                bad.append(f"{os.path.relpath(e, ROOT)}: no {os.path.relpath(e[:-4] + '.cap', ROOT)}")
     if argv[1] == "write":
         print(f"snapshots: wrote {written} .err files")
     else:
