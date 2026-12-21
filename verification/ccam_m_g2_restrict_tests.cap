@@ -294,7 +294,7 @@ test "v0.2-M G2-4: modules and attributes are well formed" {
     g.p.descriptors[0].module = "";
     assert(verdict(g.p) == "invalid_module");
     g = vault_prog(new List<string>(), "");
-    g.p.functions[1].module = "no/slash";
+    g.p.functions[1].module = "no/../slash";  // a path, but with a parent segment (G2-4c)
     assert(verdict(g.p) == "invalid_module");
     g = vault_prog(new List<string>(), "bad module");
     assert(verdict(g.p) == "invalid_module");
@@ -345,7 +345,8 @@ test "v0.2-M G2-4: a group lists only records of its own module (review of #1137
 // source allows. A call to another module's non-exported function is `private_function`, and a
 // type naming another module's non-exported descriptor `private_type` (the source's
 // CAP-PRIVATE); a call into a Seachest file other than api.cap from outside Seachest is
-// `seachest_internal` (the source's CWE-284).
+// `seachest_internal` (the source's CWE-284). Seachest's modules are reserved from G2-4c on, so
+// its vectors are in ccam_m_g2_pinned_tests.cap, with pins.
 
 test "v0.2-M G2-4: another module's private function is not called (CAP-PRIVATE)" {
     Prog g = vault_prog(new List<string>(), "");
@@ -445,83 +446,19 @@ test "v0.2-M G2-4: a constant of a private type is private to its module" {
     assert(verdict(private_type_const("").p) == "private_type");
 }
 
-// Seachest's public file `seachest:api.cap` exports `seachest.digest`, which calls the internal
-// `sc.compress` of `seachest:sha2.cap` (exported, as Seachest's files call each other); main
-// calls whichever `target` names.
-Prog seachest_prog(string target) {
+// Re-review of the stack (N1): Seachest's test services, refused to callers outside Seachest by
+// this production validator (the test toolchain's admission is in ccam_m_g2_pinned_tests.cap).
+// The refusal comes from the call itself, before any pin is consulted.
+Prog test_service_call(string service, string role) {
     Prog g = prog(none_list(), names("int", "", "", ""), "int");
-    CCAMMFunction inner = fn_in("seachest:sha2.cap", "sc.compress", names("int", "", "", ""), "int");
-    inner.exported = true;
-    inner.instructions.push(ccam_m_const_i(0, 9));
-    inner.instructions.push(ccam_m_op1("ret", 0));
-    g.p.functions.push(inner);
-    CCAMMFunction api = fn_in("seachest:api.cap", "seachest.digest", names("int", "", "", ""), "int");
-    api.exported = true;
-    api.instructions.push(ccam_m_call(0, true, "sc.compress", ccam_m_ints0()));
-    api.instructions.push(ccam_m_op1("ret", 0));
-    g.p.functions.push(api);
-    CCAMMFunction hidden = fn_in("seachest:api.cap", "seachest.hidden", names("int", "", "", ""), "int");
-    hidden.instructions.push(ccam_m_const_i(0, 4));
-    hidden.instructions.push(ccam_m_op1("ret", 0));
-    g.p.functions.push(hidden);
-    emit(g, ccam_m_call(0, true, target, ccam_m_ints0()));
-    emit(g, ccam_m_op1("ret", 0));
-    return g;
-}
-
-test "v0.2-M G2-4: a program reaches Seachest only through api.cap (CWE-284)" {
-    // Through the exported service of api.cap, which may itself call Seachest's internals.
-    Prog g = seachest_prog("seachest.digest");
-    assert(verdict(g.p) == "ok");
-    assert(halts(run(g.p), 9));
-    // Straight to an internal function, exported or not: refused.
-    g = seachest_prog("sc.compress");
-    CCAMMValidation v = ccam_m_validate(g.p);
-    assert(!v.ok && v.error == "seachest_internal" && v.function == 0 && v.pc == 0);
-    g = seachest_prog("sc.compress");
-    g.p.functions[1].exported = false;
-    assert(verdict(g.p) == "private_function");
-    // A function of api.cap that is not exported is private like any other.
-    g = seachest_prog("seachest.hidden");
-    assert(verdict(g.p) == "private_function");
-}
-
-test "v0.2-M G2-4: every group of a Seachest module is opaque, marked or not (review of #1131)" {
-    // res_prog's unmarked group, moved into Seachest: main may no longer build a member or view
-    // one as the group, though it still matches on what Seachest gave it.
-    Prog g = res_prog(false);
-    for (int i = 0; i < 3; i += 1) { g.p.descriptors[i].module = "seachest:api.cap"; }
-    g.p.descriptors[0].fields[1].private_to = "seachest:api.cap";
-    g.p.functions[1].module = "seachest:api.cap";
-    g.p.functions[2].module = "seachest:api.cap";
-    assert(verdict(g.p) == "ok");
-    assert(halts(run(g.p), 5));
-    g.f.instructions[4] = ccam_m_new_record(3, "Err", ccam_m_ints0());
-    CCAMMValidation v = ccam_m_validate(g.p);
-    assert(!v.ok && v.error == "construction_restricted" && v.pc == 4);
-    g.f.instructions[4] = ccam_m_op2("as_group", 1, 3);
-    g.f.instructions[5] = ccam_m_const_i(0, 0);
-    g.f.instructions.push(ccam_m_op1("ret", 0));
-    v = ccam_m_validate(g.p);
-    assert(!v.ok && v.error == "construction_restricted" && v.pc == 4);
-}
-
-// Re-review of the stack (N1): Seachest's test services. api.cap exports them, as the source's
-// api.cap does, but a caller outside Seachest is refused by name (CWE-489) unless the test
-// toolchain admits it (from G2-4c on); here no toolchain exists, so every outside call is refused.
-Prog test_service_prog(string service, string caller_module) {
-    Prog g = seachest_prog("seachest.digest");
     CCAMMFunction svc = fn_in("seachest:api.cap", service, names("int", "", "", ""), "int");
     svc.exported = true;
     svc.instructions.push(ccam_m_const_i(0, 6));
     svc.instructions.push(ccam_m_op1("ret", 0));
     g.p.functions.push(svc);
-    CCAMMFunction user = fn_in(caller_module, "user.call", names("int", "", "", ""), "int");
-    user.exported = true;
-    user.instructions.push(ccam_m_call(0, true, service, ccam_m_ints0()));
-    user.instructions.push(ccam_m_op1("ret", 0));
-    g.p.functions.push(user);
-    g.f.instructions[0] = ccam_m_call(0, true, "user.call", ccam_m_ints0());
+    g.f.role = role;
+    emit(g, ccam_m_call(0, true, service, ccam_m_ints0()));
+    emit(g, ccam_m_op1("ret", 0));
     return g;
 }
 
@@ -530,23 +467,26 @@ test "v0.2-M G2-4: Seachest's test services are refused outside Seachest (N1, CW
     services.push("seachest_open_known_answer_test");
     services.push("seachest_open_for_failure_test");
     services.push("seachest_approved_for_test");
-    services.push("seachest_builtins_approved_for_test");
     services.push("seachest.seachest_open_for_failure_test");
     for (int i = 0; i < services.len(); i += 1) {
-        CCAMMValidation v = ccam_m_validate(test_service_prog(services[i], "main").p);
-        assert(!v.ok && v.error == "seachest_test_service" && v.pc == 0);
-        // From Seachest's own files they are services like any other.
-        Prog g = test_service_prog(services[i], "seachest:api.cap");
-        assert(verdict(g.p) == "ok");
-        assert(halts(run(g.p), 6));
+        CCAMMValidation v = ccam_m_validate(test_service_call(services[i], "").p);
+        assert(!v.ok && v.error == "seachest_test_service" && v.function == 0 && v.pc == 0);
+        // Nor from a test function: this validator is not the test toolchain's, so it admits
+        // none (review of #1132, B3).
+        v = ccam_m_validate(test_service_call(services[i], "test").p);
+        assert(!v.ok && v.error == "test_role_restricted" && v.function == 0);
     }
-    // Names the source does not treat as test services are ordinary services of api.cap.
-    assert(verdict(test_service_prog("seachest_self_test", "main").p) == "ok");
-    assert(verdict(test_service_prog("seachest_open_for_failure", "main").p) == "ok");
-    // The same names in another module than api.cap are not Seachest's services.
-    Prog g = test_service_prog("seachest_open_for_failure_test", "main");
-    g.p.functions[4].module = "other";
-    assert(verdict(g.p) == "ok");
+    // The same name in another module than api.cap is not Seachest's test service.
+    Prog other = test_service_call("seachest_open_for_failure_test", "");
+    other.p.functions[1].module = "other";
+    assert(verdict(other.p) == "ok");
+    // A name without the `test` suffix is not a test service (second re-review): refused only by
+    // the pin, as any service of api.cap is here.
+    assert(verdict(test_service_call("seachest_open_for_failure", "").p) == "module_not_pinned");
+    // Nor is one without the `seachest_` prefix.
+    assert(verdict(test_service_call("crypto_open_for_failure_test", "").p) == "module_not_pinned");
+    // An ordinary service of api.cap is refused only by the pin (production pins none).
+    assert(verdict(test_service_call("seachest_self_test", "").p) == "module_not_pinned");
 }
 
 // Re-review of the stack (N2): constants declared in module `decl`, exported or not, read by
@@ -585,8 +525,12 @@ test "v0.2-M G2-4: a constant follows its declaring module's visibility (N2)" {
     // A constant of a Seachest file other than api.cap, exported or not: only Seachest (CWE-284).
     v = ccam_m_validate(const_prog("seachest:sha2.cap", true, "main").p);
     assert(!v.ok && v.error == "seachest_internal" && v.function == 2 && v.pc == 0);
-    assert(verdict(const_prog("seachest:sha2.cap", true, "seachest:api.cap").p) == "ok");
-    assert(verdict(const_prog("seachest:api.cap", true, "main").p) == "ok");
+    // From G2-4c a constant of a reserved module is refused outright, until constants join
+    // their module's fragment (P2): pinned code reads none, and none is declared there.
+    assert(verdict(const_prog("seachest:sha2.cap", true, "seachest:api.cap").p) == "reserved_reads_global");
+    v = ccam_m_validate(const_prog("seachest:api.cap", true, "main").p);
+    assert(!v.ok && v.error == "reserved_constant" && v.function == -1);
+    assert(verdict(const_prog("lib/cfg", true, "main").p) == "reserved_constant");
 }
 
 test "v0.2-M G2-4: every constant names its module, consistently (N2)" {
