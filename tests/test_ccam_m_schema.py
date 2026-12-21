@@ -93,7 +93,7 @@ class SchemaDocuments(unittest.TestCase):
                              "fields": [{"type": "int", "mutable": True, "private_to": "", "module": "", "exported": False}]}],
             "literals": [[104, 105]], "diagnostics": [],
             "functions": [{
-                "name": "main", "module": "main", "exported": True, "role": "", "policy": "", "register_types": ["cap out", "bytes trusted", "int"],
+                "name": "main", "module": "main", "exported": True, "role": "", "policy": "", "borrowed": [], "register_types": ["cap out", "bytes trusted", "int"],
                 "parameter_count": 1, "return_type": "int",
                 "instructions": [
                     {"op": "bytes_lit", "dst": 1, "literal": 0},
