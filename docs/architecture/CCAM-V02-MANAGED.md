@@ -276,9 +276,9 @@ the following, whatever the program says:
 1. **Only declared sanitisers change a label.** The instruction `relabel` exists for
    exactly the conversions in the table below, each naming a library sanitiser whose
    result the validator accepts. Every other label change is a validation error.
-2. **Sinks accept only their labels.** `emit` (terminal output) accepts `trusted` and
-   `log`; file writers accept the labels SPEC allows for each; `secret` is accepted by no
-   output sink.
+2. **Sinks accept only their labels.** `print` (terminal output) accepts `log`
+   and `write` (a data channel) only `trusted` (G1-11); file writers accept the labels SPEC
+   allows for each; `secret` is accepted by no output sink.
 3. **Secrets do not flow into non-secret values.** No instruction reads the bytes of a
    `secret` string except `secret_eq` (constant-time comparison) and the declared key
    derivation and hashing intrinsics; their results are `bool` or labelled `secret`/
@@ -455,14 +455,23 @@ capability field, and cannot be converted to anything.
 
 | Kind | Operations |
 |---|---|
-| `out` | `write_stdout(bytes)`, `write_stderr(bytes)`, `flush` |
-| `in` | `read_line`, `read_bytes(n)` |
-| `args` | `arg_count`, `arg(i, max)` (results `tainted`) |
+| `stdout`, `stderr` | `print(bytes log)`, `write(bytes trusted)`, `flush` |
+| `stdin` | `read_line(max)`, `read_bytes(n)` (results `bytes tainted?`) |
+| `args` | `arg_count`, `arg(i, max)` (result `bytes tainted?`) |
 | `env` | `env(name, max)` (result `tainted?`), `secret_env(name)` (result `secret?`) |
-| `fs_read` | `read_file(path, max)` (result `tainted?`) |
-| `fs_write` | `write_file(path, data)` and the typed writers |
-| `exit` | `exit(code)` |
+| `exit` | `exit(code)`, `code` in 0..255 (otherwise trap `exit_status`, G2-17; decision 20 of 20 December 2026) |
 | `random` | `random_bytes(n)` |
+
+The kinds are the language's authorities (G1-11 and G2-2a, decision 2 of 14 December):
+`StandardOutput` and `StandardError` for `stdout` and `stderr`, `StandardInput`, `Args`,
+`Environment`, `Exit` and `Random`. `print` models the language's `print`, whose computed
+parts the compiler has encoded (`log`); `write` models `stdout_write`, a data channel that
+takes trusted text only. An argument longer than `max`, a line longer than its bound, a
+bound of `arg` or `read_line` outside 0..2^20, or a count of `read_bytes` outside 0..2^30 is
+`effect_failed` (CWE-789), as in SPEC and the runtime; an index out of range and end of input
+give `None`, except that `read_bytes(0)` is always the empty string, even at end of input.
+Directories and preopened files (G2-2b), and the environment and random
+operations (G2-2c), are not yet admitted.
 
 The validator checks label signatures on every effect (section 4). The observable
 behaviour of a program is its trace of effects plus its outcome (section 10); two
@@ -483,8 +492,23 @@ detail)`.
 
 New trap codes: `index_out_of_bounds`, `invalid_length`, `invalid_byte`,
 `none_unwrapped`, `uninitialised_field`, `already_initialised`, `heap_exhausted`, `check_failed`,
-`effect_failed`, and the defensive `invalid_reference`, `descriptor_mismatch` (which
+`effect_failed`, `exit_status`, and the defensive `invalid_reference`, `descriptor_mismatch` (which
 validation makes unreachable).
+
+**Exit status (G2-17, decision 2 of 14 December, matching the language's decision 3).** A
+process status is in 0..255; the kernel keeps only the low 8 bits, so `exit(256)` would
+report success. `exit(code)` with `code` outside 0..255 traps `exit_status` (detail
+`CWE-681`), reported as `runtime check failed: exit status outside 0..255 [CWE-681
+prevented]` with status 101. `Halt(v)` keeps the entry's whole result (differential tests
+compare it), and when the entry returns `int` the process status is `v` if it is in 0..255;
+otherwise `runtime check failed: main returned an exit status outside 0..255 [CWE-681
+prevented]` with status 101. `HaltVoid` is status 0 and `Exit(c)` is status `c`. The
+evaluator gives this mapping as `ccam_m_status`; the freestanding x86-64 backend
+(`verification/ccam_native_x64.cap`) checks main's result the same way. The direct ELF
+image writes main's whole result to its result descriptor and is not a process status.
+The fixed trap code `exit_status` (rather than `check_failed` with a diagnostic the program
+supplies), so that a program never chooses its own failure message, is approved: decision 20 of
+20 December 2026 (#1176).
 
 Source programs report a failed run-time check as `runtime check failed: <message>
 [CWE-n prevented]` with status 101. The program carries a closed **diagnostic table**:

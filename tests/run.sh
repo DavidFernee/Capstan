@@ -1220,7 +1220,8 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lex
     # subset lacks. --direct and --direct-aggregate, whose images always exit 0, exist only in
     # capstan-test: the production CLI refuses them with status 2 and writes nothing.
     mkdir -p "$tmp/nstatus"; lsfail=""
-    for v in "256:n = 256:101" "-1:n = 0 - 1:101" "2^32:n = 4294967296:101" "255:n = 255:255" "0:n = 0:0"; do
+    # INT_MAX too (from #1139's G2-17 vectors, which main's check made redundant otherwise).
+    for v in "256:n = 256:101" "-1:n = 0 - 1:101" "2^32:n = 4294967296:101" "INT_MAX:n = 9223372036854775807:101" "255:n = 255:255" "0:n = 0:0"; do
       label="${v%%:*}"; rest="${v#*:}"; assign="${rest%%:*}"; want="${rest#*:}"
       printf 'int main() {\n    int n = 7;\n    for (int i = 0; i < 2; i += 1) { %s; }\n    println("before");\n    return n;\n}\n' "$assign" >"$tmp/nstatus/s.cap"
       rm -f "$tmp/nstatus/s"
@@ -1241,7 +1242,7 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lex
       if [[ $code -ne 2 || -e "$tmp/nstatus/d" ]] || ! grep -q "only in the test toolchain" "$tmp/nstatus/d.out"; then lsfail="$lsfail production($mode)=$code"; fi
     done
     if [[ -z "$lsfail" ]]; then
-      ok "capstan native (assembler path): main returning 256, -1 or 2^32 stops with CWE-681 (status 101), 255 and 0 pass; literal statuses and exit() refused; --direct modes only in capstan-test"
+      ok "capstan native (assembler path): main returning 256, -1, 2^32 or INT_MAX stops with CWE-681 (status 101), 255 and 0 pass; literal statuses and exit() refused; --direct modes only in capstan-test"
     else bad "capstan native exit status" "wrong for:$lsfail"; fi
 
     if "$ROOT/bin/capstan" native --root "$ROOT" "$ROOT/tests/fixtures/native_reject_parent_import.cap" -o "$tmp/rejected-native" >"$tmp/native-import.out" 2>&1; then
