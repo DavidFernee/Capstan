@@ -55,7 +55,10 @@ A program is an object with exactly `profile` (`"ccam-0.2-m"`, §14), `entry`, `
   which is `invalid_module`; the vectors name `main` through the testkit's `t_*` wrappers. `private_to` is empty or a module, which for every record but
   the globals record must be the record's own (`invalid_privacy`); a malformed module is
   `invalid_module`.
-- **Functions** carry a `module` too (`invalid_module`).
+- **Functions** carry a `module` too (`invalid_module`), a `role` (`""`, `policy`, `protected`,
+  `authorize`, `test`) and a `policy` (the policy function's name for protected and authorize,
+  otherwise empty; `policy_name` in memory, since `policy` is a keyword). Records carry
+  `grant_of` (empty, or the policy whose `Grant<P>` they are).
 - **Exports** (review of #1131): every descriptor and function has a boolean `exported`; the
   constructors leave it false, so a declaration is private to its module unless the lowering
   says otherwise.
@@ -78,7 +81,7 @@ positions:
 | `new_array` | `dst, len, init` | `name` = `desc` |
 | `array_len`, `array_get`, `array_set`, `array_copy` | field order | |
 | `bytes_lit` | `dst` | `imm` = `literal` |
-| `bytes_len`, `bytes_at`, `bytes_slice`, `bytes_concat`, `bytes_from_byte`, `bytes_eq`, `bytes_cmp`, `int_to_bytes`, `secret_eq` | field order | |
+| `bytes_len`, `bytes_at`, `bytes_slice`, `bytes_concat`, `bytes_from_byte`, `bytes_eq`, `bytes_cmp`, `int_to_bytes`, `secret_eq`, `ref_same` | field order | |
 | `relabel` | `dst, src` | `name` = `via` |
 | `some`, `unwrap`, `box`, `unbox`, `const_none` | field order | |
 | `branch_none` | `src` | `targets` = `if_none, if_some` |
@@ -165,6 +168,19 @@ The profile's rules, with the reading taken where the text needs one:
   private to that module and not exported, `invalid_privacy`; other records' fields name none,
   `invalid_field_module`), and `get_global` is `private_constant` or `seachest_internal` by the
   same rules as a call. Vectors: `verification/ccam_m_g2_restrict_tests.cap`.
+- **Roles, grants and sensitive records** (G2-4 part b and G2-5; profile §3a): SPEC's
+  §Authorisation signatures, grants made only by authorize for their policy and never stored,
+  returned or taken elsewhere, sensitive fields only in protected functions, policies and tests,
+  policies that do not act (a fixed point over the call graph), and `ref_same` only in policies
+  and authorize. After review of #1132: authorize's generated shape is checked (B1), only
+  policies and authorize for P call P (decision 4; M1), role `test` is refused until G2-4c can
+  tell the test toolchain apart (B3), and the termination side channel of policies is recorded,
+  not closed (L1). Grant binding and the per-call re-check (B2) are enforced through the checked
+  protected prologue and the generated binding policy `P$bound` (profile §3a). After the review
+  of the stack: a grant's fields are immutable and its policy visible in its module
+  (`invalid_grant`, `private_function`), and vectors fail if the prologue's rules are removed
+  (an unbound parameter whose type matches no role; the CWE-367 re-check missing, on the wrong
+  register or with the wrong CWE). Vectors: `verification/ccam_m_g2_roles_tests.cap`.
 - **Labels** are checked by the independent label checker (§3c), which every program must also
   pass. (In the first pull request of the stack, before the checker existed, only `trusted` was
   admitted.)
@@ -279,7 +295,7 @@ in force is fail-closed.
 | Q-V2 | May a record belong to more than one variant group? | **Decided** (G1-2): at most one group (`member_of_two_groups`) |
 | Q-R1 | May `new_record` take fewer arguments than fields? §5 allows uninitialised fields and `get_field` checks for one, but §6 does not say how one arises | **Decided** (G1-3): exactly one argument per field |
 | Q-R2 | `get_field` checks "`obj` non-`None`", which implies an optional object, but no trap is named for `None` | **Decided** (G1-4): only non-optional `ref D` |
-| Q-R3 | `ref_same` is "for policy-grant role binding only", which a validator cannot check; which operand types it takes is not said | Rejected |
+| Q-R3 | `ref_same` is "for policy-grant role binding only", which a validator cannot check; which operand types it takes is not said | **Decided** (G2-5): two non-optional references of one descriptor, giving `bool`, only in policies and authorize (`ref_same_restricted`) |
 | Q-O1 | `unbox` lists no check and names no trap for `None`; and whether `some`/`unwrap` also apply to `int?`/`bool?` | **Decided** (G1-5): `unbox` traps `none_unwrapped`; `some`/`unwrap` for `ref` and `bytes` only |
 | Q-G1 | **Globals.** "A record held in a distinguished root the entry frame receives": as which parameter, with which initial field values? | **Decided** (G1-6): write-once globals set by the init function (profile §5a) |
 | Q-E1 | **Effect signatures.** `arg(i, max)` (result optional? out of range?), `env(name, max)` (an over-long value?), `read_line`/`read_bytes` (labels, optional results, limits), `read_file(path, max)` (the path's label; the path types of 9 December say no string names a place), `write_file` and the "typed writers" (labels; paths), `random_bytes` (label), and when `effect_failed` is raised. Also, for the one admitted operation, `secret_env(name)`: the profile gives neither the name's label (the validator requires `trusted`) nor whether a value too large for the envelope traps `heap_exhausted` (the evaluator allocates it like any byte string, so it can) (review, LOW) | Rejected (`undecided:Q-E1`), except `secret_env` as stated |
@@ -294,5 +310,6 @@ in force is fail-closed.
 | Q-E3 | `exit(code)` with a code outside 0..255: the profile does not say what the status is | `effect_failed` with detail `undecided:Q-E3` (review finding M2) |
 | Q-L6 | May `bytes_from_byte` make `trusted` bytes? Integers carry no label in CCAM today, so the byte may have been read from tainted text (`bytes_at`), and SPEC's rule (`char_str` of an untrusted byte is refused, CWE-20) needs provenance CCAM lacks | **Decided** (decision 9 I3, decisions 11 and 19 of 13 December): integers drawn from input carry a label, a labelled number turned into text is `tainted`, decoded numbers keep their label. **Known open gap until the implicit-flow stack lands** (#1109, #1110, #1114, #1121, #1122, #1124, #1128): CCAM gains integer labels in the same release as the source rule (I8), not before. Meanwhile `bytes_from_byte` makes only `tainted` (review finding B1) and `int_to_bytes` gives `trusted`; when integer labels land, `int_to_bytes` of a labelled integer gives `tainted` and the vector at `verification/ccam_m_label_tests.cap` ("a tainted byte cannot be rebuilt as trusted or html text", its last case) is reversed |
 | Q-L7 | **Implicit flow to sinks** (review, MEDIUM). A program can branch on a tainted byte and write a trusted literal it chose (`bytes_at` of tainted → `eq_i` → `branch` → `bytes_lit` "<" → output), rebuilding attacker-chosen output character by character. The source checker on `main` still accepts this program (S6), and the compiler itself writes literals chosen by branches on its tainted input | **Decided** (decision 9, I1 and I8; R4 extended to numbers, recorded with decision 9): implicit flow is closed in the source, and CCAM mirrors the rule (a pc label; under control input decides, no literal text reaches a sink or leaves the region, and no variable outside the region is written, numbers included, unless the condition is a declared decision; no declassification in a loop counted by input, I5) **in the same release** as the source rule, so the validator never refuses what the checker accepts. **Known open gap until then**: the validator accepts this program today, as the source checker on `main` does. Decision 16's exemption for the pinned compiler is an open question for CCAM (`CCAM-V02-MIGRATION-PLAN.md` §6) |
+| Q-M1 | **Are modules, roles and grants authenticated?** `module`, `role`, `policy`, `grant_of` and the attributes are declared by the document, so a hand-written document could claim any module or role and the G2-4 restrictions would give nothing against it; against a lowering bug they catch every use that contradicts the declarations, not a wrong declaration. Proposed (to the coordinator, 14 December): no production entry point accepts a CCAM document it did not lower itself (hand-built and JSON documents only in the test toolchain, #1085); the lowering takes each module from the source file identity the checker uses (pinned text for library and Seachest files), never from declaration text; and a module manifest with each source file's digest, which the validator checks against its pinned table for privileged modules | Open; declarations trusted as the lowering states them |
 | Q-B1 | A concatenation longer than 2^31 has no named trap (§6) | Unreachable: G ≤ 2^31, so `heap_exhausted` comes first |
 | Q-I1 | **Intrinsics.** The closed table is not enumerated; the passwordless decision of 8 December removed password hashing, so §4's "a password hash record is `trusted`" no longer applies | Rejected |

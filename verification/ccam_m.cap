@@ -45,14 +45,16 @@ export struct CCAMMDescriptor {
     string kind;
     string name;
     // G2-4: the module that declares it, and its attributes: "opaque" on a record or a variant
-    // group (an opaque enum); "linear" on a record, refused as undecided:G2-14 until linearity
-    // is checked; "sensitive" (G2-4b) and "lockable" (G3-4) refused as undecided.
+    // group (an opaque enum); "sensitive" on a record (G2-4b); "linear" on a record, refused as
+    // undecided:G2-14 until linearity is checked; "lockable" refused as undecided:G3-4.
     string module;
     // Review of #1131 (blocking 1): whether another module may name it in a type. False is
     // private, as in the source, where a declaration without `export` is private to its file
     // (CAP-PRIVATE); the constructors leave it false.
     bool exported;
     List<string> attributes;
+    // G2-4b: for the record that is SPEC's `Grant<P>`, the name of policy P's function; "".
+    string grant_of;
     List<CCAMMField> fields;
     string element;
     List<string> members;
@@ -91,8 +93,13 @@ export struct CCAMMFunction {
     // G2-4: the module the function belongs to.
     string module;
     // Review of #1131 (blocking 1): whether another module may call it; false (the
-    // constructors' default) is private to the module (CAP-PRIVATE).
+    // constructors\' default) is private to the module (CAP-PRIVATE).
     bool exported;
+    // G2-4b: "" for ordinary code, or "policy", "protected", "authorize", "test" or "bound" (the
+    // generated binding policy P$bound, review B2); and, for protected, authorize and bound, the
+    // name of the policy function P.
+    string role;
+    string policy_name;
     List<string> register_types;
     int parameter_count;
     string return_type;
@@ -173,6 +180,8 @@ export struct CCAMMDesc {
     bool exported;
     bool is_opaque;
     bool is_linear;
+    bool is_sensitive;
+    string grant_of;
     // Per field: the module that alone may read or write it, or "" (G2-4).
     List<string> field_private_to;
     List<CCAMMType> field_types;
@@ -186,6 +195,8 @@ export struct CCAMMRFunction {
     string name;
     string module;
     bool exported;
+    string role;
+    string policy_name;
     List<CCAMMType> types;
     int parameter_count;
     CCAMMType return_type;
@@ -416,7 +427,7 @@ export List<int> ccam_m_ascii(string s) {
 
 export CCAMMFunction ccam_m_function(string name, List<string> types, int params, string ret) {
     return new CCAMMFunction{
-        name: name, module: CCAM_M_DEFAULT_MODULE, exported: false, register_types: types, parameter_count: params, return_type: ret,
+        name: name, module: CCAM_M_DEFAULT_MODULE, exported: false, role: "", policy_name: "", register_types: types, parameter_count: params, return_type: ret,
         instructions: new List<CCAMMInstr>()
     };
 }
@@ -431,21 +442,21 @@ export CCAMMProgram ccam_m_program(string entry) {
 
 export CCAMMDescriptor ccam_m_record(string name) {
     return new CCAMMDescriptor{
-        kind: "record", name: name, module: CCAM_M_DEFAULT_MODULE, exported: false, attributes: new List<string>(), fields: new List<CCAMMField>(), element: "",
+        kind: "record", name: name, module: CCAM_M_DEFAULT_MODULE, exported: false, attributes: new List<string>(), grant_of: "", fields: new List<CCAMMField>(), element: "",
         members: new List<string>()
     };
 }
 
 export CCAMMDescriptor ccam_m_array(string name, string element) {
     return new CCAMMDescriptor{
-        kind: "array", name: name, module: CCAM_M_DEFAULT_MODULE, exported: false, attributes: new List<string>(), fields: new List<CCAMMField>(), element: element,
+        kind: "array", name: name, module: CCAM_M_DEFAULT_MODULE, exported: false, attributes: new List<string>(), grant_of: "", fields: new List<CCAMMField>(), element: element,
         members: new List<string>()
     };
 }
 
 export CCAMMDescriptor ccam_m_group(string name, List<string> members) {
     return new CCAMMDescriptor{
-        kind: "variant_group", name: name, module: CCAM_M_DEFAULT_MODULE, exported: false, attributes: new List<string>(), fields: new List<CCAMMField>(), element: "",
+        kind: "variant_group", name: name, module: CCAM_M_DEFAULT_MODULE, exported: false, attributes: new List<string>(), grant_of: "", fields: new List<CCAMMField>(), element: "",
         members: members
     };
 }
@@ -664,27 +675,42 @@ bool ccam_m_validate_descriptors(CCAMMCheck c, CCAMMProgram p, Map<int> names, L
         if (!ccam_m_valid_name(d.module)) { return ccam_m_fail(c, "invalid_module"); }
         bool opaque_attr = false;
         bool linear_attr = false;
-        if (d.attributes.len() > 2) { return ccam_m_fail(c, "invalid_attribute"); }
+        bool sensitive_attr = false;
+        if (d.attributes.len() > 3) { return ccam_m_fail(c, "invalid_attribute"); }
         for (int a = 0; a < d.attributes.len(); a += 1) {
             string at = d.attributes[a];
-            if (at == "sensitive") { return ccam_m_fail(c, "undecided:G2-4b"); }
             if (at == "lockable") { return ccam_m_fail(c, "undecided:G3-4"); }
             // Review of #1131, B1: construction alone does not make a value linear; a linear
             // value could still be copied, dropped, put in an array or held in a constant. Refused
             // until the linearity analysis (G2-14) lands.
             if (at == "linear") { return ccam_m_fail(c, "undecided:G2-14"); }
+            bool known = false;
             if (at == "opaque" && !opaque_attr && kind != CCAM_M_DESC_ARRAY) {
                 opaque_attr = true;
-            } else {
-                if (at == "linear" && !linear_attr && kind == CCAM_M_DESC_RECORD) {
-                    linear_attr = true;
-                } else {
-                    return ccam_m_fail(c, "invalid_attribute");
-                }
+                known = true;
+            }
+            if (at == "linear" && !linear_attr && kind == CCAM_M_DESC_RECORD) {
+                linear_attr = true;
+                known = true;
+            }
+            if (at == "sensitive" && !sensitive_attr && kind == CCAM_M_DESC_RECORD) {
+                sensitive_attr = true;
+                known = true;
+            }
+            if (!known) { return ccam_m_fail(c, "invalid_attribute"); }
+        }
+        // G2-4b: a grant is a record of its own kind, with no other attribute. Its fields are
+        // immutable (review of the stack, should-fix 5): the values P approved cannot be changed
+        // after authorize binds them, so a grant cannot be re-aimed at other arguments.
+        if (d.grant_of != "") {
+            if (kind != CCAM_M_DESC_RECORD || d.attributes.len() != 0) { return ccam_m_fail(c, "invalid_grant"); }
+            for (int f = 0; f < d.fields.len(); f += 1) {
+                if (d.fields[f].mutable) { return ccam_m_fail(c, "invalid_grant"); }
             }
         }
         out.push(new CCAMMDesc{
             kind: kind, name: d.name, module: d.module, exported: d.exported, is_opaque: opaque_attr, is_linear: linear_attr,
+            is_sensitive: sensitive_attr, grant_of: d.grant_of,
             field_private_to: new List<string>(), field_types: new List<CCAMMType>(),
             field_mutable: new List<bool>(), element: ccam_m_t_void(), members: new List<int>(),
             group: -1
@@ -706,6 +732,9 @@ bool ccam_m_validate_descriptors(CCAMMCheck c, CCAMMProgram p, Map<int> names, L
                 if (t.type.kind == CCAM_M_CAP && !ccam_m_kind_in(manifest, t.type.cap)) {
                     return ccam_m_fail(c, "capability_not_in_manifest");
                 }
+                // G2-4b: a grant is never stored in a field (SPEC: not in a field, collection or
+                // constant).
+                if (ccam_m_is_grant(out, t.type)) { return ccam_m_fail(c, "grant_stored"); }
                 r.field_types.push(t.type);
                 r.field_mutable.push(d.fields[f].mutable);
                 // G2-4: a private field names its module, which must be the record's own
@@ -723,6 +752,7 @@ bool ccam_m_validate_descriptors(CCAMMCheck c, CCAMMProgram p, Map<int> names, L
             if (!t.ok) { return ccam_m_fail(c, t.error); }
             // §8: a capability is stored in the heap only in a record that declares the field.
             if (t.type.kind == CCAM_M_CAP) { return ccam_m_fail(c, "capability_in_array"); }
+            if (ccam_m_is_grant(out, t.type)) { return ccam_m_fail(c, "grant_stored"); }
             r.element = t.type;
         }
         if (r.kind == CCAM_M_DESC_GROUP) {
@@ -732,6 +762,7 @@ bool ccam_m_validate_descriptors(CCAMMCheck c, CCAMMProgram p, Map<int> names, L
             for (int m = 0; m < d.members.len(); m += 1) {
                 if (let k = names.get(d.members[m])) {
                     if (out[k].kind != CCAM_M_DESC_RECORD) { return ccam_m_fail(c, "variant_member_not_record"); }
+                    if (out[k].grant_of != "") { return ccam_m_fail(c, "grant_stored"); }
                     // Review of #1137: a group lists only records declared in its own module, so
                     // another module cannot make an opaque, private or linear record a "variant"
                     // and build or open it through the group's exemptions.
@@ -921,6 +952,19 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
             // Review of #1131 (blocking 1): a call follows the source's visibility rules.
             string ce = ccam_m_call_error(callee, f);
             if (ce != "") { return ccam_m_fail(c, ce); }
+            // Review of #1132, M1, decided by David (decision 4 of 14 December, corrected by him
+            // on 14 December at 12:28): only authorize for P may call policy P; not main, tests,
+            // protected functions, other authorizes, other policies, the binding policy, or a
+            // defunctionalised dispatch function holding P as a value. CWE-862, as the source
+            // checker reports it. A protected function's prologue also runs its policy (B2), as
+            // part of the generated shape; ccam_m_validate_binding checks that the call is there
+            // and nowhere else in it.
+            bool runs_own = (f.role == "authorize" || f.role == "protected") && f.policy_name == callee.name;
+            if (callee.role == "policy" && !runs_own) {
+                return ccam_m_fail(c, "policy_called");
+            }
+            // Review of #1132, B3: only test code calls test code.
+            if (callee.role == "test" && f.role != "test") { return ccam_m_fail(c, "test_called"); }
             if (ins.args.len() != callee.parameter_count) { return ccam_m_fail(c, "call_arity"); }
             for (int a = 0; a < ins.args.len(); a += 1) {
                 if (!ccam_m_is(c, f, ins.args[a], callee.types[a])) { return false; }
@@ -961,6 +1005,10 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         if (d == r.globals) { return ccam_m_fail(c, "globals_constructed"); }
         // G2-4: who may build it is derived from its declaration.
         if (!ccam_m_may_construct(r, f, d)) { return ccam_m_fail(c, "construction_restricted"); }
+        // G2-4b: a Grant<P> comes only from authorize for P (SPEC: it cannot be constructed).
+        if (r.descs[d].grant_of != "" && !(f.role == "authorize" && f.policy_name == r.descs[d].grant_of)) {
+            return ccam_m_fail(c, "grant_forged");
+        }
         // The profile allows uninitialised fields (§5) but does not say whether `args` may be
         // shorter than the field list (Q-R1); until it does, every field is initialised.
         if (ins.args.len() != r.descs[d].field_types.len()) { return ccam_m_fail(c, "undecided:Q-R1"); }
@@ -988,6 +1036,16 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         // member reference narrowed by match_tag, so matching on another module's variant never
         // opens its private payload.
         if (!ccam_m_may_access(r.descs[d].field_private_to[ins.imm], f)) { return ccam_m_fail(c, "private_field"); }
+        // G2-4b: a sensitive record's fields only in protected functions, policies and tests
+        // (SPEC, CWE-862); a grant's bound values only in authorize and protected code for its
+        // policy.
+        if (r.descs[d].is_sensitive && f.role != "protected" && f.role != "policy" && f.role != "test") {
+            return ccam_m_fail(c, "sensitive_access");
+        }
+        string gp = r.descs[d].grant_of;
+        if (gp != "" && !((f.role == "authorize" || f.role == "protected") && f.policy_name == gp)) {
+            return ccam_m_fail(c, "grant_read");
+        }
         return ccam_m_is(c, f, valreg, r.descs[d].field_types[ins.imm]);
     }
     // Arrays (§6).
@@ -1200,7 +1258,17 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         return ccam_m_validate_effect(c, f, ins);
     }
     // Instructions whose semantics or static rules the profile leaves open.
-    if (op == "ref_same") { return ccam_m_fail(c, "undecided:Q-R3"); }
+    if (op == "ref_same") {
+        // G2-5: identity of two references of one descriptor, for binding a grant to the values
+        // it was issued for; only in policies and authorize (SPEC: identity is not a general ==).
+        if (!ccam_m_shape(c, ins, 3, false, 0, false, false, false)) { return false; }
+        if (!ccam_m_regs_ok(c, f, g)) { return false; }
+        if (f.role != "policy" && f.role != "authorize" && f.role != "bound") { return ccam_m_fail(c, "ref_same_restricted"); }
+        CCAMMType a = f.types[g[1]];
+        CCAMMType b = f.types[g[2]];
+        if (a.kind != CCAM_M_REF || a.optional || !ccam_m_type_eq(a, b)) { return ccam_m_fail(c, "type_mismatch"); }
+        return ccam_m_is(c, f, g[0], ccam_m_t_bool());
+    }
     if (op == "relabel") { return ccam_m_fail(c, "undecided:Q-L2"); }
     if (op == "intrinsic") { return ccam_m_fail(c, "undecided:Q-I1"); }
     return ccam_m_fail(c, "unknown_opcode");
@@ -1307,6 +1375,374 @@ export string ccam_m_call_error(CCAMMRFunction callee, CCAMMRFunction caller) {
 bool ccam_m_type_visible(List<CCAMMDesc> descs, CCAMMType t, string used_in) {
     if (t.kind != CCAM_M_REF) { return true; }
     return ccam_m_visible(descs[t.desc].module, descs[t.desc].exported, used_in);
+}
+
+bool ccam_m_is_grant(List<CCAMMDesc> descs, CCAMMType t) {
+    return t.kind == CCAM_M_REF && descs[t.desc].grant_of != "";
+}
+
+// G2-4b: roles and their signatures (SPEC §Authorisation), checked once every function is
+// resolved. A policy returns bool; protected(P) takes Grant<P> first; authorize P returns
+// Grant<P>?; only protected functions take a grant, only as their first parameter, and only
+// authorize returns one.
+bool ccam_m_validate_roles(CCAMMCheck c, CCAMMResolved r, Map<int> fnames) {
+    for (int i = 0; i < r.descs.len(); i += 1) {
+        string gp = r.descs[i].grant_of;
+        if (gp == "") { continue; }
+        bool ok = false;
+        if (let k = fnames.get(gp)) {
+            ok = r.functions[k].role == "policy";
+            // Review of #1131 (blocking 1): Grant<P> names P, which must be visible where the
+            // grant is declared (the source's CAP-PRIVATE).
+            if (ok && !ccam_m_visible(r.functions[k].module, r.functions[k].exported, r.descs[i].module)) {
+                c.function = k;
+                return ccam_m_fail(c, "private_function");
+            }
+        }
+        if (!ok) { return ccam_m_fail(c, "invalid_grant"); }
+    }
+    for (int i = 0; i < r.functions.len(); i += 1) {
+        CCAMMRFunction f = r.functions[i];
+        c.function = i;
+        string role = f.role;
+        if (role != "" && role != "policy" && role != "protected" && role != "authorize" && role != "test" && role != "bound") {
+            return ccam_m_fail(c, "invalid_role");
+        }
+        // Review of #1132, B3: a test function may read sensitive records, so production code
+        // must not contain one. Refused until the test toolchain can be told apart (G2-4c's
+        // generated pins).
+        if (role == "test") { return ccam_m_fail(c, "test_role_restricted"); }
+        if (role == "protected" || role == "authorize" || role == "bound") {
+            bool ok = false;
+            if (let k = fnames.get(f.policy_name)) { ok = r.functions[k].role == "policy"; }
+            if (!ok) { return ccam_m_fail(c, "invalid_role"); }
+        } else {
+            if (f.policy_name != "") { return ccam_m_fail(c, "invalid_role"); }
+        }
+        if ((role == "policy" || role == "bound") && (f.return_type.kind != CCAM_M_BOOL || f.return_type.optional)) {
+            return ccam_m_fail(c, "policy_signature");
+        }
+        if (role == "protected") {
+            bool ok = f.parameter_count >= 1 && ccam_m_is_grant(r.descs, f.types[0]) && !f.types[0].optional;
+            if (ok) { ok = r.descs[f.types[0].desc].grant_of == f.policy_name; }
+            if (!ok) { return ccam_m_fail(c, "protected_signature"); }
+        }
+        if (role == "authorize") {
+            CCAMMType rt = f.return_type;
+            bool ok = ccam_m_is_grant(r.descs, rt) && rt.optional;
+            if (ok) { ok = r.descs[rt.desc].grant_of == f.policy_name; }
+            if (!ok) { return ccam_m_fail(c, "authorize_signature"); }
+        } else {
+            if (ccam_m_is_grant(r.descs, f.return_type)) { return ccam_m_fail(c, "grant_returned"); }
+        }
+        for (int k = 0; k < f.parameter_count; k += 1) {
+            if (ccam_m_is_grant(r.descs, f.types[k]) && !(role == "protected" && k == 0)) {
+                return ccam_m_fail(c, "grant_parameter");
+            }
+        }
+    }
+    c.function = -1;
+    return true;
+}
+
+// Review of #1132, B1: authorize for P is generated, so its shape is fixed and checked: it is
+// the only authorize for P, in P's module, and runs exactly
+//     0 call b = P(p0, ..., pk-1)        (its own parameters, in order)
+//     1 branch b, 2, 5
+//     2 new_record g = Grant<P>(p0, ..., pk-1)
+//     3 some o, g
+//     4 ret o
+//     5 const_none o
+//     6 ret o
+// with P's parameter types, and Grant<P>'s fields of exactly those types: a grant is minted only
+// on P's true branch, bound to the values P approved.
+bool ccam_m_validate_authorize(CCAMMCheck c, CCAMMResolved r, Map<int> fnames) {
+    List<string> seen = new List<string>();
+    for (int i = 0; i < r.functions.len(); i += 1) {
+        CCAMMRFunction f = r.functions[i];
+        if (f.role != "authorize") { continue; }
+        c.function = i;
+        for (int k = 0; k < seen.len(); k += 1) {
+            if (seen[k] == f.policy_name) { return ccam_m_fail(c, "authorize_duplicate"); }
+        }
+        seen.push(f.policy_name);
+        int pi = -1;
+        if (let x = fnames.get(f.policy_name)) { pi = x; }
+        CCAMMRFunction pol = r.functions[pi];
+        if (f.module != pol.module) { return ccam_m_fail(c, "authorize_module"); }
+        int n = pol.parameter_count;
+        bool ok = f.parameter_count == n && f.instructions.len() == 7;
+        for (int k = 0; k < n && ok; k += 1) {
+            if (!ccam_m_type_eq(f.types[k], pol.types[k])) { ok = false; }
+        }
+        int gd = f.return_type.desc;
+        if (ok) { ok = r.descs[gd].field_types.len() == n; }
+        for (int k = 0; k < n && ok; k += 1) {
+            if (!ccam_m_type_eq(r.descs[gd].field_types[k], pol.types[k])) { ok = false; }
+        }
+        if (ok) {
+            List<CCAMMInstr> is = f.instructions;
+            CCAMMInstr call = is[0];
+            ok = call.op == "call" && call.name == pol.name && call.has_dst && ccam_m_is_identity(call.args, n);
+            int b = -1;
+            if (ok) { b = call.regs[0]; }
+            ok = ok && is[1].op == "branch" && is[1].regs[0] == b && is[1].targets[0] == 2 && is[1].targets[1] == 5;
+            ok = ok && is[2].op == "new_record" && is[2].name == r.descs[gd].name && ccam_m_is_identity(is[2].args, n);
+            int g = -1;
+            if (ok) { g = is[2].regs[0]; }
+            ok = ok && is[3].op == "some" && is[3].regs[1] == g;
+            int o = -1;
+            if (ok) { o = is[3].regs[0]; }
+            ok = ok && is[4].op == "ret" && is[4].regs[0] == o;
+            ok = ok && is[5].op == "const_none" && is[5].regs[0] == o;
+            ok = ok && is[6].op == "ret" && is[6].regs[0] == o;
+            // Review of #1132, H1: the result, grant and optional registers are none of the
+            // parameters and are distinct, so nothing overwrites a value P approved before the
+            // grant binds it.
+            ok = ok && ccam_m_fresh_regs(ccam_m_ints3(b, g, o), n);
+        }
+        if (!ok) { return ccam_m_fail(c, "authorize_shape"); }
+    }
+    c.function = -1;
+    return true;
+}
+
+// Review of #1132, B2 (coordinator's option a, 14 December): a protected function begins with a
+// fixed prologue, and each policy P has one generated binding policy, P$bound.
+//
+// Prologue of protected(P) F(Grant<P> g, a1, ..., an), for P with k parameters:
+//     j       get_field t_j = g.j                      for j = 0 .. k-1
+//     k       call b1 = P$bound(t_0..t_{k-1}, x_0..x_{k-1})
+//     k+1     check b1, d   (d's CWE is 639: the grant is bound to these arguments)
+//     k+2     call b2 = P(t_0..t_{k-1})
+//     k+3     check b2, e   (e's CWE is 367: the policy still holds now)
+// where each x_j is either t_j (a role F does not take) or one of F's parameters a_i of the same
+// type, and every a_i is bound to exactly one role (SPEC: no unbound parameter). Nothing else may
+// precede it, and nothing after it calls P or P$bound.
+//
+// P$bound(f_0..f_{k-1}, v_0..v_{k-1}) compares each pair and returns their conjunction:
+//     2j      c = cmp_j(j, k+j)                        ref_same for a reference to a record,
+//                                                      eq_i for int, bytes_eq for a byte string
+//     2j+1    branch c, 2j+2, 2k+2
+//     2k      const_b r, true;   2k+1  ret r
+//     2k+2    const_b r, false;  2k+3  ret r
+// It is the only function with role `bound` for P, in P's module, and only a protected prologue
+// for P calls it. Roles of other types (bool, optionals, enums) are refused for now
+// (undecided:binding_type): SPEC compares enums by tag and payload, which needs its own shape.
+bool ccam_m_validate_binding(CCAMMCheck c, CCAMMResolved r, Map<int> fnames) {
+    List<string> seen = new List<string>();
+    for (int i = 0; i < r.functions.len(); i += 1) {
+        CCAMMRFunction f = r.functions[i];
+        if (f.role != "bound") { continue; }
+        c.function = i;
+        for (int k = 0; k < seen.len(); k += 1) {
+            if (seen[k] == f.policy_name) { return ccam_m_fail(c, "binding_duplicate"); }
+        }
+        seen.push(f.policy_name);
+        CCAMMRFunction pol = r.functions[ccam_m_fn_index(fnames, f.policy_name)];
+        if (f.module != pol.module) { return ccam_m_fail(c, "binding_module"); }
+        int k = pol.parameter_count;
+        bool ok = f.parameter_count == 2 * k && f.instructions.len() == 2 * k + 4 && f.return_type.kind == CCAM_M_BOOL && !f.return_type.optional;
+        for (int j = 0; j < k && ok; j += 1) {
+            CCAMMType t = pol.types[j];
+            if (!ccam_m_type_eq(f.types[j], t) || !ccam_m_type_eq(f.types[k + j], t)) { ok = false; }
+        }
+        if (!ok) { return ccam_m_fail(c, "binding_shape"); }
+        int cr = -1;
+        for (int j = 0; j < k; j += 1) {
+            CCAMMType t = pol.types[j];
+            string want = "";
+            if (t.kind == CCAM_M_REF && !t.optional && r.descs[t.desc].kind == CCAM_M_DESC_RECORD) { want = "ref_same"; }
+            if (t.kind == CCAM_M_INT && !t.optional) { want = "eq_i"; }
+            if (t.kind == CCAM_M_BYTES && !t.optional) { want = "bytes_eq"; }
+            if (want == "") { return ccam_m_fail(c, "undecided:binding_type"); }
+            CCAMMInstr cmp = f.instructions[2 * j];
+            CCAMMInstr br = f.instructions[2 * j + 1];
+            if (j == 0) { cr = cmp.regs[0]; }
+            ok = cmp.op == want && cmp.regs[0] == cr && cmp.regs[1] == j && cmp.regs[2] == k + j;
+            ok = ok && br.op == "branch" && br.regs[0] == cr && br.targets[0] == 2 * j + 2 && br.targets[1] == 2 * k + 2;
+            if (!ok) { return ccam_m_fail(c, "binding_shape"); }
+        }
+        List<CCAMMInstr> is = f.instructions;
+        int rr = is[2 * k].regs[0];
+        ok = is[2 * k].op == "const_b" && is[2 * k].flag && is[2 * k + 1].op == "ret" && is[2 * k + 1].regs[0] == rr;
+        ok = ok && is[2 * k + 2].op == "const_b" && !is[2 * k + 2].flag && is[2 * k + 2].regs[0] == rr;
+        ok = ok && is[2 * k + 3].op == "ret" && is[2 * k + 3].regs[0] == rr;
+        // H1's class: the comparison and result registers are no parameter and distinct.
+        List<int> dests = new List<int>();
+        dests.push(rr);
+        if (k > 0) { dests.push(cr); }
+        ok = ok && ccam_m_fresh_regs(dests, 2 * k);
+        if (!ok) { return ccam_m_fail(c, "binding_shape"); }
+    }
+    for (int i = 0; i < r.functions.len(); i += 1) {
+        CCAMMRFunction f = r.functions[i];
+        c.function = i;
+        // Only a protected prologue calls P$bound, and P itself only there (beside policies and
+        // authorize, decision 4).
+        int start = 0;
+        if (f.role == "protected") {
+            if (!ccam_m_validate_prologue(c, r, fnames, f)) { return false; }
+            CCAMMRFunction pol = r.functions[ccam_m_fn_index(fnames, f.policy_name)];
+            start = pol.parameter_count + 4;
+        }
+        for (int k = start; k < f.instructions.len(); k += 1) {
+            int callee = f.callees[k];
+            if (callee < 0) { continue; }
+            c.pc = k;
+            string cr = r.functions[callee].role;
+            if (cr == "bound") { return ccam_m_fail(c, "binding_called"); }
+            if (cr == "policy" && f.role == "protected") { return ccam_m_fail(c, "policy_called"); }
+        }
+        c.pc = -1;
+    }
+    c.function = -1;
+    return true;
+}
+
+int ccam_m_fn_index(Map<int> fnames, string name) {
+    if (let k = fnames.get(name)) { return k; }
+    return -1;
+}
+
+bool ccam_m_validate_prologue(CCAMMCheck c, CCAMMResolved r, Map<int> fnames, CCAMMRFunction f) {
+    CCAMMRFunction pol = r.functions[ccam_m_fn_index(fnames, f.policy_name)];
+    int k = pol.parameter_count;
+    int bi = ccam_m_fn_index(fnames, f.policy_name + "$bound");
+    if (bi < 0 || r.functions[bi].role != "bound" || r.functions[bi].policy_name != pol.name) {
+        return ccam_m_fail(c, "protected_prologue");
+    }
+    if (f.instructions.len() < k + 4) { return ccam_m_fail(c, "protected_prologue"); }
+    List<CCAMMInstr> is = f.instructions;
+    List<int> t = new List<int>();
+    for (int j = 0; j < k; j += 1) {
+        CCAMMInstr gf = is[j];
+        if (gf.op != "get_field" || gf.regs[1] != 0 || gf.imm != j) { return ccam_m_fail(c, "protected_prologue"); }
+        for (int q = 0; q < t.len(); q += 1) {
+            if (t[q] == gf.regs[0]) { return ccam_m_fail(c, "protected_prologue"); }
+        }
+        t.push(gf.regs[0]);
+    }
+    CCAMMInstr cb = is[k];
+    bool ok = cb.op == "call" && cb.name == r.functions[bi].name && cb.has_dst && cb.args.len() == 2 * k;
+    for (int j = 0; j < k && ok; j += 1) {
+        if (cb.args[j] != t[j]) { ok = false; }
+    }
+    if (!ok) { return ccam_m_fail(c, "protected_prologue"); }
+    // Review of #1132 (role binding): the mapping from F's parameters to P's roles is fixed, as
+    // the lowering takes it from the source. For each type, F's i-th parameter of that type (after
+    // the grant) binds P's i-th role of that type; F takes every role of a type or none of them
+    // (SPEC, CWE-639: "must take all policy parameters of type T or none"); a role F does not take
+    // compares the grant field with itself; and every parameter of F binds a role.
+    for (int j = 0; j < k; j += 1) {
+        int nth = 0;
+        int roles_of_t = 0;
+        for (int q = 0; q < k; q += 1) {
+            if (ccam_m_type_eq(pol.types[q], pol.types[j])) {
+                if (q < j) { nth += 1; }
+                roles_of_t += 1;
+            }
+        }
+        List<int> params_of_t = new List<int>();
+        for (int x = 1; x < f.parameter_count; x += 1) {
+            if (ccam_m_type_eq(f.types[x], pol.types[j])) { params_of_t.push(x); }
+        }
+        if (params_of_t.len() != 0 && params_of_t.len() != roles_of_t) { return ccam_m_fail(c, "protected_roles"); }
+        int want = t[j];
+        if (params_of_t.len() != 0) { want = params_of_t[nth]; }
+        if (cb.args[k + j] != want) { return ccam_m_fail(c, "protected_roles"); }
+    }
+    for (int x = 1; x < f.parameter_count; x += 1) {
+        bool bound = false;
+        for (int j = 0; j < k; j += 1) {
+            if (cb.args[k + j] == x) { bound = true; }
+        }
+        if (!bound) { return ccam_m_fail(c, "protected_roles"); }
+    }
+    ok = ok && ccam_m_is_check(r, is[k + 1], cb.regs[0], 639);
+    CCAMMInstr cp = is[k + 2];
+    ok = ok && cp.op == "call" && cp.name == pol.name && cp.has_dst && cp.args.len() == k;
+    for (int j = 0; j < k && ok; j += 1) {
+        if (cp.args[j] != t[j]) { ok = false; }
+    }
+    ok = ok && ccam_m_is_check(r, is[k + 3], cp.regs[0], 367);
+    // H1's class: the field copies and both results are no parameter and distinct, so the
+    // prologue cannot overwrite an argument before it is compared or used.
+    if (ok) {
+        List<int> dests = ccam_m_ints_copy(t);
+        dests.push(cb.regs[0]);
+        dests.push(cp.regs[0]);
+        ok = ccam_m_fresh_regs(dests, f.parameter_count);
+    }
+    if (!ok) { return ccam_m_fail(c, "protected_prologue"); }
+    return true;
+}
+
+bool ccam_m_is_check(CCAMMResolved r, CCAMMInstr ins, int cond, int cwe) {
+    return ins.op == "check" && ins.regs[0] == cond && r.diagnostics[ins.imm].cwe == cwe;
+}
+
+// Registers that are all at or above `first` (no parameter) and pairwise distinct.
+bool ccam_m_fresh_regs(List<int> rs, int first) {
+    for (int i = 0; i < rs.len(); i += 1) {
+        if (rs[i] < first) { return false; }
+        for (int j = 0; j < i; j += 1) {
+            if (rs[j] == rs[i]) { return false; }
+        }
+    }
+    return true;
+}
+
+bool ccam_m_is_identity(List<int> args, int n) {
+    if (args.len() != n) { return false; }
+    for (int k = 0; k < n; k += 1) {
+        if (args[k] != k) { return false; }
+    }
+    return true;
+}
+
+// G2-4b: a policy decides and does not act (SPEC §Authorisation, CWE-862): nothing a policy
+// runs, itself or through any function it calls, writes a field, cell or constant, performs an
+// effect, or calls a protected function or authorize. Allocation and locals are allowed.
+bool ccam_m_validate_policies(CCAMMCheck c, CCAMMResolved r) {
+    int n = r.functions.len();
+    List<bool> acts = new List<bool>(n, false);
+    for (int i = 0; i < n; i += 1) {
+        CCAMMRFunction f = r.functions[i];
+        for (int k = 0; k < f.instructions.len(); k += 1) {
+            string op = f.instructions[k].op;
+            if (op == "set_field" || op == "array_set" || op == "array_copy" || op == "init_global" || op == "effect") {
+                acts[i] = true;
+            }
+            int callee = f.callees[k];
+            if (callee >= 0) {
+                string cr = r.functions[callee].role;
+                if (cr == "protected" || cr == "authorize") { acts[i] = true; }
+            }
+        }
+    }
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        for (int i = 0; i < n; i += 1) {
+            if (acts[i]) { continue; }
+            List<int> cs = r.functions[i].callees;
+            for (int k = 0; k < cs.len(); k += 1) {
+                if (cs[k] >= 0 && acts[cs[k]]) {
+                    acts[i] = true;
+                    changed = true;
+                }
+            }
+        }
+    }
+    for (int i = 0; i < n; i += 1) {
+        if ((r.functions[i].role == "policy" || r.functions[i].role == "bound") && acts[i]) {
+            c.function = i;
+            return ccam_m_fail(c, "policy_acts");
+        }
+    }
+    c.function = -1;
+    return true;
 }
 
 int ccam_m_desc_index(CCAMMResolved r, string name) {
@@ -1629,7 +2065,7 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
         }
         if (!ccam_m_valid_name(f.module)) { return ccam_m_fail(c, "invalid_module"); }
         CCAMMRFunction rf = new CCAMMRFunction{
-            name: f.name, module: f.module, exported: f.exported, types: new List<CCAMMType>(), parameter_count: f.parameter_count,
+            name: f.name, module: f.module, exported: f.exported, role: f.role, policy_name: f.policy_name, types: new List<CCAMMType>(), parameter_count: f.parameter_count,
             return_type: ccam_m_t_void(), instructions: new List<CCAMMInstr>(), callees: new List<int>()
         };
         for (int t = 0; t < f.register_types.len(); t += 1) {
@@ -1742,6 +2178,8 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
     } else {
         return ccam_m_fail(c, "invalid_entry");
     }
+    // Roles and their signatures (G2-4b), before the instructions that depend on them.
+    if (!ccam_m_validate_roles(c, r, fnames)) { return false; }
     // Instructions and control flow.
     for (int i = 0; i < r.functions.len(); i += 1) {
         CCAMMRFunction f = r.functions[i];
@@ -1755,6 +2193,11 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
     }
     // Globals (§5a): every constant is written exactly once, and read only once written.
     if (r.globals >= 0 && !ccam_m_validate_globals_init(c, r)) { return false; }
+    // Policies decide and do not act (G2-4b); authorize has its generated shape (review B1).
+    if (!ccam_m_validate_policies(c, r)) { return false; }
+    if (!ccam_m_validate_authorize(c, r, fnames)) { return false; }
+    // Protected prologues and binding policies (review B2).
+    if (!ccam_m_validate_binding(c, r, fnames)) { return false; }
     // Labels (§4), checked by the independent label checker on the resolved program.
     CCAMMLabelResult lr = ccam_m_check_labels(r.descs, r.functions);
     if (!lr.ok) {
@@ -1826,6 +2269,7 @@ export List<CCAMMDesc> ccam_m_v_descs(CCAMMValidated v) {
         CCAMMDesc d = v.program.descs[i];
         CCAMMDesc n = new CCAMMDesc{
             kind: d.kind, name: d.name, module: d.module, exported: d.exported, is_opaque: d.is_opaque, is_linear: d.is_linear,
+            is_sensitive: d.is_sensitive, grant_of: d.grant_of,
             field_private_to: ccam_m_strings_copy(d.field_private_to), field_types: new List<CCAMMType>(),
             field_mutable: new List<bool>(), element: ccam_m_type_copy(d.element),
             members: ccam_m_ints_copy(d.members), group: d.group
@@ -1859,7 +2303,7 @@ export List<CCAMMRFunction> ccam_m_v_functions(CCAMMValidated v) {
     for (int i = 0; i < v.program.functions.len(); i += 1) {
         CCAMMRFunction f = v.program.functions[i];
         CCAMMRFunction n = new CCAMMRFunction{
-            name: f.name, module: f.module, exported: f.exported, types: new List<CCAMMType>(), parameter_count: f.parameter_count,
+            name: f.name, module: f.module, exported: f.exported, role: f.role, policy_name: f.policy_name, types: new List<CCAMMType>(), parameter_count: f.parameter_count,
             return_type: ccam_m_type_copy(f.return_type), instructions: new List<CCAMMInstr>(),
             callees: ccam_m_ints_copy(f.callees)
         };
