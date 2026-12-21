@@ -381,6 +381,12 @@ def oracles(mc, d):
         p = run([sys.executable, "-I", os.path.join(ROOT, script)], env=env, timeout=1200)
         if p is None or p.returncode != 0:
             return f"{what} failed"
+    # The blocks effect (concurrency A6): every builtin's class against tests/blocks/builtins.txt
+    # and the table's `// blocks:` chains, as tests/run.sh checks them.
+    p = run([sys.executable, "-I", os.path.join(ROOT, "tests/blocks/run.py"), mc, os.path.join(ROOT, "tests/blocks/builtins.txt"),
+             os.path.join(ROOT, "tests/blocks/table.cap")], timeout=300)
+    if p is None or p.returncode != 0:
+        return "the blocks effect table failed"
     p = run([sys.executable, "-I", os.path.join(ROOT, "tests/fuzz/gen.py"), "30", "11"], env=env, timeout=900)
     if p is None or p.returncode != 0:
         return "differential fuzzing found a disagreement"
