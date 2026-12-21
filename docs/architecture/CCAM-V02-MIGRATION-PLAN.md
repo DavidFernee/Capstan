@@ -147,7 +147,8 @@ question.
 | `read_line`, `read_bytes` | `StandardInput` (G2-2) | Blocked (Q-E1, G2-2) |
 | Path types (`Directory`, `RelPath`, `PathName`), `dir_*`, `host_start_directory`, `host_arg_directory`, `host_arg_parent`, `arg_name` | `Directory` capabilities from the input record's preopens (§3.1); `RelPath`/`PathName` as restricted descriptors (G2-6) | **Blocked (P4, G2-2, G2-6)**: §8's `read_file(path)` takes a string, which D1 made inexpressible |
 | `host_env`/`env_get` (`Environment`) | `env.env` | Blocked (Q-E1, P4) |
-| `StandardOutput`, display, shared memory, clock, TCP/UDP, `NetAddress` | none | **Blocked (P4)** |
+| `StandardOutput`, clock | capabilities (G2-2) | Blocked on implementation (group 2 stack) |
+| Display, shared memory, TCP/UDP, `NetAddress` | capabilities (G2-2) | **Rejected fail-closed** by the validator until something lowered needs them (the compiler uses none); each is a **gate on step 3.7** |
 | `hash`, `hash_verify`, Seachest's built-ins, `os_random_bytes` | library code (G1-8); `Random` | Blocked (P1, Q-E1); Seachest's labelled interface (decision 1 of 14 December) and compare-only digests (14b) |
 | `sql_query`, `run` (demonstration sinks) | output effects | Blocked (P5, Q-L5) |
 | Sink types: `CSource`, the CSV field/row/file types, `Url`, `NetAddress` | records whose construction the validator restricts (G2-6) | **Blocked until G2-6 is in the validator**: lowering them before would let a lowering bug forge one |
@@ -277,7 +278,7 @@ encoder, the ELF writer, the runtime and the collector.
 | 3.4 | The envelope relation between `heap_guarantee` and the native heap limit, stated and tested at the boundary (obligation 3); wiping of reclaimed secrets (obligation 4, already done for every freed block) | 400 |
 | 3.5 | Effects through the OS adapter, in trace order (obligation 7); `secret_eq` and the secret intrinsics in constant time at the machine-code level (obligation 5), with a timing-independence test | 700 |
 | 3.6 | Per-program differential checks: every native build is run against the evaluator on the same input record, comparing trace and outcome (the equivalence of `ccam_m_charges.cap`); the native fixpoint (the compiler builds itself natively, identical bytes) | 500 |
-| 3.7 | Remove the direct checked-tree path and close the deviation. **Gated** on 2.12 (construction restrictions), 2.14 (labels) and 2.15 (linearity): until then the checked tree carries protections that validated CCAM would not, and closing the deviation would drop them | 300 |
+| 3.7 | Remove the direct checked-tree path and close the deviation. **Gated** on 2.12 (construction restrictions), 2.14 (labels) and 2.15 (linearity): until then the checked tree carries protections that validated CCAM would not, and closing the deviation would drop them. **Also gated on every language feature the validator still rejects:** the direct native path cannot be removed while any program the checker accepts has no validated CCAM form. Today that includes the display, shared-memory and network authorities (TCP/UDP, `NetAddress`), which group 2 leaves rejected fail-closed, the lock discipline (G3-4) and concurrency (G3-1); step 3.7 starts only when this list is empty or each remaining item is recorded by David as out of the native backend's scope | 300 |
 
 Total: about 5,000 lines changed in and around `native.cap`. Steps 3.1–3.3 can start once 2.1–2.4
 have merged. Optimisation stage O1 (the SSA form, #1091) starts after 3.7, and each optimisation
