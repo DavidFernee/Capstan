@@ -63,9 +63,9 @@ class SchemaAgreesWithValidator(unittest.TestCase):
 
     def test_register_type_pattern(self):
         pattern = re.compile(schema()["$defs"]["type"]["pattern"])
-        for good in ["int", "bool?", "ref Pt", "ref m.Pt?", "bytes tainted?", "cap fs_read"]:
+        for good in ["int", "bool?", "ref Pt", "ref m.Pt?", "bytes tainted?", "cap stdin"]:
             self.assertTrue(pattern.match(good), good)
-        for bad in ["Int", "int ?", "ref", "ref  Pt", "void", "cap out?", "int??", "",
+        for bad in ["Int", "int ?", "ref", "ref  Pt", "void", "cap stdout?", "cap out", "cap fs_read", "int??", "",
                     "bytes untrusted", "cap net", "ref 9x"]:
             self.assertIsNone(pattern.match(bad), bad)
 
@@ -88,16 +88,16 @@ class SchemaDocuments(unittest.TestCase):
         self.v = Draft202012Validator(schema())
         self.doc = {
             "profile": "ccam-0.2-m", "entry": "main", "globals": None, "init": None,
-            "manifest": ["out"],
+            "manifest": ["stdout"],
             "descriptors": [{"kind": "record", "name": "Pt", "module": "main", "exported": False, "attributes": [], "grant_of": "", "sink": "",
                              "fields": [{"type": "int", "mutable": True, "private_to": "", "module": "", "exported": False}]}],
             "literals": [[104, 105]], "diagnostics": [],
             "functions": [{
-                "name": "main", "module": "main", "exported": True, "role": "", "policy": "", "borrowed": [], "register_types": ["cap out", "bytes trusted", "int"],
+                "name": "main", "module": "main", "exported": True, "role": "", "policy": "", "borrowed": [], "register_types": ["cap stdout", "bytes trusted", "int"],
                 "parameter_count": 1, "return_type": "int",
                 "instructions": [
                     {"op": "bytes_lit", "dst": 1, "literal": 0},
-                    {"op": "effect", "dst": None, "cap": 0, "operation": "write_stdout", "args": [1]},
+                    {"op": "effect", "dst": None, "cap": 0, "operation": "write", "args": [1]},
                     {"op": "const_i", "dst": 2, "value": 0},
                     {"op": "ret", "src": 2}]}]}
 
@@ -114,7 +114,7 @@ class SchemaDocuments(unittest.TestCase):
             lambda d: d["functions"][0].update(role="admin"),
             lambda d: d["functions"][0].pop("policy"),
             lambda d: d.update(profile="ccam-0.1"),
-            lambda d: d["manifest"].append("out"),
+            lambda d: d["manifest"].append("stdout"),
             lambda d: d["literals"][0].append(256),
             lambda d: d["descriptors"][0].update(element="int"),
             lambda d: d["descriptors"][0].pop("module"),
