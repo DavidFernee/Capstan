@@ -100,8 +100,14 @@ optionals and terminal output.
   - *As implemented (#1103, after review):* the validator proves definite assignment over
     `init`, so a second write or an early read is a validation error (CWE-457) and the traps
     are defensive; the globals record is never built by `new_record` nor a variant member.
-- **Reason:** constants cannot be changed after initialisation by any instruction, so a lowering
-  bug cannot overwrite a constant.
+  - *Immutable binding (re-review of #1103, M1):* as in SPEC, the binding is immutable, not the
+    object: sequential code may change a constant's array or mutable field, as SPEC allows
+    (`C.push(...)` on a `const List`). The validator classifies each globals field as Static or
+    confined exactly as SPEC's "constants confined" section does, and G3-1 enforces A5 and
+    decision 17 on that classification. Whether constants should be deeply immutable in the
+    language is a separate question for David.
+- **Reason:** no instruction can rebind a constant after initialisation, so a lowering bug
+  cannot overwrite one.
 - **Grounding:** SPEC has no mutable globals, only constants. Constants get their values before
   `main`, in declaration order, and reading one early is `error[CWE-457]`.
 - **Alternative:** a mutable globals record passed to the entry as a parameter, as §6 literally
@@ -494,9 +500,10 @@ gain instructions.*
   - handler step and hop budgets (D16, D21, D28);
   - A4 sendability (only `Static`, `Copy` and `Move` values cross; opaque, lockable and linear
     structs, closures and grants never do);
-  - A5 confined constants, and decision 17: no actor, Main included, reads a global whose type
-    can hold a function value (a defunctionalised function type's variant group, which the
-    descriptor marks);
+  - A5 confined constants, and decision 17, enforced on the validator's Static classification
+    of globals fields (#1103, profile §5a): an actor other than `Main` reads only Static
+    globals, and no actor, Main included, reads a global whose type can hold a function value
+    (a defunctionalised function type's variant group, which the descriptor marks);
   - A6: nothing that blocks is reachable from an actor's constructor or behaviours, with
     decision 17's narrow exemption for Main's constructor before its first spawn;
   - opaque result enums (#1116) not sendable, and constructed only by their module (G2-4);
