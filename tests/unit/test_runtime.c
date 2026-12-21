@@ -1198,11 +1198,6 @@ CAP_NO_SANITIZE static void scrub_stack(int depth) {
 CAP_NO_SANITIZE static void scrub_stack(int depth);
 static CapStr *global_root;
 static void test_gc(void) {
-    /* What earlier tests left live. A stale stack word can keep one of their large structures
-       (the 100,000-key map's index, 4 MiB) alive now and then, more often under the sanitizers;
-       the bound at the end is on what this test leaves, on top of that. */
-    cap_gc_collect();
-    size_t earlier = cap_gc.live;
     cap_gc_root((void **)&global_root);
     global_root = cap_str_new("global", 6);
     CapStr *s = cap_str_new("interior-pointer", 16);
@@ -1223,7 +1218,7 @@ static void test_gc(void) {
     for (int i = 0; i < 200000; i++) cap_str_new("x", 1);
     cap_gc_collect();
     CHECK(cap_gc.heap <= before + (size_t)8 * 65536);   /* garbage is reused, not accumulated */
-    CHECK(cap_gc.live < earlier + ((size_t)4 << 20));
+    CHECK(cap_gc.live < (size_t)4 << 20);
 }
 
 /* Pages a collection leaves empty go back to the operating system beyond a reserve,
@@ -2621,6 +2616,7 @@ static void test_gc_generational_policy(void) {
     /* Rule 2 through the allocator: the old generation at L + L/4 (the most the old-growth
        rule leaves to a minor) and an allocation that starts a collection. One that keeps
        old + n within B gets a minor collection; one byte more gets a full one. */
+    cap_gc.live_at_full = L;                                /* Rule 2 sets live and since itself */
     size_t room = cap_gc_budget(&cap_gc) - (L + L / 4);    /* 3M: more than M, so no other rule */
     cap_gc.live = L + L / 4;
     cap_gc.since = cap_gc.threshold;
