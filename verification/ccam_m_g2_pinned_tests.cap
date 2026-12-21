@@ -112,6 +112,53 @@ test "v0.2-M G2-4c: any change to a pinned module's code is refused" {
     assert(verdict(g.p) == "ok");
 }
 
+// G2-6: module lib/sink_vector declares the sink type RelPath (opaque, immutable) and its one
+// constructor, `rel_path_docs`, which makes the path "docs"; main may hold and pass a RelPath,
+// never build or open one. Both are exported, so main may name and call them (review of #1131).
+Prog sink_prog() {
+    Prog g = prog(none_list(), names("int", "ref RelPath", "bytes trusted", ""), "int");
+    g.p.literals.push(ccam_m_ascii("docs"));
+    CCAMMDescriptor rp = t_record("RelPath");
+    rp.module = "lib/sink_vector";
+    rp.attributes.push("opaque");
+    rp.sink = "RelPath";
+    rp.exported = true;
+    ccam_m_add_field(rp, "bytes trusted", false);
+    g.p.descriptors.push(rp);
+    CCAMMFunction mk = t_function("rel_path_docs", names("bytes trusted", "ref RelPath", "", ""), 0, "ref RelPath");
+    mk.module = "lib/sink_vector";
+    mk.exported = true;
+    mk.instructions.push(ccam_m_bytes_lit(0, 0));
+    mk.instructions.push(ccam_m_new_record(1, "RelPath", ccam_m_ints1(0)));
+    mk.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(mk);
+    emit(g, ccam_m_call(1, true, "rel_path_docs", ccam_m_ints0()));
+    emit(g, ccam_m_const_i(0, 3));
+    emit(g, ccam_m_op1("ret", 0));
+    return g;
+}
+
+test "v0.2-M G2-6: a sink type is built and read only by its pinned module" {
+    Prog g = sink_prog();
+    assert(verdict(g.p) == "ok");
+    assert(halts(run(g.p), 3));
+    // main forges a RelPath from text it chose.
+    g = sink_prog();
+    g.f.instructions[0] = ccam_m_bytes_lit(2, 0);
+    g.f.instructions.insert(1, ccam_m_new_record(1, "RelPath", ccam_m_ints1(2)));
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "construction_restricted" && v.pc == 1);
+    // main reads the path's bytes.
+    g = sink_prog();
+    g.f.instructions[1] = ccam_m_get_field(2, 1, 0);
+    g.f.instructions.insert(2, ccam_m_const_i(0, 3));
+    assert(verdict(g.p) == "private_field");
+    // The constructor changed to make another path: the pin refuses it.
+    g = sink_prog();
+    g.p.literals[0] = ccam_m_ascii("../etc");
+    assert(verdict(g.p) == "module_pin_mismatch");
+}
+
 test "v0.2-M G2-4c: the test toolchain's pins admit test functions (review of #1132, B3)" {
     // This file runs with a table generated with --ccam-test-toolchain; the production table
     // refuses role test (ccam_m_g2_roles_tests.cap).

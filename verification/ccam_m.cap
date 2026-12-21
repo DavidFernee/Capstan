@@ -55,6 +55,8 @@ export struct CCAMMDescriptor {
     List<string> attributes;
     // G2-4b: for the record that is SPEC's `Grant<P>`, the name of policy P's function; "".
     string grant_of;
+    // G2-6: "" or the sink type this record is (CCAM_M_SINK_KINDS).
+    string sink;
     List<CCAMMField> fields;
     string element;
     List<string> members;
@@ -182,6 +184,7 @@ export struct CCAMMDesc {
     bool is_linear;
     bool is_sensitive;
     string grant_of;
+    string sink;
     // Per field: the module that alone may read or write it, or "" (G2-4).
     List<string> field_private_to;
     List<CCAMMType> field_types;
@@ -442,21 +445,21 @@ export CCAMMProgram ccam_m_program(string entry) {
 
 export CCAMMDescriptor ccam_m_record(string name) {
     return new CCAMMDescriptor{
-        kind: "record", name: name, module: CCAM_M_DEFAULT_MODULE, exported: false, attributes: new List<string>(), grant_of: "", fields: new List<CCAMMField>(), element: "",
+        kind: "record", name: name, module: CCAM_M_DEFAULT_MODULE, exported: false, attributes: new List<string>(), grant_of: "", sink: "", fields: new List<CCAMMField>(), element: "",
         members: new List<string>()
     };
 }
 
 export CCAMMDescriptor ccam_m_array(string name, string element) {
     return new CCAMMDescriptor{
-        kind: "array", name: name, module: CCAM_M_DEFAULT_MODULE, exported: false, attributes: new List<string>(), grant_of: "", fields: new List<CCAMMField>(), element: element,
+        kind: "array", name: name, module: CCAM_M_DEFAULT_MODULE, exported: false, attributes: new List<string>(), grant_of: "", sink: "", fields: new List<CCAMMField>(), element: element,
         members: new List<string>()
     };
 }
 
 export CCAMMDescriptor ccam_m_group(string name, List<string> members) {
     return new CCAMMDescriptor{
-        kind: "variant_group", name: name, module: CCAM_M_DEFAULT_MODULE, exported: false, attributes: new List<string>(), grant_of: "", fields: new List<CCAMMField>(), element: "",
+        kind: "variant_group", name: name, module: CCAM_M_DEFAULT_MODULE, exported: false, attributes: new List<string>(), grant_of: "", sink: "", fields: new List<CCAMMField>(), element: "",
         members: members
     };
 }
@@ -703,14 +706,30 @@ bool ccam_m_validate_descriptors(CCAMMCheck c, CCAMMProgram p, Map<int> names, L
         // immutable (review of the stack, should-fix 5): the values P approved cannot be changed
         // after authorize binds them, so a grant cannot be re-aimed at other arguments.
         if (d.grant_of != "") {
-            if (kind != CCAM_M_DESC_RECORD || d.attributes.len() != 0) { return ccam_m_fail(c, "invalid_grant"); }
+            if (kind != CCAM_M_DESC_RECORD || d.attributes.len() != 0 || d.sink != "") { return ccam_m_fail(c, "invalid_grant"); }
             for (int f = 0; f < d.fields.len(); f += 1) {
                 if (d.fields[f].mutable) { return ccam_m_fail(c, "invalid_grant"); }
             }
         }
+        // G2-6: a sink type is an opaque record (built and read only by its constructor
+        // module, G2-4), of a known kind, one descriptor per kind, with only immutable fields
+        // (a sink value never changes after its constructor checked it), and nothing else.
+        if (d.sink != "") {
+            if (!ccam_m_sink_kind(d.sink) || kind != CCAM_M_DESC_RECORD) { return ccam_m_fail(c, "invalid_sink"); }
+            if (d.attributes.len() != 1 || !opaque_attr) { return ccam_m_fail(c, "invalid_sink"); }
+            // Only a reserved module, which validates only with its pinned code (G2-4c), may
+            // declare a sink type: a program's own "RelPath" would be a forgery by declaration.
+            if (!ccam_m_reserved_module(d.module)) { return ccam_m_fail(c, "invalid_sink"); }
+            for (int f = 0; f < d.fields.len(); f += 1) {
+                if (d.fields[f].mutable) { return ccam_m_fail(c, "invalid_sink"); }
+            }
+            for (int q = 0; q < i; q += 1) {
+                if (p.descriptors[q].sink == d.sink) { return ccam_m_fail(c, "duplicate_sink"); }
+            }
+        }
         out.push(new CCAMMDesc{
             kind: kind, name: d.name, module: d.module, exported: d.exported, is_opaque: opaque_attr, is_linear: linear_attr,
-            is_sensitive: sensitive_attr, grant_of: d.grant_of,
+            is_sensitive: sensitive_attr, grant_of: d.grant_of, sink: d.sink,
             field_private_to: new List<string>(), field_types: new List<CCAMMType>(),
             field_mutable: new List<bool>(), element: ccam_m_t_void(), members: new List<int>(),
             group: -1
@@ -1384,6 +1403,44 @@ export string ccam_m_call_error(CCAMMRFunction callee, CCAMMRFunction caller) {
 bool ccam_m_type_visible(List<CCAMMDesc> descs, CCAMMType t, string used_in) {
     if (t.kind != CCAM_M_REF) { return true; }
     return ccam_m_visible(descs[t.desc].module, descs[t.desc].exported, used_in);
+}
+
+// Review of #1135, S1: a sink record's fields are deeply immutable, so nothing reached through
+// a sink value can change after its constructor checked it: `int`, `bool`, byte strings (each
+// optional or not), or references to records of the same module that are sink records or whose
+// fields are all immutable and of these kinds, recursively. No array, group or capability.
+bool ccam_m_deep_immutable(List<CCAMMDesc> descs, CCAMMType t, string module, List<bool> visiting) {
+    if (t.kind == CCAM_M_INT || t.kind == CCAM_M_BOOL || t.kind == CCAM_M_BYTES) { return true; }
+    if (t.kind != CCAM_M_REF) { return false; }
+    CCAMMDesc d = descs[t.desc];
+    if (d.kind != CCAM_M_DESC_RECORD || d.module != module) { return false; }
+    if (visiting[t.desc]) { return true; }
+    visiting[t.desc] = true;
+    for (int k = 0; k < d.field_types.len(); k += 1) {
+        if (d.field_mutable[k] || !ccam_m_deep_immutable(descs, d.field_types[k], module, visiting)) { return false; }
+    }
+    return true;
+}
+
+bool ccam_m_validate_sink_fields(CCAMMCheck c, List<CCAMMDesc> descs) {
+    for (int i = 0; i < descs.len(); i += 1) {
+        if (descs[i].sink == "") { continue; }
+        for (int k = 0; k < descs[i].field_types.len(); k += 1) {
+            List<bool> visiting = new List<bool>(descs.len(), false);
+            visiting[i] = true;
+            if (!ccam_m_deep_immutable(descs, descs[i].field_types[k], descs[i].module, visiting)) {
+                return ccam_m_fail(c, "invalid_sink");
+            }
+        }
+    }
+    return true;
+}
+
+// G2-6: the sink types SPEC guarantees by construction that are not text labels (Html,
+// LogText and CsvText are the labels html, log and csv, §4).
+bool ccam_m_sink_kind(string k) {
+    return k == "CSource" || k == "CChunk" || k == "Url" || k == "RelPath" || k == "PathName" ||
+        k == "NetAddress" || k == "Arg";
 }
 
 bool ccam_m_is_grant(List<CCAMMDesc> descs, CCAMMType t) {
@@ -2149,6 +2206,7 @@ export List<int> ccam_m_fragment(CCAMMProgram p, string module) {
         ccam_m_enc_u32(out, aord.len());
         for (int a = 0; a < aord.len(); a += 1) { ccam_m_enc_str(out, d.attributes[aord[a]]); }
         ccam_m_enc_str(out, d.grant_of);
+        ccam_m_enc_str(out, d.sink);
         ccam_m_enc_u32(out, d.fields.len());
         for (int f = 0; f < d.fields.len(); f += 1) {
             ccam_m_enc_str(out, d.fields[f].type);
@@ -2345,6 +2403,8 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
     }
     Map<int> names = new Map<int>();
     if (!ccam_m_validate_descriptors(c, p, names, r.descs, r.manifest)) { return false; }
+    // G2-6, review of #1135 (S1): a sink value is deeply immutable.
+    if (!ccam_m_validate_sink_fields(c, r.descs)) { return false; }
     // Literal table: bytes 0..255 within the admission limits, copied.
     if (p.literals.len() > CCAM_M_MAX_LITERALS) { return ccam_m_fail(c, "too_many_literals"); }
     int total = 0;
@@ -2591,7 +2651,7 @@ export List<CCAMMDesc> ccam_m_v_descs(CCAMMValidated v) {
         CCAMMDesc d = v.program.descs[i];
         CCAMMDesc n = new CCAMMDesc{
             kind: d.kind, name: d.name, module: d.module, exported: d.exported, is_opaque: d.is_opaque, is_linear: d.is_linear,
-            is_sensitive: d.is_sensitive, grant_of: d.grant_of,
+            is_sensitive: d.is_sensitive, grant_of: d.grant_of, sink: d.sink,
             field_private_to: ccam_m_strings_copy(d.field_private_to), field_types: new List<CCAMMType>(),
             field_mutable: new List<bool>(), element: ccam_m_type_copy(d.element),
             members: ccam_m_ints_copy(d.members), group: d.group
