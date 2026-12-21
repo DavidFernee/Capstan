@@ -308,6 +308,12 @@ def oracles(mc, d):
         r = run([compiler_for(mc, flags), "build", "-o", out] + flags + [f])
         if r is None or r.returncode != 1 or expect(f, "expect") not in r.stdout.decode(errors="replace"):
             return f"{os.path.relpath(f, ROOT)} no longer rejected as expected"
+        # Its complete output, as tests/snapshots.py compares it: any other message changed.
+        snap = f[:-4] + ".err"
+        if os.path.exists(snap):
+            with open(snap, encoding="utf-8") as g:
+                if r.stdout.decode("utf-8", errors="replace").replace(ROOT + os.sep, "") != g.read():
+                    return f"{os.path.relpath(f, ROOT)} prints other than its snapshot"
     # Production refuses the test options (option B): exit 2, and no output written.
     probe = os.path.join(ROOT, "tests/accept/basics.cap")
     for o in TEST_OPTIONS:
