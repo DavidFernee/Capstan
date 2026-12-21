@@ -10616,12 +10616,17 @@ void register_impl(Mono m, Node im) {
     List<Node> sigs = iface_sigs(it);
     Map<int> wanted = new Map<int>();
     for (int s = 0; s < sigs.len(); s += 1) { wanted.set(sigs[s].s, 1); }
+    Map<int> defined = new Map<int>();
     for (int k = 0; k < im.kids.len(); k += 1) {
         Node mf = im.kids[k];
         if (mf.k != N_FN) { continue; }
         if (!wanted.has(mf.s)) {
             error_at(m.ctx, mf, "CAP-GENERIC", "'" + mf.s + "' is not a method of interface '" + im.s + "'");
+        } else if (defined.has(mf.s)) {
+            // Section 9.3: each method exactly once, so no body is chosen by declaration order.
+            error_at(m.ctx, mf, "CAP-GENERIC", "'" + mf.s + "' is defined twice in the impl of " + iface_display(im.s, iargs) + " for " + type_str(for_type));
         }
+        defined.set(mf.s, 1);
     }
     for (int s2 = 0; s2 < sigs.len(); s2 += 1) {
         Node sig = sigs[s2];
@@ -12269,6 +12274,12 @@ MonoResult monomorphise(Ctx ctx, List<Node> decls) {
         Node d = decls[j];
         if (d.k == N_INTERFACE) {
             if (m.ifaces.has(d.s)) { error_at(ctx, d, "CAP-GENERIC", "interface '" + d.s + "' is declared twice"); }
+            List<string> iseen = type_param_names(d);
+            for (int a = 0; a < iseen.len(); a += 1) {
+                for (int b = a + 1; b < iseen.len(); b += 1) {
+                    if (iseen[a] == iseen[b]) { error_at(ctx, d, "CAP-GENERIC", "type parameter '" + iseen[a] + "' is declared twice"); }
+                }
+            }
             m.ifaces.set(d.s, d);
             continue;
         }
