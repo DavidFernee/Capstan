@@ -1198,6 +1198,11 @@ CAP_NO_SANITIZE static void scrub_stack(int depth) {
 CAP_NO_SANITIZE static void scrub_stack(int depth);
 static CapStr *global_root;
 static void test_gc(void) {
+    /* What earlier tests left live. A stale stack word can keep one of their large structures
+       (the 100,000-key map's index, 4 MiB) alive now and then, more often under the sanitizers;
+       the bound at the end is on what this test leaves, on top of that. */
+    cap_gc_collect();
+    size_t earlier = cap_gc.live;
     cap_gc_root((void **)&global_root);
     global_root = cap_str_new("global", 6);
     CapStr *s = cap_str_new("interior-pointer", 16);
@@ -1218,7 +1223,7 @@ static void test_gc(void) {
     for (int i = 0; i < 200000; i++) cap_str_new("x", 1);
     cap_gc_collect();
     CHECK(cap_gc.heap <= before + (size_t)8 * 65536);   /* garbage is reused, not accumulated */
-    CHECK(cap_gc.live < (size_t)4 << 20);
+    CHECK(cap_gc.live < earlier + ((size_t)4 << 20));
 }
 
 /* Pages a collection leaves empty go back to the operating system beyond a reserve,
@@ -2601,13 +2606,17 @@ static void test_gc_generational_policy(void) {
     CHECK(cap_gc.live + cap_gc.threshold <= (budget > cap_gc.live + M ? budget : cap_gc.live + M));
     /* Rule 1 where it matters: with L = 4M (as if the last full collection had found that
        much live) a minor collection leaves far less than B - M old, so the next one comes
-       after exactly what is left of the budget, not after a fixed L. */
+       after exactly what is left of the budget, not after a fixed L. Sized from what earlier
+       tests left live: a stale stack word now and then keeps test_gc_reuse_released's
+       700,000-string list (some 53 MB) alive, more often under the sanitizers, and a last full
+       collection that found more than M is taken as having found four times that. */
     cap_gc_collect();
-    cap_gc.live_at_full = L;
+    size_t L1 = cap_gc.live > M ? 4 * cap_gc.live : L;
+    cap_gc.live_at_full = L1;
     minors = cap_gc.minor_total;
     cap_gc_collect_kind(0);
     CHECK(cap_gc.minor_total == minors + 1);
-    CHECK(cap_gc.live < L);
+    CHECK(cap_gc.live < L1);
     CHECK(cap_gc.threshold == cap_gc_budget(&cap_gc) - cap_gc.live);
     /* Rule 2 through the allocator: the old generation at L + L/4 (the most the old-growth
        rule leaves to a minor) and an allocation that starts a collection. One that keeps
