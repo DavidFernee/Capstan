@@ -72,7 +72,11 @@ EXCLUDED_FILES = frozenset({
 EXCLUDED_PREFIXES = (".github/workflows/",)
 
 AGENT_BODY = re.compile(r"^\s*\*\*(Claude|Codex|Copilot)\b[^*\n]*:\*\*")
-APPROVAL = re.compile(r"\bOK to merge at\s+`?([0-9a-f]{40})\b", re.IGNORECASE)   # full SHAs only
+# An approval is a line of its own (or the rest of the first line, after the lead's name) that says
+# exactly "OK to merge at <full 40-hex sha>", optionally in backticks and with a final full stop.
+# Text that merely mentions the phrase ("it will be OK to merge at ...") approves nothing.
+APPROVAL = re.compile(r"^OK to merge at `?([0-9a-f]{40})`?\.?$", re.IGNORECASE)
+APPROVAL_MENTION = re.compile(r"\bOK to merge at\s+`?[0-9a-f]{40}", re.IGNORECASE)
 WITHDRAWAL = re.compile(r"\b(not OK to merge|withdraw\w*|revok\w*|approval (is )?void)\b",
                         re.IGNORECASE)
 # Phrases that hold a pull request wherever they appear in its body or title.
@@ -138,24 +142,60 @@ def hold_reason(pr, comments):
     return "David asked to hold it" if held else None
 
 
-def latest_approval(comments):
-    """The lead session's latest standing approval: (sha, created_at, comment) or None.
+def unfenced_lines(text):
+    """The lines of a Markdown text outside fenced code blocks (``` or ~~~), stripped."""
+    out, fence = [], None
+    for line in (text or "").split("\n"):
+        t = line.strip()
+        m = re.match(r"(`{3,}|~{3,})", t)
+        if fence is None and m:
+            fence = m.group(1)
+        elif fence is not None and t.startswith(fence[0] * len(fence)) and not t.strip(fence[0]):
+            fence = None
+        elif fence is None:
+            out.append(t)
+    return out
 
-    Only comments from the owner's account that start with the lead session's name count. A later
-    lead comment withdrawing approval cancels it."""
-    found = None
+
+def approval_status(comments):
+    """(the lead session's latest standing approval as (sha, created_at, comment), or None; why
+    there is none, or None).
+
+    Only comments from the owner's account that start with the lead session's name count, oldest
+    first, and each replaces what the ones before it said:
+    - one that matches WITHDRAWAL anywhere is a withdrawal, whatever else it says (so "Withdrawn:
+      my OK to merge at <sha>" withdraws). This stays broad: a narrower pattern could let a real
+      withdrawal through, and a false withdrawal only holds a pull request, with its reason shown;
+    - one with an anchored approval line (APPROVAL: the rest of its first line after the lead's
+      name, or a later line, exactly "OK to merge at <sha>", outside fenced code blocks) approves
+      that sha (the last such line);
+    - one that names "OK to merge at <sha>" only in another form approves nothing and cancels any
+      earlier approval, so an older approval never stands in for a newer one written wrongly.
+    Lines in fenced code blocks are ignored."""
+    found, why = None, None
     for c in comments:
         if c["user"]["login"] != OWNER_LOGIN:
             continue
         body = (c.get("body") or "").lstrip()
         if not body.startswith(LEAD_PREFIX):
             continue
-        shas = APPROVAL.findall(body)
-        if shas and not re.search(r"\bnot OK to merge at", body, re.IGNORECASE):
-            found = (shas[-1].lower(), c["created_at"], c)
-        elif WITHDRAWAL.search(body):
-            found = None
-    return found
+        cid = c.get("id", "?")
+        if WITHDRAWAL.search(body):
+            found, why = None, "withdrawn by comment %s" % cid
+            continue
+        lines = unfenced_lines(body[len(LEAD_PREFIX):])
+        shas = [m.group(1) for m in map(APPROVAL.match, lines) if m]
+        if shas:
+            found, why = (shas[-1].lower(), c["created_at"], c), None
+        elif any(APPROVAL_MENTION.search(l) for l in lines):
+            found, why = None, "approval not in the anchored form (comment %s)" % cid
+    return found, why
+
+
+def latest_approval(comments):
+    """The lead session's latest standing approval: (sha, created_at, comment) or None
+    (approval_status says why)."""
+    return approval_status(comments)[0]
 
 
 def failure_marked(comments, head_sha, approved_at):
@@ -166,22 +206,79 @@ def failure_marked(comments, head_sha, approved_at):
 
 
 # A train must pass `ci` on every platform: ordinary pull requests may test only one (#740), trains
-# test all. Before #740 a platform's job is `test (<os>, <cc>)`; after it, three shard jobs
-# `test (<os>, <cc>, hol|native|rest)`. Either form counts.
+# test all. A platform's gate job is `test (<os>, <cc>)`; its test jobs are `test (<os>, <cc>, <shard>)`.
+# Since 20 December 2026 a train runs exactly what the nightly runs (David: "We're not to make the
+# nightly red again"): ci.yml gives trains the nightly's full run, `tests/run.sh --full` unsharded,
+# so each platform has one test job, `test (<os>, <cc>, all)`. A train lands only when all three
+# passed on its exact head (full_suite_state); no capacity rule waives them.
 TRAIN_PLATFORMS = ("ubuntu-latest, gcc", "ubuntu-latest, clang", "macos-latest, clang")
-TRAIN_SHARDS = ("hol", "hol2", "native", "rest", "rest2")  # ci.yml's shard matrix (a test compares)
+TRAIN_SHARDS = ("all",)  # ci.yml's full-run shard matrix, which trains and the nightly use (a test compares)
+PUSH_SHARDS = ("hol", "hol2", "native", "rest", "rest2")  # ci.yml's other shard matrix: pushes to main, pull requests
+FULL_SUITE_JOBS = tuple("test (%s, all)" % p for p in TRAIN_PLATFORMS)
+
+
+# How an attempt of a full-suite job may end without the train failing: success, or cancelled (a
+# cancelled attempt never finished, so a later attempt may supersede it). Any other conclusion on
+# any attempt (failure, timed_out, action_required, neutral, stale, startup_failure...) is final for
+# that head: decision 18 forbids landing a commit whose full suite failed once and then passed on a
+# re-run.
+FULL_SUITE_SUPERSEDABLE = ("cancelled",)
+
+
+def full_suite_state(attempts):
+    """How the nightly's jobs stand on a train's commit. attempts: every check run of the commit,
+    every attempt included (GitHub's filter=all, GitHub.check_attempts), not only the latest of
+    each name; and not effective_runs, so a macOS job GitHub never started is not waived here.
+
+    'red' if any attempt of any of FULL_SUITE_JOBS completed with a conclusion other than
+    success, cancelled or skipped: a later success never supersedes it. Else 'skipped' if any
+    attempt was skipped (it did not run the suite; only a cancelled attempt may be superseded, so
+    the train is closed, not waited for). Else 'missing' if a job has no attempt at all; else, by
+    the latest attempt (highest id) of each job, 'pending' if one has not completed, 'cancelled'
+    if one was cancelled, and 'green' only when the latest attempt of every job succeeded."""
+    by_name = {}
+    for r in attempts:
+        if r.get("name") in FULL_SUITE_JOBS:
+            by_name.setdefault(r["name"], []).append(r)
+    every = [r for rs in by_name.values() for r in rs]
+    if any(r.get("status") == "completed"
+           and r.get("conclusion") not in ("success", "skipped") + FULL_SUITE_SUPERSEDABLE for r in every):
+        return "red"
+    if any(r.get("status") == "completed" and r.get("conclusion") == "skipped" for r in every):
+        return "skipped"
+    if any(name not in by_name for name in FULL_SUITE_JOBS):
+        return "missing"
+    states = []
+    for name in FULL_SUITE_JOBS:
+        r = max(by_name[name], key=lambda x: x.get("id") or 0)
+        if r.get("status") != "completed":
+            states.append("pending")
+        elif r.get("conclusion") == "success":
+            states.append("green")
+        else:
+            states.append("cancelled")
+    for st in ("pending", "cancelled"):
+        if st in states:
+            return st
+    return "green"
+
+
+def full_suite_failures(attempts):
+    """The full-suite attempts that make full_suite_state 'red', as failing_checks writes them."""
+    return sorted(set("%s (%s)" % (r["name"], r.get("conclusion"))
+                  for r in attempts
+                  if r.get("name") in FULL_SUITE_JOBS and r.get("status") == "completed"
+                  and r.get("conclusion") not in ("success", "skipped") + FULL_SUITE_SUPERSEDABLE))
 
 
 def missing_train_platforms(check_runs):
-    """The platforms whose `ci` test jobs are absent from a train's checks."""
-    # A skipped shard did not test its platform, so it does not count as present.
+    """The platforms whose `ci` test jobs are absent from a train's checks: each platform needs
+    its full-suite job itself. A gate job (`test (<os>, <cc>)`) no longer stands in for it, since a
+    gate passes whenever the jobs it waits for passed, whatever they ran."""
+    # A skipped job did not test its platform, so it does not count as present.
     names = {r["name"] for r in check_runs if r.get("conclusion") != "skipped"}
-    # A gate under the old name counts only if it actually ran and passed (a skipped job would
-    # otherwise stand in for a platform that never ran).
-    gates = {r["name"] for r in check_runs if r.get("conclusion") == "success"}
     return [p for p in TRAIN_PLATFORMS
-            if "test (%s)" % p not in gates
-            and not all("test (%s, %s)" % (p, s) in names for s in TRAIN_SHARDS)]
+            if not all("test (%s, %s)" % (p, s) in names for s in TRAIN_SHARDS)]
 
 
 def checks_state(check_runs, statuses, required=REQUIRED_CHECKS):
@@ -614,6 +711,11 @@ class GitHub:
         statuses = self.get("commits/%s/status" % sha).get("statuses", [])
         return runs, statuses
 
+    def check_attempts(self, sha):
+        """Every check run of a commit, re-run attempts included: GitHub's default (filter=latest)
+        gives only the latest of each name, which would hide a failure that a re-run turned green."""
+        return self.get_all("commits/%s/check-runs?filter=all" % sha, key="check_runs")
+
     def is_ancestor(self, ancestor, descendant):
         if ancestor == descendant:
             return True
@@ -733,9 +835,10 @@ def evaluate(gh, pr, main_sha, comments=None, repo_dir=None):
     held = hold_reason(pr, comments)
     if held:
         return None, "held: " + held
-    appr = latest_approval(comments)
+    appr, no_appr = approval_status(comments)
     if not appr:
-        return None, "no standing 'OK to merge at <sha>' from the approving session"
+        return None, "no standing 'OK to merge at <sha>' from the approving session" + (
+            ": " + no_appr if no_appr else "")
     approved, approved_at, _ = appr
     head = pr["head"]["sha"]
     if head != approved and repo_dir is not None:
@@ -1191,6 +1294,34 @@ class Run:
                             "intact?" % (WORKER_PREFIX, n, "; ".join(missing)))
             self.close_train(train, "its checks did not include every platform (%s)." % "; ".join(missing))
             return True, None
+        # The nightly's own jobs, judged on every attempt on this commit (decision 18): a failure
+        # that a re-run turned green still fails the train.
+        attempts = self.gh.check_attempts(head)
+        full = full_suite_state(attempts)
+        full_failed = full_suite_failures(attempts)
+        if full == "red" and st in ("green", "cancelled"):
+            self.log("train #%d: the full suite failed on %s (%s); not landed" % (
+                n, head[:12], ", ".join(full_failed)))
+            st = "red"
+        elif full in ("skipped", "missing") and st == "green":
+            # Every other check finished, but a full-suite job was skipped or never ran: waiting
+            # would wait for ever. Blame no pull request; close it so the next run builds afresh.
+            self.log("train #%d: the full suite is %s on %s" % (n, full, head[:12]))
+            self.gh.comment(COORDINATION_ISSUE, "%s Train #%d finished its checks, but a full-suite "
+                            "job (%s) was %s on its head `%s`, so it was not landed. Is the "
+                            "workflow's full-run condition intact?" % (
+                                WORKER_PREFIX, n, ", ".join(FULL_SUITE_JOBS),
+                                "skipped" if full == "skipped" else "never run", head[:12]))
+            self.close_train(train, "a full-suite job was %s on its head." % (
+                "skipped" if full == "skipped" else "never run"))
+            return True, None
+        elif st == "green" and full != "green":
+            # Everything else passed, but the nightly's own jobs have not all passed yet: not
+            # landed (David, 20 December 2026). A macOS full-suite job GitHub never started is
+            # re-run like any cancelled job, never waived.
+            self.log("train #%d: the full suite (%s) is %s on %s; not landed" % (
+                n, ", ".join(FULL_SUITE_JOBS), full, head[:12]))
+            st = full
         members_ok = True
         if state and st == "green":
             members_ok = self.members_still_ok(state, main_sha)
@@ -1219,6 +1350,7 @@ class Run:
             return False, None
         if action == "failed":
             failing = failing_checks(runs, statuses)
+            failing = sorted(set(failing) | set(full_failed))   # a failed attempt re-run to green included
             members = state["members"]
             if len(members) == 1:
                 m = members[0]
@@ -1249,6 +1381,9 @@ class Run:
                 ", ".join(failing), ", ".join("#%d" % m["pr"] for m in half)))
             return False, {"bisect_of": n, "prs": [m["pr"] for m in half]}
         # land
+        if full_suite_state(attempts) != "green":   # unreachable after the check above; kept as a guard
+            self.log("train #%d: refusing to land without the full suite green on %s" % (n, head[:12]))
+            return True, None
         owed = {}
         for x in j["waivable"].values():
             owed.setdefault(x["workflow_path"], []).append(x["check_name"])

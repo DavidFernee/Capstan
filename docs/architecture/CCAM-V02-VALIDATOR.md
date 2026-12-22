@@ -42,10 +42,25 @@ A program is an object with exactly `profile` (`"ccam-0.2-m"`, §14), `entry`, `
 - **Manifest:** distinct capability kinds (§8). The entry function's parameters are exactly one
   `cap K` per manifest entry, in manifest order, and it returns `int` or `void`. A register type
   `cap K` for a kind not in the manifest is rejected, since no such capability can exist.
-- **Descriptors** (§3): `{"kind": "record", "name", "fields": [{"type", "mutable"}]}`,
-  `{"kind": "array", "name", "element"}`, `{"kind": "variant_group", "name", "members"}`. Names
+- **Descriptors** (§3): `{"kind": "record", "name", "module", "attributes", "fields": [{"type",
+  "mutable", "private_to", "module", "exported"}]}` (`module` and `exported` only for a
+  constant, N2), `{"kind": "array", "name", "module", "attributes", "element"}`,
+  `{"kind": "variant_group", "name", "module", "attributes", "members"}`. Names and modules
   are 1–256 bytes of `[A-Za-z_][A-Za-z0-9_.:]*`, compared byte for byte. A type may name any
-  declared descriptor, so recursion through references is allowed.
+  declared descriptor, so recursion through references is allowed. Attributes (G2-4, profile
+  §3a): `opaque` and `linear` on records, `opaque` on variant groups, none on arrays, each at most
+  once (`invalid_attribute`); `lockable` is `undecided:G3-4` until G3-4. (`linear` was refused
+  as `undecided:G2-14` until the linearity analysis landed: review of #1131, B1.) The constructors leave the module empty,
+  which is `invalid_module`; the vectors name `main` through the testkit's `t_*` wrappers. `private_to` is empty or a module, which for every record but
+  the globals record must be the record's own (`invalid_privacy`); a malformed module is
+  `invalid_module`.
+- **Functions** carry a `module` too (`invalid_module`), a `role` (`""`, `policy`, `protected`,
+  `authorize`, `test`) and a `policy` (the policy function's name for protected and authorize,
+  otherwise empty; `policy_name` in memory, since `policy` is a keyword). Records carry
+  `grant_of` (empty, or the policy whose `Grant<P>` they are).
+- **Exports** (review of #1131): every descriptor and function has a boolean `exported`; the
+  constructors leave it false, so a declaration is private to its module unless the lowering
+  says otherwise.
 - **Function names** follow CCAM v0.1 (M-SUB-01): any non-empty, well-formed UTF-8 text without
   NUL, at most 1,024 bytes, compared byte for byte.
 - **Register types** (§2): `int`, `bool`, `int?`, `bool?`, `ref D`, `ref D?`, `bytes L`,
@@ -65,15 +80,106 @@ positions:
 | `new_array` | `dst, len, init` | `name` = `desc` |
 | `array_len`, `array_get`, `array_set`, `array_copy` | field order | |
 | `bytes_lit` | `dst` | `imm` = `literal` |
-| `bytes_len`, `bytes_at`, `bytes_slice`, `bytes_concat`, `bytes_from_byte`, `bytes_eq`, `bytes_cmp`, `int_to_bytes`, `secret_eq` | field order | |
+| `bytes_len`, `bytes_at`, `bytes_slice`, `bytes_concat`, `bytes_from_byte`, `bytes_eq`, `bytes_cmp`, `int_to_bytes`, `secret_eq`, `ref_same` | field order | |
 | `relabel` | `dst, src` | `name` = `via` |
 | `some`, `unwrap`, `box`, `unbox`, `const_none` | field order | |
 | `branch_none` | `src` | `targets` = `if_none, if_some` |
+| `as_group` | `dst, src` | |
+| `match_tag` | `obj` | `cases` = member names, `args` = narrowed destinations, `targets`, in the same order |
+| `get_global` / `init_global` | `dst` / `src` | `imm` = `field` |
 | `check` | `cond` | `imm` = `diag` |
 | `effect` | `dst` (if not null), `cap` | `name` = `operation`, `args` |
 
 Every part an opcode does not use must hold its default, which is the in-memory form of the
 schema's closed objects (`instruction_shape`).
+
+## 2b. Modules, reserved modules and pinned fragments (amendment 1, G2-4c)
+
+Q-M1 is decided (coordinator, 14 December, option C; layers 1–3 of the proposal, layer 4 as
+the rule if documents are ever cached or shipped). The restrictions of G2-4 are only as good as
+the modules they are keyed to, so the modules that protect anything outside the program's own
+code are **pinned by content**: the validator refuses a reserved module whose code is not
+exactly the code the build pinned.
+
+- **Module names** are the source file's identity as the lowering takes it from the checker,
+  never from declaration text: a path such as `lib/std/text.cap`, or `seachest:<file>` for
+  Seachest's files. 1–256 bytes of letters, digits, `_`, `.`, `:`, `/` and `-`; a letter or `_`
+  first; no empty segment, no `..` segment, no trailing `/` (`invalid_module`). Descriptors,
+  functions and `private_to` all use this form.
+- **Reserved modules:** every name beginning `seachest:` or `lib/`, and every path the compiler
+  pins as privileged (all the lists `tools/privileged_table.py` is given). A reserved module named
+  by any descriptor or function must have a pin, and the program's fragment for it must have
+  exactly the pinned digest (`module_not_pinned` without a pin, `module_pin_mismatch` with a
+  different fragment). A globals field `private_to` a reserved module is refused
+  (`module_not_pinned`): constants are set in init, outside any module's fragment, so no pin can
+  cover them yet; how a pinned module's constants are covered is decided with the lowering.
+- **Pins** are generated by `tools/privileged_table.py` in the same run, from the same lists, as
+  `build/privileged_table.cap`, into `build/ccam_pins.cap` (`ccam_privileged_path`,
+  `ccam_fragment_pin`). The validator calls both, so a program built without the pins does not
+  compile: there is no empty-table mode. `tests/ccam_m.sh test|check FILE...` adds the pins to
+  every run (tests/run.sh, the forge probes). Until the lowering exists (step 2.1) the production
+  table pins no fragment, so every reserved module is refused. The vectors that exercise a
+  matching pin use a table generated from `tests/ccam/fragment-pins.txt`.
+- **What pinned code may depend on** (review of #1133): a reserved module's functions call only
+  reserved modules' functions, its types and fields name only reserved descriptors, and its
+  policy names and grants refer only to reserved policies (`reserved_depends_on_unpinned`);
+  pinned code reads no constant, since constants are set in init, outside every fragment
+  (`reserved_reads_global`, until each constant joins its module's fragment); init is never in
+  a reserved module, since its `init_global` indices point into the globals record, which no pin
+  covers (`reserved_init`; review of the stack); no constant is declared by a reserved module
+  and the globals record is in none (`reserved_constant`; re-review, N2), until constants join
+  their module's fragment; Seachest's test services are admitted only when the validator is the
+  test toolchain's, the caller is a `test` function and its module is one the test pins list as
+  Seachest's tests or as users of its test services (`ccam_m_test_services_admitted`,
+  `ccam_seachest_test_module`; re-review, N1, and second re-review); protected(P) for a
+  reserved policy P lives in P's module (`protected_module`); and a sensitive record of a
+  reserved module is opened only by that module's code (`sensitive_access`). Because the
+  fragment includes each declaration's `exported` flag, a pin also fixes what a reserved module
+  lets other modules call and name (review of #1131). A defunctionalised
+  dispatch function the validator recognises may become an exception with the lowering.
+- **The test toolchain** gets its own pins, `build/ccam_pins_test.cap`, written by the test
+  table's run with `--ccam-test-toolchain`; only there does `ccam_test_toolchain()` hold, and
+  only then are test functions admitted (review of #1132, B3). Only there, too, does
+  `ccam_seachest_test_module(name)` list the modules passed as `--seachest-tests` and
+  `--seachest-test-services`; in production it is false for every name. Module names in the
+  pins are paths relative to the repository, however the tool is called.
+- **What a pin does not cover:** a program module that is not reserved. Two pieces of code that
+  both claim the program's own module `vault` come from the same author, and no validator can
+  tell which is genuine (in the source too, one file may hold both). Against a hand-written
+  document that does this, the defence is layer 1: no production entry point accepts a CCAM
+  document it did not lower itself (`CCAM-V02-MIGRATION-PLAN.md`, step 2.1;
+  `tests/test_ccam_m_production_boundary.py`, which finds every production program from the
+  Makefile's own build commands, follows their imports transitively, and refuses any mention of
+  the v0.2-M document or validator; the built binaries keep no Capstan function names, so it does
+  not search them).
+
+**The canonical fragment** of module M, from which its pin is computed (reproduced independently
+by `tests/test_ccam_m_fragment.py`):
+
+- Encodings: `u32` is 4 bytes big-endian; `i64` is 8 bytes big-endian two's complement; a
+  string is `u32` length then its bytes; a boolean is one byte, 0 or 1; a list is `u32` count
+  then its elements.
+- Fragment = string `"ccam-0.2-m/fragment/1"`, string M, then the descriptors whose module is M,
+  then the functions whose module is M, each as a list **sorted by name, bytewise**.
+- Descriptor = kind, name, exported (boolean), attributes (**sorted** bytewise, as a list of
+  strings), `grant_of`, `sink`,
+  fields (a list of: type, mutable as boolean, `private_to`), element, members (in the
+  document's order). Its module is not repeated.
+- Function = name, exported (boolean), role, policy, borrowed parameters (list of `i64`), register
+  types (list of strings), parameter count (`i64`),
+  return type, instructions (a list).
+- Instruction = op, regs (list of `i64`), `has_dst` (boolean), imm (`i64`), targets (list of
+  `i64`), flag (boolean), name, args (list of `i64`), cases (list of strings), then a payload
+  (`u32` length and bytes). Table indices are replaced by what they index, so a fragment does not
+  depend on where the program's tables put things: for `bytes_lit`, imm is 0 and the payload is
+  the literal's bytes; for `check`, imm is 0 and the payload is the diagnostic's message (string),
+  CWE (`i64`) and location (string). For every other instruction the payload is empty.
+- **Excluded:** document order, the literal and diagnostic tables as such, other modules' code,
+  and the program's `profile`, `entry`, `globals`, `init` and `manifest`.
+- Digest: SHA-256 of the fragment written as lower-case hexadecimal ASCII, given as lower-case
+  hex. The validator computes it with Seachest's public `hash()` (whose result is
+  `cap1$sha256$` and the hex); when #1112's public SHA-256 lands, it may use that instead, with
+  the same digest.
 
 ## 3. Rules implemented
 
@@ -96,14 +202,114 @@ The profile's rules, with the reading taken where the text needs one:
   optional type.
 - Byte strings: `bytes_slice` preserves the type, `int_to_bytes` gives `bytes trusted`,
   `bytes_from_byte` gives only `trusted` or `tainted`, `bytes_eq`/`bytes_cmp` refuse `secret`.
+- **Group 1 of amendment 1** (variant groups, `unbox`, globals; profile §3, §5a, §6):
+  - A record belongs to at most one variant group (`member_of_two_groups`).
+  - `as_group` takes a member's `ref D` to its group's `ref G`; `match_tag` takes a
+    non-optional `ref G` (so not `ref G?`: unwrap first, which gives `ref G`, never a member)
+    and lists every member once. **Each case is its own block** (review of #1103): the case
+    targets are distinct (`match_case_shared`), and each is entered only from that `match_tag`,
+    never by a jump, a branch, a fall-through or as the function's first instruction
+    (`match_case_entered_elsewhere`). So a case's code runs only after its own narrowing, and
+    no case's code runs after another case's narrowing.
+  - Globals: the globals record is never built by `new_record` (`globals_constructed`) and is
+    never a variant member (`globals_in_group`). `init_global` only in init
+    (`init_outside_init`), and no instruction calls init, init included (`init_called`).
+    **Definite assignment over init** (review of #1103; SPEC: reading a constant before it has
+    a value is a compile error, CWE-457): over init's control flow, no `init_global` writes a
+    field that may already be written (`global_written_twice`, loops included); no `get_global`
+    in init, and no call from init to a function that reads a global itself or through its
+    callees, comes before the field is written on every path (`global_read_before_init`); and
+    every field is written on every path to init's `ret_void` (`global_not_initialised`). Every
+    other function runs after init has returned, so in a validated program the evaluator's
+    `already_initialised` and `uninitialised_field` traps for globals are unreachable and stay
+    only as defensive checks.
+  - **Static classification** (re-review of #1103, M1): constants are an immutable binding, as
+    in SPEC, so a constant's array or mutable field may be changed by sequential code and the
+    validator accepts it. For each globals field it records (`ccam_m_v_globals_static`) whether
+    the field is Static by SPEC's list, failing closed where CCAM cannot yet tell: `int`, `bool`,
+    their optionals, and a byte string every path writes from a `bytes_lit` are Static; every
+    variant group is confined, because a payload-free enum and a defunctionalised function value
+    with no captures have the same shape (review of #1103); everything else is confined.
+    The actor profile enforces A5 and decision 17 on it.
+  - **For the label work** (decisions 9 and 19, the implicit-flow mirror, I8): `match_tag`
+    counts as a branch on the label of the tag it reads, which is the label of the value the
+    variant was built from where that was decided by input; and building a variant (`new_record`
+    of a member, then `as_group`) under control that a labelled value decides is an R4 write
+    like any other. Neither is enforced yet: both arrive with the pc rule.
+- **Construction and read restrictions** (G2-4 part a; profile §3a), derived from the
+  declarations alone: `new_record` of an opaque or linear record or of one with a private field,
+  `new_record` of a member of an opaque group and `as_group` into one, only in the declaring
+  module (`construction_restricted`); `get_field`/`set_field` of a private field (every field of
+  an opaque record), including on a narrowed member, and `get_global` of a private constant,
+  only in that module (`private_field`). Visibility across modules (review of #1131, the
+  source's CAP-PRIVATE and CWE-284): a `call` to another module's non-exported function is
+  `private_function`; a register, return, field or element type naming another module's
+  non-exported descriptor is `private_type` (a private constant's type is checked in its own
+  module); a call into a `seachest:` module other than `seachest:api.cap` from outside Seachest
+  is `seachest_internal`, exported or not; and every variant group of a `seachest:` module is
+  opaque, marked or not. Re-review (N1, N2): a call from outside Seachest to a test service of
+  `seachest:api.cap` (`seachest_open_known_answer_test`, `seachest_..._for_...test`, by the
+  checker's own name rule, whole or after the last `.` or `:`) is `seachest_test_service`
+  (CWE-489), admitted only to a `test` function of a pinned Seachest test module under the
+  test toolchain once G2-4c's pins exist; every constant names its declaring `module` and `exported` (a private constant is
+  private to that module and not exported, `invalid_privacy`; other records' fields name none,
+  `invalid_field_module`), and `get_global` is `private_constant` or `seachest_internal` by the
+  same rules as a call. Vectors: `verification/ccam_m_g2_restrict_tests.cap`.
+- **Linearity** (G2-14 part a; profile §3a): a forward analysis per function over the
+  registers whose type is linear (held or not), with successor-specific states for
+  `branch_none` (the None branch holds nothing) and `match_tag` (each case's register becomes
+  held), and equality required at every join. Errors `linear_leaked`, `linear_overwritten`
+  (CWE-772), `linear_released_twice` (CWE-1341), `linear_use_after_release` (CWE-672),
+  `linear_paths_differ`, `linear_stored`, `linear_misuse`; `destroy` only in the record's module
+  (`construction_restricted`), except a variant's record (part b). A third state, "an optional that may be none" (after `const_none`, or a
+  linear optional parameter), is accepted by `branch_none` and `unwrap` and must agree at joins
+  like the others (review of #1136, M1). A linear optional parameter starts in the may-be-none
+  state; the callee must test it with `branch_none` or `unwrap`, or pass it on, before returning.
+  This is conservative and safe (review of #1136, L2). A value held on a path that ends in a trap is accepted:
+  the program stops (L1; the kernel profile decides whether that is acceptable for kernel
+  resources, K1.1). Vectors: `verification/ccam_m_g2_linear_tests.cap`.
+- **Linear fields and borrowed parameters** (G2-14 part b; profile §3a): the state vector gains
+  one slot per linear field of each register holding a linear record, and a fourth register
+  state, borrowed. Moving a field out opens the record; it is put back by `set_field`; `destroy`
+  needs every linear field out; a borrowed parameter is read and lent, never consumed. Errors
+  `linear_record_open`, `linear_borrowed_released` (CWE-1341), `linear_borrow_conflict`,
+  `invalid_borrowed`. Vectors: `verification/ccam_m_g2_linear_b_tests.cap`.
+- **Sink types** (G2-6 part a; profile §3a): a `sink` record is opaque, of a known kind
+  (`CSource`, `CChunk`, `Url`, `RelPath`, `PathName`, `NetAddress`, `Arg`), deeply immutable
+  (review of #1135, S1: `int`, `bool`, byte strings, or references to same-module records that
+  are deeply immutable in turn; no array, group or capability), one descriptor per kind, in a reserved module (`invalid_sink`, `duplicate_sink`); with
+  G2-4 and G2-4c, only the module's pinned code builds or reads one. Vectors:
+  `verification/ccam_m_g2_sinks_tests.cap` and the pinned `lib/sink_vector` in
+  `ccam_m_g2_pinned_tests.cap`. The effects' side (exact descriptors) is part b, with G2-2.
+- **Roles, grants and sensitive records** (G2-4 part b and G2-5; profile §3a): SPEC's
+  §Authorisation signatures, grants made only by authorize for their policy and never stored,
+  returned or taken elsewhere, sensitive fields only in protected functions, policies and tests,
+  policies that do not act (a fixed point over the call graph), and `ref_same` only in policies
+  and authorize. After review of #1132: authorize's generated shape is checked (B1), only
+  policies and authorize for P call P (decision 4; M1), role `test` is refused until G2-4c can
+  tell the test toolchain apart (B3), and the termination side channel of policies is recorded,
+  not closed (L1). Grant binding and the per-call re-check (B2) are enforced through the checked
+  protected prologue and the generated binding policy `P$bound` (profile §3a). After the review
+  of the stack: a grant's fields are immutable and its policy visible in its module
+  (`invalid_grant`, `private_function`), and vectors fail if the prologue's rules are removed
+  (an unbound parameter whose type matches no role; the CWE-367 re-check missing, on the wrong
+  register or with the wrong CWE). Vectors: `verification/ccam_m_g2_roles_tests.cap`.
 - **Labels** are checked by the independent label checker (§3c), which every program must also
   pass. (In the first pull request of the stack, before the checker existed, only `trusted` was
   admitted.)
-- Effects: `out.write_stdout` and `out.write_stderr` take one byte string, whose label the label
-  checker restricts to `trusted` or `log` (§4 rule 2: terminal output), and give nothing; `out.flush()` and `exit.exit(int)` give nothing;
-  `args.arg_count()` gives `int`; `env.secret_env(bytes trusted)` gives `bytes secret?` (§8). An
-  operation of another kind or name is `unknown_effect`; the remaining operations of the §8 table
-  are undecided (Q-E1).
+- Effects (G1-11, G2-2a): capabilities are the language's authorities, of kinds `stdout`,
+  `stderr`, `stdin`, `args`, `env`, `exit` and `random`. On `stdout` and `stderr`, `print` takes
+  one byte string the label checker restricts to `log`, `write` one restricted to `trusted`
+  (§3c), and `flush()` takes nothing; all give nothing. `exit.exit(int)` gives nothing;
+  `args.arg_count()` gives `int`; `args.arg(int, int)`, `stdin.read_line(int)` and
+  `stdin.read_bytes(int)` give `bytes tainted?`; `env.secret_env(bytes trusted)` gives
+  `bytes secret?` (§8). In the evaluator an index out of range and end of input give `None`,
+  except that `read_bytes(0)` gives the empty string even at end of input (SPEC and the
+  runtime's `cap_read_bytes`); a bound of `arg` or `read_line` outside 0..2^20, a count of
+  `read_bytes` outside 0..2^30, an argument longer than its bound and a line longer than its
+  bound are `effect_failed` with detail `CWE-789`; `read_line` stops at and consumes byte 10. The
+  kinds `out`, `in`, `fs_read` and `fs_write` are `invalid_capability_kind`; `env.env` and
+  `random.random_bytes` are `undecided:G2-2c`; any other operation is `unknown_effect`.
 
 ## 3a. Evaluator
 
@@ -134,8 +340,8 @@ return values or copies (`ccam_m_outcome`, `ccam_m_trace`, `ccam_m_steps`,
   (2^31 for arrays and concatenations) are always met before an allocation could fit in G; this
   is why no trap is needed for a concatenation longer than 2^31, which the profile does not
   name (Q-B1). The largest reachable size after any allocation is kept as `peak_reachable`.
-- **Observable behaviour** (§8, §10) is the trace of effects (`write_stdout`, `write_stderr`,
-  `flush`, with their bytes) and the outcome (`Halt`, `HaltVoid`, `Exit`, or `Trap` with code,
+- **Observable behaviour** (§8, §10) is the trace of effects (`print`, `write` and
+  `flush`, each on standard output or standard error, with their bytes) and the outcome (`Halt`, `HaltVoid`, `Exit`, or `Trap` with code,
   function, instruction index and detail: the reason of an explicit trap, the diagnostic index
   of `check_failed`).
 
@@ -179,13 +385,13 @@ sink:
 
 | Rule | Instructions | Error |
 |---|---|---|
-| Sinks accept only their labels (§4.2) | `write_stdout`, `write_stderr`: `trusted` or `log` | `label_sink` |
+| Sinks accept only their labels (§4.2) | `print`: `log`; `write`: `trusted` | `label_sink` |
 | Secrets are not read (§4.3) | `bytes_at`, `bytes_eq`, `bytes_cmp` on `secret` | `label_secret_read` |
 | | `bytes_len`, `bytes_slice` on `secret` | `undecided:Q-S1` |
 | | `secret_eq` needs two `secret` operands | `undecided:Q-S2` otherwise |
 | Concatenation (§4.4, SPEC's `+`) | `trusted+trusted` → `trusted`; `tainted` with `trusted`/`tainted` → `tainted`; `html+html`, `html+trusted`, `trusted+html` → `html`; `log+log` → `log`; `csv+csv` → `csv`. The result register must have the table's label | `label_concat`; `log`/`csv` with `trusted`: `undecided:Q-L1` |
 | Literals (Q-L4) | `bytes_lit` into `secret` | `label_secret_literal` |
-| New bytes (§6) | `bytes_from_byte` only into `tainted`: integers carry no label, so a byte read from tainted text must not come back as trusted (review finding B1) | `undecided:Q-L6` for `trusted`; `label_result` for the others |
+| New bytes (§6) | `bytes_from_byte` only into `tainted`: integers carry no label yet (a known gap, Q-L6), so a byte read from tainted text must not come back as trusted (review finding B1) | `undecided:Q-L6` for `trusted`; `label_result` for the others |
 | No rule exists (Q-L5) | any type with `sql` or `shell` | `undecided:Q-L5` |
 
 `relabel` and the intrinsics, the profile's sanitiser routes, are not admitted (Q-L2, Q-I1). So
@@ -196,29 +402,35 @@ held only zeros when dropped), while one still reachable is not reclaimed.
 
 ## 4. Open questions for the project owner
 
+Group 1 of the amendment (`docs/proposals/CCAM-V02-M-AMENDMENT-1.md`) was accepted on 13 December
+2026 (decision 6). Rows marked **Decided** are now specified in the profile and implemented; the
+others stay rejected until decided. (The intrinsics and the split of terminal output, also in
+group 1, arrive in the next pull request of the stack.)
+
 Each is a point the validator or evaluator must decide and the profile does not. The handling
 in force is fail-closed.
 
 | Id | Question | Handling now |
 |---|---|---|
-| Q-V1 | **Variant groups.** No instruction converts a member's `ref D` into `ref G` or back, and `match_tag`'s `desc_targets` has no stated form; it is not said whether `get_field` applies to `ref G` | `match_tag` rejected; `ref G` is a valid type that no instruction can fill |
-| Q-V2 | May a record belong to more than one variant group? | At most one |
-| Q-R1 | May `new_record` take fewer arguments than fields? §5 allows uninitialised fields and `get_field` checks for one, but §6 does not say how one arises | Exactly one argument per field |
-| Q-R2 | `get_field` checks "`obj` non-`None`", which implies an optional object, but no trap is named for `None` | Only non-optional `ref D` |
-| Q-R3 | `ref_same` is "for policy-grant role binding only", which a validator cannot check; which operand types it takes is not said | Rejected |
-| Q-O1 | `unbox` lists no check and names no trap for `None`; and whether `some`/`unwrap` also apply to `int?`/`bool?` | `unbox` rejected; `some`/`unwrap` only for `ref` and `bytes` |
-| Q-G1 | **Globals.** "A record held in a distinguished root the entry frame receives": as which parameter, with which initial field values? | Programs have no globals |
-| Q-E1 | **Effect signatures.** `arg(i, max)` (result optional? out of range?), `env(name, max)` (an over-long value?), `read_line`/`read_bytes` (labels, optional results, limits), `read_file(path, max)` (the path's label; the path types of 9 December say no string names a place), `write_file` and the "typed writers" (labels; paths), `random_bytes` (label), and when `effect_failed` is raised Also, for the one admitted operation, `secret_env(name)`: the profile gives neither the name's label (the validator requires `trusted`) nor whether a value too large for the envelope traps `heap_exhausted` (the evaluator allocates it like any byte string, so it can) (review, LOW) | Rejected (`undecided:Q-E1`), except `secret_env` as stated |
-| Q-E2 | §4 makes terminal output accept `trusted` and `log`. The language now separates `print` (computed parts encoded by the compiler) from `stdout_write` (a data channel taking trusted text only). Which does `write_stdout` model, and does `write_stderr` take the same labels? | As the profile says: `trusted` and `log`, for both |
-| Q-L1 | **Concatenation labels.** §4 rule 4 defers to SPEC, whose rule depends on whether a trusted operand is fixed text: `LogText` and `CsvText` join only fixed text, while `Html` joins any trusted `string`. CCAM types do not distinguish fixed text | `trusted+trusted`, `tainted` with `trusted`/`tainted` → `tainted`, `html+html`, `html+trusted` → `html`, `log+log`, `csv+csv`; `log+trusted` and `csv+trusted` rejected |
+| Q-V1 | **Variant groups.** No instruction converts a member's `ref D` into `ref G` or back, and `match_tag`'s `desc_targets` has no stated form; it is not said whether `get_field` applies to `ref G` | **Decided** (amendment 1, G1-1): `as_group`, exhaustive `match_tag` with narrowing; no default |
+| Q-V2 | May a record belong to more than one variant group? | **Decided** (G1-2): at most one group (`member_of_two_groups`) |
+| Q-R1 | May `new_record` take fewer arguments than fields? §5 allows uninitialised fields and `get_field` checks for one, but §6 does not say how one arises | **Decided** (G1-3): exactly one argument per field |
+| Q-R2 | `get_field` checks "`obj` non-`None`", which implies an optional object, but no trap is named for `None` | **Decided** (G1-4): only non-optional `ref D` |
+| Q-R3 | `ref_same` is "for policy-grant role binding only", which a validator cannot check; which operand types it takes is not said | **Decided** (G2-5): two non-optional references of one descriptor, giving `bool`, only in policies and authorize (`ref_same_restricted`) |
+| Q-O1 | `unbox` lists no check and names no trap for `None`; and whether `some`/`unwrap` also apply to `int?`/`bool?` | **Decided** (G1-5): `unbox` traps `none_unwrapped`; `some`/`unwrap` for `ref` and `bytes` only |
+| Q-G1 | **Globals.** "A record held in a distinguished root the entry frame receives": as which parameter, with which initial field values? | **Decided** (G1-6): write-once globals set by the init function (profile §5a) |
+| Q-E1 | **Effect signatures.** `arg(i, max)` (result optional? out of range?), `env(name, max)` (an over-long value?), `read_line`/`read_bytes` (labels, optional results, limits), `read_file(path, max)` (the path's label; the path types of 9 December say no string names a place), `write_file` and the "typed writers" (labels; paths), `random_bytes` (label), and when `effect_failed` is raised. Also, for the one admitted operation, `secret_env(name)`: the profile gives neither the name's label (the validator requires `trusted`) nor whether a value too large for the envelope traps `heap_exhausted` (the evaluator allocates it like any byte string, so it can) (review, LOW) | **Decided** (G2-2a) for `arg`, `read_line`, `read_bytes` as §3 states; `env`, `random_bytes` wait for G2-2c, files for G2-2b |
+| Q-E2 | §4 makes terminal output accept `trusted` and `log`. The language now separates `print` (computed parts encoded by the compiler) from `stdout_write` (a data channel taking trusted text only). Which does `write_stdout` model, and does `write_stderr` take the same labels? | **Decided** (G1-11): both, as `print` (`log`) and `write` (`trusted`), on `stdout` and `stderr` alike |
+| Q-L1 | **Concatenation labels.** §4 rule 4 defers to SPEC, whose rule depends on whether a trusted operand is fixed text: `LogText` and `CsvText` join only fixed text, while `Html` joins any trusted `string`. CCAM types do not distinguish fixed text | **Decided** (G1-9): as stated; fixed text is a labelled literal, computed text is escaped first |
 | Q-L2 | **`relabel`.** Does it run the named sanitiser (escaping changes the bytes; `validate_*` gives an optional), or only change the label of bytes an `intrinsic` produced? §4's table also lets "any" label become `tainted`, which would let `secret` bytes out through a validator, against rule 3 | Rejected |
-| Q-L3 | **`trust`.** §4 lowers `trust(t, reason)` to an audited `relabel`; the owner has since made `trust()` a compile error in release builds and decided to delete it (S0–S5, 8–9 December) | No audited relabel is admitted |
-| Q-L4 | Which labels may a literal carry? A `secret` literal is a hard-coded credential; `html`/`log`/`csv` literals are fixed text, which SPEC accepts | `trusted`, `tainted`, `html`, `log`, `csv` (not `secret`) |
+| Q-L3 | **`trust`.** §4 lowers `trust(t, reason)` to an audited `relabel`; the owner has since made `trust()` a compile error in release builds and decided to delete it (S0–S5, 8–9 December) | **Decided** (G1-12): no audited relabel |
+| Q-L4 | Which labels may a literal carry? A `secret` literal is a hard-coded credential; `html`/`log`/`csv` literals are fixed text, which SPEC accepts | **Decided** (G1-10): `trusted`, `tainted`, `html`, `log`, `csv` (not `secret`) |
 | Q-L5 | `sql` and `shell` have no source type left (sink types; `sql_query`/`run` take literals) and no rule in the profile | Rejected wherever they appear |
 | Q-S1 | Does `bytes_len` "read the bytes" of a `secret` (SPEC: operand lengths are public)? May `bytes_slice`/`bytes_concat` copy secret bytes into another `secret`? Note (review finding M1): a secret's length is observable regardless, through the heap envelope, since its abstract size is `16 + length` rounded up to 8 and whether an allocation traps `heap_exhausted` depends on it; SPEC already treats secret lengths as public | Rejected for `secret` |
-| Q-S2 | `secret_eq`'s operand labels (SPEC: `secret_eq(secret, other)`) | Both `secret` |
 | Q-S2 | `secret_eq`'s operand labels (SPEC: `secret_eq(secret, other)`) | (Label checker) both `secret` |
-| Q-E3 | `exit(code)` with a code outside 0..255: the profile does not say what the status is | `effect_failed` with detail `undecided:Q-E3` (review finding M2) |
-| Q-L6 | May `bytes_from_byte` make `trusted` bytes? Integers carry no label in CCAM, so the byte may have been read from tainted text (`bytes_at`), and SPEC's rule (`char_str` of an untrusted byte is refused, CWE-20) needs provenance CCAM lacks. Options: integer labels, or only `tainted` results | Only `tainted` (review finding B1). `int_to_bytes` stays `trusted`: its output is only `-` and digits, which carry no markup, and no byte string but a tainted one can be rebuilt from them; the review accepted this reasoning |
+| Q-E3 | `exit(code)` with a code outside 0..255: the profile does not say what the status is | **Decided** (G2-17): trap `exit_status` (CWE-681), status 101 with the language's message (the fixed trap code, rather than `check_failed`, is approved: decision 20 of 20 December 2026, #1176); a main result outside 0..255 is the same check at the process boundary (`ccam_m_status`) |
+| Q-L6 | May `bytes_from_byte` make `trusted` bytes? Integers carry no label in CCAM today, so the byte may have been read from tainted text (`bytes_at`), and SPEC's rule (`char_str` of an untrusted byte is refused, CWE-20) needs provenance CCAM lacks | **Decided** (decision 9 I3, decisions 11 and 19 of 13 December): integers drawn from input carry a label, a labelled number turned into text is `tainted`, decoded numbers keep their label. **Known open gap until the implicit-flow stack lands** (#1109, #1110, #1114, #1121, #1122, #1124, #1128): CCAM gains integer labels in the same release as the source rule (I8), not before. Meanwhile `bytes_from_byte` makes only `tainted` (review finding B1) and `int_to_bytes` gives `trusted`; when integer labels land, `int_to_bytes` of a labelled integer gives `tainted` and the vector at `verification/ccam_m_label_tests.cap` ("a tainted byte cannot be rebuilt as trusted or html text", its last case) is reversed |
+| Q-L7 | **Implicit flow to sinks** (review, MEDIUM). A program can branch on a tainted byte and write a trusted literal it chose (`bytes_at` of tainted → `eq_i` → `branch` → `bytes_lit` "<" → output), rebuilding attacker-chosen output character by character. The source checker on `main` still accepts this program (S6), and the compiler itself writes literals chosen by branches on its tainted input | **Decided** (decision 9, I1 and I8; R4 extended to numbers, recorded with decision 9): implicit flow is closed in the source, and CCAM mirrors the rule (a pc label; under control input decides, no literal text reaches a sink or leaves the region, and no variable outside the region is written, numbers included, unless the condition is a declared decision; no declassification in a loop counted by input, I5) **in the same release** as the source rule, so the validator never refuses what the checker accepts. **Known open gap until then**: the validator accepts this program today, as the source checker on `main` does. Decision 16's exemption for the pinned compiler is an open question for CCAM (`CCAM-V02-MIGRATION-PLAN.md` §6) |
+| Q-M1 | Are modules, roles and grants authenticated? | **Decided** (coordinator, 14 December, option C): layer 1, no production entry point accepts a document it did not lower itself (migration plan, step 2.1); layer 2, the lowering takes modules from the checker's file identity; layer 3, reserved modules pinned by canonical fragment (§2b); layer 4, documents sealed if ever cached or shipped |
 | Q-B1 | A concatenation longer than 2^31 has no named trap (§6) | Unreachable: G ≤ 2^31, so `heap_exhausted` comes first |
 | Q-I1 | **Intrinsics.** The closed table is not enumerated; the passwordless decision of 8 December removed password hashing, so §4's "a password hash record is `trusted`" no longer applies | Rejected |

@@ -1,0 +1,14 @@
+tests/reject/label_shared_state_other_users.cap:18:1: warning[CAP-ROLE]: policy 'Insider' compares against a string literal; use an enum for roles so a typo cannot fail open
+    policy Insider(string user) { return user == "admin"; }
+    ^
+tests/reject/label_shared_state_other_users.cap:6:1: warning[AUDIT]: public policy 'Anyone' grants every request without an access decision: what its routes serve, they serve to anyone
+    public policy Anyone(string user) { return true; }
+    ^
+tests/reject/label_shared_state_other_users.cap:15:127: error[CWE-862]: route GET / is public, so what its handler 'home' returns is served to anyone, but it carries data from outside the program; serve only what the program itself wrote
+    string home(string user) { string out = ""; if (let g = authorize NonEmpty(user)) { remember(g, user); out = all(g); } return out; }
+                                                                                                                                  ^
+tests/reject/label_shared_state_other_users.cap:12: error[CAP-TEST]: policy 'NonEmpty' has no test showing a request being denied; add assert_denied NonEmpty(...) in a test
+    policy NonEmpty(string u) { return u.len() > 0; }
+tests/reject/label_shared_state_other_users.cap:18: error[CAP-TEST]: policy 'Insider' has no test showing a request being denied; add assert_denied Insider(...) in a test
+    policy Insider(string user) { return user == "admin"; }
+3 error(s); no code generated
