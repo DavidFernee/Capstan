@@ -35,17 +35,24 @@
 
 ## 3. Decisions for David
 
-Each has a recommendation; the contract's re-grounding section has the evidence.
+Each has a recommendation; the contract's re-grounding section has the evidence. The
+recommendations follow the language's design principle, that every vulnerability be inexpressible
+(revised 23 December 2026 at David's direction): where a choice would leave a weakness expressible
+on some route or in some conforming configuration, the recommendation removes it, even at the cost
+of a code obligation.
 
 - **G1-C1. Which record of I01 and I02 stands.** #25 (6 December) says #884 and #886 were merged
   "frozen" with David's approval; the contracts say a contract freezes only on acknowledgement, and
   none is recorded. *Recommended:* they were freeze candidates; they freeze with this record.
 - **G1-C2. I01's checked boundary (X09).** The contract chooses an immutable checked snapshot; the
-  code revalidates in part. *Recommended:* confirm the snapshot; building it is a G2 obligation.
+  code revalidates in part. *Recommended:* confirm the snapshot, as a type only the checker can construct, so that a lowering
+cannot be handed an unchecked or altered tree at all (not merely refuse one it notices); building
+it is a G2 obligation that blocks the G2 gate.
 - **G1-C3. I01 and the exit-status rule (CWE-681, #1134).** `main`'s status range is checked on the
   production routes and not on the CCAM route, so acceptance depends on the route. *Recommended:*
-  the 0..255 rule belongs to the process boundary (I03/I05); the scalar profile is checked without it,
-  and I01 says so.
+  the rule holds on every route: the checker applies it on the CCAM route too, so no route admits a
+  program another refuses, and the process boundary keeps its run-time check (CWE-681, status 101).
+  The CCAM route's gap is a code fix before I01 freezes.
 - **G1-C4. The ASLR/DEP start-up check (train 4) in direct images.** Every `--direct` image starts
   with the check, which may exit with status 104 and write to standard error before any record, and
   opens files under /proc. I03, I05 and I06 forbid each of these as written. *Recommended:* a fixed
@@ -59,25 +66,34 @@ Each has a recommendation; the contract's re-grounding section has the evidence.
   and 10 of 15 December make native executables position-independent next, and train 4 records the
   present layouts as deviation Annex E.1.2. Options: (a) freeze v0.1.0 as an interim profile under
   E.1.2, static-pie as v0.2.0; (b) hold I06 until native PIE exists; (c) specify static-pie now, a
-  code gap. *Recommended:* (a).
+  code gap. *Recommended:* (c). Freezing the fixed-address
+  image as a conforming profile, even an interim one, would make a load address an attacker can
+  predict part of the interface; specifying static-pie makes it inexpressible in any conforming
+  image. The present emitter is then a recorded code gap (Annex E.1.2): it blocks the native backend
+  from becoming the default or a release route until native PIE lands, and no fixed-address image
+  may be published as conforming to I06.
 - **G1-C7. I07 freezes the class, not the instance.** The only instance, the #871 artifact record,
   is stale (the compiler's code has moved; the validator refuses it at train 4 with 11 errors), and
   the theorem is not replayed by the independent checker. *Recommended:* freeze the certificate
   schema and validator; re-pin and re-prove #871 and add the nightly check (Q7) in G2; #871 is not
-  cited as current evidence. With G1-C6 (a), the position-independent field kind goes to I07 v0.2.0.
+  cited as current evidence. With G1-C6 (c), I07 v0.1.0 gains the position-independent field kind now. And because a stale
+  certificate went unnoticed, the validator runs on every pull request that changes a covered
+  artifact, so drift cannot pass silently (G2, blocking).
 - **G1-C8. Open ledger parts as G2 obligations.** X09 (snapshot), X10 (implemented limits and
   deadlines), X07 (launcher descriptors) and X12 (profile, budget and map binding), with the missing
   vectors listed in the ledger. *Recommended:* accept them as G2 obligations, each blocking the G2
   gate.
 - **G1-C9. Generational collection in I04.** It is on by default (#1075, #1101); I04 v0.1.0 put it
-  outside. *Recommended:* admit it within I04-G, with the write barrier in the trusted base.
+  outside. *Recommended:* admit it within I04-G, with the write barrier emitted by the compiler alone (no
+  source construct can omit or perform it) and in the trusted base.
 - **G1-C10. The heap envelope.** I04 says the heap-limit outcome is deterministic; CCAM v0.2-M makes
   `heap_exhausted` possible above the guarantee. *Recommended:* adopt the envelope; relating the
   guarantee to the native heap limit is a G2 obligation. Accept `ccam_m_eval.cap` as a second
   reference for I04-G.
 - **G1-C11. I05's lists.** The compile-time codes (add CWE-22, CWE-918, CWE-434), host kinds
   13–15 (NetAddress is not an authority), the label sources and the E0/E1 classes have changed
-  since 9 December. *Recommended:* accept the updated lists as v0.1.0's.
+  since 9 December. *Recommended:* accept the updated lists as v0.1.0's, with NetAddress stated as data, not an
+  authority (no value of it grants a connection).
 
 ## 4. Acknowledgement and acceptance
 
