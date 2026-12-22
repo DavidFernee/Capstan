@@ -42,7 +42,7 @@
 - [Cook Strait](chartroom/03-Cook-Strait.png)
 - [Bonaparte Tasman Map](chartroom/04-Bonaparte-Tasman-Map.png)
 
-[Chart sources](../chartroom/Sources.txt)
+These are crops of public-domain scans on Wikimedia Commons; the holding institutions' own reproduction terms are in the [chart sources](../chartroom/Sources.txt).
 
 ## Aldis
 
