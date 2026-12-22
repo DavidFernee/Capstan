@@ -635,21 +635,21 @@ fi
 
 
 section "Capstan-native verification: CCAM v0.2 scratch reservation arithmetic prototype"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_memory_reservation.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_memory_reservation.cap" 2>&1)"; then
   ok "CCAM scratch reservation arithmetic, alignment, capacity and failure atomicity"
 else
   bad "CCAM scratch reservation arithmetic prototype" "$out"
 fi
 
 section "Capstan-native verification: CCAM v0.2 scratch region lifecycle model"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_memory_region_model.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_memory_region_model.cap" 2>&1)"; then
   ok "CCAM region admission, ownership, generation invalidation, bounded views and failure atomicity"
 else
   bad "CCAM scratch region lifecycle model" "$out"
 fi
 
 section "Capstan-native verification: CCAM v0.2 bounded multi-region byte store"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_memory_store_model.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_memory_store_model.cap" 2>&1)"; then
   ok "CCAM bounded region table, aggregate admission, byte storage, typed scalar access and lifecycle"
 else
   bad "CCAM multi-region byte store model" "$out"
@@ -661,14 +661,14 @@ else
 fi
 
 section "Capstan-native verification: CCAM v0.2 region-capability CFG lifecycle validator"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_memory_flow_validator.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_memory_flow_validator.cap" 2>&1)"; then
   ok "CCAM bounded region lifecycle dataflow, linear overwrite, CFG joins and return checks"
 else
   bad "CCAM region-capability CFG lifecycle validator" "$out"
 fi
 
 section "Capstan-native verification: CCAM v0.2 frame-unwind cleanup model"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_memory_unwind_model.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_memory_unwind_model.cap" 2>&1)"; then
   ok "CCAM frame-exit cleanup, full-capacity wiping, owner isolation and failure-atomic accounting"
 else
   bad "CCAM frame-unwind cleanup model" "$out"
@@ -682,13 +682,13 @@ else
 fi
 
 section "Capstan-native verification: CCAM v0.2-M validator (managed profile)"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m.cap" "$ROOT/verification/ccam_m_validate_tests.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m.cap" "$ROOT/verification/ccam_m_validate_tests.cap" 2>&1)"; then
   ok "v0.2-M descriptors, register types, closed instructions, entry and manifest, undecided constructs rejected"
 else
   bad "CCAM v0.2-M validator" "$out"
 fi
 for probe in validated resolved; do
-  if out="$( "$C" check "$ROOT/verification/ccam_m_forge_${probe}_probe.cap" 2>&1)"; then
+  if out="$( "$ROOT/tests/ccam_m.sh" check "$ROOT/verification/ccam_m_forge_${probe}_probe.cap" 2>&1)"; then
     bad "v0.2-M ${probe} program opacity" "an importing module built or changed a ${probe} program"
   elif grep -qF "error[CAP-PRIVATE]" <<<"$out" && ! grep -F "error[" <<<"$out" | grep -qvF "error[CAP-PRIVATE]"; then
     ok "v0.2-M ${probe} program cannot be built, read or changed outside the validator"
@@ -701,42 +701,65 @@ if out="$($PY "$ROOT/tests/test_ccam_m_schema.py" 2>&1)"; then
 else
   bad "CCAM v0.2-M schema" "$out"
 fi
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m.cap" "$ROOT/verification/ccam_m_eval.cap" "$ROOT/verification/ccam_m_v01.cap" "$ROOT/verification/ccam_m_eval_tests.cap" 2>&1)"; then
+if out="$($PY "$ROOT/tests/test_ccam_m_fragment.py" 2>&1)"; then
+  ok "v0.2-M canonical fragment (G2-4c) reproduced by an independent encoder"
+else
+  bad "CCAM v0.2-M canonical fragment encoding" "$out"
+fi
+if out="$($PY "$ROOT/tests/test_ccam_m_production_boundary.py" 2>&1)"; then
+  ok "v0.2-M production boundary (Q-M1 layer 1): no production module builds or loads a document"
+else
+  bad "CCAM v0.2-M production boundary" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m.cap" "$ROOT/verification/ccam_m_eval.cap" "$ROOT/verification/ccam_m_v01.cap" "$ROOT/verification/ccam_m_eval_tests.cap" 2>&1)"; then
   ok "v0.2-M evaluator: records, arrays, byte strings, optionals, effects and trace, heap envelope, determinism, v0.1 programs unchanged (M-SUB-01)"
 else
   bad "CCAM v0.2-M evaluator" "$out"
 fi
-if out="$( "$C" check "$ROOT/verification/ccam_m_forge_machine_probe.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" check "$ROOT/verification/ccam_m_forge_machine_probe.cap" 2>&1)"; then
   bad "v0.2-M machine opacity" "an importing module built or changed a machine"
 elif grep -qF "error[CAP-PRIVATE]" <<<"$out" && ! grep -F "error[" <<<"$out" | grep -qvF "error[CAP-PRIVATE]"; then
   ok "v0.2-M machine cannot be built, read or changed outside the evaluator"
 else
   bad "v0.2-M machine opacity" "$out"
 fi
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m_heap_tests.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_heap_tests.cap" 2>&1)"; then
   ok "v0.2-M heap: collection unobservable (M-GC-01), envelope, wiping log, charge comparison between two programs"
 else
   bad "CCAM v0.2-M heap and charges" "$out"
 fi
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m_label_tests.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_label_tests.cap" 2>&1)"; then
   ok "v0.2-M independent label checker (M-LABEL-01) and secret confinement and wiping (M-SECRET-01)"
 else
   bad "CCAM v0.2-M labels and secrets" "$out"
 fi
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m_g1_tests.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g1_tests.cap" 2>&1)"; then
   ok "v0.2-M amendment 1 group 1: variant groups (as_group, exhaustive match_tag), unbox, write-once globals"
 else
   bad "CCAM v0.2-M amendment 1 group 1" "$out"
 fi
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m_g2_restrict_tests.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_restrict_tests.cap" 2>&1)"; then
   ok "v0.2-M amendment 1 G2-4a: construction and read restrictions derived from modules, opaque/linear attributes, private fields and private constants"
 else
   bad "CCAM v0.2-M G2-4a restrictions" "$out"
 fi
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m_g2_roles_tests.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_roles_tests.cap" 2>&1)"; then
   ok "v0.2-M amendment 1 G2-4b and G2-5: roles and grants, sensitive records, policies that do not act, ref_same"
 else
   bad "CCAM v0.2-M G2-4b roles and grants" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_modules_tests.cap" 2>&1)"; then
+  ok "v0.2-M amendment 1 G2-4c: module names, reserved modules refused unless pinned by content, canonical fragments"
+else
+  bad "CCAM v0.2-M G2-4c module pins" "$out"
+fi
+pins_vec="$ROOT/build/ccam_pins_vectors.cap"
+if ! out="$($PY "$ROOT/tools/privileged_table.py" "$ROOT/build/ccam_pins_vectors_unused.cap" --compiler "$ROOT/compiler/main.cap" --seachest-tests "$ROOT/tests/seachest/api/api_test.cap" --seachest-test-services "$ROOT/tests/aldis/p4_kat.cap" --ccam-out "$pins_vec" --ccam-fragment-pins "$ROOT/tests/ccam/fragment-pins.txt" --ccam-test-toolchain 2>&1)"; then
+  bad "CCAM v0.2-M G2-4c pinned-fragment table" "$out"
+elif out="$( CCAM_PINS="$pins_vec" "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_pinned_tests.cap" 2>&1)"; then
+  ok "v0.2-M amendment 1 G2-4c: a pinned module validates only with exactly its pinned fragment"
+else
+  bad "CCAM v0.2-M G2-4c pinned fragments" "$out"
 fi
 
 section "Capstan-native verification: Bosun bounded storage kernel"
