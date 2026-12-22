@@ -345,6 +345,13 @@ def oracles(mc, d):
     r = run([mc, "check", many])
     if r is None or r.stdout.decode(errors="replace").count(": error: ") != 1:
         return "too-deep nesting no longer stops parsing with one error"
+    # Statement blocks nested as deep as the limit allows (tests/reject/nesting_blocks_limit.cap has
+    # one more, which is refused); checked only, since C compilers limit bracket nesting themselves.
+    with open(many, "w") as fh:
+        fh.write("int main() {\n    int x = 0;\n    " + "{ " * 997 + "x += 1;" + " }" * 997 + "\n    println(int_to_str(x));\n    return 0;\n}\n")
+    r = run([mc, "check", many])
+    if r is None or r.returncode != 0:
+        return "997 nested statement blocks are no longer accepted"
     # The total token budget (MAX_TOTAL_TOKENS, 500,000): 249,995 empty blocks in main() are the
     # most that fit; one more is refused with one error at the first token over, and so are ten
     # more (the budget is spent once, not reported for every later token).
