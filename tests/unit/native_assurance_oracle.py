@@ -38,15 +38,20 @@ def outcome(op, a, b, fuel):
 
 def main():
     root = Path(__file__).resolve().parents[2]
-    capstan = root / "bin/capstan"
+    # The vector generator is a test of the compiler's own modules: the test CLI (option B).
+    capstan = root / "bin/capstan-test"
     with tempfile.TemporaryDirectory(prefix="native-assurance-") as tmp:
         directory = Path(tmp)
         generator = directory / "generate"
-        subprocess.run([capstan, "build", "--strict",
+        # The test toolchain is built first, on its own: bin/capstan-test builds it on first use,
+        # which on a fresh runner took longer than the generator build's own time limit below.
+        subprocess.run(["make", "-s", "-C", root, "build/capstanc-test"], check=True, timeout=1200)
+        subprocess.run([capstan, "build", "--strict", "--privileged-tests",
                         root / "verification/ccam_direct_elf.cap",
                         root / "tests/unit/native_assurance_vectors.cap",
                         "-o", generator], check=True, timeout=120)
-        manifest = subprocess.run([generator, directory], check=True,
+        # Decision 18: the generator reaches its output directory only as bin/capstan-launch opens it.
+        manifest = subprocess.run([sys.executable, "-I", "-S", root / "bin/capstan-launch", generator, directory], check=True,
                                   capture_output=True, text=True, timeout=180)
         rows = manifest.stdout.splitlines()
         cases = list(itertools.product(range(3, 8), VALUES, VALUES, range(5)))

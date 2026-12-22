@@ -1,0 +1,18 @@
+// expect: this assert_denied fails
+// spec: auth.policy auth.tests modes
+// flags: --release
+// The test changes a field and a local before asserting: the compiler follows both.
+struct User { int id; int level; bool admin; bool banned; }
+struct Doc { int owner; int level; }
+policy CanRead(User u, Doc d) { return u.id == d.owner; }
+test "denied" {
+    Doc d = new Doc{owner: 1, level: 3};
+    int who = 1;
+    who = who + 1;
+    d.owner = who;
+    User u = new User{id: 2, level: 1, admin: false, banned: false};
+    Doc same = d;
+    same.level = 1;
+    assert_denied CanRead(u, same);
+}
+int main() { return 0; }

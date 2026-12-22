@@ -1,0 +1,13 @@
+// expect: was not evaluated: assert_denied Owns fails here, so the test stops
+// spec: auth.policy auth.tests modes
+// flags: --release
+// The first assert_denied fails, which ends the test: the second policy has no witness either.
+struct User { int id; }
+struct Doc { int owner; }
+policy CanRead(User u, Doc d) { return u.id == d.owner; }
+policy Owns(User u, Doc d) { return u.id == d.owner; }
+test "denied" {
+    assert_denied Owns(new User{id: 1}, new Doc{owner: 1});
+    assert_denied CanRead(new User{id: 2}, new Doc{owner: 1});
+}
+int main() { return 0; }

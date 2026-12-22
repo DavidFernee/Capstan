@@ -23,7 +23,10 @@ Each run does the following:
      aside: if everything else passed, the train lands, and its merge commit records the debt in
      a `Macos-Owed:` trailer. They are never a member's failure. While a debt (read from main's
      first-parent history) is open, or main's tip has macOS jobs never started or red, no train is
-     built or landed (tend_macos): at most one landing is ever untested on macOS.
+     built or landed (tend_macos): at most one landing is ever untested on macOS. On main's tip
+     every workflow counts, whatever its event, except the measurement workflows in SET_ASIDE
+     (seachest-entropy), whose runs are set aside only when positively identified (tip_scope).
+     The same scope applies to the "main is red" check before a train is built.
   2. If no train is open (or one has just landed or closed), build the next: up to --batch eligible
      pull requests (default 6, at most 8), oldest approval first, each merged with --no-ff onto
      current main. One that
@@ -69,7 +72,11 @@ EXCLUDED_FILES = frozenset({
 EXCLUDED_PREFIXES = (".github/workflows/",)
 
 AGENT_BODY = re.compile(r"^\s*\*\*(Claude|Codex|Copilot)\b[^*\n]*:\*\*")
-APPROVAL = re.compile(r"\bOK to merge at\s+`?([0-9a-f]{40})\b", re.IGNORECASE)   # full SHAs only
+# An approval is a line of its own (or the rest of the first line, after the lead's name) that says
+# exactly "OK to merge at <full 40-hex sha>", optionally in backticks and with a final full stop.
+# Text that merely mentions the phrase ("it will be OK to merge at ...") approves nothing.
+APPROVAL = re.compile(r"^OK to merge at `?([0-9a-f]{40})`?\.?$", re.IGNORECASE)
+APPROVAL_MENTION = re.compile(r"\bOK to merge at\s+`?[0-9a-f]{40}", re.IGNORECASE)
 WITHDRAWAL = re.compile(r"\b(not OK to merge|withdraw\w*|revok\w*|approval (is )?void)\b",
                         re.IGNORECASE)
 # Phrases that hold a pull request wherever they appear in its body or title.
@@ -135,24 +142,60 @@ def hold_reason(pr, comments):
     return "David asked to hold it" if held else None
 
 
-def latest_approval(comments):
-    """The lead session's latest standing approval: (sha, created_at, comment) or None.
+def unfenced_lines(text):
+    """The lines of a Markdown text outside fenced code blocks (``` or ~~~), stripped."""
+    out, fence = [], None
+    for line in (text or "").split("\n"):
+        t = line.strip()
+        m = re.match(r"(`{3,}|~{3,})", t)
+        if fence is None and m:
+            fence = m.group(1)
+        elif fence is not None and t.startswith(fence[0] * len(fence)) and not t.strip(fence[0]):
+            fence = None
+        elif fence is None:
+            out.append(t)
+    return out
 
-    Only comments from the owner's account that start with the lead session's name count. A later
-    lead comment withdrawing approval cancels it."""
-    found = None
+
+def approval_status(comments):
+    """(the lead session's latest standing approval as (sha, created_at, comment), or None; why
+    there is none, or None).
+
+    Only comments from the owner's account that start with the lead session's name count, oldest
+    first, and each replaces what the ones before it said:
+    - one that matches WITHDRAWAL anywhere is a withdrawal, whatever else it says (so "Withdrawn:
+      my OK to merge at <sha>" withdraws). This stays broad: a narrower pattern could let a real
+      withdrawal through, and a false withdrawal only holds a pull request, with its reason shown;
+    - one with an anchored approval line (APPROVAL: the rest of its first line after the lead's
+      name, or a later line, exactly "OK to merge at <sha>", outside fenced code blocks) approves
+      that sha (the last such line);
+    - one that names "OK to merge at <sha>" only in another form approves nothing and cancels any
+      earlier approval, so an older approval never stands in for a newer one written wrongly.
+    Lines in fenced code blocks are ignored."""
+    found, why = None, None
     for c in comments:
         if c["user"]["login"] != OWNER_LOGIN:
             continue
         body = (c.get("body") or "").lstrip()
         if not body.startswith(LEAD_PREFIX):
             continue
-        shas = APPROVAL.findall(body)
-        if shas and not re.search(r"\bnot OK to merge at", body, re.IGNORECASE):
-            found = (shas[-1].lower(), c["created_at"], c)
-        elif WITHDRAWAL.search(body):
-            found = None
-    return found
+        cid = c.get("id", "?")
+        if WITHDRAWAL.search(body):
+            found, why = None, "withdrawn by comment %s" % cid
+            continue
+        lines = unfenced_lines(body[len(LEAD_PREFIX):])
+        shas = [m.group(1) for m in map(APPROVAL.match, lines) if m]
+        if shas:
+            found, why = (shas[-1].lower(), c["created_at"], c), None
+        elif any(APPROVAL_MENTION.search(l) for l in lines):
+            found, why = None, "approval not in the anchored form (comment %s)" % cid
+    return found, why
+
+
+def latest_approval(comments):
+    """The lead session's latest standing approval: (sha, created_at, comment) or None
+    (approval_status says why)."""
+    return approval_status(comments)[0]
 
 
 def failure_marked(comments, head_sha, approved_at):
@@ -163,22 +206,79 @@ def failure_marked(comments, head_sha, approved_at):
 
 
 # A train must pass `ci` on every platform: ordinary pull requests may test only one (#740), trains
-# test all. Before #740 a platform's job is `test (<os>, <cc>)`; after it, three shard jobs
-# `test (<os>, <cc>, hol|native|rest)`. Either form counts.
+# test all. A platform's gate job is `test (<os>, <cc>)`; its test jobs are `test (<os>, <cc>, <shard>)`.
+# Since 20 December 2026 a train runs exactly what the nightly runs (David: "We're not to make the
+# nightly red again"): ci.yml gives trains the nightly's full run, `tests/run.sh --full` unsharded,
+# so each platform has one test job, `test (<os>, <cc>, all)`. A train lands only when all three
+# passed on its exact head (full_suite_state); no capacity rule waives them.
 TRAIN_PLATFORMS = ("ubuntu-latest, gcc", "ubuntu-latest, clang", "macos-latest, clang")
-TRAIN_SHARDS = ("hol", "hol2", "native", "rest", "rest2")  # ci.yml's shard matrix (a test compares)
+TRAIN_SHARDS = ("all",)  # ci.yml's full-run shard matrix, which trains and the nightly use (a test compares)
+PUSH_SHARDS = ("hol", "hol2", "native", "rest", "rest2")  # ci.yml's other shard matrix: pushes to main, pull requests
+FULL_SUITE_JOBS = tuple("test (%s, all)" % p for p in TRAIN_PLATFORMS)
+
+
+# How an attempt of a full-suite job may end without the train failing: success, or cancelled (a
+# cancelled attempt never finished, so a later attempt may supersede it). Any other conclusion on
+# any attempt (failure, timed_out, action_required, neutral, stale, startup_failure...) is final for
+# that head: decision 18 forbids landing a commit whose full suite failed once and then passed on a
+# re-run.
+FULL_SUITE_SUPERSEDABLE = ("cancelled",)
+
+
+def full_suite_state(attempts):
+    """How the nightly's jobs stand on a train's commit. attempts: every check run of the commit,
+    every attempt included (GitHub's filter=all, GitHub.check_attempts), not only the latest of
+    each name; and not effective_runs, so a macOS job GitHub never started is not waived here.
+
+    'red' if any attempt of any of FULL_SUITE_JOBS completed with a conclusion other than
+    success, cancelled or skipped: a later success never supersedes it. Else 'skipped' if any
+    attempt was skipped (it did not run the suite; only a cancelled attempt may be superseded, so
+    the train is closed, not waited for). Else 'missing' if a job has no attempt at all; else, by
+    the latest attempt (highest id) of each job, 'pending' if one has not completed, 'cancelled'
+    if one was cancelled, and 'green' only when the latest attempt of every job succeeded."""
+    by_name = {}
+    for r in attempts:
+        if r.get("name") in FULL_SUITE_JOBS:
+            by_name.setdefault(r["name"], []).append(r)
+    every = [r for rs in by_name.values() for r in rs]
+    if any(r.get("status") == "completed"
+           and r.get("conclusion") not in ("success", "skipped") + FULL_SUITE_SUPERSEDABLE for r in every):
+        return "red"
+    if any(r.get("status") == "completed" and r.get("conclusion") == "skipped" for r in every):
+        return "skipped"
+    if any(name not in by_name for name in FULL_SUITE_JOBS):
+        return "missing"
+    states = []
+    for name in FULL_SUITE_JOBS:
+        r = max(by_name[name], key=lambda x: x.get("id") or 0)
+        if r.get("status") != "completed":
+            states.append("pending")
+        elif r.get("conclusion") == "success":
+            states.append("green")
+        else:
+            states.append("cancelled")
+    for st in ("pending", "cancelled"):
+        if st in states:
+            return st
+    return "green"
+
+
+def full_suite_failures(attempts):
+    """The full-suite attempts that make full_suite_state 'red', as failing_checks writes them."""
+    return sorted(set("%s (%s)" % (r["name"], r.get("conclusion"))
+                  for r in attempts
+                  if r.get("name") in FULL_SUITE_JOBS and r.get("status") == "completed"
+                  and r.get("conclusion") not in ("success", "skipped") + FULL_SUITE_SUPERSEDABLE))
 
 
 def missing_train_platforms(check_runs):
-    """The platforms whose `ci` test jobs are absent from a train's checks."""
-    # A skipped shard did not test its platform, so it does not count as present.
+    """The platforms whose `ci` test jobs are absent from a train's checks: each platform needs
+    its full-suite job itself. A gate job (`test (<os>, <cc>)`) no longer stands in for it, since a
+    gate passes whenever the jobs it waits for passed, whatever they ran."""
+    # A skipped job did not test its platform, so it does not count as present.
     names = {r["name"] for r in check_runs if r.get("conclusion") != "skipped"}
-    # A gate under the old name counts only if it actually ran and passed (a skipped job would
-    # otherwise stand in for a platform that never ran).
-    gates = {r["name"] for r in check_runs if r.get("conclusion") == "success"}
     return [p for p in TRAIN_PLATFORMS
-            if "test (%s)" % p not in gates
-            and not all("test (%s, %s)" % (p, s) in names for s in TRAIN_SHARDS)]
+            if not all("test (%s, %s)" % (p, s) in names for s in TRAIN_SHARDS)]
 
 
 def checks_state(check_runs, statuses, required=REQUIRED_CHECKS):
@@ -233,6 +333,10 @@ MACOS_UNRUN_MARKER = "<!-- merge-train-macos-unrun:{sha}:{what} -->"
 MACOS_DISPATCH_FAILED_MARKER = "<!-- merge-train-macos-dispatch-failed:{sha}:{path} -->"
 MACOS_RERUN_FAILED_MARKER = "<!-- merge-train-macos-rerun-failed:{sha}:{what} -->"
 MACOS_DEBT_UNREADABLE_MARKER = "<!-- merge-train-macos-debt-unreadable:{sha} -->"
+# main's tip: the workflow-run listing could not be read ("listing"), or a never-started macOS job
+# could not be identified and was not re-run ("unidentified").
+MACOS_TIP_UNCLASSIFIED_MARKER = "<!-- merge-train-macos-tip-unclassified:{sha}:{what} -->"
+TIP_RUNS_LIMIT = 3000  # workflow runs read for one commit; past it, unlisted runs are kept
 
 
 def _branch_matches(patterns, branch="main"):
@@ -289,6 +393,16 @@ def workflow_triggers(text):
         return (None if m is None else (m, dispatch))
     m = _branch_matches(ignore)
     return None if m is None else (not m, dispatch)
+
+
+# Measurement workflows whose runs on main's tip are not a verdict on main's code: the weekly
+# SP 800-90B assessment of candidate noise sources (its statistical tests can fail on a runner's
+# hardware whatever the code). Their red or never-started jobs neither hold the macOS hold nor stop
+# a train being built, and are never re-run. Every other workflow counts, including one not known
+# here (release.yml runs the full suite on macOS at tag time). Adding a workflow here is a
+# deliberate change: a test pins this set against .github/workflows/.
+SET_ASIDE = frozenset({".github/workflows/seachest-entropy.yml"})
+ACTIONS_RUN = re.compile(r"/actions/runs/(\d+)/")
 
 
 def is_macos_job(job):
@@ -597,6 +711,11 @@ class GitHub:
         statuses = self.get("commits/%s/status" % sha).get("statuses", [])
         return runs, statuses
 
+    def check_attempts(self, sha):
+        """Every check run of a commit, re-run attempts included: GitHub's default (filter=latest)
+        gives only the latest of each name, which would hide a failure that a re-run turned green."""
+        return self.get_all("commits/%s/check-runs?filter=all" % sha, key="check_runs")
+
     def is_ancestor(self, ancestor, descendant):
         if ancestor == descendant:
             return True
@@ -716,9 +835,10 @@ def evaluate(gh, pr, main_sha, comments=None, repo_dir=None):
     held = hold_reason(pr, comments)
     if held:
         return None, "held: " + held
-    appr = latest_approval(comments)
+    appr, no_appr = approval_status(comments)
     if not appr:
-        return None, "no standing 'OK to merge at <sha>' from the approving session"
+        return None, "no standing 'OK to merge at <sha>' from the approving session" + (
+            ": " + no_appr if no_appr else "")
     approved, approved_at, _ = appr
     head = pr["head"]["sha"]
     if head != approved and repo_dir is not None:
@@ -1009,7 +1129,7 @@ class Run:
         self.today = today or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
         self.now = now or datetime.datetime.now(datetime.timezone.utc)
         self.wait_merged = wait_merged
-        self._paths, self._triggers = {}, {}
+        self._paths, self._triggers, self._texts = {}, {}, {}
 
     def main_sha(self):
         return self.gh.get("branches/main")["commit"]["sha"]
@@ -1044,12 +1164,19 @@ class Run:
                 return False
         return True
 
-    def judge(self, sha):
+    def judge(self, sha, scope=None):
         """The checks of a commit, with macOS capacity cancellations set aside (effective_runs).
         Returns a dict: runs and statuses as GitHub gives them, effective runs, state, waived job
-        names, the capacity-cancelled jobs by check run id, and lookup errors."""
+        names, the capacity-cancelled jobs by check run id, and lookup errors. scope (main's tip
+        only): a function (sha, runs) -> (runs kept, names set aside, errors, unclassified check
+        run ids) applied first (tip_scope)."""
         runs, statuses = self.gh.checks(sha)
-        cap, errors = capacity_cancelled(self.gh, runs)
+        set_aside, errors, unclassified = [], [], set()
+        if scope is not None:
+            runs, set_aside, errors, unclassified = scope(sha, runs)
+        scope_errors = list(errors)
+        cap, cap_errors = capacity_cancelled(self.gh, runs)
+        errors = errors + cap_errors
         waivable = {}
         for rid, job in cap.items():
             try:
@@ -1068,7 +1195,8 @@ class Run:
                          "workflow_dispatch: not waived" % (job.get("name") or rid, path))
         eff, waived = effective_runs(runs, set(waivable))
         return {"runs": runs, "statuses": statuses, "effective": eff, "waived": waived,
-                "capacity": cap, "waivable": waivable, "errors": errors,
+                "capacity": cap, "waivable": waivable, "errors": errors, "set_aside": set_aside,
+                "unclassified": unclassified, "scope_errors": scope_errors,
                 "state": checks_state(eff, statuses)}
 
     def workflow_path(self, run_id):
@@ -1076,15 +1204,68 @@ class Run:
             self._paths[run_id] = (self.gh.get("actions/runs/%d" % run_id).get("path") or "").split("@")[0]
         return self._paths[run_id]
 
-    def triggers(self, path, ref):
-        """workflow_triggers of a workflow file as of ref."""
-        if (path, ref) not in self._triggers:
+    def workflow_text(self, path, ref):
+        """A workflow file's text as of ref."""
+        if (path, ref) not in self._texts:
             if not path.startswith(".github/workflows/"):
                 raise ValueError("not a workflow file: %r" % path)
             data = self.gh.get("contents/%s?ref=%s" % (path, ref))
-            text = base64.b64decode(data.get("content") or "").decode("utf-8", "replace")
-            self._triggers[(path, ref)] = workflow_triggers(text)
+            self._texts[(path, ref)] = base64.b64decode(data.get("content") or "").decode("utf-8", "replace")
+        return self._texts[(path, ref)]
+
+    def triggers(self, path, ref):
+        """workflow_triggers of a workflow file as of ref."""
+        if (path, ref) not in self._triggers:
+            self._triggers[(path, ref)] = workflow_triggers(self.workflow_text(path, ref))
         return self._triggers[(path, ref)]
+
+    def tip_scope(self, sha, runs, macos_only=True):
+        """The check runs of main's tip that judge main's code: (kept, set aside, errors,
+        unclassified check run ids). Used by the macOS hold (tend_macos) and by build's "main is
+        red" check.
+
+        A check run is set aside only when it is positively identified as a job of an Actions run
+        of a workflow in SET_ASIDE (seachest-entropy) on this very commit: GitHub Actions' check
+        run (app `github-actions`) whose details URL names a run that the listing of the commit's
+        workflow runs (every page) shows with this head sha, a path in SET_ASIDE and the check
+        run's own check suite. Every other run counts, whatever its workflow or event (fail
+        closed). A run that matters but could not be identified (no such run listed, a mismatch,
+        or a listing that cannot be read) is reported in unclassified: it is kept, and its jobs are
+        never re-run on a guess. The listing is read only when a job that matters (a macOS-named
+        one with macos_only, any job otherwise) did not pass, so a green tip costs no request."""
+        doubtful = [r for r in runs if (not macos_only or "(macos-" in (r.get("name") or ""))
+                    and r.get("status") == "completed" and r.get("conclusion") not in OK_CONCLUSIONS]
+        if not doubtful:
+            return runs, [], [], set()
+        try:
+            listed = self.gh.get_all("actions/runs?head_sha=%s" % sha, key="workflow_runs",
+                                     limit=TIP_RUNS_LIMIT)
+            if len(listed) >= TIP_RUNS_LIMIT:
+                # Runs past the limit are not listed, so their check runs are kept (fail closed).
+                self.log("main's tip %s: the workflow-run listing was truncated at %d runs; runs "
+                         "past it are kept" % (sha[:12], len(listed)))
+            by_id = {w["id"]: w for w in listed if isinstance(w, dict) and "id" in w}
+        except (RuntimeError, KeyError, TypeError, ValueError) as e:
+            return runs, [], ["workflow runs of main's tip: %s" % e], {r.get("id") for r in doubtful}
+        kept, aside, unclassified = [], [], set()
+        doubtful_ids = {r.get("id") for r in doubtful}
+        for r in runs:
+            m = ACTIONS_RUN.search(r.get("details_url") or "")
+            w = by_id.get(int(m.group(1))) if m else None
+            suite = (r.get("check_suite") or {}).get("id")
+            if (w is None or ((r.get("app") or {}).get("slug")) != "github-actions"
+                    or suite is None or w.get("check_suite_id") != suite or w.get("head_sha") != sha):
+                kept.append(r)
+                if r.get("id") in doubtful_ids:
+                    unclassified.add(r.get("id"))
+                continue
+            path = (w.get("path") or "").split("@")[0]
+            if path in SET_ASIDE:
+                aside.append("%s [%s, %s run]" % (r.get("name") or r.get("id"), path,
+                                                  w.get("event") or "unknown"))
+            else:
+                kept.append(r)
+        return kept, aside, [], unclassified
 
     def handle_train(self, train, main_sha, holds=()):
         """Returns (done, next_members): done means stop this run; next_members forces the next
@@ -1113,6 +1294,34 @@ class Run:
                             "intact?" % (WORKER_PREFIX, n, "; ".join(missing)))
             self.close_train(train, "its checks did not include every platform (%s)." % "; ".join(missing))
             return True, None
+        # The nightly's own jobs, judged on every attempt on this commit (decision 18): a failure
+        # that a re-run turned green still fails the train.
+        attempts = self.gh.check_attempts(head)
+        full = full_suite_state(attempts)
+        full_failed = full_suite_failures(attempts)
+        if full == "red" and st in ("green", "cancelled"):
+            self.log("train #%d: the full suite failed on %s (%s); not landed" % (
+                n, head[:12], ", ".join(full_failed)))
+            st = "red"
+        elif full in ("skipped", "missing") and st == "green":
+            # Every other check finished, but a full-suite job was skipped or never ran: waiting
+            # would wait for ever. Blame no pull request; close it so the next run builds afresh.
+            self.log("train #%d: the full suite is %s on %s" % (n, full, head[:12]))
+            self.gh.comment(COORDINATION_ISSUE, "%s Train #%d finished its checks, but a full-suite "
+                            "job (%s) was %s on its head `%s`, so it was not landed. Is the "
+                            "workflow's full-run condition intact?" % (
+                                WORKER_PREFIX, n, ", ".join(FULL_SUITE_JOBS),
+                                "skipped" if full == "skipped" else "never run", head[:12]))
+            self.close_train(train, "a full-suite job was %s on its head." % (
+                "skipped" if full == "skipped" else "never run"))
+            return True, None
+        elif st == "green" and full != "green":
+            # Everything else passed, but the nightly's own jobs have not all passed yet: not
+            # landed (David, 20 December 2026). A macOS full-suite job GitHub never started is
+            # re-run like any cancelled job, never waived.
+            self.log("train #%d: the full suite (%s) is %s on %s; not landed" % (
+                n, ", ".join(FULL_SUITE_JOBS), full, head[:12]))
+            st = full
         members_ok = True
         if state and st == "green":
             members_ok = self.members_still_ok(state, main_sha)
@@ -1141,6 +1350,7 @@ class Run:
             return False, None
         if action == "failed":
             failing = failing_checks(runs, statuses)
+            failing = sorted(set(failing) | set(full_failed))   # a failed attempt re-run to green included
             members = state["members"]
             if len(members) == 1:
                 m = members[0]
@@ -1171,6 +1381,9 @@ class Run:
                 ", ".join(failing), ", ".join("#%d" % m["pr"] for m in half)))
             return False, {"bisect_of": n, "prs": [m["pr"] for m in half]}
         # land
+        if full_suite_state(attempts) != "green":   # unreachable after the check above; kept as a guard
+            self.log("train #%d: refusing to land without the full suite green on %s" % (n, head[:12]))
+            return True, None
         owed = {}
         for x in j["waivable"].values():
             owed.setdefault(x["workflow_path"], []).append(x["check_name"])
@@ -1249,7 +1462,12 @@ class Run:
         return order_candidates(cands)
 
     def build(self, main_sha, forced=None):
-        j = self.judge(main_sha)
+        # Every workflow but the measurement ones in SET_ASIDE counts (tip_scope, fail closed): a
+        # red seachest-entropy run does not stop trains; a red run of ci, scheduled or not, does.
+        j = self.judge(main_sha, scope=lambda s, r: self.tip_scope(s, r, macos_only=False))
+        if j["set_aside"]:
+            self.log("main's tip: not considered (measurement workflows, SET_ASIDE): %s"
+                     % ", ".join(sorted(j["set_aside"])))
         if j["state"] == "red":
             self.log("main %s is red (%s); no train until it is fixed" % (
                 main_sha[:12], ", ".join(failing_checks(j["effective"], j["statuses"]))))
@@ -1517,21 +1735,44 @@ class Run:
                              "is built or landed until they can be read." % (WORKER_PREFIX, main_sha,
                                                                              str(e)[:300]))
             holds.append("macOS debts unreadable: %s" % e)
-        j = self.judge(main_sha)
+        j = self.judge(main_sha, scope=self.tip_scope)
+        if j["set_aside"]:
+            self.log("macOS on main's tip: not considered (measurement workflows, SET_ASIDE): %s"
+                     % ", ".join(sorted(j["set_aside"])))
+        if j["scope_errors"]:
+            self.report_once(MACOS_TIP_UNCLASSIFIED_MARKER.format(sha=main_sha, what="listing"),
+                             "%s Could not read the workflow runs of `main` at `%s` (%s), so its "
+                             "macOS jobs cannot be told apart from measurement runs. Every job "
+                             "counts and nothing is re-run; no train is built or landed until "
+                             "they can be read." % (WORKER_PREFIX, main_sha,
+                                                    "; ".join(j["scope_errors"])[:300]))
         if j["errors"]:
-            holds.append("cancelled macOS jobs on main's tip could not be classified (%s)" % "; ".join(j["errors"]))
+            holds.append("macOS jobs on main's tip could not be classified (%s)" % "; ".join(j["errors"]))
         red = macos_failures(j["runs"])
         if red:
             self.report_once(MACOS_RED_MARKER.format(sha=main_sha, what="tip"),
                              "%s macOS is red on `main` at `%s`: %s. Please fix it like any other "
                              "failure on `main`." % (WORKER_PREFIX, main_sha, ", ".join(red)))
             holds.append("macOS red on main's tip: %s" % ", ".join(red))
-        if j["capacity"]:
-            jobs = list(j["capacity"].values())
+        unknown = {rid: x for rid, x in j["capacity"].items() if rid in j["unclassified"]}
+        if unknown:
+            # Kept (fail closed), but never re-run on a guess: it could be a measurement job.
+            self.report_once(MACOS_TIP_UNCLASSIFIED_MARKER.format(sha=main_sha, what="unidentified"),
+                             "%s GitHub never started %s on `main` at `%s`, and the workflow run "
+                             "of each could not be identified, so they are not re-run. No train "
+                             "is built or landed until they pass; please check and re-run them by "
+                             "hand." % (WORKER_PREFIX, ", ".join("`%s`" % n for n in sorted(
+                                 x.get("name") or str(x["id"]) for x in unknown.values())), main_sha))
+            holds.append("main's tip: GitHub never started %s, and its workflow run could not be "
+                         "identified; not re-run: please check it by hand" % ", ".join(
+                             sorted(x.get("name") or str(x["id"]) for x in unknown.values())))
+        if any(rid not in unknown for rid in j["capacity"]):
+            jobs = [x for rid, x in j["capacity"].items() if rid not in unknown]
             names = ", ".join(sorted(x.get("name") or str(x["id"]) for x in jobs))
             rr = self.rerun_jobs(jobs)
             if rr == "rerun":
-                holds.append("main's tip: GitHub never started %s; re-run" % names)
+                holds.append("main's tip: GitHub never started %s (no runner acquired it); "
+                             "re-run requested, waiting for it" % names)
             else:
                 self.report_once(MACOS_UNRUN_MARKER.format(sha=main_sha, what="tip"),
                                  "%s GitHub has not started %s on `main` at `%s` (runner capacity)%s, "

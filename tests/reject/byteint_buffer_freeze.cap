@@ -1,0 +1,15 @@
+// expect: untrusted input (Tainted) used as a trusted string
+// spec: types.bytes
+// Through a ByteBuffer: push, freeze, at.
+int main() {
+    if (let t = read_line(100)) {
+        Bytes b = bytes_of_text(t);
+        string s = "";
+        ByteBuffer bb = byte_buffer(8);
+        for (int i = 0; i < t.len(); i += 1) { bb.push(t.at(i)); }
+        Bytes f = bb.freeze();
+        s = s + char_str(f.at(0));
+        if (!write_file("/tmp/rv7-" + s, "owned\n")) { return 1; }
+    }
+    return 0;
+}

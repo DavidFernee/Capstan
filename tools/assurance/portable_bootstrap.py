@@ -11,9 +11,13 @@ from pathlib import Path
 import platform
 import re
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
+# Decision 18: a compiler built here reaches its sources only through the directories
+# bin/capstan-launch opens and passes.
+LAUNCH = [sys.executable, "-I", "-S", str(ROOT / "bin" / "capstan-launch")]
 # The compiler's sources, read from the Makefile so this list cannot drift from the build.
 SRC = next(line.split("=", 1)[1].split() for line in (ROOT / "Makefile").read_text().splitlines()
            if line.startswith("SRC ") or line.startswith("SRC="))
@@ -92,7 +96,7 @@ def main():
             compiler = work / "compiler"
             generated = work / "compiler.c"
             require([cc, opt, *flags, reference, "-o", compiler])
-            require([compiler, "build", "--seachest-tests", "-o", generated, *SRC])
+            require([*LAUNCH, compiler, "build", "-o", generated, *SRC])
             if generated.read_bytes() != reference.read_bytes():
                 raise ValueError(f"bootstrap differs under {cc} {opt}")
             report["fixpoints"].append({"optimisation": opt, "sha256": digest(generated)})
@@ -112,7 +116,7 @@ def main():
                 exe = work / "fixture"
                 c.unlink(missing_ok=True)
                 exe.unlink(missing_ok=True)
-                require([compiler, "build", "-o", c, *(capflags[0].split() if capflags else []), source])
+                require([*LAUNCH, compiler, "build", "-o", c, *(capflags[0].split() if capflags else []), source])
                 require([cc, opt, *flags, c, "-o", exe])
                 observed = run([exe], env=env)
                 row = {"name": name, "optimisation": opt,

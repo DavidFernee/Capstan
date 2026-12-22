@@ -1,0 +1,74 @@
+// CCAM v0.1 programs as CCAM v0.2-M programs (obligation M-SUB-01).
+//
+// Converts the in-memory v0.1 representation of verification/ccam_calls.cap (CCAMFunction with
+// its call-site side table) into the v0.2-M document of verification/ccam_m.cap: an empty
+// manifest, no descriptors, literals or diagnostics, and the same functions and instructions.
+// The conversion only renames; it never repairs. An opcode outside v0.1 proper (such as
+// ccam_core's emit_bytes extension) becomes an opcode the v0.2-M validator rejects.
+//
+// The M-SUB-01 vectors (ccam_m_eval_tests.cap) run each v0.1 program in both machines and
+// require the same outcome and step count.
+import "ccam_calls.cap";
+import "ccam_m.cap";
+
+string ccam_m_v01_type(int t) {
+    if (t == CCAM_TYPE_INT) { return "int"; }
+    if (t == CCAM_TYPE_BOOL) { return "bool"; }
+    return "invalid";
+}
+
+string ccam_m_v01_return(int t) {
+    if (t == CCAM_RETURN_INT) { return "int"; }
+    if (t == CCAM_RETURN_BOOL) { return "bool"; }
+    if (t == CCAM_RETURN_VOID) { return "void"; }
+    return "invalid";
+}
+
+CCAMMInstr ccam_m_v01_instr(List<CCAMFunction> fns, CCAMFunction f, int pc) {
+    CCAMInstruction s = f.instructions[pc];
+    int op = s.op;
+    if (op == CCAM_OP_CONST_I) { return ccam_m_const_i(s.dst, s.int_value); }
+    if (op == CCAM_OP_CONST_B) { return ccam_m_const_b(s.dst, s.bool_value); }
+    if (op == CCAM_OP_MOVE) { return ccam_m_op2("move", s.dst, s.src); }
+    if (op == CCAM_OP_ADD_I) { return ccam_m_op3("add_i", s.dst, s.lhs, s.rhs); }
+    if (op == CCAM_OP_SUB_I) { return ccam_m_op3("sub_i", s.dst, s.lhs, s.rhs); }
+    if (op == CCAM_OP_MUL_I) { return ccam_m_op3("mul_i", s.dst, s.lhs, s.rhs); }
+    if (op == CCAM_OP_DIV_I) { return ccam_m_op3("div_i", s.dst, s.lhs, s.rhs); }
+    if (op == CCAM_OP_REM_I) { return ccam_m_op3("rem_i", s.dst, s.lhs, s.rhs); }
+    if (op == CCAM_OP_EQ_I) { return ccam_m_op3("eq_i", s.dst, s.lhs, s.rhs); }
+    if (op == CCAM_OP_LT_I) { return ccam_m_op3("lt_i", s.dst, s.lhs, s.rhs); }
+    if (op == CCAM_OP_NOT_B) { return ccam_m_op2("not_b", s.dst, s.lhs); }
+    if (op == CCAM_OP_JUMP) { return ccam_m_jump(s.target); }
+    if (op == CCAM_OP_BRANCH) { return ccam_m_branch(s.lhs, s.if_true, s.if_false); }
+    if (op == CCAM_OP_RET) { return ccam_m_op1("ret", s.lhs); }
+    if (op == CCAM_OP_RET_VOID) { return ccam_m_instr("ret_void"); }
+    if (op == CCAM_OP_TRAP) { return ccam_m_trap(s.reason); }
+    if (op == CCAM_OP_CALL) {
+        for (int k = 0; k < f.call_sites.len(); k += 1) {
+            CCAMCallSite c = f.call_sites[k];
+            if (c.instruction_index == pc && c.callee_index >= 0 && c.callee_index < fns.len()) {
+                List<int> args = new List<int>();
+                for (int a = 0; a < c.argument_registers.len(); a += 1) { args.push(c.argument_registers[a]); }
+                return ccam_m_call(c.destination_register, c.has_destination, fns[c.callee_index].name, args);
+            }
+        }
+    }
+    return ccam_m_instr("not_v01");
+}
+
+export CCAMMProgram ccam_m_from_v01(List<CCAMFunction> fns, int entry) {
+    string name = "";
+    if (entry >= 0 && entry < fns.len()) { name = fns[entry].name; }
+    CCAMMProgram p = ccam_m_program(name);
+    for (int i = 0; i < fns.len(); i += 1) {
+        CCAMFunction f = fns[i];
+        List<string> types = new List<string>();
+        for (int t = 0; t < f.register_types.len(); t += 1) { types.push(ccam_m_v01_type(f.register_types[t])); }
+        CCAMMFunction g = ccam_m_function(f.name, types, f.parameter_count, ccam_m_v01_return(f.return_type));
+        // A v0.1 program is one module (M-SUB-01).
+        g.module = "main";
+        for (int pc = 0; pc < f.instructions.len(); pc += 1) { g.instructions.push(ccam_m_v01_instr(fns, f, pc)); }
+        p.functions.push(g);
+    }
+    return p;
+}

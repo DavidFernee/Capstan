@@ -1,0 +1,13 @@
+// expect: plain string is not encoded for CsvText required by Cell.Text value 1
+// spec: types.html
+// A computed string is not CsvText: a value carried by an enum.
+string name() { string s = ""; for (int i = 0; i < 2; i += 1) { s = s + "=cmd()"; } return s; }
+enum Cell { Text(CsvText t), Blank }
+int main() {
+    Cell c = Cell.Text(name());
+    match (c) {
+        case Text(t) { if (!write_csv_file("out.csv", t)) { return 1; } }
+        case Blank { return 2; }
+    }
+    return 0;
+}

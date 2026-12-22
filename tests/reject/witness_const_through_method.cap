@@ -1,0 +1,13 @@
+// expect: error[CWE-457]: the initialiser of constant 'A' may read constant 'B' before 'B' has a value (through Counter__next())
+// spec: decl.const auth.policy auth.tests
+// As witness_const_through_function.cap, through a method.
+struct User { int id; }
+struct Counter {
+    int n;
+    int next() { return self.n + B; }
+}
+const int A = new Counter{n: 1}.next();
+const int B = 1 + 1;
+policy CanEdit(User u) { return A != 3 || u.id == 7; }
+test "denied" { assert_denied CanEdit(new User{id: 2}); }
+int main() { return 0; }

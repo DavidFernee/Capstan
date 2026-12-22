@@ -1,0 +1,1014 @@
+// spec: types.int types.bool types.list
+// Long chains of one operator, 900 terms each (the parser counts each term towards its nesting
+// limit of 1000, CWE-674): `||`, `&&`, `+`, mixed `+`, `-` and `*`, `^`,
+// and text joins; and a 300-term text join to LogText. The C backend generates a chain longer
+// than 16 terms flat instead of one bracket level per term (SPINE_FLAT in compiler/codegen.cap),
+// because Clang refuses C nested more than 256 brackets deep. Each chain must keep left-to-right evaluation and
+// short-circuiting, which the calls record, and give the values of the nested form.
+
+bool hit(List<int> seen, int i, int k) {
+    seen.push(i);
+    return i == k;
+}
+
+bool miss(List<int> seen, int i, int k) {
+    seen.push(i);
+    return i != k;
+}
+
+int val(List<int> seen, int i, int v) {
+    seen.push(i);
+    return v;
+}
+
+string yes(bool b) {
+    if (b) { return "true"; }
+    return "false";
+}
+
+// The calls that ran: how many, the first and the last, and whether they ran as 0, 1, 2, ...
+string order(List<int> seen) {
+    bool inorder = true;
+    for (int i = 0; i < seen.len(); i += 1) {
+        if (seen[i] != i) { inorder = false; }
+    }
+    int n = seen.len();
+    string r = int_to_str(n) + " calls";
+    if (n > 0) { r = r + ", " + int_to_str(seen[0]) + ".." + int_to_str(seen[n - 1]); }
+    if (inorder) { r = r + ", in order"; } else { r = r + ", OUT OF ORDER"; }
+    seen.clear();
+    return r;
+}
+
+bool any_hit(List<int> seen, int k) {
+    return hit(seen, 0, k) || hit(seen, 1, k) || hit(seen, 2, k) || hit(seen, 3, k) || hit(seen, 4, k) || hit(seen, 5, k)
+        || hit(seen, 6, k) || hit(seen, 7, k) || hit(seen, 8, k) || hit(seen, 9, k) || hit(seen, 10, k) || hit(seen, 11, k)
+        || hit(seen, 12, k) || hit(seen, 13, k) || hit(seen, 14, k) || hit(seen, 15, k) || hit(seen, 16, k) || hit(seen, 17, k)
+        || hit(seen, 18, k) || hit(seen, 19, k) || hit(seen, 20, k) || hit(seen, 21, k) || hit(seen, 22, k) || hit(seen, 23, k)
+        || hit(seen, 24, k) || hit(seen, 25, k) || hit(seen, 26, k) || hit(seen, 27, k) || hit(seen, 28, k) || hit(seen, 29, k)
+        || hit(seen, 30, k) || hit(seen, 31, k) || hit(seen, 32, k) || hit(seen, 33, k) || hit(seen, 34, k) || hit(seen, 35, k)
+        || hit(seen, 36, k) || hit(seen, 37, k) || hit(seen, 38, k) || hit(seen, 39, k) || hit(seen, 40, k) || hit(seen, 41, k)
+        || hit(seen, 42, k) || hit(seen, 43, k) || hit(seen, 44, k) || hit(seen, 45, k) || hit(seen, 46, k) || hit(seen, 47, k)
+        || hit(seen, 48, k) || hit(seen, 49, k) || hit(seen, 50, k) || hit(seen, 51, k) || hit(seen, 52, k) || hit(seen, 53, k)
+        || hit(seen, 54, k) || hit(seen, 55, k) || hit(seen, 56, k) || hit(seen, 57, k) || hit(seen, 58, k) || hit(seen, 59, k)
+        || hit(seen, 60, k) || hit(seen, 61, k) || hit(seen, 62, k) || hit(seen, 63, k) || hit(seen, 64, k) || hit(seen, 65, k)
+        || hit(seen, 66, k) || hit(seen, 67, k) || hit(seen, 68, k) || hit(seen, 69, k) || hit(seen, 70, k) || hit(seen, 71, k)
+        || hit(seen, 72, k) || hit(seen, 73, k) || hit(seen, 74, k) || hit(seen, 75, k) || hit(seen, 76, k) || hit(seen, 77, k)
+        || hit(seen, 78, k) || hit(seen, 79, k) || hit(seen, 80, k) || hit(seen, 81, k) || hit(seen, 82, k) || hit(seen, 83, k)
+        || hit(seen, 84, k) || hit(seen, 85, k) || hit(seen, 86, k) || hit(seen, 87, k) || hit(seen, 88, k) || hit(seen, 89, k)
+        || hit(seen, 90, k) || hit(seen, 91, k) || hit(seen, 92, k) || hit(seen, 93, k) || hit(seen, 94, k) || hit(seen, 95, k)
+        || hit(seen, 96, k) || hit(seen, 97, k) || hit(seen, 98, k) || hit(seen, 99, k) || hit(seen, 100, k) || hit(seen, 101, k)
+        || hit(seen, 102, k) || hit(seen, 103, k) || hit(seen, 104, k) || hit(seen, 105, k) || hit(seen, 106, k) || hit(seen, 107, k)
+        || hit(seen, 108, k) || hit(seen, 109, k) || hit(seen, 110, k) || hit(seen, 111, k) || hit(seen, 112, k) || hit(seen, 113, k)
+        || hit(seen, 114, k) || hit(seen, 115, k) || hit(seen, 116, k) || hit(seen, 117, k) || hit(seen, 118, k) || hit(seen, 119, k)
+        || hit(seen, 120, k) || hit(seen, 121, k) || hit(seen, 122, k) || hit(seen, 123, k) || hit(seen, 124, k) || hit(seen, 125, k)
+        || hit(seen, 126, k) || hit(seen, 127, k) || hit(seen, 128, k) || hit(seen, 129, k) || hit(seen, 130, k) || hit(seen, 131, k)
+        || hit(seen, 132, k) || hit(seen, 133, k) || hit(seen, 134, k) || hit(seen, 135, k) || hit(seen, 136, k) || hit(seen, 137, k)
+        || hit(seen, 138, k) || hit(seen, 139, k) || hit(seen, 140, k) || hit(seen, 141, k) || hit(seen, 142, k) || hit(seen, 143, k)
+        || hit(seen, 144, k) || hit(seen, 145, k) || hit(seen, 146, k) || hit(seen, 147, k) || hit(seen, 148, k) || hit(seen, 149, k)
+        || hit(seen, 150, k) || hit(seen, 151, k) || hit(seen, 152, k) || hit(seen, 153, k) || hit(seen, 154, k) || hit(seen, 155, k)
+        || hit(seen, 156, k) || hit(seen, 157, k) || hit(seen, 158, k) || hit(seen, 159, k) || hit(seen, 160, k) || hit(seen, 161, k)
+        || hit(seen, 162, k) || hit(seen, 163, k) || hit(seen, 164, k) || hit(seen, 165, k) || hit(seen, 166, k) || hit(seen, 167, k)
+        || hit(seen, 168, k) || hit(seen, 169, k) || hit(seen, 170, k) || hit(seen, 171, k) || hit(seen, 172, k) || hit(seen, 173, k)
+        || hit(seen, 174, k) || hit(seen, 175, k) || hit(seen, 176, k) || hit(seen, 177, k) || hit(seen, 178, k) || hit(seen, 179, k)
+        || hit(seen, 180, k) || hit(seen, 181, k) || hit(seen, 182, k) || hit(seen, 183, k) || hit(seen, 184, k) || hit(seen, 185, k)
+        || hit(seen, 186, k) || hit(seen, 187, k) || hit(seen, 188, k) || hit(seen, 189, k) || hit(seen, 190, k) || hit(seen, 191, k)
+        || hit(seen, 192, k) || hit(seen, 193, k) || hit(seen, 194, k) || hit(seen, 195, k) || hit(seen, 196, k) || hit(seen, 197, k)
+        || hit(seen, 198, k) || hit(seen, 199, k) || hit(seen, 200, k) || hit(seen, 201, k) || hit(seen, 202, k) || hit(seen, 203, k)
+        || hit(seen, 204, k) || hit(seen, 205, k) || hit(seen, 206, k) || hit(seen, 207, k) || hit(seen, 208, k) || hit(seen, 209, k)
+        || hit(seen, 210, k) || hit(seen, 211, k) || hit(seen, 212, k) || hit(seen, 213, k) || hit(seen, 214, k) || hit(seen, 215, k)
+        || hit(seen, 216, k) || hit(seen, 217, k) || hit(seen, 218, k) || hit(seen, 219, k) || hit(seen, 220, k) || hit(seen, 221, k)
+        || hit(seen, 222, k) || hit(seen, 223, k) || hit(seen, 224, k) || hit(seen, 225, k) || hit(seen, 226, k) || hit(seen, 227, k)
+        || hit(seen, 228, k) || hit(seen, 229, k) || hit(seen, 230, k) || hit(seen, 231, k) || hit(seen, 232, k) || hit(seen, 233, k)
+        || hit(seen, 234, k) || hit(seen, 235, k) || hit(seen, 236, k) || hit(seen, 237, k) || hit(seen, 238, k) || hit(seen, 239, k)
+        || hit(seen, 240, k) || hit(seen, 241, k) || hit(seen, 242, k) || hit(seen, 243, k) || hit(seen, 244, k) || hit(seen, 245, k)
+        || hit(seen, 246, k) || hit(seen, 247, k) || hit(seen, 248, k) || hit(seen, 249, k) || hit(seen, 250, k) || hit(seen, 251, k)
+        || hit(seen, 252, k) || hit(seen, 253, k) || hit(seen, 254, k) || hit(seen, 255, k) || hit(seen, 256, k) || hit(seen, 257, k)
+        || hit(seen, 258, k) || hit(seen, 259, k) || hit(seen, 260, k) || hit(seen, 261, k) || hit(seen, 262, k) || hit(seen, 263, k)
+        || hit(seen, 264, k) || hit(seen, 265, k) || hit(seen, 266, k) || hit(seen, 267, k) || hit(seen, 268, k) || hit(seen, 269, k)
+        || hit(seen, 270, k) || hit(seen, 271, k) || hit(seen, 272, k) || hit(seen, 273, k) || hit(seen, 274, k) || hit(seen, 275, k)
+        || hit(seen, 276, k) || hit(seen, 277, k) || hit(seen, 278, k) || hit(seen, 279, k) || hit(seen, 280, k) || hit(seen, 281, k)
+        || hit(seen, 282, k) || hit(seen, 283, k) || hit(seen, 284, k) || hit(seen, 285, k) || hit(seen, 286, k) || hit(seen, 287, k)
+        || hit(seen, 288, k) || hit(seen, 289, k) || hit(seen, 290, k) || hit(seen, 291, k) || hit(seen, 292, k) || hit(seen, 293, k)
+        || hit(seen, 294, k) || hit(seen, 295, k) || hit(seen, 296, k) || hit(seen, 297, k) || hit(seen, 298, k) || hit(seen, 299, k)
+        || hit(seen, 300, k) || hit(seen, 301, k) || hit(seen, 302, k) || hit(seen, 303, k) || hit(seen, 304, k) || hit(seen, 305, k)
+        || hit(seen, 306, k) || hit(seen, 307, k) || hit(seen, 308, k) || hit(seen, 309, k) || hit(seen, 310, k) || hit(seen, 311, k)
+        || hit(seen, 312, k) || hit(seen, 313, k) || hit(seen, 314, k) || hit(seen, 315, k) || hit(seen, 316, k) || hit(seen, 317, k)
+        || hit(seen, 318, k) || hit(seen, 319, k) || hit(seen, 320, k) || hit(seen, 321, k) || hit(seen, 322, k) || hit(seen, 323, k)
+        || hit(seen, 324, k) || hit(seen, 325, k) || hit(seen, 326, k) || hit(seen, 327, k) || hit(seen, 328, k) || hit(seen, 329, k)
+        || hit(seen, 330, k) || hit(seen, 331, k) || hit(seen, 332, k) || hit(seen, 333, k) || hit(seen, 334, k) || hit(seen, 335, k)
+        || hit(seen, 336, k) || hit(seen, 337, k) || hit(seen, 338, k) || hit(seen, 339, k) || hit(seen, 340, k) || hit(seen, 341, k)
+        || hit(seen, 342, k) || hit(seen, 343, k) || hit(seen, 344, k) || hit(seen, 345, k) || hit(seen, 346, k) || hit(seen, 347, k)
+        || hit(seen, 348, k) || hit(seen, 349, k) || hit(seen, 350, k) || hit(seen, 351, k) || hit(seen, 352, k) || hit(seen, 353, k)
+        || hit(seen, 354, k) || hit(seen, 355, k) || hit(seen, 356, k) || hit(seen, 357, k) || hit(seen, 358, k) || hit(seen, 359, k)
+        || hit(seen, 360, k) || hit(seen, 361, k) || hit(seen, 362, k) || hit(seen, 363, k) || hit(seen, 364, k) || hit(seen, 365, k)
+        || hit(seen, 366, k) || hit(seen, 367, k) || hit(seen, 368, k) || hit(seen, 369, k) || hit(seen, 370, k) || hit(seen, 371, k)
+        || hit(seen, 372, k) || hit(seen, 373, k) || hit(seen, 374, k) || hit(seen, 375, k) || hit(seen, 376, k) || hit(seen, 377, k)
+        || hit(seen, 378, k) || hit(seen, 379, k) || hit(seen, 380, k) || hit(seen, 381, k) || hit(seen, 382, k) || hit(seen, 383, k)
+        || hit(seen, 384, k) || hit(seen, 385, k) || hit(seen, 386, k) || hit(seen, 387, k) || hit(seen, 388, k) || hit(seen, 389, k)
+        || hit(seen, 390, k) || hit(seen, 391, k) || hit(seen, 392, k) || hit(seen, 393, k) || hit(seen, 394, k) || hit(seen, 395, k)
+        || hit(seen, 396, k) || hit(seen, 397, k) || hit(seen, 398, k) || hit(seen, 399, k) || hit(seen, 400, k) || hit(seen, 401, k)
+        || hit(seen, 402, k) || hit(seen, 403, k) || hit(seen, 404, k) || hit(seen, 405, k) || hit(seen, 406, k) || hit(seen, 407, k)
+        || hit(seen, 408, k) || hit(seen, 409, k) || hit(seen, 410, k) || hit(seen, 411, k) || hit(seen, 412, k) || hit(seen, 413, k)
+        || hit(seen, 414, k) || hit(seen, 415, k) || hit(seen, 416, k) || hit(seen, 417, k) || hit(seen, 418, k) || hit(seen, 419, k)
+        || hit(seen, 420, k) || hit(seen, 421, k) || hit(seen, 422, k) || hit(seen, 423, k) || hit(seen, 424, k) || hit(seen, 425, k)
+        || hit(seen, 426, k) || hit(seen, 427, k) || hit(seen, 428, k) || hit(seen, 429, k) || hit(seen, 430, k) || hit(seen, 431, k)
+        || hit(seen, 432, k) || hit(seen, 433, k) || hit(seen, 434, k) || hit(seen, 435, k) || hit(seen, 436, k) || hit(seen, 437, k)
+        || hit(seen, 438, k) || hit(seen, 439, k) || hit(seen, 440, k) || hit(seen, 441, k) || hit(seen, 442, k) || hit(seen, 443, k)
+        || hit(seen, 444, k) || hit(seen, 445, k) || hit(seen, 446, k) || hit(seen, 447, k) || hit(seen, 448, k) || hit(seen, 449, k)
+        || hit(seen, 450, k) || hit(seen, 451, k) || hit(seen, 452, k) || hit(seen, 453, k) || hit(seen, 454, k) || hit(seen, 455, k)
+        || hit(seen, 456, k) || hit(seen, 457, k) || hit(seen, 458, k) || hit(seen, 459, k) || hit(seen, 460, k) || hit(seen, 461, k)
+        || hit(seen, 462, k) || hit(seen, 463, k) || hit(seen, 464, k) || hit(seen, 465, k) || hit(seen, 466, k) || hit(seen, 467, k)
+        || hit(seen, 468, k) || hit(seen, 469, k) || hit(seen, 470, k) || hit(seen, 471, k) || hit(seen, 472, k) || hit(seen, 473, k)
+        || hit(seen, 474, k) || hit(seen, 475, k) || hit(seen, 476, k) || hit(seen, 477, k) || hit(seen, 478, k) || hit(seen, 479, k)
+        || hit(seen, 480, k) || hit(seen, 481, k) || hit(seen, 482, k) || hit(seen, 483, k) || hit(seen, 484, k) || hit(seen, 485, k)
+        || hit(seen, 486, k) || hit(seen, 487, k) || hit(seen, 488, k) || hit(seen, 489, k) || hit(seen, 490, k) || hit(seen, 491, k)
+        || hit(seen, 492, k) || hit(seen, 493, k) || hit(seen, 494, k) || hit(seen, 495, k) || hit(seen, 496, k) || hit(seen, 497, k)
+        || hit(seen, 498, k) || hit(seen, 499, k) || hit(seen, 500, k) || hit(seen, 501, k) || hit(seen, 502, k) || hit(seen, 503, k)
+        || hit(seen, 504, k) || hit(seen, 505, k) || hit(seen, 506, k) || hit(seen, 507, k) || hit(seen, 508, k) || hit(seen, 509, k)
+        || hit(seen, 510, k) || hit(seen, 511, k) || hit(seen, 512, k) || hit(seen, 513, k) || hit(seen, 514, k) || hit(seen, 515, k)
+        || hit(seen, 516, k) || hit(seen, 517, k) || hit(seen, 518, k) || hit(seen, 519, k) || hit(seen, 520, k) || hit(seen, 521, k)
+        || hit(seen, 522, k) || hit(seen, 523, k) || hit(seen, 524, k) || hit(seen, 525, k) || hit(seen, 526, k) || hit(seen, 527, k)
+        || hit(seen, 528, k) || hit(seen, 529, k) || hit(seen, 530, k) || hit(seen, 531, k) || hit(seen, 532, k) || hit(seen, 533, k)
+        || hit(seen, 534, k) || hit(seen, 535, k) || hit(seen, 536, k) || hit(seen, 537, k) || hit(seen, 538, k) || hit(seen, 539, k)
+        || hit(seen, 540, k) || hit(seen, 541, k) || hit(seen, 542, k) || hit(seen, 543, k) || hit(seen, 544, k) || hit(seen, 545, k)
+        || hit(seen, 546, k) || hit(seen, 547, k) || hit(seen, 548, k) || hit(seen, 549, k) || hit(seen, 550, k) || hit(seen, 551, k)
+        || hit(seen, 552, k) || hit(seen, 553, k) || hit(seen, 554, k) || hit(seen, 555, k) || hit(seen, 556, k) || hit(seen, 557, k)
+        || hit(seen, 558, k) || hit(seen, 559, k) || hit(seen, 560, k) || hit(seen, 561, k) || hit(seen, 562, k) || hit(seen, 563, k)
+        || hit(seen, 564, k) || hit(seen, 565, k) || hit(seen, 566, k) || hit(seen, 567, k) || hit(seen, 568, k) || hit(seen, 569, k)
+        || hit(seen, 570, k) || hit(seen, 571, k) || hit(seen, 572, k) || hit(seen, 573, k) || hit(seen, 574, k) || hit(seen, 575, k)
+        || hit(seen, 576, k) || hit(seen, 577, k) || hit(seen, 578, k) || hit(seen, 579, k) || hit(seen, 580, k) || hit(seen, 581, k)
+        || hit(seen, 582, k) || hit(seen, 583, k) || hit(seen, 584, k) || hit(seen, 585, k) || hit(seen, 586, k) || hit(seen, 587, k)
+        || hit(seen, 588, k) || hit(seen, 589, k) || hit(seen, 590, k) || hit(seen, 591, k) || hit(seen, 592, k) || hit(seen, 593, k)
+        || hit(seen, 594, k) || hit(seen, 595, k) || hit(seen, 596, k) || hit(seen, 597, k) || hit(seen, 598, k) || hit(seen, 599, k)
+        || hit(seen, 600, k) || hit(seen, 601, k) || hit(seen, 602, k) || hit(seen, 603, k) || hit(seen, 604, k) || hit(seen, 605, k)
+        || hit(seen, 606, k) || hit(seen, 607, k) || hit(seen, 608, k) || hit(seen, 609, k) || hit(seen, 610, k) || hit(seen, 611, k)
+        || hit(seen, 612, k) || hit(seen, 613, k) || hit(seen, 614, k) || hit(seen, 615, k) || hit(seen, 616, k) || hit(seen, 617, k)
+        || hit(seen, 618, k) || hit(seen, 619, k) || hit(seen, 620, k) || hit(seen, 621, k) || hit(seen, 622, k) || hit(seen, 623, k)
+        || hit(seen, 624, k) || hit(seen, 625, k) || hit(seen, 626, k) || hit(seen, 627, k) || hit(seen, 628, k) || hit(seen, 629, k)
+        || hit(seen, 630, k) || hit(seen, 631, k) || hit(seen, 632, k) || hit(seen, 633, k) || hit(seen, 634, k) || hit(seen, 635, k)
+        || hit(seen, 636, k) || hit(seen, 637, k) || hit(seen, 638, k) || hit(seen, 639, k) || hit(seen, 640, k) || hit(seen, 641, k)
+        || hit(seen, 642, k) || hit(seen, 643, k) || hit(seen, 644, k) || hit(seen, 645, k) || hit(seen, 646, k) || hit(seen, 647, k)
+        || hit(seen, 648, k) || hit(seen, 649, k) || hit(seen, 650, k) || hit(seen, 651, k) || hit(seen, 652, k) || hit(seen, 653, k)
+        || hit(seen, 654, k) || hit(seen, 655, k) || hit(seen, 656, k) || hit(seen, 657, k) || hit(seen, 658, k) || hit(seen, 659, k)
+        || hit(seen, 660, k) || hit(seen, 661, k) || hit(seen, 662, k) || hit(seen, 663, k) || hit(seen, 664, k) || hit(seen, 665, k)
+        || hit(seen, 666, k) || hit(seen, 667, k) || hit(seen, 668, k) || hit(seen, 669, k) || hit(seen, 670, k) || hit(seen, 671, k)
+        || hit(seen, 672, k) || hit(seen, 673, k) || hit(seen, 674, k) || hit(seen, 675, k) || hit(seen, 676, k) || hit(seen, 677, k)
+        || hit(seen, 678, k) || hit(seen, 679, k) || hit(seen, 680, k) || hit(seen, 681, k) || hit(seen, 682, k) || hit(seen, 683, k)
+        || hit(seen, 684, k) || hit(seen, 685, k) || hit(seen, 686, k) || hit(seen, 687, k) || hit(seen, 688, k) || hit(seen, 689, k)
+        || hit(seen, 690, k) || hit(seen, 691, k) || hit(seen, 692, k) || hit(seen, 693, k) || hit(seen, 694, k) || hit(seen, 695, k)
+        || hit(seen, 696, k) || hit(seen, 697, k) || hit(seen, 698, k) || hit(seen, 699, k) || hit(seen, 700, k) || hit(seen, 701, k)
+        || hit(seen, 702, k) || hit(seen, 703, k) || hit(seen, 704, k) || hit(seen, 705, k) || hit(seen, 706, k) || hit(seen, 707, k)
+        || hit(seen, 708, k) || hit(seen, 709, k) || hit(seen, 710, k) || hit(seen, 711, k) || hit(seen, 712, k) || hit(seen, 713, k)
+        || hit(seen, 714, k) || hit(seen, 715, k) || hit(seen, 716, k) || hit(seen, 717, k) || hit(seen, 718, k) || hit(seen, 719, k)
+        || hit(seen, 720, k) || hit(seen, 721, k) || hit(seen, 722, k) || hit(seen, 723, k) || hit(seen, 724, k) || hit(seen, 725, k)
+        || hit(seen, 726, k) || hit(seen, 727, k) || hit(seen, 728, k) || hit(seen, 729, k) || hit(seen, 730, k) || hit(seen, 731, k)
+        || hit(seen, 732, k) || hit(seen, 733, k) || hit(seen, 734, k) || hit(seen, 735, k) || hit(seen, 736, k) || hit(seen, 737, k)
+        || hit(seen, 738, k) || hit(seen, 739, k) || hit(seen, 740, k) || hit(seen, 741, k) || hit(seen, 742, k) || hit(seen, 743, k)
+        || hit(seen, 744, k) || hit(seen, 745, k) || hit(seen, 746, k) || hit(seen, 747, k) || hit(seen, 748, k) || hit(seen, 749, k)
+        || hit(seen, 750, k) || hit(seen, 751, k) || hit(seen, 752, k) || hit(seen, 753, k) || hit(seen, 754, k) || hit(seen, 755, k)
+        || hit(seen, 756, k) || hit(seen, 757, k) || hit(seen, 758, k) || hit(seen, 759, k) || hit(seen, 760, k) || hit(seen, 761, k)
+        || hit(seen, 762, k) || hit(seen, 763, k) || hit(seen, 764, k) || hit(seen, 765, k) || hit(seen, 766, k) || hit(seen, 767, k)
+        || hit(seen, 768, k) || hit(seen, 769, k) || hit(seen, 770, k) || hit(seen, 771, k) || hit(seen, 772, k) || hit(seen, 773, k)
+        || hit(seen, 774, k) || hit(seen, 775, k) || hit(seen, 776, k) || hit(seen, 777, k) || hit(seen, 778, k) || hit(seen, 779, k)
+        || hit(seen, 780, k) || hit(seen, 781, k) || hit(seen, 782, k) || hit(seen, 783, k) || hit(seen, 784, k) || hit(seen, 785, k)
+        || hit(seen, 786, k) || hit(seen, 787, k) || hit(seen, 788, k) || hit(seen, 789, k) || hit(seen, 790, k) || hit(seen, 791, k)
+        || hit(seen, 792, k) || hit(seen, 793, k) || hit(seen, 794, k) || hit(seen, 795, k) || hit(seen, 796, k) || hit(seen, 797, k)
+        || hit(seen, 798, k) || hit(seen, 799, k) || hit(seen, 800, k) || hit(seen, 801, k) || hit(seen, 802, k) || hit(seen, 803, k)
+        || hit(seen, 804, k) || hit(seen, 805, k) || hit(seen, 806, k) || hit(seen, 807, k) || hit(seen, 808, k) || hit(seen, 809, k)
+        || hit(seen, 810, k) || hit(seen, 811, k) || hit(seen, 812, k) || hit(seen, 813, k) || hit(seen, 814, k) || hit(seen, 815, k)
+        || hit(seen, 816, k) || hit(seen, 817, k) || hit(seen, 818, k) || hit(seen, 819, k) || hit(seen, 820, k) || hit(seen, 821, k)
+        || hit(seen, 822, k) || hit(seen, 823, k) || hit(seen, 824, k) || hit(seen, 825, k) || hit(seen, 826, k) || hit(seen, 827, k)
+        || hit(seen, 828, k) || hit(seen, 829, k) || hit(seen, 830, k) || hit(seen, 831, k) || hit(seen, 832, k) || hit(seen, 833, k)
+        || hit(seen, 834, k) || hit(seen, 835, k) || hit(seen, 836, k) || hit(seen, 837, k) || hit(seen, 838, k) || hit(seen, 839, k)
+        || hit(seen, 840, k) || hit(seen, 841, k) || hit(seen, 842, k) || hit(seen, 843, k) || hit(seen, 844, k) || hit(seen, 845, k)
+        || hit(seen, 846, k) || hit(seen, 847, k) || hit(seen, 848, k) || hit(seen, 849, k) || hit(seen, 850, k) || hit(seen, 851, k)
+        || hit(seen, 852, k) || hit(seen, 853, k) || hit(seen, 854, k) || hit(seen, 855, k) || hit(seen, 856, k) || hit(seen, 857, k)
+        || hit(seen, 858, k) || hit(seen, 859, k) || hit(seen, 860, k) || hit(seen, 861, k) || hit(seen, 862, k) || hit(seen, 863, k)
+        || hit(seen, 864, k) || hit(seen, 865, k) || hit(seen, 866, k) || hit(seen, 867, k) || hit(seen, 868, k) || hit(seen, 869, k)
+        || hit(seen, 870, k) || hit(seen, 871, k) || hit(seen, 872, k) || hit(seen, 873, k) || hit(seen, 874, k) || hit(seen, 875, k)
+        || hit(seen, 876, k) || hit(seen, 877, k) || hit(seen, 878, k) || hit(seen, 879, k) || hit(seen, 880, k) || hit(seen, 881, k)
+        || hit(seen, 882, k) || hit(seen, 883, k) || hit(seen, 884, k) || hit(seen, 885, k) || hit(seen, 886, k) || hit(seen, 887, k)
+        || hit(seen, 888, k) || hit(seen, 889, k) || hit(seen, 890, k) || hit(seen, 891, k) || hit(seen, 892, k) || hit(seen, 893, k)
+        || hit(seen, 894, k) || hit(seen, 895, k) || hit(seen, 896, k) || hit(seen, 897, k) || hit(seen, 898, k) || hit(seen, 899, k);
+}
+
+bool all_miss(List<int> seen, int k) {
+    return miss(seen, 0, k) && miss(seen, 1, k) && miss(seen, 2, k) && miss(seen, 3, k) && miss(seen, 4, k) && miss(seen, 5, k)
+        && miss(seen, 6, k) && miss(seen, 7, k) && miss(seen, 8, k) && miss(seen, 9, k) && miss(seen, 10, k) && miss(seen, 11, k)
+        && miss(seen, 12, k) && miss(seen, 13, k) && miss(seen, 14, k) && miss(seen, 15, k) && miss(seen, 16, k) && miss(seen, 17, k)
+        && miss(seen, 18, k) && miss(seen, 19, k) && miss(seen, 20, k) && miss(seen, 21, k) && miss(seen, 22, k) && miss(seen, 23, k)
+        && miss(seen, 24, k) && miss(seen, 25, k) && miss(seen, 26, k) && miss(seen, 27, k) && miss(seen, 28, k) && miss(seen, 29, k)
+        && miss(seen, 30, k) && miss(seen, 31, k) && miss(seen, 32, k) && miss(seen, 33, k) && miss(seen, 34, k) && miss(seen, 35, k)
+        && miss(seen, 36, k) && miss(seen, 37, k) && miss(seen, 38, k) && miss(seen, 39, k) && miss(seen, 40, k) && miss(seen, 41, k)
+        && miss(seen, 42, k) && miss(seen, 43, k) && miss(seen, 44, k) && miss(seen, 45, k) && miss(seen, 46, k) && miss(seen, 47, k)
+        && miss(seen, 48, k) && miss(seen, 49, k) && miss(seen, 50, k) && miss(seen, 51, k) && miss(seen, 52, k) && miss(seen, 53, k)
+        && miss(seen, 54, k) && miss(seen, 55, k) && miss(seen, 56, k) && miss(seen, 57, k) && miss(seen, 58, k) && miss(seen, 59, k)
+        && miss(seen, 60, k) && miss(seen, 61, k) && miss(seen, 62, k) && miss(seen, 63, k) && miss(seen, 64, k) && miss(seen, 65, k)
+        && miss(seen, 66, k) && miss(seen, 67, k) && miss(seen, 68, k) && miss(seen, 69, k) && miss(seen, 70, k) && miss(seen, 71, k)
+        && miss(seen, 72, k) && miss(seen, 73, k) && miss(seen, 74, k) && miss(seen, 75, k) && miss(seen, 76, k) && miss(seen, 77, k)
+        && miss(seen, 78, k) && miss(seen, 79, k) && miss(seen, 80, k) && miss(seen, 81, k) && miss(seen, 82, k) && miss(seen, 83, k)
+        && miss(seen, 84, k) && miss(seen, 85, k) && miss(seen, 86, k) && miss(seen, 87, k) && miss(seen, 88, k) && miss(seen, 89, k)
+        && miss(seen, 90, k) && miss(seen, 91, k) && miss(seen, 92, k) && miss(seen, 93, k) && miss(seen, 94, k) && miss(seen, 95, k)
+        && miss(seen, 96, k) && miss(seen, 97, k) && miss(seen, 98, k) && miss(seen, 99, k) && miss(seen, 100, k) && miss(seen, 101, k)
+        && miss(seen, 102, k) && miss(seen, 103, k) && miss(seen, 104, k) && miss(seen, 105, k) && miss(seen, 106, k) && miss(seen, 107, k)
+        && miss(seen, 108, k) && miss(seen, 109, k) && miss(seen, 110, k) && miss(seen, 111, k) && miss(seen, 112, k) && miss(seen, 113, k)
+        && miss(seen, 114, k) && miss(seen, 115, k) && miss(seen, 116, k) && miss(seen, 117, k) && miss(seen, 118, k) && miss(seen, 119, k)
+        && miss(seen, 120, k) && miss(seen, 121, k) && miss(seen, 122, k) && miss(seen, 123, k) && miss(seen, 124, k) && miss(seen, 125, k)
+        && miss(seen, 126, k) && miss(seen, 127, k) && miss(seen, 128, k) && miss(seen, 129, k) && miss(seen, 130, k) && miss(seen, 131, k)
+        && miss(seen, 132, k) && miss(seen, 133, k) && miss(seen, 134, k) && miss(seen, 135, k) && miss(seen, 136, k) && miss(seen, 137, k)
+        && miss(seen, 138, k) && miss(seen, 139, k) && miss(seen, 140, k) && miss(seen, 141, k) && miss(seen, 142, k) && miss(seen, 143, k)
+        && miss(seen, 144, k) && miss(seen, 145, k) && miss(seen, 146, k) && miss(seen, 147, k) && miss(seen, 148, k) && miss(seen, 149, k)
+        && miss(seen, 150, k) && miss(seen, 151, k) && miss(seen, 152, k) && miss(seen, 153, k) && miss(seen, 154, k) && miss(seen, 155, k)
+        && miss(seen, 156, k) && miss(seen, 157, k) && miss(seen, 158, k) && miss(seen, 159, k) && miss(seen, 160, k) && miss(seen, 161, k)
+        && miss(seen, 162, k) && miss(seen, 163, k) && miss(seen, 164, k) && miss(seen, 165, k) && miss(seen, 166, k) && miss(seen, 167, k)
+        && miss(seen, 168, k) && miss(seen, 169, k) && miss(seen, 170, k) && miss(seen, 171, k) && miss(seen, 172, k) && miss(seen, 173, k)
+        && miss(seen, 174, k) && miss(seen, 175, k) && miss(seen, 176, k) && miss(seen, 177, k) && miss(seen, 178, k) && miss(seen, 179, k)
+        && miss(seen, 180, k) && miss(seen, 181, k) && miss(seen, 182, k) && miss(seen, 183, k) && miss(seen, 184, k) && miss(seen, 185, k)
+        && miss(seen, 186, k) && miss(seen, 187, k) && miss(seen, 188, k) && miss(seen, 189, k) && miss(seen, 190, k) && miss(seen, 191, k)
+        && miss(seen, 192, k) && miss(seen, 193, k) && miss(seen, 194, k) && miss(seen, 195, k) && miss(seen, 196, k) && miss(seen, 197, k)
+        && miss(seen, 198, k) && miss(seen, 199, k) && miss(seen, 200, k) && miss(seen, 201, k) && miss(seen, 202, k) && miss(seen, 203, k)
+        && miss(seen, 204, k) && miss(seen, 205, k) && miss(seen, 206, k) && miss(seen, 207, k) && miss(seen, 208, k) && miss(seen, 209, k)
+        && miss(seen, 210, k) && miss(seen, 211, k) && miss(seen, 212, k) && miss(seen, 213, k) && miss(seen, 214, k) && miss(seen, 215, k)
+        && miss(seen, 216, k) && miss(seen, 217, k) && miss(seen, 218, k) && miss(seen, 219, k) && miss(seen, 220, k) && miss(seen, 221, k)
+        && miss(seen, 222, k) && miss(seen, 223, k) && miss(seen, 224, k) && miss(seen, 225, k) && miss(seen, 226, k) && miss(seen, 227, k)
+        && miss(seen, 228, k) && miss(seen, 229, k) && miss(seen, 230, k) && miss(seen, 231, k) && miss(seen, 232, k) && miss(seen, 233, k)
+        && miss(seen, 234, k) && miss(seen, 235, k) && miss(seen, 236, k) && miss(seen, 237, k) && miss(seen, 238, k) && miss(seen, 239, k)
+        && miss(seen, 240, k) && miss(seen, 241, k) && miss(seen, 242, k) && miss(seen, 243, k) && miss(seen, 244, k) && miss(seen, 245, k)
+        && miss(seen, 246, k) && miss(seen, 247, k) && miss(seen, 248, k) && miss(seen, 249, k) && miss(seen, 250, k) && miss(seen, 251, k)
+        && miss(seen, 252, k) && miss(seen, 253, k) && miss(seen, 254, k) && miss(seen, 255, k) && miss(seen, 256, k) && miss(seen, 257, k)
+        && miss(seen, 258, k) && miss(seen, 259, k) && miss(seen, 260, k) && miss(seen, 261, k) && miss(seen, 262, k) && miss(seen, 263, k)
+        && miss(seen, 264, k) && miss(seen, 265, k) && miss(seen, 266, k) && miss(seen, 267, k) && miss(seen, 268, k) && miss(seen, 269, k)
+        && miss(seen, 270, k) && miss(seen, 271, k) && miss(seen, 272, k) && miss(seen, 273, k) && miss(seen, 274, k) && miss(seen, 275, k)
+        && miss(seen, 276, k) && miss(seen, 277, k) && miss(seen, 278, k) && miss(seen, 279, k) && miss(seen, 280, k) && miss(seen, 281, k)
+        && miss(seen, 282, k) && miss(seen, 283, k) && miss(seen, 284, k) && miss(seen, 285, k) && miss(seen, 286, k) && miss(seen, 287, k)
+        && miss(seen, 288, k) && miss(seen, 289, k) && miss(seen, 290, k) && miss(seen, 291, k) && miss(seen, 292, k) && miss(seen, 293, k)
+        && miss(seen, 294, k) && miss(seen, 295, k) && miss(seen, 296, k) && miss(seen, 297, k) && miss(seen, 298, k) && miss(seen, 299, k)
+        && miss(seen, 300, k) && miss(seen, 301, k) && miss(seen, 302, k) && miss(seen, 303, k) && miss(seen, 304, k) && miss(seen, 305, k)
+        && miss(seen, 306, k) && miss(seen, 307, k) && miss(seen, 308, k) && miss(seen, 309, k) && miss(seen, 310, k) && miss(seen, 311, k)
+        && miss(seen, 312, k) && miss(seen, 313, k) && miss(seen, 314, k) && miss(seen, 315, k) && miss(seen, 316, k) && miss(seen, 317, k)
+        && miss(seen, 318, k) && miss(seen, 319, k) && miss(seen, 320, k) && miss(seen, 321, k) && miss(seen, 322, k) && miss(seen, 323, k)
+        && miss(seen, 324, k) && miss(seen, 325, k) && miss(seen, 326, k) && miss(seen, 327, k) && miss(seen, 328, k) && miss(seen, 329, k)
+        && miss(seen, 330, k) && miss(seen, 331, k) && miss(seen, 332, k) && miss(seen, 333, k) && miss(seen, 334, k) && miss(seen, 335, k)
+        && miss(seen, 336, k) && miss(seen, 337, k) && miss(seen, 338, k) && miss(seen, 339, k) && miss(seen, 340, k) && miss(seen, 341, k)
+        && miss(seen, 342, k) && miss(seen, 343, k) && miss(seen, 344, k) && miss(seen, 345, k) && miss(seen, 346, k) && miss(seen, 347, k)
+        && miss(seen, 348, k) && miss(seen, 349, k) && miss(seen, 350, k) && miss(seen, 351, k) && miss(seen, 352, k) && miss(seen, 353, k)
+        && miss(seen, 354, k) && miss(seen, 355, k) && miss(seen, 356, k) && miss(seen, 357, k) && miss(seen, 358, k) && miss(seen, 359, k)
+        && miss(seen, 360, k) && miss(seen, 361, k) && miss(seen, 362, k) && miss(seen, 363, k) && miss(seen, 364, k) && miss(seen, 365, k)
+        && miss(seen, 366, k) && miss(seen, 367, k) && miss(seen, 368, k) && miss(seen, 369, k) && miss(seen, 370, k) && miss(seen, 371, k)
+        && miss(seen, 372, k) && miss(seen, 373, k) && miss(seen, 374, k) && miss(seen, 375, k) && miss(seen, 376, k) && miss(seen, 377, k)
+        && miss(seen, 378, k) && miss(seen, 379, k) && miss(seen, 380, k) && miss(seen, 381, k) && miss(seen, 382, k) && miss(seen, 383, k)
+        && miss(seen, 384, k) && miss(seen, 385, k) && miss(seen, 386, k) && miss(seen, 387, k) && miss(seen, 388, k) && miss(seen, 389, k)
+        && miss(seen, 390, k) && miss(seen, 391, k) && miss(seen, 392, k) && miss(seen, 393, k) && miss(seen, 394, k) && miss(seen, 395, k)
+        && miss(seen, 396, k) && miss(seen, 397, k) && miss(seen, 398, k) && miss(seen, 399, k) && miss(seen, 400, k) && miss(seen, 401, k)
+        && miss(seen, 402, k) && miss(seen, 403, k) && miss(seen, 404, k) && miss(seen, 405, k) && miss(seen, 406, k) && miss(seen, 407, k)
+        && miss(seen, 408, k) && miss(seen, 409, k) && miss(seen, 410, k) && miss(seen, 411, k) && miss(seen, 412, k) && miss(seen, 413, k)
+        && miss(seen, 414, k) && miss(seen, 415, k) && miss(seen, 416, k) && miss(seen, 417, k) && miss(seen, 418, k) && miss(seen, 419, k)
+        && miss(seen, 420, k) && miss(seen, 421, k) && miss(seen, 422, k) && miss(seen, 423, k) && miss(seen, 424, k) && miss(seen, 425, k)
+        && miss(seen, 426, k) && miss(seen, 427, k) && miss(seen, 428, k) && miss(seen, 429, k) && miss(seen, 430, k) && miss(seen, 431, k)
+        && miss(seen, 432, k) && miss(seen, 433, k) && miss(seen, 434, k) && miss(seen, 435, k) && miss(seen, 436, k) && miss(seen, 437, k)
+        && miss(seen, 438, k) && miss(seen, 439, k) && miss(seen, 440, k) && miss(seen, 441, k) && miss(seen, 442, k) && miss(seen, 443, k)
+        && miss(seen, 444, k) && miss(seen, 445, k) && miss(seen, 446, k) && miss(seen, 447, k) && miss(seen, 448, k) && miss(seen, 449, k)
+        && miss(seen, 450, k) && miss(seen, 451, k) && miss(seen, 452, k) && miss(seen, 453, k) && miss(seen, 454, k) && miss(seen, 455, k)
+        && miss(seen, 456, k) && miss(seen, 457, k) && miss(seen, 458, k) && miss(seen, 459, k) && miss(seen, 460, k) && miss(seen, 461, k)
+        && miss(seen, 462, k) && miss(seen, 463, k) && miss(seen, 464, k) && miss(seen, 465, k) && miss(seen, 466, k) && miss(seen, 467, k)
+        && miss(seen, 468, k) && miss(seen, 469, k) && miss(seen, 470, k) && miss(seen, 471, k) && miss(seen, 472, k) && miss(seen, 473, k)
+        && miss(seen, 474, k) && miss(seen, 475, k) && miss(seen, 476, k) && miss(seen, 477, k) && miss(seen, 478, k) && miss(seen, 479, k)
+        && miss(seen, 480, k) && miss(seen, 481, k) && miss(seen, 482, k) && miss(seen, 483, k) && miss(seen, 484, k) && miss(seen, 485, k)
+        && miss(seen, 486, k) && miss(seen, 487, k) && miss(seen, 488, k) && miss(seen, 489, k) && miss(seen, 490, k) && miss(seen, 491, k)
+        && miss(seen, 492, k) && miss(seen, 493, k) && miss(seen, 494, k) && miss(seen, 495, k) && miss(seen, 496, k) && miss(seen, 497, k)
+        && miss(seen, 498, k) && miss(seen, 499, k) && miss(seen, 500, k) && miss(seen, 501, k) && miss(seen, 502, k) && miss(seen, 503, k)
+        && miss(seen, 504, k) && miss(seen, 505, k) && miss(seen, 506, k) && miss(seen, 507, k) && miss(seen, 508, k) && miss(seen, 509, k)
+        && miss(seen, 510, k) && miss(seen, 511, k) && miss(seen, 512, k) && miss(seen, 513, k) && miss(seen, 514, k) && miss(seen, 515, k)
+        && miss(seen, 516, k) && miss(seen, 517, k) && miss(seen, 518, k) && miss(seen, 519, k) && miss(seen, 520, k) && miss(seen, 521, k)
+        && miss(seen, 522, k) && miss(seen, 523, k) && miss(seen, 524, k) && miss(seen, 525, k) && miss(seen, 526, k) && miss(seen, 527, k)
+        && miss(seen, 528, k) && miss(seen, 529, k) && miss(seen, 530, k) && miss(seen, 531, k) && miss(seen, 532, k) && miss(seen, 533, k)
+        && miss(seen, 534, k) && miss(seen, 535, k) && miss(seen, 536, k) && miss(seen, 537, k) && miss(seen, 538, k) && miss(seen, 539, k)
+        && miss(seen, 540, k) && miss(seen, 541, k) && miss(seen, 542, k) && miss(seen, 543, k) && miss(seen, 544, k) && miss(seen, 545, k)
+        && miss(seen, 546, k) && miss(seen, 547, k) && miss(seen, 548, k) && miss(seen, 549, k) && miss(seen, 550, k) && miss(seen, 551, k)
+        && miss(seen, 552, k) && miss(seen, 553, k) && miss(seen, 554, k) && miss(seen, 555, k) && miss(seen, 556, k) && miss(seen, 557, k)
+        && miss(seen, 558, k) && miss(seen, 559, k) && miss(seen, 560, k) && miss(seen, 561, k) && miss(seen, 562, k) && miss(seen, 563, k)
+        && miss(seen, 564, k) && miss(seen, 565, k) && miss(seen, 566, k) && miss(seen, 567, k) && miss(seen, 568, k) && miss(seen, 569, k)
+        && miss(seen, 570, k) && miss(seen, 571, k) && miss(seen, 572, k) && miss(seen, 573, k) && miss(seen, 574, k) && miss(seen, 575, k)
+        && miss(seen, 576, k) && miss(seen, 577, k) && miss(seen, 578, k) && miss(seen, 579, k) && miss(seen, 580, k) && miss(seen, 581, k)
+        && miss(seen, 582, k) && miss(seen, 583, k) && miss(seen, 584, k) && miss(seen, 585, k) && miss(seen, 586, k) && miss(seen, 587, k)
+        && miss(seen, 588, k) && miss(seen, 589, k) && miss(seen, 590, k) && miss(seen, 591, k) && miss(seen, 592, k) && miss(seen, 593, k)
+        && miss(seen, 594, k) && miss(seen, 595, k) && miss(seen, 596, k) && miss(seen, 597, k) && miss(seen, 598, k) && miss(seen, 599, k)
+        && miss(seen, 600, k) && miss(seen, 601, k) && miss(seen, 602, k) && miss(seen, 603, k) && miss(seen, 604, k) && miss(seen, 605, k)
+        && miss(seen, 606, k) && miss(seen, 607, k) && miss(seen, 608, k) && miss(seen, 609, k) && miss(seen, 610, k) && miss(seen, 611, k)
+        && miss(seen, 612, k) && miss(seen, 613, k) && miss(seen, 614, k) && miss(seen, 615, k) && miss(seen, 616, k) && miss(seen, 617, k)
+        && miss(seen, 618, k) && miss(seen, 619, k) && miss(seen, 620, k) && miss(seen, 621, k) && miss(seen, 622, k) && miss(seen, 623, k)
+        && miss(seen, 624, k) && miss(seen, 625, k) && miss(seen, 626, k) && miss(seen, 627, k) && miss(seen, 628, k) && miss(seen, 629, k)
+        && miss(seen, 630, k) && miss(seen, 631, k) && miss(seen, 632, k) && miss(seen, 633, k) && miss(seen, 634, k) && miss(seen, 635, k)
+        && miss(seen, 636, k) && miss(seen, 637, k) && miss(seen, 638, k) && miss(seen, 639, k) && miss(seen, 640, k) && miss(seen, 641, k)
+        && miss(seen, 642, k) && miss(seen, 643, k) && miss(seen, 644, k) && miss(seen, 645, k) && miss(seen, 646, k) && miss(seen, 647, k)
+        && miss(seen, 648, k) && miss(seen, 649, k) && miss(seen, 650, k) && miss(seen, 651, k) && miss(seen, 652, k) && miss(seen, 653, k)
+        && miss(seen, 654, k) && miss(seen, 655, k) && miss(seen, 656, k) && miss(seen, 657, k) && miss(seen, 658, k) && miss(seen, 659, k)
+        && miss(seen, 660, k) && miss(seen, 661, k) && miss(seen, 662, k) && miss(seen, 663, k) && miss(seen, 664, k) && miss(seen, 665, k)
+        && miss(seen, 666, k) && miss(seen, 667, k) && miss(seen, 668, k) && miss(seen, 669, k) && miss(seen, 670, k) && miss(seen, 671, k)
+        && miss(seen, 672, k) && miss(seen, 673, k) && miss(seen, 674, k) && miss(seen, 675, k) && miss(seen, 676, k) && miss(seen, 677, k)
+        && miss(seen, 678, k) && miss(seen, 679, k) && miss(seen, 680, k) && miss(seen, 681, k) && miss(seen, 682, k) && miss(seen, 683, k)
+        && miss(seen, 684, k) && miss(seen, 685, k) && miss(seen, 686, k) && miss(seen, 687, k) && miss(seen, 688, k) && miss(seen, 689, k)
+        && miss(seen, 690, k) && miss(seen, 691, k) && miss(seen, 692, k) && miss(seen, 693, k) && miss(seen, 694, k) && miss(seen, 695, k)
+        && miss(seen, 696, k) && miss(seen, 697, k) && miss(seen, 698, k) && miss(seen, 699, k) && miss(seen, 700, k) && miss(seen, 701, k)
+        && miss(seen, 702, k) && miss(seen, 703, k) && miss(seen, 704, k) && miss(seen, 705, k) && miss(seen, 706, k) && miss(seen, 707, k)
+        && miss(seen, 708, k) && miss(seen, 709, k) && miss(seen, 710, k) && miss(seen, 711, k) && miss(seen, 712, k) && miss(seen, 713, k)
+        && miss(seen, 714, k) && miss(seen, 715, k) && miss(seen, 716, k) && miss(seen, 717, k) && miss(seen, 718, k) && miss(seen, 719, k)
+        && miss(seen, 720, k) && miss(seen, 721, k) && miss(seen, 722, k) && miss(seen, 723, k) && miss(seen, 724, k) && miss(seen, 725, k)
+        && miss(seen, 726, k) && miss(seen, 727, k) && miss(seen, 728, k) && miss(seen, 729, k) && miss(seen, 730, k) && miss(seen, 731, k)
+        && miss(seen, 732, k) && miss(seen, 733, k) && miss(seen, 734, k) && miss(seen, 735, k) && miss(seen, 736, k) && miss(seen, 737, k)
+        && miss(seen, 738, k) && miss(seen, 739, k) && miss(seen, 740, k) && miss(seen, 741, k) && miss(seen, 742, k) && miss(seen, 743, k)
+        && miss(seen, 744, k) && miss(seen, 745, k) && miss(seen, 746, k) && miss(seen, 747, k) && miss(seen, 748, k) && miss(seen, 749, k)
+        && miss(seen, 750, k) && miss(seen, 751, k) && miss(seen, 752, k) && miss(seen, 753, k) && miss(seen, 754, k) && miss(seen, 755, k)
+        && miss(seen, 756, k) && miss(seen, 757, k) && miss(seen, 758, k) && miss(seen, 759, k) && miss(seen, 760, k) && miss(seen, 761, k)
+        && miss(seen, 762, k) && miss(seen, 763, k) && miss(seen, 764, k) && miss(seen, 765, k) && miss(seen, 766, k) && miss(seen, 767, k)
+        && miss(seen, 768, k) && miss(seen, 769, k) && miss(seen, 770, k) && miss(seen, 771, k) && miss(seen, 772, k) && miss(seen, 773, k)
+        && miss(seen, 774, k) && miss(seen, 775, k) && miss(seen, 776, k) && miss(seen, 777, k) && miss(seen, 778, k) && miss(seen, 779, k)
+        && miss(seen, 780, k) && miss(seen, 781, k) && miss(seen, 782, k) && miss(seen, 783, k) && miss(seen, 784, k) && miss(seen, 785, k)
+        && miss(seen, 786, k) && miss(seen, 787, k) && miss(seen, 788, k) && miss(seen, 789, k) && miss(seen, 790, k) && miss(seen, 791, k)
+        && miss(seen, 792, k) && miss(seen, 793, k) && miss(seen, 794, k) && miss(seen, 795, k) && miss(seen, 796, k) && miss(seen, 797, k)
+        && miss(seen, 798, k) && miss(seen, 799, k) && miss(seen, 800, k) && miss(seen, 801, k) && miss(seen, 802, k) && miss(seen, 803, k)
+        && miss(seen, 804, k) && miss(seen, 805, k) && miss(seen, 806, k) && miss(seen, 807, k) && miss(seen, 808, k) && miss(seen, 809, k)
+        && miss(seen, 810, k) && miss(seen, 811, k) && miss(seen, 812, k) && miss(seen, 813, k) && miss(seen, 814, k) && miss(seen, 815, k)
+        && miss(seen, 816, k) && miss(seen, 817, k) && miss(seen, 818, k) && miss(seen, 819, k) && miss(seen, 820, k) && miss(seen, 821, k)
+        && miss(seen, 822, k) && miss(seen, 823, k) && miss(seen, 824, k) && miss(seen, 825, k) && miss(seen, 826, k) && miss(seen, 827, k)
+        && miss(seen, 828, k) && miss(seen, 829, k) && miss(seen, 830, k) && miss(seen, 831, k) && miss(seen, 832, k) && miss(seen, 833, k)
+        && miss(seen, 834, k) && miss(seen, 835, k) && miss(seen, 836, k) && miss(seen, 837, k) && miss(seen, 838, k) && miss(seen, 839, k)
+        && miss(seen, 840, k) && miss(seen, 841, k) && miss(seen, 842, k) && miss(seen, 843, k) && miss(seen, 844, k) && miss(seen, 845, k)
+        && miss(seen, 846, k) && miss(seen, 847, k) && miss(seen, 848, k) && miss(seen, 849, k) && miss(seen, 850, k) && miss(seen, 851, k)
+        && miss(seen, 852, k) && miss(seen, 853, k) && miss(seen, 854, k) && miss(seen, 855, k) && miss(seen, 856, k) && miss(seen, 857, k)
+        && miss(seen, 858, k) && miss(seen, 859, k) && miss(seen, 860, k) && miss(seen, 861, k) && miss(seen, 862, k) && miss(seen, 863, k)
+        && miss(seen, 864, k) && miss(seen, 865, k) && miss(seen, 866, k) && miss(seen, 867, k) && miss(seen, 868, k) && miss(seen, 869, k)
+        && miss(seen, 870, k) && miss(seen, 871, k) && miss(seen, 872, k) && miss(seen, 873, k) && miss(seen, 874, k) && miss(seen, 875, k)
+        && miss(seen, 876, k) && miss(seen, 877, k) && miss(seen, 878, k) && miss(seen, 879, k) && miss(seen, 880, k) && miss(seen, 881, k)
+        && miss(seen, 882, k) && miss(seen, 883, k) && miss(seen, 884, k) && miss(seen, 885, k) && miss(seen, 886, k) && miss(seen, 887, k)
+        && miss(seen, 888, k) && miss(seen, 889, k) && miss(seen, 890, k) && miss(seen, 891, k) && miss(seen, 892, k) && miss(seen, 893, k)
+        && miss(seen, 894, k) && miss(seen, 895, k) && miss(seen, 896, k) && miss(seen, 897, k) && miss(seen, 898, k) && miss(seen, 899, k);
+}
+
+int sum(List<int> seen) {
+    return val(seen, 0, 0) + val(seen, 1, 1) + val(seen, 2, 2) + val(seen, 3, 3) + val(seen, 4, 4) + val(seen, 5, 5)
+        + val(seen, 6, 6) + val(seen, 7, 7) + val(seen, 8, 8) + val(seen, 9, 9) + val(seen, 10, 10) + val(seen, 11, 11)
+        + val(seen, 12, 12) + val(seen, 13, 13) + val(seen, 14, 14) + val(seen, 15, 15) + val(seen, 16, 16) + val(seen, 17, 17)
+        + val(seen, 18, 18) + val(seen, 19, 19) + val(seen, 20, 20) + val(seen, 21, 21) + val(seen, 22, 22) + val(seen, 23, 23)
+        + val(seen, 24, 24) + val(seen, 25, 25) + val(seen, 26, 26) + val(seen, 27, 27) + val(seen, 28, 28) + val(seen, 29, 29)
+        + val(seen, 30, 30) + val(seen, 31, 31) + val(seen, 32, 32) + val(seen, 33, 33) + val(seen, 34, 34) + val(seen, 35, 35)
+        + val(seen, 36, 36) + val(seen, 37, 37) + val(seen, 38, 38) + val(seen, 39, 39) + val(seen, 40, 40) + val(seen, 41, 41)
+        + val(seen, 42, 42) + val(seen, 43, 43) + val(seen, 44, 44) + val(seen, 45, 45) + val(seen, 46, 46) + val(seen, 47, 47)
+        + val(seen, 48, 48) + val(seen, 49, 49) + val(seen, 50, 50) + val(seen, 51, 51) + val(seen, 52, 52) + val(seen, 53, 53)
+        + val(seen, 54, 54) + val(seen, 55, 55) + val(seen, 56, 56) + val(seen, 57, 57) + val(seen, 58, 58) + val(seen, 59, 59)
+        + val(seen, 60, 60) + val(seen, 61, 61) + val(seen, 62, 62) + val(seen, 63, 63) + val(seen, 64, 64) + val(seen, 65, 65)
+        + val(seen, 66, 66) + val(seen, 67, 67) + val(seen, 68, 68) + val(seen, 69, 69) + val(seen, 70, 70) + val(seen, 71, 71)
+        + val(seen, 72, 72) + val(seen, 73, 73) + val(seen, 74, 74) + val(seen, 75, 75) + val(seen, 76, 76) + val(seen, 77, 77)
+        + val(seen, 78, 78) + val(seen, 79, 79) + val(seen, 80, 80) + val(seen, 81, 81) + val(seen, 82, 82) + val(seen, 83, 83)
+        + val(seen, 84, 84) + val(seen, 85, 85) + val(seen, 86, 86) + val(seen, 87, 87) + val(seen, 88, 88) + val(seen, 89, 89)
+        + val(seen, 90, 90) + val(seen, 91, 91) + val(seen, 92, 92) + val(seen, 93, 93) + val(seen, 94, 94) + val(seen, 95, 95)
+        + val(seen, 96, 96) + val(seen, 97, 97) + val(seen, 98, 98) + val(seen, 99, 99) + val(seen, 100, 100) + val(seen, 101, 101)
+        + val(seen, 102, 102) + val(seen, 103, 103) + val(seen, 104, 104) + val(seen, 105, 105) + val(seen, 106, 106) + val(seen, 107, 107)
+        + val(seen, 108, 108) + val(seen, 109, 109) + val(seen, 110, 110) + val(seen, 111, 111) + val(seen, 112, 112) + val(seen, 113, 113)
+        + val(seen, 114, 114) + val(seen, 115, 115) + val(seen, 116, 116) + val(seen, 117, 117) + val(seen, 118, 118) + val(seen, 119, 119)
+        + val(seen, 120, 120) + val(seen, 121, 121) + val(seen, 122, 122) + val(seen, 123, 123) + val(seen, 124, 124) + val(seen, 125, 125)
+        + val(seen, 126, 126) + val(seen, 127, 127) + val(seen, 128, 128) + val(seen, 129, 129) + val(seen, 130, 130) + val(seen, 131, 131)
+        + val(seen, 132, 132) + val(seen, 133, 133) + val(seen, 134, 134) + val(seen, 135, 135) + val(seen, 136, 136) + val(seen, 137, 137)
+        + val(seen, 138, 138) + val(seen, 139, 139) + val(seen, 140, 140) + val(seen, 141, 141) + val(seen, 142, 142) + val(seen, 143, 143)
+        + val(seen, 144, 144) + val(seen, 145, 145) + val(seen, 146, 146) + val(seen, 147, 147) + val(seen, 148, 148) + val(seen, 149, 149)
+        + val(seen, 150, 150) + val(seen, 151, 151) + val(seen, 152, 152) + val(seen, 153, 153) + val(seen, 154, 154) + val(seen, 155, 155)
+        + val(seen, 156, 156) + val(seen, 157, 157) + val(seen, 158, 158) + val(seen, 159, 159) + val(seen, 160, 160) + val(seen, 161, 161)
+        + val(seen, 162, 162) + val(seen, 163, 163) + val(seen, 164, 164) + val(seen, 165, 165) + val(seen, 166, 166) + val(seen, 167, 167)
+        + val(seen, 168, 168) + val(seen, 169, 169) + val(seen, 170, 170) + val(seen, 171, 171) + val(seen, 172, 172) + val(seen, 173, 173)
+        + val(seen, 174, 174) + val(seen, 175, 175) + val(seen, 176, 176) + val(seen, 177, 177) + val(seen, 178, 178) + val(seen, 179, 179)
+        + val(seen, 180, 180) + val(seen, 181, 181) + val(seen, 182, 182) + val(seen, 183, 183) + val(seen, 184, 184) + val(seen, 185, 185)
+        + val(seen, 186, 186) + val(seen, 187, 187) + val(seen, 188, 188) + val(seen, 189, 189) + val(seen, 190, 190) + val(seen, 191, 191)
+        + val(seen, 192, 192) + val(seen, 193, 193) + val(seen, 194, 194) + val(seen, 195, 195) + val(seen, 196, 196) + val(seen, 197, 197)
+        + val(seen, 198, 198) + val(seen, 199, 199) + val(seen, 200, 200) + val(seen, 201, 201) + val(seen, 202, 202) + val(seen, 203, 203)
+        + val(seen, 204, 204) + val(seen, 205, 205) + val(seen, 206, 206) + val(seen, 207, 207) + val(seen, 208, 208) + val(seen, 209, 209)
+        + val(seen, 210, 210) + val(seen, 211, 211) + val(seen, 212, 212) + val(seen, 213, 213) + val(seen, 214, 214) + val(seen, 215, 215)
+        + val(seen, 216, 216) + val(seen, 217, 217) + val(seen, 218, 218) + val(seen, 219, 219) + val(seen, 220, 220) + val(seen, 221, 221)
+        + val(seen, 222, 222) + val(seen, 223, 223) + val(seen, 224, 224) + val(seen, 225, 225) + val(seen, 226, 226) + val(seen, 227, 227)
+        + val(seen, 228, 228) + val(seen, 229, 229) + val(seen, 230, 230) + val(seen, 231, 231) + val(seen, 232, 232) + val(seen, 233, 233)
+        + val(seen, 234, 234) + val(seen, 235, 235) + val(seen, 236, 236) + val(seen, 237, 237) + val(seen, 238, 238) + val(seen, 239, 239)
+        + val(seen, 240, 240) + val(seen, 241, 241) + val(seen, 242, 242) + val(seen, 243, 243) + val(seen, 244, 244) + val(seen, 245, 245)
+        + val(seen, 246, 246) + val(seen, 247, 247) + val(seen, 248, 248) + val(seen, 249, 249) + val(seen, 250, 250) + val(seen, 251, 251)
+        + val(seen, 252, 252) + val(seen, 253, 253) + val(seen, 254, 254) + val(seen, 255, 255) + val(seen, 256, 256) + val(seen, 257, 257)
+        + val(seen, 258, 258) + val(seen, 259, 259) + val(seen, 260, 260) + val(seen, 261, 261) + val(seen, 262, 262) + val(seen, 263, 263)
+        + val(seen, 264, 264) + val(seen, 265, 265) + val(seen, 266, 266) + val(seen, 267, 267) + val(seen, 268, 268) + val(seen, 269, 269)
+        + val(seen, 270, 270) + val(seen, 271, 271) + val(seen, 272, 272) + val(seen, 273, 273) + val(seen, 274, 274) + val(seen, 275, 275)
+        + val(seen, 276, 276) + val(seen, 277, 277) + val(seen, 278, 278) + val(seen, 279, 279) + val(seen, 280, 280) + val(seen, 281, 281)
+        + val(seen, 282, 282) + val(seen, 283, 283) + val(seen, 284, 284) + val(seen, 285, 285) + val(seen, 286, 286) + val(seen, 287, 287)
+        + val(seen, 288, 288) + val(seen, 289, 289) + val(seen, 290, 290) + val(seen, 291, 291) + val(seen, 292, 292) + val(seen, 293, 293)
+        + val(seen, 294, 294) + val(seen, 295, 295) + val(seen, 296, 296) + val(seen, 297, 297) + val(seen, 298, 298) + val(seen, 299, 299)
+        + val(seen, 300, 300) + val(seen, 301, 301) + val(seen, 302, 302) + val(seen, 303, 303) + val(seen, 304, 304) + val(seen, 305, 305)
+        + val(seen, 306, 306) + val(seen, 307, 307) + val(seen, 308, 308) + val(seen, 309, 309) + val(seen, 310, 310) + val(seen, 311, 311)
+        + val(seen, 312, 312) + val(seen, 313, 313) + val(seen, 314, 314) + val(seen, 315, 315) + val(seen, 316, 316) + val(seen, 317, 317)
+        + val(seen, 318, 318) + val(seen, 319, 319) + val(seen, 320, 320) + val(seen, 321, 321) + val(seen, 322, 322) + val(seen, 323, 323)
+        + val(seen, 324, 324) + val(seen, 325, 325) + val(seen, 326, 326) + val(seen, 327, 327) + val(seen, 328, 328) + val(seen, 329, 329)
+        + val(seen, 330, 330) + val(seen, 331, 331) + val(seen, 332, 332) + val(seen, 333, 333) + val(seen, 334, 334) + val(seen, 335, 335)
+        + val(seen, 336, 336) + val(seen, 337, 337) + val(seen, 338, 338) + val(seen, 339, 339) + val(seen, 340, 340) + val(seen, 341, 341)
+        + val(seen, 342, 342) + val(seen, 343, 343) + val(seen, 344, 344) + val(seen, 345, 345) + val(seen, 346, 346) + val(seen, 347, 347)
+        + val(seen, 348, 348) + val(seen, 349, 349) + val(seen, 350, 350) + val(seen, 351, 351) + val(seen, 352, 352) + val(seen, 353, 353)
+        + val(seen, 354, 354) + val(seen, 355, 355) + val(seen, 356, 356) + val(seen, 357, 357) + val(seen, 358, 358) + val(seen, 359, 359)
+        + val(seen, 360, 360) + val(seen, 361, 361) + val(seen, 362, 362) + val(seen, 363, 363) + val(seen, 364, 364) + val(seen, 365, 365)
+        + val(seen, 366, 366) + val(seen, 367, 367) + val(seen, 368, 368) + val(seen, 369, 369) + val(seen, 370, 370) + val(seen, 371, 371)
+        + val(seen, 372, 372) + val(seen, 373, 373) + val(seen, 374, 374) + val(seen, 375, 375) + val(seen, 376, 376) + val(seen, 377, 377)
+        + val(seen, 378, 378) + val(seen, 379, 379) + val(seen, 380, 380) + val(seen, 381, 381) + val(seen, 382, 382) + val(seen, 383, 383)
+        + val(seen, 384, 384) + val(seen, 385, 385) + val(seen, 386, 386) + val(seen, 387, 387) + val(seen, 388, 388) + val(seen, 389, 389)
+        + val(seen, 390, 390) + val(seen, 391, 391) + val(seen, 392, 392) + val(seen, 393, 393) + val(seen, 394, 394) + val(seen, 395, 395)
+        + val(seen, 396, 396) + val(seen, 397, 397) + val(seen, 398, 398) + val(seen, 399, 399) + val(seen, 400, 400) + val(seen, 401, 401)
+        + val(seen, 402, 402) + val(seen, 403, 403) + val(seen, 404, 404) + val(seen, 405, 405) + val(seen, 406, 406) + val(seen, 407, 407)
+        + val(seen, 408, 408) + val(seen, 409, 409) + val(seen, 410, 410) + val(seen, 411, 411) + val(seen, 412, 412) + val(seen, 413, 413)
+        + val(seen, 414, 414) + val(seen, 415, 415) + val(seen, 416, 416) + val(seen, 417, 417) + val(seen, 418, 418) + val(seen, 419, 419)
+        + val(seen, 420, 420) + val(seen, 421, 421) + val(seen, 422, 422) + val(seen, 423, 423) + val(seen, 424, 424) + val(seen, 425, 425)
+        + val(seen, 426, 426) + val(seen, 427, 427) + val(seen, 428, 428) + val(seen, 429, 429) + val(seen, 430, 430) + val(seen, 431, 431)
+        + val(seen, 432, 432) + val(seen, 433, 433) + val(seen, 434, 434) + val(seen, 435, 435) + val(seen, 436, 436) + val(seen, 437, 437)
+        + val(seen, 438, 438) + val(seen, 439, 439) + val(seen, 440, 440) + val(seen, 441, 441) + val(seen, 442, 442) + val(seen, 443, 443)
+        + val(seen, 444, 444) + val(seen, 445, 445) + val(seen, 446, 446) + val(seen, 447, 447) + val(seen, 448, 448) + val(seen, 449, 449)
+        + val(seen, 450, 450) + val(seen, 451, 451) + val(seen, 452, 452) + val(seen, 453, 453) + val(seen, 454, 454) + val(seen, 455, 455)
+        + val(seen, 456, 456) + val(seen, 457, 457) + val(seen, 458, 458) + val(seen, 459, 459) + val(seen, 460, 460) + val(seen, 461, 461)
+        + val(seen, 462, 462) + val(seen, 463, 463) + val(seen, 464, 464) + val(seen, 465, 465) + val(seen, 466, 466) + val(seen, 467, 467)
+        + val(seen, 468, 468) + val(seen, 469, 469) + val(seen, 470, 470) + val(seen, 471, 471) + val(seen, 472, 472) + val(seen, 473, 473)
+        + val(seen, 474, 474) + val(seen, 475, 475) + val(seen, 476, 476) + val(seen, 477, 477) + val(seen, 478, 478) + val(seen, 479, 479)
+        + val(seen, 480, 480) + val(seen, 481, 481) + val(seen, 482, 482) + val(seen, 483, 483) + val(seen, 484, 484) + val(seen, 485, 485)
+        + val(seen, 486, 486) + val(seen, 487, 487) + val(seen, 488, 488) + val(seen, 489, 489) + val(seen, 490, 490) + val(seen, 491, 491)
+        + val(seen, 492, 492) + val(seen, 493, 493) + val(seen, 494, 494) + val(seen, 495, 495) + val(seen, 496, 496) + val(seen, 497, 497)
+        + val(seen, 498, 498) + val(seen, 499, 499) + val(seen, 500, 500) + val(seen, 501, 501) + val(seen, 502, 502) + val(seen, 503, 503)
+        + val(seen, 504, 504) + val(seen, 505, 505) + val(seen, 506, 506) + val(seen, 507, 507) + val(seen, 508, 508) + val(seen, 509, 509)
+        + val(seen, 510, 510) + val(seen, 511, 511) + val(seen, 512, 512) + val(seen, 513, 513) + val(seen, 514, 514) + val(seen, 515, 515)
+        + val(seen, 516, 516) + val(seen, 517, 517) + val(seen, 518, 518) + val(seen, 519, 519) + val(seen, 520, 520) + val(seen, 521, 521)
+        + val(seen, 522, 522) + val(seen, 523, 523) + val(seen, 524, 524) + val(seen, 525, 525) + val(seen, 526, 526) + val(seen, 527, 527)
+        + val(seen, 528, 528) + val(seen, 529, 529) + val(seen, 530, 530) + val(seen, 531, 531) + val(seen, 532, 532) + val(seen, 533, 533)
+        + val(seen, 534, 534) + val(seen, 535, 535) + val(seen, 536, 536) + val(seen, 537, 537) + val(seen, 538, 538) + val(seen, 539, 539)
+        + val(seen, 540, 540) + val(seen, 541, 541) + val(seen, 542, 542) + val(seen, 543, 543) + val(seen, 544, 544) + val(seen, 545, 545)
+        + val(seen, 546, 546) + val(seen, 547, 547) + val(seen, 548, 548) + val(seen, 549, 549) + val(seen, 550, 550) + val(seen, 551, 551)
+        + val(seen, 552, 552) + val(seen, 553, 553) + val(seen, 554, 554) + val(seen, 555, 555) + val(seen, 556, 556) + val(seen, 557, 557)
+        + val(seen, 558, 558) + val(seen, 559, 559) + val(seen, 560, 560) + val(seen, 561, 561) + val(seen, 562, 562) + val(seen, 563, 563)
+        + val(seen, 564, 564) + val(seen, 565, 565) + val(seen, 566, 566) + val(seen, 567, 567) + val(seen, 568, 568) + val(seen, 569, 569)
+        + val(seen, 570, 570) + val(seen, 571, 571) + val(seen, 572, 572) + val(seen, 573, 573) + val(seen, 574, 574) + val(seen, 575, 575)
+        + val(seen, 576, 576) + val(seen, 577, 577) + val(seen, 578, 578) + val(seen, 579, 579) + val(seen, 580, 580) + val(seen, 581, 581)
+        + val(seen, 582, 582) + val(seen, 583, 583) + val(seen, 584, 584) + val(seen, 585, 585) + val(seen, 586, 586) + val(seen, 587, 587)
+        + val(seen, 588, 588) + val(seen, 589, 589) + val(seen, 590, 590) + val(seen, 591, 591) + val(seen, 592, 592) + val(seen, 593, 593)
+        + val(seen, 594, 594) + val(seen, 595, 595) + val(seen, 596, 596) + val(seen, 597, 597) + val(seen, 598, 598) + val(seen, 599, 599)
+        + val(seen, 600, 600) + val(seen, 601, 601) + val(seen, 602, 602) + val(seen, 603, 603) + val(seen, 604, 604) + val(seen, 605, 605)
+        + val(seen, 606, 606) + val(seen, 607, 607) + val(seen, 608, 608) + val(seen, 609, 609) + val(seen, 610, 610) + val(seen, 611, 611)
+        + val(seen, 612, 612) + val(seen, 613, 613) + val(seen, 614, 614) + val(seen, 615, 615) + val(seen, 616, 616) + val(seen, 617, 617)
+        + val(seen, 618, 618) + val(seen, 619, 619) + val(seen, 620, 620) + val(seen, 621, 621) + val(seen, 622, 622) + val(seen, 623, 623)
+        + val(seen, 624, 624) + val(seen, 625, 625) + val(seen, 626, 626) + val(seen, 627, 627) + val(seen, 628, 628) + val(seen, 629, 629)
+        + val(seen, 630, 630) + val(seen, 631, 631) + val(seen, 632, 632) + val(seen, 633, 633) + val(seen, 634, 634) + val(seen, 635, 635)
+        + val(seen, 636, 636) + val(seen, 637, 637) + val(seen, 638, 638) + val(seen, 639, 639) + val(seen, 640, 640) + val(seen, 641, 641)
+        + val(seen, 642, 642) + val(seen, 643, 643) + val(seen, 644, 644) + val(seen, 645, 645) + val(seen, 646, 646) + val(seen, 647, 647)
+        + val(seen, 648, 648) + val(seen, 649, 649) + val(seen, 650, 650) + val(seen, 651, 651) + val(seen, 652, 652) + val(seen, 653, 653)
+        + val(seen, 654, 654) + val(seen, 655, 655) + val(seen, 656, 656) + val(seen, 657, 657) + val(seen, 658, 658) + val(seen, 659, 659)
+        + val(seen, 660, 660) + val(seen, 661, 661) + val(seen, 662, 662) + val(seen, 663, 663) + val(seen, 664, 664) + val(seen, 665, 665)
+        + val(seen, 666, 666) + val(seen, 667, 667) + val(seen, 668, 668) + val(seen, 669, 669) + val(seen, 670, 670) + val(seen, 671, 671)
+        + val(seen, 672, 672) + val(seen, 673, 673) + val(seen, 674, 674) + val(seen, 675, 675) + val(seen, 676, 676) + val(seen, 677, 677)
+        + val(seen, 678, 678) + val(seen, 679, 679) + val(seen, 680, 680) + val(seen, 681, 681) + val(seen, 682, 682) + val(seen, 683, 683)
+        + val(seen, 684, 684) + val(seen, 685, 685) + val(seen, 686, 686) + val(seen, 687, 687) + val(seen, 688, 688) + val(seen, 689, 689)
+        + val(seen, 690, 690) + val(seen, 691, 691) + val(seen, 692, 692) + val(seen, 693, 693) + val(seen, 694, 694) + val(seen, 695, 695)
+        + val(seen, 696, 696) + val(seen, 697, 697) + val(seen, 698, 698) + val(seen, 699, 699) + val(seen, 700, 700) + val(seen, 701, 701)
+        + val(seen, 702, 702) + val(seen, 703, 703) + val(seen, 704, 704) + val(seen, 705, 705) + val(seen, 706, 706) + val(seen, 707, 707)
+        + val(seen, 708, 708) + val(seen, 709, 709) + val(seen, 710, 710) + val(seen, 711, 711) + val(seen, 712, 712) + val(seen, 713, 713)
+        + val(seen, 714, 714) + val(seen, 715, 715) + val(seen, 716, 716) + val(seen, 717, 717) + val(seen, 718, 718) + val(seen, 719, 719)
+        + val(seen, 720, 720) + val(seen, 721, 721) + val(seen, 722, 722) + val(seen, 723, 723) + val(seen, 724, 724) + val(seen, 725, 725)
+        + val(seen, 726, 726) + val(seen, 727, 727) + val(seen, 728, 728) + val(seen, 729, 729) + val(seen, 730, 730) + val(seen, 731, 731)
+        + val(seen, 732, 732) + val(seen, 733, 733) + val(seen, 734, 734) + val(seen, 735, 735) + val(seen, 736, 736) + val(seen, 737, 737)
+        + val(seen, 738, 738) + val(seen, 739, 739) + val(seen, 740, 740) + val(seen, 741, 741) + val(seen, 742, 742) + val(seen, 743, 743)
+        + val(seen, 744, 744) + val(seen, 745, 745) + val(seen, 746, 746) + val(seen, 747, 747) + val(seen, 748, 748) + val(seen, 749, 749)
+        + val(seen, 750, 750) + val(seen, 751, 751) + val(seen, 752, 752) + val(seen, 753, 753) + val(seen, 754, 754) + val(seen, 755, 755)
+        + val(seen, 756, 756) + val(seen, 757, 757) + val(seen, 758, 758) + val(seen, 759, 759) + val(seen, 760, 760) + val(seen, 761, 761)
+        + val(seen, 762, 762) + val(seen, 763, 763) + val(seen, 764, 764) + val(seen, 765, 765) + val(seen, 766, 766) + val(seen, 767, 767)
+        + val(seen, 768, 768) + val(seen, 769, 769) + val(seen, 770, 770) + val(seen, 771, 771) + val(seen, 772, 772) + val(seen, 773, 773)
+        + val(seen, 774, 774) + val(seen, 775, 775) + val(seen, 776, 776) + val(seen, 777, 777) + val(seen, 778, 778) + val(seen, 779, 779)
+        + val(seen, 780, 780) + val(seen, 781, 781) + val(seen, 782, 782) + val(seen, 783, 783) + val(seen, 784, 784) + val(seen, 785, 785)
+        + val(seen, 786, 786) + val(seen, 787, 787) + val(seen, 788, 788) + val(seen, 789, 789) + val(seen, 790, 790) + val(seen, 791, 791)
+        + val(seen, 792, 792) + val(seen, 793, 793) + val(seen, 794, 794) + val(seen, 795, 795) + val(seen, 796, 796) + val(seen, 797, 797)
+        + val(seen, 798, 798) + val(seen, 799, 799) + val(seen, 800, 800) + val(seen, 801, 801) + val(seen, 802, 802) + val(seen, 803, 803)
+        + val(seen, 804, 804) + val(seen, 805, 805) + val(seen, 806, 806) + val(seen, 807, 807) + val(seen, 808, 808) + val(seen, 809, 809)
+        + val(seen, 810, 810) + val(seen, 811, 811) + val(seen, 812, 812) + val(seen, 813, 813) + val(seen, 814, 814) + val(seen, 815, 815)
+        + val(seen, 816, 816) + val(seen, 817, 817) + val(seen, 818, 818) + val(seen, 819, 819) + val(seen, 820, 820) + val(seen, 821, 821)
+        + val(seen, 822, 822) + val(seen, 823, 823) + val(seen, 824, 824) + val(seen, 825, 825) + val(seen, 826, 826) + val(seen, 827, 827)
+        + val(seen, 828, 828) + val(seen, 829, 829) + val(seen, 830, 830) + val(seen, 831, 831) + val(seen, 832, 832) + val(seen, 833, 833)
+        + val(seen, 834, 834) + val(seen, 835, 835) + val(seen, 836, 836) + val(seen, 837, 837) + val(seen, 838, 838) + val(seen, 839, 839)
+        + val(seen, 840, 840) + val(seen, 841, 841) + val(seen, 842, 842) + val(seen, 843, 843) + val(seen, 844, 844) + val(seen, 845, 845)
+        + val(seen, 846, 846) + val(seen, 847, 847) + val(seen, 848, 848) + val(seen, 849, 849) + val(seen, 850, 850) + val(seen, 851, 851)
+        + val(seen, 852, 852) + val(seen, 853, 853) + val(seen, 854, 854) + val(seen, 855, 855) + val(seen, 856, 856) + val(seen, 857, 857)
+        + val(seen, 858, 858) + val(seen, 859, 859) + val(seen, 860, 860) + val(seen, 861, 861) + val(seen, 862, 862) + val(seen, 863, 863)
+        + val(seen, 864, 864) + val(seen, 865, 865) + val(seen, 866, 866) + val(seen, 867, 867) + val(seen, 868, 868) + val(seen, 869, 869)
+        + val(seen, 870, 870) + val(seen, 871, 871) + val(seen, 872, 872) + val(seen, 873, 873) + val(seen, 874, 874) + val(seen, 875, 875)
+        + val(seen, 876, 876) + val(seen, 877, 877) + val(seen, 878, 878) + val(seen, 879, 879) + val(seen, 880, 880) + val(seen, 881, 881)
+        + val(seen, 882, 882) + val(seen, 883, 883) + val(seen, 884, 884) + val(seen, 885, 885) + val(seen, 886, 886) + val(seen, 887, 887)
+        + val(seen, 888, 888) + val(seen, 889, 889) + val(seen, 890, 890) + val(seen, 891, 891) + val(seen, 892, 892) + val(seen, 893, 893)
+        + val(seen, 894, 894) + val(seen, 895, 895) + val(seen, 896, 896) + val(seen, 897, 897) + val(seen, 898, 898) + val(seen, 899, 899);
+}
+
+int xor_all(List<int> seen) {
+    return val(seen, 0, 0) ^ val(seen, 1, 3635633) ^ val(seen, 2, 7271266) ^ val(seen, 3, 10906899) ^ val(seen, 4, 14542532)
+        ^ val(seen, 5, 1400949) ^ val(seen, 6, 5036582) ^ val(seen, 7, 8672215) ^ val(seen, 8, 12307848) ^ val(seen, 9, 15943481)
+        ^ val(seen, 10, 2801898) ^ val(seen, 11, 6437531) ^ val(seen, 12, 10073164) ^ val(seen, 13, 13708797) ^ val(seen, 14, 567214)
+        ^ val(seen, 15, 4202847) ^ val(seen, 16, 7838480) ^ val(seen, 17, 11474113) ^ val(seen, 18, 15109746) ^ val(seen, 19, 1968163)
+        ^ val(seen, 20, 5603796) ^ val(seen, 21, 9239429) ^ val(seen, 22, 12875062) ^ val(seen, 23, 16510695) ^ val(seen, 24, 3369112)
+        ^ val(seen, 25, 7004745) ^ val(seen, 26, 10640378) ^ val(seen, 27, 14276011) ^ val(seen, 28, 1134428) ^ val(seen, 29, 4770061)
+        ^ val(seen, 30, 8405694) ^ val(seen, 31, 12041327) ^ val(seen, 32, 15676960) ^ val(seen, 33, 2535377) ^ val(seen, 34, 6171010)
+        ^ val(seen, 35, 9806643) ^ val(seen, 36, 13442276) ^ val(seen, 37, 300693) ^ val(seen, 38, 3936326) ^ val(seen, 39, 7571959)
+        ^ val(seen, 40, 11207592) ^ val(seen, 41, 14843225) ^ val(seen, 42, 1701642) ^ val(seen, 43, 5337275) ^ val(seen, 44, 8972908)
+        ^ val(seen, 45, 12608541) ^ val(seen, 46, 16244174) ^ val(seen, 47, 3102591) ^ val(seen, 48, 6738224) ^ val(seen, 49, 10373857)
+        ^ val(seen, 50, 14009490) ^ val(seen, 51, 867907) ^ val(seen, 52, 4503540) ^ val(seen, 53, 8139173) ^ val(seen, 54, 11774806)
+        ^ val(seen, 55, 15410439) ^ val(seen, 56, 2268856) ^ val(seen, 57, 5904489) ^ val(seen, 58, 9540122) ^ val(seen, 59, 13175755)
+        ^ val(seen, 60, 34172) ^ val(seen, 61, 3669805) ^ val(seen, 62, 7305438) ^ val(seen, 63, 10941071) ^ val(seen, 64, 14576704)
+        ^ val(seen, 65, 1435121) ^ val(seen, 66, 5070754) ^ val(seen, 67, 8706387) ^ val(seen, 68, 12342020) ^ val(seen, 69, 15977653)
+        ^ val(seen, 70, 2836070) ^ val(seen, 71, 6471703) ^ val(seen, 72, 10107336) ^ val(seen, 73, 13742969) ^ val(seen, 74, 601386)
+        ^ val(seen, 75, 4237019) ^ val(seen, 76, 7872652) ^ val(seen, 77, 11508285) ^ val(seen, 78, 15143918) ^ val(seen, 79, 2002335)
+        ^ val(seen, 80, 5637968) ^ val(seen, 81, 9273601) ^ val(seen, 82, 12909234) ^ val(seen, 83, 16544867) ^ val(seen, 84, 3403284)
+        ^ val(seen, 85, 7038917) ^ val(seen, 86, 10674550) ^ val(seen, 87, 14310183) ^ val(seen, 88, 1168600) ^ val(seen, 89, 4804233)
+        ^ val(seen, 90, 8439866) ^ val(seen, 91, 12075499) ^ val(seen, 92, 15711132) ^ val(seen, 93, 2569549) ^ val(seen, 94, 6205182)
+        ^ val(seen, 95, 9840815) ^ val(seen, 96, 13476448) ^ val(seen, 97, 334865) ^ val(seen, 98, 3970498) ^ val(seen, 99, 7606131)
+        ^ val(seen, 100, 11241764) ^ val(seen, 101, 14877397) ^ val(seen, 102, 1735814) ^ val(seen, 103, 5371447) ^ val(seen, 104, 9007080)
+        ^ val(seen, 105, 12642713) ^ val(seen, 106, 16278346) ^ val(seen, 107, 3136763) ^ val(seen, 108, 6772396) ^ val(seen, 109, 10408029)
+        ^ val(seen, 110, 14043662) ^ val(seen, 111, 902079) ^ val(seen, 112, 4537712) ^ val(seen, 113, 8173345) ^ val(seen, 114, 11808978)
+        ^ val(seen, 115, 15444611) ^ val(seen, 116, 2303028) ^ val(seen, 117, 5938661) ^ val(seen, 118, 9574294) ^ val(seen, 119, 13209927)
+        ^ val(seen, 120, 68344) ^ val(seen, 121, 3703977) ^ val(seen, 122, 7339610) ^ val(seen, 123, 10975243) ^ val(seen, 124, 14610876)
+        ^ val(seen, 125, 1469293) ^ val(seen, 126, 5104926) ^ val(seen, 127, 8740559) ^ val(seen, 128, 12376192) ^ val(seen, 129, 16011825)
+        ^ val(seen, 130, 2870242) ^ val(seen, 131, 6505875) ^ val(seen, 132, 10141508) ^ val(seen, 133, 13777141) ^ val(seen, 134, 635558)
+        ^ val(seen, 135, 4271191) ^ val(seen, 136, 7906824) ^ val(seen, 137, 11542457) ^ val(seen, 138, 15178090) ^ val(seen, 139, 2036507)
+        ^ val(seen, 140, 5672140) ^ val(seen, 141, 9307773) ^ val(seen, 142, 12943406) ^ val(seen, 143, 16579039) ^ val(seen, 144, 3437456)
+        ^ val(seen, 145, 7073089) ^ val(seen, 146, 10708722) ^ val(seen, 147, 14344355) ^ val(seen, 148, 1202772) ^ val(seen, 149, 4838405)
+        ^ val(seen, 150, 8474038) ^ val(seen, 151, 12109671) ^ val(seen, 152, 15745304) ^ val(seen, 153, 2603721) ^ val(seen, 154, 6239354)
+        ^ val(seen, 155, 9874987) ^ val(seen, 156, 13510620) ^ val(seen, 157, 369037) ^ val(seen, 158, 4004670) ^ val(seen, 159, 7640303)
+        ^ val(seen, 160, 11275936) ^ val(seen, 161, 14911569) ^ val(seen, 162, 1769986) ^ val(seen, 163, 5405619) ^ val(seen, 164, 9041252)
+        ^ val(seen, 165, 12676885) ^ val(seen, 166, 16312518) ^ val(seen, 167, 3170935) ^ val(seen, 168, 6806568) ^ val(seen, 169, 10442201)
+        ^ val(seen, 170, 14077834) ^ val(seen, 171, 936251) ^ val(seen, 172, 4571884) ^ val(seen, 173, 8207517) ^ val(seen, 174, 11843150)
+        ^ val(seen, 175, 15478783) ^ val(seen, 176, 2337200) ^ val(seen, 177, 5972833) ^ val(seen, 178, 9608466) ^ val(seen, 179, 13244099)
+        ^ val(seen, 180, 102516) ^ val(seen, 181, 3738149) ^ val(seen, 182, 7373782) ^ val(seen, 183, 11009415) ^ val(seen, 184, 14645048)
+        ^ val(seen, 185, 1503465) ^ val(seen, 186, 5139098) ^ val(seen, 187, 8774731) ^ val(seen, 188, 12410364) ^ val(seen, 189, 16045997)
+        ^ val(seen, 190, 2904414) ^ val(seen, 191, 6540047) ^ val(seen, 192, 10175680) ^ val(seen, 193, 13811313) ^ val(seen, 194, 669730)
+        ^ val(seen, 195, 4305363) ^ val(seen, 196, 7940996) ^ val(seen, 197, 11576629) ^ val(seen, 198, 15212262) ^ val(seen, 199, 2070679)
+        ^ val(seen, 200, 5706312) ^ val(seen, 201, 9341945) ^ val(seen, 202, 12977578) ^ val(seen, 203, 16613211) ^ val(seen, 204, 3471628)
+        ^ val(seen, 205, 7107261) ^ val(seen, 206, 10742894) ^ val(seen, 207, 14378527) ^ val(seen, 208, 1236944) ^ val(seen, 209, 4872577)
+        ^ val(seen, 210, 8508210) ^ val(seen, 211, 12143843) ^ val(seen, 212, 15779476) ^ val(seen, 213, 2637893) ^ val(seen, 214, 6273526)
+        ^ val(seen, 215, 9909159) ^ val(seen, 216, 13544792) ^ val(seen, 217, 403209) ^ val(seen, 218, 4038842) ^ val(seen, 219, 7674475)
+        ^ val(seen, 220, 11310108) ^ val(seen, 221, 14945741) ^ val(seen, 222, 1804158) ^ val(seen, 223, 5439791) ^ val(seen, 224, 9075424)
+        ^ val(seen, 225, 12711057) ^ val(seen, 226, 16346690) ^ val(seen, 227, 3205107) ^ val(seen, 228, 6840740) ^ val(seen, 229, 10476373)
+        ^ val(seen, 230, 14112006) ^ val(seen, 231, 970423) ^ val(seen, 232, 4606056) ^ val(seen, 233, 8241689) ^ val(seen, 234, 11877322)
+        ^ val(seen, 235, 15512955) ^ val(seen, 236, 2371372) ^ val(seen, 237, 6007005) ^ val(seen, 238, 9642638) ^ val(seen, 239, 13278271)
+        ^ val(seen, 240, 136688) ^ val(seen, 241, 3772321) ^ val(seen, 242, 7407954) ^ val(seen, 243, 11043587) ^ val(seen, 244, 14679220)
+        ^ val(seen, 245, 1537637) ^ val(seen, 246, 5173270) ^ val(seen, 247, 8808903) ^ val(seen, 248, 12444536) ^ val(seen, 249, 16080169)
+        ^ val(seen, 250, 2938586) ^ val(seen, 251, 6574219) ^ val(seen, 252, 10209852) ^ val(seen, 253, 13845485) ^ val(seen, 254, 703902)
+        ^ val(seen, 255, 4339535) ^ val(seen, 256, 7975168) ^ val(seen, 257, 11610801) ^ val(seen, 258, 15246434) ^ val(seen, 259, 2104851)
+        ^ val(seen, 260, 5740484) ^ val(seen, 261, 9376117) ^ val(seen, 262, 13011750) ^ val(seen, 263, 16647383) ^ val(seen, 264, 3505800)
+        ^ val(seen, 265, 7141433) ^ val(seen, 266, 10777066) ^ val(seen, 267, 14412699) ^ val(seen, 268, 1271116) ^ val(seen, 269, 4906749)
+        ^ val(seen, 270, 8542382) ^ val(seen, 271, 12178015) ^ val(seen, 272, 15813648) ^ val(seen, 273, 2672065) ^ val(seen, 274, 6307698)
+        ^ val(seen, 275, 9943331) ^ val(seen, 276, 13578964) ^ val(seen, 277, 437381) ^ val(seen, 278, 4073014) ^ val(seen, 279, 7708647)
+        ^ val(seen, 280, 11344280) ^ val(seen, 281, 14979913) ^ val(seen, 282, 1838330) ^ val(seen, 283, 5473963) ^ val(seen, 284, 9109596)
+        ^ val(seen, 285, 12745229) ^ val(seen, 286, 16380862) ^ val(seen, 287, 3239279) ^ val(seen, 288, 6874912) ^ val(seen, 289, 10510545)
+        ^ val(seen, 290, 14146178) ^ val(seen, 291, 1004595) ^ val(seen, 292, 4640228) ^ val(seen, 293, 8275861) ^ val(seen, 294, 11911494)
+        ^ val(seen, 295, 15547127) ^ val(seen, 296, 2405544) ^ val(seen, 297, 6041177) ^ val(seen, 298, 9676810) ^ val(seen, 299, 13312443)
+        ^ val(seen, 300, 170860) ^ val(seen, 301, 3806493) ^ val(seen, 302, 7442126) ^ val(seen, 303, 11077759) ^ val(seen, 304, 14713392)
+        ^ val(seen, 305, 1571809) ^ val(seen, 306, 5207442) ^ val(seen, 307, 8843075) ^ val(seen, 308, 12478708) ^ val(seen, 309, 16114341)
+        ^ val(seen, 310, 2972758) ^ val(seen, 311, 6608391) ^ val(seen, 312, 10244024) ^ val(seen, 313, 13879657) ^ val(seen, 314, 738074)
+        ^ val(seen, 315, 4373707) ^ val(seen, 316, 8009340) ^ val(seen, 317, 11644973) ^ val(seen, 318, 15280606) ^ val(seen, 319, 2139023)
+        ^ val(seen, 320, 5774656) ^ val(seen, 321, 9410289) ^ val(seen, 322, 13045922) ^ val(seen, 323, 16681555) ^ val(seen, 324, 3539972)
+        ^ val(seen, 325, 7175605) ^ val(seen, 326, 10811238) ^ val(seen, 327, 14446871) ^ val(seen, 328, 1305288) ^ val(seen, 329, 4940921)
+        ^ val(seen, 330, 8576554) ^ val(seen, 331, 12212187) ^ val(seen, 332, 15847820) ^ val(seen, 333, 2706237) ^ val(seen, 334, 6341870)
+        ^ val(seen, 335, 9977503) ^ val(seen, 336, 13613136) ^ val(seen, 337, 471553) ^ val(seen, 338, 4107186) ^ val(seen, 339, 7742819)
+        ^ val(seen, 340, 11378452) ^ val(seen, 341, 15014085) ^ val(seen, 342, 1872502) ^ val(seen, 343, 5508135) ^ val(seen, 344, 9143768)
+        ^ val(seen, 345, 12779401) ^ val(seen, 346, 16415034) ^ val(seen, 347, 3273451) ^ val(seen, 348, 6909084) ^ val(seen, 349, 10544717)
+        ^ val(seen, 350, 14180350) ^ val(seen, 351, 1038767) ^ val(seen, 352, 4674400) ^ val(seen, 353, 8310033) ^ val(seen, 354, 11945666)
+        ^ val(seen, 355, 15581299) ^ val(seen, 356, 2439716) ^ val(seen, 357, 6075349) ^ val(seen, 358, 9710982) ^ val(seen, 359, 13346615)
+        ^ val(seen, 360, 205032) ^ val(seen, 361, 3840665) ^ val(seen, 362, 7476298) ^ val(seen, 363, 11111931) ^ val(seen, 364, 14747564)
+        ^ val(seen, 365, 1605981) ^ val(seen, 366, 5241614) ^ val(seen, 367, 8877247) ^ val(seen, 368, 12512880) ^ val(seen, 369, 16148513)
+        ^ val(seen, 370, 3006930) ^ val(seen, 371, 6642563) ^ val(seen, 372, 10278196) ^ val(seen, 373, 13913829) ^ val(seen, 374, 772246)
+        ^ val(seen, 375, 4407879) ^ val(seen, 376, 8043512) ^ val(seen, 377, 11679145) ^ val(seen, 378, 15314778) ^ val(seen, 379, 2173195)
+        ^ val(seen, 380, 5808828) ^ val(seen, 381, 9444461) ^ val(seen, 382, 13080094) ^ val(seen, 383, 16715727) ^ val(seen, 384, 3574144)
+        ^ val(seen, 385, 7209777) ^ val(seen, 386, 10845410) ^ val(seen, 387, 14481043) ^ val(seen, 388, 1339460) ^ val(seen, 389, 4975093)
+        ^ val(seen, 390, 8610726) ^ val(seen, 391, 12246359) ^ val(seen, 392, 15881992) ^ val(seen, 393, 2740409) ^ val(seen, 394, 6376042)
+        ^ val(seen, 395, 10011675) ^ val(seen, 396, 13647308) ^ val(seen, 397, 505725) ^ val(seen, 398, 4141358) ^ val(seen, 399, 7776991)
+        ^ val(seen, 400, 11412624) ^ val(seen, 401, 15048257) ^ val(seen, 402, 1906674) ^ val(seen, 403, 5542307) ^ val(seen, 404, 9177940)
+        ^ val(seen, 405, 12813573) ^ val(seen, 406, 16449206) ^ val(seen, 407, 3307623) ^ val(seen, 408, 6943256) ^ val(seen, 409, 10578889)
+        ^ val(seen, 410, 14214522) ^ val(seen, 411, 1072939) ^ val(seen, 412, 4708572) ^ val(seen, 413, 8344205) ^ val(seen, 414, 11979838)
+        ^ val(seen, 415, 15615471) ^ val(seen, 416, 2473888) ^ val(seen, 417, 6109521) ^ val(seen, 418, 9745154) ^ val(seen, 419, 13380787)
+        ^ val(seen, 420, 239204) ^ val(seen, 421, 3874837) ^ val(seen, 422, 7510470) ^ val(seen, 423, 11146103) ^ val(seen, 424, 14781736)
+        ^ val(seen, 425, 1640153) ^ val(seen, 426, 5275786) ^ val(seen, 427, 8911419) ^ val(seen, 428, 12547052) ^ val(seen, 429, 16182685)
+        ^ val(seen, 430, 3041102) ^ val(seen, 431, 6676735) ^ val(seen, 432, 10312368) ^ val(seen, 433, 13948001) ^ val(seen, 434, 806418)
+        ^ val(seen, 435, 4442051) ^ val(seen, 436, 8077684) ^ val(seen, 437, 11713317) ^ val(seen, 438, 15348950) ^ val(seen, 439, 2207367)
+        ^ val(seen, 440, 5843000) ^ val(seen, 441, 9478633) ^ val(seen, 442, 13114266) ^ val(seen, 443, 16749899) ^ val(seen, 444, 3608316)
+        ^ val(seen, 445, 7243949) ^ val(seen, 446, 10879582) ^ val(seen, 447, 14515215) ^ val(seen, 448, 1373632) ^ val(seen, 449, 5009265)
+        ^ val(seen, 450, 8644898) ^ val(seen, 451, 12280531) ^ val(seen, 452, 15916164) ^ val(seen, 453, 2774581) ^ val(seen, 454, 6410214)
+        ^ val(seen, 455, 10045847) ^ val(seen, 456, 13681480) ^ val(seen, 457, 539897) ^ val(seen, 458, 4175530) ^ val(seen, 459, 7811163)
+        ^ val(seen, 460, 11446796) ^ val(seen, 461, 15082429) ^ val(seen, 462, 1940846) ^ val(seen, 463, 5576479) ^ val(seen, 464, 9212112)
+        ^ val(seen, 465, 12847745) ^ val(seen, 466, 16483378) ^ val(seen, 467, 3341795) ^ val(seen, 468, 6977428) ^ val(seen, 469, 10613061)
+        ^ val(seen, 470, 14248694) ^ val(seen, 471, 1107111) ^ val(seen, 472, 4742744) ^ val(seen, 473, 8378377) ^ val(seen, 474, 12014010)
+        ^ val(seen, 475, 15649643) ^ val(seen, 476, 2508060) ^ val(seen, 477, 6143693) ^ val(seen, 478, 9779326) ^ val(seen, 479, 13414959)
+        ^ val(seen, 480, 273376) ^ val(seen, 481, 3909009) ^ val(seen, 482, 7544642) ^ val(seen, 483, 11180275) ^ val(seen, 484, 14815908)
+        ^ val(seen, 485, 1674325) ^ val(seen, 486, 5309958) ^ val(seen, 487, 8945591) ^ val(seen, 488, 12581224) ^ val(seen, 489, 16216857)
+        ^ val(seen, 490, 3075274) ^ val(seen, 491, 6710907) ^ val(seen, 492, 10346540) ^ val(seen, 493, 13982173) ^ val(seen, 494, 840590)
+        ^ val(seen, 495, 4476223) ^ val(seen, 496, 8111856) ^ val(seen, 497, 11747489) ^ val(seen, 498, 15383122) ^ val(seen, 499, 2241539)
+        ^ val(seen, 500, 5877172) ^ val(seen, 501, 9512805) ^ val(seen, 502, 13148438) ^ val(seen, 503, 6855) ^ val(seen, 504, 3642488)
+        ^ val(seen, 505, 7278121) ^ val(seen, 506, 10913754) ^ val(seen, 507, 14549387) ^ val(seen, 508, 1407804) ^ val(seen, 509, 5043437)
+        ^ val(seen, 510, 8679070) ^ val(seen, 511, 12314703) ^ val(seen, 512, 15950336) ^ val(seen, 513, 2808753) ^ val(seen, 514, 6444386)
+        ^ val(seen, 515, 10080019) ^ val(seen, 516, 13715652) ^ val(seen, 517, 574069) ^ val(seen, 518, 4209702) ^ val(seen, 519, 7845335)
+        ^ val(seen, 520, 11480968) ^ val(seen, 521, 15116601) ^ val(seen, 522, 1975018) ^ val(seen, 523, 5610651) ^ val(seen, 524, 9246284)
+        ^ val(seen, 525, 12881917) ^ val(seen, 526, 16517550) ^ val(seen, 527, 3375967) ^ val(seen, 528, 7011600) ^ val(seen, 529, 10647233)
+        ^ val(seen, 530, 14282866) ^ val(seen, 531, 1141283) ^ val(seen, 532, 4776916) ^ val(seen, 533, 8412549) ^ val(seen, 534, 12048182)
+        ^ val(seen, 535, 15683815) ^ val(seen, 536, 2542232) ^ val(seen, 537, 6177865) ^ val(seen, 538, 9813498) ^ val(seen, 539, 13449131)
+        ^ val(seen, 540, 307548) ^ val(seen, 541, 3943181) ^ val(seen, 542, 7578814) ^ val(seen, 543, 11214447) ^ val(seen, 544, 14850080)
+        ^ val(seen, 545, 1708497) ^ val(seen, 546, 5344130) ^ val(seen, 547, 8979763) ^ val(seen, 548, 12615396) ^ val(seen, 549, 16251029)
+        ^ val(seen, 550, 3109446) ^ val(seen, 551, 6745079) ^ val(seen, 552, 10380712) ^ val(seen, 553, 14016345) ^ val(seen, 554, 874762)
+        ^ val(seen, 555, 4510395) ^ val(seen, 556, 8146028) ^ val(seen, 557, 11781661) ^ val(seen, 558, 15417294) ^ val(seen, 559, 2275711)
+        ^ val(seen, 560, 5911344) ^ val(seen, 561, 9546977) ^ val(seen, 562, 13182610) ^ val(seen, 563, 41027) ^ val(seen, 564, 3676660)
+        ^ val(seen, 565, 7312293) ^ val(seen, 566, 10947926) ^ val(seen, 567, 14583559) ^ val(seen, 568, 1441976) ^ val(seen, 569, 5077609)
+        ^ val(seen, 570, 8713242) ^ val(seen, 571, 12348875) ^ val(seen, 572, 15984508) ^ val(seen, 573, 2842925) ^ val(seen, 574, 6478558)
+        ^ val(seen, 575, 10114191) ^ val(seen, 576, 13749824) ^ val(seen, 577, 608241) ^ val(seen, 578, 4243874) ^ val(seen, 579, 7879507)
+        ^ val(seen, 580, 11515140) ^ val(seen, 581, 15150773) ^ val(seen, 582, 2009190) ^ val(seen, 583, 5644823) ^ val(seen, 584, 9280456)
+        ^ val(seen, 585, 12916089) ^ val(seen, 586, 16551722) ^ val(seen, 587, 3410139) ^ val(seen, 588, 7045772) ^ val(seen, 589, 10681405)
+        ^ val(seen, 590, 14317038) ^ val(seen, 591, 1175455) ^ val(seen, 592, 4811088) ^ val(seen, 593, 8446721) ^ val(seen, 594, 12082354)
+        ^ val(seen, 595, 15717987) ^ val(seen, 596, 2576404) ^ val(seen, 597, 6212037) ^ val(seen, 598, 9847670) ^ val(seen, 599, 13483303)
+        ^ val(seen, 600, 341720) ^ val(seen, 601, 3977353) ^ val(seen, 602, 7612986) ^ val(seen, 603, 11248619) ^ val(seen, 604, 14884252)
+        ^ val(seen, 605, 1742669) ^ val(seen, 606, 5378302) ^ val(seen, 607, 9013935) ^ val(seen, 608, 12649568) ^ val(seen, 609, 16285201)
+        ^ val(seen, 610, 3143618) ^ val(seen, 611, 6779251) ^ val(seen, 612, 10414884) ^ val(seen, 613, 14050517) ^ val(seen, 614, 908934)
+        ^ val(seen, 615, 4544567) ^ val(seen, 616, 8180200) ^ val(seen, 617, 11815833) ^ val(seen, 618, 15451466) ^ val(seen, 619, 2309883)
+        ^ val(seen, 620, 5945516) ^ val(seen, 621, 9581149) ^ val(seen, 622, 13216782) ^ val(seen, 623, 75199) ^ val(seen, 624, 3710832)
+        ^ val(seen, 625, 7346465) ^ val(seen, 626, 10982098) ^ val(seen, 627, 14617731) ^ val(seen, 628, 1476148) ^ val(seen, 629, 5111781)
+        ^ val(seen, 630, 8747414) ^ val(seen, 631, 12383047) ^ val(seen, 632, 16018680) ^ val(seen, 633, 2877097) ^ val(seen, 634, 6512730)
+        ^ val(seen, 635, 10148363) ^ val(seen, 636, 13783996) ^ val(seen, 637, 642413) ^ val(seen, 638, 4278046) ^ val(seen, 639, 7913679)
+        ^ val(seen, 640, 11549312) ^ val(seen, 641, 15184945) ^ val(seen, 642, 2043362) ^ val(seen, 643, 5678995) ^ val(seen, 644, 9314628)
+        ^ val(seen, 645, 12950261) ^ val(seen, 646, 16585894) ^ val(seen, 647, 3444311) ^ val(seen, 648, 7079944) ^ val(seen, 649, 10715577)
+        ^ val(seen, 650, 14351210) ^ val(seen, 651, 1209627) ^ val(seen, 652, 4845260) ^ val(seen, 653, 8480893) ^ val(seen, 654, 12116526)
+        ^ val(seen, 655, 15752159) ^ val(seen, 656, 2610576) ^ val(seen, 657, 6246209) ^ val(seen, 658, 9881842) ^ val(seen, 659, 13517475)
+        ^ val(seen, 660, 375892) ^ val(seen, 661, 4011525) ^ val(seen, 662, 7647158) ^ val(seen, 663, 11282791) ^ val(seen, 664, 14918424)
+        ^ val(seen, 665, 1776841) ^ val(seen, 666, 5412474) ^ val(seen, 667, 9048107) ^ val(seen, 668, 12683740) ^ val(seen, 669, 16319373)
+        ^ val(seen, 670, 3177790) ^ val(seen, 671, 6813423) ^ val(seen, 672, 10449056) ^ val(seen, 673, 14084689) ^ val(seen, 674, 943106)
+        ^ val(seen, 675, 4578739) ^ val(seen, 676, 8214372) ^ val(seen, 677, 11850005) ^ val(seen, 678, 15485638) ^ val(seen, 679, 2344055)
+        ^ val(seen, 680, 5979688) ^ val(seen, 681, 9615321) ^ val(seen, 682, 13250954) ^ val(seen, 683, 109371) ^ val(seen, 684, 3745004)
+        ^ val(seen, 685, 7380637) ^ val(seen, 686, 11016270) ^ val(seen, 687, 14651903) ^ val(seen, 688, 1510320) ^ val(seen, 689, 5145953)
+        ^ val(seen, 690, 8781586) ^ val(seen, 691, 12417219) ^ val(seen, 692, 16052852) ^ val(seen, 693, 2911269) ^ val(seen, 694, 6546902)
+        ^ val(seen, 695, 10182535) ^ val(seen, 696, 13818168) ^ val(seen, 697, 676585) ^ val(seen, 698, 4312218) ^ val(seen, 699, 7947851)
+        ^ val(seen, 700, 11583484) ^ val(seen, 701, 15219117) ^ val(seen, 702, 2077534) ^ val(seen, 703, 5713167) ^ val(seen, 704, 9348800)
+        ^ val(seen, 705, 12984433) ^ val(seen, 706, 16620066) ^ val(seen, 707, 3478483) ^ val(seen, 708, 7114116) ^ val(seen, 709, 10749749)
+        ^ val(seen, 710, 14385382) ^ val(seen, 711, 1243799) ^ val(seen, 712, 4879432) ^ val(seen, 713, 8515065) ^ val(seen, 714, 12150698)
+        ^ val(seen, 715, 15786331) ^ val(seen, 716, 2644748) ^ val(seen, 717, 6280381) ^ val(seen, 718, 9916014) ^ val(seen, 719, 13551647)
+        ^ val(seen, 720, 410064) ^ val(seen, 721, 4045697) ^ val(seen, 722, 7681330) ^ val(seen, 723, 11316963) ^ val(seen, 724, 14952596)
+        ^ val(seen, 725, 1811013) ^ val(seen, 726, 5446646) ^ val(seen, 727, 9082279) ^ val(seen, 728, 12717912) ^ val(seen, 729, 16353545)
+        ^ val(seen, 730, 3211962) ^ val(seen, 731, 6847595) ^ val(seen, 732, 10483228) ^ val(seen, 733, 14118861) ^ val(seen, 734, 977278)
+        ^ val(seen, 735, 4612911) ^ val(seen, 736, 8248544) ^ val(seen, 737, 11884177) ^ val(seen, 738, 15519810) ^ val(seen, 739, 2378227)
+        ^ val(seen, 740, 6013860) ^ val(seen, 741, 9649493) ^ val(seen, 742, 13285126) ^ val(seen, 743, 143543) ^ val(seen, 744, 3779176)
+        ^ val(seen, 745, 7414809) ^ val(seen, 746, 11050442) ^ val(seen, 747, 14686075) ^ val(seen, 748, 1544492) ^ val(seen, 749, 5180125)
+        ^ val(seen, 750, 8815758) ^ val(seen, 751, 12451391) ^ val(seen, 752, 16087024) ^ val(seen, 753, 2945441) ^ val(seen, 754, 6581074)
+        ^ val(seen, 755, 10216707) ^ val(seen, 756, 13852340) ^ val(seen, 757, 710757) ^ val(seen, 758, 4346390) ^ val(seen, 759, 7982023)
+        ^ val(seen, 760, 11617656) ^ val(seen, 761, 15253289) ^ val(seen, 762, 2111706) ^ val(seen, 763, 5747339) ^ val(seen, 764, 9382972)
+        ^ val(seen, 765, 13018605) ^ val(seen, 766, 16654238) ^ val(seen, 767, 3512655) ^ val(seen, 768, 7148288) ^ val(seen, 769, 10783921)
+        ^ val(seen, 770, 14419554) ^ val(seen, 771, 1277971) ^ val(seen, 772, 4913604) ^ val(seen, 773, 8549237) ^ val(seen, 774, 12184870)
+        ^ val(seen, 775, 15820503) ^ val(seen, 776, 2678920) ^ val(seen, 777, 6314553) ^ val(seen, 778, 9950186) ^ val(seen, 779, 13585819)
+        ^ val(seen, 780, 444236) ^ val(seen, 781, 4079869) ^ val(seen, 782, 7715502) ^ val(seen, 783, 11351135) ^ val(seen, 784, 14986768)
+        ^ val(seen, 785, 1845185) ^ val(seen, 786, 5480818) ^ val(seen, 787, 9116451) ^ val(seen, 788, 12752084) ^ val(seen, 789, 16387717)
+        ^ val(seen, 790, 3246134) ^ val(seen, 791, 6881767) ^ val(seen, 792, 10517400) ^ val(seen, 793, 14153033) ^ val(seen, 794, 1011450)
+        ^ val(seen, 795, 4647083) ^ val(seen, 796, 8282716) ^ val(seen, 797, 11918349) ^ val(seen, 798, 15553982) ^ val(seen, 799, 2412399)
+        ^ val(seen, 800, 6048032) ^ val(seen, 801, 9683665) ^ val(seen, 802, 13319298) ^ val(seen, 803, 177715) ^ val(seen, 804, 3813348)
+        ^ val(seen, 805, 7448981) ^ val(seen, 806, 11084614) ^ val(seen, 807, 14720247) ^ val(seen, 808, 1578664) ^ val(seen, 809, 5214297)
+        ^ val(seen, 810, 8849930) ^ val(seen, 811, 12485563) ^ val(seen, 812, 16121196) ^ val(seen, 813, 2979613) ^ val(seen, 814, 6615246)
+        ^ val(seen, 815, 10250879) ^ val(seen, 816, 13886512) ^ val(seen, 817, 744929) ^ val(seen, 818, 4380562) ^ val(seen, 819, 8016195)
+        ^ val(seen, 820, 11651828) ^ val(seen, 821, 15287461) ^ val(seen, 822, 2145878) ^ val(seen, 823, 5781511) ^ val(seen, 824, 9417144)
+        ^ val(seen, 825, 13052777) ^ val(seen, 826, 16688410) ^ val(seen, 827, 3546827) ^ val(seen, 828, 7182460) ^ val(seen, 829, 10818093)
+        ^ val(seen, 830, 14453726) ^ val(seen, 831, 1312143) ^ val(seen, 832, 4947776) ^ val(seen, 833, 8583409) ^ val(seen, 834, 12219042)
+        ^ val(seen, 835, 15854675) ^ val(seen, 836, 2713092) ^ val(seen, 837, 6348725) ^ val(seen, 838, 9984358) ^ val(seen, 839, 13619991)
+        ^ val(seen, 840, 478408) ^ val(seen, 841, 4114041) ^ val(seen, 842, 7749674) ^ val(seen, 843, 11385307) ^ val(seen, 844, 15020940)
+        ^ val(seen, 845, 1879357) ^ val(seen, 846, 5514990) ^ val(seen, 847, 9150623) ^ val(seen, 848, 12786256) ^ val(seen, 849, 16421889)
+        ^ val(seen, 850, 3280306) ^ val(seen, 851, 6915939) ^ val(seen, 852, 10551572) ^ val(seen, 853, 14187205) ^ val(seen, 854, 1045622)
+        ^ val(seen, 855, 4681255) ^ val(seen, 856, 8316888) ^ val(seen, 857, 11952521) ^ val(seen, 858, 15588154) ^ val(seen, 859, 2446571)
+        ^ val(seen, 860, 6082204) ^ val(seen, 861, 9717837) ^ val(seen, 862, 13353470) ^ val(seen, 863, 211887) ^ val(seen, 864, 3847520)
+        ^ val(seen, 865, 7483153) ^ val(seen, 866, 11118786) ^ val(seen, 867, 14754419) ^ val(seen, 868, 1612836) ^ val(seen, 869, 5248469)
+        ^ val(seen, 870, 8884102) ^ val(seen, 871, 12519735) ^ val(seen, 872, 16155368) ^ val(seen, 873, 3013785) ^ val(seen, 874, 6649418)
+        ^ val(seen, 875, 10285051) ^ val(seen, 876, 13920684) ^ val(seen, 877, 779101) ^ val(seen, 878, 4414734) ^ val(seen, 879, 8050367)
+        ^ val(seen, 880, 11686000) ^ val(seen, 881, 15321633) ^ val(seen, 882, 2180050) ^ val(seen, 883, 5815683) ^ val(seen, 884, 9451316)
+        ^ val(seen, 885, 13086949) ^ val(seen, 886, 16722582) ^ val(seen, 887, 3580999) ^ val(seen, 888, 7216632) ^ val(seen, 889, 10852265)
+        ^ val(seen, 890, 14487898) ^ val(seen, 891, 1346315) ^ val(seen, 892, 4981948) ^ val(seen, 893, 8617581) ^ val(seen, 894, 12253214)
+        ^ val(seen, 895, 15888847) ^ val(seen, 896, 2747264) ^ val(seen, 897, 6382897) ^ val(seen, 898, 10018530) ^ val(seen, 899, 13654163);
+}
+
+// The first term is a parameter, so the chain is computed at run time.
+int mixed(int one) {
+    return one - 2 * 3 + 4 + 5 - 6 * 7 + 1 + 2 - 3 * 4 + 5 + 6
+        - 7 * 1 + 2 + 3 - 4 * 5 + 6 + 7 - 1 * 2 + 3 + 4
+        - 5 * 6 + 7 + 1 - 2 * 3 + 4 + 5 - 6 * 7 + 1 + 2
+        - 3 * 4 + 5 + 6 - 7 * 1 + 2 + 3 - 4 * 5 + 6 + 7
+        - 1 * 2 + 3 + 4 - 5 * 6 + 7 + 1 - 2 * 3 + 4 + 5
+        - 6 * 7 + 1 + 2 - 3 * 4 + 5 + 6 - 7 * 1 + 2 + 3
+        - 4 * 5 + 6 + 7 - 1 * 2 + 3 + 4 - 5 * 6 + 7 + 1
+        - 2 * 3 + 4 + 5 - 6 * 7 + 1 + 2 - 3 * 4 + 5 + 6
+        - 7 * 1 + 2 + 3 - 4 * 5 + 6 + 7 - 1 - 2 + 3 + 4
+        - 5 - 6 + 7 + 1 - 2 - 3 + 4 + 5 - 6 - 7 + 1 + 2
+        - 3 - 4 + 5 + 6 - 7 - 1 + 2 + 3 - 4 - 5 + 6 + 7
+        - 1 - 2 + 3 + 4 - 5 - 6 + 7 + 1 - 2 - 3 + 4 + 5
+        - 6 - 7 + 1 + 2 - 3 - 4 + 5 + 6 - 7 - 1 + 2 + 3
+        - 4 - 5 + 6 + 7 - 1 - 2 + 3 + 4 - 5 - 6 + 7 + 1
+        - 2 - 3 + 4 + 5 - 6 - 7 + 1 + 2 - 3 - 4 + 5 + 6
+        - 7 - 1 + 2 + 3 - 4 - 5 + 6 + 7 - 1 - 2 + 3 + 4
+        - 5 - 6 + 7 + 1 - 2 - 3 + 4 + 5 - 6 - 7 + 1 + 2
+        - 3 - 4 + 5 + 6 - 7 - 1 + 2 + 3 - 4 - 5 + 6 + 7
+        - 1 - 2 + 3 + 4 - 5 - 6 + 7 + 1 - 2 - 3 + 4 + 5
+        - 6 - 7 + 1 + 2 - 3 - 4 + 5 + 6 - 7 - 1 + 2 + 3
+        - 4 - 5 + 6 + 7 - 1 - 2 + 3 + 4 - 5 - 6 + 7 + 1
+        - 2 - 3 + 4 + 5 - 6 - 7 + 1 + 2 - 3 - 4 + 5 + 6
+        - 7 - 1 + 2 + 3 - 4 - 5 + 6 + 7 - 1 - 2 + 3 + 4
+        - 5 - 6 + 7 + 1 - 2 - 3 + 4 + 5 - 6 - 7 + 1 + 2
+        - 3 - 4 + 5 + 6 - 7 - 1 + 2 + 3 - 4 - 5 + 6 + 7
+        - 1 - 2 + 3 + 4 - 5 - 6 + 7 + 1 - 2 - 3 + 4 + 5
+        - 6 - 7 + 1 + 2 - 3 - 4 + 5 + 6 - 7 - 1 + 2 + 3
+        - 4 - 5 + 6 + 7 - 1 - 2 + 3 + 4 - 5 - 6 + 7 + 1
+        - 2 - 3 + 4 + 5 - 6 - 7 + 1 + 2 - 3 - 4 + 5 + 6
+        - 7 - 1 + 2 + 3 - 4 - 5 + 6 + 7 - 1 - 2 + 3 + 4
+        - 5 - 6 + 7 + 1 - 2 - 3 + 4 + 5 - 6 - 7 + 1 + 2
+        - 3 - 4 + 5 + 6 - 7 - 1 + 2 + 3 - 4 - 5 + 6 + 7
+        - 1 - 2 + 3 + 4 - 5 - 6 + 7 + 1 - 2 - 3 + 4 + 5
+        - 6 - 7 + 1 + 2 - 3 - 4 + 5 + 6 - 7 - 1 + 2 + 3
+        - 4 - 5 + 6 + 7 - 1 - 2 + 3 + 4 - 5 - 6 + 7 + 1
+        - 2 - 3 + 4 + 5 - 6 - 7 + 1 + 2 - 3 - 4 + 5 + 6
+        - 7 - 1 + 2 + 3 - 4 - 5 + 6 + 7 - 1 - 2 + 3 + 4
+        - 5 - 6 + 7 + 1 - 2 - 3 + 4 + 5 - 6 - 7 + 1 + 2
+        - 3 - 4 + 5 + 6 - 7 - 1 + 2 + 3 - 4 - 5 + 6 + 7
+        - 1 - 2 + 3 + 4 - 5 - 6 + 7 + 1 - 2 - 3 + 4 + 5
+        - 6 - 7 + 1 + 2 - 3 - 4 + 5 + 6 - 7 - 1 + 2 + 3
+        - 4 - 5 + 6 + 7 - 1 - 2 + 3 + 4 - 5 - 6 + 7 + 1
+        - 2 - 3 + 4 + 5 - 6 - 7 + 1 + 2 - 3 - 4 + 5 + 6
+        - 7 - 1 + 2 + 3 - 4 - 5 + 6 + 7 - 1 - 2 + 3 + 4
+        - 5 - 6 + 7 + 1 - 2 - 3 + 4 + 5 - 6 - 7 + 1 + 2
+        - 3 - 4 + 5 + 6 - 7 - 1 + 2 + 3 - 4 - 5 + 6 + 7
+        - 1 - 2 + 3 + 4 - 5 - 6 + 7 + 1 - 2 - 3 + 4 + 5
+        - 6 - 7 + 1 + 2 - 3 - 4 + 5 + 6 - 7 - 1 + 2 + 3
+        - 4 - 5 + 6 + 7 - 1 - 2 + 3 + 4 - 5 - 6 + 7 + 1
+        - 2 - 3 + 4 + 5 - 6 - 7 + 1 + 2 - 3 - 4 + 5 + 6
+        - 7 - 1 + 2 + 3 - 4 - 5 + 6 + 7 - 1 - 2 + 3 + 4
+        - 5 - 6 + 7 + 1 - 2 - 3 + 4 + 5 - 6 - 7 + 1 + 2
+        - 3 - 4 + 5 + 6 - 7 - 1 + 2 + 3 - 4 - 5 + 6 + 7
+        - 1 - 2 + 3 + 4 - 5 - 6 + 7 + 1 - 2 - 3 + 4 + 5
+        - 6 - 7 + 1 + 2 - 3 - 4 + 5 + 6 - 7 - 1 + 2 + 3
+        - 4 - 5 + 6 + 7 - 1 - 2 + 3 + 4 - 5 - 6 + 7 + 1
+        - 2 - 3 + 4 + 5 - 6 - 7 + 1 + 2 - 3 - 4 + 5 + 6
+        - 7 - 1 + 2 + 3 - 4 - 5 + 6 + 7 - 1 - 2 + 3 + 4
+        - 5 - 6 + 7 + 1 - 2 - 3 + 4 + 5 - 6 - 7 + 1 + 2
+        - 3 - 4 + 5 + 6 - 7 - 1 + 2 + 3 - 4 - 5 + 6 + 7
+        - 1 - 2 + 3 + 4 - 5 - 6 + 7 + 1 - 2 - 3 + 4 + 5
+        - 6 - 7 + 1 + 2 - 3 - 4 + 5 + 6 - 7 - 1 + 2 + 3
+        - 4 - 5 + 6 + 7 - 1 - 2 + 3 + 4 - 5 - 6 + 7 + 1
+        - 2 - 3 + 4 + 5 - 6 - 7 + 1 + 2 - 3 - 4 + 5 + 6
+        - 7 - 1 + 2 + 3 - 4 - 5 + 6 + 7 - 1 - 2 + 3 + 4
+        - 5 - 6 + 7 + 1 - 2 - 3 + 4 + 5 - 6 - 7 + 1 + 2
+        - 3 - 4 + 5 + 6 - 7 - 1 + 2 + 3 - 4 - 5 + 6 + 7
+        - 1 - 2 + 3 + 4 - 5 - 6 + 7 + 1 - 2 - 3 + 4 + 5
+        - 6 - 7 + 1 + 2 - 3 - 4 + 5 + 6 - 7 - 1 + 2 + 3
+        - 4 - 5 + 6 + 7 - 1 - 2 + 3 + 4 - 5 - 6 + 7 + 1
+        - 2 - 3 + 4 + 5 - 6 - 7 + 1 + 2 - 3 - 4 + 5 + 6
+        - 7 - 1 + 2 + 3 - 4 - 5 + 6 + 7 - 1 - 2 + 3 + 4
+        - 5 - 6 + 7 + 1 - 2 - 3 + 4 + 5 - 6 - 7 + 1 + 2
+        - 3 - 4 + 5 + 6 - 7 - 1 + 2 + 3 - 4 - 5 + 6 + 7
+        - 1 - 2 + 3 + 4 - 5 - 6 + 7 + 1 - 2 - 3 + 4;
+}
+
+string join_all(List<int> seen) {
+    return "<" + int_to_str(val(seen, 0, 0)) + int_to_str(val(seen, 1, 1)) + int_to_str(val(seen, 2, 2)) + int_to_str(val(seen, 3, 3)) + int_to_str(val(seen, 4, 4))
+        + int_to_str(val(seen, 5, 5)) + int_to_str(val(seen, 6, 6)) + int_to_str(val(seen, 7, 7)) + int_to_str(val(seen, 8, 8)) + int_to_str(val(seen, 9, 9))
+        + int_to_str(val(seen, 10, 0)) + int_to_str(val(seen, 11, 1)) + int_to_str(val(seen, 12, 2)) + int_to_str(val(seen, 13, 3)) + int_to_str(val(seen, 14, 4))
+        + int_to_str(val(seen, 15, 5)) + int_to_str(val(seen, 16, 6)) + int_to_str(val(seen, 17, 7)) + int_to_str(val(seen, 18, 8)) + int_to_str(val(seen, 19, 9))
+        + int_to_str(val(seen, 20, 0)) + int_to_str(val(seen, 21, 1)) + int_to_str(val(seen, 22, 2)) + int_to_str(val(seen, 23, 3)) + int_to_str(val(seen, 24, 4))
+        + int_to_str(val(seen, 25, 5)) + int_to_str(val(seen, 26, 6)) + int_to_str(val(seen, 27, 7)) + int_to_str(val(seen, 28, 8)) + int_to_str(val(seen, 29, 9))
+        + int_to_str(val(seen, 30, 0)) + int_to_str(val(seen, 31, 1)) + int_to_str(val(seen, 32, 2)) + int_to_str(val(seen, 33, 3)) + int_to_str(val(seen, 34, 4))
+        + int_to_str(val(seen, 35, 5)) + int_to_str(val(seen, 36, 6)) + int_to_str(val(seen, 37, 7)) + int_to_str(val(seen, 38, 8)) + int_to_str(val(seen, 39, 9))
+        + int_to_str(val(seen, 40, 0)) + int_to_str(val(seen, 41, 1)) + int_to_str(val(seen, 42, 2)) + int_to_str(val(seen, 43, 3)) + int_to_str(val(seen, 44, 4))
+        + int_to_str(val(seen, 45, 5)) + int_to_str(val(seen, 46, 6)) + int_to_str(val(seen, 47, 7)) + int_to_str(val(seen, 48, 8)) + int_to_str(val(seen, 49, 9))
+        + int_to_str(val(seen, 50, 0)) + int_to_str(val(seen, 51, 1)) + int_to_str(val(seen, 52, 2)) + int_to_str(val(seen, 53, 3)) + int_to_str(val(seen, 54, 4))
+        + int_to_str(val(seen, 55, 5)) + int_to_str(val(seen, 56, 6)) + int_to_str(val(seen, 57, 7)) + int_to_str(val(seen, 58, 8)) + int_to_str(val(seen, 59, 9))
+        + int_to_str(val(seen, 60, 0)) + int_to_str(val(seen, 61, 1)) + int_to_str(val(seen, 62, 2)) + int_to_str(val(seen, 63, 3)) + int_to_str(val(seen, 64, 4))
+        + int_to_str(val(seen, 65, 5)) + int_to_str(val(seen, 66, 6)) + int_to_str(val(seen, 67, 7)) + int_to_str(val(seen, 68, 8)) + int_to_str(val(seen, 69, 9))
+        + int_to_str(val(seen, 70, 0)) + int_to_str(val(seen, 71, 1)) + int_to_str(val(seen, 72, 2)) + int_to_str(val(seen, 73, 3)) + int_to_str(val(seen, 74, 4))
+        + int_to_str(val(seen, 75, 5)) + int_to_str(val(seen, 76, 6)) + int_to_str(val(seen, 77, 7)) + int_to_str(val(seen, 78, 8)) + int_to_str(val(seen, 79, 9))
+        + int_to_str(val(seen, 80, 0)) + int_to_str(val(seen, 81, 1)) + int_to_str(val(seen, 82, 2)) + int_to_str(val(seen, 83, 3)) + int_to_str(val(seen, 84, 4))
+        + int_to_str(val(seen, 85, 5)) + int_to_str(val(seen, 86, 6)) + int_to_str(val(seen, 87, 7)) + int_to_str(val(seen, 88, 8)) + int_to_str(val(seen, 89, 9))
+        + int_to_str(val(seen, 90, 0)) + int_to_str(val(seen, 91, 1)) + int_to_str(val(seen, 92, 2)) + int_to_str(val(seen, 93, 3)) + int_to_str(val(seen, 94, 4))
+        + int_to_str(val(seen, 95, 5)) + int_to_str(val(seen, 96, 6)) + int_to_str(val(seen, 97, 7)) + int_to_str(val(seen, 98, 8)) + int_to_str(val(seen, 99, 9))
+        + int_to_str(val(seen, 100, 0)) + int_to_str(val(seen, 101, 1)) + int_to_str(val(seen, 102, 2)) + int_to_str(val(seen, 103, 3)) + int_to_str(val(seen, 104, 4))
+        + int_to_str(val(seen, 105, 5)) + int_to_str(val(seen, 106, 6)) + int_to_str(val(seen, 107, 7)) + int_to_str(val(seen, 108, 8)) + int_to_str(val(seen, 109, 9))
+        + int_to_str(val(seen, 110, 0)) + int_to_str(val(seen, 111, 1)) + int_to_str(val(seen, 112, 2)) + int_to_str(val(seen, 113, 3)) + int_to_str(val(seen, 114, 4))
+        + int_to_str(val(seen, 115, 5)) + int_to_str(val(seen, 116, 6)) + int_to_str(val(seen, 117, 7)) + int_to_str(val(seen, 118, 8)) + int_to_str(val(seen, 119, 9))
+        + int_to_str(val(seen, 120, 0)) + int_to_str(val(seen, 121, 1)) + int_to_str(val(seen, 122, 2)) + int_to_str(val(seen, 123, 3)) + int_to_str(val(seen, 124, 4))
+        + int_to_str(val(seen, 125, 5)) + int_to_str(val(seen, 126, 6)) + int_to_str(val(seen, 127, 7)) + int_to_str(val(seen, 128, 8)) + int_to_str(val(seen, 129, 9))
+        + int_to_str(val(seen, 130, 0)) + int_to_str(val(seen, 131, 1)) + int_to_str(val(seen, 132, 2)) + int_to_str(val(seen, 133, 3)) + int_to_str(val(seen, 134, 4))
+        + int_to_str(val(seen, 135, 5)) + int_to_str(val(seen, 136, 6)) + int_to_str(val(seen, 137, 7)) + int_to_str(val(seen, 138, 8)) + int_to_str(val(seen, 139, 9))
+        + int_to_str(val(seen, 140, 0)) + int_to_str(val(seen, 141, 1)) + int_to_str(val(seen, 142, 2)) + int_to_str(val(seen, 143, 3)) + int_to_str(val(seen, 144, 4))
+        + int_to_str(val(seen, 145, 5)) + int_to_str(val(seen, 146, 6)) + int_to_str(val(seen, 147, 7)) + int_to_str(val(seen, 148, 8)) + int_to_str(val(seen, 149, 9))
+        + int_to_str(val(seen, 150, 0)) + int_to_str(val(seen, 151, 1)) + int_to_str(val(seen, 152, 2)) + int_to_str(val(seen, 153, 3)) + int_to_str(val(seen, 154, 4))
+        + int_to_str(val(seen, 155, 5)) + int_to_str(val(seen, 156, 6)) + int_to_str(val(seen, 157, 7)) + int_to_str(val(seen, 158, 8)) + int_to_str(val(seen, 159, 9))
+        + int_to_str(val(seen, 160, 0)) + int_to_str(val(seen, 161, 1)) + int_to_str(val(seen, 162, 2)) + int_to_str(val(seen, 163, 3)) + int_to_str(val(seen, 164, 4))
+        + int_to_str(val(seen, 165, 5)) + int_to_str(val(seen, 166, 6)) + int_to_str(val(seen, 167, 7)) + int_to_str(val(seen, 168, 8)) + int_to_str(val(seen, 169, 9))
+        + int_to_str(val(seen, 170, 0)) + int_to_str(val(seen, 171, 1)) + int_to_str(val(seen, 172, 2)) + int_to_str(val(seen, 173, 3)) + int_to_str(val(seen, 174, 4))
+        + int_to_str(val(seen, 175, 5)) + int_to_str(val(seen, 176, 6)) + int_to_str(val(seen, 177, 7)) + int_to_str(val(seen, 178, 8)) + int_to_str(val(seen, 179, 9))
+        + int_to_str(val(seen, 180, 0)) + int_to_str(val(seen, 181, 1)) + int_to_str(val(seen, 182, 2)) + int_to_str(val(seen, 183, 3)) + int_to_str(val(seen, 184, 4))
+        + int_to_str(val(seen, 185, 5)) + int_to_str(val(seen, 186, 6)) + int_to_str(val(seen, 187, 7)) + int_to_str(val(seen, 188, 8)) + int_to_str(val(seen, 189, 9))
+        + int_to_str(val(seen, 190, 0)) + int_to_str(val(seen, 191, 1)) + int_to_str(val(seen, 192, 2)) + int_to_str(val(seen, 193, 3)) + int_to_str(val(seen, 194, 4))
+        + int_to_str(val(seen, 195, 5)) + int_to_str(val(seen, 196, 6)) + int_to_str(val(seen, 197, 7)) + int_to_str(val(seen, 198, 8)) + int_to_str(val(seen, 199, 9))
+        + int_to_str(val(seen, 200, 0)) + int_to_str(val(seen, 201, 1)) + int_to_str(val(seen, 202, 2)) + int_to_str(val(seen, 203, 3)) + int_to_str(val(seen, 204, 4))
+        + int_to_str(val(seen, 205, 5)) + int_to_str(val(seen, 206, 6)) + int_to_str(val(seen, 207, 7)) + int_to_str(val(seen, 208, 8)) + int_to_str(val(seen, 209, 9))
+        + int_to_str(val(seen, 210, 0)) + int_to_str(val(seen, 211, 1)) + int_to_str(val(seen, 212, 2)) + int_to_str(val(seen, 213, 3)) + int_to_str(val(seen, 214, 4))
+        + int_to_str(val(seen, 215, 5)) + int_to_str(val(seen, 216, 6)) + int_to_str(val(seen, 217, 7)) + int_to_str(val(seen, 218, 8)) + int_to_str(val(seen, 219, 9))
+        + int_to_str(val(seen, 220, 0)) + int_to_str(val(seen, 221, 1)) + int_to_str(val(seen, 222, 2)) + int_to_str(val(seen, 223, 3)) + int_to_str(val(seen, 224, 4))
+        + int_to_str(val(seen, 225, 5)) + int_to_str(val(seen, 226, 6)) + int_to_str(val(seen, 227, 7)) + int_to_str(val(seen, 228, 8)) + int_to_str(val(seen, 229, 9))
+        + int_to_str(val(seen, 230, 0)) + int_to_str(val(seen, 231, 1)) + int_to_str(val(seen, 232, 2)) + int_to_str(val(seen, 233, 3)) + int_to_str(val(seen, 234, 4))
+        + int_to_str(val(seen, 235, 5)) + int_to_str(val(seen, 236, 6)) + int_to_str(val(seen, 237, 7)) + int_to_str(val(seen, 238, 8)) + int_to_str(val(seen, 239, 9))
+        + int_to_str(val(seen, 240, 0)) + int_to_str(val(seen, 241, 1)) + int_to_str(val(seen, 242, 2)) + int_to_str(val(seen, 243, 3)) + int_to_str(val(seen, 244, 4))
+        + int_to_str(val(seen, 245, 5)) + int_to_str(val(seen, 246, 6)) + int_to_str(val(seen, 247, 7)) + int_to_str(val(seen, 248, 8)) + int_to_str(val(seen, 249, 9))
+        + int_to_str(val(seen, 250, 0)) + int_to_str(val(seen, 251, 1)) + int_to_str(val(seen, 252, 2)) + int_to_str(val(seen, 253, 3)) + int_to_str(val(seen, 254, 4))
+        + int_to_str(val(seen, 255, 5)) + int_to_str(val(seen, 256, 6)) + int_to_str(val(seen, 257, 7)) + int_to_str(val(seen, 258, 8)) + int_to_str(val(seen, 259, 9))
+        + int_to_str(val(seen, 260, 0)) + int_to_str(val(seen, 261, 1)) + int_to_str(val(seen, 262, 2)) + int_to_str(val(seen, 263, 3)) + int_to_str(val(seen, 264, 4))
+        + int_to_str(val(seen, 265, 5)) + int_to_str(val(seen, 266, 6)) + int_to_str(val(seen, 267, 7)) + int_to_str(val(seen, 268, 8)) + int_to_str(val(seen, 269, 9))
+        + int_to_str(val(seen, 270, 0)) + int_to_str(val(seen, 271, 1)) + int_to_str(val(seen, 272, 2)) + int_to_str(val(seen, 273, 3)) + int_to_str(val(seen, 274, 4))
+        + int_to_str(val(seen, 275, 5)) + int_to_str(val(seen, 276, 6)) + int_to_str(val(seen, 277, 7)) + int_to_str(val(seen, 278, 8)) + int_to_str(val(seen, 279, 9))
+        + int_to_str(val(seen, 280, 0)) + int_to_str(val(seen, 281, 1)) + int_to_str(val(seen, 282, 2)) + int_to_str(val(seen, 283, 3)) + int_to_str(val(seen, 284, 4))
+        + int_to_str(val(seen, 285, 5)) + int_to_str(val(seen, 286, 6)) + int_to_str(val(seen, 287, 7)) + int_to_str(val(seen, 288, 8)) + int_to_str(val(seen, 289, 9))
+        + int_to_str(val(seen, 290, 0)) + int_to_str(val(seen, 291, 1)) + int_to_str(val(seen, 292, 2)) + int_to_str(val(seen, 293, 3)) + int_to_str(val(seen, 294, 4))
+        + int_to_str(val(seen, 295, 5)) + int_to_str(val(seen, 296, 6)) + int_to_str(val(seen, 297, 7)) + int_to_str(val(seen, 298, 8)) + int_to_str(val(seen, 299, 9))
+        + int_to_str(val(seen, 300, 0)) + int_to_str(val(seen, 301, 1)) + int_to_str(val(seen, 302, 2)) + int_to_str(val(seen, 303, 3)) + int_to_str(val(seen, 304, 4))
+        + int_to_str(val(seen, 305, 5)) + int_to_str(val(seen, 306, 6)) + int_to_str(val(seen, 307, 7)) + int_to_str(val(seen, 308, 8)) + int_to_str(val(seen, 309, 9))
+        + int_to_str(val(seen, 310, 0)) + int_to_str(val(seen, 311, 1)) + int_to_str(val(seen, 312, 2)) + int_to_str(val(seen, 313, 3)) + int_to_str(val(seen, 314, 4))
+        + int_to_str(val(seen, 315, 5)) + int_to_str(val(seen, 316, 6)) + int_to_str(val(seen, 317, 7)) + int_to_str(val(seen, 318, 8)) + int_to_str(val(seen, 319, 9))
+        + int_to_str(val(seen, 320, 0)) + int_to_str(val(seen, 321, 1)) + int_to_str(val(seen, 322, 2)) + int_to_str(val(seen, 323, 3)) + int_to_str(val(seen, 324, 4))
+        + int_to_str(val(seen, 325, 5)) + int_to_str(val(seen, 326, 6)) + int_to_str(val(seen, 327, 7)) + int_to_str(val(seen, 328, 8)) + int_to_str(val(seen, 329, 9))
+        + int_to_str(val(seen, 330, 0)) + int_to_str(val(seen, 331, 1)) + int_to_str(val(seen, 332, 2)) + int_to_str(val(seen, 333, 3)) + int_to_str(val(seen, 334, 4))
+        + int_to_str(val(seen, 335, 5)) + int_to_str(val(seen, 336, 6)) + int_to_str(val(seen, 337, 7)) + int_to_str(val(seen, 338, 8)) + int_to_str(val(seen, 339, 9))
+        + int_to_str(val(seen, 340, 0)) + int_to_str(val(seen, 341, 1)) + int_to_str(val(seen, 342, 2)) + int_to_str(val(seen, 343, 3)) + int_to_str(val(seen, 344, 4))
+        + int_to_str(val(seen, 345, 5)) + int_to_str(val(seen, 346, 6)) + int_to_str(val(seen, 347, 7)) + int_to_str(val(seen, 348, 8)) + int_to_str(val(seen, 349, 9))
+        + int_to_str(val(seen, 350, 0)) + int_to_str(val(seen, 351, 1)) + int_to_str(val(seen, 352, 2)) + int_to_str(val(seen, 353, 3)) + int_to_str(val(seen, 354, 4))
+        + int_to_str(val(seen, 355, 5)) + int_to_str(val(seen, 356, 6)) + int_to_str(val(seen, 357, 7)) + int_to_str(val(seen, 358, 8)) + int_to_str(val(seen, 359, 9))
+        + int_to_str(val(seen, 360, 0)) + int_to_str(val(seen, 361, 1)) + int_to_str(val(seen, 362, 2)) + int_to_str(val(seen, 363, 3)) + int_to_str(val(seen, 364, 4))
+        + int_to_str(val(seen, 365, 5)) + int_to_str(val(seen, 366, 6)) + int_to_str(val(seen, 367, 7)) + int_to_str(val(seen, 368, 8)) + int_to_str(val(seen, 369, 9))
+        + int_to_str(val(seen, 370, 0)) + int_to_str(val(seen, 371, 1)) + int_to_str(val(seen, 372, 2)) + int_to_str(val(seen, 373, 3)) + int_to_str(val(seen, 374, 4))
+        + int_to_str(val(seen, 375, 5)) + int_to_str(val(seen, 376, 6)) + int_to_str(val(seen, 377, 7)) + int_to_str(val(seen, 378, 8)) + int_to_str(val(seen, 379, 9))
+        + int_to_str(val(seen, 380, 0)) + int_to_str(val(seen, 381, 1)) + int_to_str(val(seen, 382, 2)) + int_to_str(val(seen, 383, 3)) + int_to_str(val(seen, 384, 4))
+        + int_to_str(val(seen, 385, 5)) + int_to_str(val(seen, 386, 6)) + int_to_str(val(seen, 387, 7)) + int_to_str(val(seen, 388, 8)) + int_to_str(val(seen, 389, 9))
+        + int_to_str(val(seen, 390, 0)) + int_to_str(val(seen, 391, 1)) + int_to_str(val(seen, 392, 2)) + int_to_str(val(seen, 393, 3)) + int_to_str(val(seen, 394, 4))
+        + int_to_str(val(seen, 395, 5)) + int_to_str(val(seen, 396, 6)) + int_to_str(val(seen, 397, 7)) + int_to_str(val(seen, 398, 8)) + int_to_str(val(seen, 399, 9))
+        + int_to_str(val(seen, 400, 0)) + int_to_str(val(seen, 401, 1)) + int_to_str(val(seen, 402, 2)) + int_to_str(val(seen, 403, 3)) + int_to_str(val(seen, 404, 4))
+        + int_to_str(val(seen, 405, 5)) + int_to_str(val(seen, 406, 6)) + int_to_str(val(seen, 407, 7)) + int_to_str(val(seen, 408, 8)) + int_to_str(val(seen, 409, 9))
+        + int_to_str(val(seen, 410, 0)) + int_to_str(val(seen, 411, 1)) + int_to_str(val(seen, 412, 2)) + int_to_str(val(seen, 413, 3)) + int_to_str(val(seen, 414, 4))
+        + int_to_str(val(seen, 415, 5)) + int_to_str(val(seen, 416, 6)) + int_to_str(val(seen, 417, 7)) + int_to_str(val(seen, 418, 8)) + int_to_str(val(seen, 419, 9))
+        + int_to_str(val(seen, 420, 0)) + int_to_str(val(seen, 421, 1)) + int_to_str(val(seen, 422, 2)) + int_to_str(val(seen, 423, 3)) + int_to_str(val(seen, 424, 4))
+        + int_to_str(val(seen, 425, 5)) + int_to_str(val(seen, 426, 6)) + int_to_str(val(seen, 427, 7)) + int_to_str(val(seen, 428, 8)) + int_to_str(val(seen, 429, 9))
+        + int_to_str(val(seen, 430, 0)) + int_to_str(val(seen, 431, 1)) + int_to_str(val(seen, 432, 2)) + int_to_str(val(seen, 433, 3)) + int_to_str(val(seen, 434, 4))
+        + int_to_str(val(seen, 435, 5)) + int_to_str(val(seen, 436, 6)) + int_to_str(val(seen, 437, 7)) + int_to_str(val(seen, 438, 8)) + int_to_str(val(seen, 439, 9))
+        + int_to_str(val(seen, 440, 0)) + int_to_str(val(seen, 441, 1)) + int_to_str(val(seen, 442, 2)) + int_to_str(val(seen, 443, 3)) + int_to_str(val(seen, 444, 4))
+        + int_to_str(val(seen, 445, 5)) + int_to_str(val(seen, 446, 6)) + int_to_str(val(seen, 447, 7)) + int_to_str(val(seen, 448, 8)) + int_to_str(val(seen, 449, 9))
+        + int_to_str(val(seen, 450, 0)) + int_to_str(val(seen, 451, 1)) + int_to_str(val(seen, 452, 2)) + int_to_str(val(seen, 453, 3)) + int_to_str(val(seen, 454, 4))
+        + int_to_str(val(seen, 455, 5)) + int_to_str(val(seen, 456, 6)) + int_to_str(val(seen, 457, 7)) + int_to_str(val(seen, 458, 8)) + int_to_str(val(seen, 459, 9))
+        + int_to_str(val(seen, 460, 0)) + int_to_str(val(seen, 461, 1)) + int_to_str(val(seen, 462, 2)) + int_to_str(val(seen, 463, 3)) + int_to_str(val(seen, 464, 4))
+        + int_to_str(val(seen, 465, 5)) + int_to_str(val(seen, 466, 6)) + int_to_str(val(seen, 467, 7)) + int_to_str(val(seen, 468, 8)) + int_to_str(val(seen, 469, 9))
+        + int_to_str(val(seen, 470, 0)) + int_to_str(val(seen, 471, 1)) + int_to_str(val(seen, 472, 2)) + int_to_str(val(seen, 473, 3)) + int_to_str(val(seen, 474, 4))
+        + int_to_str(val(seen, 475, 5)) + int_to_str(val(seen, 476, 6)) + int_to_str(val(seen, 477, 7)) + int_to_str(val(seen, 478, 8)) + int_to_str(val(seen, 479, 9))
+        + int_to_str(val(seen, 480, 0)) + int_to_str(val(seen, 481, 1)) + int_to_str(val(seen, 482, 2)) + int_to_str(val(seen, 483, 3)) + int_to_str(val(seen, 484, 4))
+        + int_to_str(val(seen, 485, 5)) + int_to_str(val(seen, 486, 6)) + int_to_str(val(seen, 487, 7)) + int_to_str(val(seen, 488, 8)) + int_to_str(val(seen, 489, 9))
+        + int_to_str(val(seen, 490, 0)) + int_to_str(val(seen, 491, 1)) + int_to_str(val(seen, 492, 2)) + int_to_str(val(seen, 493, 3)) + int_to_str(val(seen, 494, 4))
+        + int_to_str(val(seen, 495, 5)) + int_to_str(val(seen, 496, 6)) + int_to_str(val(seen, 497, 7)) + int_to_str(val(seen, 498, 8)) + int_to_str(val(seen, 499, 9))
+        + int_to_str(val(seen, 500, 0)) + int_to_str(val(seen, 501, 1)) + int_to_str(val(seen, 502, 2)) + int_to_str(val(seen, 503, 3)) + int_to_str(val(seen, 504, 4))
+        + int_to_str(val(seen, 505, 5)) + int_to_str(val(seen, 506, 6)) + int_to_str(val(seen, 507, 7)) + int_to_str(val(seen, 508, 8)) + int_to_str(val(seen, 509, 9))
+        + int_to_str(val(seen, 510, 0)) + int_to_str(val(seen, 511, 1)) + int_to_str(val(seen, 512, 2)) + int_to_str(val(seen, 513, 3)) + int_to_str(val(seen, 514, 4))
+        + int_to_str(val(seen, 515, 5)) + int_to_str(val(seen, 516, 6)) + int_to_str(val(seen, 517, 7)) + int_to_str(val(seen, 518, 8)) + int_to_str(val(seen, 519, 9))
+        + int_to_str(val(seen, 520, 0)) + int_to_str(val(seen, 521, 1)) + int_to_str(val(seen, 522, 2)) + int_to_str(val(seen, 523, 3)) + int_to_str(val(seen, 524, 4))
+        + int_to_str(val(seen, 525, 5)) + int_to_str(val(seen, 526, 6)) + int_to_str(val(seen, 527, 7)) + int_to_str(val(seen, 528, 8)) + int_to_str(val(seen, 529, 9))
+        + int_to_str(val(seen, 530, 0)) + int_to_str(val(seen, 531, 1)) + int_to_str(val(seen, 532, 2)) + int_to_str(val(seen, 533, 3)) + int_to_str(val(seen, 534, 4))
+        + int_to_str(val(seen, 535, 5)) + int_to_str(val(seen, 536, 6)) + int_to_str(val(seen, 537, 7)) + int_to_str(val(seen, 538, 8)) + int_to_str(val(seen, 539, 9))
+        + int_to_str(val(seen, 540, 0)) + int_to_str(val(seen, 541, 1)) + int_to_str(val(seen, 542, 2)) + int_to_str(val(seen, 543, 3)) + int_to_str(val(seen, 544, 4))
+        + int_to_str(val(seen, 545, 5)) + int_to_str(val(seen, 546, 6)) + int_to_str(val(seen, 547, 7)) + int_to_str(val(seen, 548, 8)) + int_to_str(val(seen, 549, 9))
+        + int_to_str(val(seen, 550, 0)) + int_to_str(val(seen, 551, 1)) + int_to_str(val(seen, 552, 2)) + int_to_str(val(seen, 553, 3)) + int_to_str(val(seen, 554, 4))
+        + int_to_str(val(seen, 555, 5)) + int_to_str(val(seen, 556, 6)) + int_to_str(val(seen, 557, 7)) + int_to_str(val(seen, 558, 8)) + int_to_str(val(seen, 559, 9))
+        + int_to_str(val(seen, 560, 0)) + int_to_str(val(seen, 561, 1)) + int_to_str(val(seen, 562, 2)) + int_to_str(val(seen, 563, 3)) + int_to_str(val(seen, 564, 4))
+        + int_to_str(val(seen, 565, 5)) + int_to_str(val(seen, 566, 6)) + int_to_str(val(seen, 567, 7)) + int_to_str(val(seen, 568, 8)) + int_to_str(val(seen, 569, 9))
+        + int_to_str(val(seen, 570, 0)) + int_to_str(val(seen, 571, 1)) + int_to_str(val(seen, 572, 2)) + int_to_str(val(seen, 573, 3)) + int_to_str(val(seen, 574, 4))
+        + int_to_str(val(seen, 575, 5)) + int_to_str(val(seen, 576, 6)) + int_to_str(val(seen, 577, 7)) + int_to_str(val(seen, 578, 8)) + int_to_str(val(seen, 579, 9))
+        + int_to_str(val(seen, 580, 0)) + int_to_str(val(seen, 581, 1)) + int_to_str(val(seen, 582, 2)) + int_to_str(val(seen, 583, 3)) + int_to_str(val(seen, 584, 4))
+        + int_to_str(val(seen, 585, 5)) + int_to_str(val(seen, 586, 6)) + int_to_str(val(seen, 587, 7)) + int_to_str(val(seen, 588, 8)) + int_to_str(val(seen, 589, 9))
+        + int_to_str(val(seen, 590, 0)) + int_to_str(val(seen, 591, 1)) + int_to_str(val(seen, 592, 2)) + int_to_str(val(seen, 593, 3)) + int_to_str(val(seen, 594, 4))
+        + int_to_str(val(seen, 595, 5)) + int_to_str(val(seen, 596, 6)) + int_to_str(val(seen, 597, 7)) + int_to_str(val(seen, 598, 8)) + int_to_str(val(seen, 599, 9))
+        + int_to_str(val(seen, 600, 0)) + int_to_str(val(seen, 601, 1)) + int_to_str(val(seen, 602, 2)) + int_to_str(val(seen, 603, 3)) + int_to_str(val(seen, 604, 4))
+        + int_to_str(val(seen, 605, 5)) + int_to_str(val(seen, 606, 6)) + int_to_str(val(seen, 607, 7)) + int_to_str(val(seen, 608, 8)) + int_to_str(val(seen, 609, 9))
+        + int_to_str(val(seen, 610, 0)) + int_to_str(val(seen, 611, 1)) + int_to_str(val(seen, 612, 2)) + int_to_str(val(seen, 613, 3)) + int_to_str(val(seen, 614, 4))
+        + int_to_str(val(seen, 615, 5)) + int_to_str(val(seen, 616, 6)) + int_to_str(val(seen, 617, 7)) + int_to_str(val(seen, 618, 8)) + int_to_str(val(seen, 619, 9))
+        + int_to_str(val(seen, 620, 0)) + int_to_str(val(seen, 621, 1)) + int_to_str(val(seen, 622, 2)) + int_to_str(val(seen, 623, 3)) + int_to_str(val(seen, 624, 4))
+        + int_to_str(val(seen, 625, 5)) + int_to_str(val(seen, 626, 6)) + int_to_str(val(seen, 627, 7)) + int_to_str(val(seen, 628, 8)) + int_to_str(val(seen, 629, 9))
+        + int_to_str(val(seen, 630, 0)) + int_to_str(val(seen, 631, 1)) + int_to_str(val(seen, 632, 2)) + int_to_str(val(seen, 633, 3)) + int_to_str(val(seen, 634, 4))
+        + int_to_str(val(seen, 635, 5)) + int_to_str(val(seen, 636, 6)) + int_to_str(val(seen, 637, 7)) + int_to_str(val(seen, 638, 8)) + int_to_str(val(seen, 639, 9))
+        + int_to_str(val(seen, 640, 0)) + int_to_str(val(seen, 641, 1)) + int_to_str(val(seen, 642, 2)) + int_to_str(val(seen, 643, 3)) + int_to_str(val(seen, 644, 4))
+        + int_to_str(val(seen, 645, 5)) + int_to_str(val(seen, 646, 6)) + int_to_str(val(seen, 647, 7)) + int_to_str(val(seen, 648, 8)) + int_to_str(val(seen, 649, 9))
+        + int_to_str(val(seen, 650, 0)) + int_to_str(val(seen, 651, 1)) + int_to_str(val(seen, 652, 2)) + int_to_str(val(seen, 653, 3)) + int_to_str(val(seen, 654, 4))
+        + int_to_str(val(seen, 655, 5)) + int_to_str(val(seen, 656, 6)) + int_to_str(val(seen, 657, 7)) + int_to_str(val(seen, 658, 8)) + int_to_str(val(seen, 659, 9))
+        + int_to_str(val(seen, 660, 0)) + int_to_str(val(seen, 661, 1)) + int_to_str(val(seen, 662, 2)) + int_to_str(val(seen, 663, 3)) + int_to_str(val(seen, 664, 4))
+        + int_to_str(val(seen, 665, 5)) + int_to_str(val(seen, 666, 6)) + int_to_str(val(seen, 667, 7)) + int_to_str(val(seen, 668, 8)) + int_to_str(val(seen, 669, 9))
+        + int_to_str(val(seen, 670, 0)) + int_to_str(val(seen, 671, 1)) + int_to_str(val(seen, 672, 2)) + int_to_str(val(seen, 673, 3)) + int_to_str(val(seen, 674, 4))
+        + int_to_str(val(seen, 675, 5)) + int_to_str(val(seen, 676, 6)) + int_to_str(val(seen, 677, 7)) + int_to_str(val(seen, 678, 8)) + int_to_str(val(seen, 679, 9))
+        + int_to_str(val(seen, 680, 0)) + int_to_str(val(seen, 681, 1)) + int_to_str(val(seen, 682, 2)) + int_to_str(val(seen, 683, 3)) + int_to_str(val(seen, 684, 4))
+        + int_to_str(val(seen, 685, 5)) + int_to_str(val(seen, 686, 6)) + int_to_str(val(seen, 687, 7)) + int_to_str(val(seen, 688, 8)) + int_to_str(val(seen, 689, 9))
+        + int_to_str(val(seen, 690, 0)) + int_to_str(val(seen, 691, 1)) + int_to_str(val(seen, 692, 2)) + int_to_str(val(seen, 693, 3)) + int_to_str(val(seen, 694, 4))
+        + int_to_str(val(seen, 695, 5)) + int_to_str(val(seen, 696, 6)) + int_to_str(val(seen, 697, 7)) + int_to_str(val(seen, 698, 8)) + int_to_str(val(seen, 699, 9))
+        + int_to_str(val(seen, 700, 0)) + int_to_str(val(seen, 701, 1)) + int_to_str(val(seen, 702, 2)) + int_to_str(val(seen, 703, 3)) + int_to_str(val(seen, 704, 4))
+        + int_to_str(val(seen, 705, 5)) + int_to_str(val(seen, 706, 6)) + int_to_str(val(seen, 707, 7)) + int_to_str(val(seen, 708, 8)) + int_to_str(val(seen, 709, 9))
+        + int_to_str(val(seen, 710, 0)) + int_to_str(val(seen, 711, 1)) + int_to_str(val(seen, 712, 2)) + int_to_str(val(seen, 713, 3)) + int_to_str(val(seen, 714, 4))
+        + int_to_str(val(seen, 715, 5)) + int_to_str(val(seen, 716, 6)) + int_to_str(val(seen, 717, 7)) + int_to_str(val(seen, 718, 8)) + int_to_str(val(seen, 719, 9))
+        + int_to_str(val(seen, 720, 0)) + int_to_str(val(seen, 721, 1)) + int_to_str(val(seen, 722, 2)) + int_to_str(val(seen, 723, 3)) + int_to_str(val(seen, 724, 4))
+        + int_to_str(val(seen, 725, 5)) + int_to_str(val(seen, 726, 6)) + int_to_str(val(seen, 727, 7)) + int_to_str(val(seen, 728, 8)) + int_to_str(val(seen, 729, 9))
+        + int_to_str(val(seen, 730, 0)) + int_to_str(val(seen, 731, 1)) + int_to_str(val(seen, 732, 2)) + int_to_str(val(seen, 733, 3)) + int_to_str(val(seen, 734, 4))
+        + int_to_str(val(seen, 735, 5)) + int_to_str(val(seen, 736, 6)) + int_to_str(val(seen, 737, 7)) + int_to_str(val(seen, 738, 8)) + int_to_str(val(seen, 739, 9))
+        + int_to_str(val(seen, 740, 0)) + int_to_str(val(seen, 741, 1)) + int_to_str(val(seen, 742, 2)) + int_to_str(val(seen, 743, 3)) + int_to_str(val(seen, 744, 4))
+        + int_to_str(val(seen, 745, 5)) + int_to_str(val(seen, 746, 6)) + int_to_str(val(seen, 747, 7)) + int_to_str(val(seen, 748, 8)) + int_to_str(val(seen, 749, 9))
+        + int_to_str(val(seen, 750, 0)) + int_to_str(val(seen, 751, 1)) + int_to_str(val(seen, 752, 2)) + int_to_str(val(seen, 753, 3)) + int_to_str(val(seen, 754, 4))
+        + int_to_str(val(seen, 755, 5)) + int_to_str(val(seen, 756, 6)) + int_to_str(val(seen, 757, 7)) + int_to_str(val(seen, 758, 8)) + int_to_str(val(seen, 759, 9))
+        + int_to_str(val(seen, 760, 0)) + int_to_str(val(seen, 761, 1)) + int_to_str(val(seen, 762, 2)) + int_to_str(val(seen, 763, 3)) + int_to_str(val(seen, 764, 4))
+        + int_to_str(val(seen, 765, 5)) + int_to_str(val(seen, 766, 6)) + int_to_str(val(seen, 767, 7)) + int_to_str(val(seen, 768, 8)) + int_to_str(val(seen, 769, 9))
+        + int_to_str(val(seen, 770, 0)) + int_to_str(val(seen, 771, 1)) + int_to_str(val(seen, 772, 2)) + int_to_str(val(seen, 773, 3)) + int_to_str(val(seen, 774, 4))
+        + int_to_str(val(seen, 775, 5)) + int_to_str(val(seen, 776, 6)) + int_to_str(val(seen, 777, 7)) + int_to_str(val(seen, 778, 8)) + int_to_str(val(seen, 779, 9))
+        + int_to_str(val(seen, 780, 0)) + int_to_str(val(seen, 781, 1)) + int_to_str(val(seen, 782, 2)) + int_to_str(val(seen, 783, 3)) + int_to_str(val(seen, 784, 4))
+        + int_to_str(val(seen, 785, 5)) + int_to_str(val(seen, 786, 6)) + int_to_str(val(seen, 787, 7)) + int_to_str(val(seen, 788, 8)) + int_to_str(val(seen, 789, 9))
+        + int_to_str(val(seen, 790, 0)) + int_to_str(val(seen, 791, 1)) + int_to_str(val(seen, 792, 2)) + int_to_str(val(seen, 793, 3)) + int_to_str(val(seen, 794, 4))
+        + int_to_str(val(seen, 795, 5)) + int_to_str(val(seen, 796, 6)) + int_to_str(val(seen, 797, 7)) + int_to_str(val(seen, 798, 8)) + int_to_str(val(seen, 799, 9))
+        + int_to_str(val(seen, 800, 0)) + int_to_str(val(seen, 801, 1)) + int_to_str(val(seen, 802, 2)) + int_to_str(val(seen, 803, 3)) + int_to_str(val(seen, 804, 4))
+        + int_to_str(val(seen, 805, 5)) + int_to_str(val(seen, 806, 6)) + int_to_str(val(seen, 807, 7)) + int_to_str(val(seen, 808, 8)) + int_to_str(val(seen, 809, 9))
+        + int_to_str(val(seen, 810, 0)) + int_to_str(val(seen, 811, 1)) + int_to_str(val(seen, 812, 2)) + int_to_str(val(seen, 813, 3)) + int_to_str(val(seen, 814, 4))
+        + int_to_str(val(seen, 815, 5)) + int_to_str(val(seen, 816, 6)) + int_to_str(val(seen, 817, 7)) + int_to_str(val(seen, 818, 8)) + int_to_str(val(seen, 819, 9))
+        + int_to_str(val(seen, 820, 0)) + int_to_str(val(seen, 821, 1)) + int_to_str(val(seen, 822, 2)) + int_to_str(val(seen, 823, 3)) + int_to_str(val(seen, 824, 4))
+        + int_to_str(val(seen, 825, 5)) + int_to_str(val(seen, 826, 6)) + int_to_str(val(seen, 827, 7)) + int_to_str(val(seen, 828, 8)) + int_to_str(val(seen, 829, 9))
+        + int_to_str(val(seen, 830, 0)) + int_to_str(val(seen, 831, 1)) + int_to_str(val(seen, 832, 2)) + int_to_str(val(seen, 833, 3)) + int_to_str(val(seen, 834, 4))
+        + int_to_str(val(seen, 835, 5)) + int_to_str(val(seen, 836, 6)) + int_to_str(val(seen, 837, 7)) + int_to_str(val(seen, 838, 8)) + int_to_str(val(seen, 839, 9))
+        + int_to_str(val(seen, 840, 0)) + int_to_str(val(seen, 841, 1)) + int_to_str(val(seen, 842, 2)) + int_to_str(val(seen, 843, 3)) + int_to_str(val(seen, 844, 4))
+        + int_to_str(val(seen, 845, 5)) + int_to_str(val(seen, 846, 6)) + int_to_str(val(seen, 847, 7)) + int_to_str(val(seen, 848, 8)) + int_to_str(val(seen, 849, 9))
+        + int_to_str(val(seen, 850, 0)) + int_to_str(val(seen, 851, 1)) + int_to_str(val(seen, 852, 2)) + int_to_str(val(seen, 853, 3)) + int_to_str(val(seen, 854, 4))
+        + int_to_str(val(seen, 855, 5)) + int_to_str(val(seen, 856, 6)) + int_to_str(val(seen, 857, 7)) + int_to_str(val(seen, 858, 8)) + int_to_str(val(seen, 859, 9))
+        + int_to_str(val(seen, 860, 0)) + int_to_str(val(seen, 861, 1)) + int_to_str(val(seen, 862, 2)) + int_to_str(val(seen, 863, 3)) + int_to_str(val(seen, 864, 4))
+        + int_to_str(val(seen, 865, 5)) + int_to_str(val(seen, 866, 6)) + int_to_str(val(seen, 867, 7)) + int_to_str(val(seen, 868, 8)) + int_to_str(val(seen, 869, 9))
+        + int_to_str(val(seen, 870, 0)) + int_to_str(val(seen, 871, 1)) + int_to_str(val(seen, 872, 2)) + int_to_str(val(seen, 873, 3)) + int_to_str(val(seen, 874, 4))
+        + int_to_str(val(seen, 875, 5)) + int_to_str(val(seen, 876, 6)) + int_to_str(val(seen, 877, 7)) + int_to_str(val(seen, 878, 8)) + int_to_str(val(seen, 879, 9))
+        + int_to_str(val(seen, 880, 0)) + int_to_str(val(seen, 881, 1)) + int_to_str(val(seen, 882, 2)) + int_to_str(val(seen, 883, 3)) + int_to_str(val(seen, 884, 4))
+        + int_to_str(val(seen, 885, 5)) + int_to_str(val(seen, 886, 6)) + int_to_str(val(seen, 887, 7)) + int_to_str(val(seen, 888, 8)) + int_to_str(val(seen, 889, 9))
+        + int_to_str(val(seen, 890, 0)) + int_to_str(val(seen, 891, 1)) + int_to_str(val(seen, 892, 2)) + int_to_str(val(seen, 893, 3)) + int_to_str(val(seen, 894, 4))
+        + int_to_str(val(seen, 895, 5)) + int_to_str(val(seen, 896, 6)) + int_to_str(val(seen, 897, 7)) + int_to_str(val(seen, 898, 8)) + int_to_str(val(seen, 899, 9)) + ">";
+}
+
+// Text joined to LogText (300 terms: a LogText parameter, 150 computed parts and 149 fixed
+// separators). Each computed part is encoded where it meets the LogText, fixed text is kept as
+// written, and stage 0 generates the chain flat too (CPython refuses more than 200 nested
+// parentheses).
+string piece(List<int> seen, int i) {
+    seen.push(i);
+    if (i % 25 == 0) { return "\n" + int_to_str(i); }
+    return int_to_str(i);
+}
+
+LogText log_join(List<int> seen, LogText head) {
+    return head + piece(seen, 0) + "|" + piece(seen, 1) + "|" + piece(seen, 2) + "|" + piece(seen, 3) + "|"
+        + piece(seen, 4) + "|" + piece(seen, 5) + "|" + piece(seen, 6) + "|" + piece(seen, 7) + "|"
+        + piece(seen, 8) + "|" + piece(seen, 9) + "|" + piece(seen, 10) + "|" + piece(seen, 11) + "|"
+        + piece(seen, 12) + "|" + piece(seen, 13) + "|" + piece(seen, 14) + "|" + piece(seen, 15) + "|"
+        + piece(seen, 16) + "|" + piece(seen, 17) + "|" + piece(seen, 18) + "|" + piece(seen, 19) + "|"
+        + piece(seen, 20) + "|" + piece(seen, 21) + "|" + piece(seen, 22) + "|" + piece(seen, 23) + "|"
+        + piece(seen, 24) + "|" + piece(seen, 25) + "|" + piece(seen, 26) + "|" + piece(seen, 27) + "|"
+        + piece(seen, 28) + "|" + piece(seen, 29) + "|" + piece(seen, 30) + "|" + piece(seen, 31) + "|"
+        + piece(seen, 32) + "|" + piece(seen, 33) + "|" + piece(seen, 34) + "|" + piece(seen, 35) + "|"
+        + piece(seen, 36) + "|" + piece(seen, 37) + "|" + piece(seen, 38) + "|" + piece(seen, 39) + "|"
+        + piece(seen, 40) + "|" + piece(seen, 41) + "|" + piece(seen, 42) + "|" + piece(seen, 43) + "|"
+        + piece(seen, 44) + "|" + piece(seen, 45) + "|" + piece(seen, 46) + "|" + piece(seen, 47) + "|"
+        + piece(seen, 48) + "|" + piece(seen, 49) + "|" + piece(seen, 50) + "|" + piece(seen, 51) + "|"
+        + piece(seen, 52) + "|" + piece(seen, 53) + "|" + piece(seen, 54) + "|" + piece(seen, 55) + "|"
+        + piece(seen, 56) + "|" + piece(seen, 57) + "|" + piece(seen, 58) + "|" + piece(seen, 59) + "|"
+        + piece(seen, 60) + "|" + piece(seen, 61) + "|" + piece(seen, 62) + "|" + piece(seen, 63) + "|"
+        + piece(seen, 64) + "|" + piece(seen, 65) + "|" + piece(seen, 66) + "|" + piece(seen, 67) + "|"
+        + piece(seen, 68) + "|" + piece(seen, 69) + "|" + piece(seen, 70) + "|" + piece(seen, 71) + "|"
+        + piece(seen, 72) + "|" + piece(seen, 73) + "|" + piece(seen, 74) + "|" + piece(seen, 75) + "|"
+        + piece(seen, 76) + "|" + piece(seen, 77) + "|" + piece(seen, 78) + "|" + piece(seen, 79) + "|"
+        + piece(seen, 80) + "|" + piece(seen, 81) + "|" + piece(seen, 82) + "|" + piece(seen, 83) + "|"
+        + piece(seen, 84) + "|" + piece(seen, 85) + "|" + piece(seen, 86) + "|" + piece(seen, 87) + "|"
+        + piece(seen, 88) + "|" + piece(seen, 89) + "|" + piece(seen, 90) + "|" + piece(seen, 91) + "|"
+        + piece(seen, 92) + "|" + piece(seen, 93) + "|" + piece(seen, 94) + "|" + piece(seen, 95) + "|"
+        + piece(seen, 96) + "|" + piece(seen, 97) + "|" + piece(seen, 98) + "|" + piece(seen, 99) + "|"
+        + piece(seen, 100) + "|" + piece(seen, 101) + "|" + piece(seen, 102) + "|" + piece(seen, 103) + "|"
+        + piece(seen, 104) + "|" + piece(seen, 105) + "|" + piece(seen, 106) + "|" + piece(seen, 107) + "|"
+        + piece(seen, 108) + "|" + piece(seen, 109) + "|" + piece(seen, 110) + "|" + piece(seen, 111) + "|"
+        + piece(seen, 112) + "|" + piece(seen, 113) + "|" + piece(seen, 114) + "|" + piece(seen, 115) + "|"
+        + piece(seen, 116) + "|" + piece(seen, 117) + "|" + piece(seen, 118) + "|" + piece(seen, 119) + "|"
+        + piece(seen, 120) + "|" + piece(seen, 121) + "|" + piece(seen, 122) + "|" + piece(seen, 123) + "|"
+        + piece(seen, 124) + "|" + piece(seen, 125) + "|" + piece(seen, 126) + "|" + piece(seen, 127) + "|"
+        + piece(seen, 128) + "|" + piece(seen, 129) + "|" + piece(seen, 130) + "|" + piece(seen, 131) + "|"
+        + piece(seen, 132) + "|" + piece(seen, 133) + "|" + piece(seen, 134) + "|" + piece(seen, 135) + "|"
+        + piece(seen, 136) + "|" + piece(seen, 137) + "|" + piece(seen, 138) + "|" + piece(seen, 139) + "|"
+        + piece(seen, 140) + "|" + piece(seen, 141) + "|" + piece(seen, 142) + "|" + piece(seen, 143) + "|"
+        + piece(seen, 144) + "|" + piece(seen, 145) + "|" + piece(seen, 146) + "|" + piece(seen, 147) + "|"
+        + piece(seen, 148) + "|" + piece(seen, 149);
+}
+
+int main() {
+    List<int> seen = new List<int>();
+    println("|| no term true: " + yes(any_hit(seen, -1)) + "; " + order(seen));
+    println("|| term 500 true: " + yes(any_hit(seen, 500)) + "; " + order(seen));
+    println("|| term 0 true: " + yes(any_hit(seen, 0)) + "; " + order(seen));
+    println("&& no term false: " + yes(all_miss(seen, -1)) + "; " + order(seen));
+    println("&& term 731 false: " + yes(all_miss(seen, 731)) + "; " + order(seen));
+    println("+ 0..899: " + int_to_str(sum(seen)) + "; " + order(seen));
+    println("^ of 900 values: " + int_to_str(xor_all(seen)) + "; " + order(seen));
+    println("mixed + - *: " + int_to_str(mixed(1)));
+    string j = join_all(seen);
+    println("join: " + int_to_str(j.len()) + " bytes, " + j.slice(0, 12) + ".." + j.slice(j.len() - 12, j.len()) + "; " + order(seen));
+    LogText lj = log_join(seen, escape_log("start\t"));
+    println(lj);
+    println("log join: " + order(seen));
+    return 0;
+}

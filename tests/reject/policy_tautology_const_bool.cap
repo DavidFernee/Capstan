@@ -1,0 +1,9 @@
+// expect: grants every request whatever its arguments
+// spec: auth.policy
+// A `const bool` is its value.
+struct User { int id; int level; }
+struct Doc { int owner; int level; }
+const bool OPEN = true;
+policy CanRead(User u, Doc d) { return OPEN || u.id == d.owner; }
+test "denied" { assert_denied CanRead(new User{id: 2, level: 1}, new Doc{owner: 1, level: 3}); }
+int main() { return 0; }

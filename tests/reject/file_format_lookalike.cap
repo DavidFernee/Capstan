@@ -1,0 +1,10 @@
+// expect: error[CWE-434]: dir_write_csv() writes a file of its own format
+// spec: builtins.io
+// rv27: an extension is compared in ASCII only, so a look-alike (U+017F LATIN SMALL LETTER LONG S,
+// which folds to s) does not make "a.cſv" a CSV file.
+int main() {
+    if (let d = host_start_directory("write,create")) {
+        if (dir_write_csv(d, "a.cſv", escape_csv("x")) != 0) { return 1; }
+    }
+    return 0;
+}

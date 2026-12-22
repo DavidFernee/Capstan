@@ -2,10 +2,15 @@
 // spec: types.html builtins.escapers
 // CWE-79: a truth value right after '<' makes a tag name, and the escaped text lands in an event handler.
 int main() {
-    if (let t = read_line(65536)) {
-        bool b = true;
-        Html page = $"<{b} autofocus tabindex=1 onfocus=\"{escape_html(t)}\">x</{b}>";
-        bool ok = write_html_file("p.html", page);
+    if (let cwd = host_start_directory("write,create")) {
+        if (let t = read_line(65536)) {
+            bool b = true;
+            Html page = $"<{b} autofocus tabindex=1 onfocus=\"{escape_html(t)}\">x</{b}>";
+            bool ok = (dir_write_html(cwd, "p.html", page) == 0);
+        }
+        return 0;
+    } else {
+        println("cannot open the start directory");
+        return 1;
     }
-    return 0;
 }

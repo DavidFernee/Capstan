@@ -1,0 +1,10 @@
+// expect: CWE-863
+// spec: auth.policy
+// Mentioning every parameter is not enough: each comparison here is of a value with itself,
+// so the policy grants every request.
+struct User { int id; }
+struct Doc { int owner; string body; }
+policy CanEdit(User u, Doc d) { return u.id == u.id || d.owner == d.owner; }
+protected(CanEdit) void edit(Grant<CanEdit> g, User u, Doc d) { d.body = "changed"; }
+test "denied" { assert_denied CanEdit(new User{id: 2}, new Doc{owner: 1, body: "x"}); }
+int main() { return 0; }

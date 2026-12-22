@@ -1,16 +1,52 @@
 name: seachest-entropy
-# SP 800-90B assessment of candidate CPU-jitter noise sources on GitHub's runners (Seachest).
-# The jitter source was reverted (#810) after GitHub's runners refused it or tripped its
-# repetition count test. This workflow captures raw samples from each candidate walk
-# (tests/seachest/timer/capture.cap, through collect.py) on Linux and macOS runners and
-# assesses them with NIST's SP800-90B_EntropyAssessment, pinned to the commit
-# docs/seachest/ENTROPY.md records: the non-IID track (ea_non_iid) and the restart tests
-# (ea_restart). Each candidate runs twice per platform, since a job may land on different
-# hardware. It is run by hand, and weekly, so its results are evidence for choosing the
-# repair, not a gate on pull requests.
+# SP 800-90B assessment of the CPU-jitter noise source Seachest ships (lib/seachest/jitter.cap)
+# on GitHub's runners. The source was first merged in #804 and reverted in #810; it was
+# repaired and re-landed in #817 (16 MiB walk, stricter calibration, once per process), and
+# since 4 December 2026 (#838) its walk is 64 MiB (SC_JITTER_WORDS = 8,388,608 words) on every
+# platform.
+#
+# What is assessed: the shipped source, through the module's own sampling
+# (tests/seachest/jitter/capture.cap, which calls sc_jitter_open and sc_jitter_take, built with
+# lib/seachest/jitter.cap by tests/seachest/jitter/collect.py). Each process calibrates as
+# production does, and its first sample after a fresh clock read is discarded, as production
+# discards it. The sequential set is one continuous take of 1,000,000 samples; production takes
+# 1,024 samples for the start-up test and then one block at a time (192 samples at H = 3, 288 at
+# H = 2 on macOS), each take after a fresh clock read and a discarded sample. A C capture (macOS)
+# is compiled with the flags bin/capstan uses, so its timing matches a shipped C build. Until 14 December 2026 this workflow assessed candidate walks of at most 16 MiB
+# with fixed step counts (tests/seachest/timer/), so no 90B run had assessed the 64 MiB walk.
+# machine.txt records the calibration (quantum and steps) of every process captured.
+#
+# NIST's SP800-90B_EntropyAssessment, pinned to the commit docs/seachest/ENTROPY.md records,
+# runs the non-IID track (ea_non_iid) and the restart tests (ea_restart -v);
+# tests/seachest/jitter/restart_xmax.py then says which row (restart) or column (position after
+# start) holds the sanity check's X_max, which ea_restart does not print.
+#
+# Reading the results:
+# - The restart sanity check fails a sound source by chance at most about 1% of the time per
+#   assessment, so 6 assessments a week see at least one chance failure about 6% of the time
+#   (1 - 0.99^6). One failure is not a finding; a rate well above 1% is (macOS failed 6 of 22
+#   assessments of the 16 MiB walk at 1,024 steps or more, 3 to 14 December 2026).
+# - Re-running only an assess job proves nothing: it downloads and re-reads the same samples
+#   artifact, so it gives the same answer. "Re-run failed jobs" is different when a capture
+#   failed or was cancelled: it re-runs that capture too, and the fresh samples are new
+#   evidence (on 14 December such a re-run captured fresh macOS samples, whose assessment then
+#   genuinely failed). New evidence always needs a new capture.
+# - David's decision of 14 December 2026: Seachest credits 2 bits per sample on macOS and 3
+#   elsewhere. macOS stays at 2 until an assessment of this 64 MiB walk passes the non-IID and
+#   restart tests on repeated runs; if one measures below 2 bits, macOS becomes unsupported.
+#
 # Each restart is a new process from the walk's start state; the machine itself stays warm
 # (caches, frequency, hypervisor), which a laboratory may want to complement with restarts
-# across reboots.
+# across reboots. It is run by hand, and weekly: its results are evidence, not a gate on pull
+# requests.
+#
+# Cost per run: 6 capture jobs (3 Linux, 3 macOS) and 6 assess jobs (all Linux). A capture job
+# builds the toolchain (about 2 to 4 minutes) and runs 1,001 processes, each filling the 64 MiB
+# working set and calibrating (about 0.2 to 0.4 s each), for 1,000,000 + 1,000,000 samples:
+# about 10 to 15 minutes on Linux and 10 to 20 on macOS. An assess job takes about 2 minutes,
+# most of it building NIST's tool. In all, about 50 to 75 Linux minutes and 30 to 60 macOS
+# minutes a run (free for this public repository; macOS minutes are billed at 10 times Linux
+# minutes on private ones).
 on:
   workflow_dispatch:
   schedule:
@@ -19,59 +55,53 @@ permissions:
   contents: read
 jobs:
   capture:
-    name: capture (${{ matrix.os }}, ${{ matrix.walk.words }} words, ${{ matrix.walk.steps }} steps, run ${{ matrix.run }})
+    name: capture (${{ matrix.os }}, run ${{ matrix.run }})
     strategy:
       fail-fast: false
       matrix:
+        # macos-latest is Apple silicon. Three runs per platform, because a job may land on
+        # different hardware and macOS's figure must hold on repeated runs.
         os: [ubuntu-latest, macos-latest]
-        # The 64 KiB, 64-step walk is #804's original definition, kept as the baseline; the 16 MiB
-        # walks are the repaired source's minimum (1,024 steps) and two longer walks calibration
-        # may choose.
-        walk:
-          - {words: 8192, steps: 64}
-          - {words: 2097152, steps: 1024}
-          - {words: 2097152, steps: 4096}
-          - {words: 2097152, steps: 16384}
-        run: [1, 2]
+        run: [1, 2, 3]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: build the compiler
-        run: make
-      - name: capture 1,000,000 sequential and 1,000 x 1,000 restart samples
-        run: python3 -I tests/seachest/timer/collect.py build/capstanc cc out ${{ matrix.walk.words }} ${{ matrix.walk.steps }} --sequential 1000000 --restarts 1000 --per-restart 1000
+      - name: build the compiler and the test compiler (option B)
+        run: make && make test-toolchain
+      - name: capture 1,000,000 sequential and 1,000 x 1,000 restart samples from the shipped source
+        run: python3 -I tests/seachest/jitter/collect.py build/capstanc-test cc out --sequential 1000000 --restarts 1000 --per-restart 1000
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: samples-${{ matrix.os }}-${{ matrix.walk.words }}-${{ matrix.walk.steps }}-${{ matrix.run }}
+          name: samples-${{ matrix.os }}-${{ matrix.run }}
           path: |
             out/sequential.bin
             out/restart.bin
             out/machine.txt
           retention-days: 30
   assess:
-    name: assess (${{ matrix.os }}, ${{ matrix.walk.words }} words, ${{ matrix.walk.steps }} steps, run ${{ matrix.run }})
+    name: assess (${{ matrix.os }}, run ${{ matrix.run }})
     needs: capture
     if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
-        walk:
-          - {words: 8192, steps: 64}
-          - {words: 2097152, steps: 1024}
-          - {words: 2097152, steps: 4096}
-          - {words: 2097152, steps: 16384}
-        run: [1, 2]
+        run: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
+      # Re-running only this job re-reads the same artifact and proves nothing (see the header).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: samples-${{ matrix.os }}-${{ matrix.walk.words }}-${{ matrix.walk.steps }}-${{ matrix.run }}
+          name: samples-${{ matrix.os }}-${{ matrix.run }}
           path: out
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: src
       - name: build NIST's SP800-90B_EntropyAssessment (pinned)
         run: |
           sudo apt-get update -q
@@ -86,15 +116,17 @@ jobs:
           nist/cpp/ea_non_iid -i -a out/sequential.bin 8 > noniid.txt 2>&1; ni=$?
           h=$(sed -n 's/^min(H_original, 8 X H_bitstring): //p' noniid.txt)
           rs=1
-          if [ -n "$h" ]; then nist/cpp/ea_restart -n out/restart.bin 8 "$h" > restart.txt 2>&1; rs=$?; else echo "no H_I" > restart.txt; fi
-          cat noniid.txt restart.txt
+          if [ -n "$h" ]; then nist/cpp/ea_restart -n -v out/restart.bin 8 "$h" > restart.txt 2>&1; rs=$?; else echo "no H_I" > restart.txt; fi
+          python3 -I src/tests/seachest/jitter/restart_xmax.py out/restart.bin > xmax.txt 2>&1
+          cat noniid.txt restart.txt xmax.txt
           # The summary is written whatever the result: a failed sanity check is the finding.
           {
             echo "### $(cat out/machine.txt)"
             echo
             echo '```'
             tail -4 noniid.txt
-            tail -6 restart.txt
+            grep -E '^(H_I|H_r|H_c|ALPHA|X_max)|Sanity Check|Validation Testing' restart.txt
+            cat xmax.txt
             echo "ea_non_iid exit $ni, ea_restart exit $rs"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
@@ -102,9 +134,10 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: assessment-${{ matrix.os }}-${{ matrix.walk.words }}-${{ matrix.walk.steps }}-${{ matrix.run }}
+          name: assessment-${{ matrix.os }}-${{ matrix.run }}
           path: |
             noniid.txt
             restart.txt
+            xmax.txt
             out/machine.txt
           retention-days: 90

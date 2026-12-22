@@ -1,0 +1,13 @@
+// expect: this assert_denied fails
+// spec: auth.policy auth.tests modes
+// flags: --release
+// if (let ...) on an optional argument that is present.
+struct User { int level; }
+policy CanRead(User u, int? limit) {
+    if (let l = limit) { return u.level <= l; }
+    return false;
+}
+test "denied" {
+    assert_denied CanRead(new User{level: 3}, 3);
+}
+int main() { return 0; }

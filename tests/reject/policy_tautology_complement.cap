@@ -1,0 +1,8 @@
+// expect: CWE-863
+// spec: auth.policy
+// A condition joined to its opposite (`<` and `>=` on the same operands) is always true.
+struct User { int id; int level; }
+struct Doc { int owner; int level; }
+policy CanRead(User u, Doc d) { return u.level < d.level || d.level <= u.level; }
+test "denied" { assert_denied CanRead(new User{id: 2, level: 1}, new Doc{owner: 1, level: 3}); }
+int main() { return 0; }

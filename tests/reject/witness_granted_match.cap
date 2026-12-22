@@ -1,0 +1,17 @@
+// expect: this assert_denied fails
+// spec: auth.policy auth.tests modes
+// flags: --release
+// A helper that matches on an enum with a payload.
+enum Shape { Dot, Circle(int r), Box(int w, int h) }
+int area(Shape s) {
+    match (s) {
+        case Circle(r) { return 3 * r * r; }
+        case Box(w, h) { return w * h; }
+        else { return 0; }
+    }
+}
+policy CanDraw(int limit, Shape s) { return area(s) <= limit; }
+test "denied" {
+    assert_denied CanDraw(12, Shape.Box(3, 4));
+}
+int main() { return 0; }

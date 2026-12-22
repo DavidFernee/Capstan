@@ -1,0 +1,12 @@
+// expect: error[CWE-863]: access Note.delete grants every request whatever its arguments
+// spec: auth.policy
+// Review rv23 B2: a condition joined to its opposite, and comparisons that between them cover
+// every case.
+sensitive struct Note { string owner; int level; }
+struct Who { string name; int level; }
+access Note(Who w, Note n) {
+    read: w.name == n.owner;
+    write: w.name == n.owner && (w.level < n.level || w.level >= n.level);
+    delete: n.owner == n.owner || w.name != w.name;
+}
+int main() { return 0; }

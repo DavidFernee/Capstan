@@ -230,7 +230,8 @@ def compare_ccam_vectors(capstan, directory):
     generator = directory / "generate-vectors"
     subprocess.run(
         [
-            capstan, "build", "--strict",
+            # A test of the compiler's own modules: the test CLI beside this one (option B).
+            Path(capstan).parent / "capstan-test", "build", "--strict", "--privileged-tests",
             repo / "verification/ccam_direct_elf.cap",
             repo / "verification/native_arena_record.cap",
             repo / "verification/ccam_heap.cap",
@@ -242,7 +243,9 @@ def compare_ccam_vectors(capstan, directory):
         timeout=60,
     )
     vectors = subprocess.run(
-        [generator, directory], capture_output=True, text=True, check=True, timeout=10,
+        # Decision 18: the generator reaches its output directory only as bin/capstan-launch opens it.
+        [sys.executable, "-I", "-S", repo / "bin/capstan-launch", generator, directory],
+        capture_output=True, text=True, check=True, timeout=10,
     ).stdout.splitlines()
     expected_trap = {
         "fuel-before-overflow": ("step_limit_exceeded", 2, 2, ""),
@@ -298,7 +301,7 @@ def compare_ccam_vectors(capstan, directory):
         image = directory / name
         image.chmod(0o700)
         assert run_case(image, directory / "oracle-result") == expected, row
-        record_image = directory / (name + ".record")
+        record_image = directory / (name + "-record")
         record_image.chmod(0o700)
         status, record = run_case(record_image, directory / "oracle-record")
         assert status == 0, (row, status, record)
@@ -317,7 +320,7 @@ def compare_ccam_vectors(capstan, directory):
     partial = directory / "partial-record"
     short_write = subprocess.run(
         ["bash", "-c", 'ulimit -f 1; exec "$1" 3>"$2"', "short-record",
-         directory / "max-record.record", partial],
+         directory / "max-record-record", partial],
         capture_output=True,
         timeout=5,
     )

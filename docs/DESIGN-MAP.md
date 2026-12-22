@@ -513,13 +513,18 @@ Carried forward, because neither blocks everyday use:
 - `public`/`private` visibility for module members *(done in v0.5 as `export`: #972, #1028)*
 - parser error recovery *(integrated: the parser resumes at the next statement or declaration and reports up to 50 syntax errors per run; tests/recovery)*
 
-### v0.4 — Performance *(mostly done)*
-*Status at 10 December 2026:* remaining are packed lists for element types other than `bool`,
-unboxed `int?` in variables and fields, generational collection, and the 20%-of-C benchmark
-target. The benchmark gate (`bench/run.sh`) fails only above 5× C.
+### v0.4 — Performance *(done)*
+*Status at 13 December 2026:* packed integer lists, scalar optionals, the allocator work and
+the 20%-of-C target for the C backend are integrated (#1063, #1066), and generational
+collection is on by default on both backends (#1075; see `docs/architecture/GENERATIONAL-GC.md`).
+The C-backend benchmark gate (`bench/run.sh`) fails
+above 5× C. The native backend's gate is separate: David decided on 13 December 2026 to gate it
+on instruction counts, with each limit set just above the measured figure and tightened only,
+as the native optimisation stages (O1–O5) land.
 
 Done:
 - packed `List<bool>`, one byte per element
+- packed `List<int>`, pointer-free backing storage on both backends (#1061; native already used it)
 - **range analysis** (`compiler/ranges.cap`): overflow, division and bounds checks are left out
   where the compiler proves they cannot fail (`i += 1` under `i < xs.len()`, `xs[i]` in a loop
   that cannot shrink any list, `n - 1` after `if (n < 2) { return n; }`), and kept everywhere
@@ -527,46 +532,28 @@ Done:
   short (see the file header and CWE-COVERAGE.md). It proves 227 of the compiler's own checks
   unnecessary; `--keep-checks` turns it off for assurance work. The interprocedural analysis
   uses an iterated, widened fixpoint over call sites, including recursion.
-- unboxed optionals where an `int?` is unwrapped at once (`if (let v = m.get(k))`, `xs.pop()`)
+- unboxed `int?` and `bool?` (#1061): value and presence flag throughout generated C;
+  native locals and struct fields use two words, while native parameters, results and payloads
+  retain the boxed one-word ABI
 - benchmark gate in the nightly CI run (`tests/run.sh --full`; coverage and mutation testing
   restored to the nightly run in #1023)
 - empty-page reclamation: pages left empty by collection are returned to the OS beyond a reserve
   sized for the next allocation threshold, and are reused before new memory is requested
-- allocator and collector work on both runtimes (#1042): the compiler compiling itself takes 42%
+- allocator work (done) and collector improvements on both runtimes (#1042): the compiler compiling itself takes 42%
   fewer instructions when built natively and 10% fewer through C; `Map.remove` is no longer linear
   in the map's past peak size (CWE-407, #1019, #1042). The native collector allocates small size
   classes first, then by bounded best fit (#922), and collects sooner near a heap limit (#995)
 - compiler capacity and speed: diagnostics are printed in linear time (#889), and the aggregate
   syntax-tree budget is 250,000 nodes (#1039, up from 150,000, so the native driver has headroom)
-
-Remaining:
-- packed, type-specialised lists for element types other than `bool`, and unboxed `int?` in
-  variables and fields (not started)
-- generational collection (not implemented; David decided on 10 December 2026 that it stays in v0.4, designed per heap so that the per-actor heaps of v0.7 reuse it; in progress on `lane/runtime/generational-gc`): the runtime currently performs full mark-sweep
-  collections. The proposed design below is a plan, not a description of working collector
-  behaviour. In particular, there are no minor collections, generation bits, card table or write
-  barriers yet. (`CAPSTAN_GC_VERIFY` now exists, but it is the native collector's quarantine mode,
-  which never reuses a freed block so a missed root is caught as CWE-416; the minor-collection
-  verifier below would be a separate check.)
-  *Proposed design:* for a non-moving collector:
-  - *two generations by mark bits:* objects that survive a collection keep their mark ("sticky"
-    marks) and are old; a minor collection marks from roots and old objects that may point to
-    young ones, and sweeps only young objects. Every few minor collections, or when the old
-    generation has grown by half, a full collection runs as today
-  - *a write barrier:* every store of a pointer into a heap object (a struct field, list or map
-    element, or grant arguments) marks the owning object's card dirty. Generated stores and
-    runtime collection operations must both participate. Pointer-free (atomic) and secret pages
-    need no barrier
-  - *verification:* a test mode runs a full mark after every minor collection and fails if the
-    minor collector would free anything reached by the full mark. The complete test suite,
-    fuzzers and bootstrap should run in this mode before generational collection is trusted
-  - expected effect: most collections mark only allocations since the last full collection, so
-    collection time should fall substantially; this remains a hypothesis until measured
-  - the actor decisions (D2, D10 in #1044) give each actor its own heap, which changes what a
-    generational collector would need to do under concurrency; revisit this design with them
-- benchmarks within 20% of C (last recorded: alloc is; arrays about 1.3×, calls 1.8×, strings
-  1.2× since `int_to_str` stopped using `snprintf`, which was 38% of its time; not re-measured
-  for this update, and #1042 has since sped up allocation)
+- generational collection (#1075), on by default on both backends: sticky-mark generations with
+  write barriers, a checked barrier inventory, a verification mode that runs a full mark after
+  every minor collection, and a young-generation budget that keeps the peak heap within the
+  full-only collector's bound plus a stated margin; see `docs/architecture/GENERATIONAL-GC.md`
+- C backend within 20% of hand-written C on every benchmark. The
+  instruction-count ratios (Cachegrind, x86-64) are allocation 0.89×, arrays 1.01× (sized
+  constructor), calls 0.81×, Fibonacci 0.02× and strings 1.09×; see
+  `docs/architecture/RUNTIME-PERFORMANCE-V04.md`. The native backend is not yet near C (about
+  4–16×); closing that gap is the native optimisation track, not v0.4.
 
 ### v0.5 — Abstraction *(done)*
 *Status at 10 December 2026:* every item is on `main`, in `docs/SPEC.md`, and the generics,
@@ -658,6 +645,12 @@ refusing actors (D11), the model and proofs.
 - ~~`async` I/O follows the capability and resource contracts~~ *(superseded: no `async`, D2;
   I/O goes through the event loop or an I/O thread that answers with messages)*. No concurrency
   guarantee is implied by the current language/runtime
+
+
+*Also in v0.7 (David, 11 December 2026):*
+- **Environment authority for secrets:** `secret_env` takes the `Environment` authority (with secret names marked in the `host_env` list), so `main` can delegate a secret read. Today it is callable only in `main` or a test (#1071).
+- **Per-authority grant check at compile time:** check that the particular `Environment` passed to `env_get` grants the name, for example through authority types that carry their names. Today the compiler checks the whole program and the per-authority check is a stop at run time (#1071).
+- **Investigation: compile-time validation of library constants,** starting with `std/regex` patterns, so an invalid regex literal is a compile error. Today it is reported at run time (#1072).
 
 ### v0.8 — Policies, proven *(in progress; protected-by-default done)*
 *Status at 10 December 2026:* the protected-by-default rule and `access` blocks (stage 1) are

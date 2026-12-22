@@ -15,18 +15,36 @@
  *    credential does not linger in freed memory (CWE-244).
  *  - The heap has a limit (CAPSTAN_MAX_HEAP, default three quarters of
  *    physical memory). Exceeding it stops the program safely (CWE-400).
- *  - Pages left empty by a collection are returned to the operating system
- *    (madvise), beyond a reserve kept for reuse, and are reused before new
+ *  - Pages left empty by a collection are released to the operating system
+ *    (madvise; reclaimable rather than returned on macOS, see cap_gc_release),
+ *    beyond a reserve kept for reuse, and are reused before new
  *    memory is requested. Their addresses stay reserved, so a stale pointer
  *    into one is still recognised as pointing at nothing.
  *  - Roots: the machine stack, callee-saved registers (spilled with setjmp),
  *    and global variables registered by the generated code. The stack and
- *    object contents are scanned conservatively.
+ *    object contents are scanned conservatively. In an allocation predicted to
+ *    collect, the collection takes the program's registers and stack where the
+ *    program called the allocator (cap_gc_entry_low), never the collector's
+ *    own frames, whose spilled registers and locals can hold the address of an
+ *    object the program has already dropped (#1190).
+ *  - Generational (docs/architecture/GENERATIONAL-GC.md): marks are sticky, so
+ *    an object that survives a collection stays marked ("old") until the next
+ *    full collection clears every mark. A minor collection marks from the roots
+ *    and from the remembered old objects only, and frees unreached young ones.
+ *    Every store into a scanned heap object is followed, before anything that
+ *    can allocate, by cap_gc_wb on that object (the write barrier), which logs
+ *    it; the log is moved onto per-object cards when it fills and when a
+ *    collection starts. Invariant (I): at the start of a minor collection every
+ *    old object holding the address of a young object is on a dirty card.
  *
  * Environment:
  *   CAPSTAN_GC_STATS=1    print collector statistics on exit
  *   CAPSTAN_GC_STRESS=N   collect every N allocations (for testing)
  *   CAPSTAN_MAX_HEAP=N    heap limit in bytes; K, M and G suffixes accepted
+ *   CAPSTAN_GC_GEN=0      every collection is full (generational collection off)
+ *   CAPSTAN_GC_GEN_VERIFY=1  after every minor mark, run a full mark from the same
+ *                         roots and stop (CWE-416) if the minor would free an
+ *                         object the full mark reaches
  */
 #ifndef CAPSTAN_GC_H
 #define CAPSTAN_GC_H
@@ -70,6 +88,9 @@
 #define CAP_NCLASS 14
 #define CAP_MIN_THRESHOLD ((size_t)8 << 20)
 #define CAP_KINDS 3          /* 0: may hold pointers, 1: pointer-free, 2: secret (pointer-free, wiped) */
+#define CAP_WB_LOG 1024      /* store-log entries before they are moved onto the cards */
+#define CAP_GC_FULL_EVERY 8  /* a full collection after this many minor ones */
+#define CAP_GC_OLD_GROWTH 4  /* ... or once the old generation has grown by a quarter of max(L, CAP_MIN_THRESHOLD) */
 
 __attribute__((noreturn, cold, noinline)) static void cap_panic(const char *what, const char *cwe, int64_t loc);
 
@@ -138,16 +159,20 @@ typedef struct CapPage {
     uint32_t inverse;        /* (offset * inverse) >> 32 == offset / objsize for every offset in the page */
     int atomic;
     int spare;               /* empty and in the spare list, not in any free list */
-    int released;            /* spare, and its memory has been returned to the OS */
+    int released;            /* spare, released with madvise and not counted in the heap */
     uint8_t *alloc;
-    uint8_t *mark;
+    uint8_t *mark;           /* sticky: set from the collection an object survives until the next full one */
+    uint8_t *dirty;          /* the cards: one per slot, set for an old object stored into since the last collection */
+    int any_dirty;           /* some card of this page is set */
     uint32_t *free_slots;       /* out-of-line indices for secret pages */
     uint32_t free_count, free_cap;
 } CapPage;
 
-typedef struct { char *base; size_t size, alloc_size; int atomic, mark; } CapLarge;
+typedef struct { char *base; size_t size, alloc_size; int atomic, mark, dirty; } CapLarge;
 
-static struct {
+/* A heap: everything the collector keeps, generational state included, so that a second
+   heap (one per actor) is a second record. The runtime has one, cap_gc. */
+typedef struct CapHeap {
     int inited, stats;
     long stress, stress_count;
     char *stack_top;
@@ -163,7 +188,32 @@ static struct {
     void **mstack; size_t msp, mcap;
     CapPage **spare; size_t nspare, capspare;  /* empty pages, reused before new ones */
     size_t released_total, reused_total;
-} cap_gc;
+    /* generational collection */
+    int gen;                       /* 0: every collection is full (CAPSTAN_GC_GEN=0) */
+    int gen_verify;                /* CAPSTAN_GC_GEN_VERIFY=1 */
+    int barriered;                 /* the program was generated with write barriers (cap_gc_init_barriered) */
+    size_t minors_since_full, minor_total, full_total, live_at_full;
+    size_t heap_at_full;           /* cap_gc.heap (pages and large objects) after the last full collection */
+    const void *wb_last;           /* the address logged last; cleared whenever the log is emptied */
+    size_t wb_n;                   /* entries in wb_log */
+    uintptr_t wb_log[CAP_WB_LOG];
+} CapHeap;
+
+static CapHeap cap_gc;
+#define CAP_GC_UNLIKELY(x) __builtin_expect(!!(x), 0)
+
+/* While an allocation that collects is inside the allocator: the scan base of its collections,
+   the address of a local of cap_gc_alloc_below_entry, which lies below the whole frame of
+   cap_gc_alloc_collecting, where the program's callee-saved registers are spilled, and above the
+   allocator's and the collector's frames. A collection with this set scans from here up, so it sees
+   every register and stack word of the program and none of the collector's own frames, whose
+   spilled registers and locals hold whatever the allocator and the collector last computed: such a
+   word was sometimes the address of an 8 or 16 MiB buffer the program had dropped, which then
+   stayed alive (about one run in a few hundred of the PNG budget test, at random; #1190). NULL
+   otherwise; a collection started then (a direct cap_gc_collect, or one in an allocation that
+   was not predicted to collect) scans from its own frame, as before, which is conservative. */
+static char *cap_gc_entry_low = NULL;
+static char *cap_gc_stack_low = NULL;     /* the thread stack's lowest address (cap_gc_init) */
 
 static int cap_gc_heap_would_exceed(size_t amount) {
     /* Zero is an uncapped sentinel for direct helper use. Initialization
@@ -217,12 +267,24 @@ static void cap_gc_clear(void *memory, size_t n) {
 
 #ifdef CAP_GC_TESTING
 static void (*cap_gc_test_secret_wipe_hook)(const void *, size_t) = NULL;
+/* Gives a word that a collection keeps in its own frame for its whole length, as a spilled
+   register or a local of the collector can hold the address of a dropped object (#1190). */
+static uintptr_t (*cap_gc_test_collector_word_hook)(void) = NULL;
+/* Where the last collection kept the hook's word, and where its stack scan began (NULL when it
+   scanned from its own frame, with no allocator entry): the word is outside the scan exactly
+   when it lies below that base. */
+static uintptr_t cap_gc_test_collector_word_at = 0;
+static char *cap_gc_test_scan_base = NULL;
+/* A watched address range: the address of the first scanned word that points into it. */
+static uintptr_t cap_gc_test_watch = 0, cap_gc_test_watch_end = 0, cap_gc_test_watch_hit = 0;
+/* The entry's jmp_buf in the last allocation that collected. */
+static uintptr_t cap_gc_test_entry_regs = 0;
 #endif
 
 static void cap_gc_report(void) {
-    fprintf(stderr, "gc: collections=%zu total_allocated=%zu live=%zu heap=%zu peak_heap=%zu pages_released=%zu pages_reused=%zu\n",
+    fprintf(stderr, "gc: collections=%zu total_allocated=%zu live=%zu heap=%zu peak_heap=%zu pages_released=%zu pages_reused=%zu minor=%zu full=%zu\n",
             cap_gc.collections, cap_gc.total, cap_gc.live, cap_gc.heap, cap_gc.peak_heap,
-            cap_gc.released_total, cap_gc.reused_total);
+            cap_gc.released_total, cap_gc.reused_total, cap_gc.minor_total, cap_gc.full_total);
 }
 
 /* ---- standard output ---------------------------------------------------------
@@ -393,6 +455,19 @@ static void cap_gc_init(void) {
         cap_gc.stress = value;
     }
     if (getenv("CAPSTAN_GC_STATS")) { cap_gc.stats = 1; atexit(cap_gc_report); }
+    cap_gc.gen = 1;
+    const char *gen = getenv("CAPSTAN_GC_GEN");
+    if (gen) {
+        if ((gen[0] != '0' && gen[0] != '1') || gen[1] != '\0')
+            cap_panic("invalid CAPSTAN_GC_GEN value (0 or 1)", "CWE-20", 0);
+        cap_gc.gen = gen[0] == '1';
+    }
+    const char *gv = getenv("CAPSTAN_GC_GEN_VERIFY");
+    if (gv) {
+        if ((gv[0] != '0' && gv[0] != '1') || gv[1] != '\0')
+            cap_panic("invalid CAPSTAN_GC_GEN_VERIFY value (0 or 1)", "CWE-20", 0);
+        cap_gc.gen_verify = gv[0] == '1';
+    }
     const char *mh = getenv("CAPSTAN_MAX_HEAP");
     if (mh) {
         cap_gc.max_heap = cap_gc_parse_heap_limit(mh);
@@ -434,9 +509,18 @@ static void cap_gc_init(void) {
 #endif
     if (!low || !cap_gc.stack_top)
         cap_panic("unable to determine reliable thread stack bounds", "CWE-674", 0);
+    cap_gc_stack_low = low;
 #ifndef CAP_ASAN
     cap_install_stack_guard(low);   /* AddressSanitizer installs its own */
 #endif
+}
+
+/* Generated code calls this instead of cap_gc_init: its stores carry write barriers, so
+   minor collections are allowed. C generated by a compiler without barriers calls
+   cap_gc_init and gets full collections only, whatever CAPSTAN_GC_GEN says. */
+static void cap_gc_init_barriered(void) {
+    cap_gc_init();
+    cap_gc.barriered = 1;
 }
 
 /* ---- page table ------------------------------------------------------ */
@@ -528,7 +612,8 @@ static void cap_gc_range(uintptr_t a, uintptr_t b) {
 }
 
 /* Move an empty page to the spare list, from which any size class can take it.
-   With `release`, its memory also goes back to the operating system. Either
+   With `release`, it is also released (cap_gc_release: given back to the operating
+   system on Linux, made reclaimable on macOS) and no longer counted in the heap. Either
    way the address range stays reserved and the page stays in the page table
    with nothing allocated, so a stale pointer into it still maps to nothing. */
 /* Update accounting only after the OS confirms the page-release advice.
@@ -545,6 +630,15 @@ static void cap_gc_account_release(CapPage *pg, int advice_succeeded) {
 static void cap_gc_release(CapPage *pg) {
     if (pg->released) return;
     int advised = 0;
+    /* What success means differs. Linux MADV_DONTNEED drops the page at once: its
+       memory goes back and the page reads as zeros when next touched. macOS MADV_FREE
+       only accepts the advice: the page stays resident, with its old contents, until
+       the system reclaims it under memory pressure (without pressure the resident size
+       does not fall), so there the memory is reclaimable rather than returned. On both,
+       a released page is no longer counted in cap_gc.heap, which is what
+       CAPSTAN_MAX_HEAP limits, and is charged again when reused, so the counted heap
+       still holds the limit. Its old contents are no program data: the sweep cleared
+       (or, for secrets, wiped) every slot, and only free-list links remain. */
 #if defined(__APPLE__)
     advised = madvise(pg->base, CAP_PAGE_SIZE, MADV_FREE) == 0;
 #elif defined(MADV_DONTNEED)
@@ -579,15 +673,19 @@ static void cap_gc_format_page(CapPage *pg, int atomic, int cls) {
     if (pg->alloc && pg->nobj != nobj) {
         free(pg->alloc);
         free(pg->mark);
+        free(pg->dirty);
         pg->alloc = NULL;
     }
     if (!pg->alloc) {
         pg->alloc = (uint8_t *)cap_gc_meta(nobj);
         pg->mark = (uint8_t *)cap_gc_meta(nobj);
+        pg->dirty = (uint8_t *)cap_gc_meta(nobj);
     } else {
         memset(pg->alloc, 0, nobj);
         memset(pg->mark, 0, nobj);
+        memset(pg->dirty, 0, nobj);
     }
+    pg->any_dirty = 0;
     if (pg->free_slots && (atomic != 2 || pg->free_cap != nobj)) {
         free(pg->free_slots);
         pg->free_slots = NULL;
@@ -675,6 +773,68 @@ static int cap_gc_has_free(int atomic, int cls) {
     return atomic == 2 ? cap_gc_find_secret_page(cls) != NULL
                        : cap_gc.freelist[atomic][cls] != NULL;
 }
+
+/* ---- the write barrier ------------------------------------------------------
+ * The barrier rule (GENERATIONAL-GC.md §2): after every store into a scanned heap
+ * object, and before anything that can allocate, the object (or any address inside
+ * it) is passed to cap_gc_wb. A collection starts only inside an allocation, so
+ * every store since the last collection is in the log or on a card when the next
+ * one starts. The fast path is one comparison when the store repeats the object
+ * logged last; the filter is cleared whenever the log is emptied, or a store into
+ * that object after a collection would be dropped.
+ *
+ * Moving the log onto the cards looks each address up as marking does. An address
+ * in an old (marked) object of a scanned page, or of a scanned large object, sets
+ * that object's card; any other address (a young object, a pointer-free object,
+ * memory that is not the heap) needs no card and is dropped. */
+
+/* The large object containing v, or NULL. cap_gc.large is kept in address order. */
+static CapLarge *cap_gc_large_of(CapHeap *h, uintptr_t v) {
+    size_t lo = 0, hi = h->nlarge;
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        CapLarge *l = &h->large[mid];
+        if (v < (uintptr_t)l->base) hi = mid;
+        else if (v >= (uintptr_t)l->base + l->size) lo = mid + 1;
+        else return l;
+    }
+    return NULL;
+}
+
+static void cap_gc_card(CapHeap *h, uintptr_t v) {
+    if (v < h->lo || v >= h->hi) return;
+    CapPage *pg = cap_gc_page_of(v);
+    if (pg) {
+        if (pg->spare || pg->atomic) return;
+        uint32_t idx = (uint32_t)(((uint64_t)(uint32_t)(v - (uintptr_t)pg->base) * pg->inverse) >> 32);
+        if (idx >= pg->nobj || !pg->dirty)
+            cap_panic("write-barrier card outside its page", "CWE-787", 0);
+        if (pg->alloc[idx] && pg->mark[idx]) { pg->dirty[idx] = 1; pg->any_dirty = 1; }
+        return;
+    }
+    CapLarge *l = cap_gc_large_of(h, v);
+    if (l && !l->atomic && l->mark) l->dirty = 1;
+}
+
+/* Move the store log onto the cards and empty it. With generational collection off,
+   every collection is full and needs no cards: the log is only emptied. */
+__attribute__((noinline)) static void cap_gc_wb_flush(CapHeap *h) {
+    size_t n = h->wb_n > CAP_WB_LOG ? CAP_WB_LOG : h->wb_n;
+    if (h->gen)
+        for (size_t i = 0; i < n; i++) cap_gc_card(h, h->wb_log[i]);
+    h->wb_n = 0;
+    h->wb_last = NULL;
+}
+
+static inline void cap_gc_wb_heap(CapHeap *h, const void *p) {
+    if (p == h->wb_last) return;
+    if (h->wb_n >= CAP_WB_LOG) cap_gc_wb_flush(h);
+    h->wb_log[h->wb_n++] = (uintptr_t)p;
+    h->wb_last = p;
+}
+
+/* The barrier for the running program's heap. */
+static inline void cap_gc_wb(const void *p) { cap_gc_wb_heap(&cap_gc, p); }
 
 /* ---- marking ------------------------------------------------------------ */
 
@@ -797,6 +957,10 @@ CAP_NO_SANITIZE static void cap_gc_scan(char *a, char *b) {
     uintptr_t lo = cap_gc.lo, hi = cap_gc.hi;
     for (; p + sizeof(void *) <= (uintptr_t)b; p += sizeof(void *)) {
         uintptr_t v = *(uintptr_t *)p;
+#ifdef CAP_GC_TESTING
+        if (cap_gc_test_watch && !cap_gc_test_watch_hit && v >= cap_gc_test_watch && v < cap_gc_test_watch_end)
+            cap_gc_test_watch_hit = p;
+#endif
         if (v >= lo && v < hi) cap_gc_consider(v);
     }
 }
@@ -819,20 +983,213 @@ static int cap_gc_large_cmp(const void *a, const void *b) {
     return x < y ? -1 : x > y;
 }
 
-CAP_NO_SANITIZE static void cap_gc_collect(void) {
-    jmp_buf regs;                       /* spill callee-saved registers onto the stack */
-    __builtin_unwind_init();
-    setjmp(regs);
-    cap_gc.collections = cap_gc_saturating_add(cap_gc.collections, 1);
-    if (cap_gc.nlarge) qsort(cap_gc.large, cap_gc.nlarge, sizeof(CapLarge), cap_gc_large_cmp);
-    cap_gc_ptab_check();
-    for (size_t i = 0; i < cap_gc.nroots; i++) {
-        cap_gc_consider((uintptr_t)*cap_gc.roots[i]);
+/* Clear every card (after a collection: no young objects remain, so none is needed). */
+static void cap_gc_clear_cards(CapHeap *h) {
+    for (size_t i = 0; i < h->npages; i++) {
+        CapPage *pg = h->pages[i];
+        if (pg->any_dirty) { memset(pg->dirty, 0, pg->nobj); pg->any_dirty = 0; }
+    }
+    for (size_t i = 0; i < h->nlarge; i++) h->large[i].dirty = 0;
+}
+
+/* A full collection starts from no marks. */
+static void cap_gc_clear_marks(CapHeap *h) {
+    for (size_t i = 0; i < h->npages; i++) {
+        CapPage *pg = h->pages[i];
+        if (!pg->spare) memset(pg->mark, 0, pg->nobj);
+    }
+    for (size_t i = 0; i < h->nlarge; i++) h->large[i].mark = 0;
+}
+
+/* Minor collection roots beyond the program's: every remembered (dirty, old) object of
+   a scanned page or a scanned large object is scanned whole. */
+static void cap_gc_push_remembered(CapHeap *h) {
+    for (size_t i = 0; i < h->npages; i++) {
+        CapPage *pg = h->pages[i];
+        if (!pg->any_dirty || pg->spare || pg->atomic) continue;
+        for (uint32_t j = 0; j < pg->nobj; j++)
+            if (pg->dirty[j] && pg->alloc[j] && pg->mark[j])
+                cap_gc_push(pg->base + (size_t)j * pg->objsize, pg->objsize);
+    }
+    for (size_t i = 0; i < h->nlarge; i++) {
+        CapLarge *l = &h->large[i];
+        if (l->dirty && l->mark && !l->atomic) cap_gc_push(l->base, l->size);
+    }
+}
+
+/* CAPSTAN_GC_GEN_VERIFY, between the two marks: keep the minor's marks in the cards
+   (which the minor no longer needs), then clear the marks for the full mark. */
+static void cap_gc_verify_save(CapHeap *h) {
+    for (size_t i = 0; i < h->npages; i++) {
+        CapPage *pg = h->pages[i];
+        if (pg->spare) continue;
+        memcpy(pg->dirty, pg->mark, pg->nobj);
+        pg->any_dirty = 1;
+        memset(pg->mark, 0, pg->nobj);
+    }
+    for (size_t i = 0; i < h->nlarge; i++) { h->large[i].dirty = h->large[i].mark; h->large[i].mark = 0; }
+}
+
+/* After the full mark: anything allocated that it reached and the minor did not would
+   have been freed while reachable. Otherwise the minor's marks are put back. */
+static void cap_gc_verify_check(CapHeap *h) {
+    for (size_t i = 0; i < h->npages; i++) {
+        CapPage *pg = h->pages[i];
+        if (pg->spare) continue;
+        for (uint32_t j = 0; j < pg->nobj; j++)
+            if (pg->alloc[j] && pg->mark[j] && !pg->dirty[j])
+                cap_panic("generational collector would free a reachable object (CAPSTAN_GC_GEN_VERIFY)", "CWE-416", 0);
+        memcpy(pg->mark, pg->dirty, pg->nobj);
+    }
+    for (size_t i = 0; i < h->nlarge; i++) {
+        CapLarge *l = &h->large[i];
+        if (l->mark && !l->dirty)
+            cap_panic("generational collector would free a reachable object (CAPSTAN_GC_GEN_VERIFY)", "CWE-416", 0);
+        l->mark = l->dirty;
+    }
+}
+
+/* CAPSTAN_GC_GEN_VERIFY, before a minor marks: invariant (I) itself. Every old scanned
+   object that is not remembered must hold no word that is the address of an allocated
+   young object; one that does was stored into without a barrier. Conservative like the
+   marking (GENERATIONAL-GC.md §4): a stale word that aliases a reused young slot is
+   reported too, and is investigated, not filtered. */
+static int cap_gc_young_at(CapHeap *h, uintptr_t v) {
+    if (v < h->lo || v >= h->hi) return 0;
+    CapPage *pg = cap_gc_page_marking(v);
+    if (pg) {
+        if (pg->spare) return 0;
+        uint32_t idx = (uint32_t)(((uint64_t)(uint32_t)(v - (uintptr_t)pg->base) * pg->inverse) >> 32);
+        return idx < pg->nobj && pg->alloc[idx] && !pg->mark[idx];
+    }
+    CapLarge *l = cap_gc_large_of(h, v);
+    return l && !l->mark;
+}
+
+CAP_NO_SANITIZE static void cap_gc_verify_remembered(CapHeap *h, char *a, char *b) {
+    for (uintptr_t p = (uintptr_t)a; p + sizeof(void *) <= (uintptr_t)b; p += sizeof(void *))
+        if (cap_gc_young_at(h, *(uintptr_t *)p))
+            cap_panic("write barrier missed: an old object refers to a young one (CAPSTAN_GC_GEN_VERIFY)", "CWE-416", 0);
+}
+
+static void cap_gc_verify_invariant(CapHeap *h) {
+    for (size_t i = 0; i < h->npages; i++) {
+        CapPage *pg = h->pages[i];
+        if (pg->spare || pg->atomic) continue;
+        for (uint32_t j = 0; j < pg->nobj; j++)
+            if (pg->alloc[j] && pg->mark[j] && !pg->dirty[j]) {
+                char *o = pg->base + (size_t)j * pg->objsize;
+                cap_gc_verify_remembered(h, o, o + pg->objsize);
+            }
+    }
+    for (size_t i = 0; i < h->nlarge; i++) {
+        CapLarge *l = &h->large[i];
+        if (l->mark && !l->atomic && !l->dirty) cap_gc_verify_remembered(h, l->base, l->base + l->size);
+    }
+}
+
+/* Mark from the program's roots: registered globals, the spilled registers, the stack. */
+CAP_NO_SANITIZE static void cap_gc_mark_roots(CapHeap *h, char *regs, size_t nregs) {
+    for (size_t i = 0; i < h->nroots; i++) {
+        cap_gc_consider((uintptr_t)*h->roots[i]);
         cap_gc_drain();
     }
-    cap_gc_scan((char *)&regs, (char *)&regs + sizeof regs);
-    cap_gc_scan_stack();
+    if (cap_gc_entry_low) {
+        /* In an allocation predicted to collect: from cap_gc_entry_low up is the program's
+           stack, with its callee-saved registers spilled in cap_gc_alloc_collecting's frame. */
+        if ((uintptr_t)cap_gc_entry_low < (uintptr_t)cap_gc_stack_low ||
+            (uintptr_t)cap_gc_entry_low >= (uintptr_t)cap_gc.stack_top)
+            cap_panic("allocator entry frame outside the thread stack", "CWE-682", 0);
+#ifdef CAP_GC_TESTING
+        cap_gc_test_scan_base = cap_gc_entry_low;
+#endif
+        cap_gc_scan(cap_gc_entry_low, cap_gc.stack_top);
+    } else {
+#ifdef CAP_GC_TESTING
+        cap_gc_test_scan_base = NULL;
+#endif
+        cap_gc_scan(regs, regs + nregs);
+        cap_gc_scan_stack();
+    }
     cap_gc_drain();
+}
+
+/* The heap a full-only collector lets the program reach before it collects again, with
+   L the live size at the last full collection: L + max(L, CAP_MIN_THRESHOLD). The
+   generational policy keeps within it (GENERATIONAL-GC.md §3). */
+static size_t cap_gc_basis(CapHeap *h) {
+    return h->live_at_full > CAP_MIN_THRESHOLD ? h->live_at_full : CAP_MIN_THRESHOLD;
+}
+static size_t cap_gc_budget(CapHeap *h) {
+    return cap_gc_saturating_add(h->live_at_full, cap_gc_basis(h));
+}
+
+/* A collection started by an allocation of n bytes is full when what a minor would keep
+   (at least the old generation, h->live, garbage included) together with those n bytes
+   would pass the budget: the heap peaks just after such a collection, and only a full
+   one can bring it down to what a full-only collector would hold there. */
+static int cap_gc_full_for(CapHeap *h, size_t n) {
+    return cap_gc_saturating_add(h->live, n) > cap_gc_budget(h);
+}
+
+/* A collection. request_full asks for a full one (the heap limit is near, or a caller
+   wants everything unreachable freed); otherwise the policy of GENERATIONAL-GC.md §3
+   decides. */
+CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
+    CapHeap *h = &cap_gc;
+    jmp_buf regs;                       /* spill callee-saved registers onto the stack */
+    __builtin_unwind_init();
+    memset(&regs, 0, sizeof regs);      /* setjmp leaves part of it unwritten (cap_gc_alloc_collecting) */
+    setjmp(regs);
+#ifdef CAP_GC_TESTING
+    volatile uintptr_t test_collector_word = cap_gc_test_collector_word_hook ? cap_gc_test_collector_word_hook() : 0;
+    cap_gc_test_collector_word_at = (uintptr_t)&test_collector_word;
+#endif
+    h->collections = cap_gc_saturating_add(h->collections, 1);
+    if (h->nlarge) qsort(h->large, h->nlarge, sizeof(CapLarge), cap_gc_large_cmp);
+    cap_gc_ptab_check();
+    /* The first collection is full: it sets the old generation's size the policy uses. */
+    /* Under a heap limit every collection is full once more than an eighth of it is in use:
+       old garbage and the fragmentation it leaves must never make a program that fits with
+       full collections stop with the limit exceeded (CWE-400). With a quarter, the minors
+       made before it left a page layout that, on CI, took the compiler past the peak heap
+       of its own full-only run (GENERATIONAL-GC.md section 3). */
+    /* The old generation's growth is measured against max(L, CAP_MIN_THRESHOLD), as the budget
+       is (cap_gc_basis): against L alone a tiny program collected fully after a few bytes. */
+    int near_limit = h->max_heap && h->heap > h->max_heap / 8;
+    int full = request_full || near_limit || !h->gen || !h->barriered || h->full_total == 0 ||
+               h->minors_since_full >= CAP_GC_FULL_EVERY ||
+               h->live > cap_gc_saturating_add(h->live_at_full, cap_gc_basis(h) / CAP_GC_OLD_GROWTH) ||
+               /* The heap itself (what CAPSTAN_MAX_HEAP limits and peak_heap reports) has grown
+                  by more than CAP_MIN_THRESHOLD since the last full collection left it: old
+                  garbage holds slots the young generation would otherwise reuse, and the pages
+                  added for it are never given back while the program runs. */
+               h->heap > cap_gc_saturating_add(h->heap_at_full, CAP_MIN_THRESHOLD);
+    /* CAPSTAN_GC_GEN_VERIFY checks invariant (I) before every collection, full ones too: a
+       missed barrier is reported even when the collection after it happens to be full. Only
+       where minor collections can happen (generations on, a barriered program). */
+    if (h->gen_verify && h->gen && h->barriered) {
+        cap_gc_wb_flush(h);
+        cap_gc_verify_invariant(h);
+    }
+    if (full) {
+        h->wb_n = 0;
+        h->wb_last = NULL;
+        cap_gc_clear_cards(h);
+        cap_gc_clear_marks(h);
+        cap_gc_mark_roots(h, (char *)&regs, sizeof regs);
+    } else {
+        cap_gc_wb_flush(h);             /* the rest of the log onto the cards */
+        cap_gc_push_remembered(h);
+        cap_gc_drain();
+        cap_gc_mark_roots(h, (char *)&regs, sizeof regs);
+        if (h->gen_verify) {
+            cap_gc_verify_save(h);
+            cap_gc_mark_roots(h, (char *)&regs, sizeof regs);
+            cap_gc_verify_check(h);
+        }
+        cap_gc_clear_cards(h);
+    }
 
     /* sweep */
     size_t live = 0;
@@ -852,15 +1209,14 @@ CAP_NO_SANITIZE static void cap_gc_collect(void) {
         void *head = cap_gc.freelist[pg->atomic][cls];
         if (pg->atomic != 2 && !memchr(pg->mark, 0, pg->nobj)) {
             /* Every slot is marked, so every slot is allocated and live (a mark is only
-               ever set on an allocated slot): nothing to free and nothing to thread. */
-            memset(pg->mark, 0, pg->nobj);
+               ever set on an allocated slot): nothing to free and nothing to thread.
+               The marks stay: survivors are old until the next full collection. */
             live = cap_gc_checked_add(live, (size_t)pg->nobj * pg->objsize);
             continue;
         }
         if (pg->atomic == 2) pg->free_count = 0;
         for (uint32_t j = pg->nobj; j-- > 0;) {
             if (pg->mark[j]) {
-                pg->mark[j] = 0;
                 live = cap_gc_checked_add(live, pg->objsize);
                 any = 1;
             } else if (pg->atomic == 2) {
@@ -912,7 +1268,7 @@ CAP_NO_SANITIZE static void cap_gc_collect(void) {
     for (size_t i = 0; i < cap_gc.nlarge; i++) {
         CapLarge l = cap_gc.large[i];
         if (l.mark) {
-            l.mark = 0;
+            l.dirty = 0;
             live = cap_gc_checked_add(live, l.alloc_size);
             cap_gc.large[keep++] = l;
         } else {
@@ -937,11 +1293,131 @@ CAP_NO_SANITIZE static void cap_gc_collect(void) {
     cap_gc.live = live;
     cap_gc.since = 0;
     cap_gc.threshold = live > CAP_MIN_THRESHOLD ? live : CAP_MIN_THRESHOLD;
+    if (full) {
+        h->live_at_full = live;
+        h->heap_at_full = cap_gc.heap;
+        h->minors_since_full = 0;
+        h->full_total = cap_gc_saturating_add(h->full_total, 1);
+    } else {
+        h->minors_since_full++;
+        h->minor_total = cap_gc_saturating_add(h->minor_total, 1);
+    }
+    /* The peak bound (GENERATIONAL-GC.md §3). With L the live size at the last full
+       collection, a full-only collector lets the heap reach L + max(L, CAP_MIN_THRESHOLD)
+       (the budget) before it collects again. After a minor collection the old generation
+       (survivors and old garbage alike) already holds part of that budget, so the next
+       collection comes after only the rest of it: the young generation shrinks as the old
+       one grows. CAP_MIN_THRESHOLD (M) is the least young generation allowed, so between
+       collections the heap stays within the budget plus 5M/4, not plus M: a minor that
+       starts with the old generation at L + max(L, M)/4 (the most the old-growth rule
+       allows) and a young generation of M can leave it at L + max(L, M)/4 + M, and the
+       next young generation is M again. GENERATIONAL-GC.md §3 gives the bound and why
+       forcing a full collection there instead would cost small programs their minors. */
+    if (!full) {
+        size_t budget = cap_gc_budget(h);
+        h->threshold = budget > cap_gc_saturating_add(live, CAP_MIN_THRESHOLD)
+                     ? budget - live : CAP_MIN_THRESHOLD;
+    }
+    /* No young objects remain: the remembered set starts empty. */
+    h->wb_n = 0;
+    h->wb_last = NULL;
+#ifdef CAP_GC_TESTING
+    (void)test_collector_word;          /* read at the end: kept in this frame throughout */
+#endif
+}
+
+/* A full collection: everything unreachable is freed. */
+static void cap_gc_collect(void) { cap_gc_collect_kind(1); }
+
+/* Under a heap limit, the empty pages a collection keeps for reuse (the spare reserve, up
+   to twice the live size) are counted in the heap until they are released. After the full
+   collection a limit starts, an allocation that would still pass the limit first releases
+   spares, oldest first, until it fits, so the limit does not refuse it on account of empty
+   pages the collector kept. Two paths need it:
+   - a large object cannot use spare pages at all;
+   - a new small-object page is taken from the end of the spare list, and the sweep appends
+     the pages it releases there, so when the live size falls, released pages (charged
+     again on reuse) can sit at the end while older unreleased spares, still counted,
+     sit before them.
+   A released spare is charged again when it is reused, so the heap still never exceeds
+   the limit. Without this, a self-compile at exactly its own measured peak stopped with
+   CWE-400 whenever a few kilobytes of conservative retention moved a collection, with 30
+   MB of empty pages held (GENERATIONAL-GC.md section 3).
+   Called only straight after a full collection: what it releases is part of what that
+   collection left, so heap_at_full (the base of the full-collection trigger in
+   cap_gc_collect_kind) is lowered with the heap, as if the sweep had released it. */
+static void cap_gc_release_spares_for(size_t amount) {
+    for (size_t i = 0; i < cap_gc.nspare && cap_gc_heap_would_exceed(amount); i++)
+        cap_gc_release(cap_gc.spare[i]);
+    if (cap_gc.heap < cap_gc.heap_at_full) cap_gc.heap_at_full = cap_gc.heap;
 }
 
 /* ---- allocation ------------------------------------------------------------ */
 
-static void *cap_gc_alloc(size_t n, int atomic) {
+static inline void *cap_gc_alloc_body(size_t n, int atomic);
+
+/* An allocation that will start a collection (cap_gc_alloc_may_collect) runs in three frames:
+
+     cap_gc_alloc_collecting      spills the program's callee-saved registers: its prologue saves
+                                  every one (__builtin_unwind_init), and setjmp copies them again,
+                                  before any of the allocator's code runs
+     cap_gc_alloc_below_entry     sets cap_gc_entry_low to the address of a local of its own
+     cap_gc_alloc_body_out_of_line  the allocator (cap_gc_alloc_body), which may collect
+
+   The collection scans from cap_gc_entry_low up. Whatever the compiler's frame layout, a local of
+   the middle frame lies below the whole of cap_gc_alloc_collecting's frame, so the scan covers
+   that frame's prologue spill, where the program's register values are, and its jmp_buf; and it
+   covers none of the allocator's or the collector's frames, which are below. (A scan base taken
+   from cap_gc_alloc_collecting's own jmp_buf would depend on where the compiler puts the spill
+   relative to it: below locals on some ABIs, such as GCC's classic AArch64 frame.) The first two
+   are not sanitized, so their locals are on the machine stack under AddressSanitizer too. */
+__attribute__((noinline)) static void *cap_gc_alloc_body_out_of_line(size_t n, int atomic) {
+    return cap_gc_alloc_body(n, atomic);
+}
+CAP_NO_SANITIZE static void *cap_gc_alloc_below_entry(size_t n, int atomic) {
+    volatile char marker = 0;
+    cap_gc_entry_low = (char *)&marker;
+    void *p = cap_gc_alloc_body_out_of_line(n, atomic);
+    cap_gc_entry_low = NULL;
+    (void)marker;
+    return p;
+}
+CAP_NO_SANITIZE static void *cap_gc_alloc_collecting(size_t n, int atomic) {
+    jmp_buf regs;
+    __builtin_unwind_init();
+    /* setjmp writes only part of a jmp_buf (glibc leaves __saved_mask, 128 bytes, untouched), and
+       the rest is scanned with this frame: cleared first, it cannot hold an address an earlier,
+       deeper frame left there (review of #1191). */
+    memset(&regs, 0, sizeof regs);
+    setjmp(regs);
+#ifdef CAP_GC_TESTING
+    cap_gc_test_entry_regs = (uintptr_t)&regs;
+#endif
+    void *p = cap_gc_alloc_below_entry(n, atomic);
+    __asm__ __volatile__("" : : "r"(&regs) : "memory");   /* regs stays live, and in this frame */
+    return p;
+}
+
+/* Whether an allocation of n bytes starts a collection the usual way (the program's first
+   allocation, stress mode, or the threshold), decided before the allocator does anything else.
+   A collection the allocator starts otherwise (a large allocation or a page near the heap limit)
+   has no entry frame and scans from its own frame, which is conservative: the prediction only
+   decides where the roots are taken, never whether a collection is safe. */
+static inline int cap_gc_alloc_may_collect(size_t n) {
+    if (CAP_GC_UNLIKELY(!cap_gc.inited)) return 1;
+    if (cap_gc.stress > 0) return cap_gc.stress_count + 1 >= cap_gc.stress;
+    return cap_gc_saturating_add(cap_gc.since, n ? n : 1) > cap_gc.threshold;
+}
+
+static inline void *cap_gc_alloc(size_t n, int atomic) {
+    /* Every store and write-barrier log entry made before this allocation is in memory
+       before any collection it starts, even when this function is inlined. */
+    __asm__ __volatile__("" ::: "memory");
+    if (CAP_GC_UNLIKELY(cap_gc_alloc_may_collect(n))) return cap_gc_alloc_collecting(n, atomic);
+    return cap_gc_alloc_body(n, atomic);
+}
+
+static inline void *cap_gc_alloc_body(size_t n, int atomic) {
     if (!cap_gc.inited) cap_gc_init();
     if (atomic < 0 || atomic >= CAP_KINDS)
         cap_panic("invalid allocation kind", "CWE-682", 0);
@@ -951,9 +1427,9 @@ static void *cap_gc_alloc(size_t n, int atomic) {
     cap_gc.since = cap_gc_saturating_add(cap_gc.since, n);
     cap_gc.total = cap_gc_saturating_add(cap_gc.total, n);
     if (cap_gc.stress > 0) {
-        if (++cap_gc.stress_count >= cap_gc.stress) { cap_gc.stress_count = 0; cap_gc_collect(); }
+        if (++cap_gc.stress_count >= cap_gc.stress) { cap_gc.stress_count = 0; cap_gc_collect_kind(0); }
     } else if (cap_gc.since > cap_gc.threshold) {
-        cap_gc_collect();
+        cap_gc_collect_kind(cap_gc_full_for(&cap_gc, n));
     }
     if (n > cap_class_size[CAP_NCLASS - 1]) {
         size_t alloc_size = n;
@@ -963,6 +1439,7 @@ static void *cap_gc_alloc(size_t n, int atomic) {
         }
         if (cap_gc_heap_would_exceed(alloc_size)) {
             cap_gc_collect();
+            cap_gc_release_spares_for(alloc_size);
             if (cap_gc_heap_would_exceed(alloc_size))
                 cap_panic("memory limit exceeded (raise it with CAPSTAN_MAX_HEAP)", "CWE-400", 0);
         }
@@ -988,7 +1465,7 @@ static void *cap_gc_alloc(size_t n, int atomic) {
             cap_gc.large = nl;
             cap_gc.caplarge = nc;
         }
-        CapLarge l = {(char *)p, n, alloc_size, atomic, 0};
+        CapLarge l = {(char *)p, n, alloc_size, atomic, 0, 0};
         size_t at = cap_gc.nlarge++;
         while (at > 0 && (uintptr_t)cap_gc.large[at - 1].base > (uintptr_t)p) { cap_gc.large[at] = cap_gc.large[at - 1]; at--; }
         cap_gc.large[at] = l;
@@ -1007,6 +1484,7 @@ static void *cap_gc_alloc(size_t n, int atomic) {
         if (cap_gc_heap_would_exceed(page_charge)) {
             cap_gc_collect();
             if (!cap_gc_has_free(atomic, cls)) {
+                cap_gc_release_spares_for(CAP_PAGE_SIZE);
                 page_charge = cap_gc.nspare && !cap_gc.spare[cap_gc.nspare - 1]->released
                             ? 0 : (size_t)CAP_PAGE_SIZE;
                 if (cap_gc_heap_would_exceed(page_charge))

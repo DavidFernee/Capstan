@@ -1,0 +1,13 @@
+// expect: error[CWE-863]: access Note.write grants every request whatever its arguments
+// spec: auth.policy
+// Review rv23 B2: `true` grants every request. A sensitive struct that anyone may write is not
+// sensitive, so a literal `true` has no meaning of its own in an access block: it is refused
+// like any other condition that cannot refuse.
+sensitive struct Note { string owner; string text; }
+struct Who { string name; }
+access Note(Who w, Note n) {
+    read: w.name == n.owner;
+    write: true;
+    delete: false;
+}
+int main() { return 0; }

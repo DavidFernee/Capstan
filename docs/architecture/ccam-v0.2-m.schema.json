@@ -1,0 +1,1334 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://github.com/DavidFernee/Capstan/blob/main/docs/architecture/ccam-v0.2-m.schema.json",
+ "title": "Capstan Core Abstract Machine v0.2-M (managed profile) program",
+ "$comment": "Closed structural schema for CCAM-V02-MANAGED.md. Cross-field rules (types, labels, descriptors, control flow) are in the prose and in verification/ccam_m.cap, whose in-memory instruction form maps these named fields to positional operands as CCAM-V02-VALIDATOR.md section 2 lists. intrinsic has no instruction object: the profile leaves its operands open (CCAM-V02-VALIDATOR.md section 4). Amendment 1, G2-4: descriptors and functions name their module and whether it exports them; descriptors carry attributes (lockable is refused until G3-4) and record fields a private_to module; a constant (a field of the globals record) names its declaring module and whether it exports it. G2-4b/G2-5: functions carry a role and its policy; records a grant_of; ref_same (operands a, b) is valid only in policies and authorize. G2-4c: modules are paths; reserved modules (seachest:*, lib/*, the compiler's privileged paths) validate only with a pinned canonical fragment. G2-6: a record may be a sink type (sink), opaque with immutable fields, one per kind, declared only by a reserved module. G2-14a: destroy (src) ends a linear record's value in its module; linearity is checked by the validator. Review B2: role bound marks the generated binding policy P$bound. G2-14b: functions list their borrowed parameters. Review of #1137: variant marks a record the lowering made for an enum's variant. G1-11 and G2-2a: capabilities are the language's authorities (stdout, stderr, stdin, args, env, exit, random); print takes log, write trusted.",
+ "type": "object",
+ "required": [
+  "profile",
+  "entry",
+  "globals",
+  "init",
+  "manifest",
+  "descriptors",
+  "literals",
+  "diagnostics",
+  "functions"
+ ],
+ "additionalProperties": false,
+ "properties": {
+  "profile": {
+   "const": "ccam-0.2-m"
+  },
+  "entry": {
+   "$ref": "#/$defs/function_name"
+  },
+  "manifest": {
+   "type": "array",
+   "maxItems": 8,
+   "uniqueItems": true,
+   "items": {
+    "$ref": "#/$defs/cap_kind"
+   }
+  },
+  "descriptors": {
+   "type": "array",
+   "maxItems": 4096,
+   "items": {
+    "$ref": "#/$defs/descriptor"
+   }
+  },
+  "literals": {
+   "type": "array",
+   "maxItems": 65536,
+   "items": {
+    "type": "array",
+    "items": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 255
+    }
+   }
+  },
+  "diagnostics": {
+   "type": "array",
+   "maxItems": 65536,
+   "items": {
+    "$ref": "#/$defs/diagnostic"
+   }
+  },
+  "functions": {
+   "type": "array",
+   "minItems": 1,
+   "maxItems": 4096,
+   "items": {
+    "$ref": "#/$defs/function"
+   }
+  },
+  "globals": {
+   "oneOf": [
+    {
+     "$ref": "#/$defs/name"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "init": {
+   "oneOf": [
+    {
+     "$ref": "#/$defs/function_name"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  }
+ },
+ "$defs": {
+  "index": {
+   "type": "integer",
+   "minimum": 0,
+   "maximum": 9223372036854775807
+  },
+  "int64": {
+   "type": "integer",
+   "minimum": -9223372036854775808,
+   "maximum": 9223372036854775807
+  },
+  "name": {
+   "type": "string",
+   "pattern": "^[A-Za-z_][A-Za-z0-9_.:]{0,255}$"
+  },
+  "cap_kind": {
+   "enum": [
+    "stdout",
+    "stderr",
+    "stdin",
+    "args",
+    "env",
+    "exit",
+    "random"
+   ]
+  },
+  "label": {
+   "enum": [
+    "trusted",
+    "tainted",
+    "secret",
+    "html",
+    "log",
+    "csv",
+    "sql",
+    "shell"
+   ]
+  },
+  "type": {
+   "type": "string",
+   "pattern": "^(int\\??|bool\\??|ref [A-Za-z_][A-Za-z0-9_.:]{0,255}\\??|bytes (trusted|tainted|secret|html|log|csv|sql|shell)\\??|cap (stdout|stderr|stdin|args|env|exit|random))$"
+  },
+  "return_type": {
+   "oneOf": [
+    {
+     "$ref": "#/$defs/type"
+    },
+    {
+     "const": "void"
+    }
+   ]
+  },
+  "descriptor": {
+   "oneOf": [
+    {
+     "type": "object",
+     "required": [
+      "kind",
+      "name",
+      "module",
+      "exported",
+      "attributes",
+      "fields",
+      "grant_of",
+      "sink"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "const": "record"
+      },
+      "name": {
+       "$ref": "#/$defs/name"
+      },
+      "module": {
+       "$ref": "#/$defs/module"
+      },
+      "exported": {
+       "$comment": "Review of #1131: whether other modules may use it (false: private to its module, CAP-PRIVATE)",
+       "type": "boolean"
+      },
+      "attributes": {
+       "type": "array",
+       "maxItems": 4,
+       "uniqueItems": true,
+       "items": {
+        "enum": [
+         "opaque",
+         "linear",
+         "sensitive",
+         "lockable",
+         "variant"
+        ]
+       }
+      },
+      "fields": {
+       "type": "array",
+       "maxItems": 4096,
+       "items": {
+        "type": "object",
+        "required": [
+         "type",
+         "mutable",
+         "private_to",
+         "module",
+         "exported"
+        ],
+        "additionalProperties": false,
+        "properties": {
+         "type": {
+          "$ref": "#/$defs/type"
+         },
+         "mutable": {
+          "type": "boolean"
+         },
+         "private_to": {
+          "$comment": "G2-4: empty, or the module that alone may read and write the field",
+          "anyOf": [
+           {
+            "const": ""
+           },
+           {
+            "$ref": "#/$defs/module"
+           }
+          ]
+         },
+         "module": {
+          "$comment": "N2: for a field of the globals record, the module that declares the constant; empty for every other field",
+          "anyOf": [
+           {
+            "const": ""
+           },
+           {
+            "$ref": "#/$defs/module"
+           }
+          ]
+         },
+         "exported": {
+          "$comment": "N2: whether that module exports the constant; false for every other field",
+          "type": "boolean"
+         }
+        }
+       }
+      },
+      "grant_of": {
+       "$comment": "G2-4b: empty, or the name of policy P's function for SPEC's Grant<P>",
+       "anyOf": [
+        {
+         "const": ""
+        },
+        {
+         "$ref": "#/$defs/function_name"
+        }
+       ]
+      },
+      "sink": {
+       "$comment": "G2-6: empty, or the sink type this record is; only in a reserved module",
+       "enum": [
+        "",
+        "CSource",
+        "CChunk",
+        "Url",
+        "RelPath",
+        "PathName",
+        "NetAddress",
+        "Arg"
+       ]
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "kind",
+      "name",
+      "module",
+      "exported",
+      "attributes",
+      "element"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "const": "array"
+      },
+      "name": {
+       "$ref": "#/$defs/name"
+      },
+      "module": {
+       "$ref": "#/$defs/module"
+      },
+      "exported": {
+       "$comment": "Review of #1131: whether other modules may use it (false: private to its module, CAP-PRIVATE)",
+       "type": "boolean"
+      },
+      "attributes": {
+       "type": "array",
+       "maxItems": 0
+      },
+      "element": {
+       "$ref": "#/$defs/type"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "kind",
+      "name",
+      "module",
+      "exported",
+      "attributes",
+      "members"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "const": "variant_group"
+      },
+      "name": {
+       "$ref": "#/$defs/name"
+      },
+      "module": {
+       "$ref": "#/$defs/module"
+      },
+      "exported": {
+       "$comment": "Review of #1131: whether other modules may use it (false: private to its module, CAP-PRIVATE)",
+       "type": "boolean"
+      },
+      "attributes": {
+       "type": "array",
+       "maxItems": 2,
+       "uniqueItems": true,
+       "items": {
+        "enum": [
+         "opaque"
+        ]
+       }
+      },
+      "members": {
+       "type": "array",
+       "minItems": 1,
+       "maxItems": 4096,
+       "uniqueItems": true,
+       "items": {
+        "$ref": "#/$defs/name"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "diagnostic": {
+   "type": "object",
+   "required": [
+    "message",
+    "cwe",
+    "location"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "message": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 4096
+    },
+    "cwe": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "location": {
+     "type": "string",
+     "maxLength": 4096
+    }
+   }
+  },
+  "function": {
+   "type": "object",
+   "required": [
+    "name",
+    "module",
+    "exported",
+    "role",
+    "policy",
+    "borrowed",
+    "register_types",
+    "parameter_count",
+    "return_type",
+    "instructions"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "name": {
+     "$ref": "#/$defs/function_name"
+    },
+    "module": {
+     "$ref": "#/$defs/module"
+    },
+    "exported": {
+     "$comment": "Review of #1131: whether other modules may use it (false: private to its module, CAP-PRIVATE)",
+     "type": "boolean"
+    },
+    "role": {
+     "enum": [
+      "",
+      "policy",
+      "protected",
+      "authorize",
+      "test",
+      "bound"
+     ]
+    },
+    "policy": {
+     "$comment": "G2-4b: for protected and authorize, policy P's function; otherwise empty (policy_name in the in-memory form)",
+     "anyOf": [
+      {
+       "const": ""
+      },
+      {
+       "$ref": "#/$defs/function_name"
+      }
+     ]
+    },
+    "borrowed": {
+     "$comment": "G2-14b: the parameters the function borrows (distinct parameter indices)",
+     "type": "array",
+     "maxItems": 4096,
+     "uniqueItems": true,
+     "items": {
+      "$ref": "#/$defs/index"
+     }
+    },
+    "register_types": {
+     "type": "array",
+     "maxItems": 4096,
+     "items": {
+      "$ref": "#/$defs/type"
+     }
+    },
+    "parameter_count": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "return_type": {
+     "$ref": "#/$defs/return_type"
+    },
+    "instructions": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 65536,
+     "items": {
+      "$ref": "#/$defs/instruction"
+     }
+    }
+   }
+  },
+  "instruction": {
+   "oneOf": [
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst",
+      "value"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "const_i"
+      },
+      "dst": {
+       "$ref": "#/$defs/index"
+      },
+      "value": {
+       "$ref": "#/$defs/int64"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst",
+      "value"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "const_b"
+      },
+      "dst": {
+       "$ref": "#/$defs/index"
+      },
+      "value": {
+       "type": "boolean"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst",
+      "src"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "enum": [
+        "move",
+        "not_b"
+       ]
+      },
+      "dst": {
+       "$ref": "#/$defs/index"
+      },
+      "src": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst",
+      "lhs",
+      "rhs"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "enum": [
+        "add_i",
+        "sub_i",
+        "mul_i",
+        "div_i",
+        "rem_i",
+        "eq_i",
+        "lt_i"
+       ]
+      },
+      "dst": {
+       "$ref": "#/$defs/index"
+      },
+      "lhs": {
+       "$ref": "#/$defs/index"
+      },
+      "rhs": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "target"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "jump"
+      },
+      "target": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "cond",
+      "if_true",
+      "if_false"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "branch"
+      },
+      "cond": {
+       "$ref": "#/$defs/index"
+      },
+      "if_true": {
+       "$ref": "#/$defs/index"
+      },
+      "if_false": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst",
+      "function",
+      "args"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "call"
+      },
+      "dst": {
+       "oneOf": [
+        {
+         "$ref": "#/$defs/index"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "function": {
+       "$ref": "#/$defs/function_name"
+      },
+      "args": {
+       "type": "array",
+       "maxItems": 4096,
+       "items": {
+        "$ref": "#/$defs/index"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "src"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "ret"
+      },
+      "src": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "ret_void"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "reason"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "trap"
+      },
+      "reason": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_]{0,63}$"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst",
+      "desc",
+      "args"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "new_record"
+      },
+      "dst": {
+       "$ref": "#/$defs/index"
+      },
+      "desc": {
+       "$ref": "#/$defs/name"
+      },
+      "args": {
+       "type": "array",
+       "maxItems": 4096,
+       "items": {
+        "$ref": "#/$defs/index"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst",
+      "obj",
+      "field"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "get_field"
+      },
+      "dst": {
+       "$ref": "#/$defs/index"
+      },
+      "obj": {
+       "$ref": "#/$defs/index"
+      },
+      "field": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "obj",
+      "field",
+      "src"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "set_field"
+      },
+      "obj": {
+       "$ref": "#/$defs/index"
+      },
+      "field": {
+       "$ref": "#/$defs/index"
+      },
+      "src": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst",
+      "len",
+      "init",
+      "desc"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "new_array"
+      },
+      "dst": {
+       "$ref": "#/$defs/index"
+      },
+      "len": {
+       "$ref": "#/$defs/index"
+      },
+      "init": {
+       "$ref": "#/$defs/index"
+      },
+      "desc": {
+       "$ref": "#/$defs/name"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst",
+      "arr"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "array_len"
+      },
+      "dst": {
+       "$ref": "#/$defs/index"
+      },
+      "arr": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst",
+      "arr",
+      "index"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "array_get"
+      },
+      "dst": {
+       "$ref": "#/$defs/index"
+      },
+      "arr": {
+       "$ref": "#/$defs/index"
+      },
+      "index": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "arr",
+      "index",
+      "src"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "array_set"
+      },
+      "arr": {
+       "$ref": "#/$defs/index"
+      },
+      "index": {
+       "$ref": "#/$defs/index"
+      },
+      "src": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst_arr",
+      "dst_at",
+      "src_arr",
+      "src_at",
+      "count"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "array_copy"
+      },
+      "dst_arr": {
+       "$ref": "#/$defs/index"
+      },
+      "dst_at": {
+       "$ref": "#/$defs/index"
+      },
+      "src_arr": {
+       "$ref": "#/$defs/index"
+      },
+      "src_at": {
+       "$ref": "#/$defs/index"
+      },
+      "count": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst",
+      "literal"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "bytes_lit"
+      },
+      "dst": {
+       "$ref": "#/$defs/index"
+      },
+      "literal": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst",
+      "s"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "bytes_len"
+      },
+      "dst": {
+       "$ref": "#/$defs/index"
+      },
+      "s": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst",
+      "s",
+      "index"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "bytes_at"
+      },
+      "dst": {
+       "$ref": "#/$defs/index"
+      },
+      "s": {
+       "$ref": "#/$defs/index"
+      },
+      "index": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst",
+      "s",
+      "from",
+      "to"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "bytes_slice"
+      },
+      "dst": {
+       "$ref": "#/$defs/index"
+      },
+      "s": {
+       "$ref": "#/$defs/index"
+      },
+      "from": {
+       "$ref": "#/$defs/index"
+      },
+      "to": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst",
+      "a",
+      "b"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "enum": [
+        "bytes_concat",
+        "bytes_eq",
+        "bytes_cmp",
+        "secret_eq"
+       ]
+      },
+      "dst": {
+       "$ref": "#/$defs/index"
+      },
+      "a": {
+       "$ref": "#/$defs/index"
+      },
+      "b": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst",
+      "b"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "bytes_from_byte"
+      },
+      "dst": {
+       "$ref": "#/$defs/index"
+      },
+      "b": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst",
+      "n"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "int_to_bytes"
+      },
+      "dst": {
+       "$ref": "#/$defs/index"
+      },
+      "n": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst",
+      "src",
+      "via"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "relabel"
+      },
+      "dst": {
+       "$ref": "#/$defs/index"
+      },
+      "src": {
+       "$ref": "#/$defs/index"
+      },
+      "via": {
+       "$ref": "#/$defs/name"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst",
+      "src"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "enum": [
+        "some",
+        "unwrap",
+        "box",
+        "unbox"
+       ]
+      },
+      "dst": {
+       "$ref": "#/$defs/index"
+      },
+      "src": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "const_none"
+      },
+      "dst": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "src",
+      "if_none",
+      "if_some"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "branch_none"
+      },
+      "src": {
+       "$ref": "#/$defs/index"
+      },
+      "if_none": {
+       "$ref": "#/$defs/index"
+      },
+      "if_some": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "cond",
+      "diag"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "check"
+      },
+      "cond": {
+       "$ref": "#/$defs/index"
+      },
+      "diag": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "cap",
+      "dst",
+      "operation",
+      "args"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "effect"
+      },
+      "cap": {
+       "$ref": "#/$defs/index"
+      },
+      "dst": {
+       "oneOf": [
+        {
+         "$ref": "#/$defs/index"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "operation": {
+       "$ref": "#/$defs/name"
+      },
+      "args": {
+       "type": "array",
+       "maxItems": 4096,
+       "items": {
+        "$ref": "#/$defs/index"
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst",
+      "src"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "as_group"
+      },
+      "dst": {
+       "$ref": "#/$defs/index"
+      },
+      "src": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "obj",
+      "cases"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "match_tag"
+      },
+      "obj": {
+       "$ref": "#/$defs/index"
+      },
+      "cases": {
+       "type": "array",
+       "minItems": 1,
+       "maxItems": 4096,
+       "items": {
+        "type": "object",
+        "required": [
+         "desc",
+         "dst",
+         "target"
+        ],
+        "additionalProperties": false,
+        "properties": {
+         "desc": {
+          "$ref": "#/$defs/name"
+         },
+         "dst": {
+          "$ref": "#/$defs/index"
+         },
+         "target": {
+          "$ref": "#/$defs/index"
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst",
+      "field"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "get_global"
+      },
+      "dst": {
+       "$ref": "#/$defs/index"
+      },
+      "field": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "field",
+      "src"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "init_global"
+      },
+      "field": {
+       "$ref": "#/$defs/index"
+      },
+      "src": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst",
+      "a",
+      "b"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "ref_same"
+      },
+      "dst": {
+       "$ref": "#/$defs/index"
+      },
+      "a": {
+       "$ref": "#/$defs/index"
+      },
+      "b": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "src"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "destroy"
+      },
+      "src": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    }
+   ]
+  },
+  "function_name": {
+   "type": "string",
+   "minLength": 1,
+   "maxLength": 1024,
+   "pattern": "^[^\\u0000]+$",
+   "$comment": "As CCAM v0.1 (M-SUB-01): Unicode scalar values without NUL; at most 1,024 UTF-8 bytes (checked by the validator; JSON Schema counts characters)."
+  },
+  "module": {
+   "$comment": "G2-4c: a module is the source file's identity, a path (lib/std/text.cap) or seachest:<file>; no empty or .. segment (CCAM-V02-VALIDATOR.md section 2b)",
+   "type": "string",
+   "minLength": 1,
+   "maxLength": 256,
+   "pattern": "^(?!(.*/)?\\.\\.(/|$))[A-Za-z_][A-Za-z0-9_.:-]*(/[A-Za-z0-9_.:-]+)*$"
+  }
+ }
+}

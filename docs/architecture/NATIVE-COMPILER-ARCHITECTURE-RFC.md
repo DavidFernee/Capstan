@@ -524,9 +524,9 @@ A missing critical gate means the verdict is not 10/10. A design document alone 
 
 **Change policy:** any change to representation semantics, observable behaviour, memory/reference model, ABI or assurance profile requires an RFC amendment, migration plan, compatibility analysis and updated proof/test obligations.
 
-## 21. Amendment 1 (proposed): managed CCAM, independent label checking, per-program evidence
+## 21. Amendment 1: managed CCAM, independent label checking, per-program evidence
 
-**Status:** proposed by the native-path lead, 29 November 2026, for approval by the project owner. Until approved, sections 1–20 stand unchanged.
+**Status:** proposed by the native-path lead, 29 November 2026; **approved by the project owner on 13 December 2026** ([DECISIONS-2026-12-13](DECISIONS-2026-12-13.md), decision 1). The migration plan of §21.3 is carried out before any native optimisation.
 
 ### 21.1 Changes
 

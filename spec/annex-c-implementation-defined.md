@@ -10,7 +10,7 @@ the reference implementation's (§4.5), verified in the source named.
 | The wording of diagnostics, and what they identify beyond file and line (§4.2) | `file:line:column: error[code]: message` (the column and the code are not always present), followed by the source line |
 | The wording of the message written when a program stops (§15.3) | `file:line: runtime check failed: description [identifier prevented]`; for `CWE-674`, the same without `file:line:`; `runtime/capstan_rt.h` |
 | The status reported when a program stops (§15.3) | 101 |
-| How the `int` status of a program that finishes is represented to the environment (§15.2) | passed to the C library's `exit`; on POSIX systems the environment sees the low 8 bits (300 is seen as 44, −1 as 255) |
+| How the status of a program that finishes is represented to the environment (§15.2) | passed unchanged to the C library's `exit` (the native backend: the `exit_group` system call); a value outside 0 to 255 never reaches it (§15.2) |
 | When unreachable storage is reclaimed (§14.6) | by a garbage collector, at times it chooses; `runtime/capstan_gc.h` |
 
 ## C.2 Implementation limits
@@ -45,13 +45,19 @@ with a diagnostic; a program that exceeds an execution limit stops as §B.3 spec
 | Depth of active calls (`CWE-674`) | until the stack the operating system gives the process is exhausted; not a fixed number of calls | `runtime/capstan_gc.h` |
 | Storage in use (`CWE-400`) | three quarters of the machine's physical memory, or the value of the environment variable `CAPSTAN_MAX_HEAP` | `runtime/capstan_gc.h` |
 | Size of one string, list or map (`CWE-789`) | 2^48 bytes | `runtime/capstan_gc.h`, `runtime/capstan_rt.h` |
+| Address space a program needs before `main` runs | about 3 MiB with the C backend; about 4.5 MiB with the native backend, which maps a 1 MiB start-up heap, a heap of at least 1 MiB with its collector tables, and its input and output buffers before `main`. With less (`ulimit -v`), a native program stops before `main` with status 102 ("out of memory"), never `CWE-400`; a C program below its minimum is not started by the system's loader | `compiler/native.cap` (`NX_BOOT_HEAP`), `runtime/capstan_gc.h` |
+| Number of elements `n` in `new List<T>(n, v)` (`CWE-789`, §13.4) | 2^44, for every element type and in both backends | `runtime/capstan_rt.h` (`CAP_LIST_FILL_MAX`), `lib/native/rt.cap` |
 
 ## C.3 The environment of the reference implementation (informative)
 
 The reference runtime reads the environment variables `CAPSTAN_MAX_HEAP` (the storage limit: a
-decimal number of bytes, optionally followed by `K`, `M` or `G`), `CAPSTAN_GC_STRESS` and
-`CAPSTAN_GC_STATS`. An invalid value of the first stops the program at start-up with
-`CWE-1284`, and of the second with `CWE-20`. These variables are not part of the language.
+decimal number of bytes, optionally followed by `K`, `M` or `G`), `CAPSTAN_GC_STRESS`,
+`CAPSTAN_GC_STATS`, `CAPSTAN_GC_GEN` (`0` makes every collection full; collection is
+generational otherwise) and `CAPSTAN_GC_GEN_VERIFY` (`1` checks every minor collection against
+a full one). An invalid value of the first stops the program at start-up with `CWE-1284`, and
+of the others with `CWE-20`. Generational collection is arranged not to change what fits
+within the storage limit: above an eighth of it every collection is full, and a full collection
+always runs before the limit is reported exceeded. These variables are not part of the language.
 
 ## C.4 Reserved names
 
@@ -62,9 +68,10 @@ At the verified commit the reference implementation reserves the following.
 **Built-in types** (not available as the name of a struct, enum, interface, type parameter,
 function, constant, parameter, variable or binding): `int`, `bool`, `string`, `void`, `List`,
 `Map`, and, from parts that are not yet stable, `Tainted`, `Secret`, `Html`, `Url`, `LogText`,
-`CsvText`, `Grant`, `DisplayConnection`, `ShmAuthority`, `SharedMemory`, `MonotonicClock`,
-`BootClock`, `WallClock`, `Directory`, `NetDeadline`, `TcpAuthority`, `TcpStream`,
-`UdpAuthority` and `UdpChannel`. The words `fn`, `Opt` and `to`, with which the implementation
+`CsvText`, `Arg`, `RelPath`, `PathName`, `CSource`, `CChunk`, `JsonText`, `FileBytes`, `Bytes`,
+`ByteBuffer`, `ByteInt`, `Grant`, `DisplayConnection`, `ShmAuthority`, `SharedMemory`,
+`MonotonicClock`, `BootClock`, `WallClock`, `Directory`, `StandardOutput`, `NetDeadline`,
+`TcpAuthority`, `TcpStream`, `UdpAuthority`, `UdpChannel` and `NetAddress`. The words `fn`, `Opt` and `to`, with which the implementation
 spells generated names, are not available as the name of a struct, enum, interface or type
 parameter, and remain available for the other declarations.
 

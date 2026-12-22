@@ -1,0 +1,21 @@
+// spec: auth.policy auth.tests
+// Review rv31: the evaluator was left symbolic after an access block's clauses were checked,
+// so a test loop of more than 64 turns stopped ("a loop too long to follow") and the policy
+// was refused for want of a witness. Tests are evaluated concretely whatever ran before.
+sensitive struct Doc { int owner; }
+struct User { int id; }
+access Doc(User u, Doc d) {
+    read: u.id == d.owner;
+    write: u.id == d.owner;
+    delete: false;
+}
+policy Big(int n) { return n < 50; }
+test "a loop of 100 turns, then a denial" {
+    int i = 0;
+    while (i < 100) { i += 1; }
+    assert_denied Big(i);
+}
+int main() {
+    if (let _g = authorize Big(7)) { println("granted"); } else { println("denied"); }
+    return 0;
+}

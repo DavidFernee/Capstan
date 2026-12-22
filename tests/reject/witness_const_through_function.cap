@@ -1,0 +1,13 @@
+// expect: error[CWE-457]: the initialiser of constant 'A' may read constant 'B' before 'B' has a value (through f())
+// spec: decl.const auth.policy auth.tests
+// Review rv23 B1: the compiler evaluated A on demand (A = 3) while generated code initialised it
+// in declaration order (B still 0, so A = 1): the policy's only witness was denied in the
+// compiler and granted in the program, which granted every request. An initialiser that may
+// read a later constant is refused, so the two can no longer differ.
+struct User { int id; }
+int f() { return B + 1; }
+const int A = f();
+const int B = 1 + 1;
+policy CanEdit(User u) { return A != 3 || u.id == 7; }
+test "denied" { assert_denied CanEdit(new User{id: 2}); }
+int main() { return 0; }

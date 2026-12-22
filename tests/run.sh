@@ -10,6 +10,7 @@
 #   unit         runtime unit tests (published crypto vectors, collections, validators, GC)
 #   reject       vulnerable programs that must not compile, each with its CWE
 #   diagnostics  ordinary errors with their exact messages
+#   snapshots    the complete output of every reject and diagnostics test (tests/snapshots.py)
 #   recovery     every independent syntax error in a file is reported in one run
 #   runtime      programs that must stop safely with the named CWE
 #   ranges       checks the range analysis proves unnecessary: exact counts, and the same
@@ -41,6 +42,9 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 C="$ROOT/build/capstanc"
+# The test toolchain (CSOURCE-V0.2 section 12, option B): the only compiler that accepts the test
+# options --privileged-tests and --seachest-tests. The production compiler $C refuses them.
+CT="$ROOT/build/capstanc-test"
 CC="${CC:-cc}"
 FULL=0; [[ "${1:-}" == "--full" ]] && FULL=1
 HARDEN_FLAGS="-fstack-protector-strong -fPIE"
@@ -51,15 +55,34 @@ WFLAGS="-O2 -std=gnu11 $HARDEN_FLAGS -Wall -Wextra -Werror -Wno-unused-function 
 SAN="-O1 -g -std=gnu11 $HARDEN_FLAGS -w -fsanitize=address,undefined -fno-sanitize-recover=all -I$ROOT/runtime"
 export ASAN_OPTIONS=detect_leaks=0:detect_stack_use_after_return=0
 PY="python3 -I"
-SRC=$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,native,seachest_embed}.cap "$ROOT"/lib/seachest/sha256.cap "$ROOT"/compiler/{seachest_pin,main}.cap)
+# Decision 18: a compiled program reaches the files and directories its command line names only
+# through bin/capstan-launch, which opens them outside the program and passes them already open.
+# build/capstanc and the other toolchain programs are wrappers that do this themselves; every
+# other program the suite runs with arguments is run through LAUNCH (with --command-words 3 for
+# a stage 0 program run as $PY prog.py).
+LAUNCH=(python3 -I -S "$ROOT/bin/capstan-launch")
+# launch_wrap EXE: a compiled program the suite hands on (a compiler built here, a tool): EXE becomes
+# EXE.bin, and EXE a script that runs it through the launcher, as the Makefile's build/NAME are.
+launch_wrap() {
+  mv -f -- "$1" "$1.bin" && printf '#!/bin/sh\nexec python3 -I -S "%s" "%s.bin" "$@"\n' "$ROOT/bin/capstan-launch" "$1" >"$1" && chmod 755 -- "$1"
+}
+SRC=$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,native,seachest_embed}.cap "$ROOT"/lib/seachest/sha256.cap "$ROOT"/compiler/{seachest_pin,privileged_pin}.cap "$ROOT"/build/privileged_table.cap "$ROOT"/compiler/authority_production.cap "$ROOT"/compiler/main.cap)
 # The compiler reaches Seachest's internals (its loader pins Seachest's files by SHA-256 and its
-# native backend seals Seachest's image), which only a build that says so may do.
-SRCF="--seachest-tests $SRC"
+# native backend seals Seachest's image) by its pinned text, with no option (PRIV_SEACHEST_INTERNAL).
+SRCF="$SRC"
+# The test compiler's sources: the test authority module and the test table (Makefile TEST_SRC).
+TEST_SRC="$(sed -e "s|$ROOT/build/privileged_table.cap|$ROOT/build/privileged_table_test.cap|" -e "s|$ROOT/compiler/authority_production.cap|$ROOT/compiler/authority_test.cap|" <<<"$SRC")"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 pass=0; fail=0
 ok()  { pass=$((pass+1)); printf '  pass  %s\n' "$1"; }
 bad() { fail=$((fail+1)); printf '  FAIL  %s: %s\n' "$1" "$2"; }
 section() { echo; echo "== $1"; }
+# A test's own compiler flags, from its `// flags:` line: --release, --strict, and
+# --privileged-tests for the tests of what only the compiler's own modules may do (option A,
+# docs/proposals/CSOURCE-V0.2.md section 12).
+tflags() { sed -n 's|^// flags: ||p' "$1" | head -1; }
+# The compiler for a test file: the test compiler if its flags hold a test option, else production.
+cfor() { case " $(tflags "$1") " in *" --privileged-tests "*|*" --seachest-tests "*) echo "$CT" ;; *) echo "$C" ;; esac; }
 
 # Shards. CI runs the pull-request suite as five parallel jobs: CAPSTAN_SHARD=hol, hol2, native, rest
 # or rest2.
@@ -121,6 +144,7 @@ hol_report() {   # hol_report part: one result per library of that part, in the 
 }
 
 [[ -x "$C" ]] || make -s -C "$ROOT" bootstrap
+make -s -C "$ROOT" test-toolchain >/dev/null
 
 if in_shard rest; then  # shard rest
 section "agent instructions: AGENTS.md (Codex), CLAUDE.md (Claude) and .github/copilot-instructions.md (Copilot) are identical"
@@ -185,6 +209,10 @@ PYEOF
 # Numbering tables that two branches can both extend without a merge conflict: node and type kinds
 # in the compiler, and host handle kinds, which the C and native runtimes must number alike.
 if out="$($PY "$ROOT/tests/unit/const_tables.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "const tables" "$out"; fi
+# The native backend's benchmark limits (bench/native-limits.tsv) may only go down; the bench
+# section (--full) measures against them, and this check runs on every pull request.
+if out="$($PY "$ROOT/bench/limits.py" check 2>&1)"; then ok "$out"; else bad "native benchmark limits" "$out"; fi
+if out="$($PY "$ROOT/tests/unit/bench_limits.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "native benchmark limits refusals" "$out"; fi
 
 section "HTML contexts (CWE-79): differential test against a WHATWG parser"
 # Every Html join the checker accepts must put its escaped text where html5lib (a WHATWG-conformant
@@ -243,7 +271,7 @@ for module in schema dispatch block flow transfer cfg fixedpoint calls frames no
 done
 
 section "Candidate native arena reservation"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_arena_reserve.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan-test" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_arena_reserve.cap" 2>&1)"; then
   ok "bounded native arena reservation emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_arena_reserve.py" "$ROOT/build/ccam-aggregate-arena-reserve.bin" 2>&1)"; then
@@ -257,7 +285,7 @@ else
 fi
 
 section "Candidate native arena word access"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_arena_slots.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan-test" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_arena_slots.cap" 2>&1)"; then
   ok "checked native arena load/store emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_arena_slots.py" "$ROOT/build/ccam-aggregate-arena-slots.bin" 2>&1)"; then
@@ -271,7 +299,7 @@ else
 fi
 
 section "Candidate native arena lifecycle"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_arena_lifecycle.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan-test" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_arena_lifecycle.cap" 2>&1)"; then
   ok "bounded native arena lifecycle emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_arena_lifecycle.py" "$ROOT/build/ccam-aggregate-arena-lifecycle.bin" 2>&1)"; then
@@ -285,7 +313,7 @@ else
 fi
 
 section "Candidate native scalar records"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_scalar_record.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan-test" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_scalar_record.cap" 2>&1)"; then
   ok "bounded native scalar record emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_scalar_record.py" "$ROOT/build/ccam-aggregate-native-scalar-record.bin" 2>&1)"; then
@@ -299,7 +327,7 @@ else
 fi
 
 section "Candidate native record boundary membership"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_record_boundary.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan-test" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_record_boundary.cap" 2>&1)"; then
   ok "bounded native record membership guard emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_scalar_record.py" "$ROOT/build/ccam-aggregate-native-record-boundary.bin" --guarded 2>&1)"; then
@@ -313,7 +341,7 @@ else
 fi
 
 section "Candidate native indexed arena"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_indexed_arena.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan-test" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_indexed_arena.cap" 2>&1)"; then
   ok "indexed arena allocation and membership emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_indexed_arena.py" "$ROOT/build/ccam-native-indexed-arena.bin" 2>&1)"; then
@@ -327,7 +355,7 @@ else
 fi
 
 section "Candidate native indexed arena lifecycle"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_indexed_lifecycle.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan-test" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_indexed_lifecycle.cap" "$ROOT/verification/ccam_aggregate_native_indexed_arena.cap" 2>&1)"; then
   ok "indexed arena lifecycle emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_indexed_lifecycle.py" "$ROOT/build/ccam-native-indexed-lifecycle.bin" "$ROOT/build/ccam-native-indexed-arena.bin" 2>&1)"; then
@@ -341,7 +369,7 @@ else
 fi
 
 section "Candidate native indexed dynamic scalar lists"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_indexed_dynamic_list.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan-test" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_indexed_dynamic_list.cap" "$ROOT/verification/ccam_aggregate_native_indexed_arena.cap" 2>&1)"; then
   ok "indexed dynamic scalar list emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_indexed_dynamic_list.py" "$ROOT/build/ccam-native-indexed-lifecycle.bin" "$ROOT/build/ccam-native-indexed-dynamic-list.bin" 2>&1)"; then
@@ -355,7 +383,7 @@ else
 fi
 
 section "Candidate native borrowed-FD output"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_borrowed_output.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan-test" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_borrowed_output.cap" 2>&1)"; then
   ok "bounded borrowed-FD output emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_borrowed_output.py" "$ROOT/build/ccam-native-borrowed-fd-output.bin" 2>&1)"; then
@@ -369,7 +397,7 @@ else
 fi
 
 section "Candidate native borrowed-FD input"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_borrowed_fd.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan-test" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_borrowed_fd.cap" 2>&1)"; then
   ok "bounded borrowed-FD input emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_borrowed_fd.py" "$ROOT/build/ccam-native-borrowed-fd-read.bin" 2>&1)"; then
@@ -383,7 +411,7 @@ else
 fi
 
 section "Candidate native taint validation"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_taint_validation.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan-test" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_taint_validation.cap" 2>&1)"; then
   ok "native taint validation emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_taint_validation.py" "$ROOT/build/ccam-native-taint-validation.bin" 2>&1)"; then
@@ -397,7 +425,7 @@ else
 fi
 
 section "Candidate native bounded log escaping"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_log_escape.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan-test" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_log_escape.cap" 2>&1)"; then
   ok "native log escape emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_log_escape.py" "$ROOT/build/ccam-native-log-escape.bin" 2>&1)"; then
@@ -411,7 +439,7 @@ else
 fi
 
 section "Candidate native bounded tainted slicing"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_tainted_slice.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan-test" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_tainted_slice.cap" 2>&1)"; then
   ok "native tainted slice emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_tainted_slice.py" "$ROOT/build/ccam-native-tainted-slice.bin" 2>&1)"; then
@@ -425,7 +453,7 @@ else
 fi
 
 section "Candidate native bounded tainted lists"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_tainted_list.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan-test" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_tainted_list.cap" 2>&1)"; then
   ok "native tainted list emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_tainted_list.py" "$ROOT/build/ccam-native-tainted-list.bin" 2>&1)"; then
@@ -439,7 +467,7 @@ else
 fi
 
 section "Candidate native nominal LogText bridge"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_log_bridge.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan-test" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_log_bridge.cap" 2>&1)"; then
   ok "native LogText bridge emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_log_bridge.py" "$ROOT/build/ccam-native-log-bridge.bin" 2>&1)"; then
@@ -453,7 +481,7 @@ else
 fi
 
 section "Candidate native bounded join"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_join.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan-test" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_join.cap" 2>&1)"; then
   ok "native join emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_join.py" "$ROOT/build/ccam-native-join.bin" 2>&1)"; then
@@ -467,7 +495,7 @@ else
 fi
 
 section "Candidate native scalar string conversions"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_string_conversion.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan-test" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_string_conversion.cap" 2>&1)"; then
   ok "bounded native scalar string conversion emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_string_conversion.py" "$ROOT/build/ccam-native-string-conversion.bin" 2>&1)"; then
@@ -481,7 +509,7 @@ else
 fi
 
 section "Candidate native scalar lists"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_scalar_list.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan-test" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_scalar_list.cap" 2>&1)"; then
   ok "bounded native scalar list emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_scalar_list.py" "$ROOT/build/ccam-native-scalar-list.bin" 2>&1)"; then
@@ -495,7 +523,7 @@ else
 fi
 
 section "Candidate native stdout"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_stdout.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan-test" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_stdout.cap" 2>&1)"; then
   ok "bounded native stdout emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_stdout.py" "$ROOT/build/ccam-native-stdout.bin" 2>&1)"; then
@@ -509,7 +537,7 @@ else
 fi
 
 section "Candidate native process argument capture"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_aggregate_native_process_argv.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan-test" test --privileged-tests "$ROOT/verification/ccam_aggregate_native_process_argv.cap" 2>&1)"; then
   ok "bounded native process argv emission"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_process_argv.py" "$ROOT/build/ccam-native-process-argv.bin" 2>&1)"; then
@@ -538,7 +566,7 @@ if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
 fi
 
 section "Candidate native scalar record CFG lowering"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_aggregate_native_record_lowering_tests.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan-test" test --privileged-tests "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_aggregate_native_record_lowering_tests.cap" 2>&1)"; then
   ok "checked scalar record CFG to direct native ELF"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
     if out="$($PY "$ROOT/tests/unit/native_aggregate_record_lowering.py" "$ROOT/build" 2>&1)"; then
@@ -571,6 +599,11 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/gc_model.cap" 2>&1)"; th
 else
   bad "precise GC reachability and transactional sweep model" "$out"
 fi
+if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/gc_generational_model.cap" 2>&1)"; then
+  ok "generational model: invariant (I) and minor-collection safety on random mutator runs, missing barriers detected"
+else
+  bad "generational collection model" "$out"
+fi
 
 section "Capstan-native verification: GC handles and immutable object layouts"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/gc_handle_model.cap" 2>&1)"; then
@@ -602,21 +635,21 @@ fi
 
 
 section "Capstan-native verification: CCAM v0.2 scratch reservation arithmetic prototype"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_memory_reservation.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_memory_reservation.cap" 2>&1)"; then
   ok "CCAM scratch reservation arithmetic, alignment, capacity and failure atomicity"
 else
   bad "CCAM scratch reservation arithmetic prototype" "$out"
 fi
 
 section "Capstan-native verification: CCAM v0.2 scratch region lifecycle model"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_memory_region_model.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_memory_region_model.cap" 2>&1)"; then
   ok "CCAM region admission, ownership, generation invalidation, bounded views and failure atomicity"
 else
   bad "CCAM scratch region lifecycle model" "$out"
 fi
 
 section "Capstan-native verification: CCAM v0.2 bounded multi-region byte store"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_memory_store_model.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_memory_store_model.cap" 2>&1)"; then
   ok "CCAM bounded region table, aggregate admission, byte storage, typed scalar access and lifecycle"
 else
   bad "CCAM multi-region byte store model" "$out"
@@ -628,14 +661,14 @@ else
 fi
 
 section "Capstan-native verification: CCAM v0.2 region-capability CFG lifecycle validator"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_memory_flow_validator.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_memory_flow_validator.cap" 2>&1)"; then
   ok "CCAM bounded region lifecycle dataflow, linear overwrite, CFG joins and return checks"
 else
   bad "CCAM region-capability CFG lifecycle validator" "$out"
 fi
 
 section "Capstan-native verification: CCAM v0.2 frame-unwind cleanup model"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_memory_unwind_model.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_memory_unwind_model.cap" 2>&1)"; then
   ok "CCAM frame-exit cleanup, full-capacity wiping, owner isolation and failure-atomic accounting"
 else
   bad "CCAM frame-unwind cleanup model" "$out"
@@ -646,6 +679,102 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_calls.cap" "$ROOT/v
   ok "CCAM function validation, argument transfer, call depth and atomic returns"
 else
   bad "CCAM multi-function evaluator" "$out"
+fi
+
+section "Capstan-native verification: CCAM v0.2-M validator (managed profile)"
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m.cap" "$ROOT/verification/ccam_m_validate_tests.cap" 2>&1)"; then
+  ok "v0.2-M descriptors, register types, closed instructions, entry and manifest, undecided constructs rejected"
+else
+  bad "CCAM v0.2-M validator" "$out"
+fi
+for probe in validated resolved; do
+  if out="$( "$ROOT/tests/ccam_m.sh" check "$ROOT/verification/ccam_m_forge_${probe}_probe.cap" 2>&1)"; then
+    bad "v0.2-M ${probe} program opacity" "an importing module built or changed a ${probe} program"
+  elif grep -qF "error[CAP-PRIVATE]" <<<"$out" && ! grep -F "error[" <<<"$out" | grep -qvF "error[CAP-PRIVATE]"; then
+    ok "v0.2-M ${probe} program cannot be built, read or changed outside the validator"
+  else
+    bad "v0.2-M ${probe} program opacity" "$out"
+  fi
+done
+if out="$($PY "$ROOT/tests/test_ccam_m_schema.py" 2>&1)"; then
+  ok "v0.2-M closed schema agrees with the validator"
+else
+  bad "CCAM v0.2-M schema" "$out"
+fi
+if out="$($PY "$ROOT/tests/test_ccam_m_fragment.py" 2>&1)"; then
+  ok "v0.2-M canonical fragment (G2-4c) reproduced by an independent encoder"
+else
+  bad "CCAM v0.2-M canonical fragment encoding" "$out"
+fi
+if out="$($PY "$ROOT/tests/test_ccam_m_production_boundary.py" 2>&1)"; then
+  ok "v0.2-M production boundary (Q-M1 layer 1): no production module builds or loads a document"
+else
+  bad "CCAM v0.2-M production boundary" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m.cap" "$ROOT/verification/ccam_m_eval.cap" "$ROOT/verification/ccam_m_v01.cap" "$ROOT/verification/ccam_m_eval_tests.cap" 2>&1)"; then
+  ok "v0.2-M evaluator: records, arrays, byte strings, optionals, effects and trace, heap envelope, determinism, v0.1 programs unchanged (M-SUB-01)"
+else
+  bad "CCAM v0.2-M evaluator" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" check "$ROOT/verification/ccam_m_forge_machine_probe.cap" 2>&1)"; then
+  bad "v0.2-M machine opacity" "an importing module built or changed a machine"
+elif grep -qF "error[CAP-PRIVATE]" <<<"$out" && ! grep -F "error[" <<<"$out" | grep -qvF "error[CAP-PRIVATE]"; then
+  ok "v0.2-M machine cannot be built, read or changed outside the evaluator"
+else
+  bad "v0.2-M machine opacity" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_heap_tests.cap" 2>&1)"; then
+  ok "v0.2-M heap: collection unobservable (M-GC-01), envelope, wiping log, charge comparison between two programs"
+else
+  bad "CCAM v0.2-M heap and charges" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_label_tests.cap" 2>&1)"; then
+  ok "v0.2-M independent label checker (M-LABEL-01) and secret confinement and wiping (M-SECRET-01)"
+else
+  bad "CCAM v0.2-M labels and secrets" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g1_tests.cap" 2>&1)"; then
+  ok "v0.2-M amendment 1 group 1: variant groups (as_group, exhaustive match_tag), unbox, write-once globals"
+else
+  bad "CCAM v0.2-M amendment 1 group 1" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_restrict_tests.cap" 2>&1)"; then
+  ok "v0.2-M amendment 1 G2-4a: construction and read restrictions derived from modules, opaque/linear attributes, private fields and private constants"
+else
+  bad "CCAM v0.2-M G2-4a restrictions" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_roles_tests.cap" 2>&1)"; then
+  ok "v0.2-M amendment 1 G2-4b and G2-5: roles and grants, sensitive records, policies that do not act, ref_same"
+else
+  bad "CCAM v0.2-M G2-4b roles and grants" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_modules_tests.cap" 2>&1)"; then
+  ok "v0.2-M amendment 1 G2-4c: module names, reserved modules refused unless pinned by content, canonical fragments"
+else
+  bad "CCAM v0.2-M G2-4c module pins" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_sinks_tests.cap" 2>&1)"; then
+  ok "v0.2-M amendment 1 G2-6a: sink types are opaque immutable records declared only by pinned modules"
+else
+  bad "CCAM v0.2-M G2-6a sink types" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_linear_tests.cap" 2>&1)"; then
+  ok "v0.2-M amendment 1 G2-14a: linear values released exactly once on every path (CWE-772, CWE-1341, CWE-672)"
+else
+  bad "CCAM v0.2-M G2-14a linearity" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_linear_b_tests.cap" 2>&1)"; then
+  ok "v0.2-M amendment 1 G2-14b: linear fields moved out and back (open records), variant payloads, borrowed parameters"
+else
+  bad "CCAM v0.2-M G2-14b linear fields and borrowing" "$out"
+fi
+pins_vec="$ROOT/build/ccam_pins_vectors.cap"
+if ! out="$($PY "$ROOT/tools/privileged_table.py" "$ROOT/build/ccam_pins_vectors_unused.cap" --compiler "$ROOT/compiler/main.cap" --seachest-tests "$ROOT/tests/seachest/api/api_test.cap" --seachest-test-services "$ROOT/tests/aldis/p4_kat.cap" --ccam-out "$pins_vec" --ccam-fragment-pins "$ROOT/tests/ccam/fragment-pins.txt" --ccam-test-toolchain 2>&1)"; then
+  bad "CCAM v0.2-M G2-4c pinned-fragment table" "$out"
+elif out="$( CCAM_PINS="$pins_vec" "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_pinned_tests.cap" 2>&1)"; then
+  ok "v0.2-M amendment 1 G2-4c and G2-6a: a pinned module validates only with exactly its pinned fragment; its sink type is built only there"
+else
+  bad "CCAM v0.2-M G2-4c pinned fragments" "$out"
 fi
 
 section "Capstan-native verification: Bosun bounded storage kernel"
@@ -794,6 +923,19 @@ else
   bad "std/encoding differential test" "$out"
 fi
 
+section "std/regex: linear-time regular expressions, Pike VM, no backtracking (lib/std/, CWE-1333)"
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/lib/std/regex.cap" "$ROOT/tests/std/regex_tests.cap" 2>&1)"; then
+  ok "std/regex: $(tail -n 1 <<<"$out")"
+else
+  bad "std/regex tests" "$out"
+fi
+# shellcheck disable=SC2086  # std_native is empty or one word
+if out="$(python3 -I "$ROOT/tests/std/regex_diff.py" "$ROOT" $std_native 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "std/regex differential test" "$out"
+fi
+
 section "Capstan-native verification: Bosun transaction lifecycle and WAL model"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/bosuns_locker_protocol.cap" 2>&1)"; then
   ok "transaction typestate, cancellation boundary, recovery idempotence and WAL durability ordering"
@@ -918,11 +1060,23 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lex
 else
   bad "CCAM source-to-IR lowering" "$out"
 fi
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/compiler/ast.cap" "$ROOT/tests/unit/ast_diagnostics.cap" 2>&1)"; then
+  ok "compiler/ast.cap diagnostic helpers: source excerpts and HTML category joins"
+else
+  bad "compiler/ast.cap diagnostic helpers" "$out"
+fi
+# The sendable classification fails closed: a type kind, host type, struct kind or modifier that a
+# later change adds before classifying it is NotSendable (tests/unit/sendable_fail_closed.cap).
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/tests/unit/sendable_fail_closed.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+  ok "sendable classification: what is not classified is NotSendable"
+else
+  bad "sendable classification fails closed" "$out"
+fi
 
 fi  # shard rest
 if in_shard native; then  # shard native
 section "Production native code-label fixups"
-if out="$( "$ROOT/bin/capstan" test --seachest-tests "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/compiler/ranges.cap" "$ROOT/compiler/codegen.cap" "$ROOT/compiler/native.cap" "$ROOT/compiler/seachest_embed.cap" "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/tests/native/rel32_fixups.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/compiler/ranges.cap" "$ROOT/compiler/codegen.cap" "$ROOT/compiler/native.cap" "$ROOT/compiler/seachest_embed.cap" "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/compiler/privileged_pin.cap" "$ROOT/build/privileged_table.cap" "$ROOT/tests/native/rel32_fixups.cap" 2>&1)"; then
   ok "production rel32 boundaries and failure atomicity"
 else
   bad "production rel32 fixups" "$out"
@@ -936,7 +1090,7 @@ else
 fi
 
 section "Native backend: production rel32 fixup range and rejection"
-if out="$( "$ROOT/bin/capstan" test --seachest-tests $SRC "$ROOT/verification/native_backend_fixup.cap" 2>&1)"; then
+if out="$( "$ROOT/bin/capstan" test $SRC "$ROOT/verification/native_backend_fixup.cap" 2>&1)"; then
   ok "production native fixups accept signed endpoints and reject out-of-range displacements atomically"
 else
   bad "production native fixup range checks" "$out"
@@ -948,7 +1102,7 @@ else
   bad "direct CCAM ELF profile validation" "$out"
 fi
 if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
-  if out="$($PY "$ROOT/tests/unit/native_direct_elf.py" "$ROOT/bin/capstan" 2>&1)"; then
+  if out="$($PY "$ROOT/tests/unit/native_direct_elf.py" "$ROOT/bin/capstan-test" 2>&1)"; then
     ok "direct CCAM ELF executes and preserves full-width results and arithmetic traps"
   else
     bad "direct CCAM ELF execution" "$out"
@@ -1074,6 +1228,37 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lex
       bad "capstan native CLI" "source-to-freestanding-ELF build failed"
     fi
 
+    # The status (decision 3 of 14 December 2026): the assembler-backed `capstan native` stops with
+    # CWE-681 and status 101 when main returns a value outside 0..255 (computed, so only the start-up
+    # check sees it), refuses a literal one when compiling, and does not build exit(), which its CCAM
+    # subset lacks. --direct and --direct-aggregate, whose images always exit 0, exist only in
+    # capstan-test: the production CLI refuses them with status 2 and writes nothing.
+    mkdir -p "$tmp/nstatus"; lsfail=""
+    # INT_MAX too (from #1139's G2-17 vectors, which main's check made redundant otherwise).
+    for v in "256:n = 256:101" "-1:n = 0 - 1:101" "2^32:n = 4294967296:101" "INT_MAX:n = 9223372036854775807:101" "255:n = 255:255" "0:n = 0:0"; do
+      label="${v%%:*}"; rest="${v#*:}"; assign="${rest%%:*}"; want="${rest#*:}"
+      printf 'int main() {\n    int n = 7;\n    for (int i = 0; i < 2; i += 1) { %s; }\n    println("before");\n    return n;\n}\n' "$assign" >"$tmp/nstatus/s.cap"
+      rm -f "$tmp/nstatus/s"
+      if ! "$ROOT/bin/capstan" native --root "$tmp/nstatus" "$tmp/nstatus/s.cap" -o "$tmp/nstatus/s" >"$tmp/nstatus/build.out" 2>&1; then lsfail="$lsfail $label:build"; continue; fi
+      "$tmp/nstatus/s" >"$tmp/nstatus/out" 2>"$tmp/nstatus/err"; code=$?
+      if [[ $code -ne $want || "$(cat "$tmp/nstatus/out")" != before ]]; then lsfail="$lsfail $label:status=$code"
+      elif [[ $want -eq 101 ]] && ! grep -qxF "runtime check failed: main returned an exit status outside 0..255 [CWE-681 prevented]" "$tmp/nstatus/err"; then lsfail="$lsfail $label:message"
+      elif [[ $want -ne 101 && -s "$tmp/nstatus/err" ]]; then lsfail="$lsfail $label:stderr"; fi
+    done
+    for bad_src in 'int main() { return 256; }' 'int main() { return -1; }' 'int main() { exit(7); return 0; }'; do
+      printf '%s\n' "$bad_src" >"$tmp/nstatus/r.cap"; rm -f "$tmp/nstatus/r"
+      if "$ROOT/bin/capstan" native --root "$tmp/nstatus" "$tmp/nstatus/r.cap" -o "$tmp/nstatus/r" >"$tmp/nstatus/r.out" 2>&1 || [[ -e "$tmp/nstatus/r" ]]; then lsfail="$lsfail refused($bad_src)"; fi
+    done
+    grep -q 'error\[CWE-681\]' <(printf 'int main() { return 256; }\n' >"$tmp/nstatus/r.cap"; "$ROOT/bin/capstan" native --root "$tmp/nstatus" "$tmp/nstatus/r.cap" -o "$tmp/nstatus/r" 2>&1) || lsfail="$lsfail literal:no-CWE-681"
+    for mode in "--direct" "--direct --direct-aggregate" "--direct --direct-record"; do
+      rm -f "$tmp/nstatus/d"
+      "$ROOT/bin/capstan" native $mode --root "$tmp/nstatus" "$tmp/nstatus/s.cap" -o "$tmp/nstatus/d" >"$tmp/nstatus/d.out" 2>&1; code=$?
+      if [[ $code -ne 2 || -e "$tmp/nstatus/d" ]] || ! grep -q "only in the test toolchain" "$tmp/nstatus/d.out"; then lsfail="$lsfail production($mode)=$code"; fi
+    done
+    if [[ -z "$lsfail" ]]; then
+      ok "capstan native (assembler path): main returning 256, -1, 2^32 or INT_MAX stops with CWE-681 (status 101), 255 and 0 pass; literal statuses and exit() refused; --direct modes only in capstan-test"
+    else bad "capstan native exit status" "wrong for:$lsfail"; fi
+
     if "$ROOT/bin/capstan" native --root "$ROOT" "$ROOT/tests/fixtures/native_reject_parent_import.cap" -o "$tmp/rejected-native" >"$tmp/native-import.out" 2>&1; then
       bad "native CLI import confinement" "parent-directory import was accepted"
     elif grep -q "relative .cap path without absolute or dot-segment traversal" "$tmp/native-import.out"; then
@@ -1180,6 +1365,14 @@ for opt in 0 2 3; do
     bad "runtime unit tests at -O$opt" "$out"
   fi
 done
+# The verify build repeats, at every probe and step, the map checks that ordinary builds
+# make once per operation (runtime/capstan_rt.h, cap_map_invariants_hold).
+if "$CC" -O2 -std=gnu11 -w -DCAP_MAP_VERIFY=1 -I"$ROOT/runtime" "$ROOT/tests/unit/test_runtime.c" -o "$tmp/unit_verify" &&
+    out="$("$tmp/unit_verify")"; then
+  ok "runtime unit tests with CAP_MAP_VERIFY ($out)"
+else
+  bad "runtime unit tests with CAP_MAP_VERIFY" "$out"
+fi
 if out="$($PY "$ROOT/tests/unit/escape_roundtrip.py" 2>&1)"; then ok "$out"; else bad "escape round trip" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/ranges_props.py" 2>&1)"; then ok "$out"; else bad "range properties" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/codegen_literal_order.py" "$C" "$tmp" 2>&1)"; then ok "$out"; else bad "literal operand sequencing" "$out"; fi
@@ -1187,12 +1380,44 @@ if out="$($PY "$ROOT/tests/unit/escape_log_agree.py" 2>&1)"; then ok "$out"; els
 if out="$($PY "$ROOT/tests/unit/siphash_agree.py" 2>&1)"; then ok "$out"; else bad "siphash" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/no_listener_api.py" 2>&1)"; then ok "$out"; else bad "no listener API (assumption A2)" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/escape_json_agree.py" 2>&1)"; then ok "$out"; else bad "escape_json agreement" "$out"; fi
+if out="$($PY "$ROOT/tests/unit/csource_tokens.py" "$CT" 3000 "${FUZZ_SEED:-1}" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "CSource tokens" "$out"; fi
+if out="$($PY "$ROOT/tests/unit/emitter_prefixes.py" "$CC" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "emitter prefixes" "$out"; fi
+# Option A (docs/proposals/CSOURCE-V0.2.md sections 11 and 12): the compiler's privileged modules
+# are identified by content. proj/compiler/evil.cap and a one-byte change to codegen.cap are
+# refused; the unchanged sources are privileged anywhere. Option B: the production compilers refuse
+# the test options; the test compiler refuses them with --release and grants only the files named.
+# The native compiler too, where it has been built.
+PMN=""; [[ -x "$ROOT/build/capstanc-native" && "$ROOT/build/capstanc-native" -nt "$ROOT/build/privileged_table.cap" ]] && PMN="$ROOT/build/capstanc-native"
+if out="$($PY "$ROOT/tests/unit/privileged_modules.py" "$ROOT" "$C" $PMN --test "$CT" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "privileged modules (option A)" "$out"; fi
+# Option B: the production CLI and language server grant no test authority; the test toolchain does.
+[[ -x "$ROOT/build/capstan-lsp" ]] || make -s -C "$ROOT" lsp
+if out="$($PY "$ROOT/tests/unit/production_authority.py" "$ROOT" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "production authority (option B)" "$out"; fi
+# The C vocabulary of CSource against the macros of the listed headers, live, in all 48
+# configurations of GCC and Clang on this host: every macro of the vocabulary expands safely and
+# no name of the headers is in the cv_ namespace (reviews rv13, rv15). Where it cannot run every
+# configuration it says NOT CHECKED (status 2): a skip on a workstation, a failure in CI.
+out="$($PY "$ROOT/tools/gen_c_macros.py" --check 2>&1)"; code=$?
+if [[ $code -eq 0 ]]; then ok "$(tail -1 <<<"$out")"
+elif [[ $code -eq 2 && -z "${CI:-}" ]]; then echo "  skip  $(tail -1 <<<"$out")"
+else bad "C vocabulary" "$out"; fi
+# Bytes and ByteBuffer: the C backend, stage 0 and (on Linux x86-64) the native backend against one model.
+BYN=""; [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]] && BYN="--native $ROOT/lib/native/rt.cap"
+if out="$($PY "$ROOT/tests/unit/bytes_agree.py" "$C" 150 "${FUZZ_SEED:-1}" $BYN 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "Bytes agreement" "$out"; fi
+# Path names (SINK-TYPES-PATHS-V0.1, D4): the generated Unicode tables and validate_name() and
+# validate_path() in the C runtime, stage 0, the compiler and (on Linux x86-64) the native runtime.
+# Python's Unicode data must be the pinned UCD 15.1.0 (Python 3.13); CI names that interpreter.
+if out="$("${CAPSTAN_UCD_PY:-python3}" -I "$ROOT/tests/unit/path_names_agree.py" "$ROOT" "$C" --native 2>&1 | tail -3)"; then ok "$out"; else bad "path names agreement" "$out"; fi
+if out="$($PY "$ROOT/tests/unit/migrate_paths.py" "$ROOT" 2>&1 | tail -3)"; then ok "$out"; else bad "paths migration tool" "$out"; fi
+if out="$($PY "$ROOT/tests/unit/path_second_line.py" "$ROOT" "$C" 2>&1)"; then ok "$out"; else bad "runtime second line behind RelPath" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/lint_table.py" 2>&1)"; then ok "$out"; else bad "lint table" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/grant_reference.py" 2>&1)"; then ok "$out"; else bad "grant reference semantics" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/assurance_freshness.py" 2>&1)"; then ok "$out"; else bad "assurance evidence freshness" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/cwe_attempt_records.py" 2>&1)"; then ok "$out"; else bad "CWE attempt-record JSON output" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/run_shards.py" --self-test 2>&1)"; then ok "$out"; else bad "test shards" "$out"; fi
-if out="$($PY "$ROOT/tests/unit/merge_train_tests.py" 2>&1)" && grep -q '^OK' <<<"$out"; then ok "merge train tool: $(grep '^Ran ' <<<"$out")"; else bad "merge train tool" "$(tail -20 <<<"$out")"; fi
+# The merge-train tests need PyYAML (tools/merge_train/requirements.txt); CI installs it into a
+# virtual environment and names its interpreter here.
+MT_PY="${CAPSTAN_MERGE_TRAIN_PY:-python3} -I"
+if out="$($MT_PY "$ROOT/tests/unit/merge_train_tests.py" 2>&1)" && grep -q '^OK' <<<"$out"; then ok "merge train tool: $(grep '^Ran ' <<<"$out")"; else bad "merge train tool" "$(tail -20 <<<"$out")"; fi
 if out="$($PY "$ROOT/scripts/changelog.py" check 2>&1)"; then ok "$out"; else bad "changelog fragments" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/changelog_tests.py" 2>&1)" && grep -q '^OK' <<<"$out"; then ok "changelog fragment tool: $(grep '^Ran ' <<<"$out")"; else bad "changelog fragment tool" "$(tail -20 <<<"$out")"; fi
 section "private struct fields: module boundary and factory invariants"
@@ -1266,7 +1491,7 @@ expect_reject() {   # dir label
     local n="$1/$(basename "$f")" want flags out code
     want="$(sed -n 's|^// expect: ||p' "$f" | head -1)"
     flags="$(sed -n 's|^// flags: ||p' "$f" | head -1)"
-    out="$("$C" build -o "$tmp/x.c" $flags "$f" 2>&1)"; code=$?
+    out="$("$(cfor "$f")" build -o "$tmp/x.c" $flags "$f" 2>&1)"; code=$?
     if [[ $code -eq 0 ]]; then bad "$n" "compiled, expected: $want"
     elif [[ $code -ne 1 ]]; then bad "$n" "compiler exited $code"
     elif grep -qF -- "$want" <<<"$out"; then ok "$n  ($want)"
@@ -1275,7 +1500,77 @@ expect_reject() {   # dir label
 }
 section "reject: vulnerabilities rejected at compile time"; expect_reject reject
 section "diagnostics: ordinary errors"; expect_reject diagnostics
+section "snapshots: the complete output of every reject and diagnostics test"
+# Each test's `// expect:` line names one message; its .err file holds all the compiler prints
+# for it, so an added, dropped or reworded second message fails too (tests/snapshots.py).
+if out="$($PY "$ROOT/tests/snapshots.py" check "$C" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "snapshots" "$out"; fi
 
+section "stage 0 refuses what the compiler refuses: calls of policies and policies as values (decision 4)"
+# Stage 0 has no checker, but a call of a policy or a policy used as a value would run in the
+# first compiler it builds; it refuses each of these reject tests before generating any code.
+for f in "$ROOT"/tests/reject/policy_call*.cap "$ROOT"/tests/reject/policy_as_value*.cap "$ROOT"/tests/reject/public_policy_calls_policy.cap; do
+  n="reject/$(basename "$f")"
+  # Stage 0 skips tests (it builds the first compiler, which has none), so a call in one never runs there.
+  [[ "$n" == reject/policy_call_in_test.cap ]] && continue
+  if out="$($PY "$ROOT/bootstrap/capstan0.py" "$tmp/s0r.py" "$f" 2>&1)"; then bad "$n" "stage 0 translated it"
+  elif grep -qF -- "error[CWE-862]: policy '" <<<"$out" || grep -qF -- "is private to" <<<"$out"; then ok "$n  (stage 0: $(tail -1 <<<"$out" | sed 's|^[^ ]* ||' | cut -c1-60)...)"
+  else bad "$n" "stage 0: $(tail -1 <<<"$out")"; fi
+done
+
+section "policy witnesses: the compiler's evaluation of denial tests agrees with the built tests (CWE-863)"
+# Every build is refused unless the compiler has itself evaluated an assert_denied for every
+# policy and found it denied (compiler/checker.cap, "witnesses of refusal"). The guarantee rests
+# on that evaluation agreeing with the program, so each verdict is compared with the test
+# program built from the same file: where the compiler finds every assert_denied denied, every
+# test passes; where it finds one granted, that test fails when run. A file the compiler refuses
+# cannot be built as it is, so its policies are rewritten as functions first
+# (tests/fuzz/policy_functions.py), which computes the same decisions.
+for f in "$ROOT/tests/accept/policy_witness.cap" "$ROOT/tests/accept/policy_witness_order.cap" "$ROOT/tests/accept/policy_witness_after_access.cap" "$ROOT/tests/accept/policy_witness_optional.cap"; do
+  n="accept/$(basename "$f")"; want="$(grep -c '^test ' "$f")"
+  if "$C" check --release "$f" >"$tmp/log" 2>&1 && "$C" test -o "$tmp/pw.c" "$f" >>"$tmp/log" 2>&1 && "$CC" $CFLAGS "$tmp/pw.c" -o "$tmp/pw" \
+     && "$tmp/pw" >"$tmp/pwout" 2>&1 && grep -q "^$want test(s), 0 failed" "$tmp/pwout"; then ok "$n: every denial the compiler found is a test that passes"
+  else bad "policy witnesses ($n)" "$(tail -3 "$tmp/log" "$tmp/pwout" 2>/dev/null | tr '\n' ' ')"; fi
+done
+for f in "$ROOT"/tests/reject/witness_granted_*.cap; do
+  n="reject/$(basename "$f")"
+  out="$("$C" check "$f" 2>&1)"; code=$?
+  if [[ $code -ne 1 ]] || ! grep -qF "error[CWE-863]: this assert_denied fails" <<<"$out"; then bad "$n" "without --release the failing denial should be an error too: $(head -1 <<<"$out")"; continue; fi
+  if ! $PY "$ROOT/tests/fuzz/policy_functions.py" "$f" "$tmp/wg.cap" 2>"$tmp/log" || ! "$C" test -o "$tmp/wg.c" "$tmp/wg.cap" >>"$tmp/log" 2>&1 || ! "$CC" $CFLAGS "$tmp/wg.c" -o "$tmp/wg"; then bad "$n" "test program did not build: $(head -1 "$tmp/log")"; continue; fi
+  out="$("$tmp/wg" 2>/dev/null)"; code=$?
+  if [[ $code -eq 1 ]] && grep -q "FAIL  denied" <<<"$out"; then ok "$n  (the compiler finds the request granted; the built test fails)"
+  else bad "$n" "the compiler says this assert_denied fails, but the built test gave exit $code: $(tail -1 <<<"$out")"; fi
+done
+# Not being able to tell is not acceptance: refused in every build (with --release in the reject
+# section, and here without it).
+for f in "$ROOT"/tests/reject/witness_unevaluated_*.cap; do
+  n="reject/$(basename "$f")"
+  out="$("$C" check "$f" 2>&1)"; code=$?
+  if [[ $code -eq 1 ]] && grep -qF "error[CWE-863]: policy 'CanRead' is not shown to refuse a request" <<<"$out"; then ok "$n  (an error without --release too)"
+  else bad "$n" "exit $code: $(head -1 <<<"$out")"; fi
+done
+# Decisions of 10 December 2026: a policy or access clause that can never refuse is refused in
+# every build, and a public policy is refused in a release build, allowed only on routes and
+# always noted for audit. Each reject test below is refused both without and with --release.
+for f in "$ROOT"/tests/reject/policy_tautology_*.cap "$ROOT"/tests/reject/access_tautology_*.cap "$ROOT"/tests/reject/access_unshown_*.cap \
+         "$ROOT"/tests/reject/public_policy_*.cap "$ROOT"/tests/reject/witness_const_*.cap "$ROOT"/tests/reject/policy_untested*.cap; do
+  n="reject/$(basename "$f")"; want="$(sed -n 's|^// expect: ||p' "$f" | head -1)"
+  out="$("$C" check "$f" 2>&1)"; code=$?; rout="$("$C" check --release "$f" 2>&1)"; rcode=$?
+  if [[ $code -eq 1 && $rcode -eq 1 ]] && grep -qF -- "$want" <<<"$out" && grep -qF -- "$want" <<<"$rout"; then ok "$n  (refused with and without --release)"
+  else bad "$n" "exit $code, --release exit $rcode: $(head -1 <<<"$out")"; fi
+done
+f="$ROOT/tests/reject/release_public_policy.cap"
+out="$("$C" check "$f" 2>&1)"; code=$?
+if [[ $code -eq 0 ]] && grep -qF "warning[AUDIT]: public policy 'Anyone' grants every request" <<<"$out"; then ok "public policy on a route: an audit note without --release (the reject section refuses it with --release)"
+else bad "public policy audit note" "exit $code: $(head -2 <<<"$out")"; fi
+# An access clause the compiler shows able to refuse is accepted: it constructs a request the
+# clause refuses. Each clause below can refuse; each needs the construction, not just a
+# refusing outcome (a difference of ints, an enum other than the one compared, a map entry).
+f="$ROOT/tests/accept/access_witness.cap"
+if "$C" check --release "$f" >"$tmp/log" 2>&1; then ok "accept/access_witness.cap: every clause is shown to refuse a constructed request"
+else bad "access witnesses" "$(head -3 "$tmp/log")"; fi
+# Deciding whether a policy can refuse takes bounded time, and running out of budget is an error
+# (tests/unit/policy_budget.py, which says why).
+if out="$($PY "$ROOT/tests/unit/policy_budget.py" "$C" "$tmp/chain.cap" 10 2>&1)"; then ok "policies with 40 chained locals or calls, and 30 policies that spend the compilation's budget, are decided or refused within 10 s"; else bad "policy analysis budget" "$out"; fi
 # A diagnostics or reject test that says `// stage0: refuses` is refused by stage 0 too, with a
 # message of its own and not a Python traceback: what the lexer and the parser refuse, stage 0
 # refuses, and so does what it can see without types (a variable with a written function type
@@ -1299,6 +1594,100 @@ for f in $(grep -l '^// expect-stage0: ' "$ROOT"/tests/reject/*.cap); do
   err="$($PY "$ROOT/bootstrap/capstan0.py" "$tmp/rj0.py" "$f" 2>&1 && $PY "$tmp/rj0.py" 2>&1 >/dev/null)"; code=$?
   if [[ $code -eq 101 ]] && grep -qF -- "$s0want" <<<"$err"; then ok "${f#$ROOT/tests/}  (stage 0 stops: $s0want)"; else bad "${f#$ROOT/tests/}" "stage 0: exit $code: $err"; fi
 done
+
+# Concurrency A6: the blocks effect. Which builtins and functions may wait, from
+# `capstanc check --blocks`, against the table's `// blocks:` comments and the class of every builtin.
+section "blocks: what may wait, through calls, closures, generics, methods and policies (concurrency A6)"
+if out="$($PY "$ROOT/tests/blocks/run.py" "$C" "$ROOT/tests/blocks/builtins.txt" "$ROOT/tests/blocks/table.cap" 2>&1)"; then ok "$out"; else bad "blocks effect" "$out"; fi
+# Negative control: a builtin whose recorded class differs is caught.
+sed 's/^read_line: blocks$/read_line: does not block/' "$ROOT/tests/blocks/builtins.txt" >"$tmp/builtins.txt"
+if out="$($PY "$ROOT/tests/blocks/run.py" "$C" "$tmp/builtins.txt" "$ROOT/tests/blocks/table.cap" 2>&1)"; then bad "blocks effect" "a changed builtin class was not caught"
+elif grep -qF "builtin classes differ" <<<"$out"; then ok "blocks: a builtin's changed class is caught"
+else bad "blocks effect" "$out"; fi
+if out="$("$C" build -o "$tmp/x.c" --blocks "$ROOT/tests/blocks/table.cap" 2>&1)"; then bad "blocks effect" "--blocks accepted outside check"
+elif grep -qF -- "--blocks applies to check only" <<<"$out"; then ok "--blocks applies to check only"
+else bad "blocks effect" "$out"; fi
+# A9's rule through its entry point, check_no_blocking: a function that may wait is refused as an
+# actor's behaviour and accepted as actor Main's constructor, which runs before any other actor.
+if out="$("$C" check --blocks-as-actor through "$ROOT/tests/blocks/table.cap" 2>&1)"; then bad "blocks effect" "through() accepted as an actor's behaviour"
+elif grep -qF "error[CWE-833]: function through (checked as the behaviour of an actor) may block: through(), which calls asks(), which calls read_line() at" <<<"$out"; then ok "blocks: a behaviour that may wait is refused (CWE-833)"
+else bad "blocks effect" "$out"; fi
+if out="$("$C" check --blocks-as-main-new through "$ROOT/tests/blocks/table.cap" 2>&1)" && [[ -z "$out" ]]; then ok "blocks: actor Main's constructor may wait"
+else bad "blocks effect" "Main's constructor refused: $out"; fi
+if out="$("$C" check --blocks-as-actor closure_free "$ROOT/tests/blocks/table.cap" 2>&1)" && [[ -z "$out" ]]; then ok "blocks: a behaviour that never waits is accepted"
+else bad "blocks effect" "closure_free() refused: $out"; fi
+# No actor, actor Main included, may read a constant that can hold a function value: code other
+# than the initialiser can store a closure into it (a List push, a struct field assignment).
+for f in escape_list escape_struct; do
+  for how in actor main-new; do
+    if out="$("$C" check --blocks-as-$how behave "$ROOT/tests/blocks/$f.cap" 2>&1)"; then bad "blocks effect" "$f.cap: behave() accepted (--blocks-as-$how)"
+    elif grep -qF "error[CWE-567]: function behave (checked as" <<<"$out" && grep -qF "may read a constant that can hold a function value" <<<"$out"; then ok "blocks: $f.cap, reading a function-holding constant is refused (--blocks-as-$how)"
+    else bad "blocks effect" "$f.cap: $out"; fi
+  done
+done
+# Actor Main's constructor may wait itself, but no closure it creates, directly or through a call,
+# may block (a behaviour could run it later).
+for fn in ctor_keeps ctor_through; do
+  if out="$("$C" check --blocks-as-main-new $fn "$ROOT/tests/blocks/main_constructor.cap" 2>&1)"; then bad "blocks effect" "$fn accepted as actor Main's constructor"
+  elif grep -qF "error[CWE-833]: function $fn (checked as actor Main's constructor) creates a closure at" <<<"$out"; then ok "blocks: actor Main's constructor creating a closure that may block is refused ($fn)"
+  else bad "blocks effect" "$fn: $out"; fi
+done
+if out="$("$C" check --blocks-as-main-new ctor_waits "$ROOT/tests/blocks/main_constructor.cap" 2>&1)" && [[ -z "$out" ]]; then ok "blocks: actor Main's constructor may itself wait"
+else bad "blocks effect" "ctor_waits refused: $out"; fi
+# A chain of more than six calls ends with ", and so on"; a function the program lacks is reported.
+if out="$("$C" check --blocks-as-actor deep_wait "$ROOT/tests/blocks/long_chains.cap" 2>&1)"; then bad "blocks effect" "deep_wait() accepted as an actor's behaviour"
+elif grep -qF "which calls w7(), and so on; an actor must never wait" <<<"$out"; then ok "blocks: a long chain of calls to a wait is cut short (and so on)"
+else bad "blocks effect" "$out"; fi
+if out="$("$C" check --blocks-as-actor deep_read "$ROOT/tests/blocks/long_chains.cap" 2>&1)"; then bad "blocks effect" "deep_read() accepted as an actor's behaviour"
+elif grep -qF "which calls r7(), and so on); any code can store a closure into it" <<<"$out"; then ok "blocks: a long chain of calls to a function-holding constant (an enum payload) is cut short"
+else bad "blocks effect" "$out"; fi
+if out="$("$C" check --blocks-as-actor reads_plain "$ROOT/tests/blocks/long_chains.cap" 2>&1)" && [[ -z "$out" ]]; then ok "blocks: a behaviour reading constants that can hold no function value is accepted"
+else bad "blocks effect" "reads_plain() refused: $out"; fi
+if out="$("$C" check --blocks-as-actor nosuch "$ROOT/tests/blocks/table.cap" 2>&1)"; then bad "blocks effect" "a missing function was accepted"
+elif grep -qF -- "--blocks-as-actor: the program has no function 'nosuch'" <<<"$out"; then ok "blocks: a function the program lacks is reported"
+else bad "blocks effect" "$out"; fi
+if out="$("$C" check --blocks-as-main-new nosuch "$ROOT/tests/blocks/table.cap" 2>&1)"; then bad "blocks effect" "a missing function was accepted (--blocks-as-main-new)"
+elif grep -qF -- "--blocks-as-main-new: the program has no function 'nosuch'" <<<"$out"; then ok "blocks: a function the program lacks is reported under the flag that named it"
+else bad "blocks effect" "$out"; fi
+if out="$("$C" check --blocks --sendable "$ROOT/tests/blocks/table.cap" 2>&1)"; then bad "blocks effect" "two query flags accepted"
+elif grep -qF "only one query flag at a time" <<<"$out"; then ok "blocks: only one query flag at a time"
+else bad "blocks effect" "$out"; fi
+# Concurrency A4: the sendable class of every type kind (Static, Copy, Move, NotSendable), from
+# `capstanc check --sendable`, against the table's `// sendable:` comments.
+section "sendable: the classification of every type kind (concurrency A4)"
+if out="$($PY "$ROOT/tests/sendable/run.py" "$C" "$ROOT/tests/sendable/table.cap" 2>&1)"; then ok "$out"; else bad "sendable classification" "$out"; fi
+if out="$($PY "$ROOT/tests/sendable/run.py" "$C" "$ROOT/tests/sendable/seachest/probe.cap" "$ROOT"/lib/seachest/*.cap 2>&1)"; then ok "$out (Seachest's types)"; else bad "sendable classification of Seachest's types" "$out"; fi
+if out="$("$C" build -o "$tmp/x.c" --sendable "$ROOT/tests/sendable/table.cap" 2>&1)"; then bad "sendable" "--sendable accepted outside check"
+elif grep -qF -- "--sendable applies to check only" <<<"$out"; then ok "--sendable applies to check only"
+else bad "sendable" "$out"; fi
+# Concurrency A5: constants confined. Which constants are not Static and which functions may read
+# them, from `capstanc check --const-reads`, against the table's `// const-reads:` comments.
+section "constants confined: the summaries of reads of constants that are not Static (concurrency A5)"
+if out="$($PY "$ROOT/tests/confined/run.py" "$C" "$ROOT/tests/confined/table.cap" 2>&1)"; then ok "$out"; else bad "constants confined" "$out"; fi
+# Negative control: a changed row is caught.
+sed 's|// const-reads: direct() reads TABLE$|// const-reads: direct() reads NAMES|' "$ROOT/tests/confined/table.cap" >"$tmp/confined.cap"
+if out="$($PY "$ROOT/tests/confined/run.py" "$C" "$tmp/confined.cap" 2>&1)"; then bad "constants confined" "a changed row was not caught"
+elif grep -qF "summaries differ" <<<"$out"; then ok "constants confined: a changed row is caught"
+else bad "constants confined" "$out"; fi
+if out="$("$C" check --const-reads-as-actor hashes "$ROOT/tests/confined/table.cap" 2>&1)" && [[ -z "$out" ]]; then ok "constants confined: an actor may use the hash builtins (Seachest's constants are Static)"
+else bad "constants confined" "hashes() refused: $out"; fi
+if out="$("$C" build -o "$tmp/x.c" --const-reads "$ROOT/tests/confined/table.cap" 2>&1)"; then bad "constants confined" "--const-reads accepted outside check"
+elif grep -qF -- "--const-reads applies to check only" <<<"$out"; then ok "--const-reads applies to check only"
+else bad "constants confined" "$out"; fi
+# A9's rule through its entry point, check_confined_constants, applied to one function as if it
+# were the behaviour of an actor other than actor Main: refused with the chain, or accepted.
+if out="$("$C" check --const-reads-as-actor deeper "$ROOT/tests/confined/table.cap" 2>&1)"; then bad "constants confined" "deeper() accepted as an actor's behaviour"
+elif [[ "$(grep -c 'error\[CWE-567\]' <<<"$out")" == 2 ]] && grep -qF "function deeper (checked as the behaviour of an actor other than actor Main) may read constant 'TABLE'" <<<"$out" \
+  && grep -qF "through deeper(), which calls through(), which calls direct(), which reads constant 'TABLE' at" <<<"$out" && grep -qF "may read constant 'ORIGIN'" <<<"$out"; then ok "constants confined: a behaviour reading confined constants through calls is refused (CWE-567)"
+else bad "constants confined" "$out"; fi
+if out="$("$C" check --const-reads-as-actor statics "$ROOT/tests/confined/table.cap" 2>&1)" && [[ -z "$out" ]]; then ok "constants confined: a behaviour reading only Static constants is accepted"
+else bad "constants confined" "statics() refused: $out"; fi
+if out="$("$C" check --const-reads-as-actor nosuch "$ROOT/tests/confined/table.cap" 2>&1)"; then bad "constants confined" "a missing function was accepted"
+elif grep -qF -- "--const-reads-as-actor: the program has no function 'nosuch'" <<<"$out"; then ok "constants confined: a function the program lacks is reported"
+else bad "constants confined" "$out"; fi
+if out="$("$C" check --const-reads --sendable "$ROOT/tests/confined/table.cap" 2>&1)"; then bad "constants confined" "two query flags accepted"
+elif grep -qF "only one query flag at a time" <<<"$out"; then ok "only one query flag at a time"
+else bad "constants confined" "$out"; fi
 
 section "recovery: every independent syntax error reported in one run"
 for f in "$ROOT"/tests/recovery/*.cap; do
@@ -1326,7 +1715,7 @@ for f in "$ROOT"/tests/runtime/*.cap; do
   n="runtime/$(basename "$f")"
   want="$(sed -n 's|^// expect-runtime: ||p' "$f" | head -1)"
   envs="$(sed -n 's|^// env: ||p' "$f" | head -1)"
-  if ! "$C" build -o "$tmp/r.c" "$f" >"$tmp/log" 2>&1; then bad "$n" "did not compile: $(head -1 "$tmp/log")"; continue; fi
+  if ! "$(cfor "$f")" build -o "$tmp/r.c" $(tflags "$f") "$f" >"$tmp/log" 2>&1; then bad "$n" "did not compile: $(head -1 "$tmp/log")"; continue; fi
   "$CC" $WFLAGS -Wno-infinite-recursion -Wno-for-loop-analysis "$tmp/r.c" -o "$tmp/r" 2>"$tmp/cc" || { bad "$n" "generated C has warnings or does not compile: $(head -2 "$tmp/cc")"; continue; }
   err="$(env $envs "$tmp/r" 2>&1 >/dev/null)"; code=$?
   if [[ $code -eq 101 ]] && grep -qF -- "$want" <<<"$err"; then ok "$n  ($want)"; else bad "$n" "exit $code: $err"; fi
@@ -1351,6 +1740,27 @@ if "$C" build -o "$tmp/oas.c" "$ROOT/tests/native/output_at_stop.cap" >"$tmp/log
   else bad "output before a stop" "lost or wrong status for:$oasfail"; fi
 else bad "output before a stop" "tests/native/output_at_stop.cap did not build: $(head -2 "$tmp/log" "$tmp/cc" 2>/dev/null)"; fi
 
+# The status a program reports (decision 3 of 14 December 2026): 0..255 reaches the environment
+# unchanged, from exit() or from main's result; any other value stops the program with CWE-681
+# and status 101 instead of reporting its low 8 bits (256 as success, -1 as 255). The C build and
+# stage 0; the native section compares the native build with the C build on the same runs.
+if "$C" build -o "$tmp/xst.c" "$ROOT/tests/native/exit_status.cap" >"$tmp/log" 2>&1 && "$CC" $WFLAGS "$tmp/xst.c" -o "$tmp/xst" 2>"$tmp/cc" &&
+   $PY "$ROOT/bootstrap/capstan0.py" "$tmp/xst0.py" "$ROOT/tests/native/exit_status.cap" >"$tmp/log" 2>&1; then
+  xfail=""
+  for m in exit return; do for v in 0:0 255:255 256:101 -1:101 4294967296:101 9223372036854775807:101; do
+    val="${v%%:*}"; want="${v#*:}"
+    for how in c s0; do
+      if [[ $how == c ]]; then err="$("$tmp/xst" "$m" "$val" 2>&1 >/dev/null)"; code=$?
+      else err="$($PY "$tmp/xst0.py" "$m" "$val" 2>&1 >/dev/null)"; code=$?; fi
+      if [[ $code -ne $want ]]; then xfail="$xfail $how:$m($val)=$code"
+      elif [[ $want -eq 101 ]] && ! grep -qF -- "[CWE-681 prevented]" <<<"$err"; then xfail="$xfail $how:$m($val):no-CWE-681"
+      elif [[ $want -ne 101 && -n "$err" ]]; then xfail="$xfail $how:$m($val):stderr"; fi
+    done
+  done; done
+  if [[ -z "$xfail" ]]; then ok "exit status: 0 and 255 reach the environment; 256, -1, 2^32 and INT_MAX stop with CWE-681 (status 101), from exit() and from main, in C and stage 0"
+  else bad "exit status" "wrong status or message for:$xfail"; fi
+else bad "exit status" "tests/native/exit_status.cap did not build: $(head -2 "$tmp/log" "$tmp/cc" 2>/dev/null)"; fi
+
 section "ranges: run-time checks proved unnecessary"
 for f in $(grep -l '^// expect-proved: ' "$ROOT"/tests/*/*.cap); do
   n="${f#$ROOT/tests/}"; want="$(sed -n 's|^// expect-proved: ||p' "$f" | head -1)"
@@ -1368,7 +1778,7 @@ section "conformance: output, stage-0 agreement, warning-free C"
 for f in "$ROOT"/tests/accept/*.cap "$ROOT"/tests/gc/*.cap; do
   n="${f#$ROOT/tests/}"
   aflags="$(sed -n 's|^// flags: ||p' "$f" | head -1)"
-  if ! "$C" build -o "$tmp/a.c" $aflags "$f" >"$tmp/log" 2>&1; then bad "$n" "$(head -3 "$tmp/log")"; continue; fi
+  if ! "$(cfor "$f")" build -o "$tmp/a.c" $aflags "$f" >"$tmp/log" 2>&1; then bad "$n" "$(head -3 "$tmp/log")"; continue; fi
   if ! "$CC" $WFLAGS "$tmp/a.c" -o "$tmp/a" 2>"$tmp/cc"; then bad "$n" "generated C has warnings: $(head -3 "$tmp/cc")"; continue; fi
   "$tmp/a" >"$tmp/native" 2>/dev/null
   if ! diff -u "${f%.cap}.out" "$tmp/native" >"$tmp/diff"; then bad "$n" "output differs"; cat "$tmp/diff"; continue; fi
@@ -1380,7 +1790,7 @@ section "portability: optimisation levels and C compilers"
 COMPILERS="$CC"; for alt in gcc clang; do command -v $alt >/dev/null && [[ "$(readlink -f "$(command -v $alt)")" != "$(readlink -f "$(command -v $CC)")" ]] && COMPILERS="$COMPILERS $alt"; done
 pfail=0; pn=0
 for f in "$ROOT"/tests/accept/*.cap "$ROOT"/tests/gc/integrity.cap "$ROOT"/tests/runtime/*.cap; do
-  "$C" build -o "$tmp/p.c" "$f" >/dev/null 2>&1 || continue
+  "$(cfor "$f")" build -o "$tmp/p.c" $(tflags "$f") "$f" >/dev/null 2>&1 || continue
   envs="$(sed -n 's|^// env: ||p' "$f" | head -1)"; ref=""
   for cc in $COMPILERS; do for o in -O0 -O2 -O3; do
     if ! $cc $o -std=gnu11 -w -I"$ROOT/runtime" "$tmp/p.c" -o "$tmp/p" 2>/dev/null; then bad "${f#$ROOT/tests/}" "$cc $o: C compile failed"; pfail=1; continue; fi
@@ -1541,20 +1951,21 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
   STYLED_NATIVE=$(cd "$ROOT" && grep -L '^// fmt: off' compiler/*.cap tools/*.cap lib/*.cap lib/shroud/*.cap examples/*.cap 2>/dev/null)
   native_pair() {   # native_pair name file.cap... : builds $tmp/name.c and $tmp/name.n
     local name="$1"; shift
-    "$C" build -o "$tmp/$name.gen.c" "$@" >/dev/null 2>&1 && "$CC" $CFLAGS "$tmp/$name.gen.c" -o "$tmp/$name.c" 2>/dev/null &&
-      "$C" native -o "$tmp/$name.n" --rt "$NRT" "$@" >"$tmp/$name.nerr" 2>&1 && chmod +x "$tmp/$name.n"
+    # NPC: the compiler (cfor: the test compiler for a file with a test option), else production.
+    "${NPC:-$C}" build -o "$tmp/$name.gen.c" "$@" >/dev/null 2>&1 && "$CC" $CFLAGS "$tmp/$name.gen.c" -o "$tmp/$name.c" 2>/dev/null &&
+      "${NPC:-$C}" native -o "$tmp/$name.n" --rt "$NRT" "$@" >"$tmp/$name.nerr" 2>&1 && chmod +x "$tmp/$name.n"
   }
   native_same() {   # native_same name [env...] -- args... : run both, compare all three channels
     local name="$1"; shift; local envs=(); while [[ $# -gt 0 && "$1" != "--" ]]; do envs+=("$1"); shift; done; [[ $# -gt 0 ]] && shift
-    (cd "$tmp" && env ${envs[@]+"${envs[@]}"} timeout 60 "./$name.c" "$@" >"$name.co" 2>"$name.ce" </dev/null; echo "status $?" >>"$name.ce")
-    (cd "$tmp" && env ${envs[@]+"${envs[@]}"} timeout 60 "./$name.n" "$@" >"$name.no" 2>"$name.ne" </dev/null; echo "status $?" >>"$name.ne")
+    (cd "$tmp" && env ${envs[@]+"${envs[@]}"} timeout 60 "${LAUNCH[@]}" "./$name.c" "$@" >"$name.co" 2>"$name.ce" </dev/null; echo "status $?" >>"$name.ce")
+    (cd "$tmp" && env ${envs[@]+"${envs[@]}"} timeout 60 "${LAUNCH[@]}" "./$name.n" "$@" >"$name.no" 2>"$name.ne" </dev/null; echo "status $?" >>"$name.ne")
     cmp -s "$tmp/$name.co" "$tmp/$name.no" && cmp -s "$tmp/$name.ce" "$tmp/$name.ne"
   }
   nall=0; nnat=0; nfail=0; nrefused=0
   for f in "$ROOT"/tests/accept/*.cap "$ROOT"/tests/runtime/*.cap "$ROOT"/tests/gc/*.cap "$ROOT"/examples/*.cap; do
-    "$C" check "$f" >/dev/null 2>&1 || continue
+    "$(cfor "$f")" check $(tflags "$f") "$f" >/dev/null 2>&1 || continue
     nall=$((nall+1))
-    if ! native_pair conf "$f"; then
+    if ! NPC="$(cfor "$f")" native_pair conf $(tflags "$f") "$f"; then
       if grep -q "the native backend does not support" "$tmp/conf.nerr"; then nrefused=$((nrefused+1)); continue; fi
       bad "native ${f#$ROOT/}" "build failed: $(head -2 "$tmp/conf.nerr")"; nfail=1; continue
     fi
@@ -1571,6 +1982,16 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]]; then
     for i in $(seq 0 18); do native_same chk -- "$i" || { bad "native check $i" "message, CWE or status differs"; cfail=1; }; done
   else bad "native checks" "build failed"; cfail=1; fi
   (( cfail )) || ok "all 18 run-time checks stop with the C backend's message, CWE and status"
+  # The status a program reports (decision 3 of 14 December 2026): the native build agrees with
+  # the C build (output, message and status) for 0, 255, 256, -1, 2^32 and INT_MAX, from exit()
+  # and from main's result; the runtime section checks the C build's statuses themselves.
+  xfail=0
+  if native_pair xst "$ROOT/tests/native/exit_status.cap"; then
+    for m in exit return; do for v in 0 255 256 -1 4294967296 9223372036854775807; do
+      native_same xst -- "$m" "$v" || { bad "native exit status: $m $v" "message, CWE or status differs from the C build"; xfail=1; }
+    done; done
+  else bad "native exit status" "build failed: $(head -2 "$tmp/xst.nerr" 2>/dev/null)"; xfail=1; fi
+  (( xfail )) || ok "exit status: exit() and main's result stop with CWE-681 outside 0..255, as in the C build"
   if out="$($PY "$ROOT/tests/unit/native_path_names.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "native executables independent of the checkout location (#877)" "$out"; fi
   if "$C" native -o "$tmp/unsup" --rt "$NRT" "$ROOT/tests/native/unsupported.cap" >"$tmp/unsup.err" 2>&1 || [[ -e "$tmp/unsup" ]] || ! grep -q "internal to the native runtime" "$tmp/unsup.err"; then
     bad "native refusal" "a program calling the runtime's raw memory access was not refused"
@@ -1639,17 +2060,17 @@ PYEOF
   iofail=0
   for f in "$ROOT"/tests/io/*.cap; do
     d1="$(mktemp -d)"
-    if "$C" native -o "$tmp/io.n" --rt "$NRT" "$f" >/dev/null 2>&1 && chmod +x "$tmp/io.n" && "$tmp/io.n" "$d1" <"${f%.cap}.in" >"$tmp/io.nout" 2>&1 && cmp -s "${f%.cap}.out" "$tmp/io.nout"; then :; else bad "native io/$(basename "$f")" "differs from the expected output"; iofail=1; fi
+    if "$(cfor "$f")" native -o "$tmp/io.n" --rt "$NRT" $(tflags "$f") "$f" >/dev/null 2>&1 && chmod +x "$tmp/io.n" && "${LAUNCH[@]}" "$tmp/io.n" "$d1" <"${f%.cap}.in" >"$tmp/io.nout" 2>&1 && cmp -s "${f%.cap}.out" "$tmp/io.nout"; then :; else bad "native io/$(basename "$f")" "differs from the expected output"; iofail=1; fi
     rm -rf "$d1"
   done
   (( iofail )) || ok "standard input, read_line, read_bytes and files: the io programs give their expected output"
   # The tools, compiled natively, against their own test drivers.
-  if "$C" native --seachest-tests -o "$tmp/lsp.n" --rt "$NRT" "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,seachest_embed}.cap "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/tools/lsp.cap" >"$tmp/lspn.err" 2>&1 && chmod +x "$tmp/lsp.n" &&
+  if "$C" native -o "$tmp/lsp.n" --rt "$NRT" "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,seachest_embed}.cap "$ROOT/lib/seachest/sha256.cap" "$ROOT/compiler/seachest_pin.cap" "$ROOT/compiler/privileged_pin.cap" "$ROOT/build/privileged_table.cap" "$ROOT/compiler/authority_production.cap" "$ROOT/tools/lsp.cap" >"$tmp/lspn.err" 2>&1 && chmod +x "$tmp/lsp.n" &&
      out="$($PY "$ROOT/tests/lsp/sessions.py" "$tmp/lsp.n" 2>&1)" && out2="$($PY "$ROOT/tests/lsp/fuzz.py" "$tmp/lsp.n" 40 "${FUZZ_SEED:-$RANDOM}" 2>&1)"; then
     ok "native language server: $out; fuzzed sessions clean"
   else bad "native language server" "${out:-} ${out2:-} $(head -2 "$tmp/lspn.err")"; fi
   if "$C" native -o "$tmp/fmt.n" --rt "$NRT" "$ROOT/tools/fmt.cap" >/dev/null 2>&1 && chmod +x "$tmp/fmt.n" &&
-     out="$(cd "$ROOT" && $PY tests/fmt/perturb.py "$tmp/fmt.n" 2 "${FUZZ_SEED:-$RANDOM}" $STYLED_NATIVE 2>&1)"; then
+     launch_wrap "$tmp/fmt.n" && out="$(cd "$ROOT" && $PY tests/fmt/perturb.py "$tmp/fmt.n" 2 "${FUZZ_SEED:-$RANDOM}" $STYLED_NATIVE 2>&1)"; then
     ok "native formatter: $out"
   else bad "native formatter" "${out:-build failed}"; fi
   # Milestone N5: the precise collector. Collecting at every allocation, every program
@@ -1661,7 +2082,7 @@ PYEOF
   for f in "$ROOT"/tests/accept/*.cap "$ROOT"/tests/runtime/*.cap "$ROOT"/tests/gc/integrity.cap "$ROOT"/examples/*.cap \
            "$ROOT"/tests/native/features.cap; do
     grep -qE '^// env: .*CAPSTAN_(GC_STRESS|MAX_HEAP)' "$f" && continue
-    native_pair gcs "$f" 2>/dev/null || continue
+    NPC="$(cfor "$f")" native_pair gcs $(tflags "$f") "$f" 2>/dev/null || continue
     sn=$((sn+1))
     native_same gcs CAPSTAN_GC_STRESS=1 CAPSTAN_GC_VERIFY=1 -- || { bad "N5 ${f#$ROOT/}" "differs when collecting at every allocation with freed blocks quarantined"; sfail=1; }
   done
@@ -1777,12 +2198,33 @@ PYEOF
   if out="$($PY "$ROOT/tests/native/checked_collector.py" "$ROOT" "$C" "$tmp/checked-collector" 2>&1)"; then
     ok "native collector: $out"
   else bad "native collector checked memory" "$out"; fi
+  # Generational collection (docs/architecture/GENERATIONAL-GC.md): GC programs under the
+  # verification mode, and one native barrier removed at a time must be stopped by it.
+  ngenok=1
+  for prog in generational integrity grant_roots; do
+    if native_pair "ngen_$prog" "$ROOT/tests/gc/$prog.cap"; then
+      for st in 1 3 50; do
+        (cd "$tmp" && CAPSTAN_GC_STRESS=$st CAPSTAN_GC_GEN_VERIFY=1 timeout 120 "./ngen_$prog.n" 2>"ngen.err") | diff -q - "$ROOT/tests/gc/$prog.out" >/dev/null || { ngenok=0; bad "native generational verify $prog stress $st" "$(tail -2 "$tmp/ngen.err")"; }
+      done
+    else ngenok=0; bad "native generational verify" "tests/gc/$prog.cap did not build"; fi
+  done
+  (( ngenok )) && ok "native verification mode: GC programs pass with every minor collection checked (stress 1, 3, 50)"
+  if out="$($PY "$ROOT/tests/gc/gen_verify_native.py" "$CT" "$CC" 2>&1)"; then ok "$out"; else bad "native generational fault injection" "$out"; fi
+  if out="$($PY "$ROOT/tests/gc/gen_policy_native.py" "$C" 2>&1)"; then ok "$out"; else bad "native generational policy" "$out"; fi
+  # The collector's placement near the limit must not make other programs need a larger heap
+  # to help the compiler fit (review of #1163).
+  if out="$($PY "$ROOT/tests/gc/heap_minimum.py" "$C" 2>&1)"; then ok "$out"; else bad "native minimum heaps" "$out"; fi
+  # Every block the native allocator makes is at least RT_MIN_BLOCK bytes (emit_alloc's clamp).
+  if out="$($PY "$ROOT/tests/native/alloc_min_block.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "native allocator minimum block" "$out"; fi
+  # share_types (compiler/ast.cap) is sound only while nothing after checking writes a Type.
+  if out="$($PY "$ROOT/tests/unit/types_after_check.py" "$ROOT" "$CT" 2>&1)"; then ok "$out"; else bad "types after checking" "$out"; fi
   # Run-time state starts zero whatever the executable file holds (review of #821).
   if out="$($PY "$ROOT/tests/native/runtime_words.py" "$ROOT" "$C" 2>&1)"; then
     ok "$out"
   else bad "native run-time words" "$out"; fi
   # Milestones N2-N4: the whole compiler, compiled natively.
-  if "$C" native -o "$tmp/capn1" --rt "$NRT" $SRCF >"$tmp/capn.err" 2>&1 && chmod +x "$tmp/capn1"; then
+  if "$C" native -o "$tmp/capn1" --rt "$NRT" $SRCF >"$tmp/capn.err" 2>&1 && chmod +x "$tmp/capn1" && launch_wrap "$tmp/capn1" &&
+     "$C" native -o "$tmp/capn1t" --rt "$NRT" $TEST_SRC >>"$tmp/capn.err" 2>&1 && chmod +x "$tmp/capn1t" && launch_wrap "$tmp/capn1t"; then
     # N2: the same diagnostics, status and generated C as the C-built compiler on every source.
     n2runs=0; n2fail=0
     for f in "$ROOT"/tests/accept/*.cap "$ROOT"/tests/reject/*.cap "$ROOT"/tests/diagnostics/*.cap "$ROOT"/tests/runtime/*.cap \
@@ -1790,14 +2232,18 @@ PYEOF
       [[ -f "$f" ]] || continue
       for mode in check build; do
         n2runs=$((n2runs+1)); rm -f "$tmp/n2c.c" "$tmp/n2n.c"
-        "$C" $mode -o "$tmp/n2c.c" "$f" >"$tmp/n2c.out" 2>&1; cs=$?
-        "$tmp/capn1" $mode -o "$tmp/n2n.c" "$f" >"$tmp/n2n.out" 2>&1; ns=$?
+        # A file with a test option: the test compilers, C-built and native (option B).
+        n2c="$C"; n2n="$tmp/capn1"; [[ "$(cfor "$f")" == "$CT" ]] && { n2c="$CT"; n2n="$tmp/capn1t"; }
+        "$n2c" $mode -o "$tmp/n2c.c" $(tflags "$f") "$f" >"$tmp/n2c.out" 2>&1; cs=$?
+        "$n2n" $mode -o "$tmp/n2n.c" $(tflags "$f") "$f" >"$tmp/n2n.out" 2>&1; ns=$?
         if [[ $cs != $ns ]] || ! cmp -s "$tmp/n2c.out" "$tmp/n2n.out" || { [[ -f "$tmp/n2c.c" ]] && ! cmp -s "$tmp/n2c.c" "$tmp/n2n.c"; }; then
           bad "N2 ${f#$ROOT/} ($mode)" "the native compiler differs from the C-built compiler"; n2fail=1
         fi
       done
     done
     (( n2fail )) || ok "N2: the natively compiled compiler matches the C-built one on $n2runs check/build runs (diagnostics, status, generated C)"
+    # Option A in the natively compiled compiler: the same privileges, decided by the same content.
+    if out="$($PY "$ROOT/tests/unit/privileged_modules.py" "$ROOT" "$tmp/capn1" --test "$tmp/capn1t" 2>&1)"; then ok "native: $(tail -1 <<<"$out")"; else bad "native privileged modules (option A)" "$out"; fi
     # N3: it compiles its own source to C byte-identical with the C-built compiler's.
     if "$tmp/capn1" build -o "$tmp/capn-stage.c" $SRCF >/dev/null 2>&1 && "$C" build -o "$tmp/capc-stage.c" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn-stage.c" "$tmp/capc-stage.c"; then
       ok "N3: the native compiler compiles itself to C identical to the C-built compiler's"
@@ -1814,6 +2260,26 @@ PYEOF
       n5peak="$(sed -n 's/.* peak_heap=\([0-9]*\).*/\1/p' "$tmp/capn-small.err" | tail -1)"
       ok "N5: the native compiler compiles itself within a 64 MiB heap (peak $(( ${n5peak:-0} / 1048576 )) MiB), output identical"
     else bad "N5 compiler heap" "the native compiler does not compile itself within 64 MiB"; fi
+    # Generational collection: the native compiler compiles itself with every minor
+    # collection checked (invariant (I) and a full mark), and with generations off.
+    GSTRESS=""; (( FULL )) && GSTRESS="CAPSTAN_GC_STRESS=20000"
+    if env CAPSTAN_GC_GEN_VERIFY=1 $GSTRESS "$tmp/capn1" build -o "$tmp/capn-genv.c" $SRCF >/dev/null 2>"$tmp/capn-genv.err" && cmp -s "$tmp/capn-genv.c" "$tmp/capc-stage.c"; then
+      ok "native compiler compiles itself with every minor collection verified${GSTRESS:+ ($GSTRESS)}, output identical"
+    else bad "native generational verify" "$(tail -2 "$tmp/capn-genv.err")"; fi
+    if CAPSTAN_GC_GEN=0 "$tmp/capn1" build -o "$tmp/capn-nogen.c" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn-nogen.c" "$tmp/capc-stage.c"; then
+      ok "native compiler output identical with generational collection off"
+    else bad "native CAPSTAN_GC_GEN=0" "output differs"; fi
+    ngpeak="$(CAPSTAN_GC_GEN=0 CAPSTAN_GC_STATS=1 "$tmp/capn1" build -o "$tmp/capn-gp.c" $SRCF 2>&1 >/dev/null | sed -n 's/.* peak_heap=\([0-9]*\).*/\1/p' | tail -1)"
+    if [[ -z "$ngpeak" ]]; then bad "native generational heap limit" "no peak_heap from the full-collection self-compile"
+    elif ! CAPSTAN_GC_GEN=0 CAPSTAN_MAX_HEAP="$ngpeak" "$tmp/capn1" build -o "$tmp/capn-gl0.c" $SRCF >/dev/null 2>"$tmp/capn-gl0.err"; then
+      bad "native generational heap limit" "limit $ngpeak: full collections alone (CAPSTAN_GC_GEN=0) stopped: $(tail -1 "$tmp/capn-gl0.err")"
+    elif ! CAPSTAN_MAX_HEAP="$ngpeak" "$tmp/capn1" build -o "$tmp/capn-gl1.c" $SRCF >/dev/null 2>"$tmp/capn-gl1.err"; then
+      bad "native generational heap limit" "limit $ngpeak: generational collection stopped: $(tail -1 "$tmp/capn-gl1.err")"
+    elif ! cmp -s "$tmp/capn-gl1.c" "$tmp/capc-stage.c"; then
+      bad "native generational heap limit" "limit $ngpeak: output differs from the C-built compiler's"
+    else
+      ok "native: generational collection fits the compiler within its full-collection peak heap ($(( ngpeak / 1048576 )) MiB)"
+    fi
     if (( FULL )); then
       if CAPSTAN_GC_STRESS=500 "$tmp/capn1" build -o "$tmp/capn-stress.c" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn-stress.c" "$tmp/capc-stage.c"; then
         ok "N5: the native compiler compiles itself collecting every 500 allocations, output identical"
@@ -1827,7 +2293,7 @@ PYEOF
     if "$C" build -o "$tmp/ccev.c" "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" \
          "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_core.cap" "$ROOT/verification/ccam_calls.cap" \
          "$ROOT/verification/ccam_lowering.cap" "$ROOT/tools/ccam_eval.cap" >/dev/null 2>&1 &&
-       "$CC" $CFLAGS "$tmp/ccev.c" -o "$tmp/ccev" 2>/dev/null; then
+       "$CC" $CFLAGS "$tmp/ccev.c" -o "$tmp/ccev" 2>/dev/null && launch_wrap "$tmp/ccev"; then
       if out="$($PY "$ROOT/tests/native/ccam_fuzz.py" "$tmp/ccev" "$C" "$NRT" "$CCAM_N" "${CAPSTAN_FUZZ_SEED:-1}" 2>&1)"; then
         printf '#!/bin/sh\n"%s" "$@" | sed "0,/1/s//0/"\n' "$tmp/ccev" > "$tmp/ccev-wrong"; chmod +x "$tmp/ccev-wrong"
         if $PY "$ROOT/tests/native/ccam_fuzz.py" "$tmp/ccev-wrong" "$C" "$NRT" 30 1 >/dev/null 2>&1; then
@@ -1837,11 +2303,11 @@ PYEOF
     else bad "native vs CCAM" "the CCAM evaluator driver failed to build"; fi
     # Independent image validation (tools/native_check.cap): permissions, layout, entry and
     # collector metadata of the executables just built, and negative controls.
-    if "$C" build -o "$tmp/nchk.c" "$ROOT/tools/native_check.cap" >/dev/null 2>&1 && "$CC" $CFLAGS "$tmp/nchk.c" -o "$tmp/nchk" 2>/dev/null &&
+    if "$C" build -o "$tmp/nchk.c" "$ROOT/tools/native_check.cap" >/dev/null 2>&1 && "$CC" $CFLAGS "$tmp/nchk.c" -o "$tmp/nchk" 2>/dev/null && launch_wrap "$tmp/nchk" &&
        "$C" native -o "$tmp/capnm" --map "$tmp/capnm.sym" --rt "$NRT" $SRCF >/dev/null 2>&1; then
       vfail=0
       out="$("$tmp/nchk" "$tmp/capnm" "$tmp/capnm.sym" 2>&1)" || { bad "native_check" "rejects the native compiler: $out"; vfail=1; }
-      for exe in "$tmp"/feat.n "$tmp"/maps.n "$tmp"/lex.n "$tmp"/cry.n "$tmp"/lsp.n "$tmp"/fmt.n; do
+      for exe in "$tmp"/feat.n "$tmp"/maps.n "$tmp"/lex.n "$tmp"/cry.n "$tmp"/lsp.n "$tmp"/fmt.n.bin; do
         [[ -f "$exe" ]] && { "$tmp/nchk" "$exe" >/dev/null 2>&1 || { bad "native_check" "rejects $(basename "$exe")"; vfail=1; }; }
       done
       # Negative controls: writable code, executable stack, entry outside the code, and a
@@ -1867,11 +2333,11 @@ PYEOF
       (( vfail )) || ok "native_check independently validates the native executables (${out#ok: }); tampered images are rejected"
     else bad "native_check" "build failed"; fi
     # N4: the native compiler compiles itself natively, and that reproduces itself exactly.
-    if "$tmp/capn1" native -o "$tmp/capn2" --rt "$NRT" $SRCF >/dev/null 2>&1 && chmod +x "$tmp/capn2" &&
-       "$tmp/capn2" native -o "$tmp/capn3" --rt "$NRT" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn1" "$tmp/capn2" && cmp -s "$tmp/capn2" "$tmp/capn3"; then
+    if "$tmp/capn1" native -o "$tmp/capn2" --rt "$NRT" $SRCF >/dev/null 2>&1 && chmod +x "$tmp/capn2" && launch_wrap "$tmp/capn2" &&
+       "$tmp/capn2" native -o "$tmp/capn3" --rt "$NRT" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn1.bin" "$tmp/capn2.bin" && cmp -s "$tmp/capn2.bin" "$tmp/capn3"; then
       ok "N4: native fixpoint: the compiler rebuilds itself with no C compiler, assembler, linker or C library ($(wc -c < "$tmp/capn3") bytes)"
     else bad "N4" "the native compiler does not reproduce itself exactly"; fi
-    if [[ -f "$ROOT/build/stage1.py" ]] && python3 "$ROOT/build/stage1.py" native -o "$tmp/capn0" --rt "$NRT" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn0" "$tmp/capn1"; then
+    if [[ -f "$ROOT/build/stage1.py" ]] && "${LAUNCH[@]}" --command-words 2 python3 "$ROOT/build/stage1.py" native -o "$tmp/capn0" --rt "$NRT" $SRCF >/dev/null 2>&1 && cmp -s "$tmp/capn0" "$tmp/capn1.bin"; then
       ok "N4: the Python seed emits the native compiler directly, identical to the fixpoint (a bootstrap with no C compiler at any step)"
     else bad "N4 seed" "stage 1 under Python does not produce the native fixpoint"; fi
   else bad "native compiler" "the compiler does not compile natively: $(head -3 "$tmp/capn.err")"; fi
@@ -1910,9 +2376,9 @@ if in_shard rest; then  # shard rest
 section "io: standard input and files, native and stage 0"
 for f in "$ROOT"/tests/io/*.cap; do
   n="io/$(basename "$f")"; in="${f%.cap}.in"; d1="$(mktemp -d)"; d2="$(mktemp -d)"
-  if ! "$C" build -o "$tmp/io.c" "$f" >"$tmp/log" 2>&1 || ! "$CC" $WFLAGS "$tmp/io.c" -o "$tmp/io" 2>>"$tmp/log"; then bad "$n" "$(head -3 "$tmp/log")"; continue; fi
-  "$tmp/io" "$d1" <"$in" >"$tmp/io.native" 2>&1; c1=$?
-  $PY "$ROOT/bootstrap/capstan0.py" "$tmp/io0.py" "$f" && $PY "$tmp/io0.py" "$d2" <"$in" >"$tmp/io.s0" 2>&1; c2=$?
+  if ! "$(cfor "$f")" build -o "$tmp/io.c" $(tflags "$f") "$f" >"$tmp/log" 2>&1 || ! "$CC" $WFLAGS "$tmp/io.c" -o "$tmp/io" 2>>"$tmp/log"; then bad "$n" "$(head -3 "$tmp/log")"; continue; fi
+  "${LAUNCH[@]}" "$tmp/io" "$d1" <"$in" >"$tmp/io.native" 2>&1; c1=$?
+  $PY "$ROOT/bootstrap/capstan0.py" "$tmp/io0.py" "$f" && "${LAUNCH[@]}" --command-words 3 $PY "$tmp/io0.py" "$d2" <"$in" >"$tmp/io.s0" 2>&1; c2=$?
   if [[ $c1 -ne 0 ]] || ! diff -u "${f%.cap}.out" "$tmp/io.native" >"$tmp/diff"; then bad "$n" "exit $c1"; cat "$tmp/diff"
   elif [[ $c2 -ne 0 ]] || ! cmp -s "$tmp/io.native" "$tmp/io.s0"; then bad "$n" "stage 0 disagrees"; diff "$tmp/io.native" "$tmp/io.s0" | head
   else ok "$n (expected output; stage 0 agrees)"; fi
@@ -1931,13 +2397,13 @@ section "crypto: the hash and password builtins, compiled to Seachest"
 # floor; a simulated upgrade (new scheme first, old one kept, then retired) and records
 # forged at costs not in the table, in the C build and, on Linux x86-64, the native one.
 PWN=""; [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]] && PWN="--native"
-if out="$($PY "$ROOT/tests/crypto/password_schemes.py" "$ROOT" "$C" "$CC" "$tmp/pwschemes" $PWN 2>&1)"; then ok "$out"; else bad "password schemes" "$out"; fi
+if out="$($PY "$ROOT/tests/crypto/password_schemes.py" "$ROOT" "$CT" "$CC" "$tmp/pwschemes" $PWN 2>&1)"; then ok "$out"; else bad "password schemes" "$out"; fi
 if out="$($PY "$ROOT/tests/crypto/builtins_reference.py" "$C" "$CC" "$tmp/builtinsref" $PWN 2>&1)"; then ok "$out"; else bad "builtins against hashlib" "$out"; fi
 
 fi  # shard rest
 if in_shard rest2; then  # shard rest2
 section "Seachest: the cryptographic module's services, error state and boundary"
-if out="$($PY "$ROOT/tests/seachest/check.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "seachest" "$out"; fi
+if out="$($PY "$ROOT/tests/seachest/check.py" "$CT" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "seachest" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/seachest_builtins_integrity.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "seachest builtins integrity: $out"; else bad "seachest builtins integrity" "$out"; fi
 if out="$($PY "$ROOT/tests/seachest/inventory.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "seachest inventory" "$out"; fi
 if out="$($PY "$ROOT/tools/seachest/embed.py" --check 2>&1)"; then ok "$out"; else bad "seachest embedded copy" "$out"; fi
@@ -1948,7 +2414,7 @@ if out="$($PY "$ROOT/tests/unit/artifact_evidence_record.py" "$ROOT" 2>&1)"; the
 for sc in "$ROOT"/tests/seachest/*/check.py; do
   [[ -f "$sc" ]] || continue
   scn="$(basename "$(dirname "$sc")")"
-  if out="$($PY "$sc" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "seachest $scn" "$out"; fi
+  if out="$($PY "$sc" "$CT" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "seachest $scn" "$out"; fi
 done
 
 section "Keel: bounded exact geometry predicates against Python arbitrary-precision integers"
@@ -1969,7 +2435,7 @@ if out="$($PY "$ROOT/tests/shroud/check_frame_budget.py" "$C" "$CC" $WFLAGS 2>&1
 if out="$($PY "$ROOT/tests/shroud/check_text_byte_limit.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "shroud text byte limit" "$out"; fi
 if out="$($PY "$ROOT/tests/shroud/check_a11y_utf8_budget.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "shroud accessibility UTF-8 budget" "$out"; fi
 if out="$($PY "$ROOT/tests/shroud/check_frame_line_budget.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "shroud frame line budget" "$out"; fi
-if out="$($PY "$ROOT/tests/shroud/check_png_budget.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "shroud PNG export budget" "$out"; fi
+if out="$($PY "$ROOT/tests/shroud/check_png_budget.py" "$CT" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "shroud PNG export budget" "$out"; fi
 if out="$($PY "$ROOT/tests/shroud/gpu_backend_model.py" 2>&1)"; then ok "$out"; else bad "shroud GPU backend contract model" "$out"; fi
 WL_STRESS=""; (( FULL )) && WL_STRESS="--gc-stress"
 if out="$($PY "$ROOT/tests/shroud/wayland_host.py" $WL_STRESS "$C" "$CC" $WFLAGS 2>&1)"; then ok "$(tr '\n' ';' <<<"$out")"; else bad "shroud Wayland host" "$out"; fi
@@ -1981,7 +2447,7 @@ if "$CC" $SAN "$tmp/san.c" -o "$tmp/san" 2>/dev/null; then
   if out="$($PY "$ROOT/tests/shroud/check.py" "$C" "$CC" $SAN 2>&1)"; then ok "shroud under ASan+UBSan, damaged fonts included: no reports"; else bad "shroud (sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/shroud/check_frame_budget.py" "$C" "$CC" $SAN 2>&1)"; then ok "shroud frame text budget under ASan+UBSan: $out"; else bad "shroud frame text budget (sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/shroud/check_frame_line_budget.py" "$C" "$CC" $SAN 2>&1)"; then ok "shroud frame line budget under ASan+UBSan: $out"; else bad "shroud frame line budget (sanitizers)" "$out"; fi
-  if out="$($PY "$ROOT/tests/shroud/check_png_budget.py" "$C" "$CC" $SAN 2>&1)"; then ok "shroud PNG export budget under ASan+UBSan: $out"; else bad "shroud PNG export budget (sanitizers)" "$out"; fi
+  if out="$($PY "$ROOT/tests/shroud/check_png_budget.py" "$CT" "$CC" $SAN 2>&1)"; then ok "shroud PNG export budget under ASan+UBSan: $out"; else bad "shroud PNG export budget (sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/shroud/wayland_host.py" "$C" "$CC" $SAN 2>&1)"; then ok "shroud Wayland host under ASan+UBSan: no reports"; else bad "shroud Wayland host (sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/shroud/check_xkb.py" "$C" "$CC" $SAN 2>&1)"; then ok "shroud keyboard under ASan+UBSan, hostile keymaps included: no reports"; else bad "shroud keyboard (sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/shroud/check_compose.py" "$C" "$CC" $SAN 2>&1)"; then ok "shroud dead keys and Compose under ASan+UBSan: no reports"; else bad "shroud Compose (sanitizers)" "$out"; fi
@@ -1990,13 +2456,13 @@ else
 fi
 
 section "net: capability-scoped TCP and UDP clients and authenticated datagrams against local peers, IPv6 first, IPv4 only in a --net-ipv4 build"
-if out="$($PY "$ROOT/tests/net/tcp_client.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net TCP client" "$out"; fi
-if out="$($PY "$ROOT/tests/net/udp_client.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net UDP" "$out"; fi
+if out="$($PY "$ROOT/tests/net/tcp_client.py" "$CT" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net TCP client" "$out"; fi
+if out="$($PY "$ROOT/tests/net/udp_client.py" "$CT" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net UDP" "$out"; fi
 if out="$($PY "$ROOT/tests/net/sealed.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net sealed datagrams" "$out"; fi
 if out="$($PY "$ROOT/tests/net/address.py" "$C" "$CC" $WFLAGS 2>&1)"; then ok "$out"; else bad "net addresses" "$out"; fi
 if "$CC" $SAN "$tmp/san.c" -o "$tmp/san" 2>/dev/null; then
-  if out="$($PY "$ROOT/tests/net/tcp_client.py" "$C" "$CC" $SAN 2>&1)"; then ok "net TCP client under ASan+UBSan: no reports"; else bad "net TCP client (sanitizers)" "$out"; fi
-  if out="$($PY "$ROOT/tests/net/udp_client.py" "$C" "$CC" $SAN 2>&1)"; then ok "net UDP under ASan+UBSan: no reports"; else bad "net UDP (sanitizers)" "$out"; fi
+  if out="$($PY "$ROOT/tests/net/tcp_client.py" "$CT" "$CC" $SAN 2>&1)"; then ok "net TCP client under ASan+UBSan: no reports"; else bad "net TCP client (sanitizers)" "$out"; fi
+  if out="$($PY "$ROOT/tests/net/udp_client.py" "$CT" "$CC" $SAN 2>&1)"; then ok "net UDP under ASan+UBSan: no reports"; else bad "net UDP (sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/net/sealed.py" "$C" "$CC" $SAN 2>&1)"; then ok "net sealed datagrams under ASan+UBSan: no reports"; else bad "net sealed datagrams (sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/net/address.py" "$C" "$CC" $SAN 2>&1)"; then ok "net addresses under ASan+UBSan: no reports"; else bad "net addresses (sanitizers)" "$out"; fi
 fi
@@ -2020,7 +2486,7 @@ if "$CC" $SAN "$tmp/san.c" -o "$tmp/san" 2>/dev/null; then
 fi
 
 section "aldis: the messenger's P4 handshake and P5 ratchet (lib/aldis/)"
-if out="$($PY "$ROOT/tests/aldis/check.py" "$ROOT/bin/capstan" 2>&1)"; then ok "$out"; else bad "aldis" "$out"; fi
+if out="$($PY "$ROOT/tests/aldis/check.py" "$ROOT/bin/capstan-test" 2>&1)"; then ok "$out"; else bad "aldis" "$out"; fi
 
 section "halyard: Capstan-native Media Core, Shanty and Deadeye"
 for media_file in "$ROOT/lib/halyard/core.cap" "$ROOT/lib/halyard/shanty.cap" "$ROOT/lib/halyard/deadeye.cap" "$ROOT/lib/halyard/mp4.cap" "$ROOT/lib/halyard/mp4_tables.cap" "$ROOT/lib/halyard/mp4_sample_entries.cap" "$ROOT/lib/halyard/mp4_tracks.cap"; do
@@ -2043,6 +2509,39 @@ if CAPSTAN_GC_STRESS=1 "$tmp/integ" | diff -q - "$ROOT/tests/gc/integrity.out" >
 "$C" build -o "$tmp/grant_roots.c" "$ROOT/tests/gc/grant_roots.cap" >/dev/null && "$CC" $CFLAGS "$tmp/grant_roots.c" -o "$tmp/grant_roots"
 if CAPSTAN_GC_STRESS=1 "$tmp/grant_roots" | diff -q - "$ROOT/tests/gc/grant_roots.out" >/dev/null; then ok "grant and policy arguments remain rooted under GC stress"; else bad "grant GC roots" "grant or policy arguments did not survive collection"; fi
 if CAPSTAN_GC_STRESS=1000 "$C" build -o "$tmp/gcself.c" $SRCF && "$C" build -o "$tmp/self.c" $SRCF && cmp -s "$tmp/gcself.c" "$tmp/self.c"; then ok "compiler output identical under GC stress"; else bad "gc self-compile" "output differs"; fi
+# Generational collection (docs/architecture/GENERATIONAL-GC.md): every store site is barriered
+# or classified, verification mode passes on the suite's GC programs and the compiler, and it
+# stops builds with one barrier removed.
+if out="$($PY "$ROOT/tests/gc/barrier_sites.py" --compiler "$C" 2>&1)"; then ok "$out"; else bad "write-barrier sites" "$out"; fi
+"$C" build -o "$tmp/gen.c" "$ROOT/tests/gc/generational.cap" >/dev/null && "$CC" $CFLAGS "$tmp/gen.c" -o "$tmp/gen"
+genok=1
+for st in 1 3 50; do
+  for prog in gen:generational integ:integrity grant_roots:grant_roots; do
+    CAPSTAN_GC_STRESS=$st CAPSTAN_GC_GEN_VERIFY=1 "$tmp/${prog%%:*}" 2>"$tmp/genv.err" | diff -q - "$ROOT/tests/gc/${prog#*:}.out" >/dev/null || { genok=0; bad "generational verify ${prog#*:} stress $st" "$(tail -2 "$tmp/genv.err")"; }
+  done
+done
+(( genok )) && ok "verification mode: GC programs pass with a minor collection checked against a full one (stress 1, 3, 50)"
+if out="$($PY "$ROOT/tests/gc/gen_verify.py" "$C" "$ROOT/runtime" "$CC" $HARDEN_FLAGS 2>&1)"; then ok "$out"; else bad "generational fault injection" "$out"; fi
+if CAPSTAN_GC_STRESS=1000 CAPSTAN_GC_GEN_VERIFY=1 "$C" build -o "$tmp/genself.c" $SRCF 2>"$tmp/genself.err" && cmp -s "$tmp/genself.c" "$tmp/self.c"; then ok "compiler output identical with every minor collection verified"; else bad "generational self-compile" "$(tail -2 "$tmp/genself.err")"; fi
+if CAPSTAN_GC_GEN=0 "$C" build -o "$tmp/nogen.c" $SRCF && cmp -s "$tmp/nogen.c" "$tmp/self.c"; then ok "compiler output identical with generational collection off"; else bad "CAPSTAN_GC_GEN=0 self-compile" "output differs"; fi
+# A program that fits under a heap limit with full collections fits with generations too:
+# the compiler, at exactly the peak heap of its full-collection self-compile.
+# The full-collection run is not exactly repeatable: the stack is scanned conservatively, so
+# what a stale word keeps alive depends on the address layout (ASLR), and a few kilobytes more
+# or less move collections. A run at the limit may then need a collection there, which must be
+# able to give back the empty pages it keeps (cap_gc_release_spares_for, GENERATIONAL-GC.md
+# section 3). Each step reports its own failure.
+genpeak="$(CAPSTAN_GC_GEN=0 CAPSTAN_GC_STATS=1 "$C" build -o "$tmp/genpeak.c" $SRCF 2>&1 >/dev/null | sed -n 's/.* peak_heap=\([0-9]*\).*/\1/p')"
+if [[ -z "$genpeak" ]]; then bad "generational heap limit" "no peak_heap from the full-collection self-compile"
+elif ! CAPSTAN_GC_GEN=0 CAPSTAN_MAX_HEAP="$genpeak" "$C" build -o "$tmp/genlim0.c" $SRCF >/dev/null 2>"$tmp/genlim0.err"; then
+  bad "generational heap limit" "limit $genpeak: full collections alone (CAPSTAN_GC_GEN=0) stopped: $(tail -1 "$tmp/genlim0.err")"
+elif ! CAPSTAN_MAX_HEAP="$genpeak" "$C" build -o "$tmp/genlim1.c" $SRCF >/dev/null 2>"$tmp/genlim1.err"; then
+  bad "generational heap limit" "limit $genpeak: generational collection stopped: $(tail -1 "$tmp/genlim1.err")"
+elif ! cmp -s "$tmp/genlim1.c" "$tmp/self.c"; then
+  bad "generational heap limit" "limit $genpeak: output differs from the compiler's own"
+else
+  ok "generational collection fits the compiler within its full-collection peak heap ($(( genpeak / 1048576 )) MiB)"
+fi
 
 section "limits"
 $PY -c "n=100000; open('$tmp/deep.cap','w').write('int main() { return ' + '('*n + '1' + ')'*n + '; }\n')"
@@ -2070,32 +2569,35 @@ section "fuzz"
 DIFF_N=60; MUT_N=3000; (( FULL )) && { DIFF_N=1000; MUT_N=50000; }
 if out="$($PY "$ROOT/tests/fuzz/gen.py" $DIFF_N "${FUZZ_SEED:-$RANDOM}" 2>&1)"; then ok "$out"; else bad "differential fuzz" "$out"; fi
 if out="$($PY "$ROOT/tests/fuzz/mutate.py" $MUT_N "${FUZZ_SEED:-$RANDOM}" 2>&1)"; then ok "$out"; else bad "mutation fuzz" "$out"; fi
+# Policy witnesses (CWE-863): the compiler's own evaluation of assert_denied against the built tests.
+WIT_N=5; (( FULL )) && WIT_N=200
+if out="$($PY "$ROOT/tests/fuzz/witness.py" $WIT_N "${FUZZ_SEED:-$RANDOM}" 2>&1)"; then ok "$out"; else bad "witness fuzz" "$out"; fi
 
 section "sanitizers"
 "$C" build -o "$tmp/ref.c" $SRCF    # reference output for this checkout's paths
 if "$CC" $SAN "$ROOT/build/stage3.c" -o "$tmp/san" 2>/dev/null; then
-  if CAPSTAN_GC_STRESS=3000 "$tmp/san" build -o "$tmp/san.c" $SRCF && cmp -s "$tmp/san.c" "$tmp/ref.c"; then ok "compiler under ASan+UBSan (with GC stress) reproduces itself"; else bad "sanitized compiler" "failed"; fi
+  if CAPSTAN_GC_STRESS=3000 "${LAUNCH[@]}" "$tmp/san" build -o "$tmp/san.c" $SRCF && cmp -s "$tmp/san.c" "$tmp/ref.c"; then ok "compiler under ASan+UBSan (with GC stress) reproduces itself"; else bad "sanitized compiler" "failed"; fi
   "$CC" $SAN "$ROOT/tests/unit/test_runtime.c" -o "$tmp/unit_san" && "$tmp/unit_san" >/dev/null && ok "runtime unit tests under ASan+UBSan" || bad "unit sanitized" "failed"
   sanfail=0
   for f in "$ROOT"/tests/accept/*.cap "$ROOT"/examples/*.cap "$ROOT"/tests/gc/integrity.cap; do
-    "$C" build -o "$tmp/s.c" "$f" >/dev/null 2>&1 && "$CC" $SAN "$tmp/s.c" -o "$tmp/s" && CAPSTAN_GC_STRESS=50 "$tmp/s" >/dev/null 2>"$tmp/serr" || { sanfail=1; bad "sanitized $(basename "$f")" "$(tail -3 "$tmp/serr")"; }
+    "$(cfor "$f")" build -o "$tmp/s.c" $(tflags "$f") "$f" >/dev/null 2>&1 && "$CC" $SAN "$tmp/s.c" -o "$tmp/s" && CAPSTAN_GC_STRESS=50 "$tmp/s" >/dev/null 2>"$tmp/serr" || { sanfail=1; bad "sanitized $(basename "$f")" "$(tail -3 "$tmp/serr")"; }
   done
   (( sanfail )) || ok "all conformance programs and examples clean under ASan+UBSan with GC stress"
   "$C" build -o "$tmp/fmtsan.c" "$ROOT/tools/fmt.cap" >/dev/null 2>&1 && "$CC" $SAN "$tmp/fmtsan.c" -o "$tmp/fmtsan" && cp "$ROOT/tests/fmt/layout.cap" $SRC "$tmp/" 2>/dev/null
-  if CAPSTAN_GC_STRESS=200 "$tmp/fmtsan" "$tmp/layout.cap" "$tmp"/{ast,lexer,parser,checker,ranges,codegen,main}.cap && cmp -s "$tmp/layout.cap" "$ROOT/tests/fmt/layout.fmt"; then ok "formatter clean under ASan+UBSan with GC stress"; else bad "sanitized formatter" "failed"; fi
+  if CAPSTAN_GC_STRESS=200 "${LAUNCH[@]}" "$tmp/fmtsan" "$tmp/layout.cap" "$tmp"/{ast,lexer,parser,checker,ranges,codegen,main}.cap && cmp -s "$tmp/layout.cap" "$ROOT/tests/fmt/layout.fmt"; then ok "formatter clean under ASan+UBSan with GC stress"; else bad "sanitized formatter" "failed"; fi
 else
   echo "  skip  sanitizers not available for $CC"
 fi
 
 section "bootstrap"
-if "$C" build -o "$tmp/self.c" $SRCF && "$CC" $CFLAGS "$tmp/self.c" -o "$tmp/self" && "$tmp/self" build -o "$tmp/self2.c" $SRCF && cmp -s "$tmp/self.c" "$tmp/self2.c"; then ok "compiler reproduces itself byte for byte"; else bad "fixpoint" "self-compilation differs"; fi
+if "$C" build -o "$tmp/self.c" $SRCF && "$CC" $CFLAGS "$tmp/self.c" -o "$tmp/self" && "${LAUNCH[@]}" "$tmp/self" build -o "$tmp/self2.c" $SRCF && cmp -s "$tmp/self.c" "$tmp/self2.c"; then ok "compiler reproduces itself byte for byte"; else bad "fixpoint" "self-compilation differs"; fi
 if "$C" check --strict --release $SRCF >"$tmp/log" 2>&1; then ok "compiler passes its own --strict --release checks"; else bad "strict" "$(head -3 "$tmp/log")"; fi
 if "$CC" $WFLAGS "$ROOT/build/stage3.c" -o "$tmp/werror" 2>"$tmp/cc"; then ok "compiler's generated C is warning-free"; else bad "compiler -Werror" "$(head -3 "$tmp/cc")"; fi
 for alt in clang gcc; do
   command -v $alt >/dev/null && [[ "$($alt --version 2>&1)" != "$($CC --version 2>&1)" ]] || continue
-  if $alt $CFLAGS "$ROOT/build/stage3.c" -o "$tmp/alt" && "$tmp/alt" build -o "$tmp/alt.c" $SRCF && cmp -s "$tmp/alt.c" "$tmp/ref.c"; then ok "compiler built with $alt reproduces itself"; else bad "$alt" "differs"; fi
+  if $alt $CFLAGS "$ROOT/build/stage3.c" -o "$tmp/alt" && "${LAUNCH[@]}" "$tmp/alt" build -o "$tmp/alt.c" $SRCF && cmp -s "$tmp/alt.c" "$tmp/ref.c"; then ok "compiler built with $alt reproduces itself"; else bad "$alt" "differs"; fi
 done
-rm -f "$tmp/s0.py"; $PY "$ROOT/bootstrap/capstan0.py" "$tmp/s1.py" $SRC && $PY "$tmp/s1.py" build -o "$tmp/s1.c" $SRCF && cmp -s "$tmp/s1.c" "$tmp/ref.c" \
+rm -f "$tmp/s0.py"; $PY "$ROOT/bootstrap/capstan0.py" "$tmp/s1.py" $SRC && "${LAUNCH[@]}" --command-words 3 $PY "$tmp/s1.py" build -o "$tmp/s1.c" $SRCF && cmp -s "$tmp/s1.c" "$tmp/ref.c" \
   && ok "stage 0 still bootstraps to the identical compiler" || bad "stage 0 bootstrap" "differs"
 
 section "examples"
@@ -2117,7 +2619,7 @@ else bad "test runner" "exit $code: $out"; fi
 
 section "fmt"
 F="$ROOT/build/capstanfmt"
-if "$C" build -o "$tmp/fmt.c" "$ROOT/tools/fmt.cap" >"$tmp/log" 2>&1 && "$CC" $WFLAGS "$tmp/fmt.c" -o "$F" 2>>"$tmp/log"; then
+if "$C" build -o "$tmp/fmt.c" "$ROOT/tools/fmt.cap" >"$tmp/log" 2>&1 && "$CC" $WFLAGS "$tmp/fmt.c" -o "$F.bin" 2>>"$tmp/log"; then
   if [[ "$(grep -c 'warning\[' "$tmp/log")" == 1 ]] && grep -q 'warning\[AUDIT\]' "$tmp/log"; then ok "formatter builds warning-free C; its single trust() is reported as AUDIT"
   else bad "fmt build" "expected exactly one AUDIT warning: $(head -3 "$tmp/log")"; fi
 else bad "fmt build" "$(head -3 "$tmp/log")"; fi
@@ -2189,13 +2691,18 @@ Linux)
     if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --native 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (native backend)" "$out"; fi
   fi
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --big 2>&1)"; then ok "${out#pass  }"; else bad "std/fs large listing" "$out"; fi
-  # The component-wise resolution that macOS uses, run here too (-DCAP_FS_FORCE_WALK).
+  # -DCAP_FS_FORCE_WALK: kept from when Linux resolved with openat2; the walk is now the only
+  # resolution on every platform (the exact-name rule needs each component), so these repeat it.
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --walk 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (component-wise resolution)" "$out"; fi
+  if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --walk --no-rename2 2>&1)"; then ok "${out#pass  } (hard-link fallback for a new file; no exchange, so write without create is refused, -15)"; else bad "std/fs host operations (no renameat2)" "$out"; fi
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --walk --sanitize 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (component-wise resolution, sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --walk --big 2>&1)"; then ok "${out#pass  }"; else bad "std/fs large listing (component-wise resolution)" "$out"; fi
+  # Faults made from outside the program (seccomp, /dev/full, a mount namespace without
+  # /dev/urandom): the runtime's status for each, or its stop. A fault that cannot be set up fails.
+  if out="$($PY "$ROOT/tests/unit/runtime_faults.py" "$ROOT" "$C" "$CC" $CFLAGS 2>&1)"; then ok "${out#pass  }"; else bad "runtime faults" "$out"; fi
   ;;
 Darwin)
-  # No openat2 or O_PATH: the C runtime resolves names one component at a time (cap_fs_walk).
+  # The C runtime resolves names one component at a time (cap_fs_walk), as on Linux.
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations" "$out"; fi
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --sanitize 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --big 2>&1)"; then ok "${out#pass  }"; else bad "std/fs large listing" "$out"; fi
@@ -2209,13 +2716,32 @@ case "$(uname -s)" in
 Linux|Darwin)
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --stage0 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (stage 0)" "$out"; fi
   if out="$($PY "$ROOT/tests/fs/fs_escape.py" "$ROOT" 2>&1)"; then ok "${out#pass  }"; else bad "directory capability escapes" "$out"; fi
+  # The root issuers and the exact-name rule (SINK-TYPES-PATHS-V0.1, C16).
+  if out="$($PY "$ROOT/tests/fs/fs_names.py" "$ROOT" 2>&1)"; then ok "${out#pass  }"; else bad "root issuers and exact names" "$out"; fi
+  # Set-ID programs get no operator root; a 0711 directory is passed through as nobody.
+  if out="$($PY "$ROOT/tests/fs/fs_privilege.py" "$ROOT" 2>&1)"; then ok "${out#pass  }"; else bad "root issuers under changed privilege" "$out"; fi
+  # Decision 18: directories reach programs only as descriptors their launcher opened.
+  if out="$($PY "$ROOT/tests/fs/fs_launch.py" "$ROOT" 2>&1)"; then ok "${out#pass  }"; else bad "preopened directories" "$out"; fi
+  ;;
+esac
+# No runtime opens a path from the command line (decision 18): the runtimes' source, on every platform.
+if out="$($PY "$ROOT/tests/unit/no_path_opens.py" "$ROOT" 2>&1)"; then ok "${out#pass  }"; else bad "no path opens from the command line" "$out"; fi
+
+section "environment capabilities (C and native backends, stage 0)"
+case "$(uname -s)" in
+Linux)
+  envnat=""; [[ "$(uname -m)" == x86_64 ]] && envnat="--native"
+  if out="$($PY "$ROOT/tests/env/env_ops.py" "$ROOT" $envnat 2>&1)"; then ok "${out#pass  }"; else bad "environment capabilities" "$out"; fi
+  ;;
+Darwin)
+  if out="$($PY "$ROOT/tests/env/env_ops.py" "$ROOT" 2>&1)"; then ok "${out#pass  }"; else bad "environment capabilities" "$out"; fi
   ;;
 esac
 
 section "lsp"
 L="$ROOT/build/capstan-lsp"
-LSP_SRC="$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,seachest_embed}.cap) $ROOT/lib/seachest/sha256.cap $ROOT/compiler/seachest_pin.cap $ROOT/tools/lsp.cap"
-if "$C" build --seachest-tests -o "$tmp/lsp.c" $LSP_SRC >"$tmp/log" 2>&1 && "$CC" $WFLAGS "$tmp/lsp.c" -o "$L" 2>>"$tmp/log"; then
+LSP_SRC="$(ls "$ROOT"/compiler/{ast,lexer,parser,checker,ranges,codegen,seachest_embed}.cap) $ROOT/lib/seachest/sha256.cap $ROOT/compiler/seachest_pin.cap $ROOT/compiler/privileged_pin.cap $ROOT/build/privileged_table.cap $ROOT/compiler/authority_production.cap $ROOT/tools/lsp.cap"
+if "$C" build -o "$tmp/lsp.c" $LSP_SRC >"$tmp/log" 2>&1 && "$CC" $WFLAGS "$tmp/lsp.c" -o "$L.bin" 2>>"$tmp/log"; then
   if [[ ! -s "$tmp/log" ]]; then ok "language server builds with no warnings and no trust(); warning-free C"; else bad "lsp build" "$(head -3 "$tmp/log")"; fi
 else bad "lsp build" "$(head -3 "$tmp/log")"; fi
 if out="$($PY "$ROOT/tests/lsp/sessions.py" "$L" 2>&1)"; then ok "$out"; else bad "lsp sessions" "$out"; fi

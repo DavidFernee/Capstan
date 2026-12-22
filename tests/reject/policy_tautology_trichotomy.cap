@@ -1,0 +1,8 @@
+// expect: grants every request whatever its arguments
+// spec: auth.policy
+// Equal, less or greater: one of the three always holds.
+struct User { int id; int level; }
+struct Doc { int owner; int level; }
+policy CanRead(User u, Doc d) { return u.id == d.owner || u.id < d.owner || u.id > d.owner; }
+test "denied" { assert_denied CanRead(new User{id: 2, level: 1}, new Doc{owner: 1, level: 3}); }
+int main() { return 0; }

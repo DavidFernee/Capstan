@@ -1,0 +1,10 @@
+// expect: env_get() reads 'PATH', which no host_env() in the program grants
+// A read of a variable no Environment grants is refused when the program is compiled (CWE-862);
+// which Environment grants it is checked when the read runs.
+void library(Environment e) {
+    if (let p = env_get(e, "PATH", 4096)) { println(escape_log(p)); }
+}
+int main() {
+    if (let e = host_env("HOME")) { library(e); }
+    return 0;
+}

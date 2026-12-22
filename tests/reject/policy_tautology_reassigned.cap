@@ -1,0 +1,12 @@
+// expect: grants every request whatever its arguments
+// spec: auth.policy
+// A bool local that is set to true before it is returned.
+struct User { int id; int level; }
+struct Doc { int owner; int level; }
+policy CanRead(User u, Doc d) {
+    bool ok = u.id == d.owner;
+    ok = true;
+    return ok;
+}
+test "denied" { assert_denied CanRead(new User{id: 2, level: 1}, new Doc{owner: 1, level: 3}); }
+int main() { return 0; }

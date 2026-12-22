@@ -1,0 +1,12 @@
+// expect-runtime: [CWE-400 prevented]
+// expect-stage0: [CWE-400 prevented]
+// env: CAPSTAN_MAX_HEAP=32M
+// spec: types.list runtime.checks
+// A size at the limit on one list (2^44) is not refused by the size check: the list is made
+// if the heap can hold it, and here it cannot, so the program stops with CWE-400 (the
+// storage limit, section 14.6) on the C backend, the native backend and stage 0 alike.
+int main() {
+    List<int> xs = new List<int>(17592186044416, 1);
+    println(int_to_str(xs.len()));
+    return 0;
+}

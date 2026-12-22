@@ -57,6 +57,14 @@ access Doc (User u, Doc d) {
   - `.has(x)` on a `Map` field (Capstan's membership test);
   - constants;
   - no calls, loops or arithmetic beyond `+` and `-` with a constant.
+- **Each condition can refuse** (David's decision of 10 December 2026; CWE-863, in every
+  build). A condition that grants every request (`true`, `w.name == w.name`, `x == y || x != y`)
+  is refused; a struct anyone may read, write or delete is not sensitive, so `true` has no
+  meaning of its own here. Because a block has no tests, the compiler finds the witness itself:
+  it evaluates the condition on symbolic arguments for every outcome of its comparisons, and for
+  an outcome that refuses constructs a request with those outcomes and evaluates the condition on
+  it concretely. A condition with no request it is seen to refuse is refused too (docs/SPEC.md,
+  "Policy analysis").
 
 ## 3. What the compiler proves
 

@@ -1,0 +1,9 @@
+// expect: error[CWE-863]: this assert_denied fails
+// spec: auth.policy auth.tests
+// A tautology no static rule sees (the outcome in which every comparison is false needs
+// a >= b >= c > a): without a witness of refusal it is refused, in every build, not only
+// with --release (David's decision of 10 December 2026).
+struct Doc { int a; int b; int c; }
+policy CanRead(Doc d) { return d.a < d.b || d.b < d.c || d.c <= d.a; }
+test "denied" { assert_denied CanRead(new Doc{a: 3, b: 2, c: 1}); }
+int main() { return 0; }

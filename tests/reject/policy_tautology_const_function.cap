@@ -1,0 +1,9 @@
+// expect: grants every request whatever its arguments
+// spec: auth.policy
+// A call to a function that only returns true is the constant true.
+struct User { int id; int level; }
+struct Doc { int owner; int level; }
+bool yes(User u) { return true; }
+policy CanRead(User u, Doc d) { return yes(u) || d.owner == 0; }
+test "denied" { assert_denied CanRead(new User{id: 2, level: 1}, new Doc{owner: 1, level: 3}); }
+int main() { return 0; }

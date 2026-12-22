@@ -1,0 +1,18 @@
+// expect-runtime: integer overflow in + [CWE-190 prevented]
+// expect-stage0: integer overflow in + [CWE-190 prevented]
+// spec: compiler.ranges runtime.checks
+// A recursive sum whose base case returns a parameter: the result is not bounded by a
+// small multiple of hi - lo, so the final + keeps its check. Four leaves of about 2^62 add
+// up past the largest int, and the program stops.
+int grow(int lo, int hi) {
+    if (hi - lo == 1) { return hi; }
+    int mid = lo + (hi - lo) / 2;
+    return grow(lo, mid) + grow(mid, hi);
+}
+
+int main() {
+    println(int_to_str(grow(0, 4)));
+    int big = 4611686018427387904;
+    println(int_to_str(grow(big, big + 4)));
+    return 0;
+}

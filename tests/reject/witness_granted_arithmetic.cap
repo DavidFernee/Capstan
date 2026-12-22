@@ -1,0 +1,13 @@
+// expect: this assert_denied fails
+// spec: auth.policy auth.tests modes
+// flags: --release
+// Checked arithmetic: 2 + 3 * 2 - 1 is 7, 7 / 2 is 3, 7 % 2 is 1, -2 is less than 0.
+struct User { int id; int level; }
+policy CanRead(User u, int want) {
+    int got = u.id + u.level * 2 - 1;
+    return got == want && got / 2 == 3 && got % 2 == 1 && -u.id < 0;
+}
+test "denied" {
+    assert_denied CanRead(new User{id: 2, level: 3}, 7);
+}
+int main() { return 0; }

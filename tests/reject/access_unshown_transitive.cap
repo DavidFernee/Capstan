@@ -1,0 +1,12 @@
+// expect: error[CWE-863]: access Doc.read is not shown to refuse a request
+// spec: auth.policy
+// a < b, b < c or c <= a always holds: the outcomes in which every comparison is false need
+// a >= b >= c > a, which no request has. The compiler finds no request the clause refuses.
+sensitive struct Doc { int a; int b; int c; }
+struct User { int id; }
+access Doc(User u, Doc d) {
+    read: d.a < d.b || d.b < d.c || d.c <= d.a;
+    write: u.id == d.a;
+    delete: false;
+}
+int main() { return 0; }

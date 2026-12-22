@@ -1,0 +1,13 @@
+// expect: this assert_denied fails
+// spec: auth.policy auth.tests modes
+// flags: --release
+// Multiplication is evaluated while both factors are within 3037000499 of zero, the largest
+// magnitude whose square fits in 64 bits, boundaries included: the policy is granted.
+struct User { int a; int b; }
+policy CanRead(User u) {
+    return u.a * u.b == -9223372030926249001 && u.b * u.a == -9223372030926249001;
+}
+test "denied" {
+    assert_denied CanRead(new User{a: 3037000499, b: -3037000499});
+}
+int main() { return 0; }

@@ -91,7 +91,8 @@ References cannot be compared with `==` or `!=` (§13.8).
 ## 6.7 List types
 
 A value of `List<T>` is a reference to a *list*: a sequence of values of type `T`, numbered
-from 0, whose length may change. `new List<T>()` creates an empty list. The operations on lists
+from 0, whose length may change. `new List<T>()` creates an empty list, and `new List<T>(n, v)`
+a list of `n` elements, each `v` (§13.4). The operations on lists
 are indexing (§13.4), assignment to an element (§12.3) and the methods of §14.3.
 
 ## 6.8 Map types

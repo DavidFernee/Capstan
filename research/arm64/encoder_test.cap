@@ -1,0 +1,397 @@
+// A0/A1 tests, compiled with encoder.cap and bytes.cap by the native compiler:
+//   capstanc-native native -o a64_test --rt lib/native/rt.cap \
+//       research/arm64/encoder.cap research/arm64/bytes.cap research/arm64/encoder_test.cap
+// Exit status 0 means every check passed; each failure prints its identifier.
+
+struct A64Tally { int failures; }
+
+void a64_check(A64Tally t, bool ok, string id) {
+    if (!ok) {
+        println($"FAIL {id}");
+        t.failures += 1;
+    }
+}
+
+bool a64_expect(A64Insn? actual, int expected) {
+    if (let insn = actual) { return a64_word_of(insn) == expected; }
+    return false;
+}
+
+bool a64_reject(A64Insn? actual) {
+    if (let _insn = actual) { return false; }
+    return true;
+}
+
+bool a64_word(A64Insn? actual) {
+    if (let insn = actual) { return a64_word_of(insn) >= 0 && a64_word_of(insn) <= 0xFFFFFFFF; }
+    return false;
+}
+
+int a64_get(A64Insn? actual) {
+    if (let insn = actual) { return a64_word_of(insn); }
+    return -1;
+}
+
+bool a64_expect_int(int? actual, int expected) {
+    if (let v = actual) { return v == expected; }
+    return false;
+}
+
+bool a64_none(int? actual) {
+    if (let _v = actual) { return false; }
+    return true;
+}
+
+
+// ---- The 19 original vectors (9 positive, 10 negative), unchanged. ----
+void a64_original_vectors(A64Tally t) {
+    a64_check(t, a64_expect(a64_movz(0, 42, 0), 0xd2800540), "v01 movz x0,#42");
+    a64_check(t, a64_expect(a64_movz(30, 65535, 48), 0xd2fffffe), "v02 movz x30,#65535,lsl#48");
+    a64_check(t, a64_expect(a64_adds(0, 1, 2), 0xab020020), "v03 adds x0,x1,x2");
+    a64_check(t, a64_expect(a64_subs(0, 1, 2), 0xeb020020), "v04 subs x0,x1,x2");
+    a64_check(t, a64_expect(a64_bvs(-4), 0x54ffffe6), "v05 b.vs .-4");
+    a64_check(t, a64_expect(a64_bvs(4), 0x54000026), "v06 b.vs .+4");
+    a64_check(t, a64_expect(a64_bvs(-1048576), 0x54800006), "v07 b.vs .-1048576");
+    a64_check(t, a64_expect(a64_bvs(1048572), 0x547fffe6), "v08 b.vs .+1048572");
+    a64_check(t, a64_expect(a64_ret(30), 0xd65f03c0), "v09 ret x30");
+    a64_check(t, a64_reject(a64_movz(31, 0, 0)), "v10 movz rd=31");
+    a64_check(t, a64_reject(a64_movz(0, 65536, 0)), "v11 movz imm=65536");
+    a64_check(t, a64_reject(a64_movz(0, -1, 0)), "v12 movz imm=-1");
+    a64_check(t, a64_reject(a64_movz(0, 0, 8)), "v13 movz shift=8");
+    a64_check(t, a64_reject(a64_adds(-1, 1, 2)), "v14 adds rd=-1");
+    a64_check(t, a64_reject(a64_subs(0, 31, 2)), "v15 subs rn=31");
+    a64_check(t, a64_reject(a64_bvs(2)), "v16 b.vs delta=2");
+    a64_check(t, a64_reject(a64_bvs(1048576)), "v17 b.vs delta=2^20");
+    a64_check(t, a64_reject(a64_bvs(-1048580)), "v18 b.vs delta=-2^20-4");
+    a64_check(t, a64_reject(a64_ret(31)), "v19 ret x31");
+}
+
+// ---- Boundaries, including the int extremes (no input may trap). ----
+void a64_boundaries(A64Tally t) {
+    int maxi = 0x7FFFFFFFFFFFFFFF;
+    int mini = 0x8000000000000000;
+    List<int> bad = new List<int>();
+    bad.push(mini); bad.push(-32); bad.push(-1); bad.push(31); bad.push(32); bad.push(maxi);
+    for (int i = 0; i < bad.len(); i += 1) {
+        int r = bad[i];
+        a64_check(t, a64_reject(a64_movz(r, 0, 0)), $"b movz rd={r}");
+        a64_check(t, a64_reject(a64_adds(r, 0, 0)), $"b adds rd={r}");
+        a64_check(t, a64_reject(a64_adds(0, r, 0)), $"b adds rn={r}");
+        a64_check(t, a64_reject(a64_adds(0, 0, r)), $"b adds rm={r}");
+        a64_check(t, a64_reject(a64_subs(r, 0, 0)), $"b subs rd={r}");
+        a64_check(t, a64_reject(a64_subs(0, r, 0)), $"b subs rn={r}");
+        a64_check(t, a64_reject(a64_subs(0, 0, r)), $"b subs rm={r}");
+        a64_check(t, a64_reject(a64_ret(r)), $"b ret rn={r}");
+    }
+    List<int> badimm = new List<int>();
+    badimm.push(mini); badimm.push(-1); badimm.push(65536); badimm.push(maxi);
+    for (int i = 0; i < badimm.len(); i += 1) {
+        a64_check(t, a64_reject(a64_movz(0, badimm[i], 0)), $"b movz imm={badimm[i]}");
+    }
+    List<int> badshift = new List<int>();
+    badshift.push(mini); badshift.push(-16); badshift.push(1); badshift.push(15); badshift.push(17);
+    badshift.push(47); badshift.push(64); badshift.push(maxi);
+    for (int i = 0; i < badshift.len(); i += 1) {
+        a64_check(t, a64_reject(a64_movz(0, 0, badshift[i])), $"b movz shift={badshift[i]}");
+    }
+    List<int> baddelta = new List<int>();
+    baddelta.push(mini); baddelta.push(-1048577); baddelta.push(-1048580); baddelta.push(-3);
+    baddelta.push(-2); baddelta.push(-1); baddelta.push(1); baddelta.push(2); baddelta.push(3);
+    baddelta.push(1048573); baddelta.push(1048574); baddelta.push(1048575); baddelta.push(1048576);
+    baddelta.push(maxi);
+    for (int i = 0; i < baddelta.len(); i += 1) {
+        a64_check(t, a64_reject(a64_bvs(baddelta[i])), $"b bvs delta={baddelta[i]}");
+    }
+    a64_check(t, a64_expect(a64_movz(0, 0, 0), 0xD2800000), "b movz x0,#0");
+    a64_check(t, a64_expect(a64_movz(0, 0, 16), 0xD2A00000), "b movz x0,#0,lsl#16");
+    a64_check(t, a64_expect(a64_movz(0, 0, 32), 0xD2C00000), "b movz x0,#0,lsl#32");
+    a64_check(t, a64_expect(a64_movz(0, 0, 48), 0xD2E00000), "b movz x0,#0,lsl#48");
+    // A zero displacement (a branch to itself, and the placeholder's word) is refused.
+    a64_check(t, a64_reject(a64_bvs(0)), "b bvs 0 refused");
+    a64_check(t, a64_expect(a64_ret(0), 0xD65F0000), "b ret x0");
+    a64_check(t, a64_expect(a64_adds(30, 30, 30), 0xAB1E03DE), "b adds x30,x30,x30");
+    a64_check(t, a64_expect(a64_subs(30, 30, 30), 0xEB1E03DE), "b subs x30,x30,x30");
+}
+
+// ---- Properties: exhaustive decode round trips over the whole valid domain. ----
+void a64_properties(A64Tally t) {
+    // ADDS/SUBS: every (rd, rn, rm) in 0..30^3 decodes back; fixed bits and range hold.
+    for (int rd = 0; rd <= 30; rd += 1) {
+        for (int rn = 0; rn <= 30; rn += 1) {
+            for (int rm = 0; rm <= 30; rm += 1) {
+                int a = a64_get(a64_adds(rd, rn, rm));
+                int s = a64_get(a64_subs(rd, rn, rm));
+                bool okA = a >= 0 && (a & 0xFFE0FC00) == 0xAB000000 && (a & 31) == rd
+                    && ((a >> 5) & 31) == rn && ((a >> 16) & 31) == rm;
+                bool okS = s >= 0 && (s & 0xFFE0FC00) == 0xEB000000 && (s & 31) == rd
+                    && ((s >> 5) & 31) == rn && ((s >> 16) & 31) == rm;
+                if (!okA || !okS) { a64_check(t, false, $"p adds/subs {rd},{rn},{rm}"); }
+            }
+        }
+    }
+    // MOVZ: every imm16 and shift for x0 and x30; every register at each shift with imm 0x5A5A.
+    for (int shift = 0; shift <= 48; shift += 16) {
+        for (int imm = 0; imm <= 65535; imm += 1) {
+            int w0 = a64_get(a64_movz(0, imm, shift));
+            int w30 = a64_get(a64_movz(30, imm, shift));
+            bool ok0 = w0 >= 0 && (w0 & 0xFF800000) == 0xD2800000 && ((w0 >> 21) & 3) == shift / 16
+                && ((w0 >> 5) & 0xFFFF) == imm && (w0 & 31) == 0;
+            bool ok30 = w30 == (w0 | 30);
+            if (!ok0 || !ok30) { a64_check(t, false, $"p movz imm={imm} shift={shift}"); }
+        }
+        for (int rd = 0; rd <= 30; rd += 1) {
+            int w = a64_get(a64_movz(rd, 0x5A5A, shift));
+            if (w < 0 || (w & 31) != rd || ((w >> 5) & 0xFFFF) != 0x5A5A) {
+                a64_check(t, false, $"p movz rd={rd} shift={shift}");
+            }
+        }
+    }
+    // B.VS: every encodable displacement; sign-extended imm19 * 4 recovers delta.
+    for (int delta = -1048576; delta <= 1048572; delta += 4) {
+        if (delta == 0) { continue; }
+        int w = a64_get(a64_bvs(delta));
+        int imm19 = (w >> 5) & 0x7FFFF;
+        if (imm19 >= 0x40000) { imm19 -= 0x80000; }
+        if (w < 0 || (w & 0xFF00001F) != 0x54000006 || imm19 * 4 != delta) {
+            a64_check(t, false, $"p bvs delta={delta}");
+        }
+    }
+    // B.VS: every non-multiple of 4 near both limits and zero is rejected.
+    for (int d = -1048600; d <= 1048600; d += 1) {
+        bool inner = d > -1048560 && d < -16;
+        bool inner2 = d > 16 && d < 1048560;
+        if (!inner && !inner2) {
+            bool valid = d >= -1048576 && d <= 1048572 && d % 4 == 0 && d != 0;
+            if (valid != a64_word(a64_bvs(d))) { a64_check(t, false, $"p bvs domain d={d}"); }
+        }
+    }
+    // RET: every register.
+    for (int rn = 0; rn <= 30; rn += 1) {
+        if (!a64_expect(a64_ret(rn), 0xD65F0000 | (rn << 5))) { a64_check(t, false, $"p ret {rn}"); }
+    }
+}
+
+// ---- A1: little-endian emission into an opaque, bounded buffer. ----
+
+// Every word of `c`, read back; used to show that a rejected call changed nothing.
+List<int> a64_words(A64Code c) {
+    List<int> out = new List<int>();
+    for (int at = 0; at < a64_code_len(c); at += 4) {
+        if (let w = a64_read_word(c, at)) { out.push(w); } else { out.push(-1); }
+    }
+    return out;
+}
+
+bool a64_same(List<int> a, List<int> b) {
+    if (a.len() != b.len()) { return false; }
+    for (int i = 0; i < a.len(); i += 1) { if (a[i] != b[i]) { return false; } }
+    return true;
+}
+
+bool a64_add(A64Code c, A64Insn? insn) {
+    if (let i = insn) { return a64_append(c, i); }
+    return false;
+}
+
+void a64_emission(A64Tally t) {
+    // Only a positive multiple of 4 is a limit.
+    List<int> badlimit = new List<int>();
+    badlimit.push(0x8000000000000000); badlimit.push(-4); badlimit.push(0); badlimit.push(1);
+    badlimit.push(3); badlimit.push(6); badlimit.push(19); badlimit.push(0x7FFFFFFFFFFFFFFF);
+    for (int i = 0; i < badlimit.len(); i += 1) {
+        if (let _c = a64_code(badlimit[i])) { a64_check(t, false, $"e code limit={badlimit[i]} accepted"); }
+    }
+    if (let _c = a64_code(0x7FFFFFFFFFFFFFFC)) { } else { a64_check(t, false, "e code limit MAX-3 refused"); }
+
+    if (let c = a64_code(16)) {
+        a64_check(t, a64_code_len(c) == 0, "e new buffer empty");
+        a64_check(t, a64_add(c, a64_movz(0, 42, 0)), "e append movz x0,#42");
+        a64_check(t, a64_add(c, a64_adds(0, 1, 2)), "e append adds");
+        a64_check(t, a64_add(c, a64_bvs(-8)), "e append b.vs .-8");
+        a64_check(t, a64_add(c, a64_ret(30)), "e append ret to exactly the limit");
+        a64_check(t, a64_expect_int(a64_read_word(c, 0), 0xD2800540), "e read 0");
+        a64_check(t, a64_expect_int(a64_read_word(c, 4), 0xAB020020), "e read 4");
+        a64_check(t, a64_expect_int(a64_read_word(c, 8), 0x54FFFFC6), "e read 8");
+        a64_check(t, a64_expect_int(a64_read_word(c, 12), 0xD65F03C0), "e read 12");
+        if (let b = a64_bytes(c)) {
+            a64_check(t, b.len() == 16, "e bytes length");
+            a64_check(t, b[0] == 0x40 && b[1] == 0x05 && b[2] == 0x80 && b[3] == 0xD2,
+                "e movz bytes 40 05 80 d2 (little-endian)");
+            a64_check(t, b[12] == 0xC0 && b[13] == 0x03 && b[14] == 0x5F && b[15] == 0xD6,
+                "e ret x30 bytes c0 03 5f d6");
+            b[0] = 0;
+            b.push(0);
+            a64_check(t, a64_expect_int(a64_read_word(c, 0), 0xD2800540) && a64_code_len(c) == 16,
+                "e changing the copy leaves the buffer unchanged");
+        } else {
+            a64_check(t, false, "e bytes of a finished buffer");
+        }
+
+        // Failure atomicity: every rejected call leaves the buffer identical.
+        List<int> before = a64_words(c);
+        a64_check(t, !a64_add(c, a64_movz(0, 0, 0)), "e reject append to full buffer");
+        if (let _at = a64_append_bvs_placeholder(c)) { a64_check(t, false, "e placeholder into full buffer"); }
+        a64_check(t, a64_code_pending(c) == 0, "e full buffer has no pending placeholder");
+        a64_check(t, a64_same(a64_words(c), before), "e full buffer unchanged");
+
+        // read_word rejects misaligned and out-of-range offsets.
+        a64_check(t, a64_none(a64_read_word(c, -4)), "e read -4");
+        a64_check(t, a64_none(a64_read_word(c, 2)), "e read misaligned");
+        a64_check(t, a64_none(a64_read_word(c, 16)), "e read past end");
+        a64_check(t, a64_none(a64_read_word(c, 0x7FFFFFFFFFFFFFFC)), "e read MAX");
+        a64_check(t, a64_none(a64_read_word(c, 0x8000000000000000)), "e read MIN");
+    } else {
+        a64_check(t, false, "e code limit 16 refused");
+    }
+
+    if (let small = a64_code(4)) {
+        a64_check(t, a64_add(small, a64_ret(0)), "e limit 4 fits one word");
+        a64_check(t, !a64_add(small, a64_ret(0)), "e limit 4 refuses second word");
+        a64_check(t, a64_code_len(small) == 4, "e limit 4 length");
+    } else {
+        a64_check(t, false, "e code limit 4 refused");
+    }
+    if (let empty = a64_code(4)) {
+        a64_check(t, a64_none(a64_read_word(empty, 0)), "e read empty");
+        if (let b = a64_bytes(empty)) { a64_check(t, b.len() == 0, "e empty bytes"); }
+        else { a64_check(t, false, "e bytes of empty buffer"); }
+    }
+
+    // Property: emit-then-read round trip over 4096 encoder words of every form.
+    if (let rt = a64_code(4 * 4096)) {
+        List<int> expected = new List<int>();
+        for (int i = 0; i < 4096; i += 1) {
+            A64Insn? insn = a64_movz(i % 31, (i * 40503) % 65536, 16 * (i % 4));
+            if (i % 4 == 1) { insn = a64_adds(i % 31, (i / 31) % 31, (i * 7) % 31); }
+            if (i % 4 == 2) { insn = a64_subs((i * 3) % 31, i % 31, (i / 7) % 31); }
+            if (i % 8 == 3) { insn = a64_bvs(4 * ((i * 977) % 262144 - 131072) + 4); }
+            expected.push(a64_get(insn));
+            if (!a64_add(rt, insn)) { a64_check(t, false, $"e round trip append {i}"); }
+        }
+        for (int i = 0; i < 4096; i += 1) {
+            if (!a64_expect_int(a64_read_word(rt, 4 * i), expected[i])) {
+                a64_check(t, false, $"e round trip read {i}");
+            }
+        }
+        a64_check(t, !a64_add(rt, a64_ret(0)), "e round trip buffer at limit");
+    }
+}
+
+// Fill `c` with MOVZ words up to its limit, with B.VS placeholders at the offsets
+// in `holes`. The caller checks the resulting length and pending count.
+void a64_fill(A64Code c, int words, List<int> holes) {
+    for (int i = 0; i < words; i += 1) {
+        bool hole = false;
+        for (int h = 0; h < holes.len(); h += 1) { if (holes[h] == 4 * i) { hole = true; } }
+        if (hole) {
+            if (let _at = a64_append_bvs_placeholder(c)) { } else { return; }
+        } else if (!a64_add(c, a64_movz(i % 31, i % 65536, 0))) {
+            return;
+        }
+    }
+}
+
+// ---- A1: branch fixups. ----
+void a64_fixups(A64Tally t) {
+    if (let c = a64_code(32)) {
+        if (let d = a64_code(32)) {
+            if (let big = a64_code(4 * 262146)) {
+                a64_fixups_in(t, c, d, big);
+                return;
+            }
+        }
+    }
+    a64_check(t, false, "f buffers created");
+}
+
+void a64_fixups_in(A64Tally t, A64Code c, A64Code d, A64Code big) {
+    // Forward and backward resolution; neighbouring words untouched.
+    List<int> holes = new List<int>();
+    holes.push(8); holes.push(20);
+    a64_fill(c, 8, holes);
+    a64_check(t, a64_code_len(c) == 32 && a64_code_pending(c) == 2, "f buffer built, two pending");
+    a64_check(t, a64_expect_int(a64_read_word(c, 8), 0x54000006), "f placeholder word");
+    if (let _b = a64_bytes(c)) { a64_check(t, false, "f bytes published with placeholders pending"); }
+    List<int> before = a64_words(c);
+    a64_check(t, a64_patch_bvs(c, 8, 28), "f patch forward +20");
+    a64_check(t, a64_expect_int(a64_read_word(c, 8), a64_get(a64_bvs(20))), "f forward word");
+    if (let _b = a64_bytes(c)) { a64_check(t, false, "f bytes published with one placeholder pending"); }
+    a64_check(t, a64_patch_bvs(c, 20, 0), "f patch backward -20");
+    a64_check(t, a64_expect_int(a64_read_word(c, 20), a64_get(a64_bvs(-20))), "f backward word");
+    a64_check(t, a64_code_pending(c) == 0, "f nothing pending");
+    List<int> after = a64_words(c);
+    for (int i = 0; i < after.len(); i += 1) {
+        if (i != 2 && i != 5 && after[i] != before[i]) { a64_check(t, false, $"f neighbour word {i} changed"); }
+    }
+    if (let b = a64_bytes(c)) { a64_check(t, b.len() == 32, "f bytes once resolved"); }
+    else { a64_check(t, false, "f bytes refused once resolved"); }
+
+    // Every rejection leaves the buffer identical.
+    List<int> holes2 = new List<int>();
+    holes2.push(12);
+    a64_fill(d, 8, holes2);
+    a64_check(t, a64_add(d, a64_bvs(-4)) == false, "f buffer d is full");
+    List<int> snap = a64_words(d);
+    a64_check(t, !a64_patch_bvs(c, 8, 0), "f refuse re-patch of resolved branch");
+    a64_check(t, !a64_patch_bvs(d, 0, 4), "f refuse non-branch (movz)");
+    a64_check(t, !a64_patch_bvs(d, 12, 12), "f refuse zero displacement");
+    a64_check(t, !a64_patch_bvs(d, 12, 2), "f refuse misaligned target");
+    a64_check(t, !a64_patch_bvs(d, 13, 0), "f refuse misaligned site");
+    a64_check(t, !a64_patch_bvs(d, 12, -4), "f refuse negative target");
+    a64_check(t, !a64_patch_bvs(d, -4, 0), "f refuse negative site");
+    a64_check(t, !a64_patch_bvs(d, 12, 32), "f refuse target at end of buffer");
+    a64_check(t, !a64_patch_bvs(d, 32, 0), "f refuse site past end");
+    a64_check(t, !a64_patch_bvs(d, 12, 0x7FFFFFFFFFFFFFFC), "f refuse target MAX");
+    a64_check(t, !a64_patch_bvs(d, 0x7FFFFFFFFFFFFFFC, 0), "f refuse site MAX");
+    a64_check(t, !a64_patch_bvs(d, 0x8000000000000000, 0), "f refuse site MIN");
+    a64_check(t, a64_same(a64_words(d), snap) && a64_code_pending(d) == 1,
+        "f rejected patches leave buffer unchanged");
+    // A resolved B.VS appended from the encoder is not a placeholder and cannot be redirected.
+    if (let e = a64_code(16)) {
+        a64_check(t, a64_add(e, a64_ret(0)) && a64_add(e, a64_bvs(-4)), "f resolved b.vs appended");
+        a64_check(t, !a64_patch_bvs(e, 4, 0), "f refuse redirect of encoder b.vs");
+        a64_check(t, a64_expect_int(a64_read_word(e, 4), 0x54FFFFE6), "f encoder b.vs unchanged");
+    }
+    // A placeholder can be patched only in its own buffer.
+    if (let other = a64_code(32)) {
+        for (int i = 0; i < 4; i += 1) { a64_add(other, a64_ret(i)); }
+        a64_check(t, !a64_patch_bvs(other, 12, 0), "f refuse a site pending only in another buffer (d at 12)");
+    }
+
+    // Range limits: a 1 MiB + 8 byte buffer, placeholders at the ends.
+    int words = 262146;
+    int last = 4 * (words - 1);
+    List<int> ends = new List<int>();
+    ends.push(0); ends.push(last - 4); ends.push(last);
+    a64_fill(big, words, ends);
+    a64_check(t, a64_code_len(big) == 4 * words && a64_code_pending(big) == 3, "f big buffer built");
+    List<int> bigsnap = a64_words(big);
+    // last - 4 = 2^20 exactly, so offset 0 is the furthest backward reach from last - 4.
+    a64_check(t, !a64_patch_bvs(big, last, 0), "f refuse backward -2^20-4");
+    a64_check(t, !a64_patch_bvs(big, 0, last), "f refuse forward beyond +2^20-4");
+    a64_check(t, a64_same(a64_words(big), bigsnap) && a64_code_pending(big) == 3,
+        "f out-of-range rejections leave buffer unchanged");
+    a64_check(t, a64_patch_bvs(big, last - 4, 0), "f backward exactly -2^20");
+    a64_check(t, a64_expect_int(a64_read_word(big, last - 4), 0x54800006), "f backward limit word");
+    a64_check(t, a64_patch_bvs(big, 0, 1048572), "f forward exactly +2^20-4");
+    a64_check(t, a64_expect_int(a64_read_word(big, 0), 0x547FFFE6), "f forward limit word");
+    if (let _b = a64_bytes(big)) { a64_check(t, false, "f big bytes published with one pending"); }
+    a64_check(t, a64_patch_bvs(big, last, last - 8), "f last placeholder resolved");
+    if (let b = a64_bytes(big)) { a64_check(t, b.len() == 4 * words, "f big bytes once resolved"); }
+    else { a64_check(t, false, "f big bytes refused once resolved"); }
+}
+
+int main() {
+    A64Tally t = new A64Tally{failures: 0};
+    a64_original_vectors(t);
+    a64_boundaries(t);
+    a64_properties(t);
+    a64_emission(t);
+    a64_fixups(t);
+    if (t.failures != 0) {
+        println($"arm64 A0/A1: {t.failures} check(s) failed");
+        return 1;
+    }
+    println("arm64 A0/A1: all checks passed");
+    return 0;
+}

@@ -11,6 +11,13 @@ python3 -I tools/merge_train/merge_train.py --dry-run              # also trial-
 python3 -I tools/merge_train/merge_train.py --batch 6              # act (one step per run)
 ```
 
+**Dependency:** PyYAML, pinned by hash in `tools/merge_train/requirements.txt`, to read workflow
+triggers. Install it into a virtual environment (`python3 -m venv .venv-mt && .venv-mt/bin/pip
+install --require-hashes --only-binary :all: -r tools/merge_train/requirements.txt`) and run the
+tool with `.venv-mt/bin/python -I`. Without it the tool still runs but waives no macOS job (it
+cannot tell whether `main` could test it). CI installs it on every platform and `tests/run.sh`
+runs the tests with the interpreter in `CAPSTAN_MERGE_TRAIN_PY` (default `python3`).
+
 Tests: `tests/unit/merge_train_tests.py`, which `tests/run.sh` runs. They use a fake GitHub and
 real git repositories in a temporary directory, and need no network.
 
@@ -26,11 +33,18 @@ A pull request is eligible when it meets all of the following:
   *not to merge* or *on hold* anywhere in the body, or David's own comment asking to hold or
   wait. A later comment from David saying go ahead releases his hold.
 - The approving session has approved it: a comment from `DavidFernee` that starts with
-  `**Claude (review session):**` and contains `OK to merge at <sha>`, with the full
+  `**Claude (review session):**` and has a line that says exactly `OK to merge at <sha>` (the rest
+  of the first line after the name, or a line of its own; optionally in backticks, with a full
+  stop; lines in fenced code blocks don't count), with the full
   40-character SHA. (Until 9 December 2026 the approver was the native-path lead session. David
   then gave one session all work on the repository and every merge, recorded on #25 (the coordination issue until 9 December 2026; #1033 continues it), so that
-  session reviews each pull request and approves it by commit.) The latest approval counts. A later comment from the lead withdrawing approval
-  cancels it.
+  session reviews each pull request and approves it by commit.) Each later lead comment replaces what came before:
+  - one that matches the withdrawal pattern anywhere withdraws (shown as "withdrawn by comment
+    <id>"). The pattern stays broad on purpose: a false match only holds the pull request, with
+    its reason shown;
+  - one that names `OK to merge at <sha>` only in another form approves nothing and cancels the
+    earlier approval ("approval not in the anchored form"), so an older approval never stands in
+    for a newer one written wrongly.
 - The approval covers the head. The head is either the approved commit itself, or every commit on
   the branch's first-parent line after the approval is a merge of `main` into the branch that adds
   nothing of its own. Its second parent must already be on `main`, and its tree must be exactly
@@ -46,6 +60,37 @@ A pull request is eligible when it meets all of the following:
 
 Candidates ride oldest approval first, at most `--batch` to a train (default 6, at most 8).
 
+## The full suite: a train runs exactly what the nightly runs
+
+David, 20 December 2026: "We're not to make the nightly red again." A train pull request
+(`train/*`) runs `ci`'s full run, the same jobs, inputs and runner images as the nightly
+(`tests/run.sh --full`, unsharded): `test (ubuntu-latest, gcc, all)`,
+`test (ubuntu-latest, clang, all)` and `test (macos-latest, clang, all)`. One condition in
+`.github/workflows/ci.yml` decides a full run for the schedule, for trains and for a
+`workflow_dispatch` with `full: true`, and `tests/unit/run_shards.py` checks that it is the same
+at every place, with nothing decided by the schedule event alone. The tool lands a train only when
+all three jobs completed with `success` on the train's exact head (`full_suite_state`). It judges
+every attempt of each job on that head (the check runs fetched with `filter=all`, not GitHub's
+default, which shows only the latest attempt): an attempt that ended in `failure`, `timed_out`,
+`action_required` or any other conclusion but `success`, `cancelled` or `skipped` fails the train
+even if a re-run later passed (decision 18), and is named when the train is blamed. Only a
+cancelled attempt may be superseded by a later success. A pending one is waited for. A cancelled
+one is re-run, at most twice, and never waived under the macOS capacity rule below, which still
+covers other workflows' macOS jobs. A skipped attempt, or a job that never ran once every other
+check has finished, closes the train without blaming anyone and is reported on #1033, rather than
+being waited for. A platform's gate job (`test (<os>, <cc>)`) never stands in for its full-suite
+job.
+
+A full run takes about as long as the nightly's slowest job: 2¾ to 4¾ hours of wall time per
+train on the hosted runners (December 2026), on each of the three platforms in parallel.
+
+**Direct merges follow the same rule.** A pull request merged outside a train (one that changes
+`.github/workflows/`, which David merges himself) needs the full suite green on the commit that
+lands. Dispatch `ci` with `full: true` on the pull request's branch, once it is up to date with
+`main` (`gh api repos/DavidFernee/Capstan/actions/workflows/ci.yml/dispatches -f ref=<branch>
+-f 'inputs[full]=true'`). Merge only when its three `test (…, all)` jobs passed on that exact head, and
+only if `main` has not moved since; if it has, merge `main` in and run it again.
+
 ## One run
 
 Each run takes one step:
@@ -60,14 +105,17 @@ Each run takes one step:
 | failed, several members | close it. The next train carries the first half (bisection), and the rest rejoin later in the usual order. |
 | failed, one member | the failure is that pull request's. Comment on it with the failing checks (and a marker that keeps it out until its head changes or the lead approves it again), tell #25, and close the train. |
 | only cancelled jobs | re-run them, at most twice, then wait |
-| everything passed except macOS jobs GitHub never started (below), and macOS is known good on `main` | land it with a `Macos-Owed:` trailer in the merge commit, tell #1033, and stop: no train is built or landed until macOS has passed on `main` |
+| full suite (`test (…, all)` on all three platforms) not yet green on the head, though every other check is | wait; re-run it if cancelled (never waived); close it, blaming no one, if a job was skipped or never ran; fail it if any attempt failed, even one re-run to green |
+| everything passed except macOS jobs GitHub never started of a workflow other than `ci`'s full suite (below), and macOS is known good on `main` | land it with a `Macos-Owed:` trailer in the merge commit, tell #1033, and stop: no train is built or landed until macOS has passed on `main` |
 
 **macOS runner capacity** (David's rule of 10 December 2026). GitHub sometimes never starts a
 macOS job: no hosted runner acquires it, and after a while it ends `cancelled`. A train may land
-when the only jobs that did not pass are such macOS jobs, of any workflow (`ci`'s `test (macos-…,
-<cc>, <shard>)`, anchor-smoke's `anchor (macos-latest, clang)`, portable-assurance's `portable
+when the only jobs that did not pass are such macOS jobs, of any workflow other than `ci`'s full
+suite (anchor-smoke's `anchor (macos-latest, clang)`, portable-assurance's `portable
 (macos-latest, clang)`), and every Linux job and every other check passed on the train's exact
-commit. The per-platform gates `test (<os>, <cc>)` fail (or are cancelled with the gate matrix)
+commit. Since 20 December 2026 `test (macos-latest, clang, all)` is never waived: it is re-run,
+and the train waits (above). On `main`, whose push runs are sharded, the rule below still reads
+`ci`'s `test (macos-…, <cc>, <shard>)` jobs. The per-platform gates `test (<os>, <cc>)` fail (or are cancelled with the gate matrix)
 whenever any shard did not pass, so they are set aside with the shards they reflect.
 
 - *Strict detection.* A job counts only if its check run is `cancelled`, its Actions job
@@ -126,6 +174,21 @@ whenever any shard did not pass, so they are set aside with the shards they refl
 - *`main`'s tip.* Each run also looks at `main`'s tip. macOS jobs GitHub never started there are
   re-run one by one (at most twice; if spent or every request is refused, reported once), and a
   macOS job that ran and failed there is reported once. Either holds all trains until macOS passes.
+  Every workflow counts, whatever event started its run (the nightly full `ci` run holds like its
+  push run; `release.yml` and any workflow not known to the tool count too), except the
+  measurement workflows in `SET_ASIDE`: today only `seachest-entropy.yml`, whose statistical
+  tests can fail on a runner's hardware whatever the code. Its runs are set aside, logged and never
+  re-run, and only when positively identified: GitHub Actions' check run (app `github-actions`)
+  whose details URL names a run that the full listing of the commit's workflow runs shows with
+  the tip's head sha, the check run's own check suite and a path in `SET_ASIDE`. A run that cannot
+  be identified that way, or a listing that cannot be read, is kept (and holds); a never-started
+  macOS job that could not be identified is not re-run on a guess, and the hold asks for it to be
+  checked by hand. Both that hold and an unreadable listing are reported once on #1033, and a
+  listing cut off at the tool's limit is logged. A test pins `SET_ASIDE` against
+  `.github/workflows/`, so adding to it is a deliberate change. The runs are looked up only when a macOS job on the tip did not pass.
+- *`main` is red.* Before building a train the tool refuses while a check on `main`'s tip is red,
+  with the same scope: a red run of any workflow but those in `SET_ASIDE` (any event) stops
+  building; a red `seachest-entropy` run does not. Unidentified runs count (fail closed).
 - *One run at a time, on one worker.* An acting run takes an exclusive lock
   (`merge-train.lock` in the clone's common git directory, shared by its worktrees) and exits if
   another run holds it, so two runs cannot both pass the checks above and land. The lock is

@@ -68,10 +68,13 @@ def run(cmd, **kw):
 
 def build_c(capstanc, cc, cflags, tmp, files, name, extra=()):
     c, exe = os.path.join(tmp, name + ".c"), os.path.join(tmp, name)
-    r = run([capstanc, "build", "--strict", *extra, "-o", c] + files)
+    # The client tests' raw receive is a gated row of the test table: the test compiler grants it
+    # only under --privileged-tests (option B, CSOURCE-V0.2 section 12).
+    r = run([capstanc, "build", "--strict", "--privileged-tests", *extra, "-o", c] + files)
     if r.returncode != 0:
         sys.exit(f"{name} does not compile:\n{r.stdout}{r.stderr}")
-    r = run([cc] + cflags + ["-I", os.path.join(ROOT, "runtime"), c, "-o", exe])
+    v4 = ["-DCAPSTAN_NET_IPV4=1"] if "--net-ipv4" in extra else []      # the switch is not in the C text
+    r = run([cc] + cflags + v4 + ["-I", os.path.join(ROOT, "runtime"), c, "-o", exe])
     if r.returncode != 0:
         sys.exit(f"{name}: C compiler failed:\n{r.stderr}")
     return exe, c
@@ -79,7 +82,7 @@ def build_c(capstanc, cc, cflags, tmp, files, name, extra=()):
 
 def build_native(capstanc, tmp, files, name, extra=()):
     exe, sym = os.path.join(tmp, name + "-native"), os.path.join(tmp, name + ".map")
-    r = run([capstanc, "native", *extra, "-o", exe, "--map", sym, "--rt", "lib/native/rt.cap"] + files)
+    r = run([capstanc, "native", "--privileged-tests", *extra, "-o", exe, "--map", sym, "--rt", "lib/native/rt.cap"] + files)
     if r.returncode != 0:
         sys.exit(f"{name}: the native backend did not build it:\n{r.stdout}{r.stderr}")
     os.chmod(exe, 0o700)
@@ -187,15 +190,16 @@ def ipv6_loopback():
 
 
 def ipv4_variant(tmp):
-    """tcp_client.cap over IPv4 (127.0.0.1, host_tcp4), for a --net-ipv4 build. It stays under
-    a tests/net/ directory, where the raw receive is allowed."""
-    d = os.path.join(tmp, "tests", "net")
-    os.makedirs(d, exist_ok=True)
+    """tcp_client.cap over IPv4 (127.0.0.1, host_tcp4), for a --net-ipv4 build: the checked-in
+    tests/net/tcp_client_ipv4.cap, which must be exactly that variant. It is checked in because the
+    raw receive belongs to texts pinned by content (the Makefile's PRIV_NET_RECEIVE), not to a
+    tests/net/ path (review rv37, B2)."""
     text = open(os.path.join(ROOT, "tests/net/tcp_client.cap")).read()
     if text.count('host_tcp(peer, ') != 1:
         sys.exit("tests/net/tcp_client.cap: expected exactly one host_tcp(peer, ...) to make the IPv4 variant")
-    path = os.path.join(d, "tcp_client4.cap")
-    open(path, "w").write(text.replace('host_tcp(peer, ', 'host_tcp4(peer, '))
+    path = os.path.join(ROOT, "tests/net/tcp_client_ipv4.cap")
+    if open(path).read() != text.replace('host_tcp(peer, ', 'host_tcp4(peer, '):
+        sys.exit("tests/net/tcp_client_ipv4.cap is not tcp_client.cap with host_tcp4: regenerate it")
     return path
 
 
@@ -227,7 +231,7 @@ def main():
         for backend, _, _, _, maps, csrc in builds:
             if csrc:
                 for path, want in ((csrc[0], False), (csrc[1], True)):
-                    pre = run([cc, "-E", "-I", os.path.join(ROOT, "runtime"), path])
+                    pre = run([cc, "-E"] + (["-DCAPSTAN_NET_IPV4=1"] if want else []) + ["-I", os.path.join(ROOT, "runtime"), path])
                     if pre.returncode != 0:
                         sys.exit(f"preprocessing the generated C failed:\n{pre.stderr}")
                     for name in ("cap_host_tcp4", "cap_net4_issue", "cap_net4_parse", "cap_net4_class"):

@@ -114,8 +114,9 @@ it is generic (§8.3). Every field of the struct shall be named exactly once, an
 expression shall be assignable to its field's type. The type of the expression is the struct
 type. The reference implementation reports a missing field as `CWE-908`.
 
-**List and map creation.** `new List<T>()` and `new Map<T>()` have the types written, which
-shall satisfy §6.1.
+**List and map creation.** `new List<T>()`, `new List<T>(n, v)` and `new Map<T>()` have the
+types written, which shall satisfy §6.1. In `new List<T>(n, v)`, `n` shall be of type `int` and
+`v` shall be assignable to `T`.
 
 **Enum values.** `E.V` and `E.V(e1, ...)`, where `E` names an enum and is not the name of a
 variable in scope, are enum value expressions. `V` shall be a variant of `E`. If the variant
@@ -137,6 +138,11 @@ the method with `self` initialised with the object.
 `new S{...}` evaluates the field expressions in the order written, then creates a new object
 whose fields hold those values and yields a reference to it. `new List<T>()` and
 `new Map<T>()` create a new, empty list or map.
+
+`new List<T>(n, v)` evaluates `n`, then `v`. If `n` is negative, or a list of `n` elements would
+exceed the implementation's limit on the size of one list (§14.6), the program stops with
+`CWE-789`. Otherwise it creates a new list of `n` elements, each the value of `v`, and yields a
+reference to it; when `T` is a reference type, every element refers to the same object.
 
 An enum value expression evaluates the payload expressions in the order written and yields the
 value of the variant with that payload.
@@ -261,6 +267,10 @@ NOTE An operand that is not evaluated cannot stop the program.
 {{example: expr_bitwise.cap}}
 
 {{example: expr_short_circuit.cap}}
+
+{{example: expr_list_filled.cap}}
+
+{{example: stop_list_size.cap}}
 
 {{example: reject/expr_bitwise_mixed.cap}}
 

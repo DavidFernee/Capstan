@@ -1,0 +1,13 @@
+// expect-runtime: list index out of bounds [CWE-787 prevented]
+// spec: compiler.ranges runtime.checks
+// The range prover's length facts (tests/accept/ranges_list_length.cap) prove i < x + c only
+// from i <= x + off with off < c. Here the index runs to m against a size m (off = c = 0):
+// the write keeps its check and stops at i == m.
+int main() {
+    string word = "edge";
+    int m = word.len();
+    List<int> b = new List<int>(m, 0);
+    for (int i = 0; i <= m; i += 1) { b[i] = i; }
+    println(int_to_str(b[0]));
+    return 0;
+}

@@ -1,0 +1,51 @@
+// Prints the encoder's actual output for the oracle comparison (oracle.py).
+// One case per line: "<form> <operands...> <word or none>", decimal.
+// Built with encoder.cap by the native compiler; it is a test tool only.
+
+string a64_show(A64Insn? w) {
+    if (let x = w) { return $"{a64_word_of(x)}"; }
+    return "none";
+}
+
+int main() {
+    // MOVZ: every imm16 and shift for x0; every register at boundary immediates.
+    for (int shift = 0; shift <= 48; shift += 16) {
+        for (int imm = 0; imm <= 65535; imm += 1) {
+            println($"movz 0 {imm} {shift} {a64_show(a64_movz(0, imm, shift))}");
+        }
+        for (int rd = 1; rd <= 30; rd += 1) {
+            println($"movz {rd} 0 {shift} {a64_show(a64_movz(rd, 0, shift))}");
+            println($"movz {rd} 1 {shift} {a64_show(a64_movz(rd, 1, shift))}");
+            println($"movz {rd} 32767 {shift} {a64_show(a64_movz(rd, 32767, shift))}");
+            println($"movz {rd} 32768 {shift} {a64_show(a64_movz(rd, 32768, shift))}");
+            println($"movz {rd} 65535 {shift} {a64_show(a64_movz(rd, 65535, shift))}");
+        }
+    }
+    // ADDS/SUBS: every register triple.
+    for (int rd = 0; rd <= 30; rd += 1) {
+        for (int rn = 0; rn <= 30; rn += 1) {
+            for (int rm = 0; rm <= 30; rm += 1) {
+                println($"adds {rd} {rn} {rm} {a64_show(a64_adds(rd, rn, rm))}");
+                println($"subs {rd} {rn} {rm} {a64_show(a64_subs(rd, rn, rm))}");
+            }
+        }
+    }
+    // B.VS: every encodable displacement (0 is refused by Capstan; see oracle.py).
+    for (int delta = -1048576; delta <= 1048572; delta += 4) {
+        println($"bvs {delta} {a64_show(a64_bvs(delta))}");
+    }
+    // RET: every register.
+    for (int rn = 0; rn <= 30; rn += 1) {
+        println($"ret {rn} {a64_show(a64_ret(rn))}");
+    }
+    // Rejections the assemblers can also express.
+    println($"movz 0 65536 0 {a64_show(a64_movz(0, 65536, 0))}");
+    println($"movz 0 -1 0 {a64_show(a64_movz(0, -1, 0))}");
+    println($"movz 0 0 8 {a64_show(a64_movz(0, 0, 8))}");
+    println($"movz 0 0 64 {a64_show(a64_movz(0, 0, 64))}");
+    println($"bvs 2 {a64_show(a64_bvs(2))}");
+    println($"bvs -2 {a64_show(a64_bvs(-2))}");
+    println($"bvs 1048576 {a64_show(a64_bvs(1048576))}");
+    println($"bvs -1048580 {a64_show(a64_bvs(-1048580))}");
+    return 0;
+}

@@ -71,10 +71,13 @@ public file is `api.cap`.
   - it pins every file of `lib/seachest/` by SHA-256, so a modified, substituted or extra
     module file is refused however its path is written (by the compiler and `capstan native
     --x64`; the prototype `capstan native` drivers without `--x64` do not apply the pins);
-  - only a build that passes `--seachest-tests` may reach the internals, and then only
-    from Seachest's own tests (`tests/seachest/`) and the compiler (`compiler/`). Of the
-    module's services, the failure-test service and the test-only indicators are limited
-    to such builds.
+  - only the compiler modules that need them (by their pinned text, in every build) and
+    Seachest's own tests (by their pinned text, only in a build of the test compiler,
+    `build/capstanc-test`, that passes `--seachest-tests`; the production compiler has no
+    such option) may reach the internals, identified by their text (the SHA-256 the compiler's build pins for them, never
+    their path: `tests/seachest/evil.cap` is an ordinary program). Of the module's services,
+    the failure-test service and the test-only indicators are limited to such builds, and to
+    the pinned tests.
 - **An integrity test.** At build time, the native backend seals a SHA-256 digest of the
   executable's code, the module's included, together with its ELF headers and its
   build-time data, the module's constants among them (#821). The module checks the digest
@@ -119,9 +122,10 @@ public file is `api.cap`.
   - A raw sample is the time a walk of at least 1,024 steps takes. The source
     calibrates the walk once per process, and refuses to start, so the module fails
     closed, on a clock or machine where no walk up to 65,536 steps gives enough variation.
-  - SP 800-90B start-up and continuous health tests run on every sample at H = 3 bits per
-    sample, and SHA-512 conditions the samples into the CTR_DRBG's entropy input and
-    nonce.
+  - SP 800-90B start-up and continuous health tests run on every sample at the credited
+    min-entropy H, and SHA-512 conditions the samples into the CTR_DRBG's entropy input and
+    nonce. H is 3 bits per sample, or 2 on macOS (below); the cutoffs and the samples per
+    conditioned block follow from it.
   - The operating system's randomness is mixed into the DRBG's personalisation string and
     never credited as entropy.
 - **The source was repaired on 3 December.**
@@ -141,7 +145,24 @@ public file is `api.cap`.
     memory at peak ([GUIDE.md](GUIDE.md)).
   - On macOS, the C runtime's clock counted whole microseconds until #815, which reads the
     raw uptime clock instead (about 41 ns). Even with that clock, macOS results vary from
-    run to run, and one run measured 2.39 bits, **below the H = 3 the module assumes**.
+    run to run.
+  - **Since 14 December 2026, macOS is credited with 2 bits per sample, and elsewhere 3**
+    (David's decision; [ENTROPY.md](ENTROPY.md)).
+    - The weekly SP 800-90B assessment failed its restart sanity check on macOS in 6 of 22
+      assessments of the 16 MiB walk at 1,024 steps or more (3, 6 and 14 December). At most about
+      1% per assessment is expected by chance, or about 15% for at least one failure in a
+      week of 16 jobs.
+    - Two macOS runs measured 2.39 and 2.18 bits, below the 3 then credited. Linux passed
+      every assessment.
+    - At H = 2 the cutoffs are 11 and 325, and each conditioned block takes 288 samples
+      instead of 192, so it still carries 576 credited bits. The runtime decides: the C
+      compiler's macros (`__APPLE__`, `__MACH__`) and, failing those, `uname()` at run time,
+      with a failure counted as Darwin. No program text selects it.
+    - The operating system's 256 bits, mixed into every seed and never credited, are what
+      keep keys strong if the jitter estimate is wrong.
+    - macOS stays at 2 bits until an assessment of the 64 MiB walk passes the non-IID and
+      restart tests on repeated runs. If one measures below 2 bits, macOS becomes
+      unsupported.
   - CI requires 50 fresh starts of the module, each in a new process, to succeed on every
     runner, Linux and macOS.
 
@@ -174,9 +195,10 @@ public file is `api.cap`.
   yet, so the timing evidence is statistical only.
 - **One assessed platform for timing.** The timing results come from one x86-64 virtual
   machine. Each tested platform needs its own runs.
-- **The boundary trusts whoever runs the build.** `--seachest-tests` is a build option,
-  so whoever controls the build can grant the internals to Seachest's tests and the
-  compiler. Such builds report every service and builtin result as unapproved. The pins
+- **The boundary trusts whoever runs the build.** `--seachest-tests` is an option of the
+  test compiler only (CSOURCE-V0.2 section 12, option B), so whoever builds and runs the test
+  toolchain can grant the internals to Seachest's tests (pinned by content in the test table,
+  and so only to their reviewed texts); the production compiler cannot. Such builds report every service and builtin result as unapproved. The pins
   stop a dependency in the same program from replacing or extending the module. Integrity
   of the compiler itself is part of the trusted build boundary.
 - **Only the native build is the module meant for validation.** The C build works and

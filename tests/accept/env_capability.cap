@@ -1,0 +1,18 @@
+// An Environment names the variables main grants; library code reads only those, as Tainted
+// text with a byte bound, and validates a value before trusting it (docs/proposals/ENV-CAPABILITY-V0.1.md).
+string mode_of(Environment e) {
+    if (let raw = env_get(e, "CAPSTAN_TEST_UNSET_VARIABLE", 64)) {
+        if (let m = validate_ident(raw)) { return m; }
+        return "invalid";
+    }
+    return "default";
+}
+int main() {
+    if (let e = host_env("CAPSTAN_TEST_UNSET_VARIABLE")) {
+        println("mode " + mode_of(e));
+        host_close(e);
+    } else {
+        println("mode default");
+    }
+    return 0;
+}

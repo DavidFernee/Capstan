@@ -1,0 +1,13 @@
+// expect: this assert_denied fails
+// spec: auth.policy auth.tests modes
+// flags: --release
+// Enum values and constants.
+enum Role { Guest, Member, Admin }
+const Role TOP = Role.Admin;
+const int FLOOR = 3;
+struct User { Role role; int level; }
+policy CanRead(User u) { return u.role == TOP && u.role != Role.Guest && u.level == FLOOR; }
+test "denied" {
+    assert_denied CanRead(new User{role: Role.Admin, level: 3});
+}
+int main() { return 0; }

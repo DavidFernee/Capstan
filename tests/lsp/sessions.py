@@ -21,6 +21,12 @@ from client import Server  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CAPSTANC = os.path.join(ROOT, "build", "capstanc")
+# The test toolchain (CSOURCE-V0.2 section 12, option B): programs whose `// flags:` line holds a
+# test option (--privileged-tests, --seachest-tests) are checked by the test language server
+# against the test compiler; the production server and compiler grant no test authority.
+CAPSTANC_TEST = os.path.join(ROOT, "build", "capstanc-test")
+LSP_TEST = os.path.join(ROOT, "build", "capstan-lsp-test")
+TEST_OPTIONS = ("--privileged-tests", "--seachest-tests")
 LINE = re.compile(r"^(.+?):(\d+)(?::(\d+))?: (error|warning)(?:\[([^\]]*)\])?: (.*)$")
 failures = []
 checks = 0
@@ -46,7 +52,8 @@ def expected_diags(path, flags):
     """What capstanc reports for a file: build mode, less 'no main' (the server checks libraries too)."""
     rel = os.path.relpath(path, ROOT)
     with tempfile.TemporaryDirectory() as d:
-        out = subprocess.run([CAPSTANC, "build", "-o", os.path.join(d, "x.c")] + flags + [rel],
+        compiler = CAPSTANC_TEST if any(o in flags for o in TEST_OPTIONS) else CAPSTANC
+        out = subprocess.run([compiler, "build", "-o", os.path.join(d, "x.c")] + flags + [rel],
                              cwd=ROOT, capture_output=True, text=True).stdout
     diags = []
     for line in out.splitlines():
@@ -165,7 +172,9 @@ def agreement(exe):
     agreed = 0
     for flags, group in sorted(groups.items()):
         fl = flags.split()
-        s, _ = session(exe, {"strict": "--strict" in fl, "release": "--release" in fl})
+        server = LSP_TEST if any(o in fl for o in TEST_OPTIONS) else exe
+        s, _ = session(server, {"strict": "--strict" in fl, "release": "--release" in fl, "privilegedTests": "--privileged-tests" in fl,
+                                 "netIpv4": "--net-ipv4" in fl})
         for n, f in enumerate(group):
             with open(f, "rb") as fh:
                 data = fh.read()

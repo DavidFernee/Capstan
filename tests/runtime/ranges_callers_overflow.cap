@@ -1,0 +1,15 @@
+// expect-runtime: integer overflow in * [CWE-190 prevented]
+// expect-stage0: integer overflow in * [CWE-190 prevented]
+// spec: compiler.ranges runtime.checks
+// A private function's parameter facts come from every call: one caller passes small values,
+// another a value whose product overflows, so the check stays and the second call stops.
+int triple(int n) { return n * 3; }
+
+int main() {
+    int sum = 0;
+    for (int i = 0; i < 5; i += 1) { sum += triple(i); }
+    println(int_to_str(sum));
+    int big = 4611686018427387904;
+    println(int_to_str(triple(big)));
+    return 0;
+}

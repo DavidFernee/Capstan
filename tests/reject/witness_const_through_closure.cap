@@ -1,0 +1,15 @@
+// expect: error[CWE-457]: the initialiser of constant 'ADD' may read constant 'B' before 'B' has a value (through make(), which calls a closure)
+// spec: decl.const decl.closure auth.policy auth.tests
+// As witness_const_through_function.cap, through a closure kept in a constant.
+struct User { int id; }
+fn(int) -> int make() { return |int x| x + B; }
+const fn(int) -> int ADD = make();
+const int B = 1 + 1;
+int use(int x) {
+    fn(int) -> int f = ADD;
+    return f(x);
+}
+const int A = use(1);
+policy CanEdit(User u) { return A != 3 || u.id == 7; }
+test "denied" { assert_denied CanEdit(new User{id: 2}); }
+int main() { return 0; }

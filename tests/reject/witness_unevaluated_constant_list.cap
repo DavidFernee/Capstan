@@ -1,0 +1,12 @@
+// expect: was not evaluated: the compiler cannot evaluate 'IDS' here
+// spec: auth.policy auth.tests modes
+// flags: --release
+// The compiler evaluates only plain constants: a constant list is one shared object, which evaluating its initialiser again would not be. Not being able to tell is not acceptance: a release build is refused.
+struct User { int id; }
+struct Doc { int owner; }
+policy CanRead(User u, Doc d) { return u.id == d.owner; }
+const List<int> IDS = new List<int>(2, 22);
+test "denied" {
+    assert_denied CanRead(new User{id: IDS[0]}, new Doc{owner: 1});
+}
+int main() { return 0; }

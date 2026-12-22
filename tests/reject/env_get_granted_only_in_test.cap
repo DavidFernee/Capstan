@@ -1,0 +1,13 @@
+// expect: env_get() reads 'APP_MODE', which only a host_env() in a test grants, so main cannot hand it on
+// A grant made in a test does not reach main: what main's code reads must be granted outside tests.
+string mode(Environment e) {
+    if (let m = env_get(e, "APP_MODE", 64)) { return "set"; }
+    return "unset";
+}
+test "mode" {
+    if (let e = host_env("APP_MODE")) { assert(mode(e) != ""); }
+}
+int main() {
+    if (let e = host_env("HOME")) { println(mode(e)); }
+    return 0;
+}

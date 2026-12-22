@@ -41,8 +41,228 @@ static void test_siphash_wipe(void) {
     uint64_t got = cap_siphash(message, 0, k0, k1, 2, 4);
     cap_siphash_test_wipe_hook = NULL;
     CHECK(got == UINT64_C(0x726fdb47dd0e0e31));
-    CHECK(siphash_wipe_regions == 6);
+    /* One region since the decision of 10 December 2026: the clearing area that
+       cap_siphash_clear overwrites after the hash (test_siphash_residue checks that it
+       covers the hash's frame and that no key or state word survives). */
+    CHECK(siphash_wipe_regions == 1);
     CHECK(siphash_wipe_failures == 0);
+}
+
+/* SipHash residue. A SipHash state word is key-derived, so after a hash no copy of
+   the key or of any state word may be left in memory or registers that the caller can
+   later reach. The hash runs on a thread whose stack is an array we own, so every byte
+   it or anything it calls ever wrote to the stack can be read back afterwards; the
+   registers are captured by assembly placed directly after the call. A reference
+   implementation records every value the four state words take (after each assignment,
+   so intermediate rotations are included) and both key words; the test counts how many
+   of those words are found, at any byte offset, in the thread's stack and in the
+   captured registers. The reference runs on the main thread, never on the scanned stack.
+   Registers are captured on x86-64 and AArch64 Linux; elsewhere the stack is checked
+   alone. Set CAP_SIPRES_VERBOSE=1 to print the counts. */
+#include <pthread.h>
+#define SIPRES_STACK (256 * 1024)
+#define SIPRES_MAX_WORDS 4096
+/* macOS on Apple silicon has 16 KiB pages and pthread_attr_setstack refuses a stack that
+   is not page-aligned, so align to the larger page size (also a multiple of 4 KiB). */
+static unsigned char sipres_stack[SIPRES_STACK] __attribute__((aligned(16384)));
+static uint64_t sipres_words[SIPRES_MAX_WORDS];
+static size_t sipres_nwords;
+static uint64_t sipres_k0, sipres_k1, sipres_result;
+static const unsigned char *sipres_msg;
+static size_t sipres_len;
+/* Captured registers: 16 general registers then 16 vector registers (x86-64), or 31
+   general registers then 32 vector registers (AArch64). */
+uint64_t capstan_sipres_regs[128] __asm__("capstan_sipres_regs") __attribute__((used));
+static int sipres_regs_captured;
+
+static void sipres_note(uint64_t w) {
+    if (sipres_nwords < SIPRES_MAX_WORDS) sipres_words[sipres_nwords++] = w;
+}
+
+#define SIPRES_ROUND do { \
+    v0 += v1; sipres_note(v0); v1 = CAP_ROTL64(v1, 13); sipres_note(v1); v1 ^= v0; sipres_note(v1); \
+    v0 = CAP_ROTL64(v0, 32); sipres_note(v0); \
+    v2 += v3; sipres_note(v2); v3 = CAP_ROTL64(v3, 16); sipres_note(v3); v3 ^= v2; sipres_note(v3); \
+    v0 += v3; sipres_note(v0); v3 = CAP_ROTL64(v3, 21); sipres_note(v3); v3 ^= v0; sipres_note(v3); \
+    v2 += v1; sipres_note(v2); v1 = CAP_ROTL64(v1, 17); sipres_note(v1); v1 ^= v2; sipres_note(v1); \
+    v2 = CAP_ROTL64(v2, 32); sipres_note(v2); } while (0)
+
+static uint64_t sipres_reference(const unsigned char *in, size_t len, uint64_t k0, uint64_t k1, int c, int d) {
+    sipres_note(k0); sipres_note(k1);
+    uint64_t v0 = 0x736f6d6570736575ULL ^ k0, v1 = 0x646f72616e646f6dULL ^ k1;
+    uint64_t v2 = 0x6c7967656e657261ULL ^ k0, v3 = 0x7465646279746573ULL ^ k1;
+    sipres_note(v0); sipres_note(v1); sipres_note(v2); sipres_note(v3);
+    size_t full = len - len % 8;
+    for (size_t i = 0; i < full; i += 8) {
+        uint64_t m = 0;
+        for (int j = 7; j >= 0; j--) m = (m << 8) | in[i + (size_t)j];
+        v3 ^= m; sipres_note(v3);
+        for (int r = 0; r < c; r++) SIPRES_ROUND;
+        v0 ^= m; sipres_note(v0);
+    }
+    uint64_t b = (uint64_t)len << 56;
+    for (size_t j = 0; j < len % 8; j++) b |= (uint64_t)in[full + j] << (8 * j);
+    v3 ^= b; sipres_note(v3);
+    for (int r = 0; r < c; r++) SIPRES_ROUND;
+    v0 ^= b; sipres_note(v0);
+    v2 ^= 0xff; sipres_note(v2);
+    for (int r = 0; r < d; r++) SIPRES_ROUND;
+    return v0 ^ v1 ^ v2 ^ v3;
+}
+
+static int sipres_cmp(const void *a, const void *b) {
+    uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
+    return x < y ? -1 : x > y;
+}
+
+#if defined(__linux__) && defined(__x86_64__)
+#define SIPRES_CAPTURE() do { __asm__ volatile( \
+    "movq %%rax, capstan_sipres_regs+0(%%rip)\n\t"   "movq %%rbx, capstan_sipres_regs+8(%%rip)\n\t" \
+    "movq %%rcx, capstan_sipres_regs+16(%%rip)\n\t"  "movq %%rdx, capstan_sipres_regs+24(%%rip)\n\t" \
+    "movq %%rsi, capstan_sipres_regs+32(%%rip)\n\t"  "movq %%rdi, capstan_sipres_regs+40(%%rip)\n\t" \
+    "movq %%rbp, capstan_sipres_regs+48(%%rip)\n\t"  "movq %%r8, capstan_sipres_regs+56(%%rip)\n\t" \
+    "movq %%r9, capstan_sipres_regs+64(%%rip)\n\t"   "movq %%r10, capstan_sipres_regs+72(%%rip)\n\t" \
+    "movq %%r11, capstan_sipres_regs+80(%%rip)\n\t"  "movq %%r12, capstan_sipres_regs+88(%%rip)\n\t" \
+    "movq %%r13, capstan_sipres_regs+96(%%rip)\n\t"  "movq %%r14, capstan_sipres_regs+104(%%rip)\n\t" \
+    "movq %%r15, capstan_sipres_regs+112(%%rip)\n\t" \
+    "movdqu %%xmm0, capstan_sipres_regs+128(%%rip)\n\t"  "movdqu %%xmm1, capstan_sipres_regs+144(%%rip)\n\t" \
+    "movdqu %%xmm2, capstan_sipres_regs+160(%%rip)\n\t"  "movdqu %%xmm3, capstan_sipres_regs+176(%%rip)\n\t" \
+    "movdqu %%xmm4, capstan_sipres_regs+192(%%rip)\n\t"  "movdqu %%xmm5, capstan_sipres_regs+208(%%rip)\n\t" \
+    "movdqu %%xmm6, capstan_sipres_regs+224(%%rip)\n\t"  "movdqu %%xmm7, capstan_sipres_regs+240(%%rip)\n\t" \
+    "movdqu %%xmm8, capstan_sipres_regs+256(%%rip)\n\t"  "movdqu %%xmm9, capstan_sipres_regs+272(%%rip)\n\t" \
+    "movdqu %%xmm10, capstan_sipres_regs+288(%%rip)\n\t" "movdqu %%xmm11, capstan_sipres_regs+304(%%rip)\n\t" \
+    "movdqu %%xmm12, capstan_sipres_regs+320(%%rip)\n\t" "movdqu %%xmm13, capstan_sipres_regs+336(%%rip)\n\t" \
+    "movdqu %%xmm14, capstan_sipres_regs+352(%%rip)\n\t" "movdqu %%xmm15, capstan_sipres_regs+368(%%rip)\n\t" \
+    ::: "memory"); sipres_regs_captured = 48; } while (0)
+#elif defined(__linux__) && defined(__aarch64__)
+#define SIPRES_CAPTURE() do { __asm__ volatile( \
+    "adrp x16, capstan_sipres_regs\n\t" "add x16, x16, :lo12:capstan_sipres_regs\n\t" \
+    "stp x0, x1, [x16, #0]\n\t"     "stp x2, x3, [x16, #16]\n\t"   "stp x4, x5, [x16, #32]\n\t" \
+    "stp x6, x7, [x16, #48]\n\t"    "stp x8, x9, [x16, #64]\n\t"   "stp x10, x11, [x16, #80]\n\t" \
+    "stp x12, x13, [x16, #96]\n\t"  "stp x14, x15, [x16, #112]\n\t" "stp x17, x18, [x16, #128]\n\t" \
+    "stp x19, x20, [x16, #144]\n\t" "stp x21, x22, [x16, #160]\n\t" "stp x23, x24, [x16, #176]\n\t" \
+    "stp x25, x26, [x16, #192]\n\t" "stp x27, x28, [x16, #208]\n\t" "stp x29, x30, [x16, #224]\n\t" \
+    "add x16, x16, #256\n\t" \
+    "stp q0, q1, [x16, #0]\n\t"     "stp q2, q3, [x16, #32]\n\t"   "stp q4, q5, [x16, #64]\n\t" \
+    "stp q6, q7, [x16, #96]\n\t"    "stp q8, q9, [x16, #128]\n\t"  "stp q10, q11, [x16, #160]\n\t" \
+    "stp q12, q13, [x16, #192]\n\t" "stp q14, q15, [x16, #224]\n\t" "stp q16, q17, [x16, #256]\n\t" \
+    "stp q18, q19, [x16, #288]\n\t" "stp q20, q21, [x16, #320]\n\t" "stp q22, q23, [x16, #352]\n\t" \
+    "stp q24, q25, [x16, #384]\n\t" "stp q26, q27, [x16, #416]\n\t" "stp q28, q29, [x16, #448]\n\t" \
+    "stp q30, q31, [x16, #480]\n\t" \
+    ::: "x16", "memory"); sipres_regs_captured = 96; } while (0)
+#else
+#define SIPRES_CAPTURE() do { sipres_regs_captured = 0; } while (0)
+#endif
+
+/* The test's own register clearing (not the runtime's, which is under test). */
+static __attribute__((noinline)) void sipres_clear_registers(void) {
+#if defined(__x86_64__)
+    __asm__ volatile(
+        "xorl %%eax, %%eax\n\txorl %%ecx, %%ecx\n\txorl %%edx, %%edx\n\txorl %%esi, %%esi\n\txorl %%edi, %%edi\n\t"
+        "xorl %%r8d, %%r8d\n\txorl %%r9d, %%r9d\n\txorl %%r10d, %%r10d\n\txorl %%r11d, %%r11d\n\t"
+        "pxor %%xmm0, %%xmm0\n\tpxor %%xmm1, %%xmm1\n\tpxor %%xmm2, %%xmm2\n\tpxor %%xmm3, %%xmm3\n\t"
+        "pxor %%xmm4, %%xmm4\n\tpxor %%xmm5, %%xmm5\n\tpxor %%xmm6, %%xmm6\n\tpxor %%xmm7, %%xmm7\n\t"
+        "pxor %%xmm8, %%xmm8\n\tpxor %%xmm9, %%xmm9\n\tpxor %%xmm10, %%xmm10\n\tpxor %%xmm11, %%xmm11\n\t"
+        "pxor %%xmm12, %%xmm12\n\tpxor %%xmm13, %%xmm13\n\tpxor %%xmm14, %%xmm14\n\tpxor %%xmm15, %%xmm15"
+        ::: "rax", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11",
+            "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7",
+            "xmm8", "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15", "memory");
+#elif defined(__aarch64__)
+    __asm__ volatile(
+        "mov x0, xzr\n\tmov x1, xzr\n\tmov x2, xzr\n\tmov x3, xzr\n\tmov x4, xzr\n\tmov x5, xzr\n\t"
+        "mov x6, xzr\n\tmov x7, xzr\n\tmov x8, xzr\n\tmov x9, xzr\n\tmov x10, xzr\n\tmov x11, xzr\n\t"
+        "mov x12, xzr\n\tmov x13, xzr\n\tmov x14, xzr\n\tmov x15, xzr\n\tmov x16, xzr\n\tmov x17, xzr\n\t"
+        "movi v0.2d, #0\n\tmovi v1.2d, #0\n\tmovi v2.2d, #0\n\tmovi v3.2d, #0\n\t"
+        "movi v4.2d, #0\n\tmovi v5.2d, #0\n\tmovi v6.2d, #0\n\tmovi v7.2d, #0\n\t"
+        "movi v16.2d, #0\n\tmovi v17.2d, #0\n\tmovi v18.2d, #0\n\tmovi v19.2d, #0\n\t"
+        "movi v20.2d, #0\n\tmovi v21.2d, #0\n\tmovi v22.2d, #0\n\tmovi v23.2d, #0\n\t"
+        "movi v24.2d, #0\n\tmovi v25.2d, #0\n\tmovi v26.2d, #0\n\tmovi v27.2d, #0\n\t"
+        "movi v28.2d, #0\n\tmovi v29.2d, #0\n\tmovi v30.2d, #0\n\tmovi v31.2d, #0"
+        ::: "x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x9", "x10", "x11", "x12",
+            "x13", "x14", "x15", "x16", "x17", "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7",
+            "v16", "v17", "v18", "v19", "v20", "v21", "v22", "v23", "v24", "v25", "v26", "v27",
+            "v28", "v29", "v30", "v31", "memory");
+#endif
+}
+
+/* The calls use the runtime's own pattern: the key is loaded from globals at the call,
+   as cap_hash_str loads cap_map_k0 and cap_map_k1, so no caller frame holds a copy. */
+static void *sipres_thread_13(void *arg) {
+    (void)arg;
+    sipres_result = cap_siphash(sipres_msg, sipres_len, sipres_k0, sipres_k1, 1, 3);
+    SIPRES_CAPTURE();
+    return NULL;
+}
+
+static void *sipres_thread_24(void *arg) {
+    (void)arg;
+    sipres_result = cap_siphash(sipres_msg, sipres_len, sipres_k0, sipres_k1, 2, 4);
+    SIPRES_CAPTURE();
+    return NULL;
+}
+
+static size_t sipres_count(const unsigned char *p, size_t n) {
+    size_t found = 0;
+    for (size_t off = 0; off + 8 <= n; off++) {
+        uint64_t w;
+        memcpy(&w, p + off, 8);
+        if (w != 0 && bsearch(&w, sipres_words, sipres_nwords, sizeof w, sipres_cmp)) found++;
+    }
+    return found;
+}
+
+/* One hash on the scanned stack; returns 0 if the thread could not run. */
+static int sipres_run(int c, size_t len, size_t *stack_found, size_t *reg_found) {
+    static unsigned char msg[64];
+    for (size_t i = 0; i < sizeof msg; i++) msg[i] = (unsigned char)(0x41 + i);
+    sipres_msg = msg;
+    sipres_len = len;
+    sipres_k0 = UINT64_C(0x9e3779b97f4a7c15);
+    sipres_k1 = UINT64_C(0xd1b54a32d192ed03);
+    memset(sipres_stack, 0, sizeof sipres_stack);
+    memset(capstan_sipres_regs, 0, sizeof capstan_sipres_regs);
+    pthread_attr_t attr;
+    pthread_t t;
+    if (pthread_attr_init(&attr) != 0) return 0;
+    if (pthread_attr_setstack(&attr, sipres_stack, sizeof sipres_stack) != 0) { pthread_attr_destroy(&attr); return 0; }
+    /* A new thread starts with the creating thread's registers, and its start-up code
+       (ASan's, through the lazy-binding resolver) saves the whole register file on its
+       stack. The reference is therefore computed only after the join, and the
+       caller-saved registers are cleared here, so that the only state words the scan
+       can find are ones the hash itself left. */
+    sipres_clear_registers();
+    int rc = pthread_create(&t, &attr, c == 1 ? sipres_thread_13 : sipres_thread_24, NULL);
+    pthread_attr_destroy(&attr);
+    if (rc != 0) return 0;
+    pthread_join(t, NULL);
+    sipres_nwords = 0;
+    uint64_t want = sipres_reference(msg, len, sipres_k0, sipres_k1, c, c == 1 ? 3 : 4);
+    qsort(sipres_words, sipres_nwords, sizeof sipres_words[0], sipres_cmp);
+    CHECK(sipres_result == want);
+    *stack_found = sipres_count(sipres_stack, sizeof sipres_stack);
+    *reg_found = sipres_count((const unsigned char *)capstan_sipres_regs, (size_t)sipres_regs_captured * 8);
+    return 1;
+}
+
+static void test_siphash_residue(void) {
+    const char *verbose = getenv("CAP_SIPRES_VERBOSE");
+    size_t lens[] = {0, 7, 8, 37, 64};
+    size_t stack_total = 0, reg_total = 0;
+    int runs = 0;
+    for (int c = 1; c <= 2; c++)
+        for (size_t i = 0; i < sizeof lens / sizeof lens[0]; i++) {
+            size_t s = 0, r = 0;
+            if (!sipres_run(c, lens[i], &s, &r)) continue;
+            runs++;
+            stack_total += s;
+            reg_total += r;
+            if (verbose) fprintf(stderr, "siphash residue c=%d len=%zu: stack %zu, registers %zu\n", c, lens[i], s, r);
+        }
+    if (verbose) fprintf(stderr, "siphash residue total over %d hashes: stack %zu, registers %zu (registers %s)\n",
+                         runs, stack_total, reg_total, sipres_regs_captured ? "captured" : "not captured on this platform");
+    CHECK(runs == 10);
+    CHECK(stack_total == 0);
+    CHECK(reg_total == 0);
 }
 
 static size_t secret_scratch_wipe_calls;
@@ -178,13 +398,17 @@ static void test_escape_log(void) {
    file it spells on every target (CWE-32, CWE-33, CWE-42, CWE-43, CWE-66, CWE-67, CWE-72). */
 static void test_paths(void) {
     const char *good[] = {"a", "dir/file.txt", "a-b_c.d", "x/y/z", "a..b", ".hidden", "v1.2.3/notes", "file...name",
-                          "CONSOLE", "con1", "COM", "COMA", "LPT10", "nul_", "a.con", "x/.h.txt"};
+                          "CONSOLE", "con1", "COM", "COMA", "LPT10", "nul_", "a.con", "x/.h.txt",
+                          /* Unicode names (SINK-TYPES-PATHS-V0.1, D4): an inner space, punctuation, NFC */
+                          "a b", "~root", "a;b", "$HOME", "caf\xc3\xa9"};
     for (size_t i = 0; i < sizeof good / sizeof *good; i++) {
         CapStr *in = cap_str_new(good[i], (int64_t)strlen(good[i]));
         CHECK(str_is(cap_validate_path(in), good[i], in->len));
     }
     const char *bad[] = {"", "/etc/passwd", "..", ".", "../x", "a/../b", "a/..", "a/./b", "./a", "a//b", "a/", "/",
-                         "a b", "a\\b", "~root", "C:x", "a;b", "$HOME", "a\nb", "caf\xc3\xa9",
+                         "a\\b", "C:x", "a\nb", " a", "a ", "-x", "a/-x", "a*", "a?", "a|b", "<a>", "\"a",
+                         /* not NFC, a format control (ZWJ), a C1 control, invalid UTF-8 (D4) */
+                         "cafe\xcc\x81", "x\xe2\x80\x8dy", "x\xc2\x85", "x\xff",
                          /* all-dot and ".."-prefixed names (CWE-32, CWE-33) and the resource fork (CWE-72) */
                          "...", "....", "a/...", "..x", "file/..namedfork/rsrc", "..namedfork", "._file", "dir/._x",
                          /* trailing dots, which Windows strips (CWE-42, CWE-43) */
@@ -265,39 +489,46 @@ static void test_secret_eq(void) {
 static void test_files(void) {
     char dir[] = "/tmp/capstan-unit-XXXXXX";
     CHECK(mkdtemp(dir) != NULL);
-    char path[256];
-    snprintf(path, sizeof path, "%s/data.bin", dir);
+    /* Files through a Directory (SINK-TYPES-PATHS-V0.1: no file operation takes a string). The
+       directory is issued as the start directory, so the test changes into it and back. */
+    int back = open(".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    CHECK(back >= 0 && chdir(dir) == 0);
+    CapHost *d = cap_host_start_directory(CAP_LIT("read,write,create,list", 22));
+    CHECK(d != NULL && fchdir(back) == 0);
+    close(back);
+    CapStr *p = CAP_LIT("data.bin", 8);
     char all[256];
     for (int i = 0; i < 256; i++) all[i] = (char)i;
-    CapStr *p = cap_str_new(path, (int64_t)strlen(path));
-    CHECK(cap_write_file(p, cap_str_new(all, 256)));
-    CHECK(str_is(cap_read_file_max(p, 256, 0), all, 256));
-    CHECK(cap_read_file_max(p, 255, 0) == NULL);
-    CHECK(str_is(cap_read_file(p), all, 256));
-    CHECK(cap_write_file(p, CAP_LIT("", 0)));
-    CHECK(str_is(cap_read_file(p), "", 0));
+    CHECK(cap_dir_write(d, p, cap_str_new(all, 256)) == 0);
+    CHECK(str_is(cap_dir_read(d, p, 256, 0), all, 256));
+    CHECK(cap_dir_read(d, p, 255, 0) == NULL && cap_dir_error(d) == CAP_HE_LIMIT_EXCEEDED);
+    CHECK(cap_dir_write(d, p, CAP_LIT("", 0)) == 0);
+    CHECK(str_is(cap_dir_read(d, p, 256, 0), "", 0));
     /* larger than the read chunk, so the buffer must grow */
     char *big = (char *)malloc(300000);
     for (int i = 0; i < 300000; i++) big[i] = (char)(i * 7);
-    CHECK(cap_write_file(p, cap_str_new(big, 300000)));
-    CHECK(str_is(cap_read_file(p), big, 300000));
+    CHECK(cap_dir_write(d, p, cap_str_new(big, 300000)) == 0);
+    CHECK(str_is(cap_dir_read(d, p, 300000, 0), big, 300000));
     free(big);
-    CHECK(cap_read_file(cap_str_new(dir, (int64_t)strlen(dir))) == NULL);            /* a directory */
-    CHECK(cap_read_file(CAP_LIT("/nonexistent/capstan", 20)) == NULL);
-    CHECK(cap_read_file(CAP_LIT("", 0)) == NULL);
-    char nul[300];
-    int nn = snprintf(nul, sizeof nul, "%s/data.bin", dir);
-    nul[strlen(dir)] = 0;                                                              /* "<dir>\0data.bin" */
-    CHECK(cap_read_file(cap_str_new(nul, nn)) == NULL);
-    CHECK(!cap_write_file(cap_str_new(nul, nn), CAP_LIT("x", 1)));
-    CHECK(!cap_write_file(CAP_LIT("/nonexistent/capstan/x", 22), CAP_LIT("x", 1)));
-    CHECK(!cap_write_file(cap_str_new(dir, (int64_t)strlen(dir)), CAP_LIT("x", 1)));
-    CapStr *proc = cap_read_file(CAP_LIT("/proc/self/status", 17));                   /* size 0 on Linux */
-#if defined(__linux__)
-    CHECK(proc && proc->len > 0);
-#else
-    (void)proc;
-#endif
+    CHECK(cap_dir_make(d, CAP_LIT("sub", 3)) == 0);
+    CHECK(cap_dir_read(d, CAP_LIT("sub", 3), 10, 0) == NULL && cap_dir_error(d) == CAP_HE_FS_NOT_REGULAR);
+    CHECK(cap_dir_read(d, CAP_LIT("missing", 7), 10, 0) == NULL && cap_dir_error(d) == CAP_HE_FS_NOT_FOUND);
+    /* The second line behind the RelPath type: the runtime refuses, before any system call, the
+       names no RelPath can hold, for every operation. */
+    const char *bad[] = {"../x", "/x", "a//b", ".", "", "a/./b", "x/..", "a\0b"};
+    const int64_t bad_len[] = {4, 2, 4, 1, 0, 5, 4, 3};
+    for (int k = 0; k < 8; k++) {
+        CapStr *r = cap_str_new(bad[k], bad_len[k]);
+        CHECK(cap_dir_read(d, r, 10, 0) == NULL && cap_dir_error(d) == CAP_HE_INVALID_ARGUMENT);
+        CHECK(cap_dir_write(d, r, CAP_LIT("x", 1)) == CAP_HE_INVALID_ARGUMENT);
+        CHECK(cap_dir_create(d, r, CAP_LIT("x", 1)) == CAP_HE_INVALID_ARGUMENT);
+        CHECK(cap_dir_make(d, r) == CAP_HE_INVALID_ARGUMENT);
+        CHECK(cap_dir_remove(d, r) == CAP_HE_INVALID_ARGUMENT);
+        CHECK(cap_dir_sub(d, r, CAP_LIT("read", 4)) == NULL && cap_dir_error(d) == CAP_HE_INVALID_ARGUMENT);
+        if (bad_len[k] > 0) CHECK(cap_dir_list(d, r, 10, 0) == NULL && cap_dir_error(d) == CAP_HE_INVALID_ARGUMENT);
+    }
+    CHECK(cap_dir_remove(d, p) == 0);
+    cap_host_close(d);
     /* read_line(): from a file standing in for standard input */
     char in[256];
     snprintf(in, sizeof in, "%s/stdin.txt", dir);
@@ -354,7 +585,9 @@ static void test_files(void) {
     CHECK(rejected);
     CHECK(cap_read_line() == NULL);
     remove(in);
-    remove(path);
+    char sub[300];
+    snprintf(sub, sizeof sub, "%s/sub", dir);
+    rmdir(sub);
     rmdir(dir);
 }
 
@@ -646,6 +879,129 @@ static void trigger_map_more_live_than_used(void) {
     (void)cap_map_find(m, CAP_LIT("a", 1));
 }
 
+/* Each map invariant broken on its own, in a map that is otherwise valid (two live
+   entries): the check at the start of the operation must stop every one,
+   whether the operation is a lookup, an update or an insertion. Since the checks became
+   once per operation (docs/architecture/RUNTIME-PERFORMANCE-V04.md, section 3) these
+   cases show that none was lost when the conditions were merged. The last two break the
+   index entry that a probe for "a" meets first, which only a probe can find. */
+static int map_breakage;
+static int map_breakage_op;
+static void trigger_broken_map_invariant(void) {
+    CapMap *m = cap_map_new();
+    cap_map_set(m, CAP_LIT("a", 1), cap_vi(1));
+    cap_map_set(m, CAP_LIT("b", 1), cap_vi(2));
+    switch (map_breakage) {
+    case 0: m->len = -1; break;
+    case 1: m->used = -1; break;
+    case 2: m->cap = -1; break;
+    case 3: m->len = m->used + 1; break;
+    case 4: m->used = m->cap + 1; break;
+    case 5: m->keys = NULL; break;
+    case 6: m->vals = NULL; break;
+    case 7: m->hashes = NULL; break;
+    case 8: m->index_cap = -1; break;
+    case 9: m->index_cap = INT64_MIN; break;
+    case 10: m->index_cap = 6; break;
+    case 11: m->index = NULL; break;
+    case 12: m->index_cap = 2; break;                 /* used 2 > 2 / 2 */
+    case 13: m->index_cap = 0; break;                 /* entries in use, no index */
+    case 14: m->index[cap_hash_str(CAP_LIT("a", 1)) & (uint64_t)(m->index_cap - 1)] = -5; break;  /* below -1 */
+    default: m->index[cap_hash_str(CAP_LIT("a", 1)) & (uint64_t)(m->index_cap - 1)] = 3; break;    /* beyond used */
+    }
+    if (map_breakage_op == 0) (void)cap_map_find(m, CAP_LIT("a", 1));
+    else if (map_breakage_op == 1) cap_map_set(m, CAP_LIT("a", 1), cap_vi(3));
+    else cap_map_set(m, CAP_LIT("c", 1), cap_vi(3));
+}
+static void test_map_invariants_once_per_operation(void) {
+    for (map_breakage_op = 0; map_breakage_op < 3; map_breakage_op++)
+        for (map_breakage = 0; map_breakage <= 15; map_breakage++) {
+            /* Breakages 14 and 15 are in the index, met only by a probe through slot a. */
+            if (map_breakage >= 14 && map_breakage_op == 2) continue;
+            int stopped = expect_runtime_panic(trigger_broken_map_invariant);
+            if (!stopped) fprintf(stderr, "map invariant %d not checked by operation %d\n", map_breakage, map_breakage_op);
+            CHECK(stopped);
+        }
+}
+
+/* A map probe (get-then-set with one hash and probe) is used only while it is current:
+   same map object, same key object, no insertion, removal, compaction or re-indexing
+   since. Every way of making it stale must give the same map as an ordinary set. */
+static int64_t probe_get(CapMap *m, const char *k) {
+    int64_t *v = cap_map_peek_i(m, cap_str_new(k, (int64_t)strlen(k)));
+    return v ? *v : -1;
+}
+static void test_map_probe(void) {
+    CapMapProbe p;
+    CapMap *m = cap_map_new();
+    CapStr *a = cap_str_new("a", 1), *b = cap_str_new("b", 1);
+    /* miss, then insert through the probe */
+    CHECK(cap_map_peek_i_probe(m, a, &p) == NULL);
+    cap_map_set_probe(m, a, cap_vi(1), &p);
+    CHECK(probe_get(m, "a") == 1 && m->len == 1);
+    /* hit, then update through the probe */
+    CHECK(*cap_map_peek_i_probe(m, a, &p) == 1);
+    cap_map_set_probe(m, a, cap_vi(2), &p);
+    CHECK(probe_get(m, "a") == 2 && m->len == 1);
+    /* hit, then the key is removed: the probe's entry is dead and must not be written */
+    CHECK(cap_map_peek_i_probe(m, a, &p) != NULL);
+    CHECK(cap_map_remove(m, a));
+    cap_map_set_probe(m, a, cap_vi(3), &p);
+    CHECK(probe_get(m, "a") == 3 && m->len == 1);
+    /* miss, then another key takes the slot the probe ended at */
+    CHECK(cap_map_peek_i_probe(m, b, &p) == NULL);
+    cap_map_set(m, b, cap_vi(9));
+    cap_map_set_probe(m, b, cap_vi(4), &p);
+    CHECK(probe_get(m, "b") == 4 && m->len == 2);
+    /* miss, then the index is rebuilt by growth */
+    CapStr *c = cap_str_new("c", 1);
+    CHECK(cap_map_peek_i_probe(m, c, &p) == NULL);
+    for (int i = 0; i < 100; i++) cap_map_set(m, cap_int_to_str(i), cap_vi(i));
+    cap_map_set_probe(m, c, cap_vi(5), &p);
+    CHECK(probe_get(m, "c") == 5 && m->len == 103);
+    /* hit, then compaction moves the entry */
+    CHECK(cap_map_peek_i_probe(m, c, &p) != NULL);
+    for (int i = 0; i < 100; i++) CHECK(cap_map_remove(m, cap_int_to_str(i)));
+    cap_map_set_probe(m, c, cap_vi(6), &p);
+    CHECK(probe_get(m, "c") == 6 && probe_get(m, "a") == 3 && probe_get(m, "b") == 4 && m->len == 3);
+    /* a different key object with the same text, and a different map: ordinary sets */
+    CHECK(cap_map_peek_i_probe(m, c, &p) != NULL);
+    cap_map_set_probe(m, cap_str_new("c", 1), cap_vi(7), &p);
+    CHECK(probe_get(m, "c") == 7 && m->len == 3);
+    CapMap *other = cap_map_new();
+    cap_map_set_probe(other, c, cap_vi(8), &p);
+    CHECK(probe_get(other, "c") == 8 && other->len == 1 && probe_get(m, "c") == 7);
+    /* Differential: random lookups through probes with random changes in between, against
+       the same operations on a second map with ordinary sets. */
+    CapMap *x = cap_map_new(), *y = cap_map_new();
+    CapStr *keys[40];
+    for (int i = 0; i < 40; i++) keys[i] = cap_int_to_str(i * 7919);
+    uint64_t r = 88172645463325252ULL;
+    int same = 1;
+    for (int step = 0; step < 200000 && same; step++) {
+        r ^= r << 13; r ^= r >> 7; r ^= r << 17;
+        CapStr *k = keys[r % 40], *k2 = keys[(r >> 8) % 40];
+        int64_t *got = cap_map_peek_i_probe(x, k, &p);
+        int64_t *want = cap_map_peek_i(y, k);
+        same = (got == NULL) == (want == NULL) && (!got || *got == *want);
+        int64_t nv = got ? *got + 1 : 1;
+        switch ((r >> 16) % 6) {
+        case 0: cap_map_set(x, k2, cap_vi(-1)); cap_map_set(y, k2, cap_vi(-1)); break;
+        case 1: cap_map_remove(x, k2); cap_map_remove(y, k2); break;
+        case 2: cap_map_remove(x, k); cap_map_remove(y, k); break;
+        default: break;
+        }
+        cap_map_set_probe(x, k, cap_vi(nv), &p);
+        cap_map_set(y, k, cap_vi(nv));
+        same = same && x->len == y->len;
+    }
+    for (int i = 0; same && i < 40; i++) {
+        int64_t *u = cap_map_peek_i(x, keys[i]), *v = cap_map_peek_i(y, keys[i]);
+        same = (u == NULL) == (v == NULL) && (!u || *u == *v);
+    }
+    CHECK(same);
+}
+
 /* Removal leaves a dead entry (constant time) until half the entries are dead; then the
    live ones are moved down in order. Whatever the internal state, the keys come back in
    insertion order, and removing every key costs time linear in their number. */
@@ -700,6 +1056,35 @@ __attribute__((noinline)) static void test_map_removal(void) {
     CHECK(expect_runtime_panic(trigger_full_map_index_in_valid_map));
     CHECK(expect_runtime_panic(trigger_map_index_all_removed));
     CHECK(expect_runtime_panic(trigger_map_more_live_than_used));
+}
+
+/* Push checks four things inline and everything else out of line
+   (docs/architecture/RUNTIME-PERFORMANCE-V04.md, section 4): every corrupt header
+   must still stop the push, on both list kinds. */
+static int list_breakage;
+static void trigger_broken_list_push(void) {
+    static CapVal items[4];
+    static bool bitems[4];
+    int64_t len = 1, cap = 4;
+    void *it = items, *bit = bitems;
+    switch (list_breakage % 5) {
+    case 0: len = -1; break;
+    case 1: cap = -1; break;
+    case 2: len = 5; break;
+    case 3: len = -2; cap = -1; break;          /* len < cap as unsigned, both negative */
+    default: it = NULL; bit = NULL; break;
+    }
+    if (list_breakage < 5) { CapList l = {.len = len, .cap = cap, .items = (CapVal *)it}; cap_list_push(&l, cap_vi(1)); }
+    else { CapBList l = {.len = len, .cap = cap, .items = (bool *)bit}; cap_blist_push(&l, true); }
+}
+static void test_list_push_checks(void) {
+    for (list_breakage = 0; list_breakage < 10; list_breakage++) CHECK(expect_runtime_panic(trigger_broken_list_push));
+    CapList *l = cap_list_new();
+    CapBList *b = cap_blist_new();
+    for (int i = 0; i < 1000; i++) { cap_list_push(l, cap_vi(i)); cap_blist_push(b, i % 3 == 0); }
+    int ok = l->len == 1000 && b->len == 1000;
+    for (int i = 0; ok && i < 1000; i++) ok = l->items[i].i == i && b->items[i] == (i % 3 == 0);
+    CHECK(ok);
 }
 
 static void trigger_missing_list_storage(void) {
@@ -796,16 +1181,21 @@ static void test_arithmetic(void) {
 
 /* Zero the stack below the caller, so stale pointers left by earlier tests (the
    collector is conservative) cannot keep their objects alive. */
-__attribute__((noinline)) static void scrub_stack(int depth) {
-    volatile char pad[4096];
-    memset((char *)pad, 0, sizeof pad);
+CAP_NO_SANITIZE static void scrub_stack(int depth) {
+    /* Volatile element stores, not memset on a cast-away-volatile pointer: the
+       compiler deleted that as a dead store to a local and turned the recursion
+       into an empty loop, so the stack was never scrubbed. The asm after the
+       call keeps this frame (and so the recursion) alive. */
+    volatile unsigned char pad[4096];
+    for (size_t i = 0; i < sizeof pad; i++) pad[i] = 0;
     if (depth > 0) scrub_stack(depth - 1);
+    __asm__ volatile("" :: "r"(pad) : "memory");
 }
 
 /* The collector must keep objects reachable only through interior pointers,
    large objects, registered globals, and nested structures. */
 #define CAP_DISGUISE_GC ((uintptr_t)0x3c3c3c3c3c3c3c3cULL)
-__attribute__((noinline)) static void scrub_stack(int depth);
+CAP_NO_SANITIZE static void scrub_stack(int depth);
 static CapStr *global_root;
 static void test_gc(void) {
     cap_gc_root((void **)&global_root);
@@ -853,6 +1243,8 @@ __attribute__((noinline)) static void collect_clean(void) {
     __asm__ volatile("" ::: "memory");
 #if defined(__x86_64__)
     __asm__ volatile("xor %%r12d, %%r12d\n\txor %%r13d, %%r13d\n\txor %%r14d, %%r14d\n\txor %%r15d, %%r15d\n\txor %%ebx, %%ebx" ::: "r12", "r13", "r14", "r15", "rbx", "memory");
+#elif defined(__aarch64__)
+    __asm__ volatile("mov x19, xzr\n\tmov x20, xzr\n\tmov x21, xzr\n\tmov x22, xzr\n\tmov x23, xzr\n\tmov x24, xzr\n\tmov x25, xzr\n\tmov x26, xzr\n\tmov x27, xzr\n\tmov x28, xzr" ::: "x19", "x20", "x21", "x22", "x23", "x24", "x25", "x26", "x27", "x28", "memory");
 #endif
     cap_gc_collect();
 }
@@ -883,6 +1275,356 @@ static void test_gc_stack_bounds(void) {
     CHECK(low == (uintptr_t)0x1000 && high == (uintptr_t)0x3000);
     CHECK(!cap_gc_stack_bounds((uintptr_t)0x1000, 0, &low, &high));
     CHECK(!cap_gc_stack_bounds(UINTPTR_MAX - 7, 16, &low, &high));
+}
+
+/* #1190: a collection the allocator starts does not treat a word in the collector's own frame
+   as a root. The test plants the address of a dropped large object there (the collector keeps
+   it in a volatile local for the whole collection). Two checks:
+     - structural, in every build: the collection's stack scan began above the planted word;
+     - observed: the object is freed. In a build without ASan, exactly that. Under ASan, the test
+       cannot clear the stack below itself (ASan's redzones are never written), so the
+       allocator's entry frames can keep a stale copy of the address in their padding, which is
+       not cleared (#1192), and so can the test's own helper frames below it. There the object
+       must be freed, or kept only by a word between the scan base and the test's own frame (the
+       entry frames and the helper frames: never a collector frame, which is below the base); the
+       collector records which word kept it (cap_gc_test_watch). The stack is scanned upwards
+       from the base before any heap object, so a word below the base would be the first hit. Seen on CI with gcc 15 -O1 under ASan, after the entry's jmp_buf was
+       cleared (cap_gc_alloc_collecting).
+   The structural check alone would not notice a scan that records the base but begins
+   elsewhere; the observation does, in every build.
+   A collection started directly (cap_gc_collect, no allocator entry) still scans its own frame,
+   which only keeps more alive. */
+#define COLLECTOR_WORD_MASK ((uintptr_t)0x5a5a5a5a5a5a5a5aULL)
+static uintptr_t collector_word_disguised;
+static uintptr_t plant_collector_word(void) { return collector_word_disguised ^ COLLECTOR_WORD_MASK; }
+
+/* Whether the large object with this disguised address is still allocated. Out of line, so
+   the real address exists only in a frame that is gone when the test goes on. */
+__attribute__((noinline)) static int large_object_present(uintptr_t disguised) {
+    uintptr_t base = disguised ^ COLLECTOR_WORD_MASK;
+    for (size_t i = 0; i < cap_gc.nlarge; i++)
+        if ((uintptr_t)cap_gc.large[i].base == base) return 1;
+    return 0;
+}
+
+/* Watch the large object with this disguised address (n bytes): the collector records the first
+   scanned word that points into it. Out of line, like the other helpers. */
+__attribute__((noinline)) static void watch_disguised(uintptr_t disguised, size_t n) {
+    cap_gc_test_watch = disguised ^ COLLECTOR_WORD_MASK;
+    cap_gc_test_watch_end = cap_gc_test_watch + n;
+    cap_gc_test_watch_hit = 0;
+}
+
+/* After a collection the allocator started: the watched object is freed, or (under ASan only) it
+   was kept by a word between the collection's scan base and the frame at test_frame: in the
+   allocator's entry frames (#1192) or in the test's helper frames between them. Never by a word
+   below the base, or anywhere else. Under ASan this also lets the register test's control pass
+   with a copy of the address left in a helper frame; the builds without ASan check that strictly. */
+static void check_freed_or_entry_residual(uintptr_t disguised, uintptr_t test_frame, int line) {
+    checks++;
+    int present = large_object_present(disguised);
+    uintptr_t hit = cap_gc_test_watch_hit, base = (uintptr_t)cap_gc_test_scan_base;
+    cap_gc_test_watch = cap_gc_test_watch_end = cap_gc_test_watch_hit = 0;
+    if (!present) return;
+#if defined(CAP_ASAN)
+    if (base && hit >= base && hit < test_frame) return;
+#endif
+    failures++;
+    if (!base) fprintf(stderr, "FAIL %s:%d: dropped object kept; the collection had no scan base\n", __FILE__, line);
+    else if (!hit) fprintf(stderr, "FAIL %s:%d: dropped object kept; no scanned stack word points into it\n", __FILE__, line);
+    else fprintf(stderr, "FAIL %s:%d: dropped object kept; word at base%+lld (test frame at base%+lld)\n",
+                 __FILE__, line, (long long)(hit - base), (long long)(test_frame - base));
+}
+
+/* Overwrite the stack below the caller, where frames that are gone can still hold a real
+   address that a later frame would leave in place (and a scan would find). */
+__attribute__((noinline)) static void clear_stack_below(void) {
+    volatile unsigned char area[16384];
+    for (size_t i = 0; i < sizeof area; i++) area[i] = 0;
+}
+
+/* The dropped object, made out of line: its address leaves this function only disguised. */
+__attribute__((noinline)) static uintptr_t dropped_large_object(size_t n) {
+    void *p = cap_alloc_atomic(n);
+    memset(p, 0x41, 64);
+    return (uintptr_t)p ^ COLLECTOR_WORD_MASK;
+}
+
+__attribute__((noinline)) static void allocate_small_to_collect(void) {
+    volatile void *q = cap_alloc(16);
+    (void)q;
+}
+
+static void test_gc_collector_frame_not_a_root(void) {
+    volatile char test_frame = 0;
+    size_t n = cap_class_size[CAP_NCLASS - 1] * 4 + 1000;      /* a large object */
+    long stress = cap_gc.stress, count = cap_gc.stress_count;
+    cap_gc_collect();
+    /* Started by the allocator: the planted word is not a root, so the object is freed. */
+    collector_word_disguised = dropped_large_object(n);
+    CHECK(large_object_present(collector_word_disguised));
+    cap_gc_test_collector_word_hook = plant_collector_word;
+    watch_disguised(collector_word_disguised, n);
+    cap_gc.stress = 1;
+    cap_gc.stress_count = 0;
+    clear_stack_below();
+    allocate_small_to_collect();
+    cap_gc.stress = 0;
+    cap_gc_test_collector_word_hook = NULL;
+    CHECK(cap_gc_test_scan_base != NULL);
+    CHECK(cap_gc_test_collector_word_at < (uintptr_t)cap_gc_test_scan_base);
+    check_freed_or_entry_residual(collector_word_disguised, (uintptr_t)&test_frame, __LINE__);
+    CHECK(cap_gc_entry_low == NULL);
+    /* Started directly, with no allocator entry: scanned from the collector's own frame, the
+       planted word keeps the object (the conservative fallback); the next collection frees it. */
+    collector_word_disguised = dropped_large_object(n);
+    cap_gc_test_collector_word_hook = plant_collector_word;
+    cap_gc_collect();
+    cap_gc_test_collector_word_hook = NULL;
+    CHECK(cap_gc_test_scan_base == NULL);
+    CHECK(large_object_present(collector_word_disguised));
+    cap_gc.stress = stress;
+    cap_gc.stress_count = count;
+}
+
+/* A pointer the program holds only in a callee-saved register when it calls the allocator is
+   a root of the collection that allocation starts: the allocator's entry frame spills it. The
+   object is reached only through the register (its address is otherwise kept disguised).
+
+   The routine that holds it is written in assembly, so that no optimisation level can move the
+   pointer to the stack (at -O0 a C register variable lives in its frame; Apple clang -O0 kept a
+   copy there, on CI). held_regs(disguised, mask, mode, clear, alloc) puts disguised ^ mask in one
+   callee-saved register (mode 1: rbx or x19; mode 2: r12 or x28; mode 0: none, the control),
+   with no other copy anywhere, calls clear() and then alloc(), and returns that register's value
+   disguised again (0 in mode 0). Two registers, so that a register the entry happens to save for
+   its own use cannot make the test pass by chance (review of #1191).
+   The test clears the stack below itself just before each call, so that no frame between it and
+   the allocator's entry (the C wrapper below, at -O0 especially) can hold a stale copy of the
+   address left there by dropped_large_object at the same depth (review of #1191).
+   With the entry's spill removed, the test fails with gcc and clang at -O0, and with clang at -O1
+   to -O3; with gcc at -O1 to -O3 the freed object's memory is reused first and the runtime stops
+   in an earlier test. Under ASan the stack cannot be cleared that way (redzones), so the plain
+   builds are the ones that tell. */
+#if defined(__APPLE__)
+#define HELD_REGS_SYM "_capstan_test_held_regs"
+#define HELD_REGS_TYPE ""
+#define HELD_REGS_SIZE ""
+#define HELD_REGS_SECTION ".pushsection __TEXT,__text,regular,pure_instructions\n"
+#else
+#define HELD_REGS_SYM "capstan_test_held_regs"
+#define HELD_REGS_TYPE ".type " HELD_REGS_SYM ", %function\n"
+#define HELD_REGS_SIZE ".size " HELD_REGS_SYM ", .-" HELD_REGS_SYM "\n"
+#define HELD_REGS_SECTION ".pushsection .text\n"
+#endif
+uintptr_t capstan_test_held_regs(uintptr_t disguised, uintptr_t mask, uintptr_t mode,
+                                 void (*clear)(void), void (*alloc)(void));
+#if defined(__x86_64__)
+/* System V: arguments in rdi, rsi, rdx, rcx, r8; rbx, rbp, r12-r15 callee-saved. */
+__asm__(
+    HELD_REGS_SECTION
+    ".p2align 4\n"
+    ".globl " HELD_REGS_SYM "\n"
+    HELD_REGS_TYPE
+    HELD_REGS_SYM ":\n"
+    "    .cfi_startproc\n"
+    "    pushq %rbx\n"
+    "    .cfi_adjust_cfa_offset 8\n"
+    "    .cfi_rel_offset %rbx, 0\n"
+    "    pushq %r12\n"
+    "    .cfi_adjust_cfa_offset 8\n"
+    "    .cfi_rel_offset %r12, 0\n"
+    "    pushq %r13\n"
+    "    .cfi_adjust_cfa_offset 8\n"
+    "    .cfi_rel_offset %r13, 0\n"
+    "    pushq %r14\n"
+    "    .cfi_adjust_cfa_offset 8\n"
+    "    .cfi_rel_offset %r14, 0\n"
+    "    pushq %r15\n"                    /* five pushes: rsp is 16-byte aligned for the calls */
+    "    .cfi_adjust_cfa_offset 8\n"
+    "    .cfi_rel_offset %r15, 0\n"
+    "    movq %rsi, %r13\n"               /* mask */
+    "    movq %rdx, %r14\n"               /* mode */
+    "    movq %r8, %r15\n"                /* alloc */
+    "    xorl %ebx, %ebx\n"
+    "    xorl %r12d, %r12d\n"
+    "    movq %rdi, %rax\n"
+    "    xorq %rsi, %rax\n"               /* the pointer, in rax only */
+    "    cmpq $1, %r14\n"
+    "    jne 1f\n"
+    "    movq %rax, %rbx\n"
+    "1:  cmpq $2, %r14\n"
+    "    jne 2f\n"
+    "    movq %rax, %r12\n"
+    "2:  xorl %eax, %eax\n"               /* now in rbx or r12 only (or nowhere) */
+    "    callq *%rcx\n"                   /* clear() */
+    "    callq *%r15\n"                   /* alloc(): collects */
+    "    xorl %eax, %eax\n"
+    "    cmpq $1, %r14\n"
+    "    jne 3f\n"
+    "    movq %rbx, %rax\n"
+    "    xorq %r13, %rax\n"
+    "3:  cmpq $2, %r14\n"
+    "    jne 4f\n"
+    "    movq %r12, %rax\n"
+    "    xorq %r13, %rax\n"
+    "4:  xorl %ebx, %ebx\n"
+    "    xorl %r12d, %r12d\n"
+    "    popq %r15\n"
+    "    .cfi_adjust_cfa_offset -8\n"
+    "    popq %r14\n"
+    "    .cfi_adjust_cfa_offset -8\n"
+    "    popq %r13\n"
+    "    .cfi_adjust_cfa_offset -8\n"
+    "    popq %r12\n"
+    "    .cfi_adjust_cfa_offset -8\n"
+    "    popq %rbx\n"
+    "    .cfi_adjust_cfa_offset -8\n"
+    "    retq\n"
+    "    .cfi_endproc\n"
+    HELD_REGS_SIZE
+    ".popsection\n");
+#define HAVE_HELD_REGS 1
+#elif defined(__aarch64__)
+/* AAPCS64 (Linux and Apple): arguments in x0-x4; x19-x28, x29 callee-saved; x18 untouched. */
+__asm__(
+    HELD_REGS_SECTION
+    ".p2align 2\n"
+    ".globl " HELD_REGS_SYM "\n"
+    HELD_REGS_TYPE
+    HELD_REGS_SYM ":\n"
+    "    .cfi_startproc\n"
+    "    stp x29, x30, [sp, #-64]!\n"
+    "    .cfi_def_cfa_offset 64\n"
+    "    .cfi_offset x29, -64\n"
+    "    .cfi_offset x30, -56\n"
+    "    mov x29, sp\n"
+    "    stp x19, x20, [sp, #16]\n"
+    "    .cfi_offset x19, -48\n"
+    "    .cfi_offset x20, -40\n"
+    "    stp x21, x22, [sp, #32]\n"
+    "    .cfi_offset x21, -32\n"
+    "    .cfi_offset x22, -24\n"
+    "    stp x27, x28, [sp, #48]\n"
+    "    .cfi_offset x27, -16\n"
+    "    .cfi_offset x28, -8\n"
+    "    mov x20, x1\n"                   /* mask */
+    "    mov x27, x2\n"                   /* mode */
+    "    mov x21, x3\n"                   /* clear */
+    "    mov x22, x4\n"                   /* alloc */
+    "    mov x19, xzr\n"
+    "    mov x28, xzr\n"
+    "    eor x9, x0, x1\n"                /* the pointer, in x9 only */
+    "    cmp x27, #1\n"
+    "    csel x19, x9, x19, eq\n"
+    "    cmp x27, #2\n"
+    "    csel x28, x9, x28, eq\n"
+    "    mov x9, xzr\n"                   /* now in x19 or x28 only (or nowhere) */
+    "    blr x21\n"                       /* clear() */
+    "    blr x22\n"                       /* alloc(): collects */
+    "    mov x0, xzr\n"
+    "    cmp x27, #1\n"
+    "    eor x9, x19, x20\n"
+    "    csel x0, x9, x0, eq\n"
+    "    cmp x27, #2\n"
+    "    eor x9, x28, x20\n"
+    "    csel x0, x9, x0, eq\n"
+    "    mov x9, xzr\n"
+    "    ldp x27, x28, [sp, #48]\n"
+    "    ldp x21, x22, [sp, #32]\n"
+    "    ldp x19, x20, [sp, #16]\n"
+    "    ldp x29, x30, [sp], #64\n"
+    "    .cfi_def_cfa_offset 0\n"
+    "    ret\n"
+    "    .cfi_endproc\n"
+    HELD_REGS_SIZE
+    ".popsection\n");
+#define HAVE_HELD_REGS 1
+#endif
+
+#if defined(HAVE_HELD_REGS)
+__attribute__((noinline)) static uintptr_t held_in_register_across_allocation(uintptr_t disguised, int keep, int which) {
+    uintptr_t mode = keep ? (uintptr_t)(which + 1) : 0;
+    uintptr_t out = capstan_test_held_regs(disguised, COLLECTOR_WORD_MASK, mode, clear_stack_below,
+                                           allocate_small_to_collect);
+    return keep ? out : disguised;
+}
+
+__attribute__((noinline)) static int disguised_bytes_intact(uintptr_t disguised) {
+    const unsigned char *p = (const unsigned char *)(disguised ^ COLLECTOR_WORD_MASK);
+    return p[0] == 0x41 && p[63] == 0x41;
+}
+
+static void test_gc_register_root_at_allocator_entry(void) {
+    volatile char test_frame = 0;
+    size_t n = cap_class_size[CAP_NCLASS - 1] * 4 + 1000;
+    long stress = cap_gc.stress, count = cap_gc.stress_count;
+    cap_gc_collect();
+    for (int which = 0; which < 2; which++) {
+        /* Held in the register: kept, and intact. */
+        uintptr_t d = dropped_large_object(n);
+        cap_gc.stress = 1;
+        cap_gc.stress_count = 0;
+        clear_stack_below();
+        uintptr_t back = held_in_register_across_allocation(d, 1, which);
+        cap_gc.stress = 0;
+        CHECK(back == d);
+        CHECK(large_object_present(d));
+        CHECK(disguised_bytes_intact(d));
+        /* The control, the same with the register cleared first: freed, so it was the register
+           that kept the object above. */
+        uintptr_t e = dropped_large_object(n);
+        watch_disguised(e, n);
+        cap_gc.stress = 1;
+        cap_gc.stress_count = 0;
+        clear_stack_below();
+        (void)held_in_register_across_allocation(e, 0, which);
+        cap_gc.stress = 0;
+        check_freed_or_entry_residual(e, (uintptr_t)&test_frame, __LINE__);
+    }
+    cap_gc.stress = stress;
+    cap_gc.stress_count = count;
+}
+#else
+static void test_gc_register_root_at_allocator_entry(void) {
+    fprintf(stderr, "FAIL register-root test has no register for this architecture\n");
+    failures++;
+}
+#endif
+
+/* Fill the stack below the caller with this address, as frames that held it would leave it. */
+__attribute__((noinline)) static void fill_stack_below(uintptr_t disguised) {
+    volatile uintptr_t area[512];
+    for (size_t i = 0; i < sizeof area / sizeof area[0]; i++) area[i] = disguised ^ COLLECTOR_WORD_MASK;
+}
+
+/* The allocator's entry frames are allocated over stack that earlier, deeper frames used. With
+   that stack full of a dropped object's address, an allocation that collects may keep the object
+   only through a word of the entry frames' padding, which is not cleared (#1192), and never
+   through the entry's jmp_buf, which setjmp writes only in part and the entry clears first
+   (cap_gc_alloc_collecting). */
+static void test_gc_entry_frames_over_stale_stack(void) {
+    volatile char test_frame = 0;
+    size_t n = cap_class_size[CAP_NCLASS - 1] * 4 + 1000;
+    long stress = cap_gc.stress, count = cap_gc.stress_count;
+    cap_gc_collect();
+    uintptr_t d = dropped_large_object(n);
+    watch_disguised(d, n);
+    cap_gc.stress = 1;
+    cap_gc.stress_count = 0;
+    fill_stack_below(d);
+    allocate_small_to_collect();
+    cap_gc.stress = 0;
+    uintptr_t hit = cap_gc_test_watch_hit, base = (uintptr_t)cap_gc_test_scan_base;
+    uintptr_t regs = cap_gc_test_entry_regs;
+    cap_gc_test_watch = cap_gc_test_watch_end = cap_gc_test_watch_hit = 0;
+    CHECK(base != 0 && regs >= base);
+    if (large_object_present(d)) {
+        CHECK(hit >= base && hit < (uintptr_t)&test_frame);         /* in the entry frames */
+        CHECK(!(hit >= regs && hit < regs + sizeof(jmp_buf)));      /* not in the jmp_buf */
+    }
+    cap_gc_collect();
+    cap_gc.stress = stress;
+    cap_gc.stress_count = count;
 }
 
 #define CAP_NLARGE_SECRETS 16
@@ -936,6 +1678,7 @@ static void test_gc_large_secret_mapping(void) {
     large_secret_wipe_clean = 1;
     cap_gc_test_secret_wipe_hook = observe_large_secret_wipe;
     make_large_secrets_for_wipe();
+    scrub_stack(16);   /* clear the dead frame of make_large_secrets_for_wipe from this frame */
     collect_clean();
     int retained = 0;
     for (int j = 0; j < CAP_NLARGE_SECRETS; j++) {
@@ -1128,6 +1871,123 @@ __attribute__((noinline)) static void test_gc_reuse_released(void) {
     collect_clean();
 }
 
+/* Under a heap limit, the empty pages a collection keeps for reuse are no reason to refuse a
+   large object: the allocation releases spares until it fits (cap_gc_release_spares_for). The
+   compiler's self-compile at its own measured peak stopped here with CWE-400 whenever a
+   collection moved, with some 30 MB of empty pages held. The limit itself still holds. */
+__attribute__((noinline)) static void test_gc_limit_releases_spares(void) {
+    fill_and_drop();
+    collect_clean();
+    size_t spare_bytes = 0;
+    for (size_t i = 0; i < cap_gc.nspare; i++)
+        if (!cap_gc.spare[i]->released) spare_bytes += CAP_PAGE_SIZE;
+    const size_t big = (size_t)8 << 20;
+    CHECK(spare_bytes > big + ((size_t)1 << 20));             /* the reserve can hold the object */
+    size_t saved_max = cap_gc.max_heap;
+    cap_gc.max_heap = cap_gc.heap + ((size_t)1 << 20);         /* 1 MiB of headroom, the object is 8 */
+    /* Both allocations run in child processes, so a CWE-400 stop fails this test by name
+       instead of ending the whole run. The first must succeed within the limit. */
+    fflush(NULL);
+    pid_t pid = fork();
+    CHECK(pid >= 0);
+    if (pid == 0) {
+        size_t released_before = cap_gc.released_total;
+        unsigned char *p = (unsigned char *)cap_gc_alloc(big, 1);
+        if (!p) _exit(3);
+        if (cap_gc.released_total <= released_before) _exit(4);   /* spares went back */
+        if (cap_gc.heap > cap_gc.max_heap) _exit(5);              /* and the limit held */
+        p[0] = 1; p[big - 1] = 2;
+        _exit(p[0] == 1 && p[big - 1] == 2 ? 0 : 6);
+    }
+    int status = 0;
+    pid_t waited;
+    do { waited = waitpid(pid, &status, 0); } while (waited < 0 && errno == EINTR);
+    CHECK(waited == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    /* Beyond what the spares could free, the limit is still enforced: a child process asks
+       for more than the limit and must stop with CWE-400. */
+    pid = fork();
+    CHECK(pid >= 0);
+    if (pid == 0) {
+        int devnull = open("/dev/null", O_WRONLY);
+        if (devnull >= 0) { dup2(devnull, 2); close(devnull); }
+        (void)cap_gc_alloc(cap_gc.max_heap, 1);
+        _exit(0);
+    }
+    do { waited = waitpid(pid, &status, 0); } while (waited < 0 && errno == EINTR);
+    CHECK(waited == pid && WIFEXITED(status) && WEXITSTATUS(status) == 101);
+    cap_gc.max_heap = saved_max;
+    collect_clean();
+}
+
+/* The same on the small-object path. When the live size falls, the sweep releases the
+   pages it empties and appends them to the end of the spare list, while older unreleased
+   spares (still counted in the heap) sit before them. A new page comes from the end, so it
+   is charged a page, and at the limit the allocation stopped with CWE-400 though the heap
+   held empty pages enough. It must release those spares instead. */
+static void **limit_page_head;
+__attribute__((noinline)) static void limit_page_build(size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        void **o = (void **)cap_gc_alloc(1024, 0);
+        o[0] = limit_page_head;
+        cap_gc_wb(o);
+        limit_page_head = o;
+    }
+}
+__attribute__((noinline)) static void limit_page_garbage(size_t n) {
+    for (size_t i = 0; i < n; i++) (void)cap_gc_alloc(200, 1);
+}
+__attribute__((noinline)) static int limit_page_scenario(void) {
+    const size_t n = 2000;
+    const int cls = cap_class_of[(n + 15) >> 4];
+    cap_gc_root((void **)&limit_page_head);
+    /* Sized from what earlier tests left live (more under the sanitizers): the garbage
+       must outnumber the reserve the second collection keeps, twice max(base, M), and the
+       live data must make the first collection's reserve larger still. */
+    collect_clean();
+    size_t base = cap_gc.live > CAP_MIN_THRESHOLD ? cap_gc.live : CAP_MIN_THRESHOLD;
+    size_t garbage = 2 * base + ((size_t)16 << 20);
+    size_t live = CAP_MIN_THRESHOLD + ((size_t)8 << 20);
+    cap_gc.threshold = (size_t)1 << 40;
+    limit_page_build(live / 1024);
+    limit_page_garbage(garbage / 200);
+    collect_clean();                         /* a large reserve: the garbage pages are kept */
+    limit_page_head = NULL;                  /* the live size falls */
+    collect_clean();                         /* the emptied pages are released, at the end */
+    size_t unreleased = 0;
+    for (size_t i = 0; i < cap_gc.nspare; i++)
+        if (!cap_gc.spare[i]->released) unreleased++;
+    /* The case under test: a released page last, unreleased spares before it. */
+    if (!cap_gc.nspare || !cap_gc.spare[cap_gc.nspare - 1]->released) return 3;
+    if (unreleased == 0) return 4;
+    /* Use up any free slots of the size class, so the allocation needs a new page. The
+       fillers stay reachable: if they were garbage, the collection at the limit would free
+       their slots and no new page would be needed. */
+    cap_gc.threshold = (size_t)1 << 40;
+    while (cap_gc_has_free(0, cls)) {
+        void **o = (void **)cap_gc_alloc(n, 0);
+        o[0] = limit_page_head;
+        cap_gc_wb(o);
+        limit_page_head = o;
+    }
+    size_t released_before = cap_gc.released_total;
+    cap_gc.max_heap = cap_gc.heap;           /* at the limit */
+    void *p = cap_gc_alloc(n, 0);
+    if (!p) return 5;
+    if (cap_gc.released_total <= released_before) return 6;   /* a spare went back */
+    if (cap_gc.heap > cap_gc.max_heap) return 7;              /* and the limit held */
+    return 0;
+}
+__attribute__((noinline)) static void test_gc_limit_page_releases_spares(void) {
+    fflush(NULL);
+    pid_t pid = fork();
+    CHECK(pid >= 0);
+    if (pid == 0) _exit(limit_page_scenario());
+    int status = 0;
+    pid_t waited;
+    do { waited = waitpid(pid, &status, 0); } while (waited < 0 && errno == EINTR);
+    CHECK(waited == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+}
+
 /* Collected secrets must be wiped (CWE-244). The test keeps only disguised
    addresses, so the collector cannot see references to the secrets. A conservative
    collector may retain a few through stale register values, so the test creates
@@ -1148,6 +2008,19 @@ static void test_secret_env_name(void) {
     static const char truncated_name[] = "CAPSTAN_UNIT_SECRET_PREFIX\0SUFFIX";
     CHECK(cap_secret_env(cap_str_new(truncated_name, (int64_t)sizeof truncated_name - 1)) == NULL);
     unsetenv("CAPSTAN_UNIT_SECRET_PREFIX");
+}
+/* getenv("A=X") finds the entry "A=X=...", the variable A: secret_env looks up only portable
+   names, so a name with '=' cannot read another variable (ENV-CAPABILITY-V0.1 E8). */
+static void test_secret_env_equals_name(void) {
+    setenv("CAPSTAN_UNIT_EQ", "X=hunter2", 1);
+#ifdef __GLIBC__
+    /* control: plain getenv() does find it */
+    CHECK(getenv("CAPSTAN_UNIT_EQ=X") != NULL && strcmp(getenv("CAPSTAN_UNIT_EQ=X"), "hunter2") == 0);
+#endif
+    CHECK(cap_secret_env(CAP_LIT("CAPSTAN_UNIT_EQ=X", 17)) == NULL);
+    CHECK(cap_secret_env(CAP_LIT("CAPSTAN_UNIT_EQ", 15)) != NULL);
+    CHECK(cap_secret_env(CAP_LIT("1CAPSTAN", 8)) == NULL);
+    unsetenv("CAPSTAN_UNIT_EQ");
 }
 
 static void test_secret_wipe(void) {
@@ -1245,6 +2118,7 @@ static void test_secret_page_free_stack(void) {
     free(page.free_slots);
     free(page.alloc);
     free(page.mark);
+    free(page.dirty);
     free(memory);
 }
 
@@ -1444,10 +2318,32 @@ static void trigger_buffer_limit(void) {
     CapBuf b = cap_buf_new(8);
     cap_buf_put(&b, "x", (int64_t)CAP_MAX_LEN);
 }
-static void trigger_workspace_limit(void) { (void)cap_workspace_read_file(-1, CAP_LIT("a", 1), -1, 0); }
+static void trigger_dir_read_limit(void) {
+    CapHost *d = cap_host_start_directory(CAP_LIT("read", 4));
+    if (d) (void)cap_dir_read(d, CAP_LIT("a", 1), -1, 0);
+}
 static void trigger_read_line_limit(void) { (void)cap_read_line_max(-1, 0); }
 static void trigger_secret_env_limit(void) { (void)cap_secret_env_bounded(CAP_LIT("PATH", 4), -1, 0); }
 static void trigger_secret_env_value(void) { (void)cap_secret_env_bounded(CAP_LIT("CAPSTAN_UNIT_SECRET", 19), 2, 0); }
+
+/* host_temp_directory's name: written from a table, bounded by the buffer, never truncated. */
+static void test_temp_directory_name(void) {
+#if defined(CAP_FS_SUPPORTED)
+    unsigned char r[12] = {0x00, 0x01, 0x7f, 0x80, 0xab, 0xff, 0x10, 0x09, 0xfe, 0x5a, 0xa5, 0x33};
+    char name[40];
+    memset(name, 'x', sizeof name);
+    CHECK(cap_fs_temp_name(name, sizeof name, r, sizeof r) == 1);
+    CHECK(strcmp(name, "capstan-00017f80abff1009fe5aa533") == 0);
+    char exact[33];
+    CHECK(cap_fs_temp_name(exact, sizeof exact, r, sizeof r) == 1);
+    CHECK(strlen(exact) == 32);
+    char tight[32];
+    memset(tight, 'y', sizeof tight);
+    CHECK(cap_fs_temp_name(tight, sizeof tight, r, sizeof r) == 0);
+    CHECK(tight[0] == 'y' && tight[31] == 'y');   /* nothing written when it does not fit */
+    CHECK(cap_fs_temp_name(name, sizeof name, r, SIZE_MAX / 2) == 0);
+#endif
+}
 
 static void test_runtime_bound_checks(void) {
     CHECK(expect_runtime_panic(trigger_perm_null_source));
@@ -1474,7 +2370,7 @@ static void test_runtime_bound_checks(void) {
         cap_argc = saved_argc; cap_argv = saved_argv;
     }
     CHECK(expect_runtime_panic(trigger_buffer_limit));
-    CHECK(expect_runtime_panic(trigger_workspace_limit));
+    CHECK(expect_runtime_panic(trigger_dir_read_limit));
     CHECK(expect_runtime_panic(trigger_read_line_limit));
     CHECK(expect_runtime_panic(trigger_secret_env_limit));
     setenv("CAPSTAN_UNIT_SECRET", "abcdef", 1);
@@ -1498,11 +2394,6 @@ static void test_runtime_bound_checks(void) {
     CHECK(!cap_workspace_components_ok(CAP_LIT("a//b", 4), false));
     CHECK(!cap_workspace_components_ok(CAP_LIT("./a", 3), false));
     CHECK(cap_workspace_components_ok(CAP_LIT("a/b.cap", 7), false));
-    int fd = open("/dev/null", O_RDONLY | O_CLOEXEC);
-    CHECK(fd >= 0);
-    cap_workspace_close(fd);
-    CHECK(fcntl(fd, F_GETFD) == -1 && errno == EBADF);
-    cap_workspace_close(-1);
 }
 
 /* Audit I4 (Seachest design §7): the C runtime keeps no stale copy of a program's data.
@@ -1544,11 +2435,236 @@ static void test_collector_clears_freed_blocks(void) {
     CHECK(count_marker_in_heap() <= 8);     /* a few may stay reachable from the stack */
 }
 
+/* Generational collection (docs/architecture/GENERATIONAL-GC.md): an old object that
+   is stored into with the barrier keeps the young object alive through a minor
+   collection; the barrier's last-address filter is cleared by each collection; without
+   the barrier a minor collection does not trace the old object; and the verification
+   mode stops a program whose minor collection would free a reachable object. */
+static CapList *gen_holder;
+static uintptr_t gen_young;
+__attribute__((noinline)) static void gen_store_young(int barrier) {
+    CapStr *y = cap_str_new("young-object-xyz", 16);
+    gen_holder->items[0] = cap_vp(y);
+    if (barrier) cap_gc_wb(gen_holder->items);
+    gen_young = (uintptr_t)y ^ CAP_DISGUISE_GC;
+}
+__attribute__((noinline)) static void gen_minor_clean(void) {
+    scrub_stack(16);
+    __asm__ volatile("" ::: "memory");
+#if defined(__x86_64__)
+    __asm__ volatile("xor %%r12d, %%r12d\n\txor %%r13d, %%r13d\n\txor %%r14d, %%r14d\n\txor %%r15d, %%r15d\n\txor %%ebx, %%ebx" ::: "r12", "r13", "r14", "r15", "rbx", "memory");
+#elif defined(__aarch64__)
+    __asm__ volatile("mov x19, xzr\n\tmov x20, xzr\n\tmov x21, xzr\n\tmov x22, xzr\n\tmov x23, xzr\n\tmov x24, xzr\n\tmov x25, xzr\n\tmov x26, xzr\n\tmov x27, xzr\n\tmov x28, xzr" ::: "x19", "x20", "x21", "x22", "x23", "x24", "x25", "x26", "x27", "x28", "memory");
+#endif
+    cap_gc_collect_kind(0);
+}
+static int gen_young_allocated(void) {
+    uintptr_t a = gen_young ^ CAP_DISGUISE_GC;
+    CapPage *pg = cap_gc_page_of(a);
+    if (!pg) return 0;
+    return pg->alloc[(a - (uintptr_t)pg->base) / pg->objsize];
+}
+static int gen_card_set(void) {
+    uintptr_t a = (uintptr_t)gen_holder->items;
+    CapPage *pg = cap_gc_page_of(a);
+    if (!pg) {
+        CapLarge *l = cap_gc_large_of(&cap_gc, a);
+        return l && l->dirty;
+    }
+    return pg->dirty[(a - (uintptr_t)pg->base) / pg->objsize];
+}
+static int gen_young_intact(void) {
+    CapStr *y = (CapStr *)(gen_young ^ CAP_DISGUISE_GC);
+    return gen_young_allocated() && y->len == 16 && memcmp(y->data, "young-object-xyz", 16) == 0;
+}
+static void test_gc_generational(void) {
+    int saved = cap_gc.gen;
+    cap_gc.gen = 1;
+    cap_gc.barriered = 1;     /* as cap_gc_init_barriered: these tests make their own barriers */
+    int saved_verify = cap_gc.gen_verify;
+    cap_gc.gen_verify = 0;    /* the parent breaks the barrier on purpose; the children set it */
+    cap_gc_root((void **)&gen_holder);
+    gen_holder = cap_list_new();
+    cap_list_push(gen_holder, cap_vp(NULL));
+    cap_gc_collect();                          /* full: the holder and its items are old */
+    size_t minors = cap_gc.minor_total;
+    for (int round = 0; round < 2; round++) {  /* the second round needs the filter cleared */
+        gen_store_young(1);
+        gen_minor_clean();
+        CHECK(gen_young_intact());
+    }
+    CHECK(cap_gc.minor_total == minors + 2);
+    /* Without the barrier the holder's storage is not remembered (its card stays clear), so
+       a minor collection would not trace it; with the barrier it is. Checked on the cards,
+       not by whether the young object is freed: a stale word on the conservatively scanned
+       stack may keep it either way (as under the sanitizers). */
+    gen_store_young(0);
+    cap_gc_wb_flush(&cap_gc);
+    CHECK(!gen_card_set());
+    gen_store_young(1);
+    cap_gc_wb_flush(&cap_gc);
+    CHECK(gen_card_set());
+    gen_minor_clean();
+    CHECK(!gen_card_set());                     /* a collection clears every card */
+    gen_holder->items[0] = cap_vp(NULL);    /* storing null needs no barrier */
+    pid_t pid = fork();
+    CHECK(pid >= 0);
+    if (pid == 0) {
+        (void)freopen("/dev/null", "w", stdout);
+        (void)freopen("/dev/null", "w", stderr);
+        cap_gc.gen_verify = 1;
+        gen_store_young(0);
+        size_t m0 = cap_gc.minor_total;
+        gen_minor_clean();
+        _exit(cap_gc.minor_total == m0 ? 3 : gen_young_allocated() ? 4 : 0);
+    }
+    if (pid > 0) {
+        int status = 0;
+        pid_t waited;
+        do { waited = waitpid(pid, &status, 0); } while (waited < 0 && errno == EINTR);
+        CHECK(waited == pid && WIFEXITED(status) && WEXITSTATUS(status) == 101);
+    }
+    /* The young object also reachable from a root: only the invariant check sees the
+       missed barrier (the full mark and the minor both keep the object). */
+    pid = fork();
+    CHECK(pid >= 0);
+    if (pid == 0) {
+        (void)freopen("/dev/null", "w", stdout);
+        (void)freopen("/dev/null", "w", stderr);
+        cap_gc.gen_verify = 1;
+        CapStr *volatile kept = cap_str_new("also-from-a-root", 16);
+        gen_holder->items[0] = cap_vp(kept);
+        cap_gc_collect_kind(0);
+        _exit(kept->len == 16 ? 0 : 5);
+    }
+    if (pid > 0) {
+        int status = 0;
+        pid_t waited;
+        do { waited = waitpid(pid, &status, 0); } while (waited < 0 && errno == EINTR);
+        CHECK(waited == pid && WIFEXITED(status) && WEXITSTATUS(status) == 101);
+    }
+    /* With the barrier, the same store passes the verification mode. */
+    pid = fork();
+    CHECK(pid >= 0);
+    if (pid == 0) {
+        (void)freopen("/dev/null", "w", stdout);
+        (void)freopen("/dev/null", "w", stderr);
+        cap_gc.gen_verify = 1;
+        gen_store_young(1);
+        gen_minor_clean();
+        _exit(gen_young_intact() ? 0 : 6);
+    }
+    if (pid > 0) {
+        int status = 0;
+        pid_t waited;
+        do { waited = waitpid(pid, &status, 0); } while (waited < 0 && errno == EINTR);
+        CHECK(waited == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    }
+    gen_holder = NULL;
+    cap_gc.gen = saved;
+    cap_gc.gen_verify = saved_verify;
+    cap_gc_collect();
+}
+
+/* The minor/full policy keeps the heap within the budget of a full-only collector
+   (GENERATIONAL-GC.md section 3): after a minor collection the young generation is what is
+   left of L + max(L, CAP_MIN_THRESHOLD), never less than CAP_MIN_THRESHOLD, and an
+   allocation that would take the old generation past that budget gets a full collection. */
+static void test_gc_generational_policy(void) {
+    size_t saved_at_full = cap_gc.live_at_full, saved_live = cap_gc.live;
+    size_t M = CAP_MIN_THRESHOLD, L = 4 * CAP_MIN_THRESHOLD;
+    cap_gc.live_at_full = 0;
+    CHECK(cap_gc_budget(&cap_gc) == M);                    /* a small heap: L + M */
+    cap_gc.live_at_full = L;
+    CHECK(cap_gc_budget(&cap_gc) == 2 * L);
+    cap_gc.live = L;
+    CHECK(!cap_gc_full_for(&cap_gc, L));                    /* exactly the budget */
+    CHECK(cap_gc_full_for(&cap_gc, L + 1));
+    cap_gc.live = L + L / 2;                                /* old garbage and survivors */
+    CHECK(!cap_gc_full_for(&cap_gc, L / 2));
+    CHECK(cap_gc_full_for(&cap_gc, L / 2 + 1));
+    cap_gc.live = SIZE_MAX - 1;                             /* saturates, never wraps */
+    CHECK(cap_gc_full_for(&cap_gc, 16));
+    cap_gc.live_at_full = saved_at_full;
+    cap_gc.live = saved_live;
+    /* A real minor collection: the next collection comes no later than the budget allows. */
+    int saved_gen = cap_gc.gen, saved_barriered = cap_gc.barriered;
+    cap_gc.gen = 1;
+    cap_gc.barriered = 1;
+    cap_gc_collect();
+    size_t minors = cap_gc.minor_total;
+    cap_gc_collect_kind(0);
+    CHECK(cap_gc.minor_total == minors + 1);
+    size_t budget = cap_gc_budget(&cap_gc);
+    CHECK(cap_gc.threshold >= M);
+    CHECK(cap_gc.threshold == M || cap_gc.live + cap_gc.threshold == budget);
+    CHECK(cap_gc.live + cap_gc.threshold <= (budget > cap_gc.live + M ? budget : cap_gc.live + M));
+    /* Rule 1 where it matters: with L = 4M (as if the last full collection had found that
+       much live) a minor collection leaves far less than B - M old, so the next one comes
+       after exactly what is left of the budget, not after a fixed L. Sized from what earlier
+       tests left live: a stale stack word now and then keeps test_gc_reuse_released's
+       700,000-string list (some 53 MB) alive, more often under the sanitizers, and a last full
+       collection that found more than M is taken as having found four times that. */
+    cap_gc_collect();
+    size_t L1 = cap_gc.live > M ? 4 * cap_gc.live : L;
+    cap_gc.live_at_full = L1;
+    minors = cap_gc.minor_total;
+    cap_gc_collect_kind(0);
+    CHECK(cap_gc.minor_total == minors + 1);
+    CHECK(cap_gc.live < L1);
+    CHECK(cap_gc.threshold == cap_gc_budget(&cap_gc) - cap_gc.live);
+    /* Rule 2 through the allocator: the old generation at L + L/4 (the most the old-growth
+       rule leaves to a minor) and an allocation that starts a collection. One that keeps
+       old + n within B gets a minor collection; one byte more gets a full one. */
+    cap_gc.live_at_full = L;                                /* Rule 2 sets live and since itself */
+    size_t room = cap_gc_budget(&cap_gc) - (L + L / 4);    /* 3M: more than M, so no other rule */
+    cap_gc.live = L + L / 4;
+    cap_gc.since = cap_gc.threshold;
+    minors = cap_gc.minor_total;
+    size_t fulls = cap_gc.full_total;
+    CHECK(cap_gc_alloc(room, 1) != NULL);
+    CHECK(cap_gc.minor_total == minors + 1 && cap_gc.full_total == fulls);
+    cap_gc.live = L + L / 4;
+    cap_gc.since = cap_gc.threshold;
+    CHECK(cap_gc_alloc(room + 1, 1) != NULL);
+    CHECK(cap_gc.full_total == fulls + 1 && cap_gc.minor_total == minors + 1);
+    /* The heap-growth rule: a collection is full once the heap has grown by more than M
+       since the last full collection left it; at exactly M it is still minor. */
+    cap_gc_collect();
+    size_t saved_heap_at_full = cap_gc.heap_at_full;
+    CHECK(saved_heap_at_full == cap_gc.heap);
+    CHECK(cap_gc.heap > M + 1);                            /* so that heap - M - 1 below is meaningful */
+    cap_gc.heap_at_full = cap_gc.heap - M;
+    minors = cap_gc.minor_total;
+    fulls = cap_gc.full_total;
+    cap_gc_collect_kind(0);
+    CHECK(cap_gc.minor_total == minors + 1 && cap_gc.full_total == fulls);
+    cap_gc.heap_at_full = cap_gc.heap - M - 1;
+    cap_gc_collect_kind(0);
+    CHECK(cap_gc.full_total == fulls + 1);
+    /* Under a heap limit every collection is full once more than an eighth of it is in use. */
+    size_t saved_limit = cap_gc.max_heap;
+    cap_gc.max_heap = 8 * cap_gc.heap;
+    minors = cap_gc.minor_total;
+    fulls = cap_gc.full_total;
+    cap_gc_collect_kind(0);
+    CHECK(cap_gc.minor_total == minors + 1);
+    cap_gc.max_heap = 8 * cap_gc.heap - 8;
+    cap_gc_collect_kind(0);
+    CHECK(cap_gc.full_total == fulls + 1);
+    cap_gc.max_heap = saved_limit;
+    cap_gc.live_at_full = saved_at_full;
+    cap_gc.gen = saved_gen;
+    cap_gc.barriered = saved_barriered;
+    cap_gc_collect();
+}
+
 int main(void) {
     cap_gc_init();
     cap_files = unit_files;
     test_secret_scratch_lifecycle();
     test_siphash_wipe();
+    test_siphash_residue();
     test_list_growth_clears_old_storage();
     test_collector_clears_freed_blocks();
     test_validators();
@@ -1563,10 +2679,14 @@ int main(void) {
     test_string_allocation_bounds();
     test_gc_allocator_arithmetic();
     test_gc_invariant_checks();
+    test_temp_directory_name();
     test_runtime_bound_checks();
     test_runtime_growth_arithmetic();
     test_collections();
     test_map_removal();
+    test_map_invariants_once_per_operation();
+    test_list_push_checks();
+    test_map_probe();
     test_collection_slot_clearing();
     test_arithmetic();
     scrub_stack(16);    /* the 100,000-key map from test_collections must not look live */
@@ -1574,13 +2694,21 @@ int main(void) {
     test_gc_metadata_oom();
     test_gc_release_accounting();
     test_gc_stack_bounds();
+    test_gc_collector_frame_not_a_root();
+    test_gc_register_root_at_allocator_entry();
+    test_gc_entry_frames_over_stale_stack();
     test_secret_page_free_stack();
     test_gc_release();
     test_gc_reuse_released();
+    test_gc_limit_releases_spares();
+    test_gc_limit_page_releases_spares();
     test_secret_env_name();
+    test_secret_env_equals_name();
     test_secret_wipe();
     test_gc_secret_free_slots();
     test_gc_large_secret_mapping();
+    test_gc_generational();
+    test_gc_generational_policy();
     printf("runtime unit tests: %d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

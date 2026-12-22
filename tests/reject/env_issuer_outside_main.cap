@@ -1,0 +1,10 @@
+// expect: host_env() issues host authority and may only be called in main or a test
+// Environment variables are read through an Environment, which only main or a test issues
+// (CWE-250), so library code reads only the variables the program hands it.
+int library() {
+    if (let e = host_env("HOME")) {
+        if (let h = env_get(e, "HOME", 4096)) { return h.len(); }
+    }
+    return 0;
+}
+int main() { return library(); }

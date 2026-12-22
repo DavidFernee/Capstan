@@ -1,0 +1,12 @@
+// expect: error[CWE-863]: access Note.read grants every request whatever its arguments
+// spec: auth.policy
+// Review rv23 B2: a value compared with itself. Refused in every build (David's decision of
+// 10 December 2026): an access clause must be able to refuse.
+sensitive struct Note { string owner; string text; }
+struct Who { string name; }
+access Note(Who w, Note n) {
+    read: w.name == w.name;
+    write: w.name == n.owner;
+    delete: false;
+}
+int main() { return 0; }
