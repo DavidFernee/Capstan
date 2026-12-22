@@ -2,11 +2,13 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "https://github.com/DavidFernee/Capstan/blob/main/docs/architecture/ccam-v0.2-m.schema.json",
  "title": "Capstan Core Abstract Machine v0.2-M (managed profile) program",
- "$comment": "Closed structural schema for CCAM-V02-MANAGED.md. Cross-field rules (types, labels, descriptors, control flow) are in the prose and in verification/ccam_m.cap, whose in-memory instruction form maps these named fields to positional operands as CCAM-V02-VALIDATOR.md section 2 lists. match_tag, ref_same and intrinsic have no instruction object: the profile leaves their operands open (CCAM-V02-VALIDATOR.md section 4).",
+ "$comment": "Closed structural schema for CCAM-V02-MANAGED.md. Cross-field rules (types, labels, descriptors, control flow) are in the prose and in verification/ccam_m.cap, whose in-memory instruction form maps these named fields to positional operands as CCAM-V02-VALIDATOR.md section 2 lists. ref_same and intrinsic have no instruction object: the profile leaves their operands open (CCAM-V02-VALIDATOR.md section 4).",
  "type": "object",
  "required": [
   "profile",
   "entry",
+  "globals",
+  "init",
   "manifest",
   "descriptors",
   "literals",
@@ -62,6 +64,26 @@
    "items": {
     "$ref": "#/$defs/function"
    }
+  },
+  "globals": {
+   "oneOf": [
+    {
+     "$ref": "#/$defs/name"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "init": {
+   "oneOf": [
+    {
+     "$ref": "#/$defs/function_name"
+    },
+    {
+     "type": "null"
+    }
+   ]
   }
  },
  "$defs": {
@@ -993,6 +1015,108 @@
        "items": {
         "$ref": "#/$defs/index"
        }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst",
+      "src"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "as_group"
+      },
+      "dst": {
+       "$ref": "#/$defs/index"
+      },
+      "src": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "obj",
+      "cases"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "match_tag"
+      },
+      "obj": {
+       "$ref": "#/$defs/index"
+      },
+      "cases": {
+       "type": "array",
+       "minItems": 1,
+       "maxItems": 4096,
+       "items": {
+        "type": "object",
+        "required": [
+         "desc",
+         "dst",
+         "target"
+        ],
+        "additionalProperties": false,
+        "properties": {
+         "desc": {
+          "$ref": "#/$defs/name"
+         },
+         "dst": {
+          "$ref": "#/$defs/index"
+         },
+         "target": {
+          "$ref": "#/$defs/index"
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst",
+      "field"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "get_global"
+      },
+      "dst": {
+       "$ref": "#/$defs/index"
+      },
+      "field": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "field",
+      "src"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "init_global"
+      },
+      "field": {
+       "$ref": "#/$defs/index"
+      },
+      "src": {
+       "$ref": "#/$defs/index"
       }
      }
     }
