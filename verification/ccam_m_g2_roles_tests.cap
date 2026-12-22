@@ -1,0 +1,644 @@
+// Conformance vectors for CCAM v0.2-M amendment 1, G2-4 part b and G2-5 (approved 14 December
+// 2026, DECISIONS-2026-12-14.md decision 2): function roles (policy, protected, authorize, test)
+// with SPEC's signatures; Grant<P> made only by authorize for P, never stored, returned or taken
+// except as protected(P)'s first parameter; sensitive records read only in protected functions,
+// policies and tests; policies that decide and do not act; ref_same only in policies and
+// authorize.
+import "ccam_m.cap";
+import "ccam_m_eval.cap";
+import "ccam_m_testkit.cap";
+
+string verdict(CCAMMProgram p) {
+    CCAMMValidation v = ccam_m_validate(p);
+    if (v.ok) { return "ok"; }
+    return v.error;
+}
+
+CCAMMFunction role_fn(string name, string role, string pol_name, List<string> types, int params, string ret) {
+    CCAMMFunction f = t_function(name, types, params, ret);
+    f.role = role;
+    f.policy_name = pol_name;
+    return f;
+}
+
+// A sensitive record Doc(int owner); policy Owns(doc) holds when owner == 7; authorize_Owns
+// gives Grant_Owns? bound to the doc; protected read_doc(grant, doc) returns the owner; main
+// authorizes and reads. Function indices: 0 main, 1 Owns, 2 authorize_Owns, 3 read_doc.
+Prog docs() {
+    Prog g = prog(none_list(), names("int", "ref Doc", "ref Grant_Owns?", "ref Grant_Owns"), "int");
+    CCAMMDescriptor doc = t_record("Doc");
+    ccam_m_add_field(doc, "int", false);
+    doc.attributes.push("sensitive");
+    g.p.descriptors.push(doc);
+    CCAMMDescriptor gr = t_record("Grant_Owns");
+    ccam_m_add_field(gr, "ref Doc", false);
+    gr.grant_of = "Owns";
+    g.p.descriptors.push(gr);
+    CCAMMFunction pol = role_fn("Owns", "policy", "", names("ref Doc", "int", "int", "bool"), 1, "bool");
+    pol.instructions.push(ccam_m_get_field(1, 0, 0));
+    pol.instructions.push(ccam_m_const_i(2, 7));
+    pol.instructions.push(ccam_m_op3("eq_i", 3, 1, 2));
+    pol.instructions.push(ccam_m_op1("ret", 3));
+    g.p.functions.push(pol);
+    CCAMMFunction au = role_fn("authorize_Owns", "authorize", "Owns",
+        names("ref Doc", "bool", "ref Grant_Owns", "ref Grant_Owns?"), 1, "ref Grant_Owns?");
+    au.instructions.push(ccam_m_call(1, true, "Owns", ccam_m_ints1(0)));          // 0
+    au.instructions.push(ccam_m_branch(1, 2, 5));                                // 1
+    au.instructions.push(ccam_m_new_record(2, "Grant_Owns", ccam_m_ints1(0)));   // 2
+    au.instructions.push(ccam_m_op2("some", 3, 2));                              // 3
+    au.instructions.push(ccam_m_op1("ret", 3));                                  // 4
+    au.instructions.push(ccam_m_op1("const_none", 3));                           // 5
+    au.instructions.push(ccam_m_op1("ret", 3));                                  // 6
+    g.p.functions.push(au);
+    // read_doc(grant, doc), protected(Owns): the checked prologue (review B2) binds the grant to
+    // this doc (CWE-639) and runs Owns again (CWE-367), then reads the owner.
+    g.p.diagnostics.push(new CCAMMDiagnostic{message: "grant not issued for these arguments", cwe: 639, location: "read_doc"});
+    g.p.diagnostics.push(new CCAMMDiagnostic{message: "policy Owns no longer holds", cwe: 367, location: "read_doc"});
+    CCAMMFunction rd = role_fn("read_doc", "protected", "Owns", names("ref Grant_Owns", "ref Doc", "int", "ref Doc"), 2, "int");
+    rd.register_types.push("bool");                                             // reg 4
+    rd.register_types.push("bool");                                             // reg 5
+    rd.instructions.push(ccam_m_get_field(3, 0, 0));                            // 0 t0 = grant.0
+    rd.instructions.push(ccam_m_call(4, true, "Owns$bound", ccam_m_ints2(3, 1))); // 1
+    rd.instructions.push(ccam_m_check(4, 0));                                   // 2 CWE-639
+    rd.instructions.push(ccam_m_call(5, true, "Owns", ccam_m_ints1(3)));        // 3
+    rd.instructions.push(ccam_m_check(5, 1));                                   // 4 CWE-367
+    rd.instructions.push(ccam_m_get_field(2, 1, 0));                            // 5
+    rd.instructions.push(ccam_m_op1("ret", 2));                                 // 6
+    g.p.functions.push(rd);
+    // Owns$bound(field, arg): the generated binding policy.
+    CCAMMFunction bd = role_fn("Owns$bound", "bound", "Owns", names("ref Doc", "ref Doc", "bool", "bool"), 2, "bool");
+    bd.instructions.push(ccam_m_op3("ref_same", 2, 0, 1));                      // 0
+    bd.instructions.push(ccam_m_branch(2, 2, 4));                               // 1
+    bd.instructions.push(ccam_m_const_b(3, true));                              // 2
+    bd.instructions.push(ccam_m_op1("ret", 3));                                 // 3
+    bd.instructions.push(ccam_m_const_b(3, false));                             // 4
+    bd.instructions.push(ccam_m_op1("ret", 3));                                 // 5
+    g.p.functions.push(bd);
+    emit(g, ccam_m_const_i(0, 7));                                               // 0
+    emit(g, ccam_m_new_record(1, "Doc", ccam_m_ints1(0)));                       // 1
+    emit(g, ccam_m_call(2, true, "authorize_Owns", ccam_m_ints1(1)));            // 2
+    emit(g, ccam_m_branch_none(2, 4, 5));                                        // 3
+    emit(g, ccam_m_trap("denied"));                                              // 4
+    emit(g, ccam_m_op2("unwrap", 3, 2));                                         // 5
+    emit(g, ccam_m_call(0, true, "read_doc", ccam_m_ints2(3, 1)));               // 6
+    emit(g, ccam_m_op1("ret", 0));                                               // 7
+    return g;
+}
+
+test "v0.2-M G2-4b: a grant comes from authorize and opens a sensitive record in protected code" {
+    Prog g = docs();
+    assert(verdict(g.p) == "ok");
+    assert(halts(run(g.p), 7));
+    // Refused: the trap names the denial.
+    g.f.instructions[0] = ccam_m_const_i(0, 8);
+    assert(traps(run(g.p), "explicit_trap", 4));
+}
+
+test "v0.2-M G2-4b: a grant cannot be forged, read, stored, returned or taken elsewhere" {
+    Prog g = docs();
+    g.f.instructions[2] = ccam_m_new_record(3, "Grant_Owns", ccam_m_ints1(1));
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "grant_forged" && v.function == 0 && v.pc == 2);
+    // Not even an authorize for another policy.
+    g = docs();
+    g.p.functions.push(role_fn("Other", "policy", "", names("bool", "", "", ""), 0, "bool"));
+    g.p.functions[5].instructions.push(ccam_m_const_b(0, false));
+    g.p.functions[5].instructions.push(ccam_m_op1("ret", 0));
+    g.p.functions[2].policy_name = "Other";
+    assert(verdict(g.p) == "authorize_signature");
+    // main reads the grant's bound value.
+    g = docs();
+    g.f.instructions[6] = ccam_m_get_field(1, 3, 0);
+    g.f.register_types[1] = "ref Doc";
+    v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "grant_read" && v.pc == 6);
+    // Stored in a field, an array or a variant payload.
+    g = docs();
+    CCAMMDescriptor holder = t_record("Holder");
+    ccam_m_add_field(holder, "ref Grant_Owns?", false);
+    g.p.descriptors.push(holder);
+    assert(verdict(g.p) == "grant_stored");
+    g = docs();
+    g.p.descriptors.push(t_array("Grants", "ref Grant_Owns"));
+    assert(verdict(g.p) == "grant_stored");
+    g = docs();
+    List<string> members = new List<string>();
+    members.push("Grant_Owns");
+    g.p.descriptors.push(t_group("AnyGrant", members));
+    assert(verdict(g.p) == "grant_stored");
+    // Returned by ordinary code, or taken by it.
+    g = docs();
+    CCAMMFunction leak = t_function("leak", names("ref Grant_Owns", "", "", ""), 1, "ref Grant_Owns");
+    leak.instructions.push(ccam_m_op1("ret", 0));
+    g.p.functions.push(leak);
+    assert(verdict(g.p) == "grant_returned");
+    g = docs();
+    CCAMMFunction take = t_function("take", names("ref Grant_Owns", "int", "", ""), 1, "int");
+    take.instructions.push(ccam_m_const_i(1, 0));
+    take.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(take);
+    assert(verdict(g.p) == "grant_parameter");
+}
+
+test "v0.2-M G2-4b: roles have SPEC's signatures" {
+    Prog g = docs();
+    g.p.functions[1].return_type = "int";
+    g.p.functions[1].register_types[3] = "int";
+    assert(verdict(g.p) == "policy_signature");
+    // protected(P) takes Grant<P> first.
+    g = docs();
+    g.p.functions[3].register_types = names("ref Doc", "ref Grant_Owns", "int", "");
+    g.p.functions[3].instructions[0] = ccam_m_get_field(2, 0, 0);
+    assert(verdict(g.p) == "protected_signature");
+    // authorize returns Grant<P>?.
+    g = docs();
+    g.p.functions[2].return_type = "ref Grant_Owns";
+    assert(verdict(g.p) == "authorize_signature");
+    // Roles and their policies are well formed.
+    g = docs();
+    g.p.functions[3].role = "admin";
+    assert(verdict(g.p) == "invalid_role");
+    g = docs();
+    g.p.functions[3].policy_name = "read_doc";
+    assert(verdict(g.p) == "invalid_role");
+    g = docs();
+    g.f.policy_name = "Owns";
+    assert(verdict(g.p) == "invalid_role");
+    g = docs();
+    g.p.descriptors[1].grant_of = "main";
+    assert(verdict(g.p) == "invalid_grant");
+    g = docs();
+    g.p.descriptors[1].attributes.push("opaque");
+    assert(verdict(g.p) == "invalid_grant");
+}
+
+test "v0.2-M G2-4b: a sensitive record is read only in protected functions, policies and tests" {
+    Prog g = docs();
+    g.f.instructions[2] = ccam_m_get_field(0, 1, 0);
+    g.f.instructions[3] = ccam_m_op1("ret", 0);
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "sensitive_access" && v.function == 0 && v.pc == 2);
+    // A test may read one in the source, but a test function in a production document would let
+    // production code read sensitive fields through it (review of #1132, B3): refused until
+    // the test toolchain can be told apart (G2-4c).
+    g.f.role = "test";
+    assert(verdict(g.p) == "test_role_restricted");
+}
+
+test "v0.2-M G2-4b: a policy decides and does not act, through any call" {
+    // Writing a field.
+    Prog g = docs();
+    g.p.descriptors[0].fields[0].mutable = true;
+    g.p.functions[1].instructions[1] = ccam_m_set_field(0, 0, 1);
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "policy_acts" && v.function == 1);
+    // Through a helper that performs an effect two calls down.
+    g = prog(names("out", "", "", ""), names("int", "", "", ""), "int");
+    // A policy can reach an effect only through a capability it is passed.
+    CCAMMFunction p = role_fn("P", "policy", "", names("cap out", "bool", "", ""), 1, "bool");
+    p.instructions.push(ccam_m_call(0, false, "h1", ccam_m_ints1(0)));
+    p.instructions.push(ccam_m_const_b(1, true));
+    p.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(p);
+    CCAMMFunction h1 = t_function("h1", names("cap out", "", "", ""), 1, "void");
+    h1.instructions.push(ccam_m_call(0, false, "h2", ccam_m_ints1(0)));
+    h1.instructions.push(ccam_m_instr("ret_void"));
+    g.p.functions.push(h1);
+    CCAMMFunction h2 = t_function("h2", names("cap out", "", "", ""), 1, "void");
+    h2.instructions.push(ccam_m_effect(0, false, 0, "flush", ccam_m_ints0()));
+    h2.instructions.push(ccam_m_instr("ret_void"));
+    g.p.functions.push(h2);
+    emit(g, ccam_m_const_i(1, 0));
+    emit(g, ccam_m_op1("ret", 1));
+    v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "policy_acts" && v.function == 1);
+    // Calling a protected function.
+    g = docs();
+    g.p.functions[1].register_types = names("ref Doc", "ref Grant_Owns?", "int", "bool");
+    g.p.functions[1].instructions[0] = ccam_m_call(1, true, "authorize_Owns", ccam_m_ints1(0));
+    g.p.functions[1].instructions[2] = ccam_m_op3("eq_i", 3, 2, 2);
+    v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "policy_acts" && v.function == 1);
+}
+
+test "v0.2-M G2-5: ref_same only in policies and authorize, on one descriptor" {
+    Prog g = docs();
+    g.p.functions[1].register_types[3] = "bool";
+    g.p.functions[1].instructions[2] = ccam_m_op3("ref_same", 3, 0, 0);
+    assert(verdict(g.p) == "ok");
+    // In the evaluator: a reference is the same as itself (the policy now always holds), and
+    // two records are not the same.
+    assert(halts(run(g.p), 7));
+    g.p.functions[1].register_types.push("ref Doc");                             // reg 4
+    g.p.functions[1].instructions[1] = ccam_m_new_record(4, "Doc", ccam_m_ints1(2));
+    g.p.functions[1].instructions.insert(1, ccam_m_get_field(2, 0, 0));
+    g.p.functions[1].instructions[3] = ccam_m_op3("ref_same", 3, 0, 4);
+    assert(verdict(g.p) == "ok");
+    assert(traps(run(g.p), "explicit_trap", 4));
+    g.f.register_types.push("bool");                                             // main reg 4
+    g.f.instructions[7] = ccam_m_op3("ref_same", 4, 1, 1);
+    g.f.instructions.push(ccam_m_op1("ret", 0));
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "ref_same_restricted" && v.function == 0 && v.pc == 7);
+    // Different descriptors, or an optional, are refused.
+    g = docs();
+    g.p.functions[2].register_types.push("bool");                                // reg 4
+    g.p.functions[2].instructions[3] = ccam_m_op3("ref_same", 4, 0, 2);
+    assert(verdict(g.p) == "type_mismatch");
+    g.p.functions[2].instructions[3] = ccam_m_op3("ref_same", 4, 3, 3);
+    assert(verdict(g.p) == "type_mismatch");
+}
+
+// Every descriptor and function exported, for vectors that move a declaration into another
+// module and test a rule other than visibility (review of #1131, blocking 1).
+void export_all(Prog g) {
+    for (int i = 0; i < g.p.descriptors.len(); i += 1) { g.p.descriptors[i].exported = true; }
+    for (int i = 0; i < g.p.functions.len(); i += 1) { g.p.functions[i].exported = true; }
+}
+
+test "v0.2-M G2-4b: authorize is the one generated authorize for its policy (review of #1132, B1)" {
+    // The reviewer's evil_auth: another module declares itself authorize for Owns and mints a
+    // grant without running the policy.
+    Prog g = docs();
+    export_all(g);
+    CCAMMFunction evil = role_fn("evil_auth", "authorize", "Owns",
+        names("ref Doc", "ref Grant_Owns", "ref Grant_Owns?", ""), 1, "ref Grant_Owns?");
+    evil.module = "evil";
+    evil.exported = true;
+    evil.instructions.push(ccam_m_new_record(1, "Grant_Owns", ccam_m_ints1(0)));
+    evil.instructions.push(ccam_m_op2("some", 2, 1));
+    evil.instructions.push(ccam_m_op1("ret", 2));
+    g.p.functions.push(evil);
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "authorize_duplicate" && v.function == 5);
+    // Alone, in another module than the policy (main calls it as authorize_Owns).
+    evil.name = "authorize_Owns";
+    g.p.functions[2] = evil;
+    g.p.functions.pop();
+    v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "authorize_module" && v.function == 2);
+    // In the policy's module but not running the policy.
+    evil.module = "main";
+    v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "authorize_shape" && v.function == 2);
+    // The genuine shape with one change each: minting on the false branch, binding another
+    // value, skipping the policy.
+    g = docs();
+    g.p.functions[2].instructions[1] = ccam_m_branch(1, 5, 2);
+    assert(verdict(g.p) == "authorize_shape");
+    g = docs();
+    g.p.functions[2].register_types.push("ref Doc");                         // reg 4
+    g.p.functions[2].instructions[2] = ccam_m_new_record(2, "Grant_Owns", ccam_m_ints1(4));
+    assert(verdict(g.p) == "authorize_shape");
+    g = docs();
+    g.p.functions[2].instructions[0] = ccam_m_const_b(1, true);
+    assert(verdict(g.p) == "authorize_shape");
+}
+
+test "v0.2-M G2-4b: a policy is run only by its authorize, never by another policy (review of #1132, M1)" {
+    // main asks the policy directly, which would let it learn a sensitive record bit by bit.
+    Prog g = docs();
+    g.f.register_types.push("bool");                                         // reg 4
+    g.f.instructions[2] = ccam_m_call(4, true, "Owns", ccam_m_ints1(1));
+    g.f.instructions[3] = ccam_m_const_i(0, 0);
+    g.f.instructions[4] = ccam_m_op1("ret", 0);
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "policy_called" && v.function == 0 && v.pc == 2);
+    // Nor may another policy (David, 14 December 12:28, correcting decision 4: the source
+    // language refuses it, CWE-862).
+    g = docs();
+    CCAMMFunction both = role_fn("Both", "policy", "", names("ref Doc", "bool", "", ""), 1, "bool");
+    both.instructions.push(ccam_m_call(1, true, "Owns", ccam_m_ints1(0)));
+    both.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(both);
+    v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "policy_called" && v.function == 5 && v.pc == 0);
+    // A policy that does not call one is accepted, so the refusal above is the call's.
+    g = docs();
+    CCAMMFunction plain = role_fn("Both", "policy", "", names("ref Doc", "bool", "", ""), 1, "bool");
+    plain.instructions.push(ccam_m_const_b(1, false));
+    plain.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(plain);
+    assert(verdict(g.p) == "ok");
+    // Nor authorize for another policy, a protected function, or a defunctionalised
+    // dispatch function (taking the policy as a function value).
+    g = docs();
+    g.p.functions.push(plain);
+    g.p.functions[2].instructions[0] = ccam_m_call(1, true, "Both", ccam_m_ints1(0));
+    v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "policy_called" && v.function == 2 && v.pc == 0);
+    // A protected function runs its policy in its prologue only (review B2), not in its body.
+    g = docs();
+    g.p.functions[3].register_types.push("bool");                            // reg 6
+    g.p.functions[3].instructions.insert(5, ccam_m_call(6, true, "Owns", ccam_m_ints1(1)));
+    v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "policy_called" && v.function == 3 && v.pc == 5);
+    g = docs();
+    CCAMMFunction dispatch = t_function("dispatch_fn_Doc_bool", names("ref Doc", "bool", "", ""), 1, "bool");
+    dispatch.instructions.push(ccam_m_call(1, true, "Owns", ccam_m_ints1(0)));
+    dispatch.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(dispatch);
+    v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "policy_called" && v.function == 5 && v.pc == 0);
+}
+
+test "v0.2-M G2-4b: a grant opens only the records it was issued for (review of #1132, B2)" {
+    // The reviewer's program: a grant issued for doc A (owner 7) used to read doc B (owner 8).
+    // Without the prologue, refused.
+    Prog g = docs();
+    g.f.register_types.push("ref Doc");                                        // reg 4
+    g.f.instructions[6] = ccam_m_new_record(4, "Doc", ccam_m_ints1(0));
+    g.f.instructions[7] = ccam_m_call(0, true, "read_doc", ccam_m_ints2(3, 4));
+    g.f.instructions.push(ccam_m_op1("ret", 0));
+    g.f.instructions.insert(6, ccam_m_const_i(0, 8));
+    assert(verdict(g.p) == "ok");
+    // With the prologue (docs() has it), it runs and stops on the binding check (CWE-639).
+    CCAMMMachine m = run(g.p);
+    assert(traps(m, "check_failed", 2) && ccam_m_outcome(m).function == "read_doc");
+    // The same program with read_doc's prologue removed is refused.
+    List<CCAMMInstr> bare = new List<CCAMMInstr>();
+    bare.push(ccam_m_get_field(2, 1, 0));
+    bare.push(ccam_m_op1("ret", 2));
+    g.p.functions[3].instructions = bare;
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "protected_prologue" && v.function == 3);
+}
+
+test "v0.2-M G2-4b: the prologue and the binding policy have their generated shapes (review B2)" {
+    // Checks with the wrong CWEs, or swapped.
+    Prog g = docs();
+    g.p.functions[3].instructions[2] = ccam_m_check(4, 1);
+    assert(verdict(g.p) == "protected_prologue");
+    // The policy not run again.
+    g = docs();
+    g.p.functions[3].instructions[3] = ccam_m_const_b(5, true);
+    assert(verdict(g.p) == "protected_prologue");
+    // The argument not bound: the field compared with itself while doc is a parameter.
+    g = docs();
+    g.p.functions[3].instructions[1] = ccam_m_call(4, true, "Owns$bound", ccam_m_ints2(3, 3));
+    assert(verdict(g.p) == "protected_roles");
+    // Something before the prologue.
+    g = docs();
+    g.p.functions[3].instructions.insert(0, ccam_m_const_i(2, 0));
+    assert(verdict(g.p) == "protected_prologue");
+    // No binding policy at all.
+    g = docs();
+    g.p.functions[4].name = "Other$bound";
+    assert(verdict(g.p) == "unknown_function");
+    // A binding policy that always says yes, in another module, or a second one.
+    g = docs();
+    g.p.functions[4].instructions[0] = ccam_m_const_b(2, true);
+    assert(verdict(g.p) == "binding_shape");
+    g = docs();
+    g.p.functions[4].module = "other";
+    export_all(g);
+    assert(verdict(g.p) == "binding_module");
+    g = docs();
+    CCAMMFunction second = role_fn("Owns$bound2", "bound", "Owns", names("ref Doc", "ref Doc", "bool", "bool"), 2, "bool");
+    second.instructions = g.p.functions[4].instructions;
+    g.p.functions.push(second);
+    assert(verdict(g.p) == "binding_duplicate");
+    // Only a protected prologue calls it.
+    g = docs();
+    g.f.register_types.push("bool");                                           // reg 4
+    g.f.instructions[6] = ccam_m_call(4, true, "Owns$bound", ccam_m_ints2(1, 1));
+    g.f.instructions[7] = ccam_m_const_i(0, 0);
+    g.f.instructions.push(ccam_m_op1("ret", 0));
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "binding_called" && v.function == 0 && v.pc == 6);
+}
+
+test "v0.2-M G2-4b: generated shapes never overwrite a parameter (review of #1132, H1)" {
+    // The reviewer's Neg program: authorize writes P's result into the parameter it then binds,
+    // so the grant would bind `true` where the policy approved `false`.
+    Prog g = prog(none_list(), names("int", "", "", ""), "int");
+    g.p.descriptors.push(t_record("Grant_Neg"));
+    g.p.descriptors[0].grant_of = "Neg";
+    ccam_m_add_field(g.p.descriptors[0], "bool", false);
+    CCAMMFunction neg = role_fn("Neg", "policy", "", names("bool", "bool", "", ""), 1, "bool");
+    neg.instructions.push(ccam_m_op2("not_b", 1, 0));
+    neg.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(neg);
+    CCAMMFunction au = role_fn("authorize_Neg", "authorize", "Neg",
+        names("bool", "ref Grant_Neg", "ref Grant_Neg?", ""), 1, "ref Grant_Neg?");
+    au.instructions.push(ccam_m_call(0, true, "Neg", ccam_m_ints1(0)));          // r0 = Neg(r0)
+    au.instructions.push(ccam_m_branch(0, 2, 5));
+    au.instructions.push(ccam_m_new_record(1, "Grant_Neg", ccam_m_ints1(0)));
+    au.instructions.push(ccam_m_op2("some", 2, 1));
+    au.instructions.push(ccam_m_op1("ret", 2));
+    au.instructions.push(ccam_m_op1("const_none", 2));
+    au.instructions.push(ccam_m_op1("ret", 2));
+    g.p.functions.push(au);
+    emit(g, ccam_m_const_i(0, 0));
+    emit(g, ccam_m_op1("ret", 0));
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "authorize_shape" && v.function == 2);
+    // The same class in the binding policy (its result register is its comparison register)
+    // and in the prologue. (authorize's grant and optional registers differ in type from its
+    // result and from each other, so only the result can alias a parameter.)
+    g = docs();
+    g.p.functions[4].instructions[2] = ccam_m_const_b(2, true);
+    g.p.functions[4].instructions[3] = ccam_m_op1("ret", 2);
+    g.p.functions[4].instructions[4] = ccam_m_const_b(2, false);
+    g.p.functions[4].instructions[5] = ccam_m_op1("ret", 2);
+    assert(verdict(g.p) == "binding_shape");
+    g = docs();
+    g.p.functions[3].instructions[0] = ccam_m_get_field(1, 0, 0);               // overwrites doc
+    g.p.functions[3].instructions[1] = ccam_m_call(4, true, "Owns$bound", ccam_m_ints2(1, 1));
+    g.p.functions[3].instructions[3] = ccam_m_call(5, true, "Owns", ccam_m_ints1(1));
+    v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "protected_prologue" && v.function == 3);
+    g = docs();
+    g.p.functions[3].instructions[3] = ccam_m_call(4, true, "Owns", ccam_m_ints1(3));
+    g.p.functions[3].instructions[4] = ccam_m_check(4, 1);
+    assert(verdict(g.p) == "protected_prologue");
+}
+
+// Policy Xfer(Acct from, Acct to) holds when from's owner is 7; withdraw is protected(Xfer).
+// Functions: 0 main, 1 Xfer, 2 authorize_Xfer, 3 Xfer$bound, 4 withdraw.
+Prog xfer(List<string> wtypes, int wparams, List<int> bound_args) {
+    Prog g = prog(none_list(), names("int", "ref Acct", "ref Acct", "ref Grant_Xfer?"), "int");
+    g.f.register_types.push("ref Grant_Xfer");                                 // reg 4
+    CCAMMDescriptor acct = t_record("Acct");
+    ccam_m_add_field(acct, "int", false);
+    g.p.descriptors.push(acct);
+    CCAMMDescriptor gr = t_record("Grant_Xfer");
+    gr.grant_of = "Xfer";
+    ccam_m_add_field(gr, "ref Acct", false);
+    ccam_m_add_field(gr, "ref Acct", false);
+    g.p.descriptors.push(gr);
+    g.p.diagnostics.push(new CCAMMDiagnostic{message: "grant not issued for these arguments", cwe: 639, location: "withdraw"});
+    g.p.diagnostics.push(new CCAMMDiagnostic{message: "policy Xfer no longer holds", cwe: 367, location: "withdraw"});
+    CCAMMFunction pol = role_fn("Xfer", "policy", "", names("ref Acct", "ref Acct", "int", "int"), 2, "bool");
+    pol.register_types.push("bool");
+    pol.instructions.push(ccam_m_get_field(2, 0, 0));
+    pol.instructions.push(ccam_m_const_i(3, 7));
+    pol.instructions.push(ccam_m_op3("eq_i", 4, 2, 3));
+    pol.instructions.push(ccam_m_op1("ret", 4));
+    g.p.functions.push(pol);
+    CCAMMFunction au = role_fn("authorize_Xfer", "authorize", "Xfer",
+        names("ref Acct", "ref Acct", "bool", "ref Grant_Xfer"), 2, "ref Grant_Xfer?");
+    au.register_types.push("ref Grant_Xfer?");
+    au.instructions.push(ccam_m_call(2, true, "Xfer", ccam_m_ints2(0, 1)));
+    au.instructions.push(ccam_m_branch(2, 2, 5));
+    au.instructions.push(ccam_m_new_record(3, "Grant_Xfer", ccam_m_ints2(0, 1)));
+    au.instructions.push(ccam_m_op2("some", 4, 3));
+    au.instructions.push(ccam_m_op1("ret", 4));
+    au.instructions.push(ccam_m_op1("const_none", 4));
+    au.instructions.push(ccam_m_op1("ret", 4));
+    g.p.functions.push(au);
+    CCAMMFunction bd = role_fn("Xfer$bound", "bound", "Xfer", names("ref Acct", "ref Acct", "ref Acct", "ref Acct"), 4, "bool");
+    bd.register_types.push("bool");                                            // reg 4
+    bd.register_types.push("bool");                                            // reg 5
+    bd.instructions.push(ccam_m_op3("ref_same", 4, 0, 2));
+    bd.instructions.push(ccam_m_branch(4, 2, 6));
+    bd.instructions.push(ccam_m_op3("ref_same", 4, 1, 3));
+    bd.instructions.push(ccam_m_branch(4, 4, 6));
+    bd.instructions.push(ccam_m_const_b(5, true));
+    bd.instructions.push(ccam_m_op1("ret", 5));
+    bd.instructions.push(ccam_m_const_b(5, false));
+    bd.instructions.push(ccam_m_op1("ret", 5));
+    g.p.functions.push(bd);
+    // withdraw's registers: its parameters, then t0, t1 (ref Acct), b1, b2 (bool), int.
+    CCAMMFunction w = role_fn("withdraw", "protected", "Xfer", wtypes, wparams, "int");
+    int t0 = wparams;
+    w.register_types.push("ref Acct");
+    w.register_types.push("ref Acct");
+    w.register_types.push("bool");
+    w.register_types.push("bool");
+    w.register_types.push("int");
+    List<int> bargs = new List<int>();
+    bargs.push(t0);
+    bargs.push(t0 + 1);
+    for (int i = 0; i < bound_args.len(); i += 1) {
+        int x = bound_args[i];
+        if (x < 0) { x = t0 + (0 - x - 1); }                                  // -1: t0, -2: t1
+        bargs.push(x);
+    }
+    w.instructions.push(ccam_m_get_field(t0, 0, 0));
+    w.instructions.push(ccam_m_get_field(t0 + 1, 0, 1));
+    w.instructions.push(ccam_m_call(t0 + 2, true, "Xfer$bound", bargs));
+    w.instructions.push(ccam_m_check(t0 + 2, 0));
+    w.instructions.push(ccam_m_call(t0 + 3, true, "Xfer", ccam_m_ints2(t0, t0 + 1)));
+    w.instructions.push(ccam_m_check(t0 + 3, 1));
+    w.instructions.push(ccam_m_get_field(t0 + 4, 1, 0));
+    w.instructions.push(ccam_m_op1("ret", t0 + 4));
+    g.p.functions.push(w);
+    emit(g, ccam_m_const_i(0, 7));
+    emit(g, ccam_m_new_record(1, "Acct", ccam_m_ints1(0)));                    // A, owner 7
+    emit(g, ccam_m_const_i(0, 9));
+    emit(g, ccam_m_new_record(2, "Acct", ccam_m_ints1(0)));                    // B, owner 9
+    emit(g, ccam_m_call(3, true, "authorize_Xfer", ccam_m_ints2(1, 2)));
+    emit(g, ccam_m_op2("unwrap", 4, 3));
+    if (wparams == 2) {
+        emit(g, ccam_m_call(0, true, "withdraw", ccam_m_ints2(4, 2)));          // operates on B
+    } else {
+        List<int> args = new List<int>();
+        args.push(4);
+        args.push(1);
+        args.push(2);
+        emit(g, ccam_m_call(0, true, "withdraw", args));
+    }
+    emit(g, ccam_m_op1("ret", 0));
+    return g;
+}
+
+test "v0.2-M G2-4b: a repeated role type binds all or none, in order (review of #1132)" {
+    // The reviewer's program: withdraw(G g, Acct a) binds a to `to` and compares `from` with
+    // itself, then operates on B (owner 9) under a grant for (A, B). Refused: Acct is taken for
+    // one of its two roles (SPEC: all policy parameters of a type or none, CWE-639).
+    Prog g = xfer(names("ref Grant_Xfer", "ref Acct", "", ""), 2, ccam_m_ints2(-1, 1));
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "protected_roles" && v.function == 4);
+    // The same with a bound to `from`.
+    g = xfer(names("ref Grant_Xfer", "ref Acct", "", ""), 2, ccam_m_ints2(1, -2));
+    assert(verdict(g.p) == "protected_roles");
+    // withdraw(G g, Acct x, Acct y): x binds from, y binds to (the canonical order) is valid and
+    // runs; swapped is refused.
+    g = xfer(names("ref Grant_Xfer", "ref Acct", "ref Acct", ""), 3, ccam_m_ints2(1, 2));
+    assert(verdict(g.p) == "ok");
+    assert(halts(run(g.p), 7));
+    g = xfer(names("ref Grant_Xfer", "ref Acct", "ref Acct", ""), 3, ccam_m_ints2(2, 1));
+    assert(verdict(g.p) == "protected_roles");
+    // Taking neither Acct role is valid (both compared with themselves)... but then withdraw has
+    // an unbound parameter here, so the version without Acct parameters is the valid one.
+    g = xfer(names("ref Grant_Xfer", "ref Acct", "ref Acct", ""), 3, ccam_m_ints2(-1, -2));
+    assert(verdict(g.p) == "protected_roles");
+}
+
+// docs() with read_doc taking one more parameter, of type `extra`, after the doc (register 2;
+// the others move up by one), and main passing a value of that type.
+Prog docs_extra(string extra, CCAMMInstr make_extra) {
+    Prog g = docs();
+    List<string> types = names("ref Grant_Owns", "ref Doc", extra, "int");
+    types.push("ref Doc");
+    types.push("bool");
+    types.push("bool");
+    CCAMMFunction rd = role_fn("read_doc", "protected", "Owns", types, 3, "int");
+    rd.instructions.push(ccam_m_get_field(4, 0, 0));                            // 0 t0 = grant.0
+    rd.instructions.push(ccam_m_call(5, true, "Owns$bound", ccam_m_ints2(4, 1))); // 1
+    rd.instructions.push(ccam_m_check(5, 0));                                   // 2 CWE-639
+    rd.instructions.push(ccam_m_call(6, true, "Owns", ccam_m_ints1(4)));        // 3
+    rd.instructions.push(ccam_m_check(6, 1));                                   // 4 CWE-367
+    rd.instructions.push(ccam_m_get_field(3, 1, 0));                            // 5
+    rd.instructions.push(ccam_m_op1("ret", 3));                                 // 6
+    g.p.functions[3] = rd;
+    g.f.register_types.push(extra);                                             // reg 4
+    g.f.instructions[6] = ccam_m_call(0, true, "read_doc", ccam_m_ints3(3, 1, 4));
+    g.f.instructions.insert(6, make_extra);
+    return g;
+}
+
+test "v0.2-M G2-4b: every parameter of a protected function binds a role (review of the stack, 5)" {
+    // A parameter whose type matches no role of the policy is unbound: refused (SPEC, CWE-639).
+    Prog g = docs_extra("int", ccam_m_const_i(4, 3));
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "protected_roles" && v.function == 3);
+    g = docs_extra("bool", ccam_m_const_b(4, true));
+    assert(verdict(g.p) == "protected_roles");
+    // The same function without the extra parameter is docs() itself, which is valid.
+    assert(verdict(docs().p) == "ok");
+}
+
+test "v0.2-M G2-4b: the prologue re-checks the policy now (CWE-367; review of the stack, 5)" {
+    // k+3 missing: the policy's result is computed and never checked.
+    Prog g = docs();
+    List<CCAMMInstr> without = new List<CCAMMInstr>();
+    for (int i = 0; i < g.p.functions[3].instructions.len(); i += 1) {
+        if (i != 4) { without.push(g.p.functions[3].instructions[i]); }
+    }
+    g.p.functions[3].instructions = without;
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "protected_prologue" && v.function == 3);
+    // k+3 checks the wrong register: the binding result again, not the policy's.
+    g = docs();
+    g.p.functions[3].instructions[4] = ccam_m_check(4, 1);
+    assert(verdict(g.p) == "protected_prologue");
+    // k+3 checks the policy's result under the wrong CWE.
+    g = docs();
+    g.p.functions[3].instructions[4] = ccam_m_check(5, 0);
+    assert(verdict(g.p) == "protected_prologue");
+    g = docs();
+    g.p.diagnostics.push(new CCAMMDiagnostic{message: "policy Owns no longer holds", cwe: 362, location: "read_doc"});
+    g.p.functions[3].instructions[4] = ccam_m_check(5, 2);
+    assert(verdict(g.p) == "protected_prologue");
+}
+
+test "v0.2-M G2-4b: a grant's fields are immutable (review of the stack, 5)" {
+    // A mutable field would let code holding the grant re-aim it at other arguments after P
+    // approved the ones it binds.
+    Prog g = docs();
+    g.p.descriptors[1].fields[0].mutable = true;
+    assert(verdict(g.p) == "invalid_grant");
+}
+
+test "v0.2-M G2-4b: Grant<P> names a policy visible where it is declared (review of #1131)" {
+    // The grant declared in another module than its policy, which that module cannot see.
+    Prog g = docs();
+    export_all(g);
+    g.p.descriptors[1].module = "other";
+    assert(verdict(g.p) == "ok");
+    g.p.functions[1].exported = false;
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "private_function" && v.function == 1);
+}
