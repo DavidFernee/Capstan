@@ -356,6 +356,13 @@ def oracles(mc, d):
         got = "".join(l + "\n" for l in r.stdout.decode(errors="replace").splitlines() if ": error" in l) if r else None
         if r is None or r.returncode != (1 if want else 0) or (got or "").replace(many, "many.cap") != want:
             return f"the total token budget no longer stops {k} empty blocks as before"
+    # The budget spent on an html"..." literal's hole token: the error names the hole's '{'.
+    with open(many, "w") as fh:
+        fh.write("int main() {\n" + "{}" * 249990 + "\nint a = 0;\nHtml<Flow> h = html\"<p>{1}</p>\";\nreturn a; }\n")
+    r = run([mc, "check", many])
+    got = "".join(l + "\n" for l in r.stdout.decode(errors="replace").splitlines() if ": error" in l) if r else None
+    if r is None or (got or "").replace(many, "many.cap") != "many.cap:4:24: error[CWE-400]: import graph exceeds total token budget (limit 500000)\n":
+        return "the total token budget no longer stops at an html literal's hole where it did"
     for f in sorted(glob.glob(os.path.join(ROOT, "tests/runtime/*.cap"))):
         flags = (expect(f, "flags") or "").split()
         r = run([compiler_for(mc, flags), "build", "-o", out] + flags + [f])
