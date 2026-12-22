@@ -558,10 +558,13 @@ class Parser:
             self.eat(";")
             # T1: `import std "name";` is kept as "std:name", as compiler/parser.cap does.
             return ("import", "std:" + path if from_std else path)
-        if self.at("public") and self.at("enum", 1):  # `public enum` (R3)
-            self.p += 1
-        if self.at("opaque") and self.at("enum", 1):  # `opaque enum`: construction is the checker's to refuse
-            self.p += 1
+        # `public`, `opaque` and `data` before `enum` (R3; construction outside the module and
+        # ignored results are the checker's): a program means the same without them.
+        k = 0
+        while (self.at("public", k) or self.at("opaque", k) or (self.peek(k).kind == "id" and self.peek(k).text == "data")) and k < 3:
+            k += 1
+        if k > 0 and self.at("enum", k):
+            self.p += k
         tk0 = self.peek()
         if tk0.kind == "id" and tk0.text == "export" and self.peek(1).kind in ("id", "kw"):
             self.p += 1           # module visibility does not change what a program does

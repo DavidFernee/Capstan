@@ -156,6 +156,14 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   types belong to no source file and are never refused. Stage 0 (`bootstrap/capstan0.py`) checks
   no module privacy at all (CAP-PRIVATE): it exists only to build the compiler, which then checks
   every program, its own sources included.
+- `data enum Json { Null, Num(int n), Arr(List<Json> items) }` (also after `public` and `opaque`)
+  declares an enum whose values are data, not outcomes: they are not results under the
+  ignored-results rule (CWE-252, "Ignored results" under "Statements"), so a parser may drop a
+  half-built tree on an error path and a caller may ignore a field. A `data enum` is still an
+  obligation type if a field of one of its variants is or contains one (`data enum Reply {
+  Done(Result<int, string> r) }`), as a struct is by its fields. `data` is a word only directly
+  before `enum`, and stays free as a name (David's decision of 23 December 2026: data enums are
+  marked, so that an unmarked enum keeps the strict rule).
 - **Module visibility** (V0.5-DESIGN.md section 6, with `export` as the keyword, David's decision
   of 8 December 2026). Each source file is a module. A top-level struct, enum, interface,
   function, constant or policy is private to its file unless it is declared `export`
@@ -714,7 +722,8 @@ accepted at a time.
 Braces are required around every body.
 
 **Ignored results (CWE-252).** A call whose value has a type that is or contains an enum
-(`Result<T, E>` or any other instance of a generic enum included) or an optional one (`Saved?`,
+(`Result<T, E>` or any other instance of a generic enum included; a `data enum` only through
+its variants' fields, as above) or an optional one (`Saved?`,
 `Result<int, E>?`: a `?` in a signature does not switch the rule off) says how the call went:
 its value is an *obligation*, and nothing may drop it unread (decision 5 of 11 December 2026).
 "Contains" is through list or map elements and struct fields, so `List<Result<int, E>>` and a
