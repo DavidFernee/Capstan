@@ -1,0 +1,94 @@
+# G1 decision record (WP9)
+
+- **Status:** prepared 23 December 2026 for David's decision; **not accepted**. Prepared by Claude
+  (review session) at David's request ("closing out G1", 23 December 2026), two months ahead of
+  `G1-ACTION-PLAN.md` §6.
+- **Candidate commit:** the head of integration train 4, recorded in `G1-BUILD-READINESS.md`
+  ("Candidate run") once its full run is green. Contracts re-grounded against `main` 66ea208b and
+  the train 4 stack 1a4204ec.
+- **G0 acceptance identity:** accepted by David on 5 December 2026
+  (`G0-OWNER-ACKNOWLEDGEMENT-AND-SIGNOFF.md`, #875).
+- **Independent review:** GPT, of this pull request and the candidate commit (exit criterion 5); its
+  findings and their triage are added below before David decides.
+
+## 1. Exit criteria (`G1-ACTION-PLAN.md` §7)
+
+| # | Criterion | Position |
+|---|---|---|
+| 1 | I01–I07 frozen at exact versions | Each is a v0.1.0 freeze candidate, re-grounded; none is frozen until acknowledged (§3). I06 and I07 need decisions G1-C6 and G1-C7 first |
+| 2 | X01–X12 resolved, deferred by a recorded decision, or rejected | `G1-DECISION-LEDGER.md`, close-out table: X09 open (snapshot not built), X10 specified only, X07 and X12 in part. Each open part needs David to accept it as a G2 obligation (G1-C8) or holds G1 |
+| 3 | D-G1-1 to D-G1-6 recorded | Recorded (6 December 2026). D-G1-6 is reopened as to file type by G1-C6 |
+| 4 | Build-readiness matrix on the exact candidate commit | Train 4's full run (Ubuntu gcc, Ubuntu clang, macOS clang, CodeQL, formal verification), recorded in `G1-BUILD-READINESS.md` |
+| 5 | Independent review, findings triaged | GPT's review, triaged in §5 |
+
+## 2. Interfaces
+
+| Interface | Contract | Version | Verdict after re-grounding | Decisions it needs |
+|---|---|---|---|---|
+| I02 CCAM program bytes | `G1-WP1-I02-CONTRACT.md` | v0.1.0 | Ready once acknowledged | G1-C1 |
+| I01 checked source | `G1-WP2-I01-CONTRACT.md` | v0.1.0 | Ready with conditions | G1-C1, G1-C2, G1-C3 |
+| I03 result transport | `G1-WP3-I03-CONTRACT.md` | v0.1.0 | Ready with conditions | G1-C4, G1-C5 |
+| I04 memory | `G1-WP4-I04-CONTRACT.md` | v0.1.0 | Ready with conditions | G1-C9, G1-C10 |
+| I05 effects and capabilities | `G1-WP5-I05-CONTRACT.md` | v0.1.0 | Ready with conditions; conditions Q2 and Q3 **met** on `main` | G1-C4, G1-C11 |
+| I06 target image | `G1-WP6-I06-CONTRACT.md` | v0.1.0 | Not ready as written; ready with conditions after G1-C6 | G1-C6, G1-C4 |
+| I07 certificates | `G1-WP7-I07-CONTRACT.md` | v0.1.0 | Ready with conditions (I06 first) | G1-C7 |
+
+## 3. Decisions for David
+
+Each has a recommendation; the contract's re-grounding section has the evidence.
+
+- **G1-C1. Which record of I01 and I02 stands.** #25 (6 December) says #884 and #886 were merged
+  "frozen" with David's approval; the contracts say a contract freezes only on acknowledgement, and
+  none is recorded. *Recommended:* they were freeze candidates; they freeze with this record.
+- **G1-C2. I01's checked boundary (X09).** The contract chooses an immutable checked snapshot; the
+  code revalidates in part. *Recommended:* confirm the snapshot; building it is a G2 obligation.
+- **G1-C3. I01 and the exit-status rule (CWE-681, #1134).** `main`'s status range is checked on the
+  production routes and not on the CCAM route, so acceptance depends on the route. *Recommended:*
+  the 0..255 rule belongs to the process boundary (I03/I05); the scalar profile is checked without it,
+  and I01 says so.
+- **G1-C4. The ASLR/DEP start-up check (train 4) in direct images.** Every `--direct` image starts
+  with the check, which may exit with status 104 and write to standard error before any record, and
+  opens files under /proc. I03, I05 and I06 forbid each of these as written. *Recommended:* a fixed
+  platform prologue outside the program's effect set: status 104 is a start-up refusal with no
+  record, reported by status alone (as D-G1-2), and I06 specifies both the emitter's image and the
+  published (wrapped) image.
+- **G1-C5. I03 is the test toolchain's evidence interface.** Since decision 3 of 14 December only
+  `capstan-test` emits the record. *Recommended:* say so; a production transport is a later version.
+  The launcher's descriptors against the record's descriptor 3 (I03 R4) go to G2 with X07.
+- **G1-C6. Native executable type.** I06 freezes a fixed-address `ET_EXEC` image; decisions 4, 9
+  and 10 of 15 December make native executables position-independent next, and train 4 records the
+  present layouts as deviation Annex E.1.2. Options: (a) freeze v0.1.0 as an interim profile under
+  E.1.2, static-pie as v0.2.0; (b) hold I06 until native PIE exists; (c) specify static-pie now, a
+  code gap. *Recommended:* (a).
+- **G1-C7. I07 freezes the class, not the instance.** The only instance, the #871 artifact record,
+  is stale (the compiler's code has moved; the validator refuses it at train 4 with 11 errors), and
+  the theorem is not replayed by the independent checker. *Recommended:* freeze the certificate
+  schema and validator; re-pin and re-prove #871 and add the nightly check (Q7) in G2; #871 is not
+  cited as current evidence. With G1-C6 (a), the position-independent field kind goes to I07 v0.2.0.
+- **G1-C8. Open ledger parts as G2 obligations.** X09 (snapshot), X10 (implemented limits and
+  deadlines), X07 (launcher descriptors) and X12 (profile, budget and map binding), with the missing
+  vectors listed in the ledger. *Recommended:* accept them as G2 obligations, each blocking the G2
+  gate.
+- **G1-C9. Generational collection in I04.** It is on by default (#1075, #1101); I04 v0.1.0 put it
+  outside. *Recommended:* admit it within I04-G, with the write barrier in the trusted base.
+- **G1-C10. The heap envelope.** I04 says the heap-limit outcome is deterministic; CCAM v0.2-M makes
+  `heap_exhausted` possible above the guarantee. *Recommended:* adopt the envelope; relating the
+  guarantee to the native heap limit is a G2 obligation. Accept `ccam_m_eval.cap` as a second
+  reference for I04-G.
+- **G1-C11. I05's lists.** The compile-time codes (add CWE-22, CWE-918, CWE-434), host kinds
+  13–15 (NetAddress is not an authority), the label sources and the E0/E1 classes have changed
+  since 9 December. *Recommended:* accept the updated lists as v0.1.0's.
+
+## 4. Acknowledgement and acceptance
+
+To be completed by David (or an outside reviewer he engages for an interface):
+
+| Item | Decision / acknowledgement | By | Date |
+|---|---|---|---|
+| G1-C1 to G1-C11 | | | |
+| I01–I07 frozen at v0.1.0 | | | |
+| G1 accepted | | | |
+
+## 5. Independent review and triage
+
+*(GPT's findings and their dispositions, added when the review reports.)*

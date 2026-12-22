@@ -1,7 +1,10 @@
 # G1 WP7: interface I07, certificates, v0.1.0 (freeze candidate)
 
-- **Status:** freeze candidate, decisions recorded, awaiting acknowledgement (9 December 2026),
-  under the G1 action plan (`G1-ACTION-PLAN.md`). David's decisions on every question this
+- **Status:** freeze candidate, re-grounded for the G1 close on 23 December 2026, awaiting
+  acknowledgement by David or an outside reviewer he engages, under the G1 action plan
+  (`G1-ACTION-PLAN.md`). Unmet before freezing: David's decision on finding R2 of the re-grounding
+  section (the open-field kinds and assumptions under a position-independent I06), which follows
+  WP6's R1. David's decisions on every question this
   contract raised are written in (§14; the record is `G1-OPEN-DECISIONS-PROPOSED.md`). It becomes
   frozen when the acknowledgements in §14 are recorded, by David or an outside reviewer he
   engages; until then nothing here is normative. It is stacked on WP6 (I06, `G1-WP6-I06-CONTRACT.md`): a certificate binds the exact
@@ -13,7 +16,9 @@
   replaces the I07 half of the candidate `G1-I06-I07-CONTRACT.md`.
 - **Producers:** Formal (the theorem and its checker), Native (the artifact and its record).
   **Consumers:** Security, and whoever relies on a certified executable.
-- **Grounding:** every value below was read from the code at `main` commit `70d66f35`. The only
+- **Grounding:** first grounded at `main` commit `70d66f35`; re-grounded at `main` commit
+  `66ea208b` and at integration train 4's head `1a4204ec` (23 December 2026; see the re-grounding
+  section). Paths and line numbers are those of `66ea208b`. The only
   certificate-like object in the repository is the #871 evidence record and its theorem, so this
   contract is illustrated by that first instance. The instance does not define the class: its
   bytes, addresses, open fields and theorem constants are those of the current emitter, and it
@@ -147,8 +152,8 @@ two kinds of thing. A digest is written as 64 lowercase hexadecimal digits, in a
 says what was hashed.
 
 The first instance does not do this: it has the plain SHA-256 of one file's or one range's exact
-bytes, told apart only by the field it stands in (`artifact_evidence.py` lines 43–45, 148 and
-156; finding F07). Every digest in it changes when it is re-pinned, which it must be for the new
+bytes, told apart only by the field it stands in (`artifact_evidence.py` lines 44–46, 150 and
+158; finding F07). Every digest in it changes when it is re-pinned, which it must be for the new
 code shape in any case. The exact tags and the framing encoding are not yet written down; fixing
 them is part of that re-pin (a G2 task).
 
@@ -164,22 +169,22 @@ artifact are bound together, and that no unsupported profile is substituted. For
 
 | Bound item | How | In the first instance |
 | --- | --- | --- |
-| Source | `source.sha256` | yes: checked (`artifact_evidence.py` lines 262–267) |
+| Source | `source.sha256` | yes: checked (`artifact_evidence.py` lines 264–269) |
 | Compiler | `compiler.revision`; the digests of `native.cap` and `rt.cap` | partly: the two digests are checked; the revision is not checked against anything, and the front end (`compiler/ast.cap`, `lexer.cap`, `parser.cap`, `checker.cap`), `compiler/main.cap` and the compiler binary are not in the record (finding F08) |
 | Checked program (I01) | the snapshot digest of WP2 | no: layout P's compiler has no snapshot object |
 | Validated CCAM (I02) | the program digest | no: layout P does not lower through CCAM (WP6 §1). The statement names a `cap_sem` tree instead, produced by `tools/e2e_tree.cap` |
 | Profile | `profile` (§3.2) | no: a host string only |
 | Budget | `budget` (§3.2); always stated, never `none` | no |
-| Artifact (I06) | `artifact.sha256` and `artifact.size` | yes: the artifact is rebuilt and its digest compared (line 148) |
-| Covered range | `covered.*` | yes (lines 150–157) |
-| Statement | `statement` (§3.2) | by constants only: the validator compares the theorem file's byte constant, tree, parameters and statement text with the record (lines 212–254) |
+| Artifact (I06) | `artifact.sha256` and `artifact.size` | yes: the artifact is rebuilt and its digest compared (line 150) |
+| Covered range | `covered.*` | yes (lines 152–159) |
+| Statement | `statement` (§3.2) | by constants only: the validator compares the theorem file's byte constant, tree, parameters and statement text with the record (lines 214–256) |
 | Checker and validator | `checker`, `validator` (§3.2) | no |
-| Symbol map | by the rebuild that also produces the artifact | yes, in the same build (lines 48–65); the map is not stored or digested |
+| Symbol map | by the rebuild that also produces the artifact | yes, in the same build (lines 49–67); the map is not stored or digested |
 
 A certificate for one artifact is never evidence for another. The validator refuses a record whose
-artifact digest differs (line 148), and also refuses a changed artifact presented with a record
+artifact digest differs (line 150), and also refuses a changed artifact presented with a record
 whose digest was updated to match it, because the covered bytes and the model still disagree
-(lines 298–303).
+(lines 300–305).
 
 Source maps and symbol names are attribution, not semantics: a wrong name cannot make a false
 statement true, but the first instance finds the covered range *through* the map (`covered.range_rule`),
@@ -192,23 +197,23 @@ does; the others are required by v0.1.0 and not implemented.
 
 | Step | Check | On failure | Today |
 | ---: | --- | --- | --- |
-| 1 | the record is read within the limits of §7 and parses as one JSON object with no duplicate key | `over_budget`, `unknown` (unreadable) or `rejected` (malformed) | parsed with `json.load`, which keeps the last of two duplicate keys and has no size limit (lines 259–260) |
+| 1 | the record is read within the limits of §7 and parses as one JSON object with no duplicate key | `over_budget`, `unknown` (unreadable) or `rejected` (malformed) | parsed with `json.load`, which keeps the last of two duplicate keys and has no size limit (lines 261–262) |
 | 2 | `schema` is `I07/0.1.0`; every required field is present; no unknown field | `unknown` (other version) or `rejected` | not done: a missing field raises a Python error; unknown fields are ignored |
 | 3 | the profile and budget are the ones the validator was asked to certify for | `rejected` | not done |
-| 4 | the source, compiler and runtime files have the recorded digests | `rejected` | lines 262–267 |
-| 5 | the artifact, rebuilt by the recorded command or supplied, has the recorded digest and size | `rejected`; `unknown` if the compiler cannot be run | line 148; the size is not compared; a failed build raises (line 56) |
-| 6 | the covered range is where the record says, with the recorded bytes and digest | `rejected` | lines 150–157 |
-| 7 | open fields: no duplicate, each inside the range, each of its derived kind, each resolving as recorded | `rejected` | lines 162–191 |
-| 8 | the model leaves open exactly the recorded offsets and agrees with every other covered byte | `rejected` | lines 192–201, by running the model outside the logic |
-| 9 | the theorem's constants and statement are the record's | `rejected` | lines 212–254 |
-| 10 | the theorem is proved by the checker of record, with no hypotheses, within the limits of §7; it has been replayed by the independent checker and is listed in the key-theorem manifest (decision Q5, §14) | `rejected` (not proved, not replayed or not listed), `timeout`, `over_budget` | separate: `tests/run.sh` proves it in the HOL shard (line 1259); the validator does not run or await it. The theorem is not replayed and not in the manifest (finding F12) |
-| 11 | the validator can fail: a changed covered byte, a changed byte with a matching digest, a downgraded field, a duplicated field, a stale digest, a theorem about other bytes and a changed parameter are each refused | `unknown` (the validator is not sound enough to trust) | lines 275–322 |
+| 4 | the source, compiler and runtime files have the recorded digests | `rejected` | lines 264–269 |
+| 5 | the artifact, rebuilt by the recorded command or supplied, has the recorded digest and size | `rejected`; `unknown` if the compiler cannot be run | line 150; the size is not compared; a failed build raises (lines 57–58) |
+| 6 | the covered range is where the record says, with the recorded bytes and digest | `rejected` | lines 152–159 |
+| 7 | open fields: no duplicate, each inside the range, each of its derived kind, each resolving as recorded | `rejected` | lines 164–193 |
+| 8 | the model leaves open exactly the recorded offsets and agrees with every other covered byte | `rejected` | lines 194–203, by running the model outside the logic |
+| 9 | the theorem's constants and statement are the record's | `rejected` | lines 214–256 |
+| 10 | the theorem is proved by the checker of record, with no hypotheses, within the limits of §7; it has been replayed by the independent checker and is listed in the key-theorem manifest (decision Q5, §14) | `rejected` (not proved, not replayed or not listed), `timeout`, `over_budget` | separate: `tests/run.sh` proves it in the HOL shards (library `x64enc_eval`, listed at line 118 and run by `hol_run`, lines 127–130); the validator does not run or await it. The theorem is not replayed and not in the manifest (finding F12) |
+| 11 | the validator can fail: a changed covered byte, a changed byte with a matching digest, a downgraded field, a duplicated field, a stale digest, a theorem about other bytes and a changed parameter are each refused | `unknown` (the validator is not sound enough to trust) | lines 277–324 |
 
 Today's validator has two outcomes, exit status 0 and 1, and an uncaught Python error also ends
 with status 1. So `rejected`, `unknown` and a crash are one status, and `timeout` and `over_budget`
-do not exist: no call in the tool has a time limit (lines 53, 126 and 133). Finding F10.
+do not exist: no call in the tool has a time limit (lines 55, 128 and 135). Finding F10.
 
-Steps 4 to 9 accumulate their errors and print all of them (lines 323–326); the result is still
+Steps 4 to 9 accumulate their errors and print all of them (lines 325–328); the result is still
 `rejected`. A diagnostic names the check and the two values compared. It does not print the source
 or the artifact's bytes beyond the digests and offsets involved.
 
@@ -241,21 +246,21 @@ and cannot be exchanged for steps (X10).
 
 | Resource | v0.1.0 | Today |
 | --- | --- | --- |
-| Record file | at most 1 MiB (decided, Q4) | no limit; the first instance is 7,129 bytes |
+| Record file | at most 1 MiB (decided, Q4) | no limit; the first instance is 7,167 bytes at `66ea208b` |
 | Open fields | at most 4,096, each 4 bytes (decided, Q4) | no limit; 8 |
 | Covered range | at most the code of one I06 image | 217 bytes |
 | Artifact | the I06 ceiling of its layout (WP6 §7) | 201,848 bytes; read whole |
 | JSON nesting | at most 8 levels (decided, Q4) | Python's default |
-| Build of the artifact | a deadline set before it starts | none (line 53) |
-| Model evaluation (step 8) | a deadline | none (lines 126 and 133) |
-| Proof of the theorem (step 10) | a wall-clock deadline and a peak-memory limit, both recorded in `budget`; by default 40 minutes and 6 GB (decided, Q4) | none for this theorem. It takes about 14 minutes (`changelog.d/lane-hol-x64enc-871.md`); `tests/run.sh` runs it with no limit (lines 1266–1277), and `ci.yml` sets no job timeout |
-| Counterexample output | bounded: at most eight offsets per message | lines 195–196 |
+| Build of the artifact | a deadline set before it starts | none (line 55) |
+| Model evaluation (step 8) | a deadline | none (lines 128 and 135) |
+| Proof of the theorem (step 10) | a wall-clock deadline and a peak-memory limit, both recorded in `budget`; by default 40 minutes and 6 GB (decided, Q4) | none for this theorem. It takes about 14 minutes (`changelog.d/lane-hol-x64enc-871.md`); `tests/run.sh` runs it with no limit (`hol_run`, lines 127–130), and `ci.yml` sets no job timeout |
+| Counterexample output | bounded: at most eight offsets per message | lines 197–198 |
 | Recursion | none in the validator | none |
 
 The repository has one harness that enforces such limits and reports them distinctly:
 `tests/hol_replay_budget.py`, which fails a replay that exceeds its minutes ("over the time
 budget") or its peak memory ("over the memory budget"). `tests/run.sh` applies it, with 6 GB and 40
-minutes, to the replay of theorems 1 to 6 in the full run (line 1341), not to the #871 theorem.
+minutes, to the replay of theorems 1 to 6 in the full run (line 1920), not to the #871 theorem.
 
 The numbers in the v0.1.0 column that have no counterpart today (1 MiB, 4,096 fields, 8 levels) are
 the contract's limits, and the proof of a certificate's theorem has by default 40 minutes and 6 GB,
@@ -271,7 +276,7 @@ An `accepted` result for the first instance rests on all of the following. None 
 
 | # | Trusted item | Why it is trusted | Reduced by |
 | ---: | --- | --- | --- |
-| 1 | The HOL kernel, `lib/hol/kernel.cap`: ten rules, definitions, and three axioms (eta, choice, infinity) | on inspection, like HOL Light's (`docs/architecture/HOL-KERNEL.md` "It is not itself proved") | forged theorems are refused by the compiler (`tests/run.sh` lines 1278–1310); an independent replay checker exists (`lib/hol/replay.cap`) but is **not** applied to this theorem (finding F12) |
+| 1 | The HOL kernel, `lib/hol/kernel.cap`: ten rules, definitions, and three axioms (eta, choice, infinity) | on inspection, like HOL Light's (`docs/architecture/HOL-KERNEL.md` "It is not itself proved") | forged theorems are refused by the compiler (`tests/run.sh` lines 1803–1836); an independent replay checker exists (`lib/hol/replay.cap`) but is **not** applied to this theorem (finding F12) |
 | 2 | The Capstan compiler, C compiler and runtime that compile and run the kernel | the kernel is a Capstan program | `HOL-KERNEL.md` "Circularity" |
 | 3 | The definitions the statement uses: `ENC`, `ENCI`, `REL32`, `FNC`, the model compiler and the machine model | a theorem means what its definitions say | they are readable in `lib/hol/x64enc.cap` and the libraries under it; the #871 statement is **not** in the key-theorem manifest that pins such closures (`docs/architecture/KEY-THEOREMS.md`; finding F12) |
 | 4 | The test that states the theorem: the term parser, the comparison of the proved statement with the intended one, the check for no hypotheses, and the conversion of the result to hexadecimal (`x64enc_eval_tests.cap` lines 18–33 and 51–66) | ordinary Capstan code | small; readable |
@@ -291,11 +296,11 @@ checks them; it is not believed because it emitted a record. For every other byt
   path, the covered bytes and addresses.
   The first instance's source is public. A certificate for a private source would disclose 217
   bytes of its code and the strings its open fields name; v0.1.0 makes no provision to redact them.
-- The validator runs the recorded build command's fixed form (`capstanc native -o … --rt … --map …`,
-  lines 53–54), never a command string taken from the record: `build.command` is documentation.
-  The three file paths, however, are taken from the record and joined to the repository root
-  with no check that they stay inside it (lines 262–268); v0.1.0 requires that they do (finding
-  F16).
+- The validator runs the recorded build command's fixed form (`capstanc native -o … --rt … --map …
+  --root .`, lines 55–56), never a command string taken from the record: `build.command` is
+  documentation. The three file paths, however, are taken from the record and joined to the
+  repository root with no check that they stay inside it (lines 264–271); v0.1.0 requires that
+  they do (finding F16).
 - Approval of a certificate (who accepts it, and for what release) is separate from its validity
   and is not part of I07.
 - No noninterference claim is made (D-G1-4).
@@ -386,12 +391,12 @@ to the impossible byte 256, so the equation can only fail on a form the encoder 
 
 ### 9.3 Standing of the instance today
 
-- The theorem is re-proved on every run of the HOL shard (`tests/run.sh` line 1259, library
-  `x64enc_eval`).
+- The theorem is re-proved on every run of the HOL shards (`tests/run.sh`, library
+  `x64enc_eval`, listed at line 118 and first in `HOL_FIRST`, line 122).
 - The validator is to run nightly and at each release until the code shape is final, and then on
   every merge train (decision Q7, §14). Today it does not, as the next point says.
 - The record's validator is run by nothing: no line of `tests/run.sh`, the `Makefile`, `scripts/`
-  or `.github/workflows/` calls `tools/artifact_evidence.py`. #876 left the CI target open because
+  or `.github/workflows/` calls `tools/artifact_evidence.py` (still so at `66ea208b`). #876 left the CI target open because
   the artifact's digest changes with every change to the compiler or the runtime, and issue #871's
   criterion "a reproducible CI target" is unchecked. So between hand runs, nothing detects a record
   that has gone stale or a theorem whose constants no longer match an artifact (finding F01).
@@ -404,29 +409,29 @@ to the impossible byte 256, so the equation can only fail on a form the encoder 
 
 Each vector is **existing** (with its file and line) or **missing**, in which case it becomes a G2
 task. `tool` is `tools/artifact_evidence.py`; `rec` is `tests/unit/artifact_evidence_record.py`,
-added by this package and run by `tests/run.sh` line 1673. A vector in `tool` exists as code but
+added by this package and run by `tests/run.sh` line 2398. A vector in `tool` exists as code but
 runs only when the tool is run by hand (finding F01).
 
 ### 10.1 Accepted
 
 | ID | Vector | Status |
 | --- | --- | --- |
-| A01 | the first instance: record, rebuilt artifact, model and theorem constants agree | existing in `tool` 257–330; not run by CI |
+| A01 | the first instance: record, rebuilt artifact, model and theorem constants agree | existing in `tool` 259–332; not run by CI. **Fails** on train 4's head, and the record's compiler digests already differ on `66ea208b` (re-grounding R1) |
 | A02 | the record is well-formed and self-consistent, the source has its digest, and the theorem's bytes and start address are the record's | existing: `rec` 41–96 and 106 |
-| A03 | the theorem is proved with no hypotheses and its result is `A871_BYTES` | existing: `lib/hol/x64enc_eval_tests.cap` 35–67, run by `tests/run.sh` 1259–1277 |
-| A04 | the artifact is reproduced from another checkout and other spellings of the command | existing for the same source shape: `tests/unit/native_path_names.py`, `tests/run.sh` 1387 |
+| A03 | the theorem is proved with no hypotheses and its result is `A871_BYTES` | existing: `lib/hol/x64enc_eval_tests.cap` 35–67, run by `tests/run.sh` (lines 118 and 127–130) |
+| A04 | the artifact is reproduced from another checkout and other spellings of the command | existing for the same source shape: `tests/unit/native_path_names.py`, `tests/run.sh` 1982 |
 
 ### 10.2 Rejected: substitution and mutation
 
 | ID | Vector | Status |
 | --- | --- | --- |
-| B01 | one covered byte of the artifact changed | existing in `tool` 291–297 |
-| B02 | the same change with the record's artifact digest updated to match (a valid-looking record for different bytes) | existing in `tool` 298–303 |
-| B03 | a stale record: a wrong artifact digest | existing in `tool` 319–322 |
-| B04 | an open field downgraded to a plain immediate | existing in `tool` 304–314 |
-| B05 | an open field listed twice | existing in `tool` 315–318; `rec` 125–126 |
-| B06 | a theorem about other bytes | existing in `tool` 275–280; `rec` 160–164 |
-| B07 | a theorem with one parameter changed | existing in `tool` 281–290 |
+| B01 | one covered byte of the artifact changed | existing in `tool` 293–299 |
+| B02 | the same change with the record's artifact digest updated to match (a valid-looking record for different bytes) | existing in `tool` 300–305 |
+| B03 | a stale record: a wrong artifact digest | existing in `tool` 321–324; observed for the real record on train 4 (re-grounding R1) |
+| B04 | an open field downgraded to a plain immediate | existing in `tool` 306–316 |
+| B05 | an open field listed twice | existing in `tool` 317–320; `rec` 125–126 |
+| B06 | a theorem about other bytes | existing in `tool` 277–282; `rec` 160–164 |
+| B07 | a theorem with one parameter changed | existing in `tool` 283–292 |
 | B08 | a covered byte changed in the record; a shortened range; a moved end address | existing: `rec` 115–123 |
 | B09 | overlapping open fields; a field outside the range; a missing field; an unknown kind; a `rel32` with no target | existing: `rec` 128–141 |
 | B10 | a record with no assumptions; a 63-digit digest; an upper-case digest | existing: `rec` 143–150 |
@@ -502,18 +507,18 @@ program and is proved in no sense.
 | F02 | input includes exact pre- and post-pass representations, versioned pass identifiers, and a chain from each pass's output to the next input | the native compiler has no optimisation pass and emits no trace; layout P does not pass through CCAM | decided (Q1): v0.1.0 has one certificate class, the artifact slice (§1), with #871 as an instance to be re-pinned; pass certificates are a later version |
 | F03 | versioned schema; stale version rejected | the record has no version field | §3.2 `schema`; G2 task |
 | F04 | bind semantic and target profiles, policy and budgets | `build.host` is the only profile information; there is no budget anywhere in the record or the theorem | §3.2 `profile` and `budget`. Decided (Q2): the profile digest is that of the frozen I06 contract file, with the layout's name; a budget is always stated, never `none`; validator limits are always recorded |
-| F05 | the certificate binds all fields | the statement is not in the record: it is a comment and a test in `lib/hol/x64enc_eval_tests.cap`, matched to the record by regular expressions over that file's text (`tool` 218–253) | §3.2 `statement`; G2 task |
+| F05 | the certificate binds all fields | the statement is not in the record: it is a comment and a test in `lib/hol/x64enc_eval_tests.cap`, matched to the record by regular expressions over that file's text (`tool` 220–255) | §3.2 `statement`; G2 task |
 | F06 | validator identity is an input; TCB inventory | no digest of the kernel, of the definitions or of the validator is recorded | §3.2 `checker` and `validator`; §8.1 is the inventory |
 | F07 | versioned, domain-separated SHA-256 with unambiguous length framing | plain SHA-256 of file bytes, lowercase hexadecimal, told apart by field name | decided (Q3): domain-separated, framed digests from v0.1.0 (§3.4); the first instance is re-pinned with them |
 | F08 | compiler identity | `compiler.revision` is recorded and compared with nothing; only two of the compiler's source files are digested, and the binary that built the artifact is whatever path the validator is given | §4; G2 task |
 | F09 | hints are untrusted | the covered range is found through the symbol map, which the same build writes and nothing digests (WP6 G10) | §4; needs WP6's F08 (a mapping from the emitter) |
 | F10 | explicit rejected, unknown, timeout and over-budget results; finite limits and an external deadline | two exit statuses; an uncaught error is the same status as a rejection; no time limit on any step; no size limit on the record | §2, §5 and §7 specify them; G2 task |
 | F11 | the certificate binds I06's exact artifact bytes and the validator's identity | the artifact's digest is bound; that `native_check` accepts the artifact is checked nowhere for this instance | §6.1 item 1; G2 task |
-| F12 | TCB: checker/kernel, formal semantics and soundness theorem | the theorem is checked by the kernel alone: the independent replay (`tests/run.sh` 1311–1345) covers theorems 1 to 6, and the key-theorem manifest does not list the #871 statement | §8.1. Decided (Q5): replay by the independent checker and a manifest entry are required before `accepted` (§5 step 10) |
+| F12 | TCB: checker/kernel, formal semantics and soundness theorem | the theorem is checked by the kernel alone: the independent replay (`tests/run.sh` 1850–1928) covers theorems 1 to 6 and the CCAM v0.1 correspondence, and the key-theorem manifest does not list the #871 statement | §8.1. Decided (Q5): replay by the independent checker and a manifest entry are required before `accepted` (§5 step 10) |
 | F13 | (not in the candidate) | stale text in the instance. `EVIDENCE.json` line 3 says "not a theorem" and line 105 says the comparison is not proved, though #882 proved the byte equation; line 10 says `f` moved to `0x400d97` where line 33 gives `0x400f94`; line 97 and the theorem file's line 11 give the frame descriptor as `0x10001608` where the open field (line 45) and the theorem's parameter give `0x10001678` | no effect on any check; the record's owner is asked to correct the text at the next re-pin. This package does not edit the record |
 | F14 | counterexamples bounded, secrets redacted | counterexamples are bounded (eight offsets); nothing is redacted, and the record holds the covered bytes in clear | §8.2. Decided (Q6): a certificate is always public in v0.1.0 |
 | F15 | a fallback may start a new, independently validated unoptimised compilation | there is no optimised compilation to fall back from | §1; not applicable to v0.1.0 |
-| F16 | hints are untrusted; explicit finite parse limits | `source.path` and the two compiler paths come from the record and are opened, and the source passed to the compiler, without confining them to the repository (`tool` 262–268) | §8.2; G2 task; missing vector M16 |
+| F16 | hints are untrusted; explicit finite parse limits | `source.path` and the two compiler paths come from the record and are opened, and the source passed to the compiler, without confining them to the repository (`tool` 264–271) | §8.2; G2 task; missing vector M16 |
 
 ## 13. What was run for this package
 
@@ -524,7 +529,7 @@ program and is proved in no sense.
   theorem's byte constant is the record's; the two `rel32` fields resolve to the theorem's
   addresses 4351569 and 4207335.
 - `python3 -I tests/unit/run_shards.py --self-test` and `bash -n tests/run.sh`, after registering
-  the new test at `tests/run.sh` line 1673.
+  the new test at `tests/run.sh` line 1673 (line 2398 at `66ea208b`).
 - `python3 -I scripts/changelog.py check`.
 
 Not run: `make`, `tests/run.sh`, `tools/artifact_evidence.py` (it needs a built compiler) and the
@@ -568,3 +573,105 @@ A review by an agent that this session starts is not an acknowledgement for any 
 The author prepared the contract and is not recorded as acknowledging for any
 role. When the rows are acknowledged, the freeze is recorded in `G1-DECISION-LEDGER.md` (X12 by §4
 and §2; X10's validator-budget part by §7) through the docs lane.
+
+## Re-grounding for the G1 close (23 December 2026)
+
+Prepared by Claude (G1 close-out session) for David's acknowledgement. It records no
+acknowledgement and changes no decision of §14.
+
+### Grounding commits
+
+- `main` at `66ea208b` (merge of #1204, trains 2 and 3). Every path and line number in §1 to §12
+  is now of this commit.
+- Integration train 4's head, `1a4204ec` (#1160–#1162, #1171 and #1185, the ASLR and DEP stack),
+  not yet on `main`. It does not touch the record, the validator or the theorem, but it changes the
+  artifact.
+- The first grounding, `70d66f35` (9 December 2026).
+
+What was run:
+- `python3 -I tests/unit/artifact_evidence_record.py .` on both trees: passed.
+- The SHA-256 of the three files the record names, on both trees.
+- `python3 -I tools/artifact_evidence.py . build/capstanc DIR` on train 4's head, with its built
+  compiler: about 2 minutes 20 seconds, exit status 1, 11 errors (R1).
+
+Not run: the theorem (about 14 minutes), `tests/run.sh`, and the validator on `main`, which had
+no built compiler here.
+
+### Findings
+
+| ID | The contract said | The code does | Disposition |
+| --- | --- | --- | --- |
+| R1 | §9.3: the first instance pins `compiler/native.cap` `ef959137…`, `lib/native/rt.cap` `657a19a9…`, and an artifact `b6773be4…` with `f` at `0x400f94` | **The instance is stale.** On `66ea208b` the two files hash to `d9ee12ec…` and `cd7cc10e…`, so step 4 refuses the record; the artifact was not rebuilt there. On train 4's head the validator returns `rejected` with these errors: both compiler digests; artifact digest `db0f4347…`; covered range `0x40133c..0x401415`; covered bytes and their digest; the three data-address fields (offsets 5, 103 and 111) at new addresses; the theorem's parameters and statement. It reported no wrong open-field kind, no rel32 reaching another symbol, and no disagreement between the model and the artifact. So `f`'s 185 fixed bytes still equal the model's code, and only addresses moved. The theorem is still proved on every run, but about constants that no longer match a current artifact. Nothing noticed, because nothing runs the validator (F01) | **Deferral (G2):** re-pin the record and re-prove the theorem with the new constants. The class freezes, not the instance (Q1), so this does not block freezing I07. It does mean that #871 cannot be cited as current evidence of the I06/I07 binding (action plan §2) until it is re-pinned and Q7's nightly run exists |
+| R2 | §3.3: three open-field kinds, `rel32`, `data_address` (an absolute `imm32` inside the data segment) and `immediate`. §8.3 assumption 1: the loader maps the code at `0x400000` and the data at `0x10000000`, with no relocation. §9.1: the theorem's parameters are absolute addresses | WP6's R1: the decisions of 15 December 2026 make native executables position-independent next, and train 4 records fixed addresses as a deviation (Annex E.1.2). Under static-pie no absolute data address can be an operand. Data is reached through a `rip`-relative displacement, which none of the three kinds describes (`artifact_evidence.py` lines 107–122 derive the kinds from the bytes before the field), and assumption 1 becomes false | **Contract decision for David, paired with WP6 R1.** Under WP6 option (a), I07 v0.1.0 stays as written for I06/0.1.0 images, and a position-independent instance needs I07 v0.2.0, with a fourth kind (a `rip`-relative data displacement) and assumptions stated relative to the load base. Under option (c), §3.3, §8.3 and §9.1 change now. Separately, §6.2 "No widening" should say that `accepted` says nothing about the executable's conformance to spec §15.1. That is proposed text, not made here |
+| R3 | §9.2 item 6: nothing is said about the start-up code | On train 4 the start-up code calls the ASLR and DEP check `rt_platform_check` before anything else (`compiler/native.cap` `emit_start`, train 4). It sits outside every covered range, and it is what moved `f` (R1) | No change: §9.2 item 6 already excludes it. Recorded so that no certificate is read as covering the start-up check |
+| R4 | §3.1 and §8.2: the build command, and `artifact_evidence.py`'s fixed form, as of `70d66f35`; the record is 7,129 bytes | Since `d97e6f0f` the record and the tool build with `--root .`, and `--path-prefix-map` is gone (`artifact_evidence.py` lines 49–58; `EVIDENCE.json` lines 21–23). The record is 7,167 bytes | Corrected in text |
+| R5 | F12: the theorem is not replayed and is not in the key-theorem manifest | Unchanged. `lib/hol/seal_gen.cap` lines 63–64 import `x64enc_eval` for sealing theories, but no replay test replays it: `tests/run.sh` lines 1850–1928 replay theorems 1 to 6 and the CCAM v0.1 correspondence. `docs/architecture/KEY-THEOREMS.md` has no #871 entry | Unchanged (Q5). **Code gap before any `accepted` result**, not before freezing the contract: step 10 cannot pass for any instance today |
+| R6 | F01 and Q7: the validator runs nightly and at release | Nothing runs it at `66ea208b`: there is no call in `tests/run.sh`, the `Makefile`, `scripts/` or `.github/workflows/`, and `ci.yml` sets no `timeout-minutes`. R1 shows the cost | **Code gap (G2), recommended before G1 evidence cites #871.** Q7 is decided and not implemented |
+| R7 | F02 and Q1: pass certificates are a later version | The native optimiser design (#1091, documentation only) plans `-O` with per-pass translation validation on every compile, and states that `-O` leaves the default bytes, the #871 record and the encoder theorems untouched. That holds of the default code shape. The record itself is stale (R1) | No change to v0.1.0. When `-O` lands, any certificate for an optimised compile is a later I07 version. Per-compile translation validation is evidence for that compile, not a proof about the optimiser |
+| R8 | line numbers of `70d66f35` | `tools/artifact_evidence.py` moved by 1 to 2 lines from line 44 on, and `tests/run.sh` throughout. `EVIDENCE.json`, `x64enc_eval_tests.cap`, `x64enc.cap`, `tests/hol_replay_budget.py` and `artifact_evidence_record.py` did not move | Corrected in text throughout |
+
+What the evidence supports, unchanged: the #871 theorem is an equation between two closed terms
+in the logic, about the model compiler `FNC` and the encoder `ENC`. It is not a proof about
+`compiler/native.cap`. Its link to the artifact's bytes is made by `tools/artifact_evidence.py`
+in Python, by execution. The end-to-end slice's `tests/native/e2e_tv.py` is translation
+validation by test. Neither is a proof (§9.2).
+
+### Vectors
+
+Existing, as listed in §10 with corrected lines: A01–A04 and B01–B11. A02 and the `rec` vectors
+were run here and pass. A01 is a positive vector that **fails** today (R1). B03's case, a record
+whose artifact digest is not the artifact's, was observed on the real record on train 4, and it
+was rejected as §5 requires. M08 exists in part.
+
+Missing: M01–M07 and M09–M16, as in §10. None has been added since 9 December. Two more come from
+R1, R2 and R6:
+
+| ID | Vector | Status |
+| --- | --- | --- |
+| M17 | the re-pinned instance accepted by the validator in a scheduled CI run, with a recorded time and memory budget (Q4, Q7) | missing (R1, R6) |
+| M18 | a record for a position-independent image: an open field of a fourth kind, or the record refused as `unknown` by a v0.1.0 validator | missing, pending R2 |
+
+### Ledger items
+
+This contract does not edit `G1-DECISION-LEDGER.md`. It bears on:
+
+- **X12** (version and artifact digests bound through compilation; source maps authenticated
+  separately). **Specified** in §2–§4. Evidence:
+  - the artifact digest is bound and a mismatch is rejected (`artifact_evidence.py` line 150; B02
+    at lines 300–305; B03 at lines 321–324; observed on the real record on train 4, R1);
+  - the source digest is bound (lines 264–269);
+  - the build is reproducible (A04; WP6 §8.2).
+
+  **Not resolved in code:**
+  - profile rejection (M04) and the budget (F04);
+  - a schema version (F03, M05);
+  - the binding of the checked program and the CCAM program (§4; layout P has neither);
+  - the symbol map, which is load-bearing and not authenticated (F09, M06).
+
+  X12 is resolvable at G1 as a recorded specification, with these as G2 tasks.
+- **X10** (validator limits distinct from fuel, external deadline). **Specified** in §7 (Q4:
+  1 MiB, 4,096 fields, 8 levels, 40 minutes and 6 GB). **Not implemented**: the tool has no limit
+  or deadline (F10). The mechanism exists for the replay only (`tests/hol_replay_budget.py`). M12
+  to M15 are missing.
+- **X11** (noninterference). Deferred by D-G1-4. I07 makes no noninterference claim (§1, §8.2).
+  The resolution belongs to I05.
+- **X09** (checked snapshot). Not resolved here. A certificate cannot bind a checked program
+  until I01's snapshot exists (§4).
+
+### Readiness
+
+Ready to freeze at v0.1.0 **with conditions**:
+
+1. WP6 (I06) freezes first, because a record's `profile` names the frozen I06 contract file.
+2. David decides R2 together with WP6's R1. Under option (a) this contract's text stands as
+   written.
+3. Whoever acknowledges understands that the only instance is stale (R1) and that the class, not
+   the instance, is what freezes (Q1).
+
+Before any certificate can be `accepted`, these are needed:
+- the re-pin (R1);
+- the scheduled run (R6);
+- the replay and the manifest entry (R5);
+- the validator's results, limits and schema (F03, F04, F10 and F16).
+
+These are G2 tasks, and none is needed to settle a G1 ambiguity.

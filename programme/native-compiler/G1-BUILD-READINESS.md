@@ -22,3 +22,19 @@ Freeze I02 with CCAM/Formal/Native first, jointly reconcile I01 and I03, then I0
 5. Any failed check blocks integration; successful checks support build health but do not approve semantic contracts. G1 acceptance records all interface dispositions, normative amendment versions, producer/consumer review and G0 acceptance identity. Later gates still require concrete conformance/refinement.
 
 No build executed in this preparation pass. No new normative decision, fixture implementation, approval or independent reproduction claimed. Coordinate with current B05, cross-interface and scalar-vector owners on #25 rather than duplicating their work.
+
+## Candidate run (G1 close, 23 December 2026)
+
+The build-readiness matrix of the G1 close is integration train 4's full run on its exact head:
+`make` and `tests/run.sh --full` on Ubuntu GCC, Ubuntu Clang and macOS Clang, with CodeQL and the
+formal-verification jobs, through the full-run dispatch of `.github/workflows/ci.yml`. The candidate
+commit, tree, runner images, run identifier and each job's result are recorded here when that run is
+green; until then criterion 4 of `G1-ACTION-PLAN.md` §7 is not met. A green run supports build
+health; it approves no contract (§ "Execution recipe", item 5).
+
+| Field | Value |
+|---|---|
+| Candidate commit | *(train 4 head)* |
+| Full run | *(run identifier)* |
+| Ubuntu GCC / Ubuntu Clang / macOS Clang | *(results)* |
+| CodeQL / formal verification | *(results)* |

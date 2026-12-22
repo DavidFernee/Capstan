@@ -1,11 +1,14 @@
 # G1 WP3: interface I03, the terminal result, v0.1.0 (freeze candidate)
 
-- **Status:** freeze candidate, decisions recorded, awaiting acknowledgement (9 December 2026),
-  under the G1 action plan (`G1-ACTION-PLAN.md`). David's decisions on every question this
-  contract raised are written in (§13; the record is `G1-OPEN-DECISIONS-PROPOSED.md`). It becomes
-  frozen when the acknowledgements in §13 are recorded, by David or an outside reviewer he
-  engages; until then nothing here is normative. It is stacked logically on WP1 (I02, `G1-WP1-I02-CONTRACT.md`): the program whose
-  result is reported is a validated I02 v0.1.0 program.
+- **Status:** freeze candidate, re-grounded for the G1 close on 23 December 2026, awaiting
+  acknowledgement by David or an outside reviewer he engages. Prepared 9 December 2026 under the
+  G1 action plan (`G1-ACTION-PLAN.md`); David's decisions Q1–Q5 on the questions it raised are
+  written in (§13; the record is `G1-OPEN-DECISIONS-PROPOSED.md`). It becomes frozen when the
+  acknowledgements in §13 are recorded; until then nothing here is normative. Still unmet: the
+  acknowledgements, and David's answer on the contract changes in §14 (R2 and R3), which the
+  start-up check of integration train 4 makes necessary. It is stacked logically on WP1 (I02,
+  `G1-WP1-I02-CONTRACT.md`): the program whose result is reported is a validated I02 v0.1.0
+  program.
 - **Author:** Claude (review session, native-programme sub-agent).
 - **Interface:** I03, the terminal outcome of one native execution of a validated scalar CCAM
   program, carried from the executable to its launcher (`docs/architecture/CCAM.md` §§5–6,
@@ -14,14 +17,18 @@
   `G1-B03-RESULT-CONTRACT.md`.
 - **Producers:** Native (the emitter of the record), CCAM (the outcome it must equal).
   **Consumers:** the launcher (which reads the record), Formal (the proof of record).
-- **Grounding:** every value below was read from the code at `main` commit `70d66f35`. Where the
-  candidate and the code disagree, §11 records it as a finding; nothing was chosen silently. Line
-  numbers for `tests/unit/native_direct_elf.py` are those of this package's commit.
+- **Grounding:** every value below was first read from the code at `main` commit `70d66f35`, and
+  re-checked on 23 December 2026 against `main` 66ea208b and the integration train 4 stack
+  1a4204ec (§14). File paths and line numbers are those of `main` 66ea208b. Where the candidate
+  and the code disagree, §11 records it as a finding, and §14 records what changed since;
+  nothing was chosen silently.
 
 ## 1. Version and identity
 
-This contract is **I03 v0.1.0**. It describes the record that `capstan native --direct
---direct-record` emits today (wire format `CCAMRES`, record version 1), adds no field, and binds:
+This contract is **I03 v0.1.0**. It describes the record that `capstan-test native --direct
+--direct-record` emits today (wire format `CCAMRES`, record version 1), adds no field, and binds
+(since decision 3 of 14 December 2026 only the test toolchain offers `--direct`; `capstan native
+--direct` is refused with status 2, `bin/capstan` lines 92–98; see §14, R2):
 
 - `docs/architecture/CCAM.md` §§5–6 (steps, limits and observable outcomes) at the commit that
   freezes this contract;
@@ -57,7 +64,7 @@ Outside I03 v0.1.0, and never accepted as an I03 result:
 
 A program outside the direct profile, a malformed program and an out-of-range budget are rejected
 by the compiler. They produce no executable and so no record (`ccam_direct_elf.cap` lines 307–348;
-`tools/native_driver.cap` lines 63–67).
+`tools/native_driver.cap` lines 64–76).
 
 ## 3. Record schema
 
@@ -95,7 +102,7 @@ The entry function returns `int` or `void`. A `bool` is never a terminal value (
 
 For a trap, `pc` is the instruction that trapped. For `step_limit_exceeded` it is the instruction
 that was about to run, and that instruction is not counted in `steps`
-(`CCAM-NATIVE-BACKEND.md` lines 179–180). For `call_depth_exceeded` it is the call instruction in
+(`CCAM-NATIVE-BACKEND.md` lines 184–185). For `call_depth_exceeded` it is the call instruction in
 the caller, which is counted.
 
 ## 4. Frozen values
@@ -121,6 +128,10 @@ channel, and writes nothing to standard output or standard error.
 
 Within I03, status 76 has this one meaning. Status 77 belongs to raw-result mode and is not part of
 I03.
+
+At `main` 66ea208b the two paragraphs above hold. Once integration train 4 lands, a start-up check
+runs before the record-mode code and can exit with status 104 after writing to standard error;
+that is not yet reflected here, and §14 (R3) proposes the change for David.
 
 ### 4.3 The platform kind is reserved (decision D-G1-2)
 
@@ -202,7 +213,7 @@ machine steps and call depth (this record's `steps`, bounded by `maxSteps`), run
 is a `NoResult`. Neither is ever reported as the other.
 
 The only deadline in the repository today is the test harness's five seconds
-(`native_direct_elf.py` lines 48, 322, 405, 411 and 448). The contract is the rules above; no
+(`native_direct_elf.py` lines 48, 325, 408, 414 and 451). The contract is the rules above; no
 number is normative. **5 seconds** is the conformance harness's value, and any other launcher's
 value is that launcher's configuration, subject to the rules (decision Q3, §13).
 
@@ -272,7 +283,7 @@ consumer allocates nothing sized by a length field before step 3 has bounded tha
 - Descriptor 3 is authority that the launcher gives and holds privately (X07). The executable opens
   no path, reads no environment variable and has no other channel for the result. The scalar
   profile has no source operation that writes to a descriptor (byte output is outside the direct
-  profile, `CCAM-NATIVE-BACKEND.md` lines 95–96), so no source program can forge or damage a
+  profile, `CCAM-NATIVE-BACKEND.md` lines 100–101), so no source program can forge or damage a
   record. I05 (WP5) owns the rule for later profiles.
 - Everything in a record is public to whoever holds the sink: the outcome, the trap's code,
   location and reason, the step count and the lengths. These can depend on secret data. No
@@ -285,9 +296,13 @@ consumer allocates nothing sized by a length field before step 3 has bounded tha
 ## 9. Vectors
 
 Each vector is **existing** (with its test file and line) or **missing**, in which case it becomes
-a G2 task. `py` is `tests/unit/native_direct_elf.py`, which `tests/run.sh` line 855 runs on Linux
-x86-64; `oracle` is `tests/unit/native_assurance_oracle.py`; `gen` is
-`tests/unit/native_direct_elf_vectors.cap`. V01–V13 are decoder vectors that this package adds in
+a G2 task. `py` is `tests/unit/native_direct_elf.py`, which `tests/run.sh` line 1092 runs on
+Linux x86-64 with `bin/capstan-test`; `oracle` is `tests/unit/native_assurance_oracle.py`, which
+CI runs in the `native` group of `.github/workflows/native-systematic-assurance.yml`
+(`tools/assurance/systematic_suites.json` lines 120–123), not from `tests/run.sh`; `gen` is
+`tests/unit/native_direct_elf_vectors.cap`. Line numbers are those of `main` 66ea208b; in the
+train 4 stack (1a4204ec) lines of `py` from 42 to 396 move down by 25, and lines from 404 on by
+44. V01–V13 are decoder vectors that this package adds in
 `check_i03_vectors` (`py` lines 134–225); they pin today's behaviour and change none.
 
 ### 9.1 Byte-exact records
@@ -298,17 +313,17 @@ x86-64; `oracle` is `tests/unit/native_assurance_oracle.py`; `gen` is
 | V02 | the 53 bytes of an explicit trap at function 0, PC 0, name `main`, detail `x` | existing: `py` 157–164 |
 | V03 | signed-64 values MIN, MAX, −1, 0, 1, 255, 256, −2^32 decode unchanged | existing: `py` 166–168 |
 | V12 | the largest record, 1,136 bytes (name 1,024, detail 64), accepted | existing: `py` 207–211 |
-| E01 | emitted: integer 42, two steps, both sentinels | existing: `py` 440–443 |
-| E02 | emitted: void return after one step | existing: `py` 451–462 |
-| E03 | emitted: MIN as a return value | existing: `py` 259 and 311; `gen` 78 |
-| E04 | emitted: MIN, MAX, −1, 0 and ±3 results of five operators under five budgets (1,225 cases) | existing: `oracle` 12 and 49–71 |
-| E05 | emitted: traps 1, 2, 6 and 8 with exact steps, PC and name, against the reference machine | existing: `py` 247–257 and 289–312 |
-| E06 | emitted: trap 7 in a non-entry function (index 1, PC 1, 32 steps) | existing: `py` 476–485 |
-| E07 | emitted: trap 2 in a non-entry function (index 1, PC 2) | existing: `py` 487–496 |
-| E08 | emitted: function 0, PC 0, zero steps (fuel zero) | existing: `py` 452–462; decoder V08, `py` 188–189 |
-| E09 | emitted: fuel exhausted before an instruction, against a trap that consumes its step | existing: `py` 248–255; `gen` 68–71 and 105 |
-| E10 | emitted: the largest record (name 1,024 bytes, reason 64 bytes) | existing: `py` 257 and 293; `gen` 7 and 110 |
-| M01 | emitted in record mode from source: 255 and 256 (raw mode only today, `py` 333) | missing |
+| E01 | emitted: integer 42, two steps, both sentinels | existing: `py` 443–446 |
+| E02 | emitted: void return after one step | existing: `py` 454–465 |
+| E03 | emitted: MIN as a return value | existing: `py` 262 and 314; `gen` 80 |
+| E04 | emitted: MIN, MAX, −1, 0 and ±3 results of five operators under five budgets (1,225 cases) | existing: `oracle` 12 and 57–76 |
+| E05 | emitted: traps 1, 2, 6 and 8 with exact steps, PC and name, against the reference machine | existing: `py` 250–260 and 292–315 |
+| E06 | emitted: trap 7 in a non-entry function (index 1, PC 1, 32 steps) | existing: `py` 479–488 |
+| E07 | emitted: trap 2 in a non-entry function (index 1, PC 2) | existing: `py` 490–499 |
+| E08 | emitted: function 0, PC 0, zero steps (fuel zero) | existing: `py` 455–465; decoder V08, `py` 188–189 |
+| E09 | emitted: fuel exhausted before an instruction, against a trap that consumes its step | existing: `py` 251–258; `gen` 70–73 and 107 |
+| E10 | emitted: the largest record (name 1,024 bytes, reason 64 bytes) | existing: `py` 260 and 296; `gen` 7 and 112 |
+| M01 | emitted in record mode from source: 255 and 256 (raw mode only today, `py` 336) | missing |
 | M02 | emitted: an explicit reason of exactly one byte | missing (decoder only, V02) |
 | M03 | emitted: the whole tuple of a multi-function program compared with the reference machine by the generator, not with hand-written numbers | missing |
 
@@ -340,10 +355,10 @@ x86-64; `oracle` is `tests/unit/native_assurance_oracle.py`; `gen` is
 | ID | Vector | Status |
 | --- | --- | --- |
 | V13 | a canonical record with status 1, 70–74, 76, 77, 255 or a signal is rejected | existing: `py` 116–117 and 222–225 |
-| T01 | descriptor 3 closed: status 76, nothing on standard output or error | existing: `py` 444–450 |
-| T02 | sink full (`/dev/full`): status 76 | existing: `py` 444–450 |
-| T03 | short write with part of the record left in the sink: status 76, 1 to 1,135 bytes | existing: `py` 317–325 |
-| T04 | a rejected compilation replaces no executable and leaves no staging file | existing: `py` 432–439, 464 and 499 |
+| T01 | descriptor 3 closed: status 76, nothing on standard output or error | existing: `py` 447–453 |
+| T02 | sink full (`/dev/full`): status 76 | existing: `py` 447–453 |
+| T03 | short write with part of the record left in the sink: status 76, 1 to 1,135 bytes | existing: `py` 320–328 |
+| T04 | a rejected compilation replaces no executable and leaves no staging file | existing: `py` 435–442, 466–467 and 502 |
 | T05 | nothing is written to standard output or standard error | existing: `py` 50 |
 | M10 | a short write followed by writes that complete the record: status 0 | missing: needs the bounded-retry producer (F01) |
 | M11 | `EINTR` 16 times then success; `EINTR` 17 times: status 76 | missing (F01) |
@@ -353,6 +368,7 @@ x86-64; `oracle` is `tests/unit/native_assurance_oracle.py`; `gen` is
 | M15 | a sink that already holds a record from an earlier run | missing (F03) |
 | M16 | an executable that writes more than 1,136 bytes is stopped by the host's limit, not by the reader | missing (F03) |
 | M17 | no producer path emits kind 3 | missing as a test; true by inspection (`ccam_direct_record` is called with kinds 0, 1 and 2 only: lines 142, 388, 416 and 434) |
+| M18 | a record-mode image refused by the start-up check (train 4): status 104, empty sink, no record | missing in record mode; train 4 tests it on a raw-mode image (1a4204ec `py` 436–447) (§14, R3) |
 
 Of these vectors, V01–V13 were run for this package (§12). The emitted vectors (E, T) were not
 run here: they need a built compiler, and CI runs them.
@@ -388,15 +404,15 @@ At G1 this relation is the specification. Proving it is G3.
 | ID | Candidate (`G1-B03`) | Code today | Disposition proposed |
 | --- | --- | --- | --- |
 | F01 | bounded retry: 1,136 progress writes and 16 `EINTR` retries | one write; a short write or `EINTR` is status 76 (`ccam_direct_elf.cap` 70–91). The candidate itself calls this "a restricted profile, not claimed compliant" | freeze the bounds (§5.2). Decided (Q2): the single-write producer conforms as a restricted producer; a retrying producer is an optional G2 task |
-| F02 | a launcher with a deadline, accepting only an exact canonical record | no launcher exists in Capstan. The only consumer is the Python test function `decode_record`, and the only deadline is `subprocess`'s 5-second timeout | freeze the rules (§5.3, §6); the launcher is a G2 task. Decided (Q3): the rules only are normative; 5 seconds is the harness's value |
-| F03 | a fresh, exclusive sink whose size the host limits | the harness opens the sink with the shell's `3>file`, which truncates an existing file, reuses one path across cases (`py` 377) and reads the whole file before checking its length (`py` 51). Only T03 sets a host limit | §5.1 keeps the candidate's rule; G2 task |
+| F02 | a launcher with a deadline, accepting only an exact canonical record | no launcher for this record exists in Capstan (`bin/capstan-launch`, added since by decision 18, passes preopened directories and does not read records or keep a deadline: §14, R4). The only consumer is the Python test function `decode_record`, and the only deadline is `subprocess`'s 5-second timeout | freeze the rules (§5.3, §6); the launcher is a G2 task. Decided (Q3): the rules only are normative; 5 seconds is the harness's value |
+| F03 | a fresh, exclusive sink whose size the host limits | the harness opens the sink with the shell's `3>file`, which truncates an existing file, reuses one path across cases (`py` 380) and reads the whole file before checking its length (`py` 51). Only T03 sets a host limit | §5.1 keeps the candidate's rule; G2 task |
 | F04 | reject an index and name that disagree, a PC outside the function, invalid UTF-8, a wrong detail | the consumer checks none of these. It accepts any non-empty name, any PC below 252 whatever the function's length, any detail bytes on code 8 including none, and any step count. Probed directly on 9 December 2026 | §6 step 6 specifies the checks; vectors M04–M08; G2 task. No test was written to pin the acceptance |
 | F05 | "unknown code" is rejected | the ABI table assigns codes 1–10, but the producer emits and the consumer accepts only 1, 2, 6, 7 and 8 | §4.4: five admitted, five assigned and not admitted |
-| F06 | status 76 is "reserved for record transport failure" | true in record mode. But the assembler-backed profile exits with 76 for an output-limit trap (`ccam_native_x64.cap` 486–487; `tests/run.sh` 968), and with 77 for an output failure, the number raw mode uses for a failed result write | no conflict inside I03, which excludes both profiles (§1). A launcher must know which profile it started. Decided (Q5): left as it is for v0.1.0; the assembler-backed profile's output-limit status is renumbered when that profile next changes |
+| F06 | status 76 is "reserved for record transport failure" | true in record mode. But the assembler-backed profile exits with 76 for an output-limit trap (`ccam_native_x64.cap` 496–497; `tests/run.sh` 1205), and with 77 for an output failure, the number raw mode uses for a failed result write | no conflict inside I03, which excludes both profiles (§1). A launcher must know which profile it started. Decided (Q5): left as it is for v0.1.0; the assembler-backed profile's output-limit status is renumbered when that profile next changes |
 | F07 | the comparison is against "the same validated CCAM and budget" | the budget is narrower than CCAM.md §5: steps to 10,000,000, not 2^63−1, and a fixed depth of 16, not a configured `maxDepth`. The producer computes `steps` in 32 bits (`ccam_direct_elf.cap` 133–135), which is exact within that limit | §2 and §7 state the profile's limits; a larger budget is a new version |
 | F08 | the sentinel is `0xffffffff`; the zero-sentinel prose is historical | agrees with the code. `NATIVE-RESULT-ABI.md` still says "zero function/PC sentinels" in §3.1 and "not implemented" in its status line | §4.1; the docs lane is asked to correct the record |
 | F09 | "explicit reason 1/64 bytes", "0/256", "void" vectors | 64 bytes, void and MIN exist end to end; 1 byte, 255 and 256 exist only at the decoder or in raw mode | M01, M02 |
-| F10 | (not in the candidate) | `CCAM-NATIVE-BACKEND.md` line 111 lists raw-mode statuses 70–73; the emitter also uses 74 for call depth (`ccam_direct_elf.cap` 463) | outside I03; noted for the docs lane |
+| F10 | (not in the candidate) | `CCAM-NATIVE-BACKEND.md` lines 115–116 list raw-mode statuses 70–73; the emitter also uses 74 for call depth (`ccam_direct_elf.cap` 463) | outside I03; noted for the docs lane |
 
 ## 12. What was run for this package
 
@@ -439,3 +455,122 @@ No acknowledgement is recorded by this package. Its author prepared the contract
 recorded as acknowledging for any role. When the rows are acknowledged, the freeze is recorded in
 `G1-DECISION-LEDGER.md` (X03 resolved by D-G1-2 and §4.3; X10's wall-time part by §5.3) through the
 docs lane, as for WP1 and WP2, which made no ledger entry of their own.
+
+## 14. Re-grounding for the G1 close (23 December 2026)
+
+Re-checked by Claude (review session, G1 close sub-agent) against `main` **66ea208b** and the
+integration train 4 stack **1a4204ec** (#1160–#1162, #1171, #1185: static-pie musl and the ASLR and
+DEP start-up check). The author of this re-grounding acknowledges nothing (Q1).
+
+### 14.1 What was checked, and what was run
+
+Every path, function, line number, constant, status, sentinel, limit and vector cited above was
+read again at 66ea208b. The emitter `verification/ccam_direct_elf.cap` changed since 70d66f35 only
+by `export` markers, so every line cited from it, and from `ccam_calls.cap` (lines 18 and 21) and
+`native_elf64.cap` (line 9), still holds. Line numbers that moved were corrected in place (R1).
+
+Run for this re-grounding, with Python only (no compiler was built): `check_record_mutations()`,
+including V01–V13, passed at 66ea208b and at 1a4204ec; a direct probe of `decode_record` with the
+records of M04–M08 at 66ea208b (every one is still accepted, R5). Not run: `make`, `tests/run.sh`,
+and the emitted vectors E01–E10, T01–T05, which need a built compiler; CI runs them.
+
+### 14.2 Findings
+
+R1. **Line numbers.** The contract cited lines of this package's commit (e23bf890). At 66ea208b:
+`native_direct_elf.py` lines after 232 moved down by 1 to 3; `tests/run.sh` runs it at line 1092
+(was 855); `ccam_native_x64.cap` has status 76 at 496–497 and 77 at 500 (were 486–487); the
+output-limit test is `tests/run.sh` 1205 (was 968); `CCAM-NATIVE-BACKEND.md` moved by four or five
+lines (now 100–101, 115–116, 184–185); `tools/native_driver.cap`'s budget check is lines 64–76
+(was 63–67); the generator's lines moved by 2. *Disposition: corrected in the text.*
+
+R2. **The producer exists only in the test toolchain.** The contract said `capstan native --direct
+--direct-record` emits the record. Since decision 3 of 14 December 2026 (CWE-681), `bin/capstan`
+refuses `--direct` unless it runs as `capstan-test` (`bin/capstan` lines 92–98;
+`CCAM-NATIVE-BACKEND.md` lines 81–86), and the native driver exempts the direct route from the
+0..255 rule on `main` because the record carries all 64 bits (`tools/native_driver.cap` lines
+236–241). So no production route emits a CCAMRES record today; I03 v0.1.0 describes the CCAM
+evidence interface of the test toolchain. The record's semantics are unchanged.
+*Disposition: the command is corrected in the text (§1). Contract change for David to accept:
+state in §1 that I03 v0.1.0 is the test toolchain's evidence interface, and that a production
+result transport, if one is wanted, is a later I03 version.*
+
+R3. **Train 4's start-up check changes what the executable does before the record code.** In
+1a4204ec, `bin/capstan` appends the ASLR and DEP check to every `--direct` image and moves the
+entry point to it (`bin/capstan` lines 251–257; `tools/ccam_startup.py wrap`). Before any program
+code, the check opens and closes `/proc/sys/kernel/randomize_va_space` and `/proc/self/maps`
+(`runtime/capstan_startup_x64.s` lines 323–349 and 407–472), and on refusal writes a message to
+standard error and exits with status **104** (lines 25–26 and 477–503). It uses about 4.3 KiB of
+the kernel's initial stack below the program's own use (`CCAM-NATIVE-BACKEND.md` §"ASLR and DEP at
+start-up", line 66 in 1a4204ec). This contradicts §4.2 ("no other status of its own choosing",
+"nothing to standard output or standard error"), §8 ("opens no path") and T05 taken as a claim
+about every run, and it adds to §7's stack. It does not break the consumer: §6 step 1 rejects any
+status other than 0, so a refused run is `NoResult(abnormal_termination)` and no result is
+fabricated; train 4's own test shows status 104 and an empty sink, on a raw-mode image only
+(1a4204ec `native_direct_elf.py` lines 436–447). The check closes what it opens, so when
+descriptor 3 starts closed it is closed again before the record is written, and T01 still holds.
+*Disposition: contract change for David to accept before freezing, if train 4 lands first:
+in §4.2 admit status 104 as "start-up refusal: no program code ran, no record", a platform outcome
+reported by status alone (as D-G1-2 requires for platform failures, X03); in §8 name the two
+`/proc` files the check reads and add the check's bytes (`tools/ccam_startup_x64.hex`) and the
+wrap step to the trusted base; in §7 add the check's stack; add vector M18 (record mode). If
+David prefers, freeze v0.1.0 as it stands at 66ea208b and make this v0.1.1.*
+
+R4. **A launcher now exists, but not this one.** `bin/capstan-launch` (decision 18) runs programs
+with preopened directories numbered from descriptor 3 up (`bin/capstan-launch` lines 22–24 and
+126–131). It keeps no deadline, gives no sink and reads no record, so F02 stands. The two uses of
+descriptor 3 are not reconciled: a record-mode image started through `capstan-launch` with an
+argument could find a directory at descriptor 3; its write would then fail and it would exit 76,
+which fails closed. The test harness does not start record images that way (`py` lines 42–51).
+*Disposition: deferral to I05 (WP5, X07), which owns the descriptor rules; the I03 launcher
+remains a G2 task (F02).*
+
+R5. **F04 unchanged.** `decode_record` (`py` lines 64–86) still accepts a name that is not
+function `function_index`'s, a PC below 252 past the function's end, a name with invalid UTF-8 or
+a zero byte, an explicit trap with an empty or ungrammatical detail, any step count, and a return
+with zero steps; probed on 23 December 2026. *Disposition: code gap to fix in G2, as before (§6
+step 6, vectors M04–M08). It does not block freezing the contract, which specifies the checks.*
+
+R6. **F08 and F10 still open.** `NATIVE-RESULT-ABI.md` still says "not implemented" (line 5) and
+"zero function/PC sentinels" (lines 60–61); `CCAM-NATIVE-BACKEND.md` lines 115–116 still list
+raw-mode statuses 70–73 without 74. *Disposition: docs-lane corrections; no contract change.*
+
+R7. **F06 grew.** The assembler-backed profile now also exits 101 when `main` returns outside
+0..255 (CWE-681, #1134; `CCAM-NATIVE-BACKEND.md` lines 81–84), and with train 4, 104 on a
+start-up refusal. Both are outside I03 (§1). *Disposition: no change; Q5 stands.*
+
+R8. **Where E04 runs.** `native_assurance_oracle.py` is not called by `tests/run.sh`; CI runs it in
+the systematic-assurance workflow (§9). *Disposition: corrected in the text.*
+
+R9. **Changes that do not affect I03.** Path types and test authority (#1117) changed how the
+vector generators reach their output directory (`py` lines 231–249), not the record or its
+consumer. Ignored results (#1143), opaque enums (#1116), generational GC (#1075, #1101), CCAM
+v0.2-M step 1 and full-output snapshots (#1199) touch no file this contract binds.
+*Disposition: none needed.*
+
+R10. **Acknowledgement rule.** Q1 applies unchanged; the rows of §13 are all pending, and no
+acknowledgement was found on #25 or #1033 as of 23 December 2026. *Disposition: none.*
+
+### 14.3 Vectors
+
+Existing, with paths and lines at 66ea208b (§9): V01–V13 (`py` 134–225); E01–E10 (`py`,
+`oracle`, `gen`, as listed in §9.1); R01–R04 (`py` 101–130); T01–T05 (`py` 48–51, 320–328,
+435–453, 466–467, 502). Missing (G2 tasks unless David decides otherwise): M01–M17 as before,
+and M18 from R3.
+
+### 14.4 Ledger items (`G1-DECISION-LEDGER.md`, not edited here)
+
+| Item | What this contract does | Evidence today |
+| --- | --- | --- |
+| X03 | Resolves it for v0.1.0 by D-G1-2: kind 3 reserved, no platform codes, a platform failure has no record (§4.3) | decision D-G1-2; decoder test V04 (`py` 170–175); M17 by inspection only. R3 adds a second status-only platform outcome (104) that David must accept |
+| X07 | Partly: descriptor 3 is private launcher authority, and no scalar source operation writes a descriptor (§8) | T01–T02 (`py` 447–453); the profile excludes byte output (`CCAM-NATIVE-BACKEND.md` 100–101). Not resolved: the clash with decision 18's numbering (R4) is left to I05 |
+| X10 | Resolves the wall-time part: the deadline is external, not fuel, and never reported as a trap (§5.3) | rules only; the 5-second harness timeout (`py` 48) is not a launcher. The fuel-before-dispatch part is evidenced by E09 and CCAM-SF vector SF-012 |
+| X11 | Restates the deferral (D-G1-4); no noninterference claim (§8, §10) | decision D-G1-4; nothing to test |
+
+### 14.5 Ready to freeze?
+
+Ready with conditions. At `main` 66ea208b the contract matches the code, apart from the known G2
+gaps (F01 restricted producer, accepted by Q2; F02 no launcher; F03 harness sink; F04 consumer
+checks), none of which G1 requires to be closed. It can be frozen at I03 v0.1.0 once (a) the §13
+rows are acknowledged by David or an outside reviewer he engages, and (b) David answers R2 and R3.
+If train 4 merges before the freeze, R3's changes must be accepted first, or the freeze must name
+66ea208b and R3 become v0.1.1.

@@ -1,7 +1,10 @@
 # G1 WP6: interface I06, the executable, v0.1.0 (freeze candidate)
 
-- **Status:** freeze candidate, decisions recorded, awaiting acknowledgement (9 December 2026),
-  under the G1 action plan (`G1-ACTION-PLAN.md`). David's decisions on every question this
+- **Status:** freeze candidate, re-grounded for the G1 close on 23 December 2026, awaiting
+  acknowledgement by David or an outside reviewer he engages, under the G1 action plan
+  (`G1-ACTION-PLAN.md`). Unmet before freezing: David's decisions on findings R1 and R3 of the re-grounding section
+  (the target profile against the decisions of 15 December 2026, and the shape of a published
+  layout-S image after integration train 4). David's decisions on every question this
   contract raised are written in (§13; the record is `G1-OPEN-DECISIONS-PROPOSED.md`). It becomes
   frozen when the acknowledgements in §13 are recorded, by David or an outside reviewer he
   engages; until then nothing here is normative. It is stacked on WP3 (I03, `G1-WP3-I03-CONTRACT.md`, pull request #1004): the
@@ -14,10 +17,11 @@
 - **Producers:** Native (the emitters and their fixup code). **Consumers:** Formal (the proof
   relation), Security (the image's permissions and the validator), Integration (publication and
   reproducibility), and I07, which binds these bytes to a certificate.
-- **Grounding:** every value below was read from the code at `main` commit `70d66f35`. Where the
-  candidate and the code disagree, §11 records it as a finding; nothing was chosen silently. Line
-  numbers for `tests/unit/native_direct_elf.py` are those of this package's commit; lines 1–500 of
-  that file are unchanged from WP3's.
+- **Grounding:** first grounded at `main` commit `70d66f35` (9 December 2026); re-grounded at
+  `main` commit `66ea208b` and at integration train 4's head `1a4204ec` (23 December 2026; see the re-grounding section).
+  Paths and line numbers are those of `66ea208b` unless a reference names train 4. Where the
+  candidate and the code disagree, §11 records it as a finding, and the re-grounding section records what changed
+  since; nothing was chosen silently.
 
 ## 1. Version and identity
 
@@ -31,11 +35,11 @@ that profile is:
 | Property | Value | Where |
 | --- | --- | --- |
 | Operating system | Linux; the program makes its own system calls | `compiler/native.cap` lines 1–5; `verification/ccam_direct_elf.cap` lines 59–63 |
-| Machine | x86-64 (`e_machine` 62), 64-bit (`EI_CLASS` 2), little-endian (`EI_DATA` 1) | `native.cap` lines 3736–3741; `verification/native_elf64.cap` lines 35–39 |
+| Machine | x86-64 (`e_machine` 62), 64-bit (`EI_CLASS` 2), little-endian (`EI_DATA` 1) | `native.cap` lines 4303–4313; `verification/native_elf64.cap` lines 35–40 |
 | File type | `ET_EXEC` (2): fixed addresses, no relocation at load | the same lines |
-| Linking | static; the compiler writes the whole file; no section headers | `native.cap` lines 3745 and 3751; `native_elf64.cap` lines 43 and 48–50 |
-| Page size | 4,096 bytes (`p_align` of each load segment) | `native.cap` line 3722; `native_elf64.cap` line 58 |
-| Build host | the same profile: the driver refuses any host but Linux x86-64 | `bin/capstan` lines 101–104 |
+| Linking | static; the compiler writes the whole file; no section headers | `native.cap` lines 4316 and 4321–4323; `native_elf64.cap` lines 43 and 48–50 |
+| Page size | 4,096 bytes (`p_align` of each load segment) | `native.cap` line 4293; `native_elf64.cap` line 58 |
+| Build host | the same profile: the driver refuses any host but Linux x86-64 | `bin/capstan` lines 137–140 |
 
 Two image **layouts** exist in that profile, written by different emitters and checked by
 different validators. This contract specifies both and identifies each by a letter. **I06 v0.1.0
@@ -47,8 +51,8 @@ current emitter", and that text is description, not requirement.
 
 | | Layout S (scalar) | Layout P (production) |
 | --- | --- | --- |
-| Command | `capstan native --direct` | `capstan native --x64` (`capstanc native`) |
-| Emitter | `verification/ccam_direct_elf.cap` with `native_elf64.cap` and `native_link_model.cap` | `compiler/native.cap` (`elf_header`, `elf_image`, lines 3727–3783) |
+| Command | `capstan-test native --direct`: the test toolchain only since 14 December 2026; the production CLI refuses `--direct` (`bin/capstan` lines 92–98; re-grounding R2) | `capstan native --x64` (`capstanc native`) |
+| Emitter | `verification/ccam_direct_elf.cap` with `native_elf64.cap` and `native_link_model.cap` | `compiler/native.cap` (`elf_header`, `elf_image`, lines 4296–4353) |
 | Input | a validated I02 scalar CCAM program | the checked syntax tree; it does not pass through CCAM (`docs/assurance/NATIVE-BACKEND-ASSURANCE.md` §2) |
 | Used by | I03's reference producer (WP3 §1) | the #871 artifact theorem (I07), `tools/native_check.cap`, #879 |
 | Validator | `valid_direct_image`, a Python test function (`tests/unit/native_direct_elf.py` lines 11–24) | `tools/native_check.cap` |
@@ -56,9 +60,9 @@ current emitter", and that text is description, not requirement.
 Outside I06 v0.1.0, and never accepted as a v0.1.0 executable:
 
 - the assembler-backed path (`capstan native` with neither flag), whose output is assembly text
-  passed to `as` and `ld` (`bin/capstan` lines 176–186);
+  passed to `as` and `ld` (`bin/capstan` lines 231–242);
 - the Helm kernel image (`capstanc native --kernel`), whose third program header is a PVH note
-  (`native.cap` lines 3755–3764); layout P's validator rejects it by its stack-header check;
+  (`native.cap` lines 4326–4336); layout P's validator rejects it by its stack-header check;
 - the one-header image of `native_elf64_image` without a stack header (`native_elf64.cap` lines
   15–17), used only by `verification/native_exit_image.cap`;
 - macOS and Windows executables, position-independent executables, shared objects, relocatable
@@ -76,11 +80,11 @@ the current emitter's.
 - **Output of the producer:** the exact bytes of one executable file, or a rejection that
   publishes no executable. Layout P may also write a symbol map: one line of sixteen lowercase
   hexadecimal digits, a space and a name per function and runtime routine, sorted, with runtime
-  routines marked `rt:` (`native.cap` lines 3809–3821).
+  routines marked `rt:` (`native.cap` lines 4380–4392).
 - **Input to the validator:** the bytes of one file and, for layout P, optionally the symbol map.
 - **Output of the validator:** *accepted*, *rejected* (the image breaks a check of §5) or *not
   examined* (the file could not be read). `native_check` reports these as exit status 0, 1 and 2
-  (`tools/native_check.cap` lines 198–208 and 242–247).
+  (`tools/native_check.cap` lines 198–210 and 241–249).
 
 The candidate also asks for a canonical mapping from each input instruction and relocation to its
 byte range. Neither emitter produces one (finding F08).
@@ -134,7 +138,7 @@ multiple of 4,096, then the data.
 | 232 | code | |
 | data offset | data | fixed words, then literals, descriptors and the collector's tables |
 
-Source: `native.cap` lines 32–34 (`NX_TEXT_BASE`, `NX_DATA_BASE`, `NX_HDR`) and 3714–3783.
+Source: `native.cap` lines 34–36 (`NX_TEXT_BASE`, `NX_DATA_BASE`, `NX_HDR`) and 4285–4353.
 
 In both layouts the first load segment starts at file offset 0, so the header bytes are mapped
 read and execute with the code. No segment has a memory size larger than its file size: there is
@@ -142,10 +146,15 @@ no zero-filled tail.
 
 The current emitter of layout P places, at fixed offsets from `0x10000000`, the addresses of the
 collector's root table (4,808), safepoint table (4,816), safepoint count (4,824) and free-block
-descriptor (4,840) (`native.cap` lines 71–75 and 3786–3806). These offsets are the current
+descriptor (4,840) (`native.cap` lines 73–77 and 4357–4377). These offsets are the current
 emitter's and are not frozen: they belong to the code generator and the runtime, and may change
 with them. The requirement is the property that the collector's tables can be found from the
 image alone and are well-formed (§5.1 item 7).
+
+The current emitter also seals an image whose program uses Seachest: it writes into the data a
+SHA-256 over the ELF header, the code and the fixed data (`nx_seal_seachest`, `native.cap` lines
+4442–4461), which the runtime checks. That digest is the current emitter's, not an I07 digest, and
+is not frozen (re-grounding R7).
 
 ## 4. The relocation domain
 
@@ -157,16 +166,16 @@ There is one relocation kind in I06 v0.1.0: **rel32**, the signed 32-bit displac
   next instruction, because in every form used the field is the last four bytes of its
   instruction. In ELF terms this is `S + A − P` with `S = T`, `A = −4` and `P = F`. Source:
   `native_rel32_encode(field + 4, target)` (`native_link_model.cap` line 54;
-  `verification/native_relocation.cap` line 11) and `nx_patch_rel32` (`native.cap` lines 219–229,
+  `verification/native_relocation.cap` line 11) and `nx_patch_rel32` (`native.cap` lines 233–243,
   `next_ip = fix_at + 4`).
 - **Range.** `−2,147,483,648 ≤ T − (F + 4) ≤ 2,147,483,647`, checked before any byte is written
-  (`native_rel32.cap` lines 17–19; `native.cap` lines 206–209). A displacement outside the range is
+  (`native_rel32.cap` lines 17–19; `native.cap` lines 224–227). A displacement outside the range is
   a rejection, never a truncation.
 - **Scope.** Both `F` and `T` are positions in the code of the same image. Nothing is resolved
   against another object, a library, the data or the loader, and the loader applies no relocation.
 - **Atomicity.** Every fixup is checked before the first one is applied. A failure publishes no
   bytes (layout S: `native_link_image` returns an empty list, lines 37–62) or leaves the code
-  unpatched and reports a diagnostic (layout P: `nx_patch_code_fixups`, lines 240–257).
+  unpatched and reports a diagnostic (layout P: `nx_patch_code_fixups`, `native.cap` lines 254–271).
 
 The layouts differ in what else they check:
 
@@ -175,7 +184,7 @@ The layouts differ in what else they check:
 | Operands bounded before subtraction | `0 ≤ F + 4, T ≤ 2^32` (`native_rel32.cap` lines 12–15) | not checked; Capstan's checked arithmetic stops the compiler on overflow |
 | Field inside the image | `0 ≤ F ≤ size − 4` (line 40) | not checked; an index outside the list stops the compiler |
 | Target inside the image | `0 ≤ T < size` (line 28) | not checked |
-| Unresolved label | rejected (line 53) | rejected: "unresolved code label (internal error)" (line 244) |
+| Unresolved label | rejected (line 53) | rejected: "unresolved code label (internal error)" (`native.cap` line 258) |
 | Duplicate symbol | rejected (lines 31–35) | cannot be expressed: a label is an index with one position |
 | Overlapping fields | rejected (lines 43–47) | not checked |
 | Counts | at most 256 symbols and 1,024 fixups (line 19) | no limit |
@@ -233,8 +242,8 @@ code, where the emitter always writes `0x4000b0` (finding F06). It checks no cod
 
 It is a Capstan program that shares no code with the emitter (lines 5–9). Header checks run first;
 the collector's tables are examined only if the headers raised no error, and function frames only
-if a symbol map was given and nothing has failed (lines 209–212). Errors within a stage accumulate;
-at most twenty are printed (line 243).
+if a symbol map was given and nothing has failed (lines 211–214). Errors within a stage accumulate;
+at most twenty are printed (line 247).
 
 | ID | Check | Line |
 | --- | --- | ---: |
@@ -251,7 +260,7 @@ at most twenty are printed (line 243).
 | C11 | stack header: type `0x6474e551`; flags exactly 6 | 121–122 |
 | C12 | `0x400000 + 232 ≤ e_entry < 0x400000 +` the code segment's size | 123 |
 | C13 | every multi-byte read is of 1 to 7 bytes inside the file; a 64-bit field at or above 2^63 reads as −1 and so fails its comparison | 43–57 |
-| C14 | the file is at most 268,435,456 bytes; a larger or unreadable file is *not examined* (status 2) | 31, 203–208 |
+| C14 | the file is at most 268,435,456 bytes; a larger or unreadable file is *not examined* (status 2) | 31, 204–209 |
 | C15 | safepoint table: the count is 0 to 10,000,000 and the table of 16-byte entries is inside the data | 133–138 |
 | C16 | safepoint return addresses are strictly increasing | 143 |
 | C17 | each return address is in `0x400000 + 237 ..` the end of the code segment (inclusive) and the byte five before it is `0xe8` (`call rel32`) | 145–149 |
@@ -286,10 +295,10 @@ so an interpreter, a dynamic section or thread-local storage cannot appear.
 | G06 | that any rel32 field reaches an instruction boundary inside the code | the relocation equation is unchecked in the image |
 | G07 | that every call that needs a safepoint has one, and that a record lists every live reference | root completeness is outside the validator (`NATIVE-BACKEND-ASSURANCE.md` §6 item 2) |
 | G08 | that a safepoint record's positions lie inside its function's frame | only the range 0..65,536 is checked |
-| G09 | malformed symbol-map lines: a line that is not sixteen lowercase hexadecimal digits, a space and a name is skipped, not reported (lines 216–233); an empty map checks no function | a damaged or foreign map weakens C23–C24 silently |
+| G09 | malformed symbol-map lines: a line that is not sixteen lowercase hexadecimal digits, a space and a name is skipped, not reported (lines 219–240); an empty map checks no function | a damaged or foreign map weakens C23–C24 silently |
 | G10 | that the symbol map belongs to this image | nothing binds the two files; I07 must |
 | G11 | a bound on work: C15 and C18 allow 10,000,000 entries that may all name one 65,536-word record, about 6.6 × 10^11 word reads | no work budget or deadline (X10; §7) |
-| G12 | the data minimum is 4,888 bytes, but the emitter's fixed area is now 4,984 (`ND_FIXED_END`, `native.cap` line 92) | an image whose data ends inside the fixed area is accepted |
+| G12 | the data minimum is 4,888 bytes, but the emitter's fixed area is now 5,056 (`ND_FIXED_END`, `native.cap` line 104; it was 4,984 at `70d66f35`) | an image whose data ends inside the fixed area is accepted |
 | G13 | that the bytes later executed are the bytes validated | §6.3 |
 
 For layout S the corresponding gaps are G05, G06 and G13, and that the validator is test code in
@@ -314,12 +323,13 @@ against the encodings that shape uses (decision Q5, §13).
    as untrusted input (`native_elf64.cap` line 4).
 2. Layout S: the program is a validated I02 program within the direct profile's limits (§7).
 3. Layout P: the checked tree has passed the checker; a frame needs at most 8,192 words
-   (`native.cap` lines 40 and 2832–2836).
+   (`NX_MAX_FRAME_WORDS`, `native.cap` line 42); a larger frame is refused with CWE-121
+   (lines 3343–3349).
 4. The validator is given a regular file. It trusts nothing in it.
 
 ### 6.2 The producer's order
 
-Layout S (`ccam_direct_elf_with_record`, `ccam_direct_elf.cap` lines 304–469). The first failure
+Layout S (`ccam_direct_elf_with_record`, `ccam_direct_elf.cap` lines 305–469). The first failure
 wins and no bytes are returned:
 
 | Step | Failure | Error |
@@ -331,26 +341,33 @@ wins and no bytes are returned:
 | 5 | a call to the entry, or a register read before it is written | `unsupported_call_to_direct_entry`, the profile's error |
 | 6 | linking (§4) | `direct_relocation_failed` |
 | 7 | writing the ELF header | `direct_elf_failed` |
-| 8 | writing the output file | "cannot write ELF file", status 1 (`tools/native_driver.cap` lines 238–241) |
+| 8 | writing the output file | "cannot write ELF file", status 1 (`tools/native_driver.cap` lines 274–277) |
 
-Layout P (`native_generate`, `native.cap` lines 3901–4013): code-generation errors; then an
+On train 4 two steps follow step 8 in `bin/capstan`: the start-up check is appended to the image
+(`tools/ccam_startup.py wrap`), and the post-link check `tools/aslr_dep_check.py --ccam` runs; a
+failure of either publishes nothing (re-grounding R3).
+
+Layout P (`native_generate`, `native.cap` lines 4472–4588): code-generation errors; then an
 unresolved label; then a displacement out of range; then a failure to write the symbol map; then a
-failure to write the output (`compiler/main.cap` lines 259–262).
+failure to write the output (`compiler/main.cap` lines 405–424). On train 4, `capstan native --x64`
+then runs `tools/aslr_dep_check.py --native` and publishes nothing if it refuses (re-grounding R4).
 
 ### 6.3 Publication
 
 - Layout S: the driver writes into a new directory beside the output, sets mode 700 and renames
-  onto the output with `mv -fT` (`bin/capstan` lines 168–173). A rejected compilation neither
-  replaces an existing executable nor leaves a staging file (`native_direct_elf.py` lines 432–439
-  and 499).
+  onto the output with `mv -fT` (`bin/capstan` lines 222–228). A rejected compilation neither
+  replaces an existing executable nor leaves a staging file (`native_direct_elf.py` lines 436–442
+  and 502).
 - Layout P: the driver writes into a temporary directory from `mktemp -d`, sets mode 755 and moves
-  the file with `mv -f` (lines 83 and 112–114). When that directory is on another file system the
+  the file with `mv -f` (lines 119 and 164–165). When that directory is on another file system the
   move is a copy, not a rename. `capstanc native` called directly writes straight to the output
   path. Finding F07.
 - **Required by v0.1.0, not implemented:** a publisher validates the image and then makes exactly
   those bytes visible in one atomic step; a launcher executes the validated bytes through a handle
   that cannot be redirected, or re-validates. Today each validator is given a path, and the tests
-  run the file by path afterwards.
+  run the file by path afterwards. The launcher (`bin/capstan-launch`, #1117) also runs a program
+  by path (`os.execvpe`, line 157). On train 4 `bin/capstan` checks the file before the move
+  (`tools/aslr_dep_check.py`), but that check is not the validator of record (re-grounding R4).
 
 ### 6.4 The validator's order and outcomes
 
@@ -394,7 +411,7 @@ values compared; it does not echo the file's bytes otherwise.
 | References per safepoint | none | 65,536 (C18) |
 | Roots | none | 1,000,000 (C20) |
 | Frame-descriptor entries | none | 65,536 (C24) |
-| Symbol map | none | 16,777,216 bytes (`native_check.cap` line 213) |
+| Symbol map | none | 16,777,216 bytes (`native_check.cap` line 216) |
 | Validator arguments | one image | 2 arguments of at most 4,096 bytes, 8,192 in total (line 197) |
 | Validator errors printed | none | 20 |
 | Validator work | one pass over 176 bytes | bounded only by G11; no deadline |
@@ -421,7 +438,10 @@ A validator's limits are not guest fuel and cannot be exchanged for steps (X10).
 - No page is writable and executable, and the stack is not executable (§3; D05, D06; C04, C06,
   C11). The ELF and program headers are mapped executable with the code in both layouts.
 - The image is `ET_EXEC` at fixed addresses, so the code and data are not randomised by the
-  loader. This is a property of the profile, stated so that no consumer assumes otherwise.
+  loader. This is a property of the profile, stated so that no consumer assumes otherwise. Since
+  the decisions of 15 December 2026 it is also a recorded deviation from the specification
+  (Annex E.1.2 on train 4), to be removed by making native executables position-independent
+  (re-grounding R1).
 - There is no ambient import: no interpreter, no dynamic section, no external symbol.
 - Acceptance is not proof that the code is safe or correct (§5.5). An image is bound to its
   source, compiler and evidence only by I07.
@@ -437,23 +457,26 @@ The same inputs give byte-identical output:
 
 - Neither ELF writer records a time, a host name or a random value; their inputs are the code, the
   data and the entry (§3).
-- Layout P records each source file's name for run-time check messages. Since #879 (closing #877)
-  the name is normalised and the longest matching `--path-prefix-map OLD=NEW` is applied
-  (`compiler/main.cap` line 280, `recorded_name`), and the `capstan native --x64` driver maps the
-  runtime, the standard library and the current directory (`bin/capstan` lines 107–112). Two
-  checkouts at different paths give identical executables (`tests/unit/native_path_names.py`, run
-  by `tests/run.sh` line 1387).
+- Layout P records each source file's name for run-time check messages. Since #877 and
+  SINK-TYPES-PATHS-V0.1 §5.4 (commit `d97e6f0f`, which removed `--path-prefix-map`) the name is
+  `path_text()` of the file's relative path beneath `--root`, a standard-library module is
+  `std/NAME`, and without `--root` the last name is recorded (`compiler/main.cap` lines 435–444,
+  `recorded_name`). No absolute name can be recorded. The `capstan native --x64` driver passes the
+  current directory as `--root` and refuses an absolute source outside it (`bin/capstan` lines
+  141–163). Two checkouts at different paths give identical executables
+  (`tests/unit/native_path_names.py`, run by `tests/run.sh` line 1982).
 - The native compiler, compiled by itself, reproduces itself exactly, and the Python seed emits the
-  same file (`tests/run.sh` lines 1601–1607).
+  same file (`tests/run.sh` lines 2322–2329).
 - Layout S: compiling the same source twice gives the same bytes (`native_direct_elf.py` lines
-  399–400), and the link result does not depend on the order of the fixups
+  402–403), and the link result does not depend on the order of the fixups
   (`native_link_model.cap` lines 94–116).
-- The symbol map is sorted (`native.cap` line 3819).
+- The symbol map is sorted (`native.cap` line 4390).
 
 An image built with an unmapped absolute path is **non-conforming for any reproducibility or
-certificate claim** (decision Q6, §13). Today `capstanc native` given an absolute path and no
-matching prefix map records that path, so a host path can reach the image (finding F10); it is to
-refuse or map such a path.
+certificate claim** (decision Q6, §13). At `70d66f35` `capstanc native` given an absolute path and
+no matching prefix map recorded that path (finding F10). Since `d97e6f0f` it cannot: with `--root`
+an absolute or `..` source is refused, and without it only the last name is recorded
+(`native_path_names.py` check 5). The rule stands; the code now meets it (re-grounding R5).
 
 ## 9. Vectors
 
@@ -461,10 +484,10 @@ Each vector is **existing** (with its file and line) or **missing**, in which ca
 task. `py` is `tests/unit/native_direct_elf.py`; `rel` is `verification/native_rel32.cap`; `rlc` is
 `verification/native_relocation.cap`; `lnk` is `verification/native_link_model.cap`; `elf` is
 `verification/native_elf64.cap`; `bfx` is `verification/native_backend_fixup.cap`; `fix` is
-`tests/native/rel32_fixups.cap`; `run` is `tests/run.sh`, which runs `fix` at line 829, the
-`verification/` files at lines 836 and 843, and `py` at line 855. W01–W08 are image vectors that
-this package adds in `check_i06_vectors` (`py` lines 503–580); they pin today's behaviour and
-change none.
+`tests/native/rel32_fixups.cap`; `run` is `tests/run.sh`, which runs `fix` at line 1066, the
+`verification/` files at lines 1073, 1080 and 1086, and `py` at line 1092 (through
+`bin/capstan-test`). W01–W08 are image vectors that this package adds in `check_i06_vectors`
+(`py` lines 506–583); they pin today's behaviour and change none.
 
 ### 9.1 rel32
 
@@ -491,20 +514,20 @@ change none.
 
 | ID | Vector | Status |
 | --- | --- | --- |
-| W01 | the byte-exact smallest image, 177 bytes | existing: `py` 517–527 |
-| W02 | no code rejected; 1,048,576 code bytes accepted; one more rejected | existing: `py` 529–532 |
-| W03 | entry at the first and last code byte accepted; one before, one past and `0xb0` rejected | existing: `py` 534–540 |
-| W04 | each of the 1,408 single-bit changes to the header of W01 rejected | existing: `py` 542–547 |
-| W05 | 32-bit, big-endian, file types 0, 1, 3 and 4, machines 3, 40, 183 and 243 rejected | existing: `py` 549–555 |
-| W06 | a writable load segment; a zero-filled tail; a short segment; another address, offset or page size: rejected | existing: `py` 557–566 |
-| W07 | an executable stack; an interpreter, dynamic, note, thread-local, load or other header in place of the stack header; 0, 1 or 3 program headers: rejected | existing: `py` 568–575 |
-| W08 | a trailing byte, a missing last byte and an empty file rejected | existing: `py` 577–580 |
+| W01 | the byte-exact smallest image, 177 bytes | existing: `py` 520–531 |
+| W02 | no code rejected; 1,048,576 code bytes accepted; one more rejected | existing: `py` 532–535 |
+| W03 | entry at the first and last code byte accepted; one before, one past and `0xb0` rejected | existing: `py` 537–543 |
+| W04 | each of the 1,408 single-bit changes to the header of W01 rejected | existing: `py` 545–550 |
+| W05 | 32-bit, big-endian, file types 0, 1, 3 and 4, machines 3, 40, 183 and 243 rejected | existing: `py` 552–558 |
+| W06 | a writable load segment; a zero-filled tail; a short segment; another address, offset or page size: rejected | existing: `py` 560–569 |
+| W07 | an executable stack; an interpreter, dynamic, note, thread-local, load or other header in place of the stack header; 0, 1 or 3 program headers: rejected | existing: `py` 571–578 |
+| W08 | a trailing byte, a missing last byte and an empty file rejected | existing: `py` 580–583 |
 | S01 | the emitted 178-byte header and code, byte-exact, and emitted twice identically | existing: `elf` 95–119 |
 | S02 | empty code, a code value of 256 or −1, an entry of −1 or past the end: no bytes | existing: `elf` 83–93 and 120–131 |
-| S03 | an emitted image: 31 header offsets mutated, four bad entries, truncation and a trailing byte | existing: `py` 27–39 and 391 |
-| S04 | an emitted image has the header of §3.1 and is reproduced exactly | existing: `py` 392–400 |
+| S03 | an emitted image: 31 header offsets mutated, four bad entries, truncation and a trailing byte | existing: `py` 27–39 and 394 |
+| S04 | an emitted image has the header of §3.1 and is reproduced exactly | existing: `py` 395–403 on `66ea208b`; on train 4 the entry assertion is replaced by the start-up check's (re-grounding R3) |
 | S05 | 252 instructions and 256 registers accepted; one more of either rejected | existing: `verification/ccam_direct_elf_tests.cap` 54–72 |
-| S06 | a rejected compilation replaces no executable and leaves no staging file | existing: `py` 432–439 and 499 |
+| S06 | a rejected compilation replaces no executable and leaves no staging file | existing: `py` 436–442 and 502 |
 | N04 | 256 labels accepted and 257 rejected across several functions | missing |
 | N05 | an emitted image of exactly 1,048,752 bytes, and a program one byte larger rejected by the emitter | missing |
 | N06 | a changed code byte is refused | missing: no validator reads the code (G05); needs I07's digest |
@@ -513,14 +536,14 @@ change none.
 
 | ID | Vector | Status |
 | --- | --- | --- |
-| P01 | the native compiler's own image, with its symbol map, accepted | existing: `run` 1571–1574 |
-| P02 | six further emitted programs accepted | existing: `run` 1575–1577 |
-| P03 | a writable code segment (byte 68 set to 7) rejected | existing: `run` 1580–1596 |
+| P01 | the native compiler's own image, with its symbol map, accepted | existing: `run` 2293–2296 |
+| P02 | six further emitted programs accepted | existing: `run` 2297–2299 |
+| P03 | a writable code segment (byte 68 set to 7) rejected | existing: `run` 2300–2319 |
 | P04 | an executable stack (byte 180 set to 7) rejected | existing: the same lines |
 | P05 | an entry outside the code (byte 24 set to 0) rejected | existing: the same lines; it leaves the code only while the entry is below `0x400100`, so a G2 vector should set the whole field |
 | P06 | a safepoint whose return address does not follow a call rejected | existing: the same lines |
-| P07 | the native fixpoint and the Python seed give one file | existing: `run` 1601–1607 |
-| P08 | two checkouts, five spellings and the prefix-map cases give one file | existing: `run` 1387 |
+| P07 | the native fixpoint and the Python seed give one file | existing: `run` 2322–2329 |
+| P08 | two checkouts, several spellings and a symlinked checkout give one file; a source outside `--root` and the removed `--path-prefix-map` are refused | existing: `run` 1982 |
 | N07 | truncated headers: every length from 0 to 231 | missing |
 | N08 | an executable data segment (byte 124 set to 7); a data segment overlapping the code in the file; a data offset that is not a multiple of 4,096 | missing |
 | N09 | a table whose count would overflow its extent; a safepoint table that is not increasing; a root that is not aligned; each ceiling of §7 exact and one over | missing |
@@ -570,15 +593,15 @@ At G1 this relation is the specification. Proving it is G3.
 | F03 | reject overlapping fixups and fields outside the admitted instruction ranges; check all arithmetic first | layout S does. Layout P checks only the unresolved label and the range (§4 table) | the stricter rule is the contract; N02; G2 task for layout P |
 | F04 | an "independent image validator" | layout P has one, in Capstan. Layout S has a Python function inside its own test harness and no tool | decided (Q3): the Python function stands as a test validator, not of record; G2 extends `tools/native_check.cap` to layout S |
 | F05 | validate "actual permitted instruction encodings and control transfers separately" | no validator reads the code beyond five prologue bytes and one call opcode (G05, G06) | §5.5 states the obligation. Decided (Q5): an obligation of v0.1.0, due with the re-proof of theorems 4 to 6 |
-| F06 | "entry in file-backed executable range" | both validators check it. `valid_direct_image` accepts any entry in the code; the emitter only ever writes the first byte (`py` line 394 asserts `0x4000b0`) | §3.1 fixes `0x4000b0`; tightening D04 is a G2 task |
+| F06 | "entry in file-backed executable range" | both validators check it. `valid_direct_image` accepts any entry in the code; the emitter only ever writes the first byte (`py` line 397 asserts `0x4000b0`) | §3.1 fixes `0x4000b0`; tightening D04 is a G2 task. Overtaken on train 4, where the published entry is never `0x4000b0` (re-grounding R3) |
 | F07 | atomic publication; execute the same verified bytes through an immutable handle; reject substitution after validation | layout S publishes by rename in the output's directory. Layout P moves from a temporary directory that may be on another file system, and `capstanc` writes in place. No publisher validates before publishing, and nothing binds validation to execution | §6.3 keeps the candidate's rule; G2 task |
 | F08 | output includes a canonical mapping from input instruction and relocation identities to byte ranges | none exists. Layout P can write function start addresses (the symbol map); layout S writes nothing | G2 task; I07 needs it to name covered ranges without a map file |
 | F09 | "explicit numeric ceilings required before freeze", checked before allocation | layout S enforces its ceilings in the emitter. Layout P's emitter enforces none on the image: the 256 MiB file, the code below `0x10000000` and every table count are checked only by `native_check`, after the file exists | §7 records where each ceiling lives. Decided (Q4): the validator's numbers are the contract's ceilings; the emitter enforces them at G2, with a work bound |
-| F10 | "no timestamps or host paths in output" | no timestamps. Host paths are removed by the `capstan native --x64` driver's prefix maps; `capstanc native` with an absolute path and no map records the path | §8.2. Decided (Q6): such an image is non-conforming for any reproducibility or certificate claim |
+| F10 | "no timestamps or host paths in output" | no timestamps. At `70d66f35` host paths were removed by the `capstan native --x64` driver's prefix maps, and `capstanc native` with an absolute path and no map recorded the path. Since `d97e6f0f` no absolute name can be recorded (§8.2) | §8.2. Decided (Q6): such an image is non-conforming for any reproducibility or certificate claim. Met by the code since `d97e6f0f` (re-grounding R5) |
 | F11 | "file size ≤ memory size", "entry in zero-fill" vectors | both layouts fix file size equal to memory size, so there is no zero-filled region to enter | the stricter equality is the contract; the candidate's zero-fill vectors reduce to W06 and C05–C06 |
 | F12 | resource ledger includes "encoding/validation work" | `native_check` has no work bound short of G11 and no deadline | §7; G2 task (X10) |
 | F13 | (not in the candidate) | `native_check`'s header comment says it checks the image "against the image contract in `docs/assurance/NATIVE-BACKEND-ASSURANCE.md`"; that document has no image contract section, only a row in its §4 table | this contract becomes the reference; the docs lane is asked to correct the comment's pointer when the contract freezes |
-| F14 | (not in the candidate) | the data minimum in `native_check` (4,888) predates the Seachest words; the emitter's fixed area ends at 4,984 (G12) | G2 task |
+| F14 | (not in the candidate) | the data minimum in `native_check` (4,888) predates the Seachest words; the emitter's fixed area ends at 5,056 (G12) | G2 task |
 
 ## 12. What was run for this package
 
@@ -625,3 +648,91 @@ A review by an agent that this session starts is not an acknowledgement for any 
 The author prepared the contract and is not recorded as acknowledging for any
 role. When the rows are acknowledged, the freeze is recorded in `G1-DECISION-LEDGER.md` (D-G1-6;
 X10's validator-budget part by §7; X12's artifact part jointly with WP7) through the docs lane.
+
+## Re-grounding for the G1 close (23 December 2026)
+
+Prepared by Claude (G1 close-out session) for David's acknowledgement. It records no
+acknowledgement and changes no decision of §13.
+
+### Grounding commits
+
+- `main` at `66ea208b` (merge of #1204, trains 2 and 3). Every path and line number in §1 to §11
+  is now of this commit, unless it names train 4.
+- Integration train 4's head, `1a4204ec` (`lane/runtime/aslr-dep-ccam`: #1160–#1162, #1171 and
+  #1185, the ASLR and DEP stack), not yet on `main`. Where it changes the subject, the finding says
+  so and cites its files as "train 4".
+- The first grounding, `70d66f35` (9 December 2026), for what the findings of §11 described.
+
+What was run: `check_i06_vectors()` (W01–W08) on both trees, passed. On train 4, with its built
+toolchain, `capstan-test native --direct` of `int main() { return 7; }` gave a 4,294-byte image
+with `e_entry` `0x400170` and file and memory size 4,294; `valid_direct_image` and
+`startup_entry_is_the_check` accepted it, `tools/aslr_dep_check.py --ccam` accepted it, it ran
+with status 0, and under `setarch -R` it was refused with status 104 and the start-up check's
+message. Not run: `make` or `tests/run.sh` on either tree, `tools/native_check.cap`, or any
+layout-P build on `main`. The statements about `native_check` are from reading it; it is unchanged
+on train 4.
+
+### Findings
+
+| ID | The contract said | The code does | Disposition |
+| --- | --- | --- | --- |
+| R1 | §1: the file type is `ET_EXEC` at fixed addresses; position-independent executables are outside v0.1.0. §4: the loader applies no relocation, and data addresses are absolute `imm32` values. §8.1: code and data are not randomised | Since then David decided that ASLR and DEP are mandatory for every compiled program, that Linux programs are static-pie, and that native executables become position-independent next, as the native backend's next priority (`docs/architecture/DECISIONS-2026-12-15.md` decisions 4, 9 and 10). On train 4 the specification requires randomised code and data addresses (`spec/15-execution.md` §15.1, first condition) and records both native layouts as a deviation (`spec/annex-e-deviations.md` E.1.2). The post-link check exempts them from static-pie, accepting `ET_EXEC` with no `PT_INTERP` or `PT_DYNAMIC` (`tools/aslr_dep_check.py` lines 13–18 and 191–196, train 4). The native start-up check refuses every other condition, and reads the headers at the fixed address `0x400000` (`lib/native/rt.cap` lines 274–302, train 4). D-G1-6's "direct static ELF" does not itself conflict, because static-pie is static. The conflict is the contract's choice of `ET_EXEC` | **Contract decision for David.** As written, v0.1.0 freezes a profile that the language's own specification records as a deviation once train 4 lands. Options: (a) freeze v0.1.0 as written, labelled as the interim profile under Annex E.1.2, with static-pie as I06 v0.2.0. That version needs its own relocation domain: self-relocation or position-independent code only, data reached `rip`-relative, and validator checks for `ET_DYN`, `DF_1_PIE` and no `DT_NEEDED`. (b) Hold I06 until native PIE lands. (c) Specify static-pie now as v0.1.0, which leaves a code gap until it is implemented. Proposed: (a), because G1 freezes contracts and (a) keeps the frozen text true of the code while keeping the deviation visible. Under (b) or (c), I06 cannot freeze at v0.1.0 as written. Each option changes I07's first instance (WP7 re-grounding R2) |
+| R2 | §1: layout S is made by `capstan native --direct` | Since `e0085008` (14 December 2026) `--direct` and `--direct-aggregate` exist only in the test toolchain, `capstan-test`. The production CLI refuses them with status 2, because the image always exits 0 and reports `main`'s result on fd 3 (`bin/capstan` lines 92–98; `tests/run.sh` line 1092 runs `py` through `bin/capstan-test`) | Corrected in text (§1). Layout S is now CCAM evidence, I03's reference producer, and not a product. Q1 (freeze both layouts) still stands, and none of its text needs to change |
+| R3 | §3.1: `e_entry` is `0x4000b0`; the 176-byte header is followed by the code "and nothing else"; the file is 177 to 1,048,752 bytes. F06: tighten D04 to `0x4000b0` at G2. §4: every rel32 is applied by the linker, with its checks | On train 4, `bin/capstan` (lines 251–257) rewrites every `--direct` image with `tools/ccam_startup.py wrap` (lines 102–128). The wrap pads with `0xcc` to a multiple of 16 and appends the 3,926-byte start-up check pinned in `tools/ccam_startup_x64.hex` (assembled from `runtime/capstan_startup_x64.s`). It then writes the check's final `jmp rel32` to the old entry, sets `e_entry` to the check, and sets the load segment's file and memory size to the new length. Consequences. The published entry is never `0x4000b0`, so F06's tightening would reject every published image (`native_direct_elf.py` line 428 on train 4 replaces the line-397 assertion). The image now holds code that the CCAM emitter did not produce. One rel32 is written outside `native_link_image`. The published ceiling becomes 1,052,678 bytes, but D01 rejects anything above 1,048,752, so `valid_direct_image` would refuse a published image whose emitter image exceeds 1,044,826 bytes. Nothing checks the published ceiling. `wrap` also accepts an image that is already wrapped and appends a second check (observed). §3.1 is correct for `main` today | **Contract decision for David**: specify two forms of layout S in v0.1.0, the emitter image (§3.1 as written, I03's reference producer) and the published image (the emitter image, the padding and the pinned check, with entry at the check), or make the published image layout S. Proposed: both forms. F06's tightening is withdrawn either way. **Code gaps (G2)**: the D01 ceiling against the wrap (N15), and refusing a second wrap (N16) |
+| R4 | §5: the validators are `valid_direct_image` (layout S, test only) and `native_check` (layout P). §6.3: no publisher validates before publishing | On train 4, `bin/capstan` runs `tools/aslr_dep_check.py` on every native output before the move: `--native` for `--x64` (line 186), and `--ccam` for `--direct` and the assembler route (lines 257 and 274). The program also checks itself at start-up: `rt_platform_check` for layout P (`compiler/native.cap` `emit_start`, train 4), and `runtime/capstan_startup_x64.s` for the CCAM routes. These overlap §5.1 items 4 and 6 (W^X, the stack, no interpreter or dynamic section) but do not check the layout: `--native` accepts `ET_EXEC` or `ET_DYN`. `bin/capstan` still never runs `native_check` | Corrected in text (§6.2, §6.3). **For David to confirm**: the validator of record stays `native_check`, extended to layout S at G2 (Q3), and the post-link and start-up checks are additional defences, not validators of record. F07 narrows on train 4, where a check precedes the move. Validation of record before publication, and execution through a handle, stay open (the launcher #1117 executes by path, `bin/capstan-launch` line 157) |
+| R5 | §8.2 and F10: `capstanc native` with an absolute path and no prefix map records the path | `--path-prefix-map` was removed (`d97e6f0f`). A recorded name is `path_text()` beneath `--root`, or the last name without it (`compiler/main.cap` lines 435–444), and an absolute or `..` source is refused under `--root` (`tests/unit/native_path_names.py` check 5) | Corrected in text. Q6's rule stands, and the code now meets it |
+| R6 | G12 and F14: the emitter's fixed data area ends at 4,984 | `ND_FIXED_END` is 5,056 (`native.cap` line 104). `native_check` still requires only 4,888 (line 117) | Corrected in text; still a G2 task |
+| R7 | §3.2 says nothing of an in-image digest | An image that uses Seachest carries a SHA-256 over its ELF header, its code and its fixed data (`nx_seal_seachest`, `native.cap` lines 4442–4461) | Corrected in text as a current-emitter detail, not frozen and not an I07 digest. It covers absolute addresses, so the PIE work of R1 has to account for it |
+| R8 | §6.1: a frame needs at most 8,192 words (lines 40, 2832–2836) | The same ceiling (`NX_MAX_FRAME_WORDS`, line 42), now refused with CWE-121 (lines 3343–3349) | Corrected in text |
+| R9 | line numbers of `70d66f35` | `native.cap`, `compiler/main.cap`, `bin/capstan`, `tools/native_driver.cap`, `tools/native_check.cap` (from line 211 on), `native_direct_elf.py` (from line 394 on) and `tests/run.sh` have moved. `verification/*.cap`, `tests/native/rel32_fixups.cap` and `native_check.cap` lines 1–210 have not | Corrected in text throughout |
+| R10 | — | Changes on `main` that leave I06 as it was: the ARM64 encoders A0 and A2 (`research/arm64/`, #921 and #948) are encoders only, so no AArch64 image exists and W05 still rejects machine 183. The native optimiser design (#1091, documentation only) leaves the default code shape unchanged, and I06 freezes image structure only. With CCAM v0.2-M step 1, layout P still does not lower through CCAM (`docs/assurance/NATIVE-BACKEND-ASSURANCE.md` §2) | No change |
+
+### Vectors
+
+Existing, as listed in §9 with corrected lines: L01–L13, W01–W08 (run for this re-grounding),
+S01–S06 and P01–P08. On train 4, these vectors exist for the published forms and the start-up
+checks, though they are not yet on `main`:
+
+| ID | Vector | Where (train 4) |
+| --- | --- | --- |
+| T01 | the published layout-S image's only entry is the pinned check, whose final jump reaches `0x4000b0`; the check fills the end of the one segment | `tests/unit/native_direct_elf.py` lines 45–65, used at line 428 |
+| T02 | under `setarch -R` the published image is refused with status 104 before any program code runs (no record is written) | the same file, lines 436–447 |
+| T03 | patched direct images (a writable and executable segment, an executable `PT_GNU_STACK`, no `PT_GNU_STACK`, a `PT_DYNAMIC`) are refused when they start; `aslr_dep_check.py --ccam` refuses an image without the check | `tests/platform/ccam_startup.py`, run by `tests/run.sh` line 1423 |
+| T04 | the native start-up check's vectors, each check shown necessary by removing it | `tests/platform/native_checks.py`, run by `tests/run.sh` line 1414 |
+| T05 | the post-link check: static-pie accepted; `PT_INTERP`, `DT_NEEDED` and a missing `DF_1_PIE` refused | `tools/aslr_dep_check.py` lines 128–179 |
+
+T02 to T05 check the start-up and post-link checks, not the validator of record. They do not
+replace N08 or N10.
+
+Missing: N01–N14 as in §9. None has been added since 9 December. Two more come from R3:
+
+| ID | Vector | Status |
+| --- | --- | --- |
+| N15 | a published layout-S image whose emitter image is 1,044,827 bytes or more: one ceiling, checked by the emitter or the wrap and by the validator alike | missing (R3) |
+| N16 | wrapping an image that already has the start-up check is refused | missing (R3; a second wrap is accepted today) |
+
+### Ledger items
+
+This contract does not edit `G1-DECISION-LEDGER.md`. It bears on:
+
+- **D-G1-6** (target scope). The profile is stated in §1, and the decision is recorded in §13. It
+  is reopened as to file type by R1: whether the first frozen target is `ET_EXEC` or static-pie.
+- **X10** (budgets), the validator's part only. Numeric ceilings are fixed (Q4, §7) and are
+  distinct from guest fuel. Evidence: `native_check.cap` lines 31, 135, 151, 162, 183, 197 and
+  216. **Not resolved in code**: no work bound (G11) and no deadline. Specified, with
+  implementation a G2 task.
+- **X12** (artifact binding), the artifact half, jointly with WP7. The exact bytes are
+  reproducible: `native_path_names.py` (`tests/run.sh` line 1982), the native fixpoint and the
+  seed (lines 2322–2329), and layout S built twice (`py` lines 402–403). Rejection of a mismatched
+  digest is I07's (WP7 re-grounding).
+- No other item X01–X12 is resolved here. Root completeness (X05) stays outside the validator
+  (G07).
+
+### Readiness
+
+Not ready to freeze at v0.1.0 as written, because two contract decisions are open: R1 (`ET_EXEC`
+against the decisions of 15 December 2026) and R3 (the shape of a published layout-S image once
+train 4 lands). Neither needs code for G1. If David takes R1 (a) and specifies R3's two forms,
+the contract is ready to freeze at v0.1.0 once the roles of §13 are acknowledged. The remaining
+gaps (F03–F09, F12, F14, G01–G13 and N01–N16) are G2 tasks as recorded. None of them is needed to
+settle a G1 ambiguity.
