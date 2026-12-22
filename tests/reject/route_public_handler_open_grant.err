@@ -1,0 +1,16 @@
+tests/reject/route_public_handler_open_grant.cap:10:43: warning[CWE-563]: 'b' is never used; remove it, or name it _b if that is intended
+        if (let g = authorize Anyone(user)) { bool b = wipe(g, user); }
+                                              ^
+tests/reject/route_public_handler_open_grant.cap:13:58: error[CWE-306]: route GET / is public, so its handler 'home' runs for anyone, without authentication, but it reaches sql_query(); do that in a protected function, so it needs a grant
+    route GET "/" public policy Anyone load load_home handle home;
+                                                             ^
+tests/reject/route_public_handler_open_grant.cap:8:1: error[CWE-862]: 'wipe' is protected by public policy 'Anyone', which grants every request, so the protection protects nothing; a public policy may be named only by a route
+    protected(Anyone) bool wipe(Grant<Anyone> g, string u) { sql_query("DELETE FROM records"); return true; }
+    ^
+tests/reject/route_public_handler_open_grant.cap:10:17: error[CWE-862]: public policy 'Anyone' grants every request, so it may be named only by a route; use a policy that can refuse
+        if (let g = authorize Anyone(user)) { bool b = wipe(g, user); }
+                    ^
+tests/reject/route_public_handler_open_grant.cap:6:1: warning[AUDIT]: public policy 'Anyone' grants every request without an access decision: what its routes serve, they serve to anyone
+    public policy Anyone(string user) { return true; }
+    ^
+3 error(s); no code generated

@@ -1,0 +1,20 @@
+// expect: error[CWE-252]: the Saved that .put() returns is ignored; match on it (in a generic body, checked for every type argument)
+// spec: types.enum decl.interface
+// An interface method's result held to the rule for every result: ignored in a generic body, it is named by the method.
+enum Saved { Written, Unchanged }
+interface Store<T> {
+    Saved put(T self, int n);
+}
+struct Disk { int used; }
+impl Store<Disk> for Disk {
+    Saved put(Disk self, int n) {
+        self.used += n;
+        if (n < 0) { return Saved.Unchanged; }
+        return Saved.Written;
+    }
+}
+void fill<T: Store<T>>(T s) { s.put(1); }
+int main() {
+    fill(new Disk{used: 0});
+    return 0;
+}

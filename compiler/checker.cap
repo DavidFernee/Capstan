@@ -726,20 +726,31 @@ bool arg_fixed_whole(Checker c, Node e, int depth) {
     return false;
 }
 
-// Whether the fixed text of a run() argument holds a NUL: its literals, the constants it
-// names and their joins. Text nested too deeply to read counts as holding one.
-bool arg_has_nul(Checker c, Node e, int depth) {
-    if (depth > 64) { return true; }
-    if (e.k == N_STR) { return literal_has_nul(e); }
+// What a run() argument's fixed text holds, read through joins, interpolations and string
+// constants: ARG_NUL_NONE, ARG_NUL_FOUND (a NUL byte), or ARG_NUL_DEEP (nested more than 64
+// deep, so not read; the caller refuses it as such, never as holding a NUL).
+const int ARG_NUL_NONE = 0;
+const int ARG_NUL_FOUND = 1;
+const int ARG_NUL_DEEP = 2;
+int arg_nul_scan(Checker c, Node e, int depth) {
+    if (depth > 64) { return ARG_NUL_DEEP; }
+    if (e.k == N_STR) {
+        if (literal_has_nul(e)) { return ARG_NUL_FOUND; }
+        return ARG_NUL_NONE;
+    }
     if (e.k == N_BIN && e.s == "+" && e.kids.len() == 2) {
-        return arg_has_nul(c, e.kids[0], depth + 1) || arg_has_nul(c, e.kids[1], depth + 1);
+        int l = arg_nul_scan(c, e.kids[0], depth + 1);
+        if (l != ARG_NUL_NONE) { return l; }
+        return arg_nul_scan(c, e.kids[1], depth + 1);
     }
-    if (e.k == N_CALL && e.s == "to_text" && e.kids.len() == 1 && !c.fns.has(e.s)) { return arg_has_nul(c, e.kids[0], depth + 1); }
+    if (e.k == N_CALL && e.s == "to_text" && e.kids.len() == 1 && !c.fns.has(e.s)) { return arg_nul_scan(c, e.kids[0], depth + 1); }
     if (e.k == N_VAR && !is_const_param(c, e.s)) {
-        if (let _local = find_local(c, e.s)) { return false; }
-        if (let d = c.consts.get(e.s)) { return d.kids.len() > 0 && ty_of(d).k == TY_STR && arg_has_nul(c, d.kids[0], depth + 1); }
+        if (let _local = find_local(c, e.s)) { return ARG_NUL_NONE; }
+        if (let d = c.consts.get(e.s)) {
+            if (d.kids.len() > 0 && ty_of(d).k == TY_STR) { return arg_nul_scan(c, d.kids[0], depth + 1); }
+        }
     }
-    return false;
+    return ARG_NUL_NONE;
 }
 
 // The value position of run(): the fixed text the argument is seen to begin with is a long
@@ -5965,7 +5976,11 @@ Type check_call(Checker c, Node e) {
         for (int j = 1; j < n; j += 1) {
             Node arg = e.kids[j];
             Type argt = ty_of(arg);
-            if (arg_has_nul(c, arg, 0)) {
+            int nul = arg_nul_scan(c, arg, 0);
+            if (nul == ARG_NUL_DEEP) {
+                // Not read, so refused for that, and not said to hold what was never seen.
+                error_at(c.ctx, arg, "CWE-88", "this argument of run() is nested too deeply to read");
+            } else if (nul == ARG_NUL_FOUND) {
                 // The program reads an argument up to the NUL: not the text that was checked.
                 error_at(c.ctx, arg, "CWE-158", "run() argument must not contain NUL");
             }
@@ -8072,33 +8087,6 @@ RSet rs_inter(RSet a, RSet b) {
     return out;
 }
 
-RSet rs_union(RSet a, RSet b) {
-    if (a.all && b.all) {
-        RSet out = rs_every();
-        List<string> ka = a.m.keys();
-        for (int i = 0; i < ka.len(); i += 1) {
-            if (b.m.has(ka[i])) { out.m.set(ka[i], 1); }
-        }
-        return out;
-    }
-    if (a.all || b.all) {
-        RSet every = a;
-        RSet some = b;
-        if (b.all) {
-            every = b;
-            some = a;
-        }
-        RSet out2 = rs_copy(every);
-        List<string> ks = some.m.keys();
-        for (int j = 0; j < ks.len(); j += 1) { out2.m.remove(ks[j]); }
-        return out2;
-    }
-    RSet out3 = rs_copy(a);
-    List<string> kb = b.m.keys();
-    for (int k = 0; k < kb.len(); k += 1) { out3.m.set(kb[k], 1); }
-    return out3;
-}
-
 bool rs_eq(RSet a, RSet b) {
     if (a.all != b.all) { return false; }
     List<string> ka = a.m.keys();
@@ -8325,7 +8313,6 @@ struct ResFlow {
     List<int> fnext;
     List<List<string>> fkill;   // per frame: bindings whose scope ends with the frame's block
     bool report;
-    bool must;              // backward: always "on every path" (kept for bw_join)
     Map<int> params;        // the body's parameters: the caller sees objects they refer to
     Node body;              // the whole body (the canonical map iteration looks up its keys list)
     Map<List<string>> keys; // struct locals and parameters followed field by field (keys_of)
@@ -8353,8 +8340,9 @@ RSet bw_store(ResFlow f, RSet r, string n) {
 }
 
 RSet bw_join(ResFlow f, RSet a, RSet b) {
-    if (f.must) { return rs_inter(a, b); }
-    return rs_union(a, b);
+    // The backward analysis asks one question, whether a name is read on every path, so paths
+    // join by intersection. (There is no "some path" mode: it had no caller.)
+    return rs_inter(a, b);
 }
 
 RSet bw_stmt(ResFlow f, Node s, RSet after, RSet brk, RSet cnt) {
@@ -8497,7 +8485,6 @@ bool elements_read(ResFlow f, Node body, int kind, string a, string b) {
         string sa = f.elem_a;
         string sb = f.elem_b;
         List<string> skeys = keys_of(f, "$elem");
-        bool smust = f.must;
         bool stracking = f.tracking;
         f.tracking = false;
         f.elem_kind = kind;
@@ -8505,7 +8492,6 @@ bool elements_read(ResFlow f, Node body, int kind, string a, string b) {
         f.elem_b = b;
         f.keys.remove("$elem");
         note_keys(f, "$elem", t);
-        f.must = true;
         RSet r0 = bw_seq(f, body, 0, rs_none(), rs_none(), rs_none());
         List<string> need = pend_names(f, "$elem");
         bool ok = true;
@@ -8517,7 +8503,6 @@ bool elements_read(ResFlow f, Node body, int kind, string a, string b) {
         f.elem_b = sb;
         f.keys.remove("$elem");
         if (skeys.len() > 0) { f.keys.set("$elem", skeys); }
-        f.must = smust;
         f.tracking = stracking;
         return ok;
     }
@@ -8678,11 +8663,10 @@ bool every_path_reads(List<Node> ks, int from, int kind, string a, string b) {
     return false;
 }
 
-// What holds at the head of loop s (before its condition), to its fixed point: from every name
-// for "every path", from none for "some path".
+// What holds at the head of loop s (before its condition), to its fixed point, from every name
+// ("on every path": the greatest fixed point).
 RSet loop_head(ResFlow f, Node s, RSet after) {
-    RSet h = rs_none();
-    if (f.must) { h = rs_every(); }
+    RSet h = rs_every();
     Node cond = s.kids[0];
     Node body = s.kids[1];
     if (s.k == N_FOR) {
@@ -8888,7 +8872,6 @@ void check_store(ResFlow f, Node at, string name, Node o, Node value, string how
 // The same for a store whose obligation is pending in names (a struct's keys, or one key).
 void check_store_names(ResFlow f, Node at, string name, List<string> names, Node o, Node value, string how) {
     if (!f.report || name.len() == 0 || name.at(0) == '$') { return; }
-    f.must = true;
     // Only these names are followed back (rs_tracked).
     bool stracking = f.tracking;
     Map<int> strack = f.track;
@@ -9618,7 +9601,7 @@ bool has_call(Node n) {
 // Runs both analyses over a checked body (a function's, a policy's or a test's), with its
 // parameters' names (a parameter holds no obligation until it is given one).
 void check_results_flow(Checker c, Node body, Map<int> params, Node? decl) {
-    ResFlow f = new ResFlow{c: c, fkind: new List<int>(), fnode: new List<Node>(), fnext: new List<int>(), fkill: new List<List<string>>(), report: true, must: true, params: params, body: body, keys: new Map<List<string>>(), guards: new List<Node>(), elem_kind: 0, elem_a: "", elem_b: "", diverged: false, brk: new List<Map<int>>(), cont: new List<Map<int>>(), tracking: false, track: new Map<int>(), gdepth: new List<int>(), al_at: new List<Node>(), al_a: new List<string>(), al_b: new List<string>(), param_drops: false};
+    ResFlow f = new ResFlow{c: c, fkind: new List<int>(), fnode: new List<Node>(), fnext: new List<int>(), fkill: new List<List<string>>(), report: true, params: params, body: body, keys: new Map<List<string>>(), guards: new List<Node>(), elem_kind: 0, elem_a: "", elem_b: "", diverged: false, brk: new List<Map<int>>(), cont: new List<Map<int>>(), tracking: false, track: new Map<int>(), gdepth: new List<int>(), al_at: new List<Node>(), al_a: new List<string>(), al_b: new List<string>(), param_drops: false};
     collect_keys(f, body);
     collect_aliases(f, body);
     if (let d = decl) {
@@ -10634,12 +10617,17 @@ void register_impl(Mono m, Node im) {
     List<Node> sigs = iface_sigs(it);
     Map<int> wanted = new Map<int>();
     for (int s = 0; s < sigs.len(); s += 1) { wanted.set(sigs[s].s, 1); }
+    Map<int> defined = new Map<int>();
     for (int k = 0; k < im.kids.len(); k += 1) {
         Node mf = im.kids[k];
         if (mf.k != N_FN) { continue; }
         if (!wanted.has(mf.s)) {
             error_at(m.ctx, mf, "CAP-GENERIC", "'" + mf.s + "' is not a method of interface '" + im.s + "'");
+        } else if (defined.has(mf.s)) {
+            // Section 9.3: each method exactly once, so no body is chosen by declaration order.
+            error_at(m.ctx, mf, "CAP-GENERIC", "'" + mf.s + "' is defined twice in the impl of " + iface_display(im.s, iargs) + " for " + type_str(for_type));
         }
+        defined.set(mf.s, 1);
     }
     for (int s2 = 0; s2 < sigs.len(); s2 += 1) {
         Node sig = sigs[s2];
@@ -12287,6 +12275,12 @@ MonoResult monomorphise(Ctx ctx, List<Node> decls) {
         Node d = decls[j];
         if (d.k == N_INTERFACE) {
             if (m.ifaces.has(d.s)) { error_at(ctx, d, "CAP-GENERIC", "interface '" + d.s + "' is declared twice"); }
+            List<string> iseen = type_param_names(d);
+            for (int a = 0; a < iseen.len(); a += 1) {
+                for (int b = a + 1; b < iseen.len(); b += 1) {
+                    if (iseen[a] == iseen[b]) { error_at(ctx, d, "CAP-GENERIC", "type parameter '" + iseen[a] + "' is declared twice"); }
+                }
+            }
             m.ifaces.set(d.s, d);
             continue;
         }
@@ -14754,7 +14748,9 @@ export void blocks_as_actor(Checker c, List<Node> decls, string fn, bool main_ne
         if (main_new) { what = "function " + fn + " (checked as actor Main's constructor)"; }
         check_no_blocking(c, blocks_summaries(c, decls), f, fn, what, main_new);
     } else {
-        report(c.ctx, 0, 0, true, "", "--blocks-as-actor: the program has no function '" + fn + "'");
+        string flag = "--blocks-as-actor";
+        if (main_new) { flag = "--blocks-as-main-new"; }
+        report(c.ctx, 0, 0, true, "", flag + ": the program has no function '" + fn + "'");
     }
 }
 
@@ -15020,18 +15016,9 @@ string rt_effect_node(Checker c, Node n, Map<int> seen) {
             if (b != "") { return b + "()"; }
         }
     }
-    if (n.k == N_METHOD && n.kids.len() > 0) {
-        Type rt = ty_of(n.kids[0]);
-        bool user = false;
-        if (rt.k == TY_STRUCT) {
-            if (let g = c.fns.get(rt.name + "__" + n.s)) {
-                user = true;
-                string r = rt_effect_fn(c, g, seen);
-                if (r != "") { return r; }
-            }
-        }
-        if (!user && !rt_read_method(n.s)) { return "a ." + n.s + "() that may change a collection"; }
-    }
+    // A method of a collection or a string. (A method call on a struct is a call by now:
+    // check_method() made it one, or refused it; any other method counts as a change.)
+    if (n.k == N_METHOD && n.kids.len() > 0 && !rt_read_method(n.s)) { return "a ." + n.s + "() that may change a collection"; }
     // authorize Q(...) evaluates Q's body, which must meet the same rule
     if (n.k == N_AUTHORIZE) {
         if (let q = c.policies.get(n.s)) {
@@ -15196,15 +15183,7 @@ string pe_effect_node(Checker c, Node n, Map<int> seen) {
             return "";
         }
     }
-    if (n.k == N_METHOD && n.kids.len() > 0) {
-        Type rt = ty_of(n.kids[0]);
-        if (rt.k == TY_STRUCT) {
-            if (let g = c.fns.get(rt.name + "__" + n.s)) {
-                string r = pe_effect_fn(c, g, seen);
-                if (r != "") { return r; }
-            }
-        }
-    }
+    // (A method call on a struct is a call by now, handled above: check_method() made it one.)
     // authorize Q(...) evaluates Q's body, which runs behind the entry point too
     if (n.k == N_AUTHORIZE) {
         if (let q = c.policies.get(n.s)) {
@@ -15296,15 +15275,7 @@ string pd_data_node(Checker c, Node n, string exempt, Map<int> seen) {
             if (r != "") { return r; }
         }
     }
-    if (n.k == N_METHOD && n.kids.len() > 0) {
-        Type rt = ty_of(n.kids[0]);
-        if (rt.k == TY_STRUCT) {
-            if (let g = c.fns.get(rt.name + "__" + n.s)) {
-                string r = pd_data_fn(c, g, exempt, seen);
-                if (r != "") { return r; }
-            }
-        }
-    }
+    // (A method call on a struct is a call by now, handled above: check_method() made it one.)
     for (int i = 0; i < n.kids.len(); i += 1) {
         string r = pd_data_node(c, n.kids[i], exempt, seen);
         if (r != "") { return r; }
@@ -15813,14 +15784,8 @@ LbVal lb_expr_inner(LbState s, Node e) {
         List<LbVal> args = new List<LbVal>();
         for (int i = 1; i < e.kids.len(); i += 1) { args.push(lb_expr(s, e.kids[i])); }
         Type rt = ty_of(e.kids[0]);
-        if (rt.k == TY_STRUCT) {
-            if (let g = c.fns.get(rt.name + "__" + e.s)) {
-                List<LbVal> all = new List<LbVal>();
-                all.push(recv);
-                for (int i = 0; i < args.len(); i += 1) { all.push(args[i]); }
-                return lb_call(s, g, all, e);
-            }
-        }
+        // A method of a collection or a string: this analysis runs only on a program without
+        // errors, where check_method() has made every method call on a struct a call (N_CALL).
         string m = e.s;
         if (m == "push" && args.len() == 1) { lb_store(s, recv, ".[]", args[0], e); return lb_none(); }
         if (m == "insert" && args.len() == 2) {
