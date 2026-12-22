@@ -87,7 +87,8 @@ export string credential_format(Tainted s) {
     if (starts(s, "ghp_") || starts(s, "gho_") || starts(s, "ghs_") || starts(s, "github_pat_")) { return "source-hosting token"; }
     if (starts(s, "xoxb-") || starts(s, "xoxp-") || starts(s, "xoxa-")) { return "chat-platform token"; }
     if (s.len() == 39 && starts(s, "AIza")) { return "web API key"; }
-    if (s.len() > 10 && s.slice(0, 10) == "-----BEGIN" && tainted_has(s, "PRIVATE KEY")) { return "private key"; }
+    // 21 bytes is the shortest text that holds both the armour's opening and its key label.
+    if (s.len() >= 21 && s.slice(0, 10) == "-----BEGIN" && tainted_has(s, "PRIVATE KEY")) { return "private key"; }
     return "";
 }
 
@@ -124,7 +125,7 @@ void check_comment_credentials(Lexer lx, int from, int to, int line) {
             string kind = credential_format(lx.src.slice(w, i));
             if (kind != "") {
                 int wline = line;
-                for (int k = from; k < w; k += 1) {
+                for (int k = from; k != w; k += 1) {
                     if (lx.src.at(k) == 10) { wline += 1; }
                 }
                 int ls = w;
@@ -196,7 +197,7 @@ int escape_value(int e) {
 // to the decoded text byte by byte copied it every time, so a long literal took time
 // quadratic in its length (800,000 bytes: over a minute).
 void push_run(List<Tainted> parts, Tainted src, int a, int b) {
-    if (b > a) { parts.push(src.slice(a, b)); }
+    if (b != a) { parts.push(src.slice(a, b)); }
 }
 
 void lex_string(Lexer lx) {

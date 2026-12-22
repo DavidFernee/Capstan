@@ -1,10 +1,14 @@
 # CCAM v0.2-M: the managed profile
 
-**Status:** proposed normative profile, for approval as an amendment to the native
-compiler RFC (`NATIVE-COMPILER-ARCHITECTURE-RFC.md`, Amendment 1). Nothing here is
-implemented yet: no v0.2-M validator, evaluator, lowering, native lowering or proof is
-claimed. CCAM v0.1 (`CCAM.md`) is unchanged and remains a strict subset: every valid
-v0.1 program is a valid v0.2-M program with the same meaning.
+**Status:** normative. RFC Amendment 1 was approved on 13 December 2026
+(`DECISIONS-2026-12-13.md`, decision 1). Group 1 of the profile's amendment
+(`docs/proposals/CCAM-V02-M-AMENDMENT-1.md`) was accepted the same day (decision 6), and the
+profile is completed in place as `ccam-0.2-m`. The validator and reference evaluator are in
+Capstan (`verification/ccam_m*.cap`; notes and open questions in `CCAM-V02-VALIDATOR.md`).
+Points still open (the amendment's groups 2 and 3) are rejected by the validator as
+`undecided:<question>`. No lowering, native lowering or proof is claimed yet. CCAM v0.1
+(`CCAM.md`) is unchanged and remains a strict subset: every valid v0.1 program is a valid
+v0.2-M program with the same meaning.
 
 **Purpose:** define the abstract machine that the whole Capstan language lowers to, so
 that CCAM can be the single semantic authority for the native compiler (RFC §3.3) and
@@ -30,6 +34,7 @@ or a security property that the machine itself can check.
 | Allocation cost and fuel | Each instruction one step; allocation additionally charges the heap envelope (section 7) | Keeps v0.1's step rule unchanged. |
 | Trusted handle components | None in the semantics: references are opaque values; native representation is a backend obligation (section 11) | No pointer, address or integer is ever a reference. |
 | Object format | Out of scope; per-target | RFC §10. |
+| Generics | **Monomorphised before lowering**; CCAM never sees a type parameter | V0.5-DESIGN §1 (amendment 1, G1-14). |
 
 Bounded scratch regions (`CCAM-MEMORY-EXTENSION.md`) remain a separate profile for
 frame-scoped workspaces; nothing here depends on them.
@@ -68,11 +73,195 @@ A program carries a closed table of descriptors, validated in full before execut
 - **Array** `A`: one element register type. Every array object has a fixed length set at
   allocation.
 - **Variant group** `G`: a closed set of record descriptors that share a tag; used for
-  source enums. `ref G` holds a reference to any member; `match_tag` branches on which.
+  source enums, and for function values, which the compiler defunctionalises into enums
+  before checking (SPEC, "Function types and closures"; there is no indirect call). `ref G`
+  holds a reference to any member. A record belongs to at most one group. A member's
+  reference becomes a `ref G` only through `as_group`, and a `ref G` becomes a member's
+  reference only through `match_tag`, which must list every member; `get_field` does not apply
+  to `ref G`. So no instruction can treat one variant as another.
 
 Descriptor identities are module-qualified names, canonical after linking; two
 descriptors with the same name are a validation error. A descriptor cannot refer to an
 undeclared descriptor. Recursive record types are allowed (through references).
+
+### 3a. Modules, attributes and access (amendment 1, G2-4)
+
+Every descriptor and every function names the **module** that declares it (a name, as for
+descriptors). A descriptor may carry attributes: `opaque` on a record (SPEC's opaque struct) or
+on a variant group (an opaque enum), and `linear` on a record (SPEC's linear struct, checked as
+below). An empty module is refused, so a
+lowering cannot leave one unset. A record
+field may be **private to** a module, which must be the record's own; every field of an opaque
+record is private to its module. The validator **derives** who may do what from these
+declarations alone; the program supplies no lists of permitted functions:
+
+- a variant group lists only records declared in its own module (`variant_member_module`), so
+  no module can reach another's opaque, private or linear record through a group it declares;
+- `new_record` of an opaque or linear record, or of a record with a private field, only in a
+  function of the declaring module (SPEC: no struct literal of these outside their file);
+  `new_record` of a member of an opaque group, and `as_group` into an opaque group, only in the
+  group's module (`construction_restricted`);
+- `get_field` and `set_field` of a private field only in a function of that module, including on
+  a member reference narrowed by `match_tag`, so matching on another module's variant never
+  opens its private payload (`private_field`);
+- a globals field may be private to the module that declares the constant (any module: the
+  globals record holds the constants of every module), and `get_global` of it is valid only in a
+  function of that module (`private_field`); init, generated to set every constant, writes all of
+  them. The globals record takes no attribute;
+- every descriptor and function also says whether its module **exports** it (review of #1131).
+  A `call` to another module's function that is not exported is refused (`private_function`),
+  and so is any type that names another module's descriptor that is not exported: a register
+  type, a return type, a field or element type (`private_type`; a private constant's type is
+  checked in the module that declares the constant). These are the source's CAP-PRIVATE. The
+  lowering sets `exported` for a declaration the source lets other files use;
+- a function of a Seachest module other than `seachest:api.cap` is called only from Seachest's
+  own modules, exported or not (`seachest_internal`; the source's CWE-284), so a program reaches
+  Seachest only through its public interface. The source's grant of Seachest's internals to
+  the pinned compiler modules and Seachest's tests has no CCAM form, and CCAM grants none;
+- every variant group of a Seachest module is opaque, marked or not, so only Seachest builds
+  its results;
+- Seachest's **test services** in `seachest:api.cap` (`seachest_open_known_answer_test`, whose
+  caller's bytes seed the DRBG, and every `seachest_..._for_...test`, decided by name as the
+  source checker decides them) are refused to every caller outside Seachest, whatever their flag
+  (`seachest_test_service`; the source's CWE-489). The source admits Seachest's pinned tests in a
+  `--seachest-tests` build; CCAM admits only a `test` function in a module the test
+  toolchain's pins list as a Seachest test (G2-4c: `ccam_seachest_test_module`, from the
+  `--seachest-tests` and `--seachest-test-services` lists), and none in production or before G2-4c;
+- every **constant** (a field of the globals record) names the module that declares it and
+  whether it exports it; a private constant (`private_to`) is private to that module and not
+  exported, and no other record's field names a module (`invalid_field_module`,
+  `invalid_privacy`). `get_global` of a constant another module does not export is
+  `private_constant`, and of a constant of a Seachest file other than `api.cap` from outside
+  Seachest `seachest_internal`; a constant's type is checked in its declaring module.
+
+**The lowering's obligations.** The validator reads visibility only from these declarations, so
+the lowering must set them as the source decides: `exported` outside Seachest exactly when the
+declaration is `export`, and in Seachest unless it is `private` (Seachest's files see each
+other's declarations), for functions, types and constants alike; a variant record takes its
+enum's flag; the generated `P$bound` and `Grant<P>` take P's flag; and every constant names its
+declaring module and takes its flag by the same rule. Seachest's test services are refused by
+name whatever their flag, so a function's CCAM name is its source name, or that name qualified
+with a prefix ending in `.` or `:`, the only separators (the validator tests the name whole and
+after the last `.` or `:`).
+
+**Modules are authenticated by content (G2-4c).** A module name is the source file's identity
+(a path, or `seachest:<file>`). Reserved modules (`seachest:*`, `lib/*` and every module the
+compiler pins as privileged) are valid only when the program's canonical fragment for them has
+exactly the digest the build pinned (`CCAM-V02-VALIDATOR.md` §2b); a program's own modules are
+not pinned, and a hand-written document is kept out of production by the toolchain, not the
+validator.
+
+**Linearity (G2-14, part a).** A register holds a linear value when its type is a reference
+(optional or not) to a linear record, or to a variant group with a linear member. The validator
+proves, over each function's control flow, that every linear value is released exactly once on
+every path: by a call argument, a return, `move`, a store into a new linear record or a variant
+(`new_record`, `as_group`, `some`, `unwrap`), `match_tag` (which moves the group's value into the
+case's register), or `destroy` in the record's module. A function's linear parameters start
+held. A linear optional that may be none (after `const_none`, or a linear optional parameter) is
+a third state: `branch_none` and `unwrap` accept it, so SPEC's `Lease? x = none; if (let y = x)
+{ ... }` is valid; it must still be tested before the function returns, it may not be
+overwritten, and it does not join a held or released state unless the paths are made equal
+explicitly (review of #1136, M1). Kept at a return or overwritten while held is `linear_leaked` or `linear_overwritten`
+(CWE-772); consumed when already released is `linear_released_twice` (CWE-1341); read after
+release is `linear_use_after_release` (CWE-672); paths that disagree at a join, including a
+release inside a loop that may run again, are `linear_paths_differ`. A linear value may sit only
+in a register or in a field of a linear record, never in a plain record, an array or a constant
+(`linear_stored`); no other instruction takes one (`linear_misuse`).
+
+**Linear fields and borrowing (G2-14, part b).** SPEC's open records: in the module that declares
+a linear struct (for a variant's record, in any module that matched it), `get_field` of a
+linear field moves it out, and the record is then open: it cannot be used or lent as a whole
+(`linear_record_open`), the same field cannot move out again (`linear_released_twice`), and
+`set_field` puts a moved field back (into a field that still holds one, `linear_overwritten`);
+`destroy` ends a record only once all its linear fields are out (`linear_leaked`). A variant's
+record of a linear enum is built, and ended once its payload is out, in any module (SPEC: an enum
+value carrying a linear value is made anywhere, and a match binds its payload); this holds only
+for a record the lowering marks `variant`, which must be in a group of its own module (review of
+#1137): a linear struct listed in a group stays a linear struct, built, opened and ended only in
+its module. A function lists
+the parameters it **borrows** (`borrowed`; SPEC: a method borrows its receiver, an interface
+method unless marked `take`): a borrowed linear parameter may be read and lent on, never
+released, stored, overwritten or opened (`linear_borrowed_released`, CWE-1341), and it is not
+released at the return; at a call, an argument in a borrowed position must be held and not
+open, stays with the caller, and may not also be moved by the same call (`linear_borrow_conflict`).
+SPEC's `h.f.method()` is lowered by moving `h.f` out, lending it, and putting it back. `Secret`
+and host authorities as Move values arrive with A10 (SPEC: "Move is not yet checked").
+
+**A path that stops holds nothing to release** (review of #1136, L1). A linear value still held
+on a path that ends in `trap`, a failed `check`, `unwrap` of `None` or any other trap is accepted:
+the program stops there, and SPEC's "every path" covers the ways out of a function that continue
+the program (returns, `break`, `continue`). Whether stopping while holding a kernel resource is
+acceptable is the kernel profile's question (K1.1), not this profile's.
+
+**Sink types (G2-6).** A record may be a sink type: `CSource`, `CChunk`, `Url`, `RelPath`,
+`PathName`, `NetAddress` or `Arg` (SPEC's types that are safe by construction and are not text
+labels; `Html`, `LogText` and `CsvText` are the labels of §4). A sink record is opaque, is
+deeply immutable (its fields are `int`, `bool` or byte strings, or references to records of the
+same module that are themselves deeply immutable; no array or group), is the only descriptor of its kind, and is declared only by a reserved module,
+so only that module's pinned code builds or reads one (`invalid_sink`, `duplicate_sink`). The
+effects that take a sink type (G2-2) accept exactly that descriptor.
+
+**Roles and grants (G2-4b, G2-5).** A function may carry a role: `policy`, `protected` or
+`authorize` (each of the last two naming its policy P), or `test`. A record may be the grant of a
+policy P (SPEC's `Grant<P>`), and a record may be `sensitive`. The validator checks SPEC's
+§Authorisation rules on them:
+
+- a policy returns `bool`; `protected(P)` takes `Grant<P>` as its first parameter; `authorize P`
+  returns `Grant<P>?` (`policy_signature`, `protected_signature`, `authorize_signature`,
+  `invalid_role`, `invalid_grant`);
+- a grant's fields are immutable, so the values P approved cannot be changed once bound, and its
+  policy must be visible in the grant's module (`invalid_grant`, `private_function`);
+- a grant is made only by `new_record` in authorize for its policy (`grant_forged`); its bound
+  values are read only in authorize and protected code for that policy (`grant_read`); it is never
+  a field, array element or variant member (`grant_stored`), returned by anything but authorize
+  (`grant_returned`), or taken by anything but a protected function's first parameter
+  (`grant_parameter`);
+- a sensitive record's fields are read or written only in protected functions, policies and tests
+  (`sensitive_access`, CWE-862); values are made and passed anywhere;
+- a policy decides and does not act: nothing it runs, itself or through any call, writes a field,
+  cell or constant, performs an effect, or calls a protected function or authorize
+  (`policy_acts`);
+- `ref_same` (identity of two non-optional references of one descriptor, giving `bool`) only in
+  policies and authorize (`ref_same_restricted`);
+- authorize for P is generated, so its shape is fixed (review of #1132, B1): exactly one per P
+  (`authorize_duplicate`), in P's module (`authorize_module`), consisting of a call of P on its
+  own parameters, a branch on the result, the grant built from those parameters on the true
+  branch and returned as `some`, and `none` returned otherwise (`authorize_shape`); the grant's
+  fields have P's parameter types, and the result, grant and optional registers are none of the
+  parameters and distinct (review H1: otherwise P's result could overwrite the value it
+  approved before the grant binds it; the prologue and `P$bound` have the same rule);
+- only authorize for P calls P (decision 4 of 14 December, as David corrected it the same day;
+  `policy_called`, CWE-862 as in the source checker), besides the protected prologue's call
+  that is part of its generated shape, so neither main, tests, protected functions, other
+  policies nor a defunctionalised dispatch function can ask a policy about a sensitive record;
+- role `test` is refused (`test_role_restricted`) until the validator can tell a test-toolchain
+  document from a production one (G2-4c), since a test function reads sensitive records; and only
+  test code may call a test function (`test_called`).
+
+- **every call of a protected function checks its grant** (review of #1132, B2; the
+  coordinator's option a): protected(P) begins with a fixed prologue that reads each field of
+  the grant, calls the generated binding policy `P$bound` on the fields and the arguments bound
+  to them (the mapping is canonical, as the lowering takes it from the source: for each type, the
+  function's i-th parameter of that type binds P's i-th role of that type; it takes every role of
+  a repeated type or none, SPEC's CWE-639 rule; a role it does not take compares the field with
+  itself; every parameter binds a role; otherwise `protected_roles`), `check`s the result with a CWE-639 diagnostic, calls P on
+  the grant's fields again and `check`s that with a CWE-367 diagnostic; nothing precedes it,
+  and nothing after it calls P or `P$bound` (`protected_prologue`, `policy_called`).
+  `P$bound` (role `bound`, naming P) is the only one for P, in P's module (`binding_duplicate`,
+  `binding_module`), called only by protected prologues (`binding_called`), and has a fixed
+  shape: one comparison per role, `ref_same` for a reference to a record, `eq_i` for `int`,
+  `bytes_eq` for a byte string, joined by branches into one `bool` (`binding_shape`); roles of
+  other types (bool, optionals, enums, which SPEC compares by tag and payload) are refused for now
+  (`undecided:binding_type`). `ref_same` stays within policies, authorize and binding policies.
+
+ A policy's termination is also a side channel: a policy that traps or fails a check on
+some inputs and not others tells its caller one bit about a sensitive record through the outcome;
+the validator does not close it (it would need total policies), and the source's policy analysis
+is the defence (review L1).
+
+`lockable` (G3-4) is reserved and refused until its rules are in the validator. A lowering bug can still declare a descriptor or a function in the wrong module; the
+restriction is then wrong in the same way as the declaration, which is what the source checker
+also reads, and no list of exceptions exists to get wrong separately.
 
 ## 4. Security labels on byte strings
 
@@ -87,9 +276,9 @@ the following, whatever the program says:
 1. **Only declared sanitisers change a label.** The instruction `relabel` exists for
    exactly the conversions in the table below, each naming a library sanitiser whose
    result the validator accepts. Every other label change is a validation error.
-2. **Sinks accept only their labels.** `emit` (terminal output) accepts `trusted` and
-   `log`; file writers accept the labels SPEC allows for each; `secret` is accepted by no
-   output sink.
+2. **Sinks accept only their labels.** `print` (terminal output) accepts `log`
+   and `write` (a data channel) only `trusted` (G1-11); file writers accept the labels SPEC
+   allows for each; `secret` is accepted by no output sink.
 3. **Secrets do not flow into non-secret values.** No instruction reads the bytes of a
    `secret` string except `secret_eq` (constant-time comparison) and the declared key
    derivation and hashing intrinsics; their results are `bool` or labelled `secret`/
@@ -105,8 +294,31 @@ the following, whatever the program says:
 | any | `tainted` | `taint` (always allowed: it only loses trust) |
 | `trusted` | `secret` | `secret_env` and the hashing intrinsics |
 
-The audited escape hatch `trust(t, reason)` lowers to a `relabel` that carries its
-reason string in the program's audit table; the validator lists every such site.
+**Integers: a known open gap, closed in this release.** As implemented today, integers carry
+no label, so `bytes_from_byte`, which makes a byte string from an integer that may have been read
+from tainted text, makes only `tainted` bytes, and `int_to_bytes` gives `trusted` text. That is
+not the target. David decided on 13 December that scalars drawn from input stay labelled
+(`Tainted int`, `Tainted bool`; decision 9, I3, which settles Q-L6), that a labelled number turned
+into text gives tainted text (decision 11), and that decoded numbers keep their label everywhere
+(decision 19); and that CCAM mirrors the source rules in the same release, so that the validator
+never refuses what the checker accepts nor accepts what it refuses (decision 9, I8, which settles
+Q-L7). The CCAM rules (integer labels, a pc label for writes under control input decides, R4
+extended to numbers, I5) land together with the source rules of the implicit-flow stack (#1109,
+#1110, #1114, #1121, #1122, #1124, #1128), not before them. From then on, `int_to_bytes` of a
+labelled integer gives `tainted` text, and the vector in `verification/ccam_m_label_tests.cap`
+that asserts `int_to_bytes` of a tainted byte joins `html` as `trusted` is reversed. Until then
+the gap is listed in `CCAM-V02-VALIDATOR.md` §4 (Q-L6, Q-L7).
+
+There is no escape hatch: `trust()` is deleted from the language (S0 of the sink types), and
+no audited relabel exists (amendment 1, G1-12).
+
+**Literals** may carry `trusted`, `tainted`, `html`, `log` or `csv`, never `secret` (a secret in
+the program text would be a hard-coded credential, CWE-798). **Concatenation** follows SPEC's
+rule for `+`: `trusted+trusted` gives `trusted`; `tainted` with `trusted` or `tainted` gives
+`tainted`; `html` with `html` or `trusted` gives `html`; `log+log` gives `log`; `csv+csv` gives
+`csv`. `LogText` and `CsvText` join only fixed text, so the lowering emits fixed text as a
+literal with that label and passes computed text through the escaper; `log` or `csv` joined
+to a `trusted` value is invalid (G1-9, G1-10).
 
 This is the profile's main security addition over v0.1. The source checker already
 enforces these rules; the CCAM validator enforces them again, on the program actually
@@ -123,6 +335,9 @@ The heap is a finite partial map from identities to objects:
 - `Bytes(L, b0 … bn-1)`, immutable, `0 <= bi <= 255`;
 - `Box(int | bool, v)`, immutable, for `int?` and `bool?` payloads.
 
+`new_record` initialises every field (SPEC: a struct literal names every field, CWE-908), so
+`uninitialised_field` arises only for globals (§5a) and as a defensive trap.
+
 Allocation always yields an identity distinct from every identity allocated before in
 the same execution. Reading an uninitialised field or cell traps
 (`uninitialised_field`). Objects are never freed by the program.
@@ -131,6 +346,40 @@ the same execution. Reading an uninitialised field or cell traps
 unreachable objects are reclaimed, or the order of identities. An implementation may
 reclaim any object not reachable from the roots (all registers of all frames, all
 globals, and the capability table) through reference fields, cells and boxes.
+
+## 5a. Globals
+
+Source constants become **globals** (amendment 1, G1-6). A program may name a globals record
+descriptor, all of whose fields are immutable, and an **init** function, which takes no
+arguments, returns nothing, is not the entry and is called by no instruction. Before anything
+runs, the machine allocates the globals record with every field uninitialised and runs init;
+when init returns, the entry starts. `init_global` writes a field once and is valid only in
+init. `get_global` reads a field. The validator proves definite assignment over init's control
+flow (SPEC makes reading a constant before it has a value a compile error, CWE-457): no field is
+written twice on any path, loops included; nothing init reads, itself or through the functions
+it calls, is read before it is written on every path; and every field is written on every path
+to init's return. So a second write (`already_initialised`) and a read of an unset field
+(`uninitialised_field`) are validation errors, and the evaluator's traps for them are only
+defensive. The globals record is made by the machine alone: no `new_record` builds one, and it
+is no variant member. The globals record is a root. No instruction can change a constant after
+init.
+
+**Immutable binding, not deep immutability.** As in SPEC, what cannot change is the binding: a
+globals field always refers to the same value. The object it refers to may be changed by
+sequential code where its own type allows (an array cell, a mutable record field): SPEC lets a
+program change a constant's object (`C.push(...)` on a `const List`; "sequential programs keep
+such constants"), and the validator accepts what the checker accepts (I8). The validator
+computes, for each globals field, whether it is **Static** in SPEC's sense ("Concurrency:
+constants confined"), failing closed where CCAM cannot yet tell: its type is `int` or `bool`
+or an optional of these, or it is a byte string initialised by a literal (every path writes it
+from a `bytes_lit`). Every other field (records, arrays, every variant group, computed strings)
+is **confined**, however immutable it is. SPEC's payload-free enums are Static, but in CCAM a
+defunctionalised function value with no captures (G1-13) is the same shape, a group of
+field-less records, and function values are confined (decision 17); so every group is confined
+until the profile can mark a plain source enum positively. The
+actor profile (amendment 1, G3-1) enforces A5 (an actor other than `Main` reads only Static
+globals) and decision 17 (no actor reads a global that can hold a function value) on this
+classification.
 
 ## 6. Instructions
 
@@ -141,7 +390,7 @@ the first failing check determines the trap.
 | Instruction | Fields | Semantics and checks |
 |---|---|---|
 | `new_record` | `dst, desc, args` | Allocate a record of `desc` with fields initialised from `args` in order (types exact); `heap_exhausted` per section 7. |
-| `get_field` | `dst, obj, field` | `obj` non-`None`; field initialised; result type exact. |
+| `get_field` | `dst, obj, field` | `obj` a non-optional `ref D` (the lowering unwraps optionals first, as SPEC's `if (let …)` requires); field initialised; result type exact. |
 | `set_field` | `obj, field, src` | field mutable; `src` type exact. |
 | `new_array` | `dst, desc, len, init` | `0 <= len <= 2^31`; else `invalid_length`. Every cell set to `init`. |
 | `array_len` | `dst, arr` | |
@@ -160,16 +409,19 @@ the first failing check determines the trap.
 | `some`, `unwrap` | `dst, src` | `unwrap` traps `none_unwrapped` on `None`. |
 | `const_none` | `dst` | `dst` must be an optional type. |
 | `branch_none` | `src, if_none, if_some` | |
-| `box`, `unbox` | `dst, src` | for `int?` and `bool?`. |
-| `match_tag` | `obj, desc_targets, default` | jump by the record descriptor of `obj` within a variant group. |
-| `ref_same` | `dst, a, b` | identity equality, for policy-grant role binding only (SPEC: struct identity is not a general `==`). |
+| `box`, `unbox` | `dst, src` | for `int?` and `bool?`; `unbox` traps `none_unwrapped` on `None`. |
+| `as_group` | `dst, src` | `src` is `ref D`, `dst` is `ref G`, and D is a member of G. Cannot fail. |
+| `match_tag` | `obj, cases` | `obj` is a non-optional `ref G`; `cases` lists every member of G exactly once as `{desc, dst, target}`. Writes the narrowed `ref D` to the case's `dst` and jumps to its `target`. No default. A terminator. Each case's target is distinct and is entered only from this `match_tag` (no other jump, branch or fall-through reaches it, and it is not the function's first instruction). |
+| `destroy` | `src` | ends the linear record in `src` (no run-time effect); only in the record's module, and only of a record with no linear field (G2-14a). |
+| `get_global` | `dst, field` | §5a; a read before the write is a validation error (defensive trap `uninitialised_field`). |
+| `init_global` | `field, src` | §5a; only in init; a second write is a validation error (defensive trap `already_initialised`). |
+| `ref_same` | `dst, a, b` | identity equality of two non-optional references of one descriptor, giving `bool`; only in policies and authorize (G2-5; SPEC: struct identity is not a general `==`). |
 | `check` | `cond, diag` | if `cond` is false, trap `check_failed` with detail `diag` (section 10). |
 | `secret_eq` | `dst, a, b` | constant-time comparison obligation (section 11). |
 | `intrinsic` | `dst, name, args` | a closed table of library primitives that are not expressible more cheaply in the machine (hashing, key derivation, `validate_*`, `escape_*`); each has a reference definition in Capstan and a declared label signature. |
 | `effect` | `dst, cap, op, args` | section 8. |
 
-Globals are a record held in a distinguished root the entry frame receives; there are no
-other globals.
+Globals are the record of §5a; there are no other globals.
 
 ## 7. Resources
 
@@ -203,14 +455,23 @@ capability field, and cannot be converted to anything.
 
 | Kind | Operations |
 |---|---|
-| `out` | `write_stdout(bytes)`, `write_stderr(bytes)`, `flush` |
-| `in` | `read_line`, `read_bytes(n)` |
-| `args` | `arg_count`, `arg(i, max)` (results `tainted`) |
+| `stdout`, `stderr` | `print(bytes log)`, `write(bytes trusted)`, `flush` |
+| `stdin` | `read_line(max)`, `read_bytes(n)` (results `bytes tainted?`) |
+| `args` | `arg_count`, `arg(i, max)` (result `bytes tainted?`) |
 | `env` | `env(name, max)` (result `tainted?`), `secret_env(name)` (result `secret?`) |
-| `fs_read` | `read_file(path, max)` (result `tainted?`) |
-| `fs_write` | `write_file(path, data)` and the typed writers |
-| `exit` | `exit(code)` |
+| `exit` | `exit(code)`, `code` in 0..255 (otherwise trap `exit_status`, G2-17; decision 20 of 20 December 2026) |
 | `random` | `random_bytes(n)` |
+
+The kinds are the language's authorities (G1-11 and G2-2a, decision 2 of 14 December):
+`StandardOutput` and `StandardError` for `stdout` and `stderr`, `StandardInput`, `Args`,
+`Environment`, `Exit` and `Random`. `print` models the language's `print`, whose computed
+parts the compiler has encoded (`log`); `write` models `stdout_write`, a data channel that
+takes trusted text only. An argument longer than `max`, a line longer than its bound, a
+bound of `arg` or `read_line` outside 0..2^20, or a count of `read_bytes` outside 0..2^30 is
+`effect_failed` (CWE-789), as in SPEC and the runtime; an index out of range and end of input
+give `None`, except that `read_bytes(0)` is always the empty string, even at end of input.
+Directories and preopened files (G2-2b), and the environment and random
+operations (G2-2c), are not yet admitted.
 
 The validator checks label signatures on every effect (section 4). The observable
 behaviour of a program is its trace of effects plus its outcome (section 10); two
@@ -230,9 +491,24 @@ Outcomes extend v0.1: `Halt(v)`, `HaltVoid`, `Exit(code)`, or `Trap(code, functi
 detail)`.
 
 New trap codes: `index_out_of_bounds`, `invalid_length`, `invalid_byte`,
-`none_unwrapped`, `uninitialised_field`, `heap_exhausted`, `check_failed`,
-`effect_failed`, and the defensive `invalid_reference`, `descriptor_mismatch` (which
+`none_unwrapped`, `uninitialised_field`, `already_initialised`, `heap_exhausted`, `check_failed`,
+`effect_failed`, `exit_status`, and the defensive `invalid_reference`, `descriptor_mismatch` (which
 validation makes unreachable).
+
+**Exit status (G2-17, decision 2 of 14 December, matching the language's decision 3).** A
+process status is in 0..255; the kernel keeps only the low 8 bits, so `exit(256)` would
+report success. `exit(code)` with `code` outside 0..255 traps `exit_status` (detail
+`CWE-681`), reported as `runtime check failed: exit status outside 0..255 [CWE-681
+prevented]` with status 101. `Halt(v)` keeps the entry's whole result (differential tests
+compare it), and when the entry returns `int` the process status is `v` if it is in 0..255;
+otherwise `runtime check failed: main returned an exit status outside 0..255 [CWE-681
+prevented]` with status 101. `HaltVoid` is status 0 and `Exit(c)` is status `c`. The
+evaluator gives this mapping as `ccam_m_status`; the freestanding x86-64 backend
+(`verification/ccam_native_x64.cap`) checks main's result the same way. The direct ELF
+image writes main's whole result to its result descriptor and is not a process status.
+The fixed trap code `exit_status` (rather than `check_failed` with a diagnostic the program
+supplies), so that a program never chooses its own failure message, is approved: decision 20 of
+20 December 2026 (#1176).
 
 Source programs report a failed run-time check as `runtime check failed: <message>
 [CWE-n prevented]` with status 101. The program carries a closed **diagnostic table**:
@@ -291,5 +567,7 @@ native builds on the conformance programs.
 ## 14. Versioning
 
 The profile name is `ccam-0.2-m`. A program declares it in its envelope; a v0.1
-implementation rejects it. Existing v0.1 instructions keep their meaning. New
+implementation rejects it. Amendment 1 completes this profile in place (decision 6 of 13
+December 2026), because no proof had yet been stated against it; once its open points are
+decided and proofs are stated, it is frozen, and later changes need a new version. Existing v0.1 instructions keep their meaning. New
 instructions, labels, effects or descriptor kinds need a new profile version.

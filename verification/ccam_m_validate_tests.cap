@@ -4,6 +4,7 @@
 // for each validation rule: each negative vector changes one thing in the accepted program and
 // names the error it must produce. Profile: docs/architecture/CCAM-V02-MANAGED.md.
 import "ccam_m.cap";
+import "ccam_m_testkit.cap";
 
 // Registers of the base entry function.
 const int R_OUT = 0;
@@ -22,7 +23,7 @@ const int R_NODEQ = 12;
 
 List<string> base_types() {
     List<string> t = new List<string>();
-    t.push("cap out");
+    t.push("cap stdout");
     t.push("cap exit");
     t.push("int");
     t.push("int");
@@ -41,29 +42,29 @@ List<string> base_types() {
 // An accepted program using every construct the validator admits.
 CCAMMProgram base() {
     CCAMMProgram p = ccam_m_program("main");
-    p.manifest.push("out");
+    p.manifest.push("stdout");
     p.manifest.push("exit");
-    CCAMMDescriptor pt = ccam_m_record("Pt");
+    CCAMMDescriptor pt = t_record("Pt");
     ccam_m_add_field(pt, "int", true);
     ccam_m_add_field(pt, "int", false);
     p.descriptors.push(pt);
-    p.descriptors.push(ccam_m_array("Ints", "int"));
-    CCAMMDescriptor node = ccam_m_record("Node");
+    p.descriptors.push(t_array("Ints", "int"));
+    CCAMMDescriptor node = t_record("Node");
     ccam_m_add_field(node, "ref Node?", true);
-    ccam_m_add_field(node, "cap out", false);
+    ccam_m_add_field(node, "cap stdout", false);
     p.descriptors.push(node);
-    CCAMMDescriptor circle = ccam_m_record("Circle");
+    CCAMMDescriptor circle = t_record("Circle");
     ccam_m_add_field(circle, "int", false);
     p.descriptors.push(circle);
-    p.descriptors.push(ccam_m_record("Square"));
+    p.descriptors.push(t_record("Square"));
     List<string> members = new List<string>();
     members.push("Circle");
     members.push("Square");
-    p.descriptors.push(ccam_m_group("Shape", members));
+    p.descriptors.push(t_group("Shape", members));
     p.literals.push(ccam_m_ascii("hello"));
     p.diagnostics.push(new CCAMMDiagnostic{message: "index check", cwe: 125, location: "t.cap:1:1"});
 
-    CCAMMFunction f = ccam_m_function("main", base_types(), 2, "int");
+    CCAMMFunction f = t_function("main", base_types(), 2, "int");
     List<CCAMMInstr> c = f.instructions;
     c.push(ccam_m_const_i(R_I0, 2));                                           // 0
     c.push(ccam_m_const_i(R_I1, 3));                                           // 1
@@ -94,7 +95,7 @@ CCAMMProgram base() {
     c.push(ccam_m_op1("const_none", R_SQ));                                    // 26
     c.push(ccam_m_branch_none(R_SQ, 28, 28));                                  // 27
     c.push(ccam_m_check(R_B, 0));                                              // 28
-    c.push(ccam_m_effect(0, false, R_OUT, "write_stdout", ccam_m_ints1(R_S))); // 29
+    c.push(ccam_m_effect(0, false, R_OUT, "write", ccam_m_ints1(R_S))); // 29
     c.push(ccam_m_effect(0, false, R_OUT, "flush", ccam_m_ints0()));           // 30
     c.push(ccam_m_call(R_I0, true, "helper", ccam_m_ints1(R_I1)));             // 31
     c.push(ccam_m_call(0, false, "nothing", ccam_m_ints0()));                  // 32
@@ -107,12 +108,12 @@ CCAMMProgram base() {
     List<string> ht = new List<string>();
     ht.push("int");
     ht.push("int");
-    CCAMMFunction h = ccam_m_function("helper", ht, 1, "int");
+    CCAMMFunction h = t_function("helper", ht, 1, "int");
     h.instructions.push(ccam_m_op3("mul_i", 1, 0, 0));
     h.instructions.push(ccam_m_op1("ret", 1));
     p.functions.push(h);
 
-    CCAMMFunction v = ccam_m_function("nothing", new List<string>(), 0, "void");
+    CCAMMFunction v = t_function("nothing", new List<string>(), 0, "void");
     v.instructions.push(ccam_m_instr("ret_void"));
     p.functions.push(v);
     return p;
@@ -142,7 +143,7 @@ test "v0.2-M: profile and manifest" {
     p.manifest.push("network");
     assert(verdict(p) == "invalid_capability_kind");
     p = base();
-    p.manifest.push("out");
+    p.manifest.push("stdout");
     assert(verdict(p) == "invalid_manifest");
 }
 
@@ -169,20 +170,20 @@ test "v0.2-M: descriptor table" {
     ccam_m_add_field(p.descriptors[0], "ref Missing", false);
     assert(verdict(p) == "unknown_descriptor");
     p = base();
-    p.descriptors.push(ccam_m_array("Caps", "cap out"));
+    p.descriptors.push(t_array("Caps", "cap stdout"));
     assert(verdict(p) == "capability_in_array");
     p = base();
-    CCAMMDescriptor holder = ccam_m_record("Holder");
+    CCAMMDescriptor holder = t_record("Holder");
     ccam_m_add_field(holder, "cap env", false);
     p.descriptors.push(holder);
     assert(verdict(p) == "capability_not_in_manifest");
     p = base();
-    p.descriptors.push(ccam_m_group("Empty", new List<string>()));
+    p.descriptors.push(t_group("Empty", new List<string>()));
     assert(verdict(p) == "empty_variant_group");
     p = base();
     List<string> m = new List<string>();
     m.push("Ints");
-    p.descriptors.push(ccam_m_group("Bad", m));
+    p.descriptors.push(t_group("Bad", m));
     assert(verdict(p) == "variant_member_not_record");
     p = base();
     p.descriptors[5].members.push("Circle");
@@ -190,12 +191,12 @@ test "v0.2-M: descriptor table" {
     p = base();
     List<string> m2 = new List<string>();
     m2.push("Circle");
-    p.descriptors.push(ccam_m_group("Other", m2));
-    assert(verdict(p) == "undecided:Q-V2");
+    p.descriptors.push(t_group("Other", m2));
+    assert(verdict(p) == "member_of_two_groups");
     p = base();
     List<string> m3 = new List<string>();
     m3.push("Missing");
-    p.descriptors.push(ccam_m_group("Other", m3));
+    p.descriptors.push(t_group("Other", m3));
     assert(verdict(p) == "unknown_descriptor");
 }
 
@@ -208,7 +209,7 @@ test "v0.2-M: register type tags are closed" {
     bad.push("ref  Pt");
     bad.push("bytes");
     bad.push("void");
-    bad.push("cap out?");
+    bad.push("cap stdout?");
     bad.push("int??");
     bad.push("");
     for (int i = 0; i < bad.len(); i += 1) {
@@ -242,17 +243,17 @@ test "v0.2-M: every label of the profile is a type, except sql and shell (Q-L5)"
     p.functions[1].register_types.push("bytes tainted");
     assert(verdict(p) == "ok");
     p = base();
-    CCAMMDescriptor sec = ccam_m_record("Sec");
+    CCAMMDescriptor sec = t_record("Sec");
     ccam_m_add_field(sec, "bytes secret", false);
     p.descriptors.push(sec);
     assert(verdict(p) == "ok");
     p = base();
-    p.descriptors.push(ccam_m_array("Pages", "bytes html?"));
+    p.descriptors.push(t_array("Pages", "bytes html?"));
     assert(verdict(p) == "ok");
     p = base();
     List<string> lt = new List<string>();
     lt.push("bytes log");
-    CCAMMFunction logger = ccam_m_function("logger", lt, 0, "bytes log");
+    CCAMMFunction logger = t_function("logger", lt, 0, "bytes log");
     logger.instructions.push(ccam_m_bytes_lit(0, 0));
     logger.instructions.push(ccam_m_op1("ret", 0));
     p.functions.push(logger);
@@ -261,7 +262,7 @@ test "v0.2-M: every label of the profile is a type, except sql and shell (Q-L5)"
     p.functions[1].register_types.push("bytes sql");
     assert(verdict(p) == "undecided:Q-L5");
     p = base();
-    CCAMMDescriptor sh = ccam_m_record("Sh");
+    CCAMMDescriptor sh = t_record("Sh");
     ccam_m_add_field(sh, "bytes shell?", false);
     p.descriptors.push(sh);
     assert(verdict(p) == "undecided:Q-L5");
@@ -333,7 +334,7 @@ test "v0.2-M: functions and the entry" {
     p = base();
     p.manifest = new List<string>();
     p.manifest.push("exit");
-    p.manifest.push("out");
+    p.manifest.push("stdout");
     assert(verdict(p) == "entry_signature");
     p = base();
     p.functions[0].parameter_count = 1;
@@ -498,7 +499,7 @@ test "v0.2-M: arrays" {
     put(p, 11, ccam_m_op3("array_set", R_PT, R_I1, R_I0));
     assert(verdict(p) == "descriptor_mismatch");
     p = base();
-    p.descriptors.push(ccam_m_array("Ints2", "int"));
+    p.descriptors.push(t_array("Ints2", "int"));
     p.functions[0].register_types.push("ref Ints2");
     put(p, 13, ccam_m_op5("array_copy", R_INTS, R_I1, 13, R_I1, R_I1));
     assert(verdict(p) == "type_mismatch");
@@ -561,7 +562,11 @@ test "v0.2-M: optionals" {
     assert(verdict(p) == "type_mismatch");
     p = base();
     put(p, 25, ccam_m_op2("unbox", R_I0, R_IQ));
-    assert(verdict(p) == "undecided:Q-O1");
+    assert(verdict(p) == "ok");
+    put(p, 25, ccam_m_op2("unbox", R_I0, R_I1));
+    assert(verdict(p) == "type_mismatch");
+    put(p, 25, ccam_m_op2("unbox", R_B, R_IQ));
+    assert(verdict(p) == "type_mismatch");
     p = base();
     put(p, 26, ccam_m_op1("const_none", R_S));
     assert(verdict(p) == "type_mismatch");
@@ -578,16 +583,16 @@ test "v0.2-M: checks, effects and capabilities" {
     put(p, 28, ccam_m_check(R_I0, 0));
     assert(verdict(p) == "type_mismatch");
     p = base();
-    put(p, 29, ccam_m_effect(0, false, R_EXIT, "write_stdout", ccam_m_ints1(R_S)));
+    put(p, 29, ccam_m_effect(0, false, R_EXIT, "write", ccam_m_ints1(R_S)));
     assert(verdict(p) == "unknown_effect");
     p = base();
-    put(p, 29, ccam_m_effect(0, false, R_I0, "write_stdout", ccam_m_ints1(R_S)));
+    put(p, 29, ccam_m_effect(0, false, R_I0, "write", ccam_m_ints1(R_S)));
     assert(verdict(p) == "type_mismatch");
     p = base();
-    put(p, 29, ccam_m_effect(R_I0, true, R_OUT, "write_stdout", ccam_m_ints1(R_S)));
+    put(p, 29, ccam_m_effect(R_I0, true, R_OUT, "write", ccam_m_ints1(R_S)));
     assert(verdict(p) == "effect_signature");
     p = base();
-    put(p, 29, ccam_m_effect(0, false, R_OUT, "write_stdout", ccam_m_ints1(R_SQ)));
+    put(p, 29, ccam_m_effect(0, false, R_OUT, "write", ccam_m_ints1(R_SQ)));
     assert(verdict(p) == "type_mismatch");
     p = base();
     put(p, 30, ccam_m_effect(0, false, R_OUT, "flush", ccam_m_ints1(R_S)));
@@ -614,49 +619,60 @@ CCAMMProgram caps_program(List<string> manifest) {
     }
     t.push("int");
     t.push("bytes trusted");
-    CCAMMFunction f = ccam_m_function("main", t, manifest.len(), "int");
+    CCAMMFunction f = t_function("main", t, manifest.len(), "int");
     f.instructions.push(ccam_m_const_i(manifest.len(), 0));
     f.instructions.push(ccam_m_op1("ret", manifest.len()));
     p.functions.push(f);
     return p;
 }
 
-test "v0.2-M: effects the profile leaves open are undecided" {
+test "v0.2-M: effects are the language's authorities (G2-2a); the rest wait for G2-2c" {
     List<string> m = new List<string>();
     m.push("args");
-    m.push("in");
+    m.push("stdin");
     m.push("env");
-    m.push("fs_read");
-    m.push("fs_write");
     m.push("random");
-    CCAMMProgram p = caps_program(m);
+    CCAMMProgram p = caps_program(m);                                           // 4 int, 5 bytes trusted
+    p.functions[0].register_types.push("bytes tainted?");                      // 6
     assert(verdict(p) == "ok");
-    put(p, 0, ccam_m_effect(6, true, 0, "arg_count", ccam_m_ints0()));
+    put(p, 0, ccam_m_effect(4, true, 0, "arg_count", ccam_m_ints0()));
     assert(verdict(p) == "ok");
-    put(p, 0, ccam_m_effect(7, true, 0, "arg", ccam_m_ints2(6, 6)));
-    assert(verdict(p) == "undecided:Q-E1");
-    put(p, 0, ccam_m_effect(7, true, 1, "read_line", ccam_m_ints0()));
-    assert(verdict(p) == "undecided:Q-E1");
-    put(p, 0, ccam_m_effect(7, true, 2, "env", ccam_m_ints2(7, 6)));
-    assert(verdict(p) == "undecided:Q-E1");
-    put(p, 0, ccam_m_effect(7, true, 3, "read_file", ccam_m_ints2(7, 6)));
-    assert(verdict(p) == "undecided:Q-E1");
-    put(p, 0, ccam_m_effect(6, true, 4, "write_file", ccam_m_ints2(7, 7)));
-    assert(verdict(p) == "undecided:Q-E1");
-    put(p, 0, ccam_m_effect(7, true, 5, "random_bytes", ccam_m_ints1(6)));
-    assert(verdict(p) == "undecided:Q-E1");
-    put(p, 0, ccam_m_effect(6, true, 0, "arg_count", ccam_m_ints1(6)));
-    assert(verdict(p) == "effect_signature");
-    put(p, 0, ccam_m_effect(7, true, 0, "arg_count", ccam_m_ints0()));
+    put(p, 0, ccam_m_effect(6, true, 0, "arg", ccam_m_ints2(4, 4)));
+    assert(verdict(p) == "ok");
+    put(p, 0, ccam_m_effect(5, true, 0, "arg", ccam_m_ints2(4, 4)));          // not tainted?
     assert(verdict(p) == "type_mismatch");
+    put(p, 0, ccam_m_effect(6, true, 1, "read_line", ccam_m_ints1(4)));
+    assert(verdict(p) == "ok");
+    put(p, 0, ccam_m_effect(6, true, 1, "read_bytes", ccam_m_ints1(4)));
+    assert(verdict(p) == "ok");
+    put(p, 0, ccam_m_effect(6, true, 1, "read_line", ccam_m_ints0()));
+    assert(verdict(p) == "effect_signature");
+    put(p, 0, ccam_m_effect(6, true, 2, "env", ccam_m_ints2(5, 4)));
+    assert(verdict(p) == "undecided:G2-2c");
+    put(p, 0, ccam_m_effect(6, true, 3, "random_bytes", ccam_m_ints1(4)));
+    assert(verdict(p) == "undecided:G2-2c");
+    put(p, 0, ccam_m_effect(4, true, 0, "arg_count", ccam_m_ints1(4)));
+    assert(verdict(p) == "effect_signature");
+    put(p, 0, ccam_m_effect(5, true, 0, "arg_count", ccam_m_ints0()));
+    assert(verdict(p) == "type_mismatch");
+    // The profile's string-path kinds and its undivided terminal kinds are gone (D1, G1-11).
+    List<string> gone = new List<string>();
+    gone.push("out");
+    gone.push("in");
+    gone.push("fs_read");
+    gone.push("fs_write");
+    for (int i = 0; i < gone.len(); i += 1) {
+        List<string> one = new List<string>();
+        one.push(gone[i]);
+        assert(verdict(caps_program(one)) == "invalid_capability_kind");
+    }
 }
 
 test "v0.2-M: instructions the profile leaves open are undecided" {
     CCAMMProgram p = base();
-    put(p, 2, ccam_m_op2("match_tag", R_PT, R_I0));
-    assert(verdict(p) == "undecided:Q-V1");
+    // Q-R3 is decided (G2-5): ref_same is valid only in policies and authorize.
     put(p, 2, ccam_m_op3("ref_same", R_B, R_PT, R_PT));
-    assert(verdict(p) == "undecided:Q-R3");
+    assert(verdict(p) == "ref_same_restricted");
     put(p, 2, ccam_m_relabel(R_S, R_S, "taint"));
     assert(verdict(p) == "undecided:Q-L2");
     put(p, 2, ccam_m_op1("intrinsic", R_S));

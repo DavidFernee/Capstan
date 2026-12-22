@@ -3,6 +3,7 @@ import contextlib
 import importlib.util
 import io
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -218,6 +219,34 @@ class CompilerSourceListTests(unittest.TestCase):
             text = Path(out).read_text()
             self.assertIn("export bool privileged_length(int n)", text)
             self.assertIn("export int privileged_pinned(string digest)", text)
+
+    def test_test_toolchain_sources_are_the_makefiles(self):
+        # TEST_SRC is SRC with the test table and the test authority (two $(subst)s).
+        sub = {"$(PRIV_TABLE)": self.makefile_variable("PRIV_TABLE")[0],
+               "$(PRIV_TABLE_TEST)": self.makefile_variable("PRIV_TABLE_TEST")[0]}
+        text = (Path(runner.ROOT) / "Makefile").read_text()
+        m = re.search(r"^TEST_SRC = \$\(subst ([^,]+),([^,]+),\$\(subst ([^,]+),([^,]+),\$\(SRC\)\)\)$", text, re.M)
+        self.assertIsNotNone(m, "the Makefile's TEST_SRC is no longer two substitutions of SRC")
+        a_from, a_to, t_from, t_to = (sub.get(g, g) for g in m.groups())
+        want = tuple({t_from: t_to}.get(f, f) for f in self.makefile_sources())
+        want = tuple({a_from: a_to}.get(f, f) for f in want)
+        self.assertEqual(runner.TEST_SOURCES, want)
+        self.assertEqual(runner.compiler_sources(test=True), [os.path.join(runner.ROOT, f) for f in want])
+
+    def test_tests_with_test_options_run_with_the_test_toolchain(self):
+        # Option B: the production compiler refuses these options (exit 2), so the mutation
+        # baseline stopped at the first fixture passing one and scored no mutants (14-19 December).
+        # Every fixture in the oracles' directories that passes one must go to the test toolchain.
+        mc = os.path.join(runner.ROOT, "build/capstanc")
+        self.assertEqual(runner.test_toolchain(mc), os.path.join(runner.ROOT, "build/capstanc-test"))
+        routed = 0
+        for d in ("tests/reject", "tests/diagnostics", "tests/runtime", "tests/accept", "tests/io"):
+            for f in sorted(Path(runner.ROOT, d).glob("*.cap")):
+                flags = (runner.expect(str(f), "flags") or "").split()
+                want = runner.test_toolchain(mc) if any(o in flags for o in runner.TEST_OPTIONS) else mc
+                self.assertEqual(runner.compiler_for(mc, flags), want, str(f))
+                routed += want != mc
+        self.assertGreater(routed, 0, "no fixture passes a test option: is the flags syntax unchanged?")
 
     def makefile_variable(self, name):
         text = (Path(runner.ROOT) / "Makefile").read_text().replace("\\\n", " ")
