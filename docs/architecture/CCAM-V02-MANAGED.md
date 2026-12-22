@@ -152,6 +152,14 @@ exactly the digest the build pinned (`CCAM-V02-VALIDATOR.md` §2b); a program's 
 not pinned, and a hand-written document is kept out of production by the toolchain, not the
 validator.
 
+**Sink types (G2-6).** A record may be a sink type: `CSource`, `CChunk`, `Url`, `RelPath`,
+`PathName`, `NetAddress` or `Arg` (SPEC's types that are safe by construction and are not text
+labels; `Html`, `LogText` and `CsvText` are the labels of §4). A sink record is opaque, is
+deeply immutable (its fields are `int`, `bool` or byte strings, or references to records of the
+same module that are themselves deeply immutable; no array or group), is the only descriptor of its kind, and is declared only by a reserved module,
+so only that module's pinned code builds or reads one (`invalid_sink`, `duplicate_sink`). The
+effects that take a sink type (G2-2) accept exactly that descriptor.
+
 **Roles and grants (G2-4b, G2-5).** A function may carry a role: `policy`, `protected` or
 `authorize` (each of the last two naming its policy P), or `test`. A record may be the grant of a
 policy P (SPEC's `Grant<P>`), and a record may be `sensitive`. The validator checks SPEC's
