@@ -2601,17 +2601,22 @@ static void test_gc_generational_policy(void) {
     CHECK(cap_gc.live + cap_gc.threshold <= (budget > cap_gc.live + M ? budget : cap_gc.live + M));
     /* Rule 1 where it matters: with L = 4M (as if the last full collection had found that
        much live) a minor collection leaves far less than B - M old, so the next one comes
-       after exactly what is left of the budget, not after a fixed L. */
+       after exactly what is left of the budget, not after a fixed L. Sized from what earlier
+       tests left live: a stale stack word now and then keeps test_gc_reuse_released's
+       700,000-string list (some 53 MB) alive, more often under the sanitizers, and a last full
+       collection that found more than M is taken as having found four times that. */
     cap_gc_collect();
-    cap_gc.live_at_full = L;
+    size_t L1 = cap_gc.live > M ? 4 * cap_gc.live : L;
+    cap_gc.live_at_full = L1;
     minors = cap_gc.minor_total;
     cap_gc_collect_kind(0);
     CHECK(cap_gc.minor_total == minors + 1);
-    CHECK(cap_gc.live < L);
+    CHECK(cap_gc.live < L1);
     CHECK(cap_gc.threshold == cap_gc_budget(&cap_gc) - cap_gc.live);
     /* Rule 2 through the allocator: the old generation at L + L/4 (the most the old-growth
        rule leaves to a minor) and an allocation that starts a collection. One that keeps
        old + n within B gets a minor collection; one byte more gets a full one. */
+    cap_gc.live_at_full = L;                                /* Rule 2 sets live and since itself */
     size_t room = cap_gc_budget(&cap_gc) - (L + L / 4);    /* 3M: more than M, so no other rule */
     cap_gc.live = L + L / 4;
     cap_gc.since = cap_gc.threshold;

@@ -1,0 +1,295 @@
+// Conformance vectors for CCAM v0.2-M amendment 1, G2-14 part a (approved 14 December 2026,
+// DECISIONS-2026-12-14.md decision 2; linearity checked in v0.2-M, SPEC's linear struct, K1.1):
+// a linear value is released exactly once on every path (moved by a call, a return, a move, a
+// store into a linear record or a variant, or ended by destroy in its module), never left held
+// at a return or overwritten (CWE-772), never released twice (CWE-1341), never used after its
+// release (CWE-672), and never stored in a plain record, an array or a constant.
+import "ccam_m.cap";
+import "ccam_m_eval.cap";
+import "ccam_m_testkit.cap";
+
+string verdict(CCAMMProgram p) {
+    CCAMMValidation v = ccam_m_validate(p);
+    if (v.ok) { return "ok"; }
+    return v.error;
+}
+
+bool fails(CCAMMProgram p, string error, int function, int pc) {
+    CCAMMValidation v = ccam_m_validate(p);
+    return !v.ok && v.error == error && v.function == function && v.pc == pc;
+}
+
+// Module res: a linear record Lease(int id); res.take() gives a new one with id 5;
+// res.give(lease) returns its id and ends it. main's registers: 0 int, 1 ref Lease, 2 bool,
+// 3 ref Lease?. Function indices: 0 main, 1 res.take, 2 res.give. Lease, res.take and res.give
+// are exported, so main may name and call them (review of #1131).
+Prog leases() {
+    Prog g = prog(none_list(), names("int", "ref Lease", "bool", "ref Lease?"), "int");
+    CCAMMDescriptor lease = t_record("Lease");
+    lease.module = "res";
+    lease.exported = true;
+    lease.attributes.push("linear");
+    lease.exported = true;
+    ccam_m_add_field(lease, "int", false);
+    g.p.descriptors.push(lease);
+    CCAMMFunction take = t_function("res.take", names("int", "ref Lease", "", ""), 0, "ref Lease");
+    take.module = "res";
+    take.exported = true;
+    take.instructions.push(ccam_m_const_i(0, 5));
+    take.instructions.push(ccam_m_new_record(1, "Lease", ccam_m_ints1(0)));
+    take.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(take);
+    CCAMMFunction give = t_function("res.give", names("ref Lease", "int", "", ""), 1, "int");
+    give.module = "res";
+    give.exported = true;
+    give.instructions.push(ccam_m_get_field(1, 0, 0));
+    give.instructions.push(ccam_m_op1("destroy", 0));
+    give.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(give);
+    return g;
+}
+
+// main: take a lease, give it back, return its id.
+Prog basic() {
+    Prog g = leases();
+    emit(g, ccam_m_call(1, true, "res.take", ccam_m_ints0()));                  // 0
+    emit(g, ccam_m_call(0, true, "res.give", ccam_m_ints1(1)));                 // 1
+    emit(g, ccam_m_op1("ret", 0));                                              // 2
+    return g;
+}
+
+test "v0.2-M G2-14a: a lease taken and given back once is valid and runs" {
+    Prog g = basic();
+    assert(verdict(g.p) == "ok");
+    assert(halts(run(g.p), 5));
+}
+
+test "v0.2-M G2-14a: kept, overwritten, released twice, used after release" {
+    // Kept past the return (CWE-772).
+    Prog g = basic();
+    g.f.instructions[1] = ccam_m_const_i(0, 0);
+    assert(fails(g.p, "linear_leaked", 0, 2));
+    // Overwritten while held (CWE-772).
+    g = basic();
+    g.f.instructions[1] = ccam_m_call(1, true, "res.take", ccam_m_ints0());
+    assert(fails(g.p, "linear_overwritten", 0, 1));
+    // Given back twice (CWE-1341).
+    g = basic();
+    g.f.instructions.insert(2, ccam_m_call(0, true, "res.give", ccam_m_ints1(1)));
+    assert(fails(g.p, "linear_released_twice", 0, 2));
+    // Read after it was given back (CWE-672).
+    g = basic();
+    g.f.instructions.insert(2, ccam_m_get_field(0, 1, 0));
+    assert(fails(g.p, "linear_use_after_release", 0, 2));
+    // A function that takes a lease must release it: res.give without destroy keeps it.
+    g = basic();
+    g.p.functions[2].instructions[1] = ccam_m_const_i(1, 0);
+    assert(fails(g.p, "linear_leaked", 2, 2));
+}
+
+test "v0.2-M G2-14a: every path agrees, including around a loop" {
+    // Given back on one branch only.
+    Prog g = leases();
+    emit(g, ccam_m_call(1, true, "res.take", ccam_m_ints0()));                  // 0
+    emit(g, ccam_m_const_b(2, true));                                           // 1
+    emit(g, ccam_m_branch(2, 3, 4));                                            // 2
+    emit(g, ccam_m_call(0, true, "res.give", ccam_m_ints1(1)));                 // 3
+    emit(g, ccam_m_const_i(0, 0));                                              // 4
+    emit(g, ccam_m_op1("ret", 0));                                              // 5
+    assert(fails(g.p, "linear_paths_differ", 0, 3));
+    // Given back on both branches: valid.
+    g.f.instructions[4] = ccam_m_call(0, true, "res.give", ccam_m_ints1(1));
+    g.f.instructions[3] = ccam_m_jump(6);
+    g.f.instructions.insert(3, ccam_m_call(0, true, "res.give", ccam_m_ints1(1)));
+    g.f.instructions[2] = ccam_m_branch(2, 3, 5);
+    g.f.instructions[4] = ccam_m_jump(6);
+    assert(verdict(g.p) == "ok");
+    // Given back inside a loop that may run again.
+    g = leases();
+    emit(g, ccam_m_call(1, true, "res.take", ccam_m_ints0()));                  // 0
+    emit(g, ccam_m_const_b(2, true));                                           // 1
+    emit(g, ccam_m_call(0, true, "res.give", ccam_m_ints1(1)));                 // 2
+    emit(g, ccam_m_branch(2, 2, 4));                                            // 3
+    emit(g, ccam_m_op1("ret", 0));                                              // 4
+    assert(fails(g.p, "linear_paths_differ", 0, 3));
+}
+
+test "v0.2-M G2-14a: an optional lease holds nothing on its None branch" {
+    // res.maybe() gives Some(lease); main releases it on the Some branch only.
+    Prog g = leases();
+    CCAMMFunction maybe = t_function("res.maybe", names("ref Lease", "ref Lease?", "", ""), 0, "ref Lease?");
+    maybe.module = "res";
+    maybe.exported = true;
+    maybe.instructions.push(ccam_m_call(0, true, "res.take", ccam_m_ints0()));
+    maybe.instructions.push(ccam_m_op2("some", 1, 0));
+    maybe.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(maybe);
+    emit(g, ccam_m_call(3, true, "res.maybe", ccam_m_ints0()));                 // 0
+    emit(g, ccam_m_branch_none(3, 1, 3));                                       // 1
+    emit(g, ccam_m_const_i(0, 0));                                              // 2 None
+    emit(g, ccam_m_jump(6));                                                    // 3 -> fixed below
+    emit(g, ccam_m_op1("ret", 0));                                              // 4
+    emit(g, ccam_m_op1("ret", 0));                                              // 5
+    g.f.instructions[2] = ccam_m_const_i(0, 0);
+    g.f.instructions[3] = ccam_m_op1("ret", 0);
+    g.f.instructions[1] = ccam_m_branch_none(3, 2, 4);
+    g.f.instructions[4] = ccam_m_op2("unwrap", 1, 3);
+    g.f.instructions[5] = ccam_m_call(0, true, "res.give", ccam_m_ints1(1));
+    emit(g, ccam_m_op1("ret", 0));                                              // 6
+    assert(verdict(g.p) == "ok");
+    assert(halts(run(g.p), 5));
+    // Forgetting it on the Some branch keeps it.
+    g.f.instructions[5] = ccam_m_const_i(0, 1);
+    assert(fails(g.p, "linear_leaked", 0, 6));
+}
+
+test "v0.2-M G2-14a: a variant with a linear member is linear; match_tag moves it" {
+    // MaybeLease = { Lease, NoLease }: the group is linear because a member is.
+    Prog g = leases();
+    g.p.descriptors.push(t_record("NoLease"));
+    g.p.descriptors[g.p.descriptors.len() - 1].module = "res";               // the group's module
+    g.p.descriptors[g.p.descriptors.len() - 1].exported = true;
+    List<string> members = new List<string>();
+    members.push("Lease");
+    members.push("NoLease");
+    CCAMMDescriptor grp = t_group("MaybeLease", members);
+    grp.module = "res";
+    grp.exported = true;
+    g.p.descriptors.push(grp);
+    // Viewing a lease as the group is building the group's value: res does it (G2-4).
+    CCAMMFunction wrap = t_function("res.wrap", names("ref Lease", "ref MaybeLease", "", ""), 1, "ref MaybeLease");
+    wrap.module = "res";
+    wrap.exported = true;
+    wrap.instructions.push(ccam_m_op2("as_group", 1, 0));
+    wrap.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(wrap);
+    g.f.register_types.push("ref MaybeLease");                                 // reg 4
+    g.f.register_types.push("ref NoLease");                                    // reg 5
+    emit(g, ccam_m_call(1, true, "res.take", ccam_m_ints0()));                  // 0
+    emit(g, ccam_m_call(4, true, "res.wrap", ccam_m_ints1(1)));                 // 1
+    emit(g, ccam_m_match_tag(4, members, ccam_m_ints2(1, 5), ccam_m_ints2(3, 5))); // 2
+    emit(g, ccam_m_call(0, true, "res.give", ccam_m_ints1(1)));                 // 3 Lease
+    emit(g, ccam_m_op1("ret", 0));                                              // 4
+    emit(g, ccam_m_const_i(0, 0));                                              // 5 NoLease
+    emit(g, ccam_m_op1("ret", 0));                                              // 6
+    assert(verdict(g.p) == "ok");
+    assert(halts(run(g.p), 5));
+    // The Lease case forgets its lease.
+    g.f.instructions[3] = ccam_m_const_i(0, 1);
+    assert(fails(g.p, "linear_leaked", 0, 4));
+    // Wrapping the same lease twice.
+    g = leases();
+    g.p.descriptors.push(t_record("NoLease"));
+    g.p.descriptors[g.p.descriptors.len() - 1].module = "res";               // the group's module
+    g.p.descriptors[g.p.descriptors.len() - 1].exported = true;
+    g.p.descriptors.push(grp);
+    g.p.functions.push(wrap);
+    g.f.register_types.push("ref MaybeLease");
+    g.f.register_types.push("ref NoLease");
+    emit(g, ccam_m_call(1, true, "res.take", ccam_m_ints0()));
+    emit(g, ccam_m_call(4, true, "res.wrap", ccam_m_ints1(1)));
+    emit(g, ccam_m_call(4, true, "res.wrap", ccam_m_ints1(1)));
+    emit(g, ccam_m_op1("ret", 0));
+    assert(fails(g.p, "linear_released_twice", 0, 2));
+}
+
+test "v0.2-M G2-14a: where a linear value may sit, and destroy" {
+    // A plain record, an array or a constant holding a lease.
+    Prog g = basic();
+    CCAMMDescriptor holder = t_record("Holder");
+    ccam_m_add_field(holder, "ref Lease?", false);
+    g.p.descriptors.push(holder);
+    assert(verdict(g.p) == "linear_stored");
+    g = basic();
+    g.p.descriptors.push(t_array("Leases", "ref Lease"));
+    assert(verdict(g.p) == "linear_stored");
+    // A linear record may hold one; moving it out or in is part b.
+    g = basic();
+    CCAMMDescriptor pair = t_record("Pair");
+    pair.module = "res";
+    pair.exported = true;
+    pair.attributes.push("linear");
+    ccam_m_add_field(pair, "ref Lease", false);
+    g.p.descriptors.push(pair);
+    assert(verdict(g.p) == "ok");
+    CCAMMFunction open = t_function("res.open", names("ref Pair", "ref Lease", "", ""), 1, "ref Lease");
+    open.module = "res";
+    open.exported = true;
+    open.instructions.push(ccam_m_get_field(1, 0, 0));
+    open.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(open);
+    // With part b (G2-14b) the move out is allowed, and the open pair is then kept: leaked.
+    assert(fails(g.p, "linear_leaked", 3, 1));
+    // destroy only in the record's module and only of a linear record.
+    g = basic();
+    g.f.instructions[1] = ccam_m_op1("destroy", 1);
+    g.f.instructions[2] = ccam_m_const_i(0, 0);
+    g.f.instructions.push(ccam_m_op1("ret", 0));
+    assert(fails(g.p, "construction_restricted", 0, 1));
+    g = basic();
+    g.p.descriptors[0].attributes = new List<string>();
+    assert(verdict(g.p) == "type_mismatch");
+    g = basic();
+    g.p.descriptors.push(pair);
+    CCAMMFunction end = t_function("res.end", names("ref Pair", "", "", ""), 1, "void");
+    end.module = "res";
+    end.exported = true;
+    end.instructions.push(ccam_m_op1("destroy", 0));
+    end.instructions.push(ccam_m_instr("ret_void"));
+    g.p.functions.push(end);
+    // Part b: destroying the pair while its lease is still in it is refused (SPEC, CWE-772).
+    assert(fails(g.p, "linear_leaked", 3, 0));
+}
+
+test "v0.2-M G2-14a: an optional that may be none is released by if-let (review of #1136, M1)" {
+    // SPEC's `Lease? x = none; if (let y = x) { give(y); }`: valid.
+    Prog g = leases();
+    emit(g, ccam_m_op1("const_none", 3));                                       // 0 x = none
+    emit(g, ccam_m_branch_none(3, 2, 4));                                       // 1 if (let ...)
+    emit(g, ccam_m_const_i(0, 0));                                              // 2 None
+    emit(g, ccam_m_op1("ret", 0));                                              // 3
+    emit(g, ccam_m_op2("unwrap", 1, 3));                                        // 4 Some: y
+    emit(g, ccam_m_call(0, true, "res.give", ccam_m_ints1(1)));                 // 5
+    emit(g, ccam_m_op1("ret", 0));                                              // 6
+    assert(verdict(g.p) == "ok");
+    assert(halts(run(g.p), 0));
+    // A linear optional parameter is the same: the callee tests it and releases what it holds.
+    CCAMMFunction drop = t_function("res.drop", names("ref Lease?", "ref Lease", "int", ""), 1, "int");
+    drop.module = "res";
+    drop.exported = true;
+    drop.instructions.push(ccam_m_branch_none(0, 1, 3));
+    drop.instructions.push(ccam_m_const_i(2, 0));
+    drop.instructions.push(ccam_m_op1("ret", 2));
+    drop.instructions.push(ccam_m_op2("unwrap", 1, 0));
+    drop.instructions.push(ccam_m_op1("destroy", 1));
+    drop.instructions.push(ccam_m_const_i(2, 1));
+    drop.instructions.push(ccam_m_op1("ret", 2));
+    g.p.functions.push(drop);
+    assert(verdict(g.p) == "ok");
+    // Refused: left untested at the return; overwritten; joined with a held value.
+    Prog k = leases();
+    emit(k, ccam_m_op1("const_none", 3));
+    emit(k, ccam_m_const_i(0, 0));
+    emit(k, ccam_m_op1("ret", 0));
+    assert(fails(k.p, "linear_leaked", 0, 2));
+    k = leases();
+    emit(k, ccam_m_op1("const_none", 3));                                       // 0
+    emit(k, ccam_m_call(1, true, "res.take", ccam_m_ints0()));                  // 1
+    emit(k, ccam_m_op2("some", 3, 1));                                          // 2
+    emit(k, ccam_m_op1("ret", 0));                                              // 3
+    assert(fails(k.p, "linear_overwritten", 0, 2));
+    k = leases();
+    emit(k, ccam_m_const_b(2, true));                                           // 0
+    emit(k, ccam_m_branch(2, 2, 5));                                            // 1
+    emit(k, ccam_m_call(1, true, "res.take", ccam_m_ints0()));                  // 2
+    emit(k, ccam_m_op2("some", 3, 1));                                          // 3
+    emit(k, ccam_m_jump(6));                                                    // 4
+    emit(k, ccam_m_op1("const_none", 3));                                       // 5
+    emit(k, ccam_m_branch_none(3, 7, 9));                                       // 6
+    emit(k, ccam_m_const_i(0, 0));                                              // 7
+    emit(k, ccam_m_op1("ret", 0));                                              // 8
+    emit(k, ccam_m_op2("unwrap", 1, 3));                                        // 9
+    emit(k, ccam_m_call(0, true, "res.give", ccam_m_ints1(1)));                 // 10
+    emit(k, ccam_m_op1("ret", 0));                                              // 11
+    assert(fails(k.p, "linear_paths_differ", 0, 4));
+}

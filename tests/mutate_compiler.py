@@ -305,9 +305,24 @@ def oracles(mc, d):
         raise OSError(f"no test toolchain beside {mc}: {test_toolchain(mc)}")
     for f in sorted(glob.glob(os.path.join(ROOT, "tests/reject/*.cap")) + glob.glob(os.path.join(ROOT, "tests/diagnostics/*.cap"))):
         flags = (expect(f, "flags") or "").split()
-        r = run([compiler_for(mc, flags), "build", "-o", out] + flags + [f])
+        # Run from the repository with the test's relative path, as tests/snapshots.py runs it.
+        r = run([os.path.abspath(compiler_for(mc, flags)), "build", "-o", out] + flags + [os.path.relpath(f, ROOT)], cwd=ROOT)
         if r is None or r.returncode != 1 or expect(f, "expect") not in r.stdout.decode(errors="replace"):
             return f"{os.path.relpath(f, ROOT)} no longer rejected as expected"
+        # Its complete output, as tests/snapshots.py compares it: any other message changed.
+        snap = f[:-4] + ".err"
+        if os.path.exists(snap):
+            with open(snap, encoding="utf-8") as g:
+                if (r.stdout + r.stderr).decode("utf-8", errors="replace") != g.read():
+                    return f"{os.path.relpath(f, ROOT)} prints other than its snapshot"
+    # Fixtures the language's other corpora cannot hold: programs on which the parser and
+    # spec/grammar.ebnf disagree today (tests/spec/grammar_test.py would flag them as reject
+    # tests), each with its complete expected output.
+    for f in sorted(glob.glob(os.path.join(ROOT, "tests/mutation/fixtures/*.cap"))):
+        r = run([os.path.abspath(mc), "build", "-o", out, os.path.relpath(f, ROOT)], cwd=ROOT)
+        with open(f[:-4] + ".err", encoding="utf-8") as g:
+            if r is None or r.returncode != 1 or (r.stdout + r.stderr).decode("utf-8", errors="replace") != g.read():
+                return f"{os.path.relpath(f, ROOT)} prints other than its .err file"
     # Production refuses the test options (option B): exit 2, and no output written.
     probe = os.path.join(ROOT, "tests/accept/basics.cap")
     for o in TEST_OPTIONS:
@@ -338,6 +353,39 @@ def oracles(mc, d):
     r = run([mc, "check", many])
     if r is None or r.stdout.decode(errors="replace").count(": error: ") != 1:
         return "too-deep nesting no longer stops parsing with one error"
+    # import std names the standard library, and without its directory is refused as such (not
+    # read as a file named std). An oracle rather than a reject test: the language server gives
+    # its own remedy in the message, so tests/lsp/sessions.py could not agree on it.
+    with open(many, "w") as fh:
+        fh.write('import std "list";\nint main() { return 0; }\n')
+    r = run([mc, "check", many])
+    if r is None or r.returncode != 1 or "error: import std needs the standard library's directory: run through bin/capstan, or pass --stdlib DIR" not in r.stdout.decode(errors="replace"):
+        return "import std without --stdlib is no longer refused as such"
+    # Statement blocks nested as deep as the limit allows (tests/reject/nesting_blocks_limit.cap has
+    # one more, which is refused); checked only, since C compilers limit bracket nesting themselves.
+    with open(many, "w") as fh:
+        fh.write("int main() {\n    int x = 0;\n    " + "{ " * 997 + "x += 1;" + " }" * 997 + "\n    println(int_to_str(x));\n    return 0;\n}\n")
+    r = run([mc, "check", many])
+    if r is None or r.returncode != 0:
+        return "997 nested statement blocks are no longer accepted"
+    # The total token budget (MAX_TOTAL_TOKENS, 500,000): 249,995 empty blocks in main() are the
+    # most that fit; one more is refused with one error at the first token over, and so are ten
+    # more (the budget is spent once, not reported for every later token).
+    for k, want in ((249995, ""), (249996, "many.cap:3:11: error[CWE-400]: import graph exceeds total token budget (limit 500000)\n"),
+                    (250005, "many.cap:2:499996: error[CWE-400]: import graph exceeds total token budget (limit 500000)\n")):
+        with open(many, "w") as fh:
+            fh.write("int main() {\n" + "{}" * k + "\nreturn 0; }\n")
+        r = run([mc, "check", many])
+        got = "".join(l + "\n" for l in r.stdout.decode(errors="replace").splitlines() if ": error" in l) if r else None
+        if r is None or r.returncode != (1 if want else 0) or (got or "").replace(many, "many.cap") != want:
+            return f"the total token budget no longer stops {k} empty blocks as before"
+    # The budget spent on an html"..." literal's hole token: the error names the hole's '{'.
+    with open(many, "w") as fh:
+        fh.write("int main() {\n" + "{}" * 249990 + "\nint a = 0;\nHtml<Flow> h = html\"<p>{1}</p>\";\nreturn a; }\n")
+    r = run([mc, "check", many])
+    got = "".join(l + "\n" for l in r.stdout.decode(errors="replace").splitlines() if ": error" in l) if r else None
+    if r is None or (got or "").replace(many, "many.cap") != "many.cap:4:24: error[CWE-400]: import graph exceeds total token budget (limit 500000)\n":
+        return "the total token budget no longer stops at an html literal's hole where it did"
     for f in sorted(glob.glob(os.path.join(ROOT, "tests/runtime/*.cap"))):
         flags = (expect(f, "flags") or "").split()
         r = run([compiler_for(mc, flags), "build", "-o", out] + flags + [f])

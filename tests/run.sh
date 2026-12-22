@@ -10,6 +10,7 @@
 #   unit         runtime unit tests (published crypto vectors, collections, validators, GC)
 #   reject       vulnerable programs that must not compile, each with its CWE
 #   diagnostics  ordinary errors with their exact messages
+#   snapshots    the complete output of every reject and diagnostics test (tests/snapshots.py)
 #   recovery     every independent syntax error in a file is reported in one run
 #   runtime      programs that must stop safely with the named CWE
 #   ranges       checks the range analysis proves unnecessary: exact counts, and the same
@@ -634,21 +635,21 @@ fi
 
 
 section "Capstan-native verification: CCAM v0.2 scratch reservation arithmetic prototype"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_memory_reservation.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_memory_reservation.cap" 2>&1)"; then
   ok "CCAM scratch reservation arithmetic, alignment, capacity and failure atomicity"
 else
   bad "CCAM scratch reservation arithmetic prototype" "$out"
 fi
 
 section "Capstan-native verification: CCAM v0.2 scratch region lifecycle model"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_memory_region_model.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_memory_region_model.cap" 2>&1)"; then
   ok "CCAM region admission, ownership, generation invalidation, bounded views and failure atomicity"
 else
   bad "CCAM scratch region lifecycle model" "$out"
 fi
 
 section "Capstan-native verification: CCAM v0.2 bounded multi-region byte store"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_memory_store_model.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_memory_store_model.cap" 2>&1)"; then
   ok "CCAM bounded region table, aggregate admission, byte storage, typed scalar access and lifecycle"
 else
   bad "CCAM multi-region byte store model" "$out"
@@ -660,14 +661,14 @@ else
 fi
 
 section "Capstan-native verification: CCAM v0.2 region-capability CFG lifecycle validator"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_memory_flow_validator.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_memory_flow_validator.cap" 2>&1)"; then
   ok "CCAM bounded region lifecycle dataflow, linear overwrite, CFG joins and return checks"
 else
   bad "CCAM region-capability CFG lifecycle validator" "$out"
 fi
 
 section "Capstan-native verification: CCAM v0.2 frame-unwind cleanup model"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_memory_unwind_model.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_memory_unwind_model.cap" 2>&1)"; then
   ok "CCAM frame-exit cleanup, full-capacity wiping, owner isolation and failure-atomic accounting"
 else
   bad "CCAM frame-unwind cleanup model" "$out"
@@ -681,13 +682,13 @@ else
 fi
 
 section "Capstan-native verification: CCAM v0.2-M validator (managed profile)"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m.cap" "$ROOT/verification/ccam_m_validate_tests.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m.cap" "$ROOT/verification/ccam_m_validate_tests.cap" 2>&1)"; then
   ok "v0.2-M descriptors, register types, closed instructions, entry and manifest, undecided constructs rejected"
 else
   bad "CCAM v0.2-M validator" "$out"
 fi
 for probe in validated resolved; do
-  if out="$( "$C" check "$ROOT/verification/ccam_m_forge_${probe}_probe.cap" 2>&1)"; then
+  if out="$( "$ROOT/tests/ccam_m.sh" check "$ROOT/verification/ccam_m_forge_${probe}_probe.cap" 2>&1)"; then
     bad "v0.2-M ${probe} program opacity" "an importing module built or changed a ${probe} program"
   elif grep -qF "error[CAP-PRIVATE]" <<<"$out" && ! grep -F "error[" <<<"$out" | grep -qvF "error[CAP-PRIVATE]"; then
     ok "v0.2-M ${probe} program cannot be built, read or changed outside the validator"
@@ -700,27 +701,80 @@ if out="$($PY "$ROOT/tests/test_ccam_m_schema.py" 2>&1)"; then
 else
   bad "CCAM v0.2-M schema" "$out"
 fi
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m.cap" "$ROOT/verification/ccam_m_eval.cap" "$ROOT/verification/ccam_m_v01.cap" "$ROOT/verification/ccam_m_eval_tests.cap" 2>&1)"; then
+if out="$($PY "$ROOT/tests/test_ccam_m_fragment.py" 2>&1)"; then
+  ok "v0.2-M canonical fragment (G2-4c) reproduced by an independent encoder"
+else
+  bad "CCAM v0.2-M canonical fragment encoding" "$out"
+fi
+if out="$($PY "$ROOT/tests/test_ccam_m_production_boundary.py" 2>&1)"; then
+  ok "v0.2-M production boundary (Q-M1 layer 1): no production module builds or loads a document"
+else
+  bad "CCAM v0.2-M production boundary" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m.cap" "$ROOT/verification/ccam_m_eval.cap" "$ROOT/verification/ccam_m_v01.cap" "$ROOT/verification/ccam_m_eval_tests.cap" 2>&1)"; then
   ok "v0.2-M evaluator: records, arrays, byte strings, optionals, effects and trace, heap envelope, determinism, v0.1 programs unchanged (M-SUB-01)"
 else
   bad "CCAM v0.2-M evaluator" "$out"
 fi
-if out="$( "$C" check "$ROOT/verification/ccam_m_forge_machine_probe.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" check "$ROOT/verification/ccam_m_forge_machine_probe.cap" 2>&1)"; then
   bad "v0.2-M machine opacity" "an importing module built or changed a machine"
 elif grep -qF "error[CAP-PRIVATE]" <<<"$out" && ! grep -F "error[" <<<"$out" | grep -qvF "error[CAP-PRIVATE]"; then
   ok "v0.2-M machine cannot be built, read or changed outside the evaluator"
 else
   bad "v0.2-M machine opacity" "$out"
 fi
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m_heap_tests.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_heap_tests.cap" 2>&1)"; then
   ok "v0.2-M heap: collection unobservable (M-GC-01), envelope, wiping log, charge comparison between two programs"
 else
   bad "CCAM v0.2-M heap and charges" "$out"
 fi
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m_label_tests.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_label_tests.cap" 2>&1)"; then
   ok "v0.2-M independent label checker (M-LABEL-01) and secret confinement and wiping (M-SECRET-01)"
 else
   bad "CCAM v0.2-M labels and secrets" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g1_tests.cap" 2>&1)"; then
+  ok "v0.2-M amendment 1 group 1: variant groups (as_group, exhaustive match_tag), unbox, write-once globals"
+else
+  bad "CCAM v0.2-M amendment 1 group 1" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_restrict_tests.cap" 2>&1)"; then
+  ok "v0.2-M amendment 1 G2-4a: construction and read restrictions derived from modules, opaque/linear attributes, private fields and private constants"
+else
+  bad "CCAM v0.2-M G2-4a restrictions" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_roles_tests.cap" 2>&1)"; then
+  ok "v0.2-M amendment 1 G2-4b and G2-5: roles and grants, sensitive records, policies that do not act, ref_same"
+else
+  bad "CCAM v0.2-M G2-4b roles and grants" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_modules_tests.cap" 2>&1)"; then
+  ok "v0.2-M amendment 1 G2-4c: module names, reserved modules refused unless pinned by content, canonical fragments"
+else
+  bad "CCAM v0.2-M G2-4c module pins" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_sinks_tests.cap" 2>&1)"; then
+  ok "v0.2-M amendment 1 G2-6a: sink types are opaque immutable records declared only by pinned modules"
+else
+  bad "CCAM v0.2-M G2-6a sink types" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_linear_tests.cap" 2>&1)"; then
+  ok "v0.2-M amendment 1 G2-14a: linear values released exactly once on every path (CWE-772, CWE-1341, CWE-672)"
+else
+  bad "CCAM v0.2-M G2-14a linearity" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_linear_b_tests.cap" 2>&1)"; then
+  ok "v0.2-M amendment 1 G2-14b: linear fields moved out and back (open records), variant payloads, borrowed parameters"
+else
+  bad "CCAM v0.2-M G2-14b linear fields and borrowing" "$out"
+fi
+pins_vec="$ROOT/build/ccam_pins_vectors.cap"
+if ! out="$($PY "$ROOT/tools/privileged_table.py" "$ROOT/build/ccam_pins_vectors_unused.cap" --compiler "$ROOT/compiler/main.cap" --seachest-tests "$ROOT/tests/seachest/api/api_test.cap" --seachest-test-services "$ROOT/tests/aldis/p4_kat.cap" --ccam-out "$pins_vec" --ccam-fragment-pins "$ROOT/tests/ccam/fragment-pins.txt" --ccam-test-toolchain 2>&1)"; then
+  bad "CCAM v0.2-M G2-4c pinned-fragment table" "$out"
+elif out="$( CCAM_PINS="$pins_vec" "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_pinned_tests.cap" 2>&1)"; then
+  ok "v0.2-M amendment 1 G2-4c and G2-6a: a pinned module validates only with exactly its pinned fragment; its sink type is built only there"
+else
+  bad "CCAM v0.2-M G2-4c pinned fragments" "$out"
 fi
 
 section "Capstan-native verification: Bosun bounded storage kernel"
@@ -1167,7 +1221,8 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lex
     # subset lacks. --direct and --direct-aggregate, whose images always exit 0, exist only in
     # capstan-test: the production CLI refuses them with status 2 and writes nothing.
     mkdir -p "$tmp/nstatus"; lsfail=""
-    for v in "256:n = 256:101" "-1:n = 0 - 1:101" "2^32:n = 4294967296:101" "255:n = 255:255" "0:n = 0:0"; do
+    # INT_MAX too (from #1139's G2-17 vectors, which main's check made redundant otherwise).
+    for v in "256:n = 256:101" "-1:n = 0 - 1:101" "2^32:n = 4294967296:101" "INT_MAX:n = 9223372036854775807:101" "255:n = 255:255" "0:n = 0:0"; do
       label="${v%%:*}"; rest="${v#*:}"; assign="${rest%%:*}"; want="${rest#*:}"
       printf 'int main() {\n    int n = 7;\n    for (int i = 0; i < 2; i += 1) { %s; }\n    println("before");\n    return n;\n}\n' "$assign" >"$tmp/nstatus/s.cap"
       rm -f "$tmp/nstatus/s"
@@ -1188,7 +1243,7 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lex
       if [[ $code -ne 2 || -e "$tmp/nstatus/d" ]] || ! grep -q "only in the test toolchain" "$tmp/nstatus/d.out"; then lsfail="$lsfail production($mode)=$code"; fi
     done
     if [[ -z "$lsfail" ]]; then
-      ok "capstan native (assembler path): main returning 256, -1 or 2^32 stops with CWE-681 (status 101), 255 and 0 pass; literal statuses and exit() refused; --direct modes only in capstan-test"
+      ok "capstan native (assembler path): main returning 256, -1, 2^32 or INT_MAX stops with CWE-681 (status 101), 255 and 0 pass; literal statuses and exit() refused; --direct modes only in capstan-test"
     else bad "capstan native exit status" "wrong for:$lsfail"; fi
 
     if "$ROOT/bin/capstan" native --root "$ROOT" "$ROOT/tests/fixtures/native_reject_parent_import.cap" -o "$tmp/rejected-native" >"$tmp/native-import.out" 2>&1; then
@@ -1432,6 +1487,10 @@ expect_reject() {   # dir label
 }
 section "reject: vulnerabilities rejected at compile time"; expect_reject reject
 section "diagnostics: ordinary errors"; expect_reject diagnostics
+section "snapshots: the complete output of every reject and diagnostics test"
+# Each test's `// expect:` line names one message; its .err file holds all the compiler prints
+# for it, so an added, dropped or reworded second message fails too (tests/snapshots.py).
+if out="$($PY "$ROOT/tests/snapshots.py" check "$C" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "snapshots" "$out"; fi
 
 section "stage 0 refuses what the compiler refuses: calls of policies and policies as values (decision 4)"
 # Stage 0 has no checker, but a call of a policy or a policy used as a value would run in the
