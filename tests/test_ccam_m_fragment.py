@@ -58,7 +58,7 @@ def fragment(module, descriptors, functions) -> bytes:
     functions = sorted(functions, key=lambda f: f["name"].encode())
     out += u32(len(functions))
     for f in functions:
-        out += s(f["name"]) + boolean(f["exported"]) + s(f["role"]) + s(f["policy"]) + strs(f["register_types"]) + i64(f["parameter_count"])
+        out += s(f["name"]) + boolean(f["exported"]) + s(f["role"]) + s(f["policy"]) + ints(f["borrowed"]) + strs(f["register_types"]) + i64(f["parameter_count"])
         out += s(f["return_type"]) + u32(len(f["instructions"])) + b"".join(f["instructions"])
     return out
 
@@ -74,15 +74,15 @@ class FragmentPins(unittest.TestCase):
                  "fields": [{"type": "int", "mutable": False, "private_to": ""}], "element": "", "members": []}
         secret = {"kind": "record", "name": "Secret", "exported": False, "attributes": [], "grant_of": "", "sink": "",
                   "fields": [{"type": "int", "mutable": False, "private_to": ""}], "element": "", "members": []}
-        make = {"name": "make", "exported": True, "role": "", "policy": "", "register_types": ["int", "ref Token"],
+        make = {"name": "make", "exported": True, "role": "", "policy": "", "borrowed": [], "register_types": ["int", "ref Token"],
                 "parameter_count": 0, "return_type": "ref Token",
                 "instructions": [instr("const_i", [0], imm=41),
                                  instr("new_record", [1], name="Token", args=[0]),
                                  instr("ret", [1])]}
-        value = {"name": "value", "exported": True, "role": "", "policy": "", "register_types": ["ref Token", "int"],
+        value = {"name": "value", "exported": True, "role": "", "policy": "", "borrowed": [], "register_types": ["ref Token", "int"],
                  "parameter_count": 1, "return_type": "int",
                  "instructions": [instr("get_field", [1, 0], imm=0), instr("ret", [1])]}
-        hidden = {"name": "hidden", "exported": False, "role": "", "policy": "", "register_types": ["int", "ref Secret"],
+        hidden = {"name": "hidden", "exported": False, "role": "", "policy": "", "borrowed": [], "register_types": ["int", "ref Secret"],
                   "parameter_count": 0, "return_type": "int",
                   "instructions": [instr("const_i", [0], imm=5),
                                    instr("new_record", [1], name="Secret", args=[0]),
