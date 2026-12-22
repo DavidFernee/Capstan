@@ -45,8 +45,9 @@ export struct CCAMMDescriptor {
     string kind;
     string name;
     // G2-4: the module that declares it, and its attributes: "opaque" on a record or a variant
-    // group (an opaque enum); "sensitive" on a record (G2-4b); "linear" on a record, refused as
-    // undecided:G2-14 until linearity is checked; "lockable" refused as undecided:G3-4.
+    // group (an opaque enum); "sensitive" on a record (G2-4b); "linear" on a record, whose values
+    // the validator checks are released exactly once (G2-14); "lockable" refused as
+    // undecided:G3-4.
     string module;
     // Review of #1131 (blocking 1): whether another module may name it in a type. False is
     // private, as in the source, where a declaration without `export` is private to its file
@@ -683,10 +684,6 @@ bool ccam_m_validate_descriptors(CCAMMCheck c, CCAMMProgram p, Map<int> names, L
         for (int a = 0; a < d.attributes.len(); a += 1) {
             string at = d.attributes[a];
             if (at == "lockable") { return ccam_m_fail(c, "undecided:G3-4"); }
-            // Review of #1131, B1: construction alone does not make a value linear; a linear
-            // value could still be copied, dropped, put in an array or held in a constant. Refused
-            // until the linearity analysis (G2-14) lands.
-            if (at == "linear") { return ccam_m_fail(c, "undecided:G2-14"); }
             bool known = false;
             if (at == "opaque" && !opaque_attr && kind != CCAM_M_DESC_ARRAY) {
                 opaque_attr = true;
@@ -1001,6 +998,20 @@ bool ccam_m_validate_instruction(CCAMMCheck c, CCAMMResolved r, CCAMMRFunction f
         if (!ccam_m_regs_ok(c, f, g)) { return false; }
         if (f.return_type.kind == CCAM_M_VOID) { return ccam_m_fail(c, "return_type"); }
         return ccam_m_is(c, f, g[0], f.return_type);
+    }
+    if (op == "destroy") {
+        // G2-14a: ends a linear record's value without code (SPEC's destroy), only in the
+        // record's module, and not while a linear field may still hold a value (part b).
+        if (!ccam_m_shape(c, ins, 1, false, 0, false, false, false)) { return false; }
+        if (!ccam_m_regs_ok(c, f, g)) { return false; }
+        int d = ccam_m_ref_of(c, r.descs, f.types[g[0]], CCAM_M_DESC_RECORD);
+        if (d < 0) { return false; }
+        if (!r.descs[d].is_linear) { return ccam_m_fail(c, "type_mismatch"); }
+        if (f.module != r.descs[d].module) { return ccam_m_fail(c, "construction_restricted"); }
+        for (int k = 0; k < r.descs[d].field_types.len(); k += 1) {
+            if (ccam_m_linear_type(r.descs, r.descs[d].field_types[k])) { return ccam_m_fail(c, "undecided:G2-14b"); }
+        }
+        return true;
     }
     if (op == "ret_void") {
         if (!ccam_m_shape(c, ins, 0, false, 0, false, false, false)) { return false; }
@@ -2371,6 +2382,239 @@ bool ccam_m_validate_modules(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Linearity (amendment 1, G2-14 part a; SPEC's linear struct, K1.1).
+
+// Whether a register of type t holds a linear value: a reference (optional or not) to a linear
+// record, or to a variant group with a linear member (SPEC: a value that contains a linear
+// value is itself linear).
+export bool ccam_m_linear_type(List<CCAMMDesc> descs, CCAMMType t) {
+    if (t.kind != CCAM_M_REF) { return false; }
+    CCAMMDesc d = descs[t.desc];
+    if (d.kind == CCAM_M_DESC_RECORD) { return d.is_linear; }
+    if (d.kind == CCAM_M_DESC_GROUP) {
+        for (int k = 0; k < d.members.len(); k += 1) {
+            if (descs[d.members[k]].is_linear) { return true; }
+        }
+    }
+    return false;
+}
+
+// Where a linear value may sit (SPEC): a register, or a field of a linear record. Never a field
+// of a plain record, an array cell or a constant (the globals record is not linear).
+bool ccam_m_validate_linear_storage(CCAMMCheck c, List<CCAMMDesc> descs) {
+    for (int i = 0; i < descs.len(); i += 1) {
+        CCAMMDesc d = descs[i];
+        if (d.kind == CCAM_M_DESC_RECORD && !d.is_linear) {
+            for (int f = 0; f < d.field_types.len(); f += 1) {
+                if (ccam_m_linear_type(descs, d.field_types[f])) { return ccam_m_fail(c, "linear_stored"); }
+            }
+        }
+        if (d.kind == CCAM_M_DESC_ARRAY && ccam_m_linear_type(descs, d.element)) {
+            return ccam_m_fail(c, "linear_stored");
+        }
+    }
+    return true;
+}
+
+// One step of the analysis: the instruction's effect on which linear registers hold a value
+// (1) or none (0), and the state it hands each successor.
+export struct CCAMMLinStep {
+    bool ok;
+    string error;
+    List<int> succ;
+    List<List<int>> states;
+}
+
+CCAMMLinStep ccam_m_lin_fail(string e) {
+    return new CCAMMLinStep{ok: false, error: e, succ: new List<int>(), states: new List<List<int>>()};
+}
+
+List<int> ccam_m_lin_copy(List<int> l) {
+    List<int> o = new List<int>();
+    for (int i = 0; i < l.len(); i += 1) { o.push(l[i]); }
+    return o;
+}
+
+// Consuming a register: its value moves (a call argument, a return, a move, a store into a
+// linear record or a variant, as_group, some, unwrap, match_tag, destroy). Consuming an empty
+// one releases twice (CWE-1341).
+// States: 0 holds nothing; 1 holds a value; 2 holds an optional that may be none (after
+// const_none, or a linear optional parameter; review of #1136, M1): branch_none and unwrap
+// accept it, as SPEC's `Lease? x = none; if (let y = x) { ... }` does.
+string ccam_m_lin_use(List<bool> lt, List<int> l, int r) {
+    if (!lt[r]) { return ""; }
+    if (l[r] == 0) { return "linear_released_twice"; }
+    l[r] = 0;
+    return "";
+}
+
+// Borrowing a register: reading it without moving its value (get_field of a plain field,
+// set_field of a plain field, branch_none's test, ref_same). Borrowing an empty one uses a value
+// after its release (CWE-672).
+string ccam_m_lin_borrow(List<bool> lt, List<int> l, int r) {
+    if (lt[r] && l[r] == 0) { return "linear_use_after_release"; }
+    return "";
+}
+
+// Writing a register that still holds a value would lose it (CWE-772).
+string ccam_m_lin_def(List<bool> lt, List<int> l, int r, int now) {
+    if (!lt[r]) { return ""; }
+    if (l[r] != 0) { return "linear_overwritten"; }
+    l[r] = now;
+    return "";
+}
+
+CCAMMLinStep ccam_m_lin_transfer(CCAMMResolved r, CCAMMRFunction f, List<bool> lt, int pc, List<int> in) {
+    CCAMMInstr ins = f.instructions[pc];
+    string op = ins.op;
+    List<int> g = ins.regs;
+    List<int> l = ccam_m_lin_copy(in);
+    List<int> succ = ccam_m_successors(f, pc);
+    CCAMMLinStep st = new CCAMMLinStep{ok: true, error: "", succ: new List<int>(), states: new List<List<int>>()};
+    string e = "";
+    bool handled = true;
+    if (op == "move" || op == "as_group" || op == "some" || op == "unwrap") {
+        // A move keeps the state (an optional that may be none stays one); the others make a
+        // value that is held.
+        int now = 1;
+        if (op == "move" && lt[g[1]]) { now = l[g[1]]; }
+        e = ccam_m_lin_use(lt, l, g[1]);
+        if (e == "") { e = ccam_m_lin_def(lt, l, g[0], now); }
+    } else if (op == "call" || op == "new_record") {
+        for (int a = 0; a < ins.args.len() && e == ""; a += 1) { e = ccam_m_lin_use(lt, l, ins.args[a]); }
+        if (e == "" && g.len() > 0) { e = ccam_m_lin_def(lt, l, g[0], 1); }
+    } else if (op == "ret") {
+        e = ccam_m_lin_use(lt, l, g[0]);
+    } else if (op == "destroy") {
+        e = ccam_m_lin_use(lt, l, g[0]);
+    } else if (op == "const_none") {
+        e = ccam_m_lin_def(lt, l, g[0], 2);
+    } else if (op == "get_field" || op == "set_field") {
+        int obj = g[1];
+        int val = g[0];
+        if (op == "set_field") {
+            obj = g[0];
+            val = g[1];
+        }
+        int d = f.types[obj].desc;
+        // Moving a linear field out of a record, or into one, is part b (G2-14b).
+        if (ccam_m_linear_type(r.descs, r.descs[d].field_types[ins.imm])) { return ccam_m_lin_fail("undecided:G2-14b"); }
+        e = ccam_m_lin_borrow(lt, l, obj);
+    } else if (op == "ref_same") {
+        e = ccam_m_lin_borrow(lt, l, g[1]);
+        if (e == "") { e = ccam_m_lin_borrow(lt, l, g[2]); }
+    } else if (op == "branch_none") {
+        e = ccam_m_lin_borrow(lt, l, g[0]);
+        if (e != "") { return ccam_m_lin_fail(e); }
+        // On the None branch the optional holds nothing to release; on the Some branch it holds
+        // a value.
+        List<int> empty = ccam_m_lin_copy(l);
+        if (lt[g[0]]) {
+            empty[g[0]] = 0;
+            l[g[0]] = 1;
+        }
+        st.succ.push(ins.targets[0]);
+        st.states.push(empty);
+        st.succ.push(ins.targets[1]);
+        st.states.push(l);
+        return st;
+    } else if (op == "match_tag") {
+        e = ccam_m_lin_use(lt, l, g[0]);
+        if (e != "") { return ccam_m_lin_fail(e); }
+        for (int k = 0; k < ins.targets.len(); k += 1) {
+            List<int> s = ccam_m_lin_copy(l);
+            string d = ccam_m_lin_def(lt, s, ins.args[k], 1);
+            if (d != "") { return ccam_m_lin_fail(d); }
+            st.succ.push(ins.targets[k]);
+            st.states.push(s);
+        }
+        return st;
+    } else {
+        handled = false;
+    }
+    if (!handled) {
+        // Every other instruction takes no linear operand (effects included: no linear value
+        // leaves the program).
+        for (int k = 0; k < g.len(); k += 1) {
+            if (lt[g[k]]) { return ccam_m_lin_fail("linear_misuse"); }
+        }
+        for (int k = 0; k < ins.args.len(); k += 1) {
+            if (lt[ins.args[k]]) { return ccam_m_lin_fail("linear_misuse"); }
+        }
+    }
+    if (e != "") { return ccam_m_lin_fail(e); }
+    // Leaving the function: nothing may still hold a value (CWE-772).
+    if (op == "ret" || op == "ret_void") {
+        for (int k = 0; k < l.len(); k += 1) {
+            if (l[k] != 0) { return ccam_m_lin_fail("linear_leaked"); }
+        }
+    }
+    for (int k = 0; k < succ.len(); k += 1) {
+        st.succ.push(succ[k]);
+        st.states.push(ccam_m_lin_copy(l));
+    }
+    return st;
+}
+
+// G2-14a: every linear value is released exactly once on every path. A value is released by
+// moving it; a function's linear parameters start held; at every join the paths must agree
+// (released on one branch but not another, or in a loop that may run again, is refused); and
+// nothing is held at a return.
+bool ccam_m_validate_linearity(CCAMMCheck c, CCAMMResolved r) {
+    for (int fi = 0; fi < r.functions.len(); fi += 1) {
+        CCAMMRFunction f = r.functions[fi];
+        List<bool> lt = new List<bool>();
+        bool any = false;
+        for (int k = 0; k < f.types.len(); k += 1) {
+            bool x = ccam_m_linear_type(r.descs, f.types[k]);
+            lt.push(x);
+            if (x) { any = true; }
+        }
+        if (!any) { continue; }
+        c.function = fi;
+        int n = f.instructions.len();
+        List<bool> visited = new List<bool>(n, false);
+        List<List<int>> at = new List<List<int>>();
+        for (int pc = 0; pc < n; pc += 1) { at.push(new List<int>()); }
+        List<int> start = new List<int>();
+        for (int k = 0; k < f.types.len(); k += 1) {
+            if (lt[k] && k < f.parameter_count) {
+                if (f.types[k].optional) { start.push(2); } else { start.push(1); }
+            } else {
+                start.push(0);
+            }
+        }
+        at[0] = start;
+        visited[0] = true;
+        List<int> work = new List<int>();
+        work.push(0);
+        int next = 0;
+        while (next < work.len()) {
+            int pc = work[next];
+            next += 1;
+            c.pc = pc;
+            CCAMMLinStep st = ccam_m_lin_transfer(r, f, lt, pc, at[pc]);
+            if (!st.ok) { return ccam_m_fail(c, st.error); }
+            for (int k = 0; k < st.succ.len(); k += 1) {
+                int t = st.succ[k];
+                if (!visited[t]) {
+                    visited[t] = true;
+                    at[t] = st.states[k];
+                    work.push(t);
+                } else {
+                    for (int q = 0; q < lt.len(); q += 1) {
+                        if (at[t][q] != st.states[k][q]) { return ccam_m_fail(c, "linear_paths_differ"); }
+                    }
+                }
+            }
+        }
+    }
+    c.function = -1;
+    c.pc = -1;
+    return true;
+}
+
+// ---------------------------------------------------------------------------------------------
 // Whole program.
 
 export CCAMMValidation ccam_m_validate(CCAMMProgram p) {
@@ -2571,6 +2815,9 @@ bool ccam_m_validate_program(CCAMMCheck c, CCAMMProgram p, CCAMMResolved r) {
         c.pc = -1;
         if (!ccam_m_validate_flow(c, f)) { return false; }
     }
+    // Linearity (G2-14a): where linear values may sit, and that each is released exactly once.
+    if (!ccam_m_validate_linear_storage(c, r.descs)) { return false; }
+    if (!ccam_m_validate_linearity(c, r)) { return false; }
     // Globals (§5a): every constant is written exactly once, and read only once written.
     if (r.globals >= 0 && !ccam_m_validate_globals_init(c, r)) { return false; }
     // Policies decide and do not act (G2-4b); authorize has its generated shape (review B1).
