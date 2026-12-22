@@ -1,0 +1,10 @@
+tests/reject/witness_granted_string.cap:6:1: warning[CAP-ROLE]: policy 'CanRead' compares against a string literal; use an enum for roles so a typo cannot fail open
+    policy CanRead(string user, Doc d) { return d.owner == user && user != "bob"; }
+    ^
+tests/reject/witness_granted_string.cap:8:5: error[CWE-863]: this assert_denied fails: policy 'CanRead' grants the request, so the test shows no refusal
+        assert_denied CanRead("ada", new Doc{id: 1, owner: "ada"});
+        ^
+tests/reject/witness_granted_string.cap:6:1: error[CWE-863]: policy 'CanRead' is not shown to refuse a request: its assert_denied on line 8 fails: the policy grants that request; the compiler must evaluate an assert_denied CanRead(...) and find it denied
+    policy CanRead(string user, Doc d) { return d.owner == user && user != "bob"; }
+    ^
+2 error(s); no code generated

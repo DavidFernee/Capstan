@@ -10,6 +10,7 @@
 #   unit         runtime unit tests (published crypto vectors, collections, validators, GC)
 #   reject       vulnerable programs that must not compile, each with its CWE
 #   diagnostics  ordinary errors with their exact messages
+#   snapshots    the complete output of every reject and diagnostics test (tests/snapshots.py)
 #   recovery     every independent syntax error in a file is reported in one run
 #   runtime      programs that must stop safely with the named CWE
 #   ranges       checks the range analysis proves unnecessary: exact counts, and the same
@@ -1432,6 +1433,10 @@ expect_reject() {   # dir label
 }
 section "reject: vulnerabilities rejected at compile time"; expect_reject reject
 section "diagnostics: ordinary errors"; expect_reject diagnostics
+section "snapshots: the complete output of every reject and diagnostics test"
+# Each test's `// expect:` line names one message; its .err file holds all the compiler prints
+# for it, so an added, dropped or reworded second message fails too (tests/snapshots.py).
+if out="$($PY "$ROOT/tests/snapshots.py" check "$C" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "snapshots" "$out"; fi
 
 section "stage 0 refuses what the compiler refuses: calls of policies and policies as values (decision 4)"
 # Stage 0 has no checker, but a call of a policy or a policy used as a value would run in the
