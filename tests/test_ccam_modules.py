@@ -62,6 +62,33 @@ class Modules(unittest.TestCase):
             data = f.read()
         self.assertNotIn(hashlib.sha256(data + b"\n").hexdigest(), self.rows)
 
+    def test_a_shared_text_names_neither(self):
+        probe = os.path.join(ROOT, "build", "ccam_modules_probe")
+        os.makedirs(probe, exist_ok=True)
+        copy = os.path.join(probe, "core.cap")
+        try:
+            with open(os.path.join(ROOT, "lib/std/core.cap"), "rb") as f, open(copy, "wb") as g:
+                g.write(f.read())
+            out = ccam_modules.text([copy])
+            d = self.digest("lib/std/core.cap")
+            self.assertNotIn('"%s") { return' % d, out)
+            self.assertIn("// %s: build/ccam_modules_probe/core.cap, lib/std/core.cap share this text" % d, out)
+        finally:
+            os.remove(copy)
+            os.rmdir(probe)
+
+    def test_a_name_that_is_no_module_name_is_refused(self):
+        probe = os.path.join(ROOT, "build", "ccam modules probe")
+        os.makedirs(probe, exist_ok=True)
+        bad = os.path.join(probe, "x.cap")
+        try:
+            open(bad, "w").close()
+            with self.assertRaises(SystemExit):
+                ccam_modules.text([bad])
+        finally:
+            os.remove(bad)
+            os.rmdir(probe)
+
     def test_output_is_written_whole(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = os.path.join(tmp, "m.cap")

@@ -718,10 +718,12 @@ if out="$($PY "$ROOT/tests/test_ccam_modules.py" 2>&1)"; then
 else
   bad "CCAM v0.2-M module identities" "$out"
 fi
-if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_lowering_m.cap" "$ROOT/build/ccam_modules.cap" 2>&1)"; then
-  ok "v0.2-M lowering (step 2.1): modules by text, exports, the v0.2-M validator, scalar programs as under v0.1 (M-SUB-01)"
+out2=""
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_lowering_m.cap" "$ROOT/build/ccam_modules.cap" 2>&1)" &&
+   out2="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_lowering_m.cap" "$ROOT/verification/ccam_lowering_m_reserved_tests.cap" "$ROOT/verification/fixtures/ccam_modules_fixture.cap" 2>&1)"; then
+  ok "v0.2-M lowering (step 2.1): modules by text (a reserved one refused without its pin), exports, the v0.2-M validator, scalar programs as under v0.1 (M-SUB-01)"
 else
-  bad "CCAM v0.2-M lowering" "$out"
+  bad "CCAM v0.2-M lowering" "$out${out2:-}"
 fi
 if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m.cap" "$ROOT/verification/ccam_m_eval.cap" "$ROOT/verification/ccam_m_v01.cap" "$ROOT/verification/ccam_m_eval_tests.cap" 2>&1)"; then
   ok "v0.2-M evaluator: records, arrays, byte strings, optionals, effects and trace, heap envelope, determinism, v0.1 programs unchanged (M-SUB-01)"

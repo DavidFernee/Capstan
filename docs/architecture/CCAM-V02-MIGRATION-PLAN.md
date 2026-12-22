@@ -262,7 +262,13 @@ Scalar parity is checked through the lowering (M-SUB-01: same outcome and step c
 2.1: the fragment pins of the reserved modules, which need those modules to lower (they use strings,
 records and enums, steps 2.3 to 2.6), so until then every reserved module fails validation (fail
 closed); and naming Seachest's files `seachest:`, which the validator reserves but the lowering does
-not yet produce (they are named by their `lib/` paths, also reserved).
+not yet produce (they are named by their `lib/` paths, also reserved). Before step 3 takes the
+lowering into the compiler (review of #1206): the identity uses Seachest's `hash()`, which on a text
+over 8 KB marks the process as having used an unregistered service, so a production lowering needs
+a digest that is not a security service; `ctx.files` holds paths as spelt on the command line, so
+ordinary module names (and documents) depend on the working directory, and a path with a space or
+other character outside the name alphabet fails the lowering; and a pinned text's imports are
+resolved by location, so its fragment pin must cover its import closure.
 
 | # | Work | Waits on | Size |
 |---|---|---|---|

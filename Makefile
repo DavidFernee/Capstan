@@ -193,7 +193,9 @@ $(CCAM_PINS): $(PRIV_TABLE)
 # library's files, by their text. Its own rule, so that a library edit does not rebuild the compiler.
 CCAM_MODULES = build/ccam_modules.cap
 LIB_CAP := $(shell find lib -name '*.cap' 2>/dev/null)
-$(CCAM_MODULES): Makefile tools/ccam_modules.py $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT) $(PRIV_SEACHEST_COMPILER) $(PRIV_DEPENDENCIES) $(PRIV_NET_RECEIVE) $(LIB_CAP)
+# The directories too: deleting a file changes its directory, so the table is written again.
+LIB_DIRS := $(shell find lib -type d 2>/dev/null)
+$(CCAM_MODULES): Makefile tools/ccam_modules.py $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT) $(PRIV_SEACHEST_COMPILER) $(PRIV_DEPENDENCIES) $(PRIV_NET_RECEIVE) $(LIB_CAP) $(LIB_DIRS)
 	@mkdir -p build
 	python3 -I tools/ccam_modules.py $@ $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT) \
 	    $(PRIV_SEACHEST_COMPILER) $(PRIV_DEPENDENCIES) $(PRIV_NET_RECEIVE)

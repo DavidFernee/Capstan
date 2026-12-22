@@ -16,9 +16,13 @@ usage: ccam_modules.py OUT FILE...
 """
 import hashlib
 import os
+import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# A module name the validator accepts (ccam_m_valid_module): written into Capstan source below, so
+# nothing else may reach it (review of #1206).
+NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_.:/-]{0,255}")
 
 
 def module(path):
@@ -37,6 +41,8 @@ def library():
 def text(paths):
     texts = {}
     for path in sorted({module(p) for p in paths} | set(library())):
+        if not NAME.fullmatch(path) or any(seg in ("", "..") for seg in path.split("/")):
+            sys.exit("ccam_modules.py: %r is not a CCAM module name" % path)
         with open(os.path.join(ROOT, path), "rb") as f:
             data = f.read()
         texts.setdefault(hashlib.sha256(data).hexdigest(), []).append(path)
