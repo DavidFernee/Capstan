@@ -189,6 +189,15 @@ $(PRIV_TABLE): Makefile tools/privileged_table.py $(PRIV_COMPILER) $(PRIV_COMPIL
 # Written as a side output of PRIV_TABLE's rule; if it is missing, that rule runs again.
 $(CCAM_PINS): $(PRIV_TABLE)
 	@test -f $@ || { rm -f $(PRIV_TABLE) && $(MAKE) -s $(PRIV_TABLE); }
+# Which CCAM module a text is (tools/ccam_modules.py): from the compiler's pinned modules and the
+# library's files, by their text. Its own rule, so that a library edit does not rebuild the compiler.
+CCAM_MODULES = build/ccam_modules.cap
+LIB_CAP := $(shell find lib -name '*.cap' 2>/dev/null)
+$(CCAM_MODULES): Makefile tools/ccam_modules.py $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT) $(PRIV_SEACHEST_COMPILER) $(PRIV_DEPENDENCIES) $(PRIV_NET_RECEIVE) $(LIB_CAP)
+	@mkdir -p build
+	python3 -I tools/ccam_modules.py $@ $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT) \
+	    $(PRIV_SEACHEST_COMPILER) $(PRIV_DEPENDENCIES) $(PRIV_NET_RECEIVE)
+
 $(CCAM_PINS_TEST): $(PRIV_TABLE_TEST)
 	@test -f $@ || { rm -f $(PRIV_TABLE_TEST) && $(MAKE) -s $(PRIV_TABLE_TEST); }
 
@@ -292,7 +301,7 @@ build/capstan-lsp-test: build/capstanc $(LSP_TEST_SRC) $(RT)
 	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime build/lsp-test.c -o $@.bin
 	$(WRAP) $@
 
-test-toolchain: build/capstanc-test build/capstan-lsp-test $(CCAM_PINS) $(CCAM_PINS_TEST)
+test-toolchain: build/capstanc-test build/capstan-lsp-test $(CCAM_PINS) $(CCAM_PINS_TEST) $(CCAM_MODULES)
 
 test: build/capstanc build/capstanfmt build/capstan-lsp build/capstanc-test build/capstan-lsp-test
 	./tests/run.sh
