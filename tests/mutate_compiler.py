@@ -345,6 +345,14 @@ def oracles(mc, d):
     r = run([mc, "check", many])
     if r is None or r.stdout.decode(errors="replace").count(": error: ") != 1:
         return "too-deep nesting no longer stops parsing with one error"
+    # import std names the standard library, and without its directory is refused as such (not
+    # read as a file named std). An oracle rather than a reject test: the language server gives
+    # its own remedy in the message, so tests/lsp/sessions.py could not agree on it.
+    with open(many, "w") as fh:
+        fh.write('import std "list";\nint main() { return 0; }\n')
+    r = run([mc, "check", many])
+    if r is None or r.returncode != 1 or "error: import std needs the standard library's directory: run through bin/capstan, or pass --stdlib DIR" not in r.stdout.decode(errors="replace"):
+        return "import std without --stdlib is no longer refused as such"
     # Statement blocks nested as deep as the limit allows (tests/reject/nesting_blocks_limit.cap has
     # one more, which is refused); checked only, since C compilers limit bracket nesting themselves.
     with open(many, "w") as fh:
