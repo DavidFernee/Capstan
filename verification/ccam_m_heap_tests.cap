@@ -54,7 +54,7 @@ test "v0.2-M heap: the collector reclaims only unreachable objects" {
 
 // Builds a 3-byte string in a loop by concatenation, overwriting the register each time.
 Prog bytes_loop_program(int n) {
-    Prog g = prog(names("out", "", "", ""), names("int", "int", "bool", "bytes trusted"), "int");
+    Prog g = prog(names("stdout", "", "", ""), names("int", "int", "bool", "bytes trusted"), "int");
     g.f.register_types.push("int");
     g.p.literals.push(ccam_m_ascii("abc"));
     emit(g, ccam_m_const_i(1, 0));                                        // 0
@@ -66,7 +66,7 @@ Prog bytes_loop_program(int n) {
     emit(g, ccam_m_op3("bytes_concat", 4, 4, 4));                         // 6
     emit(g, ccam_m_op3("add_i", 1, 1, 5));                                // 7
     emit(g, ccam_m_jump(3));                                              // 8
-    emit(g, ccam_m_effect(0, false, 0, "write_stdout", ccam_m_ints1(4))); // 9
+    emit(g, ccam_m_effect(0, false, 0, "write", ccam_m_ints1(4))); // 9
     emit(g, ccam_m_op1("ret", 1));                                        // 10
     return g;
 }
@@ -105,7 +105,7 @@ CCAMMProgram trivial() {
 
 // Prints "5" and returns 5. The unoptimised form computes through an extra record and moves.
 CCAMMProgram five(bool optimised, string text) {
-    Prog g = prog(names("out", "", "", ""), names("int", "int", "bytes trusted", "ref Pt"), "int");
+    Prog g = prog(names("stdout", "", "", ""), names("int", "int", "bytes trusted", "ref Pt"), "int");
     CCAMMDescriptor pt = t_record("Pt");
     ccam_m_add_field(pt, "int", false);
     g.p.descriptors.push(pt);
@@ -122,7 +122,7 @@ CCAMMProgram five(bool optimised, string text) {
         emit(g, ccam_m_op2("move", 1, 2));
     }
     emit(g, ccam_m_bytes_lit(3, 0));
-    emit(g, ccam_m_effect(0, false, 0, "write_stdout", ccam_m_ints1(3)));
+    emit(g, ccam_m_effect(0, false, 0, "write", ccam_m_ints1(3)));
     emit(g, ccam_m_op1("ret", 1));
     return g.p;
 }

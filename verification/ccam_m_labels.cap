@@ -101,10 +101,12 @@ string ccam_m_label_instruction(CCAMMRFunction f, CCAMMInstr ins) {
         if (ccam_m_label_at(f, g[1]) != secret || ccam_m_label_at(f, g[2]) != secret) { return "undecided:Q-S2"; }
         return "";
     }
-    if (op == "effect" && (ins.name == "write_stdout" || ins.name == "write_stderr")) {
-        // §4 rule 2: terminal output accepts trusted and log; no output sink accepts secret.
+    if (op == "effect" && (ins.name == "print" || ins.name == "write")) {
+        // G1-11: one sink per label. `print` takes only `log` (computed parts encoded by
+        // escape_log), `write` (the data channel) only `trusted`; no output sink takes secret.
         int l = ccam_m_label_at(f, ins.args[0]);
-        if (l != CCAM_M_LABEL_TRUSTED && l != CCAM_M_LABEL_LOG) { return "label_sink"; }
+        if (ins.name == "print" && l != CCAM_M_LABEL_LOG) { return "label_sink"; }
+        if (ins.name == "write" && l != CCAM_M_LABEL_TRUSTED) { return "label_sink"; }
         return "";
     }
     return "";
