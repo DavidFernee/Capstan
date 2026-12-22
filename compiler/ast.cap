@@ -319,6 +319,76 @@ export Type mk_wrap(int k, Type inner) {
     return new Type{k: k, name: "", args: a};
 }
 
+// After checking, nothing changes a type in place, and the code generators only read them:
+// nodes with equal types can share one object. The checker gives each expression a type of
+// its own, about 50,000 in a self-compilation (3 MiB with their argument lists), made among
+// its short-lived data; shared, all but a few hundred are garbage before code generation, and
+// the holes they leave join the dead blocks around them (lib/native/rt.cap, rt_sweep).
+// tests/unit/types_after_check.py checks that no function the code generators reach writes a
+// field of a Type.
+export void share_types(List<Node> decls) {
+    Map<Type> seen = new Map<Type>();
+    // Most are a plain kind (int, bool, string, void): those are found by kind, with no key.
+    List<Type> plain = new List<Type>();
+    List<bool> have = new List<bool>();
+    List<Node> pending = new List<Node>();
+    for (int i = 0; i < decls.len(); i += 1) { pending.push(decls[i]); }
+    while (pending.len() > 0) {
+        Node node = pending[pending.len() - 1];
+        pending.pop();
+        if (let t = node.ty) {
+            if (t.name == "" && t.args.len() == 0 && t.k >= 0) {
+                while (plain.len() <= t.k) {
+                    plain.push(t);
+                    have.push(false);
+                }
+                if (have[t.k]) { node.ty = plain[t.k]; } else {
+                    plain[t.k] = t;
+                    have[t.k] = true;
+                }
+            } else {
+                string key = shared_type_key(t);
+                if (let same = seen.get(key)) { node.ty = same; } else { seen.set(key, t); }
+            }
+        }
+        for (int k = 0; k < node.kids.len(); k += 1) { pending.push(node.kids[k]); }
+    }
+}
+
+// A key that equal types share and unequal ones do not: the kind, the name by its length,
+// and the arguments in order.
+string shared_type_key(Type t) {
+    string key = int_to_str(t.k) + " " + int_to_str(t.name.len()) + " " + t.name + " " + int_to_str(t.args.len());
+    for (int i = 0; i < t.args.len(); i += 1) { key = key + " (" + shared_type_key(t.args[i]) + ")"; }
+    return key;
+}
+
+// A fingerprint of every node's type, in tree order (the test toolchain's compile compares
+// it before and after code generation: tests/unit/types_after_check.py). Equal trees give
+// equal fingerprints; a Type changed in place almost surely changes it.
+export int types_fingerprint(List<Node> decls) {
+    int h = 0;
+    List<Node> pending = new List<Node>();
+    for (int i = decls.len() - 1; i >= 0; i -= 1) { pending.push(decls[i]); }
+    while (pending.len() > 0) {
+        Node node = pending[pending.len() - 1];
+        pending.pop();
+        int th = 1;
+        if (let t = node.ty) { th = type_fingerprint(t); }
+        h = (h * 1000003 + th) % 2147483647;
+        for (int k = node.kids.len() - 1; k >= 0; k -= 1) { pending.push(node.kids[k]); }
+    }
+    return h;
+}
+
+int type_fingerprint(Type t) {
+    int h = (t.k * 131 + t.name.len() + 7) % 2147483647;
+    for (int i = 0; i < t.name.len(); i += 1) { h = (h * 257 + t.name.at(i)) % 2147483647; }
+    h = (h * 31 + t.args.len()) % 2147483647;
+    for (int j = 0; j < t.args.len(); j += 1) { h = (h * 1000003 + type_fingerprint(t.args[j])) % 2147483647; }
+    return h;
+}
+
 export Node mk_node(int k, int file, int line) {
     return new Node{k: k, s: "", s2: "", s3: "", n: 0, binding_id: 0, line: line, col: 0, file: file, kids: new List<Node>(), ty: none};
 }

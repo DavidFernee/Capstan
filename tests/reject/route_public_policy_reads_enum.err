@@ -1,0 +1,25 @@
+tests/reject/route_public_policy_reads_enum.cap:10:58: warning[CWE-563]: 'i' is never used; remove it, or name it _i if that is intended
+    public policy Probe(int n) { match (FIRST) { case Active(i, p) { return p.len() > n; } case Closed { return false; } } return false; }
+                                                             ^
+tests/reject/route_public_policy_reads_enum.cap:10:120: warning[CWE-561]: unreachable code: this statement can never run
+    public policy Probe(int n) { match (FIRST) { case Active(i, p) { return p.len() > n; } case Closed { return false; } } return false; }
+                                                                                                                           ^
+tests/reject/route_public_policy_reads_enum.cap:12:28: warning[CWE-563]: 'g' is never used; remove it, or name it _g if that is intended
+    string home(string user) { if (let g = authorize Probe(user.len())) { return "longer"; } return "not"; }
+                               ^
+tests/reject/route_public_policy_reads_enum.cap:13:58: error[CWE-862]: route GET / is public, so its handler 'home' runs for anyone, without authorisation, but it reads or changes the payload of Account, which is not a public enum; declare the type `public enum` if its contents may be served to anyone, or do this in a protected function
+    route GET "/" public policy Anyone load load_home handle home;
+                                                             ^
+tests/reject/route_public_policy_reads_enum.cap:12:40: error[CWE-862]: public policy 'Probe' grants every request, so it may be named only by a route; use a policy that can refuse
+    string home(string user) { if (let g = authorize Probe(user.len())) { return "longer"; } return "not"; }
+                                           ^
+tests/reject/route_public_policy_reads_enum.cap:7:1: warning[AUDIT]: public policy 'Anyone' grants every request without an access decision: what its routes serve, they serve to anyone
+    public policy Anyone(string user) { return true; }
+    ^
+tests/reject/route_public_policy_reads_enum.cap:10:1: warning[AUDIT]: public policy 'Probe' grants every request without an access decision: what its routes serve, they serve to anyone
+    public policy Probe(int n) { match (FIRST) { case Active(i, p) { return p.len() > n; } case Closed { return false; } } return false; }
+    ^
+tests/reject/route_public_policy_reads_enum.cap:10:1: error[CWE-862]: public policy 'Probe' is named by no route; a public policy is allowed only on routes
+    public policy Probe(int n) { match (FIRST) { case Active(i, p) { return p.len() > n; } case Closed { return false; } } return false; }
+    ^
+3 error(s); no code generated

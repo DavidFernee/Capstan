@@ -1,0 +1,8 @@
+// expect: error[CWE-918]: host_tcp() grants IPv6 authority, and this address is IPv4; use host_tcp4() in a --net-ipv4 build
+// spec: builtins.host
+// flags: --net-ipv4
+// Even in a --net-ipv4 build, the IPv6 issuer host_tcp() can never grant an IPv4 address: the mistake is reported where the address is written.
+int main() {
+    if (let t = host_tcp(net_address("8.8.8.8:443"), 1024, 1, "public")) { return 1; }
+    return 0;
+}

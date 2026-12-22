@@ -1,0 +1,12 @@
+tests/reject/label_public_route_index_choice.cap:15:1: warning[CAP-ROLE]: policy 'Insider' compares against a string literal; use an enum for roles so a typo cannot fail open
+    policy Insider(string user) { return user == "admin"; }
+    ^
+tests/reject/label_public_route_index_choice.cap:6:1: warning[AUDIT]: public policy 'Anyone' grants every request without an access decision: what its routes serve, they serve to anyone
+    public policy Anyone(string user) { return true; }
+    ^
+tests/reject/label_public_route_index_choice.cap:12:145: error[CWE-862]: route GET / is public, so what its handler 'home' returns is served to anyone, but it carries data from outside the program; serve only what the program itself wrote
+    string home(string user) { List<P> ps = new List<P>(); ps.push(new P{t: "a"}); ps.push(new P{t: "b"}); string s = sec(); return ps[s.len() % 2].t; }
+                                                                                                                                                    ^
+tests/reject/label_public_route_index_choice.cap:15: error[CAP-TEST]: policy 'Insider' has no test showing a request being denied; add assert_denied Insider(...) in a test
+    policy Insider(string user) { return user == "admin"; }
+2 error(s); no code generated

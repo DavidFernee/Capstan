@@ -1,0 +1,10 @@
+tests/reject/text_csource_adjacent_digits_ident.cap:6:17: error[CWE-116]: this fixed text names 'double', which is not in the C vocabulary of CSource (c_vocab_rows() in compiler/checker.cap): C source built as CSource names only the listed keywords, types, functions and macros, names that begin with cv_ (c_ident() results), and its own CAPSTAN_ macros, so that no name means to C a macro or a function the compiler has not checked (an empty macro of a header vanishes and can make '[['; system, popen and the printf family are not listed); write a listed name or a name that begins with cv_
+        CSource c = "double d = " + c_digits(1) + c_ident("e_", "5") + ";";
+                    ^
+tests/reject/text_csource_adjacent_digits_ident.cap:6:55: error[CWE-94]: the prefix of c_ident() 'e_' does not begin with cv_, the namespace of the names C source built as CSource makes: a name made from data under another prefix could be a macro of some C library or target (sve_, ITIMER_, CAP_, st_ begin macros on some hosts), which C would replace; write cv_ before it ("cv_u_")
+        CSource c = "double d = " + c_digits(1) + c_ident("e_", "5") + ";";
+                                                          ^
+tests/reject/text_csource_adjacent_digits_ident.cap:6:47: error[CWE-116]: the results of c_digits() and c_ident() are joined with nothing between them, so they would read as one C token or none (c_digits(0) + c_digits(17) is 017); put fixed text that begins and ends with a separator between them
+        CSource c = "double d = " + c_digits(1) + c_ident("e_", "5") + ";";
+                                                  ^
+3 error(s); no code generated

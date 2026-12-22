@@ -1,0 +1,21 @@
+// spec: auth.policy auth.tests types.optional
+// The compiler's evaluation of denial tests follows if (let ...) into its else branch when the value
+// is none, as the built test does (tests/run.sh, "policy witnesses", runs such files' tests).
+struct User { int id; }
+struct Doc { int owner; }
+policy CanRead(User u, Doc d) { return u.id == d.owner; }
+User? find(int id) {
+    if (id > 0) { return new User{id: id}; }
+    return none;
+}
+test "a missing user is replaced by a stranger, who is denied" {
+    if (let u = find(0)) {
+        assert_denied CanRead(u, new Doc{owner: u.id});
+    } else {
+        assert_denied CanRead(new User{id: 2}, new Doc{owner: 1});
+    }
+}
+int main() {
+    println("denials evaluated");
+    return 0;
+}

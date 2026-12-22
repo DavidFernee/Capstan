@@ -650,6 +650,7 @@ struct Server {
     bool strict;           // initializationOptions: {"strict": true} as capstanc --strict
     bool release;          // initializationOptions: {"release": true} as capstanc --release
     bool privileged_tests; // initializationOptions: {"privilegedTests": true} as capstanc --privileged-tests (not with release)
+    bool net_ipv4;         // initializationOptions: {"netIpv4": true} as capstanc --net-ipv4 (the IPv4 network family exists)
     Tainted root;          // workspace root URI with a trailing '/', or ""
     string stdlib;         // the standard library's directory with a trailing '/' (--stdlib), or ""
     Directory? work;       // the server's start directory, which editors set to the workspace root
@@ -1118,6 +1119,7 @@ Ctx check_doc(Server srv, Doc doc, List<string> names, List<int> at_line, List<i
         if (srv.privileged_tests && !srv.release && named.len() > 0) { named[0] = test_named_privileges(); }
         c.privileged_files = privileges;
         c.privileged_named = named;
+        c.net_ipv4 = srv.net_ipv4;
         check_program(c, decls, has_main);
     }
     return ctx;
@@ -1172,6 +1174,7 @@ void on_initialize(Server srv, Json id, Json params) {
     Json opts = j_obj(params, "initializationOptions");
     srv.strict = j_bool(opts, "strict");
     srv.release = j_bool(opts, "release");
+    srv.net_ipv4 = j_bool(opts, "netIpv4");
     // privilegedTests exists only in the test language server (build/capstan-lsp-test, built with
     // compiler/authority_test.cap); the production server refuses it and grants nothing
     // (CSOURCE-V0.2 section 12, option B).
@@ -1444,7 +1447,7 @@ void framing_error(StandardOutput so, string why) {
 }
 
 int serve(StandardOutput so, Directory? work, Directory? std) {
-    Server srv = new Server{state: S_NEW, utf8: false, strict: false, release: false, privileged_tests: false, root: taint(""), stdlib: "", work: work, std: std, docs: new List<Doc>(), jp: new JParse{s: taint(""), pos: 0, err: "", values: 0, string_bytes: 0, string_parts: 0}, so: so};
+    Server srv = new Server{state: S_NEW, utf8: false, strict: false, release: false, privileged_tests: false, net_ipv4: false, root: taint(""), stdlib: "", work: work, std: std, docs: new List<Doc>(), jp: new JParse{s: taint(""), pos: 0, err: "", values: 0, string_bytes: 0, string_parts: 0}, so: so};
     // T1: `capstan lsp` passes --stdlib with its own lib/std, so `import std "name";` is checked
     // against the library the compiler uses. Nothing else sets it.
     List<Tainted> a = args(2, 4096, 8192);

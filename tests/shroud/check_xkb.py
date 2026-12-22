@@ -21,7 +21,7 @@
 4. Where the installed X11 keysym headers (/usr/include/X11, or $X11_INCLUDE) have
    the SHA-256 values recorded in lib/shroud/xkb_keysyms.cap, the table must be
    exactly what tests/shroud/gen_xkb_keysyms.py generates from them. Other headers
-   give a notice (a failure on scheduled runs): regenerate the table.
+   give a notice (a failure where XKB_REQUIRE_PINNED_HEADERS=1): regenerate the table.
 5. 300 seeded mutations of the keymaps (truncation, byte flips, insertions,
    deletions, duplicated spans) must each be accepted or rejected cleanly: exit 0
    with "ok" or "rejected", never a runtime stop, under the given flags (the test
@@ -148,8 +148,9 @@ def check_table():
     The headers' SHA-256 values are recorded in lib/shroud/xkb_keysyms.cap. Where the
     installed headers have those hashes, the table is regenerated and compared byte
     for byte. Where they differ (the runner image updated x11proto), ordinary runs
-    report it as a notice, so pull requests do not depend on the image; scheduled
-    (nightly) runs, or XKB_REQUIRE_PINNED_HEADERS=1, fail so that someone regenerates.
+    report it as a notice, so pull requests do not depend on the image; with
+    XKB_REQUIRE_PINNED_HEADERS=1 (ci.yml's full runs: the nightly, merge trains and a dispatch
+    with full: true) they fail so that someone regenerates.
     """
     headers = os.environ.get("X11_INCLUDE", "/usr/include/X11")
     names = ("keysymdef.h", "XF86keysym.h", "Sunkeysym.h")
@@ -168,7 +169,9 @@ def check_table():
                 changed.append(h)
     if changed:
         notice = "X11 headers changed upstream (" + ", ".join(changed) + "): regenerate the table with tests/shroud/gen_xkb_keysyms.py; generated-table check skipped"
-        if os.environ.get("GITHUB_EVENT_NAME") == "schedule" or os.environ.get("XKB_REQUIRE_PINNED_HEADERS") == "1":
+        # Only XKB_REQUIRE_PINNED_HEADERS decides: ci.yml sets it from its full-run condition,
+        # so the nightly and every merge train fail here alike (never the event name alone).
+        if os.environ.get("XKB_REQUIRE_PINNED_HEADERS") == "1":
             sys.exit("xkb: " + notice)
         return notice
     r = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tests/shroud/gen_xkb_keysyms.py"), headers], capture_output=True, text=True)
