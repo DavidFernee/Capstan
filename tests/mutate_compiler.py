@@ -345,6 +345,17 @@ def oracles(mc, d):
     r = run([mc, "check", many])
     if r is None or r.stdout.decode(errors="replace").count(": error: ") != 1:
         return "too-deep nesting no longer stops parsing with one error"
+    # The total token budget (MAX_TOTAL_TOKENS, 500,000): 249,995 empty blocks in main() are the
+    # most that fit; one more is refused with one error at the first token over, and so are ten
+    # more (the budget is spent once, not reported for every later token).
+    for k, want in ((249995, ""), (249996, "many.cap:3:11: error[CWE-400]: import graph exceeds total token budget (limit 500000)\n"),
+                    (250005, "many.cap:2:499996: error[CWE-400]: import graph exceeds total token budget (limit 500000)\n")):
+        with open(many, "w") as fh:
+            fh.write("int main() {\n" + "{}" * k + "\nreturn 0; }\n")
+        r = run([mc, "check", many])
+        got = "".join(l + "\n" for l in r.stdout.decode(errors="replace").splitlines() if ": error" in l) if r else None
+        if r is None or r.returncode != (1 if want else 0) or (got or "").replace(many, "many.cap") != want:
+            return f"the total token budget no longer stops {k} empty blocks as before"
     for f in sorted(glob.glob(os.path.join(ROOT, "tests/runtime/*.cap"))):
         flags = (expect(f, "flags") or "").split()
         r = run([compiler_for(mc, flags), "build", "-o", out] + flags + [f])
