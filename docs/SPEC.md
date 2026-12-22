@@ -1343,6 +1343,9 @@ claimed to provide that property.
   `CAPSTAN_GC_STATS=1` prints collector statistics on exit; `CAPSTAN_GC_STRESS=N` collects every N allocations (for testing).
   Collection is generational on both backends (docs/architecture/GENERATIONAL-GC.md): `CAPSTAN_GC_GEN=0` makes every
   collection full, and `CAPSTAN_GC_GEN_VERIFY=1` checks every minor collection against a full one (for testing).
+  `CAPSTAN_GC_VERIFY=1` (both backends, for testing) quarantines every freed block: it is never reused,
+  it is filled with a pattern, and the program stops with CWE-416 if a quarantined block changes (a write
+  after free); the test suite runs the program corpus and the compiler with it.
 - Runaway recursion stops the program with CWE-674 rather than crashing. This holds when the recursive call is
   the last thing a function does, at every optimisation level of the C compiler: the runtime header keeps every
   call in generated code a real call (`-fno-optimize-sibling-calls` for gcc, `disable_tail_calls` for clang), so the
@@ -1390,7 +1393,8 @@ claimed to provide that property.
   Nothing runs before the check (decision 9). On Linux `bin/capstan` (and the Makefile, for the toolchain)
   builds every program static-pie against musl (`musl-gcc`, or the compiler named in `CAPSTAN_MUSL_CC`;
   Debian and Ubuntu: `apt-get install musl-tools`) with `-fPIE -static-pie -Wl,-z,noexecstack -Wl,-z,relro
-  -Wl,-z,now`: there is no dynamic loader and no library, so `LD_PRELOAD` and `LD_AUDIT` have nothing to act
+  -Wl,-z,now` and `_FORTIFY_SOURCE=3`, which musl lacks and which the vendored fortify-headers
+  (`third_party/fortify-headers`, Alpine's, pinned in its `VENDORED.json`) supply: there is no dynamic loader and no library, so `LD_PRELOAD` and `LD_AUDIT` have nothing to act
   on, and the check is the program's first constructor (`CAP_PROGRAM_ENTRY`, priority 101, which every C
   file the compiler generates has; musl runs no `DT_PREINIT_ARRAY` in a static executable and has no
   IFUNC). musl's static start-up does not make the relocation data (`PT_GNU_RELRO`) read-only: the check
@@ -1516,8 +1520,8 @@ so an open file shows exactly the diagnostics `capstanc check` reports for it:
 - a file that declares `main()` gets the `main` checks; one without is checked as a library;
 - `import`s are read from documents open in the editor, otherwise from disk when the file
   is inside the workspace root; diagnostics in an imported file are shown on its `import`;
-- `initializationOptions` `{"strict": true}` and `{"release": true}` act as `--strict` and
-  `--release`.
+- `initializationOptions` `{"strict": true}`, `{"release": true}` and `{"netIpv4": true}` act as
+  `--strict`, `--release` and `--net-ipv4`.
 
 Messages: `initialize`, `initialized`, `shutdown`, `exit` (exit code 0 after `shutdown`,
 otherwise 1), `textDocument/didOpen`, `didChange` (full text, or ranges), `didClose`

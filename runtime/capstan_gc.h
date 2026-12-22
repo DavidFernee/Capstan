@@ -22,7 +22,11 @@
  *    into one is still recognised as pointing at nothing.
  *  - Roots: the machine stack, callee-saved registers (spilled with setjmp),
  *    and global variables registered by the generated code. The stack and
- *    object contents are scanned conservatively.
+ *    object contents are scanned conservatively. In an allocation predicted to
+ *    collect, the collection takes the program's registers and stack where the
+ *    program called the allocator (cap_gc_entry_low), never the collector's
+ *    own frames, whose spilled registers and locals can hold the address of an
+ *    object the program has already dropped (#1190).
  *  - Generational (docs/architecture/GENERATIONAL-GC.md): marks are sticky, so
  *    an object that survives a collection stays marked ("old") until the next
  *    full collection clears every mark. A minor collection marks from the roots
@@ -41,6 +45,14 @@
  *   CAPSTAN_GC_GEN_VERIFY=1  after every minor mark, run a full mark from the same
  *                         roots and stop (CWE-416) if the minor would free an
  *                         object the full mark reaches
+ *   CAPSTAN_GC_VERIFY=1   quarantine every freed block: it is never reused, it is filled
+ *                         with CAP_GC_POISON (a secret one with zeros, as it is wiped),
+ *                         and every collection, and the program's normal exit, stop
+ *                         (CWE-416) if any quarantined block has changed: a write after
+ *                         free. A read after free reads the poison instead of a reused
+ *                         block, so the program's output shows it. As the native
+ *                         runtime's CAPSTAN_GC_VERIFY (lib/native/rt.cap); the test suite
+ *                         runs the program corpus with it (tests/run.sh, "sanitizers").
  */
 #ifndef CAPSTAN_GC_H
 #define CAPSTAN_GC_H
@@ -166,6 +178,7 @@ typedef struct CapPage {
     int any_dirty;           /* some card of this page is set */
     uint32_t *free_slots;       /* out-of-line indices for secret pages */
     uint32_t free_count, free_cap;
+    uint8_t *quar;           /* CAPSTAN_GC_VERIFY: the slots freed and quarantined (never reused) */
 } CapPage;
 
 typedef struct { char *base; size_t size, alloc_size; int atomic, mark, dirty; } CapLarge;
@@ -192,6 +205,8 @@ typedef struct CapHeap {
     int gen;                       /* 0: every collection is full (CAPSTAN_GC_GEN=0) */
     int gen_verify;                /* CAPSTAN_GC_GEN_VERIFY=1 */
     int barriered;                 /* the program was generated with write barriers (cap_gc_init_barriered) */
+    int quarantine;                /* CAPSTAN_GC_VERIFY=1: freed blocks are poisoned and never reused */
+    CapLarge *qlarge; size_t nqlarge, capqlarge;   /* the quarantined large objects */
     size_t minors_since_full, minor_total, full_total, live_at_full;
     size_t heap_at_full;           /* cap_gc.heap (pages and large objects) after the last full collection */
     const void *wb_last;           /* the address logged last; cleared whenever the log is emptied */
@@ -200,6 +215,20 @@ typedef struct CapHeap {
 } CapHeap;
 
 static CapHeap cap_gc;
+#define CAP_GC_UNLIKELY(x) __builtin_expect(!!(x), 0)
+
+/* While an allocation that collects is inside the allocator: the scan base of its collections,
+   the address of a local of cap_gc_alloc_below_entry, which lies below the whole frame of
+   cap_gc_alloc_collecting, where the program's callee-saved registers are spilled, and above the
+   allocator's and the collector's frames. A collection with this set scans from here up, so it sees
+   every register and stack word of the program and none of the collector's own frames, whose
+   spilled registers and locals hold whatever the allocator and the collector last computed: such a
+   word was sometimes the address of an 8 or 16 MiB buffer the program had dropped, which then
+   stayed alive (about one run in a few hundred of the PNG budget test, at random; #1190). NULL
+   otherwise; a collection started then (a direct cap_gc_collect, or one in an allocation that
+   was not predicted to collect) scans from its own frame, as before, which is conservative. */
+static char *cap_gc_entry_low = NULL;
+static char *cap_gc_stack_low = NULL;     /* the thread stack's lowest address (cap_gc_init) */
 
 static int cap_gc_heap_would_exceed(size_t amount) {
     /* Zero is an uncapped sentinel for direct helper use. Initialization
@@ -253,6 +282,18 @@ static void cap_gc_clear(void *memory, size_t n) {
 
 #ifdef CAP_GC_TESTING
 static void (*cap_gc_test_secret_wipe_hook)(const void *, size_t) = NULL;
+/* Gives a word that a collection keeps in its own frame for its whole length, as a spilled
+   register or a local of the collector can hold the address of a dropped object (#1190). */
+static uintptr_t (*cap_gc_test_collector_word_hook)(void) = NULL;
+/* Where the last collection kept the hook's word, and where its stack scan began (NULL when it
+   scanned from its own frame, with no allocator entry): the word is outside the scan exactly
+   when it lies below that base. */
+static uintptr_t cap_gc_test_collector_word_at = 0;
+static char *cap_gc_test_scan_base = NULL;
+/* A watched address range: the address of the first scanned word that points into it. */
+static uintptr_t cap_gc_test_watch = 0, cap_gc_test_watch_end = 0, cap_gc_test_watch_hit = 0;
+/* The entry's jmp_buf in the last allocation that collected. */
+static uintptr_t cap_gc_test_entry_regs = 0;
 #endif
 
 static void cap_gc_report(void) {
@@ -412,6 +453,34 @@ static size_t cap_gc_physical_heap_limit(size_t physical_pages, size_t page_size
     return limit ? limit : CAP_MAX_LEN;
 }
 
+/* CAPSTAN_GC_VERIFY: the byte every quarantined block holds. Not the address of anything the
+   collector manages (every heap address has its top bits clear), so a quarantined block never
+   keeps an object alive if it is scanned. */
+#define CAP_GC_POISON 0xDB
+
+static int cap_gc_poisoned(const unsigned char *p, size_t n, unsigned char want) {
+    for (size_t i = 0; i < n; i++) if (p[i] != want) return 0;
+    return 1;
+}
+
+/* Every quarantined block still holds what it was left with, or stop: a block was written
+   after it was freed. */
+static void cap_gc_quarantine_check(void) {
+    for (size_t i = 0; i < cap_gc.npages; i++) {
+        CapPage *pg = cap_gc.pages[i];
+        if (!pg->quar) continue;
+        unsigned char want = pg->atomic == 2 ? 0 : CAP_GC_POISON;
+        for (uint32_t j = 0; j < pg->nobj; j++)
+            if (pg->quar[j] && !cap_gc_poisoned((unsigned char *)pg->base + (size_t)j * pg->objsize, pg->objsize, want))
+                cap_panic("a freed block was written after it was freed (CAPSTAN_GC_VERIFY)", "CWE-416", 0);
+    }
+    for (size_t i = 0; i < cap_gc.nqlarge; i++)
+        if (!cap_gc_poisoned((unsigned char *)cap_gc.qlarge[i].base, cap_gc.qlarge[i].alloc_size, CAP_GC_POISON))
+            cap_panic("a freed block was written after it was freed (CAPSTAN_GC_VERIFY)", "CWE-416", 0);
+}
+
+static void cap_gc_quarantine_exit(void) { cap_gc_quarantine_check(); }
+
 static void cap_gc_init(void) {
     if (cap_gc.inited) return;
     cap_gc.inited = 1;
@@ -441,6 +510,13 @@ static void cap_gc_init(void) {
         if ((gv[0] != '0' && gv[0] != '1') || gv[1] != '\0')
             cap_panic("invalid CAPSTAN_GC_GEN_VERIFY value (0 or 1)", "CWE-20", 0);
         cap_gc.gen_verify = gv[0] == '1';
+    }
+    const char *qv = getenv("CAPSTAN_GC_VERIFY");
+    if (qv) {
+        if ((qv[0] != '0' && qv[0] != '1') || qv[1] != '\0')
+            cap_panic("invalid CAPSTAN_GC_VERIFY value (0 or 1)", "CWE-20", 0);
+        cap_gc.quarantine = qv[0] == '1';
+        if (cap_gc.quarantine) atexit(cap_gc_quarantine_exit);
     }
     const char *mh = getenv("CAPSTAN_MAX_HEAP");
     if (mh) {
@@ -499,6 +575,7 @@ static void cap_gc_init(void) {
 #endif
     if (!low || !cap_gc.stack_top)
         cap_panic("unable to determine reliable thread stack bounds", "CWE-674", 0);
+    cap_gc_stack_low = low;
 #ifndef CAP_ASAN
     cap_install_stack_guard(low);   /* AddressSanitizer installs its own */
 #endif
@@ -675,6 +752,8 @@ static void cap_gc_format_page(CapPage *pg, int atomic, int cls) {
         memset(pg->dirty, 0, nobj);
     }
     pg->any_dirty = 0;
+    if (pg->quar) { free(pg->quar); pg->quar = NULL; }
+    if (cap_gc.quarantine) pg->quar = (uint8_t *)cap_gc_meta(nobj);
     if (pg->free_slots && (atomic != 2 || pg->free_cap != nobj)) {
         free(pg->free_slots);
         pg->free_slots = NULL;
@@ -946,6 +1025,10 @@ CAP_NO_SANITIZE static void cap_gc_scan(char *a, char *b) {
     uintptr_t lo = cap_gc.lo, hi = cap_gc.hi;
     for (; p + sizeof(void *) <= (uintptr_t)b; p += sizeof(void *)) {
         uintptr_t v = *(uintptr_t *)p;
+#ifdef CAP_GC_TESTING
+        if (cap_gc_test_watch && !cap_gc_test_watch_hit && v >= cap_gc_test_watch && v < cap_gc_test_watch_end)
+            cap_gc_test_watch_hit = p;
+#endif
         if (v >= lo && v < hi) cap_gc_consider(v);
     }
 }
@@ -1079,8 +1162,23 @@ CAP_NO_SANITIZE static void cap_gc_mark_roots(CapHeap *h, char *regs, size_t nre
         cap_gc_consider((uintptr_t)*h->roots[i]);
         cap_gc_drain();
     }
-    cap_gc_scan(regs, regs + nregs);
-    cap_gc_scan_stack();
+    if (cap_gc_entry_low) {
+        /* In an allocation predicted to collect: from cap_gc_entry_low up is the program's
+           stack, with its callee-saved registers spilled in cap_gc_alloc_collecting's frame. */
+        if ((uintptr_t)cap_gc_entry_low < (uintptr_t)cap_gc_stack_low ||
+            (uintptr_t)cap_gc_entry_low >= (uintptr_t)cap_gc.stack_top)
+            cap_panic("allocator entry frame outside the thread stack", "CWE-682", 0);
+#ifdef CAP_GC_TESTING
+        cap_gc_test_scan_base = cap_gc_entry_low;
+#endif
+        cap_gc_scan(cap_gc_entry_low, cap_gc.stack_top);
+    } else {
+#ifdef CAP_GC_TESTING
+        cap_gc_test_scan_base = NULL;
+#endif
+        cap_gc_scan(regs, regs + nregs);
+        cap_gc_scan_stack();
+    }
     cap_gc_drain();
 }
 
@@ -1109,7 +1207,12 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
     CapHeap *h = &cap_gc;
     jmp_buf regs;                       /* spill callee-saved registers onto the stack */
     __builtin_unwind_init();
+    memset(&regs, 0, sizeof regs);      /* setjmp leaves part of it unwritten (cap_gc_alloc_collecting) */
     setjmp(regs);
+#ifdef CAP_GC_TESTING
+    volatile uintptr_t test_collector_word = cap_gc_test_collector_word_hook ? cap_gc_test_collector_word_hook() : 0;
+    cap_gc_test_collector_word_at = (uintptr_t)&test_collector_word;
+#endif
     h->collections = cap_gc_saturating_add(h->collections, 1);
     if (h->nlarge) qsort(h->large, h->nlarge, sizeof(CapLarge), cap_gc_large_cmp);
     cap_gc_ptab_check();
@@ -1157,6 +1260,7 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
     }
 
     /* sweep */
+    if (cap_gc.quarantine) cap_gc_quarantine_check();
     size_t live = 0;
     for (int a = 0; a < CAP_KINDS; a++) for (int c = 0; c < CAP_NCLASS; c++) cap_gc.freelist[a][c] = NULL;
     /* Pages left empty are kept, up to a reserve, for the next allocations; the
@@ -1183,6 +1287,17 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
         for (uint32_t j = pg->nobj; j-- > 0;) {
             if (pg->mark[j]) {
                 live = cap_gc_checked_add(live, pg->objsize);
+                any = 1;
+            } else if (pg->quar && (pg->alloc[j] || pg->quar[j])) {
+                /* CAPSTAN_GC_VERIFY: freed now or before, quarantined: never reused, so the
+                   page is never empty, and its contents are checked at every collection. */
+                char *slot = pg->base + (size_t)j * pg->objsize;
+                if (pg->alloc[j]) {
+                    if (pg->atomic == 2) cap_gc_wipe(slot, pg->objsize);
+                    else memset(slot, CAP_GC_POISON, pg->objsize);
+                    pg->alloc[j] = 0;
+                    pg->quar[j] = 1;
+                }
                 any = 1;
             } else if (pg->atomic == 2) {
                 if (pg->alloc[j])
@@ -1247,6 +1362,19 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
 #endif
                 if (munmap(l.base, l.alloc_size) != 0)
                     cap_panic("unable to release wiped secret mapping", "CWE-244", 0);
+            } else if (cap_gc.quarantine) {
+                /* CAPSTAN_GC_VERIFY: poisoned and kept, never freed, still counted in the heap. */
+                memset(l.base, CAP_GC_POISON, l.alloc_size);
+                if (cap_gc.nqlarge == cap_gc.capqlarge) {
+                    size_t nc = cap_gc.capqlarge ? cap_gc_checked_mul(cap_gc.capqlarge, 2) : 16;
+                    CapLarge *nq = (CapLarge *)cap_gc_meta_array(nc, sizeof(CapLarge));
+                    if (cap_gc.nqlarge) memcpy(nq, cap_gc.qlarge, cap_gc.nqlarge * sizeof(CapLarge));
+                    free(cap_gc.qlarge);
+                    cap_gc.qlarge = nq;
+                    cap_gc.capqlarge = nc;
+                }
+                cap_gc.qlarge[cap_gc.nqlarge++] = l;
+                continue;
             } else {
                 cap_gc_clear(l.base, l.alloc_size);
                 free(l.base);
@@ -1286,6 +1414,9 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
     /* No young objects remain: the remembered set starts empty. */
     h->wb_n = 0;
     h->wb_last = NULL;
+#ifdef CAP_GC_TESTING
+    (void)test_collector_word;          /* read at the end: kept in this frame throughout */
+#endif
 }
 
 /* A full collection: everything unreachable is freed. */
@@ -1316,10 +1447,70 @@ static void cap_gc_release_spares_for(size_t amount) {
 
 /* ---- allocation ------------------------------------------------------------ */
 
-static void *cap_gc_alloc(size_t n, int atomic) {
+static inline void *cap_gc_alloc_body(size_t n, int atomic);
+
+/* An allocation that will start a collection (cap_gc_alloc_may_collect) runs in three frames:
+
+     cap_gc_alloc_collecting      spills the program's callee-saved registers: its prologue saves
+                                  every one (__builtin_unwind_init), and setjmp copies them again,
+                                  before any of the allocator's code runs
+     cap_gc_alloc_below_entry     sets cap_gc_entry_low to the address of a local of its own
+     cap_gc_alloc_body_out_of_line  the allocator (cap_gc_alloc_body), which may collect
+
+   The collection scans from cap_gc_entry_low up. Whatever the compiler's frame layout, a local of
+   the middle frame lies below the whole of cap_gc_alloc_collecting's frame, so the scan covers
+   that frame's prologue spill, where the program's register values are, and its jmp_buf; and it
+   covers none of the allocator's or the collector's frames, which are below. (A scan base taken
+   from cap_gc_alloc_collecting's own jmp_buf would depend on where the compiler puts the spill
+   relative to it: below locals on some ABIs, such as GCC's classic AArch64 frame.) The first two
+   are not sanitized, so their locals are on the machine stack under AddressSanitizer too. */
+__attribute__((noinline)) static void *cap_gc_alloc_body_out_of_line(size_t n, int atomic) {
+    return cap_gc_alloc_body(n, atomic);
+}
+CAP_NO_SANITIZE static void *cap_gc_alloc_below_entry(size_t n, int atomic) {
+    volatile char marker = 0;
+    cap_gc_entry_low = (char *)&marker;
+    void *p = cap_gc_alloc_body_out_of_line(n, atomic);
+    cap_gc_entry_low = NULL;
+    (void)marker;
+    return p;
+}
+CAP_NO_SANITIZE static void *cap_gc_alloc_collecting(size_t n, int atomic) {
+    jmp_buf regs;
+    __builtin_unwind_init();
+    /* setjmp writes only part of a jmp_buf (glibc leaves __saved_mask, 128 bytes, untouched), and
+       the rest is scanned with this frame: cleared first, it cannot hold an address an earlier,
+       deeper frame left there (review of #1191). */
+    memset(&regs, 0, sizeof regs);
+    setjmp(regs);
+#ifdef CAP_GC_TESTING
+    cap_gc_test_entry_regs = (uintptr_t)&regs;
+#endif
+    void *p = cap_gc_alloc_below_entry(n, atomic);
+    __asm__ __volatile__("" : : "r"(&regs) : "memory");   /* regs stays live, and in this frame */
+    return p;
+}
+
+/* Whether an allocation of n bytes starts a collection the usual way (the program's first
+   allocation, stress mode, or the threshold), decided before the allocator does anything else.
+   A collection the allocator starts otherwise (a large allocation or a page near the heap limit)
+   has no entry frame and scans from its own frame, which is conservative: the prediction only
+   decides where the roots are taken, never whether a collection is safe. */
+static inline int cap_gc_alloc_may_collect(size_t n) {
+    if (CAP_GC_UNLIKELY(!cap_gc.inited)) return 1;
+    if (cap_gc.stress > 0) return cap_gc.stress_count + 1 >= cap_gc.stress;
+    return cap_gc_saturating_add(cap_gc.since, n ? n : 1) > cap_gc.threshold;
+}
+
+static inline void *cap_gc_alloc(size_t n, int atomic) {
     /* Every store and write-barrier log entry made before this allocation is in memory
        before any collection it starts, even when this function is inlined. */
     __asm__ __volatile__("" ::: "memory");
+    if (CAP_GC_UNLIKELY(cap_gc_alloc_may_collect(n))) return cap_gc_alloc_collecting(n, atomic);
+    return cap_gc_alloc_body(n, atomic);
+}
+
+static inline void *cap_gc_alloc_body(size_t n, int atomic) {
     if (!cap_gc.inited) cap_gc_init();
     if (atomic < 0 || atomic >= CAP_KINDS)
         cap_panic("invalid allocation kind", "CWE-682", 0);

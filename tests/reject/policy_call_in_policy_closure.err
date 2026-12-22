@@ -1,0 +1,7 @@
+tests/reject/policy_call_in_policy_closure.cap:8:53: error[CWE-862]: policy 'CanEdit' is evaluated only by authorize: a call anywhere else, in another policy too, would reveal what it reads, a bit at each call; use authorize CanEdit(...) to obtain a grant
+    policy CanView(User u, Doc d) { fn() -> bool f = || CanEdit(u, d); return f(); }
+                                                        ^
+tests/reject/policy_call_in_policy_closure.cap:8:1: error[CWE-862]: policy 'CanView' is evaluated before any grant exists, so it must decide without acting on the world or changing state, but it reaches CanEdit() (in the closure at tests/reject/policy_call_in_policy_closure.cap:8; a call through a function type may run any closure of that type)
+    policy CanView(User u, Doc d) { fn() -> bool f = || CanEdit(u, d); return f(); }
+    ^
+2 error(s); no code generated

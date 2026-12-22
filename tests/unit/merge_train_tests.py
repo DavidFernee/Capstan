@@ -90,6 +90,7 @@ class FakeGitHub:
         self.comments_ = comments or {}
         self.files = files or {}
         self.checks_ = checks or {}
+        self.attempts_ = {}     # commit sha -> every attempt of its check runs (default: checks_)
         self.compares = compares or {}
         self.main = main
         self.dry_run = dry_run
@@ -193,6 +194,9 @@ class FakeGitHub:
     def checks(self, s):
         return self.checks_.get(s, ([], []))
 
+    def check_attempts(self, s):
+        return self.attempts_.get(s, self.checks_.get(s, ([], []))[0])
+
     def is_ancestor(self, a, d):
         return self.compares.get((a, d), {"status": "behind"})["status"] in ("ahead", "identical")
 
@@ -253,6 +257,45 @@ class PureDecisions(unittest.TestCase):
         # Only full 40-character SHAs.
         self.assertIsNone(mt.latest_approval([comment(LEAD + " OK to merge at " + h[:12])]))
         self.assertIsNone(mt.latest_approval([comment(LEAD + " OK to merge at " + h + "0")]))
+        # A withdrawal that names the sha withdraws; text that only mentions the phrase approves
+        # nothing; the approval must be a line of its own (or the first line after the name).
+        self.assertIsNone(mt.latest_approval([comment(LEAD + " OK to merge at " + h, "1"),
+                                              comment(LEAD + " Withdrawn: my OK to merge at " + h, "2")]))
+        self.assertIsNone(mt.latest_approval([comment(LEAD + " Withdrawn: my\nOK to merge at " + h)]))
+        self.assertIsNone(mt.latest_approval([comment(LEAD + " Revoked.\n\nOK to merge at " + h)]))
+        self.assertIsNone(mt.latest_approval([comment(LEAD + " it will be OK to merge at " + h)]))
+        self.assertIsNone(mt.latest_approval([comment(LEAD + " Reviewed. It will be\nOK to merge at " + h + " once CI passes")]))
+        self.assertIsNone(mt.latest_approval([comment(LEAD + " Reviewed; OK to merge at " + h)]))
+        self.assertIsNone(mt.latest_approval([comment(LEAD + " Reviewed.\n> OK to merge at " + h)]))
+        self.assertIsNone(mt.latest_approval([comment(LEAD + "\nIs it OK to merge at " + h + "?")]))
+        self.assertEqual(mt.latest_approval([comment(LEAD + " Reviewed.\n\nOK to merge at " + h + ".")])[0], h)
+        self.assertEqual(mt.latest_approval([comment(LEAD + " Reviewed.\n\n  OK to merge at " + h + "  \n")])[0], h)
+        self.assertEqual(mt.latest_approval([comment(LEAD + " OK to merge at " + h.upper())])[0], h)
+        # A later withdrawal that names no sha also cancels; a fresh approval after it stands.
+        self.assertEqual(mt.latest_approval([comment(LEAD + " OK to merge at " + h, "1"),
+                                             comment(LEAD + " Approval is void.", "2"),
+                                             comment(LEAD + " OK to merge at " + h, "3")])[0], h)
+        # A1: a later lead comment naming "OK to merge at <sha>" only in another form cancels an
+        # earlier approval (it never falls back to the older one), and says why.
+        late = dict(comment(LEAD + " Re-reviewed after the fix; OK to merge at " + sha("b"), "2"), id=77)
+        found, why = mt.approval_status([comment(LEAD + " OK to merge at " + h, "1"), late])
+        self.assertIsNone(found)
+        self.assertEqual(why, "approval not in the anchored form (comment 77)")
+        # ...and a later anchored approval stands again.
+        self.assertEqual(mt.latest_approval([comment(LEAD + " OK to merge at " + h, "1"), late,
+                                             comment(LEAD + " OK to merge at " + h, "3")])[0], h)
+        # A2: a withdrawal word anywhere voids (fail safe), and the reason names the comment.
+        wd = dict(comment(LEAD + " Note: revoke the old token after rotation.", "2"), id=78)
+        found, why = mt.approval_status([comment(LEAD + " OK to merge at " + h, "1"), wd])
+        self.assertEqual((found, why), (None, "withdrawn by comment 78"))
+        # A3: approval lines in fenced code blocks are ignored, both ways.
+        self.assertIsNone(mt.latest_approval([comment(LEAD + " The form is:\n```\nOK to merge at " + h + "\n```")]))
+        self.assertIsNone(mt.latest_approval([comment(LEAD + " Form:\n~~~~\nOK to merge at " + h + "\n~~~~")]))
+        self.assertEqual(mt.latest_approval([comment(LEAD + " OK to merge at " + h, "1"),
+                                             comment(LEAD + " Example:\n```text\nsee OK to merge at " + h
+                                                     + "\n```\nNothing else.", "2")])[0], h)
+        self.assertEqual(mt.latest_approval([comment(LEAD + " Log:\n```\nx\n```\n\nOK to merge at " + h)])[0], h)
+        self.assertEqual(mt.unfenced_lines("a\n````py\nb\n```\nc\n````\nd"), ["a", "d"])   # a shorter fence does not close
         # The latest approval wins.
         h2 = sha("b")
         self.assertEqual(mt.latest_approval([comment(LEAD + " OK to merge at " + h, "1"),
@@ -334,6 +377,16 @@ class Eligibility(unittest.TestCase):
             _, cs = approved_pr(7, h)
             _, why = mt.evaluate(self.fake(p, cs).gh, p, MAIN)
             self.assertIn(expect, why or "", p)
+
+    def test_no_approval_says_why(self):
+        p = pr(7, sha("a"))
+        cs = [comment(LEAD + " OK to merge at " + sha("a"), "1"),
+              dict(comment(LEAD + " Withdrawn pending a rebase.", "2"), id=91)]
+        _, why = mt.evaluate(self.fake(p, cs).gh, p, MAIN)
+        self.assertTrue(why.endswith(": withdrawn by comment 91"), why)
+        cs[1] = dict(comment(LEAD + " Looks fine, OK to merge at " + sha("a"), "2"), id=92)
+        _, why = mt.evaluate(self.fake(p, cs).gh, p, MAIN)
+        self.assertTrue(why.endswith(": approval not in the anchored form (comment 92)"), why)
 
     def test_no_approval_or_stale(self):
         p = pr(7, sha("a"))
@@ -427,7 +480,7 @@ class Eligibility(unittest.TestCase):
                        "2026-12-01T02:00:00Z")
         _, why = mt.evaluate(self.fake(p, cs + [fail]).gh, p, MAIN)
         self.assertIn("failed at this head", why)
-        again = comment(LEAD + " re-run was a flake. OK to merge at " + sha("a"), "2026-12-01T03:00:00Z")
+        again = comment(LEAD + " re-run was a flake.\n\nOK to merge at " + sha("a"), "2026-12-01T03:00:00Z")
         cand, why = mt.evaluate(self.fake(p, cs + [fail, again]).gh, p, MAIN)
         self.assertIsNone(why)
 
@@ -568,14 +621,18 @@ class TrainHandling(unittest.TestCase):
         run.run()
         self.assertEqual(gh.writes, [])
 
-    def test_train_platforms_either_naming(self):
+    def test_train_platforms_need_the_full_suite_jobs(self):
+        # A passed gate no longer stands in for a platform's full-suite job (20 December 2026).
         old = green(("test (ubuntu-latest, gcc)", "test (ubuntu-latest, clang)", "test (macos-latest, clang)"))
-        self.assertEqual(mt.missing_train_platforms(old), [])
+        self.assertEqual(mt.missing_train_platforms(old), list(mt.TRAIN_PLATFORMS))
+        shards = green(tuple("test (%s, %s)" % (p, sh) for p in mt.TRAIN_PLATFORMS for sh in mt.PUSH_SHARDS))
+        self.assertEqual(mt.missing_train_platforms(shards), list(mt.TRAIN_PLATFORMS))
         self.assertEqual(mt.missing_train_platforms(green(FULL)), [])
         self.assertEqual(mt.missing_train_platforms(green(FULL[:-1])), ["macos-latest, clang"])
         self.assertEqual(len(mt.missing_train_platforms(green(FULL[:len(mt.TRAIN_SHARDS)]))), 2)
         skipped = [{"name": "test (macos-latest, clang)", "status": "completed", "conclusion": "skipped"}]
-        self.assertEqual(mt.missing_train_platforms(green(FULL[:-3]) + skipped), ["macos-latest, clang"])
+        skipped = [{"name": "test (macos-latest, clang, all)", "status": "completed", "conclusion": "skipped"}]
+        self.assertEqual(mt.missing_train_platforms(green(FULL[:-1]) + skipped), ["macos-latest, clang"])
 
     def test_cancelled_reruns(self):
         canc = green() + [{"name": "test (macos-latest, clang)", "status": "completed", "conclusion": "cancelled"}]
@@ -628,7 +685,7 @@ class CapacityChecks:
     'superseded' (cancelled after it started), 'failure' (ran and failed), 'pending'."""
 
     def __init__(self, mac, linux_fail=(), run_id=77, attempt=1, anchor=None, anchor_run=88,
-                 event="push"):
+                 event="push", shards=mt.PUSH_SHARDS):
         self.runs, self.jobs, self.notes = [], {}, {}
         self.event = event
         self.paths = {run_id: ".github/workflows/ci.yml",
@@ -641,12 +698,12 @@ class CapacityChecks:
                 self.runs.append(run_("anchor (%s)" % p, run_id=anchor_run))
             self.mac_job("anchor (macos-latest, clang)", anchor, anchor_run)
         for p in LINUX:
-            for sh in mt.TRAIN_SHARDS:
+            for sh in shards:
                 bad = (p, sh) in linux_fail
                 self.runs.append(run_(("test (%s, %s)" % (p, sh)), "failure" if bad else "success",
                                       run_id=run_id))
         any_bad = bool(linux_fail)
-        for sh in mt.TRAIN_SHARDS:
+        for sh in shards:
             kind = mac.get(sh, "success")
             self.mac_job("test (macos-latest, clang, %s)" % sh, kind, run_id)
             any_bad = any_bad or kind not in ("success", "pending")
@@ -751,8 +808,10 @@ class MacosCapacity(unittest.TestCase):
         self.assertEqual(self.state(c)[0], "pending")
 
     def setup(self, members, mac, main=MAIN, **kw):
+        # The train's own checks: its `ci` run is the nightly's full run, one job per platform
+        # (mac is keyed by "all").
         gh, run = TrainHandling.setup(self, members, ([], []), main=main, full=False)
-        CapacityChecks(mac, **kw).install(gh, sha("h"))
+        CapacityChecks(mac, shards=mt.TRAIN_SHARDS, **kw).install(gh, sha("h"))
         return gh, run
 
     def coord(self, gh):
@@ -801,7 +860,9 @@ class MacosCapacity(unittest.TestCase):
             dict(commit, commit={"message": "Macos-Owed: ci.yml[x] (#5)\n\n" + msg})))
 
     def test_capacity_only_lands_with_the_debt_in_the_merge_commit_and_stops(self):
-        gh, run = self.setup([1, 2], {"hol": "capacity", "native": "capacity", "rest": "capacity"})
+        # The full suite passed everywhere; only another workflow's macOS job (anchor-smoke, not
+        # the nightly's) was never started: that one is still waived, as a debt.
+        gh, run = self.setup([1, 2], {}, anchor="capacity")
         built = []
         run.build = lambda main_sha, forced=None: built.append(main_sha)
         run.run()
@@ -810,16 +871,14 @@ class MacosCapacity(unittest.TestCase):
         # The debt is written by the call that merges, as a trailer of the merge commit naming
         # each waived job.
         self.assertTrue(put[0][2]["commit_message"].endswith(
-            "\n\nMacos-Owed: ci.yml[test (macos-latest, clang, hol); test (macos-latest, clang, native); "
-            "test (macos-latest, clang, rest)]"))
+            "\n\nMacos-Owed: anchor-smoke.yml[anchor (macos-latest, clang)]"))
         self.assertEqual(put[0][2]["commit_title"], "Merge train #100: #1, #2")
         self.assertEqual(built, [])  # no next train in the same run
         notes = self.coord(gh)
         self.assertEqual(len(notes), 1)
         self.assertIn("Landed train #100", notes[0])
         self.assertIn("macOS capacity rule", notes[0])
-        for sh in ("hol", "native", "rest"):
-            self.assertIn("`test (macos-latest, clang, %s)`" % sh, notes[0])
+        self.assertIn("`anchor (macos-latest, clang)`", notes[0])
         self.assertNotIn("<!--", notes[0])  # comments only report
         self.assertEqual(self.member_comments(gh, [1, 2]), [])
         self.assertFalse(any("rerun" in w[1] or "dispatches" in w[1] for w in gh.writes))
@@ -1136,15 +1195,15 @@ class MacosCapacity(unittest.TestCase):
         self.assertEqual(self.member_comments(gh, [3]), [])
 
     def test_real_macos_failure_is_blamed(self):
-        gh, run = self.setup([3], {"native": "failure", "hol": "capacity"})
+        gh, run = self.setup([3], {"all": "failure"}, anchor="capacity")
         run.run()
         self.assertFalse(any(w[0] == "PUT" for w in gh.writes))
         c = self.member_comments(gh, [3])
         self.assertEqual(len(c), 1)
-        self.assertIn("test (macos-latest, clang, native) (failure)", c[0][2]["body"])
+        self.assertIn("test (macos-latest, clang, all) (failure)", c[0][2]["body"])
 
     def test_single_member_macos_failure_while_base_untested_is_not_blamed(self):
-        gh, run = self.setup([3], {"native": "failure"})
+        gh, run = self.setup([3], {"all": "failure"})
         CapacityChecks({"hol": "capacity"}).install(gh, MAIN)  # the base's macOS never ran
         run.run()
         self.assertEqual(self.member_comments(gh, [3]), [])
@@ -1152,7 +1211,7 @@ class MacosCapacity(unittest.TestCase):
         self.assertIn(("PATCH", "pulls/100", {"state": "closed"}), gh.writes)
 
     def test_superseded_cancellation_is_rerun_not_landed(self):
-        gh, run = self.setup([1, 2], {"hol": "superseded"})
+        gh, run = self.setup([1, 2], {"all": "superseded"})
         run.run()
         self.assertEqual([w[1] for w in gh.writes], ["actions/runs/77/rerun-failed-jobs"])
 
@@ -1164,14 +1223,25 @@ class MacosCapacity(unittest.TestCase):
         self.assertEqual(seen["forced"], {"bisect_of": 100, "prs": [1, 2]})
         self.assertFalse(any(w[0] == "PUT" for w in gh.writes))
 
-    def test_mixed_capacity_and_superseded_reruns(self):
-        gh, run = self.setup([1], {"hol": "capacity", "rest": "superseded"})
+    def test_full_suite_capacity_is_rerun_never_waived(self):
+        # Since 20 December 2026 a train runs the nightly's full suite, and lands only when it
+        # passed on every platform: a macOS full-suite job GitHub never started is re-run, never
+        # waived into a Macos-Owed debt (it was waived before, as a shard).
+        gh, run = self.setup([1], {"all": "capacity"})
+        logs = []
+        run.log = logs.append
         run.run()
         self.assertEqual([w[1] for w in gh.writes], ["actions/runs/77/rerun-failed-jobs"])
+        self.assertTrue(any("full suite" in l and "cancelled" in l for l in logs), logs)
+        # Re-runs spent: the train is closed, not landed.
+        gh, run = self.setup([1], {"all": "capacity"}, attempt=mt.MAX_RERUNS + 1)
+        run.run()
+        self.assertFalse(any(w[0] == "PUT" for w in gh.writes))
+        self.assertIn(("PATCH", "pulls/100", {"state": "closed"}), gh.writes)
 
     def test_run_with_a_real_failed_job_is_never_rerun(self):
-        gh, run = self.setup([1], {"hol": "superseded"})
-        gh.run_jobs[77].append({"id": 5, "name": "test (ubuntu-latest, gcc, hol)", "status": "completed",
+        gh, run = self.setup([1], {"all": "superseded"})
+        gh.run_jobs[77].append({"id": 5, "name": "test (ubuntu-latest, gcc, all)", "status": "completed",
                                 "conclusion": "failure", "labels": ["ubuntu-latest"]})
         self.assertEqual(run.cancelled_runs(sha("h")), [])
         gh.run_jobs[77].pop()
@@ -1179,8 +1249,159 @@ class MacosCapacity(unittest.TestCase):
                                 "conclusion": "failure", "labels": ["ubuntu-latest"]})
         self.assertEqual(run.cancelled_runs(sha("h")), [77])  # only a gate failed: re-run
 
+    def test_full_suite_state(self):
+        ok = [run_(n) for n in mt.FULL_SUITE_JOBS]
+        self.assertEqual(mt.full_suite_state(ok + [run_("supply-chain")]), "green")
+        self.assertEqual(mt.full_suite_state(ok[:-1]), "missing")
+        # A skipped job did not run the suite: its own state, which closes the train, not "missing",
+        # which waits.
+        self.assertEqual(mt.full_suite_state(ok[:-1] + [run_(mt.FULL_SUITE_JOBS[-1], "skipped")]), "skipped")
+        self.assertEqual(mt.full_suite_state(ok[:-1] + [run_(mt.FULL_SUITE_JOBS[-1], None, "queued")]), "pending")
+        self.assertEqual(mt.full_suite_state(ok[:-1] + [run_(mt.FULL_SUITE_JOBS[-1], "cancelled")]), "cancelled")
+        for bad in ("failure", "timed_out", "neutral", "action_required"):
+            self.assertEqual(mt.full_suite_state(ok[:-1] + [run_(mt.FULL_SUITE_JOBS[-1], bad)]), "red", bad)
+        # A red job wins over a pending one; the latest run of a re-run job is the one that counts.
+        self.assertEqual(mt.full_suite_state([run_(mt.FULL_SUITE_JOBS[0], "failure")] + ok[1:-1]
+                                             + [run_(mt.FULL_SUITE_JOBS[-1], None, "queued")]), "red")
+        first = run_(mt.FULL_SUITE_JOBS[-1], "cancelled", rid=10)
+        self.assertEqual(mt.full_suite_state(ok[:-1] + [first, run_(mt.FULL_SUITE_JOBS[-1], rid=11)]), "green")
+        self.assertEqual(mt.full_suite_state(ok[:-1] + [run_(mt.FULL_SUITE_JOBS[-1], rid=11), first]), "green")
+        self.assertEqual(mt.full_suite_state(ok[:-1] + [run_(mt.FULL_SUITE_JOBS[-1], rid=9), first]), "cancelled")
+        # Shard jobs and gates never stand in for the full suite.
+        self.assertEqual(mt.full_suite_state(green(FULL[:-1]) + green((HOL, "test (macos-latest, clang)"))), "missing")
+
+    def test_train_lands_only_with_the_full_suite_green_on_its_head(self):
+        # Every check of the train passes except that the nightly's own jobs are not all green.
+        for how, want in (("pending", "wait"), ("missing", "wait"), ("red", "failed")):
+            gh, run = self.setup([1, 2], {"all": "pending"} if how == "pending" else {},
+                                 linux_fail=[("ubuntu-latest, clang", "all")] if how == "red" else ())
+            if how == "missing":
+                runs, st = gh.checks_[sha("h")]
+                gh.checks_[sha("h")] = ([r for r in runs if r["name"] != "test (ubuntu-latest, clang, all)"], st)
+                # the platform gates still report success: they must not stand in for the job
+                for r in gh.checks_[sha("h")][0]:
+                    if r["name"] == "test (ubuntu-latest, clang)":
+                        r["conclusion"] = "success"
+            logs = []
+            run.log = logs.append
+            run.run()
+            self.assertFalse(any(w[0] == "PUT" for w in gh.writes), how)
+            if want == "failed":
+                self.assertIn(("PATCH", "pulls/100", {"state": "closed"}), gh.writes)
+        # And with all three green it lands.
+        gh, run = self.setup([1, 2], {})
+        run.run()
+        self.assertEqual([w[1] for w in gh.writes if w[0] == "PUT"], ["pulls/100/merge"])
+
+    def test_full_suite_judged_on_every_attempt(self):
+        # Decision 18: GitHub's default (filter=latest) hides an attempt that a re-run replaced.
+        # Every attempt counts; only a cancelled one may be superseded by a later success.
+        last = mt.FULL_SUITE_JOBS[-1]
+        ok = [run_(n) for n in mt.FULL_SUITE_JOBS[:-1]]
+        for bad in ("failure", "timed_out", "action_required"):
+            self.assertEqual(mt.full_suite_state(ok + [run_(last, bad, rid=10), run_(last, rid=11)]), "red", bad)
+            self.assertEqual(mt.full_suite_failures(ok + [run_(last, bad, rid=10), run_(last, rid=11)]),
+                             ["%s (%s)" % (last, bad)])
+        # ... while a later attempt is still running, too.
+        self.assertEqual(mt.full_suite_state(ok + [run_(last, "failure", rid=10), run_(last, None, "queued", rid=11)]), "red")
+        self.assertEqual(mt.full_suite_state(ok + [run_(last, "cancelled", rid=10), run_(last, rid=11)]), "green")
+        self.assertEqual(mt.full_suite_failures(ok + [run_(last, "cancelled", rid=10), run_(last, rid=11)]), [])
+        # A success followed by a skipped re-run, or a skip followed by a success: not "missing" (which
+        # waits), but "skipped", which closes the train.
+        self.assertEqual(mt.full_suite_state(ok + [run_(last, rid=10), run_(last, "skipped", rid=11)]), "skipped")
+        self.assertEqual(mt.full_suite_state(ok + [run_(last, "skipped", rid=10), run_(last, rid=11)]), "skipped")
+
+    def test_check_attempts_fetch_every_attempt_for_the_full_suite(self):
+        paths = []
+
+        class G(mt.GitHub):
+            def _call(self, method, path, body=None):
+                paths.append(path)
+                return {"check_runs": []}
+        G().check_attempts(sha("h"))
+        self.assertEqual(paths, ["repos/%s/commits/%s/check-runs?filter=all&per_page=100&page=1" % (mt.REPO, sha("h"))])
+
+    def test_more_than_100_check_runs_are_paginated(self):
+        # 250 check runs on a train's head: GitHub gives at most 100 a page, so the failed attempt
+        # of a full-suite job on the third page must still be read, and fail the train.
+        last = mt.FULL_SUITE_JOBS[-1]
+        every = [run_("lint (%d)" % i, rid=1000 + i) for i in range(246)]
+        for k, n in enumerate(mt.FULL_SUITE_JOBS):   # the latest attempts, all green, on page 1
+            every.insert(10 + k, run_(n, rid=2000 + k))
+        every.insert(230, run_(last, "failure", rid=1500))   # an earlier attempt, on page 3
+        self.assertEqual(len(every), 250)
+        paths = []
+
+        class G(mt.GitHub):
+            def _call(self, method, path, body=None):
+                paths.append(path)
+                page = int(mt.re.search(r"[?&]page=(\d+)", path).group(1))
+                return {"check_runs": every[100 * (page - 1):100 * page]}
+        got = G().check_attempts(sha("h"))
+        self.assertEqual(len(got), 250)
+        self.assertEqual([p.rsplit("page=", 1)[1] for p in paths], ["1", "2", "3"])
+        self.assertTrue(all("filter=all&per_page=100" in p for p in paths), paths)
+        self.assertEqual(mt.full_suite_state(got), "red")
+        self.assertEqual(mt.full_suite_state(got[:200]), "green")   # what one page short would show
+        # Exactly 200 (two full pages) asks for a third, empty page and stops.
+        del every[200:]
+        paths.clear()
+        self.assertEqual(len(G().check_attempts(sha("h"))), 200)
+        self.assertEqual(len(paths), 3)
+
+    def attempts(self, gh, *conclusions):
+        """The train's check runs with the Linux gcc full-suite job tried once per conclusion, in
+        order; checks_ (the latest of each name) shows only the last attempt."""
+        runs, st = gh.checks_[sha("h")]
+        name = "test (ubuntu-latest, gcc, all)"
+        latest = next(r for r in runs if r["name"] == name)
+        earlier = [run_(name, c, rid=i + 1) for i, c in enumerate(conclusions[:-1])]
+        latest.update(conclusion=conclusions[-1])
+        gh.attempts_[sha("h")] = earlier + runs
+        return name
+
+    def test_red_then_green_is_not_landed(self):
+        gh, run = self.setup([1, 2], {})
+        name = self.attempts(gh, "failure", "success")
+        run.run()
+        self.assertFalse(any(w[0] == "PUT" for w in gh.writes))
+        self.assertIn(("PATCH", "pulls/100", {"state": "closed"}), gh.writes)
+        closing = [w for w in gh.writes if w[1] == "issues/100/comments"]
+        self.assertTrue(any("%s (failure)" % name in w[2]["body"] for w in closing), closing)
+        self.assertFalse(any("rerun" in w[1] for w in gh.writes))
+        # One member alone is blamed, with the failed attempt named.
+        gh, run = self.setup([3], {})
+        self.attempts(gh, "timed_out", "success")
+        run.run()
+        self.assertFalse(any(w[0] == "PUT" for w in gh.writes))
+        c = self.member_comments(gh, [3])
+        self.assertEqual(len(c), 1)
+        self.assertIn("%s (timed_out)" % name, c[0][2]["body"])
+
+    def test_cancelled_then_green_is_landed(self):
+        gh, run = self.setup([1, 2], {})
+        self.attempts(gh, "cancelled", "success")
+        run.run()
+        self.assertEqual([w[1] for w in gh.writes if w[0] == "PUT"], ["pulls/100/merge"])
+
+    def test_success_then_skipped_closes_the_train(self):
+        # Not waited for indefinitely: closed without blame, and the coordination issue told.
+        for conclusions in (("success", "skipped"), ("skipped", "success")):
+            gh, run = self.setup([1, 2], {})
+            self.attempts(gh, *conclusions)
+            run.run()
+            self.assertFalse(any(w[0] == "PUT" for w in gh.writes), conclusions)
+            self.assertIn(("PATCH", "pulls/100", {"state": "closed"}), gh.writes)
+            self.assertEqual(self.member_comments(gh, [1, 2]), [])
+            self.assertEqual(len(self.coord(gh)), 1, conclusions)
+            self.assertIn("so it was not landed", self.coord(gh)[0])
+            # A latest skipped attempt is caught as a missing platform first; an earlier one by the
+            # full-suite judgement.
+            self.assertIn("without the `ci` test jobs" if conclusions[-1] == "skipped" else "full-suite job",
+                          self.coord(gh)[0])
+
     def test_lookup_error_neither_lands_nor_blames(self):
-        gh, run = self.setup([3], {"hol": "capacity"})
+        gh, run = self.setup([3], {"all": "capacity"})
         gh.annotations.clear()
         logs = []
         run.log = logs.append
@@ -1242,10 +1463,16 @@ class MacosCapacity(unittest.TestCase):
         self.assertEqual(gh.writes, [])
 
     def test_train_shards_match_ci(self):
+        # ci.yml gives trains the nightly's full run (one `all` job per platform) and pushes and
+        # ordinary pull requests the five shards.
         text = open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8").read()
-        m = mt.re.search(r"shard: \$\{\{ fromJSON\([^\n]*'(\[\"hol\"[^']*\])'", text)
+        m = mt.re.search(r"shard: \$\{\{ fromJSON\(\((.*)\) && '(\[[^']*\])' \|\| '(\[[^']*\])'\) \}\}", text)
         self.assertIsNotNone(m)
-        self.assertEqual(tuple(mt.json.loads(m.group(1))), mt.TRAIN_SHARDS)
+        self.assertIn("github.event_name == 'schedule'", m.group(1))
+        self.assertIn("startsWith(github.head_ref, 'train/')", m.group(1))
+        self.assertEqual(tuple(mt.json.loads(m.group(2))), mt.TRAIN_SHARDS)
+        self.assertEqual(tuple(mt.json.loads(m.group(3))), mt.PUSH_SHARDS)
+        self.assertEqual(mt.FULL_SUITE_JOBS, tuple("test (%s, all)" % p for p in mt.TRAIN_PLATFORMS))
 
     def test_workflow_triggers(self):
         wf = lambda f: mt.workflow_triggers(open(os.path.join(ROOT, ".github", "workflows", f),

@@ -1,0 +1,15 @@
+// expect: produced here is never released; hold it in a variable and release it
+// spec: decl.linear
+// A method called on a linear value made in place would leave that value unreleased.
+import "linear/kref.cap";
+
+linear struct Two {
+    Ref a;
+    int n;
+    int size() { return self.n; }
+}
+Two make(Obj o) { return new Two{a: get(o), n: 1}; }
+int main() {
+    Obj o = new_obj();
+    return make(o).size();
+}

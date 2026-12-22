@@ -1,0 +1,13 @@
+tests/reject/route_public_handler_returns_enum.cap:12:63: warning[CWE-563]: 'a' is never used; remove it, or name it _a if that is intended
+        if (let h = load_home(new Request{user: "bob", id: 0})) { Account a = home(h.user); }
+                                                                  ^
+tests/reject/route_public_handler_returns_enum.cap:12:63: error[CWE-252]: 'a' holds the Account that home() returned, and on some path nothing reads it before it is replaced, its scope ends, the function returns or a loop is left, so the result is ignored; read it (match on it) on every path
+        if (let h = load_home(new Request{user: "bob", id: 0})) { Account a = home(h.user); }
+                                                                  ^
+tests/reject/route_public_handler_returns_enum.cap:10:58: error[CWE-862]: route GET / is public, so what its handler 'home' returns is served to anyone, but it can hold Account, which is not a public enum
+    route GET "/" public policy Anyone load load_home handle home;
+                                                             ^
+tests/reject/route_public_handler_returns_enum.cap:6:1: warning[AUDIT]: public policy 'Anyone' grants every request without an access decision: what its routes serve, they serve to anyone
+    public policy Anyone(string user) { return true; }
+    ^
+2 error(s); no code generated
