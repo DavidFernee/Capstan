@@ -371,8 +371,14 @@ def driver(prog):
             if dynamic:
                 # It answers tools/capstan-cc's check that it is musl's (the preprocessor run)
                 # with musl's headers, and links with the system's compiler.
+                # The system compiler has its own C library's headers, so it leaves out the
+                # vendored fortify-headers tools/capstan-cc adds for musl (they redefine fgets
+                # against glibc's own _FORTIFY_SOURCE wrappers); what is tested is the link.
                 f.write('#!/bin/sh\ncase " $* " in *" -E "*) exec "%s" "$@" ;; esac\n'
-                        'for a do shift; [ "$a" = -static-pie ] && a=-pie; set -- "$@" "$a"; done\n'
+                        'skip=0; for a do shift; if [ $skip = 1 ]; then skip=0; case "$a" in *fortify-headers*) continue;; esac; set -- "$@" -isystem "$a"; continue; fi\n'
+                        '[ "$a" = -isystem ] && { skip=1; continue; }\n'
+                        'case "$a" in -D_FORTIFY_SOURCE=*|-U_FORTIFY_SOURCE) continue;; esac\n'
+                        '[ "$a" = -static-pie ] && a=-pie; set -- "$@" "$a"; done\n'
                         'exec "%s" "$@" %s\n' % (musl, shutil.which(CC) or CC, " ".join("'%s'" % a for a in extra)))
             else:
                 f.write('#!/bin/sh\nexec "%s" "$@" %s\n' % (musl, " ".join("'%s'" % a for a in extra)))
