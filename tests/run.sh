@@ -2634,11 +2634,15 @@ if "$CC" $PSAN "$ROOT/build/stage3.c" -o "$tmp/san" 2>/dev/null; then
   # collector's verify mode (CAPSTAN_GC_VERIFY=1, runtime/capstan_gc.h) poisons every freed block
   # and never reuses it, and stops (CWE-416) if one is written after it was freed. A read after
   # free reads the poison, so each program must behave exactly as it does without the mode.
+  # macOS has no timeout(1): perl's alarm stops a program the same way (status 142, not 124,
+  # but both runs of a program are limited alike, so they still compare).
+  if command -v timeout >/dev/null 2>&1; then vlimit() { timeout "$@"; }
+  else vlimit() { perl -e 'alarm shift; exec @ARGV or exit 127' "$@"; }; fi
   vfail=0; vn=0
   for f in "$ROOT"/tests/accept/*.cap "$ROOT"/examples/*.cap "$ROOT"/tests/gc/integrity.cap; do
     "$(cfor "$f")" build -o "$tmp/v.c" $(tflags "$f") "$f" >/dev/null 2>&1 && "$CC" $PSAN "$tmp/v.c" -o "$tmp/v" || { vfail=1; bad "verify-mode build $(basename "$f")" "failed"; continue; }
-    (cd "$tmp" && CAPSTAN_GC_STRESS=50 timeout 120 ./v </dev/null >v.plain 2>&1; echo "status $?" >>v.plain)
-    (cd "$tmp" && CAPSTAN_GC_STRESS=50 CAPSTAN_GC_VERIFY=1 timeout 120 ./v </dev/null >v.quar 2>&1; echo "status $?" >>v.quar)
+    (cd "$tmp" && CAPSTAN_GC_STRESS=50 vlimit 120 ./v </dev/null >v.plain 2>&1; echo "status $?" >>v.plain)
+    (cd "$tmp" && CAPSTAN_GC_STRESS=50 CAPSTAN_GC_VERIFY=1 vlimit 120 ./v </dev/null >v.quar 2>&1; echo "status $?" >>v.quar)
     if cmp -s "$tmp/v.plain" "$tmp/v.quar"; then vn=$((vn+1)); else vfail=1; bad "verify mode $(basename "$f")" "$(diff "$tmp/v.plain" "$tmp/v.quar" | head -4)"; fi
   done
   (( vfail )) || ok "$vn conformance programs and examples behave identically with every freed block quarantined (CAPSTAN_GC_VERIFY=1, a collection every 50 allocations) under UBSan (trap mode)"
