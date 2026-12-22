@@ -2884,6 +2884,25 @@ else
   bad "80-module research batch integration" "$out"
 fi
 
+
+section "demos: every demo builds under --strict; Windward, Purser and The Last Albatross run headless"
+# demos/run.sh builds each demo the way its README says. Only the three whose check mode needs no
+# display, network, image tools or media encoder run here; the rest are built and checked.
+for d in "windward windward.cap" "horizon Horizon.cap lib/keel/mesh.cap" "last-light LastLight.cap lib/keel/mesh.cap" \
+         "purser Purser.cap" "aldis Aldis.cap" "chartroom Chartroom.cap"; do
+  set -- $d
+  if out="$("$C" check --strict "$ROOT"/lib/shroud/*.cap ${3:+"$ROOT/$3"} "$ROOT/demos/$1/$2" 2>&1)"; then ok "demo $1 builds under --strict"
+  else bad "demo $1 builds under --strict" "$out"; fi
+done
+if out="$("$C" check --strict "$ROOT/demos/last-albatross/Film.cap" 2>&1)"; then ok "demo last-albatross builds under --strict"
+else bad "demo last-albatross builds under --strict" "$out"; fi
+if [[ "$(uname -s)" == "Linux" ]]; then
+  for d in windward purser last-albatross; do
+    if out="$(cd "$ROOT" && bash demos/run.sh "$d" check 2>&1)"; then ok "demo $d runs headless (demos/run.sh $d check)"
+    else bad "demo $d runs headless" "$out"; fi
+  done
+fi
+
 fi  # shard rest2
 echo "$pass passed, $fail failed$([[ "$SHARD" != all ]] && echo " (shard $SHARD)")"
 [[ $fail -eq 0 ]]
