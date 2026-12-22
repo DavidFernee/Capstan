@@ -17,6 +17,7 @@ version 1.0. Where their syntax appears in the grammar (§A.7) it is marked. The
 | Modules | `import`, how names are resolved between source files, `export` beyond the fact stated in §7.1, private fields, `opaque` structs and `opaque` enums |
 | Authorisation | `policy`, `protected`, `authorize`, `Grant`, `access`, `route`, `sensitive` and `public` declarations, and the tests `test`, `assert_denied` and `assert_granted` |
 | Concurrency | `actor` and `actor struct`, `behaviour` methods, `spawn`, links and credits, replies, the sendable classification and the rules for constants and waiting in actors (design: `docs/proposals/CONCURRENCY-IMPLEMENTATION-PLAN.md`) |
+| Data enums | `data enum`, an enum whose values are data rather than results (§12.4), so a program may drop one unread |
 | Linear and lockable structs | `linear`, `lockable`, `locking`, `lock_order`, `destroy` and `take` |
 | Hashing, passwords and cryptography | `hash`, `hash_password`, their verifiers and the cryptographic module |
 | Other built-in functions | `exit`, `assert`, `join`, `to_text` called by name, and every built-in function not listed in §14 |

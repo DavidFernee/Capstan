@@ -1,0 +1,62 @@
+// spec: stmt.expr decl.enum
+// A `data enum` holds data, not an outcome: its values are not results (§12.4), so a program may
+// drop one unread, on an error path or by ignoring a field. `data` is a word only before `enum`,
+// so it stays free as a name.
+data enum Json {
+    Null,
+    Num(int n),
+    Arr(List<Json> items)
+}
+
+public data enum Shape {
+    Dot,
+    Square(int side)
+}
+
+opaque data enum Token {
+    Word(string w),
+    End
+}
+
+data enum Pair<T> {
+    Two(T a, T b)
+}
+
+enum Result<T, E> { Ok(T value), Err(E error) }
+
+Result<Json, string> parse_list(List<int> xs) {
+    List<Json> items = new List<Json>();
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (xs[i] < 0) { return Result.Err("negative"); }
+        items.push(Json.Num(xs[i]));
+    }
+    return Result.Ok(Json.Arr(items));
+}
+
+int count(Json j) {
+    match (j) {
+        case Null { return 0; }
+        case Num(_n) { return 1; }
+        case Arr(items) { return items.len(); }
+    }
+}
+
+int main() {
+    List<int> data = new List<int>();
+    data.push(1);
+    data.push(2);
+    match (parse_list(data)) {
+        case Ok(j) { println(int_to_str(count(j))); }
+        case Err(e) { println(e); }
+    }
+    data.push(-1);
+    match (parse_list(data)) {
+        case Ok(_j) { println("unexpected"); }
+        case Err(e) { println(e); }
+    }
+    Shape _s = Shape.Square(3);
+    Token _t = Token.End;
+    Pair<int> _p = Pair.Two(1, 2);
+    println("dropped");
+    return 0;
+}

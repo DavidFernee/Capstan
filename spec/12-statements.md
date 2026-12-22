@@ -107,7 +107,10 @@ A *result* is a value produced by a call of a function, method or function value
 expression (§10.3), whose type is or contains an enum type (§7.5), an instance of a generic enum
 such as `Result<T, E>` (§8, §10) included, or an optional type `T?` whose `T` is one: a type
 that is one of these, or a list or map type whose element type, or a struct type one of whose
-fields' types, is or contains one (`List<Result<int, E>>`, a struct with a `Saved` field). What
+fields' types, is or contains one (`List<Result<int, E>>`, a struct with a `Saved` field). An
+enum declared `data enum` (not yet stable, `spec/not-yet-stable.md`) holds data rather than an
+outcome: it is such a type only if the type of a field of one of its variants is or contains
+one, as a struct is by its fields. What
 the methods of lists and maps (§14.3, §14.4) return is an element, not a result. A function
 type (§11) is not an enum type.
 
