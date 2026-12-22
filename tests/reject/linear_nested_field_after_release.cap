@@ -1,0 +1,21 @@
+// expect: error[CWE-672]: linear value 't' (Outer) is used after it was released
+// spec: decl.linear
+// A field of a linear field cannot be read once the outer struct is released.
+import "linear/kref.cap";
+
+linear struct Inner { Ref a; int n; }
+linear struct Outer { Inner in; int m; }
+void end(Outer t) {
+    Inner i = t.in;
+    Ref r = i.a;
+    put(r);
+    destroy(i);
+    destroy(t);
+}
+int main() {
+    Obj o = new_obj();
+    Outer t = new Outer{in: new Inner{a: get(o), n: 2}, m: 1};
+    int before = t.in.n;
+    end(t);
+    return before + t.in.n;
+}

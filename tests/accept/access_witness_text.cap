@@ -1,0 +1,15 @@
+// spec: auth.policy types.bool types.string
+// Each access clause here can refuse, and the compiler shows it by constructing a request the
+// clause refuses: names that differ (equal names are joined into one, so a name equal to two
+// others is equal to both), a flag that is false, and a map entry that a false bool says is absent.
+sensitive struct Doc { string owner; string editor; bool open; Map<bool> readers; }
+struct User { string name; bool admin; }
+access Doc(User u, Doc d) {
+    read: d.open || u.admin || d.readers.has(u.name) || u.name == d.owner;
+    write: u.name == d.owner && d.owner == d.editor && !u.admin;
+    delete: u.admin && u.name == d.owner;
+}
+int main() {
+    println("access stated");
+    return 0;
+}

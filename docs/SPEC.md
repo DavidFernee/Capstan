@@ -1493,8 +1493,8 @@ so an open file shows exactly the diagnostics `capstanc check` reports for it:
 - a file that declares `main()` gets the `main` checks; one without is checked as a library;
 - `import`s are read from documents open in the editor, otherwise from disk when the file
   is inside the workspace root; diagnostics in an imported file are shown on its `import`;
-- `initializationOptions` `{"strict": true}` and `{"release": true}` act as `--strict` and
-  `--release`.
+- `initializationOptions` `{"strict": true}`, `{"release": true}` and `{"netIpv4": true}` act as
+  `--strict`, `--release` and `--net-ipv4`.
 
 Messages: `initialize`, `initialized`, `shutdown`, `exit` (exit code 0 after `shutdown`,
 otherwise 1), `textDocument/didOpen`, `didChange` (full text, or ranges), `didClose`

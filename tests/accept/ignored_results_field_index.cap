@@ -1,0 +1,34 @@
+// spec: types.enum types.list types.struct
+// Decision 5 of 11 December 2026 (CWE-252): an element is read, then removed or replaced, at an
+// index held in a field of a struct: the read and the removal name the same element. Accepted.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+string describe(Saved s) {
+    match (s) {
+        case Written { return "written"; }
+        case Unchanged { return "unchanged"; }
+    }
+}
+struct Cursor { int at; }
+int main() {
+    List<Saved> xs = new List<Saved>();
+    xs.push(save(1));
+    xs.push(save(-1));
+    xs.push(save(2));
+    Cursor c = new Cursor{at: 1};
+    Saved old = xs[c.at];
+    println("replacing " + describe(old));
+    xs[c.at] = save(-3);
+    Saved gone = xs[c.at];
+    println("removing " + describe(gone));
+    xs.remove_at(c.at);
+    int w = 0;
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (xs[i] == Saved.Written) { w += 1; }
+    }
+    println(int_to_str(w) + " written");
+    return 0;
+}

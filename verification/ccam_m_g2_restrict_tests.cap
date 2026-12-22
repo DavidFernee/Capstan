@@ -1,0 +1,566 @@
+// Conformance vectors for CCAM v0.2-M amendment 1, G2-4 part a (approved 14 December 2026,
+// DECISIONS-2026-12-14.md decision 2): construction and read restrictions that the validator
+// derives from declarations alone (a module for every descriptor and function; the attributes
+// `opaque` and `linear`; private fields; private constants). The lowering supplies no lists.
+import "ccam_m.cap";
+import "ccam_m_eval.cap";
+import "ccam_m_testkit.cap";
+
+string verdict(CCAMMProgram p) {
+    CCAMMValidation v = ccam_m_validate(p);
+    if (v.ok) { return "ok"; }
+    return v.error;
+}
+
+CCAMMFunction fn_in(string module, string name, List<string> types, string ret) {
+    CCAMMFunction f = t_function(name, types, 0, ret);
+    f.module = module;
+    return f;
+}
+
+CCAMMDescriptor rec_in(string module, string name) {
+    CCAMMDescriptor d = t_record(name);
+    d.module = module;
+    return d;
+}
+
+// A record `Vault` declared in module "vault" with two int fields; `vault.make` builds one and
+// `vault.peek` reads field 1; main (module "main") does whatever `body` says, with registers
+// 0 int, 1 ref Vault. Vault and both functions are exported, so main may name and call them.
+Prog vault_prog(List<string> attrs, string private1) {
+    Prog g = prog(none_list(), names("int", "ref Vault", "", ""), "int");
+    CCAMMDescriptor d = rec_in("vault", "Vault");
+    ccam_m_add_field(d, "int", true);
+    ccam_m_add_field(d, "int", true);
+    d.fields[1].private_to = private1;
+    d.attributes = attrs;
+    d.exported = true;
+    g.p.descriptors.push(d);
+    CCAMMFunction make = fn_in("vault", "vault.make", names("int", "ref Vault", "", ""), "ref Vault");
+    make.exported = true;
+    make.instructions.push(ccam_m_const_i(0, 7));
+    make.instructions.push(ccam_m_new_record(1, "Vault", ccam_m_ints2(0, 0)));
+    make.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(make);
+    CCAMMFunction peek = fn_in("vault", "vault.peek", names("ref Vault", "int", "", ""), "int");
+    peek.parameter_count = 1;
+    peek.exported = true;
+    peek.instructions.push(ccam_m_get_field(1, 0, 1));
+    peek.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(peek);
+    emit(g, ccam_m_call(1, true, "vault.make", ccam_m_ints0()));   // 0
+    emit(g, ccam_m_call(0, true, "vault.peek", ccam_m_ints1(1)));  // 1
+    emit(g, ccam_m_op1("ret", 0));                                 // 2
+    return g;
+}
+
+List<string> attrs1(string a) {
+    List<string> l = new List<string>();
+    l.push(a);
+    return l;
+}
+
+test "v0.2-M G2-4: an opaque record is built and read only by its module" {
+    Prog g = vault_prog(attrs1("opaque"), "");
+    assert(verdict(g.p) == "ok");
+    assert(halts(run(g.p), 7));
+    // Built in main: refused, even with every field supplied (SPEC: no struct literal of an
+    // opaque struct outside its file).
+    g.f.instructions[0] = ccam_m_new_record(1, "Vault", ccam_m_ints2(0, 0));
+    g.f.instructions.insert(0, ccam_m_const_i(0, 1));
+    g.f.instructions[3] = ccam_m_op1("ret", 0);
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "construction_restricted" && v.function == 0 && v.pc == 1);
+    // Every field of an opaque record is private: main reads field 0 or writes it.
+    g = vault_prog(attrs1("opaque"), "");
+    g.f.instructions[1] = ccam_m_get_field(0, 1, 0);
+    v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "private_field" && v.pc == 1);
+    g.f.instructions[1] = ccam_m_set_field(1, 0, 0);
+    assert(verdict(g.p) == "private_field");
+}
+
+test "v0.2-M G2-4: private fields, and records with one, are the module's" {
+    Prog g = vault_prog(new List<string>(), "vault");
+    assert(halts(run(g.p), 7));
+    // The public field may be read anywhere; the private one only in its module.
+    g.f.instructions[1] = ccam_m_get_field(0, 1, 0);
+    assert(verdict(g.p) == "ok");
+    g.f.instructions[1] = ccam_m_get_field(0, 1, 1);
+    assert(verdict(g.p) == "private_field");
+    g.f.instructions[1] = ccam_m_set_field(1, 1, 0);
+    assert(verdict(g.p) == "private_field");
+    // A record with a private field is not built outside its module (SPEC: imported callers
+    // cannot supply a private field in a struct literal).
+    g = vault_prog(new List<string>(), "vault");
+    g.f.instructions[0] = ccam_m_new_record(1, "Vault", ccam_m_ints2(0, 0));
+    assert(verdict(g.p) == "construction_restricted");
+    // Without a private field, anyone builds it.
+    g = vault_prog(new List<string>(), "");
+    g.f.instructions[0] = ccam_m_new_record(1, "Vault", ccam_m_ints2(0, 0));
+    g.f.instructions.insert(0, ccam_m_const_i(0, 1));
+    g.f.instructions[3] = ccam_m_op1("ret", 0);
+    assert(verdict(g.p) == "ok");
+    // A field private to another module than the record's is malformed.
+    g = vault_prog(new List<string>(), "main");
+    assert(verdict(g.p) == "invalid_privacy");
+}
+
+test "v0.2-M G2-4 and G2-14: the review's linear programs are refused, construction only in the module" {
+    // Review of #1131, B1, now with the linearity analysis (G2-14a): a lease moved into a second
+    // register and both dropped leaks it (CWE-772); used again after the move, it is released
+    // twice (CWE-1341); put in an array or held in a constant, it is stored where a linear value
+    // may not sit.
+    Prog g = vault_prog(attrs1("linear"), "");
+    g.f.register_types.push("ref Vault");                                     // reg 2
+    g.f.instructions[1] = ccam_m_op2("move", 2, 1);
+    g.f.instructions[2] = ccam_m_const_i(0, 0);
+    g.f.instructions.push(ccam_m_op1("ret", 0));
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "linear_leaked" && v.function == 0 && v.pc == 3);
+    g.f.instructions[2] = ccam_m_call(0, true, "vault.peek", ccam_m_ints1(1));
+    v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "linear_released_twice" && v.function == 0 && v.pc == 2);
+    g = vault_prog(attrs1("linear"), "");
+    g.p.descriptors.push(t_array("Leases", "ref Vault"));
+    assert(verdict(g.p) == "linear_stored");
+    g = vault_prog(attrs1("linear"), "");
+    CCAMMDescriptor consts = t_record("Consts");
+    ccam_m_add_field(consts, "ref Vault", false);
+    g.p.descriptors.push(consts);
+    assert(verdict(g.p) == "linear_stored");
+    // Construction only in the declaring module: main builds a lease itself.
+    g = vault_prog(attrs1("linear"), "");
+    g.f.instructions[0] = ccam_m_new_record(1, "Vault", ccam_m_ints2(0, 0));
+    assert(verdict(g.p) == "construction_restricted");
+}
+
+test "v0.2-M G2-4: an opaque payload-free enum is a confined constant (review of #1131)" {
+    // SPEC: opaque types are NotSendable; and every group is confined until plain enums can be
+    // marked (#1103).
+    Prog g = prog(none_list(), names("int", "", "", ""), "int");
+    g.p.descriptors.push(t_record("Red"));
+    List<string> members = new List<string>();
+    members.push("Red");
+    CCAMMDescriptor colour = t_group("Colour", members);
+    colour.attributes.push("opaque");
+    g.p.descriptors.push(colour);
+    CCAMMDescriptor consts = t_record("Consts");
+    ccam_m_add_field(consts, "ref Colour", false);
+    t_constants_in(consts, "main");
+    g.p.descriptors.push(consts);
+    g.p.globals = "Consts";
+    g.p.init = "init";
+    CCAMMFunction init = t_function("init", names("ref Colour", "ref Red", "", ""), 0, "void");
+    init.instructions.push(ccam_m_new_record(1, "Red", ccam_m_ints0()));
+    init.instructions.push(ccam_m_op2("as_group", 0, 1));
+    init.instructions.push(ccam_m_init_global(0, 0));
+    init.instructions.push(ccam_m_instr("ret_void"));
+    g.p.functions.push(init);
+    emit(g, ccam_m_const_i(0, 0));
+    emit(g, ccam_m_op1("ret", 0));
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(v.ok);
+    if (let x = v.validated) {
+        List<bool> st = ccam_m_v_globals_static(x);
+        assert(st.len() == 1 && !st[0]);
+    }
+}
+
+// An opaque enum `Res` in module "res" with members Ok(int public, int private) and Err().
+// `res.ok` builds an Ok; main matches on it.
+Prog res_prog(bool is_opaque) {
+    Prog g = prog(none_list(), names("int", "ref Res", "ref Ok", "ref Err"), "int");
+    CCAMMDescriptor okd = rec_in("res", "Ok");
+    ccam_m_add_field(okd, "int", false);
+    ccam_m_add_field(okd, "int", false);
+    okd.fields[1].private_to = "res";
+    okd.exported = true;
+    g.p.descriptors.push(okd);
+    CCAMMDescriptor errd = rec_in("res", "Err");
+    errd.exported = true;
+    g.p.descriptors.push(errd);
+    List<string> members = new List<string>();
+    members.push("Ok");
+    members.push("Err");
+    CCAMMDescriptor grp = t_group("Res", members);
+    grp.module = "res";
+    grp.exported = true;
+    if (is_opaque) { grp.attributes.push("opaque"); }
+    g.p.descriptors.push(grp);
+    CCAMMFunction mk = fn_in("res", "res.ok", names("int", "ref Ok", "ref Res", ""), "ref Res");
+    mk.exported = true;
+    mk.instructions.push(ccam_m_const_i(0, 5));
+    mk.instructions.push(ccam_m_new_record(1, "Ok", ccam_m_ints2(0, 0)));
+    mk.instructions.push(ccam_m_op2("as_group", 2, 1));
+    mk.instructions.push(ccam_m_op1("ret", 2));
+    g.p.functions.push(mk);
+    CCAMMFunction err = fn_in("res", "res.err", names("ref Err", "ref Res", "", ""), "ref Res");
+    err.exported = true;
+    err.instructions.push(ccam_m_new_record(0, "Err", ccam_m_ints0()));
+    err.instructions.push(ccam_m_op2("as_group", 1, 0));
+    err.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(err);
+    emit(g, ccam_m_call(1, true, "res.ok", ccam_m_ints0()));                                 // 0
+    emit(g, ccam_m_match_tag(1, members, ccam_m_ints2(2, 3), ccam_m_ints2(2, 4)));          // 1
+    emit(g, ccam_m_get_field(0, 2, 0));                                                     // 2 Ok
+    emit(g, ccam_m_op1("ret", 0));                                                          // 3
+    emit(g, ccam_m_const_i(0, 0));                                                          // 4 Err
+    emit(g, ccam_m_op1("ret", 0));                                                          // 5
+    return g;
+}
+
+test "v0.2-M G2-4: an opaque enum is built only by its module; matching still works" {
+    Prog g = res_prog(true);
+    assert(verdict(g.p) == "ok");
+    assert(halts(run(g.p), 5));
+    // main builds a member, or views one it was given as the group: both are building it.
+    g = res_prog(true);
+    g.f.instructions[4] = ccam_m_new_record(3, "Err", ccam_m_ints0());
+    g.f.instructions[5] = ccam_m_op1("ret", 0);
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "construction_restricted" && v.pc == 4);
+    g = res_prog(true);
+    g.f.instructions[4] = ccam_m_op2("as_group", 1, 3);
+    g.f.instructions[5] = ccam_m_const_i(0, 0);
+    g.f.instructions.push(ccam_m_op1("ret", 0));
+    v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "construction_restricted" && v.pc == 4);
+    // Not opaque: main may build a member and view it as the group.
+    g = res_prog(false);
+    g.f.instructions[4] = ccam_m_new_record(3, "Err", ccam_m_ints0());
+    assert(verdict(g.p) == "ok");
+}
+
+test "v0.2-M G2-4: a member narrowed by match_tag keeps its private fields private" {
+    Prog g = res_prog(false);
+    g.f.instructions[2] = ccam_m_get_field(0, 2, 1);
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "private_field" && v.pc == 2);
+    g = res_prog(true);
+    g.f.instructions[2] = ccam_m_get_field(0, 2, 1);
+    assert(verdict(g.p) == "private_field");
+}
+
+// Globals with a constant private to module "cfg"; `cfg.read` reads it.
+Prog private_const() {
+    Prog g = prog(none_list(), names("int", "", "", ""), "int");
+    CCAMMDescriptor d = t_record("Consts");
+    ccam_m_add_field(d, "int", false);
+    ccam_m_add_field(d, "int", false);
+    d.fields[0].private_to = "cfg";
+    t_constants_in(d, "main");
+    g.p.descriptors.push(d);
+    g.p.globals = "Consts";
+    g.p.init = "init";
+    CCAMMFunction init = t_function("init", names("int", "", "", ""), 0, "void");
+    init.instructions.push(ccam_m_const_i(0, 11));
+    init.instructions.push(ccam_m_init_global(0, 0));
+    init.instructions.push(ccam_m_const_i(0, 22));
+    init.instructions.push(ccam_m_init_global(1, 0));
+    init.instructions.push(ccam_m_instr("ret_void"));
+    g.p.functions.push(init);
+    CCAMMFunction rd = fn_in("cfg", "cfg.read", names("int", "", "", ""), "int");
+    rd.exported = true;
+    rd.instructions.push(ccam_m_get_global(0, 0));
+    rd.instructions.push(ccam_m_op1("ret", 0));
+    g.p.functions.push(rd);
+    emit(g, ccam_m_call(0, true, "cfg.read", ccam_m_ints0()));
+    emit(g, ccam_m_op1("ret", 0));
+    return g;
+}
+
+test "v0.2-M G2-4: a private constant is read only by its module" {
+    Prog g = private_const();
+    assert(verdict(g.p) == "ok");
+    assert(halts(run(g.p), 11));
+    // The public constant may be read anywhere; the private one is refused outside "cfg".
+    g.f.instructions[0] = ccam_m_get_global(0, 1);
+    assert(halts(run(g.p), 22));
+    g.f.instructions[0] = ccam_m_get_global(0, 0);
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "private_field" && v.function == 0 && v.pc == 0);
+    // The globals record takes no attributes of its own.
+    g = private_const();
+    g.p.descriptors[0].attributes.push("opaque");
+    assert(verdict(g.p) == "invalid_globals");
+}
+
+test "v0.2-M G2-4: modules and attributes are well formed" {
+    Prog g = vault_prog(new List<string>(), "");
+    g.p.descriptors[0].module = "";
+    assert(verdict(g.p) == "invalid_module");
+    g = vault_prog(new List<string>(), "");
+    g.p.functions[1].module = "no/../slash";  // a path, but with a parent segment (G2-4c)
+    assert(verdict(g.p) == "invalid_module");
+    g = vault_prog(new List<string>(), "bad module");
+    assert(verdict(g.p) == "invalid_module");
+    g = vault_prog(attrs1("public"), "");
+    assert(verdict(g.p) == "invalid_attribute");
+    List<string> twice = attrs1("opaque");
+    twice.push("opaque");
+    g = vault_prog(twice, "");
+    assert(verdict(g.p) == "invalid_attribute");
+    // sensitive arrived with G2-4b: vault.peek, ordinary code, may not read a sensitive field
+    // (verification/ccam_m_g2_roles_tests.cap has the rule's vectors). lockable waits for G3-4.
+    g = vault_prog(attrs1("sensitive"), "");
+    assert(verdict(g.p) == "sensitive_access");
+    g = vault_prog(attrs1("lockable"), "");
+    assert(verdict(g.p) == "undecided:G3-4");
+    // linear is for records; opaque is not for arrays.
+    g = res_prog(false);
+    g.p.descriptors[2].attributes.push("linear");
+    assert(verdict(g.p) == "invalid_attribute");
+    g = vault_prog(new List<string>(), "");
+    CCAMMDescriptor arr = t_array("Ints", "int");
+    arr.attributes.push("opaque");
+    g.p.descriptors.push(arr);
+    assert(verdict(g.p) == "invalid_attribute");
+}
+
+test "v0.2-M G2-4: a group lists only records of its own module (review of #1137)" {
+    // main declares a group over vault's opaque record, to build a Vault through it.
+    Prog g = vault_prog(attrs1("opaque"), "");
+    List<string> members = new List<string>();
+    members.push("Vault");
+    g.p.descriptors.push(t_group("AnyVault", members));
+    assert(verdict(g.p) == "variant_member_module");
+    // The same with a record whose one field is private to vault.
+    g = vault_prog(new List<string>(), "vault");
+    g.p.descriptors.push(t_group("AnyVault", members));
+    assert(verdict(g.p) == "variant_member_module");
+    // A group in vault's own module may list it.
+    g = vault_prog(attrs1("opaque"), "");
+    CCAMMDescriptor own = t_group("AnyVault", members);
+    own.module = "vault";
+    g.p.descriptors.push(own);
+    assert(verdict(g.p) == "ok");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Review of #1131 (blocking 1): functions and types are visible across modules only as the
+// source allows. A call to another module's non-exported function is `private_function`, and a
+// type naming another module's non-exported descriptor `private_type` (the source's
+// CAP-PRIVATE); a call into a Seachest file other than api.cap from outside Seachest is
+// `seachest_internal` (the source's CWE-284). Seachest's modules are reserved from G2-4c on, so
+// its vectors are in ccam_m_g2_pinned_tests.cap, with pins.
+
+test "v0.2-M G2-4: another module's private function is not called (CAP-PRIVATE)" {
+    Prog g = vault_prog(new List<string>(), "");
+    assert(verdict(g.p) == "ok");
+    g.p.functions[1].exported = false;                     // vault.make
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "private_function" && v.function == 0 && v.pc == 0);
+    g = vault_prog(new List<string>(), "");
+    g.p.functions[2].exported = false;                     // vault.peek
+    v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "private_function" && v.function == 0 && v.pc == 1);
+    // Within its own module a private function is called freely.
+    g = vault_prog(new List<string>(), "");
+    g.p.functions[2].exported = false;
+    CCAMMFunction both = fn_in("vault", "vault.both", names("ref Vault", "int", "", ""), "int");
+    both.exported = true;
+    both.instructions.push(ccam_m_call(0, true, "vault.make", ccam_m_ints0()));
+    both.instructions.push(ccam_m_call(1, true, "vault.peek", ccam_m_ints1(0)));
+    both.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(both);
+    g.f.instructions[0] = ccam_m_call(0, true, "vault.both", ccam_m_ints0());
+    g.f.instructions[1] = ccam_m_op1("ret", 0);
+    g.f.instructions[2] = ccam_m_op1("ret", 0);
+    assert(verdict(g.p) == "ok");
+    assert(halts(run(g.p), 7));
+}
+
+// Module "main" names vault's record in the way `use` says, and vault's record is exported or
+// not. Nothing else uses it, so only the type reference decides.
+Prog type_use(bool exported, string use) {
+    Prog g = prog(none_list(), names("int", "", "", ""), "int");
+    CCAMMDescriptor d = rec_in("vault", "Vault");
+    ccam_m_add_field(d, "int", false);
+    d.exported = exported;
+    g.p.descriptors.push(d);
+    if (use == "register") { g.f.register_types.push("ref Vault?"); }
+    if (use == "return") {
+        CCAMMFunction f = fn_in("main", "main.never", new List<string>(), "ref Vault");
+        f.instructions.push(ccam_m_trap("never"));
+        g.p.functions.push(f);
+    }
+    if (use == "field") {
+        CCAMMDescriptor box = t_record("Box");
+        ccam_m_add_field(box, "ref Vault?", false);
+        g.p.descriptors.push(box);
+    }
+    if (use == "element") { g.p.descriptors.push(t_array("Vaults", "ref Vault?")); }
+    emit(g, ccam_m_const_i(0, 3));
+    emit(g, ccam_m_op1("ret", 0));
+    return g;
+}
+
+test "v0.2-M G2-4: another module's private type is not named (CAP-PRIVATE)" {
+    List<string> uses = new List<string>();
+    uses.push("register");
+    uses.push("return");
+    uses.push("field");
+    uses.push("element");
+    for (int i = 0; i < uses.len(); i += 1) {
+        assert(verdict(type_use(true, uses[i]).p) == "ok");
+        assert(verdict(type_use(false, uses[i]).p) == "private_type");
+    }
+    CCAMMValidation v = ccam_m_validate(type_use(false, "register").p);
+    assert(v.function == 0 && v.pc == -1);
+    // A private type is named freely in its own module.
+    Prog g = type_use(false, "field");
+    g.p.descriptors[1].module = "vault";
+    assert(verdict(g.p) == "ok");
+}
+
+// A constant of vault's private record type, initialised by vault's own init.
+Prog private_type_const(string private_to) {
+    Prog g = prog(none_list(), names("int", "", "", ""), "int");
+    CCAMMDescriptor d = rec_in("vault", "Vault");
+    g.p.descriptors.push(d);
+    CCAMMDescriptor consts = t_record("Consts");
+    ccam_m_add_field(consts, "ref Vault", false);
+    consts.fields[0].private_to = private_to;
+    t_constants_in(consts, "main");
+    g.p.descriptors.push(consts);
+    g.p.globals = "Consts";
+    g.p.init = "init";
+    CCAMMFunction init = fn_in("vault", "init", names("ref Vault", "", "", ""), "void");
+    init.instructions.push(ccam_m_new_record(0, "Vault", ccam_m_ints0()));
+    init.instructions.push(ccam_m_init_global(0, 0));
+    init.instructions.push(ccam_m_instr("ret_void"));
+    g.p.functions.push(init);
+    emit(g, ccam_m_const_i(0, 3));
+    emit(g, ccam_m_op1("ret", 0));
+    return g;
+}
+
+test "v0.2-M G2-4: a constant of a private type is private to its module" {
+    // The constant belongs to vault: its type is vault's own.
+    assert(verdict(private_type_const("vault").p) == "ok");
+    // A public constant of vault's private type would hand it to every module.
+    assert(verdict(private_type_const("").p) == "private_type");
+}
+
+// Re-review of the stack (N1): Seachest's test services, refused to callers outside Seachest by
+// this production validator (the test toolchain's admission is in ccam_m_g2_pinned_tests.cap).
+// The refusal comes from the call itself, before any pin is consulted.
+Prog test_service_call(string service, string role) {
+    Prog g = prog(none_list(), names("int", "", "", ""), "int");
+    CCAMMFunction svc = fn_in("seachest:api.cap", service, names("int", "", "", ""), "int");
+    svc.exported = true;
+    svc.instructions.push(ccam_m_const_i(0, 6));
+    svc.instructions.push(ccam_m_op1("ret", 0));
+    g.p.functions.push(svc);
+    g.f.role = role;
+    emit(g, ccam_m_call(0, true, service, ccam_m_ints0()));
+    emit(g, ccam_m_op1("ret", 0));
+    return g;
+}
+
+test "v0.2-M G2-4: Seachest's test services are refused outside Seachest (N1, CWE-489)" {
+    List<string> services = new List<string>();
+    services.push("seachest_open_known_answer_test");
+    services.push("seachest_open_for_failure_test");
+    services.push("seachest_approved_for_test");
+    services.push("seachest.seachest_open_for_failure_test");
+    for (int i = 0; i < services.len(); i += 1) {
+        CCAMMValidation v = ccam_m_validate(test_service_call(services[i], "").p);
+        assert(!v.ok && v.error == "seachest_test_service" && v.function == 0 && v.pc == 0);
+        // Nor from a test function: this validator is not the test toolchain's, so it admits
+        // none (review of #1132, B3).
+        v = ccam_m_validate(test_service_call(services[i], "test").p);
+        assert(!v.ok && v.error == "test_role_restricted" && v.function == 0);
+    }
+    // The same name in another module than api.cap is not Seachest's test service.
+    Prog other = test_service_call("seachest_open_for_failure_test", "");
+    other.p.functions[1].module = "other";
+    assert(verdict(other.p) == "ok");
+    // A name without the `test` suffix is not a test service (second re-review): refused only by
+    // the pin, as any service of api.cap is here.
+    assert(verdict(test_service_call("seachest_open_for_failure", "").p) == "module_not_pinned");
+    // Nor is one without the `seachest_` prefix.
+    assert(verdict(test_service_call("crypto_open_for_failure_test", "").p) == "module_not_pinned");
+    // An ordinary service of api.cap is refused only by the pin (production pins none).
+    assert(verdict(test_service_call("seachest_self_test", "").p) == "module_not_pinned");
+}
+
+// Re-review of the stack (N2): constants declared in module `decl`, exported or not, read by
+// main (or by `reader`'s function). Consts {int} with value 4.
+Prog const_prog(string decl, bool exported, string reader) {
+    Prog g = prog(none_list(), names("int", "", "", ""), "int");
+    CCAMMDescriptor consts = t_record("Consts");
+    ccam_m_add_field(consts, "int", false);
+    consts.fields[0].module = decl;
+    consts.fields[0].exported = exported;
+    g.p.descriptors.push(consts);
+    g.p.globals = "Consts";
+    g.p.init = "init";
+    CCAMMFunction init = t_function("init", names("int", "", "", ""), 0, "void");
+    init.instructions.push(ccam_m_const_i(0, 4));
+    init.instructions.push(ccam_m_init_global(0, 0));
+    init.instructions.push(ccam_m_instr("ret_void"));
+    g.p.functions.push(init);
+    CCAMMFunction rd = fn_in(reader, "reader.get", names("int", "", "", ""), "int");
+    rd.exported = true;
+    rd.instructions.push(ccam_m_get_global(0, 0));
+    rd.instructions.push(ccam_m_op1("ret", 0));
+    g.p.functions.push(rd);
+    emit(g, ccam_m_call(0, true, "reader.get", ccam_m_ints0()));
+    emit(g, ccam_m_op1("ret", 0));
+    return g;
+}
+
+test "v0.2-M G2-4: a constant follows its declaring module's visibility (N2)" {
+    // Exported: anyone reads it.
+    assert(halts(run(const_prog("cfg", true, "main").p), 4));
+    // Not exported: only its module (CAP-PRIVATE).
+    assert(halts(run(const_prog("cfg", false, "cfg").p), 4));
+    CCAMMValidation v = ccam_m_validate(const_prog("cfg", false, "main").p);
+    assert(!v.ok && v.error == "private_constant" && v.function == 2 && v.pc == 0);
+    // A constant of a Seachest file other than api.cap, exported or not: only Seachest (CWE-284).
+    v = ccam_m_validate(const_prog("seachest:sha2.cap", true, "main").p);
+    assert(!v.ok && v.error == "seachest_internal" && v.function == 2 && v.pc == 0);
+    // From G2-4c a constant of a reserved module is refused outright, until constants join
+    // their module's fragment (P2): pinned code reads none, and none is declared there.
+    assert(verdict(const_prog("seachest:sha2.cap", true, "seachest:api.cap").p) == "reserved_reads_global");
+    v = ccam_m_validate(const_prog("seachest:api.cap", true, "main").p);
+    assert(!v.ok && v.error == "reserved_constant" && v.function == -1);
+    assert(verdict(const_prog("lib/cfg", true, "main").p) == "reserved_constant");
+}
+
+test "v0.2-M G2-4: every constant names its module, consistently (N2)" {
+    // No module: refused, as an unset module is everywhere.
+    assert(verdict(const_prog("", true, "main").p) == "invalid_module");
+    // A private constant is private to the module that declares it, and not exported.
+    Prog g = const_prog("cfg", false, "cfg");
+    g.p.descriptors[0].fields[0].private_to = "cfg";
+    assert(verdict(g.p) == "ok");
+    g.p.descriptors[0].fields[0].private_to = "other";
+    assert(verdict(g.p) == "invalid_privacy");
+    g.p.descriptors[0].fields[0].private_to = "cfg";
+    g.p.descriptors[0].fields[0].exported = true;
+    assert(verdict(g.p) == "invalid_privacy");
+    // Fields of every other record name no module.
+    g = const_prog("cfg", true, "main");
+    CCAMMDescriptor pt = t_record("Pt");
+    ccam_m_add_field(pt, "int", false);
+    pt.fields[0].module = "main";
+    g.p.descriptors.push(pt);
+    assert(verdict(g.p) == "invalid_field_module");
+    pt.fields[0].module = "";
+    pt.fields[0].exported = true;
+    assert(verdict(g.p) == "invalid_field_module");
+}
+
+test "v0.2-M G2-4: a constant's type is checked in its declaring module (N2)" {
+    // An exported constant of vault's private type, declared by vault (and set by vault's init):
+    // its type is vault's own. The same constant declared by main names vault's private type.
+    Prog g = private_type_const("");
+    g.p.descriptors[1].fields[0].module = "vault";
+    g.p.descriptors[1].fields[0].exported = true;
+    assert(verdict(g.p) == "ok");
+    g.p.descriptors[1].fields[0].module = "main";
+    assert(verdict(g.p) == "private_type");
+}
