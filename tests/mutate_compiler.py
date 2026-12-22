@@ -315,6 +315,14 @@ def oracles(mc, d):
             with open(snap, encoding="utf-8") as g:
                 if (r.stdout + r.stderr).decode("utf-8", errors="replace") != g.read():
                     return f"{os.path.relpath(f, ROOT)} prints other than its snapshot"
+    # Fixtures the language's other corpora cannot hold: programs on which the parser and
+    # spec/grammar.ebnf disagree today (tests/spec/grammar_test.py would flag them as reject
+    # tests), each with its complete expected output.
+    for f in sorted(glob.glob(os.path.join(ROOT, "tests/mutation/fixtures/*.cap"))):
+        r = run([os.path.abspath(mc), "build", "-o", out, os.path.relpath(f, ROOT)], cwd=ROOT)
+        with open(f[:-4] + ".err", encoding="utf-8") as g:
+            if r is None or r.returncode != 1 or (r.stdout + r.stderr).decode("utf-8", errors="replace") != g.read():
+                return f"{os.path.relpath(f, ROOT)} prints other than its .err file"
     # Production refuses the test options (option B): exit 2, and no output written.
     probe = os.path.join(ROOT, "tests/accept/basics.cap")
     for o in TEST_OPTIONS:
