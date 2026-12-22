@@ -1,0 +1,267 @@
+// Conformance vectors for CCAM v0.2-M amendment 1, G2-4c (approved 14 December 2026, with the
+// coordinator's choice of option C for Q-M1): module names; reserved modules (Seachest's files,
+// libraries, every module the compiler pins as privileged) refused unless their canonical
+// fragment is pinned (the production table pins none until the lowering exists); and the
+// canonical fragment's independence from document order and table indices.
+import "ccam_m.cap";
+import "ccam_m_eval.cap";
+import "ccam_m_testkit.cap";
+
+string verdict(CCAMMProgram p) {
+    CCAMMValidation v = ccam_m_validate(p);
+    if (v.ok) { return "ok"; }
+    return v.error;
+}
+
+// A record Vault (opaque, in module `home`) made by `home.make`; main is in module `main`, or in
+// `home` when it is an impostor, in which case it builds the Vault itself. Vault and home.make
+// are exported, so main may name and call them (review of #1131).
+Prog vault_in(string home, bool impostor) {
+    Prog g = prog(none_list(), names("int", "ref Vault", "", ""), "int");
+    CCAMMDescriptor d = t_record("Vault");
+    d.module = home;
+    d.attributes.push("opaque");
+    d.exported = true;
+    ccam_m_add_field(d, "int", false);
+    g.p.descriptors.push(d);
+    CCAMMFunction mk = t_function("home.make", names("int", "ref Vault", "", ""), 0, "ref Vault");
+    mk.module = home;
+    mk.exported = true;
+    mk.instructions.push(ccam_m_const_i(0, 7));
+    mk.instructions.push(ccam_m_new_record(1, "Vault", ccam_m_ints1(0)));
+    mk.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(mk);
+    if (impostor) {
+        g.f.module = home;
+        emit(g, ccam_m_const_i(0, 99));
+        emit(g, ccam_m_new_record(1, "Vault", ccam_m_ints1(0)));
+        emit(g, ccam_m_get_field(0, 1, 0));
+    } else {
+        emit(g, ccam_m_call(1, true, "home.make", ccam_m_ints0()));
+        emit(g, ccam_m_const_i(0, 0));
+    }
+    emit(g, ccam_m_op1("ret", 0));
+    return g;
+}
+
+test "v0.2-M G2-4c: a claim to be Seachest, a library or a privileged module needs its pin" {
+    // seachest:api.cap, by a function or by a descriptor.
+    Prog g = vault_in("main", false);
+    g.p.functions[1].module = "seachest:api.cap";
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "construction_restricted");
+    g = vault_in("seachest:api.cap", false);
+    assert(verdict(g.p) == "module_not_pinned");
+    // The lib/vault impostor: main claims the library's module to build its opaque record.
+    // Refused; so is the honest program, until the lowering pins lib/vault's fragment.
+    g = vault_in("lib/vault", true);
+    assert(verdict(g.p) == "module_not_pinned");
+    g = vault_in("lib/vault", false);
+    assert(verdict(g.p) == "module_not_pinned");
+    // A module the compiler pins as privileged (build/privileged_table.cap's lists).
+    g = vault_in("compiler/main.cap", false);
+    assert(verdict(g.p) == "module_not_pinned");
+    // A constant private to a reserved module: its initialiser runs in init, outside any pin.
+    g = vault_in("main", false);
+    CCAMMDescriptor consts = t_record("Consts");
+    ccam_m_add_field(consts, "int", false);
+    consts.fields[0].private_to = "lib/vault";
+    t_constants_in(consts, "main");
+    g.p.descriptors.push(consts);
+    g.p.globals = "Consts";
+    g.p.init = "init";
+    CCAMMFunction init = t_function("init", names("int", "", "", ""), 0, "void");
+    init.instructions.push(ccam_m_const_i(0, 1));
+    init.instructions.push(ccam_m_init_global(0, 0));
+    init.instructions.push(ccam_m_instr("ret_void"));
+    g.p.functions.push(init);
+    assert(verdict(g.p) == "module_not_pinned");
+}
+
+test "v0.2-M G2-4c: an impostor of a program's own module is accepted; layer 1 is its defence" {
+    // Both pieces of code claim module `vault` and come from the same author: no validator can
+    // tell which is genuine, as in the source, where one file may hold both. What keeps a
+    // hand-written document out of production is layer 1 (no production entry point accepts a
+    // CCAM document it did not lower itself; CCAM-V02-MIGRATION-PLAN.md, step 2.1).
+    Prog g = vault_in("vault", true);
+    assert(verdict(g.p) == "ok");
+    assert(halts(run(g.p), 99));
+    // The same impostor from module main is refused (G2-4a).
+    g = vault_in("vault", true);
+    g.f.module = "main";
+    assert(verdict(g.p) == "construction_restricted");
+}
+
+test "v0.2-M G2-4c: module names are paths without empty or parent segments" {
+    Prog g = vault_in("lib/std/text.cap", false);
+    assert(verdict(g.p) == "module_not_pinned");                               // a valid name
+    g = vault_in("app/vault-store.cap", false);
+    assert(verdict(g.p) == "ok");
+    g = vault_in("../x", false);
+    assert(verdict(g.p) == "invalid_module");
+    g = vault_in("/etc/x", false);
+    assert(verdict(g.p) == "invalid_module");
+    g = vault_in("a//b", false);
+    assert(verdict(g.p) == "invalid_module");
+    g = vault_in("app/", false);
+    assert(verdict(g.p) == "invalid_module");
+    g = vault_in("app/../lib/vault", false);
+    assert(verdict(g.p) == "invalid_module");
+    g = vault_in("a b", false);
+    assert(verdict(g.p) == "invalid_module");
+}
+
+test "v0.2-M G2-4c: the canonical fragment depends only on the module's own code" {
+    Prog a = vault_in("app/vault", false);
+    string da = ccam_m_fragment_digest(a.p, "app/vault");
+    assert(da.len() == 64);
+    // Reordered functions and descriptors, other modules' code, other literals: same digest.
+    Prog b = vault_in("app/vault", false);
+    b.p.literals.push(ccam_m_ascii("x"));
+    b.p.descriptors.insert(0, t_record("Other"));
+    CCAMMFunction f0 = b.p.functions[0];
+    b.p.functions[0] = b.p.functions[1];
+    b.p.functions[1] = f0;
+    b.p.entry = "main";
+    b.p.functions[1].instructions[1] = ccam_m_const_i(0, 5);
+    assert(ccam_m_fragment_digest(b.p, "app/vault") == da);
+    // Any change inside the module changes it.
+    Prog c = vault_in("app/vault", false);
+    c.p.functions[1].instructions[0] = ccam_m_const_i(0, 8);
+    assert(ccam_m_fragment_digest(c.p, "app/vault") != da);
+    c = vault_in("app/vault", false);
+    c.p.descriptors[0].attributes = new List<string>();
+    assert(ccam_m_fragment_digest(c.p, "app/vault") != da);
+    // A literal is encoded by its bytes, not its index in the program's table.
+    Prog l1 = vault_in("app/vault", false);
+    l1.p.literals.push(ccam_m_ascii("hi"));
+    l1.p.functions[1].register_types.push("bytes trusted");
+    l1.p.functions[1].instructions.insert(0, ccam_m_bytes_lit(2, 0));
+    Prog l2 = vault_in("app/vault", false);
+    l2.p.literals.push(ccam_m_ascii("zz"));
+    l2.p.literals.push(ccam_m_ascii("hi"));
+    l2.p.functions[1].register_types.push("bytes trusted");
+    l2.p.functions[1].instructions.insert(0, ccam_m_bytes_lit(2, 1));
+    assert(ccam_m_fragment_digest(l1.p, "app/vault") == ccam_m_fragment_digest(l2.p, "app/vault"));
+    l2.p.functions[1].instructions[0] = ccam_m_bytes_lit(2, 0);
+    assert(ccam_m_fragment_digest(l1.p, "app/vault") != ccam_m_fragment_digest(l2.p, "app/vault"));
+}
+
+// Review of #1133: a pinned module's policy, sensitive record and code cannot be reached or
+// steered from outside it. A sensitive Doc and policy Owns in lib/res, all exported (review of
+// #1131), so these vectors reach the G2-4c rules rather than visibility.
+Prog res_docs() {
+    Prog g = prog(none_list(), names("int", "", "", ""), "int");
+    CCAMMDescriptor doc = t_record("Doc");
+    doc.module = "lib/res";
+    doc.attributes.push("sensitive");
+    doc.exported = true;
+    ccam_m_add_field(doc, "int", false);
+    g.p.descriptors.push(doc);
+    CCAMMDescriptor gr = t_record("Grant_Owns");
+    gr.module = "lib/res";
+    gr.grant_of = "Owns";
+    gr.exported = true;
+    ccam_m_add_field(gr, "ref Doc", false);
+    g.p.descriptors.push(gr);
+    CCAMMFunction pol = t_function("Owns", names("ref Doc", "int", "int", "bool"), 1, "bool");
+    pol.module = "lib/res";
+    pol.role = "policy";
+    pol.exported = true;
+    pol.instructions.push(ccam_m_get_field(1, 0, 0));
+    pol.instructions.push(ccam_m_const_i(2, 7));
+    pol.instructions.push(ccam_m_op3("eq_i", 3, 1, 2));
+    pol.instructions.push(ccam_m_op1("ret", 3));
+    g.p.functions.push(pol);
+    emit(g, ccam_m_const_i(0, 0));
+    emit(g, ccam_m_op1("ret", 0));
+    return g;
+}
+
+test "v0.2-M G2-4c: role functions for a pinned policy live in its module (review of #1133, P1)" {
+    Prog g = res_docs();
+    assert(verdict(g.p) == "module_not_pinned");                               // as expected
+    // protected(Owns) written in main.
+    CCAMMFunction pr = t_function("peek", names("ref Grant_Owns", "int", "", ""), 1, "int");
+    pr.role = "protected";
+    pr.policy_name = "Owns";
+    pr.instructions.push(ccam_m_const_i(1, 0));
+    pr.instructions.push(ccam_m_op1("ret", 1));
+    g.p.functions.push(pr);
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "protected_module" && v.function == 2);
+    // A policy written in main reading the pinned sensitive record.
+    g = res_docs();
+    CCAMMFunction spy = t_function("Spy", names("ref Doc", "int", "int", "bool"), 1, "bool");
+    spy.role = "policy";
+    spy.instructions.push(ccam_m_get_field(1, 0, 0));
+    spy.instructions.push(ccam_m_const_i(2, 7));
+    spy.instructions.push(ccam_m_op3("eq_i", 3, 1, 2));
+    spy.instructions.push(ccam_m_op1("ret", 3));
+    g.p.functions.push(spy);
+    v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "sensitive_access" && v.function == 2 && v.pc == 0);
+}
+
+test "v0.2-M G2-4c: pinned code depends only on pinned code (review of #1133, P2, P3)" {
+    // lib/res's policy reads a constant (set in init, outside every pin).
+    Prog g = res_docs();
+    CCAMMDescriptor consts = t_record("Consts");
+    ccam_m_add_field(consts, "int", false);
+    t_constants_in(consts, "main");
+    g.p.descriptors.push(consts);
+    g.p.globals = "Consts";
+    g.p.init = "init";
+    CCAMMFunction init = t_function("init", names("int", "", "", ""), 0, "void");
+    init.instructions.push(ccam_m_const_i(0, 7));
+    init.instructions.push(ccam_m_init_global(0, 0));
+    init.instructions.push(ccam_m_instr("ret_void"));
+    g.p.functions.push(init);
+    g.p.functions[1].instructions[1] = ccam_m_get_global(2, 0);
+    CCAMMValidation v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "reserved_reads_global" && v.function == 1 && v.pc == 1);
+    // lib/res's policy calls a helper in main, which decides for it.
+    g = res_docs();
+    CCAMMFunction helper = t_function("helper", names("int", "", "", ""), 0, "int");
+    helper.exported = true;
+    helper.instructions.push(ccam_m_const_i(0, 7));
+    helper.instructions.push(ccam_m_op1("ret", 0));
+    g.p.functions.push(helper);
+    g.p.functions[1].instructions[1] = ccam_m_call(2, true, "helper", ccam_m_ints0());
+    v = ccam_m_validate(g.p);
+    assert(!v.ok && v.error == "reserved_depends_on_unpinned" && v.function == 1 && v.pc == 1);
+    // A pinned record whose field names a main record; a pinned grant of main's policy.
+    g = res_docs();
+    CCAMMDescriptor mine = t_record("Mine");
+    mine.exported = true;
+    g.p.descriptors.push(mine);
+    ccam_m_add_field(g.p.descriptors[0], "ref Mine", false);
+    assert(verdict(g.p) == "reserved_depends_on_unpinned");
+    g = res_docs();
+    g.p.functions[1].module = "main";
+    g.p.functions[1].instructions[0] = ccam_m_const_i(1, 7);                  // reads no Doc
+    assert(verdict(g.p) == "reserved_depends_on_unpinned");
+}
+
+test "v0.2-M G2-4c: no constant is declared in a reserved module (re-review, N2)" {
+    // Constants are set in init, outside every pin, so neither a constant of a reserved module
+    // nor a globals record in one is admitted until constants join their module's fragment.
+    Prog g = vault_in("main", false);
+    CCAMMDescriptor consts = t_record("Consts");
+    ccam_m_add_field(consts, "int", false);
+    t_constants_in(consts, "main");
+    consts.module = "lib/consts";
+    g.p.descriptors.push(consts);
+    g.p.globals = "Consts";
+    g.p.init = "init";
+    CCAMMFunction init = t_function("init", names("int", "", "", ""), 0, "void");
+    init.instructions.push(ccam_m_const_i(0, 1));
+    init.instructions.push(ccam_m_init_global(0, 0));
+    init.instructions.push(ccam_m_instr("ret_void"));
+    g.p.functions.push(init);
+    assert(verdict(g.p) == "reserved_constant");
+    g.p.descriptors[1].module = "main";
+    assert(verdict(g.p) == "ok");
+    g.p.descriptors[1].fields[0].module = "lib/consts";
+    assert(verdict(g.p) == "reserved_constant");
+}

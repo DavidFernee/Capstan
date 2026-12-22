@@ -1,0 +1,15 @@
+tests/reject/label_public_enum_payload.cap:14:1: warning[CAP-ROLE]: policy 'Insider' compares against a string literal; use an enum for roles so a typo cannot fail open
+    policy Insider(string user) { return user == "admin"; }
+    ^
+tests/reject/label_public_enum_payload.cap:6:1: warning[AUDIT]: public policy 'Anyone' grants every request without an access decision: what its routes serve, they serve to anyone
+    public policy Anyone(string user) { return true; }
+    ^
+tests/reject/label_public_enum_payload.cap:9:103: error[CWE-862]: Msg is public, so its contents may be served to anyone, but this puts data from outside the program into it (#0); a public type may hold only what the program itself wrote
+    Msg home(string user) { if (let t = outside(4096)) { if (let v = validate_ident(t)) { return Msg.Text(v); } } return Msg.Blank; }
+                                                                                                          ^
+tests/reject/label_public_enum_payload.cap:9:98: error[CWE-862]: route GET / is public, so what its handler 'home' returns is served to anyone, but it carries data from outside the program; serve only what the program itself wrote
+    Msg home(string user) { if (let t = outside(4096)) { if (let v = validate_ident(t)) { return Msg.Text(v); } } return Msg.Blank; }
+                                                                                                     ^
+tests/reject/label_public_enum_payload.cap:14: error[CAP-TEST]: policy 'Insider' has no test showing a request being denied; add assert_denied Insider(...) in a test
+    policy Insider(string user) { return user == "admin"; }
+3 error(s); no code generated

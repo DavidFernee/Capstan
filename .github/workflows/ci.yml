@@ -8,6 +8,11 @@ on:
   schedule:
     - cron: "17 15 * * *"      # nightly full run (01:17 Melbourne time)
   workflow_dispatch:
+    inputs:
+      full:
+        description: "Run exactly what the nightly runs: tests/run.sh --full, unsharded, on all three platforms"
+        type: boolean
+        default: false
 permissions:
   contents: read
 # A newer commit on a pull request cancels the run for the older one, so a burst of small
@@ -20,7 +25,11 @@ jobs:
   # Pull requests and pushes run the suite as five shards in parallel (hol, hol2, native, rest,
   # rest2: tests/run.sh, CAPSTAN_SHARD), which together are exactly the whole suite
   # (tests/unit/run_shards.py checks that every section and every HOL library is in one shard and
-  # that this matrix runs all five). The nightly run is unsharded and adds --full.
+  # that this matrix runs all five). A full run is unsharded and adds --full: the nightly, every
+  # merge train (David, 20 December 2026: "We're not to make the nightly red again"; a train lands
+  # only when these same jobs pass on its exact head, tools/merge_train) and a dispatch with
+  # full: true. One condition decides it everywhere below, so a train runs exactly what the
+  # nightly runs (tests/unit/run_shards.py checks that the condition is the same each time).
   # Each shard bootstraps the compiler itself (about 40 s of a 15 to 30 minute job): building it
   # once in a job the shards wait for would put a second wait for a runner in front of every shard.
   test:
@@ -32,17 +41,21 @@ jobs:
         # train/*), pushes, workflow_dispatch and the nightly: all three platforms. Every platform
         # still tests every change before it reaches main, through the train.
         target: ${{ fromJSON((github.event_name != 'pull_request' || startsWith(github.head_ref, 'train/')) && '[{"os":"ubuntu-latest","cc":"gcc"},{"os":"ubuntu-latest","cc":"clang"},{"os":"macos-latest","cc":"clang"}]' || '[{"os":"ubuntu-latest","cc":"gcc"}]') }}
-        shard: ${{ fromJSON(github.event_name == 'schedule' && '["all"]' || '["hol","hol2","native","rest","rest2"]') }}
-    # The nightly's Linux jobs run on ubuntu-24.04, pinned, so that a new runner toolchain cannot
+        shard: ${{ fromJSON((github.event_name == 'schedule' || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'train/')) || (github.event_name == 'workflow_dispatch' && inputs.full)) && '["all"]' || '["hol","hol2","native","rest","rest2"]') }}
+    # A full run's Linux jobs run on ubuntu-24.04, pinned, so that a new runner toolchain cannot
     # move the C side of the native benchmark gate's instruction counts unnoticed.
-    runs-on: ${{ (github.event_name == 'schedule' && matrix.target.os == 'ubuntu-latest') && 'ubuntu-24.04' || matrix.target.os }}
+    runs-on: ${{ ((github.event_name == 'schedule' || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'train/')) || (github.event_name == 'workflow_dispatch' && inputs.full)) && matrix.target.os == 'ubuntu-latest') && 'ubuntu-24.04' || matrix.target.os }}
     env:
       CC: ${{ matrix.target.cc }}
       CAPSTAN_SHARD: ${{ matrix.shard }}
       # Ordinary pull requests defer the byte-for-byte freshness of generated reports to the merge
       # train, which regenerates them; trains, pushes, manual runs and the nightly check it.
       CAPSTAN_GENERATED: ${{ (github.event_name == 'pull_request' && !startsWith(github.head_ref, 'train/')) && 'defer' || 'check' }}
-      EVENT: ${{ github.event_name }}
+      FULL: ${{ (github.event_name == 'schedule' || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'train/')) || (github.event_name == 'workflow_dispatch' && inputs.full)) }}
+      # A full run fails when the X11 headers no longer match the pinned table
+      # (tests/shroud/check_xkb.py, which reads only this, never the event), so a train sees what
+      # the nightly would.
+      XKB_REQUIRE_PINNED_HEADERS: ${{ (github.event_name == 'schedule' || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'train/')) || (github.event_name == 'workflow_dispatch' && inputs.full)) && '1' || '0' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -97,15 +110,15 @@ jobs:
       - name: Valgrind for the native benchmark gate (nightly, Linux)
         # bench/run.sh (tests/run.sh --full) gates the native backend on cachegrind instruction
         # counts; the runner image has no valgrind.
-        if: github.event_name == 'schedule' && runner.os == 'Linux'
+        if: env.FULL == 'true' && runner.os == 'Linux'
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends valgrind
       - name: Test suite
         run: |
-          if [ "${EVENT}" = "schedule" ]; then bash tests/run.sh --full; else bash tests/run.sh; fi
+          if [ "${FULL}" = true ]; then bash tests/run.sh --full; else bash tests/run.sh; fi
       - name: Retain full-run coverage evidence
-        if: success() && github.event_name == 'schedule' && runner.os == 'Linux'
+        if: success() && env.FULL == 'true' && runner.os == 'Linux'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-evidence-${{ matrix.target.os }}-${{ matrix.target.cc }}
