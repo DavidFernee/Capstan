@@ -161,7 +161,9 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   ignored-results rule (CWE-252, "Ignored results" under "Statements"), so a parser may drop a
   half-built tree on an error path and a caller may ignore a field. A `data enum` is still an
   obligation type if a field of one of its variants is or contains one (`data enum Reply {
-  Done(Result<int, string> r) }`), as a struct is by its fields. `data` is a word only directly
+  Done(Result<int, string> r) }`), as a struct is by its fields. A field of a plain enum counts too, so an enum
+  a data enum holds is marked `data` as well if it is data (`data enum Kind { A, B }` for
+  `data enum Tok { K(Kind k) }`). `data` is a word only directly
   before `enum`, and stays free as a name (David's decision of 23 December 2026: data enums are
   marked, so that an unmarked enum keeps the strict rule).
 - **Module visibility** (V0.5-DESIGN.md section 6, with `export` as the keyword, David's decision
