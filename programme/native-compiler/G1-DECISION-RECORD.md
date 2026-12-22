@@ -1,6 +1,8 @@
 # G1 decision record (WP9)
 
-- **Status:** prepared 23 December 2026 for David's decision; **not accepted**. Prepared by Claude
+- **Status:** prepared 23 December 2026; decisions G1-C1 to G1-C11 **taken by David on 23 December
+  2026** (§4); the contracts carry them; the interfaces are not yet acknowledged as frozen and G1 is
+  **not accepted**. Prepared by Claude
   (review session) at David's request ("closing out G1", 23 December 2026), two months ahead of
   `G1-ACTION-PLAN.md` §6.
 - **Candidate commit:** the head of integration train 4, recorded in `G1-BUILD-READINESS.md`
@@ -101,7 +103,7 @@ To be completed by David (or an outside reviewer he engages for an interface):
 
 | Item | Decision / acknowledgement | By | Date |
 |---|---|---|---|
-| G1-C1 to G1-C11 | | | |
+| G1-C1 to G1-C11 | Decided as recommended in §3 (in his conversation with the review session: "Yes, OK to proceed", after the recommendations were revised under the design principle) | David | 23 December 2026 |
 | I01–I07 frozen at v0.1.0 | | | |
 | G1 accepted | | | |
 
