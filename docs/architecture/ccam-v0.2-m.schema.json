@@ -2,11 +2,13 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "https://github.com/DavidFernee/Capstan/blob/main/docs/architecture/ccam-v0.2-m.schema.json",
  "title": "Capstan Core Abstract Machine v0.2-M (managed profile) program",
- "$comment": "Closed structural schema for CCAM-V02-MANAGED.md. Cross-field rules (types, labels, descriptors, control flow) are in the prose and in verification/ccam_m.cap, whose in-memory instruction form maps these named fields to positional operands as CCAM-V02-VALIDATOR.md section 2 lists. match_tag, ref_same and intrinsic have no instruction object: the profile leaves their operands open (CCAM-V02-VALIDATOR.md section 4).",
+ "$comment": "Closed structural schema for CCAM-V02-MANAGED.md. Cross-field rules (types, labels, descriptors, control flow) are in the prose and in verification/ccam_m.cap, whose in-memory instruction form maps these named fields to positional operands as CCAM-V02-VALIDATOR.md section 2 lists. intrinsic has no instruction object: the profile leaves its operands open (CCAM-V02-VALIDATOR.md section 4). Amendment 1, G2-4: descriptors and functions name their module and whether it exports them; descriptors carry attributes (lockable is refused until G3-4) and record fields a private_to module; a constant (a field of the globals record) names its declaring module and whether it exports it. G2-4b/G2-5: functions carry a role and its policy; records a grant_of; ref_same (operands a, b) is valid only in policies and authorize. G2-4c: modules are paths; reserved modules (seachest:*, lib/*, the compiler's privileged paths) validate only with a pinned canonical fragment. G2-6: a record may be a sink type (sink), opaque with immutable fields, one per kind, declared only by a reserved module. G2-14a: destroy (src) ends a linear record's value in its module; linearity is checked by the validator. Review B2: role bound marks the generated binding policy P$bound. G2-14b: functions list their borrowed parameters. Review of #1137: variant marks a record the lowering made for an enum's variant. G1-11 and G2-2a: capabilities are the language's authorities (stdout, stderr, stdin, args, env, exit, random); print takes log, write trusted.",
  "type": "object",
  "required": [
   "profile",
   "entry",
+  "globals",
+  "init",
   "manifest",
   "descriptors",
   "literals",
@@ -62,6 +64,26 @@
    "items": {
     "$ref": "#/$defs/function"
    }
+  },
+  "globals": {
+   "oneOf": [
+    {
+     "$ref": "#/$defs/name"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "init": {
+   "oneOf": [
+    {
+     "$ref": "#/$defs/function_name"
+    },
+    {
+     "type": "null"
+    }
+   ]
   }
  },
  "$defs": {
@@ -81,12 +103,11 @@
   },
   "cap_kind": {
    "enum": [
-    "out",
-    "in",
+    "stdout",
+    "stderr",
+    "stdin",
     "args",
     "env",
-    "fs_read",
-    "fs_write",
     "exit",
     "random"
    ]
@@ -105,7 +126,7 @@
   },
   "type": {
    "type": "string",
-   "pattern": "^(int\\??|bool\\??|ref [A-Za-z_][A-Za-z0-9_.:]{0,255}\\??|bytes (trusted|tainted|secret|html|log|csv|sql|shell)\\??|cap (out|in|args|env|fs_read|fs_write|exit|random))$"
+   "pattern": "^(int\\??|bool\\??|ref [A-Za-z_][A-Za-z0-9_.:]{0,255}\\??|bytes (trusted|tainted|secret|html|log|csv|sql|shell)\\??|cap (stdout|stderr|stdin|args|env|exit|random))$"
   },
   "return_type": {
    "oneOf": [
@@ -124,7 +145,12 @@
      "required": [
       "kind",
       "name",
-      "fields"
+      "module",
+      "exported",
+      "attributes",
+      "fields",
+      "grant_of",
+      "sink"
      ],
      "additionalProperties": false,
      "properties": {
@@ -134,6 +160,27 @@
       "name": {
        "$ref": "#/$defs/name"
       },
+      "module": {
+       "$ref": "#/$defs/module"
+      },
+      "exported": {
+       "$comment": "Review of #1131: whether other modules may use it (false: private to its module, CAP-PRIVATE)",
+       "type": "boolean"
+      },
+      "attributes": {
+       "type": "array",
+       "maxItems": 4,
+       "uniqueItems": true,
+       "items": {
+        "enum": [
+         "opaque",
+         "linear",
+         "sensitive",
+         "lockable",
+         "variant"
+        ]
+       }
+      },
       "fields": {
        "type": "array",
        "maxItems": 4096,
@@ -141,7 +188,10 @@
         "type": "object",
         "required": [
          "type",
-         "mutable"
+         "mutable",
+         "private_to",
+         "module",
+         "exported"
         ],
         "additionalProperties": false,
         "properties": {
@@ -150,9 +200,59 @@
          },
          "mutable": {
           "type": "boolean"
+         },
+         "private_to": {
+          "$comment": "G2-4: empty, or the module that alone may read and write the field",
+          "anyOf": [
+           {
+            "const": ""
+           },
+           {
+            "$ref": "#/$defs/module"
+           }
+          ]
+         },
+         "module": {
+          "$comment": "N2: for a field of the globals record, the module that declares the constant; empty for every other field",
+          "anyOf": [
+           {
+            "const": ""
+           },
+           {
+            "$ref": "#/$defs/module"
+           }
+          ]
+         },
+         "exported": {
+          "$comment": "N2: whether that module exports the constant; false for every other field",
+          "type": "boolean"
          }
         }
        }
+      },
+      "grant_of": {
+       "$comment": "G2-4b: empty, or the name of policy P's function for SPEC's Grant<P>",
+       "anyOf": [
+        {
+         "const": ""
+        },
+        {
+         "$ref": "#/$defs/function_name"
+        }
+       ]
+      },
+      "sink": {
+       "$comment": "G2-6: empty, or the sink type this record is; only in a reserved module",
+       "enum": [
+        "",
+        "CSource",
+        "CChunk",
+        "Url",
+        "RelPath",
+        "PathName",
+        "NetAddress",
+        "Arg"
+       ]
       }
      }
     },
@@ -161,6 +261,9 @@
      "required": [
       "kind",
       "name",
+      "module",
+      "exported",
+      "attributes",
       "element"
      ],
      "additionalProperties": false,
@@ -170,6 +273,17 @@
       },
       "name": {
        "$ref": "#/$defs/name"
+      },
+      "module": {
+       "$ref": "#/$defs/module"
+      },
+      "exported": {
+       "$comment": "Review of #1131: whether other modules may use it (false: private to its module, CAP-PRIVATE)",
+       "type": "boolean"
+      },
+      "attributes": {
+       "type": "array",
+       "maxItems": 0
       },
       "element": {
        "$ref": "#/$defs/type"
@@ -181,6 +295,9 @@
      "required": [
       "kind",
       "name",
+      "module",
+      "exported",
+      "attributes",
       "members"
      ],
      "additionalProperties": false,
@@ -190,6 +307,23 @@
       },
       "name": {
        "$ref": "#/$defs/name"
+      },
+      "module": {
+       "$ref": "#/$defs/module"
+      },
+      "exported": {
+       "$comment": "Review of #1131: whether other modules may use it (false: private to its module, CAP-PRIVATE)",
+       "type": "boolean"
+      },
+      "attributes": {
+       "type": "array",
+       "maxItems": 2,
+       "uniqueItems": true,
+       "items": {
+        "enum": [
+         "opaque"
+        ]
+       }
       },
       "members": {
        "type": "array",
@@ -232,6 +366,11 @@
    "type": "object",
    "required": [
     "name",
+    "module",
+    "exported",
+    "role",
+    "policy",
+    "borrowed",
     "register_types",
     "parameter_count",
     "return_type",
@@ -241,6 +380,43 @@
    "properties": {
     "name": {
      "$ref": "#/$defs/function_name"
+    },
+    "module": {
+     "$ref": "#/$defs/module"
+    },
+    "exported": {
+     "$comment": "Review of #1131: whether other modules may use it (false: private to its module, CAP-PRIVATE)",
+     "type": "boolean"
+    },
+    "role": {
+     "enum": [
+      "",
+      "policy",
+      "protected",
+      "authorize",
+      "test",
+      "bound"
+     ]
+    },
+    "policy": {
+     "$comment": "G2-4b: for protected and authorize, policy P's function; otherwise empty (policy_name in the in-memory form)",
+     "anyOf": [
+      {
+       "const": ""
+      },
+      {
+       "$ref": "#/$defs/function_name"
+      }
+     ]
+    },
+    "borrowed": {
+     "$comment": "G2-14b: the parameters the function borrows (distinct parameter indices)",
+     "type": "array",
+     "maxItems": 4096,
+     "uniqueItems": true,
+     "items": {
+      "$ref": "#/$defs/index"
+     }
     },
     "register_types": {
      "type": "array",
@@ -995,6 +1171,148 @@
        }
       }
      }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst",
+      "src"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "as_group"
+      },
+      "dst": {
+       "$ref": "#/$defs/index"
+      },
+      "src": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "obj",
+      "cases"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "match_tag"
+      },
+      "obj": {
+       "$ref": "#/$defs/index"
+      },
+      "cases": {
+       "type": "array",
+       "minItems": 1,
+       "maxItems": 4096,
+       "items": {
+        "type": "object",
+        "required": [
+         "desc",
+         "dst",
+         "target"
+        ],
+        "additionalProperties": false,
+        "properties": {
+         "desc": {
+          "$ref": "#/$defs/name"
+         },
+         "dst": {
+          "$ref": "#/$defs/index"
+         },
+         "target": {
+          "$ref": "#/$defs/index"
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst",
+      "field"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "get_global"
+      },
+      "dst": {
+       "$ref": "#/$defs/index"
+      },
+      "field": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "field",
+      "src"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "init_global"
+      },
+      "field": {
+       "$ref": "#/$defs/index"
+      },
+      "src": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "dst",
+      "a",
+      "b"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "ref_same"
+      },
+      "dst": {
+       "$ref": "#/$defs/index"
+      },
+      "a": {
+       "$ref": "#/$defs/index"
+      },
+      "b": {
+       "$ref": "#/$defs/index"
+      }
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "op",
+      "src"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "op": {
+       "const": "destroy"
+      },
+      "src": {
+       "$ref": "#/$defs/index"
+      }
+     }
     }
    ]
   },
@@ -1004,6 +1322,13 @@
    "maxLength": 1024,
    "pattern": "^[^\\u0000]+$",
    "$comment": "As CCAM v0.1 (M-SUB-01): Unicode scalar values without NUL; at most 1,024 UTF-8 bytes (checked by the validator; JSON Schema counts characters)."
+  },
+  "module": {
+   "$comment": "G2-4c: a module is the source file's identity, a path (lib/std/text.cap) or seachest:<file>; no empty or .. segment (CCAM-V02-VALIDATOR.md section 2b)",
+   "type": "string",
+   "minLength": 1,
+   "maxLength": 256,
+   "pattern": "^(?!(.*/)?\\.\\.(/|$))[A-Za-z_][A-Za-z0-9_.:-]*(/[A-Za-z0-9_.:-]+)*$"
   }
  }
 }

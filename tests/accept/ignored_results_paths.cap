@@ -1,0 +1,42 @@
+// spec: types.enum types.list
+// Decision 5 of 11 December 2026 (CWE-252): in the canonical iteration of a list of results, the
+// element is read on every path through the body when every case of a match reads it, or when a
+// bare block reads it first. Each of these is accepted.
+enum Saved { Written, Unchanged }
+enum Mode { Count, Weigh }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+// Every case of the match reads the element.
+int by_mode(Mode m) {
+    List<Saved> xs = new List<Saved>();
+    xs.push(save(1));
+    xs.push(save(-1));
+    int c = 0;
+    for (int i = 0; i < xs.len(); i += 1) {
+        match (m) {
+            case Count { if (xs[i] == Saved.Written) { c += 1; } }
+            case Weigh { if (xs[i] == Saved.Written) { c += 10; } }
+        }
+    }
+    return c;
+}
+// A bare block reads the element before anything else.
+int in_block() {
+    List<Saved> xs = new List<Saved>();
+    xs.push(save(2));
+    xs.push(save(3));
+    int c = 0;
+    for (int i = 0; i < xs.len(); i += 1) {
+        {
+            if (xs[i] == Saved.Written) { c += 1; }
+        }
+        c += 100;
+    }
+    return c;
+}
+int main() {
+    println($"{by_mode(Mode.Count)} {by_mode(Mode.Weigh)} {in_block()}");
+    return 0;
+}

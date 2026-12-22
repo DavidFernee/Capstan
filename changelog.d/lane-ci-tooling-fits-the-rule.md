@@ -10,3 +10,8 @@
   `BENCH_BASELINE`, never gated; the C backend keeps its 5x C limit. The compiler's own work
   compiling itself is reported. `bench/native-limits.tsv` (cachegrind) is removed, and CI no
   longer installs valgrind.
+- Benchmark gate: compiler work is measured with the native-built compiler, whose collector is
+  precise, from a fresh output each run, so its figures agree from run to run; with the C
+  compiler, conservative stack scanning made the kept garbage, and once a collection count,
+  vary. Each C-backend benchmark also runs `COUNTER_RUNS` (30) more times, untimed, and its
+  gated figures must not move; a "counters differ" refusal names each counter and both values.

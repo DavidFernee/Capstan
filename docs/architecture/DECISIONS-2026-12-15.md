@@ -55,3 +55,54 @@ run and inspected, not what it can express.
       (allocations, collections) and timed runs.
     - `capstan debug` starts gdb with randomisation left on, and `capstan profile` wraps `perf`.
     - Every refusal message says how to fix the environment.
+13. **Exact executed-instruction counting** (22:01). Valgrind's instruction count is lost under
+    decision 12, and it is not given up: the native backend gains an instrumented build that
+    counts every executed instruction of the program's own code exactly, with ASLR and DEP on and
+    no writable-and-executable memory. Benchmark instruction counts are gated with limits that
+    may only go down. Whether the C backend can be counted exactly is assessed separately.
+14. **lldb without pre-opened directories** (22:03). Under lldb, `capstan debug` cannot pass
+    the launcher's pre-opened directories, so the program gets none. That fails closed and is
+    accepted, with a message saying so.
+15. **macOS debug builds may be debugged** (22:03). Debug builds made by `capstan debug`, and
+    only those, carry the `com.apple.security.get-task-allow` entitlement, so that lldb can
+    attach to a program signed with the hardened runtime. `capstan build` never adds it.
+16. **The merge train stays a hand-run tool** (22:39). This replaces decision 7: the GitHub
+    Action (#1164) and its cache hardening (#1174) are closed, with their branches kept. No token,
+    environment or variable is created. The approval fix (#1169) goes ahead, because hand runs use
+    it too.
+
+## 20 December 2026
+
+17. **The CCAM runtime gets the start-up check now** (09:31). Decision 11 is met by closing the
+    gap, not by an exception: the CCAM `capstan native` route and `--direct` run the same start-up
+    check before any program code, with the same refusals and messages, and the post-link check
+    holds their output to the same rules. No route, released or test-only, produces a program
+    without the check. Annex E.1.3 is removed when this lands.
+18. **The nightly is never made red again** (09:38). A change lands on main only after passing
+    exactly what the nightly runs: the full suite (`tests/run.sh --full`) on Linux with gcc, Linux
+    with clang, and macOS with clang. Trains run those jobs and land only when they are green on
+    the train's exact head; a direct merge needs the same. The PRs already in flight land once the
+    nightly is green again and this guard is in place (09:37).
+19. **No build mode weakens a protection** (09:43). Instruction-counting builds keep the random
+    per-process map key that resists hash flooding (CWE-407); benchmarks are written so that their
+    counts stay exact with it. The same holds for every build mode, released or not.
+20. **An out-of-range exit status is a fixed trap** (13:34). When `main` returns a status outside
+    0..255, the program stops with status 101, a fixed message ("main returned an exit status
+    outside 0..255"; for `exit()`, "exit status outside 0..255", as the C runtime already gives) and
+    CWE-681, on every route: the C runtime, the native backend and CCAM (G2-17 of
+    `docs/proposals/CCAM-V02-M-AMENDMENT-1.md`, and `CCAM-V02-MANAGED.md`). This replaces the
+    wording of decision 2 of 14 December ("check_failed with that diagnostic"): a program never
+    chooses its own failure message.
+21. **Seachest's secret registry has a fixed allowance per session** (13:34). Each session on a
+    module handle gets its own fixed, documented allowance of secrets. A session that reaches it is
+    refused (fail closed) with a message naming the limit and how to free secrets, and other
+    sessions are unaffected. The registry's overall cap of 65,536 stays, so total memory remains
+    bounded. No program can change either limit. This applies to #1128 and the implicit-flow work
+    that follows it.
+22. **Merging comes first** (14:46–14:48). The open pull requests are landed in a chain of
+    integration trains, one per major area, each built on the one before and landed only when the
+    full nightly suite is green on its exact head (decision 18): nightly fixes; housekeeping;
+    ASLR and DEP with the developer tooling; CCAM; implicit flow. Fixes are made in the member pull
+    request and re-reviewed, never only in the integration branch. Concurrent development stops
+    until the queue is merged; only fixes that unblock a merge continue. Development resumes
+    afterwards on a develop-and-merge footing, so work does not wait unmerged again.

@@ -46,6 +46,12 @@ SOURCES = ("compiler/ast.cap", "compiler/lexer.cap", "compiler/parser.cap", "com
            "compiler/codegen.cap", "compiler/native.cap", "compiler/seachest_embed.cap", "lib/seachest/sha256.cap",
            "compiler/seachest_pin.cap", "compiler/privileged_pin.cap", "build/privileged_table.cap",
            "compiler/authority_production.cap", "compiler/main.cap")
+# The test toolchain's sources (option B, the Makefile's TEST_SRC): the same modules with the test
+# privilege table and the test authority, so that it accepts --privileged-tests and --seachest-tests.
+TEST_SOURCES = tuple({"build/privileged_table.cap": "build/privileged_table_test.cap",
+                      "compiler/authority_production.cap": "compiler/authority_test.cap"}.get(rel, rel) for rel in SOURCES)
+# The options only the test toolchain accepts; the production compiler refuses them with exit 2.
+TEST_OPTIONS = ("--privileged-tests", "--seachest-tests")
 # The compiler reaches Seachest's internals by its pinned text, with no option.
 SELF_FLAGS = []
 RT = os.path.join(ROOT, "runtime")
@@ -278,15 +284,53 @@ def expect(path, key):
     return m.group(1).strip() if m else None
 
 
+def test_toolchain(mc):
+    """The test compiler built with production compiler mc, from the same modules: mc + "-test"
+    (build/capstanc and build/capstanc-test; a mutant's capstanc and capstanc-test)."""
+    return mc + "-test"
+
+
+def compiler_for(mc, flags):
+    """The compiler that runs a test with these flags, as tests/run.sh's cfor() chooses it: the
+    test toolchain if they hold a test option (which production refuses), else production."""
+    return test_toolchain(mc) if any(o in flags for o in TEST_OPTIONS) else mc
+
+
 def oracles(mc, d):
-    """Run the oracles with mutant compiler mc; return why it was killed, or None."""
+    """Run the oracles with mutant compiler mc (production) and its test toolchain,
+    test_toolchain(mc); return why it was killed, or None."""
     out = os.path.join(d, "o.c")
     exe = os.path.join(d, "o")
+    if not os.path.exists(test_toolchain(mc)):
+        raise OSError(f"no test toolchain beside {mc}: {test_toolchain(mc)}")
     for f in sorted(glob.glob(os.path.join(ROOT, "tests/reject/*.cap")) + glob.glob(os.path.join(ROOT, "tests/diagnostics/*.cap"))):
         flags = (expect(f, "flags") or "").split()
-        r = run([mc, "build", "-o", out] + flags + [f])
+        # Run from the repository with the test's relative path, as tests/snapshots.py runs it.
+        r = run([os.path.abspath(compiler_for(mc, flags)), "build", "-o", out] + flags + [os.path.relpath(f, ROOT)], cwd=ROOT)
         if r is None or r.returncode != 1 or expect(f, "expect") not in r.stdout.decode(errors="replace"):
             return f"{os.path.relpath(f, ROOT)} no longer rejected as expected"
+        # Its complete output, as tests/snapshots.py compares it: any other message changed.
+        snap = f[:-4] + ".err"
+        if os.path.exists(snap):
+            with open(snap, encoding="utf-8") as g:
+                if (r.stdout + r.stderr).decode("utf-8", errors="replace") != g.read():
+                    return f"{os.path.relpath(f, ROOT)} prints other than its snapshot"
+    # Fixtures the language's other corpora cannot hold: programs on which the parser and
+    # spec/grammar.ebnf disagree today (tests/spec/grammar_test.py would flag them as reject
+    # tests), each with its complete expected output.
+    for f in sorted(glob.glob(os.path.join(ROOT, "tests/mutation/fixtures/*.cap"))):
+        r = run([os.path.abspath(mc), "build", "-o", out, os.path.relpath(f, ROOT)], cwd=ROOT)
+        with open(f[:-4] + ".err", encoding="utf-8") as g:
+            if r is None or r.returncode != 1 or (r.stdout + r.stderr).decode("utf-8", errors="replace") != g.read():
+                return f"{os.path.relpath(f, ROOT)} prints other than its .err file"
+    # Production refuses the test options (option B): exit 2, and no output written.
+    probe = os.path.join(ROOT, "tests/accept/basics.cap")
+    for o in TEST_OPTIONS:
+        if os.path.exists(out):
+            os.remove(out)
+        r = run([mc, "build", "-o", out, o, probe])
+        if r is None or r.returncode != 2 or os.path.exists(out):
+            return f"the production compiler no longer refuses {o}"
     for f in sorted(glob.glob(os.path.join(ROOT, "tests/recovery/*.cap"))):
         want = re.findall(r"^// error: (.*)$", open(f, encoding="latin-1").read(), re.M)
         r = run([mc, "check", f])
@@ -309,8 +353,42 @@ def oracles(mc, d):
     r = run([mc, "check", many])
     if r is None or r.stdout.decode(errors="replace").count(": error: ") != 1:
         return "too-deep nesting no longer stops parsing with one error"
+    # import std names the standard library, and without its directory is refused as such (not
+    # read as a file named std). An oracle rather than a reject test: the language server gives
+    # its own remedy in the message, so tests/lsp/sessions.py could not agree on it.
+    with open(many, "w") as fh:
+        fh.write('import std "list";\nint main() { return 0; }\n')
+    r = run([mc, "check", many])
+    if r is None or r.returncode != 1 or "error: import std needs the standard library's directory: run through bin/capstan, or pass --stdlib DIR" not in r.stdout.decode(errors="replace"):
+        return "import std without --stdlib is no longer refused as such"
+    # Statement blocks nested as deep as the limit allows (tests/reject/nesting_blocks_limit.cap has
+    # one more, which is refused); checked only, since C compilers limit bracket nesting themselves.
+    with open(many, "w") as fh:
+        fh.write("int main() {\n    int x = 0;\n    " + "{ " * 997 + "x += 1;" + " }" * 997 + "\n    println(int_to_str(x));\n    return 0;\n}\n")
+    r = run([mc, "check", many])
+    if r is None or r.returncode != 0:
+        return "997 nested statement blocks are no longer accepted"
+    # The total token budget (MAX_TOTAL_TOKENS, 500,000): 249,995 empty blocks in main() are the
+    # most that fit; one more is refused with one error at the first token over, and so are ten
+    # more (the budget is spent once, not reported for every later token).
+    for k, want in ((249995, ""), (249996, "many.cap:3:11: error[CWE-400]: import graph exceeds total token budget (limit 500000)\n"),
+                    (250005, "many.cap:2:499996: error[CWE-400]: import graph exceeds total token budget (limit 500000)\n")):
+        with open(many, "w") as fh:
+            fh.write("int main() {\n" + "{}" * k + "\nreturn 0; }\n")
+        r = run([mc, "check", many])
+        got = "".join(l + "\n" for l in r.stdout.decode(errors="replace").splitlines() if ": error" in l) if r else None
+        if r is None or r.returncode != (1 if want else 0) or (got or "").replace(many, "many.cap") != want:
+            return f"the total token budget no longer stops {k} empty blocks as before"
+    # The budget spent on an html"..." literal's hole token: the error names the hole's '{'.
+    with open(many, "w") as fh:
+        fh.write("int main() {\n" + "{}" * 249990 + "\nint a = 0;\nHtml<Flow> h = html\"<p>{1}</p>\";\nreturn a; }\n")
+    r = run([mc, "check", many])
+    got = "".join(l + "\n" for l in r.stdout.decode(errors="replace").splitlines() if ": error" in l) if r else None
+    if r is None or (got or "").replace(many, "many.cap") != "many.cap:4:24: error[CWE-400]: import graph exceeds total token budget (limit 500000)\n":
+        return "the total token budget no longer stops at an html literal's hole where it did"
     for f in sorted(glob.glob(os.path.join(ROOT, "tests/runtime/*.cap"))):
-        r = run([mc, "build", "-o", out] + (expect(f, "flags") or "").split() + [f])
+        flags = (expect(f, "flags") or "").split()
+        r = run([compiler_for(mc, flags), "build", "-o", out] + flags + [f])
         if r is None or r.returncode != 0 or run([CC] + CF + [out, "-o", exe]).returncode != 0:
             return f"{os.path.relpath(f, ROOT)} no longer compiles"
         env = dict(os.environ)
@@ -321,7 +399,8 @@ def oracles(mc, d):
         if p is None or p.returncode != 101 or expect(f, "expect-runtime") not in p.stderr.decode(errors="replace"):
             return f"{os.path.relpath(f, ROOT)} no longer stops with {expect(f, 'expect-runtime')}"
     for f in sorted(glob.glob(os.path.join(ROOT, "tests/accept/*.cap")) + glob.glob(os.path.join(ROOT, "tests/io/*.cap"))):
-        r = run([mc, "build", "-o", out] + (expect(f, "flags") or "").split() + [f])
+        flags = (expect(f, "flags") or "").split()
+        r = run([compiler_for(mc, flags), "build", "-o", out] + flags + [f])
         if r is None or r.returncode != 0 or run([CC] + CF + [out, "-o", exe]).returncode != 0:
             return f"{os.path.relpath(f, ROOT)} no longer compiles"
         io = "/tests/io/" in f
@@ -356,12 +435,12 @@ def oracles(mc, d):
     return None
 
 
-def compiler_sources(srcdir=None):
-    """The compiler's source files in build order. With srcdir, the modules in NAMES are the
-    (mutated) copies there; the Seachest files are never mutated and stay in the tree, since
-    the compiler identifies them by their lib/seachest/ path."""
+def compiler_sources(srcdir=None, test=False):
+    """The compiler's source files in build order (with test, the test toolchain's). With srcdir,
+    the modules in NAMES are the (mutated) copies there; the Seachest files are never mutated and
+    stay in the tree, since the compiler identifies them by their lib/seachest/ path."""
     out = []
-    for rel in SOURCES:
+    for rel in (TEST_SOURCES if test else SOURCES):
         name = os.path.basename(rel)[:-4]
         own = srcdir is not None and rel.startswith("compiler/") and name in NAMES
         out.append(os.path.join(srcdir, name + ".cap") if own else os.path.join(ROOT, rel))
@@ -376,19 +455,24 @@ def build_mutant(src_texts, target, mutation, d):
         if n == target:
             text = text[:start] + rep + text[end:]
         open(os.path.join(srcdir, n + ".cap"), "w").write(text)
-    c = os.path.join(d, "mutant.c")
     # A mutated module's text is not one the compiler pins, so it is not privileged by its content
     # (option A); building a mutant is a test of the compiler, which names its sources with
     # --privileged-tests (docs/proposals/CSOURCE-V0.2.md section 12), which only the test compiler
-    # accepts (option B).
-    r = run([os.path.join(ROOT, "build/capstanc-test"), "build"] + SELF_FLAGS + ["--privileged-tests", "-o", c] + compiler_sources(srcdir), cwd=d)
-    if r is None or r.returncode != 0:
-        return None
+    # accepts (option B). The mutant is built as both toolchains, from the same mutated modules:
+    # its production compiler and, beside it, its test compiler (test_toolchain()), which runs the
+    # tests that pass a test option, as build/capstanc-test does for the unmutated compiler.
     exe = os.path.join(d, "capstanc")
-    result = run([CC, "-O1", "-std=gnu11", "-w", "-I" + RT, c, "-o", exe], timeout=600)
-    if result is None or result.returncode != 0:
-        return None
-    return launch_wrap(exe)
+    for test, built in ((False, exe), (True, test_toolchain(exe))):
+        c = built + ".c"
+        r = run([os.path.join(ROOT, "build/capstanc-test"), "build"] + SELF_FLAGS + ["--privileged-tests", "-o", c]
+                + compiler_sources(srcdir, test), cwd=d)
+        if r is None or r.returncode != 0:
+            return None
+        result = run([CC, "-O1", "-std=gnu11", "-w", "-I" + RT, c, "-o", built], timeout=600)
+        if result is None or result.returncode != 0:
+            return None
+        launch_wrap(built)
+    return exe
 
 
 def replay(log):
