@@ -21,3 +21,13 @@ checker	deleted	0	0e073516b2730862	3c4fdd776e2a225b	nightly 1 Dec (gcc, seed 249
 checker	'<=' -> '<'	0	bda7f5d655c0c433	a6fb2a84e72b0682	nightly 1 Dec (gcc, seed 24983)
 checker	'return false;' -> 'return true;'	0	9aad5cd94219fb32	8bec94fa204c8722	program rejected either way; the mutant only adds a CWE-862 diagnostic (nightly 26 Nov)
 checker	deleted	0	0e073516b2730862	f8d6e02b1c6a0725	path_key guard; more conservative without it, precision not pinned pending review (nightly 28 Nov)
+lexer	'<' -> '<='	0	6e92a589de62b88d	3e3ac085e436069d	i == b reads the byte that ends the text segment, which is never a backslash, so the segment decodes the same
+lexer	'+ 1' -> '- 1'	0	50ba318817bd5c5b	00c05438bf123d1c	a text segment never ends on a lone backslash (the lexer steps over two bytes at each one), so i + 1 < b always holds at a backslash
+lexer	'<=' -> '<'	0	946f3a4f3e5edd74	462047aeb59386db	no needle src_has is given holds a 'z', so a 'Z' left upper-case matches none either way
+lexer	'>' -> '>='	0	0855267ebffaf279	df3585d82df6a456	an empty text piece adds + "" to the interpolated string, which changes neither its value nor its type
+lexer	'>' -> '>='	0	0855267ebffaf279	cbe2cbc4e9badff4	an empty text piece adds + "" to the interpolated string, which changes neither its value nor its type
+lexer	'+ 1' -> '- 1'	1	9a3261a017a4bd5f	070d65d86e73a29f	lex_run sets tok_start at every token's start, so the sub-lexer's first value is never used
+lexer	'+=' -> '-='	0	d29b2ba86a917cd8	0b4117bf28e61e0f	digits is only compared with 0, and counting down from 0 never reaches 0 again
+parser	'false' -> 'true'	0	dabbdf16b8204c2b	e468a87a77702374	enter() has just set p.fatal, and every later parsing step stops on it, so what the caller is told changes nothing
+parser	'return false;' -> 'return true;'	0	dabbdf16b8204c2b	e468a87a77702374	enter() has just set p.fatal, and every later parsing step stops on it, so what the caller is told changes nothing
+lexer	'||' -> '&&'	0	6d88de8c4a84fdd3	a126a65f906286f6	after a malformed hexadecimal literal is reported the file is not parsed, and what is left of the word lexes as a name either way, so no output changes

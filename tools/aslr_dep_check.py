@@ -396,6 +396,9 @@ def check_macho(path, data, debug_build=False):
         found.append("%s is not position-independent (no MH_PIE): it would not be randomised; to fix it, build "
                      "it with `capstan build`" % path)
     found += macho_dep(path, flags, cmds, "the executable")
+    if not any(cmd == LC_SEGMENT_64 and len(body) >= 24 and body[8:24].rstrip(b"\0") == b"__RESTRICT" for cmd, body in cmds):
+        found.append("%s has no __RESTRICT segment, so dyld could honour DYLD_INSERT_LIBRARIES (decision 9); to "
+                     "fix it, build it with `capstan build`, which links one in" % path)
     sigs = [body for cmd, body in cmds if cmd == LC_CODE_SIGNATURE and len(body) >= 16]
     if len(sigs) != 1:
         found.append("%s is not signed with the hardened runtime, so dyld would honour DYLD_INSERT_LIBRARIES "

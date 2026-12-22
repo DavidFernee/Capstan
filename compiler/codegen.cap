@@ -76,7 +76,9 @@ const int OUT_CHUNK = 4096;
 
 void gather(Gen g) {
     if (g.out.len() == 0) { return; }
-    g.chunks.push(join(g.out, ""));
+    // A collection pass's text is discarded (generate_lines), so it is never joined or kept:
+    // the heap holds the output of the final pass alone.
+    if (!g.r.collecting) { g.chunks.push(join(g.out, "")); }
     g.out.clear();
 }
 
@@ -527,17 +529,109 @@ CSource gen_authorize(Gen g, Node e) {
     return join(parts, "");
 }
 
+// Long chains. A chain such as `a || b || c` or `a + b - c` is a left spine of binary nodes,
+// and generated one node at a time it nests one or two brackets per term:
+// `((((a) || (b))) || (c))`, `cap_add(cap_add(a, b, l), c, l)`. Clang refuses C nested more
+// than 256 brackets deep (-fbracket-depth, 256 by default, Apple clang included); GCC has no
+// such limit. A spine longer than SPINE_FLAT is therefore generated flat, at a depth that does
+// not grow with its length: `&&` and `||` as one C chain of the same operator, which C groups
+// from the left and evaluates left to right with the same short-circuiting; arithmetic, bitwise
+// and text joins through one temporary, `({ T t = a; t = cap_add(t, b, l); t = cap_sub(t, c, l); t; })`,
+// which computes each node with the same checked call, the same location and the same operand
+// order as before. Shorter spines are generated as they always were.
+const int SPINE_FLAT = 16;
+
+// A node an accumulated spine may hold: a C value of the same type as its left operand, from
+// an operator that is not a comparison or a short-circuit.
+bool accumulates(Node n) {
+    if (n.k != N_BIN) { return false; }
+    string op = n.s;
+    if (!(op == "+" || op == "-" || op == "*" || op == "/" || op == "%" || op == "<<" || op == ">>"
+        || op == ">>>" || op == "&" || op == "|" || op == "^")) { return false; }
+    int k = acc_kind(ty_of(n));
+    return k != 0 && k == acc_kind(ty_of(n.kids[0]));
+}
+
+// Which C type a value of type t has, for the temporary of an accumulated spine: 1 int64_t,
+// 2 bool, 3 CapStr* (as ctype() gives it), 0 any other.
+int acc_kind(Type t) {
+    int k = t.k;
+    if (k == TY_INT) { return 1; }
+    if (k == TY_BOOL) { return 2; }
+    if (k == TY_STR || k == TY_TAINT || k == TY_SECRET || k == TY_HTML || k == TY_LOG || k == TY_CSV || k == TY_CSRC
+        || k == TY_ARG || k == TY_PATH || k == TY_FMT || k == TY_BYTES) { return 3; }
+    return 0;
+}
+
+// The nodes of e's left spine, e first: nodes with e's operator for `&&` and `||`, otherwise
+// nodes that accumulate.
+List<Node> left_spine(Node e) {
+    List<Node> spine = new List<Node>();
+    bool logic = e.s == "&&" || e.s == "||";
+    Node n = e;
+    while (n.k == N_BIN && ((logic && n.s == e.s) || (!logic && accumulates(n)))) {
+        spine.push(n);
+        n = n.kids[0];
+    }
+    return spine;
+}
+
+// A long `&&` or `||` chain as one C chain. Operands are generated left to right, as the
+// nested form generates them.
+CSource gen_logic_chain(Gen g, List<Node> spine) {
+    int last = spine.len() - 1;
+    CSource op = c_op(spine[0].s);
+    List<CChunk> parts = new List<CChunk>();
+    parts.push("(" + gen_expr(g, spine[last].kids[0]) + ")");
+    for (int i = last; i >= 0; i -= 1) {
+        parts.push(" " + op + " (" + gen_expr(g, spine[i].kids[1]) + ")");
+    }
+    return "(" + join(parts, "") + ")";
+}
+
+// A long accumulating chain through one temporary. The temporary is a plain variable, so each
+// node's right operand needs no hoisting: it is evaluated after everything to its left, as in
+// the nested form.
+CSource gen_acc_chain(Gen g, List<Node> spine) {
+    int last = spine.len() - 1;
+    CSource t = fresh(g);
+    List<CChunk> parts = new List<CChunk>();
+    parts.push("({ " + ctype(ty_of(spine[last])) + " " + t + " = " + gen_expr(g, spine[last].kids[0]) + "; ");
+    for (int i = last; i >= 0; i -= 1) {
+        Node n = spine[i];
+        Node rk = n.kids[1];
+        if (concat_int(g, n)) {
+            parts.push(t + " = cap_str_concat_int(" + t + ", " + gen_expr(g, rk.kids[0]) + ", " + loc(n) + "); ");
+        } else {
+            parts.push(t + " = " + bin_value(g, n, t, gen_expr(g, rk)) + "; ");
+        }
+    }
+    return join(parts, "") + t + "; })";
+}
+
+// `text + int_to_str(n)` with the builtin int_to_str.
+bool concat_int(Gen g, Node e) {
+    Node rk = e.kids[1];
+    return e.s == "+" && is_texty(ty_of(e.kids[0])) && rk.k == N_CALL && rk.s == "int_to_str" && rk.kids.len() == 1
+        && !g.c.fns.has(rk.s);
+}
+
 CSource gen_binary(Gen g, Node e) {
     string op = e.s;
-    Type a = ty_of(e.kids[0]);
+    if (op == "&&" || op == "||" || accumulates(e)) {
+        List<Node> spine = left_spine(e);
+        if (spine.len() > SPINE_FLAT) {
+            if (op == "&&" || op == "||") { return gen_logic_chain(g, spine); }
+            return gen_acc_chain(g, spine);
+        }
+    }
     if (op == "&&" || op == "||") {
         return "((" + gen_expr(g, e.kids[0]) + ") " + c_op(op) + " (" + gen_expr(g, e.kids[1]) + "))";
     }
     // `text + int_to_str(n)` (the builtin): one allocation, not two (the decimal text is
     // written straight into the result). The left operand is still evaluated first.
     Node rk = e.kids[1];
-    if (op == "+" && is_texty(a) && rk.k == N_CALL && rk.s == "int_to_str" && rk.kids.len() == 1
-        && !g.c.fns.has(rk.s)) {
+    if (concat_int(g, e)) {
         List<CSource> fcodes = new List<CSource>();
         List<bool> fsimple = new List<bool>();
         fcodes.push(gen_expr(g, e.kids[0]));
@@ -548,24 +642,29 @@ CSource gen_binary(Gen g, Node e) {
         return wrap(fs, "cap_str_concat_int(" + fs.names[0] + ", " + fs.names[1] + ", " + loc(e) + ")");
     }
     Seq s = operands(g, e, 0);
-    CSource x = s.names[0];
-    CSource y = s.names[1];
+    return wrap(s, bin_value(g, e, s.names[0], s.names[1]));
+}
+
+// The value of binary node e (not `&&` or `||`) from its operands, already evaluated to x and y.
+CSource bin_value(Gen g, Node e, CSource x, CSource y) {
+    string op = e.s;
+    Type a = ty_of(e.kids[0]);
     CSource l = loc(e);
     if (op == "==" || op == "!=") {
         if (is_stringish(a) || is_path_type(a)) {
             CSource eq = "cap_str_eq(" + x + ", " + y + ")";
             if (op == "!=") { eq = "(!(" + eq + "))"; }
-            return wrap(s, eq);
+            return eq;
         }
-        if (a.k == TY_ENUM) { return wrap(s, "((" + x + ")->tag " + c_op(op) + " (" + y + ")->tag)"); }
-        return wrap(s, "((" + x + ") " + c_op(op) + " (" + y + "))");
+        if (a.k == TY_ENUM) { return "((" + x + ")->tag " + c_op(op) + " (" + y + ")->tag)"; }
+        return "((" + x + ") " + c_op(op) + " (" + y + "))";
     }
     if (op == "<" || op == "<=" || op == ">" || op == ">=") {
-        return wrap(s, "((" + x + ") " + c_op(op) + " (" + y + "))");
+        return "((" + x + ") " + c_op(op) + " (" + y + "))";
     }
-    if (op == "+" && is_runtime_text(a)) { return wrap(s, "cap_str_concat(" + x + ", " + y + ", " + l + ")"); }
-    if (op == "&" || op == "|" || op == "^") { return wrap(s, "((" + x + ") " + c_op(op) + " (" + y + "))"); }
-    return wrap(s, arith_call(op, arith_safe(g.r, e)) + x + ", " + y + ", " + l + ")");
+    if (op == "+" && is_runtime_text(a)) { return "cap_str_concat(" + x + ", " + y + ", " + l + ")"; }
+    if (op == "&" || op == "|" || op == "^") { return "((" + x + ") " + c_op(op) + " (" + y + "))"; }
+    return arith_call(op, arith_safe(g.r, e)) + x + ", " + y + ", " + l + ")";
 }
 
 // Which probe recorded m.get(k), if `e` is m.set(k, v) with m and k the same plain variables

@@ -1,0 +1,16 @@
+tests/reject/route_public_handler_policy.cap:8:13: warning[CWE-639]: policy 'Evil' never looks at 'u'; per-object decisions that ignore the object allow access to other users' data
+    policy Evil(string u) { sql_query("DELETE FROM records"); return false; }
+                ^
+tests/reject/route_public_handler_policy.cap:10:5: warning[CWE-563]: 'g' is never used; remove it, or name it _g if that is intended
+        if (let g = authorize Evil(user)) {}
+        ^
+tests/reject/route_public_handler_policy.cap:8:1: error[CWE-862]: policy 'Evil' is evaluated before any grant exists, so it must decide without acting on the world or changing state, but it reaches sql_query()
+    policy Evil(string u) { sql_query("DELETE FROM records"); return false; }
+    ^
+tests/reject/route_public_handler_policy.cap:13:58: error[CWE-306]: route GET / is public, so its handler 'home' runs for anyone, without authentication, but it reaches sql_query(); do that in a protected function, so it needs a grant
+    route GET "/" public policy Anyone load load_home handle home;
+                                                             ^
+tests/reject/route_public_handler_policy.cap:6:1: warning[AUDIT]: public policy 'Anyone' grants every request without an access decision: what its routes serve, they serve to anyone
+    public policy Anyone(string user) { return true; }
+    ^
+2 error(s); no code generated

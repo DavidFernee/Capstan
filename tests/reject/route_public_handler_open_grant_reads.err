@@ -1,0 +1,16 @@
+tests/reject/route_public_handler_open_grant_reads.cap:9:61: error[CWE-639]: protected(Anyone) parameter 'r' is not bound by policy 'Anyone'; include this argument in the policy or remove it from the protected function
+    protected(Anyone) string peek(Grant<Anyone> g, string user, Record r) { return r.owner; }
+                                                                ^
+tests/reject/route_public_handler_open_grant_reads.cap:14:58: error[CWE-862]: route GET / is public, so its handler 'home' runs for anyone, without authorisation, but it reads or changes field 'owner' of Record, which is not a public struct; declare the type `public struct` if its contents may be served to anyone, or do this in a protected function
+    route GET "/" public policy Anyone load load_home handle home;
+                                                             ^
+tests/reject/route_public_handler_open_grant_reads.cap:9:1: error[CWE-862]: 'peek' is protected by public policy 'Anyone', which grants every request, so the protection protects nothing; a public policy may be named only by a route
+    protected(Anyone) string peek(Grant<Anyone> g, string user, Record r) { return r.owner; }
+    ^
+tests/reject/route_public_handler_open_grant_reads.cap:11:17: error[CWE-862]: public policy 'Anyone' grants every request, so it may be named only by a route; use a policy that can refuse
+        if (let g = authorize Anyone(user)) { return peek(g, user, new Record{id: 1, owner: user}); }
+                    ^
+tests/reject/route_public_handler_open_grant_reads.cap:6:1: warning[AUDIT]: public policy 'Anyone' grants every request without an access decision: what its routes serve, they serve to anyone
+    public policy Anyone(string user) { return true; }
+    ^
+4 error(s); no code generated

@@ -155,17 +155,36 @@ CONTROL = {n: DERIVED[n] for n in ("the HMAC inner chaining value", "the HMAC ou
 READ_SYSCALL = {"x86_64": 0, "aarch64": 63}
 
 
+def vma_flags(pid, lo):
+    """The VmFlags line of the mapping starting at lo, from /proc/<pid>/smaps, or why not."""
+    try:
+        with open("/proc/%d/smaps" % pid) as smaps:
+            inside = False
+            for line in smaps:
+                head = line.split()
+                if head and "-" in head[0] and len(head) >= 5 and not head[0].endswith(":"):
+                    inside = int(head[0].split("-")[0], 16) == lo
+                elif inside and line.startswith("VmFlags:"):
+                    return line.strip()
+    except OSError as e:
+        return "smaps unreadable: %s" % e
+    return "the mapping is gone from smaps"
+
+
 def scan(pid, targets):
     """The names of the targets found in any readable, writable mapping of the process, in
     any form, and the number of bytes searched. Only pages the process has touched are read
-    (/proc/<pid>/pagemap: present or swapped); the rest of a reservation is all zero."""
+    (/proc/<pid>/pagemap: present or swapped); the rest of a reservation is all zero. Every
+    touched page of every such mapping is read; one that cannot be is reported, with its
+    mapping, the error and the mapping's VmFlags, and fails the scan."""
     needles = [(name, f) for name, target in targets.items() for f in forms(target)]
     overlap = max(len(f) for _, f in needles)
-    hits, searched, unread = set(), 0, 0
+    hits, searched, unread = set(), 0, []
     page = os.sysconf("SC_PAGE_SIZE")
-    with open("/proc/%d/maps" % pid) as maps, open("/proc/%d/mem" % pid, "rb", 0) as mem, \
-            open("/proc/%d/pagemap" % pid, "rb", 0) as pm:
-        for line in maps:
+    with open("/proc/%d/maps" % pid) as maps:
+        lines = maps.read().splitlines()
+    with open("/proc/%d/mem" % pid, "rb", 0) as mem, open("/proc/%d/pagemap" % pid, "rb", 0) as pm:
+        for line in lines:
             parts = line.split()
             lo, hi = (int(x, 16) for x in parts[0].split("-"))
             if parts[1][0] != "r" or parts[1][1] != "w":
@@ -183,7 +202,6 @@ def scan(pid, targets):
                 elif not touched and run is not None:
                     runs.append((lo + run * page, lo + i * page))
                     run = None
-            tail = b""
             for a0, a1 in runs:
                 at = a0
                 tail = b""
@@ -192,18 +210,31 @@ def scan(pid, targets):
                     try:
                         mem.seek(at)
                         buf = mem.read(n)
-                    except OSError:
-                        unread += a1 - at
-                        break
+                        if not buf:
+                            raise OSError("end of file")
+                    except OSError as e:
+                        # This page cannot be read: record exactly where, then go on with the
+                        # next page, so that every unreadable page is named and every other is
+                        # still searched.
+                        unread.append((at, line, str(e)))
+                        at += page
+                        tail = b""
+                        continue
                     searched += len(buf)
                     window = tail + buf
                     for name, f in needles:
                         if f in window:
                             hits.add(name)
                     tail = window[-overlap:]
-                    at += n
+                    at += len(buf)      # a short read goes on from where it stopped
     if unread:
-        raise RuntimeError("%d bytes of touched, writable memory could not be read" % unread)
+        regions = {}
+        for at, line, err in unread:
+            regions.setdefault((line, err), []).append(at)
+        detail = "; ".join("%d page(s) from %#x in [%s] (%s; %s)" % (len(pages), pages[0], line, err,
+                                                                     vma_flags(pid, int(line.split("-")[0], 16)))
+                           for (line, err), pages in regions.items())
+        raise RuntimeError("%d bytes of touched, writable memory could not be read: %s" % (page * len(unread), detail))
     return hits, searched
 
 

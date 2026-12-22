@@ -1,0 +1,13 @@
+tests/reject/text_csource_lex_ident_macro_prefix.cap:6:70: error[CWE-94]: the prefix of c_ident() may not begin with CAPSTAN_: those names are the macros that C source built as CSource may define (#define CAPSTAN_LIMIT 10), and no c_ident() result may be the name of one
+        CSource c = "#define CAPSTAN_X abort\nvoid f(void) { " + c_ident("CAPSTAN_", t) + "(); }\n";
+                                                                         ^
+tests/reject/text_csource_lex_ident_macro_prefix.cap:6:17: error[CWE-116]: this fixed text names 'abort', which is not in the C vocabulary of CSource (c_vocab_rows() in compiler/checker.cap): C source built as CSource names only the listed keywords, types, functions and macros, names that begin with cv_ (c_ident() results), and its own CAPSTAN_ macros, so that no name means to C a macro or a function the compiler has not checked (an empty macro of a header vanishes and can make '[['; system, popen and the printf family are not listed); write a listed name or a name that begins with cv_
+        CSource c = "#define CAPSTAN_X abort\nvoid f(void) { " + c_ident("CAPSTAN_", t) + "(); }\n";
+                    ^
+tests/reject/text_csource_lex_ident_macro_prefix.cap:6:17: error[CWE-116]: this fixed text defines a macro whose body is not one number or one literal; a macro of C source built as CSource stands for one token (#define CAPSTAN_LIMIT 10), so that its name means to C one token where the text shows one: an empty body vanishes ('[' CAPSTAN_E '[' is '[['), and a longer one can carry what the rules read in the text; C source built as CSource may not hold it
+        CSource c = "#define CAPSTAN_X abort\nvoid f(void) { " + c_ident("CAPSTAN_", t) + "(); }\n";
+                    ^
+tests/reject/text_csource_lex_ident_macro_prefix.cap:7:9: error[CWE-250]: arg_write_c() writes the file the operator named and may only be called in main or a test
+        if (arg_write_c(1, c) != 0) { return 1; }
+            ^
+4 error(s); no code generated

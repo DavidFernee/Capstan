@@ -20,7 +20,7 @@ const int S2 = 11;  // bytes secret
 
 // A program with one register of each label; its body is `body` then `ret 0`.
 Prog labelled(List<CCAMMInstr> body) {
-    Prog g = prog(names("out", "env", "", ""), names("bytes trusted", "bytes tainted", "bytes secret", "bytes html"), "int");
+    Prog g = prog(names("stdout", "env", "", ""), names("bytes trusted", "bytes tainted", "bytes secret", "bytes html"), "int");
     List<string> more = names("bytes log", "bytes csv", "bool", "int");
     for (int i = 0; i < more.len(); i += 1) { g.f.register_types.push(more[i]); }
     g.f.register_types.push("bytes secret?");
@@ -46,20 +46,27 @@ string label_verdict(CCAMMInstr i) {
 
 CCAMMInstr cat(int dst, int a, int b) { return ccam_m_op3("bytes_concat", dst, a, b); }
 
-CCAMMInstr out(int r) { return ccam_m_effect(0, false, 0, "write_stdout", ccam_m_ints1(r)); }
+CCAMMInstr out(int r) { return ccam_m_effect(0, false, 0, "write", ccam_m_ints1(r)); }
 
 // ---------------------------------------------------------------------------------------------
 // Validator: M-LABEL-01.
 
-test "v0.2-M labels: sinks accept only their labels" {
+CCAMMInstr prt(int r) { return ccam_m_effect(0, false, 0, "print", ccam_m_ints1(r)); }
+
+test "v0.2-M labels: sinks accept only their labels (G1-11: one sink per label)" {
+    // write, the data channel, takes only trusted text; print only log text (amendment 1,
+    // G1-11, which replaces §4's "terminal output accepts trusted and log").
     assert(label_verdict(out(T)) == "ok");
-    assert(label_verdict(out(L)) == "ok");
+    assert(label_verdict(out(L)) == "label_sink");
     assert(label_verdict(out(U)) == "label_sink");
     assert(label_verdict(out(S)) == "label_sink");
     assert(label_verdict(out(H)) == "label_sink");
     assert(label_verdict(out(C)) == "label_sink");
-    assert(label_verdict(ccam_m_effect(0, false, 0, "write_stderr", ccam_m_ints1(U))) == "label_sink");
-    assert(label_verdict(ccam_m_effect(0, false, 0, "write_stderr", ccam_m_ints1(L))) == "ok");
+    assert(label_verdict(prt(L)) == "ok");
+    assert(label_verdict(prt(T)) == "label_sink");
+    assert(label_verdict(prt(U)) == "label_sink");
+    assert(label_verdict(prt(S)) == "label_sink");
+    assert(label_verdict(prt(H)) == "label_sink");
 }
 
 test "v0.2-M labels: concatenation follows SPEC's rule for +" {
@@ -132,9 +139,9 @@ test "v0.2-M labels: errors are located, in every function" {
     assert(!v.ok && v.error == "label_sink" && v.function == 0 && v.pc == 0);
     List<string> t = new List<string>();
     t.push("bytes tainted");
-    t.push("cap out");
-    CCAMMFunction h = ccam_m_function("helper", t, 2, "void");
-    h.instructions.push(ccam_m_effect(0, false, 1, "write_stdout", ccam_m_ints1(0)));
+    t.push("cap stdout");
+    CCAMMFunction h = t_function("helper", t, 2, "void");
+    h.instructions.push(ccam_m_effect(0, false, 1, "write", ccam_m_ints1(0)));
     h.instructions.push(ccam_m_instr("ret_void"));
     Prog ok = labelled(new List<CCAMMInstr>());
     ok.p.functions.push(h);
@@ -319,8 +326,10 @@ test "v0.2-M labels: a tainted byte cannot be rebuilt as trusted or html text" {
     assert(ccam_m_validate(labelled(b).p).error == "label_concat");
     b[4] = out(U);
     assert(ccam_m_validate(labelled(b).p).error == "label_sink");
-    // int_to_bytes of the same integer gives only '-' and digits, which carry no markup, and no
-    // byte string but a tainted one can be rebuilt from them.
+    // int_to_bytes of the same integer gives only '-' and digits. This is today's behaviour,
+    // a known open gap: by decisions 9 (I3, I8), 11 and 19 of 13 December, a labelled integer
+    // turned into text is tainted. When CCAM's integer labels land with the source rule of the
+    // implicit-flow stack, this case is reversed (the join below becomes label_concat).
     b[3] = ccam_m_op2("int_to_bytes", T, I);
     b[4] = cat(H, H, T);
     assert(ccam_m_validate(labelled(b).p).ok);
@@ -329,4 +338,30 @@ test "v0.2-M labels: a tainted byte cannot be rebuilt as trusted or html text" {
     for (int i = 0; i < b.len(); i += 1) { run_b.push(b[i]); }
     CCAMMMachine m = run_with(labelled(run_b).p, cfg(), ccam_m_input());
     assert(halts(m, 0));
+}
+
+// Review follow-up (LOW): the bytes bytes_from_byte produces are checked, not only its label.
+test "v0.2-M labels: bytes_from_byte makes exactly the byte asked for" {
+    Prog g = prog(none_list(), names("int", "bytes tainted", "bytes tainted", "bool"), "int");
+    g.f.register_types.push("int");
+    g.p.literals.push(ccam_m_ascii("<"));
+    emit(g, ccam_m_const_i(0, 60));
+    emit(g, ccam_m_op2("bytes_from_byte", 1, 0));        // tainted "<"
+    emit(g, ccam_m_bytes_lit(2, 0));                     // tainted literal "<"
+    emit(g, ccam_m_op3("bytes_eq", 3, 1, 2));
+    emit(g, ccam_m_op2("bytes_len", 4, 1));
+    emit(g, ccam_m_const_i(0, 0));
+    emit(g, ccam_m_op3("bytes_at", 0, 1, 0));            // read back the byte
+    emit(g, ccam_m_branch(3, 9, 8));
+    emit(g, ccam_m_trap("bytes_differ"));
+    emit(g, ccam_m_op3("add_i", 0, 0, 4));               // 60 + length 1
+    emit(g, ccam_m_op1("ret", 0));
+    assert(halts(run(g.p), 61));
+    // The boundaries 0 and 255.
+    g.f.instructions[0] = ccam_m_const_i(0, 255);
+    g.p.literals[0] = ccam_m_ints1(255);
+    assert(halts(run(g.p), 256));
+    g.f.instructions[0] = ccam_m_const_i(0, 0);
+    g.p.literals[0] = ccam_m_ints1(0);
+    assert(halts(run(g.p), 1));
 }
