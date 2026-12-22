@@ -1,0 +1,26 @@
+// expect: error[CWE-252]: 'xs' has, added by .push(), the Saved that save() returned, and on some path
+// spec: types.enum types.list
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// A bare block that breaks out of the canonical iteration before reading the element leaves the rest
+// of the list unread.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+
+int main() {
+    List<Saved> xs = new List<Saved>();
+    xs.push(save(1));
+    xs.push(save(-1));
+    int c = 0;
+    for (int i = 0; i < xs.len(); i += 1) {
+        {
+            if (c > 0) { break; }
+            c += 1;
+        }
+        if (xs[i] == Saved.Written) { c += 1; }
+    }
+    println(int_to_str(c));
+    return 0;
+}

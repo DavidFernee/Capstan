@@ -10,6 +10,7 @@
 #   unit         runtime unit tests (published crypto vectors, collections, validators, GC)
 #   reject       vulnerable programs that must not compile, each with its CWE
 #   diagnostics  ordinary errors with their exact messages
+#   snapshots    the complete output of every reject and diagnostics test (tests/snapshots.py)
 #   recovery     every independent syntax error in a file is reported in one run
 #   runtime      programs that must stop safely with the named CWE
 #   ranges       checks the range analysis proves unnecessary: exact counts, and the same
@@ -662,21 +663,21 @@ fi
 
 
 section "Capstan-native verification: CCAM v0.2 scratch reservation arithmetic prototype"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_memory_reservation.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_memory_reservation.cap" 2>&1)"; then
   ok "CCAM scratch reservation arithmetic, alignment, capacity and failure atomicity"
 else
   bad "CCAM scratch reservation arithmetic prototype" "$out"
 fi
 
 section "Capstan-native verification: CCAM v0.2 scratch region lifecycle model"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_memory_region_model.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_memory_region_model.cap" 2>&1)"; then
   ok "CCAM region admission, ownership, generation invalidation, bounded views and failure atomicity"
 else
   bad "CCAM scratch region lifecycle model" "$out"
 fi
 
 section "Capstan-native verification: CCAM v0.2 bounded multi-region byte store"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_memory_store_model.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_memory_store_model.cap" 2>&1)"; then
   ok "CCAM bounded region table, aggregate admission, byte storage, typed scalar access and lifecycle"
 else
   bad "CCAM multi-region byte store model" "$out"
@@ -688,14 +689,14 @@ else
 fi
 
 section "Capstan-native verification: CCAM v0.2 region-capability CFG lifecycle validator"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_memory_flow_validator.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_memory_flow_validator.cap" 2>&1)"; then
   ok "CCAM bounded region lifecycle dataflow, linear overwrite, CFG joins and return checks"
 else
   bad "CCAM region-capability CFG lifecycle validator" "$out"
 fi
 
 section "Capstan-native verification: CCAM v0.2 frame-unwind cleanup model"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_memory_unwind_model.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_memory_unwind_model.cap" 2>&1)"; then
   ok "CCAM frame-exit cleanup, full-capacity wiping, owner isolation and failure-atomic accounting"
 else
   bad "CCAM frame-unwind cleanup model" "$out"
@@ -709,13 +710,13 @@ else
 fi
 
 section "Capstan-native verification: CCAM v0.2-M validator (managed profile)"
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m.cap" "$ROOT/verification/ccam_m_validate_tests.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m.cap" "$ROOT/verification/ccam_m_validate_tests.cap" 2>&1)"; then
   ok "v0.2-M descriptors, register types, closed instructions, entry and manifest, undecided constructs rejected"
 else
   bad "CCAM v0.2-M validator" "$out"
 fi
 for probe in validated resolved; do
-  if out="$( "$C" check "$ROOT/verification/ccam_m_forge_${probe}_probe.cap" 2>&1)"; then
+  if out="$( "$ROOT/tests/ccam_m.sh" check "$ROOT/verification/ccam_m_forge_${probe}_probe.cap" 2>&1)"; then
     bad "v0.2-M ${probe} program opacity" "an importing module built or changed a ${probe} program"
   elif grep -qF "error[CAP-PRIVATE]" <<<"$out" && ! grep -F "error[" <<<"$out" | grep -qvF "error[CAP-PRIVATE]"; then
     ok "v0.2-M ${probe} program cannot be built, read or changed outside the validator"
@@ -728,27 +729,80 @@ if out="$($PY "$ROOT/tests/test_ccam_m_schema.py" 2>&1)"; then
 else
   bad "CCAM v0.2-M schema" "$out"
 fi
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m.cap" "$ROOT/verification/ccam_m_eval.cap" "$ROOT/verification/ccam_m_v01.cap" "$ROOT/verification/ccam_m_eval_tests.cap" 2>&1)"; then
+if out="$($PY "$ROOT/tests/test_ccam_m_fragment.py" 2>&1)"; then
+  ok "v0.2-M canonical fragment (G2-4c) reproduced by an independent encoder"
+else
+  bad "CCAM v0.2-M canonical fragment encoding" "$out"
+fi
+if out="$($PY "$ROOT/tests/test_ccam_m_production_boundary.py" 2>&1)"; then
+  ok "v0.2-M production boundary (Q-M1 layer 1): no production module builds or loads a document"
+else
+  bad "CCAM v0.2-M production boundary" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m.cap" "$ROOT/verification/ccam_m_eval.cap" "$ROOT/verification/ccam_m_v01.cap" "$ROOT/verification/ccam_m_eval_tests.cap" 2>&1)"; then
   ok "v0.2-M evaluator: records, arrays, byte strings, optionals, effects and trace, heap envelope, determinism, v0.1 programs unchanged (M-SUB-01)"
 else
   bad "CCAM v0.2-M evaluator" "$out"
 fi
-if out="$( "$C" check "$ROOT/verification/ccam_m_forge_machine_probe.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" check "$ROOT/verification/ccam_m_forge_machine_probe.cap" 2>&1)"; then
   bad "v0.2-M machine opacity" "an importing module built or changed a machine"
 elif grep -qF "error[CAP-PRIVATE]" <<<"$out" && ! grep -F "error[" <<<"$out" | grep -qvF "error[CAP-PRIVATE]"; then
   ok "v0.2-M machine cannot be built, read or changed outside the evaluator"
 else
   bad "v0.2-M machine opacity" "$out"
 fi
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m_heap_tests.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_heap_tests.cap" 2>&1)"; then
   ok "v0.2-M heap: collection unobservable (M-GC-01), envelope, wiping log, charge comparison between two programs"
 else
   bad "CCAM v0.2-M heap and charges" "$out"
 fi
-if out="$( "$ROOT/bin/capstan" test "$ROOT/verification/ccam_m_label_tests.cap" 2>&1)"; then
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_label_tests.cap" 2>&1)"; then
   ok "v0.2-M independent label checker (M-LABEL-01) and secret confinement and wiping (M-SECRET-01)"
 else
   bad "CCAM v0.2-M labels and secrets" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g1_tests.cap" 2>&1)"; then
+  ok "v0.2-M amendment 1 group 1: variant groups (as_group, exhaustive match_tag), unbox, write-once globals"
+else
+  bad "CCAM v0.2-M amendment 1 group 1" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_restrict_tests.cap" 2>&1)"; then
+  ok "v0.2-M amendment 1 G2-4a: construction and read restrictions derived from modules, opaque/linear attributes, private fields and private constants"
+else
+  bad "CCAM v0.2-M G2-4a restrictions" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_roles_tests.cap" 2>&1)"; then
+  ok "v0.2-M amendment 1 G2-4b and G2-5: roles and grants, sensitive records, policies that do not act, ref_same"
+else
+  bad "CCAM v0.2-M G2-4b roles and grants" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_modules_tests.cap" 2>&1)"; then
+  ok "v0.2-M amendment 1 G2-4c: module names, reserved modules refused unless pinned by content, canonical fragments"
+else
+  bad "CCAM v0.2-M G2-4c module pins" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_sinks_tests.cap" 2>&1)"; then
+  ok "v0.2-M amendment 1 G2-6a: sink types are opaque immutable records declared only by pinned modules"
+else
+  bad "CCAM v0.2-M G2-6a sink types" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_linear_tests.cap" 2>&1)"; then
+  ok "v0.2-M amendment 1 G2-14a: linear values released exactly once on every path (CWE-772, CWE-1341, CWE-672)"
+else
+  bad "CCAM v0.2-M G2-14a linearity" "$out"
+fi
+if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_linear_b_tests.cap" 2>&1)"; then
+  ok "v0.2-M amendment 1 G2-14b: linear fields moved out and back (open records), variant payloads, borrowed parameters"
+else
+  bad "CCAM v0.2-M G2-14b linear fields and borrowing" "$out"
+fi
+pins_vec="$ROOT/build/ccam_pins_vectors.cap"
+if ! out="$($PY "$ROOT/tools/privileged_table.py" "$ROOT/build/ccam_pins_vectors_unused.cap" --compiler "$ROOT/compiler/main.cap" --seachest-tests "$ROOT/tests/seachest/api/api_test.cap" --seachest-test-services "$ROOT/tests/aldis/p4_kat.cap" --ccam-out "$pins_vec" --ccam-fragment-pins "$ROOT/tests/ccam/fragment-pins.txt" --ccam-test-toolchain 2>&1)"; then
+  bad "CCAM v0.2-M G2-4c pinned-fragment table" "$out"
+elif out="$( CCAM_PINS="$pins_vec" "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_g2_pinned_tests.cap" 2>&1)"; then
+  ok "v0.2-M amendment 1 G2-4c and G2-6a: a pinned module validates only with exactly its pinned fragment; its sink type is built only there"
+else
+  bad "CCAM v0.2-M G2-4c pinned fragments" "$out"
 fi
 
 section "Capstan-native verification: Bosun bounded storage kernel"
@@ -1026,6 +1080,13 @@ if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/compiler/ast.cap" "$ROOT/tes
 else
   bad "compiler/ast.cap diagnostic helpers" "$out"
 fi
+# The sendable classification fails closed: a type kind, host type, struct kind or modifier that a
+# later change adds before classifying it is NotSendable (tests/unit/sendable_fail_closed.cap).
+if out="$( "$ROOT/bin/capstan" test --strict "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/tests/unit/sendable_fail_closed.cap" 2>&1)" && grep -q ', 0 failed' <<<"$out"; then
+  ok "sendable classification: what is not classified is NotSendable"
+else
+  bad "sendable classification fails closed" "$out"
+fi
 
 fi  # shard rest
 if in_shard native; then  # shard native
@@ -1188,7 +1249,8 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lex
     # subset lacks. --direct and --direct-aggregate, whose images always exit 0, exist only in
     # capstan-test: the production CLI refuses them with status 2 and writes nothing.
     mkdir -p "$tmp/nstatus"; lsfail=""
-    for v in "256:n = 256:101" "-1:n = 0 - 1:101" "2^32:n = 4294967296:101" "255:n = 255:255" "0:n = 0:0"; do
+    # INT_MAX too (from #1139's G2-17 vectors, which main's check made redundant otherwise).
+    for v in "256:n = 256:101" "-1:n = 0 - 1:101" "2^32:n = 4294967296:101" "INT_MAX:n = 9223372036854775807:101" "255:n = 255:255" "0:n = 0:0"; do
       label="${v%%:*}"; rest="${v#*:}"; assign="${rest%%:*}"; want="${rest#*:}"
       printf 'int main() {\n    int n = 7;\n    for (int i = 0; i < 2; i += 1) { %s; }\n    println("before");\n    return n;\n}\n' "$assign" >"$tmp/nstatus/s.cap"
       rm -f "$tmp/nstatus/s"
@@ -1209,7 +1271,7 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lex
       if [[ $code -ne 2 || -e "$tmp/nstatus/d" ]] || ! grep -q "only in the test toolchain" "$tmp/nstatus/d.out"; then lsfail="$lsfail production($mode)=$code"; fi
     done
     if [[ -z "$lsfail" ]]; then
-      ok "capstan native (assembler path): main returning 256, -1 or 2^32 stops with CWE-681 (status 101), 255 and 0 pass; literal statuses and exit() refused; --direct modes only in capstan-test"
+      ok "capstan native (assembler path): main returning 256, -1, 2^32 or INT_MAX stops with CWE-681 (status 101), 255 and 0 pass; literal statuses and exit() refused; --direct modes only in capstan-test"
     else bad "capstan native exit status" "wrong for:$lsfail"; fi
 
     if "$ROOT/bin/capstan" native --root "$ROOT" "$ROOT/tests/fixtures/native_reject_parent_import.cap" -o "$tmp/rejected-native" >"$tmp/native-import.out" 2>&1; then
@@ -1474,6 +1536,10 @@ expect_reject() {   # dir label
 }
 section "reject: vulnerabilities rejected at compile time"; expect_reject reject
 section "diagnostics: ordinary errors"; expect_reject diagnostics
+section "snapshots: the complete output of every reject and diagnostics test"
+# Each test's `// expect:` line names one message; its .err file holds all the compiler prints
+# for it, so an added, dropped or reworded second message fails too (tests/snapshots.py).
+if out="$($PY "$ROOT/tests/snapshots.py" check "$C" 2>&1)"; then ok "$(tail -1 <<<"$out")"; else bad "snapshots" "$out"; fi
 
 section "stage 0 refuses what the compiler refuses: calls of policies and policies as values (decision 4)"
 # Stage 0 has no checker, but a call of a policy or a policy used as a value would run in the
@@ -1495,7 +1561,7 @@ section "policy witnesses: the compiler's evaluation of denial tests agrees with
 # test passes; where it finds one granted, that test fails when run. A file the compiler refuses
 # cannot be built as it is, so its policies are rewritten as functions first
 # (tests/fuzz/policy_functions.py), which computes the same decisions.
-for f in "$ROOT/tests/accept/policy_witness.cap" "$ROOT/tests/accept/policy_witness_order.cap" "$ROOT/tests/accept/policy_witness_after_access.cap"; do
+for f in "$ROOT/tests/accept/policy_witness.cap" "$ROOT/tests/accept/policy_witness_order.cap" "$ROOT/tests/accept/policy_witness_after_access.cap" "$ROOT/tests/accept/policy_witness_optional.cap"; do
   n="accept/$(basename "$f")"; want="$(grep -c '^test ' "$f")"
   if "$C" check --release "$f" >"$tmp/log" 2>&1 && "$C" test -o "$tmp/pw.c" "$f" >>"$tmp/log" 2>&1 && "$CC" $CFLAGS "$tmp/pw.c" -o "$tmp/pw" \
      && "$tmp/pw" >"$tmp/pwout" 2>&1 && grep -q "^$want test(s), 0 failed" "$tmp/pwout"; then ok "$n: every denial the compiler found is a test that passes"
@@ -1538,42 +1604,9 @@ else bad "public policy audit note" "exit $code: $(head -2 <<<"$out")"; fi
 f="$ROOT/tests/accept/access_witness.cap"
 if "$C" check --release "$f" >"$tmp/log" 2>&1; then ok "accept/access_witness.cap: every clause is shown to refuse a constructed request"
 else bad "access witnesses" "$(head -3 "$tmp/log")"; fi
-# Deciding whether a policy can refuse takes bounded time, and running out of budget is an
-# error, never acceptance. A chain of 40 bool locals, each used twice by the next, took time
-# doubling with each local (26 s for 24) while every use re-read its definition; each case here
-# must be decided within 10 s (about 0.01 s is usual, 0.1 s for one that uses up its budget,
-# 1.5 s for 30 that use up the compilation's).
-if out="$($PY - "$C" "$tmp/chain.cap" <<'PYEOF' 2>&1
-import subprocess, sys
-capstanc, path = sys.argv[1], sys.argv[2]
-n = 40
-head = "struct User { int id; }\n"
-tail = 'test "denied" { assert_denied P(new User{id: 2}); }\nint main() { return 0; }\n'
-chain = "".join("    bool a%d = a%d || a%d;\n" % (i, i - 1, i - 1) for i in range(1, n + 1))
-calls = "bool f0(User u) { return false; }\n" + "".join("bool f%d(User u) { return f%d(u) || f%d(u); }\n" % (i, i - 1, i - 1) for i in range(1, n + 1))
-cases = [
-    ("a chain of bool locals that can refuse", head + "policy P(User u) {\n    bool a0 = u.id == 1;\n" + chain + "    return a%d;\n}\n" % n + tail, 0, None),
-    ("a chain of bool locals that cannot refuse", head + "policy P(User u) {\n    bool a0 = u.id == u.id;\n" + chain + "    return a%d;\n}\n" % n + tail, 1, "grants every request whatever its arguments"),
-    ("a chain of calls that doubles at each level", head + calls + "policy P(User u) { return f%d(u) || u.id == 1; }\n" % n + tail, 1, "is too complex to show it can refuse"),
-    # Review rv23 L2: one budget for the whole compilation, so many policies cannot add up to
-    # an unbounded compile time; once it is spent, every policy not yet shown is refused.
-    ("30 policies whose tests each use up their own budget", head + calls + "".join(
-        'policy P%d(User u) { return f%d(u) || u.id == %d; }\ntest "d%d" { assert_denied P%d(new User{id: 2000}); }\n' % (k, n, k, k, k)
-        for k in range(30)) + "int main() { return 0; }\n", 1, "budget of 5000000 evaluation steps was spent"),
-]
-for name, source, want_code, want_text in cases:
-    for flags in ([], ["--release"]):
-        with open(path, "w") as fh:
-            fh.write(source)
-        try:
-            r = subprocess.run([capstanc, "check"] + flags + [path], capture_output=True, text=True, timeout=10)
-        except subprocess.TimeoutExpired:
-            sys.exit("%s %s: not decided within 10 s" % (name, " ".join(flags)))
-        text = r.stdout + r.stderr
-        if r.returncode != want_code or (want_text is not None and want_text not in text):
-            sys.exit("%s %s: exit %d, expected %d%s: %s" % (name, " ".join(flags), r.returncode, want_code, " and '%s'" % want_text if want_text else "", text[:300]))
-PYEOF
-)"; then ok "policies with 40 chained locals or calls, and 30 policies that spend the compilation's budget, are decided or refused within 10 s"; else bad "policy analysis budget" "$out"; fi
+# Deciding whether a policy can refuse takes bounded time, and running out of budget is an error
+# (tests/unit/policy_budget.py, which says why).
+if out="$($PY "$ROOT/tests/unit/policy_budget.py" "$C" "$tmp/chain.cap" 10 2>&1)"; then ok "policies with 40 chained locals or calls, and 30 policies that spend the compilation's budget, are decided or refused within 10 s"; else bad "policy analysis budget" "$out"; fi
 # A diagnostics or reject test that says `// stage0: refuses` is refused by stage 0 too, with a
 # message of its own and not a Python traceback: what the lexer and the parser refuse, stage 0
 # refuses, and so does what it can see without types (a variable with a written function type
@@ -1637,6 +1670,21 @@ for fn in ctor_keeps ctor_through; do
 done
 if out="$("$C" check --blocks-as-main-new ctor_waits "$ROOT/tests/blocks/main_constructor.cap" 2>&1)" && [[ -z "$out" ]]; then ok "blocks: actor Main's constructor may itself wait"
 else bad "blocks effect" "ctor_waits refused: $out"; fi
+# A chain of more than six calls ends with ", and so on"; a function the program lacks is reported.
+if out="$("$C" check --blocks-as-actor deep_wait "$ROOT/tests/blocks/long_chains.cap" 2>&1)"; then bad "blocks effect" "deep_wait() accepted as an actor's behaviour"
+elif grep -qF "which calls w7(), and so on; an actor must never wait" <<<"$out"; then ok "blocks: a long chain of calls to a wait is cut short (and so on)"
+else bad "blocks effect" "$out"; fi
+if out="$("$C" check --blocks-as-actor deep_read "$ROOT/tests/blocks/long_chains.cap" 2>&1)"; then bad "blocks effect" "deep_read() accepted as an actor's behaviour"
+elif grep -qF "which calls r7(), and so on); any code can store a closure into it" <<<"$out"; then ok "blocks: a long chain of calls to a function-holding constant (an enum payload) is cut short"
+else bad "blocks effect" "$out"; fi
+if out="$("$C" check --blocks-as-actor reads_plain "$ROOT/tests/blocks/long_chains.cap" 2>&1)" && [[ -z "$out" ]]; then ok "blocks: a behaviour reading constants that can hold no function value is accepted"
+else bad "blocks effect" "reads_plain() refused: $out"; fi
+if out="$("$C" check --blocks-as-actor nosuch "$ROOT/tests/blocks/table.cap" 2>&1)"; then bad "blocks effect" "a missing function was accepted"
+elif grep -qF -- "--blocks-as-actor: the program has no function 'nosuch'" <<<"$out"; then ok "blocks: a function the program lacks is reported"
+else bad "blocks effect" "$out"; fi
+if out="$("$C" check --blocks-as-main-new nosuch "$ROOT/tests/blocks/table.cap" 2>&1)"; then bad "blocks effect" "a missing function was accepted (--blocks-as-main-new)"
+elif grep -qF -- "--blocks-as-main-new: the program has no function 'nosuch'" <<<"$out"; then ok "blocks: a function the program lacks is reported under the flag that named it"
+else bad "blocks effect" "$out"; fi
 if out="$("$C" check --blocks --sendable "$ROOT/tests/blocks/table.cap" 2>&1)"; then bad "blocks effect" "two query flags accepted"
 elif grep -qF "only one query flag at a time" <<<"$out"; then ok "blocks: only one query flag at a time"
 else bad "blocks effect" "$out"; fi
@@ -1670,6 +1718,9 @@ elif [[ "$(grep -c 'error\[CWE-567\]' <<<"$out")" == 2 ]] && grep -qF "function 
 else bad "constants confined" "$out"; fi
 if out="$("$C" check --const-reads-as-actor statics "$ROOT/tests/confined/table.cap" 2>&1)" && [[ -z "$out" ]]; then ok "constants confined: a behaviour reading only Static constants is accepted"
 else bad "constants confined" "statics() refused: $out"; fi
+if out="$("$C" check --const-reads-as-actor nosuch "$ROOT/tests/confined/table.cap" 2>&1)"; then bad "constants confined" "a missing function was accepted"
+elif grep -qF -- "--const-reads-as-actor: the program has no function 'nosuch'" <<<"$out"; then ok "constants confined: a function the program lacks is reported"
+else bad "constants confined" "$out"; fi
 if out="$("$C" check --const-reads --sendable "$ROOT/tests/confined/table.cap" 2>&1)"; then bad "constants confined" "two query flags accepted"
 elif grep -qF "only one query flag at a time" <<<"$out"; then ok "only one query flag at a time"
 else bad "constants confined" "$out"; fi
@@ -2196,6 +2247,13 @@ PYEOF
   (( ngenok )) && ok "native verification mode: GC programs pass with every minor collection checked (stress 1, 3, 50)"
   if out="$($PY "$ROOT/tests/gc/gen_verify_native.py" "$CT" "$CC" 2>&1)"; then ok "$out"; else bad "native generational fault injection" "$out"; fi
   if out="$($PY "$ROOT/tests/gc/gen_policy_native.py" "$C" 2>&1)"; then ok "$out"; else bad "native generational policy" "$out"; fi
+  # The collector's placement near the limit must not make other programs need a larger heap
+  # to help the compiler fit (review of #1163).
+  if out="$($PY "$ROOT/tests/gc/heap_minimum.py" "$C" 2>&1)"; then ok "$out"; else bad "native minimum heaps" "$out"; fi
+  # Every block the native allocator makes is at least RT_MIN_BLOCK bytes (emit_alloc's clamp).
+  if out="$($PY "$ROOT/tests/native/alloc_min_block.py" "$ROOT" 2>&1)"; then ok "$out"; else bad "native allocator minimum block" "$out"; fi
+  # share_types (compiler/ast.cap) is sound only while nothing after checking writes a Type.
+  if out="$($PY "$ROOT/tests/unit/types_after_check.py" "$ROOT" "$CT" 2>&1)"; then ok "$out"; else bad "types after checking" "$out"; fi
   # Run-time state starts zero whatever the executable file holds (review of #821).
   if out="$($PY "$ROOT/tests/native/runtime_words.py" "$ROOT" "$C" 2>&1)"; then
     ok "$out"
@@ -2699,6 +2757,9 @@ Linux)
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --walk --no-rename2 2>&1)"; then ok "${out#pass  } (hard-link fallback for a new file; no exchange, so write without create is refused, -15)"; else bad "std/fs host operations (no renameat2)" "$out"; fi
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --walk --sanitize 2>&1)"; then ok "${out#pass  }"; else bad "std/fs host operations (component-wise resolution, sanitizers)" "$out"; fi
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --walk --big 2>&1)"; then ok "${out#pass  }"; else bad "std/fs large listing (component-wise resolution)" "$out"; fi
+  # Faults made from outside the program (seccomp, /dev/full, a mount namespace without
+  # /dev/urandom): the runtime's status for each, or its stop. A fault that cannot be set up fails.
+  if out="$($PY "$ROOT/tests/unit/runtime_faults.py" "$ROOT" "$C" "$CC" $CFLAGS 2>&1)"; then ok "${out#pass  }"; else bad "runtime faults" "$out"; fi
   ;;
 Darwin)
   # The C runtime resolves names one component at a time (cap_fs_walk), as on Linux.

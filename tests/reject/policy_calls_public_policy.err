@@ -1,0 +1,13 @@
+tests/reject/policy_calls_public_policy.cap:7:36: error[CWE-862]: policy 'Anyone' is evaluated only by authorize: a call anywhere else, in another policy too, would reveal what it reads, a bit at each call; use authorize Anyone(...) to obtain a grant
+    policy IsAda(string user) { return Anyone(user) && user == "ada"; }
+                                       ^
+tests/reject/policy_calls_public_policy.cap:7:1: warning[CAP-ROLE]: policy 'IsAda' compares against a string literal; use an enum for roles so a typo cannot fail open
+    policy IsAda(string user) { return Anyone(user) && user == "ada"; }
+    ^
+tests/reject/policy_calls_public_policy.cap:7:1: error[CWE-862]: policy 'IsAda' is evaluated before any grant exists, so it must decide without acting on the world or changing state, but it reaches Anyone()
+    policy IsAda(string user) { return Anyone(user) && user == "ada"; }
+    ^
+tests/reject/policy_calls_public_policy.cap:6:1: warning[AUDIT]: public policy 'Anyone' grants every request without an access decision: what its routes serve, they serve to anyone
+    public policy Anyone(string user) { return true; }
+    ^
+2 error(s); no code generated

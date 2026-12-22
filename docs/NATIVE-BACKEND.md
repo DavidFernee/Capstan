@@ -137,8 +137,16 @@ scanning, and no word is treated as a reference unless the compiler says it is o
   heap stays within about twice the live data. Near a heap limit the collection comes
   sooner, after half of what is left above the heap: blocks are never moved, so the top
   of the heap is kept free for a block larger than any hole. Short runs of dead blocks keep their
-  sizes for exact reuse; runs of 4 KiB or more merge; a run at the top of the heap
-  is returned to the bump pointer.
+  sizes for exact reuse; runs of 4 KiB or more merge. Once more than an eighth of the heap
+  limit is bumped, a run of two or more blocks also merges when its blocks average more than
+  48 bytes, or when it is longer than 256 bytes and its block sizes differ by more than 16,
+  so that the holes between long-lived blocks can serve requests larger than any one dead
+  block, while runs of short strings of about one size keep the sizes they will be asked for
+  again; while such merged blocks of 512 bytes or less exist (a fixed word of its own,
+  RT_D_MERGED), the allocator's fast path splits them (through the slow path) before it grows
+  the heap. Every block is at least 24 bytes: emit_alloc clamps the block size before the
+  fast path reads the free-list head for it.
+  A run at the top of the heap is returned to the bump pointer.
 - `CAPSTAN_GC_STRESS=N` collects every N allocations; `CAPSTAN_GC_STATS` prints the
   same summary line as the C runtime at exit. When the heap limit is reached, a small
   reserve beyond it is used to report the CWE-400 check; the summary line at exit is built

@@ -1,0 +1,12 @@
+// expect: was not evaluated: the compiler cannot evaluate a call to 'depth'
+// spec: auth.policy auth.tests modes
+// flags: --release
+// The compiler follows calls only so deep: this one recurses without end. Not being able to tell is not acceptance: a release build is refused.
+struct User { int id; }
+struct Doc { int owner; }
+policy CanRead(User u, Doc d) { return u.id == d.owner; }
+int depth(int n) { if (n > 0) { return depth(n + 1); } return n; }
+test "denied" {
+    assert_denied CanRead(new User{id: depth(1)}, new Doc{owner: 1});
+}
+int main() { return 0; }
