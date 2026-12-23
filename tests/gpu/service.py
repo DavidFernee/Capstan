@@ -345,7 +345,7 @@ def main():
             nat = os.path.join(tmp, "draw-native")
             r = subprocess.run([capstanc, "native", "-o", nat, "--rt", "lib/native/rt.cap"] + SOURCES, cwd=ROOT, capture_output=True, text=True)
             check(r.returncode == 0, "draw.cap: native", r.stdout + r.stderr)
-            os.chmod(nat, 0o755)
+            os.chmod(nat, 0o700)
             scenarios(nat, "native")
             exes.append(nat)
         print("graphics: %d mistakes found before they were sent, on %d back ends; %s" % (len(MISTAKES), len(exes), real(exes)))
