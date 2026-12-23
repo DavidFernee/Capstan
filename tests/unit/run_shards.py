@@ -404,8 +404,8 @@ def self_test():
         "on:", "  schedule:", "    - cron: \"17 15 * * *\"", "concurrency:", GROUP_LINE, CANCEL_LINE,
         "jobs:", "  test:", "    strategy:", "      matrix:", "        # platforms", TARGET_LINE, FULL_USES[0],
         FULL_USES[1], "    env:", "      CC: gcc", "      " + GENERATED, FULL_USES[2], FULL_USES[3],
-        "    steps:", "      - uses: actions/checkout" + pin + " # v7", "      - name: valgrind", FULL_USES[4],
-        "        run: |", FULL_USES[5], "      - name: evidence", FULL_USES[6],
+        "    steps:", "      - uses: actions/checkout" + pin + " # v7", "      - name: Test suite",
+        "        run: |", FULL_USES[4], "      - name: evidence", FULL_USES[5],
         "        uses: actions/upload-artifact" + pin,
         "  test-gate:", "    strategy:", "      matrix:", TARGET_LINE, "    steps:", "      - run: true"))
     assert check_full_run(allowed) == [], check_full_run(allowed)
