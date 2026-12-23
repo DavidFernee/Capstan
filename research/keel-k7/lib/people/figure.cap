@@ -4,9 +4,10 @@
 // uv carries the binding: u = bone + 256 * second bone, v = weight of the second.
 // Bones: 0 hips 1 chest 2 head 3 4 left arm 5 6 right arm 7 8 9 left leg 10 11 12 right leg.
 // Hair belongs wholly to the head, so its uv is free to carry more: see lock().
-export struct Look { int skin;int hair;int shirt;int trousers;int boots;int vest;int hat;int hat_rgb;int build;int style;int beard;int jaw;int nose;int brow;List<int> bone;List<int> ridge;List<int> wings;List<int> lean;List<int> ear; }
+export struct Look { int skin;int hair;int shirt;int trousers;int boots;int vest;int hat;int hat_rgb;int build;int style;int beard;int jaw;int nose;int brow;int wide;int cheek;int lips;int chin;List<int> bone;List<int> ridge;List<int> wings;List<int> lean;List<int> ear; }
 // style: 0 cropped, 1 short, 2 tied back, 3 chin length, 4 tight curls. beard: 0 none, 1 stubble, 2 full.
-// jaw, nose, brow: percent of the usual size, which is what makes eight faces out of one.
+// jaw, nose, brow, wide (the skull), cheek, lips, chin (how far it drops): percent of the usual size, which is
+// what makes eight faces out of one.
 // Materials: 17 cloth, 20 skin (the shader paints the face where it belongs), 21 hair.
 export void bound(Soup s,int g,int mat,int rgb,P3 a,int ua,int va,P3 b,int ub,int vb,P3 c,int uc,int vc){tri(s,g,mat,rgb,a,ua,va,b,ub,vb,c,uc,vc);}
 // A smooth hill: 1024 at the middle, nothing at the edge, flat at both.
@@ -65,7 +66,7 @@ export int skull(List<int> t,int y,int what){
 export int ramp(List<int> t,int y){int n=t.len()/2;if(y<=t[0]){return t[1];}for(int i=0;i<n-1;i+=1){if(y<=t[i*2+2]){return t[i*2+1]+(t[i*2+3]-t[i*2+1])*(y-t[i*2])/(t[i*2+2]-t[i*2]);}}return t[n*2-1];}
 // How far the face stands out from the skull at height y, z out from the middle.
 export int feature(Look k,int y,int z){
-    int a=m_abs(z);int o=0;
+    int a=m_abs(z);int o=0;int lift=a*a/3800;                                                     // the corners of the mouth sit a little high
     o-=88*4*hill(a-315,y-16520,235,165)/1024;o-=52*4*hill(a-165,y-16530,95,120)/1024;                 // sockets
     o+=78*4*hill(a-316,y-16506,165,120)/1024;                                                      // the lids over the eyes
     o+=46*k.brow/100*4*hill(a-270,y-16705,330,110)/1024;o+=24*k.brow/100*4*hill(a,y-16690,160,150)/1024; // brow
@@ -74,20 +75,20 @@ export int feature(Look k,int y,int z){
     int wide=ramp4(k.wings,y)/4;
     if(a<wide){int u=a*1024/wide;int f=1024-u*u/1024;o+=high*f/1024*(512+f/2)/1024;}
     o+=74*4*hill(a-128,y-16105,82,85)*k.nose/100/1024;o-=20*4*hill(a-190,y-16120,50,110)/1024;            // wings
-    o+=40*4*hill(a-470,y-16270,250,190)/1024;o-=30*4*hill(a-440,y-15960,190,240)/1024;                  // cheekbone, hollow
+    o+=44*k.cheek/100*4*hill(a-470,y-16270,250,190)/1024;o-=34*k.cheek/100*4*hill(a-440,y-15960,190,240)/1024;                  // cheekbone, hollow
     o+=66*4*hill(a,y-15880,340,270)/1024;o-=16*4*hill(a,y-15990,45,80)/1024;                           // muzzle, philtrum
-    o+=44*4*hill(a-40,y-15925,215,58)/1024;o+=52*4*hill(a,y-15815,195,66)/1024;                         // lips
-    o-=58*4*hill(a,y-15870,265,28)/1024;o-=44*4*hill(a,y-15720,200,70)/1024;                           // between them, below them
+    o+=46*k.lips/100*4*hill(a-40,y-lift-15925,215,58)/1024;o+=54*k.lips/100*4*hill(a,y-lift-15815,195,66)/1024;                         // lips
+    o-=58*4*hill(a,y-lift-15870,265,28)/1024;o-=44*4*hill(a,y-15720,200,70)/1024;                           // between them, below them
     o+=70*k.jaw/100*4*hill(a,y-15470,215,190)/1024;o-=16*4*hill(a-275,y-15985,70,170)/1024;              // chin, fold by the mouth
-    o-=22*4*hill(a-600,y-16750,190,260)/1024;o+=26*4*hill(a-560,y-15640,170,190)/1024*(k.jaw-70)/30;return o;   // the corner of the jaw                                              // temples
+    o-=22*4*hill(a-600,y-16750,190,260)/1024;o+=11*4*hill(a-560,y-15640,170,190)/1024*(k.jaw-70)/30;return o;   // the corner of the jaw                                              // temples
 }
 // A point of the head, in 1/40 mm. Everything else is in tenths.
 export P3 head_fine(Look k,int y,int turn_){
-    int c=m_cos(turn_);int d=m_sin(turn_);int w=skull4(k.bone,y,1);if(y<16100){w+=w*(k.jaw-100)/100*(16100-y)/900;}int z=w*d/16384;int deep=skull4(k.bone,y,2);if(c<0){deep=skull4(k.bone,y,3);}
+    int c=m_cos(turn_);int d=m_sin(turn_);int w=skull4(k.bone,y,1)*k.wide/100;if(y<16100){w+=w*(k.jaw-100)/100*(16100-y)/900;}int z=w*d/16384;int deep=skull4(k.bone,y,2);if(c<0){deep=skull4(k.bone,y,3);}
     int x=deep*c/16384;x+=x*(16384-m_abs(c))/16384*13/100;int lean=ramp4(k.lean,y);
-    int o=0;if(c>2500){o=feature(k,y,z/4)*m_min((c-2500)*1024/4500,1024)/1024;}return p3(lean-x-o,y*4,z);
+    int o=0;if(c>2500){o=feature(k,y,z/4)*m_min((c-2500)*1024/4500,1024)/1024;}int fall=0;if(y<15868){fall=(15868-y)*(k.chin-100)/100;}return p3(lean-x-o,(y-fall)*4,z);
 }
-export P3 head_at(Look k,int y,int turn_){P3 p=head_fine(k,y,turn_);return p3(p.x/4,y,p.z/4);}
+export P3 head_at(Look k,int y,int turn_){P3 p=head_fine(k,y,turn_);return p3(p.x/4,p.y/4,p.z/4);}
 export int skull4(List<int> t,int y,int what){
     int k=0;int n=t.len()/4;for(int i=0;i<n-1;i+=1){if(y>=t[i*4]){k=i;}}
     int a=m_max(k-1,0)*4;int d=m_min(k+2,n-1)*4;return through(t[a+what]*4,t[k*4+what]*4,t[k*4+4+what]*4,t[d+what]*4,m_clamp((y-t[k*4])*1024/(t[k*4+4]-t[k*4]),0,1024));
@@ -142,9 +143,8 @@ export void lock(Soup s,List<int> bone,int g,int rgb,P3 root,P3 dir,P3 way,int c
 export void tail(Soup s,Look k,P3 tie,int len){
     int g=group(s);for(int i=0;i<34;i+=1){int a=i*4096/11;int r=30+(i%3)*45;P3 q=p_add(tie,40+r*m_cos(a)/16384/2,r*m_sin(a)/16384,r*m_cos(a+1024)/16384);
         lock(s,k.bone,g,shade(k.hair,i),q,p_unit(p3(9000,-9000+(i%5)*900,(i%7-3)*700)),p3(0,0,0),0,p3(m_sin(a)/3,0,m_cos(a)),len*(80+dice(77,i)/40)/100,70,9000,0,1,i);}
-    int f=s.t.len();tube(s,17,0x1A1C20,p_add(tie,-20,20,0),p_add(tie,70,-40,0),105,95,12,true);bind_from(s,f,514);
+    int f=s.t.len();tube(s,CLOTH,0x1A1C20,p_add(tie,-20,20,0),p_add(tie,70,-40,0),105,95,12,true);bind_from(s,f,514);
 }
-export int shade(int rgb,int i){int m=90+dice(rgb&1023,i)*20/1023;int r=m_min(((rgb>>16)&255)*m/100,255);int g=m_min(((rgb>>8)&255)*m/100,255);int b=m_min((rgb&255)*m/100,255);return (r<<16)|(g<<8)|b;}
 export void hair(Soup s,Look k){
     int g=group(s);int top=17740;if(k.hat>0){top=17040;}int st=k.style;
     int len=230;int fall=3000;int wide=40;int curl=0;int stiff=6;if(st==1){len=480;fall=4200;stiff=5;wide=46;}if(st==2){len=1000;fall=1200;stiff=6;wide=58;}if(st==3){len=1750;fall=17000;stiff=3;wide=56;}if(st==4){len=260;fall=800;curl=10000;stiff=7;wide=52;}
@@ -186,14 +186,14 @@ export void hair(Soup s,Look k){
 export void finger(Soup s,int rgb,P3 a,P3 dir,P3 palm,int len,int r,int curl,int bone){
     int f=s.t.len();P3 p=a;int t=curl/5;for(int i=0;i<3;i+=1){int c=m_cos(t);int n=m_sin(t);int l=len*(44-i*11)/99;
         P3 q=p_add(p,(dir.x*c+palm.x*n)/16384*l/16384,(dir.y*c+palm.y*n)/16384*l/16384,(dir.z*c+palm.z*n)/16384*l/16384);int r0=r*(100-i*9)/100;int r1=r*(91-i*9)/100;
-        tube(s,20,rgb,p,q,r0,r1,8,false);if(i==2){ball(s,20,rgb,q,r1,r1,r1);}else{ball(s,20,rgb,q,r1+3,r1+3,r1+3);}p=q;t+=curl*2/5;}
+        tube(s,SKIN,rgb,p,q,r0,r1,8,false);if(i==2){ball(s,SKIN,rgb,q,r1,r1,r1);}else{ball(s,SKIN,rgb,q,r1+3,r1+3,r1+3);}p=q;t+=curl*2/5;}
     bind_from(s,f,bone);
 }
 export void hand_(Soup s,Look k,int side,int bone){
     // The forearm runs from the elbow to the wrist; the hand carries on past it, palm turned in.
     P3 e=p3(0,11700,side*2900);P3 w=p3(0,9200,side*3700);P3 d=p_unit(p_sub(w,e));P3 palm=p_unit(p3(-2600,0,-side*15800));P3 across=p_unit(p_cross(d,palm));if(across.x>0){across=p3(-across.x,-across.y,-across.z);}
     List<int> r=new List<int>();int x=w.x/10;int y=w.y/10;int z=w.z/10;
-    ring(r,x+2,y+34,z-side*11,20,27,bone,0);ring(r,x,y+6,z-side*2,19,29,bone,0);ring(r,x-4,y-18,z+side*5,17,38,bone,0);ring(r,x-6,y-48,z+side*14,16,43,bone,0);ring(r,x-5,y-72,z+side*21,14,42,bone,0);ring(r,x-4,y-84,z+side*25,9,36,bone,0);loft(s,20,k.skin,r,14,true,2,0,0);
+    ring(r,x+2,y+34,z-side*11,20,27,bone,0);ring(r,x,y+6,z-side*2,19,29,bone,0);ring(r,x-4,y-18,z+side*5,17,38,bone,0);ring(r,x-6,y-48,z+side*14,16,43,bone,0);ring(r,x-5,y-72,z+side*21,14,42,bone,0);ring(r,x-4,y-84,z+side*25,9,36,bone,0);loft(s,SKIN,k.skin,r,14,true,2,0,0);
     for(int i=0;i<4;i+=1){P3 a=p_add(w,-60+across.x*(330-i*205)/16384,-800+across.y*(330-i*205)/16384-m_abs(i-1)*25,side*240+across.z*(330-i*205)/16384);int len=760;if(i==0){len=690;}if(i==1){len=770;}if(i==3){len=570;}int rr=92;if(i==3){rr=78;}finger(s,k.skin,a,d,palm,len,rr,1150+i*110,bone);}
     P3 t=p_add(w,-300,-160,-side*20);finger(s,k.skin,t,p_unit(p3(d.x-9500,d.y,d.z-side*3500)),p_unit(p3(-3000,-9000,-side*9000)),640,112,620,bone);
 }
@@ -205,52 +205,52 @@ export void torso(Soup s,Look k){
     int f=k.build;
     // Trunk: hips, waist, chest and the slope of the shoulders.
     List<int> t=new List<int>();
-    ring(t,8,850,0,120*f/100,95*f/100,0,0);ring(t,8,890,0,163*f/100,118*f/100,0,0);ring(t,6,960,0,168*f/100,120*f/100,0,0);ring(t,2,1010,0,160*f/100,112*f/100,0,0);loft(s,17,k.trousers,t,28,true,4,30,3);
+    ring(t,8,850,0,120*f/100,95*f/100,0,0);ring(t,8,890,0,163*f/100,118*f/100,0,0);ring(t,6,960,0,168*f/100,120*f/100,0,0);ring(t,2,1010,0,160*f/100,112*f/100,0,0);loft(s,CLOTH,k.trousers,t,28,true,4,30,3);
     t=new List<int>();ring(t,4,985,0,165*f/100,117*f/100,0,0);ring(t,2,1020,0,162*f/100,116*f/100,256,150);ring(t,0,1090,0,156*f/100,111*f/100,256,400);ring(t,-4,1180,0,166*f/100,115*f/100,256,750);
-    ring(t,-8,1280,0,182*f/100,124*f/100,257,0);ring(t,-4,1370,0,190*f/100,116*f/100,257,0);ring(t,2,1430,0,176*f/100,92*f/100,257,0);ring(t,8,1470,0,112*f/100,72,257,0);ring(t,8,1488,0,74,66,257,0);loft(s,17,k.shirt,t,36,true,5,46,k.build);
-    t=new List<int>();ring(t,4,990,0,168*f/100,120*f/100,0,0);ring(t,4,1022,0,165*f/100,118*f/100,0,0);loft(s,17,0x1C1712,t,28,true,1,0,0);blob(s,6,0x9A8A5A,-120*f/100,1006,0,4,15,20,0);
+    ring(t,-8,1280,0,182*f/100,124*f/100,257,0);ring(t,-4,1370,0,190*f/100,116*f/100,257,0);ring(t,2,1430,0,176*f/100,92*f/100,257,0);ring(t,8,1470,0,112*f/100,72,257,0);ring(t,8,1488,0,74,66,257,0);loft(s,CLOTH,k.shirt,t,36,true,5,46,k.build);
+    t=new List<int>();ring(t,4,990,0,168*f/100,120*f/100,0,0);ring(t,4,1022,0,165*f/100,118*f/100,0,0);loft(s,CLOTH,0x1C1712,t,28,true,1,0,0);blob(s,METAL,0x9A8A5A,-120*f/100,1006,0,4,15,20,0);
     // Collar, neck and the head on it.
-    t=new List<int>();ring(t,8,1466,0,84,76,257,0);ring(t,6,1490,0,74,70,257,0);ring(t,2,1512,0,68,66,257,0);ring(t,4,1514,0,60,58,257,0);loft(s,17,shade(k.shirt,3),t,24,true,2,8,5);
-    t=new List<int>();ring(t,10,1440,0,66,60,513,0);ring(t,6,1490,0,57,57,513,300);ring(t,2,1530,0,54,57,513,700);ring(t,4,1575,0,55,62,514,0);loft(s,20,k.skin,t,20,true,3,0,0);
+    t=new List<int>();ring(t,8,1466,0,84,76,257,0);ring(t,6,1490,0,74,70,257,0);ring(t,2,1512,0,68,66,257,0);ring(t,4,1514,0,60,58,257,0);loft(s,CLOTH,shade(k.shirt,3),t,24,true,2,8,5);
+    t=new List<int>();ring(t,10,1440,0,66,60,513,0);ring(t,6,1490,0,57,57,513,300);ring(t,2,1530,0,54,57,513,700);ring(t,4,1575,0,55,62,514,0);loft(s,SKIN,k.skin,t,20,true,3,0,0);
     hair(s,k);
     if(k.hat==1){ // cap with a peak
-        t=new List<int>();ring(t,-5,1696,0,77,98,514,0);ring(t,-4,1730,0,76,96,514,0);ring(t,-1,1763,0,61,79,514,0);ring(t,1,1782,0,30,38,514,0);ring(t,1,1786,0,4,5,514,0);loft(s,17,k.hat_rgb,t,28,true,3,8,9);
-        t=new List<int>();ring(t,-69,1692,0,63,103,514,0);ring(t,-67,1698,0,61,100,514,0);loft(s,17,shade(k.hat_rgb,1),t,28,true,1,0,0);
+        t=new List<int>();ring(t,-5,1696,0,77,98,514,0);ring(t,-4,1730,0,76,96,514,0);ring(t,-1,1763,0,61,79,514,0);ring(t,1,1782,0,30,38,514,0);ring(t,1,1786,0,4,5,514,0);loft(s,CLOTH,k.hat_rgb,t,28,true,3,8,9);
+        t=new List<int>();ring(t,-69,1692,0,63,103,514,0);ring(t,-67,1698,0,61,100,514,0);loft(s,CLOTH,shade(k.hat_rgb,1),t,28,true,1,0,0);
     }else if(k.hat==2){ // broad sun hat
-        t=new List<int>();ring(t,-5,1700,0,143,165,514,0);ring(t,-5,1705,0,145,167,514,0);ring(t,-5,1712,0,139,161,514,0);loft(s,17,k.hat_rgb,t,36,true,1,0,0);
-        t=new List<int>();ring(t,-5,1704,0,80,102,514,0);ring(t,-4,1745,0,75,96,514,0);ring(t,-3,1780,0,65,85,514,0);ring(t,-3,1794,0,45,61,514,0);ring(t,-3,1788,0,4,5,514,0);loft(s,17,k.hat_rgb,t,28,true,3,6,4);
-        t=new List<int>();ring(t,-5,1712,0,81,103,514,0);ring(t,-5,1730,0,79,101,514,0);loft(s,17,0x2A221A,t,28,true,1,0,0);
+        t=new List<int>();ring(t,-5,1700,0,143,165,514,0);ring(t,-5,1705,0,145,167,514,0);ring(t,-5,1712,0,139,161,514,0);loft(s,CLOTH,k.hat_rgb,t,36,true,1,0,0);
+        t=new List<int>();ring(t,-5,1704,0,80,102,514,0);ring(t,-4,1745,0,75,96,514,0);ring(t,-3,1780,0,65,85,514,0);ring(t,-3,1794,0,45,61,514,0);ring(t,-3,1788,0,4,5,514,0);loft(s,CLOTH,k.hat_rgb,t,28,true,3,6,4);
+        t=new List<int>();ring(t,-5,1712,0,81,103,514,0);ring(t,-5,1730,0,79,101,514,0);loft(s,CLOTH,0x2A221A,t,28,true,1,0,0);
     }else if(k.hat==3){ // knitted cap, its edge turned up
-        t=new List<int>();ring(t,-5,1690,0,75,97,514,0);ring(t,-5,1700,0,80,102,514,0);ring(t,-4,1726,0,80,101,514,0);ring(t,-3,1735,0,74,95,514,0);ring(t,0,1764,0,61,80,514,0);ring(t,2,1786,0,30,40,514,0);ring(t,2,1792,0,4,5,514,0);loft(s,17,k.hat_rgb,t,32,true,3,10,6);
+        t=new List<int>();ring(t,-5,1690,0,75,97,514,0);ring(t,-5,1700,0,80,102,514,0);ring(t,-4,1726,0,80,101,514,0);ring(t,-3,1735,0,74,95,514,0);ring(t,0,1764,0,61,80,514,0);ring(t,2,1786,0,30,40,514,0);ring(t,2,1792,0,4,5,514,0);loft(s,CLOTH,k.hat_rgb,t,32,true,3,10,6);
     }
     for(int side=-1;side<=1;side+=2){
         int up=3;int fo=4;int th=7;int sh=8;int ft=9;if(side<0){up=5;fo=6;th=10;sh=11;ft=12;}
         // Arms: one sleeve from the shoulder past the elbow, turned back on the forearm.
         t=new List<int>();ring(t,4,1470,side*112,20,40,257,0);ring(t,2,1462,side*150,30,52,1+up*256,150);ring(t,0,1438,side*178,42,59,1+up*256,400);ring(t,0,1400,side*195,50,60,1+up*256,650);ring(t,0,1355,side*213,52,58,up*257,0);
-        ring(t,0,1290,side*241,54,58,up*257,0);ring(t,2,1215,side*271,50,53,up+fo*256,180);ring(t,2,1170,side*289,49,52,up+fo*256,500);ring(t,0,1125,side*304,49,51,up+fo*256,820);ring(t,0,1075,side*319,50,51,fo*257,0);loft(s,17,k.shirt,t,22,true,4,62,11+side);
-        t=new List<int>();ring(t,0,1112,side*308,53,54,fo*257,0);ring(t,0,1090,side*314,55,56,fo*257,0);ring(t,0,1066,side*322,54,55,fo*257,0);ring(t,0,1062,side*323,44,45,fo*257,0);loft(s,17,shade(k.shirt,2),t,22,true,2,14,7);
+        ring(t,0,1290,side*241,54,58,up*257,0);ring(t,2,1215,side*271,50,53,up+fo*256,180);ring(t,2,1170,side*289,49,52,up+fo*256,500);ring(t,0,1125,side*304,49,51,up+fo*256,820);ring(t,0,1075,side*319,50,51,fo*257,0);loft(s,CLOTH,k.shirt,t,22,true,4,62,11+side);
+        t=new List<int>();ring(t,0,1112,side*308,53,54,fo*257,0);ring(t,0,1090,side*314,55,56,fo*257,0);ring(t,0,1066,side*322,54,55,fo*257,0);ring(t,0,1062,side*323,44,45,fo*257,0);loft(s,CLOTH,shade(k.shirt,2),t,22,true,2,14,7);
         // The forearm: full below the elbow, flat and narrow at the wrist.
-        t=new List<int>();ring(t,0,1112,side*308,40,42,fo*257,0);ring(t,0,1060,side*324,40,42,fo*257,0);ring(t,0,1010,side*340,33,36,fo*257,0);ring(t,0,965,side*355,25,30,fo*257,0);ring(t,1,942,side*362,20,26,fo*257,0);loft(s,20,k.skin,t,16,true,3,0,0);
+        t=new List<int>();ring(t,0,1112,side*308,40,42,fo*257,0);ring(t,0,1060,side*324,40,42,fo*257,0);ring(t,0,1010,side*340,33,36,fo*257,0);ring(t,0,965,side*355,25,30,fo*257,0);ring(t,1,942,side*362,20,26,fo*257,0);loft(s,SKIN,k.skin,t,16,true,3,0,0);
         hand_(s,k,side,fo*257);
         // Legs: thigh and shin meet in a soft knee; trousers break over the boot.
         t=new List<int>();ring(t,6,985,side*70,60,84,0,0);ring(t,6,950,side*84,80,104,th*256,250);ring(t,4,890,side*94,84,96,th*256,650);ring(t,2,820,side*97,80,87,th*257,0);ring(t,0,680,side*101,71,75,th*257,0);ring(t,-4,560,side*104,62,65,th+sh*256,200);
-        ring(t,-6,510,side*105,61,64,th+sh*256,500);ring(t,-2,460,side*106,60,63,th+sh*256,820);ring(t,6,370,side*107,60,65,sh*257,0);ring(t,8,240,side*108,57,60,sh*257,0);ring(t,8,150,side*110,60,64,sh*257,0);ring(t,6,108,side*110,59,66,sh*257,0);ring(t,6,100,side*110,46,48,sh*257,0);loft(s,17,k.trousers,t,24,true,4,64,21+side);
-        t=new List<int>();ring(t,70,62,side*110,30,40,ft,0);ring(t,60,64,side*110,42,54,ft,0);ring(t,10,74,side*110,46,68,ft,0);ring(t,-60,56,side*113,48,48,ft,0);ring(t,-130,42,side*118,50,34,ft,0);ring(t,-180,34,side*122,41,27,ft,0);ring(t,-198,28,side*123,18,15,ft,0);loft(s,17,k.boots,t,18,false,3,10,2);
-        t=new List<int>();ring(t,76,12,side*110,38,12,ft,0);ring(t,10,11,side*111,48,11,ft,0);ring(t,-60,12,side*113,53,12,ft,0);ring(t,-150,14,side*119,52,12,ft,0);ring(t,-206,18,side*123,20,10,ft,0);loft(s,17,0x15120E,t,14,false,2,0,0);
-        int l=s.t.len();for(int i=0;i<4;i+=1){P3 a=p3(-420-i*190,1000-i*62,side*(1130+i*10));tube(s,17,0x8A7B5C,p_add(a,0,0,-200),p_add(a,-60,-14,200),17,17,6,true);}bind_from(s,l,ft);
+        ring(t,-6,510,side*105,61,64,th+sh*256,500);ring(t,-2,460,side*106,60,63,th+sh*256,820);ring(t,6,370,side*107,60,65,sh*257,0);ring(t,8,240,side*108,57,60,sh*257,0);ring(t,8,150,side*110,60,64,sh*257,0);ring(t,6,108,side*110,59,66,sh*257,0);ring(t,6,100,side*110,46,48,sh*257,0);loft(s,CLOTH,k.trousers,t,24,true,4,64,21+side);
+        t=new List<int>();ring(t,70,62,side*110,30,40,ft,0);ring(t,60,64,side*110,42,54,ft,0);ring(t,10,74,side*110,46,68,ft,0);ring(t,-60,56,side*113,48,48,ft,0);ring(t,-130,42,side*118,50,34,ft,0);ring(t,-180,34,side*122,41,27,ft,0);ring(t,-198,28,side*123,18,15,ft,0);loft(s,CLOTH,k.boots,t,18,false,3,10,2);
+        t=new List<int>();ring(t,76,12,side*110,38,12,ft,0);ring(t,10,11,side*111,48,11,ft,0);ring(t,-60,12,side*113,53,12,ft,0);ring(t,-150,14,side*119,52,12,ft,0);ring(t,-206,18,side*123,20,10,ft,0);loft(s,CLOTH,0x15120E,t,14,false,2,0,0);
+        int l=s.t.len();for(int i=0;i<4;i+=1){P3 a=p3(-420-i*190,1000-i*62,side*(1130+i*10));tube(s,CLOTH,0x8A7B5C,p_add(a,0,0,-200),p_add(a,-60,-14,200),17,17,6,true);}bind_from(s,l,ft);
         // Lifejacket: a folded collar down each side of the chest.
-        if(k.vest!=0){t=new List<int>();ring(t,-104,1060,side*66,46,26,257,0);ring(t,-122,1090,side*70,52,34,257,0);ring(t,-140,1240,side*78,56,36,257,0);ring(t,-122,1370,side*84,52,34,257,0);ring(t,-74,1450,side*84,42,34,257,0);ring(t,6,1486,side*82,34,36,257,0);ring(t,72,1478,side*50,46,30,257,0);ring(t,84,1470,side*8,30,26,257,0);loft(s,17,k.vest,t,18,true,3,34,31+side);}
+        if(k.vest!=0){t=new List<int>();ring(t,-104,1060,side*66,46,26,257,0);ring(t,-122,1090,side*70,52,34,257,0);ring(t,-140,1240,side*78,56,36,257,0);ring(t,-122,1370,side*84,52,34,257,0);ring(t,-74,1450,side*84,42,34,257,0);ring(t,6,1486,side*82,34,36,257,0);ring(t,72,1478,side*50,46,30,257,0);ring(t,84,1470,side*8,30,26,257,0);loft(s,CLOTH,k.vest,t,18,true,3,34,31+side);}
     }
-    if(k.vest!=0){t=new List<int>();ring(t,-4,1110,0,168*f/100,123*f/100,257,0);ring(t,-6,1146,0,172*f/100,126*f/100,257,0);loft(s,17,0x17181A,t,28,true,1,0,0);blob(s,6,0xB9BDBA,-134,1128,0,14,26,30,257);}
+    if(k.vest!=0){t=new List<int>();ring(t,-4,1110,0,168*f/100,123*f/100,257,0);ring(t,-6,1146,0,172*f/100,126*f/100,257,0);loft(s,CLOTH,0x17181A,t,28,true,1,0,0);blob(s,METAL,0xB9BDBA,-134,1128,0,14,26,30,257);}
 }
 export int look_count(){return 8;}
 export Look look(int i){
-    if(i==0){return new Look{skin:0xC08A69,hair:0x8D8A84,shirt:0x1E2C44,trousers:0x4A4436,boots:0x3A2616,vest:0x7C1C12,hat:1,hat_rgb:0x1B2436,build:104,style:1,beard:2,jaw:104,nose:108,brow:115,bone:skull_table(),ridge:ridge_table(),wings:wing_table(),lean:lean_table(),ear:ear_table()};}
-    if(i==1){return new Look{skin:0xD2A283,hair:0x5A3A22,shirt:0x7E8C92,trousers:0x23262A,boots:0x241A12,vest:0x7C1C12,hat:0,hat_rgb:0,build:94,style:2,beard:0,jaw:90,nose:86,brow:45,bone:skull_table(),ridge:ridge_table(),wings:wing_table(),lean:lean_table(),ear:ear_table()};}
-    if(i==2){return new Look{skin:0x7A4E35,hair:0x17110C,shirt:0xB9AE92,trousers:0x2D3A4C,boots:0x2A1D12,vest:0x1D2A48,hat:3,hat_rgb:0x7A1F1A,build:102,style:4,beard:1,jaw:103,nose:104,brow:100,bone:skull_table(),ridge:ridge_table(),wings:wing_table(),lean:lean_table(),ear:ear_table()};}
-    if(i==3){return new Look{skin:0xC99879,hair:0x2A1B12,shirt:0x243B34,trousers:0x5A5140,boots:0x33231A,vest:0x7C1C12,hat:2,hat_rgb:0xA8946A,build:100,style:3,beard:0,jaw:92,nose:92,brow:55,bone:skull_table(),ridge:ridge_table(),wings:wing_table(),lean:lean_table(),ear:ear_table()};}
-    if(i==4){return new Look{skin:0xB98563,hair:0x1C1410,shirt:0x5B2A26,trousers:0x2A2C30,boots:0x1D1712,vest:0x1D2A48,hat:0,hat_rgb:0,build:93,style:3,beard:0,jaw:88,nose:88,brow:40,bone:skull_table(),ridge:ridge_table(),wings:wing_table(),lean:lean_table(),ear:ear_table()};}
-    if(i==5){return new Look{skin:0xCF9F83,hair:0xA58A5A,shirt:0x1E2C44,trousers:0x3C4048,boots:0x30221A,vest:0x7C1C12,hat:0,hat_rgb:0,build:106,style:1,beard:2,jaw:108,nose:103,brow:105,bone:skull_table(),ridge:ridge_table(),wings:wing_table(),lean:lean_table(),ear:ear_table()};}
-    if(i==6){return new Look{skin:0xBE8C6D,hair:0x3A2A20,shirt:0xC96A1E,trousers:0x26303C,boots:0x2A2018,vest:0,hat:1,hat_rgb:0x26303C,build:103,style:0,beard:1,jaw:102,nose:112,brow:110,bone:skull_table(),ridge:ridge_table(),wings:wing_table(),lean:lean_table(),ear:ear_table()};}
-    return new Look{skin:0x8C5E43,hair:0x15100C,shirt:0xC96A1E,trousers:0x31343A,boots:0x2A2018,vest:0,hat:2,hat_rgb:0x8C7A56,build:97,style:4,beard:0,jaw:95,nose:96,brow:60,bone:skull_table(),ridge:ridge_table(),wings:wing_table(),lean:lean_table(),ear:ear_table()};
+    if(i==0){return new Look{skin:0xC08A69,hair:0x8D8A84,shirt:0x1E2C44,trousers:0x4A4436,boots:0x3A2616,vest:0x7C1C12,hat:1,hat_rgb:0x1B2436,build:104,style:1,beard:2,jaw:104,nose:108,brow:115,wide:103,cheek:110,lips:80,chin:104,bone:skull_table(),ridge:ridge_table(),wings:wing_table(),lean:lean_table(),ear:ear_table()};}
+    if(i==1){return new Look{skin:0xD2A283,hair:0x5A3A22,shirt:0x7E8C92,trousers:0x23262A,boots:0x241A12,vest:0x7C1C12,hat:0,hat_rgb:0,build:94,style:2,beard:0,jaw:90,nose:86,brow:45,wide:94,cheek:120,lips:120,chin:92,bone:skull_table(),ridge:ridge_table(),wings:wing_table(),lean:lean_table(),ear:ear_table()};}
+    if(i==2){return new Look{skin:0x7A4E35,hair:0x17110C,shirt:0xB9AE92,trousers:0x2D3A4C,boots:0x2A1D12,vest:0x1D2A48,hat:3,hat_rgb:0x7A1F1A,build:102,style:4,beard:1,jaw:103,nose:104,brow:100,wide:101,cheek:96,lips:135,chin:100,bone:skull_table(),ridge:ridge_table(),wings:wing_table(),lean:lean_table(),ear:ear_table()};}
+    if(i==3){return new Look{skin:0xC99879,hair:0x2A1B12,shirt:0x243B34,trousers:0x5A5140,boots:0x33231A,vest:0x7C1C12,hat:2,hat_rgb:0xA8946A,build:100,style:3,beard:0,jaw:92,nose:92,brow:55,wide:96,cheek:125,lips:104,chin:106,bone:skull_table(),ridge:ridge_table(),wings:wing_table(),lean:lean_table(),ear:ear_table()};}
+    if(i==4){return new Look{skin:0xB98563,hair:0x1C1410,shirt:0x5B2A26,trousers:0x2A2C30,boots:0x1D1712,vest:0x1D2A48,hat:0,hat_rgb:0,build:93,style:3,beard:0,jaw:88,nose:88,brow:40,wide:93,cheek:112,lips:128,chin:94,bone:skull_table(),ridge:ridge_table(),wings:wing_table(),lean:lean_table(),ear:ear_table()};}
+    if(i==5){return new Look{skin:0xCF9F83,hair:0xA58A5A,shirt:0x1E2C44,trousers:0x3C4048,boots:0x30221A,vest:0x7C1C12,hat:0,hat_rgb:0,build:106,style:1,beard:2,jaw:108,nose:103,brow:105,wide:105,cheek:88,lips:92,chin:108,bone:skull_table(),ridge:ridge_table(),wings:wing_table(),lean:lean_table(),ear:ear_table()};}
+    if(i==6){return new Look{skin:0xBE8C6D,hair:0x3A2A20,shirt:0xC96A1E,trousers:0x26303C,boots:0x2A2018,vest:0,hat:1,hat_rgb:0x26303C,build:103,style:0,beard:1,jaw:102,nose:112,brow:110,wide:100,cheek:104,lips:90,chin:112,bone:skull_table(),ridge:ridge_table(),wings:wing_table(),lean:lean_table(),ear:ear_table()};}
+    return new Look{skin:0x8C5E43,hair:0x15100C,shirt:0xC96A1E,trousers:0x31343A,boots:0x2A2018,vest:0,hat:2,hat_rgb:0x8C7A56,build:97,style:4,beard:0,jaw:95,nose:96,brow:60,wide:97,cheek:118,lips:130,chin:98,bone:skull_table(),ridge:ridge_table(),wings:wing_table(),lean:lean_table(),ear:ear_table()};
 }

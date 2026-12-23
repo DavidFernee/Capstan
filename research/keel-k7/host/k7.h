@@ -21,7 +21,7 @@ enum { K7_R_UPLOAD=1, K7_R_TARGET=2, K7_R_SUBMIT=4, K7_R_READBACK=8, K7_R_FAULT=
 #define K7_MAX_DIM    4096
 #define K7_MAX_PIXELS (8u<<20)
 #define K7_AGGREGATE  (1400ull<<20)
-#define K7_FRAME_TRIS 2000000u
+#define K7_FRAME_TRIS 3000000u
 
 typedef struct { uint32_t nv,ni,voff,ioff; int32_t lo[3],hi[3]; } k7_mesh;
 typedef struct { uint32_t scene,nmesh,nview,nv,ni,bytes,soup; k7_mesh mesh[K7_MAX_MESH]; int32_t view[K7_MAX_VIEW][24]; } k7_pack;
@@ -30,6 +30,7 @@ int k7_admit(const uint8_t *p, size_t n, k7_pack *out);
 int k7_view_ok(const int32_t v[24]);
 
 /* sway 0: fixed. 1: rides the waves with the view's heel. 2: the same, sails shaking.
+ * 4: a vessel under way that stands level; pitch is her speed in mm/s, and the one that looms largest leaves a wake.
  * The LAST draw of a frame is its ship. 3: attached to the ship; position and angles
  * are in the ship's own axes, so crew and gear move with the deck.
  * K7_SPAN + sag (mm, to 20,000): a line from a point on the ship to a fixed point

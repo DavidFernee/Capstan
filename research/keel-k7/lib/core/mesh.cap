@@ -60,17 +60,41 @@ export void quad(Soup s,int g,int mat,int rgb,P3 a,P3 b,P3 c,P3 d,int u0,int v0,
 }
 // One face of a box, with the grain of spar timber laid along its longer side.
 export void face(Soup s,int mat,int rgb,P3 a,P3 b,P3 c,P3 d,int u0,int v0,int u1,int v1){
-    if(mat!=2){quad(s,0,mat,rgb,a,b,c,d,u0,v0,u1,v1);}
+    if(mat!=TIMBER){quad(s,0,mat,rgb,a,b,c,d,u0,v0,u1,v1);}
     else if(u1>v1){quad(s,0,mat,rgb,b,c,d,a,0,0,v1*45,u1);}
     else{quad(s,0,mat,rgb,a,b,c,d,0,0,u1*45,v1);}
 }
+void sawn(Soup s,int rgb,P3 a,P3 b,P3 c,P3 d,int hu,int hv){int u=m_min(hu*10,30000);int v=m_min(hv*10,30000);quad(s,0,END_GRAIN,rgb,a,b,c,d,30000-u,30000-v,30000+u,30000+v);}
+// Timber and iron aboard have no sharp corners: every arris is taken off with a plane or worn by hands.
+void eased(Soup s,int mat,int rgb,P3 c,int hx,int hy,int hz,int b){
+    List<P3> px=new List<P3>();List<P3> py=new List<P3>();List<P3> pz=new List<P3>(); // the corner as each of its three faces has it
+    for(int i=0;i<8;i+=1){int x=1;int y=1;int z=1;if((i&1)==0){x=-1;}if((i&2)==0){y=-1;}if((i&4)==0){z=-1;}
+        px.push(p_add(c,x*hx,y*(hy-b),z*(hz-b)));py.push(p_add(c,x*(hx-b),y*hy,z*(hz-b)));pz.push(p_add(c,x*(hx-b),y*(hy-b),z*hz));}
+    int lx=(hx-b)/5;int ly=(hy-b)/5;int lz=(hz-b)/5;int most=m_max(hx,m_max(hy,hz));bool wood=mat==TIMBER;
+    if(wood&&hx==most&&hx>hy*5/4&&hx>hz*5/4){sawn(s,rgb,px[0],px[4],px[6],px[2],hz-b,hy-b);sawn(s,rgb,px[5],px[1],px[3],px[7],hz-b,hy-b);}else{face(s,mat,rgb,px[0],px[4],px[6],px[2],0,0,lz,ly);face(s,mat,rgb,px[5],px[1],px[3],px[7],0,0,lz,ly);}
+    if(wood&&hz==most&&hz>hy*5/4&&hz>hx*5/4){sawn(s,rgb,pz[1],pz[0],pz[2],pz[3],hx-b,hy-b);sawn(s,rgb,pz[4],pz[5],pz[7],pz[6],hx-b,hy-b);}else{face(s,mat,rgb,pz[1],pz[0],pz[2],pz[3],0,0,lx,ly);face(s,mat,rgb,pz[4],pz[5],pz[7],pz[6],0,0,lx,ly);}
+    if(wood&&hy==most&&hy>hx*5/4&&hy>hz*5/4){sawn(s,rgb,py[2],py[6],py[7],py[3],hz-b,hx-b);sawn(s,rgb,py[0],py[1],py[5],py[4],hx-b,hz-b);}else{face(s,mat,rgb,py[2],py[6],py[7],py[3],0,0,lz,lx);face(s,mat,rgb,py[0],py[1],py[5],py[4],0,0,lx,lz);}
+    // The twelve arrises, then the eight corners, each turned to face outwards.
+    for(int i=0;i<8;i+=1){
+        if((i&1)==0){outward(s,mat,rgb,c,py[i],py[i+1],pz[i+1],pz[i],lx);}
+        if((i&2)==0){outward(s,mat,rgb,c,px[i],px[i+2],pz[i+2],pz[i],ly);}
+        if((i&4)==0){outward(s,mat,rgb,c,px[i],px[i+4],py[i+4],py[i],lz);}
+        P3 n=p_cross(p_sub(py[i],px[i]),p_sub(pz[i],px[i]));P3 o=p_sub(px[i],c);int up=n.x/64*o.x+n.y/64*o.y+n.z/64*o.z;
+        if(up>0){tri(s,0,mat,rgb,px[i],0,0,py[i],0,0,pz[i],0,0);}else{tri(s,0,mat,rgb,px[i],0,0,pz[i],0,0,py[i],0,0);}
+    }
+}
+void outward(Soup s,int mat,int rgb,P3 c,P3 a,P3 b,P3 d,P3 e,int len){
+    P3 n=p_cross(p_sub(b,a),p_sub(e,a));P3 o=p_sub(p_mix(a,d,1,2),c);int up=n.x/64*o.x+n.y/64*o.y+n.z/64*o.z;
+    if(up>0){quad(s,0,mat,rgb,e,a,b,d,0,0,120,len);}else{quad(s,0,mat,rgb,a,e,d,b,0,0,120,len);}
+}
 export void box(Soup s,int mat,int rgb,P3 c,int hx,int hy,int hz){
+    int least=m_min(hx,m_min(hy,hz));if((mat==TIMBER||mat==METAL)&&least>=30){eased(s,mat,rgb,c,hx,hy,hz,m_clamp(least/5,5,16));return;}
     P3 a=p_add(c,-hx,-hy,-hz);P3 b=p_add(c,hx,-hy,-hz);P3 d=p_add(c,hx,hy,-hz);P3 e=p_add(c,-hx,hy,-hz);
     P3 f=p_add(c,-hx,-hy,hz);P3 g=p_add(c,hx,-hy,hz);P3 h=p_add(c,hx,hy,hz);P3 i=p_add(c,-hx,hy,hz);
-    int lx=hx/5;int ly=hy/5;int lz=hz/5;
-    face(s,mat,rgb,b,a,e,d,0,0,lx,ly);face(s,mat,rgb,f,g,h,i,0,0,lx,ly);
-    face(s,mat,rgb,a,f,i,e,0,0,lz,ly);face(s,mat,rgb,g,b,d,h,0,0,lz,ly);
-    face(s,mat,rgb,e,i,h,d,0,0,lz,lx);face(s,mat,rgb,a,b,g,f,0,0,lx,lz);
+    int lx=hx/5;int ly=hy/5;int lz=hz/5;int long_=m_max(hx,m_max(hy,hz));
+    if(mat==TIMBER&&hx==long_&&hx>hy*5/4&&hx>hz*5/4){sawn(s,rgb,a,f,i,e,hz,hy);sawn(s,rgb,g,b,d,h,hz,hy);}else{face(s,mat,rgb,a,f,i,e,0,0,lz,ly);face(s,mat,rgb,g,b,d,h,0,0,lz,ly);}
+    if(mat==TIMBER&&hz==long_&&hz>hy*5/4&&hz>hx*5/4){sawn(s,rgb,b,a,e,d,hx,hy);sawn(s,rgb,f,g,h,i,hx,hy);}else{face(s,mat,rgb,b,a,e,d,0,0,lx,ly);face(s,mat,rgb,f,g,h,i,0,0,lx,ly);}
+    if(mat==TIMBER&&hy==long_&&hy>hx*5/4&&hy>hz*5/4){sawn(s,rgb,e,i,h,d,hz,hx);sawn(s,rgb,a,b,g,f,hx,hz);}else{face(s,mat,rgb,e,i,h,d,0,0,lz,lx);face(s,mat,rgb,a,b,g,f,0,0,lx,lz);}
 }
 // Tapered round bar. uv: around (0..4095), along in centimetres. For ropes
 // (material 5) v carries the radius in 1/16 mm so the shader can keep it
@@ -90,9 +114,13 @@ export void tube(Soup s,int mat,int rgb,P3 a,P3 b,int ra,int rb,int sides,bool c
     }
     for(int i=0;i<sides;i+=1){
         int u=i*4096/sides;int w=(i+1)*4096/sides;
-        int v0=0;int v1=len;if(mat==5){v0=ra*16;v1=rb*16;}
+        int v0=0;int v1=len;if(mat==LAID){v0=ra*16;v1=rb*16;}
         quad(s,g,mat,rgb,p[i],p[i+1],q[i+1],q[i],u,v0,w,v1);
-        if(caps){tri(s,0,mat,rgb,p[i+1],0,0,p[i],0,0,a,0,0);tri(s,0,mat,rgb,q[i],0,0,q[i+1],0,0,b,0,0);}
+        if(caps&&mat!=TIMBER){tri(s,0,mat,rgb,p[i+1],0,0,p[i],0,0,a,0,0);tri(s,0,mat,rgb,q[i],0,0,q[i+1],0,0,b,0,0);}
+        // The sawn end of a timber shows its rings: material 28, measured from the heart in tenths of a millimetre.
+        if(caps&&mat==TIMBER){int k0=(i%sides)*4096/sides;int k1=((i+1)%sides)*4096/sides;int ea=ra*10;int eb=rb*10;
+            tri(s,0,END_GRAIN,rgb,p[i+1],30000+ea*m_cos(k1)/16384,30000+ea*m_sin(k1)/16384,p[i],30000+ea*m_cos(k0)/16384,30000+ea*m_sin(k0)/16384,a,30000,30000);
+            tri(s,0,END_GRAIN,rgb,q[i],30000+eb*m_cos(k0)/16384,30000+eb*m_sin(k0)/16384,q[i+1],30000+eb*m_cos(k1)/16384,30000+eb*m_sin(k1)/16384,b,30000,30000);}
     }
 }
 // Three-strand rope. u is the helix phase, 128 to the turn, three strands to
@@ -106,7 +134,7 @@ export void rope(Soup s,P3 a,P3 b,int r,int sag,int rgb){
         P3 p=p_mix(a,b,i,n);P3 q=p_mix(a,b,i+1,n);
         p.y-=sag*4*i*(n-i)/(n*n);q.y-=sag*4*(i+1)*(n-i-1)/(n*n);
         int first=s.t.len();int len=m_len(p_sub(q,p));
-        tube(s,5,rgb,p,q,body,body,6,false);
+        tube(s,LAID,rgb,p,q,body,body,6,false);
         int h0=gone*128/pitch%128;int h1=h0+len*128/pitch;gone+=len;
         for(int k=first;k<s.t.len();k+=18){for(int c=0;c<3;c+=1){
             int o=k+3+c*5;
@@ -115,6 +143,31 @@ export void rope(Soup s,P3 a,P3 b,int r,int sag,int rgb){
             int base=h0;if(far){base=h1;}
             s.t[o+3]=m_clamp(base+s.t[o+3]*3/32,0,65535);s.t[o+4]=r*16;
         }}
+    }
+}
+// A line drawn smoothly through a few points, eight steps between each pair.
+export List<P3> smooth_path(List<P3> c,int steps){
+    List<P3> o=new List<P3>();int n=c.len();
+    for(int i=0;i<n-1;i+=1){P3 a=c[m_max(i-1,0)];P3 b=c[i];P3 d=c[i+1];P3 e=c[m_min(i+2,n-1)];
+        for(int k=0;k<steps;k+=1){int f=k*1024/steps;int g=f*f/1024;int h=g*f/1024;
+            int wa=-f+2*g-h;int wb=2048-5*g+3*h;int wd=f+4*g-3*h;int we=h-g;
+            o.push(p3((a.x*wa+b.x*wb+d.x*wd+e.x*we)/2048,(a.y*wa+b.y*wb+d.y*wd+e.y*we)/2048,(a.z*wa+b.z*wb+d.z*wd+e.z*we)/2048));}}
+    o.push(c[n-1]);return o;
+}
+// Line following a path in one piece: a round body, smooth at every bend. Two makes: laid, three strands twisted
+// (material 5, coordinates as in rope()), and braided synthetic (material 26: u millimetres along, v round it).
+export void line_along(Soup s,int make,List<P3> path,int r,int rgb){
+    int n=path.len();int m=10;int g=group(s);int pitch=r*7;int gone=0;P3 side=p3(0,0,0);List<P3> last=new List<P3>();
+    for(int i=0;i<n;i+=1){
+        P3 t=p_unit(p_sub(path[m_min(i+1,n-1)],path[m_max(i-1,0)]));
+        if(i==0){P3 up=p3(0,16384,0);if(m_abs(t.y)>15000){up=p3(16384,0,0);}side=p_unit(p3(t.y*up.z/16384-t.z*up.y/16384,t.z*up.x/16384-t.x*up.z/16384,t.x*up.y/16384-t.y*up.x/16384));}
+        // Carry the frame along the path, so that the lay does not twist at the bends.
+        int along=(side.x*t.x+side.y*t.y+side.z*t.z)/16384;side=p_unit(p3(side.x-t.x*along/16384,side.y-t.y*along/16384,side.z-t.z*along/16384));
+        P3 v=p3((t.y*side.z-t.z*side.y)/16384,(t.z*side.x-t.x*side.z)/16384,(t.x*side.y-t.y*side.x)/16384);
+        List<P3> now=new List<P3>();for(int k=0;k<m;k+=1){int a=k*4096/m;int fat=r;if(make==BRAIDED){fat+=soft(gone+k*40,k*300,60)*2/700-1;}int c=fat*m_cos(a)/16384;int d=fat*m_sin(a)/16384;now.push(p_add(path[i],(side.x*c+v.x*d)/16384,(side.y*c+v.y*d)/16384,(side.z*c+v.z*d)/16384));}
+        if(i>0){int len=m_len(p_sub(path[i],path[i-1]));int h0=gone*128/pitch%128;int h1=h0+len*128/pitch;if(make==BRAIDED){h0=gone;h1=gone+len;}gone+=len;
+            for(int k=0;k<m;k+=1){int z=(k+1)%m;int u0=k*384/m;int u1=(k+1)*384/m;int v0=r*16;int v1=v0;if(make==BRAIDED){u0=0;u1=0;v0=k*65535/m;v1=(k+1)*65535/m;}P3 a=last[k];P3 b=now[k];P3 c=now[z];P3 d=last[z];tri(s,g,make,rgb,a,h0+u0,v0,c,h1+u1,v1,b,h1+u0,v0);tri(s,g,make,rgb,a,h0+u0,v0,d,h0+u1,v1,c,h1+u1,v1);}}
+        last=now;
     }
 }
 export void ball(Soup s,int mat,int rgb,P3 c,int rx,int ry,int rz){
@@ -134,29 +187,37 @@ export void ball(Soup s,int mat,int rgb,P3 c,int rx,int ry,int rz){
 // w is the half breadth (horizontal, across the path), h the half depth.
 export void sweep(Soup s,int mat,int rgb,List<P3> path,int w,int h){
     int n=path.len();if(n<2){return;}
+    // Eight sides: the four faces with a narrow bevel between each pair. Fine strips keep plain corners.
+    int c=0;if(w>=28&&h>=24){c=m_clamp(m_min(w,h)/4,5,16);}int m=8;if(c==0){m=4;}
     List<P3> ring=new List<P3>();
     for(int i=0;i<n;i+=1){
         P3 d=p_unit(p_sub(path[m_min(i+1,n-1)],path[m_max(i-1,0)]));
         P3 e=p_unit(p3(-d.z,0,d.x));
         if(e.x==0&&e.z==0){e=p3(0,0,16384);}
         P3 f=p_unit(p_cross(d,e));
-        for(int k=0;k<4;k+=1){
-            int a=w;if(k==1||k==2){a=-w;}int b=h;if(k>=2){b=-h;}
+        for(int k=0;k<m;k+=1){
+            int q=k;if(m==8){q=k/2;}bool second=m==8&&k%2==1;int a=w;int b=h;
+            if(m==4){if(k==1||k==2){a=-w;}if(k>=2){b=-h;}}
+            else if(q==0){a=w-c;if(second){a=-w+c;}}
+            else if(q==1){a=-w;b=h-c;if(second){b=-h+c;}}
+            else if(q==2){b=-h;a=-w+c;if(second){a=w-c;}}
+            else{a=w;b=-h+c;if(second){b=h-c;}}
             ring.push(p_add(path[i],(e.x*a+f.x*b)/16384,(e.y*a+f.y*b)/16384,(e.z*a+f.z*b)/16384));
         }
     }
     int along=0;
-    List<int> gs=new List<int>();for(int k=0;k<4;k+=1){gs.push(group(s));}
+    List<int> gs=new List<int>();for(int k=0;k<m;k+=1){gs.push(group(s));}
     for(int i=0;i<n-1;i+=1){
         int next=along+m_len(p_sub(path[i+1],path[i]))/10;
-        for(int k=0;k<4;k+=1){
-            int j=(k+1)%4;
-            quad(s,gs[k],mat,rgb,ring[i*4+k],ring[i*4+4+k],ring[i*4+4+j],ring[i*4+j],along,0,next,w/3);
+        for(int k=0;k<m;k+=1){
+            int j=(k+1)%m;P3 a=ring[i*m+k];P3 b=ring[(i+1)*m+k];P3 d=ring[(i+1)*m+j];P3 e=ring[i*m+j];
+            // Solid timber has its grain along the piece, as tube() lays it.
+            if(mat==TIMBER){quad(s,gs[k],mat,rgb,e,a,b,d,(k+1)*4096/m,along,k*4096/m,next);}
+            else{quad(s,gs[k],mat,rgb,a,b,d,e,along,0,next,w/3);}
         }
         along=next;
     }
-    quad(s,0,mat,rgb,ring[0],ring[1],ring[2],ring[3],0,0,w/5,h/5);
-    int z=(n-1)*4;quad(s,0,mat,rgb,ring[z+3],ring[z+2],ring[z+1],ring[z],0,0,w/5,h/5);
+    int z=(n-1)*m;for(int k=1;k<m-1;k+=1){tri(s,0,mat,rgb,ring[0],0,0,ring[k],w/5,0,ring[k+1],w/5,h/5);tri(s,0,mat,rgb,ring[z],0,0,ring[z+k+1],w/5,h/5,ring[z+k],w/5,0);}
 }
 
 // ---- weld and index ----
@@ -250,4 +311,21 @@ export Mesh? compile_mesh(Soup s){
     }
     if(m.index.len()<3){return none;}
     return m;
+}
+// 16-bit indices allow 65,535 vertices. Parts are cut at a smoothing-group
+// boundary after 20,000 triangles, so no shared normal is ever split.
+export List<Soup> divide(List<Soup> parts){
+    List<Soup> out=new List<Soup>();
+    for(int i=0;i<parts.len();i+=1){
+        Soup s=parts[i];int n=s.t.len()/18;
+        Soup now=soup();now.bad=s.bad;int last=-1;
+        for(int k=0;k<n;k+=1){
+            int g=s.t[k*18];
+            if(now.t.len()>=20000*18&&(g!=last||g==0)){out.push(now);now=soup();now.bad=s.bad;}
+            for(int c=0;c<18;c+=1){now.t.push(s.t[k*18+c]);}
+            last=g;
+        }
+        out.push(now);
+    }
+    return out;
 }

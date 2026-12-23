@@ -5,22 +5,22 @@ export void spray(Soup s,int g,int rgb,P3 at_,int size,int a,int tip,int kind){
     int c=m_cos(a);int d=m_sin(a);int ct=m_cos(tip);int st=m_sin(tip);
     P3 u=p3(c*ct/16384*size/16384,st*size/16384,d*ct/16384*size/16384);int w=size*62/100;int r=(a*7)%700-350;P3 v=p3(-d*m_cos(r)/16384*w/16384,m_sin(r)*w/16384,c*m_cos(r)/16384*w/16384);
     P3 p=p_add(at_,-v.x-u.x/4,-v.y-u.y/4,-v.z-u.z/4);P3 q=p_add(at_,v.x-u.x/4,v.y-u.y/4,v.z-u.z/4);int k=kind*16384;
-    quad(s,g,19,rgb,p,q,p_add(q,u.x*5/4,u.y*5/4,u.z*5/4),p_add(p,u.x*5/4,u.y*5/4,u.z*5/4),k,0,k+16000,65535);
+    quad(s,g,LEAVES,rgb,p,q,p_add(q,u.x*5/4,u.y*5/4,u.z*5/4),p_add(p,u.x*5/4,u.y*5/4,u.z*5/4),k,0,k+16000,65535);
 }
 // A gum: leaning trunk, forking limbs, and sprays of hanging leaves at the ends of them.
 // fine: about 1,500 triangles for trees that are met close to; otherwise about 250.
 export void gum_tree(Town t,int e,int n,int k,int base,bool fine){
     P3 c=at(e,n,0);c.y=base;int h=7500+k*9;int lean=(k%200)*6-600;Soup s=t.green;int m=5;int sides=5;if(fine){m=8;sides=9;}
-    P3 fork=p_add(c,lean/2,h*36/100,lean/3);tube(s,2,0x9A8B76,p_add(c,0,-300,0),fork,190+k/9,135+k/14,sides,false);
+    P3 fork=p_add(c,lean/2,h*36/100,lean/3);tube(s,TIMBER,0x9A8B76,p_add(c,0,-300,0),fork,190+k/9,135+k/14,sides,false);
     int rgb=0x46532F;if(k%4==1){rgb=0x525B36;}if(k%4==2){rgb=0x3B472B;}if(k%4==3){rgb=0x5A6038;}
     for(int b=0;b<m;b+=1){
         int a=b*4096/m+k*5+dice(k,b+40)/4;int r=h*(12+dice(k,b)/64)/100;int up=h*(20+dice(k+1,b)/26)/100;if(b==m-1){r=r/4;up=h*56/100;}
         P3 mid=p_add(fork,r*45/100*m_cos(a)/16384,up*62/100,r*45/100*m_sin(a)/16384);P3 q=p_add(fork,r*m_cos(a)/16384,up,r*m_sin(a)/16384);
-        tube(s,2,0x94846E,fork,mid,100,70,sides,false);tube(s,2,0x94846E,mid,q,70,32,sides,false);
+        tube(s,TIMBER,0x94846E,fork,mid,100,70,sides,false);tube(s,TIMBER,0x94846E,mid,q,70,32,sides,false);
         int twigs=2;int cards=6;if(fine){twigs=4;cards=17;}int size=h*(13+dice(k+2,b)/200)/100;if(!fine){size=size*17/10;}int g=group(s);
         for(int w=0;w<twigs;w+=1){
             int f=a+w*4096/twigs+dice(k+b,w)/2;int o=size*(70+dice(k+b,w+9)/16)/100;P3 z=p_add(q,o*m_cos(f)/16384,size*(dice(k+b,w+20)-300)/1300,o*m_sin(f)/16384);
-            if(fine){tube(s,2,0x8A7B66,p_mix(mid,q,60+w*10,100),z,34,14,5,false);}
+            if(fine){tube(s,TIMBER,0x8A7B66,p_mix(mid,q,60+w*10,100),z,34,14,5,false);}
             for(int i=0;i<cards;i+=1){int l=dice(k*3+b*11+w,i);int y=dice(k*3+b*11+w+500,i);int o2=size*(20+l/14)/100;
                 spray(s,g,rgb,p_add(z,o2*m_cos(l*4)/16384,size*(y-420)/1500,o2*m_sin(l*4)/16384),size*(52+y/40)/100,l*4+y/3,-(150+y/3),k%2);}
         }
@@ -29,15 +29,16 @@ export void gum_tree(Town t,int e,int n,int k,int base,bool fine){
 export void gum(Town t,int e,int n,int k,int base){gum_tree(t,e,n,k,base,false);}
 // Norfolk Island pine: a straight stem and level tiers, shorter to the top.
 export void pine(Town t,int e,int n,int k){
-    P3 c=at(e,n,0);c.y=2400;int h=17000+k*8;Soup s=t.green;tube(s,2,0x4E4234,p_add(c,0,-300,0),p_add(c,0,h,0),330,40,8,false);
+    P3 c=at(e,n,0);c.y=2400;int h=17000+k*8;Soup s=t.green;tube(s,TIMBER,0x4E4234,p_add(c,0,-300,0),p_add(c,0,h,0),330,40,8,false);
     int m=17;for(int i=0;i<m;i+=1){int y=h*(16+i*82/m)/100;int r=h*21/100*(m-i+1)/m+500;int g=group(s);int arms=7;for(int b=0;b<arms;b+=1){int a=b*4096/arms+i*311+dice(k,i)/6;
-        P3 q=p_add(c,r*m_cos(a)/16384,y+r*16/100,r*m_sin(a)/16384);P3 o=p3(c.x,y+c.y,c.z);q.y=c.y+y+r*16/100;tube(s,2,0x4E4234,o,q,45,14,4,false);
+        P3 q=p_add(c,r*m_cos(a)/16384,y+r*16/100,r*m_sin(a)/16384);P3 o=p3(c.x,y+c.y,c.z);q.y=c.y+y+r*16/100;tube(s,TIMBER,0x4E4234,o,q,45,14,4,false);
         for(int w=1;w<=3;w+=1){P3 z=p_mix(o,q,w*30,100);spray(s,g,0x2A3A26,z,r*46/100+350,a,110,2);}}}
 }
 export void tree_at(Town t,int e,int n,int k,bool pine_){
     int y=ground_at(t,e,n);P3 c=at(e,n,0);c.y=y;int h=6000+k*7;int w=2600+k*3;int rgb=0x37482A;if(k%3==1){rgb=0x2C3D26;}if(k%3==2){rgb=0x4A5230;}
     if(pine_){h=h*16/10;w=w*7/10;rgb=0x26352A;}
-    int g=group(t.green);P3 top=p_add(c,0,h,0);P3 low=p_add(c,0,h/6,0);
-    List<P3> ring=new List<P3>();for(int i=0;i<5;i+=1){int a=i*4096/5+k;int q=w*(850+dice(k,i)/3)/1024;ring.push(p_add(c,q*m_cos(a)/16384,h*(480+dice(k+3,i)/6)/1024,q*m_sin(a)/16384));}
-    for(int i=0;i<5;i+=1){int j=(i+1)%5;tri(t.green,g,13,rgb,ring[j],0,0,ring[i],0,0,top,0,0);tri(t.green,g,13,rgb,ring[i],0,0,ring[j],0,0,low,0,0);}
+    int g=group(t.green);P3 top=p_add(c,(dice(k,60)-512)*w/3000,h,0);P3 low=p_add(c,0,h/4,0);tube(t.green,TIMBER,0x5E5140,p_add(c,0,-300,0),p_add(c,0,h/2,0),170,120,4,false);
+    List<P3> ring=new List<P3>();for(int j=0;j<2;j+=1){for(int i=0;i<6;i+=1){int a=i*4096/6+j*340+k;int q=w*(820+dice(k+j*7,i)/2)/1024;if(j==1){q=q*68/100;}
+        ring.push(p_add(c,q*m_cos(a)/16384,h*(430+j*330+dice(k+3+j,i)/6)/1024,q*m_sin(a)/16384));}}
+    for(int i=0;i<6;i+=1){int j=(i+1)%6;P3 a=ring[i];P3 b=ring[j];P3 d=ring[i+6];P3 f=ring[j+6];tri(t.green,g,FOLIAGE,rgb,f,0,0,d,0,0,top,0,0);tri(t.green,g,FOLIAGE,rgb,a,0,0,b,0,0,low,0,0);tri(t.green,g,FOLIAGE,rgb,b,0,0,a,0,0,d,0,0);tri(t.green,g,FOLIAGE,rgb,b,0,0,d,0,0,f,0,0);}
 }

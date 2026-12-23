@@ -22,11 +22,11 @@ static v3 cross(v3 a,v3 b){return V(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*
 static v3 unit(v3 a){float l=sqrtf(dot(a,a));if(l<1e-9f)return V(0,1,0);return V(a.x/l,a.y/l,a.z/l);}
 static void mul(float*r,const float*a,const float*b){float t[16];for(int c=0;c<4;c++)for(int i=0;i<4;i++){t[c*4+i]=0;for(int k=0;k<4;k++)t[c*4+i]+=a[k*4+i]*b[c*4+k];}memcpy(r,t,64);}
 /* ---- device ---- */
-enum{P_SKYBAKE,P_OCEAN,P_MESH,P_DEPTH,P_AO,P_SKY,P_WATER,P_DOWN,P_POST,P_N};
+enum{P_SKYBAKE,P_OCEAN,P_MESH,P_DEPTH,P_AO,P_SKY,P_WATER,P_DOWN,P_POST,P_LAY,P_N};
 #define OCT 256
 #define NW 64
 static const float CASC[4]={113.f,29.f,6.7f,1.63f};
-typedef struct{float vp[16],svp[16],svp2[16],eye[4],fwd[4],right[4],up[4],sun[4],suncol[4],water[4],ship[4],hull[4],cfg[4],res[4],casc[4];}ubo_t;
+typedef struct{float vp[16],svp[16],svp2[16],eye[4],fwd[4],right[4],up[4],sun[4],suncol[4],water[4],ship[4],hull[4],cfg[4],res[4],casc[4],ship2[4],hull2[4];}ubo_t;
 typedef struct{int used,lost,tier,present,profile;uint32_t epoch;
     GLuint prog[P_N],ubo,noise,sky,skyfb,shadow,shadowfb,shadow2,shadow2fb,od,os,ofb[4],gvao,gvbo,gibo,evao;int gcount;
     int skyw,skyh,shadown;int32_t skykey[12];int skyvalid;
@@ -35,7 +35,7 @@ typedef struct{int used,lost,tier,present,profile;uint32_t epoch;
 static k7dev D;static k7_stats S;static char err[1024];
 enum{K_NONE,K_PACK,K_TARGET};
 typedef struct{int kind,sess;uint32_t gen;uint64_t bytes,lastfence;
-    k7_pack pk;GLuint vbo,ibo,vao[K7_MAX_MESH];
+    k7_pack pk;GLuint vbo,ibo,vao[K7_MAX_MESH];uint32_t solid[K7_MAX_MESH]; /* solid: how many of a mesh's indices, from the first, are of surfaces without holes or soft edges */
     uint32_t w,h,samples;GLuint msfb,mscol,msdep,hdrfb,hdr,preb,pre,aofb,ao,rfb,rcol,rdep,bfb[5],btex[5],outfb,out;int bw[5],bh[5],rw,rh;}slot_t;
 static slot_t T[K7_MAX_SLOT];static uint32_t nextgen=1;
 typedef struct{int used;uint32_t rights;uint64_t budget,bytes;struct{uint64_t id;GLsync sync;}fl[K7_IN_FLIGHT];uint64_t done;}sess_t;
@@ -47,13 +47,13 @@ void k7_get_stats(k7_stats*o){*o=S;}
 static int glbad(const char*w){GLenum e=glGetError();if(e==GL_NO_ERROR)return 0;snprintf(err,sizeof err,"%s: GL 0x%x",w,e);while(glGetError()!=GL_NO_ERROR&&e!=0x0507)e=0x0507;return 1;}
 
 static GLuint compile(GLenum k,const char*body,const char*def){
-    const char*src[5]={"#version 300 es\n",def,"\n",SH_COMMON,body};GLuint s=glCreateShader(k);
-    glShaderSource(s,5,src,NULL);glCompileShader(s);GLint ok=0;glGetShaderiv(s,GL_COMPILE_STATUS,&ok);
+    const char*src[6]={"#version 300 es\n",def,"\n",D.tier?"":"#define LOW\n",SH_COMMON,body};GLuint s=glCreateShader(k);
+    glShaderSource(s,6,src,NULL);glCompileShader(s);GLint ok=0;glGetShaderiv(s,GL_COMPILE_STATUS,&ok);
     if(!ok){int n=snprintf(err,64,"shader: ");glGetShaderInfoLog(s,(GLsizei)(sizeof err-n),NULL,err+n);glDeleteShader(s);return 0;}
     S.compiles++;return s;
 }
-static GLuint link(const char*v,const char*f){
-    GLuint a=compile(GL_VERTEX_SHADER,v,""),b=a?compile(GL_FRAGMENT_SHADER,f,""):0;if(!a||!b){if(a)glDeleteShader(a);return 0;}
+static GLuint link(const char*v,const char*f,const char*def){
+    GLuint a=compile(GL_VERTEX_SHADER,v,""),b=a?compile(GL_FRAGMENT_SHADER,f,def):0;if(!a||!b){if(a)glDeleteShader(a);return 0;}
     GLuint p=glCreateProgram();glAttachShader(p,a);glAttachShader(p,b);glLinkProgram(p);glDeleteShader(a);glDeleteShader(b);
     GLint ok=0;glGetProgramiv(p,GL_LINK_STATUS,&ok);if(!ok){glGetProgramInfoLog(p,sizeof err,NULL,err);glDeleteProgram(p);return 0;}
     GLuint i=glGetUniformBlockIndex(p,"Frame");if(i!=GL_INVALID_INDEX)glUniformBlockBinding(p,i,0);
@@ -94,8 +94,8 @@ int k7_dev_open(int tier,int present){
     if(D.used)return K7_E_BUSY;
     uint32_t ep=D.epoch+1;memset(&D,0,sizeof D);D.epoch=ep;S.epoch=ep;D.used=1;D.tier=tier;D.present=present;err[0]=0;
     while(glGetError()!=GL_NO_ERROR&&glGetError()!=0x0507){}
-    static const char*const vf[P_N][2]={{SH_FULL_VERT,SH_SKYBAKE},{SH_FULL_VERT,SH_OCEAN},{SH_MESH_VERT,SH_MESH},{SH_MESH_VERT,SH_DEPTH},{SH_FULL_VERT,SH_AO},{SH_FULL_VERT,SH_SKY},{SH_WATER_VERT,SH_WATER},{SH_FULL_VERT,SH_DOWN},{SH_FULL_VERT,SH_POST}};
-    for(int i=0;i<P_N;i++)if(!(D.prog[i]=link(vf[i][0],vf[i][1]))){char e[900];snprintf(e,sizeof e,"program %d: %.880s",i,err);memcpy(err,e,sizeof e);k7_dev_close();return K7_E_DEVICE;}
+    static const char*const vf[P_N][2]={{SH_FULL_VERT,SH_SKYBAKE},{SH_FULL_VERT,SH_OCEAN},{SH_MESH_VERT,SH_MESH},{SH_MESH_VERT,SH_DEPTH},{SH_FULL_VERT,SH_AO},{SH_FULL_VERT,SH_SKY},{SH_WATER_VERT,SH_WATER},{SH_FULL_VERT,SH_DOWN},{SH_FULL_VERT,SH_POST},{SH_MESH_VERT,SH_DEPTH}};
+    for(int i=0;i<P_N;i++)if(!(D.prog[i]=link(vf[i][0],vf[i][1],i==P_LAY?"#define SOLID\n":""))){char e[900];snprintf(e,sizeof e,"program %d: %.880s",i,err);memcpy(err,e,sizeof e);k7_dev_close();return K7_E_DEVICE;}
     glGenBuffers(1,&D.ubo);glBindBuffer(GL_UNIFORM_BUFFER,D.ubo);glBufferData(GL_UNIFORM_BUFFER,sizeof(ubo_t),NULL,GL_DYNAMIC_DRAW);glBindBufferBase(GL_UNIFORM_BUFFER,0,D.ubo);
     glGenVertexArrays(1,&D.evao);D.noise=make_noise();
     D.skyw=tier?4096:3072;D.skyh=tier?1280:896;D.shadown=tier?4096:2048;
@@ -158,6 +158,8 @@ static int reserve(int s,uint64_t bytes,int kind,uint32_t*h){sess_t*q=&Q[s];
     if(nextgen>=1u<<25)return K7_E_EXHAUSTED;
     for(uint32_t i=0;i<K7_MAX_SLOT;i++)if(!T[i].kind){memset(&T[i],0,sizeof T[i]);T[i].kind=kind;T[i].sess=s;T[i].gen=nextgen++;T[i].bytes=bytes;q->bytes+=bytes;S.bytes+=bytes;if(S.bytes>S.peak)S.peak=S.bytes;S.live++;*h=T[i].gen<<7|i;return K7_OK;}
     return K7_E_BUDGET;}
+/* Rope, leaves, spray, hair, braid and engraving have holes or soft edges, so their depth takes a longer shader than the rest. */
+static int cuts(int mat){return mat==5||mat==13||mat==19||mat==21||mat==26||mat==27;}
 int k7_pack_create(int s,const uint8_t*p,size_t n,uint32_t*h){
     int r=gate(s,K7_R_UPLOAD);if(r)return r;
     static k7_pack pk;if((r=k7_admit(p,n,&pk)))return r;
@@ -171,8 +173,11 @@ int k7_pack_create(int s,const uint8_t*p,size_t n,uint32_t*h){
     for(uint32_t i=0;i<pk.nmesh;i++){k7_mesh*m=&t->pk.mesh[i];size_t isz=(m->ni+(m->ni&1))*2ul;
         glBindVertexArray(0);
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,t->ibo);
-        /* Straight from the admitted mapping to the driver: one copy. */
-        glBufferSubData(GL_ARRAY_BUFFER,(GLintptr)v,m->nv*24,p+m->voff);glBufferSubData(GL_ELEMENT_ARRAY_BUFFER,(GLintptr)x,(GLsizeiptr)isz,p+m->ioff);
+        /* Vertices go straight from the admitted mapping to the driver. Triangles are put in two groups, solid ones first. */
+        glBufferSubData(GL_ARRAY_BUFFER,(GLintptr)v,m->nv*24,p+m->voff);
+        static uint16_t ord[1200001];uint32_t at=0;for(int cut=0;cut<2;cut++){for(uint32_t j=0;j+2<m->ni;j+=3){uint16_t q[3];memcpy(q,p+m->ioff+j*2ul,6);
+            if(cuts(p[m->voff+q[2]*24ul+23])==cut){memcpy(ord+at,q,6);at+=3;}}if(!cut)t->solid[i]=at;}
+        ord[at]=0;glBufferSubData(GL_ELEMENT_ARRAY_BUFFER,(GLintptr)x,(GLsizeiptr)isz,ord);
         glBindVertexArray(t->vao[i]);glBindBuffer(GL_ARRAY_BUFFER,t->vbo);glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,t->ibo);
         glEnableVertexAttribArray(0);glVertexAttribPointer(0,3,GL_INT,0,24,(void*)v);glEnableVertexAttribArray(1);glVertexAttribPointer(1,2,GL_SHORT,1,24,(void*)(v+12));
         glEnableVertexAttribArray(2);glVertexAttribPointer(2,2,GL_UNSIGNED_SHORT,1,24,(void*)(v+16));glEnableVertexAttribArray(3);glVertexAttribPointer(3,4,GL_UNSIGNED_BYTE,1,24,(void*)(v+20));
@@ -246,11 +251,12 @@ static void bend(const k7_pose*p,float*out){static float R[K7_BONES][16],rl[K7_B
     float N[K7_BONES][16],nl[K7_BONES];frames(p->j,N,nl);
     for(int i=0;i<K7_BONES;i++){float*r=R[i],inv[16]={r[0],r[4],r[8],0,r[1],r[5],r[9],0,r[2],r[6],r[10],0,0,0,0,1};for(int k=0;k<3;k++)inv[12+k]=-(r[k*4]*r[12]+r[k*4+1]*r[13]+r[k*4+2]*r[14]);
         float s=nl[i]/rl[i];s=s<.6f?.6f:s>1.5f?1.5f:s;for(int c=0;c<4;c++)inv[c*4+1]*=s;mul(out+16*i,N[i],inv);}}
-static void draw_all(GLuint pr,inst*in,uint32_t n,int pass,const float*vp,k7_timing*t){
+enum{ALL,SOLID,CUT};
+static void draw_all(GLuint pr,int part,inst*in,uint32_t n,int pass,const float*vp,k7_timing*t){
     glUseProgram(pr);glUniform1i(U(pr,"uPass"),pass);GLint um=U(pr,"uModel"),ul=U(pr,"uLuff"),us=U(pr,"uSpan"),uk=U(pr,"uSkin"),ub=U(pr,"uBone");glUniform3fv(U(pr,"uApp"),1,D.app);
     for(uint32_t i=0;i<n;i++){glUniformMatrix4fv(um,1,0,in[i].m);glUniform1i(uk,in[i].bone!=NULL);if(in[i].bone)glUniformMatrix4fv(ub,K7_BONES,0,in[i].bone);glUniform1f(ul,in[i].sway==2?1.f:0.f);int sp=in[i].sway>=K7_SPAN;glUniform1f(us,sp?(in[i].sway-K7_SPAN)*.001f:-1.f);k7_pack*k=&in[i].p->pk;
-        for(uint32_t j=0;j<k->nmesh;j++){if(vp&&!sp&&!in[i].bone&&!visible(vp,in[i].m,&k->mesh[j])){t->culled++;continue;}
-            glBindVertexArray(in[i].p->vao[j]);glDrawElements(GL_TRIANGLES,(GLsizei)k->mesh[j].ni,GL_UNSIGNED_SHORT,(void*)(uintptr_t)k->mesh[j].ioff);t->draws++;t->tris+=k->mesh[j].ni/3;}}
+        for(uint32_t j=0;j<k->nmesh;j++){uint32_t so=in[i].p->solid[j],from=part==CUT?so:0,many=(part==SOLID?so:k->mesh[j].ni)-from;if(!many)continue;if(vp&&!sp&&!in[i].bone&&!visible(vp,in[i].m,&k->mesh[j])){t->culled++;continue;}
+            glBindVertexArray(in[i].p->vao[j]);glDrawElements(GL_TRIANGLES,(GLsizei)many,GL_UNSIGNED_SHORT,(void*)((uintptr_t)k->mesh[j].ioff+from*2ul));t->draws++;t->tris+=many/3;}}
 }
 static void mark(k7_timing*t,int i,double*at){if(D.profile)glFinish();double n=now_ms();t->ms[i]=n-*at;*at=n;}
 int k7_submit(int s,const k7_frame*f,uint64_t*fence,k7_timing*tm){
@@ -265,7 +271,7 @@ int k7_submit(int s,const k7_frame*f,uint64_t*fence,k7_timing*tm){
             const float*S0=in[f->ndraw-1].m;float a[3]={d->heading*.001f,d->pitch*.001f,d->roll*.001f};v3 A=V(S0[0]*a[0]+S0[4]*a[1]+S0[8]*a[2]+S0[12],S0[1]*a[0]+S0[5]*a[1]+S0[9]*a[2]+S0[13],S0[2]*a[0]+S0[6]*a[1]+S0[10]*a[2]+S0[14]);
             if(i==f->ndraw-1)return K7_E_ARG;v3 X=sub(V(d->x*.001f,d->y*.001f,d->z*.001f),A);if(dot(X,X)<1e-4f)X=V(.01f,0,0);v3 Z=cross(X,V(0,1,0));if(dot(Z,Z)<1e-8f)Z=V(0,0,1);Z=unit(Z);v3 Y=unit(cross(Z,X));
             float q[16]={X.x,X.y,X.z,0,Y.x,Y.y,Y.z,0,Z.x,Z.y,Z.z,0,A.x,A.y,A.z,1};memcpy(in[i].m,q,64);continue;}
-        float y=d->heading*.001f*PI/180,h=d->roll*.001f*PI/180,pi=d->pitch*.001f*PI/180,lift=0;
+        float y=d->heading*.001f*PI/180,h=d->roll*.001f*PI/180,pi=kind==4?0:d->pitch*.001f*PI/180,lift=0;
         if(kind==1||kind==2){h+=v[18]*.001f*PI/180+calm*(.030f*sinf(time*.92f)+.010f*sinf(time*1.63f+1));pi+=calm*.012f*sinf(time*1.13f+.6f);lift=calm*.09f*sinf(time*1.05f);}
         float cy=cosf(y),sy=sinf(y),cr=cosf(h),sr=sinf(h),cp=cosf(pi),sp=sinf(pi);
         /* yaw * pitch(about z) * roll(about x) */
@@ -295,6 +301,9 @@ int k7_submit(int s,const k7_frame*f,uint64_t*fence,k7_timing*tm){
     SET(u.eye,eye.x,eye.y,eye.z,time);SET(u.fwd,F.x,F.y,F.z,th);SET(u.right,R.x,R.y,R.z,as);SET(u.up,Up.x,Up.y,Up.z,tx);SET(u.sun,L.x,L.y,L.z,u.sun[3]);
     SET(u.suncol,sc.x*dim,sc.y*dim,sc.z*dim,v[13]*.001f*.52f);SET(u.water,v[14]*.001f,v[15]*.001f,v[16]*.001f,wind);
     float hd=f->ndraw?f->draw[f->ndraw-1].heading*.001f*PI/180:0;SET(u.ship,f->ndraw?f->draw[f->ndraw-1].x*.001f:0,f->ndraw?f->draw[f->ndraw-1].z*.001f:0,cosf(hd),sinf(hd));
+    /* The other vessel under way (kind 4) that looms largest from here has a wake too: her size from her pack, her speed from pitch. */
+    {float best=0;for(uint32_t i=0;i<f->ndraw;i++)if((f->draw[i].sway&0xFFFFu)==4){const k7_draw*d=&f->draw[i];const k7_pack*k=&in[i].p->pk;float hl=0,hb=0;for(uint32_t j=0;j<k->nmesh;j++){float a=(k->mesh[j].hi[0]-k->mesh[j].lo[0])*.0005f,b=(k->mesh[j].hi[2]-k->mesh[j].lo[2])*.0005f;if(a>hl)hl=a;if(b>hb)hb=b;}
+        float ex=v[0]-(float)d->x,ez=v[2]-(float)d->z,near=sqrtf(hl)/(1+sqrtf(ex*ex+ez*ez)*.001f);if(near>best){best=near;float y=d->heading*.001f*PI/180;SET(u.ship2,d->x*.001f,d->z*.001f,cosf(y),sinf(y));SET(u.hull2,hl,hb,d->pitch*.001f,0);}}}
     SET(u.hull,v[19]*.0005f,v[20]*.0005f,v[17]*.01f,st);SET(u.cfg,cl,hz,(float)v[22],waz);SET(u.res,(float)t->w,(float)t->h,1.f/t->w,1.f/t->h);SET(u.casc,CASC[0],CASC[1],CASC[2],CASC[3]);
     glBindBuffer(GL_UNIFORM_BUFFER,D.ubo);glBindBufferBase(GL_UNIFORM_BUFFER,0,D.ubo);glBufferData(GL_UNIFORM_BUFFER,sizeof u,&u,GL_DYNAMIC_DRAW);
     glDisable(GL_BLEND);glDisable(GL_CULL_FACE);glDisable(GL_SCISSOR_TEST);glDisable(GL_DEPTH_TEST);glDepthMask(1);glColorMask(1,1,1,1);
@@ -314,21 +323,21 @@ int k7_submit(int s,const k7_frame*f,uint64_t*fence,k7_timing*tm){
     mark(tm,1,&at);
     /* ---- shadow ---- */
     tex(1,GL_TEXTURE_2D,0);glBindFramebuffer(GL_FRAMEBUFFER,D.shadowfb);glViewport(0,0,D.shadown,D.shadown);glClearDepthf(1);glClear(GL_DEPTH_BUFFER_BIT);glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);
-    glEnable(GL_POLYGON_OFFSET_FILL);glPolygonOffset(1.6f,2.f);draw_all(D.prog[P_DEPTH],in,f->ndraw,2,u.svp,tm);tex(12,GL_TEXTURE_2D,0);glBindFramebuffer(GL_FRAMEBUFFER,D.shadow2fb);glClear(GL_DEPTH_BUFFER_BIT);draw_all(D.prog[P_DEPTH],in,f->ndraw,4,u.svp2,tm);
+    glEnable(GL_POLYGON_OFFSET_FILL);glPolygonOffset(1.6f,2.f);draw_all(D.prog[P_LAY],SOLID,in,f->ndraw,2,u.svp,tm);draw_all(D.prog[P_DEPTH],CUT,in,f->ndraw,2,u.svp,tm);tex(12,GL_TEXTURE_2D,0);glBindFramebuffer(GL_FRAMEBUFFER,D.shadow2fb);glClear(GL_DEPTH_BUFFER_BIT);draw_all(D.prog[P_LAY],SOLID,in,f->ndraw,4,u.svp2,tm);draw_all(D.prog[P_DEPTH],CUT,in,f->ndraw,4,u.svp2,tm);
     glDisable(GL_POLYGON_OFFSET_FILL);tex(1,GL_TEXTURE_2D,D.shadow);tex(12,GL_TEXTURE_2D,D.shadow2);
     mark(tm,2,&at);
     /* ---- mirrored view for the water ---- */
     tex(0,GL_TEXTURE_2D,D.sky);tex(4,GL_TEXTURE_2D,0);glBindFramebuffer(GL_FRAMEBUFFER,t->rfb);glViewport(0,0,t->rw,t->rh);glClearColor(0,0,0,0);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
-    {float my[16]={1,0,0,0,0,-1,0,0,0,0,1,0,0,0,0,1},rv[16];mul(rv,u.vp,my);draw_all(D.prog[P_MESH],in,f->ndraw,1,rv,tm);};tex(4,GL_TEXTURE_2D,t->rcol);
+    {float my[16]={1,0,0,0,0,-1,0,0,0,0,1,0,0,0,0,1},rv[16];mul(rv,u.vp,my);draw_all(D.prog[P_MESH],ALL,in,f->ndraw,1,rv,tm);};tex(4,GL_TEXTURE_2D,t->rcol);
     mark(tm,3,&at);
     /* ---- depth and ambient occlusion ---- */
-    tex(7,GL_TEXTURE_2D,0);tex(5,GL_TEXTURE_2D,0);glBindFramebuffer(GL_FRAMEBUFFER,t->preb);glViewport(0,0,(GLsizei)t->w,(GLsizei)t->h);glClear(GL_DEPTH_BUFFER_BIT);draw_all(D.prog[P_DEPTH],in,f->ndraw,3,u.vp,tm);
+    tex(7,GL_TEXTURE_2D,0);tex(5,GL_TEXTURE_2D,0);glBindFramebuffer(GL_FRAMEBUFFER,t->preb);glViewport(0,0,(GLsizei)t->w,(GLsizei)t->h);glClear(GL_DEPTH_BUFFER_BIT);draw_all(D.prog[P_LAY],SOLID,in,f->ndraw,3,u.vp,tm);draw_all(D.prog[P_DEPTH],CUT,in,f->ndraw,3,u.vp,tm);
     glDisable(GL_DEPTH_TEST);tex(7,GL_TEXTURE_2D,t->pre);glBindFramebuffer(GL_FRAMEBUFFER,t->aofb);glViewport(0,0,(GLsizei)(t->w+1)/2,(GLsizei)(t->h+1)/2);glUseProgram(D.prog[P_AO]);glUniform2f(U(D.prog[P_AO],"uNF"),zn,zf);tri3();tex(5,GL_TEXTURE_2D,t->ao);
     mark(tm,4,&at);
     /* ---- main pass ---- */
     glBindFramebuffer(GL_FRAMEBUFFER,t->msfb);glViewport(0,0,(GLsizei)t->w,(GLsizei)t->h);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
     glDepthMask(0);glUseProgram(D.prog[P_SKY]);glUniform1i(U(D.prog[P_SKY],"uPass"),0);tri3();glDepthMask(1);glEnable(GL_DEPTH_TEST);
-    if(t->samples>1)glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);draw_all(D.prog[P_MESH],in,f->ndraw,0,u.vp,tm);glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+    if(t->samples>1)glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);draw_all(D.prog[P_MESH],ALL,in,f->ndraw,0,u.vp,tm);glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
     /* Screen-space grid from below the frame up to the horizon. */
     float hy=-F.y/(Up.y*th)-.00003f/th;if(hy>-1.6f){float top=hy<1.12f?hy:1.12f;glUseProgram(D.prog[P_WATER]);glUniform4f(U(D.prog[P_WATER],"uGridBox"),1.18f,-1.45f,top,0);glBindVertexArray(D.gvao);glDrawElements(GL_TRIANGLES,D.gcount,GL_UNSIGNED_INT,0);tm->draws++;tm->tris+=(uint32_t)D.gcount/3;}
     glDisable(GL_DEPTH_TEST);

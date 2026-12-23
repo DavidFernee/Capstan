@@ -1,0 +1,20 @@
+// Keel library: water/spray. Water thrown up by a hull. Each drop follows its own ballistic path from
+// the moment it leaves the bow; ten meshes carry the sheet from first contact to the last drops falling.
+export const int SPRAY_FRAMES=12;const int SPRAY_STEP=75;     // ms between them
+// It leaves the planking at the waterline of the hull it is given, over the forward third. All in the ship's axes, millimetres: the water streams aft past her.
+export Soup bow_spray(int k,Hull h){
+    // The waterline: at each station, the first point of the planking down from the rail that is 120 mm above the sea.
+    List<P3> line=new List<P3>();for(int i=0;i<=24;i+=1){int t=60+i*125;P3 p=hull_at(h,0,t,1,40);for(int l=0;l<7168&&p.y>120;l+=64){p=hull_at(h,l,t,1,40);}line.push(p);}
+    Soup s=soup();int now=30+k*SPRAY_STEP;
+    for(int i=0;i<6400;i+=1){
+        int side=1-2*(i%2);int late=dice(i,1)*420/1023;int t=now-late;if(t<0){continue;}
+        int back=dice(i,2);int sheet=dice(i,3);int hard=1024-back*5/10;if(sheet<380){hard=hard*6/10;}
+        int at_=(back+back*back/1023)*23/2;int c=at_/1024;int f=at_&1023;P3 w=p_mix(line[c],line[c+1],f,1024);int x0=w.x;int z0=side*w.z;int y0=20+dice(i,4)*200/1023;
+        int out_=(900+sheet*2500/1023)*hard/1024;int up=(1500+dice(i,5)*3000/1023-sheet*400/1023)*hard/1024;int aft=1300+dice(i,6)*1300/1023;
+        // Air slows small drops: a little over a tenth of the speed in half a second.
+        int slow=1024-t/5;int x=x0+aft*t/1000*slow/1024;int z=z0+side*out_*t/1000*slow/1024;int y=y0+up*t/1000-4905*t/1000*t/1000;if(y<-40){continue;}
+        int r=3+dice(i,7)*dice(i,8)/1023*dice(i,10)/1023*20/1023;if(t<200){r+=(200-t)/26;}
+        P3 p=p3(x,y,z);P3 q=p_add(p,aft*11/1000,(up-9810*t/1000)*11/1000,side*out_*11/1000);tube(s,PAINT,0xEEF3F4,p,q,r,r*6/10+1,3,false);
+    }
+    return s;
+}

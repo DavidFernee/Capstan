@@ -1,5 +1,5 @@
 in vec3 vP;in vec2 vQ;out vec4 o;
-uniform sampler2DArray uD,uS;uniform sampler2D uSky,uRefl;uniform sampler2DShadow uShadow,uShadow2;
+uniform sampler2DArray uD,uS;uniform sampler2D uSky,uRefl,uDepth;uniform sampler2DShadow uShadow,uShadow2;
 float hullW(float s){return uHull.y*clamp(1.-pow(abs(s*1.03-.02),3.4),0.,1.);}
 float wide(vec3 p,vec3 n,int N,float skip){ // buildings and bridges; skip: ignore casters nearer than this
   vec4 q=uSVP2*vec4(p+n*uSun.w*1.6,1.);vec3 s=q.xyz*.5+.5;if(s.x<0.||s.y<0.||s.x>1.||s.y>1.||s.z>1.)return 1.;
@@ -11,6 +11,7 @@ float shade(vec3 p){vec4 q=uSVP*vec4(p,1.);vec3 s=q.xyz*.5+.5;if(s.x<0.||s.y<0.|
   float px=1./float(textureSize(uShadow,0).x),r=0.;float a=h12(gl_FragCoord.xy)*6.283;
   for(int i=0;i<6;i++){float f=sqrt((float(i)+.5)/6.)*5.*px,g=a+float(i)*2.4;r+=texture(uShadow,vec3(s.xy+vec2(cos(g),sin(g))*f,s.z-.0005));}return min(r/6.,w);}
 void main(){
+  if(hidden(uDepth,gl_FragCoord))discard; // the sea behind the ship and the quay
   vec3 V=uEye.xyz-vP;float dist=length(V);V/=dist;
   // Sum the cascades; what the mip maps averaged away is returned as variance.
   vec2 s=vec2(0);float var=0.,fold=1.,h=0.;
@@ -31,6 +32,15 @@ void main(){
     foam=max(max(skirt*.62*v,bow*1.25*v),max(crest*.72*v,trail*.85*v));
     foam=smoothstep(.40,.86,foam*.75+tex*.62-.12)*smoothstep(.02,.18,foam);
     near=trail*v;s*=1.-.55*near;var+=near*.012;
+  }
+  if(uHull2.x>0.&&uHull2.z>.05){ // another vessel's wake: a broad flat road astern, edges of foam, a low bow wave
+    vec2 r=vP.xz-uShip2.xy;vec2 p=vec2(r.x*uShip2.z+r.y*uShip2.w,-r.x*uShip2.w+r.y*uShip2.z);float b=p.x/uHull2.x;float v=min(uHull2.z/4.5,1.3);
+    float half_=uHull2.y*clamp(1.-pow(min(abs(b*1.01),1.),b<0.?9.:14.),0.,1.);float o=abs(p.y)-half_;vec2 m=vec2(p.x-uEye.w*uHull2.z,p.y);float tx=fbm(m*vec2(.35,.8))*.55+fbm(m*2.1)*.45;
+    float side=exp(-max(o,0.)*.75)*step(abs(b),1.);float bow2=exp(-pow((b+.965)*uHull2.x*.10,2.))*exp(-max(o,0.)*.30);
+    float aft=max(p.x-uHull2.x*.97,0.),wd=uHull2.y*(.62+aft*.0035);float road=step(.97,b)*exp(-pow(p.y/wd,4.))*exp(-aft/520.);float churn=step(.97,b)*exp(-pow(p.y/(uHull2.y*(.34+aft*.004)),2.))*exp(-aft/95.);
+    float arm2=abs(p.y)-uHull2.y*.7-(p.x+uHull2.x)*.30;float crest2=exp(-arm2*arm2*.05)*smoothstep(-1.02,-.97,b)*exp(-(b+1.)*1.7);
+    float f2=max(max(side*.50,bow2*1.05),max(churn*1.0,crest2*.42))*v;foam=max(foam,smoothstep(.40,.88,f2*.80+tx*.62-.14)*smoothstep(.02,.2,f2));
+    s*=1.-.62*road*v;var+=(road*.004+churn*.016)*v;near=max(near,churn*v);
   }
   float cap=smoothstep(mix(.40,.02,clamp((uWater.w-4.)/9.,0.,1.)),-.25,fold+.22*fbm(vQ*2.2)-.1);
   foam=max(foam,cap*.8*smoothstep(.42,.62,fbm(vQ*3.4)));
@@ -70,6 +80,9 @@ void main(){
   body+=near*vec3(.35,.6,.58)*amb*.10;
   vec3 c=mix(body,ref,F)+glint;
   vec3 fo=vec3(.80,.83,.84)*(amb*.95+uSunCol.rgb*max(dot(N,L),0.)*sh/PI*.95);
+  // Foam is bubbles and holes, not paint: lace at its edges, brighter where it is thick, thinned by the water showing through.
+  if(foam>.01){vec2 fq=vQ-(uHull.x>0.?vec2(0.):vec2(0.));float b1=fbm(fq*4.1+3.),b2=n12(fq*19.),b3=n12(fq*47.);float nr=1.-smoothstep(15.,70.,dist);
+    float lace=smoothstep(.34,.62,b1*.62+b2*.26*nr+b3*.12*nr+.13*(1.-nr)+foam*.24-.06);fo*=mix(.92,.62+.30*b2+.22*b3,nr);foam*=mix(.78,.30+.70*lace,.35+.65*nr);}
   c=mix(c,fo,clamp(foam,0.,.94));
   float fog=1.-exp(-dist*mix(1.2e-5,1.9e-4,uCfg.y*uCfg.y));
   c=mix(c,textureLod(uSky,skyUV(normalize(vec3(-V.x,.012,-V.z))),2.).rgb,fog);

@@ -3,7 +3,7 @@
 import math, re, subprocess
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]; K = "research/keel-k7/"
-SRC = [K + n for n in ("lib/core/mesh.cap", "lib/ships/hull.cap", "capstan/ships.cap", "capstan/channel.cap", "lib/physics/rope.cap", "lib/physics/ship.cap", "lib/physics/berthing.cap", "capstan/physics_test.cap")]
+SRC = [K + n for n in ("lib/materials/materials.cap", "lib/core/noise.cap", "lib/core/mesh.cap", "lib/ships/hull.cap", "capstan/ships.cap", "capstan/channel.cap", "lib/physics/rope.cap", "lib/physics/ship.cap", "lib/physics/berthing.cap", "capstan/physics_test.cap")]
 run = lambda *c: subprocess.run(c, cwd=ROOT, check=True, capture_output=True, text=True).stdout
 run("build/capstanc-native", "native", "--strict", "--release", "--root", ".", "--rt", "lib/native/rt.cap", "-o", K + "build/physics-native", *SRC); (ROOT / K / "build/physics-native").chmod(0o700)
 run("build/capstanc", "build", "--strict", "--release", "--root", ".", "-o", K + "build/physics.c", *SRC); run("cc", "-O2", "-std=gnu11", "-w", "-Iruntime", K + "build/physics.c", "-o", K + "build/physics-c")

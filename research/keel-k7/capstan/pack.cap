@@ -20,23 +20,6 @@ View view(int ex,int ey,int ez,int tx,int ty,int tz,int fov,int sun_az,int sun_e
     w.v.push(speed);w.v.push(heel);w.v.push(length);w.v.push(beam);w.v.push(shadow);w.v.push(sky);w.v.push(storm);
     return w;
 }
-// 16-bit indices allow 65,535 vertices. Parts are cut at a smoothing-group
-// boundary after 20,000 triangles, so no shared normal is ever split.
-List<Soup> divide(List<Soup> parts){
-    List<Soup> out=new List<Soup>();
-    for(int i=0;i<parts.len();i+=1){
-        Soup s=parts[i];int n=s.t.len()/18;
-        Soup now=soup();now.bad=s.bad;int last=-1;
-        for(int k=0;k<n;k+=1){
-            int g=s.t[k*18];
-            if(now.t.len()>=20000*18&&(g!=last||g==0)){out.push(now);now=soup();now.bad=s.bad;}
-            for(int c=0;c<18;c+=1){now.t.push(s.t[k*18+c]);}
-            last=g;
-        }
-        out.push(now);
-    }
-    return out;
-}
 int emit(Out o,int scene,List<Soup> whole,List<View> views){
     List<Soup> parts=divide(whole);if(parts.len()>32){return 5;}
     List<Mesh> ms=new List<Mesh>();int nv=0;int ni=0;int raw=0;int dropped=0;
@@ -90,6 +73,11 @@ int main(){
     }else if(a[0]=="fender"){parts.push(fender());game_view(views);
     }else if(a[0]=="board"){parts.push(board());game_view(views);
     }else if(a[0]=="eye"){parts.push(eye());game_view(views);
+    }else if(a[0]=="spray0"||a[0]=="spray1"||a[0]=="spray2"||a[0]=="spray3"||a[0]=="spray4"||a[0]=="spray5"||a[0]=="spray6"||a[0]=="spray7"||a[0]=="spray8"||a[0]=="spray9"||a[0]=="spray10"||a[0]=="spray11"){
+        for(int i=0;i<12;i+=1){if(a[0]==$"spray{i}"){parts.push(bow_spray(i,hull_enterprize()));}}game_view(views);
+    }else if(a[0]=="fast"){parts.push(made_fast());game_view(views);
+    }else if(a[0]=="boxship"){box_ship_parts(parts);game_view(views);
+    }else if(a[0]=="tug"){tug_parts(parts);game_view(views);
     }else if(a[0]=="strand"){parts.push(strand());game_view(views);
     }else if(a[0]=="mark"){
         parts.push(race_mark());game_view(views);
@@ -129,7 +117,7 @@ int main(){
         views.push(view(-1160000,6000,-150000,-1085000,5000,-50000,900,160000,36000,300,230,200,150000,900,24,76,70,0,0,0,0,90000,0,0));
         views.push(view(-900000,90000,-330000,-1060000,5000,-20000,900,160000,36000,300,230,200,150000,900,24,76,70,0,0,0,0,200000,0,0));
     }else if(a[0]=="bay"){
-        scene=3;Soup g=soup();ground(g,shore());Soup r=soup();ranges(r);Town t=melbourne();
+        scene=3;Soup g=soup();ground(g,shore());banks(g,shore());Soup r=soup();ranges(r);Town t=melbourne();
         parts.push(g);parts.push(r);parts.push(t.tall);parts.push(t.low);parts.push(t.green);parts.push(t.port);parts.push(t.edge);parts.push(t.boats);
         // Sun as computed for 23 December 2026, 19:30 AEDT: 12 degrees up, bearing 250.
         views.push(view(-27500,3000,25500,6000,9200,-9000,620,159600,12100,340,230,560,20000,1000,17,80,76,240,-3500,15300,5000,17000,0,0));

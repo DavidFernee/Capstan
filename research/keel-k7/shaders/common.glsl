@@ -1,5 +1,6 @@
 precision highp float;
 precision highp int;
+precision highp sampler2D;
 precision highp sampler3D;
 precision highp sampler2DArray;
 precision highp sampler2DShadow;
@@ -19,6 +20,8 @@ layout(std140) uniform Frame {
   vec4 uCfg;         // cloud, haze, shoreline, wind azimuth
   vec4 uRes;         // w h 1/w 1/h
   vec4 uCasc;        // cascade tile sizes in metres
+  vec4 uShip2;       // the same as uShip for the largest other vessel under way
+  vec4 uHull2;       // half length, half beam, speed m/s
 };
 const float PI=3.14159265;
 float h11(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
@@ -29,9 +32,15 @@ float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<4;i++){s+=a*n12(p);p=mat2(1.6,1.
 // Leaf clusters: holes and ragged edges cut from a smooth crown.
 bool leafGap(vec3 p,float facing,float dist){if(dist>1800.)return false;
   float a=n12(p.xz*2.1+p.y*1.3),b=n12(p.zy*4.7+p.x*2.9);float c=dist<160.?n12(p.xz*13.+p.y*9.):.5;return a*.42+b*.46+c*.24>facing*.95+.33;}
-// One lock of hair: nine strands, each with its own length, thinning to the tip.
-bool hairGap(vec2 u,vec3 id,float dist){if(dist>14.)return false;float s=u.x*9.,c=floor(s),r=h12(vec2(c*3.7,dot(id,vec3(311.,173.,97.))));
-  if(u.y>.62+.38*r||u.y<.16*h12(vec2(c*9.1+3.,id.g*71.)))return true;return abs(fract(s)-.5)>.5*(1.-smoothstep(.25,1.,u.y)*.78)*smoothstep(-.10,.16,u.y)*mix(1.,1.3,smoothstep(3.,14.,dist));}
+// One lock of hair: sixteen strands, close together for most of their length and parting towards the tips, each with
+// its own length and a slight wave. fw is how many strands a pixel spans. Returns coverage, softened by how fine a pixel is, so that hair never sparkles.
+float hairCov(vec2 u,vec3 id,float fw,out float strand){
+  float seed=dot(id,vec3(311.,173.,97.));u.x+=.035*sin(u.y*7.+seed)*u.y;float s=u.x*16.,c=floor(s);strand=h12(vec2(c*3.7,seed));
+  float len=.66+.34*strand,tip=1.-smoothstep(len-.16,len,u.y),w=mix(.62,.20,smoothstep(.42,1.,u.y/len)),e=abs(fract(s)-.5),aa=clamp(fw*.75,.02,4.);
+  float one=1.-smoothstep(w-aa,w+aa,e);float cov=mix(one,min(w*2.,1.),smoothstep(.45,1.1,aa));
+  float from=.26*h12(vec2(c*5.1,seed+3.));from*=from*3.2;cov*=smoothstep(from,from+.10,u.y+.02);  // no two leave the skin in quite the same place
+  return cov*tip*smoothstep(.0,.05,u.x)*smoothstep(1.,.95,u.x);}
+bool hairGap(vec2 u,vec3 id,float fw){float s;return hairCov(u,id,fw,s)<.5;}
 // One card of foliage. q across and along; d comes back as light and shade within it.
 bool sprayGap(vec2 q,float kind,vec3 P,float dist,out float d){d=.5;float hit=0.;vec2 s=floor(P.xz*.37)+kind;
   if(dist>420.){float n=n12(q*vec2(9.,7.)+s);d=n;return n<.36+.25*length(q-.5);}
@@ -46,3 +55,8 @@ float cells(vec2 p,out vec2 id,out float edge){vec2 i=floor(p),f=fract(p);float 
 // Upper-hemisphere sky map: texels are dense near the horizon.
 vec2 skyUV(vec3 d){return vec2(atan(d.z,d.x)/(2.*PI)+.5,sqrt(clamp(asin(clamp(d.y,0.,1.))/(.5*PI),0.,1.)));}
 vec3 skyDir(vec2 uv){float a=(uv.x-.5)*2.*PI,e=uv.y*uv.y*.5*PI;return vec3(cos(a)*cos(e),sin(e),sin(a)*cos(e));}
+float metres(float z){return 2.*.2*90000./(90000.+.2-(z*2.-1.)*(90000.-.2));} // from a depth in the buffer
+// Is a fragment behind everything the depth pass laid down? The neighbours are asked too, so that the edges of nearer things keep all their samples.
+bool hidden(sampler2D d,vec4 f){
+  vec2 u=f.xy*uRes.zw,e=uRes.zw;float z=max(max(textureLod(d,u+e,0.).r,textureLod(d,u-e,0.).r),max(textureLod(d,u+vec2(e.x,-e.y),0.).r,textureLod(d,u+vec2(-e.x,e.y),0.).r));
+  return metres(f.z)>metres(max(z,textureLod(d,u,0.).r))*1.004+.05;}

@@ -1,11 +1,11 @@
 // Composes a frame of the voyage: camera, every object, every joint. The page and
 // the test tools only pass the numbers on, so they all draw the same scene.
 // Objects are named by their place in this list, which the pages load in order.
-export int stage_count(){return 36;}
+export int stage_count(){return 51;}
 export string stage_name(int i){
     if(i==0){return "bay";}if(i==1){return "docks";}if(i==2){return "gem";}if(i==3){return "westgate";}if(i==4){return "almarest";}if(i==5){return "hullrig";}
     if(i<13){return $"set{i-6}";}if(i==13){return "run6";}if(i==14){return "tiller";}if(i==15){return "fender";}if(i==16){return "board";}if(i==17){return "strand";}
-    if(i<26){return $"crew{i-18}";}if(i==26){return "dolphin";}if(i==27){return "albatross";}if(i<31){return $"splash{i-28}";}if(i==31){return "port";}if(i==32){return "eye";}if(i<36){return $"set{i-26}";}return "";
+    if(i<26){return $"crew{i-18}";}if(i==26){return "dolphin";}if(i==27){return "albatross";}if(i<31){return $"splash{i-28}";}if(i==31){return "port";}if(i==32){return "eye";}if(i<36){return $"set{i-26}";}if(i==36){return "fast";}if(i==37){return "boxship";}if(i==38){return "tug";}if(i<51){return $"spray{i-39}";}return "";
 }
 export struct Stage { List<int> f;int draws;int poses;int x;int z;int h; }
 // f: 24 view numbers, draw count, 72 draws of 8, pose count, 16 poses of 54.
@@ -13,10 +13,13 @@ export Stage stage_new(){return new Stage{f:new List<int>(24+1+72*8+1+16*54,0),d
 void draw_(Stage s,int pack,int x,int y,int z,int h,int sway,int p,int r){
     if(s.draws>=72){return;}int o=25+s.draws*8;s.f[o]=pack;s.f[o+1]=x;s.f[o+2]=y;s.f[o+3]=z;s.f[o+4]=h;s.f[o+5]=sway;s.f[o+6]=p;s.f[o+7]=r;s.draws+=1;
 }
-void eye_(Stage s,int k,int f,int o,int u){ // f ahead, o to starboard, u up, in mm from the ship
+// Hundredths of a second since her bow last met a sea hard enough to throw water, or -1. Only when she has way on.
+export int plunge(Voyage v,int centi){if(v.speed<2300){return -1;}int k=v.time/38;int p=(v.time-k*38-dice(k,17)*18/1024)*10+centi;if(p<0||p>=90){return -1;}return p;}
+export int plunge_force(Voyage v){return 420+dice(v.time/38,18)*600/1023;}
+export void eye_(Stage s,int k,int f,int o,int u){ // f ahead, o to starboard, u up, in mm from the ship
     int c=m_cos(s.h);int n=m_sin(s.h);s.f[k]=s.x+(f*n+o*c)/16384;s.f[k+1]=u;s.f[k+2]=s.z+(-f*c+o*n)/16384;
 }
-void shore_(Stage s,int k,int which,int along,int out_,int up){P3 p=berth_point(which,along,out_,up);s.f[k]=p.x;s.f[k+1]=p.y;s.f[k+2]=p.z;}
+export void shore_(Stage s,int k,int which,int along,int out_,int up){P3 p=berth_point(which,along,out_,up);s.f[k]=p.x;s.f[k+1]=p.y;s.f[k+2]=p.z;}
 // Cameras: 0 round the ship, 1 on the quay, 2 at the helm, 3 foredeck, 4 aloft, 5 a boat alongside, 6 along the fenders, 7 the waist, 8 high above.
 export int director(Voyage v){
     int t=v.time;int b=v.berth_at;
@@ -33,19 +36,19 @@ export void compose(Voyage v,Stage s,int centi,int cam,int az,int el,int far,int
     int k=cam;if(k<0){k=director(v);}
     int wide=850;
     if(k==0){int a=s.h+az*4096/3600;int g=far*m_cos(el*4096/3600)/16384;s.f[3]=s.x;s.f[4]=5600;s.f[5]=s.z;s.f[0]=s.x+g*m_sin(a)/16384;s.f[1]=m_max(1500,2600+far*m_sin(el*4096/3600)/16384);s.f[2]=s.z-g*m_cos(a)/16384;wide=800;}
-    else if(k==1){shore_(s,0,which,21000,3150+4200,berth_read(which,3)+1750);eye_(s,3,-500,1500,2900);if(which==1&&t>GO+600){shore_(s,0,1,-25000,3150+2600,berth_read(1,3)+1750);}wide=1000;}
+    else if(k==1){shore_(s,0,which,21000,3150+4200,berth_read(which,3)+1750);eye_(s,3,-500,1500*lies(t),2900);if(which==1&&t>GO+600){shore_(s,0,1,-25000,3150+2600,berth_read(1,3)+1750);}wide=1000;}
     else if(k==2){eye_(s,0,-7900,-1150,4350);eye_(s,3,9000,500,3500);wide=1080;}
     else if(k==3){eye_(s,0,1900,-1500,4450);eye_(s,3,6800,1300,2700);wide=1050;}
     else if(k==4){eye_(s,0,-5200,600,17800);eye_(s,3,9000,-900,3000);wide=1050;}
-    else if(k==5){int q=1;if(which==0){q=-1;}eye_(s,0,25000,q*17500,1900);eye_(s,3,-1500,0,5600);wide=820;if(which==1&&t>v.berth_at-600){eye_(s,0,-9000,-21000,1900);eye_(s,3,500,0,4200);}}
-    else if(k==6){shore_(s,0,which,13500,3150+650,berth_read(which,3)+1250);eye_(s,3,-1500,2500,1700);wide=950;if(which==1){shore_(s,0,1,-16500,3150+1500,berth_read(1,3)+1650);eye_(s,3,4500,2700,1700);}}
+    else if(k==5){int q=1;if(which==0){q=-1;}eye_(s,0,25000,q*17500,1900);eye_(s,3,-1500,0,5600);wide=820;if(which==1&&t>v.berth_at-600){eye_(s,0,-9000,21000,1900);eye_(s,3,500,0,4200);}}
+    else if(k==6){shore_(s,0,which,13500,3150+650,berth_read(which,3)+1250);eye_(s,3,-1500,2500*lies(t),1700);wide=950;if(which==1){shore_(s,0,1,-16500,3150+1500,berth_read(1,3)+1650);eye_(s,3,4500,-2700,1700);}}
     else if(k==7){eye_(s,0,-4700,-1500,4500);eye_(s,3,3500,900,3300);wide=1100;}
     else{eye_(s,0,-52000,26000,46000);eye_(s,3,26000,-3000,2000);wide=850;}
     if(fov>0){wide=fov;}s.f[6]=wide;
     // Late afternoon in late December: sun due west and 38 degrees up. Light northerly.
     s.f[7]=180000;s.f[8]=38000;s.f[9]=360;s.f[10]=230;s.f[11]=300;s.f[12]=62000;s.f[13]=1000;s.f[14]=30;s.f[15]=66;s.f[16]=52;s.f[17]=m_clamp(m_abs(v.speed)/10,0,1500);s.f[18]=voyage_read(v,19);s.f[19]=15300;s.f[20]=5000;s.f[21]=17000;s.f[22]=0;s.f[23]=0;
     // ---- the scene ----
-    draw_(s,0,0,0,0,0,0,0,0);draw_(s,1,0,0,0,0,0,0,0);draw_(s,2,0,0,0,0,0,0,0);draw_(s,31,0,0,0,0,0,0,0);draw_(s,3,-1770000,0,-3560000,-4000,0,0,0);draw_(s,4,-671900,0,-83900,121000,1,0,0);
+    draw_(s,0,0,0,0,0,0,0,0);draw_(s,1,0,0,0,0,0,0,0);draw_(s,2,0,0,0,0,0,0,0);draw_(s,31,0,0,0,0,0,0,0);draw_(s,3,-1770000,0,-3560000,-4000,0,0,0);draw_(s,4,-687300,0,-93200,121000,1,0,0);
     int now=t*10+c;
     if(n<900000){for(int i=0;i<4;i+=1){
         int up=wild_at(now,e,n,hd,1,wind_from(v),i,2);if(up< -1500){continue;}int p=26;if(i==3){p=27;}
@@ -54,17 +57,23 @@ export void compose(Voyage v,Stage s,int centi,int cam,int az,int el,int far,int
         if(i<3){int q=wild_at(now,e,n,hd,1,wind_from(v),i,6);if(q>0){draw_(s,27+q,we,0,-wn,0,0,0,0);}}
     }}
     // Fenders along the starboard side, boards outside them, swung in when not wanted.
-    for(int i=0;i<5;i+=1){int o=fender_out(v,i);if(o<=0){continue;}int x=-4300+i*2150;int z=v.side[i]-205;draw_(s,15,x,v.side[i+5]-60+(1000-o)*13/10,z+(1000-o)*9/10,0,3,0,(1000-o)*-60);}
-    for(int i=0;i<2;i+=1){int o=fender_out(v,i*2+1);if(o<=0){continue;}int x=-3200+i*4300;int z=v.side[i*2+1]-430;draw_(s,16,x,v.side[i*2+6]-40+(1000-o)*13/10,z+(1000-o)*11/10,0,3,0,(1000-o)*-60);}
+    for(int i=0;i<5;i+=1){int o=fender_out(v,i);if(o<=0){continue;}int x=-4300+i*2150;int z=v.side[i]-205;draw_(s,15,x,v.side[i+5]-60+(1000-o)*13/10,(z+(1000-o)*9/10)*lies(t),0,3,0,(1000-o)*-60*lies(t));}
+    for(int i=0;i<2;i+=1){int o=fender_out(v,i*2+1);if(o<=0){continue;}int x=-3200+i*4300;int z=v.side[i*2+1]-430;draw_(s,16,x,v.side[i*2+6]-40+(1000-o)*13/10,(z+(1000-o)*11/10)*lies(t),0,3,0,(1000-o)*-60*lies(t));}
     for(int i=0;i<4;i+=1){if(voyage_line(v,i,0)==1){draw_(s,17,voyage_line(v,i,1),voyage_line(v,i,2),voyage_line(v,i,3),voyage_line(v,i,4),256+voyage_line(v,i,7),voyage_line(v,i,5),voyage_line(v,i,6));
         draw_(s,17,voyage_bitts(v,i,1),voyage_bitts(v,i,2),voyage_bitts(v,i,3),voyage_line(v,i,4),256,voyage_line(v,i,5),voyage_line(v,i,6));
         if(voyage_line(v,i,8)==1){draw_(s,32,voyage_line(v,i,1),voyage_line(v,i,2),voyage_line(v,i,3),i*77000,0,0,0);}}}
+    for(int post=0;post<2;post+=1){if(voyage_post(v,post,0)==1){draw_(s,36,voyage_post(v,post,1),voyage_post(v,post,2),voyage_post(v,post,3),90000-90000*lies(t),3,0,0);}}
+    // The container ship, and the tug that sees her down the river.
+    Traffic r=v.traffic;int d=gone(r,now);if(d<r.total-200000){int m=d+131000;int hx=course_at(r,m,95000);draw_(s,37,track_at(r,m,0),0,-track_at(r,m,1),hx*10+90000-360000*((hx*10+90000)/360000),4,pace(r,now),0);
+        int q=m_clamp((d-5600000)/40,0,60000);int lead=d+232000-q*4;if(lead>0){int hy=course_at(r,m_max(lead,20000),14000);int sn=m_sin(hy*4096/36000);int cn=m_cos(hy*4096/36000);int side=22500+q;
+            draw_(s,38,track_at(r,lead,0)-cn*side/16384,0,-(track_at(r,lead,1)+sn*side/16384),hy*10+90000-360000*((hy*10+90000)/360000),4,pace(r,now),0);}}
     for(int i=0;i<voyage_crew(v)&&s.poses<16;i+=1){
         if(voyage_hand(v,i,c,0)==0){continue;}if(k==2&&i==0){continue;}
         int _kind=voyage_hand(v,i,c,7);s.poses+=1;int way=0;if(voyage_hand(v,i,c,5)==1){way=3;}
         draw_(s,18+voyage_hand(v,i,c,6),voyage_hand(v,i,c,1),voyage_hand(v,i,c,2),voyage_hand(v,i,c,3),voyage_hand(v,i,c,4),way+(s.poses<<16),0,0);
         for(int j=0;j<54;j+=1){s.f[602+(s.poses-1)*54+j]=v.joint[i*54+j];}
     }
+    int thrown=plunge(v,c);if(thrown>=0){draw_(s,39+m_min(thrown*10/75,11),0,0,0,0,3,0,0);}
     draw_(s,14,7730,0,0,-v.tiller,3,0,0);
     int st=sail_stage(v);int p=6+st;if(st>=7){p=26+st;}if(st==6&&voyage_read(v,6)==2){p=13;}int yaw=(fine/10+90000)%360000;
     draw_(s,p,s.x,0,s.z,yaw,1,0,0);draw_(s,5,s.x,0,s.z,yaw,1,0,0);
