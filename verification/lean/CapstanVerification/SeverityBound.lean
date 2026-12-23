@@ -41,6 +41,28 @@ theorem transfer (m : Model Case Property)
   obtain ⟨p, bad⟩ := cover c s inScope rating high
   exact preserved c p inScope possible bad
 
+-- The transfer theorem is close to modus ponens (review finding M4). The two
+-- instantiations below show that it can hold for reasons that say nothing
+-- about Capstan. An empty scope makes the ceiling vacuous. A property set that
+-- restates the threshold makes impact coverage trivial, so `preserved` is then
+-- the ceiling itself. A claim built on `transfer` is only as strong as the
+-- independent justification of the universe and of the property set.
+theorem transfer_vacuous_scope (m : Model Case Property)
+    (empty : ∀ c, ¬ m.scope c) : Ceiling m := by
+  intro c inScope _
+  exact absurd inScope (empty c)
+
+def restated (m : Model Case Property) : Model Case Unit where
+  scope := m.scope
+  possible := m.possible
+  rating := m.rating
+  violated := fun c _ => ∃ s, m.rating c s ∧ 40 ≤ s.val
+
+theorem restated_cover_trivial (m : Model Case Property) :
+    ∀ c s, (restated m).scope c → (restated m).rating c s → 40 ≤ s.val →
+      ∃ p, (restated m).violated c p :=
+  fun _ s _ r h => ⟨(), s, r, h⟩
+
 -- Removing coverage breaks the implication even with a nonempty observed
 -- subset and a total, single-valued rating. These are abstract data only.
 def sample : Model Bool Unit where

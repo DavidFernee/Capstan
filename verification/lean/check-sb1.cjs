@@ -25,6 +25,8 @@ if(alternate) {
   new Function('module',code)(mod);
   otherScore=()=>new mod.exports.CVSS40('CVSS:4.0/'+keys.map(k=>k+':'+v[k]).join('/')).score;
 }
+// CVSS v4.0 qualitative bands in tenths: None, Low, Medium, High, Critical.
+const band=n=>n===0?0:n<40?1:n<70?2:n<90?3:4;
 const histogram=Array(101).fill(0);
 let total=0,critical=0,high=0,inside=0;
 function walk(i,id) {
@@ -38,6 +40,9 @@ function walk(i,id) {
       const a=10*otherScore();
       assert(Number.isInteger(a) && a>=0 && a<=100);
       if(a!==n) differences++;
+      // Every difference is Red Hat scoring exactly 0.1 higher, in the same band.
+      assert(a===n || a===n+1);
+      assert.equal(band(a),band(n));
       assert.equal(a<40,n<40);
       assert.equal(a===0,n===0);
       otherBins[id].min=Math.min(otherBins[id].min,a);
@@ -99,5 +104,6 @@ assert(histogram[24]>0 && count(25,39)===0);
 if(otherScore) {
   assert.deepEqual(otherBins.map(b=>b.min),minima);
   assert.deepEqual(otherBins.map(b=>b.max),maxima);
+  assert.equal(differences,522);
   console.log({differences,thresholdDisagreements:0,extremaDisagreements:0});
 }

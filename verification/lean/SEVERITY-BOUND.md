@@ -1,11 +1,91 @@
-# Proposed v1.0 severity ceiling
+# The v1.0 severity ceiling
 
-Decision requested under [#1148](https://github.com/DavidFernee/Capstan/issues/1148) and [#1081](https://github.com/DavidFernee/Capstan/issues/1081). Apply to a named release profile. This proposal does not change an existing release decision.
+Filed under [#1081](https://github.com/DavidFernee/Capstan/issues/1081) and the decisions record of
+[23 December 2026](../../docs/architecture/DECISIONS-2026-12-23.md). #1148 (declared workflow order)
+is a separate language decision.
 
-## Two separate decisions
+## Status: adopted on 23 December 2026
 
-1. Release rule. Block release for every unresolved in-scope Medium, High or Critical finding. No waiver at or above 4.0. An unscored finding, missing assessment or disputed rating that could reach the threshold blocks clearance. Require remediation and independent retest at the candidate digest. Record Low findings with ownership and disposition. If adopted, replace the conflicting exception language in both the mandatory assessment row and final checklist of the [release scorecard](../../docs/assurance/V1-RELEASE-SCORECARD.md). Do not infer a universal bound from passing this rule.
-2. Research claim. For every admitted program and supported environment, every possible in-scope finding has a defensible rating, and all applicable ratings are below 4.0. Start with [FIRST CVSS v4.0 Base](https://www.first.org/cvss/v4.0/specification-document) in integer tenths. Treat other scoring profiles separately. Keep unscored safety or policy risks in their own assessment. A CWE number alone supplies no rating.
+David adopted the release rule on 23 December 2026, after an independent review of this pull request
+(#1149). Any unresolved in-scope finding with a CVSS v4.0 Base score of 4.0 or higher blocks the 1.0
+release. There are no waivers. This extends the v1.0 goal to exclude Medium findings as well as High
+and Critical ones. The design principle behind it is that every vulnerability should be inexpressible.
+
+**The authoritative rule is the [v1.0 release scorecard](../../docs/assurance/V1-RELEASE-SCORECARD.md).**
+This document records the research behind the rule and the Lean results. Its summary of the rule and
+definitions below is for convenience; where the two differ, the scorecard governs.
+
+The same decision waived the three-way split of this pull request recorded on 14 December
+(decision 7 of [14 December](../../docs/architecture/DECISIONS-2026-12-14.md)). The score tables and
+their proofs stay in CI, and the release-rule text lives in the scorecard alone. The decision of
+23 December supersedes the statement in decision 7 that SB-4 is not a v1.0 release gate: the gate is
+the 4.0 ceiling, and SB-4 (every in-scope finding scores 0.0) remains the research goal.
+
+## The rule and its definitions
+
+**The rule.** No in-scope finding with a CVSS v4.0 Base score of 4.0 or higher may be unresolved at
+the 1.0 release. Every in-scope finding has a recorded CVSS-B vector. There are no exceptions or
+waivers. An unscored finding, a missing assessment or a disputed rating that could reach 4.0 blocks
+release until it is resolved. Resolution means remediation and an independent retest at the
+candidate digest. Findings below 4.0 are recorded with an owner and a disposition.
+
+**In-scope** is the union of two sets:
+
+1. every vulnerability in Capstan's own deliverables: the compiler, CCAM, lowering, the native
+   backend, the runtime, the host adapters, the standard library, the toolchain and the release
+   artefacts; and
+2. any failure of a language guarantee in a program the compiler admits, at any stage (checker,
+   CCAM, lowering, native code, runtime or host adapters), including an instance of a weakness
+   class Capstan claims to exclude, as the CWE atlas lists.
+
+Application logic in user programs is out of scope: no language can bound the impact of a program
+that does what its author wrote.
+
+**Definitions** (review finding H1):
+
+- **The score** is CVSS-B, the Base score under the pinned
+  [FIRST CVSS v4.0 specification](https://www.first.org/cvss/v4.0/specification-document), computed
+  with the calculator revision the scorecard records. Threat (BT), Environmental (BE) and combined
+  (BTE) scores never clear a finding.
+- **Library-style scoring.** The compiler, runtime and standard library are scored as libraries, for
+  the reasonable worst case: use the least restrictive exploitability metrics that any admitted
+  program allows. A finding never scores 0, or lower than that worst case, because no known
+  application calls the affected code.
+- **Chains.** Findings that can be chained are scored as the chain, and the chain's score applies
+  to each finding in it.
+- **Disputed ratings.** Where more than one rating is defensible, the highest defensible rating
+  governs.
+- **Scope is frozen at the release candidate.** Changing the scope to clear a finding requires
+  David's recorded decision, and the affected feature must actually be removed from the
+  deliverables.
+- **What counts as a resolution.** A finding is resolved only when it is fixed and independently
+  retested at the candidate digest, or shown to be invalid with independent evidence. "Mitigated",
+  "documented", "accepted risk", "won't fix", deployment guidance and rescoring are not resolutions.
+
+**Trusted base** (review finding M4). The rule and the Lean results below assume, without proof:
+the operating-system kernel and the hardware; the bootstrap seed compiler; the Lean kernel and the
+pinned lean4checker; FIRST's calculator at the pinned revision; and FIRST's specification itself. A
+defect in any of these is outside what the proofs establish, although a vulnerability that Capstan's
+deliverables introduce through them is still in scope.
+
+**The rule is only as strong as the search.** A release passes the rule when no unresolved finding
+at 4.0 or higher is known. That is a statement about the findings the assessment looked for and
+found, not a proof that none exist. The Lean transfer theorem below shows what a proof would need;
+until its obligations are discharged, the assurance comes from the breadth of the assessment, the
+language guarantees and their proofs.
+
+**Practical effect** (from the review). Any in-scope finding with a High impact on the vulnerable
+system blocks 1.0 however hard it is to exploit. Under library-style scoring any non-zero impact
+scores at least 6.9 at the worst case (see SB-2 below). The gate is therefore close to "no in-scope
+finding with any impact", which is SB-4.
+
+## The research claim
+
+For every admitted program and supported environment, every possible in-scope finding has a
+defensible rating, and all applicable ratings are below 4.0. Start with FIRST CVSS v4.0 Base in
+integer tenths. Treat other scoring profiles separately. Keep unscored safety or policy risks in
+their own assessment. A CWE number alone supplies no rating. Passing the release rule does not
+establish this claim.
 
 ## What Lean checked
 
@@ -21,6 +101,16 @@ Before applying the theorem, justify that the universe contains every relevant p
 
 The abstract two-case countermodel proves that observing only 3.9 can coexist with an unobserved 4.0 even when all modelled properties hold. This establishes the need for impact coverage. Neither score describes a discovered Capstan defect.
 
+The theorem is close to modus ponens (review finding M4), and Lean now checks two trivial
+instantiations of it. `transfer_vacuous_scope` shows that the ceiling holds for any model with an
+empty scope. `restated_cover_trivial` shows that if the property set merely restates the threshold
+("violated" meaning "rated 4.0 or higher"), impact coverage holds for free and the preservation
+obligation is the ceiling itself. Neither says anything about Capstan. The theorem adds value only
+when the universe and the property set are justified independently of the ratings. The model also
+has no notion of what has been *observed*: `possible` is an abstract predicate, and nothing here
+formalises a search, an assessment or a set of observed findings (review finding L5). The
+countermodel treats "observed" informally, as a subset of the possible cases.
+
 ## First concrete property
 
 For a single transaction using the existing [transaction model](../../docs/architecture/TRANSACTION-TYPESTATE-FORMAL-MODEL.md), every successful trace beginning with commit starts in the commit-decided phase. Every finite sequence containing abort fails to complete successfully from that phase. A complete prepare, decide, commit, release trace succeeds. A failed trace here returns none, with no claim about rollback of external effects.
@@ -29,11 +119,11 @@ Next, establish which source operations correspond to this model, prove trace pr
 
 ## Reproduce
 
-From verification/lean with the pinned toolchain run `lake build CapstanVerification --wfail` and `lake env lean AxiomAudit.lean`. The root imports the module. The audit reports dependencies of all six results. Reviewers should check the model boundaries separately from proof compilation.
+From verification/lean with the pinned toolchain run `lake build CapstanVerification --wfail` and `lake env lean AxiomAudit.lean`. The root imports the module. The audit reports the axiom dependencies of every result in this pull request: 109 theorems (25 in the severity and scoring modules, 71 in the transaction pilot modules and 13 in the Bosun recovery fragment), among the other modules it covers. All of them use only `propext`, `Quot.sound` and `Classical.choice`, and the transfer theorem, SB-1, SB-2 and SB-4 use none. The audit prints its results and does not yet fail CI on a new axiom; that is CI-lane follow-up work. Reviewers should check the model boundaries separately from proof compilation.
 
 ## SB-1 • a sharp Base-score bound for an impact-restricted profile
 
-SB-1 excludes Critical (score at least 9.0). The original 3.9 goal remains separate. This section uses the eleven CVSS v4.0 Base metrics, with all optional metrics undefined. It does not cover Threat or Environmental scoring.
+SB-1 excludes Critical (score at least 9.0). The adopted 4.0 release rule is separate. This section uses the eleven CVSS v4.0 Base metrics, with all optional metrics undefined. It does not cover Threat or Environmental scoring.
 
 For a fixed pair of impact triples, allow **every** combination of the five remaining Base metrics. Under the checked table, the maximum is below 9.0 exactly when at least one of these statements holds.
 
@@ -98,9 +188,9 @@ The implication chain is SB-4 → SB-3 → SB-2 → SB-1. The conditional SB-4 t
 
 ### Reproduction and limitations
 
-Over 104,976 Base assignments, FIRST returned 144 None, 15,438 Low, 57,559 Medium, 29,278 High and 2,557 Critical. The largest observed Low score was 2.4. The policy boundary remains 3.9. These counts and extrema come from enumeration, not a Lean implementation of the scoring algorithm.
+Over 104,976 Base assignments, FIRST returned 144 None, 15,438 Low, 57,559 Medium, 29,278 High and 2,557 Critical. The largest observed Low score was 2.4. The release rule's boundary is 4.0, so a score of 3.9 or less passes it. These counts and extrema come from enumeration, not a Lean implementation of the scoring algorithm.
 
-For an optional second check, pass a trusted clone of [Red Hat Product Security's calculator](https://github.com/RedHatProductSecurity/cvss-v4-calculator/tree/b0930b7646be5892492df16ba81cd8d8423eb49a) as the second directory argument to check-sb1.cjs. It executes the pinned Git object. With Node.js 24.24.0, 522 numeric scores differed. All classifications at zero and below 4.0 and all 729 pairs of extrema agreed. The cause of those numerical differences remains unverified. Do not infer full equivalence of the calculators.
+For an optional second check, pass a trusted clone of [Red Hat Product Security's calculator](https://github.com/RedHatProductSecurity/cvss-v4-calculator/tree/b0930b7646be5892492df16ba81cd8d8423eb49a) as the second directory argument to check-sb1.cjs. It executes the pinned Git object. 522 numeric scores differ. The independent review of 23 December 2026 characterised them, and check-sb1.cjs now asserts it when the second checkout is supplied: in every one of the 522 cases Red Hat's score is exactly 0.1 higher than FIRST's, and no difference changes the qualitative band (None, Low, Medium, High or Critical). All classifications at zero and below 4.0 and all 729 pairs of extrema agree. FIRST's calculator gives no Base score between 2.5 and 3.9, and every difference is 0.1, so no difference of this size can cross the 4.0 line. The root cause of the +0.1 differences has not been traced, so do not infer full equivalence of the calculators; FIRST's calculator at the pinned revision is the reference. The check needs local clones of both calculators and is not run in CI; it was last run with Node.js 22.23.5 on 23 December 2026.
 
 The remaining Capstan obligation is to derive impact bounds from independently specified assets, permitted behaviour and service guarantees. In a restricted profile, justify every excluded metric assignment before calculating a conditional maximum. Never infer None from missing evidence. No production claim, acceptance policy or language feature changes here.
 
@@ -255,8 +345,8 @@ test "$(grep -c '^test "Bosun ' "$generated")" = 115
 
 | Measure | Complete | Scope |
 |---|---:|---|
-| Conditional score bounds | 4/4 (100%) | SB-1 through SB-4 on the supplied Base-score tables |
-| Capstan transfer obligations closed | 0/3 (0%) | Rating coverage, impact coverage and end-to-end preservation |
-| Universal Capstan guarantees established | 0/4 (0%) | All four remain conditional |
+| Conditional score bounds | 4/4 | SB-1 through SB-4 on the supplied Base-score tables |
+| Capstan transfer obligations closed | 0/3 | Rating coverage, impact coverage and end-to-end preservation |
+| Universal Capstan guarantees established | 0/4 | All four remain conditional |
 
-The axiom audit covers 23 theorems in the severity and scoring modules, 71 in the transaction pilot modules and 13 in the Bosun recovery fragment. These counts measure checked work. The three transfer obligations share dependencies and have no estimated effort weights. The percentages report closure only.
+The axiom audit covers 25 theorems in the severity and scoring modules, 71 in the transaction pilot modules and 13 in the Bosun recovery fragment. These counts measure checked work, not progress towards the release rule, which the scorecard measures. The first row says only that four table theorems are proved; it is not a share of any Capstan guarantee. The three transfer obligations share dependencies and have no effort weights, so the rows are closure counts, not percentages of the work.

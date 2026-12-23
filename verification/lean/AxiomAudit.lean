@@ -462,6 +462,8 @@ import CapstanVerification.InjectionValue
 #print axioms CapstanVerification.SeverityBound.boundary
 #print axioms CapstanVerification.SeverityBound.transfer
 #print axioms CapstanVerification.SeverityBound.observed_subset_insufficient
+#print axioms CapstanVerification.SeverityBound.transfer_vacuous_scope
+#print axioms CapstanVerification.SeverityBound.restated_cover_trivial
 #print axioms CapstanVerification.SeverityBound.commit_requires_decision
 #print axioms CapstanVerification.SeverityBound.abort_after_decision_impossible
 #print axioms CapstanVerification.SeverityBound.successful_path
