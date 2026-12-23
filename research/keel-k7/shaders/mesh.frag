@@ -418,7 +418,7 @@ rough=rough+.20*brown+.06*rubbed+.03*fine;N=bump(N,blot*.0010+rubbed*.0005,near*
     int hk=int(vT.x+.5);bool head=uSkin&&vL.y>1.505&&(hk&4095)==514&&hk>=4096,lipin=uSkin&&vL.y>1.505&&(hk&4095)==562;float old=head?smoothstep(26.,74.,float(hk>>12)*6.):.3;
     if(head){ // under hair: roots by the thousand, thinning out at the hairline. The tone is in sixteenths of vT.y, the thickness in what is left
       float w=vT.y/4096.,tone=floor(w)/15.,den=clamp((w-floor(w)-.0235)*1.08,0.,1.);float follicle=n12(vec2(vL.z*1500.,vL.y*620.+vL.x*900.))*.55+n12(vec2(vL.x*1700.+vL.z*600.,vL.y*1300.))*.45;
-      vec3 root=mix(vec3(.010,.007,.005),vec3(.235,.135,.050),tone*tone);float sc=clamp(smoothstep(.02,.62,den+(follicle-.5)*.62*(1.-abs(den*2.-1.)))*.94+den*.10,0.,.90);sc=mix(sc,den*.80,smoothstep(1.5,5.,dist));if(vL.x<-.018&&vL.y>1.6295&&vL.y<1.6725&&abs(vL.z)<.0475)sc=0.;alb=mix(alb,root+alb*.07,sc);rough=mix(rough,.72,sc);}
+      vec3 root=mix(vec3(.010,.007,.005),vec3(.235,.135,.050),tone*tone);float sc=clamp(smoothstep(.02,.62,den+(follicle-.5)*.62*(1.-abs(den*2.-1.)))*.94+den*.10,0.,.90);sc=mix(sc,den*.80,smoothstep(1.5,5.,dist));if(vL.x<-.018&&vL.y>1.6295&&vL.y<1.6725&&abs(vL.z)<.0475)sc=0.;alb=mix(alb,root+alb*.07,sc);rough=mix(rough,.85,sc);float under=sc*smoothstep(.45,.85,den);alb*=1.-.62*under;cavity=1.-.65*under;}   // the hair over it keeps the light off
     if(uSkin&&vL.y>1.55&&hk==514&&vL.x>-.04){float dk=vT.y/65535.;alb*=mix(vec3(1.06,.93,.90),vec3(.50,.26,.21),dk);cavity=1.-.6*dk;}   // the folds of the ear
     if(lipin){alb=mix(alb*vec3(.80,.40,.38),vec3(.020,.006,.005),smoothstep(0.,.45,vT.y/65535.));rough=.3;cavity=.35;}
     if(vL.y>1.505&&vL.x<-.02&&!lipin){vec2 q=vec2(abs(vL.z),vL.y);float asym=sign(vL.z)*.0004;

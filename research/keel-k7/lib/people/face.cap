@@ -7,9 +7,11 @@
 export struct Face { int skin;int jaw;int nose;int brow;int wide;int cheek;int lips;int chin;int full;List<int> bone;List<int> ridge;List<int> wings;List<int> lean;List<int> ear;int own;int age; }
 // One small thing about a face, between lo and hi, always the same for the same person.
 export int trait(Face f,int which,int lo,int hi){return lo+(dice(f.own,which*7+1)+dice(f.own,which*7+2))*(hi-lo)/2046;}
-export Face face_(int skin,int jaw,int nose,int brow,int wide,int cheek,int lips,int chin,int full,int own,int age){return new Face{own:own,age:age,skin:skin,jaw:jaw,nose:nose,brow:brow,wide:wide,cheek:cheek,lips:lips,chin:chin,full:full,bone:skull_table(),ridge:ridge_table(),wings:wing_table(),lean:lean_table(),ear:ear_table()};}
+export Face face_(int skin,int jaw,int nose,int brow,int wide,int cheek,int lips,int chin,int full,int own,int age){return new Face{own:own,age:age,skin:skin,jaw:jaw,nose:nose,brow:brow,wide:wide,cheek:cheek,lips:lips,chin:chin,full:full,bone:skull_of(wide),ridge:ridge_table(),wings:wing_table(),lean:lean_table(),ear:ear_table()};}
 // Tables, built once for each figure.
 export void eight_(List<int> t,int a,int b,int c,int d,int e,int f,int g,int h){t.push(a);t.push(b);t.push(c);t.push(d);t.push(e);t.push(f);t.push(g);t.push(h);}
+// The skull of one person: the table's widths brought to their own.
+List<int> skull_of(int wide){List<int> t=skull_table();for(int i=1;i<t.len();i+=4){t[i]=t[i]*wide/100;}return t;}
 export List<int> skull_table(){List<int> t=new List<int>();t.push(15150);t.push(240);t.push(300);t.push(120);t.push(15280);t.push(330);t.push(520);t.push(230);t.push(15420);t.push(430);t.push(660);t.push(400);t.push(15600);t.push(520);t.push(740);t.push(600);t.push(15800);t.push(590);t.push(780);t.push(740);t.push(16000);t.push(632);t.push(806);t.push(850);t.push(16250);t.push(668);t.push(826);t.push(935);t.push(16500);t.push(698);t.push(842);t.push(995);t.push(16800);t.push(722);t.push(852);t.push(1020);t.push(17100);t.push(716);t.push(826);t.push(1005);t.push(17350);t.push(668);t.push(752);t.push(930);t.push(17550);t.push(566);t.push(620);t.push(780);t.push(17680);t.push(424);t.push(456);t.push(570);t.push(17750);t.push(250);t.push(270);t.push(330);t.push(17775);t.push(60);t.push(70);t.push(80);return t;}
 export List<int> ridge_table(){List<int> t=new List<int>();eight_(t,15990,0,16045,70,16085,185,16140,232);eight_(t,16200,222,16300,172,16420,112,16540,66);t.push(16640);t.push(36);t.push(16780);t.push(0);return t;}
 export List<int> wing_table(){List<int> t=new List<int>();eight_(t,15990,130,16085,150,16140,165,16220,140);t.push(16400);t.push(118);t.push(16600);t.push(125);t.push(16780);t.push(150);return t;}
@@ -54,7 +56,7 @@ int over_the_eye(Person k,int y,int z,int front){
 }
 // A point of the head, in 1/40 mm. Everything else is in tenths.
 export P3 head_fine(Person k,int y,int turn_){
-    int c=m_cos(turn_);int d=m_sin(turn_);int w=skull4(k.face.bone,y,1)*k.face.wide/100;if(y<16500){w+=w*(k.face.full-104)/160*(16500-y)/1100;}if(y<16100){w+=w*(k.face.jaw-104)/100*m_min(16100-y,620)/430;}int z=w*d/16384;int deep=skull4(k.face.bone,y,2);if(c<0){deep=skull4(k.face.bone,y,3);}
+    int c=m_cos(turn_);int d=m_sin(turn_);int w=skull4(k.face.bone,y,1);if(y<16500){w+=w*(k.face.full-104)/160*(16500-y)/1100;}if(y<16100){w+=w*(k.face.jaw-104)/100*m_min(16100-y,620)/430;}int z=w*d/16384;int deep=skull4(k.face.bone,y,2);if(c<0){deep=skull4(k.face.bone,y,3);}
     int x=deep*c/16384;x+=x*(16384-m_abs(c))/16384*13/100;int lean=ramp4(k.face.lean,y);
     int o=0;if(c>2500){o=feature(k,y,z/4)*m_min((c-2500)*1024/4500,1024)/1024;}int fall=0;if(y<15868){fall=(15868-y)*(k.face.chin*80/100-100)/100;}int front=lean-x-o;if(c>2500){front=over_the_eye(k,y,z,front);}return p3(front,(y-fall)*4,z);
 }
@@ -81,7 +83,8 @@ int lid_edge(Face f,int a,bool upper){
 }
 export int lip_line(int a){return LIPS_Y+m_min(a,330)*m_min(a,330)/3846;}
 // Moves a row of the net so that it follows the eye or the mouth. side: 1 above the slit, -1 below it.
-int follow(Person k,int y,int a,int side){
+int follow(Person k,int y,int a,int side,bool front){
+    if(!front){return y;}
     int o=0;int d=y-EYE_Y;
     if(m_abs(d)<170&&a<620){int line=eye_line(k.face,a)-EYE_Y;int far=1024;if(a>500){far=(620-a)*1024/120;}if(a<60){far=a*1024/60;}
         int edge=line*far/1024;if(side>0){edge+=lid_edge(k.face,a,true);}else{edge-=lid_edge(k.face,a,false);}o=edge*(170-m_abs(d))/170;}
@@ -89,7 +92,7 @@ int follow(Person k,int y,int a,int side){
     return y+o;
 }
 // A point of the net on the head.
-P3 net(Person k,int y,int turn_,int side){int a=m_abs(head_fine(k,y,turn_).z)/4;int q=follow(k,y,a,side);a=m_abs(head_fine(k,q,turn_).z)/4;P3 o=head_fine(k,follow(k,y,a,side),turn_);int n=nostril(k,y,a);if(n==0||o.x>0){return o;}return p_add(o,n*40/1024,n*56/1024,0);}
+P3 net(Person k,int y,int turn_,int side){bool front=turn_>-1000&&turn_<1000;int a=m_abs(head_fine(k,y,turn_).z)/4;int q=follow(k,y,a,side,front);a=m_abs(head_fine(k,q,turn_).z)/4;P3 o=head_fine(k,follow(k,y,a,side,front),turn_);int n=nostril(k,y,a);if(n==0||o.x>0){return o;}return p_add(o,n*40/1024,n*56/1024,0);}
 // The nostrils open from below: how far up into one a place on the underside of the nose lies, of 1024.
 int nostril(Person k,int y,int a){int w=k.face.nose*trait(k.face,3,78,112)/100;int b=(y-16064)*1024/44;int c=(a-62*w/100)*1024/m_max(46*w/100,20)+(y-16064)*6;int q=1048576-b*b-c*c;if(q<=0){return 0;}q=q/1024;return m_min(q*3/2,1024)*q/1024;}
 // What a piece of the head is, for the shader: it reads this where other skin names a muscle.
