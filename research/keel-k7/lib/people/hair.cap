@@ -87,11 +87,11 @@ void rooted(Soup s,Person k,int g,int st,int y,int a,int n,int len,int wide,int 
 }
 export void hair(Soup s,Person k){
     int g=group(s);int top=17740;if(k.wears.hat>0){top=17040;}int st=k.hair.style;if(st==5){top=16900;st=0;}
-    int len=230;int fall=3000;int wide=30;int curl=0;int stiff=6;if(st==1){len=480*k.hair.long_/100;curl=k.hair.wave*4;fall=4200;stiff=5;wide=24;}if(st==2){len=1000;fall=1200;stiff=6;wide=30;}if(st>5){len=820;fall=1200;stiff=7;wide=29;}if(st==3){len=1750*k.hair.long_/100;curl=k.hair.wave*6;fall=17000;stiff=3;wide=27;}if(st==4){len=260;fall=800;curl=6500+k.hair.wave*70;stiff=7;wide=52-k.hair.wave/5;len=230+k.hair.long_-k.hair.wave/2;}
+    int len=230;int fall=3000;int wide=30;int curl=0;int stiff=6;if(st==1){len=480*k.hair.long_/100;curl=k.hair.wave*4;fall=4200;stiff=5;wide=24;}if(st==2){len=1000;fall=1200;stiff=6;wide=30;}if(st>5){len=820;fall=1200;stiff=7;wide=29;}if(st==3){len=1750*k.hair.long_/100;curl=k.hair.wave*6;fall=17000;stiff=3;wide=27;}if(st==4){len=260;fall=800;curl=6500+k.hair.wave*70;stiff=7;wide=15;len=230+k.hair.long_-k.hair.wave/2;}
     if(st==0){wide=8;}
     int n=0;int y=15960;while(y<=top){
         int m=92;if(y>17200){m=80;}if(y>17500){m=58;}if(y>17650){m=36;}
-        if(st==0){m=m*3;}else if(st==1||st==3){m=m*17/10;}else if(st!=4){m=m*15/10;}
+        if(st==0){m=m*3;}else if(st==1||st==3){m=m*17/10;}else if(st==4){m=m*26/10;}else{m=m*15/10;}
         for(int i=0;i<m;i+=1){
             n+=1;int a=(i*4096/m+dice(311,n)/14+(y/10)%7*9)%4096;int f=a;if(a>2048){f=4096-a;}
             if(y<hairline(k.hair,f)+dice(41,n)/9-40+dice(47,n)*k.hair.recede/1500){continue;}
@@ -100,7 +100,8 @@ export void hair(Soup s,Person k){
         g=group(s);y+=78;if(y>17300){y-=22;}if(st==0){y-=34;}   // a fresh group for each row, so that a long head of hair can be divided
     }
     // Along the hairline the roots are close and the hair finer and shorter, so that it thins out to skin without an edge.
-    for(int i=0;i<460;i+=1){n+=1;int a=(i*4096/460+dice(61,n)/100)%4096;int f=a;if(a>2048){f=4096-a;}int up=hairline(k.hair,f)-70+dice(62,n)*210/1024;if(up>top){continue;}int l=len;if(l>420&&st<2){l=420;}rooted(s,k,g,st,up,a,n,l*(70+dice(63,n)*30/1024)/100,wide*7/10,fall,curl,stiff);}
+    int along_=460;if(st==4){along_=900;}for(int i=0;i<along_;i+=1){n+=1;int a=(i*4096/along_+dice(61,n)/100)%4096;int f=a;if(a>2048){f=4096-a;}int up=hairline(k.hair,f)-70+dice(62,n)*210/1024;if(up>top){continue;}int l=len;if(l>420&&st<2){l=420;}rooted(s,k,g,st,up,a,n,l*(70+dice(63,n)*30/1024)/100,wide*7/10,fall,curl,stiff);}
+    down_of(s,k,st);
     // Along the parting the roots stand close on either side, so that only a thread of skin shows.
     if(k.wears.hat==0&&(st==1||st==3||st==7)){g=group(s);int mid=0;if(st!=7){mid=260*k.hair.part;}for(int i=0;i<420;i+=1){n+=1;int y3=17080+dice(71,n)*660/1024;int sw=1;if(i%2==0){sw=-1;}int w=m_max(skull(k.face.bone,y3,1),60);int z3=mid+sw*(9+dice(72,n)/34);int a=z3*652/w;if(m_abs(z3)*10>w*8){continue;}if(st==7&&i%5==0){a=2048-a;}
         a=(a+4096)%4096;int f=a;if(a>2048){f=4096-a;}if(y3<hairline(k.hair,f)+dice(73,n)/12){continue;}rooted(s,k,g,st,y3,a,n,m_min(len,1100),wide*8/10,fall,curl,stiff);}}
@@ -108,6 +109,15 @@ export void hair(Soup s,Person k){
     if(k.wears.hat==0&&(st==1||st==3)){g=group(s);for(int i=0;i<170;i+=1){n+=1;int l=len;if(l>900){l=900;}rooted(s,k,g,st,17560+dice(65,n)*205/1024,dice(66,n)*4,n,l,wide,fall/2,curl,stiff);}}
     if(st==2){tail(s,k,p3(960,16700,0),1900);}if(st>5){made_up(s,k);}
     if(k.hair.beard>1){beard(s,k);}
+}
+// The down of the hairline: single fine hairs, short, each its own way, growing out past the edge of the thicker hair, and
+// in front of the ear thinning into nothing.
+void down_of(Soup s,Person k,int st){
+    if(st==5){return;}int g=group(s);int many=1500;if(k.wears.hat>0){many=700;}
+    for(int i=0;i<many;i+=1){int a=dice(201,i)*1050/1024;int sw=1;if(i%2==0){sw=-1;}int in_=dice(202,i)*dice(203,i)/1024;int y=hairline(k.hair,a)-150+in_*230/1024;if(a>640&&a<960){y-=dice(204,i)*150/1024;}if(k.wears.hat>0&&y>17030){continue;}
+        P3 q=head_at(k,y,a*sw);P3 out_=p_unit(p3(-m_cos(a),(y-16650)*8,m_sin(a)*sw));P3 way=p3(9000,3000,-sw*2500);if(st==0||st==1){way=p3(4000-a*4,-9000,sw*3000);}if(st==3||st==7){way=p3(9000,-5000+a*4,sw*9000);}if(a>640){way=p3(7000,-12000,0);}if(st==4){way=p3(dice(205,i)*30-15000,dice(206,i)*30-15000,dice(207,i)*30-15000);}
+        way=p3(way.x+dice(208,i)*9-4600,way.y+dice(209,i)*9-4600,way.z+dice(210,i)*9-4600);int into=(way.x*out_.x+way.y*out_.y+way.z*out_.z)/16384;P3 d=p_unit(p3(way.x-out_.x*into/16384+out_.x/6,way.y-out_.y*into/16384+out_.y/6,way.z-out_.z*into/16384+out_.z/6));
+        int len=(50+dice(211,i)*90/1024)*4;if(st==4){len=len/2;}fine_hair(s,g,strand_rgb(k.hair,i),p3(q.x*4,q.y*4,q.z*4),d,out_,len,2,len/10);}
 }
 // How far inside the beard a place on the face is, tenths of a millimetre; below nothing, bare. From the sideburn down
 // the cheek to the corner of the mouth, the moustache, and under the jaw.
