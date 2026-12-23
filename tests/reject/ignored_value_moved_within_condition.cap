@@ -1,0 +1,43 @@
+// expect: error[CWE-252]: this gives the unread result held in 'p' to settled() inside 'p', which may then still hold it
+// spec: types.enum types.list types.struct decl.function stmt.control
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// In a condition nothing can read the argument after the call (B6 of #1188), so a call that may
+// move a result within its argument is refused there: make it a statement of its own. The same
+// for a new value no name refers to, and for a container passed with a result in a returned value.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+int count_written(List<Saved> xs) {
+    int w = 0;
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (xs[i] == Saved.Written) { w += 1; }
+    }
+    return w;
+}
+struct Bag {
+    Saved s;
+    List<Saved> xs;
+}
+Bag make_bag() {
+    return new Bag{s: save(-3), xs: new List<Saved>()};
+}
+bool settled(Bag p) {
+    p.xs.push(p.s);
+    return true;
+}
+int store_count(List<Saved> q, Saved v) {
+    q.push(v);
+    return q.len();
+}
+int other() {
+    List<Saved> xs = new List<Saved>();
+    return store_count(xs, save(-4));
+}
+int main() {
+    Bag p = new Bag{s: save(-1), xs: new List<Saved>()};
+    if (settled(p)) { println("settled"); }
+    if (settled(make_bag())) { println("made"); }
+    return other();
+}

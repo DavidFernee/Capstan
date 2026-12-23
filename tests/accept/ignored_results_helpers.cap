@@ -2,11 +2,28 @@
 // Decision 5 of 11 December 2026 (CWE-252), the follow-up to #1143: a result passed to a function
 // together with a container that can hold it goes to the container, which the caller then reads
 // whole; a helper that stores its own result in its parameter reads the parameter itself (by
-// iterating over it) or returns it. Each of these is accepted.
+// iterating over it) or returns it. Each of these is accepted, and so are the forms #1188
+// added (B1-B6): a container that takes only a part of an argument, an optional container, a
+// container named inside another expression, a closure, and a value whose list can take a result
+// held elsewhere in it, each read after the call.
 enum Saved { Written, Unchanged }
 struct Holder {
     Saved s;
 }
+struct Bag {
+    Saved s;
+    List<Saved> xs;
+}
+struct Report {
+    string name;
+    List<Saved> items;
+}
+struct Tree {
+    Saved s;
+    List<Tree> kids;
+}
+data enum Slot { Many(List<Saved> xs), Empty }
+data enum Colour { Red, Green }
 Saved save(int n) {
     if (n < 0) { return Saved.Unchanged; }
     return Saved.Written;
@@ -69,11 +86,128 @@ int logged() {
     log_both(xs, save(3));
     return count_written(xs);
 }
+// B1: a helper that stores a part of its argument, or an element, in a container read after.
+void put_part(List<Saved> q, Holder b) {
+    q.push(b.s);
+}
+void put_first(Holder b, List<Saved> ys) {
+    b.s = ys[0];
+}
+int parts() {
+    List<Saved> xs = new List<Saved>();
+    put_part(xs, new Holder{s: save(4)});
+    Holder b = new Holder{s: Saved.Unchanged};
+    List<Saved> ys = new List<Saved>();
+    ys.push(save(5));
+    put_first(b, ys);
+    if (b.s == Saved.Written) { return count_written(xs) + count_written(ys) + 10; }
+    return count_written(xs) + count_written(ys);
+}
+// B2 and B3: an optional container, and a container named inside another expression.
+void put_opt(List<Saved>? o, Saved v) {
+    if (let l = o) { l.push(v); }
+}
+List<Saved> same(List<Saved> q) {
+    return q;
+}
+int unwrapped() {
+    List<Saved>? o = new List<Saved>();
+    put_opt(o, save(6));
+    List<Saved> xs = new List<Saved>();
+    store(same(xs), save(7));
+    if (let l = o) { return count_written(l) + count_written(xs); }
+    return count_written(xs);
+}
+// B4: a closure passed with a result, read through the list it captured; a closure whose
+// captures cannot hold the result stores nothing.
+void apply(fn(Saved) -> void g, Saved v) {
+    g(v);
+}
+int closures() {
+    List<Saved> xs = new List<Saved>();
+    apply(|Saved s| { xs.push(s); }, save(8));
+    List<int> ns = new List<int>();
+    fn(Saved) -> void tally = |Saved s| {
+        if (s == Saved.Written) { ns.push(1); }
+    };
+    tally(save(9));
+    return count_written(xs) + ns.len();
+}
+// B5: a copy of a parameter the function stored in, read by iterating over it.
+int fill_copy(List<Saved> p) {
+    p.push(save(10));
+    List<Saved> q = p;
+    int w = 0;
+    for (int i = 0; i < q.len(); i += 1) {
+        if (q[i] == Saved.Written) { w += 1; }
+    }
+    return w;
+}
+// B6: a value whose list can take its own result, read field by field after the call; a value
+// holding only a list of results is read by passing it on, as before.
+void settle(Bag p) {
+    p.xs.push(p.s);
+}
+int count_report(Report r) {
+    return count_written(r.items);
+}
+int settled() {
+    Bag p = new Bag{s: save(11), xs: new List<Saved>()};
+    settle(p);
+    Report r = new Report{name: "r", items: new List<Saved>()};
+    r.items.push(save(12));
+    int n = count_report(r);
+    if (p.s == Saved.Written) { n += 1; }
+    return n + count_written(p.xs);
+}
+// A recursive type: a tree whose children can take its own result, read field by field (each
+// child whole) after the call.
+void grow(Tree t) {
+    t.kids.push(new Tree{s: t.s, kids: new List<Tree>()});
+}
+int count_tree(Tree t) {
+    int n = 0;
+    if (t.s == Saved.Written) { n += 1; }
+    for (int i = 0; i < t.kids.len(); i += 1) { n += count_tree(t.kids[i]); }
+    return n;
+}
+int trees() {
+    Tree t = new Tree{s: save(13), kids: new List<Tree>()};
+    grow(t);
+    int n = 0;
+    if (t.s == Saved.Written) { n += 1; }
+    for (int i = 0; i < t.kids.len(); i += 1) { n += count_tree(t.kids[i]); }
+    return n;
+}
+// Data enums: one whose payload is a list of results is a container read after the call; one
+// that holds no result is not a container.
+void stash(Slot slot, Saved v) {
+    match (slot) {
+        case Many(xs) { xs.push(v); }
+        case Empty {}
+    }
+}
+string paint(Colour c, Saved v) {
+    match (c) {
+        case Red { return "red " + describe(v); }
+        case Green { return "green " + describe(v); }
+    }
+}
+int slots() {
+    Slot slot = Slot.Many(new List<Saved>());
+    stash(slot, save(14));
+    match (slot) {
+        case Many(xs) { return count_written(xs); }
+        case Empty { return 0; }
+    }
+}
 int main() {
     List<Saved> ys = new List<Saved>();
     int filled = fill_and_count(ys);
     List<Saved> zs = new List<Saved>();
     int returned = count_written(fill_and_return(zs));
     println($"{collect_pass()} " + setter() + $" {logged()} {filled} {returned}");
+    List<Saved> ws = new List<Saved>();
+    println($"{parts()} {unwrapped()} {closures()} {fill_copy(ws)} {settled()} {trees()} {slots()} " + paint(Colour.Green, save(15)));
     return 0;
 }

@@ -758,16 +758,36 @@ program wrote counts, as a use that is visible in the source and deliberate), a 
 match subject, an interpolation, a field of a new value. Assigning to a name is not reading it.
 Two exceptions:
 - **A parameter passed on.** A parameter (or a closure's capture) that holds an obligation the
-  function stored in it is not read by passing it on to another function. Only iterating over
-  it, reading its fields or returning it reads it.
+  function stored in it is not read by passing it on to another function, nor by passing on a
+  name that may share its object (`List<Saved> q = p; ignore(q);`), a new value holding it
+  (`ignore(new Bag{xs: p})`) or a closure that captured it. Only iterating over it, reading its
+  fields or returning it reads it.
 - **A result passed with a container.** A call given an obligation, or a value holding one,
-  together with a list, map or struct argument that can hold it (`store(xs, save(1))`,
-  `set_saved(b, r)`) may store it there. So the obligation goes to that argument, which the
-  caller must then read whole (`store(xs, save(1)); count(xs);`); the caller does not look into
-  the callee. The same holds for a closure created with both captured.
+  together with another argument that can take it (`store(xs, save(1))`, `set_saved(b, r)`) may
+  store it there. So the obligation goes to that argument, which the caller must then read whole
+  (`store(xs, save(1)); count(xs);`); the caller does not look into the callee. The same holds
+  for a closure created with both captured.
+  - *Can take*: the argument's type can hold, at any depth, an obligation type that the first
+    argument's type can hold at any depth (through lists, maps, optionals, struct fields and
+    enum payloads, a `data enum`'s included). So a helper that stores only a part of its
+    argument (`q.push(b.s)`, a payload a `match` takes out, `b.s = ys[0]`), or wraps it, is
+    covered. A struct can take it in any field; any other type only in a list, map or function
+    value inside it. A function value can take anything (a closure may capture it).
+  - *Which variable*: an argument written as a path from a variable (`xs`, `b.items`, an
+    optional list `o`) gives it to that variable. A function value written as a path (a local
+    closure called, `put(save(1))`, or passed) gives it to every variable that shares an object
+    with it, when there is one. Any other argument (`store(same(xs), r)`, a closure written in
+    the call) gives it to the paths named inside it that can take it; a new list, map or struct
+    that no name refers to (`store(fresh(), r)`) is refused.
+  - *One argument alone*: a value with a list, map or function value inside it that can take an
+    obligation held in another field of the same struct or variant (`struct Bag { Saved s;
+    List<Saved> xs; }`, or a list of them) may have it moved within (`p.xs.push(p.s)`), so
+    passing it does not read it: it is given back to its variable, which is then read field by
+    field (each element of a list of such values whole, in one of the canonical iterations). A
+    list of obligations alone is read by passing it on.
   - Such a call must be a statement of its own. In a condition, a `match` subject or a returned
     value, it is refused.
-  - A helper that only logs both arguments is a false positive of this rule; read the container
+  - A helper that only logs its arguments is a false positive of this rule; read the container
     after the call.
 *Obligations move*: copying a name that may hold one (`Saved b = r;`, `b = r;`, `r = r;`),
 wrapping it or a call's result in a new value (a struct value, an enum value, `Result.Ok(r)`,

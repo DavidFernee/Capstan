@@ -153,20 +153,42 @@ caller's, and storing it into a parameter's object asks nothing of the function
 whatever the callee does with its arguments (`p.push(id(s))` stores a new result; `p.push(new
 Box{s: s})` stores the parameter's value).
 
-A call given a result, or a value that holds one, together with a list, map or struct argument
-whose type can hold it (on a path from a variable: `store(xs, f())`, `set(b, r)`), may store the
-result there. The result is then given to that argument's variable, as if it had been stored
-into it, so the caller shall read that variable afterwards (`store(xs, f()); count(xs);`); the
-caller does not look into the callee. A closure created with both captured is treated the same
-way. Such a call shall be a statement of its own, or part of one: in a condition, a `match`
-subject or the value of a `return` statement, where nothing in the same statement could read
-the variable after it, it is refused. A function that only inspects both arguments is refused
-in the same way; reading the variable after the call is the remedy.
+A call given a result, or a value that holds one, together with another argument that can take
+it may store the result there; the caller does not look into the callee. An argument *can take*
+a result when its type can hold, at any depth (through lists, maps, optional types, struct fields
+and the fields of enum variants), a type of result that the type of the first argument can hold
+at any depth. So a callee that stores only a part of the argument (`q.push(b.s)`, or a value a
+`match` takes out of it), or that wraps it first, is covered. An argument of a struct type can
+take it in any field at that depth; an argument of any other type only in a list, map or
+function value inside it. A function value can take any result, since a closure may capture it,
+and a closure given as the first argument can give any result. The result is then given:
+
+- for an argument written as a path from a variable (`store(xs, f())`, `set(b, r)`, or `o` of an
+  optional list type), to that variable, as if it had been stored into it;
+- for an argument of a function type written as a path, to that variable and every variable
+  that shares an object with it (the objects its closure captured), when there is one;
+- for any other argument (`store(same(xs), f())`, a closure written in the call), to each path
+  from a variable written inside it that can take the result or is of a function type. When
+  there is none and the argument is a list, map or struct, the call is refused: no name could
+  read that value afterwards.
+
+The caller shall then read those variables afterwards (`store(xs, f()); count(xs);`). A closure
+created with a result and such a value both captured is treated the same way. A single argument
+whose type has a list, map or function value inside it that can take a result held in another
+field of the same struct or variant, at any depth (a struct with a field `Saved s` and a field
+`List<Saved> xs`, or a list of such structs), may have that result moved within it rather than
+read, so passing it does not read it either: the result is given back to its variable. A list or
+map whose elements are results is still read by passing it on. Such calls shall be statements of
+their own, or part of one: in a condition, a `match` subject or the value of a `return`
+statement, where nothing in the same statement could read the variable after it, the call is
+refused. A function that only inspects its arguments is refused in the same way; reading the
+variable after the call is the remedy.
 
 A variable of a list or map type that holds a result is *read* only when it is used whole: as an
-argument of a call (except a parameter, or a closure's capture, passed on to a function: that
-reads nothing of what this function stored in it, so only iterating over it, reading its fields
-or returning it reads it), as the value of a `return` statement, as a value stored or copied
+argument of a call (except a parameter's object passed on to a function: the parameter, or a
+closure's capture, itself, a variable that may share its object, a new value that holds it, or a
+closure that captured it; that reads nothing of what this function stored in it, so only
+iterating over it, reading its fields or returning it reads it), as the value of a `return` statement, as a value stored or copied
 (which moves the result, as above), or as a field of a new value.
 Taking an element out of it does not read it, nor does calling a method of a list or map on any
 path from it. A variable or parameter of a struct type is followed field by field: each of its
@@ -243,7 +265,8 @@ A computed key still needs one of the forms above. `xs.pop()` as an expression,
 unread result may be changed freely.
 
 Names that share an object (`ys = xs`, `List<T> ys = b.xs`, `b.xs = xs`, `new Bag{xs: xs}`,
-`outer.push(xs)`) all hold what is stored into it. A result stored through one of them is
+`outer.push(xs)`, and a variable of a function type given a closure that captured such a name,
+or given another such variable) all hold what is stored into it. A result stored through one of them is
 given to every name that shares the object by then, and each of them shall be read as above
 and is subject to the operations above. When the store is inside a loop, every name that may
 ever share the object counts. A parameter of a type that can hold a result may hold the caller's

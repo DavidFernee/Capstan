@@ -1,0 +1,31 @@
+// expect: error[CWE-252]: 'xs' may hold, passed with it to store(), the Saved that save() returned
+// spec: types.enum types.list decl.function
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// A container argument that is not a path (B3 of #1188): same(xs) may return xs itself, so the
+// containers named inside the argument are given the result, and xs is never read. The second
+// call nests the expression one level deeper.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+int count_written(List<Saved> xs) {
+    int w = 0;
+    for (int i = 0; i < xs.len(); i += 1) {
+        if (xs[i] == Saved.Written) { w += 1; }
+    }
+    return w;
+}
+List<Saved> same(List<Saved> q) {
+    return q;
+}
+void store(List<Saved> q, Saved v) {
+    q.push(v);
+}
+int main() {
+    List<Saved> xs = new List<Saved>();
+    store(same(xs), save(-1));
+    List<Saved> ys = new List<Saved>();
+    store(same(same(ys)), save(-2));
+    return 0;
+}
