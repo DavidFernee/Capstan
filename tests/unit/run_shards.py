@@ -57,13 +57,13 @@ FULL_RUN = ("(github.event_name == 'schedule' || (github.event_name == 'pull_req
 MATRIX = re.compile(r"""fromJSON\(""" + re.escape(FULL_RUN) + r""" && '\["all"\]' \|\| '(\[[^']*\])'\)""")
 # Each place ci.yml decides between a full run and the shards, written with FULL_RUN (or env.FULL /
 # ${FULL}, which is set from it): the shard matrix, the pinned Linux image, FULL itself, the xkb
-# header rule, the valgrind install, the --full switch and the coverage evidence.
+# header rule, the --full switch and the coverage evidence (the benchmark gate needs no valgrind
+# since decision 12, so the workflow no longer installs it).
 FULL_USES = (
     "        shard: ${{ fromJSON(" + FULL_RUN + " && '[\"all\"]' || '[\"hol\",\"hol2\",\"native\",\"rest\",\"rest2\"]') }}",
     "    runs-on: ${{ (" + FULL_RUN + " && matrix.target.os == 'ubuntu-latest') && 'ubuntu-24.04' || matrix.target.os }}",
     "      FULL: ${{ " + FULL_RUN + " }}",
     "      XKB_REQUIRE_PINNED_HEADERS: ${{ " + FULL_RUN + " && '1' || '0' }}",
-    "        if: env.FULL == 'true' && runner.os == 'Linux'",
     '          if [ "${FULL}" = true ]; then bash tests/run.sh --full; else bash tests/run.sh; fi',
     "        if: success() && env.FULL == 'true' && runner.os == 'Linux'",
 )
@@ -404,8 +404,8 @@ def self_test():
         "on:", "  schedule:", "    - cron: \"17 15 * * *\"", "concurrency:", GROUP_LINE, CANCEL_LINE,
         "jobs:", "  test:", "    strategy:", "      matrix:", "        # platforms", TARGET_LINE, FULL_USES[0],
         FULL_USES[1], "    env:", "      CC: gcc", "      " + GENERATED, FULL_USES[2], FULL_USES[3],
-        "    steps:", "      - uses: actions/checkout" + pin + " # v7", "      - name: valgrind", FULL_USES[4],
-        "        run: |", FULL_USES[5], "      - name: evidence", FULL_USES[6],
+        "    steps:", "      - uses: actions/checkout" + pin + " # v7", "      - name: Test suite",
+        "        run: |", FULL_USES[4], "      - name: evidence", FULL_USES[5],
         "        uses: actions/upload-artifact" + pin,
         "  test-gate:", "    strategy:", "      matrix:", TARGET_LINE, "    steps:", "      - run: true"))
     assert check_full_run(allowed) == [], check_full_run(allowed)
