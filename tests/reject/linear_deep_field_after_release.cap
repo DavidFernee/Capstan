@@ -1,0 +1,23 @@
+// expect: error[CWE-672]: linear value 't' (Top) is used after it was released
+// spec: decl.linear
+// A field three levels down in a linear struct cannot be read once the outer struct is released.
+import "linear/kref.cap";
+
+linear struct Leaf { Ref a; int n; }
+linear struct Mid { Leaf leaf; int m; }
+linear struct Top { Mid mid; int k; }
+void end(Top t) {
+    Mid m = t.mid;
+    Leaf l = m.leaf;
+    Ref r = l.a;
+    put(r);
+    destroy(l);
+    destroy(m);
+    destroy(t);
+}
+int main() {
+    Obj o = new_obj();
+    Top t = new Top{mid: new Mid{leaf: new Leaf{a: get(o), n: 3}, m: 2}, k: 1};
+    end(t);
+    return t.mid.leaf.n;
+}

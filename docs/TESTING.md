@@ -158,7 +158,11 @@ permanent regression tests.
 ## Adding a test
 
 - A rejected program: `tests/reject/name.cap`, with first line `// expect: CWE-nnn`
-  (optionally `// flags: --strict` or `--release`).
+  (optionally `// flags: --strict` or `--release`), plus `name.err` holding the compiler's complete
+  output for it. `python3 -I tests/snapshots.py write` writes the `.err` files; read their diff
+  before committing it, because a snapshot records the output without judging it. The expect line
+  names the message the test is about; the snapshot makes any other message, added, dropped or
+  reworded, fail too, as rustc's ui tests do. The same holds for `tests/diagnostics`.
 - A runtime stop: `tests/runtime/name.cap`, with `// expect-runtime: CWE-nnn`.
 - A range-analysis count: add `// expect-proved: N` to any test; the suite counts the operations in its C whose check was proved unnecessary.
 - A conformance program: `tests/accept/name.cap` plus `name.out` with the exact expected output.

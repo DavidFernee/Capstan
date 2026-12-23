@@ -1,0 +1,13 @@
+tests/reject/text_csource_string_open_chunk.cap:7:16: error[CWE-116]: this fixed text names 'puts', which is not in the C vocabulary of CSource (c_vocab_rows() in compiler/checker.cap): C source built as CSource names only the listed keywords, types, functions and macros, names that begin with cv_ (c_ident() results), and its own CAPSTAN_ macros, so that no name means to C a macro or a function the compiler has not checked (an empty macro of a header vanishes and can make '[['; system, popen and the printf family are not listed); write a listed name or a name that begins with cv_
+        CChunk k = "puts(\"hello ";
+                   ^
+tests/reject/text_csource_string_open_chunk.cap:7:16: error[CWE-116]: this fixed text ends inside a string or character literal, so the C source joined after it would be inside the literal, and a c_string() result there would close it and put what follows into the program; write the whole literal in one piece, or make it with c_string(); C source built as CSource may not hold it
+        CChunk k = "puts(\"hello ";
+                   ^
+tests/reject/text_csource_string_open_chunk.cap:7:5: error[CWE-116]: a CChunk is C source that ends with a separator, and the value in initialiser of 'k' does not show one: end it with fixed text whose last byte is a space, a line break or punctuation that no token continues: ) } ] ; , { ( ~
+        CChunk k = "puts(\"hello ";
+        ^
+tests/reject/text_csource_string_open_chunk.cap:8:35: error[CWE-116]: this fixed text holds a string or character literal that is not closed on its line; C source built as CSource may not hold it
+        CSource c = k + c_string(t) + " \");\n";
+                                      ^
+4 error(s); no code generated

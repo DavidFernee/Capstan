@@ -173,7 +173,8 @@ def agreement(exe):
     for flags, group in sorted(groups.items()):
         fl = flags.split()
         server = LSP_TEST if any(o in fl for o in TEST_OPTIONS) else exe
-        s, _ = session(server, {"strict": "--strict" in fl, "release": "--release" in fl, "privilegedTests": "--privileged-tests" in fl})
+        s, _ = session(server, {"strict": "--strict" in fl, "release": "--release" in fl, "privilegedTests": "--privileged-tests" in fl,
+                                 "netIpv4": "--net-ipv4" in fl})
         for n, f in enumerate(group):
             with open(f, "rb") as fh:
                 data = fh.read()

@@ -52,6 +52,7 @@ LOG_FIELDS = {}        # struct -> names of its LogText fields
 LOG_TFIELDS = {}       # generic struct -> {field: index of the type parameter that is its type}
 LOG_FIELD_NAMES = set()   # every field name some struct declares as LogText
 LOG_ENUMS = {}         # (enum, variant) -> positions of its LogText values
+DATA_ENUMS = set()     # the enums declared `data enum`: their values are not results
 
 
 class Tok:
@@ -558,10 +559,16 @@ class Parser:
             self.eat(";")
             # T1: `import std "name";` is kept as "std:name", as compiler/parser.cap does.
             return ("import", "std:" + path if from_std else path)
-        if self.at("public") and self.at("enum", 1):  # `public enum` (R3)
-            self.p += 1
-        if self.at("opaque") and self.at("enum", 1):  # `opaque enum`: construction is the checker's to refuse
-            self.p += 1
+        # `public`, `opaque` and `data` before `enum` (R3; construction outside the module and
+        # ignored results are the checker's): a program means the same without them.
+        k = 0
+        data = False
+        while (self.at("public", k) or self.at("opaque", k) or (self.peek(k).kind == "id" and self.peek(k).text == "data")) and k < 3:
+            data = data or self.peek(k).text == "data"
+            k += 1
+        if k > 0 and self.at("enum", k):
+            self.p += k
+            if data: DATA_ENUMS.add(self.peek(1).text)
         tk0 = self.peek()
         if tk0.kind == "id" and tk0.text == "export" and self.peek(1).kind in ("id", "kw"):
             self.p += 1           # module visibility does not change what a program does
@@ -1142,7 +1149,7 @@ def _kept(v, where):
     # Ignored results (decision 5 of 11 December 2026): stage 0 could not tell from the
     # declarations whether this statement's call returns an enum, so it checks the value.
     # It stops before the statement's value could be dropped, as reject tests' expect-stage0 say.
-    if isinstance(v, _Enum):
+    if isinstance(v, _Enum) and not isinstance(v, _DataEnum):
         _panic(where + ": the result is an enum and is ignored; match on it", "CWE-252")
     return v
 class _Enum:
@@ -1150,6 +1157,11 @@ class _Enum:
     def __init__(self, v, vals): self.v, self.vals = v, vals
     def __eq__(self, o): return self.v == o.v and self.vals == o.vals
     def __ne__(self, o): return not self.__eq__(o)
+class _DataEnum(_Enum):
+    # A value of a `data enum`: data, not a result, so dropping one is not CWE-252. (One whose
+    # variant holds a result is the checker's to refuse: stage 0 accepts it, as it accepts a
+    # struct that holds one.)
+    __slots__ = ()
 def _pop(l): return l.pop() if l else None
 def _insert(l, i, v):
     if i < 0 or i > len(l): _panic("list insert position out of bounds", "CWE-787")
@@ -2430,13 +2442,18 @@ METHODS = {
 
 def _uses_try(t):
     """Whether a body applies postfix ? itself; a ? inside a closure belongs to the closure."""
-    if isinstance(t, tuple):
-        if t[:1] == ("closure",):
-            return False
-        if t[:2] == ("call", "_try"):
-            return True
-    if isinstance(t, (tuple, list)):
-        return any(_uses_try(c) for c in t)
+    # Walked with an explicit stack: a long chain is a tree as deep as it is long, deeper than
+    # CPython lets recursion through any() go.
+    todo = [t]
+    while todo:
+        t = todo.pop()
+        if isinstance(t, tuple):
+            if t[:1] == ("closure",):
+                continue
+            if t[:2] == ("call", "_try"):
+                return True
+        if isinstance(t, (tuple, list)):
+            todo.extend(t)
     return False
 
 
@@ -2592,6 +2609,9 @@ class Gen:
         if k == "bin":
             if x[1] == "+" and self.is_log(x):
                 return self.log_enc(x)       # text joined to LogText is encoded
+            flat = self.flat_chain(x)
+            if flat is not None:
+                return flat
             op, a, b = x[1], self.e(x[2]), self.e(x[3])
             if op == "+":
                 if self.fixed_text(x[2]): a = f"_Fx({a})"
@@ -2610,7 +2630,7 @@ class Gen:
             return f"({a} {op} {b})"
         if k == "field":
             if self.enum_ref(x[1]):
-                return f"_Enum({x[2]!r}, [])"
+                return f"{self.enum_class(x[1])}({x[2]!r}, [])"
             return f"{self.e(x[1])}.u_{x[2]}"
         if k == "index":
             return f"_idx({self.e(x[1])}, {self.e(x[2])})"
@@ -2619,7 +2639,7 @@ class Gen:
                 if not x[3]:
                     raise SystemExit(f"stage0: {x[1][1]}.{x[2]} holds no values: write it without '()'")
                 vals = self.log_args(x[3], LOG_ENUMS.get((x[1][1], x[2]), ()))
-                return f"_Enum({x[2]!r}, [{', '.join(self.e(a) for a in vals)}])"
+                return f"{self.enum_class(x[1])}({x[2]!r}, [{', '.join(self.e(a) for a in vals)}])"
             if x[2] in self.methods:
                 # A user method's LogText parameters, where every struct that has a method of
                 # this name agrees on them (the receiver's type is not known here).
@@ -2736,6 +2756,52 @@ class Gen:
             return args
         return [("logwant", a) if i in positions else a for i, a in enumerate(args)]
 
+    # Long chains, as in compiler/codegen.cap (SPINE_FLAT): a chain such as `a || b || c` or
+    # `a + b - c` is a left spine of "bin" nodes, and generated one node at a time it nests one
+    # bracket level per term, while CPython refuses more than 200 nested parentheses. A spine
+    # longer than SPINE_FLAT is generated flat: `&&` and `||` as one `and`/`or` chain (left to
+    # right, short-circuiting), arithmetic, bitwise and text joins through one temporary,
+    # `(t := a, t := _plus(t, b), t := _sub(t, c), t)[-1]`, each node with the same helper and
+    # operand order as before.
+    SPINE_FLAT = 16
+    ACCUMULATES = ("+", "-", "*", "/", "%", "<<", ">>", ">>>", "&", "|", "^")
+
+    def flat_chain(self, x):
+        op = x[1]
+        logic = op in ("&&", "||")
+        if not logic and op not in self.ACCUMULATES:
+            return None
+        spine, n = [], x
+        while n[0] == "bin" and (n[1] == op if logic else n[1] in self.ACCUMULATES):
+            spine.append(n)
+            n = n[2]
+        if len(spine) <= self.SPINE_FLAT:
+            return None
+        if logic:
+            parts = [self.e(n)] + [self.e(s[3]) for s in reversed(spine)]
+            return "(" + (" and " if op == "&&" else " or ").join(f"({p})" for p in parts) + ")"
+        t = self.fresh()
+        items = [f"({t} := {self.e(n)})"]
+        for s in reversed(spine):
+            a, b = t, self.e(s[3])
+            if s[1] == "+":
+                if self.fixed_text(s[2]): a = f"_Fx({a})"
+                if self.fixed_text(s[3]): b = f"_Fx({b})"
+            items.append(f"({t} := {self.arith(s[1], a, b)})")
+        return "(" + ", ".join(items) + ")[-1]"
+
+    @staticmethod
+    def arith(op, a, b):
+        if op == "+": return f"_plus({a}, {b})"
+        if op == "-": return f"_sub({a}, {b})"
+        if op == "*": return f"_mul({a}, {b})"
+        if op == "/": return f"_div({a}, {b})"
+        if op == "%": return f"_mod({a}, {b})"
+        if op == "<<": return f"_shl({a}, {b})"
+        if op == ">>": return f"_sar({a}, {b})"
+        if op == ">>>": return f"_shr({a}, {b})"
+        return f"({a} {op} {b})"
+
     def fixed_text(self, x):
         k = x[0]
         if k == "str": return True
@@ -2760,6 +2826,18 @@ class Gen:
             def opnd(y):
                 inner = y[1] if y[0] == "logwant" else y
                 return f"_Fx({self.log_enc(y)})" if self.fixed_text(inner) else self.log_enc(y)
+            # A long join is generated flat, as flat_chain does for other chains: the left spine
+            # of joins the nested form would encode one _plus( per term, through one temporary,
+            # each node with the same operands and helpers in the same order.
+            spine, n = [], x
+            while n[0] == "bin" and n[1] == "+" and (n is x or not self.fixed_text(n)):
+                spine.append(n)
+                n = n[2]
+            if len(spine) > self.SPINE_FLAT:
+                t = self.fresh()
+                items = [f"({t} := {opnd(n)})"]
+                items += [f"({t} := _plus({t}, {opnd(s[3])}))" for s in reversed(spine)]
+                return "(" + ", ".join(items) + ")[-1]"
             return f"_plus({opnd(x[2])}, {opnd(x[3])})"
         if k == "call" and x[1] in ("int_to_str", "to_text") and x[1] in BUILTINS and len(x[2]) == 1:
             if x[1] == "to_text" and self.fixed_text(x[2][0]): return self.e(x)
@@ -2789,10 +2867,14 @@ class Gen:
     # program the checker accepts: what it refuses outright it knows to be an enum, and only an
     # enum (or an optional one) is an _Enum when the program runs.
 
+    def enum_class(self, ref):
+        """The class of a value written as ref's variant: a data enum's values are _DataEnum."""
+        return "_DataEnum" if ref[1] in DATA_ENUMS else "_Enum"
+
     def ret_kind(self, sigs):
         """"enum" if every declaration returns an enum or an optional one, "no" if none can,
         else "maybe"."""
-        kinds = {"maybe" if g else ("enum" if h in self.enums else "no") for h, o, g in sigs}
+        kinds = {"maybe" if g else ("enum" if h in self.enums and h not in DATA_ENUMS else "no") for h, o, g in sigs}
         if not kinds: return "no"
         return kinds.pop() if len(kinds) == 1 else "maybe"
 

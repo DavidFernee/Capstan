@@ -1,0 +1,79 @@
+// Unit tests of compiler/checker.cap's sendable classification (concurrency A4): every type the
+// classification does not know is NotSendable. Nothing a program can write today reaches these
+// cases, since every host type, struct kind and modifier the language has is classified; each
+// test stands for a later change that adds one and forgets the classification, which must fail
+// closed. Run by tests/run.sh and measured by tests/coverage.py:
+// `capstan test compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap tests/unit/sendable_fail_closed.cap`.
+
+Checker sf_checked(string text) {
+    Ctx ctx = new Ctx{files: new List<string>(), sources: new List<Tainted>(),
+        diags: new List<Diag>(), release: false, strict: false, keep_checks: false, seachest_tests: false};
+    ctx.files.push("sendable.cap");
+    Tainted source = taint(text);
+    ctx.sources.push(source);
+    List<Node> declarations = parse_program(ctx, lex(ctx, source, 0));
+    Checker c = new_checker(ctx);
+    if (error_count(ctx) == 0) { check_program(c, declarations, false); }
+    return c;
+}
+
+bool sf_refused(Checker c, Type t, string why) {
+    Sendable s = sendable_type(c, t);
+    return s.cls == SEND_NOT && s.why.len() >= why.len() && s.why.slice(s.why.len() - why.len(), s.why.len()) == why;
+}
+
+const string SF_PROGRAM = "struct Plain { int n; }\nenum Mode { On, Off }\nenum Held { One(int n) }\nint main() { return 0; }\n";
+
+test "a classified struct and enum are sendable, as a baseline" {
+    Checker c = sf_checked(SF_PROGRAM);
+    assert(error_count(c.ctx) == 0);
+    assert(sendable_type(c, mk_named(TY_STRUCT, "Plain")).cls == SEND_COPY);
+    assert(sendable_type(c, mk_named(TY_ENUM, "Mode")).cls == SEND_STATIC);
+    assert(sendable_type(c, mk_named(TY_HOST, "Directory")).cls == SEND_MOVE);
+}
+
+test "a host type not yet classified is NotSendable" {
+    Checker c = sf_checked(SF_PROGRAM);
+    assert(sf_refused(c, mk_named(TY_HOST, "NewHandle"), "the unclassified host type NewHandle"));
+}
+
+test "a type kind not yet classified is NotSendable" {
+    Checker c = sf_checked(SF_PROGRAM);
+    assert(sf_refused(c, mk_type(TY_ERR), "the unclassified type " + type_str(mk_type(TY_ERR))));
+    assert(sf_refused(c, mk_named(TY_STRUCT, "NoSuchStruct"), "the unclassified type NoSuchStruct"));
+}
+
+test "a struct kind or modifier not yet classified is NotSendable" {
+    Checker c = sf_checked(SF_PROGRAM);
+    if (let st = c.structs.get("Plain")) {
+        st.n = 7;
+        assert(sf_refused(c, mk_named(TY_STRUCT, "Plain"), "the unclassified struct kind of Plain"));
+        st.n = 0;
+        st.s3 = "newmodifier";
+        assert(sf_refused(c, mk_named(TY_STRUCT, "Plain"), "the unclassified struct modifier of Plain"));
+        st.s3 = "";
+        st.s2 = "newvisibility";
+        assert(sf_refused(c, mk_named(TY_STRUCT, "Plain"), "the unclassified struct modifier of Plain"));
+        st.s2 = "";
+        st.kids[0].k = N_FN;
+        assert(sf_refused(c, mk_named(TY_STRUCT, "Plain"), "the uninstantiated or unclassified struct Plain"));
+    } else { assert(false); }
+}
+
+test "an enum modifier or member not yet classified is NotSendable" {
+    Checker c = sf_checked(SF_PROGRAM);
+    if (let en = c.enums.get("Mode")) {
+        en.s3 = "newmodifier";
+        assert(sf_refused(c, mk_named(TY_ENUM, "Mode"), "the unclassified enum modifier of Mode"));
+        en.s3 = "";
+        en.kids[0].k = N_FN;
+        assert(sf_refused(c, mk_named(TY_ENUM, "Mode"), "the uninstantiated or unclassified enum Mode"));
+    } else { assert(false); }
+}
+
+test "a type nested too deeply to classify is NotSendable" {
+    Checker c = sf_checked(SF_PROGRAM);
+    Type t = mk_type(TY_INT);
+    for (int i = 0; i < 70; i += 1) { t = mk_wrap(TY_OPT, t); }
+    assert(sf_refused(c, t, "a type nested too deeply to classify"));
+}
