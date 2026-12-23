@@ -771,6 +771,19 @@ if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_heap_tests.ca
 else
   bad "CCAM v0.2-M heap and charges" "$out"
 fi
+# CCAM migration plan step 2.2: the evaluator against itself as it was before step 2.2 (the same
+# outcomes, steps, peaks, heaps, wiping logs and traces on generated programs and the vectors,
+# negative controls), and its speed against a floor; then the v0.2-M driver tools/ccam_m_eval.cap.
+if out="$($PY "$ROOT/tests/ccam_m_eval_speed.py" 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "CCAM v0.2-M evaluator differential and speed (step 2.2)" "$out"
+fi
+if out="$($PY "$ROOT/tests/test_ccam_m_eval_driver.py" 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "CCAM v0.2-M driver (step 2.2)" "$out"
+fi
 if out="$( "$ROOT/tests/ccam_m.sh" test "$ROOT/verification/ccam_m_label_tests.cap" 2>&1)"; then
   ok "v0.2-M independent label checker (M-LABEL-01) and secret confinement and wiping (M-SECRET-01)"
 else

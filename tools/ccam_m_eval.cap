@@ -1,0 +1,150 @@
+// capstan-ccam-m-eval: run a checked program in the CCAM v0.2-M reference evaluator.
+//
+//   ccam_m_eval program.cap...
+//
+// Step 2.2 of the CCAM v0.2-M migration plan (docs/architecture/CCAM-V02-MIGRATION-PLAN.md),
+// the driver that replaces tools/ccam_eval.cap (v0.1) once the lowering covers what that one
+// runs. The files are checked by the compiler's front end as one program, lowered to a v0.2-M
+// document in memory by verification/ccam_lowering_m.cap (each function in the module its
+// file's text is), validated by the v0.2-M validator, and run by verification/ccam_m_eval.cap.
+// No document is read or written (Q-M1, layers 1 and 2).
+//
+// The input record is empty for now: the lowering has no effects yet, so a lowered program
+// can read no argument, environment variable or standard input. Step 2.10 builds the record
+// from the real command line, environment, standard input and the launcher's directories (plan
+// section 3.1).
+//
+// Standard output gets the program's standard output, then one line:
+//
+//   @@ccam exit N        main returned N, or the program called exit(N); status N
+//   @@ccam trap CODE     the machine trapped; status 101 (with the run-time check's message
+//                        first, for the checks whose message the evaluator gives)
+//   ccam: unsupported …  outside what the lowering or the validator covers; status 3
+//
+// This is a process-status route under G1-C3 reading (ii) (programme/native-compiler/
+// G1-DECISION-RECORD.md): it turns main's value into the process status, so it applies the
+// 0..255 rule, and a value outside it is the failed run-time check (status 101, CWE-681) the
+// evaluator's ccam_m_status gives, never a narrowed status. The full signed 64-bit Halt value
+// is reported only on the direct evidence route (capstan-test native --direct), which makes no
+// process status. The entry's Halt is always an int or void: the checker refuses any other
+// main ("main must be declared as int main() or void main()", compiler/checker.cap), and a
+// Halt the status mapping does not cover is refused here (status 3), never reported as 0.
+//
+// Build (tests/run.sh, the CCAM v0.2-M section):
+//   build/capstanc build -o ccam_m_eval.c compiler/{ast,lexer,parser,checker}.cap
+//     verification/ccam_lowering_m.cap build/ccam_modules.cap build/ccam_pins.cap
+//     tools/ccam_m_eval.cap
+
+const int M_EVAL_MAX_STEPS = 10000000;
+const int M_EVAL_MAX_DEPTH = 256;
+// The evaluator's largest heap guarantee (2^31 abstract bytes).
+const int M_EVAL_HEAP = 2147483648;
+const int M_EVAL_MAX_FILES = 64;
+
+int main() {
+    List<Tainted> a = args(M_EVAL_MAX_FILES, 4096, 262144);
+    if (a.len() < 1) {
+        println("usage: ccam_m_eval program.cap...");
+        return 2;
+    }
+    Ctx context = new Ctx{
+        files: new List<string>(),
+        sources: new List<Tainted>(),
+        diags: new List<Diag>(),
+        release: false,
+        strict: false,
+        keep_checks: false, seachest_tests: false
+    };
+    List<Node> declarations = new List<Node>();
+    for (int i = 0; i < a.len(); i += 1) {
+        context.files.push(escape_c(a[i]));
+        Tainted? text = none;
+        if (let dir = host_arg_parent(i, "read")) {
+            if (let name = arg_name(i)) { text = dir_read(dir, name, MAX_SOURCE_BYTES); }
+        }
+        if (let source = text) {
+            context.sources.push(source);
+            CompileBudget budget = new_compile_budget();
+            List<Token> tokens = lex_bounded(context, source, i, budget);
+            if (error_count(context) == 0 && !budget.exhausted) {
+                List<Node> part = parse_program(context, tokens);
+                for (int k = 0; k < part.len(); k += 1) {
+                    if (part[k].k == N_IMPORT) {
+                        println("ccam: unsupported: imports (name every file on the command line)");
+                        return 3;
+                    }
+                    declarations.push(part[k]);
+                }
+            }
+        } else {
+            println("ccam_m_eval: cannot read a program file");
+            return 2;
+        }
+    }
+    if (error_count(context) > 0) {
+        print_diags(context);
+        return 1;
+    }
+    check_program(new_checker(context), declarations, true);
+    if (error_count(context) > 0) {
+        print_diags(context);
+        return 1;
+    }
+    CCAMMLoweringResult lowered = ccam_lower_checked_program_m(context, declarations);
+    if (!lowered.ok) {
+        println("ccam: unsupported: " + lowered.error);
+        return 3;
+    }
+    CCAMMValidation valid = ccam_m_validate(lowered.program);
+    CCAMMValidated? checked = valid.validated;
+    if (let v = checked) {
+        CCAMMConfig config = ccam_m_config(M_EVAL_MAX_STEPS, M_EVAL_MAX_DEPTH, M_EVAL_HEAP);
+        CCAMMMachineResult started = ccam_m_machine(v, config, ccam_m_input());
+        if (let machine = started.machine) {
+            ccam_m_run(machine);
+            if (let so = host_stdout()) { return m_eval_report(so, machine); }
+            println("ccam_m_eval: standard output is not available");
+            return 4;
+        }
+        println("ccam: unsupported: machine: " + started.error);
+        return 3;
+    }
+    println("ccam: unsupported: validation: " + valid.error);
+    return 3;
+}
+
+// Writes the run's standard output and outcome line; returns the status. Everything goes
+// through the one standard-output channel, which writes bytes as given and in order: the
+// evaluated program's output is data, compared byte for byte with what a build of it writes.
+int m_eval_report(StandardOutput so, CCAMMMachine machine) {
+    List<int> bytes = ccam_m_stdout(machine);
+    string out = "";
+    for (int i = 0; i < bytes.len(); i += 1) {
+        out = out + char_str(bytes[i]);
+        if (out.len() >= 4096) {
+            if (stdout_write(so, out) < 0) { return 4; }
+            out = "";
+        }
+    }
+    CCAMMOutcome o = ccam_m_outcome(machine);
+    CCAMMStatus st = ccam_m_status(machine);
+    out = out + "\n";
+    int status = 0;
+    if (o.kind == CCAM_M_OUT_TRAP) {
+        if (st.mapped) { out = out + st.stderr; }
+        out = out + "@@ccam trap " + o.trap + "\n";
+        status = 101;
+    } else if (st.mapped && st.stderr != "") {
+        out = out + st.stderr + "@@ccam trap exit_status\n";
+        status = st.status;
+    } else if (st.mapped) {
+        out = out + "@@ccam exit " + int_to_str(st.status) + "\n";
+        status = st.status;
+    } else {
+        // Not reachable from checked source (main is int or void); refused rather than guessed.
+        out = out + "ccam: unsupported: an entry result that is not a process status\n";
+        status = 3;
+    }
+    if (stdout_write(so, out) < 0) { return 4; }
+    return status;
+}
