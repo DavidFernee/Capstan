@@ -22,6 +22,23 @@ three is for the language's owner to decide.
 
 {{example: deviations/method_as_function.cap}}
 
+**E.1.2 The native backend's executables are not position-independent.** §15.1 requires the
+addresses of a program's code and data to be randomised. The native backend (`capstanc native`,
+`capstan native --x64`) writes a static `ET_EXEC` executable whose code and data are at fixed
+addresses, and it makes no check of §15.1 before the program starts.
+
+**E.1.3 Code can run before the start-up check.** The C runtime checks §15.1 in a constructor of
+the executable. On Linux, a library named in `LD_PRELOAD` or `LD_AUDIT`, and the IFUNC resolvers
+and constructors of every library loaded at start-up, run before it; on macOS, so do the
+initialisers of a library named in `DYLD_INSERT_LIBRARIES`. Such code can change what the check
+sees (the personality, the stack's protection, its own listing among the loaded objects) before
+the check runs, so §15.1 holds against the program's own code and the system's libraries but not
+against a hostile environment that can set those variables.
+
+**E.1.4 Native routes without a start-up check.** The CCAM route (`capstan native` without
+`--x64`, through the assembler and linker) and `--direct` write executables that make no check of
+§15.1 before they start.
+
 Entries for the following were removed when the compiler was corrected: a constant read before
 it had a value (§7.3, now `CWE-457`); holes of interpolated strings that were not one expression
 (§5.9); a variable of a function type named like a built-in function or a function, `to_text`
@@ -50,6 +67,10 @@ found:
 **E.2.2** Stage 0 has no check of call depth and no storage limit: unbounded recursion ends the
 Python interpreter (a segmentation fault, status 139), where the compiler stops with
 `CWE-674`.
+
+**E.2.3** Stage 0 makes no check of address-space layout randomisation or data execution
+prevention before a program starts (§15.1): a translated program runs in whatever process the
+Python interpreter has.
 
 ## E.3 Rules outside the stable core that the compiler applies to core programs
 
