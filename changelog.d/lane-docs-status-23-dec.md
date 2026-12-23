@@ -1,0 +1,1 @@
+- `docs/STATUS.md` brought up to 23 December 2026: CCAM v0.2-M step 1 on `main` and step 2 begun, the language changes since 10 December, generational collection by default, ASLR/DEP decided, ARM64 encoder, and integration trains, mutation testing and snapshots.
