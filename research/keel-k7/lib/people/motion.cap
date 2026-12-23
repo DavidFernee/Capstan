@@ -15,7 +15,7 @@ export int blend_(int a,int b,int k){return a+(b-a)*k/1024;}
 export int wave(int t,int period,int phase){return m_sin((t*4096/period+phase)%4096);}
 // The elbow or knee between a and b, bent towards pole.
 export P3 joint_between(P3 a,P3 b,int l1,int l2,P3 pole){
-    P3 d=p_sub(b,a);int len=m_clamp(m_len(d),60,(l1+l2)*99/100);P3 u=p_unit(d);int x=(len*len+l1*l1-l2*l2)/(2*len);int h=m_isqrt(m_max(l1*l1-x*x,0));
+    P3 d=p_sub(b,a);int len=m_clamp(m_len(d),60,(l1+l2)*999/1000);P3 u=p_unit(d);int x=(len*len+l1*l1-l2*l2)/(2*len);int h=m_isqrt(m_max(l1*l1-x*x,0));
     int k=(pole.x*u.x+pole.y*u.y+pole.z*u.z)/16384;P3 q=p_unit(p3(pole.x-u.x*k/16384,pole.y-u.y*k/16384,pole.z-u.z*k/16384));
     return p3(a.x+(u.x*x+q.x*h)/16384,a.y+(u.y*x+q.y*h)/16384,a.z+(u.z*x+q.z*h)/16384);
 }
@@ -32,7 +32,7 @@ export struct Posture {
     // hands on a rope or a tiller stay where it is, and the elbows make up the difference.
     Posture fit(Build b,bool holds){
         P3 h=self.hip;P3 c=self.chest;int l=b.legs();int s=b.spine();int a=b.arms();P3 hip=p3(h.x,90+(h.y-90)*l/1000,h.z);P3 chest=p3(hip.x+(c.x-h.x)*s/1000,hip.y+(c.y-h.y)*s/1000,hip.z+(c.z-h.z)*s/1000);
-        if(!holds){int out_=(b.trunk()-100)*7/10+(b.broad-100)*18/10;self.left=p3(chest.x+(self.left.x-c.x)*a/1000,chest.y+(self.left.y-c.y)*a/1000,chest.z+(self.left.z-c.z)*a/1000+out_);self.right=p3(chest.x+(self.right.x-c.x)*a/1000,chest.y+(self.right.y-c.y)*a/1000,chest.z+(self.right.z-c.z)*a/1000-out_);}
+        if(!holds){int out_=(b.trunk()-100)*7/10+(b.broad-100)*18/10;self.left=p3(chest.x+(self.left.x-c.x)*a/1000,chest.y+(self.left.y-c.y)*a*103/100000,chest.z+(self.left.z-c.z)*a/1000+out_);self.right=p3(chest.x+(self.right.x-c.x)*a/1000,chest.y+(self.right.y-c.y)*a*103/100000,chest.z+(self.right.z-c.z)*a/1000-out_);}
         self.hip=hip;self.chest=chest;return self;
     }
     // On a deck that leans, a body stands to the weight it feels and not to the planks. dx, dz: how far the true upright
@@ -41,8 +41,14 @@ export struct Posture {
         int h=(self.hip.y-90)*15/16;int c=(self.chest.y-90)*15/16;self.hip=p_add(self.hip,dx*h/16384,0,dz*h/16384);int cx=dx*c/16384;int cz=dz*c/16384;self.chest=p_add(self.chest,cx,0,cz);
         if(!holds){self.left=p_add(self.left,cx,0,cz);self.right=p_add(self.right,cx,0,cz);}return self;
     }
+    // How spirits, -1000 to 1000, sit on the shoulders: low ones round them and hang the head a little, good ones lift both.
+    // Hands and feet stay where the task has put them.
+    Posture bear(int spirits,bool holds){
+        int low=m_max(-spirits,0);int good=m_max(spirits,0);int drop=low*9/1000-good*4/1000;int fore=low*13/1000-good*5/1000;self.chest=p_add(self.chest,-fore,-drop,0);self.nod=self.nod-low*20/1000+good*7/1000;
+        if(!holds){self.left=p_add(self.left,-fore,-drop,0);self.right=p_add(self.right,-fore,-drop,0);}return self;
+    }
     void solve(List<int> j,int o,Build b){
-        int ls=b.legs();int as_=b.arms();int half=185*b.broad/100;int up_=280*as_/1000;int low_=262*as_/1000;
+        int ls=b.legs();int as_=b.arms();int foot=b.boot_long()*643/10000;int half=185*b.broad/100;int up_=298*as_/1000;int low_=262*as_/1000;
         P3 hip=self.hip;P3 chest=self.chest;int c=m_cos(self.twist);int s=m_sin(self.twist);put_joint(j,o,0,hip);put_joint(j,o,1,chest);
         // The neck carries half of the trunk's lean, and the eyes stay level.
         P3 up=p_unit(p_sub(chest,hip));P3 head=p3(chest.x+up.x*125/16384-27,chest.y+229-m_abs(up.x)*18/16384,chest.z+up.z*125/16384);put_joint(j,o,2,head);
@@ -56,7 +62,7 @@ export struct Posture {
             put_joint(j,o,a,sh);put_joint(j,o,a+1,joint_between(sh,h,up_,low_,elbow));put_joint(j,o,a+2,h);
             int ps=m_sin(-self.twist/2);int pc=m_cos(-self.twist/2);P3 hp=p3(hip.x+95*side*ps/16384*b.hips/100,hip.y-20,hip.z+95*side*pc/16384*b.hips/100);
             put_joint(j,o,f,hp);put_joint(j,o,f+1,joint_between(hp,an,421*ls/1000,421*ls/1000,p3(-16000,0,side*2600)));put_joint(j,o,f+2,an);
-            put_joint(j,o,f+3,p3(an.x-178*b.tall/1770,m_max(an.y-50-toe,22),an.z+side*18));
+            put_joint(j,o,f+3,p3(an.x-foot,m_max(an.y-50-toe,22),an.z+side*18));
         }
     }
 }
@@ -90,7 +96,7 @@ export struct Actor {
         int who=self.who;int b=self.breath(t);P3 al=p3(10,90,125);P3 ar=p3(10,90,-125);
         // Standing: on one leg, then after a while the other.
         int long_=1100+who*130;int side=1;if((t/long_)%2==0){side=-1;}int shift=ease((t%long_)*1024/130)*2-1024;int lean=side*shift*26/1024;
-        P3 hip=p3(4,947-m_abs(lean)/4,lean);P3 chest=p3(-10,1402+b/2,lean*3/10);
+        P3 hip=p3(4,953-m_abs(lean)/4,lean);P3 chest=p3(-10,1402+b/2,lean*3/10);
         if(kind==HELM){
             P3 r=p3(reach.x,reach.y+20,reach.z);P3 l=p3(reach.x-150,reach.y+30,reach.z+25);int z=m_clamp(reach.z+520,-90,150);
             return posture(p3(20,915,z),p3(-10,1365+b/2,z*11/10),-200,l,r,p3(60,90,z*4/10+190),p3(0,90,z*4/10-150)).gaze(self.glance(t,300)-40,0);

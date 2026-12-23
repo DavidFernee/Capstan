@@ -62,31 +62,36 @@ export void hand_(Soup s,Person k,int side,int bone){
     for(int i=0;i<4;i+=1){P3 a=p_add(w,-60+across.x*(330-i*205)/16384,-800+across.y*(330-i*205)/16384-m_abs(i-1)*25,side*240+across.z*(330-i*205)/16384);int len=760;if(i==0){len=690;}if(i==1){len=770;}if(i==3){len=570;}int rr=92;if(i==3){rr=78;}digit(s,k.face.skin,a,d,palm,len,rr,1150+i*110,bone);}
     P3 t=p_add(w,-300,-160,-side*20);digit(s,k.face.skin,t,p_unit(p3(d.x-9500,d.y,d.z-side*3500)),p_unit(p3(-3000,-9000,-side*9000)),640,112,620,bone);
 }
+// The neck, from under the collar into the head. It is as thick as its owner is built.
+export void neck(Soup s,Person k){
+    int r=k.build.throat();int top=(r+540)/20;List<int> t=new List<int>();ring(t,20,1440,0,r*12/100+1,r*9/100,513,0);ring(t,8,1490,0,r/10+3,r/10+1,513,300);ring(t,3,1530,0,r/10,r/10+1,513,700);ring(t,1,1572,0,top-4,top-5,514,0);ring(t,0,1608,0,42,42,514,0);loft(s,SKIN,k.face.skin,t,20,true,3,0,0);
+}
 export Soup body_of(Person k){
     // Body and hair are laid in tenths and brought to the face's finer unit, 1/40 mm.
     Soup s=soup();torso(s,k);for(int i=0;i<s.t.len();i+=18){if(s.t[i+1]==CLOTH){int c=s.t[i+2];s.t[i+2]=(c&0xFFFFFC)|((c>>24)&3);}   // the last two bits of a cloth's colour say what it is woven as
         for(int c=0;c<3;c+=1){int o=i+3+c*5;s.t[o]=s.t[o]*4;s.t[o+1]=s.t[o+1]*4;s.t[o+2]=s.t[o+2]*4;}}head(s,k);return s;
 }
 export void torso(Soup s,Person k){
-    int f=k.build.trunk();Body bd=flesh(k.build,TRUNK);Body limb=flesh(k.build,LIMBS);
+    Body bd=flesh(k.build,TRUNK);Body limb=flesh(k.build,LIMBS);
     // Trousers over the hips, then the shirt over the trunk and out to the points of the shoulders.
     List<int> t=new List<int>();
-    hem(t,6,868,0,105,105,4,0,0);hem(t,6,885,0,190,190,6,0,0);hem(t,6,930,0,230,230,8,0,0);hem(t,6,975,0,230,230,7,0,0);hem(t,4,1012,0,230,230,5,0,0);drape(s,bd,CLOTH,k.wears.trousers,t,40,4,24,3);
+    hem(t,6,868,0,105,105,4,0,0);hem(t,6,885,0,190,190,6,0,0);hem(t,6,930,0,300,300,8,0,0);hem(t,6,975,0,300,300,7,0,0);hem(t,4,1012,0,300,300,5,0,0);drape(s,bd,CLOTH,k.wears.trousers,t,40,4,24,3);
     // The shirt: a jumper that follows the body, one that hangs from the shoulders, or a T-shirt or polo worn outside the belt.
     int top=k.wears.top;int kind=0;if(top==2){kind=1<<24;}if(top==3){kind=2<<24;}t=new List<int>();
-    if(top>=2){int w=k.build.bust/60;int g=100-k.build.waist();w+=g*8/10;hem(t,4,928,0,240,240,12,0,0);hem(t,4,932,0,240,240,21,0,0);hem(t,4,972,0,240,240,19,0,0);hem(t,4,1022,0,240,240,17+w/2,256,150);hem(t,2,1090,0,240,240,19+w,256,400);hem(t,0,1180,0,240,240,17+w,256,750);hem(t,0,1270,0,240,240,10+w/3,257,0);hem(t,0,1340,0,240,240,8,257,0);}
-    else if(top==1){hem(t,4,962,0,240,240,10,0,0);hem(t,4,972,0,240,240,18,0,0);hem(t,4,1004,0,240,240,20,0,0);hem(t,4,1028,0,240,240,44,256,150);hem(t,2,1090,0,240,240,52,256,400);hem(t,0,1180,0,240,240,46,256,750);hem(t,0,1270,0,240,240,34,257,0);hem(t,0,1340,0,240,240,22,257,0);}
-    else{hem(t,4,988,0,240,240,9,0,0);hem(t,4,1022,0,240,240,10,256,150);hem(t,2,1090,0,240,240,15,256,400);hem(t,0,1180,0,240,240,16,256,750);hem(t,0,1270,0,240,240,13,257,0);hem(t,0,1340,0,240,240,10,257,0);}
+    if(top>=2){int w=k.build.bust/60;int g=100-k.build.waist();w+=g*8/10;hem(t,4,928,0,300,300,12,0,0);hem(t,4,932,0,300,300,21,0,0);hem(t,4,972,0,300,300,19,0,0);hem(t,4,1022,0,300,300,17+w/2,256,150);hem(t,2,1090,0,300,300,19+w,256,400);hem(t,0,1180,0,300,300,17+w,256,750);hem(t,0,1270,0,240,240,10+w/3,257,0);hem(t,0,1340,0,240,240,8,257,0);}
+    else if(top==1){hem(t,4,962,0,300,300,10,0,0);hem(t,4,972,0,300,300,18,0,0);hem(t,4,1004,0,300,300,20,0,0);hem(t,4,1028,0,300,300,44,256,150);hem(t,2,1090,0,300,300,52,256,400);hem(t,0,1180,0,300,300,46,256,750);hem(t,0,1270,0,240,240,34,257,0);hem(t,0,1340,0,240,240,22,257,0);}
+    else{hem(t,4,988,0,300,300,9,0,0);hem(t,4,1022,0,300,300,10,256,150);hem(t,2,1090,0,300,300,15,256,400);hem(t,0,1180,0,300,300,16,256,750);hem(t,0,1270,0,240,240,13,257,0);hem(t,0,1340,0,240,240,10,257,0);}
     int fold=40;if(top==1){fold=95;}if(top>=2){fold=26;}
     hem(t,2,1370,0,262,262,7,257,0);hem(t,3,1400,0,262,262,7,257,0);hem(t,4,1425,0,250,250,6,257,0);hem(t,6,1448,0,230,230,6,257,0);hem(t,8,1468,0,200,200,6,257,0);hem(t,9,1486,0,170,170,6,257,0);hem(t,10,1500,0,120,120,5,257,0);if(top<2){hem(t,10,1508,0,90,90,5,257,0);}int body0=s.t.len();drape(s,bd,CLOTH,k.wears.shirt|kind,t,64,5,fold,k.build.trunk());to_the_arm(s,body0);
-    if(top==0){t=new List<int>();hem(t,4,990,0,240,240,13,0,0);hem(t,4,1021,0,240,240,13,0,0);drape(s,bd,CLOTH,0x1C1712,t,40,1,0,0);blob(s,METAL,0x9A8A5A,-(to_skin(bd,40,10060,0,-16384,0,2400)+130)/10+4,1006,0,4,15,20,0);}
-    // Collar, neck and the head on it.
-    if(top<2){t=new List<int>();ring(t,10,1452,0,66,52,257,0);ring(t,8,1474,0,76,68,257,0);ring(t,6,1490,0,74,70,257,0);ring(t,2,1512,0,68,66,257,0);ring(t,4,1514,0,60,58,257,0);loft(s,CLOTH,shade(k.wears.shirt,3),t,24,true,2,8,5);}
+    if(top==0){t=new List<int>();hem(t,4,990,0,300,300,13,0,0);hem(t,4,1021,0,300,300,13,0,0);drape(s,bd,CLOTH,0x1C1712,t,40,1,0,0);blob(s,METAL,0x9A8A5A,-(to_skin(bd,40,10060,0,-16384,0,2400)+130)/10+4,1006,0,4,15,20,0);}
+    // Collar, neck and the head on it. A collar is cut for the neck it goes round.
+    int c=m_clamp((k.build.throat()-545)/10,-5,24);
+    if(top<2){t=new List<int>();ring(t,10,1452,0,66+c,52+c,257,0);ring(t,8,1474,0,76+c,68+c,257,0);ring(t,6,1490,0,74+c,70+c,257,0);ring(t,2,1512,0,68+c,66+c,257,0);ring(t,4,1514,0,60+c,58+c,257,0);loft(s,CLOTH,shade(k.wears.shirt,3),t,24,true,2,8,5);}
     else{ // a flat band at the base of the neck, or a collar turned down over it with its two points and the buttons below
-        t=new List<int>();ring(t,14,1490,0,82,74,257,0);ring(t,12,1503,0,74,70,257,0);ring(t,10,1509,0,68,66,257,0);ring(t,9,1504,0,60,60,257,0);loft(s,CLOTH,shade(k.wears.shirt,3)|kind,t,28,true,2,0,0);
-        if(top==3){t=new List<int>();ring(t,18,1484,0,102,92,257,0);ring(t,16,1494,0,94,88,257,0);ring(t,12,1514,0,73,72,257,0);ring(t,10,1521,0,68,68,257,0);ring(t,9,1510,0,62,62,257,0);loft(s,CLOTH,shade(k.wears.shirt,3)|kind,t,30,true,2,3,4);
+        t=new List<int>();ring(t,14,1490,0,82+c,74+c,257,0);ring(t,12,1503,0,74+c,70+c,257,0);ring(t,10,1509,0,68+c,66+c,257,0);ring(t,9,1504,0,60+c,60+c,257,0);loft(s,CLOTH,shade(k.wears.shirt,3)|kind,t,28,true,2,0,0);
+        if(top==3){t=new List<int>();ring(t,18,1484,0,102+c,92+c,257,0);ring(t,16,1494,0,94+c,88+c,257,0);ring(t,12,1514,0,73+c,72+c,257,0);ring(t,10,1521,0,68+c,68+c,257,0);ring(t,9,1510,0,62+c,62+c,257,0);loft(s,CLOTH,shade(k.wears.shirt,3)|kind,t,30,true,2,3,4);
             for(int i=0;i<3;i+=1){int y=1448-i*38;blob(s,CLOTH,0xD8D2C4,-(to_skin(bd,0,y*10,0,-16384,0,3600)/10+13),y,0,3,5,5,257);}}}
-    t=new List<int>();ring(t,10,1440,0,66,60,513,0);ring(t,6,1490,0,57,57,513,300);ring(t,3,1530,0,54,55,513,700);ring(t,1,1572,0,50,49,514,0);ring(t,0,1608,0,42,42,514,0);loft(s,SKIN,k.face.skin,t,20,true,3,0,0);
+    neck(s,k);
     hair(s,k);
     if(k.wears.hat==1){ // cap with a peak
         t=new List<int>();ring(t,1,1696,0,79,104,514,0);ring(t,2,1730,0,78,103,514,0);ring(t,2,1763,0,63,86,514,0);ring(t,1,1782,0,30,38,514,0);ring(t,1,1786,0,4,5,514,0);loft(s,CLOTH,k.wears.hat_rgb,t,28,true,3,8,9);
@@ -126,5 +131,7 @@ export void torso(Soup s,Person k){
             t=new List<int>();int deep=0;for(int i=0;i<7;i+=1){int y=1068+i*52;if(i==6){y=1372;}int out_=to_skin(bd,0,y*10,side*760,-16384,0,4200)/10;deep=m_max(deep*97/100,out_);int w=54;int th_=28;if(i==0){w=44;th_=17;}if(i==6){w=52;th_=27;}int over=6;if(top==1){over=38;}if(top>=2){over=16;}ring(t,-deep-th_*8/10-over,y,side*(72+i*2),w,th_,257,0);}
             ring(t,-deep*62/100-24,1440,side*88,46,28,257,0);ring(t,-10,1487,side*86,40,28,257,0);ring(t,58,1492,side*70,42,26,257,0);ring(t,92,1484,side*36,38,24,257,0);ring(t,98,1480,0,34,22,257,0);loft(s,CLOTH,k.wears.vest,t,18,true,3,26,31+side);}
     }
-    if(k.wears.vest!=0){t=new List<int>();ring(t,-4,1110,0,168*f/100,123*f/100,257,0);ring(t,-6,1146,0,172*f/100,126*f/100,257,0);loft(s,CLOTH,0x17181A,t,28,true,1,0,0);blob(s,METAL,0xB9BDBA,-134,1128,0,14,26,30,257);}
+    if(k.wears.vest!=0){ // its belt, drawn in over whatever is under it
+        int off_=22;if(top==1){off_=57;}if(top>=2){off_=27+k.build.bust/60+(100-k.build.waist())*8/10;}t=new List<int>();hem(t,2,1110,0,300,300,off_,257,0);hem(t,2,1146,0,300,300,off_,257,0);drape(s,bd,CLOTH,0x17181A,t,40,1,0,0);
+        blob(s,METAL,0xB9BDBA,-to_skin(bd,20,11280,0,-16384,0,3000)/10-off_/10-9,1128,0,14,26,30,257);}
 }

@@ -19,7 +19,8 @@ worst = 0
 for r in rows:
     if r[0] != "bones": continue
     _, i, kind, legs, arms, *b = r
-    for got, want in zip(b[:4], (280, 262, 280, 262)): worst = max(worst, abs(got - want * arms / 1000))
+    # The upper arm was 280, which with the shoulder over it measured 25 mm short of people in tests/test_anatomy.py.
+    for got, want in zip(b[:4], (298, 262, 298, 262)): worst = max(worst, abs(got - want * arms / 1000))
     # A leg may be stretched only while a stride or a lunge is at its longest.
     for got in b[4:8]: assert got <= 421 * legs / 1000 * 1.16 + 4, (i, kind, got, legs)
     assert min(b[8:]) >= 80, (i, kind, "a foot is through the deck")
