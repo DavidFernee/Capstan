@@ -159,7 +159,7 @@ def main():
                 fail("tests/runtime/" + f + ": v0.2-M driver '%s' (status %d), v0.1 driver '%s' (status %d)"
                      % (line, ms, vline, vs))
         if ran - beyond < MIN_RUN:
-            fail("only %d programs of tests/runtime ran under the v0.2-M driver (at least %d expected)" % (ran, MIN_RUN))
+            fail("only %d programs of tests/runtime ran under both drivers (at least %d expected)" % (ran - beyond, MIN_RUN))
         print("pass  v0.2-M driver (tools/ccam_m_eval.cap): %d programs of tests/runtime end as under the v0.1 driver"
               " (main's status outside 0..255 a failed check, G2-17), %d outside v0.1 (strings) as their build does,"
               " %d refused as outside the lowering, %d refused by both front ends" % (ran - beyond, beyond, refused, rejected))

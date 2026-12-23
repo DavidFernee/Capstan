@@ -1,0 +1,50 @@
+// Test-only: the scalar cross-check of the one lowering (CCAM migration plan step 2.3) as a
+// program, for generated programs and the v0.1 lowering's own test programs
+// (tests/test_ccam_m_scalar_parity.py). Never part of a production program.
+//
+//   ccam_lowering_m_parity program.cap
+//
+// Checks the file as one program and prints one line: "identical" when
+// verification/ccam_lowering_m.cap lowers it to exactly the v0.1 lowering's instructions,
+// renamed (ccam_lower_m_compare), "different: ..." naming the first difference, "refused: ..."
+// with each lowering's error, or "checker" when the front end refuses it. Status 0 for each.
+//
+// Build: build/capstanc build -o parity.c compiler/{ast,lexer,parser,checker}.cap
+//   verification/ccam_lowering_m.cap build/ccam_modules.cap build/ccam_pins.cap
+//   verification/ccam_lowering_m_parity.cap
+
+int main() {
+    List<Tainted> a = args(1, 4096, 262144);
+    if (a.len() != 1) {
+        println("usage: ccam_lowering_m_parity program.cap");
+        return 2;
+    }
+    Ctx context = new Ctx{
+        files: new List<string>(), sources: new List<Tainted>(), diags: new List<Diag>(),
+        release: false, strict: false, keep_checks: false, seachest_tests: false
+    };
+    context.files.push(escape_c(a[0]));
+    Tainted? text = none;
+    if (let dir = host_arg_parent(0, "read")) {
+        if (let name = arg_name(0)) { text = dir_read(dir, name, MAX_SOURCE_BYTES); }
+    }
+    if (let source = text) {
+        context.sources.push(source);
+        CompileBudget budget = new_compile_budget();
+        List<Token> tokens = lex_bounded(context, source, 0, budget);
+        if (error_count(context) > 0 || budget.exhausted) {
+            println("checker");
+            return 0;
+        }
+        List<Node> declarations = parse_program(context, tokens);
+        if (error_count(context) == 0) { check_program(new_checker(context), declarations, true); }
+        if (error_count(context) > 0) {
+            println("checker");
+            return 0;
+        }
+        println(ccam_lower_m_compare(context, declarations));
+        return 0;
+    }
+    println("ccam_lowering_m_parity: cannot read the program file");
+    return 2;
+}

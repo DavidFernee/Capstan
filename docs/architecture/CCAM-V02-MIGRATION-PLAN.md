@@ -330,8 +330,18 @@ test counts them, and requires the build to fail a check too); main's status che
 its message without the line; a concatenation over the evaluator's length limit is
 `heap_exhausted` where the C runtime says `string allocation exceeds runtime limit` (CWE-789),
 not reachable in a test of reasonable size; `Tainted` and the other text types; and the
-location is the file as the driver was given it, which equals the build's recorded name only
-when the program is run from its own directory (step 3 must use the compiler's recorded name).
+location. The driver names the file as it was given on the command line, as the native x86-64
+build does, while the C build names it by its recorded name, which for a file named with a
+directory is its basename (`sub/x.cap` against `x.cap`). The C and native runtimes already
+disagreed before this step; the test records what each route does, the agreement is left to the
+runtime lane, and step 3 must take whatever name the compiler records. Review of #1214: the
+scalar cross-check runs over every program of `ccam_lowering.cap`'s own tests and 300 generated
+scalar programs (for and while loops with `break` and `continue` at any depth, int, bool and
+void functions), through the test-only parity driver `verification/ccam_lowering_m_parity.cap`
+(`tests/test_ccam_m_scalar_parity.py`), with three wrong lowerings as controls (a `continue` in a
+`for` jumping to the condition, `>` without its operands swapped, `&&` with its targets swapped);
+the corpus's allowance for a message-less scalar trap is limited to the build's own check for
+the same failure, in a program without strings, and its count is pinned.
 
 | # | Work | Waits on | Size |
 |---|---|---|---|

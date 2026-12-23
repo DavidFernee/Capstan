@@ -1103,31 +1103,40 @@ bool ccam_lower_m_same_instr(CCAMMInstr a, CCAMMInstr b) {
 // The scalar cross-check, instruction for instruction: this lowering's document is the v0.1
 // lowering's carried over by ccam_m_v01.cap (renaming only), function by function, with the
 // same register types, parameters, return type and instructions, and no literals or
-// diagnostics. False if either lowering refuses the text.
+// diagnostics. "identical", "different: ..." naming the first difference, or, where either
+// lowering refuses the checked program, "refused: v01=<error> m=<error>" ("" for one that
+// lowers). Exported for the parity driver (verification/ccam_lowering_m_parity.cap), which
+// runs it over generated programs and the v0.1 lowering's own test programs.
+export string ccam_lower_m_compare(Ctx ctx, List<Node> decls) {
+    CCAMLoweringResult v01 = ccam_lower_checked_program(decls);
+    CCAMMLoweringResult m = ccam_lower_checked_program_m(ctx, decls);
+    if (!v01.ok || !m.ok) { return "refused: v01=" + v01.error + " m=" + m.error; }
+    CCAMMProgram old = ccam_m_from_v01(v01.functions, v01.entry_function);
+    CCAMMProgram p = m.program;
+    if (old.entry != p.entry || old.functions.len() != p.functions.len()) { return "different: entry or function count"; }
+    if (p.literals.len() != 0 || p.diagnostics.len() != 0) { return "different: literals or diagnostics"; }
+    for (int f = 0; f < p.functions.len(); f += 1) {
+        CCAMMFunction a = old.functions[f];
+        CCAMMFunction b = p.functions[f];
+        string at = "different: function " + a.name;
+        if (a.name != b.name || a.parameter_count != b.parameter_count || a.return_type != b.return_type) { return at + ": signature"; }
+        if (a.register_types.len() != b.register_types.len()) { return at + ": register count"; }
+        if (a.instructions.len() != b.instructions.len()) { return at + ": instruction count"; }
+        for (int r = 0; r < a.register_types.len(); r += 1) {
+            if (a.register_types[r] != b.register_types[r]) { return at + ": register " + int_to_str(r); }
+        }
+        for (int k = 0; k < a.instructions.len(); k += 1) {
+            if (!ccam_lower_m_same_instr(a.instructions[k], b.instructions[k])) { return at + ": pc " + int_to_str(k) + " (" + b.instructions[k].op + ")"; }
+        }
+    }
+    return "identical";
+}
+
 bool ccam_lower_m_identical(string text) {
     Ctx ctx = ccam_lower_m_ctx();
     List<Node> decls = ccam_lower_m_check(ctx, ccam_lower_m_one("parity.cap", text));
     if (error_count(ctx) != 0) { return false; }
-    CCAMLoweringResult v01 = ccam_lower_checked_program(decls);
-    CCAMMLoweringResult m = ccam_lower_checked_program_m(ctx, decls);
-    if (!v01.ok || !m.ok) { return false; }
-    CCAMMProgram old = ccam_m_from_v01(v01.functions, v01.entry_function);
-    CCAMMProgram p = m.program;
-    if (old.entry != p.entry || old.functions.len() != p.functions.len()) { return false; }
-    if (p.literals.len() != 0 || p.diagnostics.len() != 0) { return false; }
-    for (int f = 0; f < p.functions.len(); f += 1) {
-        CCAMMFunction a = old.functions[f];
-        CCAMMFunction b = p.functions[f];
-        if (a.name != b.name || a.parameter_count != b.parameter_count || a.return_type != b.return_type) { return false; }
-        if (a.register_types.len() != b.register_types.len() || a.instructions.len() != b.instructions.len()) { return false; }
-        for (int r = 0; r < a.register_types.len(); r += 1) {
-            if (a.register_types[r] != b.register_types[r]) { return false; }
-        }
-        for (int k = 0; k < a.instructions.len(); k += 1) {
-            if (!ccam_lower_m_same_instr(a.instructions[k], b.instructions[k])) { return false; }
-        }
-    }
-    return true;
+    return ccam_lower_m_compare(ctx, decls) == "identical";
 }
 
 test "CCAM v0.2-M lowering: scalar programs lower to the v0.1 lowering's instructions, renamed (one lowering)" {

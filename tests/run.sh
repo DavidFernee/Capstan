@@ -755,6 +755,13 @@ if out="$($PY "$ROOT/tests/test_ccam_m_eval_driver.py" 2>&1)"; then
 else
   bad "CCAM v0.2-M driver (step 2.2)" "$out"
 fi
+# CCAM migration plan step 2.3: the one lowering emits the v0.1 lowering's instructions on the
+# scalar subset (the v0.1 lowering's test programs and generated programs, negative controls).
+if out="$($PY "$ROOT/tests/test_ccam_m_scalar_parity.py" 2>&1)"; then
+  while IFS= read -r line; do ok "${line#pass  }"; done <<<"$out"
+else
+  bad "CCAM v0.2-M scalar parity (step 2.3)" "$out"
+fi
 # CCAM migration plan step 2.3: strings and their run-time checks in the one lowering, through
 # the driver, against a build of each program (tests/accept, tests/runtime, generated programs),
 # with negative controls and the gated builtins refused.
