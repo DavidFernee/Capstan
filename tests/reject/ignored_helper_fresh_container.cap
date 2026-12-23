@@ -3,7 +3,8 @@
 // No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
 // A new container that no name refers to (B3 of #1188): store() may keep the result in it, and
 // nothing can read it after the call, so the call is refused. A list of numbers cannot hold the
-// result, so passing one is not refused.
+// result, so passing one is not refused. A field of a new value, and a new data enum value
+// whose payload is a list, are refused alike.
 enum Saved { Written, Unchanged }
 Saved save(int n) {
     if (n < 0) { return Saved.Unchanged; }
@@ -15,6 +16,22 @@ int count_written(List<Saved> xs) {
         if (xs[i] == Saved.Written) { w += 1; }
     }
     return w;
+}
+struct Bag {
+    List<Saved> xs;
+}
+data enum Slot { Many(List<Saved> xs), Empty }
+Bag make_bag() {
+    return new Bag{xs: new List<Saved>()};
+}
+Slot make_slot() {
+    return Slot.Many(new List<Saved>());
+}
+void stash(Slot slot, Saved v) {
+    match (slot) {
+        case Many(xs) { xs.push(v); }
+        case Empty {}
+    }
 }
 List<Saved> fresh() {
     return new List<Saved>();
@@ -32,5 +49,7 @@ void note(List<int> q, Saved v) {
 int main() {
     store(fresh(), save(-1));
     note(new List<int>(), save(-2));
+    store(make_bag().xs, save(-3));
+    stash(make_slot(), save(-4));
     return 0;
 }

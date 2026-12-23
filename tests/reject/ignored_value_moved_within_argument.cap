@@ -3,7 +3,7 @@
 // No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
 // A value whose list can take a result held elsewhere in the same value (B6 of #1188): settle()
 // may move p.s into p.xs rather than read it, so passing p does not read it, and nothing reads p
-// afterwards. The same for a list of such values.
+// afterwards. The same for a list of such values, and for a data enum whose variant holds both.
 enum Saved { Written, Unchanged }
 Saved save(int n) {
     if (n < 0) { return Saved.Unchanged; }
@@ -20,6 +20,13 @@ struct Bag {
     Saved s;
     List<Saved> xs;
 }
+data enum Pack { Both(Saved s, List<Saved> xs), Neither }
+void settle_pack(Pack pk) {
+    match (pk) {
+        case Both(s, xs) { xs.push(s); }
+        case Neither {}
+    }
+}
 void settle(Bag p) {
     p.xs.push(p.s);
 }
@@ -32,5 +39,7 @@ int main() {
     List<Bag> bs = new List<Bag>();
     bs.push(new Bag{s: save(-2), xs: new List<Saved>()});
     settle_all(bs);
+    Pack pk = Pack.Both(save(-3), new List<Saved>());
+    settle_pack(pk);
     return 0;
 }

@@ -24,6 +24,28 @@ struct Tree {
 }
 data enum Slot { Many(List<Saved> xs), Empty }
 data enum Colour { Red, Green }
+struct Pair {
+    Saved a;
+    Saved b;
+}
+enum Either { One(Saved s), Many(List<Saved> xs) }
+struct Pocket {
+    Saved s;
+    List<Saved> xs;
+}
+lockable struct Counter {
+    int n;
+}
+struct Deep3 {
+    Saved a;
+    Saved b;
+}
+struct Deep2 {
+    Deep3 d3;
+}
+struct Deep1 {
+    Deep2 d2;
+}
 Saved save(int n) {
     if (n < 0) { return Saved.Unchanged; }
     return Saved.Written;
@@ -201,6 +223,105 @@ int slots() {
         case Empty { return 0; }
     }
 }
+// Values that cannot move a result within themselves are read by passing them on: two plain
+// results in a struct, and an enum whose variants hold a result or a list, never both.
+int both(Pair p) {
+    if (p.a == Saved.Written && p.b == Saved.Written) { return 2; }
+    return 0;
+}
+int either(Either e) {
+    match (e) {
+        case One(s) {
+            if (s == Saved.Written) { return 1; }
+            return 0;
+        }
+        case Many(xs) { return count_written(xs); }
+    }
+}
+int passed_whole() {
+    Pair p = new Pair{a: save(16), b: save(17)};
+    int n = both(p);
+    Either e = Either.One(save(18));
+    return n + either(e);
+}
+// A struct three levels deep is followed field by field: its results are read one by one.
+int deep() {
+    Deep1 x = new Deep1{d2: new Deep2{d3: new Deep3{a: save(19), b: save(20)}}};
+    int n = 0;
+    if (x.d2.d3.a == Saved.Written) { n += 1; }
+    if (x.d2.d3.b == Saved.Written) { n += 1; }
+    return n;
+}
+// A closure that captured a result and a list may store the one in the other when it is made, so
+// the list is read afterwards; calling it reads it. A closure literal of the same type that
+// captured nothing able to hold the result, passed with one, stores nothing.
+int captured() {
+    List<Saved> xs = new List<Saved>();
+    Saved r = save(21);
+    fn() -> void keep = || { xs.push(r); };
+    keep();
+    List<int> ns = new List<int>();
+    apply(|Saved s| {
+        if (s == Saved.Written) { ns.push(1); }
+        }, save(22));
+    return count_written(xs) + ns.len();
+}
+// A container that is a field takes the result in that field alone: the struct's other field
+// was never given one. The same list passed twice is read by passing it.
+int keyed() {
+    Pocket pk = new Pocket{s: Saved.Written, xs: new List<Saved>()};
+    store(pk.xs, save(23));
+    store(same(pk.xs), save(24));
+    return count_written(pk.xs);
+}
+int count_both(List<Saved> a, List<Saved> b) {
+    return count_written(a) + count_written(b);
+}
+int same_list() {
+    List<Saved> ys = new List<Saved>();
+    ys.push(save(25));
+    return count_both(ys, ys);
+}
+// A storing helper inside a compound statement, its container read inside it.
+int compounds(Counter lk, int k) {
+    int n = 0;
+    if (k == 0) {
+        List<Saved> a = new List<Saved>();
+        store(a, save(26));
+        n += count_written(a);
+    }
+    int i = 0;
+    while (i < 1) {
+        List<Saved> b = new List<Saved>();
+        store(b, save(27));
+        n += count_written(b);
+        i += 1;
+    }
+    for (int j = 0; j < 1; j += 1) {
+        List<Saved> c = new List<Saved>();
+        store(c, save(28));
+        n += count_written(c);
+    }
+    match (save(29)) {
+        case Written {
+            List<Saved> d = new List<Saved>();
+            store(d, save(30));
+            n += count_written(d);
+        }
+        case Unchanged {}
+    }
+    {
+        List<Saved> e = new List<Saved>();
+        store(e, save(31));
+        n += count_written(e);
+    }
+    locking (lk) {
+        List<Saved> g = new List<Saved>();
+        store(g, save(32));
+        n += count_written(g);
+    }
+    return n;
+}
 int main() {
     List<Saved> ys = new List<Saved>();
     int filled = fill_and_count(ys);
@@ -209,5 +330,6 @@ int main() {
     println($"{collect_pass()} " + setter() + $" {logged()} {filled} {returned}");
     List<Saved> ws = new List<Saved>();
     println($"{parts()} {unwrapped()} {closures()} {fill_copy(ws)} {settled()} {trees()} {slots()} " + paint(Colour.Green, save(15)));
+    println($"{passed_whole()} {deep()} {captured()} {keyed()} {same_list()} {compounds(new Counter{n: 0}, 0)}");
     return 0;
 }
