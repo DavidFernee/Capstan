@@ -270,6 +270,33 @@ ordinary module names (and documents) depend on the working directory, and a pat
 other character outside the name alphabet fails the lowering; and a pinned text's imports are
 resolved by location, so its fragment pin must cover its import closure.
 
+**Step 2.2 (23 December 2026).** `verification/ccam_m_eval.cap` dispatches on integer opcodes,
+decoded once from the instruction names when the machine is built (a name it does not know is 0,
+which reaches the same `invalid_instruction` trap); computes the reachable size at an allocation
+by marking from the roots with an epoch stamp and summing the sizes of the objects marked, so an
+allocation costs time in the roots and the reachable heap instead of in every object ever
+allocated; and stores a value it has just made without copying it a second time (no value is
+changed after it is made). The reference behaviour is the only behaviour, and it is unchanged:
+`tests/ccam_m_eval_speed.py` builds the generated programs of `verification/ccam_m_eval_diff.cap`
+(1,000 programs, five configurations) and the vectors of three vector files against this evaluator
+and against the one before the change (kept byte for byte in `tests/ccam/eval-base/`), requires the
+same outcomes, step counts, peak reachable sizes, heaps, wiping logs and traces, and requires four
+deliberately wrong evaluators (an admission or a peak skipped, reclaimed bytes not wiped, a wrong
+opcode) to be told apart. Measured on fixed workloads (-O2, x86-64, 2 cores): 24 to 31 million steps
+a second on a scalar loop (1.5 to 2 times as fast as before), 16 to 22 million with a call an
+iteration (1.4 to 1.5 times), and 1.3 to 3.8 million where nearly every iteration allocates (5 to
+12 times); `tests/run.sh` fails below a floor set from these numbers. The driver
+`tools/ccam_m_eval.cap` checks a program of one or more files, lowers it with
+`ccam_lowering_m.cap`, validates and runs it, with an empty input record until step 2.10 gives
+the lowering effects; on `tests/runtime` it ends as the v0.1 driver does
+(`tests/test_ccam_m_eval_driver.py`). Not done, and still needed before 2.13 can run the compiler:
+the amortised envelope of §3.3. As written there it does not keep `peak_reachable` exact, which
+the charge comparison needs, and it skips markings that also detect collector defects, so it
+needs its own mode alongside the exact one, which is not decided. (The opt-in "fast heap" path
+of the external handoff this step consolidates was a narrower, exact form of it, off by default
+and called by nothing; it is not taken.) Collection still sweeps every object ever allocated,
+since the heap is never compacted.
+
 | # | Work | Waits on | Size |
 |---|---|---|---|
 | 2.0 | Owner's answers to the blocking questions (§6, first group) | — | — |

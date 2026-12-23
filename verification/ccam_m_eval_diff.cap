@@ -1,0 +1,237 @@
+// Step 2.2 of the CCAM v0.2-M migration plan: generated programs for the differential test of
+// the evaluator (tests/ccam_m_eval_speed.py). Each program is validated and run under several
+// configurations, and every run is printed with ccam_m_dump. The test builds this file once
+// against verification/ccam_m_eval.cap and once against the evaluator as it was before step
+// 2.2 (tests/ccam/eval-base/), and requires the two outputs to be identical: the same outcomes,
+// traces, step counts, peak reachable sizes, heaps and wiping logs. Test support only.
+//
+// The programs are random but fixed (a seeded generator), well typed for the validator, and
+// reach every instruction the scalar and heap parts of the machine have: arithmetic and its
+// traps, branches and loops, calls and recursion, records, optionals, arrays, byte strings,
+// output, checks, explicit traps, and allocation under a small heap guarantee with and without
+// collection.
+import "ccam_m.cap";
+import "ccam_m_eval.cap";
+import "ccam_m_testkit.cap";
+import "ccam_m_eval_dump.cap";
+
+struct Rng {
+    int x;
+}
+
+int rnd(Rng r, int n) {
+    r.x = (r.x * 1103515245 + 12345) % 2147483648;
+    return (r.x / 65536) % n;
+}
+
+// Registers of main: 0 the stdout capability, 1..4 int, 5..6 bool, 7 and 13 ref Node?, 8 and
+// 14 ref Node, 9 and 10 trusted bytes, 11 ref Ints, 12 tainted bytes.
+int pick_int(Rng r) { return 1 + rnd(r, 4); }
+int pick_bool(Rng r) { return 5 + rnd(r, 2); }
+int pick_opt(Rng r) {
+    if (rnd(r, 2) == 0) { return 7; }
+    return 13;
+}
+int pick_node(Rng r) {
+    if (rnd(r, 2) == 0) { return 8; }
+    return 14;
+}
+int pick_bytes(Rng r) { return 9 + rnd(r, 2); }
+
+// Mostly small non-negative values (lengths and indices that work), sometimes the edges.
+int pick_const(Rng r) {
+    int k = rnd(r, 24);
+    if (k < 16) { return rnd(r, 5); }
+    if (k == 16) { return -1; }
+    if (k == 17) { return 0x7FFFFFFFFFFFFFFF; }
+    if (k == 18) { return -0x7FFFFFFFFFFFFFFF - 1; }
+    if (k == 19) { return 255; }
+    if (k == 20) { return 256; }
+    if (k == 21) { return 40; }
+    return rnd(r, 40) - 20;
+}
+
+CCAMMInstr gen_main_instr(Rng r, int n) {
+    int k = rnd(r, 40);
+    if (k < 4) { return ccam_m_const_i(pick_int(r), pick_const(r)); }
+    if (k == 4) { return ccam_m_const_b(pick_bool(r), rnd(r, 2) == 0); }
+    if (k == 5) { return ccam_m_op2("move", pick_int(r), pick_int(r)); }
+    if (k == 6) { return ccam_m_op3("add_i", pick_int(r), pick_int(r), pick_int(r)); }
+    if (k == 7) { return ccam_m_op3("sub_i", pick_int(r), pick_int(r), pick_int(r)); }
+    if (k == 8) { return ccam_m_op3("mul_i", pick_int(r), pick_int(r), pick_int(r)); }
+    if (k == 9) { return ccam_m_op3("div_i", pick_int(r), pick_int(r), pick_int(r)); }
+    if (k == 10) { return ccam_m_op3("rem_i", pick_int(r), pick_int(r), pick_int(r)); }
+    if (k == 11) { return ccam_m_op3("eq_i", pick_bool(r), pick_int(r), pick_int(r)); }
+    if (k == 12) { return ccam_m_op3("lt_i", pick_bool(r), pick_int(r), pick_int(r)); }
+    if (k == 13) { return ccam_m_op2("not_b", pick_bool(r), pick_bool(r)); }
+    if (k == 14) { return ccam_m_branch(pick_bool(r), rnd(r, n), rnd(r, n)); }
+    if (k == 15) { return ccam_m_jump(rnd(r, n)); }
+    if (k == 16) { return ccam_m_call(pick_int(r), true, "f", ccam_m_ints2(pick_int(r), pick_int(r))); }
+    if (k == 17) { return ccam_m_new_record(pick_node(r), "Node", ccam_m_ints2(pick_int(r), pick_opt(r))); }
+    if (k == 18) { return ccam_m_op2("some", pick_opt(r), pick_node(r)); }
+    if (k == 19) { return ccam_m_op1("const_none", pick_opt(r)); }
+    if (k == 20) { return ccam_m_get_field(pick_int(r), pick_node(r), 0); }
+    if (k == 21) { return ccam_m_get_field(pick_opt(r), pick_node(r), 1); }
+    if (k == 22) { return ccam_m_set_field(pick_node(r), 0, pick_int(r)); }
+    if (k == 23) { return ccam_m_set_field(pick_node(r), 1, pick_opt(r)); }
+    if (k == 24) { return ccam_m_op2("unwrap", pick_node(r), pick_opt(r)); }
+    if (k == 25) { return ccam_m_branch_none(pick_opt(r), rnd(r, n), rnd(r, n)); }
+    if (k == 26) { return ccam_m_new_array(11, "Ints", pick_int(r), pick_int(r)); }
+    if (k == 27) { return ccam_m_op2("array_len", pick_int(r), 11); }
+    if (k == 28) { return ccam_m_op3("array_get", pick_int(r), 11, pick_int(r)); }
+    if (k == 29) { return ccam_m_op3("array_set", 11, pick_int(r), pick_int(r)); }
+    if (k == 30) { return ccam_m_op5("array_copy", 11, pick_int(r), 11, pick_int(r), pick_int(r)); }
+    if (k == 31) { return ccam_m_bytes_lit(pick_bytes(r), rnd(r, 3)); }
+    if (k == 32) { return ccam_m_op2("int_to_bytes", pick_bytes(r), pick_int(r)); }
+    if (k == 33) { return ccam_m_op3("bytes_concat", pick_bytes(r), pick_bytes(r), pick_bytes(r)); }
+    if (k == 34) {
+        if (rnd(r, 2) == 0) { return ccam_m_op2("bytes_len", pick_int(r), pick_bytes(r)); }
+        return ccam_m_op3("bytes_at", pick_int(r), pick_bytes(r), pick_int(r));
+    }
+    if (k == 35) { return ccam_m_op4("bytes_slice", pick_bytes(r), pick_bytes(r), pick_int(r), pick_int(r)); }
+    if (k == 36) {
+        if (rnd(r, 2) == 0) { return ccam_m_op3("bytes_eq", pick_bool(r), pick_bytes(r), pick_bytes(r)); }
+        return ccam_m_op3("bytes_cmp", pick_int(r), pick_bytes(r), pick_bytes(r));
+    }
+    if (k == 37) {
+        if (rnd(r, 2) == 0) { return ccam_m_op2("bytes_from_byte", 12, pick_int(r)); }
+        return ccam_m_op2("move", pick_bool(r), pick_bool(r));
+    }
+    if (k == 38) { return ccam_m_effect(0, false, 0, "write", ccam_m_ints1(pick_bytes(r))); }
+    if (rnd(r, 8) == 0) { return ccam_m_trap("generated"); }
+    return ccam_m_check(pick_bool(r), 0);
+}
+
+// f(a, b): registers 0..3 int, 4 bool; a short body of arithmetic, a branch and perhaps a
+// call to itself.
+CCAMMFunction gen_f(Rng r) {
+    CCAMMFunction f = t_function("f", names("int", "int", "int", "int"), 2, "int");
+    f.register_types.push("bool");
+    f.instructions.push(ccam_m_const_i(2, rnd(r, 5)));
+    f.instructions.push(ccam_m_const_i(3, rnd(r, 5)));
+    f.instructions.push(ccam_m_op3("lt_i", 4, 0, 1));
+    int n = 4 + rnd(r, 8);
+    for (int i = 0; i < n; i += 1) {
+        int k = rnd(r, 9);
+        int a = rnd(r, 4);
+        int b = rnd(r, 4);
+        int d = rnd(r, 4);
+        if (k == 0) { f.instructions.push(ccam_m_const_i(d, pick_const(r))); }
+        if (k == 1) { f.instructions.push(ccam_m_op3("add_i", d, a, b)); }
+        if (k == 2) { f.instructions.push(ccam_m_op3("sub_i", d, a, b)); }
+        if (k == 3) { f.instructions.push(ccam_m_op3("mul_i", d, a, b)); }
+        if (k == 4) { f.instructions.push(ccam_m_op3("rem_i", d, a, b)); }
+        if (k == 5) { f.instructions.push(ccam_m_op3("lt_i", 4, a, b)); }
+        if (k == 6) { f.instructions.push(ccam_m_branch(4, 3 + rnd(r, n + 1), 3 + rnd(r, n + 1))); }
+        if (k == 7) { f.instructions.push(ccam_m_call(d, true, "f", ccam_m_ints2(a, b))); }
+        if (k == 8) { f.instructions.push(ccam_m_op2("move", d, a)); }
+    }
+    f.instructions.push(ccam_m_op1("ret", rnd(r, 4)));
+    return f;
+}
+
+CCAMMProgram gen_program(Rng r) {
+    Prog g = prog(names("stdout", "", "", ""), names("int", "int", "int", "int"), "int");
+    List<string> more = names("bool", "bool", "ref Node?", "ref Node");
+    for (int i = 0; i < more.len(); i += 1) { g.f.register_types.push(more[i]); }
+    more = names("bytes trusted", "bytes trusted", "ref Ints", "bytes tainted");
+    for (int i = 0; i < more.len(); i += 1) { g.f.register_types.push(more[i]); }
+    g.f.register_types.push("ref Node?");
+    g.f.register_types.push("ref Node");
+    CCAMMDescriptor node = t_record("Node");
+    ccam_m_add_field(node, "int", true);
+    ccam_m_add_field(node, "ref Node?", true);
+    g.p.descriptors.push(node);
+    g.p.descriptors.push(t_array("Ints", "int"));
+    g.p.literals.push(ccam_m_ascii(""));
+    g.p.literals.push(ccam_m_ascii("ab"));
+    g.p.literals.push(ccam_m_ascii("hello, world"));
+    g.p.diagnostics.push(new CCAMMDiagnostic{message: "generated check", cwe: 617, location: "gen:1"});
+    int n = 6 + rnd(r, 40);
+    // Most programs start with every register written, so that runs get past their first
+    // instructions; the rest start bare and trap on an uninitialised read.
+    if (rnd(r, 6) != 0) {
+        for (int i = 1; i <= 4; i += 1) { emit(g, ccam_m_const_i(i, rnd(r, 5))); }
+        emit(g, ccam_m_const_b(5, true));
+        emit(g, ccam_m_const_b(6, false));
+        emit(g, ccam_m_op1("const_none", 7));
+        emit(g, ccam_m_op1("const_none", 13));
+        emit(g, ccam_m_new_record(8, "Node", ccam_m_ints2(1, 7)));
+        emit(g, ccam_m_new_record(14, "Node", ccam_m_ints2(2, 7)));
+        emit(g, ccam_m_bytes_lit(9, 1));
+        emit(g, ccam_m_bytes_lit(10, 2));
+        emit(g, ccam_m_const_i(4, 6));
+        emit(g, ccam_m_new_array(11, "Ints", 4, 2));
+        emit(g, ccam_m_const_i(4, rnd(r, 5)));
+    }
+    int base = g.f.instructions.len();
+    for (int i = 0; i < n; i += 1) {
+        CCAMMInstr ins = gen_main_instr(r, n);
+        // Targets are relative to the generated part.
+        for (int t = 0; t < ins.targets.len(); t += 1) { ins.targets[t] = ins.targets[t] + base; }
+        emit(g, ins);
+    }
+    emit(g, ccam_m_op1("ret", pick_int(r)));
+    g.p.functions.push(gen_f(r));
+    return g.p;
+}
+
+CCAMMConfig config_of(int steps, int depth, int heap, int every) {
+    CCAMMConfig c = ccam_m_config(steps, depth, heap);
+    c.collect_every = every;
+    return c;
+}
+
+// The configurations every program runs under: plenty of room without and with collection,
+// a small heap guarantee (heap_exhausted, and collection at every second allocation), and a
+// small step and depth limit.
+List<CCAMMConfig> configs() {
+    List<CCAMMConfig> l = new List<CCAMMConfig>();
+    l.push(config_of(1500, 16, 65536, 0));
+    l.push(config_of(1500, 16, 65536, 1));
+    l.push(config_of(1500, 16, 400, 2));
+    l.push(config_of(1500, 16, 1200, 0));
+    l.push(config_of(40, 3, 65536, 3));
+    return l;
+}
+
+// Runs p under every configuration and prints each run; returns whether p validated.
+bool dump_program(string tag, CCAMMProgram p) {
+    CCAMMValidation v = ccam_m_validate(p);
+    if (let ok = v.validated) {
+        List<CCAMMConfig> cs = configs();
+        for (int c = 0; c < cs.len(); c += 1) {
+            CCAMMMachineResult mr = ccam_m_machine(ok, cs[c], ccam_m_input());
+            if (let m = mr.machine) {
+                ccam_m_run(m);
+                ccam_m_dump(tag + "." + int_to_str(c), m);
+            } else {
+                println(tag + "." + int_to_str(c) + " machine error " + mr.error);
+            }
+        }
+        return true;
+    }
+    println(tag + " invalid " + v.error + " " + int_to_str(v.function) + " " + int_to_str(v.pc));
+    return false;
+}
+
+export const int DIFF_PROGRAMS = 1000;
+
+test "v0.2-M evaluator differential: generated programs" {
+    Rng r = new Rng{x: 20261223};
+    int valid = 0;
+    for (int i = 0; i < DIFF_PROGRAMS; i += 1) {
+        if (dump_program("gen" + int_to_str(i), gen_program(r))) { valid += 1; }
+    }
+    println("generated " + int_to_str(DIFF_PROGRAMS) + " valid " + int_to_str(valid));
+    // The generator makes well-typed programs: nearly all must validate, or the test proves little.
+    assert(valid * 10 >= DIFF_PROGRAMS * 9);
+}
+
+test "v0.2-M evaluator differential: shared vector programs" {
+    assert(dump_program("factorial", factorial_program().p));
+    assert(dump_program("array", array_program().p));
+    assert(dump_program("bytes", bytes_program().p));
+    assert(dump_program("loop-drop", loop_program(60, false).p));
+    assert(dump_program("loop-keep", loop_program(60, true).p));
+}
