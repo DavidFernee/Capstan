@@ -84,6 +84,9 @@ def records(n, seed):
         out.append(bytes(doc))
     return out
 
+# Programs take their file through the launcher, which opens the directory it names (D1).
+LAUNCH = [sys.executable, "-I", "-S", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "bin", "capstan-launch")]
+
 def main():
     argv = sys.argv[1:]
     root = os.path.abspath(argv[0]) if argv and not argv[0].startswith("--") else \
@@ -115,7 +118,7 @@ def main():
         want = [expected(r) for r in recs]
         failed = False
         for name, prog in builds:
-            got = subprocess.run([prog, data], capture_output=True, text=True, timeout=600)
+            got = subprocess.run(LAUNCH + [prog, data], capture_output=True, text=True, timeout=600)
             lines = got.stdout.splitlines()
             if got.returncode != 0 or len(lines) != len(recs):
                 print("FAIL %s: exit %d, %d lines for %d records\n%s" % (name, got.returncode,
