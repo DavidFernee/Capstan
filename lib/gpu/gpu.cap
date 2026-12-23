@@ -1,0 +1,807 @@
+// The graphics library: pictures drawn by the machine's graphics card, from Capstan.
+//
+//     if (let c = host_gpu()) {
+//         Gpu g = gpu_open(c, 268435456);          // at most 256 MiB of the card's memory
+//         GpuMesh m = gpu_mesh(g, parts, corners, triangles);
+//         ...
+//     }
+//
+// This file is the only one that may call gpu_send(), gpu_receive() and gpu_status() (PRIV_GPU,
+// pinned by its text). A program holds Gpu, GpuMesh, GpuPicture, GpuDepth, GpuTarget and GpuProgram:
+// opaque values that only the functions below make. What a graphics interface usually leaves to
+// care is then not there to be written:
+//
+//   - a command of the wrong shape or length, or one the program made up      (CWE-20, CWE-77)
+//   - a handle that was guessed, freed, or belongs to another kind of thing    (CWE-416, CWE-843)
+//   - a triangle whose corner is past the end of the mesh                      (CWE-125)
+//   - a buffer or picture whose old contents could be read before it is filled (CWE-908)
+//   - shader text from outside, or a shader that loops for ever                (CWE-94, CWE-835)
+//   - more of the card's memory than was granted                               (CWE-770)
+//
+// Mesh and picture creation, filling and checking are one step; nothing is freed before the
+// connection closes; draws name their target, so there is no hidden state to get wrong.
+//
+// Mistakes the types cannot see (a mesh for another shader, a picture read while it is drawn to)
+// are found before anything is sent. The first one is kept in gpu_fault(), and from then on the
+// Gpu sends nothing at all.
+//
+// What the card sends back is Tainted, as anything from outside.
+//
+// The service is virglrenderer's test server, first version of its protocol: a process of its
+// own, so a fault in a graphics driver is not a fault in the Capstan program.
+
+// How one part of a corner is written.
+export enum GpuPart {
+    Floats4,        // four 32-bit floats (gpu_float): 4 words
+    Whole3,         // three whole numbers: 3 words
+    Signed2,        // two numbers from -1 to 1 in one word, 16 bits each
+    Share2,         // two numbers from 0 to 1 in one word, 16 bits each
+    Bytes4          // four numbers from 0 to 1 in one word, 8 bits each
+}
+
+export enum GpuLook {
+    Colour(GpuPicture picture),
+    Depth(GpuDepth picture)
+}
+
+export opaque struct Gpu {
+    GpuConnection to;
+    List<string> bytes;     // the 256 one-byte strings
+    List<string> out;       // the message being written
+    string part;
+    int count;              // words in it
+    List<string> cmd;       // commands not sent yet
+    string cmd_part;
+    int cmd_count;
+    int next;               // the next handle; none is used twice
+    int used;               // bytes of the card's memory charged
+    int limit;
+    bool asked;
+    string fault;
+    // What is set now, so that it is not said again.
+    int now_target;
+    int now_program;
+    int now_mesh;
+    int now_raster;
+    int now_depth;
+    int now_blend;
+    string now_looks;
+    // States every connection has.
+    List<int> rasters;      // plain, smooth edges, shadow
+    List<int> depths;       // drawn over all, nearest shows
+    List<int> blends;       // solid, see-through
+    int sampler;
+    int comparer;
+}
+
+export opaque struct GpuMesh {
+    Gpu gpu;
+    int corners;            // handles
+    int triangles;
+    int layout;
+    int stride;
+    int parts;
+    int corner_count;
+    int index_count;
+}
+
+export opaque struct GpuPicture {
+    Gpu gpu;
+    int res;
+    int surface;
+    int view;               // 0 for one with several samples a pixel
+    bool wide;
+    int width;
+    int height;
+    int samples;
+}
+
+export opaque struct GpuDepth {
+    Gpu gpu;
+    int res;
+    int surface;
+    int view;
+    int width;
+    int height;
+    int samples;
+}
+
+export opaque struct GpuTarget {
+    Gpu gpu;
+    int id;
+    int colour;             // surface and resource handles, 0 for none
+    int colour_res;
+    int depth;
+    int depth_res;
+    int width;
+    int height;
+    int samples;
+}
+
+export opaque struct GpuProgram {
+    Gpu gpu;
+    int id;
+    int corners;
+    int pixels;
+    int parts;
+    int corner_constants;
+    int pixel_constants;
+    List<bool> looks;
+}
+
+const int GPU_LARGEST_SIDE = 8192;
+const int GPU_LARGEST_MESH = 134217728;     // 128 MiB
+const int GPU_SMALLEST_CHARGE = 4096;       // every object costs the service something
+const int GPU_CHUNK = 1000000;
+const int GPU_RGBA8 = 67;
+const int GPU_HALF4 = 94;
+const int GPU_DEPTH = 21;
+
+// ---- words and messages -------------------------------------------------------------------
+void gpu_bad(Gpu g, string why) {
+    if (g.fault == "") { g.fault = why; }
+}
+
+string gpu_word(Gpu g, int v) { return g.bytes[v & 255] + g.bytes[(v >> 8) & 255] + g.bytes[(v >> 16) & 255] + g.bytes[(v >> 24) & 255]; }
+
+void gpu_say(Gpu g, int v) {
+    g.part += gpu_word(g, v);
+    g.count += 1;
+    if (g.part.len() >= 512) {
+        g.out.push(g.part);
+        g.part = "";
+    }
+}
+
+void gpu_order(Gpu g, int v) {
+    g.cmd_part += gpu_word(g, v);
+    g.cmd_count += 1;
+    if (g.cmd_part.len() >= 512) {
+        g.cmd.push(g.cmd_part);
+        g.cmd_part = "";
+    }
+}
+
+void gpu_send_text(Gpu g, string s) {
+    int at_ = 0;
+    while (at_ < s.len() && g.fault == "") {
+        int m = s.len() - at_;
+        if (m > GPU_CHUNK) { m = GPU_CHUNK; }
+        int r = gpu_send(g.to, s.slice(at_, at_ + m), 10000);
+        if (r != 0) { gpu_bad(g, "the graphics service stopped listening (" + int_to_str(r) + ")"); }
+        at_ += m;
+    }
+}
+
+void gpu_send_message(Gpu g) {
+    g.out.push(g.part);
+    string s = join(g.out, "");
+    g.out = new List<string>();
+    g.part = "";
+    g.count = 0;
+    gpu_send_text(g, s);
+}
+
+// The orders so far, as one message.
+void gpu_commit(Gpu g) {
+    if (g.cmd_count == 0) { return; }
+    g.cmd.push(g.cmd_part);
+    string s = join(g.cmd, "");
+    int n = g.cmd_count;
+    g.cmd = new List<string>();
+    g.cmd_part = "";
+    g.cmd_count = 0;
+    gpu_say(g, n);
+    gpu_say(g, 6);
+    gpu_send_message(g);
+    gpu_send_text(g, s);
+}
+
+void gpu_op(Gpu g, int op, int kind, int len) {
+    if (g.cmd_count > 200000) { gpu_commit(g); }
+    gpu_order(g, op | (kind << 8) | (len << 16));
+}
+
+int gpu_handle(Gpu g) {
+    int h = g.next;
+    g.next += 1;
+    return h;
+}
+
+// Charge n bytes against the limit before anything is made.
+bool gpu_charge(Gpu g, int n) {
+    int cost = n;
+    if (cost < GPU_SMALLEST_CHARGE) { cost = GPU_SMALLEST_CHARGE; }
+    if (cost > g.limit - g.used) {
+        gpu_bad(g, "more of the card's memory than this Gpu was opened with");
+        return false;
+    }
+    g.used += cost;
+    return true;
+}
+
+// Whether the owner of something is this Gpu (structs have no ==).
+bool gpu_own(Gpu g, Gpu owner, string what) {
+    g.asked = true;
+    bool same = owner.asked;
+    g.asked = false;
+    if (!same) { gpu_bad(g, "a " + what + " of another Gpu"); }
+    return same && g.fault == "";
+}
+
+// The bits of the 32-bit float nearest below n/d, for constants and Floats4 parts.
+export int gpu_float(int n, int d) {
+    if (n == 0 || d == 0) { return 0; }
+    int sign = 0;
+    int a = n;
+    int b = d;
+    if (a < 0) {
+        a = -a;
+        sign = 2147483648;
+    }
+    if (b < 0) {
+        b = -b;
+        sign = sign ^ 2147483648;
+    }
+    int up = 0;
+    while (a < 2305843009213693952) {
+        a = a << 1;
+        up += 1;
+    }
+    int m = a / b;
+    if (m == 0) { return sign; }
+    int top = 62;
+    while ((m >> top) == 0) { top -= 1; }
+    int f = 0;
+    if (top >= 23) { f = (m >> (top - 23)) & 8388607; } else { f = (m << (23 - top)) & 8388607; }
+    return sign | ((top - up + 127) << 23) | f;
+}
+
+int gpu_m(int thousandths) { return gpu_float(thousandths, 1000); }
+
+// ---- opening ------------------------------------------------------------------------------
+export Gpu gpu_open(GpuConnection to, int limit) {
+    List<string> bytes = new List<string>();
+    for (int i = 0; i < 256; i += 1) { bytes.push(char_str(i)); }
+    Gpu g = new Gpu{to: to, bytes: bytes, out: new List<string>(), part: "", count: 0, cmd: new List<string>(), cmd_part: "", cmd_count: 0,
+        next: 1, used: 0, limit: limit, asked: false, fault: "", now_target: 0, now_program: 0, now_mesh: 0, now_raster: 0,
+        now_depth: 0, now_blend: 0, now_looks: "", rasters: new List<int>(), depths: new List<int>(), blends: new List<int>(),
+        sampler: 0, comparer: 0};
+    string name = "capstan";
+    gpu_say(g, name.len() + 1);
+    gpu_say(g, 8);
+    gpu_send_message(g);
+    gpu_send_text(g, name + char_str(0));
+    gpu_op(g, 29, 0, 1);
+    gpu_order(g, 1);
+    gpu_op(g, 28, 0, 1);
+    gpu_order(g, 1);
+    int round = (1 << 1) | (1 << 29) | (1 << 30);
+    g.rasters.push(gpu_raster(g, round, 0, 0));
+    g.rasters.push(gpu_raster(g, round | (1 << 25), 0, 0));
+    g.rasters.push(gpu_raster(g, round | (1 << 20), 2000, 1600));
+    g.depths.push(gpu_depth_rule(g, 0));
+    g.depths.push(gpu_depth_rule(g, 1 | (1 << 1) | (3 << 2)));
+    g.blends.push(gpu_blend(g, 15 << 27));
+    g.blends.push(gpu_blend(g, 1 | (3 << 4) | (19 << 9) | (1 << 17) | (19 << 22) | (15 << 27)));
+    int edge = 2 | (2 << 3) | (2 << 6) | (1 << 9) | (2 << 11) | (1 << 13);
+    g.sampler = gpu_sampler(g, edge);
+    g.comparer = gpu_sampler(g, edge | (1 << 15) | (3 << 16));
+    return g;
+}
+
+int gpu_raster(Gpu g, int how, int units, int slope) {
+    int h = gpu_handle(g);
+    gpu_op(g, 1, 2, 9);
+    gpu_order(g, h);
+    gpu_order(g, how);
+    gpu_order(g, gpu_m(1000));
+    gpu_order(g, 0);
+    gpu_order(g, 0);
+    gpu_order(g, gpu_m(1000));
+    gpu_order(g, gpu_m(units));
+    gpu_order(g, gpu_m(slope));
+    gpu_order(g, 0);
+    return h;
+}
+
+int gpu_depth_rule(Gpu g, int how) {
+    int h = gpu_handle(g);
+    gpu_op(g, 1, 3, 5);
+    gpu_order(g, h);
+    gpu_order(g, how);
+    for (int i = 0; i < 3; i += 1) { gpu_order(g, 0); }
+    return h;
+}
+
+int gpu_blend(Gpu g, int how) {
+    int h = gpu_handle(g);
+    gpu_op(g, 1, 1, 11);
+    gpu_order(g, h);
+    gpu_order(g, 0);
+    gpu_order(g, 0);
+    for (int i = 0; i < 8; i += 1) { gpu_order(g, how); }
+    return h;
+}
+
+int gpu_sampler(Gpu g, int how) {
+    int h = gpu_handle(g);
+    gpu_op(g, 1, 7, 9);
+    gpu_order(g, h);
+    gpu_order(g, how);
+    for (int i = 0; i < 7; i += 1) { gpu_order(g, 0); }
+    return h;
+}
+
+// "" while all is well, or the first thing that went wrong. After it, nothing is sent.
+export string gpu_fault(Gpu g) { return g.fault; }
+
+// Bytes of the card's memory charged so far.
+export int gpu_used(Gpu g) { return g.used; }
+
+int gpu_resource(Gpu g, int kind, int format, int use_, int w, int h, int samples) {
+    int r = gpu_handle(g);
+    gpu_say(g, 10);
+    gpu_say(g, 2);
+    gpu_say(g, r);
+    gpu_say(g, kind);
+    gpu_say(g, format);
+    gpu_say(g, use_);
+    gpu_say(g, w);
+    gpu_say(g, h);
+    gpu_say(g, 1);
+    gpu_say(g, 1);
+    gpu_say(g, 0);
+    if (samples > 1) { gpu_say(g, samples); } else { gpu_say(g, 0); }
+    gpu_send_message(g);
+    return r;
+}
+
+// ---- meshes -------------------------------------------------------------------------------
+int part_words(GpuPart p) {
+    match (p) {
+        case Floats4 { return 4; }
+        case Whole3 { return 3; }
+        case Signed2 { return 1; }
+        case Share2 { return 1; }
+        case Bytes4 { return 1; }
+    }
+}
+
+int part_format(GpuPart p) {
+    match (p) {
+        case Floats4 { return 31; }
+        case Whole3 { return 46; }
+        case Signed2 { return 57; }
+        case Share2 { return 49; }
+        case Bytes4 { return 67; }
+    }
+}
+
+// Triangles: what a corner is made of, the corners' words in order, and three corners for each
+// triangle. Made, filled and checked together: there is no empty mesh and no way to change one.
+export GpuMesh gpu_mesh(Gpu g, List<GpuPart> parts, List<int> corners, List<int> triangles) {
+    int words = 0;
+    for (int i = 0; i < parts.len(); i += 1) { words += part_words(parts[i]); }
+    GpuMesh m = new GpuMesh{gpu: g, corners: 0, triangles: 0, layout: 0, stride: words * 4, parts: parts.len(), corner_count: 0, index_count: triangles.len()};
+    if (parts.len() < 1 || parts.len() > 8) {
+        gpu_bad(g, "a corner has 1 to 8 parts");
+        return m;
+    }
+    if (corners.len() == 0 || corners.len() % words != 0) {
+        gpu_bad(g, "the corners are not whole");
+        return m;
+    }
+    if (triangles.len() == 0 || triangles.len() % 3 != 0) {
+        gpu_bad(g, "the triangles are not whole");
+        return m;
+    }
+    if (corners.len() > GPU_LARGEST_MESH / 4 || triangles.len() > GPU_LARGEST_MESH / 4) {
+        gpu_bad(g, "a mesh of more than 128 MiB");
+        return m;
+    }
+    m.corner_count = corners.len() / words;
+    for (int i = 0; i < triangles.len(); i += 1) {
+        if (triangles[i] < 0 || triangles[i] >= m.corner_count) {
+            gpu_bad(g, "a triangle with corner " + int_to_str(triangles[i]) + " of " + int_to_str(m.corner_count));
+            return m;
+        }
+    }
+    if (g.fault != "" || !gpu_charge(g, (corners.len() + triangles.len()) * 4)) { return m; }
+    m.corners = gpu_filled(g, 16, corners);
+    m.triangles = gpu_filled(g, 32, triangles);
+    m.layout = gpu_handle(g);
+    gpu_op(g, 1, 5, parts.len() * 4 + 1);
+    gpu_order(g, m.layout);
+    int at_ = 0;
+    for (int i = 0; i < parts.len(); i += 1) {
+        gpu_order(g, at_);
+        gpu_order(g, 0);
+        gpu_order(g, 0);
+        gpu_order(g, part_format(parts[i]));
+        at_ += part_words(parts[i]) * 4;
+    }
+    return m;
+}
+
+int gpu_filled(Gpu g, int use_, List<int> words) {
+    int n = words.len();
+    int r = gpu_resource(g, 0, 64, use_, n * 4, 1, 1);
+    gpu_say(g, 11 + n);
+    gpu_say(g, 5);
+    gpu_say(g, r);
+    for (int i = 0; i < 6; i += 1) { gpu_say(g, 0); }
+    gpu_say(g, n * 4);
+    gpu_say(g, 1);
+    gpu_say(g, 1);
+    gpu_say(g, n * 4);
+    for (int i = 0; i < n; i += 1) { gpu_say(g, words[i]); }
+    gpu_send_message(g);
+    return r;
+}
+
+// ---- pictures -----------------------------------------------------------------------------
+bool gpu_size_ok(Gpu g, int w, int h, int samples) {
+    if (w < 1 || h < 1 || w > GPU_LARGEST_SIDE || h > GPU_LARGEST_SIDE) { gpu_bad(g, "a picture is 1 to 8192 pixels a side"); }
+    if (samples != 1 && samples != 4) { gpu_bad(g, "a pixel has 1 or 4 samples"); }
+    return g.fault == "";
+}
+
+int gpu_surface(Gpu g, int res, int format) {
+    int h = gpu_handle(g);
+    gpu_op(g, 1, 8, 5);
+    gpu_order(g, h);
+    gpu_order(g, res);
+    gpu_order(g, format);
+    gpu_order(g, 0);
+    gpu_order(g, 0);
+    return h;
+}
+
+int gpu_view(Gpu g, int res, int format) {
+    int h = gpu_handle(g);
+    gpu_op(g, 1, 6, 6);
+    gpu_order(g, h);
+    gpu_order(g, res);
+    gpu_order(g, format);
+    gpu_order(g, 0);
+    gpu_order(g, 0);
+    gpu_order(g, (1 << 3) | (2 << 6) | (3 << 9));
+    return h;
+}
+
+// A black picture. wide: numbers past 1 are kept (half floats), for light before it is a colour.
+// samples: 4 for smooth edges, to be brought together with gpu_resolve().
+export GpuPicture gpu_picture(Gpu g, int w, int h, bool wide, int samples) {
+    GpuPicture p = new GpuPicture{gpu: g, res: 0, surface: 0, view: 0, wide: wide, width: w, height: h, samples: samples};
+    if (!gpu_size_ok(g, w, h, samples)) { return p; }
+    int each = 4;
+    if (wide) { each = 8; }
+    if (!gpu_charge(g, w * h * each * samples)) { return p; }
+    p.res = gpu_resource(g, 2, picture_format(p), 2 | 8, w, h, samples);
+    p.surface = gpu_surface(g, p.res, picture_format(p));
+    if (samples == 1) { p.view = gpu_view(g, p.res, picture_format(p)); }
+    gpu_clear(g, gpu_target(g, p), 0, 0, 0);
+    return p;
+}
+
+int picture_format(GpuPicture p) {
+    if (p.wide) { return GPU_HALF4; }
+    return GPU_RGBA8;
+}
+
+// How far off the nearest thing at each pixel is; everything is as far as can be to begin with.
+export GpuDepth gpu_depth_picture(Gpu g, int w, int h, int samples) {
+    GpuDepth d = new GpuDepth{gpu: g, res: 0, surface: 0, view: 0, width: w, height: h, samples: samples};
+    if (!gpu_size_ok(g, w, h, samples) || !gpu_charge(g, w * h * 4 * samples)) { return d; }
+    d.res = gpu_resource(g, 2, GPU_DEPTH, 1 | 8, w, h, samples);
+    d.surface = gpu_surface(g, d.res, GPU_DEPTH);
+    if (samples == 1) { d.view = gpu_view(g, d.res, GPU_DEPTH); }
+    gpu_clear(g, gpu_shadow_target(g, d), 0, 0, 0);
+    return d;
+}
+
+// ---- targets: where drawing goes ----------------------------------------------------------
+export GpuTarget gpu_target(Gpu g, GpuPicture p) {
+    GpuTarget t = target_new(g, p.width, p.height, p.samples);
+    if (gpu_own(g, p.gpu, "picture")) {
+        t.colour = p.surface;
+        t.colour_res = p.res;
+    }
+    return t;
+}
+
+export GpuTarget gpu_deep_target(Gpu g, GpuPicture p, GpuDepth d) {
+    GpuTarget t = gpu_target(g, p);
+    if (p.width != d.width || p.height != d.height || p.samples != d.samples) { gpu_bad(g, "a picture and a depth picture of different sizes"); }
+    if (gpu_own(g, d.gpu, "depth picture")) {
+        t.depth = d.surface;
+        t.depth_res = d.res;
+    }
+    return t;
+}
+
+// Depth alone, drawn a little behind itself, as shadows want.
+export GpuTarget gpu_shadow_target(Gpu g, GpuDepth d) {
+    GpuTarget t = target_new(g, d.width, d.height, d.samples);
+    if (gpu_own(g, d.gpu, "depth picture")) {
+        t.depth = d.surface;
+        t.depth_res = d.res;
+    }
+    return t;
+}
+
+GpuTarget target_new(Gpu g, int w, int h, int samples) {
+    return new GpuTarget{gpu: g, id: gpu_handle(g), colour: 0, colour_res: 0, depth: 0, depth_res: 0, width: w, height: h, samples: samples};
+}
+
+void gpu_aim(Gpu g, GpuTarget t) {
+    if (g.now_target == t.id) { return; }
+    g.now_target = t.id;
+    if (t.colour != 0) {
+        gpu_op(g, 5, 0, 3);
+        gpu_order(g, 1);
+        gpu_order(g, t.depth);
+        gpu_order(g, t.colour);
+    } else {
+        gpu_op(g, 5, 0, 2);
+        gpu_order(g, 0);
+        gpu_order(g, t.depth);
+    }
+    // The first row of a picture is its top.
+    gpu_op(g, 4, 0, 7);
+    gpu_order(g, 0);
+    gpu_order(g, gpu_m(t.width * 500));
+    gpu_order(g, gpu_m(-t.height * 500));
+    gpu_order(g, gpu_m(500));
+    gpu_order(g, gpu_m(t.width * 500));
+    gpu_order(g, gpu_m(t.height * 500));
+    gpu_order(g, gpu_m(500));
+}
+
+// One colour all over, in thousandths, and nothing near.
+export void gpu_clear(Gpu g, GpuTarget t, int red, int green, int blue) {
+    if (!gpu_own(g, t.gpu, "target")) { return; }
+    gpu_aim(g, t);
+    int what = 0;
+    if (t.depth != 0) { what = 1; }
+    if (t.colour != 0) { what = what | 4; }
+    gpu_op(g, 7, 0, 8);
+    gpu_order(g, what);
+    gpu_order(g, gpu_m(red));
+    gpu_order(g, gpu_m(green));
+    gpu_order(g, gpu_m(blue));
+    gpu_order(g, gpu_m(1000));
+    gpu_order(g, 0);
+    gpu_order(g, 1072693248);       // 1.0 as a 64-bit float, upper half
+    gpu_order(g, 0);
+}
+
+// ---- programs -----------------------------------------------------------------------------
+// Two shaders that fit: the pixels take in exactly what the corners carry.
+export GpuProgram gpu_program(Gpu g, Shade corners, Shade pixels) {
+    GpuProgram p = new GpuProgram{gpu: g, id: gpu_handle(g), corners: 0, pixels: 0, parts: shade_inputs(corners),
+        corner_constants: shade_constants(corners), pixel_constants: shade_constants(pixels), looks: shade_looks(pixels)};
+    if (shade_for_pixels(corners) || !shade_for_pixels(pixels)) { gpu_bad(g, "a program is a shader for corners, then one for pixels"); }
+    if (shade_fault(corners) != "") { gpu_bad(g, "corners: " + shade_fault(corners)); }
+    if (shade_fault(pixels) != "") { gpu_bad(g, "pixels: " + shade_fault(pixels)); }
+    if (shade_carries(corners) != shade_inputs(pixels)) { gpu_bad(g, "the pixels do not take in what the corners carry"); }
+    if (g.fault != "") { return p; }
+    p.corners = gpu_shader(g, 0, shade_text(corners));
+    p.pixels = gpu_shader(g, 1, shade_text(pixels));
+    return p;
+}
+
+int gpu_shader(Gpu g, int stage, string text) {
+    int n = (text.len() + 4) / 4;
+    if (n > 65000) { gpu_bad(g, "a shader too long for the service"); }
+    if (g.fault != "" || !gpu_charge(g, text.len())) { return 0; }
+    int h = gpu_handle(g);
+    gpu_op(g, 1, 4, 5 + n);
+    gpu_order(g, h);
+    gpu_order(g, stage);
+    gpu_order(g, text.len() + 1);
+    gpu_order(g, 300 + text.len() / 3);
+    gpu_order(g, 0);
+    for (int i = 0; i <= text.len(); i += 4) {
+        int v = 0;
+        for (int k = 0; k < 4; k += 1) {
+            if (i + k < text.len()) { v = v | (text.at(i + k) << (8 * k)); }
+        }
+        gpu_order(g, v);
+    }
+    return h;
+}
+
+// ---- drawing ------------------------------------------------------------------------------
+void gpu_bind(Gpu g, int kind, int h) {
+    gpu_op(g, 2, kind, 1);
+    gpu_order(g, h);
+}
+
+void gpu_constants(Gpu g, int stage, List<int> v) {
+    if (v.len() == 0) { return; }
+    gpu_op(g, 12, 0, v.len() + 2);
+    gpu_order(g, stage);
+    gpu_order(g, 0);
+    for (int i = 0; i < v.len(); i += 1) { gpu_order(g, v[i]); }
+}
+
+// The view of picture i, or 0 if it may not be looked at here.
+int gpu_looked_at(Gpu g, GpuTarget t, GpuLook k, bool depth) {
+    int res = 0;
+    int view = 0;
+    bool deep = false;
+    match (k) {
+        case Colour(p) {
+            if (!gpu_own(g, p.gpu, "picture")) { return 0; }
+            res = p.res;
+            view = p.view;
+        }
+        case Depth(d) {
+            if (!gpu_own(g, d.gpu, "depth picture")) { return 0; }
+            res = d.res;
+            view = d.view;
+            deep = true;
+        }
+    }
+    if (deep && !depth) { gpu_bad(g, "a depth picture where the shader looks at a colour"); }
+    if (!deep && depth) { gpu_bad(g, "a colour picture where the shader compares depth"); }
+    if (view == 0) { gpu_bad(g, "a picture with several samples a pixel cannot be looked at; gpu_resolve() it first"); }
+    if (res == t.colour_res || res == t.depth_res) { gpu_bad(g, "a picture looked at while it is drawn to"); }
+    return view;
+}
+
+// Draw a mesh. Constants are gpu_float() words, four for each constant the shaders declared.
+// nearest: hidden by, and hides, what the target's depth picture says. blended: the fourth part
+// of the colour says how much of it shows.
+export void gpu_draw(Gpu g, GpuTarget t, GpuProgram p, GpuMesh m, List<int> corner_constants, List<int> pixel_constants, List<GpuLook> looks, bool nearest, bool blended) {
+    if (!gpu_own(g, t.gpu, "target") || !gpu_own(g, p.gpu, "program") || !gpu_own(g, m.gpu, "mesh")) { return; }
+    if (m.parts != p.parts) { gpu_bad(g, "a mesh whose corners are not what the program takes in"); }
+    if (corner_constants.len() != p.corner_constants * 4 || pixel_constants.len() != p.pixel_constants * 4) {
+        gpu_bad(g, "constants that are not those the program declared");
+    }
+    if (looks.len() != p.looks.len()) { gpu_bad(g, "pictures that are not those the program declared"); }
+    if (g.fault != "") { return; }
+    List<int> views = new List<int>();
+    string named = "";
+    for (int i = 0; i < looks.len(); i += 1) {
+        int v = gpu_looked_at(g, t, looks[i], p.looks[i]);
+        if (g.fault != "") { return; }
+        views.push(v);
+        named += int_to_str(v) + " ";
+    }
+    gpu_aim(g, t);
+    int raster = g.rasters[0];
+    if (t.samples > 1) { raster = g.rasters[1]; }
+    if (t.colour == 0) { raster = g.rasters[2]; }
+    if (raster != g.now_raster) {
+        gpu_bind(g, 2, raster);
+        g.now_raster = raster;
+    }
+    int depth = g.depths[0];
+    if (nearest) { depth = g.depths[1]; }
+    if (depth != g.now_depth) {
+        gpu_bind(g, 3, depth);
+        g.now_depth = depth;
+    }
+    int blend = g.blends[0];
+    if (blended) { blend = g.blends[1]; }
+    if (blend != g.now_blend) {
+        gpu_bind(g, 1, blend);
+        g.now_blend = blend;
+    }
+    if (p.id != g.now_program) {
+        gpu_op(g, 31, 0, 2);
+        gpu_order(g, p.corners);
+        gpu_order(g, 0);
+        gpu_op(g, 31, 0, 2);
+        gpu_order(g, p.pixels);
+        gpu_order(g, 1);
+        g.now_program = p.id;
+    }
+    if (m.corners != g.now_mesh) {
+        gpu_bind(g, 5, m.layout);
+        gpu_op(g, 6, 0, 3);
+        gpu_order(g, m.stride);
+        gpu_order(g, 0);
+        gpu_order(g, m.corners);
+        gpu_op(g, 11, 0, 3);
+        gpu_order(g, m.triangles);
+        gpu_order(g, 4);
+        gpu_order(g, 0);
+        g.now_mesh = m.corners;
+    }
+    if (named != g.now_looks) {
+        if (views.len() > 0) {
+            gpu_op(g, 10, 0, 2 + views.len());
+            gpu_order(g, 1);
+            gpu_order(g, 0);
+            for (int i = 0; i < views.len(); i += 1) { gpu_order(g, views[i]); }
+            gpu_op(g, 18, 0, 2 + views.len());
+            gpu_order(g, 1);
+            gpu_order(g, 0);
+            for (int i = 0; i < views.len(); i += 1) {
+                if (p.looks[i]) { gpu_order(g, g.comparer); } else { gpu_order(g, g.sampler); }
+            }
+        }
+        g.now_looks = named;
+    }
+    gpu_constants(g, 0, corner_constants);
+    gpu_constants(g, 1, pixel_constants);
+    gpu_op(g, 8, 0, 12);
+    gpu_order(g, 0);
+    gpu_order(g, m.index_count);
+    gpu_order(g, 4);
+    gpu_order(g, 1);
+    gpu_order(g, 1);
+    for (int i = 0; i < 5; i += 1) { gpu_order(g, 0); }
+    gpu_order(g, m.corner_count - 1);
+    gpu_order(g, 0);
+}
+
+// Bring the samples of each pixel together, into a picture of the same size and kind.
+export void gpu_resolve(Gpu g, GpuPicture from, GpuPicture to) {
+    if (!gpu_own(g, from.gpu, "picture") || !gpu_own(g, to.gpu, "picture")) { return; }
+    if (from.width != to.width || from.height != to.height || from.wide != to.wide) { gpu_bad(g, "pictures of different sizes or kinds"); }
+    if (to.samples != 1 || from.res == to.res) { gpu_bad(g, "samples are brought together into another picture, of one sample a pixel"); }
+    if (g.fault != "") { return; }
+    gpu_op(g, 16, 0, 21);
+    gpu_order(g, 15);
+    gpu_order(g, 0);
+    gpu_order(g, 0);
+    gpu_blit_side(g, to);
+    gpu_blit_side(g, from);
+}
+
+void gpu_blit_side(Gpu g, GpuPicture p) {
+    gpu_order(g, p.res);
+    gpu_order(g, 0);
+    gpu_order(g, picture_format(p));
+    for (int i = 0; i < 3; i += 1) { gpu_order(g, 0); }
+    gpu_order(g, p.width);
+    gpu_order(g, p.height);
+    gpu_order(g, 1);
+}
+
+// The picture as it stands, top row first, four bytes a pixel, waiting up to `seconds` for the
+// drawing to be done. Exactly width x height x 4 bytes in all, or none.
+export List<Tainted>? gpu_read(Gpu g, GpuPicture p, int seconds) {
+    if (!gpu_own(g, p.gpu, "picture")) { return none; }
+    if (p.wide || p.samples != 1) { gpu_bad(g, "only a picture of plain colours, one sample a pixel, is read back"); }
+    if (g.fault != "") { return none; }
+    gpu_commit(g);
+    int n = p.width * p.height * 4;
+    gpu_say(g, 11);
+    gpu_say(g, 4);
+    gpu_say(g, p.res);
+    gpu_say(g, 0);
+    gpu_say(g, p.width * 4);
+    for (int i = 0; i < 4; i += 1) { gpu_say(g, 0); }
+    gpu_say(g, p.width);
+    gpu_say(g, p.height);
+    gpu_say(g, 1);
+    gpu_say(g, n);
+    gpu_send_message(g);
+    List<Tainted> got = new List<Tainted>();
+    int have = 0;
+    int waits = 0;
+    while (have < n && g.fault == "") {
+        int m = n - have;
+        if (m > GPU_CHUNK) { m = GPU_CHUNK; }
+        if (let s = gpu_receive(g.to, m, 1000)) {
+            if (s.len() == 0) {
+                waits += 1;
+                if (waits > seconds) { gpu_bad(g, "the graphics service did not answer in time"); }
+            } else {
+                waits = 0;
+                got.push(s);
+                have += s.len();
+            }
+        } else {
+            gpu_bad(g, "the graphics service closed the connection (" + int_to_str(gpu_status(g.to)) + ")");
+        }
+    }
+    if (g.fault != "") { return none; }
+    return got;
+}

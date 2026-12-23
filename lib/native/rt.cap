@@ -3190,11 +3190,8 @@ string? rt_wall_clock_read(RtHost h) {
     return int_to_str(now);
 }
 
-RtHost? rt_host_display() {
-    string name = "wayland-0";
-    if (let n = rt_env("WAYLAND_DISPLAY")) {
-        if (n.len() > 0) { name = n; }
-    }
+// cap_host_unix: a socket at an absolute path, or by name in $XDG_RUNTIME_DIR.
+RtHost? rt_host_unix(string name, int kind) {
     string path = name;
     if (name.at(0) != 47) {
         if (let dir = rt_env("XDG_RUNTIME_DIR")) {
@@ -3218,9 +3215,29 @@ RtHost? rt_host_display() {
         rt_close(fd);
         return none;
     }
-    RtHost h = rt_host_new(RT_HK_DISPLAY);
+    RtHost h = rt_host_new(kind);
     h.fd = fd;
     return h;
+}
+
+RtHost? rt_host_display() {
+    string name = "wayland-0";
+    if (let n = rt_env("WAYLAND_DISPLAY")) {
+        if (n.len() > 0) { name = n; }
+    }
+    return rt_host_unix(name, RT_HK_DISPLAY);
+}
+
+const int RT_HK_GPU = 16;
+
+// cap_host_gpu: none in a set-user-ID or set-group-ID process.
+RtHost? rt_host_gpu() {
+    if (rt_net_secure_process()) { return none; }
+    string name = "capstan-gpu-0";
+    if (let n = rt_env("CAPSTAN_GPU")) {
+        if (n.len() > 0) { name = n; }
+    }
+    return rt_host_unix(name, RT_HK_GPU);
 }
 
 // cap_host_wait: 1 when ready, or a negative HostError.
@@ -3247,8 +3264,7 @@ int rt_host_deadline(int timeout_ms) {
 }
 
 // cap_display_send: every byte, or a poisoned connection.
-int rt_display_send(RtHost c, string data, RtHost? shm, int timeout_ms) {
-    rt_host_kind(c, RT_HK_DISPLAY);
+int rt_host_send_all(RtHost c, string data, RtHost? shm, int timeout_ms) {
     if (c.status != 0) { return c.status; }
     int sendfd = -1;
     if (let m = shm) {
@@ -3294,8 +3310,7 @@ int rt_le_word(string s, int at) {
 }
 
 // cap_display_receive.
-string? rt_display_receive(RtHost c, int max_bytes, int timeout_ms) {
-    rt_host_kind(c, RT_HK_DISPLAY);
+string? rt_host_receive_some(RtHost c, int max_bytes, int timeout_ms) {
     if (c.status != 0) { return none; }
     if (max_bytes <= 0 || max_bytes > 1048576) {
         rt_host_poison(c, RT_HE_LIMIT_EXCEEDED);
@@ -3352,6 +3367,32 @@ string? rt_display_receive(RtHost c, int max_bytes, int timeout_ms) {
         }
         return got.slice(160, 160 + r);
     }
+}
+
+int rt_display_send(RtHost c, string data, RtHost? shm, int timeout_ms) {
+    rt_host_kind(c, RT_HK_DISPLAY);
+    return rt_host_send_all(c, data, shm, timeout_ms);
+}
+
+string? rt_display_receive(RtHost c, int max_bytes, int timeout_ms) {
+    rt_host_kind(c, RT_HK_DISPLAY);
+    return rt_host_receive_some(c, max_bytes, timeout_ms);
+}
+
+// cap_gpu_send, cap_gpu_receive, cap_gpu_status: for the graphics library only.
+int rt_gpu_send(RtHost c, string data, int timeout_ms) {
+    rt_host_kind(c, RT_HK_GPU);
+    return rt_host_send_all(c, data, none, timeout_ms);
+}
+
+string? rt_gpu_receive(RtHost c, int max_bytes, int timeout_ms) {
+    rt_host_kind(c, RT_HK_GPU);
+    return rt_host_receive_some(c, max_bytes, timeout_ms);
+}
+
+int rt_gpu_status(RtHost c) {
+    rt_host_kind(c, RT_HK_GPU);
+    return c.status;
 }
 
 int rt_display_status(RtHost c) {

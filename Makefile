@@ -120,6 +120,11 @@ PRIV_DEPENDENCIES = lib/shroud/color.cap \
 PRIV_NET_RECEIVE = lib/net/address.cap lib/net/net_errors.cap lib/net/sealed.cap
 PRIV_NET_RECEIVE_TESTS = tests/net/tcp4_client.cap tests/net/tcp_client.cap tests/net/udp_client.cap \
                   tests/net/tcp_client_ipv4.cap tests/net/udp_client_ipv4.cap
+# gpu_send(), gpu_receive() and gpu_status() (raw commands to the graphics service) belong to the
+# graphics library, pinned by content with the same closure rule. Programs use its opaque types.
+PRIV_GPU = lib/gpu/gpu.cap
+# What that library runs: pinned, with no privilege of its own.
+PRIV_GPU_DEPENDENCIES = lib/gpu/shader.cap
 # The files that may reach Seachest's internals, pinned by content (compiler/checker.cap,
 # seachest_internals_granted): the compiler modules that call sc_sha256 (a production privilege),
 # and Seachest's own tests that need its internals, its test services or its clock and jitter
@@ -180,11 +185,11 @@ RT       = runtime/capstan_rt.h runtime/capstan_gc.h
 # tests/run.sh does so itself.
 all: bootstrap fmt lsp $(CCAM_PINS)
 
-$(PRIV_TABLE): Makefile tools/privileged_table.py $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT) $(PRIV_SEACHEST_COMPILER) $(PRIV_DEPENDENCIES) $(PRIV_NET_RECEIVE)
+$(PRIV_TABLE): Makefile tools/privileged_table.py $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) $(PRIV_FILE_BYTES) $(PRIV_JSON_TEXT) $(PRIV_SEACHEST_COMPILER) $(PRIV_DEPENDENCIES) $(PRIV_NET_RECEIVE) $(PRIV_GPU) $(PRIV_GPU_DEPENDENCIES)
 	@mkdir -p build
 	python3 -I tools/privileged_table.py $@ --compiler $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) --file-bytes $(PRIV_FILE_BYTES) --json-text $(PRIV_JSON_TEXT) \
 	    --seachest-compiler $(PRIV_SEACHEST_COMPILER) \
-	    --dependencies $(PRIV_DEPENDENCIES) --net-receive $(PRIV_NET_RECEIVE) --ccam-out $(CCAM_PINS)
+	    --dependencies $(PRIV_DEPENDENCIES) $(PRIV_GPU_DEPENDENCIES) --net-receive $(PRIV_NET_RECEIVE) --gpu $(PRIV_GPU) --ccam-out $(CCAM_PINS)
 
 # Written as a side output of PRIV_TABLE's rule; if it is missing, that rule runs again.
 $(CCAM_PINS): $(PRIV_TABLE)
@@ -203,7 +208,7 @@ $(PRIV_TABLE_TEST): Makefile tools/privileged_table.py tests/privileged-test-mod
 	python3 -I tools/privileged_table.py $@ --compiler $(PRIV_COMPILER) $(PRIV_COMPILER_TEST) --file-bytes $(PRIV_FILE_BYTES) --json-text $(PRIV_JSON_TEXT) \
 	    --seachest-compiler $(PRIV_SEACHEST_COMPILER) --seachest-tests $(PRIV_SEACHEST_TESTS) \
 	    --seachest-test-services $(PRIV_SEACHEST_TEST_SERVICES) \
-	    --dependencies $(PRIV_DEPENDENCIES) $(PRIV_SEACHEST_TEST_DEPENDENCIES) --net-receive $(PRIV_NET_RECEIVE) \
+	    --dependencies $(PRIV_DEPENDENCIES) $(PRIV_GPU_DEPENDENCIES) $(PRIV_SEACHEST_TEST_DEPENDENCIES) --net-receive $(PRIV_NET_RECEIVE) --gpu $(PRIV_GPU) \
 	    --net-receive-tests $(PRIV_NET_RECEIVE_TESTS) --test-modules $(PRIV_TEST_MODULES) \
 	    --ccam-out $(CCAM_PINS_TEST) --ccam-test-toolchain
 

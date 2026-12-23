@@ -204,7 +204,8 @@ class CompilerSourceListTests(unittest.TestCase):
         args = []
         for flag, var in (("--compiler", "PRIV_COMPILER"), ("--compiler", "PRIV_COMPILER_TEST"), ("--file-bytes", "PRIV_FILE_BYTES"),
                           ("--json-text", "PRIV_JSON_TEXT"), ("--seachest-compiler", "PRIV_SEACHEST_COMPILER"),
-                          ("--dependencies", "PRIV_DEPENDENCIES"), ("--net-receive", "PRIV_NET_RECEIVE")):
+                          ("--dependencies", "PRIV_DEPENDENCIES"), ("--net-receive", "PRIV_NET_RECEIVE"),
+                          ("--gpu", "PRIV_GPU"), ("--dependencies", "PRIV_GPU_DEPENDENCIES")):
             files = self.makefile_variable(var)
             for f in files:
                 self.assertTrue(os.path.isfile(os.path.join(runner.ROOT, f)), f"{var} names {f}, which does not exist")
