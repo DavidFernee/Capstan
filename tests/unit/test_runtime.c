@@ -2660,6 +2660,24 @@ static void test_gc_generational_policy(void) {
 }
 
 
+/* What a child writes to the pipe, read to its end (the child exits); the buffer keeps the first
+   size - 1 bytes.
+   One read is not enough: musl writes an unbuffered stderr's fprintf in several pieces, and a
+   parent that closes the pipe after the first would cut the message and kill the child with
+   SIGPIPE on its next piece. */
+static void read_child_output(int fd, char *buf, size_t size) {
+    size_t got = 0;
+    for (;;) {
+        char spill[256];   /* past the buffer: read and dropped, so the child never blocks */
+        int full = got >= size - 1;
+        ssize_t n = full ? read(fd, spill, sizeof spill) : read(fd, buf + got, size - 1 - got);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) break;
+        if (!full) got += (size_t)n;
+    }
+    buf[got] = 0;
+}
+
 /* CAPSTAN_GC_VERIFY (runtime/capstan_gc.h): a freed block is poisoned and never reused, and a
    write to it after it is freed stops the program (CWE-416) at the next collection. Run in a
    child, since the stop ends the process; the child turns the mode on as cap_gc_init does and
@@ -2722,9 +2740,8 @@ static void test_gc_quarantine(void) {
     }
     close(err[1]);
     char buf[512];
-    ssize_t n = read(err[0], buf, sizeof buf - 1);
+    read_child_output(err[0], buf, sizeof buf);
     close(err[0]);
-    buf[n > 0 ? n : 0] = 0;
     int st = 0;
     CHECK(pid > 0 && waitpid(pid, &st, 0) == pid);
     CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 101 && strstr(buf, "CWE-416") && strstr(buf, "CAPSTAN_GC_VERIFY"));
@@ -2777,9 +2794,8 @@ static void test_gc_quarantine_stress(void) {
         }
         close(err[1]);
         char buf[512];
-        ssize_t n = read(err[0], buf, sizeof buf - 1);
+        read_child_output(err[0], buf, sizeof buf);
         close(err[0]);
-        buf[n > 0 ? n : 0] = 0;
         int st = 0;
         CHECK(pid > 0 && waitpid(pid, &st, 0) == pid);
         CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 101 && strstr(buf, "CWE-416") && strstr(buf, "CAPSTAN_GC_VERIFY"));
