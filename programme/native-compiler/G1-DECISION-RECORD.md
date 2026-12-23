@@ -13,6 +13,15 @@
 - **Independent review:** GPT, of this pull request and the candidate commit (exit criterion 5); its
   findings and their triage are added below before David decides.
 
+## 0. Scope (GPT review H05)
+
+G1 freezes the **scalar v0.1 interfaces** I01–I07 of the native-compiler programme, at v0.1.0. It
+does **not** assure the managed CCAM v0.2-M compiler programme (the migration plan's steps 2 and 3):
+v0.2-M's profile, validator and evaluator are on `main`, but no G1 contract covers them, and
+accepting G1 implies nothing about them. Where a contract cites v0.2-M (I04's heap envelope, I05's
+labels, I07's field kinds), the citation is a reference model or a later version, not a frozen
+v0.2-M interface. v0.2-M receives its own contracts and gate.
+
 ## 1. Exit criteria (`G1-ACTION-PLAN.md` §7)
 
 | # | Criterion | Position |
@@ -97,6 +106,19 @@ it is a G2 obligation that blocks the G2 gate.
   since 9 December. *Recommended:* accept the updated lists as v0.1.0's, with NetAddress stated as data, not an
   authority (no value of it grants a connection).
 
+- **G1-C3, revised question (GPT B04).** GPT asks that the fix keep CCAM's signed 64-bit result.
+  The direct route's `main` value is not a process status: it is CCAM's Halt value, written whole to
+  the record, and the process exits 0, so nothing is narrowed. Two consistent readings of C3:
+  (i) as decided, the checker refuses an out-of-range literal status from `main` on every route,
+  including the direct route, which then cannot express a Halt value outside 0..255 from `main`
+  (the CCAM tests would return such values from another function, and C12 adds the trap); or
+  (ii) the rule binds every route that turns `main`'s value into a process status, and none of those
+  narrows without the check; the direct route makes no process status, keeps the full signed 64-bit
+  Halt value, and is a test-toolchain evidence route only (G1-C5), so C12 is withdrawn. Both make
+  silent narrowing (CWE-681) inexpressible on every route. *Recommended:* (ii), which keeps CCAM's
+  result semantics and the existing vectors, with I01 stating that the direct route is not a
+  process-status route and that `capstan build`, `capstan native` and every release route apply the
+  rule.
 - **G1-C12. The exit-status rule on the record route (from applying G1-C3).** In record mode
   `main`'s value is written into the record and the process exits 0, so a computed status of 256 is
   reported as Halt(256) rather than stopping with status 101; CCAM v0.2-M traps it (`exit_status`,
@@ -109,6 +131,35 @@ it is a G2 obligation that blocks the G2 gate.
   runs it before publishing any native image, so no image it has not validated can be published;
   until it does, this is a code gap blocking the native backend's default and release routes (with
   G1-C6).
+
+## 3a. All decisions in one place (GPT review B03)
+
+| Id | Decision | Taken |
+|---|---|---|
+| D-G1-1 | Keep v0.1's integer reading of JSON numbers; a strict profile is a new version | David, 6 December 2026 |
+| D-G1-2 | Reserve the platform record kind until its registry is approved | David, 6 December 2026 |
+| D-G1-3 | Physical failure and quota distinguished in a versioned extension (I04-PA) | David, 6 December 2026 |
+| D-G1-4 | Noninterference deferred explicitly | David, 6 December 2026 |
+| D-G1-5 | Keep both source-ceiling layers, the tighter applying | David, 6 December 2026 |
+| D-G1-6 | First frozen target Linux x86-64 SysV static ELF; file type settled by G1-C6 (static-pie) | David, 6 December 2026; G1-C6, 23 December 2026 |
+| G1-C1 to G1-C11 | As §3 | David, 23 December 2026 |
+| G1-C12, G1-C13 | As §3 | Awaiting David |
+
+**Versioned deferrals and G2 obligations.** X04 is deferred to **I04 v0.2.0** (the I04-PA
+extension); X11 to **I05 v0.2.0** (the observer model and relational property). The open parts of
+X07, X09, X10 and X12 are G2 obligations (G1-C8), each blocking the G2 gate, and land as **v0.2.0**
+of the interfaces they change: X07 in I03 and I05, X09 in I01, X10 in I01, I02, I06 and I07, X12 in
+I01 and I07. Also G2 obligations blocking the G2 gate: the snapshot type (G1-C2), the heap-guarantee
+relation (G1-C10), the #871 re-pin and re-proof with a freshness check on every change to a covered
+artifact (G1-C7, GPT H02), and independent validation of the start-up check's jump target (GPT H01;
+implemented in train 4, see `tools/ccam_startup.py` `verify` and `tests/unit/ccam_startup_verify.py`).
+
+**Named acknowledgements.** Each interface's producer and consumer roles are those its contract
+names (I02: CCAM/Formal, Native; I01: Frontend, CCAM and Security; I03: Native, CCAM/Formal and the
+launcher; I04: Runtime, CCAM, Native and Formal; I05: Security and Runtime, CCAM and Native; I06:
+Native, Formal, Security and Integration; I07: Formal, Native and Security). Every role is held by an
+agent lane, so under §6 each acknowledgement is David's (or an outside reviewer's he engages); none
+is an agent's. They are recorded in §4.
 
 ## 4. Acknowledgement and acceptance
 
@@ -123,7 +174,24 @@ To be completed by David (or an outside reviewer he engages for an interface):
 
 ## 5. Independent review and triage
 
-*(GPT's findings and their dispositions, added when the review reports.)*
+**GPT, 23 December 2026**, of PR head `027c052c` against the candidate implementation `1a4204ec`
+(the train 4 stack). Verdict: **hold G1 acceptance pending corrections**; I02 ready; I01, I03, I04
+and I05 ready with conditions; I06 and I07 not ready. It independently checked the 24 scalar CCAM
+vectors, the 59 grant-reference self-checks, the artifact-record consistency and its negative
+controls, the two stale #871 digests, and the candidate's formal-verification CI. It made no change
+to the repository. Triage:
+
+| Finding | Disposition |
+|---|---|
+| B01 Decisions not yet in the contracts | Done after the reviewed head: `3a988b50` writes G1-C1 to G1-C11 into all seven contracts, each change marked; for the second review |
+| B02 Build matrix not run on the candidate | Open: train 4's full run (Ubuntu GCC and Clang, macOS Clang, CodeQL, formal verification) on its exact head, recorded in `G1-BUILD-READINESS.md`; condition of every freeze (§6) |
+| B03 Ledger not final | §3a consolidates D-G1-1 to D-G1-6 and G1-C1 to G1-C13, gives each deferral its version and each G2 obligation its interface version, and names the acknowledging roles; the ledger records G1-C8 |
+| B04 I01 exit status on the direct CCAM route | Open, for David: GPT asks that the fix keep CCAM's signed 64-bit result. That sharpens G1-C3 and G1-C12 (§3, G1-C3 revised); the code change follows his answer |
+| H01 Start-up jump target not validated | Fixed in train 4 (#1185): `verify` checks that the jump lands in the program before the check and not in padding, `wrap` refuses an already wrapped image (I06 N16), with negative controls in `tests/unit/ccam_startup_verify.py` |
+| H02 #871 stale | Agreed and already so recorded (G1-C7): not cited as current evidence; re-pin, re-prove and a freshness check on every change are G2 obligations |
+| H03 Descriptor 3, record against launcher | G2 obligation with X07 (G1-C5), landing in I03 and I05 v0.2.0 |
+| H04 Generational collection in I04 | Done in `3a988b50` (G1-C9, G1-C10): I04 §5.1 item 4, §8, §10 item 8 (invariant (I), the remembered set, the compiler-only barrier) and §4.5 (the envelope; the relation to the native heap limit a G2 obligation) |
+| H05 Scope | §0 |
 
 ## 6. Conditions before freezing
 
