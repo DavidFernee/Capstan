@@ -252,6 +252,24 @@ question.
 Sizes are new or changed lines of Capstan, from the size of comparable code in the repository.
 Each step is a stack of small pull requests with vectors, as in step 1.
 
+**Step 2.1, first part (23 December 2026).** `verification/ccam_lowering_m.cap` lowers checked
+source to a v0.2-M document in memory: the instructions are `ccam_lowering.cap`'s, carried over by
+`ccam_m_v01.cap` (renaming only), and the v0.2-M validator has the last word. Each function's module
+is its file's by the file's *text*: `tools/ccam_modules.py` writes `build/ccam_modules.cap`, which maps
+the SHA-256 of every library file and pinned compiler module to its path; any other text is the
+ordinary module `user:` plus its path, which no path can make reserved. Exports come from `export`.
+Scalar parity is checked through the lowering (M-SUB-01: same outcome and step count). Still open in
+2.1: the fragment pins of the reserved modules, which need those modules to lower (they use strings,
+records and enums, steps 2.3 to 2.6), so until then every reserved module fails validation (fail
+closed); and naming Seachest's files `seachest:`, which the validator reserves but the lowering does
+not yet produce (they are named by their `lib/` paths, also reserved). Before step 3 takes the
+lowering into the compiler (review of #1206): the identity uses Seachest's `hash()`, which on a text
+over 8 KB marks the process as having used an unregistered service, so a production lowering needs
+a digest that is not a security service; `ctx.files` holds paths as spelt on the command line, so
+ordinary module names (and documents) depend on the working directory, and a path with a space or
+other character outside the name alphabet fails the lowering; and a pinned text's imports are
+resolved by location, so its fragment pin must cover its import closure.
+
 | # | Work | Waits on | Size |
 |---|---|---|---|
 | 2.0 | Owner's answers to the blocking questions (§6, first group) | — | — |
