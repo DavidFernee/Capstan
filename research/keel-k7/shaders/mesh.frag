@@ -98,9 +98,11 @@ vec3 flagArt(float id,vec2 u){
 // Bump from a height in metres, by surface gradient (Mikkelsen 2010).
 vec3 bump(vec3 n,float h,float k){
   vec3 a=dFdx(vP),b=dFdy(vP);vec3 r1=cross(b,n),r2=cross(n,a);float d=dot(a,r1);
-  vec3 g=sign(d)*(dFdx(h)*r1+dFdy(h)*r2);return normalize(mix(n,normalize(abs(d)*n-g+1e-9*n),k));}
+  vec3 g=sign(d)*(dFdx(h)*r1+dFdy(h)*r2);float gl=length(g),gm=abs(d)*.85;if(gl>gm)g*=gm/gl; // no steeper than forty degrees: a jump from one plank or stone to the next is not a cliff
+  return normalize(mix(n,normalize(abs(d)*n-g+1e-9*n),k));}
 void main(){
-  if(uPass==0&&hidden(uDepth,gl_FragCoord))discard; // whatever the depth pass has shown to be hidden is not worth shading
+  if(uPass==0&&hidden(uDepth,gl_FragCoord)){ // whatever the depth pass has shown to be hidden is not worth shading
+    if(vM==5||vM==13||vM==19||vM==21||vM==26||vM==27)discard;o=vec4(vC.rgb*.004,1.);return;} // but a hairline between two planks must show the dark inside, not the sky
   if(uPass==1&&vP.y<-.05)discard;
   vec3 V=normalize(uEye.xyz-vP);if(uPass==1)V=normalize(vec3(uEye.x,-uEye.y,uEye.z)-vP);
   bool front=gl_FrontFacing;if(uPass==1)front=!front;

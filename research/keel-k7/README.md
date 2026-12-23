@@ -56,9 +56,16 @@ By size, the source is 420 KB of Capstan (which includes the shoreline table), 8
 
 ## Drawing from Capstan alone
 
-`capstan/gpu_ship.cap` draws *Enterprize* at sea through the graphics driver with no C or shader source of ours. `lib/gpu/device.cap` speaks to `virglrenderer`, an existing service, over a local socket; `lib/gpu/shade.cap` builds shaders from Capstan calls; `lib/materials/paint.cap` and `lib/gpu/air_and_sea.cap` use it for timber, planks, canvas, rope, flags, sky and water. It borrows `host_display()` to open the socket, which is a trial and not a design; `GPU-CAPABILITY.md` proposes a permission of its own.
+`capstan/gpu_voyage.cap` draws a whole frame of the voyage through the graphics driver with no C or shader source of ours: the ship and her crew under sail, the West Gate Bridge with its traffic and flags, the banks, the city, sky, sea, wake and reflections. It takes the same frame that `capstan/stage.cap` gives every other build.
 
-It is a first look. Crew, city, wake, corner shading and most materials are not ported, it has been run only on a software driver on Linux, and no automatic test covers it yet.
+- `lib/gpu/device.cap` speaks to `virglrenderer`, an existing service, over a local socket.
+- `lib/gpu/shade.cap` builds shaders from Capstan calls. `lib/materials/paint.cap`, `lib/materials/paint_land.cap` and `lib/gpu/air_and_sea.cap` use it, and each material gets a small shader of its own.
+- `lib/people/skin.cap` turns a person's joints into the matrices that bend them on the card.
+- `capstan/gpu_frame.cap` has the passes: two shadow maps, the mirrored view, depth, then the picture with four samples a pixel.
+
+It is a trial. It borrows `host_display()` to open the socket; [GPU-CAPABILITY.md](GPU-CAPABILITY.md) proposes a permission of its own, which needs a decision before anything ships. It has been run only on a software driver on Linux.
+
+Still behind the C renderer: clouds are a flat layer, not volumes; the sea is flat with painted waves, so nothing rises and falls on it; hair does not move in the wind; the crown and charges are missing from the City of Melbourne and Victorian flags; containers, ship's steel, the bell's brass and the fine wear on boots and faces are plainer; and there is no glow round bright things.
 
 ## The film and its sound
 
@@ -101,6 +108,7 @@ research/keel-k7/build_game.sh                # game traces, then the browser ga
 python3 research/keel-k7/tests/test_physics.py # the physics library against theory
 cc -O2 -Iresearch/keel-k7/web/shim -Iresearch/keel-k7/build -o clearance research/keel-k7/tests/clearance.c -lm && ./clearance  # after build_game.sh
 python3 research/keel-k7/tests/test_people.py  # bones, builds and random_person()
+python3 research/keel-k7/tests/test_gpu.py    # drawing from Capstan alone; the picture needs virgl_test_server
 python3 research/keel-k7/tests/web_smoke.py   # needs Playwright and Chromium
 ```
 
@@ -114,6 +122,7 @@ To play, run `cd research/keel-k7/build/web && python3 -m http.server`, then ope
 | Game and voyage traces in the native, C and WebAssembly builds | 647 checkpoints identical |
 | Physics against closed-form answers (`tests/test_physics.py`) | Rope sag within 4%, line sag within 1%, drift within 5%, turning within 10%; native and C builds identical |
 | People (`tests/test_people.py`) | 64 made from numbers, all different, 1.47 to 1.92 m; arm bones keep their length within 6 mm in twelve tasks; planted feet slip 6 mm at most; two calls of `random_person()` make two people |
+| Capstan-only drawing (`tests/test_gpu.py`) | Shader text identical in the native and C builds; floats right to 1 part in 2 million; bones at rest leave a person unmoved; one frame drawn twice the same to the byte (skipped without `virgl_test_server`) |
 | Container ship's clearances (`tests/clearance.c`) | 42 m from *Enterprize*, 34 m from a beacon, 4 m from a bank (her own berth), inside the channel by 6 m at the tightest bend |
 | Host tests: rights, budgets, handles, sandbox, injected device loss, repeatable pixels | All pass |
 | Pack validator fuzzing with address and undefined-behaviour sanitizers | 3,001,148 inputs, no failure |

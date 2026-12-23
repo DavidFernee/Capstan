@@ -17,6 +17,7 @@ void main(){
   vec2 s=vec2(0);float var=0.,fold=1.,h=0.;
   for(int i=0;i<4;i++){vec3 c=vec3(vQ/uCasc[i],float(i));vec4 a=texture(uS,c);s+=a.xy;var+=max(a.z-dot(a.xy,a.xy),0.);
     if(i<3){vec4 d=texture(uD,c);fold+=d.w-1.;h+=d.y;}}
+  if(!(abs(s.x+s.y+var+fold+h)<1e4)){s=vec2(0);var=.002;fold=1.;h=0.;} // a sample with no footprint has no answer: call it calm
   // Gusts darken and lighten the surface over tens of metres.
   float gust=.72+.56*fbm(vQ*.021+uEye.w*.03);s*=mix(1.,gust,.6);var*=gust;
   float foam=0.,near=0.;vec2 sp=vec2(0);float a=9.,out_=99.;
@@ -53,7 +54,7 @@ void main(){
     if(path<60.){
       float edge=max(deep*2.4,off),n1=fbm(vQ*.33),t=uEye.w,wv=clamp(uWater.w/7.,.35,1.6);
       // It laps: runs up, spreads, drains back, each few metres of shore in its own time.
-      float run=(.16+.30*pow(.5+.5*sin(t*1.05+n1*17.),2.))*wv,rag=fbm(vQ*2.7+vec2(t*.05,0.)),line=1.-smoothstep(run*.35,run*1.25,edge+(rag-.5)*.55*wv);
+      float beat=.5+.5*sin(t*1.05+n1*17.),run=(.16+.30*beat*beat)*wv,rag=fbm(vQ*2.7+vec2(t*.05,0.)),line=1.-smoothstep(run*.35,run*1.25,edge+(rag-.5)*.55*wv);
       // Old foam hangs about in strings a little way out.
       float str_=smoothstep(.56,.70,fbm(vQ*vec2(1.5,1.7)+n1*3.+t*.03))*(1.-smoothstep(.3,2.6*wv,edge))*.62;
       foam=max(foam,max(line*.9,str_)*fade);
@@ -101,5 +102,5 @@ void main(){
   foam=clamp(foam,0.,.94);c=mix(c,fo,foam);float see=tr*(1.-F)*(1.-foam);
   float fog=1.-exp(-dist*mix(1.2e-5,1.9e-4,uCfg.y*uCfg.y));
   c=mix(c,textureLod(uSky,skyUV(normalize(vec3(-V.x,.012,-V.z))),2.).rgb,fog);
-  o=vec4(min(c,vec3(120.)),1.-see); // the bottom shows through what is left
+  o=vec4(min(c,vec3(120.)),1.-clamp(see,0.,1.)); // the bottom shows through what is left
 }

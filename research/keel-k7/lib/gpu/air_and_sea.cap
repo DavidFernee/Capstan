@@ -1,13 +1,13 @@
 // Keel library: gpu/air_and_sea. Sky, clouds and water, written with gpu/shade. Lengths in metres, light in the same measure as the sun.
 export int clear_sky(Shade s,int d,int sun){
-    int up=s.high(s.y(d),s.num(0));int near=s.expo(s.by(up,-5200));int c=s.mix(s.num4(150000,330000,820000,0),s.num4(880000,1060000,1250000,0),near);
+    int up=s.high(s.y(d),s.num(0));int near=s.expo(s.by(up,-4300));int c=s.mix(s.num4(105000,300000,640000,0),s.num4(800000,1040000,1160000,0),near);
     int e=s.high(s.dot3(d,sun),s.num(0));c=s.add(c,s.mul(s.num4(1000000,850000,620000,0),s.add(s.by(s.power(e,s.m(12000)),420),s.by(s.power(e,s.m(220000)),2600))));return s.mul(c,s.m(1500));
 }
 // Heaped clouds on a flat layer: how much stands along a line of sight, and how much stands between it and the sun.
 export int clouded(Shade s,int d,int sun){
     int c=clear_sky(s,d,sun);int up=s.high(s.y(d),s.m(8));int p=s.mul(s.part(d,"xzxz"),s.inv(s.plus(up,90)));p=s.add(s.by(p,820),s.num4(3700000,1900000,0,0));
     int to=s.by(s.part(sun,"xzxz"),150);int a=s.add(s.by(fbm(s,p),720),s.by(fbm(s,s.by(p,3700)),280));int b=s.add(s.by(fbm(s,s.add(p,to)),720),s.by(fbm(s,s.add(s.by(p,3700),s.by(to,3700))),280));
-    int thick=s.step(500000,680000,a);int lit=s.less(s.step(-60000,130000,s.sub(b,a)));int body=s.less(s.by(s.step(560000,800000,a),420));
+    a=s.add(a,s.by(s.plus(fbm(s,s.by(p,14500)),-500),90));int thick=s.step(490000,640000,a);int lit=s.less(s.step(-60000,130000,s.sub(b,a)));int body=s.less(s.by(s.step(560000,780000,a),520));
     int cloud=s.add(s.mul(s.num4(4600000,4250000,3750000,0),s.mul(body,s.plus(s.by(lit,520),480))),s.num4(300000,360000,460000,0));
     int e=s.high(s.dot3(d,sun),s.num(0));cloud=s.add(cloud,s.by(s.mul(s.power(e,s.m(24000)),s.less(thick)),3000));
     return s.mix(c,cloud,s.mul(thick,s.step(15000,130000,s.y(d))));
@@ -16,7 +16,7 @@ export int clouded(Shade s,int d,int sun){
 export int sea_slope(Shade s,int place,int wind,int seconds){
     int sum=s.num(0);int spare=s.num(0);int k=520;                    // k: wave number in thousandths a metre
     for(int i=0;i<22;i+=1){
-        int turn=wind+(dice(i,911)-512)*(300+i*14)/512;int kx=k*m_cos(turn)/16384;int kz=k*m_sin(turn)/16384;int steep=43000-i*900;if(i<5){steep=20000+i*5000;}
+        int turn=wind+(dice(i,911)-512)*(300+i*14)/512;int kx=k*m_cos(turn)/16384;int kz=k*m_sin(turn)/16384;int steep=62000-i*1100;if(i<5){steep=24000+i*7000;}
         int speed=m_isqrt(9810*k);int ph=s.add(s.dot2(place,s.num4(kx*1000,kz*1000,0,0)),s.num(-(speed*seconds%6283185)+dice(i,17)*6136));
         int w=s.width(ph);int keep=s.less(s.step(900000,2600000,s.add(s.x(w),s.num(0))));int amp=s.by(keep,1);
         int g=s.mul(s.mul(s.cos(ph),s.num(steep)),keep);sum=s.add(sum,s.mul(g,s.num4(kx*1000/k*1000,kz*1000/k*1000,0,0)));
@@ -26,8 +26,8 @@ export int sea_slope(Shade s,int place,int wind,int seconds){
 // Light leaving the water towards the eye. below: the mirrored picture's colour with how much of it is ship in its fourth part.
 export int sea(Shade s,int place,int view,int sun,int slope,int below){
     int n=s.unit(s.vec(s.neg(s.x(slope)),s.m(1000),s.neg(s.y(slope)),s.num(0)));int nv=s.high(s.dot3(n,view),s.m(20));int var=s.plus(s.w(slope),1);
-    int f=s.plus(s.by(s.power(s.less(nv),s.m(4600)),900),20);int r=s.sub(s.mul(n,s.by(s.dot3(n,view),2000)),view);r=s.unit(s.vec(s.x(r),s.plus(s.abs(s.y(r)),20),s.z(r),s.num(0)));
-    int sky=clouded(s,r,sun);sky=s.mix(sky,below,s.w(below));
+    int f=s.plus(s.by(s.power(s.less(nv),s.m(4700)),760),20);int r=s.sub(s.mul(n,s.by(s.dot3(n,view),2000)),view);int rise=s.add(s.abs(s.y(r)),s.plus(s.by(s.root(var),1150),20));r=s.unit(s.vec(s.x(r),rise,s.z(r),s.num(0)));   // rough water seen low reflects higher sky than a mirror would
+    int sky=clouded(s,r,sun);sky=s.add(s.mul(sky,s.less(s.w(below))),below);
     int half_=s.unit(s.add(view,sun));int hy=s.high(s.dot3(half_,n),s.m(1));int t2=s.sub(s.inv(s.mul(hy,hy)),s.m(1000));int v=s.plus(var,3);
     int glint=s.low(s.mul(s.expo(s.neg(s.mul(t2,s.inv(v)))),s.inv(s.by(v,3142))),s.m(260));
     int deep=s.num4(62000,205000,215000,0);int gust=s.plus(s.by(fbm(s,s.by(s.part(place,"xzxz"),21)),500),750);
