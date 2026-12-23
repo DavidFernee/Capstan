@@ -645,9 +645,13 @@ def runtime(work, counts, branches=None):
     # Faults made from outside the program: stdout on /dev/full, system calls failing under a
     # seccomp filter, /dev/urandom missing in a mount namespace (as tests/run.sh, Linux only).
     if platform.system() == "Linux":
+        # Its seccomp launcher is a C harness, not a Capstan program: it needs the kernel's headers,
+        # which musl's include path (and so coverage-cc's link) lacks, so it is built with the host
+        # compiler, as tests/run.sh builds it (CAPSTAN_HOST_CC, else COVERAGE_CC, else gcc).
+        host_cc = os.environ.get("CAPSTAN_HOST_CC") or os.environ.get("COVERAGE_CC") or "gcc"
         r = checked_workload("tests/unit/runtime_faults.py (instrumenting C compiler)",
                              [sys.executable, "-I", os.path.join(ROOT, "tests/unit/runtime_faults.py"), ROOT, capstanc, cc] + FLAGS,
-                             timeout=3000, cwd=ROOT)
+                             timeout=3000, env=dict(os.environ, CAPSTAN_HOST_CC=host_cc), cwd=ROOT)
         expect_output("tests/unit/runtime_faults.py", r, ("pass  runtime faults",))
     else:
         WORKLOADS.append({"label": "tests/unit/runtime_faults.py", "status": "excluded", "reason": "Linux only"})
