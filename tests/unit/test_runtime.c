@@ -839,6 +839,26 @@ static void test_blist_pop_and_unreachable(void) {
     CHECK(expect_runtime_panic(trigger_unreachable));
 }
 
+static void trigger_dir_list_zero(void) { (void)cap_dir_list(NULL, CAP_LIT("", 0), 0, 0); }
+static void trigger_dir_list_huge(void) { (void)cap_dir_list(NULL, CAP_LIT("", 0), (int64_t)CAP_FS_MAX_LIST + 1, 0); }
+
+/* Every errno class the network runtime names, and dir_list()'s limit refused before the
+   directory is touched. */
+static void test_net_errno_and_list_limit(void) {
+    CHECK(cap_net_errno(ECONNREFUSED) == CAP_NET_REFUSED);
+    CHECK(cap_net_errno(ENETUNREACH) == CAP_NET_UNREACHABLE && cap_net_errno(EHOSTUNREACH) == CAP_NET_UNREACHABLE);
+    CHECK(cap_net_errno(ETIMEDOUT) == CAP_HE_TIMED_OUT);
+    CHECK(cap_net_errno(ECONNRESET) == CAP_HE_PEER_CLOSED && cap_net_errno(EPIPE) == CAP_HE_PEER_CLOSED);
+    CHECK(cap_net_errno(EACCES) == CAP_HE_PERMISSION_DENIED && cap_net_errno(EPERM) == CAP_HE_PERMISSION_DENIED);
+    CHECK(cap_net_errno(EAFNOSUPPORT) == CAP_HE_UNSUPPORTED && cap_net_errno(ENOSYS) == CAP_HE_UNSUPPORTED);
+    CHECK(cap_net_errno(ENOMEM) == CAP_HE_RESOURCE_EXHAUSTED && cap_net_errno(EMFILE) == CAP_HE_RESOURCE_EXHAUSTED);
+    CHECK(cap_net_errno(EADDRNOTAVAIL) == CAP_HE_RESOURCE_EXHAUSTED);
+    CHECK(cap_net_errno(EMSGSIZE) == CAP_HE_LIMIT_EXCEEDED);
+    CHECK(cap_net_errno(EIO) == CAP_HE_PLATFORM_FAILURE);
+    CHECK(expect_runtime_panic(trigger_dir_list_zero));
+    CHECK(expect_runtime_panic(trigger_dir_list_huge));
+}
+
 static void trigger_bad_growth(void) {
     (void)cap_rt_growth_capacity(0, INT64_MAX, 8, sizeof(CapVal), 0, 0);
 }
@@ -3192,6 +3212,7 @@ int main(void) {
     test_files();
     test_bitwise();
     test_blist_pop_and_unreachable();
+    test_net_errno_and_list_limit();
     test_string_allocation_bounds();
     test_gc_allocator_arithmetic();
     test_gc_invariant_checks();
