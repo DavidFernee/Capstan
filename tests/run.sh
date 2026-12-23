@@ -1420,6 +1420,7 @@ if "$HOST_CC" -O1 -std=gnu11 -w "$ROOT/tests/platform/test_ccam_startup.c" "$ROO
 elif [[ "$(uname -s)-$(uname -m)" != Linux-x86_64 ]]; then echo "  skip  CCAM start-up check: Linux x86-64 only"
 else bad "CCAM start-up check functions" "$out$(cat "$tmp/test_ccam_startup.err")"; fi
 if out="$($PY "$ROOT/tests/platform/mutate_ccam_startup.py" "$ROOT" "$HOST_CC" "$tmp/ccam-startup-mutations" 2>&1)"; then ok "$out"; else bad "CCAM start-up check mutations" "$out"; fi
+if out="$($PY "$ROOT/tests/unit/ccam_startup_verify.py" 2>&1)"; then ok "$(tail -n 1 <<<"$out")"; else bad "ccam_startup verify (jump target, single wrap)" "$out"; fi
 if out="$($PY "$ROOT/tests/platform/ccam_startup.py" "$ROOT" "$tmp/ccam-startup" 2>&1)"; then
   printf '%s\n' "$out" | grep -E '^  skip  ' || true
   ok "CCAM routes start with the ASLR and DEP check: $(tail -1 <<<"$out")"

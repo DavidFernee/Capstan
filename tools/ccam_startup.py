@@ -97,6 +97,20 @@ def verify(data):
     got = data[at:at + len(code)]
     if len(got) != len(code) or got[:jump] != code[:jump] or got[jump + 4:] != code[jump + 4:]:
         raise Refused("its entry point is not the ASLR and DEP start-up check (runtime/capstan_startup_x64.s)")
+    # The check's last instruction jumps to the program (review of #1208, H01): the displacement is
+    # the one byte range not compared above, so where it lands is checked here. It must land in the
+    # same executable segment as the check, before the check (the program the emitter wrote, not the
+    # check itself, its padding or anything after it), and on a byte that is not padding.
+    disp, = struct.unpack_from("<i", data, at + jump)
+    entry, = struct.unpack_from("<Q", data, 24)
+    dest = entry + jump + 4 + disp
+    _, heads = phdrs(data)
+    seg = [h for h in heads if h[0] == PT_LOAD and h[3] <= entry < h[3] + h[5] and h[1] & 1]
+    if not seg or not seg[0][3] <= dest < entry:
+        raise Refused("the start-up check does not jump to the program before it")
+    dest_off = seg[0][2] + (dest - seg[0][3])
+    if data[dest_off] == 0xCC:
+        raise Refused("the start-up check jumps into padding, not to the program")
 
 
 def wrap(path):
@@ -112,6 +126,12 @@ def wrap(path):
         raise Refused("not the CCAM direct profile (one read+execute PT_LOAD over the file, a non-executable stack)")
     if not BASE <= entry < BASE + len(data):
         raise Refused("the entry point is outside the image")
+    try:
+        verify(bytes(data))
+    except Refused:
+        pass
+    else:
+        raise Refused("it already starts with the start-up check (wrapping it twice would run the check twice)")
     code, jump = load()
     while len(data) % 16:
         data.append(0xCC)                 # int3 between the program and the check
