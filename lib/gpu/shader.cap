@@ -1,0 +1,488 @@
+// Shaders for the graphics library (lib/gpu/gpu.cap), written in Capstan.
+//
+// A program never handles shader text. It asks a Shade for steps, and each step gives back a ShadeValue:
+// an opaque result that only this file can make and only a Shade can take. So these cannot be
+// written at all: shader text built from outside data (CWE-94), a name for a result that does not
+// exist, a number passed where a result belongs, and a loop, which could hang the card (CWE-835):
+// there is no step that goes back.
+// What the types do not rule out is refused before anything is sent: gpu_program() takes no
+// shader with a fault, and shade_fault() says what the first one is.
+//
+// Numbers in a shader are written in thousandths or millionths, as everywhere in Capstan.
+
+export opaque struct ShadeValue {
+    int code;       // index, kind, order of parts, sign (below)
+    Shade maker;
+    int block;      // the shade_when() it was made inside, 0 for none
+}
+
+// The kinds of result: a step's result, a fixed number, a constant of the draw, an input.
+const int V_STEP = 0;
+const int V_FIXED = 1;
+const int V_CONSTANT = 2;
+const int V_INPUT = 3;
+const int V_KIND = 16777216;            // 2^24
+const int V_PARTS = 268435456;          // 2^28: eight bits, two a part, xor 228 (x y z w)
+const int V_TURNED = 68719476736;       // 2^36: sign turned
+const int V_BARE = 137438953472;        // 2^37: sign dropped, before it is turned
+
+const int SHADE_MAX_STEPS = 12000;
+const int SHADE_MAX_CONSTANTS = 256;
+const int SHADE_MAX_TEXT = 250000;
+
+export opaque struct Shade {
+    bool pixel;
+    int inputs;             // vertex: the layout's attributes; pixel: what the vertex shader carried
+    int outputs;            // vertex: how many it carries on
+    int constants;
+    List<bool> looks;       // pixel: one entry a picture; true compares depth instead of reading it
+    List<string> body;
+    List<int> fixed;        // four numbers each, millionths
+    int temps;
+    List<int> blocks;       // the shade_when() blocks open now, outermost first
+    int blocks_made;
+    List<bool> carried;     // vertex: which of the outputs were given
+    List<bool> steady;      // pixel: inputs taken from one corner, not blended
+    bool at_pixel;          // reads its own place
+    bool counted;           // uses the address register
+    bool placed;            // vertex: position() was called; pixel: colour() was
+    bool asked;             // for shade_is(), false between calls
+    string fault;
+}
+
+// Whether a and b are the same shader. Structs are not compared by ==, so ask one of them a
+// question that only the other can hear.
+bool shade_is(Shade a, Shade b) {
+    a.asked = true;
+    bool same = b.asked;
+    a.asked = false;
+    return same;
+}
+
+string shade_operand(int a) {
+    string s = "TEMP[";
+    int kind = (a / V_KIND) & 3;
+    if (kind == V_FIXED) { s = "IMM["; }
+    if (kind == V_CONSTANT) { s = "CONST["; }
+    if (kind == V_INPUT) { s = "IN["; }
+    s += int_to_str(a & (V_KIND - 1)) + "]";
+    int order = (a / V_PARTS) & 255;
+    if (order != 0) {
+        order = order ^ 228;
+        s += ".";
+        for (int i = 0; i < 4; i += 1) {
+            int c = (order >> (2 * i)) & 3;
+            s += "xyzw".slice(c, c + 1);
+        }
+    }
+    if ((a & V_BARE) != 0) { s = "|" + s + "|"; }
+    if ((a & V_TURNED) != 0) { s = "-" + s; }
+    return s;
+}
+
+string shade_number(int millionths) {
+    string sign = "";
+    int v = millionths;
+    if (v < 0) {
+        sign = "-";
+        v = -v;
+    }
+    string f = int_to_str(v % 1000000);
+    while (f.len() < 6) { f = "0" + f; }
+    return sign + int_to_str(v / 1000000) + "." + f;
+}
+
+void shade_bad(Shade s, string why) {
+    if (s.fault == "") { s.fault = why; }
+}
+
+void shade_line(Shade s, string text) {
+    if (s.body.len() >= SHADE_MAX_STEPS) {
+        shade_bad(s, "too many steps");
+        return;
+    }
+    s.body.push(text);
+}
+
+// The code of a, if this Shade made it and a has a value here: what was worked out inside a
+// shade_when() was never worked out for the pixels that did not go in (CWE-457).
+int shade_code(Shade s, ShadeValue a) {
+    if (!shade_is(s, a.maker)) {
+        shade_bad(s, "a value from another shader");
+        return V_FIXED * V_KIND;
+    }
+    bool here = a.block == 0;
+    for (int i = 0; i < s.blocks.len(); i += 1) {
+        if (s.blocks[i] == a.block) { here = true; }
+    }
+    if (!here) { shade_bad(s, "a value from inside a shade_when() used after it closed"); }
+    return a.code;
+}
+
+string shade_arg(Shade s, ShadeValue a) { return shade_operand(shade_code(s, a)); }
+
+ShadeValue shade_value(Shade s, int code) {
+    int block = 0;
+    if (((code / V_KIND) & 3) == V_STEP && s.blocks.len() > 0) { block = s.blocks[s.blocks.len() - 1]; }
+    return new ShadeValue{code: code, maker: s, block: block};
+}
+
+// The same result, read another way.
+ShadeValue shade_again(ShadeValue a, int code) { return new ShadeValue{code: code, maker: a.maker, block: a.block}; }
+
+int shade_temp(Shade s) {
+    int t = s.temps;
+    s.temps += 1;
+    return t;
+}
+
+ShadeValue shade_step(Shade s, string op, List<ShadeValue> args) {
+    string line = op + " TEMP[" + int_to_str(s.temps) + "]";
+    for (int i = 0; i < args.len(); i += 1) { line += ", " + shade_arg(s, args[i]); }
+    int t = shade_temp(s);
+    shade_line(s, line);
+    return shade_value(s, t);
+}
+
+ShadeValue shade_one(Shade s, string op, ShadeValue a) {
+    List<ShadeValue> v = new List<ShadeValue>();
+    v.push(a);
+    return shade_step(s, op, v);
+}
+
+ShadeValue shade_two(Shade s, string op, ShadeValue a, ShadeValue b) {
+    List<ShadeValue> v = new List<ShadeValue>();
+    v.push(a);
+    v.push(b);
+    return shade_step(s, op, v);
+}
+
+ShadeValue shade_three(Shade s, string op, ShadeValue a, ShadeValue b, ShadeValue c) {
+    List<ShadeValue> v = new List<ShadeValue>();
+    v.push(a);
+    v.push(b);
+    v.push(c);
+    return shade_step(s, op, v);
+}
+
+// A shader for the corners of triangles: its inputs are the parts of a corner (gpu_mesh), and it
+// hands `carries` values on to the pixels between.
+export Shade shade_corners(int inputs, int carries, int constants) {
+    return shade_new(false, inputs, carries, constants, new List<bool>());
+}
+
+// A shader for pixels: its inputs are what the corners carried. looks has one entry for each
+// picture it looks at, true for a depth picture it compares with.
+export Shade shade_pixels(int inputs, int constants, List<bool> looks) { return shade_new(true, inputs, 0, constants, looks); }
+
+Shade shade_new(bool pixel, int inputs, int outputs, int constants, List<bool> looks) {
+    List<bool> own = new List<bool>();
+    for (int i = 0; i < looks.len(); i += 1) { own.push(looks[i]); }
+    Shade s = new Shade{pixel: pixel, inputs: inputs, outputs: outputs, constants: constants, looks: own,
+        body: new List<string>(), fixed: new List<int>(), temps: 0, blocks: new List<int>(), blocks_made: 0,
+        carried: new List<bool>(), steady: new List<bool>(), at_pixel: false, counted: false, placed: false, asked: false, fault: ""};
+    if (inputs < 1 || inputs > 8) { shade_bad(s, "a shader has 1 to 8 inputs"); }
+    if (outputs < 0 || outputs > 8) { shade_bad(s, "a vertex shader carries 0 to 8 values on"); }
+    if (constants < 0 || constants > SHADE_MAX_CONSTANTS) { shade_bad(s, "a shader has 0 to 256 constants"); }
+    for (int i = 0; i < outputs && i < 8; i += 1) { s.carried.push(false); }
+    for (int i = 0; i < inputs && i < 8; i += 1) { s.steady.push(false); }
+    if (own.len() > 8) { shade_bad(s, "a shader looks at 0 to 8 pictures"); }
+    return s;
+}
+
+// ---- inputs and numbers -------------------------------------------------------------------
+ShadeValue shade_index(Shade s, int kind, int i, int count, string what) {
+    if (i < 0 || i >= count) {
+        shade_bad(s, "there is no " + what + " " + int_to_str(i));
+        return shade_value(s, V_FIXED * V_KIND);
+    }
+    return shade_value(s, i + kind * V_KIND);
+}
+
+export ShadeValue shade_input(Shade s, int i) { return shade_index(s, V_INPUT, i, s.inputs, "input"); }
+
+// Input i as one corner of the triangle gave it, not blended: for marks such as a material's
+// number, which has no meaning half-way. It is then so wherever this shader reads it.
+export ShadeValue shade_steady_input(Shade s, int i) {
+    if (s.pixel && i >= 0 && i < s.steady.len()) { s.steady[i] = true; }
+    return shade_input(s, i);
+}
+
+// Where the pixel is: across and down in pixels, and how deep from 0 to 1.
+export ShadeValue shade_pixel(Shade s) {
+    if (!s.pixel) { shade_bad(s, "only a pixel shader is at a pixel"); }
+    s.at_pixel = true;
+    return shade_value(s, s.inputs + V_INPUT * V_KIND);
+}
+
+export ShadeValue shade_constant(Shade s, int i) { return shade_index(s, V_CONSTANT, i, s.constants, "constant"); }
+
+// Constant first + n, where n is worked out by the shader. It is held to first .. first + count - 1,
+// so whatever the shader works out, no read leaves the constants it was given (CWE-125).
+export ShadeValue shade_constant_at(Shade s, int first, int count, ShadeValue n) {
+    if (first < 0 || count < 1 || first > s.constants - count) {
+        shade_bad(s, "constants outside those declared");
+        return shade_value(s, V_FIXED * V_KIND);
+    }
+    ShadeValue held = shade_two(s, "MIN", shade_two(s, "MAX", shade_part(s, n, "xxxx"), shade_m(s, 0)), shade_m(s, (count - 1) * 1000));
+    ShadeValue whole = shade_one(s, "FLR", held);
+    s.counted = true;
+    shade_line(s, "ARL ADDR[0].x, " + shade_arg(s, shade_part(s, whole, "xxxx")));
+    int t = shade_temp(s);
+    shade_line(s, "MOV TEMP[" + int_to_str(t) + "], CONST[ADDR[0].x+" + int_to_str(first) + "]");
+    return shade_value(s, t);
+}
+
+// Four numbers, in millionths.
+export ShadeValue shade_four(Shade s, int a, int b, int c, int d) {
+    int n = s.fixed.len() / 4;
+    for (int i = 0; i < n; i += 1) {
+        if (s.fixed[i * 4] == a && s.fixed[i * 4 + 1] == b && s.fixed[i * 4 + 2] == c && s.fixed[i * 4 + 3] == d) {
+            return shade_value(s, i + V_FIXED * V_KIND);
+        }
+    }
+    s.fixed.push(a);
+    s.fixed.push(b);
+    s.fixed.push(c);
+    s.fixed.push(d);
+    return shade_value(s, n + V_FIXED * V_KIND);
+}
+
+// One number in all four parts, in thousandths.
+export ShadeValue shade_m(Shade s, int thousandths) {
+    int v = thousandths * 1000;
+    return shade_four(s, v, v, v, v);
+}
+
+// ---- parts and signs: these cost nothing --------------------------------------------------
+// Parts of a, reordered: four letters of x y z w.
+export ShadeValue shade_part(Shade s, ShadeValue a, string order) {
+    int code = shade_code(s, a);
+    if (order.len() != 4) {
+        shade_bad(s, "parts are four letters of x, y, z and w");
+        return a;
+    }
+    int was = ((code / V_PARTS) & 255) ^ 228;
+    int now = 0;
+    for (int i = 0; i < 4; i += 1) {
+        int c = order.at(i) - 'x';
+        if (order.at(i) == 'w') { c = 3; }
+        if (c < 0 || c > 3) {
+            shade_bad(s, "parts are four letters of x, y, z and w");
+            return a;
+        }
+        now = now | (((was >> (2 * c)) & 3) << (2 * i));
+    }
+    return shade_again(a, (code & ~(255 * V_PARTS)) | ((now ^ 228) * V_PARTS));
+}
+
+export ShadeValue shade_negative(Shade s, ShadeValue a) { return shade_again(a, shade_code(s, a) ^ V_TURNED); }
+
+export ShadeValue shade_size(Shade s, ShadeValue a) { return shade_again(a, (shade_code(s, a) & ~V_TURNED) | V_BARE); }
+
+// ---- arithmetic, on all four parts at once ------------------------------------------------
+export ShadeValue shade_add(Shade s, ShadeValue a, ShadeValue b) { return shade_two(s, "ADD", a, b); }
+export ShadeValue shade_sub(Shade s, ShadeValue a, ShadeValue b) { return shade_two(s, "ADD", a, shade_negative(s, b)); }
+export ShadeValue shade_mul(Shade s, ShadeValue a, ShadeValue b) { return shade_two(s, "MUL", a, b); }
+export ShadeValue shade_low(Shade s, ShadeValue a, ShadeValue b) { return shade_two(s, "MIN", a, b); }
+export ShadeValue shade_high(Shade s, ShadeValue a, ShadeValue b) { return shade_two(s, "MAX", a, b); }
+export ShadeValue shade_dot3(Shade s, ShadeValue a, ShadeValue b) { return shade_two(s, "DP3", a, b); }
+export ShadeValue shade_dot4(Shade s, ShadeValue a, ShadeValue b) { return shade_two(s, "DP4", a, b); }
+export ShadeValue shade_floor(Shade s, ShadeValue a) { return shade_one(s, "FLR", a); }
+export ShadeValue shade_fraction(Shade s, ShadeValue a) { return shade_one(s, "FRC", a); }
+export ShadeValue shade_below(Shade s, ShadeValue a, ShadeValue b) { return shade_two(s, "SLT", a, b); }     // 1 or 0
+export ShadeValue shade_mix(Shade s, ShadeValue a, ShadeValue b, ShadeValue t) { return shade_three(s, "LRP", t, b, a); }
+export ShadeValue shade_copy(Shade s, ShadeValue a) { return shade_one(s, "MOV", a); }
+
+// These read the first part of a. A size of nothing gives a very large number, never a fault.
+export ShadeValue shade_inverse(Shade s, ShadeValue a) { return shade_one(s, "RCP", shade_part(s, a, "xxxx")); }
+export ShadeValue shade_inverse_root(Shade s, ShadeValue a) { return shade_one(s, "RSQ", shade_part(s, a, "xxxx")); }
+export ShadeValue shade_power_of_2(Shade s, ShadeValue a) { return shade_one(s, "EX2", shade_part(s, a, "xxxx")); }
+export ShadeValue shade_log_2(Shade s, ShadeValue a) { return shade_one(s, "LG2", shade_part(s, a, "xxxx")); }
+export ShadeValue shade_sine(Shade s, ShadeValue a) { return shade_one(s, "SIN", shade_part(s, a, "xxxx")); }
+export ShadeValue shade_cosine(Shade s, ShadeValue a) { return shade_one(s, "COS", shade_part(s, a, "xxxx")); }
+
+// The first part of each, as one value.
+export ShadeValue shade_join(Shade s, ShadeValue a, ShadeValue b, ShadeValue c, ShadeValue d) {
+    List<string> from = new List<string>();
+    from.push(shade_arg(s, shade_part(s, a, "xxxx")));
+    from.push(shade_arg(s, shade_part(s, b, "xxxx")));
+    from.push(shade_arg(s, shade_part(s, c, "xxxx")));
+    from.push(shade_arg(s, shade_part(s, d, "xxxx")));
+    int t = shade_temp(s);
+    for (int i = 0; i < 4; i += 1) { shade_line(s, "MOV TEMP[" + int_to_str(t) + "]." + "xyzw".slice(i, i + 1) + ", " + from[i]); }
+    return shade_value(s, t);
+}
+
+// How fast a changes from one pixel to the next, across and down.
+export ShadeValue shade_across(Shade s, ShadeValue a) {
+    if (!s.pixel) { shade_bad(s, "only a pixel shader has neighbours"); }
+    return shade_one(s, "DDX", a);
+}
+export ShadeValue shade_down(Shade s, ShadeValue a) {
+    if (!s.pixel) { shade_bad(s, "only a pixel shader has neighbours"); }
+    return shade_one(s, "DDY", a);
+}
+
+// ---- choices ------------------------------------------------------------------------------
+// Change a value made by shade_copy(). A fixed number, a constant or an input cannot be changed.
+export void shade_set(Shade s, ShadeValue to, ShadeValue a) {
+    int code = shade_code(s, to);
+    if (code < 0 || code >= V_KIND) {
+        shade_bad(s, "only a value made by shade_copy() can be set");
+        return;
+    }
+    shade_line(s, "MOV " + shade_operand(code) + ", " + shade_arg(s, a));
+}
+
+export void shade_when(Shade s, ShadeValue c) {
+    shade_line(s, "IF " + shade_arg(s, shade_part(s, c, "xxxx")));
+    shade_enter(s);
+}
+
+void shade_enter(Shade s) {
+    s.blocks_made += 1;
+    s.blocks.push(s.blocks_made);
+}
+
+void shade_leave(Shade s) {
+    List<int> rest = new List<int>();
+    for (int i = 0; i + 1 < s.blocks.len(); i += 1) { rest.push(s.blocks[i]); }
+    s.blocks = rest;
+}
+
+export void shade_otherwise(Shade s) {
+    if (s.blocks.len() == 0) {
+        shade_bad(s, "shade_otherwise() without shade_when()");
+        return;
+    }
+    shade_line(s, "ELSE");
+    shade_leave(s);
+    shade_enter(s);
+}
+
+export void shade_done(Shade s) {
+    if (s.blocks.len() == 0) {
+        shade_bad(s, "shade_done() without shade_when()");
+        return;
+    }
+    shade_line(s, "ENDIF");
+    shade_leave(s);
+}
+
+// Leave this pixel out if c is above 0.
+export void shade_drop(Shade s, ShadeValue c) {
+    if (!s.pixel) {
+        shade_bad(s, "only a pixel shader can drop a pixel");
+        return;
+    }
+    shade_line(s, "KILL_IF " + shade_arg(s, shade_negative(s, shade_part(s, c, "xxxx"))));
+}
+
+// ---- pictures -----------------------------------------------------------------------------
+// The picture at a place from 0,0 to 1,1; places outside read its edge.
+export ShadeValue shade_look(Shade s, int picture, ShadeValue at_) {
+    if (!s.pixel || picture < 0 || picture >= s.looks.len() || s.looks[picture]) {
+        shade_bad(s, "there is no picture " + int_to_str(picture) + " to look at");
+        return at_;
+    }
+    ShadeValue where = shade_join(s, at_, shade_part(s, at_, "yyyy"), shade_m(s, 0), shade_m(s, 0));
+    int t = shade_temp(s);
+    shade_line(s, "TXL TEMP[" + int_to_str(t) + "], " + shade_arg(s, where) + ", SAMP[" + int_to_str(picture) + "], 2D");
+    return shade_value(s, t);
+}
+
+// 1 where the depth picture holds nothing nearer than part z of at_, 0 where it does.
+export ShadeValue shade_clear_of(Shade s, int picture, ShadeValue at_) {
+    if (!s.pixel || picture < 0 || picture >= s.looks.len() || !s.looks[picture]) {
+        shade_bad(s, "there is no depth picture " + int_to_str(picture) + " to compare with");
+        return at_;
+    }
+    int t = shade_temp(s);
+    shade_line(s, "TEX TEMP[" + int_to_str(t) + "], " + shade_arg(s, at_) + ", SAMP[" + int_to_str(picture) + "], SHADOW2D");
+    return shade_value(s, t);
+}
+
+// ---- results ------------------------------------------------------------------------------
+// Both are given outside any shade_when(), so that no pixel is left with a result never worked out.
+bool shade_always(Shade s) {
+    if (s.blocks.len() != 0) { shade_bad(s, "a result given only sometimes"); }
+    return s.blocks.len() == 0;
+}
+
+// Vertex: where the point falls on the picture. Pixel: its colour.
+export void shade_place(Shade s, ShadeValue a) {
+    if (!shade_always(s)) { return; }
+    shade_line(s, "MOV OUT[0], " + shade_arg(s, a));
+    s.placed = true;
+}
+
+// Vertex: value i for the pixel shader, blended across the triangle.
+export void shade_carry(Shade s, int i, ShadeValue a) {
+    if (s.pixel || i < 0 || i >= s.outputs) {
+        shade_bad(s, "there is no value " + int_to_str(i) + " to carry on");
+        return;
+    }
+    if (!shade_always(s)) { return; }
+    s.carried[i] = true;
+    shade_line(s, "MOV OUT[" + int_to_str(i + 1) + "], " + shade_arg(s, a));
+}
+
+// "" for a shader that can be used, or what is wrong with it.
+export string shade_fault(Shade s) {
+    if (s.fault != "") { return s.fault; }
+    if (s.blocks.len() != 0) { return "shade_when() without shade_done()"; }
+    if (!s.placed) { return "shade_place() was never called"; }
+    for (int i = 0; i < s.carried.len(); i += 1) {
+        if (!s.carried[i]) { return "value " + int_to_str(i) + " was never carried on"; }
+    }
+    return "";
+}
+
+// The text for the graphics service. A program may look at it, but has nowhere to hand text in:
+// gpu_program() takes the Shade.
+export string shade_text(Shade s) {
+    List<string> t = new List<string>();
+    if (s.pixel) { t.push("FRAG"); } else { t.push("VERT"); }
+    for (int i = 0; i < s.inputs; i += 1) {
+        string kind = "";
+        if (s.pixel) { kind = ", GENERIC[" + int_to_str(i) + "], PERSPECTIVE"; }
+        if (s.pixel && s.steady[i]) { kind = ", GENERIC[" + int_to_str(i) + "], CONSTANT"; }
+        t.push("DCL IN[" + int_to_str(i) + "]" + kind);
+    }
+    if (s.at_pixel) { t.push("DCL IN[" + int_to_str(s.inputs) + "], POSITION, LINEAR"); }
+    if (s.pixel) {
+        t.push("DCL OUT[0], COLOR");
+    } else {
+        t.push("DCL OUT[0], POSITION");
+        for (int i = 0; i < s.outputs; i += 1) { t.push("DCL OUT[" + int_to_str(i + 1) + "], GENERIC[" + int_to_str(i) + "]"); }
+    }
+    if (s.constants > 0) { t.push("DCL CONST[0.." + int_to_str(s.constants - 1) + "]"); }
+    for (int i = 0; i < s.looks.len(); i += 1) {
+        t.push("DCL SAMP[" + int_to_str(i) + "]");
+        string kind = "2D";
+        if (s.looks[i]) { kind = "SHADOW2D"; }
+        t.push("DCL SVIEW[" + int_to_str(i) + "], " + kind + ", FLOAT");
+    }
+    if (s.temps > 0) { t.push("DCL TEMP[0.." + int_to_str(s.temps - 1) + "]"); }
+    if (s.counted) { t.push("DCL ADDR[0]"); }
+    for (int i = 0; i < s.fixed.len() / 4; i += 1) {
+        t.push("IMM[" + int_to_str(i) + "] FLT32 { " + shade_number(s.fixed[i * 4]) + ", " + shade_number(s.fixed[i * 4 + 1]) + ", "
+            + shade_number(s.fixed[i * 4 + 2]) + ", " + shade_number(s.fixed[i * 4 + 3]) + "}");
+    }
+    for (int i = 0; i < s.body.len(); i += 1) { t.push(int_to_str(i) + ": " + s.body[i]); }
+    t.push(int_to_str(s.body.len()) + ": END");
+    t.push("");
+    return join(t, "\n");
+}
+
+// ---- for lib/gpu/gpu.cap ------------------------------------------------------------------
+export bool shade_for_pixels(Shade s) { return s.pixel; }
+export int shade_inputs(Shade s) { return s.inputs; }
+export int shade_carries(Shade s) { return s.outputs; }
+export int shade_constants(Shade s) { return s.constants; }
+export List<bool> shade_looks(Shade s) {
+    List<bool> own = new List<bool>();
+    for (int i = 0; i < s.looks.len(); i += 1) { own.push(s.looks[i]); }
+    return own;
+}

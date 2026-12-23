@@ -1,0 +1,12 @@
+// expect: CWE-749
+// spec: builtins.host
+// Raw commands to the graphics service belong to lib/gpu/gpu.cap, known by its pinned text: a
+// program cannot write one, whatever it calls its file, nor read the service's answers itself.
+int main() {
+    if (let c = host_gpu()) {
+        if (gpu_send(c, "draw this", 100) != 0) { return 1; }
+        if (let _a = gpu_receive(c, 4096, 100)) { return 2; }
+        return gpu_status(c);
+    }
+    return 0;
+}

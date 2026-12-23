@@ -17,8 +17,8 @@
 // declared in compiler/checker.cap, which enforces them.
 
 // The privileges of a file whose text is src: those the compiler's table pins for its SHA-256, or
-// none. Only a file whose length is pinned is hashed. A table row holds two sets: the low byte is
-// what the text has in every build, and the byte above it (privileged_gated) what it has only in
+// none. Only a file whose length is pinned is hashed. A table row holds two sets: the low byte and
+// PRIV_GPU are what the text has in every build, and the byte above the low one (privileged_gated) what it has only in
 // a test build that names its test option (--privileged-tests, in the test toolchain: option B,
 // CSOURCE-V0.2 section 12). Only the test table has gated rows.
 int privileged_row(Tainted src) {
@@ -28,7 +28,7 @@ int privileged_row(Tainted src) {
     return privileged_pinned(privileged_hex(sc_sha256(bytes)));
 }
 
-export int privileged_member(Tainted src) { return privileged_row(src) & 255; }
+export int privileged_member(Tainted src) { return privileged_row(src) & (255 | PRIV_GPU); }
 
 export int privileged_gated(Tainted src) { return (privileged_row(src) >> 8) & 255; }
 

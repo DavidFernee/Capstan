@@ -33,6 +33,7 @@ PRIV_ALL = 7
 PRIV_SEACHEST_INTERNAL, PRIV_SEACHEST_TESTS = 8, 16
 PRIV_NET_RECEIVE, PRIV_DEPENDENCY = 32, 64
 PRIV_SEACHEST_TEST_SERVICES = 128
+PRIV_GPU = 65536
 # The Aldis known-answer tests, which need Seachest's known-answer-test handle (a test service).
 ALDIS_KAT_TESTS = ["tests/aldis/p4_fail_closed.cap", "tests/aldis/p4_handshake.cap", "tests/aldis/p4_kat.cap",
                    "tests/aldis/p5_kat.cap", "tests/aldis/p5_ratchet.cap"]
@@ -130,7 +131,8 @@ def check_table(root):
                 want[digest] = (want[digest][0], want[digest][1] | bit)
             else:
                 want[digest] = (f, bit)
-    for group, bit in (("PRIV_NET_RECEIVE", PRIV_NET_RECEIVE), ("PRIV_DEPENDENCIES", PRIV_DEPENDENCY)):
+    for group, bit in (("PRIV_NET_RECEIVE", PRIV_NET_RECEIVE), ("PRIV_DEPENDENCIES", PRIV_DEPENDENCY),
+                       ("PRIV_GPU", PRIV_GPU), ("PRIV_GPU_DEPENDENCIES", PRIV_DEPENDENCY)):
         for f in make_list(root, group):
             digest = digest_of(root, f)
             if digest in want:
@@ -207,7 +209,7 @@ def check_table(root):
     # Option B: the production table pins no Seachest test, so no production build has its role.
     if any(p & (PRIV_SEACHEST_TESTS | PRIV_SEACHEST_TEST_SERVICES) for p in table_rows(root, table[0]).values()):
         fail("the production table pins a text with Seachest's test role or its test services")
-    if any(p >> 8 for p in table_rows(root, table[0]).values()):
+    if any((p & ~PRIV_GPU) >> 8 for p in table_rows(root, table[0]).values()):
         fail("the production table has a gated row (a test-only privilege)")
     # No production list names a test file (review of #1074 and #1085: a test pinned in the
     # production table is one `export` away from a back door).

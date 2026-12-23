@@ -1,0 +1,188 @@
+// spec: builtins.host
+// Draws through lib/gpu/gpu.cap, for tests/gpu/service.py: a lit square before a wall, with the
+// square's shadow, smooth edges and a see-through pane. The argument names one mistake to make,
+// or "" for none; the picture's digest and a few of its pixels are printed.
+List<int> floats(List<int> thousandths) {
+    List<int> v = new List<int>();
+    for (int i = 0; i < thousandths.len(); i += 1) { v.push(gpu_float(thousandths[i], 1000)); }
+    return v;
+}
+
+void corner(List<int> v, int x, int y, int z) {
+    v.push(gpu_float(x, 1000));
+    v.push(gpu_float(y, 1000));
+    v.push(gpu_float(z, 1000));
+    v.push(gpu_float(1, 1));
+}
+
+List<int> square_corners(int half, int z) {
+    List<int> v = new List<int>();
+    corner(v, -half, -half, z);
+    corner(v, half, -half, z);
+    corner(v, half, half, z);
+    corner(v, -half, half, z);
+    return v;
+}
+
+List<int> two_triangles(int last) {
+    List<int> v = new List<int>();
+    v.push(0);
+    v.push(1);
+    v.push(2);
+    v.push(0);
+    v.push(2);
+    v.push(last);
+    return v;
+}
+
+Shade corners_shader(int carries) {
+    Shade s = shade_corners(1, carries, 1);
+    ShadeValue p = shade_input(s, 0);
+    shade_place(s, shade_add(s, p, shade_constant(s, 0)));
+    shade_carry(s, 0, p);
+    return s;
+}
+
+Shade flat_shader(string mistake) {
+    Shade s = shade_pixels(1, 1, new List<bool>());
+    ShadeValue c = shade_copy(s, shade_constant(s, 0));
+    ShadeValue where_ = shade_input(s, 0);
+    // Darker to the left of the middle.
+    shade_when(s, shade_below(s, where_, shade_m(s, 0)));
+    ShadeValue half_ = shade_mul(s, shade_constant(s, 0), shade_four(s, 500000, 500000, 500000, 1000000));
+    shade_set(s, c, half_);
+    if (mistake != "unclosed") { shade_done(s); }
+    if (mistake == "inside") { shade_set(s, c, half_); }
+    if (mistake == "constant") { shade_set(s, c, shade_constant(s, 1)); }
+    if (mistake == "foreign") {
+        Shade other = shade_pixels(1, 1, new List<bool>());
+        shade_set(s, c, shade_input(other, 0));
+    }
+    if (mistake == "parts") { shade_set(s, c, shade_part(s, c, "x], 2D")); }
+    if (mistake != "unplaced") { shade_place(s, c); }
+    return s;
+}
+
+// The colour picture, with what the depth picture says is behind something left dark.
+Shade look_shader() {
+    List<bool> looks = new List<bool>();
+    looks.push(false);
+    looks.push(true);
+    Shade s = shade_pixels(1, 0, looks);
+    ShadeValue half_ = shade_four(s, 500000, -500000, 0, 0);
+    ShadeValue uv = shade_add(s, shade_mul(s, shade_input(s, 0), half_), shade_four(s, 500000, 500000, 0, 0));
+    ShadeValue c = shade_look(s, 0, uv);
+    ShadeValue clear_ = shade_clear_of(s, 1, shade_add(s, shade_mul(s, uv, shade_four(s, 1000000, 1000000, 0, 0)), shade_four(s, 0, 0, 600000, 0)));
+    shade_place(s, shade_mul(s, c, shade_add(s, shade_m(s, 500), shade_mul(s, clear_, shade_m(s, 500)))));
+    return s;
+}
+
+int run_drawing(Gpu g, string mistake) {
+    int side = 64;
+    if (mistake == "huge") { side = 9000; }
+    GpuPicture many = gpu_picture(g, side, side, false, 4);
+    GpuPicture one = gpu_picture(g, side, side, false, 1);
+    GpuPicture last = gpu_picture(g, side, side, false, 1);
+    GpuDepth deep = gpu_depth_picture(g, side, side, 4);
+    GpuDepth shadow = gpu_depth_picture(g, 32, 32, 1);
+    if (mistake == "budget") { GpuPicture _p = gpu_picture(g, 8192, 8192, true, 4); }
+    List<GpuPart> parts = new List<GpuPart>();
+    parts.push(GpuPart.Floats4);
+    int third = 3;
+    if (mistake == "corner") { third = 4; }
+    GpuMesh small = gpu_mesh(g, parts, square_corners(500, 0), two_triangles(third));
+    GpuMesh sheet = gpu_mesh(g, parts, square_corners(1000, 500), two_triangles(3));
+    if (mistake == "notwhole") {
+        List<int> v = square_corners(1000, 0);
+        v.push(1);
+        GpuMesh _m = gpu_mesh(g, parts, v, two_triangles(3));
+    }
+    int carries = 1;
+    if (mistake == "carries") { carries = 2; }
+    GpuProgram flat = gpu_program(g, corners_shader(carries), flat_shader(mistake));
+    GpuProgram look = gpu_program(g, corners_shader(1), look_shader());
+    List<GpuLook> none_ = new List<GpuLook>();
+    List<int> still = new List<int>(4, 0);
+    List<int> colour = new List<int>();
+    colour.push(200);
+    colour.push(400);
+    colour.push(800);
+    colour.push(1000);
+    GpuTarget t = gpu_deep_target(g, many, deep);
+    gpu_clear(g, t, 1000, 0, 0);
+    gpu_draw(g, t, flat, small, still, floats(colour), none_, true, false);
+    colour[0] = 0;
+    colour[1] = 1000;
+    colour[2] = 0;
+    // Behind the square: only its rim shows.
+    gpu_draw(g, t, flat, sheet, still, floats(colour), none_, true, false);
+    colour[3] = 500;
+    gpu_draw(g, gpu_target(g, many), flat, small, still, floats(colour), none_, false, true);
+    gpu_draw(g, gpu_shadow_target(g, shadow), flat, small, still, floats(colour), none_, true, false);
+    gpu_resolve(g, many, one);
+    List<GpuLook> looks = new List<GpuLook>();
+    if (mistake == "samples") { looks.push(GpuLook.Colour(many)); } else { looks.push(GpuLook.Colour(one)); }
+    if (mistake == "kind") { looks.push(GpuLook.Colour(one)); } else { looks.push(GpuLook.Depth(shadow)); }
+    GpuTarget to = gpu_target(g, last);
+    if (mistake == "feedback") { to = gpu_target(g, one); }
+    if (mistake == "few") { gpu_draw(g, to, look, sheet, new List<int>(), new List<int>(), looks, false, false); }
+    gpu_draw(g, to, look, sheet, still, new List<int>(), looks, false, false);
+    int seconds = 60;
+    if (mistake == "hurried") { seconds = 1; }
+    if (let got = gpu_read(g, last, seconds)) {
+        int digest = 7;
+        int n = 0;
+        string shown = "";
+        for (int i = 0; i < got.len(); i += 1) {
+            for (int k = 0; k < got[i].len(); k += 1) {
+                int b = got[i].at(k);
+                digest = (digest * 31 + b) % 1000003;
+                // Bottom left of the rim, left and right of the middle, and the top right corner.
+                int px = n / 4;
+                if (px == 60 * 64 + 3 || px == 32 * 64 + 24 || px == 32 * 64 + 40 || px == 3 * 64 + 60) { shown += $"{b} "; }
+                n += 1;
+            }
+        }
+        println($"read {n} {shown}");
+        println($"digest {digest}");
+        return 0;
+    }
+    println("fault: " + gpu_fault(g));
+    return 0;
+}
+
+int main() {
+    string mistake = "";
+    List<Tainted> said = args(1, 32, 32);
+    if (said.len() > 0) {
+        if (said[0] == "hurried") { mistake = "hurried"; }
+        if (said[0] == "inside") { mistake = "inside"; }
+        if (said[0] == "constant") { mistake = "constant"; }
+        if (said[0] == "foreign") { mistake = "foreign"; }
+        if (said[0] == "parts") { mistake = "parts"; }
+        if (said[0] == "unclosed") { mistake = "unclosed"; }
+        if (said[0] == "unplaced") { mistake = "unplaced"; }
+        if (said[0] == "huge") { mistake = "huge"; }
+        if (said[0] == "budget") { mistake = "budget"; }
+        if (said[0] == "corner") { mistake = "corner"; }
+        if (said[0] == "notwhole") { mistake = "notwhole"; }
+        if (said[0] == "carries") { mistake = "carries"; }
+        if (said[0] == "samples") { mistake = "samples"; }
+        if (said[0] == "kind") { mistake = "kind"; }
+        if (said[0] == "feedback") { mistake = "feedback"; }
+        if (said[0] == "few") { mistake = "few"; }
+        if (said[0] == "stranger") { mistake = "stranger"; }
+    }
+    if (let c = host_gpu()) {
+        Gpu g = gpu_open(c, 33554432);
+        if (mistake == "stranger") {
+            if (let c2 = host_gpu()) {
+                Gpu h = gpu_open(c2, 33554432);
+                gpu_clear(g, gpu_target(h, gpu_picture(h, 8, 8, false, 1)), 0, 0, 0);
+            }
+        }
+        return run_drawing(g, mistake);
+    }
+    println("no graphics service");
+    return 0;
+}

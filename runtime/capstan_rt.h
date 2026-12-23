@@ -2630,7 +2630,7 @@ static bool cap_secret_eq(CapStr *a, CapStr *b) { return cap_ct_eq(a->data, a->l
 
 enum { CAP_HK_DISPLAY = 1, CAP_HK_SHM_AUTH, CAP_HK_SHM, CAP_HK_CLOCK, CAP_HK_BOOT_CLOCK, CAP_HK_WALL_CLOCK, CAP_HK_DIR,
        CAP_HK_DEADLINE, CAP_HK_TCP_AUTH, CAP_HK_TCP, CAP_HK_UDP_AUTH, CAP_HK_UDP, CAP_HK_STDOUT,
-       CAP_HK_NET_ADDRESS, CAP_HK_ENV };
+       CAP_HK_NET_ADDRESS, CAP_HK_ENV, CAP_HK_GPU };
 typedef struct CapHost {
     int kind;
     int fd;              /* -1 once closed; never exposed */
@@ -2807,14 +2807,10 @@ static CapStr *cap_wall_clock_read(CapHost *h) {
 #endif
 }
 
-/* The display endpoint is resolved here, by the issuer, from the session
-   ($WAYLAND_DISPLAY, relative to $XDG_RUNTIME_DIR unless absolute). Only main
-   and tests may call the issuer (checker rule), so library code cannot choose
-   an endpoint or read the environment. */
-static CapHost *cap_host_display(void) {
+/* A connection to a service of the session: a socket at an absolute path, or by name in
+   $XDG_RUNTIME_DIR. NULL if there is none. */
+static CapHost *cap_host_unix(const char *name, int kind) {
 #if defined(__linux__)
-    const char *name = getenv("WAYLAND_DISPLAY");
-    if (!name || !*name) name = "wayland-0";
     char path[sizeof(((struct sockaddr_un *)0)->sun_path)];
     int n;
     if (name[0] == '/') {
@@ -2836,9 +2832,33 @@ static CapHost *cap_host_display(void) {
     if (r != 0) { close(fd); return NULL; }
     int fl = fcntl(fd, F_GETFL);
     if (fl < 0 || fcntl(fd, F_SETFL, fl | O_NONBLOCK) != 0) { close(fd); return NULL; }
-    CapHost *h = cap_host_new(CAP_HK_DISPLAY);
+    CapHost *h = cap_host_new(kind);
     h->fd = fd;
     return h;
+#else
+    (void)name; (void)kind;
+    return NULL;
+#endif
+}
+
+/* The display endpoint is resolved here, by the issuer, from the session
+   ($WAYLAND_DISPLAY, relative to $XDG_RUNTIME_DIR unless absolute). Only main
+   and tests may call the issuer (checker rule), so library code cannot choose
+   an endpoint or read the environment. */
+static CapHost *cap_host_display(void) {
+    const char *name = getenv("WAYLAND_DISPLAY");
+    return cap_host_unix(name && *name ? name : "wayland-0", CAP_HK_DISPLAY);
+}
+
+/* The graphics service: $CAPSTAN_GPU, an absolute path or a name in $XDG_RUNTIME_DIR, or
+   capstan-gpu-0 there. NULL in a set-user-ID or set-group-ID process, whose environment belongs
+   to a less privileged caller. What may be said to it is the graphics library's business
+   (lib/gpu/gpu.cap, the only caller of cap_gpu_send). */
+static CapHost *cap_host_gpu(void) {
+#if defined(__linux__)
+    if (getauxval(AT_SECURE) != 0) return NULL;
+    const char *name = getenv("CAPSTAN_GPU");
+    return cap_host_unix(name && *name ? name : "capstan-gpu-0", CAP_HK_GPU);
 #else
     return NULL;
 #endif
@@ -2877,8 +2897,7 @@ static int64_t cap_host_deadline(int64_t timeout_ms) {
    progress. Either every byte is sent (0), or the connection is poisoned and a
    HostError returned: partial bytes and committed descriptors are never resent,
    because the connection can no longer be used. */
-static int64_t cap_display_send(CapHost *c, CapStr *data, CapHost *shm, int64_t timeout_ms) {
-    cap_host_kind(c, CAP_HK_DISPLAY);
+static int64_t cap_host_send_all(CapHost *c, CapStr *data, CapHost *shm, int64_t timeout_ms) {
     if (c->status) return c->status;
     if (shm) { cap_host_kind(shm, CAP_HK_SHM); if (shm->status || shm->fd < 0) return CAP_HE_INVALID_CAPABILITY; }
     if (data->len <= 0 || data->len > CAP_HOST_MAX_SEND) return CAP_HE_LIMIT_EXCEEDED;
@@ -2924,8 +2943,7 @@ static int64_t cap_display_send(CapHost *c, CapStr *data, CapHost *shm, int64_t 
    violation, closed with the connection poisoned, unless display_expect_fd()
    announced it: then exactly one descriptor, arriving while none is held, is
    kept (close-on-exec, never visible to the program) for display_read_fd(). */
-static CapStr *cap_display_receive(CapHost *c, int64_t max_bytes, int64_t timeout_ms) {
-    cap_host_kind(c, CAP_HK_DISPLAY);
+static CapStr *cap_host_receive_some(CapHost *c, int64_t max_bytes, int64_t timeout_ms) {
     if (c->status) return NULL;
     if (max_bytes <= 0 || max_bytes > CAP_HOST_MAX_RECEIVE) { cap_host_poison(c, CAP_HE_LIMIT_EXCEEDED); return NULL; }
     int64_t deadline = cap_host_deadline(timeout_ms);
@@ -2976,6 +2994,30 @@ static CapStr *cap_display_receive(CapHost *c, int64_t max_bytes, int64_t timeou
     return NULL;
 #endif
 }
+
+static int64_t cap_display_send(CapHost *c, CapStr *data, CapHost *shm, int64_t timeout_ms) {
+    cap_host_kind(c, CAP_HK_DISPLAY);
+    return cap_host_send_all(c, data, shm, timeout_ms);
+}
+
+static CapStr *cap_display_receive(CapHost *c, int64_t max_bytes, int64_t timeout_ms) {
+    cap_host_kind(c, CAP_HK_DISPLAY);
+    return cap_host_receive_some(c, max_bytes, timeout_ms);
+}
+
+/* The graphics service, for the graphics library only (the checker's PRIV_GPU). No descriptor is
+   ever sent, and one that arrives is a protocol violation. */
+static int64_t cap_gpu_send(CapHost *c, CapStr *data, int64_t timeout_ms) {
+    cap_host_kind(c, CAP_HK_GPU);
+    return cap_host_send_all(c, data, NULL, timeout_ms);
+}
+
+static CapStr *cap_gpu_receive(CapHost *c, int64_t max_bytes, int64_t timeout_ms) {
+    cap_host_kind(c, CAP_HK_GPU);
+    return cap_host_receive_some(c, max_bytes, timeout_ms);
+}
+
+static int64_t cap_gpu_status(CapHost *c) { cap_host_kind(c, CAP_HK_GPU); return c->status; }
 
 static int64_t cap_display_status(CapHost *c) { cap_host_kind(c, CAP_HK_DISPLAY); return c->status; }
 
