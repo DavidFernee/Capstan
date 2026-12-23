@@ -1408,8 +1408,10 @@ claimed to provide that property.
   it runs only if it was linked as `tools/capstan-cc` links it: the test suite runs Capstan programs under
   UndefinedBehaviorSanitizer in trap mode, which needs no library, and not under AddressSanitizer. It is in `runtime/capstan_platform.h` (the C
   runtime); the native runtime makes the same check (docs/NATIVE-BACKEND.md, "ASLR and DEP"), but its
-  executables are not yet position-independent (spec Annex E.1.2), and the CCAM native route makes none
-  (Annex E.1.3). The language
+  executables are not yet position-independent (spec Annex E.1.2). The CCAM routes (`capstan native`
+  without `--x64`, through the assembler, and `--direct`) start with the same check
+  (`runtime/capstan_startup_x64.s`, decision 17): the driver links it as the entry point of the
+  first and appends it to the second, and refuses any CCAM executable whose entry point is not it. The language
   has no foreign-function interface and neither runtime loads a library after start-up (no `dlopen`); any
   facility that later loads or calls a library must refuse one without DEP in the same way. Programs that
   need writable and executable memory to observe a program, such as valgrind, cannot run Capstan programs.

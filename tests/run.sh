@@ -1128,10 +1128,13 @@ section "Capstan-native verification: freestanding Linux x86-64 native backend"
 if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lexer.cap" "$ROOT/compiler/parser.cap" "$ROOT/compiler/checker.cap" "$ROOT/verification/ccam_native_x64.cap" 2>&1)"; then
   ok "CCAM emits freestanding x86-64 assembly without C runtime references"
   if [[ "$(uname -s)" == "Linux" && "$(uname -m)" == "x86_64" ]]; then
+    # Linked as bin/capstan links the assembler route: the ASLR and DEP start-up check
+    # (runtime/capstan_startup_x64.s, decision 17) is the entry point, then _start.
+    as --64 --defsym CAP_LINKED=1 "$ROOT/runtime/capstan_startup_x64.s" -o "$tmp/ccam_startup.o"
     native_run() {
       local name="$1" expected="$2"
       if as --64 "$ROOT/build/$name.s" -o "$tmp/$name.o" &&
-         ld -o "$tmp/$name" "$tmp/$name.o"; then
+         ld -z noexecstack -e cap_startup_entry -o "$tmp/$name" "$tmp/$name.o" "$tmp/ccam_startup.o"; then
         if readelf -l "$tmp/$name" | grep -q "INTERP"; then
           bad "freestanding $name runtime audit" "ELF unexpectedly has an interpreter"
         elif [[ -n "$(nm -u "$tmp/$name")" ]]; then
@@ -1170,7 +1173,7 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lex
         return
       fi
       if ! as --64 "$ROOT/build/$name.s" -o "$tmp/$name.o" ||
-         ! ld -o "$tmp/$name" "$tmp/$name.o"; then
+         ! ld -z noexecstack -e cap_startup_entry -o "$tmp/$name" "$tmp/$name.o" "$tmp/ccam_startup.o"; then
         bad "freestanding $name assembly/link" "GNU as or ld rejected generated assembly"
         return
       fi
@@ -1199,7 +1202,7 @@ if out="$( "$ROOT/bin/capstan" test "$ROOT/compiler/ast.cap" "$ROOT/compiler/lex
     native_run_output_limit() {
       local name="$1" expected="$2" status bytes pipe_status
       if ! as --64 "$ROOT/build/$name.s" -o "$tmp/$name.o" ||
-         ! ld -o "$tmp/$name" "$tmp/$name.o"; then
+         ! ld -z noexecstack -e cap_startup_entry -o "$tmp/$name" "$tmp/$name.o" "$tmp/ccam_startup.o"; then
         bad "freestanding $name assembly/link" "GNU as or ld rejected generated assembly"
         return
       fi
@@ -1409,6 +1412,19 @@ MACCS="$HOST_CC"; for alt in gcc clang; do command -v $alt >/dev/null && [[ "$al
 if out="$($PY "$ROOT/tests/platform/macos_syntax.py" "$ROOT" $MACCS 2>&1)"; then ok "$out"; else bad "the macOS start-up check compiles" "$out"; fi
 # The native runtime's checks on their own values, each shown necessary by removing it.
 if out="$($PY "$ROOT/tests/platform/native_checks.py" "$ROOT" "$C" "$tmp/platform-native" 2>&1)"; then ok "$out"; else bad "native ASLR and DEP checks" "$out"; fi
+# The CCAM routes (`capstan native` through the assembler, and --direct) start with the same check
+# (runtime/capstan_startup_x64.s, decision 17): each check called directly and shown necessary, and
+# the programs of both routes refused under setarch -R and with patched headers.
+if "$HOST_CC" -O1 -std=gnu11 -w "$ROOT/tests/platform/test_ccam_startup.c" "$ROOT/runtime/capstan_startup_x64.s" -o "$tmp/test_ccam_startup" 2>"$tmp/test_ccam_startup.err" &&
+    out="$("$tmp/test_ccam_startup" 2>&1)"; then ok "CCAM start-up check functions: $out"
+elif [[ "$(uname -s)-$(uname -m)" != Linux-x86_64 ]]; then echo "  skip  CCAM start-up check: Linux x86-64 only"
+else bad "CCAM start-up check functions" "$out$(cat "$tmp/test_ccam_startup.err")"; fi
+if out="$($PY "$ROOT/tests/platform/mutate_ccam_startup.py" "$ROOT" "$HOST_CC" "$tmp/ccam-startup-mutations" 2>&1)"; then ok "$out"; else bad "CCAM start-up check mutations" "$out"; fi
+if out="$($PY "$ROOT/tests/unit/ccam_startup_verify.py" 2>&1)"; then ok "$(tail -n 1 <<<"$out")"; else bad "ccam_startup verify (jump target, single wrap)" "$out"; fi
+if out="$($PY "$ROOT/tests/platform/ccam_startup.py" "$ROOT" "$tmp/ccam-startup" 2>&1)"; then
+  printf '%s\n' "$out" | grep -E '^  skip  ' || true
+  ok "CCAM routes start with the ASLR and DEP check: $(tail -1 <<<"$out")"
+else bad "CCAM routes start with the ASLR and DEP check" "$(grep -E 'FAIL' <<<"$out" | head -10)"; fi
 if out="$($PY "$ROOT/tests/unit/escape_roundtrip.py" 2>&1)"; then ok "$out"; else bad "escape round trip" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/ranges_props.py" 2>&1)"; then ok "$out"; else bad "range properties" "$out"; fi
 if out="$($PY "$ROOT/tests/unit/codegen_literal_order.py" "$C" "$tmp" 2>&1)"; then ok "$out"; else bad "literal operand sequencing" "$out"; fi

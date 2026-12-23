@@ -108,6 +108,12 @@ programs and examples compile natively and behave identically").
   a position-independent executable needs RIP-relative addressing throughout the backend and a
   start-up relocation of the data's address words (outside the sealed image Seachest hashes).
   Until then the native backend does not meet §15.1 of the specification in full (Annex E.1.2).
+  The CCAM routes (`capstan native` without `--x64`, and `--direct`) have no runtime of their own;
+  they start with the same checks in `runtime/capstan_startup_x64.s` (decision 17), which the
+  driver links as the entry point of the assembler route and appends to a `--direct` image
+  (`tools/ccam_startup.py`). `tools/aslr_dep_check.py --ccam` refuses a CCAM executable whose
+  entry point is not that code; `tests/platform/test_ccam_startup.c`, `mutate_ccam_startup.py` and
+  `ccam_startup.py` test each check and both routes.
 - **Unsupported constructs are refused.** A program using something the backend
   cannot compile yet gets an error naming it, and no executable is written.
 

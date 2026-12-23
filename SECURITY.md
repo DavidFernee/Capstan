@@ -36,14 +36,15 @@ that check: on Linux every program is static-pie against musl, with no dynamic l
 library, and refuses to run if it has either (so a program linked dynamically is refused, with a
 library in `LD_PRELOAD` or not); on macOS it is signed with the hardened runtime, under which dyld
 ignores `DYLD_INSERT_LIBRARIES`, and refuses to run unless the kernel reports the hardened runtime
-and every other loaded image is a system one (in the dyld shared cache, or dyld).
+and every other loaded image is a system one (in the dyld shared cache, or dyld). Every route
+makes the check, the native backend's and the CCAM routes included (`runtime/capstan_startup_x64.s`
+for the CCAM routes and `--direct`).
 
 Known gaps, recorded in the specification's Annex E where they depart from it:
 
-- The native backend's executables are not yet position-independent (E.1.2;
+- The native backend's and the CCAM routes' executables are not yet position-independent (E.1.2;
   [docs/NATIVE-BACKEND.md](docs/NATIVE-BACKEND.md), "ASLR and DEP"): their code and data are at
   fixed addresses.
-- The CCAM native route and `--direct` make no start-up check (E.1.3).
 - On Linux the C runtime's check of loaded objects' program headers sees the executable only:
   musl's `dl_iterate_phdr` in a static program does not list the kernel's vDSO. The vDSO is
   covered by the check of every mapping instead (`/proc/self/maps`: nothing writable and

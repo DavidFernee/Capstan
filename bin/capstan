@@ -248,12 +248,21 @@ case "$cmd" in
         ${direct_steps[@]+"${direct_steps[@]}"} ${direct_record[@]+"${direct_record[@]}"} \
         ${flags[@]+"${flags[@]}"} ${native_files[@]+"${native_files[@]}"}
       chmod 700 -- "$output_tmp/program"
+      # The ASLR and DEP start-up check (decision 17): the image gets
+      # runtime/capstan_startup_x64.s's code as its entry point, and is kept only if it has it.
+      if ! python3 -I -S "$ROOT/tools/ccam_startup.py" wrap "$output_tmp/program"; then
+        echo "capstan: no executable was produced" >&2
+        exit 1
+      fi
+      check_output --ccam "$output_tmp/program"
       mv -fT -- "$output_tmp/program" "$out"
       exit 0
     fi
     "${LAUNCH[@]}" "$tmp/native-driver" --root "$workspace_root" -o "$tmp/out.s" ${flags[@]+"${flags[@]}"} ${native_files[@]+"${native_files[@]}"}
     "${AS:-as}" --64 "$tmp/out.s" -o "$tmp/out.o"
-    "${LD:-ld}" -z noexecstack -o "$tmp/prog" "$tmp/out.o"
+    # The ASLR and DEP start-up check (decision 17) is the entry point; it then jumps to _start.
+    "${AS:-as}" --64 --defsym CAP_LINKED=1 "$ROOT/runtime/capstan_startup_x64.s" -o "$tmp/startup.o"
+    "${LD:-ld}" -z noexecstack -e cap_startup_entry -o "$tmp/prog" "$tmp/out.o" "$tmp/startup.o"
     if readelf -l "$tmp/prog" | grep -q "INTERP"; then
       echo "capstan native: linked ELF unexpectedly has a dynamic interpreter" >&2
       exit 1
@@ -262,7 +271,7 @@ case "$cmd" in
       echo "capstan native: linked ELF has undefined external symbols" >&2
       exit 1
     fi
-    check_output --native "$tmp/prog"
+    check_output --ccam "$tmp/prog"
     mv -f -- "$tmp/prog" "$out"
     ;;
   *) echo "usage: capstan (run|build|test|check|native|fmt|lsp) file.cap... [-o program] [--release] [--strict] [--check]" >&2; exit 2 ;;
