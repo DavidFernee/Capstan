@@ -6,9 +6,12 @@
   in (§13; the record is `G1-OPEN-DECISIONS-PROPOSED.md`). The two code conditions of freezing,
   `args()` returning tainted text (Q3) and the integer workspace descriptors retired in favour of
   `Directory` (Q2), are **met on `main` at `66ea208b`**; the evidence is in the section
-  "Re-grounding for the G1 close (23 December 2026)" near the end, with the findings that need
-  David's decision before the freeze. It becomes frozen when the acknowledgements in §13 are
-  recorded; until then nothing here is normative. It is stacked on WP4 (I04, `G1-WP4-I04-CONTRACT.md`, branch
+  "Re-grounding for the G1 close (23 December 2026)" near the end, with its findings. David
+  decided those findings on 23 December 2026 (G1-C4 and G1-C11, with G1-C5 and G1-C8), and the
+  text carries the decisions. Still unmet: the acknowledgements, and the conditions of
+  `G1-DECISION-RECORD.md` §6, among them integration train 4 merged to `main`, since §4.2
+  describes its platform prologue [G1-C4, David, 23 December 2026]. It becomes frozen when the
+  acknowledgements in §13 are recorded; until then nothing here is normative. It is stacked on WP4 (I04, `G1-WP4-I04-CONTRACT.md`, branch
   `lane/native/g1-wp4-i04`) and depends on WP2 (I01) and WP3 (I03,
   `G1-WP3-I03-CONTRACT.md`, branch `lane/native/g1-wp3-i03`).
 - **Author:** Claude (review session, native-programme sub-agent).
@@ -97,13 +100,14 @@ it is one `RtHost` object (`lib/native/rt.cap` lines 3026–3043) with a kind ta
 | 4 | `MonotonicClock` | 10 | TCP connection |
 | 5 | `BootClock` | 11 | `UdpAuthority` |
 | 6 | `WallClock` | 12 | `UdpChannel` |
+| 13 | `StandardOutput` | 14 | `NetAddress` (data, not an authority: §4.1) |
+| 15 | `Environment` | | |
 
-(lines 3014–3022; 5–7 by the comment at line 3018 and `rt_host_new(7)` at lines 3780 and 4181).
-Its other fields are the descriptor (−1 when none), the status (0 live, otherwise a host error,
-permanent), a size or rights word, a live count, and the parent authority it was made from, with
-further fields for network authorities and the environment. [Re-grounded 23 December 2026: kinds
-13 `StandardOutput`, 14 `NetAddress` and 15 `Environment` have been added since (`rt.cap` 3155–3156
-and 4975); see finding RG-5.]
+(lines 3014–3022; 5–7 by the comment at line 3018 and `rt_host_new(7)` at lines 3780 and 4181;
+13–15 at lines 3155–3156 and 4975). Its other fields are the descriptor (−1 when none), the status
+(0 live, otherwise a host error, permanent), a size or rights word, a live count, and the parent
+authority it was made from, with further fields for network authorities and the environment.
+Kinds 13 to 15 are those of I05 v0.1.0 [G1-C11, David, 23 December 2026]; a kind added later is a new I05 version.
 
 ### 3.3 Host errors
 
@@ -119,12 +123,12 @@ unreachable; −20 denied (rights, or a refused symlink or crossing); −21 not 
 Two label bits (`compiler/checker.cap` lines 15543–15545): `LB_REQ` = 1, the current public
 request's own data; `LB_OTHER` = 2, everything else from outside. A value the program wrote
 itself has none; combining values takes the union. `LB_ECHO` is true: the request's own data may
-go back to that requester. The label sources are the twelve builtins of `lb_source` (at the first
-grounding): `read_file`, `read_line`, `read_bytes`, `args`, `secret_env`, `workspace_read_file`,
-`display_receive`, `display_read_fd`, `dir_read`, `dir_list`, `tcp_receive`, `udp_receive`; and
-every `Tainted` value is labelled `LB_OTHER` (line 15711). [Re-grounded 23 December 2026: at
-`66ea208b` `lb_source` (lines 15668–15671) lists eleven: `read_file` and `workspace_read_file`
-are gone with those builtins, and `env_get` is added; see finding RG-6.]
+go back to that requester. The label sources of I05 v0.1.0 are the eleven builtins of `lb_source`
+(`checker.cap` lines 15668–15671) [G1-C11, David, 23 December 2026]: `read_line`, `read_bytes`, `args`, `secret_env`,
+`display_receive`, `display_read_fd`, `dir_read`, `dir_list`, `tcp_receive`, `udp_receive` and
+`env_get`; and every `Tainted` value is labelled `LB_OTHER` (line 15711). (At the first grounding
+the list had twelve: `read_file` and `workspace_read_file`, since removed from the language, and
+not `env_get`; finding RG-6.)
 
 ### 3.5 Effect classes
 
@@ -133,8 +137,8 @@ later is in the most restricted class until it is classified.
 
 | Class | Builtins | Where |
 | --- | --- | --- |
-| E0, computes or reads | conversions, `join`, `taint`, `taint_char`, the `validate_*` and `escape_*` functions, `url`, the `wrapping_*` functions, `hash`, `hash_verify`, `verify_password`, `needs_rehash`, `secret_eq`, `read_file`, `clock_now_ms`, `boot_clock_now_ms` (as at the first grounding; at `66ea208b` `read_file` is removed and pure path, byte and C-text constructors are added: finding RG-6) | `rt_effect_builtin`, lines 14970–14983 |
-| E1, output to the program's own log | `print`, `println`, `flush`, `assert` (at `66ea208b` also the `ByteBuffer` mutators, which change the program's own memory: RG-6) | `pe_builtin`, lines 15075–15081 |
+| E0, computes or reads | conversions (`int_to_str`, `char_str`, `to_text`), `join`, `taint`, `taint_char`, the `validate_*` functions (`validate_ident`, `validate_int`, `validate_path`, `validate_name`, `validate_range`) and `escape_*` functions (`escape_c`, `escape_html`, `escape_log`, `escape_csv`, `escape_json`), `url`, the path functions `path_join`, `path_text`, `path_name` and `path_parent`, the C-text makers `c_ident`, `c_digits` and `c_string`, the `Bytes` makers and readers (`bytes`, `bytes_of_text`, `bytes_of_list`, `byte_buffer`, `text_of_bytes`, `Bytes.len`, `Bytes.at`, `Bytes.slice`, `Bytes.eq`, `ByteBuffer.len`, `ByteBuffer.at`), the `wrapping_*` functions, `hash`, `hash_verify`, `verify_password`, `needs_rehash`, `secret_eq`, `clock_now_ms`, `boot_clock_now_ms` [G1-C11, David, 23 December 2026] | `rt_effect_builtin`, lines 14970–14983 |
+| E1, output to the program's own log, or a change to the program's own memory | `print`, `println`, `flush`, `assert`, and the `ByteBuffer` mutators `ByteBuffer.push`, `ByteBuffer.set`, `ByteBuffer.append` and `ByteBuffer.freeze` [G1-C11, David, 23 December 2026] | `pe_builtin`, lines 15075–15081 |
 | E2, critical effect | every other builtin, including every file write, `run`, `sql_query`, every `host_*`, `dir_*`, `display_*`, `shm_*`, network and `workspace_*` operation, and `exit` | the complement of E0 and E1 |
 | Reading method | `len`, `at`, `get`, `has`, `keys`, `slice`; every other built-in method changes a collection | `rt_read_method`, lines 14988–14990 |
 
@@ -189,6 +193,12 @@ The cross rules, frozen:
 7. **Wrong kind stops.** A host operation given a handle of another kind stops the program
    (CWE-843, `rt_host_kind`, lines 3045–3047); it does not return an error that could be
    ignored. Static typing already refuses it at compile time.
+8. **`NetAddress` is data, not an authority.** A `NetAddress` (kind 14) has the host types'
+   rules (no `==`, printing, conversion or construction except by `net_address` from a literal or
+   `host_arg_address` in `main` or a test), but it holds no resource and grants nothing: no value
+   of it grants a connection. A connection is made only through a `TcpAuthority` or
+   `UdpAuthority`, issued in `main` or a test from an address of the class the issuer names
+   (SPEC lines 56, 603 and 1014–1016) [G1-C11, David, 23 December 2026].
 
 How these are kept apart today is by static type and by tag, not by separate tables (finding
 F01). That suffices for v0.1.0, which freezes the rules and no representation (decision Q1, §13).
@@ -203,14 +213,29 @@ F01). That suffices for v0.1.0, which freezes the rules and no representation (d
 3. The host, not the reader, bounds what is written there (1,136 bytes), and a record followed
    by any trailing byte is rejected (`G1-WP3-I03-CONTRACT.md` §5.1 and §6).
 4. The result is not general program output. Standard output and standard error are separate,
-   and I05-S writes nothing to either.
+   and the program of I05-S writes nothing to either.
 
 In I05-S this holds because the profile has **no** source effect at all: the only system calls
-in a direct-profile image are the emitter's `write` on descriptor 3 and `exit`
-(`verification/ccam_direct_elf.cap` lines 59–91). [Re-grounded 23 December 2026: true on `main`
-at `66ea208b`; with integration train 4, every direct image starts with the ASLR/DEP start-up
-check, which makes system calls of its own. See finding RG-1.] It does not hold by any check in the general
-backends, which do not use the record transport: finding F04.
+the program makes are the emitter's `write` on descriptor 3 and `exit`
+(`verification/ccam_direct_elf.cap` lines 59–91).
+
+**The platform prologue is outside the program's effect set** [G1-C4, David, 23 December 2026]. With integration
+train 4, every direct image starts with the ASLR and DEP start-up check (`runtime/capstan_startup_x64.s`,
+pinned as `tools/ccam_startup_x64.hex`; `G1-WP6-I06-CONTRACT.md` §3.1). It is fixed platform code,
+the same bytes in every image, and no part of the program: no source construct can add to it,
+reach it, or skip it. Before any program code it makes only these system calls: `personality`;
+`openat`, `read` and `close` on `/proc/sys/kernel/randomize_va_space` and `/proc/self/maps`,
+read-only; and, on refusal, a `write` of its diagnostic to standard error and `exit_group` with
+status 104. It never writes descriptor 3, and closes what it opens. A status-104 run is a start-up
+refusal with no record, reported by status alone (`G1-WP3-I03-CONTRACT.md` §4.2). I05-S's effect
+set, which is the program's, stays empty. Item 4's "nothing to standard output or standard error"
+is a property of the program; the prologue's refusal diagnostic is the one exception, on a run in
+which no program code runs.
+
+It does not hold by any check in the general backends, which do not use the record transport:
+finding F04. A profile that has both source effects and the record transport is ruled by items 1
+to 3; the launcher's descriptors against the record's descriptor 3 are a G2 obligation with X07,
+which blocks the G2 gate [G1-C5, G1-C8, David, 23 December 2026].
 
 ### 4.3 Wipe scope (X08)
 
@@ -339,9 +364,9 @@ differ from the design note `PROTECTED-BY-DEFAULT.md`, §11 says how.
    contextual value (`Html`, `LogText`, `CsvText`) is accepted only by the sink of its context.
 7. **Secrets.** A `Secret` cannot be printed, concatenated, interpolated, read, compared with
    `==`, or hashed with `hash()`; the wipe scope is §4.3.
-8. **I05-S.** The process performs no host effect other than the one result write and its exit.
-   [Re-grounded 23 December 2026: not so once train 4 merges, whose start-up check runs first in
-   every direct image; finding RG-1.]
+8. **I05-S.** The program performs no host effect other than the one result write and its exit.
+   The process performs, besides, only the platform prologue's fixed, read-only start-up checks
+   of §4.2, and on their refusal its diagnostic and status 104, before any program code [G1-C4, David, 23 December 2026].
 
 ## 6. Failure priority
 
@@ -351,11 +376,10 @@ The checker rejects, with a closed list of codes for this interface: CWE-250 (an
 `main` or a test), CWE-306 (R2), CWE-613 (a grant stored, collected or returned), CWE-639 (a
 protected parameter that the policy does not bind), CWE-732 (rights not a literal), CWE-807 (a
 policy deciding on `Tainted` input), CWE-862 (missing grant, R1, R3, labels), CWE-863 (access
-blocks), and the secret and context codes CWE-116, CWE-117, CWE-20, CWE-200, CWE-208, CWE-256,
-CWE-532 and CWE-916. A rejected program produces no artifact, so nothing below can happen.
-[Re-grounded 23 December 2026: at `66ea208b` the effect rules also reject with CWE-22 (paths,
-and the removed file builtins), CWE-918 (network addresses) and CWE-434 (file formats), which
-this closed list does not name; finding RG-4.]
+blocks), the secret and context codes CWE-116, CWE-117, CWE-20, CWE-200, CWE-208, CWE-256,
+CWE-532 and CWE-916, and CWE-22 (paths, and the removed file builtins), CWE-918 (network
+addresses) and CWE-434 (file formats) [G1-C11, David, 23 December 2026]. A rejected program produces no artifact, so
+nothing below can happen.
 
 ### 6.2 At the entry of a protected function
 
@@ -408,7 +432,9 @@ effect attempts are bounded separately from steps, memory and wall time (X10).
   gives authority, never trust (#880 D3). The executable is untrusted by the launcher.
 - **Trusted base.** The checker (R1–R3, labels, taint, secret and grant rules: both backends
   share it); the grant checks each backend emits; the runtime's host operations and their use of
-  the kernel (`openat2` resolution beneath a directory, `O_CLOEXEC`); the launcher.
+  the kernel (`openat2` resolution beneath a directory, `O_CLOEXEC`); the launcher; and, in
+  I05-S images, the platform prologue's pinned bytes and the wrap step that appends them (§4.2)
+  [G1-C4, David, 23 December 2026].
 - **Ambient file access in the current implementation.** At the first grounding commit
   `read_file` and the file-write builtins took any path the process could reach. That was ambient
   authority and no evidence of unforgeable authority (finding F05). It is outside I05-S. What a
@@ -515,9 +541,10 @@ Of these vectors, `ref` (N01–N06 and its earlier checks) and P08 were run for 
 The HOL kernel in Capstan is the proof of record (RFC Amendment 2). I05 must satisfy:
 
 1. **Empty effect set (I05-S).** Every execution of a direct-profile image performs exactly the
-   system calls of the result emitter. This is a property of the image, checked with I06's
-   validator and proved with I07. [Re-grounded 23 December 2026: train 4 prefixes the start-up
-   check; finding RG-1 proposes how this item reads then.]
+   system calls of the fixed platform prologue (§4.2) followed, if the prologue passes control to
+   the program, by those of the result emitter; the program's own effect set is empty. This is a
+   property of the image, checked with I06's validator and proved with I07. The prologue's bytes
+   are the pinned ones (I06 §3.1) [G1-C4, David, 23 December 2026].
 2. **Denial before effect.** In every execution, a class E2 effect behind a public entry point
    is preceded by a successful evaluation of a policy that is not public, on the arguments the
    protected function received (§6.2).
@@ -630,7 +657,7 @@ freeze this contract. Neither was met on `main` at `042a197b`. **Both are met on
 | Consumer: CCAM | David, or an outside reviewer he engages (Q8) | pending |
 | Consumer: Native | David, or an outside reviewer he engages (Q8) | pending |
 | Independent review (a review, not an acknowledgement) | the reviewer agent | pending |
-| Programme authority | David | D-G1-4 taken, 6 December 2026; Q1–Q8 decided, 9 December 2026; conditions Q2 and Q3 met at `66ea208b` (re-grounded 23 December 2026); acknowledgements and freeze pending |
+| Programme authority | David | D-G1-4 taken, 6 December 2026; Q1–Q8 decided, 9 December 2026; conditions Q2 and Q3 met at `66ea208b` (re-grounded 23 December 2026); G1-C4, G1-C5, G1-C8 and G1-C11 taken, 23 December 2026; acknowledgements and freeze pending |
 
 No acknowledgement is recorded by this package. Its author prepared the contract and is not
 recorded as acknowledging for any role. The separate producer and consumer sessions that were to
@@ -709,12 +736,12 @@ Both conditions are therefore shown met, and the Status line no longer lists the
 
 | ID | The contract said | The code does (file:line at `66ea208b` unless marked) | Proposed disposition |
 | --- | --- | --- | --- |
-| RG-1 | §4.2: in I05-S "the only system calls in a direct-profile image are the emitter's `write` on descriptor 3 and `exit`"; item 4: I05-S writes nothing to standard output or error; §5.2 item 8; §10 item 1 | True on `main`. **Train 4** gives every `--direct` image the ASLR/DEP start-up check as its entry point (`bin/capstan` 252–264; `tools/ccam_startup.py`; `tests/unit/native_direct_elf.py`, `startup_entry_is_the_check`). Before the program it calls `personality`, `openat` and `read` on `/proc/sys/kernel/randomize_va_space` and `/proc/self/maps`, and `close`; on refusal it writes to standard error and calls `exit_group` with status 104, with no record (`runtime/capstan_startup_x64.s` 315–503). It never writes descriptor 3; if descriptor 3 is closed at entry, an `openat` may be given 3 and closes it again before the program runs | **Contract change for David to accept**, before the freeze if train 4 merges first. Proposed: the start-up check is a fixed, read-only platform prologue outside the program's effect set; I05-S's program effect set stays empty; §4.2 item 4 and §5.2 item 8 exempt the prologue's refusal message and status 104, which is a `NoResult` for I03. I03's and I06's owners need to accept the same. Not changed in the text |
+| RG-1 | §4.2: in I05-S "the only system calls in a direct-profile image are the emitter's `write` on descriptor 3 and `exit`"; item 4: I05-S writes nothing to standard output or error; §5.2 item 8; §10 item 1 | True on `main`. **Train 4** gives every `--direct` image the ASLR/DEP start-up check as its entry point (`bin/capstan` 252–264; `tools/ccam_startup.py`; `tests/unit/native_direct_elf.py`, `startup_entry_is_the_check`). Before the program it calls `personality`, `openat` and `read` on `/proc/sys/kernel/randomize_va_space` and `/proc/self/maps`, and `close`; on refusal it writes to standard error and calls `exit_group` with status 104, with no record (`runtime/capstan_startup_x64.s` 315–503). It never writes descriptor 3; if descriptor 3 is closed at entry, an `openat` may be given 3 and closes it again before the program runs | **Contract change for David to accept**, before the freeze if train 4 merges first. Proposed: the start-up check is a fixed, read-only platform prologue outside the program's effect set; I05-S's program effect set stays empty; §4.2 item 4 and §5.2 item 8 exempt the prologue's refusal message and status 104, which is a `NoResult` for I03. I03's and I06's owners need to accept the same. Not changed in the text. **Disposed of by G1-C4** (David, 23 December 2026): the prologue is outside the program's effect set; I05-S's effect set stays empty; status 104 is a start-up refusal with no record (§4.2, §5.2 item 8, §8, §10 item 1; I03 §4.2; I06 §3.1) |
 | RG-2 | §13: conditions Q2 and Q3 not met | Met (section above) | **Corrected in text**: Status, §4.5, §8, F03, F06e, M08, M17 and §13 |
 | RG-3 | §3.5: the S2 file-contents rule is not on `main`; §8 and F05: ambient file access through `read_file` and the file writers | S2 is on `main` since #1117: the generic writers take fixed text only (CWE-434), every other format has its typed writer (`checker.cap` 5349–5389). `read_file` and the string-taking writers are removed (5179–5192); every file operation is beneath a `Directory` (`openat2` with `RESOLVE_BENEATH` and `RESOLVE_NO_MAGICLINKS`, `rt.cap` 3412–3422). `secret_env` is callable only in `main` or a test (CWE-250, `checker.cap` 6026–6031) | **Corrected in text** (marked). F05 is resolved in the code. No change of meaning: S2 was already the contract's rule |
-| RG-4 | §6.1: a closed list of compile-time codes for this interface | The effect rules at `66ea208b` also reject with CWE-22 (paths, and the removed file builtins), CWE-918 (network addresses) and CWE-434 (file formats) | **Contract change for David to accept:** add the three codes to the closed list of I05 v0.1.0 |
-| RG-5 | §3.2: host kinds 1–12; §4.1: host capabilities as one namespace | Kinds 13 `StandardOutput`, 14 `NetAddress` and 15 `Environment` added (`rt.cap` 3155–3156, 4975). `NetAddress` is a value with the host types' rules that holds no resource and grants nothing (SPEC line 56); the authority is the `TcpAuthority` or `UdpAuthority` made from it (SPEC line 603) | **Corrected in text** (marked). **Contract change for David to accept:** one sentence in §4.1 saying that `NetAddress` shares the host types' rules but is not an authority. Q1 (no representation frozen) is unaffected |
-| RG-6 | §3.4: twelve label sources; §3.5: the E0 and E1 lists; §4.5: a route's loader and policy run before the decision | `lb_source` (15668–15671) lists eleven: `read_file` and `workspace_read_file` gone with those builtins, `env_get` added. E0 (`rt_effect_builtin`, 14970–14983) loses `read_file` and gains pure constructors and readers: `to_text`, `validate_name`, `validate_range`, `path_join`, `path_text`, `path_name`, `path_parent`, `escape_json`, `c_ident`, `c_digits`, `c_string`, and the `Bytes` makers and readers. E1 (`pe_builtin`, 15075–15081) gains the `ByteBuffer` mutators. Every policy, not only a route's, is held to the before-decision rule (`check_policy_effects`, 15043–15061), and every policy must be shown able to refuse (#1001; 12797–12832). `pe_builtin`'s comment (15071–15073) still mentions `read_file` | **Contract change for David to accept:** §1 makes a change to an effect's classification a new version, so the updated lists should be accepted as those of v0.1.0 before it freezes. The policy rules are strengthenings. The stale comment is for the language lane |
+| RG-4 | §6.1: a closed list of compile-time codes for this interface | The effect rules at `66ea208b` also reject with CWE-22 (paths, and the removed file builtins), CWE-918 (network addresses) and CWE-434 (file formats) | **Contract change for David to accept:** add the three codes to the closed list of I05 v0.1.0. **Disposed of by G1-C11** (David, 23 December 2026): added (§6.1) |
+| RG-5 | §3.2: host kinds 1–12; §4.1: host capabilities as one namespace | Kinds 13 `StandardOutput`, 14 `NetAddress` and 15 `Environment` added (`rt.cap` 3155–3156, 4975). `NetAddress` is a value with the host types' rules that holds no resource and grants nothing (SPEC line 56); the authority is the `TcpAuthority` or `UdpAuthority` made from it (SPEC line 603) | **Corrected in text** (marked). **Contract change for David to accept:** one sentence in §4.1 saying that `NetAddress` shares the host types' rules but is not an authority. Q1 (no representation frozen) is unaffected. **Disposed of by G1-C11** (David, 23 December 2026): kinds 13–15 are v0.1.0's (§3.2), and `NetAddress` is data, not an authority: no value of it grants a connection (§4.1 rule 8) |
+| RG-6 | §3.4: twelve label sources; §3.5: the E0 and E1 lists; §4.5: a route's loader and policy run before the decision | `lb_source` (15668–15671) lists eleven: `read_file` and `workspace_read_file` gone with those builtins, `env_get` added. E0 (`rt_effect_builtin`, 14970–14983) loses `read_file` and gains pure constructors and readers: `to_text`, `validate_name`, `validate_range`, `path_join`, `path_text`, `path_name`, `path_parent`, `escape_json`, `c_ident`, `c_digits`, `c_string`, and the `Bytes` makers and readers. E1 (`pe_builtin`, 15075–15081) gains the `ByteBuffer` mutators. Every policy, not only a route's, is held to the before-decision rule (`check_policy_effects`, 15043–15061), and every policy must be shown able to refuse (#1001; 12797–12832). `pe_builtin`'s comment (15071–15073) still mentions `read_file` | **Contract change for David to accept:** §1 makes a change to an effect's classification a new version, so the updated lists should be accepted as those of v0.1.0 before it freezes. The policy rules are strengthenings. The stale comment is for the language lane. **Disposed of by G1-C11** (David, 23 December 2026): the updated label sources and E0/E1 lists are v0.1.0's (§3.4, §3.5) |
 | RG-7 | §4.5 and §10 item 6: `trust()` is an error under `--release` and is to be removed | As stated (`checker.cap` 5926–5940). `docs/architecture/CCAM-V02-MANAGED.md` line 311 says that `trust()` "is deleted from the language", which the checker does not bear out | None for this contract. The managed-profile document needs correcting; that is for the docs lane |
 | RG-8 | F10 and Q5: the reference machine's byte output is for a later I05 profile; §4.1 and §4.3 rest on the checker and the runtimes | CCAM v0.2-M, normative since 13 December, now has at the machine level a capability manifest whose capabilities cannot be created, stored outside declared capability fields, or converted (`CCAM-V02-MANAGED.md` §8, lines 448–478); grants as records with `grant_of` (`verification/ccam_m_g2_roles_tests.cap` 88–662); an independent label checker (`verification/ccam_m_labels.cap`); and secret confinement and wiping (`ccam_m_label_tests.cap` 260, 276, 300; `ccam_m_heap_tests.cap` 74 and 194). Its `arg(i, max)` returns `bytes tainted?`, as Q3 requires. The direct profile still rejects the output instruction (`ccam_direct_elf.cap` 262–263) | **Deferral**, as Q5 decided: a later I05 profile can adopt v0.2-M §8. Recorded as supporting evidence for X06 and X08. M-LABEL-01 and M-SECRET-01 are properties of single traces, not noninterference (D-G1-4, §4.4) |
 | RG-9 | §2: a program stops with status 101 before an effect that fails a check | An exit status outside 0..255 now stops with status 101, CWE-681 (#1134; `rt.cap` 406–414), before the `exit` effect, and v0.2-M traps it as `exit_status` | None: consistent with §2 |
@@ -736,12 +763,12 @@ M16 (not implemented, F06b); M18 (no levels, Q7); M19; M20.
 
 **Ready with conditions.** The two code conditions are met (Q2, Q3). No remaining code gap is
 a condition of freezing: W3 is a decided requirement on the new code generator (Q4), and the
-missing vectors are G2 tasks. Four contract changes need David's acceptance before the freeze:
-RG-1 (train 4's start-up check in direct images, which must be settled with I03 and I06 if train 4
-merges first), RG-4 (closed list of codes), RG-5 (`NetAddress`) and RG-6 (classification and
-label-source lists). With those accepted and the §13 rows acknowledged by David or an outside
-reviewer he engages, I05 can freeze at v0.1.0; the changes land before the freeze, so no new
-version is needed.
+missing vectors are G2 tasks. The four contract changes, RG-1, RG-4, RG-5 and RG-6, were decided
+by David on 23 December 2026 (G1-C4, G1-C11) and are in the text of v0.1.0, so no new version is
+needed. Because §4.2, §5.2 item 8 and §10 item 1 now describe train 4's platform prologue, train 4
+merged to `main` is a condition of freezing I05, as for I03 and I06 (G1-C4). With it, and the §13
+rows acknowledged by David or an outside reviewer he engages, I05 can be acknowledged as frozen at
+v0.1.0 (`G1-DECISION-RECORD.md` §6).
 
 ### Ledger items
 
@@ -751,8 +778,10 @@ I05 resolves, subject to acknowledgement (the ledger itself is not edited here):
   (grant binding, storage, issuers), N12–N14 (attenuation, revocation, rights), M08 (no descriptor
   is a number), and RG-8's machine-level vectors. The ledger's "retirement" is answered by F13 and
   Q1: host handles have no generation, and a closed handle stays closed. Missing: M01–M07.
-- **X07** (private result descriptor): §4.2. Evidence: D01–D03. Missing: M09 and M10. RG-1 must be
-  accepted first if train 4 merges before the freeze.
+- **X07** (private result descriptor): §4.2. Evidence: D01–D03. Missing: M09 and M10. RG-1 is
+  decided (G1-C4). The open part, the launcher's descriptors against the record's descriptor 3
+  (I03 §14, R4), is a G2 obligation that blocks the G2 gate [G1-C5, G1-C8, David, 23 December
+  2026].
 - **X08** (wipe scope): §4.3. Evidence: W01–W04, RG-8's wiping vectors, the zeroise check, and
   I04's R13 and R14. Missing: M11–M15. W3 is specified and met by no backend (Q4).
 - **X11** (noninterference): deferred by D-G1-4 and §4.4. No noninterference claim is made, and
@@ -761,4 +790,21 @@ I05 resolves, subject to acknowledgement (the ledger itself is not edited here):
 
 It contributes to, without closing: **X09** (the checked-program precondition, §5.1 item 1;
 closure is I01's) and **X10** (input, output and effect bounds kept apart from steps, memory and
-wall time, §7; closure needs I03 and I04).
+wall time, §7; closure needs I03 and I04). The open parts of both are G2 obligations, each
+blocking the G2 gate [G1-C8, David, 23 December 2026].
+
+### Decisions of 23 December 2026
+
+David took decisions G1-C1 to G1-C11 as recommended (`G1-DECISION-RECORD.md` §§3–4). For this
+contract:
+
+| Decision | Findings disposed of | Where applied |
+| --- | --- | --- |
+| G1-C4 (the start-up check is a fixed platform prologue outside the program's effect set; status 104 a start-up refusal with no record) | RG-1 | §4.2; §5.2 item 8; §8; §10 item 1 |
+| G1-C5 (the launcher's descriptors against the record's descriptor 3 go to G2 with X07) | the X07 part of the ledger items | §4.2; ledger items |
+| G1-C8 (open ledger parts are G2 obligations, each blocking the G2 gate) | the X07, X09 and X10 parts of the ledger items | §4.2; ledger items |
+| G1-C11 (the updated lists are v0.1.0's; `NetAddress` is data, not an authority) | RG-4; RG-5; RG-6 | §3.2; §3.4; §3.5; §4.1 rule 8; §6.1 |
+
+RG-2, RG-3 and RG-7 to RG-11 keep the dispositions given above. I05's compile-time rules and
+I01's exit-status rule (G1-C3) are separate: CWE-681 is not added to §6.1's list, which is that of
+the effect rules.

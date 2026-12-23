@@ -40,3 +40,6 @@ reviewer he engages) gives, in `G1-DECISION-RECORD.md`.
 | X10 | Specified, not implemented (ceilings and budgets written; wall deadline external) | I01, I02, I03, I06, I07 | Import-graph budget vectors (`tests/unit/import_graph_budget.py` and its stage-0 and native forms) | Admission ceilings in a decoder; validator work bound and deadline; CI job timeout |
 | X11 | Deferred by D-G1-4: no noninterference claim | I05, I03, I07 | Labels and M-LABEL-01/M-SECRET-01 concern single executions and are not offered as noninterference | Observer model and relational proof (later) |
 | X12 | Resolved for artifacts and sources; open for profile, budget and map binding | I07, I06, I01 | The evidence validator refuses a digest mismatch (seen on the real #871 record at train 4); reproducible builds (`native_path_names`, fixpoint, layout S built twice) | Profile, budget, schema and checked-program binding; the #871 instance re-pinned and re-proved (I07 R1) |
+
+By decision G1-C8 (David, 23 December 2026), each part of X07, X09, X10 and X12 that is open above is
+a G2 obligation and blocks the G2 gate (`G1-DECISION-RECORD.md` §3 and §6).

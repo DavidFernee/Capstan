@@ -35,7 +35,7 @@ artifact that uses it. There is no default profile and no fallback from one to a
 | --- | --- | --- |
 | **I04-A v0.1.0** | process-lifetime typed arena for the compiler's own data: records, fixed-capacity arrays, byte strings; nothing is freed before the process ends | `verification/ccam_heap.cap` |
 | **I04-R v0.1.0** | frame-exclusive scratch regions: fixed-capacity byte regions with typed scalar views, reset and close | `verification/ccam_memory_reservation.cap`, `ccam_memory_region_model.cap`, `ccam_memory_store_model.cap`, `ccam_memory_unwind_model.cap`, `ccam_memory_flow_validator.cap` |
-| **I04-G v0.1.0** | precise, non-moving, stop-the-world, single-threaded collecting heap | logical model: `verification/gc_model.cap`, `gc_handle_model.cap`; implementation: `lib/native/rt.cap` with the maps emitted by `compiler/native.cap` |
+| **I04-G v0.1.0** | precise, non-moving, stop-the-world, single-threaded collecting heap, generational or not [G1-C9, David, 23 December 2026] | logical models: `verification/gc_model.cap`, `gc_handle_model.cap`; second reference: the CCAM v0.2-M evaluator `verification/ccam_m_eval.cap`, with its heap envelope [G1-C10, David, 23 December 2026]; implementation: `lib/native/rt.cap` with the maps and the write barrier emitted by `compiler/native.cap` |
 | **I04-PA v0.1.0** | extension: physical allocation failure, distinguished from logical quota (decision D-G1-3, §4.5) | §4.5 |
 
 A change to any state field, trap name, check order, ceiling or zeroing rule is a new version of
@@ -51,8 +51,10 @@ Outside I04 v0.1.0:
   (`CCAM-MEMORY-EXTENSION.md` §1). That envelope does not exist yet (finding F07).
 - The C collector `runtime/capstan_gc.h` (conservative, with stack scanning). It is the
   compatibility backend and is cited below only where the native runtime mirrors its statuses.
-- Concurrency, finalisers, weak references, moving or generational collection, interior
-  references and user-visible free (`NATIVE-CAPSTAN-GC.md` §5).
+- Concurrency, finalisers, weak references, moving collection, interior references and
+  user-visible free (`NATIVE-CAPSTAN-GC.md` §5). Generational collection is not outside: it is
+  admitted within I04-G under the conditions of §5.1 item 4 and §8 [G1-C9, David, 23 December
+  2026].
 
 ## 2. Inputs and outputs
 
@@ -106,7 +108,10 @@ Logical charges: record header 16 bytes, array header 24, bytes header 8, slot 1
 I04-G v0.1.0 is stated as properties: root completeness, no false reclamation and zeroing
 (§4.4 item 4; §5.2 items 5 and 6; §10 item 8). It requires no representation of a reference
 (decision Q6, §13). The handle model below is a reference model, and the address-based native
-runtime is the implementation that must have the properties.
+runtime is the implementation that must have the properties. The CCAM v0.2-M reference evaluator
+(`verification/ccam_m_eval.cap`, lines 410–445: the heap envelope, and collection that is
+unobservable and wipes what it frees) is a second reference for I04-G, for the envelope of §4.5
+and the zeroing of §4.4 [G1-C10, David, 23 December 2026].
 
 The reference model's state is that of `gc_handle_model.cap` (lines 24–49): a heap with a positive
 `heap_token`, a table of immutable layouts (`descriptor_id`, `field_count`, reference offsets and
@@ -240,11 +245,29 @@ I05's (X08, WP5).
 David decided on 6 December 2026: distinguish physical allocation failure from logical quota, in
 a versioned extension; deterministic quota stays separate. So:
 
-**In the base profiles**, every resource outcome is a deterministic function of the program, its
-input and the configured limits: `region_limit_exceeded` and `scratch_exhausted` in R;
-`object_limit`, `heap_limit`, `work_limit`, `temporary_limit` and `object_id_limit` in A; the heap
-limit in G. None of them ever reports a failure of the host to provide backing, and a host
-failure is never reported under one of these names.
+**In the base profiles**, every resource outcome of I04-R and I04-A is a deterministic function
+of the program, its input and the configured limits: `region_limit_exceeded` and
+`scratch_exhausted` in R; `object_limit`, `heap_limit`, `work_limit`, `temporary_limit` and
+`object_id_limit` in A.
+
+**The heap limit in G is an envelope**, that of CCAM v0.2-M (`docs/architecture/CCAM-V02-MANAGED.md`
+§7) [G1-C10, David, 23 December 2026]. The configuration declares a heap guarantee `G`, a number
+of bytes of reachable size. An allocation after which the reachable size is at most `G` must
+succeed. Above `G`, an allocation may stop at the heap limit (`heap_exhausted` in v0.2-M; status
+101 with CWE-400 in the native runtime, §6.4), and only an allocation may. So a program whose live
+data fits `G` never fails for memory, and running out is a defined stop at an allocation. Above
+`G` the outcome is deterministic for one implementation and one configuration, but it is not a
+portable function of the program: it may depend on the collection policy, and the C and native
+builds may differ near the limit.
+
+**Relating `G` to the native heap limit** (`CAPSTAN_MAX_HEAP`, §7) is a **G2 obligation that
+blocks the G2 gate**: the native backend must state and justify, for its collector including the
+generational policy, the `G` that a configured heap limit guarantees (`CCAM-V02-MANAGED.md` §11
+item 3) [G1-C10, G1-C8, David, 23 December 2026]. Until that relation is stated, no native
+program may be described as having a heap guarantee.
+
+None of these outcomes ever reports a failure of the host to provide backing, and a host failure
+is never reported under one of their names.
 
 **The extension I04-PA v0.1.0** adds one outcome, `PhysicalFailure`, with these rules:
 
@@ -329,7 +352,13 @@ for I02 v0.1.0 and binds I04-G (and I04-A when it gains mutation through referen
    checks of §4.2 stay mandatory whatever the validator proved.
 4. I04-G: collection starts only at a safepoint for which the compiler has published every live
    reference (`NATIVE-CAPSTAN-GC.md` §3). Execution is single-threaded; there is no callback and
-   no mutation from a signal handler.
+   no mutation from a signal handler. Under generational collection, a minor collection's roots
+   are the published references together with the remembered set, and at the start of every
+   minor collection invariant (I) of `docs/architecture/GENERATIONAL-GC.md` §2 holds: every old
+   object that holds the address of a young object is remembered. The write barrier that
+   maintains (I) is emitted by the compiler alone, on every store of a reference into the heap
+   (`compiler/native.cap` lines 1040–1113). No source construct can omit it, perform it, or reach
+   the remembered set, so no program can make (I) false [G1-C9, David, 23 December 2026].
 
 ### 5.2 Postconditions
 
@@ -392,7 +421,7 @@ worklist full 3.
 | 101 | a run-time check stopped the program, including the heap limit (CWE-400), stack overflow (CWE-674, `compiler/native.cap` lines 790–800), an exit status outside 0..255 (CWE-681, lines 406–414) and a failed integrity check inside the collector | 263–267, 450–460, 575–582 |
 | 102 | the host refused memory | 270–273 |
 | 103 | no secure randomness | 50 and 103–104; `compiler/native.cap` lines 1569 and 1818 |
-| 104 | train 4 only (`1a4204ec`): the start-up check refused to run without ASLR and DEP; not on `main` at `66ea208b` (finding RG-5) | train 4 `rt.cap` lines 275–307 and 519–522 |
+| 104 | train 4 only (`1a4204ec`): the start-up check refused to run without ASLR and DEP; not on `main` at `66ea208b` (finding RG-5). It is not a memory outcome and changes no ledger. At the transport it is a start-up refusal with no record, reported by status alone (`G1-WP3-I03-CONTRACT.md` §4.2) [G1-C4, David, 23 December 2026] | train 4 `rt.cap` lines 275–307 and 519–522 |
 
 Across interfaces the order is: I01 and I02 rejection (no execution); then, per instruction, fuel
 before dispatch; then the I04 order of §4.2; then, at the end, I03's transport. A quota fault and
@@ -445,7 +474,8 @@ of its profile (decision Q2, §13).
 
 - **Trust.** The program is untrusted; the validator's acceptance does not remove a dynamic
   check. The trusted base of I04 is the memory manager of the profile, the compiler's layout,
-  frame and safepoint maps (G), and the host's memory mapping.
+  frame and safepoint maps (G), the write barrier the compiler emits for generational collection
+  (G) [G1-C9, David, 23 December 2026], and the host's memory mapping.
 - **Unforgeable references.** No integer-to-reference conversion exists in any profile. In A the
   reference types are opaque to importing modules (`tests/run.sh` lines 1424–1445). In the native
   runtime the raw-memory intrinsics are callable only from `rt.cap`, and each use is checked
@@ -569,11 +599,16 @@ profile:
    (§4.3). For I04-G this is a property of the reference model (§3.3, decision Q6).
 8. **Root completeness and no false reclaim (G).** Every object reachable from the published
    roots is allocated after a collection; the roots published at a safepoint include every
-   reference live after it.
+   reference live after it. For a minor collection, invariant (I) holds at its start and the
+   remembered set is among its roots, so no young object reachable from an old one is reclaimed
+   [G1-C9, David, 23 December 2026].
 9. **Refinement.** Each implementation refines its profile's model: the reference evaluator once
    it exists, then the native backend, instruction by instruction, including the error
    transitions.
 10. **Separation.** No statement proved about one profile is used for another (§4.1).
+11. **Heap envelope (G).** An allocation after which the reachable size is at most the guarantee
+    `G` succeeds, and only an allocation stops at the heap limit (§4.5) [G1-C10, David, 23
+    December 2026].
 
 Not applicable, with the reason: **I04-PA** has no theorem about when a physical failure occurs,
 because the host's allocator is outside the machine model; the obligations are only that it
@@ -635,7 +670,7 @@ named.
   reported as quota. A native runtime whose address space refused the configured limit stops
   with status 102 (`capstan: out of memory`) when the memory it could reserve runs out, and never
   with the logical-quota message. The requirement is §4.5; the implementation is pull request
-  #1019 (commit `fa55223d`), which is not yet on `main`. This contract changes no code.
+  #1019 (commit `fa55223d`), which is on `main` since train #1037 (`a75a3a2f`; RG-4). This contract changes no code.
 - **Q6. Handles in the native collector (F08).** I04-G states properties: root completeness, no
   false reclamation and zeroing. The address-based runtime implements them, and the
   generation-tagged handle model is a reference model. No representation is required (§3.3).
@@ -653,7 +688,7 @@ named.
 | Consumer: Native | David, or an outside reviewer he engages (Q9) | pending |
 | Consumer: Formal | David, or an outside reviewer he engages (Q9) | pending |
 | Independent review (a review, not an acknowledgement) | the reviewer agent | pending |
-| Programme authority | David | D-G1-3 taken, 6 December 2026; Q1–Q9 decided, 9 December 2026; acknowledgements and freeze pending |
+| Programme authority | David | D-G1-3 taken, 6 December 2026; Q1–Q9 decided, 9 December 2026; G1-C8, G1-C9 and G1-C10 taken, 23 December 2026; acknowledgements and freeze pending |
 
 No acknowledgement is recorded by this package. Its author prepared the contract and is not
 recorded as acknowledging for any role. The separate producer and consumer sessions that were to
@@ -690,11 +725,11 @@ he engages can acknowledge the contract against current evidence.
 
 | ID | The contract said | The code does (file:line at `66ea208b` unless marked) | Proposed disposition |
 | --- | --- | --- | --- |
-| RG-1 | §1: I04-G is a "precise, non-moving, stop-the-world, single-threaded collecting heap"; "moving or generational collection" is outside I04 v0.1.0. §5.1 item 4: the roots are what the compiler publishes at a safepoint | Generational collection is **on by default** in the native runtime since #1075 and #1101: `rt.cap` 350–362 sets `RT_D_GEN` unless `CAPSTAN_GC_GEN=0`; marks are sticky (464–478); a minor collection marks from the roots and the remembered set (`rt_gc_collect`, 1197–1244), which the write barrier emitted on every heap store maintains (`compiler/native.cap` 1040–1113). It is still precise, non-moving, stop-the-world and single-threaded. A minor collection's root completeness now also rests on invariant (I) of `docs/architecture/GENERATIONAL-GC.md` (line 32). Checks: `CAPSTAN_GC_GEN_VERIFY` (`rt.cap` 1123–1195); `tests/run.sh` 2188–2200 (native verification mode, `tests/gc/gen_verify_native.py` barrier fault injection, `gen_policy_native.py`) | **Contract change for David to accept.** Proposed: admit generational collection within I04-G v0.1.0, which states properties (Q6), by adding the write barrier to the trusted base (§8) and invariant (I) to §5.1 item 4 and §10 item 8. The alternative is to name `CAPSTAN_GC_GEN=0` as the only conforming configuration. Not changed in the text |
-| RG-2 | §4.5: in the base profiles every resource outcome, "the heap limit in G" included, is a deterministic function of the program, its input and the configured limits | CCAM v0.2-M (`docs/architecture/CCAM-V02-MANAGED.md` §7, lines 426–446), normative since 13 December, makes `heap_exhausted` a **may** outcome once the reachable size exceeds a declared `heap_guarantee` G, and requires each backend to state the relation between G and its heap limit (§11 item 3). No document states that relation for the native runtime (only the CCAM-V02 documents mention `heap_guarantee`). The native stop at the limit depends on the collection policy (`rt.cap` 1197–1244; a full collection always precedes the stop, 899–907), and the C and native builds can differ near the limit | **Contract change for David to accept.** Proposed: restate the G base outcome as v0.2-M's envelope (must succeed within G; may stop with CWE-400 above it), deterministic for one implementation and configuration but not a portable function of the program; the G-to-limit relation is a G2 obligation on the native backend. I04-A and I04-R are unaffected |
-| RG-3 | F07: "there is no v0.2 schema, envelope, opcode encoding or evaluator" | True of I04-R only. The managed profile now has a closed schema (`docs/architecture/ccam-v0.2-m.schema.json`), a declared profile name `"ccam-0.2-m"`, a fail-closed validator (`verification/ccam_m.cap`) and a reference evaluator with the heap envelope (`verification/ccam_m_eval.cap` 410–425) and unobservable, wiping collection (427–445) (#1095–#1098). v0.2-M keeps scratch regions as a separate profile (`CCAM-V02-MANAGED.md` lines 39–40) and calls a never-freeing arena a conforming implementation of its heap (line 26) | **Corrected here** for the facts. **Contract change for David to accept:** name `ccam_m_eval.cap` as a second reference for I04-G beside the `gc_model` and `gc_handle_model` models, and record that I04-A is the arena special case of v0.2-M §5. Q1 (no instruction schema for I04-R in v0.1.0) is unaffected |
+| RG-1 | §1: I04-G is a "precise, non-moving, stop-the-world, single-threaded collecting heap"; "moving or generational collection" is outside I04 v0.1.0. §5.1 item 4: the roots are what the compiler publishes at a safepoint | Generational collection is **on by default** in the native runtime since #1075 and #1101: `rt.cap` 350–362 sets `RT_D_GEN` unless `CAPSTAN_GC_GEN=0`; marks are sticky (464–478); a minor collection marks from the roots and the remembered set (`rt_gc_collect`, 1197–1244), which the write barrier emitted on every heap store maintains (`compiler/native.cap` 1040–1113). It is still precise, non-moving, stop-the-world and single-threaded. A minor collection's root completeness now also rests on invariant (I) of `docs/architecture/GENERATIONAL-GC.md` (line 32). Checks: `CAPSTAN_GC_GEN_VERIFY` (`rt.cap` 1123–1195); `tests/run.sh` 2188–2200 (native verification mode, `tests/gc/gen_verify_native.py` barrier fault injection, `gen_policy_native.py`) | **Contract change for David to accept.** Proposed: admit generational collection within I04-G v0.1.0, which states properties (Q6), by adding the write barrier to the trusted base (§8) and invariant (I) to §5.1 item 4 and §10 item 8. The alternative is to name `CAPSTAN_GC_GEN=0` as the only conforming configuration. Not changed in the text. **Disposed of by G1-C9** (David, 23 December 2026): admitted within I04-G, with the write barrier emitted by the compiler alone and in the trusted base (§1, §5.1 item 4, §8, §10 item 8) |
+| RG-2 | §4.5: in the base profiles every resource outcome, "the heap limit in G" included, is a deterministic function of the program, its input and the configured limits | CCAM v0.2-M (`docs/architecture/CCAM-V02-MANAGED.md` §7, lines 426–446), normative since 13 December, makes `heap_exhausted` a **may** outcome once the reachable size exceeds a declared `heap_guarantee` G, and requires each backend to state the relation between G and its heap limit (§11 item 3). No document states that relation for the native runtime (only the CCAM-V02 documents mention `heap_guarantee`). The native stop at the limit depends on the collection policy (`rt.cap` 1197–1244; a full collection always precedes the stop, 899–907), and the C and native builds can differ near the limit | **Contract change for David to accept.** Proposed: restate the G base outcome as v0.2-M's envelope (must succeed within G; may stop with CWE-400 above it), deterministic for one implementation and configuration but not a portable function of the program; the G-to-limit relation is a G2 obligation on the native backend. I04-A and I04-R are unaffected. **Disposed of by G1-C10 and G1-C8** (David, 23 December 2026): the envelope is adopted (§4.5, §10 item 11); the relation of `G` to the native heap limit is a G2 obligation that blocks the G2 gate |
+| RG-3 | F07: "there is no v0.2 schema, envelope, opcode encoding or evaluator" | True of I04-R only. The managed profile now has a closed schema (`docs/architecture/ccam-v0.2-m.schema.json`), a declared profile name `"ccam-0.2-m"`, a fail-closed validator (`verification/ccam_m.cap`) and a reference evaluator with the heap envelope (`verification/ccam_m_eval.cap` 410–425) and unobservable, wiping collection (427–445) (#1095–#1098). v0.2-M keeps scratch regions as a separate profile (`CCAM-V02-MANAGED.md` lines 39–40) and calls a never-freeing arena a conforming implementation of its heap (line 26) | **Corrected here** for the facts. **Contract change for David to accept:** name `ccam_m_eval.cap` as a second reference for I04-G beside the `gc_model` and `gc_handle_model` models, and record that I04-A is the arena special case of v0.2-M §5. Q1 (no instruction schema for I04-R in v0.1.0) is unaffected. **Disposed of in part by G1-C10** (David, 23 December 2026): `ccam_m_eval.cap` is a second reference for I04-G (§1, §3.3). Recording I04-A as the arena special case of v0.2-M §5 was not part of the decision and is not made here |
 | RG-4 | §4.5 and F06a: the decided status-102 rule was "implemented by #1019, not yet on `main`" | On `main` since train #1037 (`a75a3a2f`): `compiler/native.cap` 4167–4232, `rt.cap` 450–460; vector M13 exists (`tests/native/heap_limits.cap`, `heap_limits_idle.cap`; `tests/run.sh` 2129–2158) | **Corrected in text.** No change of meaning: the requirement was already decided (Q5) |
-| RG-5 | §6.4: process statuses 101, 102 and 103 | Train 4 adds status **104**: the program refuses to run without ASLR and DEP, before any program code, on the start-up heap (train 4 `rt.cap` 275–307, 519–522; `compiler/native.cap` 4130–4141). It is not a memory outcome and changes no ledger: the start-up heap is used again from its beginning afterwards | **Corrected in text** (row added, marked train 4). Its classification at the transport (a `NoResult`, like a signal) is for I03's owner |
+| RG-5 | §6.4: process statuses 101, 102 and 103 | Train 4 adds status **104**: the program refuses to run without ASLR and DEP, before any program code, on the start-up heap (train 4 `rt.cap` 275–307, 519–522; `compiler/native.cap` 4130–4141). It is not a memory outcome and changes no ledger: the start-up heap is used again from its beginning afterwards | **Corrected in text** (row added, marked train 4). Its classification at the transport (a `NoResult`, like a signal) is for I03's owner. **Settled by G1-C4** (David, 23 December 2026): a start-up refusal with no record, reported by status alone (§6.4; I03 §4.2) |
 | RG-6 | §6.4 row 101 | Exit status outside 0..255 is now a failed run-time check, status 101, CWE-681 (#1134; `rt.cap` 406–414) | **Corrected in text.** No change of meaning |
 | RG-7 | F12: the arena identity check is a protected call under a public policy | The policy is no longer public and refuses a dead identity (`ccam_heap.cap` 578–581), after #1001 (policies must be able to refuse; public policies only on routes). A foreign reference still stops with CWE-639 | **Corrected in text.** F12, Q7 and M19 stand unchanged |
 | RG-8 | F01 and F06e asked the docs lane to amend `CCAM-MEMORY-EXTENSION.md` §6.1, §6.3, §7 and §12 | That file is unchanged since the first grounding | **Deferral** to the docs lane; not a freeze blocker, since §4.2 and §4.5 of this contract govern |
@@ -719,11 +754,13 @@ behaviour, Q7). None of these was run for this re-grounding.
 
 **Ready with conditions.** No code gap blocks freezing I04 v0.1.0: the one decided requirement
 that the code did not meet (Q5, F06a) is now on `main` with its vector, and the remaining missing
-vectors are G2 tasks under `G1-ACTION-PLAN.md` §1. Two contract changes need David's acceptance
-first, because the code moved in a way that touches the meaning of I04-G: RG-1 (generational
-collection) and RG-2 (the heap envelope). RG-3 asks him to accept a second reference for I04-G.
-With those accepted, and the §13 rows acknowledged by David or an outside reviewer he engages,
-I04 can freeze at v0.1.0; the changes land before the freeze, so no new version is needed.
+vectors are G2 tasks under `G1-ACTION-PLAN.md` §1. The two contract changes that touched the
+meaning of I04-G, RG-1 (generational collection) and RG-2 (the heap envelope), and RG-3's second
+reference, were decided by David on 23 December 2026 (G1-C9, G1-C10) and are in the text of
+v0.1.0, so no new version is needed. The relation of the guarantee `G` to the native heap limit is
+a G2 obligation that blocks the G2 gate (G1-C10, G1-C8), not a condition of freezing. I04 can be
+acknowledged as frozen at v0.1.0 once the §13 rows are acknowledged by David or an outside
+reviewer he engages (`G1-DECISION-RECORD.md` §6).
 
 ### Ledger items
 
@@ -738,7 +775,24 @@ I04 resolves, subject to acknowledgement (the ledger itself is not edited here):
   emitter roots the receiver and checks the index again (`compiler/native.cap` 3125, 3149, 3169).
   Missing: M17 and M18. The safepoint-liveness proof the ledger names is G3.
 
-It contributes to, without closing: **X10** (separate ledgers, §7; closure also needs I03 §5.3),
+It contributes to, without closing: **X10** (separate ledgers, §7; closure also needs I03 §5.3;
+the implemented limits, and the relation of the heap guarantee to the native heap limit, are a G2
+obligation that blocks the G2 gate [G1-C8, G1-C10, David, 23 December 2026]),
 **X08** (reset and close never expose earlier contents, R13 and R14; closure is I05's §4.3), and
 **X02** (fuel before dispatch is step 1 of §4.2, specification only, F02; closure is I02's). The
 I04 statements make no noninterference claim (§8; D-G1-4, X11).
+
+### Decisions of 23 December 2026
+
+David took decisions G1-C1 to G1-C11 as recommended (`G1-DECISION-RECORD.md` §§3–4). For this
+contract:
+
+| Decision | Findings disposed of | Where applied |
+| --- | --- | --- |
+| G1-C4 (status 104 a start-up refusal with no record) | RG-5 (its classification at the transport) | §6.4 |
+| G1-C8 (open ledger parts are G2 obligations, each blocking the G2 gate) | the X10 part of the ledger items | §4.5; ledger items |
+| G1-C9 (generational collection admitted within I04-G; the write barrier emitted by the compiler alone, in the trusted base) | RG-1 | §1; §5.1 item 4; §8; §10 item 8 |
+| G1-C10 (CCAM v0.2-M's heap envelope; the `G`-to-limit relation a G2 obligation; `ccam_m_eval.cap` a second reference) | RG-2; RG-3 in part | §1; §3.3; §4.5; §10 item 11 |
+
+RG-4 and RG-6 to RG-10 keep the dispositions given above. RG-3's further proposal, to record I04-A
+as the arena special case of v0.2-M §5, was not among the decisions and is not made.

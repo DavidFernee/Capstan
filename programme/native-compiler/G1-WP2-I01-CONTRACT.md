@@ -4,9 +4,13 @@
   acknowledgement by David or an outside reviewer he engages. Prepared 7 December 2026 under the
   G1 action plan (`G1-ACTION-PLAN.md`). It becomes frozen when the acknowledgements in §9 are
   recorded (decision Q1 of 9 December 2026, `G1-OPEN-DECISIONS-PROPOSED.md`); until then nothing
-  here is normative. Still unmet: the acknowledgements, including the producer's on the snapshot
-  choice (§3), and David's answers on §10's findings 3 and 6. It is stacked logically on WP1 (I02,
-  #884): the scalar subset below lowers to I02 v0.1.0.
+  here is normative. Still unmet: the acknowledgements, and the conditions of
+  `G1-DECISION-RECORD.md` §6, among them the code fix of §4 (the exit-status rule on the CCAM
+  route), which must land before I01 freezes [G1-C3, David, 23 December 2026]. David's decisions
+  of 23 December 2026 settle §10's findings 3, 6 and 9 (§10.6). I01 v0.1.0 was a freeze candidate
+  when #886 merged, not frozen, and it freezes with the G1 decision record once acknowledged
+  [G1-C1, David, 23 December 2026]. It is stacked logically on WP1 (I02, #884): the scalar subset
+  below lowers to I02 v0.1.0.
 - **Author:** Claude (native-path lead session).
 - **Interface:** I01, Capstan source bytes to the checked program that lowering consumes
   (`docs/architecture/LANGUAGE-CORE.md` §§2–8, `TYPED-IR.md` §§1–4 and 8–10, `docs/SPEC.md`). It
@@ -31,7 +35,9 @@ is published** by the scalar profile, never silently lowered another way or sent
 ## 2. Inputs and outputs
 
 - **Input:** the source bytes of the entry file and every file it imports, untrusted, together
-  with the profile name (`scalar-v0.1`) and the compiler's identity.
+  with the profile name (`scalar-v0.1`) and the compiler's identity. The route (production
+  native, C, CCAM, or the test toolchain's direct ELF) is not an input: no route admits a program
+  that another route refuses (§4, exit status) [G1-C3, David, 23 December 2026].
 - **Output:** exactly one of:
   - `Accept(S)`: `S` is the **checked snapshot** (§3);
   - `Reject(diagnostics)`: at least one error, in the deterministic order of §5. No artifact, and no
@@ -39,8 +45,12 @@ is published** by the scalar profile, never silently lowered another way or sent
 
 ## 3. The checked boundary (X09)
 
-The producer proposes, for acknowledgement, the **immutable checked snapshot** over revalidation:
+The boundary is the **immutable checked snapshot** [G1-C2, David, 23 December 2026]:
 
+- The snapshot is a type that only the checker can construct. No other module can build a value
+  of it, add to it, or change one, and lowering accepts no other input type. So a lowering cannot
+  be handed an unchecked or altered tree at all: the property does not depend on lowering noticing
+  and refusing one.
 - The checker's output is a closed, typed tree that later stages read and never change. It includes
   stable binding identifiers for every local, parameter and function, every signature, which
   declarations are initialised, and scope and control-flow facts.
@@ -50,9 +60,14 @@ The producer proposes, for acknowledgement, the **immutable checked snapshot** o
 - The snapshot is bound to the source bytes, the import manifest, the profile and the checker
   identity, by digest (X12). Its source map (spans) is out of band, bounded, and never executable.
 
-Revalidation (re-checking a mutable tree before lowering) was the alternative. The snapshot is
-proposed because it makes "lowering saw exactly what the checker approved" a property of one data
-structure rather than of two passes agreeing.
+Revalidation (re-checking a mutable tree before lowering) was the alternative, and is not
+conforming: it makes "lowering saw exactly what the checker approved" depend on two passes
+agreeing, where the snapshot makes it a property of one type.
+
+The code does not yet have the snapshot: lowering reads the checker's mutable tree and
+revalidates part of it (§10, finding 3). Building the snapshot, and making lowering take it as
+its only input, is a **G2 obligation that blocks the G2 gate** (X09) [G1-C2, G1-C8, David, 23
+December 2026].
 
 ## 4. Semantics fixed at the boundary
 
@@ -71,6 +86,22 @@ structure rather than of two passes agreeing.
 - **Cost:** fuel corresponds to the canonical CCAM lowering, not to source expressions. No
   optimisation is claimed to preserve fuel without a proof (I07).
 - **Traps:** the source map keeps each trap's operation identity and location.
+- **Exit status (CWE-681):** the `int` result of `main` is a process status in 0..255, on every
+  route [G1-C3, David, 23 December 2026]. The checker applies the rule on every route, the CCAM
+  route included: a `main` that returns a literal outside 0..255 is rejected
+  (`tests/reject/main_status_literal_300.cap`, `main_status_literal_negative.cap`,
+  `main_status_literal_large.cap`), so no route admits a program another refuses. The process
+  boundary keeps its run-time check: a value outside the range that is computed at run time stops
+  the program with status 101 and CWE-681 (`tests/runtime/main_status_256.cap`; decision 20 of
+  15 December 2026, `docs/architecture/DECISIONS-2026-12-15.md`). CCAM's `Halt(int)` carrying 64
+  bits does not exempt a route from the rule.
+
+  **Code gap, a condition of freezing I01:** the CCAM route turns the rule off today. The
+  checker's flag `main_status` (`compiler/checker.cap` line 32, applied at line 6467) is set to
+  `!direct` by the native driver (`tools/native_driver.cap` lines 236–241), so
+  `int main() { return 256; }` is accepted on the direct route and rejected on the others. The fix
+  (the flag set on every route, and the CCAM route's vector) must land before I01 v0.1.0 is
+  acknowledged as frozen (`G1-DECISION-RECORD.md` §6).
 
 ## 5. Admission and failure priority
 
@@ -119,7 +150,8 @@ for the same input.
 | Admission ceilings | each row of §5 at the limit and one over | partly existing: files, per-file bytes, total bytes, tokens and nodes at the limit and one over in `tests/unit/import_graph_budget.py` (`tests/run.sh` line 2378), the stage-0 and native-driver versions (lines 2379 and 1291); nesting and error count over the limit only (`tests/run.sh` lines 1689–1698 and 2533–2541). Missing: nesting at exactly 1,000 and 1,001; errors at exactly 50 and 51; all of them through the scalar profile |
 | MIN literal forms | `9223372036854775808` rejected; the hexadecimal form accepted | existing for the full language: `tests/diagnostics/integer_literal_too_large.cap`; `tests/accept/const_negated_literals.cap` line 6 and `tests/runtime/const_negated_min.cap`. Missing through the scalar profile |
 | Profile rejection | each construct outside the scalar subset rejected with no artifact | partly existing: a `string` local is refused by lowering with no functions (`verification/ccam_lowering.cap` lines 1267–1288). Missing for the rest, and the lowering admits literal byte output (§10, finding 5) |
-| Snapshot integrity | a lowering stage that changes the snapshot, or reads a type outside it, fails | missing (needs the snapshot, a G2 deliverable) |
+| Snapshot integrity | a lowering stage that changes the snapshot, or reads a type outside it, fails to compile; no module but the checker can construct a snapshot | missing (needs the snapshot, a G2 obligation that blocks the G2 gate) [G1-C2, David, 23 December 2026] |
+| Exit status (CWE-681) | `main` returning a literal outside 0..255 rejected on every route, the CCAM route included; a computed value outside it stops with status 101 at the process boundary | existing for the production routes: `tests/reject/main_status_literal_300.cap`, `main_status_literal_negative.cap`, `main_status_literal_large.cap`; `tests/runtime/main_status_256.cap`. **Missing on the CCAM route**, which accepts the literal today: a condition of freezing I01 [G1-C3, David, 23 December 2026] |
 | Loops | nested `break`, `continue` with `for` steps | missing as a dedicated scalar vector (`break` and `continue` in one `while`: `verification/ccam_lowering.cap` lines 1342–1373) |
 
 ## 8. Proof relation
@@ -142,12 +174,12 @@ At G1 this is the specification; proving it is G3.
 
 | Role | Who | Acknowledged |
 | --- | --- | --- |
-| Producer: Frontend | David, or an outside reviewer he engages (Q1) | pending (the snapshot decision, §3) |
+| Producer: Frontend | David, or an outside reviewer he engages (Q1) | pending (the snapshot is decided, §3, G1-C2) |
 | Consumer: CCAM | David, or an outside reviewer he engages (Q1) | pending |
 | Consumer: Formal | David, or an outside reviewer he engages (Q1) | pending |
 | Consumer: Native | David, or an outside reviewer he engages (Q1) | pending (the author's own "yes" of 7 December 2026 does not count under Q1; §10, finding 8) |
 | Consumer: Security | David, or an outside reviewer he engages (Q1) | pending |
-| Programme authority | David | D-G1-5 taken, 6 December 2026; freeze pending |
+| Programme authority | David | D-G1-5 taken, 6 December 2026; G1-C1, G1-C2, G1-C3 and G1-C8 taken, 23 December 2026; freeze pending |
 
 ## 10. Re-grounding for the G1 close (23 December 2026)
 
@@ -184,7 +216,9 @@ lists as existing is present.
    revalidation, the alternative §3 did not choose. No digest binds anything (X12).
    *Disposition: code gap for G2, which builds the snapshot. The choice itself is still awaiting
    the producer's acknowledgement (§9); David should confirm it, since the code today has gone the
-   other way.*
+   other way.* **Disposed of by G1-C2 and G1-C8** (David, 23 December 2026): the snapshot is
+   confirmed, as a type only the checker can construct (§3); partial revalidation is not
+   conforming; building it is a G2 obligation that blocks the G2 gate.
 4. **The `cap_sem` simulation is partly proved.** §8 item 3 cited the end-to-end theorems for the
    native side. The source-to-CCAM side now has a proof for integer expressions (`+`, `-`, `*`,
    literals and variables): theorem `sim` of `lib/hol/ccam_lower.cap`, replayed in the kernel by
@@ -211,7 +245,11 @@ lists as existing is present.
    accepted on one route and rejected on the other, but the route is not among I01's inputs (§2).
    *Disposition: contract change for David to accept: either add the route to I01's inputs, or
    state that the scalar-v0.1 profile is checked with the flag off (CCAM's `Halt(int)` is 64-bit)
-   and that the 0..255 rule belongs to the process boundary (I03, I06).*
+   and that the 0..255 rule belongs to the process boundary (I03, I06).* **Disposed of by G1-C3**
+   (David, 23 December 2026), by neither option: the rule holds on every route, the checker
+   applies it on the CCAM route too, and the process boundary keeps its run-time check (status
+   101) (§2, §4). The CCAM route's gap is a code fix that must land before I01 freezes
+   (`G1-DECISION-RECORD.md` §6).
 7. **Other landed work.** Ignored results as an error (CWE-252, #1143) apply to results of enum
    type, and opaque enums (#1116) are enum types; the scalar subset has neither. Path types (#1117)
    changed how the driver opens the workspace, not the import rule of §6, which still refuses
@@ -227,6 +265,9 @@ lists as existing is present.
    that #886 was merged with David's approval and "I01 v0.1.0 is frozen"; `docs/STATUS.md` line 29
    says the same. This contract says it is frozen only once acknowledged, and none has been.
    *Disposition: David to confirm which record stands, as for I02 (I02 §10, finding 3).*
+   **Disposed of by G1-C1** (David, 23 December 2026): I01 v0.1.0 was a freeze candidate, and it
+   freezes with the G1 decision record once acknowledged (Status). The docs lane corrects
+   `docs/STATUS.md` line 29 to match.
 
 ### 10.3 Vectors
 
@@ -241,17 +282,34 @@ scalar profile; profile rejection for the other constructs, including literal by
 
 | Item | What this contract does | Evidence today |
 | --- | --- | --- |
-| X09 | Proposes the immutable checked snapshot (§3) | design only; awaiting the producer's acknowledgement. The code does partial revalidation (finding 3); a mutated-type test exists (`verification/ccam_lowering.cap` lines 1757–1799), and stale bindings are refused (`invalid_local_binding`, line 496) |
+| X09 | Fixes the immutable checked snapshot, a type only the checker can construct (§3) [G1-C2, David, 23 December 2026] | design only. The code does partial revalidation (finding 3); a mutated-type test exists (`verification/ccam_lowering.cap` lines 1757–1799), and stale bindings are refused (`invalid_local_binding`, line 496). Building the snapshot is a G2 obligation that blocks the G2 gate [G1-C2, G1-C8] |
 | X01 | Keeps the source lexical rule distinct from I02's JSON numbers (§4) | `tests/diagnostics/integer_literal_too_large.cap`; `tests/accept/const_negated_literals.cap` |
 | X02 | Definite assignment in the checker, with CCAM's dynamic check kept (§4) | `tests/reject/uninitialised_variable.cap`; CCAM-SF vector SF-011 |
 | X05 | Source sequencing of compound assignment (§4); the managed-mode part belongs to I04 | `tests/accept/compound_assignment_order.cap`; the lowering snapshots the old value before the right-hand side (`verification/ccam_lowering.cap` line 734) |
-| X10 | The source-admission budget, separate from fuel and wall time (§5) | the import-graph budget tests (§7) |
-| X12 | States the digest binding of source, imports, profile and checker (§3) | design only; nothing is bound by digest today |
+| X10 | The source-admission budget, separate from fuel and wall time (§5) | the import-graph budget tests (§7). The missing ceiling vectors (nesting and error count at the exact limit, all through the scalar profile) are part of the G2 obligation on X10, which blocks the G2 gate [G1-C8, David, 23 December 2026] |
+| X12 | States the digest binding of source, imports, profile and checker (§3) | design only; nothing is bound by digest today. The binding is a G2 obligation that blocks the G2 gate [G1-C8, David, 23 December 2026] |
 
 ### 10.5 Ready to freeze?
 
-Ready with conditions. The facts are corrected, and the gaps found (no snapshot, no profile
-admission check, missing vectors) are G2 work that G1 does not require. Before freezing at I01
-v0.1.0, David should (a) confirm the snapshot choice of §3 given finding 3, (b) answer finding 6
-on the route, and (c) settle finding 9; and the §9 rows must be acknowledged by him or an outside
-reviewer he engages.
+Ready with conditions. The facts are corrected, and David's decisions of 23 December 2026 settle
+findings 3, 6 and 9 (§10.6). The gaps found (no snapshot, no profile admission check, missing
+vectors) are G2 work; the snapshot is a G2 obligation that blocks the G2 gate (G1-C2, G1-C8).
+Before I01 v0.1.0 can be acknowledged as frozen, the CCAM route's exit-status gap must be fixed
+in the code, with its vector (§4; G1-C3), and the §9 rows must be acknowledged by David or an
+outside reviewer he engages (`G1-DECISION-RECORD.md` §6).
+
+### 10.6 Decisions of 23 December 2026
+
+David took decisions G1-C1 to G1-C11 as recommended (`G1-DECISION-RECORD.md` §§3–4). For this
+contract:
+
+| Decision | Findings disposed of | Where applied |
+| --- | --- | --- |
+| G1-C1 (I01 was a freeze candidate and freezes with the decision record) | finding 9 | Status |
+| G1-C2 (the immutable checked snapshot, a type only the checker can construct; a G2 obligation that blocks the G2 gate) | finding 3 | §3; §7 (snapshot integrity); §9; §10.4 (X09) |
+| G1-C3 (the exit-status rule on every route; the CCAM route's gap fixed before I01 freezes) | finding 6 | §2; §4; §7 (exit status) |
+| G1-C8 (open ledger parts are G2 obligations, each blocking the G2 gate) | the X09, X10 and X12 rows of §10.4 | §3; §10.4 |
+
+Findings 1, 2, 4, 5, 7 and 8 keep the dispositions given above. Finding 5 (literal byte output
+admitted by the assembler-backed route) is a code gap for G2 that no decision of 23 December
+changed: under §1 the scalar profile still refuses it before publication.

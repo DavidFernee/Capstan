@@ -2,9 +2,12 @@
 
 - **Status:** freeze candidate, re-grounded for the G1 close on 23 December 2026, awaiting
   acknowledgement by David or an outside reviewer he engages, under the G1 action plan
-  (`G1-ACTION-PLAN.md`). Unmet before freezing: David's decisions on findings R1 and R3 of the re-grounding section
-  (the target profile against the decisions of 15 December 2026, and the shape of a published
-  layout-S image after integration train 4). David's decisions on every question this
+  (`G1-ACTION-PLAN.md`). David decided findings R1 and R3 of the re-grounding section on 23
+  December 2026: I06 v0.1.0 specifies a static position-independent executable, and the present
+  fixed-address emitters are a recorded code gap (G1-C6); layout S is specified in both its
+  emitter and its published form (G1-C4). Still unmet: the acknowledgements, and the conditions of
+  `G1-DECISION-RECORD.md` §6, among them integration train 4 merged to `main`, since §3.1
+  describes its published image. David's decisions on every question this
   contract raised are written in (§13; the record is `G1-OPEN-DECISIONS-PROPOSED.md`). It becomes
   frozen when the acknowledgements in §13 are recorded, by David or an outside reviewer he
   engages; until then nothing here is normative. It is stacked on WP3 (I03, `G1-WP3-I03-CONTRACT.md`, pull request #1004): the
@@ -25,8 +28,20 @@
 
 ## 1. Version and identity
 
-This contract is **I06 v0.1.0**. It describes the executables the repository writes today without
-an assembler or a linker, adds no field and changes no byte.
+This contract is **I06 v0.1.0**. It specifies the executables the native backend must write
+without an assembler or a linker: **static position-independent executables** (static-pie) [G1-C6, David, 23 December 2026].
+It also describes, in §3.1 and §3.2, the fixed-address `ET_EXEC` images the repository writes
+today. Those images do **not** conform to I06 v0.1.0: they are a recorded code gap (spec Annex
+E.1.2, as train 4 writes it), and
+
+- the gap blocks the native backend (layouts S and P alike) from becoming the default route or a
+  release route until native position-independent executables land;
+- no fixed-address image may be published, or cited, as conforming to I06. A validator, test or
+  certificate that accepts one establishes at most that it is the present gap form (§5.2, §5.3).
+
+Freezing a fixed-address image as a conforming profile, even an interim one, would make a load
+address an attacker can predict part of the interface; under v0.1.0 a conforming image cannot
+express one (decision 4 of 15 December 2026; spec §15.1).
 
 **Target profile (decision D-G1-6).** David decided on 6 December 2026 that the first frozen target
 is Linux x86-64, direct static ELF only, with macOS and Windows as later profiles. In I06 v0.1.0
@@ -36,13 +51,16 @@ that profile is:
 | --- | --- | --- |
 | Operating system | Linux; the program makes its own system calls | `compiler/native.cap` lines 1–5; `verification/ccam_direct_elf.cap` lines 59–63 |
 | Machine | x86-64 (`e_machine` 62), 64-bit (`EI_CLASS` 2), little-endian (`EI_DATA` 1) | `native.cap` lines 4303–4313; `verification/native_elf64.cap` lines 35–40 |
-| File type | `ET_EXEC` (2): fixed addresses, no relocation at load | the same lines |
-| Linking | static; the compiler writes the whole file; no section headers | `native.cap` lines 4316 and 4321–4323; `native_elf64.cap` lines 43 and 48–50 |
+| File type | `ET_DYN` (3), static-pie: `DT_FLAGS_1` has `DF_1_PIE`; every address in the image is relative to a load base chosen by the loader at random for each execution (§3.0) [G1-C6, David, 23 December 2026] | required; not implemented. The present emitters write `ET_EXEC` (2) at fixed addresses (`native.cap` lines 4303–4313; `native_elf64.cap` lines 35–40): the code gap of Annex E.1.2 |
+| Linking | static; no `PT_INTERP`, so no dynamic loader starts the image; no `DT_NEEDED`, so no library is loaded; no external symbol; the compiler writes the whole file; no section headers [G1-C6, David, 23 December 2026] | `native.cap` lines 4316 and 4321–4323; `native_elf64.cap` lines 43 and 48–50 (no interpreter and no library today) |
+| Memory protection | W^X: no segment, and no page, is both writable and executable at any time, during relocation included; the stack is not executable (`PT_GNU_STACK` without `PF_X`); RELRO: every page written by start-up relocation is read-only before any program code runs (`PT_GNU_RELRO`) [G1-C6, David, 23 December 2026] | W^X and the stack: §3.1, §3.2 (D05, D06; C04, C06, C11). RELRO: no image has load-time relocation today |
 | Page size | 4,096 bytes (`p_align` of each load segment) | `native.cap` line 4293; `native_elf64.cap` line 58 |
 | Build host | the same profile: the driver refuses any host but Linux x86-64 | `bin/capstan` lines 137–140 |
 
 Two image **layouts** exist in that profile, written by different emitters and checked by
-different validators. This contract specifies both and identifies each by a letter. **I06 v0.1.0
+different validators. This contract specifies both and identifies each by a letter. Each must
+meet §3.0 in its conforming form; §3.1 and §3.2 give each layout's present fixed-address form,
+which is the gap [G1-C6, David, 23 December 2026]. **I06 v0.1.0
 freezes both, as two named layouts, and freezes the structure of the image only** (finding F01;
 decision Q1, §13). The shape of the machine code inside an image is not frozen: the native code
 generator's emitted code will change, and the compiler-correctness theorems 4 to 6 are re-proved
@@ -65,9 +83,10 @@ Outside I06 v0.1.0, and never accepted as a v0.1.0 executable:
   (`native.cap` lines 4326–4336); layout P's validator rejects it by its stack-header check;
 - the one-header image of `native_elf64_image` without a stack header (`native_elf64.cap` lines
   15–17), used only by `verification/native_exit_image.cap`;
-- macOS and Windows executables, position-independent executables, shared objects, relocatable
-  objects, dynamic linking, an interpreter, thread-local storage and external symbols. None may be
-  inferred from either layout.
+- macOS and Windows executables, shared objects, relocatable objects, dynamic linking, an
+  interpreter, thread-local storage and external symbols. None may be inferred from either layout;
+- an image at fixed addresses (`ET_EXEC`), including both layouts' present forms (§3.1, §3.2). It
+  is never accepted as a conforming v0.1.0 executable [G1-C6, David, 23 December 2026].
 
 A change to any value in §3 to §7 is a new I06 version, except a value this contract marks as
 the current emitter's.
@@ -92,6 +111,42 @@ byte range. Neither emitter produces one (finding F08).
 ## 3. Image schema
 
 All integers are little-endian. Offsets are from the start of the file.
+
+### 3.0 Required structure of a v0.1.0 image (static-pie) [G1-C6, David, 23 December 2026]
+
+Every conforming image, of either layout, has this structure. I06 v0.1.0 freezes the structure
+of the image only (decision Q1): the byte offsets of a conforming emitter's headers are that
+emitter's, and each must satisfy every rule below and be accepted by the validator of record.
+
+1. **Header.** `e_ident` as in §3.1; `e_type` 3 (`ET_DYN`); `e_machine` 62; `e_version` 1;
+   `e_shoff` 0 and no section headers; `e_entry` an offset from the load base, inside the code,
+   after the headers.
+2. **Program headers**, a closed set: one or more `PT_LOAD`; exactly one `PT_DYNAMIC`; exactly one
+   `PT_GNU_STACK` with flags 6 (read, write; never execute); exactly one `PT_GNU_RELRO` if the
+   image has any load-time relocation, and none otherwise. No `PT_INTERP`, `PT_TLS`, `PT_NOTE` or
+   any other type.
+3. **Addresses.** The lowest `PT_LOAD` has offset 0 and address 0; every address in the image
+   (`e_entry`, `p_vaddr`, a relocation's offset and addend, a dynamic entry) is an offset from the
+   load base. No field of the image, and no byte of its code, holds an absolute address.
+4. **Segments.** Each `PT_LOAD` lies inside the file; its offset is congruent to its address
+   modulo 4,096; virtual ranges do not wrap or overlap; memory size equals file size (no
+   zero-filled tail). No `PT_LOAD` is both writable and executable, and no page is mapped by both
+   a writable and an executable segment.
+5. **Dynamic section**, a closed list of entries: `DT_FLAGS_1` with `DF_1_PIE` set and no other
+   flag; when the image has load-time relocations, `DT_RELA`, `DT_RELASZ` and `DT_RELAENT` (24);
+   and the terminating `DT_NULL`. No `DT_NEEDED`, `DT_SONAME`, `DT_RPATH`, `DT_RUNPATH`, symbol or
+   string table, `DT_INIT`, `DT_FINI` or init or fini array, `DT_TEXTREL`, `DF_TEXTREL`, or any
+   other entry. The section lies in a non-executable or a read-only part of a `PT_LOAD`; nothing in
+   the image reads it except start-up relocation.
+6. **Relocations at load** (§4): `R_X86_64_RELATIVE` only, each into a non-executable page covered
+   by `PT_GNU_RELRO`.
+7. **Start-up.** Before any program code runs, fixed platform code (not the program's) applies the
+   image's relocations and makes the `PT_GNU_RELRO` pages read-only, and the platform prologue
+   checks ASLR and DEP (§3.1, published form; spec §15.1). No code of the program, and no library,
+   runs before both are done.
+
+None of this is implemented: no emitter writes a conforming image, and no validator checks one
+(§5.6). The two present forms below are the gap.
 
 ### 3.1 Layout S
 
@@ -119,6 +174,31 @@ and nothing else. The file is 177 to 1,048,752 bytes.
 Source: `native_elf64_image_with_stack`, `native_elf64.cap` lines 19–70, called with entry offset 0
 and the stack header on (`ccam_direct_elf.cap` line 467).
 
+The table above is the present, fixed-address form, which does not conform (§1, §3.0) [G1-C6, David, 23 December 2026].
+
+**Two forms of layout S** [G1-C4, David, 23 December 2026]. Layout S has an emitter's image and a published image, and I06
+v0.1.0 specifies both:
+
+- **The emitter's image** is what `ccam_direct_elf.cap` returns: the headers and the linked code,
+  with the entry at the first code byte. It is I03's reference producer's image and is never run
+  as it stands. In the present form: entry `0x4000b0` (file offset 176), 177 to 1,048,752 bytes.
+- **The published image** is what `bin/capstan-test native --direct` writes (`bin/capstan` lines
+  251–257, train 4; `tools/ccam_startup.py wrap`, lines 102–128): the emitter's image, then bytes
+  `0xcc` up to the next multiple of 16 bytes, then the platform prologue, the 3,926 bytes pinned in
+  `tools/ccam_startup_x64.hex` (assembled from `runtime/capstan_startup_x64.s`). Its entry is the
+  prologue's first byte, at the emitter image's length rounded up to 16; the prologue's last
+  instruction is a `jmp rel32` to the emitter image's entry; the one load segment's file and
+  memory size are the published length. In the present form: 4,118 to 1,052,678 bytes; for
+  example a 4,294-byte image with `e_entry` `0x400170` (re-grounding R3). The prologue is fixed
+  platform code outside the program (`G1-WP3-I03-CONTRACT.md` §4.2; `G1-WP5-I05-CONTRACT.md`
+  §4.2): the same bytes in every image.
+
+Only the published image is ever run or published. The one ceiling that binds both forms is the
+published image's, 1,052,678 bytes, checked by the emitter or the wrap and by the validator alike
+(N15); an image that already holds the prologue is never wrapped again (N16). In the conforming
+form both images meet §3.0, with the same relationships between them, their addresses relative
+to the load base, and the prologue itself position-independent.
+
 ### 3.2 Layout P
 
 A 232-byte header (the ELF header and three program headers), the code, zero bytes up to the next
@@ -140,6 +220,11 @@ multiple of 4,096, then the data.
 
 Source: `native.cap` lines 34–36 (`NX_TEXT_BASE`, `NX_DATA_BASE`, `NX_HDR`) and 4285–4353.
 
+The table above is the present, fixed-address form, which does not conform (§1, §3.0). In the
+conforming form the code reaches the data `rip`-relative, and every word of the data that holds
+an address (the collector's tables, the root table, the safepoint return addresses) is set by a
+relative relocation at load and lies in a `PT_GNU_RELRO` page [G1-C6, David, 23 December 2026].
+
 In both layouts the first load segment starts at file offset 0, so the header bytes are mapped
 read and execute with the code. No segment has a memory size larger than its file size: there is
 no zero-filled tail.
@@ -158,8 +243,20 @@ is not frozen (re-grounding R7).
 
 ## 4. The relocation domain
 
-There is one relocation kind in I06 v0.1.0: **rel32**, the signed 32-bit displacement of an x86-64
-`jmp`, `jcc` or `call`.
+I06 v0.1.0 has two link-time fixup kinds, applied by the compiler, and one load-time relocation,
+applied at start-up [G1-C6, David, 23 December 2026]:
+
+| Kind | When | What it is |
+| --- | --- | --- |
+| **rel32** | link | the signed 32-bit displacement of an x86-64 `jmp`, `jcc` or `call`, from code to code |
+| **riprel32** | link | the signed 32-bit displacement of a `rip`-relative memory operand, from code to data |
+| **`R_X86_64_RELATIVE`** | load | a 64-bit data word set to the load base plus its addend |
+
+No other kind is expressible in a conforming image. In particular an absolute address in the
+code (an `imm32` or `imm64` operand that names a data or code address) is not a relocation of any
+kind and cannot appear (§3.0 item 3).
+
+**rel32.**
 
 - **Equation.** For a 4-byte field at code position `F` and a target at code position `T`, the
   field holds `T − (F + 4)`, little-endian, two's complement. `P = F + 4` is the address of the
@@ -172,7 +269,8 @@ There is one relocation kind in I06 v0.1.0: **rel32**, the signed 32-bit displac
   (`native_rel32.cap` lines 17–19; `native.cap` lines 224–227). A displacement outside the range is
   a rejection, never a truncation.
 - **Scope.** Both `F` and `T` are positions in the code of the same image. Nothing is resolved
-  against another object, a library, the data or the loader, and the loader applies no relocation.
+  against another object or a library. Because `F` and `T` move together with the load base, a
+  rel32 needs no relocation at load.
 - **Atomicity.** Every fixup is checked before the first one is applied. A failure publishes no
   bytes (layout S: `native_link_image` returns an empty list, lines 37–62) or leaves the code
   unpatched and reports a diagnostic (layout P: `nx_patch_code_fixups`, `native.cap` lines 254–271).
@@ -189,35 +287,67 @@ The layouts differ in what else they check:
 | Overlapping fields | rejected (lines 43–47) | not checked |
 | Counts | at most 256 symbols and 1,024 fixups (line 19) | no limit |
 
-The current emitter of layout P also places absolute 32-bit data addresses in instructions
-(`push imm32`, `mov r, imm32`). These are not relocations: the emitter writes the final address
-`0x10000000 + offset` itself, because the data's address is fixed. They are outside the
-relocation domain, whatever instructions carry them, and are named here because I07's first
-instance treats them as open fields (WP7 §3.3).
-
 The stricter column is the contract. Where layout P checks less, §11 records it (finding F03).
+
+**riprel32** [G1-C6, David, 23 December 2026]. For a 4-byte field at code position `F` in an instruction that ends at code
+position `E` (`E ≥ F + 4`, since an immediate may follow the field), and a target at data address
+`D`, the field holds `D − E`, little-endian, two's complement, where `D` and `E` are both offsets
+from the load base. The range, operand and atomicity rules of rel32 apply unchanged; in addition
+the field and `E` lie inside one instruction of the code, and `D` lies inside a data segment.
+Because code and data move together with the load base, a riprel32 needs no relocation at load.
+
+**`R_X86_64_RELATIVE`** [G1-C6, David, 23 December 2026]. An entry (offset `O`, addend `A`) sets the 8-byte word at `B + O` to
+`B + A`, where `B` is the load base. `O` is a multiple of 8 and lies inside a non-executable page
+covered by `PT_GNU_RELRO`; `A` lies inside a load segment. The entries are applied once, by fixed
+platform start-up code, before any program code, and the `PT_GNU_RELRO` pages are then made
+read-only; a page is never writable and executable at the same time, during relocation included.
+No relocation targets the code (no text relocation). A word that holds an address and that the
+program writes later is not a relocation target: the program sets it at run time with a
+`rip`-relative address.
+
+**The present form** [G1-C6, David, 23 December 2026]. The current emitter of layout P places absolute 32-bit data addresses
+in instructions (`push imm32`, `mov r, imm32`), writing the final address `0x10000000 + offset`
+itself because the data's address is fixed, and its data holds absolute addresses (the
+collector's tables, `native.cap` lines 73–77 and 4357–4377). Neither emitter has a riprel32 fixup
+or a load-time relocation. That is part of the code gap of §1, not a relocation kind of v0.1.0.
+I07's first instance treats those operands as open fields (WP7 §3.3).
 
 ## 5. The image validator
 
 ### 5.1 What a v0.1.0 validator must establish
 
-For either layout, before an image is accepted:
+For either layout, before an image is accepted [G1-C6, David, 23 December 2026]:
 
-1. every header field of §3 has its fixed value, read with bounded little-endian reads;
+1. every header field has the value §3.0 and the layout fix, read with bounded little-endian
+   reads; `e_type` is 3 (`ET_DYN`), and an `ET_EXEC` image is rejected as non-conforming;
 2. each segment lies inside the file, and the file holds nothing the layout does not describe;
-3. the entry point is inside the code, after the headers;
+3. the entry point is inside the code, after the headers; for layout S's published form, it is
+   the first byte of the pinned platform prologue, whose bytes equal `tools/ccam_startup_x64.hex`
+   and whose final jump reaches the emitter image's entry [G1-C4, David, 23 December 2026];
 4. no segment is both writable and executable, no file page is mapped by both a writable and an
-   executable segment, and the stack is not executable;
-5. virtual ranges do not wrap or overlap, and each load segment's file offset is congruent to its
-   address modulo 4,096;
-6. there is no interpreter, dynamic section, thread-local storage or program header other than
-   those of §3;
-7. for layout P, the collector's tables are well-formed (§5.3, C15–C24);
-8. the validator's own reads, counts and work are bounded (§7).
+   executable segment, and the stack is not executable (`PT_GNU_STACK` present, flags 6);
+5. virtual ranges do not wrap or overlap, the lowest load segment has offset 0 and address 0, and
+   each load segment's file offset is congruent to its address modulo 4,096;
+6. there is no interpreter, thread-local storage or program header other than those of §3.0
+   item 2; the dynamic section holds only the entries of §3.0 item 5, with `DF_1_PIE` set and no
+   `DT_NEEDED` and no text relocation;
+7. every load-time relocation is `R_X86_64_RELATIVE`, at a multiple of 8, inside a
+   non-executable page covered by `PT_GNU_RELRO`, with an addend inside a load segment; `PT_GNU_RELRO`
+   is present exactly when there is a relocation, is page-aligned, and covers no executable page;
+8. for layout P, the collector's tables are well-formed (§5.3, C15–C24, read relative to the
+   load base);
+9. the validator's own reads, counts and work are bounded (§7).
 
 The candidate requires more: that the instruction encodings and control transfers themselves are
 validated, and that the bytes executed are the bytes validated. No validator does either today.
 They are stated in §5.5 and §6.3 as obligations, not as current checks (findings F05 and F07).
+The instruction-level validation of §5.5 also establishes that no code byte holds an absolute
+address (§3.0 item 3) [G1-C6, David, 23 December 2026].
+
+§5.2 and §5.3 describe what today's validators check. Both check the present fixed-address form
+(they require `e_type` 2 and the addresses `0x400000` and `0x10000000`), so their acceptance
+establishes only that an image is in that form, never that it conforms to I06 v0.1.0. §5.6 lists
+what a v0.1.0 validator of record adds or changes [G1-C6, David, 23 December 2026].
 
 ### 5.2 Layout S: what `valid_direct_image` checks today
 
@@ -315,6 +445,23 @@ inside the code. No such validator exists. The one in-logic statement about emit
 the re-proof of theorems 4 to 6 for the final code shape, so that the validator is written once,
 against the encodings that shape uses (decision Q5, §13).
 
+### 5.6 What a v0.1.0 validator of record adds or changes for static-pie [G1-C6, David, 23 December 2026]
+
+None of these is implemented. `tools/aslr_dep_check.py` (train 4) checks a subset of them for its
+own purpose (no `PT_INTERP`, no `DT_NEEDED`, `DF_1_PIE`), but exempts both native layouts from
+them with `--native` and `--ccam`, and is not a validator of record (re-grounding R4).
+
+| ID | Check | Replaces |
+| --- | --- | --- |
+| PIE01 | `e_type` 3; an `e_type` of 2 is rejected as non-conforming | D03, C02 |
+| PIE02 | the closed set of program headers of §3.0 item 2, by type and count | D03, D06, C03, C11 |
+| PIE03 | the lowest load segment at offset 0 and address 0; every other address base-relative, inside the image's mapped extent | D04, D05, C04, C06, C10, C12 |
+| PIE04 | the dynamic section: inside a load segment, terminated, only §3.0 item 5's entries, `DF_1_PIE` set, no `DT_NEEDED`, no `DT_TEXTREL` or `DF_TEXTREL` | none |
+| PIE05 | relocations: `DT_RELAENT` 24, `DT_RELASZ` a multiple of 24 inside the file, every entry `R_X86_64_RELATIVE` with symbol 0, offset a multiple of 8 inside a non-executable RELRO page, addend inside a load segment; a count ceiling (§7) | none |
+| PIE06 | `PT_GNU_RELRO` present exactly when there is a relocation, page-aligned, inside one writable load segment, covering no executable page | none |
+| PIE07 | layout S, published form: the entry is the prologue's first byte; the prologue's bytes are the pinned bytes; its final `jmp rel32` reaches the emitter image's entry; `0xcc` only between them; the file is at most 1,052,678 bytes; no second prologue | D04, D05 (with N15, N16) |
+| PIE08 | layout P: the safepoint return addresses (C17), the roots (C21) and the frame descriptors (C24) read as base-relative values, each covered by a relocation where the word holds an address | C17, C21, C24 |
+
 ## 6. Conditions and failure priority
 
 ### 6.1 Preconditions
@@ -368,6 +515,11 @@ then runs `tools/aslr_dep_check.py --native` and publishes nothing if it refuses
   run the file by path afterwards. The launcher (`bin/capstan-launch`, #1117) also runs a program
   by path (`os.execvpe`, line 157). On train 4 `bin/capstan` checks the file before the move
   (`tools/aslr_dep_check.py`), but that check is not the validator of record (re-grounding R4).
+- **No fixed-address image is published as conforming** [G1-C6, David, 23 December 2026]. Until native position-independent
+  executables land, an image in the present form of §3.1 or §3.2 is published, if at all, only as
+  the test toolchain's evidence (layout S) or as the present non-default native route (layout P),
+  and never with a claim, a certificate or a label of conformance to I06. The native backend does
+  not become the default or a release route while its images are in that form.
 
 ### 6.4 The validator's order and outcomes
 
@@ -384,8 +536,11 @@ values compared; it does not echo the file's bytes otherwise.
 
 ### 6.5 Postconditions
 
-- An emitted layout-S image satisfies §3.1 exactly, and D01–D06 accept it.
-- An emitted layout-P image satisfies §3.2, and C01–C24 accept it.
+- A conforming emitted image of either layout satisfies §3.0, and the validator of record's
+  checks of §5.1 and §5.6 accept it [G1-C6, David, 23 December 2026].
+- Today, an emitted layout-S image satisfies the present form of §3.1 exactly, and D01–D06 accept
+  it; an emitted layout-P image satisfies the present form of §3.2, and C01–C24 accept it. Neither
+  is conforming (§1).
 - The same inputs give the same bytes (§8.2).
 - An accepted image has the properties of §5.1 that its validator checks, and no others. Acceptance
   says nothing about what the code computes.
@@ -394,7 +549,9 @@ values compared; it does not echo the file's bytes otherwise.
 
 | Resource | Layout S | Layout P |
 | --- | ---: | --- |
-| Image file | 177 to 1,048,752 bytes (D01) | at most 268,435,456 bytes, a ceiling only the validator applies (C14) |
+| Image file | emitter's image: 177 to 1,048,752 bytes (D01); published image: 4,118 to 1,052,678 bytes, one ceiling for the emitter or wrap and the validator (§3.1; N15) [G1-C4, David, 23 December 2026] | at most 268,435,456 bytes, a ceiling only the validator applies (C14) |
+| Platform prologue | 3,926 bytes, pinned (`tools/ccam_startup_x64.hex`) [G1-C4, David, 23 December 2026] | the native start-up check is part of the runtime (I04 §6.4) |
+| Load-time relocations | none today. Conforming form: `DT_RELASZ / 24` entries, the table inside the file, at most one per 8 bytes of RELRO data (§5.6, PIE05) [G1-C6, David, 23 December 2026] | none today. Conforming form: as layout S [G1-C6, David, 23 December 2026] |
 | Code | 1 to 1,048,576 bytes (`native_elf64.cap` line 22; `native_link_model.cap` line 19) | at most 264,241,152 bytes with the headers (C10) |
 | Data | none | 4,888 bytes to the file's size (C09) |
 | Program headers | 2 | 3 |
@@ -437,17 +594,23 @@ A validator's limits are not guest fuel and cannot be exchanged for steps (X10).
   `native_check` shares no code with `native.cap`.
 - No page is writable and executable, and the stack is not executable (§3; D05, D06; C04, C06,
   C11). The ELF and program headers are mapped executable with the code in both layouts.
-- The image is `ET_EXEC` at fixed addresses, so the code and data are not randomised by the
-  loader. This is a property of the profile, stated so that no consumer assumes otherwise. Since
-  the decisions of 15 December 2026 it is also a recorded deviation from the specification
-  (Annex E.1.2 on train 4), to be removed by making native executables position-independent
-  (re-grounding R1).
+- A conforming image is static-pie (§3.0): the loader places it at a base chosen at random for
+  each execution, so its code and data addresses are randomised, and nothing in it holds an
+  absolute address [G1-C6, David, 23 December 2026]. The present emitters write `ET_EXEC` at fixed addresses, so their code and
+  data are not randomised: that is the code gap of §1 (spec Annex E.1.2 on train 4), which keeps
+  the native backend from becoming the default or a release route, and no such image is
+  conforming (re-grounding R1).
 - There is no ambient import: no interpreter, no dynamic section, no external symbol.
 - Acceptance is not proof that the code is safe or correct (§5.5). An image is bound to its
   source, compiler and evidence only by I07.
-- The trusted base of this interface is the validator of record, the Linux loader's reading of
-  §3 (it maps each load segment at its address with its flags and applies no relocation), the
-  4,096-byte page, and the processor.
+- The trusted base of this interface is the validator of record; the Linux loader's reading of
+  §3.0, assumed as follows [G1-C6, David, 23 December 2026]: for an `ET_DYN` image with no `PT_INTERP` it chooses a page-aligned
+  load base at random for each execution (unless randomisation is off, which the platform
+  prologue refuses), maps each load segment at the base plus its address with its flags, honours
+  `PT_GNU_STACK`, and applies no relocation itself; the fixed platform start-up code that applies
+  the image's relative relocations and seals `PT_GNU_RELRO`; the platform prologue of layout S's
+  published form, by its pinned bytes and the wrap step (§3.1) [G1-C4, David, 23 December 2026]; the 4,096-byte page; and the
+  processor.
 - An image's bytes can depend on its inputs' names (§8.2), so an image is public only if those
   names are.
 
@@ -553,6 +716,28 @@ task. `py` is `tests/unit/native_direct_elf.py`; `rel` is `verification/native_r
 | N13 | each gap G01–G04, G09 and G12 as a rejected image, once the validator checks it | missing: accepted today. No test was written to pin the acceptance |
 | N14 | a byte-exact layout-P header, in the way W01 is for layout S | missing |
 
+### 9.4 Static-pie and the two forms of layout S
+
+Added by the decisions of 23 December 2026 [G1-C6, David, 23 December 2026]. All are missing: no emitter writes a conforming
+image, and no validator of record checks one. They are G2 tasks, and those marked † must pass
+before the native backend becomes the default or a release route (§1).
+
+| ID | Vector | Status |
+| --- | --- | --- |
+| N17 † | an emitted layout-S image, in both forms, is `ET_DYN` static-pie (§3.0) and is accepted by the validator of record and by `aslr_dep_check.py` without the `--ccam` exemption | missing |
+| N18 † | the same for layout P, without the `--native` exemption | missing |
+| N19 | an `ET_EXEC` image (either present form) is rejected by the validator of record as non-conforming (PIE01) | missing |
+| N20 | a `PT_INTERP`; a `DT_NEEDED`; a `DT_TEXTREL` or `DF_TEXTREL`; no `DF_1_PIE`; a dynamic entry outside §3.0 item 5; no `DT_NULL`: each rejected (PIE04) | missing in the validator of record; `aslr_dep_check.py` self-test refuses the first, second and fourth (train 4 lines 128–179) |
+| N21 | a relocation of another type, with a symbol, at an odd or unaligned offset, into an executable page, outside every segment, or outside `PT_GNU_RELRO`; an addend outside every segment: each rejected (PIE05) | missing |
+| N22 | relocations with no `PT_GNU_RELRO`; a `PT_GNU_RELRO` with no relocation, not page-aligned, or covering an executable page: rejected (PIE06) | missing |
+| N23 | a lowest load segment not at offset 0 and address 0; a base-relative address beyond the mapped extent: rejected (PIE03) | missing |
+| N24 | riprel32: both endpoints of the range, one beyond each, an immediate after the field (`E > F + 4`), a target outside the data: in the link model and in the production emitter | missing |
+| N25 † | an image run twice has its code and data at different addresses, and gives the same outcome (I03) each time | missing |
+| N26 † | the decoded code of an emitted image holds no absolute address operand (§5.5) | missing: needs the instruction-level validator |
+| N27 | layout S's published form: the prologue's bytes differ from the pinned bytes, its jump misses the emitter's entry, or bytes other than `0xcc` pad it: rejected (PIE07) | missing; T01 (train 4) checks the entry and the jump of a correct image |
+| N28 † | a publication step given a fixed-address image refuses to label it conforming to I06, and the driver refuses to make the native backend the default while its images are fixed-address | missing |
+| N29 | the relocated words are read-only after start-up: a store to a `PT_GNU_RELRO` page stops the process | missing |
+
 Of these vectors, W01–W08 were run for this package (§12). The others need a built compiler, and
 CI runs them.
 
@@ -567,10 +752,14 @@ The HOL kernel in Capstan is the proof of record (RFC Amendment 2). I06 must sat
    is canonical: one input, one byte string.
 3. **Bounded layout.** `emit x` is within the ceilings of §7, segments do not overlap or wrap, and
    the entry is inside the code.
-4. **Load relation.** Under the loader assumptions of §8.1, the memory of the started process
-   holds the code bytes at `0x400000` + their file offset, read and execute, and for layout P the
-   data bytes at `0x10000000`, read and write.
-5. **Validator soundness.** If a validator of record accepts a byte string, items 3 and 4 hold of
+4. **Load relation.** Under the loader assumptions of §8.1, for every page-aligned load base
+   `B` the loader may choose, the memory of the started process holds, once start-up has run,
+   each load segment's bytes at `B` + its address with its flags, except that each relocated word
+   at `B + O` holds `B + A`; every `PT_GNU_RELRO` page is then read-only; and no page is writable
+   and executable at any time [G1-C6, David, 23 December 2026].
+5. **Base independence.** For an image accepted by the validator of record, the outcome of an
+   execution (I03) does not depend on `B` [G1-C6, David, 23 December 2026].
+6. **Validator soundness.** If a validator of record accepts a byte string, items 3 and 4 hold of
    it.
 
 What exists towards item 1: `lib/hol/x64enc.cap` defines `REL32 a b = (a + 2^32 − b) MOD 2^32` in
@@ -593,7 +782,7 @@ At G1 this relation is the specification. Proving it is G3.
 | F03 | reject overlapping fixups and fields outside the admitted instruction ranges; check all arithmetic first | layout S does. Layout P checks only the unresolved label and the range (§4 table) | the stricter rule is the contract; N02; G2 task for layout P |
 | F04 | an "independent image validator" | layout P has one, in Capstan. Layout S has a Python function inside its own test harness and no tool | decided (Q3): the Python function stands as a test validator, not of record; G2 extends `tools/native_check.cap` to layout S |
 | F05 | validate "actual permitted instruction encodings and control transfers separately" | no validator reads the code beyond five prologue bytes and one call opcode (G05, G06) | §5.5 states the obligation. Decided (Q5): an obligation of v0.1.0, due with the re-proof of theorems 4 to 6 |
-| F06 | "entry in file-backed executable range" | both validators check it. `valid_direct_image` accepts any entry in the code; the emitter only ever writes the first byte (`py` line 397 asserts `0x4000b0`) | §3.1 fixes `0x4000b0`; tightening D04 is a G2 task. Overtaken on train 4, where the published entry is never `0x4000b0` (re-grounding R3) |
+| F06 | "entry in file-backed executable range" | both validators check it. `valid_direct_image` accepts any entry in the code; the emitter only ever writes the first byte (`py` line 397 asserts `0x4000b0`) | §3.1 fixes `0x4000b0`; tightening D04 is a G2 task. Overtaken on train 4, where the published entry is never `0x4000b0` (re-grounding R3). Under G1-C4 the tightening is withdrawn: §3.1 fixes the entry of each form, and PIE07 checks the published one |
 | F07 | atomic publication; execute the same verified bytes through an immutable handle; reject substitution after validation | layout S publishes by rename in the output's directory. Layout P moves from a temporary directory that may be on another file system, and `capstanc` writes in place. No publisher validates before publishing, and nothing binds validation to execution | §6.3 keeps the candidate's rule; G2 task |
 | F08 | output includes a canonical mapping from input instruction and relocation identities to byte ranges | none exists. Layout P can write function start addresses (the symbol map); layout S writes nothing | G2 task; I07 needs it to name covered ranges without a map file |
 | F09 | "explicit numeric ceilings required before freeze", checked before allocation | layout S enforces its ceilings in the emitter. Layout P's emitter enforces none on the image: the 256 MiB file, the code below `0x10000000` and every table count are checked only by `native_check`, after the file exists | §7 records where each ceiling lives. Decided (Q4): the validator's numbers are the contract's ceilings; the emitter enforces them at G2, with a work bound |
@@ -640,7 +829,7 @@ named.
 | Consumer: Formal | David, or an outside reviewer he engages (Q7) | pending |
 | Consumer: Security | David, or an outside reviewer he engages (Q7) | pending |
 | Consumer: Integration | David, or an outside reviewer he engages (Q7) | pending |
-| Programme authority | David | D-G1-6 taken, 6 December 2026; Q1–Q7 decided, 9 December 2026; acknowledgements and freeze pending |
+| Programme authority | David | D-G1-6 taken, 6 December 2026; Q1–Q7 decided, 9 December 2026; G1-C4, G1-C6 and G1-C8 taken, 23 December 2026 (D-G1-6's file type settled as static-pie); acknowledgements and freeze pending |
 
 No acknowledgement is recorded by this package. David consolidated the work into one session on
 9 December 2026, so the separate producer and consumer sessions the plan assumed no longer exist.
@@ -676,9 +865,9 @@ on train 4.
 
 | ID | The contract said | The code does | Disposition |
 | --- | --- | --- | --- |
-| R1 | §1: the file type is `ET_EXEC` at fixed addresses; position-independent executables are outside v0.1.0. §4: the loader applies no relocation, and data addresses are absolute `imm32` values. §8.1: code and data are not randomised | Since then David decided that ASLR and DEP are mandatory for every compiled program, that Linux programs are static-pie, and that native executables become position-independent next, as the native backend's next priority (`docs/architecture/DECISIONS-2026-12-15.md` decisions 4, 9 and 10). On train 4 the specification requires randomised code and data addresses (`spec/15-execution.md` §15.1, first condition) and records both native layouts as a deviation (`spec/annex-e-deviations.md` E.1.2). The post-link check exempts them from static-pie, accepting `ET_EXEC` with no `PT_INTERP` or `PT_DYNAMIC` (`tools/aslr_dep_check.py` lines 13–18 and 191–196, train 4). The native start-up check refuses every other condition, and reads the headers at the fixed address `0x400000` (`lib/native/rt.cap` lines 274–302, train 4). D-G1-6's "direct static ELF" does not itself conflict, because static-pie is static. The conflict is the contract's choice of `ET_EXEC` | **Contract decision for David.** As written, v0.1.0 freezes a profile that the language's own specification records as a deviation once train 4 lands. Options: (a) freeze v0.1.0 as written, labelled as the interim profile under Annex E.1.2, with static-pie as I06 v0.2.0. That version needs its own relocation domain: self-relocation or position-independent code only, data reached `rip`-relative, and validator checks for `ET_DYN`, `DF_1_PIE` and no `DT_NEEDED`. (b) Hold I06 until native PIE lands. (c) Specify static-pie now as v0.1.0, which leaves a code gap until it is implemented. Proposed: (a), because G1 freezes contracts and (a) keeps the frozen text true of the code while keeping the deviation visible. Under (b) or (c), I06 cannot freeze at v0.1.0 as written. Each option changes I07's first instance (WP7 re-grounding R2) |
+| R1 | §1: the file type is `ET_EXEC` at fixed addresses; position-independent executables are outside v0.1.0. §4: the loader applies no relocation, and data addresses are absolute `imm32` values. §8.1: code and data are not randomised | Since then David decided that ASLR and DEP are mandatory for every compiled program, that Linux programs are static-pie, and that native executables become position-independent next, as the native backend's next priority (`docs/architecture/DECISIONS-2026-12-15.md` decisions 4, 9 and 10). On train 4 the specification requires randomised code and data addresses (`spec/15-execution.md` §15.1, first condition) and records both native layouts as a deviation (`spec/annex-e-deviations.md` E.1.2). The post-link check exempts them from static-pie, accepting `ET_EXEC` with no `PT_INTERP` or `PT_DYNAMIC` (`tools/aslr_dep_check.py` lines 13–18 and 191–196, train 4). The native start-up check refuses every other condition, and reads the headers at the fixed address `0x400000` (`lib/native/rt.cap` lines 274–302, train 4). D-G1-6's "direct static ELF" does not itself conflict, because static-pie is static. The conflict is the contract's choice of `ET_EXEC` | **Contract decision for David.** As written, v0.1.0 freezes a profile that the language's own specification records as a deviation once train 4 lands. Options: (a) freeze v0.1.0 as written, labelled as the interim profile under Annex E.1.2, with static-pie as I06 v0.2.0. That version needs its own relocation domain: self-relocation or position-independent code only, data reached `rip`-relative, and validator checks for `ET_DYN`, `DF_1_PIE` and no `DT_NEEDED`. (b) Hold I06 until native PIE lands. (c) Specify static-pie now as v0.1.0, which leaves a code gap until it is implemented. Proposed: (a), because G1 freezes contracts and (a) keeps the frozen text true of the code while keeping the deviation visible. Under (b) or (c), I06 cannot freeze at v0.1.0 as written. Each option changes I07's first instance (WP7 re-grounding R2). **Disposed of by G1-C6** (David, 23 December 2026): option (c), not (a). I06 v0.1.0 specifies static-pie (§1, §3.0); the relocation domain (§4), the loader assumptions (§8.1), the validator's checks (§5.1, §5.6) and the proof relation (§10) are revised to match; the present fixed-address emitters are a recorded code gap (Annex E.1.2) that blocks the native backend from becoming the default or a release route, and no fixed-address image may be published as conforming (§1, §6.3); the missing vectors are N17–N29 (§9.4) |
 | R2 | §1: layout S is made by `capstan native --direct` | Since `e0085008` (14 December 2026) `--direct` and `--direct-aggregate` exist only in the test toolchain, `capstan-test`. The production CLI refuses them with status 2, because the image always exits 0 and reports `main`'s result on fd 3 (`bin/capstan` lines 92–98; `tests/run.sh` line 1092 runs `py` through `bin/capstan-test`) | Corrected in text (§1). Layout S is now CCAM evidence, I03's reference producer, and not a product. Q1 (freeze both layouts) still stands, and none of its text needs to change |
-| R3 | §3.1: `e_entry` is `0x4000b0`; the 176-byte header is followed by the code "and nothing else"; the file is 177 to 1,048,752 bytes. F06: tighten D04 to `0x4000b0` at G2. §4: every rel32 is applied by the linker, with its checks | On train 4, `bin/capstan` (lines 251–257) rewrites every `--direct` image with `tools/ccam_startup.py wrap` (lines 102–128). The wrap pads with `0xcc` to a multiple of 16 and appends the 3,926-byte start-up check pinned in `tools/ccam_startup_x64.hex` (assembled from `runtime/capstan_startup_x64.s`). It then writes the check's final `jmp rel32` to the old entry, sets `e_entry` to the check, and sets the load segment's file and memory size to the new length. Consequences. The published entry is never `0x4000b0`, so F06's tightening would reject every published image (`native_direct_elf.py` line 428 on train 4 replaces the line-397 assertion). The image now holds code that the CCAM emitter did not produce. One rel32 is written outside `native_link_image`. The published ceiling becomes 1,052,678 bytes, but D01 rejects anything above 1,048,752, so `valid_direct_image` would refuse a published image whose emitter image exceeds 1,044,826 bytes. Nothing checks the published ceiling. `wrap` also accepts an image that is already wrapped and appends a second check (observed). §3.1 is correct for `main` today | **Contract decision for David**: specify two forms of layout S in v0.1.0, the emitter image (§3.1 as written, I03's reference producer) and the published image (the emitter image, the padding and the pinned check, with entry at the check), or make the published image layout S. Proposed: both forms. F06's tightening is withdrawn either way. **Code gaps (G2)**: the D01 ceiling against the wrap (N15), and refusing a second wrap (N16) |
+| R3 | §3.1: `e_entry` is `0x4000b0`; the 176-byte header is followed by the code "and nothing else"; the file is 177 to 1,048,752 bytes. F06: tighten D04 to `0x4000b0` at G2. §4: every rel32 is applied by the linker, with its checks | On train 4, `bin/capstan` (lines 251–257) rewrites every `--direct` image with `tools/ccam_startup.py wrap` (lines 102–128). The wrap pads with `0xcc` to a multiple of 16 and appends the 3,926-byte start-up check pinned in `tools/ccam_startup_x64.hex` (assembled from `runtime/capstan_startup_x64.s`). It then writes the check's final `jmp rel32` to the old entry, sets `e_entry` to the check, and sets the load segment's file and memory size to the new length. Consequences. The published entry is never `0x4000b0`, so F06's tightening would reject every published image (`native_direct_elf.py` line 428 on train 4 replaces the line-397 assertion). The image now holds code that the CCAM emitter did not produce. One rel32 is written outside `native_link_image`. The published ceiling becomes 1,052,678 bytes, but D01 rejects anything above 1,048,752, so `valid_direct_image` would refuse a published image whose emitter image exceeds 1,044,826 bytes. Nothing checks the published ceiling. `wrap` also accepts an image that is already wrapped and appends a second check (observed). §3.1 is correct for `main` today | **Contract decision for David**: specify two forms of layout S in v0.1.0, the emitter image (§3.1 as written, I03's reference producer) and the published image (the emitter image, the padding and the pinned check, with entry at the check), or make the published image layout S. Proposed: both forms. F06's tightening is withdrawn either way. **Code gaps (G2)**: the D01 ceiling against the wrap (N15), and refusing a second wrap (N16). **Disposed of by G1-C4** (David, 23 December 2026): both forms are specified, with their entry points and sizes (§3.1, §5.1 item 3, §7, PIE07); the prologue is fixed platform code outside the program; F06's tightening is withdrawn. N15 and N16 stay G2 code gaps |
 | R4 | §5: the validators are `valid_direct_image` (layout S, test only) and `native_check` (layout P). §6.3: no publisher validates before publishing | On train 4, `bin/capstan` runs `tools/aslr_dep_check.py` on every native output before the move: `--native` for `--x64` (line 186), and `--ccam` for `--direct` and the assembler route (lines 257 and 274). The program also checks itself at start-up: `rt_platform_check` for layout P (`compiler/native.cap` `emit_start`, train 4), and `runtime/capstan_startup_x64.s` for the CCAM routes. These overlap §5.1 items 4 and 6 (W^X, the stack, no interpreter or dynamic section) but do not check the layout: `--native` accepts `ET_EXEC` or `ET_DYN`. `bin/capstan` still never runs `native_check` | Corrected in text (§6.2, §6.3). **For David to confirm**: the validator of record stays `native_check`, extended to layout S at G2 (Q3), and the post-link and start-up checks are additional defences, not validators of record. F07 narrows on train 4, where a check precedes the move. Validation of record before publication, and execution through a handle, stay open (the launcher #1117 executes by path, `bin/capstan-launch` line 157) |
 | R5 | §8.2 and F10: `capstanc native` with an absolute path and no prefix map records the path | `--path-prefix-map` was removed (`d97e6f0f`). A recorded name is `path_text()` beneath `--root`, or the last name without it (`compiler/main.cap` lines 435–444), and an absolute or `..` source is refused under `--root` (`tests/unit/native_path_names.py` check 5) | Corrected in text. Q6's rule stands, and the code now meets it |
 | R6 | G12 and F14: the emitter's fixed data area ends at 4,984 | `ND_FIXED_END` is 5,056 (`native.cap` line 104). `native_check` still requires only 4,888 (line 117) | Corrected in text; still a G2 task |
@@ -716,23 +905,45 @@ Missing: N01–N14 as in §9. None has been added since 9 December. Two more com
 This contract does not edit `G1-DECISION-LEDGER.md`. It bears on:
 
 - **D-G1-6** (target scope). The profile is stated in §1, and the decision is recorded in §13. It
-  is reopened as to file type by R1: whether the first frozen target is `ET_EXEC` or static-pie.
+  was reopened as to file type by R1, and G1-C6 settles it: the first frozen target is Linux
+  x86-64 static-pie, and `ET_EXEC` is the recorded gap [G1-C6, David, 23 December 2026].
 - **X10** (budgets), the validator's part only. Numeric ceilings are fixed (Q4, §7) and are
   distinct from guest fuel. Evidence: `native_check.cap` lines 31, 135, 151, 162, 183, 197 and
-  216. **Not resolved in code**: no work bound (G11) and no deadline. Specified, with
-  implementation a G2 task.
+  216. **Not resolved in code**: no work bound (G11) and no deadline. Specified; the
+  implementation is a G2 obligation that blocks the G2 gate [G1-C8, David, 23 December 2026].
 - **X12** (artifact binding), the artifact half, jointly with WP7. The exact bytes are
   reproducible: `native_path_names.py` (`tests/run.sh` line 1982), the native fixpoint and the
   seed (lines 2322–2329), and layout S built twice (`py` lines 402–403). Rejection of a mismatched
-  digest is I07's (WP7 re-grounding).
+  digest is I07's (WP7 re-grounding). The open part of X12 (profile, budget and map binding) is a
+  G2 obligation that blocks the G2 gate [G1-C8, David, 23 December 2026].
 - No other item X01–X12 is resolved here. Root completeness (X05) stays outside the validator
   (G07).
 
 ### Readiness
 
-Not ready to freeze at v0.1.0 as written, because two contract decisions are open: R1 (`ET_EXEC`
-against the decisions of 15 December 2026) and R3 (the shape of a published layout-S image once
-train 4 lands). Neither needs code for G1. If David takes R1 (a) and specifies R3's two forms,
-the contract is ready to freeze at v0.1.0 once the roles of §13 are acknowledged. The remaining
-gaps (F03–F09, F12, F14, G01–G13 and N01–N16) are G2 tasks as recorded. None of them is needed to
-settle a G1 ambiguity.
+Ready with conditions. The two contract decisions that were open, R1 and R3, were taken by David
+on 23 December 2026 (G1-C6, G1-C4), and the text of v0.1.0 carries them. I06 v0.1.0 now specifies
+an image that no emitter writes yet: that is the code gap of §1, recorded against Annex E.1.2,
+and by G1-C6 it does not hold the freeze; it holds the native backend back from becoming the
+default or a release route until native position-independent executables land, and it forbids
+publishing a fixed-address image as conforming. Before I06 v0.1.0 can be acknowledged as frozen,
+integration train 4 must have merged to `main`, because §3.1 specifies its published image and
+§8.1 its prologue (G1-C4), and the roles of §13 must be acknowledged (`G1-DECISION-RECORD.md` §6).
+The remaining gaps (F03–F09, F12, F14, G01–G13, N01–N29 and the validator of record for §5.6) are
+G2 tasks as recorded.
+
+### Decisions of 23 December 2026
+
+David took decisions G1-C1 to G1-C11 as recommended (`G1-DECISION-RECORD.md` §§3–4). For this
+contract:
+
+| Decision | Findings disposed of | Where applied |
+| --- | --- | --- |
+| G1-C4 (the start-up check is a fixed platform prologue; I06 specifies both the emitter's and the published image) | R3; F06's tightening | §3.0 item 7; §3.1; §5.1 item 3; §5.6 (PIE07); §7; §8.1; §11 F06 |
+| G1-C6 (option (c): static-pie now; the fixed-address emitter a recorded code gap that blocks the default and release routes; no fixed-address image published as conforming) | R1; D-G1-6's file type | Status; §1; §3.0; §3.1; §3.2; §4; §5.1; §5.6; §6.3; §7; §8.1; §9.4; §10 |
+| G1-C8 (open ledger parts are G2 obligations, each blocking the G2 gate) | the X10 and X12 ledger items | ledger items |
+
+R2 and R5 to R10 keep the dispositions given above. R4's question (that `native_check`, extended
+to layout S, stays the validator of record, and that the post-link and start-up checks are
+additional defences) was not among the decisions of 23 December, and stays for David to confirm;
+§5.6 is written on that assumption.

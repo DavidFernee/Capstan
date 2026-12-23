@@ -4,8 +4,10 @@
   acknowledgement by David or an outside reviewer he engages. Prepared 6 December 2026 under the G1
   action plan (#883). It becomes frozen when the acknowledgements in §9 are recorded (decision Q1
   of 9 December 2026, `G1-OPEN-DECISIONS-PROPOSED.md`); until then nothing here is normative. Still
-  unmet: the acknowledgements, and David's confirmation of which record of the freeze stands
-  (§10, finding 3).
+  unmet: the acknowledgements, and the conditions of `G1-DECISION-RECORD.md` §6. Which record of
+  the freeze stands is settled: I02 v0.1.0 was a freeze candidate when #884 merged, not frozen,
+  and it freezes with the G1 decision record (`G1-DECISION-RECORD.md`) once the acknowledgements
+  of §9 are recorded [G1-C1, David, 23 December 2026].
 - **Author:** Claude (native-path lead session).
 - **Interface:** I02, CCAM program bytes to the immutable validated typed program
   (`docs/architecture/CCAM.md` §§2–3, `CCAM-JSON-DECODER.md`, `ccam-v0.1.schema.json`). It replaces the
@@ -166,8 +168,11 @@ At G1 this relation is the specification. Proving it is G3.
 | Consumer: Frontend | David, or an outside reviewer he engages (Q1) | pending |
 | Programme authority | David | decision D-G1-1 taken, 6 December 2026; freeze pending |
 
-When every row is acknowledged, the freeze is recorded in `G1-DECISION-LEDGER.md` (X01 resolved by
-D-G1-1, and X02's ordering by §5) through the docs lane.
+When every row is acknowledged, the freeze is recorded in `G1-DECISION-RECORD.md` §4 and in
+`G1-DECISION-LEDGER.md` (X01 resolved by D-G1-1, and X02's ordering by §5) through the docs lane.
+Until then I02 v0.1.0 is a freeze candidate. The coordination comments of 6 December 2026 that
+called it frozen when #884 merged recorded approval to merge a candidate, not the
+acknowledgements this section requires, and are superseded [G1-C1, David, 23 December 2026].
 
 ## 10. Re-grounding for the G1 close (23 December 2026)
 
@@ -204,6 +209,9 @@ profile) passed its strict checks. Nothing else was run.
    recorded, and none has been (none found on #25 or #1033). Approval to merge a candidate is not
    the acknowledgement §9 asks for. *Disposition: David to confirm which record stands; this file
    keeps "freeze candidate" until he does, and the docs lane should then correct `STATUS.md`.*
+   **Disposed of by G1-C1** (David, 23 December 2026): it was a freeze candidate, and it freezes
+   with the G1 decision record once acknowledged (Status, §9). The docs lane corrects
+   `docs/STATUS.md` line 29 to match.
 4. **The author's own acknowledgement.** §9 recorded "yes, 6 December 2026" for Native from the
    session that wrote the contract. David's decision Q1 (9 December) says the author and any agent
    it starts must not acknowledge, and that the rule applies to WP1's rows.
@@ -235,10 +243,22 @@ isolation).
 | --- | --- | --- |
 | X01 | Resolves it by decision D-G1-1: the mathematical reading of JSON numbers for v0.1; a strict profile is a new version (§3) | David's decision of 6 December 2026, and the decoder document amended to match. No vector and no proof: the decoder does not exist |
 | X02 | Fixes the rejection order (§5) and isolation (§2): malformed input is rejected before any frame exists | the CCAM-SF corpus: SF-012 (zero fuel traps before dispatch), SF-011 (uninitialised register), SF-015 to SF-019 (malformed programs rejected before execution; SF-019 an unreachable fall-through). No decoder-level ordering vector |
-| X10 | Fixes the admission ceilings (§4), separate from fuel and depth | specification only; no ceiling vector (G2) |
+| X10 | Fixes the admission ceilings (§4), separate from fuel and depth | specification only; no ceiling vector. The implemented limits and their vectors are a G2 obligation that blocks the G2 gate [G1-C8, David, 23 December 2026] |
 
 ### 10.5 Ready to freeze?
 
-Ready, once acknowledged and once David settles finding 3. The contract matches the bound
+Ready, once acknowledged. Finding 3 is settled by G1-C1. The contract matches the bound
 documents at 66ea208b; the gaps (no decoder, no decoder vectors, no proof) are G2 and G3 work that
 G1 does not require.
+
+### 10.6 Decisions of 23 December 2026
+
+David took decisions G1-C1 to G1-C11 as recommended (`G1-DECISION-RECORD.md` §§3–4). For this
+contract:
+
+| Decision | Findings disposed of | Where applied |
+| --- | --- | --- |
+| G1-C1 (I02 was a freeze candidate and freezes with the decision record) | finding 3 | Status; §9 |
+| G1-C8 (open ledger parts are G2 obligations, each blocking the G2 gate) | the X10 row of §10.4 | §10.4 |
+
+No other decision bears on I02. Findings 1, 2 and 4 to 7 keep the dispositions given above.

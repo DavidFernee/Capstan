@@ -17,9 +17,9 @@
 
 | # | Criterion | Position |
 |---|---|---|
-| 1 | I01–I07 frozen at exact versions | Each is a v0.1.0 freeze candidate, re-grounded; none is frozen until acknowledged (§3). I06 and I07 need decisions G1-C6 and G1-C7 first |
-| 2 | X01–X12 resolved, deferred by a recorded decision, or rejected | `G1-DECISION-LEDGER.md`, close-out table: X09 open (snapshot not built), X10 specified only, X07 and X12 in part. Each open part needs David to accept it as a G2 obligation (G1-C8) or holds G1 |
-| 3 | D-G1-1 to D-G1-6 recorded | Recorded (6 December 2026). D-G1-6 is reopened as to file type by G1-C6 |
+| 1 | I01–I07 frozen at exact versions | Each is a v0.1.0 freeze candidate, re-grounded, carrying decisions G1-C1 to G1-C11; none is frozen until acknowledged, in the order and under the conditions of §6 |
+| 2 | X01–X12 resolved, deferred by a recorded decision, or rejected | `G1-DECISION-LEDGER.md`, close-out table: X09 open (snapshot not built), X10 specified only, X07 and X12 in part; by G1-C8 each open part is a G2 obligation blocking the G2 gate |
+| 3 | D-G1-1 to D-G1-6 recorded | Recorded (6 December 2026). D-G1-6's file type is settled by G1-C6: static-pie |
 | 4 | Build-readiness matrix on the exact candidate commit | Train 4's full run (Ubuntu gcc, Ubuntu clang, macOS clang, CodeQL, formal verification), recorded in `G1-BUILD-READINESS.md` |
 | 5 | Independent review, findings triaged | GPT's review, triaged in §5 |
 
@@ -29,10 +29,10 @@
 |---|---|---|---|---|
 | I02 CCAM program bytes | `G1-WP1-I02-CONTRACT.md` | v0.1.0 | Ready once acknowledged | G1-C1 |
 | I01 checked source | `G1-WP2-I01-CONTRACT.md` | v0.1.0 | Ready with conditions | G1-C1, G1-C2, G1-C3 |
-| I03 result transport | `G1-WP3-I03-CONTRACT.md` | v0.1.0 | Ready with conditions | G1-C4, G1-C5 |
+| I03 result transport | `G1-WP3-I03-CONTRACT.md` | v0.1.0 | Ready with conditions | G1-C4, G1-C5, G1-C12 |
 | I04 memory | `G1-WP4-I04-CONTRACT.md` | v0.1.0 | Ready with conditions | G1-C9, G1-C10 |
 | I05 effects and capabilities | `G1-WP5-I05-CONTRACT.md` | v0.1.0 | Ready with conditions; conditions Q2 and Q3 **met** on `main` | G1-C4, G1-C11 |
-| I06 target image | `G1-WP6-I06-CONTRACT.md` | v0.1.0 | Not ready as written; ready with conditions after G1-C6 | G1-C6, G1-C4 |
+| I06 target image | `G1-WP6-I06-CONTRACT.md` | v0.1.0 | Ready with conditions: specifies static-pie (G1-C6); the fixed-address emitter is a recorded gap blocking the default and release routes | G1-C6, G1-C4, G1-C13 |
 | I07 certificates | `G1-WP7-I07-CONTRACT.md` | v0.1.0 | Ready with conditions (I06 first) | G1-C7 |
 
 ## 3. Decisions for David
@@ -97,12 +97,26 @@ it is a G2 obligation that blocks the G2 gate.
   since 9 December. *Recommended:* accept the updated lists as v0.1.0's, with NetAddress stated as data, not an
   authority (no value of it grants a connection).
 
+- **G1-C12. The exit-status rule on the record route (from applying G1-C3).** In record mode
+  `main`'s value is written into the record and the process exits 0, so a computed status of 256 is
+  reported as Halt(256) rather than stopping with status 101; CCAM v0.2-M traps it (`exit_status`,
+  G2-17), but I03 v0.1.0's closed code list has no such code. *Recommended (design principle):* add
+  the `exit_status` trap code to I03 v0.1.0, so the record route reports a failed run-time check as
+  every other route does, and no route can report an out-of-range status as a result.
+- **G1-C13. The image validator of record (I06 R4).** Train 4 adds a post-link check and a start-up
+  check, but `bin/capstan` never runs `native_check`, which I06 names as the validator of record.
+  *Recommended (design principle):* `native_check` stays the validator of record, and the driver
+  runs it before publishing any native image, so no image it has not validated can be published;
+  until it does, this is a code gap blocking the native backend's default and release routes (with
+  G1-C6).
+
 ## 4. Acknowledgement and acceptance
 
 To be completed by David (or an outside reviewer he engages for an interface):
 
 | Item | Decision / acknowledgement | By | Date |
 |---|---|---|---|
+| G1-C12, G1-C13 | | | |
 | G1-C1 to G1-C11 | Decided as recommended in §3 (in his conversation with the review session: "Yes, OK to proceed", after the recommendations were revised under the design principle) | David | 23 December 2026 |
 | I01–I07 frozen at v0.1.0 | | | |
 | G1 accepted | | | |
@@ -110,3 +124,47 @@ To be completed by David (or an outside reviewer he engages for an interface):
 ## 5. Independent review and triage
 
 *(GPT's findings and their dispositions, added when the review reports.)*
+
+## 6. Conditions before freezing
+
+Every item below must be true before the interface it names can be acknowledged as frozen at
+v0.1.0. The acknowledgement itself (§4) comes last, after the independent review and the train 4
+run. No interface is frozen by this record until then.
+
+**For every interface, I01 to I07:**
+
+1. GPT's independent review of this pull request and of the candidate commit has reported, and
+   its findings are triaged in §5, with none against the interface left without a disposition
+   (exit criterion 5).
+2. Integration train 4's full run (Ubuntu gcc, Ubuntu clang, macOS clang, CodeQL, formal
+   verification) is green on the candidate commit and recorded in `G1-BUILD-READINESS.md`
+   (exit criterion 4).
+3. Each role of the contract's acknowledgement table is acknowledged by David or an outside
+   reviewer he engages, and by no agent (decision Q1 of 9 December 2026).
+
+**For each interface, in addition:**
+
+| Interface | Conditions | Decision |
+| --- | --- | --- |
+| I02 | none beyond the three above | G1-C1 |
+| I01 | (a) The exit-status rule holds on the CCAM route: the code fix is merged to `main`, so that the checker's `main_status` is applied on every route (`tools/native_driver.cap` lines 236–241 no longer turn it off for `--direct`), with a vector showing `int main() { return 256; }` rejected on the CCAM route as on the others (`G1-WP2-I01-CONTRACT.md` §4, §7). (b) I02 is frozen with or before it, since the scalar subset lowers to I02 v0.1.0 | G1-C1, G1-C3 |
+| I03 | (a) Integration train 4 is merged to `main`, because §4.2, §7 and §8 describe its platform prologue and status 104 (G1-C4); the contract's train 4 citations are re-checked against `main` after the merge. (b) I02 is frozen with or before it | G1-C4, G1-C5 |
+| I04 | none beyond the three above | G1-C9, G1-C10 |
+| I05 | Integration train 4 is merged to `main`, because §4.2, §5.2 and §10 describe its platform prologue (G1-C4); the citations are re-checked after the merge | G1-C4, G1-C11 |
+| I06 | (a) Integration train 4 is merged to `main`, because §3.1 specifies layout S's published image and §8.1 the prologue (G1-C4); the citations are re-checked after the merge. (b) I03 is frozen with or before it, since the executable is what produces the I03 record | G1-C4, G1-C6 |
+| I07 | I06 is frozen first, because a record's `profile` names the frozen I06 contract file (decision Q2 of 9 December 2026) | G1-C7 |
+
+So the order is: I02 and I04 when the general conditions hold; I01 once the CCAM exit-status fix
+has landed; I03, I05 and I06 once train 4 has merged; I07 after I06.
+
+**Not conditions of freezing.** The following were decided as obligations elsewhere, and none
+holds a freeze:
+
+- the immutable checked snapshot (G1-C2), X09, X10, X07's launcher descriptors and X12's profile,
+  budget and map binding (G1-C8), the relation of the heap guarantee to the native heap limit
+  (G1-C10), the re-pin and re-proof of #871, and the certificate validator's run on every pull
+  request that changes a covered artifact (G1-C7): each is a G2 obligation that **blocks the G2
+  gate**;
+- native position-independent executables (G1-C6): the fixed-address emitters are a recorded code
+  gap (Annex E.1.2) that **blocks the native backend from becoming the default or a release
+  route**, and no fixed-address image may be published as conforming to I06 in the meantime.

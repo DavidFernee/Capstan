@@ -2,9 +2,11 @@
 
 - **Status:** freeze candidate, re-grounded for the G1 close on 23 December 2026, awaiting
   acknowledgement by David or an outside reviewer he engages, under the G1 action plan
-  (`G1-ACTION-PLAN.md`). Unmet before freezing: David's decision on finding R2 of the re-grounding
-  section (the open-field kinds and assumptions under a position-independent I06), which follows
-  WP6's R1. David's decisions on every question this
+  (`G1-ACTION-PLAN.md`). David decided finding R2 of the re-grounding section on 23 December 2026,
+  with WP6's R1: I07 v0.1.0 freezes the certificate class (schema and validator), not the #871
+  instance, and gains the position-independent open-field kind now (G1-C7, G1-C6). Still unmet:
+  the acknowledgements, and the conditions of `G1-DECISION-RECORD.md` §6, among them I06 frozen
+  first. David's decisions on every question this
   contract raised are written in (§14; the record is `G1-OPEN-DECISIONS-PROPOSED.md`). It becomes
   frozen when the acknowledgements in §14 are recorded, by David or an outside reviewer he
   engages; until then nothing here is normative. It is stacked on WP6 (I06, `G1-WP6-I06-CONTRACT.md`): a certificate binds the exact
@@ -29,8 +31,12 @@
 
 This contract is **I07 v0.1.0**. It has one certificate class, the **artifact-slice certificate**:
 a statement about a named range of bytes of one executable, with everything it rests on recorded
-beside it. The class is defined by §2 to §8 and §11. Its first and only instance today is #871,
-an instance to be re-pinned, not the definition:
+beside it. The class is defined by §2 to §8 and §11, and **I07 v0.1.0 freezes the class**: the
+record schema and the validator's rules, not any instance [G1-C7, David, 23 December 2026]. Its first and only instance today
+is #871, an instance to be re-pinned, not the definition. **#871 is stale** (re-grounding R1): its
+compiler digests no longer match `main`, and the validator refuses it on train 4. It is not cited
+as current evidence of anything, the I06/I07 binding included; re-pinning it and re-proving its
+theorem are G2 work [G1-C7, David, 23 December 2026]:
 
 | Part | Where | Added by |
 | --- | --- | --- |
@@ -39,7 +45,10 @@ an instance to be re-pinned, not the definition:
 | The theorem | `lib/hol/x64enc_eval_tests.cap`, over `lib/hol/x64enc.cap` and `lib/hol/x64enc_eval.cap` | #882 |
 | The record's validator | `tools/artifact_evidence.py` | #876, extended by #882 and #879 |
 
-The artifact is an I06 layout-P executable (`capstan native --x64`; WP6 §1).
+The artifact of an I07 v0.1.0 certificate is a conforming I06 v0.1.0 executable, a static-pie
+image (WP6 §3.0) [G1-C6, David, 23 December 2026]. #871's artifact is a layout-P image in the present fixed-address form
+(`capstan native --x64`; WP6 §3.2), which does not conform to I06 v0.1.0, so the instance cannot
+be `accepted` under v0.1.0 as it stands (§3.3, §8.3).
 
 Outside I07 v0.1.0:
 
@@ -134,14 +143,23 @@ a `meaning`, and by kind:
 
 | Kind | Further fields | The validator checks |
 | --- | --- | --- |
-| `rel32` | `target_symbol` | the displacement, from the end of the field, reaches the address the map gives that symbol (WP6 §4) |
-| `data_address` | `value`, `data_hex` | the field holds `value`, and the data segment holds `data_hex` there |
-| `immediate` | `value` | the field holds `value` |
+| `rel32` | `target_symbol` | the displacement, from the end of the field, reaches the base-relative offset the map gives that symbol (WP6 §4, rel32) |
+| `riprel32` | `target_offset`, `data_hex` | the displacement, from the end of its instruction, reaches `target_offset`, a base-relative offset inside a data segment, and the image holds `data_hex` there (WP6 §4, riprel32) [G1-C7, David, 23 December 2026] |
+| `immediate` | `value` | the field holds `value`, and `value` is not an address |
+
+These three kinds are a closed list. The **position-independent** kind `riprel32` replaces the
+first instance's `data_address` (an absolute `imm32` naming a data address at a fixed load
+address), which is not a kind of I07 v0.1.0: under I06 v0.1.0 no image holds an absolute address
+(WP6 §3.0 item 3), and a record that names one is `rejected` [G1-C7, David, 23 December 2026]. Every address a record or a
+statement names (`covered.start`, `covered.end`, a target, a theorem parameter) is an offset from
+the load base, never an absolute address.
 
 The kind is not taken from the record: the validator derives it from the bytes before the field
-and refuses a record that says otherwise (`tools/artifact_evidence.py` lines 105–120 and 173–176).
+and refuses a record that says otherwise (`tools/artifact_evidence.py` lines 105–120 and 173–176
+do this today for the three kinds of the first instance; deriving `riprel32` is not implemented).
 The first instance has eight open fields, 32 of the 217 bytes: two `rel32`, four `data_address`
-and two `immediate`.
+and two `immediate`; its four `data_address` fields have no conforming counterpart until it is
+re-pinned against a static-pie image.
 
 ### 3.4 Digests
 
@@ -305,9 +323,17 @@ checks them; it is not believed because it emitted a record. For every other byt
   and is not part of I07.
 - No noninterference claim is made (D-G1-4).
 
-### 8.3 The first instance's assumptions
+### 8.3 Assumptions
 
-Recorded in `EVIDENCE.json` lines 94–101, and part of what an `accepted` result means:
+The loader assumption of every I07 v0.1.0 certificate is stated relative to the load base, as
+I06 states it (WP6 §8.1 and §10 item 4): the image is mapped at a base `B` chosen at random for
+the execution, each segment at `B` + its address, and start-up has applied the image's relative
+relocations and sealed `PT_GNU_RELRO` before the covered code runs. No certificate assumes a
+fixed load address [G1-C7, David, 23 December 2026].
+
+The first instance's assumptions, recorded in `EVIDENCE.json` lines 94–101, are those of the
+present fixed-address form. Assumption 1 no longer holds under I06 v0.1.0, and the re-pin restates
+them relative to the load base:
 
 1. the loader maps the code segment at `0x400000` from file offset 0 and the data at `0x10000000`,
    and applies no relocation;
@@ -320,7 +346,8 @@ Recorded in `EVIDENCE.json` lines 94–101, and part of what an `accepted` resul
 
 ## 9. The #871 theorem: what it proves and what it does not
 
-This section describes the one instance, as it stands at the grounding commit. Its 217 bytes at
+This section describes the one instance, as it stands at the grounding commit. It is stale
+(re-grounding R1) and is not cited as current evidence [G1-C7, David, 23 December 2026]. Its 217 bytes at
 `0x400f94`, its eight open fields and the theorem's constants are what the current emitter
 produces for this source. They are not requirements of I07. When the code generator's shape is
 final and theorems 4 to 6 are re-proved, the instance is re-pinned and these values change; the
@@ -394,7 +421,13 @@ to the impossible byte 256, so the equation can only fail on a form the encoder 
 - The theorem is re-proved on every run of the HOL shards (`tests/run.sh`, library
   `x64enc_eval`, listed at line 118 and first in `HOL_FIRST`, line 122).
 - The validator is to run nightly and at each release until the code shape is final, and then on
-  every merge train (decision Q7, §14). Today it does not, as the next point says.
+  every merge train (decision Q7, §14). In addition, it runs on **every pull request that changes
+  a covered artifact**, so that no drift can pass silently [G1-C7, David, 23 December 2026]. A covered artifact is any file
+  whose digest a current certificate record binds (its source, `compiler/native.cap`,
+  `lib/native/rt.cap`, and the other compiler files the record must bind, §4), the record itself,
+  the file that states its theorem, the definitions the theorem uses, and the validator. Such a
+  pull request either re-pins the record and the theorem, or fails. Building this check is a G2
+  obligation that blocks the G2 gate [G1-C8, David, 23 December 2026]. Today none of these runs, as the next point says.
 - The record's validator is run by nothing: no line of `tests/run.sh`, the `Makefile`, `scripts/`
   or `.github/workflows/` calls `tools/artifact_evidence.py` (still so at `66ea208b`). #876 left the CI target open because
   the artifact's digest changes with every change to the compiler or the runtime, and issue #871's
@@ -416,7 +449,7 @@ runs only when the tool is run by hand (finding F01).
 
 | ID | Vector | Status |
 | --- | --- | --- |
-| A01 | the first instance: record, rebuilt artifact, model and theorem constants agree | existing in `tool` 259–332; not run by CI. **Fails** on train 4's head, and the record's compiler digests already differ on `66ea208b` (re-grounding R1) |
+| A01 | the first instance: record, rebuilt artifact, model and theorem constants agree | existing in `tool` 259–332; not run by CI. **Fails** on train 4's head, and the record's compiler digests already differ on `66ea208b` (re-grounding R1). Not current evidence until re-pinned and re-proved (G2) [G1-C7, David, 23 December 2026] |
 | A02 | the record is well-formed and self-consistent, the source has its digest, and the theorem's bytes and start address are the record's | existing: `rec` 41–96 and 106 |
 | A03 | the theorem is proved with no hypotheses and its result is `A871_BYTES` | existing: `lib/hol/x64enc_eval_tests.cap` 35–67, run by `tests/run.sh` (lines 118 and 127–130) |
 | A04 | the artifact is reproduced from another checkout and other spellings of the command | existing for the same source shape: `tests/unit/native_path_names.py`, `tests/run.sh` 1982 |
@@ -503,7 +536,7 @@ program and is proved in no sense.
 
 | ID | Candidate (`G1-I06-I07`, I07 half) or plan | Code today | Disposition proposed |
 | --- | --- | --- | --- |
-| F01 | the plan cites the #871 theorem as the first instance of the I06/I07 binding | the theorem is re-proved on every run; the tool that binds it to the artifact, `tools/artifact_evidence.py`, is called by no test, script or workflow (§9.3) | G2 task: the CI target #876 deferred; this package adds the compiler-free part only (`rec`). Decided (Q7): nightly and at release until the code shape is final, then per train |
+| F01 | the plan cites the #871 theorem as the first instance of the I06/I07 binding | the theorem is re-proved on every run; the tool that binds it to the artifact, `tools/artifact_evidence.py`, is called by no test, script or workflow (§9.3) | G2 task: the CI target #876 deferred; this package adds the compiler-free part only (`rec`). Decided (Q7): nightly and at release until the code shape is final, then per train. Decided (G1-C7, 23 December 2026): also on every pull request that changes a covered artifact, a G2 obligation that blocks the G2 gate (§9.3) |
 | F02 | input includes exact pre- and post-pass representations, versioned pass identifiers, and a chain from each pass's output to the next input | the native compiler has no optimisation pass and emits no trace; layout P does not pass through CCAM | decided (Q1): v0.1.0 has one certificate class, the artifact slice (§1), with #871 as an instance to be re-pinned; pass certificates are a later version |
 | F03 | versioned schema; stale version rejected | the record has no version field | §3.2 `schema`; G2 task |
 | F04 | bind semantic and target profiles, policy and budgets | `build.host` is the only profile information; there is no budget anywhere in the record or the theorem | §3.2 `profile` and `budget`. Decided (Q2): the profile digest is that of the frozen I06 contract file, with the layout's name; a budget is always stated, never `none`; validator limits are always recorded |
@@ -565,7 +598,7 @@ revised form that file gives.
 | Producer: Formal | David, or an outside reviewer he engages (Q8) | pending |
 | Producer: Native | David, or an outside reviewer he engages (Q8) | pending |
 | Consumer: Security | David, or an outside reviewer he engages (Q8) | pending |
-| Programme authority | David | Q1–Q8 decided, 9 December 2026; acknowledgements and freeze pending |
+| Programme authority | David | Q1–Q8 decided, 9 December 2026; G1-C6, G1-C7 and G1-C8 taken, 23 December 2026; acknowledgements and freeze pending |
 
 No acknowledgement is recorded by this package. David consolidated the work into one session on
 9 December 2026, so the separate producer and consumer sessions the plan assumed no longer exist.
@@ -601,12 +634,12 @@ no built compiler here.
 
 | ID | The contract said | The code does | Disposition |
 | --- | --- | --- | --- |
-| R1 | §9.3: the first instance pins `compiler/native.cap` `ef959137…`, `lib/native/rt.cap` `657a19a9…`, and an artifact `b6773be4…` with `f` at `0x400f94` | **The instance is stale.** On `66ea208b` the two files hash to `d9ee12ec…` and `cd7cc10e…`, so step 4 refuses the record; the artifact was not rebuilt there. On train 4's head the validator returns `rejected` with these errors: both compiler digests; artifact digest `db0f4347…`; covered range `0x40133c..0x401415`; covered bytes and their digest; the three data-address fields (offsets 5, 103 and 111) at new addresses; the theorem's parameters and statement. It reported no wrong open-field kind, no rel32 reaching another symbol, and no disagreement between the model and the artifact. So `f`'s 185 fixed bytes still equal the model's code, and only addresses moved. The theorem is still proved on every run, but about constants that no longer match a current artifact. Nothing noticed, because nothing runs the validator (F01) | **Deferral (G2):** re-pin the record and re-prove the theorem with the new constants. The class freezes, not the instance (Q1), so this does not block freezing I07. It does mean that #871 cannot be cited as current evidence of the I06/I07 binding (action plan §2) until it is re-pinned and Q7's nightly run exists |
-| R2 | §3.3: three open-field kinds, `rel32`, `data_address` (an absolute `imm32` inside the data segment) and `immediate`. §8.3 assumption 1: the loader maps the code at `0x400000` and the data at `0x10000000`, with no relocation. §9.1: the theorem's parameters are absolute addresses | WP6's R1: the decisions of 15 December 2026 make native executables position-independent next, and train 4 records fixed addresses as a deviation (Annex E.1.2). Under static-pie no absolute data address can be an operand. Data is reached through a `rip`-relative displacement, which none of the three kinds describes (`artifact_evidence.py` lines 107–122 derive the kinds from the bytes before the field), and assumption 1 becomes false | **Contract decision for David, paired with WP6 R1.** Under WP6 option (a), I07 v0.1.0 stays as written for I06/0.1.0 images, and a position-independent instance needs I07 v0.2.0, with a fourth kind (a `rip`-relative data displacement) and assumptions stated relative to the load base. Under option (c), §3.3, §8.3 and §9.1 change now. Separately, §6.2 "No widening" should say that `accepted` says nothing about the executable's conformance to spec §15.1. That is proposed text, not made here |
+| R1 | §9.3: the first instance pins `compiler/native.cap` `ef959137…`, `lib/native/rt.cap` `657a19a9…`, and an artifact `b6773be4…` with `f` at `0x400f94` | **The instance is stale.** On `66ea208b` the two files hash to `d9ee12ec…` and `cd7cc10e…`, so step 4 refuses the record; the artifact was not rebuilt there. On train 4's head the validator returns `rejected` with these errors: both compiler digests; artifact digest `db0f4347…`; covered range `0x40133c..0x401415`; covered bytes and their digest; the three data-address fields (offsets 5, 103 and 111) at new addresses; the theorem's parameters and statement. It reported no wrong open-field kind, no rel32 reaching another symbol, and no disagreement between the model and the artifact. So `f`'s 185 fixed bytes still equal the model's code, and only addresses moved. The theorem is still proved on every run, but about constants that no longer match a current artifact. Nothing noticed, because nothing runs the validator (F01) | **Deferral (G2):** re-pin the record and re-prove the theorem with the new constants. The class freezes, not the instance (Q1), so this does not block freezing I07. It does mean that #871 cannot be cited as current evidence of the I06/I07 binding (action plan §2) until it is re-pinned and Q7's nightly run exists. **Disposed of by G1-C7** (David, 23 December 2026): the class freezes, not the instance; #871 is not cited as current evidence; re-pinning and re-proving it are G2 work (§1, §9) |
+| R2 | §3.3: three open-field kinds, `rel32`, `data_address` (an absolute `imm32` inside the data segment) and `immediate`. §8.3 assumption 1: the loader maps the code at `0x400000` and the data at `0x10000000`, with no relocation. §9.1: the theorem's parameters are absolute addresses | WP6's R1: the decisions of 15 December 2026 make native executables position-independent next, and train 4 records fixed addresses as a deviation (Annex E.1.2). Under static-pie no absolute data address can be an operand. Data is reached through a `rip`-relative displacement, which none of the three kinds describes (`artifact_evidence.py` lines 107–122 derive the kinds from the bytes before the field), and assumption 1 becomes false | **Contract decision for David, paired with WP6 R1.** Under WP6 option (a), I07 v0.1.0 stays as written for I06/0.1.0 images, and a position-independent instance needs I07 v0.2.0, with a fourth kind (a `rip`-relative data displacement) and assumptions stated relative to the load base. Under option (c), §3.3, §8.3 and §9.1 change now. Separately, §6.2 "No widening" should say that `accepted` says nothing about the executable's conformance to spec §15.1. That is proposed text, not made here. **Disposed of by G1-C7 with G1-C6** (David, 23 December 2026): option (c); v0.1.0 gains the position-independent kind `riprel32` now, in place of `data_address`, and every address and assumption is base-relative (§3.3, §8.3). The §6.2 sentence was not among the decisions and is not made |
 | R3 | §9.2 item 6: nothing is said about the start-up code | On train 4 the start-up code calls the ASLR and DEP check `rt_platform_check` before anything else (`compiler/native.cap` `emit_start`, train 4). It sits outside every covered range, and it is what moved `f` (R1) | No change: §9.2 item 6 already excludes it. Recorded so that no certificate is read as covering the start-up check |
 | R4 | §3.1 and §8.2: the build command, and `artifact_evidence.py`'s fixed form, as of `70d66f35`; the record is 7,129 bytes | Since `d97e6f0f` the record and the tool build with `--root .`, and `--path-prefix-map` is gone (`artifact_evidence.py` lines 49–58; `EVIDENCE.json` lines 21–23). The record is 7,167 bytes | Corrected in text |
 | R5 | F12: the theorem is not replayed and is not in the key-theorem manifest | Unchanged. `lib/hol/seal_gen.cap` lines 63–64 import `x64enc_eval` for sealing theories, but no replay test replays it: `tests/run.sh` lines 1850–1928 replay theorems 1 to 6 and the CCAM v0.1 correspondence. `docs/architecture/KEY-THEOREMS.md` has no #871 entry | Unchanged (Q5). **Code gap before any `accepted` result**, not before freezing the contract: step 10 cannot pass for any instance today |
-| R6 | F01 and Q7: the validator runs nightly and at release | Nothing runs it at `66ea208b`: there is no call in `tests/run.sh`, the `Makefile`, `scripts/` or `.github/workflows/`, and `ci.yml` sets no `timeout-minutes`. R1 shows the cost | **Code gap (G2), recommended before G1 evidence cites #871.** Q7 is decided and not implemented |
+| R6 | F01 and Q7: the validator runs nightly and at release | Nothing runs it at `66ea208b`: there is no call in `tests/run.sh`, the `Makefile`, `scripts/` or `.github/workflows/`, and `ci.yml` sets no `timeout-minutes`. R1 shows the cost | **Code gap (G2), recommended before G1 evidence cites #871.** Q7 is decided and not implemented. **Disposed of by G1-C7 and G1-C8** (David, 23 December 2026): besides Q7's schedule, the validator runs on every pull request that changes a covered artifact; building that is a G2 obligation that blocks the G2 gate (§9.3) |
 | R7 | F02 and Q1: pass certificates are a later version | The native optimiser design (#1091, documentation only) plans `-O` with per-pass translation validation on every compile, and states that `-O` leaves the default bytes, the #871 record and the encoder theorems untouched. That holds of the default code shape. The record itself is stale (R1) | No change to v0.1.0. When `-O` lands, any certificate for an optimised compile is a later I07 version. Per-compile translation validation is evidence for that compile, not a proof about the optimiser |
 | R8 | line numbers of `70d66f35` | `tools/artifact_evidence.py` moved by 1 to 2 lines from line 44 on, and `tests/run.sh` throughout. `EVIDENCE.json`, `x64enc_eval_tests.cap`, `x64enc.cap`, `tests/hol_replay_budget.py` and `artifact_evidence_record.py` did not move | Corrected in text throughout |
 
@@ -629,7 +662,8 @@ R1, R2 and R6:
 | ID | Vector | Status |
 | --- | --- | --- |
 | M17 | the re-pinned instance accepted by the validator in a scheduled CI run, with a recorded time and memory budget (Q4, Q7) | missing (R1, R6) |
-| M18 | a record for a position-independent image: an open field of a fourth kind, or the record refused as `unknown` by a v0.1.0 validator | missing, pending R2 |
+| M18 | a record for a static-pie image with `riprel32` fields accepted; a record with a `data_address` field, or any absolute address, `rejected`; a `riprel32` field whose target is outside the data, or whose bytes are not a `rip`-relative operand, `rejected` (§3.3) [G1-C7, David, 23 December 2026] | missing |
+| M19 | a pull request that changes a covered artifact without re-pinning its record fails CI, before merge; one that re-pins it passes (§9.3) [G1-C7, David, 23 December 2026] | missing |
 
 ### Ledger items
 
@@ -648,30 +682,49 @@ This contract does not edit `G1-DECISION-LEDGER.md`. It bears on:
   - the binding of the checked program and the CCAM program (§4; layout P has neither);
   - the symbol map, which is load-bearing and not authenticated (F09, M06).
 
-  X12 is resolvable at G1 as a recorded specification, with these as G2 tasks.
+  X12 is resolvable at G1 as a recorded specification. These open parts are a G2 obligation that
+  blocks the G2 gate [G1-C8, David, 23 December 2026].
 - **X10** (validator limits distinct from fuel, external deadline). **Specified** in §7 (Q4:
   1 MiB, 4,096 fields, 8 levels, 40 minutes and 6 GB). **Not implemented**: the tool has no limit
   or deadline (F10). The mechanism exists for the replay only (`tests/hol_replay_budget.py`). M12
-  to M15 are missing.
+  to M15 are missing. Implementing them is a G2 obligation that blocks the G2 gate [G1-C8, David, 23 December 2026].
 - **X11** (noninterference). Deferred by D-G1-4. I07 makes no noninterference claim (§1, §8.2).
   The resolution belongs to I05.
 - **X09** (checked snapshot). Not resolved here. A certificate cannot bind a checked program
-  until I01's snapshot exists (§4).
+  until I01's snapshot exists (§4), which is a G2 obligation that blocks the G2 gate (I01 §3)
+  [G1-C2, G1-C8, David, 23 December 2026].
 
 ### Readiness
 
-Ready to freeze at v0.1.0 **with conditions**:
+Ready to freeze at v0.1.0 **with conditions**. David decided R1, R2 and R6 on 23 December 2026
+(G1-C7, with G1-C6 and G1-C8), and the text carries the decisions:
 
-1. WP6 (I06) freezes first, because a record's `profile` names the frozen I06 contract file.
-2. David decides R2 together with WP6's R1. Under option (a) this contract's text stands as
-   written.
-3. Whoever acknowledges understands that the only instance is stale (R1) and that the class, not
-   the instance, is what freezes (Q1).
+1. WP6 (I06) freezes first, because a record's `profile` names the frozen I06 contract file
+   (`G1-DECISION-RECORD.md` §6).
+2. What freezes is the class (§2 to §8 and §11, with the `riprel32` kind of §3.3), not the #871
+   instance, which is stale and is not cited as current evidence (G1-C7).
 
-Before any certificate can be `accepted`, these are needed:
-- the re-pin (R1);
-- the scheduled run (R6);
+Before any certificate can be `accepted`, these are needed, all G2:
+- a conforming static-pie artifact (WP6 §3.0) to certify;
+- the re-pin and re-proof (R1);
+- the scheduled run (Q7) and the run on every pull request that changes a covered artifact
+  (G1-C7; a G2 obligation that blocks the G2 gate, M19);
 - the replay and the manifest entry (R5);
-- the validator's results, limits and schema (F03, F04, F10 and F16).
+- the validator's results, limits, schema and `riprel32` derivation (F03, F04, F10, F16, M18).
 
-These are G2 tasks, and none is needed to settle a G1 ambiguity.
+None is needed to settle a G1 ambiguity.
+
+### Decisions of 23 December 2026
+
+David took decisions G1-C1 to G1-C11 as recommended (`G1-DECISION-RECORD.md` §§3–4). For this
+contract:
+
+| Decision | Findings disposed of | Where applied |
+| --- | --- | --- |
+| G1-C6 (I06 is static-pie; no fixed-address image conforms) | R2, with G1-C7 | §1 |
+| G1-C7 (freeze the class, not the #871 instance; #871 not current evidence; the position-independent kind now; the validator on every pull request that changes a covered artifact) | R1; R2; R6; F01 in part | Status; §1; §3.3; §8.3; §9; §9.3; §10 (A01, M18, M19); §12 F01 |
+| G1-C8 (open ledger parts are G2 obligations, each blocking the G2 gate) | R6; the X09, X10 and X12 ledger items | §9.3; ledger items |
+
+R3, R4, R5, R7 and R8 keep the dispositions given above. R2's further proposal, a sentence in §6.2
+that `accepted` says nothing of conformance to spec §15.1, was not among the decisions and is not
+made.
