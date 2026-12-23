@@ -15,5 +15,5 @@
   passing on a copy of a parameter (an optional one too), a new value holding it or a closure
   that captured it reads nothing; and a
   value that can move a result within itself (`struct Bag { Saved s; List<Saved> xs; }`) is not
-  read by passing it. Data enums (#1205) are looked into by their payloads. 26 reject tests and
+  read by passing it. Data enums (#1205) are looked into by their payloads. 27 reject tests and
   one accept test.
