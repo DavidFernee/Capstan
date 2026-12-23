@@ -387,47 +387,50 @@ rough=rough+.20*brown+.06*rubbed+.03*fine;N=bump(N,blot*.0010+rubbed*.0005,near*
     if(!deck){float wet=smoothstep(.62,.05,vP.y+.18*n12(vL.xz*2.3));alb*=mix(1.,.42,wet);rough=mix(rough,.14,wet);float weed=smoothstep(.30,.02,vP.y+.10*n12(vL.xz*7.));alb=mix(alb,vec3(.020,.028,.012),weed*.6);
       float salt=smoothstep(.55,.85,fbm(vL.xy*vec2(1.1,2.7)+4.))*smoothstep(2.4,.7,vP.y);alb=mix(alb,vec3(.30,.29,.27),salt*.10);}
     N=bump(N,-late*.00022*(gloss?.5:1.)-crack*.0014-bung*.0002+fibre*.00012,mid*.9);
+  }else if(vM==20&&uSkin&&vL.y>1.505&&(int(vT.x+.5)&3855)==514&&((int(vT.x+.5)>>4)&15)>0&&((int(vT.x+.5)>>4)&15)!=3){ // the parts of a head that are not its skin: lib/people/face names them
+    int hk=int(vT.x+.5),what=(hk>>4)&15;float st=float(hk>>12),v=vT.y/65535.,id=fract(vC.r*37.+vC.g*11.),sd=sign(vL.z);
+    if(what==1){ // an eye: white, iris and pupil, turned to where it looks. The iris lies behind a clear dome, so it shifts as you pass and is lit from the far side
+      vec3 q=vec3(vL.x+.0742,vL.y-1.6510,abs(vL.z)-.0290-st*.0004);float look=.10*sin(floor(uEye.w*.37+id*9.)*2.4),tip=.05*sin(floor(uEye.w*.29+id*5.)*3.1)-.03;vec3 d=normalize(q),f=normalize(vec3(-1.,tip,look*sd));
+      vec3 e1=normalize(cross(f,vec3(0.,1.,0.))),e2=cross(e1,f);vec2 ic=vec2(dot(d,e1),dot(d,e2));float ir=length(ic),px=max(fwidth(ir),1e-4);
+      float an=atan(ic.y,ic.x),vein=smoothstep(.60,.80,fbm(vec2(an*5.+id*20.,ir*4.)))*smoothstep(.45,.85,ir);
+      vec3 white=mix(vec3(.46,.42,.385),vec3(.46,.27,.225),.28*smoothstep(.55,.95,ir)+.28*vein);
+      vec3 irs=id<.62?mix(vec3(.075,.036,.016),vec3(.15,.085,.036),fract(id*9.)):id<.82?vec3(.115,.165,.205):vec3(.125,.135,.070);
+      if(vC.g<.42)irs=mix(vec3(.030,.014,.007),vec3(.070,.034,.016),fract(id*9.));
+      float fib=n12(vec2(an*17.,ir*9.+id*7.))*.6+n12(vec2(an*41.,ir*16.))*.4,R0=.478,pup=.165+.03*fract(id*5.);irs*=.45+1.05*fib;irs*=1.+.55*exp(-pow((ir-pup-.07)/.045,2.));
+      irs*=.70+.9*max(dot(normalize(vec3(0.,ic.y,ic.x*.0)+1e-4),vec3(0.,-uSun.y,0.)),0.)*smoothstep(.1,.45,ir);irs*=1.-.72*smoothstep(R0-.105,R0-.01,ir);
+      alb=mix(irs,white,smoothstep(R0-.028,R0+.022+px,ir));alb=mix(vec3(.004),alb,smoothstep(pup-.012-px,pup+.012+px,ir));
+      // Under the upper lid the ball lies in its shadow, and a little at either corner.
+      float x=q.z/.0150,arch=max(1.-x*x,0.),up=.0046*arch+q.z*.06,lo=-.0045*arch+q.z*.06;float shadow=smoothstep(.0002,.0032,up-q.y)*smoothstep(-.0004,.0014,q.y-lo);alb*=.30+.70*shadow;cavity=.45+.55*shadow;rough=.045;}
+    else if(what==2){alb=mix(vec3(.018,.012,.009),alb*.10,.35);rough=.55;}
+    else if(what==9){alb=mix(alb*vec3(.98,.62,.56),vec3(.44,.20,.165),v);rough=mix(.38,.16,v);}
+    else if(what==6){alb*=mix(vec3(1.),vec3(.07,.022,.018),smoothstep(.30,.95,v));rough=.6;cavity=1.-.8*v;}
+    else if(what==10){rough=.55;alb*=.85;}
+    else if(what==4||what==5){float edge=smoothstep(.80,1.,v),neck=smoothstep(.22,.0,v);alb=vec3(.60,.545,.44)*mix(1.,.86,h11(id*7.))*mix(vec3(1.),vec3(.86,.90,.98),edge*.6)*mix(vec3(1.),vec3(.90,.76,.55),neck*.7)*(.94+.10*n12(vL.zy*vec2(900.,260.)));
+      rough=.14;float deep=smoothstep(.000,.020,vL.x+.0905+.0*st);alb*=1.-.75*deep;cavity=1.-.55*deep;}
+    else if(what==7||what==8){alb=mix(vec3(.42,.145,.125),vec3(.30,.080,.070),v)*(.86+.24*n12(vL.zy*700.));rough=.22;cavity=.45;alb*=1.-.6*smoothstep(.0,.025,vL.x+.088);}
   }else if(vM==20){ // skin. vL is the rest pose, so the face can be painted where it belongs
-    float a=n12(vL.xy*430.+vL.z*310.),b=fbm(vL.zy*vec2(30.,24.)+vL.x*11.),near=1.-smoothstep(2.,9.,dist),id=fract(vC.r*37.+vC.g*11.);
-    alb*=.90+.14*b;alb=mix(alb,alb*vec3(1.15,.84,.78),smoothstep(.42,.72,b)*.45);rough=.46+.10*b;trans=.10;
-    float pore=n12(vL.zy*vec2(1150.,980.)+vL.x*640.),fine=n12(vL.zy*vec2(2300.,2100.)-vL.x*1300.),px=length(fwidth(vL)),nr=1.-smoothstep(.00025,.0011,px);
-    N=bump(N,(a*.45+pore*.35)*.00014+fine*.00005*nr,near);alb*=1.-.05*near*a;alb*=1.-.16*nr*smoothstep(.66,.86,pore);rough+=.10*(pore-.5)*near;
+    vec2 sk=vL.y>1.505?vec2(atan(vL.z,-vL.x-.0)*.085,vL.y):vec2(vL.z+vL.x*.7,vL.y);float a=n12(sk*620.),b=fbm(sk*vec2(30.,24.)),near=1.-smoothstep(2.,9.,dist),id=fract(vC.r*37.+vC.g*11.);
+    alb*=vec3(.90,1.,1.20);alb*=.90+.14*b;alb=mix(alb,alb*vec3(1.15,.84,.78),smoothstep(.42,.72,b)*.45);rough=.46+.10*b;trans=.10;
+    float pore=n12(sk*vec2(1650.,1500.)),fine=n12(sk*vec2(3300.,3100.)),px=length(fwidth(vL)),nr=1.-smoothstep(.00025,.0011,px);
+    N=bump(N,(a*.40+pore*.40)*.00009+fine*.00005*nr,near);alb*=1.-.05*near*a;alb*=1.-.16*nr*smoothstep(.66,.86,pore);rough+=.10*(pore-.5)*near;
     // Blood and pigment lie in patches under the skin: a little red here, a little olive there.
     float m1=fbm(vL.zy*vec2(62.,55.)+vL.x*30.+7.),m2=fbm(vL.zy*vec2(150.,170.)-vL.x*70.);alb*=mix(vec3(1.),mix(vec3(.95,1.03,.97),vec3(1.07,.94,.93),m1),.8)*(.94+.12*m2);
-    int hk=int(vT.x+.5);bool head=uSkin&&vL.y>1.505&&(hk&4095)==514&&hk>=4096;float old=head?smoothstep(26.,74.,float(hk>>12)*6.):.3;
+    int hk=int(vT.x+.5);bool head=uSkin&&vL.y>1.505&&(hk&4095)==514&&hk>=4096,lipin=uSkin&&vL.y>1.505&&(hk&4095)==562;float old=head?smoothstep(26.,74.,float(hk>>12)*6.):.3;
     if(head){ // under hair: roots by the thousand, thinning out at the hairline. The tone is in sixteenths of vT.y, the thickness in what is left
       float w=vT.y/4096.,tone=floor(w)/15.,den=clamp((w-floor(w)-.0235)*1.08,0.,1.);float follicle=n12(vec2(vL.z*1500.,vL.y*620.+vL.x*900.))*.55+n12(vec2(vL.x*1700.+vL.z*600.,vL.y*1300.))*.45;
-      vec3 root=mix(vec3(.010,.007,.005),vec3(.235,.135,.050),tone*tone);float sc=clamp(smoothstep(.02,.62,den+(follicle-.5)*.62*(1.-abs(den*2.-1.)))*.94+den*.10,0.,.90);sc=mix(sc,den*.80,smoothstep(1.5,5.,dist));alb=mix(alb,root+alb*.07,sc);rough=mix(rough,.72,sc);}
-    if(vL.y>1.505&&vL.x<-.02){vec2 q=vec2(abs(vL.z),vL.y);float asym=sign(vL.z)*.0004;
+      vec3 root=mix(vec3(.010,.007,.005),vec3(.235,.135,.050),tone*tone);float sc=clamp(smoothstep(.02,.62,den+(follicle-.5)*.62*(1.-abs(den*2.-1.)))*.94+den*.10,0.,.90);sc=mix(sc,den*.80,smoothstep(1.5,5.,dist));if(vL.x<-.018&&vL.y>1.6295&&vL.y<1.6725&&abs(vL.z)<.0475)sc=0.;alb=mix(alb,root+alb*.07,sc);rough=mix(rough,.72,sc);}
+    if(uSkin&&vL.y>1.55&&hk==514&&vL.x>-.04){float dk=vT.y/65535.;alb*=mix(vec3(1.06,.93,.90),vec3(.50,.26,.21),dk);cavity=1.-.6*dk;}   // the folds of the ear
+    if(lipin){alb=mix(alb*vec3(.80,.40,.38),vec3(.020,.006,.005),smoothstep(0.,.45,vT.y/65535.));rough=.3;cavity=.35;}
+    if(vL.y>1.505&&vL.x<-.02&&!lipin){vec2 q=vec2(abs(vL.z),vL.y);float asym=sign(vL.z)*.0004;
       // Warmer over the nose, cheeks and ears, where the blood is near the surface.
       alb=mix(alb,alb*vec3(1.13,.80,.74),(.55*exp(-dot(q-vec2(.047,1.622),q-vec2(.047,1.622))*1500.)+.60*exp(-dot(q-vec2(0.,1.613),q-vec2(0.,1.613))*2600.)));
-      vec2 e=q-vec2(.0315,1.6510+asym);float bk=fract(uEye.w*(.21+.09*id)+id*7.);float shut=smoothstep(.0,.012,bk)*(1.-smoothstep(.020,.045,bk));
-      // The opening: a curve above, a flatter one below, the outer corner a little higher.
-      float sq=max(uFace[5],0.),x=e.x/.0142,up=(.0040+asym+.0006*uFace[3]+.0021*uFace[10])*(1.-shut*1.6)*(1.-sq*.34)*(1.-x*x*.92),lo=-.0043*(1.-sq*.50)*(1.-x*x*.96),tilt=e.x*.10;float y=e.y-tilt;float in_=min(up-y,y-lo);float open=smoothstep(-.0002,.0005,in_)*step(abs(x),1.);
-      alb*=1.-.30*exp(-dot(e-vec2(0.,.002),e-vec2(0.,.002))*2300.)*(1.-open);
-      float crease=(y-(.0098-.0042*x*x));alb*=1.-.38*exp(-pow(crease/.0011,2.))*smoothstep(1.25,.7,abs(x))*(1.-shut);
-      vec2 ic=e-vec2(-.0006+.0016*sin(floor(uEye.w*.37+id*9.)*2.4)*sign(vL.z),.0004);float ir=length(ic);vec3 eye=vec3(.215,.195,.180)*(1.-.45*smoothstep(.45,1.,abs(x)));eye=mix(eye,vec3(.42,.20,.17),smoothstep(.72,1.,-x)*.7);
-      vec3 irs=mix(vec3(.085,.045,.020),mix(vec3(.12,.17,.19),vec3(.14,.13,.06),step(.8,id)),step(.62,id)*step(.3,vC.g));irs*=.40+.45*n12(vec2(atan(ic.y,ic.x)*9.,ir*300.));
-      eye=mix(eye,irs*(1.-.7*smoothstep(.0045,.0059,ir)),1.-smoothstep(.0056,.0062,ir));eye=mix(eye,vec3(.003),1.-smoothstep(.0021,.0026,ir));eye*=1.-.72*smoothstep(.0036,.0,up-y);
-      alb=mix(alb,eye,open);rough=mix(rough,.06,open);if(open>.5)N=normalize(mix(N,normalize(N+vec3(0.)),1.));
-      // Lashes and the wet edge of the lids.
-      float lash=exp(-pow((y-up)/.00085,2.))*step(abs(x),1.06);alb*=1.-.86*lash;alb*=1.-.40*exp(-pow((y-lo)/.0007,2.))*step(abs(x),1.);
+      vec2 e=q-vec2(.0318,1.6510);alb*=mix(vec3(1.),vec3(.80,.70,.68),.55*exp(-dot(e,e)*3400.));   // thin skin over the lids, with the blood close under it
       // Brows of single hairs, thick inside and thin outside.
       vec2 w=q-vec2(.0325,1.6705);float bx=w.x/.0215,arc=w.y+w.x*w.x*7.-w.x*.05;float strand=n12(vec2((w.x*.75+w.y*1.1)*2300.,(w.y-w.x*.35)*240.));
-      float brow=smoothstep(.0050-.0024*bx,.0010,abs(arc))*smoothstep(1.05,.75,abs(bx))*smoothstep(.22,.55,strand);alb=mix(alb,alb*.13,brow*.86);
+      float brow=smoothstep(.0050-.0024*bx,.0010,abs(arc))*smoothstep(1.05,.75,abs(bx))*smoothstep(.22,.55,strand);alb=mix(alb,alb*.20,brow*mix(.22,.75,smoothstep(.9,2.6,dist)));
       // Lips: colour with a soft border, fine creases, a dark line between.
       vec2 l=q-vec2(0.,1.5869+q.x*q.x*2.6);float bow=.0066*(1.-pow(l.x/.0245,2.))-.0016*exp(-pow(l.x/.0040,2.));float lipu=smoothstep(.0014,-.0010,l.y-bow)*step(0.,l.y),lipl=smoothstep(.0016,-.0012,-l.y-.0083*(1.-pow(l.x/.0225,2.)))*step(l.y,0.);float lip=max(lipu,lipl)*step(l.x,.0245);
       alb=mix(alb,alb*vec3(.88,.52,.50)*(.92+.16*n12(vec2(q.x*1600.,q.y*90.))),lip*.85);rough=mix(rough,.34,lip);
-      alb*=1.-.80*exp(-pow(l.y/.00085,2.))*smoothstep(.0262,.020,q.x);
-      // An open mouth. The skin is stretched there, so first how far below the upper lip this place really is, in metres.
-      float gape=max(uFace[2],0.)*(1.-.8*max(uFace[11],0.)),high=.0150*gape*smoothstep(.0262,.0060,q.x),wide=mix(.0022,.034,smoothstep(.011,.027,q.x)),drop=.0150*gape,lw=smoothstep(.0004,-wide,l.y),deep=drop*lw,open_=high/max(drop,1e-5);lw/=max(open_,.02);float within=step(.0007,high)*smoothstep(.0,.05,lw)*smoothstep(1.,.93,lw)*smoothstep(.0245,.0215,q.x);
-      if(within>0.){ // teeth by their usual widths, 8.5 6.5 7.5 7 and 7 mm, each with a rounded edge; behind them the dark, and the tongue
-        float x=q.x*1.06,c0=0.,c1=.0085;float ln=.0092;if(x>.0085){c0=.0085;c1=.0150;ln=.0081;}if(x>.0150){c0=.0150;c1=.0225;ln=.0090;}if(x>.0225){c0=.0225;c1=.0295;ln=.0078;}if(x>.0295){c0=.0295;c1=.0365;ln=.0072;}
-        float tx=(x-c0)/(c1-c0)*2.-1.,show=.0015+.0042*max(max(uFace[0],uFace[1]),0.)+.0030*max(uFace[8],uFace[9]);float edge=min(show,ln)+.0010-.0008*pow(abs(tx),3.)-.0006*h11(floor(c0*2000.)+id*9.),upper=smoothstep(edge+.0003,edge-.0003,deep)*smoothstep(1.,.93,abs(tx));
-        float lower=smoothstep(high-.0030+.0004*cos(x*900.),high-.0023+.0004*cos(x*900.),deep)*step(.0085,high)*smoothstep(1.,.86,abs(fract(x/.0056)*2.-1.));
-        vec3 enamel=vec3(.42,.355,.255)*mix(1.,.80,h11(id*5.+c0*300.)*.6);float side_=1.-.80*smoothstep(.006,.024,q.x);vec3 tongue=vec3(.17,.050,.045)*smoothstep(.5,.95,lw)*.6;
-        vec3 inside=mix(vec3(.012,.004,.004)+tongue*side_,enamel*side_*(.42+.58*smoothstep(.0,.0045,deep)),upper);inside=mix(inside,enamel*.62*side_,lower*(1.-upper));alb=mix(alb,inside,within);rough=mix(rough,mix(.5,.16,max(upper,lower)),within);cavity*=mix(1.,.62,within);}
-      vec2 no=(q-vec2(.0098,1.6052))/vec2(.0052,.0030);alb*=1.-.85*smoothstep(1.25,.45,length(no));
       alb*=1.-.22*exp(-pow((q.x-.0225-(1.612-q.y)*.33)/.0022,2.))*smoothstep(1.585,1.595,q.y)*smoothstep(1.616,1.606,q.y);
       // Lines: the ones years leave, and the ones a muscle folds as it pulls. Each is wavy, and stops short on one side.
       float wob=(n12(vec2(vL.z*70.,vL.y*30.))-.5)*.0042,az=abs(vL.z),h=0.;
@@ -445,7 +448,7 @@ rough=rough+.20*brown+.06*rubbed+.03*fine;N=bump(N,blot*.0010+rubbed*.0005,near*
       h+=.7*exp(-pow((az-.0275-(1.580-vL.y)*.18)/.0012,2.))*smoothstep(1.553,1.562,vL.y)*smoothstep(1.584,1.577,vL.y)*old;
       h=min(h,1.2)*(1.-smoothstep(.0012,.0040,px));alb*=1.-vec3(.20,.27,.28)*h;N=bump(N,-h*.00055,1.);cavity*=1.-.30*h;
       weathered(vC,near,alb);}
-    else if(vL.y<1.0){ // hands: knuckles and nails
+    else if(vL.y<1.0&&!lipin){ // hands: knuckles and nails
       alb*=mix(1.,.86+.2*n12(vL.xy*vec2(120.,330.)),near);}
   }else if(vM==21){ // hair
     float r;gCov=hairCov(vT,vC,fwidth(vT.x)*hairs(vT.x),r);if(gCov<.06)discard;float seed=dot(vC,vec3(311.,173.,97.)),lk=h11(floor(seed*7.));
