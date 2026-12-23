@@ -19,6 +19,6 @@ for i in range(26):
     t = time.monotonic(); st, e, x = c.submit(tg, 4000 + 16 * i, v[0], [(p, 0, 0, 0, 0, 1)]); assert st == OK and c.wait(e) == OK; r = c.read(tg, e, W, H); assert r[0] == OK
     f.append((time.monotonic() - t) * 1e3); tm.append(x[4:11])
 s = c.stats(); names = ("sky", "ocean", "shadow", "reflection", "depth_ao", "main", "post")
-out["k7"] = {"start_and_compile_once_ms": round(boot, 1), "admit_and_upload_once_ms": round(up, 1), "first_frame_ms": round(f[0], 1), "bytes_per_frame": 16 + 620, "triangles_in_pack": int.from_bytes(d[24:28], "little") // 3, "frame_ms": round(S.median(f[2:]), 1), "compile_ms": 0, "upload_ms": 0,
+out["k7"] = {"start_and_compile_once_ms": round(boot, 1), "admit_and_upload_once_ms": round(up, 1), "first_frame_ms": round(f[0], 1), "bytes_per_frame": 16 + 5872, "triangles_in_pack": int.from_bytes(d[24:28], "little") // 3, "frame_ms": round(S.median(f[2:]), 1), "compile_ms": 0, "upload_ms": 0,
              "pass_ms": {n: round(S.median(y[i] for y in tm[2:]), 1) for i, n in enumerate(names)}, "device_mib": s["bytes"] >> 20}
 h.close(); print(json.dumps(out, indent=1))

@@ -14,7 +14,7 @@ int main(int c,char**v){
     static k7_pack p;k7_admit(b,n,&p);int w=atoi(v[3]),hh=atoi(v[4]);r=k7_target_create(s,w,hh,4,&t);if(r){printf("target %d %s\n",r,k7_dev_error());return 1;}
     k7_frame fr;memset(&fr,0,sizeof fr);fr.target=t;fr.time_ms=c>6?atoi(v[6]):12000;memcpy(fr.view,p.view[atoi(v[2])],96);
     for(int i=7;i+1<c;i+=2)fr.view[atoi(v[i])]=atoi(v[i+1]);
-    fr.ndraw=1;fr.draw[0].pack=h;fr.draw[0].sway=p.scene<2;
+    fr.ndraw=1;fr.draw[0].pack=h;fr.draw[0].sway=p.scene<2;if(getenv("K7_AT"))sscanf(getenv("K7_AT"),"%d %d %d %d %d %d",&fr.draw[0].x,&fr.draw[0].y,&fr.draw[0].z,&fr.draw[0].heading,&fr.draw[0].pitch,&fr.draw[0].roll),fr.draw[0].sway=0;
     /* K7_EXTRA="pack x y z heading sway;..." adds further instances. */
     char*x2=getenv("K7_EXTRA");while(x2&&*x2){char nm[256];k7_draw*d=&fr.draw[fr.ndraw];unsigned sw;if(sscanf(x2,"%255s %d %d %d %d %u",nm,&d->x,&d->y,&d->z,&d->heading,&sw)!=6)return 8;d->sway=sw;
         FILE*g2=fopen(nm,"rb");if(!g2)return 7;fseek(g2,0,2);long m2=ftell(g2);rewind(g2);uint8_t*b2=malloc(m2);if(fread(b2,1,m2,g2)!=(size_t)m2)return 9;r=k7_pack_create(s,b2,m2,&d->pack);free(b2);if(r){printf("extra %d\n",r);return 1;}fr.ndraw++;x2=strchr(x2,';');if(x2)x2++;}uint64_t e;k7_timing m;

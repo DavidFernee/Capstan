@@ -37,6 +37,10 @@ export int inland(Shore s,int e,int n){
     }
     int r=m_isqrt(best);if(land){return r;}return -r;
 }
+export int pull(Shore sh,int e,int n,int nx,int ny,int o){
+    // Shorten an inland offset (dm) that would run out over other water.
+    int r=o;for(int i=0;i<7;i+=1){if(r<150){return r;}if(inland(sh,(e+nx*r/16384)/10,(n+ny*r/16384)/10)*10>=r*6/10){return r;}r=r*3/4;}return r;
+}
 export int bump(int e,int n,int ce,int cn,int r,int h){
     int d=((e-ce)*(e-ce)+(n-cn)*(n-cn))/r*1024/r;if(d>4096){return 0;}
     int q=4096-d;return h*(q*q/4096)/4096*(q)/4096;
@@ -66,7 +70,7 @@ export void ground(Soup s,Shore sh){
         int rgb=0x59603F;
         if(d<170){
             // Sand from Port Melbourne round to Brighton, basalt and sea wall elsewhere.
-            rgb=0x4B4A44;if(e>900){rgb=0xB9A680;}
+            rgb=0x4B4A44;if(e>900&&n<2700){rgb=0xB9A680;}
         }
         P3 p=p3(e*1000,h[a],-n*1000);P3 q=p3((e+step)*1000,h[a+1],-n*1000);
         P3 r=p3((e+step)*1000,h[a+w+1],-(n+step)*1000);P3 t=p3(e*1000,h[a+w],-(n+step)*1000);
@@ -112,10 +116,10 @@ export void ranges(Soup s){
 // is built up, sand and a low promenade wall from Sandridge to St Kilda.
 // Profiles follow video taken from Enterprize; positions follow coast.cap.
 export struct Line { List<int> e;List<int> n; }
-export Line fine_line(Shore s,int from_e,int to_e,int max_n,int step){
+export Line fine_line(Shore s,int first,int last,int step){
     // Corner cutting twice, then even steps (decimetres).
     List<int> x=new List<int>();List<int> y=new List<int>();
-    for(int i=0;i<s.n;i+=1){int e=s.c[i*2];int n=s.c[i*2+1];if(e>=from_e&&e<=to_e&&n<max_n){x.push(e*10);y.push(n*10);}}
+    for(int i=first;i<=last;i+=1){x.push(s.c[i*2]*10);y.push(s.c[i*2+1]*10);}
     for(int pass=0;pass<2;pass+=1){
         List<int> a=new List<int>();List<int> b=new List<int>();
         for(int i=0;i<x.len()-1;i+=1){a.push((x[i]*3+x[i+1])/4);b.push((y[i]*3+y[i+1])/4);a.push((x[i]+x[i+1]*3)/4);b.push((y[i]+y[i+1]*3)/4);}
@@ -132,7 +136,7 @@ export Line fine_line(Shore s,int from_e,int to_e,int max_n,int step){
     }
     return l;
 }
-export void edge(Soup s,Line l,bool rock){
+export void edge(Soup s,Shore sh,Line l,bool rock){
     // Columns: distance inland (dm), height (cm), material.
     List<int> d=new List<int>();List<int> h=new List<int>();
     if(rock){d.push(-55);h.push(-160);d.push(-34);h.push(-85);d.push(-16);h.push(-25);d.push(2);h.push(35);d.push(20);h.push(105);d.push(38);h.push(175);d.push(56);h.push(240);d.push(90);h.push(268);d.push(230);h.push(282);d.push(262);h.push(284);d.push(700);h.push(262);d.push(1450);h.push(205);}
@@ -144,6 +148,7 @@ export void edge(Soup s,Line l,bool rock){
             int o=d[k];int up=h[k];int along=0;
             if(rock&&k<7){o+=dice(i,k)*13/1024-6;along=dice(i+9,k)*11/1024-5;up+=dice(i+3,k+5)*62/1024-31;}
             else if(!rock&&k<6){up+=soft(l.e[i]/10,l.n[i]/10+k*40,60)*16/1024-8;o+=soft(l.e[i]/10,l.n[i]/10,45)*50/1024-25;}
+            if(o>220){o=pull(sh,l.e[i],l.n[i],-dy*16384/len,dx*16384/len,o);}
             // Land lies to the left of west-to-east travel.
             p.push(p3((l.e[i]-dy*o/len+dx*along/len)*100,up*10,-(l.n[i]+dx*o/len+dy*along/len)*100));
         }
@@ -313,6 +318,7 @@ export void suburbs(Town t){
     for(int j=0;j<310;j+=1){for(int i=0;i<310;i+=1){
         int e=-7600+i*46+dice(i,j)/36;int n=-7600+j*46+dice(j+900,i)/36;
         // Only cells near the shoreline are visited in full.
+        if((e>1250&&e<2750&&n>3980&&n<5650)||(e> -1290&&e< -560&&n> -175&&n<60)){continue;}  // built by hand
         int d=inland_fast(t.sh,e,n);if(d<60||d>1500){continue;}
         int keep=1024;if(d>260){keep=640;}if(d>700){keep=300;}
         int k=dice(i*7+3,j*5+1);if(k>keep){continue;}
@@ -340,21 +346,11 @@ export void crane(Soup s,int lat,int lon,int rgb){
     box(s,6,rgb,p_add(c,-14000,42000,0),46000,1300,2600);tube(s,6,rgb,p_add(c,12000,42000,0),p_add(c,0,66000,0),700,700,6,false);tube(s,6,rgb,p_add(c,-13000,42000,0),p_add(c,0,66000,0),700,700,6,false);
     tube(s,6,rgb,p_add(c,0,66000,0),p_add(c,-56000,43000,0),350,350,6,false);tube(s,6,rgb,p_add(c,0,66000,0),p_add(c,-30000,43000,0),350,350,6,false);
 }
-// Port Melbourne Channel beacons: the published positions already used by K5
-// (sailing.cap, relative to 37 53.855 S 144 55.650 E), moved to this origin by
-// +835 m east and -3949 m north. Historical positions: NOT for navigation.
-// IALA region A, entering from sea: odd and green to starboard with a cone,
-// even and red to port with a can. The Williamstown Channel is not included.
-export int beacon_count(){return 11;}
-export int beacon_data(int i,int what){
-    List<int> d=new List<int>();
-    d.push(3);d.push(883);d.push(-6201);d.push(6);d.push(695);d.push(-5227);d.push(7);d.push(942);d.push(-3949);d.push(8);d.push(728);d.push(-3943);
-    d.push(9);d.push(974);d.push(-2712);d.push(70);d.push(845);d.push(-634);d.push(73);d.push(1013);d.push(1);d.push(74);d.push(882);d.push(785);
-    d.push(76);d.push(807);d.push(1146);d.push(78);d.push(581);d.push(1507);d.push(79);d.push(1316);d.push(1598);
-    return d[i*3+what];
-}
-export void beacon(Soup s,int i){
-    bool green=beacon_data(i,0)%2==1;P3 c=at(beacon_data(i,1),beacon_data(i,2),0);int rgb=0xA3201A;if(green){rgb=0x0F6B3A;}
+// Beacon positions are in channel.cap. IALA region A, entering from sea: odd and
+// green to starboard with a cone, even and red to port with a can. 38A and 38B
+// stand on the West Gate Bridge piers and are not drawn.
+export void beacon(Soup s,int no,int e,int n){
+    bool green=no%2==1;P3 c=at(e,n,0);int rgb=0xA3201A;if(green){rgb=0x0F6B3A;}
     // Steel pile, braced platform with rails, lantern and top mark.
     tube(s,6,rgb,p3(c.x,-4000,c.z),p3(c.x,5200,c.z),460,460,14,true);tube(s,6,0x5A4A3C,p3(c.x,-4000,c.z),p3(c.x,700,c.z),470,470,14,false);
     box(s,6,0x3A3D3E,p3(c.x,5260,c.z),1300,70,1300);
@@ -377,25 +373,20 @@ export void harbour(Town t){
     pier_line(s,-37864000,144970300,-37864600,144965300,4200,2600);                         // St Kilda Pier
     house_at(t,east(144966000),north(-37864500),40);
     pier_line(s,-37853300,144950600,-37855500,144949000,2600,2600);                         // Kerferd Road Pier
-    pier_line(s,-37862500,144906500,-37861900,144909000,4200,2700);                         // Gem Pier
-    pier_line(s,-37866000,144910900,-37862700,144912800,9000,3200);                         // Breakwater Pier
+    // Breakwater Pier runs out to its light, 37 51.86 S 144 55.07 E; Gellibrand Pier is 400 m at 026.
+    pier_line(s,-37865200,144915700,-37864300,144917800,9000,3200);pier_line(s,-37864100,144913900,-37860900,144915900,5000,3600);
     for(int i=0;i<5;i+=1){crane(s,-37845300-i*900,144911200+i*150,0x2E5F8A);}
-    for(int i=0;i<6;i+=1){crane(s,-37814000-i*1100,144921000+i*500,0x9A3B2A);}
+    for(int i=0;i<4;i+=1){crane(s,-37813900-i*1300,144913600-i*170,0x2E5F8A);crane(s,-37814200-i*1300,144917300-i*170,0x9A3B2A);}
     // Newport power station and its single 183 m chimney.
     P3 n=at(east(144895800),north(-37842300),0);box(s,3,0x8C8F8C,p_add(n,0,24000,0),42000,24000,30000);
     tube(s,3,0xA7A6A0,p_add(n,62000,0,20000),p_add(n,62000,183000,20000),8200,5200,20,true);
     // Tank farm, generated.
     for(int i=0;i<16;i+=1){P3 c=at(-1950-(i%4)*95-dice(i,3)/40,1500+(i/4)*105,0);c.y=3000;int r=17000+dice(i,9)*12;
         tube(s,3,0xC9C9C2,c,p_add(c,0,15000,0),r,r,20,true);}
-    // Bolte Bridge: deck and the two free-standing 140 m towers.
-    P3 b=at(east(144932200),north(-37819400),0);
-    List<P3> path=new List<P3>();for(int i=-6;i<=6;i+=1){path.push(p_add(b,i*18000,31000-m_abs(i)*m_abs(i)*420,-i*92000));}sweep(s,3,0xA9A8A2,path,15500,2600);
-    for(int k=-1;k<=1;k+=2){box(s,3,0xB4B4AE,p_add(b,k*21000,70000,0),3200,70000,3600);}
-    for(int i=-6;i<=6;i+=1){if(i!=0){P3 c=path[i+6];box(s,3,0x9C9B95,p3(c.x,c.y/2,c.z),2600,c.y/2,9000);}}
-    // Timeball Tower, Point Gellibrand: bluestone, copper cap.
-    P3 l=at(east(144906500),north(-37867400),0);l.y=ground_at(t,east(144906500),north(-37867400))-500;
+    // Timeball Tower, Point Gellibrand (37 52.010 S 144 54.762 E): bluestone, copper cap.
+    P3 l=at(-466,-536,0);l.y=2300;
     tube(s,3,0x4A4C50,l,p_add(l,0,17000,0),3600,2700,16,true);tube(s,6,0x5E7F70,p_add(l,0,17000,0),p_add(l,0,20500,0),2500,500,12,true);
-    for(int i=0;i<beacon_count();i+=1){beacon(s,i);}
+    Channel ch=channel();for(int i=0;i<beacon_count(ch);i+=1){beacon(s,beacon_read(ch,i,0),beacon_read(ch,i,1),beacon_read(ch,i,2));}
 }
 export Town melbourne(){
     Town t=new Town{edge:soup(),boats:soup(),tall:soup(),low:soup(),green:soup(),port:soup(),sh:shore()};
@@ -403,7 +394,6 @@ export Town melbourne(){
     district(t,-37813800,144963200,1000,520,210,28,165,1,100);     // Hoddle Grid
     district(t,-37807200,144960800,520,300,55,30,170,1,130);       // north of La Trobe Street
     district(t,-37824200,144962500,650,330,62,45,185,1,160);       // Southbank
-    district(t,-37817000,144945500,620,520,58,30,115,1,190);       // Docklands
     district(t,-37839500,144974500,260,1300,58,28,82,1,220);       // St Kilda Road
     district(t,-37838500,144995500,650,450,38,30,125,2,250);       // South Yarra
     district(t,-37826500,144950500,900,600,60,12,70,2,280);        // South Melbourne, Montague
@@ -412,12 +402,15 @@ export Town melbourne(){
     district(t,-37800500,144962000,900,600,60,10,62,2,370);        // Carlton, Parkville
     district(t,-37833000,144920000,1400,500,70,8,17,1,400);        // Fishermans Bend sheds
     harbour(t);suburbs(t);
-    Line rock=fine_line(t.sh,-2600,-60,1750,25);edge(t.edge,rock,true);verge(t,rock,9);
-    Line sand=fine_line(t.sh,420,5000,2600,90);edge(t.edge,sand,false);verge(t,sand,7);
-    moorings(t,t.boats,-1120,-60,-620,980,95,700);moorings(t,t.boats,4300,-1500,4560,-900,40,720);
+    // Rock from Point Gellibrand round Williamstown and up the west bank; wharves are in docks.cap.
+    Line rock=fine_line(t.sh,coast_part(1)+16,coast_part(1)+28,30);edge(t.edge,t.sh,rock,true);verge(t,rock,11);
+    Line bank=fine_line(t.sh,coast_part(1)+29,coast_part(2)+26,34);edge(t.edge,t.sh,bank,true);verge(t,bank,9);
+    Line arm=fine_line(t.sh,coast_part(5)-4,coast_part(6)-1,45);edge(t.edge,t.sh,arm,true);
+    Line sand=fine_line(t.sh,coast_part(6)-1,m_min(coast_part(7)+18,t.sh.n-2),90);edge(t.edge,t.sh,sand,false);verge(t,sand,7);
+    moorings(t,t.boats,-1330,340,-1130,1000,70,700);moorings(t,t.boats,4300,-1500,4560,-900,40,720);
     // Dockyard and slip sheds behind the Williamstown front.
     for(int i=0;i<9;i+=1){
-        int e=-1330-(i%3)*70;int n=180+i*105;P3 c=at(e,n,0);c.y=2300;int wall=0xB9BBB6;if(i%3==1){wall=0x5F7F98;}if(i%4==2){wall=0x9A4A34;}
+        int e=-1480-(i%3)*70;int n=180+i*105;P3 c=at(e,n,0);c.y=2300;int wall=0xB9BBB6;if(i%3==1){wall=0x5F7F98;}if(i%4==2){wall=0x9A4A34;}
         if(inland(t.sh,e,n)>70){block(t.port,wall,0x8D918F,3,c,19000+dice(i,2)*9,8500+dice(i,3)*4,15000,m_cos(120),m_sin(120));}
     }
     return t;

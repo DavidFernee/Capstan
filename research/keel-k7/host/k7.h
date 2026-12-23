@@ -14,14 +14,14 @@ enum { K7_R_UPLOAD=1, K7_R_TARGET=2, K7_R_SUBMIT=4, K7_R_READBACK=8, K7_R_FAULT=
 #define K7_MAX_PACK   (24u<<20)
 #define K7_MAX_MESH   32
 #define K7_MAX_VIEW   4
-#define K7_MAX_DRAW   16
-#define K7_MAX_SLOT   64
+#define K7_MAX_DRAW   72
+#define K7_MAX_SLOT   128
 #define K7_MAX_SESS   8
 #define K7_IN_FLIGHT  2
 #define K7_MAX_DIM    4096
 #define K7_MAX_PIXELS (8u<<20)
-#define K7_AGGREGATE  (1200ull<<20)
-#define K7_FRAME_TRIS 1500000u
+#define K7_AGGREGATE  (1400ull<<20)
+#define K7_FRAME_TRIS 2000000u
 
 typedef struct { uint32_t nv,ni,voff,ioff; int32_t lo[3],hi[3]; } k7_mesh;
 typedef struct { uint32_t scene,nmesh,nview,nv,ni,bytes,soup; k7_mesh mesh[K7_MAX_MESH]; int32_t view[K7_MAX_VIEW][24]; } k7_pack;
@@ -29,9 +29,22 @@ typedef struct { uint32_t scene,nmesh,nview,nv,ni,bytes,soup; k7_mesh mesh[K7_MA
 int k7_admit(const uint8_t *p, size_t n, k7_pack *out);
 int k7_view_ok(const int32_t v[24]);
 
-/* sway 0: fixed. 1: rides the waves with the view's heel. 2: the same, sails shaking. */
+/* sway 0: fixed. 1: rides the waves with the view's heel. 2: the same, sails shaking.
+ * The LAST draw of a frame is its ship. 3: attached to the ship; position and angles
+ * are in the ship's own axes, so crew and gear move with the deck.
+ * K7_SPAN + sag (mm, to 20,000): a line from a point on the ship to a fixed point
+ * ashore. x,y,z is the shore end; heading,pitch,roll carry the ship end in mm in the
+ * ship's axes. Its pack is a unit strand along +X, 0 to 1000 mm. */
+#define K7_SPAN 256
+/* A figure: 18 joints in mm, in the axes of its draw. The draw names its pose in the
+ * high half of sway: (index + 1) << 16. The engine turns joints into 13 bones and
+ * bends the pack, whose vertices carry two bones and a weight in place of uv. */
+#define K7_MAX_POSE 16
+#define K7_JOINTS 18
+#define K7_BONES 13
+typedef struct { int32_t j[K7_JOINTS][3]; } k7_pose;
 typedef struct { uint32_t pack; int32_t x,y,z,heading; uint32_t sway; int32_t pitch,roll; } k7_draw;
-typedef struct { uint32_t target, time_ms; int32_t view[24]; uint32_t ndraw; k7_draw draw[K7_MAX_DRAW]; } k7_frame;
+typedef struct { uint32_t target, time_ms; int32_t view[24]; uint32_t ndraw; k7_draw draw[K7_MAX_DRAW]; uint32_t npose; k7_pose pose[K7_MAX_POSE]; } k7_frame;
 int k7_frame_ok(const k7_frame *f);
 
 typedef struct { uint64_t bytes, peak; uint32_t epoch, live, frames, uploads, compiles, sky_bakes, losses; } k7_stats;

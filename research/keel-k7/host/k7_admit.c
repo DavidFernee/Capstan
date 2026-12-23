@@ -18,9 +18,10 @@ int k7_view_ok(const int32_t v[24]){
     return 1;
 }
 int k7_frame_ok(const k7_frame *f){
-    if(f->time_ms>86400000u||f->ndraw>K7_MAX_DRAW||!k7_view_ok(f->view))return 0;
-    for(uint32_t i=0;i<f->ndraw;i++){const k7_draw*d=&f->draw[i];
-        if(!in(d->x,-POS,POS)||!in(d->y,-POS,POS)||!in(d->z,-POS,POS)||!in(d->heading,-360000,360000)||d->sway>2||!in(d->pitch,-90000,90000)||!in(d->roll,-90000,90000))return 0;}
+    if(f->time_ms>86400000u||f->ndraw>K7_MAX_DRAW||f->npose>K7_MAX_POSE||!k7_view_ok(f->view))return 0;
+    for(uint32_t i=0;i<f->ndraw;i++){const k7_draw*d=&f->draw[i];uint32_t kind=d->sway&0xFFFFu;
+        if(!in(d->x,-POS,POS)||!in(d->y,-POS,POS)||!in(d->z,-POS,POS)||!in(d->heading,-360000,360000)||kind>K7_SPAN+20000||(kind>3&&kind<K7_SPAN)||(d->sway>>16)>f->npose||((d->sway>>16)&&kind!=0&&kind!=3)||!in(d->pitch,-90000,90000)||!in(d->roll,-90000,90000))return 0;}
+    for(uint32_t i=0;i<f->npose;i++)for(int k=0;k<K7_JOINTS;k++)for(int c=0;c<3;c++)if(!in(f->pose[i].j[k][c],-5000,5000))return 0;
     return 1;
 }
 int k7_admit(const uint8_t *p,size_t n,k7_pack *o){
@@ -51,7 +52,7 @@ int k7_admit(const uint8_t *p,size_t n,k7_pack *o){
         const uint8_t*v=p+m->voff;
         for(uint32_t k=0;k<m->nv;k++,v+=24){
             for(int c=0;c<3;c++){int32_t x=s32(v+4*c);if(!in(x,-POS,POS))return K7_E_FORMAT;if(x<lo[c])lo[c]=x;if(x>hi[c])hi[c]=x;}
-            if(v[23]>16)return K7_E_FORMAT;                 /* closed material list */
+            if(v[23]>18)return K7_E_FORMAT;                 /* closed material list */
             if(u32(v+12)==0x80008000u)return K7_E_FORMAT;
         }
         for(int c=0;c<3;c++)if(lo[c]!=m->lo[c]||hi[c]!=m->hi[c])return K7_E_FORMAT;

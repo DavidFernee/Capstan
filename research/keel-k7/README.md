@@ -23,6 +23,18 @@ This is a demonstration of Capstan only. It is not affiliated with *Enterprize*,
 
 By size, about half of the source is Capstan (109 KB). The rest is C (56 KB), shaders (31 KB) and web pages (32 KB).
 
+## The voyage: Yanonung Quay to Gem Pier
+
+`web/gempier.html` shows *Enterprize* springing off the quay in Docklands, going down the Yarra under engine and sail, and berthing at Williamstown under engine with her sails stowed. `capstan/voyage.cap` holds the seamanship and works out every crew joint; `capstan/stage.cap` composes each frame, cameras included.
+
+- **Lines, sail and fenders:** headline, forward spring, aft spring and stern line, topsail first out and last in, boards outside the fenders. These follow David's description.
+- **Engine additions:** figures with 18 joints, lines that stretch and sag between ship and shore, objects fixed to the ship, a second and wider shadow map, sheltered-water waves, and new façade, timber, concrete, steel, cloth, skin and plumage shading.
+- **Depths:** declared depths from Ports Victoria Notice to Mariners 329(T) of 2026. No figure is shown where the notice gives none.
+- **Beacons:** those flagged 1 in `capstan/channel.cap` stand at published positions. The rest have published numbers but are spaced by eye along the channel, and are drawn hollow on the chart.
+- **Shoreline:** corrected from Victorian locality boundaries (Geoscape Australia, CC BY 4.0, simplified copy). River banks and Victoria Harbour are drawn by hand to agree with published positions. Gem Pier, HMAS Castlemaine, Docklands Stadium and Bolte Bridge use published main dimensions; the other buildings are generic.
+- **Not included:** the *Cow Up a Tree* sculpture, because it is an artist's work. An invented sculpture stands on the esplanade.
+- **Crew:** invented figures. No real person is depicted.
+
 ## Compared with Last Light
 
 [Last Light](https://github.com/DavidFernee/Capstan/pull/1180) is the original interactive sailing game (`demos/last-light`, in pull request #1180, not yet merged).

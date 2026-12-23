@@ -15,7 +15,10 @@ typedef union{int64_t i;void*p;bool b;}CapVal;
 typedef struct{int64_t len,cap;CapVal*items;}CapList;
 typedef const char*CapStr;
 static _Noreturn void cap_stop(const char*w,int l){fprintf(stderr,"capstan: %s at line %d\n",w,l);abort();}
-static char cap_arena[6<<20];static size_t cap_used;
+#ifndef K7_ARENA
+#define K7_ARENA (12<<20)
+#endif
+static char cap_arena[K7_ARENA];static size_t cap_used;
 static void*cap_alloc(size_t n){n=(n+15)&~(size_t)15;if(n>sizeof cap_arena-cap_used)cap_stop("arena exhausted",0);void*p=cap_arena+cap_used;cap_used+=n;memset(p,0,n);return p;}
 static CapVal cap_vi(int64_t i){CapVal v;v.i=i;return v;}
 static CapVal cap_vp(void*p){CapVal v;v.i=0;v.p=p;return v;}
@@ -51,6 +54,7 @@ static CapStr cap_keep(const char*a,const char*b){size_t n=strlen(a)+strlen(b)+1
 static CapStr cap_int_to_str(int64_t v){char t[32];snprintf(t,sizeof t,"%lld",(long long)v);return cap_keep(t,"");}
 static CapStr cap_str_concat(CapStr a,CapStr b,int l){(void)l;return cap_keep(a,b);}
 static void cap_println(CapStr s){puts(s);}
+static CapStr cap_escape_log(CapStr s){return s;} /* the traces print only digits and names from this source */
 static void cap_gc_init_barriered(void){} static void cap_preopens_init(void){}
 static int cap_argc;static char**cap_argv;static const char*const*cap_files;
 static int cap_main_status(int64_t v,int l){if(v<0||v>255)cap_stop("status",l);return (int)v;}

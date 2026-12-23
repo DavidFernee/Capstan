@@ -1,0 +1,54 @@
+// The channel from Victoria Harbour to Williamstown: beacons, declared depths,
+// berths. Metres east and north of 37.862 S 144.918 E. NOT for navigation.
+//
+// Depths: declared depths in Ports Victoria Notice to Mariners 329(T) of 2026,
+// below Chart Datum. Where that notice gives none, this file gives none (0).
+// Beacons marked 1 stand at positions published by Ports Victoria or VRCA, or
+// used by K5. Those marked 0 have a published number, side and channel, but are
+// spaced by eye along the channel edge.
+export struct Channel { List<int> line;List<int> reach;List<int> beacon; }
+void leg(Channel c,int e,int n,int depth,int width){c.line.push(e);c.line.push(n);c.reach.push(depth);c.reach.push(width);}
+void mark_at(Channel c,int no,int e,int n,int fixed){c.beacon.push(no);c.beacon.push(e);c.beacon.push(n);c.beacon.push(fixed);}
+export Channel channel(){
+    Channel c=new Channel{line:new List<int>(),reach:new List<int>(),beacon:new List<int>()};
+    // Outbound. Each leg: start, then decimetres and metres wide up to the next start.
+    leg(c,2330,5010,0,120);leg(c,1900,4960,0,120);leg(c,1225,4784,101,110);leg(c,560,4712,146,140);leg(c,-280,4650,146,153);leg(c,-1010,4400,150,153);
+    leg(c,-1480,3905,150,153);leg(c,-1765,3500,150,153);leg(c,-1840,3040,150,153);leg(c,-1828,2800,155,153);leg(c,-1735,2300,155,153);leg(c,-1560,1800,155,153);leg(c,-1480,1630,155,153);leg(c,-1330,1440,155,170);leg(c,-840,1235,155,240);
+    leg(c,201,-225,155,240);leg(c,590,-770,155,184);leg(c,640,-1200,155,184);
+    // Port Melbourne Channel, as in K5.
+    mark_at(c,3,883,-6201,1);mark_at(c,6,695,-5227,1);mark_at(c,7,942,-3949,1);mark_at(c,8,728,-3943,1);mark_at(c,9,974,-2712,1);mark_at(c,73,1013,1,1);mark_at(c,74,882,785,1);mark_at(c,76,807,1146,1);mark_at(c,78,581,1507,1);mark_at(c,79,1316,1598,1);
+    mark_at(c,70,850,-666,1);mark_at(c,71,996,-648,1);mark_at(c,15,703,-685,1);mark_at(c,17,308,-148,1);
+    // Williamstown Channel, 324.5 degrees, 240 m wide.
+    mark_at(c,14,482,-830,0);mark_at(c,16,250,-520,0);mark_at(c,19,10,275,0);mark_at(c,21,-235,620,0);mark_at(c,20,-245,190,0);mark_at(c,22,-560,632,0);
+    // River Yarra: 23 and 24 at the entrance, 38A and 38B under the West Gate Bridge.
+    mark_at(c,23,-770,1335,0);mark_at(c,24,-905,1120,0);mark_at(c,25,-1192,1490,0);mark_at(c,26,-1395,1335,0);mark_at(c,29,-1478,1835,0);mark_at(c,30,-1650,1775,0);mark_at(c,31,-1650,2282,0);mark_at(c,32,-1903,2577,1);
+    mark_at(c,33,-1742,2795,0);mark_at(c,34,-1916,2806,0);mark_at(c,35,-1750,3170,0);mark_at(c,36,-1916,3190,0);mark_at(c,37,-1700,3450,0);mark_at(c,40,-1575,3955,0);mark_at(c,42,-1080,4462,0);mark_at(c,46,-300,4737,0);
+    return c;
+}
+export int beacon_count(Channel c){return c.beacon.len()/4;}
+export int beacon_read(Channel c,int i,int what){return c.beacon[i*4+what];}
+// Declared depth in decimetres at a place, or 0 where none is published. what 1:
+// metres outside the channel's edge, negative within it.
+export int channel_at(Channel c,int e,int n,int what){
+    int best=100000000;int depth=0;int edge=0;
+    for(int i=0;i<c.line.len()/2-1;i+=1){
+        int ax=c.line[i*2];int ay=c.line[i*2+1];int dx=c.line[i*2+2]-ax;int dy=c.line[i*2+3]-ay;
+        int t=m_clamp(((e-ax)*dx+(n-ay)*dy)*1024/m_max(dx*dx+dy*dy,1),0,1024);int px=ax+dx*t/1024-e;int py=ay+dy*t/1024-n;
+        int d=m_isqrt(px*px+py*py)-c.reach[i*2+1]/2;if(d<best){best=d;depth=c.reach[i*2];}
+    }
+    edge=best;if(what==1){return edge;}if(edge>0){return 0;}return depth;
+}
+// Berths. Yanonung Quay runs 340 degrees with its face to the west; Gem Pier runs
+// 145 m out from Nelson Place at about 031 degrees. Ship centres in millimetres.
+export int berth_read(int which,int what){
+    if(which==0){if(what==0){return 2418990;}if(what==1){return 4998900;}if(what==2){return 3400;}return 1950;}
+    if(what==0){return -1075200;}if(what==1){return 65900;}if(what==2){return 2110;}return 2250;
+}
+export P3 berth_point(int which,int along,int out,int up){
+    // From the ship's centre: along towards the bow, out to starboard. Millimetres.
+    int h=berth_read(which,2);int s=t_sin(h);int c=t_cos(h);
+    return p3(berth_read(which,0)+(along*s+out*c)/1000,up,-(berth_read(which,1)+(along*c-out*s)/1000));
+}
+// Tenths of a degree, scaled 1000: the same curve the game rules use.
+export int t_sin(int a){int v=a%3600;if(v<0){v+=3600;}int sign=1;if(v>1800){v-=1800;sign=-1;}int p=v*(1800-v);return sign*4000*p/(4050000-p);}
+export int t_cos(int a){return t_sin(a+900);}

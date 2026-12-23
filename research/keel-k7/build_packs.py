@@ -5,14 +5,14 @@ from pathlib import Path
 import hashlib, subprocess, sys, time
 HERE = Path(__file__).resolve().parent; ROOT = HERE.parents[1]; REL = HERE.relative_to(ROOT)
 OUT = HERE / "build"; OUT.mkdir(exist_ok=True)
-SRC = [str(REL / "capstan" / n) for n in ("mesh.cap", "ships.cap", "scenes.cap", "coast.cap", "bay.cap", "wildlife.cap", "pack.cap")]
+SRC = [str(REL / "capstan" / n) for n in ("mesh.cap", "ships.cap", "scenes.cap", "coast.cap", "channel.cap", "bay.cap", "wildlife.cap", "crew.cap", "docks.cap", "gem.cap", "pack.cap")]
 def run(*c):
     print("RUN", *c, flush=True); subprocess.run([str(x) for x in c], cwd=ROOT, check=True, timeout=300)
 run("build/capstanc-native", "native", "--strict", "--release", "--root", ".", "--rt", "lib/native/rt.cap", "-o", REL / "build/pack-native", *SRC)
 (OUT / "pack-native").chmod(0o700)
 run("build/capstanc", "build", "--strict", "--release", "--root", ".", "-o", REL / "build/pack.c", *SRC)
 run("cc", "-O2", "-std=gnu11", "-Iruntime", REL / "build/pack.c", "-o", REL / "build/pack-c")
-for scene in ("enterprize", "alma", "westgate", "bay", "standing", "mark", "dolphin", "albatross", "star0", "star1", "star2", "port0", "port1", "port2"):
+for scene in ("enterprize", "alma", "westgate", "bay", "standing", "mark", "dolphin", "albatross", "star0", "star1", "star2", "port0", "port1", "port2", *(f"crew{i}" for i in range(8)), "splash0", "splash1", "splash2", "docks", "gem", "port", "hullrig", *(f"set{i}" for i in range(7)), "run6", "almarest", "tiller", "fender", "board", "strand"):
     got = []
     for kind in ("native", "c"):
         t = time.monotonic(); got.append(subprocess.run([OUT / f"pack-{kind}", scene], check=True, capture_output=True, timeout=120).stdout)

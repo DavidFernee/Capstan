@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Yanonung Quay to Gem Pier</title>
+<meta name="claude:search" content="A 3D ship-handling demonstration: the topsail schooner Enterprize lets go her mooring lines at Yanonung Quay in Docklands, passes Marvel Stadium, Bolte Bridge and the West Gate Bridge down the Yarra, sets and stows sail, and berths at Gem Pier, Williamstown beside HMAS Castlemaine. Animated crew work the tiller, halyards, fenders and lines. Channel depths, beacons, chart, chapters and cameras.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Semi+Condensed:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:dark;--sea:#0b252be8;--foam:#eef2ea;--dim:#a9bdba;--varnish:#c4532b;--gold:#f0b94c}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;background:#071a1f;color:var(--foam);font:16px/1.35 "Saira Semi Condensed","Arial Narrow",sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+#gl{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block;background:linear-gradient(#5b7f9b,#c9c0a4 55%,#12363c 55.4%,#0b2429)}
+button{font:inherit;font-weight:500;color:inherit;cursor:pointer;min-height:48px;min-width:48px;border:0;background:var(--sea);padding:0 16px}
+button:active,button[aria-pressed=true]{background:var(--varnish);color:#fff}:focus-visible{outline:2px solid var(--foam);outline-offset:-3px}
+.hud{position:fixed;pointer-events:none;text-shadow:0 1px 6px #000a}
+#top{left:18px;top:14px;display:flex;gap:26px;flex-wrap:wrap;right:200px}
+.n{display:block;font-size:34px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}.n small{font-size:16px;font-weight:500}
+#say{left:18px;top:86px;max-width:min(46ch,60vw);font-size:18px}
+#side{position:fixed;right:14px;top:14px;width:190px;pointer-events:none}#side canvas{display:block;width:190px}
+#pad{position:fixed;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;gap:2px;justify-content:center;padding:0 0 max(0px,env(safe-area-inset-bottom))}
+#pad div{display:flex;gap:2px}
+#card{position:fixed;left:18px;bottom:76px;width:min(520px,calc(100% - 36px));background:var(--sea);padding:22px 24px}#card[hidden]{display:none}
+#card h1{margin:0 0 6px;font-size:44px;line-height:1;font-weight:700}#card p{margin:0 0 14px}#card button{background:var(--varnish);color:#fff;font-weight:700}
+#keys,#note{color:var(--dim);font-size:15px}
+@media(max-width:560px){#top{gap:16px;right:130px}.n{font-size:25px}#side,#side canvas{width:112px}#pad button{padding:0 10px}#card h1{font-size:34px}}
+#gl:focus-visible{outline:0}
+
+#say{top:88px;max-width:min(44ch,calc(100vw - 250px));font-size:19px;line-height:1.3}#say b{display:block;font-size:27px;line-height:1.15;margin-bottom:2px}
+#bar{position:fixed;left:0;right:0;bottom:50px;height:28px;cursor:pointer;touch-action:none}#bar i{position:absolute;left:0;right:0;bottom:0;height:5px;background:#0b252bcc}#bar b{position:absolute;left:0;bottom:0;height:5px;background:var(--gold);width:0}#bar s{position:absolute;bottom:0;width:2px;height:12px;background:var(--foam)}
+#pad{flex-wrap:nowrap;overflow-x:auto;justify-content:safe center;scrollbar-width:none}#pad button{white-space:nowrap}
+#card{bottom:92px}
+@media(max-width:560px){#side,#side canvas{width:120px}#say{max-width:calc(100vw - 150px);font-size:16px}#say b{font-size:21px}}
+</style></head><body>
+<canvas id="gl" tabindex="0" aria-label="3D view of the ship and harbour. Drag to look round the ship."></canvas>
+<div class="hud" id="top"><span>Speed<b class="n" id="sp">0.0</b></span><span>Heading<b class="n" id="hd">340°</b></span><span>Channel depth<b class="n" id="dp">–</b></span><span>Engine<b class="n" id="en" style="font-size:23px;line-height:34px">Stopped</b></span></div>
+<p class="hud" id="say" role="status" style="margin:0">Loading the harbour…</p>
+<div id="side" aria-hidden="true"><canvas id="chart" width="380" height="450"></canvas></div>
+<section id="card"><h1>Yanonung Quay to Gem Pier</h1><p><i>Enterprize</i> springs off the quay in Docklands, goes down the Yarra under Bolte Bridge and the West Gate, and berths at Williamstown under engine, sails stowed, boards and fenders out.</p>
+<p id="keys">Drag to look round. C changes the camera, space pauses, and the bar at the bottom jumps to any part of the passage. Beacons and depths are published figures where shown in full. Not for navigation.</p><p id="note">A demonstration of the Capstan language and the Keel engine. Not affiliated with, or endorsed by, the ships, clubs, venues or port shown. The crew are invented figures.</p><button id="go" disabled>Let go</button></section>
+<div id="bar" role="slider" aria-label="Position in the passage" tabindex="0"><i></i><b id="done"></b></div>
+<div id="pad"><button id="p">Pause</button><button id="x">×1</button><button id="c">Camera: directed</button></div>
+<script src="k7web.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i),cv=$('gl');
+const PACK=['bay','docks','gem','westgate','almarest','hullrig','set0','set1','set2','set3','set4','set5','set6','run6','tiller','fender','board','strand','crew0','crew1','crew2','crew3','crew4','crew5','crew6','crew7','dolphin','albatross','splash0','splash1','splash2','port'];
+const CAM=['round the ship','on the quay','at the helm','foredeck','aloft','from a boat','along the fenders','the waist','high above'],ENG=['Stopped','Dead slow ahead','Slow ahead','Half ahead','Slow astern'];
+let M,H=[],raw={},play=false,ready=false,acc=0,last=0,rate=1,cam=-1,orbit={a:2350,e:55,r:42000},W=0,Hh=0,tier=1,scale=1,clock=0,said='',coast=[],film=false,T={},legs=[],beacons=[],track=[];
+const R=i=>M._v_read(i),say=(b,t)=>{const s=b+'|'+t;if(s!==said){said=s;const e=$('say');e.textContent='';if(b){const q=document.createElement('b');q.textContent=b;e.append(q)}e.append(t)}};
+async function load(n){const r=await fetch(n+'.k7.txt');if(!r.ok)throw Error(n+' is missing');const bin=Uint8Array.from(atob((await r.text()).trim()),c=>c.charCodeAt(0));
+  raw[n]=new Uint8Array(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}
+function upload(n,i){const b=raw[n],p=M._malloc(b.length);M.HEAPU8.set(b,p);H[i]=M._w_pack(p,b.length);M._free(p);if(!H[i])throw Error(n+' was refused')}
+function size(){const k=Math.min(devicePixelRatio||1,2)*scale,w0=innerWidth,h0=innerHeight,cap=film?1:Math.min(1,Math.sqrt((tier?2.8e6:2.2e5)/(w0*h0*k*k))),w=Math.max(16,Math.round(w0*k*cap)),h=Math.max(16,Math.round(h0*k*cap));
+  if(w!=W||h!=Hh){W=w;Hh=h;cv.width=w;cv.height=h;const e=M._w_target(w,h,4);if(e)throw Error('render target '+e)}}
+// Capstan composes the frame. This copies it across and puts handles in place of object numbers.
+function draw(){size();const tall=innerWidth<innerHeight?1250:0,o=M._v_compose(Math.min(10,Math.max(0,Math.round(acc*10))),cam,orbit.a,orbit.e,orbit.r,tall)>>2,f=M._w_frame()>>2,F=M.HEAP32,n=F[o+24];
+  F[f+1]=(clock*1000)|0;for(let i=0;i<24;i++)F[f+2+i]=F[o+i];F[f+26]=n;
+  for(let i=0;i<n;i++){const a=o+25+8*i,b=f+27+8*i;F[b]=H[F[a]];for(let k=1;k<8;k++)F[b+k]=F[a+k]}
+  const q=f+27+576,s=o+601,m=F[s];F[q]=m;for(let i=1;i<=m*54;i++)F[q+i]=F[s+i];return M._w_submit()}
+const pad=(x,n)=>String(x).padStart(n,'0');
+function phase(){const t=R(4),b=T.berth;
+  if(t<100)return['Singled up and ready','Four lines out: headline, forward spring, aft spring and stern line.'];
+  if(t<240)return['Aft spring','Let go ashore and hauled in aft.'];if(t<380)return['Headline','The eye comes off the bollard. Foredeck hauls in.'];if(t<540)return['Stern line','Let go. She lies to the forward spring alone.'];
+  if(t<860)return['Springing off','Dead slow ahead against the forward spring. Her stern swings out.'];if(t<960)return['Forward spring','Slipped and brought home.'];if(t<1500)return['Slow astern','Backing clear of the quay.'];
+  if(t<1950)return['Fenders and boards in','Ahead under engine, turning into Victoria Harbour.'];if(t<T.set)return['Victoria Harbour','Marvel Stadium and Docklands astern.'];if(t<T.set+500)return['Topsail','Sheeted home and hoisted.'];
+  if(t<T.more)return['Towards Bolte Bridge','Under engine and topsail.'];if(t<T.more+450)return['Making sail','Headsails first.'];if(t<T.more+1300)return['Mainsail','Hands to the throat and peak halyards.'];if(t<T.more+2300)return['Foresail','Up she goes, and the engine stops.'];
+  const n=R(1)/1e6;if(t<T.hand)return n>4.3?['The wharves','Swanson Dock to starboard. All plain sail.']:n>3.9?['The turn south','The channel is 15.0 m here.']:n>3.1?['West Gate Bridge','Passing between the main piers.']:['Down river','Newport to starboard, Fishermans Bend to port.'];
+  if(t<T.hand+750)return['Stowing the foresail','Engine on. Sail comes in well before the berth.'];if(t<T.hand+1500)return['Stowing the mainsail','Lowered and lashed along the boom.'];if(t<T.hand+2000)return['Headsails down','Stowed along the bowsprit.'];if(t<T.hand+2600)return['Topsail','The last sail in.'];
+  if(t<T.rig)return['Under engine','Bare poles, making for Gem Pier.'];if(t<T.rig+320)return['Boards and fenders','Over the starboard side before she comes in.'];if(t<b-240)return['Coming alongside','Lines ready, HMAS Castlemaine ahead across the pier.'];if(t<b-60)return['Forward spring','First line ashore.'];
+  if(t<b+200)return['Working the spring','Dead slow ahead. Her stern swings in to the pier.'];if(t<b+430)return['Stern line','Across, and hauled tight.'];if(t<b+600)return['Headline','Made fast forward.'];if(t<b+760)return['Aft spring','The fourth line.'];return['Alongside Gem Pier','All fast, and not a scratch. Finished with engines.']}
+const JUMP=()=>[['Let go',0],['Spring off',540],['Make sail',T.set],['Bolte Bridge',T.more-700],['West Gate',T.gate],['Stow sail',T.hand],['Come alongside',T.berth-420]];
+function hud(){$('sp').innerHTML=(Math.abs(R(3))/514.4).toFixed(1)+'<small> kn</small>';$('hd').textContent=pad(Math.round(R(2)/10)%360,3)+'°';const d=R(8);$('dp').innerHTML=d?(d/10).toFixed(1)+'<small> m</small>':'–';$('en').textContent=ENG[R(20)];
+  if(ready&&$('card').hidden)say(...phase());$('done').style.width=100*R(4)/T.end+'%';chart()}
+function chart(){const g=$('chart').getContext('2d'),K=.0715,x=e=>158+e*K,y=n=>412-n*K;g.clearRect(0,0,380,450);g.fillStyle='#2b6070';g.fillRect(0,0,380,450);
+  g.lineCap='round';g.lineJoin='round';for(let i=0;i<legs.length-1;i++){const l=legs[i],m=legs[i+1];g.strokeStyle=l[2]>=150?'#0c2f3e':l[2]>=140?'#113a4a':l[2]?'#184a5b':'#245767';g.lineWidth=Math.max(5,l[3]*K);g.beginPath();g.moveTo(x(l[0]),y(l[1]));g.lineTo(x(m[0]),y(m[1]));g.stroke()}
+  g.fillStyle='#b7a77c';g.beginPath();coast.forEach((p,i)=>i?g.lineTo(x(p[0]),y(p[1])):g.moveTo(x(p[0]),y(p[1])));g.lineTo(9999,-9999);g.lineTo(-9999,-9999);g.fill();
+  g.font='600 15px "Saira Semi Condensed",sans-serif';g.textAlign='center';for(const l of [[1,-30],[4,17],[8,31],[13,-34]]){const a=legs[l[0]],b=legs[l[0]+1];if(!a||!b||!a[2])continue;g.fillStyle='#0b252b';g.fillText((a[2]/10).toFixed(1)+' m',(x(a[0])+x(b[0]))/2+l[1],(y(a[1])+y(b[1]))/2+5+(l[0]==4?14:0))}
+  g.fillStyle='#e9e2cc';for(const b of beacons){const X=x(b[1]),Y=y(b[2]);if(X<0||X>380||Y>450||Y<0)continue;g.beginPath();g.arc(X,Y,b[3]?4.2:3,0,7);g.strokeStyle=g.fillStyle=b[0]%2?'#2fd07c':'#ff5a4a';g.lineWidth=1.6;b[3]?g.fill():g.stroke()}
+  g.fillStyle='#0b252b';g.font='600 17px "Saira Semi Condensed",sans-serif';g.textAlign='right';g.fillText('Yanonung Quay',374,y(5500));g.textAlign='left';g.fillText('Gem Pier',10,y(-260));g.fillText('West Gate',10,y(3520));g.fillText('Bolte',x(1150)-14,y(5180));
+  g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();track.forEach((p,i)=>i?g.lineTo(x(p[0]),y(p[1])):g.moveTo(x(p[0]),y(p[1])));g.stroke();
+  g.save();g.translate(x(R(0)/1000),y(R(1)/1000));g.rotate(R(2)/1800*Math.PI);g.fillStyle='#fff';g.strokeStyle='#0b252b';g.lineWidth=2;g.beginPath();g.moveTo(0,-14);g.lineTo(8,10);g.lineTo(-8,10);g.closePath();g.fill();g.stroke();g.restore()}
+function jump(t){t=Math.max(0,Math.min(T.end-1,Math.round(t)));if(t<R(4))M._v_start();M._v_tick(t-R(4));acc=0;track=[];hud()}
+function start(){$('card').hidden=true;if(R(4)>=T.end-2)jump(0);play=true;$('p').textContent='Pause';cv.focus();hud()}
+let ft=[],busy=0;
+function advance(dt){clock+=dt;if(play){acc+=dt*rate*10;const n=Math.floor(acc);if(n>0){M._v_tick(n);acc-=n;if(R(4)%60<n){track.push([R(0)/1000,R(1)/1000]);if(track.length>900)track.shift()}}if(R(4)>=T.end)play=false}}
+function frame(t){requestAnimationFrame(frame);if(!ready||film)return;const dt=Math.min(.1,(t-last)/1000);last=t;advance(dt);const e=draw();if(e&&e!=-5)say('','Renderer stopped ('+e+')');if(busy++%6==0)hud();
+  ft.push(dt);if(ft.length>=60){const m=ft.reduce((a,b)=>a+b)/60;ft=[];if(m>.034&&scale>.5&&tier)scale*=.82}}
+const label=()=>$('c').textContent='Camera: '+(cam<0?'directed':CAM[cam]);
+const pause=()=>{if(!$('card').hidden)return start();if(R(4)>=T.end-2)return start();play=!play;$('p').textContent=play?'Pause':'Continue'},spd=()=>{rate={1:4,4:16,16:1}[rate];$('x').textContent='×'+rate},look=()=>{cam=cam>=8?-1:cam+1;label()};
+$('p').onclick=pause;$('x').onclick=spd;$('c').onclick=look;$('go').onclick=start;
+addEventListener('keydown',e=>{const b=e.target.tagName=='BUTTON';if(e.key==' '&&!b){e.preventDefault();pause()}else if(!e.repeat)({c:look,x:spd})[e.key.toLowerCase()]?.();if(ready&&(e.key=='ArrowRight'||e.key=='ArrowLeft')){e.preventDefault();$('card').hidden=true;jump(R(4)+(e.key=='ArrowRight'?300:-300))}});
+const bar=$('bar');let sl=false;const at=e=>{if(!ready)return;$('card').hidden=true;jump(T.end*(e.clientX/innerWidth))};bar.onpointerdown=e=>{sl=true;bar.setPointerCapture(e.pointerId);at(e)};bar.onpointermove=e=>{if(sl)at(e)};bar.onpointerup=bar.onpointercancel=()=>{sl=false;play=true;$('p').textContent='Pause'};
+let drag=null;cv.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)});cv.addEventListener('pointermove',e=>{if(!drag)return;if(cam!=0){cam=0;label()}orbit.a=Math.round(orbit.a-(e.clientX-drag[0])*2.8);orbit.e=Math.round(Math.min(640,Math.max(-10,orbit.e+(e.clientY-drag[1])*2.2)));drag=[e.clientX,e.clientY]});cv.addEventListener('pointerup',()=>drag=null);cv.addEventListener('pointercancel',()=>drag=null);
+cv.addEventListener('wheel',e=>{e.preventDefault();orbit.r=Math.round(Math.min(160000,Math.max(13000,orbit.r*Math.exp(e.deltaY*.001))))},{passive:false});
+function open(){const gl=M.GL.currentContext.GLctx;if(!gl.getExtension('EXT_color_buffer_float'))throw Error('no floating-point targets');const e=M._w_open(tier);if(e)throw Error(M.UTF8ToString(M._w_error()));W=0}
+cv.addEventListener('webglcontextlost',e=>{e.preventDefault();ready=false;M._w_lost();say('','The graphics device was lost. Restoring…')});
+cv.addEventListener('webglcontextrestored',()=>{try{open();PACK.forEach(upload);ready=true;said=''}catch(e){say('','Could not restore: '+e.message)}});
+window.voyage={film(on){film=on},read:R,jump,start,cam(c,o){cam=c;if(o)Object.assign(orbit,o);label()},rate(r){rate=r;$('x').textContent='×'+r},ready:()=>ready,times:()=>T,step(dt){advance(dt);const e=draw();hud();return e}};
+(async()=>{try{M=await K7();if(M._w_context())throw Error('this browser has no WebGL 2 with floating-point targets');const gl=M.GL.currentContext.GLctx,d=gl.getExtension('WEBGL_debug_renderer_info'),n=d?gl.getParameter(d.UNMASKED_RENDERER_WEBGL):'';tier=/swiftshader|llvmpipe|softpipe|basic render/i.test(n)?0:1;
+  let k=0;await Promise.all(PACK.map(async n=>{await load(n);say('',`Loading the harbour… ${++k} of ${PACK.length}`)}));coast=await(await fetch('coast.json')).json();open();PACK.forEach(upload);M._v_start();
+  T={set:R(11),hand:R(12),rig:R(13),berth:R(14),end:R(15),more:R(21)};for(let i=0,m=M._v_leg(-1,0);i<m;i++)legs.push([0,1,2,3].map(w=>M._v_leg(i,w)));for(let i=0,m=M._v_beacon(-1,0);i<m;i++)beacons.push([0,1,2,3].map(w=>M._v_beacon(i,w)));
+  while(R(1)>3.8e6&&R(4)<T.end)M._v_tick(20);T.gate=R(4);M._v_start();
+  const go=$('pad');for(const[n,t]of JUMP()){const b=document.createElement('button');b.textContent=n;b.onclick=()=>{cam=-1;label();jump(t);start()};go.insertBefore(b,$('p'));const s=document.createElement('s');s.style.left=100*t/T.end+'%';bar.append(s)}
+  ready=true;hud();say('','');$('go').disabled=false}catch(e){say('','This page could not start: '+e.message)}})();requestAnimationFrame(frame);
+}
+</script></body></html>

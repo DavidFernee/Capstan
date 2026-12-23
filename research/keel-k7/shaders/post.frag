@@ -12,7 +12,7 @@ void main(){
   // cloud and foam go white without the mid-tones losing colour.
   float l=max(lum(c),1e-5);vec3 a=c*(curve(vec3(l)).x/l),d=curve(c);c=mix(a,d,.55);
   c=pow(clamp(c,0.,1.),vec3(1./2.2));
-  c=mix(c,c*c*(3.-2.*c),.30);
+  c=mix(c,c*c*(3.-2.*c),.46);float g=lum(c);c=mix(vec3(g),c,1.06);
   c+=(h12(gl_FragCoord.xy+fract(uEye.w)*61.)-.5)*(1.6/255.);
   o=vec4(clamp(c,0.,1.),1.);
 }
