@@ -2763,7 +2763,9 @@ Linux)
   if out="$($PY "$ROOT/tests/fs/fs_ops.py" "$ROOT" --walk --big 2>&1)"; then ok "${out#pass  }"; else bad "std/fs large listing (component-wise resolution)" "$out"; fi
   # Faults made from outside the program (seccomp, /dev/full, a mount namespace without
   # /dev/urandom): the runtime's status for each, or its stop. A fault that cannot be set up fails.
-  if out="$($PY "$ROOT/tests/unit/runtime_faults.py" "$ROOT" "$C" "$CC" $CFLAGS 2>&1)"; then ok "${out#pass  }"; else bad "runtime faults" "$out"; fi
+  # The programs are linked as every program is ($CC); the seccomp launcher, a C harness that needs
+  # the kernel's headers, which musl's include path lacks, with $HOST_CC.
+  if out="$(CAPSTAN_HOST_CC="$HOST_CC" $PY "$ROOT/tests/unit/runtime_faults.py" "$ROOT" "$C" "$CC" $CFLAGS 2>&1)"; then ok "${out#pass  }"; else bad "runtime faults" "$out"; fi
   ;;
 Darwin)
   # The C runtime resolves names one component at a time (cap_fs_walk), as on Linux.

@@ -32,8 +32,13 @@
   generated C takes its headers from fortify-headers at level 3.
 - In place of AddressSanitizer for Capstan programs: the C runtime gains `CAPSTAN_GC_VERIFY=1`, as
   the native runtime has, quarantining every freed block (poisoned, never reused, checked for writes
-  at every collection and at exit, CWE-416); the suite runs the conformance programs, the examples
+  at every collection and at exit, CWE-416; the collections `CAPSTAN_GC_STRESS` forces check only
+  once the quarantine has doubled since the last check, so collecting at every allocation stays
+  linear rather than quadratic); the suite runs the conformance programs, the examples
   and the compiler's self-compilation with it under UBSan. The runtime's ASan unit tests cover the
   paths those programs took: packed and integer lists, bytes and byte buffers, text conversions,
   sorting, map compaction, output and input, collector churn, the quarantine itself, and the fs,
   net (IPv6 loopback TCP and UDP) and display (Unix socket, descriptor passing) host operations.
+- `tests/unit/runtime_faults.py` builds its seccomp launcher, a C harness that needs the kernel's
+  headers (`linux/audit.h`), with the suite's host compiler (`CAPSTAN_HOST_CC`), not with
+  `tools/capstan-cc`, whose musl include path has none of them.
