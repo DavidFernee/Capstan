@@ -526,12 +526,13 @@ def setuid_case(prog, native):
         if os.statvfs(d).f_flag & os.ST_NOSUID:
             skip("set-user-ID programs", "/tmp is mounted nosuid")
             return
-        # Others may execute but not read: the copy is owned by nobody and run by this user.
-        os.chmod(d, 0o711)
+        # The directory stays this user's alone (mkdtemp makes it 0o700): this user runs the copies.
+        # Each copy is private until sudo gives it to nobody and makes it set-user-ID 4711, so
+        # others may execute it but not read it; no file here is ever readable by others.
         for label, exe in (("C", prog), ("native", native)):
             copy = os.path.join(d, label)
             shutil.copyfile(exe, copy)
-            os.chmod(copy, 0o711)
+            os.chmod(copy, 0o700)
             r = subprocess.run(sudo + ["chown", "65534:65534", copy], capture_output=True)
             r2 = subprocess.run(sudo + ["chmod", "4711", copy], capture_output=True)
             if r.returncode or r2.returncode:
