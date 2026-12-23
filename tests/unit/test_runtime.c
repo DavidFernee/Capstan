@@ -2731,6 +2731,62 @@ static void test_gc_quarantine(void) {
     if (!(WIFEXITED(st) && WEXITSTATUS(st) == 101)) fprintf(stderr, "quarantine child: status %d, %s\n", WIFEXITED(st) ? WEXITSTATUS(st) : -1, buf);
 }
 
+/* CAPSTAN_GC_VERIFY with CAPSTAN_GC_STRESS (cap_gc_quarantine_due): the collections stress forces
+   check the quarantine only when it has doubled since the last full check, so a write after free
+   is still stopped (CWE-416): by the program's normal exit if no collection follows (mode 0), and
+   by a later forced collection once the quarantine has doubled (mode 1). */
+static void quarantine_stress_child(int mode) {
+    cap_gc.quarantine = 1;
+    for (size_t i = 0; i < cap_gc.npages; i++) {
+        CapPage *pg = cap_gc.pages[i];
+        if (!pg->quar) pg->quar = (uint8_t *)cap_gc_meta(pg->nobj);
+    }
+    atexit(cap_gc_quarantine_exit);
+    cap_gc.stress = 1;
+    cap_gc.stress_count = 0;
+    quarantine_make();
+    for (int i = 0; i < 2000; i++) (void)cap_str_new("quarantine-churn", 16);   /* a collection each */
+    cap_gc.stress = 0;
+    unsigned char *victim = NULL;
+    for (int i = 0; i < 200 && !victim; i++) {
+        uintptr_t a = quarantine_objs[i] ^ CAP_DISGUISE_GC;
+        CapPage *pg = cap_gc_page_of(a);
+        if (!pg) _exit(10);
+        uint32_t j = (uint32_t)((a - (uintptr_t)pg->base) / pg->objsize);
+        if (pg->quar[j]) victim = (unsigned char *)pg->base + (size_t)j * pg->objsize;
+    }
+    if (!victim) _exit(13);
+    if (cap_gc.qchecked == 0 || cap_gc.qbytes < cap_gc.qchecked) _exit(16);   /* the schedule ran */
+    victim[5] = 'X';                                          /* a write after free */
+    if (mode == 0) exit(0);                                   /* the check at exit must stop it */
+    cap_gc.stress = 1;
+    cap_gc.stress_count = 0;
+    for (int i = 0; i < 200000; i++) (void)cap_str_new("quarantine-churn", 16);
+    _exit(15);                                                /* a forced collection must have stopped */
+}
+static void test_gc_quarantine_stress(void) {
+    for (int mode = 0; mode < 2; mode++) {
+        int err[2];
+        CHECK(pipe(err) == 0);
+        fflush(NULL);
+        pid_t pid = fork();
+        if (pid == 0) {
+            dup2(err[1], 2);
+            close(err[0]);
+            quarantine_stress_child(mode);
+        }
+        close(err[1]);
+        char buf[512];
+        ssize_t n = read(err[0], buf, sizeof buf - 1);
+        close(err[0]);
+        buf[n > 0 ? n : 0] = 0;
+        int st = 0;
+        CHECK(pid > 0 && waitpid(pid, &st, 0) == pid);
+        CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 101 && strstr(buf, "CWE-416") && strstr(buf, "CAPSTAN_GC_VERIFY"));
+        if (!(WIFEXITED(st) && WEXITSTATUS(st) == 101)) fprintf(stderr, "quarantine stress child (mode %d): status %d, %s\n", mode, WIFEXITED(st) ? WEXITSTATUS(st) : -1, buf);
+    }
+}
+
 /* ---------------------------------------------------------------------------------------------
  * The runtime paths that Capstan programs exercised under AddressSanitizer before every program
  * became static (decision 9 and the ruling on P2, 20 December 2026; a program cannot run under
@@ -3105,6 +3161,7 @@ int main(void) {
     test_program_paths_io();
     test_program_paths_gc_churn();
     test_gc_quarantine();
+    test_gc_quarantine_stress();
 #if defined(__linux__)
     test_program_paths_fs();
     test_program_paths_net();
