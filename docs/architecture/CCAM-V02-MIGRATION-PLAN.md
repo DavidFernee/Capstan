@@ -278,11 +278,13 @@ allocation costs time in the roots and the reachable heap instead of in every ob
 allocated; and stores a value it has just made without copying it a second time (no value is
 changed after it is made). The reference behaviour is the only behaviour, and it is unchanged:
 `tests/ccam_m_eval_speed.py` builds the generated programs of `verification/ccam_m_eval_diff.cap`
-(1,000 programs, five configurations) and the vectors of three vector files against this evaluator
-and against the one before the change (kept byte for byte in `tests/ccam/eval-base/`), requires the
-same outcomes, step counts, peak reachable sizes, heaps, wiping logs and traces, and requires four
-deliberately wrong evaluators (an admission or a peak skipped, reclaimed bytes not wiped, a wrong
-opcode) to be told apart. Measured on fixed workloads (-O2, x86-64, 2 cores): 24 to 31 million steps
+(1,000 programs, five configurations, allocating in callees with live references below, with
+globals, boxes, variant groups and secrets) and the vectors of three vector files against this
+evaluator and against the one before the change (kept byte for byte in `tests/ccam/eval-base/`),
+requires the same outcomes, step counts, peak reachable sizes, heaps, wiping logs and traces, and
+requires eight deliberately wrong evaluators (an admission or a peak skipped, reclaimed bytes not
+wiped, a wrong opcode, frames below the top or the globals not marked, a peak off by one at depth
+above 1, exit wiping miscounted) to be told apart. Measured on fixed workloads (-O2, x86-64, 2 cores): 24 to 31 million steps
 a second on a scalar loop (1.5 to 2 times as fast as before), 16 to 22 million with a call an
 iteration (1.4 to 1.5 times), and 1.3 to 3.8 million where nearly every iteration allocates (5 to
 12 times); `tests/run.sh` fails below a floor set from these numbers. The driver

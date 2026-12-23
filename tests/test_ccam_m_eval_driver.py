@@ -11,8 +11,9 @@ evaluator) and the v0.1 driver tools/ccam_eval.cap, and checks:
    unsupported (status 3), or by the front end of both drivers (status 1, a program that needs
    a test-toolchain option), never run some other way. At least MIN_RUN of them must run.
 2. Small programs written here: a result, several files as modules (an exported function called
-   across files; a private one refused by the checker), a void main, the exit-status check, and a
-   program outside the lowering refused.
+   across files; a private one refused by the checker), a void main, the exit-status check, a
+   program outside the lowering refused, and a bool main refused by the checker (so the entry's
+   Halt is always int or void: G1-C3 reading (ii), the driver being a process-status route).
 
 Run: python3 -I tests/test_ccam_m_eval_driver.py (after make; it needs build/capstanc,
 build/ccam_pins.cap and build/ccam_modules.cap).
@@ -56,6 +57,10 @@ PROGRAMS = [
      ["big.cap"], 101, STATUS_MESSAGE + "\n@@ccam trap exit_status\n"),
     ("outside the lowering", {"text.cap": "int main() { string s = \"abc\"; return s.len(); }\n"},
      ["text.cap"], 3, "ccam: unsupported: "),
+    # G1-C3 reading (ii): the entry's Halt is int or void; the checker refuses a bool main, so
+    # the driver never has a Halt value it cannot turn into a status.
+    ("a bool main is refused by the checker", {"flag.cap": "bool main() { return true; }\n"},
+     ["flag.cap"], 1, "main must be declared as int main() or void main()"),
 ]
 
 

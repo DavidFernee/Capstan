@@ -21,6 +21,15 @@
 //                        first, for the checks whose message the evaluator gives)
 //   ccam: unsupported …  outside what the lowering or the validator covers; status 3
 //
+// This is a process-status route under G1-C3 reading (ii) (programme/native-compiler/
+// G1-DECISION-RECORD.md): it turns main's value into the process status, so it applies the
+// 0..255 rule, and a value outside it is the failed run-time check (status 101, CWE-681) the
+// evaluator's ccam_m_status gives, never a narrowed status. The full signed 64-bit Halt value
+// is reported only on the direct evidence route (capstan-test native --direct), which makes no
+// process status. The entry's Halt is always an int or void: the checker refuses any other
+// main ("main must be declared as int main() or void main()", compiler/checker.cap), and a
+// Halt the status mapping does not cover is refused here (status 3), never reported as 0.
+//
 // Build (tests/run.sh, the CCAM v0.2-M section):
 //   build/capstanc build -o ccam_m_eval.c compiler/{ast,lexer,parser,checker}.cap
 //     verification/ccam_lowering_m.cap build/ccam_modules.cap build/ccam_pins.cap
@@ -132,7 +141,9 @@ int m_eval_report(StandardOutput so, CCAMMMachine machine) {
         out = out + "@@ccam exit " + int_to_str(st.status) + "\n";
         status = st.status;
     } else {
-        out = out + "@@ccam exit 0\n";
+        // Not reachable from checked source (main is int or void); refused rather than guessed.
+        out = out + "ccam: unsupported: an entry result that is not a process status\n";
+        status = 3;
     }
     if (stdout_write(so, out) < 0) { return 4; }
     return status;
