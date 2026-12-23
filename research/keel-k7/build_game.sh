@@ -2,7 +2,7 @@
 # Windward: one Capstan source, three builds, one trace. Then the browser page.
 set -eu
 cd "$(dirname "$0")"; mkdir -p build/web; R="$(cd ../.. && pwd)"; H=research/keel-k7; K=$H/capstan
-S="$K/mesh.cap $K/coast.cap $K/channel.cap $K/bay.cap $K/ships.cap $K/windward.cap $K/voyage.cap $K/stage.cap $K/trace.cap"
+S="$(python3 sources.py game)"
 cd "$R"; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o $H/build/trace-native $S; chmod +x $H/build/trace-native
 build/capstanc build --strict --release --root . -o $H/build/windward.c $S; cd $H
 cc -O2 -std=gnu11 -w -I../../runtime build/windward.c -o build/trace-c
@@ -13,4 +13,4 @@ echo "PASS: the game and the voyage, $(wc -l < build/trace-native.txt) checkpoin
 python3 tools/embed.py
 emcc -O3 -w -Iweb/shim -Ibuild -o build/web/k7web.js web/k7_web.c web/windward_web.c host/k7_core.c host/k7_admit.c -s MIN_WEBGL_VERSION=2 -s MAX_WEBGL_VERSION=2 -s SINGLE_FILE=1 -s MODULARIZE=1 -s EXPORT_NAME=K7 -s INITIAL_MEMORY=67108864 -s ALLOW_MEMORY_GROWTH=1 -s ENVIRONMENT=web -s EXPORTED_FUNCTIONS=_malloc,_free,_main -s EXPORTED_RUNTIME_METHODS=GL,UTF8ToString
 cp web/index.html web/windward.html web/gempier.html web/coast.json build/web/
-for s in enterprize alma westgate bay standing mark dolphin albatross star0 star1 star2 port0 port1 port2 docks gem port almarest hullrig set0 set1 set2 set3 set4 set5 set6 run6 tiller fender board strand crew0 crew1 crew2 crew3 crew4 crew5 crew6 crew7 splash0 splash1 splash2; do gzip -9nc build/$s.k7 | base64 -w 120 > build/web/$s.k7.txt; done
+for s in enterprize alma westgate bay standing mark dolphin albatross star0 star1 star2 port0 port1 port2 docks gem port almarest hullrig set0 set1 set2 set3 set4 set5 set6 set7 set8 set9 run6 tiller fender board strand eye crew0 crew1 crew2 crew3 crew4 crew5 crew6 crew7 splash0 splash1 splash2; do gzip -9nc build/$s.k7 | base64 -w 120 > build/web/$s.k7.txt; done

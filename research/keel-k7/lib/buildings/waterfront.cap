@@ -1,0 +1,74 @@
+// Keel library: buildings/waterfront. The working edge of a harbour: wharves, piers, bollards, lamps, pontoons, cranes, containers.
+export void pier_line(Soup s,int lat0,int lon0,int lat1,int lon1,int w,int deck){
+    P3 a=at(east(lon0),north(lat0),0);P3 b=at(east(lon1),north(lat1),0);a.y=deck;b.y=deck;
+    List<P3> path=new List<P3>();for(int i=0;i<=8;i+=1){path.push(p_mix(a,b,i,8));}sweep(s,3,0x6E675B,path,w,420);
+    P3 d=p_unit(p_sub(b,a));int n=m_len(p_sub(b,a))/12000;
+    for(int i=0;i<=n;i+=1){for(int k=-1;k<=1;k+=1){P3 p=p_mix(a,b,i,n);p=p_add(p,-d.z*k*(w-700)/16384,0,d.x*k*(w-700)/16384);tube(s,2,0x3A3128,p3(p.x,-3500,p.z),p3(p.x,deck,p.z),230,230,6,false);}}
+}
+export void crane(Soup s,int lat,int lon,int rgb){
+    P3 c=at(east(lon),north(lat),3);
+    for(int i=-1;i<=1;i+=2){for(int k=-1;k<=1;k+=2){box(s,6,rgb,p_add(c,i*13000,20000,k*9000),900,20000,900);}
+        box(s,6,rgb,p_add(c,0,39000,i*9000),14000,1300,900);box(s,6,rgb,p_add(c,0,14000,i*9000),13500,900,700);}
+    box(s,6,rgb,p_add(c,-14000,42000,0),46000,1300,2600);tube(s,6,rgb,p_add(c,12000,42000,0),p_add(c,0,66000,0),700,700,6,false);tube(s,6,rgb,p_add(c,-13000,42000,0),p_add(c,0,66000,0),700,700,6,false);
+    tube(s,6,rgb,p_add(c,0,66000,0),p_add(c,-56000,43000,0),350,350,6,false);tube(s,6,rgb,p_add(c,0,66000,0),p_add(c,-30000,43000,0),350,350,6,false);
+}
+// A wharf along coast points a to b: a sheer wall, coping, apron and hardstanding.
+export void wharf(Port p,int a,int b,int top,bool timber,bool paved){
+    Shore sh=p.sh;List<int> d=new List<int>();List<int> h=new List<int>();
+    d.push(0);h.push(-5000);d.push(0);h.push(top);d.push(4);h.push(top+10);d.push(80);h.push(top+20);d.push(300);h.push(top+40);d.push(700);h.push(top+30);d.push(1450);h.push(m_max(top-150,2050));
+    int w=d.len();List<P3> v=new List<P3>();
+    for(int i=a;i<=b;i+=1){
+        int x=sh.c[i*2];int y=sh.c[i*2+1];P3 u=p3(0,0,0);P3 q=p3(0,0,0);
+        if(i>a){u=p_unit(p3(x-sh.c[i*2-2],0,y-sh.c[i*2-1]));}if(i<b){q=p_unit(p3(sh.c[i*2+2]-x,0,sh.c[i*2+3]-y));}if(i==a){u=q;}if(i==b){q=u;}
+        P3 m=p_unit(p3(u.x+q.x,0,u.z+q.z));int k=m_max((m.x*u.x+m.z*u.z)/16384,7000);int nx=-m.z*16384/k;int ny=m.x*16384/k;
+        for(int c=0;c<w;c+=1){int o=pull(sh,x*10,y*10,nx,ny,d[c]);v.push(p3((x*10+nx*o/16384)*100,h[c],-(y*10+ny*o/16384)*100));}
+    }
+    for(int i=0;i<b-a;i+=1){for(int c=0;c<w-1;c+=1){
+        P3 e=v[i*w+c];P3 f=v[(i+1)*w+c];P3 g=v[(i+1)*w+c+1];P3 j=v[i*w+c+1];int len=m_min(m_len(p_sub(f,e))/10,60000);
+        if(c==0){quad(p.quay,0,3,0x6F6B62,e,f,g,j,0,0,len,9);}
+        else if(c==1){quad(p.deck,0,2,0x453F37,e,f,g,j,0,0,9,len);}
+        else if(c==2&&timber){quad(p.deck,0,7,0x8C7B62,e,f,g,j,0,0,9,9);}
+        else if(c<5){quad(p.quay,0,3,0x99958A,e,f,g,j,0,0,9,9);}
+        else if(paved){quad(p.quay,0,3,0x8D897E,e,f,g,j,0,0,9,9);}else{quad(p.quay,0,15,0x5B6B33,e,f,g,j,0,0,9,9);}
+    }}
+}
+// Bollards, lamps and fender piles along a wharf face, metres e n to e n.
+export void furnish(Port p,int e0,int n0,int e1,int n1,int top,int every){
+    P3 a=spot(e0,n0,top);P3 b=spot(e1,n1,top);P3 u=p_unit(p_sub(b,a));P3 in_=p3(u.z,0,-u.x);P3 mid=p_mix(a,b,1,2);if(inland(p.sh,(mid.x+in_.x*8000/16384)/1000,-(mid.z+in_.z*8000/16384)/1000)<0){in_=p3(-in_.x,0,-in_.z);}int len=m_len(p_sub(b,a));int n=len/3000;
+    for(int i=0;i<=n;i+=1){P3 q=p_mix(a,b,i,n);q=p_add(q,-in_.x*170/16384,0,-in_.z*170/16384);tube(p.deck,2,0x3B3027,p3(q.x,-3000,q.z),p3(q.x,top+120,q.z),165,160,10,true);}
+    int m=len/(every*1000);
+    for(int i=0;i<=m;i+=1){
+        P3 q=p_mix(a,b,i*2+1,m*2+2);P3 l=p_add(q,in_.x*5200/16384,0,in_.z*5200/16384);
+        lamp(p.steel,p_add(l,0,20,0));
+    }
+}
+export void bollard(Soup s,P3 q){
+    tube(s,6,0x23262A,q,p_add(q,0,360,0),150,120,14,false);tube(s,6,0x23262A,p_add(q,0,360,0),p_add(q,0,450,0),120,205,14,false);tube(s,6,0x23262A,p_add(q,0,450,0),p_add(q,0,510,0),205,150,14,true);tube(s,6,0x2C3034,q,p_add(q,0,40,0),240,240,14,true);
+}
+export void lamp(Soup s,P3 q){tube(s,6,0x2E3336,q,p_add(q,0,5600,0),75,45,8,false);tube(s,6,0x2E3336,p_add(q,0,5550,0),p_add(q,700,5750,0),35,35,6,true);box(s,10,0xE6E3D8,p_add(q,820,5730,0),260,45,90);}
+export void pontoon(Port p,P3 a,P3 b,int w){
+    List<P3> path=new List<P3>();path.push(a);path.push(b);sweep(p.quay,3,0xA9A79E,path,w,330);P3 u=p_unit(p_sub(b,a));int n=m_max(m_len(p_sub(b,a))/12000,1);
+    for(int i=0;i<=n;i+=1){P3 q=p_mix(a,b,i,n);q=p_add(q,-u.z*(w+190)/16384,0,u.x*(w+190)/16384);tube(p.steel,10,0xE2E2DC,p3(q.x,-3000,q.z),p3(q.x,3300,q.z),170,170,10,false);tube(p.steel,6,0x2A2D30,p3(q.x,3300,q.z),p3(q.x,3700,q.z),175,20,10,true);}
+}
+// ---- the working port along the river ----
+// Generic: box stacks, a ship, sheds, silos. No liveries or company marks.
+export int box_rgb(int k){int r=k%11;if(r==0){return 0x7A2A20;}if(r==1){return 0x24476B;}if(r==2){return 0x8C8F8E;}if(r==3){return 0x2F5E46;}if(r==4){return 0xA65A22;}if(r==5){return 0x6E2234;}if(r==6){return 0xB0ABA0;}if(r==7){return 0x1F3350;}if(r==8){return 0x8A7430;}if(r==9){return 0x51606A;}return 0x9A3B2A;}
+export void stack(Port p,int e,int n,int turn_,int rows,int bays,int high,int seed){
+    int cs=m_cos(turn_);int sn=m_sin(turn_);P3 o=spot(e,n,2550);
+    for(int i=0;i<bays;i+=1){for(int j=0;j<rows;j+=1){int h=high-dice(seed+i,j)*3/1024;if(dice(seed+i/3,j/4+50)<130){h=0;}
+        for(int k=0;k<h;k+=1){block(p.build,box_rgb(dice(seed+i*7+k,j)),box_rgb(dice(seed+i*7+k,j)),9,turn(o,i*12700,k*2600,j*2750,cs,sn),6050,2560,1210,cs,sn);}}}
+}
+// A timber pier: piles, crossheads, stringers, planked deck and kerb. a to b, half width w.
+export void timber_pier(Port p,P3 a,P3 b,int w,int top){
+    P3 u=p_unit(p_sub(b,a));int len=m_len(p_sub(b,a));int n=len/4500;P3 q=p3(-u.z,0,u.x);
+    P3 a1=p_add(a,q.x*w/16384,top-a.y,q.z*w/16384);P3 a2=p_add(a,-q.x*w/16384,top-a.y,-q.z*w/16384);P3 b1=p_add(b,q.x*w/16384,top-b.y,q.z*w/16384);P3 b2=p_add(b,-q.x*w/16384,top-b.y,-q.z*w/16384);
+    quad(p.deck,0,7,0x8C7B62,a1,b1,b2,a2,0,0,9,9);
+    for(int k=-1;k<=1;k+=2){P3 e=a1;P3 f=b1;if(k<0){e=a2;f=b2;}quad(p.deck,0,2,0x3E3932,e,f,p_add(f,0,-420,0),p_add(e,0,-420,0),0,0,9,60000);
+        P3 i=p_add(e,-k*q.x*150/16384,130,-k*q.z*150/16384);P3 j=p_add(f,-k*q.x*150/16384,130,-k*q.z*150/16384);List<P3> path=new List<P3>();path.push(i);path.push(j);sweep(p.deck,2,0x4B463E,path,120,110);}
+    for(int i=0;i<=n;i+=1){P3 c=p_mix(a,b,i,n);
+        for(int k=-1;k<=1;k+=1){int z=k*(w-250);P3 e=p_add(c,q.x*z/16384,0,q.z*z/16384);tube(p.deck,2,0x3B3027,p3(e.x,-4500,e.z),p3(e.x,top-60,e.z),190,180,10,false);}
+        P3 e=p_add(c,q.x*(w+100)/16384,0,q.z*(w+100)/16384);P3 f=p_add(c,-q.x*(w+100)/16384,0,-q.z*(w+100)/16384);tube(p.deck,2,0x4A3C2E,p3(e.x,top-620,e.z),p3(f.x,top-620,f.z),170,170,6,true);
+        if(i%2==0){for(int k=-1;k<=1;k+=2){P3 g=p_add(c,q.x*k*(w+170)/16384,0,q.z*k*(w+170)/16384);tube(p.deck,2,0x3B3027,p3(g.x,-3500,g.z),p3(g.x,top+260,g.z),165,160,10,true);}}
+        if(i%6==1){P3 l=p_add(c,-q.x*(w-700)/16384,0,-q.z*(w-700)/16384);lamp(p.steel,p3(l.x,top,l.z));}
+    }
+}

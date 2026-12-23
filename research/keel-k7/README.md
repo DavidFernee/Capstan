@@ -35,6 +35,25 @@ By size, about half of the source is Capstan (109 KB). The rest is C (56 KB), sh
 - **Not included:** the *Cow Up a Tree* sculpture, because it is an artist's work. An invented sculpture stands on the esplanade.
 - **Crew:** invented figures. No real person is depicted.
 
+## Libraries
+
+`lib/` holds what can be used again; `capstan/` holds the ships, places and scenes made with it. `sources.py` lists the files of each program.
+
+| Library | What it has |
+|---|---|
+| `core` | Meshes, repeatable noise, carved letters (`Sign`) |
+| `people` | `figure`: modelled heads, hair, hands and folded cloth. `motion`: `Actor` and `Posture`, with a planted walk and tasks that blend |
+| `ships` | `hull` (the form), `planking`, `rigging`, `fittings` |
+| `sails` | Gaff, square and head sails, stowed canvas, reef points, a reefed foot |
+| `buildings`, `plants`, `wildlife` | Towers, sheds, wharves and piers; gums and Norfolk pines; dolphins and an albatross |
+| `physics` | `Rope`, `Hawser`, `Raft`, `Fender`, `Warp`, buoyancy from the hull form, and `Berthing` |
+
+Water has no library yet: it is still in the shaders and the C host.
+
+- **Berthing:** from the moment the forward spring is fast at Gem Pier, *Enterprize* is moved by engine, line, fender and water forces, not by a path. The engine order is timed; the hands on the lines follow a simple rule.
+- **Hair:** each lock bends in the apparent wind by its length and stiffness. This is a quasi-static formula in the vertex shader, not a strand simulation.
+- **Reefing:** the crew tie in one reef and shake it out again on the way down. The wind does not freshen to call for it; it is there to show the work.
+
 ## Compared with Last Light
 
 [Last Light](https://github.com/DavidFernee/Capstan/pull/1180) is the original interactive sailing game (`demos/last-light`, in pull request #1180, not yet merged).
@@ -64,6 +83,7 @@ research/keel-k7/build_host.sh                # needs libegl-dev and libgles-dev
 python3 research/keel-k7/tests/test_k7.py     # boundary, lifetime and rendering tests on the real host process
 research/keel-k7/build_web.sh                 # Emscripten; tested with 3.1.6
 research/keel-k7/build_game.sh                # game traces, then the browser game
+python3 research/keel-k7/tests/test_physics.py # the physics library against theory
 python3 research/keel-k7/tests/web_smoke.py   # needs Playwright and Chromium
 ```
 
@@ -73,8 +93,9 @@ To play, run `cd research/keel-k7/build/web && python3 -m http.server`, then ope
 
 | Check | Result on this source |
 |---|---|
-| Scene packs from the native and C compiler back ends | 14 of 14 byte-identical |
-| Game trace in the native, C and WebAssembly builds | 300 checkpoints over 30,000 ticks identical |
+| Scene packs from the native and C compiler back ends | 46 of 46 byte-identical |
+| Game and voyage traces in the native, C and WebAssembly builds | 635 checkpoints identical |
+| Physics against closed-form answers (`tests/test_physics.py`) | Rope sag within 4%, line sag within 1%, drift within 5%, turning within 10%; native and C builds identical |
 | Host tests: rights, budgets, handles, sandbox, injected device loss, repeatable pixels | All pass |
 | Pack validator fuzzing with address and undefined-behaviour sanitizers | 3,001,148 inputs, no failure |
 | Browser: ten views, benchmark, real context loss and restore | Pass, on a software renderer |
@@ -109,11 +130,13 @@ K7 takes longer per frame here because it does much more shading. The saving is 
 4. Budgets count logical bytes, not driver memory. There is no GPU time limit, so a hung driver blocks the host.
 5. Device loss was tested by injection on Linux and by real context loss in WebGL.
 6. Sails move by formula, not cloth simulation. Waves do not respond to the hull beyond a drawn wake.
-7. In the game only *Enterprize* can be sailed. The handling is plausible, not measured from the ship.
+7. The physics uses assumed values where none are known, among them the height of the ships' centres of gravity. It is for the demonstration, not for stability or mooring calculations.
+8. The people are convincing at deck distance, not close to. River banks, plazas and suburbs are still sparse.
+9. In the game only *Enterprize* can be sailed. The handling is plausible, not measured from the ship.
 
 ## Where the scenes come from
 
-- **Ships:** published length, beam and mast height, shaped by eye from David's photographs. *Enterprize* has a tiller. Her companionway and hatches, and *Alma Doepel*'s helm and deck layout, still need checking by someone who knows the ships.
+- **Ships:** published length, beam and mast height, shaped by eye from David's photographs. *Enterprize*'s stern, colours and companionway also follow one of his photographs and a public video he pointed to; nothing from the video is included. "Melbourne" on her lower name board is read from a blurred photograph. *Enterprize* has a tiller. Her companionway and hatches, and *Alma Doepel*'s helm and deck layout, still need checking by someone who knows the ships.
 - **Shoreline:** GSHHG full resolution, except 31 points placed by hand from Williamstown to Port Melbourne. `tools/make_coast.py` regenerates it. Rock and sand along the edge are generated.
 - **Beacons:** the 11 positions published in the K5 work. The Williamstown Channel is not included.
 - **City:** 24 named towers with published heights, placed to about a city block. Other buildings, houses and trees are generated.

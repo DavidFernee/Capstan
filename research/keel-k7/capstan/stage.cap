@@ -1,11 +1,11 @@
 // Composes a frame of the voyage: camera, every object, every joint. The page and
 // the test tools only pass the numbers on, so they all draw the same scene.
 // Objects are named by their place in this list, which the pages load in order.
-export int stage_count(){return 32;}
+export int stage_count(){return 36;}
 export string stage_name(int i){
     if(i==0){return "bay";}if(i==1){return "docks";}if(i==2){return "gem";}if(i==3){return "westgate";}if(i==4){return "almarest";}if(i==5){return "hullrig";}
     if(i<13){return $"set{i-6}";}if(i==13){return "run6";}if(i==14){return "tiller";}if(i==15){return "fender";}if(i==16){return "board";}if(i==17){return "strand";}
-    if(i<26){return $"crew{i-18}";}if(i==26){return "dolphin";}if(i==27){return "albatross";}if(i<31){return $"splash{i-28}";}if(i==31){return "port";}return "";
+    if(i<26){return $"crew{i-18}";}if(i==26){return "dolphin";}if(i==27){return "albatross";}if(i<31){return $"splash{i-28}";}if(i==31){return "port";}if(i==32){return "eye";}if(i<36){return $"set{i-26}";}return "";
 }
 export struct Stage { List<int> f;int draws;int poses;int x;int z;int h; }
 // f: 24 view numbers, draw count, 72 draws of 8, pose count, 16 poses of 54.
@@ -56,7 +56,9 @@ export void compose(Voyage v,Stage s,int centi,int cam,int az,int el,int far,int
     // Fenders along the starboard side, boards outside them, swung in when not wanted.
     for(int i=0;i<5;i+=1){int o=fender_out(v,i);if(o<=0){continue;}int x=-4300+i*2150;int z=v.side[i]-205;draw_(s,15,x,v.side[i+5]-60+(1000-o)*13/10,z+(1000-o)*9/10,0,3,0,(1000-o)*-60);}
     for(int i=0;i<2;i+=1){int o=fender_out(v,i*2+1);if(o<=0){continue;}int x=-3200+i*4300;int z=v.side[i*2+1]-430;draw_(s,16,x,v.side[i*2+6]-40+(1000-o)*13/10,z+(1000-o)*11/10,0,3,0,(1000-o)*-60);}
-    for(int i=0;i<4;i+=1){if(voyage_line(v,i,0)==1){draw_(s,17,voyage_line(v,i,1),voyage_line(v,i,2),voyage_line(v,i,3),voyage_line(v,i,4),256+voyage_line(v,i,7),voyage_line(v,i,5),voyage_line(v,i,6));}}
+    for(int i=0;i<4;i+=1){if(voyage_line(v,i,0)==1){draw_(s,17,voyage_line(v,i,1),voyage_line(v,i,2),voyage_line(v,i,3),voyage_line(v,i,4),256+voyage_line(v,i,7),voyage_line(v,i,5),voyage_line(v,i,6));
+        draw_(s,17,voyage_bitts(v,i,1),voyage_bitts(v,i,2),voyage_bitts(v,i,3),voyage_line(v,i,4),256,voyage_line(v,i,5),voyage_line(v,i,6));
+        if(voyage_line(v,i,8)==1){draw_(s,32,voyage_line(v,i,1),voyage_line(v,i,2),voyage_line(v,i,3),i*77000,0,0,0);}}}
     for(int i=0;i<voyage_crew(v)&&s.poses<16;i+=1){
         if(voyage_hand(v,i,c,0)==0){continue;}if(k==2&&i==0){continue;}
         int _kind=voyage_hand(v,i,c,7);s.poses+=1;int way=0;if(voyage_hand(v,i,c,5)==1){way=3;}
@@ -64,7 +66,7 @@ export void compose(Voyage v,Stage s,int centi,int cam,int az,int el,int far,int
         for(int j=0;j<54;j+=1){s.f[602+(s.poses-1)*54+j]=v.joint[i*54+j];}
     }
     draw_(s,14,7730,0,0,-v.tiller,3,0,0);
-    int st=sail_stage(v);int p=6+st;if(st==6&&voyage_read(v,6)==2){p=13;}int yaw=(fine/10+90000)%360000;
+    int st=sail_stage(v);int p=6+st;if(st>=7){p=26+st;}if(st==6&&voyage_read(v,6)==2){p=13;}int yaw=(fine/10+90000)%360000;
     draw_(s,p,s.x,0,s.z,yaw,1,0,0);draw_(s,5,s.x,0,s.z,yaw,1,0,0);
     s.f[24]=s.draws;s.f[601]=s.poses;
 }

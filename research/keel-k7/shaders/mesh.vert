@@ -2,7 +2,7 @@ layout(location=0) in vec3 aPos;
 layout(location=1) in vec2 aOct;
 layout(location=2) in vec2 aUV;
 layout(location=3) in vec4 aCol;
-uniform mat4 uModel;uniform float uLuff,uSpan;uniform bool uSkin;uniform mat4 uBone[13];uniform int uPass; // 0 colour, 1 mirrored colour, 2 shadow, 3 depth
+uniform mat4 uModel;uniform float uLuff,uSpan;uniform bool uSkin;uniform vec3 uApp;uniform mat4 uBone[13];uniform int uPass; // 0 colour, 1 mirrored colour, 2 shadow, 3 depth
 out vec3 vP,vN;out vec2 vT;flat out vec3 vC;flat out int vM;out float vCov;out vec3 vL;
 #ifdef DEPTH_MATCH
 invariant gl_Position;
@@ -10,9 +10,9 @@ invariant gl_Position;
 void main(){
   vec2 e=aOct;vec3 n=vec3(e.x,1.-abs(e.x)-abs(e.y),e.y);
   if(n.y<0.)n.xz=(1.-abs(n.zx))*vec2(n.x>=0.?1.:-1.,n.z>=0.?1.:-1.);
-  n=normalize(n);vec3 p=aPos*.001;int m=int(aCol.a*255.+.5);vCov=1.;vL=p;
+  n=normalize(n);vec3 p=aPos*(uSkin?.000025:.001);int m=int(aCol.a*255.+.5);vCov=1.;vL=p;
   float t=uEye.w;
-  if(uSkin){int k=int(aUV.x*65535.+.5);float w=aUV.y;mat4 B=uBone[min(k&255,12)]*(1.-w)+uBone[min(k>>8,12)]*w;p=(B*vec4(p,1.)).xyz;n=normalize(mat3(B)*n);}
+  if(uSkin){int k=int(aUV.x*65535.+.5);float w=aUV.y;mat4 B=uBone[min(k&15,12)]*(1.-w)+uBone[min((k>>8)&15,12)]*w;if(m==21)B=uBone[2];p=(B*vec4(p,1.)).xyz;n=normalize(mat3(B)*n);}
   if(m==1&&abs(n.y)<.98){ // hatch tarpaulins lie flat and do not fly
     // Sail: slow breathing over the whole cloth, quick flutter at the leech.
     float u=aUV.x,v=aUV.y;float size=aCol.r*25.5*.02;float ph=p.x*.7+p.y*.3;
@@ -40,7 +40,17 @@ void main(){
     float px=uPass==2?uUp.w*.6:dot(P-uEye.xyz,uFwd.xyz)*uFwd.w*uRes.w*1.35;
     float R=max(r,px);P+=N*(R-body);vCov=pow(clamp(r/R,.0,1.),.5);
   }
-  vP=P;vN=N;vT=aUV*65535.;vC=aCol.rgb;vM=m;
+  vT=aUV*65535.;
+  if(m==21){ // hair. Each lock is a light cantilever in the apparent wind: drag grows with the square of
+    // the speed, stiffness and weight hold it, and the head shelters whatever lies against it.
+    int k=int(vT.x+.5);float v=aUV.y,L=float(k>>12)*.02+.015,hold=1.6+float((k>>5)&7)*1.05;vT=vec2(float((k>>4)&1),v);
+    float U=length(uApp);vec3 W=uApp/max(U,.01),C=(uModel*uBone[2]*vec4(-.008,1.655,0.,1.)).xyz,O=normalize(P-C);
+    float ph=aCol.r*611.+aCol.g*377.+aCol.b*150.,gust=.78+.22*sin(t*1.3+C.x*.4)+.16*sin(t*3.1+ph*.05),Ug=U*gust,s=Ug*Ug/(Ug*Ug+hold*hold);
+    vec3 X=normalize(cross(W,vec3(0.,1.,0.))+vec3(1e-4,0.,0.));float w=t*(5.+U*1.4)-v*4.5;
+    vec3 q=W*s+s*(1.05-s)*(X*.42*sin(w+ph)+vec3(0.,1.,0.)*.30*sin(w*1.27+ph*1.7))+vec3(0.,.30*s*s,0.);
+    q-=O*min(dot(q,O),0.);P+=q*L*v*v*.95;N=normalize(N*(dot(N,O)<0.?-.35:.35)+O);
+  }
+  vP=P;vN=N;vC=aCol.rgb;vM=m;
   if(uPass==1)P.y=-P.y;
   gl_Position=(uPass==2?uSVP:uPass==4?uSVP2:uVP)*vec4(P,1.);if(uPass==4&&m==5)gl_Position=vec4(0.,0.,-9.,1.);
 }

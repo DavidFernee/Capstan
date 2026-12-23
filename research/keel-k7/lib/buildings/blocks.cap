@@ -1,0 +1,52 @@
+// Keel library: buildings/blocks. Buildings by the piece: turned blocks, office slabs, apartment towers, sheds, shops and houses.
+export P3 turn(P3 c,int x,int y,int z,int cs,int sn){return p3(c.x+(x*cs-z*sn)/16384,c.y+y,c.z+(x*sn+z*cs)/16384);}
+// A turned block: four walls and a roof. Sizes in mm.
+export void block(Soup s,int wall,int roof,int mat,P3 c,int hx,int h,int hz,int cs,int sn){
+    P3 a=turn(c,-hx,0,-hz,cs,sn);P3 b=turn(c,hx,0,-hz,cs,sn);P3 d=turn(c,hx,0,hz,cs,sn);P3 e=turn(c,-hx,0,hz,cs,sn);
+    P3 f=p_add(a,0,h,0);P3 g=p_add(b,0,h,0);P3 i=p_add(d,0,h,0);P3 j=p_add(e,0,h,0);
+    quad(s,0,mat,wall,b,a,f,g,0,0,9,9);quad(s,0,mat,wall,d,b,g,i,0,0,9,9);quad(s,0,mat,wall,e,d,i,j,0,0,9,9);quad(s,0,mat,wall,a,e,j,f,0,0,9,9);
+    quad(s,0,3,roof,f,j,i,g,0,0,9,9);
+}
+// Victoria Harbour, the Yarra wharves, Bolte Bridge, Docklands Stadium (Marvel)
+// and the Williamstown front. Main dimensions are published ones where a comment
+// says so; positions are good to about a building; everything else is by eye.
+export struct Port { Soup quay;Soup deck;Soup build;Soup glass;Soup steel;Soup green;Soup craft;Shore sh; }
+export Port port_new(){return new Port{quay:soup(),deck:soup(),build:soup(),glass:soup(),steel:soup(),green:soup(),craft:soup(),sh:shore()};}
+export P3 spot(int e,int n,int up){return p3(e*1000,up,-n*1000);}
+// An apartment tower: glazed core, floor slabs run out as balconies, plant on top.
+export void flats(Port p,int e,int n,int turn_,int hx,int hz,int floors,int wall,int slab){
+    int cs=m_cos(turn_);int sn=m_sin(turn_);P3 c=spot(e,n,2200);int h=floors*3100+4500;int style=(e*7+n*3)%4;if(style<0){style+=4;}
+    // Podium: shopfronts under an awning, then a parapet.
+    block(p.build,0x9A958B,0x8B8880,3,c,hx+2600,8200,hz+2600,cs,sn);block(p.glass,0x1E292F,0x1E292F,8,p_add(c,0,250,0),hx+2640,3500,hz+2640,cs,sn);block(p.build,0x3A3D3F,0x3A3D3F,3,p_add(c,0,3950,0),hx+4300,180,hz+4300,cs,sn);block(p.glass,0x33424A,0x33424A,8,p_add(c,0,5000,0),hx+2630,1700,hz+2630,cs,sn);
+    for(int k=-3;k<=3;k+=1){for(int q=-1;q<=1;q+=2){block(p.build,0x9A958B,0x9A958B,3,turn(c,k*(hx+2400)/3,0,q*(hz+2660),cs,sn),260,8200,120,cs,sn);block(p.build,0x9A958B,0x9A958B,3,turn(c,q*(hx+2660),0,k*(hz+2400)/3,cs,sn),120,8200,260,cs,sn);}}
+    int top=h;if(style==2){top=h*78/100;}block(p.glass,wall,0x77766F,12,c,hx,top,hz,cs,sn);if(style==2){block(p.glass,wall,0x77766F,12,c,hx*70/100,h,hz*72/100,cs,sn);}
+    for(int i=3;i<=floors;i+=1){
+        int y=1400+i*3100;int bx=hx;int bz=hz;if(y>top-500){bx=hx*70/100;bz=hz*72/100;}
+        if(style==1){block(p.build,slab,slab,3,p_add(c,0,y,0),bx+260,300,bz+260,cs,sn);if(i%2==0){for(int q=-1;q<=1;q+=2){block(p.build,slab,slab,3,turn(c,q*bx*45/100,y,0,cs,sn),bx*34/100,240,bz+1500,cs,sn);for(int o=-1;o<=1;o+=2){block(p.glass,0x8FA2A6,0x8FA2A6,8,turn(c,q*bx*45/100,y+240,o*(bz+1440),cs,sn),bx*34/100,960,22,cs,sn);}}}continue;}
+        int o=1350;if(i%9==0){o=300;}if(style==3){o=900+m_abs((i%8)-4)*330;}block(p.build,slab,slab,3,p_add(c,0,y,0),bx+o,240,bz+o,cs,sn);
+        if(o>600){for(int q=-1;q<=1;q+=2){block(p.glass,0x8FA2A6,0x8FA2A6,8,turn(c,0,y+240,q*(bz+o-60),cs,sn),bx+o-90,950,22,cs,sn);block(p.glass,0x8FA2A6,0x8FA2A6,8,turn(c,q*(bx+o-60),y+240,0,cs,sn),22,950,bz+o-90,cs,sn);}}
+    }
+    if(style!=3){for(int k=-1;k<=1;k+=2){block(p.build,slab,slab,3,turn(c,k*(hx*5/10),4000,0,cs,sn),380,top-3000,hz+1380,cs,sn);}}
+    if(style==1){for(int k=-1;k<=1;k+=2){block(p.build,0xA65A3A,0xA65A3A,9,turn(c,k*(hx+280),6000,hz*k*40/100,cs,sn),120,top-5000,hz*30/100,cs,sn);}}
+    block(p.build,0x5F6261,0x55585A,3,p_add(c,0,h,0),hx*45/100,4200,hz*45/100,cs,sn);block(p.build,0x8E9190,0x8E9190,9,turn(c,hx*20/100,h+4200,0,cs,sn),2200,1700,1500,cs,sn);tube(p.steel,6,0xB9BDBB,p_add(c,0,h+4200,0),p_add(c,0,h+9500,0),60,30,5,true);
+}
+export void office(Port p,int e,int n,int turn_,int hx,int hz,int h,int wall){
+    int cs=m_cos(turn_);int sn=m_sin(turn_);P3 c=spot(e,n,2200);block(p.glass,wall,0x82807A,12,c,hx,h,hz,cs,sn);
+    block(p.build,0xA7A49B,0x8B8880,3,p_add(c,0,h-300,0),hx+500,900,hz+500,cs,sn);block(p.build,0x9A978D,0x8B8880,3,c,hx+400,5200,hz+400,cs,sn);block(p.glass,0x223038,0x223038,8,p_add(c,0,700,0),hx+450,3600,hz+450,cs,sn);
+    block(p.build,0x6A6C6C,0x55585A,3,p_add(c,hx/5,h,0),hx*45/100,3600,hz*45/100,cs,sn);
+}
+// The angle, in 1/4096 turns, whose cosine and sine point along x z.
+export int turn_of(int x,int z){int best=-1;int at_=0;for(int i=0;i<128;i+=1){int d=x/16*m_cos(i*32)/1024+z/16*m_sin(i*32)/1024+4000000;if(d>best){best=d;at_=i*32;}}return at_;}
+export void shed(Port p,int e,int n,int turn_,int hx,int hz,int h,int rgb){int cs=m_cos(turn_);int sn=m_sin(turn_);P3 c=spot(e,n,2300);
+    block(p.build,rgb,0x9A9E9D,9,c,hx,h,hz,cs,sn);P3 a=turn(c,-hx,h,-hz,cs,sn);P3 b=turn(c,hx,h,-hz,cs,sn);P3 d=turn(c,hx,h,hz,cs,sn);P3 f=turn(c,-hx,h,hz,cs,sn);P3 i=turn(c,-hx,h+hz/5,0,cs,sn);P3 j=turn(c,hx,h+hz/5,0,cs,sn);
+    quad(p.build,0,9,0xA9ADAB,b,a,i,j,0,0,9,9);quad(p.build,0,9,0xA9ADAB,f,d,j,i,0,0,9,9);tri(p.build,0,9,rgb,d,0,0,b,0,0,j,0,0);tri(p.build,0,9,rgb,a,0,0,f,0,0,i,0,0);
+    for(int k=0;k<hx/9000;k+=1){block(p.glass,0x4A5052,0x4A5052,9,turn(c,-hx+6000+k*18000,0,hz,cs,sn),2600,5200,80,cs,sn);block(p.glass,0x4A5052,0x4A5052,9,turn(c,-hx+6000+k*18000,0,-hz,cs,sn),2600,5200,80,cs,sn);}}
+// A two-storey shop of the 1880s: parapet, verandah on posts, shuttered windows.
+export void shop(Port p,int e,int n,int turn_,int w,int k){
+    int cs=m_cos(turn_);int sn=m_sin(turn_);P3 c=spot(e,n,2400);int wall=0xC4B79A;if(k%5==1){wall=0x9A6450;}if(k%5==2){wall=0xD0CABB;}if(k%5==3){wall=0xA8A596;}if(k%5==4){wall=0xB58F6C;}
+    int h=8200+k%7*260;block(p.build,wall,0x7B7F80,3,c,w,h,7000,cs,sn);block(p.build,0xD8D2C2,0xB9B4A6,3,turn(c,0,h-100,7050,cs,sn),w,1250,320,cs,sn);block(p.build,0xD8D2C2,0xD8D2C2,3,turn(c,0,h-700,7200,cs,sn),w,260,420,cs,sn);
+    for(int i=-1;i<=1;i+=1){block(p.glass,0x1B2429,0x1B2429,8,turn(c,i*w*6/10,4900,7060,cs,sn),520,1900,60,cs,sn);block(p.build,0xD8D2C2,0xD8D2C2,3,turn(c,i*w*6/10,6800,7100,cs,sn),700,180,140,cs,sn);}
+    block(p.glass,0x1B2429,0x1B2429,8,turn(c,0,500,7060,cs,sn),w*85/100,2500,60,cs,sn);
+    P3 a=turn(c,-w,3700,7000,cs,sn);P3 b=turn(c,w,3700,7000,cs,sn);P3 d=turn(c,w,3150,10400,cs,sn);P3 f=turn(c,-w,3150,10400,cs,sn);quad(p.build,0,9,0x7E8A86,b,a,f,d,0,0,9,9);quad(p.build,0,3,0xD8D2C2,f,d,p_add(d,0,-450,0),p_add(f,0,-450,0),0,0,9,9);
+    for(int i=0;i<=2;i+=1){P3 q=p_mix(f,d,i,2);tube(p.steel,6,0x2F4038,p3(q.x,2300,q.z),p_add(q,0,-100,0),65,55,8,false);}
+}

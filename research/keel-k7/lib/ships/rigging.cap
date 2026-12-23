@@ -1,0 +1,123 @@
+// Hemp dressed with Stockholm tar: the running gear warm brown, the standing rigging nearly black.
+export const int TARRED=0x5C3F22;export const int TAR=0x2A1A0E;
+// Keel library: ships/rigging. Masts, shrouds, jaws, lacing, and rope hung on its pins.
+// ---- standing rigging ----
+export struct Mast { int x;int base;int hounds;int top;int r;int rake; }
+export P3 mast_at(Mast m,int y){return p3(m.x+(y-m.base)*m.rake/1000,y,0);}
+// low, head: colour of the lower mast up to the hounds, and of its head above them.
+export void mast(Soup s,Mast m,int rgb,int pole){mast_in(s,m,rgb,pole,rgb,rgb);}
+export void mast_in(Soup s,Mast m,int rgb,int pole,int low,int head){
+    P3 a=mast_at(m,m.base-200);P3 b=mast_at(m,m.hounds+900);P3 e=mast_at(m,m.hounds-1500);
+    tube(s,2,low,a,e,m.r,m.r*88/100,28,true);tube(s,2,head,e,b,m.r*88/100,m.r*82/100,28,true);
+    P3 c=p_add(mast_at(m,m.hounds-700),-m.r*17/10,0,0);P3 d=p_add(mast_at(m,m.top),-m.r*17/10,0,0);
+    tube(s,2,rgb,c,d,m.r*68/100,m.r*34/100,14,true);
+    ball(s,2,pole,d,m.r*55/100,m.r*45/100,m.r*55/100);
+    // Woldings: rope bands round the lower mast.
+    for(int y=m.base+1500;y<m.hounds-400;y+=1150){
+        for(int k=0;k<3;k+=1){tube(s,5,0x2B211A,mast_at(m,y+k*40),mast_at(m,y+k*40+34),m.r+16,m.r+16,14,false);}
+    }
+    // Trestle trees, cap and cross trees.
+    P3 t=mast_at(m,m.hounds);
+    box(s,2,0x3A2418,p_add(t,-m.r*8/10,0,-m.r-40),m.r*3,65,45);box(s,2,0x3A2418,p_add(t,-m.r*8/10,0,m.r+40),m.r*3,65,45);
+    box(s,2,0x3A2418,p_add(t,-m.r*26/10,75,0),45,40,m.r*5);box(s,2,0x3A2418,p_add(t,m.r*13/10,75,0),45,40,m.r*5);
+    box(s,6,0x17181A,p_add(mast_at(m,m.hounds+850),-m.r*8/10,0,0),m.r*21/10,60,m.r+20);
+}
+export void shrouds(Soup s,Hull h,Mast m,int count,int spread){
+    int tar=0x1D1916;if(h.id==1){tar=TAR;}
+    for(int side=-1;side<=1;side+=2){
+        P3 top=p_add(mast_at(m,m.hounds-60),0,0,side*m.r*8/10);
+        List<P3> foot=new List<P3>();
+        List<P3> shelf=new List<P3>();
+        for(int i=0;i<count;i+=1){
+            P3 r=rail_at(h,m.x+150+i*spread,side,190);
+            P3 low=p_add(r,0,-h.bulwark/2,-side*60);P3 dead=p_add(r,0,260,0);P3 upper=p_mix(dead,top,1,18);
+            foot.push(upper);shelf.push(p_add(r,0,-60,0));
+            rope(s,top,upper,20,0,tar);
+            // Dead eyes and lanyards, chain plate below.
+            ball(s,2,0x1C1512,dead,85,85,50);ball(s,2,0x1C1512,upper,85,85,50);
+            for(int k=-1;k<=1;k+=1){rope(s,p_add(dead,k*45,0,0),p_add(upper,k*45,0,0),8,0,0x8B7A5E);}
+            rope(s,dead,low,14,0,0x17181A);
+            if(h.id==1){int t=t_of_x(h,r.x);P3 c0=hull_at(h,700,t,side,-34);P3 c1=hull_at(h,1500,t,side,-30);P3 c2=hull_at(h,2350,t,side,-30);tube(s,6,0xB9B3A6,c0,c1,24,24,6,true);tube(s,6,0xB9B3A6,c1,c2,24,24,6,true);}
+        }
+        P3 one=p_add(shelf[0],-300,0,0);P3 two=p_add(shelf[count-1],300,0,0);
+        List<P3> path=new List<P3>();path.push(one);for(int i=0;i<count;i+=1){path.push(shelf[i]);}path.push(two);
+        sweep(s,2,h.paint_wale,path,150,40);
+        int steps=(m.hounds-foot[0].y)/390;
+        for(int i=1;i<steps-1;i+=1){
+            for(int k=0;k<count-1;k+=1){rope(s,p_mix(foot[k],p_add(top,0,0,0),i,steps),p_mix(foot[k+1],p_add(top,0,0,0),i,steps),7,25,tar);}
+        }
+        // Topmast backstays, spread at the cross trees.
+        P3 head=p_add(mast_at(m,m.top-700),-m.r*17/10,0,0);
+        P3 ct=p_add(mast_at(m,m.hounds+75),m.r*13/10,0,side*m.r*5);
+        rope(s,head,ct,9,0,tar);
+        rope(s,head,p_add(rail_at(h,m.x+150+count*spread,side,190),0,200,0),13,0,tar);
+        rope(s,p_mix(head,ct,1,9),p_add(rail_at(h,m.x+150+(count+1)*spread,side,150),0,100,0),13,0,tar);
+    }
+}
+// Jaws: two cheeks of hardwood that clasp the mast, closed across the front
+// by a parrel of wooden beads. From a photograph taken aboard Enterprize.
+export void jaws(Soup s,P3 mast,P3 along,int mr,int spar_r,int rgb){
+    P3 d=p_unit(along);P3 l=p_unit(p3(-d.z,0,d.x));
+    for(int side=-1;side<=1;side+=2){
+        List<P3> path=new List<P3>();
+        // Pairs: distance along the spar from the mast centre, and sideways.
+        List<int> f=new List<int>();
+        f.push(mr+1250);f.push(spar_r*55/100);f.push(mr+900);f.push(spar_r*75/100);f.push(mr+560);f.push(spar_r+18);
+        f.push(mr+260);f.push(mr*70/100);f.push(mr*70/100);f.push(mr+30);f.push(0);f.push(mr+62);f.push(-mr*55/100);f.push(mr+66);f.push(-mr*95/100);f.push(mr+52);
+        for(int i=0;i<8;i+=1){
+            int a=f[i*2];int b=f[i*2+1]*side;
+            path.push(p_add(mast,(d.x*a+l.x*b)/16384,(d.y*a+l.y*b)/16384,(d.z*a+l.z*b)/16384));
+        }
+        sweep(s,2,rgb,path,48,spar_r*86/100);
+        // Iron strap and a pale worn end, as on the real spar.
+        tube(s,6,0x1A1A1B,p_mix(path[1],path[2],1,3),p_mix(path[1],path[2],2,3),spar_r+34,spar_r+34,12,false);
+    }
+    for(int k=0;k<9;k+=1){
+        int a=-900+k*225;int r=mr+58;
+        int x=-r*m_cos(a)/16384;int z=r*m_sin(a)/16384;
+        P3 c=p_add(mast,(d.x*x+l.x*z)/16384,(d.y*x+l.y*z)/16384-30,(d.z*x+l.z*z)/16384);
+        ball(s,2,0x5B3018,c,52,46,52);
+    }
+}
+// One turn of lacing: round the spar, then down to the head of the sail.
+export void lacing(Soup s,P3 centre,P3 along,int r,P3 cloth){
+    P3 d=p_unit(along);P3 l=p_unit(p3(-d.z,0,d.x));P3 u=p_unit(p_cross(l,d));if(u.y<0){u=p3(-u.x,-u.y,-u.z);}
+    P3 last=cloth;
+    for(int i=0;i<=6;i+=1){
+        int a=-512+i*512;int c=(r+11)*m_cos(a)/16384;int n=(r+11)*m_sin(a)/16384;int slip=i*9-27;
+        P3 q=p_add(centre,(l.x*c+u.x*n)/16384,(l.y*c+u.y*n)/16384,(l.z*c+u.z*n)/16384);
+        q=p_add(q,d.x*slip/16384,d.y*slip/16384,d.z*slip/16384);
+        rope(s,last,q,9,0,0x6E5C40);last=q;
+    }
+    rope(s,last,cloth,9,0,0x6E5C40);
+}
+// A hank of rope hung on its pin, after David's photograph: many turns of uneven length, gathered
+// at the top by a twist of the last one, with figure-of-eight turns on the pin above it.
+// at_: the pin where it passes the rail. in_: +1 or -1, the inboard direction along Z.
+export void hank(Soup s,P3 at_,int in_,int seed,int len,int turns,int r,int rgb){
+    for(int i=0;i<turns;i+=1){
+        int w=len*(20+dice(seed,i)/64)/100;int drop=len*(74+dice(seed+1,i)/34)/100;int dx=(dice(seed+2,i)-512)*len/6500;int deep=52+(i%3)*r*2+dice(seed+3,i)/48;
+        P3 last=p_add(at_,0,-70,in_*deep);
+        for(int k=1;k<=12;k+=1){
+            int a=k*4096/12;int t=(16384-m_cos(a))/2;int wide=w*m_sin(a)/16384*(6000+t)/16384;
+            P3 q=p_add(at_,wide+dx*t/16384,-70-drop*t/16384,in_*(deep+(i/3)*r*2*t/16384));rope(s,last,q,r,0,rgb);last=q;
+        }
+    }
+    // The gathering turns, then the eights on the pin and the tail through the top of the hank.
+    int g=52+r*7+turns/3*r;for(int k=0;k<3;k+=1){int y=-70-len*14/100-k*r*2;rope(s,p_add(at_,-len*11/100,y+14,in_*40),p_add(at_,0,y,in_*g),r,0,rgb);rope(s,p_add(at_,0,y,in_*g),p_add(at_,len*11/100,y-10,in_*40),r,0,rgb);}
+    rope(s,p_add(at_,20,-70-len*14/100,in_*g),p_add(at_,6,95,in_*34),r,0,rgb);
+    for(int k=0;k<3;k+=1){int o=k*r*2;rope(s,p_add(at_,-34,60+o,in_*26),p_add(at_,34,-75-o,in_*30),r,0,rgb);rope(s,p_add(at_,34,60+o,in_*30),p_add(at_,-34,-75-o,in_*26),r,0,rgb);}
+}
+// A turned belaying pin: round head, swelling grip, shoulder and a plain shank below the rail.
+export void belaying_pin(Soup s,P3 p){
+    int rgb=0x7A4B26;ball(s,2,rgb,p_add(p,0,205,0),21,18,21);tube(s,2,rgb,p_add(p,0,205,0),p_add(p,0,110,0),19,25,8,false);tube(s,2,rgb,p_add(p,0,110,0),p_add(p,0,28,0),25,17,8,false);tube(s,2,rgb,p_add(p,0,28,0),p_add(p,0,-200,0),17,12,8,true);
+}
+export void rail_gear(Ship v,int from,int to,int step){
+    // Pin rails along both sides, a pin every step, and the falls hung on them.
+    int n=0;for(int x=from;x<to;x+=step){for(int side=-1;side<=1;side+=2){
+        P3 p=rail_at(v.h,x,side,-215);p.y-=175;P3 e=rail_at(v.h,x+step,side,-215);e.y-=175;
+        P3 d=p_sub(e,p);for(int k=-1;k<=1;k+=1){P3 a=p_add(p,0,0,k*42);tube(v.gear,2,0x5B3520,a,p_add(a,d.x,d.y,d.z),30,30,6,true);}
+        belaying_pin(v.gear,p);n+=1;int k=dice(613,n);int rgb=0x9C8C6C;if(k%4==0){rgb=0x857862;}if(k%5==1){rgb=0xB0A07C;}if(v.h.id==1){rgb=TARRED;if(k%4==0){rgb=0x4C3219;}if(k%5==1){rgb=0x6E4E2C;}}
+        hank(v.gear,p,-side,n*17,300+k*300/1023,4+k%5,10+k%3,rgb);
+    }}
+}

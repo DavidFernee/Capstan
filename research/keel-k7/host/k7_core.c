@@ -30,7 +30,7 @@ typedef struct{float vp[16],svp[16],svp2[16],eye[4],fwd[4],right[4],up[4],sun[4]
 typedef struct{int used,lost,tier,present,profile;uint32_t epoch;
     GLuint prog[P_N],ubo,noise,sky,skyfb,shadow,shadowfb,shadow2,shadow2fb,od,os,ofb[4],gvao,gvbo,gibo,evao;int gcount;
     int skyw,skyh,shadown;int32_t skykey[12];int skyvalid;
-    int32_t wavekey[2];float wave[4][NW][4];float omega[4][NW];int wavevalid;
+    float app[3];int32_t wavekey[2];float wave[4][NW][4];float omega[4][NW];int wavevalid;
     uint64_t base;}k7dev;
 static k7dev D;static k7_stats S;static char err[1024];
 enum{K_NONE,K_PACK,K_TARGET};
@@ -247,7 +247,7 @@ static void bend(const k7_pose*p,float*out){static float R[K7_BONES][16],rl[K7_B
     for(int i=0;i<K7_BONES;i++){float*r=R[i],inv[16]={r[0],r[4],r[8],0,r[1],r[5],r[9],0,r[2],r[6],r[10],0,0,0,0,1};for(int k=0;k<3;k++)inv[12+k]=-(r[k*4]*r[12]+r[k*4+1]*r[13]+r[k*4+2]*r[14]);
         float s=nl[i]/rl[i];s=s<.6f?.6f:s>1.5f?1.5f:s;for(int c=0;c<4;c++)inv[c*4+1]*=s;mul(out+16*i,N[i],inv);}}
 static void draw_all(GLuint pr,inst*in,uint32_t n,int pass,const float*vp,k7_timing*t){
-    glUseProgram(pr);glUniform1i(U(pr,"uPass"),pass);GLint um=U(pr,"uModel"),ul=U(pr,"uLuff"),us=U(pr,"uSpan"),uk=U(pr,"uSkin"),ub=U(pr,"uBone");
+    glUseProgram(pr);glUniform1i(U(pr,"uPass"),pass);GLint um=U(pr,"uModel"),ul=U(pr,"uLuff"),us=U(pr,"uSpan"),uk=U(pr,"uSkin"),ub=U(pr,"uBone");glUniform3fv(U(pr,"uApp"),1,D.app);
     for(uint32_t i=0;i<n;i++){glUniformMatrix4fv(um,1,0,in[i].m);glUniform1i(uk,in[i].bone!=NULL);if(in[i].bone)glUniformMatrix4fv(ub,K7_BONES,0,in[i].bone);glUniform1f(ul,in[i].sway==2?1.f:0.f);int sp=in[i].sway>=K7_SPAN;glUniform1f(us,sp?(in[i].sway-K7_SPAN)*.001f:-1.f);k7_pack*k=&in[i].p->pk;
         for(uint32_t j=0;j<k->nmesh;j++){if(vp&&!sp&&!in[i].bone&&!visible(vp,in[i].m,&k->mesh[j])){t->culled++;continue;}
             glBindVertexArray(in[i].p->vao[j]);glDrawElements(GL_TRIANGLES,(GLsizei)k->mesh[j].ni,GL_UNSIGNED_SHORT,(void*)(uintptr_t)k->mesh[j].ioff);t->draws++;t->tris+=k->mesh[j].ni/3;}}
@@ -272,6 +272,8 @@ int k7_submit(int s,const k7_frame*f,uint64_t*fence,k7_timing*tm){
         float a[16]={cy,0,sy,0, 0,1,0,0, -sy,0,cy,0, d->x*.001f,d->y*.001f+lift,d->z*.001f,1},b[16]={cp,sp,0,0, -sp,cp,0,0, 0,0,1,0, 0,0,0,1},c[16]={1,0,0,0, 0,cr,sr,0, 0,-sr,cr,0, 0,0,0,1};
         mul(in[i].m,a,b);mul(in[i].m,in[i].m,c);
         if(kind==3){if(i==f->ndraw-1)return K7_E_ARG;mul(in[i].m,in[f->ndraw-1].m,in[i].m);}}
+    /* The wind the crew feels: the true wind, less the way of the ship they stand on. */
+    {float wz=v[12]*.001f*PI/180,wu=v[11]*.01f,way=v[17]*.01f;const float*S0=f->ndraw?in[f->ndraw-1].m:NULL;D.app[0]=wu*cosf(wz)+(S0?S0[0]*way:0);D.app[1]=0;D.app[2]=wu*sinf(wz)+(S0?S0[2]*way:0);}
     if(tris>K7_FRAME_TRIS)return K7_E_BUDGET;
     sess_t*q=&Q[s];int fl=-1;for(int k=0;k<K7_IN_FLIGHT;k++){if(q->fl[k].id){GLenum e=glClientWaitSync(q->fl[k].sync,0,0);if(e==GL_ALREADY_SIGNALED||e==GL_CONDITION_SATISFIED){if(q->fl[k].id>q->done)q->done=q->fl[k].id;glDeleteSync(q->fl[k].sync);q->fl[k].id=0;}}if(!q->fl[k].id)fl=k;}
     if(fl<0)return K7_E_BUSY;

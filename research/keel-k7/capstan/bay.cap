@@ -9,14 +9,6 @@
 export int east(int lon){return (lon-144918000)*8789/100000;}      // degrees * 1e6 -> m
 export int north(int lat){return (lat+37862000)*11099/100000;}
 export P3 at(int e,int n,int up){return p3(e*1000,up*1000,-n*1000);}
-// Deterministic hash noise, 0..1023.
-export int dice(int a,int b){int h=mix_hash(mix_hash(977,a),b);return (h>>>20)&1023;}
-export int soft(int x,int y,int cell){
-    int i=x/cell;if(x<0){i-=1;}int j=y/cell;if(y<0){j-=1;}
-    int u=(x-i*cell)*1024/cell;int v=(y-j*cell)*1024/cell;u=u*u/1024*(3072-2*u)/1024;v=v*v/1024*(3072-2*v)/1024;
-    int a=dice(i,j)*(1024-u)+dice(i+1,j)*u;int b=dice(i,j+1)*(1024-u)+dice(i+1,j+1)*u;
-    return (a/1024*(1024-v)+b/1024*v)/1024;
-}
 export struct Shore { List<int> c;int n; }
 export Shore shore(){List<int> c=coast_points();return new Shore{c:c,n:c.len()/2};}
 // Signed distance to the shoreline in metres, positive on land. The coast runs
@@ -171,24 +163,6 @@ export void edge(Soup s,Shore sh,Line l,bool rock){
         }
     }
 }
-// A gum: leaning trunk, forked limbs, and an open crown of leaf clusters.
-export void gum(Town t,int e,int n,int k,int base){
-    P3 c=at(e,n,0);c.y=base;int h=7500+k*9;int lean=(k%200)*6-600;Soup s=t.green;
-    P3 fork=p_add(c,lean/2,h*42/100,lean/3);tube(s,2,0x8A7A66,p_add(c,0,-300,0),fork,210+k/9,150+k/14,6,false);
-    int rgb=0x3F4B2A;if(k%4==1){rgb=0x4C5530;}if(k%4==2){rgb=0x343F26;}if(k%4==3){rgb=0x55582F;}
-    for(int b=0;b<6;b+=1){
-        int a=b*760+k*5;int r=h*(9+dice(k,b)/70)/60;if(b==5){r=0;}
-        P3 q=p_add(fork,r*m_cos(a)/16384,h*(18+dice(k+1,b)/30)/100,r*m_sin(a)/16384);
-        tube(s,2,0x85745E,fork,q,110,50,4,false);
-        int g=group(s);int w=h*(17+dice(k+2,b)/110)/100;int v=w*(62+dice(k+3,b)/40)/100;
-        List<P3> up=new List<P3>();List<P3> lo=new List<P3>();
-        for(int i=0;i<6;i+=1){int f=i*4096/6+b*300;int j=w*(820+dice(k+i,b)/3)/1024;up.push(p_add(q,j*m_cos(f)/16384,v*30/100,j*m_sin(f)/16384));lo.push(p_add(q,j*7*m_cos(f+300)/163840,-v*45/100,j*7*m_sin(f+300)/163840));}
-        P3 top=p_add(q,0,v,0);P3 bot=p_add(q,0,-v*70/100,0);
-        for(int i=0;i<6;i+=1){int j=(i+1)%6;
-            tri(s,g,13,rgb,up[j],0,0,up[i],0,0,top,0,0);tri(s,g,13,rgb,up[i],0,0,up[j],0,0,lo[i],0,0);
-            tri(s,g,13,rgb,up[j],0,0,lo[j],0,0,lo[i],0,0);tri(s,g,13,rgb,lo[i],0,0,lo[j],0,0,bot,0,0);}
-    }
-}
 export void verge(Town t,Line l,int every){
     int n=l.e.len();
     for(int i=8;i<n-8;i+=every){
@@ -225,14 +199,6 @@ export void moorings(Town t,Soup s,int e0,int n0,int e1,int n1,int count,int see
 // ---- buildings ----
 export struct Town { Soup edge;Soup boats;Soup tall;Soup low;Soup green;Soup port;Shore sh; }
 export int ground_at(Town t,int e,int n){int d=inland(t.sh,e,n);if(d<135){return 2300;}return relief(e,n,d)*100;}
-export P3 turn(P3 c,int x,int y,int z,int cs,int sn){return p3(c.x+(x*cs-z*sn)/16384,c.y+y,c.z+(x*sn+z*cs)/16384);}
-// A turned block: four walls and a roof. Sizes in mm.
-export void block(Soup s,int wall,int roof,int mat,P3 c,int hx,int h,int hz,int cs,int sn){
-    P3 a=turn(c,-hx,0,-hz,cs,sn);P3 b=turn(c,hx,0,-hz,cs,sn);P3 d=turn(c,hx,0,hz,cs,sn);P3 e=turn(c,-hx,0,hz,cs,sn);
-    P3 f=p_add(a,0,h,0);P3 g=p_add(b,0,h,0);P3 i=p_add(d,0,h,0);P3 j=p_add(e,0,h,0);
-    quad(s,0,mat,wall,b,a,f,g,0,0,9,9);quad(s,0,mat,wall,d,b,g,i,0,0,9,9);quad(s,0,mat,wall,e,d,i,j,0,0,9,9);quad(s,0,mat,wall,a,e,j,f,0,0,9,9);
-    quad(s,0,3,roof,f,j,i,g,0,0,9,9);
-}
 export void tower(Town t,int lat,int lon,int height,int hx,int hz,int wall,int style){
     int e=east(lon);int n=north(lat);P3 c=at(e,n,0);c.y=ground_at(t,e,n)-1000;
     // The Hoddle Grid stands about 20 degrees off true north.
@@ -306,13 +272,6 @@ export void house_at(Town t,int e,int n,int k){
     quad(t.low,0,3,roof,g,f,i,j,0,0,9,9);quad(t.low,0,3,roof,v,u,j,i,0,0,9,9);
     tri(t.low,0,3,roof,u,0,0,g,0,0,j,0,0);tri(t.low,0,3,roof,f,0,0,v,0,0,i,0,0);
 }
-export void tree_at(Town t,int e,int n,int k,bool pine){
-    int y=ground_at(t,e,n);P3 c=at(e,n,0);c.y=y;int h=6000+k*7;int w=2600+k*3;int rgb=0x37482A;if(k%3==1){rgb=0x2C3D26;}if(k%3==2){rgb=0x4A5230;}
-    if(pine){h=h*16/10;w=w*7/10;rgb=0x26352A;}
-    int g=group(t.green);P3 top=p_add(c,0,h,0);P3 low=p_add(c,0,h/6,0);
-    List<P3> ring=new List<P3>();for(int i=0;i<5;i+=1){int a=i*4096/5+k;int q=w*(850+dice(k,i)/3)/1024;ring.push(p_add(c,q*m_cos(a)/16384,h*(480+dice(k+3,i)/6)/1024,q*m_sin(a)/16384));}
-    for(int i=0;i<5;i+=1){int j=(i+1)%5;tri(t.green,g,13,rgb,ring[j],0,0,ring[i],0,0,top,0,0);tri(t.green,g,13,rgb,ring[i],0,0,ring[j],0,0,low,0,0);}
-}
 export void suburbs(Town t){
     // Houses and trees thin out with distance from the water, where they are hidden anyway.
     for(int j=0;j<310;j+=1){for(int i=0;i<310;i+=1){
@@ -322,8 +281,8 @@ export void suburbs(Town t){
         int d=inland_fast(t.sh,e,n);if(d<60||d>1500){continue;}
         int keep=1024;if(d>260){keep=640;}if(d>700){keep=300;}
         int k=dice(i*7+3,j*5+1);if(k>keep){continue;}
-        bool works=e< -500&&e> -2300&&n>900;                       // port and refinery land
-        if(works&&k%4!=0){continue;}
+        bool works=(e< -500&&e> -2300&&n>900)||(e> -2100&&e<1300&&n>1250);                       // port and refinery land
+        if(works){if(k%9==0){tree_at(t,e,n,dice(i+4,j+8),false);}continue;}
         int m=dice(i+50,j+70);
         if(m<520&&!works){house_at(t,e,n,dice(i+9,j+2));}else{tree_at(t,e,n,dice(i+4,j+8),m>960);}
     }}
@@ -332,19 +291,6 @@ export void suburbs(Town t){
 export int inland_fast(Shore s,int e,int n){
     bool near=false;for(int i=0;i<s.n&&!near;i+=1){int a=s.c[i*2]-e;int b=s.c[i*2+1]-n;if(m_abs(a)<1700&&m_abs(b)<1700){near=true;}}
     if(!near){return -1;}return inland(s,e,n);
-}
-export void pier_line(Soup s,int lat0,int lon0,int lat1,int lon1,int w,int deck){
-    P3 a=at(east(lon0),north(lat0),0);P3 b=at(east(lon1),north(lat1),0);a.y=deck;b.y=deck;
-    List<P3> path=new List<P3>();for(int i=0;i<=8;i+=1){path.push(p_mix(a,b,i,8));}sweep(s,3,0x6E675B,path,w,420);
-    P3 d=p_unit(p_sub(b,a));int n=m_len(p_sub(b,a))/12000;
-    for(int i=0;i<=n;i+=1){for(int k=-1;k<=1;k+=1){P3 p=p_mix(a,b,i,n);p=p_add(p,-d.z*k*(w-700)/16384,0,d.x*k*(w-700)/16384);tube(s,2,0x3A3128,p3(p.x,-3500,p.z),p3(p.x,deck,p.z),230,230,6,false);}}
-}
-export void crane(Soup s,int lat,int lon,int rgb){
-    P3 c=at(east(lon),north(lat),3);
-    for(int i=-1;i<=1;i+=2){for(int k=-1;k<=1;k+=2){box(s,6,rgb,p_add(c,i*13000,20000,k*9000),900,20000,900);}
-        box(s,6,rgb,p_add(c,0,39000,i*9000),14000,1300,900);box(s,6,rgb,p_add(c,0,14000,i*9000),13500,900,700);}
-    box(s,6,rgb,p_add(c,-14000,42000,0),46000,1300,2600);tube(s,6,rgb,p_add(c,12000,42000,0),p_add(c,0,66000,0),700,700,6,false);tube(s,6,rgb,p_add(c,-13000,42000,0),p_add(c,0,66000,0),700,700,6,false);
-    tube(s,6,rgb,p_add(c,0,66000,0),p_add(c,-56000,43000,0),350,350,6,false);tube(s,6,rgb,p_add(c,0,66000,0),p_add(c,-30000,43000,0),350,350,6,false);
 }
 // Beacon positions are in channel.cap. IALA region A, entering from sea: odd and
 // green to starboard with a cone, even and red to port with a can. 38A and 38B
@@ -403,8 +349,8 @@ export Town melbourne(){
     district(t,-37833000,144920000,1400,500,70,8,17,1,400);        // Fishermans Bend sheds
     harbour(t);suburbs(t);
     // Rock from Point Gellibrand round Williamstown and up the west bank; wharves are in docks.cap.
-    Line rock=fine_line(t.sh,coast_part(1)+16,coast_part(1)+28,30);edge(t.edge,t.sh,rock,true);verge(t,rock,11);
-    Line bank=fine_line(t.sh,coast_part(1)+29,coast_part(2)+26,34);edge(t.edge,t.sh,bank,true);verge(t,bank,9);
+    Line rock=fine_line(t.sh,coast_part(1)+16,coast_part(1)+30,30);edge(t.edge,t.sh,rock,true);verge(t,rock,11);
+    Line bank=fine_line(t.sh,coast_part(1)+30,coast_part(2)+26,34);edge(t.edge,t.sh,bank,true);verge(t,bank,9);
     Line arm=fine_line(t.sh,coast_part(5)-4,coast_part(6)-1,45);edge(t.edge,t.sh,arm,true);
     Line sand=fine_line(t.sh,coast_part(6)-1,m_min(coast_part(7)+18,t.sh.n-2),90);edge(t.edge,t.sh,sand,false);verge(t,sand,7);
     moorings(t,t.boats,-1330,340,-1130,1000,70,700);moorings(t,t.boats,4300,-1500,4560,-900,40,720);
