@@ -45,12 +45,13 @@ By size, the source is 420 KB of Capstan (which includes the shoreline table), 8
 |---|---|
 | `materials` | 29 named materials (`TIMBER`, `BRAIDED`, `BRASS` and so on) with their finish: roughness, shine, light let through, and detail such as growth rings per metre. `tools/materials.sh` writes the table for the shaders and requires the same text from both compiler back ends. The pixel-by-pixel painting is still GLSL |
 | `core` | Meshes, bevelled boxes and beams, sawn end grain, lines laid along a path in one piece (`line_along`, three-strand or braided), repeatable noise, carved letters (`Sign`) |
-| `people` | `figure`: modelled heads, hair, hands and folded cloth. `motion`: `Actor` and `Posture`, with a planted walk and tasks that blend |
+| `people` | `Person`: a build, a face, hair and clothes. `random_person()` takes no arguments and makes somebody new, seeded through Seachest because Capstan has no `rand()`; `person_from(n)` always makes the same one. `anatomy`: bones and muscles as one smooth body, which clothes are draped over. `build`: height, leg and arm length, shoulders, hips, fat, muscle and chest. `face`, `hair` (cut, combed, curled, greyed, thinned, and beards), `figure`, and `motion`, which stands, walks and works each person on their own skeleton |
+| `land` | `stones`: armour stone, each its own shape |
 | `ships` | `hull` (the form), `planking` (separate strakes with staggered butts, transom and deck planks), `rigging`, `fittings`, `bell` |
 | `sails` | Gaff, square and head sails, stowed canvas, reef points, and a reef gathered in the sail's own foot and tied round the canvas, clear of the boom |
-| `buildings`, `plants`, `wildlife` | Towers, sheds, wharves and piers; gums and Norfolk pines; dolphins and an albatross |
+| `buildings`, `plants`, `wildlife` | Towers, sheds, wharves with piles, waling, tyres and ladders, and piers; gums and Norfolk pines; dolphins and an albatross |
 | `physics` | `Rope`, `Hawser`, `Raft`, `Fender`, `Warp`, buoyancy from the hull form, and `Berthing` |
-| `water` | `spray`: water thrown up from the waterline of whatever hull it is given. The sea surface itself is still in the shaders and the C host |
+| `water` | `spray`: water thrown up from the waterline of whatever hull it is given. The sea surface itself is still in the shaders and the C host; it now finds the depth below it, shows the bottom in the shallows, and laps at rocks, piles and hulls |
 | `sound` | `synth`: noise, filters, decaying tones and creaking timber, in whole numbers |
 
 ## Drawing from Capstan alone
@@ -99,6 +100,7 @@ research/keel-k7/build_web.sh                 # Emscripten; tested with 3.1.6
 research/keel-k7/build_game.sh                # game traces, then the browser game
 python3 research/keel-k7/tests/test_physics.py # the physics library against theory
 cc -O2 -Iresearch/keel-k7/web/shim -Iresearch/keel-k7/build -o clearance research/keel-k7/tests/clearance.c -lm && ./clearance  # after build_game.sh
+python3 research/keel-k7/tests/test_people.py  # bones, builds and random_person()
 python3 research/keel-k7/tests/web_smoke.py   # needs Playwright and Chromium
 ```
 
@@ -111,6 +113,7 @@ To play, run `cd research/keel-k7/build/web && python3 -m http.server`, then ope
 | Scene packs from the native and C compiler back ends | 61 of 61 byte-identical |
 | Game and voyage traces in the native, C and WebAssembly builds | 647 checkpoints identical |
 | Physics against closed-form answers (`tests/test_physics.py`) | Rope sag within 4%, line sag within 1%, drift within 5%, turning within 10%; native and C builds identical |
+| People (`tests/test_people.py`) | 64 made from numbers, all different, 1.47 to 1.92 m; arm bones keep their length within 6 mm in twelve tasks; planted feet slip 6 mm at most; two calls of `random_person()` make two people |
 | Container ship's clearances (`tests/clearance.c`) | 42 m from *Enterprize*, 34 m from a beacon, 4 m from a bank (her own berth), inside the channel by 6 m at the tightest bend |
 | Host tests: rights, budgets, handles, sandbox, injected device loss, repeatable pixels | All pass |
 | Pack validator fuzzing with address and undefined-behaviour sanitizers | 3,001,148 inputs, no failure |

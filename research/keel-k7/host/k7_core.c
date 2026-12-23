@@ -339,7 +339,7 @@ int k7_submit(int s,const k7_frame*f,uint64_t*fence,k7_timing*tm){
     glDepthMask(0);glUseProgram(D.prog[P_SKY]);glUniform1i(U(D.prog[P_SKY],"uPass"),0);tri3();glDepthMask(1);glEnable(GL_DEPTH_TEST);
     if(t->samples>1)glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);draw_all(D.prog[P_MESH],ALL,in,f->ndraw,0,u.vp,tm);glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
     /* Screen-space grid from below the frame up to the horizon. */
-    float hy=-F.y/(Up.y*th)-.00003f/th;if(hy>-1.6f){float top=hy<1.12f?hy:1.12f;glUseProgram(D.prog[P_WATER]);glUniform4f(U(D.prog[P_WATER],"uGridBox"),1.18f,-1.45f,top,0);glBindVertexArray(D.gvao);glDrawElements(GL_TRIANGLES,D.gcount,GL_UNSIGNED_INT,0);tm->draws++;tm->tris+=(uint32_t)D.gcount/3;}
+    float hy=-F.y/(Up.y*th)-.00003f/th;if(hy>-1.6f){float top=hy<1.12f?hy:1.12f;glUseProgram(D.prog[P_WATER]);glUniform4f(U(D.prog[P_WATER],"uGridBox"),1.18f,-1.45f,top,0);glBindVertexArray(D.gvao);glEnable(GL_BLEND);glBlendFunc(GL_ONE,GL_ONE_MINUS_SRC_ALPHA);glDrawElements(GL_TRIANGLES,D.gcount,GL_UNSIGNED_INT,0);glDisable(GL_BLEND);tm->draws++;tm->tris+=(uint32_t)D.gcount/3;}
     glDisable(GL_DEPTH_TEST);
     glBindFramebuffer(GL_READ_FRAMEBUFFER,t->msfb);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,t->hdrfb);glBlitFramebuffer(0,0,(GLint)t->w,(GLint)t->h,0,0,(GLint)t->w,(GLint)t->h,GL_COLOR_BUFFER_BIT,GL_NEAREST);
     {GLenum a[2]={GL_COLOR_ATTACHMENT0,GL_DEPTH_ATTACHMENT};glInvalidateFramebuffer(GL_READ_FRAMEBUFFER,2,a);}

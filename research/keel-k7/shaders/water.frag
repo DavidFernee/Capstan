@@ -44,6 +44,20 @@ void main(){
   }
   float cap=smoothstep(mix(.40,.02,clamp((uWater.w-4.)/9.,0.,1.)),-.25,fold+.22*fbm(vQ*2.2)-.1);
   foam=max(foam,cap*.8*smoothstep(.42,.62,fbm(vQ*3.4)));
+  // The shore, and anything else that stands in the water. The depth pass knows what the line of sight meets next:
+  // from that come how much water it goes through, how deep it is there and how far off the edge lies.
+  float tr=0.,silt=0.;if(dist<900.){
+    vec2 su=gl_FragCoord.xy*uRes.zw;float zw=metres(gl_FragCoord.z),zs=metres(textureLod(uDepth,su+s*vec2(.5,-.5)*uFwd.w*min(.5/zw,.02),0.).r);
+    if(zs<zw)zs=metres(textureLod(uDepth,su,0.).r);
+    float path=max(zs-zw,0.)*dist/zw,deep=path*V.y,off=path*sqrt(max(1.-V.y*V.y,0.)),fade=1.-smoothstep(450.,900.,dist);
+    if(path<60.){
+      float edge=max(deep*2.4,off),n1=fbm(vQ*.33),t=uEye.w,wv=clamp(uWater.w/7.,.35,1.6);
+      // It laps: runs up, spreads, drains back, each few metres of shore in its own time.
+      float run=(.16+.30*pow(.5+.5*sin(t*1.05+n1*17.),2.))*wv,rag=fbm(vQ*2.7+vec2(t*.05,0.)),line=1.-smoothstep(run*.35,run*1.25,edge+(rag-.5)*.55*wv);
+      // Old foam hangs about in strings a little way out.
+      float str_=smoothstep(.56,.70,fbm(vQ*vec2(1.5,1.7)+n1*3.+t*.03))*(1.-smoothstep(.3,2.6*wv,edge))*.62;
+      foam=max(foam,max(line*.9,str_)*fade);
+      tr=exp(-path*mix(1.9,.75,smoothstep(.02,.10,uWater.g)))*fade;silt=exp(-edge*.30)*fade;s*=mix(.45,1.,smoothstep(0.,1.6,edge));}}
   vec3 N=normalize(vec3(-s.x,1.,-s.y));float nv=dot(N,V);
   if(nv<.02)N=normalize(N+V*(.02-nv));nv=max(dot(N,V),.02);
   float sg=sqrt(var+.00025);
@@ -78,13 +92,14 @@ void main(){
   vec3 body=uWater.rgb*(amb*1.05+uSunCol.rgb*max(L.y,0.)*.10*mix(.35,1.,sh))*(.62+.5*crest);
   body+=uWater.rgb*vec3(.9,1.3,1.)*uSunCol.rgb*thru*crest*.10*mix(.3,1.,sh);
   body+=near*vec3(.35,.6,.58)*amb*.10;
-  vec3 c=mix(body,ref,F)+glint;
+  body+=silt*vec3(.050,.052,.030)*(amb*.9+uSunCol.rgb*max(L.y,0.)*.16*mix(.35,1.,sh)); // stirred up by the lapping
+  vec3 c=mix(body*(1.-tr),ref,F)+glint;
   vec3 fo=vec3(.80,.83,.84)*(amb*.95+uSunCol.rgb*max(dot(N,L),0.)*sh/PI*.95);
   // Foam is bubbles and holes, not paint: lace at its edges, brighter where it is thick, thinned by the water showing through.
   if(foam>.01){vec2 fq=vQ-(uHull.x>0.?vec2(0.):vec2(0.));float b1=fbm(fq*4.1+3.),b2=n12(fq*19.),b3=n12(fq*47.);float nr=1.-smoothstep(15.,70.,dist);
     float lace=smoothstep(.34,.62,b1*.62+b2*.26*nr+b3*.12*nr+.13*(1.-nr)+foam*.24-.06);fo*=mix(.92,.62+.30*b2+.22*b3,nr);foam*=mix(.78,.30+.70*lace,.35+.65*nr);}
-  c=mix(c,fo,clamp(foam,0.,.94));
+  foam=clamp(foam,0.,.94);c=mix(c,fo,foam);float see=tr*(1.-F)*(1.-foam);
   float fog=1.-exp(-dist*mix(1.2e-5,1.9e-4,uCfg.y*uCfg.y));
   c=mix(c,textureLod(uSky,skyUV(normalize(vec3(-V.x,.012,-V.z))),2.).rgb,fog);
-  o=vec4(min(c,vec3(120.)),1.);
+  o=vec4(min(c,vec3(120.)),1.-see); // the bottom shows through what is left
 }

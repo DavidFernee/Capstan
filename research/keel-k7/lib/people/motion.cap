@@ -28,7 +28,15 @@ export struct Posture {
             left:p_mix(self.left,o.left,k,1024),right:p_mix(self.right,o.right,k,1024),foot_l:p_mix(self.foot_l,o.foot_l,k,1024),foot_r:p_mix(self.foot_r,o.foot_r,k,1024),toe_l:blend_(self.toe_l,o.toe_l,k),toe_r:blend_(self.toe_r,o.toe_r,k)};
     }
     Posture gaze(int look,int nod){self.look=look;self.nod=nod;return self;}
-    void solve(List<int> j,int o){
+    // The same stance for someone of another build. Hands that hold nothing hang from their own shoulders;
+    // hands on a rope or a tiller stay where it is, and the elbows make up the difference.
+    Posture fit(Build b,bool holds){
+        P3 h=self.hip;P3 c=self.chest;int l=b.legs();int s=b.spine();int a=b.arms();P3 hip=p3(h.x,90+(h.y-90)*l/1000,h.z);P3 chest=p3(hip.x+(c.x-h.x)*s/1000,hip.y+(c.y-h.y)*s/1000,hip.z+(c.z-h.z)*s/1000);
+        if(!holds){int out_=(b.trunk()-100)*7/10+(b.broad-100)*18/10;self.left=p3(chest.x+(self.left.x-c.x)*a/1000,chest.y+(self.left.y-c.y)*a/1000,chest.z+(self.left.z-c.z)*a/1000+out_);self.right=p3(chest.x+(self.right.x-c.x)*a/1000,chest.y+(self.right.y-c.y)*a/1000,chest.z+(self.right.z-c.z)*a/1000-out_);}
+        self.hip=hip;self.chest=chest;return self;
+    }
+    void solve(List<int> j,int o,Build b){
+        int ls=b.legs();int as_=b.arms();int half=185*b.broad/100;int up_=280*as_/1000;int low_=262*as_/1000;
         P3 hip=self.hip;P3 chest=self.chest;int c=m_cos(self.twist);int s=m_sin(self.twist);put_joint(j,o,0,hip);put_joint(j,o,1,chest);
         // The neck carries half of the trunk's lean, and the eyes stay level.
         P3 up=p_unit(p_sub(chest,hip));P3 head=p3(chest.x+up.x*125/16384-18,chest.y+247-m_abs(up.x)*18/16384,chest.z+up.z*125/16384);put_joint(j,o,2,head);
@@ -36,12 +44,13 @@ export struct Posture {
         for(int side=-1;side<=1;side+=2){
             P3 h=self.left;P3 an=self.foot_l;int toe=self.toe_l;int a=3;int f=9;if(side<0){h=self.right;an=self.foot_r;toe=self.toe_r;a=6;f=13;}
             // A hand that reaches up or forward takes its shoulder with it.
-            P3 sh=p3(chest.x+185*side*s/16384,chest.y+30,chest.z+185*side*c/16384);int lift=m_clamp((h.y-chest.y)/7,-12,70);int fore=m_clamp((sh.x-h.x-250)/8,0,34);sh=p3(sh.x-fore,sh.y+lift,sh.z-side*lift/3);
-            P3 to=p_sub(h,sh);int far=m_len(to);if(far>535){h=p_add(sh,to.x*535/far,to.y*535/far,to.z*535/far);}
-            put_joint(j,o,a,sh);put_joint(j,o,a+1,joint_between(sh,h,280,262,p3(9000,-9000,side*7000)));put_joint(j,o,a+2,h);
-            int ps=m_sin(-self.twist/2);int pc=m_cos(-self.twist/2);P3 hp=p3(hip.x+95*side*ps/16384,hip.y-20,hip.z+95*side*pc/16384);
-            put_joint(j,o,f,hp);put_joint(j,o,f+1,joint_between(hp,an,421,421,p3(-16000,0,side*2600)));put_joint(j,o,f+2,an);
-            put_joint(j,o,f+3,p3(an.x-178,m_max(an.y-50-toe,22),an.z+side*18));
+            P3 sh=p3(chest.x+half*side*s/16384,chest.y+30,chest.z+half*side*c/16384);int lift=m_clamp((h.y-chest.y)/7,-12,70);int fore=m_clamp((sh.x-h.x-250)/8,0,34);sh=p3(sh.x-fore,sh.y+lift,sh.z-side*lift/3);
+            P3 to=p_sub(h,sh);int far=m_len(to);// Elbows point back while the hands hang, and drop down and out as the hands come up.
+            P3 elbow=p_mix(p3(15000,-5000,side*1800),p3(4000,-13000,side*7000),m_clamp((h.y-chest.y+330)*5,0,1024),1024);int most=(up_+low_)*987/1000;if(far>most){h=p_add(sh,to.x*most/far,to.y*most/far,to.z*most/far);}
+            put_joint(j,o,a,sh);put_joint(j,o,a+1,joint_between(sh,h,up_,low_,elbow));put_joint(j,o,a+2,h);
+            int ps=m_sin(-self.twist/2);int pc=m_cos(-self.twist/2);P3 hp=p3(hip.x+95*side*ps/16384*b.hips/100,hip.y-20,hip.z+95*side*pc/16384*b.hips/100);
+            put_joint(j,o,f,hp);put_joint(j,o,f+1,joint_between(hp,an,421*ls/1000,421*ls/1000,p3(-16000,0,side*2600)));put_joint(j,o,f+2,an);
+            put_joint(j,o,f+3,p3(an.x-178*b.tall/1770,m_max(an.y-50-toe,22),an.z+side*18));
         }
     }
 }
@@ -58,23 +67,24 @@ export int stride(int u,int what){
 }
 export const int STRIDE=1360; // two steps, mm
 export struct Actor {
-    int who;
+    int who;Build build;
     // Eyes hold on one thing, then move to the next: never a steady swing.
     int glance(int t,int wide){int p=230+dice(self.who,3)/6;int i=t/p;int u=(t%p)*1024/34;int a=dice(self.who+61,i)-512;int b=dice(self.who+61,i+1)-512;return blend_(a,b,ease(u))*wide/512;}
     int breath(int t){return wave(t,390+self.who*7,self.who*700)*6/16384;}
-    Posture walk(int far){
+    Posture walk(int far_){int far=far_*1000/m_max(self.build.legs(),1);
         // Weight passes over the planted foot; hips sway to it, shoulders turn against them.
         int u=(far*1024/STRIDE+self.who*97)%1024;int w=(u+512)%1024;int a=u*4;int sway=m_sin(a+400)*24/16384;int bob=m_cos(a*2+500)*17/16384;int turn_=m_cos(a+100)*150/16384;
-        P3 l=p3(stride(u,0),stride(u,1),78);P3 r=p3(stride(w,0),stride(w,1),-78);int sl=m_cos(a+260)*235/16384;
+        P3 l=p3(stride(u,0)*self.build.legs()/1000,stride(u,1),78);P3 r=p3(stride(w,0)*self.build.legs()/1000,stride(w,1),-78);int sl=m_cos(a+260)*235/16384;
         P3 hl=p3(-15+sl,948+m_max(-sl,0)*42/100,238+m_max(-sl,0)*-22/100);P3 hr=p3(-15-sl,948+m_max(sl,0)*42/100,-238+m_max(sl,0)*22/100);
-        Posture p=posture(p3(6,918-bob,sway),p3(-38,1371-bob,sway*6/10),turn_,hl,hr,l,r);p.toe_l=stride(u,2);p.toe_r=stride(w,2);return p.gaze(-turn_/4,-8);
+        Posture p=posture(p3(6,918-bob,sway),p3(-38,1371-bob,sway*6/10),turn_,hl,hr,l,r);p.toe_l=stride(u,2);p.toe_r=stride(w,2);return p.gaze(-turn_/4,-8).fit(self.build,false);
     }
     // reach: where the tiller's grip is, for HELM.
-    Posture work(int kind,int t,P3 reach){
+    Posture work(int kind,int t,P3 reach){return self.stance(kind,t,reach).fit(self.build,!(kind==STAND||kind==SIGNAL||kind==LOOKOUT||kind==THROW));}
+    Posture stance(int kind,int t,P3 reach){
         int who=self.who;int b=self.breath(t);P3 al=p3(10,90,125);P3 ar=p3(10,90,-125);
         // Standing: on one leg, then after a while the other.
         int long_=1100+who*130;int side=1;if((t/long_)%2==0){side=-1;}int shift=ease((t%long_)*1024/130)*2-1024;int lean=side*shift*26/1024;
-        P3 hip=p3(4,928-m_abs(lean)/4,lean);P3 chest=p3(-10,1383+b/2,lean*3/10);
+        P3 hip=p3(4,947-m_abs(lean)/4,lean);P3 chest=p3(-10,1402+b/2,lean*3/10);
         if(kind==HELM){
             P3 r=p3(reach.x,reach.y+20,reach.z);P3 l=p3(reach.x-150,reach.y+30,reach.z+25);int z=m_clamp(reach.z+520,-90,150);
             return posture(p3(20,915,z),p3(-10,1365+b/2,z*11/10),-200,l,r,p3(60,90,z*4/10+190),p3(0,90,z*4/10-150)).gaze(self.glance(t,300)-40,0);
@@ -116,8 +126,8 @@ export struct Actor {
             int off=0;for(int k=0;k<2;k+=1){int u=t-k*BELL_GAP;off+=(ease((u+5)*1024/6)-ease((u-4)*1024/17))*62-(ease((u+20)*1024/13)-ease((u+5)*1024/6))*46;}off=off/1024;
             return posture(p3(-10,922,20),p3(-66-off/4,1366+b/2,34),off/3,p3(reach.x+78-off,reach.y+34-m_abs(off)/7,reach.z-14),p3(20,925,-270),p3(-90,90,110),p3(110,90,-130)).gaze(40,-34);}
         if(kind==LOOKOUT){int w=self.glance(t,520);return posture(hip,chest,w/4,p3(-20,915,285),p3(-205,1590,-118),al,ar).gaze(w,8);}
-        int d=who%3;P3 l=p3(-20,922+b,272);P3 r=p3(-20,922+b,-272);if(d==1){l=p3(190,1010,60);r=p3(195,1000,-55);}if(d==2){l=p3(-30,1010,235);}
+        int d=who%3;P3 l=p3(-48,908+b,236);P3 r=p3(-40,906+b,-236);if(d==1){l=p3(190,1010,60);r=p3(195,1000,-55);}if(d==2){l=p3(-95,1010,170);}
         int look=self.glance(t,430);return posture(hip,chest,look/6,l,r,al,ar).gaze(look,-10);
     }
 }
-export Actor actor(int who){return new Actor{who:who};}
+export Actor actor(int who,Build b){return new Actor{who:who,build:b};}

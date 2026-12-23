@@ -12,7 +12,7 @@ run("build/capstanc-native", "native", "--strict", "--release", "--root", ".", "
 (OUT / "pack-native").chmod(0o700)
 run("build/capstanc", "build", "--strict", "--release", "--root", ".", "-o", REL / "build/pack.c", *SRC)
 run("cc", "-O2", "-std=gnu11", "-Iruntime", REL / "build/pack.c", "-o", REL / "build/pack-c")
-for scene in ("enterprize", "alma", "westgate", "bay", "standing", "mark", "dolphin", "albatross", "star0", "star1", "star2", "port0", "port1", "port2", *(f"crew{i}" for i in range(8)), "splash0", "splash1", "splash2", "docks", "gem", "port", "hullrig", *(f"set{i}" for i in range(10)), "run6", "almarest", "tiller", "fender", "board", "strand", "eye", "fast", "boxship", "tug", *(f"spray{i}" for i in range(12))):
+for scene in ("enterprize", "alma", "westgate", "bay", "standing", "mark", "dolphin", "albatross", "star0", "star1", "star2", "port0", "port1", "port2", *(f"crew{i}" for i in range(8)), "splash0", "splash1", "splash2", "docks", "gem", "port", "hullrig", *(f"set{i}" for i in range(10)), "run6", "almarest", "tiller", "fender", "board", "strand", "eye", "fast", "boxship", "tug", *(f"spray{i}" for i in range(12)), "stones0", "stones1", "stones2"):
     got = []
     for kind in ("native", "c"):
         t = time.monotonic(); got.append(subprocess.run([OUT / f"pack-{kind}", scene], check=True, capture_output=True, timeout=120).stdout)

@@ -135,7 +135,9 @@ export Line fine_line(Shore s,int first,int last,int step){
     }
     return l;
 }
-export void edge(Soup s,Shore sh,Line l,bool rock){
+// The bank's surface: rows of points across it, one for every step along the line.
+struct Bank { List<P3> p;int w; }
+Bank bank_points(Shore sh,Line l,bool rock){
     // Columns: distance inland (dm), height (cm), material.
     List<int> d=new List<int>();List<int> h=new List<int>();
     if(rock){d.push(-55);h.push(-160);d.push(-34);h.push(-85);d.push(-16);h.push(-25);d.push(2);h.push(35);d.push(20);h.push(105);d.push(38);h.push(175);d.push(56);h.push(240);d.push(90);h.push(268);d.push(230);h.push(282);d.push(262);h.push(284);d.push(700);h.push(262);d.push(1450);h.push(205);}
@@ -152,6 +154,10 @@ export void edge(Soup s,Shore sh,Line l,bool rock){
             p.push(p3((l.e[i]-dy*o/len+dx*along/len)*100,up*10,-(l.n[i]+dx*o/len+dy*along/len)*100));
         }
     }
+    return new Bank{p:p,w:w};
+}
+export void edge(Soup s,Shore sh,Line l,bool rock){
+    Bank b_=bank_points(sh,l,rock);List<P3> p=b_.p;int w=b_.w;int n=l.e.len();
     int g=group(s);int g2=group(s);int g3=group(s);
     for(int i=0;i<n-1;i+=1){
         int gap=m_abs(l.e[i+1]-l.e[i])+m_abs(l.n[i+1]-l.n[i]);if(gap>200){continue;}
@@ -169,6 +175,15 @@ export void edge(Soup s,Shore sh,Line l,bool rock){
             }
         }
     }
+}
+// The stones of the armoured banks themselves, in a pack of their own.
+export void armour(Soup s,Shore sh,int which){
+    Line l=fine_line(sh,coast_part(1)+16,coast_part(1)+30,30);if(which>0){l=fine_line(sh,coast_part(1)+30,coast_part(2)+26,34);}
+    Bank b_=bank_points(sh,l,true);List<P3> p=b_.p;int w=b_.w;int n=l.e.len();int from=0;int to=n-1;if(which==1){to=n/2;}if(which==2){from=n/2;}
+    for(int i=from;i<to;i+=1){if(m_abs(l.e[i+1]-l.e[i])+m_abs(l.n[i+1]-l.n[i])>200){continue;}
+        for(int k=0;k<10;k+=1){int seed=i*17+k;int along=(k%4)*256+dice(seed,71)/4;if(k>=4){along=(k-4)%3*341+dice(seed,71)/3;}int c=1;int f=dice(seed,72);if(k>=4){c=2;}if(k>=7){c=3;}if(k>=9){c=4;}
+            P3 a=p_mix(p[i*w+c],p[(i+1)*w+c],along,1024);P3 b=p_mix(p[i*w+c+1],p[(i+1)*w+c+1],along,1024);P3 q=p_mix(a,b,f,1024);int size=430+dice(seed,73)*560/1024;if(c>3){size=size*8/10;}
+            boulder(s,shade_by(0x6A6458,72+dice(seed,74)*62/1024),p3(q.x,q.y-60,q.z),size,size*(400+dice(seed,75)*380/1024)/1024,seed);}}
 }
 export void verge(Town t,Line l,int every){
     int n=l.e.len();
@@ -313,7 +328,7 @@ export void beacon(Soup s,int no,int e,int n){
     for(int a=-1;a<=1;a+=2){for(int b=-1;b<=1;b+=2){
         tube(s,METAL,0xC9CCC8,p3(c.x+a*1230,5300,c.z+b*1230),p3(c.x+a*1230,6350,c.z+b*1230),28,28,6,false);tube(s,METAL,rgb,p3(c.x+a*300,3900,c.z+b*300),p3(c.x+a*1150,5230,c.z+b*1150),55,55,6,false);}
         for(int k=0;k<2;k+=1){tube(s,METAL,0xC9CCC8,p3(c.x-1230,5820+k*520,c.z+a*1230),p3(c.x+1230,5820+k*520,c.z+a*1230),22,22,5,false);tube(s,METAL,0xC9CCC8,p3(c.x+a*1230,5820+k*520,c.z-1230),p3(c.x+a*1230,5820+k*520,c.z+1230),22,22,5,false);}}
-    for(int k=0;k<14;k+=1){tube(s,METAL,0xC9CCC8,p3(c.x-620,700+k*330,c.z-200),p3(c.x-620,700+k*330,c.z+200),18,18,5,false);}
+    for(int k=0;k<10;k+=1){tube(s,METAL,0xC9CCC8,p3(c.x-620,700+k*330,c.z-200),p3(c.x-620,700+k*330,c.z+200),18,18,5,false);}
     for(int k=-1;k<=1;k+=2){tube(s,METAL,0xC9CCC8,p3(c.x-620,-600,c.z+k*200),p3(c.x-620,5300,c.z+k*200),25,25,5,false);}
     tube(s,METAL,rgb,p3(c.x,5300,c.z),p3(c.x,7300,c.z),140,110,10,true);
     if(green){tube(s,PAINT,rgb,p3(c.x,7300,c.z),p3(c.x,8700,c.z),680,20,20,true);}else{tube(s,PAINT,rgb,p3(c.x,7300,c.z),p3(c.x,8500,c.z),540,540,20,true);}

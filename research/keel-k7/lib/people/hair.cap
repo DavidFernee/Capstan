@@ -1,0 +1,80 @@
+// Keel library: people/hair. Hair laid lock by lock along the head, cut, combed, curled, greyed and thinned; and beards.
+// Each lock is a ribbon that the engine bends in the wind; the shader divides it into single strands.
+//
+// style: 0 cropped, 1 short, 2 tied back, 3 worn down, 4 tight curls, 5 bald on top. beard: 0 none, 1 stubble, 2 full.
+// long: percent of the style's usual length. grey: percent of the locks gone grey. recede: how far the hairline has
+// gone back, tenths of a millimetre. part: which side it is parted on, -1 or 1. wave: percent.
+export struct Hair { int rgb;int style;int beard;int long_;int grey;int recede;int part;int wave; }
+// One lock: a ribbon that leaves the scalp at root along dir and falls. Its uv says everything the
+// wind needs: low byte the head bone, bit 4 which edge of the ribbon, bits 5-7 stiffness, the high
+// nibble of the high byte the length in 20 mm steps; v how far along it is, root to tip.
+export void lock(Soup s,List<int> bone,int g,int rgb,P3 root,P3 dir,P3 way,int cling,P3 across,int len,int wide,int fall,int curl,int stiff,int seed){
+    int n=5;if(len>900){n=9;}if(curl>3000){n=7;}int turn_=1100;if(curl>0&&curl<=3000){n=m_clamp(len/180+3,5,12);turn_=520;}P3 at_=root;P3 d=dir;int code=2+2*256+stiff*32+m_clamp(len/200,0,15)*4096;P3 pa=p3(0,0,0);P3 pb=pa;
+    for(int i=0;i<=n;i+=1){
+        int w=wide*(1024-i*i*620/(n*n))/1024;P3 a=p_add(at_,-across.x*w/16384,-across.y*w/16384,-across.z*w/16384);P3 b=p_add(at_,across.x*w/16384,across.y*w/16384,across.z*w/16384);
+        if(i>0){int v0=(i-1)*65535/n;int v1=i*65535/n;bound(s,g,21,rgb,pa,code,v0,pb,code+16,v0,b,code+16,v1);bound(s,g,21,rgb,pa,code,v0,b,code+16,v1,a,code,v1);}pa=a;pb=b;
+        int step=len/n;int c=0;if(curl>0){c=curl*m_sin(i*turn_+seed*733)/16384;}
+        d=p_unit(p3(d.x+across.x*c/1024+way.x*cling/100,d.y-fall*(i+1)/n+across.y*c/1024+way.y*cling/100,d.z+across.z*c/1024+way.z*cling/100));at_=p_add(at_,d.x*step/16384,d.y*step/16384,d.z*step/16384);
+        // A lock lies on the head, never in it.
+        if(at_.y>15300){int r2=skull(bone,at_.y,1)+34;int back=skull(bone,at_.y,3)+34;int front=skull(bone,at_.y,2)+60;int dz=at_.z;int dx=at_.x+80;int deep=back;if(dx<0){deep=front;}int q=m_isqrt(dz*dz*1048576/(r2*r2)+dx*dx*1048576/(deep*deep));if(q<1024&&q>0){at_=p3(dx*1024/q-80,at_.y,dz*1024/q);}}
+    }
+}
+// A tail of hair from a tie: locks laid round a centre line, long and free.
+export void tail(Soup s,Person k,P3 tie,int len){
+    int g=group(s);for(int i=0;i<34;i+=1){int a=i*4096/11;int r=30+(i%3)*45;P3 q=p_add(tie,40+r*m_cos(a)/16384/2,r*m_sin(a)/16384,r*m_cos(a+1024)/16384);
+        lock(s,k.face.bone,g,strand_rgb(k.hair,i),q,p_unit(p3(9000,-9000+(i%5)*900,(i%7-3)*700)),p3(0,0,0),0,p3(m_sin(a)/3,0,m_cos(a)),len*(80+dice(77,i)/40)/100,70,9000,0,1,i);}
+    int f=s.t.len();tube(s,CLOTH,0x1A1C20,p_add(tie,-20,20,0),p_add(tie,70,-40,0),105,95,12,true);bind_from(s,f,514);
+}
+// One root of the head's hair: which way it is combed there, how it lies and how long it is.
+void rooted(Soup s,Person k,int g,int st,int y,int a,int n,int len,int wide,int fall,int curl,int stiff){
+    int seed=n;if(st!=4){seed=a/170*37+y/420*11+dice(15,n)/600;}   // neighbours wave together
+    int f=a;if(a>2048){f=4096-a;}
+    P3 q=head_at(k,y,a);int c=m_cos(a);int d=m_sin(a);P3 out_=p_unit(p3(-c,(y-16650)*13,d));
+    // Which way it is combed. The parting is a little to the left; it whorls out from the crown.
+    int part=1;if(q.z*k.hair.part<260){part=-1;}part=part*k.hair.part;int up=m_clamp((y-17000)*20,0,14000);
+    P3 way=p3(5200,-7000,d/3);
+    if(st==0){way=p3(-3500+f*7,-9000,d/3);}
+    if(st==1){way=p3(-7500+f*11,-7000+up/3,part*up*8/10+d/3);if(f>1300){way=p3(3000,-15000,d/4);}}
+    if(st==2){way=p3(15500,-1200,-d/5);}
+    if(st==3){way=p3(3500+f*5,-15000+up/3,part*(up*7/10+m_max(700-f,0)*13)+d/4);}
+    if(st==4){way=p3(dice(5,n)*20-10000,dice(6,n)*16-8000,dice(7,n)*20-10000);}
+    int lift=12;if(st==0){lift=30;}if(st==1){lift=20;}if(st==4){lift=60;}if(st==2){lift=5;}if(st==3){lift=7;}
+    // Laid along the head: take out of the combing whatever points into or away from it.
+    int in_=(way.x*out_.x+way.y*out_.y+way.z*out_.z)/16384;P3 lie=p_unit(p3(way.x-out_.x*in_/16384,way.y-out_.y*in_/16384,way.z-out_.z*in_/16384));
+    P3 dir=p_unit(p3(lie.x*(100-lift)/100+out_.x*lift/100+(dice(8,n)-512)*3,lie.y*(100-lift)/100+out_.y*lift/100+(dice(12,n)-512)*2,lie.z*(100-lift)/100+out_.z*lift/100+(dice(9,n)-512)*3));
+    P3 over=p_unit(p_cross(out_,dir));int l=len*(70+dice(10,n)*52/1023)/100;
+    // Cut to the head: short above the ear and at the nape, unless it is worn long.
+    if(st<=1){if(y<16900){l=l*7/10;}if(y<16500){l=l*7/10;}}if(st==3&&f<420){l=l*62/100;}
+    int cling=25;if(st==2){cling=60;}if(st==4||st==0){cling=0;}if(st==3){cling=30;}int bury=20;lock(s,k.face.bone,g,strand_rgb(k.hair,n),p_add(q,-out_.x*bury/16384,-out_.y*bury/16384,-out_.z*bury/16384),dir,way,cling,over,l,wide,fall,curl,stiff,seed);
+}
+export void hair(Soup s,Person k){
+    int g=group(s);int top=17740;if(k.wears.hat>0){top=17040;}int st=k.hair.style;if(st==5){top=16900;st=0;}
+    int len=230;int fall=3000;int wide=30;int curl=0;int stiff=6;if(st==1){len=480*k.hair.long_/100;curl=k.hair.wave*4;fall=4200;stiff=5;wide=32;}if(st==2){len=1000;fall=1200;stiff=6;wide=42;}if(st==3){len=1750*k.hair.long_/100;curl=k.hair.wave*6;fall=17000;stiff=3;wide=42;}if(st==4){len=260;fall=800;curl=10000;stiff=7;wide=52;}
+    int n=0;int y=15960;while(y<=top){
+        int m=92;if(y>17200){m=80;}if(y>17500){m=58;}if(y>17650){m=36;}
+        for(int i=0;i<m;i+=1){
+            n+=1;int a=(i*4096/m+dice(311,n)/14+(y/10)%7*9)%4096;int f=a;if(a>2048){f=4096-a;}
+            if(y<hairline(k.hair,f)+dice(41,n)/9-40){continue;}
+            rooted(s,k,g,st,y,a,n,len,wide,fall,curl,stiff);
+        }
+        g=group(s);y+=78;if(y>17300){y-=22;}   // a fresh group for each row, so that a long head of hair can be divided
+    }
+    // Along the hairline the roots are close and the hair finer and shorter, so that it thins out to skin without an edge.
+    for(int i=0;i<460;i+=1){n+=1;int a=(i*4096/460+dice(61,n)/100)%4096;int f=a;if(a>2048){f=4096-a;}int up=hairline(k.hair,f)-70+dice(62,n)*210/1024;if(up>top){continue;}int l=len;if(l>420&&st!=3&&st!=2){l=420;}rooted(s,k,g,st,up,a,n,l*(70+dice(63,n)*30/1024)/100,wide*7/10,fall,curl,stiff);}
+    if(st==2){tail(s,k,p3(960,16700,0),1900);}
+    if(k.hair.beard==2){for(int y2=15230;y2<=16680;y2+=34){for(int i=-46;i<=46;i+=1){n+=1;int a=i*25+dice(21,n)/34;int f=m_abs(a);int z=m_abs(head_at(k,y2,a).z);int rough=dice(24,n)/7-73;
+        // From the sideburn down the cheek to the corner of the mouth, the moustache, and bare lips. It is shorter and
+        // sparser towards its edges.
+        int cheek=15800;if(z>300){cheek=15800+(z-300)*17/10;}if(f>840){cheek=16700;}int depth=cheek+rough-y2;if(f>1010){depth=m_min(depth,(1150-f)*3+rough);}
+        bool lip=y2>15900+rough/4&&y2<16020&&z<300+rough;bool mouth=y2>15715+z/5&&y2<15920&&z<275;
+        if(mouth||(!lip&&depth<0)){continue;}
+        P3 q=head_at(k,y2,a);P3 out_=p_unit(p3(-m_cos(a),-2500,m_sin(a)));int sw=1;if(a<0){sw=-1;}P3 dir=p_unit(p3(out_.x*34/100+f*3,-14000,out_.z*30/100+(dice(22,n)-512)*7));int l=(110+dice(23,n)/9)*m_clamp(depth+110,130,420)/420;if(y2<15500){l+=80;}int wide2=m_clamp(7+depth/9,7,24);if(lip){dir=p_unit(p3(-3500,-6500,sw*11000));l=135;wide2=22;}
+        lock(s,k.face.bone,g,strand_rgb(k.hair,n),q,dir,dir,0,p_unit(p_cross(out_,dir)),l,wide2,1500,(dice(26,n)-300)*3,7,n);}}}
+}
+// Grey comes a hair at a time: some locks have gone, some are going.
+export int strand_rgb(Hair h,int i){int c=shade(h.rgb,i);int g=m_clamp((h.grey*1024/100-dice(5077,i))*2,0,1024);if(h.grey==0){return c;}return (blend_((c>>16)&255,176,g)<<16)|(blend_((c>>8)&255,172,g)<<8)|blend_(c&255,164,g);}
+// The hairline by how far round the head: over the forehead, back at the temples, round the ear, down to the nape.
+export int hairline(Hair h,int f){
+    int line=17170;if(f>250){line=17170-(f-250)/3;}if(f>520){line=17080-(f-520)*2;}if(f>760){line=16600;}if(f>1000){line=16700;}if(f>1200){line=16760-(f-1200)*3;}if(f>1430){line=16070;}
+    if(h.recede>0&&f<760){line+=h.recede*(700+hill(f-430,0,330,100)*8/10)/1000*(760-m_max(f,460))/300;}return line;
+}

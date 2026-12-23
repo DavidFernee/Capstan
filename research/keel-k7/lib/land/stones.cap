@@ -1,0 +1,9 @@
+// Keel library: land/stones. Armour stone and boulders, each its own shape: a rough block with broken faces.
+// Laid with uv 1, which tells the shader that it is one stone and not a wall of
+// them, and to find its flat faces for itself: the corners are shared, which keeps thousands of them small.
+export void boulder(Soup s,int rgb,P3 at_,int wide,int high,int seed){
+    P3 top=p3(at_.x+(dice(seed,1)-512)*wide/4096,at_.y+high,at_.z+(dice(seed,2)-512)*wide/4096);int g=group(s);List<P3> v=new List<P3>();int turn_=dice(seed,3)*4;int long_=700+dice(seed,4)*7/10;int c=m_cos(turn_);int d=m_sin(turn_);
+    for(int r=0;r<2;r+=1){for(int i=0;i<6;i+=1){int a=i*4096/6+(dice(seed+r*7,i+5)-512)*620/1024;int w=wide*(820+dice(seed+r*13,i+20)*360/1024)/1024;int y=-high/2;if(r==1){w=w*(620+dice(seed,i+40)*300/1024)/1024;y=high*(560+dice(seed,i+60)*420/1024)/1024;}
+        int x=w*m_cos(a)/16384*long_/1024;int z=w*m_sin(a)/16384;v.push(p3(at_.x+(x*c-z*d)/16384,at_.y+y,at_.z+(x*d+z*c)/16384));}}
+    for(int i=0;i<6;i+=1){int j=(i+1)%6;quad(s,g,ROCK,rgb,v[j],v[i],v[6+i],v[6+j],1,1,1,1);tri(s,g,ROCK,rgb,v[6+j],1,1,v[6+i],1,1,top,1,1);}
+}

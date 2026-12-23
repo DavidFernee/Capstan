@@ -179,6 +179,7 @@ void main(){
     float far=1.-smoothstep(150.,900.,dist);vec2 q=abs(vN.y)>.7?vP.xz:vec2(vP.x+vP.z,vP.y);
     float s=fbm(q*.12)*.5+fbm(vec2(q.x*.9,q.y*.05))*.5;alb*=.62+.62*s;
     float j=max(line(q.y/3.6,.006,fwidth(q.y/3.6)),line(q.x/12.,.002,fwidth(q.x/12.)))*far;alb*=1.-.35*j;
+    if(abs(vN.y)<.5&&vP.y<2.6){float g=fbm(q*vec2(1.1,2.3)),run=fbm(vec2(q.x*2.7,q.y*.2));alb*=1.-.5*smoothstep(.50,.72,run);alb=mix(alb,vec3(.026,.032,.018)*(.6+1.1*g),smoothstep(1.10,.60,vP.y+.4*(g-.5)));} // the marks of the tide
     float near=1.-smoothstep(12.,60.,dist);if(near>0.){float pore=n12(q*23.)*.5+n12(q*61.)*.5;alb*=mix(1.,.84+.32*pore,near);
       float ck=abs(fbm(q*.55+3.)-.5);alb*=1.-.35*near*(1.-smoothstep(.0,.006+fwidth(ck),ck))*step(.55,n12(q*.13));
       bool yard_=vN.y>.7&&vP.y<4.&&-vP.z>1700.&&vP.x<1500.; // hardstanding along the river: asphalt with bay lines, tyre marks, oil and patched slabs
@@ -250,9 +251,9 @@ void main(){
     N=normalize(N+(vec3(n12(vP.xy*5.),n12(vP.yz*5.+3.),n12(vP.zx*5.+7.))-.5)*.9);trans=.30;rough=.8;cavity=.55+.45*b;
   }else if(vM==14){ // armour stone: tumbled basalt, weed and wet below the tide mark
     vec2 q=vP.xz+vP.y*vec2(.55,-.35);vec2 id;float e;cells(q*1.75,id,e);float k=1.-smoothstep(.25,1.1,fwidth(q.x)+fwidth(q.y));
-    float r=h12(id),g=fbm(q*3.3);float face=smoothstep(.0,.20,e);
-    alb=mix(vec3(.105,.098,.084),mix(vec3(.075,.074,.070),vec3(.235,.205,.155),r)*(.62+.75*g),k);alb*=mix(1.,.16+.84*face,k);cavity=mix(1.,.3+.7*face,k);
-    vec3 tilt=vec3(h12(id+5.)-.5,.35,h12(id+9.)-.5);N=normalize(mix(N,normalize(N+tilt*1.15),k));N=bump(N,g*.03+face*.06,k*.7);
+    float r=h12(id),g=fbm(q*3.3);float face=smoothstep(.0,.20,e);if(vT.x>.5){face=1.;vec3 fn=normalize(cross(dFdx(vP),dFdy(vP)));N=normalize(mix(N,fn*sign(dot(fn,V)+1e-6),.72));float ga=fbm(vP.xz*2.3+vP.y*1.1),gb=fbm(vP.zy*vec2(2.6,2.9)+vP.x*1.3);g=(ga+gb)*.5;N=bump(N,(ga+gb)*.055+n12(vP.xz*9.+vP.yz*7.)*.008,k);id=floor(vC.rg*400.);r=fract(vC.g*37.);}
+    alb=mix(vec3(.105,.098,.084),mix(vec3(.075,.074,.070),vec3(.235,.205,.155),r)*(.62+.75*g),k);alb*=mix(1.,.34+.66*face,k);cavity=mix(1.,.3+.7*face,k);
+    vec3 tilt=vec3(h12(id+5.)-.5,.35,h12(id+9.)-.5);N=normalize(mix(N,normalize(N+tilt*(vT.x>.5?.12:1.15)),k));N=bump(N,g*.03+face*.06,k*.7);
     float wet=smoothstep(.75,.05,vP.y+.25*n12(q*.7));alb=mix(alb,vec3(.022,.026,.014)*(1.+g),wet*.8);rough=mix(.88,.22,wet);
   }else if(vM==17){ // cloth, skin and hair on people: matt, with a soft fold and weave
     float a=n12(vL.xy*vec2(17.,9.)+vL.z*13.),b=n12(vL.zy*vec2(61.,37.)+vL.x*29.);alb*=.80+.28*a+.12*b;
@@ -399,10 +400,10 @@ rough=rough+.20*brown+.06*rubbed+.03*fine;N=bump(N,blot*.0010+rubbed*.0005,near*
   }else if(vM==21){ // hair
     float r;gCov=hairCov(vT,vC,fwidth(vT.x)*16.,r);if(gCov<.06)discard;float seed=dot(vC,vec3(311.,173.,97.)),lk=h11(floor(seed*7.));
     // Strand by strand a little lighter or darker, a warmer lock here and there, bleached towards the ends by sun and salt.
-    float fs=1.-smoothstep(.25,.9,fwidth(vT.x*16.));alb*=mix(1.,.84+.32*r,fs)*(.88+.22*lk);alb*=mix(.62,1.,smoothstep(.0,.42,vT.y));alb=mix(alb,alb*vec3(1.38,1.20,1.02)+vec3(.006,.004,.002),smoothstep(.45,1.,vT.y)*.7);
+    float fs=1.-smoothstep(.25,.9,fwidth(vT.x*16.));alb*=mix(1.,.84+.32*r,fs)*(.88+.22*lk);alb*=mix(.80,1.,smoothstep(.0,.42,vT.y));alb=mix(alb,alb*vec3(1.30,1.17,1.02)+vec3(.004,.003,.001),smoothstep(.45,1.,vT.y)*.42);
     // Each strand is round, and the lock itself is a rounded ribbon: without this it reads as cut paper.
     float across=(fract(vT.x*16.)-.5)*2.*fs+(vT.x-.5)*1.5;vec3 du=dFdx(vP)*dFdy(vT.y)-dFdy(vP)*dFdx(vT.y);float dl=length(du);if(dl>1e-9)N=normalize(N+du/dl*across*.34*sign(dFdx(vT.x)*dFdy(vT.y)-dFdy(vT.x)*dFdx(vT.y)));
-    cavity=mix(.42,1.,smoothstep(0.,.55,vT.y));
+    cavity=mix(.58,1.,smoothstep(0.,.55,vT.y));
   }else if(vM==19){ // sprays of leaves cut from a card: 0 1 hanging gum leaves, 2 pine
     float kd=floor(vT.x/16384.);vec2 q=vec2(fract(vT.x/16384.)*16384./16000.,vT.y/65535.);float d;if(sprayGap(q,kd,vP,length(uEye.xyz-vP),d))discard;
     float t2=h12(floor(vP.xz*2.3)+floor(vP.y*1.7));alb*=(.55+.75*d)*(.78+.44*t2);alb=mix(alb,alb*vec3(1.5,1.18,.72),step(.86,h12(floor(q*7.)+floor(vP.xz))));rough=.52;trans=.55;cavity=.75+.25*d;

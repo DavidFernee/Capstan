@@ -12,6 +12,19 @@ export void crane(Soup s,int lat,int lon,int rgb){
     box(s,METAL,rgb,p_add(c,-14000,42000,0),46000,1300,2600);tube(s,METAL,rgb,p_add(c,12000,42000,0),p_add(c,0,66000,0),700,700,6,false);tube(s,METAL,rgb,p_add(c,-13000,42000,0),p_add(c,0,66000,0),700,700,6,false);
     tube(s,METAL,rgb,p_add(c,0,66000,0),p_add(c,-56000,43000,0),350,350,6,false);tube(s,METAL,rgb,p_add(c,0,66000,0),p_add(c,-30000,43000,0),350,350,6,false);
 }
+// What hangs on the face of a working wharf from a to b, along its top edge: a concrete cope, timber piles behind a
+// waling to take the ships, tyres on chains, and a ladder here and there.
+export void face_of(Port p,P3 a,P3 b,int top,int seed){
+    int len=m_len(p_sub(b,a));if(len<2500){return;}P3 u=p_unit(p_sub(b,a));P3 o=p3(-u.z,0,u.x);P3 mid=p_mix(a,b,1,2);if(inland(p.sh,(mid.x+o.x*6000/16384)/1000,-(mid.z+o.z*6000/16384)/1000)>0){o=p3(-o.x,0,-o.z);}
+    List<P3> cope=new List<P3>();cope.push(p3(a.x,top-190,a.z));cope.push(p3(b.x,top-190,b.z));sweep(p.quay,MASONRY,0xA39F93,cope,260,420);
+    List<P3> wale=new List<P3>();for(int i=0;i<2;i+=1){P3 q=a;if(i==1){q=b;}wale.push(p3(q.x+o.x*300/16384,1150,q.z+o.z*300/16384));}sweep(p.deck,TIMBER,0x3F342A,wale,150,300);
+    int n=len/3200;for(int i=0;i<n;i+=1){P3 q=p_mix(a,b,i*2+1,n*2);int k=dice(seed,i);q=p_add(q,o.x*560/16384,0,o.z*560/16384);if(k<40){continue;}
+        tube(p.deck,TIMBER,shade_by(0x3B3027,80+k*50/1024),p3(q.x,-2600,q.z),p3(q.x+(k%7-3)*14,top-260+k/5,q.z),175,160,8,true);
+        if(i%6==3){P3 t=p_add(q,o.x*330/16384,0,o.z*330/16384);for(int r=0;r<8;r+=1){int c0=m_cos(r*512);int s0=m_sin(r*512);int c1=m_cos(r*512+512);int s1=m_sin(r*512+512);tube(p.steel,CLOTH,0x17181A,p3(t.x+u.x*430/16384*c0/16384,1000+430*s0/16384,t.z+u.z*430/16384*c0/16384),p3(t.x+u.x*430/16384*c1/16384,1000+430*s1/16384,t.z+u.z*430/16384*c1/16384),130,130,6,false);}}
+        if(i%14==9){for(int r=-1;r<=1;r+=2){P3 t=p_add(q,u.x*(900+r*210)/16384,0,u.z*(900+r*210)/16384);tube(p.steel,METAL,0x6A5A3A,p3(t.x,-400,t.z),p3(t.x,top+350,t.z),32,32,5,false);}
+            for(int y=0;y<8;y+=1){P3 t=p_add(q,u.x*690/16384,0,u.z*690/16384);tube(p.steel,METAL,0x6A5A3A,p3(t.x,y*300,t.z),p3(t.x+u.x*420/16384,y*300,t.z+u.z*420/16384),18,18,4,false);}}
+    }
+}
 // A wharf along coast points a to b: a sheer wall, coping, apron and hardstanding.
 export void wharf(Port p,int a,int b,int top,bool timber,bool paved){
     Shore sh=p.sh;List<int> d=new List<int>();List<int> h=new List<int>();
@@ -25,7 +38,7 @@ export void wharf(Port p,int a,int b,int top,bool timber,bool paved){
     }
     for(int i=0;i<b-a;i+=1){for(int c=0;c<w-1;c+=1){
         P3 e=v[i*w+c];P3 f=v[(i+1)*w+c];P3 g=v[(i+1)*w+c+1];P3 j=v[i*w+c+1];int len=m_min(m_len(p_sub(f,e))/10,60000);
-        if(c==0){quad(p.quay,0,MASONRY,0x6F6B62,e,f,g,j,0,0,len,9);}
+        if(c==0){quad(p.quay,0,MASONRY,0x6F6B62,e,f,g,j,0,0,len,9);if(!timber){face_of(p,j,g,top,i);}}
         else if(c==1){quad(p.deck,0,TIMBER,0x453F37,e,f,g,j,0,0,9,len);}
         else if(c==2&&timber){quad(p.deck,0,DECKING,0x8C7B62,e,f,g,j,0,0,9,9);}
         else if(c<5){quad(p.quay,0,MASONRY,0x99958A,e,f,g,j,0,0,9,9);}
