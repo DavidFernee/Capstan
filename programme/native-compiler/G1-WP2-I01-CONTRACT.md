@@ -86,22 +86,20 @@ December 2026].
 - **Cost:** fuel corresponds to the canonical CCAM lowering, not to source expressions. No
   optimisation is claimed to preserve fuel without a proof (I07).
 - **Traps:** the source map keeps each trap's operation identity and location.
-- **Exit status (CWE-681):** the `int` result of `main` is a process status in 0..255, on every
-  route [G1-C3, David, 23 December 2026]. The checker applies the rule on every route, the CCAM
-  route included: a `main` that returns a literal outside 0..255 is rejected
-  (`tests/reject/main_status_literal_300.cap`, `main_status_literal_negative.cap`,
-  `main_status_literal_large.cap`), so no route admits a program another refuses. The process
-  boundary keeps its run-time check: a value outside the range that is computed at run time stops
-  the program with status 101 and CWE-681 (`tests/runtime/main_status_256.cap`; decision 20 of
-  15 December 2026, `docs/architecture/DECISIONS-2026-12-15.md`). CCAM's `Halt(int)` carrying 64
-  bits does not exempt a route from the rule.
-
-  **Code gap, a condition of freezing I01:** the CCAM route turns the rule off today. The
-  checker's flag `main_status` (`compiler/checker.cap` line 32, applied at line 6467) is set to
-  `!direct` by the native driver (`tools/native_driver.cap` lines 236–241), so
-  `int main() { return 256; }` is accepted on the direct route and rejected on the others. The fix
-  (the flag set on every route, and the CCAM route's vector) must land before I01 v0.1.0 is
-  acknowledged as frozen (`G1-DECISION-RECORD.md` §6).
+- **Exit status (CWE-681):** no route narrows `main`'s value to a process status without the check
+  [G1-C3 reading (ii), by the design principle at David's direction, 23 December 2026]. Every route
+  that turns `main`'s `int` result into a process status (`capstan build`, `capstan run`,
+  `capstan native` on the assembler path, and every release route) applies the rule: a `main` that
+  returns a literal outside 0..255 is rejected (`tests/reject/main_status_literal_300.cap`,
+  `main_status_literal_negative.cap`, `main_status_literal_large.cap`), and a value outside the
+  range computed at run time stops the program with status 101 and CWE-681
+  (`tests/runtime/main_status_256.cap`; decision 20 of 15 December 2026). The direct CCAM route
+  (`capstan-test native --direct`, test toolchain only, G1-C5) makes no process status from `main`:
+  it reports CCAM's whole signed 64-bit `Halt(int)` value in the result record (I03) and exits 0,
+  so nothing is narrowed and the rule's subject does not arise; the checker's `main_status` flag
+  (`compiler/checker.cap` line 32, applied at line 6467) is accordingly off there
+  (`tools/native_driver.cap` lines 236–241). Silent narrowing is thus inexpressible on every route.
+  A new route that makes a process status from `main` must apply the rule.
 
 ## 5. Admission and failure priority
 
@@ -151,7 +149,7 @@ for the same input.
 | MIN literal forms | `9223372036854775808` rejected; the hexadecimal form accepted | existing for the full language: `tests/diagnostics/integer_literal_too_large.cap`; `tests/accept/const_negated_literals.cap` line 6 and `tests/runtime/const_negated_min.cap`. Missing through the scalar profile |
 | Profile rejection | each construct outside the scalar subset rejected with no artifact | partly existing: a `string` local is refused by lowering with no functions (`verification/ccam_lowering.cap` lines 1267–1288). Missing for the rest, and the lowering admits literal byte output (§10, finding 5) |
 | Snapshot integrity | a lowering stage that changes the snapshot, or reads a type outside it, fails to compile; no module but the checker can construct a snapshot | missing (needs the snapshot, a G2 obligation that blocks the G2 gate) [G1-C2, David, 23 December 2026] |
-| Exit status (CWE-681) | `main` returning a literal outside 0..255 rejected on every route, the CCAM route included; a computed value outside it stops with status 101 at the process boundary | existing for the production routes: `tests/reject/main_status_literal_300.cap`, `main_status_literal_negative.cap`, `main_status_literal_large.cap`; `tests/runtime/main_status_256.cap`. **Missing on the CCAM route**, which accepts the literal today: a condition of freezing I01 [G1-C3, David, 23 December 2026] |
+| Exit status (CWE-681) | On every process-status route, `main` returning a literal outside 0..255 is rejected and a computed value outside it stops with status 101; the direct CCAM route reports the whole signed 64-bit Halt value and makes no process status | existing: `tests/reject/main_status_literal_300.cap`, `main_status_literal_negative.cap`, `main_status_literal_large.cap`; `tests/runtime/main_status_256.cap`; the direct route's 64-bit Halt values in the I02/I03 vectors (MIN, MAX) [G1-C3 reading (ii), 23 December 2026] |
 | Loops | nested `break`, `continue` with `for` steps | missing as a dedicated scalar vector (`break` and `continue` in one `while`: `verification/ccam_lowering.cap` lines 1342–1373) |
 
 ## 8. Proof relation

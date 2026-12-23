@@ -445,6 +445,15 @@ inside the code. No such validator exists. The one in-logic statement about emit
 the re-proof of theorems 4 to 6 for the final code shape, so that the validator is written once,
 against the encodings that shape uses (decision Q5, §13).
 
+### 5.5a The driver runs the validator of record [G1-C13, by the design principle, 23 December 2026]
+
+`tools/native_check.cap` is the validator of record for every native image, and the driver runs it
+before publishing any native image: no image it has not validated can be published, whatever route
+produced it. Today `bin/capstan` never runs it (re-grounding R4); until it does, that is a code gap
+which, with the fixed-address emitter (G1-C6), blocks the native backend from the default and
+release routes. Train 4's post-link check (`tools/aslr_dep_check.py`) and the start-up check are
+additional layers, not substitutes for it.
+
 ### 5.6 What a v0.1.0 validator of record adds or changes for static-pie [G1-C6, David, 23 December 2026]
 
 None of these is implemented. `tools/aslr_dep_check.py` (train 4) checks a subset of them for its

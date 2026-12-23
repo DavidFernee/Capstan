@@ -143,7 +143,7 @@ it is a G2 obligation that blocks the G2 gate.
 | D-G1-5 | Keep both source-ceiling layers, the tighter applying | David, 6 December 2026 |
 | D-G1-6 | First frozen target Linux x86-64 SysV static ELF; file type settled by G1-C6 (static-pie) | David, 6 December 2026; G1-C6, 23 December 2026 |
 | G1-C1 to G1-C11 | As §3 | David, 23 December 2026 |
-| G1-C12, G1-C13 | As §3 | Awaiting David |
+| G1-C3 revised to reading (ii); G1-C12 withdrawn; G1-C13 accepted | By the design principle, at David's direction (§4) | 23 December 2026 |
 
 **Versioned deferrals and G2 obligations.** X04 is deferred to **I04 v0.2.0** (the I04-PA
 extension); X11 to **I05 v0.2.0** (the observer model and relational property). The open parts of
@@ -167,7 +167,7 @@ To be completed by David (or an outside reviewer he engages for an interface):
 
 | Item | Decision / acknowledgement | By | Date |
 |---|---|---|---|
-| G1-C12, G1-C13 | | | |
+| G1-C3 (revised), G1-C12, G1-C13 | David directed that these be answered by the design principle (every vulnerability inexpressible: "I think you can answer them with the design principle!"). Applied: **G1-C3 reading (ii)**: the 0..255 rule binds every route that turns `main`'s value into a process status, and none narrows without the check; the direct route makes no process status, keeps CCAM's full signed 64-bit Halt value and is a test-toolchain evidence route only (G1-C5); silent narrowing (CWE-681) is inexpressible on every route. **G1-C12 withdrawn** (it followed only from reading (i)). **G1-C13 accepted**: `native_check` is the validator of record and the driver runs it before publishing any native image; until it does, that gap blocks the native backend's default and release routes | David (by the principle), applied by the review session | 23 December 2026 |
 | G1-C1 to G1-C11 | Decided as recommended in §3 (in his conversation with the review session: "Yes, OK to proceed", after the recommendations were revised under the design principle) | David | 23 December 2026 |
 | I01–I07 frozen at v0.1.0 | | | |
 | G1 accepted | | | |
@@ -186,7 +186,7 @@ to the repository. Triage:
 | B01 Decisions not yet in the contracts | Done after the reviewed head: `3a988b50` writes G1-C1 to G1-C11 into all seven contracts, each change marked; for the second review |
 | B02 Build matrix not run on the candidate | Open: train 4's full run (Ubuntu GCC and Clang, macOS Clang, CodeQL, formal verification) on its exact head, recorded in `G1-BUILD-READINESS.md`; condition of every freeze (§6) |
 | B03 Ledger not final | §3a consolidates D-G1-1 to D-G1-6 and G1-C1 to G1-C13, gives each deferral its version and each G2 obligation its interface version, and names the acknowledging roles; the ledger records G1-C8 |
-| B04 I01 exit status on the direct CCAM route | Open, for David: GPT asks that the fix keep CCAM's signed 64-bit result. That sharpens G1-C3 and G1-C12 (§3, G1-C3 revised); the code change follows his answer |
+| B04 I01 exit status on the direct CCAM route | Settled by G1-C3 reading (ii) (§4): the direct route keeps the signed 64-bit Halt value and makes no process status; `tools/native_driver.cap` is consistent with it, and I01 states which routes are process-status routes. The I01 condition in §6 changes accordingly |
 | H01 Start-up jump target not validated | Fixed in train 4 (#1185): `verify` checks that the jump lands in the program before the check and not in padding, `wrap` refuses an already wrapped image (I06 N16), with negative controls in `tests/unit/ccam_startup_verify.py` |
 | H02 #871 stale | Agreed and already so recorded (G1-C7): not cited as current evidence; re-pin, re-prove and a freshness check on every change are G2 obligations |
 | H03 Descriptor 3, record against launcher | G2 obligation with X07 (G1-C5), landing in I03 and I05 v0.2.0 |
@@ -215,7 +215,7 @@ run. No interface is frozen by this record until then.
 | Interface | Conditions | Decision |
 | --- | --- | --- |
 | I02 | none beyond the three above | G1-C1 |
-| I01 | (a) The exit-status rule holds on the CCAM route: the code fix is merged to `main`, so that the checker's `main_status` is applied on every route (`tools/native_driver.cap` lines 236–241 no longer turn it off for `--direct`), with a vector showing `int main() { return 256; }` rejected on the CCAM route as on the others (`G1-WP2-I01-CONTRACT.md` §4, §7). (b) I02 is frozen with or before it, since the scalar subset lowers to I02 v0.1.0 | G1-C1, G1-C3 |
+| I01 | I02 is frozen with or before it, since the scalar subset lowers to I02 v0.1.0. (The exit-status condition is withdrawn: by G1-C3 reading (ii) the direct route makes no process status, and every process-status route already applies the rule.) | G1-C1, G1-C3 |
 | I03 | (a) Integration train 4 is merged to `main`, because §4.2, §7 and §8 describe its platform prologue and status 104 (G1-C4); the contract's train 4 citations are re-checked against `main` after the merge. (b) I02 is frozen with or before it | G1-C4, G1-C5 |
 | I04 | none beyond the three above | G1-C9, G1-C10 |
 | I05 | Integration train 4 is merged to `main`, because §4.2, §5.2 and §10 describe its platform prologue (G1-C4); the citations are re-checked after the merge | G1-C4, G1-C11 |
