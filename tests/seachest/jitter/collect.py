@@ -55,7 +55,8 @@ def run(exe, n):
 # position-independent code and no sibling-call optimisation, which all change the code the walk
 # runs), and the program runs at all: one linked any other way refuses to (static-pie against musl
 # on Linux, the hardened runtime on macOS). The C compiler given names the compiler under it (CC).
-CAPSTAN_LINK = os.path.join(ROOT, "tools", "capstan-cc")
+# CAPSTAN_TEST_LINK (tests/coverage.py) names a linker that itself goes through tools/capstan-cc.
+CAPSTAN_LINK = os.environ.get("CAPSTAN_TEST_LINK") or os.path.join(ROOT, "tools", "capstan-cc")
 C_FLAGS = ["-O2", "-std=gnu11", "-w"]
 
 
