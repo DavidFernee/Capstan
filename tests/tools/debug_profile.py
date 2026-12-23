@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import os
 import platform
+import plistlib
 import shlex
 import shutil
 import subprocess
@@ -222,6 +223,56 @@ def main() -> int:
                         failures.append(f"debug of a -static -no-pie C program: status {r.returncode}, expected a refusal before it starts: {r.stderr[-300:]}")
                     else:
                         passed += 1
+        # Decision 15: get-task-allow is for `capstan debug` builds on macOS only. The entitlements
+        # file grants exactly that; bin/capstan names it once, in the debug and profile command;
+        # and on macOS a `capstan build` output does not carry it while a debug build runs under lldb.
+        ent = ROOT / "tools" / "debug-entitlements.plist"
+        try:
+            granted = plistlib.loads(ent.read_bytes())
+        except (OSError, plistlib.InvalidFileException) as e:
+            granted = f"unreadable: {e}"
+        driver = (ROOT / "bin" / "capstan").read_text()
+        case = driver[driver.index("  debug|profile)"):driver.index("  check)")]
+        if granted != {"com.apple.security.get-task-allow": True}:
+            failures.append(f"tools/debug-entitlements.plist grants {granted}, expected only get-task-allow")
+        elif driver.count("debug-entitlements.plist") != 1 or "debug-entitlements.plist" not in case:
+            failures.append("bin/capstan must name tools/debug-entitlements.plist once, in the debug command only")
+        else:
+            passed += 1
+        if platform.system() == "Darwin" and shutil.which("codesign"):
+            built = tmp / "built-mac"
+            r = capstan("build", "-o", str(built), str(tools_dir / "debug_target.cap"))
+            shown = subprocess.run(["codesign", "-d", "--entitlements", "-", str(built)], capture_output=True, text=True)
+            if r.returncode != 0 or not built.exists():
+                failures.append(f"capstan build on macOS failed: {r.stderr.strip()[-300:]}")
+            elif "get-task-allow" in shown.stdout + shown.stderr:
+                failures.append("a capstan build output carries get-task-allow; only capstan debug builds may")
+            else:
+                passed += 1
+                # Signed by hand with entitlements: get-task-allow passes the check only as a debug
+                # build; an entitlement that switches a protection off never does.
+                check = ROOT / "tools" / "aslr_dep_check.py"
+                bad_ent = tmp / "bad.plist"
+                bad_ent.write_bytes(plistlib.dumps({"com.apple.security.get-task-allow": True,
+                                                    "com.apple.security.cs.allow-unsigned-executable-memory": True}))
+                for ents, flag, accept in ((ent, [], False), (ent, ["--debug-build"], True), (bad_ent, ["--debug-build"], False)):
+                    signed = tmp / "signed"
+                    signed.write_bytes(built.read_bytes())
+                    signed.chmod(0o755)
+                    sg = subprocess.run(["codesign", "-s", "-", "-o", "runtime", "--entitlements", str(ents), "-f", str(signed)],
+                                        capture_output=True, text=True)
+                    r = subprocess.run([sys.executable, "-I", "-S", str(check), *flag, str(signed)], capture_output=True, text=True)
+                    if sg.returncode != 0 or (r.returncode == 0) != accept:
+                        failures.append(f"aslr_dep_check {' '.join(flag)} on a build signed with {ents.name}: status {r.returncode} "
+                                        f"(codesign {sg.returncode}): {(r.stderr + sg.stderr).strip()[-300:]}")
+                    else:
+                        passed += 1
+            if shutil.which("lldb"):
+                r = capstan("debug", "--batch", str(tools_dir / "debug_target.cap"), "--", str(tmp), "x")
+                if r.returncode != 3 or "directory: none" not in r.stdout + r.stderr:
+                    failures.append(f"capstan debug --batch under lldb on macOS: status {r.returncode}: {(r.stdout + r.stderr)[-600:]}")
+                else:
+                    passed += 1
         if not shutil.which("perf"):
             notes.append("skip  profile under perf: perf is not installed (the command line is checked above)")
 
