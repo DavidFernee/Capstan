@@ -24,9 +24,10 @@ int main(){
         List<int> q=new List<int>();for(int i=0;i<3;i+=1){int x=-1000;int y=-1000;if(i==1){x=3000;}if(i==2){y=3000;}q.push(real(x));q.push(real(y));q.push(0);q.push(real(1000));}int sheet=buffer(g,48);upload(g,sheet,q);constants(g,FRAGMENT,cam);
         always(g);use_shader(g,VERTEX,shader(g,VERTEX,sheet_of()));use_shader(g,FRAGMENT,shader(g,FRAGMENT,air_and_water()));layout(g,sheet,1);draw(g,3);
         depth_states(g);see_through(g);fleet_(g,hold,t,s,at_,cam,bones,0,2,false);fleet_(g,hold,t,s,at_,cam,bones,0,2,true);int pic=picture_for(g,RGBA8,w,h,0);resolve(g,many,pic,RGBA8,w,h);
-        List<Tainted> px=read_back(g,pic,w,h);if(g.status!=0){println($"status {g.status}");return 3;}Pixmap pm=new_pixmap(w,h);int at2=0;int c4=0;int nb=0;
-        for(int i=0;i<px.len();i+=1){Tainted y=px[i];for(int j=0;j<y.len();j+=1){int b=y.at(j)&255;c4=(c4<<8)|b;nb+=1;if(nb==4){pm.px[at2]=(255<<24)|(c4>>8);at2+=1;nb=0;c4=0;}}}
-        if(png_write(dir,"voyage.png",pm)){return 0;}return 4;
+        List<Tainted> px=read_back(g,pic,w,h);if(g.status!=0){println($"status {g.status}");return 3;}int rows=m_min(h,4194000/(w*4+1));Pixmap pm=new_pixmap(w,rows);int at2=0;int c4=0;int nb=0;int part=0;int left=h; // a picture too tall for one file is cut into strips, voyage.png, voyage1.png ...
+        for(int i=0;i<px.len();i+=1){Tainted y=px[i];for(int j=0;j<y.len();j+=1){int b=y.at(j)&255;c4=(c4<<8)|b;nb+=1;if(nb==4){pm.px[at2]=(255<<24)|(c4>>8);at2+=1;nb=0;c4=0;
+            if(at2==w*rows){bool ok=false;if(part==0){ok=png_write(dir,"voyage.png",pm);}if(part==1){ok=png_write(dir,"voyage1.png",pm);}if(part==2){ok=png_write(dir,"voyage2.png",pm);}if(!ok){return 4;}part+=1;left-=rows;at2=0;if(left>0){rows=m_min(rows,left);pm=new_pixmap(w,rows);}}}}}
+        return 0;
     }return 2;}
     return 1;
 }

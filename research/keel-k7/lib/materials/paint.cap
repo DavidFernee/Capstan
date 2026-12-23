@@ -71,10 +71,37 @@ int star(Shade s,int place,int n){
         int here=s.least(s.by(out,m_sin(half_)*1000/m_cos(half_)),side);int past=s.sub(s.by(s.plus(out,-1000),by_),s.by(side,bx-1000));sum=s.high(sum,s.mul(here,s.below(past,s.num(0))));}
     return s.x(sum);
 }
-// Flags. 0 the Red Ensign, 1 the City of Melbourne (its cross alone as yet, without crown or charges), 2 the Australian National Flag, 3 the Aboriginal flag, designed by Harold Thomas, 4 the State of Victoria (its stars alone as yet, without the crown).
+// ---- shapes for flags. A shape is a distance: below nothing inside it, above nothing outside. ----
+int inside(Shade s,int d,int e){return s.less(s.smooth(s.num(0),e,d));}
+int oblong(Shade s,int x,int y,int cx,int cy,int hx,int hy){return s.high(s.plus(s.abs(s.plus(x,-cx)),-hx),s.plus(s.abs(s.plus(y,-cy)),-hy));}   // thousandths
+int blot(Shade s,int x,int y,int cx,int cy,int kx,int ky,int r){return s.plus(s.length(s.vec(s.by(s.plus(x,-cx),kx),s.by(s.plus(y,-cy),ky),s.num(0),s.num(0))),-r);}
+// A royal crown, about .15 wide: jewelled band, points, arches, cap and cross. x, y from its middle, up being up.
+int crowned(Shade s,int c,int x,int y,int e){
+    int band=inside(s,oblong(s,x,y,0,-48,62,13),e);int tooth=s.by(s.abs(s.plus(s.fract(s.plus(s.by(x,32258),500)),-500)),68);int teeth=inside(s,s.high(s.plus(s.abs(x),-62),s.high(s.plus(s.neg(y),-36),s.sub(s.plus(y,12),tooth))),e);
+    int top=s.least(y,s.m(-20));int round=s.length(s.vec(x,s.by(s.plus(y,20),1050),s.num(0),s.num(0)));int arch=s.mul(inside(s,s.plus(s.abs(s.plus(round,-56)),-7),e),top);arch=s.high(arch,inside(s,oblong(s,x,y,0,10,7,30),e));
+    int orb=s.high(inside(s,blot(s,x,y,0,46,1000,1000,11),e),inside(s,s.low(oblong(s,x,y,0,66,4,15),oblong(s,x,y,0,69,12,4)),e));int cap=s.mul(inside(s,s.plus(round,-50),e),top);
+    int o=s.mix(c,s.num4(200000,6000,50000,0),cap);o=s.mix(o,s.num4(720000,440000,50000,0),s.high(s.high(band,teeth),s.high(arch,orb)));
+    int gx=s.by(s.plus(s.fract(s.plus(s.by(x,40000),500)),-500),25);int gem=inside(s,s.plus(s.length(s.vec(gx,s.plus(y,48),s.num(0),s.num(0))),-5),e);return s.mix(o,s.num4(20000,50000,300000,0),s.mul(gem,s.below(s.abs(x),s.m(55))));
+}
+// The City of Melbourne: a red cross on white with the crown at its middle; fleece, bull, whale and ship. Simplified.
+int melbourne_flag(Shade s,int ux,int uy,int red,int white){
+    int city=s.high(s.below(s.abs(s.plus(ux,-500)),s.m(55)),s.below(s.abs(s.plus(uy,-500)),s.m(85)));int e=s.plus(s.by(s.width(uy),1500),2);int c=s.mix(white,red,city);c=crowned(s,c,s.by(s.plus(ux,-500),1550),s.neg(s.plus(uy,-500)),e);int e2=s.by(e,6667);int out=s.variable(c);
+    int left=s.below(ux,s.m(500));int top=s.below(uy,s.m(500));int x=s.by(s.sub(ux,s.mix(s.m(778),s.m(222),left)),10333);int y=s.neg(s.by(s.sub(uy,s.mix(s.m(795),s.m(205),top)),6667));int near=s.below(s.high(s.abs(x),s.abs(y)),s.m(1150));
+    s.when(s.mul(left,top));int wool=s.by(s.mul(s.sin(s.by(x,18000)),s.sin(s.by(y,17000))),50);int b=s.low(blot(s,x,y,0,-150,950,1500,620),blot(s,x,y,-620,-420,1000,900,200));b=s.low(b,oblong(s,s.abs(x),y,420,-620,60,280));b=s.low(b,oblong(s,x,y,0,500,30,280));
+    s.set(out,s.mix(out,s.num4(620000,360000,40000,0),s.mul(inside(s,s.add(b,wool),e2),near)));s.done();
+    s.when(s.mul(s.less(left),top));int hill=blot(s,x,y,0,-1450,750,1000,800);s.set(out,s.mix(out,s.num4(50000,160000,40000,0),inside(s,hill,e2)));b=s.low(s.plus(oblong(s,x,y,50,100,600,270),-50),blot(s,x,y,-720,300,1000,1000,200));b=s.low(b,oblong(s,x,y,-740,520,240,30));
+    int leg=s.abs(s.plus(s.abs(s.plus(s.abs(s.plus(x,-50)),-440)),-100));b=s.low(b,s.high(s.plus(leg,-45),s.plus(s.abs(s.plus(y,380)),-300)));s.set(out,s.mix(out,s.m(20),s.mul(inside(s,b,e2),near)));s.done();
+    int wave=s.mul(inside(s,s.plus(s.abs(s.add(s.plus(y,460),s.by(s.sin(s.by(x,13000)),50))),-45),e2),s.below(s.abs(x),s.m(1000)));
+    s.when(s.mul(left,s.less(top)));b=s.low(blot(s,x,y,-50,-120,620,1450,440),blot(s,x,y,780,220,900,1000,240));b=s.low(b,s.high(s.plus(s.abs(s.sub(s.plus(s.abs(s.plus(x,420)),-100),s.by(s.plus(y,-400),120))),-30),s.plus(s.abs(s.plus(y,-550)),-240)));
+    s.set(out,s.mix(s.mix(out,s.num4(40000,120000,320000,0),wave),s.m(20),s.mul(inside(s,b,e2),near)));s.done();
+    s.when(s.mul(s.less(left),s.less(top)));b=oblong(s,x,y,0,-520,800,130);int sails=s.m(9000);for(int i=-1;i<=1;i+=1){b=s.low(b,oblong(s,x,y,i*480,180,25,620));sails=s.low(sails,s.low(oblong(s,x,y,i*480,470,200,200),oblong(s,x,y,i*480,-70,250,200)));}
+    s.set(out,s.mix(s.mix(out,s.num4(400000,380000,330000,0),inside(s,sails,e2)),s.m(20),s.mul(inside(s,b,e2),near)));int sea_=s.mul(inside(s,s.plus(s.abs(s.add(s.plus(y,740),s.by(s.sin(s.by(x,13000)),50))),-45),e2),s.below(s.abs(x),s.m(1000)));s.set(out,s.mix(out,s.num4(40000,120000,320000,0),sea_));s.done();
+    return out;
+}
+// Flags. 0 the Red Ensign, 1 the City of Melbourne, 2 the Australian National Flag, 3 the Aboriginal flag, designed by Harold Thomas, 4 the State of Victoria.
 export void paint_flag(Shade s,Surface k){
     int u=s.mul(k.uv,s.inv(s.m(65535000)));int ux=s.x(u);int uy=s.y(u);int id=s.by(s.z(k.col),255000);int red=s.num4(600000,12000,30000,0);int blue=s.num4(6000,22000,120000,0);int white=s.num4(800000,790000,750000,0);
-    int city=s.high(s.below(s.abs(s.plus(ux,-500)),s.m(55)),s.below(s.abs(s.plus(uy,-500)),s.m(85)));int melbourne=s.mix(white,red,city);
+    int melbourne=melbourne_flag(s,ux,uy,red,white);
     int field=s.mix(red,blue,s.least(id,s.m(1500)));
     // The Union in the upper corner: two saltires under a cross.
     int px=s.by(s.plus(s.by(ux,2000),-500),2000);int py=s.plus(s.by(uy,2000),-500);int d1=s.abs(s.sub(s.by(px,447),s.by(py,894)));int d2=s.abs(s.add(s.by(px,447),s.by(py,894)));int d=s.low(d1,d2);int c=s.low(s.abs(px),s.abs(py));
@@ -85,7 +112,7 @@ export void paint_flag(Shade s,Surface k){
     int ensign=s.mix(s.mix(field,white,stars),jack,s.mul(s.below(ux,s.m(500)),s.below(uy,s.m(500))));
     int vic=s.num(0);List<int> va=new List<int>();va.push(1500);va.push(-875);va.push(80);va.push(8);va.push(1285);va.push(-560);va.push(78);va.push(7);va.push(1500);va.push(-395);va.push(76);va.push(7);va.push(1700);va.push(-480);va.push(72);va.push(6);va.push(1590);va.push(-650);va.push(48);va.push(5);
     for(int i=0;i<5;i+=1){int q=s.mul(s.add(v,s.num4(-va[i*4]*1000,-va[i*4+1]*1000,0,0)),s.num(1000000000/va[i*4+2]));vic=s.high(vic,star(s,q,va[i*4+3]));}
-    stars=s.mix(stars,vic,s.least(id,s.m(3500)));ensign=s.mix(s.mix(field,white,stars),jack,s.mul(s.below(ux,s.m(500)),s.below(uy,s.m(500))));
+    stars=s.mix(stars,vic,s.least(id,s.m(3500)));int plain=s.mix(field,white,stars);int crown_=crowned(s,plain,s.by(s.plus(s.by(ux,2000),-1500),870),s.by(s.neg(s.plus(uy,-200)),870),s.plus(s.by(s.width(uy),1500),2));plain=s.mix(plain,crown_,s.least(id,s.m(3500)));ensign=s.mix(plain,jack,s.mul(s.below(ux,s.m(500)),s.below(uy,s.m(500))));
     int ring=s.length(s.mul(s.sub(s.part(u,"xyxx"),s.num4(500000,500000,0,0)),s.num4(1500000,1000000,0,0)));int country=s.mix(s.mix(s.m(4),red,s.least(uy,s.m(500))),s.num4(880000,600000,12000,0),s.below(ring,s.m(300)));ensign=s.mix(ensign,country,s.mul(s.least(id,s.m(2500)),s.below(id,s.m(3500))));
     s.set(k.alb,s.mix(ensign,melbourne,s.below(s.abs(s.plus(id,-1000)),s.m(500))));s.set(k.rough,s.m(800));s.set(k.through,s.m(350));
 }

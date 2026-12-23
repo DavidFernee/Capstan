@@ -65,7 +65,7 @@ By size, the source is 420 KB of Capstan (which includes the shoreline table), 8
 
 It is a trial. It borrows `host_display()` to open the socket; [GPU-CAPABILITY.md](GPU-CAPABILITY.md) proposes a permission of its own, which needs a decision before anything ships. It has been run only on a software driver on Linux.
 
-Still behind the C renderer: clouds are a flat layer, not volumes; the sea is flat with painted waves, so nothing rises and falls on it; hair does not move in the wind; the crown and charges are missing from the City of Melbourne and Victorian flags; containers, ship's steel, the bell's brass and the fine wear on boots and faces are plainer; and there is no glow round bright things.
+Still behind the C renderer: clouds are a flat layer, not volumes; the sea is flat with painted waves, so nothing rises and falls on it; hair does not move in the wind; containers, ship's steel, the bell's brass and the fine wear on boots and faces are plainer; and there is no glow round bright things.
 
 ## The film and its sound
 
