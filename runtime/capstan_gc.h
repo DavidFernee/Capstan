@@ -45,6 +45,16 @@
  *   CAPSTAN_GC_GEN_VERIFY=1  after every minor mark, run a full mark from the same
  *                         roots and stop (CWE-416) if the minor would free an
  *                         object the full mark reaches
+ *   CAPSTAN_GC_VERIFY=1   quarantine every freed block: it is never reused, it is filled
+ *                         with CAP_GC_POISON (a secret one with zeros, as it is wiped),
+ *                         and every collection, and the program's normal exit, stop
+ *                         (CWE-416) if any quarantined block has changed: a write after
+ *                         free. With CAPSTAN_GC_STRESS, the collections it forces check
+ *                         only when the quarantine has doubled since the last check, so
+ *                         the cost stays linear (cap_gc_quarantine_due). A read after free reads the poison instead of a reused
+ *                         block, so the program's output shows it. As the native
+ *                         runtime's CAPSTAN_GC_VERIFY (lib/native/rt.cap); the test suite
+ *                         runs the program corpus with it (tests/run.sh, "sanitizers").
  */
 #ifndef CAPSTAN_GC_H
 #define CAPSTAN_GC_H
@@ -59,6 +69,10 @@
 #include <pthread.h>
 #include <signal.h>
 #include <unistd.h>
+#if defined(__linux__)
+#include <sys/resource.h>
+#include <sys/syscall.h>
+#endif
 #include <sys/mman.h>
 #if !defined(MAP_ANONYMOUS) && defined(MAP_ANON)
 #define MAP_ANONYMOUS MAP_ANON
@@ -166,6 +180,7 @@ typedef struct CapPage {
     int any_dirty;           /* some card of this page is set */
     uint32_t *free_slots;       /* out-of-line indices for secret pages */
     uint32_t free_count, free_cap;
+    uint8_t *quar;           /* CAPSTAN_GC_VERIFY: the slots freed and quarantined (never reused) */
 } CapPage;
 
 typedef struct { char *base; size_t size, alloc_size; int atomic, mark, dirty; } CapLarge;
@@ -192,6 +207,11 @@ typedef struct CapHeap {
     int gen;                       /* 0: every collection is full (CAPSTAN_GC_GEN=0) */
     int gen_verify;                /* CAPSTAN_GC_GEN_VERIFY=1 */
     int barriered;                 /* the program was generated with write barriers (cap_gc_init_barriered) */
+    int quarantine;                /* CAPSTAN_GC_VERIFY=1: freed blocks are poisoned and never reused */
+    CapLarge *qlarge; size_t nqlarge, capqlarge;   /* the quarantined large objects */
+    size_t qbytes;                 /* CAPSTAN_GC_VERIFY: bytes quarantined so far (they only grow) */
+    size_t qchecked;               /* qbytes when the quarantine was last checked in full */
+    int stress_forced;             /* the collection running was forced by CAPSTAN_GC_STRESS */
     size_t minors_since_full, minor_total, full_total, live_at_full;
     size_t heap_at_full;           /* cap_gc.heap (pages and large objects) after the last full collection */
     const void *wb_last;           /* the address logged last; cleared whenever the log is emptied */
@@ -438,6 +458,56 @@ static size_t cap_gc_physical_heap_limit(size_t physical_pages, size_t page_size
     return limit ? limit : CAP_MAX_LEN;
 }
 
+/* CAPSTAN_GC_VERIFY: the byte every quarantined block holds. Not the address of anything the
+   collector manages (every heap address has its top bits clear), so a quarantined block never
+   keeps an object alive if it is scanned. */
+#define CAP_GC_POISON 0xDB
+
+static int cap_gc_poisoned(const unsigned char *p, size_t n, unsigned char want) {
+    for (size_t i = 0; i < n; i++) if (p[i] != want) return 0;
+    return 1;
+}
+
+/* Every quarantined block still holds what it was left with, or stop: a block was written
+   after it was freed. */
+static void cap_gc_quarantine_check(void) {
+    for (size_t i = 0; i < cap_gc.npages; i++) {
+        CapPage *pg = cap_gc.pages[i];
+        if (!pg->quar) continue;
+        unsigned char want = pg->atomic == 2 ? 0 : CAP_GC_POISON;
+        for (uint32_t j = 0; j < pg->nobj; j++)
+            if (pg->quar[j] && !cap_gc_poisoned((unsigned char *)pg->base + (size_t)j * pg->objsize, pg->objsize, want))
+                cap_panic("a freed block was written after it was freed (CAPSTAN_GC_VERIFY)", "CWE-416", 0);
+    }
+    for (size_t i = 0; i < cap_gc.nqlarge; i++)
+        if (!cap_gc_poisoned((unsigned char *)cap_gc.qlarge[i].base, cap_gc.qlarge[i].alloc_size, CAP_GC_POISON))
+            cap_panic("a freed block was written after it was freed (CAPSTAN_GC_VERIFY)", "CWE-416", 0);
+}
+
+static void cap_gc_quarantine_exit(void) { cap_gc_quarantine_check(); }
+
+/* Whether this collection checks the quarantine in full (cap_gc_quarantine_check, which reads
+   every byte of every quarantined block). Every collection does, except those CAPSTAN_GC_STRESS
+   forces: collecting at every allocation and reading the whole quarantine each time would cost
+   time quadratic in the bytes the program frees (158 s instead of 2 s for
+   tests/accept/fast_hash_unrelated_locals.cap, #1171). A stress-forced collection checks it only
+   once the bytes quarantined since the last full check (qbytes - qchecked) are at least the bytes
+   that check read (qchecked), so the quarantine doubles between such checks and the total work of
+   all of them is at most twice the bytes ever quarantined: linear.
+
+   The guarantee that remains: a write to a quarantined block is detected (stop, CWE-416) before
+   the program exits normally, by the check at exit (cap_gc_quarantine_exit), and at the latest by
+   the first full check after the write: the next collection that is not forced by
+   CAPSTAN_GC_STRESS (one the threshold, the heap limit or a caller starts), or, among the forced
+   ones, the next one at which the quarantine has doubled since the last full check. Without
+   CAPSTAN_GC_STRESS nothing changes: every collection checks in full, as before. Every block is
+   still poisoned when it is quarantined and never reused, so a read after free still reads the
+   poison at once, whatever the schedule. */
+static int cap_gc_quarantine_due(const CapHeap *h) {
+    if (!h->stress_forced) return 1;
+    return h->qbytes > h->qchecked && h->qbytes - h->qchecked >= h->qchecked;
+}
+
 static void cap_gc_init(void) {
     if (cap_gc.inited) return;
     cap_gc.inited = 1;
@@ -467,6 +537,13 @@ static void cap_gc_init(void) {
         if ((gv[0] != '0' && gv[0] != '1') || gv[1] != '\0')
             cap_panic("invalid CAPSTAN_GC_GEN_VERIFY value (0 or 1)", "CWE-20", 0);
         cap_gc.gen_verify = gv[0] == '1';
+    }
+    const char *qv = getenv("CAPSTAN_GC_VERIFY");
+    if (qv) {
+        if ((qv[0] != '0' && qv[0] != '1') || qv[1] != '\0')
+            cap_panic("invalid CAPSTAN_GC_VERIFY value (0 or 1)", "CWE-20", 0);
+        cap_gc.quarantine = qv[0] == '1';
+        if (cap_gc.quarantine) atexit(cap_gc_quarantine_exit);
     }
     const char *mh = getenv("CAPSTAN_MAX_HEAP");
     if (mh) {
@@ -498,6 +575,22 @@ static void cap_gc_init(void) {
     if (pthread_getattr_np(pthread_self(), &attr) == 0) {
         int stack_result = pthread_attr_getstack(&attr, &addr, &size);
         pthread_attr_destroy(&attr);
+#if !defined(__GLIBC__)
+        /* musl (the static-pie programs bin/capstan builds, decision 9) reports for the main
+           thread only the part of its stack mapped so far, not the RLIMIT_STACK extent the kernel
+           lets it grow to as glibc does; the guard would then sit inside the stack's reach, and
+           deep recursion would meet it as an invalid access instead of the CWE-674 check. The
+           main thread's stack is therefore taken to reach RLIMIT_STACK below its top, as glibc
+           reports it. */
+        if (stack_result == 0 && (pid_t)syscall(SYS_gettid) == getpid()) {
+            struct rlimit rl;
+            if (getrlimit(RLIMIT_STACK, &rl) == 0 && rl.rlim_cur != RLIM_INFINITY && rl.rlim_cur > size &&
+                rl.rlim_cur <= ((rlim_t)1 << 40) && (uintptr_t)addr + size >= rl.rlim_cur) {
+                addr = (void *)((uintptr_t)addr + size - rl.rlim_cur);
+                size = rl.rlim_cur;
+            }
+        }
+#endif
         if (stack_result == 0) {
             uintptr_t stack_low, stack_high;
             if (!cap_gc_stack_bounds((uintptr_t)addr, size, &stack_low, &stack_high))
@@ -686,6 +779,8 @@ static void cap_gc_format_page(CapPage *pg, int atomic, int cls) {
         memset(pg->dirty, 0, nobj);
     }
     pg->any_dirty = 0;
+    if (pg->quar) { free(pg->quar); pg->quar = NULL; }
+    if (cap_gc.quarantine) pg->quar = (uint8_t *)cap_gc_meta(nobj);
     if (pg->free_slots && (atomic != 2 || pg->free_cap != nobj)) {
         free(pg->free_slots);
         pg->free_slots = NULL;
@@ -1192,6 +1287,10 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
     }
 
     /* sweep */
+    if (cap_gc.quarantine && cap_gc_quarantine_due(h)) {
+        cap_gc_quarantine_check();
+        h->qchecked = h->qbytes;
+    }
     size_t live = 0;
     for (int a = 0; a < CAP_KINDS; a++) for (int c = 0; c < CAP_NCLASS; c++) cap_gc.freelist[a][c] = NULL;
     /* Pages left empty are kept, up to a reserve, for the next allocations; the
@@ -1218,6 +1317,18 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
         for (uint32_t j = pg->nobj; j-- > 0;) {
             if (pg->mark[j]) {
                 live = cap_gc_checked_add(live, pg->objsize);
+                any = 1;
+            } else if (pg->quar && (pg->alloc[j] || pg->quar[j])) {
+                /* CAPSTAN_GC_VERIFY: freed now or before, quarantined: never reused, so the
+                   page is never empty, and its contents are checked at every collection. */
+                char *slot = pg->base + (size_t)j * pg->objsize;
+                if (pg->alloc[j]) {
+                    if (pg->atomic == 2) cap_gc_wipe(slot, pg->objsize);
+                    else memset(slot, CAP_GC_POISON, pg->objsize);
+                    pg->alloc[j] = 0;
+                    pg->quar[j] = 1;
+                    cap_gc.qbytes = cap_gc_saturating_add(cap_gc.qbytes, pg->objsize);
+                }
                 any = 1;
             } else if (pg->atomic == 2) {
                 if (pg->alloc[j])
@@ -1282,6 +1393,20 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
 #endif
                 if (munmap(l.base, l.alloc_size) != 0)
                     cap_panic("unable to release wiped secret mapping", "CWE-244", 0);
+            } else if (cap_gc.quarantine) {
+                /* CAPSTAN_GC_VERIFY: poisoned and kept, never freed, still counted in the heap. */
+                memset(l.base, CAP_GC_POISON, l.alloc_size);
+                if (cap_gc.nqlarge == cap_gc.capqlarge) {
+                    size_t nc = cap_gc.capqlarge ? cap_gc_checked_mul(cap_gc.capqlarge, 2) : 16;
+                    CapLarge *nq = (CapLarge *)cap_gc_meta_array(nc, sizeof(CapLarge));
+                    if (cap_gc.nqlarge) memcpy(nq, cap_gc.qlarge, cap_gc.nqlarge * sizeof(CapLarge));
+                    free(cap_gc.qlarge);
+                    cap_gc.qlarge = nq;
+                    cap_gc.capqlarge = nc;
+                }
+                cap_gc.qlarge[cap_gc.nqlarge++] = l;
+                cap_gc.qbytes = cap_gc_saturating_add(cap_gc.qbytes, l.alloc_size);
+                continue;
             } else {
                 cap_gc_clear(l.base, l.alloc_size);
                 free(l.base);
@@ -1427,7 +1552,12 @@ static inline void *cap_gc_alloc_body(size_t n, int atomic) {
     cap_gc.since = cap_gc_saturating_add(cap_gc.since, n);
     cap_gc.total = cap_gc_saturating_add(cap_gc.total, n);
     if (cap_gc.stress > 0) {
-        if (++cap_gc.stress_count >= cap_gc.stress) { cap_gc.stress_count = 0; cap_gc_collect_kind(0); }
+        if (++cap_gc.stress_count >= cap_gc.stress) {
+            cap_gc.stress_count = 0;
+            cap_gc.stress_forced = 1;
+            cap_gc_collect_kind(0);
+            cap_gc.stress_forced = 0;
+        }
     } else if (cap_gc.since > cap_gc.threshold) {
         cap_gc_collect_kind(cap_gc_full_for(&cap_gc, n));
     }

@@ -129,6 +129,8 @@ def wrong(got):
             bad.append("%s: no verdict" % name)
         elif want == "" and v != "":
             bad.append("%s: refused (%s)" % (name, v))
+        elif want != "" and v != "" and "; to fix it, " not in v:
+            bad.append("%s: the refusal does not say how to fix it (decision 12): %s" % (name, v))
         elif want != "" and (v == "" or want.replace('\\"', '"') not in v):
             bad.append("%s: %s" % (name, "accepted" if v == "" else "refused without %r: %s" % (want, v)))
     return bad

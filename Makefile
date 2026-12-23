@@ -1,13 +1,14 @@
 # Capstan build. `make` bootstraps the self-hosted compiler and verifies the fixpoint.
 CC      ?= cc
 CFLAGS  ?= -O2 -std=gnu11 -Wall -Wno-unused-function -Wno-unused-variable -Wno-unused-but-set-variable -Wno-parentheses-equality
-# ASLR and DEP are mandatory (decisions 4 and 5 of 15 December 2026): the toolchain is
-# position-independent, with a non-executable stack and no writable and executable segment, as
-# bin/capstan builds every program; each refuses to run otherwise (runtime/capstan_platform.h).
-HARDEN_FLAGS = -fstack-protector-strong -fPIE -fno-optimize-sibling-calls
-ifeq ($(shell uname -s),Linux)
-HARDEN_FLAGS += -pie -D_FORTIFY_SOURCE=2 -Wl,-z,noexecstack -Wl,-z,relro -Wl,-z,now
-endif
+# ASLR and DEP are mandatory (decisions 4, 5 and 9 of 15 December 2026): the toolchain is linked by
+# tools/capstan-cc, as bin/capstan links every program: static-pie against musl on Linux (musl-gcc,
+# or CAPSTAN_MUSL_CC; Debian and Ubuntu: apt-get install musl-tools), so no dynamic loader or
+# preloaded library runs before its start-up check; on macOS PIE and signed with the hardened
+# runtime. Each is then checked as bin/capstan checks its output (tools/aslr_dep_check.py), and
+# refuses to run otherwise (runtime/capstan_platform.h).
+LINK = CC="$(CC)" tools/capstan-cc
+CHECK = python3 -I -S tools/aslr_dep_check.py
 # The compiler's privileged modules (option A, docs/proposals/CSOURCE-V0.2.md sections 11 and 12):
 # only a module whose text is pinned here may build or write C (CSource) or call the format
 # encoders file_bytes() and json_text(). The table is written for every build from these lists
@@ -226,7 +227,8 @@ build/stage2.c: build/stage1.py bin/capstan-launch
 	$(LAUNCH) --command-words 2 python3 build/stage1.py build -o $@ $(SRC)
 
 build/capstanc2: build/stage2.c $(RT)
-	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime $< -o $@
+	$(LINK) $(CFLAGS) -Iruntime $< -o $@
+	$(CHECK) $@
 
 # Stage 2 (native) compiles itself again; the output must be identical.
 build/stage3.c: build/capstanc2 $(SRC)
@@ -234,7 +236,8 @@ build/stage3.c: build/capstanc2 $(SRC)
 
 build/capstanc: build/stage3.c $(RT) tools/launch-wrapper.sh bin/capstan-launch
 	@cmp build/stage2.c build/stage3.c && echo "fixpoint reached: the compiler reproduces itself exactly"
-	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime $< -o $@.bin
+	$(LINK) $(CFLAGS) -Iruntime $< -o $@.bin
+	$(CHECK) $@.bin
 	$(WRAP) $@
 
 bootstrap: build/capstanc
@@ -262,7 +265,8 @@ native: build/capstanc-native
 # single trust() that lets it write a verified source file back.
 build/capstanfmt: build/capstanc tools/fmt.cap $(RT)
 	./build/capstanc build -o build/fmt.c tools/fmt.cap
-	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime build/fmt.c -o $@.bin
+	$(LINK) $(CFLAGS) -Iruntime build/fmt.c -o $@.bin
+	$(CHECK) $@.bin
 	$(WRAP) $@
 
 fmt: build/capstanfmt
@@ -276,7 +280,8 @@ fmt: build/capstanfmt
 LSP_SRC  = compiler/ast.cap compiler/lexer.cap compiler/parser.cap compiler/checker.cap compiler/ranges.cap compiler/codegen.cap compiler/seachest_embed.cap lib/seachest/sha256.cap compiler/seachest_pin.cap compiler/privileged_pin.cap $(PRIV_TABLE) compiler/authority_production.cap tools/lsp.cap
 build/capstan-lsp: build/capstanc $(LSP_SRC) $(RT)
 	./build/capstanc build -o build/lsp.c $(LSP_SRC)
-	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime build/lsp.c -o $@.bin
+	$(LINK) $(CFLAGS) -Iruntime build/lsp.c -o $@.bin
+	$(CHECK) $@.bin
 	$(WRAP) $@
 
 lsp: build/capstan-lsp
@@ -287,12 +292,14 @@ lsp: build/capstan-lsp
 LSP_TEST_SRC = $(subst compiler/authority_production.cap,compiler/authority_test.cap,$(subst $(PRIV_TABLE),$(PRIV_TABLE_TEST),$(LSP_SRC)))
 build/capstanc-test: build/capstanc $(TEST_SRC) $(RT)
 	./build/capstanc build -o build/stage-test.c $(TEST_SRC)
-	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime build/stage-test.c -o $@.bin
+	$(LINK) $(CFLAGS) -Iruntime build/stage-test.c -o $@.bin
+	$(CHECK) $@.bin
 	$(WRAP) $@
 
 build/capstan-lsp-test: build/capstanc $(LSP_TEST_SRC) $(RT)
 	./build/capstanc build -o build/lsp-test.c $(LSP_TEST_SRC)
-	$(CC) $(CFLAGS) $(HARDEN_FLAGS) -Iruntime build/lsp-test.c -o $@.bin
+	$(LINK) $(CFLAGS) -Iruntime build/lsp-test.c -o $@.bin
+	$(CHECK) $@.bin
 	$(WRAP) $@
 
 test-toolchain: build/capstanc-test build/capstan-lsp-test $(CCAM_PINS) $(CCAM_PINS_TEST)

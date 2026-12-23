@@ -35,16 +35,17 @@ LAUNCH=(python3 -I -S "$ROOT/bin/capstan-launch")
 STDLIB="$ROOT/lib/std"
 CC="${CC:-cc}"
 CFLAGS="-O2 -std=gnu11 -w -I$ROOT/runtime"
-# ASLR and DEP are mandatory (decisions 4 and 5 of 15 December 2026): every executable is
-# position-independent, with a non-executable stack and no segment both writable and executable.
-# On Linux the flags say so explicitly (and relocations are read-only after start-up); on macOS
-# PIE and a non-executable stack are the linker's defaults, and nothing here turns them off.
-# Whatever the C compiler does with them, check_output below refuses an executable, or a library
-# it would load, that lacks them; the program checks its own process again before main.
-HARDEN_FLAGS="-fstack-protector-strong -fPIE -fno-optimize-sibling-calls"
-if [[ "$(uname -s)" == "Linux" ]]; then HARDEN_FLAGS="$HARDEN_FLAGS -pie -D_FORTIFY_SOURCE=2 -Wl,-z,noexecstack -Wl,-z,relro -Wl,-z,now"; fi
-# check_output [--native] FILE: refuse (delete FILE, status 1) unless FILE and every library it
-# would load have ASLR and DEP (tools/aslr_dep_check.py says what is checked).
+# ASLR and DEP are mandatory (decisions 4, 5 and 9 of 15 December 2026): every program the C
+# backend builds is linked by tools/capstan-cc, as the toolchain and the test suite link theirs:
+# static-pie against musl on Linux (no dynamic loader, no library, so LD_PRELOAD and LD_AUDIT have
+# nothing to act on), PIE and signed with the hardened runtime on macOS (dyld then ignores
+# DYLD_INSERT_LIBRARIES). check_output then refuses an executable that is not so
+# (tools/aslr_dep_check.py), and the program checks its own process again before main. musl's
+# static start-up applies relocations but does not make PT_GNU_RELRO read-only; the program's
+# start-up check does, before any other constructor, and refuses to run if it is still writable.
+LINK=("$ROOT/tools/capstan-cc")
+# check_output [--native | --ccam] FILE: refuse (delete FILE, status 1) unless FILE has ASLR and
+# DEP and loads no library.
 check_output() {
   local file="${*: -1}"
   if ! python3 -I -S "$ROOT/tools/aslr_dep_check.py" "$@"; then
@@ -140,17 +141,17 @@ case "$cmd" in
   build)
     [[ -n "$out" ]] || { echo "capstan build: needs -o program" >&2; exit 2; }
     "$CAPSTANC" build -o "$tmp/out.c" --stdlib "$STDLIB" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
-    "$CC" $CFLAGS $HARDEN_FLAGS "$tmp/out.c" -o "$tmp/prog"
+    "${LINK[@]}" $CFLAGS "$tmp/out.c" -o "$tmp/prog"
     check_output "$tmp/prog"
     mv -f -- "$tmp/prog" "$out" ;;
   run)
     "$CAPSTANC" build -o "$tmp/out.c" --stdlib "$STDLIB" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
-    "$CC" $CFLAGS $HARDEN_FLAGS "$tmp/out.c" -o "$tmp/prog"
+    "${LINK[@]}" $CFLAGS "$tmp/out.c" -o "$tmp/prog"
     check_output "$tmp/prog"
     "${LAUNCH[@]}" "$tmp/prog" ${progargs[@]+"${progargs[@]}"} ;;
   test)
     "$CAPSTANC" test -o "$tmp/out.c" --stdlib "$STDLIB" ${flags[@]+"${flags[@]}"} ${files[@]+"${files[@]}"}
-    "$CC" $CFLAGS $HARDEN_FLAGS "$tmp/out.c" -o "$tmp/tests"
+    "${LINK[@]}" $CFLAGS "$tmp/out.c" -o "$tmp/tests"
     check_output "$tmp/tests"
     "$tmp/tests" ;;
   native)
@@ -217,7 +218,7 @@ case "$cmd" in
       "$ROOT/verification/ccam_direct_elf.cap" \
       "$ROOT/tools/native_driver.cap"
     fi
-    "$CC" $CFLAGS $HARDEN_FLAGS "$tmp/native-driver.c" -o "$tmp/native-driver"
+    "${LINK[@]}" $CFLAGS "$tmp/native-driver.c" -o "$tmp/native-driver"
     check_output "$tmp/native-driver"
     workspace_root="${workspace_root:-$(pwd -P)}"
     workspace_root="$(cd "$workspace_root" 2>/dev/null && pwd -P)" || {

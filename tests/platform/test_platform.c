@@ -69,6 +69,9 @@ static void want(bool got, bool expected, const char *why, const char *what, con
     } else if (!expected && needle && !strstr(why, needle)) {
         failures++;
         fprintf(stderr, "FAIL %s: the refusal does not say \"%s\": %s\n", what, needle, why);
+    } else if (!expected && !strstr(why, "; to fix it, ")) {
+        failures++;   /* decision 12: every refusal says how to fix the environment */
+        fprintf(stderr, "FAIL %s: the refusal does not say how to fix it: %s\n", what, why);
     }
 }
 
@@ -105,6 +108,89 @@ static void phdrs(const ElfW(Phdr) *ph, size_t n, bool vdso, bool expected, cons
 static void personality_value(unsigned long p, bool expected, const char *what, const char *needle) {
     char why[CAP_PLATFORM_WHY] = "";
     want(cap_platform_personality_ok(p, why, sizeof why), expected, why, what, needle);
+}
+
+
+/* A made-up executable image: ELF header, program headers, a dynamic section; loaded at its own
+   address (vaddr 0), so the load bias is the buffer's address. */
+static _Alignas(16) unsigned char image[4096];
+
+static void make_image(int type, bool interp, bool needed, bool dynamic) {
+    memset(image, 0, sizeof image);
+    ElfW(Ehdr) eh;
+    memset(&eh, 0, sizeof eh);
+    memcpy(eh.e_ident, ELFMAG, SELFMAG);
+    eh.e_ident[EI_CLASS] = ELFCLASS64;
+    eh.e_type = (uint16_t)type;
+    eh.e_phoff = sizeof eh;
+    eh.e_phentsize = sizeof(ElfW(Phdr));
+    eh.e_phnum = 3;
+    memcpy(image, &eh, sizeof eh);
+    ElfW(Phdr) ph[3];
+    memset(ph, 0, sizeof ph);
+    ph[0].p_type = PT_LOAD; ph[0].p_offset = 0; ph[0].p_vaddr = 0; ph[0].p_filesz = ph[0].p_memsz = sizeof image;
+    ph[1].p_type = interp ? PT_INTERP : (dynamic ? PT_DYNAMIC : PT_NULL);
+    ph[1].p_vaddr = 1024; ph[1].p_memsz = 4 * sizeof(ElfW(Dyn));
+    ph[2].p_type = PT_GNU_STACK; ph[2].p_flags = PF_R | PF_W;
+    memcpy(image + eh.e_phoff, ph, sizeof ph);
+    ElfW(Dyn) dyn[4];
+    memset(dyn, 0, sizeof dyn);
+    dyn[0].d_tag = DT_FLAGS_1; dyn[0].d_un.d_val = DF_1_PIE;
+    dyn[1].d_tag = needed ? DT_NEEDED : DT_DEBUG;
+    dyn[2].d_tag = DT_NULL;
+    memcpy(image + 1024, dyn, sizeof dyn);
+}
+
+static void images(void) {
+    char why[CAP_PLATFORM_WHY] = "";
+    uintptr_t bias = 0, phdrs = (uintptr_t)image + sizeof(ElfW(Ehdr));
+    make_image(ET_DYN, false, false, true);
+    want(cap_platform_pie_ok(image, phdrs, &bias, why, sizeof why), true, why, "a static-pie image", NULL);
+    want(bias == (uintptr_t)image, true, "", "the load bias of a static-pie image", NULL);
+    want(cap_platform_pie_ok(image, 0, NULL, why, sizeof why), true, why, "an image without AT_PHDR", NULL);
+    want(cap_platform_pie_ok(image, phdrs + 56, NULL, why, sizeof why), false, why,
+         "an image whose program headers are not at AT_PHDR", "not where its ELF header says");
+    make_image(ET_EXEC, false, false, true);
+    want(cap_platform_pie_ok(image, phdrs, NULL, why, sizeof why), false, why, "an ET_EXEC image",
+         "not position-independent");
+    want(cap_platform_pie_ok(NULL, 0, NULL, why, sizeof why), false, why, "no ELF header", "cannot be found");
+    make_image(ET_DYN, false, false, true);
+    image[1] = 'X';
+    want(cap_platform_pie_ok(image, phdrs, NULL, why, sizeof why), false, why, "a broken ELF header", "cannot be found");
+    make_image(ET_DYN, false, false, true);
+    want(cap_platform_static_ok(image, (uintptr_t)image, why, sizeof why), true, why, "a static image", NULL);
+    make_image(ET_DYN, false, false, false);
+    want(cap_platform_static_ok(image, (uintptr_t)image, why, sizeof why), true, why, "an image without PT_DYNAMIC", NULL);
+    make_image(ET_DYN, true, false, true);
+    want(cap_platform_static_ok(image, (uintptr_t)image, why, sizeof why), false, why, "an image with PT_INTERP",
+         "dynamic loader");
+    make_image(ET_DYN, false, true, true);
+    want(cap_platform_static_ok(image, (uintptr_t)image, why, sizeof why), false, why, "an image with DT_NEEDED",
+         "DT_NEEDED");
+}
+
+/* The maps check with relocation data made read-only at 0x10000-0x12000. */
+static bool relro_text(const char *text, char *why, size_t n) {
+    struct cap_platform_maps_state st;
+    memset(&st, 0, sizeof st);
+    st.relro_lo = 0x10000;
+    st.relro_hi = 0x12000;
+    if (!cap_platform_maps_feed(&st, text, strlen(text), why, n)) return false;
+    return cap_platform_maps_end(&st, why, n);
+}
+
+static void relro_maps(void) {
+    char why[CAP_PLATFORM_WHY] = "";
+    want(relro_text("00010000-00012000 r--p 00000000 08:01 12 /p\n00012000-00013000 rw-p 00000000 08:01 12 /p\n", why, sizeof why),
+         true, why, "relocation data read-only", NULL);
+    want(relro_text("00011000-00013000 rw-p 00000000 08:01 12 /p\n", why, sizeof why),
+         false, why, "relocation data still writable", "still writable");
+    want(relro_text("0000f000-00010001 rw-p 00000000 08:01 12 /p\n", why, sizeof why),
+         false, why, "a writable mapping reaching into the relocation data", "still writable");
+    want(relro_text("1000x-2000 r--p 00000000 08:01 12 /p\n", why, sizeof why),
+         false, why, "an address range that is not hexadecimal", "cannot be parsed");
+    want(relro_text("2000-1000 r--p 00000000 08:01 12 /p\n", why, sizeof why),
+         false, why, "an address range that ends before it starts", "cannot be parsed");
 }
 
 /* Each parser on its own, on values the system will not produce here (decision 6 and the rest). */
@@ -168,6 +254,9 @@ static void parsers(void) {
     personality_value(0x0800000UL, false, "personality ADDR_LIMIT_32BIT (setarch -B)", "not known");
     personality_value(0x0008UL, false, "personality PER_LINUX32", "not known");
     personality_value(0x10000000UL, false, "an unknown personality flag", "not known");
+
+    images();
+    relro_maps();
 }
 #endif
 

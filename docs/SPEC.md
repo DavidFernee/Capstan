@@ -1343,6 +1343,9 @@ claimed to provide that property.
   `CAPSTAN_GC_STATS=1` prints collector statistics on exit; `CAPSTAN_GC_STRESS=N` collects every N allocations (for testing).
   Collection is generational on both backends (docs/architecture/GENERATIONAL-GC.md): `CAPSTAN_GC_GEN=0` makes every
   collection full, and `CAPSTAN_GC_GEN_VERIFY=1` checks every minor collection against a full one (for testing).
+  `CAPSTAN_GC_VERIFY=1` (both backends, for testing) quarantines every freed block: it is never reused,
+  it is filled with a pattern, and the program stops with CWE-416 if a quarantined block changes (a write
+  after free); the test suite runs the program corpus and the compiler with it.
 - Runaway recursion stops the program with CWE-674 rather than crashing. This holds when the recursive call is
   the last thing a function does, at every optimisation level of the C compiler: the runtime header keeps every
   call in generated code a real call (`-fno-optimize-sibling-calls` for gcc, `disable_tail_calls` for clang), so the
@@ -1377,20 +1380,36 @@ claimed to provide that property.
     executable, or that asks for an executable stack (`PT_GNU_STACK` with `PF_X`, or none at all;
     `MH_ALLOW_STACK_EXECUTION`). This is how no library without DEP is ever called (decision 5): the
     libraries a program is linked against now (the C library and the loader) are checked every time it
-    starts.
+    starts;
+  - a library could have run before the check: on Linux, the executable has a `PT_INTERP` (a dynamic
+    loader started it) or a `DT_NEEDED`, so a program linked dynamically, as a C compiler links by
+    default or as AddressSanitizer needs, is refused, `LD_PRELOAD` or not; on macOS, the kernel does
+    not report the hardened runtime for the process (`csops`, `CS_RUNTIME`), or an image other than
+    dyld is loaded that is not in the dyld shared cache.
   What cannot be established is refused too (an unreadable `/proc`, an unknown system): the check fails
-  closed. Before that, `bin/capstan` builds every executable position-independent, with a non-executable
-  stack and no segment both writable and executable (on Linux `-fPIE -pie -Wl,-z,noexecstack -Wl,-z,relro
-  -Wl,-z,now`, also in the Makefile's toolchain builds; on macOS the linker's defaults), and after linking
-  checks the executable and every library the dynamic loader would load for it (`tools/aslr_dep_check.py`):
-  if any lacks ASLR or DEP, no executable is produced and nothing is run. On macOS, system libraries exist
-  only in the dyld shared cache, so they are checked when the program starts. There is no option or variable
-  that turns it off. It does not hold against a hostile environment: on Linux a library named in
-  `LD_PRELOAD` or `LD_AUDIT` (on macOS, `DYLD_INSERT_LIBRARIES`) runs before the check and can change what it
-  sees (spec Annex E.1.3). It is in `runtime/capstan_platform.h` (the C
+  closed. Every refusal ends by saying how to fix the environment (decision 12), for example "under gdb,
+  `set disable-randomization off`", "`sysctl -w kernel.randomize_va_space=2`" or "unset `LD_PRELOAD`";
+  there is no option or variable that turns a check off.
+  Nothing runs before the check (decision 9). On Linux `bin/capstan` (and the Makefile, for the toolchain)
+  builds every program static-pie against musl (`musl-gcc`, or the compiler named in `CAPSTAN_MUSL_CC`;
+  Debian and Ubuntu: `apt-get install musl-tools`) with `-fPIE -static-pie -Wl,-z,noexecstack -Wl,-z,relro
+  -Wl,-z,now` and `_FORTIFY_SOURCE=3`, which musl lacks and which the vendored fortify-headers
+  (`third_party/fortify-headers`, Alpine's, pinned in its `VENDORED.json`) supply: there is no dynamic loader and no library, so `LD_PRELOAD` and `LD_AUDIT` have nothing to act
+  on, and the check is the program's first constructor (`CAP_PROGRAM_ENTRY`, priority 101, which every C
+  file the compiler generates has; musl runs no `DT_PREINIT_ARRAY` in a static executable and has no
+  IFUNC). musl's static start-up does not make the relocation data (`PT_GNU_RELRO`) read-only: the check
+  does, first, and refuses to run if it is still writable. Every link goes through one script,
+  `tools/capstan-cc`, which the driver, the Makefile and the test suite all use. On macOS every program is PIE and signed with the hardened runtime
+  (`codesign -s - -o runtime`), under which dyld ignores `DYLD_INSERT_LIBRARIES`. After linking, the
+  driver checks the executable (`tools/aslr_dep_check.py`): on Linux static-pie (`ET_DYN`, `DF_1_PIE`, no
+  `PT_INTERP`, no `DT_NEEDED`), on macOS `MH_PIE` and the hardened-runtime flag, and on both a
+  non-executable stack and no segment both writable and executable; otherwise no executable is produced
+  and nothing is run. Generated C compiled outside the driver is checked the same way when it starts, so
+  it runs only if it was linked as `tools/capstan-cc` links it: the test suite runs Capstan programs under
+  UndefinedBehaviorSanitizer in trap mode, which needs no library, and not under AddressSanitizer. It is in `runtime/capstan_platform.h` (the C
   runtime); the native runtime makes the same check (docs/NATIVE-BACKEND.md, "ASLR and DEP"), but its
   executables are not yet position-independent (spec Annex E.1.2), and the CCAM native route makes none
-  (Annex E.1.4). The language
+  (Annex E.1.3). The language
   has no foreign-function interface and neither runtime loads a library after start-up (no `dlopen`); any
   facility that later loads or calls a library must refuse one without DEP in the same way. Programs that
   need writable and executable memory to observe a program, such as valgrind, cannot run Capstan programs.

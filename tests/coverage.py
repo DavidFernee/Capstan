@@ -23,7 +23,10 @@ import glob, json, math, os, platform, re, shutil, subprocess, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Decision 18: a program reaches the directories its command line names only through bin/capstan-launch.
 LAUNCH = [sys.executable, "-I", "-S", os.path.join(ROOT, "bin", "capstan-launch")]
-GCC = os.environ.get("COVERAGE_CC", "gcc")
+# Every instrumented program is linked as Capstan programs are, static-pie against musl
+# (tests/coverage-cc, which runs COVERAGE_CC, default gcc, through tools/capstan-cc): a program
+# linked any other way refuses to run (runtime/capstan_platform.h).
+GCC = os.path.join(ROOT, "tests", "coverage-cc")
 GCOV = os.environ.get("GCOV", "gcov")
 RT = os.path.join(ROOT, "runtime")
 FLAGS = ["-O0", "--coverage", "-std=gnu11", "-w", "-I" + RT]

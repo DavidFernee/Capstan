@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# musl-clang ARGS...: Clang as a musl C compiler, for CAPSTAN_MUSL_CC (tools/capstan-cc) where the
+# C compiler is Clang. Clang compiles against musl's headers; musl-gcc, whose specs know musl's
+# start files, links. Each argument goes where it belongs, so that a compile never sees a linker
+# option (Clang warns about one, which -Werror makes an error) and the link never loses one:
+#   compile only  -I -D -U -include -isystem -iquote -idirafter -x (with a joined or separate
+#                 value), -W... (not -Wl,), -w, -std=, -pedantic...
+#   link only     -Wl,... -Xlinker X, -l -L (joined or separate), -static..., -pie, -no-pie,
+#                 -shared, -rdynamic, -nostdlib, -nostartfiles, objects and archives
+#   both          everything else (-O, -f..., -g..., -m..., -pthread, --coverage, ...)
+# Without a link (-c, -S, -E, -M, -MM, -fsyntax-only, --version and the like) Clang runs alone,
+# with the compile arguments. Linux x86-64 with musl-tools only.
+set -euo pipefail
+inc=/usr/include/x86_64-linux-musl
+res="$(clang -print-resource-dir)"
+musl=(-nostdinc -isystem "$inc" -isystem "$res/include")
+compile=() link=() both=() sources=() out="" link_mode=1
+args=("$@")
+n=${#args[@]}
+i=0
+while (( i < n )); do
+  a="${args[i]}"
+  case "$a" in
+    -o) out="${args[i+1]}"; i=$((i + 2)); continue ;;
+    -o*) out="${a#-o}" ;;
+    -I|-D|-U|-include|-isystem|-iquote|-idirafter|-x|-MF|-MT|-MQ) compile+=("$a" "${args[i+1]}"); i=$((i + 2)); continue ;;
+    -Xlinker|-l|-L) link+=("$a" "${args[i+1]}"); i=$((i + 2)); continue ;;
+    -c|-S|-E|-M|-MM|-fsyntax-only|--version|-dumpversion|-dumpmachine|-v|-print-*) link_mode=0; compile+=("$a") ;;
+    -Wl,*|-l*|-L*|-static|-static-*|-pie|-no-pie|-shared|-rdynamic|-nostdlib|-nostartfiles) link+=("$a") ;;
+    -I*|-D*|-U*|-W*|-w|-std=*|-pedantic*|-ansi|-trigraphs|-MD|-MMD|-MP) compile+=("$a") ;;
+    *.o|*.a|*.so) link+=("$a") ;;
+    -) sources+=("$a") ;;
+    -*) both+=("$a") ;;
+    *) sources+=("$a") ;;
+  esac
+  i=$((i + 1))
+done
+if (( link_mode == 0 )); then
+  exec clang ${compile[@]+"${compile[@]}"} "${musl[@]}" ${both[@]+"${both[@]}"} ${sources[@]+"${sources[@]}"} ${out:+-o "$out"}
+fi
+tmp="$(mktemp -d)"
+trap 'rm -rf -- "$tmp"' EXIT
+objects=()
+k=0
+for src in ${sources[@]+"${sources[@]}"}; do
+  k=$((k + 1))
+  clang ${compile[@]+"${compile[@]}"} "${musl[@]}" ${both[@]+"${both[@]}"} -c "$src" -o "$tmp/$k.o"
+  objects+=("$tmp/$k.o")
+done
+musl-gcc ${both[@]+"${both[@]}"} ${objects[@]+"${objects[@]}"} ${link[@]+"${link[@]}"} ${out:+-o "$out"}

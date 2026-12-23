@@ -334,15 +334,15 @@ string? rt_platform_slurp(int fd, int limit) {
 // about memory (UNAME26 0x0020000, SHORT_INODE 0x1000000, WHOLE_SECONDS 0x2000000,
 // STICKY_TIMEOUTS 0x4000000), as the C runtime's allow-list. "" or the reason to refuse.
 string rt_platform_personality_problem(int p) {
-    if (p < 0) { return "the process's personality cannot be read, so ASLR cannot be established"; }
+    if (p < 0) { return "the process's personality cannot be read, so ASLR cannot be established; to fix it, allow the personality(2) system call where the program runs"; }
     if ((p & 262144) != 0) {
-        return "address-space layout randomisation is turned off for this process (personality ADDR_NO_RANDOMIZE, as `setarch -R` sets)";
+        return "address-space layout randomisation is turned off for this process (personality ADDR_NO_RANDOMIZE, as `setarch -R` sets); to fix it, run it without `setarch -R`; under gdb, `set disable-randomization off`";
     }
     if ((p & 4194304) != 0) {
-        return "the process's personality has READ_IMPLIES_EXEC, which makes every readable mapping executable";
+        return "the process's personality has READ_IMPLIES_EXEC, which makes every readable mapping executable; to fix it, run it without `setarch -X`";
     }
     if ((p & ~(131072 | 16777216 | 33554432 | 67108864)) != 0) {
-        return "the process's personality has a flag or execution domain that is not known to leave address-space layout randomisation and DEP intact (such as `setarch -L`, `-Z`, `-3` or `-B`)";
+        return "the process's personality has a flag or execution domain that is not known to leave address-space layout randomisation and DEP intact (such as `setarch -L`, `-Z`, `-3` or `-B`); to fix it, run it without the `setarch` option that set the flag";
     }
     return "";
 }
@@ -354,25 +354,25 @@ string rt_platform_va_problem(string v) {
     string shown = v;
     if (shown.len() > 0 && shown.at(shown.len() - 1) == 10) { shown = shown.slice(0, shown.len() - 1); }
     if (shown.len() > 16) { shown = shown.slice(0, 16); }
-    return "address-space layout randomisation is not complete: /proc/sys/kernel/randomize_va_space is \"" + shown + "\", not 2";
+    return "address-space layout randomisation is not complete: /proc/sys/kernel/randomize_va_space is \"" + shown + "\", not 2; to fix it, set `kernel.randomize_va_space = 2` (`sysctl -w kernel.randomize_va_space=2`)";
 }
 
 // The executable's program headers, as (type, flags) pairs: no PT_LOAD both writable and
 // executable, no PT_INTERP or PT_DYNAMIC, and a PT_GNU_STACK without PF_X. "" or the reason.
 string rt_platform_phdrs_problem(List<int> kinds, List<int> flags) {
-    if (kinds.len() != flags.len() || kinds.len() == 0) { return "the executable's program headers cannot be read, so DEP cannot be established"; }
+    if (kinds.len() != flags.len() || kinds.len() == 0) { return "the executable's program headers cannot be read, so DEP cannot be established; to fix it, build the program with `capstan native --x64`"; }
     bool stack = false;
     for (int i = 0; i < kinds.len(); i += 1) {
         int kind = kinds[i];
         int f = flags[i];
-        if (kind == 1 && (f & 3) == 3) { return "the executable has a segment that is both writable and executable"; }
-        if (kind == 2 || kind == 3) { return "the executable would load libraries (PT_INTERP or PT_DYNAMIC), which a native executable never does"; }
+        if (kind == 1 && (f & 3) == 3) { return "the executable has a segment that is both writable and executable; to fix it, build the program with `capstan native --x64`"; }
+        if (kind == 2 || kind == 3) { return "the executable would load libraries (PT_INTERP or PT_DYNAMIC), which a native executable never does; to fix it, build the program with `capstan native --x64`"; }
         if (kind == 1685382481) {
             stack = true;
-            if ((f & 1) != 0) { return "the executable asks for an executable stack (PT_GNU_STACK with PF_X)"; }
+            if ((f & 1) != 0) { return "the executable asks for an executable stack (PT_GNU_STACK with PF_X); to fix it, build the program with `capstan native --x64`"; }
         }
     }
-    if (!stack) { return "the executable has no PT_GNU_STACK, which the loader reads as a request for an executable stack"; }
+    if (!stack) { return "the executable has no PT_GNU_STACK, which the loader reads as a request for an executable stack; to fix it, build the program with `capstan native --x64`"; }
     return "";
 }
 
@@ -392,7 +392,7 @@ string rt_platform_maps_line(string line) {
         ends.push(at);
     }
     if (starts.len() < 2 || starts[0] != 0 || ends[1] - starts[1] != 4) {
-        return "/proc/self/maps has a line that cannot be parsed";
+        return "/proc/self/maps has a line that cannot be parsed; to fix it, run it on a Linux kernel whose /proc/self/maps has the usual format";
     }
     string range = line.slice(starts[0], ends[0]);
     bool w = line.at(starts[1] + 1) == 119;
@@ -401,10 +401,10 @@ string rt_platform_maps_line(string line) {
     string path = line.slice(at, line.len());
     bool is_stack = starts.len() == 5 && path.len() >= 6 && path.slice(0, 6) == "[stack";
     if (w && x) {
-        if (path.len() > 0) { return "memory is both writable and executable at " + range + " (" + path + ")"; }
-        return "memory is both writable and executable at " + range;
+        if (path.len() > 0) { return "memory is both writable and executable at " + range + " (" + path + "); to fix it, run it without the tool that made that memory (a debugger's or profiler's code, such as valgrind's)"; }
+        return "memory is both writable and executable at " + range + "; to fix it, run it without the tool that made that memory (a debugger's or profiler's code, such as valgrind's)";
     }
-    if (is_stack && x) { return "the stack is executable at " + range; }
+    if (is_stack && x) { return "the stack is executable at " + range + "; to fix it, run it without the tool that made the stack executable"; }
     return "";
 }
 
@@ -428,8 +428,8 @@ string rt_platform_maps_scan(string text, List<string> rest, List<int> count) {
 
 // After the last chunk: what was left over and how many lines there were.
 string rt_platform_maps_end(string rest, int lines) {
-    if (rest.len() > 0) { return "/proc/self/maps ends in the middle of a line"; }
-    if (lines == 0) { return "/proc/self/maps is empty"; }
+    if (rest.len() > 0) { return "/proc/self/maps ends in the middle of a line; to fix it, mount /proc where the program runs"; }
+    if (lines == 0) { return "/proc/self/maps is empty; to fix it, mount /proc where the program runs"; }
     return "";
 }
 
@@ -448,7 +448,7 @@ string rt_platform_maps_problem(string text) {
 // More than 128 KiB, or a line longer than 4 KiB, is refused (status 104) before the start-up
 // heap could run out: a native program's maps is a few hundred bytes.
 string rt_platform_maps_read(int fd) {
-    if (fd < 0) { return "/proc/self/maps cannot be read, so no mapping can be shown not to be both writable and executable"; }
+    if (fd < 0) { return "/proc/self/maps cannot be read, so no mapping can be shown not to be both writable and executable; to fix it, mount /proc and let the program read /proc/self/maps"; }
     List<string> rest = new List<string>();
     rest.push("");
     List<int> count = new List<int>();
@@ -463,17 +463,17 @@ string rt_platform_maps_read(int fd) {
             total += chunk.len();
             if (total > 131072) {
                 rt_close(fd);
-                return "/proc/self/maps is larger than 128 KiB, too large to check before the program starts";
+                return "/proc/self/maps is larger than 128 KiB, too large to check before the program starts; to fix it, run it without the tool that maps so much into it before it starts";
             }
             string why = rt_platform_maps_scan(rest[0] + chunk, rest, count);
             if (why != "") { rt_close(fd); return why; }
             if (rest[0].len() > 4096) {
                 rt_close(fd);
-                return "/proc/self/maps has a line longer than 4 KiB";
+                return "/proc/self/maps has a line longer than 4 KiB; to fix it, run it on a Linux kernel whose /proc/self/maps has the usual format";
             }
         } else {
             rt_close(fd);
-            return "/proc/self/maps cannot be read, so no mapping can be shown not to be both writable and executable";
+            return "/proc/self/maps cannot be read, so no mapping can be shown not to be both writable and executable; to fix it, mount /proc and let the program read /proc/self/maps";
         }
     }
 }
@@ -489,20 +489,20 @@ string rt_platform_problem() {
         why = rt_platform_va_problem(v);
         if (why != "") { return why; }
     } else {
-        return "/proc/sys/kernel/randomize_va_space cannot be read, so ASLR cannot be established";
+        return "/proc/sys/kernel/randomize_va_space cannot be read, so ASLR cannot be established; to fix it, mount /proc and let the program read /proc/sys/kernel/randomize_va_space";
     }
     // The program headers, as the kernel mapped them: the executable's first NX_HDR bytes,
     // read through rt_image_word (a checked accessor). No /proc file is needed, so this holds
     // in a set-user-ID process too, where /proc/self/auxv and the like are unreadable.
     int w0 = rt_image_word(0);
     if ((w0 & 4294967295) != 1179403647) {
-        return "the executable's ELF header is not where the native backend places it, so DEP cannot be established";
+        return "the executable's ELF header is not where the native backend places it, so DEP cannot be established; to fix it, build the program with `capstan native --x64`";
     }
     int phoff = rt_image_word(4);
     int phent = (rt_image_word(6) >>> 48) & 65535;
     int phnum = rt_image_word(7) & 65535;
     if (phent != 56 || phnum <= 0 || phoff < 64 || (phoff & 7) != 0 || phoff + 56 * phnum > 232) {
-        return "the executable's program headers cannot be read, so DEP cannot be established";
+        return "the executable's program headers cannot be read, so DEP cannot be established; to fix it, build the program with `capstan native --x64`";
     }
     List<int> kinds = new List<int>();
     List<int> flags = new List<int>();
