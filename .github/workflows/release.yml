@@ -51,6 +51,13 @@ jobs:
           python3 -m venv "${RUNNER_TEMP}/merge-train-venv"
           "${RUNNER_TEMP}/merge-train-venv/bin/pip" install --quiet --require-hashes --only-binary :all: -r tools/merge_train/requirements.txt
           echo "CAPSTAN_MERGE_TRAIN_PY=${RUNNER_TEMP}/merge-train-venv/bin/python" >> "${GITHUB_ENV}"
+      - name: gdb for the capstan debug tests (Linux)
+        # tests/tools/debug_profile.py runs programs under gdb; with CI set, a missing gdb on Linux
+        # fails it. From the runner's signed Ubuntu archive.
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends gdb
       - name: Full test suite (long fuzzing, sanitizers, benchmarks)
         run: |
           set -o pipefail
