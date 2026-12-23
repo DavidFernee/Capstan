@@ -29,13 +29,16 @@ validated build is native). Linux only (it reads /proc).
 
 Usage: check.py <capstanc> <cc> [cflags...]
 """
+import fcntl
 import hashlib
 import hmac
 import os
 import platform
+import struct
 import subprocess
 import sys
 import tempfile
+import termios
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -238,30 +241,59 @@ def scan(pid, targets):
     return hits, searched
 
 
-def wait_blocked(p):
-    """Wait until the process is blocked reading standard input (read on descriptor 0)."""
+def reads_done(pid):
+    """The read system calls the process has completed (syscr in /proc/<pid>/io). The kernel
+    counts a read when it returns (vfs_read), not while it is blocked."""
+    with open("/proc/%d/io" % pid) as f:
+        for line in f:
+            if line.startswith("syscr:"):
+                return int(line.split()[1])
+    raise OSError("no syscr in /proc/%d/io" % pid)
+
+
+def wait_blocked(p, after=None):
+    """Wait until the process is blocked reading standard input at a pause: asleep in read on
+    descriptor 0, with nothing left in the pipe (FIONREAD on its write end), and, given after
+    (what this returned at the previous pause), having completed a read since then. Returns
+    the number of reads completed, or None if the process ended or the wait timed out.
+
+    /proc/<pid>/syscall alone does not show which read it is. Just after this test writes
+    "go" to wake the program from the first pause, the program can still be seen inside that
+    read (the kernel is waking it: /proc/<pid>/stat shows it running), and taking that for
+    the second pause let the second scan run while the program was still zeroising and
+    collecting, unmapping memory as it went: the pages it unmapped failed to read with EIO
+    (CI on #1172 and #1185; reproduced locally in about one run in four on two CPUs). Now the program must have finished the read that the previous pause
+    was in (syscr has grown), and consumed everything written to it, and be asleep (state S)
+    in another read of descriptor 0; it reads standard input only at its pauses, so that read
+    is the next pause."""
     deadline = time.time() + 300
     while time.time() < deadline:
         if p.poll() is not None:
-            return False
+            return None
         try:
             with open("/proc/%d/syscall" % p.pid) as f:
                 call = f.read().split()
+            done = reads_done(p.pid)
+            with open("/proc/%d/stat" % p.pid) as f:
+                state = f.read().rsplit(")", 1)[1].split()[0]
         except PermissionError:
             raise
         except OSError:
-            call = []
-        if len(call) >= 2 and call[0] == str(READ_SYSCALL[platform.machine()]) and int(call[1], 16) == 0:
-            return True
+            call, done, state = [], None, ""
+        pending = struct.unpack("i", fcntl.ioctl(p.stdin.fileno(), termios.FIONREAD, b"\0\0\0\0"))[0]
+        if (len(call) >= 2 and call[0] == str(READ_SYSCALL[platform.machine()]) and int(call[1], 16) == 0
+                and state == "S" and pending == 0 and done is not None and (after is None or done > after)):
+            return done
         time.sleep(0.05)
-    return False
+    return None
 
 
 def check(exe, what, precise):
     env = {k: v for k, v in os.environ.items() if not k.startswith("CAPSTAN_")}
     p = subprocess.Popen([exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
     try:
-        if not wait_blocked(p):
+        paused = wait_blocked(p)
+        if paused is None:
             return "FAIL %s: did not reach its first pause: %s" % (what, p.communicate(timeout=60))
         hits, first = scan(p.pid, {**MODULE_HELD, **CONTROL, **CALLER_ONLY})
         missing = [n for n in {**MODULE_HELD, **CONTROL} if n not in hits]
@@ -272,7 +304,7 @@ def check(exe, what, precise):
             return "FAIL %s: %s still in memory after its list was freed and collected" % (what, ", ".join(stale))
         p.stdin.write(b"go\n")
         p.stdin.flush()
-        if not wait_blocked(p):
+        if wait_blocked(p, paused) is None:
             return "FAIL %s: did not reach its second pause: %s" % (what, p.communicate(timeout=60))
         hits2, second = scan(p.pid, {**MODULE_HELD, **(CALLER_ONLY if precise else {}), **DERIVED})
         left = sorted(hits2)
