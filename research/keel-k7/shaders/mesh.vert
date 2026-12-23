@@ -11,12 +11,12 @@ float near(vec3 p,vec2 c,float r){vec2 d=(vec2(abs(p.z),p.y)-c)/r;return exp(-do
 // features painted there go along, and so does a beard.
 vec3 expression(vec3 p,bool hair){
   if(p.y<1.50||p.x>.03)return p;float side=p.z<0.?-1.:1.,front=smoothstep(.03,-.03,p.x);vec3 d=vec3(0);
-  float s=side>0.?uFace[0]:uFace[1],c=near(p,vec2(.027,1.5885),.0135);
-  d+=c*(s>0.?s*vec3(.0045,.0062,side*.0030):s*vec3(-.0010,.0046,side*.0004));d+=max(s,0.)*near(p,vec2(.045,1.612),.016)*vec3(-.0032,.0026,side*.0010);
+  float s=mix(uFace[1],uFace[0],smoothstep(-.007,.007,p.z)),c=near(p,vec2(.027,1.5885),.0140);
+  d+=c*(s>0.?s*vec3(.0050,.0046,side*.0056):s*vec3(-.0010,.0046,side*.0004));d+=max(s,0.)*near(p,vec2(.045,1.612),.016)*vec3(-.0032,.0026,side*.0010);
   d+=uFace[3]*near(p,vec2(.031,1.672),.017)*vec3(0,.0060,0);d+=uFace[4]*near(p,vec2(.016,1.668),.013)*vec3(-.0014,-.0046,-side*.0042);
   d+=uFace[5]*(near(p,vec2(.036,1.632),.012)*vec3(-.0016,.0030,0)+near(p,vec2(.034,1.666),.012)*vec3(0,-.0018,0));
   d+=uFace[6]*(near(p,vec2(.022,1.587),.012)*vec3(-.0010,0,-side*.0058)+near(p,vec2(0.,1.587),.016)*vec3(-.0046,0,0));
-  float sn=side>0.?uFace[8]:uFace[9];d+=max(sn,0.)*(near(p,vec2(.0165,1.6085),.0095)*vec3(-.0014,.0044,side*.0012)+near(p,vec2(.012,1.592),.0085)*vec3(-.0016,.0046,0)+near(p,vec2(.006,1.640),.010)*vec3(-.0012,.0024,0)+near(p,vec2(.032,1.622),.013)*vec3(-.0028,.0030,0));
+  float sn=mix(uFace[9],uFace[8],smoothstep(-.007,.007,p.z));d+=max(sn,0.)*(near(p,vec2(.0165,1.6085),.0095)*vec3(-.0014,.0044,side*.0012)+near(p,vec2(.012,1.592),.0085)*vec3(-.0016,.0046,0)+near(p,vec2(.006,1.640),.010)*vec3(-.0012,.0024,0)+near(p,vec2(.032,1.622),.013)*vec3(-.0028,.0030,0));
   d+=uFace[12]*near(p,vec2(.011,1.670),.010)*vec3(0,.0066,-side*.0012);
   {float lp=p.y-(1.5869+p.z*p.z*2.6),a_=smoothstep(.026,.016,abs(p.z))*max(uFace[11],0.);d+=a_*(smoothstep(.0002,.003,lp)*exp(-pow((lp-.0045)/.0045,2.))*vec3(.0022,-.0030,0)+smoothstep(-.0002,-.003,lp)*exp(-pow((lp+.0050)/.0050,2.))*vec3(.0024,.0034,0));} // the red of the lips rolls in
   d+=uFace[7]*near(p,vec2(.060,1.572),.020)*vec3(-.0006,0,side*.0036)*step(p.x,.02);
@@ -25,7 +25,8 @@ vec3 expression(vec3 p,bool hair){
   // Between the lips it parts at once, and opens round; towards the corners, where they are joined, the cheek stretches instead. A moustache stays above.
   float az=abs(p.z),lp=p.y-(1.5869+p.z*p.z*2.6)+(hair?.0085:0.),part=sqrt(max(1.-pow(az/.0255,2.),0.)),low=lp<-.00004?max(part,smoothstep(0.,-mix(.004,.034,smoothstep(.011,.027,az)),lp)):0.;
   low*=smoothstep(1.508,1.538,p.y)*smoothstep(.020,-.022,p.x);float a=max(uFace[2],0.)*.17;vec2 q=vec2(p.x-.012,p.y-1.622);
-  if(lp>0.)d+=max(s,0.)*near(p,vec2(.009,1.591),.014)*vec3(.0004,.0030,0.);
+  // A smile draws the lips thin across the teeth: the upper one lifts off most of the front teeth, the lower one flattens.
+  float wd=smoothstep(.0262,.0175,az)*max(s,0.);if(lp>0.)d+=wd*exp(-pow(lp/.012,2.))*vec3(.0022,.0058,0.);else d+=wd*exp(-pow(lp/.010,2.))*vec3(.0016,-.0016,0.);
   d+=low*vec3(q.x*cos(a)-q.y*sin(a)-q.x,q.x*sin(a)+q.y*cos(a)-q.y,0.);
   return p+d*mix(front,1.,low);}
 // The lids slide over the eye as it blinks, narrows or widens, and the lashes go with them. step: how far apart these eyes are.
