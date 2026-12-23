@@ -13,7 +13,8 @@ import os, platform, subprocess, sys, tempfile
 # Every Capstan program is linked as it ships, by tools/capstan-cc (static-pie against musl on
 # Linux, the hardened runtime on macOS): one linked any other way refuses to run. CC, if set,
 # names the C compiler under it.
-CAPSTAN_LINK = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tools", "capstan-cc")
+# CAPSTAN_TEST_LINK (tests/coverage.py) names a linker that itself goes through tools/capstan-cc.
+CAPSTAN_LINK = os.environ.get("CAPSTAN_TEST_LINK") or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tools", "capstan-cc")
 
 ENV = {b"CAP_ENV_SETX": b"wrong", b"CAP_ENV_SET": b"h\xc3\xa9llo", b"CAP_ENV_EMPTY": b"",
        b"CAP_ENV_BIG": b"12345", b"CAP_ENV_OTHER": b"other",
