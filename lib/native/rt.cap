@@ -209,6 +209,12 @@ int rt_seachest_clock_ns() {
     return t;
 }
 
+// seachest_darwin(): 1 on macOS, else 0. The native backend targets only Linux x86-64
+// (and the Helm kernel), never macOS, so it is always 0 here.
+int rt_seachest_darwin() {
+    return 0;
+}
+
 // seachest_code_digest(): the 32-byte SHA-256 of Seachest's code block, sealed into the
 // data segment by the backend.
 List<int> rt_seachest_code_digest() {
@@ -556,7 +562,13 @@ const int RT_D_SEACHEST_JITTER = 4960;
 const int RT_D_SEACHEST_PRE = 4968;
 const int RT_D_HEAP_SHORT = 4984;
 const int RT_D_PREOPENS = 5040;     // nonzero: CAPSTAN_PREOPENS was accepted at start-up (decision 18)
-const int RT_D_FIXED_END = 5048;
+// Nonzero after a sweep near the limit that merged a run of dead blocks into one small block
+// (rt_sweep). While it is, the allocator's fast path takes no fresh memory when the list of
+// its size is empty: the slow path looks first for a larger small block to split
+// (rt_take_free), so the merged blocks are used before the heap grows. A word of its own,
+// outside the free-list heads the fast path indexes by block size. Every sweep sets it.
+const int RT_D_MERGED = 5048;
+const int RT_D_FIXED_END = 5056;
 const int RT_BOOT_HEAP = 1048576;
 
 // A failed check. No allocation: the heap may be what is wrong.
@@ -713,6 +725,7 @@ int rt_free_head(int size) {
 // set while that class's list may be non-empty: bit size / 8 - 1.
 const int RT_D_CLASSES = 4256;
 
+
 void rt_free_block(int block, int size) {
     if (size < RT_MIN_BLOCK || !rt_in_heap(block, size)) { rt_mem_fault("freeing a block that is not inside the heap", "CWE-787"); }
     rt_set_hword(block, rt_word(RT_D_FREE_DESC));
@@ -777,10 +790,10 @@ int rt_take_free(int size) {
         // block holds the group, one block is taken as before. A group is cut only for a
         // size that can stand as a free block: the guard excludes a 16-byte block (a bare
         // header), which the heap never holds (rt_free_block and the sweep refuse one).
-        // The allocator never asks for one (every request native.cap emits has at least
-        // 8 payload bytes, so a block is at least RT_MIN_BLOCK), but emit_alloc would
-        // turn a request for no payload into one: that request is not cut into a group
-        // here, and the block it gets stops the next sweep.
+        // The allocator never asks for one: emit_alloc makes every block at least
+        // RT_MIN_BLOCK bytes, a request for no payload included (tests/native/
+        // alloc_min_block.py). The guard stays, so that a block of 16 bytes could never
+        // be cut into a group here even if it did.
         int count = RT_REFILL / size;
         if (count >= 2 && size >= RT_MIN_BLOCK) {
             int group = rt_take_fit(rt_data_base() + RT_D_FREE, size * count);
@@ -1205,8 +1218,9 @@ void rt_gc_collect(int frame, int ret, int sp, bool want_full) {
     rt_mark_roots(frame, ret, sp, stack);
     if (!full && rt_word(RT_D_GEN_VERIFY) != 0) { rt_verify_minor(frame, ret, sp, stack); }
     // With generations off, marks are not sticky: the sweep clears them as it always did,
-    // and a full collection needs no pass of its own to clear them.
-    rt_sweep(rt_word(RT_D_GEN) == 0);
+    // and a full collection needs no pass of its own to clear them. Near the limit, every
+    // run of dead blocks merges (rt_sweep).
+    rt_sweep(rt_word(RT_D_GEN) == 0, near_limit);
     if (full) {
         rt_set_word(RT_D_LIVE_AT_FULL, rt_word(RT_D_LIVE));
         rt_set_word(RT_D_MINORS, 0);
@@ -1238,11 +1252,25 @@ void rt_check_sweep(int base, int end) {
 // (programs allocate the same sizes again, so exact-size reuse is the common case),
 // except that a run of 4 KiB or more becomes one large block any size can split. A run
 // that reaches the bump pointer gives its space back to it.
-void rt_sweep(bool clear_marks) {
+// Near the limit (merge: more than an eighth of it bumped, as rt_gc_collect decides), a run
+// of two or more dead blocks also becomes one block when its blocks average more than 48
+// bytes, or when it is longer than 256 bytes and its blocks differ in size by more than 16.
+// Blocks are never moved, so a heap near its limit has only the holes between live blocks to
+// offer: kept apart, dead blocks of many sizes between long-lived ones could serve only
+// requests of their own sizes, and a request a little larger than any of them would find no
+// room while a third of the heap was free (the compiler compiling itself within 64 MiB, N5).
+// Runs of short blocks of about one size (short strings) keep their sizes: a program that
+// frees many of them asks for the same sizes again, and a merged block split for them leaves
+// remainders too small to use, so merging those made such programs need a larger heap
+// (tests/gc/heap_minimum.py). While merged blocks of at most RT_SMALL_BLOCK bytes exist, the
+// allocator splits them before it grows the heap (RT_D_MERGED). Far from the limit,
+// exact-size reuse is kept: it is faster, and the room above the heap serves the rest.
+void rt_sweep(bool clear_marks, bool merge) {
     int base = rt_word(RT_D_HEAP_BASE);
     int end = rt_word(RT_D_HEAP);
     int free = rt_word(RT_D_FREE_DESC);
     for (int h = 0; h <= RT_SMALL_BLOCK; h += 8) { rt_set_word(RT_D_FREE + h, 0); }
+    rt_set_word(RT_D_MERGED, 0);
     int live = 0;
     int run = 0;
     int p = base;
@@ -1254,6 +1282,10 @@ void rt_sweep(bool clear_marks) {
     int bitmap = rt_word(RT_D_BITMAP);
     int heads = rt_data_base() + RT_D_FREE;
     int classes = 0;
+    int merged = 0;
+    int nblk = 0;
+    int smallest = 0;
+    int largest = 0;
     // A marked header is odd; the free descriptor must not look like one.
     if ((free & 1) != 0) { rt_mem_fault("a corrupted free descriptor", "CWE-787"); }
     while (end - p >= 16) {
@@ -1272,13 +1304,17 @@ void rt_sweep(bool clear_marks) {
             live += size;
             if (run != 0) {
                 // The dead blocks [run, p) go back on the free lists. A run of 4 KiB or
-                // more becomes one large block (rt_free_block). A shorter one keeps its
+                // more becomes one large block (rt_free_block), and so, near the limit, does
+                // a run of nblk >= 2 blocks that average more than 48 bytes, or that is
+                // longer than 256 bytes with sizes from smallest to largest more than 16
+                // apart (above rt_sweep). A shorter one keeps its
                 // blocks, linked here in address order exactly as rt_free_block links one:
                 // every block of the run was walked just above, so each lies in
                 // [base, end), which rt_check_sweep showed to be in the heap, and each
                 // size is checked again to stay within the run. The list heads are the
                 // fixed words RT_D_FREE + 24 .. RT_D_FREE + RT_SMALL_BLOCK and RT_D_FREE.
-                if (p - run >= 4096) {
+                if (p - run >= 4096 || (merge && nblk >= 2 && ((p - run > 256 && largest - smallest > 16) || p - run > 48 * nblk))) {
+                    if (p - run <= RT_SMALL_BLOCK) { merged = 1; }
                     rt_free_block(run, p - run);
                 } else {
                     int q = run;
@@ -1307,12 +1343,21 @@ void rt_sweep(bool clear_marks) {
                 rt_poke(at, rt_peek(at) & ~wrapping_shl(1, index & 63));
                 rt_zero(p + 16, size - 16);
             }
-            if (run == 0) { run = p; }
+            if (run == 0) {
+                run = p;
+                nblk = 0;
+                smallest = size;
+                largest = size;
+            }
+            nblk += 1;
+            if (size < smallest) { smallest = size; }
+            if (size > largest) { largest = size; }
         }
         p += size;
     }
     if (p != end) { rt_mem_fault("a corrupted block size", "CWE-787"); }
     rt_set_word(RT_D_CLASSES, rt_word(RT_D_CLASSES) | classes);
+    rt_set_word(RT_D_MERGED, merged);
     if (run != 0) { rt_set_word(RT_D_HEAP, run); }
     rt_set_word(RT_D_LIVE, live);
     // The next collection after max(4 MiB, live bytes) more allocation: the heap stays

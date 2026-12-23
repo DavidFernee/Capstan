@@ -146,6 +146,16 @@ test "owners can edit" { assert_granted CanEdit(owner, doc); }
   `sensitive` and `opaque` may both modify a struct declaration, in either order. An opaque
   struct is still a reference type; this modifier does not provide unique ownership, borrowing
   or lifetime safety.
+- `opaque enum Result { Ok(int v, bool approved), Error(string why) }` (or `public opaque enum`)
+  lets only the defining source file construct the enum's values: `Result.Ok(1, true)`,
+  `Result.Error("x")` and a variant without values alike are refused elsewhere (CAP-PRIVATE).
+  Other files may hold, pass, return and `match` the values the module gives them. So a module
+  whose results carry a status it vouches for (Seachest's approved-service indicator) cannot have
+  a result forged. Every enum Seachest declares is treated so whether marked or not, and its
+  result enums in `api.cap` are marked `opaque`. The enums the compiler generates for closure
+  types belong to no source file and are never refused. Stage 0 (`bootstrap/capstan0.py`) checks
+  no module privacy at all (CAP-PRIVATE): it exists only to build the compiler, which then checks
+  every program, its own sources included.
 - **Module visibility** (V0.5-DESIGN.md section 6, with `export` as the keyword, David's decision
   of 8 December 2026). Each source file is a module. A top-level struct, enum, interface,
   function, constant or policy is private to its file unless it is declared `export`
@@ -424,7 +434,10 @@ As in V0.5-DESIGN.md section 5, `e?` takes a value of an instance of the program
 `Result<T, E>` (declared as above, variants `Ok` and `Err`). If it is `Ok(v)`, the expression is
 `v`; if it is `Err(x)`, the enclosing function returns `Err(x)`. The function must return a
 `Result` with exactly the same error type; nothing is converted. `?` on an optional is an error
-(unwrap optionals with `if (let ...)`).
+(unwrap optionals with `if (let ...)`). The standard library declares this `Result` once, in
+`std/core` (`import std "core";`), and its modules that report errors use it; top-level names are
+unique across a program, so a program that imports one of them uses that declaration and does not
+declare its own.
 
 There is no hidden control transfer: before checking, the statement is rewritten into a local
 holding the operand, a `match` whose `Err` arm returns, and an `Ok` arm holding the statement and
@@ -437,6 +450,10 @@ may be evaluated before it: `add(g(), d(1)?)` is refused because `g()` runs firs
 one may come before. Nor may it stand on the right of `&&` or `||`, which may not run at all
 (`ok && d(1)? > 0`): write an `if`. Several `?` in evaluation order are fine
 (`add(d(1)?, d(2)?)`).
+
+`e?;` on its own propagates an `Err` and drops the `Ok` value, which is allowed unless that value
+is itself an enum (CWE-252, "Ignored results" under "Statements"). A `Result` itself is never
+dropped: a call statement whose value is one is an error.
 
 ## Function types and closures
 
@@ -696,6 +713,168 @@ accepted at a time.
 `return expr;`, `break;`, `continue;`, and expression statements (calls only).
 Braces are required around every body.
 
+**Ignored results (CWE-252).** A call whose value has a type that is or contains an enum
+(`Result<T, E>` or any other instance of a generic enum included) or an optional one (`Saved?`,
+`Result<int, E>?`: a `?` in a signature does not switch the rule off) says how the call went:
+its value is an *obligation*, and nothing may drop it unread (decision 5 of 11 December 2026).
+"Contains" is through list or map elements and struct fields, so `List<Result<int, E>>` and a
+struct with a `Saved` field are obligation types too (linear payloads and function values are
+excepted, as below). The calls are those of the
+program's functions and methods and of function values; what a built-in collection method
+returns (`xs.pop()`, `m.get(k)`) is an element, not an outcome, and is not this rule's. Each of
+these is an error in every build, with or without `--strict` or `--release`, in functions,
+methods, closures, policies and tests alike:
+
+- a call statement, `f();`, `s.add(x);`, a call of a function value, or the call in
+  parentheses (`(f());`), including a `for` statement's clauses;
+- `e?;` when the value `?` takes out of `Ok` is itself an enum (`Result<SetAdd, E>`): the `Err`
+  would propagate and the `SetAdd` would be dropped;
+- a `match` with no `case`, only an `else`, whatever its subject: it runs whatever the value is;
+- a store of an obligation into a name (a local, a parameter, an `if (let ...)` or `case`
+  binding), whatever the name (unlike the unused-variable warning, CWE-563, `_` does not exempt
+  it), unless, from the store, the name is read **on every path** before the value is lost:
+  before the name is given another value, its scope ends, the function returns (a `?` that
+  returns its `Err` included), or a `break` or `continue` leaves its scope behind. Dropping it on
+  any path is a discard, and replacing it is dropping it: `Saved r = save(1); if (c) { return
+  1; } print(r);`, `r = save(1); r = save(2);` and a default that one branch replaces
+  (`Saved r = save(n); if (c) { r = save(0); } print(r);`) are all refused. Choose, then call
+  (`int k = n; if (c) { k = 0; } Saved r = save(k);`), or read the first value before replacing
+  it. A retry loop that reads its result at the top of each round and leaves only after reading
+  it is accepted.
+
+*Reading* is any use as a value: a comparison, an argument (passing it to a function the
+program wrote counts, as a use that is visible in the source and deliberate), a return, a
+match subject, an interpolation, a field of a new value. Assigning to a name is not reading it.
+*Obligations move*: copying a name that may hold one (`Saved b = r;`, `b = r;`, `r = r;`),
+wrapping it or a call's result in a new value (a struct value, an enum value, `Result.Ok(r)`,
+a closure that captures it, or what a call given such a closure returns when that can hold a
+closure), or unwrapping it (`if (let x = r)`; `match (r) { case Ok(v) ... }` for each binding
+whose type is an enum or an optional one, when the subject is a result or a name that may hold
+one) moves the obligation to the name that receives the value, which must then meet the same
+rule; a closure that carries one is read by calling it or passing it on.
+
+**Containers.** Storing an obligation into an object (`b.s = save(1)`, `xs[i] = save(1)`, or the
+built-in methods `push`, `set`, `insert` and `append`) gives it to the local at the root of the
+object (`b`, `xs`, `m`, and `w` for `w.xs.push(v)`). That holds for a parameter's object too, under a
+boundary contract: callers are responsible for the obligations they create, and callees for the
+ones they create. An obligation that originates in a call made in the function, directly or
+through locals, copies, wrappers or takes (`p.push(save(1))`, `Saved s = save(1); p.push(s);`,
+`b.s = s`), must be read in the function before it is stored into a parameter's object, or the
+parameter read after it on every path (returned, for example). An obligation that entered from
+outside (a parameter's value, or a closure's capture) is the caller's, so a helper may store it
+into a parameter's object (`void put(Box b, Saved s) { b.s = s; }`). A list or map that holds an
+obligation is read only **whole**: passed as an argument, returned, or stored or copied into
+something (which moves it, as above). Reading one element (`xs[0]`) does not read it, since one
+element read cannot stand for the others; nor does calling a built-in method on it, on any path
+from its root (`xs.len()`, `w.xs.len()`, `m.has(k)`, `m.keys()`, `xs.clear()`, `xs.sort()`, and
+the adding and removing methods). Taking an element out (`xs[i]`, `xs.pop()`, `xs.remove_at(i)`,
+`m.get(k)`) is a move, as `b = r` is: what is taken is an obligation of its own, and the
+container still holds the rest. A struct local or parameter is followed **field by field**: each
+field whose type is an obligation type is held on its own (a struct field by its own such
+fields), and the struct is read on a path when every one of them is read there, or when it is
+used whole. Reading an enum or optional field (`desc(rp.s)`) reads it, and moves its result as a
+taken element does; a list or map field is read when used whole (`count(b.got)`); a field of
+another type (`b.n`) reads nothing. So `Report rp = report(1); println(desc(rp.s));` is accepted
+when `s` is its only result field, and reading one of two result fields is refused. Four loops
+read a container whole, but only on the path where the loop ends because its condition is false,
+having taken every element. A `break`, `return` or `?` that leaves the loop early leaves the
+container unread on that path, so what it still holds must be read there some other way (passed
+on or returned); returning at the first failure and dropping the rest is a discard. The loops
+are:
+
+- `for (int i = 0; i < xs.len(); i += 1) { ... }`, whose body reads `xs[i]` on every path
+  before any `break`, `continue` or `return`, and changes neither `xs` (no `push`, `pop`, `set`,
+  `insert`, `append`, `clear`, `remove`, `remove_at`, `sort` or assignment) nor `i`;
+- `List<K> ks = m.keys(); for (int i = 0; i < ks.len(); i += 1) { ... }`, with `ks` declared
+  once and never changed, whose body reads `m.get(ks[i])` on every path in the same way and
+  changes neither `m` nor `ks`;
+- `while (q.len() > 0) { ... }`, whose body pops (`q.pop()`) on every path in the same way and
+  changes `q` in no other way;
+- `for (int i = 0; i < w.xs.len(); i += 1) { ... }` over a list in a field of a local, whose
+  body reads `w.xs[i]` on every path in the same way and changes neither `i` nor the list
+  `w.xs` (no assignment to it, to `w` or into it, and no mutator on it); other fields of `w` may
+  change (`w.n += 1`).
+
+No other loop reads a container: not a counting `while` (`while (i < xs.len()) { ... i += 1; }`),
+nor a take inside an inner loop of the body, which may run no times, nor direct nested indexing
+(`ll[i][j]` in an inner loop). Copy the element to a local in a canonical body (`List<T> inner =
+ll[i];`), or pass the container whole to a function.
+
+**Dropping elements.** On a list or map that may hold an unread obligation, an operation that
+can drop an element drops the obligation it holds. So it is refused unless the element was taken
+first, and what was taken is then read by the usual rule. The operations are:
+
+- `xs.pop();` and `xs.remove_at(i);` as statements (take with `if (let x = xs.pop()) { ... }` or
+  `T x = xs.remove_at(i);`);
+- `m.remove(k)` anywhere (it yields only a `bool`);
+- `xs.clear()`, `xs[i] = v` and `m.set(k, v)`.
+
+Taken first means one of these, with the same index or key written the same way:
+
+- a declaration earlier in the same block takes the element (`Saved old = xs[i];`,
+  `Saved? old = m.get(k);`);
+- an `if (let old = m.get(k)) { ... }` statement earlier in the same block takes it;
+- the operation is inside `if (let old = m.get(k)) { ... }`;
+- for `m.set(k, v)`, the operation is inside `if (!m.has(k)) { ... }`, where nothing is replaced.
+
+In every case nothing between the take (or guard) and the operation may change the container
+through any name that shares it, pass it to a function, or assign a name the key uses. The
+operation must be the first change there, and not inside a loop the take or guard is outside.
+
+The language has no map insertion that refuses to overwrite. Apart from those forms, `m.set(K, v)`
+is accepted when:
+
+- `m` is a local made with `new Map<T>()`, never assigned, shared or passed to a function before
+  the set;
+- every key ever stored in it is a distinct constant (a literal or a named constant);
+- no set of it is in a loop.
+
+Computed keys need a guard. `xs.sort()` drops nothing. A container that holds nothing unread
+(before its first result, or after a canonical iteration) may be changed freely.
+
+**Shared objects, parameters and closures.**
+- **Shared objects.** Names that share a list, map or struct (`ys = xs`, `List<T> ys = b.xs`,
+  `b.xs = xs`, `new Bag{xs: xs}`, `outer.push(xs)`) all hold what is stored into it. A result
+  stored through one is given to every name sharing the object by then (in a loop, to every name
+  that ever shares it), for both the whole-use rule and the drop rule.
+- **Parameters and closures.** A parameter whose type can hold an obligation counts as holding one
+  for the drop rule only. So a helper that clears, pops or overwrites a caller's results without
+  reading them is refused. A closure is a function of its captures, so the same holds for a
+  captured container. Passing a container whole to a helper stays a visible use otherwise.
+
+What each iteration takes out is a value of its own, which must be read on every path through
+the body, before it ends or a `break`, `continue` or `return` leaves it, by the usual rule: an
+enum element wherever it is evaluated; a list or map element when used whole; a struct element
+when each of its result fields is read (`bs[i].s` and `bs[i].t`) or when it is used whole (for
+example given to a local, `Box b = bs[i];`, which then holds it). Reading another field
+(`bs[i].n`) or calling a method that reads no element (`ll[i].len()`) on it reads nothing, and
+then the loop does not read the container. A field or
+element given a result and replaced by the next statement that touches it, with nothing in
+between that calls or reads the object, is reported as that.
+
+The checker decides this with two analyses over each body, after `?` has been rewritten into a
+`match` whose `Err` case returns and closures into values: forward, which names may hold an
+unread obligation (so which stores carry one, including moves); backward, which names are read
+on every path before they are lost (to a fixed point for loops; a loop that does not settle
+refuses the body rather than guess). There is deliberately no form that says "ignore this".
+A function value is lowered to an enum but is not one in the language, so dropping a returned
+closure is not this rule's. An enum that carries a linear value is refused by the linear rule
+(CWE-772) wherever it is dropped, which says what is lost more exactly. In a generic body
+refused for one instantiation, the error also names the call that made that instance; in a
+generic body checked for every type argument, it says so.
+
+Stage 0 (`bootstrap/capstan0.py`), which has no types, refuses the statements: a call
+statement whose function's declarations (or the declarations of every method of that name)
+return an enum or an optional one, and a `match` with no case. A method whose name is also a
+built-in method's (`pop`, `get`) may be the built-in, so stage 0 accepts those statements and
+leaves them to the checker. Where the declarations cannot tell (methods whose declarations
+disagree, a generic result, a call of a function value, the value of `e?;`), the statement keeps
+a check that stops the program with CWE-252 if the value is an enum's. Stage 0 does not run the
+analysis of results held in names: it accepts those programs, and leaves them to the checker.
+So stage 0 never refuses or stops a program the checker accepts. The `int` results of
+`dir_write()` and the other host operations listed under "Warnings" are a separate rule, a
+warning.
+
 ## Expressions
 
 Precedence from low to high: `||`, `&&`, `== !=`, `< <= > >=`, `+ -`, `* / %`, unary `! - ~`,
@@ -762,7 +941,7 @@ explicitly. Their meaning therefore never depends on precedence.
   a byte outside ASCII, or a control byte other than a tab and a line feed ("holds a byte outside ASCII", "holds a control byte") †; `??` anywhere and a final `?` ("holds '??'", "ends with '?'") †; a backslash that ends a line or the piece, and any backslash, `$`, `@` or backquote in code ("holds a backslash at the end of a line", "holds the byte ... in code"); a digraph `<:` `:>` `<%` `%>` `%:` ("holds a digraph") †; `::`, `.*`, `->*`, `<=>`, one token in C++ and two in C ("holds '::', '.*', '->*' or '<=>'"); a digit separator, a raw string, any quote directly after a name that is not a prefix or after a number ("holds a quote directly after a letter or a digit", "holds a raw string literal") †; a letter, digit or quote directly after a literal, a literal suffix in C++ and adjacent literals in C ("holds a letter, a digit or a quote directly after a string or character literal") †; a literal or comment the piece does not finish ("ends inside a string or character literal", "holds '/*' with no '*/' after it", "holds '//' with no line break after it"), and a final `/`; `#` anywhere but at the start of a line ("holds '#' where no line begins") †; a directive without its line break in the piece ("begins a preprocessor directive and does not end its line"); `#pragma`, `#ident`, `#warning`, `#assert`, `#sccs`, a line marker, the null directive, and the conditionals `#if`, `#ifdef`, `#ifndef`, `#elif`, `#else`, `#endif`, which leave out lines the rules read as code ("holds the preprocessor directive '#...'") †, `#include_next`, `#import`, `#embed` ("holds #embed"), an `#include` of an unlisted header, of a macro, or with anything after the name †; a macro whose name is not `CAPSTAN_...` ("holds #define of 'x'") †, a function-like macro ("defines the function-like macro") †, a macro body with `#`, `##`, a tabled or a reserved name, with `[` or `]` ("defines a macro whose body holds '['"), or with parentheses it does not close or did not open ("defines a macro whose body opens a parenthesis it does not close", "... closes a parenthesis it did not open") †; a macro body that is not one number or one literal, an empty one included ("defines a macro whose body is not one number or one literal") †; `#define` or `#undef` of a macro the headers define ("which the C headers define") †; a token after the name in `#undef` ("holds a token after the name in #undef") †; a directive between a tabled or reserved name and the end of its parentheses ("holds a preprocessor directive after a macro") †; a comment that runs over the end of a directive's line; `[[`, also with directives' lines between the two, and `[` as the last code token of a piece ("holds '[['", "ends with '['": write `"[(" + index + ")]"`) †; a directive's tokens are not code to these rules, which look past its line; a tabled macro name (`assert`, `static_assert`, `offsetof`, the `va_` family, the `INTn_C` family, `asm`) or a name reserved for the implementation (`__x`, `_X`; not `__auto_type`, `_Bool`, `_Noreturn`, `__int128`, `__func__`) that ends its piece, or whose `(` does not close in the piece ("with parentheses that do not close in the same literal"), so that no constructor result and no other piece stands inside the parentheses of a macro that quotes or joins, of `asm`, `_Pragma`, `__attribute__`, `__declspec` or a builtin; after `asm`, `__asm__`, `_Pragma`, `__attribute__`, `__declspec` anything but `(` ("without '(' directly after it") †. The one result inside such parentheses is `"INT64_C(" + c_digits(n) + ")"` (any of the family, with `(-` too), in one expression.
 
   **The boundary rule.** Two pieces of fixed text side by side in an expression (through `+`, an interpolation, constants, empty pieces) are read again joined, and the join is refused unless the joined text is accepted as one piece and has exactly the tokens of the first followed by the tokens of the second ("C reads the end of the first and the start of the second as other tokens": `"as" + "m"`, `"%" + ":"`, `"/" + "*"`, `"0." + "'0"`, `"<" + "<="`, `".." + "."`, `"1e" + "+5"`, `"cap_" + "add"` †). Next to a constructor result fixed text shows a blank or a punctuator (not `.` beside `c_digits()`; a `+` or `-` that is the whole piece is refused as before). Next to a value the compiler cannot read, and across a piece that may be empty, it shows a blank or a closed punctuator, because the value may begin or end with any token: `x + "->f"`, `"*" + x`, `"!" + x` † are written `x + " ->f"`, `"*(" + x + ")"`. `+=`, `join()` and its separator follow the same rule with the left side taken at its type.
-- **The compiler's privileged modules** (option A; [CSOURCE-V0.2.md](proposals/CSOURCE-V0.2.md), sections 11 and 12). Some operations are a privilege of the modules the compiler's build pins **by content**: a module has a privilege when the SHA-256 of its text is one the compiler's table pins for it, wherever the file is and however its path is spelt. `PRIV_CSOURCE` (`CSource` or `CChunk` in any declared type or any expression, so also `c_ident()`, `c_digits()`, `c_string()` and joins of C, and the writers `dir_write_c()` and `arg_write_c()`, even of a literal; CWE-94) belongs to the compiler's own modules (the Makefile's `SRC`). `file_bytes()` (CWE-434) belongs to them and to the formatter, the native drivers and Shroud's PNG encoder; `json_text()` (CWE-434) to them and to Shroud's accessibility encoder. The table (`build/privileged_table.cap`, written by `tools/privileged_table.py` for every build) is compiled into the compiler. In a file without the privilege each such use is refused, once per line, with "... is a privilege of the compiler's privileged modules (option A, ...): a module has it only when its text is one this compiler pins by SHA-256 for it, whatever its path, and this file's text is not". So `proj/compiler/evil.cap` is an ordinary program, and so is a copy of a compiler module with one byte changed. `capstanc-test --privileged-tests` (the test compiler only), for the compiler's own tests, gives every privilege to the files named on the command line and to nothing they import. `--release` refuses it (exit 2). No source text, import or environment variable sets it. Seachest's internals are pinned the same way: in a build passed `--seachest-tests` (which `--release` refuses, exit 2, except in `check`, which makes no program), only the compiler modules of the Makefile's `PRIV_SEACHEST_COMPILER` may call them, and only Seachest's tests of `PRIV_SEACHEST_TESTS` may call them, its test services, `seachest_clock_ns()` and `seachest_jitter_steps()`; `--privileged-tests` gives its named files the compiler's role, never the tests'. A pinned module keeps a privilege only while every function, constant and type it reaches (after monomorphisation, through closure dispatch) is pinned compatibly or is Seachest (the closure rule); otherwise each use is refused, naming the unpinned declaration. `tcp_receive()` and `udp_receive()` belong only to the network library and its tests pinned by content (`PRIV_NET_RECEIVE`), never to a `lib/net/` path. Stage 0 has no checker and decides no privilege: it only builds the first compiler, which checks its own sources. **Option B (CSOURCE-V0.2 section 12): test authority exists only in the test toolchain.** `--privileged-tests` and `--seachest-tests` are options of the test compiler (`build/capstanc-test`, built by `make test-toolchain` with `compiler/authority_test.cap` and the test table) and of the test CLI `capstan-test`; the production compiler (`build/capstanc`, the native compiler), the CLI as `capstan`, the native drivers and the language server refuse them (exit 2), and the production language server refuses `privilegedTests`. The production table pins no Seachest test. The compiler's own Seachest role (`sc_sha256` in `native.cap`, `seachest_pin.cap`, `privileged_pin.cap`) is a production privilege, by pinned text, with no option.
+- **The compiler's privileged modules** (option A; [CSOURCE-V0.2.md](proposals/CSOURCE-V0.2.md), sections 11 and 12). Some operations are a privilege of the modules the compiler's build pins **by content**: a module has a privilege when the SHA-256 of its text is one the compiler's table pins for it, wherever the file is and however its path is spelt. `PRIV_CSOURCE` (`CSource` or `CChunk` in any declared type or any expression, so also `c_ident()`, `c_digits()`, `c_string()` and joins of C, and the writers `dir_write_c()` and `arg_write_c()`, even of a literal; CWE-94) belongs to the compiler's own modules (the Makefile's `SRC`). `file_bytes()` (CWE-434) belongs to them and to the formatter, the native drivers and Shroud's PNG encoder; `json_text()` (CWE-434) to them and to Shroud's accessibility encoder. The table (`build/privileged_table.cap`, written by `tools/privileged_table.py` for every build) is compiled into the compiler. In a file without the privilege each such use is refused, once per line, with "... is a privilege of the compiler's privileged modules (option A, ...): a module has it only when its text is one this compiler pins by SHA-256 for it, whatever its path, and this file's text is not". So `proj/compiler/evil.cap` is an ordinary program, and so is a copy of a compiler module with one byte changed. `capstanc-test --privileged-tests` (the test compiler only), for the compiler's own tests, gives every privilege to the files named on the command line and to nothing they import. `--release` refuses it (exit 2). No source text, import or environment variable sets it. Seachest's internals are pinned the same way: in a build passed `--seachest-tests` (which `--release` refuses, exit 2, except in `check`, which makes no program), only the compiler modules of the Makefile's `PRIV_SEACHEST_COMPILER` may call them, and only Seachest's tests of `PRIV_SEACHEST_TESTS` may call them, its test services, `seachest_clock_ns()`, `seachest_jitter_steps()` and `seachest_darwin()`; `--privileged-tests` gives its named files the compiler's role, never the tests'. A pinned module keeps a privilege only while every function, constant and type it reaches (after monomorphisation, through closure dispatch) is pinned compatibly or is Seachest (the closure rule); otherwise each use is refused, naming the unpinned declaration. `tcp_receive()` and `udp_receive()` belong only to the network library and its tests pinned by content (`PRIV_NET_RECEIVE`), never to a `lib/net/` path. Stage 0 has no checker and decides no privilege: it only builds the first compiler, which checks its own sources. **Option B (CSOURCE-V0.2 section 12): test authority exists only in the test toolchain.** `--privileged-tests` and `--seachest-tests` are options of the test compiler (`build/capstanc-test`, built by `make test-toolchain` with `compiler/authority_test.cap` and the test table) and of the test CLI `capstan-test`; the production compiler (`build/capstanc`, the native compiler), the CLI as `capstan`, the native drivers and the language server refuse them (exit 2), and the production language server refuses `privilegedTests`. The production table pins no Seachest test. The compiler's own Seachest role (`sc_sha256` in `native.cap`, `seachest_pin.cap`, `privileged_pin.cap`) is a production privilege, by pinned text, with no option.
 - `==` and `!=` compare `int`, `bool` and strings. Structs and optionals cannot be compared.
 - `/` truncates toward zero. Division by zero stops the program (CWE-369).
 - **Evaluation is strictly left to right**, including function arguments.
@@ -819,6 +998,7 @@ explicitly. Their meaning therefore never depends on precedence.
 | `seachest_clock_ns()` → `int` | a monotonic clock in nanoseconds (`CLOCK_MONOTONIC`, or on macOS the raw uptime clock, since macOS's `CLOCK_MONOTONIC` counts whole microseconds; 0 if it cannot be read), for Seachest's CPU-jitter noise source and its timing measurements. Only Seachest's own `jitter.cap` (byte-identical to the embedded copy) and, in a build passed `--seachest-tests`, Seachest's tests whose text the compiler pins (the Makefile's `PRIV_SEACHEST_TESTS`; never by path) may call it (CWE-284). `jitter.cap`'s per-sample functions are private: its exported entry points take their samples back to back, after a fresh clock read and a discarded sample, so no program gains a fine-grained timer through the module |
 | `seachest_test_build()` → `bool` | whether the program was compiled with `--seachest-tests` (a build of Seachest's own tests, by the test compiler `build/capstanc-test`; the production compiler has no such option, and the compiler itself is built without it). The checker replaces the call with the constant, so no backend or run-time setting is involved. Seachest reports no result as approved in such a build. Only source files in `lib/seachest/` may call it (CWE-284) |
 | `seachest_jitter_steps(steps)` → `int` | the CPU-jitter noise source's calibration, kept for the process: the walk length (a power of two from 1,024 to 65,536) that the first source to calibrate chose. It is written once; `0` reads it, and `0` back means no source has calibrated yet. Any other value stops the program (CWE-682). The native runtime clears it at start-up. Only Seachest's own `jitter.cap` and, in a build passed `--seachest-tests`, Seachest's tests may call it (CWE-284) |
+| `seachest_darwin()` → `int` | 1 when the program runs on macOS (Darwin, any architecture), else 0: Seachest credits its CPU-jitter noise source with 2 bits of min-entropy per sample on macOS and 3 elsewhere, and derives its health-test cutoffs and the samples it conditions per block from that figure. The C runtime answers 1 when the C compiler defines `__APPLE__` or `__MACH__`, and otherwise asks `uname()` at run time: a system named `Darwin` counts, and a `uname()` failure counts as Darwin. The native runtime, which targets only Linux, always answers 0. It takes no argument and reads no environment variable, and no program text changes it. Only source files in `lib/seachest/` and, in a build passed `--seachest-tests`, Seachest's tests may call it (CWE-284) |
 | `host_stdout()` → `StandardOutput?`, `stdout_write(out, data)` → `int` | standard output as a **data channel** (S1 of [SINK-TYPES-V0.1.md](proposals/SINK-TYPES-V0.1.md)): `stdout_write` writes `data` as given and flushes, for output another program reads (a protocol stream, JSON, generated code). `print()` is for a terminal or a log and encodes what it is given. `host_stdout` is an issuer, callable only in `main` or a test (CWE-250), on every platform; `data` is trusted `string` only. Returns 0 or a negative HostError; ignoring the result is warning CWE-252. Both share one buffer with `print()`, so output keeps its order |
 | `host_display()` → `DisplayConnection?`, `host_shm(ceiling)` → `ShmAuthority?`, `host_clock()` → `MonotonicClock?` | host-authority issuers, callable only in `main` or a test (CWE-250). `host_display` connects to the session's Wayland socket (`$WAYLAND_DISPLAY`, relative to `$XDG_RUNTIME_DIR` unless absolute); `host_shm` grants a live shared-memory budget of 1..2^30 bytes. Linux only; elsewhere they give `none` |
 | `display_send(c, bytes, shm?, timeout_ms)` → `int`, `display_receive(c, max, timeout_ms)` → `Tainted?`, `display_status(c)` → `int` | `display_send` sends all of 1..2^20 bytes, attaching `shm`'s descriptor once, and gives 0; on any failure it gives a negative HostError and poisons the connection, so partial bytes or a committed descriptor are never resent. `display_receive` gives up to `max` (1..2^20) bytes, `""` on timeout, or `none` once the peer closed or the connection is poisoned; a descriptor from the peer is a protocol violation (closed, connection poisoned). Timeouts are 0..60,000 ms, measured against an absolute monotonic deadline |
@@ -870,6 +1050,43 @@ other regular-expression engine (CWE-1333).
 - Whether an input matches never differs from Python's `re`, but captures and search spans can
   where an unbounded repetition's body matches the empty string: such an iteration is never taken
   (`(a*)*` on `aa` captures `0..2`, Python `2..2`). See the design note, §6.
+
+### Ordering and collections (`std/core`, `std/collections`, not yet stable)
+
+`lib/std/core.cap` declares `Result<T, E>` and `Ordered<T>` (`bool less(T self, T other)`, which
+must be a strict weak order), with impls for `int` (numeric order) and for `string` and `Tainted`
+(bytewise lexicographic, a proper prefix first). `lib/std/collections.cap` (STDLIB-V06-PLAN P3)
+builds on it. Every operation's cost is bounded whatever the input (CWE-407), and every container
+has a capacity fixed when it is made, at most `COLL_MAX_CAPACITY` (2^24) (CWE-400/770).
+Operations that can fail or find nothing return an enum or an optional, never a `bool` or `-1`,
+so discarding the result is `error[CWE-252]` and "absent" cannot be used as an index.
+
+- `coll_sort(xs)`: a stable bottom-up merge sort in place, at most n·⌈log2 n⌉ comparisons and n
+  extra slots. `coll_is_sorted(xs)` → `bool`.
+- On sorted lists: `coll_lower_bound(xs, v)` → `int`, the first index whose element is not less
+  than `v`, or `xs.len()` (an insertion point, always valid); `coll_find_sorted(xs, v)` → `int?`,
+  the index of the first element equivalent to `v`, or `none`; `coll_dedup_sorted(xs)` →
+  `List<T>?`, a new list keeping the first of each run of equivalent elements, or `none` if `xs`
+  is not sorted (some element is less than the one before it), so unsorted input is refused rather
+  than returned with its duplicates. `coll_is_sorted`, `coll_lower_bound` and `coll_find_sorted`
+  do not check that their input is sorted; on unsorted input their answers are meaningless but in
+  bounds. For membership and uniqueness checks on untrusted data, use a `Set`.
+- `coll_set_new<T>(capacity)` → `Set<T>?` (`none` outside 1..`COLL_MAX_CAPACITY`): an AVL tree.
+  `add(v)` → `SetAdd` (`Added`, `Present`, `Full`), `remove(v)` → `SetRemove` (`Removed`,
+  `Absent`), `has(v)` → `bool`, `size()`, and `items()` (ascending). `add`, `remove` and `has`
+  are O(log n), `size()` O(1), and `items()` and `valid()` O(n). `valid()` checks the stored heights and balance, that `items()` is strictly
+  increasing, and that 0 ≤ count ≤ capacity with count equal to the number of nodes.
+- `coll_queue_new<T>(capacity)` → `Queue<T>?`: a FIFO made of two stacks. `push(v)` →
+  `QueuePush` (`Pushed`, `Full`) in O(1); `pop()` → `T?` in amortised O(1), though a single pop
+  may move up to `capacity` elements; `size()`. Its backing storage can reach 2 × capacity slots.
+  Elements cannot be optional (`coll_queue_new<int?>` is refused, at present with an error that
+  points into the library).
+- With an order that is not a strict weak order (a stateful or random `less`, or a key changed
+  after it was added to a set), results such as membership and the order of `items()` are wrong,
+  but every index is still checked, a set's height and balance depend only on its shape, and its
+  count changes exactly when a node is physically added or detached (removal takes a two-child
+  node's successor by shape, with no comparisons), so it always equals the number of nodes and
+  stays within 0..capacity.
 
 
 ## Hash and password schemes
@@ -1035,7 +1252,9 @@ claimed to provide that property.
   [ROUTES-C1](architecture/ROUTES-C1.md)). The router calls the loader on the request, evaluates
   the policy on the loader's result and, if it holds, calls the handler with the grant; the
   application never writes that `authorize`. So a route without an access check cannot be
-  written (CWE-862):
+  written (CWE-862). The loader and handler are named, not called, but they run, so the module
+  boundary applies to them as to a call: a private function of another file (CAP-PRIVATE), a
+  function internal to Seachest (CWE-284) and a Seachest test service (CWE-489) are refused there:
   - the method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. The pattern is `/` or `/` followed by
     segments, each either a parameter `{name}` filling the whole segment (each name once) or
     static text. Patterns match the normalised request path, so `.` and `..` segments, empty
@@ -1165,7 +1384,7 @@ claimed to provide that property.
 
 ## Warnings
 
-Warnings are errors under `--strict`. Names starting with `_` are exempt from the unused-variable warning.
+Warnings are errors under `--strict`. Names starting with `_` are exempt from the unused-variable warning, but not from the error for a local, parameter or binding that holds a call's enum result and is not read on every path ("Ignored results" under "Statements").
 
 | Code | Warning |
 |---|---|
@@ -1179,7 +1398,7 @@ Warnings are errors under `--strict`. Names starting with `_` are exempt from th
 | CWE-617 | `assert()` outside a test |
 | CWE-783 | `&&` inside `||` without parentheses |
 | CWE-489 | (error in `--release`) a debug switch constant left on |
-| CWE-252 | result of `dir_write()` (and the other `dir_` operations that change a file) ignored |
+| CWE-252 | result of `dir_write()` (and the other `dir_` operations that change a file), `stdout_write()`, `tcp_send()`, `udp_send()` or `display_expect_fd()` ignored: these return an `int` status, and ignoring one is a warning. Ignoring a call's `Result`, other enum or optional enum value, in a statement, a variable or a binding, is not a warning but an error in every build ("Ignored results" under "Statements") |
 | CWE-639 | policy ignores one of its parameters |
 | CAP-ROLE | policy compares against a string literal |
 | CAP-TEST | policy without a denial test (an error in every build), or test that asserts nothing |
@@ -1246,8 +1465,8 @@ so an open file shows exactly the diagnostics `capstanc check` reports for it:
 - a file that declares `main()` gets the `main` checks; one without is checked as a library;
 - `import`s are read from documents open in the editor, otherwise from disk when the file
   is inside the workspace root; diagnostics in an imported file are shown on its `import`;
-- `initializationOptions` `{"strict": true}` and `{"release": true}` act as `--strict` and
-  `--release`.
+- `initializationOptions` `{"strict": true}`, `{"release": true}` and `{"netIpv4": true}` act as
+  `--strict`, `--release` and `--net-ipv4`.
 
 Messages: `initialize`, `initialized`, `shutdown`, `exit` (exit code 0 after `shutdown`,
 otherwise 1), `textDocument/didOpen`, `didChange` (full text, or ranges), `didClose`

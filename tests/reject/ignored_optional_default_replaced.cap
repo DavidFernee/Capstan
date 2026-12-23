@@ -1,0 +1,31 @@
+// expect: error[CWE-252]: 'o' holds the Saved? that maybe_save() returned, and on some path nothing reads it before it is replaced
+// spec: types.enum types.optional
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// An optional default replaced on one path is dropped on that path.
+enum Result<T, E> { Ok(T value), Err(E error) }
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+Saved? maybe_save(int n) {
+    if (n < 0) { return none; }
+    return save(n);
+}
+Result<Saved, string> checked_save(int n) {
+    if (n > 100) { return Result.Err("too large"); }
+    return Result.Ok(save(n));
+}
+string describe(Saved s) {
+    match (s) {
+        case Written { return "written"; }
+        case Unchanged { return "unchanged"; }
+    }
+}
+int main() {
+    int n = 2;
+    Saved? o = maybe_save(n);
+    if (n > 1) { o = maybe_save(-1); }
+    if (let s = o) { println(describe(s)); }
+    return 0;
+}

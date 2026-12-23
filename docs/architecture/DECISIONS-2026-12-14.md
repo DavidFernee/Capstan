@@ -73,3 +73,44 @@ David Fernée made these decisions in his conversation with the Claude review se
      policy.
    - Making that refusal clearer in the language (#1138: a policy is not a value, a message naming
      the rule, more reject tests) is in scope; allowing policies to call each other is not.
+
+5. **macOS jitter entropy is credited at 2 bits per sample** (20:00). The weekly
+   `seachest-entropy` assessment fails the SP 800-90B restart sanity check on macOS far more often
+   than its false-positive rate allows: 6 of 22 assessments at 16 MiB and 1,024 steps or more,
+   against at most about 1% per assessment. Some macOS runs also measured 2.18 and 2.39 bits per
+   sample, below the 3 credited. Linux passes in every configuration it ships. Keys were never
+   weak: every seed also absorbs 256 bits from the operating system, uncredited, and the program
+   stops if it cannot read them. But the credited claim on macOS was not supported.
+   - Seachest credits H = 2 on macOS and keeps H = 3 elsewhere. The health-test cutoffs and the
+     number of samples conditioned per block follow from H. No program can choose the value.
+   - The operating system's input stays mixed into every seed.
+   - The weekly workflow is changed to assess the 64 MiB walk that actually ships, through the
+     module's own sampling. No 90B run has ever assessed it.
+   - macOS stays at 2 bits until a 64 MiB assessment passes the non-IID and restart tests on
+     repeated runs. If one measures below 2 bits, macOS becomes unsupported for Seachest's
+     entropy.
+   - The review session had leaned towards declaring macOS unsupported now. David chose 2 bits,
+     and the review session agreed: the lowest measured value is above 2, and the health tests
+     at H = 2 fail closed at run time if the source does worse.
+6. **Train #1142 (#1138) landed past the merge train's macOS hold** (20:00). The hold was caused
+   by the weekly entropy measurement above, not by main's own CI. The merge train is being
+   changed so that its macOS hold considers only main's CI workflows. Until that change is on
+   main, David approved (20:03) landing trains past the hold, on two conditions: every check on
+   the train is green, and main's own CI is green.
+7. **The severity goal is SB-4, scoped to what the language answers for** (22:27–22:28). #1149 (from the
+   Codex lane) proposed a CVSS v4.0 Base ceiling of 3.9. David set the stronger goal himself,
+   if it can be proved: SB-4, every in-scope finding scores 0.0, so all six impacts are None.
+   - "In-scope" means a finding the language is answerable for. That is either a program
+     behaving outside the meaning of its source, at any stage (checker, CCAM, lowering, native
+     code, runtime or host adapters), or an instance of a weakness class Capstan claims to
+     exclude, as the CWE atlas lists. No language can bound the impact of an application that
+     does what its author wrote.
+   - SB-4 is proved one guarantee or weakness class at a time, first for a named profile
+     (Aldis on Linux native). It is a research goal, not a v1.0 release gate.
+   - The review session leads the CVSS work. #1149 is to be split into three parts: the
+     transaction-model results, the CVSS table proofs (as a research appendix kept out of CI),
+     and the release-rule text.
+   - Order (22:31): "We'll finish the language and proofs first." The CVSS work, including the
+     release-scorecard rule (should a release be blocked by any unresolved Medium-or-worse
+     finding in Capstan's own deliverables?), comes after the language and its proofs are
+     complete.

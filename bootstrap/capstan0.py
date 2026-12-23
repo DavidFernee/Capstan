@@ -38,6 +38,12 @@ FN_VARS = []           # (name, file, line) of each parameter or variable with a
 # pol_CanEdit once was policy CanEdit's, and authorize CanEdit called that function).
 POL = "0pol_"
 FN_FILES = {}          # function or policy name -> (its file, whether it is exported)
+# Ignored results (decision 5 of 11 December 2026): what each function and method returns, so
+# that a call statement dropping a Result or another enum is refused here as the checker refuses
+# it (error[CWE-252]). Each entry is a set of (head of the type, whether it is optional, whether
+# the head is one of the declaration's type parameters).
+FN_RET = {}            # function name -> set of return-type triples
+METHOD_RET = {}        # method name -> set of return-type triples, one per declaring struct or impl
 # Where else a declaration says LogText (see Parser): a string that meets one of these slots is
 # encoded there, and fixed text is taken as written, as the checker's text_meets() arranges.
 LOG_PARAMS = {}        # function -> positions of its LogText parameters
@@ -362,9 +368,12 @@ class Parser:
             elem_log = name in ("List", "Map") and inner == "LogText"
         elif self.at("<"):
             self.skip_type_args()
+        opt = False
         if self.at("?"):
             self.p += 1
+            opt = True
         self.ty_elem_log, self.ty_fn_log, self.ty_fn_ret_log = elem_log, fn_log, fn_ret_log
+        self.ty_opt = opt      # whether the type just parsed is optional (`T?`)
         return name
 
     def note_slot(self, name, ty):
@@ -551,6 +560,8 @@ class Parser:
             return ("import", "std:" + path if from_std else path)
         if self.at("public") and self.at("enum", 1):  # `public enum` (R3)
             self.p += 1
+        if self.at("opaque") and self.at("enum", 1):  # `opaque enum`: construction is the checker's to refuse
+            self.p += 1
         tk0 = self.peek()
         if tk0.kind == "id" and tk0.text == "export" and self.peek(1).kind in ("id", "kw"):
             self.p += 1           # module visibility does not change what a program does
@@ -572,8 +583,9 @@ class Parser:
             target = self.parse_type()
             self.eat("{")
             while not self.at("}"):
-                self.parse_type()
+                mret = (self.parse_type(), self.ty_opt, False)
                 mname = self.ident()
+                METHOD_RET.setdefault(mname, set()).add(mret)
                 ps = self.params()
                 # the receiver is the first parameter; a call passes the rest
                 LOG_METHODS.setdefault(mname, set()).add(tuple(i - 1 for i in self.param_log if i > 0))
@@ -623,8 +635,10 @@ class Parser:
             fields = []
             while not self.at("}"):
                 fty = self.parse_type()
+                fopt = self.ty_opt
                 fname = self.ident()
                 if self.at("("):
+                    METHOD_RET.setdefault(fname, set()).add((fty, fopt, fty in tparams))
                     if fty == "LogText":
                         self.next_ret_log = True
                     ps = ["self"] + self.params()
@@ -664,8 +678,10 @@ class Parser:
             self.p += 1
             self.eat("("); self.ident(); self.eat(")")
         rt = self.parse_type()
+        rt_opt = self.ty_opt
         name = self.ident()
         self.skip_type_params()
+        FN_RET.setdefault(name, set()).add((rt, rt_opt, rt in self.type_params))
         if rt == "LogText":
             LOG_FNS.add(name)
             self.next_ret_log = True
@@ -774,6 +790,7 @@ class Parser:
     def simple_stmt(self, end=";"):
         if self.is_decl_start():
             ty = self.parse_type()
+            ty_opt = self.ty_opt
             self.fn_var(ty, self.peek())
             name = self.ident()
             ty_slot = (self.ty_elem_log, self.ty_fn_log, self.ty_fn_ret_log)
@@ -784,7 +801,8 @@ class Parser:
             self.note_slot(name, ty)
             if ty == "LogText":
                 e = ("logwant", e)
-            return ("decl", name, e)
+            # The declared type's head and whether it is optional, for the ignored-results rule.
+            return ("decl", name, e, ty, ty_opt)
         e = self.expr()
         if self.at("++") or self.at("--"):
             op = "+=" if self.at("++") else "-="
@@ -991,7 +1009,7 @@ BUILTINS = {
     "print", "println", "int_to_str", "char_str", "read_line",
     "args", "exit", "join", "assert", "validate_ident", "validate_int", "escape_c",
     "escape_html", "escape_log", "trust", "taint", "sql_query", "run", "secret_env",
-    "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash", "os_random_bytes", "seachest_fail_closed", "seachest_process_flags", "seachest_code_block", "seachest_code_digest", "seachest_clock_ns", "seachest_jitter_steps",
+    "secret_eq", "hash", "hash_verify", "hash_password", "verify_password", "needs_rehash", "os_random_bytes", "seachest_fail_closed", "seachest_process_flags", "seachest_code_block", "seachest_code_digest", "seachest_clock_ns", "seachest_jitter_steps", "seachest_darwin",
     "escape_csv", "c_ident", "c_digits", "c_string", "validate_path", "validate_name", "path_join", "path_text", "validate_range", "to_text",
     "bytes", "bytes_of_text", "bytes_of_list", "byte_buffer", "text_of_bytes",
     "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_shl", "read_bytes", "flush", "escape_json", "taint_char",
@@ -1120,6 +1138,13 @@ class _Propagate(Exception):
 def fn__try(r):
     if r.v == "Err": raise _Propagate(r)
     return r.vals[0]
+def _kept(v, where):
+    # Ignored results (decision 5 of 11 December 2026): stage 0 could not tell from the
+    # declarations whether this statement's call returns an enum, so it checks the value.
+    # It stops before the statement's value could be dropped, as reject tests' expect-stage0 say.
+    if isinstance(v, _Enum):
+        _panic(where + ": the result is an enum and is ignored; match on it", "CWE-252")
+    return v
 class _Enum:
     __slots__ = ("v", "vals")
     def __init__(self, v, vals): self.v, self.vals = v, vals
@@ -2352,6 +2377,8 @@ def b_seachest_code_block():
 def b_seachest_clock_ns():
     import time
     return time.monotonic_ns()
+def b_seachest_darwin():
+    return 1 if sys.platform == "darwin" else 0
 def b_seachest_code_digest():
     return []
 def b_seachest_fail_closed(what, cwe):
@@ -2403,13 +2430,18 @@ METHODS = {
 
 def _uses_try(t):
     """Whether a body applies postfix ? itself; a ? inside a closure belongs to the closure."""
-    if isinstance(t, tuple):
-        if t[:1] == ("closure",):
-            return False
-        if t[:2] == ("call", "_try"):
-            return True
-    if isinstance(t, (tuple, list)):
-        return any(_uses_try(c) for c in t)
+    # Walked with an explicit stack: a long chain is a tree as deep as it is long, deeper than
+    # CPython lets recursion through any() go.
+    todo = [t]
+    while todo:
+        t = todo.pop()
+        if isinstance(t, tuple):
+            if t[:1] == ("closure",):
+                continue
+            if t[:2] == ("call", "_try"):
+                return True
+        if isinstance(t, (tuple, list)):
+            todo.extend(t)
     return False
 
 
@@ -2565,6 +2597,9 @@ class Gen:
         if k == "bin":
             if x[1] == "+" and self.is_log(x):
                 return self.log_enc(x)       # text joined to LogText is encoded
+            flat = self.flat_chain(x)
+            if flat is not None:
+                return flat
             op, a, b = x[1], self.e(x[2]), self.e(x[3])
             if op == "+":
                 if self.fixed_text(x[2]): a = f"_Fx({a})"
@@ -2709,6 +2744,52 @@ class Gen:
             return args
         return [("logwant", a) if i in positions else a for i, a in enumerate(args)]
 
+    # Long chains, as in compiler/codegen.cap (SPINE_FLAT): a chain such as `a || b || c` or
+    # `a + b - c` is a left spine of "bin" nodes, and generated one node at a time it nests one
+    # bracket level per term, while CPython refuses more than 200 nested parentheses. A spine
+    # longer than SPINE_FLAT is generated flat: `&&` and `||` as one `and`/`or` chain (left to
+    # right, short-circuiting), arithmetic, bitwise and text joins through one temporary,
+    # `(t := a, t := _plus(t, b), t := _sub(t, c), t)[-1]`, each node with the same helper and
+    # operand order as before.
+    SPINE_FLAT = 16
+    ACCUMULATES = ("+", "-", "*", "/", "%", "<<", ">>", ">>>", "&", "|", "^")
+
+    def flat_chain(self, x):
+        op = x[1]
+        logic = op in ("&&", "||")
+        if not logic and op not in self.ACCUMULATES:
+            return None
+        spine, n = [], x
+        while n[0] == "bin" and (n[1] == op if logic else n[1] in self.ACCUMULATES):
+            spine.append(n)
+            n = n[2]
+        if len(spine) <= self.SPINE_FLAT:
+            return None
+        if logic:
+            parts = [self.e(n)] + [self.e(s[3]) for s in reversed(spine)]
+            return "(" + (" and " if op == "&&" else " or ").join(f"({p})" for p in parts) + ")"
+        t = self.fresh()
+        items = [f"({t} := {self.e(n)})"]
+        for s in reversed(spine):
+            a, b = t, self.e(s[3])
+            if s[1] == "+":
+                if self.fixed_text(s[2]): a = f"_Fx({a})"
+                if self.fixed_text(s[3]): b = f"_Fx({b})"
+            items.append(f"({t} := {self.arith(s[1], a, b)})")
+        return "(" + ", ".join(items) + ")[-1]"
+
+    @staticmethod
+    def arith(op, a, b):
+        if op == "+": return f"_plus({a}, {b})"
+        if op == "-": return f"_sub({a}, {b})"
+        if op == "*": return f"_mul({a}, {b})"
+        if op == "/": return f"_div({a}, {b})"
+        if op == "%": return f"_mod({a}, {b})"
+        if op == "<<": return f"_shl({a}, {b})"
+        if op == ">>": return f"_sar({a}, {b})"
+        if op == ">>>": return f"_shr({a}, {b})"
+        return f"({a} {op} {b})"
+
     def fixed_text(self, x):
         k = x[0]
         if k == "str": return True
@@ -2733,6 +2814,18 @@ class Gen:
             def opnd(y):
                 inner = y[1] if y[0] == "logwant" else y
                 return f"_Fx({self.log_enc(y)})" if self.fixed_text(inner) else self.log_enc(y)
+            # A long join is generated flat, as flat_chain does for other chains: the left spine
+            # of joins the nested form would encode one _plus( per term, through one temporary,
+            # each node with the same operands and helpers in the same order.
+            spine, n = [], x
+            while n[0] == "bin" and n[1] == "+" and (n is x or not self.fixed_text(n)):
+                spine.append(n)
+                n = n[2]
+            if len(spine) > self.SPINE_FLAT:
+                t = self.fresh()
+                items = [f"({t} := {opnd(n)})"]
+                items += [f"({t} := _plus({t}, {opnd(s[3])}))" for s in reversed(spine)]
+                return "(" + ", ".join(items) + ")[-1]"
             return f"_plus({opnd(x[2])}, {opnd(x[3])})"
         if k == "call" and x[1] in ("int_to_str", "to_text") and x[1] in BUILTINS and len(x[2]) == 1:
             if x[1] == "to_text" and self.fixed_text(x[2][0]): return self.e(x)
@@ -2747,6 +2840,71 @@ class Gen:
             self.emit(ind, "pass")
         for s in stmts:
             self.stmt(ind, s)
+
+    # -- ignored results (decision 5 of 11 December 2026, error[CWE-252]) --
+    # Stage 0 has no checker, but a program that drops a Result or another enum (or an optional
+    # one) would run in the first compiler it builds, so it refuses the statements that do: a
+    # call statement (check_stmt's N_EXPR) and a match with no case (check_match). Without
+    # types, it knows what a call returns from the declarations: a function's, or every method
+    # of that name (a method named like a built-in, such as pop or get, may be the built-in, so
+    # it leaves that to the checker). Where the declarations cannot tell (a method whose
+    # declarations disagree, a generic result, a call of a function value, the value `e?;`
+    # takes out of a Result), the statement keeps a check that stops, with CWE-252, if the value
+    # is an enum's. The checker's rule for results held in names (every path must read them) is
+    # the checker's alone: stage 0 accepts those programs. So it never refuses or stops a
+    # program the checker accepts: what it refuses outright it knows to be an enum, and only an
+    # enum (or an optional one) is an _Enum when the program runs.
+
+    def ret_kind(self, sigs):
+        """"enum" if every declaration returns an enum or an optional one, "no" if none can,
+        else "maybe"."""
+        kinds = {"maybe" if g else ("enum" if h in self.enums else "no") for h, o, g in sigs}
+        if not kinds: return "no"
+        return kinds.pop() if len(kinds) == 1 else "maybe"
+
+    def result_kind(self, x, local=None):
+        """What a call expression's value can be, for the ignored-results rule. `local` tells
+        whether a name is a local (a call of it is a call of a function value)."""
+        if not isinstance(x, tuple) or not x: return "no"
+        if local is None:
+            local = lambda n: any(n in sc for sc in self.scopes)
+        if x[0] == "call":
+            if x[1] == "_try": return "maybe"          # the Ok value of `e?`
+            if local(x[1]): return "maybe"             # a function value
+            if x[1] in BUILTINS: return "no"
+            return self.ret_kind(FN_RET.get(x[1], set()))
+        if x[0] == "method":
+            if self.enum_ref(x[1]): return "no"        # a variant written as a value
+            # What a built-in method returns (a List's pop) is an element, not an outcome, and
+            # not the rule's; where a method of the program's has a built-in's name, the call
+            # may be the built-in, so stage 0 leaves it to the checker.
+            if x[2] not in self.methods or x[2] in METHODS: return "no"
+            return self.ret_kind(METHOD_RET.get(x[2], set()))
+        return "no"
+
+    def call_text(self, x):
+        if x[0] == "method": return f".{x[2]}()"
+        return "?" if x[1] == "_try" else f"{x[1]}()"
+
+    def ignored(self, what):
+        raise SystemExit(f"{self.cur_file or '<constants>'}: error[CWE-252]: {what}; match on it")
+
+    def call_like(self, x):
+        """Whether x is a call whose value the checker counts as a call's result (holds_call_result):
+        a call of a function or function value, a method call, or `e?`."""
+        if not isinstance(x, tuple) or not x: return False
+        if x[0] == "call": return x[1] not in BUILTINS or x[1] == "_try"
+        return x[0] == "method" and not self.enum_ref(x[1]) and x[2] in self.methods and x[2] not in METHODS
+
+
+    def kept(self, x):
+        """The Python for an expression statement `x;` under the ignored-results rule."""
+        k = self.result_kind(x)
+        if k == "enum":
+            self.ignored(f"the result of {self.call_text(x)} is an enum and is ignored")
+        if k == "maybe":
+            return f"_kept({self.e(x)}, {(self.cur_file or '<constants>') + ': ' + self.call_text(x)!r})"
+        return self.e(x)
 
     def stmt(self, ind, s):
         self.cur_ind = ind
@@ -2795,7 +2953,7 @@ class Gen:
             else:
                 self.emit(ind, f"{self.e(tgt)} = {rhs}")
         elif k == "expr":
-            self.emit(ind, self.e(s[1]))
+            self.emit(ind, self.kept(s[1]))
         elif k == "return":
             self.emit(ind, "return" if s[1] is None else f"return {self.e(s[1])}")
         elif k == "break":
@@ -2836,6 +2994,12 @@ class Gen:
             self.stmt(ind + 1, s[3])
             self.scopes.pop()
         elif k == "match":
+            subj = s[1]
+            if all(v is None for v, _b, _body in s[2]):
+                # A match with no case never looks at its subject, which is always an enum
+                # (checker: check_match, CWE-252), whatever the subject is.
+                what = f"the result of {self.call_text(subj)}" if self.call_like(subj) else "its subject"
+                self.ignored(f"this match has no case, so {what} is ignored")
             t = self.fresh()
             self.emit(ind, f"{t} = {self.e(s[1])}")
             first = True

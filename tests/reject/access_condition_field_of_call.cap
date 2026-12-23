@@ -1,0 +1,8 @@
+// expect: error[CWE-863]: access Doc.read: a field must be read from a parameter of the access block
+// spec: auth.policy decl.sensitive
+// An access condition reads fields only of the block's parameters.
+sensitive struct Doc { int owner; }
+struct User { int id; }
+User admin() { return new User{id: 1}; }
+access Doc(User u, Doc d) { read: admin().id == d.owner; write: false; delete: false; }
+int main() { return 0; }

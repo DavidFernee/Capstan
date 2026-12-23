@@ -1,0 +1,22 @@
+// expect: error[CWE-252]: 'g' has, added by .push(), the Saved that save() returned, and on some path
+// spec: types.enum types.list
+// No stage-0 marker: stage 0 leaves results held in names to the checker, and accepts this (docs/SPEC.md).
+// Only the canonical iteration (from 0, by 1) reads every element of a list in a field: one that
+// steps by 2 leaves every other result unread.
+enum Saved { Written, Unchanged }
+Saved save(int n) {
+    if (n < 0) { return Saved.Unchanged; }
+    return Saved.Written;
+}
+
+struct Bag { List<Saved> xs; int n; }
+int main() {
+    Bag g = new Bag{xs: new List<Saved>(), n: 0};
+    g.xs.push(save(1));
+    g.xs.push(save(-1));
+    for (int i = 0; i < g.xs.len(); i += 2) {
+        if (g.xs[i] == Saved.Written) { g.n += 1; }
+    }
+    println(int_to_str(g.n));
+    return 0;
+}
