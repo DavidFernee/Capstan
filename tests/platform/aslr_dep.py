@@ -382,7 +382,7 @@ def driver(prog):
                         'exec "%s" "$@" %s\n' % (musl, shutil.which(CC) or CC, " ".join("'%s'" % a for a in extra)))
             else:
                 f.write('#!/bin/sh\nexec "%s" "$@" %s\n' % (musl, " ".join("'%s'" % a for a in extra)))
-        os.chmod(path, 0o755)
+        os.chmod(path, 0o700)
         return path
 
     lib = os.path.join(WORK, "libdep.so")
@@ -476,7 +476,7 @@ def driver(prog):
             ("no PT_GNU_STACK", lambda t, f: (0, 0) if t == PT_GNU_STACK else None, "no PT_GNU_STACK")):
         patched = native + "-" + name.split()[-1].replace(" ", "-")
         shutil.copyfile(native, patched)
-        os.chmod(patched, 0o755)
+        os.chmod(patched, 0o700)
         if not elf_patch(patched, change):
             bad("patch the native executable for " + name, "no program header to patch")
             continue
@@ -526,13 +526,14 @@ def setuid_case(prog, native):
         if os.statvfs(d).f_flag & os.ST_NOSUID:
             skip("set-user-ID programs", "/tmp is mounted nosuid")
             return
-        os.chmod(d, 0o755)
+        # Others may execute but not read: the copy is owned by nobody and run by this user.
+        os.chmod(d, 0o711)
         for label, exe in (("C", prog), ("native", native)):
             copy = os.path.join(d, label)
             shutil.copyfile(exe, copy)
-            os.chmod(copy, 0o755)
+            os.chmod(copy, 0o711)
             r = subprocess.run(sudo + ["chown", "65534:65534", copy], capture_output=True)
-            r2 = subprocess.run(sudo + ["chmod", "4755", copy], capture_output=True)
+            r2 = subprocess.run(sudo + ["chmod", "4711", copy], capture_output=True)
             if r.returncode or r2.returncode:
                 skip("a set-user-ID %s program" % label, "chown or chmod failed: %s" % (r.stderr + r2.stderr).decode(errors="replace").strip()[:200])
                 continue
