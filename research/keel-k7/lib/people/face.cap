@@ -55,10 +55,12 @@ int over_the_eye(Person k,int y,int z,int front){
     int ball=EYE_X*4-m_isqrt(q);int soft_=110;int d=m_abs(ball-front);int h=m_max(soft_-d,0);return m_min(ball,front)-h*h/(soft_*4);
 }
 // A point of the head, in 1/40 mm. Everything else is in tenths.
-export P3 head_fine(Person k,int y,int turn_){
-    int c=m_cos(turn_);int d=m_sin(turn_);int w=skull4(k.face.bone,y,1);if(y<16500){w+=w*(k.face.full-104)/160*(16500-y)/1100;}if(y<16100){w+=w*(k.face.jaw-104)/100*m_min(16100-y,620)/430;}int z=w*d/16384;int deep=skull4(k.face.bone,y,2);if(c<0){deep=skull4(k.face.bone,y,3);}
+// The lower edge of the head climbs from the chin along the jaw to its corner below the ear, and behind that the neck takes over.
+int along_the_jaw(int y,int turn_){int a=m_abs(turn_);if(y>=16100||a<430){return y;}int f=m_min(a-430,620)*1024/620;int rise=345*(f*f/1024*(3072-2*f)/1024)/1024;return m_max(16100-(16100-y)*950/(950-rise),15150);}
+export P3 head_fine(Person k,int level,int turn_){
+    int y=along_the_jaw(level,turn_);int c=m_cos(turn_);int d=m_sin(turn_);int w=skull4(k.face.bone,y,1);if(y<16500){w+=w*(k.face.full-104)/160*(16500-y)/1100;}if(y<16100){w+=w*(k.face.jaw-104)/100*m_min(16100-y,620)/430;}int z=w*d/16384;int deep=skull4(k.face.bone,y,2);if(c<0){deep=skull4(k.face.bone,y,3);}
     int x=deep*c/16384;x+=x*(16384-m_abs(c))/16384*13/100;int lean=ramp4(k.face.lean,y);
-    int o=0;if(c>2500){o=feature(k,y,z/4)*m_min((c-2500)*1024/4500,1024)/1024;}int fall=0;if(y<15868){fall=(15868-y)*(k.face.chin*80/100-100)/100;}int front=lean-x-o;if(c>2500){front=over_the_eye(k,y,z,front);}return p3(front,(y-fall)*4,z);
+    int o=0;if(c>2500){o=feature(k,y,z/4)*m_min((c-2500)*1024/4500,1024)/1024;}int fall=y-level;if(y<15868){fall+=(15868-y)*(k.face.chin*80/100-100)/100;}int front=lean-x-o;if(c>2500){front=over_the_eye(k,y,z,front);}return p3(front,(y-fall)*4,z);
 }
 export P3 head_at(Person k,int y,int turn_){P3 p=head_fine(k,y,turn_);return p3(p.x/4,p.y/4,p.z/4);}
 export int skull4(List<int> t,int y,int what){
