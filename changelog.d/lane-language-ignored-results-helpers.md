@@ -14,5 +14,5 @@
   called or passed with a result gives it to the containers its closure captured; passing on a
   copy of a parameter, a new value holding it or a closure that captured it reads nothing; and a
   value that can move a result within itself (`struct Bag { Saved s; List<Saved> xs; }`) is not
-  read by passing it. Data enums (#1205) are looked into by their payloads. 21 reject tests and
+  read by passing it. Data enums (#1205) are looked into by their payloads. 24 reject tests and
   one accept test.

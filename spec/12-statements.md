@@ -159,22 +159,24 @@ a result when its type can hold, at any depth (through lists, maps, optional typ
 and the fields of enum variants), a type of result that the type of the first argument can hold
 at any depth. So a callee that stores only a part of the argument (`q.push(b.s)`, or a value a
 `match` takes out of it), or that wraps it first, is covered. An argument of a struct type can
-take it in any field at that depth; an argument of any other type only in a list, map or
-function value inside it. A function value can take any result, since a closure may capture it,
-and a closure given as the first argument can give any result. The result is then given:
+take it in any field at that depth; an argument of any other type only in a list or map inside
+it. The program is complete, so a value of a function type is taken to hold what any closure of
+that type in the program captures (§11): it can take a result in the lists and maps those
+closures capture, and, as the first argument, it holds the results they capture. The result is
+then given:
 
 - for an argument written as a path from a variable (`store(xs, f())`, `set(b, r)`, or `o` of an
   optional list type), to that variable, as if it had been stored into it;
 - for an argument of a function type written as a path, to that variable and every variable
   that shares an object with it (the objects its closure captured), when there is one;
 - for any other argument (`store(same(xs), f())`, a closure written in the call), to each path
-  from a variable written inside it that can take the result or is of a function type. When
+  from a variable written inside it that can take the result. When
   there is none and the argument is a list, map or struct, the call is refused: no name could
   read that value afterwards.
 
 The caller shall then read those variables afterwards (`store(xs, f()); count(xs);`). A closure
 created with a result and such a value both captured is treated the same way. A single argument
-whose type has a list, map or function value inside it that can take a result held in another
+whose type has a list or map inside it that can take a result held in another
 field of the same struct or variant, at any depth (a struct with a field `Saved s` and a field
 `List<Saved> xs`, or a list of such structs), may have that result moved within it rather than
 read, so passing it does not read it either: the result is given back to its variable. A list or

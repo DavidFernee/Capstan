@@ -9400,18 +9400,17 @@ bool taken_first(ResFlow f, Node s, Node container, Node op) {
 // - Can take it: the container can hold, at any depth, an obligation type that the argument can
 //   hold at any depth (oblig_leaves). So a callee that stores only a part of the argument
 //   (`q.push(b.s)`, a payload taken out by a match, `b.s = ys[0]`), or wraps it first, is
-//   covered. A place that can hold a function value can take any of them (a closure that
-//   captured it), and a closure argument can give any of them.
+//   covered. A value of a function type holds what the closures of that type capture (they are
+//   the payloads of its enum's variants, and the program is complete).
 // - The container: a list, map or struct argument, or an optional one, written as a path from a
 //   name (`xs`, `b.items`, `o`), whose root is given the result; a function value written as a
 //   path (a local closure called or passed), whose captured containers are given it (the names
 //   it shares an object with, aliases_at); or any other expression (`same(xs)`, a closure
 //   literal), whose containers named inside it are given it. A new list, map or struct that no
 //   name refers to (`store(fresh(), r)`) is refused: nothing can read it after the call.
-// - One argument alone: a value with a list, map or function value inside it that can take an
-//   obligation held elsewhere in the same value (struct Bag { Saved s; List<Saved> xs; }) may
-//   have it moved inside (`p.xs.push(p.s)`) rather than read, so its root is given it back
-//   (self_store). A list of results alone is read by passing it on, as before.
+// - One argument alone: a value with a list or map inside it that can take an obligation held
+//   elsewhere in the same value (struct Bag { Saved s; List<Saved> xs; }) may have it moved
+//   inside (`p.xs.push(p.s)`) rather than read, so its root is given it back (self_store). A list of results alone is read by passing it on, as before.
 // In a statement of its own the container is given the result after the statement; in a
 // condition, a match subject or a returned value, where no later statement of the same block can
 // read the container first, the call is refused: make it a statement of its own.

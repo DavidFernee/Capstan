@@ -771,17 +771,18 @@ Two exceptions:
     argument's type can hold at any depth (through lists, maps, optionals, struct fields and
     enum payloads, a `data enum`'s included). So a helper that stores only a part of its
     argument (`q.push(b.s)`, a payload a `match` takes out, `b.s = ys[0]`), or wraps it, is
-    covered. A struct can take it in any field; any other type only in a list, map or function
-    value inside it. A function value can take anything (a closure may capture it).
+    covered. A struct can take it in any field; any other type only in a list or map inside it.
+    The program is complete, so a function value counts as holding what any closure of its type
+    captures: it can take a result in the lists and maps those closures capture.
   - *Which variable*: an argument written as a path from a variable (`xs`, `b.items`, an
     optional list `o`) gives it to that variable. A function value written as a path (a local
     closure called, `put(save(1))`, or passed) gives it to every variable that shares an object
     with it, when there is one. Any other argument (`store(same(xs), r)`, a closure written in
     the call) gives it to the paths named inside it that can take it; a new list, map or struct
     that no name refers to (`store(fresh(), r)`) is refused.
-  - *One argument alone*: a value with a list, map or function value inside it that can take an
-    obligation held in another field of the same struct or variant (`struct Bag { Saved s;
-    List<Saved> xs; }`, or a list of them) may have it moved within (`p.xs.push(p.s)`), so
+  - *One argument alone*: a value with a list or map inside it that can take an obligation held
+    in another field of the same struct or variant (`struct Bag { Saved s; List<Saved> xs; }`,
+    or a list of them) may have it moved within (`p.xs.push(p.s)`), so
     passing it does not read it: it is given back to its variable, which is then read field by
     field (each element of a list of such values whole, in one of the canonical iterations). A
     list of obligations alone is read by passing it on.
