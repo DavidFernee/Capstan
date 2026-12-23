@@ -299,6 +299,40 @@ of the external handoff this step consolidates was a narrower, exact form of it,
 and called by nothing; it is not taken.) Collection still sweeps every object ever allocated,
 since the heap is never compacted.
 
+**Step 2.3, first part (23 December 2026): one lowering.** Decision: from 2.3 on there is one
+source-to-v0.2-M lowering, `verification/ccam_lowering_m.cap`, and it emits v0.2-M directly. A
+second lowering beside it (a literal-only bridge, or v0.1 plus a v0.2-M patch-up) would be a
+second account of what source means, so it is not made. For the scalar subset the lowering emits
+exactly what `ccam_lowering.cap` emits for v0.1, renamed as `ccam_m_v01.cap` renames it: the tests
+compare the two documents instruction for instruction and run both (M-SUB-01, same outcome and
+step count), and that comparison is all the v0.1 path is kept for. Strings are `bytes trusted`:
+locals, parameters, results, calls, literals (decoded by the one canonical decoder,
+`ccam_decode_escaped_literal`, now exported from `ccam_lowering.cap`; each distinct literal once in
+the table), `+` and `+=` (`bytes_concat`), `len`, `at`, `slice`, `==` and `!=` (`bytes_eq`). The
+receiver and arguments are evaluated from left to right, then the source's bounds checks, each a
+`check` on `lt_i`/`not_b` results naming a diagnostic-table entry with the runtime's own message
+and CWE (`string index out of bounds`, `string slice out of bounds`, CWE-125, as `cap_str_at` and
+`cap_str_slice` give them) and the source location `file:line`, then the operation; the
+evaluator's own bounds fault in `bytes_at` and `bytes_slice` stays as a defence that the checks
+make unreachable. The evaluator is unchanged (so the step 2.2 base copy stands); the driver
+prints a failed check as `FILE:LINE: runtime check failed: MESSAGE [CWE-N prevented]`, as a build
+does. `char_str`, `int_to_str`, `to_text` and interpolation (2.14) and output (2.10) are refused
+with `gated: <name> (step N)`. `tests/test_ccam_m_strings.py` runs the driver against
+`bin/capstan` builds on `tests/accept` and `tests/runtime` (one string program there is in the
+subset today; the rest print, which is 2.10) and on generated programs (every index and slice
+around both ends, and random programs with escapes, non-ASCII bytes, concatenation, calls and
+loops), requiring the same status, output and message byte for byte, and requires four wrong
+lowerings (an index check admitting the length, a slice check missing a negative start, a wrong
+message, a wrong CWE) to be told apart. Still open in 2.3: the scalar traps (integer overflow
+and division) are still v0.1 traps without the source's message and line, since making them
+`check`s changes the step counts M-SUB-01 compares, which needs its own decision (the strings
+test counts them, and requires the build to fail a check too); main's status check (G2-17) gives
+its message without the line; a concatenation over the evaluator's length limit is
+`heap_exhausted` where the C runtime says `string allocation exceeds runtime limit` (CWE-789),
+not reachable in a test of reasonable size; `Tainted` and the other text types; and the
+location is the file as the driver was given it, which equals the build's recorded name only
+when the program is run from its own directory (step 3 must use the compiler's recorded name).
+
 | # | Work | Waits on | Size |
 |---|---|---|---|
 | 2.0 | Owner's answers to the blocking questions (§6, first group) | — | — |
