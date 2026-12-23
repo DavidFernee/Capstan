@@ -759,7 +759,8 @@ match subject, an interpolation, a field of a new value. Assigning to a name is 
 Two exceptions:
 - **A parameter passed on.** A parameter (or a closure's capture) that holds an obligation the
   function stored in it is not read by passing it on to another function, nor by passing on a
-  name that may share its object (`List<Saved> q = p; ignore(q);`), a new value holding it
+  name that may share its object (`List<Saved> q = p; ignore(q);`, an optional copy, or what
+  `if (let ...)` unwraps from one), a new value holding it
   (`ignore(new Bag{xs: p})`) or a closure that captured it. Only iterating over it, reading its
   fields or returning it reads it.
 - **A result passed with a container.** A call given an obligation, or a value holding one,
@@ -775,11 +776,14 @@ Two exceptions:
     The program is complete, so a function value counts as holding what any closure of its type
     captures: it can take a result in the lists and maps those closures capture.
   - *Which variable*: an argument written as a path from a variable (`xs`, `b.items`, an
-    optional list `o`) gives it to that variable. A function value written as a path (a local
-    closure called, `put(save(1))`, or passed) gives it to every variable that shares an object
-    with it, when there is one. Any other argument (`store(same(xs), r)`, a closure written in
-    the call) gives it to the paths named inside it that can take it; a new list, map or struct
-    that no name refers to (`store(fresh(), r)`) is refused.
+    optional list `o`) gives it to that variable. A function value written as a path (a closure
+    called, `put(save(1))`, or passed) gives it to that variable and every variable that shares
+    an object with it (what its closure captured, and what was given to a call that made it,
+    `storer(xs)`); a parameter so given it must be read after. Only a local given nothing but
+    closures written in the function, none of which captured such an object, is given nothing.
+    A closure written in the call gives it to its captures. Any other argument
+    (`store(same(xs), r)`, `store(copy_of(xs), r)`, `store(fresh(), r)`) may be a new value or a
+    copy, so the call is refused: bind the value to a name.
   - *One argument alone*: a value with a list or map inside it that can take an obligation held
     in another field of the same struct or variant (`struct Bag { Saved s; List<Saved> xs; }`,
     or a list of them) may have it moved within (`p.xs.push(p.s)`), so

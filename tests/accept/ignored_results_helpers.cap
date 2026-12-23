@@ -125,7 +125,7 @@ int parts() {
     if (b.s == Saved.Written) { return count_written(xs) + count_written(ys) + 10; }
     return count_written(xs) + count_written(ys);
 }
-// B2 and B3: an optional container, and a container named inside another expression.
+// B2 and B3: an optional container, and a container from another expression bound to a name.
 void put_opt(List<Saved>? o, Saved v) {
     if (let l = o) { l.push(v); }
 }
@@ -136,9 +136,10 @@ int unwrapped() {
     List<Saved>? o = new List<Saved>();
     put_opt(o, save(6));
     List<Saved> xs = new List<Saved>();
-    store(same(xs), save(7));
-    if (let l = o) { return count_written(l) + count_written(xs); }
-    return count_written(xs);
+    List<Saved> named = same(xs);
+    store(named, save(7));
+    if (let l = o) { return count_written(l) + count_written(named) + count_written(xs); }
+    return count_written(named) + count_written(xs);
 }
 // B4: a closure passed with a result, read through the list it captured; a closure whose
 // captures cannot hold the result stores nothing.
@@ -271,7 +272,6 @@ int captured() {
 int keyed() {
     Pocket pk = new Pocket{s: Saved.Written, xs: new List<Saved>()};
     store(pk.xs, save(23));
-    store(same(pk.xs), save(24));
     return count_written(pk.xs);
 }
 int count_both(List<Saved> a, List<Saved> b) {

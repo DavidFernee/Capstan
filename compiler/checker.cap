@@ -8229,6 +8229,7 @@ void collect_reads(ResFlow f, Node e, bool whole, List<string> out) {
 // (`new Bag{xs: p}`, `Result.Ok(p)`), and through a closure that captured it (B5 of #1188).
 void arg_reads(ResFlow f, Node x, List<string> out) {
     Type t = ty_of(x);
+    while (t.k == TY_OPT && t.args.len() == 1) { t = t.args[0]; }
     if ((x.k == N_VAR || x.k == N_GETF) && (is_container_type(t) || is_fn_enum(t.name)) && param_object(f, path_root(x))) { return; }
     if (x.k == N_NEW || x.k == N_INIT || x.k == N_NEWLIST || x.k == N_ENUMVAL) {
         for (int i = 0; i < x.kids.len(); i += 1) { arg_reads(f, x.kids[i], out); }
@@ -9023,19 +9024,22 @@ Map<int> give_root(ResFlow f, Map<int> q, Node at, string root, string path, Nod
 void alias_sources(ResFlow f, Node e, List<string> out) {
     if (e.k == N_VAR || e.k == N_GETF || e.k == N_INDEX) {
         Type t = ty_of(e);
+        while (t.k == TY_OPT && t.args.len() == 1) { t = t.args[0]; }
         // A function value too: its closure may have captured such an object (B4 of #1188).
         if ((is_container_type(t) && discards_enum(f.c, t)) || is_fn_enum(t.name)) {
             if (let rv = root_var(e)) { out.push(rv.s); }
         }
         return;
     }
-    if (e.k == N_NEW || e.k == N_INIT || e.k == N_NEWLIST || e.k == N_ENUMVAL) {
+    // A call whose value can hold a function value may return a closure that captured what it
+    // was given (`storer(xs)`, review of #1155).
+    if (e.k == N_NEW || e.k == N_INIT || e.k == N_NEWLIST || e.k == N_ENUMVAL || (e.k == N_CALL && holds_fn_value(ty_of(e)))) {
         for (int i = 0; i < e.kids.len(); i += 1) { alias_sources(f, e.kids[i], out); }
     }
 }
 
 void collect_aliases(ResFlow f, Node n) {
-    bool maker = (n.k == N_DECL && n.kids.len() > 0) || (n.k == N_ASSIGN && n.s == "=") || adds_to_receiver(n);
+    bool maker = (n.k == N_DECL && n.kids.len() > 0) || (n.k == N_ASSIGN && n.s == "=") || adds_to_receiver(n) || (n.k == N_IF && n.n == 1);
     if (!maker) {
         for (int k0 = 0; k0 < n.kids.len(); k0 += 1) { collect_aliases(f, n.kids[k0]); }
         return;
@@ -9053,6 +9057,11 @@ void collect_aliases(ResFlow f, Node n) {
     if (adds_to_receiver(n)) {
         dst = path_root(n.kids[0]);
         for (int a = 1; a < n.kids.len(); a += 1) { alias_sources(f, n.kids[a], src); }
+    }
+    if (n.k == N_IF && n.n == 1) {
+        // What `if (let l = o)` unwraps is o's object.
+        dst = n.s2;
+        alias_sources(f, n.kids[0], src);
     }
     for (int i = 0; i < src.len(); i += 1) {
         if (dst != "" && src[i] != dst) {
@@ -9404,10 +9413,11 @@ bool taken_first(ResFlow f, Node s, Node container, Node op) {
 //   the payloads of its enum's variants, and the program is complete).
 // - The container: a list, map or struct argument, or an optional one, written as a path from a
 //   name (`xs`, `b.items`, `o`), whose root is given the result; a function value written as a
-//   path (a local closure called or passed), whose captured containers are given it (the names
-//   it shares an object with, aliases_at); or any other expression (`same(xs)`, a closure
-//   literal), whose containers named inside it are given it. A new list, map or struct that no
-//   name refers to (`store(fresh(), r)`) is refused: nothing can read it after the call.
+//   path (a closure called or passed), which is given it with the names it shares an object
+//   with (aliases_at: what its closure captured, or what a call that made it was given), unless
+//   it is a local given only closures written here that captured no such name; or a closure
+//   literal, whose captures are given it. Any other expression (`same(xs)`, `copy_of(xs)`,
+//   `fresh()`) may be new or a copy, so the call is refused: bind it to a name.
 // - One argument alone: a value with a list or map inside it that can take an obligation held
 //   elsewhere in the same value (struct Bag { Saved s; List<Saved> xs; }) may have it moved
 //   inside (`p.xs.push(p.s)`) rather than read, so its root is given it back (self_store). A list of results alone is read by passing it on, as before.
@@ -9570,17 +9580,26 @@ Map<int> route_to(ResFlow f, Node s, Node e, Node c, Node o, Node a, Map<int> wa
     Type ct = ty_of(c);
     if (name_path(c)) {
         // A function value shares an object with the containers its closure captured, which
-        // give_root gives the result too. One that shares none can store it nowhere.
-        if (ct.k == TY_ENUM && is_fn_enum(ct.name) && aliases_at(f, root, s).len() == 0) { return q; }
+        // give_root gives the result too. Only one known to hold closures written in this body,
+        // none of which captured such a container, stores it nowhere: a parameter, or a name
+        // given a call's value or a copy, may hold any closure, so it is given the result itself.
+        if (is_fn_enum(ct.name) && !f.params.has(root) && closures_only(f.body, root) && aliases_at(f, root, s).len() == 0) { return q; }
         return route_give(f, s, e, root, store_path_text(c), o, a, q, refuse, alone);
     }
-    List<Node> inner = new List<Node>();
-    inner_paths(f, c, want, inner);
-    for (int n = 0; n < inner.len(); n += 1) { q = route_to(f, s, e, inner[n], o, a, want, q, refuse, alone); }
-    if (inner.len() == 0 && !(ct.k == TY_ENUM && is_fn_enum(ct.name)) && f.report) {
-        string with = "together with a new " + type_str(ct) + " that may then hold it";
-        if (alone) { with = "inside a new " + type_str(ct) + " that may then still hold it (" + call_text(e) + " may move it within the value rather than read it)"; }
-        error_252(f.c, s, "this gives " + origin_text(o) + " to " + call_text(e) + " " + with + ", and no name refers to that value, so nothing can read it after the call; keep the value in a name and read that name after the call");
+    if (is_closure_literal(c)) {
+        // A closure written in the call: its captures, which are names.
+        for (int i = 0; i < c.kids.len(); i += 1) {
+            Node x = c.kids[i];
+            if (name_path(x) && can_take(f.c, ty_of(x), want)) { q = route_to(f, s, e, x, o, a, want, q, refuse, alone); }
+        }
+        return q;
+    }
+    // Any other expression may be a new value or a copy (`store(copy_of(xs), r)`): no name can be
+    // relied on to read what it is given, so the call is refused (B3 of #1188, review).
+    if (f.report) {
+        string with = "together with a " + type_str(ct) + " that is not held in a name, which may then hold it";
+        if (alone) { with = "inside a " + type_str(ct) + " that is not held in a name, which may then still hold it (" + call_text(e) + " may move it within the value rather than read it)"; }
+        error_252(f.c, s, "this gives " + origin_text(o) + " to " + call_text(e) + " " + with + "; that value may be new or a copy, so no name can be relied on to read it after the call; bind it to a name, pass the name, and read the name after the call");
     }
     return q;
 }
@@ -9590,18 +9609,19 @@ bool name_path(Node x) {
     return (x.k == N_VAR || x.k == N_GETF || x.k == N_INDEX) && path_root(x) != "";
 }
 
-// The paths inside e (not written as one itself) to containers or function values that can
-// take an obligation of one of the types want: `xs` in `same(xs)`, a closure literal's captures.
-void inner_paths(ResFlow f, Node e, Map<int> want, List<Node> out) {
-    for (int i = 0; i < e.kids.len(); i += 1) {
-        Node x = e.kids[i];
-        if (name_path(x)) {
-            Type t = ty_of(x);
-            if (can_take(f.c, t, want)) { out.push(x); }
-        } else {
-            inner_paths(f, x, want, out);
-        }
+bool is_closure_literal(Node e) {
+    return e.k == N_ENUMVAL && is_fn_enum(ty_of(e).name);
+}
+
+// Is every value that name is given in n a closure written there? (A name reused in sibling
+// blocks counts once for all of them, which can only answer no more often.)
+bool closures_only(Node n, string name) {
+    if (n.k == N_DECL && n.s == name && n.kids.len() > 0 && !is_closure_literal(n.kids[0])) { return false; }
+    if (n.k == N_ASSIGN && n.kids[0].k == N_VAR && n.kids[0].s == name && !is_closure_literal(n.kids[1])) { return false; }
+    for (int i = 0; i < n.kids.len(); i += 1) {
+        if (!closures_only(n.kids[i], name)) { return false; }
     }
+    return true;
 }
 
 Map<int> route_give(ResFlow f, Node s, Node e, string root, string path, Node o, Node a, Map<int> q, bool refuse, bool alone) {
@@ -9609,7 +9629,7 @@ Map<int> route_give(ResFlow f, Node s, Node e, string root, string path, Node o,
         if (f.report) {
             string with = "together with '" + path + "', which may then hold it";
             if (alone) { with = "inside '" + path + "', which may then still hold it (" + call_text(e) + " may move it within '" + path + "' rather than read it)"; }
-            error_252(f.c, s, "this gives " + origin_text(o) + " to " + call_text(e) + " " + with + ", and nothing can read '" + path + "' after it here (in a condition, a match subject or a returned value); make the call a statement of its own and read '" + path + "' after it");
+            error_252(f.c, s, "this gives " + origin_text(o) + " to " + call_text(e) + " " + with + "; in a condition, a match subject or a returned value the compiler does not follow '" + path + "' after the call, so such a call is refused there; make the call a statement of its own and read '" + path + "' after it");
         }
         return q;
     }

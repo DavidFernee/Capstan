@@ -9,10 +9,11 @@
 - The same rule closes the shapes #1188 lists (B1-B6). An argument can take a result when its
   type can hold, at any depth, an obligation type the result's type can hold at any depth (a
   part stored, `q.push(b.s)`, or one taken out by a `match`); optional containers count; a
-  container written as another expression (`store(same(xs), r)`) gives the result to the
-  containers named inside it, and a new one no name refers to is refused; a local function value
-  called or passed with a result gives it to the containers its closure captured; passing on a
-  copy of a parameter, a new value holding it or a closure that captured it reads nothing; and a
+  container written as another expression (`store(same(xs), r)`, `store(copy_of(xs), r)`) may be
+  new or a copy, so the call is refused; a function value called or passed with a result is
+  given it with what its closure captured (a parameter, or one a call made, must then be read);
+  passing on a copy of a parameter (an optional one too), a new value holding it or a closure
+  that captured it reads nothing; and a
   value that can move a result within itself (`struct Bag { Saved s; List<Saved> xs; }`) is not
-  read by passing it. Data enums (#1205) are looked into by their payloads. 24 reject tests and
+  read by passing it. Data enums (#1205) are looked into by their payloads. 26 reject tests and
   one accept test.

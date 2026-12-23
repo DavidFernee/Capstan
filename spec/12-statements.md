@@ -168,11 +168,14 @@ then given:
 - for an argument written as a path from a variable (`store(xs, f())`, `set(b, r)`, or `o` of an
   optional list type), to that variable, as if it had been stored into it;
 - for an argument of a function type written as a path, to that variable and every variable
-  that shares an object with it (the objects its closure captured), when there is one;
-- for any other argument (`store(same(xs), f())`, a closure written in the call), to each path
-  from a variable written inside it that can take the result. When
-  there is none and the argument is a list, map or struct, the call is refused: no name could
-  read that value afterwards.
+  that shares an object with it (the objects its closure captured, including those given to a
+  call whose value is the function value, `storer(xs)`). Only a local variable given nothing but
+  closures written in the function, none of which captured such an object, is given nothing;
+- for a closure written in the call, to each of its captures that can take the result.
+
+Any other argument that can take the result (`store(same(xs), f())`, `store(copy_of(xs), f())`,
+`store(fresh(), f())`) may be a new value or a copy, so no name could be relied on to read it
+afterwards: the call is refused, and the remedy is to bind the value to a name.
 
 The caller shall then read those variables afterwards (`store(xs, f()); count(xs);`). A closure
 created with a result and such a value both captured is treated the same way. A single argument
@@ -182,14 +185,13 @@ field of the same struct or variant, at any depth (a struct with a field `Saved 
 read, so passing it does not read it either: the result is given back to its variable. A list or
 map whose elements are results is still read by passing it on. Such calls shall be statements of
 their own, or part of one: in a condition, a `match` subject or the value of a `return`
-statement, where nothing in the same statement could read the variable after it, the call is
-refused. A function that only inspects its arguments is refused in the same way; reading the
+statement the variable is not followed after the call, and the call is refused. A function that only inspects its arguments is refused in the same way; reading the
 variable after the call is the remedy.
 
 A variable of a list or map type that holds a result is *read* only when it is used whole: as an
 argument of a call (except a parameter's object passed on to a function: the parameter, or a
-closure's capture, itself, a variable that may share its object, a new value that holds it, or a
-closure that captured it; that reads nothing of what this function stored in it, so only
+closure's capture, itself, a variable that may share its object (an optional copy, and what `if
+(let ...)` unwraps from one, included), a new value that holds it, or a closure that captured it; that reads nothing of what this function stored in it, so only
 iterating over it, reading its fields or returning it reads it), as the value of a `return` statement, as a value stored or copied
 (which moves the result, as above), or as a field of a new value.
 Taking an element out of it does not read it, nor does calling a method of a list or map on any
