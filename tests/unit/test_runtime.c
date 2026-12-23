@@ -304,6 +304,38 @@ static void test_secret_scratch_lifecycle(void) {
     cap_secret_scratch_test_wipe_hook = NULL;
 }
 
+#if defined(__linux__)
+/* cap_cmsg_next() (the control-message walk in display_receive()) on hand-made buffers: the
+   kernel's own messages never reach its refusals, so each is driven here. */
+static void test_cmsg_next(void) {
+    union { struct cmsghdr align; unsigned char b[256]; } buf;
+    struct msghdr m;
+    memset(&buf, 0, sizeof buf);
+    memset(&m, 0, sizeof m);
+    m.msg_control = buf.b;
+    size_t one = CMSG_SPACE(sizeof(int));
+    struct cmsghdr *a = (struct cmsghdr *)(void *)buf.b;
+    /* Two well-formed messages: the second is found, and nothing follows it. */
+    m.msg_controllen = 2 * one;
+    a->cmsg_len = CMSG_LEN(sizeof(int));
+    struct cmsghdr *b = (struct cmsghdr *)(void *)(buf.b + one);
+    b->cmsg_len = CMSG_LEN(sizeof(int));
+    CHECK(cap_cmsg_next(&m, a) == b);
+    CHECK(cap_cmsg_next(&m, b) == NULL);
+    /* A length shorter than a header ends the walk. */
+    a->cmsg_len = sizeof(struct cmsghdr) - 1;
+    CHECK(cap_cmsg_next(&m, a) == NULL);
+    /* Room after the first message for less than a header. */
+    a->cmsg_len = CMSG_LEN(sizeof(int));
+    m.msg_controllen = one + sizeof(struct cmsghdr) - 1;
+    CHECK(cap_cmsg_next(&m, a) == NULL);
+    /* A next message claiming more than the buffer holds. */
+    m.msg_controllen = 2 * one;
+    b->cmsg_len = 3 * one;
+    CHECK(cap_cmsg_next(&m, a) == NULL);
+}
+#endif
+
 static void test_validators(void) {
     int64_t *v;
     v = cap_validate_int(CAP_LIT("9223372036854775807", 19)); CHECK(v && *v == INT64_MAX);
@@ -789,6 +821,22 @@ __attribute__((noinline)) static int expect_runtime_panic(void (*fn)(void)) {
     }
     cap_test_mode = 0;
     return 1;
+}
+
+static void trigger_unreachable(void) { cap_unreachable(0); }
+
+/* A boolean list popped empty and popped back to empty; and the impossible-match stop. */
+static void test_blist_pop_and_unreachable(void) {
+    CapBList *b = cap_blist_new();
+    CHECK(cap_blist_pop(b) == NULL);
+    cap_blist_push(b, true);
+    cap_blist_push(b, false);
+    int64_t *v = cap_blist_pop(b);
+    CHECK(v && *v == 0 && b->len == 1);
+    v = cap_blist_pop(b);
+    CHECK(v && *v == 1 && b->len == 0);
+    CHECK(cap_blist_pop(b) == NULL);
+    CHECK(expect_runtime_panic(trigger_unreachable));
 }
 
 static void trigger_bad_growth(void) {
@@ -3131,6 +3179,9 @@ int main(void) {
     test_siphash_residue();
     test_list_growth_clears_old_storage();
     test_collector_clears_freed_blocks();
+#if defined(__linux__)
+    test_cmsg_next();
+#endif
     test_validators();
     test_escapers();
     test_escape_log();
@@ -3140,6 +3191,7 @@ int main(void) {
     test_secret_eq();
     test_files();
     test_bitwise();
+    test_blist_pop_and_unreachable();
     test_string_allocation_bounds();
     test_gc_allocator_arithmetic();
     test_gc_invariant_checks();
