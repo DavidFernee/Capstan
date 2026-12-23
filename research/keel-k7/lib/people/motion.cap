@@ -35,11 +35,17 @@ export struct Posture {
         if(!holds){int out_=(b.trunk()-100)*7/10+(b.broad-100)*18/10;self.left=p3(chest.x+(self.left.x-c.x)*a/1000,chest.y+(self.left.y-c.y)*a/1000,chest.z+(self.left.z-c.z)*a/1000+out_);self.right=p3(chest.x+(self.right.x-c.x)*a/1000,chest.y+(self.right.y-c.y)*a/1000,chest.z+(self.right.z-c.z)*a/1000-out_);}
         self.hip=hip;self.chest=chest;return self;
     }
+    // On a deck that leans, a body stands to the weight it feels and not to the planks. dx, dz: how far the true upright
+    // leans from the deck's, in 16384ths of the height. Feet stay; hands go too, unless they have hold of something.
+    Posture balance(int dx,int dz,bool holds){
+        int h=(self.hip.y-90)*15/16;int c=(self.chest.y-90)*15/16;self.hip=p_add(self.hip,dx*h/16384,0,dz*h/16384);int cx=dx*c/16384;int cz=dz*c/16384;self.chest=p_add(self.chest,cx,0,cz);
+        if(!holds){self.left=p_add(self.left,cx,0,cz);self.right=p_add(self.right,cx,0,cz);}return self;
+    }
     void solve(List<int> j,int o,Build b){
         int ls=b.legs();int as_=b.arms();int half=185*b.broad/100;int up_=280*as_/1000;int low_=262*as_/1000;
         P3 hip=self.hip;P3 chest=self.chest;int c=m_cos(self.twist);int s=m_sin(self.twist);put_joint(j,o,0,hip);put_joint(j,o,1,chest);
         // The neck carries half of the trunk's lean, and the eyes stay level.
-        P3 up=p_unit(p_sub(chest,hip));P3 head=p3(chest.x+up.x*125/16384-18,chest.y+247-m_abs(up.x)*18/16384,chest.z+up.z*125/16384);put_joint(j,o,2,head);
+        P3 up=p_unit(p_sub(chest,hip));P3 head=p3(chest.x+up.x*125/16384-27,chest.y+229-m_abs(up.x)*18/16384,chest.z+up.z*125/16384);put_joint(j,o,2,head);
         put_joint(j,o,17,p3(head.x-150*m_cos(self.look)/16384,head.y-10+self.nod,head.z+150*m_sin(self.look)/16384));
         for(int side=-1;side<=1;side+=2){
             P3 h=self.left;P3 an=self.foot_l;int toe=self.toe_l;int a=3;int f=9;if(side<0){h=self.right;an=self.foot_r;toe=self.toe_r;a=6;f=13;}
@@ -79,7 +85,7 @@ export struct Actor {
         Posture p=posture(p3(6,918-bob,sway),p3(-38,1371-bob,sway*6/10),turn_,hl,hr,l,r);p.toe_l=stride(u,2);p.toe_r=stride(w,2);return p.gaze(-turn_/4,-8).fit(self.build,false);
     }
     // reach: where the tiller's grip is, for HELM.
-    Posture work(int kind,int t,P3 reach){return self.stance(kind,t,reach).fit(self.build,!(kind==STAND||kind==SIGNAL||kind==LOOKOUT||kind==THROW));}
+    Posture work(int kind,int t,P3 reach){return self.stance(kind,t,reach).fit(self.build,holding(kind));}
     Posture stance(int kind,int t,P3 reach){
         int who=self.who;int b=self.breath(t);P3 al=p3(10,90,125);P3 ar=p3(10,90,-125);
         // Standing: on one leg, then after a while the other.
@@ -130,4 +136,6 @@ export struct Actor {
         int look=self.glance(t,430);return posture(hip,chest,look/6,l,r,al,ar).gaze(look,-10);
     }
 }
+// Whether a task has hold of something that is not on the body.
+export bool holding(int kind){return !(kind==STAND||kind==SIGNAL||kind==LOOKOUT||kind==THROW||kind==WALK);}
 export Actor actor(int who,Build b){return new Actor{who:who,build:b};}

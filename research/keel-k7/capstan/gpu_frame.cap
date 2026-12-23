@@ -26,8 +26,8 @@ P3 aboard(Place s,P3 p){return p3(s.o.x+(s.x.x*p.x+s.y.x*p.y+s.z.x*p.z)/16384,s.
 P3 along(Place s,P3 d){return p3((s.x.x*d.x+s.y.x*d.y+s.z.x*d.z)/16384,(s.x.y*d.x+s.y.y*d.y+s.z.y*d.z)/16384,(s.x.z*d.x+s.y.z*d.y+s.z.z*d.z)/16384);}
 export Place carried(Place s,Place a){return new Place{x:along(s,a.x),y:along(s,a.y),z:along(s,a.z),o:aboard(s,a.o)};}
 // ---- constants: 0-3 the camera, 4 eye, 5 sun, 6-8 the camera's directions, 9-11 near shadow, 12-14 wide shadow,
-// 15 one over the size of the picture, 16 ship's place and heading, 17 her size and speed, 18-20 the model, 21 on its bones ----
-export const int MODEL=18;export const int BONE0=21;
+// 15 one over the size of the picture, 16 ship's place and heading, 17 her size and speed, 18-20 the model, 21-59 its bones, 60-75 its muscles ----
+export const int MODEL=18;export const int BONE0=21;export const int PULL0=60;
 export void row_(List<int> v,int a,int b,int c,int d,int over){v.push(ratio(a,over));v.push(ratio(b,over));v.push(ratio(c,over));v.push(ratio(d,over));}
 export void sun_rows(List<int> v,P3 sun,P3 mid,int span,int deep){
     int one=16384;P3 a=p_unit(p_cross(sun,p3(0,16384,0)));P3 b=p_unit(p_cross(a,sun));int am=(a.x*mid.x+a.y*mid.y+a.z*mid.z)/one;int bm=(b.x*mid.x+b.y*mid.y+b.z*mid.z)/one;int sm=(sun.x*mid.x+sun.y*mid.y+sun.z*mid.z)/one;
@@ -53,13 +53,16 @@ export string vertex_of(int view,bool people){
     Shade s=shade_new(0);for(int i=0;i<4;i+=1){s.head.push($"DCL IN[{i}]");}s.head.push("DCL OUT[0], POSITION");for(int i=0;i<5;i+=1){s.head.push($"DCL OUT[{i+1}], GENERIC[{i}]");}s.head.push("DCL CONST[0..80]");if(people){s.head.push("DCL ADDR[0]");}
     int e=s.input(1);int ex=s.x(e);int ez=s.y(e);int ny=s.sub(s.num(1000000),s.add(s.abs(ex),s.abs(ez)));int over=s.below(ny,s.num(0));int sx=s.sub(s.mul(s.least(ex,s.num(0)),s.num(2000000)),s.num(1000000));int sz=s.sub(s.mul(s.least(ez,s.num(0)),s.num(2000000)),s.num(1000000));
     int gx=s.mul(s.sub(s.num(1000000),s.abs(ez)),sx);int gz=s.mul(s.sub(s.num(1000000),s.abs(ex)),sz);int n=s.unit(s.vec(s.mix(ex,gx,over),ny,s.mix(ez,gz,over),s.num(0)));
-    int unit_=1000;if(people){unit_=25;}int local=s.add(s.mul(s.input(0),s.num4(unit_,unit_,unit_,0)),s.num4(0,0,0,1000000));int p=local;
+    int unit_=1000;if(people){unit_=25;}int local=s.add(s.mul(s.input(0),s.num4(unit_,unit_,unit_,0)),s.num4(0,0,0,1000000));int p=local;int moved=local;
     if(people){ // two bones and how much of the second; hair goes with the head
         int code=s.floor(s.plus(s.mul(s.x(s.input(2)),s.num(65535000000)),500));int b1=s.sub(code,s.by(s.floor(s.mul(code,s.num(62500))),16000));int c2=s.floor(s.mul(code,s.num(3906250/1000)));c2=s.floor(s.mul(code,s.num4(3906,3906,3906,3906)));
         int b2=s.sub(c2,s.by(s.floor(s.mul(c2,s.num(62500))),16000));int hair=s.least(s.w(s.input(3)),s.num(80392));int hair2=s.below(s.w(s.input(3)),s.num(84313));hair=s.mul(hair,hair2);b1=s.mix(b1,s.m(2000),hair);b2=s.mix(b2,s.m(2000),hair);int w=s.mix(s.y(s.input(2)),s.num(0),hair);
         List<int> q=new List<int>();List<int> d=new List<int>();
+        // A muscle at work lifts the skin over it (motion/skeleton: over_muscle).
+        int c1=s.floor(s.mul(code,s.num4(62500,62500,62500,62500)));int muscle=s.sub(c1,s.by(s.floor(s.mul(c1,s.num(62500))),16000));int swell=s.mul(s.floor(s.mul(s.plus(code,64000),s.num(244))),s.less(hair));
+        int pick=s.variable(muscle);s.line("ARL ADDR[0].x, "+operand(s.x(pick)));moved=s.add(local,s.mul(n,s.mul(s.x(swell),s.x(s.near_uniform(PULL0)))));
         for(int k=0;k<2;k+=1){int b=b1;if(k==1){b=b2;}int a=s.variable(s.by(s.low(b,s.m(12000)),3000));s.line("ARL ADDR[0].x, "+operand(s.x(a)));int r0=s.near_uniform(BONE0);int r1=s.near_uniform(BONE0+1);int r2=s.near_uniform(BONE0+2);
-            q.push(s.vec(s.dot4(r0,local),s.dot4(r1,local),s.dot4(r2,local),s.m(1000)));d.push(s.vec(s.dot3(r0,n),s.dot3(r1,n),s.dot3(r2,n),s.num(0)));}
+            q.push(s.vec(s.dot4(r0,moved),s.dot4(r1,moved),s.dot4(r2,moved),s.m(1000)));d.push(s.vec(s.dot3(r0,n),s.dot3(r1,n),s.dot3(r2,n),s.num(0)));}
         p=s.mix(q[0],q[1],w);n=s.unit(s.mix(d[0],d[1],w));}
     int world=s.vec(s.dot4(s.uniform(MODEL),p),s.dot4(s.uniform(MODEL+1),p),s.dot4(s.uniform(MODEL+2),p),s.m(1000));int wn=s.vec(s.dot3(s.uniform(MODEL),n),s.dot3(s.uniform(MODEL+1),n),s.dot3(s.uniform(MODEL+2),n),s.num(0));
     int at_=world;if(view==1){at_=s.mul(world,s.num4(1000000,-1000000,1000000,1000000));}int first=0;if(view==2){first=9;}if(view==3){first=12;}
@@ -153,7 +156,7 @@ export int vertex_shader(Gpu g,Set t,int view,bool people){int i=view*2;if(peopl
 export int pixel_shader(Gpu g,Set t,int kind,int mat){int m=mat;if(kind==0&&!holed(mat)){m=0;}int i=kind*32+m;if(t.fs[i]==0){string x="";if(kind==0){x=depth_of(m);}else{x=surface_of(m,kind==1);}t.fs[i]=shader(g,FRAGMENT,x);}return t.fs[i];}
 export void fleet_(Gpu g,Hold h,Set t,Stage s,List<Place> at_,List<int> cam,List<List<int>> bones,int view,int kind,bool cut){
     int _l=model_layout(g);int vs=0;int fs=0;
-    for(int d=0;d<s.draws;d+=1){int o=25+d*8;int pose=s.f[o+5]>>16;List<int> v=new List<int>();for(int i=0;i<cam.len();i+=1){v.push(cam[i]);}model_rows(v,at_[d]);if(pose>0){List<int> b=bones[pose-1];for(int i=0;i<39;i+=1){row_(v,b[i*4],b[i*4+1],b[i*4+2],b[i*4+3]*16384/1000,16384);}}bool said=false;
+    for(int d=0;d<s.draws;d+=1){int o=25+d*8;int pose=s.f[o+5]>>16;List<int> v=new List<int>();for(int i=0;i<cam.len();i+=1){v.push(cam[i]);}model_rows(v,at_[d]);if(pose>0){List<int> b=bones[pose-1];for(int i=0;i<39;i+=1){row_(v,b[i*4],b[i*4+1],b[i*4+2],b[i*4+3]*16384/1000,16384);}for(int i=0;i<MOST_MUSCLES;i+=1){row_(v,b[156+i],0,0,0,1024000);}}bool said=false;
         for(int i=0;i<h.all.len();i+=1){Batch b=h.all[i];if(b.model!=s.f[o]||holed(b.mat)!=cut){continue;}if(!said){constants(g,VERTEX,v);constants(g,FRAGMENT,cam);said=true;}
             int a=vertex_shader(g,t,view,pose>0);if(a!=vs){use_shader(g,VERTEX,a);vs=a;}int f=pixel_shader(g,t,kind,b.mat);if(f!=fs){use_shader(g,FRAGMENT,f);fs=f;}model(g,b.vb,b.ib);draw_model(g,b.count,b.many);}}
 }

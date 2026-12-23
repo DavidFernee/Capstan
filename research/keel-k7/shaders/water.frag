@@ -50,6 +50,7 @@ void main(){
   float tr=0.,silt=0.;if(dist<900.){
     vec2 su=gl_FragCoord.xy*uRes.zw;float zw=metres(gl_FragCoord.z),zs=metres(textureLod(uDepth,su+s*vec2(.5,-.5)*uFwd.w*min(.5/zw,.02),0.).r);
     if(zs<zw)zs=metres(textureLod(uDepth,su,0.).r);
+    if(zs<zw*.998)zs=zw+80.; // something stands before the water here (a strand of hair, a rope): it says nothing of the bottom
     float path=max(zs-zw,0.)*dist/zw,deep=path*V.y,off=path*sqrt(max(1.-V.y*V.y,0.)),fade=1.-smoothstep(450.,900.,dist);
     if(path<60.){
       float edge=max(deep*2.4,off),n1=fbm(vQ*.33),t=uEye.w,wv=clamp(uWater.w/7.,.35,1.6);

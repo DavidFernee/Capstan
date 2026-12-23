@@ -2,15 +2,36 @@ layout(location=0) in vec3 aPos;
 layout(location=1) in vec2 aOct;
 layout(location=2) in vec2 aUV;
 layout(location=3) in vec4 aCol;
-uniform mat4 uModel;uniform float uLuff,uSpan;uniform bool uSkin;uniform vec3 uApp;uniform mat4 uBone[13];uniform int uPass; // 0 colour, 1 mirrored colour, 2 shadow, 3 depth, 4 wide shadow
+uniform mat4 uModel;uniform float uLuff,uSpan;uniform bool uSkin;uniform vec3 uApp;uniform mat4 uBone[13];uniform float uPull[16];uniform int uPass; // 0 colour, 1 mirrored colour, 2 shadow, 3 depth, 4 wide shadow
 centroid out vec3 vP,vN;centroid out vec2 vT;flat out vec3 vC;flat out int vM;out float vCov;centroid out vec3 vL;
 invariant gl_Position; // the colour pass must land exactly on the depth laid down before it
+uniform float uFace[13]; // corners of the mouth, jaw, brows lifted, brows knit, eyes narrowed, lips gathered, jaw clenched, sneer on either side, lids wide, lips pressed, inner brows lifted
+float near(vec3 p,vec2 c,float r){vec2 d=(vec2(abs(p.z),p.y)-c)/r;return exp(-dot(d,d));}
+// The muscles of the face: each pulls the skin round one place, in its own direction. p is the rest pose, so the
+// features painted there go along, and so does a beard.
+vec3 expression(vec3 p,bool hair){
+  if(p.y<1.50||p.x>.03)return p;float side=p.z<0.?-1.:1.,front=smoothstep(.03,-.03,p.x);vec3 d=vec3(0);
+  float s=side>0.?uFace[0]:uFace[1],c=near(p,vec2(.027,1.5885),.0135);
+  d+=c*(s>0.?s*vec3(.0045,.0062,side*.0030):s*vec3(-.0010,.0046,side*.0004));d+=max(s,0.)*near(p,vec2(.045,1.612),.016)*vec3(-.0032,.0026,side*.0010);
+  d+=uFace[3]*near(p,vec2(.031,1.672),.017)*vec3(0,.0060,0);d+=uFace[4]*near(p,vec2(.016,1.668),.013)*vec3(-.0014,-.0046,-side*.0042);
+  d+=uFace[5]*(near(p,vec2(.036,1.632),.012)*vec3(-.0016,.0030,0)+near(p,vec2(.034,1.666),.012)*vec3(0,-.0018,0));
+  d+=uFace[6]*(near(p,vec2(.022,1.587),.012)*vec3(-.0010,0,-side*.0058)+near(p,vec2(0.,1.587),.016)*vec3(-.0046,0,0));
+  float sn=side>0.?uFace[8]:uFace[9];d+=max(sn,0.)*(near(p,vec2(.0165,1.6085),.0095)*vec3(-.0014,.0044,side*.0012)+near(p,vec2(.012,1.592),.0085)*vec3(-.0016,.0046,0)+near(p,vec2(.006,1.640),.010)*vec3(-.0012,.0024,0)+near(p,vec2(.032,1.622),.013)*vec3(-.0028,.0030,0));
+  d+=uFace[12]*near(p,vec2(.011,1.670),.010)*vec3(0,.0066,-side*.0012);
+  {float lp=p.y-(1.5869+p.z*p.z*2.6),a_=smoothstep(.026,.016,abs(p.z))*max(uFace[11],0.);d+=a_*(smoothstep(.0002,.003,lp)*exp(-pow((lp-.0045)/.0045,2.))*vec3(.0022,-.0030,0)+smoothstep(-.0002,-.003,lp)*exp(-pow((lp+.0050)/.0050,2.))*vec3(.0024,.0034,0));} // the red of the lips rolls in
+  d+=uFace[7]*near(p,vec2(.060,1.572),.020)*vec3(-.0006,0,side*.0036)*step(p.x,.02);
+  // The jaw turns about a place before the ear, and takes with it all that lies below the line between the lips.
+  // Between the lips it parts at once; towards the corners, where they are joined, the cheek stretches instead. A moustache stays above.
+  float line=1.5869+p.z*p.z*2.6-(hair?.0085:0.),low=smoothstep(line+.0004,line-mix(.0022,.034,smoothstep(.011,.027,abs(p.z))),p.y)*smoothstep(1.508,1.538,p.y)*smoothstep(.020,-.022,p.x),a=max(uFace[2],0.)*.17;vec2 q=vec2(p.x-.012,p.y-1.622);
+  d+=low*vec3(q.x*cos(a)-q.y*sin(a)-q.x,q.x*sin(a)+q.y*cos(a)-q.y,0.);
+  return p+d*mix(front,1.,low);}
 void main(){
   vec2 e=aOct;vec3 n=vec3(e.x,1.-abs(e.x)-abs(e.y),e.y);
   if(n.y<0.)n.xz=(1.-abs(n.zx))*vec2(n.x>=0.?1.:-1.,n.z>=0.?1.:-1.);
   n=normalize(n);vec3 p=aPos*(uSkin?.000025:.001);int m=int(aCol.a*255.+.5);vCov=1.;vL=p;
   float t=uEye.w;
-  if(uSkin){int k=int(aUV.x*65535.+.5);float w=aUV.y;mat4 B=uBone[min(k&15,12)]*(1.-w)+uBone[min((k>>8)&15,12)]*w;if(m==21)B=uBone[2];p=(B*vec4(p,1.)).xyz;n=normalize(mat3(B)*n);}
+  if(uSkin){int k=int(aUV.x*65535.+.5);float w=aUV.y;if(m!=21)p+=n*float(k>>12)*uPull[(k>>4)&15]; // a muscle at work stands up under the skin and the sleeve
+    if(m==20||m==21)p=expression(p,m==21);mat4 B=uBone[min(k&15,12)]*(1.-w)+uBone[min((k>>8)&15,12)]*w;if(m==21)B=uBone[2];p=(B*vec4(p,1.)).xyz;n=normalize(mat3(B)*n);}
   if(m==1&&abs(n.y)<.98){ // hatch tarpaulins lie flat and do not fly
     // Sail: slow breathing over the whole cloth, quick flutter at the leech.
     float u=aUV.x,v=aUV.y;float size=aCol.r*25.5*.02;float ph=p.x*.7+p.y*.3;
@@ -19,10 +40,6 @@ void main(){
     a+=uLuff*size*(.16*sin(t*11.+v*5.-u*9.)*u*(1.-.4*v)+.07*sin(t*17.+u*23.));
     p+=n*a;
     vec3 T=normalize(cross(vec3(0,1,0),n));n=normalize(n+vec3(0,1,0)*.045*pow(u,4.)*cos(t*9.+v*21.)+T*.02*cos(t*1.71+ph)*(1.-2.*u));
-  }else if(m==18){ // a dolphin swims with the after half of its body
-    float w=smoothstep(-.25,1.25,p.x);p.y+=.17*w*w*sin(t*7.5-p.x*1.9);
-  }else if(m==16){ // plumage: long wings flex, with a few slow beats now and then
-    float w=max(abs(p.z)-.08,0.);p.y+=w*w*(.10+.16*sin(t*1.3)+.42*smoothstep(.55,.9,sin(t*.37))*sin(t*8.5));
   }else if(m==4){
     float u=aUV.x,v=aUV.y;float w=6.8*u-t*7.5+v*1.3;float g=u*(1.05-.25*u);
     p+=n*.17*g*sin(w)+vec3(0,1,0)*.05*g*sin(w*.5+1.);
@@ -41,12 +58,12 @@ void main(){
   vT=aUV*65535.;if(m==26&&uSpan>=0.)vT.x*=length(uModel[0].xyz); // the plait keeps its size however long the line
   if(m==21){ // hair. Each lock is a light cantilever in the apparent wind: drag grows with the square of
     // the speed, stiffness and weight hold it, and the head shelters whatever lies against it.
-    int k=int(vT.x+.5);float v=aUV.y,L=float(k>>12)*.02+.015,hold=1.6+float((k>>5)&7)*1.05;vT=vec2(float((k>>4)&1),v);
+    int k=int(vT.x+.5);float v=aUV.y,L=float(k>>12)*.02+.015,hold=1.6+float((k>>5)&7)*1.05;bool coarse=((k>>8)&15)==3;vT=vec2(float((k>>4)&1)+(coarse?2.:0.),v);if(coarse)hold*=2.2;
     float U=length(uApp);vec3 W=uApp/max(U,.01),C=(uModel*uBone[2]*vec4(-.008,1.655,0.,1.)).xyz,O=normalize(P-C);
     float ph=aCol.r*611.+aCol.g*377.+aCol.b*150.,gust=.78+.22*sin(t*1.3+C.x*.4)+.16*sin(t*3.1+ph*.05),Ug=U*gust,s=Ug*Ug/(Ug*Ug+hold*hold);
     vec3 X=normalize(cross(W,vec3(0.,1.,0.))+vec3(1e-4,0.,0.));float w=t*(5.+U*1.4)-v*4.5;
     vec3 q=W*s+s*(1.05-s)*(X*.42*sin(w+ph)+vec3(0.,1.,0.)*.30*sin(w*1.27+ph*1.7))+vec3(0.,.30*s*s,0.);
-    q-=O*min(dot(q,O),0.);P+=q*L*v*v*.95;N=normalize(N*(dot(N,O)<0.?-.35:.35)+O);
+    q-=O*min(dot(q,O),0.);P+=q*L*v*v*.95;N=normalize(mix(N*(dot(N,O)<0.?-.35:.35)+O,N,smoothstep(.150,.215,length(P-C)))); // on the head it is lit as the head is; a plait or a tail as itself
   }
   vP=P;vN=N;vC=aCol.rgb;vM=m;
   if(uPass==1)P.y=-P.y;

@@ -2,6 +2,7 @@
 // Each matrix takes a point of the rest pose to where that bone has it now, stretched along the bone to its owner's
 // length. Directions are in 16384ths, places in millimetres.
 export const int BONES=13;
+export const int BICEPS=1;export const int TRICEPS=3;export const int FOREARM=5;export const int SHOULDER=7;export const int THIGH=9;export const int HAMSTRING=11;export const int CALF=13;export const int BREATH=15;   // left; one more for right
 struct BoneFrame { P3 x;P3 y;P3 z;P3 o;int len; }
 P3 fine_unit(P3 a){return p_unit(p3(a.x*256,a.y*256,a.z*256));}
 P3 joint_of(List<int> j,int o,int i){return p3(j[o+i*3],j[o+i*3+1],j[o+i*3+2]);}
@@ -20,6 +21,21 @@ export List<int> rest_joints(){
         for(int s=0;s<2;s+=1){int m=1-s*2;int a=3+s*3;int l=9+s*4;if(i==a){p=p3(0,1430,185*m);}if(i==a+1){p=p3(0,1170,290*m);}if(i==a+2){p=p3(0,920,370*m);}if(i==l){p=p3(0,930,95*m);}if(i==l+1){p=p3(0,510,105*m);}if(i==l+2){p=p3(10,90,110*m);}if(i==l+3){p=p3(-170,40,125*m);}}
         j.push(p.x);j.push(p.y);j.push(p.z);}return j;
 }
+// How hard each muscle of people/anatomy pulls, read from where the bones are: one that is drawn short stands up, one
+// that is drawn long lies flat, and a leg that carries weight works harder than one that swings. grip: how hard the
+// hands hold, breath: how full the chest is; all of 1024.
+int cosine(P3 a,P3 b){P3 u=fine_unit(a);P3 v=fine_unit(b);return (u.x*v.x+u.y*v.y+u.z*v.z)/262144;}
+export List<int> muscles_of(List<int> j,int o,int grip,int breath){
+    List<int> f=new List<int>(MOST_MUSCLES,0);
+    for(int i=0;i<2;i+=1){int a=3+i*3;int l=9+i*4;P3 upper=p_sub(joint_of(j,o,a+1),joint_of(j,o,a));P3 lower=p_sub(joint_of(j,o,a+2),joint_of(j,o,a+1));int bent=(1024-cosine(upper,lower))/2;int raised=(1024+cosine(upper,p3(0,1000,0)))/2;
+        f[BICEPS+i]=m_clamp(bent*13/10+grip*bent/1400-150,-150,1024);f[TRICEPS+i]=m_clamp(520-bent*2+grip/4,-260,900);f[FOREARM+i]=m_clamp(grip*8/10+bent/4,0,1024);f[SHOULDER+i]=m_clamp(raised*15/10+grip/6,0,1024);
+        P3 thigh=p_sub(joint_of(j,o,l+1),joint_of(j,o,l));P3 shin=p_sub(joint_of(j,o,l+2),joint_of(j,o,l+1));P3 other=joint_of(j,o,11+(1-i)*4);P3 foot=joint_of(j,o,l+2);P3 toe=joint_of(j,o,l+3);P3 hip=joint_of(j,o,0);
+        int knee=(1024-cosine(thigh,shin))/2;int mine=m_abs(foot.x-hip.x)+m_abs(foot.z-hip.z);int theirs=m_abs(other.x-hip.x)+m_abs(other.z-hip.z);int load=m_clamp(512+(theirs-mine)*3,0,1024);if(foot.y>other.y+45){load=0;}if(other.y>foot.y+45){load=1024;}
+        f[THIGH+i]=m_clamp(knee*load/220+load/4-120,-120,1024);f[HAMSTRING+i]=m_clamp(knee*(1024-load)/260+m_clamp((foot.x-hip.x)*2,0,600),-120,1024);f[CALF+i]=m_clamp((foot.y-toe.y-50)*14+load/4,0,1024);}
+    f[BREATH]=m_clamp(breath,-1024,1024);return f;
+}
+// All the engine needs to carry a person's skin: bones, muscles, face.
+export List<int> carried_by(List<int> j,int o,int grip,int breath,List<int> face){List<int> m=bone_matrices(j,o);List<int> f=muscles_of(j,o,grip,breath);for(int i=0;i<MOST_MUSCLES;i+=1){m.push(f[i]);}for(int i=0;i<FACE_MUSCLES;i+=1){m.push(face[i]);}return m;}
 int row_of(int a,int b,int c,int ra,int rb,int rc,int s){return (a*ra+b*s/1024*rb+c*rc)/16384;}
 // Twelve numbers a bone: three rows of a 3x3 in 16384ths, each followed by its shift in millimetres.
 export List<int> bone_matrices(List<int> j,int o){

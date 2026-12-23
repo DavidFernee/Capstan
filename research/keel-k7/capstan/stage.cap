@@ -7,9 +7,14 @@ export string stage_name(int i){
     if(i<13){return $"set{i-6}";}if(i==13){return "run6";}if(i==14){return "tiller";}if(i==15){return "fender";}if(i==16){return "board";}if(i==17){return "strand";}
     if(i<26){return $"crew{i-18}";}if(i==26){return "dolphin";}if(i==27){return "albatross";}if(i<31){return $"splash{i-28}";}if(i==31){return "port";}if(i==32){return "eye";}if(i<36){return $"set{i-26}";}if(i==36){return "fast";}if(i==37){return "boxship";}if(i==38){return "tug";}if(i<51){return $"spray{i-39}";}if(i<54){return $"stones{i-51}";}return "";
 }
-export struct Stage { List<int> f;int draws;int poses;int x;int z;int h; }
-// f: 24 view numbers, draw count, 72 draws of 8, pose count, 16 poses of 54.
-export Stage stage_new(){return new Stage{f:new List<int>(24+1+72*8+1+16*54,0),draws:0,poses:0,x:0,z:0,h:0};}
+void carry(Stage s,List<int> m){if(s.poses>=16){return;}for(int i=0;i<POSE_SIZE;i+=1){s.f[602+s.poses*POSE_SIZE+i]=m[i];}s.poses+=1;}
+// How squarely somebody faces the sun: 1024 straight at it, nothing when it is behind them.
+int in_the_sun(Stage s,Voyage v,int who,int centi){
+    int a=voyage_hand(v,who,centi,4);if(voyage_hand(v,who,centi,5)==1){a+=s.yaw;}int k=a*4096/360000;int fx=-m_cos(k);int fz=-m_sin(k);int b=s.f[7]*4096/360000;return m_clamp((fx*m_cos(b)+fz*m_sin(b))/262144,0,1024);
+}
+export struct Stage { List<int> f;int draws;int poses;int x;int z;int h;int yaw; }
+// f: 24 view numbers, draw count, 72 draws of 8, pose count, 16 poses of 185 (motion/skeleton).
+export Stage stage_new(){return new Stage{f:new List<int>(24+1+72*8+1+16*POSE_SIZE,0),draws:0,poses:0,x:0,z:0,h:0,yaw:0};}
 void draw_(Stage s,int pack,int x,int y,int z,int h,int sway,int p,int r){
     if(s.draws>=72){return;}int o=25+s.draws*8;s.f[o]=pack;s.f[o+1]=x;s.f[o+2]=y;s.f[o+3]=z;s.f[o+4]=h;s.f[o+5]=sway;s.f[o+6]=p;s.f[o+7]=r;s.draws+=1;
 }
@@ -31,7 +36,7 @@ export int director(Voyage v){
 export void compose(Voyage v,Stage s,int centi,int cam,int az,int el,int far,int fov){
     int c=m_clamp(centi,0,10);int turn_=g_signed(v.heading-v.ph);
     int e=v.pe+(v.e-v.pe)*c/10;int n=v.pn+(v.n-v.pn)*c/10;int hd=g_norm(v.ph+turn_*c/10);int fine=v.ph*1000+turn_*c*100;
-    s.x=e;s.z=-n;s.h=(fine/10)*4096/360000;s.draws=0;s.poses=0;int t=v.time;int which=0;if(t>GO+600){which=1;}
+    s.x=e;s.z=-n;s.h=(fine/10)*4096/360000;s.yaw=(fine/10+90000)%360000;s.draws=0;s.poses=0;int t=v.time;int which=0;if(t>GO+600){which=1;}
     // ---- camera ----
     int k=cam;if(k<0){k=director(v);}
     int wide=850;
@@ -55,7 +60,7 @@ export void compose(Voyage v,Stage s,int centi,int cam,int az,int el,int far,int
     if(n<900000){for(int i=0;i<4;i+=1){
         int up=wild_at(now,e,n,hd,1,wind_from(v),i,2);if(up< -1500){continue;}int p=26;if(i==3){p=27;}
         int we=wild_at(now,e,n,hd,1,wind_from(v),i,0);int wn=wild_at(now,e,n,hd,1,wind_from(v),i,1);if(i<3&&inland(v.sh,we/1000,wn/1000)>-12){continue;}
-        draw_(s,p,we,up,-wn,(g_norm(wild_at(now,e,n,hd,1,wind_from(v),i,3)+900))*100,0,-wild_at(now,e,n,hd,1,wind_from(v),i,4),wild_at(now,e,n,hd,1,wind_from(v),i,5));
+        carry(s,wild_pose(now,e,n,hd,1,wind_from(v),i));draw_(s,p,we,up,-wn,(g_norm(wild_at(now,e,n,hd,1,wind_from(v),i,3)+900))*100,s.poses<<16,-wild_at(now,e,n,hd,1,wind_from(v),i,4),wild_at(now,e,n,hd,1,wind_from(v),i,5));
         if(i<3){int q=wild_at(now,e,n,hd,1,wind_from(v),i,6);if(q>0){draw_(s,27+q,we,0,-wn,0,0,0,0);}}
     }}
     // Fenders along the starboard side, boards outside them, swung in when not wanted.
@@ -71,9 +76,9 @@ export void compose(Voyage v,Stage s,int centi,int cam,int az,int el,int far,int
             draw_(s,38,track_at(r,lead,0)-cn*side/16384,0,-(track_at(r,lead,1)+sn*side/16384),hy*10+90000-360000*((hy*10+90000)/360000),4,pace(r,now),0);}}
     for(int i=0;i<voyage_crew(v)&&s.poses<16;i+=1){
         if(voyage_hand(v,i,c,0)==0){continue;}if(k==2&&i==0){continue;}
-        int _kind=voyage_hand(v,i,c,7);s.poses+=1;int way=0;if(voyage_hand(v,i,c,5)==1){way=3;}
+        int kind=voyage_hand(v,i,c,7);int grip=110;if(kind==HAUL||kind==HEAVE||kind==RING){grip=1000;}else if(kind==HELM||kind==REEF||kind==FAST){grip=560;}else if(kind==TEND){grip=360;}
+        carry(s,carried_by(v.joint,i*54,grip,wave(now,390+i*7,i*700)/16,face_of_task(kind,now+i*131,i,in_the_sun(s,v,i,c))));int way=0;if(voyage_hand(v,i,c,5)==1){way=3;}
         draw_(s,18+voyage_hand(v,i,c,6),voyage_hand(v,i,c,1),voyage_hand(v,i,c,2),voyage_hand(v,i,c,3),voyage_hand(v,i,c,4),way+(s.poses<<16),0,0);
-        for(int j=0;j<54;j+=1){s.f[602+(s.poses-1)*54+j]=v.joint[i*54+j];}
     }
     int thrown=plunge(v,c);if(thrown>=0){draw_(s,39+m_min(thrown*10/75,11),0,0,0,0,3,0,0);}
     draw_(s,14,7730,0,0,-v.tiller,3,0,0);

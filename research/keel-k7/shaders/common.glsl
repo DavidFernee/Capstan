@@ -34,9 +34,12 @@ bool leafGap(vec3 p,float facing,float dist){if(dist>1800.)return false;
   float a=n12(p.xz*2.1+p.y*1.3),b=n12(p.zy*4.7+p.x*2.9);float c=dist<160.?n12(p.xz*13.+p.y*9.):.5;return a*.42+b*.46+c*.24>facing*.95+.33;}
 // One lock of hair: sixteen strands, close together for most of their length and parting towards the tips, each with
 // its own length and a slight wave. fw is how many strands a pixel spans. Returns coverage, softened by how fine a pixel is, so that hair never sparkles.
+// Single hairs across one lock: forty fine ones on the head, twelve thick ones in a beard, whose locks count across from 2.
+float hairs(float x){return x>1.5?12.:40.;}
 float hairCov(vec2 u,vec3 id,float fw,out float strand){
-  float seed=dot(id,vec3(311.,173.,97.));u.x+=.035*sin(u.y*7.+seed)*u.y;float s=u.x*16.,c=floor(s);strand=h12(vec2(c*3.7,seed));
-  float len=.66+.34*strand,tip=1.-smoothstep(len-.16,len,u.y),w=mix(.62,.20,smoothstep(.42,1.,u.y/len)),e=abs(fract(s)-.5),aa=clamp(fw*.75,.02,4.);
+  float seed=dot(id,vec3(311.,173.,97.)),HAIRS=hairs(u.x);bool thick=u.x>1.5;if(thick)u.x-=2.;u.x+=.035*sin(u.y*7.+seed)*u.y;float s=u.x*HAIRS,c=floor(s);strand=h12(vec2(c*3.7,seed));
+  // Hairs keep company in wisps: seven or so to a lock, each its own length, drawing to a point; the lock is widest in the middle.
+  float wisp=thick?strand:n12(vec2(u.x*7.3,seed*3.1)),len=(thick?.72:.42)+(thick?.28:.60)*wisp*(1.-.35*abs(u.x*2.-1.)),tip=1.-smoothstep(len-.22,len,u.y+(strand-.5)*.16),w=mix(.62,.20,smoothstep(.42,1.,u.y/len)),e=abs(fract(s)-.5),aa=clamp(fw*.75,.02,4.);
   float one=1.-smoothstep(w-aa,w+aa,e);float cov=mix(one,min(w*2.,1.),smoothstep(.45,1.1,aa));
   float from=.26*h12(vec2(c*5.1,seed+3.));from*=from*3.2;cov*=smoothstep(from,from+.10,u.y+.02);  // no two leave the skin in quite the same place
   return cov*tip*smoothstep(.0,.05,u.x)*smoothstep(1.,.95,u.x);}

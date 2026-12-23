@@ -38,6 +38,7 @@ static int64_t cap_sar(int64_t a,int64_t n,int l){if(n<0||n>63)cap_stop("shift",
 static int64_t cap_shr(int64_t a,int64_t n,int l){if(n<0||n>63)cap_stop("shift",l);return (int64_t)((uint64_t)a>>n);}
 static int64_t cap_wrapping_mul(int64_t a,int64_t b){return (int64_t)((uint64_t)a*(uint64_t)b);}
 /* "proved" forms: the compiler showed the check cannot fail; checked anyway. */
+#define cap_list_get_proved cap_list_get
 #define cap_add_proved cap_add
 #define cap_sub_proved cap_sub
 #define cap_mul_proved cap_mul

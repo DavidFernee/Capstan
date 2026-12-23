@@ -3,43 +3,59 @@
 // with no edge between them. Tenths of a millimetre; facing -X, left hand on +Z, in the rest pose of people/figure.
 //
 // A muscle is a rounded bar from one end to the other, thicker or thinner along the way, or an egg if its ends meet.
-export struct Muscle { P3 a;P3 b;int ra;int rb;int flat;int low;int high; }   // flat: depth (X) as a percentage of breadth; low, high: where it can matter
+export struct Muscle { P3 a;P3 b;int ra;int rb;int flat;int low;int high;int name;int swell; }   // flat: depth (X) as a percentage of breadth; low, high: where it can matter; swell: mm it rises when it works
+// The muscles that are seen to work, left then right. people/skin says how hard each one pulls in a stance.
 export struct Body { List<Muscle> parts;int melt; }                            // melt: how softly neighbours run together
 void add_muscle(Body b,int ax,int ay,int az,int bx,int by_,int bz,int ra,int rb,int flat){
-    int r=m_max(ra,rb)+b.melt+260;b.parts.push(new Muscle{a:p3(ax,ay,az),b:p3(bx,by_,bz),ra:ra,rb:rb,flat:flat,low:m_min(ay,by_)-r,high:m_max(ay,by_)+r});
+    int r=m_max(ra,rb)+b.melt+260;b.parts.push(new Muscle{a:p3(ax,ay,az),b:p3(bx,by_,bz),ra:ra,rb:rb,flat:flat,low:m_min(ay,by_)-r,high:m_max(ay,by_)+r,name:0,swell:0});
+}
+void works(Body b,int name,int swell){Muscle m=b.parts[b.parts.len()-1];m.name=name;m.swell=swell;}   // the muscle just laid
+// What lies under a place on the skin: which muscle, and how far it can lift the skin there. Fullest in the middle of
+// its belly, nothing at the tendons.
+export int muscle_under(Body b,int x,int y,int z,int loose){
+    int best=0;int most=0;for(int i=0;i<b.parts.len();i+=1){Muscle m=b.parts[i];if(m.name==0||y<m.low||y>m.high){continue;}
+        P3 a=m.a;int ux=m.b.x-a.x;int uy=m.b.y-a.y;int uz=m.b.z-a.z;int px=x-a.x;int py=y-a.y;int pz=z-a.z;int ll=m_max(ux*ux+uy*uy+uz*uz,1);int at_=(px*ux+py*uy+pz*uz)*1024/ll;int t=m_clamp(at_,0,1024);
+        int qx=(px-ux*t/1024)*100/m.flat;int qy=py-uy*t/1024;int qz=pz-uz*t/1024;int e=m_max(m_isqrt(qx*qx+qy*qy+qz*qz)-(m.ra+(m.rb-m.ra)*t/1024)-loose,0);
+        int along_=m_max(1024-m_abs(at_-512)*1024/1000,0);int near=m_max(1024-e*1024/230,0);int k=m.swell*along_/1024*near/1024;if(k>most){most=k;best=m.name;}}
+    return over_muscle(best,(most+512)/1024);
+}
+// The shoulder belongs to both, so that a shirt and its sleeve lie on one surface there and no seam or step shows: from the
+// neck to its point, the cap over the joint, and the fullness before and behind.
+void shoulder(Body b,int s,int v,int q){
+    int side_=0;if(s<0){side_=1;}int w=(q+100)/2;
+    add_muscle(b,130,15060,s*250,70,14370,s*1180*q/100,430*v/100,350*v/100,100);add_muscle(b,70,14370,s*1180*q/100,30,13970,s*1700*w/100,350*v/100,400*v/100,100);
+    add_muscle(b,30,13880,s*1740*w/100,10,13250,s*2010*w/100,410*v/100,420*v/100,100);works(b,SHOULDER+side_,5120*v/100);
 }
 // The trunk and the limbs are measured apart, so that a shirt never takes an arm for part of the chest.
 export const int TRUNK=0;export const int LIMBS=1;
 export Body flesh(Build f,int which){
-    Body b=new Body{parts:new List<Muscle>(),melt:420};int w=f.trunk();int l=f.limb();int v=f.sinew();int h=f.hips;int q=f.broad;
-    if(which==LIMBS){for(int s=-1;s<=1;s+=2){
-        add_muscle(b,50,14130,s*1100,30,13940,s*1640,(300+v)*85/100,(370+v)*96/100,92);          // the shoulder, from inside the shirt
-        add_muscle(b,30,13900,s*1690,10,13350,s*1960,(350+v)*103/100,440*v/100,96);            // the cap of the shoulder
+    Body b=new Body{parts:new List<Muscle>(),melt:420};int w=f.trunk();int l=f.limb();int v=f.sinew();int h=f.hips;int q=f.broad;int t=f.thigh;int low_t=100+(t-100)*4/10;int k=f.calf;int g=f.waist();
+    if(which==LIMBS){for(int s=-1;s<=1;s+=2){int side_=0;if(s<0){side_=1;}
+        shoulder(b,s,v,q);
         add_muscle(b,0,13900,s*1880,10,11750,s*2830,415*l/100,350*l/100,104);            // the arm bone and what is on it
-        add_muscle(b,-130,13050,s*2230,-90,12250,s*2600,320*v/100,290*v/100,100);        // biceps
-        add_muscle(b,160,13250,s*2160,120,12300,s*2600,330*v/100,260*v/100,100);         // triceps
-        add_muscle(b,-30,11450,s*2950,0,10400,s*3300,390*v/100,300*l/100,100);           // the belly of the forearm
+        add_muscle(b,-130,13050,s*2230,-90,12250,s*2600,320*v/100,290*v/100,100);works(b,BICEPS+side_,10240*v/100);  // biceps
+        add_muscle(b,160,13250,s*2160,120,12300,s*2600,330*v/100,260*v/100,100);works(b,TRICEPS+side_,7168*v/100);  // triceps
+        add_muscle(b,-30,11450,s*2950,0,10400,s*3300,390*v/100,300*l/100,100);works(b,FOREARM+side_,6144*v/100);  // the belly of the forearm
         add_muscle(b,0,10500,s*3270,0,9400,s*3630,290*l/100,225,120);                    // the wrist, flat
-        add_muscle(b,20,9150,s*880,-10,5300,s*1030,790*l/100,490*l/100,104);             // the thigh
-        add_muscle(b,-260,8300,s*930,-230,6100,s*1030,550*v/100,410*v/100,100);          // its front
-        add_muscle(b,240,8500,s*900,210,6300,s*1010,560*v/100,400*v/100,100);            // its back
-        add_muscle(b,520,9350,s*620,470,8950,s*660,780*l/100,720*l/100,100);             // the seat
+        add_muscle(b,20,9150,s*880,-10,5300,s*1030,790*l/100*t/100,490*l/100*low_t/100,104);             // the thigh
+        add_muscle(b,-260,8300,s*930,-230,6100,s*1030,550*v/100,410*v/100,100);works(b,THIGH+side_,8192*v/100);  // its front
+        add_muscle(b,240,8500,s*900,210,6300,s*1010,560*v/100,400*v/100,100);works(b,HAMSTRING+side_,8192*v/100);  // its back
+        add_muscle(b,520,9350,s*620,470,8950,s*660,780*l/100*t/100,720*l/100*t/100,100);if(t>100){add_muscle(b,130,9000,s*(1060+(t-100)*5),60,7700,s*(1030+(t-100)*2),640*l/100*t/100,560*l/100*t/100,100);}             // the seat
         add_muscle(b,-140,5250,s*1045,-130,4950,s*1050,420,400,100);                     // the kneecap
-        add_muscle(b,60,4700,s*1060,80,1200,s*1100,430*l/100,300,104);                   // the shin
-        add_muscle(b,300,4100,s*1075,220,2900,s*1085,430*v/100,330*v/100,100);           // the calf
+        add_muscle(b,60,4700,s*1060,80,1200,s*1100,430*l/100*k/100,300,104);                   // the shin
+        add_muscle(b,300,4100,s*1075,220,2900,s*1085,430*v/100*k/100,330*v/100*k/100,100);works(b,CALF+side_,9216*v/100);  // the calf
     }return b;}
     // The rib cage as a barrel, narrower at the top.
     add_muscle(b,60,13250,0,20,11900,0,1330*q/100,1200*w/100,72);
     for(int s=-1;s<=1;s+=2){
-        add_muscle(b,30,13350,s*560*q/100,40,12150,s*430,960*w/100,880*w/100,96);            // the sides of the chest
-        add_muscle(b,-20,11500,s*350,30,10300,s*560*h/100,900*w/100,970*w/100,96);           // flanks and loins
-        add_muscle(b,90,9900,s*640*h/100,110,9250,s*690*h/100,960*w/100,900*w/100,102);      // the bowl of the pelvis
-        add_muscle(b,520,9350,s*620*h/100,470,8950,s*660*h/100,800*l/100,740*l/100,100);     // the seat
-        add_muscle(b,-580,13500,s*430,-330,13850,s*1180*q/100,500*v/100,420*v/100,100);      // the breast muscle, running out to the arm
+        add_muscle(b,30,13350,s*560*q/100,40,12250,s*430*(g+100)/200,960*w/100,880*w/100*(g+100)/200,96);            // the sides of the chest
+        add_muscle(b,-20,11600,s*350*g/100,30,10700,s*430*g/100,900*w/100*g/100,900*w/100*g/100,98);add_muscle(b,20,10500,s*500*(g+h)/200,60,9900,s*640*h/100,900*w/100*(g+h)/200,960*w/100*low_t/100,98);           // flanks and loins
+        add_muscle(b,90,9900,s*640*h/100,110,9250,s*690*h/100,960*w/100*low_t/100,900*w/100*low_t/100,102);      // the bowl of the pelvis
+        add_muscle(b,520,9350,s*620*h/100,470,8950,s*660*h/100,800*l/100*t/100,740*l/100*t/100,100);     // the seat
+        add_muscle(b,-580,13500,s*430,-330,13850,s*1180*q/100,500*v/100,420*v/100,100);works(b,BREATH,6144*v/100);  // the breast muscle, running out to the arm
         if(f.bust>0){add_muscle(b,-600-f.bust*7/10,12950,s*690,-560-f.bust*8/10,12720,s*710,470+f.bust*4/10,480+f.bust*4/10,100);}
         add_muscle(b,640,13700,s*600,560,12700,s*720,470*v/100,390*v/100,100);               // the shoulder blade
-        add_muscle(b,120,15050,s*250,60,14230,s*1480*q/100,420*v/100,(260+v)*98/100,100);         // from the neck to the point of the shoulder
-        add_muscle(b,30,14100,s*1350*q/100,20,13800,s*1420*q/100,430*v/100,420*v/100,100);   // where the arm goes in
+        shoulder(b,s,v,q);
     }
     if(f.belly>0){add_muscle(b,-420-f.belly*8/10,11050,0,-380-f.belly*9/10,10500,0,820+f.belly*4/10,800+f.belly*4/10,100);}
     add_muscle(b,120,15100,0,60,14550,0,560,640,100);
@@ -75,15 +91,15 @@ export void drape(Soup s,Body b,int mat,int rgb,List<int> r,int m,int fine,int f
         q.push(r[o+8]+(r[c+8]-r[o+8])*f/1024);
     }}
     for(int w=0;w<9;w+=1){int v=r[(n0-1)*9+w];if(w<6){v=v*10;}q.push(v);}
-    int n=q.len()/9;int g=group(s);List<P3> p=new List<P3>();
+    int n=q.len()/9;int g=group(s);List<P3> p=new List<P3>();List<int> under=new List<int>();
     for(int i=0;i<n;i+=1){int o=i*9;int ts=m_sin(q[o+8]);int tc=m_cos(q[o+8]);if(q[o+2]<0){ts=-ts;}for(int k=0;k<m;k+=1){int a=k*4096/m;int c=m_cos(a);int d=m_sin(a);int more=0;
         if(fold>0&&i>0&&i<n-1){int bend=m_max(1024-m_abs(q[o+7]-500)*2,0);if(q[o+6]%256==q[o+6]/256){bend=0;}int y=q[o+1];
             // Cloth hangs from where it is held and gathers where a joint bends.
             int one=m_sin(y*9/2+a*2+seed*977+m_sin(y*2+seed*311)/24);int two=m_sin(y*11-a*3+seed*541+m_sin(a*2+seed*77)/16);more=(one*(380+bend)/1400+two*(260+bend*8/10)/1900)*fold/16384-fold*bend/3000;}
         int reach=q[o+3];int z=q[o+2];if((z>0&&c<0)||(z<0&&c>0)){reach=q[o+3]+(q[o+4]-q[o+3])*m_abs(c)/16384;}
-        int e=skin_along(b,q[o],q[o+1],z,d,c*ts/16384,c*tc/16384,m_max(reach,60))+q[o+5]+more;p.push(p3(q[o]+e*d/16384,q[o+1]+e*c/16384*ts/16384,z+e*c/16384*tc/16384));}}
+        int e=skin_along(b,q[o],q[o+1],z,d,c*ts/16384,c*tc/16384,m_max(reach,60))+q[o+5]+more;P3 at_=p3(q[o]+e*d/16384,q[o+1]+e*c/16384*ts/16384,z+e*c/16384*tc/16384);p.push(at_);under.push(muscle_under(b,at_.x,at_.y,at_.z,m_max(q[o+5],0)+90));}}
     for(int i=0;i<n-1;i+=1){int u0=q[i*9+6];int v0=q[i*9+7]*65535/1000;int u1=q[i*9+15];int v1=q[i*9+16]*65535/1000;for(int k=0;k<m;k+=1){int j=(k+1)%m;
-        P3 a=p[i*m+k];P3 c=p[i*m+j];P3 d=p[(i+1)*m+j];P3 e=p[(i+1)*m+k];bound(s,g,mat,rgb,a,u0,v0,c,u0,v0,d,u1,v1);bound(s,g,mat,rgb,a,u0,v0,d,u1,v1,e,u1,v1);}}
+        P3 a=p[i*m+k];P3 c=p[i*m+j];P3 d=p[(i+1)*m+j];P3 e=p[(i+1)*m+k];int ma=u0+under[i*m+k];int mc=u0+under[i*m+j];int md=u1+under[(i+1)*m+j];int me=u1+under[(i+1)*m+k];bound(s,g,mat,rgb,a,ma,v0,c,mc,v0,d,md,v1);bound(s,g,mat,rgb,a,ma,v0,d,md,v1,e,me,v1);}}
     int z1=(n-1)*9;P3 lo=p3(q[0],q[1],q[2]);P3 hi=p3(q[z1],q[z1+1],q[z1+2]);
     for(int k=0;k<m;k+=1){int j=(k+1)%m;bound(s,g,mat,rgb,p[j],q[6],q[7]*65535/1000,p[k],q[6],q[7]*65535/1000,lo,q[6],q[7]*65535/1000);bound(s,g,mat,rgb,p[(n-1)*m+k],q[z1+6],q[z1+7]*65535/1000,p[(n-1)*m+j],q[z1+6],q[z1+7]*65535/1000,hi,q[z1+6],q[z1+7]*65535/1000);}
 }
@@ -101,3 +117,13 @@ export void digit(Soup s,int rgb,P3 a,P3 dir,P3 palm,int len,int r,int curl,int 
 }
 int ease_in(int u,int at_){int k=m_clamp((u-at_+70)*1024/140,0,1024);return k*k/1024*(3072-2*k)/1024;}
 int bump_at(int u,int at_,int wide){int k=m_max(1024-m_abs(u-at_)*1024/wide,0);return k*k/1024;}
+// Legs are seldom straight: knees that stand out, or that knock. Bends what was laid from `first` on, most at the knee.
+export void bow_legs(Soup s,int first,int bow){
+    for(int i=first;i<s.t.len();i+=18){for(int c=0;c<3;c+=1){int o=i+3+c*5;int y=s.t[o+1];int k=0;if(y>5100){k=1024-(y-5100)*1024/4200;}else{k=1024-(5100-y)*1024/4100;}k=m_clamp(k,0,1024);int d=bow*10*ease(k)/1024;if(s.t[o+2]<0){d=-d;}s.t[o+2]=s.t[o+2]+d;}}
+}
+
+// The part of a shirt that lies over the point of the shoulder goes with the arm, a little more the further out it is.
+export void to_the_arm(Soup s,int first){
+    for(int i=first;i<s.t.len();i+=18){for(int c=0;c<3;c+=1){int o=i+3+c*5;int z=m_abs(s.t[o+2]);int y=s.t[o+1];if(z<1450||y<12700||s.t[o+3]%16!=1){continue;}int up=3;if(s.t[o+2]<0){up=5;}
+        int k=m_clamp((z-1450)*1024/750,0,1024)*m_clamp((y-12700)*1024/500,0,1024)/1024;s.t[o+3]=1+up*256+(s.t[o+3]&0xF0F0);s.t[o+4]=ease(k)*50000/1024;}}
+}
