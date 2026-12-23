@@ -21,6 +21,7 @@ RAW_USERS = {
     # accessors, one region each
     "rt_word", "rt_set_word", "rt_in_heap", "rt_hword", "rt_set_hword", "rt_bitmap_at",
     "rt_mark_pop", "rt_mark_clear", "rt_table", "rt_stack_word", "rt_text_word",
+    "rt_image_word",   # the executable's ELF and program headers, words 0..28 (ASLR and DEP start-up check)
     # hot paths, checked inline
     "rt_init_block", "rt_set_start", "rt_is_start", "rt_mark_word", "rt_trace",
     "rt_safepoint", "rt_sweep", "rt_clear_marks",

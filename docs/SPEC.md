@@ -1388,7 +1388,9 @@ claimed to provide that property.
   that turns it off. It does not hold against a hostile environment: on Linux a library named in
   `LD_PRELOAD` or `LD_AUDIT` (on macOS, `DYLD_INSERT_LIBRARIES`) runs before the check and can change what it
   sees (spec Annex E.1.3). It is in `runtime/capstan_platform.h` (the C
-  runtime). The native backend's executables do not make it yet (spec Annex E.1.2). The language
+  runtime); the native runtime makes the same check (docs/NATIVE-BACKEND.md, "ASLR and DEP"), but its
+  executables are not yet position-independent (spec Annex E.1.2), and the CCAM native route makes none
+  (Annex E.1.4). The language
   has no foreign-function interface and neither runtime loads a library after start-up (no `dlopen`); any
   facility that later loads or calls a library must refuse one without DEP in the same way. Programs that
   need writable and executable memory to observe a program, such as valgrind, cannot run Capstan programs.
