@@ -1,0 +1,26 @@
+// Prints what tests/test_feelings.py checks: how people's spirits answer to their surroundings, what their faces then do,
+// and what the crew feel on the voyage.
+Surroundings fine_day(){Surroundings s=ordinary();s.sunshine=1000;s.wind=420;s.company=800;s.beauty=700;s.well=900;return s;}
+Surroundings foul_day(){Surroundings s=ordinary();s.sunshine=0;s.wind=950;s.roll=900;s.spray=600;s.rain=900;s.cold=800;s.work=600;s.noise=600;s.company=200;s.well=150;return s;}
+int main(){
+    // Ten minutes of each day for forty people: spirits on the way, then how the mouth and the brow stand, and which moods come.
+    for(int day=0;day<3;day+=1){Surroundings s=ordinary();if(day==1){s=fine_day();}if(day==2){s=foul_day();}
+        for(int who=0;who<40;who+=1){
+            Feeling f=feeling(who);int at_0=f.in_spirits();int at_1=0;int at_e=0;int up=0;int down=0;int grief=0;int most=0;int jump=0;List<int> was=f.face(STAND,0,0);
+            for(int t=1;t<=6000;t+=1){f.live(s,10);if(t==200){at_e=f.vigour();}if(t==600){at_1=f.in_spirits();}
+                if(t%10==0||t<900){List<int> now_=f.face(STAND,t*10,0);int m=(now_[SMILE]+now_[SMILE+1])/2;if(t%10==0){if(m>330){up+=1;}if(m< -150){down+=1;}if(now_[GRIEF]>120){grief+=1;}}
+                    for(int i=0;i<FACE_MUSCLES;i+=1){most=m_max(most,m_abs(now_[i]));if(t<900){jump=m_max(jump,m_abs(now_[i]-was[i]));}}if(t<900){was=now_;}}}
+            println($"day {day} {who} {at_0} {at_1} {f.in_spirits()} {at_e} {f.vigour()} {up} {down} {grief} {most} {jump}");}}
+    // A start, by its cause: the brows at each twentieth of a second, and the mouth.
+    for(int cause=0;cause<3;cause+=1){Surroundings s=ordinary();if(cause==1){s.beauty=900;}if(cause==2){s.danger=900;}Feeling f=feeling(5);f.live(s,200);f.meets(SURPRISE,900);string o=$"start {cause}";
+        for(int u=0;u<600;u+=5){List<int> g=f.face(STAND,200+u,0);o=o+$" {g[BROWS]}:{g[SMILE]+g[SMILE+1]}:{g[WIDEN]}:{g[KNIT]}";}println(o);}
+    // The same happiness met by the same people in good spirits and in bad: how broadly they smile.
+    for(int who=0;who<12;who+=1){string o=$"met {who}";for(int day=1;day<3;day+=1){Surroundings s=fine_day();if(day==2){s=foul_day();}Feeling f=feeling(who);f.live(s,60000);f.meets(HAPPINESS,700);int best=0;for(int u=0;u<300;u+=10){List<int> g=f.face(STAND,60000+u,0);best=m_max(best,g[SMILE]+g[SMILE+1]);}o=o+$" {best}";}println(o);}
+    // Small steps and great ones come to the same spirits.
+    Feeling a=feeling(3);Feeling b=feeling(3);Surroundings day_=fine_day();for(int i=0;i<30000;i+=1){a.live(day_,1);}for(int i=0;i<60;i+=1){b.live(day_,500);}println($"steps {a.in_spirits()} {b.in_spirits()} {a.now()} {b.now()}");
+    // The voyage, a line for each hand every ten seconds: spirits, energy.
+    Voyage v=voyage_new();println($"voyage {v.set_at} {v.more_at} {v.hand_at} {v.berth_at}");int end=voyage_end(v);int closest=100000;
+    for(int t=1;t<=end;t+=1){voyage_tick(v);if(t%100==0){string o=$"crew {t}";for(int i=0;i<voyage_crew(v);i+=1){o=o+$" {v.moods[i].in_spirits()} {v.moods[i].vigour()}";}println(o);}
+        int d=gone(v.traffic,t*10)+131000;if(d>131000&&d<v.traffic.total){int dx=(track_at(v.traffic,d,0)-v.e)/1000;int dy=(track_at(v.traffic,d,1)-v.n)/1000;closest=m_min(closest,m_isqrt(dx*dx+dy*dy));}}
+    println($"closest {closest}");return 0;
+}
