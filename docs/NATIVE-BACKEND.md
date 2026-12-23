@@ -157,7 +157,8 @@ scanning, and no word is treated as a reference unless the compiler says it is o
   `CAPSTAN_GC_GEN_VERIFY=1` checks invariant (I) and compares each minor collection with a
   full mark. The summary line reports `minor=` and `full=` counts.
 - `CAPSTAN_GC_VERIFY` (for testing; the C runtime has it too, as a quarantine of freed blocks
-  checked for writes at every collection, `runtime/capstan_gc.h`) checks root completeness while a program
+  checked for writes at every collection, except that those `CAPSTAN_GC_STRESS` forces check only
+  once the quarantine has doubled, and at exit, `runtime/capstan_gc.h`) checks root completeness while a program
   runs: freed blocks are quarantined, not reused. Each is marked as freed, its payload
   filled with a pattern. If a later collection reaches one through a recorded root, an
   earlier collection missed a reference to it, and the program stops with a CWE-416
