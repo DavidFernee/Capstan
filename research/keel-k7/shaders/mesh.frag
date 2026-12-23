@@ -46,12 +46,7 @@ uniform bool uSkin;float gCov=1.;
 float line(float x,float w,float fw){float d=abs(fract(x-.5)-.5);return 1.-smoothstep(w,w+fw,d);}
 float star(vec2 p,float n){float a=atan(p.x,p.y),k=PI/n;a=mod(a+k,2.*k)-k;vec2 q=length(p)*vec2(cos(a),abs(sin(a)));
   float ri=n>6.?.5:.4;vec2 A=vec2(1,0),B=ri*vec2(cos(k),sin(k));vec2 e=B-A;return (q.x-A.x)*e.y-(q.y-A.y)*e.x>0.?0.:1.;}
-vec3 flagArt(float id,vec2 u){
-  vec3 red=vec3(.60,.012,.03),blue=vec3(.006,.022,.12),white=vec3(.80,.79,.75);float w=max(fwidth(u.x),1e-3);
-  if(id>.5&&id<1.5){ // City of Melbourne: red cross on white, the crown at its centre; fleece, bull, whale, ship. Simplified.
-    vec3 c=white;vec2 q=abs(u-.5);float e=fwidth(u.y)*1.5+.002;
-    if(q.x<.055||q.y<.085)c=red;
-    vec2 p=(u-.5)*vec2(1.55,-1.);                       // up is +y, in flag heights
+vec3 crown(vec3 c,vec2 p,float e){ // up is +y; about .15 wide
     // Crown: jewelled band, five points with pearls, arches and a cross.
     float band=1.-smoothstep(0.,e,max(abs(p.x)-.062,abs(p.y+.048)-.013));
     float teeth=1.-smoothstep(0.,e,max(abs(p.x)-.062,max(-.036-p.y,p.y-(-.012+.034*abs(fract(p.x/.031+.5)-.5)*2.))));
@@ -60,6 +55,14 @@ vec3 flagArt(float id,vec2 u){
     float cap=(1.-smoothstep(0.,e,length(ap*vec2(1.,1.05))-.050))*step(0.,ap.y);
     c=mix(c,vec3(.20,.006,.05),cap);c=mix(c,vec3(.72,.44,.05),max(max(band,teeth),max(arch,orb)));
     float gem=1.-smoothstep(0.,e,length(vec2((fract(p.x/.025+.5)-.5)*.025,p.y+.048))-.0055);c=mix(c,vec3(.02,.05,.30),gem*step(abs(p.x),.055));
+    return c;}
+vec3 flagArt(float id,vec2 u){
+  vec3 red=vec3(.60,.012,.03),blue=vec3(.006,.022,.12),white=vec3(.80,.79,.75);float w=max(fwidth(u.x),1e-3);
+  if(id>.5&&id<1.5){ // City of Melbourne: red cross on white, the crown at its centre; fleece, bull, whale, ship. Simplified.
+    vec3 c=white;vec2 q=abs(u-.5);float e=fwidth(u.y)*1.5+.002;
+    if(q.x<.055||q.y<.085)c=red;
+    vec2 p=(u-.5)*vec2(1.55,-1.);                       // up is +y, in flag heights
+    c=crown(c,p,e);
     // Charges, one to a quarter, about .30 of the flag's height.
     vec2 k=vec2(u.x<.5?.222:.778,u.y<.5?.205:.795);vec2 r=(u-k)*vec2(1.55,-1.)/.15;float m=0.;vec3 ink=vec3(.02);float s2=e/.15;
     if(u.x<.5&&u.y<.5){ // golden fleece, slung by the middle
@@ -77,14 +80,17 @@ vec3 flagArt(float id,vec2 u){
     }
     c=mix(c,ink,m*step(max(abs(r.x),abs(r.y)),1.15));
     return c;}
-  if(id>2.5){float e=fwidth(u.y)*.75+.001;vec3 c=mix(vec3(.004),vec3(.60,.008,.010),smoothstep(.5-e,.5+e,u.y));return mix(c,vec3(.88,.60,.012),1.-smoothstep(.3-e,.3+e,length((u-.5)*vec2(1.5,1.))));} // the Aboriginal flag, designed by Harold Thomas
+  if(id>2.5&&id<3.5){float e=fwidth(u.y)*.75+.001;vec3 c=mix(vec3(.004),vec3(.60,.008,.010),smoothstep(.5-e,.5+e,u.y));return mix(c,vec3(.88,.60,.012),1.-smoothstep(.3-e,.3+e,length((u-.5)*vec2(1.5,1.))));} // the Aboriginal flag, designed by Harold Thomas
   // Australian Red Ensign, or the blue one, which is the Australian National Flag.
   vec3 c=id>1.5?blue:red;
   if(u.x<.5&&u.y<.5){vec2 q=u*vec2(2.,2.);c=blue;vec2 p=q-.5;p.x*=2.;
     float d1=abs(p.x*.4472-p.y*.8944),d2=abs(p.x*.4472+p.y*.8944);
     if(min(d1,d2)<.10)c=white;if(min(d1,d2)<.035)c=red;
     if(abs(p.x)<.17||abs(p.y)<.17)c=white;if(abs(p.x)<.10||abs(p.y)<.10)c=red;return c;}
-  vec2 a=vec2(2.,1.);vec2 v=vec2(u.x*2.,-u.y);
+  vec2 v=vec2(u.x*2.,-u.y);
+  if(id>3.5){ // the State of Victoria: the Southern Cross under a crown, and no Commonwealth star
+    float t=star((v-vec2(1.5,-.875))/.080,8.);t=max(t,star((v-vec2(1.285,-.560))/.078,7.));t=max(t,star((v-vec2(1.5,-.395))/.076,7.));t=max(t,star((v-vec2(1.700,-.480))/.072,6.));t=max(t,star((v-vec2(1.590,-.650))/.048,5.));
+    return crown(mix(c,white,t),(v-vec2(1.5,-.200))/1.15,fwidth(u.y)*1.5+.002);}
   float s=star((v-vec2(.5,-.75))/.15,7.);s=max(s,star((v-vec2(1.5,-.833))/.072,7.));s=max(s,star((v-vec2(1.25,-.4375))/.072,7.));
   s=max(s,star((v-vec2(1.5,-.167))/.072,7.));s=max(s,star((v-vec2(1.722,-.371))/.072,7.));s=max(s,star((v-vec2(1.6,-.542))/.042,5.));
   return mix(c,white,s);
