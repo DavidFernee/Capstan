@@ -191,3 +191,15 @@ The exact-head assurance recheck associated with issue #428 found the allocator/
 
 A program Capstan accepts that contains a weakness it claims to prevent, or any way around its
 checks, is a vulnerability: see [SECURITY.md](../../SECURITY.md).
+
+Triage of every in-scope finding records a CVSS v4.0 Base (CVSS-B) vector and score, computed with
+the pinned calculator. In scope are every vulnerability in Capstan's own deliverables (the compiler,
+CCAM, lowering, the native backend, the runtime, the host adapters, the standard library, the
+toolchain and the release artefacts) and any failure of a language guarantee in a program the
+compiler admits; application logic in user programs is not. Under the severity gate adopted on
+23 December 2026, any unresolved in-scope finding at 4.0 or higher, or without a vector, blocks the
+1.0 release, with no waivers. Library code is scored for the worst case any admitted program
+allows, chains are scored as the chain, and the highest defensible rating governs. The residual
+risks in section 7 are not accepted risks under the gate: any of them that becomes a finding at
+4.0 or higher must be fixed and retested. The rule and its definitions are in the
+[release scorecard](V1-RELEASE-SCORECARD.md#severity-gate).

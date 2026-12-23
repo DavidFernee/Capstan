@@ -42,8 +42,9 @@ For every released Shanty, Deadeye and Media Core configuration:
   possible in the supported configuration.
 - Untrusted media processing is isolated and resource-bounded so that a defect in a
   codec does not automatically grant host-level authority.
-- Release is blocked by unresolved critical/high-risk applicable findings, failed
-  security regressions, unknown dependency provenance, or missing security evidence.
+- Release is blocked by unresolved applicable findings with a CVSS-B score of 4.0 or
+  higher (see section 8), failed security regressions, unknown dependency provenance, or
+  missing security evidence.
 
 This is an operational assurance target, not a mathematical assertion that no unknown
 vulnerability exists. "Not reproducible" is not equivalent to "not vulnerable"; an
@@ -60,8 +61,10 @@ components. Each record must contain:
 - root-cause class and security impact;
 - exploit preconditions and public proof-of-concept / regression corpus references;
 - applicability analysis for every supported Capstan configuration;
+- CVSS-B vector and score, with the calculator revision;
 - status: applicable, not applicable with evidence, fixed, mitigated, accepted exception
-  (release-blocking unless formally approved), or under investigation;
+  (release-blocking unless formally approved, and never available at CVSS-B 4.0 or higher), or
+  under investigation;
 - fix commit, first fixed version and regression test identifier;
 - owner, reviewer, discovery date, last recheck and next review date;
 - residual risk and compensating controls.
@@ -195,9 +198,20 @@ developer workstation or privileged CI runner.
 
 ## 8. Release gates
 
+These gates are subordinate to Capstan's v1.0 severity gate, adopted on 23 December 2026, whose
+rule and definitions are in the
+[release scorecard](../assurance/V1-RELEASE-SCORECARD.md#severity-gate). A finding in Capstan's
+own deliverables that Capstan Media relies on, or a failure of a language guarantee in Media's
+code, is in scope for that gate. Capstan Media aligns its own gate with it: every applicable
+finding in Media's code is scored with a CVSS v4.0 Base (CVSS-B) vector under the gate's
+definitions, and one scoring 4.0 or higher blocks a Media release until it is fixed and
+retested, with no exception or waiver. Where this section is weaker than the gate, the gate
+governs; the gates below add to it.
+
 A release is blocked if any of these hold:
 
-- an applicable critical/high severity vulnerability is open;
+- an applicable vulnerability with a CVSS-B score of 4.0 or higher, or without a CVSS-B vector,
+  is open;
 - a known vulnerability lacks an evidence-backed disposition;
 - a known reproducer triggers unsafe behavior in any supported release configuration;
 - any parser/decoder can exceed its declared resource budget;
@@ -205,7 +219,8 @@ A release is blocked if any of these hold:
 - SBOM, provenance, dependency revision or licence/patent review is incomplete;
 - security regression tests fail or required fuzz jobs are stale;
 - a new codec/format lacks a threat review, adversarial corpus and ownership assignment;
-- an exception lacks written rationale, named approver, compensating controls and expiry.
+- an exception lacks written rationale, named approver, compensating controls and expiry
+  (exceptions are available only for findings scoring below 4.0).
 
 Severity is not the sole criterion: a low-scored issue that crosses a trust boundary or
 breaks a declared invariant can still block release.
