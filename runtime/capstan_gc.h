@@ -49,7 +49,9 @@
  *                         with CAP_GC_POISON (a secret one with zeros, as it is wiped),
  *                         and every collection, and the program's normal exit, stop
  *                         (CWE-416) if any quarantined block has changed: a write after
- *                         free. A read after free reads the poison instead of a reused
+ *                         free. With CAPSTAN_GC_STRESS, the collections it forces check
+ *                         only when the quarantine has doubled since the last check, so
+ *                         the cost stays linear (cap_gc_quarantine_due). A read after free reads the poison instead of a reused
  *                         block, so the program's output shows it. As the native
  *                         runtime's CAPSTAN_GC_VERIFY (lib/native/rt.cap); the test suite
  *                         runs the program corpus with it (tests/run.sh, "sanitizers").
@@ -207,6 +209,9 @@ typedef struct CapHeap {
     int barriered;                 /* the program was generated with write barriers (cap_gc_init_barriered) */
     int quarantine;                /* CAPSTAN_GC_VERIFY=1: freed blocks are poisoned and never reused */
     CapLarge *qlarge; size_t nqlarge, capqlarge;   /* the quarantined large objects */
+    size_t qbytes;                 /* CAPSTAN_GC_VERIFY: bytes quarantined so far (they only grow) */
+    size_t qchecked;               /* qbytes when the quarantine was last checked in full */
+    int stress_forced;             /* the collection running was forced by CAPSTAN_GC_STRESS */
     size_t minors_since_full, minor_total, full_total, live_at_full;
     size_t heap_at_full;           /* cap_gc.heap (pages and large objects) after the last full collection */
     const void *wb_last;           /* the address logged last; cleared whenever the log is emptied */
@@ -480,6 +485,28 @@ static void cap_gc_quarantine_check(void) {
 }
 
 static void cap_gc_quarantine_exit(void) { cap_gc_quarantine_check(); }
+
+/* Whether this collection checks the quarantine in full (cap_gc_quarantine_check, which reads
+   every byte of every quarantined block). Every collection does, except those CAPSTAN_GC_STRESS
+   forces: collecting at every allocation and reading the whole quarantine each time would cost
+   time quadratic in the bytes the program frees (158 s instead of 2 s for
+   tests/accept/fast_hash_unrelated_locals.cap, #1171). A stress-forced collection checks it only
+   once the bytes quarantined since the last full check (qbytes - qchecked) are at least the bytes
+   that check read (qchecked), so the quarantine doubles between such checks and the total work of
+   all of them is at most twice the bytes ever quarantined: linear.
+
+   The guarantee that remains: a write to a quarantined block is detected (stop, CWE-416) before
+   the program exits normally, by the check at exit (cap_gc_quarantine_exit), and at the latest by
+   the first full check after the write: the next collection that is not forced by
+   CAPSTAN_GC_STRESS (one the threshold, the heap limit or a caller starts), or, among the forced
+   ones, the next one at which the quarantine has doubled since the last full check. Without
+   CAPSTAN_GC_STRESS nothing changes: every collection checks in full, as before. Every block is
+   still poisoned when it is quarantined and never reused, so a read after free still reads the
+   poison at once, whatever the schedule. */
+static int cap_gc_quarantine_due(const CapHeap *h) {
+    if (!h->stress_forced) return 1;
+    return h->qbytes > h->qchecked && h->qbytes - h->qchecked >= h->qchecked;
+}
 
 static void cap_gc_init(void) {
     if (cap_gc.inited) return;
@@ -1260,7 +1287,10 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
     }
 
     /* sweep */
-    if (cap_gc.quarantine) cap_gc_quarantine_check();
+    if (cap_gc.quarantine && cap_gc_quarantine_due(h)) {
+        cap_gc_quarantine_check();
+        h->qchecked = h->qbytes;
+    }
     size_t live = 0;
     for (int a = 0; a < CAP_KINDS; a++) for (int c = 0; c < CAP_NCLASS; c++) cap_gc.freelist[a][c] = NULL;
     /* Pages left empty are kept, up to a reserve, for the next allocations; the
@@ -1297,6 +1327,7 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
                     else memset(slot, CAP_GC_POISON, pg->objsize);
                     pg->alloc[j] = 0;
                     pg->quar[j] = 1;
+                    cap_gc.qbytes = cap_gc_saturating_add(cap_gc.qbytes, pg->objsize);
                 }
                 any = 1;
             } else if (pg->atomic == 2) {
@@ -1374,6 +1405,7 @@ CAP_NO_SANITIZE static void cap_gc_collect_kind(int request_full) {
                     cap_gc.capqlarge = nc;
                 }
                 cap_gc.qlarge[cap_gc.nqlarge++] = l;
+                cap_gc.qbytes = cap_gc_saturating_add(cap_gc.qbytes, l.alloc_size);
                 continue;
             } else {
                 cap_gc_clear(l.base, l.alloc_size);
@@ -1520,7 +1552,12 @@ static inline void *cap_gc_alloc_body(size_t n, int atomic) {
     cap_gc.since = cap_gc_saturating_add(cap_gc.since, n);
     cap_gc.total = cap_gc_saturating_add(cap_gc.total, n);
     if (cap_gc.stress > 0) {
-        if (++cap_gc.stress_count >= cap_gc.stress) { cap_gc.stress_count = 0; cap_gc_collect_kind(0); }
+        if (++cap_gc.stress_count >= cap_gc.stress) {
+            cap_gc.stress_count = 0;
+            cap_gc.stress_forced = 1;
+            cap_gc_collect_kind(0);
+            cap_gc.stress_forced = 0;
+        }
     } else if (cap_gc.since > cap_gc.threshold) {
         cap_gc_collect_kind(cap_gc_full_for(&cap_gc, n));
     }
