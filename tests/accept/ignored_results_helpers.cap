@@ -322,6 +322,15 @@ int compounds(Counter lk, int k) {
     }
     return n;
 }
+// A list a call returns is a result of its own, read here before the list passed to the call is
+// given another: they are not taken to share an object, as a function value a call makes is.
+int copies() {
+    List<Saved> xs = new List<Saved>();
+    List<Saved> c2 = same(xs);
+    int k = count_written(c2);
+    xs.push(save(33));
+    return count_written(xs) + k;
+}
 int main() {
     List<Saved> ys = new List<Saved>();
     int filled = fill_and_count(ys);
@@ -330,6 +339,6 @@ int main() {
     println($"{collect_pass()} " + setter() + $" {logged()} {filled} {returned}");
     List<Saved> ws = new List<Saved>();
     println($"{parts()} {unwrapped()} {closures()} {fill_copy(ws)} {settled()} {trees()} {slots()} " + paint(Colour.Green, save(15)));
-    println($"{passed_whole()} {deep()} {captured()} {keyed()} {same_list()} {compounds(new Counter{n: 0}, 0)}");
+    println($"{passed_whole()} {deep()} {captured()} {keyed()} {same_list()} {compounds(new Counter{n: 0}, 0)} {copies()}");
     return 0;
 }

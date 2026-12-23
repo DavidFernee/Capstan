@@ -9039,11 +9039,6 @@ void alias_sources(ResFlow f, Node e, List<string> out) {
 }
 
 void collect_aliases(ResFlow f, Node n) {
-    bool maker = (n.k == N_DECL && n.kids.len() > 0) || (n.k == N_ASSIGN && n.s == "=") || adds_to_receiver(n) || (n.k == N_IF && n.n == 1);
-    if (!maker) {
-        for (int k0 = 0; k0 < n.kids.len(); k0 += 1) { collect_aliases(f, n.kids[k0]); }
-        return;
-    }
     List<string> src = new List<string>();
     string dst = "";
     if (n.k == N_DECL && n.kids.len() > 0) {
@@ -9058,8 +9053,8 @@ void collect_aliases(ResFlow f, Node n) {
         dst = path_root(n.kids[0]);
         for (int a = 1; a < n.kids.len(); a += 1) { alias_sources(f, n.kids[a], src); }
     }
-    if (n.k == N_IF && n.n == 1) {
-        // What `if (let l = o)` unwraps is o's object.
+    if (n.k == N_IF) {
+        // What `if (let l = o)` unwraps is o's object (a plain if names no binding).
         dst = n.s2;
         alias_sources(f, n.kids[0], src);
     }
