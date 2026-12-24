@@ -26,5 +26,6 @@ the guns that answered; the Maxims' rate of fire; the demolitions; and every sho
   the recording is not here and no sound is taken from it. A trumpet is not a bugle: this checks for believable brass,
   not for an instrument of 1917.
 - **Words.** An off-the-shelf speech recogniser, given fifteen phrases to choose from, last scored these out of eight:
-  "forward" 7, "charge" 6, "come on, boys" 6, "come on" 5, "get up" 5, "into 'em" 5, "hurrah" 3.
+  "come on" 8, "come on, boys" 8, "get up" 7, "into 'em" 7, "charge" 6, "forward" 6, "hurrah" 4. That says they can be
+  understood, not that they sound like men.
 - **Guns, horses, men.** Measured for faults, but **not compared with any recording**. They follow from physics and judgement.

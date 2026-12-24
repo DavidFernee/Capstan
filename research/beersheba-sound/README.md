@@ -34,7 +34,7 @@ Nothing is a stored sample or an imitation by ear. Each sound starts from what m
 | [`lib/bugle.cap`](lib/bugle.cap) | a player's lips on a spring, driven by breath, against the air in a bugle's tube. No line of it says what a note is made of: the lips find the tube's own notes, and could crack them |
 | [`lib/guns.cap`](lib/guns.cap) | the pressure wave of a blast, its length set by the weapon; bullets faster than sound, so the crack arrives before the thump; shells whose howl follows from their speed and path |
 | [`lib/horses.cap`](lib/horses.cap) | hoof on dust, clay or stone, heel then toe; the footfalls of walk, trot and gallop; harness, leather and breath |
-| [`lib/men.cap`](lib/men.cap) | a larynx and five resonances of the throat, for eighty men who each sound like themselves |
+| [`lib/men.cap`](lib/men.cap) | a larynx, the throat and mouth, and breath from the lips, for men who each have their own voice; whole words as well as cries |
 | [`lib/stage.cap`](lib/stage.cap) | two ears a head's width apart, open ground, and a limiter |
 | [`lib/scene.cap`](lib/scene.cap) | what happens when |
 | [`lib/signal.cap`](lib/signal.cap) | whole-number filters, chance and tables |
@@ -51,7 +51,7 @@ What is documented and what is guesswork is set out in [SOURCES.md](SOURCES.md).
 
     research/beersheba-sound/build.sh --test       # the checks of the libraries
 
-The [checks](programs/checks.cap) are fifty, in Capstan. Most are there because the fault was once made: a filter that rang without end,
+The [checks](programs/checks.cap) are fifty-two, in Capstan. Most are there because the fault was once made: a filter that rang without end,
 guns whose echoes were as loud as the shot, hooves that rang like a drum, a bugle that growled beside its own note.
 Each of those four faults was put back to see that the checks refuse it.
 

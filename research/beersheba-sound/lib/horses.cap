@@ -28,7 +28,7 @@ export List<int> creak(Wheel w, int seed) {
 // Bits, buckles and stirrup irons.
 export List<int> jingle(Wheel w, int seed) {
     Chance r = chance(seed); List<int> o = silence(ms(330)); int strikes = r.from(2, 4);
-    for (int k = 0; k < strikes; k += 1) { int at = ms(r.below(90)); for (int j = 0; j < 4; j += 1) { int step = turn(r.from(2700, 8200) * 1000); int e = UNIT / 100 * r.from(5, 20); int d = fall(r.from(14, 60)); int phase = 0; for (int i = 0; at + i < o.len(); i += 1) { int q = at + i; o[q] += mul(w.sin(phase), e); phase = (phase + step) & 4294967295; e = mul(e, d); } } }
+    for (int k = 0; k < strikes; k += 1) { int at = ms(r.below(90)); for (int j = 0; j < 9; j += 1) { int step = turn(r.from(2100, 11500) * 1000); int e = UNIT / 100 * r.from(2, 13); int d = fall(r.from(14, 60)); int phase = 0; for (int i = 0; at + i < o.len(); i += 1) { int q = at + i; o[q] += mul(w.sin(phase), e); phase = (phase + step) & 4294967295; e = mul(e, d); } } }
     return o;
 }
 // A breath blown out. flutter: 0 for the hard regular breath of a galloping horse; more for a snort, when the slack nostrils clap
@@ -48,10 +48,11 @@ export List<int> breath(Wheel w, int n, int flutter, int seed) {
 // A neigh. The horse sounds two notes at once: a low one from the folds of the larynx, and a thin high whistle over it. It climbs, holds,
 // then goes down in a shaking run of short calls.
 export List<int> neigh(Wheel w, int seed) {
-    Chance r = chance(seed); int len = ms(r.from(1500, 2100)); List<int> o = new List<int>(); Filter a = filter(w, 780, 45); Filter b = filter(w, 1550, 60); Filter c = filter(w, 2700, 60); Filter d = filter(w, 4100, 40); Filter wob = filter(w, 30, 8); Filter slap = filter(w, 7000, 7); int low = 0; int high = 0; int shake = 0; int base = r.from(480, 640); int thin = r.from(1450, 1800); int was = 0; int rough = 0;
+    Chance r = chance(seed); int len = ms(r.from(1500, 2100)); List<int> o = new List<int>(); Filter a = filter(w, 780, 45); Filter b = filter(w, 1550, 60); Filter c = filter(w, 2700, 60); Filter d = filter(w, 4100, 40); Filter wob = filter(w, 30, 8); Filter slap = filter(w, 7000, 7); int low = 0; int high = 0; int shake = 0; int base = r.from(480, 640); int thin = r.from(1450, 1800); int was = 0; int rough = 0; int low_f = 0; int high_f = 0;
     for (int i = 0; i < len; i += 1) {
         int p = i * 1000 / len; wob.run(r.white()); int f = 0; int g = 0; int depth = 0;
         if (p < 130) { f = slide(base * 55 / 100, base, p, 130); g = slide(thin * 70 / 100, thin, p, 130); } else if (p < 430) { f = slide(base, base * 104 / 100, p - 130, 300); g = slide(thin, thin * 108 / 100, p - 130, 300); depth = slide(0, 300, p - 330, 100); } else { f = slide(base * 104 / 100, base * 30 / 100, p - 430, 570); g = slide(thin * 108 / 100, thin * 62 / 100, p - 430, 570); depth = slide(300, 1000, p - 430, 200); }
+        if (i == 0) { low_f = f * 1024; high_f = g * 1024; } low_f += (f * 1024 - low_f) / 1500; high_f += (g * 1024 - high_f) / 1500; f = low_f / 1024; g = high_f / 1024;      // a throat bends, it does not turn corners
         shake = (shake + turn(slide(11500, 7000, p, 1000) + wob.lo / 9000)) & 4294967295; int sh = w.sin(shake) / 16777;                                   // thousandths
         f = f + f * sh / 1000 * depth / 7000 + f * (wob.lo / 40000) / 1000; g = g + g * sh / 1000 * depth / 12000 + g * (wob.lo / 60000) / 1000;
         low = low + turn(f * 1000); if (low > 4294967295) { low = low & 4294967295; rough = r.from(60, 100); } high = (high + turn(g * 1000)) & 4294967295;
