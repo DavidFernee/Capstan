@@ -179,7 +179,7 @@ function hear() {
       case 5: play('hoof', .8, 0, 0, 0, .8); play('leather', .5); break; case 6: play('blown', .5); play('leather', .4); sound.land = true; break; case 7: play('neigh', .2 + .8 * v, side); play('hoof', v, side, .15, 1, .7); break; case 8: play('irons', .3); play('leather', .45); break;
       case 9: play('call', .5, -.2, .6, 'forward'); break; case 12: play('call', .5, -.25, 0, 'trot'); break; case 13: play('call', .55, -.25, 0, 'gallop'); break; case 14: play('call', .7, -.25, 0, 'charge'); play('call', .7, -.25, 2.4, 'charge'); break;
       case 10: play('snort', .12 + .6 * Math.min(1, 6 / Math.max(d, 4)), side); break; case 11: play(Math.random() < .25 ? 'rico' : 'crack', .3 + Math.random() * .4, Math.random() * 1.8 - .9); break;
-      case 15: play(['coo', 'yell', 'yell', 'word', 'word'][Math.random() * 5 | 0], .16 + 1.05 * Math.min(1, 9 / Math.max(d, 5)), side); break; case 16: play('neigh', .06 + .5 * Math.min(1, 8 / Math.max(d, 6)), side); break; case 17: play('far', .12 + Math.random() * .22, side); break;
+      case 15: play(['coo', 'yell', 'yell', 'word', 'word'][Math.random() * 5 | 0], .16 + 1.05 * Math.min(1, 9 / Math.max(d, 5)), side); break; case 18: play('sergeant', 1.6, side); break; case 16: play('neigh', .06 + .5 * Math.min(1, 8 / Math.max(d, 6)), side); break; case 17: play('far', .12 + Math.random() * .22, side); break;
     }
   }
 }
@@ -195,22 +195,23 @@ function hoofs() {
 const el = (t, props = {}, ...kids) => { const e = Object.assign(document.createElement(t), props); e.append(...kids.filter(k => k != null)); return e; };
 let was_ = '';
 function board() {
-  const camp = E.f_get(0) === 2, h = E.f_get(3), m = E.f_get(2); $('words').textContent = say(0);
-  const y = E.f_get(8), me = 3 - E.f_get(6), key = [h, m, me, E.f_get(5), camp, y ? Math.max(1, Math.round(y / 50)) : 0, camp ? E.f_near() : 0, E.f_get(18)].join();
+  const camp = E.f_get(0) === 2, h = E.f_get(3), m = E.f_get(2); $('words').textContent = say(0); $('words').classList.toggle('up', camp && !E.f_get(1) && !!E.f_near());
+  const y = E.f_get(8), me = 3 - E.f_get(6), key = [h, m, me, E.f_get(5), camp, y ? Math.max(1, Math.round(y / 50)) : 0, camp ? E.f_near() : 0, E.f_get(18), camp && E.f_near() ? say(13, E.f_near()) : ''].join();
   $('breath').value = m ? E.f_get(4) : 0; if (key === was_) return; was_ = key;
   $('mount').textContent = m ? say(6, h) : camp ? (h >= 0 ? say(6, h) + ' is on the lines at the front' : 'You have no horse') : h >= 0 ? 'On foot' : 'Your horse is down'; $('breath').hidden = !m; $('breath').setAttribute('aria-label', 'Breath');
   $('hurts').textContent = camp ? '' : [me ? `You are hit ${me === 1 ? 'once' : 'twice'}` : '', m && E.f_get(5) < 2 ? 'He is hit' : ''].filter(Boolean).join('. ');
   $('yards').textContent = camp ? '' : y > 0 ? `${Math.max(50, Math.round(y / 50) * 50).toLocaleString()} yards` : '';
-  near = camp && !E.f_get(1) ? E.f_near() : 0; const card = $('meet'); card.hidden = !near; $('thumbs').hidden = !!near; $('strike').hidden = !touch || camp; if (!near) return; const k = near - 10, offer = say(3, near);
+  near = camp && !E.f_get(1) ? E.f_near() : 0; const card = $('meet'); card.hidden = !near; $('thumbs').hidden = !!near; $('strike').hidden = !touch || camp; if (!near) return; const k = near - 10, offer = say(3, near), cheek = say(13, near);
   const bars = near >= 10 ? el('dl', {}, ...['Speed', 'Breath', 'Steadiness'].flatMap((t, i) => [el('dt', { textContent: t }), el('dd', {}, el('i', { style: `width:${E.f_can(k, i)}%` }))])) : null;
-  card.replaceChildren(el('h3', { textContent: say(1, near) }), el('p', { textContent: say(2, near) }), bars ?? '', offer ? el('button', { type: 'button', className: 'main', textContent: offer + (touch ? '' : ' (E)'), onclick: act }) : '');
+  card.replaceChildren(el('h3', { textContent: say(1, near) }), el('p', { textContent: say(2, near) }), bars ?? '', offer ? el('button', { type: 'button', className: 'main', textContent: offer + (touch ? '' : ' (E)'), onclick: act }) : '', cheek ? el('button', { type: 'button', className: 'cheek', textContent: cheek + (touch ? '' : ' (Q)'), onclick: sauce }) : '');
 }
+function sauce() { if (near && on) { E.f_cheek(near); was_ = ''; board(); } }
 function act() { if (near && on) { E.f_choose(near); was_ = ''; board(); if (E.f_get(1) === 2) leave(); } }
 const touch = matchMedia('(pointer:coarse)').matches;
 const KEY = { KeyW: 1, ArrowUp: 1, KeyS: 2, ArrowDown: 2, KeyA: 4, ArrowLeft: 4, KeyD: 8, ArrowRight: 8, Space: 16, KeyF: 32, ShiftLeft: 64, ShiftRight: 64 };
 function hands() {
   const c = $('eyes'), drag = new Map(); let bitten = 0;
-  addEventListener('keydown', e => { if (!on) return; if (e.code === 'KeyE' || e.code === 'Enter' && e.target.tagName !== 'BUTTON') { if (near) { e.preventDefault(); act(); } return; } if (e.code === 'Escape' && !document.pointerLockElement) return; const k = KEY[e.code]; if (k && !(e.code === 'Space' && e.target.tagName === 'BUTTON')) { keys |= k; e.preventDefault(); } });
+  addEventListener('keydown', e => { if (!on) return; if (e.code === 'KeyE' || e.code === 'Enter' && e.target.tagName !== 'BUTTON') { if (near) { e.preventDefault(); act(); } return; } if (e.code === 'KeyQ' && near) { e.preventDefault(); sauce(); return; } if (e.code === 'Escape' && !document.pointerLockElement) return; const k = KEY[e.code]; if (k && !(e.code === 'Space' && e.target.tagName === 'BUTTON')) { keys |= k; e.preventDefault(); } });
   addEventListener('keyup', e => { const k = KEY[e.code]; if (k) keys &= ~k; }); addEventListener('blur', () => { keys = 0; });
   c.addEventListener('pointerdown', e => { ears(); if (e.pointerType === 'mouse') { if (document.pointerLockElement === c) { keys |= 32; setTimeout(() => { keys &= ~32; }, 90); } else { drag.set(e.pointerId, { x: e.clientX, y: e.clientY, look: true }); try { c.requestPointerLock?.()?.catch?.(() => {}); } catch {} } } else { c.setPointerCapture?.(e.pointerId); drag.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, look: e.clientX > c.clientWidth * .45 }); } });
   c.addEventListener('pointermove', e => { if (!on) return; if (document.pointerLockElement === c) { E.f_head(Math.round(-e.movementX * 16), Math.round(-e.movementY * 13)); return; } const d = drag.get(e.pointerId); if (!d) return; if (d.look) { E.f_head(Math.round(-(e.clientX - d.x) * 34), Math.round(-(e.clientY - d.y) * 26)); d.x = e.clientX; d.y = e.clientY; } else { const x = e.clientX - d.x0, y = e.clientY - d.y0; keys = keys & ~15 | (y < -18 ? 1 : 0) | (y > 26 ? 2 : 0) | (x < -24 ? 4 : 0) | (x > 24 ? 8 : 0); } });
