@@ -518,39 +518,54 @@ static int cap_gc_quarantine_due(const CapHeap *h) {
 }
 
 #if defined(__APPLE__)
-/* The top of main's frame on the main thread's stack, in [low, top), or 0 when it cannot be found
-   for certain. Each frame record holds the caller's frame pointer and the return address into the
-   caller (both arm64 and x86-64 keep frame pointers on macOS). Walking the whole chain, main's
-   frame is the highest whose function is in the main executable and whose caller is not (dyld's
-   start): a callback from a library into the executable (qsort, atexit) is a lower transition and
-   is passed over. Any doubt (a broken or unterminated chain, no such frame) gives 0, and the
-   collector then scans to the thread's stack top, as it always did. */
+/* A return address without its pointer-authentication code: system libraries are arm64e, so a
+   library frame can hold a signed one. xpaclri is in the hint space, a no-op on cores without
+   pointer authentication. */
+static uintptr_t cap_gc_strip_return(uintptr_t a) {
+#if defined(__aarch64__)
+    register uintptr_t lr __asm__("x30") = a;
+    __asm__("hint #7" : "+r"(lr));   /* xpaclri */
+    return lr;
+#else
+    return a;
+#endif
+}
+
+/* The top of main's frame on the main thread's stack, in [low, top), or 0. Each frame record
+   holds the caller's frame pointer and the return address into the caller. Walking the chain,
+   the frame accepted is the one whose function is the executable's `main` and whose caller is
+   dyld's `start`; its record sits at the top of its frame, as Apple's clang lays frames out on
+   arm64 and every compiler does on x86-64. Anything else gives 0, and the collector then scans to
+   the thread's stack top: initialization before main (in a constructor), main absent from the
+   stack (a tail call, an atexit handler), a broken or unterminated chain, another compiler. */
 __attribute__((noinline)) static uintptr_t cap_gc_main_frame_top(uintptr_t low, uintptr_t top) {
+#if defined(__clang__) && (defined(__aarch64__) || defined(__x86_64__))
     const void *image = (const void *)_dyld_get_image_header(0);
     if (!image) return 0;
     const uintptr_t w = sizeof(uintptr_t);
     uintptr_t fp = (uintptr_t)__builtin_frame_address(0);
     uintptr_t prev_ret = (uintptr_t)(void *)cap_gc_main_frame_top;   /* in the function whose frame is fp */
-    uintptr_t found = 0;
     for (unsigned steps = 0; steps < 1u << 20; steps++) {
         if (fp < low || fp > top - 2 * w || (fp & (w - 1))) return 0;
         uintptr_t next = ((const uintptr_t *)fp)[0];
-        uintptr_t ret = ((const uintptr_t *)fp)[1];
-#if defined(__has_builtin)
-#if __has_builtin(__builtin_ptrauth_strip)
-        ret = (uintptr_t)__builtin_ptrauth_strip((void *)ret, 0);
-        prev_ret = (uintptr_t)__builtin_ptrauth_strip((void *)prev_ret, 0);
-#endif
-#endif
-        Dl_info here_info, caller_info;
-        int here_in = dladdr((const void *)prev_ret, &here_info) && here_info.dli_fbase == image;
-        int caller_in = ret && dladdr((const void *)ret, &caller_info) && caller_info.dli_fbase == image;
-        if (here_in && !caller_in) found = fp + 2 * w;
-        if (next == 0 || ret == 0) return found;      /* the end of the chain */
+        uintptr_t ret = cap_gc_strip_return(((const uintptr_t *)fp)[1]);
+        if (ret == 0) return 0;                       /* the end of the chain, main not met */
+        Dl_info here, caller;
+        if (dladdr((const void *)prev_ret, &here) && here.dli_fbase == image &&
+            here.dli_sname && strcmp(here.dli_sname, "main") == 0) {
+            if (dladdr((const void *)ret, &caller) && caller.dli_fbase != image &&
+                caller.dli_sname && strcmp(caller.dli_sname, "start") == 0 &&
+                caller.dli_fname && strstr(caller.dli_fname, "/dyld"))
+                return fp + 2 * w;
+            return 0;                                  /* main, called from somewhere else */
+        }
         if (next <= fp) return 0;                      /* frames only ever go up the stack */
         prev_ret = ret;
         fp = next;
     }
+#else
+    (void)low; (void)top;
+#endif
     return 0;
 }
 #endif
