@@ -301,7 +301,7 @@ An `Afloat` is a ship by her weight, stiffness, sail and the angle at which the 
 - **Held against a real ship.** The [*Pride of Baltimore II*](https://www.academia.edu/9113461/), a topsail schooner of 186 tons, was measured at sea: her wind in knots, squared, over her lean in degrees came to 23 with nearly all sail set and 28 to 29 with less. This gives 32 for the *Enterprize*. Two different ships, so it shows only that the sort of answer is right. 28 knots was enough to bring the *Pride* to her greatest righting force; here it takes 38.
 - **ASSUMED:** her metacentric height, 0.9 m, the figure that `research/keel-physics` assumes too; the middle of her sail 7.5 m above the middle of her side; hatches under at 45 degrees; a plain half wave for what rights her; 400 kg aloft; and all the sizes of the stage before. At 0.7 m of metacentric height the 38 knots become 33, and at 1.2 m, 44. Her stability book would settle most of this.
 - **Published:** how the push falls as she leans (Wolfson Unit, wind tunnel), and 1.54 for the side push of the wind, used for the *Pride*.
-- **Left out:** gusts, which British and Canadian rules take to tip a ship twice as hard as the steady wind; waves; rolling; water on deck; ballast that shifts.
+- **Left out:** gusts, which the [Canadian rules for sail training ships](https://tc.gc.ca/eng/marinesafety/tp-tp13313-section-3-1955.htm) (seen in a search extract) say can tip a ship twice as hard as the steady wind; waves; rolling; water on deck; ballast that shifts.
 - **Not for deciding whether a real ship is safe.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
