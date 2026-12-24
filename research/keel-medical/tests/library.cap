@@ -14,12 +14,17 @@ test "blood without oxygen is darker in red, and jaundice in blue" {
 test "a ball is where it should be" {Solid s=solid(1,BONE);s.egg(spot(0,0,0),spot(100,100,100),1);assert(close(plain_distance(s.lumps,20*MM,0,0),10*MM,20));List<Solid> l=new List<Solid>();l.push(s);
     Scan q=scan_of(l,new List<Knife>(),spot(-20,-20,-20),spot(20,20,20),10);assert(close(q.at(0,15*MM,0),5*MM,40));assert(q.at(0,0,0)<-9*MM);assert(q.at(1<<40,0,0)==4096);}
 test "a scan keeps every lump that matters" { // the pruned solid in each block against the whole one
-    Solid h=head_skin(usual_head());List<Solid> l=new List<Solid>();l.push(h);Scan q=scan_of(l,new List<Knife>(),spot(-125,-60,-20),spot(-60,30,60),10);Chance c=chance(5);int asked=0;
+    Solid h=head_skin(usual_head(),usual_features());List<Solid> l=new List<Solid>();l.push(h);Scan q=scan_of(l,new List<Knife>(),spot(-125,-60,-20),spot(-60,30,60),10);Chance c=chance(5);int asked=0;
     for(int i=0;i<30000;i+=1){int x=-120*MM+c.ratio()*55*MM/ONE;int y=-55*MM+c.ratio()*80*MM/ONE;int z=-15*MM+c.ratio()*70*MM/ONE;int d=plain_distance(h.lumps,x,y,z);if(fx_abs(d)<2*MM){int w=q.whose(x,y,z);assert(w>=0);assert(close(q.one(w,x,y,z),d,60));asked+=1;}}
     assert(asked>300);}
 test "a hair is hit where it is" {Strands h=strands();h.add(0,0,0,0,10*MM,0,40,40);h.settle();assert(h.meets(-1000*MM,5*MM,0,ONE,0,0,1<<22,0));assert(close(h.t,1000*MM,4));assert(!h.meets(-1000*MM,5*MM,200,ONE,0,0,1<<22,0));}
 test "a nose has no hole through it" { // along a line from one side to the other, once inside there is no coming out until the far side
-    Solid h=head_skin(usual_head());for(int y=-34;y<=-4;y+=2){for(int x=-108;x<=-92;x+=2){int turns=0;bool in_=false;for(int z=-16;z<=16;z+=1){bool now=plain_distance(h.lumps,x*MM,y*MM,z*MM)<0;if(now!=in_){turns+=1;in_=now;}}assert(turns<=2);}}}
+    Solid h=head_skin(usual_head(),usual_features());for(int y=-34;y<=-4;y+=2){for(int x=-108;x<=-92;x+=2){int turns=0;bool in_=false;for(int z=-16;z<=16;z+=1){bool now=plain_distance(h.lumps,x*MM,y*MM,z*MM)<0;if(now!=in_){turns+=1;in_=now;}}assert(turns<=2);}}}
+test "no skin shows below the neck of the shirt" { // outside a collar's width of the neck, wherever there is skin there is shirt over it
+    Solid h=head_skin(usual_head(),usual_features());Solid t=shirt();int asked=0;
+    for(int y=-234;y<=-135;y+=3){for(int z=-199;z<=199;z+=3){for(int x=-120;x<=134;x+=3){int px=x*MM;int py=y*MM;int pz=z*MM;int d=plain_distance(h.lumps,px,py,pz);if(fx_abs(d)>2*MM){continue;}
+        int cx=x*10-80-(116*(-400-y*10))/1300;int out_=fx_sqrt(cx*cx+z*z*100);if(y> -165&&out_<660){continue;}asked+=1;assert(plain_distance(t.lumps,px,py,pz)<-2*MM);}}}
+    assert(asked>200);}
 test "nobody is under eighteen" {for(int i=-50;i<200;i+=1){assert(grown_up(i).years()>=18);}}
 Spotted spot_seven(){if(let s=spotted(7,BodySite.UpperBack,BodySide.Left,400,300)){return s;}exit(3);}
 int grown(Standing s){match(s){case Grown(by){return by;}else {return 0;}}}

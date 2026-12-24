@@ -21,7 +21,7 @@ The medical library uses nothing from `research/keel-k7`, and the game's build u
 Keel's Acceptable Use Policy binds this library too (`research/keel-k7/ACCEPTABLE-USE.md`; the project-wide text is #1221).
 
 1. **Everybody is an adult.** An age under eighteen cannot be written down.
-2. **Everybody is clothed.** Below the neck there is a shirt.
+2. **Everybody is clothed.** Below the neck there is a shirt, and a test fails if skin shows through it.
 3. **No real person's photographs, scans, measurements or likeness** may be put in this repository, whoever consents.
 
 ## What there is
@@ -32,7 +32,7 @@ Keel's Acceptable Use Policy binds this library too (`research/keel-k7/ACCEPTABL
 | `lib/tissue` | `optics`: how blood, melanin, bilirubin and scattering colour a tissue. `kinds`: thirty tissues by name |
 | `lib/form` | `solid`: anatomy sculpted from lumps that melt together or cut. `scan`: many solids sampled on a grid. `strand`: single hairs |
 | `lib/light` | `trace`: paths of light that glance off, or go in, scatter, are absorbed and come out elsewhere |
-| `lib/human` | `adult`, `head` (from nine measurements), `hair` (brows, lashes, cropped hair), `likeness` (those measurements worked out from points marked on two or more photographs) |
+| `lib/human` | `adult`, `head` (from nine measurements and eight features, such as how low and thick the brows are), `hair` (brows, lashes, cropped hair), `likeness` (those measurements worked out from points marked on two or more photographs) |
 | `lib/twin` | `circulation`: heart and blood vessels as a closed loop, with the quick reflex that holds the pressure up, and the oxygen the blood carries. `evidence`: what was measured and what was simulated, as different types |
 | `lib/skin` | `record`: numbered spots at known sites, with dated sizes, and whether each is as it was |
 
@@ -42,7 +42,7 @@ No colour of skin is painted. The colour follows from the blood and pigment in i
 
 `likeness(photos, agreement, age, pupils)` in `lib/human/likeness.cap` takes points marked on photographs, works out each camera and the head together, and answers `Done`, or says why not. It does not find faces in pictures or recognise anybody: the points are marked by hand. Whoever asks must say whose agreement there is, which nothing here can check. A number the photographs do not settle stays at the average, and `settled()` says so. Size comes from the distance between the pupils; without it the photographs give proportions only.
 
-`programs/fit.cap` runs it, and keeps back each photograph in turn to see how well the others foretell it. Tried on six photographs of one consenting adult, kept out of this repository, the marks in the photograph kept back were missed by 3.3 mm, middling, against 4.5 mm for the average head. That is one person, with marks placed by eye. It settles proportions, not looks: brows, eyelids, lips and skin are not fitted yet.
+`programs/fit.cap` runs it, and keeps back each photograph in turn to see how well the others foretell it. Tried on six photographs of one consenting adult, kept out of this repository, the marks in the photograph kept back were missed by 3.3 mm, middling, against 4.3 mm for the average head. That is one person, with marks placed by eye. It settles proportions, not looks: the features, the hair and the skin are still set by hand.
 
 ## Build and check
 
@@ -59,7 +59,7 @@ The last two numbers are a band and how many bands, so that a picture can be sha
 
 ## Checked
 
-- Twenty-three tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the skin record, the circulation, and finding a made-up head again from marks.
+- Twenty-four tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, and finding a made-up head again from marks.
 - At rest the twin settles at 111/74 mmHg, 68 beats and 5.3 litres a minute, inside the ordinary ranges the test sets. After losing 900 ml it settles at 86/71 and 109 beats. Its strengths were chosen to give a normal rest, so that is not evidence that it is right about anything else.
 - Blood is neither made nor lost, to the last bit.
 - The C-free native build and the C build draw the same picture to the byte.

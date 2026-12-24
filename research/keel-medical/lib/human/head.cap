@@ -7,9 +7,12 @@ export struct Measured {                                                      //
 }
 // Round figures for grown men, near the means of the US Army's survey of 2012 (ANSUR II) and NIOSH's of 2003. To be checked against the tables.
 export Measured usual_head(){return new Measured{length:1990,breadth:1540,cheeks:1430,jaw:1130,face:1220,nose_wide:365,nose_out:210,pupils:640,lips:520};}
+// What makes one face different from another of the same size. Percent of the usual, but for brow_up, which is tenths of a millimetre.
+export struct Features { int brow_up;int brow_thick;int open;int hood;int bridge;int tip;int cheeks;int lips; }   // open: the eyes; hood: how far the fold of the upper lid hangs, 0 for none
+export Features usual_features(){return new Features{brow_up:0,brow_thick:100,open:100,hood:25,bridge:100,tip:100,cheeks:100,lips:100};}
 export const int HEAD=1;export const int EYE_LEFT=2;export const int EYE_RIGHT=3;export const int SHIRT=4;
 const int EYE_IN=-715;                                                        // the middle of the eyeball, from the ear holes
-export Solid head_skin(Measured m){
+export Solid head_skin(Measured m,Features f){
     Solid s=solid(HEAD,SKIN_);int half=m.breadth/2;int long_=m.length/2;int ck=m.cheeks/2;int jw=m.jaw/2;int drop=m.face-60;int ez=m.pupils/2;int nz=m.nose_wide/2;int lz=m.lips/2;
     int my=-690*(m.face-60)/1160;                                             // a longer face carries its nose and mouth lower
     // The braincase, the forehead and the back of the head.
@@ -21,10 +24,11 @@ export Solid head_skin(Measured m){
     for(int i=1;i>=-1;i-=2){
         s.limb(spot(-640,-270,(ck-190)*i),130,spot(-180,-120,(ck-95)*i),85,220);
         s.limb(spot(-60,-250,(jw+20)*i),150,spot(-130,-760,(jw-150)*i),145,220);
-        s.limb(spot(-130,-760,(jw-150)*i),145,spot(-690,-drop+140,180*i),135,220);
-        s.egg(spot(-545,-560,330*i),spot(270,330,200),260);                    // the flesh of the cheek
+        s.limb(spot(-130,-760,(jw-150)*i),145,spot(-480,-drop+185,(jw-265)*i),128,240);s.limb(spot(-480,-drop+185,(jw-265)*i),128,spot(-735,-drop+125,105*i),118,240);
+        s.egg(spot(-545,-560,330*i),spot(270,330,200*f.cheeks/100),260);
+        s.egg(spot(-330,-590,(ck+jw)/2*i-185*i),spot(290,300,110*f.cheeks/100),300);                    // the flesh of the cheek
     }
-    s.limb(spot(-775,-drop+128,-90),138,spot(-775,-drop+128,90),138,200);
+    s.egg(spot(-752,-drop+165,0),spot(138,165,175),220);                     // the chin tapers: its own width is a third of the jaw's
     // The mouth stands on the arch of the teeth.
     s.egg(spot(-680,my+40,0),spot(262,290,330),200);
     // The neck, the two muscles that turn the head, and the voice box.
@@ -33,27 +37,28 @@ export Solid head_skin(Measured m){
     s.egg(spot(-330,-1370,0),spot(110,170,130),180);
     // The brows, then the sockets under them.
     for(int i=1;i>=-1;i-=2){
-        s.limb(spot(-905,170,110*i),70,spot(-850,195,360*i),62,130);s.limb(spot(-850,195,360*i),62,spot(-690,120,560*i),70,130);
+        s.limb(spot(-905,170+f.brow_up/2,110*i),70,spot(-850,195+f.brow_up/2,360*i),62,130);s.limb(spot(-850,195+f.brow_up/2,360*i),62,spot(-690,120+f.brow_up/2,560*i),70,130);
     }
     s.hollow();for(int i=1;i>=-1;i-=2){s.egg(spot(-960,-15,(ez+10)*i),spot(175,125,190),150);s.egg(spot(-900,-10,170*i),spot(110,130,75),120);}
     // The nose.
     s.build();int tip=-958-m.nose_out;int down=my/2+15;
-    s.limb(spot(-918,60,0),62,spot(-1045,-160,0),62,120);
-    s.limb(spot(-1045,-160,0),62,spot(tip+92,down+10,0),84,70);
-    s.limb(spot(-900,-60,0),80,spot(-960,down+20,0),108,70);                    // the body of the nose, under its ridge
-    s.egg(spot(tip+88,down,0),spot(92,84,98),50);
+    int br=62*f.bridge/100;s.limb(spot(-918,60,0),br,spot(-1045,-160,0),br,120);
+    s.limb(spot(-1045,-160,0),br,spot(tip+92,down+10,0),84*f.tip/100,70);
+    s.limb(spot(-900,-60,0),80,spot(-960,down+20,0),108*f.bridge/100,70);                    // the body of the nose, under its ridge
+    s.egg(spot(tip+88,down,0),spot(92,84*f.tip/100,98*f.tip/100),50);
     for(int i=1;i>=-1;i-=2){
         s.egg(spot(tip+118,down+2,48*i),spot(72,72,60),45);
         s.turned_egg(spot(-968,down-62,(nz-62)*i),spot(112,80,56),180*i,150,0,42);
     }
     s.limb(spot(tip+110,down-62,0),36,spot(-945,down-118,0),46,60);
     // Lids drawn over the eyes.
-    for(int i=1;i>=-1;i-=2){s.egg(spot(EYE_IN,0,ez*i),spot(139,139,139),60);s.egg(spot(EYE_IN+15,30,(ez+30)*i),spot(135,120,165),60);}
+    for(int i=1;i>=-1;i-=2){s.egg(spot(EYE_IN,0,ez*i),spot(139,139,139),60);s.egg(spot(EYE_IN+15,30,(ez+30)*i),spot(135,120,165),60);
+        if(f.hood>0){int h=f.hood;s.limb(spot(-835,118-h*30/100,(ez-90)*i),36,spot(-815,112-h*42/100,(ez+60)*i),44,40);s.limb(spot(-815,112-h*42/100,(ez+60)*i),44,spot(-745,70-h*46/100,(ez+185)*i),40,50);}}
     // The lips: a bow above, a fuller curve below.
     int lx=-930;
     for(int i=1;i>=-1;i-=2){
-        s.limb(spot(lx+4,my+50,34*i),42,spot(lx+36,my+38,150*i),34,46);s.limb(spot(lx+36,my+38,150*i),34,spot(lx+78,my+3,(lz-4)*i),20,46);
-        s.limb(spot(lx+12,my-46,0),50,spot(lx+44,my-42,140*i),44,50);s.limb(spot(lx+44,my-42,140*i),44,spot(lx+80,my-6,(lz-4)*i),20,46);
+        s.limb(spot(lx+4,my+50,34*i),42*f.lips/100,spot(lx+36,my+38,150*i),34*f.lips/100,46);s.limb(spot(lx+36,my+38,150*i),34*f.lips/100,spot(lx+78,my+3,(lz+2)*i),24,46);
+        s.limb(spot(lx+12,my-46,0),50*f.lips/100,spot(lx+44,my-42,140*i),44*f.lips/100,50);s.limb(spot(lx+44,my-42,140*i),44*f.lips/100,spot(lx+80,my-6,(lz+2)*i),24,46);
         s.limb(spot(-935,down-170,36*i),18,spot(-945,my+85,42*i),20,45);       // the ridges of the groove above the lip
     }
     // Ears.
@@ -69,11 +74,11 @@ export Solid head_skin(Measured m){
     s.hollow();
     for(int i=1;i>=-1;i-=2){
         s.turned_egg(spot(tip+150,down-88,62*i),spot(62,52,32),250*i,-200,0,22);
-        s.limb(spot(lx-36,my,0),6,spot(lx+4,my-4,140*i),6,24);s.limb(spot(lx+4,my-4,140*i),6,spot(lx+80,my-1,(lz-2)*i),4,24);
+        s.limb(spot(lx-36,my,0),6,spot(lx+4,my-4,140*i),7,24);s.limb(spot(lx+4,my-4,140*i),7,spot(lx+80,my-1,(lz+4)*i),7,20);
         s.egg(spot(20,-70,(half+95)*i),spot(62,92,62),36);s.run_(way3(spot(20,215,(half+85)*i),spot(125,170,(half+125)*i),spot(142,20,(half+135)*i)),14,12,22);
         s.egg(spot(-10,-100,(half+20)*i),spot(38,42,90),20);
         // An almond, a little higher at its outer end.
-        s.turned_egg(spot(-860,-7,(ez+2)*i),spot(170,43,150),0,0,-35*i,5);
+        s.turned_egg(spot(-860,-7,(ez+2)*i),spot(170,43*f.open/100,150),0,0,-35*i,5);
         s.limb(spot(-856,92,(ez-110)*i),7,spot(-862,104,ez*i),8,20);s.limb(spot(-862,104,ez*i),8,spot(-812,80,(ez+130)*i),7,20);  // the crease of the lid
     }
     s.egg(spot(-985,my-165,0),spot(56,44,180),110);                              // under the lower lip
@@ -85,17 +90,22 @@ export Solid eyeball_of(Measured m,int side){
     s.egg(spot(EYE_IN,0,m.pupils/2*side),spot(121,121,121),1);s.egg(spot(EYE_IN-52,0,m.pupils/2*side),spot(78,78,78),14);return s;
 }
 export Iris iris_of(Measured m,int side,int pupil,int kind){return new Iris{x:tenths(EYE_IN),y:0,z:tenths(m.pupils/2*side),gx:-ONE,gy:0,gz:0,pupil:tenths(pupil),kind:kind};}
-// A plain round-necked shirt.
+// A plain round-necked shirt, laid over the same shoulders as the skin has, six millimetres and more clear of them. The
+// opening is round the neck and nowhere else, so nothing below it can show; tests/library.cap checks that.
 export Solid shirt(){
-    Solid s=solid(SHIRT,COTTON);s.limb(spot(230,-2500,0),1050,spot(195,-1745,0),612,60);
-    for(int i=1;i>=-1;i-=2){s.limb(spot(330,-1930,300*i),390,spot(390,-2140,1250*i),400,260);s.limb(spot(390,-2140,1250*i),400,spot(400,-2420,1850*i),480,200);}
-    s.hollow();s.limb(spot(80,-400,0),540,spot(196,-1760,0),562,30);s.rough(GRAINED,8,1);return s;
+    Solid s=solid(SHIRT,COTTON);s.limb(spot(230,-2600,0),1050,spot(200,-1800,0),655,120);
+    for(int i=1;i>=-1;i-=2){
+        s.limb(spot(415,-1480,500*i),300,spot(475,-2030,830*i),300,220);      // over the muscle from neck to shoulder
+        s.limb(spot(475,-2030,830*i),300,spot(420,-2190,1300*i),390,260);s.limb(spot(420,-2190,1300*i),390,spot(400,-2450,1850*i),470,220);
+    }
+    s.hollow();s.limb(spot(80,-400,0),585,spot(160,-1290,0),600,40);                         // its round end meets the neck at the collarbones
+    s.build();s.rough(GRAINED,8,1);return s;
 }
 export List<Tint> head_tints(Measured m){
     List<Tint> t=new List<Tint>();int my=-690*(m.face-60)/1160;int down=my/2+15;
     for(int i=1;i>=-1;i-=2){
         t.push(tint_(-780,-330,420*i,330,170,100));t.push(tint_(30,-60,800*i,330,190,85));t.push(tint_(-800,0,m.pupils/2*i,230,150,120));
-        t.push(tint_(-910,my+32,110*i,105,620,45));t.push(tint_(-870,my,205*i,80,560,50));t.push(tint_(-915,my-48,80*i,98,640,45));
+        t.push(tint_(-910,my+32,110*i,105,620,45));t.push(tint_(-880,my,180*i,85,560,50));t.push(tint_(-855,my,(m.lips/2-22)*i,62,560,50));t.push(tint_(-915,my-48,80*i,98,640,45));
     }
     t.push(tint_(-1130,down,0,230,170,95));t.push(tint_(-960,my,0,85,600,45));t.push(tint_(-900,my-310,0,260,125,100));return t;
 }
