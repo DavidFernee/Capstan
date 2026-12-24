@@ -1,0 +1,92 @@
+// Every check of the cloth library that a running program can make. Ends with status 1 if any fails.
+struct Tester { int passed;int failed;
+    void that(bool ok,string what){if(ok){self.passed+=1;println("PASS: "+what);}else{self.failed+=1;println("FAIL: "+what);}}
+    void near(int got,int want,int slack,string what){self.that(m_abs(got-want)<=slack,what+$": {got} against {want}, within {slack}");}
+}
+Weather still_air(){return fine().windy(0,0).gusting(0);}
+// The strip is clamped half way along the piece that crosses the edge, because that is where a chain of points begins to bend.
+// Peirce's test: a strip pushed out over an edge until its tip is 41.5 degrees below it. Half the overhang is the bending length.
+void peirce(Tester t,Fabric f,int pieces){
+    int bending=f.stiff_across;int n=pieces+1;int fine_=bending*UNIT*2/5/(pieces*2+1);Cloth c=blank(f,n+1,4,false);for(int i=0;i<4;i+=1){for(int j=0;j<=n;j+=1){c.put(i*(n+1)+j,j*fine_,1000*UNIT,-i*fine_);}}c.cut();for(int i=0;i<4;i+=1){c.hold(i*(n+1));c.hold(i*(n+1)+1);}
+    c.live(still_air(),nobody(),700);P3 a=c.sixteenth(n+2);P3 b=c.sixteenth(n*2+1);int dx=b.x-a.x+fine_/8192;int dy=a.y-b.y;int deg=0;while(deg<900&&m_sin(deg*4096/3600)*dx<m_cos(deg*4096/3600)*dy){deg+=1;}
+    t.near(deg,415,30,$"{f.name}: droop at twice its bending length, tenths of a degree, in {pieces} pieces of {fine_/UNIT} mm");
+}
+void tension(Tester t,Fabric f){ // a strip 20 cm wide and 60 long with its own weight only: stretch at the top is weight below over stiffness
+    Cloth c=blank(f,11,31,false);for(int i=0;i<31;i+=1){for(int j=0;j<11;j+=1){c.put(i*11+j,j*20*UNIT,-i*20*UNIT,0);}}c.cut();for(int j=0;j<11;j+=1){c.hold(j);}c.live(still_air(),nobody(),600);
+    int got=(c.apart(5,16)-20*UNIT)*1000000/(20*UNIT);int want=f.grams*981*590/m_max(f.firm,1)/100;t.near(got,want,want/5+20,$"{f.name}: stretch at the top of a hanging strip, millionths");
+}
+// A level sheet let go: air resists it as the square of its speed, so in time t it falls V^2/g ln cosh(gt/V), V its last speed.
+void falling(Tester t){Cloth c=sheet(canvas_duck(),12,12,20);c.live(still_air(),nobody(),25);int all=0;for(int i=0;i<144;i+=1){all-=c.place(i).y;}t.near(all/144,264,14,"cotton duck falls in a quarter of a second, mm (307 with no air)");}
+// Steady only while it does not flutter: denim begins to at some 5 or 6 m/s, and then hangs a little lower than this says.
+// A sheet hung by its top edge in a steady stream leans until weight and wind balance: tan = drag over weight.
+void in_a_stream(Tester t,Fabric f,int cms){
+    Cloth c=blank(f,9,16,false);for(int i=0;i<16;i+=1){for(int j=0;j<9;j+=1){c.put(i*9+j,0,-i*20*UNIT,j*20*UNIT);}}c.cut();for(int j=0;j<9;j+=1){c.hold(j);}Weather w=still_air().windy(cms,0);c.live(w,nobody(),1000);
+    int dx=0;int dy=0;for(int k=0;k<100;k+=1){c.live(w,nobody(),7);P3 a=c.place(4*9+4);P3 b=c.place(14*9+4);dx+=b.x-a.x;dy+=a.y-b.y;}   // it flutters, so the mean of seven seconds
+    int deg=0;while(deg<900&&m_sin(deg*4096/3600)*dy<m_cos(deg*4096/3600)*dx){deg+=1;}
+    // Square-on part of the wind: q Cn cos(a)^1 V^2 = rho g sin(a), both across the sheet.
+    int want=0;while(want<900&&f.grams*981/100*m_sin(want*4096/3600)/1000<72*cms/100*cms/100*(1000-f.open)/1000*(1000-f.open)/1000*m_cos(want*4096/3600)/100){want+=1;}
+    t.near(deg,want,45,$"{f.name}: lean in a stream of {cms} cm/s, tenths of a degree");
+}
+void water(Tester t){
+    Cloth c=blank(linen(),10,20,false);for(int i=0;i<20;i+=1){for(int j=0;j<10;j+=1){c.put(i*10+j,0,-i*20*UNIT,j*20*UNIT);}}c.cut();for(int j=0;j<10;j+=1){c.hold(j);}
+    Weather wet_=fine().windy(600,2048).gusting(0).raining(20);Weather w=fine().windy(600,0).gusting(0).raining(20);int before=c.held_water();c.weather(w,300);int one=c.ever_caught();c.weather(wet_,300);
+    t.that(before==0&&c.ever_caught()==c.held_water()+c.ever_dripped()+c.ever_dried(),"no water is made or lost: caught is held, dripped and dried, to the microgram");
+    t.that((one==0)!=(c.ever_caught()-one==0),"rain wets the side it falls on and not the other");
+    int full=c.held_water();Weather dry=fine().windy(400,0).humid(40).degrees(28);c.weather(dry,3600);t.that(c.held_water()<full/3,"an hour of warm wind takes most of it away");
+    Cloth o=sheet(oilskin(),10,10,20);Cloth l=sheet(cotton_poplin(),10,10,20);Weather r=downpour();o.weather(r,900);l.weather(r,900);t.that(o.held_water()*10<l.held_water()&&l.held_water()>0,"in a quarter of an hour of rain oilskin holds less than a tenth of what cotton does");
+}
+// The same strip pushed out over an edge: wet it droops further, frozen it stands out.
+int droop(Fabric f,int state){Cloth c=blank(f,6,4,false);for(int i=0;i<4;i+=1){for(int j=0;j<6;j+=1){c.put(i*6+j,j*12*UNIT,0,-i*12*UNIT);}}c.cut();for(int i=0;i<4;i+=1){c.hold(i*6);c.hold(i*6+1);}Weather w=still_air();if(state>0){c.drench(1000);}if(state==2){w=w.degrees(-10);c.weather(w,300);}c.live(w,nobody(),400);return -c.place(11).y;}
+void by_weather(Tester t){int d=droop(linen(),0);int w=droop(linen(),1);int i=droop(linen(),2);t.that(w>d+3&&i<d-3,$"a strip of linen droops {d} mm dry, {w} mm wet and {i} mm frozen");}
+// On a rod it lies on the rod, and stays there.
+void on_a_rod(Tester t){Shape s=nobody();s.rod(p3(-200,500,190),p3(700,500,190),60,60);Cloth c=sheet(wool_serge(),20,20,20);for(int i=0;i<400;i+=1){P3 p=c.place(i);c.put(i,p.x*UNIT,580*UNIT,p.z*UNIT);}c.live(still_air(),s,300);
+    int least=100000;int on=0;for(int i=0;i<400;i+=1){P3 p=c.place(i);int r=m_len(p3(0,p.y-500,p.z-190));least=m_min(least,r);if(p.y>540){on+=1;}}t.that(least>=62&&on>60,$"serge lies on a rod 60 mm in radius and no nearer than {least} mm to its middle");}
+// ---- people and their clothes ----
+void clothes(Tester t){
+    // Every garment on three builds, walking into a gale and then drenched: nothing flies apart, nothing passes through the body, and a skirt keeps below the waist.
+    int who=1;int worst=0;int high=0;int sunk=0;int far=0;int points=0;int through=0;int left=0;int cloth=0;bool same=true;
+    for(int g=0;g<11;g+=1){int was=through;Outfit o=dress(person_from(who));Outfit twin=dress(person_from(who));who+=1;Garment k=skirt(linen());if(g==1){k=shirt(silk_satin());}if(g==2){k=coat(oilskin());}if(g==3){k=trousers(denim());}if(g==4){k=cape(wool_coating());}if(g==5){k=scarf(knitted_wool());}if(g==6){k=jumper(jersey());}if(g>6){o=dress_for_summer(person_from(who));k=sundress(viscose());if(g==8){k=halter(with_slit(longer(sundress(silk_satin()),140)));}if(g==9){k=one_shouldered(longer(sundress(linen()),60));}if(g==10){k=tiered(sundress(cotton_poplin()),3);}}o.wear(k);if(g==0){twin.wear(skirt(linen()));}
+        Actor a=actor(g,o.wearer_().person().build);List<int> j=new List<int>(54,0);a.walk(0).solve(j,0,a.build);o.stand(j);if(g==0){twin.stand(j);}
+        for(int i=0;i<150;i+=1){if(i==100){o.drench(1000);if(g==0){twin.drench(1000);}}a.walk(i*13).solve(j,0,a.build);o.live(gale(),j);if(g==0){twin.live(gale(),j);}}
+        List<Outfit> one=new List<Outfit>();one.push(o);Stage_ st=stage_of(one);for(int q=0;q<8;q+=1){Showing e=shows_through(st,look(p3(2600*m_cos(q*512)/16384,1000+q%2*900,2600*m_sin(q*512)/16384),p3(0,1000,0),500,300,400));through+=e.through;left+=e.left;cloth+=e.cloth;}
+        Shape s=o.wearer_().on();s.undress();int mean=0;List<Piece> p=o.worn();for(int i=0;i<p.len();i+=1){Cloth c=p[i].cloth;if(p[i].name!="seat"&&p[i].name!="band"&&p[i].name!="strap"&&p[i].name!="bodice"){int e=c.stretched(false);mean=m_max(mean,e);}for(int q=0;q<c.points();q+=1){if(c.held(q)){continue;}points+=1;P3 w=c.sixteenth(q);if(s.on_trunk(w.x*4096,w.y*4096,w.z*4096,0,false)&&s.hit.deep>8*UNIT){sunk+=1;}far=m_max(far,m_abs(w.x)+m_abs(w.z));if(g==0){high=m_max(high,w.y/16);if(twin.worn()[i].cloth.sixteenth(q).x!=w.x){same=false;}}}}println($"      {k.of.name}: stretched {mean} thousandths; {through-was} places put right in drawing");worst=m_max(worst,mean);}
+    // Three garments deep, in a gale.
+    int under_=0;int over_=0;int seen=0;for(int g=0;g<4;g+=1){Outfit o=dress(person_from(20+g));if(g==0){o.wear(shirt(linen()));o.wear(cape(wool_coating()));}if(g==1){o.wear(jumper(knitted_wool()));o.wear(skirt(tartan_wool()));o.wear(coat(oilskin()));}if(g==2){o.wear(shirt(cotton_poplin()));o.wear(trousers(denim()));o.wear(coat(wool_coating()));}if(g==3){o.wear(jumper(jersey()));o.wear(trousers(wool_serge()));o.wear(scarf(knitted_wool()));}
+        Actor a=actor(g,o.wearer_().person().build);List<int> j=new List<int>(54,0);a.walk(0).solve(j,0,a.build);o.stand(j);for(int i=0;i<100;i+=1){a.walk(i*13).solve(j,0,a.build);o.live(gale(),j);}
+        List<Outfit> one=new List<Outfit>();one.push(o);Stage_ st=stage_of(one);int was=under_;for(int q=0;q<8;q+=1){Showing e=shows_through(st,look(p3(2600*m_cos(q*512)/16384,1000+q%2*900,2600*m_sin(q*512)/16384),p3(0,1000,0),500,300,400));under_+=e.cloth_through+e.through;over_+=e.left;seen+=e.cloth;}println($"      outfit {g}: {under_-was} places put right in drawing");}
+    t.that(over_==0&&seen>100000,$"clothes in layers: nothing shows in front of a garment worn over it, in {seen} places");t.that(under_*50<seen,$"and in only {under_} of them had the drawing to see to it");
+    t.that(left==0&&cloth>100000,$"no covered part of the body shows through its garment, in {cloth} places looked at from eight sides");t.that(through*200<cloth,$"and in only {through} of them had the drawing to see to it");
+    t.that(worst<40,$"eleven garments after a gale and a drenching: the most any is stretched, in the mean, is {worst} thousandths");
+    t.that(sunk*500<points,$"of {points} free points, {sunk} are more than 8 mm inside the trunk");t.that(far<40000,$"none is further than {far/16} mm away");
+    t.that(high<1110,$"a skirt in a gale keeps below the waist: its highest free point is at {high} mm");t.that(same,"the same clothes in the same weather move the same, to the last bit");
+}
+// What is under everything hides all but head, neck and hands, whoever it is, and no water makes a cloth clearer.
+void covered(Tester t){
+    int bare=0;int faint=0;for(int i=0;i<24;i+=1){Soup s=dress(person_from(i)).beneath();for(int k=0;k<s.t.len();k+=18){if(s.t[k+1]!=SKIN){continue;}for(int c=0;c<3;c+=1){int y=s.t[k+4+c*5];int b=s.t[k+6+c*5]&15;bool hand=b==4||b==6;if(b==3||b==5){bare+=1;}if((!hand&&y<59000)||(hand&&y>39200)){bare+=1;}}}}
+    int low=0;for(int i=0;i<24;i+=1){Soup s=dress_for_summer(person_from(i)).beneath();for(int k=0;k<s.t.len();k+=18){if(s.t[k+1]!=SKIN){continue;}for(int c=0;c<3;c+=1){int y=s.t[k+4+c*5];int b=s.t[k+6+c*5]&15;int b2=(s.t[k+6+c*5]>>8)&15;if((b<=2&&b2<=2&&y<52900)||((b==7||b==10)&&y>30200)){low+=1;}}}}
+    t.that(low==0,$"and for summer: {low} corners of skin between the top of the chest and the middle of the thigh");
+    t.that(bare==0,$"twenty-four people, undressed as far as can be: {bare} corners of skin anywhere but head, neck and hands");
+    Outfit o=dress(person_from(3));o.wear(shirt(cotton_poplin()));List<int> j=rest_joints();o.stand(j);List<Outfit> l=new List<Outfit>();l.push(o);View_ v=look(p3(-2600,1300,0),p3(0,1230,0),70,60,60);Pixmap dry=picture(stage_of(l),fine(),v,0);o.drench(1000);Pixmap wet_=picture(stage_of(l),fine(),v,0);
+    int a=0;int b=0;int was=0;for(int i=0;i<3600;i+=1){a+=(dry.px[i]>>8)&255;b+=(wet_.px[i]>>8)&255;int r=(wet_.px[i]>>16)&255;int bl=wet_.px[i]&255;if(r>bl+70){faint+=1;}if(((dry.px[i]>>16)&255)>(dry.px[i]&255)+70){was+=1;}}t.that(b<a*95/100&&faint<=was,$"a drenched white shirt is darker ({a/3600} to {b/3600}) and shows nothing beneath it ({was}, {faint})");
+}
+// ---- photographs ----
+Photo checked_photo(int w,int h){ // a check of 50 pixels, lit from one corner
+    Photo p=new Photo{w:w,h:h,light:new List<int>()};for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){int c=1200;if(x%50<20){c+=1100;}if(y%50<20){c+=900;}c=c*(600+x*300/w+y*300/h)/1000;p.light.push((c<<32)|((c/2)<<16)|(c/3));}}return p;
+}
+void photographs(Tester t){
+    Swatch s=swatch(checked_photo(400,320),200);t.that(s.w%50==0&&s.h%50==0,$"a check that repeats every 50 pixels gives a tile that is a whole number of checks: {s.w} by {s.h}");t.near(s.across,s.w*8,16,"its width in sixteenths of a millimetre");
+    int lo=1<<30;int hi=0;for(int j=0;j<4;j+=1){for(int i=0;i<4;i+=1){int a=0;for(int y=0;y<50;y+=1){for(int x=0;x<50;x+=1){a+=s.face[((j*s.h/4/50*50+y)%s.h)*s.w+(i*s.w/4/50*50+x)%s.w]>>32;}}lo=m_min(lo,a);hi=m_max(hi,a);}}t.that((hi-lo)*100/hi<6,$"light that fell off by half across the picture is even to {(hi-lo)*100/hi} parts in a hundred");
+    // Our own PNG, read back.
+    Pixmap m=new_pixmap(31,17);for(int i=0;i<527;i+=1){m.px[i]=(255<<24)|((i*7%256)<<16)|((i*3%256)<<8)|(i%256);}Tainted f=taint(bytes_text(png_encode(m)));bool good=false;
+    match(develop(f)){case Taken(p){good=p.w==31&&p.h==17;for(int i=0;i<527;i+=1){int r=i*7%256;if((p.light[i]>>32)!=r*r/16||(p.light[i]&65535)!=(i%256)*(i%256)/16){good=false;}}}case NotTaken(why){println(why);}}t.that(good,"a PNG is read back as it was written");
+    // Broken files: cut short at every place, and with every byte in turn changed. Each must be answered, never stop the program.
+    int said=0;int tried=0;int n=f.len();for(int cut=0;cut<n;cut+=7){tried+=1;match(develop(f.slice(0,cut))){case Taken(p){if(p.w>0){said+=1;}}case NotTaken(why){if(why.len()>0){said+=1;}}}}
+    for(int i=0;i<n;i+=5){tried+=1;match(develop(f.slice(0,i)+taint_char((f.at(i)^(1<<(i%8)))&255)+f.slice(i+1,n))){case Taken(p){if(p.w>0){said+=1;}}case NotTaken(why){if(why.len()>0){said+=1;}}}}
+    t.that(said==tried,$"{tried} damaged files: each is read or refused");
+    Garment g=faced_with(coat(wool_coating()),s);t.that(g.of.grams==520&&g.of.rgb!=0x23304A,"a photograph changes how a cloth looks and not how it hangs");
+}
+int main(){
+    Tester t=new Tester{passed:0,failed:0};
+    for(int k=2;k<5;k+=1){peirce(t,oilskin(),k);peirce(t,wool_serge(),k);peirce(t,silk_satin(),k);}tension(t,jersey());tension(t,knitted_wool());falling(t);in_a_stream(t,denim(),300);in_a_stream(t,denim(),420);in_a_stream(t,canvas_duck(),450);water(t);by_weather(t);on_a_rod(t);photographs(t);covered(t);clothes(t);
+    println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
+}
