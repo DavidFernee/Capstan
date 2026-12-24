@@ -220,6 +220,35 @@ test "the brow rises with frontalis, carrying the forehead, and falls with corru
     assert(risen(r,u)==5&&fallen(r,u)==0);
     assert(fallen(r,d)==5&&risen(r,d)==0);
 }
+test "every one of the thirteen pulls moves the face, by enough to see" {
+    Measured m=usual_head();Features f=usual_features();Solid r=head_moved(m,f,rest_());
+    // The pulls had tests before this, and they tested the arithmetic: that a named face sets the muscles it should,
+    // that a pull is held between -1024 and 1024. None asked whether the face changed, and two did not, or barely:
+    // the brows did nothing across the middle of the face, and the grief muscles moved the skin by 0.4 mm, because
+    // both moved a brow ridge that lies buried under the flesh in front of it. Measured from in front and from the
+    // side, since a muscle may bulge either way: the masseter stands out sideways and shows almost nothing from the
+    // front, which is how it came to look dead when only the front was asked.
+    for(int k=0;k<FACE_MUSCLES;k+=1){
+        Expression e=rest_();draw_up(e,k,1024);Solid h=head_moved(m,f,e);
+        int most=0;
+        for(int z=-600;z<=600;z+=50){
+            for(int y=300;y>=-800;y-=50){
+                int d=fx_abs(front_of(r,y,z)-front_of(h,y,z));if(d>most){most=d;}
+            }
+        }
+        for(int x=-900;x<=-100;x+=80){
+            for(int y=200;y>=-800;y-=80){
+                int d=fx_abs(side_of(r,x,y)-side_of(h,x,y));if(d>most){most=d;}
+            }
+        }
+        assert(most>=8);                                                       // eight tenths of a millimetre, which the grief muscles did not reach
+    }
+}
+// How far out the side of the face stands at one depth and height, in tenths: walk in from well outside.
+int side_of(Solid s,int x,int y){
+    for(int z=900;z>0;z-=4){if(plain_distance(s.lumps,tenths(x),tenths(y),tenths(z))<=0){return z;}}
+    return 0;
+}
 test "raising the brows changes the face across its whole width, not only at the outer ends" {
     Measured m=usual_head();Features f=usual_features();
     Expression lift=rest_();draw_up(lift,BROWS,1024);

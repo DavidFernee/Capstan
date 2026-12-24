@@ -155,7 +155,20 @@ rather than the anatomy — the same mistake as the elbow's known limit a few co
 second test walks in from in front at thirteen heights across five widths and requires the face to have moved at almost
 all of them, which is the thing that was actually wrong and which no count of lumps would have caught.
 
-The resting face is untouched: at rest the lift is zero, and the committed pictures still match to the byte.
+Then the same question of all thirteen, from in front and from the side, since a muscle may bulge either way. Two more
+looked dead and only one was. The masseter stands out sideways and shows almost nothing from the front, so a clench
+read as 0.8 mm of movement until the probe was asked to walk in from the side, where it is 3.6 mm and squares the jaw
+in the picture; that was the measurement, not the face. The grief muscles were the real thing: they lift the inner end
+of the brow ridge by 4.6 mm and moved the skin by 0.4, the same burial the brows had, and the forehead now carries them
+too. The brow stays oblique, because the lift reaches the inner end of the ridge, a third of the middle and none of the
+outer end; what it still cannot do is drop the outer end, as a real grieving brow does.
+
+There is now a test that every one of the thirteen moves the face by at least 0.8 mm somewhere, from the front or the
+side. Backing the grief change out makes it fail, which is the point of it: it is the test that would have caught both
+of these rather than a record of having fixed them.
+
+The resting face is untouched through all of it: at rest every lift is zero, and the committed pictures still match to
+the byte.
 
 ## Noise
 
