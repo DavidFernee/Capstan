@@ -39,7 +39,7 @@ These change the animal, not its scale: a foal is long in the leg and short in t
 
 ## Made to measure
 
-![Major, a Waler of 15.2 hands](images/waler-side.jpg)
+![Smoky, a grey Waler of 15.2 hands](images/waler-side.jpg)
 
 Any horse can be altered until it has the measurements asked for:
 
@@ -120,7 +120,7 @@ Numbers 0 to 24 below are the ones a tape can set. Lengths are hundredths of the
 
 ## Natures
 
-![Six of the troop in the morning](images/waler-muster.jpg)
+![Six of the troop loose together in the morning](images/waler-muster.jpg)
 
 A nature is six traits: nervy, forward-going, short-tempered, curious, easy-going, bold. With the pace and the time, they decide what a horse is doing at any moment. Nothing is recorded and played back.
 
@@ -139,9 +139,13 @@ A nature is six traits: nervy, forward-going, short-tempered, curious, easy-goin
 | Banjo | An ordinary good horse |
 | Copper | Easily bored |
 
-The names are made up. In company, a short-tempered horse lays back its ears at a close neighbour, a nervous one leans away, and a curious one looks across. At the gallop each has its own lead, length of stride, place in the line and way of wandering.
+The names are made up. In company, a short-tempered horse lays back its ears at a close neighbour, a nervous one leans away, and a curious one looks across. Standing, each has its feet where it last put them, shifts its weight, and changes legs one at a time; the calmer ones put their heads down and graze. At the gallop each has its own lead, length of stride, place in the line and way of wandering.
 
 What a sign means follows the RSPCA's guide to horses' body language and published ethograms: ears forward when attending, flat in threat; head low, ears to the side, a slack lip and a rested hind leg when dozing. How often each happens, and how the traits weigh on it, is supposed. **It is a performance, not a mind.**
+
+## On film
+
+`Mob.shutter` says how long the film is open. Every corner of a horse is then carried to where its own bone will have taken it, and the picture is smeared by that much, as the ground is by the speed. The method is from memory of McGuire and others (2012), and nothing checks the blur against a camera.
 
 ## Checks
 
@@ -169,8 +173,9 @@ They also found a fault in `render/light.cap` from #1222: `Roots.of` gave sixtee
 
 - It is not a photograph. Close to, the coat is smoother than hair, the ears and eyelids are simple, and there is no sweat, foam or tack.
 - Muscles, and all the veins and creases, are from general knowledge and by eye. Neither they nor the pictures have been set against photographs of a particular horse.
-- Horses do not change gait, turn, stumble or tire, and at the gallop do not steer round one another. The ground is level.
-- The mane streams by rule, not by the wind. The dust is made to look right and is not calculated.
+- Horses do not change gait, turn a corner, take a step to a new place, stumble or tire, and at the gallop do not steer round one another. The ground is level.
+- Grazing is a bend of the neck to the ground. No grass is pulled, and the horse does not step on as it goes.
+- The mane streams by rule, not by the wind. At some distances pale manes look speckled. The dust is made to look right and is not calculated.
 - A portrait takes about 14 seconds on one core, and a frame of eight horses in line about 21. Far too slow for 800.
 - Native x86-64 only. The C back end and the repository's full suite were not run.
 

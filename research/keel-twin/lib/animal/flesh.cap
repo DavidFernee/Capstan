@@ -53,8 +53,8 @@ export struct Flesh { List<int> l;List<int> cut;Roots root;int near;int near_t;
 int melted_(int a,int b,int k){int d=m_abs(a-b);int m=m_min(a,b);if(d>=k){return m;}int h=k-d;return m-h*h/(4*k);}
 export Flesh flesh(Roots r){return new Flesh{l:new List<int>(),cut:new List<int>(),root:r,near:0,near_t:0};}
 export struct Skin { List<int> at_;List<int> tags;List<int> along;int first; }   // of each corner laid: which bar it lies on
-// Lay the skin that is inside lo..hi on a grid of cells mm across. side: a plane; only cells for which (centre-from).way has the sign of keep are laid (0 for all).
-export Skin skin_of(Flesh f,Scene s,P3 lo,P3 hi,int cell,P3 from,P3 way,int keep){
+// Lay the skin that is inside lo..hi on a grid of cells mm across. side: a plane; only cells for which (centre-from).way has the sign of keep are laid (0 for all). Of the far side, only what lies in the box blo..bhi is left out.
+export Skin skin_of(Flesh f,Scene s,P3 lo,P3 hi,int cell,P3 from,P3 way,int keep,P3 blo,P3 bhi){
     int c=cell*F;int nx=(hi.x-lo.x)/cell/8*8+8;int ny=(hi.y-lo.y)/cell/8*8+8;int nz=(hi.z-lo.z)/cell/8*8+8;int wx=nx+1;int wy=ny+1;int wz=nz+1;int ox=lo.x*F;int oy=lo.y*F;int oz=lo.z*F;
     int big=1<<30;List<int> v=new List<int>(wx*wy*wz,big);List<int> id=new List<int>(wx*wy*wz,-1);Skin k=new Skin{at_:new List<int>(),tags:new List<int>(),along:new List<int>(),first:s.pos.len()/3};
     List<int> all=f.every();List<int> cuts=f.every_cut();int reach=c*8*9/10;                                // half a block's diagonal, and a little
@@ -75,7 +75,7 @@ export Skin skin_of(Flesh f,Scene s,P3 lo,P3 hi,int cell,P3 from,P3 way,int keep
     }}}
     for(int b=0;b<live.len();b+=3){for(int j=0;j<8;j+=1){for(int i=0;i<8;i+=1){for(int h=0;h<8;h+=1){
         int x=live[b]+h;int y=live[b+1]+i;int z=live[b+2]+j;int o=(z*wy+y)*wx+x;
-        if(keep!=0){int m=((lo.x+x*cell-from.x)*way.x+(lo.y+y*cell-from.y)*way.y+(lo.z+z*cell-from.z)*way.z)/16384;if((keep>0&&m<0)||(keep<0&&m>cell*3)){continue;}}
+        if(keep!=0){int m=((lo.x+x*cell-from.x)*way.x+(lo.y+y*cell-from.y)*way.y+(lo.z+z*cell-from.z)*way.z)/16384;int px=lo.x+x*cell;int py=lo.y+y*cell;int pz=lo.z+z*cell;int in_=cell*3;bool boxed=px>blo.x+in_&&px<bhi.x-in_&&py>blo.y+in_&&py<bhi.y-in_&&pz>blo.z+in_&&pz<bhi.z-in_;if((keep>0&&m<0)||(keep<0&&m>cell*3&&boxed)){continue;}}
         bool a=v[o]<0;
         if(y>0&&z>0&&(v[o+1]<0)!=a){four_(s,id,o,o-wx,o-wx-wx*wy,o-wx*wy,a);}
         if(x>0&&z>0&&(v[o+wx]<0)!=a){four_(s,id,o,o-wx*wy,o-wx*wy-1,o-1,a);}

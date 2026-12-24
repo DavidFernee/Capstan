@@ -23,7 +23,7 @@ export struct Rough { List<int> t;
         return ((a*(256-f)+b*f)*(256-g)+(c*(256-f)+d*f)*g)*1000/67043328;}
 }
 export Rough rough(){List<int> t=new List<int>();for(int i=0;i<16384;i+=1){t.push(dice(i,4177));}return new Rough{t:t};}
-export struct Field { Scene s;Day d;Lamp sun;List<Lamp> sky;Roots root;List<int> lin;List<int> tone;P3 mid;int reach;int foot;int gone;Dust dust;Shot shot;Relief under;int dent;Rough noise;P3 was;P3 was_n;int run_;int wr;int wg;int wb;List<int> glow;List<int> frames;int r;int g;int b;
+export struct Field { Scene s;Day d;Lamp sun;List<Lamp> sky;Roots root;List<int> lin;List<int> tone;P3 mid;int reach;int foot;int gone;Dust dust;Shot shot;Relief under;int dent;List<int> flow;int passing;Rough noise;P3 was;P3 was_n;int run_;int wr;int wg;int wb;List<int> glow;List<int> frames;int r;int g;int b;
     int seen(Lamp q,P3 p,P3 n,bool fine){Lens l=q.map.l;int off=l.wide*2/l.w+4;int x=p.x+n.x*off/16384-l.eye.x;int y=p.y+n.y*off/16384-l.eye.y;int z=p.z+n.z*off/16384-l.eye.z;
         int d=(x*l.ahead.x+y*l.ahead.y+z*l.ahead.z)/EYE;int a=(x*l.right.x+y*l.right.y+z*l.right.z)/EYE;int b=(x*l.up.x+y*l.up.y+z*l.up.z)/EYE;int u=l.w*8+a*16*l.w/l.wide-8;int v=l.h*8-b*16*l.w/l.wide-8;int c=u>>4;int r=v>>4;if(c<2||r<2||c+3>=l.w||r+3>=l.h){return 256;}
         int want=DEEP/4096-d*65536;List<int> m=q.map.deep;int o=r*l.w+c;if(!fine){if(m[o]>want){return 0;}return 256;}
@@ -41,13 +41,14 @@ export struct Field { Scene s;Day d;Lamp sun;List<Lamp> sky;Roots root;List<int>
         r=r*2/GLOW;g=g*2/GLOW;b=b*2/GLOW;int e=d.earth;int up=(16384-n.y)/2;int near=m_clamp(400+p.y*8/10,300,1000);int lit=m_max(d.sun.y,0);
         int er=self.lin[(e>>16)&255];int eg=self.lin[(e>>8)&255];int eb=self.lin[e&255];r+=er*(d.sr*lit/16384+d.zr)/4096*up/16384*near/1000;g+=eg*(d.sg*lit/16384+d.zg)/4096*up/16384*near/1000;b+=eb*(d.sb*lit/16384+d.zb)/4096*up/16384*near/1000;self.r=r;self.g=g;self.b=b;}
     // Which horse a triangle belongs to, and so which way its head and neck point.
-    void frame(int first,List<int> f){self.frames.push(first);for(int i=0;i<6;i+=1){self.frames.push(f[i]);}}
+    void frame(int first,List<int> f){self.frames.push(first);for(int i=0;i<6;i+=1){self.frames.push(f[i]);}self.frames.push(16384);self.frames.push(0);}
     // Tip a surface by what shows through the skin there. The charts are seen from the side, so they fade where the skin turns away from it.
     P3 veined(int t,Lie l,P3 n){if(self.frames.len()==0){return n;}int region=l.region;int x=l.x-65536;int y=l.y-65536;if(region>=3){x=(x+100*16)%(600*16)-100*16;}Dent k=self.under.at_(region,x,y);self.dent=k.high;
         int ax=16384;int ay=0;int az=0;int bx=0;int by=16384;int bz=0;
-        if(region==1||region==2){int o=0;while(o+7<self.frames.len()&&self.frames[o+7]<=t){o+=7;}int c=self.frames[o+1];int s=self.frames[o+2];ax=-c;ay=-s;bx=s;by=-c;if(region==2){c=self.frames[o+3];s=self.frames[o+4];ax=-c;ay=s;bx=s;by=c;}int tc=self.frames[o+5];int ts=self.frames[o+6];az=-ax*ts/16384;ax=ax*tc/16384;bz=-bx*ts/16384;bx=bx*tc/16384;}
-        if(region>=3){ax=l.tx;ay=l.ty;bx=l.ty;by=-l.tx;}
-        int w=m_min(m_abs(n.z)*13/10,16384);int fade=m_clamp(1000-(self.foot-60)*5,0,1000);int u=k.dx*w/16384*fade/1000;int v=k.dy*w/16384*fade/1000;self.dent=self.dent*w/16384*fade/1000;
+        int o=0;while(o+9<self.frames.len()&&self.frames[o+9]<=t){o+=9;}int hc=self.frames[o+7];int hs=self.frames[o+8];int side=(n.z*hc+n.x*hs)/16384;if(region==0){ax=hc;az=-hs;}
+        if(region==1||region==2){int c=self.frames[o+1];int s=self.frames[o+2];ax=-c;ay=-s;bx=s;by=-c;if(region==2){c=self.frames[o+3];s=self.frames[o+4];ax=-c;ay=s;bx=s;by=c;}int tc=self.frames[o+5];int ts=self.frames[o+6];az=-ax*ts/16384;ax=ax*tc/16384;bz=-bx*ts/16384;bx=bx*tc/16384;int qx=ax;ax=(ax*hc+az*hs)/16384;az=(az*hc-qx*hs)/16384;qx=bx;bx=(bx*hc+bz*hs)/16384;bz=(bz*hc-qx*hs)/16384;}
+        if(region>=3){int fwd=(l.tx*hc-l.tz*hs)/16384;ax=l.tx;ay=l.ty;az=l.tz;bx=l.ty*hc/16384;bz=-l.ty*hs/16384;by=-fwd;}
+        int w=m_min(m_abs(side)*13/10,16384);int fade=m_clamp(1000-(self.foot-60)*5,0,1000);int u=k.dx*w/16384*fade/1000;int v=k.dy*w/16384*fade/1000;self.dent=self.dent*w/16384*fade/1000;
         // and the skin itself is never quite smooth
         if(self.foot<50){int q=l.x/16;int r=l.y/16+l.z/40;u+=(self.noise.at_(q+6,r,30)-self.noise.at_(q-6,r,30))*2;v+=(self.noise.at_(q,r+6,30)-self.noise.at_(q,r-6,30))*2;}
         return self.root.unit(n.x-(ax*u+bx*v)/16384,n.y-(ay*u+by*v)/16384,n.z-(az*u+bz*v)/16384);}
@@ -67,14 +68,14 @@ export struct Field { Scene s;Day d;Lamp sun;List<Lamp> sky;Roots root;List<int>
             int ta=s.tex[a];int tb=s.tex[b];int tc=s.tex[c];int u=((ta>>20)*wa+(tb>>20)*wb+(tc>>20)*wc)/1024-16384;int v=((ta&1048575)*wa+(tb&1048575)*wb+(tc&1048575)*wc)/1024-16384;int k=self.root.of(u*u+v*v);
             r=46;g=21;bl=9;int ray_=dice(m_abs(angle_of(u,v))/420,k/1800);int e=1000+(ray_-511)*5/10;r=r*e/1000;g=g*e/1000;bl=bl*e/1000;int bar=self.root.of(u*u/5+v*v*13/10);int pu=m_clamp((3700-bar)*2,0,1000);r=r*(1000-pu)/1000+2;g=g*(1000-pu)/1000+3;bl=bl*(1000-pu)/1000+5;if(k>13000){int w=m_clamp((k-13000)/3,0,900);r-=r*w/1000;g-=g*w/1000;bl-=bl*w/1000;}}
         int nv=-(n.x*d.x+n.y*d.y+n.z*d.z)/16384;if(nv<0){if(mat==MANE){n=p3(-n.x,-n.y,-n.z);nv=-nv;}else{nv=200;}}
-        Day y=self.d;P3 q=y.sun;int nl=(n.x*q.x+n.y*q.y+n.z*q.z)/16384;int sh=0;if(nl>-3000){sh=self.seen(self.sun,p,n,true);}int wrap=m_max(nl,0);if(mat==MANE){wrap=m_max((nl+7000)*16384/23384,0)*8/10;}
+        Day y=self.d;P3 q=y.sun;int nl=(n.x*q.x+n.y*q.y+n.z*q.z)/16384;int sh=0;if(nl>-3000){sh=self.seen(self.sun,p,n,true);}if(mat==MANE){sh=(sh*6+1024)/10;}int wrap=m_max(nl,0);if(mat==MANE){wrap=m_max((nl+7000)*16384/23384,0)*8/10;}
         if(mat!=HIDE){skin_n=n;}self.bathed(p,skin_n,true);int ir=self.r;int ig=self.g;int ib=self.b;int lr=y.sr*wrap/16384*sh/256;int lg=y.sg*wrap/16384*sh/256;int lb=y.sb*wrap/16384*sh/256;
         int or=r*(lr+ir)/4096;int og=g*(lg+ig)/4096;int ob=bl*(lb+ib)/4096;
         // Finish. A groomed coat has a broad soft gloss and brightens where the eye skims it; horn a dull one; an eye is wet.
         int tight=4;int gloss=85;int rim=150;if(mat==HORN){tight=3;gloss=38;rim=90;}if(mat==MANE){tight=4;gloss=45;rim=60;}if(mat==EYEBALL){tight=9;gloss=9000;rim=1300;}if(haired){gloss=0;rim=70;if(mat==MANE){rim=0;}}
         P3 h=self.root.unit(q.x-d.x,q.y-d.y,q.z-d.z);int nh=m_max((n.x*h.x+n.y*h.y+n.z*h.z)/16384,0);int sp=nh;for(int i=0;i<tight;i+=1){sp=sp*sp/16384;}if(nl<0){sp=0;}sp=sp*gloss/1000*sh/256;
         if(haired){ // two shines: one off the outside of the hair, white; one that has been through it, in its own colour and a little further along
-            int s1=3;int g1=205;int g2=640;int slip=4;if(mat==MANE){s1=6;g1=230;g2=1500;slip=2;}int one=fibre(self.root,lay,n,q,d,-1300+hair_*slip,s1+1)*g1/1000;int two=fibre(self.root,lay,n,q,d,1900+hair_*slip,s1)*g2/1000;int faced=m_clamp((nl+3500)*1000/9000,0,1000)*sh/256;if(mat==HIDE){int lobe=nh*nh/16384;lobe=lobe*lobe/16384;lobe=lobe*lobe/16384;faced=faced*(lobe*13/10+1500)/16384;}   // a coat lies close, so it shines where the body turns to the light, as well as along the hair
+            int s1=3;int g1=205;int g2=640;int slip=4;if(mat==MANE){s1=6;g1=230;g2=1500;slip=2;}int one=fibre(self.root,lay,n,q,d,-1300+hair_*slip,s1+1)*g1/1000;int two=fibre(self.root,lay,n,q,d,1900+hair_*slip,s1)*g2/1000;int faced=m_clamp((nl+3500)*1000/9000,0,1000)*sh/256;if(mat==HIDE){int lobe=nh*nh/16384;lobe=lobe*lobe/16384;lobe=lobe*lobe/16384;faced=faced*(lobe*13/10+1500)/16384*4096/(4096+(r+g+bl)*2);}   // a coat lies close, so it shines where the body turns to the light, as well as along the hair
            
             or+=y.sr*(one*7/10+two*r/1400)/16384*faced/1000/4;og+=y.sg*(one*7/10+two*g/1400)/16384*faced/1000/4;ob+=y.sb*(one*7/10+two*bl/1400)/16384*faced/1000/4;}
         // The nap of the coat catches a light that stands behind the animal, and shines along its edge.
@@ -95,6 +96,8 @@ export struct Field { Scene s;Day d;Lamp sun;List<Lamp> sky;Roots root;List<int>
             for(int k=0;k<1;k+=1){int cell=48;if(foot*18>cell){continue;}int i=(p.x+4000000)/cell;int j=(p.z+4000000)/cell;int q=dice(i+k*91,j);if(q<560+k*120){continue;}int rr=cell*(5+q%9)/100;int cx=i*cell+cell/4+dice(i,j+7+k)*cell/2046-4000000;int cz=j*cell+cell/4+dice(i+5,j+k)*cell/2046-4000000;int dx=p.x-cx;int dz=(p.z-cz)*(12+q%7)/14;int dd=dx*dx+dz*dz;
                 if(dd<rr*rr){int tone_=dice(j+k,i);int up=self.root.of(m_max(rr*rr-dd,1));n=self.root.unit(dx*15000/rr+gx/2,up*16384/rr+1500,dz*15000/rr+gz/2);f=560+tone_*62/100;int grey=tone_%3;if(grey==0){r=(r+g)/2;b=(b+g)/2;}}
                 else if(dd<rr*rr*2){int s=(dd-rr*rr)*1000/(rr*rr);f=f*(720+s*28/100)/1000;}}
+            // Dead scrub, too far off to be made of stalks: a tuft is a dark foot and a pale top.
+            if(far>7000&&foot<140){int cell=900;int i=(p.x+9000000)/cell;int j=(p.z+9000000)/cell;int q=dice(i,j+31);if(q>560+self.noise.at_(p.x,p.z,9000)*3/10){int cx=i*cell+200+dice(i+3,j)/2-9000000;int cz=j*cell+200+dice(i,j+3)/2-9000000;int dx=p.x-cx;int dz=(p.z-cz);int rr=70+q%90;int dd=dx*dx/2+dz*dz/3;if(dd<rr*rr){int in_=(rr*rr-dd)*1000/(rr*rr);f=f*(1000-in_*38/100)/1000;b=b*(1000-in_/4)/1000;}}}
             r=r*f/1000;g=g*f/1000;b=b*f/1000;}
         int nl=m_max((n.x*y.sun.x+n.y*y.sun.y+n.z*y.sun.z)/16384,0);int sh=256;P3 up=p3(0,16384,0);sh=self.seen(self.sun,at_,up,true);bool near=m_abs(at_.x-self.mid.x)<self.reach&&m_abs(at_.z-self.mid.z)<self.reach;self.bathed(p3(at_.x,2000,at_.z),n,false);int ir=self.r;int ig=self.g;int ib=self.b;
         if(near){self.foot=foot*16;self.bathed(at_,up,true);ir=self.r;ig=self.g;ib=self.b;}
@@ -114,7 +117,28 @@ export struct Field { Scene s;Day d;Lamp sun;List<Lamp> sky;Roots root;List<int>
         int w=want.w;int h=want.h;Lens fine=new Lens{eye:want.eye,right:want.right,up:want.up,ahead:want.ahead,w:w*2,h:h*2,focal:want.focal*2,flat:false,wide:0,mirror:false};Sight v=sight(self.s,fine);Pixmap pm=new_pixmap(w,h);
         for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){int o=y*4*w+x*2;int a=v.which[o];int b=v.which[o+1];int c=v.which[o+w*2];int e=v.which[o+w*2+1];bool one=a==b&&a==c&&a==e;if(!one&&a>=0&&b>=0&&c>=0&&e>=0){one=self.alike(a,b)&&self.alike(a,c)&&self.alike(a,e);}
             int r=0;int g=0;int bl=0;if(one){self.sample(v,x*2,y*2);r=self.shown(self.r);g=self.shown(self.g);bl=self.shown(self.b);}else{for(int i=0;i<4;i+=1){self.sample(v,x*2+i%2,y*2+i/2);r+=self.shown(self.r);g+=self.shown(self.g);bl+=self.shown(self.b);}r=r/4;g=g/4;bl=bl/4;}
-            pm.px[y*w+x]=(255<<24)|(r<<16)|(g<<8)|bl;}}if(self.dust.l.len()>0){self.raised(want,v,pm);}if(self.shot.open>0){pm=self.lensed(want,v,pm);}if(self.shot.grain>0){self.grained(pm,w,h);}return pm;}
+            pm.px[y*w+x]=(255<<24)|(r<<16)|(g<<8)|bl;}}if(self.flow.len()>0){pm=self.swept(want,v,pm);}if(self.dust.l.len()>0){self.raised(want,v,pm);}if(self.shot.open>0){pm=self.lensed(want,v,pm);}if(self.shot.grain>0){self.grained(pm,w,h);}return pm;}
+    // The blur of a film whose shutter stays open while things move. flow: how far each corner of the scene goes in that time; passing: the ground.
+    // Each pixel is smeared along the fastest movement near it (after McGuire and others 2012): what moves is spread, what stands is only covered.
+    Pixmap swept(Lens l,Sight v,Pixmap pm){int w=l.w;int h=l.h;List<int> vx=new List<int>(w*h,0);List<int> vy=new List<int>(w*h,0);List<int> far=new List<int>(w*h,90000000);Scene s=self.s;
+        for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){int o=(y*2+1)*w*2+x*2+1;int t=v.which[o];P3 e=ray(l,x,y);int z=0;P3 m=p3(self.passing,0,0);
+            if(t>=0){z=distance_at(v,o);int a=s.tri[t*3];if(a*3+2<self.flow.len()){int b=s.tri[t*3+1];int c=s.tri[t*3+2];m=p3((self.flow[a*3]+self.flow[b*3]+self.flow[c*3])*16/3,(self.flow[a*3+1]+self.flow[b*3+1]+self.flow[c*3+1])*16/3,(self.flow[a*3+2]+self.flow[b*3+2]+self.flow[c*3+2])*16/3);}else{m.x=m.x*16;}}
+            else if(e.y<0){z=l.eye.y*EYE/(-e.y);m.x=m.x*16;}else{continue;}
+            if(z<200){continue;}int i=y*w+x;far[i]=z;int a=(m.x*l.right.x+m.y*l.right.y+m.z*l.right.z)/EYE;int b=(m.x*l.up.x+m.y*l.up.y+m.z*l.up.z)/EYE;int d=(m.x*l.ahead.x+m.y*l.ahead.y+m.z*l.ahead.z)/EYE;
+            vx[i]=m_clamp((a*l.focal-(x-w/2)*d)/z,-640,640);vy[i]=m_clamp((-b*l.focal-(y-h/2)*d)/z,-640,640);}}      // sixteenths of a pixel
+        // The fastest thing in each square, and then in the squares round it.
+        int cell=20;int cw=(w+cell-1)/cell;int ch=(h+cell-1)/cell;List<int> mx=new List<int>(cw*ch,0);List<int> my=new List<int>(cw*ch,0);
+        for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){int i=y*w+x;int c=y/cell*cw+x/cell;if(vx[i]*vx[i]+vy[i]*vy[i]>mx[c]*mx[c]+my[c]*my[c]){mx[c]=mx[c]*0+vx[i];my[c]=my[c]*0+vy[i];}}}
+        Pixmap o=new_pixmap(w,h);
+        for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){int i=y*w+x;int jx=x+(dice(x,y)-511)*cell/1100;int jy=y+(dice(y,x+5)-511)*cell/1100;int bx=0;int by=0;for(int q=-1;q<2;q+=1){for(int p=-1;p<2;p+=1){int cx=m_clamp(jx/cell+p,0,cw-1);int cy=m_clamp(jy/cell+q,0,ch-1);int c=cy*cw+cx;if(mx[c]*mx[c]+my[c]*my[c]>bx*bx+by*by){bx=mx[c];by=my[c];}}}
+            int fast=self.root.of(bx*bx+by*by);int own=pm.px[i];if(fast<12){o.px[i]=own;continue;}int mine=self.root.of(vx[i]*vx[i]+vy[i]*vy[i]);
+            int r=0;int g=0;int b=0;int all=0;int off_=dice(x*3+y,y*5)-511;
+            for(int k=-9;k<=9;k+=1){int f=k*1024+off_;int sx=m_clamp((x*16+8+bx*f/20480)>>4,0,w-1);int sy=m_clamp((y*16+8+by*f/20480)>>4,0,h-1);int j=sy*w+sx;int away=m_abs(f)*fast/20480;int its=self.root.of(vx[j]*vx[j]+vy[j]*vy[j])/2;
+                // a sample counts if it moves far enough to have reached here in front of what is here, or if this place itself moves that far over what lies behind
+                int front=m_clamp((far[i]-far[j])*1000/160+500,0,1000);int cover=m_clamp((its-away)*60+500,0,1000);int bare=m_clamp((mine/2-away)*60+500,0,1000);int weight=(front*cover+(1000-front)*bare)/1000+2;if(k==0){weight+=30;}
+                int q=pm.px[j];int c1=(q>>16)&255;int c2=(q>>8)&255;int c3=q&255;r+=c1*c1*weight;g+=c2*c2*weight;b+=c3*c3*weight;all+=weight;}
+            o.px[i]=(255<<24)|(m_min(self.root.of(r/all),255)<<16)|(m_min(self.root.of(g/all),255)<<8)|m_min(self.root.of(b/all),255);}}
+        return o;}
     // What is nearer or further than the focus falls out of it, by the thin lens: a disc on the film as wide as the iris seen from there.
     Pixmap lensed(Lens l,Sight v,Pixmap pm){int w=l.w;int h=l.h;List<int> size=new List<int>(w*h,0);List<int> far=new List<int>(w*h,0);Shot c=self.shot;
         for(int y=0;y<h;y+=1){for(int x=0;x<w;x+=1){int k=v.deep[(y*2+1)*w*2+x*2+1];int z=90000000;if(k>0){z=DEEP/k;}P3 e=ray(l,x,y);if(e.y<0){z=m_min(z,l.eye.y*EYE/(-e.y));}far[y*w+x]=z;size[y*w+x]=m_min(m_abs(z-c.focus)*16/m_max(z/64,1)*l.focal/64*c.open/m_max(c.focus,1)/2,13*16);}}      // sixteenths of a pixel, its radius
@@ -149,6 +173,6 @@ int film_(int c){int x=c*112/100;int top=x*(251*x/100+123)/4096;int low=x*(243*x
 export Field field(Scene s,Day d){
     List<Lamp> l=new List<Lamp>();for(int i=0;i<GLOW;i+=1){int y=16384*(2*i+1)/(2*GLOW);int out_=m_isqrt(16384*16384-y*y);int a=i*1565+200;l.push(lamp(s,p3(out_*m_cos(a)/16384,y,out_*m_sin(a)/16384),GLOW_MAP));}
     List<int> lin=new List<int>();for(int i=0;i<256;i+=1){lin.push(i*i*4096/65025);}List<int> tone=new List<int>();for(int i=0;i<8192;i+=1){int x=i*4;tone.push(film_(x));}
-    Field f=new Field{s:s,d:d,sun:lamp(s,d.sun,DAY_MAP),sky:l,root:roots(),lin:lin,tone:tone,mid:p_mix(s.lo,s.hi,1,2),reach:m_max(s.hi.x-s.lo.x,s.hi.z-s.lo.z)*9/10+600,foot:16,gone:0,dust:new Dust{l:new List<int>()},shot:plain_shot(),under:relief(),dent:0,noise:rough(),was:p3(0,0,0),was_n:p3(0,0,0),run_:99,wr:0,wg:0,wb:0,glow:new List<int>(),frames:new List<int>(),r:0,g:0,b:0};
+    Field f=new Field{s:s,d:d,sun:lamp(s,d.sun,DAY_MAP),sky:l,root:roots(),lin:lin,tone:tone,mid:p_mix(s.lo,s.hi,1,2),reach:m_max(s.hi.x-s.lo.x,s.hi.z-s.lo.z)*9/10+600,foot:16,gone:0,dust:new Dust{l:new List<int>()},shot:plain_shot(),under:relief(),dent:0,flow:new List<int>(),passing:0,noise:rough(),was:p3(0,0,0),was_n:p3(0,0,0),run_:99,wr:0,wg:0,wb:0,glow:new List<int>(),frames:new List<int>(),r:0,g:0,b:0};
     for(int i=0;i<GLOW;i+=1){P3 w=l[i].way;f.sky_of(w.x,w.y,w.z);f.glow.push(f.r);f.glow.push(f.g);f.glow.push(f.b);}return f;
 }
