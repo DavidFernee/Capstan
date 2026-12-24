@@ -62,7 +62,7 @@ The under layer is opaque and has no way to be taken off. It goes from neck to w
 | `lib/weather` | Wind with gusts that travel, rain, spray, sun, drying (Penman 1948) and frost |
 | `lib/cloth` | A sheet of cloth: extended position-based dynamics in steps of a millisecond, in whole numbers |
 | `lib/shape`, `lib/wearer` | What cloth lies on: the skin of #1219's people, carried by their joints |
-| `lib/outfit` | Cutting and wearing garments |
+| `lib/outfit` | Cutting and wearing garments. Cloth spans hollows: a front goes straight across the bust and falls from its fullest part |
 | `lib/photo` | PNG and JPEG readers; a seamless tile from a picture |
 | `lib/draw`, `lib/easy` | Pictures: threads, nap, satin, wet, raindrops, sun, sky and shadow |
 
@@ -77,8 +77,8 @@ After `make native`: `research/keel-cloth/check.sh`.
 | Fall through air in a quarter of a second | 257 mm; theory 264 |
 | Lean in a steady stream, denim and duck, 3 to 4.5 m/s | Within 1.3 degrees of theory |
 | Water: caught against held, dripped and dried | Equal to the microgram |
-| Eleven garments, walking in a gale and then drenched, seen from eight sides | No covered part of the body shows, in 487,356 places |
-| Four outfits of two and three garments, walking in a gale | Nothing shows in front of a garment worn over it, in 535,080 places. The drawing had to correct 6,222 of them (1.2%) |
+| Eleven garments, walking in a gale and then drenched, seen from eight sides | No covered part of the body shows, in 492,225 places |
+| Four outfits of two and three garments, walking in a gale | Nothing shows in front of a garment worn over it, in 540,578 places. The drawing had to correct 5,636 of them (1.0%) |
 | Twenty-four people in the under layer alone, winter and summer | No skin where there should be none |
 | 753 damaged picture files | Each read or refused; the program never stops |
 | Programs the compiler must refuse (`refused/`) | 3 of 3 |

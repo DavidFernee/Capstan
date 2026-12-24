@@ -74,14 +74,26 @@ Place on_trunk(Skin k,int y,int bearing,int far){int x=spine_x(m_max(y,8600));in
 // A tube round the trunk from one height to another. ease_: how far off the skin, by height; it hangs straight from wherever it stood out most.
 //   from, to: tenths of a millimetre in the rest pose. gap: 0 closed; otherwise it opens in front, and its edges cross by so many 4096ths.
 Piece trunk_tube(Skin k,Fabric f,string name,int from,int to,int cols,int rows,int off,int loose,int flare,int cross,int held){return turned_tube(k,f,name,from,to,cols,rows,off,loose,flare,cross,held,0,9300);}
+// Cloth is pulled straight between the places that hold it out: it does not go into a hollow. So a front is cut across from one side of
+// the bust to the other, and falls from the fullest part towards the waist. far: how far out the body is, by row and column.
+void spanned(List<int> far,int cols,int rows,bool closed,int from,int to,bool fitted){
+    int most=cols/5;for(int i=0;i<rows;i+=1){int y=from-(from-to)*i/(rows-1);if(y<10700||y>14300){continue;}List<int> r=new List<int>();for(int j=0;j<cols;j+=1){r.push(far[i*cols+j]);}
+        for(int j=0;j<cols;j+=1){int best=r[j];for(int a=1;a<=most;a+=1){int p=j-a;if(p<0){if(!closed){break;}p+=cols;}int sa=m_sin(a*4096/cols);for(int b=1;b<=most;b+=1){int q=j+b;if(q>=cols){if(!closed){break;}q-=cols;}int e=r[p]*r[q]/1024*m_sin((a+b)*4096/cols)/m_max((r[p]*sa+r[q]*m_sin(b*4096/cols))/1024,1);best=m_max(best,e);}}far[i*cols+j]=best;}}
+    // Downwards: a straight line from the fullest part to the waist. A bodice is shaped by its seams, and follows the body a third of the way in.
+    for(int j=0;j<cols;j+=1){List<int> r=new List<int>();for(int i=0;i<rows;i+=1){r.push(far[i*cols+j]);}
+        for(int i=0;i<rows;i+=1){int y=from-(from-to)*i/(rows-1);if(y<10650||y>13900){continue;}int best=r[i];for(int u=m_max(i-16,0);u<i;u+=1){for(int d=i+1;d<m_min(i+17,rows);d+=1){if(from-(from-to)*d/(rows-1)<10300){break;}best=m_max(best,r[u]+(r[d]-r[u])*(i-u)/(d-u));}}int e=best;if(fitted){e=r[i]+(best-r[i])*66/100;}far[i*cols+j]=e;}}
+}
 // The same with its opening turned round by so many 4096ths, and done up down to a height.
 Piece turned_tube(Skin k,Fabric f,string name,int from,int to,int cols,int rows,int off,int loose,int flare,int cross,int held,int round_by,int done_to){
     bool closed=cross==0;Cloth c=blank(f,cols,rows,closed);List<Place> l=new List<Place>();List<int> most=new List<int>(cols,0);
+    bool dress_=name=="bodice";List<int> far=new List<int>();
+    for(int i=0;i<rows;i+=1){int y=from-(from-to)*i/(rows-1);for(int j=0;j<cols;j+=1){int b=3072+round_by+j*4096/cols;if(!closed){b=3072+round_by-cross+j*(4096+cross*2)/(cols-1);}int e=girth(k,m_max(y,9200),b);if(dress_&&y>12900){e=m_min(e,girth(k,12900,b)+40);}far.push(e);}}
+    if(name!="band"){spanned(far,cols,rows,closed,from,to,dress_);}
     for(int i=0;i<rows;i+=1){int y=from-(from-to)*i/(rows-1);for(int j=0;j<cols;j+=1){int b=3072+round_by+j*4096/cols;int side=0;if(!closed){b=3072+round_by-cross+j*(4096+cross*2)/(cols-1);side=m_max(60-m_abs(j-cols)*12,0);}
-        int e=0;if(y>9200){e=girth(k,y,b);}else{e=girth(k,9200,b);}int ez=loose;if(y>13500){ez=m_max(loose-(y-13500)*loose/1000,0);}if(name=="bodice"&&y>12900){e=m_min(e,girth(k,12900,b)+40);}e+=off*10+ez+side;
+        int e=far[i*cols+j];int ez=loose;if(dress_){ez=loose+m_sin(i*2048/(rows-1))*70/16384;}else if(y>13500){ez=m_max(loose-(y-13500)*loose/1000,0);}e+=off*10+ez+side;
         if(y<11200){e=m_max(e,most[j]);}if(y<10600){int down=(m_min(10600,from)-y);if(down>0){e+=down*flare/1000;}}if(y<11400){most[j]=m_max(most[j],e-m_max(m_min(10600,from)-y,0)*flare/1000);}
-        l.push(on_trunk(k,y,b,e));}}
-    lay_out(c,l);for(int i=0;i<rows;i+=1){int y=from-(from-to)*i/(rows-1);for(int j=0;j<cols;j+=1){if(y>=held){c.hold(i*cols+j);}}}
+        Place at_=on_trunk(k,y,b,e);if(dress_&&(at_.bones>>8)>=3){at_.bones=257;at_.weight=0;}l.push(at_);}}                 // a bodice is no part of the arm beside it
+    lay_out(c,l);for(int i=0;i<rows;i+=1){int y=from-(from-to)*i/(rows-1);for(int j=0;j<cols;j+=1){if((y>=held&&!dress_)||(dress_&&(y>12950||i>=rows-2))){c.hold(i*cols+j);}}}
     if(!closed){for(int i=0;i<rows;i+=1){int y=from-(from-to)*i/(rows-1);if(y<held&&y>done_to){c.tie(i*cols+cols*cross/4096/2,i*cols+cols-1-cols*cross/4096/2,4);}}}
     return new Piece{cloth:c,of:f,at_:l,name:name,order:0};
 }
