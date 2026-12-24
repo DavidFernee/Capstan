@@ -478,6 +478,41 @@ The sizes and his figures are in [Tall Chimney Construction](https://distantread
 - **Left out:** swaying in time with the wind, which brings down tall ones; heat, soot and frost, which rot the mortar from inside; the flue's lining; iron bands; feet that sink; and how an earthquake throws one about.
 - **Not for deciding whether a real chimney is safe.**
 
+## Stage 4n: damp and frost in brick (`lib/damp.cap`)
+
+`damp_climbs` says how high damp from wet ground stands in a wall in the end, `damp_moves` where it has got to after so many days, up or down, and `damp_drinks` how much water passes through. `wet_brickwork` is what soaked brick and mortar keep of their strength; `frost_bites`, `frost_rate` and `frost_leaves` what frost does. A `Wall` now has `raked`, how deep its joints have washed out from each side.
+
+**Rising damp** by [Hall and Hoff's rule](https://aecb.net/wp-content/uploads/2024/11/Rising-Damp-Capillary-Rise-Dynamics-in-Walls-Hall-and-Hoff-2007-RSoc-2.pdf): it stops where the water drawn up is all dried off the faces. Their own examples come out within 0.2%, and the rise day by day agrees with a separate working. In the end it stands, mm:
+
+| Wall | Dries as in the open, British average | A quarter as fast | A twentieth, painted on both sides (a guess) |
+|---|---|---|---|
+| 110 mm | 511 | 995 | 2086 |
+| 230 mm | 730 | 1406 | 2865 |
+| 350 mm | 893 | 1704 | 3399 |
+| 600 mm | 1152 | 2168 | 4179 |
+
+So a thicker wall is damp higher, and sealing the faces drives the damp up. It gets nine tenths of the way in weeks.
+
+**Wet and frozen.** Soaked brickwork keeps about 0.81 of its strength by this, where [four walls](https://pmc.ncbi.nlm.nih.gov/articles/PMC12877167) kept 0.64 to 0.94. Frost hurts brick only when its pores are full enough: [0.25 and 0.30](https://web.ornl.gov/sci/buildings/conf-archive/2010%20B11%20papers/203_Mensinga.pdf) for two old Canadian bricks, 0.87 for a modern one. After [55 hard frosts](https://pmc.ncbi.nlm.nih.gov/articles/PMC8911964) a grey Chinese brick had lost 18 to 31% of its strength, by how wet it was; the rule here is fitted to that and is not tested on anything else. In [another test](https://www.mdpi.com/1996-1073/12/8/1464) 25 frosts in water took 14 to 27% from four bricks, and 6 to 11% from the bond with the mortar.
+
+**A garden wall** in lime, 215 mm thick and 1.45 m high. The wind, knots:
+
+| | Cracks it | Brings it down once cracked |
+|---|---|---|
+| As built | 89 | 46 |
+| Its foot soaked | 83 | 46 |
+| And frozen hard 100 times | 71 | 46 |
+| 200 times | 61 | 45 |
+| And its joints washed out 20 mm on each side | 51 | 40 |
+| 40 mm | 41 | 35 |
+
+Damp and frost spoil the glue, not the weight: they make a wall crack sooner, but once cracked it stands as it did. Joints that wash out narrow the foot it rocks on, and that does bring it down.
+
+- **ASSUMED:** each frost takes the same share of what is left, up to 200 from tests of 25 and 55; the bond wet, 0.85, seen in a search extract; ground that is always wet.
+- **Crude:** a laboratory's frost, -12 to -20 degrees and thawed in water, is far harder than a winter night's, so 200 of these is not 200 nights. In one test walls in lime stood 50 frosts with no harm at all (seen in a search extract). Mortar joints hold damp back, which the one figure for the wall hides. San Bernardo in Rome, 4 m thick, was wet to 5.3 m: the rule gives that with the water's weight left out, as its authors worked it, and 4.1 m with it.
+- **Left out:** salts, which do as much harm as frost; rain blown on the face; how fast joints wash out, for which no measured rate was found; the face of a brick flaking off.
+- **Not for deciding what is wrong with a real wall.**
+
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
 A `Blemish` is what a renderer needs: what kind it is, how deep, wide and long, how high and broad the metal or fibre stands along its edges, the angle to the grain, whether the paint is cut through and how broad the bare strip is. Numbers only. Kinds: groove, flakes, dent, rubbed, crack, broken through, tear. Filling one in allocates nothing.

@@ -26,16 +26,18 @@ export struct Wall { int high;int thick;int density;                            
     int bond;int crush;                                                         // what its joints bear bent, and what it bears pressed, MPa
     int over;int sits;                                                          // the load on its top, N a metre, and how far that sits from the middle, away from the wind
     int leans;                                                                  // how far its top is out of plumb, away from the wind; for one standing free
+    int raked;                                                                  // how deep its joints have washed out, from each side alike
     bool held;                                                                  // at the top, by a floor or roof
     int weighs_ln(){return lg(self.density)+LN_WALL_G+lg(self.high)+lg(self.thick);}
+    int grips(){return q_max(self.thick-2*q_max(self.raked,0),0);}               // the thickness its mortar still holds
     int weighs(){return up(self.weighs_ln());}                                  // N a metre
     // The logarithm of the weight at so many metres below its top, and of the moment its joint there bears before it cracks.
     int bears_ln(int down){return ln_of_sum(lg(self.over),self.weighs_ln()+lg(down)-lg(self.high));}
-    int joint_ln(int down){return ln_of_sum(lg(self.bond)+MILLION+2*lg(self.thick),self.bears_ln(down)+lg(self.thick))-LN_SIX;}
+    int joint_ln(int down){return ln_of_sum(lg(self.bond)+MILLION+2*lg(self.grips()),self.bears_ln(down)+lg(self.grips()))-LN_SIX;}
     // The thickness it rocks on: less the strips that are crushed at its edges.
-    int rocks_on(int down){return q_clamp(self.thick-up(self.bears_ln(down)-lg(self.crush)-MILLION),0,self.thick);}
+    int rocks_on(int down){return q_clamp(self.grips()-up(self.bears_ln(down)-lg(self.crush)-MILLION),0,self.grips());}
     // How far up the wind cracks it: at the foot if it stands free, and if held at the top a little over half way, for it is lighter there.
-    int cracks_up(){if(!self.held){return 0;}int glue=ln_of_sum(lg(self.bond)+MILLION+2*lg(self.thick),lg(self.over)+lg(self.thick));int r=q_min(up(self.weighs_ln()+lg(self.thick)-glue),q_int(1000000));int down=q_div(self.high,Q_ONE+up(lg(Q_ONE+r)/2));return self.high-q_clamp(down,0,self.high);}
+    int cracks_up(){if(!self.held){return 0;}int g=lg(self.grips());int glue=ln_of_sum(lg(self.bond)+MILLION+2*g,lg(self.over)+g);int r=q_min(up(self.weighs_ln()+g-glue),q_int(1000000));int down=q_div(self.high,Q_ONE+up(lg(Q_ONE+r)/2));return self.high-q_clamp(down,0,self.high);}
     // The pressure on its face that cracks it, Pa.
     int cracks_at(){int up_=self.cracks_up();if(self.held){return up(LN_2+self.joint_ln(self.high-up_)-lg(self.high-up_)-lg(up_));}return self.free_at(self.joint_ln(self.high),0);}
     // The pressure it still stands, cracked. Past this it goes over, if the wind lasts.
