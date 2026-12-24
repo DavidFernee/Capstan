@@ -23,7 +23,7 @@ export opaque struct Cloth {
     List<int> along;List<int> across;List<int> skew1;List<int> skew2;   // lengths at rest: to the next row, the next column, and both corners
     List<int> bend_down;List<int> bend_round;    // how freely each point bends: (L/c)^3 L / g dt^2
     List<int> area;List<int> water;List<int> wet;  // mm^2; micrograms; and how full, of 1024
-    bool past_arms;                              // arms go through it: for what hangs beside them, or it would be carried about by a swinging hand
+    bool past_arms;bool past_things;int above_legs;int own_from;int own_to;                              // arms go through it: for what hangs beside them, or it would be carried about by a swinging hand
     List<int> tied;                              // buttons and stitches: two points and the length between them
     List<int> near;                              // for each point the three rods it is nearest to
     int ice;int time;int off;int lid;int mesh;int thick_air;bool on_the_arm;   // ice of 1024; milliseconds lived; off: how far it lies off the body; lid: nothing rises above this; mesh: mean L^2, mm^2
@@ -49,6 +49,9 @@ export opaque struct Cloth {
     void let_go(int i){self.free_[i]=1;}
     bool held(int i){return self.free_[i]==0;}
     // Carry a held point to a place, given in units, over the next hundredth of a second.
+    // A point of a tube round a limb, no further from where it belongs than the middle of the limb is: so it can slide and fold, but never be drawn through to the other side.
+    void keep_by(int k,int x,int y,int z,int most){if(self.free_[k]==0){return;}int o=k*3;int a=(self.x[o]-x)/256;int b=(self.x[o+1]-y)/256;int c=(self.x[o+2]-z)/256;int far=m_isqrt(a*a+b*b+c*c);int least=most*(UNIT/256);if(far<=least){return;}
+        int by=(far-least)*1024/far;int dx=-(self.x[o]-x)/1024*by;int dy=-(self.x[o+1]-y)/1024*by;int dz=-(self.x[o+2]-z)/1024*by;self.x[o]=self.x[o]+dx;self.x[o+1]=self.x[o+1]+dy;self.x[o+2]=self.x[o+2]+dz;self.was[o]=self.was[o]+dx;self.was[o+1]=self.was[o+1]+dy;self.was[o+2]=self.was[o+2]+dz;}
     void carry(int i,int x,int y,int z){int o=i*3;self.from_[o]=self.to_[o];self.from_[o+1]=self.to_[o+1];self.from_[o+2]=self.to_[o+2];self.to_[o]=x;self.to_[o+1]=y;self.to_[o+2]=z;}
     // Put a point somewhere at rest, whatever it was doing.
     void put(int i,int x,int y,int z){int o=i*3;self.x[o]=x;self.x[o+1]=y;self.x[o+2]=z;for(int k=0;k<3;k+=1){self.was[o+k]=self.x[o+k];self.from_[o+k]=self.x[o+k];self.to_[o+k]=self.x[o+k];}}
@@ -64,6 +67,12 @@ export opaque struct Cloth {
     // A sleeve belongs to the arm: a shirt that the wind has filled does not push it off.
     void lies_on_the_arm(){self.on_the_arm=true;}
     void lets_arms_past(){self.past_arms=true;}
+    // A sleeve lies on its own arm, whatever else that arm is held against: only these rods of the shape.
+    void only_on(int from,int to){self.own_from=from;self.own_to=to;}
+    // The first so many points are above the belt, where a raised thigh is in front of them and not inside.
+    void stands_above_legs(int points){self.above_legs=points;}
+    // Close-fitting things are pressed against a saddle by the limb in them, and are left to the limb.
+    void lets_things_past(){self.past_things=true;}
     // While it is first being hung: as if in thick air, so that it comes to the same rest sooner. 0 is ordinary.
     void in_thick_air(int k){self.thick_air=k;}
     void never_above(int mm){self.lid=mm;}
@@ -137,7 +146,7 @@ export opaque struct Cloth {
     // ---- lying on something ----
     void find_near(Shape s){
         int n=s.rods();List<int> near=self.near;for(int i=0;i<self.points();i+=1){int o=i*3;int b0=-1;int b1=-1;int b2=-1;int d0=70*256+self.off/256;int d1=d0;int d2=d0;
-            if(n>0){int x=self.x[o]/256;int y=self.x[o+1]/256;int z=self.x[o+2]/256;for(int k=0;k<n;k+=1){if(self.past_arms&&s.arm[k]==1){continue;}int d=s.gap(k,x,y,z,d2);if(d<d0){d2=d1;b2=b1;d1=d0;b1=b0;d0=d;b0=k;}else if(d<d1){d2=d1;b2=b1;d1=d;b1=k;}else if(d<d2){d2=d;b2=k;}}}
+            if(n>0){int x=self.x[o]/256;int y=self.x[o+1]/256;int z=self.x[o+2]/256;for(int k=0;k<n;k+=1){if((self.past_arms&&s.arm[k]==1)||(self.past_things&&s.arm[k]==3)||(i<self.above_legs&&s.arm[k]==0)||k<self.own_from||k>=self.own_to){continue;}int d=s.gap(k,x,y,z,d2);if(d<d0){d2=d1;b2=b1;d1=d0;b1=b0;d0=d;b0=k;}else if(d<d1){d2=d1;b2=b1;d1=d;b1=k;}else if(d<d2){d2=d;b2=k;}}}
             near[o]=b0;near[o+1]=b1;near[o+2]=b2;}
     }
     // ---- lying on itself ----
@@ -284,4 +293,4 @@ export Cloth sheet(Fabric f,int cols,int rows,int step_){
 }
 export Cloth blank(Fabric f,int c,int r,bool round){int n=c*r;
     return new Cloth{of:f,cols:c,rows:r,round:round,x:new List<int>(n*3,0),was:new List<int>(n*3,0),push:new List<int>(n*3,0),free_:new List<int>(n,1),from_:new List<int>(n*3,0),to_:new List<int>(n*3,0),along:new List<int>(n,0),across:new List<int>(n,0),skew1:new List<int>(n,0),skew2:new List<int>(n,0),
-        bend_down:new List<int>(n,0),bend_round:new List<int>(n,0),area:new List<int>(n,1),water:new List<int>(n,0),wet:new List<int>(n,0),past_arms:false,tied:new List<int>(),near:new List<int>(n*3,-1),ice:0,time:0,off:3*UNIT,lid:0,mesh:400,thick_air:0,on_the_arm:false,beside:new List<int>(),bucket:new List<int>(folds_grid(n),-1),chain:new List<int>(n,-1),laid:new List<int>(n*3,0),fold_gap:128,lapped:0,loose_folds:false,salt:new List<int>(n,0),soil:new List<int>(n,0),grease:new List<int>(n,0),crust:new List<int>(n,0),under_:0,caught:0,dripped:0,dried:0,shed:0};}
+        bend_down:new List<int>(n,0),bend_round:new List<int>(n,0),area:new List<int>(n,1),water:new List<int>(n,0),wet:new List<int>(n,0),past_things:false,above_legs:0,own_from:0,own_to:1<<40,past_arms:false,tied:new List<int>(),near:new List<int>(n*3,-1),ice:0,time:0,off:3*UNIT,lid:0,mesh:400,thick_air:0,on_the_arm:false,beside:new List<int>(),bucket:new List<int>(folds_grid(n),-1),chain:new List<int>(n,-1),laid:new List<int>(n*3,0),fold_gap:128,lapped:0,loose_folds:false,salt:new List<int>(n,0),soil:new List<int>(n,0),grease:new List<int>(n,0),crust:new List<int>(n,0),under_:0,caught:0,dripped:0,dried:0,shed:0};}

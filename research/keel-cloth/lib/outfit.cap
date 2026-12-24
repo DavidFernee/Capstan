@@ -124,9 +124,9 @@ export opaque struct Outfit {
         Build b=self.who.person().build;List<int> j=new List<int>(54,0);posture(p3(4,930,0),p3(-16,1384,0),0,p3(-70,890,330),p3(-70,890,-330),p3(-10,90,105),p3(-10,90,-105)).fit(b,false).solve(j,0,b);self.who.stand(j);
         for(int i=first;i<self.pieces.len();i+=1){self.lay(self.pieces[i]);if(self.pieces[i].name=="headcloth"){continue;}self.pieces[i].cloth.cut();if(self.pieces[i].name=="sleeve"&&self.pieces[i].to>1400){self.pieces[i].cloth.let_out(self.pieces[i].give);}}for(int i=0;i<self.gathers.len();i+=2){if(self.gathers[i]>=first){self.pieces[self.gathers[i]].cloth.gather(self.gathers[i+1],22);}}
     }
-    void lay(Piece p){for(int k=0;k<p.at_.len();k+=1){Place q=p.at_[k];self.who.carry(q.p,q.bones,q.weight,self.tmp,0);p.cloth.put(k,self.tmp[0],self.tmp[1],self.tmp[2]);}}
+    void lay(Piece p){for(int k=0;k<p.at_.len();k+=1){Place q=p.at_[k];if(p.name=="sleeve"){self.who.carry_sleeve(q.p,q.bones,q.weight,self.tmp,0);}else{self.who.carry(q.p,q.bones,q.weight,self.tmp,0);}p.cloth.put(k,self.tmp[0],self.tmp[1],self.tmp[2]);}}
     void last_gathered(int row){self.gathers.push(self.pieces.len()-1);self.gathers.push(row);}
-    void add(Piece p,int off){string name=p.name;Cloth c=p.cloth;c.lies_off(off);if(name=="sleeve"){c.lies_on_the_arm();}if(name!="skirt"&&name!="coat"&&name!="scarf"&&name!="headcloth"&&(name!="body"||c.rows_()<48)){c.folds_may_pass();}if(name!="sleeve"&&name!="cape"&&name!="scarf"){c.lets_arms_past();}p.order=self.count;self.pieces.push(p);}
+    void add(Piece p,int off){string name=p.name;Cloth c=p.cloth;c.lies_off(off);if(name=="sleeve"){c.lies_on_the_arm();int own=0;if(p.at_[p.at_.len()/2].p.z<0){own=ARM_AND_LEG;}c.only_on(own,own+AN_ARM);}if(name=="sleeve"||name=="leg"){c.lets_things_past();}if(name=="tunic"||name=="body"){int up_=0;for(int i=0;i<p.at_.len();i+=1){if(p.at_[i].p.y>10350){up_=i+1;}}c.stands_above_legs(up_);}if(name!="skirt"&&name!="coat"&&name!="scarf"&&name!="headcloth"&&(name!="body"||c.rows_()<48)){c.folds_may_pass();}if(name!="sleeve"&&name!="cape"&&name!="scarf"){c.lets_arms_past();}p.order=self.count;self.pieces.push(p);}
     // Stand them there and let the clothes fall into place in still air: until they are calming no further, or two seconds.
     void stand(List<int> j){
         self.who.stand(j);for(int i=0;i<self.pieces.len();i+=1){self.lay(self.pieces[i]);}
@@ -140,12 +140,16 @@ export opaque struct Outfit {
     int pace(){int n=0;for(int i=0;i<self.pieces.len();i+=1){n+=self.pieces[i].cloth.pace();}return n;}
     void live(Weather w,List<int> j){
         self.who.move(j);Shape s=self.who.on();P3 hip=self.who.joint(0);s.undress();
-        for(int i=0;i<self.pieces.len();i+=1){Piece p=self.pieces[i];Cloth c=p.cloth;for(int k=0;k<p.at_.len();k+=1){if(c.held(k)){Place q=p.at_[k];self.who.carry(q.p,q.bones,q.weight,self.tmp,0);c.carry(k,self.tmp[0],self.tmp[1],self.tmp[2]);}}
+        for(int i=0;i<self.pieces.len();i+=1){Piece p=self.pieces[i];Cloth c=p.cloth;for(int k=0;k<p.at_.len();k+=1){if(c.held(k)){Place q=p.at_[k];if(p.name=="sleeve"){self.who.carry_sleeve(q.p,q.bones,q.weight,self.tmp,0);}else{self.who.carry(q.p,q.bones,q.weight,self.tmp,0);}c.carry(k,self.tmp[0],self.tmp[1],self.tmp[2]);}}
             if(p.name=="skirt"){c.never_above(hip.y/256+130);}
-            c.live(w,s,1);
+            c.live(w,s,1);self.stays_on(p);
             // Whatever goes on over this lies on it.
             if(i+1==self.pieces.len()||self.pieces[i+1].order!=p.order){for(int q2=i;q2>=0&&self.pieces[q2].order==p.order;q2-=1){Piece q3=self.pieces[q2];if(q3.name=="sleeve"&&q3.at_[0].p.z>0){s.sleeved(false,12);}if(q3.name=="leg"&&q3.at_[0].p.z>0){s.sleeved(true,9);}for(int k=0;k<q3.at_.len();k+=1){if(q3.name!="sleeve"||q3.at_[k].p.y>13200){q3.cloth.felt_by(s,k);}}}}}
     }
+    // Round bars that clothes lie on besides whoever wears them, such as a horse and its saddle: for each its two ends and two radii, mm. They stay where they are put.
+    void beside(List<int> bars){Shape s=self.who.on();for(int i=0;i+7<bars.len();i+=8){P3 a=p3(bars[i],bars[i+1],bars[i+2]);P3 b=p3(bars[i+3],bars[i+4],bars[i+5]);int k=s.rod(a,b,bars[i+6],bars[i+7]);s.arm[k]=3;List<int> to=new List<int>();for(int e=0;e<6;e+=1){to.push(bars[i+e]*256);}s.bring(k,to,0);s.bring(k,to,0);}}
+    // Sleeves and trouser legs stay round their limbs, however fast those bend.
+    void stays_on(Piece p){bool arm=p.name=="sleeve";if(!arm&&p.name!="leg"){return;}Cloth c=p.cloth;int cols=c.cols_();for(int i=0;i<c.rows_();i+=1){int u=i*cols;int wide=m_len(p_sub(p.at_[u].p,p.at_[u+cols/2].p));if(!arm&&p.at_[u+cols/2].p.y>8600&&p.at_[u].p.y>8600){continue;}for(int k=u;k<u+cols;k+=1){if(c.held(k)){continue;}Place q=p.at_[k];if(arm){self.who.carry_sleeve(q.p,q.bones,q.weight,self.tmp,0);}else{self.who.carry(q.p,q.bones,q.weight,self.tmp,0);}c.keep_by(k,self.tmp[0],self.tmp[1],self.tmp[2],m_max(wide*48/1000,30));}}}
     // How many other garments the air must get through to dry each: for time passed with nobody moving.
     void in_layers(){for(int i=0;i<self.pieces.len();i+=1){Piece p=self.pieces[i];int over=0;int last=p.order;for(int k=0;k<self.pieces.len();k+=1){Piece q=self.pieces[k];if(q.order>last&&goes_over(q.name,p.name)){over+=1;last=q.order;}}p.cloth.lies_under(over);}}
     void soak(Weather w,int seconds){for(int i=0;i<self.pieces.len();i+=1){self.pieces[i].cloth.weather(w,seconds);}}
@@ -277,7 +281,7 @@ int across_middle(int b,int side){int a=(3072-b+4096)&4095;if(side==1){a=(b-3072
 const int RISE=390;                              // the waist, in the same measure above the hip joint
 Piece trouser_leg(Tape k,Fabric f,int side,int to,int off,int loose,int wider,bool riding){
     int cols=40;int rows=m_clamp((to+RISE)/46,18,52);Cloth c=blank(f,cols,rows,true);List<Place> l=new List<Place>();List<int> pins=new List<int>();int part=ON_THIGH_L+side*4;int thigh=k.at(part,600,0,0).bones&15;
-    for(int i=0;i<rows;i+=1){int u=-RISE+(to+RISE)*i/(rows-1);int s=ease(m_clamp((u-30)*1024/300,0,1024));int ez=off*10+loose*m_clamp(u+RISE,60,RISE)/RISE+wider*i/(rows-1);if(riding){ez=off*10+40+m_sin(m_clamp(u+RISE,0,1350)*2048/1350)*210/16384;if(u>960){ez=off*10+30;}}int y=9110-u*42/10;
+    for(int i=0;i<rows;i+=1){int u=-RISE+(to+RISE)*i/(rows-1);int s=ease(m_clamp((u-30)*1024/300,0,1024));int ez=off*10+loose*m_clamp(u+RISE,60,RISE)/RISE+wider*i/(rows-1);if(riding){ez=off*10+40+m_sin(m_clamp(u+RISE,0,1350)*2048/1350)*210/16384;if(u>960){ez=off*10+85;}}int y=9110-u*42/10;
         for(int j=0;j<cols;j+=1){int b=j*4096/cols;if(side==1){b=(4096-b)&4095;}                    // 0 is to the wearer's left, so outside the left leg and inside the right
             Place at_=new Place{p:p3(0,0,0),bones:0,weight:0};
             if(s<1024){bool outer=m_cos(b)>=0;if(side==1){outer=m_cos(b)<=0;}int round_b=b;int e=0;

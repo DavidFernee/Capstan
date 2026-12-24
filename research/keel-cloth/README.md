@@ -52,7 +52,7 @@ Outfit p=in_uniform(person_from(9),with_skirt(uniform("Army","1A")));
 Outfit q=in_uniform(person_from(30),uniform("1914-18","ALH"));
 ```
 
-`uniforms()` lists 126 orders of dress of the Navy, Army and Air Force; `campaign_1917()` lists 22 of the Middle East in the war of 1914 to 1918, on both sides. `programs/uniforms.cap` prints the list or draws a sheet of any of them.
+`uniforms()` lists 126 orders of dress of the Navy, Army and Air Force; `campaign_1917()` lists 33 of the Middle East in the war of 1914 to 1918, on both sides. `programs/uniforms.cap` prints the list or draws a sheet of any of them.
 
 ![Some orders of dress in use](images/uniforms.jpg)
 
@@ -62,12 +62,14 @@ Outfit q=in_uniform(person_from(30),uniform("1914-18","ALH"));
 
 *On the march in a gale (`programs/march.cap`): the same clothes, moved by walking and wind.*
 
+The garrison of Beersheba is among them: Ottoman infantry in cotton and in serge, Arab infantry in headcloths, officers, a sergeant, a lancer, machine gunners, gunners, engineers, transport and a medical orderly, whose armband is left blank because the red crescent is protected.
+
 **This is an unofficial study of how clothes are cut and hang.** It is not made or approved by the Department of Defence. Badges, rank, medals, name tapes, cap tallies, swords and unit colours are left out, the tartan is invented, and the camouflage is our own pattern in the general colours, not the issued one.
 
 **How each is known is recorded with it**, and a star on a sheet marks the second kind:
 
 - `READ`: its table was read in the manual, or, for 1914 to 1918, a museum's or society's description of a real one was. `lib/uniform.cap` and `lib/uniform_1917.cap` name the sources.
-- `BY_NAME`: 29 Army orders (Scottish, mounted, band, ADFA, military police, emergency response, clinical, catering, physical training), two Air Force ones and 15 of the 22 of 1914 to 1918. The Army and Air Force manuals list theirs, but the tables were past the end of the text that could be read, so what is drawn is a reading of the name. The others are general knowledge. **Have somebody who knows check these.**
+- `BY_NAME`: 29 Army orders (Scottish, mounted, band, ADFA, military police, emergency response, clinical, catering, physical training), two Air Force ones and 24 of the 33 of 1914 to 1918. The Army and Air Force manuals list theirs, but the tables were past the end of the text that could be read, so what is drawn is a reading of the name. The others are general knowledge. **Have somebody who knows check these.**
 
 Not covered: Navy S/W9, S/W16 and S/W18, whose tables were not found; an Army Dress Manual issue said to take effect on 30 June 2026, and any Air Force one after November 2024, which were not read. Army SO4 is left out because it has not been worn since 2022. One set of colours is used for all ranks, and lapels, ties and cuffs are the same for everybody.
 
@@ -78,7 +80,33 @@ Not covered: Navy S/W9, S/W16 and S/W18, whose tables were not found; an Army Dr
 | A tailored coat | `tunic(f,860,2)`: its hem at 860 mm, open at the neck; 1 for a standing collar. `opened_on(g,rgb)` shows a shirt collar |
 | Its fit | `tucked`, `cinched`, `sleeveless`, `breeched`, `pressed`, `sleeved_to`, `down_to`, `striped` |
 | What is sewn on | `marked(g,patch_mark(...))`, `slash_mark`, `wedge_mark`, `stud_mark`, `shoulder_strap`, `lapel_mark`, `pouches`. In millimetres on the body. With `standing(m,n)` it is a raised piece that rides on the cloth |
-| Hat, shoes, socks | A `Look`: 21 kinds of headgear, from a peaked cap to a slouch hat, turban and headcloth; `dressed(person,look)` |
+| Hat, shoes, socks | A `Look`: 22 kinds of headgear, from a peaked cap to a slouch hat, turban and wound cap; `dressed(person,look)` |
+
+## Buttons
+
+![A tunic done up, with two buttons undone, and with five](images/undone.jpg)
+
+A coat, tunic or shirt that buttons is open cloth: two edges that overlap, held together only at its buttons. `o.unbutton(which,n)` undoes so many from the top, whether they are standing or walking, and 0 does them up again; `which` counts from the first garment put on, and 0 is the outermost that buttons. `unbuttoned(g,n)` makes it so from the start. The layer under everything stays on. `programs/undone.cap` draws it.
+
+## Headcloths
+
+A headcloth is a square of real cloth, folded, laid on that person's own head and held by its cord, and it hangs and blows like any other. `headcloth(f)` and `veil(f)`.
+
+## Sweat, dust and days
+
+![Clean, after hard work in damp heat, after a week in the desert, and washed](images/days.jpg)
+
+```
+sweat_for(o,weather,1000,2400);              // a litre an hour, for forty minutes
+wear_for_days(o,desert(),7,750,1500);        // a week: work, dust, and drying at night
+launder(o);
+```
+
+Sweat comes out where people sweat most, soaks through, and dries by the weather. Its salt stays behind, moves with the wet and shows white at the edge of where it dried. Dust settles, grease from the skin builds at collar and cuffs, and dried salt and dirt stiffen the cloth. Washing takes most of it out. `programs/worn.cap ORDER DAYS WASHED` draws it. How much sweat, where, and how salty are from the papers under Sources; how dust and grease build up, and all their colours, are by eye.
+
+## Mounting a horse
+
+`lib/astride.cap` has a trooper mount, sit at attention and dismount by the drill of the Light Horse. Where the seat, irons and arches are comes from `programs/perch.cap` of `research/keel-tack` (#1233), and `programs/mounts.cap` writes the dressed rider, moment by moment, for that library to draw on its horse. His legs are bent round the horse and saddle, not just between hip and iron, and the irons are taken up to suit his height; what research/keel-tack draws is then checked point by point, so that nothing of him is ever inside the horse. The wind on his clothes goes with him in the file, and blows the mane, the tail, the grass and the dust too. The two are separate programs because #1219 and #1230 use some of the same names.
 
 ## Faces
 
@@ -91,8 +119,9 @@ Not covered: Navy S/W9, S/W16 and S/W18, whose tables were not found; an Army Dr
 ## Nothing comes through what is worn over it
 
 1. **Moving:** every free point of cloth is put outside the body a thousand times a second. On the trunk each garment lies on the one beneath it, and sleeves and trouser legs already on make a limb stouter for the next.
-2. **Fitting:** the layer under the clothes lies 7 mm inside the surface that clothes rest on, so cloth stretched between two points clears it.
-3. **Drawing:** the picture is built from the skin outward, a garment at a time in the order they were put on. Where something is in front of a garment that goes over it, by no more than its own thickness, it has come through, and the garment is drawn. A coat below its buttons and a scarf are allowed only 40 mm, because a leg may step out of one and a hand may pass in front of the other.
+2. **Round a limb:** a sleeve lies on its own arm and nothing else, does not roll when the wrist does, and no point of a sleeve or trouser leg may cross the middle of the limb. Before that, a sharply bent elbow or knee could pull cloth right through itself.
+3. **Fitting:** the layer under the clothes lies 7 mm inside the surface that clothes rest on, so cloth stretched between two points clears it.
+4. **Drawing:** the picture is built from the skin outward, a garment at a time in the order they were put on. Where something is in front of a garment that goes over it, by no more than its own thickness, it has come through, and the garment is drawn. A coat below its buttons and a scarf are allowed only 40 mm, because a leg may step out of one and a hand may pass in front of the other.
 
 Hands are the exception: a hand can truly be outside a skirt, so each is drawn wholly in or wholly out.
 
@@ -110,6 +139,8 @@ The under layer is opaque and has no way to be taken off. It goes from neck to w
 | `lib/uniform`, `lib/uniform_1917` | The orders of dress, and what is known of each |
 | `lib/photo` | PNG and JPEG readers; a seamless tile from a picture |
 | `lib/complexion` | Skin, eyes, lips, teeth and hair at each place on a face |
+| `lib/worn` | Sweat, dust, days of wear and washing |
+| `lib/astride` | Mounting and dismounting; handing a dressed figure to another program |
 | `lib/draw`, `lib/easy` | Pictures: threads, nap, satin, wet, raindrops, sun, sky and shadow |
 
 ## Checked
@@ -126,25 +157,35 @@ After `make native`: `research/keel-cloth/check.sh`.
 | Eleven garments, walking in a gale and then drenched, seen from eight sides | No covered part of the body shows, in 497,212 places |
 | Four outfits of two and three garments, walking in a gale | Nothing shows in front of a garment worn over it, in 556,860 places. The drawing had to correct about 1% of them |
 | Twenty-four people in the under layer alone, winter and summer | No skin where there should be none |
-| Twelve uniforms, seen from four sides | Nothing beneath a garment is seen in front of it, in 327,168 places. A separate sweep of all 148 found none in 4.2 million |
+| Twelve uniforms, seen from four sides | Nothing beneath a garment is seen in front of it, in 327,168 places. A separate sweep of all 159 found none in 4.5 million |
 | Four uniforms walking in a gale | Nothing shows through, and every sleeve is still on its arm |
 | Eight skins against the colours #1219 lists; more melanin or blood gives back less light; an eye has a pupil and a white | Within the limits set |
 | 753 damaged picture files | Each read or refused; the program never stops |
 | Programs the compiler must refuse (`refused/`) | 3 of 3 |
 | Native and C compiler back ends | The same result for every check, and two film frames the same to the byte |
 
-49 checks in all. Tolerances were chosen here, not taken from a standard.
+| Buttons: a jacket on a walker, done up, three undone, done up again | Edges 4 mm apart; 89 at the throat; 4 |
+| Headcloth on four heads | Held about 6 mm off the scalp |
+| Two robes in a gale: threads passing through another fold | 645; it was 5,423 before folds felt one another |
+| Sweat: taken up against held, dried and dripped | Equal within a thousandth |
+| A week unwashed; then washed | More dust and grease, at collar most; salt falls to a fiftieth |
+| Twelve riders mounting | The ball of each foot within 12 mm of its iron; their legs go round the horse, with at most 45 mm of soft thigh against it for a moment, and never through themselves; no joint moves more than 49 mm in a hundredth of a second |
+
+65 checks in all. Tolerances were chosen here, not taken from a standard.
 
 ## Known limits
 
 - **The fabric figures are typical values from general knowledge.** None was measured or taken from a cited source. The solver is held to theory; the fabrics are not held to real cloth.
 - **Slow.** On one processor core, through the C back end, a uniform is cut, hung and drawn in 3 to 5 seconds; it was about 14 before the wearer was measured once instead of at every stitch. The native compiler's code takes about twice as long. This is not for live display.
 - **The show-through check looks for an inner garment in front of an outer one.** It cannot see a gap where the outer garment is missing altogether; the sheets were looked over by eye for those.
-- **Cloth does not feel itself.** Folds of one garment can pass through one another. Between garments the drawing puts right what the movement misses, so an outer garment may look flatter there than it should. Arms pass through skirts and coats rather than pushing them.
+- **Folds feel one another only in part.** Robes, skirts, coats, scarves and headcloths do; tunics, trousers and capes do not. Between garments the drawing puts right what the movement misses, so an outer garment may look flatter there than it should. Arms pass through skirts and coats rather than pushing them.
 - **Stiff cloth is a little too stretchy**: the solver looks at each thread once a millisecond. Denim stretches about four times what it should, which is still under a thousandth.
 - **Steady wind is right, flutter is not checked.** In these tests denim starts to flutter somewhere between 4 and 6 m/s, and hangs lower then than the steady formula says.
 - **Water runs down rows, not true downhill**, does not pass from one garment to another, and rain does not know what is sheltered by an arm or a hood.
 - **Freezing stiffens a cloth but does not keep its shape.**
+- **Lapelled coats** open only below the lapels, and the shirt front they show is painted on.
+- **Only cloth gets dirty.** Faces, hands, hats, boots and leggings stay clean.
+- **Mounting:** hands are not closed round what they hold, and the horse does not feel the weight. The drill has the right hand on the rear arch before he springs; here it gets there on the way up, because with the iron so high his arm is not long enough.
 - **Not photorealistic.** Hands are stiff, hair looks cut in locks from close to, and seams, darts and zips are drawn on, not sewn.
 - Everybody walks in place. Everybody looks straight ahead, and faces do not yet show feeling.
 - Relief from a photograph is a guess that darker is deeper: right for threads, wrong for print.
@@ -160,5 +201,7 @@ After `make native`: `research/keel-cloth/check.sh`.
 - F. T. Peirce, *The "handle" of cloth as a measurable quantity* (1930): the strip test, and the 41.5 degree rule.
 - H. L. Penman, *Natural evaporation from open water, bare soil and grass* (1948).
 - Skin: S. L. Jacques, *Phys. Med. Biol.* 58 (2013) R37; S. Prahl, omlc.org (haemoglobin); *J. Biomed. Opt.* 25 (2020) 085003 (melanin); H. W. Jensen and others, *A Practical Model for Subsurface Light Transport* (2001).
+- Sweat: L. B. Baker, *Physiol. Rep.* 8 (2020) e14524; C. J. Smith and G. Havenith, *Eur. J. Appl. Physiol.* 111 (2011) 1391. Soiling of collars: S. Rajaganesh and others (2013), after M. J. Schick (1977).
+- Mounting drill: Australian Light Horse Association, sections 75 to 77 (lighthorse.org.au). Smooth paths through set places: F. N. Fritsch and R. E. Carlson (1980).
 - PNG: RFC 2083; DEFLATE: RFC 1951; JPEG: ITU-T T.81.
 - The brick photograph is scikit-image's `brick` sample, which that project lists as CC0. It is not in this repository.

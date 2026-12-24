@@ -11,6 +11,7 @@ make_ march $DRAWING "$N/programs/march.cap"
 make_ portrait $DRAWING "$N/programs/portrait.cap"
 make_ undone $DRAWING "$N/programs/undone.cap"
 make_ worn $DRAWING "$N/programs/worn.cap"
+make_ mounts $DRAWING "$N/programs/mounts.cap"
 make_ uniforms $DRAWING $WORDS "$N/programs/uniforms.cap"
 "$N/build/checks"
 bad=0

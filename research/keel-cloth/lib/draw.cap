@@ -150,7 +150,7 @@ struct Shade { int r;int g;int b;int wide; }
 struct Thread { int mix;int dark;int tu;int tv; }                // which threads show, 0 warp to 1024 weft; shade between them; how the surface tilts
 const int WAYS=12;
 struct Light_ {
-    Painted face_;List<Tone> tones;List<int> tone_rgb;Shade lit;Shade own;bool soft;         // of the last place looked at, if it is skin: the light on it and its colour, kept apart so that the light can be spread
+    bool unlit;Painted face_;List<Tone> tones;List<int> tone_rgb;Shade lit;Shade own;bool soft;         // of the last place looked at, if it is skin: the light on it and its colour, kept apart so that the light can be spread
     Tone tone_for(int rgb){for(int i=0;i<self.tone_rgb.len();i+=1){if(self.tone_rgb[i]==rgb){return self.tones[i];}}Tone t=tone_of(rgb);self.tones.push(t);self.tone_rgb.push(rgb);return t;}
     Stage_ s;Weather w;Beam sun;List<Beam> sky;int bright;Shade high;Shade low;Shade direct;Thread th;Shade out_;Shade c1;int floor_wet;
     int over;                                        // which parts of the body the cloth being looked at goes over; 0 if it is not cloth
@@ -223,6 +223,7 @@ struct Light_ {
                 // Each lock is a rounded ribbon, and what shines on it runs round the hairs and not over them.
                 int cb=(ub-ua)/64;int cc2=(uc-ua)/64;tu=p_unit(p3(e1.x*cb+e2.x*cc2,e1.y*cb+e2.y*cc2,e1.z*cb+e2.z*cc2));P3 grain=p_unit(p_cross(n,tu));int turn_=(across-2048)*30/10;n=p_unit(p3(n.x+tu.x*turn_/16384,n.y+tu.y*turn_/16384,n.z+tu.z*turn_/16384));tu=grain;
                 int m=hair_shade(k.rgb,across,along);r=r*m/1000;g=g*m/1000;bl=bl*m/1000;gloss=70;rough=6000;hole=600+m_min(along,2000)*424/2000;nap=0;}}
+        if(self.unlit){self.out_.r=r;self.out_.g=g;self.out_.b=bl;self.soft=false;return;}
         nv=m_max(-dot3(n,d)/16384,200);
         // The sun, softened at its edge in skin; through thin cloth from behind; and the sky from every side it can be seen.
         P3 l=self.sun.way;int nl=dot3(n,l)/16384;int sun=0;int seen=0;int sr=0;if(self.w.sun>0){if(nl>0){seen=self.reaches(self.sun,p,n,true);sun=nl*seen/256;}else if(thin>0){sun=-nl*thin/700*self.reaches(self.sun,p,p3(-n.x,-n.y,-n.z),true)/256;}sr=sun;if(self.soft){int past=m_max(nl+1700,0)*16384/18084*m_max(seen,24)/256;sr=(sun*3+past)/4;}}
@@ -263,7 +264,7 @@ Light_ light(Stage_ s,Weather w){
     int c=m_cos(w.height);P3 sun=p_unit(p3(c*m_cos(w.bearing)/16384,m_sin(w.height),c*m_sin(w.bearing)/16384));int k=w.sun*10/6;Shade d=new Shade{r:9200*k/1000,g:8500*k/1000,b:7300*k/1000,wide:1024};
     // A clear sky is blue above and pale below; a covered one is grey and brighter overhead.
     int clear_=m_clamp(w.sun*1000/500,0,1000);Shade high=new Shade{r:3000+(1150-3000)*clear_/1000,g:3180+(1900-3180)*clear_/1000,b:3450+(3300-3450)*clear_/1000,wide:1024};Shade low=new Shade{r:2300+(2500-2300)*clear_/1000,g:2440+(2850-2440)*clear_/1000,b:2650+(3250-2650)*clear_/1000,wide:1024};
-    return new Light_{over:0,face_:nothing_painted(),tones:new List<Tone>(),tone_rgb:new List<int>(),lit:new Shade{r:0,g:0,b:0,wide:0},own:new Shade{r:0,g:0,b:0,wide:0},soft:false,s:s,w:w,sun:beam(s,sun,mid,wide,1500),sky:l,bright:clear_,high:high,low:low,direct:d,th:new Thread{mix:0,dark:0,tu:0,tv:0},out_:new Shade{r:0,g:0,b:0,wide:1024},c1:new Shade{r:0,g:0,b:0,wide:1024},floor_wet:m_clamp(w.rain*60+w.spray*4,0,900)};
+    return new Light_{unlit:false,over:0,face_:nothing_painted(),tones:new List<Tone>(),tone_rgb:new List<int>(),lit:new Shade{r:0,g:0,b:0,wide:0},own:new Shade{r:0,g:0,b:0,wide:0},soft:false,s:s,w:w,sun:beam(s,sun,mid,wide,1500),sky:l,bright:clear_,high:high,low:low,direct:d,th:new Thread{mix:0,dark:0,tu:0,tv:0},out_:new Shade{r:0,g:0,b:0,wide:1024},c1:new Shade{r:0,g:0,b:0,wide:1024},floor_wet:m_clamp(w.rain*60+w.spray*4,0,900)};
 }
 int shown_as(int c){int x=m_max(c,0);x=x*(4096+x/8)/(4096+x*55/100);return m_min(m_isqrt(m_min(x,4096)*4096)*255/4096,255);}
 // Light that falls on skin does not come out where it went in: it wanders, red furthest, about a millimetre and a half, green and blue half that. So
@@ -303,4 +304,37 @@ void streaks(Pixmap pm,View_ v,Weather w,int time){
     int n=w.rain*v.w*v.h/22000;int cc=m_cos(w.towards)*w.wind/16384;int ss=m_sin(w.towards)*w.wind/16384;int across=(cc*(v.right.x/64)+ss*(v.right.z/64))/16384;
     for(int i=0;i<n;i+=1){int z=1200+jumble(i,3)*5;int fall=6500*v.focal/z;int len=m_max(fall/110,3);int go_=across*10*v.focal/z;int x0=jumble(i,1)*v.w*2/1000+jumble(i,11)*7;int y0=jumble(i,2)*v.h/1000+jumble(i,12)*3+fall*time/1000;int side=go_*time/1000;int h=v.h+len;int round_=y0/h;y0=y0%h-len;x0=(x0+side+round_*397)%v.w;if(x0<0){x0+=v.w;}int part=20+(5000-z)/90+18;
         for(int k=0;k<len;k+=1){int y=y0+k;int x=x0+go_*k/m_max(fall,1);if(x<0||y<0||x>=v.w||y>=v.h){continue;}int p=pm.px[y*v.w+x];int e=m_max(part,8)*m_min(k,len-k)*2/len;int r=(p>>16)&255;int g=(p>>8)&255;int b=p&255;r+=(235-r)*e/255;g+=(240-g)*e/255;b+=(246-b)*e/255;pm.px[y*v.w+x]=(255<<24)|(r<<16)|(g<<8)|b;}}
+}
+// ---- for another renderer ----
+// Everything of a scene that can be seen from a view, or by the sun or the sky, as plain triangles with a colour at each corner: what is hidden is left out,
+// and so is whatever came through a garment worn over it. Where pattern, seam or face changes within a triangle it is cut finer. Places in whole mm, for that is
+// what #1222's scenes are in; so each garment is stood off by a further three quarters of a mm to keep its place in the order. mat: 0 cloth, 1 skin, 2 metal, 3 hair.
+export struct Mesh_ { List<int> corner;List<int> tri; }                 // corner: x y z, a normal in 16384ths, 0xRRGGBB with mat over it
+int byte_of(int light_){return m_clamp(m_isqrt(m_max(light_,0)*16),0,255);}
+void corner_to(Mesh_ m,P3 p,P3 o,int off,int mat,Shade c){m.corner.push((p.x+o.x*off/16384+8)>>4);m.corner.push((p.y+o.y*off/16384+8)>>4);m.corner.push((p.z+o.z*off/16384+8)>>4);m.corner.push(o.x);m.corner.push(o.y);m.corner.push(o.z);m.corner.push((mat<<24)|(byte_of(c.r)<<16)|(byte_of(c.g)<<8)|byte_of(c.b));}
+export Mesh_ seen_mesh(Stage_ s,Weather w,View_ v){
+    Light_ q=light(s,w);q.unlit=true;int n=s.triangles();List<int> keep=new List<int>(n,0);for(int i=0;i<=WAYS;i+=1){Beam b=q.sun;if(i<WAYS){b=q.sky[i];}for(int k=0;k<b.map.which.len();k+=1){int t=b.map.which[k];if(t>=0){keep[t]=1;}}}
+    View_ l=new View_{eye:v.eye,right:v.right,up:v.up,ahead:v.ahead,w:v.w*2,h:v.h*2,focal:v.focal*2,flat:false,wide:0};Seen raw=see(s,l);Seen right_=dressed_view(s,l);
+    // What came through something is left out if more of it is hidden so than is rightly seen; and sooner still if it is only the layer under everything, or a boot.
+    List<int> shown=new List<int>(n,0);for(int k=0;k<raw.which.len();k+=1){int t=raw.which[k];int u=right_.which[k];if(u>=0){shown[u]=shown[u]+1;}if(t>=0&&u!=t&&s.covers_[t]!=s.covers_[u]){int by=1;if(s.covers_[t]<0&&s.kinds[s.what[t]].kind!=SKIN){by=8;}shown[t]=shown[t]-by;}}
+    for(int t=0;t<n;t+=1){if(shown[t]>0){keep[t]=2;}else if(shown[t]<0){keep[t]=-1;}}
+    // A triangle smaller than a pixel may have been missed: whatever touches one that is kept is kept, and all of a face and of hands.
+    List<int> near_=new List<int>(s.pos.len()/3,0);for(int t=0;t<n;t+=1){if(keep[t]>0){for(int e=0;e<3;e+=1){near_[s.tri[t*3+e]]=1;}}}
+    for(int t=0;t<n;t+=1){if(keep[t]!=0){continue;}int k=s.kinds[s.what[t]].kind;if(k==SKIN||k==HAIR||near_[s.tri[t*3]]+near_[s.tri[t*3+1]]+near_[s.tri[t*3+2]]>0){keep[t]=1;}}
+    Mesh_ m=new Mesh_{corner:new List<int>(),tri:new List<int>()};List<int> given=new List<int>(s.pos.len()/3*2,-1);
+    for(int t=0;t<n;t+=1){if(keep[t]<1){continue;}Surface k=s.kinds[s.what[t]];int mat=0;if(k.kind==SKIN){mat=1;}if(k.kind==METAL||k.kind==PAINT){mat=2;}if(k.kind==HAIR){mat=3;}
+        int a=s.tri[t*3];int b=s.tri[t*3+1];int c=s.tri[t*3+2];P3 pa=corner_at(s,a);P3 pb=corner_at(s,b);P3 pc=corner_at(s,c);P3 face=face_out(s,t);if(keep[t]==2&&dot3(face,p3((pa.x-v.eye.x)/4,(pa.y-v.eye.y)/4,(pa.z-v.eye.z)/4))>0){face=p3(-face.x,-face.y,-face.z);}P3 d=p3(-face.x,-face.y,-face.z);int side=m_max(m_len(p_sub(pb,pa)),m_max(m_len(p_sub(pc,pa)),m_len(p_sub(pc,pb))));
+        // Three corners and the middle: if the middle is not what the corners make it, cut to about two millimetres.
+        int cut=1;P3 mid=p3((pa.x+pb.x+pc.x)/3,(pa.y+pb.y+pc.y)/3,(pa.z+pb.z+pc.z)/3);int sum=0;int least=1<<30;int most=0;for(int e=0;e<3;e+=1){P3 o=pa;if(e==1){o=pb;}if(e==2){o=pc;}q.colour(t,p_mix(o,mid,1,16),d,40);int lum=byte_of(q.out_.r)+byte_of(q.out_.g)+byte_of(q.out_.b);least=m_min(least,lum);most=m_max(most,lum);sum+=lum;}
+        q.colour(t,mid,d,40);int here=byte_of(q.out_.r)+byte_of(q.out_.g)+byte_of(q.out_.b);if(m_abs(here*3-sum)>66||most-least>30){cut=m_clamp(side/44,1,6);}if(mat==3){cut=m_clamp(side/90,1,3);}
+        // Triangles that are not cut share their corners, one for each side they may be seen from.
+        if(cut==1){for(int e=0;e<3;e+=1){int c0=s.tri[t*3+e];P3 o=p3(s.nor[c0*3],s.nor[c0*3+1],s.nor[c0*3+2]);P3 sight=p3((pa.x-v.eye.x)/4,(pa.y-v.eye.y)/4,(pa.z-v.eye.z)/4);int back=0;if((mat!=1&&dot3(o,face)<0)||(mat==1&&dot3(o,sight)>0)){back=1;o=p3(-o.x,-o.y,-o.z);}if(given[c0*2+back]<0){given[c0*2+back]=m.corner.len()/7;P3 p=corner_at(s,c0);q.colour(t,p_mix(p,mid,1,24),d,30);corner_to(m,p,o,k.layer*12,mat,q.out_);}m.tri.push(given[c0*2+back]);}continue;}
+        // A cut triangle rounds differently from its neighbours along the edge they share, so it is backed by itself uncut, a little further in.
+        q.colour(t,mid,d,60);for(int e=0;e<3;e+=1){int c0=s.tri[t*3+e];P3 o=face;m.tri.push(m.corner.len()/7);corner_to(m,corner_at(s,c0),o,k.layer*12-14,mat,q.out_);}
+        int first=m.corner.len()/7;for(int i=0;i<=cut;i+=1){for(int j=0;j<=cut-i;j+=1){int wa=cut-i-j;P3 p=p3((pa.x*wa+pb.x*i+pc.x*j)/cut,(pa.y*wa+pb.y*i+pc.y*j)/cut,(pa.z*wa+pb.z*i+pc.z*j)/cut);q.colour(t,p_mix(p,mid,1,24),d,30);
+            P3 o=p_unit(p3((s.nor[a*3]*wa+s.nor[b*3]*i+s.nor[c*3]*j)/cut,(s.nor[a*3+1]*wa+s.nor[b*3+1]*i+s.nor[c*3+1]*j)/cut,(s.nor[a*3+2]*wa+s.nor[b*3+2]*i+s.nor[c*3+2]*j)/cut));if((mat!=1&&dot3(o,face)<0)||(mat==1&&dot3(o,p3((pa.x-v.eye.x)/4,(pa.y-v.eye.y)/4,(pa.z-v.eye.z)/4))>0)){o=p3(-o.x,-o.y,-o.z);}corner_to(m,p,o,k.layer*12,mat,q.out_);}}
+        int row=first;for(int i=0;i<cut;i+=1){int wide=cut-i+1;for(int j=0;j<cut-i;j+=1){
+            m.tri.push(row+j);m.tri.push(row+wide+j);m.tri.push(row+j+1);
+            if(j+1<cut-i){m.tri.push(row+wide+j);m.tri.push(row+wide+j+1);m.tri.push(row+j+1);}}row+=wide;}}
+    return m;
 }

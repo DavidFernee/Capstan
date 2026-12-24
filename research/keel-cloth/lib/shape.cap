@@ -8,7 +8,7 @@ export struct Hit { int x;int y;int z;int deep;int mx;int my;int mz; }   // whic
 const int PART=256;                              // within here, 256ths of a millimetre
 export const int TRUNK_ROWS=40;export const int TRUNK_LOW=8500;export const int TRUNK_STEP=195;export const int ROUND=64;       // tenths of a millimetre in the rest pose; directions round it
 export struct Shape {
-    List<int> now;List<int> next;List<int> cur;List<int> move;List<int> wide;List<int> arm;   // each rod: two ends, 256ths; radii; 1 for an arm, 2 for a head
+    List<int> now;List<int> next;List<int> cur;List<int> move;List<int> wide;List<int> arm;   // each rod: two ends, 256ths; radii; 1 for an arm, 2 for a head, 3 for a thing that is not part of them
     List<int> trunk;List<int> t0;List<int> t1;List<int> tc;List<int> tm;       // the trunk: how far the skin is from the middle, 256ths, by height and direction; and hip, chest, and the way to the left at each
     List<int> felt;                              // the same with whatever is already worn over the skin: what the next garment lies on
     int more_arm;int more_leg;                   // how much stouter sleeves and trouser legs already on make a limb, 256ths
@@ -51,7 +51,7 @@ export struct Shape {
     }
     // Start each hundredth of a second with bare skin, then let each garment, inside first, say how far out it comes. thick in 256ths.
     void sleeved(bool leg,int by){if(leg){self.more_leg+=by*PART;}else{self.more_arm+=by*PART;}}
-    int stouter(int k){if(self.arm[k]==1){return self.more_arm;}if(self.arm[k]==2){return 0;}return self.more_leg;}
+    int stouter(int k){if(self.arm[k]==1){return self.more_arm;}if(self.arm[k]>=2){return 0;}return self.more_leg;}
     void undress(){self.more_arm=0;self.more_leg=0;for(int i=0;i<self.trunk.len();i+=1){self.felt[i]=self.trunk[i];}}
     void feel(int x,int y,int z,int thick){
         List<int> c=self.t1;int px=x/256-c[0];int py=y/256-c[1];int pz=z/256-c[2];int ux=c[3]-c[0];int uy=c[4]-c[1];int uz=c[5]-c[2];int len=m_max(m_isqrt(ux*ux+uy*uy+uz*uz),1);int up=(px*ux+py*uy+pz*uz)/len;int rest=up*self.long_/len*10/PART+TRUNK_REST;if(rest<TRUNK_LOW||rest>=TRUNK_LOW+(TRUNK_ROWS-1)*TRUNK_STEP){return;}
