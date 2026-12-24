@@ -1,0 +1,61 @@
+// Keel sport: stadium. A whole ground from a short description of it: what is played there, its fence, its stands tier by tier, roofs, rooms, screens and lights.
+//
+//   Stadium a=stadium("Somewhere",g,laid_out(g),bowl(170000,143000));       the field first, then the fence round it
+//   a.tier_up(0,360,2600,1150,28,820,75,12);                                a tier over pieces 0 to 360 of the 720 round the fence: how far back, how high, rows, tread, C-value, entry row
+//   a.roof(HUNG,0,360,20000,54000,40000,35000,18000);   a.rooms(...);   a.outer(...);   a.screens(...);   a.lights(...);
+//   List<string> wrong=a.faults();                                          what could not be built or could not be seen from
+//   List<Soup> l=a.raise();    a.cameras()    a.fill(estate,640)            to draw, to film, and to fill
+//
+// Pieces start at the goal end where x is greatest and go round towards greatest z, the main cameras' side, at 180. Stands should begin and end at multiples of BAY.
+// The same numbers draw the stadium, seat it, place its cameras and find its faults, so that they cannot disagree.
+export const int HUNG=0;export const int TRUSSED=1;export const int SHELL=2;                         // roofs: by cables from masts; under trusses; one curved shell
+const int ROOMS=10;const int OUTER=11;const int BANK=12;const int SCREENS=13;const int LIGHTS=14;const int WALL=15;const int BAND=16;
+export struct Part { int kind;int from;int to;int in_;int back;int y0;int y1;int size;int rgb; }
+export struct Stadium { string name;Ground g;Turf t;Bowl b;List<Part> parts;List<string> say;List<int> ink;int concrete;int front;int fence;int rail;int pad;int band;int goal_high;int behind_high;int seats;int people;List<Station> cams;List<P3> hooks;
+    void part(int kind,int from,int to,int in_,int back,int y0,int y1,int size,int rgb){self.parts.push(new Part{kind:kind,from:from,to:to,in_:in_,back:back,y0:y0,y1:y1,size:size,rgb:rgb});}
+    // Gives which tier it is. entry: the row people come in at, or -1.
+    int tier_up(int from,int to,int back,int up,int rows,int run,int c,int entry){int near=self.near_(from,to);Tier t=tier(back,up,rows,run,turn_of(from),turn_of(to),near,c);self.b.add(t);int q=self.b.tiers.len()-1;if(entry>=0){self.b.gated(q,entry);}return q;}
+    // The least that play's edge is inside the fence along a stretch: the hardest place to see.
+    int near_(int from,int to){int long_=stretch_(from,to);int least=20000;for(int k=0;k<=long_;k+=30){least=m_min(least,margin_(self.g,self.b,from+k));}return m_max(least,500);}
+    void roof(int kind,int from,int to,int in_,int back,int y_in,int y_back,int size){self.part(kind,from,to,in_,back,y_in,y_back,size,0xC6CCD0);}         // size: the tallest mast; how deep the trusses; how much the shell rises
+    void painted(int rgb){self.parts[self.parts.len()-1].rgb=rgb;}
+    void rooms(int from,int to,int out_,int y0,int y1){self.part(ROOMS,from,to,out_,out_,y0,y1,0,0);}
+    void outer(int from,int to,int out_,int in_,int top){self.part(OUTER,from,to,in_,out_,0,top,0,0xD5D8D8);}
+    void bank(int from,int to,int in_,int back,int high){self.part(BANK,from,to,in_,back,0,high,0,0x4C7A33);}
+    void screens(int piece,int out_,int y,int wide,int high){self.part(SCREENS,piece,piece,out_,out_,y,high,wide,0);}
+    void lights(int first,int many,int out_,int high){self.part(LIGHTS,first,many,out_,out_,0,high,0,0);}
+    void wall(int from,int to,int out_,int y0,int y1){self.part(WALL,from,to,out_,out_,y0,y1,0,0x8E8C87);}
+    // Words along the front of a tier.
+    void banded(int q){Tier t=self.b.tiers[q];self.part(BAND,piece_of(t.from),piece_of(t.to),t.back-390,0,t.up-600,t.up+350,18,0);}
+    void words(string w,int rgb){self.say.push(w);self.ink.push(rgb);}
+    List<Station> cameras(){if(self.cams.len()==0){if(self.g.square){self.cams=pitch_stations(self.g,self.b);}else{self.cams=stations(self.g,self.b);}}return self.cams;}
+    int high_at_(int i,int out_){int y=-1;for(int q=0;q<self.b.tiers.len();q+=1){Tier t=self.b.tiers[q];if(self.b.has(t,i)&&out_>=t.back&&out_<t.back+t.rows*t.run){y=m_max(y,t.level[(out_-t.back)/t.run]);}}return y;}
+    // What is wrong with it, in words: nothing, if it could stand and be sat in.
+    List<string> faults(){List<string> l=new List<string>();for(int q=0;q<self.b.tiers.len();q+=1){Tier t=self.b.tiers[q];if(t.least_c<30){l.push($"tier {q}: somebody sees over the head in front by only {t.least_c} mm");}
+            for(int p=0;p<self.b.tiers.len();p+=1){Tier u=self.b.tiers[p];if(p==q||u.back<=t.back||!self.meet_(t,u)){continue;}for(int r=0;r<t.rows;r+=1){int o=t.back+r*t.run;if(o>=u.back&&t.level[r]+2100>u.up-900){l.push($"tier {q}, row {r}: under tier {p} with no room to stand");r=t.rows;}}}}
+        for(int k=0;k<self.parts.len();k+=1){Part p=self.parts[k];if(p.kind>SHELL){continue;}int long_=stretch_(p.from,p.to);int worst=99999;for(int j=0;j<long_;j+=BAY){for(int o=p.in_;o<p.back;o+=800){int y=self.high_at_(p.from+j,o);if(y>=0){worst=m_min(worst,p.y0+(p.y1-p.y0)*(o-p.in_)/(p.back-p.in_)-y);}}}if(worst<2300){l.push($"a roof is only {worst} mm over somebody's feet");}}
+        // From the back row to the far side of play, under every roof's edge and over every tier's front.
+        for(int q=0;q<self.b.tiers.len();q+=1){Tier t=self.b.tiers[q];int o=t.back+(t.rows-1)*t.run;int eye_=t.level[t.rows-1]+EYE_UP;int i=piece_of(t.from)+BAY;for(int k=0;k<self.parts.len();k+=1){Part p=self.parts[k];if(p.kind<=SHELL&&round_from(i,p.from,p.to)&&p.in_<o&&p.y0<eye_){l.push($"tier {q}: the roof's edge comes below the eyes of the back row");}}
+            for(int p=0;p<self.b.tiers.len();p+=1){Tier u=self.b.tiers[p];if(u.back<o&&u.back>t.back&&self.meet_(t,u)&&u.up-900<eye_){l.push($"tier {q}: the back row looks into the front of tier {p}");}}}
+        return l;}
+    bool meet_(Tier a,Tier c){for(int i=0;i<WAY;i+=BAY){if(self.b.has(a,i)&&self.b.has(c,i)){return true;}}return false;}
+    // How many of its seats have roof over them, in a thousand: call after fill().
+    int covered(){int all_=0;int dry=0;for(int q=0;q<self.b.tiers.len();q+=1){Tier t=self.b.tiers[q];for(int i=0;i<WAY;i+=BAY/2){if(!self.b.has(t,i)){continue;}for(int r=0;r<t.rows;r+=1){int o=t.back+r*t.run;P3 w=p_sub(self.b.at_(i+1,o,0),self.b.at_(i,o,0));int n=m_len(w);all_+=n;bool under=false;for(int k=0;k<self.parts.len();k+=1){Part p=self.parts[k];if(p.kind<=SHELL&&round_from(i,p.from,p.to)&&o>=p.in_&&o<p.back){under=true;}}if(under){dry+=n;}}}}return dry*1000/m_max(all_,1);}
+    List<Soup> raise(){Soup s=soup();Soup o=soup();Bowl b=self.b;b.build(s,self.concrete,self.front);b.fence(s,self.fence,self.rail);
+        for(int k=0;k<self.parts.len();k+=1){Part p=self.parts[k];
+            if(p.kind==HUNG){hung_roof(b,o,p.from,p.to,p.in_,p.back,p.y0,p.y1,15,p.size);}else if(p.kind==TRUSSED){trussed_roof(b,o,p.from,p.to,p.in_,p.back,p.y0,p.y1,12,p.size);}else if(p.kind==SHELL){shell_roof(b,o,p.from,p.to,p.in_,p.back,p.y0,p.y1,p.size,p.rgb);}
+            else if(p.kind==ROOMS){suites(b,o,p.from,p.to,p.in_,p.y0,p.y1);}else if(p.kind==OUTER){facade(b,o,p.from,p.to,p.back,p.in_,p.y1,p.rgb);}else if(p.kind==BANK){mound(b,o,p.from,p.to,p.in_,p.back,p.y1,p.rgb);}
+            else if(p.kind==WALL){int long_=stretch_(p.from,p.to);for(int j=0;j<long_;j+=1){b.strip(o,CONCRETE,p.rgb,p.from+j,p.in_,p.y0,p.in_,p.y1);}}
+            else if(p.kind==BAND&&self.say.len()>0){ribbon(b,o,p.from,p.to,p.in_,p.y0,p.y1,self.say,self.ink,self.band,p.size);}
+            else if(p.kind==SCREENS){P3 n=b.out(b.turn_(p.from));screen(o,b.at_(p.from,p.in_,p.y0),p3(-n.x,0,-n.z),p.size,p.y1);}
+            else if(p.kind==LIGHTS){for(int j=0;j<p.to;j+=1){int i=p.from+j*WAY/p.to;P3 a=b.at_(i,p.in_,0);P3 n=b.out(b.turn_(i));light_tower(o,a,p3(-n.x,0,-n.z),p.y1,11500*p.y1/75000,14000*p.y1/75000,2100*p.y1/75000,1000*p.y1/75000,171);if(p.to==4||(j!=1&&j!=4)){self.hooks.push(p_add(a,0,p.y1*8/10,0));}}}}
+        if(self.say.len()>0){ribbon(b,o,0,0,-240,90,960,self.say,self.ink,self.band,12);}if(self.g.square){goals(o,self.g);}else{posts(o,self.g,self.goal_high,self.behind_high,self.pad);int z=-self.g.wide/2-800;for(int side=-1;side<=1;side+=2){shelter(o,m_min(side*8600,side*17400),m_max(side*8600,side*17400),z,self.pad);}}
+        rigging(o,self.g,b,self.cameras(),self.hooks);List<Soup> l=new List<Soup>();l.push(s);l.push(o);return l;}
+    // Every seat, and so many of each thousand in the lower rows taken, fewer the higher the tier.
+    void fill(Estate e,int most){int empty=e.kind_of(tip_up());List<int> who=new List<int>();for(int i=0;i<12;i+=1){who.push(e.kind_of(spectator(i)));}List<int> full=new List<int>();for(int q=0;q<self.b.tiers.len();q+=1){full.push(m_clamp(most*(1000-self.b.tiers[q].up*2/100)/1000,most*3/10,most));}self.seats=self.b.seat(e,empty,who,full);}
+    int count(){self.cameras();self.seats=self.b.seat(estate(),-1,new List<int>(),new List<int>());return self.seats;}
+}
+int turn_of(int piece){if(piece==WAY){return 4096;}return (((piece%WAY)+WAY)%WAY*4096+WAY-1)/WAY;}
+int piece_of(int turn){return turn*WAY/4096;}
+int stretch_(int from,int to){int n=((to-from)%WAY+WAY)%WAY;if(n==0){return WAY;}return n;}
+export Stadium stadium(string name,Ground g,Turf t,Bowl b){return new Stadium{name:name,g:g,t:t,b:b,parts:new List<Part>(),say:new List<string>(),ink:new List<int>(),concrete:0xB4B2AC,front:0x8D969C,fence:0x24457E,rail:0xE9ECEE,pad:0x24457E,band:0x0A1634,goal_high:12000,behind_high:8000,seats:0,people:0,cams:new List<Station>(),hooks:new List<P3>()};}

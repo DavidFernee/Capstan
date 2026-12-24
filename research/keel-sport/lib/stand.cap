@@ -1,0 +1,66 @@
+// Keel sport: stand. What turns rows of seats into a stadium: roofs hung from masts or carried on trusses, glass-fronted rooms, lit ribbons, the outside, benches.
+//
+//   hung_roof(bowl,soup,from,to,28000,66000,52000,46000,15,20000);       a deck of metal and glass on box rafters, stayed by cables from masts
+//   suites(bowl,soup,from,to,41000,22000,25500);   ribbon(...);   screen(...);   facade(...);   shelter(...);
+//
+// Pieces are the bowl's, WAY to the whole oval. Heights and distances from the fence in mm.
+const int STEEL_WHITE=0xE4E8EA;const int DECK_TOP=0xC6CCD0;const int DECK_UNDER=0xE2E5E5;const int CABLE=0x6F767B;
+export bool round_from(int i,int from,int to){int k=((i%WAY)+WAY)%WAY;if(from<=to){return k>=from&&k<to;}return k>=from||k<to;}
+// A square beam from place to place: wide across, deep at each end, its top edge through a and b.
+export void girder(Soup s,int rgb,P3 a,P3 b,int half,int deep_a,int deep_b){P3 d=p_unit(p3(b.x-a.x,0,b.z-a.z));int x=-d.z*half/16384;int z=d.x*half/16384;P3 a0=p_add(a,-x,0,-z);P3 a1=p_add(a,x,0,z);P3 b0=p_add(b,-x,0,-z);P3 b1=p_add(b,x,0,z);P3 a2=p_add(a0,0,-deep_a,0);P3 a3=p_add(a1,0,-deep_a,0);P3 b2=p_add(b0,0,-deep_b,0);P3 b3=p_add(b1,0,-deep_b,0);
+    quad(s,0,PAINT,rgb,a0,a1,b1,b0,0,0,9,9);quad(s,0,PAINT,rgb,a2,a3,b3,b2,0,0,9,9);quad(s,0,PAINT,rgb,a0,b0,b2,a2,0,0,9,9);quad(s,0,PAINT,rgb,a1,b1,b3,a3,0,0,9,9);quad(s,0,PAINT,rgb,a0,a1,a3,a2,0,0,9,9);quad(s,0,PAINT,rgb,b0,b1,b3,b2,0,0,9,9);}
+int part_(int a,int b,int i,int n){return a+(b-a)*i/n;}
+// in_, back: from the fence to the roof's front and back edges; y_in, y_back: how high each is; every: pieces from rafter to rafter; mast: how high the tallest
+// mast stands over the roof, those near the ends of the stand less. The front three tenths is glass.
+export void hung_roof(Bowl b,Soup s,int from,int to,int in_,int back,int y_in,int y_back,int every,int mast){
+    int long_=((to-from)%WAY+WAY)%WAY;if(long_==0){long_=WAY;}int glass=in_+(back-in_)*3/10;int yg=part_(y_in,y_back,3,10);
+    for(int k=0;k<long_;k+=1){int i=from+k;for(int q=0;q<3;q+=1){b.strip(s,PAINT,shade_by(DECK_TOP,90+dice(k/3,q+50)*12/1023),i,part_(glass,back,q,3),part_(yg,y_back,q,3)+260,part_(glass,back,q+1,3),part_(yg,y_back,q+1,3)+260);}b.strip(s,PAINT,DECK_UNDER,i,glass,yg,back,y_back);b.strip(s,PAINT,DECK_UNDER,i,glass,yg,glass,yg+260);b.strip(s,PAINT,DECK_UNDER,i,back,y_back-900,back,y_back+260);
+        b.strip(s,CLEAR,0xFFFFFF,i,in_,y_in+120,glass,yg+120);for(int q=0;q<=3;q+=1){int o=part_(in_,glass,q,3);int y=part_(y_in,yg,q,3);tube(s,PAINT,STEEL_WHITE,b.at_(i,o,y+60),b.at_(i+1,o,y+60),55,55,4,false);}
+        for(int q=1;q<9;q+=1){int o=part_(glass,back,q,9);int y=part_(yg,y_back,q,9);tube(s,PAINT,0xCFD4D6,b.at_(i,o,y-90),b.at_(i+1,o,y-90),70,70,4,false);}
+        if(k%3==0){tube(s,PAINT,STEEL_WHITE,b.at_(i,in_,y_in+60),b.at_(i,glass,yg+60),40,40,4,false);}
+        // The hoop along the front edge, 600 mm square.
+        P3 a=b.at_(i,in_-300,y_in+300);P3 c=b.at_(i+1,in_-300,y_in+300);girder(s,STEEL_WHITE,a,c,300,600,600);}
+    for(int k=0;k<=long_;k+=every){int i=from+k;P3 tip=b.at_(i,in_,y_in);P3 tail=b.at_(i,back+1500,y_back-60);int o=part_(in_,back,62,100);int y=part_(y_in,y_back,62,100);P3 mid=b.at_(i,o,y-120);girder(s,STEEL_WHITE,tip,mid,190,450,1100);girder(s,STEEL_WHITE,mid,tail,190,1100,800);
+        // A mast leaning back a little; stays forward to three places on the rafter and one down to its tail.
+        int up=mast*(650+350*m_sin(m_clamp(k*2048/long_,0,2048))/16384)/1000;P3 foot=b.at_(i,o,y+200);P3 top=b.at_(i,o+up*14/100,y+up);P3 belly=p_mix(foot,top,4,10);tube(s,PAINT,STEEL_WHITE,foot,belly,230,330,12,false);tube(s,PAINT,STEEL_WHITE,belly,top,330,130,12,true);
+        for(int q=0;q<3;q+=1){int at_=part_(in_,o,q*30+4,100);P3 e=b.at_(i,at_,part_(y_in,y_back,(at_-in_)*100/(back-in_),100)+260);tube(s,METAL,CABLE,p_mix(foot,top,100-q*7,100),e,48,48,6,false);}
+        tube(s,METAL,CABLE,top,tail,60,60,6,false);tube(s,PAINT,STEEL_WHITE,tail,b.at_(i,back+1500,y_back-9000),230,230,10,false);}}
+// A deck hung under steel trusses that stand above it and reach forward from the back of the stand. Lamps along its front edge.
+export void trussed_roof(Bowl b,Soup s,int from,int to,int in_,int back,int y_in,int y_back,int every,int tall){
+    int long_=((to-from)%WAY+WAY)%WAY;if(long_==0){long_=WAY;}for(int k=0;k<long_;k+=1){int i=from+k;for(int q=0;q<3;q+=1){b.strip(s,PAINT,shade_by(DECK_TOP,90+dice(k/3,q+50)*12/1023),i,part_(in_,back,q,3),part_(y_in,y_back,q,3)+300,part_(in_,back,q+1,3),part_(y_in,y_back,q+1,3)+300);}b.strip(s,PAINT,DECK_UNDER,i,in_,y_in,back,y_back);b.strip(s,PAINT,STEEL_WHITE,i,in_,y_in-350,in_,y_in+650);b.strip(s,PAINT,DECK_UNDER,i,back,y_back-900,back,y_back+300);
+        for(int q=1;q<10;q+=1){int o=part_(in_,back,q,10);tube(s,PAINT,0xCFD4D6,b.at_(i,o,part_(y_in,y_back,q,10)-90),b.at_(i+1,o,part_(y_in,y_back,q,10)-90),75,75,4,false);}
+        if(k%6==3){P3 l=b.at_(i,in_-420,y_in-150);P3 n=b.out(b.turn_(i));P3 e=p_add(l,-n.x*260/16384,-260,-n.z*260/16384);tube(s,METAL,0x40464A,l,e,300,340,10,true);}}
+    for(int k=0;k<=long_;k+=every){int i=from+k;int bays=9;for(int q=0;q<bays;q+=1){int o0=part_(in_,back,q,bays);int o1=part_(in_,back,q+1,bays);int y0=part_(y_in,y_back,q,bays)+330;int y1=part_(y_in,y_back,q+1,bays)+330;int h0=300+(tall-300)*q/bays;int h1=300+(tall-300)*(q+1)/bays;
+            for(int side=-1;side<=1;side+=2){P3 a=b.beside(i,o0,y0,side*700);P3 c=b.beside(i,o1,y1,side*700);tube(s,PAINT,STEEL_WHITE,a,c,105,105,8,false);tube(s,PAINT,STEEL_WHITE,a,b.at_(i,o1,y1+h1),62,62,6,false);tube(s,PAINT,STEEL_WHITE,c,b.at_(i,o1,y1+h1),62,62,6,false);}
+            tube(s,PAINT,STEEL_WHITE,b.at_(i,o0,y0+h0),b.at_(i,o1,y1+h1),125,125,8,false);}
+        P3 e=b.at_(i,back,y_back+330+tall);tube(s,PAINT,STEEL_WHITE,e,b.at_(i,back+4200,y_back-9000),150,150,8,false);tube(s,PAINT,STEEL_WHITE,b.at_(i,back,y_back+300),b.at_(i,back,y_back-9000),230,230,10,false);}}
+// Rooms looking out through glass: a floor's edge above and below, a rail, and a post every so often.
+export void suites(Bowl b,Soup s,int from,int to,int out_,int y0,int y1){int long_=((to-from)%WAY+WAY)%WAY;if(long_==0){long_=WAY;}for(int k=0;k<long_;k+=1){int i=from+k;b.strip(s,PANE,0xFFFFFF,i,out_,y0+150,out_,y1-250);b.strip(s,PAINT,0xD9DCDD,i,out_-60,y1-250,out_-60,y1+50);b.strip(s,PAINT,0x3A4046,i,out_-60,y0,out_-60,y0+150);
+        if(k%3==0){girder(s,0x3A4046,b.at_(i,out_-90,y1-250),b.at_(i,out_-20,y1-250),35,y1-y0-400,y1-y0-400);}if(k%BAY==0){girder(s,0xD9DCDD,b.at_(i,out_-420,y1-100),b.at_(i,out_-20,y1-100),130,y1-y0-100,y1-y0-100);}}}
+// A lit band along the front of a tier, with words on it every so often. t reads left to right as the field sees it.
+export void ribbon(Bowl b,Soup s,int from,int to,int out_,int y0,int y1,List<string> words,List<int> rgb,int ground_,int every){
+    int long_=((to-from)%WAY+WAY)%WAY;if(long_==0){long_=WAY;}int n_=0;for(int k=0;k<long_;k+=1){int i=from+k;b.strip(s,GLOWING,ground_,i,out_,y0,out_,y1);b.strip(s,PAINT,0x2A2E33,i,out_-25,y1,out_+90,y1);b.strip(s,PAINT,0x2A2E33,i,out_-25,y0,out_+90,y0);
+        if(k%every==every/2){P3 n=b.out(b.turn_(i));P3 in_=p3(-n.x,0,-n.z);lamps(s,b.at_(i,out_-20,(y0+y1)/2),p3(in_.z,0,-in_.x),in_,words[n_%words.len()],(y1-y0)*12/100,rgb[n_%rgb.len()]);n_+=1;}}}
+// A big screen in a frame, showing whatever the wardrobe's picture is. n: the level way it looks. Left on the picture is left to somebody on the field.
+export void screen(Soup s,P3 o,P3 n,int wide,int high){P3 t=p3(n.z,0,-n.x);int w=wide/2;int h=high/2;P3 a=p_add(o,-t.x*w/16384,h,-t.z*w/16384);P3 b=p_add(o,t.x*w/16384,h,t.z*w/16384);quad(s,0,SHOWING,0,a,b,p_add(b,0,-high,0),p_add(a,0,-high,0),0,0,65535,65535);
+    int f=700;P3 k=p3(-n.x*60/16384,0,-n.z*60/16384);P3 c=p_add(o,-n.x*1500/16384,0,-n.z*1500/16384);for(int side=0;side<2;side+=1){P3 m=k;if(side==1){m=p_sub(c,o);}P3 a1=p_add(a,m.x-t.x*f/16384,f,m.z-t.z*f/16384);P3 b1=p_add(b,m.x+t.x*f/16384,f,m.z+t.z*f/16384);quad(s,0,PAINT,0x23272B,a1,b1,p_add(b1,0,-high-f*2,0),p_add(a1,0,-high-f*2,0),0,0,9,9);}
+    P3 a2=p_add(a,-t.x*f/16384,f,-t.z*f/16384);P3 b2=p_add(b,t.x*f/16384,f,t.z*f/16384);P3 d=p_sub(c,o);int down=-high-f*2;quad(s,0,PAINT,0x3A3F44,a2,b2,p_add(b2,d.x,0,d.z),p_add(a2,d.x,0,d.z),0,0,9,9);quad(s,0,PAINT,0x23272B,p_add(a2,0,down,0),p_add(b2,0,down,0),p_add(b2,d.x,down,d.z),p_add(a2,d.x,down,d.z),0,0,9,9);
+    quad(s,0,PAINT,0x3A3F44,a2,p_add(a2,d.x,0,d.z),p_add(a2,d.x,down,d.z),p_add(a2,0,down,0),0,0,9,9);quad(s,0,PAINT,0x3A3F44,b2,p_add(b2,d.x,0,d.z),p_add(b2,d.x,down,d.z),p_add(b2,0,down,0),0,0,9,9);}
+// The outside: floors of glass between slabs and fins, behind the top row, and what closes the gap to it.
+export void facade(Bowl b,Soup s,int from,int to,int out_,int in_,int top,int rgb){int long_=((to-from)%WAY+WAY)%WAY;if(long_==0){long_=WAY;}int floors=m_max(top/4600,1);for(int k=0;k<long_;k+=1){int i=from+k;b.strip(s,CONCRETE,0xA9A8A3,i,in_,top,out_,top);
+        for(int f=0;f<floors;f+=1){int y=top*f/floors;int y1=top*(f+1)/floors;b.strip(s,PANE,0xFFFFFF,i,out_,y,out_,y1-650);b.strip(s,PAINT,rgb,i,out_+500,y1-650,out_+500,y1);b.strip(s,PAINT,rgb,i,out_,y1-650,out_+500,y1-650);b.strip(s,PAINT,rgb,i,out_,y1,out_+500,y1);}if(k%6==0){girder(s,rgb,b.at_(i,out_,top),b.at_(i,out_+900,top),110,top,top);}}}
+// A shelter for a bench: a row of seats under a clear back and roof, between x0 and x1, its open side facing +z from z.
+export void shelter(Soup s,int x0,int x1,int z,int rgb){int deep=1500;int high=2150;for(int k=0;k<=4;k+=1){int x=part_(x0,x1,k,4);tube(s,METAL,0x3A4046,p3(x,0,z-deep),p3(x,high-250,z-deep),35,35,8,false);tube(s,METAL,0x3A4046,p3(x,high-250,z-deep),p3(x,high,z-300),35,35,8,false);}
+    quad(s,0,CLEAR,0xFFFFFF,p3(x0,150,z-deep),p3(x1,150,z-deep),p3(x1,high-250,z-deep),p3(x0,high-250,z-deep),0,0,9,9);quad(s,0,CLEAR,0xFFFFFF,p3(x0,high-250,z-deep),p3(x1,high-250,z-deep),p3(x1,high,z-300),p3(x0,high,z-300),0,0,9,9);box(s,PAINT,0x4B5156,p3((x0+x1)/2,60,z-deep/2),(x1-x0)/2,60,deep/2);
+    int n=(x1-x0)/620;for(int k=0;k<n;k+=1){int x=part_(x0,x1,k*2+1,n*2);box(s,PAINT,rgb,p3(x,470,z-deep+520),240,45,230);box(s,PAINT,rgb,p3(x,800,z-deep+270),240,300,40);box(s,METAL,0x40464A,p3(x,270,z-deep+500),40,150,40);}}
+// Trees about the park: kinds of gum, each stood many times, none nearer the fence than from.
+export int park(Estate e,Bowl b,int many,int from,int to){List<int> k=new List<int>();for(int i=0;i<5;i+=1){Soup s=soup();gum_tree(s,p3(0,-100,0),13000+i*1500,i*7+3,26,30);k.push(e.kind_of(s));}for(int i=0;i<many;i+=1){int r=from+(to-from)*dice(i,61)/1023;e.put_at(k[i%5],b.at_(dice(i,62)*WAY/1024+i%3,r,0),dice(i,63)*4,1,i);}return many;}
+// A single shell over a stand, highest in its middle: rise is how much higher that is than its ends. It reaches furthest forward in the middle too. A lattice of steel shows beneath.
+export void shell_roof(Bowl b,Soup s,int from,int to,int in_,int back,int y_in,int y_back,int rise,int rgb){int long_=((to-from)%WAY+WAY)%WAY;int n=8;
+    for(int k=0;k<long_;k+=1){for(int q=0;q<n;q+=1){P3 a=shell_at_(b,from,long_,k,q,n,in_,back,y_in,y_back,rise);P3 c=shell_at_(b,from,long_,k+1,q,n,in_,back,y_in,y_back,rise);P3 d=shell_at_(b,from,long_,k+1,q+1,n,in_,back,y_in,y_back,rise);P3 e=shell_at_(b,from,long_,k,q+1,n,in_,back,y_in,y_back,rise);
+            quad(s,0,PAINT,shade_by(rgb,94+dice(k/6,q+80)*8/1023),p_add(a,0,300,0),p_add(c,0,300,0),p_add(d,0,300,0),p_add(e,0,300,0),0,0,9,9);quad(s,0,PAINT,DECK_UNDER,a,c,d,e,0,0,9,9);
+            if(k%6==0){P3 f=shell_at_(b,from,long_,k+6,q+1,n,in_,back,y_in,y_back,rise);P3 g=shell_at_(b,from,long_,k+6,q,n,in_,back,y_in,y_back,rise);tube(s,PAINT,STEEL_WHITE,p_add(a,0,-260,0),p_add(f,0,-260,0),130,130,6,false);tube(s,PAINT,STEEL_WHITE,p_add(g,0,-260,0),p_add(e,0,-260,0),130,130,6,false);}}
+        P3 u=shell_at_(b,from,long_,k,0,n,in_,back,y_in,y_back,rise);P3 v=shell_at_(b,from,long_,k+1,0,n,in_,back,y_in,y_back,rise);girder(s,STEEL_WHITE,p_add(u,0,450,0),p_add(v,0,450,0),350,900,900);P3 w=shell_at_(b,from,long_,k,n,n,in_,back,y_in,y_back,rise);if(k%12==0){tube(s,PAINT,STEEL_WHITE,w,p3(w.x,w.y-9000-rise,w.z),220,220,10,false);}}}
+P3 shell_at_(Bowl b,int from,int long_,int k,int q,int n,int in_,int back,int y_in,int y_back,int rise){k=m_min(k,long_);int m=m_sin(k*2048/long_);int reach=m_isqrt(m*16384);int o=back-(back-in_)*(4000+reach*12384/16384)/16384*(n-q)/n;return b.at_(from+k,o,part_(y_in,y_back,q,n)+rise*m/16384*(12+m_abs(q*2-n)*-4/n)/12);}
+// A grassed bank to sit on, with a path along its top.
+export void mound(Bowl b,Soup s,int from,int to,int in_,int back,int high,int rgb){int long_=((to-from)%WAY+WAY)%WAY;for(int k=0;k<long_;k+=1){int i=from+k;int last=0;for(int q=0;q<6;q+=1){int h=high*(q+1)/6;b.strip(s,DECKING,shade_by(rgb,96+dice(k,q)*8/1023),i,part_(in_,back,q,6),last,part_(in_,back,q+1,6),h);last=h;}b.strip(s,CONCRETE,0xB4B2AC,i,back,high,back+6000,high);b.strip(s,DECKING,rgb,i,back+6000,high,back+14000,0);}}

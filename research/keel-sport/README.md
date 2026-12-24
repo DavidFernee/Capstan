@@ -11,22 +11,38 @@ Grounds, grandstands, balls and players for field sports, beginning with Austral
 | Library | What it does |
 |---|---|
 | `lib/oval` | A ground's lines and posts from the Laws of Australian Football 2026, Law 3; where sixteen a side stand at a centre ball-up, and whether that is lawful |
-| `lib/bowl` | A stadium round an oval, tier by tier. The height of each row is worked out from whether people can see over the row in front. Seats, spectators, roofs, fence, light towers, a scoreboard |
+| `lib/stadium` | **A whole ground from a short description**: tiers, roofs, rooms, screens, lights, a grassed bank. It draws it, counts its seats, says how many are under cover, places its cameras, and reports what is wrong with the design |
+| `lib/bowl` | The rows themselves, round an oval or a rectangle with round corners. The height of each is worked out from whether people can see over the row in front. Stairs, ways in, seats, spectators, fence, light towers |
+| `lib/stand` | Roofs hung by cables from masts, carried on trusses, or in one shell; glass-fronted rooms; lit ribbons; big screens that show a picture; the outside; benches; a park |
+| `lib/cameras` | Where the cameras stand at a big match, 28 of them, worked out for any ground from Free TV Australia's OP-33; the decks, crane, rail and cables that hold them |
+| `lib/pitch` | A rectangular pitch and its goals, from Law 1 of the IFAB's Laws of the Game |
+| `lib/showground` | An invented ground, to show how one is described |
 | `lib/ball` | A football from its two circumferences, and its flight with drag |
 | `lib/play`, `lib/player` | What a footballer's body does (ready, run, drop punt, mark), and somebody in close-fitting kit doing it |
 | `lib/drill` | Kick to kick, for as long as you like, at any moment asked for |
 | `lib/scenes` | A film of a still place with many things moving in it: only what moves is traced again. The idea is #1249's |
+
+## Describing a ground
+
+```
+Stadium a=stadium("The Show Ground",g,laid_out(g),bowl(170000,143000));      the field, then the fence round it
+a.tier_up(0,360,2600,1150,28,820,75,12);                                      a tier over half the way round: how far back, how high, rows, tread, C-value, entry row
+a.roof(HUNG,0,360,20000,54000,40000,35000,18000);  a.lights(90,4,62000,48000);
+List<string> wrong=a.faults();   a.count();   a.covered();   a.cameras();   a.raise();
+```
+
+`faults()` finds heads through a roof, a tier with no room to stand beneath it, rows that cannot see over the row in front, and a back row that looks into the tier above. An empty list does not mean that a building would stand up: nothing here is structural engineering.
 
 **Added to the digital twins' libraries, for everybody:**
 
 | | |
 |---|---|
 | `land/turf` | A mown field whose lines are rules and not pictures |
-| `land/sward` | Grass that is really there: some 330 million blades on a full-sized ground, kept as seven pieces |
-| `render/kit` | Colours by rule: kits with numbers, seats, crowds, blades, leather |
+| `land/sward` | Grass that is really there: some 300 million blades on a full-sized ground, kept as seven pieces that thin out where they overlap, so that no seam shows |
+| `render/kit` | Colours by rule: kits with numbers, seats, crowds, blades, leather, and lit screens that show a picture |
 | `render/estate` | Things turned by any angle, kept as fine as a sixteenth of a millimetre, and moved from frame to frame |
 | `render/tree` | `refit`: something that moves or bends keeps its search tree |
-| `render/path` | A lens with a width and a focus; level ground found by one division; a window of a picture |
+| `render/path` | Light through a blade of grass from behind; distant grass cleaned of its grain; lit things in the still scene as well as in what is stood in it; a lens with a width and a focus; level ground found by one division; a window of a picture |
 | `science/roots` | Moved out of `render/light`, so that a program can have it without the quick renderer |
 
 The struct `Fabric` in `buildings/fabric` is now `Facing`: Keel cloth has a `Fabric` too, and the two could not be in one program.
@@ -38,9 +54,9 @@ The struct `Fabric` in `buildings/fabric` is now `Facing`: Keel cloth has a `Fab
 
 ## Checked
 
-`research/keel-sport/check.sh`: 35 checks, all passing on native x86-64. The digital twins' own drawing, building, vehicle, aircraft and heritage checks (173) also still pass with the changes above. Among them: chalk where the Laws put it; unlawful starts refused; flight without air against the textbook answer; boot and hands at the ball when it is kicked and caught; every seat counted against the length of its row; rays on turned things against the same triangles written out.
+`research/keel-sport/check.sh`: 59 checks, all passing on native x86-64. The digital twins' own drawing, building, vehicle, aircraft and heritage checks (173) also still pass with the changes above. Among them: chalk where the Laws put it; unlawful starts refused; flight without air against the textbook answer; boot and hands at the ball when it is kicked and caught; every seat counted against the length of its row; rays on turned things against the same triangles written out.
 
-They found three faults, now mended: lines faded twice too fast from far off, a marked ball hung in the air for most of a second, and (from the same sums) upper tiers whose people could not see over one another.
+They found three faults, now mended: lines faded twice too fast from far off, a marked ball hung in the air for most of a second, upper tiers whose people could not see over one another, grass twice as thick along every seam, a camera whose zoom missed by one part in twenty, and a penalty spot with a hole in it.
 
 ## Limits
 
@@ -48,5 +64,7 @@ They found three faults, now mended: lines faded twice too fast from far off, a 
 - **Kit is laid on the body and does not hang or flap.** Small folds are painted.
 - **Not live.** A frame takes seconds to minutes. Through the C back end it is about three times as fast as native code.
 - Hands stay half closed. Hair is in solid locks. Spectators are plain, sit still, and are meant to be seen from 50 m or more.
+- **Cameras:** OP-33 gives heights for the main deck, the reverse and those behind the goals. Where the others stand, and how wide every lens is, are supposed.
+- **Stadiums:** daylight only: the light towers are not lit. The sun comes through a glass roof undimmed. A roof that opens is drawn open, and its opening follows the oval.
 - Players do not tackle, contest or think: this is a drill, not a match.
 - Nothing is proved in HOL, none of this is in CI, and the repository's full suite was not run.

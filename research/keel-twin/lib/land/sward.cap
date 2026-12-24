@@ -12,7 +12,10 @@ export const int BLADES=PIECE_ACROSS*PIECE_ACROSS;                     // to a p
 const int KINDS_OF_TURF=7;
 Scene metre_of_grass(int seed,int tall){
     Scene s=no_scene_();int col=(BLADE<<24)|0x30A050;int side=PIECE_SIDE*16;
-    for(int i=0;i<BLADES;i+=1){int h=seed*BLADES+i;int cell=side/PIECE_ACROSS;int x=(i%PIECE_ACROSS)*cell+dice(h,1)*cell*14/10/1024-side/2;int z=(i/PIECE_ACROSS)*cell+dice(h,3)*cell*14/10/1024-side/2;int high=tall*16*(620+dice(h,5)*480/1023)/1000;int a=dice(h,6)*4;int w=16*(17+dice(h,7)*13/1023)/10;
+    for(int i=0;i<BLADES;i+=1){int h=seed*BLADES+i;int cell=side/PIECE_ACROSS;int x=(i%PIECE_ACROSS)*cell+dice(h,1)*cell*14/10/1024-side/2;int z=(i/PIECE_ACROSS)*cell+dice(h,3)*cell*14/10/1024-side/2;
+        // Pieces overlap by what they have over a metre. There each grows thinner towards its edge, so that two together are as thick as one: otherwise every seam would show as a line. A tenth more than the overlap, because turned pieces reach past their own square: found by measuring.
+        int edge=side/2-m_max(m_abs(x),m_abs(z));int lap=(PIECE_SIDE-1000)*16*11/10;if(edge<lap&&dice(h,12)*lap/1024>edge){continue;}
+        int high=tall*16*(620+dice(h,5)*480/1023)/1000;int a=dice(h,6)*4;int w=16*(17+dice(h,7)*13/1023)/10;
         // Laid towards +x by the mower, and every way by itself.
         int lx=high*(330+(dice(h,8)-512)*600/512)/1000;int lz=high*(dice(h,9)-512)*560/512/1000;int ux=w*m_cos(a)/16384;int uz=w*m_sin(a)/16384;int b=s.pos.len()/3;
         put3_(s,x-ux,-60,z-uz);put3_(s,x+ux,-60,z+uz);put3_(s,x+lx*40/100+ux*8/10,high*66/100,z+lz*40/100+uz*8/10);put3_(s,x+lx*40/100-ux*8/10,high*66/100,z+lz*40/100-uz*8/10);put3_(s,x+lx,high-m_abs(lx)/5,z+lz);

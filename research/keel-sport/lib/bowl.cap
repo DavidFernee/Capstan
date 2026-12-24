@@ -10,38 +10,67 @@
 // steeper than STEEPEST. Where that rule wins, c falls, and sightline() says to what.
 export const int EYE_UP=1200;                     // of somebody sitting, above the step their feet are on; ASSUMED
 export const int STEEPEST=675;                    // thousandths, rise over run: 34 degrees
-const int WAY=720;                                // how many pieces the oval is cut into
-export struct Tier { int back;int up;int rows;int run;int from;int to;int focus;List<int> level;int front;int seat_every;int bay;int aisle; int least_c; }  // back: from the fence to the front row; up: the front row's step; from, to: 1/4096 of the way round; focus: from the fence to the nearest edge of play; bay: seats between aisles
+export const int WAY=720;                         // how many pieces the oval is cut into
+export const int BAY=18;                          // pieces from one stair to the next: 12.7 m at the fence of a big ground, more further out
+const int STAIR=1200;                             // how wide a stair is, mm
+const int HEADROOM=2350;                          // least height of the way in under a tier
+const int NOSING=0xA9A69C;                        // the painted edge of a step
+export struct Tier { int back;int up;int rows;int run;int from;int to;int focus;List<int> level;int front;int seat_every;int least_c; int gate_row;int gate_rows; }  // back: from the fence to the front row; up: the front row's step; from, to: 1/4096 of the way round; focus: from the fence to the nearest edge of play; gate_row: the row where people come in from under the stand, at every other stair; none if below nothing
 export Tier tier(int back,int up,int rows,int run,int from,int to,int focus,int c){
     List<int> l=new List<int>();int h=up;l.push(h);int least=1000;for(int i=1;i<rows;i+=1){int d=back+focus+(i-1)*run;int e=h+EYE_UP;int rise=(e+c)*(d+run)/d-e;rise=m_clamp(rise,150,run*STEEPEST/1000);
         int e2=e+rise;least=m_min(least,e2*d/(d+run)-e);h+=rise;l.push(h);}
-    return new Tier{back:back,up:up,rows:rows,run:run,from:from,to:to,focus:focus,level:l,front:1000,seat_every:500,bay:24,aisle:1200,least_c:least};}
-export struct Bowl { int rx;int rz;List<Tier> tiers;List<int> gone;int round_;
+    return new Tier{back:back,up:up,rows:rows,run:run,from:from,to:to,focus:focus,level:l,front:1000,seat_every:500,least_c:least,gate_row:-1,gate_rows:0};}
+export struct Clearing_ { P3 at_;int r; }
+export struct Bowl { int rx;int rz;List<Tier> tiers;List<P3> edge;List<P3> outward;int round_;List<Clearing_> bare;
+    // No seat within r of here: a camera stands there.
+    void leave_bare(P3 p,int r){self.bare.push(new Clearing_{at_:p,r:r});}
+    // Ways in from under the stand, at every other stair, their floor at this row and as many rows cut away as give headroom.
+    void gated(int q,int row){Tier t=self.tiers[q];t.gate_row=row;int n=1;while(row+n<t.rows-1&&t.level[row+n]-t.level[row]<HEADROOM){n+=1;}t.gate_rows=n;}
+    // Which stair a piece lies beside, or -1.
+    int stair_(int i){int m=((i%WAY)+WAY)%WAY;if(m%BAY==0){return m/BAY;}if(m%BAY==BAY-1){return (m/BAY+1)%(WAY/BAY);}return -1;}
+    bool gate_(Tier t,int stair,int r){return stair>=0&&stair%2==1&&r>=t.gate_row&&r<t.gate_row+t.gate_rows&&t.gate_row>=0&&self.has(t,stair*BAY)&&self.has(t,stair*BAY-1);}
+    // A place so far along from piece i's near edge, level with it.
+    P3 beside(int i,int out_,int y,int along){P3 p=self.at_(i,out_,y);P3 n=self.out(self.turn_(i));return p_add(p,-n.z*along/16384,0,n.x*along/16384);}
     // The place at i of WAY round the fence, so far out from it along the oval's own outward direction, mm. Even steps along the fence.
-    P3 at_(int i,int out_,int y){int a=self.turn_(i);P3 n=self.out(a);return p3(self.rx*fine_cos(a)/1048576+n.x*out_/16384,y,self.rz*fine_sin(a)/1048576+n.z*out_/16384);}
-    P3 out(int a){return p_unit(p3(fine_cos(a)/64*(self.rz/100)/100,0,fine_sin(a)/64*(self.rx/100)/100));}
-    int turn_(int i){return self.gone[((i%WAY)+WAY)%WAY];}
+    P3 at_(int i,int out_,int y){int k=self.turn_(i);P3 e=self.edge[k];P3 n=self.outward[k];return p3(e.x+n.x*out_/16384,y,e.z+n.z*out_/16384);}
+    P3 out(int k){return self.outward[k];}
+    int turn_(int i){return ((i%WAY)+WAY)%WAY;}
     void add(Tier t){self.tiers.push(t);}
     bool has(Tier t,int i){int k=(((i%WAY)+WAY)%WAY)*4096/WAY;if(t.from<=t.to){return k>=t.from&&k<t.to;}return k>=t.from||k<t.to;}
     void strip(Soup s,int mat,int rgb,int i,int o0,int y0,int o1,int y1){quad(s,0,mat,rgb,self.at_(i,o0,y0),self.at_(i+1,o0,y0),self.at_(i+1,o1,y1),self.at_(i,o1,y1),0,0,9,9);}
     // Steps, the wall in front of each tier, its underside, and the wall behind.
     void build(Soup s,int stone,int face_rgb){for(int q=0;q<self.tiers.len();q+=1){Tier t=self.tiers[q];int deep=t.back+t.rows*t.run;int top=t.level[t.rows-1];
         for(int i=0;i<WAY;i+=1){if(!self.has(t,i)){continue;}
-            for(int r=0;r<t.rows;r+=1){int o=t.back+r*t.run;int y=t.level[r];self.strip(s,CONCRETE,stone,i,o,y,o+t.run,y);if(r+1<t.rows){self.strip(s,CONCRETE,stone,i,o+t.run,y,o+t.run,t.level[r+1]);}}
+            for(int r=0;r<t.rows;r+=1){int o=t.back+r*t.run;int y=t.level[r];if(self.gate_(t,self.stair_(i),r)){continue;}self.strip(s,CONCRETE,stone,i,o,y,o+t.run,y);if(r+1<t.rows&&!self.gate_(t,self.stair_(i),r+1)){self.strip(s,CONCRETE,stone,i,o+t.run,y,o+t.run,t.level[r+1]);}}
             int f=t.back-350;self.strip(s,PAINT,face_rgb,i,f,t.up-900,f,t.up+t.front);self.strip(s,PAINT,face_rgb,i,f+140,t.up,f+140,t.up+t.front);self.strip(s,METAL,0xB9BEC2,i,f,t.up+t.front,f+140,t.up+t.front);self.strip(s,CONCRETE,stone,i,f,t.up,t.back,t.up);
             if(q>0){self.strip(s,CONCRETE,stone,i,f,t.up-900,t.back+t.run*2,t.up-900);self.strip(s,CONCRETE,stone,i,t.back+t.run*2,t.up-900,deep,top-1100);}
-            self.strip(s,CONCRETE,shade_by(stone,84),i,deep,top,deep,top+3300);
-            if(!self.has(t,i-1)){self.end_(s,t,i,stone);}if(!self.has(t,i+1)){self.end_(s,t,i+1,stone);}}}}
+            
+            if(i%BAY==0&&self.has(t,i-1)){self.stairs_(s,t,i,stone);if(self.gate_(t,i/BAY,t.gate_row)){self.way_in_(s,t,i,stone);}}if(!self.has(t,i-1)){self.end_(s,t,i,stone);}if(!self.has(t,i+1)){self.end_(s,t,i+1,stone);}}}}
     void end_(Soup s,Tier t,int i,int stone){for(int r=0;r<t.rows;r+=1){int o=t.back+r*t.run;int y=t.level[r];quad(s,0,CONCRETE,stone,self.at_(i,o,y-1100),self.at_(i,o+t.run,y-1100),self.at_(i,o+t.run,y+1100),self.at_(i,o,y+1100),0,0,9,9);}}
+    // A stair: a half step between one row and the next, each edge painted so that people see it.
+    void stairs_(Soup s,Tier t,int i,int stone){int h=STAIR/2;int c=shade_by(stone,97);for(int r=0;r<t.rows;r+=1){if(self.gate_(t,i/BAY,r)){continue;}int o=t.back+r*t.run;int y=t.level[r];if(r+1<t.rows&&!self.gate_(t,i/BAY,r+1)){int m=o+t.run/2;int up=y+(t.level[r+1]-y)/2;int e=o+t.run;
+            quad(s,0,CONCRETE,c,self.beside(i,m,up,-h),self.beside(i,m,up,h),self.beside(i,e,up,h),self.beside(i,e,up,-h),0,0,9,9);quad(s,0,CONCRETE,c,self.beside(i,m,y,-h),self.beside(i,m,y,h),self.beside(i,m,up,h),self.beside(i,m,up,-h),0,0,9,9);
+            quad(s,0,CONCRETE,c,self.beside(i,m,y,-h),self.beside(i,e,y,-h),self.beside(i,e,up,-h),self.beside(i,m,up,-h),0,0,9,9);quad(s,0,CONCRETE,c,self.beside(i,m,y,h),self.beside(i,e,y,h),self.beside(i,e,up,h),self.beside(i,m,up,h),0,0,9,9);
+            quad(s,0,PAINT,NOSING,self.beside(i,m,up+4,-h),self.beside(i,m,up+4,h),self.beside(i,m+45,up+4,h),self.beside(i,m+45,up+4,-h),0,0,9,9);}
+            quad(s,0,PAINT,NOSING,self.beside(i,o,y+4,-h),self.beside(i,o,y+4,h),self.beside(i,o+45,y+4,h),self.beside(i,o+45,y+4,-h),0,0,9,9);}}
+    // The way in: a floor running back under the rows above, walls to the height of a rail over each row beside it, a head over the opening, and dark behind.
+    void way_in_(Soup s,Tier t,int i,int stone){int a=t.gate_row;int b=a+t.gate_rows;int o=t.back+a*t.run;int e=t.back+b*t.run;int y=t.level[a];int in_=e+2600;int high=y+HEADROOM-100;int dark=shade_by(stone,62);
+        for(int k=i-1;k<=i;k+=1){self.strip(s,CONCRETE,stone,k,o,y,in_,y);self.strip(s,CONCRETE,dark,k,e,high,in_,high);self.strip(s,CONCRETE,stone,k,e,high,e,t.level[b]+950);self.strip(s,CONCRETE,stone,k,e+130,t.level[b],e+130,t.level[b]+950);self.strip(s,CONCRETE,stone,k,e,t.level[b]+950,e+130,t.level[b]+950);self.strip(s,CONCRETE,dark,k,in_,y,in_,high);}
+        for(int side=-1;side<=1;side+=2){int k=i+side;for(int r=a;r<b;r+=1){int o0=t.back+r*t.run;int top=t.level[r]+950;quad(s,0,CONCRETE,stone,self.at_(k,o0,y),self.at_(k,o0+t.run,y),self.at_(k,o0+t.run,top),self.at_(k,o0,top),0,0,9,9);P3 p=self.at_(k,o0,top);P3 q=self.at_(k,o0+t.run,top);tube(s,METAL,0xB9BEC2,p_add(p,0,40,0),p_add(q,0,40,0),28,28,6,false);}
+            quad(s,0,CONCRETE,dark,self.at_(k,e,y),self.at_(k,in_,y),self.at_(k,in_,high),self.at_(k,e,high),0,0,9,9);}}
     // How far round the fence, mm, at an offset; and every seat, in bays with a stair between. Stood in the estate as kinds: the seat itself, or
     // somebody in it. full: how many of each thousand are taken, tier by tier. Gives how many seats there are.
     int seat(Estate e,int empty,List<int> taken,List<int> full){int n=0;for(int q=0;q<self.tiers.len();q+=1){Tier t=self.tiers[q];int tenants=0;if(q<full.len()){tenants=full[q];}for(int r=0;r<t.rows;r+=1){n+=self.row_(e,t,q,r,empty,taken,tenants);}}return n;}
     int row_(Estate e,Tier t,int q,int r,int empty,List<int> taken,int tenants){
-        int o=t.back+r*t.run+t.run*62/100;int y=t.level[r];int n=0;int k=0;int gap=0;P3 last=self.at_(0,o,y);int need=0;int at_=0;
-        for(int i=0;i<WAY;i+=1){P3 a=last;P3 b=self.at_(i+1,o,y);last=b;if(!self.has(t,i)){need=0;k=0;continue;}int l=m_len(p_sub(b,a));at_=need;
-            while(at_<l){P3 p=p_mix(a,b,at_,l);P3 w=p_sub(b,a);int face_=turned_to(w.z,-w.x);int seed=q*7919+r*977*31+i*37+k;if(empty>=0||tenants>0){if(e.lots.len()<400000){if(taken.len()>0&&dice(seed,21)*1000/1024<tenants*(500+soft(p.x+50000,p.z+q*9000,9000))/1000){e.put_at(taken[dice(seed,22)*taken.len()/1024],p,face_+dice(seed,23)*300/1023-150,1,seed);}else if(empty>=0){e.put_at(empty,p,face_,1,seed);}}}
-                n+=1;k+=1;at_+=t.seat_every;if(k==t.bay){k=0;at_+=t.aisle;}}need=at_-l;}
-        return n+gap;}
+        int o=t.back+r*t.run+t.run*62/100;int y=t.level[r];int n=0;
+        for(int bay=0;bay<WAY/BAY;bay+=1){int i0=bay*BAY;if(!self.has(t,i0)||!self.has(t,i0+BAY-1)){continue;}List<P3> p=new List<P3>();List<int> far=new List<int>();int l=0;for(int k=0;k<=BAY;k+=1){P3 a=self.at_(i0+k,o,y);if(k>0){l+=m_len(p_sub(a,p[k-1]));}p.push(a);far.push(l);}
+            // Between one stair's edge and the next, or the wall of a way in: as many seats as fit, in the middle.
+            int left=STAIR/2;int right=left;if(self.gate_(t,bay,r)||self.gate_(t,bay,r-1)){left=far[1]+200;}if(self.gate_(t,(bay+1)%(WAY/BAY),r)||self.gate_(t,(bay+1)%(WAY/BAY),r-1)){right=far[BAY]-far[BAY-1]+200;}
+            int many=m_max(l-left-right,0)/t.seat_every;int at_=left+(l-left-right-many*t.seat_every)/2+t.seat_every/2;int k=0;
+            for(int c=0;c<many;c+=1){while(k<BAY-1&&far[k+1]<at_){k+=1;}P3 a=p[k];P3 b=p[k+1];P3 m=p_mix(a,b,at_-far[k],m_max(far[k+1]-far[k],1));P3 w=p_sub(b,a);int seed=q*7919+r*977*31+i0*37+c;n+=1;at_+=t.seat_every;if(empty<0&&tenants==0){continue;}
+                bool free=true;for(int g=0;g<self.bare.len();g+=1){Clearing_ z=self.bare[g];int dx=m.x-z.at_.x;int dz=m.z-z.at_.z;if(dx*dx+dz*dz<z.r*z.r&&m_abs(m.y-z.at_.y)<3500){free=false;}}if(!free){n-=1;continue;}
+                int face_=turned_to(w.z,-w.x);if(taken.len()>0&&dice(seed,21)*1000/1024<tenants*(500+soft(m.x+500000,m.z+500000+q*9000,9000))/1000){e.put_at(taken[dice(seed,22)*taken.len()/1024],m,face_+dice(seed,23)*300/1023-150,1,seed);}else if(empty>=0){e.put_at(empty,m,face_,1,seed);}}}
+        return n;}
     // A steel roof over the last rows: a thin deck held on ribs that taper to its edge. in_, back: from the fence; heights at each.
     void roof(Soup s,int from,int to,int in_,int back,int y_in,int y_back,int rgb,int under){Tier t=tier(in_,y_in,1,back-in_,from,to,0,0);for(int i=0;i<WAY;i+=1){if(!self.has(t,i)){continue;}
             self.strip(s,PAINT,rgb,i,in_,y_in+500,back,y_back+500);self.strip(s,PAINT,under,i,in_,y_in,back,y_back);self.strip(s,PAINT,0xE8ECEE,i,in_,y_in-250,in_,y_in+750);self.strip(s,PAINT,under,i,back,y_back-3000,back,y_back+500);
@@ -55,8 +84,17 @@ int fine_cos(int a){return fine_sin(a+262144);}
 export int turned_to(int dx,int dz){int best=0;int most=-(1<<60);for(int step=256;step>0;step=step/4){int from=best;for(int k=-8;k<=8;k+=1){int a=(from+k*step)&4095;int d=-(dx*m_cos(a)+dz*m_sin(a));if(d>most){most=d;best=a;}}}return best;}
 // long_, wide: the oval of the fence, mm.
 export Bowl bowl(int long_,int wide){
-    Bowl b=new Bowl{rx:long_/2,rz:wide/2,tiers:new List<Tier>(),gone:new List<int>(),round_:0};List<int> far=new List<int>();int sum=0;far.push(0);int n=8192;P3 last=p3(b.rx,0,0);for(int i=1;i<=n;i+=1){int a=i*128;P3 p=p3(b.rx*fine_cos(a)/65536,0,b.rz*fine_sin(a)/65536);P3 o=p_sub(p,p3(last.x,0,last.z));if(i==1){o=p_sub(p,p3(b.rx*16,0,0));}sum+=m_isqrt(o.x*o.x+o.z*o.z);far.push(sum);last=p;}
-    b.round_=sum/16;int k=0;for(int i=0;i<WAY;i+=1){int want=sum*i/WAY;while(k<n&&far[k+1]<want){k+=1;}int part=(want-far[k])*128/m_max(far[k+1]-far[k],1);b.gone.push(k*128+part);}return b;}
+    Bowl b=no_bowl_(long_,wide);List<int> far=new List<int>();int sum=0;far.push(0);int n=8192;P3 last=p3(b.rx,0,0);for(int i=1;i<=n;i+=1){int a=i*128;P3 p=p3(b.rx*fine_cos(a)/65536,0,b.rz*fine_sin(a)/65536);P3 o=p_sub(p,p3(last.x,0,last.z));if(i==1){o=p_sub(p,p3(b.rx*16,0,0));}sum+=m_isqrt(o.x*o.x+o.z*o.z);far.push(sum);last=p;}
+    b.round_=sum/16;int k=0;for(int i=0;i<WAY;i+=1){int want=sum*i/WAY;while(k<n&&far[k+1]<want){k+=1;}int part=(want-far[k])*128/m_max(far[k+1]-far[k],1);int a=k*128+part;b.edge.push(p3(b.rx*fine_cos(a)/1048576,0,b.rz*fine_sin(a)/1048576));b.outward.push(p_unit(p3(fine_cos(a)/64*(b.rz/100)/100,0,fine_sin(a)/64*(b.rx/100)/100)));}return b;}
+// A fence with straight sides and round corners, for a rectangular pitch. Pieces are even along the line MIDDLE_ROW behind it, not along the fence, or stairs would
+// crowd together along the sides and be far apart in the corners.
+const int MIDDLE_ROW=22000;
+export Bowl bowl_box(int long_,int wide,int corner){
+    Bowl b=no_bowl_(long_,wide);int c=m_min(corner,m_min(b.rx,b.rz)-1000);int hx=b.rx-c;int hz=b.rz-c;int r=c+MIDDLE_ROW;int arc=r*25736/16384;int quarter=hz+arc+hx;b.round_=(hx+hz)*4+c*102944/16384;
+    for(int i=0;i<WAY;i+=1){int d=quarter*4*i/WAY;int q=d/quarter;d=d%quarter;int x=0;int z=0;int nx=16384;int nz=0;if(q%2==1){d=quarter-d;}
+        if(d<hz){x=b.rx;z=d;}else if(d<hz+arc){int a=(d-hz)*262144/arc;nx=fine_cos(a)/64;nz=fine_sin(a)/64;x=hx+c*nx/16384;z=hz+c*nz/16384;}else{x=hx+hz+arc-d;z=b.rz;nx=0;nz=16384;}
+        if(q==1||q==2){x=-x;nx=-nx;}if(q>1){z=-z;nz=-nz;}b.edge.push(p3(x,0,z));b.outward.push(p3(nx,0,nz));}return b;}
+Bowl no_bowl_(int long_,int wide){return new Bowl{rx:long_/2,rz:wide/2,tiers:new List<Tier>(),edge:new List<P3>(),outward:new List<P3>(),round_:0,bare:new List<Clearing_>()};}
 // ---- what stands in it ----
 // A tip-up seat of moulded plastic, facing -x, its middle over the origin.
 export Soup tip_up(){Soup s=soup();int c=0x2B4A78;quad(s,0,SEATING,c,p3(-190,430,-215),p3(-190,430,215),p3(200,405,215),p3(200,405,-215),0,0,9,9);quad(s,0,SEATING,c,p3(200,400,-215),p3(200,400,215),p3(290,800,205),p3(290,800,-205),0,0,9,9);quad(s,0,SEATING,c,p3(-190,430,-215),p3(-190,430,215),p3(-180,380,215),p3(-180,380,-215),0,0,9,9);quad(s,0,METAL,0x7D8488,p3(180,0,-30),p3(180,0,30),p3(180,405,30),p3(180,405,-30),0,0,9,9);return s;}
