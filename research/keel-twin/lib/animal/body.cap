@@ -55,16 +55,19 @@ void trunk_of(Shaper s,Growth g){
     P3 t=s.b.rump(795,1420,0);int up=s.b.wind;int l=s.h.trunk;s.f.bar(0,t,p3(t.x+blend(60,120,up)*l/1000,t.y-blend(95,10,up)*l/1000,0),30*l/1000,22*l/1000,30*l/1000,22*l/1000,30,T_TRUNK);
 }
 void neck_of(Shaper s){s.on(-566,1330,0,-600,1130,0,96,84,84,66,150,T_NECK);                       // the neck runs down into the breast
-    int fn=1000+s.h.fit[FIT_NECK];int n=s.h.neck*fn/1000;int cr=s.h.kind.crest*(900+s.mu/10)/1000;int an=s.b.neck;int k=(n+s.h.trunk)/2;
+    int top=(s.o.pull(M_CREST,LF)+s.o.pull(M_CREST,RF))/2;int fn=1000+s.h.fit[FIT_NECK];int n=s.h.neck*fn/1000;int cr=s.h.kind.crest*(900+s.mu/10)/1000;int an=s.b.neck;int k=(n+s.h.trunk)/2;
     // Three runs along the middle line; the crest along the top; the windpipe beneath; and the great muscle that ties neck to shoulder.
     List<int> at_=nums("0 230 480 740 1000");List<int> w=nums("142 102 78 66 50");List<int> d=nums("262 214 170 138 88");
-    for(int i=0;i<4;i+=1){P3 p=neck_at(s.b,at_[i]*65536/1000);P3 q=neck_at(s.b,at_[i+1]*65536/1000);int t0=k+(n-k)*at_[i]/1000;int t1=k+(n-k)*at_[i+1]/1000;s.f.bar_fine(0,p,q,F*w[i]*t0/1000*cr/1000,F*w[i+1]*t1/1000*cr/1000,F*d[i]*t0/1000*(cr+1000)/2000,F*d[i+1]*t1/1000*(cr+1000)/2000,40*n/1000,T_NECK);}
+    for(int i=0;i<4;i+=1){P3 p=neck_at(s.b,at_[i]*65536/1000);P3 q=neck_at(s.b,at_[i+1]*65536/1000);int t0=k+(n-k)*at_[i]/1000;int t1=k+(n-k)*at_[i+1]/1000;s.f.bar_fine(0,p,q,swelled(F*w[i]*t0/1000*cr/1000,top,70),swelled(F*w[i+1]*t1/1000*cr/1000,top,130),F*d[i]*t0/1000*(cr+1000)/2000,F*d[i+1]*t1/1000*(cr+1000)/2000,40*n/1000,T_NECK);}
     int ux=sin_fine(an);int uy=cos_fine(an);
     P3 w0=s.b.body(-515,1444,0);P3 m1=neck_at(s.b,36000);P3 m2=neck_at(s.b,60000);int o1=176*n/1000*(cr+1000)/2000;int o2=104*n/1000;P3 c1=p3(m1.x+o1*ux/16384,m1.y+o1*uy/16384,0);P3 c2=p3(m2.x+o2*ux/16384,m2.y+o2*uy/16384,0);
     s.f.bar_fine(0,w0,c1,F*36*n/1000*cr/1000,F*28*n/1000*cr/1000,F*64*n/1000,F*34*n/1000,50*n/1000,T_NECK);s.f.bar_fine(0,c1,c2,F*28*n/1000*cr/1000,F*26*n/1000*cr/1000,F*34*n/1000,F*26*n/1000,40*n/1000,T_NECK);
     P3 g0=s.b.body(-670,1150,0);P3 g1=neck_at(s.b,40000);P3 g2=neck_at(s.b,62000);int o=-128*n/1000;P3 e1=p3(g1.x+o*ux/16384,g1.y+o*uy/16384,0);o=-82*n/1000;P3 e2=p3(g2.x+o*ux/16384,g2.y+o*uy/16384,0);
     s.f.bar_fine(0,g0,e1,F*104*n/1000,F*40*n/1000,F*74*n/1000,F*36*n/1000,95*n/1000,T_NECK);s.f.bar_fine(0,e1,e2,F*38*n/1000,F*40*n/1000,F*36*n/1000,F*40*n/1000,40*n/1000,T_NECK);
-    for(int z=-1;z<2;z+=2){P3 a=s.b.body(-655,1165,118*z);P3 q=neck_at(s.b,46000);q.z=52*z*n/1000;s.f.bar_fine(0,a,q,F*44*n/1000,F*24*n/1000,F*100*n/1000,F*54*n/1000,95*n/1000,T_NECK);}
+    // The gland and the strap of muscle that fill the hollow behind the jaw. With the head down they are drawn out between jaw and neck; without them the
+    // cheek stood off the throat like a plate.
+    for(int z=-1;z<2;z+=2){P3 a=in_head(s.b,150,150,30*z);P3 u=neck_at(s.b,43000);int down=-84*n/1000;s.f.bar_fine(0,a,p3(u.x+down*ux/16384,u.y+down*uy/16384,30*z*n/1000),F*27*n/1000,F*34*n/1000,F*86*n/1000,F*58*n/1000,80*n/1000,T_NECK);}
+    for(int z=-1;z<2;z+=2){P3 a=s.b.body(-655,1165,118*z);P3 q=neck_at(s.b,46000);q.z=52*z*n/1000;int th=LF;if(z<0){th=RF;}th=s.o.pull(M_THROAT,th);s.f.bar_fine(0,a,q,swelled(F*44*n/1000,th,240),swelled(F*24*n/1000,th,260),F*100*n/1000,F*54*n/1000,95*n/1000,T_NECK);}
 }
 // An ear: which way it points and which way it opens, in the head's own directions (along, down, out).
 struct Ear { P3 up;P3 open; }
