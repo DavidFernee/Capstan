@@ -15,6 +15,8 @@ export struct Nature { string name;int nerve;int fire;int temper;int wonder;int 
     int leg_(int k){if(self.ease>350&&dice(self.seed,k+3)<self.ease*13/10){return 1+dice(self.seed+1,k)%2;}return 0;}
     // Where a foot stands, mm forward (-) or back (+) of square, and how far out.
     int stood_(int k,int f){int a=dice(self.seed+k*5,3)*2-1023;int b=dice(self.seed+k*5,4+f)*2-1023;int far=95;if(f>1){far=80;a=dice(self.seed+k*5,9)*2-1023;}if(f%2==1){a=-a;}return (a*7+b*3)*far/10230;}
+    // The last time, up to now, that it moved this foot. Most of the time it moves one or none.
+    int stepped(int k,int f){for(int i=0;i<60;i+=1){if(dice(self.seed+(k-i)*11,40+f)<290){return k-i;}}return 0;}
     int wide_(int k,int f){return (dice(self.seed+k*7,20+f)-400)*34/1023;}
     Manner now(int mms,int ms){
         Manner m=calm();bool still=mms<300;bool fast=mms>5000;int up=(self.nerve+self.fire)/2;
@@ -39,9 +41,11 @@ export struct Nature { string name;int nerve;int fire;int temper;int wonder;int 
         m.carry=m_clamp((self.fire*6+self.nerve*4)/10-430,0,1000)*7/10;int cut=self.spell(11,ms,4700,1500,300+self.temper*7/10);m.tail=self.sway(12,ms,2900)*60/1000+cut*m_sin((ms%760)*4096/760)/16384*(500+self.temper/2)/1000;
         // At ease it hangs a lip and rests a hind leg, now one and now the other.
         if(still){m.lip=m_max(self.ease-400,0)*16/10*(1000-look)/1000;// It stands as it last stepped, no two alike, and every so often shifts: a foot at a time, over most of a second.
-            int long_=41000;int t=ms+self.seed*977;int k=t/long_;int into=t%long_;m.rested=self.leg_(k);m.eased=m_clamp((into-300)*1000/1100,0,1000)*m_clamp((long_-into)*1000/1000,0,1000)/1000;m.eased=m.eased*m.eased/1000*(3000-2*m.eased)/1000;
-            for(int f=0;f<4;f+=1){int go=m_clamp((into-f*650-200)*1000/620,0,1000);int e=go*go/1000*(3000-2*go)/1000;m.step[f]=m.step[f]+self.stood_(k-1,f)+(self.stood_(k,f)-self.stood_(k-1,f))*e/1000;m.apart[f]=m.apart[f]+self.wide_(k-1,f)+(self.wide_(k,f)-self.wide_(k-1,f))*e/1000;m.pick[f]=m.pick[f]+go*(1000-go)*70/250000;}
-            m.sway_x=self.sway(31,ms,9700)*11/1000+self.sway(32,ms,6100)*6/1000;m.sway_z=self.sway(33,ms,11300)*15/1000+self.sway(34,ms,4900)*5/1000;
+            int long_=41000;int t=ms+self.seed*977;int k=t/long_;int into=t%long_;m.rested=self.leg_(k);m.eased=m_clamp((into-7800)*1000/1100,0,1000)*m_clamp((long_-into)*1000/1000,0,1000)/1000;m.eased=m.eased*m.eased/1000*(3000-2*m.eased)/1000;
+            for(int f=0;f<4;f+=1){int was=self.stepped(k-1,f);int is_=self.stepped(k,f);m.step[f]=m.step[f]+self.stood_(is_,f);m.apart[f]=m.apart[f]+self.wide_(is_,f);if(was==is_){continue;}
+                // the hoof is picked up, carried across, and set down: it does not move along the ground
+                int go=m_clamp((into-(dice(self.seed+k,60+f)*3+f*900))*1000/900,0,1000);int over=m_clamp((go-300)*5/2,0,1000);over=over*over/1000*(3000-2*over)/1000;m.step[f]=m.step[f]+(self.stood_(was,f)-self.stood_(is_,f))*(1000-over)/1000;m.apart[f]=m.apart[f]+(self.wide_(was,f)-self.wide_(is_,f))*(1000-over)/1000;int hop=m_clamp(m_min(go,1000-go)*5,0,1000);m.pick[f]=m.pick[f]+hop*hop/1000*(3000-2*hop)/1000*45/1000;}
+            m.sway_x=self.sway(31,ms,13700)*6/1000+self.sway(32,ms,8100)*3/1000;m.sway_z=self.sway(33,ms,15300)*7/1000+self.sway(34,ms,7900)*3/1000;
             m.graze=self.spell(35,ms,23000,17000,m_clamp(780-self.nerve,60,460));if(m.graze>0){ // head down, it crops: the muzzle works, the ears lie easy, and it looks nowhere in particular
                 m.graze=m_min(m.graze*13/10,1000);m.turn=m.turn*(1000-m.graze)/1000+self.sway(36,ms,5300)*7*182/1000*m.graze/1000;m.nose+=self.sway(37,ms,810)*2*182/1000*m.graze/1000;m.neck+=self.sway(38,ms,3100)*2*182/1000*m.graze/1000;m.rested=0;}}
         // Every horse has a trick of its own, and does it when it feels like it.
