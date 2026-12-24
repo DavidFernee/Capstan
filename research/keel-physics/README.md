@@ -91,6 +91,49 @@ After `make native`: `research/keel-physics/check.sh`, about four minutes. 95 ch
 
 Three of these checks were changed after their first run. The cradle's allowance is now 2 mJ for each ball let go, not in all. The struck tower is judged by its fourth box coming down, not by its moving sideways. And "energy never rises" was wrong as first written: the largest rise in one step was 1.1 mJ where 1 was allowed (1.2 mJ now). Most of that was bodies being eased out of others they had sunk into, which gives back height wrongly lost; it is now counted by itself (`eased`), and what blows add is held to a ten-thousandth of the loss.
 
+### Damage to a planked ship
+
+`lib/timber.cap` holds how a plank bends, scores, dents and breaks. `lib/siding.cap` puts it on one side of #1219's Enterprize and works out the loads as she touches a pile or a rock. `lib/scarred.cap` draws the marks, and only that file knows about drawing.
+
+    Siding s=siding(hull_enterprize(),1);Post p=pile(x,z,radius,seed);      // or boulder(x,y,z,radius,seed)
+    s.bear(ship,p,hz);water_on(ship);w.step();                              // each step
+    s.survey();                                                             // what a surveyor would write, plank by plank
+
+| `timber_checks.cap` | Got | Known | Out by |
+|---|---|---|---|
+| moment under a load on a plank over many frames, of F L | 0.170753 | 0.170753, three-moment equation | 1 millionth |
+| load that breaks a 150 by 45 mm Huon pine plank | 51.692 kN | 51.692 kN, by hand | 1 millionth |
+| its stiffness between frames | 19.706 MN/m | 19.704 MN/m, by hand | 123 millionths |
+| groove from 100 N on a point, wet jarrah | 0.52841 mm | 0.52842 mm, by hand | 9 millionths |
+| greatest load, 72 t on to a pile at 0.2 m/s | 20.279 kN | 20.310 kN, v root (k m) | 0.15% |
+| energy the ship loses on a rock at 1 m/s | 7.729 kJ | 7.741 kJ, work done on her side | 0.15% |
+| the same with half the step | 7.721 kJ | 7.729 kJ | 0.10% |
+
+Also: a tenth the speed gives a tenth the load, a pile she misses leaves no mark, the same accident repeats to the last bit, and stepping her along a pile allocates nothing. These show that the sums are right, not that the ship is: **no damage here has been compared with a real accident.**
+
+On the first run four checks failed. Three were real: numbers as small as a plank's second moment of area were losing three digits, and are now carried more finely. The fourth was a mistake in the check, which stopped before the slow ship had reached the pile. No tolerance was changed.
+
+**The two accidents.** Coming in to a pier pile at 0.6 m/s ahead and 0.15 m/s sideways, she rubs on her wale, the timber that stands out from the side to take it: 2.0 tonnes, a band of dulled paint 1.3 m long, and a few scores, the deepest 3.1 mm, from a bolt head. The rubbing strake is nicked, the planking is untouched and nothing breaks. My first version cut the pile off below the rubbing strake because these timbers were not modelled, and so put the scratch on the planking; David saw that it was in the wrong place. He also saw that a round timber pile does not cut clean gouges: hard points had been let sink as far as their load would take them, and now stop at the height they stand out. A steel fitting that stands 10 mm proud still gouges, because `stands` says so. Along a rock at 1 m/s she takes a blow of 46 tonnes, and two strakes under the bilge break between frames in six places.
+
+![Grooves along the wale](images/scraped.jpg)
+
+![Broken planks](images/broken.jpg)
+
+**Known:** 72 tonnes, frames 14 inches apart, jarrah below and Huon pine above ([onlymelbourne.com.au](https://www.onlymelbourne.com.au/enterprize)); jarrah's strength when wet, 68 MPa, 10,000 MPa and 5.7 kN Janka (Western Australian Department of Conservation and Land Management).
+
+**Assumed:** planks 45 mm thick; the wale, rubbing strake and rail cap being Huon pine, of the sizes #1219 draws; every strength figure for Huon pine; strength across the grain; friction of 0.3; that 0.6 of the load rests on hard points, how many and how sharp they are and how far they stand out; the wear of smooth wood on painted wood (K = 0.005), and paint 0.2 mm thick; a broken plank keeping a tenth of its stiffness; the pile's size, length and stiffness; and how the ship resists turning.
+
+**Still crude**
+
+- The keel and frames take no damage, and she cannot yet settle on her keel on a shoal.
+- The water only holds her up, rights her and resists her. It does not come in through a broken plank. Stage 5 does water properly.
+- The wale bends as if by itself between frames, with no help from the planking behind it. It has no fenders hung over it, as a ship alongside would.
+- Each bay of a plank breaks by itself: a crack does not run along the grain, fastenings do not draw, and butts do not spring.
+- Where the crack runs and how the splinters lie is drawn by dice. Only the place, the load and the depth come from the physics.
+- Where a rock bounces along her side is sensitive: small changes move the breaks from bay to bay, though the energy hardly changes.
+- These two pictures are from the quick renderer and are not mistakable for photographs: marks step in 4 mm cells, bare timber shows no grain, and jarrah comes out too orange in the low light.
+- The pile is drawn upright although it is worked out as bending.
+
 ### Where it is bad
 
 - **A double pendulum let go high** turns at about 20 radians a second, and at 240 steps a second its energy strays by **2,798 ppm**. The first tolerance written for it was 1,000 ppm at 240 steps; it failed. It is under 1,000 at 480 (759). The check now asks for that, for no drift in ten minutes, and for the error to fall as the square of the step. Its error at 240 is reported, not hidden.
@@ -137,4 +180,4 @@ Stage 2. Towers fell for four reasons, one behind another: blows were handed fro
 
 ## Pictures
 
-`research/keel-physics/pictures.sh` draws 782 numbered PNG frames and three stills, in about half an hour on two cores. ffmpeg, outside the product, can join them. [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies. No weapons, ballistics against targets, blast or injury belong here. On 24 December David made one exception, for later: a historical scene of the Light Horse at Beersheba in 1917. It will be a stage of its own, from published histories, with no model of wounding, and with nothing of weapons now in service.
+`research/keel-physics/pictures.sh` draws 1,018 numbered PNG frames and five stills, in about an hour on two cores. ffmpeg, outside the product, can join them. [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies. No weapons, ballistics against targets, blast or injury belong here. On 24 December David made one exception, for later: a historical scene of the Light Horse at Beersheba in 1917. It will be a stage of its own, from published histories, and may become a game. For that game he also allowed the flight of bullets and shells of 1917 to be worked out, in a library apart from this engine; what a hit does is decided by game rules. There is no model of wounding, of what a blast does to a body, or of aiming tables, no gore, and nothing of weapons now in service.

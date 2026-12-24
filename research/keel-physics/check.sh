@@ -6,15 +6,19 @@ set -eu
 cd "$(dirname "$0")/../.."; N=research/keel-physics; mkdir -p "$N/build"
 . "$N/sources.sh"
 make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
-make_ checks $TESTS "$N/programs/checks.cap"; make_ memory $TESTS "$N/programs/memory.cap"; make_ past_the_edge $TESTS "$N/programs/past_the_edge.cap"; make_ contact_checks $TESTS "$N/programs/contact_checks.cap"; make_ pace $TESTS "$N/programs/pace.cap"
+make_ checks $TESTS "$N/programs/checks.cap"; make_ memory $TESTS "$N/programs/memory.cap"; make_ past_the_edge $TESTS "$N/programs/past_the_edge.cap"; make_ contact_checks $TESTS "$N/programs/contact_checks.cap"; make_ pace $TESTS "$N/programs/pace.cap"; make_ timber_checks $TESTS $SHIP "$N/programs/timber_checks.cap"
 bad=0
 "$N/build/checks" || bad=1
 "$N/build/contact_checks" || bad=1
+"$N/build/timber_checks" || bad=1
 # Memory: a hundred times as many steps must allocate not one byte more.
-bytes() { CAPSTAN_GC_STATS=1 "$N/build/memory" "$1" 2>&1 | sed -n 's/.*total_allocated=\([0-9]*\).*/\1/p'; }
-short=$(bytes short); long=$(bytes long)
+bytes() { CAPSTAN_GC_STATS=1 "$N/build/$1" "$2" 2>&1 | sed -n 's/.*total_allocated=\([0-9]*\).*/\1/p'; }
+short=$(bytes memory short); long=$(bytes memory long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: 200 steps and 20,000 steps allocate the same $short bytes: the step allocates nothing"
 else echo "FAIL: 200 steps allocate '$short' bytes and 20,000 '$long'"; bad=1; fi
+short=$(bytes timber_checks short); long=$(bytes timber_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: a ship along a pile, 4,000 steps and 12,000: the same $short bytes allocated"
+else echo "FAIL: a ship along a pile, 4,000 steps allocate '$short' bytes and 12,000 '$long'"; bad=1; fi
 if said=$("$N/build/past_the_edge" 2>&1); then echo "FAIL: 3,000 m/s was accepted"; bad=1
 elif printf '%s' "$said" | grep -q 'CWE-190 prevented'; then echo "PASS: past the range of its numbers the engine stops with an overflow report and does not wrap"
 else echo "FAIL: stopped for another reason: $said"; bad=1; fi
