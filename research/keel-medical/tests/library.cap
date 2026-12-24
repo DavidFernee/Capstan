@@ -20,6 +20,28 @@ test "a scan keeps every lump that matters" { // the pruned solid in each block 
 test "a hair is hit where it is" {Strands h=strands();h.add(0,0,0,0,10*MM,0,40,40);h.settle();assert(h.meets(-1000*MM,5*MM,0,ONE,0,0,1<<22,0));assert(close(h.t,1000*MM,4));assert(!h.meets(-1000*MM,5*MM,200,ONE,0,0,1<<22,0));}
 test "a nose has no hole through it" { // along a line from one side to the other, once inside there is no coming out until the far side
     Solid h=head_skin(usual_head(),usual_features());for(int y=-34;y<=-4;y+=2){for(int x=-108;x<=-92;x+=2){int turns=0;bool in_=false;for(int z=-16;z<=16;z+=1){bool now=plain_distance(h.lumps,x*MM,y*MM,z*MM)<0;if(now!=in_){turns+=1;in_=now;}}assert(turns<=2);}}}
+test "a bent block has its marks where they were asked to be, and is untouched far away" {
+    List<Mark> l=new List<Mark>();l.push(mark(spot(-950,0,0),spot(-990,30,0)));l.push(mark(spot(-800,-200,300),spot(-800,-200,340)));l.push(mark(spot(-800,-200,-300),spot(-800,-200,-340)));
+    Bend b=bend_of(l);
+    for(int i=0;i<l.len();i+=1){
+        Spot w=b.before(tenths(l[i].to_.x),tenths(l[i].to_.y),tenths(l[i].to_.z));
+        assert(fx_abs(w.x-tenths(l[i].from.x))<MM&&fx_abs(w.y-tenths(l[i].from.y))<MM&&fx_abs(w.z-tenths(l[i].from.z))<MM);   // within a millimetre
+        Spot there=b.after(w.x,w.y,w.z);assert(fx_abs(there.x-tenths(l[i].to_.x))<20&&fx_abs(there.y-tenths(l[i].to_.y))<20);  // and there and back again
+    }
+    Spot q=b.before(100*MM,0,0);assert(q.x==100*MM&&q.y==0&&q.z==0);
+}
+test "no mark can move a face further than the most that is allowed" {
+    List<Mark> l=new List<Mark>();l.push(mark(spot(0,0,0),spot(0,900,0)));Bend b=bend_of(l);int most=0;
+    for(int y=-60;y<=100;y+=1){Spot q=b.before(0,y*MM,0);most=fx_max(most,fx_abs(q.y-y*MM));}
+    assert(most>5*MM&&most<=BEND_MOST*MM);
+}
+test "bending the head carries the skin with it, and with no marks changes nothing" {
+    List<Solid> l=new List<Solid>();l.push(head_moved(usual_head(),usual_features(),rest_()));
+    Scan s=scan_of(l,new List<Knife>(),spot(-125,-20,-30),spot(-60,70,30),10);int before_=0;if(let p=onto_skin(s,-124*MM,45*MM,0,-61*MM,45*MM,0)){before_=p.x;}
+    s.bend_to(unbent());if(let p=onto_skin(s,-124*MM,45*MM,0,-61*MM,45*MM,0)){assert(p.x==before_);}else{assert(false);}
+    int x=before_*10/MM;List<Mark> m=new List<Mark>();m.push(mark(spot(x,450,0),spot(x-50,450,0)));s.bend_to(bend_of(m));
+    if(let p=onto_skin(s,-124*MM,45*MM,0,-61*MM,45*MM,0)){assert(p.x<before_-4*MM&&p.x>before_-6*MM);assert(s.whose(p.x,p.y,p.z)>=0);assert(fx_abs(s.one(s.whose(p.x,p.y,p.z),p.x,p.y,p.z))<MM);}else{assert(false);}
+}
 test "no skin shows below the neck of the shirt" { // outside a collar's width of the neck, wherever there is skin there is shirt over it
     Solid h=head_skin(usual_head(),usual_features());Solid t=shirt();int asked=0;
     for(int y=-234;y<=-135;y+=3){for(int z=-199;z<=199;z+=3){for(int x=-120;x<=134;x+=3){int px=x*MM;int py=y*MM;int pz=z*MM;int d=plain_distance(h.lumps,px,py,pz);if(fx_abs(d)>2*MM){continue;}
@@ -538,25 +560,61 @@ test "the legs lengthen and the trunk gives way, so the body is the height it wa
         }
     }
 }
-test "a bent block has its marks where they were asked to be, and is untouched far away" {
-    List<Mark> l=new List<Mark>();l.push(mark(spot(-950,0,0),spot(-990,30,0)));l.push(mark(spot(-800,-200,300),spot(-800,-200,340)));l.push(mark(spot(-800,-200,-300),spot(-800,-200,-340)));
-    Bend b=bend_of(l);
-    for(int i=0;i<l.len();i+=1){
-        Spot w=b.before(tenths(l[i].to_.x),tenths(l[i].to_.y),tenths(l[i].to_.z));
-        assert(fx_abs(w.x-tenths(l[i].from.x))<MM&&fx_abs(w.y-tenths(l[i].from.y))<MM&&fx_abs(w.z-tenths(l[i].from.z))<MM);   // within a millimetre
-        Spot there=b.after(w.x,w.y,w.z);assert(fx_abs(there.x-tenths(l[i].to_.x))<20&&fx_abs(there.y-tenths(l[i].to_.y))<20);  // and there and back again
+// A body map is bare so that the skin can be marked. Where the plan puts flesh on the chest, that is covered: wherever
+// there is breast at the surface, there is cloth over it. The same shape of test as the shirt's, on the figure itself.
+test "the figure's chest is covered wherever the plan gives it a breast" {
+    Atlas a=built_to(1700,female_plan());Solid m=mannequin_of(a,female_plan());Solid t=bikini_top(a,female_plan());
+    Spot wide=breast_wide(a,female_plan());int asked=0;
+    for(int q=1;q>=-1;q-=2){
+        Spot at_=breast_at(a,female_plan(),q);
+        int rx=tenths(wide.x);int ry=tenths(wide.y);int rz=tenths(wide.z);
+        for(int i=-16;i<=16;i+=1){for(int k=-16;k<=16;k+=1){for(int j=-16;j<=16;j+=1){
+            // A little past the breast's own shape, since melting carries the surface beyond it.
+            int x=tenths(at_.x)+rx*i*115/1600;int y=tenths(at_.y)+ry*k*115/1600;int z=tenths(at_.z)+rz*j*115/1600;
+            if(x>tenths(at_.x)){continue;}                                     // the front of it: the chest wall behind is not a breast
+            int u=(x-tenths(at_.x))*1000/rx;int v=(y-tenths(at_.y))*1000/ry;int w=(z-tenths(at_.z))*1000/rz;
+            if(u*u+v*v+w*w>1322500){continue;}
+            if(fx_abs(plain_distance(m.lumps,x,y,z))>2*MM){continue;}          // only where the figure's own surface is
+            asked+=1;assert(plain_distance(t.lumps,x,y,z)<0);                  // and there the cloth is over it
+        }}}
     }
-    Spot q=b.before(100*MM,0,0);assert(q.x==100*MM&&q.y==0&&q.z==0);
+    assert(asked>800);
 }
-test "no mark can move a face further than the most that is allowed" {
-    List<Mark> l=new List<Mark>();l.push(mark(spot(0,0,0),spot(0,900,0)));Bend b=bend_of(l);int most=0;
-    for(int y=-60;y<=100;y+=1){Spot q=b.before(0,y*MM,0);most=fx_max(most,fx_abs(q.y-y*MM));}
-    assert(most>5*MM&&most<=BEND_MOST*MM);
+test "a body map for a plan with no breast has no garment on it, and one with a breast has" {
+    Atlas a=built_to(1700,male_plan());
+    List<Solid> bare=body_map_of(a,male_plan(),new List<Spotted>(),260);
+    List<Solid> worn=body_map_of(built_to(1700,female_plan()),female_plan(),new List<Spotted>(),260);
+    assert(bare.len()==1);                                                     // the figure alone
+    assert(worn.len()==2);                                                     // the figure and what covers it
+    assert(worn[1].tissue==COTTON);
 }
-test "bending the head carries the skin with it, and with no marks changes nothing" {
-    List<Solid> l=new List<Solid>();l.push(head_moved(usual_head(),usual_features(),rest_()));
-    Scan s=scan_of(l,new List<Knife>(),spot(-125,-20,-30),spot(-60,70,30),10);int before_=0;if(let p=onto_skin(s,-124*MM,45*MM,0,-61*MM,45*MM,0)){before_=p.x;}
-    s.bend_to(unbent());if(let p=onto_skin(s,-124*MM,45*MM,0,-61*MM,45*MM,0)){assert(p.x==before_);}else{assert(false);}
-    int x=before_*10/MM;List<Mark> m=new List<Mark>();m.push(mark(spot(x,450,0),spot(x-50,450,0)));s.bend_to(bend_of(m));
-    if(let p=onto_skin(s,-124*MM,45*MM,0,-61*MM,45*MM,0)){assert(p.x<before_-4*MM&&p.x>before_-6*MM);assert(s.whose(p.x,p.y,p.z)>=0);assert(fx_abs(s.one(s.whose(p.x,p.y,p.z),p.x,p.y,p.z))<MM);}else{assert(false);}
+// The dome of the diaphragm. The lungs rest on it, the liver lies under it, and all three are cut to one shape, so that
+// none of them is inside another. A lung reaching below the dome's highest place is right, not wrong: the dome falls
+// away at its edges and the lung follows it down there.
+test "no lung lies within the dome of the diaphragm, and the liver lies under it" {
+    Atlas a=built_to(1750,male_plan());chest_organs(a);belly_organs_of(a,male_plan());
+    Spot at_=under_dome_at(a);Spot wide=under_dome_wide(a);
+    int rx=tenths(wide.x);int ry=tenths(wide.y);int rz=tenths(wide.z);int asked=0;
+    for(int i=-8;i<=8;i+=1){for(int k=0;k<=8;k+=1){for(int j=-8;j<=8;j+=1){
+        int x=tenths(at_.x)+rx*i*8/10/8;int y=tenths(at_.y)+ry*k*8/10/8;int z=tenths(at_.z)+rz*j*8/10/8;
+        int u=(x-tenths(at_.x))*1000/rx;int v=(y-tenths(at_.y))*1000/ry;int w=(z-tenths(at_.z))*1000/rz;
+        if(u*u+v*v+w*w>640000){continue;}                                      // well inside the dome
+        asked+=1;
+        for(int n=0;n<a.many();n+=1){
+            if(a.parts[n].shape.tissue!=LUNG){continue;}
+            assert(plain_distance(a.parts[n].shape.lumps,x,y,z)>0);            // no lung flesh in here
+        }
+    }}}
+    assert(asked>200);
+    List<int> li=span_named(a,"liver");List<int> di=span_named(a,"diaphragm");
+    assert(li[4]<di[4]);                                                       // the liver's dome below the muscle's
+    assert(li[4]<=span_named(a,"diaphragm")[4]-40);                            // and not by a hair: four centimetres clear
+}
+test "the lungs and the diaphragm are cut to the same dome, so they cannot drift apart" {
+    Atlas a=built_to(1750,male_plan());chest_organs(a);
+    Spot at_=dome_at(a);Spot wide=dome_wide(a);
+    List<int> di=span_named(a,"diaphragm");
+    assert(fx_abs(di[4]-(at_.y+wide.y)/10)<=2);                                // the muscle reaches the dome's own top
+    assert(fx_abs(di[1]-(at_.y-wide.y)/10)<=2);
+    assert(under_dome_wide(a).y<wide.y&&under_dome_at(a).y<at_.y);             // the underside is inside the top
 }

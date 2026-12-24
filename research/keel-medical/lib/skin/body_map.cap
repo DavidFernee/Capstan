@@ -25,10 +25,32 @@ export Solid mannequin_of(Atlas a,Plan p){
         s.limb(a.at_(-30,1010,0),a.size(98+narrow*12/1000),a.at_(-10,940,0),a.size(94+narrow*16/1000),110);
     }
     if(p.chest>200){
-        int how=fx_clamp(p.chest,0,1000);
-        for(int q=1;q>=-1;q-=2){s.egg(a.at_(-74-how*18/1000,1332,62*q),a.at_(34+how*26/1000,42+how*18/1000,40+how*22/1000),90);}
+        for(int q=1;q>=-1;q-=2){s.egg(breast_at(a,p,q),breast_wide(a,p),90);}
     }
     s.rough(GRAINED,10,6);return s;
+}
+// The chest, where the plan puts flesh on it: one place and one size, so that the figure and what covers it agree.
+export Spot breast_at(Atlas a,Plan p,int q){int how=fx_clamp(p.chest,0,1000);return a.at_(-74-how*18/1000,1332,62*q);}
+export Spot breast_wide(Atlas a,Plan p){int how=fx_clamp(p.chest,0,1000);return a.at_(34+how*26/1000,42+how*18/1000,40+how*22/1000);}
+// What the figure wears. A body map is bare so that the skin can be marked, but a chest is covered: the cups are drawn
+// as cloth over the breast rather than as a shell around it, so that nothing of the skin beneath is in the picture.
+// A spot recorded under the cloth is still in the record and still placed; it is simply not seen in this view.
+export Solid bikini_top(Atlas a,Plan p){
+    Solid t=solid(930,COTTON);
+    Spot wide=breast_wide(a,p);
+    for(int q=1;q>=-1;q-=2){
+        Spot at_=breast_at(a,p,q);
+        t.egg(at_,spot(wide.x+a.fine(88),wide.y+a.fine(78),wide.z+a.fine(88)),90);
+    }
+    // The band and the straps are laid on the figure's own surface, a little proud of it, or they would be buried in it.
+    // The trunk runs up the middle at about this width, so the band is an arc of that radius about the body's own line.
+    int r=106;int yb=1300;
+    t.run_(way6(a.at_(-30-r,yb,0),a.at_(-30-r*9/10,yb,r*45/100),a.at_(-30,yb,r),a.at_(-30+r*7/10,yb+6,r*72/100),a.at_(-30+r*9/10,yb+10,r*30/100),a.at_(-30+r*9/10,yb+10,0)),a.size(13),a.size(11),40);
+    t.run_(way6(a.at_(-30-r,yb,0),a.at_(-30-r*9/10,yb,-r*45/100),a.at_(-30,yb,-r),a.at_(-30+r*7/10,yb+6,-r*72/100),a.at_(-30+r*9/10,yb+10,-r*30/100),a.at_(-30+r*9/10,yb+10,0)),a.size(13),a.size(11),40);
+    for(int q=1;q>=-1;q-=2){                                                  // over the shoulder, front to back
+        t.run_(way4(a.at_(-104,1370,56*q),a.at_(-86,1420,72*q),a.at_(-30,1448,86*q),a.at_(34,1416,80*q)),a.size(9),a.size(9),30);
+    }
+    t.rough(GRAINED,9,2);return t;
 }
 // Where a site lies on the figure: a place to aim at, and how far across and down it reaches, in millimetres.
 struct Where { int x;int y;int z;int ax;int ay;int az;int dx;int dy;int dz;int ix;int iy;int iz;int flat; }
@@ -82,6 +104,7 @@ Spot? aimed(Scan s,Atlas a,BodySite site,BodySide side,int across,int down,int p
 export List<Solid> body_map(Atlas a,List<Spotted> spots,int least_wide){return body_map_of(a,male_plan(),spots,least_wide);}
 export List<Solid> body_map_of(Atlas a,Plan plan,List<Spotted> spots,int least_wide){
     List<Solid> l=new List<Solid>();Solid m=mannequin_of(a,plan);l.push(m);
+    if(plan.chest>200){l.push(bikini_top(a,plan));}
     List<Solid> one=new List<Solid>();one.push(m);Scan s=scan_of(one,new List<Knife>(),spot(-260,-20,-300),spot(220,1850,300),11);
     Solid marks=solid(901,STRAND_);int many=0;
     for(int i=0;i<spots.len();i+=1){
