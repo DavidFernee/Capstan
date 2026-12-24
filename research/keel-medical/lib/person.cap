@@ -53,6 +53,20 @@ export opaque struct Patient {
         if(keep.len()==0){return none;}
         return new Shot{stage:staged(self,keep),camera:facing(bounds_(keep),turn,lean)};
     }
+    // The same, asked for in words that came from outside, as show_asked is to show.
+    Shot? show_asked_posed(Tainted what,Pose p,int turn,int lean){
+        if(what=="everything"){return self.show_posed("everything",p,turn,lean);}
+        for(int i=0;i<12;i+=1){System s=nth_system(i);if(what==named(s)){return self.show_posed(named(s),p,turn,lean);}}
+        for(int i=0;i<self.parts.many();i+=1){Entry e=self.parts.parts[i];if(what==e.name){return self.show_posed(e.name,p,turn,lean);}}
+        return none;
+    }
+    // The same body, bent at its joints. See skeleton/pose: every angle is clamped to what that joint usually does.
+    Shot? show_posed(string what,Pose p,int turn,int lean){
+        List<Solid> all_=stood(self.parts,p,false,self.looks.age);List<Solid> keep=new List<Solid>();
+        for(int i=0;i<self.parts.many();i+=1){Entry e=self.parts.parts[i];if(what=="everything"||e.name==what||named(e.system)==what){keep.push(all_[i]);}}
+        if(keep.len()==0){return none;}
+        return new Shot{stage:staged(self,keep),camera:facing(bounds_(keep),turn,lean)};
+    }
     Shot? show(string what,int turn,int lean){
         if(what=="head"){return self.above(1570,turn,lean);}
         if(what=="head and neck"){return self.above(1480,turn,lean);}

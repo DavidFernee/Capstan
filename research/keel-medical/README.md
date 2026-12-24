@@ -100,7 +100,7 @@ The last two numbers are a band and how many bands, so that a picture can be sha
 
 ## Checked
 
-- Fifty-two tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, the body map's placing of every site on both sides, the mark that never shrinks out of sight, the width and pigment of a patch, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
+- Fifty-eight tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the shirt covering everything below its neck, the skin record, the circulation, finding a made-up head again from marks, the skeleton's bones and symmetry, the joints' ranges, the body map's placing of every site on both sides, the mark that never shrinks out of sight, the width and pigment of a patch, and the heart's volumes and arteries, and the whole body at rest, holding its breath, in thin air, after a meal, after losing blood, after drinking, in heat, cold and work; and that every part has its own name and lies where it belongs.
 - At rest the body settles at 93 mmHg of oxygen and 39 of carbon dioxide, 13 breaths a minute of 480 ml, glucose at 5.0 mmol/l, a core of 36.8 °C and a skin of 31.9 °C; 75 g of sugar peaks at 9.3 mmol/l after half an hour and is back under 5 by two hours; at 500 W of work the core reaches 37.5 °C with the skin at 36.5 and 260 g of sweat an hour. The circulation settles at 111/74 mmHg, 68 beats and 5.3 litres a minute, inside the ordinary ranges the test sets. After losing 900 ml it settles at 86/71 and 109 beats. Its strengths were chosen to give a normal rest, so that is not evidence that it is right about anything else.
 - Blood is neither made nor lost, to the last bit.
 - The C-free native build and the C build draw the same picture to the byte.
@@ -140,6 +140,20 @@ surface relief turned off it is unchanged, and with every lamp sampled at every 
 unchanged. It falls as the square root of the samples — 7.2 at 48 samples a point, 3.7 at 200 — so a picture meant to be
 looked at closely wants a few hundred. A denoiser would be the way to make a quick picture clean, and there is none.
 
+## A body that bends
+
+`turned_about()` turns a built solid about a place: every lump with it, its own axes too, so a bent knee carries the
+shin's bones, muscles and skin round rather than sliding them. The sines and cosines are whole numbers of 65536ths, so
+a turn is not exact: turned and turned back, the surface is within a fifth of a millimetre of where it was, and that is
+what the test asserts.
+
+`skeleton/pose.cap` bends the hip, knee, ankle, shoulder and elbow, in the plane a person walks in. Every angle is
+clamped to what that joint usually does at that age and sex, from `skeleton/joints.cap`, before anything moves: a knee
+asked for two hundred degrees bends as far as a knee bends and no further, and a movement nobody of that age has is
+refused altogether. Joints are taken from the far end inwards, so a thigh carries a bent knee with it. `anatomy skeleton
+30 6 W H SAMPLES BAND BANDS seated` draws it. The joint heights are fractions of stature after Drillis and Contini
+(1966); they are where a joint is, near enough to bend a drawing, not where a surgeon would cut.
+
 ## Known limits
 
 - **Not yet photorealistic.** The mouth and eyelids need the most work, and there are no pores or wrinkles.
@@ -156,7 +170,7 @@ looked at closely wants a few hundred. A denoiser would be the way to make a qui
 ## Next
 
 1. The face: lids that fold rather than a shell over the eye, teeth and a tongue in the opened mouth, a softer hairline. The expressions move the places the lumps are laid; they do not pull on the muscle solids in the atlas, which is what would let a face be driven from the muscles themselves.
-2. The heart's valves, and the receiving chambers beating. Bones checked against published measurements, and moved at their joints.
+2. The heart's valves, and the receiving chambers beating. Bones checked against published measurements. The joint centres are rules of thumb, not the bones' own: a forearm drawn bent parts a little from its elbow.
 3. The organs moving: lungs that fill, a gut that works, joints that bend.
 4. The other systems, one folder each. The reproductive system waits for David's decision on how it is to be shown.
 5. The skin: the body map's figure is a mannequin of plain limbs, not a fitted body; the patch has no pores, no follicles and no fingerprint lines, and nothing yet draws a ruler beside it.

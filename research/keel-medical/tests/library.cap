@@ -225,3 +225,63 @@ test "the named faces are made of the same seven numbers, each within its bounds
     Expression x=settled(5000,-20,5000,-5,2000,-1,9000);
     assert(x.brow==1000&&x.squint==0&&x.smile==1000&&x.frown==0&&x.purse==1000&&x.sneer==0&&x.jaw==1000);
 }
+// Turning a solid about a place. The test is the surface itself: the distance to a turned solid, at a turned point,
+// must be the distance to the solid at the point it came from.
+Solid odd_shape(){
+    Solid s=solid(777,MUSCLE);s.turned_egg(spot(120,-60,30),spot(90,40,25),300,-200,150,8);
+    s.limb(spot(-40,20,-10),22,spot(140,90,60),14,10);s.egg(spot(0,0,0),spot(50,30,70),12);return s;
+}
+test "a ball turned about a place is the same ball, carried round" {
+    Solid b=solid(2,MUSCLE);b.egg(spot(1000,0,0),spot(40,40,40),0);           // a hundred millimetres out from the middle
+    Solid t=turned_about(b,spot(0,0,0),900,0,0);                              // a quarter turn
+    assert(fx_abs(t.lumps[3])<=MM/5&&fx_abs(t.lumps[4])<=MM/5);
+    assert(fx_abs(fx_abs(t.lumps[5])-100*MM)<=MM/2);                          // where its middle was, a hundred millimetres round
+    for(int k=0;k<3;k+=1){assert(t.lumps[6+k]==b.lumps[6+k]);}                // and it has not changed size
+    List<int> one=span_(b);List<int> two=span_(t);
+    assert(fx_abs((two[5]-two[2])-(one[3]-one[0]))<=1&&fx_abs((two[3]-two[0])-(one[5]-one[2]))<=1);   // the room it needs has swapped over
+}
+test "a solid turned and turned back is the solid it was, to within a fifth of a millimetre" {
+    Solid a=odd_shape();Solid b=turned_about(turned_about(a,spot(30,10,-5),0,900,0),spot(30,10,-5),0,-900,0);
+    int worst=0;Chance c=chance(11);
+    for(int i=0;i<200;i+=1){
+        int x=((c.ratio()>>2)-8192)*40;int y=((c.ratio()>>2)-8192)*40;int z=((c.ratio()>>2)-8192)*40;
+        worst=fx_max(worst,fx_abs(plain_distance(a.lumps,x,y,z)-plain_distance(b.lumps,x,y,z)));
+    }
+    assert(worst<=MM/5);                                                      // the sines and cosines are whole numbers of 65536ths, so a turn is not exact
+}
+test "turning a solid by nothing leaves it where it was" {
+    Solid a=odd_shape();Solid b=turned_about(a,spot(0,0,0),0,0,0);int same=0;
+    for(int i=0;i<a.lumps.len();i+=1){if(fx_abs(a.lumps[i]-b.lumps[i])<=4){same+=1;}}
+    assert(same==a.lumps.len());
+}
+// A body that bends at its joints, and only as far as the joint goes.
+test "a joint takes only what it has: a knee asked for two hundred degrees bends as far as a knee bends" {
+    Atlas a=skeleton_of(1750);GrownUp g=grown_up(40);
+    Pose far=new Pose{left:new Limbs{hip:0,knee:2000,ankle:0,arm:0,elbow:0},right:still_()};
+    Pose most=new Pose{left:new Limbs{hip:0,knee:0,ankle:0,arm:0,elbow:0},right:still_()};
+    if(let k=usual_range(Movement.KneeBend,false,g)){most.left.knee=k;}else{assert(false);}
+    List<Solid> one=stood(a,far,false,g);List<Solid> two=stood(a,most,false,g);
+    int apart=0;for(int i=0;i<one.len();i+=1){List<int> p=span_(one[i]);List<int> q=span_(two[i]);for(int k=0;k<6;k+=1){apart=fx_max(apart,fx_abs(p[k]-q[k]));}}
+    assert(apart<=1);
+}
+test "a bent knee carries the shin and the foot and leaves the other leg alone" {
+    Atlas a=skeleton_of(1750);GrownUp g=grown_up(40);
+    Pose p=new Pose{left:new Limbs{hip:0,knee:900,ankle:0,arm:0,elbow:0},right:still_()};
+    List<Solid> rest=new List<Solid>();for(int i=0;i<a.many();i+=1){rest.push(a.parts[i].shape);}
+    List<Solid> bent=stood(a,p,false,g);int moved=0;int still=0;
+    for(int i=0;i<a.many();i+=1){
+        List<int> b=span_(rest[i]);List<int> c=span_(bent[i]);int far=0;
+        for(int k=0;k<6;k+=1){far=fx_max(far,fx_abs(b[k]-c[k]));}
+        int my=(b[1]+b[4])/2;int mz=(b[2]+b[5])/2;
+        if(far>5){moved+=1;assert(my<knee_high(1750));assert(mz>0);}else{still+=1;}
+        if(mz<0||my>hip_high(1750)){assert(far<=5);}                           // the right leg and everything above the hips stayed put
+    }
+    assert(moved>=6&&still>moved);
+}
+test "a standing body is the body as it was built" {
+    Atlas a=skeleton_of(1750);List<Solid> s=stood(a,upright(),false,grown_up(40));int same=0;
+    for(int i=0;i<a.many();i+=1){if(s[i].lumps.len()==a.parts[i].shape.lumps.len()){same+=1;}}
+    assert(same==a.many());
+    List<int> b=span_(s[0]);List<int> c=span_(a.parts[0].shape);
+    for(int k=0;k<6;k+=1){assert(b[k]==c[k]);}
+}
