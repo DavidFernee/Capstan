@@ -10,8 +10,8 @@
 // measured from the moving surface. The boat does not disturb the water: no bow wave, wake, spray or water on deck.
 // DRAG: a triangle moving into the water feels half rho C vn^2 on its face, and a rubbing half rho Cf v^2 along it.
 // ADDED MASS, and the damping by waves she makes herself, are not worked out from her shape. They are numbers given with the skin, along
-// and about her own axes, ASSUMED by whoever gives them. Added mass is applied to all that water and weight do to her, not to blows from
-// other bodies or pulls from ropes, for which she is as light as she is dry.
+// and about her own axes, ASSUMED by whoever gives them. Every push given before afloat() that step has to move the added mass too. Blows from
+// other bodies of the world do not: for those she is as light as she is dry.
 // UNITS: metres, seconds, newtons. RANGE: a triangle's area times its depth under 2,000 m3, and that times its distance from the centre
 // under 2,000 m4 (cut large faces up); waves from 1 m long; sums right to about 1/2^26 m3, so shapes should be over 50 mm across.
 export const int G_F=658113141;                   // 9.80665 m/s2
@@ -91,27 +91,29 @@ export struct Wetside { List<int> p;List<int> t;     // corners in the body's ow
             if(k==3){List<int> l=self.at_;self.wet(l[p*3],l[p*3+1],l[p*3+2],self.hd[p],l[q*3],l[q*3+1],l[q*3+2],self.hd[q],l[r*3],l[r*3+1],l[r*3+2],self.hd[r]);continue;}
             bool odd=k==1;if(wa==odd){self.clip(p,q,r);}else if(wb==odd){self.clip(q,r,p);}else{self.clip(r,p,q);}}
     }
-    // Once a step, before the step. Sets b's pushes for it.
-    void afloat(Rigid b,Swell sea,Air a,int hz){
-        if(b.fixed()){return;}self.gather(b,sea,a,hz);int m=f_to_q(b.mass);
-        // Along her own axes, as accelerations.
+    int e1;int e2;int e3;int u1;int u2;int u3;    // what the water does, along and about her own axes: m/s2 and N m
+    // Once a step, after everything else that pushes her this step and before the step itself.
+    void afloat(Rigid b,Swell sea,Air a,int hz){if(b.fixed()){return;}self.press(b,sea,a,hz);self.carry(b);}
+    // The two halves apart, for a world that steps many times faster than water need be worked out: press now and then, hz times a second, and carry every step.
+    void press(Rigid b,Swell sea,Air a,int hz){
+        self.gather(b,sea,a,hz);int m=f_to_q(b.mass);
         b.inward(self.fx,self.fy,self.fz);int f1=lifted(b.h1,sea.density,m);int f2=lifted(b.h2,sea.density,m);int f3=lifted(b.h3,sea.density,m);
-        b.inward(self.vx,self.vy,self.vz);int v1=b.h1;int v2=b.h2;int v3=b.h3;b.inward(sea.du,sea.dv,sea.dw);int g1=-f_mul(b.m21,G_F);int g2=-f_mul(b.m22,G_F);int g3=-f_mul(b.m23,G_F);
-        f1=shared(f1-f_mul(eased_(self.d1,hz),v1)+f_mul(self.m1,b.h1),g1,self.m1);f2=shared(f2-f_mul(eased_(self.d2,hz),v2)+f_mul(self.m2,b.h2),g2,self.m2);f3=shared(f3-f_mul(eased_(self.d3,hz),v3)+f_mul(self.m3,b.h3),g3,self.m3);
-        b.arm(f1,f2,f3);b.ax+=b.h1;b.ay+=b.h2;b.az+=b.h3;
-        // About them, as torques.
-        int big=b.moment();int w=q_mul(sea.density,STANDARD_G);b.inward(self.tx,self.ty,self.tz);int a1=q_mul(w,f_to_q(b.h1));int a2=q_mul(w,f_to_q(b.h2));int a3=q_mul(w,f_to_q(b.h3));b.inward(b.wx,b.wy,b.wz);
-        a1-=q_mul(q_div(big,f_to_q(b.r1)),f_to_q(f_mul(eased_(self.t1,hz),b.h1)));a2-=q_mul(q_div(big,f_to_q(b.r2)),f_to_q(f_mul(eased_(self.t2,hz),b.h2)));a3-=q_mul(q_div(big,f_to_q(b.r3)),f_to_q(f_mul(eased_(self.t3,hz),b.h3)));
-        a1=q_div(a1,Q_ONE+f_to_q(self.i1));a2=q_div(a2,Q_ONE+f_to_q(self.i2));a3=q_div(a3,Q_ONE+f_to_q(self.i3));
+        b.inward(self.vx,self.vy,self.vz);int v1=b.h1;int v2=b.h2;int v3=b.h3;b.inward(sea.du,sea.dv,sea.dw);
+        self.e1=f1-f_mul(eased_(self.d1,hz),v1)+f_mul(self.m1,b.h1);self.e2=f2-f_mul(eased_(self.d2,hz),v2)+f_mul(self.m2,b.h2);self.e3=f3-f_mul(eased_(self.d3,hz),v3)+f_mul(self.m3,b.h3);
+        int big=b.moment();int w=q_mul(sea.density,STANDARD_G);b.inward(self.tx,self.ty,self.tz);self.u1=q_mul(w,f_to_q(b.h1));self.u2=q_mul(w,f_to_q(b.h2));self.u3=q_mul(w,f_to_q(b.h3));b.inward(b.wx,b.wy,b.wz);
+        self.u1-=q_mul(q_div(big,f_to_q(b.r1)),f_to_q(f_mul(eased_(self.t1,hz),b.h1)));self.u2-=q_mul(q_div(big,f_to_q(b.r2)),f_to_q(f_mul(eased_(self.t2,hz),b.h2)));self.u3-=q_mul(q_div(big,f_to_q(b.r3)),f_to_q(f_mul(eased_(self.t3,hz),b.h3)));}
+    // Water, weight and every other push so far must move the added mass as well as her own.
+    void carry(Rigid b){
+        int g1=-f_mul(b.m21,G_F);int g2=-f_mul(b.m22,G_F);int g3=-f_mul(b.m23,G_F);b.inward(b.ax,b.ay,b.az);int f1=shared(self.e1+b.h1,g1,self.m1);int f2=shared(self.e2+b.h2,g2,self.m2);int f3=shared(self.e3+b.h3,g3,self.m3);b.arm(f1,f2,f3);b.ax=b.h1;b.ay=b.h2;b.az=b.h3;
+        int big=b.moment();b.inward(b.bx,b.by,b.bz);int a1=self.u1+q_mul(big,f_to_q(b.h1));int a2=self.u2+q_mul(big,f_to_q(b.h2));int a3=self.u3+q_mul(big,f_to_q(b.h3));a1=q_div(a1,Q_ONE+f_to_q(self.i1));a2=q_div(a2,Q_ONE+f_to_q(self.i2));a3=q_div(a3,Q_ONE+f_to_q(self.i3));
         // Turned back to the world's axes, in units of a 1,024th so that large ones fit.
-        b.arm(q_to_f(a1/1024),q_to_f(a2/1024),q_to_f(a3/1024));int x=b.h1*1024;int y=b.h2*1024;int z=b.h3*1024;b.twist(x,y,z);
-    }
+        b.arm(q_to_f(a1/1024),q_to_f(a2/1024),q_to_f(a3/1024));int x=b.h1*1024;int y=b.h2*1024;int z=b.h3*1024;b.bx=0;b.by=0;b.bz=0;b.twist(x,y,z);}
 }
 // The weight of so many m3 of water, as an acceleration of her mass.
 int lifted(int volume,int density,int mass){return q_to_f(q_mul(q_div(q_mul(f_to_q(volume),density),mass),STANDARD_G));}
 int shared(int a,int g,int more){return f_div(a+g,F_ONE+more)-g;}
 int eased_(int d,int hz){return d-f_over(f_mul(d,d),2*hz);}
-export Wetside skin(){return new Wetside{p:new List<int>(),t:new List<int>(),at_:new List<int>(),hd:new List<int>(),form:0,rub:0,windage:0,m1:0,m2:0,m3:0,i1:0,i2:0,i3:0,d1:0,d2:0,d3:0,t1:0,t2:0,t3:0,fx:0,fy:0,fz:0,tx:0,ty:0,tz:0,vx:0,vy:0,vz:0,wx:0,wy:0,wz:0,air:0,ux:0,uy:0,uz:0};}
+export Wetside skin(){return new Wetside{p:new List<int>(),t:new List<int>(),at_:new List<int>(),hd:new List<int>(),form:0,rub:0,windage:0,m1:0,m2:0,m3:0,i1:0,i2:0,i3:0,d1:0,d2:0,d3:0,t1:0,t2:0,t3:0,fx:0,fy:0,fz:0,tx:0,ty:0,tz:0,vx:0,vy:0,vz:0,wx:0,wy:0,wz:0,air:0,ux:0,uy:0,uz:0,e1:0,e2:0,e3:0,u1:0,u2:0,u3:0};}
 // A box, by its half sizes.
 export Wetside box_skin(int hx,int hy,int hz){Wetside s=skin();for(int i=0;i<8;i+=1){int x=hx;int y=hy;int z=hz;if((i&1)==0){x=-hx;}if((i&2)==0){y=-hy;}if((i&4)==0){z=-hz;}int _c=s.corner_(x,y,z);}
     s.four(0,2,3,1);s.four(4,5,7,6);s.four(0,4,6,2);s.four(1,3,7,5);s.four(0,1,5,4);s.four(2,6,7,3);return s;}

@@ -1,0 +1,16 @@
+// A holed ship on real water. holed_checks short / long: only steps, to count memory.
+int main(){
+    List<Tainted> a=args(1,8,16);if(a.len()==1){int n=1920;if(a[0]=="long"){n=9600;}Stranding m=stranding(si(25,10),swell(1025));strikes(m,1920*2);strikes(m,n);if(m.h.aboard_==0){return 1;}return 0;}
+    Tester t=new Tester{passed:0,failed:0};
+    // She lies still where the water holds her, though her water is worked out one step in sixteen.
+    Stranding q=stranding(0,swell(1025));strikes(q,1920*5);t.that(f_abs(q.ship.y()-rests())<si(2,1000)&&f_abs(q.ship.m32)<si(1,1000)&&f_abs(q.ship.m21)<si(1,1000),$"clear of the rock she lies still: {f_to(q.ship.y()-rests(),1000000)} millionths of a metre from her line");t.that(q.h.s.broken()==0&&q.h.aboard_==0,"nothing breaks and nothing leaks");
+    // Slowly on to it, and fast.
+    Stranding s=stranding(si(1,1),swell(1025));strikes(s,1920*6);t.that(s.h.s.broken()>0,$"at 1 m/s the rock breaks {s.h.s.broken()} bays of planking");t.that(s.h.aboard_==0,"and opens no seam");
+    Stranding f=stranding(si(25,10),swell(1025));strikes(f,1920*8);println($"NOTE: at 2.5 m/s, 5 knots: {f.h.s.broken()} bays broken, {f.h.s.parted_()} fastenings parted, {q_to(f.h.rate,1000)} litres a second");t.that(f.h.s.broken()>s.h.s.broken()&&f.h.rate>0,"at 2.5 m/s it breaks more and she leaks");
+    // Filling: how far she has sunk must be what the water aboard weighs, by her own lines in calm water.
+    World u=adrift(f);fills(f,u,WET_HZ*240);int down=rests()-f.ship.y();int tonnes=q_mul(f.h.aboard_,qn(1025,1000));
+    Hull h=hull_enterprize();Wetside k=sea_skin(h,36,14);Rigid b=sea_ship();b.put(0,rests()-down,0);Swell flat=swell(1025);k.gather(b,flat,no_air(),1000000000);t.near(q_mul(f_to_q(k.fy),qn(1025,1000)),q_int(72)+tonnes,5000,$"four minutes on she is {f_to(down,1000)} mm lower: what her lines hold up at that depth, tonnes, against her weight and the water aboard");
+    int least=f.h.aboard_;fills(f,u,WET_HZ*30);t.that(f.h.aboard_>least,"and she goes on filling");
+    Stranding g=stranding(si(25,10),swell(1025));strikes(g,1920*4);Stranding e=stranding(si(25,10),swell(1025));strikes(e,1920*4);t.that(g.w.checksum()==e.w.checksum()&&g.h.aboard_==e.h.aboard_&&g.h.s.checksum()==e.h.s.checksum(),"the same stranding twice agrees to the last bit");
+    println($"holed: {t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
+}

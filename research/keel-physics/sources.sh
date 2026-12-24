@@ -8,8 +8,8 @@ drawing() { P=$N; N=research/keel-twin; . research/keel-twin/sources.sh; PICTURE
 DEMOS="$N/lib/number.cap $N/lib/solid.cap $N/lib/body.cap $N/lib/contact.cap $N/lib/solve.cap $N/lib/joint.cap $N/lib/world.cap $N/lib/vehicle.cap $N/programs/trials.cap $N/lib/show.cap $N/programs/scenes.cap"
 # Damage to a planked ship. SHIP is the shape of #1219's hull, which the damage is worked out on; ABOARD is what draws it.
 K=research/keel-k7
-SHIP="$K/lib/materials/materials.cap $K/lib/core/noise.cap $K/lib/core/mesh.cap $K/lib/ships/hull.cap $K/capstan/ships.cap $N/lib/timber.cap $N/lib/siding.cap"
-ABOARD="$K/lib/ships/hull.cap $K/capstan/ships.cap $K/lib/ships/planking.cap $K/lib/core/letters.cap $N/lib/timber.cap $N/lib/siding.cap $N/lib/scarred.cap $N/programs/aground.cap"
+SHIP="$K/lib/materials/materials.cap $K/lib/core/noise.cap $K/lib/core/mesh.cap $K/lib/ships/hull.cap $K/capstan/ships.cap $N/lib/timber.cap research/keel-materials/lib/load.cap research/keel-materials/lib/force.cap research/keel-materials/lib/fasten.cap $N/lib/sprung.cap $N/lib/siding.cap"
+ABOARD="$K/lib/ships/hull.cap $K/capstan/ships.cap $K/lib/ships/planking.cap $K/lib/core/letters.cap $N/lib/timber.cap research/keel-materials/lib/load.cap research/keel-materials/lib/force.cap research/keel-materials/lib/fasten.cap $N/lib/sprung.cap $N/lib/siding.cap $N/lib/air.cap $N/lib/water.cap $N/lib/hulled.cap $N/lib/holed.cap $N/lib/scarred.cap $N/programs/aground.cap"
 ROLLING="$N/programs/rigs.cap $N/lib/rolling.cap"
 # The Abrams of #1228 on this engine: the twin's vehicle files, unchanged, and ours.
 TWIN=research/keel-twin
@@ -21,3 +21,6 @@ RIGGED="$(kl materials/materials core/noise core/mesh core/letters ships/hull sh
 AT_SEA="$T/science/real.cap $T/science/quantity.cap $T/science/evidence.cap $T/ship/form.cap $T/render/coats.cap $T/water/sea.cap $T/render/scene.cap $T/render/light.cap $AFLOAT $N/lib/running_sea.cap $N/lib/lookout.cap $N/lib/passage.cap"
 PIXELS_="lib/shroud/geom.cap lib/shroud/color.cap lib/shroud/path.cap lib/shroud/raster.cap lib/shroud/png.cap"; PEN="$PIXELS_ lib/shroud/text.cap lib/shroud/ttf.cap"
 WATER="$(kl materials/materials core/noise core/mesh ships/hull) $K/capstan/ships.cap $(kl physics/rope physics/ship) $N/lib/air.cap $N/lib/water.cap $N/lib/hulled.cap"
+# Damage and leaks on that water.
+M_=research/keel-materials/lib
+HOLED="$N/lib/timber.cap $M_/load.cap $M_/force.cap $M_/fasten.cap $N/lib/sprung.cap $N/lib/siding.cap $N/lib/holed.cap $N/lib/stranding.cap"

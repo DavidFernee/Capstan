@@ -1,0 +1,111 @@
+// Keel materials: pairs. What depends on two materials together: grip, bounce, rolling resistance and wear.
+//
+//   Pair p=pair_of(copper_stuff(),mild_steel_stuff());        the order does not matter
+//   p.figure(DRY,GRIP_STILL)                                  published, or missing: then say so
+//   p.or_estimate(GREASED,GRIP_STILL)                         published if there is one, or else a guess marked ASSUMED
+//
+// GRIP_STILL and GRIP_MOVING are Coulomb's coefficients, a ratio. BOUNCES is the speed after a square hit over the speed before, a ratio, for slow hits:
+// it falls as they get faster. ROLLS is metres, the arm by which the ground's push gets ahead of the axle, as research/keel-physics/lib/body.cap has it.
+// ROLL_SHARE is the pull that keeps a wheel rolling over the load on it, a ratio: ROLLS over the wheel's radius, given for ordinary wheels of its kind.
+// WEARS is Archard's K, a ratio: volume worn is K times load times distance over hardness (load.cap). Many books put a 3 under the line: their K is divided by 3 here.
+//
+// Greased figures are for whatever grease or oil the source used. Friction in print varies by a factor of two or more for the same two materials.
+// Set-up only: it compares names and allocates.
+export const int GREASED=4;const int PAIR_STATES=5;   // after DRY and WET, and LOOSE and PACKED, which are for ground under something; DRY ground is taken as packed
+export const int GRIP_STILL=0;export const int GRIP_MOVING=1;export const int BOUNCES=2;export const int ROLLS=3;export const int WEARS=4;export const int ROLL_SHARE=5;export const int PAIR_PROPERTIES=6;
+const string TOOLBOX="The Engineering ToolBox, friction coefficients, https://www.engineeringtoolbox.com/friction-coefficients-d_778.html (seen in a search extract)";
+const string TABLE_IV="Coefficients of static and sliding friction, table IV, https://engineeringlibrary.org/reference/coefficient-of-friction (seen in a search extract)";
+const string DRILL_HQ="AutoDrill, coefficient of friction chart, https://drill-hq.com/wp-content/uploads/2022/04/CoefficientOfFrictionChart.pdf (seen in a search extract)";
+const string CODEX="MechCodex, coefficient of friction for material pairs, https://mechcodex.com/reference/coefficient-friction-pairs (seen in a search extract)";
+const string EDGE="Engineers Edge, coefficient of friction table, https://www.engineersedge.com/coeffients_of_friction.htm (seen in a search extract)";
+const string NYU="Teach Engineering, New York University, coefficients of friction, https://www.teachengineering.org/content/nyu_/activities/nyu_heavy/nyu_heavy_activity1_coftable.pdf (seen in a search extract)";
+const string ROLLING_BOX="The Engineering ToolBox, rolling resistance, https://www.engineeringtoolbox.com/rolling-friction-resistance-d_1303.html (seen in a search extract)";
+const string DELFT="Esposito and others, Delft, reciprocating sliding of a cracked brick and mortar joint, https://repository.tudelft.nl/record/uuid:9a967ac4-b141-48d6-8b5e-78d3eb45cdb0 (its abstract; the mortar was lime and cement)";
+const string WEAR_TABLE="Wikipedia, Wear coefficient, table 1, https://en.wikipedia.org/wiki/Wear_coefficient, 0.007 with a 3 under the line, so divided by 3 (seen in a search extract)";
+const string BOLLARD_PAGE="The Engineering ToolBox, bollard forces, https://www.engineeringtoolbox.com/bollard-force-d_1296.html, rope on a steel or cast iron bollard (seen in a search extract)";
+const string FIRGELLI="Firgelli, round turn and two half hitches, https://www.firgelliauto.com/en-ee/blogs/mechanisms/round-turn-and-half-hitch (seen in a search extract)";
+const string WEAR_ROWS="Wikipedia, Wear coefficient, table 1, https://en.wikipedia.org/wiki/Wear_coefficient, divided by 3 (seen in a search extract); against hardened tool steel, which the extract does not say";
+const string GRAINS="Effect of grain size and surface roughness on the normal coefficient of restitution of single grains, 2020, table 2, https://pmc.ncbi.nlm.nih.gov/articles/PMC7079616/";
+const string PIPING="Piping Designer, friction coefficient of materials, https://www.piping-designer.com/datasheets/miscellaneous-datasheets/2718-friction-coefficient-of-materials-table (seen in a search extract)";
+export string pair_property(int p){if(p==GRIP_STILL){return "grip, still";}if(p==GRIP_MOVING){return "grip, moving";}if(p==BOUNCES){return "bounce";}if(p==ROLLS){return "rolling resistance";}if(p==ROLL_SHARE){return "rolling resistance over load";}return "wear, Archard's K";}
+export string pair_unit(int p){if(p==ROLLS){return "m";}return "(ratio)";}
+export string pair_state(int s){if(s==GREASED){return "greased";}return state_name(s);}
+export opaque struct Pair { Stuff a;Stuff b;List<Figure> f;
+    string name(){return self.a.name()+" on "+self.b.name();}
+    bool are(string x,string y){return (self.a.name()==x&&self.b.name()==y)||(self.a.name()==y&&self.b.name()==x);}
+    // One of them is x, and the other fails in the way y does.
+    bool one_is(string x,int y){return (self.a.name()==x&&self.b.fails()==y)||(self.b.name()==x&&self.a.fails()==y);}
+    bool fail(int x,int y){return (self.a.fails()==x&&self.b.fails()==y)||(self.a.fails()==y&&self.b.fails()==x);}
+    bool either(int x){return (self.a.fails()==x)||(self.b.fails()==x);}
+    void say(int state,int p,int low,int high,string from){self.f[state*PAIR_PROPERTIES+p]=figure_(low+(high-low)/2,low,high,false,from);}
+    void grips(int state,int still,int moving,string from){if(still>0){int s=qn(still,1000);self.say(state,GRIP_STILL,s,s,from);}if(moving>0){int m=qn(moving,1000);self.say(state,GRIP_MOVING,m,m,from);}}
+    // What a state means for these two: only ground is loose or packed, and dry ground is packed unless there is a figure for it plain dry.
+    Figure figure(int state,int p){bool earth=self.either(LOOSELY);int s=state;if(!earth&&(s==LOOSE||s==PACKED)){s=DRY;}Figure v=self.f[s*PAIR_PROPERTIES+p];if(earth&&s==DRY&&v.missing()){return self.f[PACKED*PAIR_PROPERTIES+p];}return v;}
+    Figure or_estimate(int state,int p){Figure v=self.figure(state,p);if(!v.missing()){return v;}
+        if(p==GRIP_STILL||p==GRIP_MOVING){return self.grip_guess(state,p);}
+        if(p==BOUNCES){return self.bounce_guess();}if(p==ROLLS){return self.roll_guess();}if(p==ROLL_SHARE){return self.share_guess(state);}return self.wear_guess(state);}
+    // One published and the other not: the still one is taken a quarter greater. Neither: by the kind of the two.
+    Figure grip_guess(int state,int p){
+        int other=GRIP_MOVING;if(p==GRIP_MOVING){other=GRIP_STILL;}if(let v=self.figure(state,other).best()){if(p==GRIP_STILL){return guess_(v*5/4,"a quarter more than the published figure moving");}return guess_(v*4/5,"four fifths of the published figure still");}
+        int g=qn(5,10);string why="two hard, clean things";
+        if(self.either(LOOSELY)){
+            int x=slides_at(self.a,state);int y=slides_at(self.b,state);g=q_min(x,y);why="two thirds of the tangent of the ground's own friction angle, the weaker ground's if both are";if(g==0||g==q_int(9)){g=qn(3,10);why="ground whose friction angle here is nought or not known";}
+            if(state==GREASED){return guess_(g,why+"; grease on ground changes nothing");}}
+        else if(state==GREASED){g=qn(1,10);why="a film of grease between them, whatever they are";}
+        else if(self.either(SPRINGY)){g=qn(7,10);why="rubber on something dry";if(state==WET){g=qn(3,10);why="rubber on something wet, as published for concrete";}}
+        else if(self.either(WOODY)){g=qn(4,10);why="the middle of the Wood Handbook's 0.3 to 0.5 for smooth dry timber";if(state==WET){g=qn(8,10);why="the middle of the Wood Handbook's 0.7 to 0.9 for timber full of water, not flooded";}}
+        else if(self.either(STRINGY)){g=qn(4,10);why="cloth, rope or leather on something";}
+        else if(self.a.fails()==BRITTLE&&self.b.fails()==BRITTLE){g=qn(6,10);why="stone on stone";}
+        else if(state==WET){g=qn(4,10);why="two hard things, wet: a little less than dry";}
+        if(p==GRIP_STILL){g=g*5/4;why=why+", and a quarter more to start it";}return guess_(g,why);}
+    Figure bounce_guess(){int e=q_min(springs_back(self.a),springs_back(self.b));if(self.either(SPRINGY)&&!self.either(LOOSELY)&&!self.either(STRINGY)){e=qn(6,10);}return guess_(e,"by the deader of the two, or by the rubber if there is some; for hits of about 1 m/s; for metals load.cap's bounces_back goes by the speed");}
+    Figure roll_guess(){if(self.either(LOOSELY)){return guess_(qn(3,100),"a wheel of half a metre or so on firm ground; far more where it sinks, which load.cap's sinks_ helps to judge");}if(self.either(SPRINGY)){return guess_(qn(5,1000),"a tyre on a hard road");}if(self.either(WOODY)){return guess_(qn(1,1000),"a hard wheel on timber");}return guess_(qn(3,10000),"a hard wheel on something hard");}
+    Figure share_guess(int state){if(self.either(LOOSELY)){if(state==LOOSE||state==WET){return guess_(qn(25,100),"a wheel sinking in soft ground, as published for a tyre on loose sand");}return guess_(qn(6,100),"a wheel on firm ground, as published for a tyre on solid sand");}if(self.either(SPRINGY)){return guess_(qn(12,1000),"a tyre on something hard, as published for concrete");}if(self.either(WOODY)){return guess_(qn(5,1000),"a hard wheel on timber");}return guess_(qn(2,1000),"a hard wheel on something hard");}
+    Figure wear_guess(int state){if(state==GREASED){return guess_(qn(1,100000),"greased: a hundredth or less of dry");}if(self.either(WOODY)){return guess_(qn(5,1000),"timber.cap's figure for painted timber on timber");}if(self.a.fails()==DUCTILE&&self.b.fails()==DUCTILE){return guess_(qn(1,1000),"unlike metals, dry");}return guess_(qn(1,1000),"for want of a figure");}
+}
+// Two thirds of the tangent of a ground's friction angle, packed if it is known packed; 9 for what is not ground, so that the other governs.
+int slides_at(Stuff m,int state){if(m.fails()!=LOOSELY){return q_int(9);}int s=PACKED;if(state==WET||state==LOOSE){s=state;}else if(!m.has(PACKED)||m.figure(PACKED,FRICTION_ANGLE).missing()){s=LOOSE;}
+    if(let phi=m.known(s,FRICTION_ANGLE)){int turn=q_div(q_mul(phi,qn(3141592654,1000000000)),q_int(180));return q_div(q_sin(turn),q_cos(turn))*2/3;}return 0;}
+bool rocky(Stuff m){string n=m.name();return n=="sandstone"||n=="granite"||n=="limestone"||n=="basalt";}
+int tangent_of(int degrees){int turn=qn(degrees*3141593,180000000);return q_div(q_sin(turn),q_cos(turn));}
+Figure guess_(int v,string why){return figure_(v,v,v,true,why);}
+int springs_back(Stuff m){int f=m.fails();if(m.name()=="lead"){return qn(1,10);}if(f==LOOSELY){return qn(5,100);}if(f==STRINGY){return qn(1,10);}if(f==WOODY){return qn(45,100);}if(f==BRITTLE){return qn(85,100);}if(f==SPRINGY){return qn(6,10);}if(let y=m.known(DRY,YIELD)){if(y<q_int(100)){return qn(35,100);}}return qn(6,10);}
+export Pair pair_of(Stuff a,Stuff b){
+    Pair p=new Pair{a:a,b:b,f:new List<Figure>(PAIR_STATES*PAIR_PROPERTIES,nothing_known())};
+    // By kind first; a line for two materials by name, further down, replaces it.
+    if(p.fail(WOODY,DUCTILE)||p.one_is("glass",WOODY)||p.one_is("cast iron",WOODY)||p.fail(WOODY,WOODY)){p.say(DRY,GRIP_MOVING,qn(3,10),qn(5,10),WOOD_4+", smooth dry timber on hard, smooth surfaces");p.say(WET,GRIP_MOVING,qn(7,10),qn(9,10),WOOD_4+", timber near fibre saturation; less if flooded");}
+    if(p.one_is("glass",DUCTILE)){p.say(DRY,GRIP_STILL,qn(5,10),qn(7,10),TOOLBOX+", glass on metal");p.say(GREASED,GRIP_STILL,qn(2,10),qn(3,10),DRILL_HQ+", glass on metal");}
+    if(p.one_is("leather",DUCTILE)){p.grips(DRY,600,0,DRILL_HQ+", leather on metal");p.grips(WET,400,0,DRILL_HQ+", leather on metal");p.grips(GREASED,200,0,DRILL_HQ+", leather on metal");}
+    if(p.one_is("brick",WOODY)){p.grips(DRY,600,0,PIPING);}if(p.one_is("concrete",WOODY)){p.grips(DRY,620,0,EDGE);}
+    if(rocky(a)&&rocky(b)){p.say(DRY,GRIP_MOVING,tangent_of(20),tangent_of(35),FREIBERG+", a fracture's own two faces, 20 to 35 degrees");}
+    if(p.are("sand","mild steel")){p.say(DRY,GRIP_MOVING,tangent_of(20),tangent_of(40),FREIBERG+", sand on steel, 20 to 40 degrees");}
+    if(p.are("manila rope","mild steel")||p.are("manila rope","cast iron")||p.are("hemp rope","mild steel")||p.are("hemp rope","cast iron")){p.say(DRY,GRIP_MOVING,qn(3,10),qn(5,10),BOLLARD_PAGE);}
+    if(p.are("polyester rope","mild steel")){p.grips(DRY,0,250,FIRGELLI+", on galvanised steel, about");}if(p.are("polyester rope","stainless steel")){p.grips(DRY,0,150,FIRGELLI+", new rope on a slick rail, about");}
+    if(p.are("mild steel","mild steel")){p.grips(DRY,800,400,TOOLBOX);p.grips(GREASED,160,40,TOOLBOX);}
+    if(p.are("cast iron","cast iron")){p.grips(DRY,1100,150,TOOLBOX);p.grips(GREASED,0,70,TOOLBOX);}
+    if(p.are("cast iron","mild steel")){p.grips(DRY,400,230,TOOLBOX);p.grips(GREASED,210,133,TOOLBOX);}
+    if(p.are("copper","mild steel")){p.grips(DRY,530,360,TOOLBOX);p.grips(GREASED,0,180,TABLE_IV);}
+    if(p.are("copper","cast iron")){p.grips(DRY,1050,290,TOOLBOX);}
+    if(p.are("copper","copper")){p.say(DRY,GRIP_STILL,Q_ONE,qn(16,10),"1.0 in "+EDGE+"; 1.6 in https://us.misumi-ec.com/blog/coefficient-of-friction/");p.grips(GREASED,80,0,EDGE);}
+    if(p.are("copper","glass")){p.grips(DRY,680,530,TOOLBOX);}
+    if(p.are("glass","glass")){p.grips(DRY,940,400,CODEX);p.grips(GREASED,350,0,CODEX);p.say(GREASED,GRIP_MOVING,qn(9,100),qn(12,100),CODEX);}
+    if(p.are("leather","cast iron")){p.grips(DRY,0,560,CODEX);}
+    if(p.are("rubber","concrete")){p.say(DRY,GRIP_STILL,qn(6,10),qn(85,100),CODEX);p.say(DRY,GRIP_MOVING,qn(6,10),qn(85,100),CODEX);p.grips(WET,300,300,CODEX);}
+    if(p.are("lead","mild steel")){p.grips(DRY,950,950,NYU);p.grips(GREASED,500,300,NYU);}
+    if(p.are("aluminium","mild steel")){p.grips(DRY,610,470,NYU);}
+    if(p.are("aluminium","aluminium")){p.say(DRY,GRIP_STILL,qn(105,100),qn(135,100),NYU);}
+    if(p.are("bronze","mild steel")){p.grips(DRY,0,340,NYU+", phosphor bronze");p.grips(GREASED,0,173,NYU+", phosphor bronze");}
+    if(p.are("bronze","cast iron")){p.grips(DRY,0,220,NYU);}
+    if(a.name()==b.name()&&(a.name()=="brickwork in lime mortar"||a.name()=="brickwork in hydraulic lime")){p.say(DRY,GRIP_MOVING,qn(4,10),qn(6,10),DELFT);}
+    // Bounces: glass balls 2 to 4 mm across, smooth ones, dropped at 1.7 to 2.4 m/s; and steel balls of 3 mm on conglomerate. Bigger ones crack stone, and give back less.
+    if(p.are("glass","brass")){p.say(DRY,BOUNCES,qn(75,100),qn(80,100),GRAINS);}if(p.are("glass","granite")){p.say(DRY,BOUNCES,qn(92,100),qn(97,100),GRAINS);}if(p.are("glass","rubber")){p.say(DRY,BOUNCES,qn(37,100),qn(46,100),GRAINS+", on a rubber block");}
+    // Wheels.
+    if(p.are("mild steel","mild steel")){int arm=qn(5,10000);p.say(DRY,ROLLS,arm,arm,ROLLING_BOX+", railway wheels on rails");p.say(DRY,ROLL_SHARE,qn(1,1000),qn(2,1000),ROLLING_BOX+", railway wheels on rails");int worn=qn(7,3000);p.say(DRY,WEARS,worn,worn,WEAR_TABLE);}
+    if(p.are("rubber","concrete")){p.say(DRY,ROLL_SHARE,qn(1,100),qn(15,1000),ROLLING_BOX+", car tyres");}
+    if(p.are("rubber","sand")){p.say(LOOSE,ROLL_SHARE,qn(2,10),qn(4,10),ROLLING_BOX+", car tyres on loose sand");p.say(PACKED,ROLL_SHARE,qn(4,100),qn(8,100),ROLLING_BOX+", car tyres on solid sand");}
+    if(p.are("rubber","gravel")){p.say(LOOSE,ROLL_SHARE,qn(4,100),qn(8,100),ROLLING_BOX+", car tyres on loose gravel");p.say(PACKED,ROLL_SHARE,qn(2,100),qn(2,100),ROLLING_BOX+", car tyres on rolled gravel");}
+    if(p.are("rubber","loam")||p.are("rubber","dry desert ground")){p.say(PACKED,ROLL_SHARE,qn(4,100),qn(8,100),ROLLING_BOX+", car tyres on soil, medium hard");}
+    // The table's own counterface is not in the extract; hardened tool steel is usual for it.
+    string by=WEAR_ROWS;if(p.are("brass","tool steel")){int k=qn(2,10000);p.say(DRY,WEARS,k,k,by);}if(p.are("tool steel","tool steel")){int k=qn(13,300000);p.say(DRY,WEARS,k,k,by);}if(p.are("polythene","tool steel")){int k=qn(13,300000000);p.say(DRY,WEARS,k,k,by);}
+    if(a.name()==b.name()&&a.name()=="brickwork in cement and lime"){p.say(DRY,GRIP_STILL,qn(76,100),qn(80,100),DELFT_WALLS+", before the joint has cracked");p.say(DRY,GRIP_MOVING,qn(68,100),qn(72,100),DELFT_WALLS+", after");}
+    return p;}

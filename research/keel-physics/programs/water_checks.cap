@@ -24,6 +24,8 @@ int main(){
     s=box_(si(1,1),si(1,2),si(1,1),1,2,-si(2,100),0,240);s.s.m2=si(6,10);t.near(beat(s,0,0,8),q_mul(2*HALF_TURN,q_sqrt(q_div(qn(16,20),STANDARD_G))),500,"bobbing period with six tenths of its mass of water added, s");
     int far=0;for(int i=0;i<240*20;i+=1){stepped(s,1);far=q_max(far,q_abs(high(s)));}t.near(far,qn(2,100),3000,"after another twenty seconds of it, no drag, it still goes as far, m");
     s=box_(si(5,1),si(1,1),si(2,1),1,2,0,turn_of(1,1),240);s.s.i1=si(3,10);int k2=q_mul(qn(13,10),qn(5,3));t.near(beat(s,1,0,6),q_mul(2*HALF_TURN,q_sqrt(q_div(k2,q_mul(STANDARD_G,bm-qn(1,2))))),1500,"rolling period, one degree, with three tenths of its inertia added, s");
+    // A push from outside moves the water she carries too: 1,000 N on 1,000 kg with half as much added, for a second.
+    s=box_(si(1,2),si(1,2),si(1,1),1,2,0,0,240);summed(s);s.s.m1=F_ONE/2;for(int i=0;i<240;i+=1){shoved_(s.w.bodies[1]);stepped(s,1);}t.near(f_to_q(s.w.bodies[1].vx),qn(2,3),200,"speed after a second's push of 1,000 N on 1,000 kg with 500 kg of water added, m/s");
     // Waves.
     s=box_(si(5,1),si(1,1),si(2,1),1,2,0,0,240);Wetside fine_=skin();int n=40;for(int i=0;i<=n;i+=1){int x=si(10*i,n)-si(5,1);int _c=fine_.corner_(x,-si(1,1),-si(2,1));_c=fine_.corner_(x,-si(1,1),si(2,1));}for(int i=0;i<n;i+=1){fine_.four(2*i,2*i+2,2*i+3,2*i+1);}
     s.s=fine_;int l=si(25,1);s.sea.wave(l,si(1,1000),0,0);s.sea.at_time(0);summed(s);int k=q_div(2*HALF_TURN,q_int(25));
@@ -53,6 +55,7 @@ int main(){
     d=world(480);Rigid one=solid_ball(si(13,10),si(50,1000));Rigid two=feather_body();one.put(0,si(16,10),0);two.put(si(1,2),si(16,10),0);_j=d.add(one);_j=d.add(two);for(int i=0;i<200;i+=1){no_air().on_ball(one,si(50,1000),G_F,480);feather().flutter(two,no_air(),480);d.step();}t.that(one.py==two.py,"with no air a feather and a hammer's weight fall together, to the last bit");
     println($"water and air: {t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
 }
+void shoved_(Rigid b){b.push(si(1000,1),0,0);}
 void on_(Rigid b){b.h1=0;}
 void falls(World w,Rigid b,Air a,int r,int steps){for(int i=0;i<steps;i+=1){a.on_ball(b,r,G_F,w.hz);w.step();}}
 int thrown(int hz){return thrown_in(hz,air());}

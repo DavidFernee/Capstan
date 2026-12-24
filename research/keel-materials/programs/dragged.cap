@@ -1,0 +1,24 @@
+// The demonstration: one steel point, then one round timber post, dragged with the same force over jarrah, copper, brick and glass. This file works out what
+// happens, from the library; drag_picture.cap draws it, from the marks alone.
+//
+// ASSUMED: the point is hardened steel of 7,500 MPa (mild steel is softer than glass and would not scratch it), its sides at 0.8, standing 3 mm out. The post is
+// jarrah, 80 mm through, touching for 50 mm; 40 grains of quartz grit of 10,000 MPa stand 0.05 mm out of it, sides at 0.5, and carry 0.6 of the load between them.
+export const int DRAG_=53687091200;               // 200 N, the weight of 20 kg
+export const int GRIT_STANDS_=13421;              // 0.05 mm
+export const int RUN_=40265318;                   // 0.15 m
+export struct Slab_ { string name;int family;Blemish claw;List<Blemish> grit;List<int> at_;int rub;          // grains: how far across the post's 50 mm, m
+    Blemish worst(){Blemish w=self.grit[0];for(int i=1;i<self.grit.len();i+=1){if(self.grit[i].depth>w.depth){w=self.grit[i];}}return w;} }
+export int toss_(int a,int b){int h=wrapping_mul(a*7919+b*104729+77,0x2545F4914F6CDD1D);return (h>>>40)&1023;}
+int need_(int? v){if(let x=v){return x;}return 0;}
+void drag_(Bite b,Stuff m,int newtons,int tan,int stands,int point){int hard=need_(m.resists(DRY));if(!can_score(point,hard)){newtons=0;}
+    if(m.fails()==WOODY){drag_fibrous(b,newtons,tan,stands,hard,0);}else if(m.fails()==DUCTILE){drag_ductile(b,newtons,tan,stands,hard);}else{drag_brittle(b,newtons,tan,stands,hard,need_(m.known(DRY,STIFFNESS)),need_(m.known(DRY,TOUGHNESS)));}}
+export List<Slab_> slabs_(){List<Stuff> l=new List<Stuff>();l.push(jarrah_stuff());l.push(copper_stuff());l.push(brick_stuff());l.push(glass_stuff());List<Slab_> out_=new List<Slab_>();Bite b=new_bite();
+    for(int i=0;i<l.len();i+=1){Stuff m=l[i];bool wood=m.fails()==WOODY;Blemish c=new_mark();drag_(b,m,DRAG_,qn(8,10),qn(3,1000),q_int(7500));mark_score(c,b,RUN_,0,wood,0);
+        // Each grain takes its own share, some twice others; what bottoms out leaves the rest to the smooth face.
+        List<Blemish> grit=new List<Blemish>();List<int> at_=new List<int>();int all_=0;for(int g=0;g<40;g+=1){all_+=500+toss_(3,g);}int face_=DRAG_*4/10;
+        for(int g=0;g<40;g+=1){int f=DRAG_*6/10/all_*(500+toss_(3,g));drag_(b,m,f,Q_ONE/2,GRIT_STANDS_,q_int(10000));Blemish k=new_mark();mark_score(k,b,RUN_,0,wood,0);grit.push(k);at_.push(qn(50*toss_(4,g),1023*1000));face_+=b.left_over;}
+        int soft=need_(l[0].resists(DRY));int k_=need_(pair_of(l[0],m).or_estimate(DRY,WEARS).best());int hard=q_min(soft,need_(m.resists(DRY)));
+        out_.push(new Slab_{name:m.name(),family:m.fails(),claw:c,grit:grit,at_:at_,rub:worn_deep(k_,face_,RUN_,hard,q_mul(RUN_,qn(5,100)))});}
+    return out_;}
+string thou_(int q){int n=q_to(q,1000000);string s=$"{n%1000+1000}";return $"{n/1000}."+s.slice(1,4)+" mm";}
+export string told_(Blemish m){if(m.kind==NO_MARK){return "no mark";}string s=mark_name(m.kind)+" "+thou_(m.depth)+" deep, "+thou_(m.width)+" wide";if(m.lip>0){s+=", edges raised "+thou_(m.lip);}return s;}

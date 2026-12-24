@@ -1,11 +1,12 @@
 // Two accidents to the Enterprize: 0 she scrapes along the head of a pile, 1 she runs along a rock. Used by the picture and the film.
 export const int EVENTS=3;export const int HZ=1920;
-export struct Event { int which;World w;Rigid ship;Siding s;Post p;Soup hull;int speed; }
+// body: what the engine moves, by its centre of mass; ship: the same by the drawing's nought.
+export struct Event { int which;World w;Rigid body;Rigid ship;Holed h;Swell sea;Siding s;Post p;Soup hull;int speed; }
 export Event event(int which){
-    World w=world(HZ);w.gravity(0,0,0);Rigid b=afloat();Siding s=siding(hull_enterprize(),1);int _i=w.add(b);Post p=pile(q_int(-3),qn(2790+175,1000),qn(175,1000),5);int speed=60;
-    if(which==0){b.moving(-si(60,100),0,si(15,100));b.put(si(1,1),0,0);}else{speed=100;p=boulder(q_int(-9),qn(-11,10),qn(215,100),qn(45,100),9);b.moving(-si(100,100),0,0);b.put(-si(4,1),0,0);}
-    w.load();Soup h=soup();hull_mesh(h,s.h);return new Event{which:which,w:w,ship:b,s:s,p:p,hull:h,speed:speed};}
-export void go_on(Event e,int steps){for(int i=0;i<steps;i+=1){e.s.sits=f_to_q(e.ship.y());e.s.bear(e.ship,e.p,HZ);water_on(e.ship);e.w.step();}}
+    World w=world(HZ);Rigid b=sea_ship();w.rest=false;Siding s=siding(hull_enterprize(),1);Holed k=holed(s);int _i=w.add(b);Post p=pile(q_int(-3),qn(2790+175,1000),qn(175,1000),5);int speed=60;
+    if(which==0){b.moving(-si(60,100),0,si(15,100));b.put(si(1,1),rests(),0);}else{speed=100;p=boulder(q_int(-9),qn(-11,10),qn(215,100),qn(45,100),9);b.moving(-si(100,100),0,0);b.put(-si(4,1),rests(),0);}
+    w.load();Soup h=soup();hull_mesh(h,s.h);return new Event{which:which,w:w,body:b,ship:sea_ship(),h:k,sea:swell(1025),s:s,p:p,hull:h,speed:speed};}
+export void go_on(Event e,int steps){for(int i=0;i<steps;i+=1){e.s.bear(e.body,e.p,HZ);e.h.step(e.body,e.sea,e.w.ticks,HZ);e.w.step();}drawn_as(e.ship,e.body,e.s);}
 P3 lump(Post p,int down,int round,int r){int k=940+dice(down/171*31+(round&4095)/256*7,5)*110/1023;int o=r*k/1000*m_sin(down)/16384;return p3(q_to(p.x,10000)+o*m_cos(round)/16384,q_to(p.y,10000)+LIFT+r*k/1000*m_cos(down)/16384,q_to(p.z,10000)+o*m_sin(round)/16384);}
 export List<Soup> event_parts(Event e){
     List<Soup> all=new List<Soup>();Soup a=soup();Soup b=soup();Soup c=soup();carried(e.hull,a,e.s,e.ship);scarred(b,e.s,e.ship);int r=q_to(e.p.r,10000);P3 at_=p3(q_to(e.p.x,10000),q_to(e.p.y,10000)+LIFT,q_to(e.p.z,10000));
