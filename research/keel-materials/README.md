@@ -545,7 +545,7 @@ Paint makes it rot twice as fast there, by their figures: it holds the water in.
 
 - **ASSUMED:** what has rotted bears nothing and what has not is sound; rot comes from every face alike. In thick posts it often starts in the middle, which is left out.
 - **Second hand:** the strength of rotten wood was seen only in a search extract. The day by day rule is European, for spruce, and is held here only against a separate working, not against any timber.
-- **Left out:** termites; salt water and the worms in it, so none of this is for a ship's bottom; treated pine; decks and hulls, where fresh water is trapped; Baltic pine and regrowth timbers, which the standard does not list.
+- **Left out:** termites; salt water and the worms in it, so none of this is for a ship's bottom; treated pine; decks and hulls, where fresh water is trapped (stage 4q); Baltic pine and regrowth timbers, which the standard does not list.
 - **Not for deciding whether a real post or pole is safe.**
 
 ## Stage 4p: shipworm (`lib/worm.cap`)
@@ -574,6 +574,45 @@ Paint makes it rot twice as fast there, by their figures: it holds the water in.
 - **Crude:** all borers are counted as one. The hollow a worm leaves is mostly inside, with little to see at the face, and here it is only a depth. The table was read by machine; rows with no clear figure and small sawn pieces were left out. One source puts grey ironbark in class 3 and the manual's own pile of it in class 2.
 - **Left out:** how long fresh water or drying out takes to kill them, which was found only as "a few days" below 5 parts of salt; treated timber; paint; copper eating the iron near it.
 - **Not for deciding whether a real pile or hull is sound.**
+
+## Stage 4q: fresh water trapped in a deck or a joint (`lib/trapped.cap`)
+
+A `Nook` is a place in a timber that holds water. Give it each day's rain, damp and warmth and it says how wet the wood is (`moist`) and how much rot it has had so far (`dose`), using stage 4o's rule for one day. `rot_rating` turns that into the 0 to 4 scale that test fields use, and `first_rot_in` into years. `Seasons` makes weather to try it with, from an almanac's monthly figures; `melbourne_seasons` has Melbourne's.
+
+The wood follows the damp of the air. Rain on it makes it [1.8 times as wet](https://mdpi.com/1999-4907/11/5/510) for a while. What the joint holds comes on top: [1 point a wet day](https://mdpi.com/1999-4907/12/6/721) where the water lies on the side of the grain, 3 where it lies on the end, and 0.07 of it gone each dry day.
+
+**Against real spruce it is only partly right, and it errs towards too little rot.** Two layers of boards were left [in the open in four towns](https://d-nb.info/121102945X/34); steps lost a year on the scale of 0, sound, to 4, fallen apart:
+
+| Town | Measured | This says |
+|---|---|---|
+| Bergen | 0.44 | 0.47 |
+| Oslo | 0.35 | 0.19 |
+| Borås | 0.80 | 0.29 |
+| Hannover | 1.44 | 0.05 |
+
+Hannover is out by nearly thirty times. There the boards sit just under the 25% where the rule lets rot start, so a small error in how wet they are makes a large one in the rot. Laying the water on end grain gives 0.37, still four times too slow. Nothing was changed to fit.
+
+**Against another rule, in Melbourne:** [CSIRO's](https://fwpa.com.au/wp-content/uploads/2013/04/ManualNo12-EqsTimberLife.pdf), made from Australian joints, has rot showing after 5.4 years in the least lasting timbers, two pieces laid flat together. This says 11 with the water on the side of the grain and 3.2 on the end.
+
+**What it is for:** showing which of two places in a ship rots first, and what a leak or shutting a space up does. Spruce in Melbourne's weather:
+
+| How it lies | Wet on average | Days a year that rot can grow | Years to first rot |
+|---|---|---|---|
+| Bare board in the rain | 16% | 18 | over 50 |
+| Two boards laid flat, in the rain | 20% | 69 | 11 |
+| End of a timber, in the rain | 28% | 209 | 3.2 |
+| End of a timber under a leaking seam, as the head of a frame | 25% | 172 | 4.4 |
+| The same, half as much water getting in | 19% | 30 | 33 |
+| The same leak, drying twice as fast | 19% | 43 | 21 |
+| The same leak, shut in and drying half as fast | 37% | 333 | 1.8 |
+
+Larch would take 3.1 times as long and oak 5.9. Eight different lots of made weather give 3.5 to 4.3 years for the leaking seam. The order fits where the US Forest Service says boats [rot most readily](https://research.fs.usda.gov/download/treesearch/7140.pdf): frame heads, stems and transoms, which rain reaches from above (seen in a search extract).
+
+- **ASSUMED:** the air inside a ship is as warm and damp as outside; half the leak is half the wet; wood dries evenly after rain; the damp at 9 in the morning does for the day; the four towns' boards were five years out.
+- **Not measured in any ship.** How fast a closed space dries is a number to give it (`dries`); half and twice are what-ifs. No figures were found for moisture in a ship's frames month by month.
+- **Crude weather:** wet days come by chance and do not run together as real ones do, and wet and fine days are as damp and as warm as each other. The three Scandinavian towns' damp comes out of a model and looks high, which helps this rule there.
+- **Left out:** salt, which slows rot, and was once [packed between frames](https://archive.org/stream/CAT10507885/CAT10507885_djvu.txt) for it: no measured effect was found. Also sea water washing the deck, sweating on cold planks, paint, and rot spreading from piece to piece.
+- **Not for deciding whether a real deck or frame is sound.**
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 

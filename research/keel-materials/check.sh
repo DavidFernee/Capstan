@@ -71,6 +71,10 @@ make_ worm_checks $MORE $PROOF "$N/programs/worm_checks.cap"
 "$N/build/worm_checks" || bad=1
 short=$(bytes worm_checks short); long=$(bytes worm_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: shipworm for 1,000 rounds and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 rounds allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
+make_ trapped_checks $MORE $PROOF "$N/programs/trapped_checks.cap"
+"$N/build/trapped_checks" || bad=1
+short=$(bytes trapped_checks short); long=$(bytes trapped_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: trapped water for 1,000 days and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 days allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)

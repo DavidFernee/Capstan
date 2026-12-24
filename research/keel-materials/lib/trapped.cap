@@ -1,0 +1,46 @@
+// Fresh water trapped in timber: how wet a joint gets as the days go by, rain and dry, and what rot that adds up to. A deck, the head of a frame, a beam under a leaking seam.
+//
+//   Seasons s=melbourne_seasons(1);Nook n=new_nook(END_JOINT,JOINT_DRIES,qn(4,10));          its weather, and the end of a timber of 400 kg/m3 with water lying against it
+//   s.next_day();n.day(s.rain,s.humidity,s.celsius);                                         one day; then n.moist is how wet it is and n.dose how much rot it has had, in days as good for rot as there can be
+//
+// Per cent of the dry wood, millimetres of rain, degrees Celsius. Any argument from 0 to 1,000,000 is safe; nothing is allocated once made. Needs real.cap, load.cap, seams.cap and rot.cap.
+//
+// THE WOOD ITSELF follows the damp of the air (air_damp in seams.cap). If rain falls on it, a day of 4 mm or more makes it 1.8 times as wet, and that dies away over 2.5 times as many days as it rained: Brischke and Selter, Forests 11, 510, 2020, https://mdpi.com/1999-4907/11/5/510 . Evenly, ASSUMED.
+// WHAT THE JOINT HOLDS comes on top: each day of more than 2 mm adds 1 point where the water lies on the side of the grain and 3 on the end of it, and each day of less than 0.5 mm takes 0.07 of it away, more slowly in the cold: Niklewski and others, Forests 12, 721, 2021, https://mdpi.com/1999-4907/12/6/721 .
+// Theirs is for joints in spruce, out in the rain. Theirs also stands on a finer model of the bare wood than the one here.
+export const int FLAT_JOINT=268435456;export const int END_JOINT=805306368;     // 1, a face laid on another; 3, the end of a timber
+export const int JOINT_DRIES=18790482;                                          // 0.07 a day, with the air round it
+const int WETS_=214748365;                                                      // 0.8
+// As wet as wood can be, by its specific gravity: every hollow in it full. Wood Handbook, chapter 4, equation 4-1.
+export int fills_up(int gravity){int g=q_clamp(gravity,qn(5,100),qn(154,100));return 100*q_div(qn(154,100)-g,q_mul(qn(154,100),g));}
+export struct Nook { int adds;int dries;int most;                               // points a wet day adds; the share a dry day takes; the most it can hold
+    bool open;                                                                  // whether rain falls on the wood itself, or only gets in
+    int leaks;                                                                  // how much of the wet gets to it, 0 to 1: ASSUMED to count in proportion
+    int holds;int wetted;int fades;int wet_days;                                // what the joint holds; how much wetter rain has made the wood, as a share; how much of that goes in a day; days it has rained on end
+    int moist;int dose;int days;int rotting;                                    // today's moisture; the rot so far, in days; how many days it has been, and on how many of them rot could grow
+    void day(int rain,int humidity,int celsius){int r=q_max(rain,0);
+        if(r>=q_int(4)){self.wet_days=q_min(self.wet_days+1,1000000);self.wetted=WETS_;self.fades=q_div(WETS_,qn(5*self.wet_days,2));}else{self.wetted=q_max(self.wetted-self.fades,0);self.wet_days=0;}
+        if(r>q_int(2)){self.holds+=q_mul(q_clamp(self.adds,0,q_int(100)),q_clamp(self.leaks,0,Q_ONE));}else{if(r<Q_ONE/2){int warm=q_clamp(2*q_clamp(celsius,0,q_int(60))/45+Q_ONE/3,Q_ONE/3,Q_ONE);self.holds-=q_mul(self.holds,q_mul(warm,q_clamp(self.dries,0,Q_ONE)));}}
+        self.holds=q_clamp(self.holds,0,self.most);int wood=air_damp(humidity,celsius);if(self.open){wood+=q_mul(wood,self.wetted);}
+        self.moist=q_min(wood+self.holds,self.most);int d=rot_day(self.moist,celsius);self.dose+=d;self.days+=1;if(d>0){self.rotting+=1;}}
+}
+export Nook new_nook(int adds,int dries,int gravity){return new Nook{adds:adds,dries:dries,most:fills_up(gravity),open:false,leaks:Q_ONE,holds:0,wetted:0,fades:0,wet_days:0,moist:0,dose:0,days:0,rotting:0};}
+
+// How far gone, 0 sound to 4 fallen apart, on the scale the test fields use, for so many days of rot: the curve of the first paper above, for spruce. At 325 it is a half: some pieces just touched and some not. For a timber that lasts longer divide the days by its factor in rot.cap.
+export int rot_rating(int days){return 4*up(-up(475560254-q_mul(q_clamp(days,0,q_int(20000)),858993)));}
+// Years to so many days of rot at the rate a nook has had it. FULL if it has had none.
+export int first_rot_in(Nook n,int days){if(n.dose<=0||n.days<=0){return FULL;}return up(lg(days)+lg(q_int(n.days))-lg(n.dose)-1583741636);}
+
+// WEATHER to try it with, made from what an almanac prints for each month: the usual warmth, damp, millimetres of rain and days of it. It rains or not by chance, in the same order every time for the same number; the falls on wet days are few large and many small.
+// CRUDE: every day is as likely to be wet, whatever the last one was, and all days of a month are as warm and as damp as each other, wet or fine.
+export struct Seasons { List<int> warm;List<int> damp;List<int> falls;List<int> wet;int chance;int date;int rain;int humidity;int celsius;
+    void month(int m,int celsius,int humidity,int falls,int wet){int i=((m%12)+12)%12;self.warm[i]=celsius;self.damp[i]=humidity;self.falls[i]=falls;self.wet[i]=wet;}
+    int roll(){self.chance=(self.chance*1103515245+12345)%2147483648;return self.chance/8;}
+    void next_day(){int m=self.date*12/365;self.date=(self.date+1)%365;self.celsius=self.warm[m];self.humidity=self.damp[m];self.rain=0;int often=q_div(q_clamp(self.wet[m],0,q_int(31)),8164911787);int a=self.roll();int b=self.roll();
+        if(a<often){self.rain=q_mul(-lg(q_max(b,1)),q_div(q_clamp(self.falls[m],0,q_int(10000)),q_max(self.wet[m],Q_ONE/10)));}}
+}
+export Seasons new_seasons(int number){return new Seasons{warm:new List<int>(12,0),damp:new List<int>(12,0),falls:new List<int>(12,0),wet:new List<int>(12,0),chance:q_abs(number%2147483647),date:0,rain:0,humidity:0,celsius:0};}
+// Melbourne, 1855 to 2015, from the Bureau of Meteorology: https://www.bom.gov.au/climate/averages/tables/cw_086071_All.shtml . Warmth is midway between the usual highest and lowest; damp is at 9 in the morning, ASSUMED to do for the day; days are those of 1 mm or more.
+export Seasons melbourne_seasons(int number){Seasons s=new_seasons(number);s.month(0,qn(201,10),qn(63,100),qn(468,10),qn(56,10));s.month(1,qn(2025,100),qn(66,100),qn(480,10),qn(51,10));s.month(2,qn(186,10),qn(68,100),qn(501,10),qn(61,10));s.month(3,qn(1555,100),qn(71,100),qn(573,10),qn(79,10));
+    s.month(4,qn(127,10),qn(77,100),qn(557,10),qn(97,10));s.month(5,qn(105,10),qn(80,100),qn(495,10),qn(94,10));s.month(6,qn(975,100),qn(79,100),qn(475,10),qn(97,10));s.month(7,qn(1085,100),qn(73,100),qn(500,10),qn(104,10));
+    s.month(8,qn(1265,100),qn(67,100),qn(580,10),qn(104,10));s.month(9,qn(1465,100),qn(62,100),qn(660,10),qn(102,10));s.month(10,qn(1665,100),qn(63,100),qn(603,10),qn(83,10));s.month(11,qn(186,10),qn(62,100),qn(591,10),qn(72,10));return s;}
