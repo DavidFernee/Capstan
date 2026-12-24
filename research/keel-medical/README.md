@@ -140,6 +140,23 @@ that were already there. They are sculpted by eye and no deeper layer of the fac
 `anatomy "head and neck"` draw them: those two ask for a region rather than a system, by where each part's middle lies,
 since the face's muscles, bones, nerves and glands belong to four systems but to one face.
 
+## A head bent to marks
+
+Nine measurements and a dozen features make a face of a given kind; they do not make a given face. `lib/form/bend.cap`
+takes marks, each a place on the head and where it should be, and bends the space the head was built in so that the marks
+arrive and what lies between goes smoothly with them. `head_bent(looks, blood, expression, bend)` draws it. The eyes, the
+brows, the hair and the colour of the skin go too, because they ask the bend where they now are.
+
+- No mark moves anything by more than 14 mm, and nothing moves that is more than 40 mm from a mark. It corrects a grown
+  head; it cannot make a child's, or another body, out of one.
+- The marks come from outside. This library finds no faces in pictures and holds nobody's marks. The rule for `fit` holds
+  here as well: whoever's face it is agrees first, and their marks stay out of this repository.
+- `portrait` draws the invented man, unbent.
+- Three tests of their own, beside those of the head, hold these limits.
+
+The nose, the lips, the corners of the eyes and the fold beside a smile were reshaped at the same time. The nostrils had
+been two balls beside the nose, and the lips a rolled tube whose corners lay under the skin. These were judged by eye.
+
 ## Noise
 
 The grain in a picture is Monte-Carlo noise from the walk light takes inside the skin, and nothing else: with the

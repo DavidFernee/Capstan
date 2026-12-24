@@ -1,14 +1,16 @@
 // The studio in which people and organs are looked at.
 export Stage head_stage(Looks who,Blood blood){return head_doing(who,blood,who.doing);}   // what the face is doing is part of how it looks
-export Stage head_doing(Looks who,Blood blood,Expression e){
+export Stage head_doing(Looks who,Blood blood,Expression e){return head_bent(who,blood,e,unbent());}
+// The same, with the head bent to marks: see form/bend. The eyes, the brows, the hair and the colour of the skin go with it.
+export Stage head_bent(Looks who,Blood blood,Expression e,Bend b){
     List<Solid> l=new List<Solid>();Measured m=who.head;Solid h=head_moved(m,who.face,e);h.rough(COBBLED,10,3);l.push(h);l.push(eyeball_of(m,1));l.push(eyeball_of(m,-1));l.push(shirt());
     // Wide, soft lamps, as a studio hangs them: a small, hard lamp is seen by so few of a path's glances that its glint
     // comes back as a few bright points rather than a sheen. Three times as wide a lamp of a ninth the brightness lights
     // the face the same and is found nine times as often.
     Studio q=studio(2600,7000);hang(q,-60,45,62,44,115,6);hang(q,-55,5,-80,46,26,-2);hang(q,60,40,-70,40,135,-8);
-    List<Iris> ir=new List<Iris>();ir.push(iris_of(m,1,19,who.iris));ir.push(iris_of(m,-1,19,who.iris));
-    Scan c=scan_of(l,new List<Knife>(),spot(-125,-235,-200),spot(135,125,200),10);
-    return new Stage{scan:c,hair:hair_of_head(c,m,who.face,who.crop,who.seed),hr:who.hr,hg:who.hg,hb:who.hb,media:media(blood,who.melanin),studio:q,tints:head_tints(m),eyes:ir};
+    Scan c=scan_of(l,new List<Knife>(),spot(-136,-235,-200),spot(135,125,200),10);if(b.bent()){c.bend_to(b);}
+    List<Iris> ir=new List<Iris>();for(int i=1;i>=-1;i-=2){Iris o=iris_of(m,i,19,who.iris);Spot at_=b.after(o.x,o.y,o.z);o.x=at_.x;o.y=at_.y;o.z=at_.z;ir.push(o);}
+    return new Stage{scan:c,hair:hair_of_head(c,m,who.face,who.crop,who.seed),hr:who.hr,hg:who.hg,hb:who.hb,media:media(blood,who.melanin),studio:q,tints:head_tints(c,m,e),eyes:ir};
 }
 // Whose blood is in the skin. The colours are not chosen: they are what the twin's circulation makes of them.
 export Blood blood_of(int which){

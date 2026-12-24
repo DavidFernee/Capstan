@@ -1,0 +1,68 @@
+// Keel medical library: form/bend. A shape bent so that chosen places on it come to rest where they are wanted, and what
+// lies between goes smoothly with them. A head can be brought to several hundred marks this way, where lumps placed by
+// hand answer to a dozen numbers.
+//
+// No mark may move anything by more than fourteen millimetres, and nothing moves further than 40 mm from a mark: this
+// corrects a shape, it cannot make one body into another. A grown head stays the size of a grown head.
+//
+// Written for Keel. Known method used: means weighted by nearness (D. Shepard, 1968), laid over one another three times,
+// wide, middling and close, each taking up what the last one left.
+export const int BEND_MOST=14;const int BEND_STEP=4;const int BEND_REACH=40;const int LAYERS=3;  // millimetres
+export struct Mark { Spot from;Spot to_; }                                     // tenths of a millimetre
+export Mark mark(Spot from,Spot to_){return new Mark{from:from,to_:to_};}
+export struct Bend {
+    int ox;int oy;int oz;int nx;int ny;int nz;List<int> by;                   // at every fourth millimetre, how far back it was
+    bool bent(){return self.by.len()>0;}
+    // Where what is now here was before. In and out by 1024ths of a millimetre.
+    Spot before(int x,int y,int z){
+        int g=BEND_STEP*MM;int px=x-self.ox;int py=y-self.oy;int pz=z-self.oz;if(px<0||py<0||pz<0||self.by.len()==0){return spot(x,y,z);}
+        int i=px/g;int j=py/g;int k=pz/g;if(i>=self.nx-1||j>=self.ny-1||k>=self.nz-1){return spot(x,y,z);}
+        int u=px-i*g;int v=py-j*g;int w=pz-k*g;int n=self.nx*3;int m=n*self.ny;int o=k*m+j*n+i*3;
+        return spot(x+self.mid(o,n,m,u,v,w),y+self.mid(o+1,n,m,u,v,w),z+self.mid(o+2,n,m,u,v,w));
+    }
+    int mid(int o,int n,int m,int u,int v,int w){
+        List<int> b=self.by;int g=BEND_STEP*MM;
+        int a=b[o]*(g-u)+b[o+3]*u;int c=b[o+n]*(g-u)+b[o+n+3]*u;int d=b[o+m]*(g-u)+b[o+m+3]*u;int e=b[o+m+n]*(g-u)+b[o+m+n+3]*u;
+        a=(a*(g-v)+c*v)/g;d=(d*(g-v)+e*v)/g;return (a*(g-w)+d*w)/g/g;
+    }
+    // Where what was here is now: found by going back and forth, which settles because no bend is steep.
+    Spot after(int x,int y,int z){Spot q=spot(x,y,z);for(int i=0;i<12;i+=1){Spot p=self.before(q.x,q.y,q.z);q=spot(q.x+x-p.x,q.y+y-p.y,q.z+z-p.z);}return q;}
+}
+export Bend unbent(){return new Bend{ox:0,oy:0,oz:0,nx:0,ny:0,nz:0,by:new List<int>()};}
+// How much a mark counts for at so far away, squared, in 16ths of a millimetre; wide: how far it carries, in millimetres.
+int counts_(int d2,int wide){int q=ONE+d2*ONE/(wide*wide*256);int r=(ONE*ONE)/q;return (((r*r)>>16)*r)>>16;}
+export Bend bend_of(List<Mark> marks){
+    int n=marks.len();if(n==0){return unbent();}
+    List<int> at_=new List<int>();List<int> left=new List<int>();int far=1<<40;List<int> lo=new List<int>(3,far);List<int> hi=new List<int>(3,-far);
+    for(int i=0;i<n;i+=1){
+        Mark m=marks[i];int dx=tenths(m.to_.x-m.from.x);int dy=tenths(m.to_.y-m.from.y);int dz=tenths(m.to_.z-m.from.z);
+        int l=fx_sqrt(dx*dx+dy*dy+dz*dz);if(l>BEND_MOST*MM){dx=dx*BEND_MOST*MM/l;dy=dy*BEND_MOST*MM/l;dz=dz*BEND_MOST*MM/l;}
+        List<int> p=new List<int>();p.push(tenths(m.from.x)+dx);p.push(tenths(m.from.y)+dy);p.push(tenths(m.from.z)+dz);
+        for(int k=0;k<3;k+=1){at_.push(p[k]>>6);lo[k]=fx_min(lo[k],p[k]);hi[k]=fx_max(hi[k],p[k]);}
+        left.push(-dx);left.push(-dy);left.push(-dz);
+    }
+    int g=BEND_STEP*MM;int r=BEND_REACH*MM;
+    Bend b=new Bend{ox:lo[0]-r,oy:lo[1]-r,oz:lo[2]-r,nx:(hi[0]-lo[0]+r*2)/g+2,ny:(hi[1]-lo[1]+r*2)/g+2,nz:(hi[2]-lo[2]+r*2)/g+2,by:new List<int>()};
+    int cells=b.nx*b.ny*b.nz;List<int> by=new List<int>(cells*3,0);List<int> got=new List<int>(3,0);
+    for(int level=0;level<LAYERS;level+=1){
+        int wide=26>>level;int none_=(ONE/50)<<(level*3/2);
+        for(int o=0;o<cells;o+=1){
+            int x=(b.ox+(o%b.nx)*g)>>6;int y=(b.oy+(o/b.nx%b.ny)*g)>>6;int z=(b.oz+(o/b.nx/b.ny)*g)>>6;
+            int near=weigh_(at_,left,x,y,z,wide,none_,got);int fade=ONE-fx_step(near,12*16,(BEND_REACH-2)*16);
+            if(fade>0){for(int k=0;k<3;k+=1){by[o*3+k]=by[o*3+k]+((got[k]*fade)>>16);}}
+        }
+        List<int> next=new List<int>();
+        for(int i=0;i<n;i+=1){weigh_(at_,left,at_[i*3],at_[i*3+1],at_[i*3+2],wide,none_,got);for(int k=0;k<3;k+=1){next.push(left[i*3+k]-got[k]);}}
+        left=next;
+    }
+    b.by=by;return b;
+}
+// The mean of what the marks ask for here. Answers how far off the nearest mark is, in 16ths of a millimetre.
+int weigh_(List<int> at_,List<int> left,int x,int y,int z,int wide,int none_,List<int> got){
+    int all=none_;int a=0;int b=0;int c=0;int near=1<<50;int limit=wide*wide*256*36;
+    for(int i=0;i<at_.len();i+=3){
+        int dx=at_[i]-x;int dy=at_[i+1]-y;int dz=at_[i+2]-z;int d=dx*dx+dy*dy+dz*dz;near=fx_min(near,d);if(d>limit){continue;}
+        int w=counts_(d,wide);all+=w;a+=left[i]*w;b+=left[i+1]*w;c+=left[i+2]*w;
+    }
+    got[0]=a/all;got[1]=b/all;got[2]=c/all;return fx_sqrt(near);
+}
