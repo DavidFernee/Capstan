@@ -1,6 +1,6 @@
 # Egypt and Palestine, about 1917: what each piece rests on
 
-`lib/levant.cap` makes twenty-one pieces for the houses, cafes, offices and camps of the campaign. Each carries its own account in `piece().rests`, which begins with one of three words:
+`lib/levant.cap` and `lib/stations.cap` make thirty-four pieces for the houses, cafes, offices and camps of the campaign. Each carries its own account in `piece().rests`, which begins with one of three words:
 
 - **MEASURED**: the size is that recorded for a real object, of the time or earlier.
 - **DESCRIBED**: a writer who saw such things, or a catalogue, tells of its size or its make.
@@ -33,6 +33,21 @@ A piece made to another size says `NOT AS RECORDED` first.
 | `lattice_screen()` | Supposed in size and pattern | |
 
 | `upright_piano()` | Measured, 134 x 129 x 70 cm: walnut veneer and mahogany, two turned legs on castors, a fretwork panel. The record gives no date. Its 85 keys, sconces, pedals and pattern of fret are supposed | [Museum Wales F74.293.1](https://museum.wales/collections/online/object/18b028c9-0def-3ee3-b457-53a1fa5e37df). Dealers' records of uprights of 1901 to 1910 run from 119 to 133 cm high and 144 to 154 broad |
+
+## Offices, wards, schools and shops
+
+| Piece | Standing | Source |
+|---|---|---|
+| `ottoman_desk()` | Measured, 119.4 x 119.4 x 69.9 cm, from Turkey, about 1895. Only the size was read: drawers, writing height and gallery are supposed | Dealer's record, [1stDibs f_31620992](https://www.1stdibs.com/furniture/tables/desks-writing-tables/ottoman-empire-desk-turkey-circa-1895/id-f_31620992) |
+| `pigeonholes()` | Measured, 105.9 x 177 x 51.1 cm, a Belgian post office's, about 1900. Its divisions, and that one stood in an Ottoman office, are supposed | Dealer's record, [1stDibs f_34287632](https://www.1stdibs.com/furniture/storage-case-pieces/cupboards/belgian-postal-office-mahogany-pigeon-holes-office-storage/id-f_34287632) |
+| `bentwood_armchair()` | Measured, 53 x 72.1 x 55.7 cm, seat 47. That one reached Beersheba is supposed | Thonet no. 6009, about 1904, [MoMA 667.1980](https://www.moma.org/collection/works/4199) |
+| `iron_bedstead()` | Measured, 83.7 x 54.6 x 182.5 cm, 1890 to 1910. The ends and bedding are supposed | Glasgow Royal Infirmary, [Science Museum Group 1980-257](https://collection.sciencemuseumgroup.org.uk/objects/co122017/iron-bedstead-lister-ward-glasgow-royal-infirmary) |
+| `stretcher()` | Measured, 236 x 16 x 57 cm, British military, 1914 to 1918 | [Science Museum Group A635084](https://collection.sciencemuseum.org.uk/objects/co121841/stretcher-for-english-military-stretcher); it agrees with the Mark II's figures quoted on the [Great War Forum](https://www.greatwarforum.org/topic/265070-stretchers/) |
+| `hurricane_lamp()` | Measured, 36 cm high and 21 broad; the depth is another lamp's. No date is recorded | Dietz Victor, [WA Museum CH1984.115](https://museum.wa.gov.au/online-collections/node/99567); [Tempe 79.32.133](https://emuseum.tempe.gov/objects/24449/kerosene-lantern) |
+| `ammunition_box()` | Described: screwed and nailed timber, rope handles, a T-shaped steel handle. Size supposed | [AWM C222564](https://www.awm.gov.au/collection/C222564), for 1,600 rounds of .303 |
+| `stretcher_trestle()` `washstand()` `school_desk()` `blackboard()` `shop_counter()` `grain_sack()` | Supposed | |
+
+**The room sets** (`lib/suites.cap`) are supposed: what a clerk, a ward or a shopkeeper in Beersheba had about him was not found. The remount depot has its own tents, trough and smithy, on `lane/keel/remount-depot`, and nothing here repeats them.
 
 ## The piano in the Wazza
 

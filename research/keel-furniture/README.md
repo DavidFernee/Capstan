@@ -64,7 +64,7 @@ These are the [materials library's](../keel-materials/README.md) figures. Walnut
 
 ## Egypt and Palestine, about 1917
 
-Twenty-one pieces for the houses, cafes and camps of the Middle Eastern campaign, asked for in the same way, and two kinds of room to put them in.
+Thirty-four pieces for the houses, cafes, offices, wards, schools, shops and camps of the Middle Eastern campaign, asked for in the same way, and two kinds of room to put them in.
 
 ```java
 Room r = stone_room(dimensions(5200, 3300, 4600), FLOOR_FLAGS, 0xE6DECD);      // limewash, barred windows; or FLOOR_EARTH
@@ -78,12 +78,31 @@ println(roorkhee_chair().piece().rests);                                        
 |---|---|
 | Houses | `divan` `dinner_stool` (with its tray) `inlaid_table` `dowry_chest` `quran_stand` `straw_stool` `brazier` `basin_and_ewer` `water_jar` `lattice_screen` |
 | Cafes and hotels | `bentwood_chair` `cafe_table` `coffee_house_bench` `wicker_armchair` `upright_piano` |
-| Offices and camps | `roorkhee_chair` `camp_table` `trestle_table` `camp_bed` |
+| Offices and camps | `ottoman_desk` `pigeonholes` `bentwood_armchair` `hurricane_lamp` `roorkhee_chair` `camp_table` `trestle_table` `camp_bed` `ammunition_box` |
+| Wards | `iron_bedstead` `stretcher` `stretcher_trestle` `washstand` |
+| Schools and shops | `school_desk` `blackboard` `shop_counter` `grain_sack` |
 | Of palm rib | `palm_crate` `palm_bed` |
 
-**Every piece says how far to trust it.** Six take their size from a recorded object, two more in part; nine follow a description of the kind; four are supposed outright. [PERIOD.md](PERIOD.md) lists each with its source. The rooms are supposed throughout.
+**Every piece says how far to trust it.** Twelve take their size from a recorded object, two more in part; ten follow a description of the kind; ten are supposed outright. [PERIOD.md](PERIOD.md) lists each with its source. The rooms are supposed throughout.
 
 `.in_style()` does nothing to these, and `.of_wood()` changes only what is plain timber. Pieces of shell, metal, clay or palm give no weight and no strength, and nor does the piano: its iron frame and strings are not made.
+
+### A whole room at once
+
+```java
+furnish_for(r, FOR_OFFICE, 4600, 4600);                     // or FOR_SITTING, SLEEPING, COOKING, TEACHING, SELLING, WARD, WAITING
+Soup s = suite_soup(FOR_WARD, 6555, 5230, DOOR_NEAR);       // the same as one mesh, for Keel's other renderers
+```
+
+The uses and doors are numbered as `buildings/rooms` numbers them in the Beersheba work (#1240), so a room there can be furnished by its own use. The checks try each set in the 57 different rooms of Beersheba's houses, shops, offices, school, station and sheds: nothing goes through a wall or into anything else, and a metre is left clear at the door.
+
+![A government office](images/office.jpg)
+
+![A ward](images/ward.jpg)
+
+![A schoolroom](images/schoolroom.jpg)
+
+![A shop](images/shop.jpg)
 
 ![A sitting room, as it might be in Beersheba](images/beersheba-room.jpg)
 
@@ -93,7 +112,9 @@ println(roorkhee_chair().piece().rests);                                        
 
 ![An officer's quarters](images/officers-quarters.jpg)
 
-![The other twenty pieces](images/levant.jpg)
+![Twenty of the pieces](images/levant.jpg)
+
+![And thirteen more](images/stations.jpg)
 
 ## How it looks
 
@@ -124,10 +145,10 @@ The C back end draws the same pictures, bit for bit, about three times faster. T
 - Joints are not cut: parts run into each other. `weight()` counts the timber in a joint twice, and leaves out coverings and metal.
 - Cloth is drawn, not simulated: cushions do not dent, and nothing opens.
 - Light through a clear window, glass and caustics are left out. Smoothing takes out some true detail in shadows and leaves patches where few samples agree, plainly in the floor's glare in the sitting and dining rooms. More samples lessen both.
-- Canvas and cushions let no light through, and coals do not glow.
+- Canvas and cushions let no light through, coals do not glow, and the lamp's globe is drawn white, not clear.
 
 ## Checks
 
-`research/keel-furniture/check.sh`, after `make native`: 208 pieces stand on the floor and measure what was asked to within 25 mm; the timber of 52 is closed; the short ways of asking equal the long one; the ray tree agrees with trying every triangle on 3,000 rays; a shelf's strength and give agree with sums by hand; the twenty-one period pieces pass the same tests at four sizes and levels of detail, and each says what it rests on; six wrong programs are refused; and it builds in one program with the ships, people, physics and materials.
+`research/keel-furniture/check.sh`, after `make native`: 208 pieces stand on the floor and measure what was asked to within 25 mm; the timber of 52 is closed; the short ways of asking equal the long one; the ray tree agrees with trying every triangle on 3,000 rays; a shelf's strength and give agree with sums by hand; the thirty-four period pieces pass the same tests at four sizes and levels of detail, and each says what it rests on; the room sets fit every room of Beersheba; six wrong programs are refused; and it builds in one program with the ships, people, physics and materials.
 
 [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies.
