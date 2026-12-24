@@ -1,0 +1,27 @@
+// What is true of the saddle on every horse. Prints PASS or FAIL for each.
+struct Tally { int good;int bad; void that(bool ok,string what){if(ok){self.good+=1;println("PASS: "+what);}else{self.bad+=1;println("FAIL: "+what);}} }
+// How many corners of what was put on are more than so many mm inside the horse, and how many there are.
+int sunk_in(Flesh f,Scene s,int from,int most){List<int> all=f.every_of(1);List<int> none_=new List<int>();int n=0;for(int i=from;i<s.pos.len();i+=3){if(f.far(all,none_,s.pos[i]*16,s.pos[i+1]*16,s.pos[i+2]*16)< -most*16){n+=1;}}return n;}
+Portrait bare_(){Scene s=empty_scene();return new Portrait{s:s,skin:0,volume_l:0,girth:0,long_:0,cannon:0,tall:0,frame:new List<int>(),flow:new List<int>()};}
+int main(){
+    Tally t=new Tally{good:0,bad:0};Roots root=roots();int least=1<<30;int most=0;int sunk=0;int all=0;int loose=0;int straps=0;int near_=1<<30;int far_=0;int apart=0;
+    for(int i=0;i<TROOP;i+=1){Horse h=trooper(i,root);Bones b=h.posed(h.gaits(millimetres_a_second(0)),0);Portrait p=bare_();Back k=tacked(p,h,b,b,root,marching_order());int c=clear_of_withers(k);least=m_min(least,c);most=m_max(most,c);
+        Kit only=marching_order();only.bridle=false;Portrait p0=bare_();if(clear_of_withers(tacked(p0,h,b,b,root,only))!=c){least=0;}int a0=sunk_in(fleshed(h,b,root),p0.s,0,3);sunk+=a0;all+=p0.s.pos.len()/3;loose+=sunk_in(fleshed(h,b,root),p.s,0,3)-a0;straps+=(p.s.pos.len()-p0.s.pos.len())/3;P3 g=laid(k,girth_at(k),400,0,1).at_;int behind=b.untipped(whole_place(g)).x-b.untipped(b.legs[LF].b).x;near_=m_min(near_,behind);far_=m_max(far_,behind);
+        P3 u=laid(k,girth_at(k),half_round(k,girth_at(k)),0,1).at_;P3 v=laid(k,girth_at(k),half_round(k,girth_at(k)),0,-1).at_;apart=m_max(apart,m_len(p_sub(u,v))/16);}
+    t.that(least>=35&&most<=60,$"on twelve Walers the front arch clears the blanket over the withers by {least} to {most} mm: about two fingers and some to spare for a rider's weight");
+    t.that(near_>=92&&far_<=112,$"the girth lies {near_} to {far_} mm behind the point of the elbow: four inches is 102");
+    t.that(sunk==0,$"{sunk} of {all} corners of the saddle and what hangs on it are more than 3 mm inside a horse");t.that(loose*100<straps,$"and {loose} of {straps} of the bridle and rope, where the jaw meets the neck");
+    t.that(apart<=6,$"the two ends of a girth meet under the belly within {apart} mm");
+    // Other shapes of horse.
+    int odd=0;int seen=0;string names="";List<int> which=nums("0 1 5 7 0");List<int> age=nums("96 96 96 96 24");List<int> high=nums("62 64 70 41 60");for(int i=0;i<which.len();i+=1){match(horse(breed_number(which[i]),months(age[i]),hands(0,high[i]))){case Refused(why){println("  "+why);odd+=1000;}case Foaled(h){Bones b=h.posed(h.gaits(millimetres_a_second(0)),0);Portrait p=bare_();Back k=tacked(p,h,b,b,root,riding_only());odd+=sunk_in(fleshed(h,b,root),p.s,0,3);seen+=p.s.pos.len()/3;names+=" "+h.kind.name+$" {clear_of_withers(k)}";}}}
+    t.that(odd*300<seen,$"it lies on other breeds too: {odd} of {seen} corners more than 3 mm inside; clear of the withers, mm:"+names);
+    // It goes with the back.
+    Horse h=trooper(4,root);int drift_=0;int in_=0;int any=0;P3 was=p3(0,0,0);for(int i=0;i<6;i+=1){Gait g=h.gaits(millimetres_a_second(11000));Bones b=h.posed(g,i*10923);Portrait p=bare_();Back k=tacked(p,h,b,b,root,marching_order());P3 q=b.untipped(perch(k).seat);if(i>0){drift_=m_max(drift_,m_len(p_sub(q,was)));}was=q;in_+=sunk_in(fleshed(h,b,root),p.s,0,4);any+=p.s.pos.len()/3;}
+    t.that(drift_<=4,$"through a stride at the gallop the seat keeps its place on the back within {drift_} mm");t.that(in_*300<any,$"and {in_} of {any} corners are more than 4 mm inside the horse");
+    // Its own size, against the one at Bendigo: 61 cm long and 36 wide.
+    Bones b=h.posed(h.gaits(millimetres_a_second(0)),0);Back k=felt_back(h,b,fleshed(h,b,root));int long_=m_len(p_sub(laid(k,-52,100,43*16,1).at_,laid(k,572,100,43*16,1).at_))/16;int wide=0;for(int u=0;u<=1024;u+=64){P3 a=laid(k,seat_back(u,1024),seat_wide(u),seat_high(u,1024),1).at_;P3 c=laid(k,seat_back(u,1024),seat_wide(u),seat_high(u,1024),-1).at_;wide=m_max(wide,m_abs(a.z-c.z)/16);}
+    t.that(m_abs(long_-610)<=25&&m_abs(wide-360)<=30,$"the bars are {long_} mm long and the seat {wide} wide; the saddle in the Bendigo Military Museum is 610 by 360");
+    // The same horse, the same saddle.
+    Portrait p1=bare_();Portrait p2=bare_();Back k1=tacked(p1,h,b,b,root,marching_order());Back k2=tacked(p2,h,b,b,root,marching_order());bool same=m_len(p_sub(perch(k1).seat,perch(k2).seat))==0&&p1.s.pos.len()==p2.s.pos.len()&&p1.flow.len()==p1.s.pos.len();for(int i=0;i<p1.s.pos.len()&&same;i+=1){if(p1.s.pos[i]!=p2.s.pos[i]||p1.flow[i]!=0){same=false;}}t.that(same,"twice over it is the same to the last corner, and standing still nothing blurs");
+    println($"{t.good} passed, {t.bad} failed");if(t.bad>0){return 1;}return 0;
+}
