@@ -144,15 +144,17 @@ Each wheel is two bodies on stage 3's joints: a hub on a spring and damper, and 
 | steered 0.2 at a crawl, turns about a point | 13.823 m away | 13.813 m | 0.07% |
 | steering needed for the turn it made at 20 m/s | 0.01987 | 0.02 given | 0.65% |
 | locked on a hill of 45 degrees slides at | 1.3893 m/s2 | 1.3869 m/s2 | 0.17% |
-| tracked vehicle, 10,140 kg, pulled by 20 kN gains | 1.55521 m/s2 | 1.55547 m/s2 | 0.02% |
+| tracked vehicle, 10,140 kg, pulled by 20 kN gains | 1.55505 m/s2 | 1.55547 m/s2 | 0.03% |
 
 Also: braked on a hill of one in five for 20 s it creeps 13 micrometres; one track against the other turns it on the spot, slower than it would without slipping; a tracked vehicle climbs a step 450 mm high by its nose; the same drive over rough country repeats to the last bit; and stepping allocates nothing.
 
-![A truck and a tracked vehicle over rough country](images/vehicles.jpg)
+![A tyre pressed on rough ground, and a tracked vehicle over it](images/vehicles.jpg)
 
 **What the first runs found.** In the engine: dampers acted before the next joint had handed on its load, so the truck stood 12 mm low; pull was reckoned at the tyre's unloaded radius, 2.8% too much; and with tracks running opposite ways their mean speed was nought, so power had no limit. In the checks: two sums were too simple, one leaving out the tyre's own curve and one the weight that the leaning hull carries back; and on rough ground the truck had been given too little throttle to climb out of a hollow. The sums were corrected by hand calculation, given in the program, and no tolerance was changed.
 
 David then saw that the tracks were wrong: they sank into the ground, flared at the front and gaped where they bent. The track now has a raised wheel at each end, in the physics as well as the picture, and is drawn as links hinged end to end round the tightest loop the wheels allow, resting on the ground.
+
+He then asked that the tyre change shape and that nothing be drawn under the ground. A tyre is now drawn flattened on to the ground where the physics presses it, its walls bulging by six tenths of the squeeze (assumed), at its true size: 17 mm under 6.5 kN. A track now feels the ground across its whole width and not only along its middle, each end of each hinge is lifted to the ground by itself, and a steel track gives a third as much as it did. `drawn_checks.cap` drives both vehicles over rough country and looks at 18 million places on the picture's triangles: the deepest under the ground is 1.8 mm for the truck and nought for the tracks (2 mm allowed, set before the first run). It also found that the tracks had been drawn four times too wide.
 
 **Still crude**
 
@@ -254,4 +256,4 @@ Stage 2. Towers fell for four reasons, one behind another: blows were handed fro
 
 ## Pictures
 
-`research/keel-physics/pictures.sh` draws 1,688 numbered PNG frames and five stills, in about two hours on two cores. ffmpeg, outside the product, can join them. [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies. No weapons, ballistics against targets, blast or injury belong here. On 24 December David made one exception, for later: a historical scene of the Light Horse at Beersheba in 1917. It will be a stage of its own, from published histories, and may become a game. For that game he also allowed the flight of bullets and shells of 1917 to be worked out, in a library apart from this engine; what a hit does is decided by game rules. There is no model of wounding, of what a blast does to a body, or of aiming tables, no gore, and nothing of weapons now in service.
+`research/keel-physics/pictures.sh` draws 1,798 numbered PNG frames and five stills, in about two hours on two cores. ffmpeg, outside the product, can join them. [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies. No weapons, ballistics against targets, blast or injury belong here. On 24 December David made one exception, for later: a historical scene of the Light Horse at Beersheba in 1917. It will be a stage of its own, from published histories, and may become a game. For that game he also allowed the flight of bullets and shells of 1917 to be worked out, in a library apart from this engine; what a hit does is decided by game rules. There is no model of wounding, of what a blast does to a body, or of aiming tables, no gore, and nothing of weapons now in service.

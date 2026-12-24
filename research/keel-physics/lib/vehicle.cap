@@ -62,7 +62,9 @@ export struct Vehicle { World w;int hull;List<Wheel> wheels;List<Track> tracks;i
     // Where the tread meets the ground: the way up there, the arm to it, and how far it is pressed, m. Nought if it is clear.
     int meet(Wheel o,Rigid b){
         b.arm(0,0,F_ONE);int ax=b.h1;int ay=b.h2;int az=b.h3;int l=f_most(f_length(ax,0,az),1);int fx=-f_div(az,l);int fz=f_div(ax,l);int r=o.t.radius;int best=-(1<<40);int at_=0;int was=-(1<<40);int before=0;int after=0;int now_=0;bool rising=false;
-        for(int k=0;k<LOOKS;k+=1){int t=(k-LOOKS/2)*10;int s=f_mul(r,q_to_f(sine_of(t)));int c=f_mul(r,q_to_f(sine_of(90-iabs(t))));now_=self.floor_at(b.x()+f_mul(fx,s),b.z()+f_mul(fz,s))-(b.y()-c);if(now_>best){best=now_;at_=t;before=was;rising=true;}else if(rising){after=now_;rising=false;}was=now_;}
+        for(int k=0;k<LOOKS;k+=1){int t=(k-LOOKS/2)*10;int s=f_mul(r,q_to_f(sine_of(t)));int c=f_mul(r,q_to_f(sine_of(90-iabs(t))));int gx=b.x()+f_mul(fx,s);int gz=b.z()+f_mul(fz,s);now_=self.floor_at(gx,gz)-(b.y()-c);
+            // A track is stiff across: whichever edge stands on the higher ground bears.
+            if(o.track>=0){int w=o.t.width/2;now_=f_most(now_,f_most(self.floor_at(gx-f_mul(ax,w),gz-f_mul(az,w))+f_mul(ay,w),self.floor_at(gx+f_mul(ax,w),gz+f_mul(az,w))-f_mul(ay,w))-(b.y()-c));}if(now_>best){best=now_;at_=t;before=was;rising=true;}else if(rising){after=now_;rising=false;}was=now_;}
         if(best<=0){return 0;}
         // Between the looks, by the parabola through the best three.
         int turn=f_mul(at_*F_ONE,DEGREE);if(at_>-70&&at_<70&&before>-(1<<30)&&after>-(1<<30)){int dip=before-2*best+after;if(dip<0){int u=f_least(f_most(f_div(before-after,2*dip),-F_ONE/2),F_ONE/2);best-=f_mul(before-after,u)/4;turn+=f_mul(u*10,DEGREE);}}
@@ -70,7 +72,10 @@ export struct Vehicle { World w;int hull;List<Wheel> wheels;List<Track> tracks;i
         // Up: square to the slope along the wheel, which is the angle found, and to the slope across it.
         int nx=-f_mul(fx,s)-f_mul(sx,f_mul(lean,c));int ny=c;int nz=-f_mul(fz,s)-f_mul(sz,f_mul(lean,c));l=f_length(nx,ny,nz);o.nx=f_div(nx,l);o.ny=f_div(ny,l);o.nz=f_div(nz,l);int deep=f_mul(best,o.ny);
         o.fx=f_mul(ay,o.nz)-f_mul(az,o.ny);o.fy=f_mul(az,o.nx)-f_mul(ax,o.nz);o.fz=f_mul(ax,o.ny)-f_mul(ay,o.nx);l=f_length(o.fx,o.fy,o.fz);o.fx=f_div(o.fx,l);o.fy=f_div(o.fy,l);o.fz=f_div(o.fz,l);o.sx=f_mul(o.ny,o.fz)-f_mul(o.nz,o.fy);o.sy=f_mul(o.nz,o.fx)-f_mul(o.nx,o.fz);o.sz=f_mul(o.nx,o.fy)-f_mul(o.ny,o.fx);
-        int arm=r-deep;o.rx=-f_mul(o.nx,arm);o.ry=-f_mul(o.ny,arm);o.rz=-f_mul(o.nz,arm);return deep;}
+        int arm=r-deep;o.rx=-f_mul(o.nx,arm);o.ry=-f_mul(o.ny,arm);o.rz=-f_mul(o.nz,arm);
+        // And it bears nearer to that edge.
+        if(o.track>=0){int low=b.y()-f_mul(r,c);int one=f_most(self.floor_at(px-f_mul(ax,half),pz-f_mul(az,half))+f_mul(ay,half)-low,0);int two=f_most(self.floor_at(px+f_mul(ax,half),pz+f_mul(az,half))-f_mul(ay,half)-low,0);int all=one+two+f_most(self.floor_at(px,pz)-low,0);if(all>0){int e=f_mul(half,f_div(two-one,all));o.rx+=f_mul(ax,e);o.ry+=f_mul(ay,e);o.rz+=f_mul(az,e);}}
+        return deep;}
     // The wheels' own speed at the rim, forward, m/s.
     int rim(Wheel o,Rigid b,Rigid hub){b.arm(0,0,F_ONE);return f_mul(f_dot(b.h1,b.h2,b.h3,b.wx-hub.wx,b.wy-hub.wy,b.wz-hub.wz),o.t.radius);}
     int speed(){Rigid h=self.w.bodies[self.hull];h.arm(-F_ONE,0,0);return f_dot(h.h1,h.h2,h.h3,h.vx,h.vy,h.vz);}

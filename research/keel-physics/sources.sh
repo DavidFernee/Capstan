@@ -10,3 +10,4 @@ DEMOS="$N/lib/number.cap $N/lib/solid.cap $N/lib/body.cap $N/lib/contact.cap $N/
 K=research/keel-k7
 SHIP="$K/lib/materials/materials.cap $K/lib/core/noise.cap $K/lib/core/mesh.cap $K/lib/ships/hull.cap $K/capstan/ships.cap $N/lib/timber.cap $N/lib/siding.cap"
 ABOARD="$K/lib/ships/hull.cap $K/capstan/ships.cap $K/lib/ships/planking.cap $K/lib/core/letters.cap $N/lib/timber.cap $N/lib/siding.cap $N/lib/scarred.cap $N/programs/aground.cap"
+ROLLING="$N/programs/rigs.cap $N/lib/rolling.cap"
