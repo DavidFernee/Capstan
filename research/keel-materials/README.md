@@ -23,14 +23,14 @@ jarrah.sheet()                                                      // every fig
 
 ## Stage 2: the materials (`lib/stuffs.cap`, `lib/timbers.cap`, `lib/makings.cap`, `lib/origins.cap`)
 
-A hundred and seventeen: forty-two timbers; twenty metals; stone, brick, mortar, concrete, glass and ice; plastics, fibreglass, cork and rubbers; leather, cloth, seven ropes and six plant fibres; and six kinds of ground. [`FIGURES.md`](FIGURES.md) lists every figure, its source and what is missing: **1194 published, 315 ASSUMED, 1023 missing**.
+A hundred and eighteen: forty-two timbers; twenty metals; stone, brick, mortar, concrete, glass and ice; plastics, fibreglass, cork and rubbers; leather, wool, cotton and flax canvas, seven ropes and six plant fibres; and six kinds of ground. [`FIGURES.md`](FIGURES.md) lists every figure, its source and what is missing: **1194 published, 318 ASSUMED, 1031 missing**.
 
 **What counts as published.** Only a figure whose page was opened for this work, or whose table was seen in a search engine's extract, which its source then says. Many of the metals' are of the second sort, from makers' and property sites. Figures believed to be in a standard or handbook that nobody opened are ASSUMED, name the book, and say "to be checked".
 
 - **Well sourced:** the timbers' density, bending, stiffness, crushing and hardness, green and dry (but Huon pine green); the four rocks, measured by the US Bureau of Mines, with one standard deviation either side; glass; lead, and most of mild steel, bronze, copper and aluminium; concrete; friction angle and density of most ground; manila and hemp rope.
 - **Guesses put to the test.** Shear and strength across the grain were guessed from density for most timbers. 54 of those guesses have now been replaced by the Wood Handbook's measured figures, and were out by 13% on average in shear, 18% in crushing and 13% in pulling across the grain, 41% at the worst, and not much more often high than low. That is what to expect of the ones that are left.
 - **Pulled along the grain,** clear timber was guessed to bear what it bears bent. The Wood Handbook has 24 species pulled apart green, and the guess was 43% too low for them on average. The library now takes 1.80 times the bending strength, and a range from the least to the most. Leaving each species out in turn, the rule misses it by 18% on average and 47% at the worst; Baltic pine, measured by others, by 9%. This is for clear straight pieces: for a real board use `real_pulled`, below.
-- **Mostly assumed:** brick but for its density and class, and canvas, which rests on one line of a Bureau of Standards table of 1924.
+- **Mostly assumed:** brick but for its density and class, and canvas, which rests on one line of a Bureau of Standards table of 1924. Flax canvas is worked out from its thread. For any cloth whose weight is known, use `lib/canvas.cap`.
 - **Brick** is now guessed as the soft brick it is. Its bending strength and toughness had been those of brick three times as strong, and came down from 3.2 to 1.1 MPa and from 1.0 to 0.6 MPa root m. Bending is 1.29 times its strength in tension, a measured average; toughness comes from the energy that cracks brick (`crack_tough` in `lib/force.cap`), but that was measured on stronger brick and is taken down in proportion. Its stiffness is still that of a stronger brick, so all this is ASSUMED, and wants a test of old, soft brick.
 - **Leather** had been taken three times too stiff: 300 MPa, against 94 to 100 measured on vegetable-tanned cow hide. Other hides, tanned otherwise, will differ.
 - **Slate** pulled apart and crushed are from a property site's table of typical stone, not from the slates whose bending and stiffness are here; that table's own slate is about a quarter as stiff. Taken the same wet as dry, like the other stones, though slate bent wet loses a third.
@@ -56,7 +56,7 @@ p.or_estimate(WET, GRIP_STILL)                             // published if there
 
 Grip still and moving, bounce, rolling resistance, and wear, each dry, wet and greased, and on loose and packed ground.
 
-- **4,268 of the 128,376 figures a full table would hold are published,** nearly all of them grips, and most from one rule in the Wood Handbook for any smooth timber on anything smooth and hard. They come mostly from compilations, not from the experiments behind them. Rolling resistance is published for railway wheels and for car tyres on concrete, sand, gravel and soil; wear for mild steel on itself.
+- **4,268 of the 130,536 figures a full table would hold are published,** nearly all of them grips, and most from one rule in the Wood Handbook for any smooth timber on anything smooth and hard. They come mostly from compilations, not from the experiments behind them. Rolling resistance is published for railway wheels and for car tyres on concrete, sand, gravel and soil; wear for mild steel on itself.
 - **Bounce is still a guess here for all but three pairs.** Glass balls on granite, brass and rubber are published; they showed the guesses for stone on stone and for rubber to be wrong, and both are changed. For metals `load.cap`'s `bounces_back` works it out from the speed.
 - **Wear's K** is a third of what many books print, because they put a 3 under the line of Archard's formula and this library does not.
 - **Where it is bad:** the Wood Handbook gives 0.3 to 0.5 for smooth dry timber moving on something smooth and hard. An experiment on timber on steel ([Villar-García 2022](https://doi.org/10.3390/f13071078), chestnut; not read in full) measured 0.17. The library keeps the Handbook's; 0.4 is 135% over that experiment.
@@ -191,6 +191,34 @@ None of these was used to make a rule. `more_checks.cap` prints them.
 | Steel balls at 200 m/s: `bounces_back` | +178%: do not use it at such speeds |
 
 The pillars' figures were read from a scan, and the stiffness of their iron is this library's, not Hodgkinson's. Nothing here has been compared with a test of a whole ship, wall or roof.
+
+## Stage 4e: canvas and sails (`lib/canvas.cap`)
+
+```
+int bears=cloth_bears(q_int(590),Q_ONE/2,LINEN_THREAD);            // kN for each metre of width: 590 g/m2, half its thread each way
+int push=wind_presses(qn(1225,1000),speed,SQUARE_SAIL);            // Pa
+int pull=canvas_pulls(push,belly_curve(deep,belly));               // kN/m; set it against bears
+bears=q_mul(bears,q_mul(weather_leaves(months),slit_leaves(slit,SLIT_OWN)));
+```
+
+Cloth is reckoned by weight and width, as sailmakers and mills do, not by thickness. There is also `corner_pulls` for the pull near a corner ring, `seam_bears` for sewing, and `splits_in`, which goes backwards from a strength to the wind that splits the sail.
+
+**A sail like one of the *Enterprize*'s.** She [carries](https://en.wikipedia.org/wiki/Enterprize_(replica)) 190 m2 in ten sails of hand-sewn flax. This is one square sail of about a tenth of that. The steady wind that would split it, in knots:
+
+| Weather it has had | In the middle | At a corner ring, one layer | Four layers | Middle, with a 300 mm slit |
+|---|---|---|---|---|
+| None | 257 | 41 | 82 | 103 |
+| 4 months | 230 | 37 | 74 | 92 |
+| 9 months | 165 | 26 | 53 | 66 |
+| 12 months | 158 | 25 | 51 | 63 |
+
+So by this reckoning steady wind does not split a sound sail in its middle: it fails first at its corners, which is why they are patched. Sails that blow out are flogging, chafed, badly aged or already torn, and **flogging is not here**.
+
+- **Tested once.** From figures seen in extracts, HMS *Victory*'s fore topsail bears [18.4 kN/m](https://www.researchgate.net/publication/242414208) now, at [some 30%](https://www.spectroscopyeurope.com/article/raman-spectroscopy-forensic-conservation-unique-marine-artefact-hms-victory-trafalgar-sail) of new strength, so about 61 when new. `cloth_bears` gives 55 for modern linen, 11% less. The two cloths' weights may differ, so that is agreement and no more.
+- **Measured:** the loss in weather, on untreated cotton duck in New Orleans; flax is taken to be the same. Months count only while the sail is out in it, day and night.
+- **ASSUMED:** the sail's size, 5 m by 4, its belly of 0.5 m, its cloth, the 50 mm at the corner ring, the four layers, and 1.2 for the wind's push. Ask her sailmaker.
+- **Slits** are set by one test of an airship's cloth, which is glued to a film. Loose canvas should do better.
+- **Left out:** flogging, chafe, wet, rot, ropes sewn to the edges, reef points, and any slant between the pull and the threads. The corner formula is for a stiff sheet, not cloth.
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 

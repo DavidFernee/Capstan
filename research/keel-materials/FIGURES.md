@@ -2,7 +2,7 @@
 
 Printed by `programs/figures.cap`; `check.sh` fails if this file and the library differ. Do not edit it by hand.
 
-117 materials: 1194 figures published, 315 ASSUMED, 1023 MISSING.
+118 materials: 1194 figures published, 318 ASSUMED, 1031 MISSING.
 
 ## jarrah, timber
 
@@ -1935,6 +1935,13 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, strength in tension: 794 MPa (88 to 1500); table 7 of a review of plant fibres, 2021, https://pmc.ncbi.nlm.nih.gov/articles/PMC8122714/table/polymers-13-01369-t007, flax
 - dry, stretch at breaking: 0.022 (ratio) (0.012 to 0.032); table 7 of a review of plant fibres, 2021, https://pmc.ncbi.nlm.nih.gov/articles/PMC8122714/table/polymers-13-01369-t007, flax
 - dry, MISSING: Poisson's ratio, strength in shear, indentation hardness, fracture toughness, thermal expansion, thermal conductivity, specific heat
+
+## flax canvas, fibre
+
+- dry, density: 668 kg/m3; ASSUMED: flax at 1,470 kg/m3, as much of it thread as in canvas
+- dry, strength in tension: 61.8 MPa; ASSUMED: cloth of 590 g/m2, half of it each way, of thread that bears 0.185 N/tex, on the thickness it would have at its density: canvas.cap
+- dry, stretch at breaking: 0.028 (ratio); ASSUMED: the least that good linen thread stretches; cloth stretches more, as its threads straighten, https://linen.sentiention.com/weave/standard-linen-yarn-tensile-specifications-for-weaving-preparation/ (seen in a search extract)
+- dry, MISSING: stiffness, Poisson's ratio, strength in shear, indentation hardness, fracture toughness, thermal expansion, thermal conductivity, specific heat
 
 ## hemp fibre, fibre
 
