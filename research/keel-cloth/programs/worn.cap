@@ -1,0 +1,12 @@
+// The same clothes after some days: worn ORDER DAYS WASHED: writes worn.png. ORDER as programs/uniforms.cap numbers them; DAYS of hot dry country and hard work, 0 for just an hour of it; WASHED 1 to launder them after.
+int main(){
+    List<Tainted> a=args(5,8,60);if(a.len()<3){return 2;}int which=0;int days=0;int wash=0;if(let v=validate_int(a[0])){which=v;}if(let v=validate_int(a[1])){days=m_clamp(v,-1,60);}if(let v=validate_int(a[2])){wash=v;}
+    List<Order> all=uniforms();List<Order> then_=campaign_1917();for(int i=0;i<then_.len();i+=1){all.push(then_[i]);}which=m_clamp(which,0,all.len()-1);Order o=all[which];Person p=person_from(which*7%64);if(o.service=="1914-18"){p=stand_in(o,which*3);}
+    if(let here=host_start_directory("read,write,create")){
+        Outfit x=in_uniform(p,o);if(days==0){sweat_for(x,fine().degrees(29).humid(72).sunny(250),1100,2700);}if(days>0){wear_for_days(x,desert(),days,750,1500);if(wash==0){sweat_for(x,desert(),900,900);}}if(wash==1){launder(x);x.soak_for(desert(),14400);}
+        List<int> j=new List<int>(54,0);posture(p3(4,930,0),p3(-10,1384,0),0,p3(-30,870,262),p3(-30,870,-262),p3(-10,90,105),p3(-10,90,-105)).fit(p.build,false).solve(j,0,p.build);x.stand(j);
+        int salt=0;int water=0;int most=0;int crust=0;for(int i=0;i<x.worn().len();i+=1){Cloth c=x.worn()[i].cloth;salt+=c.salt_held()/1000000;water+=c.held_water()/1000000;for(int m=0;m<c.points();m+=1){most=m_max(most,c.salt_at(m));crust=m_max(crust,c.crust_at(m));}}
+        println($"{o.service} {o.code}, {days} days: {water} g of water in the clothes, {salt} mg of salt, at most {most} mg to the square metre; stiffer by up to {crust*100/1024} percent");
+        List<Outfit> l=new List<Outfit>();l.push(x);Pixmap both=picture(stage_of(l),fine().gusting(0),look(p3(-2900,1300,1700),p3(0,1010,0),250,520,900),0);if(!png_write(here,"worn.png",both)){return 1;}if(png_write(here,"back.png",picture(stage_of(l),fine().gusting(0),look(p3(2900,1300,-1700),p3(0,1010,0),250,520,900),0))){return 0;}}
+    return 1;
+}

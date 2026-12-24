@@ -124,8 +124,34 @@ void heads_and_folds(Tester t){
     int near=1000;int far=0;for(int n=0;n<4;n+=1){Order o=l[cloak];Outfit x=in_uniform(stand_in(o,n*13+1),o);List<int> h=head_of(x.beneath());for(int i=0;i<x.worn().len();i+=1){Piece p=x.worn()[i];if(p.name!="headcloth"){continue;}for(int k=0;k<p.at_.len();k+=1){P3 q=p.at_[k].p;if(!p.cloth.held(k)||q.y>17500){continue;}int off=m_isqrt(q.x*q.x+q.z*q.z)-head_out(h,q.y,bearing_to(q.x,q.z));near=m_min(near,off);far=m_max(far,off);}}}
     t.that(near>=20&&far<=150,$"a headcloth is held {near} to {far} tenths of a millimetre off four heads");
 }
+// ---- buttons ----
+// How far apart the two edges of a front are at a height, mm.
+int apart_at(Outfit x,int y){for(int i=0;i<x.worn().len();i+=1){Piece p=x.worn()[i];if(p.doors.len()==0){continue;}int c=p.cloth.cols_();int row=m_clamp((p.from-y*10)*(p.cloth.rows_()-1)/(p.from-p.to),0,p.cloth.rows_()-1);return m_len(p_sub(p.cloth.place(row*c+2),p.cloth.place(row*c+c-3)));}return -1;}
+void buttons_undone(Tester t){
+    List<Order> l=campaign_1917();Order o=l[0];for(int i=0;i<l.len();i+=1){if(l[i].code=="Ottoman"){o=l[i];}}Outfit x=in_uniform(stand_in(o,42),o);int n=x.buttons_of(2);Build b=x.wearer_().person().build;Actor a=actor(0,b);List<int> j=new List<int>(54,0);a.walk(0).solve(j,0,b);x.stand(j);
+    int k=0;for(int q=0;q<60;q+=1){a.walk(k*12).solve(j,0,b);x.live(fine(),j);k+=1;}int shut=m_max(apart_at(x,1430),apart_at(x,1250));
+    x.unbutton(0,3);for(int q=0;q<60;q+=1){a.walk(k*12).solve(j,0,b);x.live(fine(),j);k+=1;}int open_=apart_at(x,1430);int below=apart_at(x,1150);
+    x.unbutton(0,0);for(int q=0;q<100;q+=1){a.walk(k*12).solve(j,0,b);x.live(fine(),j);k+=1;}int again=m_max(apart_at(x,1430),apart_at(x,1250));
+    t.that(n==6&&shut<12&&open_>40&&below<12&&again<12,$"a jacket with {n} buttons, on somebody walking: done up its edges are {shut} mm apart at most; three undone, {open_} at the throat and {below} lower down; done up again, {again}");
+}
+// ---- sweat, and days without washing ----
+// The mean of something over the points of the trunk between two heights, behind or in front. what: 0 wet, 1 grease.
+int over_the(Outfit x,string name,int lo,int hi,bool behind,int what){int all=0;int n=0;for(int i=0;i<x.worn().len();i+=1){Piece p=x.worn()[i];if(p.name!=name){continue;}for(int m=0;m<p.at_.len();m+=1){P3 q=p.at_[m].p;if(q.y<lo||q.y>hi||(q.x-spine_x(m_max(q.y,8600))>300)!=behind){continue;}int e=p.cloth.wetness(m);if(what==1){e=p.cloth.grease_at(m);}all+=e;n+=1;}}return all/m_max(n,1);}
+int all_salt(Outfit x){int n=0;for(int i=0;i<x.worn().len();i+=1){n+=x.worn()[i].cloth.salt_held()/1000;}return n;}
+int mean_soil(Outfit x){int all=0;int n=0;for(int i=0;i<x.worn().len();i+=1){Cloth c=x.worn()[i].cloth;for(int m=0;m<c.points();m+=1){all+=c.soil_at(m);n+=1;}}return all/m_max(n,1);}
+void unwashed(Tester t){
+    Outfit x=dress(person_from(3));x.wear(shirt(cotton_poplin()));x.wear(trousers(denim()));Weather close_=fine().degrees(29).humid(75).sunny(0);sweat_for(x,close_,1000,2400);
+    int held=0;int in_=0;int out_=0;for(int i=0;i<x.worn().len();i+=1){Cloth c=x.worn()[i].cloth;held+=c.held_water();in_+=c.ever_caught();out_+=c.ever_dried()+c.ever_dripped();}
+    t.that(in_>0&&m_abs(in_-held-out_)*1000<in_,$"sweat: {in_/1000000} g taken up, {held/1000000} still in the clothes and {out_/1000000} dried or dripped");
+    // A quarter of an hour's steady work, before it is wet through everywhere.
+    Outfit y=dress(person_from(3));y.wear(shirt(cotton_poplin()));sweat_for(y,close_,450,900);int back=over_the(y,"body",12600,14000,true,0);int belly=over_the(y,"body",10800,12000,false,0);t.that(back>belly*12/10,$"a shirt is wettest over the upper back: {back} of 1024 there, {belly} over the belly");
+    int salt=all_salt(x);x.soak_for(desert(),7200);int dry=0;for(int i=0;i<x.worn().len();i+=1){dry+=x.worn()[i].cloth.held_water();}int left=all_salt(x);t.that(dry*50<held&&m_abs(left-salt)*100<salt,$"when it dries its salt stays: {salt/1000} mg wet, {left/1000} mg dry");
+    Outfit a=dress(person_from(3));a.wear(shirt(cotton_poplin()));wear_for_days(a,desert(),1,700,1500);int one=mean_soil(a);wear_for_days(a,desert(),4,700,1500);int five=mean_soil(a);int neck=over_the(a,"fall",0,99999,true,1);int chest=over_the(a,"body",12000,13500,true,1);int stiff=0;int n=0;for(int m=0;m<a.worn()[0].cloth.points();m+=1){stiff+=a.worn()[0].cloth.crust_at(m);n+=1;}
+    t.that(five>one*4&&neck>chest*3,$"five days unwashed: {five} mg of dust to the square metre, after {one} the first day; {neck} mg of grease at the collar and {chest} on the back; dry, {stiff/n*100/1024} percent stiffer");
+    int before=all_salt(a);launder(a);t.that(all_salt(a)*20<before&&mean_soil(a)*10<five,$"washed: {before/1000} mg of salt down to {all_salt(a)/1000}, dust {five} to {mean_soil(a)}");
+}
 int main(){
     Tester t=new Tester{passed:0,failed:0};
     for(int k=2;k<5;k+=1){peirce(t,oilskin(),k);peirce(t,wool_serge(),k);peirce(t,silk_satin(),k);}tension(t,jersey());tension(t,knitted_wool());falling(t);in_a_stream(t,denim(),300);in_a_stream(t,denim(),420);in_a_stream(t,canvas_duck(),450);water(t);by_weather(t);on_a_rod(t);photographs(t);covered(t);clothes(t);
-    in_order(t);complexions(t);heads_and_folds(t);println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
+    in_order(t);complexions(t);heads_and_folds(t);buttons_undone(t);unwashed(t);println($"{t.passed} passed, {t.failed} failed");if(t.failed>0){return 1;}return 0;
 }
