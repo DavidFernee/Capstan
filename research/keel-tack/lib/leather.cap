@@ -1,0 +1,34 @@
+// Keel tack: leather. What years of use do to a saddle: where it is rubbed, folded, handled and left dusty.
+//
+//   Patina p=aged(HIDE_BROWN,x,y,rub,edge,dust,seed);      p.rgb, p.high (how far it stands up or sinks, 256ths of a sixteenth of a mm)
+//
+// x and y run over the piece in sixteenths of a millimetre, and edge is how far it is to the nearest cut edge. rub: how much a leg or a seat has
+// polished it, 0 to 1000. dust: how much has settled, 0 to 1000. The dye lies unevenly, for no hide drinks evenly. Rubbing darkens leather with grease and
+// polishes it, and wears the dye through on whatever stands highest. It creases where it is bent, crazes where it has dried, and carries scuffs.
+// How strong each of these is was set by eye.
+export const int BARE_HIDE=0x7E5836;const int DRY_DUST=0xA8916C;const int GREASED=0x1E130C;
+export struct Patina { int rgb;int high;}
+export int blended(int a,int b,int k){int o=0;for(int i=0;i<24;i+=8){int u=(a>>i)&255;int v=(b>>i)&255;o=o|(m_clamp(u+(v-u)*m_clamp(k,0,1000)/1000,0,255)<<i);}return o;}
+// A thin wandering line wherever a smooth field passes its middle: 1000 on the line.
+int line_in(int x,int y,int cell,int thin){int v=m_abs(soft(x,y,cell)+(soft(x+911,y+377,cell/4)-512)/7-512);return m_max(thin-v,0)*1000/thin;}
+export Patina aged(int rgb,int x,int y,int rub,int edge,int dust,int seed){
+    int u=x+(seed&63)*9973+(1<<16);int v=y+(seed&63)*3571+(1<<16);int broad=soft(u,v,1500)-512;int mid=soft(u+77,v+5021,430)-512;int small=soft(u+3301,v+19,130)-512;int pore=soft(u+13,v+701,46)-512;
+    int fold=line_in(u,v*2,900,34)*m_clamp(soft(u+4001,v+88,1300)-430,0,300)/300;int craze=line_in(u+60,v+2222,210,40)*m_clamp(soft(u+8101,v+4,900)-470+rub/6,0,260)/260;
+    int c=rgb;c=blended(c,GREASED,rub*64/100+m_max(-broad,0)*64/100+m_max(-mid,0)*58/100);c=blended(c,BARE_HIDE,m_max(mid,0)*18/100+m_max(small,0)*9/100+m_max(broad,0)*8/100);
+    int k=1000+small*17/100+pore*14/100;c=blended(0,c,m_min(k,1000));
+    // What stands up has lost its dye: cut edges, and here and there where it is rubbed hardest.
+    if(edge<44){c=blended(c,GREASED,620);}else if(edge<170){c=blended(c,BARE_HIDE,(170-edge)*(260+m_max(mid+small,0)/2)/126);}
+    if(rub>300){c=blended(c,BARE_HIDE,m_max(small+pore-160,0)*(rub-300)/1800);}
+    // A scuff: a short scratch at its own slant, one in a hand's breadth or so.
+    int cx=u/800;int cy=v/800;if(dice(cx*3+7,cy*5+seed)>800){int way=dice(cx,cy+91)*4;int a=u%800-400;int b=v%800-400;int along=(a*m_cos(way)+b*m_sin(way))/16384;int off=m_abs((b*m_cos(way)-a*m_sin(way))/16384+along*along/3000);int long_=80+dice(cy,cx)/5;if(off<16&&m_abs(along)<long_){c=blended(c,BARE_HIDE,(16-off)*(long_-m_abs(along))*520/(16*long_));}}
+    c=blended(c,GREASED,fold*62/100);c=blended(c,GREASED,craze*40/100);
+    int lies=dust*(500+m_max(broad,0)+m_max(mid,0)/2)/1000*(1000-rub*7/10)/1000+dust*fold/3000;c=blended(c,DRY_DUST,m_min(lies*34/100,300));
+    return new Patina{rgb:c,high:mid*3+small*2+pore-fold*4-craze*2};
+}
+// How near a place is to the middle of a worn patch: 1000 there, nothing at its rim.
+export int patch_at(int x,int y,int mx,int my,int rx,int ry){int a=(x-mx)*1000/rx;int b=(y-my)*1000/ry;int r=m_isqrt(a*a+b*b);int t=m_clamp(1000-r,0,1000);return t*t/1000*(3000-2*t)/1000;}
+
+// How a piece is worn: a patch at mx, my (mm along and down), rx by ry, polished so much; dust on it; and how far in from its edge it is sewn, mm, 0 for not at all.
+export struct Wear { int mx;int my;int rx;int ry;int most;int dust;int sewn; }
+export Wear wear_at(int mx,int my,int rx,int ry,int most,int dust,int sewn){return new Wear{mx:mx,my:my,rx:rx,ry:ry,most:most,dust:dust,sewn:sewn};}
+export Wear plain_wear(){return wear_at(0,0,1,1,0,250,0);}

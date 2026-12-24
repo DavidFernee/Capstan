@@ -24,6 +24,10 @@ The horse is measured first: its back is felt from withers to loin, and from the
 
 ![At the gallop](images/gallop.jpg)
 
+## Wear
+
+`lib/leather.cap` puts years of use into every piece of leather. The dye lies unevenly. Knees, seat bones and hands darken it with grease; cut edges lose their dye; it creases where it bends, crazes where it is dry, and carries scuffs and dust. `aged(...)` gives the colour and the height of any place, and `worn_piece` says where a piece is rubbed. The flaps and wallets are sewn. How strong each of these is was set by eye.
+
 ## How it is known
 
 | What | From |
@@ -33,20 +37,21 @@ The horse is measured first: its back is felt from withers to loin, and from the
 | Blanket two inches past the bars; arch two fingers clear of the withers; girth four inches behind the elbow; surcingle over the girth; how each strap of the bridle lies | Australian Light Horse Association, *Harness and Saddlery*, chapter 5 |
 | What is carried, and on which side | The same association's Standing Orders for Dress and Equipment |
 
-**By eye:** the curve of the arches and seat, the outline of the flaps, the shape of the bags, every thickness, and all colours.
+**By eye:** the curve of the arches and seat, the outline of the flaps, the shape of the bags, every thickness, how far the irons hang below the seat (735 mm), and all colours and wear.
 
 ![The bridle](images/bridle.jpg)
 
 ## Checked
 
-`programs/tack_checks.cap`, ten checks:
+`programs/tack_checks.cap`, eleven checks:
 
 | Check | Result |
 |---|---|
 | Twelve Walers: the girth behind the elbow | 101 to 104 mm; four inches is 102 |
-| Saddle and what hangs on it more than 3 mm inside a horse | 0 of 194,628 corners |
+| Saddle and what hangs on it more than 3 mm inside a horse | 0 of 1,735,592 corners |
 | Bridle and rope, the same | Under 1%, below the jaw |
 | Six strides at the gallop: how far the seat moves on the back | 1 mm |
+| Leather: rubbed by a knee, along a worn edge, under dust | Darker, paler, paler |
 | Side bars and seat | 607 by 375 mm |
 | Thoroughbred, Clydesdale, Shetland and a two-year-old | It lies on them too |
 
