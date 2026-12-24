@@ -1,0 +1,97 @@
+// Keel tack: rider. A dressed figure worked out by research/keel-cloth, put on the horse's scene.
+//
+//   match(figure_in(dir,"figure-0700.csv")){case Seated(f){Kit k=f.on_kit(marching_order());... f.into(portrait);}case NoFigure(why){...}}
+//
+// The people and clothes of #1219 and #1225 and the horses of #1230 use some of the same names, so they cannot be one program. This is how one hands its work to the
+// other: a table of whole numbers, checked as it is read. First the near iron and off iron (0 as they hang, 1024 turned to a foot), whether the reins are in a hand and
+// where, how far the irons are taken up for him, and the wind there and then; then how many corners and triangles; the corners, as place, normal and colour; and the triangles.
+// NOTHING OF A RIDER IS EVER INSIDE A HORSE. Before a figure is drawn every corner of it is held against the horse's own flesh, all of it, and against the saddle and
+// what is strapped to it, as they stand at that moment; whatever would be inside is brought out to the surface, as a thigh is by a real one. Then all of it is looked
+// at again, corners, edges and faces, and if any of it is still inside, clear_of() says so and nothing should be drawn.
+const int HEAD=12;                              // numbers before the first corner
+const int FALLS=96;const int FALLS_ROUND=36;    // how fast its sides slope: sixteenths from one cell to the next, along and round
+const int RINGS=260;const int RING_FROM=-760;const int RING_STEP=5;const int BEARINGS=1024;const int AXIS_Y=1230;
+export struct Bulk { Flesh f;List<int> all;List<int> cuts;List<int> out_;Roots root;P3 lo;P3 hi;     // out_: how far out from a line through the barrel the saddle comes, sixteenths, by how far along and which way
+    // How far a place is outside the horse, sixteenths of a mm; below nothing inside.
+    int from_horse(int x,int y,int z){return self.f.far(self.all,self.cuts,x,y,z);}
+    int cell_(int x,int y,int z){int i=x/16-RING_FROM;if(i<0){return -1;}i=i/RING_STEP;if(i>=RINGS){return -1;}int e=y-AXIS_Y*16;int sum=m_abs(e)+m_abs(z);if(sum==0){return -1;}int q=e*(BEARINGS/4)/sum;if(z<0){q=BEARINGS/2-q;}return i*BEARINGS+(q+BEARINGS)%BEARINGS;}       // which way: round a square and not a circle, which is as good and needs no angle
+// Between the middles of its cells the saddle's outline is read smoothly.
+    int from_saddle(int x,int y,int z){int i=x-RING_FROM*16-RING_STEP*8;if(i<0){return 1<<20;}int r=i/(RING_STEP*16);if(r+1>=RINGS){return 1<<20;}int f=i%(RING_STEP*16);int e=y-AXIS_Y*16;int sum=m_abs(e)+m_abs(z);if(sum==0){return 0;}
+        int q=e*(BEARINGS*16)/sum;if(z<0){q=BEARINGS*32-q;}q=q+BEARINGS*64-32;int g=(q/64)%BEARINGS;int h=q%64;int k=(g+1)%BEARINGS;List<int> o=self.out_;int a=o[r*BEARINGS+g]*(64-h)+o[r*BEARINGS+k]*h;int b=o[(r+1)*BEARINGS+g]*(64-h)+o[(r+1)*BEARINGS+k]*h;return m_isqrt(e*e+z*z)-(a*(RING_STEP*16-f)+b*f)/(RING_STEP*1024);}
+    // Cheaply: a place outside the box the whole horse and its kit are in, by a hand's breadth.
+    bool well_away(P3 p){return p.y>self.hi.y||p.x<self.lo.x||p.x>self.hi.x||p.z<self.lo.z||p.z>self.hi.z;}
+    int clear_at(int x,int y,int z){if(self.well_away(p3(x/16,y/16,z/16))){return 1600;}return self.nearest_(x,y,z);}
+    int nearest_(int x,int y,int z){return m_min(self.from_horse(x,y,z),self.from_saddle(x,y,z));}
+    // The same place, brought out if it is inside. What was deeper stays deeper, by a little, so that cloth keeps its order.
+    P3 brought_out(P3 p){if(self.well_away(p)){return p;}int first=self.clear_at(p.x*16,p.y*16,p.z*16);if(first>=OFF_HIDE){return p;}int want=OFF_HIDE+m_clamp((first+640)*56/640,0,56);
+        // Whole millimetres are what a scene is in, and to round a place may put it back in; so each try begins from a whole place, and goes a little further than the last.
+        P3 best=p;for(int again=0;again<10;again+=1){P3 q=p3(best.x*16,best.y*16,best.z*16);int far_=want+again*14;
+            for(int i=0;i<24;i+=1){int d=self.from_horse(q.x,q.y,q.z);if(d<far_){P3 n=self.way_out(q);int by=far_-d+4;q=p3(q.x+n.x*by/16384,q.y+n.y*by/16384,q.z+n.z*by/16384);}
+                int e=self.from_saddle(q.x,q.y,q.z);if(e<far_){int r=m_max(m_isqrt((q.y-AXIS_Y*16)*(q.y-AXIS_Y*16)+q.z*q.z),1);int to=r+far_-e+2;q=p3(q.x,AXIS_Y*16+(q.y-AXIS_Y*16)*to/r,q.z*to/r);}
+                else if(d>=far_){break;}}
+            best=p3(whole_(q.x),whole_(q.y),whole_(q.z));if(self.clear_at(best.x*16,best.y*16,best.z*16)>=OFF_HIDE*3/4){break;}}
+        return best;}
+    P3 way_out(P3 q){int h=48;return self.root.unit((self.from_horse(q.x+h,q.y,q.z)-self.from_horse(q.x-h,q.y,q.z))*64,(self.from_horse(q.x,q.y+h,q.z)-self.from_horse(q.x,q.y-h,q.z))*64,(self.from_horse(q.x,q.y,q.z+h)-self.from_horse(q.x,q.y,q.z-h))*64);}
+}
+const int OFF_HIDE=36;                           // nothing comes nearer than this, sixteenths: a little over two mm
+// The horse as it stands, and the saddle on it, with everything but the irons and the bridle, which a rider's feet and hands are in.
+export Bulk bulk_of(Flesh f,Back k,Kit kit,Roots root){
+    Bulk b=new Bulk{f:f,all:f.every(),cuts:f.every_cut(),out_:new List<int>(RINGS*BEARINGS,0),root:root,lo:p3(0,0,0),hi:p3(0,0,0)};Scene s=empty_scene();Kit only=kit;bool irons=only.irons;only.irons=false;saddle_(s,k,only);only.irons=irons;List<int> o=b.out_;
+    for(int t=0;t<s.tri.len();t+=3){P3 p=at_corner(s,s.tri[t]);P3 q=at_corner(s,s.tri[t+1]);P3 r=at_corner(s,s.tri[t+2]);int n=m_max(m_max(m_len(p_sub(q,p)),m_len(p_sub(r,p))),m_len(p_sub(r,q)))/32+1;
+        for(int i=0;i<=n;i+=1){for(int j=0;j<=n-i;j+=1){int w=n-i-j;int x=(p.x*w+q.x*i+r.x*j)/n;int y=(p.y*w+q.y*i+r.y*j)/n;int z=(p.z*w+q.z*i+r.z*j)/n;int c=b.cell_(x,y,z);if(c>=0){int e=y-AXIS_Y*16;o[c]=m_max(o[c],m_isqrt(e*e+z*z));}}}}
+    // A cell is as far out as any beside it, so that nothing slips between.
+    List<int> w=new List<int>(RINGS*BEARINGS,0);for(int i=0;i<RINGS;i+=1){for(int j=0;j<BEARINGS;j+=1){int m=0;for(int a=m_max(i-1,0);a<=m_min(i+1,RINGS-1);a+=1){for(int c=-2;c<=2;c+=1){m=m_max(m,o[a*BEARINGS+(j+c+BEARINGS)%BEARINGS]);}}w[i*BEARINGS+j]=m;}}
+    // Whatever lies over an edge of it bridges the corner, as cloth does: so its sides are slopes and nowhere a cliff.
+    for(int turn=0;turn<2;turn+=1){for(int i=1;i<RINGS;i+=1){for(int j=0;j<BEARINGS;j+=1){int u=i*BEARINGS+j;w[u]=m_max(w[u],w[u-BEARINGS]-FALLS);int v=(RINGS-1-i)*BEARINGS+j;w[v]=m_max(w[v],w[v+BEARINGS]-FALLS);}}
+        for(int i=0;i<RINGS;i+=1){int e=i*BEARINGS;for(int j=1;j<BEARINGS*2;j+=1){int u=e+j%BEARINGS;w[u]=m_max(w[u],w[e+(j-1)%BEARINGS]-FALLS_ROUND);}for(int j=BEARINGS*2-2;j>=0;j-=1){int u=e+j%BEARINGS;w[u]=m_max(w[u],w[e+(j+1)%BEARINGS]-FALLS_ROUND);}}}
+    b.out_=w;
+    P3 lo=p3(1<<30,0,1<<30);P3 hi=p3(-(1<<30),-(1<<30),-(1<<30));for(int i=0;i<b.all.len();i+=1){int e=b.all[i];List<int> l=f.l;int wide=m_max(m_max(l[e+8],l[e+8]+l[e+9]),m_max(l[e+10],l[e+10]+l[e+11]));for(int q=0;q<2;q+=1){int x=l[e+1]+l[e+4]*q;int y=l[e+2]+l[e+5]*q;int z=l[e+3]+l[e+6]*q;lo=p3(m_min(lo.x,x-wide),0,m_min(lo.z,z-wide));hi=p3(m_max(hi.x,x+wide),m_max(hi.y,y+wide),m_max(hi.z,z+wide));}}
+    for(int i=0;i<s.pos.len();i+=3){lo.z=m_min(lo.z,s.pos[i+2]*16);hi.y=m_max(hi.y,s.pos[i+1]*16);hi.z=m_max(hi.z,s.pos[i+2]*16);}
+    b.lo=p3(lo.x/16-101,0,lo.z/16-101);b.hi=p3(hi.x/16+101,hi.y/16+101,hi.z/16+101);return b;
+}
+P3 at_corner(Scene s,int i){return p3(s.pos[i*3]*16,s.pos[i*3+1]*16,s.pos[i*3+2]*16);}
+export struct Figure { List<int> n;List<int> c;List<int> tri;int corners;int triangles;List<int> gaps;int moved;      // moved: the furthest any place was brought out, mm
+    P3 wind(){return p3(self.n[7],self.n[8],self.n[9]);}         // mm/s
+    Kit on_kit(Kit k){k.near_turn=m_clamp(self.n[0],0,1024);k.off_turn=m_clamp(self.n[1],0,1024);k.held=self.n[2]==1;k.reins=p3(self.n[3],self.n[4],self.n[5]);k.taken_up=m_clamp(self.n[6],-300,300);return k;}
+    // Bring everything that is inside a horse out of it. How many places had to be moved; or -1 if anything is still inside after all, which is never to be drawn.
+    int clear_of(Bulk b){List<int> n=self.c;int moved=0;int deepest=0;self.gaps=new List<int>();
+        for(int i=0;i<self.corners;i+=1){int o=i*7;P3 p=p3(n[o],n[o+1],n[o+2]);P3 q=b.brought_out(p);if(q.x!=p.x||q.y!=p.y||q.z!=p.z){moved+=1;deepest=m_max(deepest,m_len(p_sub(q,p)));n[o]=q.x;n[o+1]=q.y;n[o+2]=q.z;}self.gaps.push(b.clear_at(n[o]*16,n[o+1]*16,n[o+2]*16));}
+        self.moved=deepest;for(int pass=0;pass<9;pass+=1){if(self.bent_round(b)==0){break;}}if(self.inside(b)>0){return -1;}return moved;}
+    // The least any place on a triangle is outside. One whose corners are further off than it is long cannot reach the horse.
+    int least(Bulk b,int a,int c,int e){List<int> n=self.c;int long_=m_max(m_abs(n[a*7]-n[c*7])+m_abs(n[a*7+1]-n[c*7+1])+m_abs(n[a*7+2]-n[c*7+2]),m_abs(n[a*7]-n[e*7])+m_abs(n[a*7+1]-n[e*7+1])+m_abs(n[a*7+2]-n[e*7+2]));int gap=m_min(self.gaps[a],m_min(self.gaps[c],self.gaps[e]));if(gap>long_*20+32){return gap;}return m_min(gap,least_on(b,n,a*7,c*7,e*7));}
+    // A triangle whose corners are clear can still cut across a curve. It is cut in two at its longest edge, and the new corner is brought out in its turn, so that it bends round.
+    int bent_round(Bulk b){List<int> n=self.c;int bad=0;int many=self.triangles;for(int t=0;t<many;t+=1){int a=self.tri[t*3];int c=self.tri[t*3+1];int e=self.tri[t*3+2];if(self.least(b,a,c,e)>=0){continue;}bad+=1;if(self.triangles>many+60000){continue;}
+            int ac=self.apart(a,c);int ce=self.apart(c,e);int ea=self.apart(e,a);if(ce>=ac&&ce>=ea){int k=a;a=c;c=e;e=k;}else if(ea>=ac&&ea>=ce){int k=a;a=e;e=c;c=k;}
+            int m=self.corners;for(int k=0;k<3;k+=1){n.push((n[a*7+k]+n[c*7+k])/2);}P3 v=p_unit(p3(n[a*7+3]+n[c*7+3],n[a*7+4]+n[c*7+4],n[a*7+5]+n[c*7+5]));n.push(v.x);n.push(v.y);n.push(v.z);n.push(n[a*7+6]);self.corners+=1;P3 q=b.brought_out(p3(n[m*7],n[m*7+1],n[m*7+2]));n[m*7]=q.x;n[m*7+1]=q.y;n[m*7+2]=q.z;self.gaps.push(b.clear_at(q.x*16,q.y*16,q.z*16));
+            self.tri[t*3]=a;self.tri[t*3+1]=m;self.tri[t*3+2]=e;self.tri.push(m);self.tri.push(c);self.tri.push(e);self.triangles+=1;}return bad;}
+    int apart(int a,int c){List<int> n=self.c;int x=n[a*7]-n[c*7];int y=n[a*7+1]-n[c*7+1];int z=n[a*7+2]-n[c*7+2];return x*x+y*y+z*z;}
+    // How many corners, edges and faces of it are inside: looked at afresh.
+    int inside(Bulk b){List<int> n=self.c;int bad=0;self.gaps=new List<int>();for(int i=0;i<self.corners;i+=1){int gap=b.clear_at(n[i*7]*16,n[i*7+1]*16,n[i*7+2]*16);self.gaps.push(gap);if(gap<0){bad+=1;}}for(int t=0;t<self.triangles;t+=1){if(self.least(b,self.tri[t*3],self.tri[t*3+1],self.tri[t*3+2])<0){bad+=1;}}return bad;}
+    // Where the first of them is, for whoever has to put it right.
+    string where_in(Bulk b){for(int t=0;t<self.triangles;t+=1){int a=self.tri[t*3];int d=self.least(b,a,self.tri[t*3+1],self.tri[t*3+2]);if(d<0){List<int> n=self.c;int c=self.tri[t*3+1];return $"the first by {-d} sixteenths of a mm near {n[a*7]},{n[a*7+1]},{n[a*7+2]} to {n[c*7]},{n[c*7+1]},{n[c*7+2]}, {b.from_horse(n[a*7]*16,n[a*7+1]*16,n[a*7+2]*16)} from the horse and {b.from_saddle(n[a*7]*16,n[a*7+1]*16,n[a*7+2]*16)} from the saddle";}}return "nowhere";}
+    void into(Portrait p){Scene s=p.s;int base=s.pos.len()/3;List<int> n=self.c;while(p.flow.len()<s.pos.len()){p.flow.push(0);}
+        for(int i=0;i<self.corners;i+=1){int o=i*7;int c=n[o+6];int mat=HORN;int kind=(c>>24)&3;if(kind==1){mat=SKIN;}if(kind==2){mat=METAL;}vertex(s,p3(n[o],n[o+1],n[o+2]),p3(n[o+3],n[o+4],n[o+5]),tint(mat,darker_by(c&0xFFFFFF,780)));for(int k=0;k<3;k+=1){p.flow.push(0);}}
+        for(int i=0;i<self.triangles*3;i+=1){s.tri.push(base+self.tri[i]);}bound(s);}
+}
+export enum FigureFile { Seated(Figure f), NoFigure(string why) }
+export FigureFile figure_in(Directory d,RelPath file){if(let t=dir_read(d,file,1<<25)){return figure_from(t);}return FigureFile.NoFigure("There is no such figure file. programs/mounts.cap of research/keel-cloth writes them.");}
+export FigureFile figure_from(Tainted t){
+    List<int> n=new List<int>();int v=0;bool any=false;bool minus=false;int len=t.len();for(int i=0;i<=len;i+=1){int c=10;if(i<len){c=t.at(i);}if(c>=48&&c<=57){v=m_min(v*10+c-48,1<<40);any=true;}else if(c==45&&!any){minus=true;}else if(c==44||c==10){if(any){if(minus){v=-v;}n.push(v);}v=0;any=false;minus=false;}else{return FigureFile.NoFigure("There is something in that figure file that is not a number.");}}
+        if(n.len()<HEAD||n[10]<3||n[10]>4000000||n[11]<1||n[11]>4000000||n.len()!=HEAD+n[10]*7+n[11]*3){return FigureFile.NoFigure("That figure file is cut short.");}int e=HEAD+n[10]*7;for(int i=e;i<n.len();i+=1){if(n[i]<0||n[i]>=n[10]){return FigureFile.NoFigure("A triangle in that figure file has a corner that is not there.");}}
+        for(int k=0;k<10;k+=1){int most=9000;if(k>6){most=60000;}if(m_abs(n[k])>most){return FigureFile.NoFigure("The first line of that figure file is out of reach.");}}for(int i=0;i<n[10];i+=1){for(int k=0;k<6;k+=1){int most=9000;if(k>2){most=20000;}if(m_abs(n[HEAD+i*7+k])>most||n[HEAD+i*7+6]<0||n[HEAD+i*7+6]>0x3FFFFFF){return FigureFile.NoFigure("A corner in that figure file is out of reach.");}}}
+        return FigureFile.Seated(figure_of(n));
+}
+// The least any place on a triangle is outside, looked at every ten mm along it.
+int least_on(Bulk b,List<int> n,int a,int c,int e){int long_=m_max(m_abs(n[a]-n[c])+m_abs(n[a+1]-n[c+1])+m_abs(n[a+2]-n[c+2]),m_max(m_abs(n[a]-n[e])+m_abs(n[a+1]-n[e+1])+m_abs(n[a+2]-n[e+2]),m_abs(n[c]-n[e])+m_abs(n[c+1]-n[e+1])+m_abs(n[c+2]-n[e+2])));int k=m_clamp(long_/10+1,1,40);if(k==1){return 1;}int least=1<<30;
+    for(int i=0;i<=k;i+=1){for(int j=0;j<=k-i;j+=1){int w=k-i-j;least=m_min(least,b.clear_at((n[a]*w+n[c]*i+n[e]*j)*16/k,(n[a+1]*w+n[c+1]*i+n[e+1]*j)*16/k,(n[a+2]*w+n[c+2]*i+n[e+2]*j)*16/k));}}return least;}
+// From the numbers of a file, looked over already: the first HEAD of them, the corners, the triangles.
+export Figure figure_of(List<int> n){List<int> c=new List<int>();List<int> t=new List<int>();int e=HEAD+n[10]*7;for(int i=HEAD;i<e;i+=1){c.push(n[i]);}for(int i=e;i<e+n[11]*3;i+=1){t.push(n[i]);}return new Figure{n:n,c:c,tri:t,corners:n[10],triangles:n[11],gaps:new List<int>(),moved:0};}
+// ---- one wind for all of them ----
+// The wind that moves his clothes also moves the horse's mane and tail, the grass and the dust. A horse of #1230 is given wind only by its own going, as a number
+// from 0 to 56000 at a gallop, some eleven metres a second; so a breeze from ahead is that much of a gallop. Hair ripples as time goes.
+export void blown(Bones b,P3 wind,int cs){b.wind=m_clamp(b.wind+wind.x*5,0,56000);b.phase=(cs*620)%65536;b.how.shake=b.how.shake+m_clamp(wind.z/9,-900,900);}
+// The dry grass bends: what stands higher bends further, and each stalk in its own time.
+export void bent_grass(Scene s,int first,P3 wind,int cs){for(int i=first;i<s.pos.len();i+=3){int y=s.pos[i+1];if(((s.col[i/3]>>24)&255)!=MANE){continue;}int x=s.pos[i];int z=s.pos[i+2];int w=1000+m_sin((cs*22+x*3+z*2)%4096)*380/16384+m_sin((cs*37+x*5-z*4)%4096)*200/16384;int by=m_min(y*y/260,y/2)*w/1000;s.pos[i]=x+wind.x*by/9000;s.pos[i+2]=z+wind.z*by/9000;}}
+// Fine dust goes along the ground with it, thin enough to see through: each puff has its own place in a belt that the wind carries by, and thins at both ends.
+export void drifting(Dust d,P3 wind,int cs){int fast=m_max(m_isqrt(wind.x*wind.x+wind.z*wind.z),1);for(int i=0;i<34;i+=1){int belt=9000;int at_=(dice(i,3)*belt/1024+cs*(3100+dice(i,9)*2)/100)%belt;int fade=m_min(m_min(at_,belt-at_),1500);int along=at_-belt/2;int side=(dice(i,17)-512)*9;
+        d.puff(p3(along*wind.x/fast-side*wind.z/fast,60+dice(i,21)*110/1023+at_/90,along*wind.z/fast+side*wind.x/fast-900),260+dice(i,29)*300/1023+at_/30,m_min(fast,6000)*fade/1500*170/6000,i*13+5);}}

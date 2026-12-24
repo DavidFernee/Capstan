@@ -14,9 +14,9 @@
 // Standing Orders for Dress (what is hung where). Everything else about its shape is by eye. No maker's or owner's mark is on it.
 export const int FINE=16;
 export const int HIDE_BROWN=0x40291A;export const int OLD_BROWN=0x4A3020;export const int DARK_STRAP=0x33231A;export const int FELT=0x73663F;export const int BEECH=0x9B7447;export const int IRONWORK=0x34302B;export const int BRIGHT=0x6C6C67;export const int YELLOW_METAL=0x82652F;export const int HORSE_BLANKET=0x574F42;export const int DRAB_WOOL=0x565340;export const int CANVAS_=0xA5976E;export const int COTTON_ROPE=0xD6CFBB;export const int TIN=0x9C9C94;
-export struct Kit { bool saddle;bool bridle;bool wallets;bool coat;bool shoes;bool tin;bool nosebag;bool rope; }
-export Kit marching_order(){return new Kit{saddle:true,bridle:true,wallets:true,coat:true,shoes:true,tin:true,nosebag:true,rope:true};}
-export Kit riding_only(){return new Kit{saddle:true,bridle:true,wallets:false,coat:false,shoes:false,tin:false,nosebag:false,rope:false};}
+export struct Kit { bool saddle;bool bridle;bool wallets;bool coat;bool shoes;bool tin;bool nosebag;bool rope;int near_turn;int off_turn;bool held;P3 reins;bool irons;int taken_up; }   // near_turn, off_turn: an iron turned to the foot in it, 1024 across the horse; held, reins: whether a hand has the reins, and where
+export Kit marching_order(){return new Kit{saddle:true,bridle:true,wallets:true,coat:true,shoes:true,tin:true,nosebag:true,rope:true,near_turn:0,off_turn:0,held:false,reins:p3(0,0,0),irons:true,taken_up:0};}
+export Kit riding_only(){return new Kit{saddle:true,bridle:true,wallets:false,coat:false,shoes:false,tin:false,nosebag:false,rope:false,near_turn:0,off_turn:0,held:false,reins:p3(0,0,0),irons:true,taken_up:0};}
 // ---- measuring the back ----
 const int BACK_ROWS=38;export const int BACK_ROUND=49;export const int EVERY=20;export const int FROM_=-500;
 export struct Back { Bones b;List<P3> p;List<P3> n;List<int> run;int arch;int scale;P3 elbow; }     // run: how far round from the spine; arch: where along the back the front arch stands; scale: of the pattern horse's millimetres to a thousand true ones
@@ -130,7 +130,7 @@ export void saddle_(Scene s,Back k,Kit kit){
         int low=half_round(k,g);for(int q=-1;q<2;q+=2){strap_(s,k,side,lots(g+q*21,470,30,g+q*21,520,24,g+q*22,600,19,g+q*24,700,15,g+q*24,low,13),18,60,OLD_BROWN,HORN);Laid at_=laid(k,g+q*21,585,25*FINE,side);buckle_(s,at_,p_sub(laid(k,g+q*21,600,25*FINE,side).at_,at_.at_),17,BRIGHT);}
         // The surcingle goes over everything, and lies on the girth.
         strap_(s,k,side,lots6(200,0,seat_high(470,0)/FINE+4,200,60,seat_high(470,430)/FINE+4,202,120,seat_high(470,880)/FINE+5,(200+g)/2,260,50,g,420,36,g,560,30,g,660,24,g,low,19),25,40,DARK_STRAP,HORN);
-        stirrup_(s,k,side);
+        int turn_=kit.near_turn;if(side<0){turn_=kit.off_turn;}if(kit.irons){stirrup_(s,k,side,turn_,kit.taken_up);}
     }
     // The arches: the front clear of the withers, the rear higher and leaning back, with its spoon.
     List<P3> p=new List<P3>();List<P3> u=new List<P3>();for(int i=-8;i<=8;i+=1){int a=m_abs(i);int side=1;if(i<0){side=-1;}Laid q=laid(k,-4,a*a*118/64*6/10+a*118/8*4/10,(70-26*a*a*a/512)*FINE,side);p.push(q.at_);u.push(q.out_);}long_thing(s,p,u,15*FINE,5*FINE,1,METAL,IRONWORK);
@@ -157,18 +157,23 @@ void roll_(Scene s,Back k){List<P3> p=new List<P3>();List<P3> u=new List<P3>();f
     for(int i=-1;i<2;i+=1){List<P3> a=new List<P3>();List<P3> o=new List<P3>();int at_=14+i*8;for(int e=-1;e<2;e+=1){P3 d=p_sub(p[at_+1],p[at_-1]);P3 t=p_unit(d);a.push(p3(p[at_].x+t.x*e*11*FINE/16384,p[at_].y+t.y*e*11*FINE/16384,p[at_].z+t.z*e*11*FINE/16384));o.push(u[at_]);}long_thing(s,a,o,61*FINE,59*FINE,0,HORN,DARK_STRAP);}}
 // The leather hangs from its bar behind the front arch, over the flap, and the iron at its end; with no foot in it the iron lies along the horse.
 // The stirrup leather, from its bar down over the flap, hanging straight once it is past the widest of the barrel. A long stirrup, as the Light Horse rode: the tread LEATHER mm under the seat.
-const int LEATHER=735;
-void leather_(Back k,int side,List<P3> p,List<P3> u){int foot=perch_seat(k).y-LEATHER*FINE+124*FINE;int far=0;P3 out_=p3(0,0,16384*side);int sway=k.b.how.sway_z*FINE;
+const int PUSHED_OUT=95;
+const int LEATHER=690;
+void leather_(Back k,int side,int taken_up,List<P3> p,List<P3> u){int foot=perch_seat(k).y+(taken_up-LEATHER+124)*FINE;int far=0;P3 out_=p3(0,0,16384*side);int sway=k.b.how.sway_z*FINE;
     for(int d=150;d<620;d+=20){Laid q=laid(k,70,d,(64-m_min(d-150,260)*28/260)*FINE,side);int z=(q.at_.z-sway)*side;far=m_max(far,z);if(p.len()>0){int across=q.at_.x;if(d>250){across=p[p.len()-1].x;}p.push(p3(across,m_max(q.at_.y,foot),far*side+sway));}else{p.push(q.at_);}u.push(p_unit(p3((q.out_.x+out_.x)/2,(q.out_.y+out_.y)/2,(q.out_.z+out_.z)/2)));if(q.at_.y<foot){break;}}
     P3 e=p[p.len()-1];while(e.y>foot){e=p3(e.x,m_max(e.y-20*FINE,foot),e.z);p.push(e);u.push(out_);}
 }
 P3 perch_seat(Back k){return laid(k,seat_back(500,0),0,seat_high(500,0),1).at_;}
-P3 tread_(Back k,int side){List<P3> p=new List<P3>();List<P3> u=new List<P3>();leather_(k,side,p,u);return p_add(p[p.len()-1],0,-124*FINE,0);}
-void stirrup_(Scene s,Back k,int side){List<P3> p=new List<P3>();List<P3> u=new List<P3>();P3 out_=p3(0,0,16384*side);leather_(k,side,p,u);P3 e=p[p.len()-1];
+P3 tread_(Back k,int side){List<P3> p=new List<P3>();List<P3> u=new List<P3>();leather_(k,side,0,p,u);return p_add(p[p.len()-1],0,-124*FINE,0);}
+void stirrup_(Scene s,Back k,int side,int turn_,int taken_up){List<P3> p=new List<P3>();List<P3> u=new List<P3>();leather_(k,side,taken_up,p,u);
+    // A leg holds its iron out from the horse: as far as a rider of keel-cloth's lib/astride has it (PUSHED_OUT there).
+    int n=p.len();for(int i=0;i<n;i+=1){p[i]=p_add(p[i],0,0,side*PUSHED_OUT*FINE*turn_/1024*i/(n-1));}P3 e=p[p.len()-1];
     long_thing(s,p,u,14*FINE,5*FINE,1,HORN,OLD_BROWN);Laid at_=new Laid{at_:p3(p[1].x,p[1].y,p[1].z+side*4*FINE),out_:u[1]};buckle_(s,at_,p_sub(p[2],p[1]),15,BRIGHT);
 
-    List<P3> a=new List<P3>();List<P3> o=new List<P3>();List<int> l=nums("-56 -118 -60 -92 -56 -62 -42 -34 -22 -14 0 -6 22 -14 42 -34 56 -62 60 -92 56 -118");for(int i=0;i<11;i+=1){a.push(p3(e.x+l[i*2]*FINE,e.y+l[i*2+1]*FINE,e.z));o.push(out_);}long_thing(s,a,o,5*FINE,7*FINE,0,METAL,BRIGHT);
-    for(int q=-1;q<2;q+=2){a=new List<P3>();o=new List<P3>();for(int i=-2;i<=2;i+=1){a.push(p3(e.x+i*28*FINE,e.y-(120+4-i*i)*FINE,e.z+q*15*FINE));o.push(p3(0,16384,0));}long_thing(s,a,o,6*FINE,4*FINE,0,METAL,BRIGHT);}
+    // The leather twists so that the iron stands across the horse when a foot is in it.
+    int c=m_cos(turn_);int d=m_sin(turn_)*side;P3 face=p3(-d,0,c*side);
+    List<P3> a=new List<P3>();List<P3> o=new List<P3>();List<int> l=nums("-56 -118 -60 -92 -56 -62 -42 -34 -22 -14 0 -6 22 -14 42 -34 56 -62 60 -92 56 -118");for(int i=0;i<11;i+=1){a.push(p3(e.x+l[i*2]*FINE*c/16384,e.y+l[i*2+1]*FINE,e.z+l[i*2]*FINE*d/16384));o.push(face);}long_thing(s,a,o,5*FINE,7*FINE,0,METAL,BRIGHT);
+    for(int q=-1;q<2;q+=2){a=new List<P3>();o=new List<P3>();for(int i=-2;i<=2;i+=1){a.push(p3(e.x+(i*28*c-q*15*d)*FINE/16384,e.y-(120+4-i*i)*FINE,e.z+(i*28*d+q*15*c)*FINE/16384));o.push(p3(0,16384,0));}long_thing(s,a,o,6*FINE,4*FINE,0,METAL,BRIGHT);}
 }
 // Where somebody sits in it, and what their feet are in: for a rider.
 export struct Perch { P3 seat;P3 up;P3 near_iron;P3 off_iron;P3 hands; }
