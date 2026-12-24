@@ -2,7 +2,7 @@ layout(location=0) in vec3 aPos;
 layout(location=1) in vec2 aOct;
 layout(location=2) in vec2 aUV;
 layout(location=3) in vec4 aCol;
-uniform mat4 uModel;uniform float uLuff,uSpan;uniform bool uSkin;uniform vec3 uApp;uniform mat4 uBone[13];uniform float uPull[16];uniform int uPass; // 0 colour, 1 mirrored colour, 2 shadow, 3 depth, 4 wide shadow
+uniform mat4 uModel;uniform float uLuff,uSpan;uniform vec4 uDrop;uniform vec3 uGaff;uniform bool uSkin;uniform vec3 uApp;uniform mat4 uBone[13];uniform float uPull[16];uniform int uPass; // 0 colour, 1 mirrored colour, 2 shadow, 3 depth, 4 wide shadow
 centroid out vec3 vP,vN;centroid out vec2 vT;flat out vec3 vC;flat out int vM;out float vCov;centroid out vec3 vL;
 invariant gl_Position; // the colour pass must land exactly on the depth laid down before it
 uniform float uFace[13]; // corners of the mouth, jaw, brows lifted, brows knit, eyes narrowed, lips gathered, jaw clenched, sneer on either side, lids wide, lips pressed, inner brows lifted
@@ -60,6 +60,14 @@ void main(){
       vec3 o=normalize(vec3(r.x,0.,r.z)),O=normalize(mat3(B)*o),T=normalize(cross(O,vec3(0.,1.,0.)));p+=O*w;vec3 W=U>.01?transpose(mat3(uModel))*uApp/U:vec3(0.);W.y=0.;p+=W*max(dot(W,O),0.)*s*s*.085*min(U/7.,1.4);
       n=normalize(mat3(B)*n);n=normalize(n-T*(du/max(length(r.xz),.12))-vec3(0.,1.,0.)*dy);
     }else{p=(B*vec4(p,1.)).xyz;n=normalize(mat3(B)*n);}}
+  if((uDrop.x>0.||uGaff.x>0.)&&!uSkin){ // a sail part way up: its head and all that goes with it is lower, its foot is not, and the cloth between hangs in bights
+    // uGaff: how far the slope of the gaff is from what it is when the sail is up, that slope, and where the mast is. The peak
+    // droops until the gaff is level with its throat, and reaches further out as it does, for it is no shorter.
+    vec2 off=vec2(p.x-uGaff.z,p.z);float s_=uGaff.y>0.?length(off):0.,top=uDrop.z+uGaff.y*max(s_-.45,0.);
+    float k=clamp((p.y-uDrop.y)/(top-uDrop.y),0.,1.),slack=uDrop.x/(uDrop.z-uDrop.y);
+    if(uGaff.x>0.){float now=uGaff.y-uGaff.x;p.y-=uGaff.x*max(s_-.45,0.)*k;p.xz+=off*(sqrt((1.+uGaff.y*uGaff.y)/(1.+now*now))-1.)*k;}
+    p-=vec3(uDrop.w,1.,0.)*uDrop.x*k;
+    if(m==1){float w=k*34.+aUV.x*5.;p+=n*slack*slack*4.*k*(1.-k)*(.16*sin(w)+.07*sin(w*2.3+aUV.x*9.));n=normalize(n+vec3(0.,1.,0.)*slack*slack*.9*cos(w)*4.*k*(1.-k));}}
   if(m==1&&abs(n.y)<.98){ // hatch tarpaulins lie flat and do not fly
     // Sail: slow breathing over the whole cloth, quick flutter at the leech.
     float u=aUV.x,v=aUV.y;float size=aCol.r*25.5*.02;float ph=p.x*.7+p.y*.3;
