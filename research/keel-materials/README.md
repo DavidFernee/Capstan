@@ -548,6 +548,33 @@ Paint makes it rot twice as fast there, by their figures: it holds the water in.
 - **Left out:** termites; salt water and the worms in it, so none of this is for a ship's bottom; treated pine; decks and hulls, where fresh water is trapped; Baltic pine and regrowth timbers, which the standard does not list.
 - **Not for deciding whether a real post or pole is safe.**
 
+## Stage 4p: shipworm (`lib/worm.cap`)
+
+`worm_rate` says how fast shipworm and gribble eat into timber in the sea, by its class, the coast, the salt, the surf and whether another timber touches it; `worm_deep`, `worm_reaches` and `worm_into`, for a log with its sapwood on, turn that into a depth or a time. `worm_class` knows this library's timbers. `worm_grows` is how much longer one worm's burrow gets in a day, and `copper_lasts` how long copper keeps them out.
+
+**Against real piles.** The rule is [CSIRO's](https://fwpa.com.au/wp-content/uploads/2013/04/ManualNo7-MarineBorerAttack.pdf), and its appendix lists piles that were measured: 34 of them are used here, most from Melbourne, some 70 years old. This gives back the manual's own worked depths for all 34 within 2.4 mm. The piles themselves:
+
+- 23 of 34 were eaten to within twice, or half, of what it says.
+- On average it says half as deep again as was found, which is the safe side.
+- Six were eaten deeper than it says by a fifth or more, the worst 175 mm where it says 96: right through.
+
+**Bare heartwood in the sea,** sheltered, years until it is eaten 25 mm deep:
+
+| Class, and timbers of it in this library | Hobart | Melbourne | Sydney | Brisbane |
+|---|---|---|---|---|
+| 1: turpentine (not in the library) | 34 | 27 | 11 | 6.6 |
+| 2: river red gum | 23 | 18 | 3.4 | 1.3 |
+| 3: jarrah, grey ironbark | 12 | 9.9 | 1.7 | 0.7 |
+| 4: Oregon, Huon pine, spotted gum, hoop pine, redwood, white oak | 2.9 | 2.1 | 0.5 | 0.3 |
+
+**One worm** in good water would be 247 mm long after four and a half months; the longest found at Rotterdam was 368 mm. None bores below 5 degrees or in nearly fresh water.
+
+- **ASSUMED:** none in fresh water; straight lines between the limits of warmth and salt, and none at 35 degrees; that HMS *Victory*'s 20 years was for 28 ounce copper, and that copper lasts by its thickness.
+- **It is a rule for piles, not ships.** A pile stands still, and is eaten worst between the tides. A hull is painted, moves, and is hauled out. For her this is what would happen to a bare plank left in the water.
+- **Crude:** all borers are counted as one. The hollow a worm leaves is mostly inside, with little to see at the face, and here it is only a depth. The table was read by machine; rows with no clear figure and small sawn pieces were left out. One source puts grey ironbark in class 3 and the manual's own pile of it in class 2.
+- **Left out:** how long fresh water or drying out takes to kill them, which was found only as "a few days" below 5 parts of salt; treated timber; paint; copper eating the iron near it.
+- **Not for deciding whether a real pile or hull is sound.**
+
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
 A `Blemish` is what a renderer needs: what kind it is, how deep, wide and long, how high and broad the metal or fibre stands along its edges, the angle to the grain, whether the paint is cut through and how broad the bare strip is. Numbers only. Kinds: groove, flakes, dent, rubbed, crack, broken through, tear. Filling one in allocates nothing.
