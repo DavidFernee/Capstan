@@ -49,6 +49,12 @@ What is documented and what is guesswork is set out in [SOURCES.md](SOURCES.md).
     research/beersheba-sound/build.sh --native 0   # the same, with no C compiler
     research/beersheba-sound/build.sh --check      # both, compared
 
+    research/beersheba-sound/build.sh --test       # the checks of the libraries
+
+The [checks](programs/checks.cap) are fifty, in Capstan. Most are there because the fault was once made: a filter that rang without end,
+guns whose echoes were as loud as the shot, hooves that rang like a drum, a bugle that growled beside its own note.
+Each of those four faults was put back to see that the checks refuse it.
+
 Numbers 1 to 17 are the single sounds, and 18 to 22 the charge in layers (plain and far guns, horses, bugles, guns,
 men) for setting to pictures. The MP3s in `sounds/` were encoded from the program's WAV files with ffmpeg, only so that
-they are small enough to keep here.
+they are small enough to keep here; they are renewed when a change can be heard.

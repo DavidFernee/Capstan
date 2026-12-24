@@ -23,10 +23,12 @@ export struct Wheel {
     int cos(int phase) { return self.t[((phase >> 18) + 4096) & 16383]; }
 }
 export Wheel wheel() {
-    // One small turn, multiplied up; the table is then exact to about a part in ten million.
+    // One small turn, multiplied up a quarter of the way round and rounded to the nearest each time; the rest is that quarter mirrored,
+    // so that every quarter is the same and no error is carried right round.
     int one = 1 << 30; List<int> t = new List<int>(); int c = one; int s = 0;
-    int dc = 1073741745; int ds = 411774;                         // cos and sin of 1/16384 turn, times 2^30
-    for (int i = 0; i < 16384; i += 1) { t.push(s >> 6); int c2 = (c * dc - s * ds) >> 30; s = (s * dc + c * ds) >> 30; c = c2; }
+    int dc = 1073741745; int ds = 411775;                         // cos and sin of 1/16384 turn, times 2^30
+    for (int i = 0; i < 4096; i += 1) { t.push((s + 32) >> 6); int c2 = (c * dc - s * ds + 536870912) >> 30; s = (s * dc + c * ds + 536870912) >> 30; c = c2; }
+    t.push(UNIT); for (int i = 1; i < 4096; i += 1) { t.push(t[4096 - i]); } for (int i = 0; i < 8192; i += 1) { t.push(-t[i]); }
     return new Wheel{t: t};
 }
 export int turn(int hz1000) { return hz1000 * 4294967 / RATE; }  // phase step for a frequency in thousandths of a hertz

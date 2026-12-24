@@ -1,11 +1,12 @@
 #!/bin/sh
 # Builds the program and makes the sounds named (0 to 22; none named: all of them) in build/.
 #   build.sh [--native] [--check] [NUMBER...]
+#   build.sh --test      runs the checks of the libraries (programs/checks.cap)
 #     --native   with Capstan's own compiler, no C compiler (Linux x86-64; needs `make native`)
 #     --check    builds it both ways, and requires the same file, bit for bit, from each
 set -eu
 cd "$(dirname "$0")/../.."; N=research/beersheba-sound; mkdir -p "$N/build"; . "$N/sources.sh"; native=0; check=0
-while [ $# -gt 0 ]; do case "$1" in --native) native=1; shift ;; --check) check=1; shift ;; *) break ;; esac; done
+while [ $# -gt 0 ]; do case "$1" in --native) native=1; shift ;; --check) check=1; shift ;; --test) bin/capstan build --strict $SOUND "$N/programs/checks.cap" -o "$N/build/checks"; exec "$N/build/checks" ;; *) break ;; esac; done
 through_c() { bin/capstan build --strict $SOUND "$N/programs/beersheba.cap" -o "$N/build/beersheba"; }
 itself() { build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap --stdlib lib/std -o "$N/build/$1" $SOUND "$N/programs/beersheba.cap"; chmod 700 "$N/build/$1"; }
 make_() { python3 -I -S bin/capstan-launch "$N/build/$1" "$N/build/$2" "$3"; }
