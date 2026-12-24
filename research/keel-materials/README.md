@@ -129,7 +129,7 @@ For Baltic pine it gives a Brinell number of 21 MPa; 19 is published, with a ran
 | Pushed sideways | `pin_bears`, `bolt_bears`, `nail_bears`; `bolt_along`, `bolt_across`, `nail_side` |
 
 - **A jarrah plank 150 mm wide,** long in air at 65% humidity and 15 degrees, holds 12% of water. Soaked, it wants to be 12 mm wider if sawn flat, 8 on the quarter. In a hot dry spell, 40% at 28 degrees, it shrinks 2 mm on the quarter. That is why a planked ship is kept wet.
-- **Shrinkage is published for 35 timbers,** round the rings and across them. Not for Huon pine, Baltic pine, hoop pine, red gum or ironbark.
+- **Shrinkage is published for 33 timbers,** round the rings and across them. Not for Huon pine, Baltic pine, hoop pine, red gum or ironbark.
 - **`air_damp` gives the Wood Handbook's own table** to a tenth of a per cent. Its nail, screw and bolt rules are fits to many tests, pulled soon after driving: a smooth nail in timber that has been wet and dried can keep only a quarter.
 - **`pin_bears` was written from memory,** because the copy of it was garbled. It agrees with the European code's form of the same rule in all six ways that a pin can fail.
 - **Left out:** how long a board takes to get wet, cupping, caulking, how wet timber creeps and lets go, and rust in the hole.
