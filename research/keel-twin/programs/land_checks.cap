@@ -18,5 +18,7 @@ int main(){
         int s=0;int least=1000000000;int fx=0;int fz=0;for(int q=0;q<p.feet.len();q+=1){int l=p.r.load[q];s+=l;least=m_min(least,l);fx+=l*p.feet[q].x;fz+=l*p.feet[q].z;}int w=k.laden*9807/1000;
         bad+=failed_(k.short_+" on rough ground",m_abs(s-w)<w/50&&m_abs(fx/s)<=40&&m_abs(fz/s)<=40,$"wheels carry {s} N of {w}; their middle is {fx/s} mm and {fz/s} mm from her weight; lightest {least} N");n+=1;
         int roll=15;if(k.tracked){roll=30;}int fast=fastest(k.laden,k.kilowatts,750,roll,0,k.drag)*36/10000;bad+=failed_(k.short_+" power",fast>=k.top_kmh*95/100,$"power enough for {fast} km/h on a level road; {k.top_kmh} published, where a governor may hold her");n+=1;}
+    // Rolling: while the shutter is open the foot of a wheel must go aft exactly as far as the ground does, or it is slipping.
+    Soup bit=soup();tube(bit,METAL,0x808080,p3(0,-10,0),p3(0,10,0),50,50,8,true);List<Soup> bits=new List<Soup>();bits.push(bit);if(let s=scene(bits)){int past=ground_past(1000,40000);int worst=0;for(int q=520;q<=660;q+=70){Spin w=spin(s,p3(0,q,0),p3(0,0,16384),p3(16384,0,0),rolled(q,past),0);w.set(0);P3 a=w.out_of(0,0,16384);w.set(65536);P3 e=w.out_of(0,0,16384);int foot=(e.x-a.x)*q/16384;worst=m_max(worst,m_abs(foot-past));if(a.y>-16000){worst=1000;}}bad+=failed_("wheels roll without slipping",past==40&&worst<=1,$"ground goes {past} mm aft, the foot of the wheel within {worst} mm of that");n+=1;}else{bad+=1;n+=1;println("FAIL: no wheel to roll");}
     println($"{n-bad} passed, {bad} failed");if(bad>0){return 1;}return 0;
 }
