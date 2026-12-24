@@ -1,0 +1,27 @@
+// Tests of the medical library, written in Capstan. All figures here are made up; none is a patient's.
+bool close(int a,int b,int by){return fx_abs(a-b)<=by;}
+test "square roots are exact" {for(int i=0;i<3000;i+=1){int r=fx_sqrt(i*i*37+i);assert(r*r<=i*i*37+i&&(r+1)*(r+1)>i*i*37+i);}assert(fx_sqrt(1<<60)==(1<<30));assert(fx_sqrt(0)==0);}
+test "fading, logarithms and powers agree" {assert(close(fx_fade(ONE),24109,4));assert(close(fx_minus_ln(24109),ONE,12));assert(close(fx_pow(32768,32768),46341,12));for(int i=700;i<ONE;i+=977){assert(close(fx_fade(fx_minus_ln(i)),i,40));}}
+test "sine and cosine keep a circle" {for(int a=0;a<65536;a+=173){int s=fx_sin(a);int c=fx_cos(a);assert(close((s*s+c*c)>>16,ONE,14));}}
+test "blood absorbs as published" { // 2.303 x 1506 x 150 / 64500 = 8.066 per cm for oxygenated blood at 610 nm, and 50.58 without oxygen
+    Blood full=new Blood{haemoglobin:150,saturation:1000,bilirubin:0};Blood spent=new Blood{haemoglobin:150,saturation:0,bilirubin:0};
+    assert(close(blood_absorbs(full,0)*1000/ONE,8066,30));assert(close(blood_absorbs(spent,0)*1000/ONE,50579,150));}
+test "skin scatters as published" { // 46.0 x (610/500)^-1.421 = 34.68 per cm
+    assert(close(460*scatter_law(0,1421)/ONE,346,2));assert(close(460*scatter_law(2,1421)/ONE,510,3));}
+test "blood without oxygen is darker in red, and jaundice in blue" {
+    Medium well=media(healthy_blood(),40)[LIP];Medium blue=media(new Blood{haemoglobin:150,saturation:600,bilirubin:10},40)[LIP];Medium yellow_=media(new Blood{haemoglobin:150,saturation:980,bilirubin:200},40)[LIP];
+    assert(blue.blood[0]>well.blood[0]*2);assert(yellow_.rest[2]>well.rest[2]*2);assert(yellow_.rest[0]==well.rest[0]);}
+test "a ball is where it should be" {Solid s=solid(1,BONE);s.egg(spot(0,0,0),spot(100,100,100),1);assert(close(plain_distance(s.lumps,20*MM,0,0),10*MM,20));List<Solid> l=new List<Solid>();l.push(s);
+    Scan q=scan_of(l,new List<Knife>(),spot(-20,-20,-20),spot(20,20,20),10);assert(close(q.at(0,15*MM,0),5*MM,40));assert(q.at(0,0,0)<-9*MM);assert(q.at(1<<40,0,0)==4096);}
+test "a scan keeps every lump that matters" { // the pruned solid in each block against the whole one
+    Solid h=head_skin(usual_head());List<Solid> l=new List<Solid>();l.push(h);Scan q=scan_of(l,new List<Knife>(),spot(-125,-60,-20),spot(-60,30,60),10);Chance c=chance(5);int asked=0;
+    for(int i=0;i<30000;i+=1){int x=-120*MM+c.ratio()*55*MM/ONE;int y=-55*MM+c.ratio()*80*MM/ONE;int z=-15*MM+c.ratio()*70*MM/ONE;int d=plain_distance(h.lumps,x,y,z);if(fx_abs(d)<2*MM){int w=q.whose(x,y,z);assert(w>=0);assert(close(q.one(w,x,y,z),d,60));asked+=1;}}
+    assert(asked>300);}
+test "a hair is hit where it is" {Strands h=strands();h.add(0,0,0,0,10*MM,0,40,40);h.settle();assert(h.meets(-1000*MM,5*MM,0,ONE,0,0,1<<22,0));assert(close(h.t,1000*MM,4));assert(!h.meets(-1000*MM,5*MM,200,ONE,0,0,1<<22,0));}
+test "nobody is under eighteen" {for(int i=-50;i<200;i+=1){assert(grown_up(i).years()>=18);}}
+Spotted spot_seven(){if(let s=spotted(7,BodySite.UpperBack,BodySide.Left,400,300)){return s;}exit(3);}
+int grown(Standing s){match(s){case Grown(by){return by;}else {return 0;}}}
+test "a visit out of order or of no size is refused" {Spotted s=spot_seven();assert(s.saw(100,40,30));assert(!s.saw(100,40,30));assert(!s.saw(99,40,30));assert(!s.saw(200,30,40));assert(!s.saw(200,0,0));assert(!s.saw(200,4000,30));assert(s.visits()==1);}
+test "slow growth is not lost in small steps" {Spotted s=spot_seven();assert(s.saw(0,40,30)&&s.saw(365,44,30)&&s.saw(730,48,31));assert(grown(standing(s,730))==8);}
+test "a steady spot is alike, and a missed one is said to be missed" {Spotted s=spot_seven();assert(s.saw(0,40,30)&&s.saw(365,42,29));match(standing(s,365)){case Alike{assert(true);}else {assert(false);}}match(standing(s,730)){case NotLookedAt(since){assert(since==365);}else {assert(false);}}}
+int main(){return 0;}

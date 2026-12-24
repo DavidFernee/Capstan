@@ -1,0 +1,41 @@
+// Keel medical library: skin/record. A twin of the skin as a clinic keeps one: numbered spots, each at a known site, and
+// what was seen of it at each visit. It answers one question, whether a spot is as it was, and never says what a spot is.
+// That is for a doctor. No likeness is kept here, and no real person's record may be put in this repository.
+// Lengths are tenths of a millimetre. A day is a count of days from any one fixed day.
+export enum BodySite { Scalp, Face, Ear, Neck, Chest, Abdomen, UpperBack, LowerBack, Shoulder, UpperArm, Forearm, Hand, Thigh, LowerLeg, Foot }
+export enum BodySide { Left, Middle, Right }
+export const int WIDEST=3000;                                                 // nothing wider than 30 cm is a spot
+export const int SEEN_APART=5;                                                // two careful measurements of one spot differ by about this. By eye: to be checked with a clinic
+export struct Sighting { int day;int long_;int wide; }
+export opaque struct Spotted {
+    int number;BodySite site;BodySide side;int across;int down;List<Sighting> seen;   // across and down the site, in thousandths
+    int visits(){return self.seen.len();}
+    int which(){return self.number;}
+    BodySite where_(){return self.site;}
+    BodySide side_of(){return self.side;}
+    int last_day(){if(self.seen.len()==0){return -1;}return self.seen[self.seen.len()-1].day;}
+    // Visits are added in order, one a day at most. false, and nothing is kept, if the day or the size cannot be right.
+    bool saw(int day,int long_,int wide){
+        if(day<0||day<=self.last_day()||wide<1||long_<wide||long_>WIDEST){return false;}
+        self.seen.push(new Sighting{day:day,long_:long_,wide:wide});return true;
+    }
+}
+export Spotted? spotted(int number,BodySite site,BodySide side,int across,int down){
+    if(number<1||across<0||across>1000||down<0||down>1000){return none;}
+    return new Spotted{number:number,site:site,side:side,across:across,down:down,seen:new List<Sighting>()};
+}
+// How a spot stands at the latest visit. Every answer but Alike is a reason to show it to the doctor, and Alike is not a
+// reason not to: a spot can matter without having grown.
+export enum Standing { NeverSeen, SeenOnce, Alike, Grown(int by), Shrunk(int by), NotLookedAt(int since) }
+// Measured against the first visit as well as the last, so that slow growth is not lost in small steps.
+export Standing standing(Spotted s,int visit_day){
+    int n=s.seen.len();if(n==0){return Standing.NeverSeen;}
+    Sighting now=s.seen[n-1];if(now.day<visit_day){return Standing.NotLookedAt(visit_day-now.day);}
+    if(n==1){return Standing.SeenOnce;}
+    Sighting first=s.seen[0];Sighting last=s.seen[n-2];
+    int up=fx_max(now.long_-first.long_,fx_max(now.wide-first.wide,fx_max(now.long_-last.long_,now.wide-last.wide)));
+    if(up>SEEN_APART){return Standing.Grown(up);}
+    int down=fx_max(first.long_-now.long_,first.wide-now.wide);
+    if(down>SEEN_APART){return Standing.Shrunk(down);}
+    return Standing.Alike;
+}
