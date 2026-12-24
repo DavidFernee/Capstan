@@ -26,8 +26,8 @@ enum{P_SKYBAKE,P_OCEAN,P_MESH,P_DEPTH,P_AO,P_SKY,P_WATER,P_DOWN,P_POST,P_LAY,P_N
 #define OCT 256
 #define NW 64
 static const float CASC[4]={113.f,29.f,6.7f,1.63f};
-typedef struct{float vp[16],svp[16],svp2[16],eye[4],fwd[4],right[4],up[4],sun[4],suncol[4],water[4],ship[4],hull[4],cfg[4],res[4],casc[4],ship2[4],hull2[4];}ubo_t;
-typedef struct{int used,lost,tier,present,profile;uint32_t epoch;
+typedef struct{float vp[16],svp[16],svp2[16],eye[4],fwd[4],right[4],up[4],sun[4],suncol[4],water[4],ship[4],hull[4],cfg[4],res[4],casc[4],ship2[4],hull2[4],clip[4];}ubo_t;
+typedef struct{int used,lost,tier,present,profile,sw,sh;uint32_t epoch;
     GLuint prog[P_N],ubo,noise,sky,skyfb,shadow,shadowfb,shadow2,shadow2fb,od,os,ofb[4],gvao,gvbo,gibo,evao;int gcount;
     int skyw,skyh,shadown;int32_t skykey[12];int skyvalid;
     float app[3];int32_t wavekey[2];float wave[4][NW][4];float omega[4][NW];int wavevalid;
@@ -234,13 +234,13 @@ static int visible(const float*vp,const float*m,const k7_mesh*b){int o[5]={0,0,0
         for(int r=0;r<4;r++)q[r]=m[r]*p[0]+m[4+r]*p[1]+m[8+r]*p[2]+m[12+r];for(int r=0;r<4;r++)c[r]=vp[r]*q[0]+vp[4+r]*q[1]+vp[8+r]*q[2]+vp[12+r];
         float w=c[3]*1.02f+1;o[0]+=c[0]>w;o[1]+=c[0]<-w;o[2]+=c[1]>w;o[3]+=c[1]<-w;o[4]+=c[3]<-1;}
     for(int i=0;i<5;i++)if(o[i]==8)return 0;return 1;}
-typedef struct{slot_t*p;float m[16];uint32_t sway;const float*bone,*pull;}inst;
+typedef struct{slot_t*p;float m[16];uint32_t sway;const float*bone,*pull;float drop[4],gaff[3];}inst;
 /* ---- living things: numbers from Capstan, in the shape the shader wants ---- */
 static void bend(const k7_pose*p,float*out,float*pull){for(int i=0;i<K7_BONES;i++)for(int c=0;c<4;c++){for(int r=0;r<3;r++)out[i*16+c*4+r]=p->bone[i][r][c]*(c<3?1.f/16384.f:.001f);out[i*16+c*4+3]=c==3;}for(int i=0;i<K7_MUSCLES;i++)pull[i]=p->muscle[i]*(.001f/1024.f);for(int i=0;i<K7_FACE;i++)pull[K7_MUSCLES+i]=p->face[i]*(1.f/1024.f);}
 enum{ALL,SOLID,CUT};
 static void draw_all(GLuint pr,int part,inst*in,uint32_t n,int pass,const float*vp,k7_timing*t){
-    glUseProgram(pr);glUniform1i(U(pr,"uPass"),pass);GLint um=U(pr,"uModel"),ul=U(pr,"uLuff"),us=U(pr,"uSpan"),uk=U(pr,"uSkin"),ub=U(pr,"uBone"),uf=U(pr,"uPull"),ue=U(pr,"uFace");glUniform3fv(U(pr,"uApp"),1,D.app);
-    for(uint32_t i=0;i<n;i++){glUniformMatrix4fv(um,1,0,in[i].m);glUniform1i(uk,in[i].bone!=NULL);if(in[i].bone){glUniformMatrix4fv(ub,K7_BONES,0,in[i].bone);glUniform1fv(uf,K7_MUSCLES,in[i].pull);glUniform1fv(ue,K7_FACE,in[i].pull+K7_MUSCLES);}glUniform1f(ul,in[i].sway==2?1.f:0.f);int sp=in[i].sway>=K7_SPAN;glUniform1f(us,sp?(in[i].sway-K7_SPAN)*.001f:-1.f);k7_pack*k=&in[i].p->pk;
+    glUseProgram(pr);glUniform1i(U(pr,"uPass"),pass);GLint um=U(pr,"uModel"),ul=U(pr,"uLuff"),us=U(pr,"uSpan"),uk=U(pr,"uSkin"),ub=U(pr,"uBone"),uf=U(pr,"uPull"),ue=U(pr,"uFace"),uo=U(pr,"uDrop"),ug=U(pr,"uGaff");glUniform3fv(U(pr,"uApp"),1,D.app);
+    for(uint32_t i=0;i<n;i++){glUniformMatrix4fv(um,1,0,in[i].m);glUniform4fv(uo,1,in[i].drop);glUniform3fv(ug,1,in[i].gaff);glUniform1i(uk,in[i].bone!=NULL);if(in[i].bone){glUniformMatrix4fv(ub,K7_BONES,0,in[i].bone);glUniform1fv(uf,K7_MUSCLES,in[i].pull);glUniform1fv(ue,K7_FACE,in[i].pull+K7_MUSCLES);}glUniform1f(ul,in[i].sway==2?1.f:0.f);int sp=in[i].sway>=K7_SPAN;glUniform1f(us,sp?(in[i].sway-K7_SPAN)*.001f:-1.f);k7_pack*k=&in[i].p->pk;
         for(uint32_t j=0;j<k->nmesh;j++){uint32_t so=in[i].p->solid[j],from=part==CUT?so:0,many=(part==SOLID?so:k->mesh[j].ni)-from;if(!many)continue;if(vp&&!sp&&!in[i].bone&&!visible(vp,in[i].m,&k->mesh[j])){t->culled++;continue;}
             glBindVertexArray(in[i].p->vao[j]);glDrawElements(GL_TRIANGLES,(GLsizei)many,GL_UNSIGNED_SHORT,(void*)((uintptr_t)k->mesh[j].ioff+from*2ul));t->draws++;t->tris+=many/3;}}
 }
@@ -252,10 +252,12 @@ int k7_submit(int s,const k7_frame*f,uint64_t*fence,k7_timing*tm){
     /* Every handle and the whole work charge are settled before the first GL call. */
     inst in[K7_MAX_DRAW];uint64_t tris=0;const int32_t*v=f->view;float time=f->time_ms*.001f;
     float calm=fminf(1.f,v[11]/560.f);static float bones[K7_MAX_POSE][K7_BONES*16],pulls[K7_MAX_POSE][K7_MUSCLES+K7_FACE];for(uint32_t i=0;i<f->npose;i++)bend(&f->pose[i],bones[i],pulls[i]);
-    for(uint32_t i=f->ndraw;i-->0;){const k7_draw*d=&f->draw[i];if(!(in[i].p=find(s,d->pack,K_PACK)))return K7_E_HANDLE;tris+=in[i].p->pk.ni/3;uint32_t kind=d->sway&0xFFFFu,po=d->sway>>16;in[i].sway=kind;in[i].bone=NULL;if(po){in[i].bone=bones[po-1];in[i].pull=pulls[po-1];}
-        if(kind>=K7_SPAN){ /* basis: x along the line at its full length, y and z square to it */
+    for(uint32_t i=f->ndraw;i-->0;){const k7_draw*d=&f->draw[i];if(!(in[i].p=find(s,d->pack,K_PACK)))return K7_E_HANDLE;tris+=in[i].p->pk.ni/3;uint32_t kind=d->sway&0xFFFFu,po=d->sway>>16;in[i].sway=kind;in[i].bone=NULL;memset(in[i].drop,0,sizeof in[i].drop);memset(in[i].gaff,0,sizeof in[i].gaff);if(po){in[i].bone=bones[po-1];in[i].pull=pulls[po-1];}
+        if(kind==5){if(i==f->ndraw-1)return K7_E_ARG;{float g=d->y*.001f*PI/180,u=d->x*.001f,cg=cosf(g),sg=sinf(g);float t[16]={cg,0,sg,0, 0,1,0,0, -sg,0,cg,0, u-u*cg,0,-u*sg,1};mul(in[i].m,in[f->ndraw-1].m,t);}in[i].drop[0]=d->pitch*.001f;if(d->z){in[i].gaff[0]=(d->z&1023)*.001f;in[i].gaff[1]=(d->z>>10)*.001f;in[i].gaff[2]=d->x*.001f;}in[i].drop[1]=(d->roll/200)*.1f;in[i].drop[2]=(d->roll%200)*.1f;in[i].drop[3]=d->heading*.001f;in[i].sway=1;continue;}
+        if(kind==6){if(i==f->ndraw-1)return K7_E_ARG;in[i].sway=K7_SPAN;}
+        if(kind==6||kind>=K7_SPAN){ /* basis: x along the line at its full length, y and z square to it */
             const float*S0=in[f->ndraw-1].m;float a[3]={d->heading*.001f,d->pitch*.001f,d->roll*.001f};v3 A=V(S0[0]*a[0]+S0[4]*a[1]+S0[8]*a[2]+S0[12],S0[1]*a[0]+S0[5]*a[1]+S0[9]*a[2]+S0[13],S0[2]*a[0]+S0[6]*a[1]+S0[10]*a[2]+S0[14]);
-            if(i==f->ndraw-1)return K7_E_ARG;v3 X=sub(V(d->x*.001f,d->y*.001f,d->z*.001f),A);if(dot(X,X)<1e-4f)X=V(.01f,0,0);v3 Z=cross(X,V(0,1,0));if(dot(Z,Z)<1e-8f)Z=V(0,0,1);Z=unit(Z);v3 Y=unit(cross(Z,X));
+            if(i==f->ndraw-1)return K7_E_ARG;v3 E_=V(d->x*.001f,d->y*.001f,d->z*.001f);if(kind==6)E_=V(S0[0]*E_.x+S0[4]*E_.y+S0[8]*E_.z+S0[12],S0[1]*E_.x+S0[5]*E_.y+S0[9]*E_.z+S0[13],S0[2]*E_.x+S0[6]*E_.y+S0[10]*E_.z+S0[14]);v3 X=sub(E_,A);if(dot(X,X)<1e-4f)X=V(.01f,0,0);v3 Z=cross(X,V(0,1,0));if(dot(Z,Z)<1e-8f)Z=V(0,0,1);Z=unit(Z);v3 Y=unit(cross(Z,X));
             float q[16]={X.x,X.y,X.z,0,Y.x,Y.y,Y.z,0,Z.x,Z.y,Z.z,0,A.x,A.y,A.z,1};memcpy(in[i].m,q,64);continue;}
         float y=d->heading*.001f*PI/180,h=d->roll*.001f*PI/180,pi=kind==4?0:d->pitch*.001f*PI/180,lift=0;
         if(kind==1||kind==2){h+=v[18]*.001f*PI/180+calm*(.030f*sinf(time*.92f)+.010f*sinf(time*1.63f+1));pi+=calm*.012f*sinf(time*1.13f+.6f);lift=calm*.09f*sinf(time*1.05f);}
@@ -271,7 +273,11 @@ int k7_submit(int s,const k7_frame*f,uint64_t*fence,k7_timing*tm){
     if(fl<0)return K7_E_BUSY;
     /* ---- frame constants ---- */
     ubo_t u;memset(&u,0,sizeof u);v3 eye=V(v[0]*.001f,v[1]*.001f,v[2]*.001f),to=V(v[3]*.001f,v[4]*.001f,v[5]*.001f);
-    v3 F=unit(sub(to,eye)),R=unit(cross(F,V(0,1,0))),Up=cross(R,F);float th=tanf(v[6]*.0005f),as=(float)t->w/t->h,zn=.2f,zf=90000;
+    v3 F=unit(sub(to,eye)),R=unit(cross(F,V(0,1,0))),Up=cross(R,F);float th=tanf(v[6]*.0005f),as=(float)t->w/t->h,zf=90000;
+    /* Depth is only as fine as the nearest thing drawn allows. Whoever looks from well off the ship needs nothing drawn at arm's length, and
+     * the walls and windows of a town a mile away then keep their order; from her deck a rope may pass close by. */
+    float zn=.3f;if(f->ndraw){v3 o=sub(V(f->draw[f->ndraw-1].x*.001f,2,f->draw[f->ndraw-1].z*.001f),eye);zn=fminf(fmaxf((sqrtf(dot(o,o))-12)*.08f,.3f),2.5f);}
+    u.clip[0]=zn;u.clip[1]=zf;
     float vw[16]={R.x,Up.x,-F.x,0,R.y,Up.y,-F.y,0,R.z,Up.z,-F.z,0,-dot(R,eye),-dot(Up,eye),dot(F,eye),1};
     float pj[16]={1/(th*as),0,0,0,0,1/th,0,0,0,0,-(zf+zn)/(zf-zn),-1,0,0,-2*zf*zn/(zf-zn),0};mul(u.vp,pj,vw);
     float az=v[7]*.001f*PI/180,el=v[8]*.001f*PI/180;v3 L=V(cosf(az)*cosf(el),sinf(el),sinf(az)*cosf(el));
@@ -334,7 +340,7 @@ int k7_submit(int s,const k7_frame*f,uint64_t*fence,k7_timing*tm){
     GLuint pd=D.prog[P_DOWN];glUseProgram(pd);GLint up=U(pd,"uP");for(int k=9;k<12;k++)tex(k,GL_TEXTURE_2D,0);
     for(int i=0;i<5;i++){glBindFramebuffer(GL_FRAMEBUFFER,t->bfb[i]);glViewport(0,0,t->bw[i],t->bh[i]);tex(8,GL_TEXTURE_2D,i?t->btex[i-1]:t->hdr);glUniform4f(up,1.f/(i?t->bw[i-1]:(int)t->w),1.f/(i?t->bh[i-1]:(int)t->h),i?0:1,0);tri3();}
     tex(8,GL_TEXTURE_2D,t->hdr);tex(9,GL_TEXTURE_2D,t->btex[2]);tex(10,GL_TEXTURE_2D,t->btex[3]);tex(11,GL_TEXTURE_2D,t->btex[4]);
-    glBindFramebuffer(GL_FRAMEBUFFER,D.present?0:t->outfb);glViewport(0,0,(GLsizei)t->w,(GLsizei)t->h);glUseProgram(D.prog[P_POST]);glUniform1f(U(D.prog[P_POST],"uFlip"),D.present?0:1);tri3();
+    glBindFramebuffer(GL_FRAMEBUFFER,D.present?0:t->outfb);if(D.present&&D.sw)glViewport(0,0,D.sw,D.sh);else glViewport(0,0,(GLsizei)t->w,(GLsizei)t->h);glUseProgram(D.prog[P_POST]);glUniform1f(U(D.prog[P_POST],"uFlip"),D.present?0:1);tri3();
     mark(tm,6,&at);
     glBindVertexArray(0);
     if(glbad("frame"))return K7_E_DEVICE;
@@ -345,6 +351,8 @@ int k7_poll(int s,uint64_t fence,uint64_t ns){sess_t*q=sess(s);if(!q)return K7_E
     for(int k=0;k<K7_IN_FLIGHT;k++)if(q->fl[k].id==fence&&fence){GLenum e=glClientWaitSync(q->fl[k].sync,GL_SYNC_FLUSH_COMMANDS_BIT,ns);
         if(e==GL_TIMEOUT_EXPIRED)return K7_E_PENDING;if(e==GL_WAIT_FAILED)return K7_E_DEVICE;glDeleteSync(q->fl[k].sync);q->fl[k].id=0;if(fence>q->done)q->done=fence;return K7_OK;}
     return fence&&fence<=q->done?K7_OK:K7_E_ARG;}
+/* The size of the picture on the screen, when it is not that of the target: the last pass spreads one over the other. 0: the same. */
+void k7_dev_screen(int w,int h){D.sw=w;D.sh=h;}
 int k7_read(int s,uint32_t h,uint64_t fence,uint8_t*dst,size_t n){int r=gate(s,K7_R_READBACK);if(r)return r;if(D.present)return K7_E_ARG;slot_t*t=find(s,h,K_TARGET);if(!t)return K7_E_HANDLE;
     if(n!=(size_t)t->w*t->h*4)return K7_E_ARG;if(!fence||t->lastfence!=fence)return K7_E_ARG;if((r=k7_poll(s,fence,0)))return r;
     glBindFramebuffer(GL_FRAMEBUFFER,t->outfb);glPixelStorei(GL_PACK_ALIGNMENT,1);glReadPixels(0,0,(GLsizei)t->w,(GLsizei)t->h,GL_RGBA,GL_UNSIGNED_BYTE,dst);return glbad("readback")?K7_E_DEVICE:K7_OK;}

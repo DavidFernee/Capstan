@@ -12,7 +12,8 @@ run("build/capstanc-native", "native", "--strict", "--release", "--root", ".", "
 (OUT / "pack-native").chmod(0o700)
 run("build/capstanc", "build", "--strict", "--release", "--root", ".", "-o", REL / "build/pack.c", *SRC)
 run("cc", "-O2", "-std=gnu11", "-Iruntime", REL / "build/pack.c", "-o", REL / "build/pack-c")
-for scene in ("enterprize", "alma", "westgate", "bay", "standing", "mark", "dolphin", "albatross", "star0", "star1", "star2", "port0", "port1", "port2", *(f"crew{i}" for i in range(8)), "splash0", "splash1", "splash2", "docks", "gem", "port", "hullrig", *(f"set{i}" for i in range(10)), "run6", "almarest", "tiller", "fender", "board", "strand", "eye", "fast", "boxship", "tug", *(f"spray{i}" for i in range(12)), "stones0", "stones1", "stones2", "ladycutler", *(f"guest{i}" for i in range(14)), *(f"skirt{i}" for i in (1, 2, 4, 6, 8, 10, 11, 12, 13))):
+for scene in ("enterprize", "alma", "westgate", "bay", "standing", "mark", "dolphin", "albatross", "star0", "star1", "star2", "port0", "port1", "port2", *(f"crew{i}" for i in range(8)), "splash0", "splash1", "splash2", "docks", "gem", "port", "hullrig", *(f"set{i}" for i in (0, 6, 7, 8, 9)), *(f"part{i}" for i in range(11)), "run6", "almarest", "tiller", "fender", "board", "strand", "eye", "fast", "boxship", "tug", *(f"spray{i}" for i in range(12)), "stones0", "stones1", "stones2", "ladycutler", *(f"guest{i}" for i in range(14)), *(f"skirt{i}" for i in (1, 2, 4, 6, 8, 10, 11, 12, 13))):
+    if sys.argv[1:] and scene not in sys.argv[1:]: continue   # name some to build only those
     got = []
     for kind in ("native", "c"):
         t = time.monotonic(); got.append(subprocess.run([OUT / f"pack-{kind}", scene], check=True, capture_output=True, timeout=120).stdout)

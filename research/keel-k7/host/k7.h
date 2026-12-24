@@ -12,7 +12,7 @@ enum { K7_OK=0, K7_E_FORMAT=-1, K7_E_BUDGET=-2, K7_E_HANDLE=-3, K7_E_RIGHTS=-4,
 enum { K7_R_UPLOAD=1, K7_R_TARGET=2, K7_R_SUBMIT=4, K7_R_READBACK=8, K7_R_FAULT=16, K7_R_ALL=31 };
 
 #define K7_MAX_PACK   (24u<<20)
-#define K7_MAX_MESH   32
+#define K7_MAX_MESH   48
 #define K7_MAX_VIEW   4
 #define K7_MAX_DRAW   72
 #define K7_MAX_SLOT   128
@@ -33,6 +33,10 @@ int k7_view_ok(const int32_t v[24]);
  * 4: a vessel under way that stands level; pitch is her speed in mm/s, and the one that looms largest leaves a wake.
  * The LAST draw of a frame is its ship. 3: attached to the ship; position and angles
  * are in the ship's own axes, so crew and gear move with the deck.
+ * 5: a sail on its way up or down, in the axes of the ship, swung by y millidegrees about a mast at x: pitch is how far its head is below its hoisted place, mm; roll its
+ * foot * 200 + its head, decimetres; heading how far it goes aft for each metre up, mm. What is at the foot stays where it is.
+ * A sail with a gaff has z too: the slope of its gaff when it is up * 1024 + how much less it slopes now, thousandths.
+ * 6: a taut line aboard, from x,y,z to heading,pitch,roll, both in mm in the ship's axes. Its pack is the unit strand.
  * K7_SPAN + sag (mm, to 20,000): a line from a point on the ship to a fixed point
  * ashore. x,y,z is the shore end; heading,pitch,roll carry the ship end in mm in the
  * ship's axes. Its pack is a unit strand along +X, 0 to 1000 mm. */
@@ -55,6 +59,7 @@ typedef struct { uint32_t draws, tris, culled; double cpu_ms, ms[8]; } k7_timing
 
 /* tier 0: software preview; 1: hardware. present: draw frames to framebuffer 0. */
 int  k7_dev_open(int tier, int present);
+void k7_dev_screen(int w, int h); /* a window's own size, when the picture is drawn at another */
 void k7_dev_close(void);
 void k7_dev_forget(void);          /* context is gone: drop names without GL calls */
 int  k7_dev_lost(void);            /* mark lost; every handle dies at once */
