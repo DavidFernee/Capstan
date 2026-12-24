@@ -783,3 +783,20 @@ Solid shape_named(Patient p,string name){
     if(let e=p.part_named(name)){if(named(e.system)!=""){return e.shape;}}
     assert(false);return solid(0,BONE);
 }
+test "two visits of one spot are drawn in one frame, so that growth shows" {
+    if(let s=spotted(7,BodySite.Forearm,BodySide.Left,400,600)){
+        assert(s.looked(0,40,30,2,2)&&s.looked(365,80,60,2,2));                // the same spot, twice as long a year on
+        if(let c=side_by_side(s,0,1,180,healthy_blood(),300)){
+            assert(c.long_then==40&&c.long_now==80);
+            // One frame and one camera for both. Were each visit given a frame of its own, a spot that had doubled
+            // would fill the same part of both pictures and the pair would show nothing, which is all the pair is for.
+            assert(c.then_.scan.nx==c.now_.scan.nx&&c.then_.scan.ny==c.now_.scan.ny&&c.then_.scan.nz==c.now_.scan.nz);
+            assert(c.then_.scan.ox==c.now_.scan.ox&&c.then_.scan.sh==c.now_.scan.sh);
+            assert(c.across>=c.long_now);                                      // and the frame holds the larger of the two
+            // Sized from the larger visit, so the frame does not change when the pair is asked for the other way round.
+            if(let back=side_by_side(s,1,0,180,healthy_blood(),300)){assert(back.across==c.across);}else{assert(false);}
+        } else {assert(false);}
+        // A visit that is not there gives nothing rather than a picture of something else.
+        if(let bad=side_by_side(s,0,9,180,healthy_blood(),300)){assert(bad.across<0);}
+    } else {assert(false);}
+}

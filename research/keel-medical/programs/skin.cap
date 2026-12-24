@@ -66,5 +66,24 @@ int main(){
         if(let out_=host_stdout()){return draw_(out_,patch_shot(p,l,fx_clamp(v[0]*4+60,120,900),12000,14000),n);}
         return 3;
     }
-    println("skin map|patch|sites ...");return 1;
+    if(a[0]=="pair"){
+        // The same made-up spot at two visits, drawn in one frame from one camera: the comparison that finds the
+        // melanomas which never grow a feature of their own. THEN and NOW are the spot across at each visit, in tenths
+        // of a millimetre. WHICH is 0 for the earlier picture and 1 for the later, so the two can be put beside
+        // each other. This draws the record and not the person, and is not a clinic's photographs.
+        if(a.len()!=11){println("skin pair THEN NOW COLOURS_THEN COLOURS_NOW WHICH WIDTH HEIGHT SAMPLES BAND BANDS");return 1;}
+        List<int> v=new List<int>();for(int i=1;i<11;i+=1){if(let k=validate_int(a[i])){v.push(k);}else{return 1;}}
+        if(v[0]<4||v[0]>400||v[1]<4||v[1]>400||v[2]<0||v[2]>8||v[3]<0||v[3]>8||v[4]<0||v[4]>1){return 1;}
+        if(v[5]<8||v[6]<8||v[5]>4096||v[6]>4096||v[7]<1||v[7]>65536||v[9]<1||v[9]>v[6]||v[8]<0||v[8]>=v[9]){return 1;}
+        if(let sp=spotted(7,BodySite.Forearm,BodySide.Left,400,600)){
+            if(!sp.looked(0,v[0],v[0]*3/4,v[2],2)||!sp.looked(365,v[1],v[1]*3/4,v[3],2)){return 1;}
+            if(let c=side_by_side(sp,0,1,180,healthy_blood(),300)){
+                Stage st=c.then_;if(v[4]==1){st=c.now_;}
+                List<int> n=new List<int>();n.push(v[5]);n.push(v[6]);n.push(v[7]);n.push(v[8]);n.push(v[9]);
+                if(let out_=host_stdout()){return draw_(out_,new Shot{stage:st,camera:c.eye},n);}
+            }
+        }
+        return 3;
+    }
+    println("skin map|patch|pair|sites ...");return 1;
 }

@@ -416,6 +416,7 @@ follows it down into the recess there. That is why the test asks what is inside 
 - Oxygen in thin air comes out lower than measured in people at that height, because nothing here lets the blood hold oxygen more tightly over days.
 - How far bilirubin stains the skin is by eye.
 - Blood is modelled at three wavelengths only. Light is not bent between tissues inside the body.
+- **The pair of pictures draws the record, not the person.** `side_by_side()` renders the same spot at two visits in one frame from one camera, which is the comparison that finds the melanomas that never grow a feature of their own. What it draws is what was written down at those two visits — two sizes and two counts, laid on an invented piece of skin — and it is not the clinic's photographs and must never be put in their place.
 - **The skin record keeps a count, not a picture.** A visit may now record how many colours and how many dermoscopic structures are in a spot, and `standing()` answers `Different` when that total moves even though the ruler has not, which is the measure Terushkin's slow-growing melanomas moved on. What it still cannot do is the thing that found most of them: of the melanomas excised after digital dermoscopy monitoring, 59 % developed no melanoma-specific feature and were caught only by putting the two images side by side. Two numbers are not two images, and nothing here keeps a picture to hold against another.
 - `Alike` is reserved for a spot whose colours and structures were counted at every visit and did not move. Where nobody counted them the answer is `AlikeInSize`, which says only that the ruler agrees — a record measured with a ruler alone cannot report that a spot looks as it did, and this one no longer pretends to.
 - The growth threshold is still by eye, but it is now bounded on one side: three quarters of slow-growing melanomas followed for a year grew less than 2 mm, so a threshold near 2 mm would miss most of them and 0.5 mm is kept well under. The other side — how far two careful measurements of one spot really differ, which decides how often a steady spot is called grown — wants a clinic's repeat measurements and is the one number that would most improve the record.
@@ -456,6 +457,19 @@ and the renderer works out what light comes back from it, so a darker spot is da
 The down that grows on nearly all skin is drawn as well, because it is in the clinic's photographs too.
 
 Nothing here says what a spot is. It says where it is, how big it was, and whether it has changed. That is for a doctor.
+
+### Two visits in one frame
+
+![the same spot at two visits, drawn in one frame from one camera](pair.jpg)
+
+The frame is sized from the larger of the two visits and used for both. That is the whole of it: let each visit choose
+a frame to suit itself and a spot that had doubled would fill the same part of both pictures, so the one thing the pair
+is for would be the one thing it could not show. The camera is one camera, and a test asserts that the two stages scan
+the same box at the same spacing, which is what makes the pair worth putting side by side.
+
+Measured back off the pictures above, the dark mark's longer side grows by a factor of 2.15 and its area by 4.47,
+against the 2.00 and 4.00 the record asked for; the excess is the mound's soft edge, which spreads a little further at
+the larger size. The growth is carried by the image and not only by the number beside it.
 
 ## Sources
 

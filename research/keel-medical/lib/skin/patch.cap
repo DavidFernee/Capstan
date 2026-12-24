@@ -59,3 +59,37 @@ export Camera patch_camera(int across,int turn,int lean){
     int wide=fx_max(across/10,4);int away=wide*3;int c=fx_cos(turn);int s=fx_sin(turn);int up=fx_cos(lean);int over=fx_sin(lean);
     return new Camera{x:-(((away*c)>>16)*up)>>16,y:(away*over)>>16,z:(((away*s)>>16)*up)>>16,tx:0,ty:0,tz:0,tall:wide*11/20,wide:0};
 }
+
+// ---- the same spot at two visits, in one frame ----
+// Most melanomas found on monitoring never grow a feature of their own: they are caught by holding one image against
+// another. What follows draws the record, not the person. It is two pictures of what was written down at two visits,
+// which is a thing to review, and it is not the clinic's photographs and must never stand in for them.
+// How a spot's own character is drawn from what the record holds. The number is the spot's, so the same spot keeps
+// the same edge and the same lie of its pigment from visit to visit and only what was measured moves. Reading the
+// counts of colours and structures as unevenness and raggedness is a depiction and nothing more: no source says a
+// spot with three colours is this much more mottled than one with two, and nothing may be read back out of it.
+export Lesion? lesion_at(Spotted s,int visit,int dark){
+    if(let v=s.visit(visit)){
+        int varied=120;int ragged=90;
+        if(v.colours!=NOT_COUNTED){varied=fx_clamp(60+v.colours*110,0,1000);}
+        if(v.structures!=NOT_COUNTED){ragged=fx_clamp(40+v.structures*120,0,1000);}
+        return new Lesion{long_:v.long_,wide:v.wide,raised:fx_max(v.wide/14,2),ragged:ragged,dark:dark,varied:varied,
+            red:100,turn:(s.which()*9973)%65536,seed:s.which()*31+7};
+    }
+    return none;
+}
+// Two visits of one spot, both drawn in the same frame and seen by the same camera. The frame is sized from the larger
+// of the two and used for both: were each visit to choose its own, a spot that had doubled would come out the same
+// size in both pictures and the one thing the pair is for would be the one thing it could not show.
+export struct Compared { Stage then_;Stage now_;Camera eye;int across;int long_then;int long_now; }
+export Compared? side_by_side(Spotted s,int a,int b,int dark,Blood blood,int melanin){
+    if(let first=lesion_at(s,a,dark)){
+        if(let second=lesion_at(s,b,dark)){
+            int across=fx_clamp(fx_max(first.long_,second.long_)*7/2,120,WIDEST*4);
+            return new Compared{then_:patch_stage(patch_of(first,across,melanin),across,blood,melanin),
+                now_:patch_stage(patch_of(second,across,melanin),across,blood,melanin),
+                eye:patch_camera(across,12000,14000),across:across,long_then:first.long_,long_now:second.long_};
+        }
+    }
+    return none;
+}
