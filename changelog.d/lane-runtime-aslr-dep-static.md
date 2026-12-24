@@ -42,3 +42,8 @@
 - `tests/unit/runtime_faults.py` builds its seccomp launcher, a C harness that needs the kernel's
   headers (`linux/audit.h`), with the suite's host compiler (`CAPSTAN_HOST_CC`), not with
   `tools/capstan-cc`, whose musl include path has none of them.
+- On macOS the collector scans the main thread's stack only up to the top of `main`'s frame,
+  found at initialization by walking the frame-pointer chain (`cap_gc_main_frame_top`): dyld's
+  frames above `main` never reference the heap, and the stale words they hold no longer keep dead
+  objects, secrets among them, alive. A scan starting above `main` (an atexit handler) or any doubt
+  in the walk scans to the stack top as before; Linux is unchanged.
