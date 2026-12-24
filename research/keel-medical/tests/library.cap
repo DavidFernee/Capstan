@@ -817,3 +817,48 @@ test "a patch carries a scale, in whole millimetres, lying on the skin and clear
     Patch tiny=ruled(patch_of(plain_spot(8,180,3),40,300),40);
     assert(tiny.parts.len()==patch_of(plain_spot(8,180,3),40,300).parts.len());
 }
+// Where a site sits, against the joints it lies between rather than against numbers written here, so that the check
+// still means something at a stature where the limbs are scaled differently. mid_of answers the middle of the places
+// a site puts its spots, in millimetres, and out_of how far from the midline they lie.
+int mid_of(Scan sc,Atlas a,int site,BodySide side){
+    int lo=1<<30;int hi=-(1<<30);
+    for(int across=200;across<=800;across+=200){
+        for(int down=200;down<=800;down+=200){
+            if(let p=spot_place(sc,a,nth_site(site),side,across,down)){int y=p.y/MM;if(y<lo){lo=y;}if(y>hi){hi=y;}}
+        }
+    }
+    assert(hi>=lo);return (lo+hi)/2;
+}
+int out_of(Scan sc,Atlas a,int site){
+    if(let p=spot_place(sc,a,nth_site(site),BodySide.Left,500,500)){return p.z/MM;}
+    assert(false);return 0;
+}
+test "a spot lands on the part of the body it was recorded on, at every stature" {
+    for(int tall=1450;tall<=2000;tall+=275){
+        Atlas a=skeleton_of(tall);Scan sc=plain_body(a);
+        int shoulder=a.at_(0,ARM_HIGH,0).y/10;int elbow=a.at_(0,ELBOW_HIGH,0).y/10;
+        int hip=a.at_(0,HIP_HIGH,0).y/10;int knee=a.at_(0,KNEE_HIGH,0).y/10;
+        int scalp=mid_of(sc,a,0,BodySide.Middle);int face=mid_of(sc,a,1,BodySide.Middle);
+        int neck=mid_of(sc,a,3,BodySide.Middle);int chest=mid_of(sc,a,4,BodySide.Middle);
+        int belly=mid_of(sc,a,5,BodySide.Middle);
+        int arm=mid_of(sc,a,9,BodySide.Left);int fore=mid_of(sc,a,10,BodySide.Left);
+        int hand=mid_of(sc,a,11,BodySide.Left);int thigh=mid_of(sc,a,12,BodySide.Left);
+        int shin=mid_of(sc,a,13,BodySide.Left);int foot=mid_of(sc,a,14,BodySide.Left);
+        // Down the middle of the body, in the order a person is put together.
+        assert(scalp>face&&face>neck&&neck>chest&&chest>belly);
+        // The arm against its own joints: the upper arm between elbow and shoulder, the forearm below the elbow,
+        // the hand below that. A forearm spot that drifted onto the thigh would pass a test that only asked for skin.
+        assert(arm<shoulder&&arm>elbow);
+        assert(fore<elbow&&fore>hand);
+        // And the leg against its own: the thigh between knee and hip, the shin below the knee, the foot lowest.
+        assert(thigh<hip&&thigh>knee);
+        assert(shin<knee&&shin>foot);
+        assert(foot<shin);
+        // An arm hangs clear of the trunk, so its spots lie further out than the chest's.
+        assert(out_of(sc,a,10)>out_of(sc,a,4));
+        // Left is +z, which the paired bones fixed; this ties the map to the same convention rather than only to
+        // being further left than the right side, which two mirrored mistakes would satisfy.
+        assert(out_of(sc,a,10)>0&&out_of(sc,a,12)>0);
+        if(let r=spot_place(sc,a,nth_site(10),BodySide.Right,500,500)){assert(r.z<0);}else{assert(false);}
+    }
+}
