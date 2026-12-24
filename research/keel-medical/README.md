@@ -32,11 +32,17 @@ Keel's Acceptable Use Policy binds this library too (`research/keel-k7/ACCEPTABL
 | `lib/tissue` | `optics`: how blood, melanin, bilirubin and scattering colour a tissue. `kinds`: thirty tissues by name |
 | `lib/form` | `solid`: anatomy sculpted from lumps that melt together or cut. `scan`: many solids sampled on a grid. `strand`: single hairs |
 | `lib/light` | `trace`: paths of light that glance off, or go in, scatter, are absorbed and come out elsewhere |
-| `lib/human` | `adult`, `head` (from nine measurements), `hair` (brows, lashes, cropped hair) |
+| `lib/human` | `adult`, `head` (from nine measurements), `hair` (brows, lashes, cropped hair), `likeness` (those measurements worked out from points marked on two or more photographs) |
 | `lib/twin` | `circulation`: heart and blood vessels as a closed loop, with the quick reflex that holds the pressure up, and the oxygen the blood carries. `evidence`: what was measured and what was simulated, as different types |
 | `lib/skin` | `record`: numbered spots at known sites, with dated sizes, and whether each is as it was |
 
 No colour of skin is painted. The colour follows from the blood and pigment in it, so a twin whose blood loses oxygen turns blue without anybody choosing that.
+
+## A likeness from photographs
+
+`likeness(photos, agreement, age, pupils)` in `lib/human/likeness.cap` takes points marked on photographs, works out each camera and the head together, and answers `Done`, or says why not. It does not find faces in pictures or recognise anybody: the points are marked by hand. Whoever asks must say whose agreement there is, which nothing here can check. A number the photographs do not settle stays at the average, and `settled()` says so. Size comes from the distance between the pupils; without it the photographs give proportions only.
+
+`programs/fit.cap` runs it, and keeps back each photograph in turn to see how well the others foretell it. Tried on six photographs of one consenting adult, kept out of this repository, the marks in the photograph kept back were missed by 3.3 mm, middling, against 4.5 mm for the average head. That is one person, with marks placed by eye. It settles proportions, not looks: brows, eyelids, lips and skin are not fitted yet.
 
 ## Build and check
 
@@ -53,7 +59,7 @@ The last two numbers are a band and how many bands, so that a picture can be sha
 
 ## Checked
 
-- Twenty tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the skin record and the circulation.
+- Twenty-three tests in Capstan (`tests/library.cap`): arithmetic, absorption and scattering against the published figures, shapes, hairs, the age rule, the skin record, the circulation, and finding a made-up head again from marks.
 - At rest the twin settles at 111/74 mmHg, 68 beats and 5.3 litres a minute, inside the ordinary ranges the test sets. After losing 900 ml it settles at 86/71 and 109 beats. Its strengths were chosen to give a normal rest, so that is not evidence that it is right about anything else.
 - Blood is neither made nor lost, to the last bit.
 - The C-free native build and the C build draw the same picture to the byte.
@@ -64,7 +70,7 @@ The last two numbers are a band and how many bands, so that a picture can be sha
 - **Not yet photorealistic.** The mouth and eyelids need the most work, and there are no pores or wrinkles.
 - **Slow and grainy.** There is no use of a graphics card yet and nothing removes noise.
 - **Judged by eye:** the blood content, gloss and some pigments of each tissue; how hair lies; and how far two measurements of one spot may differ before it counts as change.
-- **The nine head measurements** are round figures near the means of ANSUR II and NIOSH. They have not been checked against the tables.
+- **The nine head measurements** are round figures near the means of ANSUR II and NIOSH. They have not been checked against the tables, and nor has how much people differ, in `likeness`.
 - **The circulation** has no atria, breathing, exercise or slow control by the kidneys, and is fitted to nobody. How far bilirubin stains the skin is by eye.
 - Blood is modelled at three wavelengths only. Light is not bent between tissues inside the body.
 - The skin record has no storage, pictures or privacy controls. Only made-up data belongs in it.

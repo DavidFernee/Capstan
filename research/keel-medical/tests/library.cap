@@ -26,6 +26,17 @@ int grown(Standing s){match(s){case Grown(by){return by;}else {return 0;}}}
 test "a visit out of order or of no size is refused" {Spotted s=spot_seven();assert(s.saw(100,40,30));assert(!s.saw(100,40,30));assert(!s.saw(99,40,30));assert(!s.saw(200,30,40));assert(!s.saw(200,0,0));assert(!s.saw(200,4000,30));assert(s.visits()==1);}
 test "slow growth is not lost in small steps" {Spotted s=spot_seven();assert(s.saw(0,40,30)&&s.saw(365,44,30)&&s.saw(730,48,31));assert(grown(standing(s,730))==8);}
 test "a steady spot is alike, and a missed one is said to be missed" {Spotted s=spot_seven();assert(s.saw(0,40,30)&&s.saw(365,42,29));match(standing(s,365)){case Alike{assert(true);}else {assert(false);}}match(standing(s,730)){case NotLookedAt(since){assert(since==365);}else {assert(false);}}}
+// A made-up head seen by made-up cameras, so that the answer is known.
+Photo seen(Measured m,int yaw,int pitch,int away){
+    Photo p=photo();for(int i=0;i<MARKS;i+=1){Spot q=mark_on(m,i);int x=(q.x*fx_cos(yaw)-q.z*fx_sin(yaw))>>16;int z=(q.x*fx_sin(yaw)+q.z*fx_cos(yaw))>>16;int y=(q.y*fx_cos(pitch)-x*fx_sin(pitch))>>16;x=(x*fx_cos(pitch)+q.y*fx_sin(pitch))>>16;
+        p.at_[i*2]=4000+z*away/(away+x);p.at_[i*2+1]=4000-y*away/(away+x);}return p;}
+List<Photo> three(Measured m){List<Photo> l=new List<Photo>();l.push(seen(m,300,-600,6000));l.push(seen(m,5200,900,8000));l.push(seen(m,-4600,300,5000));return l;}
+test "a head is found again from marks on photographs of it" {
+    Measured m=new Measured{length:1990,breadth:1460,cheeks:1360,jaw:1040,face:1300,nose_wide:400,nose_out:240,pupils:660,lips:580};
+    match(likeness(three(m),Agreed.ItIsMe,grown_up(12),660)){case Done(who){Measured h=who.head();assert(close(h.breadth,1460,25)&&close(h.cheeks,1360,30)&&close(h.jaw,1040,40)&&close(h.face,1300,25)&&close(h.nose_wide,400,20)&&close(h.lips,580,20));assert(h.length==1990&&!who.settled(0));assert(who.usual_miss()<=8);assert(who.age().years()==18);}else {assert(false);}}}
+test "what is not seen stays at the average, and says so" {Measured m=usual_head();m.jaw=1300;m.lips=600;List<Photo> l=three(m);for(int i=0;i<3;i+=1){for(int k=20;k<22;k+=1){l[i].at_[k*2]=NOT_SEEN;}}
+    match(likeness(l,Agreed.TheyAgreed,grown_up(50),640)){case Done(who){assert(who.head().jaw==usual_head().jaw&&!who.settled(3));assert(close(who.head().lips,600,25)&&who.settled(8));}else {assert(false);}}}
+test "too little to go on is refused" {List<Photo> l=new List<Photo>();l.push(photo());match(likeness(l,Agreed.ItIsMe,grown_up(30),0)){case TooFewPhotos{assert(true);}else {assert(false);}}l.push(photo());match(likeness(l,Agreed.ItIsMe,grown_up(30),0)){case TooFewMarks(i){assert(i==0);}else {assert(false);}}}
 bool between(int a,int lo,int hi){return a>=lo&&a<=hi;}
 test "oxygen sits on haemoglobin as published" {assert(between(carried(27),495,515));assert(between(carried(40),740,760));assert(between(carried(100),970,980));}
 test "blood is neither made nor lost" {Circulation c=at_rest();int t=c.total();c.live(120);assert(c.total()==t);assert(c.bleed(700));assert(c.total()==t-700*ONE);c.live(60);assert(c.total()==t-700*ONE);assert(!c.bleed(9000));for(int i=0;i<6;i+=1){assert(c.v[i]>=0);}}
