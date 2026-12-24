@@ -1,5 +1,6 @@
 - Research prototype (`research/keel-cloth/`): clothes for Keel's people that hang, swing, blow, soak, cling and
-  freeze by the weight, stiffness and weave of what they are made of. Thirteen fabrics, eight kinds of garment, weather,
+  freeze by the weight, stiffness and weave of what they are made of. Thirteen fabrics, ten kinds of garment, 126 orders of dress of the Australian Defence Force and 22 uniforms of the
+  Middle East in 1914 to 1918 (unofficial, without badges, each marked with how it is known), weather,
   a reader that turns a PNG or JPEG photograph of a cloth into a fabric, and a renderer, all in Capstan. Neither skin
   nor an inner garment shows through what is worn over it. Experimental; the fabric figures are typical values, not
   measurements.

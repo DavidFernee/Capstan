@@ -5,4 +5,6 @@ CLOTH="$BODY $N/lib/fabric.cap $N/lib/weather.cap $N/lib/shape.cap $N/lib/cloth.
 OUTFIT="$CLOTH $N/lib/wearer.cap $N/lib/outfit.cap"
 PHOTO="$OUTFIT $N/lib/photo.cap"
 PIXELS="lib/shroud/geom.cap lib/shroud/color.cap lib/shroud/path.cap lib/shroud/raster.cap lib/shroud/png.cap"
-DRAWING="$PHOTO $PIXELS $N/lib/draw.cap $N/lib/easy.cap"
+WORDS="lib/shroud/ttf.cap"
+UNIFORM="$PHOTO $N/lib/uniform.cap $N/lib/uniform_1917.cap"
+DRAWING="$UNIFORM $PIXELS $N/lib/draw.cap $N/lib/easy.cap"

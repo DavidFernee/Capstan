@@ -44,6 +44,38 @@ What it does **not** do: find a garment, an object or a person in a picture. A p
 
 *Square neck, halter with a slit, one shoulder, and three tiers. General styles, not anybody's designs.*
 
+## Uniforms
+
+```
+Outfit o=in_uniform(person_from(12),uniform("Navy","S1"));
+Outfit p=in_uniform(person_from(9),with_skirt(uniform("Army","1A")));
+Outfit q=in_uniform(person_from(30),uniform("1914-18","ALH"));
+```
+
+`uniforms()` lists 126 orders of dress of the Navy, Army and Air Force; `campaign_1917()` lists 22 of the Middle East in the war of 1914 to 1918, on both sides. `programs/uniforms.cap` prints the list or draws a sheet of any of them.
+
+![Some orders of dress in use](images/uniforms.jpg)
+
+![The Middle East, 1914 to 1918](images/campaign.jpg)
+
+**This is an unofficial study of how clothes are cut and hang.** It is not made or approved by the Department of Defence. Badges, rank, medals, name tapes, cap tallies, swords and unit colours are left out, the tartan is invented, and the camouflage is our own pattern in the general colours, not the issued one.
+
+**How each is known is recorded with it**, and a star on a sheet marks the second kind:
+
+- `READ`: its table was read in the manual, or, for 1914 to 1918, a museum's or society's description of a real one was. `lib/uniform.cap` and `lib/uniform_1917.cap` name the sources.
+- `BY_NAME`: 29 Army orders (Scottish, mounted, band, ADFA, military police, emergency response, clinical, catering, physical training), two Air Force ones and 15 of the 22 of 1914 to 1918. The Army and Air Force manuals list theirs, but the tables were past the end of the text that could be read, so what is drawn is a reading of the name. The others are general knowledge. **Have somebody who knows check these.**
+
+Not covered: Navy S/W9, S/W16 and S/W18, whose tables were not found; an Army Dress Manual issue said to take effect on 30 June 2026, and any Air Force one after November 2024, which were not read. Army SO4 is left out because it has not been worn since 2022. One set of colours is used for all ranks, and lapels, ties and cuffs are the same for everybody.
+
+### What it is made with
+
+| To make | Write |
+|---|---|
+| A tailored coat | `tunic(f,860,2)`: its hem at 860 mm, open at the neck; 1 for a standing collar. `opened_on(g,rgb)` shows a shirt collar |
+| Its fit | `tucked`, `cinched`, `breeched`, `pressed`, `sleeved_to`, `down_to`, `striped` |
+| What is sewn on | `marked(g,patch_mark(...))`, `slash_mark`, `wedge_mark`, `stud_mark`, `shoulder_strap`, `lapel_mark`, `pouches`. In millimetres on the body. With `standing(m,n)` it is a raised piece that rides on the cloth |
+| Hat, shoes, socks | A `Look`: 21 kinds of headgear, from a peaked cap to a slouch hat, turban and headcloth; `dressed(person,look)` |
+
 ## Nothing comes through what is worn over it
 
 1. **Moving:** every free point of cloth is put outside the body a thousand times a second. On the trunk each garment lies on the one beneath it, and sleeves and trouser legs already on make a limb stouter for the next.
@@ -63,6 +95,7 @@ The under layer is opaque and has no way to be taken off. It goes from neck to w
 | `lib/cloth` | A sheet of cloth: extended position-based dynamics in steps of a millisecond, in whole numbers |
 | `lib/shape`, `lib/wearer` | What cloth lies on: the skin of #1219's people, carried by their joints |
 | `lib/outfit` | Cutting and wearing garments. Cloth spans hollows: a front goes straight across the bust and falls from its fullest part |
+| `lib/uniform`, `lib/uniform_1917` | The orders of dress, and what is known of each |
 | `lib/photo` | PNG and JPEG readers; a seamless tile from a picture |
 | `lib/draw`, `lib/easy` | Pictures: threads, nap, satin, wet, raindrops, sun, sky and shadow |
 
@@ -77,26 +110,28 @@ After `make native`: `research/keel-cloth/check.sh`.
 | Fall through air in a quarter of a second | 257 mm; theory 264 |
 | Lean in a steady stream, denim and duck, 3 to 4.5 m/s | Within 1.3 degrees of theory |
 | Water: caught against held, dripped and dried | Equal to the microgram |
-| Eleven garments, walking in a gale and then drenched, seen from eight sides | No covered part of the body shows, in 492,225 places |
-| Four outfits of two and three garments, walking in a gale | Nothing shows in front of a garment worn over it, in 540,578 places. The drawing had to correct 5,636 of them (1.0%) |
+| Eleven garments, walking in a gale and then drenched, seen from eight sides | No covered part of the body shows, in 497,212 places |
+| Four outfits of two and three garments, walking in a gale | Nothing shows in front of a garment worn over it, in 556,860 places. The drawing had to correct about 1% of them |
 | Twenty-four people in the under layer alone, winter and summer | No skin where there should be none |
+| Twelve uniforms, seen from four sides | Nothing beneath a garment is seen in front of it, in 327,168 places. A separate sweep of all 148 found none in 4.1 million |
 | 753 damaged picture files | Each read or refused; the program never stops |
 | Programs the compiler must refuse (`refused/`) | 3 of 3 |
 | Native and C compiler back ends | The same result for every check, and two film frames the same to the byte |
 
-39 checks in all. Tolerances were chosen here, not taken from a standard.
+43 checks in all. Tolerances were chosen here, not taken from a standard.
 
 ## Known limits
 
 - **The fabric figures are typical values from general knowledge.** None was measured or taken from a cited source. The solver is held to theory; the fabrics are not held to real cloth.
-- **Slow.** On one processor core, one person's clothes take roughly 4 to 10 seconds for each second of movement built with the native compiler, about half that through the C back end. A picture takes 1 to 4 seconds. This is not for live display.
+- **Slow.** On one processor core, through the C back end, a uniform is cut, hung and drawn in about 5 seconds; it was 14 before the wearer was measured once instead of at every stitch. The native compiler's code takes about twice as long. This is not for live display.
+- **The show-through check looks for an inner garment in front of an outer one.** It cannot see a gap where the outer garment is missing altogether; the sheets were looked over by eye for those.
 - **Cloth does not feel itself.** Folds of one garment can pass through one another. Between garments the drawing puts right what the movement misses, so an outer garment may look flatter there than it should. Arms pass through skirts and coats rather than pushing them.
 - **Stiff cloth is a little too stretchy**: the solver looks at each thread once a millisecond. Denim stretches about four times what it should, which is still under a thousandth.
 - **Steady wind is right, flutter is not checked.** In these tests denim starts to flutter somewhere between 4 and 6 m/s, and hangs lower then than the steady formula says.
 - **Water runs down rows, not true downhill**, does not pass from one garment to another, and rain does not know what is sheltered by an arm or a hood.
 - **Freezing stiffens a cloth but does not keep its shape.**
-- **Not photorealistic.** Skin looks like plastic, hands are stiff, and there are no seams, darts, buttons or zips. #1223's light in tissue is the way to better skin.
-- Everybody walks in place. Hats are not drawn. Eyes are plain, because #1219 paints them in a shader.
+- **Not photorealistic.** Skin looks like plastic, hands are stiff, and seams, darts and zips are drawn on, not sewn. #1223's light in tissue is the way to better skin.
+- Everybody walks in place. Eyes are plain, because #1219 paints them in a shader.
 - Relief from a photograph is a guess that darker is deeper: right for threads, wrong for print.
 - Progressive JPEG and HEIC are refused, with a reason. A photograph's stored rotation is ignored.
 - **The photograph readers decode untrusted bytes with `Tainted.at()`**, as `lib/shroud/ttf.cap` does. When the implicit-flow work (#1109 to #1128) lands they will need auditing as decoders like that one.

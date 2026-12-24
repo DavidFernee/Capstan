@@ -36,6 +36,8 @@ export opaque struct Cloth {
     int rows_(){return self.rows;}
     bool closed(){return self.round;}
     // Mean length of a square, sixteenths of a millimetre: down the cloth, or across it.
+    // How fast its free points are going, mm/s, in the mean.
+    int pace(){int all=0;int n=0;for(int i=0;i<self.rows*self.cols;i+=1){if(self.free_[i]!=0){all+=m_len(self.speed(i));n+=1;}}return all/m_max(n,1);}
     int spacing(bool down){int n=0;int all=0;for(int i=0;i+1<self.rows;i+=1){for(int j=0;j+1<self.cols;j+=1){n+=1;if(down){all+=self.along[i*self.cols+j]/4096;}else{all+=self.across[i*self.cols+j]/4096;}}}return m_max(all/m_max(n,1),1);}
     void felt_by(Shape s,int i){s.feel(self.x[i*3],self.x[i*3+1],self.x[i*3+2],self.of.thick*256/100+512);}
     int wetness(int i){return self.wet[i];}
@@ -55,6 +57,8 @@ export opaque struct Cloth {
     // One hundredth of a second after another.
     void live(Weather w,Shape s,int hundredths){for(int k=0;k<hundredths;k+=1){self.breathe(w,s);if(self.time%100==0){self.water_(w,s,100);}}}
     void breathe(Weather w,Shape s){
+        // Collars, bands and lapels are held at every point: they only go where they are carried.
+        int loose=0;for(int i=0;i<self.points();i+=1){loose+=self.free_[i];}if(loose==0){s.go(STEPS);for(int k=0;k<self.x.len();k+=1){int a=self.from_[k];int b=self.to_[k];self.was[k]=a+(b-a)*(STEPS-1)/STEPS;self.x[k]=b;self.from_[k]=b;}self.time+=STEPS;return;}
         self.find_near(s);int first=0;
         for(int half=0;half<2;half+=1){self.air(w,s);for(int q=0;q<STEPS/2;q+=1){first+=1;s.go(first);self.fall(first);self.threads(half*5+q);self.touch(s);}}
         for(int i=0;i<self.points();i+=1){if(self.free_[i]==0){int o=i*3;for(int k=0;k<3;k+=1){self.from_[o+k]=self.to_[o+k];}}}self.time+=STEPS;
@@ -63,7 +67,7 @@ export opaque struct Cloth {
     void fall(int step_){
         List<int> x=self.x;List<int> was=self.was;List<int> push=self.push;List<int> fr=self.free_;List<int> a=self.from_;List<int> b=self.to_;int n=self.points();int keep=65536-40-self.ice/12;int top=self.lid*UNIT;
         for(int i=0;i<n;i+=1){int o=i*3;if(fr[i]==0){for(int k=o;k<o+3;k+=1){was[k]=x[k];x[k]=a[k]+(b[k]-a[k])*step_/STEPS;}continue;}
-            int vx=x[o]-was[o];int vy=x[o+1]-was[o+1];int vz=x[o+2]-was[o+2];was[o]=x[o];was[o+1]=x[o+1];was[o+2]=x[o+2];
+            int vx=x[o]-was[o];int vy=x[o+1]-was[o+1];int vz=x[o+2]-was[o+2];if(m_abs(vx)+m_abs(vy)+m_abs(vz)>QUICKEST){int l=(m_abs(vx)+m_abs(vy)+m_abs(vz))/1024;vx=vx/l*(QUICKEST/1024);vy=vy/l*(QUICKEST/1024);vz=vz/l*(QUICKEST/1024);}was[o]=x[o];was[o+1]=x[o+1];was[o+2]=x[o+2];
             int lose=keep-self.wet[i]/24;x[o]+=vx*lose/65536+push[o];x[o+1]=x[o+1]+vy*lose/65536+push[o+1]-643;x[o+2]=x[o+2]+vz*lose/65536+push[o+2];
             if(top>0&&x[o+1]>top){x[o+1]=top;}}
     }
@@ -175,12 +179,15 @@ export opaque struct Cloth {
     void cut(){
         int c=self.cols;int r=self.rows;for(int i=0;i<r;i+=1){for(int j=0;j<c;j+=1){int m=i*c+j;int k=j+1;if(k==c){k=0;}bool side=j+1<c||self.round;
             if(i+1<r){self.along[m]=self.apart(m,m+c);}if(side){self.across[m]=self.apart(m,i*c+k);}if(side&&i+1<r){self.skew1[m]=self.apart(m,i*c+c+k);self.skew2[m]=self.apart(i*c+k,m+c);}}}
+        // Nothing is cut shorter than a third of its neighbours: a thread of a millimetre among threads of fifteen would pull like a wire.
+        for(int d=0;d<2;d+=1){List<int> t=self.along;if(d==1){t=self.across;}int sum=0;int n=0;for(int m=0;m<c*r;m+=1){if(t[m]>0){sum+=t[m]/16;n+=1;}}int least=sum/m_max(n,1)*16/3;for(int m=0;m<c*r;m+=1){if(t[m]>0){t[m]=m_max(t[m],least);}}}
         int all=0;for(int m=0;m<c*(r-1);m+=1){int l=self.along[m]/UNIT;all+=l*l;}self.mesh=m_max(all/(c*(r-1)),1);
         for(int i=0;i<r;i+=1){for(int j=0;j<c;j+=1){int m=i*c+j;int l=self.along[m_min(i,r-2)*c+j]*10/UNIT;int k=j;if(!self.round){k=m_min(j,c-2);}int t=self.across[i*c+k]*10/UNIT;
             self.bend_down[m]=bends(l,self.of.stiff);self.bend_round[m]=bends(t,self.of.stiff_across);int up=self.along[m_max(i-1,0)*c+j]*10/UNIT;if(i==0){up=0;}if(i==r-1){l=0;}self.area[m]=m_max((l+up)/2*t/100,1);}}
     }
 }
 int ends(int i,int n){if(i==0||i==n-1){return 2;}return 1;}
+const int QUICKEST=20*UNIT;                      // a point of cloth goes no faster than about 20 metres a second, so a bad fit pulls itself straight and cannot fly apart
 const int AIR_FACE=1200;const int AIR_SKIN=30;   // how hard air pushes on a sheet square to it, and drags along it, thousandths of half rho v squared
 const int FALLING=6500;                          // mm/s: a raindrop two millimetres across
 // Softness in bending, sixteenths: L^4 / (9.81 c^3 dt^2), lengths in tenths of a millimetre.

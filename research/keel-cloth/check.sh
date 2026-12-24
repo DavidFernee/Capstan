@@ -1,12 +1,13 @@
 #!/bin/sh
 # Builds every program with the native Capstan compiler (no C compiler, no other language), runs the checks, and requires the compiler to
 # refuse each program in refused/ for the reason written on its first line. This script only starts Capstan programs.
-#   research/keel-cloth/check.sh          after `make native`, from anywhere; about eleven to fourteen minutes
+#   research/keel-cloth/check.sh          after `make native`, from anywhere; about ten to fifteen minutes
 set -eu
 cd "$(dirname "$0")/../.."; N=research/keel-cloth; mkdir -p "$N/build"
 . "$N/sources.sh"
 make_() { out=$1; shift; build/capstanc-native native --strict --release --root . --rt lib/native/rt.cap -o "$N/build/$out" "$@"; chmod 700 "$N/build/$out"; }
 for p in checks hello_cloth pictures film; do make_ $p $DRAWING "$N/programs/$p.cap"; done
+make_ uniforms $DRAWING $WORDS "$N/programs/uniforms.cap"
 "$N/build/checks"
 bad=0
 for f in "$N"/refused/*.cap; do

@@ -26,8 +26,9 @@ export struct Fabric {
     int weave;int pitch;                         // how it is made; hundredths of a millimetre from thread to thread
     int rgb;int weft;                            // colour of the threads along it and across it
     int gloss;int nap;                           // thousandths: shine of the thread, and fine hairs that catch light from behind
-    List<int> sett;int spot;int apart;Swatch? photo;               // stripes of a check: colour, then width in millimetres, over and over; and the face of a real cloth
+    List<int> sett;int spot;int apart;int camo;Swatch? photo;               // stripes of a check: colour, then width in millimetres, over and over; and the face of a real cloth
     Fabric dyed(int rgb){self.rgb=rgb;self.weft=rgb;self.sett=new List<int>();return self;}
+    Fabric camouflaged(int which){self.camo=which;return self;}
     Fabric spotted(int rgb,int mm){self.spot=rgb;self.apart=m_clamp(mm,4,400);return self;}                                  // spots so far apart, every other row moved half way along
     Fabric checked(List<int> sett){self.sett=sett;return self;}
     Fabric faced(Swatch s){self.photo=s;self.gloss=s.gloss;return self;}
@@ -35,7 +36,7 @@ export struct Fabric {
     int full(){return self.grams*self.holds*10;}  // the most water it holds, mg to the square metre
 }
 Fabric make_fabric(string name,int grams,int stiff,int stiff_across,int firm,int firm_across,int skew,int thick,int open){
-    return new Fabric{name:name,grams:grams,stiff:stiff,stiff_across:stiff_across,firm:firm,firm_across:firm_across,skew:skew,thick:thick,open:open,holds:100,sheds:0,wicks:100,grip:300,weave:PLAIN,pitch:40,rgb:0x8A8A84,weft:0x8A8A84,gloss:60,nap:100,sett:new List<int>(),spot:0,apart:0,photo:none};
+    return new Fabric{name:name,grams:grams,stiff:stiff,stiff_across:stiff_across,firm:firm,firm_across:firm_across,skew:skew,thick:thick,open:open,holds:100,sheds:0,wicks:100,grip:300,weave:PLAIN,pitch:40,rgb:0x8A8A84,weft:0x8A8A84,gloss:60,nap:100,sett:new List<int>(),spot:0,apart:0,camo:0,photo:none};
 }
 Fabric in_water(Fabric f,int holds,int sheds,int wicks,int grip){f.holds=holds;f.sheds=sheds;f.wicks=wicks;f.grip=grip;return f;}
 Fabric to_look_at(Fabric f,int weave,int pitch,int rgb,int weft,int gloss,int nap){f.weave=weave;f.pitch=pitch;f.rgb=rgb;f.weft=weft;f.gloss=gloss;f.nap=nap;return f;}
@@ -56,3 +57,12 @@ export Fabric canvas_duck(){return to_look_at(in_water(make_fabric("cotton duck"
 List<int> a_check(){List<int> t=new List<int>();put_stripe(t,0x24452F,26);put_stripe(t,0x15182A,14);put_stripe(t,0xB8322E,3);put_stripe(t,0x15182A,14);put_stripe(t,0x24452F,26);put_stripe(t,0xD9B23A,2);put_stripe(t,0x24452F,8);put_stripe(t,0xD9B23A,2);return t;}
 export void put_stripe(List<int> t,int rgb,int mm){t.push(rgb);t.push(m_max(mm,1));}
 export int stripe_at(List<int> t,int mm){int all=0;for(int i=1;i<t.len();i+=2){all+=t[i];}if(all<1){return 0;}int at_=mm%all;if(at_<0){at_+=all;}for(int i=0;i<t.len();i+=2){if(at_<t[i+1]){return t[i];}at_-=t[i+1];}return t[0];}
+// Camouflage of our own making, in lumps of three sizes drawn out sideways. It has the general colours of what each service wears and
+// is NOT the issued pattern of any of them: those belong to the Commonwealth and to their makers. A place on the cloth, sixteenths.
+export const int GREEN_BROWN=1;export const int BLUE_GREY=2;export const int SEA_GREY=3;
+export int camo_at(int which,int u,int v){
+    int a=smooth_lump(u/2,v,900)*5+smooth_lump(u/2+7000,v+3000,360)*3+smooth_lump(u+90000,v*2,120)*2;int b=smooth_lump(u/2+50000,v+20000,700)*5+smooth_lump(u/2+9000,v*2,200)*3+smooth_lump(u,v*2+70000,90)*2;int c=smooth_lump(u*2,v+130000,160);
+    int k=0;if(a>5900){k=1;}else if(a<3900){k=2;}if(b>6200){k=3;}if(b<3500){k=4;}if(c>800){k=5;}
+    if(which==BLUE_GREY){return six(k,0x6E7F94,0x3A4B66,0x93A0AE,0x55657C,0xA9B2BB,0x26344B);}if(which==SEA_GREY){return six(k,0x7C8482,0x4C5A5E,0x9AA09A,0x5F6E6C,0xA8AB9F,0x333F46);}return six(k,0x8A7F5C,0x565F3C,0xA79A74,0x6B5A40,0xB9AF8C,0x3E4029);
+}
+int six(int k,int a,int b,int c,int d,int e,int f){if(k==0){return a;}if(k==1){return b;}if(k==2){return c;}if(k==3){return d;}if(k==4){return e;}return f;}
