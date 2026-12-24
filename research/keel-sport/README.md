@@ -6,6 +6,8 @@ Grounds, grandstands, balls and players for field sports, beginning with Austral
 
 ![Grass at an ankle, standing, and from the stand](images/grass.png)
 
+![An invented ground, from the reverse camera and from the air](images/stadium.png)
+
 ![A drop punt and a mark, a moment at a time](images/motion.png)
 
 | Library | What it does |
