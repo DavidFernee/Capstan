@@ -159,6 +159,20 @@ int main(){
     t.close_to(seam_open(qn(3,1000),qn(150,1000),qn(25,10),q_int(12),q_int(18))*1000,qn(1717949,1000000),200,"what is left of a 3 mm seam between teak boards from 12% to 18%, mm");
     t.that(seam_open(qn(3,1000),qn(150,1000),q_int(5),q_int(15),q_int(30))==0&&seam_presses(qn(3,1000),qn(150,1000),q_int(5),q_int(15),q_int(30),q_int(400),qn(72,10))>0&&seam_presses(qn(20,1000),qn(150,1000),q_int(5),q_int(15),q_int(30),q_int(400),qn(72,10))==0,"soaked jarrah shuts a 3 mm seam and presses; a 20 mm one stays open and nothing presses");
     t.that(board_moves(Q_ONE,q_int(5),q_int(30),q_int(40))==0,"over 30% timber moves no more");
+    // How long. By Fick's series, worked in Python with 400 terms.
+    t.close_to(settles(qn(450,10000),SOAKING,q_int(3)),qn(4016614,10000000),300,"share of its swelling a board 45 mm deep has made in 3 days, against the series");
+    t.close_to(settles(qn(450,10000),SOAKING,q_int(30)),qn(9644462,10000000),300,"share of its swelling a board 45 mm deep has made in 30 days, against the series");
+    t.close_to(settles(qn(225,10000),IN_AIR,q_int(30)),qn(5403691,10000000),300,"share of its swelling a board 22.5 mm deep has made in 30 days, against the series");
+    t.close_to(settles(qn(75,10000),SOAKING,q_int(1)),qn(9809759,10000000),300,"share of its swelling a board 7.5 mm deep has made in 1 days, against the series");
+    t.close_to(settles_in(qn(450,10000),SOAKING,qn(90,100)),qn(200778,10000),300,"days for 90% of it, 45 mm deep");
+    t.close_to(settles_in(qn(450,10000),SOAKING,qn(25,100)),qn(11621,10000),300,"days for 25% of it, 45 mm deep");
+    t.close_to(settles_in(qn(225,10000),IN_AIR,qn(90,100)),qn(1104278,10000),300,"days for 90% of it, 22.5 mm deep");
+    int back=0;for(int i=1;i<100;i+=1){int d=settles_in(qn(45,1000),SOAKING,qn(i,100));back=q_max(back,q_abs(settles(qn(45,1000),SOAKING,d)-qn(i,100)));}t.that(back<qn(1,1000),"the one undoes the other at every per cent, to a thousandth");
+    // A eucalypt block open on two faces 15 mm apart was left a day under water, and its makers took that as soaked through.
+    t.that(settles(qn(75,10000),SOAKING,q_int(1))>qn(95,100),"a 15 mm block under water for a day is nearly done");
+    int shuts=seam_shuts_in(qn(3,1000),qn(150,1000),qn(74,10),air_damp(qn(65,100),q_int(15)),q_int(30),qn(45,1000),SOAKING);println($"NOTE: a 3 mm seam between jarrah planks 150 by 45 mm, sawn flat and wetted on one side, shuts in {q_to(shuts,10)} tenths of a day; the planks are nine tenths swollen in {q_to(settles_in(qn(45,1000),SOAKING,qn(9,10)),1)} days, and dry as far in air, open on both sides, in {q_to(settles_in(qn(225,10000),IN_AIR,qn(9,10)),1)}");
+    // Bearing under a bolt along the grain, against 137 tests of a Malaysian hardwood of 800 kg/m3 at 19% moisture: 42.21 MPa, https://jresm.org/wp-content/uploads/resm2023.864me0821.pdf . The rule is for 12%.
+    int under=bolt_along(gravity_of(q_int(800)));println($"NOTE: under a bolt along the grain Bitis timber bore 42.2 MPa, {q_to(under,10)/10} here, out by {off_by(under,qn(4221,100))/10000}%");
     t.close_to(damp_heat(0,q_int(20)),qn(1236711,1000),50,"specific heat of dry timber at 20 degrees, J/kg K");
     t.close_to(damp_heat(q_int(12),q_int(20)),qn(1620192,1000),50,"and at 12%");
     // Fastenings: the Handbook's formulas in millimetres, worked apart.
@@ -190,6 +204,7 @@ int main(){
         if(!sane(r.bears(a,b))||!sane(r.lasts(a,b))||!sane(al.bears(a,b))||!sane(al.lasts(a,b))||!sane(swing_worth(a,b,c))||!sane(life_used(a,b))||!sane(grows_by(a,b,c))||!sane(-grows_by(a,-b,c))||!sane(held_stress(a,b,c))||!sane(heat_through(a,b,c,a))||!sane(warms_by(a,b,c))||!sane(chill_cracks(a,b,c,Q_ONE/4))){mad+=1;}
         if(!sane(slant_strength(a,b,c))||!sane(twist_stress(a,b))||!sane(twist_breaks(a,b))||!sane(twist_turns(a,b,c,a))||!sane(shear_stiffness(a,Q_ONE/4))||!sane(joint_stress(a,b))||!sane(notch_stress(a,b,c))||!sane(bent_load(a))||!sane(bent_stays(a))){mad+=1;}
         if(!sane(nail_parts(a,b))||!sane(head_pulls(a,b))){mad+=1;}
+        if(!sane(settles(a,b,c))||!sane(settles_in(a,b,c))||!sane(seam_shuts_in(a,b,c,a,b,c,a))||settles(a,b,c)>Q_ONE){mad+=1;}
         if(!sane(struck_force(a,b,c))||!sane(struck_gives(a,b,c))||!sane(struck_lasts(a,b))||!sane(struck_from_above(a,b,c))||!sane(rope_holds(a,b,c))||!sane(tail_needed(a,b,c))||!sane(sound_runs(a,b))||!sane(rings_at(a,b,s,c,ON_TWO,2))||!sane(taut_rings(a,b,c))||!sane(floats_under(a,b))||!sane(rope_pulls(a,b,c,SISAL_BEND))||!sane(rope_work(a,b,c))||!sane(rope_catches(a,b,c,a,b,c))||!sane(rope_catches(a,b,c,Q_ONE/5,NYLON_BEND,c))||!sane(size_leaves(a))||!sane(slope_leaves(a))||!sane(knot_in_timber(a,b,true))||!sane(one_piece(a,b,k*777-i))||!sane(air_damp(a,b))||!sane(air_damp(a,-b))||(!sane(board_moves(a,b,q_int(12),c))&&!sane(-board_moves(a,b,q_int(12),c)))||!sane(seam_open(a,b,c,0,q_int(30)))||!sane(seam_presses(a,b,c,0,q_int(30),a,b))||!sane(damp_heat(a,b))||!sane(nail_draws(a,b,c))||!sane(drift_draws(a,b,c))||!sane(screw_draws(a,b,c))||!sane(coach_screw_draws(a,b,c))||!sane(nail_side(a))||!sane(bolt_across(a,b))||!sane(pin_bears(a,b,c,a,b,c))||!sane(pin_bears(a,b,a,c,Q_ONE/50,b))||!sane(bolt_bears(gravity_of(a),gravity_of(b),c,c,a,b,true))){mad+=1;}}}}
     t.that(mad==0,"every formula, with every argument from nought to a million, comes back between nought and FULL");
     return t.close();}

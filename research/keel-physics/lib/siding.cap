@@ -53,19 +53,25 @@ export struct Siding {
     List<int> pen;List<int> at_x;List<int> nx;List<int> ny;List<int> nz;List<int> k;List<int> f;                // working room, a number a strake
     List<int> strong;List<int> stiff;List<int> hard_;List<int> knot;                                            // for each bay of each strake: shares of the timber's average strength, stiffness and hardness; and how wide its knot is, m, or nought
     // For each bay, from sprung.cap: shares of stiffness and of bending in its three lines, the loads that part them, and how fast the plank rises off its frames. For each frame of each strake: how far its nails are drawn, m, and whether they have parted.
-    List<int> gives;List<int> bends;List<int> yield_1;List<int> yield_2;List<int> rises;List<int> drawn;List<bool> parted;List<int> from_;List<int> to_;Bay room;int each;int parts_at;int caulked;bool whole;
+    List<int> gives;List<int> bends;List<int> yield_1;List<int> yield_2;List<int> rises;List<int> drawn;List<bool> parted;List<bool> loose;bool pulled;List<int> from_;List<int> to_;Bay room;int each;int parts_at;int caulked;bool whole;
     // Another fastening: each bears so many newtons drawn out and stretches so far, m, before it parts. As she is built: copper nails.
     void fastened(int newtons,int metres_){self.each=newtons;self.parts_at=metres_;self.set_bays();}
     // What the nails of a strake hold at one frame: as many as its width asks, each at the most what it bears itself or what pulls its head through the plank.
     int held_at(int j,int x){int n=2;if(self.tall_at(j,x)>qn(150,1000)){n=3;}int wood_=q_int(820);if(self.wood(j).name=="Huon pine"){wood_=q_int(560);}return n*q_min(self.each,head_pulls(wood_,HEAD_));}
     void set_bays(){for(int j=0;j<ALL_;j+=1){for(int b=0;b<self.bays;b+=1){self.set_bay(j,b);}}}
     // The frames that hold a bay's plank, out from it on each side: up to the plank's ends, but for those whose nails have parted.
-    void set_bay(int j,int b){int o=j*self.bays+b;int row=j*(self.bays+1);int n=0;int a1=0;int a2=0;int a3=0;for(int i=b-1;i>=self.from_[o]&&n<3;i-=1){if(self.parted[row+i]){continue;}n+=1;if(n==1){a1=b-i;}if(n==2){a2=b-i;}if(n==3){a3=b-i;}}
-        self.room.left.reach(a1,a2,a3);n=0;a1=0;a2=0;a3=0;for(int i=b+2;i<=self.to_[o]&&n<3;i+=1){if(self.parted[row+i]){continue;}n+=1;if(n==1){a1=i-b-1;}if(n==2){a2=i-b-1;}if(n==3){a3=i-b-1;}}
+    void set_bay(int j,int b){int o=j*self.bays+b;int row=j*(self.bays+1);int n=0;int a1=0;int a2=0;int a3=0;for(int i=b-1;i>=self.from_[o]&&n<3;i-=1){if(self.loose[row+i]){continue;}n+=1;if(n==1){a1=b-i;}if(n==2){a2=b-i;}if(n==3){a3=b-i;}}
+        self.room.left.reach(a1,a2,a3);n=0;a1=0;a2=0;a3=0;for(int i=b+2;i<=self.to_[o]&&n<3;i+=1){if(self.loose[row+i]){continue;}n+=1;if(n==1){a1=i-b-1;}if(n==2){a2=i-b-1;}if(n==3){a3=i-b-1;}}
         self.room.right.reach(a1,a2,a3);self.room.work_out(self.held_at(j,b*BAY+BAY/2-qn(82,10)));
         for(int k=0;k<3;k+=1){self.gives[o*3+k]=self.room.gives[k];self.bends[o*3+k]=self.room.bends[k];}for(int k=0;k<4;k+=1){self.rises[o*4+k]=self.room.rises[k];}self.yield_1[o]=self.room.stretch;self.yield_2[o]=self.room.stretch_2;}
     // Draws the nails of a frame so far. If they part, the plank's other bays must do without them.
-    void draw_(int j,int frame,int far){if(frame<0||frame>self.bays){return;}int i=j*(self.bays+1)+frame;self.drawn[i]=q_max(self.drawn[i],far);if(far<=self.parts_at||self.parted[i]){return;}self.parted[i]=true;for(int b=f_most(frame-12,0);b<f_least(frame+12,self.bays);b+=1){self.set_bay(j,b);}}
+    void draw_(int j,int frame,int far){if(frame<0||frame>self.bays){return;}int i=j*(self.bays+1)+frame;self.drawn[i]=q_max(self.drawn[i],far);self.pulled=true;if(far<=self.parts_at||self.parted[i]){return;}self.parted[i]=true;self.let_go(j,frame);}
+    void let_go(int j,int frame){self.loose[j*(self.bays+1)+frame]=true;for(int b=f_most(frame-12,0);b<f_least(frame+12,self.bays);b+=1){self.set_bay(j,b);}}
+    // Nails do not go back in. Once she is off what pushed her, a plank can lift as far as its nails were drawn before they hold it again: if that is farther than it gives before it breaks, they are no more use to it. Drawn less, they are taken to hold as
+    // new, which is a little kind to her: until they bite the plank is up to an eighth softer.
+    void come_off(){if(!self.pulled){return;}self.pulled=false;for(int j=0;j<ALL_;j+=1){for(int i=0;i<=self.bays;i+=1){int n=j*(self.bays+1)+i;int far=self.drawn[n];if(far<=0||self.loose[n]){continue;}int b=f_least(i,self.bays-1);int o=j*self.bays+b;int x=b*BAY+BAY/2-qn(82,10);int wide=self.tall_at(j,x);Timber t=self.wood(j);
+        if(far>q_div(q_mul(breaks_at(t,wide,self.thick[j],BAY),self.strong[o]),q_mul(yields_by(t,wide,self.thick[j],BAY),self.stiff[o]))){self.let_go(j,i);}}}}
+    int loosened(){int n=0;for(int i=0;i<self.loose.len();i+=1){if(self.loose[i]){n+=1;}}return n;}
     // A plank broken in the middle of a bay and pushed in turns about the frames on either side, and its ends beyond rise twice as far as it went in, less what the nails bend them back.
     void lever(int j,int b,int in_){int o=j*self.bays+b;Timber t=self.wood(j);int x=b*BAY+BAY/2-qn(82,10);int k=q_mul(yields_by(t,self.tall_at(j,x),self.thick[j],BAY),self.stiff[o]);int bent=q_div(q_div(self.held_at(j,x),k),GIVE_K);
         for(int side_a=0;side_a<2;side_a+=1){for(int n=1;n<4;n+=1){int f=b-n;if(side_a==1){f=b+1+n;}if(f<self.from_[o]||f>self.to_[o]){break;}int up_=2*n*in_-bent*(2*n*n*n+n*n)/6;if(up_<=0){break;}self.draw_(j,f,up_);if(!self.parted[j*(self.bays+1)+f]){break;}}}}
@@ -132,7 +138,7 @@ export struct Siding {
         // The post as the ship has it, half a step on.
         int vx=f_over(b.vx,hz*2);int vy=f_over(b.vy,hz*2);int vz=f_over(b.vz,hz*2);b.inward(q_to_f(p.x)-b.x()-vx,q_to_f(p.y)-b.y()-vy,q_to_f(p.z)-b.z()-vz);int cx=f_to_q(b.h1);int cy=f_to_q(b.h2);int cz=f_to_q(b.h3)*self.side;
         int most=0;for(int j=0;j<ALL_;j+=1){self.f[j]=0;self.find(j,cx,cy,cz,p.ball,p.r);if(!p.ball&&self.height_at(j,self.at_x[j])>p.top){self.pen[j]=0;}if(self.pen[j]>0){self.ready(j);most=q_max(most,self.pen[j]);}}
-        if(most<=0){for(int i=0;i<p.was_x.len();i+=1){p.was_x[i]=NEVER;}p.load=0;p.pressed=0;return;}
+        if(most<=0){for(int i=0;i<p.was_x.len();i+=1){p.was_x[i]=NEVER;}if(p.pressed>0){self.come_off();}p.load=0;p.pressed=0;return;}
         // How far the post gives: the planks' push on it and its own push back must agree.
         int lo=0;int hi=most;for(int g=0;g<26;g+=1){int u=(lo+hi)/2;int all=0;for(int j=0;j<ALL_;j+=1){if(self.pen[j]<=u){continue;}int d=self.pen[j]-u-self.stays[j];if(d>0){all+=q_max(self.push_of(j,d)+self.seams(j,u),0);}}if(all>q_mul(p.stiff,u)){lo=u;}else{hi=u;}}
         int back=Q_ONE;if(most<p.pressed){back=GIVEN_BACK;}p.pressed=most;int total=0;
@@ -154,7 +160,7 @@ export struct Siding {
     // Nails past what they bear: how far they are drawn on each side of the bay. A rise of 1 is the plank's load over its stiffness and GIVE_K.
     void stretched(int j,int o,int bay,int f){int s=self.at_share[j];int k=q_div(q_mul(self.k[j],q_max(q_mul(s,s),qn(9,100))),self.gives[o*3]);int a=q_div(q_div(q_mul(q_min(f,self.load_2[j])-self.load_1[j],s),k),GIVE_K);int b=0;if(f>self.load_2[j]){b=q_div(q_div(q_mul(f-self.load_2[j],s),k),GIVE_K);}
         int left=q_mul(a,self.rises[o*4])+q_mul(b,self.rises[o*4+2]);int right=q_mul(a,self.rises[o*4+1])+q_mul(b,self.rises[o*4+3]);if(left>0){self.draw_(j,self.next_held(j,bay,-1),left);}if(right>0){self.draw_(j,self.next_held(j,bay+1,1),right);}}
-    int next_held(int j,int frame,int way){int i=frame+way;while(i>=0&&i<=self.bays&&self.parted[j*(self.bays+1)+i]){i+=way;}return i;}
+    int next_held(int j,int frame,int way){int i=frame+way;while(i>=0&&i<=self.bays&&self.loose[j*(self.bays+1)+i]){i+=way;}return i;}
     // Water through the seams that broken planks have opened under water, litres a second, with her as deep as sits says: 0.6 of the hole's area at the speed water falls from the surface to it. Once a plank stands half its thickness in, the caulking is
     // gone; past its whole thickness there is a hole as well. What comes through the break itself, and round sound planks whose nails are drawn, is left out.
     int lets_in(){int q=0;for(int j=0;j<ROWS_;j+=1){for(int b=0;b<self.bays;b+=1){int in_=self.into[j*self.bays+b];if(in_<=0){continue;}int deep=-self.height_at(j,b*BAY+BAY/2-qn(82,10))-self.sits;if(deep<=0){continue;}int fast=q_sqrt(q_mul(deep,qn(196133,10000)));
@@ -219,7 +225,7 @@ export Siding siding(Hull h,int side){
         // Where #1219's strakes() butts its planks, by the same dice, so that a mark lies on the plank that is drawn.
         List<int> e=new List<int>();int at_=0;int n=0;int sa=curve8(h.stem,l);int sb=curve8(h.post,l);e.push(qn(sa,1000));while(at_<10240){int to=at_+2600+dice(j*7+side*3+40,n)*900/1023;if(n==0){to=700+((j*3)%5)*560+dice(j,90)/6;}if(to>10240-900){to=10240;}e.push(qn(sa+(sb-sa)*to/10240,1000));at_=to;n+=1;}butts.push(e);}
     int bays=qn(164,10)/BAY+1;Siding s=new Siding{thick:thick,h:h,side:side,ey:ey,ez:ez,butts:butts,map:new List<int>(LONG*ALL_*ACROSS,0),dents:new List<int>(LONG*ALL_*ACROSS,0),rubbed:new List<int>(LONG*ALL_*ACROSS,0),rub_x:new List<int>(ALL_,NEVER),worst:new List<int>(ALL_*bays,0),broke:new List<bool>(ALL_*bays,false),into:new List<int>(ALL_*bays,0),bays:bays,pen:new List<int>(ALL_,0),at_x:new List<int>(ALL_,0),nx:new List<int>(ALL_,0),ny:new List<int>(ALL_,0),nz:new List<int>(ALL_,0),k:new List<int>(ALL_,0),f:new List<int>(ALL_,0),hardest:0,work:0,scored:0,cut_out:0,above:huon_pine(),below:jarrah(),sits:0,strong:new List<int>(ALL_*bays,Q_ONE),stiff:new List<int>(ALL_*bays,Q_ONE),hard_:new List<int>(ALL_*bays,Q_ONE),knot:new List<int>(ALL_*bays,0),
-        gives:new List<int>(ALL_*bays*3,Q_ONE),bends:new List<int>(ALL_*bays*3,Q_ONE),yield_1:new List<int>(ALL_*bays,NONE),yield_2:new List<int>(ALL_*bays,NONE),rises:new List<int>(ALL_*bays*4,0),drawn:new List<int>(ALL_*(bays+1),0),parted:new List<bool>(ALL_*(bays+1),false),
+        gives:new List<int>(ALL_*bays*3,Q_ONE),bends:new List<int>(ALL_*bays*3,Q_ONE),yield_1:new List<int>(ALL_*bays,NONE),yield_2:new List<int>(ALL_*bays,NONE),rises:new List<int>(ALL_*bays*4,0),drawn:new List<int>(ALL_*(bays+1),0),parted:new List<bool>(ALL_*(bays+1),false),loose:new List<bool>(ALL_*(bays+1),false),pulled:false,
         from_:new List<int>(ALL_*bays,0),to_:new List<int>(ALL_*bays,0),whole:false,room:bay_(),each:nail_parts(NAIL,NAIL_BEARS),parts_at:STRETCHES,caulked:q_mul(CAULKED*1000,q_mul(THICK,BAY)*1000),
         my:new List<int>(),mz:new List<int>(),uy_:new List<int>(),uz_:new List<int>(),wide_:new List<int>(),ox:new List<int>(),oy:new List<int>(),oz:new List<int>(),
         tall:new List<int>(ALL_,0),at_share:new List<int>(ALL_,Q_ONE),soft:new List<int>(ALL_,0),softer:new List<int>(ALL_,0),load_1:new List<int>(ALL_,NONE),load_2:new List<int>(ALL_,NONE),give_1:new List<int>(ALL_,NONE),give_2:new List<int>(ALL_,NONE),most_:new List<int>(ALL_,0),stays:new List<int>(ALL_,0)};

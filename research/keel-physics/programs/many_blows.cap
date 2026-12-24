@@ -1,0 +1,12 @@
+// The rock of many_ships.cap, struck four times over at the same place by 24 ships of different trees: do nails left loose by one blow matter to the next? Some minutes. Nothing here passes or fails.
+//   many_blows SPEED        in mm/s
+// forget: before each blow every nail that has not parted is made good again, as if it had never been drawn.
+struct Blows { int broken;int loose; }
+Blows blows(int which,int mm,int times,bool forget){Siding s=siding(hull_enterprize(),1);s.pick(which);
+    for(int k=0;k<times;k+=1){World w=world(1920);w.gravity(0,0,0);Rigid b=afloat();int _i=w.add(b);b.moving(-si(mm,1000),0,0);w.load();Post p=boulder(-qn(33,10),-qn(11,10),qn(215,100),qn(45,100),9);int clear=0;bool met=false;
+        if(forget){for(int i=0;i<s.loose.len();i+=1){s.loose[i]=s.parted[i];}s.set_bays();}
+        for(int i=0;i<24000&&clear<960;i+=1){s.sits=f_to_q(b.y());s.bear(b,p,1920);w.step();if(p.load>0){met=true;clear=0;}else if(met){clear+=1;}}}      // until she has been off it for half a second
+    return new Blows{broken:s.broken(),loose:s.loosened()};}
+int main(){List<Tainted> a=args(1,8,8);int v=0;if(a.len()==1){if(let n=validate_int(a[0])){v=n;}}if(v<100||v>1000){return 2;}
+    int one=0;int four=0;int b1=0;int b4=0;int n4=0;int l1=0;int l4=0;for(int i=0;i<24;i+=1){Blows x=blows(i,v,1,false);Blows y=blows(i,v,4,false);Blows z=blows(i,v,4,true);if(x.broken>0){one+=1;}if(y.broken>0){four+=1;}b1+=x.broken;b4+=y.broken;n4+=z.broken;l1+=x.loose;l4+=y.loose;}
+    println($"{v} mm/s: {one} of 24 ships break a plank at the first blow, {four} by the fourth; bays broken {b1} at the first and {b4} by the fourth, or {n4} if nails were made good between; loose nails at {l1} frames after the first and {l4} after the fourth");return 0;}

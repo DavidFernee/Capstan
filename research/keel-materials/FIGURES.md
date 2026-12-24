@@ -2,7 +2,7 @@
 
 Printed by `programs/figures.cap`; `check.sh` fails if this file and the library differ. Do not edit it by hand.
 
-117 materials: 1093 figures published, 397 ASSUMED, 1042 MISSING.
+117 materials: 1095 figures published, 396 ASSUMED, 1041 MISSING.
 
 ## jarrah, timber
 
@@ -516,11 +516,12 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 - dry, density: 930 kg/m3 (810 to 1050); ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
 - dry, stiffness: 300 MPa (100 to 500); ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
-- dry, strength in tension: 23 MPa (20 to 26); ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
+- dry, strength in tension: 20.77 MPa (16.58 to 24.96); Balancing Color Stability and Mechanical Performance in Sole Leather, 2026, table 3, cattle hide 2.0 to 2.4 mm thick in ten vegetable tannages, https://pmc.ncbi.nlm.nih.gov/articles/PMC13628627/
 - dry, fracture toughness: 4 MPa root m (3 to 5); ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
+- dry, stretch at breaking: 0.2911 (ratio) (0.2398 to 0.3425); Balancing Color Stability and Mechanical Performance in Sole Leather, 2026, table 3, cattle hide 2.0 to 2.4 mm thick in ten vegetable tannages, https://pmc.ncbi.nlm.nih.gov/articles/PMC13628627/
 - dry, thermal conductivity: 0.15 W/m K; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
 - dry, specific heat: 1500 J/kg K; The Engineering ToolBox, specific heats, https://www.engineeringtoolbox.com/specific-heat-capacity-d_391.html and https://www.engineeringtoolbox.com/specific-heat-solids-d_154.html (seen in a search extract)
-- dry, MISSING: Poisson's ratio, strength in shear, indentation hardness, stretch at breaking, thermal expansion
+- dry, MISSING: Poisson's ratio, strength in shear, indentation hardness, thermal expansion
 
 ## hemp rope, fibre
 

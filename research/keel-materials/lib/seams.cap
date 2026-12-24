@@ -5,7 +5,7 @@
 //   int g=seam_open(qn(3,1000),qn(150,1000),q_int(5),m,q_int(30));     what is left of a 3 mm seam then: nought, and it presses
 //
 // UNITS and RANGE as in load.cap; moisture in per cent of dry weight, shrinkage in per cent from green to 12%, as stuffs.cap has it under SHRINKS and SHRINKS_RADIAL. Nothing here allocates or stops the program.
-// These are for timber that has had time to settle: weeks for a plank in air, days or more in water. How fast it gets there is left out, and so is cupping. Boards move with the grain hardly at all.
+// These are for timber that has had time to settle: weeks for a plank in air, days or more in water. settles and settles_in say how long that is; cupping is left out. Boards move with the grain hardly at all.
 const int WETTEST=8053063680;                                              // 30: the moisture over which timber moves no more, when nothing better is known
 // Moisture of timber in still air: Wood Handbook, chapter 4, equation 4-5. humidity is a share of 1, counted as 0.98 at the most; degrees Celsius, -10 to 60. Its own table gives the same to 0.1.
 export int air_damp(int humidity,int celsius){int h=q_clamp(humidity,0,qn(98,100));int t=q_clamp(celsius,q_int(-10),q_int(60));int t2=q_mul(t,t);int w=q_int(349)+q_mul(t,qn(129,100))+q_mul(t2,qn(135,10000));int k=qn(805,1000)+q_mul(t,qn(736,1000000))-q_mul(t2,qn(273,100000000));
@@ -21,3 +21,16 @@ export int seam_open(int gap,int wide,int shrinks,int from,int to){return q_max(
 export int seam_presses(int gap,int wide,int shrinks,int from,int to,int stiff_across,int crush_across){int over=board_moves(wide,shrinks,from,to)-q_max(gap,0);if(over<=0){return 0;}return q_min(up(lg(stiff_across)+lg(over)-lg(wide)),q_max(crush_across,0));}
 // Specific heat of damp timber, J/kg K: chapter 4, equations 4-18 to 4-20. Good to 30% moisture, 7 to 60 degrees.
 export int damp_heat(int moisture,int celsius){int x=q_clamp(moisture,0,WETTEST);int k=q_clamp(celsius,0,q_int(100))+qn(27315,100);int dry_=qn(1031,10)+q_mul(k,qn(3867,1000));int extra=q_mul(x,q_mul(k,qn(236,1000))-qn(6191,100)-q_mul(x,qn(133,1000)));return q_div(dry_+q_mul(x,qn(418,10)),Q_ONE+x/100)+q_max(extra,0);}
+// HOW LONG. Water moves through timber by Fick's law: far slower than heat, as the square of the depth. deep is from the wet or drying face to the middle of a board open on both, or to the far side of one open on one, as a ship's plank is.
+// speed is the diffusion coefficient in millionths of mm2/s (10^-12 m2/s), taken the same however wet the timber is, though in spruce it was measured 60 times higher at 15% moisture than at 3; so an answer is good to a factor of two or three, no better.
+// Soaking: 0.96 and 1.02 x 10^-9 m2/s round the rings and across them, a eucalypt at 25 degrees, J. Korean Wood Sci. Technol. 47(5) 557, 2019, https://www.woodj.org/archive/view_article?pid=wood-47-5-557 .
+// In air: 4.5 x 10^-11, oak, Materials and Structures 50, 2017, https://link.springer.com/article/10.1617/s11527-017-1043-5 (seen in a search extract).
+export const int SOAKING=265751101440;export const int IN_AIR=12079595520;
+const int LN_DAY=3051236828;const int FIRST_=217585585;const int DIES=662337939;       // seconds in a day; the first term of Fick's series, 8 over pi squared (the second is a ninth of it and dies nine times as fast), and pi squared over 4 at which it dies away
+// The share of its whole change that a board has made after so many days.
+export int settles(int deep,int speed,int days){if(speed<=0||days<=0){return 0;}if(deep<=0){return Q_ONE;}int l=lg(speed)-2*MILLION+LN_DAY+lg(days)-2*lg(deep);int f=q_min(up(l),q_int(100));if(f<=Q_ONE/5){return up(LN_2+(l-LN_PI)/2);}return Q_ONE-q_mul(FIRST_,up(-q_mul(DIES,f)))-second_(f);}
+int second_(int f){return q_mul(FIRST_,up(-9*q_mul(DIES,f)))/9;}
+// Days until it has made that share of it; 0.999 at the most.
+export int settles_in(int deep,int speed,int share){int s=q_clamp(share,0,qn(999,1000));if(s<=0||deep<=0){return 0;}if(speed<=0){return FULL;}int l=LN_PI-LN_4+2*lg(s);if(s>qn(505,1000)){int f=q_div(lg(FIRST_)-lg(Q_ONE-s),DIES);for(int i=0;i<3;i+=1){f=q_div(lg(FIRST_)-lg(Q_ONE-s-second_(f)),DIES);}l=lg(f);}return up(l+2*lg(deep)-lg(speed)+2*MILLION-LN_DAY);}
+// Days until a seam shuts between boards wetted from one moisture to another; FULL if it never does. The boards are taken to swell as they take up water, which is so up to 30%.
+export int seam_shuts_in(int gap,int wide,int shrinks,int from,int to,int deep,int speed){int all=board_moves(wide,shrinks,from,to);if(gap<=0){return 0;}if(all<=gap){return FULL;}return settles_in(deep,speed,q_div(gap,all));}

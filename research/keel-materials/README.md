@@ -23,12 +23,12 @@ jarrah.sheet()                                                      // every fig
 
 ## Stage 2: the materials (`lib/stuffs.cap`, `lib/timbers.cap`, `lib/makings.cap`, `lib/origins.cap`)
 
-A hundred and seventeen: forty-two timbers; twenty metals; stone, brick, mortar, concrete, glass and ice; plastics, fibreglass, cork and rubbers; leather, cloth, seven ropes and six plant fibres; and six kinds of ground. [`FIGURES.md`](FIGURES.md) lists every figure, its source and what is missing: **1093 published, 397 ASSUMED, 1042 missing**.
+A hundred and seventeen: forty-two timbers; twenty metals; stone, brick, mortar, concrete, glass and ice; plastics, fibreglass, cork and rubbers; leather, cloth, seven ropes and six plant fibres; and six kinds of ground. [`FIGURES.md`](FIGURES.md) lists every figure, its source and what is missing: **1095 published, 396 ASSUMED, 1041 missing**.
 
 **What counts as published.** Only a figure whose page was opened for this work, or whose table was seen in a search engine's extract, which its source then says. Many of the metals' are of the second sort, from makers' and property sites. Figures believed to be in a standard or handbook that nobody opened are ASSUMED, name the book, and say "to be checked".
 
 - **Well sourced:** the timbers' density, bending, stiffness, crushing and hardness, green and dry (but Huon pine); the four rocks, measured by the US Bureau of Mines, with one standard deviation either side; glass; lead, and most of mild steel, bronze, copper and aluminium; concrete; friction angle and density of most ground; manila and hemp rope.
-- **Mostly assumed:** cast iron beyond strength and stiffness, brick but for its density and class, rubber's stiffness, leather, canvas and wool. Three papers were opened for leather and none gave a strength that could be read. Canvas now rests on one line of a Bureau of Standards table of 1924.
+- **Mostly assumed:** cast iron beyond strength and stiffness, brick but for its density and class, rubber's stiffness, leather but for its strength and stretch, canvas and wool. Canvas now rests on one line of a Bureau of Standards table of 1924.
 - **Mortar and brickwork** have strength only, at six months, from one study. Their density, stiffness and toughness are missing.
 - **One quarry is not another.** The basalt is Dresser basalt at 440 MPa, about as strong as rock gets. Melbourne's bluestone is a separate material here, lighter and weaker. The limestone is Salem, an Indiana building stone.
 - **For the buildings session.** `roofing_steel_stuff()` with `load.cap`'s `corrugated_shape` is corrugated iron as sold now; for old sheets use wrought iron or mild steel in the same shape. `cement_lime_brickwork_stuff()` was tested whole at Delft. Its density, 1,586 to 1,618 kg/m3, now stands in for walls in lime and in hydraulic lime, ASSUMED. `old_brick_stuff()` is the range for hand-made brick anywhere. Bluestone has its density and bending strength from Lara; its strength in compression is ASSUMED.
@@ -125,6 +125,7 @@ For Baltic pine it gives a Brinell number of 21 MPa; 19 is published, with a ran
 | | |
 |---|---|
 | Damp in the air, boards that move | `air_damp`, `board_moves`, `seam_open`, `seam_presses`; `damp_heat` |
+| How long | `settles`, `settles_in`, `seam_shuts_in`; `SOAKING`, `IN_AIR` |
 | Drawn out | `nail_draws`, `drift_draws`, `screw_draws`, `coach_screw_draws`; `WORKED_LOOSE`, `CLENCHED` |
 | Clenched right through | `nail_parts`, `head_pulls` |
 | Pushed sideways | `pin_bears`, `bolt_bears`, `nail_bears`; `bolt_along`, `bolt_across`, `nail_side` |
@@ -133,7 +134,8 @@ For Baltic pine it gives a Brinell number of 21 MPa; 19 is published, with a ran
 - **Shrinkage is published for 33 timbers,** round the rings and across them. Not for Huon pine, Baltic pine, hoop pine, red gum or ironbark.
 - **`air_damp` gives the Wood Handbook's own table** to a tenth of a per cent. Its nail, screw and bolt rules are fits to many tests, pulled soon after driving: a smooth nail in timber that has been wet and dried can keep only a quarter.
 - **`pin_bears` was written from memory,** because the copy of it was garbled. It agrees with the European code's form of the same rule in all six ways that a pin can fail.
-- **Left out:** how long a board takes to get wet, cupping, caulking, how wet timber creeps and lets go, and rust in the hole.
+- **How long it takes** goes by Fick's law, with one measured speed for a eucalypt under water and one for oak in air. A 3 mm seam between 150 by 45 mm jarrah planks, sawn flat and wetted on one side, shuts in 1.2 days. The planks are nine tenths swollen in 20 days, and take 110 to dry as far in air. The speed really rises with moisture and warmth and differs from timber to timber, so count on a factor of two or three and no better.
+- **Left out:** cupping, caulking, how wet timber creeps and lets go, and rust in the hole.
 
 ### Against real tests
 
@@ -147,6 +149,7 @@ None of these was used to make a rule. `more_checks.cap` prints them.
 | The same, `chars_deep`, Eurocode 5's two rates | 13% on average |
 | Hot glass in a blast of air, stress when it cracked, [Malou 2013](https://www.irsm.cas.cz/materialy/cs_content/2013/Malou_CS_2013_0000.pdf) | -8%, against the authors' own reckoning |
 | Smooth nails drawn from a Brazilian hardwood, [forty of each](https://hrcak.srce.hr/file/499161): `nail_draws` | +43% and +72% by its density in air; +14% and +37% by the specific gravity in the paper's text, which does not agree with it |
+| Bearing under a bolt, along the grain, in a Malaysian hardwood, [137 tests](https://jresm.org/wp-content/uploads/resm2023.864me0821.pdf): `bolt_along` | +30%; it was tested at 19% moisture and the rule is for 12% |
 | 6061 aluminium at 10 million swings | +5% |
 | Twelve steel bars turned until they broke, [Moore and Kommers 1921](https://www.ideals.illinois.edu/items/5148), given only the swing each steel rests at | 7% on average, 25% at worst |
 | Weights dropped to break sisal and nylon rope, [Newman and Wheeler 1945](https://nvlpubs.nist.gov/nistpubs/jres/35/jresv35n5p417_A1b.pdf): `rope_catches` | -16% to -31%: real rope takes more when it is sudden |
