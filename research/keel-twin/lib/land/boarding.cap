@@ -15,7 +15,7 @@ export struct Dial { List<int> l;                                               
 export struct Posed { Posture p;P3 at_;int turned;int door;List<int> j;P3 palm_l;P3 palm_r;P3 want_l;P3 want_r;bool grips_l;bool grips_r;P3 hip;P3 head;P3 foot_l;P3 foot_r;bool down_l;bool down_r;
     P3 out_(P3 q){int c=m_cos(self.turned&4095);int s=m_sin(self.turned&4095);return p_add(self.at_,(q.x*c-q.z*s)/16384,q.y,(q.x*s+q.z*c)/16384);}
 }
-export struct Boarding { string into;Footing v;Flap f;P3 door_a;P3 door_b;P3 lintel;bool shuts;Country g;Person who;Soup flesh;P3 at_;int long_;Track hip;Track chest;Track left;Track right;Track foot_l;Track foot_r;Dial turned;Dial door;Dial look;Dial nod;
+export struct Boarding { string into;Footing v;Flap f;P3 door_a;P3 door_b;P3 lintel;bool shuts;bool sits;Country g;Person who;Soup flesh;P3 at_;int long_;Track hip;Track chest;Track left;Track right;Track foot_l;Track foot_r;Dial turned;Dial door;Dial look;Dial nod;
     P3 local_(P3 w,int turned){int c=m_cos(turned&4095);int s=m_sin(turned&4095);P3 d=p_sub(w,self.at_);return p3((d.x*c+d.z*s)/16384,d.y,(d.z*c-d.x*s)/16384);}
     P3 place(Mark m,int door,P3 chest,int turned){
         if(m.on==DOOR){return self.v.placed(self.f.swung(m.p,door));}if(m.on==EARTH){int x=m.p.x-self.v.half;return p3(x,self.g.height(x,m.p.z)+m.p.y,m.p.z);}
@@ -39,3 +39,15 @@ export struct Boarding { string into;Footing v;Flap f;P3 door_a;P3 door_b;P3 lin
 P3 palm_(List<int> j,int a){P3 e=p3(j[a*3+3],j[a*3+4],j[a*3+5]);P3 w=p3(j[a*3+6],j[a*3+7],j[a*3+8]);P3 u=p_unit(p_sub(w,e));return p_add(w,u.x*PALM/16384,u.y*PALM/16384,u.z*PALM/16384);}
 export Track track_(){return new Track{l:new List<Mark>()};}
 export Dial dial_(string l){return new Dial{l:nums(l)};}
+// Walking: so many steps along x at one z, from t onwards, each foot planted where the surface is. under gives its height at a distance along the way.
+// Arms swing against the legs. Everything is left ready for the next thing at the time returned.
+export struct Way { List<int> x;List<int> y;int at_(int x){int i=0;while(i+2<self.x.len()&&self.x[i+1]>x){i+=1;}int w=self.x[i]-self.x[i+1];return self.y[i]+(self.y[i+1]-self.y[i])*m_clamp(self.x[i]-x,0,w)/m_max(w,1);} }
+export int walked(Track hip,Track chest,Track l,Track r,Track fl,Track fr,Way way,int from_x,int to_x,int z,int t0,int pace,int step){
+    int n=m_max((from_x-to_x+step/2)/step,1);int each=(from_x-to_x)/n;fl.to(t0,from_x,way.at_(from_x)+90,z+85,FREE,0);fr.to(t0,from_x,way.at_(from_x)+90,z-85,FREE,0);int t=t0;
+    for(int k=0;k<n;k+=1){int x=from_x-each*(k+1);if(k==n-1){x=to_x;}int stand=from_x-each*k;int side=1;Track f=fl;Track o=fr;if(k%2==1){f=fr;o=fl;side=-1;}int was=f.l[f.l.len()-1].p.x;
+        f.to(t+pace/10,was,way.at_(was)+90,z+85*side,FREE,0);f.to(t+pace,x,way.at_(x)+90,z+85*side,FREE,70);o.to(t+pace,stand,way.at_(stand)+90,z-85*side,FREE,0);
+        // hips pass over the standing foot half way through, a little higher there, and go on at an even speed
+        int mid=(stand+x)/2+each/4;for(int h=1;h<=4;h+=1){int hx=stand+each/2-each*h/4-each/2+each/2;int at_=t+pace*h/4;int up=way.at_(hx-60);int bob=0;if(h==2){bob=18;}hip.to(at_,hx,up+925+bob,z-10*side,FREE,0);chest.to(at_,hx-45,up+1375+bob,z-6*side,FREE,0);}int _mid=mid;
+        l.to(t+pace,-60+150*side,-485-12*side,245,HANGS,0);r.to(t+pace,-60-150*side,-485+12*side,-245,HANGS,0);t+=pace;}
+    // bring the other foot up
+    Track last=fr;int s2=-1;if(n%2==0){last=fl;s2=1;}int was=last.l[last.l.len()-1].p.x;last.to(t+pace/10,was,way.at_(was)+90,z+85*s2,FREE,0);last.to(t+pace,to_x,way.at_(to_x)+90,z+85*s2,FREE,50);hip.to(t+pace,to_x+4,way.at_(to_x)+945,z,FREE,0);chest.to(t+pace,to_x-10,way.at_(to_x)+1395,z,FREE,0);l.to(t+pace,-10,-470,240,HANGS,0);r.to(t+pace,-10,-470,-240,HANGS,0);return t+pace;}
