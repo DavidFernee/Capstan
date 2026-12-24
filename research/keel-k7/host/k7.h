@@ -12,7 +12,7 @@ enum { K7_OK=0, K7_E_FORMAT=-1, K7_E_BUDGET=-2, K7_E_HANDLE=-3, K7_E_RIGHTS=-4,
 enum { K7_R_UPLOAD=1, K7_R_TARGET=2, K7_R_SUBMIT=4, K7_R_READBACK=8, K7_R_FAULT=16, K7_R_ALL=31 };
 
 #define K7_MAX_PACK   (24u<<20)
-#define K7_MAX_MESH   32
+#define K7_MAX_MESH   48
 #define K7_MAX_VIEW   4
 #define K7_MAX_DRAW   72
 #define K7_MAX_SLOT   128

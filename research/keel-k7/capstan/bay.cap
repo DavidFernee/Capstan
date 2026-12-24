@@ -225,20 +225,19 @@ export void tower(Town t,int lat,int lon,int height,int hx,int hz,int wall,int s
     int e=east(lon);int n=north(lat);P3 c=at(e,n,0);c.y=ground_at(t,e,n)-1000;
     // The Hoddle Grid stands about 20 degrees off true north.
     int cs=m_cos(-228);int sn=m_sin(-228);int h=height*1000;int x=hx*1000;int z=hz*1000;
-    block(t.tall,0x6E716E,0x5A5C5A,FACADE,c,x+9000,22000,z+9000,cs,sn);
+    if(style==1||style==3){block(t.tall,0x6E716E,0x5A5C5A,FACADE,c,x+9000,22000,z+9000,cs,sn);}
     if(style==0){
-        block(t.tall,wall,0x6C6E6C,FACADE,c,x,h*96/100,z,cs,sn);block(t.tall,0x5C6062,0x4A4C4C,FACADE,c,x*6/10,h,z*6/10,cs,sn);
+        high_rise(t.tall,c,x,z,h,wall,m_abs(lat/100+lon/100),cs,sn);
     }else if(style==1){ // stepped crown and spire
         block(t.tall,wall,0x6C6E6C,FACADE,c,x,h*78/100,z,cs,sn);block(t.tall,wall,0x6C6E6C,FACADE,c,x*74/100,h*85/100,z*74/100,cs,sn);
         block(t.tall,wall,0x6C6E6C,FACADE,c,x*42/100,h*89/100,z*42/100,cs,sn);tube(t.tall,METAL,0xB9BDBA,p_add(c,0,h*88/100,0),p_add(c,0,h,0),1600,300,8,true);
     }else if(style==2){ // Eureka: gold crown over dark glass
-        block(t.tall,wall,0x6C6E6C,FACADE,c,x,h*88/100,z,cs,sn);block(t.tall,0xC79A34,0x9A7A2C,FACADE,c,x*92/100,h*97/100,z*88/100,cs,sn);block(t.tall,0x3E444A,0x4A4C4C,FACADE,c,x*45/100,h,z*45/100,cs,sn);
+        eureka(t.tall,c,cs,sn);
     }else if(style==3){ // twin blocks of unequal height
         P3 a=turn(c,-x*52/100,0,0,cs,sn);P3 b=turn(c,x*52/100,0,0,cs,sn);
         block(t.tall,wall,0x6C6E6C,FACADE,a,x*48/100,h,z,cs,sn);block(t.tall,wall,0x6C6E6C,FACADE,b,x*48/100,h*75/100,z,cs,sn);
     }else if(style==4){ // Australia 108: slim shaft, gold starburst two thirds up
-        block(t.tall,wall,0x6C6E6C,FACADE,c,x,h,z,cs,sn);P3 q=p_add(c,0,h*68/100,0);
-        block(t.tall,0xC9A24A,0x9A7A2C,FACADE,q,x+4200,9000,z+2600,cs,sn);
+        starburst_tower(t.tall,c,cs,sn);
     }
 }
 export void named(Town t){
@@ -279,6 +278,7 @@ export void district(Town t,int lat,int lon,int half_e,int half_n,int count,int 
         int wall=0x8E9294;if(k==1){wall=0xA49C8E;}if(k==2){wall=0x5D7182;}if(k==3){wall=0x7A6A5C;}if(k==4){wall=0xB3B1A9;}if(k==5){wall=0x46525C;}if(k==6){wall=0x8C9FAB;}
         P3 c=at(e,n,0);c.y=ground_at(t,e,n)-1500;
         int hx=9000+dice(seed+8,i)*12;int hz=9000+dice(seed+9,i)*12;
+        if(h>84){high_rise(t.tall,c,hx,hz,h*1000+1500,wall,dice(seed+10,i),cs,sn);continue;}
         block(t.tall,wall,0x74736E,FACADE,c,hx,h*1000+1500,hz,cs,sn);
         if(h>45){block(t.tall,0x6A6C6C,0x55585A,MASONRY,p_add(c,0,h*1000,0),hx*45/100,5500,hz*45/100,cs,sn);}
     }

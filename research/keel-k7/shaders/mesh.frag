@@ -281,7 +281,7 @@ void main(){
     float room=h12(floor(in_/vec2(bay*2.,3.6)+id*7.));float blind=step(.62-r*.62,f.y)*step(.60,r);
     vec3 inside=mix(vec3(.010,.012,.014),vec3(.075,.066,.052),room*room)*(1.+1.4*smoothstep(1.,1.6,in_.y));inside=mix(inside,vec3(.17,.165,.15),blind*.6*far);
     float lit=step(.93,h12(id+91.))*far;inside+=vec3(.42,.31,.17)*lit*(1.-blind);
-    alb=mix(alb,inside,glass);rough=mix(.70,.07,glass*far+glass*(1.-far)*.8);
+    alb=mix(alb,inside,glass);rough=mix(.70,mix(.36,.07,far),glass); // panes a long way off, each hung a little differently, do not make one mirror
     // No two panes hang quite true: the sky breaks up from one to the next.
     vec2 tilt=(vec2(h12(id+3.),h12(id+17.))-.5)*.030*far*glass;N=normalize(N+vec3(t.x,0.,t.y)*tilt.x+vec3(0,1,0)*tilt.y);
   }else if(vM==13){

@@ -35,7 +35,7 @@ void lc_hull(Soup s,Soup d){
         int g=group(s);int g2=group(s);int g3=group(s);int g4=group(s);int g5=group(s);int g6=group(d);
         for(int i=0;i<n;i+=1){int x0=lc_x(i,n);int x1=lc_x(i+1,n);int mid=(x0+x1)/2;int t0=lc_edge(x0,mid);int t1=lc_edge(x1,mid);
             for(int l=0;l<9;l+=1){int a0=lc_level(t0,l);int a1=lc_level(t1,l);int b0=lc_level(t0,l+1);int b1=lc_level(t1,l+1);int rgb=NAVY;int gg=g;if(l>=5){rgb=INK;gg=g2;}if(l==6){rgb=WHITE_;gg=g3;}if(l>=7){rgb=0x5A1E18;gg=g4;}
-                lc_quad(s,gg,PAINT,rgb,lc_side(x0,a0,side,0),lc_side(x1,a1,side,0),lc_side(x1,b1,side,0),lc_side(x0,b0,side,0),side);}
+                lc_quad(s,gg,SHIP_STEEL,rgb,lc_side(x0,a0,side,0),lc_side(x1,a1,side,0),lc_side(x1,b1,side,0),lc_side(x0,b0,side,0),side);}
             // Inside the bulwark, a hand's breadth in from the plating, and the deck within it.
             int f0=lc_floor(x0);int f1=lc_floor(x1);lc_quad(s,g5,PAINT,CREAM,lc_side(x1,t1,side,90),lc_side(x0,t0,side,90),lc_side(x0,m_min(f0,f1)-30,side,90),lc_side(x1,m_min(f0,f1)-30,side,90),side);
             // Posts where the plating ends at a gate.
@@ -59,7 +59,11 @@ void lc_bar(Soup s,List<P3> p,int rgb,int rx,int rz){int m=12;int g=group(s);for
 int lc_floor(int x){if(x< -10900||x>15200){return LC_FORE;}return LC_MAIN;}
 int lc_level(int t,int l){if(l==0){return t;}if(l<=5){return t-(t-1500)*l/5;}if(l==6){return 200;}if(l==7){return 130;}if(l==8){return -350;}return -1100;}
 // A quad that faces outwards on either side.
-void lc_quad(Soup s,int g,int mat,int rgb,P3 a,P3 b,P3 c,P3 d,int side){if(side>0){quad(s,g,mat,rgb,a,d,c,b,0,0,99,99);}else{quad(s,g,mat,rgb,a,b,c,d,0,0,99,99);}}
+void lc_quad(Soup s,int g,int mat,int rgb,P3 a,P3 b,P3 c,P3 d,int side){
+    // Her sides are plates, so their places are written on them for the material to find: along her, and up.
+    if(mat==SHIP_STEEL){int l=LC_HALF+600;P3 e=b;P3 f=d;if(side>0){e=d;f=b;}
+        tri(s,g,mat,rgb,a,(a.x+l)/10,a.y/10+500,e,(e.x+l)/10,e.y/10+500,c,(c.x+l)/10,c.y/10+500);tri(s,g,mat,rgb,a,(a.x+l)/10,a.y/10+500,c,(c.x+l)/10,c.y/10+500,f,(f.x+l)/10,f.y/10+500);return;}
+    if(side>0){quad(s,g,mat,rgb,a,d,c,b,0,0,99,99);}else{quad(s,g,mat,rgb,a,b,c,d,0,0,99,99);}}
 // ---- houses: walls with real openings ----
 // One length of wall from a to b, y0 to y1, 60 mm thick, with one opening in it: half width hw, from w0 to w1, its corners
 // rounded, in a frame of its own. glaze: 0 left open, 1 dark glass set back in it, 2 no opening.
@@ -114,6 +118,10 @@ void lc_end(Soup s,Soup f,int dir,int x,int back,bool visor){
     // Seven windows across a front that curves a little in plan.
     int n=7;for(int i=0;i<=n;i+=1){int z=(2*i-n)*w/n;int in_=nose*(z*1000/w)/1000*(z*1000/w)/1000;p.push(p3(x-dir*in_,0,z));}
     for(int i=0;i<n;i+=1){P3 a=p[i];P3 b=p[i+1];if(dir>0){a=p[i+1];b=p[i];}int hw=m_len(p_sub(b,a))/2-150;lc_wall(s,b,a,y0,y1,0,hw,5700,6560,WHITE_,1);}
+    // Below them the front is panelled: a cover strip at each joint, a moulding under the sills, and a grab rail.
+    for(int i=0;i<=n;i+=1){box(f,PAINT,WHITE_,p3(p[i].x+dir*14,(y0+5560)/2+60,p[i].z),16,(5560-y0)/2-90,34);if(i<n){P3 m=p_mix(p[i],p[i+1],1,2);box(f,PAINT,0xD9D8D0,p3(m.x+dir*10,(y0+5560)/2+60,m.z),10,(5560-y0)/2-260,m_abs(p[i+1].z-p[i].z)/2-170);
+        P3 h0=p3(p[i].x+dir*110,5230,p[i].z*98/100);P3 h1=p3(p[i+1].x+dir*110,5230,p[i+1].z*98/100);tube(f,METAL,0xB9BDBB,h0,h1,17,17,10,true);tube(f,METAL,0xB9BDBB,h0,p3(p[i].x,5230,h0.z),13,13,8,false);}}
+    {List<P3> q=new List<P3>();for(int i=0;i<=n;i+=1){q.push(p3(p[i].x+dir*18,5590,p[i].z*1005/1000));}sweep(f,TIMBER,VARNISH,q,36,60);}
     for(int side=-1;side<=1;side+=2){int xs=x-dir*nose;int len=m_abs(back-xs);int m=2;if(len>4400){m=3;}for(int i=0;i<m;i+=1){int xa=xs+(back-xs)*i/m;int xb=xs+(back-xs)*(i+1)/m;P3 a=p3(xa,0,side*(lc_half_at(xa)-120));P3 b=p3(xb,0,side*(lc_half_at(xb)-120));bool flip=(side>0)==(dir<0);if(flip){P3 q=a;a=b;b=q;}lc_wall(s,b,a,y0,y1,0,330,5700,6560,WHITE_,1);}
         // The bulkhead that closes it towards the side deck, with a door in it.
         int hz=(lc_half_at(back)-120+LC_HOUSE)/2;int hw=(lc_half_at(back)-120-LC_HOUSE)/2;box(s,PAINT,CREAM,p3(back,(y0+y1)/2,side*hz),30,(y1-y0)/2,hw);}
