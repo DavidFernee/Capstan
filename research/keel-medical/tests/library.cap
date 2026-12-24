@@ -800,3 +800,20 @@ test "two visits of one spot are drawn in one frame, so that growth shows" {
         if(let bad=side_by_side(s,0,9,180,healthy_blood(),300)){assert(bad.across<0);}
     } else {assert(false);}
 }
+test "a patch carries a scale, in whole millimetres, lying on the skin and clear of the spot" {
+    Lesion l=plain_spot(80,180,3);
+    int across=280;
+    Patch bare=patch_of(l,across,300);int was=bare.parts.len();
+    Patch q=ruled(patch_of(l,across,300),across);
+    assert(q.parts.len()==was+1);                                              // the strip, and nothing else added
+    Solid rule=q.parts[q.parts.len()-1];List<int> b=span_(rule);               // span_ answers in millimetres
+    int len=b[3]-b[0];
+    assert(len>=3&&len<=across*6/100);                                         // whole millimetres, at least three, inside the skin
+    // It lies on the skin rather than floating: a strip held above would throw a shadow over the thing it measures.
+    assert(b[4]<=1);
+    // And it is off to one side, clear of the spot in the middle.
+    assert(b[2]>l.wide/20||b[5]< -(l.wide/20));
+    // Too small a piece of skin gets no scale at all, rather than one too short to count.
+    Patch tiny=ruled(patch_of(plain_spot(8,180,3),40,300),40);
+    assert(tiny.parts.len()==patch_of(plain_spot(8,180,3),40,300).parts.len());
+}

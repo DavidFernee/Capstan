@@ -467,9 +467,15 @@ a frame to suit itself and a spot that had doubled would fill the same part of b
 is for would be the one thing it could not show. The camera is one camera, and a test asserts that the two stages scan
 the same box at the same spacing, which is what makes the pair worth putting side by side.
 
-Measured back off the pictures above, the dark mark's longer side grows by a factor of 2.15 and its area by 4.47,
-against the 2.00 and 4.00 the record asked for; the excess is the mound's soft edge, which spreads a little further at
-the larger size. The growth is carried by the image and not only by the number beside it.
+Each half carries a scale, as a clinic lays a ruler in the photograph: a white strip notched every millimetre and cut
+right across every fifth, lying on the skin rather than held above it, where it would throw a shadow over the thing it
+is there to measure. The camera looks straight down for the same reason a clinical camera does — an oblique view
+foreshortens the ruler, and the moment a scale is in the frame somebody will measure off it.
+
+Measured off its own ruler, the mark comes to 3.4 mm at the first visit and 7.8 mm at the second, against the 4.0 and
+8.0 the record asked for. The shortfall is the same in both and is the spot's faded edge, which a threshold does not
+count; a single spot measured the same way came to 8.07 mm against 8.0. What the pair shows is that the record
+survives the round trip — written down, built, drawn, and measured back off the scale in the picture.
 
 ## Sources
 

@@ -60,6 +60,26 @@ export Camera patch_camera(int across,int turn,int lean){
     return new Camera{x:-(((away*c)>>16)*up)>>16,y:(away*over)>>16,z:(((away*s)>>16)*up)>>16,tx:0,ty:0,tz:0,tall:wide*11/20,wide:0};
 }
 
+// A scale laid on the skin beside the spot, as a clinic lays a ruler in the photograph. A white strip notched every
+// millimetre, with the notch cut right through every fifth one, so a reader can count without being told the width of
+// the frame. Lengths here are tenths of a millimetre, so a millimetre is ten.
+// It is drawn on the skin, not floating: anything above the skin would cast a shadow across the spot it is there to
+// measure.
+export Patch ruled(Patch q,int across){
+    int mm=across*6/10/10;if(mm>12){mm=12;}if(mm<3){return q;}                // a whole number of millimetres that fits
+    int len=mm*10;int x0=-len/2;int zr=across*36/100;int up=3;
+    Solid rule=solid(912,COTTON);
+    rule.slab(spot(0,up,zr),spot(len/2,up,14),0,0,0,0,3);
+    rule.hollow();
+    for(int i=1;i<mm;i+=1){                                                   // a notch at every millimetre
+        int deep=7;if(i%5==0){deep=18;}                                       // and right across the strip at every fifth
+        rule.slab(spot(x0+i*10,up,zr+14-deep/2),spot(1,up*2,deep/2),0,0,0,0,0);
+    }
+    rule.build();
+    q.parts.push(rule);
+    return q;
+}
+
 // ---- the same spot at two visits, in one frame ----
 // Most melanomas found on monitoring never grow a feature of their own: they are caught by holding one image against
 // another. What follows draws the record, not the person. It is two pictures of what was written down at two visits,
@@ -86,9 +106,10 @@ export Compared? side_by_side(Spotted s,int a,int b,int dark,Blood blood,int mel
     if(let first=lesion_at(s,a,dark)){
         if(let second=lesion_at(s,b,dark)){
             int across=fx_clamp(fx_max(first.long_,second.long_)*7/2,120,WIDEST*4);
-            return new Compared{then_:patch_stage(patch_of(first,across,melanin),across,blood,melanin),
-                now_:patch_stage(patch_of(second,across,melanin),across,blood,melanin),
-                eye:patch_camera(across,12000,14000),across:across,long_then:first.long_,long_now:second.long_};
+            // Both halves carry the same scale, so the pair says what it is to scale rather than asking to be trusted.
+            return new Compared{then_:patch_stage(ruled(patch_of(first,across,melanin),across),across,blood,melanin),
+                now_:patch_stage(ruled(patch_of(second,across,melanin),across),across,blood,melanin),
+                eye:patch_camera(across,0,16000),across:across,long_then:first.long_,long_now:second.long_};
         }
     }
     return none;
