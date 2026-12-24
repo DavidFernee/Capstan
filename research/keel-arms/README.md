@@ -42,7 +42,7 @@ Smoke is a cloud of puffs with noise in them, and light is followed through it, 
 
 ## How a picture is made
 
-`lib/bench.cap` follows light from the eye. The lens has a width, so what is nearer or farther than the piece is out of focus, and the shutter stays open for three moments two milliseconds apart, so what moves is smeared. A wavelet filter then takes the grain out, stopping at edges of shape, facing and brightness, with smoke treated separately. At six looks to a point it comes 38% nearer to a long exposure than the bare film, and keeps the light within 0.4%.
+`lib/bench.cap` follows light from the eye. The lens has a width, so what is nearer or farther than the piece is out of focus, and the shutter stays open for three moments two milliseconds apart, so what moves is smeared. A wavelet filter then takes the grain out, stopping at edges of shape, facing and brightness, with smoke treated separately. At six looks to a point it comes 44% nearer to a long exposure than the bare film, and keeps the light within 0.7%.
 
 ## For other sessions
 
@@ -62,5 +62,5 @@ Smoke is a cloud of puffs with noise in them, and light is followed through it, 
 - That the garrison's machine guns were MG 08s is supposed.
 - The 18-pounder is the 13-pounder with a longer, thicker barrel and springs. Its carriage differed in ways not drawn.
 - Older Ottoman rifles, British howitzers, grenades and aircraft are not here.
-- **Pictures** are drawn and cleaned by Capstan. ffmpeg joined the films and steadied what flicker was left between frames, and the picture sheets were put together outside Capstan. The filter can blur fine wear and leave edges rough where it has few looks.
+- **Pictures** are drawn and cleaned by Capstan. ffmpeg joined the films and steadied what flicker was left between frames, and the picture sheets were put together outside Capstan. The filter can blur fine wear.
 - Not live: half a minute to over a minute for a small film frame. Not in CI, nothing proved in HOL, and the full suite and the C back end were not run.
