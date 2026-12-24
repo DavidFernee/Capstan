@@ -598,7 +598,20 @@ The wood follows the damp of the air. Rain on it makes it [1.8 times as wet](htt
 
 **Against another rule, in Melbourne:** [CSIRO's](https://fwpa.com.au/wp-content/uploads/2013/04/ManualNo12-EqsTimberLife.pdf), made from Australian joints, has rot showing after 5.4 years in the least lasting timbers, two pieces laid flat together. This says 6.4 for spruce.
 
-**A single board in the open** is made too wet: 14 days in 100 at 25% in Hannover, by a separate working, where 5 were measured for spruce.
+**Against timber in real weather, month by month.** In [Madrid](https://materconstrucc.revistas.csic.es/index.php/materconstrucc/article/download/2316/3120?inline=1) the moisture of a pine post and a beam was logged for three years, with the rain, warmth and damp of each month. Nothing here was set by it. How far out this is on average, in per cent of moisture, over 35 of those months:
+
+| Timber | Taken as | Out by |
+|---|---|---|
+| Post under the eaves, out of the rain | following the air at once | 1.4 |
+| | following it slowly, 15 mm in | 1.1 |
+| Beam in the rain | a thin board | 5.7 |
+| | a joint that holds water | 3.4 |
+
+So timber that stays out of the rain is told well, and a thick beam in the rain is better taken as a joint than as a board: as a board it is made far too dry. A thin deck board in Hannover goes the other way: 14 days in 100 at 25% here, by a separate working, where 5 were measured for spruce.
+
+**Thick timber follows the air slowly.** `follows_air` says how much of the way it goes in a day, for a place so many metres in: 42 days for two thirds of the way at 20 mm, and three years at 100 mm. Put it in a nook's `slow`. How deep Madrid's gauges sat was not found: from 10 to 20 mm in the match is nearer than with no lag, and at the middle of the post, 35 mm, it is further off.
+
+**The ends of timbers** were held against a [bridge guide](https://puentesmodulares.cl/wp-content/uploads/2019/10/5-Durable-Timber-Bridges-Pousette-A.-et-al-Aalto-University-James-Waker-USA.-2017-1.pdf) whose figures come from joints measured for two years: 1.5 times the rot of a plain board with some air at the end, 2.0 with none. This gives 1.7 on average over the four towns, but from 1.3 in Bergen to 2.4 in Hannover. No daily moisture of a timber's end was found to hold it against.
 
 **What it is for:** showing which of two places in a ship rots first, and what a leak or shutting a space up does. Spruce in Melbourne's weather:
 
@@ -612,10 +625,10 @@ The wood follows the damp of the air. Rain on it makes it [1.8 times as wet](htt
 | The same leak, drying twice as fast | 19% | 43 | 21 |
 | The same leak, shut in and drying half as fast | 37% | 333 | 1.8 |
 
-Larch would take 3.1 times as long and oak 5.9. The drying for the ends of timbers is the joints paper's, and was not held against any wet days. Eight different lots of made weather give 3.5 to 4.3 years for the leaking seam. The order fits where the US Forest Service says boats [rot most readily](https://research.fs.usda.gov/download/treesearch/7140.pdf): frame heads, stems and transoms, which rain reaches from above (seen in a search extract).
+Larch would take 3.1 times as long and oak 5.9. The drying for the ends of timbers is the joints paper's. Eight different lots of made weather give 3.5 to 4.3 years for the leaking seam. The order fits where the US Forest Service says boats [rot most readily](https://research.fs.usda.gov/download/treesearch/7140.pdf): frame heads, stems and transoms, which rain reaches from above (seen in a search extract).
 
 - **ASSUMED:** the air inside a ship is as warm and damp as outside; half the leak is half the wet; wood dries evenly after rain; the damp at 9 in the morning does for the day; the four towns' boards were five years out.
-- **Not measured in any ship.** How fast a closed space dries is a number to give it (`dries`); half and twice are what-ifs. No figures were found for moisture in a ship's frames month by month.
+- **Not measured in any ship.** How fast a closed space dries is a number to give it (`dries`); half and twice are what-ifs. No figures were found for moisture in a ship's frames month by month. The US Forest Service has measured some in *Wapama* and *USS Constitution*, but those reports could not be read here.
 - **Crude weather:** wet days come by chance and do not run together as real ones do, and wet and fine days are as damp and as warm as each other. The three Scandinavian towns' damp comes out of a model and looks high, which helps this rule there.
 - **Left out:** salt, which slows rot, and was once [packed between frames](https://archive.org/stream/CAT10507885/CAT10507885_djvu.txt) for it: no measured effect was found. Also sea water washing the deck, sweating on cold planks, paint, and rot spreading from piece to piece.
 - **Not for deciding whether a real deck or frame is sound.**

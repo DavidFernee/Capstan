@@ -13,21 +13,24 @@ export const int JOINT_DRIES=18790482;                                          
 // How fast two layers of boards dry where they touch is not the same for every timber. These two are SET so that, in Hannover's weather, the wood is 25% wet or more on as many days as was measured there over 1,156 days: 67 in 100 for spruce and 95 for the sapwood of Scots pine
 // (Forests 14, 1460, 2023, table 1, https://www.mdpi.com/1999-4907/14/7/1460). Set by the wet days alone, never by the rot. They go with FLAT_JOINT.
 export const int SPRUCE_LAYERS=11381663;export const int PINE_SAP_LAYERS=6549825;      // 0.0424 and 0.0244 a day
-const int WETS_=214748365;                                                      // 0.8
+const int INTO_DAYS=3293678447;const int WETS_=214748365;                                                      // 0.8
 // As wet as wood can be, by its specific gravity: every hollow in it full. Wood Handbook, chapter 4, equation 4-1.
 export int fills_up(int gravity){int g=q_clamp(gravity,qn(5,100),qn(154,100));return 100*q_div(qn(154,100)-g,q_mul(qn(154,100),g));}
 export struct Nook { int adds;int dries;int most;                               // points a wet day adds; the share a dry day takes; the most it can hold
     bool open;                                                                  // whether rain falls on the wood itself, or only gets in
     int leaks;                                                                  // how much of the wet gets to it, 0 to 1: ASSUMED to count in proportion
+    int slow;int wood;                                                          // how much of the way to what the air calls for the wood goes in a day, 1 if thin, from follows_air; and where it has got to
     int holds;int wetted;int fades;int wet_days;                                // what the joint holds; how much wetter rain has made the wood, as a share; how much of that goes in a day; days it has rained on end
     int moist;int dose;int days;int rotting;                                    // today's moisture; the rot so far, in days; how many days it has been, and on how many of them rot could grow
     void day(int rain,int humidity,int celsius){int r=q_max(rain,0);
         if(r>=q_int(4)){self.wet_days=q_min(self.wet_days+1,1000000);self.wetted=WETS_;self.fades=q_div(WETS_,qn(5*self.wet_days,2));}else{self.wetted=q_max(self.wetted-self.fades,0);self.wet_days=0;}
         if(r>q_int(2)){self.holds+=q_mul(q_clamp(self.adds,0,q_int(100)),q_clamp(self.leaks,0,Q_ONE));}else{if(r<Q_ONE/2){int warm=q_clamp(2*q_clamp(celsius,0,q_int(60))/45+Q_ONE/3,Q_ONE/3,Q_ONE);self.holds-=q_mul(self.holds,q_mul(warm,q_clamp(self.dries,0,Q_ONE)));}}
-        self.holds=q_clamp(self.holds,0,self.most);int wood=air_damp(humidity,celsius);if(self.open){wood+=q_mul(wood,self.wetted);}
+        self.holds=q_clamp(self.holds,0,self.most);int air=air_damp(humidity,celsius);if(self.days<=0){self.wood=air;}else{self.wood+=q_mul(air-self.wood,q_clamp(self.slow,0,Q_ONE));}int wood=self.wood;if(self.open){wood+=q_mul(wood,self.wetted);}
         self.moist=q_min(wood+self.holds,self.most);int d=rot_day(self.moist,celsius);self.dose+=d;self.days+=1;if(d>0){self.rotting+=1;}}
 }
-export Nook new_nook(int adds,int dries,int gravity){return new Nook{adds:adds,dries:dries,most:fills_up(gravity),open:false,leaks:Q_ONE,holds:0,wetted:0,fades:0,wet_days:0,moist:0,dose:0,days:0,rotting:0};}
+// THICK TIMBER follows the air slowly. For a place so many metres in from the nearest face, how much of the way it goes in a day: the first term of Fick's law, as settles in seams.cap has it, with that file's IN_AIR. At 20 mm in it takes 42 days to go two thirds of the way; at 100 mm, three years. For slow.
+export int follows_air(int deep){if(deep<=0){return Q_ONE;}int x=q_min(up(lg(IN_AIR)-2*MILLION+INTO_DAYS-2*lg(deep)),q_int(20));if(x<Q_ONE/10){return x-q_mul(x,x-q_mul(x,x)/3)/2;}return Q_ONE-up(-x);}
+export Nook new_nook(int adds,int dries,int gravity){return new Nook{adds:adds,dries:dries,most:fills_up(gravity),open:false,leaks:Q_ONE,slow:Q_ONE,wood:0,holds:0,wetted:0,fades:0,wet_days:0,moist:0,dose:0,days:0,rotting:0};}
 
 // How far gone, 0 sound to 4 fallen apart, on the scale the test fields use, for so many days of rot: the curve of the first paper above, for spruce. At 325 it is a half: some pieces just touched and some not. For a timber that lasts longer divide the days by its factor in rot.cap.
 // IT HAS A CEILING, and real rot can beat it. In Hannover's warmth, wood as wet as rot likes best every day of the year would lose 0.58 of a step a year by this curve, and spruce there was seen to lose 1.44: gone in three years. Some places have a quicker rot than this knows of. FASTEST_SEEN is that figure, for the safe side.
