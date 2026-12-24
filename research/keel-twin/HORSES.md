@@ -187,7 +187,7 @@ A few hundred guide hairs are each bent, joint by joint, by weight and wind, and
 
 ## Checks
 
-`programs/horse_checks.cap`: 120 pass. They cover the measurements above, size, growth, refusals, gait, natures, hooves that stay put on a standing horse, legs that keep out of the body, and the gut, ribs and muscles against the table above. Most of those last were made from the same figures, so they show that the figures are drawn, not that they are right; the fall of the gut is the exception. At the trot, canter and gallop a planted foot moves 1 mm at most; at the walk, 8 mm.
+`programs/horse_checks.cap`: 133 pass. They cover the measurements above, size, growth, refusals, gait, natures, hooves that stay put on a standing horse, legs that keep out of the body, heads that do not jump, and the gut, ribs and muscles against the table above. Most of those last were made from the same figures, so they show that the figures are drawn, not that they are right; the fall of the gut is the exception. At the trot, canter and gallop a planted foot moves 1 mm at most; at the walk, 8 mm.
 
 They also found a fault in `render/light.cap` from #1222: `Roots.of` gave sixteen times the square root of any number under 256. It is corrected here. The ship and aircraft pictures were not redrawn.
 
@@ -212,7 +212,7 @@ They also found a fault in `render/light.cap` from #1222: `Roots.of` gave sixtee
 - It is not a photograph. Close to, the coat is smoother than hair, the ears and eyelids are simple, and there is no sweat, foam or tack.
 - The shapes of the muscles, and all the veins and creases, are from general knowledge and by eye. They have been set beside photographs by eye, and not measured against a particular horse.
 - Horses do not change gait, turn a corner, take a step to a new place, stumble or tire, and at the gallop do not steer round one another. The ground is level.
-- Grazing is a bend of the neck to the ground. No grass is pulled, and the horse does not step on as it goes.
+- Grazing is a bend of the neck to the ground: four seconds down and nearly five up, which is supposed and not timed from a horse. A horse finishes grazing before it does its trick. No grass is pulled, and the horse does not step on as it goes.
 - Manes and tails settle to a shape at each moment, under weight and the wind of going. They are not simulated through time, so they do not swing on after a stop. The dust is made to look right and is not calculated.
 - A portrait takes about 14 seconds on one core, and a frame of eight horses in line about 21. Far too slow for 800.
 - Native x86-64 only. The C back end and the repository's full suite were not run.
