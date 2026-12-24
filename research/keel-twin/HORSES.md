@@ -104,23 +104,23 @@ Numbers 0 to 25 below are the ones a tape can set. Lengths are hundredths of the
 
 | | Age | Stands | Girth, cm | Length, cm | Weight, kg | Weigh-tape rule | Published, kg |
 |---|---|---|---|---|---|---|---|
-| Waler | 8 years | 15.2 hands | 181 | 157 | 439 | 437 | 438 |
-| Thoroughbred | 8 years | 16.0 hands | 187 | 162 | 485 | 483 | 500 |
-| Arabian | 8 years | 14.2 hands | 178 | 147 | 374 | 393 | 425 |
-| Australian Stock Horse | 8 years | 15.1 hands | 178 | 154 | 419 | 417 | 416 |
-| Quarter Horse | 8 years | 15.0 hands | 184 | 160 | 458 | 457 | 488 |
-| Clydesdale | 8 years | 17.2 hands | 225 | 187 | 850 | 804 | 851 |
-| Percheron | 8 years | 17.2 hands | 227 | 191 | 865 | 833 | 851 |
-| Shetland pony | 8 years | 10.1 hands | 142 | 124 | 206 | 211 | 190 |
-| Waler | 0 months | 9.3 hands | 88 | 75 | 55 | 49 | 43 |
-| Waler | 3 months | 11.2 hands | 118 | 92 | 115 | 109 | 122 |
-| Waler | 6 months | 12.3 hands | 139 | 109 | 185 | 178 | 192 |
-| Waler | 12 months | 14.0 hands | 156 | 126 | 266 | 260 | 275 |
-| Waler | 2 years | 15.0 hands | 175 | 145 | 378 | 376 | 389 |
-| Waler | 20 years | 15.2 hands | 181 | 156 | 433 | 435 | 438 |
-| Waler | 30 years | 15.2 hands | 181 | 156 | 422 | 430 | 438 |
+| Waler | 8 years | 15.2 hands | 181 | 157 | 433 | 437 | 438 |
+| Thoroughbred | 8 years | 16.0 hands | 187 | 162 | 478 | 482 | 500 |
+| Arabian | 8 years | 14.2 hands | 178 | 147 | 371 | 393 | 425 |
+| Australian Stock Horse | 8 years | 15.1 hands | 178 | 154 | 413 | 417 | 416 |
+| Quarter Horse | 8 years | 15.0 hands | 187 | 160 | 467 | 474 | 488 |
+| Clydesdale | 8 years | 17.2 hands | 229 | 188 | 862 | 830 | 851 |
+| Percheron | 8 years | 17.2 hands | 231 | 191 | 878 | 861 | 851 |
+| Shetland pony | 8 years | 10.1 hands | 144 | 124 | 210 | 219 | 190 |
+| Waler | 0 months | 9.3 hands | 88 | 75 | 54 | 49 | 43 |
+| Waler | 3 months | 11.2 hands | 117 | 92 | 112 | 106 | 122 |
+| Waler | 6 months | 12.3 hands | 137 | 109 | 180 | 173 | 192 |
+| Waler | 12 months | 14.0 hands | 155 | 126 | 262 | 255 | 275 |
+| Waler | 2 years | 15.0 hands | 174 | 145 | 373 | 371 | 389 |
+| Waler | 20 years | 15.2 hands | 181 | 156 | 426 | 433 | 438 |
+| Waler | 30 years | 15.2 hands | 180 | 156 | 415 | 425 | 438 |
 
-*Published* is the breed's weight, scaled by the cube of height and by age. For the Waler and Stock Horse none was found, so theirs is the weigh-tape rule on the surveys' average girth and length; the drawn volume agrees with it, which is a check on the volume and not on real Walers. An earlier version guessed 500 kg for the Waler. The Arabian comes out 12% light and the Quarter Horse 6%.
+*Published* is the breed's weight, scaled by the cube of height and by age. For the Waler and Stock Horse none was found, so theirs is the weigh-tape rule on the surveys' average girth and length; the drawn volume agrees with it, which is a check on the volume and not on real Walers. An earlier version guessed 500 kg for the Waler. The Arabian comes out 13% light and the Quarter Horse 4%.
 
 ## Natures
 
@@ -163,7 +163,13 @@ What a sign means follows the RSPCA's guide to horses' body language and publish
 
 The markings of the muscles now travel with the shoulder, elbow and stifle, deepen as the muscle pulls, and show strands that a resting horse does not. After a hoof strikes, the flesh above it shakes for a quarter of a second. Each trooper has its own belly: Parson and Duchess hang low, Tinder is tucked up.
 
-**Supposed:** the spring's own rate (2.1 a second); that the outline shows four fifths of the gut's movement, which moves the flank 56 mm at 9 m/s; how far a muscle swells (5% to 30% of its width); that the swelling comes a twentieth of a stride after the nerve's signal; the shaking; how much further the ribs go on the side that does not lead; and that timings from the canter hold at other gaits, stretched to how long the foot is down.
+**Supposed:** the spring's own rate (2.1 a second); that the outline shows four fifths of the gut's movement, which moves the flank 56 mm at 9 m/s; how far a muscle swells (5% to 30% of its width, and a third more in relief); that the swelling comes a twentieth of a stride after the nerve's signal; the shaking; how much further the ribs go on the side that does not lead; and that timings from the canter hold at other gaits, stretched to how long the foot is down.
+
+![Major standing, Magpie at the trot](images/waler-skin.jpg)
+
+**Under the skin.** Some thirty muscles are drawn as rounded bodies that lie together under a skin that does not follow the folds to the bottom. They were grooves before, and looked like seams in a cover. Their places are by eye.
+
+**Set beside real horses.** On 25 December the pictures were compared, by eye, with photographs and a film on Wikimedia Commons: a black Ukrainian Riding Horse at the trot, a chestnut in a paddock, and lean bay mares at a trough, filmed by the US Forest Service in desert light. Four things were wrong and were changed: the back dipped too far between withers and croup; the thigh was cut into strips where a real one is a single mass; the hip was a knob and is a ridge with a hollow before it; and the coat was one brown where a bay goes golden at the flank and shines in bands. Nothing was copied from them, and nothing was measured on them.
 
 `horse_soft WHO MMS` prints the belly line and the pulls through a stride.
 
@@ -179,7 +185,7 @@ A few hundred guide hairs are each bent, joint by joint, by weight and wind, and
 
 ## Checks
 
-`programs/horse_checks.cap`: 96 pass. They cover the measurements above, size, growth, refusals, gait, natures, and the gut, ribs and muscles against the table above. Most of those last were made from the same figures, so they show that the figures are drawn, not that they are right; the fall of the gut is the exception. At the trot, canter and gallop a planted foot moves 1 mm at most; at the walk, 8 mm.
+`programs/horse_checks.cap`: 108 pass. They cover the measurements above, size, growth, refusals, gait, natures, hooves that stay put on a standing horse, and the gut, ribs and muscles against the table above. Most of those last were made from the same figures, so they show that the figures are drawn, not that they are right; the fall of the gut is the exception. At the trot, canter and gallop a planted foot moves 1 mm at most; at the walk, 8 mm.
 
 They also found a fault in `render/light.cap` from #1222: `Roots.of` gave sixteen times the square root of any number under 256. It is corrected here. The ship and aircraft pictures were not redrawn.
 
@@ -202,7 +208,7 @@ They also found a fault in `render/light.cap` from #1222: `Roots.of` gave sixtee
 ## Known faults
 
 - It is not a photograph. Close to, the coat is smoother than hair, the ears and eyelids are simple, and there is no sweat, foam or tack.
-- The shapes of the muscles, and all the veins and creases, are from general knowledge and by eye. Neither they nor the pictures have been set against photographs of a particular horse.
+- The shapes of the muscles, and all the veins and creases, are from general knowledge and by eye. They have been set beside photographs by eye, and not measured against a particular horse.
 - Horses do not change gait, turn a corner, take a step to a new place, stumble or tire, and at the gallop do not steer round one another. The ground is level.
 - Grazing is a bend of the neck to the ground. No grass is pulled, and the horse does not step on as it goes.
 - Manes and tails settle to a shape at each moment, under weight and the wind of going. They are not simulated through time, so they do not swing on after a stop. The dust is made to look right and is not calculated.
