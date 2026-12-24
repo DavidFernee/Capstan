@@ -5,6 +5,8 @@
 export const int FLOOR_FLAGS=0;export const int FLOOR_EARTH=1;export const int FLOOR_TILES=2;
 export Room stone_room(Dimensions d,int floor,int lime){return old_room_(d,floor,lime,0,0,900,2200,900,560,true);}
 export Room cafe_room(Dimensions d){return old_room_(d,FLOOR_TILES,0xE6D6B4,1150,0x5C7468,350,2900,1250,380,false);}
+// A hotel's veranda: flagstones, pale walls, tall windows.
+export Room terrace_room(Dimensions d){return old_room_(d,FLOOR_FLAGS,0xEFEBE0,0,0,300,2900,1300,380,false);}
 Room old_room_(Dimensions d,int floor,int lime,int dado,int dado_rgb,int sill,int head,int broad,int t,bool barred){
     Room r=bare_room();r.high=d.high;int x=d.wide/2;int z=d.deep/2;int h=d.high;Maker m=maker(baltic_pine_wood(),FOR_ROOMS);head=m_min(head,h-250);
     int g=0;if(floor==FLOOR_TILES){g=m.stuff_(MATTER_TILES,0xC9BFA8);m.f.parts[g].extra=200*PER_MM;}else if(floor==FLOOR_EARTH){g=m.stuff_(MATTER_FLAGS,0x9C8463);m.f.parts[g].extra=1;}else{g=m.stuff_(MATTER_FLAGS,0xB9AA8C);}
@@ -21,3 +23,5 @@ void even_floor_(Maker m,int part,int x0,int z0,int x1,int z1){m.block(part,(x0+
 // A wooden casement; iron bars outside it, or a glazing bar across.
 void window_(Maker m,int x,int y0,int y1,int a,int b,bool barred){int paint=m.stuff_(MATTER_PAINT,0x6E7F78);wall_slab_(m,paint,x,y0,a,x+60,y1,a+60);wall_slab_(m,paint,x,y0,b-60,x+60,y1,b);wall_slab_(m,paint,x,y0,a,x+60,y0+60,b);wall_slab_(m,paint,x,y1-60,a,x+60,y1,b);wall_slab_(m,paint,x+5,y0,(a+b)/2-35,x+55,y1,(a+b)/2+35);
     int iron=m.stuff_(MATTER_METAL,0x3A3734);for(int i=1;i<4;i+=1){int y=y0+(y1-y0)*i/4;if(barred){m.spun(iron,tenths_((x-50)*10,y*10,a*10),tenths_((x-50)*10,y*10,b*10),nums_("0 90 1000 90"),1);}else{wall_slab_(m,paint,x+15,y-14,a,x+45,y+14,b);}}if(barred){int n=(b-a)/140;for(int i=1;i<n;i+=1){int q=a+(b-a)*i/n;m.spun(iron,tenths_((x-50)*10,y0*10,q*10),tenths_((x-50)*10,y1*10,q*10),nums_("0 80 1000 80"),1);}}}
+// A room's furniture, stood in a Room: lib/suites.
+export void furnish_for(Room r,int use,int wide,int deep){List<Placing> l=suite(use,wide,deep);for(int i=0;i<l.len();i+=1){furnish_on(r,l[i].what.cut(FOR_PHOTOS),l[i].x,l[i].y,l[i].z,l[i].degrees);}}
