@@ -100,23 +100,23 @@ Numbers 0 to 24 below are the ones a tape can set. Lengths are hundredths of the
 
 | | Age | Stands | Girth, cm | Length, cm | Weight, kg | Weigh-tape rule | Published, kg |
 |---|---|---|---|---|---|---|---|
-| Waler | 8 years | 15.2 hands | 181 | 157 | 435 | 437 | 438 |
-| Thoroughbred | 8 years | 16.0 hands | 187 | 162 | 481 | 483 | 500 |
-| Arabian | 8 years | 14.2 hands | 177 | 147 | 372 | 392 | 425 |
-| Australian Stock Horse | 8 years | 15.1 hands | 178 | 154 | 414 | 417 | 416 |
-| Quarter Horse | 8 years | 15.0 hands | 184 | 159 | 444 | 455 | 488 |
-| Clydesdale | 8 years | 17.2 hands | 225 | 187 | 830 | 802 | 851 |
-| Percheron | 8 years | 17.2 hands | 227 | 190 | 845 | 831 | 851 |
-| Shetland pony | 8 years | 10.1 hands | 142 | 124 | 201 | 211 | 190 |
-| Waler | 0 months | 9.3 hands | 88 | 75 | 53 | 49 | 43 |
-| Waler | 3 months | 11.2 hands | 118 | 92 | 113 | 108 | 122 |
-| Waler | 6 months | 12.3 hands | 138 | 109 | 182 | 177 | 192 |
-| Waler | 12 months | 14.0 hands | 156 | 126 | 264 | 260 | 275 |
-| Waler | 2 years | 15.0 hands | 175 | 145 | 375 | 375 | 389 |
-| Waler | 20 years | 15.2 hands | 181 | 156 | 429 | 435 | 438 |
-| Waler | 30 years | 15.2 hands | 181 | 156 | 418 | 430 | 438 |
+| Waler | 8 years | 15.2 hands | 181 | 157 | 438 | 437 | 438 |
+| Thoroughbred | 8 years | 16.0 hands | 187 | 162 | 483 | 482 | 500 |
+| Arabian | 8 years | 14.2 hands | 177 | 147 | 374 | 392 | 425 |
+| Australian Stock Horse | 8 years | 15.1 hands | 178 | 154 | 418 | 417 | 416 |
+| Quarter Horse | 8 years | 15.0 hands | 184 | 160 | 448 | 457 | 488 |
+| Clydesdale | 8 years | 17.2 hands | 225 | 187 | 836 | 804 | 851 |
+| Percheron | 8 years | 17.2 hands | 227 | 191 | 851 | 834 | 851 |
+| Shetland pony | 8 years | 10.1 hands | 142 | 124 | 202 | 211 | 190 |
+| Waler | 0 months | 9.3 hands | 88 | 75 | 54 | 49 | 43 |
+| Waler | 3 months | 11.2 hands | 118 | 92 | 114 | 108 | 122 |
+| Waler | 6 months | 12.3 hands | 138 | 109 | 184 | 177 | 192 |
+| Waler | 12 months | 14.0 hands | 156 | 126 | 265 | 260 | 275 |
+| Waler | 2 years | 15.0 hands | 175 | 145 | 378 | 375 | 389 |
+| Waler | 20 years | 15.2 hands | 181 | 156 | 431 | 435 | 438 |
+| Waler | 30 years | 15.2 hands | 181 | 156 | 421 | 430 | 438 |
 
-*Published* is the breed's weight, scaled by the cube of height and by age. For the Waler and Stock Horse none was found, so theirs is the weigh-tape rule on the surveys' average girth and length; the drawn volume agrees with it, which is a check on the volume and not on real Walers. An earlier version guessed 500 kg for the Waler. The Arabian comes out 12% light and the Quarter Horse 9%.
+*Published* is the breed's weight, scaled by the cube of height and by age. For the Waler and Stock Horse none was found, so theirs is the weigh-tape rule on the surveys' average girth and length; the drawn volume agrees with it, which is a check on the volume and not on real Walers. An earlier version guessed 500 kg for the Waler. The Arabian comes out 12% light and the Quarter Horse 8%.
 
 ## Natures
 
