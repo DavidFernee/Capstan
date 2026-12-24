@@ -1,6 +1,6 @@
 # What these twins may and may not hold
 
-Real warships are the subject and the repository is public, so the boundary is written down.
+Real warships and military aircraft are the subject and the repository is public, so the boundary is written down.
 
 **In scope:** published dimensions and history, buoyancy, resistance, propulsion, handling, upkeep, and what anybody can see from the shore.
 
@@ -9,6 +9,7 @@ Real warships are the subject and the repository is public, so the boundary is w
 - where any naval ship is, was or will be, including from ship-tracking services;
 - weapons, sensors, signatures and countermeasures beyond their outward shape;
 - how a ship might be damaged, disabled, detected or defeated;
+- for combat aircraft: weapons, weapon bays' contents, radar or heat signature, coatings, sensors, turning or fighting performance, and tactics. Level flight from published figures is as far as it goes;
 - submarines' depth, noise, endurance or handling. Submarines are left out altogether for now;
 - real records of a naval ship's condition, readiness or defects. Condition is shown on synthetic ships only;
 - anything marked, leaked or got by asking somebody who should not have said.

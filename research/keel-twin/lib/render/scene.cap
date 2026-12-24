@@ -6,12 +6,12 @@
 // Drawing is done in two halves. This half only decides visibility: a row of samples at a time, each row's span worked out by
 // division so that nothing outside a triangle is ever visited, one comparison and at most two stores a sample. No colour, no
 // light. The other half (render/light) then colours each sample once, however many surfaces lay behind it.
-export struct Scene { List<int> pos;List<int> nor;List<int> col;List<int> tri;P3 lo;P3 hi; }  // three ints a vertex; three indices a triangle
+export struct Scene { List<int> pos;List<int> nor;List<int> col;List<int> tex;List<int> tri;P3 lo;P3 hi; }  // three ints a vertex, one of colour, one of place in the paint; three indices a triangle
 export Scene? scene(List<Soup> whole){
-    List<Soup> parts=divide(whole);Scene s=new Scene{pos:new List<int>(),nor:new List<int>(),col:new List<int>(),tri:new List<int>(),lo:p3(MAX_POS,MAX_POS,MAX_POS),hi:p3(-MAX_POS,-MAX_POS,-MAX_POS)};
+    List<Soup> parts=divide(whole);Scene s=new Scene{pos:new List<int>(),nor:new List<int>(),col:new List<int>(),tex:new List<int>(),tri:new List<int>(),lo:p3(MAX_POS,MAX_POS,MAX_POS),hi:p3(-MAX_POS,-MAX_POS,-MAX_POS)};
     for(int i=0;i<parts.len();i+=1){if(parts[i].t.len()==0){continue;}if(let m=compile_mesh(parts[i])){
         int base=s.pos.len()/3;int n=m.pos.len()/3;
-        for(int k=0;k<n;k+=1){for(int c=0;c<3;c+=1){s.pos.push(m.pos[k*3+c]);}unfold(s.nor,m.attr[k*3]);s.col.push(m.attr[k*3+2]);}
+        for(int k=0;k<n;k+=1){for(int c=0;c<3;c+=1){s.pos.push(m.pos[k*3+c]);}unfold(s.nor,m.attr[k*3]);s.col.push(m.attr[k*3+2]);s.tex.push(m.attr[k*3+1]);}
         for(int k=0;k<m.index.len();k+=1){s.tri.push(base+m.index[k]);}
         s.lo=p3(m_min(s.lo.x,m.lo.x),m_min(s.lo.y,m.lo.y),m_min(s.lo.z,m.lo.z));s.hi=p3(m_max(s.hi.x,m.hi.x),m_max(s.hi.y,m.hi.y),m_max(s.hi.z,m.hi.z));
     }else{return none;}}

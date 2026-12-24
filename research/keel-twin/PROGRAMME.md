@@ -16,6 +16,10 @@ There is a long way to go. This says how far, in the order the work depends on. 
 | **T6** Structure and upkeep | Loads, fatigue, corrosion, parts and their histories | Compared with inspection records |
 | **T7** Live drawing | The same scenes through #1219's Capstan graphics path once the permission in #1220 is settled | Sixty pictures a second on a named card, matching the processor's |
 
+## In the air
+
+The same libraries, begun with the F-35A at David's choice. In order: a published supersonic example, to find what is wrong with her top speed; the PC-21, whose propeller and plain figures suit a first model that can be checked; then the C-130J and C-17A. A runway and an undercarriage come before any picture on the ground.
+
 ## Libraries first
 
 Every stage should leave the next ship cheaper. Measures to keep: characters to describe a ship (now about 400 to 1,000), published figures needed, seconds to a picture, and how much of a new ship needed new library code. When a ship needs something the yard has no word for, the word goes into the yard.

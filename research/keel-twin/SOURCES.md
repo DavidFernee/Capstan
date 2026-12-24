@@ -17,6 +17,10 @@ Read on 24 December 2026, through search extracts and page summaries, not each p
 | Huon class | navy.gov.au/node/192. Power: maritimequest.com. Range speed: en.wikipedia.org/wiki/HMAS_Huon_(M_82) |
 | Which ships are in commission | en.wikipedia.org/wiki/List_of_active_Royal_Australian_Navy_ships (as of February 2026, with later edits) |
 | Resistance method and example | Holtrop and Mennen, Int. Shipbuilding Progress 29 (1982) 166; Holtrop, 31 (1984) 272 |
+| F-35A | airforce.gov.au/aircraft/f-35a-lightning-ii. Height, tail span: Lockheed Martin's F-35 Fast Facts (2020). Second thrust and fuel figures: af.mil fact sheet |
+| Skin friction of fighters | Saltzman and Hicks, NASA TP-3414 (1994), table 5, read through a page summary |
+| Atmosphere | ISO 2533 and U.S. Standard Atmosphere 1976 |
+| Wave drag, engine thrust with height, fuel burn | Methods in Raymer, *Aircraft Design*, and Mattingly, *Elements of Propulsion*, written from general knowledge and not checked against the books |
 | Slope of the sea | Cox and Munk (1954) |
 
 **Doubts to settle**

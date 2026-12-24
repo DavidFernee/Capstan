@@ -26,6 +26,10 @@ Two things are being built here: **libraries** that make each new twin quicker t
 | `yard/fittings` | Doors, ladders, louvres, lockers, hose stations, cable trays, liferafts, aerials, bitts, scuppers, draught marks and the ensign, put on every ship without asking |
 | `yard/crew` | #1219's people aboard, posed by its own bones; spray thrown from the bow; pitch and heel |
 | `render/tree`, `render/path` | **The reference renderer.** Follows light as it bounces: sun, sky, plate to plate, ship to sea and back |
+| `yard/loft` | Smooth bodies through a few ribs, for anything faired: curves that never overshoot, blended skins, wings and fins from their taper, swellings |
+| `render/coats` | Paint laid out on plan, side and underside drawings, that stays on the skin as she turns; clear shells that light goes through; hot metal |
+| `air/airframe` | An aircraft from lofted shells, set at any attitude; and its surface, volume and girth measured from what was drawn |
+| `air/flight` | The standard atmosphere; drag, thrust, top speed and range in level flight |
 | `render/heaven` | #1219's atmosphere and lit clouds, carried from its shaders into Capstan |
 | `render/scene`, `render/light` | The quick renderer: two to three seconds a picture, for sheets and previews |
 
@@ -47,6 +51,25 @@ Speeds are foretold from published dimensions and power, with one efficiency (0.
 | Supply, Leeuwin | 20, 14 | none | No driving power published by the Navy |
 
 The models also found published figures that do not agree. Hobart's draught is printed as 7.2 m and as 5.17 m; a hull of her weight, length and breadth cannot float at either, so 7.2 m must reach below the hull and 5.17 m belong to a lighter condition. The Cape class's 3.1 m has the same trouble.
+
+## Aircraft, beginning with the F-35A
+
+![F-35A turning over the sea](images/lightning-turning.jpg)
+
+![Her cockpit and intake](images/lightning-cockpit.jpg)
+
+![From behind](images/lightning-behind.jpg)
+
+Outward shape and ordinary level flight only, from published figures; [SCOPE.md](SCOPE.md) says what is left out. The wing's chords are not guessed: given the published span and area and the two sweeps, only one answer fits. The skin that is drawn is the skin that is measured for drag.
+
+| | Published | Model | |
+|---|---|---|---|
+| Top speed at 11 km | Mach 1.6 | **1.13** (1.10 to 1.56) | **Does not agree.** See below |
+| Range on internal fuel | over 2,200 km | 4,270 km | A straight cruise with 10% of the fuel kept. The published figure is a minimum, for a military profile that is not described |
+| Thrust with afterburner | 40,000 lb (RAAF, Lockheed Martin); 43,000 lb (U.S. Air Force) | both kept | Unexplained by either source |
+| Internal fuel | 8,278 kg (RAAF); 18,498 lb, 8,391 kg (U.S. Air Force) | both kept | |
+
+**The top speed is wrong, and has not been tuned to look right.** Skin friction comes from flight tests of three earlier fighters, and the wave drag allowance was fixed before the answer was seen. For Mach 1.6 to come out, waves would have to cost 1.5 times the ideal body's, where 1.8 to 2.6 was allowed. Either the body is drawn too stout (its girth is by eye), or the engine's rule for losing thrust is too harsh. Until a published supersonic example is reproduced, nothing this model says above Mach 1 should be relied on.
 
 ## The twin on trial
 
@@ -92,6 +115,7 @@ One processor core, 1360 x 768, four samples where an edge passes. An Anzac, 46,
 | Holtrop and Mennen's published example (1982) | Total resistance 1,793.4 kN against 1,793.3; every part within the paper's rounding or 0.1% |
 | Numbers, units, fleet, reports, trials (`programs/checks.cap`) | 43 pass |
 | Visibility, sea, yard, rays and air (`programs/draw_checks.cap`) | 29 pass. The ray tree and the rasteriser, which share no code, differ on 129 of about 53,000 samples. The bow wave has no step above 60 mm in 50; before it was corrected this check found 620. Mean square slope of the sea is 5 to 22% above Cox and Munk's measurements at 5, 7.5 and 10 m/s |
+| Aircraft: standard atmosphere, curves, measuring, the F-35A as drawn (`programs/air_checks.cap`) | 27 pass. A spheroid's surface is measured to 1.5% and its volume to 0.7%. This check found the surface 19% too large before it was corrected |
 | Programs the compiler must refuse (`refused/`) | 8 of 8, each for the reason given |
 
 Only the native x86-64 route was used. The C back end was not run against it, nothing is proved in HOL, and the repository's full suite was not run. None of this is connected to CI.
@@ -102,6 +126,7 @@ Only the native x86-64 route was used. The C back end was not run against it, no
 - Hull lines between the published figures belong to a family of curves, not to the ships.
 - In the quick renderer the sea is flat and bow waves are plain strips. In the reference renderer the ship's pitch and heel are set by hand, not by the waves.
 - The tracer has no test that it conserves light.
+- The F-35A is drawn by eye between published dimensions. She has no undercarriage, lights or control movement, her panel lines are few and only indicative, and her pilot is a helmet and shoulders.
 - `MAX_FRAME_LINES` is repeated in `programs/sheets.cap` because Shroud's text cannot be used without its layout.
 
 What comes next, and how far there is to go, is in [PROGRAMME.md](PROGRAMME.md).

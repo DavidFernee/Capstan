@@ -1,0 +1,16 @@
+// What the model of an aircraft says, beside what is published. Straight and level; nothing about combat.
+int main(){return report(lightning_ii());}
+int report(Type_ t){
+    Airframe a=lightning(t.length.said().as_mm(),t.span.said().as_mm(),t.height.said().as_mm(),t.wing.said().as_cm2(),t.tail_span.said().as_mm());Measured m=measure(a,157);
+    println(t.name+", from published figures and the shape drawn. Unofficial.");
+    println($"  drawn: surface {m.wetted_cm2/10000}.{m.wetted_cm2/1000%10} m2, {m.wetted_cm2*100/t.wing.said().as_cm2()/100}.{m.wetted_cm2*10/t.wing.said().as_cm2()%10} times the wing; volume {m.volume_l/1000}.{m.volume_l/100%10} m3; widest {show_2(m.widest_cm2/100)} m2, {m.widest_at/1000}.{m.widest_at/100%10} m from the nose");
+    int start=newtons_of(t.empty.said().plus(t.fuel[0].said()).plus(kilograms(110)));int half=newtons_of(t.empty.said().plus(t.fuel[0].said().scaled(500)).plus(kilograms(110)));int spent=newtons_of(t.empty.said().plus(t.fuel[0].said().scaled(100)).plus(kilograms(110)));
+    for(int k=0;k<3;k+=1){int skin=SKIN_MEAN;int waves=WAVE_MID;string name="middle";if(k==1){skin=SKIN_LOW;waves=WAVE_LOW;name="slippery";}if(k==2){skin=SKIN_HIGH;waves=WAVE_HIGH;name="draggy";}
+        for(int j=0;j<2;j+=1){Flyer f=flyer(t,m,skin,waves,j);string line="  "+name+$", {t.lit[j].said().as_newtons()/1000} kN: drag coefficient {show_3(q_to(f.still(),10000)/10)}{q_to(f.still(),10000)%10}, best lift/drag {q_to(f.best(),10)/10}.{q_to(f.best(),10)%10}; top Mach";
+            for(int h=0;h<=15000;h+=3000){line=line+$" {h/1000} km "+show_2(f.top(air_at(metres(h,0)),half,true)/10)+",";}line=line+$" 11 km "+show_2(f.top(air_at(metres(11000,0)),half,true)/10);
+            println(line+$"; dry at 11 km "+show_2(f.top(air_at(metres(11000,0)),half,false)/10)+$"; range {f.range_km(air_at(metres(11000,0)),qn(85,100),start,spent,f.best()*94/100,BURN)} km");}}
+    // Not a fit: how far from the usual the wave drag would have to be for the published speed to come out.
+    int need=0;for(int k=WAVE_HIGH;k>=1000&&need==0;k-=20){if(flyer(t,m,SKIN_MEAN,k,0).top(air_at(metres(11000,0)),half,true)>=t.mach.said()){need=k;}}
+    println($"  to reach the published speed at 11 km with middling friction, waves would have to be {show_3(need)} times the ideal body's; {show_3(WAVE_LOW)} to {show_3(WAVE_HIGH)} was supposed beforehand");
+    println($"  published: Mach {show_2(t.mach.said()/10)}, range over {t.range_.said().as_mm()/1000000} km");return 0;
+}

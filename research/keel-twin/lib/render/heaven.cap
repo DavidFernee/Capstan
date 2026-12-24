@@ -44,7 +44,7 @@ export struct Heaven {
         sr+=(cr*(65536-t0)/65536-sr)*haze_/65536;sg+=(cg*(65536-t0)/65536-sg)*haze_/65536;sb+=(cb*(65536-t0)/65536-sb)*haze_/65536;self.r=cr*t0/65536+sr;self.g=cg*t0/65536+sg;self.b=cb*t0/65536+sb;
     }
     // The finished sky from the painted dome, for every ray but the ones that look at it.
-    void dome(int dx,int dy,int dz){int ax=m_abs(dx);int az=m_abs(dz);int u=0;if(ax>=az){u=dz*128/m_max(ax,1)+128;if(dx<0){u=768-u;}}else{u=dx*128/m_max(az,1)+128;if(dz>0){u=512-u;}else{u=768+u;}}int v=self.root.of(m_clamp(dy,0,16383)*16384)*DH/16385;int c=self.pic[v*DW+(u&(DW-1))];self.r=c>>40;self.g=(c>>20)&1048575;self.b=c&1048575;}
+    void dome(int dx,int dy,int dz){int ax=m_abs(dx);int az=m_abs(dz);int u=0;if(ax>=az){u=dz*32768/m_max(ax,1)+32768;if(dx<0){u=196608-u;}}else{u=dx*32768/m_max(az,1)+32768;if(dz>0){u=131072-u;}else{u=196608+u;}}u-=128;int part=u&255;u=u>>8;int v=self.root.of(m_clamp(dy,0,16383)*16384)*DH/16385;int c=self.pic[v*DW+(u&(DW-1))];int e=self.pic[v*DW+((u+1)&(DW-1))];self.r=((c>>40)*(256-part)+(e>>40)*part)/256;self.g=(((c>>20)&1048575)*(256-part)+((e>>20)&1048575)*part)/256;self.b=((c&1048575)*(256-part)+(e&1048575)*part)/256;}
 }
 int one_(int a,int thin,int dt){return a*(thin/16)/16*dt/100000000;}
 int lattice_(int x,int y,int z,int p,int s){return dice(((z%p+p)%p*p+(y%p+p)%p)*p+(x%p+p)%p,s*7919);}

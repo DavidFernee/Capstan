@@ -1,6 +1,6 @@
 // Keel library: render/path. Light followed as it goes: Keel's reference picture, by which quicker renderers can be judged.
 //
-//   Eye e=eye(scene,form,speed,weather...);   Pixmap p=e.take(lens(...),samples,from,to);        rows from..to of the picture
+//   Eye e=eye(scene,form,speed,sky,sea);   Eye e=aloft(scene,livery,sky,sea);   Pixmap p=e.take(lens(...),samples,from,to);        rows from..to of the picture
 //
 // Each sample is a ray from the camera that bounces until it reaches the sky or fades. At every surface it asks whether the sun can
 // see it, then goes on in one direction chosen by chance in proportion to how much light the material sends that way. Many samples
@@ -10,11 +10,11 @@
 // Air, cloud, painted steel, foam, water colour and film response are #1219's, carried over. The tracing is new.
 // Light in 1/1024 of #1219's unit; colours of surfaces 1/4096; directions 1/2^20 for tracing and 1/16384 for shading.
 export struct Eye {
-    Scene s;Tree t;Heaven sky;Sea sea;Roots root;Form f;int speed;int half;int beam;int bow_high;
+    Scene s;Tree t;Heaven sky;Sea sea;Roots root;Livery coat;int speed;int half;int beam;int bow_high;
     List<int> lin;List<int> gauss;List<int> web;List<int> film;List<int> cosine;
     int seed;int turn;int dim;                    // pixel, sample, and which choice of the sample this is
     int nx;int ny;int nz;int ar;int ag;int ab;int rough;int f0;   // the surface at hand
-    int r;int g;int b;int px_r;int px_g;int px_b;bool have;
+    int r;int g;int b;int px_r;int px_g;int px_b;bool have;bool through;bool high;
     // The next chance number of this sample, 0 to 65535: each choice steps evenly through its range from sample to sample.
     int chance(){int d=self.dim;self.dim+=1;int h=(self.seed*374761+d*668265+1274126)&0x3FFFFFFF;h=((h^(h>>13))*127413)&0x3FFFFFFF;h=h^(h>>11);int a=40503;int k=d%6;if(k==1){a=49471;}if(k==2){a=53685;}if(k==3){a=56136;}if(k==4){a=57726;}if(k==5){a=30637;}return (h+self.turn*a)&65535;}
     int co(int a){return self.cosine[a&4095];}
@@ -41,7 +41,7 @@ export struct Eye {
     void skin(int t,int wb,int wc,int x,int y,int z,int dx,int dy,int dz,int dist){
         Scene s=self.s;int a=s.tri[t*3];int b=s.tri[t*3+1];int c=s.tri[t*3+2];int wa=1024-wb-wc;self.face(s.nor[a*3]*wa+s.nor[b*3]*wb+s.nor[c*3]*wc,s.nor[a*3+1]*wa+s.nor[b*3+1]*wb+s.nor[c*3+1]*wc,s.nor[a*3+2]*wa+s.nor[b*3+2]*wb+s.nor[c*3+2]*wc);
         if(self.nx*dx+self.ny*dy+self.nz*dz>0){self.nx=-self.nx;self.ny=-self.ny;self.nz=-self.nz;}
-        int rgb=s.col[a];int mat=(rgb>>24)&255;int r=self.lin[rgb&255];int g=self.lin[(rgb>>8)&255];int bl=self.lin[(rgb>>16)&255];self.rough=420;self.f0=655;
+        int rgb=s.col[a];int mat=(rgb>>24)&255;int r=self.lin[rgb&255];int g=self.lin[(rgb>>8)&255];int bl=self.lin[(rgb>>16)&255];self.rough=420;self.f0=655;self.through=false;
         if(mat==GLASS){r=50;g=62;bl=70;self.rough=40;self.f0=1300;}
         else if(mat==SHIP_STEEL){
             // #1219's painted steel: plates and welds, uneven fading, the frames showing through, rust drawn down from scuppers, weed at the waterline.
@@ -53,13 +53,20 @@ export struct Eye {
                 if(y<1500){int wd=ramp_(0,1000,(1250-y-self.fall(u,y,1100)*35/100))*6/10;r+=(170-r)*wd/1000;g+=(190-g)*wd/1000;bl+=(125-bl)*wd/1000;}self.rough=380+run/3;
                 // Plate drawn in between its frames by the welding: a shallow dish in every bay, seldom twice as deep.
                 int bay=((u+900000)%1250)*4096/1250;int lift=((y+90000)%1300)*4096/1300;int deep=(70+dice((u+900000)/1250,(y+90000)/1300)*220/1023);int su=self.co(bay+1024)*deep/16384;int sv=self.co(lift+1024)*deep/16384;if(m_abs(self.nx)>m_abs(self.nz)){self.face(self.nx,self.ny+sv,self.nz+su);}else{self.face(self.nx+su,self.ny+sv,self.nz);}}}
+        else if(mat>=FAIR_TOP&&mat<=FAIR_SIDE){
+            // Smooth paint: the plan's own tone, a little cloudiness, and streaks drawn aft by the air.
+            int ta=s.tex[a];int tb=s.tex[b];int tc=s.tex[c];int u=((ta&65535)*wa+(tb&65535)*wb+(tc&65535)*wc)/4096;int v=(((ta>>16)&65535)*wa+((tb>>16)&65535)*wb+((tc>>16)&65535)*wc)/4096;
+            int tone=self.coat.tone(mat,u,v);int cloud=self.fall(u,v+mat*9000,1300)-500;int streak=self.fall(u/7,v+mat*7000,120)-500;tone=tone*(1000+cloud*9/100+streak*6/100)/1000;r=r*tone/1000;g=g*tone/1000;bl=bl*tone/1000;self.rough=470+cloud/14-(tone-1000)/9;self.f0=900;}
+        else if(mat==TINTED){r=0;g=0;bl=0;self.rough=95;self.f0=1250;self.through=true;}
+        else if(mat==HOT_METAL){int f=760+self.fall(x*3,y*3+z*3,260)*48/100;r=r*f/1000;g=g*f/1000;bl=bl*f/1000;self.rough=430;self.f0=3600;}
         else if(mat==DECKING){int d=self.fall(x,z,2600);int f=800+d*32/100;r=r*f/1000;g=g*f/1000;bl=bl*f/1000;int worn=ramp_(560,760,self.fall(x+9000,z*2,7000))*25/100;r+=(r*3/2+60-r)*worn/1000;g+=(g*3/2+60-g)*worn/1000;bl+=(bl*3/2+55-bl)*worn/1000;self.rough=760;}
         else if(mat==METAL){self.rough=450;}else if(mat==PAINT){self.rough=360;int f=900+self.fall(x,y+z,1500)*20/100;r=r*f/1000;g=g*f/1000;bl=bl*f/1000;}else{self.rough=850;self.f0=500;}
         self.ar=r;self.ag=g;self.ab=bl;
     }
     // The sea's surface at a place: tilted by the waves too fine for this distance, by chance, so that their glitter averages true.
     void water(int x,int z,int foot,int dx,int dy,int dz){
-        Sea w=self.sea;w.look(x,z,foot);int gust=700+w.lumps(x,z,48000)*6/10;int sx=w.sx*(400+gust*6/10)/1000;int sz=w.sz*(400+gust*6/10)/1000;int lost=w.lost*gust/1000+300;int keen=self.peak_slope(w.high/10);sx=sx*keen/1000;sz=sz*keen/1000;
+        Sea w=self.sea;if(self.high){int a=w.lumps(x,z,210000)*70+w.lumps(x+70000,z,67000)*22;int b=w.lumps(z+90000,x,190000)*70+w.lumps(z,x+30000,61000)*22;x+=a;z+=b;}   // from the air the tiles would show: bend them
+        w.look(x,z,foot);int gust=700+w.lumps(x,z,48000)*6/10;int sx=w.sx*(400+gust*6/10)/1000;int sz=w.sz*(400+gust*6/10)/1000;int lost=w.lost*gust/1000+300;int keen=self.peak_slope(w.high/10);sx=sx*keen/1000;sz=sz*keen/1000;
         if(self.speed>800&&m_abs(x)<self.half*2&&m_abs(z)<self.half){int h=self.made(x,z);if(h!=0){sx+=(self.made(x+160,z)-h)*16384/160;sz+=(self.made(x,z+160)-h)*16384/160;}}
         int s=self.root.of(lost*32);int u=self.gauss[self.chance()>>6];int a=self.chance()>>4;sx+=s*u/16384*self.co(a)/16384;sz+=s*u/16384*self.co(a-1024)/16384;self.face(-sx,16384,-sz);
         int nv=-(self.nx*dx+self.ny*dy+self.nz*dz)/16384;if(nv<250){self.face(self.nx-dx*(250-nv)/16384,self.ny-dy*(250-nv)/16384,self.nz-dz*(250-nv)/16384);}
@@ -70,7 +77,7 @@ export struct Eye {
     // Follow one ray to its end and add up the light it brings.
     void follow(int ox,int oy,int oz,int dx,int dy,int dz,int focal){
         int tr=4096;int tg=4096;int tb=4096;self.r=0;self.g=0;self.b=0;P3 sun=self.sky.sun;bool first=true;
-        for(int depth=0;depth<5;depth+=1){
+        for(int depth=0;depth<7;depth+=1){self.through=false;
             self.t.nearest(ox,oy,oz,dx,dy,dz,1000000000);int hit=self.t.hit;int d=self.t.at_;int wb=self.t.wb;int wc=self.t.wc;int m=self.meet_sea(ox,oy,oz,dx,dy,dz,d);int vx=dx>>6;int vy=dy>>6;int vz=dz>>6;
             if(m<0&&hit<0){if(first){if(!self.have){self.have=true;int a=0;int b=0;int c=0;for(int i=0;i<3;i+=1){self.sky.air(vx,m_max(vy,0),vz);self.sky.cloud(vx,vy,vz,56,this_(self.seed,i));a+=self.sky.r;b+=self.sky.g;c+=self.sky.b;}self.px_r=a/3;self.px_g=b/3;self.px_b=c/3;}self.r=self.px_r;self.g=self.px_g;self.b=self.px_b;return;}
                 self.sky.dome(vx,vy,vz);self.r+=self.sky.r*tr/4096;self.g+=self.sky.g*tg/4096;self.b+=self.sky.b*tb/4096;return;}
@@ -80,8 +87,8 @@ export struct Eye {
                 else{wet=true;self.water(x,z,foot,vx,vy,vz);self.rough=0;self.f0=330;}}
             else{self.skin(self.t.own[hit],wb,wc,x,y,z,vx,vy,vz,d);}
             int nx=self.nx;int ny=self.ny;int nz=self.nz;int nv=m_max(-(nx*vx+ny*vy+nz*vz)/16384,160);
-            // Air between here and there takes some light away and puts in its own.
-            if(first&&d>20000){int f=65536-self.sky.ex(d/1000*self.sky.m/300*21/10000);self.sky.dome(vx,500,vz);self.r+=self.sky.r*f/65536;self.g+=self.sky.g*f/65536;self.b+=self.sky.b*f/65536;tr=tr*(65536-f)/65536;tg=tg*(65536-f)/65536;tb=tb*(65536-f)/65536;}
+            // Air between here and there takes some light away and puts in its own: from a wide stretch of sky, or each cloud would stand on the sea as a pillar.
+            if(first&&d>20000){int murk=21;if(self.high){murk=48;}int f=65536-self.sky.ex(d/1000*self.sky.m/300*murk/10000);self.sky.dome(vx+(self.chance()-32768)/5,700,vz+(self.chance()-32768)/5);self.r+=self.sky.r*f/65536;self.g+=self.sky.g*f/65536;self.b+=self.sky.b*f/65536;tr=tr*(65536-f)/65536;tg=tg*(65536-f)/65536;tb=tb*(65536-f)/65536;}
             // The sun, half a degree across.
             int sa=self.chance()>>4;int sr=self.root.of(self.chance()*4)*76/512;int lx=sun.x+self.co(sa)*sr/16384;int ly=sun.y;int lz=sun.z+self.co(sa-1024)*sr/16384;int nl=(nx*lx+ny*ly+nz*lz)/16384;int off=6+far/20000;ox=x+nx*off/16384;oy=y+ny*off/16384;oz=z+nz*off/16384;
             bool lit=false;if(nl>0||wet){lit=!self.t.blocked(ox,oy,oz,lx*64,ly*64,lz*64,900000);}
@@ -94,7 +101,10 @@ export struct Eye {
             if(wet){ // some goes in and comes back coloured; the rest is mirrored
                 int crest=m_clamp(350+self.sea.high*9/100,0,1400);int part=620+crest/2;int sh=350;if(lit){sh=1000;}int back=m_max((vx*lx+vz*lz)/16384,0);back=back*back/16384*back/16384*crest/1000;int in_=16384-fr;
                 self.r+=in_*(49*part/1000*(self.sky.mean_r+self.sky.sun_r*ly/16384*sh/10000)/4096+20*(self.sky.sun_r/10)*back/16384/4096)/16384*tr/4096;self.g+=in_*(225*part/1000*(self.sky.mean_g+self.sky.sun_g*ly/16384*sh/10000)/4096+290*(self.sky.sun_g/10)*back/16384/4096)/16384*tg/4096;self.b+=in_*(300*part/1000*(self.sky.mean_b+self.sky.sun_b*ly/16384*sh/10000)/4096+300*(self.sky.sun_b/10)*back/16384/4096)/16384*tb/4096;
-                int keep=m_max(fr,1000);if(self.chance()/4>keep){return;}tr=tr*fr/keep;tg=tg*fr/keep;tb=tb*fr/keep;int k=2*nv;dx=(vx+k*nx/16384)*64;dy=m_abs(vy+k*ny/16384)*64+2000;dz=(vz+k*nz/16384)*64;}
+                int keep=m_max(fr,1000);if(self.chance()/4>keep){return;}tr=tr*fr/keep;tg=tg*fr/keep;tb=tb*fr/keep;int k=2*nv;dx=(vx+k*nx/16384)*64;dy=m_abs(vy+k*ny/16384)*64+2000;dz=(vz+k*nz/16384)*64;if(self.high){int stray=m_clamp(far/600000,2,12);dx+=(self.chance()-32768)*stray;dz+=(self.chance()-32768)*stray;}}
+            else if(self.through){ // a clear shell: some is mirrored, the rest goes straight on, coloured by what it passed
+                int keep=m_clamp(fr,2000,14000);if(self.chance()/4<keep){tr=tr*fr/keep;tg=tg*fr/keep*96/100;tb=tb*fr/keep*82/100;int k=2*nv;dx=(vx+k*nx/16384)*64;dy=(vy+k*ny/16384)*64;dz=(vz+k*nz/16384)*64;}
+                else{int rest=16384-keep;int pass=(16384-fr)*880/1000;tr=tr*pass/rest;tg=tg*pass/rest*94/100;tb=tb*pass/rest*78/100;ox=x-nx*12/16384;oy=y-ny*12/16384;oz=z-nz*12/16384;}}
             else{
                 int keep=m_clamp(fr,1200,14000);int pick=self.chance()/4;
                 if(pick<keep){ // off the surface of the paint, spread by its roughness
@@ -127,7 +137,10 @@ export struct Eye {
 }
 int peaked_(int h){if(h>0){return h+h*h/1700;}return h+m_min(h*h/2600,-h/2);}
 int this_(int a,int b){return dice(a*3+b,29);}
-export Eye eye(Scene s,Form f,int speed,Heaven sky,Sea sea){
+// A vessel under way: she makes her own waves. And anything in the air over open water, which does not.
+export Eye eye(Scene s,Form f,int speed,Heaven sky,Sea sea){return eye_(s,f.l.as_mm()/2,f.b.as_mm()/2,speed,plain(),sky,sea);}
+export Eye aloft(Scene s,Livery coat,Heaven sky,Sea sea){Eye e=eye_(s,10000,2000,0,coat,sky,sea);e.high=true;return e;}
+Eye eye_(Scene s,int half,int beam,int speed,Livery coat,Heaven sky,Sea sea){
     List<int> lin=new List<int>();for(int i=0;i<256;i+=1){int c=qn(i,255);int v=0;if(i<11){v=q_div(c,qn(1292,100));}else{v=q_pow(q_div(c+qn(55,1000),qn(1055,1000)),qn(24,10));}lin.push(q_to(v,4096));}
     List<int> gauss=new List<int>();for(int i=0;i<1024;i+=1){gauss.push(q_to(q_sqrt(-q_ln(qn(2*i+1,2048))),16384));}
     // Cells of foam: how far each spot is inside its bubble, nought on the walls between.
@@ -135,5 +148,5 @@ export Eye eye(Scene s,Form f,int speed,Heaven sky,Sea sea){
     // #1219's film: middle grey stays put, highlights roll off over six stops; then the screen's own curve. By the square root of the light.
     List<int> film=new List<int>();for(int i=0;i<4096;i+=1){int x=q_max(qn(i*i,524288),qn(1,1000000));int e=q_div(q_ln(q_div(x,qn(18,100))),qn(6931472,10000000));int k=qn(150,1000);if(e>0){k=qn(215,1000);}int t=q_div(e,Q_ONE+q_pow(q_mul(q_abs(e),k)+1,qn(155,100)));int y=q_mul(qn(18,100),q_exp(q_mul(q_mul(t,qn(11,10)),qn(6931472,10000000))));y=q_clamp(y,0,Q_ONE);if(y<qn(31308,10000000)){y=q_mul(y,qn(1292,100));}else{y=q_mul(qn(1055,1000),q_pow(y,qn(4167,10000)))-qn(55,1000);}film.push(q_to(y,255));}
     List<int> cosine=new List<int>();for(int i=0;i<4096;i+=1){cosine.push(m_cos(i));}
-    return new Eye{s:s,t:tree(s),sky:sky,sea:sea,root:roots(),f:f,speed:speed,half:f.l.as_mm()/2,beam:f.b.as_mm()/2,bow_high:speed/100*speed/100*10000/19620*26/100,lin:lin,gauss:gauss,web:web,film:film,cosine:cosine,seed:0,turn:0,dim:0,nx:0,ny:0,nz:0,ar:0,ag:0,ab:0,rough:0,f0:0,r:0,g:0,b:0,px_r:0,px_g:0,px_b:0,have:false};
+    return new Eye{s:s,t:tree(s),sky:sky,sea:sea,root:roots(),coat:coat,speed:speed,half:half,beam:beam,bow_high:speed/100*speed/100*10000/19620*26/100,lin:lin,gauss:gauss,web:web,film:film,cosine:cosine,seed:0,turn:0,dim:0,nx:0,ny:0,nz:0,ar:0,ag:0,ab:0,rough:0,f0:0,r:0,g:0,b:0,px_r:0,px_g:0,px_b:0,have:false,through:false,high:false};
 }
