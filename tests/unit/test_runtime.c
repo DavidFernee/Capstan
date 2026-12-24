@@ -10,6 +10,9 @@
 #define CAP_SIPHASH_TEST_HOOK 1
 #include <stddef.h>
 #include "capstan_rt.h"
+#include <dlfcn.h>
+static char *probe_main_fp;
+
 #include <sys/wait.h>
 
 
@@ -1740,7 +1743,7 @@ __attribute__((noinline)) static void make_large_secrets_for_wipe(void) {
     }
 }
 
-static void test_gc_large_secret_mapping(void) {
+CAP_NO_SANITIZE static void test_gc_large_secret_mapping(void) {
     size_t heap_before = cap_gc.heap;
     large_secret_wipe_observations = 0;
     large_secret_wipe_clean = 1;
@@ -1748,6 +1751,35 @@ static void test_gc_large_secret_mapping(void) {
     make_large_secrets_for_wipe();
     scrub_stack(16);   /* clear the dead frame of make_large_secrets_for_wipe from this frame */
     collect_clean();
+    {
+        char *here = (char *)__builtin_frame_address(0);
+        fprintf(stderr, "PROBE test_fp=%p main_fp=%p stack_top=%p\n", (void *)here, (void *)probe_main_fp, (void *)cap_gc.stack_top);
+        void **fp = (void **)here;
+        for (int k = 0; k < 12 && fp && (char *)fp < cap_gc.stack_top; k++) {
+            void *lr = fp[1];
+            Dl_info di; memset(&di, 0, sizeof di);
+            dladdr(lr, &di);
+            fprintf(stderr, "PROBE frame %d fp=%p (main_fp%+ld) lr=%p %s in %s\n", k, (void *)fp, (long)((char *)fp - probe_main_fp),
+                    lr, di.dli_sname ? di.dli_sname : "?", di.dli_fname ? di.dli_fname : "?");
+            void **next = (void **)fp[0];
+            if (next <= fp) break;
+            fp = next;
+        }
+        for (int j = 0; j < CAP_NLARGE_SECRETS; j++) {
+            uintptr_t a = large_secret_addrs[j] ^ (uintptr_t)0x5a5aa5a55a5aa5a5ULL;
+            int kept = 0;
+            for (size_t i = 0; i < cap_gc.nlarge; i++) if ((uintptr_t)cap_gc.large[i].base == a) kept = 1;
+            if (!kept) continue;
+            fprintf(stderr, "PROBE secret %d at %#lx kept\n", j, (unsigned long)a);
+            int shown = 0;
+            for (uintptr_t w = (uintptr_t)here & ~(uintptr_t)7; w + 8 <= (uintptr_t)cap_gc.stack_top; w += 8) {
+                uintptr_t v = *(volatile uintptr_t *)w;
+                if (v >= a && v < a + 8192 + CAP_PAGE_SIZE && shown++ < 6)
+                    fprintf(stderr, "PROBE   word at main_fp%+ld (top-%ld) = %#lx\n", (long)(w - (uintptr_t)probe_main_fp),
+                            (long)((uintptr_t)cap_gc.stack_top - w), (unsigned long)v);
+            }
+        }
+    }
     int retained = 0;
     for (int j = 0; j < CAP_NLARGE_SECRETS; j++) {
         uintptr_t address = large_secret_addrs[j] ^ (uintptr_t)0x5a5aa5a55a5aa5a5ULL;
@@ -3192,6 +3224,7 @@ static void test_program_paths_display(void) {
 #endif
 
 int main(void) {
+    probe_main_fp = (char *)__builtin_frame_address(0);
     cap_gc_init();
     cap_files = unit_files;
     /* First, before any other test has run: at -O2 the compiler inlines earlier tests into main,
