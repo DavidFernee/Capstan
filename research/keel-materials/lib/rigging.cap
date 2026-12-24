@@ -1,0 +1,49 @@
+// Rope rigging: what a rope bears by its size, how far it stretches under a pull, what tar, rain and the sea do to it, and how the shrouds each side of a mast share a push.
+// Pulls are newtons, lengths metres, stretch a share of length, strengths MPa on the circle round the rope. Any argument from 0 to 1,000,000 is safe.
+// Needs real.cap, load.cap, force.cap and change.cap.
+
+// What a rope bears, N, by its size round, as riggers give it.
+export int rope_bears(int strength,int round_){return up(lg(strength)+MILLION+2*lg(round_)-LN_4-LN_PI);}
+// Manila's power for force.cap's rope_pulls: new three-strand manila stretches 5.5% at 0.3 of its breaking pull and 9% at breaking, table for ropes at
+// https://www.sciencedirect.com/topics/engineering/elongation-curve (seen in a search extract). ln 0.3 / ln (5.5 / 9). Rope that has been worked stretches less: how much was not found.
+export const int MANILA_BEND=656252630;                                   // 2.4447
+// Hemp, MEASURED: six pulls of 6 mm rope of three strands plaited broke at 82 to 100 MPa, 6.3 to 6.9% stretched, and pulled evenly all the way
+// (origins.cap, HEMP_PULLED). Rope that is laid, and new, should give more at first than this; no pull of laid hemp was found.
+export const int HEMP_MOST=17985176;                                      // 0.067
+export const int HEMP_BEND=268435456;                                     // 1: evenly
+
+// How far a rope has stretched under a pull, the other way about from rope_pulls. FULL if the pull breaks it.
+export int rope_stretches(int strength,int most,int pull,int bend){if(pull<=0||most<=0){return 0;}if(pull>strength){return FULL;}return up(lg(most)-q_div(lg(strength)-lg(pull),q_clamp(bend,Q_ONE/10,q_int(10))));}
+// How stiff it is there, N for each unit of stretch: twice as hard pulled, it is stiffer.
+export int rope_stiffens(int strength,int most,int pull,int bend){if(pull<=0||pull>strength){return 0;}int e=rope_stretches(strength,most,pull,bend);return up(lg(q_clamp(bend,Q_ONE/10,q_int(10)))+lg(pull)-lg(e));}
+// The pull in a rope made fast at both ends that is rained on and would, if loose, have shrunk by this share. FULL if it breaks itself. ASSUMED: all of the shrinking is
+// felt as stretch, which is the worst. Sellers say 5 to 15% for untarred manila lying loose (https://ropehub.com/collections/manila-hemp-rope and others, seen in search extracts);
+// no measurement was found, and none for tarred hemp, which takes up less.
+export int soaked_pull(int strength,int most,int pull,int bend,int shrinks){int e=rope_stretches(strength,most,q_max(pull,0),bend);if(e==FULL){return FULL;}return rope_pulls(strength,most,e+q_clamp(shrinks,0,Q_ONE),bend);}
+
+// Tarred hemp has 0.80 of the strength of white (US Army TM 5-725, https://www.jatonkam35s.com/DeuceTechnicalManuals/Tm5-725-Rigging.pdf); 0.75 by Dickinson 1943 and Tyson 1966, in
+// a thesis on waterlogged rope (seen in a search extract).
+export const int TAR_LEAVES=214748365;
+// The share left to hemp rope kept in dirty sea water: MEASURED under Plymouth Pier, Atkins and Purser 1936, table 3,
+// https://plymsea.ac.uk/id/eprint/901/1/The_preservation_of_fibre_ropes_for_use_in_sea-water.pdf : white 0.19 after 6 1/2 months and nothing after 12; steeped in Stockholm tar 0.77 and 0.57.
+// ASSUMED: straight lines between, and no better after a year. Rope aloft, out of the water, lasts far longer: these are not for it.
+export int sea_leaves(int months,bool tarred){int m=q_clamp(months,0,q_int(12));int half_=qn(65,10);if(tarred){if(m<=half_){return slides(m,0,Q_ONE,half_,qn(77,100));}return slides(m,half_,qn(77,100),q_int(12),qn(57,100));}
+    if(m<=half_){return slides(m,0,Q_ONE,half_,qn(19,100));}return slides(m,half_,qn(19,100),q_int(12),0);}
+
+// SHROUDS. A mast held by so many alike on each side, each made fast at its hounds and so far out at the deck. strength, N, is of one; set_up the pull in each with no wind;
+// mast its own stiffness at the hounds, N/m, or 0 if it only stands on its heel.
+export struct Stayed { int strength;int most;int bend;int set_up;int high;int out_;int each_side;int mast;
+    int long_(){return up(lg(self.high)+lg(Q_ONE+q_min(up(2*(lg(self.out_)-lg(self.high))),FULL))/2);}
+    int at_rest(){return rope_stretches(self.strength,self.most,self.set_up,self.bend);}
+    // The stretch added to a weather shroud by so much lean at the hounds, square to the ship.
+    int adds(int lean){return up(lg(lean)+lg(self.out_)-2*lg(self.long_()));}
+    // The pulls in one weather shroud and in one to leeward with so much lean. FULL if it breaks; 0 if it hangs slack.
+    int weather_pull(int lean){int e=self.at_rest();if(e==FULL){return FULL;}return rope_pulls(self.strength,self.most,e+self.adds(lean),self.bend);}
+    int lee_pull(int lean){int e=self.at_rest();if(e==FULL){return FULL;}return rope_pulls(self.strength,self.most,q_max(e-self.adds(lean),0),self.bend);}
+    // The push at the hounds that so much lean takes, N.
+    int push_for(int lean){int w=self.weather_pull(lean);if(w==FULL){return FULL;}int l=self.lee_pull(lean);int n=q_clamp(self.each_side,0,q_int(100));int top=q_int(1000000000);
+        return q_min(up(lg(w-l)+lg(n)+lg(self.out_)-lg(self.long_())),top)+q_min(up(lg(self.mast)+lg(lean)),top);}
+    // The lean at the hounds, m, under a push there, or FULL if the weather shrouds break. By halving, 40 times.
+    int leans(int push){if(push<=0){return 0;}int e=self.at_rest();if(e==FULL||self.out_<=0||self.high<=0){return FULL;}int far=q_min(up(lg(q_max(self.most-e,0))+2*lg(self.long_())-lg(self.out_)),q_int(1000000));int lo=0;int hi=far;
+        int end_=self.push_for(far-far/1000000);if(end_!=FULL&&end_<push){return FULL;}
+        for(int i=0;i<40;i+=1){int x=lo+(hi-lo)/2;int f=self.push_for(x);if(f<push){lo=x;}else{hi=x;}}return hi;} }

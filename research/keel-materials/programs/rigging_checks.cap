@@ -1,0 +1,28 @@
+// Rigging: lib/rigging.cap against sums done by hand, its edges, and shrouds for a mast like one of the Enterprize's.
+bool holds_(int v){return v>=0&&v<=FULL;}
+int limit_of(int i){if(i==0){return 0;}if(i==1){return 1;}if(i==2){return Q_ONE/1000;}if(i==3){return Q_ONE;}if(i==4){return q_int(80);}return q_int(1000000);}
+int all_ropes(Stayed s,int a,int b,int c){int bad=0;if(!holds_(rope_bears(a,b))){bad+=1;}if(!holds_(rope_stretches(a,b,c,a))){bad+=1;}if(!holds_(rope_stiffens(a,b,c,a))){bad+=1;}if(!holds_(soaked_pull(a,b,c,a,b))){bad+=1;}
+    int m=sea_leaves(a,true);if(m<0||m>Q_ONE){bad+=1;}m=sea_leaves(a,false);if(m<0||m>Q_ONE){bad+=1;}
+    s.strength=a;s.most=b;s.bend=c;s.set_up=a/8;s.high=b;s.out_=c;s.each_side=a;s.mast=b;int x=s.leans(c);if(!holds_(x)||!holds_(s.weather_pull(x))||!holds_(s.lee_pull(x))||!holds_(s.push_for(a))){bad+=1;}return bad;}
+const int SOFT_ROPE=36238787;                                             // 0.135: a rope for sums done by hand
+Stayed mast_of(int strength,int set_up,int mast){return new Stayed{strength:strength,most:SOFT_ROPE,bend:MANILA_BEND,set_up:set_up,high:q_int(12),out_:qn(27,10),each_side:q_int(3),mast:mast};}
+int main(){List<Tainted> words_=args(1,8,16);if(words_.len()==1){int n=1000;if(words_[0]=="long"){n=100000;}Stayed s=mast_of(q_int(1),0,0);int x=0;for(int i=0;i<n;i+=1){x+=all_ropes(s,q_int(1+i%500),qn(1+i%90,10),qn(1+i%7,3));}if(x!=0){return 1;}return 0;}
+    Proof t=proof();int hemp=0;Stuff rope=hemp_rope_stuff();if(let v=rope.known(DRY,PULL)){hemp=v;}
+    int white=rope_bears(hemp,qn(1143,10000));t.close_to(white,qn(87901484,1000),200,"hemp rope four and a half inches round bears, N");
+    t.close_to(rope_pulls(q_int(100),qn(9,100),qn(55,1000),MANILA_BEND),q_int(30),50,"manila stretched 5.5% pulls 30 in 100, as was measured");
+    t.close_to(rope_stretches(q_int(70000),SOFT_ROPE,q_int(7000),MANILA_BEND),qn(52637,1000000),100,"stretch at a tenth of its strength");t.close_to(rope_pulls(q_int(70000),SOFT_ROPE,rope_stretches(q_int(70000),SOFT_ROPE,q_int(12345),MANILA_BEND),MANILA_BEND),q_int(12345),100,"pull to stretch and back, N");
+    t.close_to(rope_stiffens(q_int(70000),SOFT_ROPE,q_int(7000),MANILA_BEND)/1000,qn(325115979,1000000),200,"how stiff it is there, kN for each unit of stretch");
+    t.close_to(soaked_pull(q_int(1000),qn(9,100),q_int(100),MANILA_BEND,qn(3,100)),qn(452875355,1000000),200,"a tight manila rope that would shrink 3%, N");t.that(soaked_pull(q_int(1000),qn(9,100),q_int(100),MANILA_BEND,qn(6,100))==FULL,"one that would shrink 6% breaks itself");
+    t.close_to(sea_leaves(qn(65,10),false),qn(19,100),100,"white hemp after 6 1/2 months in the sea, as measured");t.that(sea_leaves(q_int(12),false)==0&&sea_leaves(q_int(12),true)==qn(57,100),"after a year nothing of it, and 0.57 if tarred");
+    Stayed s=mast_of(q_int(70000),q_int(7000),q_int(5000));int x=s.leans(q_int(8000));t.close_to(x,qn(630943,1000000),300,"lean at the hounds with 8 kN there, m");t.close_to(s.weather_pull(x),qn(11243999,1000),500,"pull in a weather shroud, N");t.close_to(s.lee_pull(x),qn(3886345,1000),500,"and in a lee one, N");
+    Stayed r=mast_of(q_int(70000),q_int(3500),0);int y=r.leans(q_int(15000));t.close_to(y,qn(2557713,1000000),300,"slacker, and no help from the mast, m");t.close_to(r.weather_pull(y),qn(22777778,1000),500,"pull in a weather shroud, N");t.that(r.lee_pull(y)<q_int(30),"the lee ones hang slack");
+    t.close_to(rope_stretches(q_int(9023),HEMP_MOST,qn(45115,10),HEMP_BEND),qn(335,10000),100,"hemp pulled with half its strength has stretched half as far as it can");
+    t.that(r.leans(q_int(60000))==FULL,"60 kN breaks them");bool grows=true;int was=0;for(int i=1;i<40;i+=1){int v=s.leans(q_int(i*1000));if(v<was){grows=false;}was=v;}t.that(grows,"the harder the push the further it leans");
+    int bad=0;for(int i=0;i<6;i+=1){for(int j=0;j<6;j+=1){for(int k=0;k<6;k+=1){bad+=all_ropes(s,limit_of(i),limit_of(j),limit_of(k));}}}t.that(bad==0,"every formula at 216 sets of extreme arguments stays between nought and its limit");
+    // A mast like one of the Enterprize's. ASSUMED: all but the redwood and the hemp. Hounds 12 m above the deck, shrouds 2.7 m out, three a side, four and a half inches round, tarred, new; the mast 300 mm through and held at the deck;
+    // half her 190 m2 of sail on it, wind square to the ship, half of its push at the hounds.
+    int one=q_mul(white,TAR_LEAVES);int red=0;Stuff wood=redwood_stuff();if(let v=wood.known(DRY,STIFFNESS)){red=v;}int stiff=bend_stiffness(red,rod_shape(qn(3,10)),q_int(12),CANTILEVER);println($"NOTE: a shroud bears {q_to(one,1)/1000} kN tarred; the mast alone takes {q_to(stiff,1)} N to move its hounds a metre");
+    println("NOTE: set up to | wind, knots | push at the hounds, N | lean, mm | weather shroud, hundredths of its strength | lee shroud");
+    for(int k=0;k<3;k+=1){int part=5;if(k==1){part=10;}if(k==2){part=20;}for(int j=0;j<3;j+=1){int knots=18;if(j==1){knots=30;}if(j==2){knots=40;}int push=q_mul(wind_presses(qn(1225,1000),qn(knots*1852,3600),SQUARE_SAIL),qn(475,10));
+        Stayed m=mast_of(one,one*part/100,stiff);m.most=HEMP_MOST;m.bend=HEMP_BEND;int lean=m.leans(push);println($"NOTE: {part} | {knots} | {q_to(push,1)} | {q_to(lean,1000)} | {q_to(q_div(m.weather_pull(lean),one),100)} | {q_to(q_div(m.lee_pull(lean),one),100)}");}}
+    return t.close();}
