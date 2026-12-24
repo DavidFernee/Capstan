@@ -2,7 +2,7 @@
 
 Printed by `programs/figures.cap`; `check.sh` fails if this file and the library differ. Do not edit it by hand.
 
-118 materials: 1195 figures published, 318 ASSUMED, 1030 MISSING.
+119 materials: 1216 figures published, 319 ASSUMED, 1046 MISSING.
 
 ## jarrah, timber
 
@@ -544,17 +544,17 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 ## hemp rope, fibre
 
 - dry, density: 936.5 kg/m3 (904 to 969); BuyRope, natural hemp rope, https://www.buyrope.co.uk/natural-hemp-coils (seen in a search extract), 6 to 24 mm, on the circle round it
-- dry, stiffness: 692.3077 MPa; ASSUMED: its strength over its stretch, as if it pulled evenly, which rope does not
+- dry, stiffness: 704.5833 MPa (469.7222 to 939.4444); ASSUMED: its strength over its stretch, as if it pulled evenly, which rope does not: see rigging.cap
 - dry, strength in tension: 84.55 MPa (81.3 to 87.8); BuyRope, natural hemp rope, https://www.buyrope.co.uk/natural-hemp-coils (seen in a search extract), 6 to 24 mm, on the circle round it
-- dry, stretch at breaking: 0.13 (ratio); ASSUMED: believed to be the figure in ISO 1261, hemp rope, which was not opened: to be checked
+- dry, stretch at breaking: 0.135 (ratio) (0.09 to 0.18); ASSUMED: between manila and sisal rope, laid the same way
 - dry, MISSING: Poisson's ratio, strength in shear, indentation hardness, fracture toughness, thermal expansion, thermal conductivity, specific heat
 
 ## manila rope, fibre
 
 - dry, density: 914.5 kg/m3 (864 to 965); BuyRope, natural manila rope to EN ISO 1181, https://www.buyrope.co.uk/wp-content/uploads/2020/11/BR-PDF-MANILA-ROPE-Data-Sheet.pdf (seen in a search extract), 28 mm to 6 mm, on the circle round it
-- dry, stiffness: 730.7692 MPa; ASSUMED: its strength over its stretch, as if it pulled evenly, which rope does not
+- dry, stiffness: 1084.4444 MPa; ASSUMED: its strength over its stretch, as if it pulled evenly, which rope does not: see rigging.cap
 - dry, strength in tension: 97.6 MPa (92.9 to 102.3); BuyRope, natural manila rope to EN ISO 1181, https://www.buyrope.co.uk/wp-content/uploads/2020/11/BR-PDF-MANILA-ROPE-Data-Sheet.pdf (seen in a search extract), 28 mm to 6 mm, on the circle round it
-- dry, stretch at breaking: 0.13 (ratio); ASSUMED: believed to be the figure in ISO 1181, manila rope, which was not opened: to be checked
+- dry, stretch at breaking: 0.09 (ratio); table of new laid ropes, manila, https://www.sciencedirect.com/topics/engineering/elongation-curve (seen in a search extract)
 - dry, MISSING: Poisson's ratio, strength in shear, indentation hardness, fracture toughness, thermal expansion, thermal conductivity, specific heat
 
 ## canvas, fibre
@@ -1477,6 +1477,33 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, strength in shear: 5.3 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a
 - wet, strength in bending: 37 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, Janka hardness: 1200 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
+- wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
+
+## Californian redwood, timber
+
+- dry, density: 448 kg/m3; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a, old growth: 0.40, by weight oven dry and size at 12%, with its 12% of water
+- dry, stiffness: 9200 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a, old growth
+- dry, strength in tension: 105.1578 MPa (72.5589 to 155.6335); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67; and an eighth more dry
+- dry, strength in tension across the grain: 1.7 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a
+- dry, strength in compression: 42.4 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a, old growth
+- dry, strength in compression across the grain: 4.8 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a
+- dry, strength in shear: 6.5 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a
+- dry, strength in bending: 69 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a, old growth
+- dry, Janka hardness: 2100 N; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a, old growth
+- dry, fracture toughness: 0.385 MPa root m (0.22 to 0.55); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), the range of all species tested, for a crack along the grain
+- dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
+- dry, thermal expansion across the grain: 27.11 millionths per K (22.86 to 31.36); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
+- dry, thermal conductivity: 0.1158 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
+- dry, specific heat: 1237 J/kg K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula, oven dry at 20 degrees; seams.cap's damp_heat has it damp
+- dry, MISSING: stiffness across the grain, Poisson's ratio, stretch at breaking, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
+- wet, stiffness: 8136 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a, old growth
+- wet, strength in tension: 93.06 MPa (64.2114 to 137.7288); ASSUMED: 1.80 times its strength in bending when green: the average of 24 species pulled apart green in the Wood Handbook of 1999, table 4-7, against table 4-3a, https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf; the least is 1.25 and the most 2.67
+- wet, strength in tension across the grain: 1.8 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a
+- wet, strength in compression: 29 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a, old growth
+- wet, strength in compression across the grain: 2.9 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a
+- wet, strength in shear: 5.5 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a
+- wet, strength in bending: 51.7 MPa; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a, old growth
+- wet, Janka hardness: 1800 N; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-113, 1999, chapter 4, as kept by https://www.cedengineering.com/userfiles/Mechanical%20Properties%20of%20Wood.pdf, table 4-3a, old growth
 - wet, MISSING: density, stiffness across the grain, Poisson's ratio, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity, specific heat, shrinkage from green to 12% moisture, round the rings, shrinkage from green to 12% moisture, across the rings
 
 ## spruce, pine and fir, timber

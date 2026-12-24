@@ -23,7 +23,7 @@ jarrah.sheet()                                                      // every fig
 
 ## Stage 2: the materials (`lib/stuffs.cap`, `lib/timbers.cap`, `lib/makings.cap`, `lib/origins.cap`)
 
-A hundred and eighteen: forty-two timbers; twenty metals; stone, brick, mortar, concrete, glass and ice; plastics, fibreglass, cork and rubbers; leather, wool, cotton and flax canvas, seven ropes and six plant fibres; and six kinds of ground. [`FIGURES.md`](FIGURES.md) lists every figure, its source and what is missing: **1195 published, 318 ASSUMED, 1030 missing**.
+A hundred and nineteen: forty-three timbers; twenty metals; stone, brick, mortar, concrete, glass and ice; plastics, fibreglass, cork and rubbers; leather, wool, cotton and flax canvas, seven ropes and six plant fibres; and six kinds of ground. [`FIGURES.md`](FIGURES.md) lists every figure, its source and what is missing: **1216 published, 319 ASSUMED, 1046 missing**.
 
 **What counts as published.** Only a figure whose page was opened for this work, or whose table was seen in a search engine's extract, which its source then says. Many of the metals' are of the second sort, from makers' and property sites. Figures believed to be in a standard or handbook that nobody opened are ASSUMED, name the book, and say "to be checked".
 
@@ -56,7 +56,7 @@ p.or_estimate(WET, GRIP_STILL)                             // published if there
 
 Grip still and moving, bounce, rolling resistance, and wear, each dry, wet and greased, and on loose and packed ground.
 
-- **4,268 of the 130,536 figures a full table would hold are published,** nearly all of them grips, and most from one rule in the Wood Handbook for any smooth timber on anything smooth and hard. They come mostly from compilations, not from the experiments behind them. Rolling resistance is published for railway wheels and for car tyres on concrete, sand, gravel and soil; wear for mild steel on itself.
+- **4,408 of the 132,714 figures a full table would hold are published,** nearly all of them grips, and most from one rule in the Wood Handbook for any smooth timber on anything smooth and hard. They come mostly from compilations, not from the experiments behind them. Rolling resistance is published for railway wheels and for car tyres on concrete, sand, gravel and soil; wear for mild steel on itself.
 - **Bounce is still a guess here for all but three pairs.** Glass balls on granite, brass and rubber are published; they showed the guesses for stone on stone and for rubber to be wrong, and both are changed. For metals `load.cap`'s `bounces_back` works it out from the speed.
 - **Wear's K** is a third of what many books print, because they put a 3 under the line of Archard's formula and this library does not.
 - **Where it is bad:** the Wood Handbook gives 0.3 to 0.5 for smooth dry timber moving on something smooth and hard. An experiment on timber on steel ([Villar-García 2022](https://doi.org/10.3390/f13071078), chestnut; not read in full) measured 0.17. The library keeps the Handbook's; 0.4 is 135% over that experiment.
@@ -232,6 +232,30 @@ In 18 knots one snap pulls up to 4.9 kN/m, against 0.27 for the same wind fillin
 - **Slits** are set by one test of an airship's cloth, which is glued to a film. Loose canvas should do better.
 - **Stiffness** is the average of those same four pulls, which run from 2.4 to 5.7 for each unit of weight. Warp is the slacker.
 - **Left out:** wear from flogging, chafe, wet, rot, ropes sewn to the edges, reef points, and any slant between the pull and the threads. The corner formula is for a stiff sheet, not cloth.
+
+## Stage 4f: rope rigging (`lib/rigging.cap`)
+
+`rope_bears` gives what a rope bears by its size round, `rope_stretches` and `rope_stiffens` how far it gives under a pull and how stiff it is there, `soaked_pull` what rain does to a tight one, `TAR_LEAVES` and `sea_leaves` what tar and sea water cost. A `Stayed` is a mast with its shrouds: `leans(push)` says how far its hounds move, `weather_pull` and `lee_pull` what each side then bears.
+
+**A mast like one of the *Enterprize*'s,** redwood, with hemp shrouds. The wind is square to the ship and steady:
+
+| Shrouds set up to | Wind, knots | Lean at the hounds, m | Weather shroud, share of its strength | Lee shroud |
+|---|---|---|---|---|
+| 5% of their strength | 18 | 0.26 | 7% | 4% |
+| | 40 | 1.27 | 15% | 1% |
+| 10% | 18 | 0.21 | 12% | 8% |
+| | 40 | 1.05 | 21% | 3% |
+| 20% | 18 | 0.17 | 22% | 18% |
+| | 40 | 0.82 | 32% | 11% |
+
+Hemp is strong enough but soft: it is the stretch that riggers fight, not the breaking. Setting it up harder helps less than one would think, and costs strength: from 5% to 20% the lean falls by only a third.
+
+- **ASSUMED:** everything about her but the redwood and the hemp. Hounds 12 m up, shrouds 2.7 m out, three a side, 4 1/2 inches round, new; the mast 300 mm through and held at the deck; half of her 190 m2 of sail on it, half its push at the hounds. No heel, no pull from ahead or astern, no topmast. She would not carry that sail in 40 knots.
+- **Stretch.** New manila was measured at 5.5% under 0.3 of its breaking pull and 9% at breaking. No such figures for hemp rope were found, so it is taken between manila and sisal, 9 to 18%, with manila's curve. The old guess for both was 13%. Rope that has been worked stretches less, and rope under a steady pull creeps: neither is here.
+- **Tar** takes a fifth of hemp's strength, by a US Army manual; a quarter, by two older books at second hand.
+- **Rain.** A tight untarred rope that would shrink 3% goes from a tenth of its strength to nearly a half, and one that would shrink 6% breaks itself. The manuals do say to slacken off ropes in the wet. How much hemp shrinks when it is held was not found, so give your own figure.
+- **The sea:** Atkins and Purser's trial of 1936 under Plymouth Pier. White hemp was gone in a year; steeped in Stockholm tar it kept 57%. That is for rope left in dirty water, not for rope aloft.
+- **Not tested** against any real mast or rope but the figures above.
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 

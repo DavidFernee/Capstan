@@ -27,6 +27,10 @@ make_ canvas_checks $MORE $PROOF "$N/programs/canvas_checks.cap"
 "$N/build/canvas_checks" || bad=1
 short=$(bytes canvas_checks short); long=$(bytes canvas_checks long)
 if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: every formula of canvas.cap called 1,000 times and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 rounds allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
+make_ rigging_checks $MORE $PROOF "$N/programs/rigging_checks.cap"
+"$N/build/rigging_checks" || bad=1
+short=$(bytes rigging_checks short); long=$(bytes rigging_checks long)
+if [ -n "$short" ] && [ "$short" = "$long" ]; then echo "PASS: every formula of rigging.cap called 1,000 times and 100,000: the same $short bytes allocated"; else echo "FAIL: 1,000 rounds allocate '$short' bytes and 100,000 '$long'"; bad=1; fi
 make_ marks_checks $MARKS $PROOF "$N/programs/marks_checks.cap"
 "$N/build/marks_checks" || bad=1
 short=$(bytes marks_checks short); long=$(bytes marks_checks long)
