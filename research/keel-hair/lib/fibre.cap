@@ -1,0 +1,77 @@
+// Keel hair: fibre. What one hair is, and what water does to it.
+//
+//   HairType t=hair_type(6);                 curl type VI of eight; then .coarse() .fine_() .coloured_as(AUBURN) .grey(40)
+//   Fibre f=fibre(t,h);                      as it is now, given what the weather has done to it (h: see lib/weathered)
+//
+// WHERE THE FIGURES COME FROM. README.md says which were read and which are judgement; each line here says so too.
+// Lengths here: diameters in tenths of a micrometre. Mass of a length: nanograms to the millimetre. Stiffness in bending: 1e-12 N m2.
+export struct HairType {
+    string name;int curl;                    // 1 to 8: the eight types of Loussouarn and others (2007)
+    int bend;                                // natural curvature, to the metre: 2 over the diameter of the curl
+    int stretch;                             // how many times longer pulled straight than as it lies, hundredths
+    int thick;int oval;                      // diameter, tenths of a micrometre; the long way over the short way, hundredths
+    int many;                                // hairs to the square centimetre
+    int brown;int red;                       // eumelanin and pheomelanin, thousandths of the unit that lib/fibre_light takes
+    int greyed;                              // percent of hairs with no pigment
+    int hurt;                                // how weathered, bleached or worn, thousandths
+    HairType coarse(){self.thick=self.thick*122/100;return self;}
+    HairType fine_(){self.thick=self.thick*78/100;return self;}
+    HairType thickly(int percent){self.many=m_clamp(self.many*percent/100,20,400);return self;}
+    HairType coloured_as(Dye d){self.brown=d.brown;self.red=d.red;return self;}
+    HairType grey(int percent){self.greyed=m_clamp(percent,0,100);return self;}
+    HairType worn(int thousandths){self.hurt=m_clamp(thousandths,0,1000);return self;}
+}
+export struct Dye { string name;int brown;int red; }
+// Pigment by eye, to look like the name.
+export Dye dye(int i){
+    if(i==0){return new Dye{name:"black",brown:6500,red:200};}if(i==1){return new Dye{name:"darkest brown",brown:3300,red:300};}if(i==2){return new Dye{name:"brown",brown:1500,red:260};}
+    if(i==3){return new Dye{name:"light brown",brown:720,red:200};}if(i==4){return new Dye{name:"dark blond",brown:360,red:80};}if(i==5){return new Dye{name:"blond",brown:170,red:40};}
+    if(i==6){return new Dye{name:"palest blond",brown:60,red:12};}if(i==7){return new Dye{name:"auburn",brown:900,red:1100};}if(i==8){return new Dye{name:"red",brown:180,red:1050};}
+    return new Dye{name:"white",brown:6,red:4};
+}
+export const int DYES=10;
+export const int TYPES=8;
+// Curl: the eight types are published, and that types VII and VIII curl within a circle of 0.98 cm is too. Where each lies inside its
+// type is judged here. Density and cross-section follow the published means for hair of the shapes most often found with them.
+export HairType hair_type(int i){
+    int k=m_clamp(i,1,8);List<int> bend=ten(4,14,25,50,110,165,290,500);List<int> stretch=ten(100,103,108,125,150,190,250,350);
+    List<int> thick=ten(780,760,730,710,710,720,730,735);List<int> oval=ten(118,128,138,148,158,168,178,185);List<int> many=ten(200,215,220,210,190,175,162,161);List<int> brown=ten(2600,1500,1100,1500,2800,3600,5200,6000);
+    return new HairType{name:type_name(k),curl:k,bend:bend[k-1],stretch:stretch[k-1],thick:thick[k-1],oval:oval[k-1],many:many[k-1],brown:brown[k-1],red:260,greyed:0,hurt:120};
+}
+export string type_name(int k){if(k==1){return "I, straight";}if(k==2){return "II, slightly bent";}if(k==3){return "III, wavy";}if(k==4){return "IV, loose curls";}if(k==5){return "V, ringlets";}if(k==6){return "VI, corkscrews";}if(k==7){return "VII, tight coils";}return "VIII, tightest coils";}
+export List<int> ten(int a,int b,int c,int d,int e,int f,int g,int h){List<int> l=new List<int>();l.push(a);l.push(b);l.push(c);l.push(d);l.push(e);l.push(f);l.push(g);l.push(h);return l;}
+// Straight lines between points of a table: x then y, x rising.
+export int read_off(List<int> t,int x){int n=t.len()/2;if(x<=t[0]){return t[1];}for(int i=1;i<n;i+=1){if(x<=t[i*2]){return t[i*2-1]+(t[i*2+1]-t[i*2-1])*(x-t[i*2-2])/m_max(t[i*2]-t[i*2-2],1);}}return t[n*2-1];}
+List<int> pairs(int a,int b,int c,int d,int e,int f,int g,int h,int i,int j,int k,int l,int m,int n){List<int> t=new List<int>();t.push(a);t.push(b);t.push(c);t.push(d);t.push(e);t.push(f);t.push(g);t.push(h);t.push(i);t.push(j);t.push(k);t.push(l);t.push(m);t.push(n);return t;}
+// Water that hair holds in itself, tenths of a percent of its dry weight, by relative humidity in percent. 12 to 85 percent: measured,
+// J. Soc. Cosmet. Chem. 33 (1982), Table IV, at 21 C. Saturated: about 32 percent (cited in Yu and others 2017). Hurt hair takes up more.
+export int held_at(int damp,int hurt){int w=read_off(pairs(0,0,12,31,44,73,65,126,75,158,85,181,100,320),m_clamp(damp,0,100));return w*(1000+m_clamp(hurt-120,0,880)*damp/100*12/100)/1000;}
+// Stiffness in stretching, hundredths of a gigapascal, by the water held. Dry is 2.7 times wet (J. Soc. Cosmet. Chem. 38, 1987); about 4 in a room (Goldstein and others 2012).
+export int young(int held){return read_off(pairs(0,445,31,440,73,425,126,390,158,340,181,290,320,165),held);}
+// Stiffness in twisting: measured at 41, 58, 65, 81 and 93 percent humidity (J. Soc. Cosmet. Chem. 18, 1967, Table I), and 0.2 wet.
+export int rigid(int held){return read_off(pairs(0,170,69,113,106,98,126,83,172,65,250,39,320,20),held);}
+// Thickness grows in proportion to the water held, by a seventh when wet. General knowledge; the proportion is arXiv:2312.08771.
+export int swollen(int thick,int held){return thick+thick*held*14/32000;}
+// How long a shape put in with water or heat lasts before half of it is gone, seconds, by the water held. Below the glass transition it lasts
+// days, wet it goes in moments. That it does is published (Wortmann and others 2010); the times are judged here.
+export int half_life(int held){List<int> t=pairs(0,22,73,18,126,15,158,13,181,11,250,9,320,6);int k=read_off(cents(t),held*10);int e=k/100;return (1<<e)*(100+k%100)/100;}
+List<int> cents(List<int> t){List<int> o=new List<int>();for(int i=0;i<t.len();i+=2){o.push(t[i]*10);o.push(t[i+1]*100);}return o;}
+
+export struct Fibre {
+    int thick;int heavy;int stiff;int twist; // diameter, 0.1 um; ng/mm with the water in and on it; bending stiffness, 1e-12 N m2; twisting over bending, 1024ths
+    int bend;int tau;                        // its curvature now, to the metre; natural twist against that curvature, 1024ths
+    int held;int film;                       // water in it, tenths of a percent; water on it, thousandths of its weight
+    int grip;                                // how much stiffer than itself it is made by what sticks it to its neighbours, percent
+    // The length over which its own weight bends it, hundredths of a millimetre: the cube root of stiffness over weight.
+    int droops(){int q=self.stiff*100000000/m_max(self.heavy*981/100,1);int r=1;while(r*r*r<q*10000){r+=r/64+1;}return r;}
+}
+// One bare fibre of a type, holding so much water, with no other weight on it.
+export Fibre bare_fibre(HairType t,int held){
+    int d=swollen(t.thick,held);int area=t.thick*t.thick/100*785/1000;               // dry, square micrometres
+    int e=young(held)*(1000-t.hurt*12/100)/1000;int c=2*rigid(held)*1024/m_max(young(held),1);
+    // E pi d^4 / 64, less for being oval: it bends the easy way.
+    int d2=d*d/100;int s=e*(d2*d2/1000)/1000*4909/10000*100/m_max(t.oval,100);
+    return new Fibre{thick:d,heavy:area*132/100*(1000+held)/1000,stiff:m_max(s,1),twist:c,bend:t.bend,tau:natural_twist(t.stretch),held:held,film:0,grip:100};
+}
+// A coil that lies k times shorter than it is climbs at an angle whose cosine is 1/k; its twist over its curvature is the tangent's inverse.
+int natural_twist(int stretch){if(stretch<=100){return 4096;}int u=102400/stretch;return m_min(u*1024/m_max(m_isqrt(1048576-u*u),1),4096);}

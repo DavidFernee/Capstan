@@ -1,0 +1,78 @@
+// Keel hair: scalp. Where hair grows on somebody's head, and what it lies on: their head, neck, shoulders and what they wear.
+//
+//   Skull k=skull_for(o);                    o: Keel cloth's Outfit. Everybody is a grown person of #1219, clothed
+//   k.meets(x,y,z,off,near,m);               how far a place is inside, and the way out
+//   List<Root> r=roots(k,spacing,seed);      one root to each patch of scalp so many hundredths of a millimetre across
+//
+// Held as how far the surface stands from a line up the middle of the neck to the middle of the head, and from that point above it: by
+// direction and by height. Sixteenths of a millimetre. -X is ahead.
+const int COLS=128;const int DOME=32;const int DOWN=96;const int STEP_=80;                   // 5 mm to a row below the middle of the head
+export opaque struct Skull {
+    Person who;Wearer bones;List<int> bare;List<int> eared;int cx;int cy;Soup body;int first_hair;int hairs_;
+    Person person(){return self.who;} int middle_x(){return self.cx;} int middle_y(){return self.cy;}
+    Soup skin_and_clothes(){return self.body;} bool own_hair(int i){return i>=self.first_hair&&i<self.first_hair+self.hairs_;}       // triangles that #1219 drew as hair, which this library draws instead
+    // Row and column of a place, 256ths, and how far off the middle it is.
+    int row_of(int up,int flat){if(up>0){return turn_of(up,flat)*DOME*256/1024;}return DOME*256+m_min(-up*256/STEP_,(DOWN-1)*256);}
+    int look(List<int> t,int row,int col){int i=m_clamp(row/256,0,DOME+DOWN-2);int f=row-i*256;int j=(col/256)%COLS;int g=col%256;int k=(j+1)%COLS;int o=i*COLS;int p=o+COLS;return ((t[o+j]*(256-g)+t[o+k]*g)*(256-f)+(t[p+j]*(256-g)+t[p+k]*g)*f)/65536;}
+    int surface(int x,int y,int z,bool ears){int ux=x-self.cx;int up=y-self.cy;int flat=m_isqrt(ux*ux+z*z);int col=((turn_of(-ux,z)&4095)*COLS)/16;if(ears){return self.look(self.eared,self.row_of(up,flat),col);}return self.look(self.bare,self.row_of(up,flat),col);}
+    void meets(int x,int y,int z,int off,bool near_root,Meet m){
+        int ux=x-self.cx;int up=y-self.cy;int flat=m_isqrt(ux*ux+z*z);int col=((turn_of(-ux,z)&4095)*COLS)/16;int row=self.row_of(up,flat);List<int> t=self.eared;if(near_root){t=self.bare;}int r=self.look(t,row,col);
+        int far=flat;if(up>0){far=m_isqrt(flat*flat+up*up);}m.deep=0;if(far>r+off*3){return;}
+        // How the surface slopes, by row and by column.
+        int r2=self.look(t,m_min(row+256,(DOME+DOWN-2)*256),col);int r1=self.look(t,m_max(row-256,0),col);int c2=self.look(t,row,(col+256)%(COLS*256));int c1=self.look(t,row,(col+COLS*256-256)%(COLS*256));
+        int one=1024;int ds=0;if(up>0){ds=(r2-r1)*one/m_max(2*r*1608/1024/DOME,1);}else{ds=(r2-r1)*one/(2*STEP_);}int dc=(c2-c1)*one/m_max(2*flat*6434/1024/COLS,8);ds=m_clamp(ds,-9000,9000);dc=m_clamp(dc,-2000,2000);
+        int l=m_isqrt(one*one+ds*ds+dc*dc);int deep=(r-far)*one/l+off;if(deep<=0){return;}m.deep=m_min(deep,480);
+        // Out, down the row and round the column, as directions in the world.
+        int ex=0;int ey=0;int ez=0;int f=m_max(flat,1);int rx=ux*4096/f;int rz=z*4096/f;int dx=0;int dy=-4096;int dz=0;int o_y=0;int o=4096;if(up>0){int h=m_max(far,1);o_y=up*4096/h;o=flat*4096/h;dx=rx*o_y/4096;dz=rz*o_y/4096;dy=-o;}
+        ex=rx*o/4096*one-dx*ds;ey=o_y*one-dy*ds;ez=rz*o/4096*one-dz*ds;ex-=rz*dc;ez+=rx*dc;m.nx=ex*4/l;m.ny=ey*4/l;m.nz=ez*4/l;
+    }
+}
+// Direction of (a,b), 4096ths of a turn, 0 along a. arctangent z(pi/4 + 0.273(1-z)), good to a quarter of a degree.
+export int turn_of(int a,int b){int x=m_abs(a);int y=m_abs(b);if(x==0&&y==0){return 0;}int t=0;if(y<=x){int z=y*1024/x;t=z/2+178*z/1024*(1024-z)/1024;}else{int z=x*1024/y;t=1024-(z/2+178*z/1024*(1024-z)/1024);}if(a<0){t=2048-t;}if(b<0){t=(4096-t)&4095;}return t;}
+export Skull skull_for(Outfit o){
+    Wearer w=o.wearer_();Person p=w.person();Soup b=o.beneath();int n=COLS*(DOME+DOWN);
+    // Where #1219's own hair is in the list of triangles: it is left out, and brows and lashes, which come after it, are kept.
+    Clothes c=p.wears;Person same=new Person{name:p.name,build:p.build,face:p.face,hair:p.hair,wears:new Clothes{top:c.top,legs:c.legs,shirt:c.shirt,trousers:c.trousers,boots:c.boots,vest:0,hat:0,hat_rgb:0},feels:p.feels};Soup h=soup();hair(h,same);int first=0;int all=b.t.len()/18;while(first<all&&b.t[first*18+1]!=HAIR){first+=1;}
+    P3 mid=on_the_head(w,p3(-20,16620,0));Skull k=new Skull{who:p,bones:w,bare:new List<int>(n,0),eared:new List<int>(n,0),cx:mid.x,cy:mid.y,body:b,first_hair:first,hairs_:h.t.len()/18};
+    List<int> t=new List<int>(9,0);
+    for(int i=0;i<all;i+=1){if(i>=first&&i<first+k.hairs_){continue;}int q=i*18;int mat=b.t[q+1];if(mat==HAIR){continue;}int high=m_max(b.t[q+4],m_max(b.t[q+9],b.t[q+14]));if(high<52000){continue;}bool ear=(b.t[q+6]&4095)==514&&b.t[q+6]<4096&&m_abs(b.t[q+5])>2200&&b.t[q+4]>62000;
+        corners(k,b,i,t);int wide=m_max(m_abs(t[0]-t[3])+m_abs(t[1]-t[4])+m_abs(t[2]-t[5]),m_abs(t[0]-t[6])+m_abs(t[1]-t[7])+m_abs(t[2]-t[8]));int m=m_clamp(wide/40+1,1,24);
+        for(int e=0;e<=m;e+=1){for(int f=0;f<=m-e;f+=1){int g=m-e-f;int x=(t[0]*e+t[3]*f+t[6]*g)/m;int y=(t[1]*e+t[4]*f+t[7]*g)/m;int z=(t[2]*e+t[5]*f+t[8]*g)/m;felt(k,k.eared,x,y,z);if(!ear){felt(k,k.bare,x,y,z);}}}}
+    fill_in(k.bare);fill_in(k.eared);for(int i=0;i<n;i+=1){k.eared[i]=k.bare[i]+m_max(k.eared[i]-k.bare[i],0)*6/10;}return k;
+}
+P3 on_the_head(Wearer w,P3 tenths){List<int> t=new List<int>(3,0);int y=feature_raised(tenths.y);w.carry_fine(p3(tenths.x*4,y*4,tenths.z*4),514,0,t,0);return p3(t[0]/4096,t[1]/4096,t[2]/4096);}
+export void corners(Skull k,Soup b,int i,List<int> t){List<int> o=new List<int>(3,0);for(int c=0;c<3;c+=1){int e=i*18+3+c*5;int bones=b.t[e+3]&0xF0F;int by=m_clamp(b.t[e+4],0,65535);if((bones&15)==2&&b.t[e+1]>60200){by=0;}k.bones.carry_fine(p3(b.t[e],b.t[e+1],b.t[e+2]),bones,by,o,0);t[c*3]=o[0]/4096;t[c*3+1]=o[1]/4096;t[c*3+2]=o[2]/4096;}}
+void felt(Skull k,List<int> t,int x,int y,int z){int ux=x-k.cx;int up=y-k.cy;int flat=m_isqrt(ux*ux+z*z);int far=flat;if(up>0){far=m_isqrt(flat*flat+up*up);}int row=(k.row_of(up,flat)+128)/256;int col=(((turn_of(-ux,z)&4095)+16)*COLS/4096)%COLS;if(row>=DOME+DOWN){return;}int o=row*COLS+col;if(far>t[o]){t[o]=far;}}
+// Empty places take the mean of their neighbours, round and round until none are left; then everything is eased a little.
+void fill_in(List<int> t){int rows=DOME+DOWN;for(int turn_=0;turn_<60;turn_+=1){int empty=0;for(int i=0;i<rows;i+=1){for(int j=0;j<COLS;j+=1){int o=i*COLS+j;if(t[o]>0){continue;}int s=0;int m=0;for(int a=-1;a<=1;a+=1){int r=m_clamp(i+a,0,rows-1)*COLS;for(int c=-1;c<=1;c+=1){int v=t[r+(j+c+COLS)%COLS];if(v>0){s+=v;m+=1;}}}if(m>1){t[o]=s/m;}else{empty+=1;}}}if(empty==0){break;}}
+    // One size at the very top, whichever way one looks.
+    int s=0;for(int j=0;j<COLS;j+=1){s+=t[j];}for(int j=0;j<COLS;j+=1){t[j]=s/COLS;}
+    for(int i=1;i<rows;i+=1){List<int> l=new List<int>();for(int j=0;j<COLS;j+=1){int o=i*COLS;l.push((t[o+(j+COLS-1)%COLS]+t[o+j]*2+t[o+(j+1)%COLS])/4);}for(int j=0;j<COLS;j+=1){t[i*COLS+j]=l[j];}}}
+
+// The place on the surface, or so far off it, that lies on the same line from the middle as p. Sixteenths.
+export P3 laid(Skull k,P3 p,int off,bool ears){
+    int ux=p.x-k.cx;int up=p.y-k.cy;int flat=m_max(m_isqrt(ux*ux+p.z*p.z),1);int r=k.surface(p.x,p.y,p.z,ears)+off;if(up>0){int far=m_max(m_isqrt(flat*flat+up*up),1);return p3(k.cx+ux*r/far,k.cy+up*r/far,p.z*r/far);}return p3(k.cx+ux*r/flat,p.y,p.z*r/flat);
+}
+export int height_over(Skull k,P3 p){int ux=p.x-k.cx;int up=p.y-k.cy;int flat=m_isqrt(ux*ux+p.z*p.z);int far=flat;if(up>0){far=m_isqrt(flat*flat+up*up);}return far-k.surface(p.x,p.y,p.z,false);}
+// A place on the surface seen from the middle of the head in some direction.
+export P3 seen_at(Skull k,P3 way,int off){P3 u=p_unit(way);P3 p=p3(k.cx+u.x*1500/16384,k.cy+u.y*1500/16384,u.z*1500/16384);for(int i=0;i<4;i+=1){int ux=p.x-k.cx;int up=p.y-k.cy;int flat=m_max(m_isqrt(ux*ux+p.z*p.z),1);int far=flat;if(up>0){far=m_isqrt(flat*flat+up*up);}int r=k.surface(p.x,p.y,p.z,false)+off;p=p3(k.cx+ux*r/far,k.cy+up*r/far,p.z*r/far);}return p;}
+
+// A place on the scalp. y and turn_: as #1219 has them, tenths of a millimetre and 4096ths from ahead; x y z out_: in the world, 1/16 mm.
+export struct Root { int y;int turn_;P3 at_;P3 out_;int back;int side; }                       // back: tenths of a millimetre behind the middle of the head; side: the same to the left
+export Root root_at(Skull k,int y,int turn_){
+    Person p=k.who;P3 q=head_at(p,y,turn_);P3 a=on_the_head(k.bones,q);int e=60;P3 up=on_the_head(k.bones,head_at(p,m_min(y+e,17760),turn_));P3 dn=on_the_head(k.bones,head_at(p,y-e,turn_));int de=m_max(40,m_min(400,(17775-y)/3));P3 l=on_the_head(k.bones,head_at(p,y,turn_+de));P3 r=on_the_head(k.bones,head_at(p,y,turn_-de));
+    P3 n=p_unit(p_cross(p_sub(l,r),p_sub(up,dn)));int ux=a.x-k.cx;int uy=a.y-k.cy;int uz=a.z;if(n.x*ux+n.y*uy+n.z*uz<0){n=p3(-n.x,-n.y,-n.z);}if(y>17640||(n.x==0&&n.y==0&&n.z==0)){n=p_unit(p3(ux*3,uy*2,uz*3));}
+    return new Root{y:y,turn_:turn_,at_:a,out_:n,back:q.x,side:q.z};
+}
+// Hair grows above a line; back at the temples, round the ear, down to the nape. Tenths of a millimetre.
+export int edge_of(Person p,int turn_){int f=turn_&4095;if(f>2048){f=4096-f;}int line=hairline(p.hair,f);if(f>1430){line=16070-m_min(f-1430,400)*160/400;}return line;}
+export List<Root> roots(Skull k,int spacing,int seed){
+    List<Root> l=new List<Root>();Person p=k.who;int n=0;int y=15800;
+    while(y<17770){
+        // Rows stand apart along the scalp, not up it: near the crown the scalp lies flat.
+        int w=m_max(skull(p.face.bone,m_min(y,17755),1),8);int w2=m_max(skull(p.face.bone,m_min(y+10,17758),1),6);int lean_=m_isqrt(100+(w-w2)*(w-w2))+2;int dy=m_max(spacing/10*10/m_max(lean_,10),1);
+        int round_=w*644/100*10;int m=m_max(round_*(dy*lean_)/m_max(spacing*spacing,1),1);
+        for(int i=0;i<m;i+=1){n+=1;int a=(i*4096+dice(seed+11,n)*4)/m+dice(seed+13,y)*4;a=a&4095;int yy=m_min(y+dice(seed+17,n)*dy/1024,17765);int f=a;if(f>2048){f=4096-f;}int edge=edge_of(p,a);int soft=(dice(seed+19,n)-300)/14;if(yy<edge+soft){continue;}l.push(root_at(k,yy,a));}
+        y+=dy;}
+    return l;
+}

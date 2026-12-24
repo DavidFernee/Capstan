@@ -1,0 +1,66 @@
+// Keel hair: weathered. What the weather does to a head of hair as time goes by.
+//
+//   Head_ h=dry_hair(t);h.put_in(CURLED,250,900);        a shape set in it, and how well it holds
+//   h.live(w,600);                                       ten minutes of Keel cloth's Weather
+//   Fibre f=h.fibre();                                   what each hair is like now
+//
+// Water moves between the air, the inside of the hair and the film on it; the film freezes; salt is left behind; the shape set in with heat or
+// water goes, sooner the damper it is; the sun takes the colour. All of it is kept account of, and the checks hold the water to that.
+export const int AS_GROWN=0;export const int STRAIGHTENED=1;export const int CURLED=2;export const int CRIMPED=3;
+export struct Head_ {
+    HairType of;int dry;                     // grams of dry hair
+    int held;                                // in the hair: tenths of a percent
+    int film;int ice;int snow;int salt;int rimed;       // on it: milligrams of water, ice, resting snow and salt; and how much of the ice is rime, which is white
+    int caught;int gone;int fell;            // so far: water caught, dried off and dripped, milligrams
+    int shape;int shape_bend;int set_;int set_fine;      // what was put in; its curvature, to the metre; how much of it is left, thousandths
+    int product;                             // gel, spray, wax: thousandths
+    int faded;                               // sunshine so far, watt seconds to the square metre
+    int damp;int warm;                       // the air it is in
+    int spare;                               // seconds too short to count yet
+    void put_in(int shape,int bend,int product){self.shape=shape;self.shape_bend=bend;self.set_=1000;self.set_fine=1000000000;self.product=m_clamp(product,0,1000);if(shape==AS_GROWN){self.set_=0;self.set_fine=0;}}
+    int film_of(){return self.film/m_max(self.dry,1);}                 // thousandths of the dry weight
+    int most_film(){return self.dry*900;}    // it drips beyond this; judged
+    void live(Weather w,int seconds){int left=seconds;while(left>0){int s=m_min(left,20);self.step_(w,s);left-=s;}}
+    void step_(Weather w,int s){
+        self.damp=w.damp;self.warm=w.warm;int mm_s=w.wind*10;
+        // Rain on the crown, more as wind drives it onto the side of the head: 330 and 480 square centimetres, seen from above and from the side.
+        int slant=m_min(mm_s*1000/6500,3000);int face_=330+480*slant/1000;int in_=w.rain*face_*s*100/3600;if(w.warm<=5){self.snow+=in_*7/10;self.caught+=in_*7/10;}else{self.film+=in_;self.caught+=in_;}
+        int sea=w.spray*480*s/10;self.film+=sea;self.caught+=sea;self.salt+=sea*35/1000;
+        // Snow melts from the warmth of the scalp, and of the air.
+        int melt=m_min(self.snow,(12+m_max(w.warm,0)/2)*s);self.snow-=melt;self.film+=melt;if(self.snow>60000){self.fell+=self.snow-60000;self.snow=60000;}
+        // The hair drinks the film before it wets; without one it comes towards the air's humidity, quicker in a wind.
+        int air_=held_at(w.damp,self.of.hurt);int to=air_;int rate=s*1000/(900/(1+w.wind/300)+60);bool wet=self.film>self.dry*20;
+        if(wet){to=320;rate=s*1000/120;}rate=m_min(rate,1000);int by=(to-self.held)*rate/1000;if(by==0){if(to>self.held){by=1;}if(to<self.held){by=-1;}}
+        if(wet&&by>0){by=m_min(by,self.film/m_max(self.dry,1));self.film-=by*self.dry;self.held+=by;}else{self.held+=by;if(by>0){self.caught+=by*self.dry;}else{self.gone-=by*self.dry;}}
+        // Drying: Penman's figure for the weather, over the outside of the head of hair, about 1100 square centimetres.
+        int off=m_min(self.film,m_max(w.drying(w.wind),0)*1100*s/10000);self.film-=off;self.gone+=off;
+        if(self.film>self.most_film()){int d=self.film-self.most_film();self.film-=d;self.fell+=d;self.salt-=m_min(self.salt,self.salt*d/m_max(self.film+d,1));}
+        // Below freezing the film turns to ice, the colder the faster. The water inside the hair does not freeze.
+        if(w.warm<0){int f=m_min(self.film,self.film*m_min(-w.warm*s/900,1000)/1000+3*s);self.film-=f;self.ice+=f;if(w.damp>=80){int rime=s*(w.damp-78)/6;self.ice+=rime;self.rimed+=rime;self.caught+=rime;}}
+        else{int f=m_min(self.ice,self.ice*m_min((w.warm+20)*s/6000,1000)/1000+3*s);self.ice-=f;self.film+=f;self.rimed=m_min(self.rimed,self.ice);}
+        // The set goes by halves. Product slows it, unless it is wet through.
+        if(self.set_>0){int hl=half_life(self.held);if(!wet){hl=hl*(1000+self.product*3)/1000;}self.spare+=s;int each=m_max(hl/200,1);while(self.spare>=each&&self.set_fine>0){self.spare-=each;self.set_fine=m_max(self.set_fine-self.set_fine*each/1000*693/hl-1,0);}self.set_=self.set_fine/1000000;}
+        self.faded+=w.sun*s;if(w.rain>0&&self.product>0&&wet){self.product=m_max(self.product-s*w.rain/60,0);}
+    }
+    int stands(){return self.ice*1000/m_max(self.dry*250,1);}                             // frozen hard: 1000 at a quarter of its weight in ice
+    int salty(){return m_clamp(self.salt*1000/m_max(self.dry*40,1),0,1000);}
+    // Water on hair draws the hairs together, thousandths. Salt does when it has dried, and wax.
+    int clumped(){int f=m_clamp(self.film_of()*1000/350,0,1000);return m_max(f,m_max(self.salty()*6/10,self.product*45/100));}
+    // Below about a third humidity hair keeps a charge, and the hairs push one another away. Judged.
+    int charged(){return m_clamp((35-self.damp)*45,0,1000)*(1000-m_min(self.clumped()*2,1000))/1000;}
+    // Out of step with its neighbours: humid air swells each hair and lets its own curl back, but not all at once.
+    int frizzed(){int h=m_clamp((self.held-126)*1000/90,0,1000);int own=m_min(self.of.bend*12,1000);return h*(250+own*75/100)/1000*(1000-m_min(self.clumped()*14/10,1000))/1000*(1000-self.product*6/10)/1000;}
+    Fibre fibre(){
+        Fibre f=bare_fibre(self.of,self.held);int w=self.film+self.ice+self.salt;f.film=w/m_max(self.dry,1);f.heavy=f.heavy+f.heavy*f.film/(1000+self.held);
+        int to=self.shape_bend;f.bend=m_max(self.of.bend+(to-self.of.bend)*self.set_/1000,1);if(self.shape==CURLED){f.tau=f.tau+(600-f.tau)*self.set_/1000;}if(self.shape==CRIMPED){f.tau=f.tau+(1800-f.tau)*self.set_/1000;}
+        f.grip=100+self.product*3+self.salty()/5+self.stands()*200;return f;
+    }
+}
+export Head_ dry_hair(HairType t){return new Head_{of:t,dry:100,held:held_at(50,t.hurt),film:0,ice:0,snow:0,salt:0,rimed:0,caught:0,gone:0,fell:0,shape:AS_GROWN,shape_bend:0,set_:0,set_fine:0,product:0,faded:0,damp:50,warm:200,spare:0};}
+// Weathers that Keel cloth has no name for.
+export Weather snowfall(){return fine().windy(300,300).degrees(-3).raining(4).humid(88);}
+export Weather sea_spray(){return fine().windy(1500,300).gusting(600).at_sea(2).degrees(16);}
+export Weather sticky_heat(){return fine().windy(80,300).degrees(33).humid(92).sunny(420);}
+export Weather dry_heat(){return fine().windy(250,300).degrees(39).humid(12).sunny(1000);}
+export Weather sea_fog(){return fine().windy(150,300).degrees(9).humid(100).sunny(60);}
+export Weather drizzle(){return fine().windy(300,300).raining(1).degrees(12);}
