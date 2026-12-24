@@ -1,0 +1,63 @@
+// Digital twins: science/real. Real numbers without floating point, so that every machine gives the same answer.
+//
+//   int a=qn(3,4);  q_mul(a,b)  q_div(a,b)  q_ln(a)  q_exp(a)  q_pow(a,b)  q_sqrt(a)  q_cos(a)
+//
+// A number is an int counting 1/2^28: about 3.7 parts in a thousand million, and up to 34 thousand million either side
+// of nought. Arithmetic past that stops the program, as all of Capstan's does; it never wraps. Products of many powers
+// are best added up as logarithms (q_ln) and raised once (q_exp), which keeps the small ones exact.
+export const int Q_BITS=28;
+export const int Q_ONE=268435456;
+const int Q_LOW=268435455;
+const int Q_LN2=186065279;                       // ln 2
+const int Q_PI2=1686629713;                      // 2 pi
+export int qn(int top,int bottom){return top*Q_ONE/bottom;}
+export int q_int(int whole){return whole*Q_ONE;}
+export int q_abs(int a){if(a<0){return -a;}return a;}
+export int q_max(int a,int b){if(a>b){return a;}return b;}
+export int q_min(int a,int b){if(a<b){return a;}return b;}
+export int q_clamp(int a,int lo,int hi){return q_max(lo,q_min(a,hi));}
+// To the nearest whole number of 1/n: q_to(a,1000) is a in thousandths.
+export int q_to(int a,int n){int m=q_mul(q_abs(a),n*Q_ONE);int r=(m+Q_ONE/2)>>Q_BITS;if(a<0){return -r;}return r;}
+export int q_mul(int a,int b){
+    int s=1;if(a<0){a=-a;s=-s;}if(b<0){b=-b;s=-s;}
+    int ah=a>>Q_BITS;int al=a&Q_LOW;int bh=b>>Q_BITS;int bl=b&Q_LOW;
+    return s*(ah*bh*Q_ONE+ah*bl+al*bh+((al*bl)>>Q_BITS));
+}
+// Long division, fourteen bits at a time.
+export int q_div(int a,int b){
+    int s=1;if(a<0){a=-a;s=-s;}if(b<0){b=-b;s=-s;}
+    for(int i=0;i<20&&b>=Q_ONE*1048576;i+=1){a=a/2;b=b/2;}
+    int q=a/b;int r=a%b;for(int i=0;i<2;i+=1){r=r*16384;q=q*16384+r/b;r=r%b;}
+    return s*q;
+}
+export int q_mul3(int a,int b,int c){return q_mul(q_mul(a,b),c);}
+// Natural logarithm: halve or double into [1,2), then the inverse hyperbolic tangent series. The argument must be above nought.
+export int q_ln(int a){
+    if(a<=0){return q_div(a,0);}                 // the logarithm of nothing is a mistake in the model: stop
+    int k=0;for(int i=0;i<64&&a>=2*Q_ONE;i+=1){a=a/2;k+=1;}for(int i=0;i<64&&a<Q_ONE;i+=1){a=a*2;k-=1;}
+    int s=q_div(a-Q_ONE,a+Q_ONE);int q=q_mul(s,s);int t=s;int sum=0;
+    for(int n=1;n<=17;n+=2){sum+=t/n;t=q_mul(t,q);}
+    return 2*sum+k*Q_LN2;
+}
+export int q_exp(int a){
+    int k=a/Q_LN2;int r=a-k*Q_LN2;if(r<0){r+=Q_LN2;k-=1;}
+    if(k< -28){return 0;}
+    int t=Q_ONE;int sum=Q_ONE;for(int n=1;n<=13;n+=1){t=q_mul(t,r)/n;sum+=t;}
+    for(int i=0;i<k;i+=1){sum=sum*2;}for(int i=0;i< -k;i+=1){sum=sum/2;}
+    return sum;
+}
+export int q_pow(int a,int b){if(a==0){return 0;}return q_exp(q_mul(b,q_ln(a)));}
+// Square root by bits: exact to the last place.
+export int q_sqrt(int a){
+    if(a<0){return q_div(a,0);}
+    int root=0;int whole=isqrt_(a);root=whole*16384;   // sqrt(a/2^28)*2^28 = sqrt(a)*2^14
+    for(int i=0;i<3&&root>0;i+=1){root=(root+q_div(a,root))/2;}
+    return root;
+}
+int isqrt_(int n){int rest=n;int root=0;int bit=1<<60;for(int i=0;i<31;i+=1){if(bit<=n){if(rest>=root+bit){rest-=root+bit;root=root/2+bit;}else{root=root/2;}}bit=bit/4;}return root;}
+export int q_cos(int a){
+    a=q_abs(a)%Q_PI2;if(a>Q_PI2/2){a=Q_PI2-a;}int sign=1;if(a>Q_PI2/4){a=Q_PI2/2-a;sign=-1;}
+    int q=q_mul(a,a);int t=Q_ONE;int sum=Q_ONE;for(int n=1;n<=8;n+=1){t=-q_mul(t,q)/((2*n-1)*(2*n));sum+=t;}
+    return sign*sum;
+}
+export int q_sin(int a){return q_cos(a-Q_PI2/4);}

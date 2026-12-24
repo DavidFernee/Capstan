@@ -1,0 +1,26 @@
+# Where the figures come from
+
+Read on 24 December 2026, through search extracts and page summaries, not each page in full. Facts only; no text or pictures are copied.
+
+| Used for | Source |
+|---|---|
+| Hobart, Brisbane | navy.gov.au/node/195, /206, /185; seapower.navy.gov.au/history/units/hmas-hobart-iii |
+| Hobart's 5.17 m draught | en.wikipedia.org/wiki/Hobart-class_destroyer |
+| Hobart's waterline | The parent F100 design: navypedia.org (133.2 m), hazegray.org (17.5 m) |
+| Anzac class | navy.gov.au/node/199, /183, /200, /182; seapower.navy.gov.au/node/211. Waterline length and 4.35 m draught: en.wikipedia.org/wiki/Anzac-class_frigate. Turbine power: seaforces.org |
+| Canberra class | seapower.navy.gov.au/node/4674, /history/units/hmas-adelaide-iii, /node/125; navy.gov.au/node/179. Pod power: globalsecurity.org |
+| Supply class | navy.gov.au/node/203. Range printed as 11,000 km, here 5,940 nautical miles |
+| Choules | navy.gov.au/node/189. Range printed as 15,000 km, here 8,100 nautical miles |
+| Arafura class | navy.gov.au/capabilities/ships-boats-and-submarines/hmas-arafura; seapower.navy.gov.au/node/5808. Range speed of 12 knots: janes.com |
+| Evolved Cape class | navy.gov.au/node/168. Power: Austal's data sheet. Weight: janes.com, "about 400 tonnes" |
+| Leeuwin | navy.gov.au/node/197 |
+| Huon class | navy.gov.au/node/192. Power: maritimequest.com. Range speed: en.wikipedia.org/wiki/HMAS_Huon_(M_82) |
+| Which ships are in commission | en.wikipedia.org/wiki/List_of_active_Royal_Australian_Navy_ships (as of February 2026, with later edits) |
+| Resistance method and example | Holtrop and Mennen, Int. Shipbuilding Progress 29 (1982) 166; Holtrop, 31 (1984) 272 |
+| Slope of the sea | Cox and Munk (1954) |
+
+**Doubts to settle**
+
+- *Arunta* was announced to leave service in 2026. No notice was found that she has, so she is still listed.
+- Sources disagree about when the Evolved Cape boats were commissioned and how many are, so no dates are given for them. The list has eight.
+- Leeuwin's range is printed as 18,000 nautical miles and, in a 2001 paper by a naval officer, as 8,000. Neither is used.

@@ -1,0 +1,20 @@
+// What the models make of the published figures, class by class. Prints plain text.
+int main(){
+    int ships=0;println("Royal Australian Navy surface ships: models from published figures. Unofficial. Not for navigation, design or operations.");println("Model: "+MODEL);println("");
+    println(pad("class",11)+lead("ships",6)+lead("tonnes",8)+lead("length",9)+lead("draught",9)+lead("block",7)+lead("wetted",8)+lead("KM",7)+"  "+lead("printed",9)+lead("predicted",11)+"  range of prediction");
+    List<string> after=new List<string>();
+    for(int i=0;i<CLASSES;i+=1){
+        Class_ c=class_(i);ships+=c.ships.len();
+        match(model_of_class(c)){case Good(m){
+            string top=show_kn(c.top.said());if(c.or_more){top=top+"+";}string says="-";string span="no published driving power";
+            if(let p=c.driving){Speed v=m.speed_for(p.said(),1000,THRUST);says=show_kn(v);span=show_kn(m.speed_for(p.said(),1100,THRUST_LOW))+" to "+show_kn(m.speed_for(p.said(),900,THRUST_HIGH));
+                if(c.ceiling){span=span+", a ceiling: all generators, lighting included";}match(within(m.body,v)){case Inside {}case Outside(why){span=span+"; OUTSIDE THE MODEL: "+why;}}}
+            println(pad(c.short_,11)+lead($"{c.ships.len()}",6)+lead($"{c.displacement.said().as_tonnes()}",8)+lead(show_m(m.form.l),9)+lead(show_m(m.form.t),9)+lead(show_3(m.block),7)+lead($"{q_to(m.water.wetted,1)}",8)+lead(show_2(q_to(m.water.kb+m.water.bm,100)),7)+"  "+lead(top,9)+lead(says,11)+"  "+span);
+            for(int k=0;k<m.notes.len();k+=1){after.push(c.short_+": "+m.notes[k]);}if(!m.as_printed){after.push(c.short_+": hull draught "+show_m(m.form.t)+" worked out "+m.draught_from);}
+            if(let r=c.range_){ // fuel the printed range implies, burned at 215 g/kWh, hotel load left out
+                Speed v=c.at_;int hrs=r.said().as_mm()/v.as_mms()/3600;Power w=m.shaft(v).worked_out();after.push(c.short_+$": {r.said().as_mm()/1852000} nautical miles at {show_kn(v)} knots takes {w.as_kw()} kW at the shafts for {hrs} hours, or about {w.over(hours(hrs)).of_fuel(215).as_tonnes()} tonnes of fuel for propulsion alone");}
+        }case Refused(why){println(c.short_+": no model: "+why);}}
+    }
+    println("");println($"{ships} ships in {CLASSES} classes.");println("");for(int i=0;i<after.len();i+=1){println(after[i]);}
+    return 0;
+}
