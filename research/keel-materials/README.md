@@ -23,12 +23,14 @@ jarrah.sheet()                                                      // every fig
 
 ## Stage 2: the materials (`lib/stuffs.cap`, `lib/origins.cap`)
 
-Thirty: six timbers, seven metals, sandstone, granite, brick, concrete, glass, rubber, leather, two ropes, canvas, wool, and six kinds of ground. [`FIGURES.md`](FIGURES.md) lists every figure, its source and what is missing: **117 published, 168 ASSUMED, 152 missing**.
+Thirty-four: eight timbers, seven metals, sandstone, granite, limestone, basalt, brick, concrete, glass, rubber, leather, two ropes, canvas, wool, and six kinds of ground. [`FIGURES.md`](FIGURES.md) lists every figure, its source and what is missing: **215 published, 120 ASSUMED, 190 missing**.
 
-**What counts as published.** Only a figure whose page was opened for this work, or whose table was seen in a search engine's extract, which its source then says. Figures believed to be in a standard or handbook that nobody opened are ASSUMED, name the book, and say "to be checked".
+**What counts as published.** Only a figure whose page was opened for this work, or whose table was seen in a search engine's extract, which its source then says. Many of the metals' are of the second sort, from makers' and property sites. Figures believed to be in a standard or handbook that nobody opened are ASSUMED, name the book, and say "to be checked".
 
-- **Well sourced:** density, bending, stiffness, crushing and hardness of jarrah, spotted gum, ironbark, hoop pine and white oak, green and dry; stiffness and strength of the irons; friction angle and density of most ground.
-- **Mostly assumed:** every other property of the metals; all of stone, brick, concrete, glass, rubber, leather, rope, canvas and wool.
+- **Well sourced:** the timbers' density, bending, stiffness, crushing and hardness, green and dry (but Huon pine); the four rocks, measured by the US Bureau of Mines, with one standard deviation either side; glass; most of mild steel, bronze, copper and aluminium; friction angle and density of most ground; manila rope.
+- **Mostly assumed:** wrought and cast iron beyond strength and stiffness, lead, brick but for its density and class, concrete, rubber, leather, hemp, canvas and wool.
+- **One quarry is not another.** The basalt is Dresser basalt at 440 MPa, about as strong as rock gets. Melbourne's bluestone will be weaker, and nothing was found for it. The limestone is Salem, an Indiana building stone.
+- **Not here:** mortar of any kind, Baltic pine, slate, clay tile, corrugated iron and early concrete, which the buildings session has asked for.
 - **Huon pine** has no published strength here, only its group, S6 green. Hoop pine is S6 too and breaks at 48 MPa, so 48 is used, ASSUMED. `timber.cap` assumes 62.
 - **Strength across the grain** is published for white oak only. `timber.cap` assumed a fifth of the strength along it for jarrah; oak's ratio is 0.19 green, which supports that, and 0.14 dry.
 
@@ -44,9 +46,9 @@ p.or_estimate(WET, GRIP_STILL)                             // published if there
 
 Grip still and moving, bounce, rolling resistance and wear, each dry, wet and greased.
 
-- **Only grip has published figures,** 208 of the 6,975 a full table would hold, nearly all timber on metal, on glass or on timber. They come from compilations seen in search extracts, not from the experiments behind them.
+- **Only grip has published figures,** 285 of the 8,925 a full table would hold, nearly all timber on metal, on glass or on timber. They come from compilations, not from the experiments behind them.
 - **Bounce, rolling resistance and wear are all guesses by kind of material.** Bounce does not yet fall with speed, though real bounce does.
-- **Where it is bad:** the Wood Handbook gives 0.3 to 0.5 for smooth dry timber moving on something smooth and hard. An experiment on timber and steel ([Forests 13(7) 1078](https://www.mdpi.com/1999-4907/13/7/1078)) measured 0.17. The library keeps the Handbook's; 0.4 is 135% over that experiment.
+- **Where it is bad:** the Wood Handbook gives 0.3 to 0.5 for smooth dry timber moving on something smooth and hard. An experiment on timber on steel ([Villar-García 2022](https://doi.org/10.3390/f13071078), chestnut; not read in full) measured 0.17. The library keeps the Handbook's; 0.4 is 135% over that experiment.
 
 ## Stage 4: under load (`lib/load.cap`)
 
@@ -68,7 +70,7 @@ Plain functions of force, shape and strength that know nothing of ships. Each st
 
 **Against measurement, where it is bad.** Janka's test is a dent: a ball 11.28 mm across pressed in to its middle. For white oak, whose strength across the grain and Janka hardness are both published, `timber.cap`'s dent rule says 1,480 N dry against 6,000 measured (75% low), and 920 N green against 4,700 (80% low). The rule leaves out the help of the fibres round the dent and the wood's stiffening as it is crushed. **So dents from small hard things come out several times too deep.** It should be better for something broad, such as a pile or a rock, but nothing here tests that.
 
-**Still crude:** the shares of a groove that heap up or tear are ASSUMED. The formulas and constants for cracks and flakes in brittle things were written from memory and need checking against the papers named in the file. They are for a point pressed, not dragged. No creep, fatigue, rate of loading, temperature, rot or rust. Beams carry one load, at the worst place.
+**Still crude:** the shares of a groove that heap up or tear are ASSUMED. For cracks in brittle things, the form of the formulas was checked in [Lawn 1984](https://pmc.ncbi.nlm.nih.gov/articles/PMC6692287), but their three constants are from memory: the papers that give them could not be opened. Damp, which that paper says can lower the load that starts a crack a hundredfold, is left out. They are for a point pressed, not dragged. No creep, fatigue, rate of loading, temperature, rot or rust. Beams carry one load, at the worst place.
 
 ## Stage 5: marks to be drawn (`lib/marks.cap`), and a demonstration
 
@@ -83,13 +85,13 @@ A `Mark` is what a renderer needs: what kind it is, how deep, wide and long, how
 |---|---|---|
 | Jarrah, dry | groove 0.98 mm deep, 2.4 wide | 0.050 mm: as far as it stands out |
 | Copper, soft | groove 0.41 mm deep, 1.0 wide, edges raised 0.11 | 0.038 mm |
-| Brick | groove 1.04 mm deep, 2.6 wide | 0.050 mm: as far as it stands out |
-| Glass | flakes 0.23 mm deep, 1.2 wide | flakes 0.034 mm deep |
+| Brick, soft | groove 1.44 mm deep, 3.6 wide | 0.050 mm: as far as it stands out |
+| Glass | flakes 0.21 mm deep, 1.2 wide | flakes 0.032 mm deep |
 
-Grooves are drawn no deeper than they are. The post's smooth face wears off less than a thousandth of a millimetre, which cannot be seen.
+Grooves are drawn no deeper than they are. The program writes PNG; the two JPEGs here were made from those by an outside tool, to keep the repository small. The post's smooth face wears off less than a thousandth of a millimetre, which cannot be seen.
 
 - **ASSUMED:** the point is hardened steel, 7,500 MPa, standing 3 mm out. Mild steel is softer than glass and the library says it would not scratch it. The post is jarrah with 40 grains of quartz grit standing 0.05 mm out, carrying 0.6 of the load.
-- **From assumed figures:** the hardness of copper, brick and glass, and brittle toughness. Brick's hardness is the shakiest, taken as three times an assumed crushing strength.
+- **From assumed figures:** the hardness of copper and brick, and the toughness of brick and glass. Brick's hardness is the shakiest, taken as three times its crushing strength.
 - **Drawn by choice, not worked out:** colours, grain and mottling, unevenness of the flakes, and that a fresh scratch is paler. Glass is drawn dark and opaque. It is not mistakable for a photograph.
 - None of the four has been compared with a real scratch.
 

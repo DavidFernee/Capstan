@@ -2,7 +2,7 @@
 
 Printed by `programs/figures.cap`; `check.sh` fails if this file and the library differ. Do not edit it by hand.
 
-30 materials: 117 figures published, 168 ASSUMED, 152 MISSING.
+34 materials: 215 figures published, 120 ASSUMED, 190 MISSING.
 
 ## jarrah, timber
 
@@ -140,19 +140,65 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - wet, Janka hardness: 8000 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf
 - wet, MISSING: stiffness across the grain, Poisson's ratio, strength in tension across the grain, strength in shear, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity
 
+## river red gum, timber
+
+- dry, density: 910 kg/m3; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/gum-river-red (the page gives no units: MPa, GPa and kN taken)
+- dry, stiffness: 11000 MPa; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/gum-river-red (the page gives no units: MPa, GPa and kN taken)
+- dry, strength in tension: 101 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in compression: 55 MPa; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/gum-river-red (the page gives no units: MPa, GPa and kN taken)
+- dry, strength in compression across the grain: 7.9337 MPa; ASSUMED: white oak's published ratio, 0.144 of the strength along the grain, dry
+- dry, strength in bending: 101 MPa; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/gum-river-red (the page gives no units: MPa, GPa and kN taken)
+- dry, Janka hardness: 9600 N; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/gum-river-red (the page gives no units: MPa, GPa and kN taken)
+- dry, fracture toughness: 0.385 MPa root m (0.22 to 0.55); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), the range of all species tested, for a crack along the grain
+- dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
+- dry, thermal conductivity: 0.216 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
+- dry, MISSING: stiffness across the grain, Poisson's ratio, strength in tension across the grain, strength in shear, stretch at breaking, thermal expansion across the grain
+- wet, density: 1140 kg/m3; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/gum-river-red (the page gives no units: MPa, GPa and kN taken)
+- wet, stiffness: 8000 MPa; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/gum-river-red (the page gives no units: MPa, GPa and kN taken)
+- wet, strength in tension: 64 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in compression: 33 MPa; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/gum-river-red (the page gives no units: MPa, GPa and kN taken)
+- wet, strength in compression across the grain: 6.1959 MPa; ASSUMED: white oak's published ratio, 0.188 of the strength along the grain, green
+- wet, strength in bending: 64 MPa; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/gum-river-red (the page gives no units: MPa, GPa and kN taken)
+- wet, Janka hardness: 6800 N; WoodSolutions, Forest and Wood Products Australia, https://www.woodsolutions.com.au/wood-species/gum-river-red (the page gives no units: MPa, GPa and kN taken)
+- wet, MISSING: stiffness across the grain, Poisson's ratio, strength in tension across the grain, strength in shear, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity
+
+## Oregon, timber
+
+- dry, density: 530 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, Douglas fir
+- dry, stiffness: 13000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, Douglas fir
+- dry, stiffness across the grain: 767 MPa (650 to 884); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), table 5-1, 0.050 and 0.068 of its stiffness along the grain (seen in a search extract)
+- dry, strength in tension: 90 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- dry, strength in compression: 55 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, Douglas fir
+- dry, strength in compression across the grain: 7.9337 MPa; ASSUMED: white oak's published ratio, 0.144 of the strength along the grain, dry
+- dry, strength in bending: 90 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, Douglas fir
+- dry, Janka hardness: 3100 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, Douglas fir
+- dry, fracture toughness: 0.385 MPa root m (0.22 to 0.55); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 5, https://research.fs.usda.gov/treesearch/37427 (read in cedengineering.com's copy), the range of all species tested, for a crack along the grain
+- dry, thermal expansion: 3.8 millionths per K (3.1 to 4.5); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy)
+- dry, thermal expansion across the grain: 29.4821 millionths per K (25.2321 to 33.7321); USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formulas for radial and tangential
+- dry, thermal conductivity: 0.1336 W/m K; USDA Forest Products Laboratory, Wood Handbook FPL-GTR-190, 2010, chapter 4, https://research.fs.usda.gov/treesearch/37428 (read in cedengineering.com's copy), its formula at 12% moisture, across the grain
+- dry, MISSING: Poisson's ratio, strength in tension across the grain, strength in shear, stretch at breaking
+- wet, density: 650 kg/m3; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, Douglas fir
+- wet, stiffness: 12000 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, Douglas fir
+- wet, strength in tension: 56 MPa; ASSUMED: its strength in bending, which is on the safe side for clear timber along the grain
+- wet, strength in compression: 26 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, Douglas fir
+- wet, strength in compression across the grain: 4.8816 MPa; ASSUMED: white oak's published ratio, 0.188 of the strength along the grain, green
+- wet, strength in bending: 56 MPa; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, Douglas fir
+- wet, Janka hardness: 2100 N; W. Australian Department of Conservation and Land Management, timber species sheets, 1997, https://library.dbca.wa.gov.au/static/Journals/080170/080170.pdf, Douglas fir
+- wet, MISSING: stiffness across the grain, Poisson's ratio, strength in tension across the grain, strength in shear, fracture toughness, stretch at breaking, thermal expansion, thermal expansion across the grain, thermal conductivity
+
 ## mild steel, ductile
 
-- dry, density: 7850 kg/m3; ASSUMED: believed to be the figure in EN 1993-1-1, design of steel structures, which was not opened: to be checked
+- dry, density: 7850 kg/m3; Civils.ai, steel to EN 1993-1-1, https://civils.ai/blog/steel-design-property-tables/ (seen in a search extract)
 - dry, stiffness: 210000 MPa; Addis, table 1, properties of the principal alloys of iron, https://www.scribd.com/document/688997969/AddisD2 (seen in a search extract)
-- dry, Poisson's ratio: 0.3 (ratio); ASSUMED: believed to be the figure in EN 1993-1-1, design of steel structures, which was not opened: to be checked
+- dry, Poisson's ratio: 0.3 (ratio); Eurocode Applied, steel to EN 1993-1-1 sections 3.2.1 and 3.2.6, https://cdn.eurocodeapplied.com/design/en1993/steel-design-properties (seen in a search extract)
 - dry, strength in tension: 400 MPa (350 to 450); Addis, table 1, properties of the principal alloys of iron, https://www.scribd.com/document/688997969/AddisD2 (seen in a search extract)
-- dry, yield stress: 235 MPa; ASSUMED: believed to be the figure in EN 1993-1-1, design of steel structures, which was not opened: to be checked
+- dry, yield stress: 235 MPa; CalcForge, steel grades to Eurocode 3, https://calcforge.com/blog/steel-design-property-tables (seen in a search extract), S235
 - dry, strength in compression: 400 MPa (350 to 450); Addis, table 1, properties of the principal alloys of iron, https://www.scribd.com/document/688997969/AddisD2 (seen in a search extract)
 - dry, strength in shear: 230.8 MPa; ASSUMED: 0.577 of the strength in tension, by von Mises's rule for ductile metals
 - dry, indentation hardness: 1180 MPa; ASSUMED: the usual Brinell number, times 9.81
 - dry, fracture toughness: 61.5 MPa root m (41 to 82); ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
 - dry, stretch at breaking: 0.26 (ratio); ASSUMED: believed to be the figure in EN 1993-1-1, design of steel structures, which was not opened: to be checked
-- dry, thermal expansion: 12 millionths per K; ASSUMED: believed to be the figure in EN 1993-1-1, design of steel structures, which was not opened: to be checked
+- dry, thermal expansion: 12 millionths per K; Eurocode Applied, steel to EN 1993-1-1 sections 3.2.1 and 3.2.6, https://cdn.eurocodeapplied.com/design/en1993/steel-design-properties (seen in a search extract)
 - dry, thermal conductivity: 54 W/m K; ASSUMED: believed to be the figure in EN 1993-1-1, design of steel structures, which was not opened: to be checked
 - dry, MISSING: strength in bending
 
@@ -187,44 +233,44 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 ## bronze, ductile
 
-- dry, density: 8800 kg/m3; ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
-- dry, stiffness: 105000 MPa; ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
-- dry, Poisson's ratio: 0.34 (ratio); ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
-- dry, strength in tension: 275 MPa; ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
-- dry, yield stress: 130 MPa; ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
-- dry, strength in shear: 158.675 MPa; ASSUMED: 0.577 of the strength in tension, by von Mises's rule for ductile metals
-- dry, indentation hardness: 690 MPa; ASSUMED: the usual Brinell number, times 9.81
-- dry, stretch at breaking: 0.2 (ratio); ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
-- dry, thermal expansion: 18 millionths per K; ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
+- dry, density: 8700 kg/m3; MakeItFrom, C90500 gun metal, https://makeitfrom.com/material-properties/UNS-C90500-Alloy-D-SAE-62-Gun-Metal (seen in a search extract)
+- dry, stiffness: 110000 MPa; MakeItFrom, C90900 tin bronze, close to gunmetal, https://makeitfrom.com/material-properties/UNS-C90900-Tin-Bronze (seen in a search extract)
+- dry, Poisson's ratio: 0.34 (ratio); MakeItFrom, C90500 gun metal, https://makeitfrom.com/material-properties/UNS-C90500-Alloy-D-SAE-62-Gun-Metal (seen in a search extract)
+- dry, strength in tension: 320 MPa; MakeItFrom, C90500 gun metal, https://makeitfrom.com/material-properties/UNS-C90500-Alloy-D-SAE-62-Gun-Metal (seen in a search extract)
+- dry, yield stress: 160 MPa; MakeItFrom, C90500 gun metal, https://makeitfrom.com/material-properties/UNS-C90500-Alloy-D-SAE-62-Gun-Metal (seen in a search extract)
+- dry, strength in shear: 184.64 MPa; ASSUMED: 0.577 of the strength in tension, by von Mises's rule for ductile metals
+- dry, indentation hardness: 735.4987 MPa; MetalTek, C90500 tin bronze, https://www.metaltek.com/alloy-browser/non-ferrous/gear-bronze/tin-bronze (seen in a search extract), Brinell 75
+- dry, stretch at breaking: 0.25 (ratio); MetalTek, C90500 tin bronze, https://www.metaltek.com/alloy-browser/non-ferrous/gear-bronze/tin-bronze (seen in a search extract), the least allowed
+- dry, thermal expansion: 18 millionths per K; MakeItFrom, C90900 tin bronze, close to gunmetal, https://makeitfrom.com/material-properties/UNS-C90900-Tin-Bronze (seen in a search extract)
 - dry, thermal conductivity: 75 W/m K; ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
 - dry, MISSING: strength in compression, strength in bending, fracture toughness
 
 ## copper, ductile
 
 - dry, density: 8890 kg/m3; US Bureau of Standards, Circular 101, 2nd edition, 1924, https://nvlpubs.nist.gov/nistpubs/Legacy/circ/nbscircular101e2.pdf, table 6
-- dry, stiffness: 120000 MPa; ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
-- dry, Poisson's ratio: 0.34 (ratio); ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
+- dry, stiffness: 117000 MPa; Aurubis, C11000 copper, soft, https://aurubis.com/dam/jcr:ec116d17-1541-419a-a897-ad31b4fa6c93/c11000-cu-etp-us.pdf (seen in a search extract)
+- dry, Poisson's ratio: 0.34 (ratio); MakeItFrom, C11000 copper, half hard, https://makeitfrom.com/material-properties/Half-Hard-H02-C11000-Copper (seen in a search extract)
 - dry, strength in tension: 248.2114 MPa; US Bureau of Standards, Circular 101, 2nd edition, 1924, https://nvlpubs.nist.gov/nistpubs/Legacy/circ/nbscircular101e2.pdf, tables 4 to 6, soft annealed wire
-- dry, yield stress: 50 MPa; ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
-- dry, strength in shear: 143.218 MPa; ASSUMED: 0.577 of the strength in tension, by von Mises's rule for ductile metals
+- dry, yield stress: 69 MPa; Aurubis, C11000 copper, soft, https://aurubis.com/dam/jcr:ec116d17-1541-419a-a897-ad31b4fa6c93/c11000-cu-etp-us.pdf (seen in a search extract)
+- dry, strength in shear: 150 MPa; MakeItFrom, annealed C11000 copper, https://www.makeitfrom.com/material-properties/Annealed-OS050-C11000-Copper (seen in a search extract)
 - dry, indentation hardness: 490 MPa; ASSUMED: the usual Brinell number, times 9.81
 - dry, stretch at breaking: 0.35 (ratio); US Bureau of Standards, Circular 101, 2nd edition, 1924, https://nvlpubs.nist.gov/nistpubs/Legacy/circ/nbscircular101e2.pdf, tables 4 to 6, soft annealed wire, in 10 inches
-- dry, thermal expansion: 17 millionths per K; ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
-- dry, thermal conductivity: 390 W/m K; ASSUMED: believed to be the figure in the ASM Metals Handbook, which was not opened: to be checked
+- dry, thermal expansion: 17.6 millionths per K; Aurubis, C11000 copper, soft, https://aurubis.com/dam/jcr:ec116d17-1541-419a-a897-ad31b4fa6c93/c11000-cu-etp-us.pdf (seen in a search extract)
+- dry, thermal conductivity: 391 W/m K; Aurubis, C11000 copper, soft, https://aurubis.com/dam/jcr:ec116d17-1541-419a-a897-ad31b4fa6c93/c11000-cu-etp-us.pdf (seen in a search extract)
 - dry, MISSING: strength in compression, strength in bending, fracture toughness
 
 ## aluminium, ductile
 
-- dry, density: 2700 kg/m3; ASSUMED: believed to be the figure in EN 1999-1-1, and the ASM Metals Handbook for the pure soft metal, which was not opened: to be checked
-- dry, stiffness: 70000 MPa; ASSUMED: believed to be the figure in EN 1999-1-1, and the ASM Metals Handbook for the pure soft metal, which was not opened: to be checked
-- dry, Poisson's ratio: 0.33 (ratio); ASSUMED: believed to be the figure in EN 1999-1-1, and the ASM Metals Handbook for the pure soft metal, which was not opened: to be checked
+- dry, density: 2705 kg/m3; ASM figures held by NIST, properties of wrought aluminium, 1050, https://materialsdata.nist.gov/bitstream/handle/11115/179/Properties%20of%20Wrought%20Aluminum.pdf?sequence=3 (seen in a search extract)
+- dry, stiffness: 69000 MPa; ASM figures held by NIST, properties of wrought aluminium, 1050, https://materialsdata.nist.gov/bitstream/handle/11115/179/Properties%20of%20Wrought%20Aluminum.pdf?sequence=3 (seen in a search extract)
+- dry, Poisson's ratio: 0.33 (ratio); ASM figures held by NIST, properties of wrought aluminium, 1050, https://materialsdata.nist.gov/bitstream/handle/11115/179/Properties%20of%20Wrought%20Aluminum.pdf?sequence=3 (seen in a search extract)
 - dry, strength in tension: 86.1845 MPa; US Bureau of Standards, Circular 101, 2nd edition, 1924, https://nvlpubs.nist.gov/nistpubs/Legacy/circ/nbscircular101e2.pdf, table 2, sheet, 99% pure, soft annealed
-- dry, yield stress: 30 MPa; ASSUMED: believed to be the figure in EN 1999-1-1, and the ASM Metals Handbook for the pure soft metal, which was not opened: to be checked
-- dry, strength in shear: 49.7285 MPa; ASSUMED: 0.577 of the strength in tension, by von Mises's rule for ductile metals
-- dry, indentation hardness: 225 MPa; ASSUMED: the usual Brinell number, times 9.81
+- dry, yield stress: 34.4738 MPa; ASM figures held by NIST, typical properties of wrought aluminium, table 1, 1100-O, https://materialsdata.nist.gov/bitstream/handle/11115/186/Understanding%20Temper%20Designation.pdf?sequence=3 (seen in a search extract)
+- dry, strength in shear: 62.0528 MPa; ASM figures held by NIST, typical properties of wrought aluminium, table 1, 1100-O, https://materialsdata.nist.gov/bitstream/handle/11115/186/Understanding%20Temper%20Designation.pdf?sequence=3 (seen in a search extract)
+- dry, indentation hardness: 225.5529 MPa; ASM figures held by NIST, typical properties of wrought aluminium, table 1, 1100-O, https://materialsdata.nist.gov/bitstream/handle/11115/186/Understanding%20Temper%20Designation.pdf?sequence=3 (seen in a search extract), Brinell 23
 - dry, stretch at breaking: 0.3 (ratio); US Bureau of Standards, Circular 101, 2nd edition, 1924, https://nvlpubs.nist.gov/nistpubs/Legacy/circ/nbscircular101e2.pdf, table 2, in 2 inches
-- dry, thermal expansion: 23 millionths per K; ASSUMED: believed to be the figure in EN 1999-1-1, and the ASM Metals Handbook for the pure soft metal, which was not opened: to be checked
-- dry, thermal conductivity: 230 W/m K; ASSUMED: believed to be the figure in EN 1999-1-1, and the ASM Metals Handbook for the pure soft metal, which was not opened: to be checked
+- dry, thermal expansion: 23 millionths per K; MakeItFrom, 1100A-O aluminium, https://www.makeitfrom.com/material-properties/1100A-O-Aluminum (seen in a search extract)
+- dry, thermal conductivity: 231 W/m K; ASM figures held by NIST, properties of wrought aluminium, 1050, https://materialsdata.nist.gov/bitstream/handle/11115/179/Properties%20of%20Wrought%20Aluminum.pdf?sequence=3 (seen in a search extract)
 - dry, MISSING: strength in compression, strength in bending, fracture toughness
 
 ## lead, ductile
@@ -243,41 +289,63 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 ## sandstone, brittle
 
-- dry, density: 2000 kg/m3; Zhu, Penn State, Some Useful Numbers, 2016, https://sites.psu.edu/tzhu/files/2016/10/Some-Useful-Numbers-1g1rkuu.pdf (seen in a search extract)
-- dry, stiffness: 15000 MPa; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
-- dry, Poisson's ratio: 0.25 (ratio); ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
-- dry, strength in tension: 4 MPa; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
-- dry, strength in compression: 50 MPa; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
-- dry, strength in bending: 6 MPa; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
-- dry, indentation hardness: 150 MPa; ASSUMED: three times the crushing strength: Tabor's rule for metals, doubtful for a porous brittle material
-- dry, fracture toughness: 0.5 MPa root m; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
-- dry, thermal expansion: 10 millionths per K; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
-- dry, thermal conductivity: 2.3 W/m K; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
-- dry, MISSING: strength in shear, stretch at breaking
+- dry, density: 2110 kg/m3 (2097.34 to 2122.66); Krech, Henderson and Hjelmstad, A Standard Rock Suite for Rapid Excavation Research, US Bureau of Mines RI 7865, 1974, https://stacks.cdc.gov/view/cdc/201972/cdc_201972_DS1.pdf, Berea sandstone
+- dry, stiffness: 13800 MPa (12102.6 to 15497.4); Krech, Henderson and Hjelmstad, A Standard Rock Suite for Rapid Excavation Research, US Bureau of Mines RI 7865, 1974, https://stacks.cdc.gov/view/cdc/201972/cdc_201972_DS1.pdf, Berea sandstone, pressed
+- dry, Poisson's ratio: 0.329 (ratio) (0.3139 to 0.3441); Krech, Henderson and Hjelmstad, A Standard Rock Suite for Rapid Excavation Research, US Bureau of Mines RI 7865, 1974, https://stacks.cdc.gov/view/cdc/201972/cdc_201972_DS1.pdf, Berea sandstone, from the speed of sound
+- dry, strength in tension: 1.07 MPa (0.9052 to 1.2348); Krech, Henderson and Hjelmstad, A Standard Rock Suite for Rapid Excavation Research, US Bureau of Mines RI 7865, 1974, https://stacks.cdc.gov/view/cdc/201972/cdc_201972_DS1.pdf, Berea sandstone
+- dry, strength in compression: 46.2 MPa (42.5502 to 49.8498); Krech, Henderson and Hjelmstad, A Standard Rock Suite for Rapid Excavation Research, US Bureau of Mines RI 7865, 1974, https://stacks.cdc.gov/view/cdc/201972/cdc_201972_DS1.pdf, Berea sandstone
+- dry, indentation hardness: 139 MPa; ASSUMED: three times the crushing strength: Tabor's rule for metals, doubtful for a porous brittle material
+- dry, fracture toughness: 1.5 MPa root m (1 to 2); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf, sandstone
+- dry, thermal expansion: 10 millionths per K (8 to 12); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf, sandstone
+- dry, thermal conductivity: 1.5 W/m K (1 to 2); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf, sandstone
+- dry, MISSING: strength in shear, strength in bending, stretch at breaking
 
 ## granite, brittle
 
-- dry, density: 2650 kg/m3; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
-- dry, stiffness: 60000 MPa; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
-- dry, Poisson's ratio: 0.25 (ratio); ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
-- dry, strength in tension: 10 MPa; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
-- dry, strength in compression: 170 MPa; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
-- dry, strength in bending: 15 MPa; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
+- dry, density: 2640 kg/m3 (2616.24 to 2663.76); Krech, Henderson and Hjelmstad, A Standard Rock Suite for Rapid Excavation Research, US Bureau of Mines RI 7865, 1974, https://stacks.cdc.gov/view/cdc/201972/cdc_201972_DS1.pdf, Barre granite
+- dry, stiffness: 45600 MPa (40857.6 to 50342.4); Krech, Henderson and Hjelmstad, A Standard Rock Suite for Rapid Excavation Research, US Bureau of Mines RI 7865, 1974, https://stacks.cdc.gov/view/cdc/201972/cdc_201972_DS1.pdf, Barre granite, pressed
+- dry, Poisson's ratio: 0.233 (ratio) (0.2041 to 0.2619); Krech, Henderson and Hjelmstad, A Standard Rock Suite for Rapid Excavation Research, US Bureau of Mines RI 7865, 1974, https://stacks.cdc.gov/view/cdc/201972/cdc_201972_DS1.pdf, Barre granite, from the speed of sound
+- dry, strength in tension: 7.67 MPa (6.0286 to 9.3114); Krech, Henderson and Hjelmstad, A Standard Rock Suite for Rapid Excavation Research, US Bureau of Mines RI 7865, 1974, https://stacks.cdc.gov/view/cdc/201972/cdc_201972_DS1.pdf, Barre granite
+- dry, strength in compression: 197 MPa (176.315 to 217.685); Krech, Henderson and Hjelmstad, A Standard Rock Suite for Rapid Excavation Research, US Bureau of Mines RI 7865, 1974, https://stacks.cdc.gov/view/cdc/201972/cdc_201972_DS1.pdf, Barre granite
 - dry, indentation hardness: 8000 MPa; ASSUMED: Vickers hardness between its feldspar and its quartz
-- dry, fracture toughness: 1 MPa root m; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
-- dry, thermal expansion: 8 millionths per K; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
-- dry, thermal conductivity: 2.8 W/m K; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
-- dry, MISSING: strength in shear, stretch at breaking
+- dry, fracture toughness: 2 MPa root m (1.5 to 2.5); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf, granite
+- dry, thermal expansion: 8 millionths per K (6 to 10); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf, granite
+- dry, thermal conductivity: 2.75 W/m K (1.5 to 4); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf, granite
+- dry, MISSING: strength in shear, strength in bending, stretch at breaking
+
+## limestone, brittle
+
+- dry, density: 2340 kg/m3 (2335.32 to 2344.68); Krech, Henderson and Hjelmstad, A Standard Rock Suite for Rapid Excavation Research, US Bureau of Mines RI 7865, 1974, https://stacks.cdc.gov/view/cdc/201972/cdc_201972_DS1.pdf, Salem limestone, a building stone
+- dry, stiffness: 25200 MPa (10332 to 40068); Krech, Henderson and Hjelmstad, A Standard Rock Suite for Rapid Excavation Research, US Bureau of Mines RI 7865, 1974, https://stacks.cdc.gov/view/cdc/201972/cdc_201972_DS1.pdf, Salem limestone, a building stone, pressed
+- dry, Poisson's ratio: 0.272 (ratio) (0.2655 to 0.2785); Krech, Henderson and Hjelmstad, A Standard Rock Suite for Rapid Excavation Research, US Bureau of Mines RI 7865, 1974, https://stacks.cdc.gov/view/cdc/201972/cdc_201972_DS1.pdf, Salem limestone, a building stone, from the speed of sound
+- dry, strength in tension: 5.23 MPa (4.2834 to 6.1766); Krech, Henderson and Hjelmstad, A Standard Rock Suite for Rapid Excavation Research, US Bureau of Mines RI 7865, 1974, https://stacks.cdc.gov/view/cdc/201972/cdc_201972_DS1.pdf, Salem limestone, a building stone
+- dry, strength in compression: 43.9 MPa (34.6371 to 53.1629); Krech, Henderson and Hjelmstad, A Standard Rock Suite for Rapid Excavation Research, US Bureau of Mines RI 7865, 1974, https://stacks.cdc.gov/view/cdc/201972/cdc_201972_DS1.pdf, Salem limestone, a building stone
+- dry, fracture toughness: 1 MPa root m; TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf, limestone
+- dry, thermal expansion: 6.5 millionths per K (3 to 10); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf, limestone
+- dry, thermal conductivity: 1.25 W/m K (1 to 1.5); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf, limestone
+- dry, MISSING: strength in shear, strength in bending, indentation hardness, stretch at breaking
+
+## basalt, brittle
+
+- dry, density: 3010 kg/m3 (2994.95 to 3025.05); Krech, Henderson and Hjelmstad, A Standard Rock Suite for Rapid Excavation Research, US Bureau of Mines RI 7865, 1974, https://stacks.cdc.gov/view/cdc/201972/cdc_201972_DS1.pdf, Dresser basalt
+- dry, stiffness: 86100 MPa (82569.9 to 89630.1); Krech, Henderson and Hjelmstad, A Standard Rock Suite for Rapid Excavation Research, US Bureau of Mines RI 7865, 1974, https://stacks.cdc.gov/view/cdc/201972/cdc_201972_DS1.pdf, Dresser basalt, pressed
+- dry, Poisson's ratio: 0.264 (ratio) (0.2598 to 0.2682); Krech, Henderson and Hjelmstad, A Standard Rock Suite for Rapid Excavation Research, US Bureau of Mines RI 7865, 1974, https://stacks.cdc.gov/view/cdc/201972/cdc_201972_DS1.pdf, Dresser basalt, from the speed of sound
+- dry, strength in tension: 22.1 MPa (13.3263 to 30.8737); Krech, Henderson and Hjelmstad, A Standard Rock Suite for Rapid Excavation Research, US Bureau of Mines RI 7865, 1974, https://stacks.cdc.gov/view/cdc/201972/cdc_201972_DS1.pdf, Dresser basalt
+- dry, strength in compression: 440 MPa (391.6 to 488.4); Krech, Henderson and Hjelmstad, A Standard Rock Suite for Rapid Excavation Research, US Bureau of Mines RI 7865, 1974, https://stacks.cdc.gov/view/cdc/201972/cdc_201972_DS1.pdf, Dresser basalt
+- dry, fracture toughness: 2.25 MPa root m (1.5 to 3); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf, basalt
+- dry, thermal expansion: 5 millionths per K (4 to 6); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf, basalt
+- dry, thermal conductivity: 1.85 W/m K (1.7 to 2); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf, basalt
+- dry, MISSING: strength in shear, strength in bending, indentation hardness, stretch at breaking
 
 ## brick, brittle
 
-- dry, density: 1900 kg/m3; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
+- dry, density: 1744 kg/m3; Bompa and Elghazouli 2020, https://doi.org/10.1617/s11527-020-01493-w, a solid fired-clay facing brick (its first part was read, not its results), 17.1 kN/m3
 - dry, stiffness: 14000 MPa; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
 - dry, Poisson's ratio: 0.2 (ratio); ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
 - dry, strength in tension: 2 MPa; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
-- dry, strength in compression: 25 MPa; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
+- dry, strength in compression: 13 MPa; Bompa and Elghazouli 2020, https://doi.org/10.1617/s11527-020-01493-w, a solid fired-clay facing brick (its first part was read, not its results), its nominal class: a soft brick
 - dry, strength in bending: 4 MPa; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
-- dry, indentation hardness: 75 MPa; ASSUMED: three times the crushing strength: Tabor's rule for metals, doubtful for a porous brittle material
+- dry, indentation hardness: 39 MPa; ASSUMED: three times the crushing strength: Tabor's rule for metals, doubtful for a porous brittle material
 - dry, fracture toughness: 1 MPa root m; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
 - dry, thermal expansion: 6 millionths per K; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
 - dry, thermal conductivity: 0.7 W/m K; ASSUMED: believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
@@ -293,22 +361,22 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 - dry, strength in bending: 4.5 MPa; ASSUMED: believed to be the figure in EN 1992-1-1, concrete C30/37, which was not opened: to be checked
 - dry, indentation hardness: 90 MPa; ASSUMED: three times the crushing strength: Tabor's rule for metals, doubtful for a porous brittle material
 - dry, fracture toughness: 0.4 MPa root m; ASSUMED: believed to be the figure in EN 1992-1-1, concrete C30/37, which was not opened: to be checked
-- dry, thermal expansion: 10 millionths per K; ASSUMED: believed to be the figure in EN 1992-1-1, concrete C30/37, which was not opened: to be checked
+- dry, thermal expansion: 10 millionths per K (8 to 12); TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf
 - dry, thermal conductivity: 1.7 W/m K; ASSUMED: believed to be the figure in EN 1992-1-1, concrete C30/37, which was not opened: to be checked
 - dry, MISSING: strength in shear, stretch at breaking
 
 ## glass, brittle
 
-- dry, density: 2500 kg/m3; ASSUMED: believed to be the figure in EN 572-1, soda lime silicate glass, which was not opened: to be checked
-- dry, stiffness: 70000 MPa; ASSUMED: believed to be the figure in EN 572-1, soda lime silicate glass, which was not opened: to be checked
-- dry, Poisson's ratio: 0.22 (ratio); ASSUMED: believed to be the figure in EN 572-1, soda lime silicate glass, which was not opened: to be checked
+- dry, density: 2500 kg/m3; Pilkington, Properties of soda-lime silica float glass, ATS-129, https://www.pilkington.com/-/media/pilkington/site-content/usa/window-manufacturers/technical-bulletins/ats-129---properties-of-soda-lime-silica-float-glass.pdf (seen in a search extract)
+- dry, stiffness: 72000 MPa; Pilkington, Properties of soda-lime silica float glass, ATS-129, https://www.pilkington.com/-/media/pilkington/site-content/usa/window-manufacturers/technical-bulletins/ats-129---properties-of-soda-lime-silica-float-glass.pdf (seen in a search extract)
+- dry, Poisson's ratio: 0.22 (ratio); Pilkington, Properties of soda-lime silica float glass, ATS-129, https://www.pilkington.com/-/media/pilkington/site-content/usa/window-manufacturers/technical-bulletins/ats-129---properties-of-soda-lime-silica-float-glass.pdf (seen in a search extract)
 - dry, strength in tension: 45 MPa; ASSUMED: believed to be the figure in EN 572-1, soda lime silicate glass, which was not opened: to be checked
-- dry, strength in compression: 1000 MPa; ASSUMED: believed to be the figure in EN 572-1, soda lime silicate glass, which was not opened: to be checked
-- dry, strength in bending: 45 MPa; ASSUMED: believed to be the figure in EN 572-1, soda lime silicate glass, which was not opened: to be checked
-- dry, indentation hardness: 5500 MPa; ASSUMED: Vickers hardness, believed to be the figure in Cambridge University Engineering Department, Materials Data Book, which was not opened: to be checked
+- dry, strength in compression: 1000 MPa; TU Bergakademie Freiberg, Useful Numbers for Geotechnical Engineers, 2022, https://tu-freiberg.de/sites/default/files/2023-11/56%20Useful%20Numbers%20for%20Geotechnical%20Engineers%206.pdf, about
+- dry, strength in bending: 45 MPa; UQG Optics, data sheet on float glass to EN 572-1, https://uqgoptics.com/wp-content/uploads/2019/06/Whitefloat-Low-Iron.pdf (seen in a search extract), characteristic strength; Pilkington gives 41 as the average of weathered cut edges
+- dry, indentation hardness: 6000 MPa; UQG Optics, data sheet on float glass to EN 572-1, https://uqgoptics.com/wp-content/uploads/2019/06/Whitefloat-Low-Iron.pdf (seen in a search extract), Knoop
 - dry, fracture toughness: 0.75 MPa root m; ASSUMED: believed to be the figure in EN 572-1, soda lime silicate glass, which was not opened: to be checked
-- dry, thermal expansion: 9 millionths per K; ASSUMED: believed to be the figure in EN 572-1, soda lime silicate glass, which was not opened: to be checked
-- dry, thermal conductivity: 1 W/m K; ASSUMED: believed to be the figure in EN 572-1, soda lime silicate glass, which was not opened: to be checked
+- dry, thermal expansion: 8.3 millionths per K; National Glass Association, FM05-12, 2023, https://www.glass.org/sites/default/files/2023-07/FM05-12_2023_Physical_Mechanical_Properties_Typical_Soda_Lime_Float_Glass.pdf (seen in a search extract)
+- dry, thermal conductivity: 0.937 W/m K; Pilkington, Properties of soda-lime silica float glass, ATS-129, https://www.pilkington.com/-/media/pilkington/site-content/usa/window-manufacturers/technical-bulletins/ats-129---properties-of-soda-lime-silica-float-glass.pdf (seen in a search extract)
 - dry, MISSING: strength in shear, stretch at breaking
 
 ## rubber, rubber
@@ -341,9 +409,9 @@ Printed by `programs/figures.cap`; `check.sh` fails if this file and the library
 
 ## manila rope, fibre
 
-- dry, density: 880 kg/m3; ASSUMED: believed to be the figure in ISO 1181, manila rope, which was not opened: to be checked, on the circle round it
+- dry, density: 914.5 kg/m3 (864 to 965); BuyRope, natural manila rope to EN ISO 1181, https://www.buyrope.co.uk/wp-content/uploads/2020/11/BR-PDF-MANILA-ROPE-Data-Sheet.pdf (seen in a search extract), 28 mm to 6 mm, on the circle round it
 - dry, stiffness: 730.7692 MPa; ASSUMED: its strength over its stretch, as if it pulled evenly, which rope does not
-- dry, strength in tension: 95 MPa; ASSUMED: believed to be the figure in ISO 1181, manila rope, which was not opened: to be checked, on the circle round it
+- dry, strength in tension: 97.6 MPa (92.9 to 102.3); BuyRope, natural manila rope to EN ISO 1181, https://www.buyrope.co.uk/wp-content/uploads/2020/11/BR-PDF-MANILA-ROPE-Data-Sheet.pdf (seen in a search extract), 28 mm to 6 mm, on the circle round it
 - dry, stretch at breaking: 0.13 (ratio); ASSUMED: believed to be the figure in ISO 1181, manila rope, which was not opened: to be checked
 - dry, MISSING: Poisson's ratio, strength in shear, indentation hardness, fracture toughness, thermal expansion, thermal conductivity
 

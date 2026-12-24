@@ -55,6 +55,8 @@ export opaque struct Pair { Stuff a;Stuff b;List<Figure> f;
 // Two thirds of the tangent of a ground's friction angle, packed if it is known packed; 9 for what is not ground, so that the other governs.
 int slides_at(Stuff m,int state){if(m.fails()!=LOOSELY){return q_int(9);}int s=PACKED;if(state==WET){s=WET;}else if(!m.has(PACKED)||m.figure(PACKED,FRICTION_ANGLE).missing()){s=LOOSE;}
     if(let phi=m.known(s,FRICTION_ANGLE)){int turn=q_div(q_mul(phi,qn(3141592654,1000000000)),q_int(180));return q_div(q_sin(turn),q_cos(turn))*2/3;}return 0;}
+bool rocky(Stuff m){string n=m.name();return n=="sandstone"||n=="granite"||n=="limestone"||n=="basalt";}
+int tangent_of(int degrees){int turn=qn(degrees*3141593,180000000);return q_div(q_sin(turn),q_cos(turn));}
 Figure guess_(int v,string why){return figure_(v,v,v,true,why);}
 int springs_back(Stuff m){int f=m.fails();if(m.name()=="lead"){return qn(1,10);}if(f==LOOSELY){return qn(5,100);}if(f==STRINGY){return qn(1,10);}if(f==WOODY){return qn(45,100);}if(f==BRITTLE){return qn(6,10);}if(f==SPRINGY){return qn(75,100);}if(let y=m.known(DRY,YIELD)){if(y<q_int(100)){return qn(35,100);}}return qn(6,10);}
 export Pair pair_of(Stuff a,Stuff b){
@@ -64,6 +66,8 @@ export Pair pair_of(Stuff a,Stuff b){
     if(p.one_is("glass",DUCTILE)){p.say(DRY,GRIP_STILL,qn(5,10),qn(7,10),TOOLBOX+", glass on metal");p.say(GREASED,GRIP_STILL,qn(2,10),qn(3,10),DRILL_HQ+", glass on metal");}
     if(p.one_is("leather",DUCTILE)){p.grips(DRY,600,0,DRILL_HQ+", leather on metal");p.grips(WET,400,0,DRILL_HQ+", leather on metal");p.grips(GREASED,200,0,DRILL_HQ+", leather on metal");}
     if(p.one_is("brick",WOODY)){p.grips(DRY,600,0,PIPING);}if(p.one_is("concrete",WOODY)){p.grips(DRY,620,0,EDGE);}
+    if(rocky(a)&&rocky(b)){p.say(DRY,GRIP_MOVING,tangent_of(20),tangent_of(35),FREIBERG+", a fracture's own two faces, 20 to 35 degrees");}
+    if(p.are("sand","mild steel")){p.say(DRY,GRIP_MOVING,tangent_of(20),tangent_of(40),FREIBERG+", sand on steel, 20 to 40 degrees");}
     if(p.are("mild steel","mild steel")){p.grips(DRY,800,400,TOOLBOX);p.grips(GREASED,160,40,TOOLBOX);}
     if(p.are("cast iron","cast iron")){p.grips(DRY,1100,150,TOOLBOX);p.grips(GREASED,0,70,TOOLBOX);}
     if(p.are("cast iron","mild steel")){p.grips(DRY,400,230,TOOLBOX);p.grips(GREASED,210,133,TOOLBOX);}

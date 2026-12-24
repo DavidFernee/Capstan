@@ -87,9 +87,11 @@ void press_point(Bite b,int newtons,int tan,int stands,int hard){
 export void drag_ductile(Bite b,int newtons,int tan,int stands,int hard){press_point(b,newtons,tan,stands,hard);b.ridge=b.depth*4/15;}
 // Fibres tear. The burr is 0.16 of the depth with the grain, as siding.cap has it, and twice that across it: both ASSUMED. slant is degrees off the grain.
 export void drag_fibrous(Bite b,int newtons,int tan,int stands,int hard,int slant){press_point(b,newtons,tan,stands,hard);b.rough=q_mul(b.depth,qn(16,100)+q_mul(qn(16,100),q_abs(q_sin(radians_(slant)))));}
-// Brittle. A light point only marks it, or crushes a groove in something porous. Past 22,000 K4/H3 newtons cracks start (Lawn and Evans 1977): one runs down
-// and out as far as (0.016 root(E/H) F/K)^(2/3) (Anstis and others 1981), and flakes lift from about 0.43 (E/H)^(2/5) root(F/H) down (after Marshall, Lawn and
-// Evans 1982). The formulas and their constants are written from memory and were not looked up again. They are for a point pressed, not dragged: dragged is worse.
+// Brittle. A light point only marks it, or crushes a groove in something porous. Past 22,000 K4/H3 newtons cracks start (Lawn and Evans 1977, https://doi.org/10.1007/BF00552240); one runs
+// down and out as far as (0.016 root(E/H) F/K)^(2/3) (Anstis and others 1981, https://doi.org/10.1111/j.1151-2916.1981.tb10320.x), and flakes lift from about 0.43 (E/H)^(2/5) root(F/H) down (after
+// Marshall, Lawn and Evans 1982, https://doi.org/10.1111/j.1151-2916.1982.tb10782.x). THE FORM of the first two, K4/H3 and root(E/H) F/c^(3/2), was read in Lawn and Marshall 1984,
+// https://pmc.ncbi.nlm.nih.gov/articles/PMC6692287. THE NUMBERS 22,000, 0.016 and 0.43 are from memory: those three papers could not be opened, so they are ASSUMED. The 1984 paper adds
+// that damp can lower the load that starts a crack a hundredfold and more, which is left out here. All are for a point pressed, not dragged: dragged is worse.
 export void drag_brittle(Bite b,int newtons,int tan,int stands,int hard,int stiff,int tough){press_point(b,newtons,tan,stands,hard);
     int f=lg(b.carried);int h=lg(hard)+MILLION;int k=lg(tough)+MILLION;int eh=lg(stiff)-lg(hard);if(b.carried<=0||f<ln_n(22000,1)+4*k-3*h){return;}
     b.chip_reach=up((ln_n(16,1000)+eh/2+f-k)*2/3);b.chip_depth=q_min(up(ln_n(43,100)+eh*2/5+(f-h)/2),b.chip_reach);}
