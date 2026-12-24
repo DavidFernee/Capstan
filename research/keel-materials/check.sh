@@ -10,6 +10,8 @@ make_ record_checks $RECORD $PROOF "$N/programs/record_checks.cap"
 "$N/build/record_checks" || bad=1
 make_ stuffs_checks $STUFFS $PROOF $TIMBER "$N/programs/stuffs_checks.cap"
 "$N/build/stuffs_checks" || bad=1
+make_ pairs_checks $PAIRS $PROOF "$N/programs/pairs_checks.cap"
+"$N/build/pairs_checks" || bad=1
 make_ figures $STUFFS "$N/programs/figures.cap"; "$N/build/figures" > "$N/build/FIGURES.md"
 if cmp -s "$N/build/FIGURES.md" "$N/FIGURES.md"; then echo "PASS: FIGURES.md is what the library says"; else echo "FAIL: FIGURES.md differs from the library: copy build/FIGURES.md over it"; bad=1; fi
 # Top-level names are unique across a program, so it must build together with the physics engine, the planked ship and everything that draws.

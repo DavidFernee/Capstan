@@ -34,4 +34,18 @@ Thirty: six timbers, seven metals, sandstone, granite, brick, concrete, glass, r
 
 **For the physics session.** `jarrah_stuff()` in the WET state and `huon_pine_as_in_timber_cap()` give the figures in `research/keel-physics/lib/timber.cap` to the last bit. There are eight, not seven. `check.sh` compares them with the file itself.
 
+## Stage 3: pairs (`lib/pairs.cap`)
+
+```java
+Pair p = pair_of(copper_stuff(), mild_steel_stuff());      // either way round
+p.figure(DRY, GRIP_STILL)                                  // published, or missing
+p.or_estimate(WET, GRIP_STILL)                             // published if there is one, or else a guess marked ASSUMED
+```
+
+Grip still and moving, bounce, rolling resistance and wear, each dry, wet and greased.
+
+- **Only grip has published figures,** 208 of the 6,975 a full table would hold, nearly all timber on metal, on glass or on timber. They come from compilations seen in search extracts, not from the experiments behind them.
+- **Bounce, rolling resistance and wear are all guesses by kind of material.** Bounce does not yet fall with speed, though real bounce does.
+- **Where it is bad:** the Wood Handbook gives 0.3 to 0.5 for smooth dry timber moving on something smooth and hard. An experiment on timber and steel ([Forests 13(7) 1078](https://www.mdpi.com/1999-4907/13/7/1078)) measured 0.17. The library keeps the Handbook's; 0.4 is 135% over that experiment.
+
 [Keel's Acceptable Use Policy](../keel-k7/ACCEPTABLE-USE.md) applies. No armour, projectiles, fragments, explosives or blast, and no human or animal tissue, belong here.
